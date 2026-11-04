@@ -105,7 +105,12 @@ struct HadronPhotonCorrelation {
   Configurable<int> splitMcEvN{"splitMcEvN", 1, "number of event fractions for selection in MC (max 10) | (select 1 for data)"};
   Configurable<int> splitMcEvSelect{"splitMcEvSelect", 1, "selected event fraction number in MC (starts at 1) | (select 1 for data)"};
 
-  Configurable<bool> applyCTotTrigger{"applyCTotTrigger", false, "whether to apply on-the-fly total correction factor for triggers"};
+  Configurable<bool> applyPhotonPtScaling{"applyPhotonPtScaling", false, "apply photon mc scaling factor"};
+  Configurable<bool> applyPi0PtScaling{"applyPi0PtScaling", false, "apply pi0 mc scaling factor"};
+  Configurable<bool> applyEtaPtScaling{"applyEtaPtScaling", false, "apply eta mc scaling factor"};
+  Configurable<bool> applyK0sPtScaling{"applyK0sPtScaling", false, "apply K0s mc scaling factor"};
+
+  Configurable<bool> applyTriggerPtCorrection{"applyTriggerPtCorrection", false, "whether to apply on-the-fly total correction factor for triggers"};
   Configurable<bool> doTrigEvMixing{"doTrigEvMixing", false, "whether to use trigger events for trigger mixing"};
 
   Configurable<int> nTriggerSavedForMixing{"nTriggerSavedForMixing", 8192, "number of triggers that are saved for mixing with other events"};
@@ -234,19 +239,6 @@ struct HadronPhotonCorrelation {
     Correlation,
     Mixing
   };
-
-  enum class PhotonImpurity {
-    WrongEv,
-    Misid,
-    K0Short,
-    K0Long,
-    Lambda0,
-    Other
-  };
-  static constexpr double binValuePi0Impurities(PhotonImpurity const impurity)
-  {
-    return static_cast<int>(impurity) + 0.5;
-  }
 
   enum class TriggerMemoryMode {
     Reco,
@@ -461,7 +453,7 @@ struct HadronPhotonCorrelation {
   {
     // trigger
     h1PtCorrectionTrigger = nullptr;
-    if (applyCTotTrigger) {
+    if (applyTriggerPtCorrection) {
       h1PtCorrectionTrigger = ccdb->getForTimeStamp<TH1D>(pathCcdbCorrection.value + "/trigger", noLaterThanCcdb);
 
       const double* correctionBinsTrigger = h1PtCorrectionTrigger->GetXaxis()->GetXbins()->GetArray();
@@ -479,7 +471,7 @@ struct HadronPhotonCorrelation {
   {
     // define axes
     const AxisSpec axisN{1, 0., 1., "#it{N}_{something}"};
-    const AxisSpec axisCategories{16, 0., 16., "categories"};
+    const AxisSpec axisCategories{32, 0., 32., "categories"};
 
     const AxisSpec axisZPv{configHist.nBinsZPvPlain, -7, 7, "#it{z}_{pv}"};
     const AxisSpec axisMult{configHist.nBinsMultPlain + 1, -0.5, configHist.nBinsMultPlain + 0.5, "multiplicity"};
@@ -500,7 +492,7 @@ struct HadronPhotonCorrelation {
 
     // main info for assocType (spectra and correlation)
     auto const addMainAssocHists =
-      [&](std::string const& recoOrMc, std::string const& nameTruthLevel, std::string const& nameAssoc, bool const resolvedInfo) {
+      [&](std::string const& recoOrMc, std::string const& nameTruthLevel, std::string const& nameAssoc, bool const resolvedInfo, bool const trueColInfo) {
         if (resolvedInfo) {
           histos.add(std::format("{}/plain/h4_ptTrigPtAssocPhiEta_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h4_ptTrigPtAssocPhiEta_{}_{}", nameTruthLevel, nameAssoc).data(),
                      kTHnSparseD, {axisPtTrig, axisPtAssoc, axisPhi, axisEta}, true);
@@ -510,10 +502,17 @@ struct HadronPhotonCorrelation {
           histos.add(std::format("{}/plain/h2_ptTrigPtAssoc_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h2_ptTrigPtAssoc_{}_{}", nameTruthLevel, nameAssoc).data(),
                      kTHnSparseD, {axisPtTrig, axisPtAssoc}, true);
         }
-        histos.add(std::format("{}/corr/h6_corr_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h6_corr_{}_{}", nameTruthLevel, nameAssoc).data(),
-                   kTHnSparseD, {axisDPhi, axisDEta, axisPtTrig, axisPtAssoc, axisZPvBinning, axisMultBinning}, true);
-        histos.add(std::format("{}/corr/h6_mix_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h6_mix_{}_{}", nameTruthLevel, nameAssoc).data(),
-                   kTHnSparseD, {axisDPhi, axisDEta, axisPtTrig, axisPtAssoc, axisZPvBinning, axisMultBinning}, true);
+        if (!trueColInfo) {
+          histos.add(std::format("{}/corr/h6_corr_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h6_corr_{}_{}", nameTruthLevel, nameAssoc).data(),
+                    kTHnSparseD, {axisDPhi, axisDEta, axisPtTrig, axisPtAssoc, axisZPvBinning, axisMultBinning}, true);
+          histos.add(std::format("{}/corr/h6_mix_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h6_mix_{}_{}", nameTruthLevel, nameAssoc).data(),
+                    kTHnSparseD, {axisDPhi, axisDEta, axisPtTrig, axisPtAssoc, axisZPvBinning, axisMultBinning}, true);
+        } else {
+          histos.add(std::format("{}/corr/h6_corr_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h6_corr_{}_{}", nameTruthLevel, nameAssoc).data(),
+                    kTHnSparseD, {axisDPhi, axisDEta, axisPtTrig, axisPtAssoc, axisZPvBinningMcTrue, axisMultBinningMcTrue}, true);
+          histos.add(std::format("{}/corr/h6_mix_{}_{}", recoOrMc, nameTruthLevel, nameAssoc).data(), std::format("h6_mix_{}_{}", nameTruthLevel, nameAssoc).data(),
+                    kTHnSparseD, {axisDPhi, axisDEta, axisPtTrig, axisPtAssoc, axisZPvBinningMcTrue, axisMultBinningMcTrue}, true);
+        }
       };
 
     // reco info
@@ -523,10 +522,10 @@ struct HadronPhotonCorrelation {
     // reco (correlation) analysis
     histos.add("reco/corr/h3_ptPhiEta_trig", "h3_ptPhiEta_trig", kTHnSparseD, {axisPtAssoc, axisPhi, axisEta}, true);
     for (std::string const& nameAssoc : std::initializer_list<std::string>{"hadron", "pipm", "photonPcm"}) {
-      addMainAssocHists("reco", "reco", nameAssoc, true);
+      addMainAssocHists("reco", "reco", nameAssoc, true, false);
     }
     for (std::string const& nameAssoc : std::initializer_list<std::string>{"pi0PcmPeak", "pi0PcmSide", "etaPcmPeak", "etaPcmSide"}) {
-      addMainAssocHists("reco", "reco", nameAssoc, false);
+      addMainAssocHists("reco", "reco", nameAssoc, false, false);
     }
 
     // photonPcm pairs
@@ -558,35 +557,35 @@ struct HadronPhotonCorrelation {
       histos.add(std::format("mc/corr/h3_ptPhiEta_trig_{}", nameTruthLevel).data(), std::format("h3_ptPhiEta_trig_{}", nameTruthLevel).data(),
                  kTHnSparseD, {axisPtAssoc, axisPhi, axisEta}, true);
       for (std::string const& nameAssoc : std::initializer_list<std::string>{"hadron", "pipm", "photon"}) {
-        addMainAssocHists("mc", nameTruthLevel, nameAssoc, true);
+        addMainAssocHists("mc", nameTruthLevel, nameAssoc, true, true);
       }
       for (std::string const& nameAssoc : std::initializer_list<std::string>{"pi0", "eta"}) {
-        addMainAssocHists("mc", nameTruthLevel, nameAssoc, false);
+        addMainAssocHists("mc", nameTruthLevel, nameAssoc, false, true);
       }
     }
     // extra truthLevels for photonPcmPair
     for (std::string const& nameTruthLevel : std::initializer_list<std::string>{"trueDecaySelfTrig", "trueMeasDecay", "trueGeoAcc"}) {
       for (std::string const& nameAssoc : std::initializer_list<std::string>{"pi0", "eta"}) {
-        addMainAssocHists("mc", nameTruthLevel, nameAssoc, false);
+        addMainAssocHists("mc", nameTruthLevel, nameAssoc, false, true);
       }
     }
     // assocTypes just on true level
     for (std::string const& nameAssoc : std::initializer_list<std::string>{"photonDecay", "photonDirect", "photonPi0", "photonEta",
                                                                            "omega", "photonOmega", "etaPrime", "photonEtaPrime", "photonOtherMother"}) {
-      addMainAssocHists("mc", "true", nameAssoc, false);
+      addMainAssocHists("mc", "true", nameAssoc, false, true);
     }
 
     // reco++ (MC info)
     // std assoc
     for (std::string const& nameTruthLevel : std::initializer_list<std::string>{"recoAssocEv", "recoPure", "recoPureTruePtAssoc"}) {
       for (std::string const& nameAssoc : std::initializer_list<std::string>{"hadron", "pipm", "photonPcm"}) {
-        addMainAssocHists("mc", nameTruthLevel, nameAssoc, true);
+        addMainAssocHists("mc", nameTruthLevel, nameAssoc, true, false);
       }
     }
     // photonPcmPair assoc
     for (std::string const& nameTruthLevel : std::initializer_list<std::string>{"pseudoReco", "pseudoRecoAssocEv", "pseudoRecoPure", "pseudoRecoPureTruePtAssoc"}) {
       for (std::string const& nameAssoc : std::initializer_list<std::string>{"pi0Pcm", "etaPcm"}) {
-        addMainAssocHists("mc", nameTruthLevel, nameAssoc, false);
+        addMainAssocHists("mc", nameTruthLevel, nameAssoc, false, false);
       }
     }
     // impurity details
@@ -651,12 +650,7 @@ struct HadronPhotonCorrelation {
   // total event selection (basic selections from producer and analysis level selections)
   bool totalEvSel(auto const& collision)
   {
-    bool isSelEv = true;
-
-    if constexpr (requires { collision.selEv(); }) {
-      isSelEv = collision.selEv();
-    }
-    return isSelEv && checkSplitMcEventSelection(collision);
+    return collision.selEv() && checkSplitMcEventSelection(collision);
   }
 
   // checks if mcParticle is charged
@@ -690,32 +684,6 @@ struct HadronPhotonCorrelation {
     }
     return true;
   }
-  // check if particle has mother in parent tree
-  bool checkForMother(auto const& mcParticle, int const pdgCode, bool const checkAntiParticle)
-  {
-    if (!mcParticle.has_mothers()) {
-      return false;
-    }
-    auto const mothers = mcParticle.template mothers_as<aod::JetParticles>();
-    auto mother = mothers.begin();
-    auto motherEnd = mothers.end();
-    while (mother != motherEnd) {
-
-      // LOGF(info, "searchPdgCode: %i, current[ pdgCode: %i, status: %i, primary: %i ], mother[ pdgCode: %i, status: %i, primary: %i ]",
-      //      pdgCode,
-      //      mcParticle.pdgCode(), mcParticle.getGenStatusCode(), mcParticle.isPhysicalPrimary(),
-      //      (*mother).pdgCode(), (*mother).getGenStatusCode(), (*mother).isPhysicalPrimary());
-
-      if ((*mother).pdgCode() == pdgCode || (checkAntiParticle && (*mother).pdgCode() == -pdgCode)) {
-        return true;
-      }
-      if (checkForMother(*mother, pdgCode, checkAntiParticle)) {
-        return true;
-      }
-      mother++;
-    }
-    return false;
-  }
   // check if particle has associated mother in parent tree
   // includes associated particle checks
   bool checkForAssocDecay(auto const& mcParticle, AssocType const assocType)
@@ -738,7 +706,7 @@ struct HadronPhotonCorrelation {
     auto motherEnd = mothers.end();
     while (mother != motherEnd) {
       // exclude pre-hadonisation
-      if (std::abs((*mother).getGenStatusCode()) < 80) {
+      if ((*mother).producedByGenerator() && std::abs((*mother).getGenStatusCode()) < 80) {
         return false;
       }
       // check valid associated particle
@@ -772,7 +740,6 @@ struct HadronPhotonCorrelation {
         while (trigger != triggerEnd) {
           if constexpr (TruthLevelV == TruthLevel::TrueAssocEvRecoPtTrig) {
             if (!isMcMatchedTrigger(*trigger)) {
-              histos.fill(HIST("mc/info/h1_pt_noMatch_trigger"), (*trigger).pt());
               return false;
             }
             if (!checkForAssocDecay((*trigger).template jetTrack_as<aod::JetTracksMCD>().mcParticle(), assocType)) {
@@ -795,7 +762,7 @@ struct HadronPhotonCorrelation {
   }
   // recursive helper to exclude loopDeLoops
   template <typename T_mcParticle>
-  bool isDecayToTrigger(T_mcParticle const& mcParticle, T_mcParticle const& triggerParticle, std::unordered_set<int64_t>& visited)
+  bool producesTrigger(T_mcParticle const& mcParticle, T_mcParticle const& triggerParticle, std::unordered_set<int64_t>& visited)
   {
     if (!visited.insert(mcParticle.globalIndex()).second) {
       return false;
@@ -810,7 +777,7 @@ struct HadronPhotonCorrelation {
       if ((*daughter).globalIndex() == triggerParticle.globalIndex()) {
         return true;
       }
-      if (isDecayToTrigger(*daughter, triggerParticle, visited)) {
+      if (producesTrigger(*daughter, triggerParticle, visited)) {
         return true;
       }
       daughter++;
@@ -819,10 +786,10 @@ struct HadronPhotonCorrelation {
   }
   // check if particle has trigger in daughter tree
   template <typename T_mcParticle>
-  bool isDecayToTrigger(T_mcParticle const& mcParticle, T_mcParticle const& triggerParticle)
+  bool producesTrigger(T_mcParticle const& mcParticle, T_mcParticle const& triggerParticle)
   {
     std::unordered_set<int64_t> visited;
-    return isDecayToTrigger(mcParticle, triggerParticle, visited);
+    return producesTrigger(mcParticle, triggerParticle, visited);
   }
 
   // checks if daughters are in acceptance
@@ -842,27 +809,6 @@ struct HadronPhotonCorrelation {
     }
     return true;
   }
-
-  // checks if tracks come from photon conversion
-  template <typename T_track>
-  bool isConversionPhoton(T_track const& posTrack, T_track const& negTrack)
-  {
-    // check same mother
-    auto const& posMothers = posTrack.mcParticle().template mothers_as<aod::JetParticles>();
-    auto const& negMothers = negTrack.mcParticle().template mothers_as<aod::JetParticles>();
-    // if (posMothers.size() != 1 || negMothers.size() != 1) {
-    //   return false;
-    // }
-    if (posMothers.begin()->globalIndex() != negMothers.begin()->globalIndex()) {
-      return false;
-    }
-    // check photon
-    if (posMothers.begin()->pdgCode() != PDG_t::kGamma) {
-      return false;
-    }
-
-    return true;
-  };
 
   // assocType dependent checks ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -1051,13 +997,61 @@ struct HadronPhotonCorrelation {
     return h1->GetBinContent(h1->FindFixBin(value));
   }
   // correction trigger as function of pt
-  double triggerPtCorrection(double const value)
+  double getTriggerPtCorrection(double const pt)
   {
-    return applyCTotTrigger ? getH1ValueAt(h1PtCorrectionTrigger, value) : 1;
+    return applyTriggerPtCorrection ? getH1ValueAt(h1PtCorrectionTrigger, pt) : 1;
   }
 
   // rescale of pt spectra for mc
-  // add stuff next
+
+  template <AssocType AssocTypeV>
+  double getMcAssocPtScaling (double const ptTrue) {
+    if constexpr (AssocTypeV == AssocType::PhotonPcm) {
+      if (applyPhotonPtScaling) {
+        return 64;
+      } else {
+        return 1;
+      }
+    } else if constexpr (AssocTypeV == AssocType::Pi0Pcm) {
+      if (applyPi0PtScaling) {
+        return 67;
+      } else {
+        return 1;
+      }
+    } else if constexpr (AssocTypeV == AssocType::EtaPcm) {
+      if (applyEtaPtScaling) {
+        return 68;
+      } else {
+        return 1;
+      }
+    } else {
+      static_assert(AlwaysFalseValue<AssocTypeV>, "assocType not found");
+    }
+  }
+  template <AssocType AssocTypeV>
+  double getMcAssocPtScaling(auto const& associated) {
+    if constexpr (AssocTypeV == AssocType::Hadron) {
+      return 1;
+    } else if constexpr (AssocTypeV == AssocType::Pipm) {
+      return 1;
+    } else if constexpr (AssocTypeV == AssocType::PhotonPcm) {
+      return 63;
+    } else if constexpr (AssocTypeV == AssocType::PhotonPcmPair ||
+                         AssocTypeV == AssocType::Pi0PcmPeak || AssocTypeV == AssocType::Pi0PcmSide || AssocTypeV == AssocType::Pi0Pcm ||
+                         AssocTypeV == AssocType::EtaPcmPeak || AssocTypeV == AssocType::EtaPcmSide || AssocTypeV == AssocType::EtaPcm) {
+      return 69;
+    } else {
+      static_assert(AlwaysFalseValue<AssocTypeV>, "assocType not found");
+    }
+  }
+
+  double getMcK0sPtScaling (double const ptTrue) {
+    return 66; // work in progress
+  }
+  double getMcK0sPtScaling (auto const& associated) {
+    return 66; // work in progress
+  }
+
 
   // performs 'phi1 - phi2' and pushes it into the interval [-pi/2, 3pi/2]
   double getDeltaPhi(double const phi1, double const phi2)
@@ -1276,7 +1270,7 @@ struct HadronPhotonCorrelation {
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(trigger.phi(), associated.phi()), trigger.eta() - associated.eta(),
                                          trigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
-        histFillInfo.weight = triggerPtCorrection(trigger.pt());
+        histFillInfo.weight = getTriggerPtCorrection(trigger.pt());
         fillHistMain<HistPathsRecoStd, HistFillMode::Correlation, TruthLevel::Reco, AssocTypeV>(histFillInfo);
       };
       corrProcessCorrelation(collision, triggersThisEvent, assocsThisEvent, funcCorrelation);
@@ -1294,7 +1288,7 @@ struct HadronPhotonCorrelation {
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
-        histFillInfo.weight = perTriggerWeight * triggerPtCorrection(mixingTrigger.pt());
+        histFillInfo.weight = perTriggerWeight * getTriggerPtCorrection(mixingTrigger.pt());
         fillHistMain<HistPathsRecoStd, HistFillMode::Mixing, TruthLevel::Reco, AssocTypeV>(histFillInfo);
       };
       corrProcessMixing<TriggerMemoryMode::Reco>(collision, assocsThisEvent, funcMixing, nMixingAt0);
@@ -1402,7 +1396,7 @@ struct HadronPhotonCorrelation {
           return;
         }
 
-        double const weight = triggerPtCorrection(trigger.pt());
+        double const weight = getTriggerPtCorrection(trigger.pt());
 
         // mgg distribution
         histos.fill(HIST("reco/corr/h5_ptTrigPtAssocMggZPvMult_reco_photonPcmPair"),
@@ -1410,8 +1404,7 @@ struct HadronPhotonCorrelation {
                     weight);
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(trigger.phi(), associated.phi()), trigger.eta() - associated.eta(),
-                                         trigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks()),
-                                         triggerPtCorrection(trigger.pt())};
+                                         trigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
         histFillInfo.weight = weight;
         fillAssocsRecoPhotonPcmPair<HistFillMode::Correlation>(histFillInfo, associated.mgg());
       };
@@ -1430,7 +1423,7 @@ struct HadronPhotonCorrelation {
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
-        histFillInfo.weight = perTriggerWeight * triggerPtCorrection(mixingTrigger.pt());
+        histFillInfo.weight = perTriggerWeight * getTriggerPtCorrection(mixingTrigger.pt());
         fillAssocsRecoPhotonPcmPair<HistFillMode::Mixing>(histFillInfo, associated.mgg());
       };
       corrProcessMixing<TriggerMemoryMode::Reco>(collision, photonPcmPairsThisEvent, funcMixing, nMixingAt0PhotonPcmPair);
@@ -1797,7 +1790,7 @@ struct HadronPhotonCorrelation {
         auto const& triggerParticle = trueTrigger.jetMcParticle();
         // self trigger info for decaying particles
         auto const isDecaySelfTrig = [this, &assocParticle, &triggerParticle]() {
-          return isDecayToTrigger(assocParticle, triggerParticle);
+          return producesTrigger(assocParticle, triggerParticle);
         };
         // exclude self correlation
         if (trueTrigger.jetMcParticleId() == assocParticle.globalIndex()) {
@@ -1835,7 +1828,6 @@ struct HadronPhotonCorrelation {
       }
 
       if (!isMcMatchedCollision(collision)) {
-        histos.fill(HIST("mc/info/h1_pt_noMatch_event"), 0.5);
         continue;
       }
 
@@ -1862,7 +1854,7 @@ struct HadronPhotonCorrelation {
         auto const& triggerParticle = trueTrigger.jetMcParticle();
         // self trigger info for decaying particles
         auto const isDecaySelfTrig = [this, &assocParticle, &triggerParticle]() {
-          return isDecayToTrigger(assocParticle, triggerParticle);
+          return producesTrigger(assocParticle, triggerParticle);
         };
         // exclude self correlation
         if (trueTrigger.jetMcParticleId() == assocParticle.globalIndex()) {
@@ -1901,7 +1893,6 @@ struct HadronPhotonCorrelation {
       }
 
       if (!isMcMatchedCollision(collision)) {
-        histos.fill(HIST("mc/info/h1_pt_noMatch_event"), 0.5);
         continue;
       }
 
@@ -1927,16 +1918,22 @@ struct HadronPhotonCorrelation {
 
       auto const funcCorrelation = [this](auto const& mcCollision, auto const& trigger, auto const& assocParticle) {
         if (!isMcMatchedTrigger(trigger)) {
-            histos.fill(HIST("mc/info/h1_pt_noMatch_trigger"), trigger.pt());
          return;
         }
         auto const& triggerParticle = trigger.template jetTrack_as<aod::JetTracksMCD>().mcParticle();
         // self trigger info for decaying particles
         auto const isDecaySelfTrig = [this, &assocParticle, &triggerParticle]() {
-          return isDecayToTrigger(assocParticle, triggerParticle);
+          return producesTrigger(assocParticle, triggerParticle);
         };
         // exclude self correlation
         if (triggerParticle.globalIndex() == assocParticle.globalIndex()) {
+          return;
+        }
+        // match reco self-correlation exclusions
+        // trigger from conversion leg of the photon (pi0,eta legs handled implicily in isDecaySelfTrig)
+        if (assocParticle.pdgCode() == PDG_t::kGamma &&
+            triggerParticle.has_mothers() && triggerParticle.mothersIds().front() == assocParticle.globalIndex() &&
+            triggerParticle.getProcess() == TMCProcess::kPPair) {
           return;
         }
 
@@ -2012,51 +2009,24 @@ struct HadronPhotonCorrelation {
 
   template <HistFillMode HistFillModeV, AssocType AssocTypeV>
   void fillTruthLevelsMcRecoStd(auto& histFillInfo, auto const& collision, auto const& associated) {
+    // photon impurity
+    if constexpr (HistFillModeV == HistFillMode::Plain && AssocTypeV == AssocType::PhotonPcm) {
+      PhotonImpurity const impurity = static_cast<PhotonImpurity>(associated.impurityPhotonPcm());
+      histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
+                  collision.ptMax(), associated.pt(), binValuePhotonImpurity(impurity));
+    }
     // collision association
     if (!checkTruthLevelReco<TruthLevel::RecoAssocEv, AssocTypeV>(associated)) {
-      if constexpr (AssocTypeV == AssocType::PhotonPcm) {
-        histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
-                    collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::WrongEv));
-      }
       return;
     }
     fillHistMain<HistPathsMcRecoStd, HistFillModeV, TruthLevel::RecoAssocEv, AssocTypeV>(histFillInfo);
     // purity
     if (!checkTruthLevelReco<TruthLevel::RecoPure, AssocTypeV>(associated)) {
-      if constexpr (AssocTypeV == AssocType::PhotonPcm && requires { associated.posJetTrack(); }) {
-        auto const& posTrack = associated.template posJetTrack_as<aod::JetTracksMCD>();
-        auto const& negTrack = associated.template negJetTrack_as<aod::JetTracksMCD>();
-        if (!isConversionPhoton(posTrack, negTrack)) {
-          histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
-                      collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::Misid));
-          return;
-        }
-        auto const& photons = posTrack.mcParticle().template mothers_as<aod::JetParticles>();
-        if (!photons.begin()->isPhysicalPrimary()) {
-          if (checkForMother(*(photons.begin()), PDG_t::kK0Short, true)) {
-            histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
-                        collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::K0Short));
-            return;
-          }
-          if (checkForMother(*(photons.begin()), PDG_t::kK0Long, true)) {
-            histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
-                        collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::K0Long));
-            return;
-          }
-          if (checkForMother(*(photons.begin()), PDG_t::kLambda0, true)) {
-            histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
-                        collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::Lambda0));
-            return;
-          }
-          histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
-                      collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::Other));
-        }
-      }
       return;
     }
     fillHistMain<HistPathsMcRecoStd, HistFillModeV, TruthLevel::RecoPure, AssocTypeV>(histFillInfo);
     // true ptAssoc
-    histFillInfo.ptAssoc = associated.ptTrue();
+    histFillInfo.ptAssoc = associated.ptTruePure();
     fillHistMain<HistPathsMcRecoStd, HistFillModeV, TruthLevel::RecoPureTruePtAssoc, AssocTypeV>(histFillInfo);
   }
 
@@ -2106,7 +2076,7 @@ struct HadronPhotonCorrelation {
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(trigger.phi(), associated.phi()), trigger.eta() - associated.eta(),
                                          trigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
-        histFillInfo.weight = triggerPtCorrection(trigger.pt());
+        histFillInfo.weight = getTriggerPtCorrection(trigger.pt());
         fillTruthLevelsMcRecoStd<HistFillMode::Correlation, AssocTypeV>(histFillInfo, collision, associated);
       };
       corrProcessCorrelation(collision, triggersThisEvent, assocsThisEvent, funcCorrelation);
@@ -2124,7 +2094,7 @@ struct HadronPhotonCorrelation {
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
-        histFillInfo.weight = perTriggerWeight * triggerPtCorrection(mixingTrigger.pt());
+        histFillInfo.weight = perTriggerWeight * getTriggerPtCorrection(mixingTrigger.pt());
         fillTruthLevelsMcRecoStd<HistFillMode::Mixing, AssocTypeV>(histFillInfo, collision, associated);
       };
       corrProcessMixing<TriggerMemoryMode::Reco>(collision, assocsThisEvent, funcMixing, nMixingAt0);
@@ -2149,15 +2119,6 @@ struct HadronPhotonCorrelation {
     fillProcessMcRecoStd<AssocType::PhotonPcm>(collisions, triggers, photonPcms);
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processMcRecoPhotonPcm, "process standard for associated photonPcm with additional mc information", false);
-
-  void processMcRecoPhotonPcmParentAccess(CorrCollisions const& collisions, aod::Triggers const& triggers,
-                                          soa::Join<PhotonPcmsWithV0, aod::PhotonPcmTrackIds> const& photonPcms,
-                                          aod::V0PhotonsKF const&, aod::V0Legs const&,
-                                          aod::JetTracksMCD const&, aod::JetParticles const&)
-  {
-    fillProcessMcRecoStd<AssocType::PhotonPcm>(collisions, triggers, photonPcms);
-  }
-  PROCESS_SWITCH(HadronPhotonCorrelation, processMcRecoPhotonPcmParentAccess, "process standard for associated photonPcm with additional mc information and parent access", false);
 
   // photonPcmPair mc reco++ histogram compile-time paths
   static constexpr auto HistPathsMcRecoPhotonPcmPair = []() {
@@ -2198,48 +2159,24 @@ struct HadronPhotonCorrelation {
 
   template <HistFillMode HistFillModeV, AssocType AssocTypeV>
   void fillTruthLevelsMcRecoPhotonPcmPair(auto& histFillInfo, auto const& collision, auto const& associated) {
+    // pi0 impurity
+    if constexpr (HistFillModeV == HistFillMode::Plain && AssocTypeV == AssocType::Pi0Pcm) {
+      PhotonImpurity const impurity = static_cast<PhotonImpurity>(associated.impurityPi0Pcm());
+      histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm"),
+                  collision.ptMax(), associated.pt(), binValuePhotonImpurity(impurity));
+    }
     // collision association
     if (!checkTruthLevelReco<TruthLevel::PseudoRecoAssocEv, AssocTypeV>(associated)) {
-      if constexpr (AssocTypeV == AssocType::Pi0Pcm) {
-        histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm"),
-                    collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::WrongEv));
-      }
       return;
     }
     fillHistMain<HistPathsMcRecoPhotonPcmPair, HistFillModeV, TruthLevel::PseudoRecoAssocEv, AssocTypeV>(histFillInfo);
     // purity
     if (!checkTruthLevelReco<TruthLevel::PseudoRecoPure, AssocTypeV>(associated)) {
-      if constexpr (AssocTypeV == AssocType::Pi0Pcm && requires { associated.posJetTrack1(); }) {
-        // note: do not dereference 'mothers' and store element in 'const&' (leads to seg fault)
-        auto const& posTrack1 = associated.template posJetTrack1_as<aod::JetTracksMCD>();
-        auto const& photons1 = posTrack1.mcParticle().template mothers_as<aod::JetParticles>();
-        auto const& mothersOfPhoton = photons1.begin()->template mothers_as<aod::JetParticles>();
-        auto const& grandmothersOfPhoton = mothersOfPhoton.begin()->template mothers_as<aod::JetParticles>();
-        if (!isDecayPrimary(*(mothersOfPhoton.begin()))) {
-          if (std::abs(grandmothersOfPhoton.begin()->pdgCode()) == PDG_t::kK0Short) {
-            histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm"),
-                        collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::K0Short));
-            return;
-          }
-          if (std::abs(grandmothersOfPhoton.begin()->pdgCode()) == PDG_t::kK0Long) {
-            histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm"),
-                        collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::K0Long));
-            return;
-          }
-          if (std::abs(grandmothersOfPhoton.begin()->pdgCode()) == PDG_t::kLambda0) {
-            histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm"),
-                        collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::Lambda0));
-            return;
-          }
-          histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm"),
-                      collision.ptMax(), associated.pt(), binValuePi0Impurities(PhotonImpurity::Other));
-        }
-      }
       return;
     }
     fillHistMain<HistPathsMcRecoPhotonPcmPair, HistFillModeV, TruthLevel::PseudoRecoPure, AssocTypeV>(histFillInfo);
     // true ptAssoc
-    histFillInfo.ptAssoc = associated.ptTrue();
+    histFillInfo.ptAssoc = associated.ptTruePure();
     fillHistMain<HistPathsMcRecoPhotonPcmPair, HistFillModeV, TruthLevel::PseudoRecoPureTruePtAssoc, AssocTypeV>(histFillInfo);
   }
 
@@ -2250,7 +2187,7 @@ struct HadronPhotonCorrelation {
       // pseudo yield
 
       // mgg distribution
-      if constexpr (HistFillModeV == HistFillMode::PlainPt) {
+      if constexpr (HistFillModeV == HistFillMode::Plain) {
         histos.fill(HIST("mc/plain/h5_ptTrigPtAssocMggZPvMult_pseudoReco_pi0Pcm"),
                   histFillInfo.ptMax, histFillInfo.ptAssoc, associated.mgg(), collision.posZ(), collision.nGlobalTracks());
       } else if constexpr (HistFillModeV == HistFillMode::Correlation) {
@@ -2271,7 +2208,7 @@ struct HadronPhotonCorrelation {
       // pseudo yield
 
       // mgg distribution
-      if constexpr (HistFillModeV == HistFillMode::PlainPt) {
+      if constexpr (HistFillModeV == HistFillMode::Plain) {
         histos.fill(HIST("mc/plain/h5_ptTrigPtAssocMggZPvMult_pseudoReco_etaPcm"),
                   histFillInfo.ptMax, histFillInfo.ptAssoc, associated.mgg(), collision.posZ(), collision.nGlobalTracks());
       } else if constexpr (HistFillModeV == HistFillMode::Correlation) {
@@ -2321,7 +2258,7 @@ struct HadronPhotonCorrelation {
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(trigger.phi(), associated.phi()), trigger.eta() - associated.eta(),
                                          trigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
-        histFillInfo.weight = triggerPtCorrection(trigger.pt());
+        histFillInfo.weight = getTriggerPtCorrection(trigger.pt());
         fillAssocsMcRecoPhotonPcmPair<HistFillMode::Correlation>(histFillInfo, collision, associated);
       };
       corrProcessCorrelation(collision, triggersThisEvent, photonPcmPairsThisEvent, funcCorrelation);
@@ -2339,7 +2276,7 @@ struct HadronPhotonCorrelation {
 
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
-        histFillInfo.weight = perTriggerWeight * triggerPtCorrection(mixingTrigger.pt());
+        histFillInfo.weight = perTriggerWeight * getTriggerPtCorrection(mixingTrigger.pt());
         fillAssocsMcRecoPhotonPcmPair<HistFillMode::Mixing>(histFillInfo, collision, associated);
       };
       corrProcessMixing<TriggerMemoryMode::Reco>(collision, photonPcmPairsThisEvent, funcMixing, nMixingAt0PhotonPcmPair);
@@ -2352,15 +2289,6 @@ struct HadronPhotonCorrelation {
     fillProcesMcRecoPhotonPcmPair(collisions, triggers, photonPcmPairs);
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processMcRecoPhotonPcmPair, "process correlation for associated photonPcmPair with additional mc information", false);
-
-  void processMcRecoPhotonPcmPairParentAccess(CorrCollisions const& collisions, aod::Triggers const& triggers,
-                                              soa::Join<PhotonPcmPairsWithV0, aod::PhotonPcmPairTrackIds> const& photonPcmPairs,
-                                              aod::V0PhotonsKF const&, aod::V0Legs const&,
-                                              aod::JetTracksMCD const&, aod::JetParticles const&)
-  {
-    fillProcesMcRecoPhotonPcmPair(collisions, triggers, photonPcmPairs);
-  }
-  PROCESS_SWITCH(HadronPhotonCorrelation, processMcRecoPhotonPcmPairParentAccess, "process correlation for associated photonPcmPair with additional mc information and parent access", false);
 
   // other ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -2428,7 +2356,7 @@ struct HadronPhotonCorrelation {
       for (auto const& trigger : triggersThisEvent) {
         // trigger info
         histos.fill(HIST("reco/corr/h3_ptPhiEta_trig"), trigger.pt(), trigger.phi(), trigger.eta(),
-                    triggerPtCorrection(trigger.pt()));
+                    getTriggerPtCorrection(trigger.pt()));
 
         // save trigger for mixing
         triggerMemoryReco->saveTrigger(trigger.pt(), trigger.phi(), trigger.eta(), collision.posZ(), collision.nGlobalTracks());
