@@ -120,7 +120,7 @@ struct Xi1820Analysis {
   Configurable<int> cInvMassBins{"cInvMassBins", 150, "Invariant mass bins"};
   Configurable<int> cPhiBins{"cPhiBins", 12, "Daughter-Daughter Phi bins"};
   Configurable<int> cEtaBins{"cEtaBins", 12, "Daughter-Daughter Eta bins"};
-  Configurable<int> cDelPtBins{"cDelPtBins", 10, "Daugher-Daughter pT bins"};
+  Configurable<int> cDelPtBins{"cDelPtBins", 10, "Daughter-Daughter pT bins"};
 
   // Basic pre-selections
   Configurable<float> cMinPtcut{"cMinPtcut", 0.15, "Minimum pT for candidates"};
@@ -1193,7 +1193,7 @@ struct Xi1820Analysis {
                   if (!(additionalConfig.cfgDelCheck)) {
                     histos.fill(HIST("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
                   } else {
-                    auto [dPhi, dEta, dPt] = additionalConfig.cfgRotKaon ? deltaR(lDaughterRot, pLambda) : deltaR(lDaughterRot, pKaon);
+                    auto [dPhi, dEta, dPt] = additionalConfig.cfgRotKaon ? deltaR(pLambda, lDaughterRot) : deltaR(lDaughterRot, pKaon);
                     histos.fill(HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
                   }
                 }
@@ -1271,7 +1271,7 @@ struct Xi1820Analysis {
                   if (!(additionalConfig.cfgDelCheck)) {
                     histos.fill(HIST("xi1820/kminus_lambda/hMassPtCentKminusLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
                   } else {
-                    auto [dPhi, dEta, dPt] = additionalConfig.cfgRotKaon ? deltaR(lDaughterRot, pLambda) : deltaR(lDaughterRot, pKaon);
+                    auto [dPhi, dEta, dPt] = additionalConfig.cfgRotKaon ? deltaR(pLambda, lDaughterRot) : deltaR(lDaughterRot, pKaon);
                     histos.fill(HIST("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
                   }
                 }
@@ -1485,7 +1485,7 @@ struct Xi1820Analysis {
                   if (!(additionalConfig.cfgDelCheck)) {
                     histos.fill(HIST("xi1820/k0s_lambda/hMassPtCentK0sLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
                   } else {
-                    auto [dPhi, dEta, dPt] = deltaR(lDaughterRot, pLambda);
+                    auto [dPhi, dEta, dPt] = deltaR(pLambda, lDaughterRot);
                     histos.fill(HIST("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
                   }
                 }
@@ -1555,7 +1555,7 @@ struct Xi1820Analysis {
                   if (!(additionalConfig.cfgDelCheck)) {
                     histos.fill(HIST("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
                   } else {
-                    auto [dPhi, dEta, dPt] = deltaR(lDaughterRot, pLambda);
+                    auto [dPhi, dEta, dPt] = deltaR(pLambda, lDaughterRot);
                     histos.fill(HIST("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
                   }
                 }
