@@ -122,6 +122,7 @@ enum class Particle : o2::analysis::femto::datatypes::ParticleType {
   kCharmHadron = 6,
   kTwoPhotonResonance = 7,
   kTwoTrackTwoPhotonResonance = 8,
+  kSigma0 = 9,
 };
 
 enum class McOrigin : o2::analysis::femto::datatypes::McOriginType {
