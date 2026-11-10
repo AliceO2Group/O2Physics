@@ -183,12 +183,10 @@ struct MultiplicityCounter {
   Configurable<bool> useEvSel{"useEvSel", true, "use event selection"};
   Configurable<bool> IsPbPb{"IsPbPb", false, "Is Pb-Pb"};
 
-  Configurable<float> dcav0dau{"dcav0dau", 1.5, "DCA V0 Daughters"};
   Configurable<float> dcanegtopv{"dcanegtopv", 0.06, "DCA Neg To PV"};
   Configurable<float> dcapostopv{"dcapostopv", 0.06, "DCA Pos To PV"};
   Configurable<double> v0cospa{"v0cospa", 0.97, "V0 CosPA"};
   Configurable<float> v0radius{"v0radius", 0.5, "Radius"};
-  Configurable<float> etadau{"etadau", 4, "Eta Daughters"};
   Configurable<float> rapidity{"v0rapidity", 0.5, "V0 rapidity"};
   ConfigurableAxis centBinning{"centrality", {VARIABLE_WIDTH, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100}, ""};
 
@@ -270,7 +268,6 @@ struct MultiplicityCounter {
   }
 
   expressions::Filter trackSelectionProper = ((aod::track::trackCutFlag & trackSelectionITS) == trackSelectionITS) && ifnode(ncheckbit(aod::track::v001::detectorMap, (uint8_t)o2::aod::track::TPC), ncheckbit(aod::track::trackCutFlag, trackSelectionTPC), true) && ncheckbit(aod::track::trackCutFlag, trackSelectionDCA);
-  expressions::Filter preFilterV0 = nabs(aod::v0data::dcapostopv) > dcapostopv&& nabs(aod::v0data::dcanegtopv) > dcanegtopv&& aod::v0data::dcaV0daughters < dcav0dau;
 
   Partition<Particles> mcSample = nabs(aod::mcparticle::eta) < estimatorEta;
   Partition<aod::Tracks> tSample = nabs(aod::track::eta) < estimatorEta;
@@ -360,10 +357,10 @@ struct MultiplicityCounter {
         if (std::abs(z) < 10 && btrigc[kSel8])
           registry.fill(HIST("hcentrality"), cent);
       } else {
-        if (std::abs(z) < 10 && btrigc[kSel8g0])
+        if (std::abs(z) < 10 && btrigc[kSel8g0]) {
           registry.fill(HIST("hcentrality"), cent);
-        if (std::abs(z) < 10 && btrigc[kSel8g0])
           registry.fill(HIST("hcentralityvscentraldndeta"), cent, Ntrk);
+        }
       }
       for (auto itrigc = 1u; itrigc < kTrigend; itrigc++) {
         if (btrigc[itrigc])
@@ -805,49 +802,6 @@ struct MultiplicityCounter {
     }
   }
   PROCESS_SWITCH(MultiplicityCounter, processV0Counting, "MC V0Count tracks without Centrality", false);
-
-  void processMCV0Counting(
-    soa::Join<MyCollisionsCent, aod::McCollisionLabels> const& collisions,
-    aod::McCollisions const& /*MCCollisions*/,
-    Particles const& /*mcParticles*/,
-    soa::Filtered<aod::V0Datas> const& fullV0s,
-    soa::Filtered<LabeledTracksEx> const& /*tracks*/,
-    DaughterTracks const& /*Dautrks*/)
-  {
-    for (auto& collision : collisions) {
-      auto cent = -1.f;
-
-      if (IsPbPb) {
-        if constexpr (MyCollisionsCent::template contains<aod::CentFT0Cs>())
-          cent = collision.centFT0C();
-      } else {
-        if constexpr (MyCollisionsCent::template contains<aod::CentFT0Ms>())
-          cent = collision.centFT0M();
-      }
-
-      if (useEvSel && !collision.sel8()) // event selection cut
-        continue;
-      if (!collision.has_mcCollision()) // check mc particle
-        continue;
-
-      for (auto& v0 : fullV0s) {
-
-        auto pTrack = v0.template posTrack_as<DaughterTracks>();
-        auto nTrack = v0.template negTrack_as<DaughterTracks>();
-
-        if (0 && v0.v0radius() > v0radius && // FIXME: always false
-            v0.v0cosPA() > v0cospa &&
-            abs(pTrack.eta()) < etadau &&
-            abs(nTrack.eta()) < etadau) {
-
-          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kK0short), v0.eta(), static_cast<Double_t>(v0.mK0Short()));
-          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kLambda), v0.eta(), static_cast<Double_t>(v0.mLambda()));
-          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kAntilambda), v0.eta(), static_cast<Double_t>(v0.mAntiLambda()));
-        }
-      }
-    }
-  }
-  PROCESS_SWITCH(MultiplicityCounter, processMCV0Counting, "MC V0Count tracks without Centrality", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
