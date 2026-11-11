@@ -55,6 +55,7 @@
 #include <deque>
 #include <functional>
 #include <iterator>
+#include <random>
 #include <ratio>
 #include <set>
 #include <sstream>
@@ -110,6 +111,7 @@ struct doubleOmegaTreeCreator {
   Produces<aod::DoubleOmegaTable> doubleOmegaTable;
   Produces<aod::DoubleOmegaTableMC> doubleOmegaTableMC;
   Produces<aod::DoubleOmegaMixedTable> doubleOmegaMixedTable;
+  Produces<aod::DOmegaPrefilter> dOmegaPrefilter;
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   static constexpr int kDoubleOmegaPdg = 1060020020;
@@ -125,6 +127,19 @@ struct doubleOmegaTreeCreator {
     kFindableSkimCascadeAndV0, // processFindableTracksWithSkim: in DOmegaCascades + DOmegaV0s (tracks selected by the track BDT)
     kNFindabilitySteps
   };
+  // MC/hDoubleOmegaCandidates (processMC, processMCFromSkim)
+  enum CandidateCount : uint8_t {
+    kCountInputV0s = 0,
+    kCountInputCascades,
+    kCountOmegas,
+    kCountLambdas,
+    kCountKaons,
+    kCountDoubleOmegas,
+    kCountTrue,
+    kCountBackground,
+    kCountBackgroundStored,
+    kNCandidateCounts
+  };
   enum MixingType : uint8_t {
     kSameEvent = 0,
     kMixedOmega,  // Lambda and kaon from the same collision, Omega from another one
@@ -138,6 +153,8 @@ struct doubleOmegaTreeCreator {
   Preslice<TracksFullMC> tracksPerCollision = aod::track::collisionId;
   Preslice<aod::Cascades> rawCascadesPerCollision = aod::cascade::collisionId;
   Preslice<aod::V0s> rawV0sPerCollision = aod::v0::collisionId;
+  Preslice<aod::DOmegaCascades> skimCascadesPerCollision = aod::domegacascade::collisionId;
+  Preslice<aod::DOmegaV0s> skimV0sPerCollision = aod::domegav0::collisionId;
   Preslice<aod::DOmegaTracks> derivedTracksPerCollision = aod::domega::dOmegaCollId;
   Preslice<aod::DOmegaOmegas> derivedOmegasPerCollision = aod::domega::dOmegaCollId;
   Preslice<aod::DOmegaLambdas> derivedLambdasPerCollision = aod::domega::dOmegaCollId;
@@ -145,6 +162,9 @@ struct doubleOmegaTreeCreator {
   int mRunNumber = 0;
   float mBz = 0.f;
   DoubleOmegaBuilderHelper helper;
+  DoubleOmegaBuilderHelper skimHelper; // processMCFromSkim: V0s and cascades of the skim, without the track selections (skimOpts)
+  std::mt19937 mRandom;
+  std::uniform_real_distribution<float> mUniform{0.f, 1.f};
 
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
@@ -159,6 +179,7 @@ struct doubleOmegaTreeCreator {
   ConfigurableAxis massXiAxis{"massXiAxis", {400, o2::constants::physics::MassXiMinus - 0.05f, o2::constants::physics::MassXiMinus + 0.05f}, "binning for the Xi invariant-mass"};
   ConfigurableAxis massLambdaAxis{"massLambdaAxis", {400, o2::constants::physics::MassLambda0 - 0.05f, o2::constants::physics::MassLambda0 + 0.05f}, "binning for the Lambda invariant-mass"};
   ConfigurableAxis momAxis{"momAxisFine", {5.e2, 0.f, 5.f}, "momentum axis binning"};
+  ConfigurableAxis massDoubleOmegaAxis{"massDoubleOmegaAxis", {200, 3.2f, 3.6f}, "binning for the double-Omega invariant-mass (MC/hMassDoubleOmega)"};
 
   Configurable<float> zVtxMax{"zVtxMax", 10.0f, "maximum z position of the primary vertex"};
   Configurable<float> etaMax{"etaMax", 0.9f, "maximum eta"};
@@ -201,6 +222,26 @@ struct doubleOmegaTreeCreator {
     ConfigurableAxis binsRadius{"binsRadius", {VARIABLE_WIDTH, 0.f, 0.25f, 0.5f, 1.f, 2.f, 4.f, 10.f, 40.f}, "Mixing bins - double-Omega decay radius (cm)"};
     ConfigurableAxis binsPhi{"binsPhi", {VARIABLE_WIDTH, -o2::constants::math::PI, -2.f * o2::constants::math::PI / 3.f, -o2::constants::math::PI / 3.f, 0.f, o2::constants::math::PI / 3.f, 2.f * o2::constants::math::PI / 3.f, o2::constants::math::PI}, "Mixing bins - double-Omega momentum azimuth (rad)"};
   } mixingOpts;
+
+  // processMC and processMCFromSkim
+  struct : ConfigurableGroup {
+    std::string prefix = "mcOpts";
+    Configurable<bool> storeBackground{"storeBackground", false, "Also write the reconstructed candidates not matched to a double Omega to the MC table (motherId -1, pdgCode 0), for S/B"};
+    Configurable<float> fractionBackground{"fractionBackground", 1.f, "Fraction of the background candidates written with storeBackground (MC/hDoubleOmegaCandidates and MC/hMassDoubleOmega count all of them)"};
+    Configurable<int> randomSeed{"randomSeed", 0, "Seed of the background downsampling (0: random)"};
+  } mcOpts;
+
+  // processMCFromSkim: V0s and cascades of doubleOmegaTrackIndexSkimCreator
+  struct : ConfigurableGroup {
+    std::string prefix = "skimOpts";
+    Configurable<bool> applyTrackSelections{"applyTrackSelections", false, "Also apply the track selections (track quality, TPC PID and DCA to the PV of the V0 and cascade daughters), mimicked by the track BDT of the skim; the topological selections are always applied"};
+  } skimOpts;
+
+  // processPrefilterMassMC
+  struct : ConfigurableGroup {
+    std::string prefix = "prefilterOpts";
+    Configurable<float> fractionBackground{"fractionBackground", 1.f, "Fraction of the candidates not matched to a true Lambda/Omega written to DOmegaPrefilter"};
+  } prefilterOpts;
 
   using DerivedMixingBinning = ColumnBinningPolicy<aod::collision::PosZ, aod::domega::MultFT0M>;
   static constexpr float kBzTolerance = 1.e-3f; // kG
@@ -247,6 +288,7 @@ struct doubleOmegaTreeCreator {
     o2::base::Propagator::initFieldFromGRP(grpmag);
     mBz = o2::base::Propagator::Instance()->getNominalBz();
     helper.setBz(mBz);
+    skimHelper.setBz(mBz);
 
     if (static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value) == o2::base::Propagator::MatCorrType::USEMatCorrLUT) {
       auto* lut = o2::base::MatLayerCylSet::rectifyPtrFromFile(ccdb->getForTimeStamp<o2::base::MatLayerCylSet>("GLO/Param/MatLUT", bc.timestamp()));
@@ -256,6 +298,7 @@ struct doubleOmegaTreeCreator {
       o2::base::Propagator::Instance()->setMatLUT(lut);
     }
     helper.setMatCorrType(static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value));
+    skimHelper.setMatCorrType(static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value));
 
     mRunNumber = bc.runNumber();
     if (cfgSkimmedProcessing) {
@@ -326,9 +369,15 @@ struct doubleOmegaTreeCreator {
     printValue(mixingOpts.monitoringInterval);
     printAxis(mixingOpts.binsRadius);
     printAxis(mixingOpts.binsPhi);
+    printAxis(massDoubleOmegaAxis);
+    printValue(mcOpts.storeBackground);
+    printValue(mcOpts.fractionBackground);
+    printValue(mcOpts.randomSeed);
+    printValue(skimOpts.applyTrackSelections);
     printValue(doprocessData);
     printValue(doprocessDataFromCascades);
     printValue(doprocessMC);
+    printValue(doprocessMCFromSkim);
     printValue(doprocessFindableTracks);
     printValue(doprocessFindableTracksWithSkim);
     printValue(doprocessDerivedData);
@@ -342,6 +391,10 @@ struct doubleOmegaTreeCreator {
     if (doprocessFindableTracks && doprocessFindableTracksWithSkim) {
       LOG(fatal) << "processFindableTracks and processFindableTracksWithSkim are alternatives: enable only one of them";
     }
+    if (doprocessMC && doprocessMCFromSkim) {
+      LOG(fatal) << "processMC and processMCFromSkim write the same table: enable only one of them (one job per V0/cascade source)";
+    }
+    mRandom.seed(mcOpts.randomSeed.value != 0 ? static_cast<unsigned>(mcOpts.randomSeed.value) : std::random_device{}());
 
     ccdb->setURL(ccdburl);
     ccdb->setCaching(true);
@@ -372,6 +425,23 @@ struct doubleOmegaTreeCreator {
     helper.initFitters();
     helper.setMatCorrType(static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value));
 
+    // Skim: same selections, without the track ones unless skimOpts.applyTrackSelections (the acceptance,
+    // |eta| < etaMax, is kept). The direct kaons are selected by helper in both cases.
+    skimHelper.selections = selections;
+    if (!skimOpts.applyTrackSelections) {
+      auto& skimSelections = skimHelper.selections;
+      skimSelections.minNITSClus = 0.f;
+      skimSelections.minNTPCClus = 0.f;
+      skimSelections.minNCrossedRows = 0.f;
+      skimSelections.minCrossedRowsOverFindable = 0.f;
+      skimSelections.maxNSharedTPCClus = 1.e3f;
+      skimSelections.nSigmaTPCCut = 1.e3f;
+      skimSelections.dcaBachToPV = 0.f;
+      skimSelections.dcaV0DauToPV = 0.f;
+    }
+    skimHelper.initFitters();
+    skimHelper.setMatCorrType(static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value));
+
     zorroSummary.setObject(zorro.getZorroSummary());
 
     histos.add<TH1>("QA/zVtx", ";#it{z}_{vtx} (cm);Entries", HistType::kTH1F, {zVtxAxis});
@@ -389,6 +459,26 @@ struct doubleOmegaTreeCreator {
     generatedAndFindable->GetXaxis()->SetBinLabel(kFindableCascadeAndV0 + 1, "Findable cascade + V0");
     generatedAndFindable->GetXaxis()->SetBinLabel(kFindableCascadeAndV0SelectedTracks + 1, "Findable cascade + V0, selected tracks");
     generatedAndFindable->GetXaxis()->SetBinLabel(kFindableSkimCascadeAndV0 + 1, "Findable skim cascade + V0");
+
+    if (doprocessMC || doprocessMCFromSkim) {
+      // Candidates and S/B: all the reconstructed candidates, also those not written (storeBackground, fractionBackground)
+      histos.add("MC/hDoubleOmegaCandidates", ";;Entries", HistType::kTH1D, {{kNCandidateCounts, -0.5f, static_cast<float>(kNCandidateCounts) - 0.5f}});
+      auto candidateCounts = histos.get<TH1>(HIST("MC/hDoubleOmegaCandidates"));
+      candidateCounts->GetXaxis()->SetBinLabel(kCountInputV0s + 1, "Input V0s");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountInputCascades + 1, "Input cascades");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountOmegas + 1, "#Omega");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountLambdas + 1, "#Lambda");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountKaons + 1, "K");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountDoubleOmegas + 1, "#Omega#Omega candidates");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountTrue + 1, "#Omega#Omega true");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountBackground + 1, "#Omega#Omega background");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountBackgroundStored + 1, "#Omega#Omega background, stored");
+      histos.add("MC/hMassDoubleOmega", ";#it{M}(#Omega + #Lambda + K) (GeV/#it{c}^{2});Truth (0: background, 1: true #Omega#Omega)", HistType::kTH2F, {massDoubleOmegaAxis, {2, -0.5f, 1.5f}});
+      // CPU cost, one entry per dataframe (wall-clock time of the process function)
+      histos.add("Timing/hProcessingTime", ";Processing time per dataframe (ms);Dataframes", HistType::kTH1F, {{1000, 0.f, 10000.f}});
+      histos.add("Timing/hProcessingTimeVsCascades", ";Input cascades per dataframe;Processing time per dataframe (ms)", HistType::kTH2F, {{200, 0.f, 20000.f}, {200, 0.f, 10000.f}});
+      histos.add("Timing/hProcessingTimeVsTracks", ";Tracks per dataframe;Processing time per dataframe (ms)", HistType::kTH2F, {{200, 0.f, 200000.f}, {200, 0.f, 10000.f}});
+    }
 
     if (doprocessDerivedMixingCandidates) {
       histos.add("Mixing/hSeedRadiusPhi", ";Double-#Omega decay radius (cm);Double-#Omega #varphi (rad);Same-event candidates", HistType::kTH2F, {mixingOpts.binsRadius, mixingOpts.binsPhi});
@@ -966,14 +1056,52 @@ struct doubleOmegaTreeCreator {
   }
   PROCESS_SWITCH(doubleOmegaTreeCreator, processDataFromCascades, "Reconstruct Omega + Lambda + kaon from two cascade rows", false);
 
-  void processMC(CollisionsMC const& collisions,
-                 TracksFullMC const& tracks,
-                 aod::V0s const& v0s,
-                 aod::Cascades const& cascades,
-                 aod::McParticles const& mcParticles,
-                 aod::BCsWithTimestamps const& bcs)
+  // Omega and Lambda candidates of a collision from the V0s and cascades of doubleOmegaTrackIndexSkimCreator, with
+  // skimHelper (no track selections, see skimOpts); the direct kaons with helper, as in buildCollisionCandidates.
+  // A skim V0 has one mass hypothesis (sign), so it gives a Lambda or an anti-Lambda, not both.
+  template <class C, class T, class Cascades, class V0s>
+  CollisionCandidates buildSkimCollisionCandidates(C const& collision, T const& tracks, Cascades const& cascades, V0s const& v0s)
   {
+    CollisionCandidates candidates;
+    candidates.primaryVertex = {collision.posX(), collision.posY(), collision.posZ()};
+    for (const auto& cascade : cascades) {
+      const auto v0 = cascade.template v0_as<aod::DOmegaV0s>();
+      BuiltOmegaCandidate omega;
+      if (skimHelper.buildOmega(collision, v0.template posTrack_as<T>(), v0.template negTrack_as<T>(), cascade.template bachelor_as<T>(), omega)) {
+        candidates.omegas.push_back(omega);
+      }
+    }
+    if (candidates.omegas.empty()) {
+      return candidates;
+    }
+    for (const auto& v0 : v0s) {
+      const auto charge = static_cast<int8_t>(-v0.sign()); // Lambda (sign +1): charge -1, as the Omega- it is paired with
+      BuiltLambdaCandidate lambda;
+      if (skimHelper.buildLambda(collision, v0.template posTrack_as<T>(), v0.template negTrack_as<T>(), charge, lambda)) {
+        candidates.lambdas[DoubleOmegaBuilderHelper::chargeIndex(charge)].push_back(lambda);
+      }
+    }
+    for (const int8_t charge : {int8_t{-1}, int8_t{1}}) {
+      for (const auto& track : tracks) {
+        if (helper.isSelectedKaon(track, charge)) {
+          candidates.kaons[DoubleOmegaBuilderHelper::chargeIndex(charge)].push_back(DoubleOmegaBuilderHelper::buildKaon(track));
+        }
+      }
+    }
+    fillCandidateQA(candidates);
+    return candidates;
+  }
+
+  // MC candidates of a dataframe: buildCandidates(collision) gives the Omegas, Lambdas and kaons of a selected
+  // collision; nV0s and nCascades are the input V0s and cascades of the dataframe (monitoring).
+  template <class BuildCandidates>
+  void runMC(CollisionsMC const& collisions, TracksFullMC const& tracks, aod::McParticles const& mcParticles,
+             aod::BCsWithTimestamps const& bcs, int64_t nV0s, int64_t nCascades, BuildCandidates&& buildCandidates)
+  {
+    const auto start = std::chrono::steady_clock::now();
     reconstructedDoubleOmegaIds.clear();
+    histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountInputV0s, nV0s);
+    histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountInputCascades, nCascades);
 
     for (const auto& collision : collisions) {
       auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
@@ -981,22 +1109,31 @@ struct doubleOmegaTreeCreator {
       if (!acceptCollision(collision, bcs)) {
         continue;
       }
-      auto tracksThisCollision = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
-      auto cascadesThisCollision = cascades.sliceBy(rawCascadesPerCollision, collision.globalIndex());
-      auto v0sThisCollision = v0s.sliceBy(rawV0sPerCollision, collision.globalIndex());
-      v0sThisCollision.bindExternalIndices(&tracks);
-      cascadesThisCollision.bindExternalIndices(&tracks);
-      cascadesThisCollision.bindExternalIndices(&v0s);
-      const auto candidates = buildCollisionCandidates(collision, tracksThisCollision, cascadesThisCollision, v0sThisCollision, true);
+      const auto candidates = buildCandidates(collision);
+      histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountOmegas, candidates.omegas.size());
+      for (int iCharge = 0; iCharge < 2; ++iCharge) {
+        histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountLambdas, candidates.lambdas[iCharge].size());
+        histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountKaons, candidates.kaons[iCharge].size());
+      }
       helper.combine(candidates, candidates, candidates, candidates,
                      [&](DoubleOmegaCandidate const& cand, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda, BuiltKaonCandidate const& kaon) {
+                       histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountDoubleOmegas);
                        DoubleOmegaMCInfo mcInfo;
                        if (getMCInfo(mcInfo,
                                      tracks.rawIteratorAt(omega.posTrackId), tracks.rawIteratorAt(omega.negTrackId), tracks.rawIteratorAt(omega.bachelorId),
                                      tracks.rawIteratorAt(lambda.posTrackId), tracks.rawIteratorAt(lambda.negTrackId), tracks.rawIteratorAt(kaon.trackId),
                                      omega.sign, mcParticles)) {
+                         histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountTrue);
+                         histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 1);
                          reconstructedDoubleOmegaIds.push_back(mcInfo.motherId);
                          writeMCCandidate(cand, mcInfo, true);
+                         return;
+                       }
+                       histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackground);
+                       histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 0);
+                       if (mcOpts.storeBackground && (mcOpts.fractionBackground >= 1.f || mUniform(mRandom) < mcOpts.fractionBackground)) {
+                         histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackgroundStored);
+                         writeMCCandidate(cand, DoubleOmegaMCInfo{}, true);
                        }
                      });
     }
@@ -1011,8 +1148,135 @@ struct doubleOmegaTreeCreator {
       }
       writeMCCandidate(DoubleOmegaCandidate{}, mcInfo, false);
     }
+
+    const double processingTime = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    histos.fill(HIST("Timing/hProcessingTime"), processingTime);
+    histos.fill(HIST("Timing/hProcessingTimeVsCascades"), nCascades, processingTime);
+    histos.fill(HIST("Timing/hProcessingTimeVsTracks"), tracks.size(), processingTime);
+  }
+
+  void processMC(CollisionsMC const& collisions,
+                 TracksFullMC const& tracks,
+                 aod::V0s const& v0s,
+                 aod::Cascades const& cascades,
+                 aod::McParticles const& mcParticles,
+                 aod::BCsWithTimestamps const& bcs)
+  {
+    runMC(collisions, tracks, mcParticles, bcs, v0s.size(), cascades.size(), [&](auto const& collision) {
+      auto tracksThisCollision = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
+      auto cascadesThisCollision = cascades.sliceBy(rawCascadesPerCollision, collision.globalIndex());
+      auto v0sThisCollision = v0s.sliceBy(rawV0sPerCollision, collision.globalIndex());
+      v0sThisCollision.bindExternalIndices(&tracks);
+      cascadesThisCollision.bindExternalIndices(&tracks);
+      cascadesThisCollision.bindExternalIndices(&v0s);
+      return buildCollisionCandidates(collision, tracksThisCollision, cascadesThisCollision, v0sThisCollision, true);
+    });
   }
   PROCESS_SWITCH(doubleOmegaTreeCreator, processMC, "Reconstruct and truth-match Omega + Lambda + kaon in MC", false);
+
+  // As processMC, with the V0s and cascades of doubleOmegaTrackIndexSkimCreator (processCandidates, in the same
+  // workflow) instead of aod::V0s and aod::Cascades
+  void processMCFromSkim(CollisionsMC const& collisions,
+                         TracksFullMC const& tracks,
+                         aod::DOmegaV0s const& v0s,
+                         aod::DOmegaCascades const& cascades,
+                         aod::McParticles const& mcParticles,
+                         aod::BCsWithTimestamps const& bcs)
+  {
+    runMC(collisions, tracks, mcParticles, bcs, v0s.size(), cascades.size(), [&](auto const& collision) {
+      auto tracksThisCollision = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
+      auto cascadesThisCollision = cascades.sliceBy(skimCascadesPerCollision, collision.globalIndex());
+      auto v0sThisCollision = v0s.sliceBy(skimV0sPerCollision, collision.globalIndex());
+      v0sThisCollision.bindExternalIndices(&tracks);
+      cascadesThisCollision.bindExternalIndices(&tracks);
+      cascadesThisCollision.bindExternalIndices(&v0s);
+      return buildSkimCollisionCandidates(collision, tracksThisCollision, cascadesThisCollision, v0sThisCollision);
+    });
+  }
+  PROCESS_SWITCH(doubleOmegaTreeCreator, processMCFromSkim, "processMC with the V0s and cascades of doubleOmegaTrackIndexSkimCreator (DOmegaV0s, DOmegaCascades)", false);
+
+  // Check of the mass pre-selection of doubleOmegaTrackIndexSkimCreator: for each skim V0 and cascade, the mass from
+  // the momenta at the innermost update (as in the skim) and after the loose fit at the decay vertex (skimHelper,
+  // no mass, PID or DCA selection), with the MC truth. Run the skim with candOpts.lambdaMassWindow and
+  // candOpts.omegaMassWindow negative, so that the pre-selection can be applied offline.
+  void processPrefilterMassMC(CollisionsMC const& collisions,
+                              TracksFullMC const& tracks,
+                              aod::DOmegaV0s const& v0s,
+                              aod::DOmegaCascades const& cascades,
+                              aod::McParticles const& mcParticles,
+                              aod::BCsWithTimestamps const& bcs)
+  {
+    constexpr float Invalid = -999.f;
+    const auto momentum = [](auto const& track) { return std::array<float, 3>{track.px(), track.py(), track.pz()}; };
+    const auto motherPdg = [&](int64_t label) {
+      for (const auto& mother : mcParticles.rawIteratorAt(label).template mothers_as<aod::McParticles>()) {
+        return mother.pdgCode();
+      }
+      return 0;
+    };
+    const auto keep = [&](bool isTrue) { return isTrue || prefilterOpts.fractionBackground >= 1.f || mUniform(mRandom) < prefilterOpts.fractionBackground; };
+
+    for (const auto& collision : collisions) {
+      if (!acceptCollision(collision, bcs)) {
+        continue;
+      }
+      auto v0sThisCollision = v0s.sliceBy(skimV0sPerCollision, collision.globalIndex());
+      auto cascadesThisCollision = cascades.sliceBy(skimCascadesPerCollision, collision.globalIndex());
+      v0sThisCollision.bindExternalIndices(&tracks);
+      cascadesThisCollision.bindExternalIndices(&tracks);
+      cascadesThisCollision.bindExternalIndices(&v0s);
+
+      // Lambda IU mass of a skim V0 (proton: positive track for a Lambda) and its IU momenta
+      const auto v0MassIU = [&](auto const& posTrack, auto const& negTrack, int8_t v0Sign) {
+        const bool isMatter = v0Sign > 0;
+        return RecoDecay::m(std::array{momentum(posTrack), momentum(negTrack)},
+                            std::array{isMatter ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged,
+                                       isMatter ? o2::constants::physics::MassPionCharged : o2::constants::physics::MassProton});
+      };
+
+      for (const auto& v0 : v0sThisCollision) {
+        const auto posTrack = v0.template posTrack_as<TracksFullMC>();
+        const auto negTrack = v0.template negTrack_as<TracksFullMC>();
+        const auto charge = static_cast<int8_t>(-v0.sign()); // charge of the Omega the Lambda goes with
+        const int64_t label = getLambdaMCLabel(posTrack, negTrack, charge);
+        if (!keep(label >= 0)) {
+          continue;
+        }
+        const float massIU = v0MassIU(posTrack, negTrack, v0.sign());
+        BuiltLambdaCandidate lambda;
+        const bool fitted = skimHelper.buildLambda<true>(collision, posTrack, negTrack, charge, lambda);
+        dOmegaPrefilter(false, v0.sign(), RecoDecay::pt(momentum(posTrack), momentum(negTrack)),
+                        massIU, massIU,
+                        fitted ? lambda.candidate.mass : Invalid,
+                        fitted ? std::hypot(lambda.decayVertex[0], lambda.decayVertex[1]) : Invalid,
+                        static_cast<uint8_t>(posTrack.hasITS() + negTrack.hasITS()),
+                        label >= 0, label >= 0 ? motherPdg(label) : 0);
+      }
+
+      for (const auto& cascade : cascadesThisCollision) {
+        const auto v0 = cascade.template v0_as<aod::DOmegaV0s>();
+        const auto posTrack = v0.template posTrack_as<TracksFullMC>();
+        const auto negTrack = v0.template negTrack_as<TracksFullMC>();
+        const auto bachelor = cascade.template bachelor_as<TracksFullMC>();
+        const int64_t label = getOmegaMCLabel(posTrack, negTrack, bachelor, cascade.sign(), mcParticles);
+        if (!keep(label >= 0)) {
+          continue;
+        }
+        const auto lambdaMomentum = RecoDecay::pVec(momentum(posTrack), momentum(negTrack));
+        const float massIU = RecoDecay::m(std::array{lambdaMomentum, momentum(bachelor)},
+                                          std::array{o2::constants::physics::MassLambda0, o2::constants::physics::MassKaonCharged});
+        BuiltOmegaCandidate omega;
+        const bool fitted = skimHelper.buildOmega<true>(collision, posTrack, negTrack, bachelor, omega);
+        dOmegaPrefilter(true, cascade.sign(), RecoDecay::pt(RecoDecay::pVec(lambdaMomentum, momentum(bachelor))),
+                        massIU, v0MassIU(posTrack, negTrack, v0.sign()),
+                        fitted ? omega.massOmega : Invalid,
+                        fitted ? std::hypot(omega.x, omega.y) : Invalid,
+                        static_cast<uint8_t>(posTrack.hasITS() + negTrack.hasITS() + bachelor.hasITS()),
+                        label >= 0, label >= 0 ? motherPdg(label) : 0);
+      }
+    }
+  }
+  PROCESS_SWITCH(doubleOmegaTreeCreator, processPrefilterMassMC, "Mass pre-selection check of the V0s and cascades of doubleOmegaTrackIndexSkimCreator (DOmegaPrefilter, MC)", false);
 
   // Whether the tracks of the Omega (daughterTrackIds 0-2) form a cascade of the table and those of the direct Lambda
   // (daughterTrackIds 3-4) a V0, whatever the order of the tracks; the collisions of the first ones found
