@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <cmath>
 #include <concepts>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -89,7 +90,7 @@ struct HadronPhotonProducer {
   } tableProduction;
 
   Configurable<double> zPvMax{"zPvMax", 7, "maximum absZ primary-vertex cut"};
-  Configurable<int> occupancyMin{"occupancyMin", 0, "minimum occupancy cut"};
+  Configurable<int> occupancyMin{"occupancyMin", -1, "minimum occupancy cut"};
   Configurable<int> occupancyMax{"occupancyMax", 2000, "maximum occupancy cut"};
 
   Configurable<std::string> eventSelections{"eventSelections", "sel8", "JE framework - event selection"};
@@ -130,7 +131,8 @@ struct HadronPhotonProducer {
     double ptTrueOrigin = -1;
   };
 
-  // map jetTracks to produced triggers
+  // map ids
+  std::map<int32_t, int32_t> jetToHpcCollisionMap;
   std::map<int32_t, int32_t> trackToTriggerMap;
 
   HistogramRegistry histos{"histogramRegistry", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
@@ -160,16 +162,27 @@ struct HadronPhotonProducer {
     return std::tuple(posTrack, negTrack);
   }
 
+  template <typename T>
+  std::vector<int> getIntersectTriggerIds(std::initializer_list<T> const& tracks)
+  {
+    std::vector<int> intersectTriggerIds;
+
+    for (auto const& track : tracks) {
+      auto const triggerTrackIt = trackToTriggerMap.find(track.globalIndex());
+      if (triggerTrackIt != trackToTriggerMap.end()) {
+        intersectTriggerIds.push_back(triggerTrackIt->second);
+      }
+    }
+    return intersectTriggerIds;
+  }
+
   // selections ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
   // reco only --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  // event selection
+  // event selection (without trigger skimming)
   bool checkEventSelection(auto const& collision)
   {
-    if (!jetderiveddatautilities::selectTrigger(collision, triggerMaskBits)) {
-      return false;
-    }
     if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, applyRctSelection, rctLabel)) {
       return false;
     }
@@ -189,6 +202,18 @@ struct HadronPhotonProducer {
       return false;
     }
     if (!jetderiveddatautilities::applyTrackKinematics(track, ptMinTrack, 1000, -absEtaMax, absEtaMax)) {
+      return false;
+    }
+    return true;
+  }
+
+  // checks v0Photon eta and dcaZ
+  bool checkPhotonEtaDcaZ(auto const& v0Photon)
+  {
+    if (std::abs(v0Photon.eta()) > absEtaMax) {
+      return false;
+    }
+    if (std::abs(v0Photon.dcaZtopv()) < pcmAbsDcaZLim.value[0] || std::abs(v0Photon.dcaZtopv()) > pcmAbsDcaZLim.value[1]) {
       return false;
     }
     return true;
@@ -324,6 +349,7 @@ struct HadronPhotonProducer {
   TruthLevelInfo getMcRecoInfoHadronPipm(auto const& collision, auto const& track)
   {
     if (!track.has_mcParticle()) {
+      histos.fill(HIST("info/h1_noMatch_assoc"), 0.5);
       return {TruthLevel::Reco, -1};
     }
     auto const& mcParticle = track.mcParticle();
@@ -351,6 +377,7 @@ struct HadronPhotonProducer {
 
     auto const [posTrack, negTrack] = getV0LegJetTracks(v0Photon, tracks);
     if (!posTrack.has_mcParticle() || !negTrack.has_mcParticle()) {
+      histos.fill(HIST("info/h1_noMatch_assoc"), 0.5);
       truthLevelInfo.truthLevel = TruthLevel::Reco;
       return {truthLevelInfo, impurityInfo};
     }
@@ -404,6 +431,7 @@ struct HadronPhotonProducer {
     auto const [posTrack1, negTrack1] = getV0LegJetTracks(v0Photon1, tracks);
     auto const [posTrack2, negTrack2] = getV0LegJetTracks(v0Photon2, tracks);
     if (!posTrack1.has_mcParticle() || !negTrack1.has_mcParticle() || !posTrack2.has_mcParticle() || !negTrack2.has_mcParticle()) {
+      histos.fill(HIST("info/h1_noMatch_assoc"), 0.5);
       truthLevelInfo.truthLevel = TruthLevel::Reco;
       return {truthLevelInfo, impurityInfo};
     }
@@ -489,7 +517,8 @@ struct HadronPhotonProducer {
       throw std::runtime_error("invalid doprocess-collisionTrigger config");
     }
     if (static_cast<int>(doprocessRecoHadronPipmTPCTOF) + static_cast<int>(doprocessMcRecoHadronPipmTPCTOF) +
-        static_cast<int>(doprocessRecoHadronPipmTPC) + static_cast<int>(doprocessMcRecoHadronPipmTPC) > 1) {
+          static_cast<int>(doprocessRecoHadronPipmTPC) + static_cast<int>(doprocessMcRecoHadronPipmTPC) >
+        1) {
       throw std::runtime_error("invalid doprocess-hadronPipm config");
     }
     if (static_cast<int>(doprocessRecoPhotonPcm) + static_cast<int>(doprocessMcRecoPhotonPcm) > 1) {
@@ -497,6 +526,7 @@ struct HadronPhotonProducer {
     }
 
     // histograms
+    AxisSpec const axisN{1, 0., 1., "#it{N}_{something}"};
     AxisSpec const axisZPv{40, -10, 10, "#it{z}_{pv}"};
     AxisSpec const axisMult{101, -0.5, 100.5, "multiplicity"};
     AxisSpec const axisHadronicRate{1001, -0.5, 1000.5, "hadronicRate"};
@@ -515,14 +545,22 @@ struct HadronPhotonProducer {
     // true
     histos.add("true/h2_zPvMult", "h2_zPvMult", kTH2D, {axisZPv, axisMult}, true);
     histos.add("true/h3_ptPhiEta_trigger", "h3_ptPhiEta_trigger", kTH3D, {axisPt, axisPhi, axisEta}, true);
+    // info
+    // count missing mc match (should be 0 in output)
+    histos.add("info/h1_noMatch_assoc", "h1_noMatch_assoc", kTH1D, {axisN}, true);
   }
 
   void fillProcessRecoCollisionTrigger(auto const& collisions, auto const& tracks)
   {
     // clear mapping at start of dataframe (in first process)
+    jetToHpcCollisionMap.clear();
     trackToTriggerMap.clear();
 
     for (auto const& collision : collisions) {
+      // skip non-triggered events
+      if (!jetderiveddatautilities::selectTrigger(collision, triggerMaskBits)) {
+        continue;
+      }
       // event selection
       bool const isSelectedEvent = checkEventSelection(collision);
 
@@ -537,7 +575,6 @@ struct HadronPhotonProducer {
       }
       // maximum track pt
       float maxTrackPt = -1;
-      int maxTriggerCollisionId = -1;
       int maxTriggerGlobalIndex = -1;
       float maxTriggerPhi = 0;
       float maxTriggerEta = 0;
@@ -554,7 +591,6 @@ struct HadronPhotonProducer {
         nGlobalTracks++;
         if (track.pt() > maxTrackPt) {
           maxTrackPt = track.pt();
-          maxTriggerCollisionId = track.collisionId();
           maxTriggerGlobalIndex = track.globalIndex();
           maxTriggerPhi = track.phi();
           maxTriggerEta = track.eta();
@@ -572,7 +608,7 @@ struct HadronPhotonProducer {
 
         // trigger info
         histos.fill(HIST("reco/h3_ptPhiEta_trigger"), track.pt(), track.phi(), track.eta());
-        tableProduction.trigger(track.collisionId(),
+        tableProduction.trigger(tableProduction.collision.lastIndex() + 1,
                                 track.pt(), track.phi(), track.eta());
         tableProduction.triggerTrackId(track.globalIndex());
         trackToTriggerMap[track.globalIndex()] = tableProduction.trigger.lastIndex();
@@ -580,7 +616,7 @@ struct HadronPhotonProducer {
       bool const isTriggerEvent = maxTrackPt > ptTrigMin;
       if (oneTriggerPerEvent && isSelectedEvent && isTriggerEvent) {
         histos.fill(HIST("reco/h3_ptPhiEta_trigger"), maxTrackPt, maxTriggerPhi, maxTriggerEta);
-        tableProduction.trigger(maxTriggerCollisionId,
+        tableProduction.trigger(tableProduction.collision.lastIndex() + 1,
                                 maxTrackPt, maxTriggerPhi, maxTriggerEta);
         tableProduction.triggerTrackId(maxTriggerGlobalIndex);
         trackToTriggerMap[maxTriggerGlobalIndex] = tableProduction.trigger.lastIndex();
@@ -595,6 +631,7 @@ struct HadronPhotonProducer {
       if constexpr (IsCollisionMCD<decltype(collision)>) {
         tableProduction.collisionMcId(collision.mcCollisionId());
       }
+      jetToHpcCollisionMap[collision.globalIndex()] = tableProduction.collision.lastIndex();
     }
   }
 
@@ -614,6 +651,10 @@ struct HadronPhotonProducer {
   void fillProcessRecoHadronPipm(auto const& collisions, auto const& tracks)
   {
     for (auto const& collision : collisions) {
+      // skip non-triggered events
+      if (!jetderiveddatautilities::selectTrigger(collision, triggerMaskBits)) {
+        continue;
+      }
       // event selection
       if (!checkEventSelection(collision)) {
         continue;
@@ -624,18 +665,13 @@ struct HadronPhotonProducer {
 
       // hadron/pipm
       for (auto const& track : tracksThisEvent) {
-        std::vector<int> intersectTriggerIds;
-
         // track selection
         if (!checkTrackCuts(track)) {
           continue;
         }
 
         // get possible overlap with triggers
-        auto const triggerTrackIt = trackToTriggerMap.find(track.globalIndex());
-        if (triggerTrackIt != trackToTriggerMap.end()) {
-          intersectTriggerIds.push_back(triggerTrackIt->second);
-        }
+        std::vector<int> const intersectTriggerIds = getIntersectTriggerIds({track});
 
         // mc reco info
         TruthLevelInfo const truthLevelInfoHadron = [&] {
@@ -649,7 +685,7 @@ struct HadronPhotonProducer {
         // hadron info
         if (track.pt() > ptMinHadron) {
           histos.fill(HIST("reco/h3_ptPhiEta_hadron"), track.pt(), track.phi(), track.eta());
-          tableProduction.hadron(track.collisionId(), intersectTriggerIds,
+          tableProduction.hadron(jetToHpcCollisionMap.at(collision.globalIndex()), intersectTriggerIds,
                                  track.pt(), track.phi(), track.eta(),
                                  static_cast<int>(truthLevelInfoHadron.truthLevel), truthLevelInfoHadron.ptTruePure);
           tableProduction.hadronTrackId(track.globalIndex());
@@ -678,7 +714,7 @@ struct HadronPhotonProducer {
 
         // pipm info
         histos.fill(HIST("reco/h3_ptPhiEta_pipm"), track.pt(), track.phi(), track.eta());
-        tableProduction.pipm(track.collisionId(), intersectTriggerIds,
+        tableProduction.pipm(jetToHpcCollisionMap.at(collision.globalIndex()), intersectTriggerIds,
                              track.pt(), track.phi(), track.eta(),
                              static_cast<int>(truthLevelInfoPipm.truthLevel), truthLevelInfoPipm.ptTruePure);
         tableProduction.pipmTrackId(track.globalIndex());
@@ -719,6 +755,10 @@ struct HadronPhotonProducer {
   void fillProcessRecoPhotonPcm(auto const& collisions, auto const& v0Photons, auto const& tracks)
   {
     for (auto const& collision : collisions) {
+      // skip non-triggered events
+      if (!jetderiveddatautilities::selectTrigger(collision, triggerMaskBits)) {
+        continue;
+      }
       // event selection
       if (!checkEventSelection(collision)) {
         continue;
@@ -727,20 +767,8 @@ struct HadronPhotonProducer {
       // photonsPcm (for some reason collisionId not an index column (?))
       auto const v0PhotonsThisEvent = v0Photons.sliceBy(perColV0Photons, collision.collisionId());
 
-      auto const checkPhotonEtaDcaZ = [this](auto const& v0Photon) {
-        if (std::abs(v0Photon.eta()) > absEtaMax) {
-          return false;
-        }
-        if (std::abs(v0Photon.dcaZtopv()) < pcmAbsDcaZLim.value[0] || std::abs(v0Photon.dcaZtopv()) > pcmAbsDcaZLim.value[1]) {
-          return false;
-        }
-        return true;
-      };
-
       // photonPcm
       for (auto const& v0Photon : v0PhotonsThisEvent) {
-        std::vector<int> intersectTriggerIds;
-
         // photon selection
         if (!checkPhotonEtaDcaZ(v0Photon)) {
           continue;
@@ -750,14 +778,7 @@ struct HadronPhotonProducer {
         auto const [posTrack, negTrack] = getV0LegJetTracks(v0Photon, tracks);
 
         // get possible overlap with triggers
-        auto const triggerPosTrackIt = trackToTriggerMap.find(posTrack.globalIndex());
-        if (triggerPosTrackIt != trackToTriggerMap.end()) {
-          intersectTriggerIds.push_back(triggerPosTrackIt->second);
-        }
-        auto const triggerNegTrackIt = trackToTriggerMap.find(negTrack.globalIndex());
-        if (triggerNegTrackIt != trackToTriggerMap.end()) {
-          intersectTriggerIds.push_back(triggerNegTrackIt->second);
-        }
+        std::vector<int> const intersectTriggerIds = getIntersectTriggerIds({posTrack, negTrack});
 
         // mc reco info
         auto const [truthLevelInfoPhotonPcm, impurityInfoPhotonPcm] = [&] {
@@ -770,7 +791,7 @@ struct HadronPhotonProducer {
 
         // photonPcm info
         histos.fill(HIST("reco/h3_ptPhiEta_photonPcm"), v0Photon.pt(), v0Photon.phi(), v0Photon.eta());
-        tableProduction.photonPcm(collision.globalIndex(), intersectTriggerIds,
+        tableProduction.photonPcm(jetToHpcCollisionMap.at(collision.globalIndex()), intersectTriggerIds,
                                   v0Photon.pt(), v0Photon.phi(), v0Photon.eta(),
                                   static_cast<int>(truthLevelInfoPhotonPcm.truthLevel), truthLevelInfoPhotonPcm.ptTruePure,
                                   static_cast<int>(impurityInfoPhotonPcm.impurity), impurityInfoPhotonPcm.ptTrueOrigin);
@@ -780,8 +801,6 @@ struct HadronPhotonProducer {
 
       // photonPcmPair
       for (auto const& [v0Photon1, v0Photon2] : soa::combinations(soa::CombinationsStrictlyUpperIndexPolicy(v0PhotonsThisEvent, v0PhotonsThisEvent))) {
-        std::vector<int> intersectTriggerIds;
-
         // get kinematics
         ROOT::Math::PtEtaPhiMVector const p4V0Pcm1(v0Photon1.pt(), v0Photon1.eta(), v0Photon1.phi(), 0.);
         ROOT::Math::PtEtaPhiMVector const p4V0Pcm2(v0Photon2.pt(), v0Photon2.eta(), v0Photon2.phi(), 0.);
@@ -800,22 +819,7 @@ struct HadronPhotonProducer {
         auto const [posTrack2, negTrack2] = getV0LegJetTracks(v0Photon2, tracks);
 
         // get possible overlap with triggers
-        auto const triggerPosTrack1It = trackToTriggerMap.find(posTrack1.globalIndex());
-        if (triggerPosTrack1It != trackToTriggerMap.end()) {
-          intersectTriggerIds.push_back(triggerPosTrack1It->second);
-        }
-        auto const triggerNegTrack1It = trackToTriggerMap.find(negTrack1.globalIndex());
-        if (triggerNegTrack1It != trackToTriggerMap.end()) {
-          intersectTriggerIds.push_back(triggerNegTrack1It->second);
-        }
-        auto const triggerPosTrack2It = trackToTriggerMap.find(posTrack2.globalIndex());
-        if (triggerPosTrack2It != trackToTriggerMap.end()) {
-          intersectTriggerIds.push_back(triggerPosTrack2It->second);
-        }
-        auto const triggerNegTrack2It = trackToTriggerMap.find(negTrack2.globalIndex());
-        if (triggerNegTrack2It != trackToTriggerMap.end()) {
-          intersectTriggerIds.push_back(triggerNegTrack2It->second);
-        }
+        std::vector<int> const intersectTriggerIds = getIntersectTriggerIds({posTrack1, negTrack1, posTrack2, negTrack2});
 
         // mc reco info
         auto const [truthLevelInfoPi0Pcm, photonImpurityInfoPi0Pcm] = [&] {
@@ -836,7 +840,7 @@ struct HadronPhotonProducer {
 
         // photonPcmPair info
         histos.fill(HIST("reco/h3_ptPhiEta_photonPcmPair"), p4V0PcmPair.Pt(), RecoDecay::constrainAngle(p4V0PcmPair.Phi(), 0), p4V0PcmPair.Eta());
-        tableProduction.photonPcmPair(collision.globalIndex(), intersectTriggerIds,
+        tableProduction.photonPcmPair(jetToHpcCollisionMap.at(collision.globalIndex()), intersectTriggerIds,
                                       p4V0PcmPair.Pt(), RecoDecay::constrainAngle(p4V0PcmPair.Phi(), 0), p4V0PcmPair.Eta(), p4V0PcmPair.M(),
                                       static_cast<int>(truthLevelInfoPi0Pcm.truthLevel), static_cast<int>(truthLevelInfoEtaPcm.truthLevel), ptTruePurePhotonPcmPair,
                                       static_cast<int>(photonImpurityInfoPi0Pcm.impurity), photonImpurityInfoPi0Pcm.ptTrueOrigin);
@@ -874,7 +878,6 @@ struct HadronPhotonProducer {
       int const nSelectSplitMcEv = getThirdFourthDecimalTruePosZ(mcCollision) % nTimesSplitMcEv.value + 1;
       // maximum charged particle pt
       float maxChargedPt = -1;
-      int maxTriggerCollisionId = -1;
       int maxTriggerGlobalIndex = -1;
       float maxTriggerPhi = 0;
       float maxTriggerEta = 0;
@@ -898,7 +901,6 @@ struct HadronPhotonProducer {
         nCharged++;
         if (mcParticle.pt() > maxChargedPt) {
           maxChargedPt = mcParticle.pt();
-          maxTriggerCollisionId = mcParticle.mcCollisionId();
           maxTriggerGlobalIndex = mcParticle.globalIndex();
           maxTriggerPhi = mcParticle.phi();
           maxTriggerEta = mcParticle.eta();
@@ -914,13 +916,13 @@ struct HadronPhotonProducer {
 
         // trigger info
         histos.fill(HIST("true/h3_ptPhiEta_trigger"), mcParticle.pt(), mcParticle.phi(), mcParticle.eta());
-        tableProduction.trueTrigger(mcParticle.mcCollisionId(), mcParticle.globalIndex(),
+        tableProduction.trueTrigger(mcCollision.globalIndex(), mcParticle.globalIndex(),
                                     mcParticle.pt(), mcParticle.phi(), mcParticle.eta());
       }
       bool const isTriggerEvent = maxChargedPt > ptTrigMin;
       if (oneTriggerPerEvent && isTriggerEvent) {
         histos.fill(HIST("true/h3_ptPhiEta_trigger"), maxChargedPt, maxTriggerPhi, maxTriggerEta);
-        tableProduction.trueTrigger(maxTriggerCollisionId, maxTriggerGlobalIndex,
+        tableProduction.trueTrigger(mcCollision.globalIndex(), maxTriggerGlobalIndex,
                                     maxChargedPt, maxTriggerPhi, maxTriggerEta);
       }
 
