@@ -44,6 +44,7 @@
 
 #include <TH1.h>
 #include <TH2.h>
+#include <TH3.h>
 #include <TPDGCode.h>
 
 #include <algorithm>
@@ -127,6 +128,34 @@ struct doubleOmegaTreeCreator {
     kFindableSkimCascadeAndV0, // processFindableTracksWithSkim: in DOmegaCascades + DOmegaV0s (tracks selected by the track BDT)
     kNFindabilitySteps
   };
+  // MC/hFindableTrackCategories, MC/hFindableCandidateCategories (processFindableTracks*).
+  // The exclusive categories are ordered by increasing information, used for the candidates (lowest of the daughters):
+  // TPC only < ITS only < TPC + TOF < TPC + ITS < TPC + ITS + TOF. kCatNonTpcOnly and kCatAll are summary bins.
+  enum FindableTrackCategory : uint8_t {
+    kCatTpcOnly = 0,
+    kCatItsOnly,
+    kCatTpcTof,
+    kCatTpcIts,
+    kCatTpcItsTof,
+    kCatNonTpcOnly,
+    kCatAll,
+    kNFindableTrackCategories
+  };
+  static constexpr std::array<const char*, kNFindableTrackCategories> FindableTrackCategoryLabels{
+    "TPC only", "ITS only", "TPC + TOF", "TPC + ITS", "TPC + ITS + TOF", "Non TPC only", "All"};
+  // Origin of the daughter tracks, in the order of daughterTrackIds in runFindableTracks
+  enum FindableDaughter : uint8_t {
+    kDauOmegaKaon = 0,  // K from Omega
+    kDauOmegaLambdaPr,  // p from Lambda from Omega
+    kDauOmegaLambdaPi,  // pi from Lambda from Omega
+    kDauDirectLambdaPr, // p from direct Lambda
+    kDauDirectLambdaPi, // pi from direct Lambda
+    kDauDirectKaon,     // direct K
+    kNFindableDaughters
+  };
+  static constexpr std::array<const char*, kNFindableDaughters> FindableDaughterLabels{
+    "K(#leftarrow #Omega)", "p(#leftarrow #Lambda #leftarrow #Omega)", "#pi(#leftarrow #Lambda #leftarrow #Omega)",
+    "p(#leftarrow #Lambda)", "#pi(#leftarrow #Lambda)", "K"};
   // MC/hDoubleOmegaCandidates (processMC, processMCFromSkim)
   enum CandidateCount : uint8_t {
     kCountInputV0s = 0,
@@ -179,6 +208,7 @@ struct doubleOmegaTreeCreator {
   ConfigurableAxis massXiAxis{"massXiAxis", {400, o2::constants::physics::MassXiMinus - 0.05f, o2::constants::physics::MassXiMinus + 0.05f}, "binning for the Xi invariant-mass"};
   ConfigurableAxis massLambdaAxis{"massLambdaAxis", {400, o2::constants::physics::MassLambda0 - 0.05f, o2::constants::physics::MassLambda0 + 0.05f}, "binning for the Lambda invariant-mass"};
   ConfigurableAxis momAxis{"momAxisFine", {5.e2, 0.f, 5.f}, "momentum axis binning"};
+  ConfigurableAxis doubleOmegaPtAxis{"doubleOmegaPtAxis", {100, 0.f, 10.f}, "binning for the generated double-Omega pT (MC/hFindable*Categories, MC/hFindable*Composition)"};
   ConfigurableAxis massDoubleOmegaAxis{"massDoubleOmegaAxis", {200, 3.2f, 3.6f}, "binning for the double-Omega invariant-mass (MC/hMassDoubleOmega)"};
 
   Configurable<float> zVtxMax{"zVtxMax", 10.0f, "maximum z position of the primary vertex"};
@@ -186,6 +216,7 @@ struct doubleOmegaTreeCreator {
   Configurable<float> cascPtMin{"cascPtMin", 1.f, "minimum (anti)cascade pT (GeV/c)"};
   Configurable<float> cascPtMax{"cascPtMax", 5.f, "maximum (anti)cascade pT (GeV/c)"};
 
+  Configurable<int> trackTypes{"trackTypes", DefaultTrackTypes, "Bitmask of the accepted track types: 1 ITS-TPC, 2 TPC-TOF without ITS, 4 TPC only (no ITS, no TOF), 8 ITS only; the ITS (TPC) quality cuts and the TPC PID apply only to the tracks with ITS (TPC)"};
   Configurable<float> minNCrossedRows{"minNCrossedRows", 100, "Minimum number of crossed TPC rows"};
   Configurable<float> minNITSClus{"minNITSClus", 0., "Minimum number of ITS clusters"};
   Configurable<float> minNTPCClus{"minNTPCClus", 80, "Minimum number of TPC clusters"};
@@ -339,6 +370,7 @@ struct doubleOmegaTreeCreator {
     printValue(etaMax);
     printValue(cascPtMin);
     printValue(cascPtMax);
+    printValue(trackTypes);
     printValue(minNCrossedRows);
     printValue(minNITSClus);
     printValue(minNTPCClus);
@@ -385,6 +417,16 @@ struct doubleOmegaTreeCreator {
     printValue(doprocessDerivedMixingCandidates);
   }
 
+  // Logarithmic axis (timing, track and candidate counts per dataframe: they span several orders of magnitude)
+  static AxisSpec logAxis(int nBins, double min, double max, std::string const& title)
+  {
+    std::vector<double> edges(nBins + 1);
+    for (int i = 0; i <= nBins; ++i) {
+      edges[i] = min * std::pow(max / min, static_cast<double>(i) / nBins);
+    }
+    return {edges, title};
+  }
+
   void init(InitContext const&)
   {
     printConfig();
@@ -403,6 +445,7 @@ struct doubleOmegaTreeCreator {
 
     auto& selections = helper.selections;
     selections.etaMax = etaMax;
+    selections.trackTypes = static_cast<uint8_t>(trackTypes.value);
     selections.minNITSClus = minNITSClus;
     selections.minNTPCClus = minNTPCClus;
     selections.minNCrossedRows = minNCrossedRows;
@@ -430,6 +473,7 @@ struct doubleOmegaTreeCreator {
     skimHelper.selections = selections;
     if (!skimOpts.applyTrackSelections) {
       auto& skimSelections = skimHelper.selections;
+      skimSelections.trackTypes = (1u << kNTrackTypes) - 1u; // As selected by the skim (its trackTypes)
       skimSelections.minNITSClus = 0.f;
       skimSelections.minNTPCClus = 0.f;
       skimSelections.minNCrossedRows = 0.f;
@@ -460,6 +504,41 @@ struct doubleOmegaTreeCreator {
     generatedAndFindable->GetXaxis()->SetBinLabel(kFindableCascadeAndV0SelectedTracks + 1, "Findable cascade + V0, selected tracks");
     generatedAndFindable->GetXaxis()->SetBinLabel(kFindableSkimCascadeAndV0 + 1, "Findable skim cascade + V0");
 
+    if (doprocessFindableTracks || doprocessFindableTracksWithSkim) {
+      const AxisSpec categoryAxis{kNFindableTrackCategories, -0.5f, static_cast<float>(kNFindableTrackCategories) - 0.5f, "Track category"};
+      // One entry per daughter track of the findable double Omegas
+      auto hTrackCategories = histos.add<TH2>("MC/hFindableTrackCategories", ";#it{p}_{T}^{gen}(#Omega#Omega) (GeV/#it{c});Daughter track category;Tracks", HistType::kTH2F, {doubleOmegaPtAxis, categoryAxis});
+      // One entry per findable double Omega in the category of its daughter with the least information, plus the summary bins
+      auto hCandidateCategories = histos.add<TH2>("MC/hFindableCandidateCategories", ";#it{p}_{T}^{gen}(#Omega#Omega) (GeV/#it{c});Lowest daughter track category;Double-#Omega", HistType::kTH2F, {doubleOmegaPtAxis, categoryAxis});
+      // Composition vs the generated double-Omega pT. The pT is on z: hadd (label merging) breaks a TH3 with bin labels on z
+      // Composition: one entry per daughter track, by its origin in the decay chain
+      auto hTrackComposition = histos.add<TH3>("MC/hFindableTrackComposition", ";Daughter;Daughter track category;#it{p}_{T}^{gen}(#Omega#Omega) (GeV/#it{c})", HistType::kTH3F,
+                                               {{kNFindableDaughters, -0.5f, static_cast<float>(kNFindableDaughters) - 0.5f}, categoryAxis, doubleOmegaPtAxis});
+      // Composition: one entry per double Omega (per filled category bin), x = bitmask of the daughters (bit i: FindableDaughter i)
+      // in the lowest category, i.e. those that set the category of the candidate
+      constexpr int kNMasks = 1 << kNFindableDaughters;
+      auto hCandidateComposition = histos.add<TH3>("MC/hFindableCandidateComposition", ";Daughters in the lowest category (bitmask);Lowest daughter track category;#it{p}_{T}^{gen}(#Omega#Omega) (GeV/#it{c})", HistType::kTH3F,
+                                                   {{kNMasks, -0.5f, static_cast<float>(kNMasks) - 0.5f}, categoryAxis, doubleOmegaPtAxis});
+      for (int iCategory = 0; iCategory < kNFindableTrackCategories; ++iCategory) {
+        hTrackCategories->GetYaxis()->SetBinLabel(iCategory + 1, FindableTrackCategoryLabels[iCategory]);
+        hCandidateCategories->GetYaxis()->SetBinLabel(iCategory + 1, FindableTrackCategoryLabels[iCategory]);
+        hTrackComposition->GetYaxis()->SetBinLabel(iCategory + 1, FindableTrackCategoryLabels[iCategory]);
+        hCandidateComposition->GetYaxis()->SetBinLabel(iCategory + 1, FindableTrackCategoryLabels[iCategory]);
+      }
+      for (int iDaughter = 0; iDaughter < kNFindableDaughters; ++iDaughter) {
+        hTrackComposition->GetXaxis()->SetBinLabel(iDaughter + 1, FindableDaughterLabels[iDaughter]);
+      }
+      for (int mask = 1; mask < kNMasks; ++mask) {
+        std::string label;
+        for (int iDaughter = 0; iDaughter < kNFindableDaughters; ++iDaughter) {
+          if (mask & (1 << iDaughter)) {
+            label += (label.empty() ? "" : " + ") + std::string(FindableDaughterLabels[iDaughter]);
+          }
+        }
+        hCandidateComposition->GetXaxis()->SetBinLabel(mask + 1, label.c_str());
+      }
+    }
+
     if (doprocessMC || doprocessMCFromSkim) {
       // Candidates and S/B: all the reconstructed candidates, also those not written (storeBackground, fractionBackground)
       histos.add("MC/hDoubleOmegaCandidates", ";;Entries", HistType::kTH1D, {{kNCandidateCounts, -0.5f, static_cast<float>(kNCandidateCounts) - 0.5f}});
@@ -475,9 +554,14 @@ struct doubleOmegaTreeCreator {
       candidateCounts->GetXaxis()->SetBinLabel(kCountBackgroundStored + 1, "#Omega#Omega background, stored");
       histos.add("MC/hMassDoubleOmega", ";#it{M}(#Omega + #Lambda + K) (GeV/#it{c}^{2});Truth (0: background, 1: true #Omega#Omega)", HistType::kTH2F, {massDoubleOmegaAxis, {2, -0.5f, 1.5f}});
       // CPU cost, one entry per dataframe (wall-clock time of the process function)
-      histos.add("Timing/hProcessingTime", ";Processing time per dataframe (ms);Dataframes", HistType::kTH1F, {{1000, 0.f, 10000.f}});
-      histos.add("Timing/hProcessingTimeVsCascades", ";Input cascades per dataframe;Processing time per dataframe (ms)", HistType::kTH2F, {{200, 0.f, 20000.f}, {200, 0.f, 10000.f}});
-      histos.add("Timing/hProcessingTimeVsTracks", ";Tracks per dataframe;Processing time per dataframe (ms)", HistType::kTH2F, {{200, 0.f, 200000.f}, {200, 0.f, 10000.f}});
+      const auto timeAxis = logAxis(160, 1., 1.e8, "Processing time per dataframe (ms)");
+      histos.add("Timing/hProcessingTime", ";;Dataframes", HistType::kTH1D, {timeAxis});
+      histos.add("Timing/hProcessingTimeVsCascades", ";;", HistType::kTH2D, {logAxis(160, 1., 1.e10, "Input cascades per dataframe"), timeAxis});
+      histos.add("Timing/hProcessingTimeVsTracks", ";;", HistType::kTH2D, {logAxis(100, 1., 1.e8, "Tracks per dataframe"), timeAxis});
+      // Totals, which cannot overflow and add up over the jobs
+      auto timingTotals = histos.add<TH1>("Timing/hTotals", ";;Entries", HistType::kTH1D, {{2, -0.5f, 1.5f}});
+      timingTotals->GetXaxis()->SetBinLabel(1, "Dataframes");
+      timingTotals->GetXaxis()->SetBinLabel(2, "Processing time (s)");
     }
 
     if (doprocessDerivedMixingCandidates) {
@@ -744,7 +828,97 @@ struct doubleOmegaTreeCreator {
                           mixingType);
   }
 
-  void writeMCCandidate(DoubleOmegaCandidate const& cand, DoubleOmegaMCInfo const& mcInfo, bool isReco)
+  // Origin of a daughter track (DaughterOrigin column)
+  enum DaughterOrigin : uint8_t {
+    kOriginNoMC = 0,             // no MC particle
+    kOriginDoubleOmega,          // from a double Omega, in the decay chain of its slot
+    kOriginDoubleOmegaOtherRole, // from a double Omega, in another decay chain
+    kOriginPrimary,              // physical primary, not from a double Omega
+    kOriginWeakDecay,            // weak-decay secondary, not from a double Omega
+    kOriginOtherSecondary        // other secondary (material), not from a double Omega
+  };
+  static constexpr int kNDaughters = 6;
+  // |PDG| from the daughter up to (excluded) the double Omega, per slot in the order of the detector map
+  static constexpr std::array<std::array<int, 3>, kNDaughters> kDaughterChains{{{PDG_t::kKPlus, PDG_t::kOmegaMinus, 0},
+                                                                                {PDG_t::kProton, PDG_t::kLambda0, PDG_t::kOmegaMinus},
+                                                                                {PDG_t::kPiPlus, PDG_t::kLambda0, PDG_t::kOmegaMinus},
+                                                                                {PDG_t::kProton, PDG_t::kLambda0, 0},
+                                                                                {PDG_t::kPiPlus, PDG_t::kLambda0, 0},
+                                                                                {PDG_t::kKPlus, 0, 0}}};
+
+  // Origin of the daughter in a slot and the index of its double-Omega ancestor (-1: none), following the first mothers
+  template <class Track>
+  std::pair<uint8_t, int64_t> getDaughterOrigin(Track const& track, aod::McParticles const& mcParticles, int slot)
+  {
+    if (!track.has_mcParticle()) {
+      return {kOriginNoMC, -1};
+    }
+    constexpr int kMaxDepth = 10;
+    std::array<int, kMaxDepth> chain{};
+    int depth = 0;
+    int64_t doubleOmegaId = -1;
+    for (int64_t id = track.mcParticleId(); depth < kMaxDepth;) {
+      const auto particle = mcParticles.rawIteratorAt(id);
+      if (std::abs(particle.pdgCode()) == kDoubleOmegaPdg) {
+        doubleOmegaId = id;
+        break;
+      }
+      chain[depth++] = std::abs(particle.pdgCode());
+      const auto& mothers = particle.mothersIds();
+      if (mothers.empty() || mothers[0] < 0) {
+        break;
+      }
+      id = mothers[0];
+    }
+    if (doubleOmegaId >= 0) {
+      const auto& expected = kDaughterChains[slot];
+      const int expectedDepth = static_cast<int>(std::count_if(expected.begin(), expected.end(), [](int pdg) { return pdg != 0; }));
+      const bool sameChain = depth == expectedDepth && std::equal(expected.begin(), expected.begin() + expectedDepth, chain.begin());
+      return {sameChain ? kOriginDoubleOmega : kOriginDoubleOmegaOtherRole, doubleOmegaId};
+    }
+    const auto particle = track.template mcParticle_as<aod::McParticles>();
+    if (particle.isPhysicalPrimary()) {
+      return {kOriginPrimary, -1};
+    }
+    return {particle.getProcess() == 4 ? kOriginWeakDecay : kOriginOtherSecondary, -1}; // 4: TMCProcess::kPDecay
+  }
+
+  // DaughterOrigin and DaughterDoubleOmega of a candidate
+  std::pair<uint32_t, uint32_t> getDaughterOrigins(TracksFullMC const& tracks, aod::McParticles const& mcParticles,
+                                                   BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda,
+                                                   BuiltKaonCandidate const& kaon)
+  {
+    const bool isMatter = omega.sign < 0; // proton: positive track for matter, negative for antimatter
+    const std::array<int64_t, kNDaughters> trackIds{omega.bachelorId,
+                                                    isMatter ? omega.posTrackId : omega.negTrackId,
+                                                    isMatter ? omega.negTrackId : omega.posTrackId,
+                                                    isMatter ? lambda.posTrackId : lambda.negTrackId,
+                                                    isMatter ? lambda.negTrackId : lambda.posTrackId,
+                                                    kaon.trackId};
+    std::array<int64_t, kNDaughters> doubleOmegaIds{};
+    int nDoubleOmegas = 0;
+    uint32_t origins = 0;
+    uint32_t doubleOmegas = 0;
+    for (int slot = 0; slot < kNDaughters; ++slot) {
+      const auto [origin, doubleOmegaId] = getDaughterOrigin(tracks.rawIteratorAt(trackIds[slot]), mcParticles, slot);
+      uint32_t index = 0;
+      if (doubleOmegaId >= 0) {
+        const auto found = std::find(doubleOmegaIds.begin(), doubleOmegaIds.begin() + nDoubleOmegas, doubleOmegaId);
+        if (found == doubleOmegaIds.begin() + nDoubleOmegas) {
+          doubleOmegaIds[nDoubleOmegas++] = doubleOmegaId;
+          index = nDoubleOmegas;
+        } else {
+          index = static_cast<uint32_t>(found - doubleOmegaIds.begin()) + 1;
+        }
+      }
+      origins |= static_cast<uint32_t>(origin) << (4 * slot);
+      doubleOmegas |= index << (4 * slot);
+    }
+    return {origins, doubleOmegas};
+  }
+
+  void writeMCCandidate(DoubleOmegaCandidate const& cand, DoubleOmegaMCInfo const& mcInfo, bool isReco,
+                        std::pair<uint32_t, uint32_t> daughterOrigins = {0, 0})
   {
     doubleOmegaTableMC(cand.pt * cand.sign,
                        cand.eta,
@@ -780,7 +954,9 @@ struct doubleOmegaTreeCreator {
                        mcInfo.decayLength,
                        mcInfo.pdgCode,
                        mcInfo.motherId,
-                       isReco);
+                       isReco,
+                       daughterOrigins.first,
+                       daughterOrigins.second);
   }
 
   template <class C>
@@ -1119,6 +1295,7 @@ struct doubleOmegaTreeCreator {
                      [&](DoubleOmegaCandidate const& cand, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda, BuiltKaonCandidate const& kaon) {
                        histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountDoubleOmegas);
                        DoubleOmegaMCInfo mcInfo;
+                       const auto daughterOrigins = getDaughterOrigins(tracks, mcParticles, omega, lambda, kaon);
                        if (getMCInfo(mcInfo,
                                      tracks.rawIteratorAt(omega.posTrackId), tracks.rawIteratorAt(omega.negTrackId), tracks.rawIteratorAt(omega.bachelorId),
                                      tracks.rawIteratorAt(lambda.posTrackId), tracks.rawIteratorAt(lambda.negTrackId), tracks.rawIteratorAt(kaon.trackId),
@@ -1126,14 +1303,14 @@ struct doubleOmegaTreeCreator {
                          histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountTrue);
                          histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 1);
                          reconstructedDoubleOmegaIds.push_back(mcInfo.motherId);
-                         writeMCCandidate(cand, mcInfo, true);
+                         writeMCCandidate(cand, mcInfo, true, daughterOrigins);
                          return;
                        }
                        histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackground);
                        histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 0);
                        if (mcOpts.storeBackground && (mcOpts.fractionBackground >= 1.f || mUniform(mRandom) < mcOpts.fractionBackground)) {
                          histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackgroundStored);
-                         writeMCCandidate(cand, DoubleOmegaMCInfo{}, true);
+                         writeMCCandidate(cand, DoubleOmegaMCInfo{}, true, daughterOrigins);
                        }
                      });
     }
@@ -1153,6 +1330,8 @@ struct doubleOmegaTreeCreator {
     histos.fill(HIST("Timing/hProcessingTime"), processingTime);
     histos.fill(HIST("Timing/hProcessingTimeVsCascades"), nCascades, processingTime);
     histos.fill(HIST("Timing/hProcessingTimeVsTracks"), tracks.size(), processingTime);
+    histos.fill(HIST("Timing/hTotals"), 0);
+    histos.fill(HIST("Timing/hTotals"), 1, processingTime / 1000.);
   }
 
   void processMC(CollisionsMC const& collisions,
@@ -1250,6 +1429,8 @@ struct doubleOmegaTreeCreator {
                         fitted ? lambda.candidate.mass : Invalid,
                         fitted ? std::hypot(lambda.decayVertex[0], lambda.decayVertex[1]) : Invalid,
                         static_cast<uint8_t>(posTrack.hasITS() + negTrack.hasITS()),
+                        static_cast<uint16_t>(v0.sign() > 0 ? DoubleOmegaBuilderHelper::detectorMap(posTrack) | (DoubleOmegaBuilderHelper::detectorMap(negTrack) << NDetectorBits)
+                                                            : DoubleOmegaBuilderHelper::detectorMap(negTrack) | (DoubleOmegaBuilderHelper::detectorMap(posTrack) << NDetectorBits)),
                         label >= 0, label >= 0 ? motherPdg(label) : 0);
       }
 
@@ -1272,6 +1453,10 @@ struct doubleOmegaTreeCreator {
                         fitted ? omega.massOmega : Invalid,
                         fitted ? std::hypot(omega.x, omega.y) : Invalid,
                         static_cast<uint8_t>(posTrack.hasITS() + negTrack.hasITS() + bachelor.hasITS()),
+                        static_cast<uint16_t>(DoubleOmegaBuilderHelper::detectorMap(bachelor) |
+                                              ((v0.sign() > 0 ? DoubleOmegaBuilderHelper::detectorMap(posTrack) | (DoubleOmegaBuilderHelper::detectorMap(negTrack) << NDetectorBits)
+                                                              : DoubleOmegaBuilderHelper::detectorMap(negTrack) | (DoubleOmegaBuilderHelper::detectorMap(posTrack) << NDetectorBits))
+                                               << NDetectorBits)),
                         label >= 0, label >= 0 ? motherPdg(label) : 0);
       }
     }
@@ -1317,6 +1502,63 @@ struct doubleOmegaTreeCreator {
         directLambdaInV0 = true;
         directLambdaCollisionId = v0.collisionId();
         break;
+      }
+    }
+  }
+
+  // Exclusive category of a track (kCatTpcOnly ... kCatTpcItsTof), -1 for a track with neither ITS nor TPC.
+  // A track without TPC is ITS only (TOF needs the TPC); TRD is ignored.
+  template <class Track>
+  static int findableTrackCategory(Track const& track)
+  {
+    if (!track.hasTPC()) {
+      return track.hasITS() ? kCatItsOnly : -1;
+    }
+    if (track.hasITS()) {
+      return track.hasTOF() ? kCatTpcItsTof : kCatTpcIts;
+    }
+    return track.hasTOF() ? kCatTpcTof : kCatTpcOnly;
+  }
+
+  // Fills MC/hFindableTrackCategories (each daughter track) and MC/hFindableCandidateCategories (the candidate,
+  // in the category of its daughter with the least information)
+  template <class Tracks>
+  void fillFindableCategories(Tracks const& tracks, std::array<int, 6> const& daughterTrackIds, float doubleOmegaPt)
+  {
+    std::array<int, kNFindableDaughters> categories{};
+    int candidateCategory = kNFindableTrackCategories;
+    for (int iDaughter = 0; iDaughter < kNFindableDaughters; ++iDaughter) {
+      const int category = findableTrackCategory(tracks.rawIteratorAt(daughterTrackIds[iDaughter]));
+      categories[iDaughter] = category;
+      histos.fill(HIST("MC/hFindableTrackCategories"), doubleOmegaPt, kCatAll);
+      histos.fill(HIST("MC/hFindableTrackComposition"), iDaughter, kCatAll, doubleOmegaPt);
+      if (category < 0) {
+        continue;
+      }
+      histos.fill(HIST("MC/hFindableTrackCategories"), doubleOmegaPt, category);
+      histos.fill(HIST("MC/hFindableTrackComposition"), iDaughter, category, doubleOmegaPt);
+      if (category != kCatTpcOnly) {
+        histos.fill(HIST("MC/hFindableTrackCategories"), doubleOmegaPt, kCatNonTpcOnly);
+        histos.fill(HIST("MC/hFindableTrackComposition"), iDaughter, kCatNonTpcOnly, doubleOmegaPt);
+      }
+      candidateCategory = std::min(candidateCategory, category);
+    }
+
+    // Daughters that set the category of the candidate (bit i: FindableDaughter i), 0 if no daughter has a category
+    int lowestMask = 0;
+    for (int iDaughter = 0; iDaughter < kNFindableDaughters; ++iDaughter) {
+      if (categories[iDaughter] == candidateCategory) {
+        lowestMask |= 1 << iDaughter;
+      }
+    }
+    histos.fill(HIST("MC/hFindableCandidateCategories"), doubleOmegaPt, kCatAll);
+    histos.fill(HIST("MC/hFindableCandidateComposition"), lowestMask, kCatAll, doubleOmegaPt);
+    if (candidateCategory < kCatNonTpcOnly) {
+      histos.fill(HIST("MC/hFindableCandidateCategories"), doubleOmegaPt, candidateCategory);
+      histos.fill(HIST("MC/hFindableCandidateComposition"), lowestMask, candidateCategory, doubleOmegaPt);
+      if (candidateCategory != kCatTpcOnly) {
+        histos.fill(HIST("MC/hFindableCandidateCategories"), doubleOmegaPt, kCatNonTpcOnly);
+        histos.fill(HIST("MC/hFindableCandidateComposition"), lowestMask, kCatNonTpcOnly, doubleOmegaPt);
       }
     }
   }
@@ -1448,6 +1690,7 @@ struct doubleOmegaTreeCreator {
       }
       if (allDaughtersReconstructed) {
         histos.fill(HIST("MC/generatedAndFindable"), kFindable);
+        fillFindableCategories(tracks, daughterTrackIds, mcParticle.pt());
         bool omegaInCascade = false, directLambdaInV0 = false;
         int64_t cascadeCollisionId = -1, directLambdaCollisionId = -1;
         findCascadeAndV0(cascades, v0s, daughterTrackIds, omegaInCascade, cascadeCollisionId, directLambdaInV0, directLambdaCollisionId);

@@ -33,9 +33,9 @@ DECLARE_SOA_COLUMN(Phi, phi, float);
 DECLARE_SOA_COLUMN(Sign, sign, int8_t);
 DECLARE_SOA_COLUMN(TpcInnerParam, tpcInnerParam, float); //! Momentum at the TPC inner wall (PID)
 DECLARE_SOA_COLUMN(TpcSignal, tpcSignal, float);
-DECLARE_SOA_COLUMN(TpcNSigmaPr, tpcNSigmaPr, float);
-DECLARE_SOA_COLUMN(TpcNSigmaPi, tpcNSigmaPi, float);
-DECLARE_SOA_COLUMN(TpcNSigmaKa, tpcNSigmaKa, float);
+DECLARE_SOA_COLUMN(TpcNSigmaPr, tpcNSigmaPr, float); //! -999 without TPC
+DECLARE_SOA_COLUMN(TpcNSigmaPi, tpcNSigmaPi, float); //! -999 without TPC
+DECLARE_SOA_COLUMN(TpcNSigmaKa, tpcNSigmaKa, float); //! -999 without TPC
 DECLARE_SOA_COLUMN(TofNSigmaPr, tofNSigmaPr, float); //! -999 without TOF
 DECLARE_SOA_COLUMN(TofNSigmaPi, tofNSigmaPi, float); //! -999 without TOF
 DECLARE_SOA_COLUMN(TofNSigmaKa, tofNSigmaKa, float); //! -999 without TOF
@@ -110,22 +110,23 @@ DECLARE_SOA_TABLE(DOmegaCascades, "AOD", "DOMEGACASCADE", //! Omega candidates, 
 // at the decay vertex, with the MC truth
 namespace domegaprefilter
 {
-DECLARE_SOA_COLUMN(IsOmega, isOmega, bool);                //! false: DOmegaV0s row, true: DOmegaCascades row
-DECLARE_SOA_COLUMN(Sign, sign, int8_t);                    //! As the input row (V0: +1 Lambda, -1 anti-Lambda; cascade: charge of the Omega)
-DECLARE_SOA_COLUMN(PtIU, ptIU, float);                     //! pT from the daughter momenta at the innermost update
-DECLARE_SOA_COLUMN(MassIU, massIU, float);                 //! Mass as in the skim, at the innermost update
-DECLARE_SOA_COLUMN(MassV0IU, massV0IU, float);             //! Mass of the V0 at the innermost update (cascade: of its Lambda; V0: = MassIU)
-DECLARE_SOA_COLUMN(MassFit, massFit, float);               //! Mass at the decay vertex (DCA fitter, no mass/PID/DCA selection), -999 if the fit failed
-DECLARE_SOA_COLUMN(DecayRadius, decayRadius, float);       //! Transverse radius of the fitted decay vertex (cm), -999 if the fit failed
-DECLARE_SOA_COLUMN(NDaughtersITS, nDaughtersITS, uint8_t); //! Daughter tracks with ITS (of 2 or 3)
-DECLARE_SOA_COLUMN(IsTrue, isTrue, bool);                  //! Daughters of the same MC Lambda (V0) or Omega (cascade)
-DECLARE_SOA_COLUMN(MotherPdgCode, motherPdgCode, int);     //! PDG code of the mother of the true Lambda/Omega, 0 if not true
+DECLARE_SOA_COLUMN(IsOmega, isOmega, bool);                             //! false: DOmegaV0s row, true: DOmegaCascades row
+DECLARE_SOA_COLUMN(Sign, sign, int8_t);                                 //! As the input row (V0: +1 Lambda, -1 anti-Lambda; cascade: charge of the Omega)
+DECLARE_SOA_COLUMN(PtIU, ptIU, float);                                  //! pT from the daughter momenta at the innermost update
+DECLARE_SOA_COLUMN(MassIU, massIU, float);                              //! Mass as in the skim, at the innermost update
+DECLARE_SOA_COLUMN(MassV0IU, massV0IU, float);                          //! Mass of the V0 at the innermost update (cascade: of its Lambda; V0: = MassIU)
+DECLARE_SOA_COLUMN(MassFit, massFit, float);                            //! Mass at the decay vertex (DCA fitter, no mass/PID/DCA selection), -999 if the fit failed
+DECLARE_SOA_COLUMN(DecayRadius, decayRadius, float);                    //! Transverse radius of the fitted decay vertex (cm), -999 if the fit failed
+DECLARE_SOA_COLUMN(NDaughtersITS, nDaughtersITS, uint8_t);              //! Daughter tracks with ITS (of 2 or 3)
+DECLARE_SOA_COLUMN(DaughterDetectorMap, daughterDetectorMap, uint16_t); //! ITS, TPC, TOF bits of each daughter (3 per track, as doubleOmegaBuilderHelper.h): V0 proton, pion; cascade kaon, proton, pion
+DECLARE_SOA_COLUMN(IsTrue, isTrue, bool);                               //! Daughters of the same MC Lambda (V0) or Omega (cascade)
+DECLARE_SOA_COLUMN(MotherPdgCode, motherPdgCode, int);                  //! PDG code of the mother of the true Lambda/Omega, 0 if not true
 } // namespace domegaprefilter
 
 DECLARE_SOA_TABLE(DOmegaPrefilter, "AOD", "DOMEGAPREFILT", //! Mass pre-selection check of the skim candidates
                   domegaprefilter::IsOmega, domegaprefilter::Sign, domegaprefilter::PtIU,
                   domegaprefilter::MassIU, domegaprefilter::MassV0IU, domegaprefilter::MassFit, domegaprefilter::DecayRadius,
-                  domegaprefilter::NDaughtersITS, domegaprefilter::IsTrue, domegaprefilter::MotherPdgCode);
+                  domegaprefilter::NDaughtersITS, domegaprefilter::DaughterDetectorMap, domegaprefilter::IsTrue, domegaprefilter::MotherPdgCode);
 } // namespace o2::aod
 
 #endif // PWGLF_DATAMODEL_LFDOUBLEOMEGATRACKTABLES_H_
