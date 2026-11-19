@@ -482,12 +482,14 @@ struct HadronPhotonProducer {
     triggerMaskBits = jetderiveddatautilities::initialiseTriggerMaskBits(triggerMasks);
 
     // check config
+
+    // doprocess combinations
+
     if (static_cast<int>(doprocessRecoCollisionTrigger) + static_cast<int>(doprocessMcRecoCollisionTrigger) > 1) {
       throw std::runtime_error("invalid doprocess-collisionTrigger config");
     }
     if (static_cast<int>(doprocessRecoHadronPipmTPCTOF) + static_cast<int>(doprocessMcRecoHadronPipmTPCTOF) +
-          static_cast<int>(doprocessRecoHadronPipmTPC) + static_cast<int>(doprocessMcRecoHadronPipmTPC) >
-        1) {
+        static_cast<int>(doprocessRecoHadronPipmTPC) + static_cast<int>(doprocessMcRecoHadronPipmTPC) > 1) {
       throw std::runtime_error("invalid doprocess-hadronPipm config");
     }
     if (static_cast<int>(doprocessRecoPhotonPcm) + static_cast<int>(doprocessMcRecoPhotonPcm) > 1) {
@@ -725,15 +727,22 @@ struct HadronPhotonProducer {
       // photonsPcm (for some reason collisionId not an index column (?))
       auto const v0PhotonsThisEvent = v0Photons.sliceBy(perColV0Photons, collision.collisionId());
 
+      auto const checkPhotonEtaDcaZ = [this](auto const& v0Photon) {
+        if (std::abs(v0Photon.eta()) > absEtaMax) {
+          return false;
+        }
+        if (std::abs(v0Photon.dcaZtopv()) < pcmAbsDcaZLim.value[0] || std::abs(v0Photon.dcaZtopv()) > pcmAbsDcaZLim.value[1]) {
+          return false;
+        }
+        return true;
+      };
+
       // photonPcm
       for (auto const& v0Photon : v0PhotonsThisEvent) {
         std::vector<int> intersectTriggerIds;
 
         // photon selection
-        if (std::abs(v0Photon.eta()) > absEtaMax) {
-          continue;
-        }
-        if (std::abs(v0Photon.dcaZtopv()) < pcmAbsDcaZLim.value[0] || std::abs(v0Photon.dcaZtopv()) > pcmAbsDcaZLim.value[1]) {
+        if (!checkPhotonEtaDcaZ(v0Photon)) {
           continue;
         }
 
@@ -779,7 +788,7 @@ struct HadronPhotonProducer {
         ROOT::Math::PtEtaPhiMVector const p4V0PcmPair = p4V0Pcm1 + p4V0Pcm2;
 
         // pair selection
-        if (std::abs(v0Photon1.eta()) > absEtaMax || std::abs(v0Photon2.eta()) > absEtaMax) {
+        if (!checkPhotonEtaDcaZ(v0Photon1) || !checkPhotonEtaDcaZ(v0Photon2)) {
           continue;
         }
         if (std::abs(p4V0PcmPair.Eta()) > absEtaMax) {
