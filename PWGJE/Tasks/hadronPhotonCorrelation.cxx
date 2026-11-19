@@ -68,8 +68,8 @@
 #include <random>
 #include <stdexcept>
 #include <string>
-#include <tuple>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
@@ -79,14 +79,122 @@ using namespace o2;
 using namespace o2::framework;
 using namespace hpc;
 
-using HpcCollisions = aod::HpcCollisions;
 using HpcCollisionsMcD = soa::Join<aod::HpcCollisions, aod::HpcCollisionMcIds>;
-using CorrMcCollisions = soa::Join<aod::JetMcCollisions, aod::HpcMcCollisionsExtra>;
+using HpcMcCollisions = soa::Join<aod::JetMcCollisions, aod::HpcMcCollisionsExtra>;
 
-using PhotonPcmsWithV0 = soa::Join<aod::HpcPhotonPcms, aod::HpcPhotonPcmV0PhotonIds>;
-using PhotonPcmPairsWithV0 = soa::Join<aod::HpcPhotonPcmPairs, aod::HpcPhotonPcmPairV0PhotonIds>;
+using PhotonPcmsWithV0 = soa::Join<aod::HpcPhotonPcms, aod::HpcPhotonPcmV0PhotonIds, aod::HpcPhotonPcmSels>;
+using PhotonPcmPairsWithV0 = soa::Join<aod::HpcPhotonPcmPairs, aod::HpcPhotonPcmPairV0PhotonIds, aod::HpcPhotonPcmPairSels>;
 
 using BinningZPvMult = ColumnBinningPolicy<aod::hpc_collision::PosZ, aod::hpc_collision::NGlobalTracks>;
+
+// photon cut selection ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// =/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/
+
+struct HadronPhotonPcmSelection {
+  Produces<aod::HpcPhotonPcmSels> photonPcmSel;
+  Produces<aod::HpcPhotonPcmPairSels> photonPcmPairSel;
+
+  // pcm cuts
+  struct : o2::framework::ConfigurableGroup {
+    std::string prefix = "pcmcut_group";
+    o2::framework::Configurable<bool> cfgRequireV0WithItstpc{"cfgRequireV0WithItstpc", false, "flag to select V0s with ITS-TPC matched tracks"};
+    o2::framework::Configurable<bool> cfgRequireV0WithItsonly{"cfgRequireV0WithItsonly", false, "flag to select V0s with ITSonly tracks"};
+    o2::framework::Configurable<bool> cfgRequireV0WithTpconly{"cfgRequireV0WithTpconly", false, "flag to select V0s with TPConly tracks"};
+    o2::framework::Configurable<float> cfgMinPtV0{"cfgMinPtV0", 0.1, "min pt for v0 photons at PV"};
+    o2::framework::Configurable<float> cfgMaxPtV0{"cfgMaxPtV0", 1e+10, "max pt for v0 photons at PV"};
+    o2::framework::Configurable<float> cfgMinEtaV0{"cfgMinEtaV0", -1e+10, "min eta for v0 photons at PV"};
+    o2::framework::Configurable<float> cfgMaxEtaV0{"cfgMaxEtaV0", 1e+10, "max eta for v0 photons at PV"};
+    o2::framework::Configurable<float> cfgMinV0radius{"cfgMinV0radius", 4.0, "min v0 radius"};
+    o2::framework::Configurable<float> cfgMaxV0radius{"cfgMaxV0radius", 90.0, "max v0 radius"};
+    o2::framework::Configurable<float> cfgMidLV0radius{"cfgMidLV0radius", -1.0, "middle low v0 radius for rejection if >0"};
+    o2::framework::Configurable<float> cfgMidHV0radius{"cfgMidHV0radius", -1.0, "middle high v0 radius for rejection if >0"};
+    o2::framework::Configurable<float> cfgMaxAlphaAp{"cfgMaxAlphaAp", 0.95, "max alpha for AP cut"};
+    o2::framework::Configurable<float> cfgMaxQtAp{"cfgMaxQtAp", 0.01, "max qT for AP cut"};
+    o2::framework::Configurable<float> cfgMinCospa{"cfgMinCospa", 0.999, "min V0 CosPA"};
+    o2::framework::Configurable<float> cfgMaxPca{"cfgMaxPca", 1.5, "max distance btween 2 legs"};
+    o2::framework::Configurable<float> cfgMaxChi2kf{"cfgMaxChi2kf", 1e+10, "max chi2/ndf with KF"};
+    o2::framework::Configurable<bool> cfgRejectV0OnItsib{"cfgRejectV0OnItsib", true, "flag to reject V0s on ITSib"};
+
+    o2::framework::Configurable<int> cfgMinNclusterTpc{"cfgMinNclusterTpc", 0, "min ncluster tpc"};
+    o2::framework::Configurable<int> cfgMinNcrossedrows{"cfgMinNcrossedrows", 40, "min ncrossed rows"};
+    o2::framework::Configurable<float> cfgMaxFracSharedClustersTpc{"cfgMaxFracSharedClustersTpc", 999.f, "max fraction of shared clusters in TPC"};
+    o2::framework::Configurable<float> cfgMaxChi2tpc{"cfgMaxChi2tpc", 4.0, "max chi2/NclsTPC"};
+    o2::framework::Configurable<float> cfgMaxChi2its{"cfgMaxChi2its", 36.0, "max chi2/NclsITS"};
+    o2::framework::Configurable<float> cfgMinTPCNsigmaEl{"cfgMinTPCNsigmaEl", -3.0, "min. TPC n sigma for electron"};
+    o2::framework::Configurable<float> cfgMaxTPCNsigmaEl{"cfgMaxTPCNsigmaEl", +3.0, "max. TPC n sigma for electron"};
+    o2::framework::Configurable<bool> cfgDisableItsonlyTrack{"cfgDisableItsonlyTrack", false, "flag to disable ITSonly tracks"};
+    o2::framework::Configurable<bool> cfgDisableTpconlyTrack{"cfgDisableTpconlyTrack", false, "flag to disable TPConly tracks"};
+  } configPcmCuts;
+
+  // pcm cut class
+  V0PhotonCut fV0PhotonCut;
+
+  void initV0PhotonCut()
+  {
+    fV0PhotonCut = V0PhotonCut("fV0PhotonCut", "fV0PhotonCut");
+
+    // for v0
+    fV0PhotonCut.SetV0PtRange(configPcmCuts.cfgMinPtV0, configPcmCuts.cfgMaxPtV0);
+    fV0PhotonCut.SetV0EtaRange(configPcmCuts.cfgMinEtaV0, configPcmCuts.cfgMaxEtaV0);
+    fV0PhotonCut.SetMinCosPA(configPcmCuts.cfgMinCospa);
+    fV0PhotonCut.SetMaxPCA(configPcmCuts.cfgMaxPca);
+    fV0PhotonCut.SetMaxChi2KF(configPcmCuts.cfgMaxChi2kf);
+    fV0PhotonCut.SetRxyRange(configPcmCuts.cfgMinV0radius, configPcmCuts.cfgMaxV0radius, configPcmCuts.cfgMidLV0radius, configPcmCuts.cfgMidHV0radius);
+    fV0PhotonCut.SetAPRange(configPcmCuts.cfgMaxAlphaAp, configPcmCuts.cfgMaxQtAp);
+    fV0PhotonCut.RejectITSib(configPcmCuts.cfgRejectV0OnItsib);
+
+    // for leg
+    fV0PhotonCut.SetMinNClustersTPC(configPcmCuts.cfgMinNclusterTpc);
+    fV0PhotonCut.SetMinNCrossedRowsTPC(configPcmCuts.cfgMinNcrossedrows);
+    fV0PhotonCut.SetMinNCrossedRowsOverFindableClustersTPC(0.8);
+    fV0PhotonCut.SetMaxFracSharedClustersTPC(configPcmCuts.cfgMaxFracSharedClustersTpc);
+    fV0PhotonCut.SetChi2PerClusterTPC(0.0, configPcmCuts.cfgMaxChi2tpc);
+    fV0PhotonCut.SetTPCNsigmaElRange(configPcmCuts.cfgMinTPCNsigmaEl, configPcmCuts.cfgMaxTPCNsigmaEl);
+    fV0PhotonCut.SetChi2PerClusterITS(-1e+10, configPcmCuts.cfgMaxChi2its);
+    fV0PhotonCut.SetNClustersITS(0, 7);
+    fV0PhotonCut.SetMeanClusterSizeITSob(0.0, 16.0);
+    fV0PhotonCut.SetDisableITSonly(configPcmCuts.cfgDisableItsonlyTrack);
+    fV0PhotonCut.SetDisableTPConly(configPcmCuts.cfgDisableTpconlyTrack);
+    fV0PhotonCut.SetRequireITSTPC(configPcmCuts.cfgRequireV0WithItstpc);
+    fV0PhotonCut.SetRequireITSonly(configPcmCuts.cfgRequireV0WithItsonly);
+    fV0PhotonCut.SetRequireTPConly(configPcmCuts.cfgRequireV0WithTpconly);
+  }
+
+  // add pmeventId() due to unguarded call in V0PhotonCut.h qa; selection unaffected
+  template <typename T_V0PhotonType>
+  struct V0PhotonNoEvent : T_V0PhotonType {
+    explicit V0PhotonNoEvent(T_V0PhotonType const& v0PhotonType) : T_V0PhotonType(v0PhotonType) {}
+    [[nodiscard]] int pmeventId() const { return -1; }
+  };
+  bool isSelectedV0Photon(auto const& v0Photon)
+  {
+    using V0PhotonType = std::decay_t<decltype(v0Photon)>;
+    return fV0PhotonCut.template IsSelected<V0PhotonNoEvent<V0PhotonType>, aod::V0Legs>(V0PhotonNoEvent<V0PhotonType>{v0Photon});
+  }
+
+  void init(InitContext&)
+  {
+    initV0PhotonCut();
+  }
+
+  void processSelection(aod::HpcPhotonPcmV0PhotonIds const& photonPcms, aod::HpcPhotonPcmPairV0PhotonIds const& photonPcmPairs,
+                        aod::V0PhotonsKF const&, aod::V0Legs const&)
+  {
+    // joinable tables
+    for (auto const& photonPcm : photonPcms) {
+      photonPcmSel(isSelectedV0Photon(photonPcm.v0PhotonKF()));
+    }
+    for (auto const& pair : photonPcmPairs) {
+      auto const v0Photon1 = pair.v0PhotonKF1();
+      auto const v0Photon2 = pair.v0PhotonKF2();
+      double const e1 = v0Photon1.pt() * std::cosh(v0Photon1.eta());
+      double const e2 = v0Photon2.pt() * std::cosh(v0Photon2.eta());
+      double const energyAsym = std::abs((e1 - e2) / (e1 + e2));
+      photonPcmPairSel(isSelectedV0Photon(v0Photon1) && isSelectedV0Photon(v0Photon2), energyAsym);
+    }
+  }
+  PROCESS_SWITCH(HadronPhotonPcmSelection, processSelection, "process photonPcm selection", false);
+};
 
 // correlation analysis ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // =/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/=/
@@ -108,8 +216,7 @@ struct HadronPhotonCorrelation {
     Configurable<double> ptTrigMin{"ptTrigMin", 5, "minimum pt of triggers"};
 
     // analysis settings
-    Configurable<int> splitMcEvN{"splitMcEvN", 1, "number of event fractions for selection in MC (max 10) | (select 1 for data)"};
-    Configurable<int> splitMcEvSelect{"splitMcEvSelect", 1, "selected event fraction number in MC (starts at 1) | (select 1 for data)"};
+    Configurable<int> nSelectSplitMcEv{"nSelectSplitMcEv", 1, "selected event fraction number in MC (starts at 1) | (select 1 for data)"};
 
     // mc scaling to data
     // caution: applied to true-level very broadly, full mc-true possibly inconsistent (e.g. gammaDir scaled as well), only use for correcting
@@ -150,40 +257,8 @@ struct HadronPhotonCorrelation {
     Configurable<std::vector<double>> etaPcmLowSideMassRange{"etaPcmLowSideMassRange", {0.44, 0.48}, "photon-pair mass integration range below etaPcm region"};
     Configurable<std::vector<double>> etaPcmHighSideMassRange{"etaPcmHighSideMassRange", {0.58, 0.62}, "photon-pair mass integration range above etaPcm region"};
 
-    Configurable<double> energyAsymmPhotonPairMax{"energyAsymmPhotonPairMax", 1.0, "maximum energy asymmetry ((E1 - E2) / (E1 + E2)) of photon pairs"};
+    Configurable<float> energyAsymmPhotonPairMax{"energyAsymmPhotonPairMax", 1.0, "maximum energy asymmetry ((E1 - E2) / (E1 + E2)) of photon pairs"};
   } config;
-
-  // pcm cuts
-  struct : o2::framework::ConfigurableGroup {
-    std::string prefix = "pcmcut_group";
-    o2::framework::Configurable<bool> cfgRequireV0WithItstpc{"cfgRequireV0WithItstpc", false, "flag to select V0s with ITS-TPC matched tracks"};
-    o2::framework::Configurable<bool> cfgRequireV0WithItsonly{"cfgRequireV0WithItsonly", false, "flag to select V0s with ITSonly tracks"};
-    o2::framework::Configurable<bool> cfgRequireV0WithTpconly{"cfgRequireV0WithTpconly", false, "flag to select V0s with TPConly tracks"};
-    o2::framework::Configurable<float> cfgMinPtV0{"cfgMinPtV0", 0.1, "min pt for v0 photons at PV"};
-    o2::framework::Configurable<float> cfgMaxPtV0{"cfgMaxPtV0", 1e+10, "max pt for v0 photons at PV"};
-    o2::framework::Configurable<float> cfgMinEtaV0{"cfgMinEtaV0", -1e+10, "min eta for v0 photons at PV"};
-    o2::framework::Configurable<float> cfgMaxEtaV0{"cfgMaxEtaV0", 1e+10, "max eta for v0 photons at PV"};
-    o2::framework::Configurable<float> cfgMinV0radius{"cfgMinV0radius", 4.0, "min v0 radius"};
-    o2::framework::Configurable<float> cfgMaxV0radius{"cfgMaxV0radius", 90.0, "max v0 radius"};
-    o2::framework::Configurable<float> cfgMidLV0radius{"cfgMidLV0radius", -1.0, "middle low v0 radius for rejection if >0"};
-    o2::framework::Configurable<float> cfgMidHV0radius{"cfgMidHV0radius", -1.0, "middle high v0 radius for rejection if >0"};
-    o2::framework::Configurable<float> cfgMaxAlphaAp{"cfgMaxAlphaAp", 0.95, "max alpha for AP cut"};
-    o2::framework::Configurable<float> cfgMaxQtAp{"cfgMaxQtAp", 0.01, "max qT for AP cut"};
-    o2::framework::Configurable<float> cfgMinCospa{"cfgMinCospa", 0.999, "min V0 CosPA"};
-    o2::framework::Configurable<float> cfgMaxPca{"cfgMaxPca", 1.5, "max distance btween 2 legs"};
-    o2::framework::Configurable<float> cfgMaxChi2kf{"cfgMaxChi2kf", 1e+10, "max chi2/ndf with KF"};
-    o2::framework::Configurable<bool> cfgRejectV0OnItsib{"cfgRejectV0OnItsib", true, "flag to reject V0s on ITSib"};
-
-    o2::framework::Configurable<int> cfgMinNclusterTpc{"cfgMinNclusterTpc", 0, "min ncluster tpc"};
-    o2::framework::Configurable<int> cfgMinNcrossedrows{"cfgMinNcrossedrows", 40, "min ncrossed rows"};
-    o2::framework::Configurable<float> cfgMaxFracSharedClustersTpc{"cfgMaxFracSharedClustersTpc", 999.f, "max fraction of shared clusters in TPC"};
-    o2::framework::Configurable<float> cfgMaxChi2tpc{"cfgMaxChi2tpc", 4.0, "max chi2/NclsTPC"};
-    o2::framework::Configurable<float> cfgMaxChi2its{"cfgMaxChi2its", 36.0, "max chi2/NclsITS"};
-    o2::framework::Configurable<float> cfgMinTPCNsigmaEl{"cfgMinTPCNsigmaEl", -3.0, "min. TPC n sigma for electron"};
-    o2::framework::Configurable<float> cfgMaxTPCNsigmaEl{"cfgMaxTPCNsigmaEl", +3.0, "max. TPC n sigma for electron"};
-    o2::framework::Configurable<bool> cfgDisableItsonlyTrack{"cfgDisableItsonlyTrack", false, "flag to disable ITSonly tracks"};
-    o2::framework::Configurable<bool> cfgDisableTpconlyTrack{"cfgDisableTpconlyTrack", false, "flag to disable TPConly tracks"};
-  } configPcmCuts;
 
   // histogram config
   struct : ConfigurableGroup {
@@ -285,13 +360,13 @@ struct HadronPhotonCorrelation {
     // return std::uniform_int_distribution<int>(lowEdgeInclusive, upEdgeInclusive)(randomMt);
   }
 
-  // objects to hold histograms
-  HistogramRegistry histos{"histogramRegistry", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
+  // O2 varables ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  // ccdb calls
-  Service<ccdb::BasicCCDBManager> ccdb{};
-  // for mc
-  Service<framework::O2DatabasePDG> pdg{};
+  // filters
+  expressions::Filter filterEvTotal = aod::hpc_common::selEv == true && aod::hpc_common::nSelectSplitMcEv == config.nSelectSplitMcEv;
+  expressions::Filter filterPhotonPcm = aod::hpc_photon_pcm::selPhotonPcm == true;
+  expressions::Filter filterPhotonPcmPair = aod::hpc_photon_pcm_pair::selPhotons == true &&
+                                            aod::hpc_photon_pcm_pair::energyAsym < expressions::as<float>(config.energyAsymmPhotonPairMax);
 
   // partitions
   SliceCache cache;
@@ -306,7 +381,15 @@ struct HadronPhotonCorrelation {
   Preslice<aod::JetParticles> perColMcParticles = aod::jmcparticle::mcCollisionId;
   Preslice<aod::HpcTrueTriggers> perColTrueTriggers = aod::hpc_common::jetMcCollisionId;
 
-  // declare analysis variables
+  // ccdb calls
+  Service<ccdb::BasicCCDBManager> ccdb{};
+  // for mc info
+  Service<framework::O2DatabasePDG> pdg{};
+
+  // objects to hold histograms
+  HistogramRegistry histos{"histogramRegistry", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
+
+  // declare analysis variables ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
   // correction histograms
   TH1D* h1PtCorrectionTrigger = nullptr;
@@ -443,9 +526,6 @@ struct HadronPhotonCorrelation {
   std::unique_ptr<MixingTriggerMemory> triggerMemoryTrueRecoEv;
   std::unique_ptr<MixingTriggerMemory> triggerMemoryTrueRecoEvRecoPtTrig;
 
-  // pcm cut class
-  V0PhotonCut fV0PhotonCut;
-
   // functions ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ==========================================================================================================================================================================================
 
@@ -477,7 +557,6 @@ struct HadronPhotonCorrelation {
     if (config.applyTriggerPtCorrection.value) {
       h1PtCorrectionTrigger = ccdb->getForTimeStamp<TH1D>(config.pathCcdbAnalysis.value + "/correction/trigger", noLaterThanCcdb);
 
-      const double* bins = h1PtCorrectionTrigger->GetXaxis()->GetXbins()->GetArray();
       const AxisSpec axis{getBinEdges(h1PtCorrectionTrigger), "#it{p}_{T}"};
       histos.add("usedObjectsCcdb/h1_pt_correction_trigger_ccdb", "h1_pt_correction_trigger_ccdb", kTH1D, {axis}, true);
       for (int iBin = 0; iBin <= h1PtCorrectionTrigger->GetNbinsX() + 1; iBin++) {
@@ -489,7 +568,6 @@ struct HadronPhotonCorrelation {
     if (config.applyScalingK0ShortPt.value) {
       h1PtScalingK0Short = ccdb->getForTimeStamp<TH1D>(config.pathCcdbAnalysis.value + "/scaling/K0Short", noLaterThanCcdb);
 
-      const double* bins = h1PtScalingK0Short->GetXaxis()->GetXbins()->GetArray();
       const AxisSpec axis{getBinEdges(h1PtScalingK0Short), "#it{p}_{T}"};
       histos.add("usedObjectsCcdb/h1_pt_scaling_K0Short_ccdb", "h1_pt_scaling_K0Short_ccdb", kTH1D, {axis}, true);
       for (int iBin = 0; iBin <= h1PtScalingK0Short->GetNbinsX() + 1; iBin++) {
@@ -748,53 +826,8 @@ struct HadronPhotonCorrelation {
                kTHnSparseD, {axisPtTrig, axisPtAssoc, axisDcaZ, axisZPvBinning, axisMultBinning}, true);
   }
 
-  // init pcm cut class
-  void initV0PhotonCut()
-  {
-    fV0PhotonCut = V0PhotonCut("fV0PhotonCut", "fV0PhotonCut");
-
-    // for v0
-    fV0PhotonCut.SetV0PtRange(configPcmCuts.cfgMinPtV0, configPcmCuts.cfgMaxPtV0);
-    fV0PhotonCut.SetV0EtaRange(configPcmCuts.cfgMinEtaV0, configPcmCuts.cfgMaxEtaV0);
-    fV0PhotonCut.SetMinCosPA(configPcmCuts.cfgMinCospa);
-    fV0PhotonCut.SetMaxPCA(configPcmCuts.cfgMaxPca);
-    fV0PhotonCut.SetMaxChi2KF(configPcmCuts.cfgMaxChi2kf);
-    fV0PhotonCut.SetRxyRange(configPcmCuts.cfgMinV0radius, configPcmCuts.cfgMaxV0radius, configPcmCuts.cfgMidLV0radius, configPcmCuts.cfgMidHV0radius);
-    fV0PhotonCut.SetAPRange(configPcmCuts.cfgMaxAlphaAp, configPcmCuts.cfgMaxQtAp);
-    fV0PhotonCut.RejectITSib(configPcmCuts.cfgRejectV0OnItsib);
-
-    // for leg
-    fV0PhotonCut.SetMinNClustersTPC(configPcmCuts.cfgMinNclusterTpc);
-    fV0PhotonCut.SetMinNCrossedRowsTPC(configPcmCuts.cfgMinNcrossedrows);
-    fV0PhotonCut.SetMinNCrossedRowsOverFindableClustersTPC(0.8);
-    fV0PhotonCut.SetMaxFracSharedClustersTPC(configPcmCuts.cfgMaxFracSharedClustersTpc);
-    fV0PhotonCut.SetChi2PerClusterTPC(0.0, configPcmCuts.cfgMaxChi2tpc);
-    fV0PhotonCut.SetTPCNsigmaElRange(configPcmCuts.cfgMinTPCNsigmaEl, configPcmCuts.cfgMaxTPCNsigmaEl);
-    fV0PhotonCut.SetChi2PerClusterITS(-1e+10, configPcmCuts.cfgMaxChi2its);
-    fV0PhotonCut.SetNClustersITS(0, 7);
-    fV0PhotonCut.SetMeanClusterSizeITSob(0.0, 16.0);
-    fV0PhotonCut.SetDisableITSonly(configPcmCuts.cfgDisableItsonlyTrack);
-    fV0PhotonCut.SetDisableTPConly(configPcmCuts.cfgDisableTpconlyTrack);
-    fV0PhotonCut.SetRequireITSTPC(configPcmCuts.cfgRequireV0WithItstpc);
-    fV0PhotonCut.SetRequireITSonly(configPcmCuts.cfgRequireV0WithItsonly);
-    fV0PhotonCut.SetRequireTPConly(configPcmCuts.cfgRequireV0WithTpconly);
-  }
-
   // selections ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-
-  // mc split event selection based in the thrid decimal of mc-true posZ
-  bool checkSplitMcEventSelection(auto const& collision)
-  {
-    // select based on configurables
-    return collision.thirdDecimalTruePosZ() % config.splitMcEvN.value == config.splitMcEvSelect.value - 1;
-  }
-
-  // total event selection (basic selections from producer and analysis level selections)
-  bool totalEvSel(auto const& collision)
-  {
-    return collision.selEv() && checkSplitMcEventSelection(collision);
-  }
 
   // checks if mcParticle is charged
   bool isCharged(auto const& mcParticle)
@@ -1047,49 +1080,6 @@ struct HadronPhotonCorrelation {
     double const e2 = v0Photon2.pt() * std::cosh(v0Photon2.eta());
     double const energyAsym = std::abs((e1 - e2) / (e1 + e2));
     return energyAsym < config.energyAsymmPhotonPairMax.value;
-  }
-
-  // add pmeventId() due to unguarded call in V0PhotonCut.h qa; selection unaffected
-  template <typename T_V0PhotonType>
-  struct V0PhotonNoEvent : T_V0PhotonType {
-    explicit V0PhotonNoEvent(T_V0PhotonType const& v0PhotonType) : T_V0PhotonType(v0PhotonType) {}
-    [[nodiscard]] int pmeventId() const { return -1; }
-  };
-  bool isSelectedV0Photon(auto const& v0Photon)
-  {
-    using V0PhotonType = std::decay_t<decltype(v0Photon)>;
-    return fV0PhotonCut.template IsSelected<V0PhotonNoEvent<V0PhotonType>, aod::V0Legs>(V0PhotonNoEvent<V0PhotonType>{v0Photon});
-  }
-
-  bool isSelectedPhotonPcm(auto const& photonPcm)
-  {
-    return isSelectedV0Photon(photonPcm.v0PhotonKF());
-  }
-  bool isSelectedPhotonPcmPair(auto const& photonPcmPair)
-  {
-    if (!isSelectedV0Photon(photonPcmPair.v0PhotonKF1()) || !isSelectedV0Photon(photonPcmPair.v0PhotonKF2())) {
-      return false;
-    }
-    if (!checkEnergyAsymDiPhoton(photonPcmPair.v0PhotonKF1(), photonPcmPair.v0PhotonKF2())) {
-      return false;
-    }
-    return true;
-  }
-
-  template <AssocType AssocTypeV>
-  bool isSelectedAssoc(auto const& associated)
-  {
-    if constexpr (AssocTypeV == AssocType::Hadron) {
-      return true;
-    } else if constexpr (AssocTypeV == AssocType::Pipm) {
-      return true;
-    } else if constexpr (AssocTypeV == AssocType::PhotonPcm) {
-      return isSelectedPhotonPcm(associated);
-    } else if constexpr (AssocTypeV == AssocType::PhotonPcmPair) {
-      return isSelectedPhotonPcmPair(associated);
-    } else {
-      static_assert(AlwaysFalseValue<AssocTypeV>, "assocType not found");
-    }
   }
 
   // analysis helpers /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1364,6 +1354,8 @@ struct HadronPhotonCorrelation {
     double const doublePrecisionDeltaCheck = 1e-5;
     double absEtaMaxProducer;
     double ptTrigMinProducer;
+    float cfgMinEtaV0Selection;
+    float cfgMaxEtaV0Selection;
 
     // analysis info
     int64_t const noLaterThanCcdb =
@@ -1387,6 +1379,13 @@ struct HadronPhotonCorrelation {
       }
     }
 
+    if (common::core::getTaskOptionValue(initContext, "hadron-photon-pcm-selection", "pcmcut_group.cfgMinEtaV0", cfgMinEtaV0Selection, false) ||
+        common::core::getTaskOptionValue(initContext, "hadron-photon-pcm-selection", "pcmcut_group.cfgMaxEtaV0", cfgMaxEtaV0Selection, false)) {
+      if (config.absEtaMax.value > std::abs(cfgMinEtaV0Selection) || config.absEtaMax.value > std::abs(cfgMaxEtaV0Selection)) {
+        throw std::runtime_error("absEtaMax does not constrain v0 cut");
+      }
+    };
+
     // check coherent config
     if (std::abs(config.ptTrigMin.value - configHist.binsPtTrig.value.at(0)) > doublePrecisionDeltaCheck) {
       throw std::runtime_error("ptTrigMin does not match trigger axis");
@@ -1394,10 +1393,6 @@ struct HadronPhotonCorrelation {
     if (std::abs(2 * config.absEtaMax.value + configHist.binsDEta.value.front()) > doublePrecisionDeltaCheck ||
         std::abs(2 * config.absEtaMax.value - configHist.binsDEta.value.back()) > doublePrecisionDeltaCheck) {
       throw std::runtime_error("absEtaMax does not match binsDEta axis");
-    }
-
-    if (config.absEtaMax.value > std::abs(configPcmCuts.cfgMinEtaV0) || config.absEtaMax.value > std::abs(configPcmCuts.cfgMaxEtaV0)) {
-      throw std::runtime_error("absEtaMax does not constrain v0 cut");
     }
 
     int const nParTcm = 6;
@@ -1423,12 +1418,9 @@ struct HadronPhotonCorrelation {
     triggerMemoryTrue = std::make_unique<MixingTriggerMemory>(configHist.binsZPvBinningMcTrue.value, configHist.binsMultBinningMcTrue.value,
                                                               config.nTriggerSavedForMixing.value);
     triggerMemoryTrueRecoEv = std::make_unique<MixingTriggerMemory>(configHist.binsZPvBinningMcTrue.value, configHist.binsMultBinningMcTrue.value,
-                                                                     config.nTriggerSavedForMixing.value);
+                                                                    config.nTriggerSavedForMixing.value);
     triggerMemoryTrueRecoEvRecoPtTrig = std::make_unique<MixingTriggerMemory>(configHist.binsZPvBinningMcTrue.value, configHist.binsMultBinningMcTrue.value,
-                                                                               config.nTriggerSavedForMixing.value);
-
-    // init EM pcm cut class
-    initV0PhotonCut();
+                                                                              config.nTriggerSavedForMixing.value);
   }
 
   // reco only ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1443,11 +1435,6 @@ struct HadronPhotonCorrelation {
   void fillProcessRecoStd(auto const& collisions, auto const& triggers, auto const& assocs)
   {
     for (auto const& collision : collisions) {
-      // event selection
-      if (!totalEvSel(collision)) {
-        continue;
-      }
-
       // group collision ++
       auto const triggersThisEvent = triggers.sliceBy(perColTriggers, collision.globalIndex());
       auto const [assocsThisEvent, nMixingAt0] = [&]() {
@@ -1463,11 +1450,6 @@ struct HadronPhotonCorrelation {
       }();
 
       auto const funcPlain = [this](auto const& collision, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocTypeV>(associated)) {
-          return;
-        }
-
         HistFillInfoPlainPhiEtaZPvMult histFillInfo = {collision.ptMax(), associated.pt(), associated.phi(), associated.eta(),
                                                        collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
         histFillInfo.weight = getMcAssocPtScaling<AssocTypeV>(associated) * getMcK0ShortPtScaling<AssocTypeV>(associated);
@@ -1476,10 +1458,6 @@ struct HadronPhotonCorrelation {
       corrProcessPlain(collision, assocsThisEvent, funcPlain);
 
       auto const funcCorrelation = [this](auto const& collision, auto const& trigger, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocTypeV>(associated)) {
-          return;
-        }
         // exclude self correlation
         if (isRecoSelfTrigger(trigger, associated)) {
           return;
@@ -1498,10 +1476,6 @@ struct HadronPhotonCorrelation {
         continue;
       }
 
-      auto const conditionMixAssocOnly = [this](auto const& associated) {
-        // reco assoc selection
-        return isSelectedAssoc<AssocTypeV>(associated);
-      };
       auto const funcMixing = [this](auto const& collision, auto const& mixingTrigger, auto const& associated, auto const perTriggerWeight) {
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
@@ -1510,23 +1484,23 @@ struct HadronPhotonCorrelation {
                               getTriggerPtCorrection(mixingTrigger.pt());
         fillHistMain<HistFillMode::Mixing, TruthLevel::Reco, AssocTypeV>(histFillInfo);
       };
-      corrProcessMixing<TriggerMemoryMode::Reco>(collision, assocsThisEvent, funcMixing, nMixingAt0, conditionMixAssocOnly);
+      corrProcessMixing<TriggerMemoryMode::Reco>(collision, assocsThisEvent, funcMixing, nMixingAt0);
     }
   }
 
-  void processRecoHadron(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, aod::HpcHadrons const& hadrons)
+  void processRecoHadron(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, aod::HpcHadrons const& hadrons)
   {
     fillProcessRecoStd<AssocType::Hadron>(collisions, triggers, hadrons);
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processRecoHadron, "process standard for associated hardon", false);
 
-  void processRecoPipm(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, aod::HpcPipms const& pipms)
+  void processRecoPipm(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, aod::HpcPipms const& pipms)
   {
     fillProcessRecoStd<AssocType::Pipm>(collisions, triggers, pipms);
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processRecoPipm, "process standard for associated pipm", false);
 
-  void processRecoPhotonPcm(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, PhotonPcmsWithV0 const& photonPcms,
+  void processRecoPhotonPcm(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, soa::Filtered<PhotonPcmsWithV0> const& photonPcms,
                             aod::V0PhotonsKF const&, aod::V0Legs const&)
   {
     fillProcessRecoStd<AssocType::PhotonPcm>(collisions, triggers, photonPcms);
@@ -1558,25 +1532,15 @@ struct HadronPhotonCorrelation {
     }
   }
 
-  void processRecoPhotonPcmPair(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, PhotonPcmPairsWithV0 const& photonPcmPairs,
+  void processRecoPhotonPcmPair(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, soa::Filtered<PhotonPcmPairsWithV0> const& photonPcmPairs,
                                 aod::V0PhotonsKF const&, aod::V0Legs const&)
   {
     for (auto const& collision : collisions) {
-      // event selection
-      if (!totalEvSel(collision)) {
-        continue;
-      }
-
       // group collision
       auto const triggersThisEvent = triggers.sliceBy(perColTriggers, collision.globalIndex());
       auto const photonPcmPairsThisEvent = photonPcmPairs.sliceBy(perColPhotonPcmPairs, collision.globalIndex());
 
       auto const funcPlain = [this](auto const& collision, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocType::PhotonPcmPair>(associated)) {
-          return;
-        }
-
         double const weight = getMcAssocPtScaling<AssocType::PhotonPcmPair>(associated) * getMcK0ShortPtScaling<AssocType::PhotonPcmPair>(associated);
 
         // mgg distribution
@@ -1591,10 +1555,6 @@ struct HadronPhotonCorrelation {
       corrProcessPlain(collision, photonPcmPairsThisEvent, funcPlain);
 
       auto const funcCorrelation = [this](auto const& collision, auto const& trigger, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocType::PhotonPcmPair>(associated)) {
-          return;
-        }
         // exclude self correlation
         if (isRecoSelfTrigger(trigger, associated)) {
           return;
@@ -1620,10 +1580,6 @@ struct HadronPhotonCorrelation {
         continue;
       }
 
-      auto const conditionMixAssocOnly = [this](auto const& associated) {
-        // reco assoc selection
-        return isSelectedAssoc<AssocType::PhotonPcmPair>(associated);
-      };
       auto const funcMixing = [this](auto const& collision, auto const& mixingTrigger, auto const& associated, auto const perTriggerWeight) {
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
@@ -1632,25 +1588,22 @@ struct HadronPhotonCorrelation {
                               getTriggerPtCorrection(mixingTrigger.pt());
         fillAssocsRecoPhotonPcmPair<HistFillMode::Mixing>(histFillInfo, associated.mgg());
       };
-      corrProcessMixing<TriggerMemoryMode::Reco>(collision, photonPcmPairsThisEvent, funcMixing, config.nMixingAt0PhotonPcmPair.value, conditionMixAssocOnly);
+      corrProcessMixing<TriggerMemoryMode::Reco>(collision, photonPcmPairsThisEvent, funcMixing, config.nMixingAt0PhotonPcmPair.value);
     }
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processRecoPhotonPcmPair, "process standard for associated photonPcmPair", false);
 
-  void processPhotonPcmPairMix(HpcCollisions const& collisions, PhotonPcmsWithV0 const& photonPcms,
+  void processPhotonPcmPairMix(soa::Filtered<aod::HpcCollisions> const& collisions, soa::Filtered<PhotonPcmsWithV0> const& photonPcms,
                                aod::V0PhotonsKF const&, aod::V0Legs const&)
   {
     BinningZPvMult const binningZPvMult{{prependVariableWidth(configHist.binsZPvBinning.value), prependVariableWidth(configHist.binsMultBinning.value)}, true};
     auto photonPcmsTuple = std::make_tuple(photonPcms);
-    SameKindPair<HpcCollisions, PhotonPcmsWithV0, BinningZPvMult> pairs{binningZPvMult, config.nNeighboursMixingPhotonPcmPair.value, -1, collisions, photonPcmsTuple, &cache};
+    SameKindPair<soa::Filtered<aod::HpcCollisions>, soa::Filtered<PhotonPcmsWithV0>, BinningZPvMult> pairs{binningZPvMult, config.nNeighboursMixingPhotonPcmPair.value, -1,
+                                                                                                           collisions, photonPcmsTuple, &cache};
 
     // mixed events
     for (auto pair = pairs.begin(); pair != pairs.end(); pair++) {
       auto const& [collision1, photonPcms1, collision2, photonPcms2] = *pair;
-      // event selection
-      if (!totalEvSel(collision1) || !totalEvSel(collision2)) {
-        continue;
-      }
       // mixing loop
       for (auto const& [photonPcm1, photonPcm2] : soa::combinations(soa::CombinationsFullIndexPolicy(photonPcms1, photonPcms2))) {
         ROOT::Math::PtEtaPhiMVector const p4photonPcm1(photonPcm1.pt(), photonPcm1.eta(), photonPcm1.phi(), 0.);
@@ -1661,9 +1614,6 @@ struct HadronPhotonCorrelation {
           continue;
         }
         // reco assoc selection
-        if (!isSelectedAssoc<AssocType::PhotonPcm>(photonPcm1) || !isSelectedAssoc<AssocType::PhotonPcm>(photonPcm2)) {
-          continue;
-        }
         if (!checkEnergyAsymDiPhoton(photonPcm1.v0PhotonKF(), photonPcm2.v0PhotonKF())) {
           continue;
         }
@@ -1678,20 +1628,10 @@ struct HadronPhotonCorrelation {
   // other ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  void processPcmDcaZ(HpcCollisions::iterator const& collision, PhotonPcmsWithV0 const& photonPcms,
+  void processPcmDcaZ(soa::Filtered<aod::HpcCollisions>::iterator const& collision, soa::Filtered<PhotonPcmsWithV0> const& photonPcms,
                       aod::V0PhotonsKF const&, aod::V0Legs const&)
   {
-    // event selection
-    if (!totalEvSel(collision)) {
-      return;
-    }
-
     for (auto const& photonPcm : photonPcms) {
-      // reco assoc selection
-      if (!isSelectedAssoc<AssocType::PhotonPcm>(photonPcm)) {
-        continue;
-      }
-
       double const weight = getMcAssocPtScaling<AssocType::PhotonPcm>(photonPcm) * getMcK0ShortPtScaling<AssocType::PhotonPcm>(photonPcm);
 
       histos.fill(HIST("reco/plain/h5_ptTrigPtAssocDcaZZPvMult_photonPcm"),
@@ -1708,6 +1648,31 @@ struct HadronPhotonCorrelation {
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
   // mc true++ ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+  bool fillMcTrueBasicCondition(auto const& assocParticle)
+  {
+    if (std::abs(assocParticle.eta()) > config.absEtaMax.value) {
+      return false;
+    }
+    if (assocParticle.isPhysicalPrimary()) {
+      return true;
+    }
+    if (isDecayPrimary(assocParticle)) {
+      switch (assocParticle.pdgCode()) {
+        case PDG_t::kPi0:
+          return true;
+        case constants::physics::Pdg::kEta:
+          return true;
+        case constants::physics::Pdg::kOmega:
+          return true;
+        case constants::physics::Pdg::kEtaPrime:
+          return true;
+        default:
+          return false;
+      }
+    }
+    return false;
+  }
 
   template <HistFillMode HistFillModeV, TruthLevel TruthLevelV, typename T_DecaySelfTrigFunc = decltype([]() {})>
   void fillAssocsMcTrue(auto histFillInfo, auto const& assocParticle, T_DecaySelfTrigFunc const& isDecaySelfTrig = {})
@@ -1869,14 +1834,9 @@ struct HadronPhotonCorrelation {
     }
   }
 
-  void processMcTrue(CorrMcCollisions const& mcCollisions, aod::HpcTrueTriggers const& trueTriggers, aod::JetParticles const& mcParticles)
+  void processMcTrue(soa::Filtered<HpcMcCollisions> const& mcCollisions, aod::HpcTrueTriggers const& trueTriggers, aod::JetParticles const& mcParticles)
   {
     for (auto const& mcCollision : mcCollisions) {
-      // event selection
-      if (!totalEvSel(mcCollision)) {
-        continue;
-      }
-
       // group collision
       auto const trueTriggersThisEvent = trueTriggers.sliceBy(perColTrueTriggers, mcCollision.globalIndex());
       auto const mcParticlesThisEvent = mcParticles.sliceBy(perColMcParticles, mcCollision.globalIndex());
@@ -1923,24 +1883,21 @@ struct HadronPhotonCorrelation {
         histFillInfo.weight = perTriggerWeight;
         fillAssocsMcTrue<HistFillMode::Mixing, TruthLevel::True>(histFillInfo, assocParticle);
       };
-      corrProcessMixing<TriggerMemoryMode::True>(mcCollision, mcParticlesThisEvent, funcMixing, config.nMixingAt0McTrue.value);
+      corrProcessMixing<TriggerMemoryMode::True>(mcCollision, mcParticlesThisEvent, funcMixing, config.nMixingAt0McTrue.value,
+                                                 [this](auto const& assocParticle) { return fillMcTrueBasicCondition(assocParticle); });
     }
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processMcTrue, "process mc-true (all collisions) for multiple associated particles", false);
 
-  void processMcTrueRecoEv(HpcCollisionsMcD const& collisions, CorrMcCollisions const&, aod::HpcTrueTriggers const& trueTriggers, aod::JetParticles const& mcParticles)
+  void processMcTrueRecoEv(soa::Filtered<HpcCollisionsMcD> const& collisions,
+                           soa::Filtered<HpcMcCollisions> const&, aod::HpcTrueTriggers const& trueTriggers, aod::JetParticles const& mcParticles)
   {
     for (auto const& collision : collisions) {
-      // event selection
-      if (!totalEvSel(collision)) {
-        continue;
-      }
-
       if (!isMcMatchedCollision(collision)) {
         continue;
       }
 
-      auto const& mcCollision = collision.jetMcCollision_as<CorrMcCollisions>();
+      auto const& mcCollision = collision.jetMcCollision_as<soa::Filtered<HpcMcCollisions>>();
 
       // group collision
       auto const trueTriggersThisEvent = trueTriggers.sliceBy(perColTrueTriggers, collision.jetMcCollisionId());
@@ -1988,25 +1945,21 @@ struct HadronPhotonCorrelation {
         histFillInfo.weight = perTriggerWeight;
         fillAssocsMcTrue<HistFillMode::Mixing, TruthLevel::TrueRecoEv>(histFillInfo, assocParticle);
       };
-      corrProcessMixing<TriggerMemoryMode::TrueRecoEv>(mcCollision, mcParticlesThisEvent, funcMixing, config.nMixingAt0McTrue.value);
+      corrProcessMixing<TriggerMemoryMode::TrueRecoEv>(mcCollision, mcParticlesThisEvent, funcMixing, config.nMixingAt0McTrue.value,
+                                                       [this](auto const& assocParticle) { return fillMcTrueBasicCondition(assocParticle); });
     }
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processMcTrueRecoEv, "process mc-true (reco collisions) correlation for multiple associated particles", false);
 
-  void processMcTrueRecoEvRecoPtTrig(HpcCollisionsMcD const& collisions, soa::Join<aod::HpcTriggers, aod::HpcTriggerTrackIds> const& triggers, aod::JetTracksMCD const&,
-                                      CorrMcCollisions const&, aod::JetParticles const& mcParticles)
+  void processMcTrueRecoEvRecoPtTrig(soa::Filtered<HpcCollisionsMcD> const& collisions, soa::Join<aod::HpcTriggers, aod::HpcTriggerTrackIds> const& triggers, aod::JetTracksMCD const&,
+                                     soa::Filtered<HpcMcCollisions> const&, aod::JetParticles const& mcParticles)
   {
     for (auto const& collision : collisions) {
-      // event selection
-      if (!totalEvSel(collision)) {
-        continue;
-      }
-
       if (!isMcMatchedCollision(collision)) {
         continue;
       }
 
-      auto const& mcCollision = collision.jetMcCollision_as<CorrMcCollisions>();
+      auto const& mcCollision = collision.jetMcCollision_as<soa::Filtered<HpcMcCollisions>>();
 
       // group collision
       auto const triggersThisEvent = triggers.sliceBy(perColTriggers, collision.globalIndex());
@@ -2016,7 +1969,7 @@ struct HadronPhotonCorrelation {
       std::map<AssocType, bool> const decaySelfTrigPlainMap = getDecaySelfTrigPlainMap<TruthLevel::TrueRecoEvRecoPtTrig>(triggersThisEvent);
 
       auto const funcPlain = [this, &decaySelfTrigPlainMap](auto const& collision, auto const& assocParticle) {
-        auto const& mcCollision = collision.template jetMcCollision_as<CorrMcCollisions>();
+        auto const& mcCollision = collision.template jetMcCollision_as<soa::Filtered<HpcMcCollisions>>();
         // self trigger info for decaying particles
         auto const isDecaySelfTrig = [&decaySelfTrigPlainMap](AssocType const assocType) {
           return decaySelfTrigPlainMap.at(assocType);
@@ -2065,7 +2018,8 @@ struct HadronPhotonCorrelation {
         histFillInfo.weight = perTriggerWeight;
         fillAssocsMcTrue<HistFillMode::Mixing, TruthLevel::TrueRecoEvRecoPtTrig>(histFillInfo, assocParticle, []() { return false; });
       };
-      corrProcessMixing<TriggerMemoryMode::TrueRecoEvRecoPtTrig>(mcCollision, mcParticlesThisEvent, funcMixing, config.nMixingAt0McTrue.value);
+      corrProcessMixing<TriggerMemoryMode::TrueRecoEvRecoPtTrig>(mcCollision, mcParticlesThisEvent, funcMixing, config.nMixingAt0McTrue.value,
+                                                                 [this](auto const& assocParticle) { return fillMcTrueBasicCondition(assocParticle); });
     }
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processMcTrueRecoEvRecoPtTrig, "process mc-true (reco collisions with reco ptTrig) correlation for multiple associated particles", false);
@@ -2101,11 +2055,6 @@ struct HadronPhotonCorrelation {
   void fillProcessMcRecoStd(auto const& collisions, auto const& triggers, auto const& assocs)
   {
     for (auto const& collision : collisions) {
-      // event selection
-      if (!totalEvSel(collision)) {
-        continue;
-      }
-
       // group collision ++
       auto const triggersThisEvent = triggers.sliceBy(perColTriggers, collision.globalIndex());
       auto const [assocsThisEvent, nMixingAt0] = [&]() {
@@ -2121,11 +2070,6 @@ struct HadronPhotonCorrelation {
       }();
 
       auto const funcPlain = [this](auto const& collision, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocTypeV>(associated)) {
-          return;
-        }
-
         HistFillInfoPlainPhiEtaZPvMult histFillInfo = {collision.ptMax(), associated.pt(), associated.phi(), associated.eta(),
                                                        collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
         histFillInfo.weight = getMcAssocPtScaling<AssocTypeV>(associated) * getMcK0ShortPtScaling<AssocTypeV>(associated);
@@ -2134,10 +2078,6 @@ struct HadronPhotonCorrelation {
       corrProcessPlain(collision, assocsThisEvent, funcPlain);
 
       auto const funcCorrelation = [this](auto const& collision, auto const& trigger, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocTypeV>(associated)) {
-          return;
-        }
         // exclude self correlation
         if (isRecoSelfTrigger(trigger, associated)) {
           return;
@@ -2156,10 +2096,6 @@ struct HadronPhotonCorrelation {
         continue;
       }
 
-      auto const conditionMixAssocOnly = [this](auto const& associated) {
-        // reco assoc selection
-        return isSelectedAssoc<AssocTypeV>(associated);
-      };
       auto const funcMixing = [this](auto const& collision, auto const& mixingTrigger, auto const& associated, auto const perTriggerWeight) {
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
@@ -2168,23 +2104,23 @@ struct HadronPhotonCorrelation {
                               getTriggerPtCorrection(mixingTrigger.pt());
         fillTruthLevelsMcRecoStd<HistFillMode::Mixing, AssocTypeV>(histFillInfo, collision, associated);
       };
-      corrProcessMixing<TriggerMemoryMode::Reco>(collision, assocsThisEvent, funcMixing, nMixingAt0, conditionMixAssocOnly);
+      corrProcessMixing<TriggerMemoryMode::Reco>(collision, assocsThisEvent, funcMixing, nMixingAt0);
     }
   }
 
-  void processMcRecoHadron(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, aod::HpcHadrons const& hadrons)
+  void processMcRecoHadron(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, aod::HpcHadrons const& hadrons)
   {
     fillProcessMcRecoStd<AssocType::Hadron>(collisions, triggers, hadrons);
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processMcRecoHadron, "process standard for associated hardon with additional mc information", false);
 
-  void processMcRecoPipm(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, aod::HpcPipms const& pipms)
+  void processMcRecoPipm(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, aod::HpcPipms const& pipms)
   {
     fillProcessMcRecoStd<AssocType::Pipm>(collisions, triggers, pipms);
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processMcRecoPipm, "process standard for associated pipm with additional mc information", false);
 
-  void processMcRecoPhotonPcm(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, PhotonPcmsWithV0 const& photonPcms,
+  void processMcRecoPhotonPcm(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, soa::Filtered<PhotonPcmsWithV0> const& photonPcms,
                               aod::V0PhotonsKF const&, aod::V0Legs const&)
   {
     fillProcessMcRecoStd<AssocType::PhotonPcm>(collisions, triggers, photonPcms);
@@ -2268,21 +2204,11 @@ struct HadronPhotonCorrelation {
   void fillProcesMcRecoPhotonPcmPair(auto const& collisions, auto const& triggers, auto const& photonPcmPairs)
   {
     for (auto const& collision : collisions) {
-      // event selection
-      if (!totalEvSel(collision)) {
-        continue;
-      }
-
       // group collision
       auto const triggersThisEvent = triggers.sliceBy(perColTriggers, collision.globalIndex());
       auto const photonPcmPairsThisEvent = photonPcmPairs.sliceBy(perColPhotonPcmPairs, collision.globalIndex());
 
       auto const funcPlain = [this](auto const& collision, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocType::PhotonPcmPair>(associated)) {
-          return;
-        }
-
         HistFillInfoPlainPt histFillInfo = {collision.ptMax(), associated.pt()};
         histFillInfo.weight = getMcAssocPtScaling<AssocType::PhotonPcmPair>(associated) * getMcK0ShortPtScaling<AssocType::PhotonPcmPair>(associated);
         fillAssocsMcRecoPhotonPcmPair<HistFillMode::Plain>(histFillInfo, collision, associated);
@@ -2290,10 +2216,6 @@ struct HadronPhotonCorrelation {
       corrProcessPlain(collision, photonPcmPairsThisEvent, funcPlain);
 
       auto const funcCorrelation = [this](auto const& collision, auto const& trigger, auto const& associated) {
-        // reco assoc selection
-        if (!isSelectedAssoc<AssocType::PhotonPcmPair>(associated)) {
-          return;
-        }
         // exclude self correlation
         if (isRecoSelfTrigger(trigger, associated)) {
           return;
@@ -2312,10 +2234,6 @@ struct HadronPhotonCorrelation {
         continue;
       }
 
-      auto const conditionMixAssocOnly = [this](auto const& associated) {
-        // reco assoc selection
-        return isSelectedAssoc<AssocType::PhotonPcmPair>(associated);
-      };
       auto const funcMixing = [this](auto const& collision, auto const& mixingTrigger, auto const& associated, auto const perTriggerWeight) {
         HistFillInfoCorr histFillInfo = {getDeltaPhi(mixingTrigger.phi(), associated.phi()), mixingTrigger.eta() - associated.eta(),
                                          mixingTrigger.pt(), associated.pt(), collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
@@ -2324,11 +2242,11 @@ struct HadronPhotonCorrelation {
                               getTriggerPtCorrection(mixingTrigger.pt());
         fillAssocsMcRecoPhotonPcmPair<HistFillMode::Mixing>(histFillInfo, collision, associated);
       };
-      corrProcessMixing<TriggerMemoryMode::Reco>(collision, photonPcmPairsThisEvent, funcMixing, config.nMixingAt0PhotonPcmPair.value, conditionMixAssocOnly);
+      corrProcessMixing<TriggerMemoryMode::Reco>(collision, photonPcmPairsThisEvent, funcMixing, config.nMixingAt0PhotonPcmPair.value);
     }
   }
 
-  void processMcRecoPhotonPcmPair(HpcCollisions const& collisions, aod::HpcTriggers const& triggers, PhotonPcmPairsWithV0 const& photonPcmPairs,
+  void processMcRecoPhotonPcmPair(soa::Filtered<aod::HpcCollisions> const& collisions, aod::HpcTriggers const& triggers, soa::Filtered<PhotonPcmPairsWithV0> const& photonPcmPairs,
                                   aod::V0PhotonsKF const&, aod::V0Legs const&)
   {
     fillProcesMcRecoPhotonPcmPair(collisions, triggers, photonPcmPairs);
@@ -2338,19 +2256,10 @@ struct HadronPhotonCorrelation {
   // other ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  void processPcmDcaZTrue(HpcCollisionsMcD::iterator const& collision, soa::Join<PhotonPcmsWithV0, aod::HpcPhotonPcmTrackIds> const& photonPcms,
-                          aod::V0PhotonsKF const&, aod::V0Legs const&, aod::JetTracksMCD const&, CorrMcCollisions const&, aod::JetParticles const&)
+  void processPcmDcaZTrue(soa::Filtered<HpcCollisionsMcD>::iterator const& collision, soa::Filtered<soa::Join<PhotonPcmsWithV0, aod::HpcPhotonPcmTrackIds>> const& photonPcms,
+                          aod::V0PhotonsKF const&, aod::V0Legs const&, aod::JetTracksMCD const&, soa::Filtered<HpcMcCollisions> const&, aod::JetParticles const&)
   {
-    // event selection
-    if (!totalEvSel(collision)) {
-      return;
-    }
-
     for (auto const& photonPcm : photonPcms) {
-      // reco assoc selection
-      if (!isSelectedAssoc<AssocType::PhotonPcm>(photonPcm)) {
-        continue;
-      }
       if (!checkTruthLevelReco<TruthLevel::RecoMcMatched, AssocType::PhotonPcm>(photonPcm)) {
         continue;
       }
@@ -2374,7 +2283,7 @@ struct HadronPhotonCorrelation {
   // last /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  void processRecoLast(HpcCollisions const& collisions, aod::HpcTriggers const& triggers)
+  void processRecoLast(aod::HpcCollisions const& collisions, aod::HpcTriggers const& triggers)
   {
     // do at end of each data frame (after other reco correlation process functions)
     // (PROCESS_SWITCH of this process has to be declared last)
@@ -2384,7 +2293,7 @@ struct HadronPhotonCorrelation {
       histos.fill(HIST("reco/info/h1_nEvents"), 0.5);
 
       // mc split
-      if (!checkSplitMcEventSelection(collision)) {
+      if (collision.nSelectSplitMcEv() != config.nSelectSplitMcEv.value) {
         continue;
       }
       histos.fill(HIST("reco/info/h1_nEvents"), 1.5);
@@ -2413,18 +2322,13 @@ struct HadronPhotonCorrelation {
   }
   PROCESS_SWITCH(HadronPhotonCorrelation, processRecoLast, "process general info for reconstructed collisions and later correlations last", true);
 
-  void processMcLast(HpcCollisionsMcD const& collisions, soa::Join<aod::HpcTriggers, aod::HpcTriggerTrackIds> const& triggers, aod::JetTracksMCD const&,
-                     CorrMcCollisions const& mcCollisions, aod::HpcTrueTriggers const& trueTriggers, aod::JetParticles const&)
+  void processMcLast(soa::Filtered<HpcCollisionsMcD> const& collisions, soa::Join<aod::HpcTriggers, aod::HpcTriggerTrackIds> const& triggers, aod::JetTracksMCD const&,
+                     soa::Filtered<HpcMcCollisions> const& mcCollisions, aod::HpcTrueTriggers const& trueTriggers, aod::JetParticles const&)
   {
     // do at end of each data frame (after other mc correlation process functions)
     // (PROCESS_SWITCH of this process has to be declared last)
 
     for (auto const& mcCollision : mcCollisions) {
-      // event selection
-      if (!totalEvSel(mcCollision)) {
-        continue;
-      }
-
       // group collision
       auto const trueTriggersThisEvent = trueTriggers.sliceBy(perColTrueTriggers, mcCollision.globalIndex());
 
@@ -2440,17 +2344,12 @@ struct HadronPhotonCorrelation {
       }
     }
     for (auto const& collision : collisions) {
-      // event selection
-      if (!totalEvSel(collision)) {
-        continue;
-      }
-
       if (!isMcMatchedCollision(collision)) {
         histos.fill(HIST("mc/info/h1_pt_noMatch_event"), 0.5);
         continue;
       }
 
-      auto const& mcCollision = collision.jetMcCollision_as<CorrMcCollisions>();
+      auto const& mcCollision = collision.jetMcCollision_as<soa::Filtered<HpcMcCollisions>>();
 
       // group collision
       auto const trueTriggersThisEvent = trueTriggers.sliceBy(perColTrueTriggers, mcCollision.globalIndex());
@@ -2488,5 +2387,5 @@ struct HadronPhotonCorrelation {
 
 WorkflowSpec defineDataProcessing(ConfigContext const& configContext)
 {
-  return WorkflowSpec{adaptAnalysisTask<HadronPhotonCorrelation>(configContext)};
+  return WorkflowSpec{adaptAnalysisTask<HadronPhotonCorrelation>(configContext), adaptAnalysisTask<HadronPhotonPcmSelection>(configContext)};
 }
