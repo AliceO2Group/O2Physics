@@ -66,6 +66,8 @@ namespace full
 DECLARE_SOA_COLUMN(IsEventSel8, isEventSel8, bool);
 DECLARE_SOA_COLUMN(IsEventSelZ, isEventSelZ, bool);
 DECLARE_SOA_COLUMN(Centrality, centrality, float);
+// selection info
+DECLARE_SOA_COLUMN(IsSelToXiPi, isSelToXiPi, int);
 // from creator
 DECLARE_SOA_COLUMN(XPv, xPv, float);
 DECLARE_SOA_COLUMN(YPv, yPv, float);
@@ -248,7 +250,7 @@ DECLARE_SOA_TABLE(HfToXiPiFulls, "AOD", "HFTOXIPIFULL",
                   full::NTpcRowsPion, full::NTpcRowsPiFromCasc, full::NTpcRowsPosV0Dau, full::NTpcRowsNegV0Dau,
                   full::TpcNSigmaPiFromCharmBaryon, full::TpcNSigmaPiFromCasc, full::TpcNSigmaPiFromLambda, full::TpcNSigmaPrFromLambda,
                   full::TofNSigmaPiFromCharmBaryon, full::TofNSigmaPiFromCasc, full::TofNSigmaPiFromLambda, full::TofNSigmaPrFromLambda,
-                  full::FlagMcMatchRec, full::OriginRec);
+                  full::IsSelToXiPi, full::FlagMcMatchRec, full::OriginRec);
 
 DECLARE_SOA_TABLE(HfToXiPiLites, "AOD", "HFTOXIPILITE",
                   full::XPv, full::YPv, full::ZPv, full::Centrality, collision::NumContrib, collision::Chi2,
@@ -274,7 +276,7 @@ DECLARE_SOA_TABLE(HfToXiPiLites, "AOD", "HFTOXIPILITE",
                   full::NTpcRowsPion, full::NTpcRowsPiFromCasc, full::NTpcRowsPosV0Dau, full::NTpcRowsNegV0Dau,
                   full::TpcNSigmaPiFromCharmBaryon, full::TpcNSigmaPiFromCasc, full::TpcNSigmaPiFromLambda, full::TpcNSigmaPrFromLambda,
                   full::TofNSigmaPiFromCharmBaryon, full::TofNSigmaPiFromCasc, full::TofNSigmaPiFromLambda, full::TofNSigmaPrFromLambda,
-                  full::FlagMcMatchRec, full::OriginRec);
+                  full::IsSelToXiPi, full::FlagMcMatchRec, full::OriginRec);
 
 DECLARE_SOA_TABLE(HfKfXicFulls, "AOD", "HFKFXICFULL",
                   full::Centrality,
@@ -293,7 +295,7 @@ DECLARE_SOA_TABLE(HfKfXicFulls, "AOD", "HFKFXICFULL",
                   full::CosThetaStarPiFromXic, full::CtXic, full::EtaXic,
                   full::V0Ndf, full::CascNdf, full::XicNdf,
                   full::V0Chi2OverNdf, full::CascChi2OverNdf, full::XicChi2OverNdf,
-                  full::FlagMcMatchRec, full::OriginRec);
+                  full::IsSelToXiPi, full::FlagMcMatchRec, full::OriginRec);
 
 DECLARE_SOA_TABLE(HfCandToXiPiGen, "AOD", "HFCANDTOXIPIGEN",
                   full::InvMassCharmBaryon,
@@ -467,6 +469,7 @@ struct HfTreeCreatorToXiPiQa {
                          trackPiFromCasc.tofNSigmaPi(),
                          trackPiFromLam.tofNSigmaPi(),
                          trackPrFromLam.tofNSigmaPr(),
+                         candidate.isSelToXiPi(),
                          flagMc,
                          originMc);
       } else {
@@ -560,6 +563,7 @@ struct HfTreeCreatorToXiPiQa {
                          trackPiFromCasc.tofNSigmaPi(),
                          trackPiFromLam.tofNSigmaPi(),
                          trackPrFromLam.tofNSigmaPr(),
+                         candidate.isSelToXiPi(),
                          flagMc,
                          originMc);
       }
@@ -616,6 +620,7 @@ struct HfTreeCreatorToXiPiQa {
                        candidate.chi2GeoOverNdfV0(),
                        candidate.chi2GeoOverNdfCascade(),
                        candidate.chi2GeoOverNdf(),
+                       candidate.isSelToXiPi(),
                        flagMc,
                        originMc);
       }
