@@ -110,8 +110,9 @@ struct HfCandidateSelectorToXiPiQa {
   Configurable<double> invMassCharmBaryonMin{"invMassCharmBaryonMin", 2.0, "Lower limit of invariant mass spectrum charm baryon"};
   Configurable<double> invMassCharmBaryonMax{"invMassCharmBaryonMax", 3.1, "Upper limit of invariant mass spectrum charm baryon"};
   // PID options
-  Configurable<bool> usePidTpcOnly{"usePidTpcOnly", false, "Perform PID using only TPC"};
-  Configurable<bool> usePidTpcOrTof{"usePidTpcOrTof", true, "Perform PID using TPC or TOF"};
+  Configurable<bool> usePidTpcOnly{"usePidTpcOnly", true, "Perform PID using only TPC"};
+  Configurable<bool> usePidTpcOrTof{"usePidTpcOrTof", false, "Perform PID using TPC or TOF"};
+  Configurable<bool> usePidTpcAndTof{"usePidTpcAndTof", false, "Perform PID using TPC and TOF"};
   // PID - TPC selections
   Configurable<double> ptPiPidTpcMin{"ptPiPidTpcMin", -1, "Lower bound of track pT for TPC PID for pion selection"};
   Configurable<double> ptPiPidTpcMax{"ptPiPidTpcMax", 9999.9, "Upper bound of track pT for TPC PID for pion selection"};
@@ -154,10 +155,17 @@ struct HfCandidateSelectorToXiPiQa {
 
   void init(InitContext const&)
   {
+    // Exit if workflow is not configured correctly
     if (doprocessSelectionDCAFitter && doprocessSelectionKFParticle) {
       LOGF(fatal, "Enable only one XiPi selector mode");
     }
 
+    std::vector<bool> pidSelectionOptions{usePidTpcOnly, usePidTpcOrTof, usePidTpcAndTof};
+    if (std::accumulate(pidSelectionOptions.begin(), pidSelectionOptions.end(), 0) > 1) {
+      LOGF(fatal, "More than one option for PID selection applied. Only apply one PID selection");
+    }
+
+    // Set TrackSelector
     selectorPion.setRangePtTpc(ptPiPidTpcMin, ptPiPidTpcMax);
     selectorPion.setRangeNSigmaTpc(-nSigmaTpcPiMax, nSigmaTpcPiMax);
     selectorPion.setRangeNSigmaTpcCondTof(-nSigmaTpcCombinedPiMax, nSigmaTpcCombinedPiMax);
@@ -305,62 +313,61 @@ struct HfCandidateSelectorToXiPiQa {
     registry.fill(HIST("hSelStatusLf"), 0.0);
 
     // Eta selection of V0, Cascade daughters
-    double etaV0PosDau = trackV0PosDau.eta();
-    double etaV0NegDau = trackV0NegDau.eta();
-    double etaPiFromCasc = trackPiFromCasc.eta();
+    //double etaV0PosDau = trackV0PosDau.eta();
+    //double etaV0NegDau = trackV0NegDau.eta();
+    //double etaPiFromCasc = trackPiFromCasc.eta();
 
-    if (std::abs(etaV0PosDau) > etaTrackLFDauMax || std::abs(etaV0NegDau) > etaTrackLFDauMax || std::abs(etaPiFromCasc) > etaTrackLFDauMax) {
-      return false;
-    }
+    //if (std::abs(etaV0PosDau) > etaTrackLFDauMax || std::abs(etaV0NegDau) > etaTrackLFDauMax || std::abs(etaPiFromCasc) > etaTrackLFDauMax) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 1.0);
 
     // Minimum radius cut
-    double radiusV0 = RecoDecay::sqrtSumOfSquares(candidate.xV0Vertex(), candidate.yV0Vertex());
-    double radiusCasc = RecoDecay::sqrtSumOfSquares(candidate.xCascadeVertex(), candidate.yCascadeVertex());
-
-    if (radiusV0 < radiusV0Min) {
-      return false;
-    }
+    //double radiusV0 = RecoDecay::sqrtSumOfSquares(candidate.xV0Vertex(), candidate.yV0Vertex());
+    //double radiusCasc = RecoDecay::sqrtSumOfSquares(candidate.xCascadeVertex(), candidate.yCascadeVertex());
+    //if (radiusV0 < radiusV0Min) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 2.0);
-    if (radiusCasc < radiusCascMin) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 3.0);
+    //if (radiusCasc < radiusCascMin) {
+    //  return false;
+    //}
+    //registry.fill(HIST("hSelStatusLf"), 3.0);
 
+    // TODO: check if different cut value by pT bins needed. These cuts are applied in strangeness builder at candidateCreatorToXiPiQa
     // Cosine of pointing angle
-    if (candidate.cpaV0() < cuts->get(inputPtBin, "cosPAV0")) {
-      return false;
-    }
+    //if (candidate.cpaV0() < cuts->get(inputPtBin, "cosPAV0")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 4.0);
-    if (candidate.cpaCascade() < cuts->get(inputPtBin, "cosPACasc")) {
-      return false;
-    }
+    //if (candidate.cpaCascade() < cuts->get(inputPtBin, "cosPACasc")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 5.0);
 
+    // TODO: check if different cut value by pT bins needed. These cuts are applied in strangeness builder at candidateCreatorToXiPiQa
     // Distance of Closest Approach(DCA)
-    if (candidate.dcaV0Daughters() > cuts->get(inputPtBin, "dcaV0Dau")) {
-      return false;
-    }
+    //if (candidate.dcaV0Daughters() > cuts->get(inputPtBin, "dcaV0Dau")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 6.0);
-
-    if (candidate.dcaCascadeDaughters() > cuts->get(inputPtBin, "dcaCascDau")) {
-      return false;
-    }
+    //if (candidate.dcaCascadeDaughters() > cuts->get(inputPtBin, "dcaCascDau")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 7.0);
 
-    if (std::abs(candidate.impactParameterXYV0PosDau()) < cuts->get(inputPtBin, "dcaXYToPvV0Dau0")) {
-      return false;
-    }
+    // TODO: check if different cut value by pT bins needed. These cuts are applied in strangeness builder at candidateCreatorToXiPiQa
+    //if (std::abs(candidate.impactParameterXYV0PosDau()) < cuts->get(inputPtBin, "dcaXYToPvV0Dau0")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 8.0);
-
-    if (std::abs(candidate.impactParameterXYV0NegDau()) < cuts->get(inputPtBin, "dcaXYToPvV0Dau1")) {
-      return false;
-    }
+    //if (std::abs(candidate.impactParameterXYV0NegDau()) < cuts->get(inputPtBin, "dcaXYToPvV0Dau1")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 9.0);
-
-    if (std::abs(candidate.impactParameterXYCascadeBach()) < cuts->get(inputPtBin, "dcaXYToPvCascDau")) {
-      return false;
-    }
+    //if (std::abs(candidate.impactParameterXYCascadeBach()) < cuts->get(inputPtBin, "dcaXYToPvCascDau")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusLf"), 10.0);
 
     // pT: Bachelor
@@ -456,10 +463,12 @@ struct HfCandidateSelectorToXiPiQa {
       return false;
     }
     registry.fill(HIST("hSelStatusHf"), 1.0);
+
+    // TODO: check if different cut values needed. This cut is applied at strangenessBuilder in candidateCreator
     // Distance of Closest Approach(DCA)
-    if (candidate.dcaDaughters() > cuts->get(inputPtBin, "dcaCharmBaryonDau")) {
-      return false;
-    }
+    //if (candidate.dcaDaughters() > cuts->get(inputPtBin, "dcaCharmBaryonDau")) {
+    //  return false;
+    //}
     registry.fill(HIST("hSelStatusHf"), 2.0);
 
     // pT: Charm Bachelor
@@ -639,10 +648,6 @@ struct HfCandidateSelectorToXiPiQa {
       // Track level PID selection
       registry.fill(HIST("hSelStatusPID"), 0.0);
 
-      if (usePidTpcOnly == usePidTpcOrTof) {
-        LOGF(fatal, "Check the PID configurables, usePidTpcOnly and usePidTpcOrTof can't have the same value");
-      }
-
       TrackSelectorPID::Status statusPidPrFromLam{};
       TrackSelectorPID::Status statusPidPiFromLam{};
       TrackSelectorPID::Status statusPidPiFromCasc{};
@@ -659,18 +664,23 @@ struct HfCandidateSelectorToXiPiQa {
         statusPidPiFromLam = selectorPion.statusTpcOrTof(trackPiFromLam);
         statusPidPiFromCasc = selectorPion.statusTpcOrTof(trackPiFromCasc);
         statusPidPiFromCharmBaryon = selectorPion.statusTpcOrTof(trackPiFromCharm);
+      } else if (usePidTpcAndTof) {
+        statusPidPrFromLam = selectorProton.statusTpcAndTof(trackPrFromLam);
+        statusPidPiFromLam = selectorPion.statusTpcAndTof(trackPiFromLam);
+        statusPidPiFromCasc = selectorPion.statusTpcAndTof(trackPiFromCasc);
+        statusPidPiFromCharmBaryon = selectorPion.statusTpcAndTof(trackPiFromCharm);
       }
 
       // TODO: check PID logic, usually we require particles to not be TrackSelectorPID::Rejected
-      const bool statusPidLambda = (statusPidPrFromLam == TrackSelectorPID::Accepted) && (statusPidPiFromLam == TrackSelectorPID::Accepted);
+      const bool statusPidLambda = (statusPidPrFromLam != TrackSelectorPID::Rejected) && (statusPidPiFromLam != TrackSelectorPID::Rejected);
       if (statusPidLambda) {
         registry.fill(HIST("hSelStatusPID"), 1.0);
       }
-      const bool statusPidCascade = statusPidLambda && statusPidPiFromCasc == TrackSelectorPID::Accepted;
+      const bool statusPidCascade = statusPidLambda && (statusPidPiFromCasc != TrackSelectorPID::Rejected);
       if (statusPidCascade) {
         registry.fill(HIST("hSelStatusPID"), 2.0);
       }
-      const bool statusPidCharmBaryon = statusPidCascade && statusPidPiFromCharmBaryon == TrackSelectorPID::Accepted;
+      const bool statusPidCharmBaryon = statusPidCascade && (statusPidPiFromCharmBaryon != TrackSelectorPID::Rejected);
       if (statusPidCharmBaryon) {
         registry.fill(HIST("hSelStatusPID"), 3.0);
       }
