@@ -344,9 +344,14 @@ struct JetSpectraCharged {
     if (isMCGenOnly) {
       if (fillHistograms) {
         registry.fill(HIST("h_mccollisions"), 0.5);
+        registry.fill(HIST("h_mccollisions"), 1.5);
+        registry.fill(HIST("h_mccollisions"), 2.5);
+        registry.fill(HIST("h_mccollisions"), 3.5);
+        registry.fill(HIST("h_mccollisions"), 4.5);
+        registry.fill(HIST("h_mccollisions"), 5.5);        
       }
       return true;
-    } // if isMCGenOnly is true, skip MC selection and accept all of them
+    } // if isMCGenOnly is true, skip MC event selection and accept all of them
 
     float mcpCentrality = -1.0;
     // checkCentFT0M ? centrality = mccollision.centFT0M() : centrality = mccollision.centFT0C();
@@ -446,6 +451,16 @@ struct JetSpectraCharged {
   template <typename TColl>
   bool applyCollisionCuts(TColl const& collision, bool fillHistograms = false, bool isWeighted = false, float eventWeight = 1.0)
   {
+    if (isMCGenOnly) {
+      if (fillHistograms) {
+        registry.fill(HIST("h_collisions"), 0.5);
+        registry.fill(HIST("h_collisions"), 1.5);
+        registry.fill(HIST("h_collisions"), 2.5);
+        registry.fill(HIST("h_collisions"), 3.5);
+      }
+      return true;
+    } // if isMCGenOnly is true, skip event selection and accept all of them
+
     float centrality = -1.0;
     checkCentFT0M ? centrality = collision.centFT0M() : (centrality = (useFT0CVariant ? collision.centFT0CVariant1() : collision.centFT0C()));
 
