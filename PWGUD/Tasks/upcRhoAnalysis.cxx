@@ -220,9 +220,9 @@ struct UpcRhoAnalysis {
 
   SGSelector sgSelector;
 
-  const float pcEtaCut = 0.9;   // physics coordination recommendation
-  const int nExpectedPions = 2; // only study dipion final states
-  const std::vector<int> runNumbers = {544013, 544028, 544032, 544091, 544095, 544098, 544116, 544121, 544122, 544123, 544124, 544184, 544185, 544389, 544390, 544391, 544392, 544451, 544454, 544474, 544475, 544476, 544477, 544490, 544491, 544492, 544508, 544510, 544511, 544512, 544514, 544515, 544518, 544548, 544549, 544550, 544551, 544564, 544565, 544567, 544568, 544580, 544582, 544583, 544585, 544614, 544640, 544652, 544653, 544672, 544674, 544692, 544693, 544694, 544696, 544739, 544742, 544754, 544767, 544794, 544795, 544797, 544813, 544868, 544886, 544887, 544896, 544913, 544914, 544917, 544931, 544947, 544961, 544963, 544964, 544968, 544992, 545009, 545044, 545047, 545063, 545064, 545066, 545185, 545210, 545223, 545249, 545291, 545294, 545295, 545296, 545312};
+  float pcEtaCut = 0.9;   // physics coordination recommendation
+  int nExpectedPions = 2; // only study dipion final states
+  std::vector<int> runNumbers = {544013, 544028, 544032, 544091, 544095, 544098, 544116, 544121, 544122, 544123, 544124, 544184, 544185, 544389, 544390, 544391, 544392, 544451, 544454, 544474, 544475, 544476, 544477, 544490, 544491, 544492, 544508, 544510, 544511, 544512, 544514, 544515, 544518, 544548, 544549, 544550, 544551, 544564, 544565, 544567, 544568, 544580, 544582, 544583, 544585, 544614, 544640, 544652, 544653, 544672, 544674, 544692, 544693, 544694, 544696, 544739, 544742, 544754, 544767, 544794, 544795, 544797, 544813, 544868, 544886, 544887, 544896, 544913, 544914, 544917, 544931, 544947, 544961, 544963, 544964, 544968, 544992, 545009, 545044, 545047, 545063, 545064, 545066, 545185, 545210, 545223, 545249, 545291, 545294, 545295, 545296, 545312};
   AxisSpec runNumberAxis = {static_cast<int>(runNumbers.size()), 0.5, static_cast<double>(runNumbers.size()) + 0.5, "run number"};
 
   Configurable<bool> isPO{"isPO", false, "processing p-O data?"};
@@ -328,8 +328,9 @@ struct UpcRhoAnalysis {
         rQC.get<TH1>(HIST("QC/collisions/hSelectionCounter"))->GetXaxis()->SetBinLabel(i + 1, collisionSelectionCounterLabels[i].c_str());
         rQC.get<TH2>(HIST("QC/collisions/hSelectionCounterPerRun"))->GetXaxis()->SetBinLabel(i + 1, collisionSelectionCounterLabels[i].c_str());
       }
-      for (int i = 0; i < static_cast<int>(runNumbers.size()); ++i)
+      for (int i = 0; i < static_cast<int>(runNumbers.size()); ++i) {
         rQC.get<TH2>(HIST("QC/collisions/hSelectionCounterPerRun"))->GetYaxis()->SetBinLabel(i + 1, std::to_string(runNumbers[i]).c_str());
+      }
       // tracks
       rQC.add("QC/tracks/all/hTpcNSigmaPi", ";TPC #it{n#sigma}(#pi);counts", kTH1D, {nSigmaAxis});
       rQC.add("QC/tracks/all/hTpcNSigmaEl", ";TPC #it{n#sigma}(e);counts", kTH1D, {nSigmaAxis});
@@ -380,8 +381,9 @@ struct UpcRhoAnalysis {
         rQC.get<TH1>(HIST("QC/tracks/hSelectionCounter"))->GetXaxis()->SetBinLabel(i + 1, trackSelectionCounterLabels[i].c_str());
         rQC.get<TH2>(HIST("QC/tracks/hSelectionCounterPerRun"))->GetXaxis()->SetBinLabel(i + 1, trackSelectionCounterLabels[i].c_str());
       }
-      for (int i = 0; i < static_cast<int>(runNumbers.size()); ++i)
+      for (int i = 0; i < static_cast<int>(runNumbers.size()); ++i) {
         rQC.get<TH2>(HIST("QC/tracks/hSelectionCounterPerRun"))->GetYaxis()->SetBinLabel(i + 1, std::to_string(runNumbers[i]).c_str());
+      }
 
       rQC.add("QC/tracks/hTofHitCheck", ";leading track TOF hit;subleading track TOF hit;counts", kTH2D, {{2, -0.5, 1.5}, {2, -0.5, 1.5}});
       rQC.get<TH2>(HIST("QC/tracks/hTofHitCheck"))->GetXaxis()->SetBinLabel(1, "no hit");
@@ -468,8 +470,9 @@ struct UpcRhoAnalysis {
       rMC.addClone("MC/system/", "MC/system/selected/");
     }
 
-    if (context.mOptions.get<bool>("processCollisionRecoCheck"))
+    if (context.mOptions.get<bool>("processCollisionRecoCheck")) {
       rMC.add("MC/collisions/hNumOfCollisionRecos", ";number of collision reconstructions;counts", kTH1D, {{6, -0.5, 5.5}});
+    }
 
     if (context.mOptions.get<bool>("processResolution")) {
       // collision matching
@@ -496,9 +499,9 @@ struct UpcRhoAnalysis {
     }
   }
 
-  static constexpr std::string_view AppliedSelections[3] = {"all/", "trackSelections/", "systemSelections/"};
-  static constexpr std::string_view ChargeLabel[3] = {"unlike-sign/", "like-sign/positive/", "like-sign/negative/"};
-  static constexpr std::string_view NeutronClass[5] = {"AnAn/", "0n0n/", "Xn0n/", "0nXn/", "XnXn/"};
+  static constexpr std::array<std::string_view, 3> AppliedSelections = {"all/", "trackSelections/", "systemSelections/"};
+  static constexpr std::array<std::string_view, 3> ChargeLabel = {"unlike-sign/", "like-sign/positive/", "like-sign/negative/"};
+  static constexpr std::array<std::string_view, 5> NeutronClass = {"AnAn/", "0n0n/", "Xn0n/", "0nXn/", "XnXn/"};
 
   template <int cuts, typename C>
   void fillCollisionQcHistos(const C& collision, int runIndex) // fills collision QC histograms before/after cuts
@@ -641,49 +644,57 @@ struct UpcRhoAnalysis {
   bool collisionPassesCuts(const C& collision, int runIndex) // collision cuts
   {
     if (!isPO) {
-      if (!collision.vtxITSTPC())
+      if (!collision.vtxITSTPC()) {
         return false;
+      }
       rQC.fill(HIST("QC/collisions/hSelectionCounter"), 2);
       rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 2, runIndex);
 
-      if (!collision.sbp())
+      if (!collision.sbp()) {
         return false;
+      }
       rQC.fill(HIST("QC/collisions/hSelectionCounter"), 3);
       rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 3, runIndex);
     }
 
-    if (!collision.itsROFb())
+    if (!collision.itsROFb()) {
       return false;
+    }
     rQC.fill(HIST("QC/collisions/hSelectionCounter"), 4);
     rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 4, runIndex);
 
-    if (!collision.tfb())
+    if (!collision.tfb()) {
       return false;
+    }
     rQC.fill(HIST("QC/collisions/hSelectionCounter"), 5);
     rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 5, runIndex);
 
-    if (std::abs(collision.posZ()) > collisionsPosZMaxCut)
+    if (std::abs(collision.posZ()) > collisionsPosZMaxCut) {
       return false;
+    }
     rQC.fill(HIST("QC/collisions/hSelectionCounter"), 6);
     rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 6, runIndex);
 
     if (cutNumContribs) {
-      if (collision.numContrib() > collisionsNumContribsMaxCut)
+      if (collision.numContrib() > collisionsNumContribsMaxCut) {
         return false;
+      }
       rQC.fill(HIST("QC/collisions/hSelectionCounter"), 7);
       rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 7, runIndex);
     }
 
     if (useRctFlag) {
-      if (!isGoodRctFlag(collision)) // check RCT flags
+      if (!isGoodRctFlag(collision)) {// check RCT flags
         return false;
+      }
       rQC.fill(HIST("QC/collisions/hSelectionCounter"), 8);
       rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 8, runIndex);
     }
 
     if (cutOccupancy) {
-      if (collision.occupancyInTime() > occupancyCut)
+      if (collision.occupancyInTime() > occupancyCut) {
         return false;
+      }
       rQC.fill(HIST("QC/collisions/hSelectionCounter"), 9);
       rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 9, runIndex);
     }
@@ -698,68 +709,81 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 0);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 0, runIndex);
 
-    if (!track.isPVContributor())
+    if (!track.isPVContributor()) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 1);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 1, runIndex);
 
-    if (!track.hasITS())
+    if (!track.hasITS()) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 2);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 2, runIndex);
 
-    if (track.itsNCls() < tracksMinItsNClsCut)
+    if (track.itsNCls() < tracksMinItsNClsCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 3);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 3, runIndex);
 
-    if (!cutItsLayers(track.itsClusterMap()))
+    if (!cutItsLayers(track.itsClusterMap())) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 4);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 4, runIndex);
 
-    if (track.itsChi2NCl() > tracksMaxItsChi2NClCut)
+    if (track.itsChi2NCl() > tracksMaxItsChi2NClCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 5);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 5, runIndex);
 
-    if (!track.hasTPC())
+    if (!track.hasTPC()) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 6);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 6, runIndex);
 
-    if ((track.tpcNClsFindable() - track.tpcNClsFindableMinusFound()) < tracksMinTpcNClsCut)
+    if ((track.tpcNClsFindable() - track.tpcNClsFindableMinusFound()) < tracksMinTpcNClsCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 7);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 7, runIndex);
 
-    if (track.tpcChi2NCl() > tracksMaxTpcChi2NClCut || track.tpcChi2NCl() < tracksMinTpcChi2NClCut)
+    if (track.tpcChi2NCl() > tracksMaxTpcChi2NClCut || track.tpcChi2NCl() < tracksMinTpcChi2NClCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 8);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 8, runIndex);
 
-    if (track.tpcNClsCrossedRows() < tracksMinTpcNClsCrossedRowsCut)
+    if (track.tpcNClsCrossedRows() < tracksMinTpcNClsCrossedRowsCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 9);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 9, runIndex);
 
-    if ((static_cast<double>(track.tpcNClsCrossedRows()) / static_cast<double>(track.tpcNClsFindable())) < tracksMinTpcNClsCrossedOverFindableCut)
+    if ((static_cast<double>(track.tpcNClsCrossedRows()) / static_cast<double>(track.tpcNClsFindable())) < tracksMinTpcNClsCrossedOverFindableCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 10);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 10, runIndex);
 
-    if (track.pt() < tracksMinPtCut)
+    if (track.pt() < tracksMinPtCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 11);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 11, runIndex);
 
-    if (std::abs(track.dcaZ()) > tracksDcaMaxCut || std::abs(track.dcaXY()) > (0.0105 + 0.0350 / std::pow(track.pt(), 1.1)))
+    if (std::abs(track.dcaZ()) > tracksDcaMaxCut || std::abs(track.dcaXY()) > (0.0105 + 0.0350 / std::pow(track.pt(), 1.1))) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 12);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 12, runIndex);
 
-    if (std::abs(eta(track.px(), track.py(), track.pz())) > pcEtaCut)
+    if (std::abs(eta(track.px(), track.py(), track.pz())) > pcEtaCut) {
       return false;
+    }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 13);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 13, runIndex);
 
@@ -781,18 +805,21 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/tracks/hElPIDRadius"), std::sqrt(radiusEl));
     rQC.fill(HIST("QC/tracks/hKaPIDRadius"), std::sqrt(radiusKa));
     rQC.fill(HIST("QC/tracks/hPrPIDRadius"), std::sqrt(radiusPr));
-    if (rejectLowerProbPairs)
+    if (rejectLowerProbPairs) {
       return ((radiusPi < std::pow(tracksTpcNSigmaPiCut, 2)) && (radiusPi < radiusEl) && (radiusPi < radiusKa) && (radiusPi < radiusPr));
-    else
+    }
+    else {
       return radiusPi < std::pow(tracksTpcNSigmaPiCut, 2);
+    }
   }
 
   template <typename T>
   int tracksTotalCharge(const T& cutTracks) // total charge of selected tracks
   {
     int charge = 0;
-    for (const auto& track : cutTracks)
+    for (const auto& track : cutTracks) {
       charge += track.sign();
+    }
     return charge;
   }
 
@@ -800,43 +827,50 @@ struct UpcRhoAnalysis {
   int tracksTotalChargeMC(const T& cutTracks) // total charge of selected MC tracks
   {
     int charge = 0;
-    for (const auto& track : cutTracks)
+    for (const auto& track : cutTracks) {
       charge += track.pdgCode() / std::abs(track.pdgCode());
+    }
     return charge;
   }
 
   bool systemPassesCuts(const ROOT::Math::PxPyPzMVector& system) // system cuts
   {
-    if (system.M() < systemMassMinCut || system.M() > systemMassMaxCut)
+    if (system.M() < systemMassMinCut || system.M() > systemMassMaxCut) {
       return false;
-    if (system.Pt() > systemPtCut)
+    }
+    if (system.Pt() > systemPtCut) {
       return false;
-    if (std::abs(system.Rapidity()) > systemYCut)
+    }
+    if (std::abs(system.Rapidity()) > systemYCut) {
       return false;
+    }
     return true;
   }
 
   ROOT::Math::PxPyPzMVector reconstructSystem(const std::vector<ROOT::Math::PxPyPzMVector>& cutTracksLVs) // reconstruct system from 4-vectors
   {
     ROOT::Math::PxPyPzMVector system;
-    for (const auto& trackLV : cutTracksLVs)
+    for (const auto& trackLV : cutTracksLVs) {
       system += trackLV;
+    }
     return system;
   }
 
   double deltaPhi(const ROOT::Math::PxPyPzMVector& p1, const ROOT::Math::PxPyPzMVector& p2)
   {
     double dPhi = p1.Phi() - p2.Phi();
-    while (dPhi >= o2::constants::math::PI)
+    while (dPhi >= o2::constants::math::PI) {
       dPhi -= o2::constants::math::TwoPI;
-    while (dPhi < -o2::constants::math::PI)
+    }
+    while (dPhi < -o2::constants::math::PI) {
       dPhi += o2::constants::math::TwoPI;
+    }
     return dPhi;
   }
 
   float getPhiRandom(const std::vector<ROOT::Math::PxPyPzMVector>& cutTracksLVs) // decay phi anisotropy
   {                                                                              // two possible definitions of phi: randomize the tracks
-    int indices[2] = {0, 1};
+    std::array<int, 2> indices = {0, 1};
     unsigned seed = std::chrono::system_clock::now().time_since_epoch().count();            // get time-based seed
     std::shuffle(std::begin(indices), std::end(indices), std::default_random_engine(seed)); // shuffle indices
     // calculate phi
@@ -881,34 +915,41 @@ struct UpcRhoAnalysis {
   void processReco(C const& collision, T const& tracks, const int runIndex)
   {
     // check if the collision run number is contained within the selectedRuns vector
-    if (selectRuns && getRunIndex(collision.runNumber(), selectedRuns) == 0)
+    if (selectRuns && getRunIndex(collision.runNumber(), selectedRuns) == 0) {
       return;
+    }
 
     // check the number of PV tracks and the number of PV contrubutors
     int nPVTracks = 0;
     for (const auto& track : tracks) {
-      if (track.isPVContributor())
+      if (track.isPVContributor()) {
         nPVTracks++;
+      }
     }
     rQC.fill(HIST("QC/collisions/hNumContribVsPVTracks"), nPVTracks, collision.numContrib());
     rQC.fill(HIST("QC/collisions/hLocalBC"), collision.globalBC() % o2::constants::lhc::LHCMaxBunches);
 
     fillCollisionQcHistos<0>(collision, runIndex); // fill QC histograms before cuts
-    if (!collisionPassesCuts(collision, runIndex)) // apply collision cuts
+    if (!collisionPassesCuts(collision, runIndex)) {// apply collision cuts
       return;
+    }
 
     int neutronClass = -1;
     bool xnxn = false, onon = false, xnon = false, onxn = false;
     float energyCommonZNA = collision.energyCommonZNA(), energyCommonZNC = collision.energyCommonZNC();
     float timeZNA = collision.timeZNA(), timeZNC = collision.timeZNC();
-    if (std::isinf(energyCommonZNA))
+    if (std::isinf(energyCommonZNA)) {
       energyCommonZNA = -999;
-    if (std::isinf(energyCommonZNC))
+    }
+    if (std::isinf(energyCommonZNC)) {
       energyCommonZNC = -999;
-    if (std::isinf(timeZNA))
+    }
+    if (std::isinf(timeZNA)) {
       timeZNA = -999;
-    if (std::isinf(timeZNC))
+    }
+    if (std::isinf(timeZNC)) {
       timeZNC = -999;
+    }
 
     if (std::abs(timeZNA) > znTimeCut && std::abs(timeZNC) > znTimeCut) {
       onon = true;
@@ -928,17 +969,20 @@ struct UpcRhoAnalysis {
     }
 
     std::vector<decltype(tracks.begin())> cutTracks; // store selected tracks
+    cutTracks.reserve(tracks.size()); // this is overkill
     for (const auto& track : tracks) {
       fillTrackQcHistos<0>(track); // fill QC histograms before cuts
 
-      if (!trackPassesCuts(track, runIndex)) // apply track cuts
+      if (!trackPassesCuts(track, runIndex)) {// apply track cuts
         continue;
+      }
       cutTracks.push_back(track);
     }
     rQC.fill(HIST("QC/tracks/trackSelections/hRemainingTracks"), cutTracks.size());
 
-    if (static_cast<int>(cutTracks.size()) != nExpectedPions) // further consider only two pion systems
+    if (static_cast<int>(cutTracks.size()) != nExpectedPions) {// further consider only two pion systems
       return;
+    }
     for (int i = 0; i < nExpectedPions; i++) {
       rQC.fill(HIST("QC/tracks/hSelectionCounter"), 14);
       rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 14, runIndex);
@@ -946,6 +990,7 @@ struct UpcRhoAnalysis {
 
     // create a vector of 4-vectors for selected tracks
     std::vector<ROOT::Math::PxPyPzMVector> cutTracksLVs;
+    cutTracksLVs.reserve(cutTracks.size());
     for (const auto& cutTrack : cutTracks) {
       cutTracksLVs.push_back(ROOT::Math::PxPyPzMVector(cutTrack.px(), cutTrack.py(), cutTrack.pz(), o2::constants::physics::MassPionCharged)); // apriori assume pion mass
     }
@@ -969,8 +1014,9 @@ struct UpcRhoAnalysis {
     float phiRandom = getPhiRandom(cutTracksLVs);
     float phiCharge = getPhiCharge(cutTracks, cutTracksLVs);
 
-    if (applyPid && !tracksPassPID(cutTracks)) // apply PID cut before creating derived data if desired
+    if (applyPid && !tracksPassPID(cutTracks)) {// apply PID cut before creating derived data if desired
       return;
+    }
 
     // fill recoTree
     recoTree(collision.flags(), collision.runNumber(), collision.posX(), collision.posY(), collision.posZ(), collision.occupancyInTime(), collision.hadronicRate(), collision.globalBC(), collision.globalBC() % o2::constants::lhc::LHCMaxBunches,
@@ -988,8 +1034,9 @@ struct UpcRhoAnalysis {
              leadingTrack.tpcNSigmaPr(), subleadingTrack.tpcNSigmaPr(),
              leadingTrack.hasTOF(), subleadingTrack.hasTOF());
 
-    if (!tracksPassPID(cutTracks)) // apply PID cut
+    if (!tracksPassPID(cutTracks)) {// apply PID cut
       return;
+    }
     rQC.fill(HIST("QC/tracks/trackSelections/hTpcNSigmaPi2DAfterCut"), leadingTrack.tpcNSigmaPi(), subleadingTrack.tpcNSigmaPi());
 
     for (const auto& cutTrack : cutTracks) {
@@ -1030,51 +1077,65 @@ struct UpcRhoAnalysis {
     }
 
     // apply cuts to system
-    if (!systemPassesCuts(system))
+    if (!systemPassesCuts(system)) {
       return;
+    }
 
     // fill histograms for system passing cuts
     switch (totalCharge) {
       case 0:
         fillCollisionQcHistos<2>(collision, runIndex);
-        for (const auto& cutTrack : cutTracks)
+        for (const auto& cutTrack : cutTracks) {
           fillTrackQcHistos<2>(cutTrack);
+        }
         fillTrack2dHistos<2, 0>(leadingPt, subleadingPt, leadingEta, subleadingEta, leadingPhi, subleadingPhi);
         fillSystemHistos<1, 0, 0>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (onon)
+        if (onon) {
           fillSystemHistos<1, 1, 0>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (xnon)
+        }
+        if (xnon) {
           fillSystemHistos<1, 2, 0>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (onxn)
+        }
+        if (onxn) {
           fillSystemHistos<1, 3, 0>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (xnxn)
+        }
+        if (xnxn) {
           fillSystemHistos<1, 4, 0>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
+        }
         break;
 
       case 2:
         fillTrack2dHistos<2, 1>(leadingPt, subleadingPt, leadingEta, subleadingEta, leadingPhi, subleadingPhi);
         fillSystemHistos<1, 0, 1>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (onon)
+        if (onon) {
           fillSystemHistos<1, 1, 1>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (xnon)
+        }
+        if (xnon) {
           fillSystemHistos<1, 2, 1>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (onxn)
+        }
+        if (onxn) {
           fillSystemHistos<1, 3, 1>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (xnxn)
+        }
+        if (xnxn) {
           fillSystemHistos<1, 4, 1>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
+        }
         break;
 
       case -2:
         fillTrack2dHistos<2, 2>(leadingPt, subleadingPt, leadingEta, subleadingEta, leadingPhi, subleadingPhi);
         fillSystemHistos<1, 0, 2>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (onon)
+        if (onon) {
           fillSystemHistos<1, 1, 2>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (xnon)
+        }
+        if (xnon) {
           fillSystemHistos<1, 2, 2>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (onxn)
+        }
+        if (onxn) {
           fillSystemHistos<1, 3, 2>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
-        if (xnxn)
+        }
+        if (xnxn) {
           fillSystemHistos<1, 4, 2>(mass, pT, rapidity, systemPhi, phiRandom, phiCharge);
+        }
         break;
 
       default:
@@ -1116,11 +1177,13 @@ struct UpcRhoAnalysis {
       }
       if (mcParticle.has_daughters()) {
         rMC.fill(HIST("MC/tracks/all/hMotherPdgCode"), mcParticle.pdgCode());
-        if (mcParticle.pdgCode() != kRho770_0)
+        if (mcParticle.pdgCode() != kRho770_0) {
           continue; // consider only rho0s
+        }
         for (const auto& daughter : mcParticle.template daughters_as<T>()) {
-          if (!daughter.isPhysicalPrimary() || std::abs(daughter.pdgCode()) != kPiPlus)
+          if (!daughter.isPhysicalPrimary() || std::abs(daughter.pdgCode()) != kPiPlus) {
             continue;
+          }
           cutMcParticles.push_back(daughter);
           ROOT::Math::PxPyPzMVector pionLV;
           pionLV.SetPxPyPzE(daughter.px(), daughter.py(), daughter.pz(), daughter.e());
@@ -1130,12 +1193,15 @@ struct UpcRhoAnalysis {
     }
     rMC.fill(HIST("MC/collisions/hNPions"), cutMcParticles.size());
 
-    if (static_cast<int>(cutMcParticles.size()) != nExpectedPions) // further consider only two pion systems
+    if (static_cast<int>(cutMcParticles.size()) != nExpectedPions) {// further consider only two pion systems
       return;
-    if (mcParticlesLVs.size() != cutMcParticles.size()) // sanity check
+    }
+    if (mcParticlesLVs.size() != cutMcParticles.size()) {// sanity check
       return;
-    if (tracksTotalChargeMC(cutMcParticles) != 0) // shouldn't happen in theory
+    }
+    if (tracksTotalChargeMC(cutMcParticles) != 0) {// shouldn't happen in theory
       return;
+    }
 
     ROOT::Math::PxPyPzMVector system = reconstructSystem(mcParticlesLVs);
     float mass = system.M();
@@ -1198,10 +1264,12 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/collisions/hSelectionCounter"), 0); // all collisions
     rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 0, runIndex);
 
-    if (cutGapSide && collision.gapSide() != gapSide)
+    if (cutGapSide && collision.gapSide() != gapSide) {
       return;
-    if (useTrueGap && (collision.gapSide() != sgSelector.trueGap(collision, cutTrueGapSideFV0, cutTrueGapSideFT0A, cutTrueGapSideFT0C, cutTrueGapSideZDC))) // check true gap side
+    }
+    if (useTrueGap && (collision.gapSide() != sgSelector.trueGap(collision, cutTrueGapSideFV0, cutTrueGapSideFT0A, cutTrueGapSideFT0C, cutTrueGapSideZDC))) {// check true gap side
       return;
+    }
     rQC.fill(HIST("QC/collisions/hSelectionCounter"), 1); // only double-gap collisions
     rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 1, runIndex);
 
@@ -1241,8 +1309,9 @@ struct UpcRhoAnalysis {
   void processResolution(soa::Join<aod::UDCollisions, aod::UDCollisionsSels, aod::UDMcCollsLabels>::iterator const& collision, soa::Join<aod::UDTracks, aod::UDTracksExtra, aod::UDTracksDCA, aod::UDTracksPID, aod::UDTracksFlags, aod::UDMcTrackLabels> const& tracks, aod::UDMcCollisions const&, aod::UDMcParticles const&)
   {
     rResolution.fill(HIST("MC/resolution/collisions/hMatch"), 0);
-    if (!collision.has_udMcCollision())
+    if (!collision.has_udMcCollision()) {
       return;
+    }
     rResolution.fill(HIST("MC/resolution/collisions/hMatch"), 1);
     auto mcCollision = collision.udMcCollision();
     rResolution.fill(HIST("MC/resolution/collisions/hPosX"), collision.posX() - mcCollision.posX());
@@ -1255,12 +1324,14 @@ struct UpcRhoAnalysis {
 
     for (const auto& track : tracks) {
       rResolution.fill(HIST("MC/resolution/tracks/hMatch"), 0);
-      if (!track.has_udMcParticle())
+      if (!track.has_udMcParticle()) {
         continue;
+      }
       rResolution.fill(HIST("MC/resolution/tracks/hMatch"), 1);
       auto mcParticle = track.udMcParticle();
-      if (std::abs(mcParticle.pdgCode()) != kPiPlus && !mcParticle.isPhysicalPrimary())
+      if (std::abs(mcParticle.pdgCode()) != kPiPlus && !mcParticle.isPhysicalPrimary()) {
         continue;
+      }
       rResolution.fill(HIST("MC/resolution/tracks/hPt"), 1.0 / pt(track.px(), track.py()) - 1.0 / pt(mcParticle.px(), mcParticle.py()));
       rResolution.fill(HIST("MC/resolution/tracks/hEta"), eta(track.px(), track.py(), track.pz()) - eta(mcParticle.px(), mcParticle.py(), mcParticle.pz()));
       rResolution.fill(HIST("MC/resolution/tracks/hPhi"), phi(track.px(), track.py()) - phi(mcParticle.px(), mcParticle.py()));
@@ -1270,8 +1341,9 @@ struct UpcRhoAnalysis {
       recoTracks.push_back(track);
     }
 
-    if (static_cast<int>(truePionLVs.size()) != nExpectedPions || static_cast<int>(recoPionLVs.size()) != nExpectedPions)
+    if (static_cast<int>(truePionLVs.size()) != nExpectedPions || static_cast<int>(recoPionLVs.size()) != nExpectedPions) {
       return;
+    }
 
     ROOT::Math::PxPyPzMVector trueSystem = reconstructSystem(truePionLVs);
     const float trueDeltaPhi = getPhiChargeMC(trueTracks, truePionLVs);
@@ -1313,26 +1385,31 @@ struct UpcRhoAnalysis {
     // basically just runs the analysis as for normal data but also accesses the MC truth information for the tracks and collisions
     auto mcCollision = collision.udMcCollision();
     const int runIndex = -1; // we don't care here
-    if (cutGapSide && collision.gapSide() != gapSide)
+    if (cutGapSide && collision.gapSide() != gapSide) {
       return;
-    if (!collisionPassesCuts(collision, runIndex)) // apply collision cuts
+    }
+    if (!collisionPassesCuts(collision, runIndex)) {// apply collision cuts
       return;
-
+    }
     std::vector<decltype(tracks.begin())> recoTracks; // store selected tracks
     std::vector<decltype(tracks.begin().udMcParticle())> trueTracks;
     for (const auto& track : tracks) {
       fillTrackQcHistos<0>(track); // fill QC histograms before cuts
 
-      if (!trackPassesCuts(track, runIndex)) // apply track cuts
+      if (!trackPassesCuts(track, runIndex)) {// apply track cuts
         continue;
+      }
       recoTracks.push_back(track);
-      if (track.has_udMcParticle())
+      if (track.has_udMcParticle()) {
         trueTracks.push_back(track.udMcParticle());
+      }
     }
-    if (static_cast<int>(recoTracks.size()) != nExpectedPions || static_cast<int>(trueTracks.size()) != nExpectedPions) // further consider only two pion systems
+    if (static_cast<int>(recoTracks.size()) != nExpectedPions || static_cast<int>(trueTracks.size()) != nExpectedPions) {// further consider only two pion systems
       return;
-    if (applyPid && !tracksPassPID(recoTracks)) // apply PID cut before creating derived data if desired
+    }
+    if (applyPid && !tracksPassPID(recoTracks)) {// apply PID cut before creating derived data if desired
       return;
+    }
 
     auto leadingTruePion = momentum(trueTracks[0].px(), trueTracks[0].py(), trueTracks[0].pz()) > momentum(trueTracks[1].px(), trueTracks[1].py(), trueTracks[1].pz()) ? trueTracks[0] : trueTracks[1];
     auto subleadingTruePion = (leadingTruePion == trueTracks[0]) ? trueTracks[1] : trueTracks[0];
