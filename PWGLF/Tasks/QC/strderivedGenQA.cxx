@@ -23,31 +23,27 @@
 #include "PWGLF/DataModel/LFStrangenessPIDTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
+#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/Core/RecoDecay.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/Core/trackUtilities.h"
-#include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/PhysicsConstants.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
-#include <Math/Vector4D.h>
-#include <TDatabasePDG.h>
-#include <TFile.h>
-#include <TH2F.h>
-#include <TLorentzVector.h>
-#include <TPDGCode.h>
-#include <TProfile.h>
+#include <TH1.h>
+#include <TH2.h>
+#include <TMath.h>
+#include <TMathBase.h>
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <vector>
 
@@ -57,7 +53,7 @@ using namespace o2::framework::expressions;
 using namespace std;
 using std::array;
 using dauTracks = soa::Join<aod::DauTrackExtras, aod::DauTrackTPCPIDs>;
-using StrCollisionsDatas = soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraStamps>;
+using StrCollisionsDatas = soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraStamps>;
 using V0DerivedDatas = soa::Join<aod::V0Cores, aod::V0CollRefs, aod::V0Extras, aod::V0TOFPIDs, aod::V0TOFNSigmas, aod::V0LambdaMLScores, aod::V0AntiLambdaMLScores, aod::V0GammaMLScores>;
 using V0DerivedMCDatas = soa::Join<aod::V0Cores, aod::V0CollRefs, aod::V0Extras, aod::V0TOFPIDs, aod::V0TOFNSigmas, aod::V0MCMothers, aod::V0CoreMCLabels, aod::V0LambdaMLScores, aod::V0AntiLambdaMLScores, aod::V0GammaMLScores>;
 using CascDerivedMCDatas = soa::Join<aod::CascCollRefs, aod::CascCores, aod::CascExtras, aod::CascTOFPIDs, aod::CascTOFNSigmas, aod::CascBBs, aod::CascCoreMCLabels>;
@@ -176,7 +172,7 @@ struct strderivedGenQA {
     ConfigurableAxis axisTrackProperties{"axisTrackProperties", {32, -0.5, 31.5f}, "Track Properties"};
   } AxisConfig;
 
-  PresliceUnsorted<soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraCollLabels>> perMcCollision = aod::v0data::straMCCollisionId;
+  PresliceUnsorted<soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraCollLabels>> perMcCollision = aod::v0data::straMCCollisionId;
 
   void init(InitContext const&)
   {
@@ -522,7 +518,7 @@ struct strderivedGenQA {
   }
 
   template <typename TCollision>
-  bool IsEventAccepted(TCollision collision)
+  bool IsEventAccepted(const TCollision& collision)
   // check whether the collision passes our collision selections
   {
     if (eventSelections.requireSel8 && !collision.sel8()) {
@@ -593,7 +589,7 @@ struct strderivedGenQA {
   // ______________________________________________________
   // Simulated processing
   // Return the list of indices to the recoed collision associated to a given MC collision.
-  std::vector<int> getListOfRecoCollIndices(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults> const& mcCollisions, soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraCollLabels> const& collisions)
+  std::vector<int> getListOfRecoCollIndices(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults> const& mcCollisions, soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraCollLabels> const& collisions)
   {
     std::vector<int> listBestCollisionIdx(mcCollisions.size());
     for (auto const& mcCollision : mcCollisions) {
@@ -616,7 +612,7 @@ struct strderivedGenQA {
   // ______________________________________________________
   // Simulated processing
   // Fill generated event information (for event loss/splitting estimation)
-  void fillGeneratedEventProperties(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults> const& mcCollisions, soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraCollLabels> const& collisions)
+  void fillGeneratedEventProperties(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults> const& mcCollisions, soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraCollLabels> const& collisions)
   {
     std::vector<int> listBestCollisionIdx(mcCollisions.size());
     for (auto const& mcCollision : mcCollisions) {
@@ -738,17 +734,17 @@ struct strderivedGenQA {
       auto posTrack = v0.template posTrackExtra_as<dauTracks>();
       auto negTrack = v0.template negTrackExtra_as<dauTracks>();
 
-      uint8_t positiveTrackCode = ((uint8_t(posTrack.hasTPC()) << hasTPC) |
-                                   (uint8_t(posTrack.hasITSTracker()) << hasITSTracker) |
-                                   (uint8_t(posTrack.hasITSAfterburner()) << hasITSAfterburner) |
-                                   (uint8_t(posTrack.hasTRD()) << hasTRD) |
-                                   (uint8_t(posTrack.hasTOF()) << hasTOF));
+      uint8_t positiveTrackCode = ((static_cast<uint8_t>(posTrack.hasTPC()) << hasTPC) |
+                                   (static_cast<uint8_t>(posTrack.hasITSTracker()) << hasITSTracker) |
+                                   (static_cast<uint8_t>(posTrack.hasITSAfterburner()) << hasITSAfterburner) |
+                                   (static_cast<uint8_t>(posTrack.hasTRD()) << hasTRD) |
+                                   (static_cast<uint8_t>(posTrack.hasTOF()) << hasTOF));
 
-      uint8_t negativeTrackCode = ((uint8_t(negTrack.hasTPC()) << hasTPC) |
-                                   (uint8_t(negTrack.hasITSTracker()) << hasITSTracker) |
-                                   (uint8_t(negTrack.hasITSAfterburner()) << hasITSAfterburner) |
-                                   (uint8_t(negTrack.hasTRD()) << hasTRD) |
-                                   (uint8_t(negTrack.hasTOF()) << hasTOF));
+      uint8_t negativeTrackCode = ((static_cast<uint8_t>(negTrack.hasTPC()) << hasTPC) |
+                                   (static_cast<uint8_t>(negTrack.hasITSTracker()) << hasITSTracker) |
+                                   (static_cast<uint8_t>(negTrack.hasITSAfterburner()) << hasITSAfterburner) |
+                                   (static_cast<uint8_t>(negTrack.hasTRD()) << hasTRD) |
+                                   (static_cast<uint8_t>(negTrack.hasTOF()) << hasTOF));
 
       histos.fill(HIST("V0/Track/h2dITSNCls"), v0.positivept(), posTrack.itsNCls());
       histos.fill(HIST("V0/Track/h2dITSNCls"), -1 * v0.negativept(), negTrack.itsNCls());
@@ -901,23 +897,23 @@ struct strderivedGenQA {
       auto posTrack = casc.template posTrackExtra_as<dauTracks>();
       auto bachTrack = casc.template bachTrackExtra_as<dauTracks>();
 
-      uint8_t positiveTrackCode = ((uint8_t(posTrack.hasTPC()) << hasTPC) |
-                                   (uint8_t(posTrack.hasITSTracker()) << hasITSTracker) |
-                                   (uint8_t(posTrack.hasITSAfterburner()) << hasITSAfterburner) |
-                                   (uint8_t(posTrack.hasTRD()) << hasTRD) |
-                                   (uint8_t(posTrack.hasTOF()) << hasTOF));
+      uint8_t positiveTrackCode = ((static_cast<uint8_t>(posTrack.hasTPC()) << hasTPC) |
+                                   (static_cast<uint8_t>(posTrack.hasITSTracker()) << hasITSTracker) |
+                                   (static_cast<uint8_t>(posTrack.hasITSAfterburner()) << hasITSAfterburner) |
+                                   (static_cast<uint8_t>(posTrack.hasTRD()) << hasTRD) |
+                                   (static_cast<uint8_t>(posTrack.hasTOF()) << hasTOF));
 
-      uint8_t negativeTrackCode = ((uint8_t(negTrack.hasTPC()) << hasTPC) |
-                                   (uint8_t(negTrack.hasITSTracker()) << hasITSTracker) |
-                                   (uint8_t(negTrack.hasITSAfterburner()) << hasITSAfterburner) |
-                                   (uint8_t(negTrack.hasTRD()) << hasTRD) |
-                                   (uint8_t(negTrack.hasTOF()) << hasTOF));
+      uint8_t negativeTrackCode = ((static_cast<uint8_t>(negTrack.hasTPC()) << hasTPC) |
+                                   (static_cast<uint8_t>(negTrack.hasITSTracker()) << hasITSTracker) |
+                                   (static_cast<uint8_t>(negTrack.hasITSAfterburner()) << hasITSAfterburner) |
+                                   (static_cast<uint8_t>(negTrack.hasTRD()) << hasTRD) |
+                                   (static_cast<uint8_t>(negTrack.hasTOF()) << hasTOF));
 
-      uint8_t bachTrackCode = ((uint8_t(bachTrack.hasTPC()) << hasTPC) |
-                               (uint8_t(bachTrack.hasITSTracker()) << hasITSTracker) |
-                               (uint8_t(bachTrack.hasITSAfterburner()) << hasITSAfterburner) |
-                               (uint8_t(bachTrack.hasTRD()) << hasTRD) |
-                               (uint8_t(bachTrack.hasTOF()) << hasTOF));
+      uint8_t bachTrackCode = ((static_cast<uint8_t>(bachTrack.hasTPC()) << hasTPC) |
+                               (static_cast<uint8_t>(bachTrack.hasITSTracker()) << hasITSTracker) |
+                               (static_cast<uint8_t>(bachTrack.hasITSAfterburner()) << hasITSAfterburner) |
+                               (static_cast<uint8_t>(bachTrack.hasTRD()) << hasTRD) |
+                               (static_cast<uint8_t>(bachTrack.hasTOF()) << hasTOF));
 
       histos.fill(HIST("Casc/Track/h3dTrackProperties"), positiveTrackCode, negativeTrackCode, bachTrackCode); // complete tracking info
       histos.fill(HIST("Casc/Track/h2dPosTrackProperties"), positiveTrackCode, casc.positivept());             // positive track info
@@ -1080,7 +1076,7 @@ struct strderivedGenQA {
 
   // ______________________________________________________
   // Simulated processing (subscribes to MC information too)
-  void processGenerated(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults> const& mcCollisions, soa::Join<aod::V0MCCores, aod::V0MCCollRefs> const& V0MCCores, soa::Join<aod::CascMCCores, aod::CascMCCollRefs> const& CascMCCores, soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraCollLabels> const& collisions)
+  void processGenerated(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults> const& mcCollisions, soa::Join<aod::V0MCCores, aod::V0MCCollRefs> const& V0MCCores, soa::Join<aod::CascMCCores, aod::CascMCCollRefs> const& CascMCCores, soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraCollLabels> const& collisions)
   {
     fillGeneratedEventProperties(mcCollisions, collisions);
     std::vector<int> listBestCollisionIdx = getListOfRecoCollIndices(mcCollisions, collisions);

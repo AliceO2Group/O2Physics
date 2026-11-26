@@ -16,26 +16,29 @@
 /// The weights are loaded from the local files or CCDB and stored in the JWeights table.
 
 #include "PWGCF/DataModel/CorrelationsDerived.h"
+#include "PWGCF/GenericFramework/DataModel/GfwDerived.h"
 #include "PWGCF/JCorran/DataModel/JCatalyst.h"
 
-#include "Common/Core/TrackSelection.h"
-#include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/TrackSelectionTables.h"
-
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/MathConstants.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/RunningWorkflowInfo.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/V0.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
 #include <TFile.h>
 #include <THn.h>
 
-#include <experimental/type_traits>
+#include <sys/types.h>
+
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -114,14 +117,16 @@ struct JflucWeightsLoader {
 
   void init(InitContext const&)
   {
-    if (!doprocessLoadWeights && !doprocessLoadWeightsCF && !doprocessJNUACreatorCFDerived) {
+    if (!doprocessLoadWeights && !doprocessLoadWeightsCF && !doprocessLoadWeightsGFW && !doprocessJNUACreatorCFDerived) {
       return;
     }
 
-    if (doprocessLoadWeights && doprocessLoadWeightsCF)
-      LOGF(fatal, "Only one of JTracks or CFTracks processing can be enabled at a time.");
+    const int nWeightProcesses = static_cast<int>(doprocessLoadWeights) + static_cast<int>(doprocessLoadWeightsCF) + static_cast<int>(doprocessLoadWeightsGFW);
+    if (nWeightProcesses > 1) {
+      LOGF(fatal, "Only one of JTracks, CFTracks, or GFWTracks weight loading can be enabled at a time.");
+    }
 
-    if (doprocessLoadWeights || doprocessLoadWeightsCF) {
+    if (doprocessLoadWeights || doprocessLoadWeightsCF || doprocessLoadWeightsGFW) {
       // NUA corrections from local file or CCDB
       if (cfgPathPhiWeights.value.substr(0, 8) == "local://") {
         LOGF(info, "Using NUA corrections locally from: %s", cfgPathPhiWeights.value.substr(8).c_str());
@@ -170,7 +175,7 @@ struct JflucWeightsLoader {
           ccdb->setFatalWhenNull(false);
         }
       }
-    } // doprocessLoadWeights || doprocessLoadWeightsCF
+    } // doprocessLoadWeights || doprocessLoadWeightsCF || doprocessLoadWeightsGFW
 
     if (doprocessJNUACreatorCFDerived) {
       qaHistRegistry.add("trackType", "trackType;trackType;counts", HistType::kTH1F, {{65, -0.5, 64.5}});
@@ -273,6 +278,12 @@ struct JflucWeightsLoader {
     loadWeights(output, collision, tracks);
   }
   PROCESS_SWITCH(JflucWeightsLoader, processLoadWeightsCF, "Load weights histograms for CF derived data table", true);
+
+  void processLoadWeightsGFW(aod::GfwCollision const& collision, aod::GfwTracks const& tracks)
+  {
+    loadWeights(output, collision, tracks);
+  }
+  PROCESS_SWITCH(JflucWeightsLoader, processLoadWeightsGFW, "Load weights histograms for GFW derived data table", false);
 
   Produces<aod::J2ProngWeights> output2p;
   void processLoadWeightsCF2Prong(aod::CFCollision const& collision, aod::CF2ProngTracks const& tracks2p)

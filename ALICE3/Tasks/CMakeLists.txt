@@ -21,22 +21,7 @@ o2physics_add_dpl_workflow(alice3-qa-singleparticle
 
 o2physics_add_dpl_workflow(alice3-lutmaker
                     SOURCES alice3-lutmaker.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework FairRoot::Base O2Physics::AnalysisCore
-                    COMPONENT_NAME Analysis)
-
-o2physics_add_dpl_workflow(alice3-pid-rich-qa
-                    SOURCES pidRICHqa.cxx
-                    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
-                    COMPONENT_NAME Analysis)
-
-o2physics_add_dpl_workflow(alice3-ecal-qa
-                    SOURCES ECALqa.cxx
-                    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
-                    COMPONENT_NAME Analysis)
-
-o2physics_add_dpl_workflow(alice3-pid-ftof-qa
-                    SOURCES pidFTOFqa.cxx
-                    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
                     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(alice3-pid-separation-power
@@ -51,6 +36,16 @@ o2physics_add_dpl_workflow(alice3-cdeuteron
 
 o2physics_add_dpl_workflow(alice3-dilepton
                     SOURCES alice3-dilepton.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2::FrameworkPhysicsSupport
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(alice3-prefilterdilepton
+                    SOURCES alice3-prefilterdilepton.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2::FrameworkPhysicsSupport
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(alice3-prefilterdimuon
+                    SOURCES alice3-prefilterdimuon.cxx
                     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2::FrameworkPhysicsSupport
                     COMPONENT_NAME Analysis)
 
@@ -90,7 +85,7 @@ o2physics_add_dpl_workflow(alice3strangeness
                     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(alice3-dq-efficiency
-                    SOURCES alice3-dq-efficiency.cxx
+                    SOURCES alice3DqEfficiency.cxx
                     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGDQCore
                     COMPONENT_NAME Analysis)
 

@@ -15,25 +15,31 @@
 /// \author ALICE
 //
 
-#include <string>
-#include <vector>
-#include <algorithm>
-#include <map>
+#include "PWGLF/DataModel/LFStrangenessTables.h"
+
+#include "Common/Core/MetadataHelper.h"
 
 #include <CCDB/BasicCCDBManager.h>
-#include <TH1F.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
 #include <TFormula.h>
-#include "Framework/runDataProcessing.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/RunningWorkflowInfo.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
-#include "Framework/HistogramRegistry.h"
-#include "Common/DataModel/Multiplicity.h"
-#include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/EventSelection.h"
-#include "MetadataHelper.h"
-#include "TableHelper.h"
-#include "TList.h"
+#include <TH1.h>
+#include <TList.h>
+#include <TProfile.h>
+
+#include <cmath>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -102,7 +108,7 @@ struct straCents {
     float mMCScalePars[6] = {0.0};
     TFormula* mMCScale = nullptr;
     explicit CalibrationInfo(std::string name)
-      : name(name),
+      : name(std::move(name)),
         mCalibrationStored(false),
         mhMultSelCalib(nullptr),
         mMCScalePars{0.0},
@@ -131,6 +137,7 @@ struct straCents {
   CalibrationInfo ft0aInfo = CalibrationInfo("FT0A");
   CalibrationInfo ft0cInfo = CalibrationInfo("FT0C");
   CalibrationInfo ft0cVariant1Info = CalibrationInfo("FT0Cvar1");
+  CalibrationInfo ft0cVariant2Info = CalibrationInfo("FT0Cvar2");
   CalibrationInfo fddmInfo = CalibrationInfo("FDD");
   CalibrationInfo ntpvInfo = CalibrationInfo("NTracksPV");
   CalibrationInfo nGlobalInfo = CalibrationInfo("NGlobal");
@@ -210,7 +217,7 @@ struct straCents {
   }
 
   template <typename TCollision>
-  void initCCDB(TCollision collision)
+  void initCCDB(const TCollision& collision)
   {
     if (mRunNumber == collision.runNumber()) {
       return;
@@ -243,6 +250,7 @@ struct straCents {
     ft0aInfo.mCalibrationStored = false;
     ft0cInfo.mCalibrationStored = false;
     ft0cVariant1Info.mCalibrationStored = false;
+    ft0cVariant2Info.mCalibrationStored = false;
     fddmInfo.mCalibrationStored = false;
     ntpvInfo.mCalibrationStored = false;
     nGlobalInfo.mCalibrationStored = false;
@@ -264,11 +272,11 @@ struct straCents {
 
       if constexpr (requires { collision.sel7(); }) { // check if we are in Run 2
         auto getccdb = [lCalibObjects_Centrality](const char* ccdbhname) {
-          TH1* h = reinterpret_cast<TH1*>(lCalibObjects_Centrality->FindObject(ccdbhname));
+          TH1* h = dynamic_cast<TH1*>(lCalibObjects_Centrality->FindObject(ccdbhname));
           return h;
         };
         auto getformulaccdb = [lCalibObjects_Centrality](const char* ccdbhname) {
-          TFormula* f = reinterpret_cast<TFormula*>(lCalibObjects_Centrality->FindObject(ccdbhname));
+          TFormula* f = dynamic_cast<TFormula*>(lCalibObjects_Centrality->FindObject(ccdbhname));
           return f;
         };
 
@@ -341,9 +349,9 @@ struct straCents {
         }
       } else {
         // we are in Run 3
-        auto getccdb = [lCalibObjects_Centrality, collision](struct CalibrationInfo& estimator, const Configurable<std::string> generatorName, const Configurable<bool> notCrashOnNull) { // TODO: to consider the name inside the estimator structure
-          estimator.mhMultSelCalib = reinterpret_cast<TH1*>(lCalibObjects_Centrality->FindObject(TString::Format("hCalibZeq%s", estimator.name.c_str()).Data()));
-          estimator.mMCScale = reinterpret_cast<TFormula*>(lCalibObjects_Centrality->FindObject(TString::Format("%s-%s", generatorName->c_str(), estimator.name.c_str()).Data()));
+        auto getccdb = [lCalibObjects_Centrality, collision](struct CalibrationInfo& estimator, const Configurable<std::string>& generatorName, const Configurable<bool>& notCrashOnNull) { // TODO: to consider the name inside the estimator structure
+          estimator.mhMultSelCalib = dynamic_cast<TH1*>(lCalibObjects_Centrality->FindObject(TString::Format("hCalibZeq%s", estimator.name.c_str()).Data()));
+          estimator.mMCScale = dynamic_cast<TFormula*>(lCalibObjects_Centrality->FindObject(TString::Format("%s-%s", generatorName->c_str(), estimator.name.c_str()).Data()));
           if (estimator.mhMultSelCalib != nullptr) {
             if (generatorName->length() != 0) {
               LOGF(info, "Retrieving MC calibration for %d, generator name: %s", collision.runNumber(), generatorName->c_str());
@@ -371,6 +379,7 @@ struct straCents {
         getccdb(ft0aInfo, ccdbConfig.genName, ccdbConfig.doNotCrashOnNull);
         getccdb(ft0cInfo, ccdbConfig.genName, ccdbConfig.doNotCrashOnNull);
         getccdb(ft0cVariant1Info, ccdbConfig.genName, ccdbConfig.doNotCrashOnNull);
+        getccdb(ft0cVariant2Info, ccdbConfig.genName, ccdbConfig.doNotCrashOnNull);
         getccdb(fddmInfo, ccdbConfig.genName, ccdbConfig.doNotCrashOnNull);
         getccdb(ntpvInfo, ccdbConfig.genName, ccdbConfig.doNotCrashOnNull);
         getccdb(nGlobalInfo, ccdbConfig.genName, ccdbConfig.doNotCrashOnNull);
@@ -381,12 +390,12 @@ struct straCents {
             listCalib->Add(lCalibObjects_Multiplicity->Clone(Form("Multiplicity_%i", collision.runNumber())));
           }
 
-          hVtxZFV0A = static_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFV0A"));
-          hVtxZFT0A = static_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFT0A"));
-          hVtxZFT0C = static_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFT0C"));
-          hVtxZFDDA = static_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFDDA"));
-          hVtxZFDDC = static_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFDDC"));
-          hVtxZNTracks = static_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZNTracksPV"));
+          hVtxZFV0A = dynamic_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFV0A"));
+          hVtxZFT0A = dynamic_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFT0A"));
+          hVtxZFT0C = dynamic_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFT0C"));
+          hVtxZFDDA = dynamic_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFDDA"));
+          hVtxZFDDC = dynamic_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZFDDC"));
+          hVtxZNTracks = dynamic_cast<TProfile*>(lCalibObjects_Multiplicity->FindObject("hVtxZNTracksPV"));
           lCalibLoaded = true;
           // Capture error
           if (!hVtxZFV0A || !hVtxZFT0A || !hVtxZFT0C || !hVtxZFDDA || !hVtxZFDDC || !hVtxZNTracks) {
@@ -533,12 +542,14 @@ struct straCents {
       float centFT0C = getCentrality(ft0cInfo, multZeqFT0C);
       float centFV0A = getCentrality(fv0aInfo, multZeqFV0A);
       float centFT0CVariant1 = getCentrality(ft0cVariant1Info, multZeqFT0C);
+      float centFT0CVariant2 = getCentrality(ft0cVariant2Info, multZeqFT0C);
       float centMFT = 100.5f; // missing mftNtracks in strangeness data model
       float centNGlobal = getCentrality(nGlobalInfo, collision.multNTracksGlobal());
+      float centNTPV = 100.5f; // missing multNContribs in strangeness data model
 
       strangeCents(centFT0M, centFT0A,
-                   centFT0C, centFV0A, centFT0CVariant1,
-                   centMFT, centNGlobal);
+                   centFT0C, centFV0A, centFT0CVariant1, centFT0CVariant2,
+                   centMFT, centNGlobal, centNTPV);
 
       if (produceHistograms.value) {
         histos.fill(HIST("FT0M/Mult"), multZeqFT0A + multZeqFT0C);

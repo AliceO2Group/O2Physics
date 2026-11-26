@@ -53,6 +53,7 @@
 
 #include <Rtypes.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -93,43 +94,6 @@ enum ResonantChannel : int8_t {
   Kstar0K = 2
 };
 
-namespace o2::aod
-{
-namespace hf_cand_ds_mini
-{
-DECLARE_SOA_COLUMN(Pt, pt, float);                                           //! Transverse momentum of D-meson candidate (GeV/c)
-DECLARE_SOA_COLUMN(M, m, float);                                             //! Invariant mass of D-meson candidates (GeV/c)
-DECLARE_SOA_COLUMN(Centrality, centrality, float);                           //! Centrality of collision
-DECLARE_SOA_COLUMN(ImpactParameter, impactParameter, float);                 //! Impact parameter of D-meson candidate
-DECLARE_SOA_COLUMN(ImpactParameterMc, impactParameterMc, float);             //! Generated impact parameter of D-meson candidate
-DECLARE_SOA_COLUMN(DecayLength, decayLength, float);                         //! Decay length of D-meson candidate
-DECLARE_SOA_COLUMN(DecayLengthXY, decayLengthXY, float);                     //! Transverse decay length of D-meson candidate
-DECLARE_SOA_COLUMN(DecayLengthNormalised, decayLengthNormalised, float);     //! Normalised decay length of D-meson candidate
-DECLARE_SOA_COLUMN(DecayLengthXYNormalised, decayLengthXYNormalised, float); //! Normalised transverse decay length of D-meson candidate
-DECLARE_SOA_COLUMN(FlagMc, flagMc, int);                                     //! MC flag (according to DataType enum)
-} // namespace hf_cand_ds_mini
-
-DECLARE_SOA_TABLE(HfCandDsMinis, "AOD", "HFDSMINI", //! Table with few Ds properties
-                  hf_cand_ds_mini::M,
-                  hf_cand_ds_mini::Pt,
-                  hf_cand_ds_mini::Centrality);
-
-DECLARE_SOA_TABLE(HfCandDsDlMinis, "AOD", "HFDSDLMINI", //! Table with decay length Ds properties
-                  hf_cand_ds_mini::DecayLength,
-                  hf_cand_ds_mini::DecayLengthXY,
-                  hf_cand_ds_mini::DecayLengthNormalised,
-                  hf_cand_ds_mini::DecayLengthXYNormalised);
-
-DECLARE_SOA_TABLE(HfCandDsD0Minis, "AOD", "HFDSD0MINI", //! Table with impact parameter (d0)
-                  hf_cand_ds_mini::ImpactParameter);
-
-DECLARE_SOA_TABLE(HfCandDsD0McMinis, "AOD", "HFDSD0MCMINI", //! Table with generated impact parameter (d0)
-                  hf_cand_ds_mini::ImpactParameterMc);
-
-DECLARE_SOA_TABLE(HfCandDsMcMinis, "AOD", "HFDSMCMINI", //! Table with MC decay type check
-                  hf_cand_ds_mini::FlagMc);
-} // namespace o2::aod
-
 static std::unordered_map<int8_t, std::unordered_map<int8_t, int8_t>> channelsResonant = {{{Mother::Ds, {{ResonantChannel::PhiPi, hf_decay::hf_cand_3prong::DecayChannelResonant::DsToPhiPi}, {ResonantChannel::Kstar0K, hf_decay::hf_cand_3prong::DecayChannelResonant::DsToKstar0K}}},
                                                                                            {Mother::Dplus, {{ResonantChannel::PhiPi, hf_decay::hf_cand_3prong::DecayChannelResonant::DplusToPhiPi}, {ResonantChannel::Kstar0K, hf_decay::hf_cand_3prong::DecayChannelResonant::DplusToKstar0K}}}}};
 
@@ -141,12 +105,6 @@ concept HasDsMlInfo = requires(T candidate) {
 
 /// Ds± analysis task
 struct HfTaskDs {
-  Produces<aod::HfCandDsMinis> hfCandDsMinis;
-  Produces<aod::HfCandDsDlMinis> hfCandDsDlMinis;
-  Produces<aod::HfCandDsD0Minis> hfCandDsD0Minis;
-  Produces<aod::HfCandDsMcMinis> hfCandDsMcMinis;
-  Produces<aod::HfCandDsD0McMinis> hfCandDsD0McMinis;
-
   Configurable<int> decayChannel{"decayChannel", 1, "Switch between resonant decay channels: 1 for Ds/Dplus->PhiPi->KKpi, 2 for Ds/Dplus->K0*K->KKPi"};
   Configurable<bool> fillDplusMc{"fillDplusMc", true, "Switch to fill Dplus MC information"};
   Configurable<int> selectionFlagDs{"selectionFlagDs", 7, "Selection Flag for Ds"};
@@ -161,11 +119,12 @@ struct HfTaskDs {
   Configurable<bool> storeOccupancy{"storeOccupancy", false, "Flag to store occupancy information"};
   Configurable<int> occEstimator{"occEstimator", 0, "Occupancy estimation (None: 0, ITS: 1, FT0C: 2)"};
   Configurable<bool> fillMcBkgHistos{"fillMcBkgHistos", false, "Flag to fill and store histograms for MC background"};
-  struct : ConfigurableGroup {
-    Configurable<bool> produceMiniTrees{"produceMiniTrees", false, "Flag to produce mini trees"};
-    Configurable<bool> extendWithDecayLength{"extendWithDecayLength", false, "Flag to extend trees with decay length information"};
-    Configurable<bool> extendWithImpactParameter{"extendWithImpactParameter", false, "Flag to extend trees with impact parameter information"};
-  } miniTrees;
+
+  // Track selection
+  Configurable<bool> applyTrackSel{"applyTrackSel", false, "Flag to apply track selections"};
+  Configurable<int> minItsClusters{"minItsClusters", 4, "Minimum number of ITS clusters for prong selection"};
+  Configurable<int> minTpcCrossedRows{"minTpcCrossedRows", 70, "Minimum number of TPC crossed rows for prong selection"};
+  Configurable<double> maxChi2PerCluster{"maxChi2PerCluster", 4., "Maximum chi2 per cluster for prong selection"};
 
   struct : ConfigurableGroup {
     Configurable<std::string> ccdburl{"ccdburl", "http://alice-ccdb.cern.ch", "The CCDB endpoint url address"};
@@ -183,13 +142,13 @@ struct HfTaskDs {
   template <typename CandDs>
   using MemberFunctionPointer = bool (HfTaskDs::*)(const CandDs&);
 
-  using CollisionsWithFT0C = soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::CentFT0Cs>;
-  using CollisionsWithFT0M = soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::CentFT0Ms>;
+  using CollisionsWithFT0C = soa::Join<aod::Collisions, aod::EvSels, aod::PVMults, aod::FT0Mults, aod::CentFT0Cs>;
+  using CollisionsWithFT0M = soa::Join<aod::Collisions, aod::EvSels, aod::PVMults, aod::FT0Mults, aod::CentFT0Ms>;
   using CollisionsWithNTracksPV = soa::Join<aod::Collisions, aod::EvSels, aod::PVMults, aod::CentNTPVs>;
 
-  using CollisionsMc = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels>;
-  using CollisionsMcWithFT0C = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::FT0Mults, aod::CentFT0Cs>;
-  using CollisionsMcWithFT0M = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::FT0Mults, aod::CentFT0Ms>;
+  using CollisionsMc = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::PVMults>;
+  using CollisionsMcWithFT0C = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::PVMults, aod::FT0Mults, aod::CentFT0Cs>;
+  using CollisionsMcWithFT0M = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::PVMults, aod::FT0Mults, aod::CentFT0Ms>;
   using CollisionsMcWithNTracksPV = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::PVMults, aod::CentNTPVs>;
 
   using CandDsData = soa::Filtered<soa::Join<aod::HfCand3Prong, aod::HfSelDsToKKPi>>;
@@ -197,6 +156,8 @@ struct HfTaskDs {
   using CandDsMcReco = soa::Filtered<soa::Join<aod::HfCand3Prong, aod::HfSelDsToKKPi, aod::HfCand3ProngMcRec>>;
   using CandDsMcRecoWithMl = soa::Filtered<soa::Join<aod::HfCand3Prong, aod::HfSelDsToKKPi, aod::HfCand3ProngMcRec, aod::HfMlDsToKKPi>>;
   using CandDsMcGen = soa::Join<aod::McParticles, aod::HfCand3ProngMcGen>;
+
+  using TracksWExtraMc = soa::Join<aod::Tracks, aod::TracksExtra, aod::McTrackLabels>;
 
   Filter filterDsFlag = (o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(BIT(aod::hf_cand_3prong::DecayType::DsToKKPi))) != static_cast<uint8_t>(0);
 
@@ -411,6 +372,38 @@ struct HfTaskDs {
     return true;
   }
 
+  /// Apply prong track selections for systematic studies
+  /// \param candidate is the candidate
+  /// \return true if all the prongs pass the track selections (or if they are not applied), false otherwise
+  template <typename TTracks, typename CandDs>
+  bool areProngsSelected(const CandDs& candidate)
+  {
+    if (!applyTrackSel) {
+      return true;
+    }
+
+    auto prong0 = candidate.template prong0_as<TTracks>();
+    auto prong1 = candidate.template prong1_as<TTracks>();
+    auto prong2 = candidate.template prong2_as<TTracks>();
+
+    int const minProngItsCls = std::min({prong0.itsNCls(), prong1.itsNCls(), prong2.itsNCls()});
+    if (minProngItsCls < minItsClusters) {
+      return false;
+    }
+
+    int const minProngTpcCrossedRows = std::min({prong0.tpcNClsCrossedRows(), prong1.tpcNClsCrossedRows(), prong2.tpcNClsCrossedRows()});
+    if (minProngTpcCrossedRows < minTpcCrossedRows) {
+      return false;
+    }
+
+    double const maxProngChi2PerCls = std::max({prong0.tpcChi2NCl(), prong1.tpcChi2NCl(), prong2.tpcChi2NCl()});
+    if (maxProngChi2PerCls > maxChi2PerCluster) {
+      return false;
+    }
+
+    return true;
+  }
+
   /// Evaluate centrality/multiplicity percentile using FT0M estimator
   /// \param candidate is candidate
   /// \return centrality/multiplicity percentile of the collision
@@ -589,48 +582,6 @@ struct HfTaskDs {
     }
   }
 
-  template <typename Coll, typename Cand>
-  void fillMiniTrees(const Cand& candidate, FinalState finalState)
-  {
-    auto mass = finalState == FinalState::KKPi ? HfHelper::invMassDsToKKPi(candidate) : HfHelper::invMassDsToPiKK(candidate);
-    auto pt = candidate.pt();
-
-    hfCandDsMinis(mass, pt, evaluateCentralityCand<Coll>(candidate));
-    if (miniTrees.extendWithDecayLength) {
-      hfCandDsDlMinis(candidate.decayLength(), candidate.decayLengthXY(), candidate.decayLengthNormalised(), candidate.decayLengthXYNormalised());
-    }
-    if (miniTrees.extendWithImpactParameter) {
-      hfCandDsD0Minis(candidate.impactParameterXY());
-    }
-  }
-
-  template <typename Coll, typename Cand>
-  void fillMiniTreesMc(const Cand& candidate, DataType dataType, FinalState finalState, const CandDsMcGen& mcParticles, int indexMother)
-  {
-    auto mass = finalState == FinalState::KKPi ? HfHelper::invMassDsToKKPi(candidate) : HfHelper::invMassDsToPiKK(candidate);
-    auto pt = candidate.pt();
-
-    hfCandDsMinis(mass, pt, evaluateCentralityCand<Coll>(candidate));
-    if (miniTrees.extendWithDecayLength) {
-      hfCandDsDlMinis(candidate.decayLength(), candidate.decayLengthXY(), candidate.decayLengthNormalised(), candidate.decayLengthXYNormalised());
-    }
-    if (miniTrees.extendWithImpactParameter) {
-      hfCandDsD0Minis(candidate.impactParameterXY());
-    }
-    hfCandDsMcMinis(dataType);
-
-    if (miniTrees.extendWithImpactParameter) {
-      // indexMother is != -1 here
-      auto particleMc = mcParticles.rawIteratorAt(indexMother);
-      auto prong0 = mcParticles.rawIteratorAt(particleMc.daughtersIds()[0]);
-
-      std::array pv{particleMc.mcCollision().posX(), particleMc.mcCollision().posY(), particleMc.mcCollision().posZ()};
-      std::array sv{prong0.vx(), prong0.vy(), prong0.vz()};
-      auto genD0 = RecoDecay::impParXY(pv, sv, std::array{particleMc.px(), particleMc.py(), particleMc.pz()});
-      hfCandDsD0McMinis(genD0);
-    }
-  }
-
   /// Fill histograms of quantities for the KKPi daugther-mass hypothesis
   /// \param candidate is candidate
   /// \param dataType is data class, as defined in DataType enum
@@ -677,7 +628,7 @@ struct HfTaskDs {
     }
 
     auto indexMother = RecoDecay::getMother(mcParticles,
-                                            candidate.template prong0_as<aod::TracksWMc>().template mcParticle_as<CandDsMcGen>(),
+                                            candidate.template prong0_as<TracksWExtraMc>().template mcParticle_as<CandDsMcGen>(),
                                             id, true);
 
     if (indexMother != -1) {
@@ -691,9 +642,6 @@ struct HfTaskDs {
         }
         fillHisto(candidate, dataType);
         fillHistoKKPi<true, Coll>(candidate, dataType);
-        if (miniTrees.produceMiniTrees) {
-          fillMiniTreesMc<Coll>(candidate, dataType, FinalState::KKPi, mcParticles, indexMother);
-        }
         if (TESTBIT(candidate.isSelDsToKKPi(), aod::SelectionStep::RecoSkims)) {
           std::get<TH2Ptr>(histosPtr[dataType]["hPtVsYRecoSkim"])->Fill(pt, yCand);
         }
@@ -711,9 +659,6 @@ struct HfTaskDs {
         }
         fillHisto(candidate, dataType);
         fillHistoPiKK<true, Coll>(candidate, dataType);
-        if (miniTrees.produceMiniTrees) {
-          fillMiniTreesMc<Coll>(candidate, dataType, FinalState::PiKK, mcParticles, indexMother);
-        }
 
         if (TESTBIT(candidate.isSelDsToPiKK(), aod::SelectionStep::RecoSkims)) {
           std::get<TH2Ptr>(histosPtr[dataType]["hPtVsYRecoSkim"])->Fill(pt, yCand);
@@ -737,9 +682,6 @@ struct HfTaskDs {
       }
       fillHisto(candidate, DataType::Data);
       fillHistoKKPi<false, Coll>(candidate, DataType::Data);
-      if (miniTrees.produceMiniTrees) {
-        fillMiniTrees<Coll>(candidate, FinalState::KKPi);
-      }
     }
     if (candidate.isSelDsToPiKK() >= selectionFlagDs) { // PiKK
       if (yCandRecoMax >= 0. && std::abs(candidate.y(HfHelper::invMassDsToPiKK(candidate))) > yCandRecoMax) {
@@ -747,9 +689,6 @@ struct HfTaskDs {
       }
       fillHisto(candidate, DataType::Data);
       fillHistoPiKK<false, Coll>(candidate, DataType::Data);
-      if (miniTrees.produceMiniTrees) {
-        fillMiniTrees<Coll>(candidate, FinalState::PiKK);
-      }
     }
   }
 
@@ -953,6 +892,9 @@ struct HfTaskDs {
         if (candidate.isSelDsToKKPi() < selectionFlagDs && candidate.isSelDsToPiKK() < selectionFlagDs) {
           continue;
         }
+        if (!areProngsSelected<aod::TracksWExtra>(candidate)) {
+          continue;
+        }
         runDataAnalysisPerCandidate<Coll>(candidate);
 
         ++nCandsPerType[DataType::Data];
@@ -1018,6 +960,9 @@ struct HfTaskDs {
         if (candidate.isSelDsToKKPi() < selectionFlagDs && candidate.isSelDsToPiKK() < selectionFlagDs) {
           continue;
         }
+        if (!areProngsSelected<TracksWExtraMc>(candidate)) {
+          continue;
+        }
         runDataAnalysisPerCandidate<Coll>(candidate);
         runMcAnalysisPerCandidate<Coll>(candidate, mcParticles);
 
@@ -1065,7 +1010,7 @@ struct HfTaskDs {
   void processDataWithCentFT0C(CollisionsWithFT0C const& collisions,
                                CandDsData const& candsDs,
                                aod::BCs const&,
-                               aod::Tracks const&)
+                               aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
@@ -1074,7 +1019,7 @@ struct HfTaskDs {
   void processDataWithCentFT0M(CollisionsWithFT0M const& collisions,
                                CandDsData const& candsDs,
                                aod::BCs const&,
-                               aod::Tracks const&)
+                               aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
@@ -1083,16 +1028,16 @@ struct HfTaskDs {
   void processDataWithCentNTracksPV(CollisionsWithNTracksPV const& collisions,
                                     CandDsData const& candsDs,
                                     aod::BCs const&,
-                                    aod::Tracks const&)
+                                    aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
   PROCESS_SWITCH(HfTaskDs, processDataWithCentNTracksPV, "Process data w/o ML information on Ds, with information on centrality from NTracksPV", false);
 
-  void processData(soa::Join<aod::Collisions, aod::EvSels> const& collisions,
+  void processData(soa::Join<aod::Collisions, aod::EvSels, aod::PVMults> const& collisions,
                    CandDsData const& candsDs,
                    aod::BCs const&,
-                   aod::Tracks const&)
+                   aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
@@ -1101,7 +1046,7 @@ struct HfTaskDs {
   void processDataWithMlAndCentFT0C(CollisionsWithFT0C const& collisions,
                                     CandDsDataWithMl const& candsDs,
                                     aod::BCs const&,
-                                    aod::Tracks const&)
+                                    aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
@@ -1110,7 +1055,7 @@ struct HfTaskDs {
   void processDataWithMlAndCentFT0M(CollisionsWithFT0M const& collisions,
                                     CandDsDataWithMl const& candsDs,
                                     aod::BCs const&,
-                                    aod::Tracks const&)
+                                    aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
@@ -1119,16 +1064,16 @@ struct HfTaskDs {
   void processDataWithMlAndCentNTracksPV(CollisionsWithNTracksPV const& collisions,
                                          CandDsDataWithMl const& candsDs,
                                          aod::BCs const&,
-                                         aod::Tracks const&)
+                                         aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
   PROCESS_SWITCH(HfTaskDs, processDataWithMlAndCentNTracksPV, "Process data with ML information on Ds, with information on centrality", false);
 
-  void processDataWithMl(soa::Join<aod::Collisions, aod::EvSels> const& collisions,
+  void processDataWithMl(soa::Join<aod::Collisions, aod::EvSels, aod::PVMults> const& collisions,
                          CandDsDataWithMl const& candsDs,
                          aod::BCs const&,
-                         aod::Tracks const&)
+                         aod::TracksWExtra const&)
   {
     runDataAnalysisPerCollision(collisions, candsDs);
   }
@@ -1139,7 +1084,7 @@ struct HfTaskDs {
                              CandDsMcGen const& mcParticles,
                              aod::BCs const&,
                              aod::McCollisions const&,
-                             aod::TracksWMc const&)
+                             TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMcWithFT0C>(collisions, candsDs, mcParticles);
   }
@@ -1150,7 +1095,7 @@ struct HfTaskDs {
                              CandDsMcGen const& mcParticles,
                              aod::BCs const&,
                              aod::McCollisions const&,
-                             aod::TracksWMc const&)
+                             TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMcWithFT0M>(collisions, candsDs, mcParticles);
   }
@@ -1161,7 +1106,7 @@ struct HfTaskDs {
                                   CandDsMcGen const& mcParticles,
                                   aod::BCs const&,
                                   aod::McCollisions const&,
-                                  aod::TracksWMc const&)
+                                  TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMcWithNTracksPV>(collisions, candsDs, mcParticles);
   }
@@ -1172,7 +1117,7 @@ struct HfTaskDs {
                  CandDsMcGen const& mcParticles,
                  aod::BCs const&,
                  aod::McCollisions const&,
-                 aod::TracksWMc const&)
+                 TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMc>(collisions, candsDs, mcParticles);
   }
@@ -1183,7 +1128,7 @@ struct HfTaskDs {
                                   CandDsMcGen const& mcParticles,
                                   aod::BCs const&,
                                   aod::McCollisions const&,
-                                  aod::TracksWMc const&)
+                                  TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMcWithFT0C>(collisions, candsDs, mcParticles);
   }
@@ -1194,7 +1139,7 @@ struct HfTaskDs {
                                   CandDsMcGen const& mcParticles,
                                   aod::BCs const&,
                                   aod::McCollisions const&,
-                                  aod::TracksWMc const&)
+                                  TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMcWithFT0M>(collisions, candsDs, mcParticles);
   }
@@ -1205,7 +1150,7 @@ struct HfTaskDs {
                                        CandDsMcGen const& mcParticles,
                                        aod::BCs const&,
                                        aod::McCollisions const&,
-                                       aod::TracksWMc const&)
+                                       TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMcWithNTracksPV>(collisions, candsDs, mcParticles);
   }
@@ -1216,7 +1161,7 @@ struct HfTaskDs {
                        CandDsMcGen const& mcParticles,
                        aod::BCs const&,
                        aod::McCollisions const&,
-                       aod::TracksWMc const&)
+                       TracksWExtraMc const&)
   {
     runMcAnalysisPerCollision<CollisionsMc>(collisions, candsDs, mcParticles);
   }

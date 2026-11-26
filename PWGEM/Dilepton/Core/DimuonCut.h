@@ -18,21 +18,22 @@
 
 #include "PWGEM/Dilepton/Utils/EMTrackUtilities.h"
 
-#include "CommonConstants/PhysicsConstants.h"
-#include "Framework/DataTypes.h"
-#include "Framework/Logger.h"
-#include "MathUtils/Utils.h"
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/DataTypes.h>
+#include <MathUtils/Utils.h>
 
-#include "Math/Vector4D.h"
-#include "TNamed.h"
+#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
+#include <Math/Vector4Dfwd.h>
+#include <TNamed.h>
 
-#include <algorithm>
-#include <set>
-#include <string>
-#include <utility>
+#include <Rtypes.h>
+
+#include <cmath>
+#include <cstdint>
+#include <functional>
 #include <vector>
 
-using namespace o2::aod::pwgem::dilepton::utils::emtrackutil;
+#include <math.h>
 
 class DimuonCut : public TNamed
 {
@@ -64,26 +65,27 @@ class DimuonCut : public TNamed
     kPDCA,
     kMFTHitMap,
     kDPtDEtaDPhiwrtMCHMID,
+    kDiffMatchingChi2MCHMFT,
     kTTCA,
     kNCuts
   };
 
-  template <typename TPair>
-  bool IsSelected(TPair const& pair) const
-  {
-    auto t1 = std::get<0>(pair);
-    auto t2 = std::get<1>(pair);
+  // template <typename TPair>
+  // bool IsSelected(TPair const& pair) const
+  // {
+  //   auto t1 = std::get<0>(pair);
+  //   auto t2 = std::get<1>(pair);
 
-    if (!IsSelectedTrack(t1) || !IsSelectedTrack(t2)) {
-      return false;
-    }
+  //   if (!IsSelectedTrack(t1) || !IsSelectedTrack(t2)) {
+  //     return false;
+  //   }
 
-    if (!IsSelectedPair(t1, t2)) {
-      return false;
-    }
+  //   if (!IsSelectedPair(t1, t2)) {
+  //     return false;
+  //   }
 
-    return true;
-  }
+  //   return true;
+  // }
 
   template <bool dont_require_rapidity = false, typename TTrack1, typename TTrack2>
   bool IsSelectedPair(TTrack1 const& t1, TTrack2 const& t2) const
@@ -92,8 +94,8 @@ class DimuonCut : public TNamed
     ROOT::Math::PtEtaPhiMVector v2(t2.pt(), t2.eta(), t2.phi(), o2::constants::physics::MassMuon);
     ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
 
-    float dca_xy_t1 = fwdDcaXYinSigma(t1);
-    float dca_xy_t2 = fwdDcaXYinSigma(t2);
+    float dca_xy_t1 = o2::aod::pwgem::dilepton::utils::emtrackutil::fwdDcaXYinSigma(t1);
+    float dca_xy_t2 = o2::aod::pwgem::dilepton::utils::emtrackutil::fwdDcaXYinSigma(t2);
     float pair_dca_xy = std::sqrt((dca_xy_t1 * dca_xy_t1 + dca_xy_t2 * dca_xy_t2) / 2.);
 
     if (v12.M() < mMinMass || mMaxMass < v12.M()) {
@@ -176,6 +178,9 @@ class DimuonCut : public TNamed
     if (track.trackType() == static_cast<uint8_t>(o2::aod::fwdtrack::ForwardTrackTypeEnum::GlobalMuonTrack) && !IsSelectedTrack(track, DimuonCuts::kDPtDEtaDPhiwrtMCHMID)) {
       return false;
     }
+    if (track.trackType() == static_cast<uint8_t>(o2::aod::fwdtrack::ForwardTrackTypeEnum::GlobalMuonTrack) && !IsSelectedTrack(track, DimuonCuts::kDiffMatchingChi2MCHMFT)) {
+      return false;
+    }
 
     return true;
   }
@@ -228,7 +233,7 @@ class DimuonCut : public TNamed
         return mEnableTTCA ? true : track.isAssociatedToMPC();
 
       case DimuonCuts::kMFTHitMap: {
-        std::vector<bool> mftHitMap{checkMFTHitMap<0, 1>(track), checkMFTHitMap<2, 3>(track), checkMFTHitMap<4, 5>(track), checkMFTHitMap<6, 7>(track), checkMFTHitMap<8, 9>(track)};
+        std::vector<bool> mftHitMap{o2::aod::pwgem::dilepton::utils::emtrackutil::checkMFTHitMap<0, 1>(track), o2::aod::pwgem::dilepton::utils::emtrackutil::checkMFTHitMap<2, 3>(track), o2::aod::pwgem::dilepton::utils::emtrackutil::checkMFTHitMap<4, 5>(track), o2::aod::pwgem::dilepton::utils::emtrackutil::checkMFTHitMap<6, 7>(track), o2::aod::pwgem::dilepton::utils::emtrackutil::checkMFTHitMap<8, 9>(track)};
         for (const auto& iDisk : mRequiredMFTDisks) {
           if (!mftHitMap[iDisk]) {
             return false;
@@ -239,6 +244,9 @@ class DimuonCut : public TNamed
 
       case DimuonCuts::kDPtDEtaDPhiwrtMCHMID:
         return std::fabs(track.ptMatchedMCHMID() - track.pt()) / track.pt() < mMaxReldPtwrtMCHMID && std::sqrt(std::pow((track.etaMatchedMCHMID() - track.eta()) / mMaxdEtawrtMCHMID, 2) + std::pow((track.phiMatchedMCHMID() - track.phi()) / mMaxdPhiwrtMCHMID, 2)) < 1.f;
+
+      case DimuonCuts::kDiffMatchingChi2MCHMFT:
+        return track.diffChi2MatchingMCHMFT() > mMaxDiffMatchingChi2MCHMFT;
 
       default:
         return false;
@@ -268,6 +276,7 @@ class DimuonCut : public TNamed
   void SetMFTHitMap(bool flag, std::vector<int> hitMap);
   void SetMaxdPtdEtadPhiwrtMCHMID(float reldPtMax, float dEtaMax, float dPhiMax); // this is relevant for global muons
   void SetMaxMatchingChi2MCHMFTPtDep(std::function<float(float)> PtDepCut);
+  void SetMaxDiffMatchingChi2MCHMFT(float diff);
   void EnableTTCA(bool flag);
 
  private:
@@ -300,6 +309,7 @@ class DimuonCut : public TNamed
   float mMinRabs{17.6}, mMaxRabs{89.5};
   float mMinDcaXY{0.0f}, mMaxDcaXY{1e10f};
   float mMaxReldPtwrtMCHMID{1e10f}, mMaxdEtawrtMCHMID{1e10f}, mMaxdPhiwrtMCHMID{1e10f};
+  float mMaxDiffMatchingChi2MCHMFT{-1.f};
   bool mApplyMFTHitMap{false};
   std::vector<int> mRequiredMFTDisks{};
 

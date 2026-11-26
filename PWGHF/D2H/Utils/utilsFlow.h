@@ -12,20 +12,25 @@
 /// \file utilsFlow.h
 /// \brief Utilities for flow analyses
 /// \author Fabrizio Grosa <fabrizio.grosa@cern.ch>, CERN
+/// \author Marcello Di Costanzo <marcello.di.costanzo@cern.ch>, Polytechnic University of Turin and INFN
 
 #ifndef PWGHF_D2H_UTILS_UTILSFLOW_H_
 #define PWGHF_D2H_UTILS_UTILSFLOW_H_
 
 #include "Common/Core/RecoDecay.h"
 
+#include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/Logger.h>
 
 #include <array>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <string>
 
-namespace o2::analysis
-{
-namespace hf_flow_utils
+namespace o2::analysis::hf_flow_utils
 {
 enum QvecEstimator { FV0A = 0,
                      FT0M,
@@ -34,6 +39,48 @@ enum QvecEstimator { FV0A = 0,
                      TPCPos,
                      TPCNeg,
                      TPCTot };
+
+class HfQVectorResoHelper
+{
+ public:
+  HfQVectorResoHelper() = default;
+
+  /// Call once per run / timestamp update
+  void update(o2::framework::Service<o2::ccdb::BasicCCDBManager>& ccdb,
+              std::string const& basePath,
+              std::string const& tripletPath,
+              int64_t timestamp,
+              int runNumber)
+  {
+    if (mCurrentRun == runNumber && mResoValues != nullptr) {
+      return;
+    }
+
+    std::string fullPath = basePath + "/" + tripletPath + "/";
+    LOG(info) << "Fetching resolution array from CCDB path: " << fullPath << " for timestamp " << timestamp << " and run number " << runNumber;
+
+    mResoValues = ccdb->getForTimeStamp<std::array<float, 100>>(fullPath, timestamp);
+    if (!mResoValues) {
+      LOGF(fatal, "Resolution array not found in CCDB at path: %s", fullPath.c_str());
+    }
+
+    mCurrentRun = runNumber;
+  }
+
+  /// Get pointer to the full array
+  [[nodiscard]] const std::array<float, 100>* getResoValues() const { return mResoValues; }
+
+  /// Direct array access with simple float return type
+  float operator[](size_t index) const
+  {
+    assert(mResoValues != nullptr && "CCDB resolution array accessed before initialization!");
+    return (*mResoValues)[index];
+  }
+
+ private:
+  const std::array<float, 100>* mResoValues{nullptr};
+  int64_t mCurrentRun{-1};
+};
 
 /// Compute the delta psi in the range [0, pi/harmonic]
 /// \param psi1 is the first angle
@@ -201,7 +248,98 @@ std::array<float, 3> getQvec(TCollision const& collision, const int qvecEst)
   }
   return std::array<float, 3>{-999.f, -999.f, -999.f};
 }
-} // namespace hf_flow_utils
-} // namespace o2::analysis
+
+/// Get the EsE Q vector
+template <typename T>
+concept HasEsEQvecFT0A = requires(T collision) {
+  collision.eseQvecFT0ARe();
+  collision.eseQvecFT0AIm();
+};
+
+template <typename T>
+concept HasEsEQvecFT0C = requires(T collision) {
+  collision.eseQvecFT0CRe();
+  collision.eseQvecFT0CIm();
+};
+
+template <typename T>
+concept HasEsEQvecFT0M = requires(T collision) {
+  collision.eseQvecFT0MRe();
+  collision.eseQvecFT0MIm();
+};
+
+template <typename T>
+concept HasEsEQvecFV0A = requires(T collision) {
+  collision.eseQvecFV0ARe();
+  collision.eseQvecFV0AIm();
+};
+
+template <typename T>
+concept HasEsEQvecTPCpos = requires(T collision) {
+  collision.eseQvecTPCposRe();
+  collision.eseQvecTPCposIm();
+};
+
+template <typename T>
+concept HasEsEQvecTPCneg = requires(T collision) {
+  collision.eseQvecTPCnegRe();
+  collision.eseQvecTPCnegIm();
+};
+
+template <typename T>
+concept HasEsEQvecTPCtot = requires(T collision) {
+  collision.eseQvecTPCallRe();
+  collision.eseQvecTPCallIm();
+};
+
+/// Get the Ese Q vector choosing your favourite estimator
+/// \param collision is the collision with the Q vector information
+/// \param qvecEst is the chosen Q-vector estimator
+template <typename TCollision>
+std::array<float, 3> getEseQvec(TCollision const& collision, const int qvecEst)
+{
+  switch (qvecEst) {
+    case QvecEstimator::FV0A:
+      if constexpr (HasEsEQvecFV0A<TCollision>) {
+        return std::array<float, 3>{collision.eseQvecFV0ARe(), collision.eseQvecFV0AIm(), collision.sumAmplFV0A()};
+      }
+      break;
+    case QvecEstimator::FT0A:
+      if constexpr (HasEsEQvecFT0A<TCollision>) {
+        return std::array<float, 3>{collision.eseQvecFT0ARe(), collision.eseQvecFT0AIm(), collision.sumAmplFT0A()};
+      }
+      break;
+    case QvecEstimator::FT0C:
+      if constexpr (HasEsEQvecFT0C<TCollision>) {
+        return std::array<float, 3>{collision.eseQvecFT0CRe(), collision.eseQvecFT0CIm(), collision.sumAmplFT0C()};
+      }
+      break;
+    case QvecEstimator::FT0M:
+      if constexpr (HasEsEQvecFT0M<TCollision>) {
+        return std::array<float, 3>{collision.eseQvecFT0MRe(), collision.eseQvecFT0MIm(), collision.sumAmplFT0M()};
+      }
+      break;
+    case QvecEstimator::TPCPos:
+      if constexpr (HasEsEQvecTPCpos<TCollision>) {
+        return std::array<float, 3>{collision.eseQvecTPCposRe(), collision.eseQvecTPCposIm(), static_cast<float>(collision.nTrkTPCpos())};
+      }
+      break;
+    case QvecEstimator::TPCNeg:
+      if constexpr (HasEsEQvecTPCneg<TCollision>) {
+        return std::array<float, 3>{collision.eseQvecTPCnegRe(), collision.eseQvecTPCnegIm(), static_cast<float>(collision.nTrkTPCneg())};
+      }
+      break;
+    case QvecEstimator::TPCTot:
+      if constexpr (HasEsEQvecTPCtot<TCollision>) {
+        return std::array<float, 3>{collision.eseQvecTPCallRe(), collision.eseQvecTPCallIm(), static_cast<float>(collision.nTrkTPCall())};
+      }
+      break;
+    default:
+      LOGP(fatal, "Q-vector estimator not valid. Please choose between FV0A, FT0M, FT0A, FT0C, TPCPos, TPCNeg, TPCTot");
+      break;
+  }
+  return std::array<float, 3>{-999.f, -999.f, -999.f};
+}
+} // namespace o2::analysis::hf_flow_utils
 
 #endif // PWGHF_D2H_UTILS_UTILSFLOW_H_

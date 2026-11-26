@@ -8,19 +8,39 @@
 // In applying this license CERN does not waive the privileges and immunities
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
-// O2 includes
 //
 // \brief A filter task for diffractive BCs
 // \author P. Buehler, paul.buehler@oeaw.ac.at
 // \since December, 2022
 
-#include "Framework/runDataProcessing.h"
-#include "Framework/AnalysisTask.h"
-#include "PWGUD/TableProducer/DGBCCandProducer.h"
+#include "../filterTables.h"
+
 #include "PWGUD/Core/DGCutparHolder.h"
 #include "PWGUD/Core/DGSelector.h"
 #include "PWGUD/Core/UDHelpers.h"
-#include "../filterTables.h"
+#include "PWGUD/TableProducer/DGBCCandProducer.h"
+
+#include "Common/DataModel/EventSelection.h"
+#include "Common/DataModel/PIDResponseTOF.h"
+#include "Common/DataModel/PIDResponseTPC.h"
+#include "Common/DataModel/TrackSelectionTables.h"
+
+#include <CommonConstants/LHCConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
+
+#include <cstdint>
+#include <map>
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -92,11 +112,11 @@ struct tracksWGTInBCs {
           LOGF(debug, "  Number of BCs %d", atr.bc().size());
           if (atr.bc().size() > 0) {
             auto firstCompatibleBC = atr.bc().begin().globalBC();
-            closestBC = (uint64_t)(firstCompatibleBC +
-                                   (track.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
+            closestBC = static_cast<uint64_t>(firstCompatibleBC +
+                                              (track.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
             // update tracksInBCList
             LOGF(debug, "closestBC %d", closestBC);
-            tracksInBCList[closestBC].emplace_back((int32_t)track.globalIndex());
+            tracksInBCList[closestBC].emplace_back(static_cast<int32_t>(track.globalIndex()));
           }
         } else {
           // registry.get<TH1>(HIST("barrelTracks"))->Fill(2., 1.);
@@ -108,7 +128,7 @@ struct tracksWGTInBCs {
 
           // update tracksInBCList
           LOGF(debug, "closestBC %d", closestBC);
-          tracksInBCList[closestBC].emplace_back((int32_t)track.globalIndex());
+          tracksInBCList[closestBC].emplace_back(static_cast<int32_t>(track.globalIndex()));
         }
       }
       LOGF(debug, "track finished.\n");
@@ -175,12 +195,12 @@ struct tracksWGTInBCs {
           LOGF(debug, "  Number of BCs %d", aftr.bc().size());
           if (aftr.bc().size() > 0) {
             auto firstCompatibleBC = aftr.bc().begin().globalBC();
-            closestBC = (uint64_t)(firstCompatibleBC +
-                                   (fwdTrack.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
+            closestBC = static_cast<uint64_t>(firstCompatibleBC +
+                                              (fwdTrack.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
 
             // update fwdTracksWGTInBCList
             LOGF(debug, "closestBC %d", closestBC);
-            fwdTracksWGTInBCList[closestBC].emplace_back((int32_t)fwdTrack.globalIndex());
+            fwdTracksWGTInBCList[closestBC].emplace_back(static_cast<int32_t>(fwdTrack.globalIndex()));
           }
         } else {
           // registry.get<TH1>(HIST("forwardTracks"))->Fill(2., 1.);
@@ -192,7 +212,7 @@ struct tracksWGTInBCs {
 
           // update fwdTracksWGTInBCList
           LOGF(debug, "closestBC %d", closestBC);
-          fwdTracksWGTInBCList[closestBC].emplace_back((int32_t)fwdTrack.globalIndex());
+          fwdTracksWGTInBCList[closestBC].emplace_back(static_cast<int32_t>(fwdTrack.globalIndex()));
         }
       }
       LOGF(debug, "FwdTrack finished.\n");
@@ -262,7 +282,7 @@ struct DGBCFilterRun3 {
 
   void init(InitContext&)
   {
-    diffCuts = (DGCutparHolder)DGCuts;
+    diffCuts = DGCutparHolder(DGCuts);
   }
 
   // some general Collisions and Tracks filter
@@ -301,7 +321,7 @@ struct DGBCFilterRun3 {
 
     // loop over bcs
     int isDGBC;
-    for (auto bc : bcs) {
+    for (const auto& bc : bcs) {
       auto bcnum = bc.globalBC();
       auto ccs = false;
 
@@ -328,7 +348,7 @@ struct DGBCFilterRun3 {
           auto fwdTracksArray = ftibc.fwdtrack_as<FTCs>();
           isDGBC = dgSelector.IsSelected(diffCuts, bcRange, tracksArray, fwdTracksArray);
         } else {
-          auto fwdTracksArray = FTCs{{fwdtracks.asArrowTable()->Slice(0, 0)}, (uint64_t)0};
+          auto fwdTracksArray = fwdtracks.emptySlice();
           isDGBC = dgSelector.IsSelected(diffCuts, bcRange, tracksArray, fwdTracksArray);
         }
 

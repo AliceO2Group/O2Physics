@@ -11,16 +11,27 @@
 #include "PWGUD/Core/SGSelector.h"
 #include "PWGUD/DataModel/UDTables.h"
 
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
-#include "TLorentzVector.h"
+#include <TH1.h>
+#include <TLorentzVector.h>
+#include <TMath.h>
 #include <TString.h>
+#include <TVector3.h>
 
-#include <iostream>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
 #include <vector>
-using std::array;
+
 using namespace std;
 using namespace o2;
 using namespace o2::aod;
@@ -146,7 +157,7 @@ struct ExclusivePhiLeptons {
     std::vector<decltype(tracks.begin())> rawElectronTracksTOF;
 
     int counterPV = 0;
-    for (auto trk : tracks) {
+    for (const auto& trk : tracks) {
       if (!trk.isPVContributor()) {
         continue;
       }
@@ -248,7 +259,7 @@ struct ExclusivePhiLeptons {
         registry.fill(HIST("hEta1"), onlyElectronTracks[1].Eta());
         resonance += onlyElectronTracks[0];
         resonance += onlyElectronTracks[1];
-        sigmaTotal = 0;
+        // sigmaTotal = 0; // FIXME: unused
         sigmaTotal = onlyElectronSigma[0] * onlyElectronSigma[0] + onlyElectronSigma[1] * onlyElectronSigma[1];
         ;
         registry.fill(HIST("hNsigEvsKa1"), onlyElectronSigma[0], onlyElectronSigma[1]);
@@ -274,7 +285,7 @@ struct ExclusivePhiLeptons {
         registry.fill(HIST("hEta1"), onlyElectronTracksTOF[0].Eta());
         resonance += onlyElectronTracks[0];
         resonance += onlyElectronTracksTOF[0];
-        sigmaTotal = 0;
+        // sigmaTotal = 0; // FIXME: unused
         sigmaTotal = onlyElectronSigma[0] * onlyElectronSigma[0] + onlyElectronSigmaTOF[0] * onlyElectronSigmaTOF[0];
         ;
         registry.fill(HIST("hNsigEvsKa1"), onlyElectronSigma[0], onlyElectronSigmaTOF[0]);
@@ -300,7 +311,7 @@ struct ExclusivePhiLeptons {
         registry.fill(HIST("hEta1"), onlyElectronTracksTOF[1].Eta());
         resonance += onlyElectronTracksTOF[0];
         resonance += onlyElectronTracksTOF[1];
-        sigmaTotal = 0;
+        // sigmaTotal = 0; // FIXME: unused
         sigmaTotal = onlyElectronSigmaTOF[0] * onlyElectronSigmaTOF[0] + onlyElectronSigmaTOF[1] * onlyElectronSigmaTOF[1];
         ;
         registry.fill(HIST("hNsigEvsKa1"), onlyElectronSigmaTOF[0], onlyElectronSigmaTOF[1]);

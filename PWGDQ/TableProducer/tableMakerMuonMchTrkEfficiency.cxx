@@ -19,34 +19,37 @@
 /// \author Zaida Conesa del Valle <zaida.conesa.del.valle@cern.ch>
 ///
 
-#include <vector>
-#include <memory>
-#include <string>
-#include <algorithm>
-#include <TH1F.h>
-#include <TH3F.h>
-#include <THashList.h>
-#include <TList.h>
-#include <TString.h>
-#include <TLorentzVector.h>
-#include "TDatabasePDG.h"
-//
-#include "Common/DataModel/TrackSelectionTables.h"
-//
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/ASoA.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/Logger.h"
-#include "Framework/runDataProcessing.h"
-//
-#include "PWGDQ/Core/AnalysisCut.h"
 #include "PWGDQ/Core/AnalysisCompositeCut.h"
+#include "PWGDQ/Core/AnalysisCut.h"
 #include "PWGDQ/Core/CutsLibrary.h"
 #include "PWGDQ/Core/VarManager.h"
-#include "PWGDQ/DataModel/ReducedInfoTables.h"
 #include "PWGDQ/DataModel/MchTrkEffTables.h"
+#include "PWGDQ/DataModel/ReducedInfoTables.h"
+
+#include "Common/DataModel/EventSelection.h"
+#include "Common/DataModel/TrackSelectionTables.h"
+
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/Logger.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
+#include <TLorentzVector.h>
+#include <TMath.h>
+#include <TString.h>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
 
 using namespace o2;
 using namespace o2::aod;
@@ -157,7 +160,7 @@ struct tableMakerMuonMchTrkEfficiency {
     /// set event cuts
     fEventCut = new AnalysisCompositeCut(true);
     TString eventCutStr = fConfigEventCuts.value;
-    fEventCut->AddCut(dqcuts::GetAnalysisCut(eventCutStr.Data()));
+    fEventCut->addCut(dqcuts::getAnalysisCut(eventCutStr.Data()));
     LOGF(debug, ">> Event cut: %s", eventCutStr.Data());
 
     /// set muon cuts
@@ -166,7 +169,7 @@ struct tableMakerMuonMchTrkEfficiency {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
         LOGF(debug, ">> Muon cut added: %s", objArray->At(icut)->GetName());
-        fMuonCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fMuonCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
 
@@ -184,7 +187,7 @@ struct tableMakerMuonMchTrkEfficiency {
 
     // define axes to be used
     // and the correspondent histograms
-    auto vbins = (std::vector<double>)binsMuonPt;
+    auto vbins = std::vector<double>(binsMuonPt);
     const AxisSpec axisEta{190, 2.3, 4.2, "|#eta|"};
     const AxisSpec axisEtaRed{nEtaBins, etaMuonMin, etaMuonMax, "|#eta|"};
     const AxisSpec axisEtaGenRed{nEtaBins, etaMuonMin, etaMuonMax, "|#eta| Gen"};
@@ -243,7 +246,7 @@ struct tableMakerMuonMchTrkEfficiency {
 
   /// extrapolate tracks to a given r value (spherical coordinates)
   ///   to mimic the (x,y) position in a given chamber
-  void extrapolate(TLorentzVector vec, int ich, double& x, double& y)
+  void extrapolate(const TLorentzVector& vec, int ich, double& x, double& y)
   { // i = 0..9
     double zposCh[10] = {5, 5, 7, 7, 10, 10, 12.5, 12.5, 14.5, 14.5};
     double theta = vec.Theta();
@@ -393,14 +396,14 @@ struct tableMakerMuonMchTrkEfficiency {
 
   /// Event selection
   template <uint32_t TEventFillMap, typename TEvent>
-  void runEventSelection(TEvent event)
+  void runEventSelection(const TEvent& event)
   {
     VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
     VarManager::FillEvent<TEventFillMap>(event); // extract event information and place it in the fValues array
 
     /// Analyse only selected events
     registry.fill(HIST("hEventCounter"), 0);
-    if (!fEventCut->IsSelected(VarManager::fgValues)) {
+    if (!fEventCut->isSelected(VarManager::fgValues)) {
       return;
     }
     registry.fill(HIST("hEventCounter"), 1);
@@ -417,7 +420,6 @@ struct tableMakerMuonMchTrkEfficiency {
     for (int i = 0; i < ncuts; i++)
       nselmuons.push_back(0);
 
-    rowCandidateBase.reserve(tracksMuon.size());
     for (auto& muon : tracksMuon) {
 
       VarManager::FillTrack<TMuonFillMap>(muon);
@@ -438,7 +440,7 @@ struct tableMakerMuonMchTrkEfficiency {
       for (auto cut = fMuonCuts.begin(); cut != fMuonCuts.end(); cut++, j++) {
         isMuonSelected.push_back(false);
         LOGF(debug, " checking muon selected for cut %i", j);
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           LOGF(debug, " muon IS selected for cut %i", j);
           isMuonSelected[j] = true;
           isMuonSelectedAny = true;
@@ -483,8 +485,6 @@ struct tableMakerMuonMchTrkEfficiency {
     for (int i = 0; i < ncuts; i++)
       nselmuons.push_back(0);
 
-    rowCandidateBase.reserve(tracksMuon.size());
-    rowCandidateGen.reserve(tracksMuon.size());
     for (auto& muon : tracksMuon) {
       ///
       /// First compute MC matched quantities using either the DQ skimmed or the Framework data models
@@ -549,7 +549,7 @@ struct tableMakerMuonMchTrkEfficiency {
       ///   check the cuts and filters
       for (auto cut = fMuonCuts.begin(); cut != fMuonCuts.end(); cut++, j++) {
         isMuonSelected.push_back(false);
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           isMuonSelected[j] = true;
           isMuonSelectedAny = true;
           nselmuons[j] += 1;

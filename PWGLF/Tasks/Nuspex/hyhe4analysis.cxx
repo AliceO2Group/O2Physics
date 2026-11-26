@@ -19,38 +19,26 @@
 // --- kumar.lokesh@cern.ch
 // --- david.dobrigkeit.chinellato@cern.ch
 
-#include <cmath>
-#include <array>
-#include <cstdlib>
-#include <map>
-#include <iterator>
-#include <utility>
-
-#include "Framework/runDataProcessing.h"
-#include "Framework/RunningWorkflowInfo.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/ASoAHelpers.h"
-#include "DCAFitter/DCAFitterN.h"
-#include "ReconstructionDataFormats/Track.h"
-#include "Common/Core/RecoDecay.h"
-#include "Common/Core/trackUtilities.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
-#include "PWGLF/DataModel/LFParticleIdentification.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/DataModel/TrackSelectionTables.h"
-#include "DetectorsBase/Propagator.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "CCDB/BasicCCDBManager.h"
 #include "PWGLF/DataModel/LFHyperhelium4Tables.h"
+
+#include "Common/DataModel/PIDResponseTPC.h"
+
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <cmath>
+#include <cstdlib>
 
 using namespace std;
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
-using std::array;
 
 // use parameters + cov mat non-propagated, aux info + (extension propagated)
 using FullTracksExt = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksCov>;
@@ -72,13 +60,13 @@ struct hyhefouranalysis {
 
   void init(InitContext&)
   {
-    const AxisSpec axisMassHyHe4{(int)400, 3.7f, 4.1f, "Hyperhelium4 Mass Distribution (GeV/c^{2})"};
-    const AxisSpec axisNCandidates{(int)100, -0.5f, 99.5f, "Number of 3-body candidates"};
+    const AxisSpec axisMassHyHe4{400, 3.7f, 4.1f, "Hyperhelium4 Mass Distribution (GeV/c^{2})"};
+    const AxisSpec axisNCandidates{100, -0.5f, 99.5f, "Number of 3-body candidates"};
 
-    const AxisSpec axisEventCounter{(int)1, 0.0f, 1.0f, "Number of events"};
-    const AxisSpec axisPt{(int)1000, 0.0f, 10.0f, "#it{p}_{T} (GeV/#it{c})"};
-    const AxisSpec axisDCADaughters{(int)1000, 0.0f, 10.0f, "DCA Daughters (cm)"};
-    const AxisSpec axisDCAtoPV{(int)1000, -10.0f, 10.0f, "DCA to PV (cm)"};
+    const AxisSpec axisEventCounter{1, 0.0f, 1.0f, "Number of events"};
+    const AxisSpec axisPt{1000, 0.0f, 10.0f, "#it{p}_{T} (GeV/#it{c})"};
+    const AxisSpec axisDCADaughters{1000, 0.0f, 10.0f, "DCA Daughters (cm)"};
+    const AxisSpec axisDCAtoPV{1000, -10.0f, 10.0f, "DCA to PV (cm)"};
 
     // Base counters
     histos.add("hNEvents", "hNEvents", kTH1F, {axisEventCounter});

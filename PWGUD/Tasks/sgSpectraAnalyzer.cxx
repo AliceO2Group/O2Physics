@@ -17,20 +17,32 @@
 #include "PWGUD/Core/SGTrackSelector.h"
 #include "PWGUD/DataModel/UDTables.h"
 
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/runDataProcessing.h"
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+#include <TH2.h>
+#include <TLorentzVector.h>
+#include <TMath.h>
+
+#include <cstdlib>
 #include <iostream>
-// #include "PWGUD/Core/RLhelper.h"
-#include "TLorentzVector.h"
-#include <TString.h>
+#include <string>
+#include <utility>
+#include <vector>
+
 using namespace std;
 using namespace o2;
 using namespace o2::aod;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
+
 namespace excl_fs
 {
 DECLARE_SOA_COLUMN(GS, gs, int);
@@ -222,7 +234,7 @@ struct SGSpectraAnalyzer {
     int goodtracks = 0;
     int alltracks = 0;
     sum.SetXYZM(0, 0, 0, 0);
-    int gapSide = collision.gapSide();
+    int gapSide{}; // = collision.gapSide(); // FIXME: unused
     float FIT_cut[5] = {FV0_cut, FT0A_cut, FT0C_cut, FDDA_cut, FDDC_cut};
     std::vector<float> parameters = {PV_cut, dcaZ_cut, dcaXY_cut, tpcChi2_cut, tpcNClsFindable_cut, itsChi2_cut, eta_cut, pt_cut};
     int truegapSide = sgSelector.trueGap(collision, FIT_cut[0], FIT_cut[1], FIT_cut[2], ZDC_cut);

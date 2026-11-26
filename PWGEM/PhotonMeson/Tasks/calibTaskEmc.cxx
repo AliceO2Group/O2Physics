@@ -20,7 +20,6 @@
 #include "PWGEM/PhotonMeson/DataModel/EventTables.h"
 #include "PWGEM/PhotonMeson/DataModel/GammaTablesRedux.h"
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h"
-#include "PWGEM/PhotonMeson/Utils/EventHistograms.h"
 #include "PWGEM/PhotonMeson/Utils/emcalHistoDefinitions.h"
 
 #include "Common/Core/RecoDecay.h"
@@ -38,6 +37,7 @@
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/BinningPolicy.h>
+#include <Framework/Concepts.h>
 #include <Framework/Configurable.h>
 #include <Framework/Expressions.h>
 #include <Framework/GroupedCombinations.h>
@@ -48,17 +48,18 @@
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
-#include <Math/GenVector/AxisAngle.h>
-#include <Math/GenVector/Rotation3D.h>
-#include <Math/Vector4D.h> // IWYU pragma: keep
+#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
 #include <TF1.h>
 #include <TH1.h>
+
+#include <sys/types.h>
 
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -70,34 +71,12 @@ using namespace o2::framework::expressions;
 using namespace o2::soa;
 using namespace o2::aod::pwgem::photon;
 
-enum QvecEstimator {
-  FT0M = 0,
-  FT0A = 1,
-  FT0C,
-  TPCPos,
-  TPCNeg,
-  TPCTot,
-  FV0A
-};
-
 enum CentralityEstimator {
   None = 0,
-  CFT0A = 1,
+  CFT0A,
   CFT0C,
   CFT0M,
   NCentralityEstimators
-};
-
-enum Harmonics {
-  kNone = 0,
-  kDirect = 1,
-  kElliptic = 2,
-  kTriangluar = 3,
-  kQuadrangular = 4,
-  kPentagonal = 5,
-  kHexagonal = 6,
-  kHeptagonal = 7,
-  kOctagonal = 8
 };
 
 enum class MapLevel {
@@ -183,6 +162,11 @@ struct CalibTaskEmc {
     o2::framework::Configurable<bool> rejectV0onITSib{"rejectV0onITSib", true, "flag to reject V0s on ITSib"};
     o2::framework::Configurable<bool> applyPrefilter{"applyPrefilter", false, "flag to apply prefilter to V0"};
 
+    o2::framework::Configurable<uint> mTooCloseType{"mTooCloseType", 2, "type of cut for too close (0 = no, 1 = squared distance, 2 = opening angle + dR) "};
+    o2::framework::Configurable<float> mMinV0DistSquared{"mMinV0DistSquared", 4.f, "min squared distance for mTooCloseType == 1"};
+    o2::framework::Configurable<float> mDeltaR{"mDeltaR", 6.f, "deltaR for mTooCloseType == 2"};
+    o2::framework::Configurable<float> mMinOpeningAngle{"mMinOpeningAngle", 0.02, "min opening angle for mTooCloseType == 2"};
+
     o2::framework::Configurable<int> minNClusterTPC{"minNClusterTPC", 0, "min NCluster TPC"};
     o2::framework::Configurable<int> minNCrossedRowsTPC{"minNCrossedRowsTPC", 40, "min ncrossed rows in TPC"};
     o2::framework::Configurable<float> minNCrossedRowsOverFindableClustersTPC{"minNCrossedRowsOverFindableClustersTPC", 0.8f, "min fraction of crossed rows over findable clusters in TPC"};
@@ -222,7 +206,7 @@ struct CalibTaskEmc {
   } correctionConfig;
 
   SliceCache cache;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int runNow = 0;
   int runBefore = -1;
 
@@ -240,8 +224,8 @@ struct CalibTaskEmc {
 
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
 
-  o2::emcal::Geometry* emcalGeom;
-  o2::emcal::BadChannelMap* mBadChannels;
+  o2::emcal::Geometry* emcalGeom{};
+  o2::emcal::BadChannelMap* mBadChannels{};
   // Constants for eta and phi ranges for the look up table
   static constexpr double EtaMin = -0.75, etaMax = 0.75;
   static constexpr int NBinsEta = 150; // 150 bins for eta
@@ -249,7 +233,7 @@ struct CalibTaskEmc {
   static constexpr double PhiMin = 1.35, phiMax = 5.75;
   static constexpr int NBinsPhi = 440; // (440 bins = 0.01 step size covering most regions)
 
-  std::array<int8_t, NBinsEta * NBinsPhi> lookupTable1D;
+  std::array<int8_t, NBinsEta * NBinsPhi> lookupTable1D{};
 
   // Usage when cfgEnableNonLin is enabled
   uint8_t nColl = 1;
@@ -287,6 +271,7 @@ struct CalibTaskEmc {
     fEMEventCut.SetRequireGoodZvtxFT0vsPV(eventcuts.cfgRequireGoodZvtxFT0vsPV);
     fEMEventCut.SetRequireEMCReadoutInMB(eventcuts.cfgRequireEMCReadoutInMB);
     fEMEventCut.SetRequireEMCHardwareTriggered(eventcuts.cfgRequireEMCHardwareTriggered);
+    fEMEventCut.SetFT0COccupancyRange(eventcuts.cfgFT0COccupancyMin, eventcuts.cfgFT0COccupancyMax);
   }
 
   void defineEMCCut()
@@ -324,6 +309,10 @@ struct CalibTaskEmc {
     fV0PhotonCut.SetRxyRange(pcmcuts.minRV0, pcmcuts.maxRV0);
     fV0PhotonCut.SetAPRange(pcmcuts.maxAlphaAP, pcmcuts.maxQtAP);
     fV0PhotonCut.RejectITSib(pcmcuts.rejectV0onITSib);
+    fV0PhotonCut.setTooCloseType(static_cast<V0PhotonCut::TooCloseCuts>(pcmcuts.mTooCloseType.value));
+    fV0PhotonCut.setMinV0DistSquared(pcmcuts.mMinV0DistSquared);
+    fV0PhotonCut.setDeltaR(pcmcuts.mDeltaR);
+    fV0PhotonCut.setMinOpeningAngle(pcmcuts.mMinOpeningAngle);
 
     // for track
     fV0PhotonCut.SetMinNClustersTPC(pcmcuts.minNClusterTPC);
@@ -352,7 +341,7 @@ struct CalibTaskEmc {
     fEMCCut.addQAHistograms(&registry);
     definePCMCut();
     fV0PhotonCut.addQAHistograms(&registry);
-    o2::aod::pwgem::photonmeson::utils::eventhistogram::addEventHistograms(&registry);
+    fEMEventCut.addEventHistograms(&registry);
 
     const AxisSpec thnAxisInvMass{thnConfigAxisInvMass, "#it{M}_{#gamma#gamma} (GeV/#it{c}^{2})"};
     const AxisSpec thnAxisCent{thnConfigAxisCent, "Centrality (%)"};
@@ -364,20 +353,25 @@ struct CalibTaskEmc {
     const AxisSpec thAxisEnergy{1000, 0., 100., "#it{E}_{clus} (GeV)"};
     const AxisSpec thAxisEta{320, -0.8, 0.8, "#eta"};
     const AxisSpec thAxisPhi{500, 0, 2 * 3.14159, "phi"};
+    const AxisSpec thAxisOpeningAngle{180, 0, o2::constants::math::PI, "opening angle (rad)"};
 
     const AxisSpec thnAxisMixingVtx{mixingConfig.cfgVtxBins, "#it{z} (cm)"};
     const AxisSpec thnAxisMixingCent{mixingConfig.cfgCentBins, "Centrality (%)"};
 
     if (doprocessEMCal || doprocessEMCalPCMC) {
-      registry.add("hSparsePi0", "m_{inv} vs p_T vs cent for same event", HistType::kTH3D, {thnAxisInvMass, thAxisEnergyCalib, thnAxisCent});
+      registry.add("hSparsePi0", "m_{inv} vs E vs cent for same event", HistType::kTH3D, {thnAxisInvMass, thAxisEnergyCalib, thnAxisCent});
+      registry.add("hOpeningAngleSE", "opening vs E vs cent for same event", HistType::kTH3D, {thAxisOpeningAngle, thAxisEnergyCalib, thnAxisCent});
     } else if (doprocessPCM) {
       registry.add("hSparsePi0", "m_{inv} vs p_T vs cent for same event", HistType::kTH3D, {thnAxisInvMass, thnAxisPtCalib, thnAxisCent});
+      registry.add("hOpeningAngleSE", "opening vs p_T vs cent for same event", HistType::kTH3D, {thAxisOpeningAngle, thnAxisPtCalib, thnAxisCent});
     }
 
     if (doprocessEMCalMixed || doprocessEMCalPCMMixed) {
       registry.add("hSparseBkgMix", "m_{inv} vs p_T vs cent for mixed event", HistType::kTH3D, {thnAxisInvMass, thAxisEnergyCalib, thnAxisCent});
+      registry.add("hOpeningAngleME", "opening vs E vs cent for same event", HistType::kTH3D, {thAxisOpeningAngle, thAxisEnergyCalib, thnAxisCent});
     } else if (doprocessPCMMixed) {
       registry.add("hSparseBkgMix", "m_{inv} vs p_T vs cent for mixed event", HistType::kTH3D, {thnAxisInvMass, thnAxisPtCalib, thnAxisCent});
+      registry.add("hOpeningAngleME", "opening vs p_T vs cent for same event", HistType::kTH3D, {thAxisOpeningAngle, thnAxisPtCalib, thnAxisCent});
     }
 
     if (doprocessEMCalMixed || doprocessEMCalPCMMixed || doprocessPCMMixed) {
@@ -428,12 +422,22 @@ struct CalibTaskEmc {
   /// \param mass is the invariant mass of the candidate
   /// \param pt is the transverse momentum of the candidate
   /// \param cent is the centrality of the collision
-  /// \param sp is the scalar product
   template <const int histType>
   void fillThn(const float mass, const float pt, const float cent)
   {
-    static constexpr std::string_view HistTypes[3] = {"hSparsePi0", "hSparseBkgRot", "hSparseBkgMix"};
+    static constexpr std::array<std::string_view, 3> HistTypes = {"hSparsePi0", "hSparseBkgRot", "hSparseBkgMix"};
     registry.fill(HIST(HistTypes[histType]), mass, pt, cent);
+  }
+
+  /// Fill THnSparse
+  /// \param openingAngle opening angle between the two photons
+  /// \param pt is the transverse momentum of the candidate
+  /// \param cent is the centrality of the collision
+  template <const int histType>
+  void fillOpeningAngleHisto(const float openingAngle, const float pt, const float cent)
+  {
+    static constexpr std::array<std::string_view, 3> HistTypes = {"hOpeningAngleSE", "hOpeningAngleRot", "hOpeningAngleME"};
+    registry.fill(HIST(HistTypes[histType]), openingAngle, pt, cent);
   }
 
   /// Get the centrality
@@ -479,9 +483,7 @@ struct CalibTaskEmc {
     int iRowLast = 24;
     if (emcalGeom->GetSMType(iSupMod) == o2::emcal::EMCALSMType::EMCAL_HALF) {
       iRowLast /= 2; // 2/3 sm case
-    } else if (emcalGeom->GetSMType(iSupMod) == o2::emcal::EMCALSMType::EMCAL_THIRD) {
-      iRowLast /= 3; // 1/3 sm case
-    } else if (emcalGeom->GetSMType(iSupMod) == o2::emcal::EMCALSMType::DCAL_EXT) {
+    } else if (emcalGeom->GetSMType(iSupMod) == o2::emcal::EMCALSMType::EMCAL_THIRD || emcalGeom->GetSMType(iSupMod) == o2::emcal::EMCALSMType::DCAL_EXT) {
       iRowLast /= 3; // 1/3 sm case
     }
 
@@ -554,7 +556,6 @@ struct CalibTaskEmc {
     float massCand = meson.M();
 
     fillThn<histType>(massCand, photonCalibValue, cent);
-    return;
   }
 
   /// \brief check if standard event cuts + FT0 occupancy + centrality + QVec good is
@@ -564,14 +565,10 @@ struct CalibTaskEmc {
   bool isFullEventSelected(TCollision const& collision, bool fillHisto = false)
   {
     if (fillHisto) {
-      o2::aod::pwgem::photonmeson::utils::eventhistogram::fillEventInfo<0>(&registry, collision);
+      fEMEventCut.fillEventInfo<0>(&registry, collision);
     }
     if (!(fEMEventCut.IsSelected(collision))) {
       // general event selection
-      return false;
-    }
-    if (!(eventcuts.cfgFT0COccupancyMin <= collision.ft0cOccupancyInTimeRange() && collision.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax)) {
-      // occupancy selection
       return false;
     }
     float cent = getCentrality(collision);
@@ -580,9 +577,8 @@ struct CalibTaskEmc {
       return false;
     }
     if (fillHisto) {
-      o2::aod::pwgem::photonmeson::utils::eventhistogram::fillEventInfo<1>(&registry, collision);
-      registry.fill(HIST("Event/before/hCollisionCounter"), 12.0); // accepted
-      registry.fill(HIST("Event/after/hCollisionCounter"), 12.0);  // accepted
+      fEMEventCut.fillEventInfo<1>(&registry, collision);
+      fEMEventCut.fillAccepted(&registry);
     }
     return true;
   }
@@ -636,6 +632,8 @@ struct CalibTaskEmc {
         continue;
       }
       registry.fill(HIST("hMesonCuts"), 6);
+      float cent = getCentrality(collision);
+      fillOpeningAngleHisto<0>(openingAngle, vMeson.Pt(), cent);
       runFlowAnalysis<0>(collision, vMeson, g1.e());
     }
   }
@@ -679,7 +677,7 @@ struct CalibTaskEmc {
     fEMCCut.AreSelectedRunning(flags, clusters, matchedPrims, matchedSeconds);
 
     using BinningType = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C>;
-    BinningType binningMixedEvent{{mixingConfig.cfgVtxBins, mixingConfig.cfgCentBins}, true};
+    BinningType binningMixedEvent{{mixingConfig.cfgVtxBins, mixingConfig.cfgCentBins}};
 
     auto clustersTuple = std::make_tuple(clusters);
     SameKindPair<FilteredCollsWithQvecs, EMCalPhotons, BinningType> pair{binningMixedEvent, mixingConfig.cfgMixingDepth, -1, collisions, clustersTuple, &cache}; // indicates that 5 events should be mixed and under/overflow (-1) to be ignored
@@ -687,10 +685,6 @@ struct CalibTaskEmc {
     for (const auto& [c1, clusters1, c2, clusters2] : pair) {
       if (!(fEMEventCut.IsSelected(c1)) || !(fEMEventCut.IsSelected(c2))) {
         // general event selection
-        continue;
-      }
-      if (!(eventcuts.cfgFT0COccupancyMin <= c1.ft0cOccupancyInTimeRange() && c1.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax) || !(eventcuts.cfgFT0COccupancyMin <= c2.ft0cOccupancyInTimeRange() && c2.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax)) {
-        // occupancy selection
         continue;
       }
       if (getCentrality(c1) < eventcuts.cfgMinCent || getCentrality(c1) > eventcuts.cfgMaxCent || getCentrality(c2) < eventcuts.cfgMinCent || getCentrality(c2) > eventcuts.cfgMaxCent) {
@@ -712,7 +706,7 @@ struct CalibTaskEmc {
           continue;
         }
         // Cut edge clusters away, similar to rotation method to ensure same acceptance is used
-        if (cfgDistanceToEdge.value) {
+        if (cfgDistanceToEdge.value > 0) {
           if (checkEtaPhi1D(g1.eta(), RecoDecay::constrainAngle(g1.phi())) >= cfgEMCalMapLevelBackground.value) {
             continue;
           }
@@ -747,6 +741,8 @@ struct CalibTaskEmc {
           continue;
         }
         registry.fill(HIST("hMesonCutsMixed"), 6);
+        float cent = getCentrality(c1);
+        fillOpeningAngleHisto<2>(openingAngle, vMeson.Pt(), cent);
         runFlowAnalysis<2>(c1, vMeson, g1.e());
       }
     }
@@ -790,7 +786,7 @@ struct CalibTaskEmc {
         }
 
         // Cut edge clusters away, similar to rotation method to ensure same acceptance is used
-        if (cfgDistanceToEdge.value) {
+        if (cfgDistanceToEdge.value > 0) {
           if (checkEtaPhi1D(g1.eta(), RecoDecay::constrainAngle(g1.phi())) >= cfgEMCalMapLevelSameEvent.value) {
             continue;
           }
@@ -823,6 +819,8 @@ struct CalibTaskEmc {
           registry.fill(HIST("hMesonCuts"), 5);
           continue;
         }
+        float cent = getCentrality(collision);
+        fillOpeningAngleHisto<0>(openingAngle, vMeson.Pt(), cent);
         runFlowAnalysis<0>(collision, vMeson, g1.corrE());
       }
     }
@@ -837,7 +835,7 @@ struct CalibTaskEmc {
       return;
     }
     using BinningTypeMixed = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C>;
-    BinningTypeMixed binningOnPositions{{mixingConfig.cfgVtxBins, mixingConfig.cfgCentBins}, true};
+    BinningTypeMixed binningOnPositions{{mixingConfig.cfgVtxBins, mixingConfig.cfgCentBins}};
 
     auto associatedTables = std::make_tuple(clusters, pcmPhotons);
 
@@ -858,10 +856,6 @@ struct CalibTaskEmc {
         // general event selection
         continue;
       }
-      if (!(eventcuts.cfgFT0COccupancyMin <= c1.ft0cOccupancyInTimeRange() && c1.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax) || !(eventcuts.cfgFT0COccupancyMin <= c2.ft0cOccupancyInTimeRange() && c2.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax)) {
-        // occupancy selection
-        continue;
-      }
       if (getCentrality(c1) < eventcuts.cfgMinCent || getCentrality(c1) > eventcuts.cfgMaxCent || getCentrality(c2) < eventcuts.cfgMinCent || getCentrality(c2) > eventcuts.cfgMaxCent) {
         // event selection
         continue;
@@ -877,7 +871,7 @@ struct CalibTaskEmc {
           continue;
         }
         // Cut edge clusters away, similar to rotation method to ensure same acceptance is used
-        if (cfgDistanceToEdge.value) {
+        if (cfgDistanceToEdge.value > 0) {
           if (checkEtaPhi1D(g1.eta(), RecoDecay::constrainAngle(g1.phi())) >= cfgEMCalMapLevelBackground.value) {
             continue;
           }
@@ -913,6 +907,8 @@ struct CalibTaskEmc {
           continue;
         }
         registry.fill(HIST("hMesonCutsMixed"), 6);
+        float cent = getCentrality(c1);
+        fillOpeningAngleHisto<2>(openingAngle, vMeson.Pt(), cent);
         runFlowAnalysis<2>(c1, vMeson, g1.corrE());
       }
     }
@@ -973,6 +969,8 @@ struct CalibTaskEmc {
           registry.fill(HIST("mesonQA/hAlphaPt"), asymmetry, photon1Pt);
         }
         registry.fill(HIST("hMesonCuts"), 6);
+        float cent = getCentrality(collision);
+        fillOpeningAngleHisto<0>(openingAngle, vMeson.Pt(), cent);
         runFlowAnalysis<0>(collision, vMeson, photon1Pt);
       }
     } // end of loop over collisions
@@ -987,7 +985,7 @@ struct CalibTaskEmc {
       return;
     }
     using BinningType = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C>;
-    BinningType binningMixedEvent{{mixingConfig.cfgVtxBins, mixingConfig.cfgCentBins}, true};
+    BinningType binningMixedEvent{{mixingConfig.cfgVtxBins, mixingConfig.cfgCentBins}};
 
     auto pcmPhotonTuple = std::make_tuple(pcmPhotons);
     SameKindPair<FilteredCollsWithQvecs, PCMPhotons, BinningType> pair{binningMixedEvent, mixingConfig.cfgMixingDepth, -1, collisions, pcmPhotonTuple, &cache}; // indicates that 5 events should be mixed and under/overflow (-1) to be ignored
@@ -998,10 +996,6 @@ struct CalibTaskEmc {
     for (const auto& [c1, photon1, c2, photon2] : pair) {
       if (!(fEMEventCut.IsSelected(c1)) || !(fEMEventCut.IsSelected(c2))) {
         // general event selection
-        continue;
-      }
-      if (!(eventcuts.cfgFT0COccupancyMin <= c1.ft0cOccupancyInTimeRange() && c1.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax) || !(eventcuts.cfgFT0COccupancyMin <= c2.ft0cOccupancyInTimeRange() && c2.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax)) {
-        // occupancy selection
         continue;
       }
       if (getCentrality(c1) < eventcuts.cfgMinCent || getCentrality(c1) > eventcuts.cfgMaxCent || getCentrality(c2) < eventcuts.cfgMinCent || getCentrality(c2) > eventcuts.cfgMaxCent) {
@@ -1047,6 +1041,8 @@ struct CalibTaskEmc {
           registry.fill(HIST("mesonQA/hAlphaPtMixed"), asymmetry, photon1Pt);
         }
         registry.fill(HIST("hMesonCutsMixed"), 6);
+        float cent = getCentrality(c1);
+        fillOpeningAngleHisto<2>(openingAngle, vMeson.Pt(), cent);
         runFlowAnalysis<2>(c1, vMeson, photon1Pt);
       }
     }
@@ -1055,7 +1051,7 @@ struct CalibTaskEmc {
 
 }; // End struct CalibTaskEmc
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<CalibTaskEmc>(cfgc)};
+  return WorkflowSpec{adaptAnalysisTask<CalibTaskEmc>(context)};
 }

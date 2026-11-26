@@ -16,22 +16,22 @@
 #ifndef PWGCF_FEMTO3D_CORE_FEMTO3DPAIRTASK_H_
 #define PWGCF_FEMTO3D_CORE_FEMTO3DPAIRTASK_H_
 
-#define THETA(eta) 2.0 * std::atan(std::exp(-eta))
-// #include "Framework/ASoA.h"
-// #include "Framework/DataTypes.h"
-// #include "Framework/AnalysisDataModel.h"
-// #include "Framework/Logger.h"
-// #include "Common/DataModel/Multiplicity.h"
+#include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 
-#include "CommonConstants/MathConstants.h"
-#include "CommonConstants/PhysicsConstants.h"
+#include <TDatabasePDG.h>
+#include <TLorentzVector.h>
+#include <TVector3.h>
 
-#include "TDatabasePDG.h"
-#include "TLorentzVector.h"
-#include "TVector3.h"
-
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
 #include <memory>
+#include <string>
 #include <vector>
+
+#define THETA(eta) 2.0 * std::atan(std::exp(-eta))
 
 double particle_mass(const int PDGcode)
 {
@@ -102,14 +102,14 @@ Type getBinIndex(float const& value, std::vector<float> const& binning, int cons
   for (unsigned int i = 0; i < binning.size() - 1; i++) {
     if (value >= binning[i] && binning[i + 1] > value) {
       if (NsubBins < 2) {
-        res = (Type)i;
+        res = static_cast<Type>(i);
         break;
       } else {
         float subBinWidth = (binning[i + 1] - binning[i]) / NsubBins;
         int subBin = std::floor((value - binning[i]) / subBinWidth);
         int delimeter = std::pow(10, std::to_string(NsubBins).size());
 
-        res = (Type)i + (Type)subBin / delimeter;
+        res = static_cast<Type>(i) + static_cast<Type>(subBin) / delimeter;
         break;
       }
     }

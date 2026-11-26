@@ -16,14 +16,15 @@
 #include "PWGEM/PhotonMeson/Core/EMPhotonEventCut.h"
 #include "PWGEM/PhotonMeson/DataModel/EventTables.h"
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h"
-#include "PWGEM/PhotonMeson/Utils/EventHistograms.h"
+#include "PWGEM/PhotonMeson/Utils/EventUtilities.h"
 
 #include "Common/Core/EventPlaneHelper.h"
 #include "Common/Core/RecoDecay.h"
 
 #include <CommonConstants/MathConstants.h>
-#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisTask.h>
+#include <Framework/Concepts.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -34,9 +35,7 @@
 
 #include <TString.h>
 
-#include <array>
 #include <cmath>
-#include <cstddef>
 #include <numbers>
 #include <string>
 #include <utility>
@@ -47,35 +46,14 @@ using namespace o2::framework;
 using namespace o2::framework::expressions;
 using namespace o2::soa;
 using namespace o2::aod::pwgem::photon;
-
-enum QvecEstimator {
-  FT0M = 0,
-  FT0A = 1,
-  FT0C,
-  TPCPos,
-  TPCNeg,
-  TPCTot,
-  FV0A
-};
+using namespace o2::aod::pwgem::pm::utils::event;
 
 enum CentralityEstimator {
   None = 0,
-  CFT0A = 1,
+  CFT0A,
   CFT0C,
   CFT0M,
   NCentralityEstimators
-};
-
-enum Harmonics {
-  kNone = 0,
-  kDirect = 1,
-  kElliptic = 2,
-  kTriangluar = 3,
-  kQuadrangular = 4,
-  kPentagonal = 5,
-  kHexagonal = 6,
-  kHeptagonal = 7,
-  kOctagonal = 8
 };
 
 struct TaskFlowReso {
@@ -122,8 +100,6 @@ struct TaskFlowReso {
   using CollsWithQvecs = soa::Join<aod::PMEvents, aod::EMEventsAlias, aod::EMEventsMult_000, aod::EMEventsCent_000, aod::EMEventsQvec_001>;
   using CollWithQvec = CollsWithQvecs::iterator;
 
-  static constexpr std::size_t NQVecEntries = 6;
-
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
 
   void defineEMEventCut()
@@ -139,6 +115,12 @@ struct TaskFlowReso {
     fEMEventCut.SetRequireGoodZvtxFT0vsPV(eventcuts.cfgRequireGoodZvtxFT0vsPV);
     fEMEventCut.SetRequireEMCReadoutInMB(eventcuts.cfgRequireEMCReadoutInMB);
     fEMEventCut.SetRequireEMCHardwareTriggered(eventcuts.cfgRequireEMCHardwareTriggered);
+    fEMEventCut.SetTrackOccupancyRange(eventcuts.cfgTrackOccupancyMin, eventcuts.cfgTrackOccupancyMax);
+    fEMEventCut.SetFT0COccupancyRange(eventcuts.cfgFT0COccupancyMin, eventcuts.cfgFT0COccupancyMax);
+    fEMEventCut.SetRequireGoodQvec(true);
+    fEMEventCut.SetQvecHarmonic(harmonic);
+    fEMEventCut.SetMaxQvec(cfgMaxQVector);
+    fEMEventCut.SetQvecDetectors({qvecDetector.value, qvecSubADetector.value, qvecSubBDetector.value});
   }
 
   void init(InitContext&)
@@ -148,7 +130,7 @@ struct TaskFlowReso {
     }
 
     defineEMEventCut();
-    o2::aod::pwgem::photonmeson::utils::eventhistogram::addEventHistograms(&registry);
+    fEMEventCut.addEventHistograms(&registry);
 
     const AxisSpec thnAxisCent{thnConfigAxisCent, "Centrality (%)"};
     const AxisSpec thnAxisCosNPhi{thnConfigAxisCosNPhi, Form("cos(%d#varphi)", harmonic.value)};
@@ -164,15 +146,22 @@ struct TaskFlowReso {
       registry.add("spReso/hSpResoFT0cTPCtot", "hSpResoFT0cTPCtot; centrality; Q_{FT0c} #bullet Q_{TPCtot}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFT0aTPCpos", "hSpResoFT0aTPCpos; centrality; Q_{FT0a} #bullet Q_{TPCpos}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFT0aTPCneg", "hSpResoFT0aTPCneg; centrality; Q_{FT0a} #bullet Q_{TPCneg}", HistType::kTProfile, {thnAxisCent});
-      registry.add("spReso/hSpResoFT0aTPCtot", "hSpResoFT0aTPCtot; centrality; Q_{FT0m} #bullet Q_{TPCtot}", HistType::kTProfile, {thnAxisCent});
+      registry.add("spReso/hSpResoFT0aTPCtot", "hSpResoFT0aTPCtot; centrality; Q_{FT0a} #bullet Q_{TPCtot}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFT0mTPCpos", "hSpResoFT0mTPCpos; centrality; Q_{FT0m} #bullet Q_{TPCpos}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFT0mTPCneg", "hSpResoFT0mTPCneg; centrality; Q_{FT0m} #bullet Q_{TPCneg}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFT0mTPCtot", "hSpResoFT0mTPCtot; centrality; Q_{FT0m} #bullet Q_{TPCtot}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoTPCposTPCneg", "hSpResoTPCposTPCneg; centrality; Q_{TPCpos} #bullet Q_{TPCneg}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFV0aFT0c", "hSpResoFV0aFT0c; centrality; Q_{FV0a} #bullet Q_{FT0c}", HistType::kTProfile, {thnAxisCent});
+      registry.add("spReso/hSpResoFV0aFT0a", "hSpResoFV0aFT0a; centrality; Q_{FV0a} #bullet Q_{FT0a}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFV0aTPCpos", "hSpResoFV0aTPCpos; centrality; Q_{FV0a} #bullet Q_{TPCpos}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFV0aTPCneg", "hSpResoFV0aTPCneg; centrality; Q_{FV0a} #bullet Q_{TPCneg}", HistType::kTProfile, {thnAxisCent});
       registry.add("spReso/hSpResoFV0aTPCtot", "hSpResoFV0aTPCtot; centrality; Q_{FV0a} #bullet Q_{TPCtot}", HistType::kTProfile, {thnAxisCent});
+
+      // auto correlations
+      registry.add("spReso/hSpResoFT0cFT0c", "hSpResoFT0cFT0c; centrality; Q_{FT0c} #bullet Q_{FT0c}", HistType::kTProfile, {thnAxisCent});
+      registry.add("spReso/hSpResoFT0aFT0a", "hSpResoFT0aFT0a; centrality; Q_{FT0a} #bullet Q_{FT0a}", HistType::kTProfile, {thnAxisCent});
+      registry.add("spReso/hSpResoFT0mFT0m", "hSpResoFT0mFT0m; centrality; Q_{FT0m} #bullet Q_{FT0m}", HistType::kTProfile, {thnAxisCent});
+      registry.add("spReso/hSpResoFV0aFV0a", "hSpResoFV0aFV0a; centrality; Q_{FV0a} #bullet Q_{FV0a}", HistType::kTProfile, {thnAxisCent});
     }
 
     if (saveEpResoHisto.value) {
@@ -254,128 +243,20 @@ struct TaskFlowReso {
     return cent;
   }
 
-  /// Get all used Q vector
-  /// \param collision is the collision with the Q vector information
-  template <o2::soa::is_iterator TCollision>
-  std::array<float, NQVecEntries> getAllQvec(TCollision const& collision)
-  {
-    // Retrieve the Q vectors using the helper function for each detector
-    auto [xQVecMain, yQVecMain] = getQvec(collision, qvecDetector);
-    auto [xQVecSubA, yQVecSubA] = getQvec(collision, qvecSubADetector);
-    auto [xQVecSubB, yQVecSubB] = getQvec(collision, qvecSubBDetector);
-
-    return {xQVecMain, yQVecMain, xQVecSubA, yQVecSubA, xQVecSubB, yQVecSubB};
-  }
-
   /// Get the Q vector
   /// \param collision is the collision with the Q vector information
   template <o2::soa::is_iterator TCollision>
   std::pair<float, float> getQvec(TCollision const& collision, int detector)
   {
-    float xQVec = -999.f;
-    float yQVec = -999.f;
-
-    switch (detector) {
-      case QvecEstimator::FT0M:
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xft0m();
-          yQVec = collision.q2yft0m();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xft0m();
-          yQVec = collision.q3yft0m();
-        }
-        break;
-      case QvecEstimator::FT0A:
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xft0a();
-          yQVec = collision.q2yft0a();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xft0a();
-          yQVec = collision.q3yft0a();
-        }
-        break;
-      case QvecEstimator::FT0C:
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xft0c();
-          yQVec = collision.q2yft0c();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xft0c();
-          yQVec = collision.q3yft0c();
-        }
-        break;
-      case QvecEstimator::TPCPos:
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xbpos();
-          yQVec = collision.q2ybpos();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xbpos();
-          yQVec = collision.q3ybpos();
-        }
-        break;
-      case QvecEstimator::TPCNeg:
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xbneg();
-          yQVec = collision.q2ybneg();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xbneg();
-          yQVec = collision.q3ybneg();
-        }
-        break;
-      case QvecEstimator::TPCTot:
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xbtot();
-          yQVec = collision.q2ybtot();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xbtot();
-          yQVec = collision.q3ybtot();
-        }
-        break;
-      case QvecEstimator::FV0A:
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xfv0a();
-          yQVec = collision.q2yfv0a();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xfv0a();
-          yQVec = collision.q3yfv0a();
-        }
-        break;
-      default:
-        LOG(warning) << "Q vector estimator not valid. Falling back to FT0M";
-        if (harmonic == kElliptic) {
-          xQVec = collision.q2xft0m();
-          yQVec = collision.q2yft0m();
-        } else if (harmonic == kTriangluar) {
-          xQVec = collision.q3xft0m();
-          yQVec = collision.q3yft0m();
-        }
-        break;
-    }
-    return {xQVec, yQVec};
-  }
-
-  /// Check if the QVector values are within reasonable range
-  /// \param collision is the collision with the Q vector information
-  bool isQvecGood(std::array<float, NQVecEntries> const& QVecs)
-  {
-    bool isgood = true;
-    for (const auto& QVec : QVecs) {
-      if (std::fabs(QVec) > cfgMaxQVector) {
-        isgood = false;
-        break;
-      }
-    }
-    return isgood;
+    return o2::aod::pwgem::pm::utils::event::getQvec(collision, detector, harmonic);
   }
 
   // Resolution
   void processResolution(CollWithQvec const& collision)
   {
-    o2::aod::pwgem::photonmeson::utils::eventhistogram::fillEventInfo<0>(&registry, collision);
+    fEMEventCut.fillEventInfo<0>(&registry, collision);
     if (!(fEMEventCut.IsSelected(collision))) {
       // no selection on the centrality is applied on purpose to allow for the resolution study in post-processing
-      return;
-    }
-    if (!(eventcuts.cfgFT0COccupancyMin <= collision.ft0cOccupancyInTimeRange() && collision.ft0cOccupancyInTimeRange() < eventcuts.cfgFT0COccupancyMax)) {
       return;
     }
     float cent = getCentrality(collision);
@@ -383,13 +264,8 @@ struct TaskFlowReso {
       // event selection
       return;
     }
-    if (!isQvecGood(getAllQvec(collision))) {
-      // selection based on QVector
-      return;
-    }
-    o2::aod::pwgem::photonmeson::utils::eventhistogram::fillEventInfo<1>(&registry, collision);
-    registry.fill(HIST("Event/before/hCollisionCounter"), 12.0); // accepted
-    registry.fill(HIST("Event/after/hCollisionCounter"), 12.0);  // accepted
+    fEMEventCut.fillEventInfo<1>(&registry, collision);
+    fEMEventCut.fillAccepted(&registry);
 
     float centrality = getCentrality(collision); // centrality not updated in the rejection mask function
     float xQVecFT0a = -999.f;
@@ -451,9 +327,15 @@ struct TaskFlowReso {
       registry.fill(HIST("spReso/hSpResoFT0mTPCtot"), centrality, xQVecFT0m * xQVecBTot + yQVecFT0m * yQVecBTot);
       registry.fill(HIST("spReso/hSpResoTPCposTPCneg"), centrality, xQVecBPos * xQVecBNeg + yQVecBPos * yQVecBNeg);
       registry.fill(HIST("spReso/hSpResoFV0aFT0c"), centrality, xQVecFV0a * xQVecFT0c + yQVecFV0a * yQVecFT0c);
+      registry.fill(HIST("spReso/hSpResoFV0aFT0a"), centrality, xQVecFV0a * xQVecFT0a + yQVecFV0a * yQVecFT0a);
       registry.fill(HIST("spReso/hSpResoFV0aTPCpos"), centrality, xQVecFV0a * xQVecBPos + yQVecFV0a * yQVecBPos);
       registry.fill(HIST("spReso/hSpResoFV0aTPCneg"), centrality, xQVecFV0a * xQVecBNeg + yQVecFV0a * yQVecBNeg);
       registry.fill(HIST("spReso/hSpResoFV0aTPCtot"), centrality, xQVecFV0a * xQVecBTot + yQVecFV0a * yQVecBTot);
+      // auto-correlations for forward detectors, this is needed for combining subevents!
+      registry.fill(HIST("spReso/hSpResoFT0cFT0c"), centrality, xQVecFT0c * xQVecFT0c + yQVecFT0c * yQVecFT0c);
+      registry.fill(HIST("spReso/hSpResoFT0aFT0a"), centrality, xQVecFT0a * xQVecFT0a + yQVecFT0a * yQVecFT0a);
+      registry.fill(HIST("spReso/hSpResoFT0mFT0m"), centrality, xQVecFT0m * xQVecFT0m + yQVecFT0m * yQVecFT0m);
+      registry.fill(HIST("spReso/hSpResoFV0aFV0a"), centrality, xQVecFV0a * xQVecFV0a + yQVecFV0a * yQVecFV0a);
     }
 
     if (saveEpResoHisto) {
@@ -466,8 +348,8 @@ struct TaskFlowReso {
       float epFV0a = epHelper.GetEventPlane(xQVecFV0a, yQVecFV0a, harmonic);
 
       registry.fill(HIST("hEventPlaneAngleFT0M"), centrality, epFT0m);
-      registry.fill(HIST("hEventPlaneAngleFT0A"), centrality, epFT0c);
-      registry.fill(HIST("hEventPlaneAngleFT0C"), centrality, epFT0a);
+      registry.fill(HIST("hEventPlaneAngleFT0A"), centrality, epFT0a);
+      registry.fill(HIST("hEventPlaneAngleFT0C"), centrality, epFT0c);
       registry.fill(HIST("hEventPlaneAngleTPCpos"), centrality, epBPoss);
       registry.fill(HIST("hEventPlaneAngleTPCneg"), centrality, epBNegs);
       registry.fill(HIST("hEventPlaneAngleFV0A"), centrality, epFV0a);
@@ -517,7 +399,7 @@ struct TaskFlowReso {
 
 }; // End struct TaskFlowReso
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<TaskFlowReso>(cfgc)};
+  return WorkflowSpec{adaptAnalysisTask<TaskFlowReso>(context)};
 }

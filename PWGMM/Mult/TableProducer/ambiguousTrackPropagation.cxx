@@ -25,20 +25,32 @@
 #include "Common/DataModel/CollisionAssociationTables.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/GeomConstants.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DetectorsBase/Propagator.h"
-#include "Field/MagneticField.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/TrackFwd.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/GeomConstants.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DetectorsBase/Propagator.h>
+#include <Field/MagneticField.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/TrackFwd.h>
+#include <ReconstructionDataFormats/TrackParametrization.h>
 
-#include "Math/MatrixFunctions.h"
-#include "Math/SMatrix.h"
-#include "TGeoGlobalMagField.h"
+#include <TGeoGlobalMagField.h>
+#include <TH1.h>
 
+#include <sys/types.h>
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -149,7 +161,7 @@ struct AmbiguousTrackPropagation {
     runNumber = bc.runNumber();
 
     if (doprocessMFT || doprocessMFTReassoc || doprocessMFTReassoc3D) {
-      o2::field::MagneticField* field = static_cast<o2::field::MagneticField*>(TGeoGlobalMagField::Instance()->GetField());
+      o2::field::MagneticField* field = dynamic_cast<o2::field::MagneticField*>(TGeoGlobalMagField::Instance()->GetField());
       bZ = field->getBz(CcenterMFT);
       LOG(info) << "The field at the center of the MFT is bZ = " << bZ;
     }
@@ -203,7 +215,7 @@ struct AmbiguousTrackPropagation {
       if ((track.trackCutFlag() & CtrackSelectionITS) != CtrackSelectionITS) {
         continue;
       }
-      if ((track.detectorMap() & (uint8_t)o2::aod::track::TPC) == (uint8_t)o2::aod::track::TPC) {
+      if ((track.detectorMap() & static_cast<uint8_t>(o2::aod::track::TPC)) == static_cast<uint8_t>(o2::aod::track::TPC)) {
         if ((track.trackCutFlag() & CtrackSelectionTPC) != CtrackSelectionTPC) {
           continue;
         }
@@ -280,7 +292,7 @@ struct AmbiguousTrackPropagation {
     o2::track::TrackParCovFwd bestTrackPar;
 
     for (auto const& atrack : atracks) {
-      dcaInfo = 999; // DCAxy
+      // dcaInfo = 999; // DCAxy // FIXME: unused
       bestDCA = 999;
 
       auto track = atrack.mfttrack();
@@ -363,7 +375,7 @@ struct AmbiguousTrackPropagation {
     o2::track::TrackParCovFwd bestTrackPar;
 
     for (auto const& track : tracks) {
-      dcaInfo = 999; // DCAxy
+      // dcaInfo = 999; // DCAxy // FIXME: unused
       bestDCA = 999;
 
       auto bestCol = track.has_collision() ? track.collisionId() : -1;

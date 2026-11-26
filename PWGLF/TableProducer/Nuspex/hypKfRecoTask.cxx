@@ -13,10 +13,15 @@
 /// \brief Hypernuclei rconstruction using KFParticle package
 /// \author Janik Ditzel <jditzel@cern.ch> and Michael Hartung <mhartung@cern.ch>
 
-#include "MetadataHelper.h"
+#ifndef HomogeneousField
+#define HomogeneousField // o2-linter: disable=name/macro (Name is defined in KFParticle package)
+#endif
 
 #include "PWGLF/DataModel/LFHypernucleiKfTables.h"
+#include "PWGLF/DataModel/LFPIDTOFGenericTables.h"
 
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/Core/MetadataHelper.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/Centrality.h"
@@ -25,39 +30,45 @@
 #include "Common/DataModel/PIDResponseITS.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "Common/DataModel/TrackSelectionTables.h"
-#include "Common/TableProducer/PID/pidTPCBase.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/PhysicsConstants.h"
-#include "DCAFitter/DCAFitterN.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "MathUtils/BetheBlochAleph.h"
-#include "ReconstructionDataFormats/PID.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Array2D.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+#include <MathUtils/BetheBlochAleph.h>
+#include <ReconstructionDataFormats/PID.h>
 
+#include <TH1.h>
+#include <TH2.h>
+#include <TString.h>
+
+#include <KFPVertex.h>
+#include <KFParticle.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
-
-// KFParticle
-#ifndef HomogeneousField
-#define HomogeneousField // o2-linter: disable=name/macro (Name is defined in KFParticle package)
-#endif
-#include "KFPTrack.h"
-#include "KFPVertex.h"
-#include "KFParticle.h"
-#include "KFParticleBase.h"
-#include "KFVertex.h"
 
 using namespace o2;
 using namespace o2::framework;
@@ -65,7 +76,7 @@ using namespace o2::framework::expressions;
 
 using CollisionsFull = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0As, aod::CentFT0Cs, aod::CentFT0Ms, aod::CentFV0As>;
 using CollisionsFullMC = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::CentFT0As, aod::CentFT0Cs, aod::CentFT0Ms, aod::CentFV0As>;
-using TracksFull = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::pidTOFmass, aod::pidTPCFullPr, aod::pidTPCFullPi>;
+using TracksFull = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::TOFSignal, o2::aod::EvTimeTOFFT0ForTrack, aod::pidTPCFullPr, aod::pidTPCFullPi>;
 
 o2::common::core::MetadataHelper metadataInfo; // Metadata helper
 //----------------------------------------------------------------------------------------------------------------
@@ -146,17 +157,17 @@ enum HYPNUCDEFS { kEnabled,
                   kDsigns,
                   kUseV0for };
 static const std::vector<std::string> hypNucDefsLb{"Enabled", "PDGCode", "d1", "d2", "d3", "d4", "daughterSigns", "useV0for"};
-static const std::string hypNucDefs[nHyperNuclei][nHypNucDefs]{
-  {"0", "3122", "proton", "pion", "none", "none", "+-", ""},
-  {"0", "1010010030", "helion", "pion", "none", "none", "+-", ""},
-  {"0", "1010010030", "deuteron", "proton", "pion", "none", "++-", ""},
-  {"0", "1010010040", "alpha", "pion", "none", "none", "+-", ""},
-  {"0", "1010010040", "triton", "proton", "pion", "none", "++-", ""},
-  {"0", "1010020040", "helion", "proton", "pion", "none", "++-", ""},
-  {"0", "1010020050", "alpha", "proton", "pion", "none", "++-", ""},
-  {"0", "1010020050", "helion", "deuteron", "pion", "none", "++-", ""},
-  {"0", "0", "none", "none", "none", "none", "", ""},
-  {"0", "0", "none", "none", "none", "none", "", ""}}; // NOLINT: runtime/string
+const std::string hypNucDefs[nHyperNuclei][nHypNucDefs]{// NOLINT: runtime/string
+                                                        {"0", "3122", "proton", "pion", "none", "none", "+-", ""},
+                                                        {"0", "1010010030", "helion", "pion", "none", "none", "+-", ""},
+                                                        {"0", "1010010030", "deuteron", "proton", "pion", "none", "++-", ""},
+                                                        {"0", "1010010040", "alpha", "pion", "none", "none", "+-", ""},
+                                                        {"0", "1010010040", "triton", "proton", "pion", "none", "++-", ""},
+                                                        {"0", "1010020040", "helion", "proton", "pion", "none", "++-", ""},
+                                                        {"0", "1010020050", "alpha", "proton", "pion", "none", "++-", ""},
+                                                        {"0", "1010020050", "helion", "deuteron", "pion", "none", "++-", ""},
+                                                        {"0", "0", "none", "none", "none", "none", "", ""},
+                                                        {"0", "0", "none", "none", "none", "none", "", ""}};
 
 const int nSelPrim = 8;
 enum PRESELECTIONSPRIMARIES { kMinMass,
@@ -188,7 +199,7 @@ struct DaughterParticle {
   std::array<float, nBetheParams> betheParams;
   std::array<float, nTrkSettings> trkSettings;
   bool active;
-  DaughterParticle(std::string name_, int pdgCode_, double mass_, int charge_, LabeledArray<double> bethe, LabeledArray<double> settings) : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), active(false)
+  DaughterParticle(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe, const LabeledArray<double>& settings) : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), active(false)
   {
     for (unsigned int i = 0; i < betheParams.size(); i++) {
       betheParams[i] = bethe.get(name, i);
@@ -210,19 +221,19 @@ struct HyperNucleus {
   bool active, savePrimary;
   std::vector<int> daughters, daughterTrackSigns, v0DaughterVec;
   std::vector<float> primSettings;
-  HyperNucleus(std::string name_, int pdgCode_, bool active_, std::vector<int> daughters_, std::vector<int> daughterTrackSigns_, std::vector<int> v0DaughterVec_, LabeledArray<double> primSettings_) : pdgCode(pdgCode_), active(active_), savePrimary(active_)
+  HyperNucleus(const std::string& name_, int pdgCode_, bool active_, const std::vector<int>& daughters_, const std::vector<int>& daughterTrackSigns_, const std::vector<int>& v0DaughterVec_, const LabeledArray<double>& primSettings_) : pdgCode(pdgCode_), active(active_), savePrimary(active_)
   {
-    init(name_, daughters_, daughterTrackSigns_, v0DaughterVec_);
+    init(std::move(name_), std::move(daughters_), std::move(daughterTrackSigns_), std::move(v0DaughterVec_));
     for (unsigned int i = 0; i < nSelPrim; i++) {
       primSettings.push_back(primSettings_.get(name, i));
     }
   }
-  HyperNucleus(std::string name_, int pdgCode_, bool active_, int hypDaughter, std::vector<int> daughters_, std::vector<int> daughterTrackSigns_) : pdgCode(pdgCode_), active(active_), savePrimary(active_)
+  HyperNucleus(const std::string& name_, int pdgCode_, bool active_, int hypDaughter, const std::vector<int>& daughters_, const std::vector<int>& daughterTrackSigns_) : pdgCode(pdgCode_), active(active_), savePrimary(active_)
   {
     daughters.push_back(hypDaughter);
-    init(name_, daughters_, daughterTrackSigns_);
+    init(std::move(name_), std::move(daughters_), std::move(daughterTrackSigns_));
   }
-  void init(std::string name_, std::vector<int> daughters_, std::vector<int> daughterTrackSigns_, std::vector<int> v0DaughterVec_ = {})
+  void init(const std::string& name_, const std::vector<int>& daughters_, const std::vector<int>& daughterTrackSigns_, const std::vector<int>& v0DaughterVec_ = {})
   {
     name = TString(name_);
     for (const int& d : daughters_)
@@ -243,8 +254,8 @@ struct HyperNucleus {
     }
     return vec;
   };
-  const char* motherName() { return name.Contains("->") ? ((TString)name(0, name.First("-"))).Data() : name.Data(); }
-  const char* daughterNames() { return name.Contains("->") ? ((TString)name(name.First("-") + 2, name.Length())).Data() : ""; }
+  const char* motherName() { return name.Contains("->") ? (TString(name(0, name.First("-")))).Data() : name.Data(); }
+  const char* daughterNames() { return name.Contains("->") ? (TString(name(name.First("-") + 2, name.Length()))).Data() : ""; }
 }; // struct HyperNucleus
 
 struct DaughterKf {
@@ -252,18 +263,17 @@ struct DaughterKf {
   int64_t daughterTrackId;
   int id, species, sign, hypNucId;
   KFParticle daughterKfp;
-  float dcaToPv, dcaToPvXY, dcaToPvZ, tpcNsigma, tpcNsigmaNLP, tpcNsigmaNHP;
+  float dcaToPv, dcaToPvXY, dcaToPvZ, tpcNsigma, itsNsigma;
   bool active;
   std::vector<float> vtx;
-  DaughterKf(int species_, int64_t daughterTrackId_, int sign_, std::vector<float> vtx_, float tpcNsigma_, float tpcNsigmaNLP_, float tpcNsigmaNHP_) : daughterTrackId(daughterTrackId_), id(uniqueId++), species(species_), sign(sign_), hypNucId(-1), tpcNsigma(tpcNsigma_), tpcNsigmaNLP(tpcNsigmaNLP_), tpcNsigmaNHP(tpcNsigmaNHP_), vtx(vtx_) {}
-  void addKfp(KFParticle daughterKfp_)
+  DaughterKf(int species_, int64_t daughterTrackId_, int sign_, std::vector<float> vtx_, float tpcNsigma_, float itsNsigma_) : daughterTrackId(daughterTrackId_), id(uniqueId++), species(species_), sign(sign_), hypNucId(-1), tpcNsigma(tpcNsigma_), itsNsigma(itsNsigma_), vtx(std::move(vtx_)) {}
+  void addKfp(const KFParticle& daughterKfp_)
   {
     daughterKfp = daughterKfp_;
     dcaToPvXY = daughterKfp.GetDistanceFromVertexXY(&vtx[0]);
     dcaToPv = daughterKfp.GetDistanceFromVertex(&vtx[0]);
     dcaToPvZ = std::sqrt(dcaToPv * dcaToPv - dcaToPvXY * dcaToPvXY);
   }
-
   bool isTrack() { return daughterTrackId >= 0; }
 };
 int DaughterKf::uniqueId = 0;
@@ -281,7 +291,7 @@ struct HyperNucCandidate {
   bool mcTrue, isPhysPrimary, isPrimaryCandidate, isSecondaryCandidate, isUsedSecondary;
   int64_t mcParticleId;
   int tableId;
-  HyperNucCandidate(int species_, HyperNucCandidate* hypNucDaughter_, std::vector<DaughterKf*> daughters_) : species(species_), hypNucDaughter(hypNucDaughter_), devToPvXY(-999), dcaToPvXY(-999), dcaToPvZ(-999), dcaToVtxXY(-999), dcaToVtxZ(-999), chi2(-999), itsMeanClsSize(-1), mcTrue(false), isPhysPrimary(false), isPrimaryCandidate(false), isSecondaryCandidate(false), isUsedSecondary(false), mcParticleId(-1), tableId(-1)
+  HyperNucCandidate(int species_, HyperNucCandidate* hypNucDaughter_, const std::vector<DaughterKf*>& daughters_) : species(species_), hypNucDaughter(hypNucDaughter_), devToPvXY(-999), dcaToPvXY(-999), dcaToPvZ(-999), dcaToVtxXY(-999), dcaToVtxZ(-999), chi2(-999), itsMeanClsSize(-1), mcTrue(false), isPhysPrimary(false), isPrimaryCandidate(false), isSecondaryCandidate(false), isUsedSecondary(false), mcParticleId(-1), tableId(-1)
   {
     for (const auto& d : daughters_)
       daughters.push_back(d);
@@ -393,7 +403,7 @@ struct HyperNucCandidate {
     }
     return calcSubDaughterMass(daughters.at(d1)->daughterKfp, hypNucDaughter->daughters.at(d2)->daughterKfp);
   }
-  float calcSubDaughterMass(KFParticle d1, KFParticle d2)
+  float calcSubDaughterMass(const KFParticle& d1, const KFParticle& d2)
   {
     KFParticle subDaughter;
     subDaughter.SetConstructMethod(2);
@@ -429,6 +439,30 @@ struct IndexPairs {
   }
 }; // struct IndexPairs
 
+struct IndexPairsVec {
+  std::vector<std::vector<std::pair<int64_t, int>>> pairs;
+  IndexPairsVec()
+  {
+    pairs.resize(nDaughterParticles);
+  }
+  void add(int i, int64_t a, int b) { pairs.at(i).push_back({a, b}); }
+  void clear()
+  {
+    for (size_t i = 0; i < nDaughterParticles; i++)
+      pairs.at(i).clear();
+  }
+  bool getIndex(int i, int64_t a, int& b)
+  {
+    for (const auto& pair : pairs.at(i)) {
+      if (pair.first == a) {
+        b = pair.second;
+        return true;
+      }
+    }
+    return false;
+  }
+}; // struct IndexPairsVec
+
 struct McCollInfo {
   bool hasRecoColl;
   bool passedEvSel;
@@ -442,7 +476,7 @@ struct DaughterCombinations {
   int nVecs, nCombinations;
   bool end;
   std::vector<int> nonV0daughters;
-  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : nVecs(0), nCombinations(1), end(false), nonV0daughters(nonV0daughters_)
+  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : nVecs(0), nCombinations(1), end(false), nonV0daughters(std::move(nonV0daughters_))
   {
     for (const auto& vec : vecs) {
       nVecs++;
@@ -526,7 +560,8 @@ struct HypKfRecoTask {
   std::vector<HyperNucleus> singleHyperNuclei, cascadeHyperNuclei;
   std::vector<float> primVtx, cents;
   std::vector<McCollInfo> mcCollInfos;
-  IndexPairs trackIndices, mcPartIndices;
+  IndexPairsVec trackIndices;
+  IndexPairs mcPartIndices;
   KFPVertex kfPrimVtx;
   bool collHasCandidate, collHasMcTrueCandidate, collPassedEvSel, activeCascade, isMC;
   int64_t mcCollTableIndex;
@@ -559,7 +594,7 @@ struct HypKfRecoTask {
 
     // define histogram axes
     const AxisSpec axisMagField{10, -10., 10., "magnetic field"};
-    const AxisSpec axisNev{3, 0., 3., "Number of events"};
+    const AxisSpec axisNev{5, 0., 5., "Number of events"};
     const AxisSpec axisRigidity{4000, -10., 10., "#it{p}^{TPC}/#it{z}"};
     const AxisSpec axisdEdx{2000, 0, 2000, "d#it{E}/d#it{x}"};
     const AxisSpec axisInvMass{1000, 1, 6, "inv mass"};
@@ -611,7 +646,7 @@ struct HypKfRecoTask {
         if (daughterParticles.at(i).trkSettings[kMaxITSnSigma] >= 0 && std::abs(itsNsigma) > daughterParticles.at(i).trkSettings[kMaxITSnSigma])
           continue;
         filldedx(track, i);
-        foundDaughterKfs.at(i).push_back(DaughterKf(i, track.globalIndex(), track.sign(), primVtx, 0, 0, 0));
+        foundDaughterKfs.at(i).push_back(DaughterKf(i, track.globalIndex(), track.sign(), primVtx, tpcNsigma, itsNsigma));
       }
     } // track loop
   }
@@ -865,14 +900,14 @@ struct HypKfRecoTask {
               continue;
             const auto& daughterTrackId = daughter->daughterTrackId;
             int trackTableId;
-            if (!trackIndices.getIndex(daughterTrackId, trackTableId)) {
+            if (!trackIndices.getIndex(daughter->species, daughterTrackId, trackTableId)) {
               const auto& track = tracks.rawIteratorAt(daughterTrackId);
               outputTrackTable(
-                daughter->species * track.sign(), track.pt(), track.eta(), track.phi(), daughter->dcaToPvXY, daughter->dcaToPvZ, track.tpcNClsFound(), track.tpcChi2NCl(),
-                track.itsClusterSizes(), track.itsChi2NCl(), getRigidity(track), track.tpcSignal(), daughter->tpcNsigma, daughter->tpcNsigmaNHP, daughter->tpcNsigmaNLP,
-                track.mass(), track.isPVContributor());
+                daughter->species * track.sign(), track.pt(), track.eta(), track.phi(), daughter->dcaToPvXY, daughter->dcaToPvZ, track.tpcChi2NCl(),
+                track.itsClusterSizes(), track.itsChi2NCl(), getRigidity(track), track.tpcSignal(), track.tpcNClsFound(), track.tpcNClsPID(),
+                track.tpcNClsCrossedRows(), daughter->tpcNsigma, daughter->itsNsigma, track.pidForTracking(), getMass2(track), track.isPVContributor());
               trackTableId = outputTrackTable.lastIndex();
-              trackIndices.add(daughterTrackId, trackTableId);
+              trackIndices.add(daughter->species, daughterTrackId, trackTableId);
             }
             vecDaugtherTracks.push_back(trackTableId);
           }
@@ -968,7 +1003,8 @@ struct HypKfRecoTask {
       initCollision(collision);
       if (!collision.has_mcCollision() || !mcCollInfos.at(collision.mcCollisionId()).passedEvSel)
         continue;
-
+      if (!collPassedEvSel)
+        continue;
       const uint64_t collIdx = collision.globalIndex();
       auto tracksByColl = tracksColl.sliceBy(perCollision, collIdx);
       auto v0TableThisCollision = V0s.sliceBy(perCollisionV0, collIdx);
@@ -1069,12 +1105,34 @@ struct HypKfRecoTask {
     trackIndices.clear();
     collHasCandidate = false;
     collHasMcTrueCandidate = false;
+    collPassedEvSel = true;
     histos.fill(HIST("histMagField"), dBz);
     histos.fill(HIST("histNev"), 0.5);
-    collPassedEvSel = collision.sel8() && std::abs(collision.posZ()) < cfgVtxCutZ;
-    occupancy = collision.trackOccupancyInTimeRange();
+    if (!collision.sel8()) {
+      collPassedEvSel = false;
+    }
     if (collPassedEvSel) {
       histos.fill(HIST("histNev"), 1.5);
+    }
+    if (std::abs(collision.posZ()) > cfgVtxCutZ) {
+      collPassedEvSel = false;
+    }
+    if (collPassedEvSel) {
+      histos.fill(HIST("histNev"), 2.5);
+    }
+    if (!collision.selection_bit(aod::evsel::kNoSameBunchPileup)) {
+      collPassedEvSel = false;
+    }
+    if (collPassedEvSel) {
+      histos.fill(HIST("histNev"), 3.5);
+    }
+    if (!collision.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)) {
+      collPassedEvSel = false;
+    }
+
+    occupancy = collision.trackOccupancyInTimeRange();
+    if (collPassedEvSel) {
+      histos.fill(HIST("histNev"), 4.5);
       histos.fill(HIST("histVtxZ"), collision.posZ());
       histos.fill(HIST("histCentFT0A"), collision.centFT0A());
       histos.fill(HIST("histCentFT0C"), collision.centFT0C());
@@ -1162,7 +1220,7 @@ struct HypKfRecoTask {
       return false;
     if (getMeanItsClsSize(track) > particle.trkSettings[kMaxITSmeanClsSize])
       return false;
-    if (particle.trkSettings[kTOFrequiredabove] >= 0 && getRigidity(track) > particle.trkSettings[kTOFrequiredabove] && (track.mass() < particle.trkSettings[kMinTOFmass] || track.mass() > particle.trkSettings[kMaxTOFmass]))
+    if (particle.trkSettings[kTOFrequiredabove] >= 0 && getRigidity(track) > particle.trkSettings[kTOFrequiredabove] && (getMass2(track) < particle.trkSettings[kMinTOFmass] || getMass2(track) > particle.trkSettings[kMaxTOFmass]))
       return false;
     return true;
   }
@@ -1273,7 +1331,7 @@ struct HypKfRecoTask {
   }
   //----------------------------------------------------------------------------------------------------------------
 
-  int getHypDaughterVec(unsigned int cascade, LabeledArray<std::string> cfg)
+  int getHypDaughterVec(unsigned int cascade, const LabeledArray<std::string>& cfg)
   {
     std::string daughter = cfg.get(cascade, 0u);
     if (std::find(hyperNucNames.begin(), hyperNucNames.end(), daughter) == hyperNucNames.end())
@@ -1281,7 +1339,7 @@ struct HypKfRecoTask {
     return std::find(hyperNucNames.begin(), hyperNucNames.end(), daughter) - hyperNucNames.begin();
   }
   //----------------------------------------------------------------------------------------------------------------
-  std::vector<int> getDaughterVec(unsigned int hypNuc, LabeledArray<std::string> cfg)
+  std::vector<int> getDaughterVec(unsigned int hypNuc, const LabeledArray<std::string>& cfg)
   {
     std::vector<int> vec;
     for (unsigned int i = kD1; i <= kD4; i++) {
@@ -1294,7 +1352,7 @@ struct HypKfRecoTask {
   }
   //----------------------------------------------------------------------------------------------------------------
 
-  std::vector<int> getDaughterSignVec(unsigned int hypNuc, LabeledArray<std::string> cfg)
+  std::vector<int> getDaughterSignVec(unsigned int hypNuc, const LabeledArray<std::string>& cfg)
   {
     std::vector<int> vec;
     std::string signs = cfg.get(hypNuc, "daughterSigns");
@@ -1307,7 +1365,7 @@ struct HypKfRecoTask {
     return vec;
   }
   //----------------------------------------------------------------------------------------------------------------
-  std::vector<int> getV0DaughterVec(unsigned int hypNuc, LabeledArray<std::string> cfg)
+  std::vector<int> getV0DaughterVec(unsigned int hypNuc, const LabeledArray<std::string>& cfg)
   {
     std::vector<int> vec;
     std::string v0ds = cfg.get(hypNuc, "useV0for");
@@ -1331,6 +1389,23 @@ struct HypKfRecoTask {
     return -1;
   }
   //----------------------------------------------------------------------------------------------------------------
+  template <class T>
+  float getMass2(const T& track)
+  {
+    const float p = track.p();
+    const float& tofStartTime = track.evTimeForTrack();
+    const float& tofTime = track.tofSignal();
+    constexpr float CInCmPs = 2.99792458e-2f;
+    const float& length = track.length();
+    const float time = tofTime - tofStartTime;
+    if (time > 0.f && length > 0.f) {
+      const float beta = length / (CInCmPs * time);
+      const float gamma = 1.f / std::sqrt(1.f - beta * beta);
+      const float mass = p / std::sqrt(gamma * gamma - 1.f);
+      return mass * mass;
+    }
+    return -1.f;
+  }
   //----------------------------------------------------------------------------------------------------------------
 };
 //----------------------------------------------------------------------------------------------------------------

@@ -16,11 +16,13 @@
 #ifndef PWGCF_GENERICFRAMEWORK_CORE_BOOTSTRAPPROFILE_H_
 #define PWGCF_GENERICFRAMEWORK_CORE_BOOTSTRAPPROFILE_H_
 
-#include "TProfile.h"
-#include "TList.h"
-#include "TString.h"
-#include "TCollection.h"
-#include "TMath.h"
+#include <TCollection.h>
+#include <TH1.h>
+#include <TList.h>
+#include <TProfile.h>
+
+#include <Rtypes.h>
+#include <RtypesCore.h>
 
 class BootstrapProfile : public TProfile
 {
@@ -45,9 +47,9 @@ class BootstrapProfile : public TProfile
   void PresetWeights(BootstrapProfile* targetBS) { fPresetWeights = targetBS; }
   void ResetBin(Int_t nbin)
   {
-    ResetBin(reinterpret_cast<TProfile*>(this), nbin);
+    ResetBin(static_cast<TProfile*>(this), nbin);
     for (Int_t i = 0; i < fListOfEntries->GetEntries(); i++)
-      ResetBin(reinterpret_cast<TProfile*>(fListOfEntries->At(i)), nbin);
+      ResetBin(dynamic_cast<TProfile*>(fListOfEntries->At(i)), nbin);
   };
   ClassDef(BootstrapProfile, 2);
 

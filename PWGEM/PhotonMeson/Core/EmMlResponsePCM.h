@@ -20,29 +20,31 @@
 
 #include "Tools/ML/MlResponse.h"
 
+#include <concepts>
 #include <cstdint>
 #include <vector>
 
 // Fill the map of available input features
 // the key is the feature's name (std::string)
 // the value is the corresponding value in EnumInputFeatures
-#define FILL_MAP_PCM(FEATURE)                                 \
-  {                                                           \
-    #FEATURE, static_cast<uint8_t>(InputFeaturesPCM::FEATURE) \
-  }
+#define FILL_MAP_PCM(FEATURE) \
+  {                           \
+    #FEATURE, static_cast<uint8_t>(InputFeaturesPCM::FEATURE)}
 
 // Check if the index of mCachedIndices (index associated to a FEATURE)
 // matches the entry in EnumInputFeatures associated to this FEATURE
 // if so, the inputFeatures vector is filled with the FEATURE's value
 // by calling the corresponding GETTER from OBJECT
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define CHECK_AND_FILL_VEC_PCM_FULL(OBJECT, FEATURE, GETTER) \
   case static_cast<uint8_t>(InputFeaturesPCM::FEATURE): {    \
-    inputFeatures.emplace_back(OBJECT.GETTER());             \
+    inputFeatures.emplace_back((OBJECT).GETTER());           \
     break;                                                   \
   }
 
 // Specific case of CHECK_AND_FILL_VEC_PCM_FULL(OBJECT, FEATURE, GETTER)
 // where OBJECT is named candidate and FEATURE = GETTER
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define CHECK_AND_FILL_VEC_PCM(GETTER)                   \
   case static_cast<uint8_t>(InputFeaturesPCM::GETTER): { \
     inputFeatures.emplace_back(candidate.GETTER());      \
@@ -51,6 +53,11 @@
 
 namespace o2::analysis
 {
+
+enum NClassesML {
+  kTwo = 2,
+  kThree
+};
 
 enum class InputFeaturesPCM : uint8_t {
   v0PhotonCandidatefVx,

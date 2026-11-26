@@ -16,14 +16,11 @@
 #ifndef PWGEM_DILEPTON_CORE_EMEVENTCUT_H_
 #define PWGEM_DILEPTON_CORE_EMEVENTCUT_H_
 
-#include "PWGEM/Dilepton/DataModel/dileptonTables.h"
+#include "PWGEM/Dilepton/DataModel/EvSelFlags.h"
 
-#include "Common/CCDB/EventSelectionParams.h"
-#include "Common/CCDB/TriggerAliases.h"
+#include <TNamed.h>
 
-#include "TNamed.h"
-
-using namespace std;
+#include <Rtypes.h>
 
 class EMEventCut : public TNamed
 {

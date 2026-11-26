@@ -21,10 +21,18 @@
 
 #include "PWGDQ/DataModel/MchTrkEffTables.h"
 
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/runDataProcessing.h"
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
+#include <THn.h>
+
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -102,7 +110,7 @@ struct taskMuonMchTrkEfficiency {
 
     // define axes to be used
     // and the correspondent histograms
-    auto vbins = (std::vector<double>)binsMuonPt;
+    auto vbins = std::vector<double>(binsMuonPt);
     const AxisSpec axisEta{nEtaBins, etaMuonMin, etaMuonMax, "|#eta|"};
     const AxisSpec axisPt{vbins, "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec axisPhi{nPhiBins, -3.14, 3.14, "#varphi"};

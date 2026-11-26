@@ -9,26 +9,42 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
-#include "Common/Core/PID/TPCPIDResponse.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DCAFitter/DCAFitterN.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <DCAFitter/DCAFitterN.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Array2D.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
+#include <TH2.h>
+#include <TH3.h>
+#include <THnBase.h>
+#include <THnSparse.h>
 
 #include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <memory>
 #include <random>
+#include <string>
 #include <vector>
 
 using namespace o2;
@@ -306,7 +322,7 @@ struct efficiencyQA {
   }
 
   template <class T, class Hist>
-  void fillHistTrack(T const& track, std::shared_ptr<Hist> hist, float const& y, float const& z = 1)
+  void fillHistTrack(T const& track, const std::shared_ptr<Hist>& hist, float const& y, float const& z = 1)
   {
     bool itsAccept = !(track.itsChi2NCl() > 36. || track.itsNCls() < 4);
     bool tpcAccept = !(track.tpcCrossedRowsOverFindableCls() < 0.8 || track.tpcNClsCrossedRows() < 70 || track.tpcChi2NCl() > 4. || track.tpcNClsFound() < 90);
@@ -331,7 +347,7 @@ struct efficiencyQA {
   }
 
   template <class T>
-  void fillHistTrack(T const& track, std::shared_ptr<THnBase> hist, float const& y, float const& z = 1, float const& t = 1)
+  void fillHistTrack(T const& track, const std::shared_ptr<THnBase>& hist, float const& y, float const& z = 1, float const& t = 1)
   {
     bool itsAccept = !(track.itsChi2NCl() > 36. || track.itsNCls() < 4);
     bool tpcAccept = !(track.tpcCrossedRowsOverFindableCls() < 0.8 || track.tpcNClsCrossedRows() < 70 || track.tpcChi2NCl() > 4. || track.tpcNClsFound() < 90);
@@ -491,7 +507,7 @@ struct efficiencyQA {
       probe.collIndex = probeTrack.collisionId();
       if (probeTrack.has_collision()) {
         auto collisionIts = probeTrack.template collision_as<SelCollisions>();
-        probe.bcIndex = int64_t(collisionIts.bcId());
+        probe.bcIndex = static_cast<int64_t>(collisionIts.bcId());
       } else {
         continue; // TODO: check ambiguous tracks (?)
       }
@@ -513,7 +529,7 @@ struct efficiencyQA {
               continue;
             }
             auto collisionTpc = tpcTrack.template collision_as<SelCollisions>();
-            auto bcTpc = int64_t(collisionTpc.bcId());
+            auto bcTpc = static_cast<int64_t>(collisionTpc.bcId());
             float tdiff = (bcTpc - probe.bcIndex) * LHCBunchSpacingNS + tpcTrack.trackTime() - probe.time;
             float nsigmaT = tdiff / std::sqrt(std::pow(tpcTrack.trackTimeRes(), 2) + std::pow(probe.timeRes, 2));
             if (nsigmaT > trackTimingCut) {
@@ -691,7 +707,7 @@ struct efficiencyQA {
             histos.fill(HIST("collTpcV0"), tpcTrack.collisionId() - collision.globalIndex());
 
             auto collisionTpc = tpcTrack.template collision_as<SelCollisions>();
-            float tdiff = (int64_t(collisionTpc.bcId()) - probeTrack.bcIndex) * LHCBunchSpacingNS + tpcTrack.trackTime() - probeTrack.time;
+            float tdiff = (static_cast<int64_t>(collisionTpc.bcId()) - probeTrack.bcIndex) * LHCBunchSpacingNS + tpcTrack.trackTime() - probeTrack.time;
             float nsigmaT = tdiff / std::sqrt(std::pow(tpcTrack.trackTimeRes(), 2) + std::pow(probeTrack.timeRes, 2));
             histos.fill(HIST("timeTpcIts"), nsigmaT);
             histos.fill(HIST("timeTpcItsNoNorm"), tdiff);

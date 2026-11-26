@@ -15,30 +15,38 @@
 // Author: Rik Spijkers (rik.spijkers@cern.ch)
 //
 
+#include "ZorroSummary.h"
+
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 #include "PWGLF/Utils/inelGt.h"
 
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/Core/RecoDecay.h"
 #include "Common/Core/Zorro.h"
-#include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/ASoAHelpers.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/BinningPolicy.h>
+#include <Framework/Configurable.h>
+#include <Framework/GroupedCombinations.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/runDataProcessing.h>
 
-#include <TFile.h>
-#include <TH2F.h>
+#include <TH1.h>
 #include <TList.h>
 #include <TPDGCode.h>
-#include <TProfile.h>
 
 #include <array>
 #include <cmath>
@@ -292,7 +300,7 @@ struct CascadeSelector {
   }
 
   template <typename TCollision>
-  void fillMatchedHistos(LabeledCascades::iterator rec, int flag, TCollision collision)
+  void fillMatchedHistos(const LabeledCascades::iterator& rec, int flag, const TCollision& collision)
   {
     if (flag == 0)
       return;
@@ -658,10 +666,10 @@ struct CascadeCorrelations {
       if (!effList) {
         LOGF(fatal, "null ptr in efficiency list!");
       }
-      hEffXiMin = static_cast<TH1D*>(effList->FindObject("hXiMinEff"));
-      hEffXiPlus = static_cast<TH1D*>(effList->FindObject("hXiPlusEff"));
-      hEffOmegaMin = static_cast<TH1D*>(effList->FindObject("hOmegaMinEff"));
-      hEffOmegaPlus = static_cast<TH1D*>(effList->FindObject("hOmegaPlusEff"));
+      hEffXiMin = dynamic_cast<TH1D*>(effList->FindObject("hXiMinEff"));
+      hEffXiPlus = dynamic_cast<TH1D*>(effList->FindObject("hXiPlusEff"));
+      hEffOmegaMin = dynamic_cast<TH1D*>(effList->FindObject("hOmegaMinEff"));
+      hEffOmegaPlus = dynamic_cast<TH1D*>(effList->FindObject("hOmegaPlusEff"));
     }
 
     zorroSummary.setObject(zorro.getZorroSummary());
@@ -924,9 +932,9 @@ struct CascadeCorrelations {
   ConfigurableAxis axisVtxZ{"axisVtxZ", {VARIABLE_WIDTH, -10.0f, -8.f, -6.f, -4.f, -2.f, 0.f, 2.f, 4.f, 6.f, 8.f, 10.f}, "Mixing bins - z-vertex"};
   // ConfigurableAxis axisMult{"axisMult", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100, 1000}, "Mixing bins - multiplicity"};
   // using BinningType = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::centFT0M>;
-  // BinningType colBinning{{axisVtxZ, axisMult}, true}; // true is for 'ignore overflows' (true by default). Underflows and overflows will have bin -1.
+  // BinningType colBinning{{axisVtxZ, axisMult}};
   using BinningType = ColumnBinningPolicy<aod::collision::PosZ>;
-  BinningType colBinning{{axisVtxZ}, true}; // true is for 'ignore overflows' (true by default). Underflows and overflows will have bin -1.
+  BinningType colBinning{{axisVtxZ}};
 
   void processSameEvent(MyCollisionsMult::iterator const& collision, MyCascades const& Cascades, FullTracksExtIU const&, aod::BCsWithTimestamps const&)
   {

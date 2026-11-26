@@ -19,17 +19,17 @@
 #define PWGHF_D2H_CORE_DATACREATIONCHARMRESO_H_
 
 #ifndef HomogeneousField
-#define HomogeneousField // needed for KFParticle::SetField(magneticField);
+#define HomogeneousField // o2-linter: disable=name/macro (needed for KFParticle::SetField(magneticField);)
 #endif
 
-#include "PWGEM/Dilepton/Utils/PairUtilities.h"
-#include "PWGEM/PhotonMeson/Utils/PCMUtilities.h"
-#include "PWGEM/PhotonMeson/Utils/TrackSelection.h"
 #include "PWGHF/Core/CentralityEstimation.h"
 #include "PWGHF/Core/DecayChannels.h"
 #include "PWGHF/Core/HfHelper.h"
 #include "PWGHF/Utils/utilsEvSelHf.h"
 #include "PWGHF/Utils/utilsMcMatching.h"
+//
+#include "PWGEM/PhotonMeson/Utils/PCMUtilities.h"
+#include "PWGEM/PhotonMeson/Utils/TrackSelection.h"
 
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/TPCVDriftManager.h"
@@ -43,7 +43,9 @@
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
+#include <Framework/Logger.h>
 #include <Framework/O2DatabasePDGPlugin.h>
+#include <ReconstructionDataFormats/PID.h>
 
 #include <TH1.h>
 #include <TPDGCode.h>
@@ -61,12 +63,9 @@
 #include <map>
 #include <string>
 #include <type_traits>
-#include <unordered_map>
 #include <vector>
 
-namespace o2::analysis
-{
-namespace hf_charm_reso
+namespace o2::analysis::hf_charm_reso
 {
 
 // event types
@@ -197,9 +196,13 @@ struct HfResoConfigSingleTrackCuts : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> setTrackSelections{"setTrackSelections", 2, "flag to apply track selections: 0=none; 1=global track w/o DCA selection; 2=global track; 3=only ITS quality"};
   o2::framework::Configurable<float> maxEta{"maxEta", 0.8, "maximum pseudorapidity for single tracks to be paired with D mesons"};
   o2::framework::Configurable<float> minPt{"minPt", 0.1, "minimum pT for single tracks to be paired with D mesons"};
+  o2::framework::Configurable<bool> forceTOF{"forceTOF", false, "force TOF for single tracks to be paired with D mesons"};
   o2::framework::Configurable<float> maxNsigmaTpcPi{"maxNsigmaTpcPi", -1., "maximum pion NSigma in TPC for single tracks to be paired with D mesons; set negative to reject"};
   o2::framework::Configurable<float> maxNsigmaTpcKa{"maxNsigmaTpcKa", -1., "maximum kaon NSigma in TPC for single tracks to be paired with D mesons; set negative to reject"};
   o2::framework::Configurable<float> maxNsigmaTpcPr{"maxNsigmaTpcPr", 3., "maximum proton NSigma in TPC for single tracks to be paired with D mesons; set negative to reject"};
+  o2::framework::Configurable<float> maxNsigmaTofPi{"maxNsigmaTofPi", -1., "maximum pion NSigma in TOF for single tracks to be paired with D mesons; set negative to reject"};
+  o2::framework::Configurable<float> maxNsigmaTofKa{"maxNsigmaTofKa", -1., "maximum kaon NSigma in TOF for single tracks to be paired with D mesons; set negative to reject"};
+  o2::framework::Configurable<float> maxNsigmaTofPr{"maxNsigmaTofPr", -1., "maximum proton NSigma in TOF for single tracks to be paired with D mesons; set negative to reject"};
 };
 
 struct HfResoConfigQaPlots : o2::framework::ConfigurableGroup {
@@ -221,7 +224,7 @@ template <bool DoMc, DMesonType DType>
 void addHistograms(o2::framework::HistogramRegistry& registry)
 {
   constexpr uint8_t NumBinsEvents = EventType::NEventType;
-  std::string labels[NumBinsEvents];
+  std::array<std::string, NumBinsEvents> labels;
   labels[EventType::Processed] = "processed";
   labels[EventType::NoDV0Selected] = "without DV0 pairs";
   labels[EventType::DV0Selected] = "with DV0 pairs";
@@ -249,7 +252,7 @@ void addHistograms(o2::framework::HistogramRegistry& registry)
   registry.add("hMassVsPtK0s", "K0^{s} candidates;#it{p}_{T} (GeV/#it{c});inv. mass (#pi^{#plus}#pi^{#minus}) (GeV/#it{c}^{2});entries", {o2::framework::HistType::kTH2D, {axisPt, axisMassKzero}});
   registry.add("hMassVsPtLambda", "Lambda candidates;#it{p}_{T} (GeV/#it{c});inv. mass (p #pi^{#minus}) (GeV/#it{c}^{2});entries", {o2::framework::HistType::kTH2D, {axisPt, axisMassLambda}});
   registry.add("hAP", "Aremnteros-Podolanski plot for V0 candidates;#it{#alpha};#it{q}_{T} (GeV/#it{c});entries", {o2::framework::HistType::kTH2D, {axisAlpha, axisQt}});
-  registry.add("hRadius", "Radius of V0 candidates;#it{R} (cm);entries", {o2::framework::HistType::kTH1D, {axisRadius}});
+  registry.add("hV0Radius", "Radius of V0 candidates;#it{R} (cm);entries", {o2::framework::HistType::kTH1D, {axisRadius}});
   registry.add("hdEdxVsP", "Tracks;#it{p} (GeV/#it{c});d#it{E}/d#it{x};entries", {o2::framework::HistType::kTH2D, {axisP, axisDeDx}});
 
   if constexpr (DType == DMesonType::D0) {
@@ -537,7 +540,7 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
     return false;
   }
 
-  std::array<float, 2> dcaInfo;
+  std::array<float, 2> dcaInfo{};
   auto trackParPos = getTrackParCov(trackPos);
   if (o2::pwgem::photonmeson::isTPConlyTrack(trackPos) && !vDriftMgr->moveTPCTrack<BCs, Colls>(collision, trackPos, trackParPos)) {
     LOGP(error, "failed correction for positive tpc track");
@@ -563,7 +566,7 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
     return false;
   }
 
-  float gammaVtx[3] = {0.f, 0.f, 0.f};
+  std::array<float, 3> gammaVtx = {0.f, 0.f, 0.f};
   Vtx_recalculationParCov(o2::base::Propagator::Instance(), trackParPropPos, trackParPropNeg, gammaVtx, matCorr);
   float radiusXy = std::hypot(gammaVtx[0], gammaVtx[1]);
   const float maxX{83.1f};    // max X for track IU
@@ -580,17 +583,17 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   KFPTrack kfpTrackNeg = createKFPTrackFromTrackParCov(trackParPropNeg, trackNeg.sign(), trackNeg.tpcNClsFound(), trackNeg.tpcChi2NCl());
   KFParticle kfPartPos(kfpTrackPos, kPositron);
   KFParticle kfPartNeg(kfpTrackNeg, kElectron);
-  const KFParticle* gammaDaughters[2] = {&kfPartPos, &kfPartNeg};
+  std::array<const KFParticle*, 2> gammaDaughters = {&kfPartPos, &kfPartNeg};
 
   KFParticle gamma;
   gamma.SetConstructMethod(2);
-  gamma.Construct(gammaDaughters, 2);
+  gamma.Construct(gammaDaughters.data(), 2);
   KFPVertex kfpVertex = createKFPVertexFromCollision(collision);
   KFParticle KFPV(kfpVertex);
 
   // Transport the gamma to the recalculated decay vertex
   KFParticle gammaDecayVtx = gamma; // with respect to (0,0,0)
-  gammaDecayVtx.TransportToPoint(gammaVtx);
+  gammaDecayVtx.TransportToPoint(gammaVtx.data());
   v0.cosPA = cpaFromKF(gammaDecayVtx, KFPV);
   if (v0.cosPA < cfgGammaCuts.cosPa.value) {
     return false;
@@ -609,7 +612,7 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   }
 
   const float minRadTpcOnly{16.f};
-  if ((!trackNeg.hasITS() && !trackNeg.hasITS()) && v0.radius < minRadTpcOnly) { // TPConly tracks can detect conversion points larger than minRadTpcOnly.
+  if ((!trackNeg.hasITS() && !trackPos.hasITS()) && v0.radius < minRadTpcOnly) { // TPConly tracks can detect conversion points larger than minRadTpcOnly.
     return false;
   }
 
@@ -629,10 +632,10 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
     return false;
   }
 
-  KFParticle kfPartDecayVtxPos = kfPartPos;     // Don't set Primary Vertex
-  KFParticle kfPartDecayVtxNeg = kfPartNeg;     // Don't set Primary Vertex
-  kfPartDecayVtxPos.TransportToPoint(gammaVtx); // Don't set Primary Vertex
-  kfPartDecayVtxNeg.TransportToPoint(gammaVtx); // Don't set Primary Vertex
+  KFParticle kfPartDecayVtxPos = kfPartPos;            // Don't set Primary Vertex
+  KFParticle kfPartDecayVtxNeg = kfPartNeg;            // Don't set Primary Vertex
+  kfPartDecayVtxPos.TransportToPoint(gammaVtx.data()); // Don't set Primary Vertex
+  kfPartDecayVtxNeg.TransportToPoint(gammaVtx.data()); // Don't set Primary Vertex
   v0.dcaDau = kfPartDecayVtxPos.GetDistanceFromParticle(kfPartDecayVtxNeg);
   v0.momPos = RecoDecay::pVec(std::array{kfPartDecayVtxPos.GetPx(), kfPartDecayVtxPos.GetPy(), kfPartDecayVtxPos.GetPz()});
   v0.momNeg = RecoDecay::pVec(std::array{kfPartDecayVtxNeg.GetPx(), kfPartDecayVtxNeg.GetPy(), kfPartDecayVtxNeg.GetPz()});
@@ -727,9 +730,22 @@ bool isTrackSelected(const Tr& track, const std::array<int, 3>& dDaughtersIds, c
   if (!track.hasTPC()) {
     return false;
   }
-  bool const isPion = std::abs(track.tpcNSigmaPi()) < cfgSingleTrackCuts.maxNsigmaTpcPi.value;
-  bool const isKaon = std::abs(track.tpcNSigmaKa()) < cfgSingleTrackCuts.maxNsigmaTpcKa.value;
-  bool const isProton = std::abs(track.tpcNSigmaPr()) < cfgSingleTrackCuts.maxNsigmaTpcPr.value;
+  // --- TPC PID ---
+  bool isPionTPC = std::abs(track.tpcNSigmaPi()) < cfgSingleTrackCuts.maxNsigmaTpcPi.value;
+  bool isKaonTPC = std::abs(track.tpcNSigmaKa()) < cfgSingleTrackCuts.maxNsigmaTpcKa.value;
+  bool isProtonTPC = std::abs(track.tpcNSigmaPr()) < cfgSingleTrackCuts.maxNsigmaTpcPr.value;
+
+  // --- TOF PID ---
+  bool hasTOF = track.hasTOF();
+  bool isPionTOF = hasTOF ? std::abs(track.tofNSigmaPi()) < cfgSingleTrackCuts.maxNsigmaTofPi.value : false;
+  bool isKaonTOF = hasTOF ? std::abs(track.tofNSigmaKa()) < cfgSingleTrackCuts.maxNsigmaTofKa.value : false;
+  bool isProtonTOF = hasTOF ? std::abs(track.tofNSigmaPr()) < cfgSingleTrackCuts.maxNsigmaTofPr.value : false;
+
+  // --- Combined logic ---
+  bool isPion = isPionTPC && (!cfgSingleTrackCuts.forceTOF.value || isPionTOF);
+  bool isKaon = isKaonTPC && (!cfgSingleTrackCuts.forceTOF.value || isKaonTOF);
+  bool isProton = isProtonTPC && (!cfgSingleTrackCuts.forceTOF.value || isProtonTOF);
+
   return (isPion || isKaon || isProton); // we keep the track if is it compatible with at least one of the PID hypotheses selected
 }
 
@@ -1995,7 +2011,6 @@ void runMcGen(McParticles const& mcParticles,
     }
   }
 }
-} // namespace hf_charm_reso
-} // namespace o2::analysis
+} // namespace o2::analysis::hf_charm_reso
 
 #endif // PWGHF_D2H_CORE_DATACREATIONCHARMRESO_H_

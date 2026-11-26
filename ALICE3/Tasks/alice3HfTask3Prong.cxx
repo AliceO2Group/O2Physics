@@ -14,16 +14,11 @@
 /// \author Marcello Di Costanzo <marcello.di.costanzo@cern.ch>, Polytechnic University of Turin and INFN Turin
 
 #include "ALICE3/DataModel/A3DecayFinderTables.h"
-#include "ALICE3/DataModel/OTFPIDTrk.h"
-#include "ALICE3/DataModel/OTFRICH.h"
-#include "ALICE3/DataModel/OTFTOF.h"
-#include "ALICE3/DataModel/RICH.h"
 #include "ALICE3/Utils/utilsHfAlice3.h"
 #include "ALICE3/Utils/utilsSelectionsAlice3.h"
 #include "Common/Core/RecoDecay.h"
 
 #include <CCDB/BasicCCDBManager.h>
-#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -33,12 +28,12 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
 #include <Framework/Logger.h>
-#include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
 #include <TH1.h>
+#include <TH2.h>
 #include <THnSparse.h>
-#include <TPDGCode.h>
+#include <TString.h>
 
 #include <array>
 #include <cmath>
@@ -63,7 +58,6 @@ struct Alice3HfTask3Prong {
   Configurable<std::string> ccdbPathGrp{"ccdbPathGrp", "GLO/GRP/GRP", "Path of the grp file (Run 2)"};
   Configurable<std::string> ccdbPathGrpMag{"ccdbPathGrpMag", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object (Run 3)"};
 
-  HfHelperAlice3 hfHelper;
   SliceCache cache;
   Service<o2::ccdb::BasicCCDBManager> ccdb;
 
@@ -124,7 +118,7 @@ struct Alice3HfTask3Prong {
       registry.add(("MC/gen/nonprompt/" + histoName + "GenNonPrompt").c_str(), ("MC particles (matched, non-prompt);" + xAxisTitle + ";" + yAxisTitle).c_str(), configSpec);
     };
 
-    auto vbins = (std::vector<double>)binsPt;
+    auto vbins = std::vector<double>(binsPt);
 
     /// Reconstructed Histograms
     addHistogramsRec("hMass", "inv. mass (p K #pi) (GeV/#it{c}^{2})", "", {HistType::kTH1F, {{600, 1.98, 2.58}}});
@@ -276,7 +270,7 @@ struct Alice3HfTask3Prong {
     for (const auto& candidate : candidates) {
       registry.fill(HIST("MC/rec/hCandidateCounter"), 1.);
       /// rapidity selection
-      if (yCandRecoMax >= 0. && std::abs(hfHelper.getCandY<CharmHad>(candidate)) > yCandRecoMax) {
+      if (yCandRecoMax >= 0. && std::abs(HfHelperAlice3::getCandY<CharmHad>(candidate)) > yCandRecoMax) {
         continue;
       }
       registry.fill(HIST("MC/rec/hCandidateCounter"), 2.);
@@ -316,7 +310,7 @@ struct Alice3HfTask3Prong {
 
         if (candidate.isSelMassHypo0()) {
           registry.fill(HIST("hSelectionStatus"), 0., pt);
-          double mass = hfHelper.getCandMass<CharmHad, false>(candidate);
+          double mass = HfHelperAlice3::getCandMass<CharmHad, false>(candidate);
           /// Fill histograms
           fillHistogramsRecSig<CharmHad, SignalClasses::Signal>(candidate, mass, false);
           if (originType == RecoDecay::OriginType::Prompt) {
@@ -339,7 +333,7 @@ struct Alice3HfTask3Prong {
         if (fillSwapMassHypo) {
           if (candidate.isSelMassHypo1()) {
             registry.fill(HIST("hSelectionStatus"), 1., pt);
-            double mass = hfHelper.getCandMass<CharmHad, true>(candidate);
+            double mass = HfHelperAlice3::getCandMass<CharmHad, true>(candidate);
             /// Fill histograms
             fillHistogramsRecSig<CharmHad, SignalClasses::Signal>(candidate, mass, true);
             if (originType == RecoDecay::OriginType::Prompt) {
@@ -362,12 +356,12 @@ struct Alice3HfTask3Prong {
         }
       } else { // Background
         if (candidate.isSelMassHypo0()) {
-          double mass = hfHelper.getCandMass<CharmHad, false>(candidate);
+          double mass = HfHelperAlice3::getCandMass<CharmHad, false>(candidate);
           fillHistogramsRecSig<CharmHad, SignalClasses::Bkg>(candidate, mass, false);
         }
         if (fillSwapMassHypo) {
           if (candidate.isSelMassHypo1()) {
-            double mass = hfHelper.getCandMass<CharmHad, true>(candidate);
+            double mass = HfHelperAlice3::getCandMass<CharmHad, true>(candidate);
             fillHistogramsRecSig<CharmHad, SignalClasses::Bkg>(candidate, mass, true);
           }
         }
@@ -390,10 +384,10 @@ struct Alice3HfTask3Prong {
     static constexpr auto histoSuffix = HIST("Gen") + HIST(SignalSuffixes[SignalType]);
     registry.fill(histoPrefix + HIST("hPt") + histoSuffix, particle.pt());
     registry.fill(histoPrefix + HIST("hEta") + histoSuffix, particle.eta());
-    registry.fill(histoPrefix + HIST("hY") + histoSuffix, hfHelper.getCandY<CharmHad>(particle));
+    registry.fill(histoPrefix + HIST("hY") + histoSuffix, HfHelperAlice3::getCandY<CharmHad>(particle));
     registry.fill(histoPrefix + HIST("hPhi") + histoSuffix, particle.phi());
     registry.fill(histoPrefix + HIST("hEtaVsPt") + histoSuffix, particle.eta(), particle.pt());
-    registry.fill(histoPrefix + HIST("hYVsPt") + histoSuffix, hfHelper.getCandY<CharmHad>(particle), particle.pt());
+    registry.fill(histoPrefix + HIST("hYVsPt") + histoSuffix, HfHelperAlice3::getCandY<CharmHad>(particle), particle.pt());
     registry.fill(histoPrefix + HIST("hPhiVsPt") + histoSuffix, particle.phi(), particle.pt());
     if (particle.has_daughters()) {
       const auto firstDauIdx = particle.daughtersIds().front();
@@ -429,7 +423,7 @@ struct Alice3HfTask3Prong {
     // MC gen.
     for (const auto& particle : mcParticles) {
       if (std::abs(particle.flagMcGen()) == selectedPdg) {
-        double yGen = hfHelper.getCandY<CharmHad>(particle);
+        double yGen = HfHelperAlice3::getCandY<CharmHad>(particle);
         if (yCandGenMax >= 0. && std::abs(yGen) > yCandGenMax) {
           continue;
         }
