@@ -55,6 +55,7 @@ DECLARE_SOA_INDEX_COLUMN(ForwardDerivedCollision, forwardDerivedCollision);
 DECLARE_SOA_COLUMN(Pt, pt, float);
 DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
+DECLARE_SOA_COLUMN(DcaXY, dcaXY, float);
 DECLARE_SOA_COLUMN(DcaZ, dcaZ, float);
 DECLARE_SOA_COLUMN(TPCNClsFound, tpcNClsFound, uint8_t);
 DECLARE_SOA_COLUMN(TPCNClsCrossedRows, tpcNClsCrossedRows, uint8_t);
@@ -67,6 +68,7 @@ DECLARE_SOA_TABLE(ForwardDerivedCentralTracks, "AOD", "FWDCENTRALTRK",
                   fwdcorrderivedcentraltrk::Pt,
                   fwdcorrderivedcentraltrk::Eta,
                   fwdcorrderivedcentraltrk::Phi,
+                  fwdcorrderivedcentraltrk::DcaXY,
                   fwdcorrderivedcentraltrk::DcaZ,
                   fwdcorrderivedcentraltrk::TPCNClsFound,
                   fwdcorrderivedcentraltrk::TPCNClsCrossedRows,
@@ -88,7 +90,6 @@ DECLARE_SOA_COLUMN(IsCA, isCA, bool);
 DECLARE_SOA_COLUMN(DcaXY, dcaXY, float); //! bestDCAXY from the collision-association (BestCollisionsFwd3d)
 DECLARE_SOA_COLUMN(DcaZ, dcaZ, float);   //! bestDCAZ from the collision-association (BestCollisionsFwd3d)
 DECLARE_SOA_COLUMN(AmbDegree, ambDegree, int);
-DECLARE_SOA_COLUMN(IsAmbiguous, isAmbiguous, bool); //! precomputed ambDegree() > 1, see isAmbiguousMftTrack()
 } // namespace fwdcorrderivedmfttrk
 
 DECLARE_SOA_TABLE(ForwardDerivedMftTracks, "AOD", "FWDMFTTRK",
@@ -102,8 +103,7 @@ DECLARE_SOA_TABLE(ForwardDerivedMftTracks, "AOD", "FWDMFTTRK",
                   fwdcorrderivedmfttrk::IsCA,
                   fwdcorrderivedmfttrk::DcaXY,
                   fwdcorrderivedmfttrk::DcaZ,
-                  fwdcorrderivedmfttrk::AmbDegree,
-                  fwdcorrderivedmfttrk::IsAmbiguous);
+                  fwdcorrderivedmfttrk::AmbDegree);
 using ForwardDerivedMftTrack = ForwardDerivedMftTracks::iterator;
 
 // =========================================================

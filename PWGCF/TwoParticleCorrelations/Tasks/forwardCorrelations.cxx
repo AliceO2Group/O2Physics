@@ -157,7 +157,6 @@ struct ForwardCorrelations {
     Configurable<bool> isApplyIndexOrdering{"isApplyIndexOrdering", false, "apply track1.index() <= track2.index() cut"};
     Configurable<bool> isApplyPtOrderingSameEvent{"isApplyPtOrderingSameEvent", false, "apply track1.pt() <= track2.pt() cut"};
     Configurable<bool> isApplyPtOrderingMixedEvent{"isApplyPtOrderingMixedEvent", false, "apply track1.pt() <= track2.pt() cut"};
-    Configurable<bool> isApplySameTrackCut{"isApplySameTrackCut", false, "apply track1 == track2 cut"};
   } configCentral;
 
   struct : ConfigurableGroup {
@@ -402,6 +401,7 @@ struct ForwardCorrelations {
   // Note: tracks are already restricted to the eta/pt/global-track window by the Filters applied
   // in forwardCorrelationsProducer.cxx at write time, so (unlike isAcceptedCentralTrack) no extra
   // cut is re-applied here -- same behaviour as the eta/pt-only check in taskFlow.cxx's version.
+  // TO BE MODIFIED, WE DONT PUT ETA/PT CUTS BEFORE THIS
   template <typename TTracks>
   float getCorrectedMultiplicity(TTracks const& tracks)
   {
@@ -675,13 +675,10 @@ struct ForwardCorrelations {
     return true;
   }
 
-  // The ambDegree/isAmbiguous flag is already computed by forwardCorrelationsProducer.cxx; this
-  // just reads it back, fills the QA histogram, and (if cutAmbiguousMftTracks is set) tells the
-  // caller to reject the track.
   template <typename TTrack>
   bool isAmbiguousMftTrack(TTrack const& mftTrack, bool fillHistograms)
   {
-    if (mftTrack.isAmbiguous()) {
+    if (mftTrack.ambDegree() > 1) {
       if (fillHistograms && !configTask.removeQAForSystematics) {
         registry.fill(HIST("Mft/hAmbiguityOfMftTracks"), MftTrackAmbiguityStep::AmbiguousTracks);
       }
@@ -697,119 +694,24 @@ struct ForwardCorrelations {
   //      Correlation functions
   // =========================
 
-  // Handles the TPC-MFT case.
+  // Single function covering all five trigger/associated combinations: TPC-MFT, TPC-FT0A,
+  // TPC-FT0C, MFT-FT0A and FT0A-FT0C. The trigger side is central tracks, MFT tracks, or (only
+  // for FT0A-FT0C) FT0A pseudo-tracks itself; the associated side is MFT tracks (TPC-MFT only) or
+  // an FT0 pseudo-track table (every other case). Every distinction between the two sides is
+  // resolved at compile time via if constexpr on the actual table types, so there is no runtime
+  // branching cost from merging what used to be two separate functions.
   template <typename TTarget, typename TTracksTrig, typename TTracksAssoc>
   void fillCorrelations(TTarget target, CorrelationContainer::CFStep step,
                         TTracksTrig const& tracksTrigger, TTracksAssoc const& tracksAssoc,
                         float multiplicity, float posZ, bool isSameEvent, float centralityWeight)
   {
-    auto triggerWeight = 1.0f;
-    auto associatedWeight = 1.0f;
-    auto loopCounter = 0;
-    int sampleIndex = static_cast<int>(gRandom->Uniform(0, configTask.nSamples));
-
-    for (auto const& track1 : tracksTrigger) {
-      loopCounter++;
-
-      if (!isAcceptedCentralTrack(track1)) {
-        continue;
-      }
-
-      float const eta1 = track1.eta();
-      float const pt1 = track1.pt();
-      float const phi1 = track1.phi();
-
-      if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionTpc(triggerWeight, pt1, eta1, posZ)) {
-        continue;
-      }
-
-      target->getTriggerHist()->Fill(step, pt1, multiplicity, posZ, centralityWeight * triggerWeight);
-      if (configTask.doEtaDependentFlow) {
-        registry.fill(HIST(WhatTrigHist[TpcMft]), sampleIndex, posZ, eta1, centralityWeight * triggerWeight);
-      } else if (configTask.doVariationContainers) {
-        registry.fill(HIST(WhatTrigHist[TpcMft]), sampleIndex, posZ, pt1, centralityWeight * triggerWeight);
-      }
-
-      if (isSameEvent && (step == CorrelationContainer::kCFStepReconstructed) && !configTask.removeQAForSystematics) {
-        fillTriggerQa<TpcMft>(multiplicity, eta1, phi1, pt1);
-      }
-
-      for (auto const& track2 : tracksAssoc) {
-
-        if (isSameEvent && loopCounter == 1) {
-          if (!configTask.removeQAForSystematics) {
-            registry.fill(HIST("Mft/hMftTracksSelection"), MftTrackSelectionStep::NoSelection);
-          }
-          if (!isAcceptedMftTrack(track2, true)) {
-            continue;
-          }
-        } else {
-          if (!isAcceptedMftTrack(track2, false)) {
-            continue;
-          }
-        }
-
-        if (isAmbiguousMftTrack(track2, (isSameEvent && loopCounter == 1)) && configMft.cutAmbiguousMftTracks) {
-          continue;
-        }
-
-        if (configCentral.isApplySameTrackCut && (track1.globalIndex() == track2.globalIndex())) {
-          continue;
-        }
-        if (configCentral.isApplyPtOrderingSameEvent && isSameEvent && (track1.pt() <= track2.pt())) {
-          continue;
-        }
-        if (configCentral.isApplyPtOrderingMixedEvent && !isSameEvent && (track1.pt() <= track2.pt())) {
-          continue;
-        }
-        if (configCentral.isApplyIndexOrdering && (track1.index() <= track2.index())) {
-          continue;
-        }
-
-        float const eta2 = track2.eta();
-        float const pt2 = track2.pt();
-        float phi2 = track2.phi();
-        o2::math_utils::bringTo02Pi(phi2);
-
-        if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionMft(associatedWeight, pt2, eta2, posZ)) {
-          continue;
-        }
-
-        float deltaPhi = RecoDecay::constrainAngle(phi1 - phi2, -PIHalf);
-
-        if (!configTask.doEtaDependentFlow && !configTask.doVariationContainers) {
-          target->getPairHist()->Fill(step, eta1 - eta2, pt2, pt1, multiplicity, deltaPhi, posZ,
-                                      centralityWeight * triggerWeight * associatedWeight);
-        } else if (configTask.doEtaDependentFlow) {
-          target->getPairHist()->Fill(step, sampleIndex, posZ, eta2, eta1, deltaPhi, eta1 - eta2,
-                                      centralityWeight * triggerWeight * associatedWeight);
-        } else {
-          target->getPairHist()->Fill(step, sampleIndex, posZ, pt1, multiplicity, deltaPhi, eta1 - eta2,
-                                      centralityWeight * triggerWeight * associatedWeight);
-        }
-
-        if (isSameEvent && (loopCounter == 1) && (step == CorrelationContainer::kCFStepReconstructed) && !configTask.removeQAForSystematics) {
-          fillAssociatedQa<TpcMft>(multiplicity, eta2, phi2);
-        }
-      } // end of loop over associated tracks
-    } // end of loop over trigger tracks
-  }
-
-  // Handles TPC-FT0A, TPC-FT0C, MFT-FT0A and FT0A-FT0C: the associated side is always an FT0
-  // pseudo-track table, and the trigger side may be central tracks, MFT tracks, or (for the
-  // FT0A-FT0C case) FT0A pseudo-tracks itself -- all three look like a plain "track" table in the
-  // derived data model, which is what lets a single function cover all four cases.
-  template <typename TTarget, typename TTracksTrig, typename TTracksAssoc>
-  void fillCorrelationsFIT(TTarget target, CorrelationContainer::CFStep step,
-                           TTracksTrig const& tracksTrigger, TTracksAssoc const& tracksAssoc,
-                           float multiplicity, float posZ, bool isSameEvent, float centralityWeight)
-  {
     constexpr bool TriggerIsMft = std::is_same_v<TTracksTrig, aod::ForwardDerivedMftTracks>;
     constexpr bool TriggerIsFt0 = std::is_same_v<TTracksTrig, aod::ForwardDerivedFt0aPseudoTracks>;
+    constexpr bool AssocIsMft = std::is_same_v<TTracksAssoc, aod::ForwardDerivedMftTracks>;
     constexpr bool AssocIsFt0a = std::is_same_v<TTracksAssoc, aod::ForwardDerivedFt0aPseudoTracks>;
     constexpr int assocFitType = AssocIsFt0a ? isFT0A : isFT0C;
 
-    constexpr CorrelationCase Case = TriggerIsFt0 ? Ft0aFt0c : (TriggerIsMft ? MftFt0a : (AssocIsFt0a ? TpcFt0a : TpcFt0c));
+    constexpr CorrelationCase Case = AssocIsMft ? TpcMft : (TriggerIsFt0 ? Ft0aFt0c : (TriggerIsMft ? MftFt0a : (AssocIsFt0a ? TpcFt0a : TpcFt0c)));
 
     auto triggerWeight = 1.0f;
     auto associatedWeight = 1.0f;
@@ -871,17 +773,61 @@ struct ForwardCorrelations {
       }
 
       for (auto const& track2 : tracksAssoc) {
+
+        if constexpr (AssocIsMft) {
+          if (isSameEvent && loopCounter == 1) {
+            if (!configTask.removeQAForSystematics) {
+              registry.fill(HIST("Mft/hMftTracksSelection"), MftTrackSelectionStep::NoSelection);
+            }
+            if (!isAcceptedMftTrack(track2, true)) {
+              continue;
+            }
+          } else {
+            if (!isAcceptedMftTrack(track2, false)) {
+              continue;
+            }
+          }
+
+          if (isAmbiguousMftTrack(track2, (isSameEvent && loopCounter == 1)) && configMft.cutAmbiguousMftTracks) {
+            continue;
+          }
+
+          if (configCentral.isApplyPtOrderingSameEvent && isSameEvent && (track1.pt() <= track2.pt())) {
+            continue;
+          }
+          if (configCentral.isApplyPtOrderingMixedEvent && !isSameEvent && (track1.pt() <= track2.pt())) {
+            continue;
+          }
+          if (configCentral.isApplyIndexOrdering && (track1.index() <= track2.index())) {
+            continue;
+          }
+        }
+
         float const eta2 = track2.eta();
-        float const phi2 = track2.phi();
-        associatedWeight = track2.amplitudeCorrected();
+        float pt2 = 0.f;
+        float phi2 = track2.phi();
+
+        if constexpr (AssocIsMft) {
+          pt2 = track2.pt();
+          o2::math_utils::bringTo02Pi(phi2);
+          if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionMft(associatedWeight, pt2, eta2, posZ)) {
+            continue;
+          }
+        } else {
+          pt2 = 0.5f; // dummy "pt" placeholder, consistent with the FT0 trigger convention above
+          associatedWeight = track2.amplitudeCorrected();
+        }
 
         float deltaPhi = RecoDecay::constrainAngle(phi1 - phi2, -PIHalf);
 
         if (!configTask.doEtaDependentFlow && !configTask.doVariationContainers) {
-          target->getPairHist()->Fill(step, eta1 - eta2, 0.5, pt1, multiplicity, deltaPhi, posZ,
+          target->getPairHist()->Fill(step, eta1 - eta2, pt2, pt1, multiplicity, deltaPhi, posZ,
                                       centralityWeight * triggerWeight * associatedWeight);
         } else if (configTask.doEtaDependentFlow) {
-          if (!configFit.discriminateInnerOrOuter) {
+          if constexpr (AssocIsMft) {
+            target->getPairHist()->Fill(step, sampleIndex, posZ, eta2, eta1, deltaPhi, eta1 - eta2,
+                                        centralityWeight * triggerWeight * associatedWeight);
+          } else if (!configFit.discriminateInnerOrOuter) {
             target->getPairHist()->Fill(step, sampleIndex, posZ, eta2, eta1, deltaPhi, eta1 - eta2,
                                         centralityWeight * triggerWeight * associatedWeight);
           } else {
@@ -906,8 +852,8 @@ struct ForwardCorrelations {
         if (isSameEvent && (loopCounter == 1) && (step == CorrelationContainer::kCFStepReconstructed) && !configTask.removeQAForSystematics) {
           fillAssociatedQa<Case>(multiplicity, eta2, phi2);
         }
-      } // end of loop over associated FT0 pseudo-tracks
-    } // end of loop over trigger
+      } // end of loop over associated tracks
+    } // end of loop over trigger tracks
   }
 
   // =========================
@@ -954,11 +900,7 @@ struct ForwardCorrelations {
       auto slicedAssociatedTracks = tracksAssoc.sliceBy(presliceAssoc, collision2.globalIndex());
 
       corrContainer->fillEvent(multiplicity, step);
-      if constexpr (std::is_same_v<TTracksAssoc, aod::ForwardDerivedMftTracks>) {
-        fillCorrelations(corrContainer, step, slicedTriggerTracks, slicedAssociatedTracks, multiplicity, collision1.posZ(), false, centralityWeight);
-      } else {
-        fillCorrelationsFIT(corrContainer, step, slicedTriggerTracks, slicedAssociatedTracks, multiplicity, collision1.posZ(), false, centralityWeight);
-      }
+      fillCorrelations(corrContainer, step, slicedTriggerTracks, slicedAssociatedTracks, multiplicity, collision1.posZ(), false, centralityWeight);
     }
   }
 
@@ -1003,7 +945,7 @@ struct ForwardCorrelations {
     }
 
     sameEventTpcFt0a->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
-    fillCorrelationsFIT(sameEventTpcFt0a, CorrelationContainer::kCFStepReconstructed, tracks, ft0aTracks, multiplicity, collision.posZ(), true, centralityWeight);
+    fillCorrelations(sameEventTpcFt0a, CorrelationContainer::kCFStepReconstructed, tracks, ft0aTracks, multiplicity, collision.posZ(), true, centralityWeight);
   }
   PROCESS_SWITCH(ForwardCorrelations, processSameTpcFt0aChCh, "Process same-event correlations for TPC-FT0A h-h case", false);
 
@@ -1022,7 +964,7 @@ struct ForwardCorrelations {
     }
 
     sameEventTpcFt0c->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
-    fillCorrelationsFIT(sameEventTpcFt0c, CorrelationContainer::kCFStepReconstructed, tracks, ft0cTracks, multiplicity, collision.posZ(), true, centralityWeight);
+    fillCorrelations(sameEventTpcFt0c, CorrelationContainer::kCFStepReconstructed, tracks, ft0cTracks, multiplicity, collision.posZ(), true, centralityWeight);
   }
   PROCESS_SWITCH(ForwardCorrelations, processSameTpcFt0cChCh, "Process same-event correlations for TPC-FT0C h-h case", false);
 
@@ -1042,7 +984,7 @@ struct ForwardCorrelations {
     }
 
     sameEventMftFt0a->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
-    fillCorrelationsFIT(sameEventMftFt0a, CorrelationContainer::kCFStepReconstructed, mftTracks, ft0aTracks, multiplicity, collision.posZ(), true, centralityWeight);
+    fillCorrelations(sameEventMftFt0a, CorrelationContainer::kCFStepReconstructed, mftTracks, ft0aTracks, multiplicity, collision.posZ(), true, centralityWeight);
   }
   PROCESS_SWITCH(ForwardCorrelations, processSameMftFt0aChCh, "Process same-event correlations for MFT-FT0A h-h case", false);
 
@@ -1062,7 +1004,7 @@ struct ForwardCorrelations {
     }
 
     sameEventFt0aFt0c->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
-    fillCorrelationsFIT(sameEventFt0aFt0c, CorrelationContainer::kCFStepReconstructed, ft0aTracks, ft0cTracks, multiplicity, collision.posZ(), true, centralityWeight);
+    fillCorrelations(sameEventFt0aFt0c, CorrelationContainer::kCFStepReconstructed, ft0aTracks, ft0cTracks, multiplicity, collision.posZ(), true, centralityWeight);
   }
   PROCESS_SWITCH(ForwardCorrelations, processSameFt0aFt0c, "Process same-event correlations for FT0A-FT0C h-h case", false);
 

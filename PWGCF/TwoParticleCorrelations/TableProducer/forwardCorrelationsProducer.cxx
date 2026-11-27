@@ -162,16 +162,13 @@ struct ForwardCorrelationsProducer {
   using FilteredCollisionsWSelMult = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms>>;
   using FilteredTracksWDcaSel = soa::Filtered<soa::Join<aod::Tracks, aod::TracksDCA, aod::TrackSelection, aod::TracksExtra>>;
   using FilteredMftTracks = soa::Filtered<aod::MFTTracks>;
-  using ReassociatedMftTracks = soa::SmallGroups<aod::BestCollisionsFwd3d>;
+  using Reassociated3dMftTracks = soa::SmallGroups<aod::BestCollisionsFwd3d>;
 
   Filter collisionVtxZFilter = nabs(aod::collision::posZ) < configCollision.zVertexMax;
-  Filter trackFilter = (nabs(aod::track::eta) < configCentral.etaCentralTrackMax) &&
-                       (aod::track::pt > configCentral.ptCentralTrackMin) &&
-                       (aod::track::pt < configCentral.ptCentralTrackMax) &&
-                       requireGlobalTrackInFilter();
+  Filter trackFilter = requireGlobalTrackInFilter();
   Filter mftTrackEtaFilter = ((aod::fwdtrack::eta < configMft.etaMftTrackMaxFilter) && (aod::fwdtrack::eta > configMft.etaMftTrackMinFilter));
 
-  PresliceUnsorted<ReassociatedMftTracks> perColReassociatedMftTracks = o2::aod::fwdtrack::collisionId;
+  PresliceUnsorted<Reassociated3dMftTracks> perColReassociated3dMftTracks = o2::aod::fwdtrack::collisionId;
 
   void init(InitContext&)
   {
@@ -288,16 +285,6 @@ struct ForwardCorrelationsProducer {
     registry.fill(HIST("hCentralityWeighted"), centrality, weight);
     weightCent = weight;
     return true;
-  }
-
-  template <typename TTrack>
-  bool isAmbiguousMftTrack(TTrack const& reassociatedMftTrack, bool fillHistograms = false)
-  {
-    bool ambiguous = reassociatedMftTrack.ambDegree() > 1;
-    if (fillHistograms) {
-      registry.fill(HIST("hAmbiguityOfMftTracks"), ambiguous ? 1 : 0);
-    }
-    return ambiguous;
   }
 
   void loadEfficiencyCorrection(uint64_t timestamp)
@@ -433,6 +420,7 @@ struct ForwardCorrelationsProducer {
                         FilteredTracksWDcaSel const& tracks,
                         aod::BCsWithTimestamps const&)
   {
+    // we require sel8 as a filter (as we never use non-sel8 collisions)
     if (!isAcceptedCollision(collision)) {
       return;
     }
@@ -458,6 +446,7 @@ struct ForwardCorrelationsProducer {
                             FilteredTracksWDcaSel const& tracks,
                             aod::BCsWithTimestamps const&)
   {
+    // we require globalTrackInFilter as a filter (as we never use non-globalTrack)
     if (!isAcceptedCollision(collision)) {
       return;
     }
@@ -468,14 +457,14 @@ struct ForwardCorrelationsProducer {
 
     for (auto const& track : tracks) {
       forwardDerivedCentralTrack(it->second,
-                                 track.pt(), track.eta(), track.phi(), track.dcaZ(),
+                                 track.pt(), track.eta(), track.phi(), track.dcaXY(), track.dcaZ(),
                                  track.tpcNClsFound(), track.tpcNClsCrossedRows(), track.itsNCls());
     }
   }
   PROCESS_SWITCH(ForwardCorrelationsProducer, processCentralTracks, "Produce the forwardDerivedCentralTracks table", false);
 
   void processMftTracks(FilteredCollisionsWSelMult::iterator const& collision,
-                        ReassociatedMftTracks const& reassociatedMftTracks,
+                        Reassociated3dMftTracks const& reassociated3dMftTracks,
                         FilteredMftTracks const&,
                         aod::BCsWithTimestamps const&)
   {
@@ -487,17 +476,16 @@ struct ForwardCorrelationsProducer {
       return;
     }
 
-    registry.fill(HIST("hNMftTracks"), reassociatedMftTracks.size());
+    registry.fill(HIST("hNMftTracks"), reassociated3dMftTracks.size());
 
-    for (auto const& reassociatedMftTrack : reassociatedMftTracks) {
-      auto mftTrack = reassociatedMftTrack.template mfttrack_as<FilteredMftTracks>();
-      bool ambiguous = isAmbiguousMftTrack(reassociatedMftTrack, true);
+    for (auto const& reassociated3dMftTrack : reassociated3dMftTracks) {
+      auto mftTrack = reassociated3dMftTrack.template mfttrack_as<FilteredMftTracks>();
 
       forwardDerivedMftTrack(it->second,
                              mftTrack.pt(), mftTrack.eta(), mftTrack.phi(),
                              mftTrack.nClusters(), mftTrack.chi2(), mftTrack.isCA(),
-                             reassociatedMftTrack.bestDCAXY(), reassociatedMftTrack.bestDCAZ(),
-                             reassociatedMftTrack.ambDegree(), ambiguous);
+                             reassociated3dMftTrack.bestDCAXY(), reassociated3dMftTrack.bestDCAZ(),
+                             reassociated3dMftTrack.ambDegree());
     }
   }
   PROCESS_SWITCH(ForwardCorrelationsProducer, processMftTracks, "Produce the forwardDerivedMftTracks table", false);
