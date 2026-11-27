@@ -234,6 +234,27 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     LOGF(info, "  Chosen reconstruction info: ToXiPi(%d)/ ToOmegaPi(%d)/ ToOmegaKa(%d)", configs.createToXiPi.value, configs.createOmegaCToOmegaPi.value, configs.createOmegaCToOmegaK.value);
     LOGF(info, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 
+    // Histtograms for QA - Applied pre selections in lfBuilding
+    registry.add("PreSelectQA/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{200, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("PreSelectQA/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{200, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("PreSelectQA/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{200, 0.0, 10.0}, {200, -5.0, 5.0}}});
+
+    registry.add("PreSelectQA/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{200, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("PreSelectQA/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{200, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("PreSelectQA/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{200, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+
+    registry.add("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{200, 0.0, 10.0}, {200, 0.0, 200}}});
+    registry.add("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{200, 0.0, 10.0}, {200, 0.0, 200}}});
+    registry.add("PreSelectQA/h2BachPtTpcNClsCrossedRows", "Casc bachelor, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{200, 0.0, 10.0}, {200, 0.0, 200}}});
+
+    registry.add("PreSelectQA/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {{200, 0.0, 20.0}, {1000, 0.0, 100}}});
+    registry.add("PreSelectQA/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{200, 0.0, 20.0}, {200, -10.0, 10}}});
+    registry.add("PreSelectQA/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {{200, 0.0, 20.0}, {100, 0.9, 1.0}}});
+
+    registry.add("PreSelectQA/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {{200, 0.0, 20.0}, {1000, 0.0, 100}}});
+    registry.add("PreSelectQA/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{200, 0.0, 20.0}, {200, -10.0, 10}}});
+    registry.add("PreSelectQA/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {{200, 0.0, 20.0}, {100, 0.9, 1.0}}});
+
     // Add histogram to indicate which sv method was used
     registry.add("hVertexerType", "Use KF or DCAFitterN;Vertexer type;entries", {kTH1F, {{2, 0.0, 2.0}}});
     registry.get<TH1>(HIST("hVertexerType"))->GetXaxis()->SetBinLabel(1 + aod::hf_cand::VertexerType::DCAFitter, "DCAFitter");
@@ -418,6 +439,25 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     registry.fill(HIST("hCascPt"), RecoDecay::pt(straHelper.cascade.cascadeMomentum));
     if (configs.fillHistograms) {
       hCandCounter->Fill(CascReconstructed);
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtEta"), posTrack.pt(), posTrack.eta());
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtEta"), negTrack.pt(), negTrack.eta());  
+      registry.fill(HIST("PreSelectQA/h2BachPtEta"), bachTrack.pt(), bachTrack.eta());  
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtDcaXY"), posTrack.pt(), straHelper.cascade.positiveDCAxy);  
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtDcaXY"), negTrack.pt(), straHelper.cascade.negativeDCAxy);  
+      registry.fill(HIST("PreSelectQA/h2BachPtDcaXY"), bachTrack.pt(), straHelper.cascade.bachelorDCAxy);  
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows"), posTrack.pt(), posTrack.tpcNClsCrossedRows());  
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows"), negTrack.pt(), negTrack.tpcNClsCrossedRows());  
+      registry.fill(HIST("PreSelectQA/h2BachPtTpcNClsCrossedRows"), bachTrack.pt(), bachTrack.tpcNClsCrossedRows());  
+
+      registry.fill(HIST("PreSelectQA/h2V0PtRadius"), RecoDecay::pt(straHelper.cascade.v0Momentum), std::hypot(straHelper.cascade.v0Position[0], straHelper.cascade.v0Position[1])); 
+      registry.fill(HIST("PreSelectQA/h2V0PtDaughterDca"), RecoDecay::pt(straHelper.cascade.v0Momentum), straHelper.cascade.v0DaughterDCA); 
+      registry.fill(HIST("PreSelectQA/h2V0PtCosPA"), RecoDecay::pt(straHelper.cascade.v0Momentum), TMath::Cos(straHelper.v0.pointingAngle)); 
+
+      registry.fill(HIST("PreSelectQA/h2CascPtRadius"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), std::hypot(straHelper.cascade.cascadePosition[0], straHelper.cascade.cascadePosition[1])); 
+      registry.fill(HIST("PreSelectQA/h2CascPtDaughterDca"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), straHelper.cascade.cascadeDaughterDCA); 
+      registry.fill(HIST("PreSelectQA/h2CascPtCosPA"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), TMath::Cos(straHelper.cascade.pointingAngle)); 
     }
 
     //------------------------------Create cascade track------------------------------
@@ -584,7 +624,7 @@ struct HfCandidateCreatorXic0Omegac0Qa {
                                                 lfConfigs.kfDoDCAFitterPreMinimV0,
                                                 lfConfigs.kfDoDCAFitterPreMinimCasc)) {
       return;
-    }
+    } 
 
     //----------Create charm baryon as KF Particle object starting from V0----------
     // TODO: investigate if we can use the KFParticle object of cascade from straHelper instead of creating a new one here
@@ -659,6 +699,26 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     registry.fill(HIST("hCascPt"), RecoDecay::pt(kfCasc.GetPx(), kfCasc.GetPy()));
     if (configs.fillHistograms) {
       hCandCounter->Fill(CascReconstructed);
+    } else {
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtEta"), posTrack.pt(), posTrack.eta());
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtEta"), negTrack.pt(), negTrack.eta());  
+      registry.fill(HIST("PreSelectQA/h2BachPtEta"), bachTrack.pt(), bachTrack.eta());  
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtDcaXY"), posTrack.pt(), straHelper.cascade.positiveDCAxy);  
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtDcaXY"), negTrack.pt(), straHelper.cascade.negativeDCAxy);  
+      registry.fill(HIST("PreSelectQA/h2BachPtDcaXY"), bachTrack.pt(), straHelper.cascade.bachelorDCAxy);  
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows"), posTrack.pt(), posTrack.tpcNClsCrossedRows());  
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows"), negTrack.pt(), negTrack.tpcNClsCrossedRows());  
+      registry.fill(HIST("PreSelectQA/h2BachPtTpcNClsCrossedRows"), bachTrack.pt(), bachTrack.tpcNClsCrossedRows());  
+
+      registry.fill(HIST("PreSelectQA/h2V0PtRadius"), RecoDecay::pt(straHelper.cascade.v0Momentum), std::hypot(straHelper.cascade.v0Position[0], straHelper.cascade.v0Position[1])); 
+      registry.fill(HIST("PreSelectQA/h2V0PtDaughterDca"), RecoDecay::pt(straHelper.cascade.v0Momentum), straHelper.cascade.v0DaughterDCA); 
+      registry.fill(HIST("PreSelectQA/h2V0PtCosPA"), RecoDecay::pt(straHelper.cascade.v0Momentum), TMath::Cos(straHelper.v0.pointingAngle)); 
+
+      registry.fill(HIST("PreSelectQA/h2CascPtRadius"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), std::hypot(straHelper.cascade.cascadePosition[0], straHelper.cascade.cascadePosition[1])); 
+      registry.fill(HIST("PreSelectQA/h2CascPtDaughterDca"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), straHelper.cascade.cascadeDaughterDCA); 
+      registry.fill(HIST("PreSelectQA/h2CascPtCosPA"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), TMath::Cos(straHelper.cascade.pointingAngle)); 
     }
 
     //~~~~~~~Construct Charm Baryon with KF~~~~~~~
