@@ -533,13 +533,13 @@ struct HadronPhotonCorrelation {
     return result;
   }
 
-  static std::vector<double> getBinEdges(TH1 const* h1)
+  static std::vector<double> getBinEdges(TAxis const* axis)
   {
     std::vector<double> edges;
-    for (int iBin = 1; iBin <= h1->GetNbinsX(); iBin++) {
-      edges.push_back(h1->GetXaxis()->GetBinLowEdge(iBin));
+    for (int iBin = 1; iBin <= axis->GetNbins(); iBin++) {
+      edges.push_back(axis->GetBinLowEdge(iBin));
     }
-    edges.push_back(h1->GetXaxis()->GetXmax());
+    edges.push_back(axis->GetXmax());
     return edges;
   }
 
@@ -551,7 +551,7 @@ struct HadronPhotonCorrelation {
     if (config.applyTriggerPtCorrection.value) {
       h1PtCorrectionTrigger = ccdb->getForTimeStamp<TH1D>(config.pathCcdbAnalysis.value + "/correction/trigger", noLaterThanCcdb);
 
-      const AxisSpec axis{getBinEdges(h1PtCorrectionTrigger), "#it{p}_{T}"};
+      const AxisSpec axis{getBinEdges(h1PtCorrectionTrigger->GetXaxis()), "#it{p}_{T}"};
       histos.add("usedObjectsCcdb/h1_pt_correction_trigger_ccdb", "h1_pt_correction_trigger_ccdb", kTH1D, {axis}, true);
       for (int iBin = 0; iBin <= h1PtCorrectionTrigger->GetNbinsX() + 1; iBin++) {
         histos.get<TH1>(HIST("usedObjectsCcdb/h1_pt_correction_trigger_ccdb"))->SetBinContent(iBin, h1PtCorrectionTrigger->GetBinContent(iBin));
@@ -562,7 +562,7 @@ struct HadronPhotonCorrelation {
     if (config.applyScalingK0ShortPt.value) {
       h1PtScalingK0Short = ccdb->getForTimeStamp<TH1D>(config.pathCcdbAnalysis.value + "/scaling/K0Short", noLaterThanCcdb);
 
-      const AxisSpec axis{getBinEdges(h1PtScalingK0Short), "#it{p}_{T}"};
+      const AxisSpec axis{getBinEdges(h1PtScalingK0Short->GetXaxis()), "#it{p}_{T}"};
       histos.add("usedObjectsCcdb/h1_pt_scaling_K0Short_ccdb", "h1_pt_scaling_K0Short_ccdb", kTH1D, {axis}, true);
       for (int iBin = 0; iBin <= h1PtScalingK0Short->GetNbinsX() + 1; iBin++) {
         histos.get<TH1>(HIST("usedObjectsCcdb/h1_pt_scaling_K0Short_ccdb"))->SetBinContent(iBin, h1PtScalingK0Short->GetBinContent(iBin));
@@ -845,13 +845,10 @@ struct HadronPhotonCorrelation {
     if (daughters.size() != NDaughtersToGG) {
       return false;
     }
-    auto daughter = daughters.begin();
-    auto daughterEnd = daughters.end();
-    while (daughter != daughterEnd) {
-      if ((*daughter).pdgCode() != PDG_t::kGamma) {
+    for (auto const& daughter : daughters) {
+      if (daughter.pdgCode() != PDG_t::kGamma) {
         return false;
       }
-      daughter++;
     }
     return true;
   }
@@ -873,24 +870,21 @@ struct HadronPhotonCorrelation {
       return false;
     }
     auto const mothers = mcParticle.template mothers_as<aod::JetParticles>();
-    auto mother = mothers.begin();
-    auto motherEnd = mothers.end();
-    while (mother != motherEnd) {
+    for (auto const& mother : mothers) {
       // exclude pre-hadonisation
       int const statusPreHadronisationCut = 80;
-      if ((*mother).producedByGenerator() && std::abs((*mother).getGenStatusCode()) < statusPreHadronisationCut) {
+      if (mother.producedByGenerator() && std::abs(mother.getGenStatusCode()) < statusPreHadronisationCut) {
         return false;
       }
       // check valid associated particle
-      if ((*mother).pdgCode() == pdgCode || (*mother).pdgCode() == -pdgCode) {
-        if (std::abs((*mother).eta()) < config.absEtaMax.value && isDecayPrimary(*mother)) {
+      if (mother.pdgCode() == pdgCode || mother.pdgCode() == -pdgCode) {
+        if (std::abs(mother.eta()) < config.absEtaMax.value && isDecayPrimary(mother)) {
           return true;
         }
       }
-      if (checkForAssocDecay(*mother, assocType)) {
+      if (checkForAssocDecay(mother, assocType)) {
         return true;
       }
-      mother++;
     }
     return false;
   }
@@ -902,29 +896,26 @@ struct HadronPhotonCorrelation {
 
     for (AssocType const& assocType : {AssocType::Pi0Pcm, AssocType::EtaPcm}) {
       decaySelfTrigPlainMap[assocType] = [&]() {
-        auto trigger = triggersThisEvent.begin();
-        auto triggerEnd = triggersThisEvent.end();
         // false for no triggers
-        if (trigger == triggerEnd) {
+        if (triggersThisEvent.size() == 0) {
           return false;
         }
         // check every trigger for self trigger and return false if unrelated (event triggers independently)
-        while (trigger != triggerEnd) {
+        for (auto const& trigger : triggersThisEvent) {
           if constexpr (TruthLevelV == TruthLevel::TrueRecoEvRecoPtTrig) {
-            if (!isMcMatchedTrigger(*trigger)) {
+            if (!isMcMatchedTrigger(trigger)) {
               return false;
             }
-            if (!checkForAssocDecay((*trigger).template jetTrack_as<aod::JetTracksMCD>().mcParticle(), assocType)) {
+            if (!checkForAssocDecay(trigger.template jetTrack_as<aod::JetTracksMCD>().mcParticle(), assocType)) {
               return false;
             }
           } else if constexpr (TruthLevelV == TruthLevel::TrueRecoEv || TruthLevelV == TruthLevel::True) {
-            if (!checkForAssocDecay((*trigger).jetMcParticle(), assocType)) {
+            if (!checkForAssocDecay(trigger.jetMcParticle(), assocType)) {
               return false;
             }
           } else {
             static_assert(AlwaysFalseValue<TruthLevelV>, "truthLevel not found");
           }
-          trigger++;
         }
         return true;
       }();
@@ -943,16 +934,13 @@ struct HadronPhotonCorrelation {
       return false;
     }
     auto const daughters = mcParticle.template daughters_as<aod::JetParticles>();
-    auto daughter = daughters.begin();
-    auto daughterEnd = daughters.end();
-    while (daughter != daughterEnd) {
-      if ((*daughter).globalIndex() == triggerParticle.globalIndex()) {
+    for (auto const& daughter : daughters) {
+      if (daughter.globalIndex() == triggerParticle.globalIndex()) {
         return true;
       }
-      if (producesTrigger(*daughter, triggerParticle, visited)) {
+      if (producesTrigger(daughter, triggerParticle, visited)) {
         return true;
       }
-      daughter++;
     }
     return false;
   }
@@ -968,16 +956,13 @@ struct HadronPhotonCorrelation {
   bool checkDaughtersInAcceptance(auto const& mcParticle, std::pair<double, double> const etaRange, std::pair<double, double> const phiRange = {0, constants::math::TwoPI})
   {
     auto const& daughters = mcParticle.template daughters_as<aod::JetParticles>();
-    auto daughter = daughters.begin();
-    auto daughterEnd = daughters.end();
-    while (daughter != daughterEnd) {
-      if ((*daughter).eta() < etaRange.first || (*daughter).eta() > etaRange.second) {
+    for (auto const& daughter : daughters) {
+      if (daughter.eta() < etaRange.first || daughter.eta() > etaRange.second) {
         return false;
       }
-      if ((*daughter).phi() < phiRange.first || (*daughter).phi() > phiRange.second) {
+      if (daughter.phi() < phiRange.first || daughter.phi() > phiRange.second) {
         return false;
       }
-      daughter++;
     }
     return true;
   }

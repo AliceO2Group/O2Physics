@@ -275,21 +275,18 @@ struct HadronPhotonProducer {
       return std::nullopt;
     }
     auto const mothers = mcParticle.template mothers_as<aod::JetParticles>();
-    auto mother = mothers.begin();
-    auto motherEnd = mothers.end();
-    while (mother != motherEnd) {
+    for (auto const& mother : mothers) {
       // optional exclude pre-hadonisation
       int const statusPreHadronisationCut = 80;
-      if (!includePreHadronisation && (*mother).producedByGenerator() && std::abs((*mother).getGenStatusCode()) < statusPreHadronisationCut) {
+      if (!includePreHadronisation && mother.producedByGenerator() && std::abs(mother.getGenStatusCode()) < statusPreHadronisationCut) {
         return std::nullopt;
       }
-      if ((*mother).pdgCode() == pdgCode || (checkAntiParticle && (*mother).pdgCode() == -pdgCode)) {
-        return (*mother).pt();
+      if (mother.pdgCode() == pdgCode || (checkAntiParticle && mother.pdgCode() == -pdgCode)) {
+        return mother.pt();
       }
-      if (auto const ptMother = checkForMother(*mother, pdgCode, checkAntiParticle, includePreHadronisation)) {
+      if (auto const ptMother = checkForMother(mother, pdgCode, checkAntiParticle, includePreHadronisation)) {
         return ptMother;
       }
-      mother++;
     }
     return std::nullopt;
   }
