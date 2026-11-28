@@ -22,6 +22,7 @@
 #include "PWGHF/HFC/DataModel/CorrelationTables.h"
 #include "PWGHF/Utils/utilsAnalysis.h"
 
+#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
@@ -53,20 +54,20 @@ using namespace o2::framework::expressions;
 
 const int nBinsPtCorrelation = 8;
 
-const double binsPtCorrelationsDefault[nBinsPtCorrelation + 1] = {0., 2., 4., 6., 8., 12., 16., 24., 100.};
-const auto vecBinsPtCorrelationsDefault = std::vector<double>{binsPtCorrelationsDefault, binsPtCorrelationsDefault + nBinsPtCorrelation + 1};
+const std::array<double, nBinsPtCorrelation + 1> binsPtCorrelationsDefault = {0., 2., 4., 6., 8., 12., 16., 24., 100.};
+const auto vecBinsPtCorrelationsDefault = std::vector<double>{binsPtCorrelationsDefault.begin(), binsPtCorrelationsDefault.end()};
 
-const double signalRegionLefBoundDefault[nBinsPtCorrelation] = {0.144, 0.144, 0.144, 0.144, 0.144, 0.144, 0.144, 0.144};
-const auto vecSignalRegionLefBoundDefault = std::vector<double>{signalRegionLefBoundDefault, signalRegionLefBoundDefault + nBinsPtCorrelation};
+const std::array<double, nBinsPtCorrelation> signalRegionLefBoundDefault = {0.144, 0.144, 0.144, 0.144, 0.144, 0.144, 0.144, 0.144};
+const auto vecSignalRegionLefBoundDefault = std::vector<double>{signalRegionLefBoundDefault.begin(), signalRegionLefBoundDefault.end()};
 
-const double signalRegionRightBoundDefault[nBinsPtCorrelation] = {0.146, 0.146, 0.146, 0.146, 0.146, 0.146, 0.146, 0.146};
-const auto vecSignalRegionRightBoundDefault = std::vector<double>{signalRegionRightBoundDefault, signalRegionRightBoundDefault + nBinsPtCorrelation};
+const std::array<double, nBinsPtCorrelation> signalRegionRightBoundDefault = {0.146, 0.146, 0.146, 0.146, 0.146, 0.146, 0.146, 0.146};
+const auto vecSignalRegionRightBoundDefault = std::vector<double>{signalRegionRightBoundDefault.begin(), signalRegionRightBoundDefault.end()};
 
-const double sidebandRightInnerDefault[nBinsPtCorrelation] = {0.147, 0.147, 0.147, 0.147, 0.147, 0.147, 0.147, 0.147};
-const auto vecSidebandRightInnerDefault = std::vector<double>{sidebandRightInnerDefault, sidebandRightInnerDefault + nBinsPtCorrelation};
+const std::array<double, nBinsPtCorrelation> sidebandRightInnerDefault = {0.147, 0.147, 0.147, 0.147, 0.147, 0.147, 0.147, 0.147};
+const auto vecSidebandRightInnerDefault = std::vector<double>{sidebandRightInnerDefault.begin(), sidebandRightInnerDefault.end()};
 
-const double sidebandRightOuterDefault[nBinsPtCorrelation] = {0.154, 0.154, 0.154, 0.154, 0.154, 0.154, 0.154, 0.154};
-const auto vecSidebandRightOuterDefault = std::vector<double>{sidebandRightOuterDefault, sidebandRightOuterDefault + nBinsPtCorrelation};
+const std::array<double, nBinsPtCorrelation> sidebandRightOuterDefault = {0.154, 0.154, 0.154, 0.154, 0.154, 0.154, 0.154, 0.154};
+const auto vecSidebandRightOuterDefault = std::vector<double>{sidebandRightOuterDefault.begin(), sidebandRightOuterDefault.end()};
 
 // flaging a collision if D* meson is found.
 struct HfCorrelatorDstarHadronsCollisionSelector {
@@ -487,8 +488,8 @@ struct HfCorrelatorDstarHadrons {
   PROCESS_SWITCH(HfCorrelatorDstarHadrons, processMCRecSameEvent, "process only MC reconstructed same event data", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<HfCorrelatorDstarHadronsCollisionSelector>(cfgc),
-                      adaptAnalysisTask<HfCorrelatorDstarHadrons>(cfgc)};
+  return WorkflowSpec{adaptAnalysisTask<HfCorrelatorDstarHadronsCollisionSelector>(context),
+                      adaptAnalysisTask<HfCorrelatorDstarHadrons>(context)};
 }
