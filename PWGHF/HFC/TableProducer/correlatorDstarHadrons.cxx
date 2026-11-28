@@ -285,6 +285,8 @@ struct HfCorrelatorDstarHadrons {
             if (cand.originMcRec() == RecoDecay::OriginType::NonPrompt && (pdgBhadMother == 5101 || pdgBhadMother == 5103 || pdgBhadMother == 5201 || pdgBhadMother == 5203 || pdgBhadMother == 5301 || pdgBhadMother == 5303 || pdgBhadMother == 5401 || pdgBhadMother == 5403 || pdgBhadMother == 5503 || pdgBhadMother == 553 || pdgBhadMother == 555 || pdgBhadMother == 557)) { // o2-linter: disable=pdg/explicit-code, magic-number (constants not in the PDG header)
               continue;
             }
+          } else {
+            continue; // Skip candidates that are not successfully MC matched at Reconstruction Level
           }
         }
         auto gItriggerParticle = cand.globalIndex();
@@ -377,6 +379,22 @@ struct HfCorrelatorDstarHadrons {
           invMassD0Particle = triggerParticle.invMassD0Bar();
         }
 
+        if constexpr (isMC) {
+          // if MC matching is successful at Reconstruction Level
+          if (std::abs(triggerParticle.flagMcMatchRec()) == hf_decay::hf_cand_dstar::DecayChannelMain::DstarToPiKPi) {
+            int const pdgBhadMother = triggerParticle.pdgBhadMotherPart();
+            if (triggerParticle.originMcRec() == RecoDecay::OriginType::NonPrompt && (pdgBhadMother == 5101 || pdgBhadMother == 5103 || pdgBhadMother == 5201 || pdgBhadMother == 5203 || pdgBhadMother == 5301 || pdgBhadMother == 5303 || pdgBhadMother == 5401 || pdgBhadMother == 5403 || pdgBhadMother == 5503 || pdgBhadMother == 553 || pdgBhadMother == 555 || pdgBhadMother == 557)) { // o2-linter: disable=pdg/explicit-code, magic-number (constants not in the PDG header)
+              continue;
+            }
+          } else {
+            continue; // Skip pair that are not successfully MC matched at Reconstruction Level
+          }
+
+          rowsDstarHadronPairMcRec(triggerParticle.originMcRec(),
+                                   triggerParticle.pdgBhadMotherPart(),
+                                   triggerParticle.ptBhadMotherPart());
+        }
+
         // Fill Tables
         rowsDstarHadronPair(collision.globalIndex(),
                             gItriggerParticle,
@@ -391,11 +409,7 @@ struct HfCorrelatorDstarHadrons {
                             assocParticle.pt(),
                             timestamp,
                             binNumber);
-        if constexpr (isMC) {
-          rowsDstarHadronPairMcRec(triggerParticle.originMcRec(),
-                                   triggerParticle.pdgBhadMotherPart(),
-                                   triggerParticle.ptBhadMotherPart());
-        }
+
       } // D-H pair loop
     } // collision loop
 
