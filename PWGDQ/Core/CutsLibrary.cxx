@@ -4165,14 +4165,6 @@ AnalysisCompositeCut* o2::aod::dqcuts::getCompositeCut(const char* cutName)
     return cut;
   }
 
-  if (nameStr == "alice3DielectronPIDTOFOnly") {
-    cut->addCut(getAnalysisCut("alice3JpsiKine"));
-    cut->addCut(getAnalysisCut("alice3TrackQuality"));
-    cut->addCut(getAnalysisCut("alice3iTOFPIDEl"));
-    cut->addCut(getAnalysisCut("alice3oTOFPIDEl"));
-    return cut;
-  }
-
   if (nameStr == "alice3DielectronPIDTOFAcceptance") {
     cut->addCut(getAnalysisCut("alice3JpsiKineTOFAcceptance"));
     cut->addCut(getAnalysisCut("alice3TrackQuality"));
