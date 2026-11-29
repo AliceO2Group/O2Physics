@@ -245,9 +245,9 @@ DECLARE_SOA_COLUMN(SigmaFlightDirL, sigmaFlightDirL, float);       //! Flight-di
 DECLARE_SOA_COLUMN(SigmaMassSigmaPlus, sigmaMassSigmaPlus, float); //! Mass uncertainty from the flight-direction uncertainties (GeV/c^2)
 
 // primary vertex
-DECLARE_SOA_COLUMN(PvX, pvX, float);         //! Primary vertex (x direction, cm)
-DECLARE_SOA_COLUMN(PvY, pvY, float);         //! Primary vertex (y direction, cm)
-DECLARE_SOA_COLUMN(PvZ, pvZ, float);         //! Primary vertex (z direction, cm)
+DECLARE_SOA_COLUMN(PvX, pvX, float); //! Primary vertex (x direction, cm)
+DECLARE_SOA_COLUMN(PvY, pvY, float); //! Primary vertex (y direction, cm)
+DECLARE_SOA_COLUMN(PvZ, pvZ, float); //! Primary vertex (z direction, cm)
 
 // momentum correction (-999 if not computed), the mass columns stay uncorrected
 DECLARE_SOA_COLUMN(PxSigmaPlusCorr, pxSigmaPlusCorr, float);       //! Corrected Sigma+ momentum (x direction, GeV/c)
