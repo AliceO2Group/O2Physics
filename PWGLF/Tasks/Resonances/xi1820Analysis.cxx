@@ -97,7 +97,10 @@ struct Xi1820Analysis {
   float mixingBField = 0.f;
   std::map<int, std::deque<MixingEvent>> neutralMixingPools;
   float neutralMixingBField = 0.f;
-  std::function<float(int)> mcMotherMass;
+  struct McLookups {
+    std::function<float(int)> motherMass;
+    std::function<bool(int)> fromOmega2012;
+  } mcLookups;
 
   template <typename Iterator>
   struct SelectedLambda {
@@ -113,6 +116,7 @@ struct Xi1820Analysis {
   static constexpr float SmallMomentumDenominator = 1e-10f; // Small value to avoid division by zero
   static constexpr int ExpectedDaughters = 2;               // Expected number of daughters for two-body decay
   static constexpr float MCVertexZMax = 10.f;
+  static constexpr int MaxAncestorDepth = 50;
 
   enum GenChannel {
     kGenKminusLambda = 0,
@@ -215,6 +219,7 @@ struct Xi1820Analysis {
     Configurable<bool> cMCINELgt0{"cMCINELgt0", true, "Require generator INEL>0 in reconstructed MC and generated-parent processes"};
     Configurable<bool> cMCVtxIn10{"cMCVtxIn10", true, "Require generator |vertex z| < 10 cm using isVtxIn10 in reconstructed MC and generated-parent processes"};
     Configurable<bool> cUseTruthRapidity{"cUseTruthRapidity", false, "Use truth rapidity for MC generated target"};
+    Configurable<bool> cRejectOmega2012Daughters{"cRejectOmega2012Daughters", true, "Reject MC daughters with an Omega(2012) ancestor"};
 
     Configurable<bool> cUsePtDepDCAForKaons{"cUsePtDepDCAForKaons", true, "Use pT dependent DCA cuts for kaon tracks"};
     Configurable<float> cDCAToPVByPtFirstP0{"cDCAToPVByPtFirstP0", 0.004, "pT dependent DCA cut first parameter (cm)"};
@@ -643,7 +648,33 @@ struct Xi1820Analysis {
 
   float parentMass(int motherId) const
   {
-    return mcMotherMass ? mcMotherMass(motherId) : -1.f;
+    return mcLookups.motherMass ? mcLookups.motherMass(motherId) : -1.f;
+  }
+
+  template <typename McParticlesType>
+  static bool hasOmega2012Ancestor(const McParticlesType& mcParticles, int64_t particleIndex)
+  {
+    int64_t index = particleIndex;
+    for (int depth = 0; depth < MaxAncestorDepth && index >= 0 && index < mcParticles.size(); ++depth) {
+      const auto particle = mcParticles.rawIteratorAt(index);
+      if (std::abs(particle.pdgCode()) == Pdg::kOmega2012Minus) {
+        return true;
+      }
+      if (!particle.has_mothers()) {
+        return false;
+      }
+      index = particle.mothersIds()[0];
+    }
+    return false;
+  }
+
+  template <typename CandidateType>
+  bool isOmega2012Daughter(const CandidateType& candidate) const
+  {
+    if constexpr (requires { candidate.motherId(); }) {
+      return mcLookups.fromOmega2012 && mcLookups.fromOmega2012(candidate.motherId());
+    }
+    return false;
   }
 
   static GenChannel genChannel(int pdgMother, int daughter1PDG, int daughter2PDG)
@@ -1001,6 +1032,9 @@ struct Xi1820Analysis {
     std::vector<SelectedLambda<typename V0sT::iterator>> selected;
     selected.reserve(v0s.size());
     for (const auto& v0 : v0s) {
+      if (isOmega2012Daughter(v0)) {
+        continue;
+      }
       // Lambda QA before cuts
       if (!IsMix && cfgFillQA && fillSharedQA) {
         histos.fill(HIST("QAbefore/lambdaDCAtoPV"), v0.pt(), v0.dcav0topv());
@@ -1108,6 +1142,9 @@ struct Xi1820Analysis {
 
     // Loop over kaon candidates
     for (const auto& kaon : tracks) {
+      if (isOmega2012Daughter(kaon)) {
+        continue;
+      }
       // QA before cuts
       if (!IsMix && cfgFillQA) {
         histos.fill(HIST("QAbefore/kaonPt"), kaon.pt());
@@ -1434,6 +1471,9 @@ struct Xi1820Analysis {
 
     // Loop over V0s for K0s
     for (const auto& k0s : k0sCands) {
+      if (isOmega2012Daughter(k0s)) {
+        continue;
+      }
       // K0s QA before cuts
       if (!IsMix && cfgFillQA) {
         histos.fill(HIST("QAbefore/k0sDCAtoPV"), k0s.pt(), k0s.dcav0topv());
@@ -1999,9 +2039,13 @@ struct Xi1820Analysis {
         (additionalConfig.cMCVtxIn10 && !resoMCcollision.isVtxIn10())) {
       return;
     }
-    mcMotherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    mcLookups.motherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    if (additionalConfig.cRejectOmega2012Daughters) {
+      mcLookups.fromOmega2012 = [&mcParticles](int motherId) { return hasOmega2012Ancestor(mcParticles, motherId); };
+    }
     fillChargedKLambda<false, false, true>(resoMCcollision, resoMCV0s, resoMCTracks, resoMCcollision);
-    mcMotherMass = nullptr;
+    mcLookups.motherMass = nullptr;
+    mcLookups.fromOmega2012 = nullptr;
   }
   PROCESS_SWITCH(Xi1820Analysis, processMCWithTracks, "Process MC for charged K + Lambda", false);
 
@@ -2014,9 +2058,13 @@ struct Xi1820Analysis {
         (additionalConfig.cMCVtxIn10 && !resoMCCollision.isVtxIn10())) {
       return;
     }
-    mcMotherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    mcLookups.motherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    if (additionalConfig.cRejectOmega2012Daughters) {
+      mcLookups.fromOmega2012 = [&mcParticles](int motherId) { return hasOmega2012Ancestor(mcParticles, motherId); };
+    }
     fillK0sLambda<false, true>(resoMCCollision, resoMCV0s, resoMCV0s, resoMCCollision);
-    mcMotherMass = nullptr;
+    mcLookups.motherMass = nullptr;
+    mcLookups.fromOmega2012 = nullptr;
   }
   PROCESS_SWITCH(Xi1820Analysis, processMCK0sLambda, "Process MC K0s + Lambda", false);
 
@@ -2030,10 +2078,14 @@ struct Xi1820Analysis {
         (additionalConfig.cMCVtxIn10 && !resoCollision.isVtxIn10())) {
       return;
     }
-    mcMotherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    mcLookups.motherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    if (additionalConfig.cRejectOmega2012Daughters) {
+      mcLookups.fromOmega2012 = [&mcParticles](int motherId) { return hasOmega2012Ancestor(mcParticles, motherId); };
+    }
     // Module 001 contains only selected reconstructed collisions.
     fillChargedKLambda<false, true, true>(resoCollision, resoV0s, resoMicroTracks, resoCollision);
-    mcMotherMass = nullptr;
+    mcLookups.motherMass = nullptr;
+    mcLookups.fromOmega2012 = nullptr;
   }
   PROCESS_SWITCH(Xi1820Analysis, processMCWithMicroTracks, "Process MC with ResoMicroTracks 001", false);
 
