@@ -23,6 +23,7 @@
 #include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
@@ -221,6 +222,17 @@ struct RecoilJets {
 
     Configurable<float> mbPart{"mbPart", 0.0f, "Rho shift for MB part. level MC"};
   } cfgRhoShift;
+
+  // ---------- ITS-TPC matching efficiency settings ----------
+  struct ITSTPCMatchingEff : ConfigurableGroup {
+    std::string prefix = "ITSTPCMatchingEff";
+
+    Configurable<uint16_t> dcaXYNBins{"dcaXYNBins", 300, "Number of DCAxy bins"};
+    Configurable<uint16_t> dcaZNBins{"dcaZNBins", 300, "Number of DCAz bins"};
+
+    ConfigurableAxis axisPtITSTPCMatching{"axisPtITSTPCMatching", {VARIABLE_WIDTH, 0.0, 0.15, 0.2, 0.3, 0.5, 1., 2., 3., 4., 6., 8., 10., 20.}, "pT bin edges for ITS-TPC matching"};
+
+  } cfgITSTPCMatchingEff;
 
   // Auxiliary variables
   std::unique_ptr<TRandom3> randGen = std::make_unique<TRandom3>(0);
@@ -1321,6 +1333,19 @@ struct RecoilJets {
                     Form("Tracks matched to rejected particle; %s; #it{p}_{T}^{rec} (GeV/#it{c})", eaAxis.label),
                     kTH2F, {{eaAxis.axis, eaAxis.axisName}, {hist.axisPtTrackEff, "#it{p}_{T}^{rec} (GeV/#it{c})"}}, hist.sumw2);
       }
+    }
+
+
+    // ITS-TPC matching efficiency
+    if (doprocessITSTPCMatching) {
+      AxisSpec dcaXY{cfgITSTPCMatchingEff.dcaXYNBins, -3., 3., "DCA_{xy} (cm)"};
+      AxisSpec dcaZ{cfgITSTPCMatchingEff.dcaZNBins, -10., 10., "DCA_{z} (cm)"};
+      AxisSpec matchingCategory{2, 0.0, 2.0, "TPC | ITS+TPC"};
+
+      spectra.add("hITSTPCMatchingData",
+                  "ITS-TPC matching in data",
+                  kTHnSparseF,
+                  {dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, pseudorap, phiAngle, matchingCategory}, hist.sumw2);
     }
   }
 
@@ -3201,6 +3226,11 @@ struct RecoilJets {
       spectra.fill(HIST("hScaledMultFT0M_AllGeneratedParticlesPt"), scaledFT0M, particlePt, weight);
     }
   }
+  
+  //=============================================================================
+  // ITS-TPC matching efficiency vs EA
+  //=============================================================================
+
 
   //-----------------------------------------------------------------------------
   // Block of Process Functions
@@ -3639,6 +3669,18 @@ struct RecoilJets {
     fillTrackRecoEff<aod::JetMcCollisions>(collision, tracksPerColl, particles, weight);
   }
   PROCESS_SWITCH(RecoilJets, processTrackingEfficiencyWeighted, "process MC data (weighted JJ) to estimate track reco eff", false);
+
+  //=============================================================================
+  // Estimate of tracking uncertainty due to ITS-TPC matching efficiency
+  //=============================================================================
+  void processITSTPCMatching(CollDetIt const& collision,
+                             TrackMCLbsTbl const& tracksPerColl,
+                              aod::JetParticles const&)
+  {
+
+  }
+  PROCESS_SWITCH(RecoilJets, processITSTPCMatching, "process raw data to estimate ITS-TPC matching efficiency", false);
+
 
   //------------------------------------------------------------------------------
   // Auxiliary functions
