@@ -982,7 +982,7 @@ struct TrackEfficiency {
                                      aod::JetMcCollisions const&,
                                      soa::Filtered<soa::Join<aod::JetTracksMCD, aod::JTrackExtras, aod::JTrackPIs>> const& jetTracks,
                                      soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA> const&)
-  { 
+  {
     // Difference with "processTracksFromMcWeighted" is the Outlier removal wagon selection
     if (!collision.has_mcCollision()) {
       return;
