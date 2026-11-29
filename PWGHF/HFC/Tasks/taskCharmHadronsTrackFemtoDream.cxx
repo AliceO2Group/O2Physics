@@ -44,6 +44,7 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TPDGCode.h>
 
 #include <array>
@@ -330,7 +331,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   {
     std::array<bool, 14> processes = {doprocessDataScTrk, doprocessMcScTrk, doprocessDataLcTrk, doprocessDataDplusTrk, doprocessDataD0Trk, doprocessDataDstarTrk, doprocessDataXicTrk, doprocessMcLcTrk, doprocessMcDplusTrk, doprocessMcD0Trk, doprocessMcDstarTrk, doprocessMcXicTrk, doprocessMcDstarTrkGen, doprocessMcDplusTrkGen};
     const int nProcesses = std::accumulate(processes.begin(), processes.end(), 0);
-    if (nProcesses != 1 && !(nProcesses == 2 && ((doprocessMcDstarTrkGen && doprocessMcDstarTrk) || (doprocessMcDplusTrkGen && doprocessMcDplusTrk)))) {
+    const bool isSingleProcess = (nProcesses == 1);
+    const bool isMatchingGenRecPair = (nProcesses == 2 && ((doprocessMcDstarTrkGen && doprocessMcDstarTrk) || (doprocessMcDplusTrkGen && doprocessMcDplusTrk)));
+    if (!isSingleProcess && !isMatchingGenRecPair) {
       LOGP(fatal, "Enable one process, or corresponding reconstructed and generated MC processes together.");
     }
     bool process3Prong = doprocessDataLcTrk || doprocessDataDplusTrk || doprocessDataXicTrk || doprocessMcLcTrk || doprocessMcDplusTrk || doprocessMcXicTrk;
