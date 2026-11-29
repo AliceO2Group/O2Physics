@@ -51,20 +51,20 @@ class AnalysisCut : public TNamed
   void printCuts();
 
   struct CutContainer {
-    int16_t fVar;  // variable to be cut upon
-    float fLow;    // lower limit for the var
-    float fHigh;   // upper limit for the var
-    bool fExclude; // if true, use the selection range for exclusion
+    int16_t fVar = -1;     // variable to be cut upon
+    float fLow = 0.0f;     // lower limit for the var
+    float fHigh = 0.0f;    // upper limit for the var
+    bool fExclude = false; // if true, use the selection range for exclusion
 
-    int16_t fDepVar;  // first (optional) variable on which the cut depends
-    float fDepLow;    // lower limit for the first dependent var
-    float fDepHigh;   // upper limit for the first dependent var
-    bool fDepExclude; // if true, then use the dependent variable range as exclusion
+    int16_t fDepVar = -1;     // first (optional) variable on which the cut depends
+    float fDepLow = 0.0f;     // lower limit for the first dependent var
+    float fDepHigh = 0.0f;    // upper limit for the first dependent var
+    bool fDepExclude = false; // if true, then use the dependent variable range as exclusion
 
-    int16_t fDepVar2;  // second (optional) variable on which the cut depends
-    float fDep2Low;    // lower limit for the second dependent var
-    float fDep2High;   // upper limit for the second dependent var
-    bool fDep2Exclude; // if true, then use the dependent variable range as exclusion
+    int16_t fDepVar2 = -1;     // second (optional) variable on which the cut depends
+    float fDep2Low = 0.0f;     // lower limit for the second dependent var
+    float fDep2High = 0.0f;    // upper limit for the second dependent var
+    bool fDep2Exclude = false; // if true, then use the dependent variable range as exclusion
 
     std::shared_ptr<TF1> fFuncLow;  // function for the lower limit cut
     std::shared_ptr<TF1> fFuncHigh; // function for the upper limit cut
