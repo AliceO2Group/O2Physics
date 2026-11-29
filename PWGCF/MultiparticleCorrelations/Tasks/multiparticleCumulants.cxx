@@ -975,7 +975,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
           continue;
         }
         TString histName = hist->GetName();
-        if (histName.BeginsWith("wPhiReal") && doprocessRec || histName.BeginsWith("wPhiMC") && doprocessRecSim) {
+        if ((histName.BeginsWith("wPhiReal") && doprocessRec) || (histName.BeginsWith("wPhiMC") && doprocessRecSim)) {
           delete phiWeightHist;
           phiWeightHist = dynamic_cast<TH1F*>(hist->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
           break;
