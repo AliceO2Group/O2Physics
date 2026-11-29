@@ -83,6 +83,7 @@ using EvMultOutlierPartIt = soa::Filtered<soa::Join<aod::JetMcCollisions, aod::J
 
 // --- Tracks / Particles
 using TrackTbl = soa::Filtered<aod::JetTracks>;
+using OriginalTrackTbl = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection>;
 using TrackMCLbsTbl = soa::Filtered<aod::JetTracksMCD>;
 using PartTbl = soa::Filtered<aod::JetParticles>;
 
@@ -1341,10 +1342,11 @@ struct RecoilJets {
       AxisSpec dcaXY{cfgITSTPCMatchingEff.dcaXYNBins, -3., 3., "DCA_{xy} (cm)"};
       AxisSpec dcaZ{cfgITSTPCMatchingEff.dcaZNBins, -10., 10., "DCA_{z} (cm)"};
       AxisSpec matchingCategory{2, -0.5, 1.5, "TPC | ITS+TPC"};
+      AxisSpec primaryFlag{2, -0.5, 1.5, "Primary selection: 0 = fail, 1 = pass"};
 
       spectra.add("hITSTPCMatchingData",
                   "ITS-TPC matching in data",
-                  kTHnSparseF, {dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, pseudorap, phiAngle, matchingCategory}, hist.sumw2);
+                  kTHnSparseF, {dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, pseudorap, phiAngle, matchingCategory, primaryFlag}, hist.sumw2);
     }
   }
 
@@ -3229,34 +3231,32 @@ struct RecoilJets {
   //=============================================================================
   // ITS-TPC matching efficiency vs EA
   //=============================================================================
-  template <typename Tracks>
-  void fillITSTPCMatchingData(Tracks const& tracks)
+  template <typename Track>
+  void fillITSTPCMatchingData(Track const& track)
   {
     constexpr float kTPC = 0.f;
     constexpr float kITSTPC = 1.f;
 
-    for (const auto& track : tracks) {
-
-      // Require TPC presence and passing TPC quality cuts
-      if (!track.hasTPC() || !track.isQualityTrackTPC()) {
-        continue;
-      }
-
-      const float trackPt = track.pt();
-      const float trackEta = track.eta();
-      const float trackPhi = track.phi();
-      const float dcaXY = track.dcaXY();
-      const float dcaZ = track.dcaZ();
-
-      spectra.fill(HIST("hITSTPCMatchingData"), dcaXY, dcaZ, trackPt, trackEta, trackPhi, kTPC);
-
-      // Require ITS presence and passing ITS quality cuts for the numerator
-      if (!track.hasITS() || !track.isQualityTrackITS()) {
-        continue;
-      }
-
-      spectra.fill(HIST("hITSTPCMatchingData"), dcaXY, dcaZ, trackPt, trackEta, trackPhi, kITSTPC);
+    // Require TPC presence and passing TPC quality cuts
+    if (!track.hasTPC() || !track.isQualityTrackTPC()) {
+      return;
     }
+
+    const float trackPt = track.pt();
+    const float trackEta = track.eta();
+    const float trackPhi = track.phi();
+    const float dcaXY = track.dcaXY();
+    const float dcaZ = track.dcaZ();
+    const float primaryFlag = track.isPrimaryTrack() ? 1.f : 0.f;
+
+    spectra.fill(HIST("hITSTPCMatchingData"), dcaXY, dcaZ, trackPt, trackEta, trackPhi, kTPC, primaryFlag);
+
+    // Require ITS presence and passing ITS quality cuts for the numerator
+    if (!track.hasITS() || !track.isQualityTrackITS()) {
+      return;
+    }
+
+    spectra.fill(HIST("hITSTPCMatchingData"), dcaXY, dcaZ, trackPt, trackEta, trackPhi, kITSTPC, primaryFlag);
   }
 
   //-----------------------------------------------------------------------------
@@ -3700,14 +3700,20 @@ struct RecoilJets {
   //=============================================================================
   // Estimate of tracking uncertainty due to ITS-TPC matching efficiency
   //=============================================================================
-  void processITSTPCMatching(CollDetIt const& collision,
-                             TrackMCLbsTbl const& tracksPerColl,
-                              aod::JetParticles const&)
+  void processITSTPCMatching(CollDataIt const& collision,
+                             soa::Filtered<soa::Join<aod::JetTracks, aod::JTrackPIs>> const& tracksPerColl,
+                             OriginalTrackTbl const&)
   {
+    if (skipEvent(collision)) {
+      return;
+    }
 
+    for (const auto& track : tracksPerColl) {
+      const auto& originalTrack = track.track_as<OriginalTrackTbl>();
+      fillITSTPCMatchingData(originalTrack);
+    }
   }
   PROCESS_SWITCH(RecoilJets, processITSTPCMatching, "process raw data to estimate ITS-TPC matching efficiency", false);
-
 
   //------------------------------------------------------------------------------
   // Auxiliary functions
