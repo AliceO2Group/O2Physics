@@ -501,10 +501,11 @@ struct HfProducerCharmHadronsTrackFemtoDream {
   template <typename T>
   static bool hasPhiAncestor(T const& particles, typename T::iterator const& particle)
   {
+    constexpr int MaxElementaryPdg{100};
     std::vector<int64_t> pending;
     std::vector<int64_t> visited{particle.globalIndex()};
     if (particle.has_mothers()) {
-      for (const auto id : particle.mothersIds()) {
+      for (const auto& id : particle.mothersIds()) {
         pending.push_back(id);
       }
     }
@@ -519,15 +520,15 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       visited.push_back(id);
       const auto mother = particles.rawIteratorAt(id - particles.offset());
       const int absPdg = std::abs(mother.pdgCode());
-      if (absPdg == 333) {
+      if (absPdg == o2::constants::physics::Pdg::kPhi) {
         return true;
       }
       // Stop at the partonic boundary of the hadron decay chain.
-      if (absPdg <= 100 || RecoDecay::isDiquark(absPdg)) {
+      if (absPdg <= MaxElementaryPdg || RecoDecay::isDiquark(absPdg)) {
         continue;
       }
       if (mother.has_mothers()) {
-        for (const auto parentId : mother.mothersIds()) {
+        for (const auto& parentId : mother.mothersIds()) {
           pending.push_back(parentId);
         }
       }
