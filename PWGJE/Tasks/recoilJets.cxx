@@ -341,6 +341,8 @@ struct RecoilJets {
     AxisSpec scaledFT0C{hist.multNBins, 0.0, 20., "FT0C / #LT FT0C #GT"};
     AxisSpec scaledFT0M{hist.multNBins, 0.0, 20., "FT0M^{*}"};
     AxisSpec zdcTiming{hist.zdcTimeNBins, -30., 30., ""};
+    AxisSpec dcaXY{cfgITSTPCMatchingEff.dcaXYNBins, -3., 3., "DCA_{xy} (cm)"};
+    AxisSpec dcaZ{cfgITSTPCMatchingEff.dcaZNBins, -10., 10., "DCA_{z} (cm)"};
 
     // Fixed size histo
     AxisSpec unscaledFT0A{2000, 0.0, 40000., "FT0A"};
@@ -361,6 +363,9 @@ struct RecoilJets {
     AxisSpec pseudorapJets{20, -0.5, 0.5, "#it{#eta}_{jet}"};
     AxisSpec jetArea{50, 0.0, 5., "Area_{jet}"};
     AxisSpec rho{100, 0.0, 50., "#it{#rho}"};
+
+    AxisSpec matchingCategory{2, -0.5, 1.5, "TPC | ITS+TPC"};
+    AxisSpec primaryFlag{2, -0.5, 1.5, "Primary selection: 0 = fail, 1 = pass"};
 
     std::string nameFT0Caxis = "FT0C / #LT FT0C #GT";
     std::string nameFT0Maxis = "FT0M^{*}";
@@ -1339,14 +1344,17 @@ struct RecoilJets {
 
     // ITS-TPC matching efficiency
     if (doprocessITSTPCMatching) {
-      AxisSpec dcaXY{cfgITSTPCMatchingEff.dcaXYNBins, -3., 3., "DCA_{xy} (cm)"};
-      AxisSpec dcaZ{cfgITSTPCMatchingEff.dcaZNBins, -10., 10., "DCA_{z} (cm)"};
-      AxisSpec matchingCategory{2, -0.5, 1.5, "TPC | ITS+TPC"};
-      AxisSpec primaryFlag{2, -0.5, 1.5, "Primary selection: 0 = fail, 1 = pass"};
-
       spectra.add("hITSTPCMatchingData",
                   "ITS-TPC matching in data",
                   kTHnSparseF, {dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, pseudorap, phiAngle, matchingCategory, primaryFlag}, hist.sumw2);
+    }
+
+    if (doprocessITSTPCMatchingMC) {
+      AxisSpec origin{3, -0.5, 2.5, "Origin: 0 = primary, 1 = decay secondary, 2 = other secondary"};
+
+      spectra.add("hITSTPCMatchingMC",
+                  "ITS-TPC matching in MC",
+                  kTHnSparseF, {dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, pseudorap, phiAngle, matchingCategory, primaryFlag, origin}, hist.sumw2);
     }
   }
 
@@ -3259,6 +3267,45 @@ struct RecoilJets {
     spectra.fill(HIST("hITSTPCMatchingData"), dcaXY, dcaZ, trackPt, trackEta, trackPhi, kITSTPC, primaryFlag);
   }
 
+  //____________________
+  template <typename Track, typename Particle>
+  void fillITSTPCMatchingMC(Track const& track,
+                            Particle const& particle,
+                            float weight = 1.)
+  {
+    constexpr float kTPC = 0.f;
+    constexpr float kITSTPC = 1.f;
+    constexpr float kPrimary = 0.f;
+    constexpr float kDecaySecondary = 1.f;
+    constexpr float kOtherSecondary = 2.f;
+
+    if (!track.hasTPC() || !track.isQualityTrackTPC()) {
+      return;
+    }
+
+    float origin = kOtherSecondary;
+    if (particle.isPhysicalPrimary()) {
+      origin = kPrimary;
+    } else if (particle.getProcess() == 4) {
+      origin = kDecaySecondary;
+    }
+
+    const float trackPt = track.pt();
+    const float trackEta = track.eta();
+    const float trackPhi = track.phi();
+    const float dcaXY = track.dcaXY();
+    const float dcaZ = track.dcaZ();
+    const float primaryFlag = track.isPrimaryTrack() ? 1.f : 0.f;
+
+    spectra.fill(HIST("hITSTPCMatchingMC"), dcaXY, dcaZ, trackPt, trackEta, trackPhi, kTPC, primaryFlag, origin, weight);
+
+    if (!track.hasITS() || !track.isQualityTrackITS()) {
+      return;
+    }
+
+    spectra.fill(HIST("hITSTPCMatchingMC"), dcaXY, dcaZ, trackPt, trackEta, trackPhi, kITSTPC, primaryFlag, origin, weight);
+  }
+
   //-----------------------------------------------------------------------------
   // Block of Process Functions
 
@@ -3714,6 +3761,36 @@ struct RecoilJets {
     }
   }
   PROCESS_SWITCH(RecoilJets, processITSTPCMatching, "process raw data to estimate ITS-TPC matching efficiency", false);
+
+  //_________________________________
+  void processITSTPCMatchingMC(CollDataIt const& collision,
+                              soa::Filtered<soa::Join<aod::JetTracksMCD, aod::JTrackPIs>> const& tracksPerColl,
+                              OriginalTrackTbl const&,
+                              aod::JetParticles const&)
+  {
+    if (skipEvent(collision)) {
+      return;
+    }
+
+    for (const auto& track : tracksPerColl) {
+      if (!track.has_mcParticle()) {
+        continue;
+      }
+
+      const auto particle = track.mcParticle();
+      auto* pdgParticle = pdg->GetParticle(particle.pdgCode());
+
+      // Exclude neutral particle
+      if (!pdgParticle || (static_cast<int8_t>(pdgParticle->Charge()) == 0)) {
+        continue;
+      }
+
+      const auto& originalTrack = track.track_as<OriginalTrackTbl>();
+      fillITSTPCMatchingMC(originalTrack, particle);
+    }
+  }
+  PROCESS_SWITCH(RecoilJets, processITSTPCMatchingMC, "process MC data (no weight; MB events) to estimate ITS-TPC matching efficiency", false);
+
 
   //------------------------------------------------------------------------------
   // Auxiliary functions
