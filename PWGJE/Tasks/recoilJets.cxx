@@ -3244,8 +3244,8 @@ struct RecoilJets {
   template <typename Track>
   void fillITSTPCMatchingData(Track const& track, float scaledFT0M)
   {
-    constexpr float kTPC = 0.f;
-    constexpr float kITSTPC = 1.f;
+    const float kTPC = 0.f;
+    const float kITSTPC = 1.f;
 
     // Require TPC presence and passing TPC quality cuts
     if (!track.hasTPC() || !track.isQualityTrackTPC()) {
@@ -3276,11 +3276,11 @@ struct RecoilJets {
                             float scaledFT0M,
                             float weight = 1.)
   {
-    constexpr float kTPC = 0.f;
-    constexpr float kITSTPC = 1.f;
-    constexpr float kPrimary = 0.f;
-    constexpr float kDecaySecondary = 1.f;
-    constexpr float kOtherSecondary = 2.f;
+    const float kTPC = 0.f;
+    const float kITSTPC = 1.f;
+    const float kPrimary = 0.f;
+    const float kDecaySecondary = 1.f;
+    const float kOtherSecondary = 2.f;
 
     if (!track.hasTPC() || !track.isQualityTrackTPC()) {
       return;
@@ -3289,7 +3289,7 @@ struct RecoilJets {
     float origin = kOtherSecondary;
     if (particle.isPhysicalPrimary()) {
       origin = kPrimary;
-    } else if (particle.getProcess() == 4) {
+    } else if (particle.getProcess() == 4) { // o2-linter: disable=magic-number (code for material particles)
       origin = kDecaySecondary;
     }
 
