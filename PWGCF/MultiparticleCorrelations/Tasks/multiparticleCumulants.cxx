@@ -184,11 +184,6 @@ enum EnEstmCorr {
   eEstmCorr_N
 };
 
-static constexpr std::array<const char*, eEstmCorr_N> EstmCorrName = {
-  "FT0CFT0M",
-  "FT0CFV0A",
-  "FT0MFV0A"};
-
 enum EnBeforeAfter {
   eBefore,
   eAfter,
@@ -980,11 +975,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
           continue;
         }
         TString histName = hist->GetName();
-        if (histName.BeginsWith("wPhiReal") && doprocessRec) {
-          delete phiWeightHist;
-          phiWeightHist = dynamic_cast<TH1F*>(hist->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
-          break;
-        } else if (histName.BeginsWith("wPhiMC") && doprocessRecSim) {
+        if (histName.BeginsWith("wPhiReal") && doprocessRec || histName.BeginsWith("wPhiMC") && doprocessRecSim) {
           delete phiWeightHist;
           phiWeightHist = dynamic_cast<TH1F*>(hist->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
           break;
