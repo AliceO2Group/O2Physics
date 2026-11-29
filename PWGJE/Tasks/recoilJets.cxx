@@ -1343,7 +1343,6 @@ struct RecoilJets {
       }
     }
 
-
     // ITS-TPC matching efficiency
     if (doprocessITSTPCMatching) {
       spectra.add("hITSTPCMatchingData",
@@ -3237,7 +3236,7 @@ struct RecoilJets {
       spectra.fill(HIST("hScaledMultFT0M_AllGeneratedParticlesPt"), scaledFT0M, particlePt, weight);
     }
   }
-  
+
   //=============================================================================
   // ITS-TPC matching efficiency vs EA
   //=============================================================================
@@ -3259,14 +3258,14 @@ struct RecoilJets {
     const float dcaZ = track.dcaZ();
     const float primaryFlag = track.isPrimaryTrack() ? 1.f : 0.f;
 
-    spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt/*, trackEta, trackPhi*/, kTPC, primaryFlag);
+    spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kTPC, primaryFlag);
 
     // Require ITS presence and passing ITS quality cuts for the numerator
     if (!track.hasITS() || !track.isQualityTrackITS()) {
       return;
     }
 
-    spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt/*, trackEta, trackPhi*/, kITSTPC, primaryFlag);
+    spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kITSTPC, primaryFlag);
   }
 
   //____________________
@@ -3300,13 +3299,13 @@ struct RecoilJets {
     const float dcaZ = track.dcaZ();
     const float primaryFlag = track.isPrimaryTrack() ? 1.f : 0.f;
 
-    spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt/*, trackEta, trackPhi*/, kTPC, primaryFlag, origin, weight);
+    spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kTPC, primaryFlag, origin, weight);
 
     if (!track.hasITS() || !track.isQualityTrackITS()) {
       return;
     }
 
-    spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt/*, trackEta, trackPhi*/, kITSTPC, primaryFlag, origin, weight);
+    spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kITSTPC, primaryFlag, origin, weight);
   }
 
   //-----------------------------------------------------------------------------
@@ -3770,9 +3769,9 @@ struct RecoilJets {
 
   //_________________________________
   void processITSTPCMatchingMC(CollDataIt const& collision,
-                              soa::Filtered<soa::Join<aod::JetTracksMCD, aod::JTrackPIs>> const& tracksPerColl,
-                              OriginalTrackTbl const&,
-                              aod::JetParticles const&)
+                               soa::Filtered<soa::Join<aod::JetTracksMCD, aod::JTrackPIs>> const& tracksPerColl,
+                               OriginalTrackTbl const&,
+                               aod::JetParticles const&)
   {
     if (skipEvent(collision)) {
       return;
@@ -3799,7 +3798,6 @@ struct RecoilJets {
     }
   }
   PROCESS_SWITCH(RecoilJets, processITSTPCMatchingMC, "process MC data (no weight; MB events) to estimate ITS-TPC matching efficiency", false);
-
 
   //_________________________________
   void processITSTPCMatchingMCWeighted(CollOutlierDetIt const& collision,
