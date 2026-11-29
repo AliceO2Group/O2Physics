@@ -1349,7 +1349,7 @@ struct RecoilJets {
                   kTHnSparseF, {dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, pseudorap, phiAngle, matchingCategory, primaryFlag}, hist.sumw2);
     }
 
-    if (doprocessITSTPCMatchingMC) {
+    if (doprocessITSTPCMatchingMC || doprocessITSTPCMatchingMCWeighted) {
       AxisSpec origin{3, -0.5, 2.5, "Origin: 0 = primary, 1 = decay secondary, 2 = other secondary"};
 
       spectra.add("hITSTPCMatchingMC",
@@ -3791,6 +3791,39 @@ struct RecoilJets {
   }
   PROCESS_SWITCH(RecoilJets, processITSTPCMatchingMC, "process MC data (no weight; MB events) to estimate ITS-TPC matching efficiency", false);
 
+
+  //_________________________________
+  void processITSTPCMatchingMCWeighted(CollOutlierDetIt const& collision,
+                                       aod::JetMcCollisions const&,
+                                       soa::Filtered<soa::Join<aod::JetTracksMCD, aod::JTrackPIs>> const& tracksPerColl,
+                                       OriginalTrackTbl const&,
+                                       aod::JetParticles const&)
+  {
+    if (skipEvent(collision) || !collision.has_mcCollision() || collision.isOutlier()) {
+      return;
+    }
+
+    const auto weight = collision.mcCollision().weight();
+
+    for (const auto& track : tracksPerColl) {
+      
+      // Require notBadMcTrack without applying global or quality track selection
+      if (!jetderiveddatautilities::selectTrack(track, -1) || !track.has_mcParticle()) {
+        continue;
+      }
+
+      const auto particle = track.mcParticle();
+      auto* pdgParticle = pdg->GetParticle(particle.pdgCode());
+
+      if (!pdgParticle || (static_cast<int8_t>(pdgParticle->Charge()) == 0)) {
+        continue;
+      }
+
+      const auto& originalTrack = track.track_as<OriginalTrackTbl>();
+      fillITSTPCMatchingMC(originalTrack, particle, weight);
+    }
+  }
+  PROCESS_SWITCH(RecoilJets, processITSTPCMatchingMCWeighted, "process MC data (weighted JJ) to estimate ITS-TPC matching efficiency", false);
 
   //------------------------------------------------------------------------------
   // Auxiliary functions
