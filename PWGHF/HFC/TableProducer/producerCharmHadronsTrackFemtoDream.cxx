@@ -67,6 +67,7 @@
 #include <TMCProcess.h>
 #include <TPDGCode.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -499,6 +500,44 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                             -999., -999., -999.);
   }
 
+  // Strong-decay kaons may be physical primaries, so inspect phi ancestry first.
+  template <typename T>
+  static bool hasPhiAncestor(T const& particles, typename T::iterator const& particle)
+  {
+    std::vector<int64_t> pending;
+    std::vector<int64_t> visited{particle.globalIndex()};
+    if (particle.has_mothers()) {
+      for (const auto id : particle.mothersIds()) {
+        pending.push_back(id);
+      }
+    }
+    while (!pending.empty()) {
+      const auto id = pending.back();
+      pending.pop_back();
+      if (id < static_cast<int64_t>(particles.offset()) ||
+          id - static_cast<int64_t>(particles.offset()) >= static_cast<int64_t>(particles.size()) ||
+          std::find(visited.begin(), visited.end(), id) != visited.end()) {
+        continue;
+      }
+      visited.push_back(id);
+      const auto mother = particles.rawIteratorAt(id - particles.offset());
+      const int absPdg = std::abs(mother.pdgCode());
+      if (absPdg == 333) {
+        return true;
+      }
+      // Stop at the partonic boundary of the hadron decay chain.
+      if (absPdg <= 100 || RecoDecay::isDiquark(absPdg)) {
+        continue;
+      }
+      if (mother.has_mothers()) {
+        for (const auto parentId : mother.mothersIds()) {
+          pending.push_back(parentId);
+        }
+      }
+    }
+    return false;
+  }
+
   /// Classify true kaons from the correct collision for the DCA templates.
   template <typename T>
   static int getKaonOrigin(T const& particles, typename T::iterator const& particle)
@@ -511,6 +550,10 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     // HF decay products can be physical primaries. Check their ancestry first.
     if (RecoDecay::getParticleOrigin(particles, particle) != RecoDecay::OriginType::None) {
       return kSecondaryFromHF;
+    }
+    // Keep HF -> phi -> K in HF
+    if (hasPhiAncestor(particles, particle)) {
+      return kSecondaryFromPhi;
     }
     if (particle.isPhysicalPrimary()) {
       return kPrimary;
