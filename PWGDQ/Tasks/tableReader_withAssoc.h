@@ -2722,7 +2722,7 @@ struct AnalysisSameEventPairing {
         int nMEPairs = 0;
         for (auto const& poolEvent : pool.GetEvents()) {
           // fill the two event quantities
-          VarManager::FillTwoMixEvents<uint32_t(0)>(mixingEvent, poolEvent, dqtablereader_helpers::varValues());
+          VarManager::FillTwoMixEvents<0u>(mixingEvent, poolEvent, dqtablereader_helpers::varValues());
           for (auto const& t1 : mixingEvent.tracks1) {
             // run +- pairing
             for (auto const& t2 : poolEvent.tracks2) {
