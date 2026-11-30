@@ -230,6 +230,7 @@ DECLARE_SOA_COLUMN(MCandHadron, mCandHadron, float);                       //! I
 DECLARE_SOA_COLUMN(PtCombined, ptCombined, float);                         //! Transverse momentum of combined Lc+Hadron system
 DECLARE_SOA_COLUMN(MV0, mV0, float);                                       //! Invariant mass of V0
 DECLARE_SOA_COLUMN(MV0Ref, mV0Ref, float);                                 //! Invariant mass of reflected V0
+DECLARE_SOA_COLUMN(HadPdg, hadPdg, int);                                   //! PDG code of the MC particle matched to the associated track (0 if not matched)
 } // namespace hf_correlation_lc_hadron
 
 DECLARE_SOA_TABLE(PtLcFromScHPair, "AOD", "PTLCSCHPAIR", //! Sc-->Lc pT for paired Sc-proton
@@ -283,6 +284,8 @@ DECLARE_SOA_TABLE(LcHadronTrkPID, "AOD", "LCHTRKPID", //! Lc-proton details
                   aod::hf_correlation_lc_hadron::PrNsigmTOF,
                   aod::hf_correlation_lc_hadron::KaNsigmTOF,
                   aod::hf_correlation_lc_hadron::PiNsigmTOF);
+DECLARE_SOA_TABLE(HadronPdg, "AOD", "HADPDG", //! hadron pdg details
+                  aod::hf_correlation_lc_hadron::HadPdg);
 
 DECLARE_SOA_TABLE(LcHadronGenInfo, "AOD", "LCHGENINFO", //! Lc-Hadrons pairs Generated Information
                   aod::hf_correlation_lc_hadron::IsPrompt,
@@ -496,6 +499,21 @@ DECLARE_SOA_TABLE(TrkRecInfoDplus, "AOD", "TRKRECINFODPLUS", //! Tracks Reconstr
                   aod::hf_correlation_dplus_hadron::TrackDcaXY,
                   aod::hf_correlation_dplus_hadron::TrackDcaZ,
                   aod::hf_correlation_dplus_hadron::TrackTPCNClsCrossedRows);
+
+// definition of columns and tables for the beauty-mother information of the charm-hadron trigger (MC only), usable by any D-hadron correlation analysis
+namespace hf_correlation_info_b_mother
+{
+DECLARE_SOA_COLUMN(PtB, ptB, float);                   //! Generated pT of the beauty mother of the charm hadron (-1 if not from beauty)
+DECLARE_SOA_COLUMN(DeltaPhiBtoD, deltaPhiBtoD, float); //! phi(charm hadron) - phi(B mother, generated) in [-pihalf, 3.*pihalf) (-999 if not from beauty)
+} // namespace hf_correlation_info_b_mother
+
+DECLARE_SOA_TABLE(BMotherPairInfo, "AOD", "BMOTHERPAIRINFO", //! Charm-hadron-hadron pairs beauty-mother information, joinable with the pair table
+                  aod::hf_correlation_info_b_mother::PtB,
+                  aod::hf_correlation_info_b_mother::DeltaPhiBtoD);
+
+DECLARE_SOA_TABLE(BMotherCandInfo, "AOD", "BMOTHERCANDINFO", //! Charm-hadron candidates beauty-mother information, joinable with the candidate table
+                  aod::hf_correlation_info_b_mother::PtB,
+                  aod::hf_correlation_info_b_mother::DeltaPhiBtoD);
 
 // definition of columns and tables for Dstar-Hadron correlation pair
 namespace hf_correlation_dstar_hadron
