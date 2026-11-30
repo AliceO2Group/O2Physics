@@ -211,11 +211,8 @@ struct HadronNucleiCorrelation {
     [[nodiscard]] float pz() const { return ptVal * std::sinh(etaVal); }
     [[nodiscard]] float p() const { return std::hypot(ptVal, pz()); }
     [[nodiscard]] float energyForMass(const float mass) const { return std::hypot(p(), mass); }
-    [[nodiscard]] float rapidityForMass(const float mass) const
-    {
-      const float e = energyForMass(mass);
-      return 0.5f * std::log((e + pz()) / (e - pz()));
-    };
+    static float computeRapidity(float pt, float pz, float mass) { return std::asinh(pz / std::hypot(pt, mass)); }
+    [[nodiscard]] float rapidityForMass(const float mass) const { return computeRapidity(pt(), pz(), mass); };
     [[nodiscard]] float mass(const int pdg) const
     {
       switch (pdg) {
@@ -823,8 +820,8 @@ struct HadronNucleiCorrelation {
 
   // Generated-level candidate selection, shared by same- and mixed-event processing:
   // same cuts as the pairing (primary if requested, |eta| <= etaCut, PDG code of one of the two species)
-  template <typename TParticle>
-  void addGenCandidate(TParticle const& particle, GenCollisionCache& colCache)
+  template <typename Tp>
+  void addGenCandidate(Tp const& particle, GenCollisionCache& colCache)
   {
     if (isPrim && !particle.isPhysicalPrimary()) {
       return;
