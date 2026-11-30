@@ -863,7 +863,7 @@ struct HadronNucleiCorrelation {
                               float vz,
                               float vt,
                               bool physicalPrimary)
-        : mKinematics{.ptVal=pt, .etaVal=eta, .phiVal=phi},
+        : mKinematics{.ptVal = pt, .etaVal = eta, .phiVal = phi},
           mPdg{pdg},
           mVx{vx},
           mVy{vy},
