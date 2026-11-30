@@ -38,6 +38,7 @@
 #include <Framework/runDataProcessing.h>
 
 #include <TH1.h>
+#include <THnSparse.h>
 #include <TKDTree.h>
 #include <TPDGCode.h>
 #include <TString.h>
