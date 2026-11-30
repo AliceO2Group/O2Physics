@@ -155,25 +155,25 @@ struct HfCandidateSelectorToXiPiQa {
                         passPtPiFromCasc,
                         passImpactParXYCascadeToPv,
                         passImpactParZCascadeToPv,
-                        passCpaV0ToCascade, // -> Only Applied with KF
-                        passChi2GeoV0, // -> Only Applied with KF
-                        passChi2GeoCascade, // -> Only Applied with KF
-                        passChi2TopoOverNdfV0ToPv, // -> Only Applied with KF
+                        passCpaV0ToCascade,             // -> Only Applied with KF
+                        passChi2GeoV0,                  // -> Only Applied with KF
+                        passChi2GeoCascade,             // -> Only Applied with KF
+                        passChi2TopoOverNdfV0ToPv,      // -> Only Applied with KF
                         passChi2TopoOverNdfCascadeToPv, // -> Only Applied with KF
                         passChi2TopoOverNdfV0ToCascade, // -> Only Applied with KF
-                        passDecayLengthNormKfV0, // -> Only Applied with KF
-                        passDecayLengthNormKfCascade, // -> Only Applied with KF
+                        passDecayLengthNormKfV0,        // -> Only Applied with KF
+                        passDecayLengthNormKfCascade,   // -> Only Applied with KF
                         passEtaCharmBach,
                         passPtCharmBach,
                         passImpactParXYCharmBachToPv,
                         passImpactParZCharmBachToPv,
                         passYCharmHadronMax,
                         passCpaCascadeToCharmHadron, // -> Only Applied with KF
-                        passChi2GeoXic, // -> Only Applied with KF
-                        passChi2TopoXicToPv, // -> Only Applied with KF
-                        passChi2TopoCascToXic, // -> Only Applied with KF
-                        passDecayLengthXYXic, // -> Only Appled with KF
-                        passCTauXic, // -> Only Applied with KF
+                        passChi2GeoXic,              // -> Only Applied with KF
+                        passChi2TopoXicToPv,         // -> Only Applied with KF
+                        passChi2TopoCascToXic,       // -> Only Applied with KF
+                        passDecayLengthXYXic,        // -> Only Appled with KF
+                        passCTauXic,                 // -> Only Applied with KF
                         // Tpc & ITS Clueter/Track quality selections
                         passTrackTpcQualityPiFromLam,
                         passTrackTpcQualityPrFromLam,
@@ -187,8 +187,7 @@ struct HfCandidateSelectorToXiPiQa {
                         // ML Selections
                         passMlSelection,
                         // Number of applied selections
-                        NSelections};
-
+                        NSelections };
 
   void init(InitContext const&)
   {
@@ -318,49 +317,48 @@ struct HfCandidateSelectorToXiPiQa {
     registry.add("QaAfterSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
 
     // Histograms for QA - Summarize selection status
-    const AxisSpec axisSel{NSelections, -0.5, -0.5+NSelections, "status"};
+    const AxisSpec axisSel{NSelections, -0.5, -0.5 + NSelections, "status"};
     registry.add("hSelSignDec", "hSelSignDec;status;entries", {HistType::kTH1F, {axisSel}});
 
     registry.add("hSelStatus", "hSelStatus;# of candidate passed given cut;", {HistType::kTH1F, {axisSel}});
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+fromCreator, "FromCreator");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passPtPiFromCasc, "PassPtPiFromCasc");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passImpactParXYCascadeToPv, "PassImpactParXYCascadeToPv");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passImpactParZCascadeToPv, "PassImpactParZCascadeT0Pv");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passCpaV0ToCascade, "PassCpaV0ToCascade");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2GeoV0, "PassChi2GeoV0");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2GeoCascade, "PassChi2GeoCascade");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2TopoOverNdfV0ToPv, "PassChi2TopoOverNdfV0ToPv");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2TopoOverNdfCascadeToPv, "PassChi2TopoOverNdfCascadeToPv");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2TopoOverNdfV0ToCascade, "PassChi2TopoOverNdfV0ToCascade");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passDecayLengthNormKfV0, "PassDecayLengthNormKfV0");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passDecayLengthNormKfCascade, "PassDecayLengthNormKfCascade");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passEtaCharmBach, "PassEtaTrackCharmBach");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passPtCharmBach, "PassPtPiFromCharmBach");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passImpactParXYCharmBachToPv, "PassImpactParXYCharmBachToPv");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passImpactParZCharmBachToPv, "PassImpactParZCharmBachToPv");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passYCharmHadronMax, "PassYCharmHadronMax");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passCpaCascadeToCharmHadron, "PassCpaCascadeToCharmHadron");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2GeoXic, "PassChi2GeoXic");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2TopoXicToPv, "PassChi2TopoXicToPv");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passChi2TopoCascToXic, "PassChi2TopoCascToXic");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passDecayLengthXYXic, "PassDecayLengthXYXic");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passCTauXic, "PassCTauXic");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passTrackTpcQualityPiFromLam, "PassTrackTpcQualityPiFromLam");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passTrackTpcQualityPrFromLam, "PassTrackTpcQualityPrFromLam");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passTrackTpcQualityPiFromCasc, "PassTrackTpcQualityPiFromCasc");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passTrackTpcQualityPiFromCharm, "PassTrackTpcQualityPiFromCharm");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passTrackItsQualityPiFromCharm, "PassTrackItsQualityPiFromCharm");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passStatusPidLambda, "PassStatusPidLambda");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passStatusPidCascade, "PassStatusPidCascade");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passStatusPidCharmBaryon, "PassStatusPidCharmBaryon");
-    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passMlSelection, "PassMlSelection");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + fromCreator, "FromCreator");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passPtPiFromCasc, "PassPtPiFromCasc");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParXYCascadeToPv, "PassImpactParXYCascadeToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParZCascadeToPv, "PassImpactParZCascadeT0Pv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passCpaV0ToCascade, "PassCpaV0ToCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2GeoV0, "PassChi2GeoV0");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2GeoCascade, "PassChi2GeoCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoOverNdfV0ToPv, "PassChi2TopoOverNdfV0ToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoOverNdfCascadeToPv, "PassChi2TopoOverNdfCascadeToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoOverNdfV0ToCascade, "PassChi2TopoOverNdfV0ToCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passDecayLengthNormKfV0, "PassDecayLengthNormKfV0");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passDecayLengthNormKfCascade, "PassDecayLengthNormKfCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passEtaCharmBach, "PassEtaTrackCharmBach");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passPtCharmBach, "PassPtPiFromCharmBach");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParXYCharmBachToPv, "PassImpactParXYCharmBachToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParZCharmBachToPv, "PassImpactParZCharmBachToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passYCharmHadronMax, "PassYCharmHadronMax");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passCpaCascadeToCharmHadron, "PassCpaCascadeToCharmHadron");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2GeoXic, "PassChi2GeoXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoXicToPv, "PassChi2TopoXicToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoCascToXic, "PassChi2TopoCascToXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passDecayLengthXYXic, "PassDecayLengthXYXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passCTauXic, "PassCTauXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPiFromLam, "PassTrackTpcQualityPiFromLam");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPrFromLam, "PassTrackTpcQualityPrFromLam");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPiFromCasc, "PassTrackTpcQualityPiFromCasc");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPiFromCharm, "PassTrackTpcQualityPiFromCharm");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackItsQualityPiFromCharm, "PassTrackItsQualityPiFromCharm");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passStatusPidLambda, "PassStatusPidLambda");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passStatusPidCascade, "PassStatusPidCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passStatusPidCharmBaryon, "PassStatusPidCharmBaryon");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passMlSelection, "PassMlSelection");
 
     // invarinat mass histograms
     registry.add("h2CharmHadPtInvMassSelStatus01", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
     registry.add("h2CharmHadPtInvMassSelStatus03", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
     registry.add("h2CharmHadPtInvMassSelStatus07", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
     registry.add("h2CharmHadPtInvMassSelStatus15", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
-
 
     // HfMlResponse initialization
     if (applyMl) {
