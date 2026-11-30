@@ -67,6 +67,7 @@
 
 #include <Rtypes.h>
 
+#include <cmath>
 #include <algorithm>
 #include <array>
 #include <cstdint>
