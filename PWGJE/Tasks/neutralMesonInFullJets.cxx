@@ -9,11 +9,9 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 //
-/// \file neutralMesonsInFullJets.cxx
+/// \file neutralMesonInFullJets.cxx
 /// \brief Task for neutral meson measurement in full jets
 /// \author Jan Scharf <jan.scharf@cern.ch>
-
-/// TO DO : Add Neutral Mesons measurement to the current full jet measuremtn
 
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/DataModel/EMCALClusters.h"
@@ -64,8 +62,8 @@ struct Photon {
       pt(std::sqrt(px * px + py * py)),
       photon(px, py, pz, energy),
       id(clusid),
-      sm(sm_tmp),
-      onDCal(phi < 6 && phi > 4) // o2-linter: disable=magic-number (DCal phi range)
+      sm(sm_tmp)
+  // onDCal(phi < 6 && phi > 4)
   {
   }
 
@@ -80,7 +78,7 @@ struct Photon {
   ROOT::Math::PxPyPzEVector photon;
   int id;
   uint8_t sm;
-  bool onDCal{phi < 6 && phi > 4}; // Checks whether photon is in phi region of the DCal, otherwise: EMCal
+  // bool onDCal{phi < 6 && phi > 4}; // Checks whether photon is in phi region of the DCal, otherwise: EMCal
 };
 struct Meson {
   Meson(Photon const& p1, Photon const& p2) : pgamma1(p1), pgamma2(p2), pMeson(p1.photon + p2.photon)
@@ -103,7 +101,7 @@ struct Meson {
   [[nodiscard]] ROOT::Math::PxPyPzEVector getMathVector() const { return pMeson; }
 };
 
-struct neutralMesonInFullJets {
+struct NeutralMesonInFullJets {
   HistogramRegistry registry;
   // define different enum classes to avoid "magic numbers"
   // DataType used in eventSelection and saving of histograms, and more
@@ -125,13 +123,13 @@ struct neutralMesonInFullJets {
     Fake,
     Miss
   };
-  enum class JetAccpetanceCut {
+  enum class JetAcceptanceCut {
     FullR,
     HalfR
   };
   enum class MesonReconstructionScheme {
-    JetClusters, // Photon canidates a reconstructed from the cluster signals that are associated to jet
-    AllClusters  // Photon canidates a reconstructed from all cluster signals in the collision and then matched (using Geo matching) to a jet
+    JetClusters, // Photon candidates a reconstructed from the cluster signals that are associated to jet
+    AllClusters  // Photon candidates a reconstructed from all cluster signals in the collision and then matched (using Geo matching) to a jet
   };
 
   // CONFIGURABLES
@@ -139,7 +137,7 @@ struct neutralMesonInFullJets {
   Configurable<float> vertexZCut{"vertexZCut", 10.0f, "Accepted z-vertex range"};
   Configurable<float> pTHatMax{"pTHatMax", 2.5, "maximum fraction of hard scattering for jet acceptance in MC"};
   Configurable<float> pTHatExponent{"pTHatExponent", 4.0, "exponent of the event weight for the calculation of pTHeventSelectionBitsat"}; // 6 for MB MC and 4 for JJ MC
-  Configurable<float> pTHatMin{"pTHatAbsoluteMin", 0.0, "minimum value of pTHat"};
+  Configurable<float> pTHatMin{"pTHatMin", 0.0, "minimum value of pTHat"};
   Configurable<bool> doMBGapTrigger{"doMBGapTrigger", true, "set to true only when using MB-Gap Trigger JJ MC to reject MB events at the collision and track level"};
   Configurable<bool> applyRCTSelections{"applyRCTSelections", true, "decide to apply RCT selections"};
   Configurable<std::string> eventSelections{"eventSelections", "selMC", "choose event selection"}; // selMC for MC and sel8 for data
@@ -147,7 +145,7 @@ struct neutralMesonInFullJets {
 
   // Jet Configurables
   Configurable<float> jetPtMin{"jetPtMin", 5.0, "minimum jet pT cut"};
-  Configurable<int> jetAccpetanceCut{"jetAcceptanceCut", 0, "Jet acceptance cut: 0 = FullR, 1 = HalfR"};
+  Configurable<int> jetAcceptanceCut{"jetAcceptanceCut", 0, "Jet acceptance cut: 0 = FullR, 1 = HalfR"};
   Configurable<float> jetEtaMax{"jetEtaMax", 0.7, "Min jet eta based on EMCAL acceptance"};
   Configurable<float> jetPhiMin{"jetPhiMin", 1.3962634, "Min jet phi based on EMCAL acceptance"};
   Configurable<float> jetPhiMax{"jetPhiMax", 3.2836100, "Max jet phi based on EMCAL acceptance"};
@@ -160,7 +158,7 @@ struct neutralMesonInFullJets {
   Configurable<float> minOpenAngleCut{"minOpenAngleCut", 0.0202, "apply min opening angle cut"};
   Configurable<int> mesonReconstructionScheme{"mesonReconstructionScheme", 0, "Meson reconstruction scheme: 0 = Jet clusters, 1 = All collision clusters"};
   Configurable<float> maxMesonJetDeltaR{"maxMesonJetDeltaR", 0.4f, "Maximum delta R for meson-jet association"};
-  Configurable<int> MCneutralmesonParticleId{"MCneutralmesonParticleId", 111, "PDG code of the neutral meson that is measured, default is pi0 (111)"};
+  Configurable<int> mCneutralmesonParticleId{"mCneutralmesonParticleId", 111, "PDG code of the neutral meson that is measured, default is pi0 (111)"};
 
   std::vector<int> eventSelectionBits;
 
@@ -170,28 +168,28 @@ struct neutralMesonInFullJets {
     // processDataJets:
     registry.add("h_data_jet_pt", "data jet pT;#it{p}_{T,jet} (GeV/#it{c});entries", {HistType::kTH1F, {{300, 0., 300.}}});
     registry.add("h_data_jet_eta", "data jet #eta; #eta; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
-    registry.add("h_data_jet_phi", "data jet #phi; #phi; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_data_jet_eta_phi", "data jet #eta #phi; #eta; #phi; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, 0, 2 * o2::constants::math::PI}}});
+    registry.add("h_data_jet_phi", "data jet #phi; #phi; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_data_jet_eta_phi", "data jet #eta #phi; #eta; #phi; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, 0, o2::constants::math::TwoPI}}});
 
     // processMCPJets
     registry.add("h_mcp_jet_pt", "MCP jet pT;#it{p}_{T,jet} (GeV/#it{c});entries", {HistType::kTH1F, {{300, 0., 300.}}});
     registry.add("h_mcp_jet_eta", "MCP jet #eta; #eta; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
-    registry.add("h_mcp_jet_phi", "MCP jet #phi; #phi; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_mcp_jet_eta_phi", "MCP jet #eta #phi; #eta; #phi; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, 0, 2 * o2::constants::math::PI}}});
+    registry.add("h_mcp_jet_phi", "MCP jet #phi; #phi; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_mcp_jet_eta_phi", "MCP jet #eta #phi; #eta; #phi; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, 0, o2::constants::math::TwoPI}}});
 
     // processMCDJets
     registry.add("h_mcd_jet_pt", "MCD jet pT;#it{p}_{T,jet} (GeV/#it{c});entries", {HistType::kTH1F, {{300, 0., 300.}}});
     registry.add("h_mcd_jet_eta", "MCD jet #eta; #eta; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
-    registry.add("h_mcd_jet_phi", "MCD jet #phi; #phi; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_mcd_jet_eta_phi", "MCD jet #eta #phi; #eta; #phi; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, 0, 2 * o2::constants::math::PI}}});
+    registry.add("h_mcd_jet_phi", "MCD jet #phi; #phi; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_mcd_jet_eta_phi", "MCD jet #eta #phi; #eta; #phi; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, 0, o2::constants::math::TwoPI}}});
 
     // Matching histograms using Geo "0" matching
     registry.add("h_jet_response_pt_geomatching", "Matched jets using geometrical matching; #p_{T, MCD}; #p_{T, MCP}; entries", {HistType::kTH2F, {{300, 0., 300.}, {300, 0., 300.}}});
     registry.add("h_jet_reponse_pt_fake_geomatching", "Fake jets using geometrical matching; #p_{T, MCP}; entries", {HistType::kTH1F, {{300, 0., 300.}}});
     registry.add("h_jet_reponse_pt_miss_geomatching", "Miss jets using geometrical matching; #p_{T, MCD}; entries", {HistType::kTH1F, {{300, 0., 300.}}});
-    registry.add("h_jet_response_phi_geomatching", "Matched jets using geometrical matching; #phi_{MCD}; #phi_{MCP}; entries", {HistType::kTH2F, {{100, 0, 2 * o2::constants::math::PI}, {100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_jet_reponse_phi_fake_geomatching", "Fake jets using geometrical matching; #phi_{MCP}; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_jet_reponse_phi_miss_geomatching", "Miss jets using geometrical matching; #phi_{MCD}; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
+    registry.add("h_jet_response_phi_geomatching", "Matched jets using geometrical matching; #phi_{MCD}; #phi_{MCP}; entries", {HistType::kTH2F, {{100, 0, o2::constants::math::TwoPI}, {100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_jet_reponse_phi_fake_geomatching", "Fake jets using geometrical matching; #phi_{MCP}; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_jet_reponse_phi_miss_geomatching", "Miss jets using geometrical matching; #phi_{MCD}; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
     registry.add("h_jet_response_eta_geomatching", "Matched jets using geometrical matching; #eta_{MCD}; #eta_{MCP}; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, -0.8, 0.8}}});
     registry.add("h_jet_reponse_eta_fake_geomatching", "Fake jets using geometrical matching; #eta_{MCP}; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
     registry.add("h_jet_reponse_eta_miss_geomatching", "Miss jets using geometrical matching; #eta_{MCD}; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
@@ -200,9 +198,9 @@ struct neutralMesonInFullJets {
     registry.add("h_jet_response_pt_ptmatching", "Matched jets using pT-fraction matching; #p_{T, MCD}; #p_{T, MCP}; entries", {HistType::kTH2F, {{300, 0., 300.}, {300, 0., 300.}}});
     registry.add("h_jet_reponse_pt_fake_ptmatching", "Fake jets using pT-fraction matching; #p_{T, MCP}; entries", {HistType::kTH1F, {{300, 0., 300.}}});
     registry.add("h_jet_reponse_pt_miss_ptmatching", "Miss jets using pT-fraction matching; #p_{T, MCD}; entries", {HistType::kTH1F, {{300, 0., 300.}}});
-    registry.add("h_jet_response_phi_ptmatching", "Matched jets using pT-fraction matching; #phi_{MCD}; #phi_{MCP}; entries", {HistType::kTH2F, {{100, 0, 2 * o2::constants::math::PI}, {100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_jet_reponse_phi_fake_ptmatching", "Fake jets using pT-fraction matching; #phi_{MCP}; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_jet_reponse_phi_miss_ptmatching", "Miss jets using pT-fraction matching; #phi_{MCD}; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
+    registry.add("h_jet_response_phi_ptmatching", "Matched jets using pT-fraction matching; #phi_{MCD}; #phi_{MCP}; entries", {HistType::kTH2F, {{100, 0, o2::constants::math::TwoPI}, {100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_jet_reponse_phi_fake_ptmatching", "Fake jets using pT-fraction matching; #phi_{MCP}; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_jet_reponse_phi_miss_ptmatching", "Miss jets using pT-fraction matching; #phi_{MCD}; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
     registry.add("h_jet_response_eta_ptmatching", "Matched jets using pT-fraction matching; #eta_{MCD}; #eta_{MCP}; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, -0.8, 0.8}}});
     registry.add("h_jet_reponse_eta_fake_ptmatching", "Fake jets using pT-fraction matching; #eta_{MCP}; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
     registry.add("h_jet_reponse_eta_miss_ptmatching", "Miss jets using pT-fraction matching; #eta_{MCD}; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
@@ -211,9 +209,9 @@ struct neutralMesonInFullJets {
     registry.add("h_jet_response_pt_geoptmatching", "Matched jets using geometrical AND pT-fraction matching; #p_{T, MCD}; #p_{T, MCP}; entries", {HistType::kTH2F, {{300, 0., 300.}, {300, 0., 300.}}});
     registry.add("h_jet_reponse_pt_fake_geoptmatching", "Fake jets using geometrical AND pT-fraction matching; #p_{T, MCP}; entries", {HistType::kTH1F, {{300, 0., 300.}}});
     registry.add("h_jet_reponse_pt_miss_geoptmatching", "Miss jets using geometrical AND pT-fraction matching; #p_{T, MCD}; entries", {HistType::kTH1F, {{300, 0., 300.}}});
-    registry.add("h_jet_response_phi_geoptmatching", "Matched jets using geometrical AND pT-fraction matching; #phi_{MCD}; #phi_{MCP}; entries", {HistType::kTH2F, {{100, 0, 2 * o2::constants::math::PI}, {100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_jet_reponse_phi_fake_geoptmatching", "Fake jets using geometrical AND pT-fraction matching; #phi_{MCP}; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
-    registry.add("h_jet_reponse_phi_miss_geoptmatching", "Miss jets using geometrical AND pT-fraction matching; #phi_{MCD}; entries", {HistType::kTH1F, {{100, 0, 2 * o2::constants::math::PI}}});
+    registry.add("h_jet_response_phi_geoptmatching", "Matched jets using geometrical AND pT-fraction matching; #phi_{MCD}; #phi_{MCP}; entries", {HistType::kTH2F, {{100, 0, o2::constants::math::TwoPI}, {100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_jet_reponse_phi_fake_geoptmatching", "Fake jets using geometrical AND pT-fraction matching; #phi_{MCP}; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
+    registry.add("h_jet_reponse_phi_miss_geoptmatching", "Miss jets using geometrical AND pT-fraction matching; #phi_{MCD}; entries", {HistType::kTH1F, {{100, 0, o2::constants::math::TwoPI}}});
     registry.add("h_jet_response_eta_geoptmatching", "Matched jets using geometrical AND pT-fraction matching; #eta_{MCD}; #eta_{MCP}; entries", {HistType::kTH2F, {{100, -0.8, 0.8}, {100, -0.8, 0.8}}});
     registry.add("h_jet_reponse_eta_fake_geoptmatching", "Fake jets using geometrical AND pT-fraction matching; #eta_{MCP}; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
     registry.add("h_jet_reponse_eta_miss_geoptmatching", "Miss jets using geometrical AND pT-fraction matching; #eta_{MCD}; entries", {HistType::kTH1F, {{100, -0.8, 0.8}}});
@@ -276,9 +274,9 @@ struct neutralMesonInFullJets {
   Filter jetCuts = aod::jet::pt > jetPtMin;
   Filter collisionFilter = nabs(aod::jcollision::posZ) < vertexZCut; // Filter is not sufficient and is performed again manually in the event Selection
 
-  PresliceOptional<JetTableMCPMatchedJoined> JetMCPPerMcCollision = aod::jet::mcCollisionId;                      // used in MC matching
-  PresliceUnsortedOptional<aod::JetCollisionsMCD> CollisionsPerMCPCollision = aod::jmccollisionlb::mcCollisionId; // ensure a for a MCP collision a matched MCD collision is accepted
-  PresliceOptional<aod::EMCALClusters> ClusterPerCollision = aod::emcalcluster::collisionId;                      // EMCAL cluster per collision
+  PresliceOptional<JetTableMCPMatchedJoined> jetMCPPerMcCollision = aod::jet::mcCollisionId;                      // used in MC matching
+  PresliceUnsortedOptional<aod::JetCollisionsMCD> collisionsPerMCPCollision = aod::jmccollisionlb::mcCollisionId; // ensure a for a MCP collision a matched MCD collision is accepted
+  PresliceOptional<aod::EMCALClusters> clusterPerCollision = aod::emcalcluster::collisionId;                      // EMCAL cluster per collision
 
   // HELPER FUNCTIONS
   // fill jet pt, eta and phi histograms for DataType Data, MCP and MCD
@@ -320,22 +318,22 @@ struct neutralMesonInFullJets {
   template <typename T>
   bool isJetInAcceptance(T const& jet) const
   {
-    const float R = static_cast<float>(jet.r()) / 100.0;
+    const float r = static_cast<float>(jet.r()) / 100.0;
     float radiusFraction = 1.0;
 
     // Different cut types, could be customized furthur and more methods can be added
-    // radius Fraction sets the range in which jet is accepted, for FullR eta leads to -0.3 to 0.3
-    switch (static_cast<JetAccpetanceCut>(jetAccpetanceCut.value)) {
-      case JetAccpetanceCut::FullR:
+    // radius Fraction sets the range in which jet is accepted, for Fullreta leads to -0.3 to 0.3
+    switch (static_cast<JetAcceptanceCut>(jetAcceptanceCut.value)) {
+      case JetAcceptanceCut::FullR:
         radiusFraction = 1.0;
         break;
-      case JetAccpetanceCut::HalfR:
+      case JetAcceptanceCut::HalfR:
         radiusFraction = 0.5;
         break;
       default:
-        LOGF(fatal, "Invalud jet acceptance cut selection: %d", jetAccpetanceCut.value);
+        LOGF(fatal, "Invalid jet acceptance cut selection: %d", jetAcceptanceCut.value);
     }
-    const float margin = radiusFraction * R;
+    const float margin = radiusFraction * r;
 
     // Eta acceptance
     const float jetFidEtaMax = jetEtaMax.value - margin;
@@ -369,10 +367,10 @@ struct neutralMesonInFullJets {
                                     float weight)
   {
     // To select MCP collision, it is ensured that it can be matched to accepted MCD collision, otherwise this collision is not usefull for matching and further study
-    // In other words, the MCP collision needs to be measureable
+    // In other words, the MCP collision needs to be measurable
 
     // Find all matched MCD collision to the specific MCP collision (no direct matching between MCP->MCD, therefore more possible)
-    auto collisionspermcpjet = detcollisions.sliceBy(CollisionsPerMCPCollision, partcollisions.globalIndex());
+    auto collisionspermcpjet = detcollisions.sliceBy(collisionsPerMCPCollision, partcollisions.globalIndex());
     if (collisionspermcpjet.size() < 1) // at least one match is required
     {
       fillCollisionCounter<DataType::MCP>(7.5f, weight); // collisions that are cut, because they have no matched MCD collisions
@@ -602,7 +600,7 @@ struct neutralMesonInFullJets {
     }
 
     // Retrieve MCP jets associated with this MC collision
-    auto mcpJetsPerMcCollision = mcpjets.sliceBy(JetMCPPerMcCollision, collision.mcCollisionId());
+    auto mcpJetsPerMcCollision = mcpjets.sliceBy(jetMCPPerMcCollision, collision.mcCollisionId());
     std::unordered_set<int64_t> matchedMCPJetIds;
 
     for (const auto& mcdjet : mcdjets) {
@@ -646,7 +644,7 @@ struct neutralMesonInFullJets {
   void processDummy(aod::JetMcCollision const&)
   {
   }
-  PROCESS_SWITCH(neutralMesonInFullJets, processDummy, "dummy process", false)
+  PROCESS_SWITCH(NeutralMesonInFullJets, processDummy, "dummy process", false)
 
   // Measuring Jet pt, eta, phi for jets in data
   void processDataJets(soa::Filtered<EMCCollisionsData>::iterator const& collision,
@@ -665,7 +663,7 @@ struct neutralMesonInFullJets {
       fillJetHistograms<DataType::Data>(jet);
     }
   }
-  PROCESS_SWITCH(neutralMesonInFullJets, processDataJets, "Full jet measurement in data", false)
+  PROCESS_SWITCH(NeutralMesonInFullJets, processDataJets, "Full jet measurement in data", false)
 
   // Measuring Jet pt, eta, phi for jets in MC detector-level
   void processMCDJets(soa::Filtered<EMCCollisionsMCD>::iterator const& collision,
@@ -689,7 +687,7 @@ struct neutralMesonInFullJets {
       fillJetHistograms<DataType::MCD>(jet, weight);
     }
   }
-  PROCESS_SWITCH(neutralMesonInFullJets, processMCDJets, "Full detector-level MC jet measurement", false)
+  PROCESS_SWITCH(NeutralMesonInFullJets, processMCDJets, "Full detector-level MC jet measurement", false)
 
   // Measuring Jet pt, eta, phi for jets in MC particle-level
   void processMCPJets(aod::JetMcCollisions::iterator const& collision,
@@ -715,7 +713,7 @@ struct neutralMesonInFullJets {
       fillJetHistograms<DataType::MCP>(jet, weight);
     }
   }
-  PROCESS_SWITCH(neutralMesonInFullJets, processMCPJets, "Full particle-level MC jet measurement", false)
+  PROCESS_SWITCH(NeutralMesonInFullJets, processMCPJets, "Full particle-level MC jet measurement", false)
 
   // Matching MC detector and particle-level jets to calculate the response, fake and miss histogram for later use in unfolding
   void processJetMatching(EMCCollisionsMCD::iterator const& collision, // removed soa::Filtered here, was an issue in the matching
@@ -737,16 +735,16 @@ struct neutralMesonInFullJets {
           collision, mcdjets, mcpjets);
         break;
       default:
-        LOGF(fatal, "Invalud matching scheme: %d", matchingScheme.value);
+        LOGF(fatal, "Invalid matching scheme: %d", matchingScheme.value);
     }
   }
-  PROCESS_SWITCH(neutralMesonInFullJets, processJetMatching, "Jet matching for MC-based unfolding", false)
+  PROCESS_SWITCH(NeutralMesonInFullJets, processJetMatching, "Jet matching for MC-based unfolding", false)
 
   // Meson measurement
   /// Meson measurement helper functions
   std::vector<Meson> reconstructMesons(std::vector<Photon> const& photons)
   {
-    // Pair all combinations of photon canidates to meson canidates
+    // Pair all combinations of photon candidates to meson candidates
     std::vector<Meson> mesons;
     for (size_t i = 0; i < photons.size(); ++i) {
       // protection against zero momentum in caclulations
@@ -808,19 +806,15 @@ struct neutralMesonInFullJets {
                           std::vector<int>& MesonAncestors,
                           std::unordered_set<int>& visited)
   {
-    // A recursive tree search to find all chosen neutral mesons in the ancestory of a photon canidate, full ancestory because of pi0->yy->ye-e+ (can also be identified by the clusters)
-    for (auto motherId : particle.mothersIds()) {
+    // A recursive tree search to find all chosen neutral mesons in the ancestry of a photon canidate, full ancestry because of pi0->yy->ye-e+ (can also be identified by the clusters)
+    for (const auto& motherId : particle.mothersIds()) {
       if (motherId < 0 || !visited.insert(motherId).second) {
         continue;
       }
 
-      // if (std::find(visited.begin(), visited.end(), motherId) != visited.end()) {
-      //   continue;
-      // }
-      // visited.push_back(motherId);
       auto mother = mcParticles.iteratorAt(motherId);
 
-      if (std::abs(mother.pdgCode()) == MCneutralmesonParticleId) {
+      if (std::abs(mother.pdgCode()) == mCneutralmesonParticleId) {
         MesonAncestors.push_back(motherId);
       }
       findMesonAncestors(mother, mcParticles, MesonAncestors, visited);
@@ -874,7 +868,7 @@ struct neutralMesonInFullJets {
     ClusterTable const& clusters,
     Args&... args)
   {
-    // Reconstruct all cluster singals in the collision into photon canidates
+    // Reconstruct all cluster singals in the collision into photon candidates
     std::vector<Photon> photons;
 
     for (const auto& cluster : clusters) {
@@ -889,7 +883,7 @@ struct neutralMesonInFullJets {
     Jet const& jet,
     Args&... args)
   {
-    // Reconstruct all cluster singals that are part of a jet into photon canidates
+    // Reconstruct all cluster singals that are part of a jet into photon candidates
     std::vector<Photon> photons;
     for (const auto& cluster : jet.template clusters_as<JetClusterTable>()) {
       // TO DO: cluster selection
@@ -904,14 +898,14 @@ struct neutralMesonInFullJets {
     Photon const& photon2,
     std::unordered_map<int, std::vector<int>> const& photonAncestors)
   {
-    // test if the photon canidates of a meson canidates actually have a matching chosen meson in their ancestory
+    // test if the photon candidates of a meson candidates actually have a matching chosen meson in their ancestry
     auto it1 = photonAncestors.find(photon1.id);
     auto it2 = photonAncestors.find(photon2.id);
     if (it1 == photonAncestors.end() || it2 == photonAncestors.end()) {
       return false;
     }
-    for (auto MesonId1 : it1->second) {
-      for (auto MesonId2 : it2->second) {
+    for (const auto& MesonId1 : it1->second) {
+      for (const auto& MesonId2 : it2->second) {
         if (MesonId1 == MesonId2) {
           return true;
         }
@@ -1026,7 +1020,7 @@ struct neutralMesonInFullJets {
         break;
       }
       case MesonReconstructionScheme::AllClusters: {
-        auto clustersPerCollision = clusters.sliceBy(ClusterPerCollision, collision.globalIndex());
+        auto clustersPerCollision = clusters.sliceBy(clusterPerCollision, collision.globalIndex());
         auto photons = reconstructPhotonsFromAllClusters<DataType::Data>(clustersPerCollision);
         auto mesons = reconstructMesons(photons);
         for (const auto& meson : mesons) {
@@ -1042,7 +1036,7 @@ struct neutralMesonInFullJets {
         LOGF(fatal, "Invalid meson reconstruction scheme: %d", mesonReconstructionScheme.value);
     }
   }
-  PROCESS_SWITCH(neutralMesonInFullJets, processDataMesonsInFullJets, "Measuring mesons in full jets in data", false)
+  PROCESS_SWITCH(NeutralMesonInFullJets, processDataMesonsInFullJets, "Measuring mesons in full jets in data", false)
 
   void processMCMesonsInFullJets(
     EMCCollisionsMCD::iterator const& collision,
@@ -1080,7 +1074,7 @@ struct neutralMesonInFullJets {
 
       case MesonReconstructionScheme::AllClusters: {
 
-        auto clustersPerCollision = clusters.sliceBy(ClusterPerCollision, collision.globalIndex());
+        auto clustersPerCollision = clusters.sliceBy(clusterPerCollision, collision.globalIndex());
         auto photons = reconstructPhotonsFromAllClusters<DataType::MCD>(clustersPerCollision, mcClusterLabels, mcParticles, photonAncestors);
         auto mesons = reconstructMesons(photons);
         for (const auto& meson : mesons) {
@@ -1097,11 +1091,11 @@ struct neutralMesonInFullJets {
         LOGF(fatal, "Invalid meson reconstruction scheme: %d", mesonReconstructionScheme.value);
     }
   }
-  PROCESS_SWITCH(neutralMesonInFullJets, processMCMesonsInFullJets, "Measuring mesons in full jets in MCD", false)
+  PROCESS_SWITCH(NeutralMesonInFullJets, processMCMesonsInFullJets, "Measuring mesons in full jets in MCD", false)
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
   return WorkflowSpec{
-    adaptAnalysisTask<neutralMesonInFullJets>(context)};
+    adaptAnalysisTask<NeutralMesonInFullJets>(context)};
 }
