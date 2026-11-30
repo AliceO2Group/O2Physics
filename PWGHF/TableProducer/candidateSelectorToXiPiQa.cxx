@@ -171,7 +171,7 @@ struct HfCandidateSelectorToXiPiQa {
                         passCpaCascadeToCharmHadron, // -> Only Applied with KF
                         passChi2GeoXic, // -> Only Applied with KF
                         passChi2TopoXicToPv, // -> Only Applied with KF
-                        passChi2TopoCascToXic, // -> Only Applied with KF 
+                        passChi2TopoCascToXic, // -> Only Applied with KF
                         passDecayLengthXYXic, // -> Only Appled with KF
                         passCTauXic, // -> Only Applied with KF
                         // Tpc & ITS Clueter/Track quality selections
@@ -188,7 +188,7 @@ struct HfCandidateSelectorToXiPiQa {
                         passMlSelection,
                         // Number of applied selections
                         NSelections};
-  
+
 
   void init(InitContext const&)
   {
@@ -250,7 +250,7 @@ struct HfCandidateSelectorToXiPiQa {
     registry.add("QaBeforeSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
     registry.add("QaBeforeSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
     registry.add("QaBeforeSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-        
+
     registry.add("QaBeforeSelector/h2PiFromLamPtTpcNSigma", "V0 pos daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
     registry.add("QaBeforeSelector/h2PrFromLamPtTpcNSigma", "V0 neg daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
     registry.add("QaBeforeSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
@@ -300,7 +300,7 @@ struct HfCandidateSelectorToXiPiQa {
     registry.add("QaAfterSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
     registry.add("QaAfterSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
     registry.add("QaAfterSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-        
+
     registry.add("QaAfterSelector/h2PiFromLamPtTpcNSigma", "V0 pos daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
     registry.add("QaAfterSelector/h2PrFromLamPtTpcNSigma", "V0 neg daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
     registry.add("QaAfterSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
@@ -320,7 +320,7 @@ struct HfCandidateSelectorToXiPiQa {
     // Histograms for QA - Summarize selection status
     const AxisSpec axisSel{NSelections, -0.5, -0.5+NSelections, "status"};
     registry.add("hSelSignDec", "hSelSignDec;status;entries", {HistType::kTH1F, {axisSel}});
-    
+
     registry.add("hSelStatus", "hSelStatus;# of candidate passed given cut;", {HistType::kTH1F, {axisSel}});
     registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+fromCreator, "FromCreator");
     registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1+passPtPiFromCasc, "PassPtPiFromCasc");
@@ -400,7 +400,7 @@ struct HfCandidateSelectorToXiPiQa {
     auto trackV0NegDau = lfTracks.rawIteratorAt(candidate.negTrackId());
     auto trackPiFromCasc = lfTracks.rawIteratorAt(candidate.bachelorId());
     auto trackPiFromCharm = tracks.rawIteratorAt(candidate.prong1Id());
-  
+
     auto trackPiFromLam = (trackPiFromCharm.sign() < 0) ? trackV0PosDau : trackV0NegDau;
     auto trackPrFromLam = (trackPiFromCharm.sign() < 0) ? trackV0NegDau : trackV0PosDau;
 
@@ -558,8 +558,8 @@ struct HfCandidateSelectorToXiPiQa {
       registry.fill(HIST("QaAfterSelector/h2V0PtInvMass"), ptV0, candidate.massLambda());
       registry.fill(HIST("QaAfterSelector/h2CascPtInvMass"), ptCasc, candidate.massCascade());
     }
-  }    
-  
+  }
+
   // TODO: check if all these cuts are needed and remove those that are already applied in the candidate creator
   // Selection on LF related informations
   // returns true if all cuts are passed
@@ -583,7 +583,7 @@ struct HfCandidateSelectorToXiPiQa {
     } else {
       registry.fill(HIST("hSelStatus"), passImpactParXYCascadeToPv);
     }
-    
+
     // Impact parameter of Cascade to PV
     if (std::abs(candidate.impactParameterZ0()) < impactParZCascMin || std::abs(candidate.impactParameterZ0()) > impactParZCascMax) {
       resSelection = false;
@@ -695,7 +695,7 @@ struct HfCandidateSelectorToXiPiQa {
       } else {
         registry.fill(HIST("hSelStatus"), passCpaCascadeToCharmHadron);
       }
-      
+
       // Chi2
       if (candidate.chi2Geo() < 0 || candidate.chi2Geo() > cuts->get(inputPtBin, "chi2GeoXic")) {
         resSelection = false;
@@ -714,7 +714,7 @@ struct HfCandidateSelectorToXiPiQa {
       //   return false;
       // }
       // registry.fill(HIST("hSelStatusHf"), 8.0);
-      
+
       if (candidate.chi2TopoOverNdfCascadeToCharmHadron() < 0 || candidate.chi2TopoOverNdfCascadeToCharmHadron() > cuts->get(inputPtBin, "chi2TopoCascToXic")) {
         resSelection = false;
       } else {
@@ -739,7 +739,7 @@ struct HfCandidateSelectorToXiPiQa {
 
     return resSelection;
   }
- 
+
   template <int svReco, typename TCandTable>
   void runSelection(TCandTable const& candidates,
                     TracksSel const& tracks,
