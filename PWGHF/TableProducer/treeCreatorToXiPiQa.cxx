@@ -95,6 +95,7 @@ DECLARE_SOA_COLUMN(PxLambda, pxLambda, float);
 DECLARE_SOA_COLUMN(PyLambda, pyLambda, float);
 DECLARE_SOA_COLUMN(PzLambda, pzLambda, float);
 DECLARE_SOA_COLUMN(CharmBaryonPt, charmBaryonPt, float);
+DECLARE_SOA_COLUMN(CharmBaryonY, charmBaryonY, float);
 DECLARE_SOA_COLUMN(CharmBachFitPt, charmBachFitPt, float);
 DECLARE_SOA_COLUMN(CascBachPx, cascBachPx, float);
 DECLARE_SOA_COLUMN(CascBachPy, cascBachPy, float);
@@ -265,6 +266,7 @@ DECLARE_SOA_TABLE(HfToXiPiFulls, "AOD", "HFTOXIPIFULL",
                   full::CharmBaryonPx,
                   full::CharmBaryonPy,
                   full::CharmBaryonPz,
+                  full::CharmBaryonY,
                   full::CharmBaryonInvMass,
                   full::CharmBaryonCosPA,
                   full::CharmBaryonCosPAXY,
@@ -619,6 +621,7 @@ struct HfTreeCreatorToXiPiQa {
           candidate.px(),
           candidate.py(),
           candidate.pz(),
+          HfHelper::yXiczero(candidate),
           HfHelper::invMassXiczeroToXiPi(candidate),
           candidate.cpa(),
           candidate.cpaXY(),
