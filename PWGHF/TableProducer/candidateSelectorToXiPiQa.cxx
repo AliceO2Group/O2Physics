@@ -45,6 +45,8 @@
 
 #include <Rtypes.h>
 
+#include <cmath>
+#include <numeric>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -317,7 +319,7 @@ struct HfCandidateSelectorToXiPiQa {
     registry.add("QaAfterSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
 
     // Histograms for QA - Summarize selection status
-    const AxisSpec axisSel{NSelections, -0.5, -0.5 + NSelections, "status"};
+    const AxisSpec axisSel{NSelections, -0.5f, +NSelections - 0.5, "status"};
     registry.add("hSelSignDec", "hSelSignDec;status;entries", {HistType::kTH1F, {axisSel}});
 
     registry.add("hSelStatus", "hSelStatus;# of candidate passed given cut;", {HistType::kTH1F, {axisSel}});
