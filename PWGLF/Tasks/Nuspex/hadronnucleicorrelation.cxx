@@ -932,10 +932,10 @@ struct HadronNucleiCorrelation {
       // Keep the original spectra for monitoring the generator contribution.
       if (settingsCoalescence.rejectNativeDeuterons.value && std::abs(particle.pdgCode()) == o2::constants::physics::Pdg::kDeuteron) {
         if (fillhisto) {
-          const bool isDeuteron = particle.pdgCode() > 0;
-          registry.fill(HIST("Generated/hRejectedNativeDeuterons"), isDeuteron ? 0.5f : 1.5f);
+          const bool isDeu = particle.pdgCode() > 0;
+          registry.fill(HIST("Generated/hRejectedNativeDeuterons"), isDeu ? 0.5f : 1.5f);
           if (settingsCoalescence.doMCGenCoalescence.value) {
-            if (isDeuteron) {
+            if (isDeu) {
               registry.fill(HIST("Generated/Coal/hOriginalDeuteronsVsPt"), particle.pt());
             } else {
               registry.fill(HIST("Generated/Coal/hOriginalAntiDeuteronsVsPt"), particle.pt());
