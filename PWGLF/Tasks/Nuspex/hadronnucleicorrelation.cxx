@@ -212,7 +212,7 @@ struct HadronNucleiCorrelation {
     [[nodiscard]] float p() const { return std::hypot(ptVal, pz()); }
     [[nodiscard]] float energyForMass(const float mass) const { return std::hypot(p(), mass); }
     static float computeRapidity(float pt, float pz, float mass) { return std::asinh(pz / std::hypot(pt, mass)); }
-    [[nodiscard]] float rapidityForMass(const float mass) const { return computeRapidity(pt(), pz(), mass); };
+    [[nodiscard]] float rapidityForMass(const float mass) const { return computeRapidity(pt(), pz(), mass); }
     [[nodiscard]] float mass(const int pdg) const
     {
       switch (pdg) {
