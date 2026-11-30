@@ -118,7 +118,7 @@ struct FemtoTrackQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa>(col);
     for (auto const& track : trackSlice) {
-      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track, tracks);
+      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track);
     }
   };
   PROCESS_SWITCH(FemtoTrackQa, processData, "Track QA in Data", true);
@@ -134,7 +134,7 @@ struct FemtoTrackQa {
       if (!trackCleaner.isClean(track, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      trackHistManager.fill<modes::Mode::kReco_Qa_Mc_FitVars>(track, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      trackHistManager.fill<modes::Mode::kReco_Qa_Mc_FitVars>(track, col, mcParticles, mcMothers, mcPartonicMothers);
     }
   }
   PROCESS_SWITCH(FemtoTrackQa, processMc, "Track QA in Monte Carlo", false);
@@ -147,7 +147,7 @@ struct FemtoTrackQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa>(col);
     for (auto const& track : trackSlice) {
-      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track, tracks);
+      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track);
     }
   };
   PROCESS_SWITCH(FemtoTrackQa, processDataWithEventShape, "Track QA in Data with event shape information", false);

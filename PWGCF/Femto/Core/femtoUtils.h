@@ -16,6 +16,8 @@
 #ifndef PWGCF_FEMTO_CORE_FEMTOUTILS_H_
 #define PWGCF_FEMTO_CORE_FEMTOUTILS_H_
 
+#include "PWGCF/Femto/Core/modes.h"
+
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/TableHelper.h"
 
@@ -32,6 +34,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 
@@ -48,6 +51,14 @@ inline std::optional<T2> getIndex(const T1& index, const std::unordered_map<T1, 
     return it->second;
   }
   return std::nullopt;
+}
+
+/// Fill a per-particle histogram manager's fill<mode>(part, args...). args is forwarded via std::apply
+/// need for uniform interface in the pair and triplet process helpers
+template <modes::Mode mode, typename Manager, typename Part, typename Tuple = std::tuple<>>
+void fillParticleHist(Manager& manager, Part const& part, Tuple const& args = {})
+{
+  std::apply([&](auto const&... a) { manager.template fill<mode>(part, a...); }, args);
 }
 
 /// require a V0 (lambda/k0short) row with a CosPa column -- used to gate derived-to-derived

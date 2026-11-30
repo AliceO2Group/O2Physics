@@ -197,7 +197,7 @@ class DndetaBuilder
         continue;
       }
       nch++;
-      mTrackHistManagerGlobal.template fill<modes::Mode::kReco_Qa>(track, tracksGlobal);
+      mTrackHistManagerGlobal.template fill<modes::Mode::kReco_Qa>(track);
       mHistManager.fillDataTrack(posZ, cent, track.eta(), track.phi(), true, triggerKinematic);
     }
     for (auto const& track : tracksItsOnly) {
@@ -205,7 +205,7 @@ class DndetaBuilder
         continue;
       }
       nch++;
-      mTrackHistManagerItsOnly.template fill<modes::Mode::kReco_Qa>(track, tracksItsOnly);
+      mTrackHistManagerItsOnly.template fill<modes::Mode::kReco_Qa>(track);
       mHistManager.fillDataTrack(posZ, cent, track.eta(), track.phi(), false, triggerKinematic);
     }
     if (mDoCorrelation) {
@@ -546,13 +546,13 @@ class DndetaBuilder
     std::vector<int64_t> usedLabels;
     for (auto const& track : tracksGlobal) {
       if (isTrackAccepted(track, true)) {
-        mTrackHistManagerGlobal.template fill<modes::Mode::kReco_Qa>(track, tracksGlobal);
+        mTrackHistManagerGlobal.template fill<modes::Mode::kReco_Qa>(track);
         fillRecoMcTrack(col, track, mcParticles, mcMothers, usedLabels, triggerKinematic);
       }
     }
     for (auto const& track : tracksItsOnly) {
       if (isTrackAccepted(track, false)) {
-        mTrackHistManagerItsOnly.template fill<modes::Mode::kReco_Qa>(track, tracksItsOnly);
+        mTrackHistManagerItsOnly.template fill<modes::Mode::kReco_Qa>(track);
         fillRecoMcTrack(col, track, mcParticles, mcMothers, usedLabels, triggerKinematic);
       }
     }

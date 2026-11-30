@@ -758,8 +758,11 @@ class TrackHistManager
     this->template init<mode>(registry, Specs, ChargeAbs, ChargeSign, PdgCodeAbs);
   }
 
-  template <modes::Mode mode, typename T1, typename T2>
-  void fill(T1 const& track, T2 const& /*trackTable*/)
+  // a plain track is a leaf (no daughters to resolve), so unlike V0/Cascade/etc. it needs no
+  // table argument at all; pairProcessHelpers.h/tripletProcessHelpers.h detect this at compile
+  // time (via a requires-expression) and call accordingly
+  template <modes::Mode mode, typename T1>
+  void fill(T1 const& track)
   {
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(track);
@@ -772,8 +775,8 @@ class TrackHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& track, T2 const& /*trackTable*/, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fill(T1 const& track, T2 const& col, T3 const& mcParticles, T4 const& mcMothers, T5 const& mcPartonicMothers)
   {
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(track);

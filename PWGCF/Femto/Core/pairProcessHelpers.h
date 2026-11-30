@@ -16,6 +16,7 @@
 #ifndef PWGCF_FEMTO_CORE_PAIRPROCESSHELPERS_H_
 #define PWGCF_FEMTO_CORE_PAIRPROCESSHELPERS_H_
 
+#include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
@@ -24,12 +25,14 @@
 
 #include <cstdint>
 #include <optional>
+#include <tuple>
 
 namespace o2::analysis::femto::pairprocesshelpers
 {
 // NOTE: all processSameEvent helpers return true if at least one pair in the event passed
 //       the pair cleaner, the close pair rejection and the pair cuts (e.g. kstarMax).
 //       This allows to use them as a pair trigger.
+//
 
 enum PairOrder : uint8_t {
   kOrder12,
@@ -39,22 +42,28 @@ enum PairOrder : uint8_t {
 // process same event for identical particles
 template <modes::Mode mode,
           typename T1,
-          typename T2,
           typename T3,
           typename T4,
           typename T5,
           typename T6,
           typename T7,
-          typename T8>
+          typename T8,
+          typename TPairExtra = std::tuple<>,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle,
-                      T2 const& TrackTable,
                       T3 const& Collision,
                       T4& ParticleHistManager,
                       T5& PairHistManager,
                       T6& CprManager,
                       T7& PcManager,
                       PairOrder pairOrder,
-                      T8& ColHistManager)
+                      T8& ColHistManager,
+                      TPairExtra const& pairExtras = {},
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra const& fillExtras = {}) // extra tables for filling daughter particles usually
 {
   PairHistManager.resetTrackedParticlesPerEvent();
   bool foundPair = false;
@@ -62,20 +71,20 @@ bool processSameEvent(T1 const& SliceParticle,
     // Randomize pair order if enabled, then compute the kinematic (kstar) for this pair
     switch (pairOrder) {
       case kOrder12:
-        PairHistManager.setPair(p1, p2, TrackTable, Collision);
+        std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., Collision); }, pairExtras);
         break;
       case kOrder21:
-        PairHistManager.setPair(p2, p1, TrackTable, Collision);
+        std::apply([&](auto const&... extra) { PairHistManager.setPair(p2, p1, extra..., Collision); }, pairExtras);
         break;
       default:
-        PairHistManager.setPair(p1, p2, TrackTable, Collision);
+        std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., Collision); }, pairExtras);
     }
     // check if pair is clean
-    if (!PcManager.isCleanPair(p1, p2, TrackTable, PairHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
       continue;
     }
     // check if pair is close; fills deta-dphi/kinematic histograms internally
-    if (CprManager.isClosePair(p1, p2, TrackTable, PairHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CprManager.isClosePair(p1, p2, extra..., PairHistManager); }, cprExtras)) {
       continue;
     }
     // if pair cuts are configured check them before filling
@@ -90,7 +99,7 @@ bool processSameEvent(T1 const& SliceParticle,
   if (foundPair) {
     ColHistManager.template fill<mode>(Collision);
     for (auto const& part : SliceParticle) {
-      ParticleHistManager.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager, part, fillExtras);
     }
   }
   PairHistManager.fillMixingQaSe();
@@ -100,7 +109,6 @@ bool processSameEvent(T1 const& SliceParticle,
 // process same event for identical particles with mc information
 template <modes::Mode mode,
           typename T1,
-          typename T2,
           typename T3,
           typename T4,
           typename T5,
@@ -111,9 +119,12 @@ template <modes::Mode mode,
           typename T10,
           typename T11,
           typename T12,
-          typename T13>
+          typename T13,
+          typename TPairExtra = std::tuple<>,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle,
-                      T2 const& TrackTable,
                       T3 const& mcParticles,
                       T4 const& mcMothers,
                       T5 const& mcPartonicMothers,
@@ -125,7 +136,11 @@ bool processSameEvent(T1 const& SliceParticle,
                       T11& CprManager,
                       T12& PcManager,
                       PairOrder pairOrder,
-                      T13& ColHistManager)
+                      T13& ColHistManager,
+                      TPairExtra const& pairExtras = {},
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra const& fillExtras = {})
 {
   PairHistManager.resetTrackedParticlesPerEvent();
   bool foundPair = false;
@@ -138,20 +153,20 @@ bool processSameEvent(T1 const& SliceParticle,
     // Randomize pair order if enabled, then compute the kinematic (kstar) for this pair
     switch (pairOrder) {
       case kOrder12:
-        PairHistManager.setPairMc(p1, p2, TrackTable, mcParticles, Collision, mcCollisions);
+        std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
         break;
       case kOrder21:
-        PairHistManager.setPairMc(p2, p1, TrackTable, mcParticles, Collision, mcCollisions);
+        std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p2, p1, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
         break;
       default:
-        PairHistManager.setPairMc(p1, p2, TrackTable, mcParticles, Collision, mcCollisions);
+        std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
     }
     // check if pair is clean
-    if (!PcManager.isCleanPair(p1, p2, TrackTable, mcParticles, mcPartonicMothers, PairHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., mcParticles, mcPartonicMothers, PairHistManager); }, cleanerExtras)) {
       continue;
     }
     // check if pair is close; fills deta-dphi/kinematic histograms internally
-    if (CprManager.isClosePair(p1, p2, TrackTable, PairHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CprManager.isClosePair(p1, p2, extra..., PairHistManager); }, cprExtras)) {
       continue;
     }
     // if pair cuts are configured check them before filling
@@ -169,7 +184,7 @@ bool processSameEvent(T1 const& SliceParticle,
       if (!ParticleCleaner.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager, part, std::tuple_cat(fillExtras, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
   }
   PairHistManager.fillMixingQaSe();
@@ -180,36 +195,44 @@ bool processSameEvent(T1 const& SliceParticle,
 template <modes::Mode mode,
           typename T1,
           typename T2,
-          typename T3,
           typename T4,
           typename T5,
           typename T6,
           typename T7,
           typename T8,
           typename T9,
-          typename T10>
+          typename T10,
+          typename TPairExtra = std::tuple<>,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle1,
                       T2 const& SliceParticle2,
-                      T3 const& TrackTable,
                       T4 const& Collision,
                       T5& ParticleHistManager1,
                       T6& ParticleHistManager2,
                       T7& PairHistManager,
                       T8& CprManager,
                       T9& PcManager,
-                      T10& ColHistManager)
+                      T10& ColHistManager,
+                      TPairExtra const& pairExtras = {},
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra1 const& fillExtras1 = {},
+                      TFillExtra2 const& fillExtras2 = {})
 {
   PairHistManager.resetTrackedParticlesPerEvent();
   bool foundPair = false;
   for (auto const& [p1, p2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(SliceParticle1, SliceParticle2))) {
     // compute the kinematic (kstar) for this pair
-    PairHistManager.setPair(p1, p2, TrackTable, Collision);
+    std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., Collision); }, pairExtras);
     // pair cleaning
-    if (!PcManager.isCleanPair(p1, p2, TrackTable, PairHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
       continue;
     }
     // Close pair rejection; fills deta-dphi/kinematic histograms internally
-    if (CprManager.isClosePair(p1, p2, TrackTable, PairHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CprManager.isClosePair(p1, p2, extra..., PairHistManager); }, cprExtras)) {
       continue;
     }
     if (PairHistManager.checkPairCuts()) {
@@ -223,10 +246,10 @@ bool processSameEvent(T1 const& SliceParticle1,
   if (foundPair) {
     ColHistManager.template fill<mode>(Collision);
     for (auto const& part : SliceParticle1) {
-      ParticleHistManager1.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager1, part, fillExtras1);
     }
     for (auto const& part : SliceParticle2) {
-      ParticleHistManager2.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager2, part, fillExtras2);
     }
   }
   PairHistManager.fillMixingQaSe();
@@ -250,23 +273,31 @@ template <modes::Mode mode,
           typename T13,
           typename T14,
           typename T15,
-          typename T16>
+          typename TPairExtra = std::tuple<>,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle1,
                       T2 const& SliceParticle2,
-                      T3 const& TrackTable,
-                      T4 const& mcParticles,
-                      T5 const& mcMothers,
-                      T6 const& mcPartonicMothers,
-                      T7 const& Collision,
-                      T8 const& mcCollisions,
-                      T9& ParticleHistManager1,
-                      T10& ParticleHistManager2,
-                      T11& PairHistManager,
-                      T12& ParticleCleaner1,
-                      T13& ParticleCleaner2,
-                      T14& CprManager,
-                      T15& PcManager,
-                      T16& ColHistManager)
+                      T3 const& mcParticles,
+                      T4 const& mcMothers,
+                      T5 const& mcPartonicMothers,
+                      T6 const& Collision,
+                      T7 const& mcCollisions,
+                      T8& ParticleHistManager1,
+                      T9& ParticleHistManager2,
+                      T10& PairHistManager,
+                      T11& ParticleCleaner1,
+                      T12& ParticleCleaner2,
+                      T13& CprManager,
+                      T14& PcManager,
+                      T15& ColHistManager,
+                      TPairExtra const& pairExtras = {},
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra1 const& fillExtras1 = {},
+                      TFillExtra2 const& fillExtras2 = {})
 {
   PairHistManager.resetTrackedParticlesPerEvent();
   bool foundPair = false;
@@ -277,13 +308,13 @@ bool processSameEvent(T1 const& SliceParticle1,
       continue;
     }
     // compute the kinematic (kstar) for this pair
-    PairHistManager.setPairMc(p1, p2, TrackTable, mcParticles, Collision, mcCollisions);
+    std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
     // pair cleaning
-    if (!PcManager.isCleanPair(p1, p2, TrackTable, mcParticles, mcPartonicMothers, PairHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., mcParticles, mcPartonicMothers, PairHistManager); }, cleanerExtras)) {
       continue;
     }
     // Close pair rejection; fills deta-dphi/kinematic histograms internally
-    if (CprManager.isClosePair(p1, p2, TrackTable, PairHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CprManager.isClosePair(p1, p2, extra..., PairHistManager); }, cprExtras)) {
       continue;
     }
     if (PairHistManager.checkPairCuts()) {
@@ -300,18 +331,19 @@ bool processSameEvent(T1 const& SliceParticle1,
       if (!ParticleCleaner1.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager1.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager1, part, std::tuple_cat(fillExtras1, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
     for (auto const& part : SliceParticle2) {
       if (!ParticleCleaner2.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager2.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager2, part, std::tuple_cat(fillExtras2, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
   }
   PairHistManager.fillMixingQaSe();
   return foundPair;
 }
+
 // process same event for identical particles, mc truth only (no track table, no reco collisions)
 template <modes::Mode mode,
           typename T1,
@@ -459,11 +491,11 @@ bool processSameEvent(T1 const& SliceParticle1,
 }
 
 // mixed event in data
+// See the note at the top of the file for pairExtras/cleanerExtras/cprExtras/fillExtras1/2.
 template <modes::Mode mode,
           typename T1,
           typename T2,
           typename T3,
-          typename T4,
           typename T5,
           typename T6,
           typename T7,
@@ -472,11 +504,15 @@ template <modes::Mode mode,
           typename T10,
           typename T11,
           typename T12,
-          typename T13>
+          typename T13,
+          typename TPairExtra = std::tuple<>,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>>
 void processMixedEvent(T1 const& Collisions,
                        T2& Partition1,
                        T3& Partition2,
-                       T4 const& TrackTable,
                        T5& cache,
                        T6 const& policy,
                        T7 const& depth,
@@ -486,7 +522,12 @@ void processMixedEvent(T1 const& Collisions,
                        int eventStride,
                        T11& ParticleHistManagerMe1,
                        T12& ParticleHistManagerMe2,
-                       T13& ColHistManager)
+                       T13& ColHistManager,
+                       TPairExtra const& pairExtras = {},
+                       TCleanerExtra const& cleanerExtras = {},
+                       TCprExtra const& cprExtras = {},
+                       TFillExtra1 const& fillExtras1 = {},
+                       TFillExtra2 const& fillExtras2 = {})
 {
   int64_t lastCollisionIndex = -1;
   int windowSizeRaw = 0;
@@ -549,14 +590,14 @@ void processMixedEvent(T1 const& Collisions,
     for (auto const& [p1, p2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(*sliceParticle1, sliceParticle2))) {
 
       // compute the kinematic (kstar) for this pair
-      PairHistManager.setPair(p1, p2, TrackTable, collision1, collision2);
+      std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., collision1, collision2); }, pairExtras);
 
-      if (!PcManager.isCleanPair(p1, p2, TrackTable, PairHistManager)) {
+      if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
         continue;
       }
 
       // Close pair rejection; fills deta-dphi/kinematic histograms internally
-      if (CprManager.isClosePair(p1, p2, TrackTable, PairHistManager)) {
+      if (std::apply([&](auto const&... extra) { return CprManager.isClosePair(p1, p2, extra..., PairHistManager); }, cprExtras)) {
         continue;
       }
 
@@ -567,8 +608,8 @@ void processMixedEvent(T1 const& Collisions,
         // single-particle histograms for particles that make it into an accepted mixed-event
         // pair -- filled once per accepted pair (not deduplicated), so a particle contributes
         // here exactly as often as it actually contributes to the mixed-event pair sample.
-        ParticleHistManagerMe1.template fill<mode>(p1, TrackTable);
-        ParticleHistManagerMe2.template fill<mode>(p2, TrackTable);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe1, p1, fillExtras1);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe2, p2, fillExtras2);
       }
     }
 
@@ -597,7 +638,6 @@ template <modes::Mode mode,
           typename T2,
           typename T3,
           typename T4,
-          typename T5,
           typename T6,
           typename T7,
           typename T8,
@@ -611,12 +651,16 @@ template <modes::Mode mode,
           typename T16,
           typename T17,
           typename T18,
-          typename T19>
+          typename T19,
+          typename TPairExtra = std::tuple<>,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>>
 void processMixedEvent(T1 const& Collisions,
                        T2 const& mcCollisions,
                        T3& Partition1,
                        T4& Partition2,
-                       T5 const& TrackTable,
                        T6 const& mcParticles,
                        T7 const& mcMothers,
                        T8 const& mcPartonicMothers,
@@ -631,7 +675,12 @@ void processMixedEvent(T1 const& Collisions,
                        int eventStride,
                        T17& ParticleHistManagerMe1,
                        T18& ParticleHistManagerMe2,
-                       T19& ColHistManager)
+                       T19& ColHistManager,
+                       TPairExtra const& pairExtras = {},
+                       TCleanerExtra const& cleanerExtras = {},
+                       TCprExtra const& cprExtras = {},
+                       TFillExtra1 const& fillExtras1 = {},
+                       TFillExtra2 const& fillExtras2 = {})
 {
   int64_t lastCollisionIndex = -1;
   int windowSizeRaw = 0;
@@ -698,14 +747,14 @@ void processMixedEvent(T1 const& Collisions,
       }
 
       // compute the kinematic (kstar) for this pair
-      PairHistManager.setPairMc(p1, p2, TrackTable, mcParticles, collision1, collision2, mcCollisions);
+      std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, collision1, collision2, mcCollisions); }, pairExtras);
 
-      if (!PcManager.isCleanPair(p1, p2, TrackTable, PairHistManager)) {
+      if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
         continue;
       }
 
       // Close pair rejection; fills deta-dphi/kinematic histograms internally
-      if (CprManager.isClosePair(p1, p2, TrackTable, PairHistManager)) {
+      if (std::apply([&](auto const&... extra) { return CprManager.isClosePair(p1, p2, extra..., PairHistManager); }, cprExtras)) {
         continue;
       }
 
@@ -714,8 +763,8 @@ void processMixedEvent(T1 const& Collisions,
         PairHistManager.trackParticlesPerEvent(p1, p2);
         PairHistManager.template fill<mode>();
         // single-particle histograms for particles that make it into an accepted mixed-event pair
-        ParticleHistManagerMe1.template fill<mode>(p1, TrackTable, collision1, mcParticles, mcMothers, mcPartonicMothers);
-        ParticleHistManagerMe2.template fill<mode>(p2, TrackTable, collision2, mcParticles, mcMothers, mcPartonicMothers);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe1, p1, std::tuple_cat(fillExtras1, std::tie(collision1, mcParticles, mcMothers, mcPartonicMothers)));
+        utils::fillParticleHist<mode>(ParticleHistManagerMe2, p2, std::tuple_cat(fillExtras2, std::tie(collision2, mcParticles, mcMothers, mcPartonicMothers)));
       }
     }
 
