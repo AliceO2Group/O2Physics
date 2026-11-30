@@ -2284,7 +2284,7 @@ struct AnalysisSameEventPairing {
           }
           if (fConfigOptions.a2Tables.value) {
             if (!eventHasQvectorCentr && !eventHasQvector) {
-              LOG(warning) << "Q vector is not filled" << endl;
+              LOG(warning) << "Q vector is not filled";
             }
             dileptonA2List(VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], t1.sign() + t2.sign(), twoTrackFilter,
                            VarManager::fgValues[VarManager::kA2EP_TPC], VarManager::fgValues[VarManager::kA2EP_FT0A], VarManager::fgValues[VarManager::kA2EP_FT0C],
