@@ -390,7 +390,7 @@ struct HfCandidateSelectorToXiPiQa {
 
   // Fill histograms for QA
   template <typename TCand>
-  void FillQaHistograms(bool isBeforeSel,
+  void fillQaHistograms(bool isBeforeSel,
                         TCand const& candidate,
                         TracksSel const& tracks,
                         TracksSelLf const& lfTracks)
@@ -777,7 +777,7 @@ struct HfCandidateSelectorToXiPiQa {
       }
 
       // Fill QA histogram - Before selection
-      FillQaHistograms(true, candidate, tracks, lfTracks);
+      fillQaHistograms(true, candidate, tracks, lfTracks);
 
       auto ptCandXic0 = candidate.pt();
       const double invMassCharmBaryon = HfHelper::invMassXiczeroToXiPi(candidate);
@@ -922,7 +922,7 @@ struct HfCandidateSelectorToXiPiQa {
       }
 
       // Fill QA histogram - After full selection
-      FillQaHistograms(false, candidate, tracks, lfTracks);
+      fillQaHistograms(false, candidate, tracks, lfTracks);
 
     } // end of candidate loop
   } // end run fuction
