@@ -364,8 +364,7 @@ struct HeatCapacity {
     if (pdgTrack == nullptr) {
       return false;
     }
-    
-    if (static_cast<int>(pdgTrack->Charge()) == 0 ) {
+    if (static_cast<int>(pdgTrack->Charge()) == 0) {
       return false;
     }
     if (std::abs(particle.eta()) > trackSelections.maxeta) {
