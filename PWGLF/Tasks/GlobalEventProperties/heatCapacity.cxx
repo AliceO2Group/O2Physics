@@ -9,7 +9,7 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 ///
-/// \file HeatCapacity.cxx
+/// \file heatCapacity.cxx
 ///
 /// \brief Task to measure charged particles spectra in ultracentral collisions
 /// \author Diana Rosales Herrera (diana.rosales.herrera@cern.ch)
@@ -364,8 +364,8 @@ struct HeatCapacity {
     if (pdgTrack == nullptr) {
       return false;
     }
-    constexpr int kMinChargeUnits = 3;
-    if (std::abs(pdgTrack->Charge()) < kMinChargeUnits) {
+    
+    if (static_cast<int>(pdgTrack->Charge()) == 0 ) {
       return false;
     }
     if (std::abs(particle.eta()) > trackSelections.maxeta) {
