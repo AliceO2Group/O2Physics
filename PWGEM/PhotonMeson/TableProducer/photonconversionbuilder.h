@@ -395,8 +395,8 @@ struct PhotonConversionBuilder {
   struct : ConfigurableGroup {
     std::string prefix = "skim_group";
     Configurable<int> minNv0PerCollision{"minNv0PerCollision", -1, "store V0 photons only for collisions with at least this many surviving candidates (event-level skim for derived data). negative = store all"};
-    Configurable<float> minMinvPairPerCollision{"minMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has qinv (minv) above this (GeV/c^2). negative = disabled"};
-    Configurable<float> maxMinvPairPerCollision{"maxMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has qinv (minv) below this (GeV/c^2). negative = disabled"};
+    Configurable<float> minMinvPairPerCollision{"minMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has invariant mass above this (GeV/c^2). <= 0 = disabled"};
+    Configurable<float> maxMinvPairPerCollision{"maxMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has invariant mass below this (GeV/c^2). <= 0 = disabled"};
   } skim;
 
   // single track cuts
@@ -547,6 +547,14 @@ struct PhotonConversionBuilder {
          dedup.deduplicationMode.value, DedupNames[dedup.deduplicationMode.value], dedup.deduplicationScoreWeight.value);
     LOGF(info, "photon-conversion-builder: minNv0PerCollision = %d, minMinvPairPerCollision = %f, maxMinvPairPerCollision = %f",
          skim.minNv0PerCollision.value, skim.minMinvPairPerCollision.value, skim.maxMinvPairPerCollision.value);
+    if (skim.minMinvPairPerCollision > 0.f && skim.maxMinvPairPerCollision > 0.f && skim.minMinvPairPerCollision >= skim.maxMinvPairPerCollision) {
+      LOG(fatal) << "photon-conversion-builder: minMinvPairPerCollision must be smaller than maxMinvPairPerCollision";
+    }
+    if (skim.minNv0PerCollision > 0 || skim.minMinvPairPerCollision > 0.f || skim.maxMinvPairPerCollision > 0.f) {
+      registry.add("Skim/hDecision", "event skim;0 accepted, 1 photon count, 2 pair mass;collisions", kTH1F, {{3, -0.5f, 2.5f}});
+      registry.add("Skim/hNPhotons", "event skim;surviving photons per collision;collisions", kTH1F, {{201, -0.5f, 200.5f}});
+      registry.add("Skim/hPairMass", "event skim: examined pairs up to the first passing pair;invariant mass (GeV/c^{2});pairs", kTH1F, {{500, 0.f, 5.f}});
+    }
 
     ccdb->setURL(ccdburl);
     ccdb->setCaching(true);
@@ -2689,20 +2697,22 @@ struct PhotonConversionBuilder {
         }
       }
       for (const auto& [colId, cands] : candsPerColl) {
+        registry.fill(HIST("Skim/hNPhotons"), static_cast<float>(cands.size()));
         if (skim.minNv0PerCollision > 0 && static_cast<int>(cands.size()) < skim.minNv0PerCollision) {
           skimRejected.insert(colId);
+          registry.fill(HIST("Skim/hDecision"), 1.f);
           continue;
         }
         if (skim.maxMinvPairPerCollision > 0.f || skim.minMinvPairPerCollision > 0.f) { // o2-linter: disable=magic-number (check if configurable is enabled)
           bool hasPairOfInterest = false;
-          const float minMinv = skim.minMinvPairPerCollision > 0.f ? skim.minMinvPairPerCollision.value : 0.f;
-          const float maxMinv = skim.maxMinvPairPerCollision > 0.f ? skim.maxMinvPairPerCollision.value : std::numeric_limits<float>::max();
           for (size_t i = 0; i < cands.size() && !hasPairOfInterest; ++i) {
             for (size_t j = i + 1; j < cands.size(); ++j) {
               ROOT::Math::PxPyPzMVector v1(cands[i]->pxAtPV, cands[i]->pyAtPV, cands[i]->pzAtPV, 0.f);
               ROOT::Math::PxPyPzMVector v2(cands[j]->pxAtPV, cands[j]->pyAtPV, cands[j]->pzAtPV, 0.f);
               const double massPair = (v1 + v2).M();
-              if (massPair > minMinv && massPair < maxMinv) {
+              registry.fill(HIST("Skim/hPairMass"), massPair);
+              if ((skim.minMinvPairPerCollision <= 0.f || massPair > skim.minMinvPairPerCollision) && // o2-linter: disable=magic-number (check if configurable is enabled)
+                  (skim.maxMinvPairPerCollision <= 0.f || massPair < skim.maxMinvPairPerCollision)) { // o2-linter: disable=magic-number (check if configurable is enabled)
                 hasPairOfInterest = true;
                 break;
               }
@@ -2710,8 +2720,10 @@ struct PhotonConversionBuilder {
           }
           if (!hasPairOfInterest) {
             skimRejected.insert(colId);
+            registry.fill(HIST("Skim/hDecision"), 2.f); // o2-linter: disable=magic-number (fill histogram at certain bin)
           }
         }
+        registry.fill(HIST("Skim/hDecision"), 0.f); // o2-linter: disable=magic-number (fill histogram at certain bin)
       }
     }
 
