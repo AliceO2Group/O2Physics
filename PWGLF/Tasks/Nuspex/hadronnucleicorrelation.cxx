@@ -863,7 +863,7 @@ struct HadronNucleiCorrelation {
                               float vz,
                               float vt,
                               bool physicalPrimary)
-        : mKinematics{pt, eta, phi},
+        : mKinematics{.ptVal=pt, .etaVal=eta, .phiVal=phi},
           mPdg{pdg},
           mVx{vx},
           mVy{vy},
@@ -2186,7 +2186,7 @@ struct HadronNucleiCorrelation {
   PROCESS_SWITCH(HadronNucleiCorrelation, processMixedEventGen, "processMixedEventGen", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<HadronNucleiCorrelation>(cfgc)};
+  return WorkflowSpec{adaptAnalysisTask<HadronNucleiCorrelation>(context)};
 }
