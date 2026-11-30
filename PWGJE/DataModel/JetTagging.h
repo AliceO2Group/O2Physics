@@ -30,8 +30,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <utility>
-#include <vector>
 
 namespace o2::aod
 {

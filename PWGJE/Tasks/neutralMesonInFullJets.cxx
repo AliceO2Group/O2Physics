@@ -17,6 +17,9 @@
 
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/DataModel/Jet.h"
+#include "PWGJE/DataModel/JetReducedData.h"
+
+#include "Common/CCDB/TriggerAliases.h"
 
 #include <CommonConstants/MathConstants.h>
 #include <Framework/AnalysisDataModel.h>
@@ -24,11 +27,9 @@
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
-
-#include <TError.h>
-
-#include <fairlogger/Logger.h>
 
 #include <cmath>
 #include <cstddef>
