@@ -849,8 +849,8 @@ struct HadronNucleiCorrelation {
   }
 
   /// Prepare generated particles for processing, including optional MC coalescence simulation.
-  template <typename TParticles>
-  auto prepareGenParticlesForProcessing(TParticles const& mcParticles, bool fillhisto = false)
+  template <typename Tps>
+  auto prepareGenParticlesForProcessing(Tps const& mcParticles, bool fillhisto = false)
   {
     // Local representation of a generated particle.
     struct GenCoalescenceCandidate {
@@ -1141,8 +1141,8 @@ struct HadronNucleiCorrelation {
 
   // Single pass over the particles of one generated collision: charged-primary multiplicity
   // (|eta| < 1) for the mixing bins and the pairing candidates
-  template <typename TParticles>
-  GenCollisionCache buildGenCollisionCache(TParticles const& mcParticles)
+  template <typename Tps>
+  GenCollisionCache buildGenCollisionCache(Tps const& mcParticles)
   {
     GenCollisionCache colCache;
     const auto particlesToProcess = prepareGenParticlesForProcessing(mcParticles);
