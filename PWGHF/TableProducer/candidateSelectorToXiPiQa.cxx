@@ -46,9 +46,9 @@
 #include <Rtypes.h>
 
 #include <cmath>
-#include <numeric>
 #include <cstdint>
 #include <cstdlib>
+#include <numeric>
 #include <string>
 #include <vector>
 
