@@ -746,8 +746,8 @@ struct MultiparticleCorrelationsDm { // this name is used in lower-case format t
     // *) Occupancy cut, convention: min <= occupancy < max (events without occupancy information, value -1, are rejected for min = 0)
     if (tc.fUseOccupancyCut) {
       const float occupancy = getOccupancy(collision);
-      if (!(tc.fOccupancy[0] <= occupancy && occupancy < tc.fOccupancy[1])) {
-        return false; // if at least one event cut is not satisfied
+      if (occupancy < tc.fOccupancy[0] || occupancy >= tc.fOccupancy[1]) { // outside {min, max}
+        return false;                                                      // if at least one event cut is not satisfied
       }
     }
 
@@ -1222,7 +1222,7 @@ struct MultiparticleCorrelationsDm { // this name is used in lower-case format t
     }
 
     // *) Book base list:
-    TList* temp = new TList();
+    auto* temp = new TList();
     temp->SetOwner(true);
     fBaseList.setObject(temp);
 
