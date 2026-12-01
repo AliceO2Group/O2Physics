@@ -2783,8 +2783,7 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kMultMCGlobalParticles] = event.multMCGlobalParticles();
   }
 
-  if constexpr (requires { event.multNTracksPV(); event.multNtrkGlobal(); })
-  {
+  if constexpr (requires { event.multNTracksPV(); event.multNtrkGlobal(); }) {
     // TODO: Find meaningful parameterization for that correlation
     // Parameters obtained from fit to data LHC 25 MB
     const double sigmaNpv = 1.247 + 0.11 * std::pow(values[kVtxNcontribReal], 0.789);
