@@ -460,7 +460,7 @@ struct AnalysisEventSelection {
       if (fConfigQA) {
         fHistMan->FillHistClass("Event_BeforeCuts", static_cast<float*>(VarManager::fgValues)); // automatically fill all the histograms in the class Event
       }
-      if (fEventCut->isSelected(static_cast<float*>(VarManager::fgValues)) || (fConfigRCT.fConfigUseRCT.value && !rctChecker(event))) {
+      if (fEventCut->isSelected(static_cast<float*>(VarManager::fgValues)) && (!fConfigRCT.fConfigUseRCT.value || rctChecker(event))) {
         if (fConfigQA) {
           fHistMan->FillHistClass("Event_AfterCuts", static_cast<float*>(VarManager::fgValues));
         }
