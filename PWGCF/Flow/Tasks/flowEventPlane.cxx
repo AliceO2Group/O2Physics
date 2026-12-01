@@ -41,6 +41,7 @@
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TH2.h>
 #include <THnSparse.h>
 #include <TList.h>
