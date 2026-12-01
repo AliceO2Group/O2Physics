@@ -946,6 +946,9 @@ struct HfDataCreatorCharmHadPiReduced {
           std::array<int, 3> const bHadronMotherHypos = {Pdg::kB0, Pdg::kBS, Pdg::kLambdaB0};
           // c-hadron hypothesis
           std::array<int, 4> const cHadronMotherHypos = {Pdg::kDPlus, Pdg::kDS, Pdg::kDStar, Pdg::kLambdaCPlus};
+          // excited Lc+ hypotheses (Lb0 -> Lc+(2595, 2625) pi- -> (Lc+ pi+ pi-) pi-), and Lc+ -> p K- pi+
+          std::array<int, 2> const lcStarMotherHypos = {Pdg::kLambdaCPlus2595, Pdg::kLambdaCPlus2625};
+          std::array<uint8_t, 2> const lcStarDecayTypes = {hf_cand_lb::DecayTypeMc::Lb0ToLc2595PiToLcPiPiPi, hf_cand_lb::DecayTypeMc::Lb0ToLc2625PiToLcPiPiPi};
 
           for (const auto& bHadronMotherHypo : bHadronMotherHypos) {
             int const index0Mother = RecoDecay::getMother(particlesMc, particleProng0, bHadronMotherHypo, true);
@@ -964,6 +967,7 @@ struct HfDataCreatorCharmHadPiReduced {
                 pdgCodeProng2 = particleProng2.pdgCode();
                 pdgCodeProng3 = particleProng3.pdgCode();
                 // look for common c-hadron mother among prongs 0, 1 and 2
+                int indexLcMother{-1}; // index of the Λc+ mother of prongs 0, 1, 2 (if any)
                 for (const auto& cHadronMotherHypo : cHadronMotherHypos) {
                   int8_t depthMax = 2;
                   if (cHadronMotherHypo == Pdg::kDStar) { // to include D* -> D π0/γ and D* -> D0 π
@@ -974,13 +978,35 @@ struct HfDataCreatorCharmHadPiReduced {
                   int const index2CharmMother = RecoDecay::getMother(particlesMc, particleProng2, cHadronMotherHypo, true, &sign, depthMax);
                   if (index0CharmMother > -1 && index1CharmMother > -1 && index2CharmMother > -1) {
                     if (index0CharmMother == index1CharmMother && index1CharmMother == index2CharmMother) {
-                      // pdgCodeCharmMother =
-                      //   Pdg::kDPlus (if D+ is the mother and does not come from D*+)
-                      //   Pdg::kDPlus + Pdg::kDStar (if D+ is the mother and D*+ -> D+ π0/γ)
-                      //   Pdg::kDStar (if D*+ is the mother and D*+ -> D0 π+)
-                      //   Pdg::kDS (if Ds is the mother)
-                      //   Pdg::kLambdaCPlus (if Λc+ is the mother)
                       pdgCodeCharmMother += std::abs(particlesMc.rawIteratorAt(index0CharmMother).pdgCode());
+                      if (cHadronMotherHypo == Pdg::kLambdaCPlus) {
+                        indexLcMother = index0CharmMother;
+                      }
+                    }
+                  }
+                }
+
+                // Lb0 -> Lc+(2595, 2625) pi- -> (Lc+ pi+ pi-) pi-
+                // the bachelor pi- must be a direct daughter of the same Lb0
+                if (bHadronMotherHypo == Pdg::kLambdaB0 && indexLcMother > -1) {
+                  int8_t signLb{0};
+                  int const indexLbDirectBachelor = RecoDecay::getMother(particlesMc, particleProng3, Pdg::kLambdaB0, true, &signLb, 1);
+                  if (indexLbDirectBachelor == index0Mother) {
+                    auto particleLc = particlesMc.rawIteratorAt(indexLcMother);
+                    for (std::size_t iHypo = 0; iHypo < lcStarMotherHypos.size(); ++iHypo) {
+                      int8_t signLcStar{0};
+                      // depth 2: Λc* → Λc+ π+ π- (non-resonant) and Λc* → X π → Λc+ π+ π- (intermediate resonance)
+                      int const indexLcStar = RecoDecay::getMother(particlesMc, particleLc, lcStarMotherHypos[iHypo], true, &signLcStar, 2);
+                      if (indexLcStar < 0) {
+                        continue;
+                      }
+                      auto particleLcStar = particlesMc.rawIteratorAt(indexLcStar);
+                      int const indexLbOfLcStar = RecoDecay::getMother(particlesMc, particleLcStar, Pdg::kLambdaB0, true, nullptr, 1);
+                      if (indexLbOfLcStar == index0Mother && signLcStar == signLb) {
+                        flag = signLb * BIT(lcStarDecayTypes[iHypo]);            // signed, as for the signal flag
+                        pdgCodeCharmMother = std::abs(particleLcStar.pdgCode()); // 14122 or 4124
+                        break;
+                      }
                     }
                   }
                 }
@@ -989,6 +1015,7 @@ struct HfDataCreatorCharmHadPiReduced {
             }
           }
         }
+
         tables.rowHfLcPiMcCheckReduced(pdgCodeBeautyMother, pdgCodeCharmMother, pdgCodeProng0, pdgCodeProng1, pdgCodeProng2, pdgCodeProng3);
       }
       tables.rowHfLcPiMcRecReduced(indexHfCandCharm, selectedTracksPion.at(vecDaughtersB.back().globalIndex()), flag, flagWrongCollision, debug, motherPt);
