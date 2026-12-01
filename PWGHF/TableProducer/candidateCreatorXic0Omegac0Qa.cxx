@@ -700,7 +700,6 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     registry.fill(HIST("hCascPt"), RecoDecay::pt(kfCasc.GetPx(), kfCasc.GetPy()));
     if (configs.fillHistograms) {
       hCandCounter->Fill(CascReconstructed);
-    } else {
       registry.fill(HIST("PreSelectQA/h2V0PosDauPtEta"), posTrack.pt(), posTrack.eta());
       registry.fill(HIST("PreSelectQA/h2V0NegDauPtEta"), negTrack.pt(), negTrack.eta());
       registry.fill(HIST("PreSelectQA/h2BachPtEta"), bachTrack.pt(), bachTrack.eta());
