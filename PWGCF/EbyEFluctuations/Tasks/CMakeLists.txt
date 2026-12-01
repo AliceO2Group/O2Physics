@@ -95,7 +95,6 @@ o2physics_add_dpl_workflow(mult-and-pt-fluctuations
                     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(net-charge-cumulants
-                    SOURCES netChargeCumulants.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCF\
-Core
-                    COMPONENT_NAME Analysis)
+		    SOURCES netChargeCumulants.cxx
+		    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
+		    COMPONENT_NAME Analysis)
