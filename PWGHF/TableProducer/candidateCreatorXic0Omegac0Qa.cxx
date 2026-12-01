@@ -87,7 +87,7 @@ using namespace o2::hf_occupancy;
 using namespace o2::constants::physics;
 using namespace o2::hf_evsel;
 
-constexpr int nMcDecayChannels = hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::NChannelsMain;
+constexpr int NMcDecayChannels = hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::NChannelsMain;
 
 struct HfCandidateCreatorXic0Omegac0Qa {
   Produces<HfCandCascBachBaseQa> rowCandCascBatch;
@@ -1121,12 +1121,12 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     Configurable<bool> matchInteractionsWithMaterial{"matchInteractionsWithMaterial", true, "Match also candidates with tracks that interact with material"};
   } configs;
 
-  std::array<int, nMcDecayChannels> pdgOfCharmBaryon{+kXiC0, +kXiC0, +kOmegaC0, +kOmegaC0, +kOmegaC0};
-  std::array<int, nMcDecayChannels> pdgOfCascade{+kXiMinus, +kOmegaMinus, +kOmegaMinus, +kOmegaMinus, +kXiMinus};
-  std::array<int, nMcDecayChannels> pdgOfCharmBachelor{+kPiPlus, +kKPlus, +kPiPlus, +kKPlus, +kPiPlus};
-  std::array<int, nMcDecayChannels> pdgOfBachelor{+kPiMinus, +kKMinus, +kKMinus, +kKMinus, +kPiMinus};
+  std::array<int, NMcDecayChannels> pdgOfCharmBaryon{+kXiC0, +kXiC0, +kOmegaC0, +kOmegaC0, +kOmegaC0};
+  std::array<int, NMcDecayChannels> pdgOfCascade{+kXiMinus, +kOmegaMinus, +kOmegaMinus, +kOmegaMinus, +kXiMinus};
+  std::array<int, NMcDecayChannels> pdgOfCharmBachelor{+kPiPlus, +kKPlus, +kPiPlus, +kKPlus, +kPiPlus};
+  std::array<int, NMcDecayChannels> pdgOfBachelor{+kPiMinus, +kKMinus, +kKMinus, +kKMinus, +kPiMinus};
 
-  std::array<int8_t, nMcDecayChannels> decayChannelFlags{hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi,
+  std::array<int8_t, NMcDecayChannels> decayChannelFlags{hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK,
@@ -1234,7 +1234,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
         }
       }
 
-      for (int decayChannel = 0; decayChannel < nMcDecayChannels; ++decayChannel) {
+      for (int decayChannel = 0; decayChannel < NMcDecayChannels; ++decayChannel) {
         int8_t nPiToMu = 0;
         int8_t nKaToPi = 0;
         int8_t nMaterial = 0;
@@ -1318,7 +1318,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
           continue;
         }
 
-        for (int decayChannel = 0; decayChannel < nMcDecayChannels; ++decayChannel) {
+        for (int decayChannel = 0; decayChannel < NMcDecayChannels; ++decayChannel) {
           // Charm Baryon -> Cascade + Charm bachelor
           if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, particle, pdgOfCharmBaryon[decayChannel], std::array{pdgOfCascade[decayChannel], pdgOfCharmBachelor[decayChannel]}, true, &sign)) {
             for (auto const& daughterCharm : particle.template daughters_as<aod::McParticles>()) {
