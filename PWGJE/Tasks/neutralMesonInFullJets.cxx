@@ -783,21 +783,26 @@ struct NeutralMesonInFullJets {
   template <typename Meson, typename JetTable>
   auto findClosestJet(Meson const& meson, JetTable const& jets)
   {
-    // Match closes jet to a meson canidate, with a threshold of a maxMesonJetDeltaR
-    using JetType = std::remove_reference_t<decltype(*jets.begin())>;
+    using JetType = std::remove_cvref_t<decltype(*jets.begin())>;
+
     float minDeltaR = maxMesonJetDeltaR;
-    JetType const* closestJet = nullptr;
+    JetType closestJet{};
+    bool foundJet = false;
+
     for (const auto& jet : jets) {
       if (!isJetInAcceptance(jet)) {
         continue;
       }
+
       const float deltaR = getMesonJetDeltaR(meson, jet);
       if (deltaR < minDeltaR) {
         minDeltaR = deltaR;
-        closestJet = &jet;
+        closestJet = jet;
+        foundJet = true;
       }
     }
-    return closestJet;
+
+    return std::make_pair(closestJet, foundJet);
   }
 
   template <typename McParticle>
@@ -1025,11 +1030,11 @@ struct NeutralMesonInFullJets {
         auto photons = reconstructPhotonsFromAllClusters<DataType::Data>(clustersPerCollision);
         auto mesons = reconstructMesons(photons);
         for (const auto& meson : mesons) {
-          auto associatedJet = findClosestJet(meson, jets);
-          if (associatedJet == nullptr) {
+          auto [associatedJet, foundJet] = findClosestJet(meson, jets);
+          if (!foundJet) {
             continue;
           }
-          fillMesonsInJet<DataType::Data, MesonReconstructionScheme::AllClusters>(meson, *associatedJet);
+          fillMesonsInJet<DataType::Data, MesonReconstructionScheme::AllClusters>(meson, associatedJet);
         }
         break;
       }
@@ -1079,11 +1084,11 @@ struct NeutralMesonInFullJets {
         auto photons = reconstructPhotonsFromAllClusters<DataType::MCD>(clustersPerCollision, mcClusterLabels, mcParticles, photonAncestors);
         auto mesons = reconstructMesons(photons);
         for (const auto& meson : mesons) {
-          auto associatedJet = findClosestJet(meson, jets);
-          if (associatedJet == nullptr) {
+          auto [associatedJet, foundJet] = findClosestJet(meson, jets);
+          if (!foundJet) {
             continue;
           }
-          fillMesonsInJet<DataType::MCD, MesonReconstructionScheme::AllClusters>(meson, *associatedJet, photonAncestors, weight);
+          fillMesonsInJet<DataType::MCD, MesonReconstructionScheme::AllClusters>(meson, associatedJet, photonAncestors, weight);
         }
         break;
       }
