@@ -431,14 +431,14 @@ struct SpectatorPlaneTableProducer {
   Configurable<float> cTpcRejCut{"cTpcRejCut", 3, "TPC Rej Cut"};
   Configurable<float> cTofNSigmaCut{"cTofNSigmaCut", 2, "TOF NSigma Cut"};
   Configurable<float> cTofRejCut{"cTofRejCut", 3, "TOF Rej Cut"};
-  Configurable<float> cPionPtpcMin{"cPionPtpcMin", 0.1, "Pion Minimum momentum"};
-  Configurable<float> cPionPtpcMax{"cPionPtpcMax", 0.6, "Pion pTPC cutoff"};
+  Configurable<float> cPionpTpcMin{"cPionpTpcMin", 0.1, "Pion Minimum momentum"};
+  Configurable<float> cPionpTpcMax{"cPionpTpcMax", 0.6, "Pion pTpc cutoff"};
   Configurable<float> cPionPtofMax{"cPionPtofMax", 2.5, "Pion Maximum momentum"};
-  Configurable<float> cKaonPtpcMin{"cKaonPtpcMin", 0.25, "Kaon Minimum momentum"};
-  Configurable<float> cKaonPtpcMax{"cKaonPtpcMax", 0.6, "Kaon pTPC cutoff"};
+  Configurable<float> cKaonpTpcMin{"cKaonpTpcMin", 0.25, "Kaon Minimum momentum"};
+  Configurable<float> cKaonpTpcMax{"cKaonpTpcMax", 0.6, "Kaon pTpc cutoff"};
   Configurable<float> cKaonPtofMax{"cKaonPtofMax", 2.5, "Kaon Maximum momentum"};
-  Configurable<float> cProtonPtpcMin{"cProtonPtpcMin", 0.6, "Proton Minimum momentum"};
-  Configurable<float> cProtonPtpcMax{"cProtonPtpcMax", 1.0, "Proton pTPC cutoff"};
+  Configurable<float> cProtonpTpcMin{"cProtonpTpcMin", 0.6, "Proton Minimum momentum"};
+  Configurable<float> cProtonpTpcMax{"cProtonpTpcMax", 1.0, "Proton pTpc cutoff"};
   Configurable<float> cProtonPtofMax{"cProtonPtofMax", 5.0, "Proton Maximum momentum"};
 
   // Initialize CCDB Service
@@ -943,16 +943,16 @@ struct SpectatorPlaneTableProducer {
   }
 
   template <ParticleType part1, ParticleType part2, ParticleType part3>
-  bool checkTrackPid(float const& PtpcMinCut, float const& PtpcMaxCut, float const& PtofMaxCut, float const& Ptpc, float const& Ptof, std::vector<float> const& vTpcNsig, std::vector<float> const& vTofNsig, bool const& tofFlag)
+  bool checkTrackPid(float const& pTpcMinCut, float const& pTpcMaxCut, float const& PtofMaxCut, float const& pTpc, float const& Ptof, std::vector<float> const& vTpcNsig, std::vector<float> const& vTofNsig, bool const& tofFlag)
   {
 
     bool retFlag = false;
-    if (tofFlag && Ptpc > PtpcMinCut && Ptof < PtofMaxCut) {
+    if (tofFlag && pTpc > pTpcMinCut && Ptof < PtofMaxCut) {
       if (vTofNsig[part1] < cTofNSigmaCut && vTofNsig[part2] > cTofRejCut && vTofNsig[part3] > cTofRejCut && vTpcNsig[part1] < cTpcNSigmaCut) {
         retFlag = true;
       }
     } else {
-      if (Ptpc > PtpcMinCut && Ptpc < PtpcMaxCut && vTpcNsig[part1] < cTpcNSigmaCut && vTpcNsig[part2] > cTpcRejCut && vTpcNsig[part3] > cTpcRejCut) {
+      if (pTpc > pTpcMinCut && pTpc < pTpcMaxCut && vTpcNsig[part1] < cTpcNSigmaCut && vTpcNsig[part2] > cTpcRejCut && vTpcNsig[part3] > cTpcRejCut) {
         retFlag = true;
       }
     }
@@ -968,22 +968,22 @@ struct SpectatorPlaneTableProducer {
     }
 
     // Pion, Kaon, Proton Identification
-    std::vector<float> vPtpcMinCut = {cPionPtpcMin, cKaonPtpcMin, cProtonPtpcMin};
-    std::vector<float> vPtpcMaxCut = {cPionPtpcMax, cKaonPtpcMax, cProtonPtpcMax};
+    std::vector<float> vpTpcMinCut = {cPionpTpcMin, cKaonpTpcMin, cProtonpTpcMin};
+    std::vector<float> vpTpcMaxCut = {cPionpTpcMax, cKaonpTpcMax, cProtonpTpcMax};
     std::vector<float> vPtofMaxCut = {cPionPtofMax, cKaonPtofMax, cProtonPtofMax};
     std::vector<float> vTpcNsig = {std::abs(track.tpcNSigmaPi()), std::abs(track.tpcNSigmaKa()), std::abs(track.tpcNSigmaPr())};
     std::vector<float> vTofNsig = {std::abs(track.tofNSigmaPi()), std::abs(track.tofNSigmaKa()), std::abs(track.tofNSigmaPr())};
 
     if (partType == kPi) {
-      return checkTrackPid<kPi, kKa, kPr>(vPtpcMinCut[kPi], vPtpcMaxCut[kPi], vPtofMaxCut[kPi], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kPi, kKa, kPr>(vpTpcMinCut[kPi], vpTpcMaxCut[kPi], vPtofMaxCut[kPi], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     if (partType == kKa) {
-      return checkTrackPid<kKa, kPi, kPr>(vPtpcMinCut[kKa], vPtpcMaxCut[kKa], vPtofMaxCut[kKa], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kKa, kPi, kPr>(vpTpcMinCut[kKa], vpTpcMaxCut[kKa], vPtofMaxCut[kKa], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     if (partType == kPr) {
-      return checkTrackPid<kPr, kPi, kKa>(vPtpcMinCut[kPr], vPtpcMaxCut[kPr], vPtofMaxCut[kPr], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kPr, kPi, kKa>(vpTpcMinCut[kPr], vpTpcMaxCut[kPr], vPtofMaxCut[kPr], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     return false;
@@ -1130,7 +1130,7 @@ struct FlowEventPlane {
 
     const AxisSpec axisTrackPt{100, 0., 10., "p_{T} (GeV/#it{c})"};
     const AxisSpec axisTrackpTOF(100, 0, 5, "p_{TOF} (GeV/#it{c})");
-    const AxisSpec axisTrackpTPC(80, 0, 4, "p_{TPC} (GeV/#it{c})");
+    const AxisSpec axisTrackpTpc(80, 0, 4, "p_{TPC} (GeV/#it{c})");
     const AxisSpec axisTrackEtaCharged{cEtaBinsCharged, -0.8, 0.8, "#etaCharged"};
     const AxisSpec axisTrackEtaHadrons{cEtaBinsHadrons, -0.8, 0.8, "#etaHadrons"};
     const AxisSpec axisTrackEtaStrange{cEtaBinsStrange, -0.8, 0.8, "#etaStrange"};
@@ -1179,9 +1179,9 @@ struct FlowEventPlane {
 
     // Identified hadrons
     if (doprocessIdFlow) {
-      histos.add("PartId/Pion/hdEdX", "dE/dx vs pT", kTH2F, {axisTrackpTPC, axisTrackdEdx});
+      histos.add("PartId/Pion/hdEdX", "dE/dx vs pT", kTH2F, {axisTrackpTpc, axisTrackdEdx});
       histos.add("PartId/Pion/hTOFSignal", "#beta_{TOF} vs p_{T}", kTH2F, {axisTrackpTOF, axisTrackTofSignal});
-      histos.add("PartId/Pion/hTPCNSigma", "n#sigma_{TPC} vs p_{T}", kTH2F, {axisTrackpTPC, axisTrackNSigma});
+      histos.add("PartId/Pion/hTPCNSigma", "n#sigma_{TPC} vs p_{T}", kTH2F, {axisTrackpTpc, axisTrackNSigma});
       histos.add("PartId/Pion/hTOFNSigma", "n#sigma_{TOF} vs p_{T}", kTH2F, {axisTrackpTOF, axisTrackNSigma});
       histos.add("PartId/Pion/hAQuPos", "PartId/Pion/hAQuPos", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
       histos.add("PartId/Pion/hAQuNeg", "PartId/Pion/hAQuNeg", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
