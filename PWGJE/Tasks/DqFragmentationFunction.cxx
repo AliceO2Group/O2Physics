@@ -20,7 +20,6 @@
 #include "PWGJE/Core/JetUtilities.h"
 #include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
-#include "PWGDQ/DataModel/ReducedInfoTables.h"
 
 #include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>

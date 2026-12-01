@@ -297,19 +297,19 @@ struct skimmerPrimaryElectron {
     }
 
     if (usePIDML) {
-      static constexpr int nClassesMl = 2;
+      static constexpr int NClassesMl = 2;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutSmaller};
       const std::vector<std::string> labelsClasses = {"Background", "Signal"};
       const uint32_t nBinsMl = binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = cutsMl.value[i];
       }
-      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, nClassesMl);
+      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, NClassesMl);
       if (loadModelsFromCCDB) {
         ccdbApi.init(ccdburl);
         mlResponseSingleTrack.setModelPathsCCDB(onnxFileNames.value, ccdbApi, onnxPathsCCDB.value, bc.timestamp());
@@ -1244,19 +1244,19 @@ struct prefilterPrimaryElectron {
     }
 
     if (usePIDML) {
-      static constexpr int nClassesMl = 2;
+      static constexpr int NClassesMl = 2;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutSmaller};
       const std::vector<std::string> labelsClasses = {"Background", "Signal"};
       const uint32_t nBinsMl = binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = cutsMl.value[i];
       }
-      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, nClassesMl);
+      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, NClassesMl);
 
       // if (loadModelsFromCCDB) {
       //   ccdbApi.init(ccdburl);

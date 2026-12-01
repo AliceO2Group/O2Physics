@@ -229,6 +229,54 @@ DECLARE_SOA_COLUMN(PhotonPosTpcChi2NCl, photonPosTpcChi2NCl, float);            
 DECLARE_SOA_COLUMN(PhotonNegTpcChi2NCl, photonNegTpcChi2NCl, float);             //! TPC chi2 per cluster of the photon's negative daughter
 DECLARE_SOA_COLUMN(MlScore, mlScore, float);                                     //! BDT score of the candidate (signal probability), -1 if not computed
 
+// unbound tables (no index columns)
+DECLARE_SOA_COLUMN(CollisionIndex, collisionIndex, int); //! Collision index in the timeframe
+DECLARE_SOA_COLUMN(RunNumber, runNumber, int);           //! Run number
+
+// KFParticle proton-photon vertex (-999 if not computed or failed)
+DECLARE_SOA_COLUMN(KfChi2Ndf, kfChi2Ndf, float);                   //! chi2/NDF of the KFParticle proton-photon vertex
+DECLARE_SOA_COLUMN(KfDevProtonGamma, kfDevProtonGamma, float);     //! Proton-photon distance in units of its uncertainty (KFParticle)
+DECLARE_SOA_COLUMN(KfDcaProtonGamma, kfDcaProtonGamma, float);     //! Proton-photon distance (KFParticle, cm)
+DECLARE_SOA_COLUMN(KfPhotonChi2Ndf, kfPhotonChi2Ndf, float);       //! chi2/NDF of the KFParticle photon (e+e-) vertex
+DECLARE_SOA_COLUMN(KfSigmaXYDecVtx, kfSigmaXYDecVtx, float);       //! Transverse uncertainty of the KFParticle vertex, sqrt(Cxx + Cyy) (cm)
+DECLARE_SOA_COLUMN(KfSigmaZDecVtx, kfSigmaZDecVtx, float);         //! Longitudinal uncertainty of the KFParticle vertex, sqrt(Czz) (cm)
+DECLARE_SOA_COLUMN(SigmaFlightDirT, sigmaFlightDirT, float);       //! Flight-direction uncertainty in the xy plane (rad), -999 if not positive definite
+DECLARE_SOA_COLUMN(SigmaFlightDirL, sigmaFlightDirL, float);       //! Flight-direction uncertainty perpendicular to it (rad), -999 if not positive definite
+DECLARE_SOA_COLUMN(SigmaMassSigmaPlus, sigmaMassSigmaPlus, float); //! Mass uncertainty from the flight-direction uncertainties (GeV/c^2)
+
+// primary vertex
+DECLARE_SOA_COLUMN(PvX, pvX, float); //! Primary vertex (x direction, cm)
+DECLARE_SOA_COLUMN(PvY, pvY, float); //! Primary vertex (y direction, cm)
+DECLARE_SOA_COLUMN(PvZ, pvZ, float); //! Primary vertex (z direction, cm)
+
+// momentum correction (-999 if not computed), the mass columns stay uncorrected
+DECLARE_SOA_COLUMN(PxSigmaPlusCorr, pxSigmaPlusCorr, float);       //! Corrected Sigma+ momentum (x direction, GeV/c)
+DECLARE_SOA_COLUMN(PySigmaPlusCorr, pySigmaPlusCorr, float);       //! Corrected Sigma+ momentum (y direction, GeV/c)
+DECLARE_SOA_COLUMN(PzSigmaPlusCorr, pzSigmaPlusCorr, float);       //! Corrected Sigma+ momentum (z direction, GeV/c)
+DECLARE_SOA_COLUMN(MassSigmaPlusCorr, massSigmaPlusCorr, float);   //! Mass with the corrected flight direction (GeV/c^2)
+DECLARE_SOA_COLUMN(FlightDirCorrAngle, flightDirCorrAngle, float); //! Angle between the corrected and the used flight direction (rad)
+// flight direction used for the missing photon
+DECLARE_SOA_COLUMN(FlightDirTheta, flightDirTheta, float); //! Polar angle of the used flight direction (rad)
+DECLARE_SOA_COLUMN(FlightDirPhi, flightDirPhi, float);     //! Azimuth of the used flight direction (rad)
+
+// further proton and photon variables
+DECLARE_SOA_COLUMN(ProtonTpcChi2NCl, protonTpcChi2NCl, float);           //! TPC chi2 per cluster of the proton track
+DECLARE_SOA_COLUMN(ProtonItsChi2NCl, protonItsChi2NCl, float);           //! ITS chi2 per cluster of the proton track
+DECLARE_SOA_COLUMN(PhotonConvX, photonConvX, float);                     //! Photon conversion point (x direction, cm)
+DECLARE_SOA_COLUMN(PhotonConvY, photonConvY, float);                     //! Photon conversion point (y direction, cm)
+DECLARE_SOA_COLUMN(PhotonConvZ, photonConvZ, float);                     //! Photon conversion point (z direction, cm)
+DECLARE_SOA_COLUMN(PhotonDcaToPV, photonDcaToPV, float);                 //! 3D distance of the photon's flight line to the PV (cm)
+DECLARE_SOA_COLUMN(PhotonOpeningAngleVtx, photonOpeningAngleVtx, float); //! e+e- opening angle at the conversion point (rad)
+DECLARE_SOA_COLUMN(PhotonDeltaTheta, photonDeltaTheta, float);           //! theta(e+) - theta(e-) of the daughter tracks (rad)
+DECLARE_SOA_COLUMN(PhotonDauMaxAbsEta, photonDauMaxAbsEta, float);       //! Larger |eta| of the two photon daughter tracks
+DECLARE_SOA_COLUMN(PhotonPosPt, photonPosPt, float);                     //! pT of the photon's positive daughter track (GeV/c)
+DECLARE_SOA_COLUMN(PhotonNegPt, photonNegPt, float);                     //! pT of the photon's negative daughter track (GeV/c)
+// track identities (plain integers)
+DECLARE_SOA_COLUMN(ProtonTrackIndex, protonTrackIndex, int);       //! Global index of the proton track
+DECLARE_SOA_COLUMN(PhotonPosTrackIndex, photonPosTrackIndex, int); //! Global index of the photon's positive daughter track
+DECLARE_SOA_COLUMN(PhotonNegTrackIndex, photonNegTrackIndex, int); //! Global index of the photon's negative daughter track
+// proton PID for other species (TOF: -999 without TOF)
+
 // MC columns
 DECLARE_SOA_COLUMN(CollisionIdCheck, collisionIdCheck, bool); //! True if the proton's collision ID matches the reconstructed collision ID
 
@@ -236,20 +284,25 @@ DECLARE_SOA_COLUMN(IsSignal, isSignal, bool);                   //! True if the 
 DECLARE_SOA_COLUMN(IsProtonFromSigma, isProtonFromSigma, bool); //! True if the proton is the daughter of a true Sigma+ -> p pi0
 DECLARE_SOA_COLUMN(IsPhotonFromSigma, isPhotonFromSigma, bool); //! True if the photon is from the pi0 of a true Sigma+ -> p pi0
 
-DECLARE_SOA_COLUMN(XDecVtxMC, xDecVtxMC, float);         //! MC-truth Sigma+ decay vertex (x direction)
-DECLARE_SOA_COLUMN(YDecVtxMC, yDecVtxMC, float);         //! MC-truth Sigma+ decay vertex (y direction)
-DECLARE_SOA_COLUMN(ZDecVtxMC, zDecVtxMC, float);         //! MC-truth Sigma+ decay vertex (z direction)
-DECLARE_SOA_COLUMN(DecayRadiusMC, decayRadiusMC, float); //! MC-truth Sigma+ decay radius
-DECLARE_SOA_COLUMN(MassMC, massMC, float);               //! MC-truth invariant mass of the Sigma+ mother
-DECLARE_SOA_COLUMN(PxSigmaPlusMC, pxSigmaPlusMC, float); //! MC-truth Sigma+ mother Px
-DECLARE_SOA_COLUMN(PySigmaPlusMC, pySigmaPlusMC, float); //! MC-truth Sigma+ mother Py
-DECLARE_SOA_COLUMN(PzSigmaPlusMC, pzSigmaPlusMC, float); //! MC-truth Sigma+ mother Pz
-DECLARE_SOA_COLUMN(PxProtonMC, pxProtonMC, float);       //! MC-truth proton Px
-DECLARE_SOA_COLUMN(PyProtonMC, pyProtonMC, float);       //! MC-truth proton Py
-DECLARE_SOA_COLUMN(PzProtonMC, pzProtonMC, float);       //! MC-truth proton Pz
-DECLARE_SOA_COLUMN(PxGammaMC, pxGammaMC, float);         //! MC-truth momentum of the measured photon (Px)
-DECLARE_SOA_COLUMN(PyGammaMC, pyGammaMC, float);         //! MC-truth momentum of the measured photon (Py)
-DECLARE_SOA_COLUMN(PzGammaMC, pzGammaMC, float);         //! MC-truth momentum of the measured photon (Pz)
+DECLARE_SOA_COLUMN(XDecVtxMC, xDecVtxMC, float);               //! MC-truth Sigma+ decay vertex (x direction)
+DECLARE_SOA_COLUMN(YDecVtxMC, yDecVtxMC, float);               //! MC-truth Sigma+ decay vertex (y direction)
+DECLARE_SOA_COLUMN(ZDecVtxMC, zDecVtxMC, float);               //! MC-truth Sigma+ decay vertex (z direction)
+DECLARE_SOA_COLUMN(DecayRadiusMC, decayRadiusMC, float);       //! MC-truth Sigma+ decay radius
+DECLARE_SOA_COLUMN(MassMC, massMC, float);                     //! MC-truth invariant mass of the Sigma+ mother
+DECLARE_SOA_COLUMN(McParticleIndex, mcParticleIndex, int);     //! MC particle of the true Sigma+ (plain integer, not an index column), -1 otherwise
+DECLARE_SOA_COLUMN(ProtonPdgMC, protonPdgMC, int);             //! PDG code of the MC particle of the proton track (0 if none)
+DECLARE_SOA_COLUMN(ProtonMotherPdgMC, protonMotherPdgMC, int); //! PDG code of the first mother of that MC particle (0 if none)
+DECLARE_SOA_COLUMN(PhotonPdgMC, photonPdgMC, int);             //! PDG code of the first mother of the positive photon daughter (22 for a conversion, 0 if none)
+DECLARE_SOA_COLUMN(PhotonMotherPdgMC, photonMotherPdgMC, int); //! PDG code of the first mother of that particle (0 if none)
+DECLARE_SOA_COLUMN(PxSigmaPlusMC, pxSigmaPlusMC, float);       //! MC-truth Sigma+ mother Px
+DECLARE_SOA_COLUMN(PySigmaPlusMC, pySigmaPlusMC, float);       //! MC-truth Sigma+ mother Py
+DECLARE_SOA_COLUMN(PzSigmaPlusMC, pzSigmaPlusMC, float);       //! MC-truth Sigma+ mother Pz
+DECLARE_SOA_COLUMN(PxProtonMC, pxProtonMC, float);             //! MC-truth proton Px
+DECLARE_SOA_COLUMN(PyProtonMC, pyProtonMC, float);             //! MC-truth proton Py
+DECLARE_SOA_COLUMN(PzProtonMC, pzProtonMC, float);             //! MC-truth proton Pz
+DECLARE_SOA_COLUMN(PxGammaMC, pxGammaMC, float);               //! MC-truth momentum of the measured photon (Px)
+DECLARE_SOA_COLUMN(PyGammaMC, pyGammaMC, float);               //! MC-truth momentum of the measured photon (Py)
+DECLARE_SOA_COLUMN(PzGammaMC, pzGammaMC, float);               //! MC-truth momentum of the measured photon (Pz)
 
 // DYNAMIC COLUMNS
 
@@ -306,6 +359,7 @@ DECLARE_SOA_TABLE(SigmaPlusCands, "AOD", "SIGMAPLUSCANDS",
                   sigmapluscand::PhotonPosDcaXY, sigmapluscand::PhotonPosDcaZ, sigmapluscand::PhotonNegDcaXY, sigmapluscand::PhotonNegDcaZ,
                   sigmapluscand::PhotonPosTpcNClsFindable, sigmapluscand::PhotonNegTpcNClsFindable, sigmapluscand::PhotonPosTpcChi2NCl, sigmapluscand::PhotonNegTpcChi2NCl,
                   sigmapluscand::MlScore,
+                  sigmapluscand::PxSigmaPlusCorr, sigmapluscand::PySigmaPlusCorr, sigmapluscand::PzSigmaPlusCorr,
 
                   // dynamic columns
                   sigmapluscand::Radius<sigmapluscand::XDecVtx, sigmapluscand::YDecVtx>,
@@ -336,6 +390,7 @@ DECLARE_SOA_TABLE(SigmaPlusCandsMC, "AOD", "SIGMAPLUSMC",
                   sigmapluscand::PhotonPosDcaXY, sigmapluscand::PhotonPosDcaZ, sigmapluscand::PhotonNegDcaXY, sigmapluscand::PhotonNegDcaZ,
                   sigmapluscand::PhotonPosTpcNClsFindable, sigmapluscand::PhotonNegTpcNClsFindable, sigmapluscand::PhotonPosTpcChi2NCl, sigmapluscand::PhotonNegTpcChi2NCl,
                   sigmapluscand::MlScore,
+                  sigmapluscand::PxSigmaPlusCorr, sigmapluscand::PySigmaPlusCorr, sigmapluscand::PzSigmaPlusCorr,
                   sigmapluscand::CollisionIdCheck,
                   sigmapluscand::IsSignal, sigmapluscand::IsProtonFromSigma, sigmapluscand::IsPhotonFromSigma,
                   sigmapluscand::XDecVtxMC, sigmapluscand::YDecVtxMC, sigmapluscand::ZDecVtxMC,
@@ -404,6 +459,96 @@ DECLARE_SOA_TABLE(SlimSigmaPlusCandsMC, "AOD", "SLIMSIGMAPLUSMC",
                   sigmapluscand::PxSigmaPlusMC, sigmapluscand::PySigmaPlusMC, sigmapluscand::PzSigmaPlusMC,
 
                   // dynamic columns
+                  sigmapluscand::PxSigmaPlus<sigmapluscand::PxProton, sigmapluscand::PxGamma1, sigmapluscand::PxGamma2>,
+                  sigmapluscand::PySigmaPlus<sigmapluscand::PyProton, sigmapluscand::PyGamma1, sigmapluscand::PyGamma2>,
+                  sigmapluscand::PzSigmaPlus<sigmapluscand::PzProton, sigmapluscand::PzGamma1, sigmapluscand::PzGamma2>,
+                  sigmapluscand::PtSigmaPlus<sigmapluscand::PxProton, sigmapluscand::PxGamma1, sigmapluscand::PxGamma2, sigmapluscand::PyProton, sigmapluscand::PyGamma1, sigmapluscand::PyGamma2>,
+                  sigmapluscand::MassSigmaPlus<sigmapluscand::PxProton, sigmapluscand::PyProton, sigmapluscand::PzProton, sigmapluscand::PxGamma1, sigmapluscand::PyGamma1, sigmapluscand::PzGamma1, sigmapluscand::PxGamma2, sigmapluscand::PyGamma2, sigmapluscand::PzGamma2>,
+                  sigmapluscand::PtSigmaPlusMC<sigmapluscand::PxSigmaPlusMC, sigmapluscand::PySigmaPlusMC>,
+                  sigmapluscand::YSigmaPlusMC<sigmapluscand::PxSigmaPlusMC, sigmapluscand::PySigmaPlusMC, sigmapluscand::PzSigmaPlusMC>);
+
+// unbound candidate tables: no index columns, readable without the parent tables
+DECLARE_SOA_TABLE(SigmaPlusCandsUnbound, "AOD", "UBSIGMAPLUS",
+                  sigmapluscand::CollisionIndex, sigmapluscand::RunNumber,
+                  sigmapluscand::XDecVtx, sigmapluscand::YDecVtx, sigmapluscand::ZDecVtx, sigmapluscand::FlightDistance,
+                  sigmapluscand::DcaProtonGamma,
+                  sigmapluscand::PxProton, sigmapluscand::PyProton, sigmapluscand::PzProton,
+                  sigmapluscand::PxGamma1, sigmapluscand::PyGamma1, sigmapluscand::PzGamma1,
+                  sigmapluscand::PxGamma2, sigmapluscand::PyGamma2, sigmapluscand::PzGamma2,
+                  sigmapluscand::NSigmaTPCProton, sigmapluscand::NSigmaTOFProton,
+                  sigmapluscand::NSigmaTPCElPos, sigmapluscand::NSigmaTPCElNeg,
+                  sigmapluscand::PhotonMass, sigmapluscand::PhotonAlpha, sigmapluscand::PhotonQt, sigmapluscand::PhotonConvRadius,
+                  sigmapluscand::PhotonOpeningAngle, sigmapluscand::PhotonPointingAngle,
+                  sigmapluscand::RootCenter, sigmapluscand::AntiSigmaPointingAngle, sigmapluscand::CandDcaToPV, sigmapluscand::FlightDirTilt,
+                  sigmapluscand::ProtonSign,
+                  sigmapluscand::ProtonItsNCls, sigmapluscand::ProtonTpcNCls, sigmapluscand::ProtonDcaXY, sigmapluscand::ProtonDcaZ,
+                  sigmapluscand::PhotonPosItsNCls, sigmapluscand::PhotonPosTpcNCls, sigmapluscand::PhotonNegItsNCls, sigmapluscand::PhotonNegTpcNCls,
+                  sigmapluscand::PhotonDcaDau, sigmapluscand::PhotonCosPAToPV, sigmapluscand::PhotonDcaXYToPV, sigmapluscand::PhotonDcaZToPV, sigmapluscand::PhotonPsiPair,
+                  sigmapluscand::PhotonPosDcaXY, sigmapluscand::PhotonPosDcaZ, sigmapluscand::PhotonNegDcaXY, sigmapluscand::PhotonNegDcaZ,
+                  sigmapluscand::PhotonPosTpcNClsFindable, sigmapluscand::PhotonNegTpcNClsFindable, sigmapluscand::PhotonPosTpcChi2NCl, sigmapluscand::PhotonNegTpcChi2NCl,
+                  sigmapluscand::MlScore,
+                  sigmapluscand::KfChi2Ndf, sigmapluscand::KfDevProtonGamma, sigmapluscand::KfDcaProtonGamma, sigmapluscand::KfPhotonChi2Ndf,
+                  sigmapluscand::KfSigmaXYDecVtx, sigmapluscand::KfSigmaZDecVtx,
+                  sigmapluscand::SigmaFlightDirT, sigmapluscand::SigmaFlightDirL, sigmapluscand::SigmaMassSigmaPlus,
+                  sigmapluscand::PvX, sigmapluscand::PvY, sigmapluscand::PvZ,
+                  sigmapluscand::PxSigmaPlusCorr, sigmapluscand::PySigmaPlusCorr, sigmapluscand::PzSigmaPlusCorr, sigmapluscand::MassSigmaPlusCorr, sigmapluscand::FlightDirCorrAngle,
+                  sigmapluscand::FlightDirTheta, sigmapluscand::FlightDirPhi,
+                  sigmapluscand::ProtonTpcChi2NCl, sigmapluscand::ProtonItsChi2NCl,
+                  sigmapluscand::PhotonConvX, sigmapluscand::PhotonConvY, sigmapluscand::PhotonConvZ, sigmapluscand::PhotonDcaToPV,
+                  sigmapluscand::PhotonOpeningAngleVtx, sigmapluscand::PhotonDeltaTheta, sigmapluscand::PhotonDauMaxAbsEta,
+                  sigmapluscand::PhotonPosPt, sigmapluscand::PhotonNegPt,
+                  sigmapluscand::ProtonTrackIndex, sigmapluscand::PhotonPosTrackIndex, sigmapluscand::PhotonNegTrackIndex,
+
+                  // dynamic columns
+                  sigmapluscand::Radius<sigmapluscand::XDecVtx, sigmapluscand::YDecVtx>,
+                  sigmapluscand::PxSigmaPlus<sigmapluscand::PxProton, sigmapluscand::PxGamma1, sigmapluscand::PxGamma2>,
+                  sigmapluscand::PySigmaPlus<sigmapluscand::PyProton, sigmapluscand::PyGamma1, sigmapluscand::PyGamma2>,
+                  sigmapluscand::PzSigmaPlus<sigmapluscand::PzProton, sigmapluscand::PzGamma1, sigmapluscand::PzGamma2>,
+                  sigmapluscand::PtSigmaPlus<sigmapluscand::PxProton, sigmapluscand::PxGamma1, sigmapluscand::PxGamma2, sigmapluscand::PyProton, sigmapluscand::PyGamma1, sigmapluscand::PyGamma2>,
+                  sigmapluscand::MassSigmaPlus<sigmapluscand::PxProton, sigmapluscand::PyProton, sigmapluscand::PzProton, sigmapluscand::PxGamma1, sigmapluscand::PyGamma1, sigmapluscand::PzGamma1, sigmapluscand::PxGamma2, sigmapluscand::PyGamma2, sigmapluscand::PzGamma2>);
+
+DECLARE_SOA_TABLE(SigmaPlusCandsUnboundMC, "AOD", "UBSIGMAPLUSMC",
+                  sigmapluscand::CollisionIndex, sigmapluscand::RunNumber,
+                  sigmapluscand::XDecVtx, sigmapluscand::YDecVtx, sigmapluscand::ZDecVtx, sigmapluscand::FlightDistance,
+                  sigmapluscand::DcaProtonGamma,
+                  sigmapluscand::PxProton, sigmapluscand::PyProton, sigmapluscand::PzProton,
+                  sigmapluscand::PxGamma1, sigmapluscand::PyGamma1, sigmapluscand::PzGamma1,
+                  sigmapluscand::PxGamma2, sigmapluscand::PyGamma2, sigmapluscand::PzGamma2,
+                  sigmapluscand::NSigmaTPCProton, sigmapluscand::NSigmaTOFProton,
+                  sigmapluscand::NSigmaTPCElPos, sigmapluscand::NSigmaTPCElNeg,
+                  sigmapluscand::PhotonMass, sigmapluscand::PhotonAlpha, sigmapluscand::PhotonQt, sigmapluscand::PhotonConvRadius,
+                  sigmapluscand::PhotonOpeningAngle, sigmapluscand::PhotonPointingAngle,
+                  sigmapluscand::RootCenter, sigmapluscand::AntiSigmaPointingAngle, sigmapluscand::CandDcaToPV, sigmapluscand::FlightDirTilt,
+                  sigmapluscand::ProtonSign,
+                  sigmapluscand::ProtonItsNCls, sigmapluscand::ProtonTpcNCls, sigmapluscand::ProtonDcaXY, sigmapluscand::ProtonDcaZ,
+                  sigmapluscand::PhotonPosItsNCls, sigmapluscand::PhotonPosTpcNCls, sigmapluscand::PhotonNegItsNCls, sigmapluscand::PhotonNegTpcNCls,
+                  sigmapluscand::PhotonDcaDau, sigmapluscand::PhotonCosPAToPV, sigmapluscand::PhotonDcaXYToPV, sigmapluscand::PhotonDcaZToPV, sigmapluscand::PhotonPsiPair,
+                  sigmapluscand::PhotonPosDcaXY, sigmapluscand::PhotonPosDcaZ, sigmapluscand::PhotonNegDcaXY, sigmapluscand::PhotonNegDcaZ,
+                  sigmapluscand::PhotonPosTpcNClsFindable, sigmapluscand::PhotonNegTpcNClsFindable, sigmapluscand::PhotonPosTpcChi2NCl, sigmapluscand::PhotonNegTpcChi2NCl,
+                  sigmapluscand::MlScore,
+                  sigmapluscand::KfChi2Ndf, sigmapluscand::KfDevProtonGamma, sigmapluscand::KfDcaProtonGamma, sigmapluscand::KfPhotonChi2Ndf,
+                  sigmapluscand::KfSigmaXYDecVtx, sigmapluscand::KfSigmaZDecVtx,
+                  sigmapluscand::SigmaFlightDirT, sigmapluscand::SigmaFlightDirL, sigmapluscand::SigmaMassSigmaPlus,
+                  sigmapluscand::PvX, sigmapluscand::PvY, sigmapluscand::PvZ,
+                  sigmapluscand::PxSigmaPlusCorr, sigmapluscand::PySigmaPlusCorr, sigmapluscand::PzSigmaPlusCorr, sigmapluscand::MassSigmaPlusCorr, sigmapluscand::FlightDirCorrAngle,
+                  sigmapluscand::FlightDirTheta, sigmapluscand::FlightDirPhi,
+                  sigmapluscand::ProtonTpcChi2NCl, sigmapluscand::ProtonItsChi2NCl,
+                  sigmapluscand::PhotonConvX, sigmapluscand::PhotonConvY, sigmapluscand::PhotonConvZ, sigmapluscand::PhotonDcaToPV,
+                  sigmapluscand::PhotonOpeningAngleVtx, sigmapluscand::PhotonDeltaTheta, sigmapluscand::PhotonDauMaxAbsEta,
+                  sigmapluscand::PhotonPosPt, sigmapluscand::PhotonNegPt,
+                  sigmapluscand::ProtonTrackIndex, sigmapluscand::PhotonPosTrackIndex, sigmapluscand::PhotonNegTrackIndex,
+                  sigmapluscand::McParticleIndex,
+                  sigmapluscand::CollisionIdCheck,
+                  sigmapluscand::IsSignal, sigmapluscand::IsProtonFromSigma, sigmapluscand::IsPhotonFromSigma,
+                  sigmapluscand::ProtonPdgMC, sigmapluscand::ProtonMotherPdgMC, sigmapluscand::PhotonPdgMC, sigmapluscand::PhotonMotherPdgMC,
+                  sigmapluscand::XDecVtxMC, sigmapluscand::YDecVtxMC, sigmapluscand::ZDecVtxMC,
+                  sigmapluscand::PxProtonMC, sigmapluscand::PyProtonMC, sigmapluscand::PzProtonMC,
+                  sigmapluscand::PxGammaMC, sigmapluscand::PyGammaMC, sigmapluscand::PzGammaMC,
+                  sigmapluscand::PxSigmaPlusMC, sigmapluscand::PySigmaPlusMC, sigmapluscand::PzSigmaPlusMC,
+                  sigmapluscand::DecayRadiusMC, sigmapluscand::MassMC,
+
+                  // dynamic columns
+                  sigmapluscand::Radius<sigmapluscand::XDecVtx, sigmapluscand::YDecVtx>,
                   sigmapluscand::PxSigmaPlus<sigmapluscand::PxProton, sigmapluscand::PxGamma1, sigmapluscand::PxGamma2>,
                   sigmapluscand::PySigmaPlus<sigmapluscand::PyProton, sigmapluscand::PyGamma1, sigmapluscand::PyGamma2>,
                   sigmapluscand::PzSigmaPlus<sigmapluscand::PzProton, sigmapluscand::PzGamma1, sigmapluscand::PzGamma2>,

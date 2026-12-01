@@ -41,6 +41,7 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -123,12 +124,12 @@ struct BJetSVParams {
 bool isBHadron(int pc)
 {
   using o2::constants::physics::Pdg;
-  std::vector<int> bPdG = {Pdg::kB0, Pdg::kBPlus, 10511, 10521, 513, 523, 10513, 10523, 20513, 20523, 20513, 20523, 515, 525, Pdg::kBS, 10531, 533, 10533,
-                           20533, 535, 541, 10541, 543, 10543, 20543, 545, 551, 10551, 100551, 110551, 200551, 210551, 553, 10553, 20553,
-                           30553, 100553, 110553, 120553, 130553, 200553, 210553, 220553, 300553, 9000533, 9010553, 555, 10555, 20555,
-                           100555, 110555, 120555, 200555, 557, 100557, Pdg::kLambdaB0, 5112, 5212, 5222, 5114, 5214, 5224, 5132, Pdg::kXiB0, 5312, 5322,
-                           5314, 5324, 5332, 5334, 5142, 5242, 5412, 5422, 5414, 5424, 5342, 5432, 5434, 5442, 5444, 5512, 5522, 5514, 5524,
-                           5532, 5534, 5542, 5544, 5554};
+  static constexpr auto bPdG = std::to_array<int>({Pdg::kB0, Pdg::kBPlus, 10511, 10521, 513, 523, 10513, 10523, 20513, 20523, 20513, 20523, 515, 525, Pdg::kBS, 10531, 533, 10533,
+                                                   20533, 535, 541, 10541, 543, 10543, 20543, 545, 551, 10551, 100551, 110551, 200551, 210551, 553, 10553, 20553,
+                                                   30553, 100553, 110553, 120553, 130553, 200553, 210553, 220553, 300553, 9000553, 9010553, 555, 10555, 20555,
+                                                   100555, 110555, 120555, 200555, 557, 100557, Pdg::kLambdaB0, 5112, 5212, 5222, 5114, 5214, 5224, 5132, Pdg::kXiB0, 5312, 5322,
+                                                   5314, 5324, 5332, 5334, 5142, 5242, 5412, 5422, 5414, 5424, 5342, 5432, 5434, 5442, 5444, 5512, 5522, 5514, 5524,
+                                                   5532, 5534, 5542, 5544, 5554});
 
   return (std::find(bPdG.begin(), bPdG.end(), std::abs(pc)) != bPdG.end());
 }
@@ -136,11 +137,11 @@ bool isBHadron(int pc)
 bool isCHadron(int pc)
 {
   using o2::constants::physics::Pdg;
-  std::vector<int> bPdG = {Pdg::kDPlus, Pdg::kD0, Pdg::kD0StarPlus, Pdg::kD0Star0, 413, 423, 10413, 10423, 20431, 20423, Pdg::kD2StarPlus, Pdg::kD2Star0, Pdg::kDS, 10431, Pdg::kDSStar, Pdg::kDS1, 20433, Pdg::kDS2Star, 441,
-                           10441, 100441, Pdg::kJPsi, 10443, Pdg::kChiC1, 100443, 30443, 9000443, 9010443, 9020443, 445, 100445, Pdg::kLambdaCPlus, Pdg::kSigmaCPlusPlus, 4212, Pdg::kSigmaC0,
-                           4224, 4214, 4114, Pdg::kXiCPlus, Pdg::kXiC0, 4322, 4312, 4324, 4314, Pdg::kOmegaC0, 4334, 4412, Pdg::kXiCCPlusPlus, 4414, 4424, 4432, 4434, 4444};
+  static constexpr auto cPdG = std::to_array<int>({Pdg::kDPlus, Pdg::kD0, Pdg::kD0StarPlus, Pdg::kD0Star0, 413, 423, 10413, 10423, 20413, 20423, Pdg::kD2StarPlus, Pdg::kD2Star0, Pdg::kDS, 10431, Pdg::kDSStar, Pdg::kDS1, 20433, Pdg::kDS2Star, 441,
+                                                   10441, 100441, Pdg::kJPsi, 10443, Pdg::kChiC1, 100443, 30443, 9000443, 9010443, 9020443, 445, 100445, Pdg::kLambdaCPlus, Pdg::kSigmaCPlusPlus, 4212, Pdg::kSigmaC0,
+                                                   4224, 4214, 4114, Pdg::kXiCPlus, Pdg::kXiC0, 4322, 4312, 4324, 4314, Pdg::kOmegaC0, 4334, 4412, Pdg::kXiCCPlusPlus, 4414, 4424, 4432, 4434, 4444});
 
-  return (std::find(bPdG.begin(), bPdG.end(), std::abs(pc)) != bPdG.end());
+  return (std::find(cPdG.begin(), cPdG.end(), std::abs(pc)) != cPdG.end());
 }
 
 /**
@@ -484,6 +485,162 @@ int16_t getJetFlavorHadron(AnyJet const& jet, AllMCParticles const& mcparticles)
   }
 
   return JetTaggingSpecies::lightflavour; // Light flavor jet
+}
+
+namespace detail
+{
+template <typename AllMCParticles, typename Particle>
+int64_t beautyQuarkOrigin(Particle const& particle, std::unordered_map<int64_t, int64_t>& origins)
+{
+  const auto id = particle.globalIndex();
+  if (auto [it, inserted] = origins.try_emplace(id, id); !inserted) {
+    return it->second;
+  }
+
+  int64_t origin = std::numeric_limits<int64_t>::max();
+  if (particle.has_mothers()) {
+    for (auto const& mother : particle.template mothers_as<AllMCParticles>()) {
+      if (mother.pdgCode() == particle.pdgCode()) {
+        origin = std::min(origin, beautyQuarkOrigin<AllMCParticles>(mother, origins));
+      }
+    }
+  }
+  if (origin == std::numeric_limits<int64_t>::max()) {
+    origin = id;
+  }
+  origins.at(id) = origin;
+  return origin;
+}
+
+inline bool isBottomonium(int pdgCode)
+{
+  return (std::abs(pdgCode) / 10) % 1000 == 55;
+}
+
+template <typename AllMCParticles, typename Particle>
+bool hasBottomoniumAncestor(Particle const& particle, std::unordered_map<int64_t, bool>& ancestry)
+{
+  const auto id = particle.globalIndex();
+  if (auto [it, inserted] = ancestry.try_emplace(id, false); !inserted) {
+    return it->second;
+  }
+  if (particle.has_mothers()) {
+    for (auto const& mother : particle.template mothers_as<AllMCParticles>()) {
+      const int pdgCode = mother.pdgCode();
+      if ((isBottomonium(pdgCode) && isBHadron(pdgCode)) || hasBottomoniumAncestor<AllMCParticles>(mother, ancestry)) {
+        ancestry.at(id) = true;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// An open-beauty meson with positive PDG code contains anti-b, whereas a
+// positive beauty baryon contains b. Use this to resolve opposite-sign mothers.
+inline int openBeautyQuarkPdg(int pdgCode)
+{
+  const bool isBaryon = (std::abs(pdgCode) / 1000) % 10 != 0;
+  return (pdgCode > 0) == isBaryon ? 5 : -5;
+}
+
+struct BeautyHadronOrigin {
+  int64_t hadronId;
+  int64_t quarkId;
+};
+
+template <typename AllMCParticles, typename Particle>
+BeautyHadronOrigin openBeautyHadronOrigin(Particle const& particle, std::unordered_map<int64_t, int64_t>& quarkOrigins, std::unordered_set<int64_t>& openBeautyAncestors)
+{
+  std::unordered_set<int64_t> visited;
+  std::unordered_set<int64_t> matchingQuarkOrigins;
+  int64_t hadronOrigin = std::numeric_limits<int64_t>::max();
+
+  auto visit = [&](auto const& self, auto const& hadron, int quarkPdg) -> void {
+    if (!visited.insert(hadron.globalIndex()).second) {
+      return;
+    }
+    const bool hiddenAncestor = isBottomonium(hadron.pdgCode());
+    if (!hiddenAncestor) {
+      quarkPdg = openBeautyQuarkPdg(hadron.pdgCode());
+    }
+    bool hasOpenBeautyMother = false;
+    if (hadron.has_mothers()) {
+      for (auto const& mother : hadron.template mothers_as<AllMCParticles>()) {
+        if (isBHadron(mother.pdgCode())) {
+          if (!isBottomonium(mother.pdgCode())) {
+            openBeautyAncestors.insert(mother.globalIndex());
+            hasOpenBeautyMother = true;
+          }
+          self(self, mother, quarkPdg);
+        } else if (mother.pdgCode() == quarkPdg) {
+          matchingQuarkOrigins.insert(beautyQuarkOrigin<AllMCParticles>(mother, quarkOrigins));
+        }
+      }
+    }
+    // With no unambiguous quark link, keep the earliest hadron in the chain.
+    // In particular, two open-beauty daughters can share a bottomonium mother.
+    if (!hasOpenBeautyMother && !hiddenAncestor) {
+      hadronOrigin = std::min(hadronOrigin, hadron.globalIndex());
+    }
+  };
+
+  visit(visit, particle, 0);
+  if (hadronOrigin == std::numeric_limits<int64_t>::max()) {
+    hadronOrigin = particle.globalIndex();
+  }
+  const int64_t quarkOrigin = matchingQuarkOrigins.size() == 1 ? *matchingQuarkOrigins.begin() : -1;
+  return {hadronOrigin, quarkOrigin};
+}
+} // namespace detail
+
+struct JetFlavourMultipleB {
+  int16_t origin = JetTaggingSpecies::lightflavour;
+  int nOpenB = 0;
+  bool hasClosedB = false;
+  bool hasOpenBFromClosedB = false;
+};
+
+/// Classify by hadrons and record open- and closed-beauty information in the jet cone.
+template <typename AnyJet, typename AllMCParticles>
+JetFlavourMultipleB getJetFlavorHadronMultipleB(AnyJet const& jet, AllMCParticles const& mcparticles)
+{
+  JetFlavourMultipleB result;
+  bool charmHadron = false;
+  std::unordered_map<int64_t, int64_t> quarkOrigins;
+  std::unordered_map<int64_t, bool> bottomoniumAncestry;
+  std::unordered_map<int64_t, int64_t> openBeautyCandidates;
+  std::unordered_set<int64_t> openBeautyAncestors;
+
+  for (auto const& mcpart : mcparticles) {
+    const int pdgCode = mcpart.pdgCode();
+    const bool beautyHadron = isBHadron(pdgCode);
+    if ((beautyHadron || isCHadron(pdgCode)) && jetutilities::deltaR(jet, mcpart) < jet.r() / 100.f) {
+      if (!beautyHadron) {
+        charmHadron = true;
+      } else if (detail::isBottomonium(pdgCode)) {
+        result.hasClosedB = true;
+      } else {
+        const auto origin = detail::openBeautyHadronOrigin<AllMCParticles>(mcpart, quarkOrigins, openBeautyAncestors);
+        openBeautyCandidates.emplace(mcpart.globalIndex(), origin.quarkId >= 0 ? origin.quarkId : origin.hadronId);
+        result.hasOpenBFromClosedB = result.hasOpenBFromClosedB || detail::hasBottomoniumAncestor<AllMCParticles>(mcpart, bottomoniumAncestry);
+      }
+    }
+  }
+
+  std::unordered_set<int64_t> inConeOrigins;
+  for (auto const& [id, origin] : openBeautyCandidates) {
+    if (!openBeautyAncestors.contains(id)) {
+      inConeOrigins.insert(origin);
+    }
+  }
+  result.nOpenB = static_cast<int>(inConeOrigins.size());
+  if (!openBeautyCandidates.empty() || result.hasClosedB) {
+    result.origin = JetTaggingSpecies::beauty;
+  } else if (charmHadron) {
+    result.origin = JetTaggingSpecies::charm;
+  }
+  return result;
 }
 
 /**

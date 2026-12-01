@@ -196,7 +196,7 @@ struct JetGnnInferenceTask {
   template <typename Jet>
   void fillHistograms(Jet const& jet, float db, std::vector<float> const* trackScores = nullptr)
   {
-    if (jet.pt() < jetPtMin) {
+    if (!isAcceptedJet<JetTracksExt>(jet)) {
       return;
     }
     float dbRange;
@@ -355,7 +355,7 @@ struct JetGnnInferenceTask {
         // Do not reapply inference-side cuts or select a different track subset.
         auto const gnnTracks = jet.template tracksGnn_as<JetGnnTracksTable>();
         trackScores->assign(gnnTracks.size(), invalidGnnScore);
-        if (gnnTracks.size() < nTracksMin) {
+        if (gnnTracks.size() == 0 || gnnTracks.size() < nTracksMin) {
           return invalidGnnScore;
         }
         if (gnnTracks.size() > static_cast<std::size_t>(nJetConst.value)) {
@@ -375,12 +375,12 @@ struct JetGnnInferenceTask {
         LOG(fatal) << "Track-origin inference requires a task with a track prediction output.";
       }
     } else {
-      if (jet.tracksIds().size() <= 1 || !isAcceptedJet<Tracks>(jet)) {
+      if (!isAcceptedJet<Tracks>(jet)) {
         return invalidGnnScore;
       }
       jettaggingutilities::analyzeJetTrackInfo4GNN(jet, tracks, trkFeat, trackPtMin, trackDcaXYMax, trackDcaZMax, nJetConst);
-      if (trkFeat.size() <= 1) {
-        LOGF(debug, "GNN inference, fewer than two selected tracks (%d)", jet.globalIndex());
+      if (trkFeat.empty() || trkFeat.size() < nTracksMin) {
+        LOGF(debug, "GNN inference, no selected tracks or fewer than nTracksMin (%d)", jet.globalIndex());
         return invalidGnnScore;
       }
     }
@@ -433,7 +433,7 @@ struct JetGnnInferenceTask {
   {
     bool acceptedCollision = isAcceptedCollision(collision);
     // Preserve a one-to-one positional join with Jets, including jets rejected
-    // by collision/jet selection or with fewer than two GNN input tracks.
+    // by collision/jet selection or with insufficient GNN input tracks.
     for (auto const& jet : jets) {
       if (taggingTable.lastIndex() + 1 != jet.globalIndex()) {
         LOG(fatal) << "GNN inference requires jets ordered by collision with valid collision indices.";

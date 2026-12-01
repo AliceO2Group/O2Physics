@@ -16,6 +16,7 @@
 #ifndef PWGCF_FEMTO_CORE_TRIPLETPROCESSHELPERS_H_
 #define PWGCF_FEMTO_CORE_TRIPLETPROCESSHELPERS_H_
 
+#include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
@@ -24,12 +25,14 @@
 
 #include <cstdint>
 #include <optional>
+#include <tuple>
 
 namespace o2::analysis::femto::tripletprocesshelpers
 {
 // NOTE: all processSameEvent helpers return true if at least one triplet in the event passed
 //       the triplet cleaner, the close triplet rejection and the triplet cuts.
 //       This allows to use them as a triplet trigger.
+//
 
 enum TripletOrder : uint8_t {
   kOrder123, // no swap
@@ -41,24 +44,29 @@ enum TripletOrder : uint8_t {
 };
 
 // process same event for identical 3 particles
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras.
 template <modes::Mode mode,
           typename T1,
-          typename T2,
           typename T3,
           typename T4,
           typename T5,
           typename T6,
           typename T7,
-          typename T8>
+          typename T8,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle,
-                      T2 const& TrackTable,
                       T3 const& Collision,
                       T4& ParticleHistManager,
                       T5& TripletHistManager,
                       T6& CtrManager,
                       T7& TcManager,
                       TripletOrder tripletOrder,
-                      T8& ColHistManager)
+                      T8& ColHistManager,
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra const& fillExtras = {})
 {
   TripletHistManager.resetTrackedParticlesPerEvent();
   bool foundTriplet = false;
@@ -91,12 +99,12 @@ bool processSameEvent(T1 const& SliceParticle,
     }
 
     // check if triplet is clean
-    if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., TripletHistManager); }, cleanerExtras)) {
       continue;
     }
 
     // check if triplet is close; fills deta-dphi/kinematic histograms internally
-    if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
       continue;
     }
 
@@ -113,7 +121,7 @@ bool processSameEvent(T1 const& SliceParticle,
   if (foundTriplet) {
     ColHistManager.template fill<mode>(Collision);
     for (auto const& part : SliceParticle) {
-      ParticleHistManager.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager, part, fillExtras);
     }
   }
 
@@ -122,12 +130,16 @@ bool processSameEvent(T1 const& SliceParticle,
 }
 
 // process same event for identical 2 particles and 1 other particle
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras1/2.
 template <modes::Mode mode,
-          typename T1, typename T2, typename T3, typename T4,
-          typename T5, typename T6, typename T7, typename T8, typename T9, typename T10>
+          typename T1, typename T2, typename T4,
+          typename T5, typename T6, typename T7, typename T8, typename T9, typename T10,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra3 = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle1, // 1&2 have same species
                       T2 const& SliceParticle3,
-                      T3 const& TrackTable,
                       T4 const& Collision,
                       T5& ParticleHistManager1,
                       T6& ParticleHistManager3,
@@ -135,7 +147,11 @@ bool processSameEvent(T1 const& SliceParticle1, // 1&2 have same species
                       T8& CtrManager,
                       T9& TcManager,
                       TripletOrder tripletOrder,
-                      T10& ColHistManager)
+                      T10& ColHistManager,
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra1 const& fillExtras1 = {},
+                      TFillExtra3 const& fillExtras3 = {})
 {
   TripletHistManager.resetTrackedParticlesPerEvent();
   bool foundTriplet = false;
@@ -156,12 +172,12 @@ bool processSameEvent(T1 const& SliceParticle1, // 1&2 have same species
       }
 
       // check if triplet is clean
-      if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+      if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., TripletHistManager); }, cleanerExtras)) {
         continue;
       }
 
       // check if triplet is close; fills deta-dphi/kinematic histograms internally
-      if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+      if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
         continue;
       }
 
@@ -179,10 +195,10 @@ bool processSameEvent(T1 const& SliceParticle1, // 1&2 have same species
   if (foundTriplet) {
     ColHistManager.template fill<mode>(Collision);
     for (auto const& part : SliceParticle1) {
-      ParticleHistManager1.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager1, part, fillExtras1);
     }
     for (auto const& part : SliceParticle3) {
-      ParticleHistManager3.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager3, part, fillExtras3);
     }
   }
 
@@ -191,11 +207,11 @@ bool processSameEvent(T1 const& SliceParticle1, // 1&2 have same species
 }
 
 // process same event for 3 different particles
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras1/2/3.
 template <modes::Mode mode,
           typename T1,
           typename T2,
           typename T3,
-          typename T4,
           typename T5,
           typename T6,
           typename T7,
@@ -203,11 +219,15 @@ template <modes::Mode mode,
           typename T9,
           typename T10,
           typename T11,
-          typename T12>
+          typename T12,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>,
+          typename TFillExtra3 = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle1,
                       T2 const& SliceParticle2,
                       T3 const& SliceParticle3,
-                      T4 const& TrackTable,
                       T5 const& Collision,
                       T6& ParticleHistManager1,
                       T7& ParticleHistManager2,
@@ -215,7 +235,12 @@ bool processSameEvent(T1 const& SliceParticle1,
                       T9& TripletHistManager,
                       T10& CtrManager,
                       T11& TcManager,
-                      T12& ColHistManager)
+                      T12& ColHistManager,
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra1 const& fillExtras1 = {},
+                      TFillExtra2 const& fillExtras2 = {},
+                      TFillExtra3 const& fillExtras3 = {})
 {
   TripletHistManager.resetTrackedParticlesPerEvent();
   bool foundTriplet = false;
@@ -226,12 +251,12 @@ bool processSameEvent(T1 const& SliceParticle1,
     TripletHistManager.setTriplet(p1, p2, p3, Collision);
 
     // check if triplet is clean
-    if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., TripletHistManager); }, cleanerExtras)) {
       continue;
     }
 
     // check if triplet is close; fills deta-dphi/kinematic histograms internally
-    if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
       continue;
     }
 
@@ -248,13 +273,13 @@ bool processSameEvent(T1 const& SliceParticle1,
   if (foundTriplet) {
     ColHistManager.template fill<mode>(Collision);
     for (auto const& part : SliceParticle1) {
-      ParticleHistManager1.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager1, part, fillExtras1);
     }
     for (auto const& part : SliceParticle2) {
-      ParticleHistManager2.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager2, part, fillExtras2);
     }
     for (auto const& part : SliceParticle3) {
-      ParticleHistManager3.template fill<mode>(part, TrackTable);
+      utils::fillParticleHist<mode>(ParticleHistManager3, part, fillExtras3);
     }
   }
 
@@ -263,9 +288,10 @@ bool processSameEvent(T1 const& SliceParticle1,
 }
 
 // process same event for 3 identical particles with mc information
+// no track table here -- used only for plain Track-Track-Track triplets, which never need one.
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras.
 template <modes::Mode mode,
           typename T1,
-          typename T2,
           typename T3,
           typename T4,
           typename T5,
@@ -276,9 +302,11 @@ template <modes::Mode mode,
           typename T10,
           typename T11,
           typename T12,
-          typename T13>
+          typename T13,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle,
-                      T2 const& TrackTable,
                       T3 const& mcParticles,
                       T4 const& mcMothers,
                       T5 const& mcPartonicMothers,
@@ -290,7 +318,10 @@ bool processSameEvent(T1 const& SliceParticle,
                       T11& CtrManager,
                       T12& TcManager,
                       TripletOrder tripletOrder,
-                      T13& ColHistManager)
+                      T13& ColHistManager,
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra const& fillExtras = {})
 {
   TripletHistManager.resetTrackedParticlesPerEvent();
   bool foundTriplet = false;
@@ -329,12 +360,12 @@ bool processSameEvent(T1 const& SliceParticle,
     }
 
     // check if triplet is clean
-    if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, mcParticles, mcPartonicMothers, TripletHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., mcParticles, mcPartonicMothers, TripletHistManager); }, cleanerExtras)) {
       continue;
     }
 
     // check if triplet is close; fills deta-dphi/kinematic histograms internally
-    if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
       continue;
     }
 
@@ -354,7 +385,7 @@ bool processSameEvent(T1 const& SliceParticle,
       if (!Cleaner.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager, part, std::tuple_cat(fillExtras, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
   }
 
@@ -363,12 +394,16 @@ bool processSameEvent(T1 const& SliceParticle,
 }
 
 // process same event for 2 identical particles and one other with mc information
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras1/3.
 template <modes::Mode mode,
-          typename T1, typename T2, typename T3, typename T4, typename T5, typename T6,
-          typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15, typename T16>
+          typename T1, typename T2, typename T4, typename T5, typename T6,
+          typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15, typename T16,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra3 = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle1,
                       T2 const& SliceParticle3,
-                      T3 const& TrackTable,
                       T4 const& mcParticles,
                       T5 const& mcMothers,
                       T6 const& mcPartonicMothers,
@@ -382,7 +417,11 @@ bool processSameEvent(T1 const& SliceParticle1,
                       T14& CtrManager,
                       T15& TcManager,
                       TripletOrder tripletOrder,
-                      T16& ColHistManager)
+                      T16& ColHistManager,
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra1 const& fillExtras1 = {},
+                      TFillExtra3 const& fillExtras3 = {})
 {
   TripletHistManager.resetTrackedParticlesPerEvent();
   bool foundTriplet = false;
@@ -409,12 +448,12 @@ bool processSameEvent(T1 const& SliceParticle1,
       }
 
       // check if triplet is clean
-      if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, mcParticles, mcPartonicMothers, TripletHistManager)) {
+      if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., mcParticles, mcPartonicMothers, TripletHistManager); }, cleanerExtras)) {
         continue;
       }
 
       // check if triplet is close; fills deta-dphi/kinematic histograms internally
-      if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+      if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
         continue;
       }
 
@@ -435,13 +474,13 @@ bool processSameEvent(T1 const& SliceParticle1,
       if (!Cleaner1.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager1.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager1, part, std::tuple_cat(fillExtras1, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
     for (auto const& part : SliceParticle3) {
       if (!Cleaner3.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager3.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager3, part, std::tuple_cat(fillExtras3, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
   }
 
@@ -450,11 +489,11 @@ bool processSameEvent(T1 const& SliceParticle1,
 }
 
 // process same event for 3 different particles with mc information
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras1/2/3.
 template <modes::Mode mode,
           typename T1,
           typename T2,
           typename T3,
-          typename T4,
           typename T5,
           typename T6,
           typename T7,
@@ -469,11 +508,15 @@ template <modes::Mode mode,
           typename T16,
           typename T17,
           typename T18,
-          typename T19>
+          typename T19,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>,
+          typename TFillExtra3 = std::tuple<>>
 bool processSameEvent(T1 const& SliceParticle1,
                       T2 const& SliceParticle2,
                       T3 const& SliceParticle3,
-                      T4 const& TrackTable,
                       T5 const& mcParticles,
                       T6 const& mcMothers,
                       T7 const& mcPartonicMothers,
@@ -488,7 +531,12 @@ bool processSameEvent(T1 const& SliceParticle1,
                       T16& Cleaner3,
                       T17& CtrManager,
                       T18& TcManager,
-                      T19& ColHistManager)
+                      T19& ColHistManager,
+                      TCleanerExtra const& cleanerExtras = {},
+                      TCprExtra const& cprExtras = {},
+                      TFillExtra1 const& fillExtras1 = {},
+                      TFillExtra2 const& fillExtras2 = {},
+                      TFillExtra3 const& fillExtras3 = {})
 {
   TripletHistManager.resetTrackedParticlesPerEvent();
   bool foundTriplet = false;
@@ -505,12 +553,12 @@ bool processSameEvent(T1 const& SliceParticle1,
     TripletHistManager.setTripletMc(p1, p2, p3, mcParticles, Collision, mcCollisions);
 
     // check if triplet is clean
-    if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, mcParticles, mcPartonicMothers, TripletHistManager)) {
+    if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., mcParticles, mcPartonicMothers, TripletHistManager); }, cleanerExtras)) {
       continue;
     }
 
     // check if triplet is close; fills deta-dphi/kinematic histograms internally
-    if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+    if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
       continue;
     }
 
@@ -530,19 +578,19 @@ bool processSameEvent(T1 const& SliceParticle1,
       if (!Cleaner1.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager1.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager1, part, std::tuple_cat(fillExtras1, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
     for (auto const& part : SliceParticle2) {
       if (!Cleaner2.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager2.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager2, part, std::tuple_cat(fillExtras2, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
     for (auto const& part : SliceParticle3) {
       if (!Cleaner3.isClean(part, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      ParticleHistManager3.template fill<mode>(part, TrackTable, Collision, mcParticles, mcMothers, mcPartonicMothers);
+      utils::fillParticleHist<mode>(ParticleHistManager3, part, std::tuple_cat(fillExtras3, std::tie(Collision, mcParticles, mcMothers, mcPartonicMothers)));
     }
   }
 
@@ -802,12 +850,12 @@ bool processSameEventMcTruth(T1 const& SliceParticle1,
 }
 
 // process mixed event
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras1/2/3.
 template <modes::Mode mode,
           typename T1,
           typename T2,
           typename T3,
           typename T4,
-          typename T5,
           typename T6,
           typename T7,
           typename T8,
@@ -817,12 +865,16 @@ template <modes::Mode mode,
           typename T12,
           typename T13,
           typename T14,
-          typename T15>
+          typename T15,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>,
+          typename TFillExtra3 = std::tuple<>>
 void processMixedEvent(T1 const& Collisions,
                        T2& Partition1,
                        T3& Partition2,
                        T4& Partition3,
-                       T5 const& TrackTable,
                        T6& cache,
                        T7 const& policy,
                        T8 const& depth,
@@ -833,7 +885,12 @@ void processMixedEvent(T1 const& Collisions,
                        T12& ParticleHistManagerMe1,
                        T13& ParticleHistManagerMe2,
                        T14& ParticleHistManagerMe3,
-                       T15& ColHistManager)
+                       T15& ColHistManager,
+                       TCleanerExtra const& cleanerExtras = {},
+                       TCprExtra const& cprExtras = {},
+                       TFillExtra1 const& fillExtras1 = {},
+                       TFillExtra2 const& fillExtras2 = {},
+                       TFillExtra3 const& fillExtras3 = {})
 {
   int64_t lastCollisionIndex1 = -1;
   int64_t lastCollisionIndex2 = -1;
@@ -909,12 +966,12 @@ void processMixedEvent(T1 const& Collisions,
       TripletHistManager.setTriplet(p1, p2, p3, collision1, collision2, collision3);
 
       // triplet cleaning
-      if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+      if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., TripletHistManager); }, cleanerExtras)) {
         continue;
       }
 
       // Close triplet rejection; fills deta-dphi/kinematic histograms internally
-      if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+      if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
         continue;
       }
 
@@ -923,9 +980,9 @@ void processMixedEvent(T1 const& Collisions,
         TripletHistManager.trackParticlesPerEvent(p1, p2, p3);
         TripletHistManager.template fill<mode>();
         // single-particle histograms for particles that make it into an accepted mixed-event triplet
-        ParticleHistManagerMe1.template fill<mode>(p1, TrackTable);
-        ParticleHistManagerMe2.template fill<mode>(p2, TrackTable);
-        ParticleHistManagerMe3.template fill<mode>(p3, TrackTable);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe1, p1, fillExtras1);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe2, p2, fillExtras2);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe3, p3, fillExtras3);
       }
     }
 
@@ -949,13 +1006,13 @@ void processMixedEvent(T1 const& Collisions,
 }
 
 // process mixed event in mc
+// See the note at the top of the file for cleanerExtras/cprExtras/fillExtras1/2/3.
 template <modes::Mode mode,
           typename T1,
           typename T2,
           typename T3,
           typename T4,
           typename T5,
-          typename T6,
           typename T7,
           typename T8,
           typename T9,
@@ -971,13 +1028,17 @@ template <modes::Mode mode,
           typename T19,
           typename T20,
           typename T21,
-          typename T22>
+          typename T22,
+          typename TCleanerExtra = std::tuple<>,
+          typename TCprExtra = std::tuple<>,
+          typename TFillExtra1 = std::tuple<>,
+          typename TFillExtra2 = std::tuple<>,
+          typename TFillExtra3 = std::tuple<>>
 void processMixedEvent(T1 const& Collisions,
                        T2 const& mcCollisions,
                        T3& Partition1,
                        T4& Partition2,
                        T5& Partition3,
-                       T6 const& TrackTable,
                        T7 const& mcParticles,
                        T8 const& mcMothers,
                        T9 const& mcPartonicMothers,
@@ -994,7 +1055,12 @@ void processMixedEvent(T1 const& Collisions,
                        T19& ParticleHistManagerMe1,
                        T20& ParticleHistManagerMe2,
                        T21& ParticleHistManagerMe3,
-                       T22& ColHistManager)
+                       T22& ColHistManager,
+                       TCleanerExtra const& cleanerExtras = {},
+                       TCprExtra const& cprExtras = {},
+                       TFillExtra1 const& fillExtras1 = {},
+                       TFillExtra2 const& fillExtras2 = {},
+                       TFillExtra3 const& fillExtras3 = {})
 {
   int64_t lastCollisionIndex1 = -1;
   int64_t lastCollisionIndex2 = -1;
@@ -1077,12 +1143,12 @@ void processMixedEvent(T1 const& Collisions,
       TripletHistManager.setTripletMc(p1, p2, p3, mcParticles, collision1, collision2, collision3, mcCollisions);
 
       // triplet cleaning
-      if (!TcManager.isCleanTriplet(p1, p2, p3, TrackTable, mcParticles, mcPartonicMothers, TripletHistManager)) {
+      if (!std::apply([&](auto const&... extra) { return TcManager.isCleanTriplet(p1, p2, p3, extra..., mcParticles, mcPartonicMothers, TripletHistManager); }, cleanerExtras)) {
         continue;
       }
 
       // Close triplet rejection; fills deta-dphi/kinematic histograms internally
-      if (CtrManager.isCloseTriplet(p1, p2, p3, TrackTable, TripletHistManager)) {
+      if (std::apply([&](auto const&... extra) { return CtrManager.isCloseTriplet(p1, p2, p3, extra..., TripletHistManager); }, cprExtras)) {
         continue;
       }
 
@@ -1091,9 +1157,9 @@ void processMixedEvent(T1 const& Collisions,
         TripletHistManager.trackParticlesPerEvent(p1, p2, p3);
         TripletHistManager.template fill<mode>();
         // single-particle histograms for particles that make it into an accepted mixed-event triplet
-        ParticleHistManagerMe1.template fill<mode>(p1, TrackTable);
-        ParticleHistManagerMe2.template fill<mode>(p2, TrackTable);
-        ParticleHistManagerMe3.template fill<mode>(p3, TrackTable);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe1, p1, fillExtras1);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe2, p2, fillExtras2);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe3, p3, fillExtras3);
       }
     }
 

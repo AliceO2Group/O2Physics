@@ -36,8 +36,8 @@ class TrackTrackTrackTripletCleaner : public paircleaner::BasePairCleaner<prefix
   TrackTrackTrackTripletCleaner() = default;
   ~TrackTrackTrackTripletCleaner() override = default;
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& /*trackTable*/, T5 const& tripletHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4>
+  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& tripletHistManager) const
   {
     this->fillAll();
     bool isClean = this->isCleanParticlePair(track1, track2) &&
@@ -49,10 +49,10 @@ class TrackTrackTrackTripletCleaner : public paircleaner::BasePairCleaner<prefix
     return isClean;
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
-  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& trackTable, T5 const& mcParticles, T6 const& partonicMothers, T7 const& tripletHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& mcParticles, T5 const& partonicMothers, T6 const& tripletHistManager) const
   {
-    if (!this->isCleanTriplet(track1, track2, track3, trackTable, tripletHistManager)) {
+    if (!this->isCleanTriplet(track1, track2, track3, tripletHistManager)) {
       return false;
     }
     // pair is clean

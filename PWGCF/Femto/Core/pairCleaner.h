@@ -253,8 +253,10 @@ class TrackTrackPairCleaner : public BasePairCleaner<prefix>
  public:
   TrackTrackPairCleaner() = default;
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  bool isCleanPair(T1 const& track1, T2 const& track2, T3 const& /*trackTable*/, T4 const& pairHistManager) const
+  // plain tracks have no daughters to resolve, so no track table is needed here (unlike
+  // V0V0/TrackV0/TrackKink/TrackCascade/TrackLc below, which do resolve daughters from one)
+  template <typename T1, typename T2, typename T3>
+  bool isCleanPair(T1 const& track1, T2 const& track2, T3 const& pairHistManager) const
   {
     this->fillAll();
     bool isClean = this->isCleanParticlePair(track1, track2);
@@ -264,10 +266,10 @@ class TrackTrackPairCleaner : public BasePairCleaner<prefix>
     return isClean;
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  bool isCleanPair(T1 const& track1, T2 const& track2, T3 const& trackTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  bool isCleanPair(T1 const& track1, T2 const& track2, T3 const& mcParticles, T4 const& partonicMothers, T5 const& pairHistManager) const
   {
-    if (!this->isCleanPair(track1, track2, trackTable, pairHistManager)) {
+    if (!this->isCleanPair(track1, track2, pairHistManager)) {
       return false;
     }
     // pair is clean
