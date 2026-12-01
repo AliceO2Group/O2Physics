@@ -3454,7 +3454,7 @@ struct QaMatching {
             mftTrack.globalIndex(),
             candidate.trackType,
             static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-            static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp), // TODO: add plane2too
+            static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
             matchScore,
             matchChi2,
             -1,

@@ -506,7 +506,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE_OPTIONAL(isAmbig, muon, compatibleCollIds, (muon.compatibleCollIds().size() == 1) ? 0 : 1)
       // plane 2
       CHECK_AND_FILL_FEATURE(zMatching2, mftprop2.getZ());
-      // MFT2 track parameters
+      // MFT track parameters
       CHECK_AND_FILL_FEATURE(xMFT2, mftprop2.getX());
       CHECK_AND_FILL_FEATURE(yMFT2, mftprop2.getY());
       CHECK_AND_FILL_FEATURE(qOverptMFT2, mftprop2.getInvQPt());
@@ -515,7 +515,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(ptMFT2, mftprop2.getPt());
       CHECK_AND_FILL_FEATURE(pMFT2, mftprop2.getP());
       CHECK_AND_FILL_FEATURE(etaMFT2, mftprop2.getEta());
-      // MCH2 track parameters
+      // MCH track parameters
       CHECK_AND_FILL_FEATURE(xMCH2, mchprop2.getX());
       CHECK_AND_FILL_FEATURE(yMCH2, mchprop2.getY());
       CHECK_AND_FILL_FEATURE(qOverptMCH2, mchprop2.getInvQPt());
@@ -524,7 +524,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(ptMCH2, mchprop2.getPt());
       CHECK_AND_FILL_FEATURE(pMCH2, mchprop2.getP());
       CHECK_AND_FILL_FEATURE(etaMCH2, mchprop2.getEta());
-      // MFT2 covariances
+      // MFT covariances
       CHECK_AND_FILL_FEATURE(cXXMFT2, mftprop2.getCovariances()(0, 0));
       CHECK_AND_FILL_FEATURE(cXYMFT2, mftprop2.getCovariances()(0, 1));
       CHECK_AND_FILL_FEATURE(cYYMFT2, mftprop2.getCovariances()(1, 1));
@@ -540,7 +540,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(c1PtPhiMFT2, mftprop2.getCovariances()(2, 4));
       CHECK_AND_FILL_FEATURE(c1PtTglMFT2, mftprop2.getCovariances()(3, 4));
       CHECK_AND_FILL_FEATURE(c1Pt21Pt2MFT2, mftprop2.getCovariances()(4, 4));
-      // MCH2 covariances
+      // MCH covariances
       CHECK_AND_FILL_FEATURE(cXXMCH2, mchprop2.getCovariances()(0, 0));
       CHECK_AND_FILL_FEATURE(cXYMCH2, mchprop2.getCovariances()(0, 1));
       CHECK_AND_FILL_FEATURE(cYYMCH2, mchprop2.getCovariances()(1, 1));
