@@ -1232,7 +1232,8 @@ struct HadronPhotonCorrelation {
 
   // generalised correlation functions
 
-  struct CorrNoCondition {};
+  struct CorrNoCondition {
+  };
 
   // plain info
   void corrProcessPlain(auto const& collision, auto const& associatedThisEvent,
