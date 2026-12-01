@@ -27,7 +27,6 @@
 #include <TString.h>
 #include <TStyle.h>
 #include <TSystem.h>
-#include <TText.h>
 
 #include <rapidjson/document.h>
 #include <rapidjson/filereadstream.h>
@@ -35,6 +34,8 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -43,7 +44,7 @@
 using namespace std;
 using namespace rapidjson;
 
-bool removeNSPeakLowPt = false;
+const bool removeNSPeakLowPt = false;
 
 template <typename ValueType>
 void readArray(const Value& jsonArray, vector<ValueType>& output)
@@ -79,8 +80,8 @@ void fitCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.json")
   // Load config
   FILE* configFile = fopen(cfgFileName.Data(), "r");
   Document config;
-  char readBuffer[65536];
-  FileReadStream is(configFile, readBuffer, sizeof(readBuffer));
+  std::array<char, 65536> readBuffer{};
+  FileReadStream is(configFile, readBuffer.data(), readBuffer.size());
   config.ParseStream(is);
   fclose(configFile);
 
@@ -118,7 +119,7 @@ void fitCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.json")
   int const fixBase = config["FixBaseline"].GetInt();
   int const fixMean = config["FixMean"].GetInt();
 
-  int const nBaselinePoints = config["nBaselinePoints"].GetInt();
+  std::size_t const nBaselinePoints = config["nBaselinePoints"].GetInt();
   std::vector<int> pointsForBaselineVec;
   const Value& pointsForBaselineValue = config["binsForBaseline"];
   readArray(pointsForBaselineValue, pointsForBaselineVec);
@@ -147,12 +148,12 @@ void fitCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.json")
   auto* inFileFitSystematicErrors = new TFile("OutputSystematicUncertainties/SystematicUncertaintesFitPhysObsMerged.root");
 
   // Canvas
-  TCanvas* canvasCorrPhi[nBinsPtHad];
+  std::vector<TCanvas*> canvasCorrPhi(nBinsPtHad, nullptr);
 
   // Histograms
-  TH1D* hCorrPhi[nBinsPtCand][nBinsPtHad];
-  TH1F* hSystematicErrors[nBinsPtCand][nBinsPtHad];
-  TH1D* hSystematicErrorsPlot[nBinsPtCand][nBinsPtHad];
+  std::vector<std::vector<TH1D*>> hCorrPhi(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
+  std::vector<std::vector<TH1F*>> hSystematicErrors(nBinsPtCand, std::vector<TH1F*>(nBinsPtHad, nullptr));
+  std::vector<std::vector<TH1D*>> hSystematicErrorsPlot(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
 
   const int nBinsPtD = 5;
   if (nBinsPtD != nBinsPtCand) {
@@ -163,25 +164,25 @@ void fitCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.json")
 
   // DhCorrelationFitter
   const double fMin{-0.5 * TMath::Pi()}, fMax{1.5 * TMath::Pi()}; // limits for the fitting function
-  DhCorrelationFitter* corrFitter[nBinsPtHad][nBinsPtCand];
+  std::vector<std::vector<DhCorrelationFitter*>> corrFitter(nBinsPtHad, std::vector<DhCorrelationFitter*>(nBinsPtCand, nullptr));
 
   // Input parameters for fitting
-  const int npars{10}; // PED     NSY  NSM    NSW    ASY   ASM     ASW   BETA    v2D     v2h
-  const Double_t vals[npars] = {3., 2., 0., 0.5, 2., 3.14, 0.3, 2., 0.1, 0.1};
-  const Double_t lowBounds[npars] = {0., 0., -1., 0., 0., 2., 0., 0.5, 0., 0.};
-  const Double_t uppBounds[npars] = {9999., 999., 1., 3.14 / 3., 999., 4., 3.14 / 2., 3.5, 0.5, 0.5};
-  const Double_t v2AssocPart[nBinsPtD] = {0.15, 0.15, 0.15, 0.15};
-  const Double_t v2Dmeson[nBinsPtD] = {0.175, 0.09, 0.04, 0.04};
+  constexpr int npars{10}; // PED     NSY  NSM    NSW    ASY   ASM     ASW   BETA    v2D     v2h
+  constexpr std::array<Double_t, npars> vals{3., 2., 0., 0.5, 2., 3.14, 0.3, 2., 0.1, 0.1};
+  constexpr std::array<Double_t, npars> lowBounds{0., 0., -1., 0., 0., 2., 0., 0.5, 0., 0.};
+  constexpr std::array<Double_t, npars> uppBounds{9999., 999., 1., 3.14 / 3., 999., 4., 3.14 / 2., 3.5, 0.5, 0.5};
+  constexpr std::array<Double_t, nBinsPtD> v2AssocPart{0.15, 0.15, 0.15, 0.15};
+  constexpr std::array<Double_t, nBinsPtD> v2Dmeson{0.175, 0.09, 0.04, 0.04};
 
   // Output histograms
-  TH1D* hBaselin[nBinsPtHad];
-  TH1D* hNSYield[nBinsPtHad];
-  TH1D* hNSSigma[nBinsPtHad];
-  TH1D* hASYield[nBinsPtHad];
-  TH1D* hASSigma[nBinsPtHad];
-  TH1D* hBeta[nBinsPtHad];
-  TH1D* hNSYieldBinCount[nBinsPtHad];
-  TH1D* hASYieldBinCount[nBinsPtHad];
+  std::vector<TH1D*> hBaselin(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hNSYield(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hNSSigma(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hASYield(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hASSigma(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hBeta(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hNSYieldBinCount(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hASYieldBinCount(nBinsPtHad, nullptr);
 
   // extract TH1D and prepare fit
   for (int iBinPtCand = 0; iBinPtCand < nBinsPtCand; iBinPtCand++) {
@@ -202,7 +203,7 @@ void fitCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.json")
 
       corrFitter[iBinPtHad][iBinPtCand]->setFixMean(fixMean);
       corrFitter[iBinPtHad][iBinPtCand]->setPtRanges(binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad], binsPtHadIntervals[iBinPtHad + 1]);
-      corrFitter[iBinPtHad][iBinPtCand]->setExternalValsAndBounds(npars, vals, lowBounds, uppBounds); // these are starting points and limits...
+      corrFitter[iBinPtHad][iBinPtCand]->setExternalValsAndBounds(npars, vals.data(), lowBounds.data(), uppBounds.data()); // these are starting points and limits...
     }
   }
 
