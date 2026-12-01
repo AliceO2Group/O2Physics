@@ -44,6 +44,12 @@ using FemtoCollisions = o2::soa::Join<o2::aod::FCols, o2::aod::FColMasks>;
 using FilteredFemtoCollisions = o2::soa::Filtered<FemtoCollisions>;
 using FilteredFemtoCollision = FilteredFemtoCollisions::iterator;
 
+// opt-in: carries the collision's event-shape columns (Qvec/EventPlaneAngle) through to the
+// re-written output -- needs the upstream producer's CollisionTables.produceShapes enabled
+using FemtoCollisionsWithEventShape = o2::soa::Join<FemtoCollisions, o2::aod::FColShapes>;
+using FilteredFemtoCollisionsWithEventShape = o2::soa::Filtered<FemtoCollisionsWithEventShape>;
+using FilteredFemtoCollisionWithEventShape = FilteredFemtoCollisionsWithEventShape::iterator;
+
 using FemtoMcCollisions = o2::soa::Join<FemtoCollisions, o2::aod::FColLabels>;
 using FilteredFemtoMcCollisions = o2::soa::Filtered<FemtoMcCollisions>;
 
@@ -226,7 +232,7 @@ struct FemtoProducerDerivedToDerived {
   void init(o2::framework::InitContext& /*context*/)
   {
     const int activeProcesses =
-      static_cast<int>(doprocessTracks) + static_cast<int>(doprocessTracksWithMass) + static_cast<int>(doprocessTracksWithFitVars) +
+      static_cast<int>(doprocessTracks) + static_cast<int>(doprocessTracksWithEventShape) + static_cast<int>(doprocessTracksWithMass) + static_cast<int>(doprocessTracksWithFitVars) +
       static_cast<int>(doprocessTracksLambdas) + static_cast<int>(doprocessTracksWithMassLambdas) + static_cast<int>(doprocessTracksLambdasWithFitVars) +
       static_cast<int>(doprocessLambdas) +
       static_cast<int>(doprocessTracksXis) + static_cast<int>(doprocessTracksXisWithFitVars) +
@@ -249,7 +255,7 @@ struct FemtoProducerDerivedToDerived {
     // only those need their limit configuration validated (see e.g. TrackBuilderDerivedToDerived::init());
     // an unused builder is free to keep its (possibly all-zero) default limits
     const bool needsTrackBuilder =
-      doprocessTracks || doprocessTracksWithMass || doprocessTracksWithFitVars ||
+      doprocessTracks || doprocessTracksWithEventShape || doprocessTracksWithMass || doprocessTracksWithFitVars ||
       doprocessTracksLambdas || doprocessTracksWithMassLambdas || doprocessTracksLambdasWithFitVars ||
       doprocessTracksXis || doprocessTracksXisWithFitVars ||
       doprocessTracksOmegas || doprocessTracksOmegasWithFitVars ||
@@ -329,6 +335,22 @@ struct FemtoProducerDerivedToDerived {
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracks, "Process tracks", true);
+
+  void processTracksWithEventShape(femtotables::FilteredFemtoCollisionsWithEventShape const& cols, femtotables::FemtoTracks const& tracks)
+  {
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      if (builders.trackBuilder.collisionHasTooFewTracks(col, tracks, trackPartition1, trackPartition2, cache)) {
+        continue;
+      }
+      if (builders.collisionBuilder.collisionFailsDownsampling()) {
+        continue;
+      }
+      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
+    }
+  }
+  PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksWithEventShape, "Process tracks, carrying through the collision's event-shape information (Qvec/EventPlaneAngle)", false);
 
   void processTracksWithMass(femtotables::FilteredFemtoCollisions const& cols, femtotables::FemtoTracksWithMass const& tracks)
   {
