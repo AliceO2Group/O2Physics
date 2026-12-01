@@ -17,6 +17,7 @@
 #include "PWGCF/GenericFramework/Core/GFW.h"
 #include "PWGCF/GenericFramework/Core/GFWConfig.h"
 #include "PWGCF/GenericFramework/Core/GFWWeights.h"
+#include "PWGCF/GenericFramework/Core/GFWWeightsList.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/TriggerAliases.h"
@@ -56,7 +57,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -205,8 +205,7 @@ struct EnergyFlowGfw {
   OutputObj<FlowContainer> flowContainer{"FlowContainer"};
   OutputObj<FlowContainer> flowContainerGen{"FlowContainer_gen"};
   OutputObj<GFWWeights> acceptanceWeights{GFWWeights("weights")};
-  OutputObj<TList> runByRunAcceptanceWeightsOutput{"RunByRunAcceptanceWeights"};
-  std::map<int, GFWWeights*> runByRunAcceptanceWeights;
+  OutputObj<GFWWeightsList> runByRunAcceptanceWeightsOutput{GFWWeightsList("RunByRunAcceptanceWeights")};
   GFWWeights* currentRunWeights = nullptr;
   HistogramRegistry registry{"registry"};
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
@@ -254,10 +253,7 @@ struct EnergyFlowGfw {
       LOGF(warning, "cfgMaxCentrality is %.1f (> 100); dummy centrality values will be accepted. Use the Nch or spectator activity axis when calibrated centrality is unavailable", cfgMaxCentrality.value);
     }
 
-    // List for run-by-run NUA
-    auto* outputList = new TList();
-    outputList->SetOwner(true);
-    runByRunAcceptanceWeightsOutput.setObject(outputList);
+    runByRunAcceptanceWeightsOutput->init("RunByRunAcceptanceWeights");
 
     const int numberOfRegions = cfgRegions->GetSize();
     if (numberOfRegions <= 0 || cfgCorrConfig->GetSize() <= 0) {
@@ -922,7 +918,7 @@ struct EnergyFlowGfw {
   }
 
   template <typename TParticles, typename TTracks>
-  void fillTrackingEfficiency(int mcCollisionIndex, TParticles const& particles, TTracks const& tracks, float centrality)
+  void fillTrackingEfficiency(int mcCollisionIndex, int reconstructedCollisionIndex, TParticles const& particles, TTracks const& tracks, float centrality)
   {
     for (const auto& particle : particles) {
       if (particle.mcCollisionId() != mcCollisionIndex) {
@@ -931,6 +927,9 @@ struct EnergyFlowGfw {
       fillEfficiencyParticle(particle, centrality, EfficiencyGenerated);
     }
     for (const auto& track : tracks) {
+      if (track.collisionId() != reconstructedCollisionIndex) {
+        continue;
+      }
       if (!track.has_mcParticle()) {
         continue;
       }
@@ -944,17 +943,13 @@ struct EnergyFlowGfw {
 
   GFWWeights* getOrCreateRunNUA(int run)
   {
-    const auto found = runByRunAcceptanceWeights.find(run);
-    if (found != runByRunAcceptanceWeights.end()) {
-      return found->second;
+    static std::array<double, 2> defaultPtBins{-1., 1.e6};
+    const TString weightName = Form("weight_%d", run);
+    runByRunAcceptanceWeightsOutput->addGFWWeightsByName(weightName.Data(), 1, defaultPtBins.data(), true, false);
+    auto* weights = runByRunAcceptanceWeightsOutput->getGFWWeightsByName(weightName.Data());
+    if (!weights) {
+      LOGF(fatal, "Failed to create acceptance weights for run %d", run);
     }
-
-    auto* weights = new GFWWeights(Form("weights_%d", run));
-    weights->init(true, false);
-
-    runByRunAcceptanceWeightsOutput->Add(weights);
-    runByRunAcceptanceWeights.emplace(run, weights);
-
     return weights;
   }
 
@@ -1098,32 +1093,55 @@ struct EnergyFlowGfw {
                      TracksMC const& tracks,
                      aod::McParticles const& mcParticles)
   {
-    if (collisions.size() != 1) {
+    bool hasSelectedCollision = false;
+    int bestNumContrib = -1;
+    int bestCollisionIndex = -1;
+    float selectedCentrality = -1.f;
+    float selectedSpectators = -1.f;
+    const bool requireZdc = !cfgFillEfficiency.value && !cfgFillAcceptance.value && activityRequiresZdc();
+
+    for (const auto& collision : collisions) {
+      if (std::abs(collision.posZ()) >= cuts.vertexZ.value) {
+        continue;
+      }
+      int tracksThisCollision = 0;
+      for (const auto& track : tracks) {
+        if (track.collisionId() == collision.globalIndex()) {
+          ++tracksThisCollision;
+        }
+      }
+      float spectators = -1.f;
+      if (!eventSelected<BCsRun2>(collision, run2EventSelected<true, BCsRun2>(collision, requireZdc), static_cast<float>(tracksThisCollision), collision.centRun2V0M(), requireZdc, spectators)) {
+        continue;
+      }
+      if (!hasSelectedCollision || collision.numContrib() > bestNumContrib) {
+        hasSelectedCollision = true;
+        bestNumContrib = collision.numContrib();
+        bestCollisionIndex = collision.globalIndex();
+        selectedCentrality = collision.centRun2V0M();
+        selectedSpectators = spectators;
+      }
+    }
+    if (!hasSelectedCollision) {
       return;
     }
 
     for (const auto& collision : collisions) {
+      if (collision.globalIndex() != bestCollisionIndex) {
+        continue;
+      }
+      const auto groupedTracks = tracks.sliceBy(tracksPerCollision, bestCollisionIndex);
       if (!cfgFillEfficiency.value && !cfgFillAcceptance.value) {
-        processGeneratedCollision(mcCollision, mcParticles, collision.centRun2V0M());
+        processGeneratedCollision(mcCollision, mcParticles, selectedCentrality);
       }
-      if (std::abs(collision.posZ()) >= cuts.vertexZ.value) {
-        return;
-      }
-      const auto groupedTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
-      float spectators = -1.f;
-      const bool requireZdc = !cfgFillEfficiency.value && !cfgFillAcceptance.value && activityRequiresZdc();
-      if (!eventSelected<BCsRun2>(collision, run2EventSelected<true, BCsRun2>(collision, requireZdc), static_cast<float>(groupedTracks.size()), collision.centRun2V0M(), requireZdc, spectators)) {
-        return;
-      }
-
       bool filledCorrections = false;
       if (cfgFillEfficiency) {
-        fillTrackingEfficiency(mcCollision.globalIndex(), mcParticles, groupedTracks, collision.centRun2V0M());
+        fillTrackingEfficiency(mcCollision.globalIndex(), bestCollisionIndex, mcParticles, tracks, selectedCentrality);
         filledCorrections = true;
       }
       const auto& bc = collision.foundBC_as<BCsRun2>();
       if (cfgFillAcceptance) {
-        fillAcceptanceWeights(collision, groupedTracks, collision.centRun2V0M(), bc.runNumber());
+        fillAcceptanceWeights(collision, groupedTracks, selectedCentrality, bc.runNumber());
         filledCorrections = true;
       }
       if (filledCorrections) {
@@ -1131,7 +1149,7 @@ struct EnergyFlowGfw {
       }
       loadEfficiency(bc.timestamp());
       loadAcceptance(bc.timestamp(), bc.runNumber());
-      processCollision(collision, groupedTracks, collision.centRun2V0M(), spectators);
+      processCollision(collision, groupedTracks, selectedCentrality, selectedSpectators);
       return;
     }
   }
@@ -1162,33 +1180,56 @@ struct EnergyFlowGfw {
                      TracksMC const& tracks,
                      aod::McParticles const& mcParticles)
   {
-    if (collisions.size() != 1) {
+    bool hasSelectedCollision = false;
+    int bestNumContrib = -1;
+    int bestCollisionIndex = -1;
+    float selectedCentrality = -1.f;
+    float selectedSpectators = -1.f;
+    const bool requireZdc = !cfgFillEfficiency.value && !cfgFillAcceptance.value && activityRequiresZdc();
+
+    for (const auto& collision : collisions) {
+      if (std::abs(collision.posZ()) >= cuts.vertexZ.value) {
+        continue;
+      }
+      int tracksThisCollision = 0;
+      for (const auto& track : tracks) {
+        if (track.collisionId() == collision.globalIndex()) {
+          ++tracksThisCollision;
+        }
+      }
+      float spectators = -1.f;
+      if (!eventSelected<BCsRun3>(collision, collision.sel8(), static_cast<float>(tracksThisCollision), collision.centFT0C(), requireZdc, spectators)) {
+        continue;
+      }
+      if (!hasSelectedCollision || collision.numContrib() > bestNumContrib) {
+        hasSelectedCollision = true;
+        bestNumContrib = collision.numContrib();
+        bestCollisionIndex = collision.globalIndex();
+        selectedCentrality = collision.centFT0C();
+        selectedSpectators = spectators;
+      }
+    }
+    if (!hasSelectedCollision) {
       return;
     }
 
     for (const auto& collision : collisions) {
+      if (collision.globalIndex() != bestCollisionIndex) {
+        continue;
+      }
+      const auto groupedTracks = tracks.sliceBy(tracksPerCollision, bestCollisionIndex);
       if (!cfgFillEfficiency.value && !cfgFillAcceptance.value) {
-        processGeneratedCollision(mcCollision, mcParticles, collision.centFT0C());
+        processGeneratedCollision(mcCollision, mcParticles, selectedCentrality);
       }
-      if (std::abs(collision.posZ()) >= cuts.vertexZ.value) {
-        return;
-      }
-      const auto groupedTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
-      float spectators = -1.f;
-      const bool requireZdc = !cfgFillEfficiency.value && !cfgFillAcceptance.value && activityRequiresZdc();
-      if (!eventSelected<BCsRun3>(collision, collision.sel8(), static_cast<float>(groupedTracks.size()), collision.centFT0C(), requireZdc, spectators)) {
-        return;
-      }
-
       bool filledCorrections = false;
       if (cfgFillEfficiency) {
-        fillTrackingEfficiency(mcCollision.globalIndex(), mcParticles, groupedTracks, collision.centFT0C());
+        fillTrackingEfficiency(mcCollision.globalIndex(), bestCollisionIndex, mcParticles, tracks, selectedCentrality);
         filledCorrections = true;
       }
 
       const auto& bc = collision.foundBC_as<BCsRun3>();
       if (cfgFillAcceptance) {
-        fillAcceptanceWeights(collision, groupedTracks, collision.centFT0C(), bc.runNumber());
+        fillAcceptanceWeights(collision, groupedTracks, selectedCentrality, bc.runNumber());
         filledCorrections = true;
       }
       if (filledCorrections) {
@@ -1196,7 +1237,7 @@ struct EnergyFlowGfw {
       }
       loadEfficiency(bc.timestamp());
       loadAcceptance(bc.timestamp(), bc.runNumber());
-      processCollision(collision, groupedTracks, collision.centFT0C(), spectators);
+      processCollision(collision, groupedTracks, selectedCentrality, selectedSpectators);
       return;
     }
   }
