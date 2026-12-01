@@ -1002,7 +1002,8 @@ struct NeutralMesonInFullJets {
   void processDataMesonsInFullJets(
     soa::Filtered<EMCCollisionsData>::iterator const& collision,
     soa::Filtered<JetTableDataWithConstituents> const& jets,
-    aod::EMCALClusters const& clusters)
+    aod::EMCALClusters const& clusters,
+    aod::JetClusters const&)
   {
     if (!eventSelection<DataType::Data>(collision, jets)) {
       return;
