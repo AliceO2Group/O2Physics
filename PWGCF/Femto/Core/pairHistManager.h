@@ -732,10 +732,24 @@ class PairHistManager
     mAbsCharge2 = std::abs(chargeAbsParticle2);
   }
 
+  // T3 (trackTable) and T4 (col, same-event) are indistinguishable in shape from T3/T4 (col1,
+  // col2, mixed-event) in the no-table overload below -- distinguish by what each actually
+  // offers: a table is indexable (offset()/rawIteratorAt()), a collision is not.
   template <typename T1, typename T2, typename T3, typename T4>
+    requires requires(T3 t) { t.offset(); }
   void setPair(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& col)
   {
     setPairKinematics(particle1, particle2, trackTable, col);
+    mMult = col.mult();
+    mCent = col.cent();
+  }
+
+  // no-table overload, for pairs that have no track table to give (e.g. Track-Kink,
+  // Track-Cascade, Track-TwoPhotonResonance -- see setPairKinematics() above)
+  template <typename T1, typename T2, typename T3>
+  void setPair(T1 const& particle1, T2 const& particle2, T3 const& col)
+  {
+    setPairKinematics(particle1, particle2, col);
     mMult = col.mult();
     mCent = col.cent();
   }
@@ -746,6 +760,16 @@ class PairHistManager
     setPairKinematics(particle1, particle2, trackTable, col1);
     mMult = 0.5f * (col1.mult() + col2.mult()); // if mixing with multiplicity, should be in the same mixing bin
     mCent = 0.5f * (col1.cent() + col2.cent()); // if mixing with centrality, should be in the same mixing bin
+  }
+
+  // no-table overload (mixed event), see above
+  template <typename T1, typename T2, typename T3, typename T4>
+    requires(!requires(T3 t) { t.offset(); })
+  void setPair(T1 const& particle1, T2 const& particle2, T3 const& col1, T4 const& col2)
+  {
+    setPairKinematics(particle1, particle2, col1);
+    mMult = 0.5f * (col1.mult() + col2.mult());
+    mCent = 0.5f * (col1.cent() + col2.cent());
   }
 
   template <typename T1, typename T2, typename T3>
@@ -775,7 +799,12 @@ class PairHistManager
     }
   }
 
+  // Unlike setPair() above, T3 can't be the discriminator here: T3 is trackTable (a table) in
+  // this overload but mcParticles (also a table) in the no-table mixed-event overload below, so
+  // both would satisfy "T3 has offset()". T4 is where the two shapes actually differ: mcParticles
+  // (a table, has offset()) here vs. col1 (a single collision row, no offset()) there.
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+    requires requires(T4 t) { t.offset(); }
   void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& mcParticles, T5 const& col, T6 const& /*mcCols*/)
   {
     setPair(particle1, particle2, trackTable, col);
@@ -786,6 +815,22 @@ class PairHistManager
     }
     mHasMcCol = true;
     auto mcCol = col.template fMcCol_as<T6>();
+    mTrueMult = mcCol.mult();
+    mTrueCent = mcCol.cent();
+  }
+
+  // no-table overload, see setPairKinematics() above
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col, T5 const& /*mcCols*/)
+  {
+    setPair(particle1, particle2, col);
+    setPairMc(particle1, particle2, mcParticles);
+    if (!col.has_fMcCol()) {
+      mHasMcCol = false;
+      return;
+    }
+    mHasMcCol = true;
+    auto mcCol = col.template fMcCol_as<T5>();
     mTrueMult = mcCol.mult();
     mTrueCent = mcCol.cent();
   }
@@ -802,6 +847,25 @@ class PairHistManager
     mHasMcCol = true;
     auto mcCol1 = col1.template fMcCol_as<T7>();
     auto mcCol2 = col2.template fMcCol_as<T7>();
+    mTrueMult = 0.5f * (mcCol1.mult() + mcCol2.mult());
+    mTrueCent = 0.5f * (mcCol1.cent() + mcCol2.cent());
+  }
+
+  // no-table overload (mixed event); discriminate on T4 (col1: a row, no offset()), not T3
+  // (mcParticles: a table, has offset() in both this and the with-table overload above)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+    requires(!requires(T4 t) { t.offset(); })
+  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col1, T5 const& col2, T6 const& /*mcCols*/)
+  {
+    setPair(particle1, particle2, col1, col2);
+    setPairMc(particle1, particle2, mcParticles);
+    if (!col1.has_fMcCol() || !col2.has_fMcCol()) {
+      mHasMcCol = false;
+      return;
+    }
+    mHasMcCol = true;
+    auto mcCol1 = col1.template fMcCol_as<T6>();
+    auto mcCol2 = col2.template fMcCol_as<T6>();
     mTrueMult = 0.5f * (mcCol1.mult() + mcCol2.mult());
     mTrueCent = 0.5f * (mcCol1.cent() + mcCol2.cent());
   }
@@ -1300,8 +1364,41 @@ class PairHistManager
     }
   }
 
+  // Dalitz-eligible pairs (particle1 a track, particle2 a V0/two-track-resonance/charm-hadron)
+  // need the track table to resolve particle2's daughters; everyone else does not -- see the
+  // no-table overload below, used whenever particleType1/particleType2 rule that out at compile
+  // time (so callers that genuinely have no track table, like Track-Kink/Track-Cascade/
+  // Track-TwoPhotonResonance pairs, are not forced to supply one).
   template <typename T1, typename T2, typename T3, typename T4>
   void setPairKinematics(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& col)
+  {
+    setPairKinematicsCommon(particle1, particle2, col);
+
+    if (mPlotDalitz) {
+      if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
+                    requires(T2 p) { p.posDauId(); p.negDauId(); }) {
+        auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
+        auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
+        ROOT::Math::PtEtaPhiMVector posDau4v = ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2);
+        ROOT::Math::PtEtaPhiMVector negDau4v = ROOT::Math::PtEtaPhiMVector(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
+        mMassTot2 = (mParticle1 + posDau4v + negDau4v).M2();
+        mMass12 = (mParticle1 + posDau4v).M2();
+        mMass13 = (mParticle1 + negDau4v).M2();
+      }
+    }
+  }
+
+  // no-table overload: for pairs where particle2 has no daughters resolvable from a track table
+  // (or no Dalitz plot is structurally possible for this particleType1/particleType2 combo), so
+  // there is nothing for a track table to do here -- Dalitz is simply unavailable on this path.
+  template <typename T1, typename T2, typename T3>
+  void setPairKinematics(T1 const& particle1, T2 const& particle2, T3 const& col)
+  {
+    setPairKinematicsCommon(particle1, particle2, col);
+  }
+
+  template <typename T1, typename T2, typename T4>
+  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T4 const& col)
   {
     // if one of the particles has a mass getter (like lambda), we cache the value for the filling later
     // otherwise set it to the pdg mass
@@ -1377,19 +1474,6 @@ class PairHistManager
     }
     if (mPlotBetaLab || mPlotKstarVsBetaLabVsMtVsMult || mPlotKstarVsBetaLabVsMtVsPt1VsPt2VsMult) {
       mBetaLab = femtomath::getBetaLab(mParticle1, mParticle2);
-    }
-
-    if (mPlotDalitz) {
-      if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
-                    requires(T2 p) { p.posDauId(); p.negDauId(); }) {
-        auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
-        auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
-        ROOT::Math::PtEtaPhiMVector posDau4v = ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2);
-        ROOT::Math::PtEtaPhiMVector negDau4v = ROOT::Math::PtEtaPhiMVector(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
-        mMassTot2 = (mParticle1 + posDau4v + negDau4v).M2();
-        mMass12 = (mParticle1 + posDau4v).M2();
-        mMass13 = (mParticle1 + negDau4v).M2();
-      }
     }
   }
 

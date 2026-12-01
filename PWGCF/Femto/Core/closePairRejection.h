@@ -549,8 +549,8 @@ class ClosePairRejectionTrackTrack
 
   void setMagField(float magField) { mCtr.setMagField(magField); }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  [[nodiscard]] bool isClosePair(T1 const& track1, T2 const& track2, T3 const& /*tracks*/, T4 const& pairHistManager)
+  template <typename T1, typename T2, typename T3>
+  [[nodiscard]] bool isClosePair(T1 const& track1, T2 const& track2, T3 const& pairHistManager)
   {
     return mCtr.isClosePair(track1, track2, pairHistManager);
   }
@@ -769,8 +769,8 @@ class ClosePairRejectionTrackTwoPhotonResonance
 
   void setMagField(float /*magField*/) {}
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  [[nodiscard]] bool isClosePair(T1 const& /*track*/, T2 const& /*resonance*/, T3 const& /*photonTable*/, T4 const& /*pairHistManager*/)
+  template <typename T1, typename T2, typename T3>
+  [[nodiscard]] bool isClosePair(T1 const& /*track*/, T2 const& /*resonance*/, T3 const& /*pairHistManager*/)
   {
     return false;
   }

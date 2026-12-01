@@ -168,9 +168,9 @@ class TwoTrackTwoPhotonResonanceHistManager
   void fill(T1 const& resonance, T2 const& tracks, T3 const& neutralDaus, T4 const& photons)
   {
     auto posDau = tracks.rawIteratorAt(resonance.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDau, tracks);
+    mPosDauManager.template fill<mode>(posDau);
     auto negDau = tracks.rawIteratorAt(resonance.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDau, tracks);
+    mNegDauManager.template fill<mode>(negDau);
     auto neutralDau = neutralDaus.rawIteratorAt(resonance.neutralDauId() - neutralDaus.offset());
     mNeutralDauManager.template fill<mode>(neutralDau, photons);
 
