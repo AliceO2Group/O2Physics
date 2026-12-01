@@ -38,6 +38,7 @@
 #include <TProfile.h>
 #include <TRandom3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <string>
