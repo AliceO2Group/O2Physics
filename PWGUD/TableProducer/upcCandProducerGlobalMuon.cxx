@@ -237,7 +237,7 @@ struct UpcCandProducerGlobalMuon {
     std::vector<int32_t> newEventIDs(mcCollisions.size(), -1);
 
     int32_t newPartID = 0;
-    int32_t newEventID = 0;
+    int32_t nextEventID = 0;
     int32_t nMCParticles = mcParticles.size();
     // loop over MC particles to select only the ones from signal events
     // and calculate new MC table IDs
@@ -254,8 +254,8 @@ struct UpcCandProducerGlobalMuon {
       fNewPartIDs[mcPartID] = newPartID;
       newPartID++;
       if (newEventIDs[mcEventID] == -1) {
-        newEventIDs[mcEventID] = newEventID;
-        newEventID++;
+        newEventIDs[mcEventID] = nextEventID;
+        nextEventID++;
       }
     }
 
@@ -384,8 +384,8 @@ struct UpcCandProducerGlobalMuon {
   void getMchTrackIds(uint64_t inGbc, std::map<uint64_t, std::vector<int64_t>>& mchTracksPerBC,
                       uint64_t maxDbc, std::map<int64_t, uint64_t>& outMchTrkIds)
   {
-    auto fillMchIds = [&outMchTrkIds](std::map<uint64_t, std::vector<int64_t>>::iterator& inIt, uint64_t gbc) {
-      std::vector<int64_t>& ids = inIt->second;
+    auto fillMchIds = [&outMchTrkIds](std::map<uint64_t, std::vector<int64_t>>::iterator const& inIt, uint64_t gbc) {
+      const std::vector<int64_t>& ids = inIt->second;
       for (const auto& id : ids)
         outMchTrkIds[id] = gbc;
     };
@@ -396,7 +396,7 @@ struct UpcCandProducerGlobalMuon {
                         std::map<uint64_t, int64_t>& mapBcs, std::vector<float>& amps, std::vector<int8_t>& relBcs)
   {
 
-    auto fillAmps = [this, &fv0s, &amps, &relBcs, inGbc](std::map<uint64_t, int64_t>::iterator& inIt, uint64_t gbc) {
+    auto fillAmps = [this, &fv0s, &amps, &relBcs, inGbc](std::map<uint64_t, int64_t>::iterator const& inIt, uint64_t gbc) {
       int64_t fv0Id = inIt->second;
       const auto& fv0 = fv0s.iteratorAt(fv0Id);
       const auto& amplitudes = fv0.amplitude();
@@ -716,7 +716,7 @@ struct UpcCandProducerGlobalMuon {
     std::vector<int64_t> vAmbFwdTrackIndex(nFwdTracks, -1);
     std::vector<int64_t> vAmbFwdTrackIndexBCs(nAmbFwdTracks, -1);
     for (const auto& ambTr : ambFwdTracks) {
-      if (ambTr.bcIds().size() == 0) {
+      if (ambTr.bcIds().empty()) {
         LOGP(fatal, "Ambiguous forward track {} has no source BC", ambTr.fwdtrackId());
       }
       vAmbFwdTrackIndex.at(ambTr.fwdtrackId()) = ambTr.globalIndex();
@@ -758,7 +758,7 @@ struct UpcCandProducerGlobalMuon {
       } else if (fwdTrack.has_collision()) {
         indexBC = vColIndexBCs.at(fwdTrack.collisionId());
       }
-      if (indexBC < 0 || indexBC >= static_cast<int64_t>(nBcs)) {
+      if (indexBC < 0 || indexBC >= nBcs) {
         LOGP(fatal, "Forward track {} has no valid source BC (index {})", trackId, indexBC);
       }
 
@@ -931,7 +931,7 @@ struct UpcCandProducerGlobalMuon {
           continue;
       }
       uint16_t numContrib = 0;
-      auto& vMuonIds = gbc_muids.second;
+      const auto& vMuonIds = gbc_muids.second;
       // writing MCH-MID tracks
       for (const auto& imuon : vMuonIds) {
         if (!addToFwdTable(candId, imuon, globalBcMid, 0., fwdTracks, mftTracks, mcFwdTrackLabels))
