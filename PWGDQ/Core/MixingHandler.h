@@ -54,8 +54,11 @@ class MixingHandler : public TNamed
   // An event is defined as two vectors of tracks (typically the legs of a two-body
   // decay or the two-particles in a correlation analysis)
   struct MixingEvent {
+    // vectors of tracks for each of the two track types
     std::vector<MixingTrack> tracks1;
     std::vector<MixingTrack> tracks2;
+    // event Q-vector (flow vector)
+    std::array<float, 2> qVector = {0.0f, 0.0f};
     // bit map for active filtering bits of all the tracks
     uint32_t filteringMask = 0;
     // counters to keep track of how many times the event was used for mixing (for each track cut separately)
