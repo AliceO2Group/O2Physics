@@ -566,6 +566,12 @@ DECLARE_SOA_TABLE(DstarHadronPair, "AOD", "DSTRHPAIR", // D* Hadrons pairs Infor
                   hf_correlation_dstar_hadron::DeltaEta<hf_correlation_dstar_hadron::EtaDstar, hf_correlation_dstar_hadron::EtaTrack>,
                   hf_correlation_dstar_hadron::DeltaM<hf_correlation_dstar_hadron::MDstar, hf_correlation_dstar_hadron::MD0>);
 
+// must be filled row wise along with DstarHadronPair
+DECLARE_SOA_TABLE(DstarHadronPairMcRec, "AOD", "DSTRHPAIRMCREC",
+                  hf_cand_mc_flag::OriginMcRec,
+                  hf_cand_mc_flag::PdgBhadMotherPart,
+                  hf_cand_mc_flag::PtBhadMotherPart);
+
 DECLARE_SOA_TABLE(Dstar, "AOD", "DSTAR", // Only Dstar properties
                   hf_correlation_dstar_hadron::CollisionIdx,
                   // D* only properties
@@ -577,6 +583,11 @@ DECLARE_SOA_TABLE(Dstar, "AOD", "DSTAR", // Only Dstar properties
                   hf_correlation_dstar_hadron::MD0,
                   hf_correlation_dstar_hadron::TimeStamp,
                   hf_correlation_dstar_hadron::PoolBin);
+
+DECLARE_SOA_TABLE(DstarMcRec, "AOD", "DSTARMCREC",
+                  hf_cand_mc_flag::OriginMcRec,
+                  hf_cand_mc_flag::PdgBhadMotherPart,
+                  hf_cand_mc_flag::PtBhadMotherPart);
 
 // Note: Table for selection of Lc in a collision
 namespace hf_selection_lc_collision
