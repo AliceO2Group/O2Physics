@@ -1672,7 +1672,8 @@ class PairHistManager
   void fillHelicityAnalysis()
   {
     const int helicityRange = getHelicityRange();
-    if (helicityRange < 0) return;
+    if (helicityRange < 0)
+      return;
 
     if (mPlot1d) {
       std::get<std::shared_ptr<TH1>>(mHelicityHistograms1D[helicityRange].at(kKstar))->Fill(mKstar);

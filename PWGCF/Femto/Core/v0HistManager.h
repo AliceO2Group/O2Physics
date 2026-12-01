@@ -27,9 +27,9 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 
+#include <TDatabasePDG.h>
 #include <TH1.h>
 #include <TPDGCode.h>
-#include <TDatabasePDG.h>
 
 #include <array>
 #include <cstddef>
@@ -218,14 +218,14 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define V0_HIST_ANALYSIS_MAP(conf)                    \
-  {kPt, {(conf).pt}},                                 \
-    {kEta, {(conf).eta}},                             \
-    {kPhi, {(conf).phi}},                             \
-    {kMass, {(conf).mass}},                           \
-    {kSign, {(conf).sign}},                           \
-    {kPtVsMass, {(conf).pt, (conf).mass}},            \
-    {kFractionCpa, {(conf).pt, (conf).fractionCpa}},  \
+#define V0_HIST_ANALYSIS_MAP(conf)                   \
+  {kPt, {(conf).pt}},                                \
+    {kEta, {(conf).eta}},                            \
+    {kPhi, {(conf).phi}},                            \
+    {kMass, {(conf).mass}},                          \
+    {kSign, {(conf).sign}},                          \
+    {kPtVsMass, {(conf).pt, (conf).mass}},           \
+    {kFractionCpa, {(conf).pt, (conf).fractionCpa}}, \
     {kPVsCosTheta, {(conf).p, (conf).cosTheta}},
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
@@ -522,7 +522,7 @@ class V0HistManager
     mHistogramRegistry->add(analysisDir + getHistNameV2(kMass, HistTable), getHistDesc(kMass, HistTable), getHistType(kMass, HistTable), {V0Specs.at(kMass)});
     mHistogramRegistry->add(analysisDir + getHistNameV2(kSign, HistTable), getHistDesc(kSign, HistTable), getHistType(kSign, HistTable), {V0Specs.at(kSign)});
     mHistogramRegistry->add(analysisDir + getHistNameV2(kPtVsMass, HistTable), getHistDesc(kPtVsMass, HistTable), getHistType(kPtVsMass, HistTable), {V0Specs.at(kPtVsMass)});
-    
+
     if constexpr (modes::isEqual(v0, modes::V0::kLambda)) {
       if (mPdgCode > 0)
         mHistogramRegistry->add(analysisDir + getHistNameV2(kPVsCosTheta, HistTable), getHistDesc(kPVsCosTheta, HistTable), getHistType(kPVsCosTheta, HistTable), {V0Specs.at(kPVsCosTheta)});
