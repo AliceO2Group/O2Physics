@@ -110,7 +110,7 @@ struct FemtoPairTrackTrack {
 
   // opt-in, only needed by processMixedEventWithTagging -- see processMixedEventWithTagging for
   // how it's used.
-  collisiontagger::ConfTagging<collisiontagger::role::TrackTrackPair> confTagging;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackPair)> confTagging;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;

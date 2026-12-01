@@ -77,7 +77,7 @@ struct FemtoTripletTrackTrackTrack {
   colhistmanager::ConfCollisionBinning confCollisionBinning;
 
   // opt-in, only needed by processMixedEventWithTagging below.
-  collisiontagger::ConfTagging<collisiontagger::role::TrackTrackTrackTriplet> confTaggingTriplet;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackTrackTriplet)> confTaggingTriplet;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;

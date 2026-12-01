@@ -1397,7 +1397,6 @@ class PairHistManager
     setPairKinematicsCommon(particle1, particle2, col);
   }
 
- private:
   template <typename T1, typename T2, typename T4>
   void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T4 const& col)
   {
