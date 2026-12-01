@@ -15,12 +15,12 @@
 /// \author Andreas Ulvseth Mikalsen <Andreas.ulveseth.mikalsen@cern.ch>
 /// \author Lucas Ferrandi de Oliveira <lucasferrandi@usp.br>
 
+#include "PWGDQ/DataModel/ReducedInfoTables.h"
 #include "PWGJE/Core/JetCandidateUtilities.h"
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/Core/JetUtilities.h"
 #include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
-#include "PWGDQ/DataModel/ReducedInfoTables.h"
 
 #include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
