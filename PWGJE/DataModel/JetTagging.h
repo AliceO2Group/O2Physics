@@ -135,6 +135,9 @@ namespace jettagging
 namespace flavourdef
 {
 DECLARE_SOA_COLUMN(Origin, origin, int8_t);
+DECLARE_SOA_COLUMN(NOpenB, nOpenB, int);                            //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
+DECLARE_SOA_COLUMN(HasClosedB, hasClosedB, bool);                   //! Whether a bottomonium is in the jet cone
+DECLARE_SOA_COLUMN(HasOpenBFromClosedB, hasOpenBFromClosedB, bool); //! Whether an open-beauty hadron in the cone has a bottomonium ancestor
 } // namespace flavourdef
 DECLARE_SOA_COLUMN(BitTaggedjet, bitTaggedjet, uint16_t);
 DECLARE_SOA_COLUMN(JetProb, jetProb, float);
@@ -142,8 +145,12 @@ DECLARE_SOA_COLUMN(ScoreML, scoreML, float);
 DECLARE_SOA_DYNAMIC_COLUMN(IsTagged, isTagged, [](uint16_t bit, BJetTaggingMethod method) -> bool { return TESTBIT(bit, method); });
 } // namespace jettagging
 
-#define JETFLAVOURDEF_TABLE_DEF(_jet_type_, _name_, _description_) \
-  DECLARE_SOA_TABLE(_jet_type_##FlavourDef, "AOD", _description_ "FlavourDef", jettagging::flavourdef::Origin);
+#define JETFLAVOURDEF_TABLE_DEF(_jet_type_, _name_, _description_)                                              \
+  DECLARE_SOA_TABLE(_jet_type_##FlavourDef, "AOD", _description_ "FlavourDef", jettagging::flavourdef::Origin); \
+  DECLARE_SOA_TABLE(_jet_type_##FlavourDefMultipleB, "AOD", _description_ "FlavourDefMB",                       \
+                    jettagging::flavourdef::NOpenB,                                                             \
+                    jettagging::flavourdef::HasClosedB,                                                         \
+                    jettagging::flavourdef::HasOpenBFromClosedB);
 
 #define JETTAGGING_TABLE_DEF(_jet_type_, _name_, _description_)                       \
   namespace _name_##util                                                              \
