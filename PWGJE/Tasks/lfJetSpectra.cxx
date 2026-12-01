@@ -223,8 +223,9 @@ struct LfJetSpectra {
     Configurable<bool> doCompetingMassRejection{"doCompetingMassRejection", true, "Apply the competing V0 mass rejection"};
     Configurable<float> lambdaRejWindow{"lambdaRejWindow", 0.005, "Lambda mass window rejected for K0s candidates (GeV/c^2)"};
     Configurable<float> k0sRejWindow{"k0sRejWindow", 0.010, "K0s mass window rejected for (Anti)Lambda candidates (GeV/c^2)"};
-    // Armenteros-Podolanski selection of the K0s candidates
+    // Armenteros-Podolanski selections
     Configurable<float> armenterosK0sMin{"armenterosK0sMin", 0., "K0s candidates: require qT^Arm > armenterosK0sMin * |alpha^Arm| (0 = no cut, typical 0.2)"};
+    Configurable<float> armenterosLambdaMax{"armenterosLambdaMax", 0., "(Anti)Lambda candidates: require qT^Arm < armenterosLambdaMax * |alpha^Arm|, with alpha^Arm > 0 for Lambda and < 0 for AntiLambda (0 = no cut, typical 0.2)"};
     // invariant mass windows, used only in the per-jet V0 multiplicity and momentum fraction histograms
     Configurable<float> k0sMassWindow{"k0sMassWindow", 0.015, "Half-width of the K0s mass window around the PDG mass (GeV/c^2), per-jet V0 histograms"};
     Configurable<float> lambdaMassWindow{"lambdaMassWindow", 0.006, "Half-width of the (Anti)Lambda mass window around the PDG mass (GeV/c^2), per-jet V0 histograms"};
@@ -899,10 +900,27 @@ struct LfJetSpectra {
     if (v0Cuts.doCompetingMassRejection && competingMassDelta(v0, species) < ((species == kK0s) ? v0Cuts.lambdaRejWindow : v0Cuts.k0sRejWindow)) {
       return kStepDauEta;
     }
-    if (species == kK0s && v0Cuts.armenterosK0sMin > 0.f && v0.qtarm() < v0Cuts.armenterosK0sMin * std::abs(v0.alpha())) {
+    if (!passedArmenteros(v0, species)) {
       return kStepCompetingMass;
     }
     return kStepArmenteros;
+  }
+
+  // Armenteros-Podolanski selection. K0s: above the line qT = c |alpha|. (Anti)Lambda: below the line and on the side of
+  // the (anti)proton (alpha > 0 for Lambda, < 0 for AntiLambda), which removes the K0s band and the opposite (anti)Lambda
+  template <typename T>
+  bool passedArmenteros(T const& v0, V0Species species)
+  {
+    const float alpha = v0.alpha();
+    const float qt = v0.qtarm();
+    if (species == kK0s) {
+      return v0Cuts.armenterosK0sMin <= 0.f || qt > v0Cuts.armenterosK0sMin * std::abs(alpha);
+    }
+    if (v0Cuts.armenterosLambdaMax <= 0.f) {
+      return true;
+    }
+    const bool rightSide = (species == kLambda) ? (alpha > 0.f) : (alpha < 0.f);
+    return rightSide && qt < v0Cuts.armenterosLambdaMax * std::abs(alpha);
   }
 
   // Full selection of a V0 (accepted by the jet finder) for a given species hypothesis
