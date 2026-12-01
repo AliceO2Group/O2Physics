@@ -29,9 +29,9 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
-#include "TString.h"
 #include <TF1.h>
 #include <TProfile.h>
+#include <TString.h>
 
 #include <algorithm>
 #include <string>
