@@ -1159,7 +1159,7 @@ struct CorrelationTask {
     using TB = std::tuple_element<std::tuple_size_v<decltype(tracksTuple)> - 1, decltype(tracksTuple)>::type;
     Pair<CollType, TA, TB, BinningTypeDerived> pairs{configurableBinningDerived, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache}; // -1 is the number of the bin to skip
 
-    for (auto it = pairs.begin(); it != pairs.end(); it++) {
+    for (auto it = pairs.begin(), end = pairs.end(); it != end; ++it) {
       auto& [collision1, tracks1, collision2, tracks2] = *it;
       float multiplicity = getMultiplicity(collision1);
       int bin = configurableBinningDerived.getBin(std::tuple(collision1.posZ(), multiplicity));
