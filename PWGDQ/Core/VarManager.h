@@ -2783,17 +2783,13 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kMultMCGlobalParticles] = event.multMCGlobalParticles();
   }
 
-  if constexpr (requires { event.multNTracksPV(); event.multNtrkGlobal(); }) {
-    auto correlationFunc = [](double Ntrk, double Npv) -> double {
-      // TODO: Find meaningful parameterization for that correlation
-      // Parameters obtained from fit to data LHC 25 MB
-      double sigmaNpv = 1.247 + 0.11 * std::pow(Npv, 0.789);
-      double meanNpv = 0.042 + 0.745 * Npv;
-
-      return (Ntrk - meanNpv) / sigmaNpv;
-    };
-
-    values[kMultCorrelationSigma] = correlationFunc(values[kMultNtrkGlobal], values[kVtxNcontribReal]);
+  if constexpr (requires { event.multNTracksPV(); event.multNtrkGlobal(); })
+  {
+    // TODO: Find meaningful parameterization for that correlation
+    // Parameters obtained from fit to data LHC 25 MB
+    const double sigmaNpv = 1.247 + 0.11 * std::pow(values[kVtxNcontribReal], 0.789);
+    const double meanNpv = 0.042 + 0.745 * values[kVtxNcontribReal];
+    values[kMultCorrelationSigma] = (values[kMultNtrkGlobal] - meanNpv) / sigmaNpv;
   }
 
   // FillEventDerived(values);
