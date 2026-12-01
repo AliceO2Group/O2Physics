@@ -410,7 +410,11 @@ struct JetDerivedDataProducerTask {
   {
     products.jMcCollisionsLabelTable(collision.mcCollisionId()); // collision.mcCollisionId() returns -1 if collision has no associated mcCollision
     if (collision.has_mcCollision()) {
-      products.jCollisionMcInfosTable(collision.mcCollision().weight(), collision.mcCollision().getSubGeneratorId());
+      int subGeneratorId = collision.mcCollision().getSubGeneratorId();
+      if (subGeneratorId == -1) {
+        subGeneratorId = jetderiveddatautilities::JCollisionSubGeneratorId::mbMC;
+      }
+      products.jCollisionMcInfosTable(collision.mcCollision().weight(), subGeneratorId);
     } else {
       products.jCollisionMcInfosTable(0.0, jetderiveddatautilities::JCollisionSubGeneratorId::none);
     }
