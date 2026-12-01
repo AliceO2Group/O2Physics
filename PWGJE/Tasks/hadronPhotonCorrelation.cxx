@@ -1232,12 +1232,7 @@ struct HadronPhotonCorrelation {
 
   // generalised correlation functions
 
-  struct CorrConditionTrue {
-    constexpr bool operator()(auto const&) const
-    {
-      return true;
-    }
-  };
+  struct CorrNoCondition {};
 
   // plain info
   void corrProcessPlain(auto const& collision, auto const& associatedThisEvent,
@@ -1267,7 +1262,7 @@ struct HadronPhotonCorrelation {
   }
 
   // mixing
-  template <TruthLevel TruthLevelV, typename T_AssocCondition = CorrConditionTrue>
+  template <TruthLevel TruthLevelV, typename T_AssocCondition = CorrNoCondition>
   void corrProcessMixing(auto const& collision, auto const& associatedThisEvent,
                          auto const& funcMixing, size_t const nTriggerMixingAt0, T_AssocCondition const& funcConditionAssocOnly = {})
   {
@@ -1300,7 +1295,7 @@ struct HadronPhotonCorrelation {
     const size_t iStartTrigger = randomIntInInterval(0, config.iTriggerStartFraction.value * nSavedTriggers);
     // associated loop
     for (auto const& associated : associatedThisEvent) {
-      if constexpr (!std::is_same_v<CorrConditionTrue, T_AssocCondition>) {
+      if constexpr (!std::is_same_v<T_AssocCondition, CorrNoCondition>) {
         if (!funcConditionAssocOnly(associated)) {
           continue;
         }
@@ -1442,7 +1437,7 @@ struct HadronPhotonCorrelation {
     }
   }
 
-  template <AssocType AssocTypeV, bool FillMcRecoInfo, typename T_AssocConditionMix = CorrConditionTrue>
+  template <AssocType AssocTypeV, bool FillMcRecoInfo, typename T_AssocConditionMix = CorrNoCondition>
   void fillProcessRecoMain(auto const& collisions, auto const& triggers, auto const& assocs, T_AssocConditionMix const& mixConditionAssocOnly = {})
   {
     for (auto const& collision : collisions) {
