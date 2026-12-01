@@ -99,16 +99,16 @@ struct HadronPhotonCorrelationSim {
                                    0.2, 0.5, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 9.0f, 11.0f, 15.0f},
                                   "p_{T, assoc} [GeV]"};                        // Axis for associated particle pt distribution
   ConfigurableAxis axisDeltaPt = {"axisDeltaPt", {200, 0., 1.2}, "#Delta p_T"}; // Axis for pt ratio between neutral hadrons and decay photons
-  int nHadrons = 6;
-  AxisSpec axisPid = {10, -3.5, nHadrons + 0.5, "pid"};                               // Axis for PID of neutral hadrons
+  int nHadron = 6;
+  AxisSpec axisPid = {10, -3.5, nHadron + 0.5, "pid"};                                // Axis for PID of neutral hadrons
   ConfigurableAxis axisMult = {"axisMult", {100, 0., 99.}, "N_{ch}"};                 // Axis for mutplipicity
   AxisSpec axisAlpha = {100, 0., 1., "alpha"};                                        // Axis for decay photon pt assymetry
   ConfigurableAxis axisDeltaRDecay = {"axisDeltaRDecay", {400, 0., 3.2}, "#Delta R"}; // Axis for Delta R = sqrt(Delta eta^2 + Delta phi^2) between neutral hadrons and decay photons
 
-  float ptMinTrig;
-  float ptMaxTrig;
-  float ptMinAssoc;
-  float ptMaxAssoc;
+  float ptMinTrig = -1;
+  float ptMaxTrig = -1;
+  float ptMinAssoc = -1;
+  float ptMaxAssoc = -1;
 
   // TPythia8Decayer* decayer = new TPythia8Decayer;
   // TLorentzVector* motherLV = new TLorentzVector(); // o2-linter: disable= root/lorentz-vector (TLorentzVector is needed for TPythia8Decayer)
@@ -338,7 +338,10 @@ struct HadronPhotonCorrelationSim {
     template <typename U>
     static auto test(U* ptr) -> decltype(ptr->has_mcParticle(), std::true_type{});
     static std::false_type test(...);
-    static constexpr bool Value = decltype(test(std::declval<T*>()))::value;
+    static constexpr bool Value()
+    {
+      return decltype(test(std::declval<T*>()))::value;
+    }
   };
 
   // Initialize track
@@ -347,7 +350,7 @@ struct HadronPhotonCorrelationSim {
   {
 
     // if constexpr (HasHasMcParticle<T>) {
-    if constexpr (HasHasMcParticle<T>::Value) {
+    if constexpr (HasHasMcParticle<T>::Value()) {
       if (!track.has_mcParticle()) {
         return false;
       }
@@ -416,7 +419,7 @@ struct HadronPhotonCorrelationSim {
   bool initTrig(const T& track)
   {
     // if constexpr (HasHasMcParticle<T>) {
-    if constexpr (HasHasMcParticle<T>::Value) {
+    if constexpr (HasHasMcParticle<T>::Value()) {
       if (!track.has_mcParticle()) {
         return false;
       }
@@ -990,7 +993,7 @@ struct HadronPhotonCorrelationSim {
 
       // Use PYTHIA to simulate decay
       /*decayer->Init();
-      for (int pid = 1; pid <= nHadrons; pid++) {
+      for (int pid = 1; pid <= nHadron; pid++) {
         TParticlePDG* pdgParticle = nullptr;
 
         auto it = pidToPdg.find(pid);

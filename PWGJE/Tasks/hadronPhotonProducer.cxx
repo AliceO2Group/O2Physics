@@ -478,7 +478,7 @@ struct HadronPhotonProducer {
   // returns reco value in case of no mc match
   int getThirdFourthDecimalTruePosZ(auto const& collision)
   {
-    double absPosZ;
+    double absPosZ = -1;
 
     // get third decimal
     if constexpr (IsCollisionMCD<decltype(collision)>) {

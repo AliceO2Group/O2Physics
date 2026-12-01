@@ -340,11 +340,11 @@ struct HadronPhotonCorrelation {
   };
 
   struct HistFillInfoPlainPhiEtaZPvMult {
-    double ptMax, ptAssoc, phi, eta, zPv, mult;
+    double ptMax = -1, ptAssoc = -1, phi = 0, eta = 0, zPv = 0, mult = -1;
     double weight = 1;
   };
   struct HistFillInfoCorr {
-    double dPhi, dEta, ptTrig, ptAssoc, zPv, mult;
+    double dPhi = 0, dEta = 0, ptTrig = -1, ptAssoc = -1, zPv = 0, mult = -1;
     double weight = 1;
   };
 
@@ -1232,11 +1232,7 @@ struct HadronPhotonCorrelation {
 
   // generalised correlation functions
 
-  struct CorrConditionTrue {
-    constexpr bool operator()(auto const&) const
-    {
-      return true;
-    }
+  struct CorrNoCondition {
   };
 
   // plain info
@@ -1267,7 +1263,7 @@ struct HadronPhotonCorrelation {
   }
 
   // mixing
-  template <TruthLevel TruthLevelV, typename T_AssocCondition = CorrConditionTrue>
+  template <TruthLevel TruthLevelV, typename T_AssocCondition = CorrNoCondition>
   void corrProcessMixing(auto const& collision, auto const& associatedThisEvent,
                          auto const& funcMixing, size_t const nTriggerMixingAt0, T_AssocCondition const& funcConditionAssocOnly = {})
   {
@@ -1300,8 +1296,10 @@ struct HadronPhotonCorrelation {
     const size_t iStartTrigger = randomIntInInterval(0, config.iTriggerStartFraction.value * nSavedTriggers);
     // associated loop
     for (auto const& associated : associatedThisEvent) {
-      if (!funcConditionAssocOnly(associated)) {
-        continue;
+      if constexpr (!std::is_same_v<T_AssocCondition, CorrNoCondition>) {
+        if (!funcConditionAssocOnly(associated)) {
+          continue;
+        }
       }
       // trigger settings
       const size_t nTriggerMixing = nMixingPtPowerScaling(nTriggerMixingAt0, associated.pt());
@@ -1440,7 +1438,7 @@ struct HadronPhotonCorrelation {
     }
   }
 
-  template <AssocType AssocTypeV, bool FillMcRecoInfo, typename T_AssocConditionMix = CorrConditionTrue>
+  template <AssocType AssocTypeV, bool FillMcRecoInfo, typename T_AssocConditionMix = CorrNoCondition>
   void fillProcessRecoMain(auto const& collisions, auto const& triggers, auto const& assocs, T_AssocConditionMix const& mixConditionAssocOnly = {})
   {
     for (auto const& collision : collisions) {
