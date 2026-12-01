@@ -63,6 +63,11 @@ o2physics_add_dpl_workflow(femto-pair-track-v0
 	  SOURCES femtoPairTrackV0.cxx
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
           COMPONENT_NAME Analysis)
+          
+o2physics_add_dpl_workflow(femto-pair-track-v0-helicity
+	  SOURCES femtoPairTrackV0Helicity.cxx
+          PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
+          COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(femto-pair-track-charm-hadron
 	  SOURCES femtoPairTrackCharmHadron.cxx

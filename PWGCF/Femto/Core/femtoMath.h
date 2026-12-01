@@ -10,7 +10,7 @@
 // or submit itself to any jurisdiction.
 
 /// \file femtoMath.h
-/// \brief shared kinematic math (kstar, Q3, mt, kt, spherical-harmonics kinematics, ...)
+/// \brief shared kinematic math (kstar, Q3, mt, kt, spherical-harmonics and helicity kinematics, ...)
 ///        used by the pair and triplet histogram managers
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
 
@@ -24,6 +24,7 @@
 #include <CommonConstants/MathConstants.h>
 #include <Framework/Logger.h>
 
+#include <Math/Boost.h>
 #include <Math/Vector3D.h> // IWYU pragma: keep (do not replace with Math/Vector3Dfwd.h)
 #include <Math/Vector3Dfwd.h>
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
@@ -311,6 +312,23 @@ inline float getQ3(ROOT::Math::PtEtaPhiMVector const& part1, ROOT::Math::PtEtaPh
   auto q31 = getqij(p3, p1);
   double q = q12.M2() + q23.M2() + q31.M2();
   return static_cast<float>(std::sqrt(std::max(0.0, -q)));
+}
+
+/// Boost particles from LAB Frame to Pair Rest Frame (for helicity analysis in the lambda decay)
+template <typename T1, typename T2>
+ROOT::Math::PxPyPzMVector boostPositiveDaughterToRestFrame(T1 const& posDaughter, T2 const& negDaughter, double posMass, double negMass)
+{
+  const ROOT::Math::PtEtaPhiMVector pos(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), posMass);
+  const ROOT::Math::PtEtaPhiMVector neg(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), negMass);
+  const ROOT::Math::PtEtaPhiMVector v0Momentum = pos + neg;
+  const double beta = v0Momentum.Beta();
+  const double betax = beta * std::cos(v0Momentum.Phi()) * std::sin(v0Momentum.Theta());
+  const double betay = beta * std::sin(v0Momentum.Phi()) * std::sin(v0Momentum.Theta());
+  const double betaz = beta * std::cos(v0Momentum.Theta());
+  ROOT::Math::PxPyPzMVector posRestFrame(pos);
+  const ROOT::Math::Boost boost(-betax, -betay, -betaz);
+  posRestFrame = boost(posRestFrame);
+  return posRestFrame;
 }
 
 } // namespace o2::analysis::femto::femtomath

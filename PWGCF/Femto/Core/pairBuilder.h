@@ -1319,7 +1319,8 @@ class PairTrackV0Builder
             std::map<T14, std::vector<o2::framework::AxisSpec>>& negDauHistSpec,
             std::map<T15, std::vector<o2::framework::AxisSpec>>& pairHistSpec,
             std::map<T16, std::vector<o2::framework::AxisSpec>>& cprHistSpec,
-            std::map<T17, std::vector<o2::framework::AxisSpec>>& pairCleanerHistSpec)
+            std::map<T17, std::vector<o2::framework::AxisSpec>>& pairCleanerHistSpec,
+            pairhistmanager::ConfHelicity const* confHelicity = nullptr)
   {
     mColHistManagerSe.template init<modeSe>(registry, colHistSpec, confCollisionBinning);
     mColHistManagerMe.template init<modeMe>(registry, colHistSpec, confCollisionBinning);
@@ -1347,12 +1348,12 @@ class PairTrackV0Builder
       }
     }
 
-    mPairHistManagerSe.template init<modeSe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing);
+    mPairHistManagerSe.template init<modeSe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing, confHelicity);
     mPairHistManagerSe.setMass(confTrackSelection.pdgCodeAbs.value, 0, 0, confV0Selection.pdgCodeAbs.value, pdgCodePosDau, pdgCodeNegDau);
     mPairHistManagerSe.setCharge(confTrackSelection.chargeAbs.value, 1);
     mCprSe.init(registry, cprHistSpec, confCpr, confTrackSelection.chargeAbs.value);
 
-    mPairHistManagerMe.template init<modeMe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing);
+    mPairHistManagerMe.template init<modeMe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing, confHelicity);
     mPairHistManagerMe.setMass(confTrackSelection.pdgCodeAbs.value, 0, 0, confV0Selection.pdgCodeAbs.value, pdgCodePosDau, pdgCodeNegDau);
     mPairHistManagerMe.setCharge(confTrackSelection.chargeAbs.value, 1);
     mCprMe.init(registry, cprHistSpec, confCpr, confTrackSelection.chargeAbs.value);

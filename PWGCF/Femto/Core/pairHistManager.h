@@ -288,6 +288,25 @@ struct ConfPairCuts : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> kinematicVariable{"kinematicVariable", static_cast<int>(modes::KinematicVariable::kKstar), "Type of kinematic variable (0->kstar, 1->kT, 2->mT) reported by the pair-cleaner kinematic plot"};
 };
 
+// Helicity analysis
+struct ConfHelicity : o2::framework::ConfigurableGroup {
+  static constexpr std::array<const char*, 4> helicityDirs = {"Hel1/", "Hel2/", "Hel3/", "Hel4/"};
+
+  o2::framework::Configurable<bool> mProcessHel1{"mProcessHel1", false, "Process pairs from Range 1 of the helicity angle"};
+  o2::framework::Configurable<bool> mProcessHel2{"mProcessHel2", false, "Process pairs from Range 2 of the helicity angle"};
+  o2::framework::Configurable<bool> mProcessHel3{"mProcessHel3", false, "Process pairs from Range 3 of the helicity angle"};
+  o2::framework::Configurable<bool> mProcessHel4{"mProcessHel4", false, "Process pairs from Range 4 of the helicity angle"};
+
+  o2::framework::Configurable<double> mHel1Max{"mHel1Max", 1.0, "Maximum cos(theta) for Range 1 of the helicity angle"};
+  o2::framework::Configurable<double> mHel1Min{"mHel1Min", 0.1, "Minimum cos(theta) for Range 1 of the helicity angle"};
+  o2::framework::Configurable<double> mHel2Max{"mHel2Max", 0.1, "Maximum cos(theta) for Range 2 of the helicity angle"};
+  o2::framework::Configurable<double> mHel2Min{"mHel2Min", -0.1, "Minimum cos(theta) for Range 2 of the helicity angle"};
+  o2::framework::Configurable<double> mHel3Max{"mHel3Max", -0.1, "Maximum cos(theta) for Range 3 of the helicity angle"};
+  o2::framework::Configurable<double> mHel3Min{"mHel3Min", -0.5, "Minimum cos(theta) for Range 3 of the helicity angle"};
+  o2::framework::Configurable<double> mHel4Max{"mHel4Max", -0.5, "Maximum cos(theta) for Range 4 of the helicity angle"};
+  o2::framework::Configurable<double> mHel4Min{"mHel4Min", -1.0, "Minimum cos(theta) for Range 4 of the helicity angle"};
+};
+
 // the enum gives the correct index in the array
 constexpr std::array<histmanager::HistInfo<PairHist>, kPairHistogramLast>
   HistTable = {
@@ -596,6 +615,12 @@ constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view MixingQaDir = "MixingQA/";
 constexpr std::string_view McDir = "MC/";
 
+// Helicity analysis
+constexpr std::string_view Hel1 = "Hel1/";
+constexpr std::string_view Hel2 = "Hel2/";
+constexpr std::string_view Hel3 = "Hel3/";
+constexpr std::string_view Hel4 = "Hel4/";
+
 template <auto& prefix,
           modes::Particle particleType1,
           modes::Particle particleType2>
@@ -610,7 +635,8 @@ class PairHistManager
             std::map<PairHist, std::vector<o2::framework::AxisSpec>> const& Specs,
             T1 const& ConfPairBinning,
             T2 const& ConfPairCuts,
-            T3 const& ConfMixing)
+            T3 const& ConfMixing,
+            ConfHelicity const* ConfHelicityConfig = nullptr)
   {
     mHistogramRegistry = registry;
 
@@ -670,6 +696,24 @@ class PairHistManager
       mShCentSpec = {ConfPairBinning.shCentBins, mShUseCent ? "centrality (%)" : "multiplicity"};
       mShKtSpec = {ConfPairBinning.shKtBins, "k_{T} (GeV/#it{c})"};
     }
+
+    // Helicity-selected histograms
+    mProcessHel1 = false;
+    mProcessHel2 = false;
+    mProcessHel3 = false;
+    mProcessHel4 = false;
+
+    if (ConfHelicityConfig) {
+      mProcessHel1 = ConfHelicityConfig->mProcessHel1.value;
+      mProcessHel2 = ConfHelicityConfig->mProcessHel2.value;
+      mProcessHel3 = ConfHelicityConfig->mProcessHel3.value;
+      mProcessHel4 = ConfHelicityConfig->mProcessHel4.value;
+
+      mHelicityMin = {ConfHelicityConfig->mHel1Min.value, ConfHelicityConfig->mHel2Min.value, ConfHelicityConfig->mHel3Min.value, ConfHelicityConfig->mHel4Min.value};
+      mHelicityMax = {ConfHelicityConfig->mHel1Max.value, ConfHelicityConfig->mHel2Max.value, ConfHelicityConfig->mHel3Max.value, ConfHelicityConfig->mHel4Max.value};
+    }
+
+    mPlotHelicity = mProcessHel1 || mProcessHel2 || mProcessHel3 || mProcessHel4;
 
     // transverse mass type
     mMtType = static_cast<modes::TransverseMassType>(ConfPairBinning.transverseMassType.value);
@@ -896,6 +940,7 @@ class PairHistManager
     }
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       fillAnalysis();
+      fillHelicityAnalysis();
     }
     if constexpr (isFlagSet(mode, modes::Mode::kReco) && isFlagSet(mode, modes::Mode::kMc)) {
       fillMc();
@@ -979,6 +1024,11 @@ class PairHistManager
   }
 
  private:
+  std::array<std::map<PairHist, o2::framework::HistPtr>, 4> mHelicityHistograms1D;
+  std::array<std::map<PairHist, o2::framework::HistPtr>, 4> mHelicityHistograms2D;
+  std::array<double, 4> mHelicityMin = {0.1, -0.1, -0.5, -1.0};
+  std::array<double, 4> mHelicityMax = {1.0, 0.1, -0.1, -0.5};
+
   void initAnalysis(std::map<PairHist, std::vector<o2::framework::AxisSpec>> const& Specs)
   {
     std::string analysisDir = std::string(prefix) + std::string(AnalysisDir);
@@ -987,6 +1037,17 @@ class PairHistManager
       mHistogramRegistry->add(analysisDir + getHistNameV2(kKt, HistTable), getHistDesc(kKt, HistTable), getHistType(kKt, HistTable), {Specs.at(kKt)});
       mHistogramRegistry->add(analysisDir + getHistNameV2(kMt, HistTable), getHistDesc(kMt, HistTable), getHistType(kMt, HistTable), {Specs.at(kMt)});
       mHistogramRegistry->add(analysisDir + getHistNameV2(kMinv, HistTable), getHistDesc(kMinv, HistTable), getHistType(kMinv, HistTable), {Specs.at(kMinv)});
+
+      if (mPlotHelicity) {
+        for (size_t i = 0; i < ConfHelicity::helicityDirs.size(); ++i) {
+          std::string helicityDir = analysisDir + ConfHelicity::helicityDirs[i];
+
+          mHelicityHistograms1D[i][kKstar] = mHistogramRegistry->add<TH1>(helicityDir + getHistNameV2(kKstar, HistTable), getHistDesc(kKstar, HistTable), getHistType(kKstar, HistTable), {Specs.at(kKstar)});
+          mHelicityHistograms1D[i][kKt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKt, HistTable), getHistDesc(kKt, HistTable), getHistType(kKt, HistTable), {Specs.at(kKt)});
+          mHelicityHistograms1D[i][kMt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kMt, HistTable), getHistDesc(kMt, HistTable), getHistType(kMt, HistTable), {Specs.at(kMt)});
+          mHelicityHistograms1D[i][kMinv] = mHistogramRegistry->add(helicityDir + getHistNameV2(kMinv, HistTable), getHistDesc(kMinv, HistTable), getHistType(kMinv, HistTable), {Specs.at(kMinv)});
+        }
+      }
     }
     if (mPlot2d) {
       mHistogramRegistry->add(analysisDir + getHistNameV2(kPt1VsPt2, HistTable), getHistDesc(kPt1VsPt2, HistTable), getHistType(kPt1VsPt2, HistTable), {Specs.at(kPt1VsPt2)});
@@ -1008,6 +1069,32 @@ class PairHistManager
       mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMinv, HistTable), getHistDesc(kKstarVsMinv, HistTable), getHistType(kKstarVsMinv, HistTable), {Specs.at(kKstarVsMinv)});
       mHistogramRegistry->add(analysisDir + getHistNameV2(kPt1VsMinv, HistTable), getHistDesc(kPt1VsMinv, HistTable), getHistType(kPt1VsMinv, HistTable), {Specs.at(kPt1VsMinv)});
       mHistogramRegistry->add(analysisDir + getHistNameV2(kPt2VsMinv, HistTable), getHistDesc(kPt2VsMinv, HistTable), getHistType(kPt2VsMinv, HistTable), {Specs.at(kPt2VsMinv)});
+
+      if (mPlotHelicity) {
+        for (size_t i = 0; i < ConfHelicity::helicityDirs.size(); ++i) {
+          std::string helicityDir = analysisDir + ConfHelicity::helicityDirs[i];
+
+          mHelicityHistograms2D[i][kPt1VsPt2] = mHistogramRegistry->add<TH2>(helicityDir + getHistNameV2(kPt1VsPt2, HistTable), getHistDesc(kPt1VsPt2, HistTable), getHistType(kPt1VsPt2, HistTable), {Specs.at(kPt1VsPt2)});
+          mHelicityHistograms2D[i][kPt1VsKstar] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt1VsKstar, HistTable), getHistDesc(kPt1VsKstar, HistTable), getHistType(kPt1VsKstar, HistTable), {Specs.at(kPt1VsKstar)});
+          mHelicityHistograms2D[i][kPt2VsKstar] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt2VsKstar, HistTable), getHistDesc(kPt2VsKstar, HistTable), getHistType(kPt2VsKstar, HistTable), {Specs.at(kPt2VsKstar)});
+          mHelicityHistograms2D[i][kPt1VsKt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt1VsKt, HistTable), getHistDesc(kPt1VsKt, HistTable), getHistType(kPt1VsKt, HistTable), {Specs.at(kPt1VsKt)});
+          mHelicityHistograms2D[i][kPt2VsKt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt2VsKt, HistTable), getHistDesc(kPt2VsKt, HistTable), getHistType(kPt2VsKt, HistTable), {Specs.at(kPt2VsKt)});
+          mHelicityHistograms2D[i][kPt1VsMt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt1VsMt, HistTable), getHistDesc(kPt1VsMt, HistTable), getHistType(kPt1VsMt, HistTable), {Specs.at(kPt1VsMt)});
+          mHelicityHistograms2D[i][kPt2VsMt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt2VsMt, HistTable), getHistDesc(kPt2VsMt, HistTable), getHistType(kPt2VsMt, HistTable), {Specs.at(kPt2VsMt)});
+
+          mHelicityHistograms2D[i][kKstarVsKt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKstarVsKt, HistTable), getHistDesc(kKstarVsKt, HistTable), getHistType(kKstarVsKt, HistTable), {Specs.at(kKstarVsKt)});
+          mHelicityHistograms2D[i][kKstarVsMt] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKstarVsMt, HistTable), getHistDesc(kKstarVsMt, HistTable), getHistType(kKstarVsMt, HistTable), {Specs.at(kKstarVsMt)});
+          mHelicityHistograms2D[i][kKstarVsMult] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKstarVsMult, HistTable), getHistDesc(kKstarVsMult, HistTable), getHistType(kKstarVsMult, HistTable), {Specs.at(kKstarVsMult)});
+          mHelicityHistograms2D[i][kKstarVsCent] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKstarVsCent, HistTable), getHistDesc(kKstarVsCent, HistTable), getHistType(kKstarVsCent, HistTable), {Specs.at(kKstarVsCent)});
+          mHelicityHistograms2D[i][kKstarVsMass1] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKstarVsMass1, HistTable), getHistDesc(kKstarVsMass1, HistTable), getHistType(kKstarVsMass1, HistTable), {Specs.at(kKstarVsMass1)});
+          mHelicityHistograms2D[i][kKstarVsMass2] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKstarVsMass2, HistTable), getHistDesc(kKstarVsMass2, HistTable), getHistType(kKstarVsMass2, HistTable), {Specs.at(kKstarVsMass2)});
+          mHelicityHistograms2D[i][kMass1VsMass2] = mHistogramRegistry->add(helicityDir + getHistNameV2(kMass1VsMass2, HistTable), getHistDesc(kMass1VsMass2, HistTable), getHistType(kMass1VsMass2, HistTable), {Specs.at(kMass1VsMass2)});
+
+          mHelicityHistograms2D[i][kKstarVsMinv] = mHistogramRegistry->add(helicityDir + getHistNameV2(kKstarVsMinv, HistTable), getHistDesc(kKstarVsMinv, HistTable), getHistType(kKstarVsMinv, HistTable), {Specs.at(kKstarVsMinv)});
+          mHelicityHistograms2D[i][kPt1VsMinv] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt1VsMinv, HistTable), getHistDesc(kPt1VsMinv, HistTable), getHistType(kPt1VsMinv, HistTable), {Specs.at(kPt1VsMinv)});
+          mHelicityHistograms2D[i][kPt2VsMinv] = mHistogramRegistry->add(helicityDir + getHistNameV2(kPt2VsMinv, HistTable), getHistDesc(kPt2VsMinv, HistTable), getHistType(kPt2VsMinv, HistTable), {Specs.at(kPt2VsMinv)});
+        }
+      }
     }
 
     // higher dimensional histograms
@@ -1332,6 +1419,16 @@ class PairHistManager
     mParticle1 = ROOT::Math::PtEtaPhiMVector(mAbsCharge1 * particle1.pt(), particle1.eta(), particle1.phi(), mass1);
     mParticle2 = ROOT::Math::PtEtaPhiMVector(mAbsCharge2 * particle2.pt(), particle2.eta(), particle2.phi(), mass2);
 
+    // Calculate the helicity angle in the lambda decay
+    if constexpr (requires(T2 p) { p.posDauId(); p.negDauId(); }) {
+      auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
+      auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
+      const auto protonRestFrame = femtomath::boostPositiveDaughterToRestFrame(posDaughter, negDaughter, mPdgMassPosDau2, mPdgMassNegDau2);
+      const double pLambda = particle2.p();
+      const double pProtonRest = protonRestFrame.P();
+      mCosTheta = (protonRestFrame.Px() * particle2.px() + protonRestFrame.Py() * particle2.py() + protonRestFrame.Pz() * particle2.pz()) / (pProtonRest * pLambda);
+    }
+
     // set kT
     mKt = femtomath::getKt(mParticle1, mParticle2);
 
@@ -1561,6 +1658,50 @@ class PairHistManager
     }
   }
 
+  int getHelicityRange() const
+  {
+    for (size_t i = 0; i < mHelicityMin.size(); ++i) {
+      if (mCosTheta >= mHelicityMin[i] && (mCosTheta < mHelicityMax[i] || (i == 3 && mCosTheta <= mHelicityMax[i]))) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  // Helicity analysis
+  void fillHelicityAnalysis()
+  {
+    const int helicityRange = getHelicityRange();
+    if (helicityRange < 0) return;
+
+    if (mPlot1d) {
+      std::get<std::shared_ptr<TH1>>(mHelicityHistograms1D[helicityRange].at(kKstar))->Fill(mKstar);
+      std::get<std::shared_ptr<TH1>>(mHelicityHistograms1D[helicityRange].at(kKt))->Fill(mKt);
+      std::get<std::shared_ptr<TH1>>(mHelicityHistograms1D[helicityRange].at(kMt))->Fill(mMt);
+      std::get<std::shared_ptr<TH1>>(mHelicityHistograms1D[helicityRange].at(kMinv))->Fill(mMassInv);
+    }
+
+    if (mPlot2d) {
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt1VsPt2))->Fill(mParticle1.Pt(), mParticle2.Pt());
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt1VsKstar))->Fill(mParticle1.Pt(), mKstar);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt2VsKstar))->Fill(mParticle2.Pt(), mKstar);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt1VsKt))->Fill(mParticle1.Pt(), mKt);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt2VsKt))->Fill(mParticle2.Pt(), mKt);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt1VsMt))->Fill(mParticle1.Pt(), mMt);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt2VsMt))->Fill(mParticle2.Pt(), mMt);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kKstarVsKt))->Fill(mKstar, mKt);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kKstarVsMt))->Fill(mKstar, mMt);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kKstarVsMult))->Fill(mKstar, mMult);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kKstarVsCent))->Fill(mKstar, mCent);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kKstarVsMass1))->Fill(mKstar, mRecoMass1);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kKstarVsMass2))->Fill(mKstar, mRecoMass2);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kMass1VsMass2))->Fill(mRecoMass1, mRecoMass2);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kKstarVsMinv))->Fill(mKstar, mMassInv);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt1VsMinv))->Fill(mParticle1.Pt(), mMassInv);
+      std::get<std::shared_ptr<TH2>>(mHelicityHistograms2D[helicityRange].at(kPt2VsMinv))->Fill(mParticle2.Pt(), mMassInv);
+    }
+  }
+
   // reco-vs-truth correlation fill (kReco and kMc both set)
   void fillMc()
   {
@@ -1775,6 +1916,14 @@ class PairHistManager
   std::vector<double> mShKtEdges;
 
   o2::analysis::femto::SpherHarMath mYlm{};
+
+  // Helicity analysis
+  bool mPlotHelicity = false;
+  bool mProcessHel1 = false;
+  bool mProcessHel2 = false;
+  bool mProcessHel3 = false;
+  bool mProcessHel4 = false;
+  double mCosTheta = 0.0;
 
   // qa
   bool mPairCorrelationQa = false;

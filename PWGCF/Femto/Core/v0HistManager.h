@@ -16,6 +16,7 @@
 #ifndef PWGCF_FEMTO_CORE_V0HISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_V0HISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/femtoMath.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/trackHistManager.h"
@@ -28,6 +29,7 @@
 
 #include <TH1.h>
 #include <TPDGCode.h>
+#include <TDatabasePDG.h>
 
 #include <array>
 #include <cstddef>
@@ -48,6 +50,7 @@ enum V0Hist {
   kSign,
   kPtVsMass,    // nice to have during analysis
   kFractionCpa, // fraction estimation: pt vs cosPa, binned independently of the QA cosPa axis
+  kPVsCosTheta, // for helicity analysis
   // qa variables
   kMassLambda,
   kMassAntiLambda,
@@ -101,14 +104,16 @@ enum V0Hist {
 constexpr std::size_t MaxSecondary = 3;
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define V0_DEFAULT_BINNING(defaultMassMin, defaultMassMax)                                                                    \
-  o2::framework::ConfigurableAxis pt{"pt", {{600, 0, 6}}, "Pt"};                                                              \
-  o2::framework::ConfigurableAxis eta{"eta", {{300, -1.5, 1.5}}, "Eta"};                                                      \
-  o2::framework::ConfigurableAxis phi{"phi", {{720, 0, 1.f * o2::constants::math::TwoPI}}, "Phi"};                            \
-  o2::framework::ConfigurableAxis mass{"mass", {{200, (defaultMassMin), (defaultMassMax)}}, "Mass"};                          \
-  o2::framework::ConfigurableAxis sign{"sign", {{3, -1.5, 1.5}}, "Sign"};                                                     \
-  o2::framework::ConfigurableAxis pdgCodes{"pdgCodes", {{8001, -4000.5, 4000.5}}, "MC ONLY: PDG codes of reconstructed V0s"}; \
-  o2::framework::ConfigurableAxis fractionCpa{"fractionCpa", {{100, 0.95, 1}}, "Cosine of pointing angle (fraction estimation)"};
+#define V0_DEFAULT_BINNING(defaultMassMin, defaultMassMax)                                                                        \
+  o2::framework::ConfigurableAxis pt{"pt", {{600, 0, 6}}, "Pt"};                                                                  \
+  o2::framework::ConfigurableAxis eta{"eta", {{300, -1.5, 1.5}}, "Eta"};                                                          \
+  o2::framework::ConfigurableAxis phi{"phi", {{720, 0, 1.f * o2::constants::math::TwoPI}}, "Phi"};                                \
+  o2::framework::ConfigurableAxis mass{"mass", {{200, (defaultMassMin), (defaultMassMax)}}, "Mass"};                              \
+  o2::framework::ConfigurableAxis sign{"sign", {{3, -1.5, 1.5}}, "Sign"};                                                         \
+  o2::framework::ConfigurableAxis pdgCodes{"pdgCodes", {{8001, -4000.5, 4000.5}}, "MC ONLY: PDG codes of reconstructed V0s"};     \
+  o2::framework::ConfigurableAxis fractionCpa{"fractionCpa", {{100, 0.95, 1}}, "Cosine of pointing angle (fraction estimation)"}; \
+  o2::framework::ConfigurableAxis p{"p", {{600, 0, 6}}, "Momentum"};                                                              \
+  o2::framework::ConfigurableAxis cosTheta{"cosTheta", {{110, -1.1, 1.1}}, "CosTheta"};
 
 template <auto& Prefix>
 struct ConfLambdaBinning : o2::framework::ConfigurableGroup {
@@ -167,6 +172,7 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
    {kSign, o2::framework::HistType::kTH1F, "hSign", "Sign (-1 -> antiparticle, 0 -> self conjugate, +1 -> particle); sign; Entries"},
    {kPtVsMass, o2::framework::HistType::kTH2F, "hPtVsMass", "Transverse momentum vs invariant mass; p_{T} (GeV/#it{c}); m_{Inv} (GeV/#it{c}^{2})"},
    {kFractionCpa, o2::framework::HistType::kTH2F, "hFractionCpa", "p_{T} vs Cosine of pointing angle (fraction estimation); p_{T} (GeV/#it{c}); cos(#alpha)"},
+   {kPVsCosTheta, o2::framework::HistType::kTH2F, "hPVsCosTheta", "Lambda momentum vs cosine of the helicity angle; p (GeV/#it{c}); cos(#theta)"},
    {kMassLambda, o2::framework::HistType::kTH1F, "hMassLambda", "#Lambda mass; m_{p#pi^{-}} (GeV/#it{c}^{2}); Entries"},
    {kMassAntiLambda, o2::framework::HistType::kTH1F, "hMassAntiLambda", "#bar{#Lambda} mass; m_{#bar{p}#pi^{+}} (GeV/#it{c}^{2}); Entries"},
    {kMassK0short, o2::framework::HistType::kTH1F, "hMassK0short", "K^{0}_{s} mass; m_{#pi^{+}#pi^{-}} (GeV/#it{c}^{2}); Entries"},
@@ -212,14 +218,15 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define V0_HIST_ANALYSIS_MAP(conf)         \
-  {kPt, {(conf).pt}},                      \
-    {kEta, {(conf).eta}},                  \
-    {kPhi, {(conf).phi}},                  \
-    {kMass, {(conf).mass}},                \
-    {kSign, {(conf).sign}},                \
-    {kPtVsMass, {(conf).pt, (conf).mass}}, \
-    {kFractionCpa, {(conf).pt, (conf).fractionCpa}},
+#define V0_HIST_ANALYSIS_MAP(conf)                    \
+  {kPt, {(conf).pt}},                                 \
+    {kEta, {(conf).eta}},                             \
+    {kPhi, {(conf).phi}},                             \
+    {kMass, {(conf).mass}},                           \
+    {kSign, {(conf).sign}},                           \
+    {kPtVsMass, {(conf).pt, (conf).mass}},            \
+    {kFractionCpa, {(conf).pt, (conf).fractionCpa}},  \
+    {kPVsCosTheta, {(conf).p, (conf).cosTheta}},
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define V0_HIST_MC_MAP(conf)                   \
@@ -379,6 +386,9 @@ class V0HistManager
       LOG(fatal) << "PDG code for V0 has to be either Lambda or K0short";
     }
 
+    mPosDauMass = TDatabasePDG::Instance()->GetParticle(posDauPdgCodeAbs)->Mass();
+    mNegDauMass = TDatabasePDG::Instance()->GetParticle(negDauPdgCodeAbs)->Mass();
+
     mPosDauManager.template init<mode>(registry, PosDauSpecs, absCharge, signPlus, posDauPdgCodeAbs);
     mNegDauManager.template init<mode>(registry, NegDauSpecs, absCharge, signMinus, negDauPdgCodeAbs);
 
@@ -456,7 +466,7 @@ class V0HistManager
     mNegDauManager.template fill<mode>(negDaughter, tracks);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
-      this->fillAnalysis(v0candidate);
+      this->fillAnalysis(v0candidate, posDaughter, negDaughter);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
       this->fillQa(v0candidate, posDaughter, negDaughter);
@@ -474,7 +484,7 @@ class V0HistManager
     auto negDaughter = tracks.rawIteratorAt(v0candidate.negDauId() - tracks.offset());
     mNegDauManager.template fill<mode>(negDaughter, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
-      this->fillAnalysis(v0candidate);
+      this->fillAnalysis(v0candidate, posDaughter, negDaughter);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
       this->fillQa(v0candidate, posDaughter, negDaughter);
@@ -512,6 +522,11 @@ class V0HistManager
     mHistogramRegistry->add(analysisDir + getHistNameV2(kMass, HistTable), getHistDesc(kMass, HistTable), getHistType(kMass, HistTable), {V0Specs.at(kMass)});
     mHistogramRegistry->add(analysisDir + getHistNameV2(kSign, HistTable), getHistDesc(kSign, HistTable), getHistType(kSign, HistTable), {V0Specs.at(kSign)});
     mHistogramRegistry->add(analysisDir + getHistNameV2(kPtVsMass, HistTable), getHistDesc(kPtVsMass, HistTable), getHistType(kPtVsMass, HistTable), {V0Specs.at(kPtVsMass)});
+    
+    if constexpr (modes::isEqual(v0, modes::V0::kLambda)) {
+      if (mPdgCode > 0)
+        mHistogramRegistry->add(analysisDir + getHistNameV2(kPVsCosTheta, HistTable), getHistDesc(kPVsCosTheta, HistTable), getHistType(kPVsCosTheta, HistTable), {V0Specs.at(kPVsCosTheta)});
+    }
   }
 
   void initQa(std::map<V0Hist, std::vector<o2::framework::AxisSpec>> const& V0Specs)
@@ -603,14 +618,28 @@ class V0HistManager
     }
   }
 
-  template <typename T>
-  void fillAnalysis(T const& v0candidate)
+  template <typename T1, typename T2, typename T3>
+  void fillAnalysis(T1 const& v0candidate, T2 const& posDaughter, T3 const& negDaughter)
   {
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt, HistTable)), v0candidate.pt());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(AnalysisDir) + HIST(getHistName(kEta, HistTable)), v0candidate.eta());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(AnalysisDir) + HIST(getHistName(kPhi, HistTable)), v0candidate.phi());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(AnalysisDir) + HIST(getHistName(kMass, HistTable)), v0candidate.mass());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(AnalysisDir) + HIST(getHistName(kPtVsMass, HistTable)), v0candidate.pt(), v0candidate.mass());
+
+    if constexpr (modes::isEqual(v0, modes::V0::kLambda)) {
+      if (mPdgCode > 0) {
+        const auto protonRestFrame = femtomath::boostPositiveDaughterToRestFrame(posDaughter, negDaughter, mPosDauMass, mNegDauMass);
+
+        const double pLambda = v0candidate.p();
+        const double pProtonRest = protonRestFrame.P();
+
+        if (pLambda > 0.0 && pProtonRest > 0.0) {
+          double cosTheta = (protonRestFrame.Px() * v0candidate.px() + protonRestFrame.Py() * v0candidate.py() + protonRestFrame.Pz() * v0candidate.pz()) / (pProtonRest * pLambda);
+          mHistogramRegistry->fill(HIST(v0Prefix) + HIST(AnalysisDir) + HIST(getHistName(kPVsCosTheta, HistTable)), pLambda, cosTheta);
+        }
+      }
+    }
 
     if constexpr (modes::isEqual(v0, modes::V0::kLambda) || modes::isEqual(v0, modes::V0::kAntiLambda)) {
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(AnalysisDir) + HIST(getHistName(kSign, HistTable)), v0candidate.sign());
@@ -796,6 +825,9 @@ class V0HistManager
 
   trackhistmanager::TrackHistManager<posDauPrefix> mPosDauManager;
   trackhistmanager::TrackHistManager<negDauPrefix> mNegDauManager;
+
+  double mPosDauMass = 0.0;
+  double mNegDauMass = 0.0;
 };
 }; // namespace o2::analysis::femto::v0histmanager
 #endif // PWGCF_FEMTO_CORE_V0HISTMANAGER_H_
