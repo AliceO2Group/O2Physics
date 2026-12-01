@@ -33,6 +33,7 @@
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
 #include <TH1.h>
+#include <TH2.h>
 #include <TH3.h>
 
 #include <array>
@@ -1672,8 +1673,9 @@ class PairHistManager
   void fillHelicityAnalysis()
   {
     const int helicityRange = getHelicityRange();
-    if (helicityRange < 0)
+    if (helicityRange < 0) {
       return;
+    }
 
     if (mPlot1d) {
       std::get<std::shared_ptr<TH1>>(mHelicityHistograms1D[helicityRange].at(kKstar))->Fill(mKstar);

@@ -524,8 +524,9 @@ class V0HistManager
     mHistogramRegistry->add(analysisDir + getHistNameV2(kPtVsMass, HistTable), getHistDesc(kPtVsMass, HistTable), getHistType(kPtVsMass, HistTable), {V0Specs.at(kPtVsMass)});
 
     if constexpr (modes::isEqual(v0, modes::V0::kLambda)) {
-      if (mPdgCode > 0)
+      if (mPdgCode > 0) {
         mHistogramRegistry->add(analysisDir + getHistNameV2(kPVsCosTheta, HistTable), getHistDesc(kPVsCosTheta, HistTable), getHistType(kPVsCosTheta, HistTable), {V0Specs.at(kPVsCosTheta)});
+      }
     }
   }
 

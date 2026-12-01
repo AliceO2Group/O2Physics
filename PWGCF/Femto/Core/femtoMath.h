@@ -24,7 +24,7 @@
 #include <CommonConstants/MathConstants.h>
 #include <Framework/Logger.h>
 
-#include <Math/Boost.h>
+#include <Math/GenVector/Boost.h>
 #include <Math/Vector3D.h> // IWYU pragma: keep (do not replace with Math/Vector3Dfwd.h)
 #include <Math/Vector3Dfwd.h>
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
