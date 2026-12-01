@@ -510,6 +510,7 @@ struct NetChargeCumulants {
       TList* lst = ccdb->getForTimeStamp<TList>(ccdbPath.value, ccdbNoLaterThan.value);
       if (!lst) {
         LOGF(fatal, "Could not get the efficiency object %s from CCDB", ccdbPath.value.data());
+        return; // LOGF(fatal) aborts; the return only makes the null check explicit for static analysers (cppcheck)
       }
       hRatio2DEtaVsPtPositive = dynamic_cast<TH2F*>(lst->FindObject("hRatio2DEtaVsPtPositive"));
       hRatio2DEtaVsPtNegative = dynamic_cast<TH2F*>(lst->FindObject("hRatio2DEtaVsPtNegative"));
