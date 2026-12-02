@@ -44,6 +44,7 @@
 #include <chrono>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <random>
 #include <tuple>
 #include <utility>
@@ -309,6 +310,19 @@ class PairTrackTrackBuilder
   /// minimum kstar among pairs accepted in the last processSameEvent() call, or -1 if none were
   /// accepted -- used as the dN/deta trigger kinematic (see dndetaBuilder.h)
   [[nodiscard]] float getMinimumAcceptedKstar() const { return mPairHistManagerSe.getMinimumAcceptedKstar(); }
+
+  /// whether the task needs to set up CCDB and load efficiency histograms for the angular
+  /// weight at all -- mPairHistManagerSe/Me are init()'d from the same ConfPairBinning, so either
+  /// one reports the same answer
+  [[nodiscard]] bool angularUseWeight() const { return mPairHistManagerSe.angularUseWeight(); }
+  /// called by the task once (e.g. in its own init()), after loading the per-species efficiency
+  /// histograms from CCDB -- hands the same two histograms to both the same-event and
+  /// mixed-event hist managers (shared ownership, see PairAngularHistManager)
+  void setAngularEfficiencyHistograms(std::shared_ptr<TH1> const& effHist1, std::shared_ptr<TH1> const& effHist2)
+  {
+    mPairHistManagerSe.setAngularEfficiencyHistograms(effHist1, effHist2);
+    mPairHistManagerMe.setAngularEfficiencyHistograms(effHist1, effHist2);
+  }
 
  private:
   colhistmanager::CollisionHistManager<colhistmanager::PrefixSe> mColHistManagerSe;
@@ -1433,6 +1447,19 @@ class PairTrackV0Builder
   /// accepted -- used as the dN/deta trigger kinematic (see dndetaBuilder.h)
   [[nodiscard]] float getMinimumAcceptedKstar() const { return mPairHistManagerSe.getMinimumAcceptedKstar(); }
 
+  /// whether the task needs to set up CCDB and load efficiency histograms for the angular
+  /// weight at all -- mPairHistManagerSe/Me are init()'d from the same ConfPairBinning, so either
+  /// one reports the same answer
+  [[nodiscard]] bool angularUseWeight() const { return mPairHistManagerSe.angularUseWeight(); }
+  /// called by the task once (e.g. in its own init()), after loading the per-species efficiency
+  /// histograms from CCDB -- hands the same two histograms to both the same-event and
+  /// mixed-event hist managers (shared ownership, see PairAngularHistManager)
+  void setAngularEfficiencyHistograms(std::shared_ptr<TH1> const& effHist1, std::shared_ptr<TH1> const& effHist2)
+  {
+    mPairHistManagerSe.setAngularEfficiencyHistograms(effHist1, effHist2);
+    mPairHistManagerMe.setAngularEfficiencyHistograms(effHist1, effHist2);
+  }
+
  private:
   colhistmanager::CollisionHistManager<colhistmanager::PrefixSe> mColHistManagerSe;
   colhistmanager::CollisionHistManager<colhistmanager::PrefixMe> mColHistManagerMe;
@@ -2325,6 +2352,19 @@ class PairTrackCascadeBuilder
       default:
         LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
     }
+  }
+
+  /// whether the task needs to set up CCDB and load efficiency histograms for the angular
+  /// weight at all -- mPairHistManagerSe/Me are init()'d from the same ConfPairBinning, so either
+  /// one reports the same answer
+  [[nodiscard]] bool angularUseWeight() const { return mPairHistManagerSe.angularUseWeight(); }
+  /// called by the task once (e.g. in its own init()), after loading the per-species efficiency
+  /// histograms from CCDB -- hands the same two histograms to both the same-event and
+  /// mixed-event hist managers (shared ownership, see PairAngularHistManager)
+  void setAngularEfficiencyHistograms(std::shared_ptr<TH1> const& effHist1, std::shared_ptr<TH1> const& effHist2)
+  {
+    mPairHistManagerSe.setAngularEfficiencyHistograms(effHist1, effHist2);
+    mPairHistManagerMe.setAngularEfficiencyHistograms(effHist1, effHist2);
   }
 
  private:
