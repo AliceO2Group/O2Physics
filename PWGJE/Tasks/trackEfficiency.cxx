@@ -1514,9 +1514,6 @@ struct TrackEfficiency {
     for (auto const& jetTrack : jetTracks) {
       const auto& aodTrack = jetTrack.track_as<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension>>(); // remove , aod::TrackSelectionExtension after debug
 
-      if (!aodTrack.isPrimaryTrack()) { // dcaXY and dcaZ cuts
-        continue;
-      }
       double minPtTrack = 0.15;
       if (aodTrack.pt() < minPtTrack) {
         continue;
@@ -1533,7 +1530,6 @@ struct TrackEfficiency {
       }
 
       if (aodTrack.hasITS() && aodTrack.passedITSHits() && aodTrack.hasTPC() && aodTrack.passedTPCCrossedRowsOverNCls()) {
-        registry.fill(HIST("h2_track_pt_track_eta_datainclusive_TPC"), aodTrack.pt(), aodTrack.eta());
         registry.fill(HIST("h2_track_pt_track_eta_datainclusive_ITSTPC"), aodTrack.pt(), aodTrack.eta());
         registry.fill(HIST("h2_track_pt_high_track_eta_datainclusive_ITSTPC"), aodTrack.pt(), aodTrack.eta());
       }
@@ -1543,9 +1539,6 @@ struct TrackEfficiency {
     for (auto const& jetTrack : jetTracks) {
       const auto& aodTrack = jetTrack.track_as<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension>>();
 
-      if (!aodTrack.isPrimaryTrack()) { // dcaXY and dcaZ cuts
-        continue;
-      }
       if (aodTrack.eta() < trackQAEtaMin || trackQAEtaMax < aodTrack.eta()) {
         continue;
       }
@@ -1582,9 +1575,6 @@ struct TrackEfficiency {
       }
       auto aodMcParticleFromTrack = aodTrack.mcParticle_as<aod::McParticles>();
 
-      if (!aodTrack.isPrimaryTrack()) { // dcaXY and dcaZ cuts
-        continue;
-      }
       double minPtTrack = 0.15;
       if (aodTrack.pt() < minPtTrack) {
         continue;
