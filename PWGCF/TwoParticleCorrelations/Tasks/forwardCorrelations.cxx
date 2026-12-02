@@ -12,12 +12,15 @@
 /// \file forwardCorrelations.cxx
 ///
 /// \brief TPC-MFT / TPC-FT0A / TPC-FT0C / MFT-FT0A / FT0A-FT0C correlations from the forward correlations derived data model
+/// \brief only supports 3D reassociated MFT tracks
+/// \brief mostly inspired by taskFlow.cxx by the same author
 /// \author Alexian Lejeune <alexian.lejeune@cern.ch>, Czech Technical University in Prague
 
 #include "PWGCF/Core/CorrelationContainer.h"
 #include "PWGCF/TwoParticleCorrelations/DataModel/forwardCorrelationsDerived.h"
 
 #include "Common/Core/RecoDecay.h"
+#include "Common/DataModel/CollisionAssociationTables.h"
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
@@ -148,6 +151,7 @@ struct ForwardCorrelations {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCentral_group";
+    Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 0.2f, "max dcaZ of central tracks"};
     Configurable<float> etaCentralTrackMax{"etaCentralTrackMax", 0.8f, "max. eta of central tracks"};
     Configurable<float> ptCentralTrackMin{"ptCentralTrackMin", 0.2f, "min. pT of central tracks"};
     Configurable<float> ptCentralTrackMax{"ptCentralTrackMax", 10.0f, "max. pT of central tracks"};
@@ -196,12 +200,12 @@ struct ForwardCorrelations {
     ConfigurableAxis axisChi2Ndf{"axisChi2Ndf", {100, 0, 100}, "chi2/ndf axis for MFT histograms"};
     ConfigurableAxis axisNClusters{"axisNClusters", {9, 1, 10}, "axis for number of clusters of MFT tracks"};
     ConfigurableAxis axisEtaEfficiency{"axisEtaEfficiency", {1, -1.0, 1.0}, "eta axis for efficiency histograms"};
-    ConfigurableAxis axisEtaAssociated{"axisEtaAssociated", {48, -4, -2}, "eta axis for associated-side histograms"};
-    ConfigurableAxis axisEtaTrigger{"axisEtaTrigger", {48, -1, 1}, "eta axis for trigger-side histograms"};
+    ConfigurableAxis axisEtaAssociated{"axisEtaAssociated", {10, -3.4, -2.4}, "eta axis for associated-side histograms"};
+    ConfigurableAxis axisEtaTrigger{"axisEtaTrigger", {16, -0.8, 0.8}, "eta axis for trigger-side histograms"};
     ConfigurableAxis axisDcaXY{"axisDcaXY", {100, 0, 2}, "dcaXY axis for MFT histograms"};
-    ConfigurableAxis axisDcaZ{"axisDcaZ", {100, -2, 2}, "dcaZ axis for MFT histograms"};
+    ConfigurableAxis axisDcaZ{"axisDcaZ", {100, -1, 1}, "dcaZ axis for MFT histograms"};
     ConfigurableAxis axisDeltaPhi{"axisDeltaPhi", {72, -PIHalf, PIHalf * 3}, "delta phi axis for histograms"};
-    ConfigurableAxis axisDeltaEta{"axisDeltaEta", {48, -2.4, 2.4}, "delta eta axis for histograms"};
+    ConfigurableAxis axisDeltaEta{"axisDeltaEta", {20, 2, 4}, "delta eta axis for histograms"};
     ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100.1}, "multiplicity axis for histograms"};
     ConfigurableAxis axisPhi{"axisPhi", {72, 0, TwoPI}, "phi axis for histograms"};
     ConfigurableAxis axisPt{"axisPt", {72, 0, 36}, "pt axis for histograms"};
@@ -282,6 +286,8 @@ struct ForwardCorrelations {
       registry.add("hMultiplicityUsed", "", {HistType::kTH1D, {configAxis.axisMultiplicity}});
       registry.add("hCentralityUsed", "", {HistType::kTH1D, {configAxis.axisCentrality}});
       registry.add("hMagneticField", "", {HistType::kTH1D, {{100, -10, 10}}});
+      registry.add("hMixedMultiplicityUsed_coll1", "", {HistType::kTH1D, {configAxis.axisMultiplicity}});
+      registry.add("hMixedMultiplicityUsed_coll2", "", {HistType::kTH1D, {configAxis.axisMultiplicity}});
     }
 
     std::vector<AxisSpec> const corrAxis = {{configAxis.axisDeltaEta, "#Delta#eta"},
@@ -398,10 +404,6 @@ struct ForwardCorrelations {
     return centrality;
   }
 
-  // Note: tracks are already restricted to the eta/pt/global-track window by the Filters applied
-  // in forwardCorrelationsProducer.cxx at write time, so (unlike isAcceptedCentralTrack) no extra
-  // cut is re-applied here -- same behaviour as the eta/pt-only check in taskFlow.cxx's version.
-  // TO BE MODIFIED, WE DONT PUT ETA/PT CUTS BEFORE THIS
   template <typename TTracks>
   float getCorrectedMultiplicity(TTracks const& tracks)
   {
@@ -510,29 +512,6 @@ struct ForwardCorrelations {
     return true;
   }
 
-  int isInnerOrOuter(int channelId, int fitType)
-  {
-    if (fitType == isFT0C) {
-      if (channelId >= FT0DetectorChannels::FT0CInnerRingMin && channelId <= FT0DetectorChannels::FT0CInnerRingMax) {
-        return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
-        return FT0InnerOrOuter::FT0OuterRing;
-      }
-      LOGF(fatal, "Channel ID %d out of range for FT0C", channelId);
-      return FT0InnerOrOuter::FT0Error;
-    } else if (fitType == isFT0A) {
-      if (channelId >= FT0DetectorChannels::FT0AInnerRingMin && channelId <= FT0DetectorChannels::FT0AInnerRingMax) {
-        return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
-        return FT0InnerOrOuter::FT0OuterRing;
-      }
-      LOGF(fatal, "Channel ID %d out of range for FT0A", channelId);
-      return FT0InnerOrOuter::FT0Error;
-    }
-    LOGF(fatal, "Fit type %d is not valid for FT0", fitType);
-    return FT0InnerOrOuter::FT0Error;
-  }
-
   // =========================
   //      Cuts
   // =========================
@@ -579,6 +558,15 @@ struct ForwardCorrelations {
   template <typename TTrack>
   bool isAcceptedCentralTrack(TTrack const& track)
   {
+    if (std::abs(track.eta()) > configCentral.etaCentralTrackMax) {
+      return false;
+    }
+    if (track.pt() < configCentral.ptCentralTrackMin || track.pt() > configCentral.ptCentralTrackMax) {
+      return false;
+    }
+    if (track.dcaZ() > configCentral.dcaZCentralTrackMax) {
+      return false;
+    }
     if (track.tpcNClsFound() < configCentral.minTpcClusters) {
       return false;
     }
@@ -644,7 +632,7 @@ struct ForwardCorrelations {
 
     if (configMft.useMftPhiCut) {
       auto phiMftTrack = mftTrack.phi();
-      o2::math_utils::bringTo02Pi(phiMftTrack);
+      // o2::math_utils::bringTo02Pi(phiMftTrack);
       if (phiMftTrack > configMft.phiMftTrackMax || phiMftTrack < configMft.phiMftTrackMin ||
           (phiMftTrack > configMft.phiMftTrackMiddleMin && phiMftTrack < configMft.phiMftTrackMiddleMax)) {
         return false;
@@ -695,11 +683,7 @@ struct ForwardCorrelations {
   // =========================
 
   // Single function covering all five trigger/associated combinations: TPC-MFT, TPC-FT0A,
-  // TPC-FT0C, MFT-FT0A and FT0A-FT0C. The trigger side is central tracks, MFT tracks, or (only
-  // for FT0A-FT0C) FT0A pseudo-tracks itself; the associated side is MFT tracks (TPC-MFT only) or
-  // an FT0 pseudo-track table (every other case). Every distinction between the two sides is
-  // resolved at compile time via if constexpr on the actual table types, so there is no runtime
-  // branching cost from merging what used to be two separate functions.
+  // TPC-FT0C, MFT-FT0A and FT0A-FT0C
   template <typename TTarget, typename TTracksTrig, typename TTracksAssoc>
   void fillCorrelations(TTarget target, CorrelationContainer::CFStep step,
                         TTracksTrig const& tracksTrigger, TTracksAssoc const& tracksAssoc,
@@ -741,22 +725,22 @@ struct ForwardCorrelations {
         if (!isAcceptedCentralTrack(track1)) {
           continue;
         }
-      }
+      } // there is no selection on FT0 pseudo-tracks
 
       float eta1 = track1.eta();
       float phi1 = track1.phi();
       float pt1 = 0.f;
 
       if constexpr (TriggerIsFt0) {
-        pt1 = 0.5f; // dummy "pt" placeholder, consistent with the FT0 trigger convention below
+        pt1 = 0.5f; // FT0 has no pT information, just a placeholder for the correlation containers
         triggerWeight = track1.amplitudeCorrected();
       } else {
-        if constexpr (TriggerIsMft) {
-          o2::math_utils::bringTo02Pi(phi1);
-        }
+        // if constexpr (TriggerIsMft) {
+        //   // o2::math_utils::bringTo02Pi(phi1);
+        // }
         pt1 = track1.pt();
-        bool ok = TriggerIsMft ? getEfficiencyCorrectionMft(triggerWeight, pt1, eta1, posZ) : getEfficiencyCorrectionTpc(triggerWeight, pt1, eta1, posZ);
-        if (configTask.useEfficiencyCorrection && !ok) {
+        bool isEfficiencyCorrectionLoaded = TriggerIsMft ? getEfficiencyCorrectionMft(triggerWeight, pt1, eta1, posZ) : getEfficiencyCorrectionTpc(triggerWeight, pt1, eta1, posZ);
+        if (configTask.useEfficiencyCorrection && !isEfficiencyCorrectionLoaded) {
           continue;
         }
       }
@@ -786,7 +770,7 @@ struct ForwardCorrelations {
             if (!isAcceptedMftTrack(track2, false)) {
               continue;
             }
-          }
+          } // there is no selection on FT0 pseudo-tracks
 
           if (isAmbiguousMftTrack(track2, (isSameEvent && loopCounter == 1)) && configMft.cutAmbiguousMftTracks) {
             continue;
@@ -809,12 +793,12 @@ struct ForwardCorrelations {
 
         if constexpr (AssocIsMft) {
           pt2 = track2.pt();
-          o2::math_utils::bringTo02Pi(phi2);
+          // o2::math_utils::bringTo02Pi(phi2);
           if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionMft(associatedWeight, pt2, eta2, posZ)) {
             continue;
           }
         } else {
-          pt2 = 0.5f; // dummy "pt" placeholder, consistent with the FT0 trigger convention above
+          pt2 = 0.5f; // FT0 has no pT information, just a placeholder for the correlation containers
           associatedWeight = track2.amplitudeCorrected();
         }
 
@@ -831,16 +815,11 @@ struct ForwardCorrelations {
             target->getPairHist()->Fill(step, sampleIndex, posZ, eta2, eta1, deltaPhi, eta1 - eta2,
                                         centralityWeight * triggerWeight * associatedWeight);
           } else {
-            // Matches taskFlow.cxx: for a track trigger (TPC/MFT), the trigger-side axis stays the
-            // raw eta1; only when the trigger is itself FT0 (the FT0A-FT0C case) does it become a
-            // ring index too.
-            float const ring2 = static_cast<float>(isInnerOrOuter(static_cast<int>(track2.channelId()), assocFitType));
             if constexpr (TriggerIsFt0) {
-              float const ring1 = static_cast<float>(isInnerOrOuter(static_cast<int>(track1.channelId()), isFT0A));
-              target->getPairHist()->Fill(step, sampleIndex, posZ, ring2, ring1, deltaPhi, eta1 - eta2,
+              target->getPairHist()->Fill(step, sampleIndex, posZ, track2.isInnerOrOuter(), track1.isInnerOrOuter(), deltaPhi, eta1 - eta2,
                                           centralityWeight * triggerWeight * associatedWeight);
             } else {
-              target->getPairHist()->Fill(step, sampleIndex, posZ, ring2, eta1, deltaPhi, eta1 - eta2,
+              target->getPairHist()->Fill(step, sampleIndex, posZ, track2.isInnerOrOuter(), eta1, deltaPhi, eta1 - eta2,
                                           centralityWeight * triggerWeight * associatedWeight);
             }
           }
@@ -898,6 +877,12 @@ struct ForwardCorrelations {
 
       auto slicedTriggerTracks = tracksTrigger.sliceBy(presliceTrigger, collision1.globalIndex());
       auto slicedAssociatedTracks = tracksAssoc.sliceBy(presliceAssoc, collision2.globalIndex());
+
+      if (!configTask.removeQAForSystematics) {
+        float const multiplicityCollision2 = getMultiplicity(collision2);
+        registry.fill(HIST("hMixedMultiplicityUsed_coll1"), multiplicity);
+        registry.fill(HIST("hMixedMultiplicityUsed_coll2"), multiplicityCollision2);
+      }
 
       corrContainer->fillEvent(multiplicity, step);
       fillCorrelations(corrContainer, step, slicedTriggerTracks, slicedAssociatedTracks, multiplicity, collision1.posZ(), false, centralityWeight);

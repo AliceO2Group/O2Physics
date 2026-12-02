@@ -13,6 +13,23 @@
 ///
 /// \brief producer of the forward correlations derived data model (TPC/MFT/FT0A/FT0C)
 /// \author Alexian Lejeune <alexian.lejeune@cern.ch>, Czech Technical University in Prague
+///
+/// This file is split into two tasks:
+///   - ForwardCorrelationsCollisionProducer: produces ForwardDerivedCollisions
+///   - ForwardCorrelationsTrackProducer:     produces all track/FT0 tables
+///
+/// DPL guarantees ForwardCorrelationsCollisionProducer completes its full
+/// time-frame processing before ForwardCorrelationsTrackProducer starts,
+/// because the latter subscribes to ForwardDerivedCollisions produced by the former.
+///
+/// Within ForwardCorrelationsTrackProducer, processAABuildMap (name starts with 'AA')
+/// runs before processCentralTracks/processFt0a/processFt0c/processMftTracks
+/// due to alphabetical ordering, and rebuilds collisionIndexMap from
+/// the already-complete ForwardDerivedCollisions table.
+///
+/// processAABuildMap is set to true by default and MUST remain enabled
+/// whenever any other process function in ForwardCorrelationsTrackProducer is enabled.
+/// =============================================================================
 
 #include "PWGCF/TwoParticleCorrelations/DataModel/forwardCorrelationsDerived.h"
 #include "PWGMM/Mult/DataModel/bestCollisionTable.h"
@@ -29,6 +46,7 @@
 #include <CommonConstants/MathConstants.h>
 #include <DetectorsCommonDataFormats/AlignParam.h>
 #include <FT0Base/Geometry.h>
+#include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -59,6 +77,24 @@ enum FITIndex {
   isFT0C = 1
 };
 
+enum FT0InnerOrOuter {
+  FT0Error,
+  FT0InnerRing,
+  FT0OuterRing,
+  NFT0InnerOrOuterSteps
+};
+
+enum FT0DetectorChannels {
+  FT0AInnerRingMin = 0,
+  FT0AInnerRingMax = 31,
+  FT0AOuterRingMin = 32,
+  FT0AOuterRingMax = 95,
+  FT0CInnerRingMin = 96,
+  FT0CInnerRingMax = 143,
+  FT0COuterRingMin = 144,
+  FT0COuterRingMax = 207
+};
+
 enum MultiplicityEstimators {
   MultNTracksPV = 0,
   MultNumContrib,
@@ -75,13 +111,23 @@ enum CentralityEstimators {
 auto static constexpr MinFt0cCell = 96;
 auto static constexpr TotFt0Channels = 208;
 
-struct ForwardCorrelationsProducer {
+// ============================================================
+// Task 1: ForwardCorrelationsCollisionProducer
+// Produces ForwardDerivedCollisions, including origGlobalIndex so that
+// ForwardCorrelationsTrackProducer can rebuild the collision index map.
+// ============================================================
+struct ForwardCorrelationsCollisionProducer {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCcdb_group";
     Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "Address of the CCDB to browse"};
     Configurable<int64_t> noLaterThan{"noLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "Latest acceptable timestamp of creation for the object"};
   } configCcdb;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "ConfigTask_group";
+    Configurable<bool> removeQa{"removeQa", false, "Remove all QA histograms, keep only the derived tables"};
+  } configTask;
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCollision_group";
@@ -110,94 +156,48 @@ struct ForwardCorrelationsProducer {
   } configCentral;
 
   struct : ConfigurableGroup {
-    std::string prefix = "ConfigMft_group";
-    Configurable<float> etaMftTrackMinFilter{"etaMftTrackMinFilter", -3.9f, "Minimum value for the eta of MFT tracks when used in filter"};
-    Configurable<float> etaMftTrackMaxFilter{"etaMftTrackMaxFilter", -2.0f, "Maximum value for the eta of MFT tracks when used in filter"};
-  } configMft;
-
-  struct : ConfigurableGroup {
-    std::string prefix = "ConfigFit_group";
-    Configurable<std::string> cfgGainEqPath{"cfgGainEqPath", "Analysis/EventPlane/GainEq", "CCDB path for gain equalization constants"};
-    Configurable<int> cfgCorrLevel{"cfgCorrLevel", 1, "calibration step: 0 = no corr, 1 = gain corr"};
-  } configFit;
-
-  struct : ConfigurableGroup {
     std::string prefix = "ConfigAxis_group";
     ConfigurableAxis axisVertex{"axisVertex", {20, -10, 10}, "vertex axis for histograms"};
     ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100.1}, "multiplicity axis for histograms"};
     ConfigurableAxis axisCentrality{"axisCentrality", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "centrality axis for histograms"};
-    ConfigurableAxis axisAmplitudeFit{"axisAmplitudeFit", {5000, 0, 1000}, "FT0 amplitude axis"};
-    ConfigurableAxis axisChID{"axisChID", {220, 0, 220}, "FIT channel ID"};
+    ConfigurableAxis axisRunNumber{"axisRunNumber", {100, 500000, 600000}, "run number axis for QA histograms"};
+    ConfigurableAxis axisTimestamp{"axisTimestamp", {100, 1.6e12, 1.8e12}, "timestamp (ms) axis for QA histograms"};
   } configAxis;
 
-  SliceCache cache;
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
-  o2::ccdb::CcdbApi ccdbApi;
-  o2::ft0::Geometry ft0Det;
-  std::vector<o2::detectors::AlignParam>* offsetFT0{};
-  std::vector<float> cstFT0RelGain;
-
   TH1D* mEfficiencyNch = nullptr;
   TH1D* mCentralityWeight = nullptr;
   bool areCorrectionsLoaded = false;
 
-  // Each enabled process* function does its own independent pass over FilteredCollisionsWSelMult,
-  // so forwardDerivedCollision.lastIndex() is NOT a valid foreign key inside processCentralTracks/
-  // processMftTracks/processFt0a/processFt0c: by the time they run, it reflects wherever
-  // processCollision's own pass last left off, not the collision currently being processed. This
-  // map (original collision.globalIndex() -> row index in ForwardDerivedCollisions), filled by
-  // processCollision() and read by the others, is what makes the foreign key correct regardless of
-  // the order in which O2 schedules the process functions. It requires processCollision to be
-  // among the enabled process switches whenever any of the other four are.
-  std::unordered_map<int64_t, int64_t> collisionIndexMap;
-
   HistogramRegistry registry{"registry"};
-
   Produces<aod::ForwardDerivedCollisions> forwardDerivedCollision;
-  Produces<aod::ForwardDerivedCentralTracks> forwardDerivedCentralTrack;
-  Produces<aod::ForwardDerivedMftTracks> forwardDerivedMftTrack;
-  Produces<aod::ForwardDerivedFt0aPseudoTracks> forwardDerivedFt0aPseudoTrack;
-  Produces<aod::ForwardDerivedFt0cPseudoTracks> forwardDerivedFt0cPseudoTrack;
 
   using FilteredCollisionsWSelMult = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms>>;
-  using FilteredTracksWDcaSel = soa::Filtered<soa::Join<aod::Tracks, aod::TracksDCA, aod::TrackSelection, aod::TracksExtra>>;
-  using FilteredMftTracks = soa::Filtered<aod::MFTTracks>;
-  using Reassociated3dMftTracks = soa::SmallGroups<aod::BestCollisionsFwd3d>;
+  using FilteredTracksWDcaSel = soa::Join<aod::Tracks, aod::TracksDCA, aod::TrackSelection, aod::TracksExtra>;
 
   Filter collisionVtxZFilter = nabs(aod::collision::posZ) < configCollision.zVertexMax;
-  Filter trackFilter = requireGlobalTrackInFilter();
-  Filter mftTrackEtaFilter = ((aod::fwdtrack::eta < configMft.etaMftTrackMaxFilter) && (aod::fwdtrack::eta > configMft.etaMftTrackMinFilter));
-
-  PresliceUnsorted<Reassociated3dMftTracks> perColReassociated3dMftTracks = o2::aod::fwdtrack::collisionId;
 
   void init(InitContext&)
   {
     ccdb->setURL(configCcdb.ccdbUrl);
-    ccdbApi.init("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
     ccdb->setLocalObjectValidityChecking();
     ccdb->setCreatedNotAfter(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
-    offsetFT0 = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FT0/Calib/Align", configCcdb.noLaterThan.value);
-    LOGF(info, "Offset for FT0A: x = %.3f y = %.3f z = %.3f\n", (*offsetFT0)[0].getX(), (*offsetFT0)[0].getY(), (*offsetFT0)[0].getZ());
-    LOGF(info, "Offset for FT0C: x = %.3f y = %.3f z = %.3f\n", (*offsetFT0)[1].getX(), (*offsetFT0)[1].getY(), (*offsetFT0)[1].getZ());
 
-    registry.add("hVtxZ", "v_{z} (cm)", {HistType::kTH1D, {configAxis.axisVertex}});
-    registry.add("hNTracks", "", {HistType::kTH1F, {configAxis.axisMultiplicity}});
-    registry.add("hMultiplicity", "", {HistType::kTH1D, {configAxis.axisMultiplicity}});
-    registry.add("hMultiplicityCorrected", "", {HistType::kTH1D, {configAxis.axisMultiplicity}});
-    registry.add("hCentrality", "", {HistType::kTH1D, {configAxis.axisCentrality}});
-    registry.add("hCentralityWeighted", "", {HistType::kTH2D, {configAxis.axisCentrality, {100, 0, 2}}});
-    registry.add("hNMftTracks", "", {HistType::kTH1F, {configAxis.axisMultiplicity}});
-    registry.add("hAmbiguityOfMftTracks", "", {HistType::kTH1D, {{2, -0.5, 1.5}}});
-    registry.add("FT0A_Amp", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
-    registry.add("FT0A_AmpCorr", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
-    registry.add("FT0C_Amp", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
-    registry.add("FT0C_AmpCorr", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
+    if (!configTask.removeQa) {
+      registry.add("hVtxZ", "v_{z} (cm)", {HistType::kTH1D, {configAxis.axisVertex}});
+      registry.add("hNTracks", "", {HistType::kTH1F, {configAxis.axisMultiplicity}});
+      registry.add("hMultiplicity", "", {HistType::kTH1D, {configAxis.axisMultiplicity}});
+      registry.add("hMultiplicityCorrected", "", {HistType::kTH1D, {configAxis.axisMultiplicity}});
+      registry.add("hCentrality", "", {HistType::kTH1D, {configAxis.axisCentrality}});
+      registry.add("hCentralityWeighted", "", {HistType::kTH2D, {configAxis.axisCentrality, {100, 0, 2}}});
+      registry.add("hCollisionRunNumber", "", {HistType::kTH1D, {configAxis.axisRunNumber}});
+      registry.add("hCollisionTimestamp", "", {HistType::kTH1D, {configAxis.axisTimestamp}});
+    }
   }
 
   // =========================
   //      Helper functions
-  //      (also used by forwardCorrelations.cxx on the raw side where noted)
   // =========================
 
   template <typename TCollision>
@@ -221,7 +221,7 @@ struct ForwardCorrelationsProducer {
         multiplicity = collision.multNTracksPV();
         break;
     }
-    if (fillHistograms) {
+    if (fillHistograms && !configTask.removeQa) {
       registry.fill(HIST("hMultiplicity"), multiplicity);
     }
     return multiplicity;
@@ -245,7 +245,7 @@ struct ForwardCorrelationsProducer {
         centrality = collision.centFT0C();
         break;
     }
-    if (fillHistograms) {
+    if (fillHistograms && !configTask.removeQa) {
       registry.fill(HIST("hCentrality"), centrality);
     }
     return centrality;
@@ -269,7 +269,9 @@ struct ForwardCorrelationsProducer {
       }
       trackCounter += weightMultiplicity;
     }
-    registry.fill(HIST("hMultiplicityCorrected"), trackCounter);
+    if (!configTask.removeQa) {
+      registry.fill(HIST("hMultiplicityCorrected"), trackCounter);
+    }
     return trackCounter;
   }
 
@@ -282,7 +284,9 @@ struct ForwardCorrelationsProducer {
     if (weight == 0) {
       return false;
     }
-    registry.fill(HIST("hCentralityWeighted"), centrality, weight);
+    if (!configTask.removeQa) {
+      registry.fill(HIST("hCentralityWeighted"), centrality, weight);
+    }
     weightCent = weight;
     return true;
   }
@@ -307,78 +311,6 @@ struct ForwardCorrelationsProducer {
     areCorrectionsLoaded = true;
   }
 
-  void loadGain(aod::BCsWithTimestamps::iterator const& bc)
-  {
-    cstFT0RelGain.clear();
-    if (configFit.cfgCorrLevel == 0) {
-      for (auto i{0u}; i < TotFt0Channels; i++) {
-        cstFT0RelGain.push_back(1.);
-      }
-      return;
-    }
-    std::string fullPath = configFit.cfgGainEqPath;
-    fullPath += "/FT0";
-    const auto objft0Gain = ccdb->getForTimeStamp<std::vector<float>>(fullPath, bc.timestamp());
-    if (!objft0Gain) {
-      for (auto i{0u}; i < TotFt0Channels; i++) {
-        cstFT0RelGain.push_back(1.);
-      }
-    } else {
-      cstFT0RelGain = *(objft0Gain);
-    }
-  }
-
-  // Same convention as taskFlow.cxx's getChannel(), except it keeps both the raw and the
-  // gain-corrected amplitude since the derived table stores both.
-  template <typename TFT0s>
-  void getChannel(TFT0s const& ft0, std::size_t const& iCh, int& id, int fitType, float& amplitude, float& amplitudeCorrected)
-  {
-    if (fitType == isFT0C) {
-      id = ft0.channelC()[iCh] + MinFt0cCell;
-      amplitude = ft0.amplitudeC()[iCh];
-    } else if (fitType == isFT0A) {
-      id = ft0.channelA()[iCh];
-      amplitude = ft0.amplitudeA()[iCh];
-    } else {
-      LOGF(fatal, "Fit type %d out of range", fitType);
-    }
-    amplitudeCorrected = amplitude / cstFT0RelGain[id];
-    if (fitType == isFT0A) {
-      registry.fill(HIST("FT0A_Amp"), id, amplitude);
-      registry.fill(HIST("FT0A_AmpCorr"), id, amplitudeCorrected);
-    } else {
-      registry.fill(HIST("FT0C_Amp"), id, amplitude);
-      registry.fill(HIST("FT0C_AmpCorr"), id, amplitudeCorrected);
-    }
-  }
-
-  double getPhiFT0(uint chno, int i)
-  {
-    ft0Det.calculateChannelCenter();
-    auto chPos = ft0Det.getChannelCenter(chno);
-    return RecoDecay::phi(chPos.X() + (*offsetFT0)[i].getX(), chPos.Y() + (*offsetFT0)[i].getY());
-  }
-
-  double getEtaFT0(uint chno, int i)
-  {
-    ft0Det.calculateChannelCenter();
-    auto chPos = ft0Det.getChannelCenter(chno);
-    auto x = chPos.X() + (*offsetFT0)[i].getX();
-    auto y = chPos.Y() + (*offsetFT0)[i].getY();
-    auto z = chPos.Z() + (*offsetFT0)[i].getZ();
-    if (chno >= MinFt0cCell) {
-      z = -z;
-    }
-    auto r = std::sqrt(x * x + y * y);
-    auto theta = std::atan2(r, z);
-    return -std::log(std::tan(0.5 * theta));
-  }
-
-  // Event-quality selection: this is the single gate deciding whether a collision gets a row in
-  // ForwardDerivedCollisions. Every other process function below re-evaluates this SAME pure
-  // function on the SAME (Filter-restricted) collision table, so they always agree, collision by
-  // collision, on which rows exist. The actual row index to use as a foreign key still has to come
-  // from collisionIndexMap (see above), not from assuming any ordering between process functions.
   template <typename TCollision>
   bool isAcceptedCollision(TCollision const& collision)
   {
@@ -420,7 +352,6 @@ struct ForwardCorrelationsProducer {
                         FilteredTracksWDcaSel const& tracks,
                         aod::BCsWithTimestamps const&)
   {
-    // we require sel8 as a filter (as we never use non-sel8 collisions)
     if (!isAcceptedCollision(collision)) {
       return;
     }
@@ -428,8 +359,12 @@ struct ForwardCorrelationsProducer {
     auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
     loadEfficiencyCorrection(bc.timestamp());
 
-    registry.fill(HIST("hVtxZ"), collision.posZ());
-    registry.fill(HIST("hNTracks"), tracks.size());
+    if (!configTask.removeQa) {
+      registry.fill(HIST("hVtxZ"), collision.posZ());
+      registry.fill(HIST("hNTracks"), tracks.size());
+      registry.fill(HIST("hCollisionRunNumber"), bc.runNumber());
+      registry.fill(HIST("hCollisionTimestamp"), bc.timestamp());
+    }
 
     float multiplicity = configCollision.useMultiplicityFromTracks ? static_cast<float>(tracks.size()) : getMultiplicityEstimator(collision, true);
     float multiplicityCorrected = getCorrectedMultiplicity(tracks);
@@ -437,16 +372,294 @@ struct ForwardCorrelationsProducer {
     float centralityWeight = 1.f;
     getCentralityWeight(centralityWeight, centrality);
 
-    forwardDerivedCollision(bc.runNumber(), collision.posZ(), multiplicity, multiplicityCorrected, centrality, centralityWeight, bc.timestamp());
-    collisionIndexMap[collision.globalIndex()] = forwardDerivedCollision.lastIndex();
+    // collision.globalIndex() is stored as origGlobalIndex so that
+    // ForwardCorrelationsTrackProducer::processAABuildMap can rebuild the map.
+    forwardDerivedCollision(bc.runNumber(), collision.posZ(), multiplicity, multiplicityCorrected, centrality, centralityWeight, bc.timestamp(), collision.globalIndex());
   }
-  PROCESS_SWITCH(ForwardCorrelationsProducer, processCollision, "Produce the forwardDerivedCollisions table", false);
+  PROCESS_SWITCH(ForwardCorrelationsCollisionProducer, processCollision, "Produce the forwardDerivedCollisions table", false);
+};
+
+// ============================================================
+// Task 2: ForwardCorrelationsTrackProducer
+// Produces ForwardDerivedCentralTracks, ForwardDerivedMftTracks,
+// ForwardDerivedFt0aPseudoTracks, ForwardDerivedFt0cPseudoTracks.
+// ============================================================
+struct ForwardCorrelationsTrackProducer {
+
+  struct : ConfigurableGroup {
+    std::string prefix = "ConfigCcdb_group";
+    Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "Address of the CCDB to browse"};
+    Configurable<int64_t> noLaterThan{"noLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "Latest acceptable timestamp of creation for the object"};
+  } configCcdb;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "ConfigTask_group";
+    Configurable<bool> removeQa{"removeQa", false, "Remove all QA histograms, keep only the derived tables"};
+  } configTask;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "ConfigCollision_group";
+    Configurable<bool> isApplyGoodItsLayersAll{"isApplyGoodItsLayersAll", false, "Enable GoodITSLayersAll"};
+    Configurable<bool> isApplyGoodZvtxFT0vsPV{"isApplyGoodZvtxFT0vsPV", false, "Enable GoodZvtxFT0vsPV cut"};
+    Configurable<bool> isApplyNoCollInRofStandard{"isApplyNoCollInRofStandard", false, ""};
+    Configurable<bool> isApplyNoCollInRofStrict{"isApplyNoCollInRofStrict", false, ""};
+    Configurable<bool> isApplyNoCollInTimeRangeStandard{"isApplyNoCollInTimeRangeStandard", false, ""};
+    Configurable<bool> isApplyNoCollInTimeRangeStrict{"isApplyNoCollInTimeRangeStrict", false, ""};
+    Configurable<bool> isApplyNoHighMultCollInPrevRof{"isApplyNoHighMultCollInPrevRof", false, ""};
+    Configurable<bool> isApplySameBunchPileup{"isApplySameBunchPileup", false, "Enable SameBunchPileup cut"};
+    Configurable<float> zVertexMax{"zVertexMax", 10.0f, "Accepted z-vertex range"};
+  } configCollision;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "ConfigMft_group";
+    Configurable<float> etaMftTrackMinFilter{"etaMftTrackMinFilter", -3.9f, "Minimum value for the eta of MFT tracks when used in filter"};
+    Configurable<float> etaMftTrackMaxFilter{"etaMftTrackMaxFilter", -2.0f, "Maximum value for the eta of MFT tracks when used in filter"};
+  } configMft;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "ConfigFit_group";
+    Configurable<std::string> cfgGainEqPath{"cfgGainEqPath", "Analysis/EventPlane/GainEq", "CCDB path for gain equalization constants"};
+    Configurable<int> cfgCorrLevel{"cfgCorrLevel", 1, "calibration step: 0 = no corr, 1 = gain corr"};
+  } configFit;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "ConfigAxis_group";
+    ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100.1}, "multiplicity axis for histograms"};
+    ConfigurableAxis axisAmplitudeFit{"axisAmplitudeFit", {5000, 0, 1000}, "FT0 amplitude axis"};
+    ConfigurableAxis axisChID{"axisChID", {220, 0, 220}, "FIT channel ID"};
+    ConfigurableAxis axisPt{"axisPt", {72, 0, 36}, "pT axis for QA histograms"};
+    ConfigurableAxis axisEtaCentral{"axisEtaCentral", {100, -1, 1}, "eta axis for central-track QA histograms"};
+    ConfigurableAxis axisEtaMft{"axisEtaMft", {100, -4, -2}, "eta axis for MFT-track QA histograms"};
+    ConfigurableAxis axisEtaFit{"axisEtaFit", {100, -5, 5}, "eta axis for FT0 pseudo-track QA histograms"};
+    ConfigurableAxis axisPhi{"axisPhi", {72, 0, TwoPI}, "phi axis for QA histograms"};
+    ConfigurableAxis axisDcaXY{"axisDcaXY", {200, -2, 2}, "dcaXY axis for QA histograms"};
+    ConfigurableAxis axisDcaZ{"axisDcaZ", {200, -2, 2}, "dcaZ axis for QA histograms"};
+    ConfigurableAxis axisTpcNCls{"axisTpcNCls", {170, 0, 170}, "TPC number-of-clusters axis for QA histograms"};
+    ConfigurableAxis axisItsNCls{"axisItsNCls", {10, 0, 10}, "ITS number-of-clusters axis for QA histograms"};
+    ConfigurableAxis axisChi2Mft{"axisChi2Mft", {100, 0, 100}, "chi2 axis for MFT-track QA histograms"};
+    ConfigurableAxis axisNClustersMft{"axisNClustersMft", {11, 0, 11}, "number-of-clusters axis for MFT-track QA histograms"};
+    ConfigurableAxis axisAmbDegree{"axisAmbDegree", {21, -0.5, 20.5}, "ambiguity-degree axis for MFT-track QA histograms"};
+  } configAxis;
+
+  SliceCache cache;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  o2::ccdb::CcdbApi ccdbApi;
+  o2::ft0::Geometry ft0Det;
+  std::vector<o2::detectors::AlignParam>* offsetFT0{};
+  std::vector<float> cstFT0RelGain;
+
+  std::unordered_map<int64_t, int64_t> collisionIndexMap;
+
+  HistogramRegistry registry{"registry"};
+
+  Produces<aod::ForwardDerivedCentralTracks> forwardDerivedCentralTrack;
+  Produces<aod::ForwardDerivedMftTracks> forwardDerivedMftTrack;
+  Produces<aod::ForwardDerivedFt0aPseudoTracks> forwardDerivedFt0aPseudoTrack;
+  Produces<aod::ForwardDerivedFt0cPseudoTracks> forwardDerivedFt0cPseudoTrack;
+
+  using FilteredCollisionsWSelMult = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms>>;
+  using FilteredTracksWDcaSel = soa::Join<aod::Tracks, aod::TracksDCA, aod::TrackSelection, aod::TracksExtra>;
+  using FilteredMftTracks = soa::Filtered<aod::MFTTracks>;
+  using Reassociated3dMftTracks = soa::SmallGroups<aod::BestCollisionsFwd3d>;
+
+  Filter collisionVtxZFilter = nabs(aod::collision::posZ) < configCollision.zVertexMax;
+  // Filter trackFilter = requireGlobalTrackInFilter();
+  Filter mftTrackEtaFilter = ((aod::fwdtrack::eta < configMft.etaMftTrackMaxFilter) && (aod::fwdtrack::eta > configMft.etaMftTrackMinFilter));
+
+  Preslice<FilteredTracksWDcaSel> perColTracks = aod::track::collisionId;
+  PresliceUnsorted<Reassociated3dMftTracks> perColReassociated3dMftTracks = o2::aod::fwdtrack::collisionId;
+
+  void init(InitContext&)
+  {
+    ccdb->setURL(configCcdb.ccdbUrl);
+    ccdbApi.init("http://alice-ccdb.cern.ch");
+    ccdb->setCaching(true);
+    ccdb->setLocalObjectValidityChecking();
+    ccdb->setCreatedNotAfter(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    offsetFT0 = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FT0/Calib/Align", configCcdb.noLaterThan.value);
+    LOGF(info, "Offset for FT0A: x = %.3f y = %.3f z = %.3f\n", (*offsetFT0)[0].getX(), (*offsetFT0)[0].getY(), (*offsetFT0)[0].getZ());
+    LOGF(info, "Offset for FT0C: x = %.3f y = %.3f z = %.3f\n", (*offsetFT0)[1].getX(), (*offsetFT0)[1].getY(), (*offsetFT0)[1].getZ());
+
+    if (!configTask.removeQa) {
+      // QA for the columns of ForwardDerivedCentralTracks
+      registry.add("hCentralTrackPt", "", {HistType::kTH1D, {configAxis.axisPt}});
+      registry.add("hCentralTrackEta", "", {HistType::kTH1D, {configAxis.axisEtaCentral}});
+      registry.add("hCentralTrackPhi", "", {HistType::kTH1D, {configAxis.axisPhi}});
+      registry.add("hCentralTrackDcaXY", "", {HistType::kTH1D, {configAxis.axisDcaXY}});
+      registry.add("hCentralTrackDcaZ", "", {HistType::kTH1D, {configAxis.axisDcaZ}});
+      registry.add("hCentralTrackTPCNClsFound", "", {HistType::kTH1D, {configAxis.axisTpcNCls}});
+      registry.add("hCentralTrackTPCNClsCrossedRows", "", {HistType::kTH1D, {configAxis.axisTpcNCls}});
+      registry.add("hCentralTrackITSNCls", "", {HistType::kTH1D, {configAxis.axisItsNCls}});
+
+      // QA for the columns of ForwardDerivedMftTracks
+      registry.add("hNMftTracks", "", {HistType::kTH1F, {configAxis.axisMultiplicity}});
+      registry.add("hAmbiguityOfMftTracks", "", {HistType::kTH1D, {{2, -0.5, 1.5}}});
+      registry.add("hMftTrackPt", "", {HistType::kTH1D, {configAxis.axisPt}});
+      registry.add("hMftTrackEta", "", {HistType::kTH1D, {configAxis.axisEtaMft}});
+      registry.add("hMftTrackPhi", "", {HistType::kTH1D, {configAxis.axisPhi}});
+      registry.add("hMftTrackNClusters", "", {HistType::kTH1D, {configAxis.axisNClustersMft}});
+      registry.add("hMftTrackChi2", "", {HistType::kTH1D, {configAxis.axisChi2Mft}});
+      registry.add("hMftTrackIsCA", "", {HistType::kTH1D, {{2, -0.5, 1.5}}});
+      registry.add("hMftTrackDcaXY", "", {HistType::kTH1D, {configAxis.axisDcaXY}});
+      registry.add("hMftTrackDcaZ", "", {HistType::kTH1D, {configAxis.axisDcaZ}});
+      registry.add("hMftTrackAmbDegree", "", {HistType::kTH1D, {configAxis.axisAmbDegree}});
+
+      // QA for the columns of ForwardDerivedFt0aPseudoTracks / ForwardDerivedFt0cPseudoTracks
+      registry.add("FT0A_Amp", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
+      registry.add("FT0A_AmpCorr", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
+      registry.add("hFT0AEta", "", {HistType::kTH1D, {configAxis.axisEtaFit}});
+      registry.add("hFT0APhi", "", {HistType::kTH1D, {configAxis.axisPhi}});
+      registry.add("FT0C_Amp", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
+      registry.add("FT0C_AmpCorr", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
+      registry.add("hFT0CEta", "", {HistType::kTH1D, {configAxis.axisEtaFit}});
+      registry.add("hFT0CPhi", "", {HistType::kTH1D, {configAxis.axisPhi}});
+    }
+  }
+
+  // =========================
+  //      Helper functions
+  // =========================
+
+  void loadGain(aod::BCsWithTimestamps::iterator const& bc)
+  {
+    cstFT0RelGain.clear();
+    if (configFit.cfgCorrLevel == 0) {
+      for (auto i{0u}; i < TotFt0Channels; i++) {
+        cstFT0RelGain.push_back(1.);
+      }
+      return;
+    }
+    std::string fullPath = configFit.cfgGainEqPath;
+    fullPath += "/FT0";
+    const auto objft0Gain = ccdb->getForTimeStamp<std::vector<float>>(fullPath, bc.timestamp());
+    if (!objft0Gain) {
+      for (auto i{0u}; i < TotFt0Channels; i++) {
+        cstFT0RelGain.push_back(1.);
+      }
+    } else {
+      cstFT0RelGain = *(objft0Gain);
+    }
+  }
+
+  template <typename TFT0s>
+  void getChannel(TFT0s const& ft0, std::size_t const& iCh, int& id, int fitType, float& amplitude, float& amplitudeCorrected)
+  {
+    if (fitType == isFT0C) {
+      id = ft0.channelC()[iCh] + MinFt0cCell;
+      amplitude = ft0.amplitudeC()[iCh];
+    } else if (fitType == isFT0A) {
+      id = ft0.channelA()[iCh];
+      amplitude = ft0.amplitudeA()[iCh];
+    } else {
+      LOGF(fatal, "Fit type %d out of range", fitType);
+    }
+    amplitudeCorrected = amplitude / cstFT0RelGain[id];
+    if (!configTask.removeQa) {
+      if (fitType == isFT0A) {
+        registry.fill(HIST("FT0A_Amp"), id, amplitude);
+        registry.fill(HIST("FT0A_AmpCorr"), id, amplitudeCorrected);
+      } else {
+        registry.fill(HIST("FT0C_Amp"), id, amplitude);
+        registry.fill(HIST("FT0C_AmpCorr"), id, amplitudeCorrected);
+      }
+    }
+  }
+
+  double getPhiFT0(uint chno, int i)
+  {
+    ft0Det.calculateChannelCenter();
+    auto chPos = ft0Det.getChannelCenter(chno);
+    return RecoDecay::phi(chPos.X() + (*offsetFT0)[i].getX(), chPos.Y() + (*offsetFT0)[i].getY());
+  }
+
+  double getEtaFT0(uint chno, int i)
+  {
+    ft0Det.calculateChannelCenter();
+    auto chPos = ft0Det.getChannelCenter(chno);
+    auto x = chPos.X() + (*offsetFT0)[i].getX();
+    auto y = chPos.Y() + (*offsetFT0)[i].getY();
+    auto z = chPos.Z() + (*offsetFT0)[i].getZ();
+    if (chno >= MinFt0cCell) {
+      z = -z;
+    }
+    auto r = std::sqrt(x * x + y * y);
+    auto theta = std::atan2(r, z);
+    return -std::log(std::tan(0.5 * theta));
+  }
+
+  template <typename TCollision>
+  bool isAcceptedCollision(TCollision const& collision)
+  {
+    if (!collision.sel8()) {
+      return false;
+    }
+    if (configCollision.isApplySameBunchPileup && !collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup)) {
+      return false;
+    }
+    if (configCollision.isApplyGoodItsLayersAll && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
+      return false;
+    }
+    if (configCollision.isApplyGoodZvtxFT0vsPV && !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
+      return false;
+    }
+    if (configCollision.isApplyNoCollInRofStandard && !collision.selection_bit(o2::aod::evsel::kNoCollInRofStandard)) {
+      return false;
+    }
+    if (configCollision.isApplyNoCollInRofStrict && !collision.selection_bit(o2::aod::evsel::kNoCollInRofStrict)) {
+      return false;
+    }
+    if (configCollision.isApplyNoCollInTimeRangeStandard && !collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard)) {
+      return false;
+    }
+    if (configCollision.isApplyNoCollInTimeRangeStrict && !collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStrict)) {
+      return false;
+    }
+    if (configCollision.isApplyNoHighMultCollInPrevRof && !collision.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof)) {
+      return false;
+    }
+    return true;
+  }
+
+  int isInnerOrOuter(int channelId, int fitType)
+  {
+    if (fitType == isFT0C) {
+      if (channelId >= FT0DetectorChannels::FT0CInnerRingMin && channelId <= FT0DetectorChannels::FT0CInnerRingMax) {
+        return FT0InnerOrOuter::FT0InnerRing;
+      } else if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
+        return FT0InnerOrOuter::FT0OuterRing;
+      }
+      LOGF(fatal, "Channel ID %d out of range for FT0C", channelId);
+      return FT0InnerOrOuter::FT0Error;
+    } else if (fitType == isFT0A) {
+      if (channelId >= FT0DetectorChannels::FT0AInnerRingMin && channelId <= FT0DetectorChannels::FT0AInnerRingMax) {
+        return FT0InnerOrOuter::FT0InnerRing;
+      } else if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
+        return FT0InnerOrOuter::FT0OuterRing;
+      }
+      LOGF(fatal, "Channel ID %d out of range for FT0A", channelId);
+      return FT0InnerOrOuter::FT0Error;
+    }
+    LOGF(fatal, "Fit type %d is not valid for FT0", fitType);
+    return FT0InnerOrOuter::FT0Error;
+  }
+
+  // =========================
+  //      Process functions
+  // =========================
+
+  void processAABuildMap(aod::ForwardDerivedCollisions const& derivedCollisions)
+  {
+    collisionIndexMap.clear();
+    for (auto const& derivedCollision : derivedCollisions) {
+      collisionIndexMap[derivedCollision.origGlobalIndex()] = derivedCollision.globalIndex();
+    }
+  }
+  PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processAABuildMap, "Build the collision index map from ForwardDerivedCollisions must always be true", true);
 
   void processCentralTracks(FilteredCollisionsWSelMult::iterator const& collision,
                             FilteredTracksWDcaSel const& tracks,
                             aod::BCsWithTimestamps const&)
   {
-    // we require globalTrackInFilter as a filter (as we never use non-globalTrack)
     if (!isAcceptedCollision(collision)) {
       return;
     }
@@ -455,13 +668,60 @@ struct ForwardCorrelationsProducer {
       return;
     }
 
-    for (auto const& track : tracks) {
+    auto tracksPerCollision = tracks.sliceBy(perColTracks,
+                                             static_cast<int>(collision.globalIndex()));
+
+    for (auto const& track : tracksPerCollision) {
+
       forwardDerivedCentralTrack(it->second,
                                  track.pt(), track.eta(), track.phi(), track.dcaXY(), track.dcaZ(),
                                  track.tpcNClsFound(), track.tpcNClsCrossedRows(), track.itsNCls());
+      if (!configTask.removeQa) {
+        registry.fill(HIST("hCentralTrackPt"), track.pt());
+        registry.fill(HIST("hCentralTrackEta"), track.eta());
+        registry.fill(HIST("hCentralTrackPhi"), track.phi());
+        registry.fill(HIST("hCentralTrackDcaXY"), track.dcaXY());
+        registry.fill(HIST("hCentralTrackDcaZ"), track.dcaZ());
+        registry.fill(HIST("hCentralTrackTPCNClsFound"), track.tpcNClsFound());
+        registry.fill(HIST("hCentralTrackTPCNClsCrossedRows"), track.tpcNClsCrossedRows());
+        registry.fill(HIST("hCentralTrackITSNCls"), track.itsNCls());
+      }
     }
   }
-  PROCESS_SWITCH(ForwardCorrelationsProducer, processCentralTracks, "Produce the forwardDerivedCentralTracks table", false);
+  PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processCentralTracks, "Produce the forwardDerivedCentralTracks table", false);
+
+  //   void processCentralTracks(FilteredTracksWDcaSel const& tracks)  // TF-level, no collision iterator
+  // {
+  //   for (auto const& track : tracks) {
+  //     if (!track.isGlobalTrack()) continue;        // manual track selection
+  //     if (!track.has_collision()) continue;
+
+  //     // collisionIndexMap was built from ForwardDerivedCollisions:
+  //     // only accepted collisions (sel8, posZ, etc.) are in the map.
+  //     // So this single lookup applies both event selection AND gets the derived index.
+  //     auto const collId = static_cast<int64_t>(track.collisionId());
+  //     auto it = collisionIndexMap.find(collId);
+  //     if (it == collisionIndexMap.end()) continue;
+
+  //     forwardDerivedCentralTrack(it->second,
+  //                                track.pt(), track.eta(), track.phi(),
+  //                                track.dcaXY(), track.dcaZ(),
+  //                                track.tpcNClsFound(), track.tpcNClsCrossedRows(),
+  //                                track.itsNCls());
+  //     if (!configTask.removeQa) {
+  //       registry.fill(HIST("hCentralTrackPt"),              track.pt());
+  //       registry.fill(HIST("hCentralTrackEta"),             track.eta());
+  //       registry.fill(HIST("hCentralTrackPhi"),             track.phi());
+  //       registry.fill(HIST("hCentralTrackDcaXY"),           track.dcaXY());
+  //       registry.fill(HIST("hCentralTrackDcaZ"),            track.dcaZ());
+  //       registry.fill(HIST("hCentralTrackTPCNClsFound"),    track.tpcNClsFound());
+  //       registry.fill(HIST("hCentralTrackTPCNClsCrossedRows"), track.tpcNClsCrossedRows());
+  //       registry.fill(HIST("hCentralTrackITSNCls"),         track.itsNCls());
+  //       }
+  //     }
+  //   }
+  //   PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processCentralTracks,
+  //                "Produce the forwardDerivedCentralTracks table", false);
 
   void processMftTracks(FilteredCollisionsWSelMult::iterator const& collision,
                         Reassociated3dMftTracks const& reassociated3dMftTracks,
@@ -476,19 +736,35 @@ struct ForwardCorrelationsProducer {
       return;
     }
 
-    registry.fill(HIST("hNMftTracks"), reassociated3dMftTracks.size());
+    if (!configTask.removeQa) {
+      registry.fill(HIST("hNMftTracks"), reassociated3dMftTracks.size());
+    }
 
     for (auto const& reassociated3dMftTrack : reassociated3dMftTracks) {
       auto mftTrack = reassociated3dMftTrack.template mfttrack_as<FilteredMftTracks>();
+      auto phiMftTrack = mftTrack.phi();
+      o2::math_utils::bringTo02Pi(phiMftTrack);
 
       forwardDerivedMftTrack(it->second,
-                             mftTrack.pt(), mftTrack.eta(), mftTrack.phi(),
+                             mftTrack.pt(), mftTrack.eta(), phiMftTrack,
                              mftTrack.nClusters(), mftTrack.chi2(), mftTrack.isCA(),
                              reassociated3dMftTrack.bestDCAXY(), reassociated3dMftTrack.bestDCAZ(),
                              reassociated3dMftTrack.ambDegree());
+      if (!configTask.removeQa) {
+        registry.fill(HIST("hMftTrackPt"), mftTrack.pt());
+        registry.fill(HIST("hMftTrackEta"), mftTrack.eta());
+        registry.fill(HIST("hMftTrackPhi"), phiMftTrack);
+        registry.fill(HIST("hMftTrackNClusters"), mftTrack.nClusters());
+        registry.fill(HIST("hMftTrackChi2"), mftTrack.chi2());
+        registry.fill(HIST("hMftTrackIsCA"), mftTrack.isCA());
+        registry.fill(HIST("hMftTrackDcaXY"), reassociated3dMftTrack.bestDCAXY());
+        registry.fill(HIST("hMftTrackDcaZ"), reassociated3dMftTrack.bestDCAZ());
+        registry.fill(HIST("hMftTrackAmbDegree"), reassociated3dMftTrack.ambDegree());
+        registry.fill(HIST("hAmbiguityOfMftTracks"), reassociated3dMftTrack.ambDegree() > 1 ? 1 : 0);
+      }
     }
   }
-  PROCESS_SWITCH(ForwardCorrelationsProducer, processMftTracks, "Produce the forwardDerivedMftTracks table", false);
+  PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processMftTracks, "Produce the forwardDerivedMftTracks table", false);
 
   void processFt0a(FilteredCollisionsWSelMult::iterator const& collision,
                    aod::FT0s const&,
@@ -517,10 +793,14 @@ struct ForwardCorrelationsProducer {
       auto phi = getPhiFT0(channelId, isFT0A);
       auto eta = getEtaFT0(channelId, isFT0A);
 
-      forwardDerivedFt0aPseudoTrack(it->second, channelId, eta, phi, amplitude, amplitudeCorrected);
+      forwardDerivedFt0aPseudoTrack(it->second, channelId, eta, phi, amplitude, amplitudeCorrected, isInnerOrOuter(channelId, isFT0A));
+      if (!configTask.removeQa) {
+        registry.fill(HIST("hFT0AEta"), eta);
+        registry.fill(HIST("hFT0APhi"), phi);
+      }
     }
   }
-  PROCESS_SWITCH(ForwardCorrelationsProducer, processFt0a, "Produce the forwardDerivedFt0aPseudoTracks table", false);
+  PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processFt0a, "Produce the forwardDerivedFt0aPseudoTracks table", false);
 
   void processFt0c(FilteredCollisionsWSelMult::iterator const& collision,
                    aod::FT0s const&,
@@ -549,14 +829,19 @@ struct ForwardCorrelationsProducer {
       auto phi = getPhiFT0(channelId, isFT0C);
       auto eta = getEtaFT0(channelId, isFT0C);
 
-      forwardDerivedFt0cPseudoTrack(it->second, channelId, eta, phi, amplitude, amplitudeCorrected);
+      forwardDerivedFt0cPseudoTrack(it->second, channelId, eta, phi, amplitude, amplitudeCorrected, isInnerOrOuter(channelId, isFT0C));
+      if (!configTask.removeQa) {
+        registry.fill(HIST("hFT0CEta"), eta);
+        registry.fill(HIST("hFT0CPhi"), phi);
+      }
     }
   }
-  PROCESS_SWITCH(ForwardCorrelationsProducer, processFt0c, "Produce the forwardDerivedFt0cPseudoTracks table", false);
+  PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processFt0c, "Produce the forwardDerivedFt0cPseudoTracks table", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
   return WorkflowSpec{
-    adaptAnalysisTask<ForwardCorrelationsProducer>(context)};
+    adaptAnalysisTask<ForwardCorrelationsCollisionProducer>(context),
+    adaptAnalysisTask<ForwardCorrelationsTrackProducer>(context)};
 }

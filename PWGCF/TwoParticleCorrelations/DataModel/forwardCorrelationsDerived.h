@@ -33,6 +33,7 @@ DECLARE_SOA_COLUMN(Multiplicity, multiplicity, float);                   //! mul
 DECLARE_SOA_COLUMN(MultiplicityCorrected, multiplicityCorrected, float); //! efficiency-corrected multiplicity (counting tracks)
 DECLARE_SOA_COLUMN(Centrality, centrality, float);                       //! centrality estimator chosen at production time
 DECLARE_SOA_COLUMN(CentralityWeighted, centralityWeighted, float);       //! centrality after applying the centrality-weight correction
+DECLARE_SOA_COLUMN(OrigGlobalIndex, origGlobalIndex, int64_t);           //! >>> ADDED: original collision globalIndex(), used by ForwardCorrelationsTrackProducer::processAABuildMap to rebuild collisionIndexMap
 } // namespace fwdcorrderivedcoll
 
 DECLARE_SOA_TABLE(ForwardDerivedCollisions, "AOD", "FWDCOLLISION",
@@ -43,7 +44,8 @@ DECLARE_SOA_TABLE(ForwardDerivedCollisions, "AOD", "FWDCOLLISION",
                   fwdcorrderivedcoll::MultiplicityCorrected,
                   fwdcorrderivedcoll::Centrality,
                   fwdcorrderivedcoll::CentralityWeighted,
-                  timestamp::Timestamp);
+                  timestamp::Timestamp,
+                  fwdcorrderivedcoll::OrigGlobalIndex); // >>> ADDED
 using ForwardDerivedCollision = ForwardDerivedCollisions::iterator;
 
 // =========================================================
@@ -117,6 +119,7 @@ DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
 DECLARE_SOA_COLUMN(Amplitude, amplitude, float);                   //! raw amplitude
 DECLARE_SOA_COLUMN(AmplitudeCorrected, amplitudeCorrected, float); //! gain-equalized amplitude (see loadGain() in taskFlow.cxx)
+DECLARE_SOA_COLUMN(IsInnerOrOuter, isInnerOrOuter, int);           // 1 = inner, 2 = outer
 } // namespace fwdcorrderivedfit
 
 DECLARE_SOA_TABLE(ForwardDerivedFt0aPseudoTracks, "AOD", "FWDFT0APTRK",
@@ -126,7 +129,8 @@ DECLARE_SOA_TABLE(ForwardDerivedFt0aPseudoTracks, "AOD", "FWDFT0APTRK",
                   fwdcorrderivedfit::Eta,
                   fwdcorrderivedfit::Phi,
                   fwdcorrderivedfit::Amplitude,
-                  fwdcorrderivedfit::AmplitudeCorrected);
+                  fwdcorrderivedfit::AmplitudeCorrected,
+                  fwdcorrderivedfit::IsInnerOrOuter);
 using ForwardDerivedFt0aPseudoTrack = ForwardDerivedFt0aPseudoTracks::iterator;
 
 DECLARE_SOA_TABLE(ForwardDerivedFt0cPseudoTracks, "AOD", "FWDFT0CPTRK",
@@ -136,7 +140,8 @@ DECLARE_SOA_TABLE(ForwardDerivedFt0cPseudoTracks, "AOD", "FWDFT0CPTRK",
                   fwdcorrderivedfit::Eta,
                   fwdcorrderivedfit::Phi,
                   fwdcorrderivedfit::Amplitude,
-                  fwdcorrderivedfit::AmplitudeCorrected);
+                  fwdcorrderivedfit::AmplitudeCorrected,
+                  fwdcorrderivedfit::IsInnerOrOuter);
 using ForwardDerivedFt0cPseudoTrack = ForwardDerivedFt0cPseudoTracks::iterator;
 
 } // namespace o2::aod
