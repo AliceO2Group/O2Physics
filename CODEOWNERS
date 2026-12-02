@@ -14,6 +14,8 @@
 * @AliceO2Group/core @alibuild @jgrosseo @iarsene @ktf @ddobrigk @dsekihat
 /Common/CCDB @alibuild @jgrosseo @iarsene @ekryshen @ddobrigk @dsekihat
 /Common/Tools/Multiplicity @alibuild @ddobrigk @victor-gonzalez @dsekihat
+/Common/Core/PID @alibuild @ChSonnabend
+/Common/Tools/PID @alibuild @ChSonnabend
 /ALICE3 @alibuild @njacazio @hscheid @jesgum
 /DPG @alibuild @chiarazampolli @alcaliva @catalinristea
 /DPG/Tasks/AOTEvent @alibuild @ekryshen @strogolo @altsybee
@@ -22,6 +24,7 @@
 /DPG/Tasks/FT0 @alibuild @sahilupadhyaya92 @afurs
 /DPG/Tasks/FV0 @alibuild @sahilupadhyaya92 @afurs
 /DPG/Tasks/FDD @alibuild @sahilupadhyaya92 @afurs
+/DPG/Tasks/TPC @alibuild @ChSonnabend
 /EventFiltering @alibuild @mpuccio @lietava @fgrosa @ariedel-cern
 /EventFiltering/PWGHF @alibuild @fgrosa @zhangbiao-phy @mpuccio @lietava @ariedel-cern
 /EventFiltering/PWGUD @alibuild @pbuehler @mpuccio @lietava @fgrosa @ariedel-cern
