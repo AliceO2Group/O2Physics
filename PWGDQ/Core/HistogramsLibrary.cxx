@@ -2484,6 +2484,15 @@ void o2::aod::dqhistograms::DefineHistograms(HistogramManager* hm, const char* h
       hm->AddHistogram(histClass, "hMass_defaultDileptonMass_PtTrack1", "", false, 100, 3.0, 5.0, VarManager::kQuadDefaultDileptonMass, 100, 0.0, 10.0, VarManager::kPt);
       hm->AddHistogram(histClass, "hMass_PtTrack1", "", false, 100, 3.0, 5.0, VarManager::kQuadMass, 100, 0.0, 10.0, VarManager::kPt);
     }
+    if (subGroupStr.Contains("kkpipi")) {
+      hm->AddHistogram(histClass, "hMass_quadruplet", "", false, 2000, 2.0, 4.0, VarManager::kQuadMass);
+      hm->AddHistogram(histClass, "hPt_quadruplet", "", false, 150, 0.0, 15.0, VarManager::kQuadPt);
+      hm->AddHistogram(histClass, "hMass_Pt_quadruplet", "", false, 2000, 2.0, 4.0, VarManager::kQuadMass, 150, 0.0, 15.0, VarManager::kQuadPt);
+      hm->AddHistogram(histClass, "hMass_kk", "", false, 2000, 2.0, 4.0, VarManager::kPairMass);
+      hm->AddHistogram(histClass, "hPt_kk", "", false, 150, 0.0, 15.0, VarManager::kPairPt);
+      hm->AddHistogram(histClass, "hMass_pipi", "", false, 2000, 2.0, 4.0, VarManager::kDitrackMass);
+      hm->AddHistogram(histClass, "hPt_pipi", "", false, 150, 0.0, 15.0, VarManager::kDitrackPt);
+    }
     if (subGroupStr.Contains("vertexing")) {
       hm->AddHistogram(histClass, "UsedKF", "", false, 2, -0.5, 1.5, VarManager::kUsedKF);
       hm->AddHistogram(histClass, "KFMass", "", false, 750, 0.0, 30.0, VarManager::kKFMass);
