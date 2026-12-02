@@ -249,16 +249,13 @@ struct UpcRhoAnalysis {
   Configurable<float> occupancyCut{"occupancyCut", 1000.0, "occupancy cut"};
 
   Configurable<float> tracksTpcNSigmaPiCut{"tracksTpcNSigmaPiCut", 3.0, "TPC nSigma pion cut"};
-  Configurable<bool> rejectLowerProbPairs{"rejectLowerProbPairs", true, "reject track pairs with smaller El/Ka/Pr PID radii?"};
-  Configurable<float> tracksDcaMaxCut{"tracksDcaMaxCut", 1.0, "max DCA cut on tracks"};
-  Configurable<int> tracksMinItsNClsCut{"tracksMinItsNClsCut", 4, "min ITS clusters cut"};
-  Configurable<float> tracksMaxItsChi2NClCut{"tracksMaxItsChi2NClCut", 3.0, "max ITS chi2/Ncls cut"};
-  Configurable<int> tracksMinTpcNClsCut{"tracksMinTpcNClsCut", 120, "min TPC clusters cut"};
-  Configurable<int> tracksMinTpcNClsCrossedRowsCut{"tracksMinTpcNClsCrossedRowsCut", 130, "min TPC crossed rows cut"};
-  Configurable<float> tracksMinTpcChi2NClCut{"tracksMinTpcChi2NClCut", 1.0, "min TPC chi2/Ncls cut"};
-  Configurable<float> tracksMaxTpcChi2NClCut{"tracksMaxTpcChi2NClCut", 3.0, "max TPC chi2/Ncls cut"};
-  Configurable<float> tracksMinTpcNClsCrossedOverFindableCut{"tracksMinTpcNClsCrossedOverFindableCut", 1.0, "min TPC crossed rows / findable clusters cut"};
-  Configurable<float> tracksMinPtCut{"tracksMinPtCut", 0.1, "min pT cut on tracks"};
+  Configurable<bool> rejectLowerProbPairs{"rejectLowerProbPairs", false, "reject track pairs with smaller El/Ka/Pr PID radii?"};
+  Configurable<int> tracksMinItsNClsCut{"tracksMinItsNClsCut", 5, "min ITS clusters cut"};
+  Configurable<float> tracksMaxItsChi2NClCut{"tracksMaxItsChi2NClCut", 36.0, "max ITS chi2/Ncls cut"};
+  Configurable<int> tracksMinTpcNClsCrossedRowsCut{"tracksMinTpcNClsCrossedRowsCut", 80, "min TPC crossed rows cut"};
+  Configurable<float> tracksMinTpcChi2NClCut{"tracksMinTpcChi2NClCut", 0.0, "min TPC chi2/Ncls cut"};
+  Configurable<float> tracksMaxTpcChi2NClCut{"tracksMaxTpcChi2NClCut", 4.0, "max TPC chi2/Ncls cut"};
+  Configurable<float> tracksMinPtCut{"tracksMinPtCut", 0.2, "min pT cut on tracks"};
   Configurable<float> tracksEtaCut{"tracksEtaCut", 0.8, "max |eta| cut on tracks"};
   Configurable<bool> applyPid{"applyPid", true, "apply PID before creating derived data?"};
 
@@ -371,9 +368,8 @@ struct UpcRhoAnalysis {
       rQC.add("QC/tracks/trackSelections/hTpcNSigmaPr2D", ";TPC #it{n#sigma}(p)_{leading};TPC #it{n#sigma}(p)_{subleading};counts", kTH2D, {nSigmaAxis, nSigmaAxis});
       rQC.add("QC/tracks/trackSelections/hTpcNSigmaMu2D", ";TPC #it{n#sigma}(#mu)_{leading};TPC #it{n#sigma}(#mu)_{subleading};counts", kTH2D, {nSigmaAxis, nSigmaAxis});
       // selection counter
-      std::vector<std::string> trackSelectionCounterLabels = {"all tracks", "PV contributor", "ITS hit", "ITS #it{N}_{cls}", "itsClusterMap check", "ITS #it{#chi}^{2}/#it{N}_{cls}", "TPC hit", "found TPC #it{N}_{cls}", "TPC #it{#chi}^{2}/#it{N}_{cls}", "TPC crossed rows",
-                                                              "TPC crossed rows/#it{N}_{cls}",
-                                                              "#it{p}_{T}", "#it{DCA}", "#it{#eta}", "exactly 2 tracks", "PID"};
+      std::vector<std::string> trackSelectionCounterLabels = {"all tracks", "PV contributor", "ITS #it{N}_{cls}", "itsClusterMap check", "ITS #it{#chi}^{2}/#it{N}_{cls}", "TPC #it{#chi}^{2}/#it{N}_{cls}", "TPC crossed rows",
+                                                              "#it{p}_{T}", "#it{#eta}", "exactly 2 tracks", "PID"};
       rQC.add("QC/tracks/hSelectionCounter", ";;tracks passing selections", kTH1D, {{static_cast<int>(trackSelectionCounterLabels.size()), -0.5, static_cast<float>(trackSelectionCounterLabels.size()) - 0.5}});
       rQC.add("QC/tracks/hSelectionCounterPerRun", ";;run number;tracks passing selections", kTH2D, {{static_cast<int>(trackSelectionCounterLabels.size()), -0.5, static_cast<float>(trackSelectionCounterLabels.size()) - 0.5}, runNumberAxis});
       for (int i = 0; i < static_cast<int>(trackSelectionCounterLabels.size()); ++i) {
@@ -730,77 +726,47 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 1);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 1, runIndex);
 
-    if (!track.hasITS()) {
+    if (track.itsNCls() < tracksMinItsNClsCut) {
       return false;
     }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 2);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 2, runIndex);
 
-    if (track.itsNCls() < tracksMinItsNClsCut) {
+    if (!cutItsLayers(track.itsClusterMap())) {
       return false;
     }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 3);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 3, runIndex);
 
-    if (!cutItsLayers(track.itsClusterMap())) {
+    if (track.itsChi2NCl() > tracksMaxItsChi2NClCut) {
       return false;
     }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 4);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 4, runIndex);
 
-    if (track.itsChi2NCl() > tracksMaxItsChi2NClCut) {
+    if (track.tpcChi2NCl() > tracksMaxTpcChi2NClCut || track.tpcChi2NCl() < tracksMinTpcChi2NClCut) {
       return false;
     }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 5);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 5, runIndex);
 
-    if (!track.hasTPC()) {
+    if (track.tpcNClsCrossedRows() < tracksMinTpcNClsCrossedRowsCut) {
       return false;
     }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 6);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 6, runIndex);
 
-    if ((track.tpcNClsFindable() - track.tpcNClsFindableMinusFound()) < tracksMinTpcNClsCut) {
+    if (track.pt() < tracksMinPtCut) {
       return false;
     }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 7);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 7, runIndex);
 
-    if (track.tpcChi2NCl() > tracksMaxTpcChi2NClCut || track.tpcChi2NCl() < tracksMinTpcChi2NClCut) {
+    if (std::abs(eta(track.px(), track.py(), track.pz())) > tracksEtaCut) {
       return false;
     }
     rQC.fill(HIST("QC/tracks/hSelectionCounter"), 8);
     rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 8, runIndex);
-
-    if (track.tpcNClsCrossedRows() < tracksMinTpcNClsCrossedRowsCut) {
-      return false;
-    }
-    rQC.fill(HIST("QC/tracks/hSelectionCounter"), 9);
-    rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 9, runIndex);
-
-    if ((static_cast<double>(track.tpcNClsCrossedRows()) / static_cast<double>(track.tpcNClsFindable())) < tracksMinTpcNClsCrossedOverFindableCut) {
-      return false;
-    }
-    rQC.fill(HIST("QC/tracks/hSelectionCounter"), 10);
-    rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 10, runIndex);
-
-    if (track.pt() < tracksMinPtCut) {
-      return false;
-    }
-    rQC.fill(HIST("QC/tracks/hSelectionCounter"), 11);
-    rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 11, runIndex);
-
-    if (std::abs(track.dcaZ()) > tracksDcaMaxCut || std::abs(track.dcaXY()) > (0.0105 + 0.0350 / std::pow(track.pt(), 1.1))) {
-      return false;
-    }
-    rQC.fill(HIST("QC/tracks/hSelectionCounter"), 12);
-    rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 12, runIndex);
-
-    if (std::abs(eta(track.px(), track.py(), track.pz())) > tracksEtaCut) {
-      return false;
-    }
-    rQC.fill(HIST("QC/tracks/hSelectionCounter"), 13);
-    rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 13, runIndex);
 
     // if all selections passed
     return true;
@@ -999,8 +965,8 @@ struct UpcRhoAnalysis {
       return;
     }
     for (int i = 0; i < nExpectedPions; i++) {
-      rQC.fill(HIST("QC/tracks/hSelectionCounter"), 14);
-      rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 14, runIndex);
+      rQC.fill(HIST("QC/tracks/hSelectionCounter"), 9);
+      rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 9, runIndex);
     }
 
     // create a vector of 4-vectors for selected tracks
@@ -1055,8 +1021,8 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/tracks/trackSelections/hTpcNSigmaPi2DAfterCut"), leadingTrack.tpcNSigmaPi(), subleadingTrack.tpcNSigmaPi());
 
     for (const auto& cutTrack : cutTracks) {
-      rQC.fill(HIST("QC/tracks/hSelectionCounter"), 15);
-      rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 15, runIndex);
+      rQC.fill(HIST("QC/tracks/hSelectionCounter"), 10);
+      rQC.fill(HIST("QC/tracks/hSelectionCounterPerRun"), 10, runIndex);
       fillTrackQcHistos<1>(cutTrack); // fill QC histograms after cuts
     }
     rQC.fill(HIST("QC/tracks/hTofHitCheck"), leadingTrack.hasTOF(), subleadingTrack.hasTOF());
