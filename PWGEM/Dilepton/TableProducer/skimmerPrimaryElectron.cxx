@@ -525,7 +525,7 @@ struct skimmerPrimaryElectron {
     if (track.tpcNSigmaEl() < minTPCNsigmaEl || maxTPCNsigmaEl < track.tpcNSigmaEl()) {
       return false;
     }
-    if (track.tpcNSigmaMu() < minTPCNsigmaMu || maxTPCNsigmaMu < track.tpcNSigmaMu()) {
+    if (minTPCNsigmaMu < track.tpcNSigmaMu() && track.tpcNSigmaMu() < maxTPCNsigmaMu) {
       return false;
     }
     if (minTPCNsigmaPi < track.tpcNSigmaPi() && track.tpcNSigmaPi() < maxTPCNsigmaPi && track.tpcInnerParam() < max_pin_for_pion_rejection) {
@@ -1470,7 +1470,7 @@ struct prefilterPrimaryElectron {
     if (track.tpcNSigmaEl() < minTPCNsigmaEl || maxTPCNsigmaEl < track.tpcNSigmaEl()) {
       return false;
     }
-    if (track.tpcNSigmaMu() < minTPCNsigmaMu || maxTPCNsigmaMu < track.tpcNSigmaMu()) {
+    if (minTPCNsigmaMu < track.tpcNSigmaMu() && track.tpcNSigmaMu() < maxTPCNsigmaMu) {
       return false;
     }
     if (minTPCNsigmaPi < track.tpcNSigmaPi() && track.tpcNSigmaPi() < maxTPCNsigmaPi && track.tpcInnerParam() < max_pin_for_pion_rejection) {
