@@ -224,8 +224,6 @@ struct UpcRhoAnalysis {
   std::vector<int> runNumbers = {544013, 544028, 544032, 544091, 544095, 544098, 544116, 544121, 544122, 544123, 544124, 544184, 544185, 544389, 544390, 544391, 544392, 544451, 544454, 544474, 544475, 544476, 544477, 544490, 544491, 544492, 544508, 544510, 544511, 544512, 544514, 544515, 544518, 544548, 544549, 544550, 544551, 544564, 544565, 544567, 544568, 544580, 544582, 544583, 544585, 544614, 544640, 544652, 544653, 544672, 544674, 544692, 544693, 544694, 544696, 544739, 544742, 544754, 544767, 544794, 544795, 544797, 544813, 544868, 544886, 544887, 544896, 544913, 544914, 544917, 544931, 544947, 544961, 544963, 544964, 544968, 544992, 545009, 545044, 545047, 545063, 545064, 545066, 545185, 545210, 545223, 545249, 545291, 545294, 545295, 545296, 545312};
   AxisSpec runNumberAxis = {static_cast<int>(runNumbers.size()), 0.5, static_cast<double>(runNumbers.size()) + 0.5, "run number"};
 
-  Configurable<bool> isPO{"isPO", false, "processing p-O data?"};
-
   Configurable<bool> cutGapSide{"cutGapSide", true, "apply gap side cut?"};
   Configurable<int> gapSide{"gapSide", 2, "required gap side"};
   Configurable<bool> useTrueGap{"useTrueGap", false, "use true gap?"};
@@ -643,19 +641,17 @@ struct UpcRhoAnalysis {
   template <typename C>
   bool collisionPassesCuts(const C& collision, int runIndex) // collision cuts
   {
-    if (!isPO) {
-      if (!collision.vtxITSTPC()) {
-        return false;
-      }
-      rQC.fill(HIST("QC/collisions/hSelectionCounter"), 2);
-      rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 2, runIndex);
-
-      if (!collision.sbp()) {
-        return false;
-      }
-      rQC.fill(HIST("QC/collisions/hSelectionCounter"), 3);
-      rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 3, runIndex);
+    if (!collision.vtxITSTPC()) {
+      return false;
     }
+    rQC.fill(HIST("QC/collisions/hSelectionCounter"), 2);
+    rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 2, runIndex);
+
+    if (!collision.sbp()) {
+      return false;
+    }
+    rQC.fill(HIST("QC/collisions/hSelectionCounter"), 3);
+    rQC.fill(HIST("QC/collisions/hSelectionCounterPerRun"), 3, runIndex);
 
     if (!collision.itsROFb()) {
       return false;
