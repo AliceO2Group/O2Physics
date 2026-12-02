@@ -1947,10 +1947,10 @@ struct TrackMeanOccTableProducer {
           continue;
         }
         if (doCollisionUpdate) { // collision.globalIndex() != oldCollisionIndex){ //don't update if info is same as old collision
-          if (doCollisionUpdate) {
-            oldCollisionIndex = collision.globalIndex();
-            bc = collision.template bc_as<B>();
-          }
+
+          oldCollisionIndex = collision.globalIndex();
+          bc = collision.template bc_as<B>();
+
           // if (doAmbgUpdate) {
           // to be updated later
           //  bc = collisions.iteratorAt(2).bc_as<aod::BCsWithTimestamps>();
