@@ -55,7 +55,7 @@ struct JetBackgroundAnalysisTask {
   Configurable<float> centralityMax{"centralityMax", 999.0, "maximum centrality for collisions"};
   Configurable<bool> checkCentFT0M{"checkCentFT0M", false, "0: centFT0C as default, 1: use centFT0M estimator"};
   Configurable<int> trackOccupancyInTimeRangeMax{"trackOccupancyInTimeRangeMax", 999999, "maximum track occupancy of collisions in neighbouring collisions in a given time range; only applied to reconstructed collisions (data and mcd jets), not mc collisions (mcp jets)"};
-  Configurable<int> trackOccupancyInTimeRangeMin{"trackOccupancyInTimeRangeMin", -999999, "minimum track occupancy of collisions in neighbouring collisions in a given time range; only applied to reconstructed collisions (data and mcd jets), not mc collisions (mcp jets)"};
+  Configurable<int> trackOccupancyInTimeRangeMin{"trackOccupancyInTimeRangeMin", 0, "minimum track occupancy of collisions in neighbouring collisions in a given time range; only applied to reconstructed collisions (data and mcd jets), not mc collisions (mcp jets)"};
   Configurable<bool> skipMBGapEvents{"skipMBGapEvents", false, "flag to choose to reject min. bias gap events"};
   Configurable<bool> applyMCDSelectionToMCP{"applyMCDSelectionToMCP", false, "require the first matched reconstructed collision to pass MCD event selection in MCP processes"};
   Configurable<int> nBinsFluct{"nBinsFluct", 1000, "number of bins for flucuations axes"};
