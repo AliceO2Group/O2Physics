@@ -24,6 +24,7 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/Qvectors.h"
 
+#include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/DataTypes.h>
@@ -1575,6 +1576,74 @@ DECLARE_SOA_TABLE(GeHC, "AOD", "GEHC", generatedquarkoniamc::GeneratedHC);
 DECLARE_SOA_TABLE(GeChiC2, "AOD", "GECHIC2", generatedquarkoniamc::GeneratedChiC2);
 DECLARE_SOA_TABLE(GeEtaC2S, "AOD", "GEETAC2S", generatedquarkoniamc::GeneratedEtaC2S);
 DECLARE_SOA_TABLE(GePsi2S, "AOD", "GEPSI2S", generatedquarkoniamc::GeneratedPsi2S);
+//______________________________________________________
+// PCM photons (photon conversions) skimmed from the PWG-EM photon-conversion-builder (V0PhotonsKF).
+// Photons are written by dq-photon-skimmer (PWGDQ/TableProducer/dqPhotonSkimmer.cxx), which maps them to
+// ReducedEvents via ReducedEventsInfo, so they share the DQ event selection and normalisation.
+namespace reducedphoton
+{
+DECLARE_SOA_INDEX_COLUMN(ReducedEvent, reducedevent);      //!
+DECLARE_SOA_COLUMN(Px, px, float);                         //! KF photon momentum with PV constraint (GeV/c)
+DECLARE_SOA_COLUMN(Py, py, float);                         //!
+DECLARE_SOA_COLUMN(Pz, pz, float);                         //!
+DECLARE_SOA_COLUMN(Vx, vx, float);                         //! conversion point (cm)
+DECLARE_SOA_COLUMN(Vy, vy, float);                         //!
+DECLARE_SOA_COLUMN(Vz, vz, float);                         //!
+DECLARE_SOA_COLUMN(MGamma, mGamma, float);                 //! e+e- invariant mass at the conversion point (GeV/c2)
+DECLARE_SOA_COLUMN(DCAxyToPV, dcaXYtopv, float);           //! photon DCAxy to PV (cm)
+DECLARE_SOA_COLUMN(DCAzToPV, dcaZtopv, float);             //! photon DCAz to PV (cm)
+DECLARE_SOA_COLUMN(CosPA, cospa, float);                   //! 3D cosine of pointing angle
+DECLARE_SOA_COLUMN(CosPAXY, cospaXY, float);               //! xy cosine of pointing angle
+DECLARE_SOA_COLUMN(PCA, pca, float);                       //! leg distance at the conversion point (cm)
+DECLARE_SOA_COLUMN(Alpha, alpha, float);                   //! Armenteros alpha
+DECLARE_SOA_COLUMN(QtArm, qtarm, float);                   //! Armenteros qT (GeV/c)
+DECLARE_SOA_COLUMN(ChiSquareNDF, chiSquareNDF, float);     //! KF chi2/ndf
+DECLARE_SOA_COLUMN(PhiV, phiv, float);                     //! phi_V of the e+e- pair
+DECLARE_SOA_COLUMN(PsiPair, psipair, float);               //! psi_pair of the e+e- pair
+DECLARE_SOA_COLUMN(PosPx, posPx, float);                   //! e+ momentum at the conversion point
+DECLARE_SOA_COLUMN(PosPy, posPy, float);                   //!
+DECLARE_SOA_COLUMN(PosPz, posPz, float);                   //!
+DECLARE_SOA_COLUMN(NegPx, negPx, float);                   //! e- momentum at the conversion point
+DECLARE_SOA_COLUMN(NegPy, negPy, float);                   //!
+DECLARE_SOA_COLUMN(NegPz, negPz, float);                   //!
+DECLARE_SOA_COLUMN(PosTPCNSigmaEl, posTPCNSigmaEl, float); //!
+DECLARE_SOA_COLUMN(NegTPCNSigmaEl, negTPCNSigmaEl, float); //!
+DECLARE_SOA_COLUMN(PosDetMap, posDetMap, uint8_t);         //! track::DetectorMap of the e+ leg
+DECLARE_SOA_COLUMN(NegDetMap, negDetMap, uint8_t);         //! track::DetectorMap of the e- leg
+DECLARE_SOA_COLUMN(PosTrackId, posTrackId, int);           //! AO2D track index of the e+ leg
+DECLARE_SOA_COLUMN(NegTrackId, negTrackId, int);           //! AO2D track index of the e- leg
+DECLARE_SOA_DYNAMIC_COLUMN(Pt, pt, [](float px, float py) -> float { return std::sqrt(px * px + py * py); });
+DECLARE_SOA_DYNAMIC_COLUMN(P, p, [](float px, float py, float pz) -> float { return std::sqrt(px * px + py * py + pz * pz); });
+DECLARE_SOA_DYNAMIC_COLUMN(Eta, eta, [](float px, float py, float pz) -> float { return std::asinh(pz / std::sqrt(px * px + py * py)); });
+DECLARE_SOA_DYNAMIC_COLUMN(Phi, phi, [](float px, float py) -> float {
+  float phi = std::atan2(py, px);
+  return phi < 0.f ? phi + o2::constants::math::TwoPI : phi;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(V0Radius, v0radius, [](float vx, float vy) -> float { return std::sqrt(vx * vx + vy * vy); });
+} // namespace reducedphoton
+
+DECLARE_SOA_TABLE(ReducedPhotons, "AOD", "REDUCEDPHOTON", //! PCM photons, indexed to ReducedEvents
+                  o2::soa::Index<>, reducedphoton::ReducedEventId,
+                  reducedphoton::Px, reducedphoton::Py, reducedphoton::Pz,
+                  reducedphoton::Vx, reducedphoton::Vy, reducedphoton::Vz,
+                  reducedphoton::MGamma, reducedphoton::DCAxyToPV, reducedphoton::DCAzToPV,
+                  reducedphoton::CosPA, reducedphoton::CosPAXY, reducedphoton::PCA,
+                  reducedphoton::Alpha, reducedphoton::QtArm, reducedphoton::ChiSquareNDF,
+                  reducedphoton::PhiV, reducedphoton::PsiPair,
+                  reducedphoton::Pt<reducedphoton::Px, reducedphoton::Py>,
+                  reducedphoton::P<reducedphoton::Px, reducedphoton::Py, reducedphoton::Pz>,
+                  reducedphoton::Eta<reducedphoton::Px, reducedphoton::Py, reducedphoton::Pz>,
+                  reducedphoton::Phi<reducedphoton::Px, reducedphoton::Py>,
+                  reducedphoton::V0Radius<reducedphoton::Vx, reducedphoton::Vy>);
+using ReducedPhoton = ReducedPhotons::iterator;
+
+DECLARE_SOA_TABLE(ReducedPhotonLegs, "AOD", "REDPHOTONLEG", //! leg information, joinable with ReducedPhotons
+                  reducedphoton::PosPx, reducedphoton::PosPy, reducedphoton::PosPz,
+                  reducedphoton::NegPx, reducedphoton::NegPy, reducedphoton::NegPz,
+                  reducedphoton::PosTPCNSigmaEl, reducedphoton::NegTPCNSigmaEl,
+                  reducedphoton::PosDetMap, reducedphoton::NegDetMap,
+                  reducedphoton::PosTrackId, reducedphoton::NegTrackId);
+using ReducedPhotonLeg = ReducedPhotonLegs::iterator;
 } // namespace o2::aod
 
 #endif // PWGDQ_DATAMODEL_REDUCEDINFOTABLES_H_
