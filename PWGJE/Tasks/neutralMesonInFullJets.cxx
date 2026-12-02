@@ -14,7 +14,6 @@
 /// \author Jan Scharf <jan.scharf@cern.ch>
 
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
-#include "PWGJE/DataModel/EMCALClusters.h"
 #include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
 
@@ -155,7 +154,7 @@ struct NeutralMesonInFullJets {
   // Cluster or EMCAL Configurables
 
   // Meson analysis Configurable
-  Configurable<float> minOpenAngleCut{"minOpenAngleCut", 0.0202, "apply min opening angle cut"};
+  // Configurable<float> minOpenAngleCut{"minOpenAngleCut", 0.0202, "apply min opening angle cut"};
   Configurable<int> mesonReconstructionScheme{"mesonReconstructionScheme", 0, "Meson reconstruction scheme: 0 = Jet clusters, 1 = All collision clusters"};
   Configurable<float> maxMesonJetDeltaR{"maxMesonJetDeltaR", 0.4f, "Maximum delta R for meson-jet association"};
   Configurable<int> mCneutralmesonParticleId{"mCneutralmesonParticleId", 111, "PDG code of the neutral meson that is measured, default is pi0 (111)"};
@@ -227,36 +226,36 @@ struct NeutralMesonInFullJets {
     registry.add("h_mc_meson_mass_JetClusters", "MC Mesons JetClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_mc_meson_mass_pt_JetClusters", "MC Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_mc_meson_mass_pt_jetPt_JetClusters", "MC Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_mc_meson_z_JetClusters", "MC Mesons JetClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_mc_meson_z_JetClusters", "MC Mesons JetClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
     registry.add("h_mc_meson_mass_JetClusters_true", "MC true Mesons JetClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_mc_meson_mass_pt_JetClusters_true", "MC true Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_mc_meson_mass_pt_jetPt_JetClusters_true", "MC true Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_mc_meson_z_JetClusters_true", "MC true Mesons JetClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_mc_meson_z_JetClusters_true", "MC true Mesons JetClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
     registry.add("h_mc_meson_mass_JetClusters_background", "MC background Mesons JetClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_mc_meson_mass_pt_JetClusters_background", "MC background Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_mc_meson_mass_pt_jetPt_JetClusters_background", "MC background Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_mc_meson_z_JetClusters_background", "MC background Mesons JetClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_mc_meson_z_JetClusters_background", "MC background Mesons JetClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
     registry.add("h_mc_meson_mass_AllClusters", "MC Mesons AllClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_mc_meson_mass_pt_AllClusters", "MC Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_mc_meson_mass_pt_jetPt_AllClusters", "MC Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_mc_meson_z_AllClusters", "MC Mesons AllClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_mc_meson_z_AllClusters", "MC Mesons AllClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
     registry.add("h_mc_meson_mass_AllClusters_true", "MC true Mesons AllClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_mc_meson_mass_pt_AllClusters_true", "MC true Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_mc_meson_mass_pt_jetPt_AllClusters_true", "MC true Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_mc_meson_z_AllClusters_true", "MC true Mesons AllClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_mc_meson_z_AllClusters_true", "MC true Mesons AllClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
     registry.add("h_mc_meson_mass_AllClusters_background", "MC background Mesons AllClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_mc_meson_mass_pt_AllClusters_background", "MC background Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_mc_meson_mass_pt_jetPt_AllClusters_background", "MC background Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_mc_meson_z_AllClusters_background", "MC background Mesons AllClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_mc_meson_z_AllClusters_background", "MC background Mesons AllClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
 
     registry.add("h_data_meson_mass_JetClusters", "Data Mesons JetClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_data_meson_mass_pt_JetClusters", "Data Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_data_meson_mass_pt_jetPt_JetClusters", "Data Mesons JetClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_data_meson_z_JetClusters", "Data Mesons JetClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_data_meson_z_JetClusters", "Data Mesons JetClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
     registry.add("h_data_meson_mass_AllClusters", "Data Mesons AllClusters; #m_{ClCl, meson}; entries", {HistType::kTH1F, {{300, 0.0, 3.0}}});
     registry.add("h_data_meson_mass_pt_AllClusters", "Data Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; entries", {HistType::kTH2F, {{300, 0.0, 3.0}, {300, 0.0, 300.}}});
     registry.add("h_data_meson_mass_pt_jetPt_AllClusters", "Data Mesons AllClusters; #m_{ClCl, meson}; #p_{T, meson}; #p_{T, Jet};  entries", {HistType::kTH3F, {{300, 0.0, 3.0}, {300, 0.0, 300.}, {300, 0.0, 300.}}});
-    registry.add("h_data_meson_z_AllClusters", "Data Mesons AllClusters; #z_{T, meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
+    registry.add("h_data_meson_z_AllClusters", "Data Mesons AllClusters; #z_{meson}; entries", {HistType::kTH1F, {{120, 0.0, 1.0}}});
   }
 
   // TABLES
@@ -276,7 +275,8 @@ struct NeutralMesonInFullJets {
 
   PresliceOptional<JetTableMCPMatchedJoined> jetMCPPerMcCollision = aod::jet::mcCollisionId;                      // used in MC matching
   PresliceUnsortedOptional<aod::JetCollisionsMCD> collisionsPerMCPCollision = aod::jmccollisionlb::mcCollisionId; // ensure a for a MCP collision a matched MCD collision is accepted
-  PresliceOptional<aod::EMCALClusters> clusterPerCollision = aod::emcalcluster::collisionId;                      // EMCAL cluster per collision
+  PresliceOptional<aod::JClusters> clusterPerCollision = aod::jcluster::collisionId;                              // cluster per collision
+  PresliceOptional<aod::JetClustersMCD> clusterPerCollisionMC = aod::jcluster::collisionId;                       // cluster per collision
 
   // HELPER FUNCTIONS
   // fill jet pt, eta and phi histograms for DataType Data, MCP and MCD
@@ -762,9 +762,9 @@ struct NeutralMesonInFullJets {
         if (meson.pMeson.P() <= 0.f) {
           continue;
         }
-        if (meson.getOpeningAngle() >= minOpenAngleCut) {
-          continue;
-        }
+        // if (meson.getOpeningAngle() >= minOpenAngleCut) {
+        //  continue;
+        //}
         mesons.push_back(meson);
       }
     }
@@ -805,9 +805,9 @@ struct NeutralMesonInFullJets {
     return std::make_pair(closestJet, foundJet);
   }
 
-  template <typename McParticle>
+  template <typename McParticle, typename MCParticleTable>
   void findMesonAncestors(McParticle const& particle,
-                          aod::McParticles const& mcParticles,
+                          MCParticleTable const& mcParticles,
                           std::vector<int>& MesonAncestors,
                           std::unordered_set<int>& visited)
   {
@@ -833,11 +833,10 @@ struct NeutralMesonInFullJets {
     return Photon(cluster.eta(), cluster.phi(), cluster.energy(), cluster.globalIndex());
   }
 
-  template <DataType T, typename Cluster>
+  template <DataType T, typename Cluster, typename MCParticleTable>
   Photon reconstructPhoton(
     Cluster const& cluster,
-    aod::EMCALMCClusters const& mcClusterLabels,
-    aod::McParticles const& mcParticles,
+    MCParticleTable const& mcParticles,
     std::unordered_map<int, std::vector<int>>& photonAncestors)
   {
     static_assert(T == DataType::MCD);
@@ -847,22 +846,19 @@ struct NeutralMesonInFullJets {
       cluster.phi(),
       cluster.energy(),
       cluster.globalIndex());
-    auto mcCluster = mcClusterLabels.iteratorAt(cluster.globalIndex());
-    auto const& particleIds = mcCluster.mcParticleIds();
-    auto const& amplitudes = mcCluster.amplitudeA();
+
+    auto const& particleIds = cluster.mcParticles();
+    auto const& amplitudes = cluster.amplitudeA();
     if (particleIds.empty() || amplitudes.empty() || particleIds.size() != amplitudes.size()) {
       return photon;
     }
     auto leadingIt = std::max_element(amplitudes.begin(), amplitudes.end());
     auto leadingIndex = std::distance(amplitudes.begin(), leadingIt);
-    const int leadingParticleId = particleIds[leadingIndex];
-    if (leadingParticleId < 0) {
-      return photon;
-    }
-    auto particle = mcParticles.iteratorAt(leadingParticleId);
+    auto particle = particleIds[leadingIndex];
+
     std::vector<int> ancestors;
     std::unordered_set<int> visited;
-    visited.insert(leadingParticleId);
+    visited.insert(particle.globalIndex());
     findMesonAncestors(particle, mcParticles, ancestors, visited);
     photonAncestors.emplace(photon.id, std::move(ancestors));
     return photon;
@@ -1007,8 +1003,7 @@ struct NeutralMesonInFullJets {
   void processDataMesonsInFullJets(
     soa::Filtered<EMCCollisionsData>::iterator const& collision,
     soa::Filtered<JetTableDataWithConstituents> const& jets,
-    aod::EMCALClusters const& clusters,
-    aod::JetClusters const&)
+    aod::JClusters const& clusters)
   {
     if (!eventSelection<DataType::Data>(collision, jets)) {
       return;
@@ -1017,7 +1012,10 @@ struct NeutralMesonInFullJets {
     switch (static_cast<MesonReconstructionScheme>(mesonReconstructionScheme.value)) {
       case MesonReconstructionScheme::JetClusters: {
         for (const auto& jet : jets) {
-          auto photons = reconstructPhotonsFromJetClusters<DataType::Data, aod::JetClusters>(jet);
+          if (!isJetInAcceptance(jet)) {
+            continue;
+          }
+          auto photons = reconstructPhotonsFromJetClusters<DataType::Data, aod::JClusters>(jet);
           auto mesons = reconstructMesons(photons);
           for (const auto& meson : mesons) {
             fillMesonsInJet<DataType::Data, MesonReconstructionScheme::JetClusters>(meson, jet);
@@ -1047,10 +1045,8 @@ struct NeutralMesonInFullJets {
   void processMCMesonsInFullJets(
     EMCCollisionsMCD::iterator const& collision,
     soa::Filtered<JetTableMCDWithConstituents> const& jets,
-    aod::EMCALClusters const& clusters,
-    aod::JetClustersMCD const&,
-    aod::EMCALMCClusters const& mcClusterLabels,
-    aod::McParticles const& mcParticles)
+    aod::JetClustersMCD const& clusters,
+    aod::JMcParticles const& mcParticles)
   {
     const float weight = collision.weight();
     const float pTHat = 10. / (std::pow(weight, 1.0 / pTHatExponent));
@@ -1069,7 +1065,7 @@ struct NeutralMesonInFullJets {
           if (!isJetInAcceptance(jet)) {
             continue;
           }
-          auto photons = reconstructPhotonsFromJetClusters<DataType::MCD, aod::JetClustersMCD>(jet, mcClusterLabels, mcParticles, photonAncestors);
+          auto photons = reconstructPhotonsFromJetClusters<DataType::MCD, aod::JetClustersMCD>(jet, mcParticles, photonAncestors);
           auto mesons = reconstructMesons(photons);
           for (const auto& meson : mesons) {
             fillMesonsInJet<DataType::MCD, MesonReconstructionScheme::JetClusters>(meson, jet, photonAncestors, weight);
@@ -1080,8 +1076,8 @@ struct NeutralMesonInFullJets {
 
       case MesonReconstructionScheme::AllClusters: {
 
-        auto clustersPerCollision = clusters.sliceBy(clusterPerCollision, collision.globalIndex());
-        auto photons = reconstructPhotonsFromAllClusters<DataType::MCD>(clustersPerCollision, mcClusterLabels, mcParticles, photonAncestors);
+        auto clustersPerCollision = clusters.sliceBy(clusterPerCollisionMC, collision.globalIndex());
+        auto photons = reconstructPhotonsFromAllClusters<DataType::MCD>(clustersPerCollision, mcParticles, photonAncestors);
         auto mesons = reconstructMesons(photons);
         for (const auto& meson : mesons) {
           auto [associatedJet, foundJet] = findClosestJet(meson, jets);
