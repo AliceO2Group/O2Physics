@@ -65,6 +65,7 @@
 #include <ReconstructionDataFormats/HelixHelper.h>
 #include <ReconstructionDataFormats/PID.h>
 #include <ReconstructionDataFormats/Track.h>
+#include <ReconstructionDataFormats/TrackParametrization.h>
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
@@ -1006,7 +1007,7 @@ struct PhotonConversionBuilder {
     auto u = std::bit_cast<uint32_t>(x);
     u += (1u << (drop - 1));
     u &= ~((1u << drop) - 1u);
-    const float y = std::bit_cast<float>(u);
+    const auto y = std::bit_cast<float>(u);
     return std::isfinite(y) ? y : x;
   }
   std::array<float, o2::track::kCovMatSize> roundCov(std::array<float, o2::track::kCovMatSize> cov) const
