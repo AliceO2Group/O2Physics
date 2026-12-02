@@ -1136,16 +1136,50 @@ DECLARE_SOA_DYNAMIC_COLUMN(TofDeltaT, tofDeltaT,             //! (t_TOF - t_even
                            });
 
 // columns for sigma plus reconstructed with a PCM photon
-DECLARE_SOA_COLUMN(MlScore, mlScore, float);                               //! BDT score of the candidate
-DECLARE_SOA_COLUMN(FlightDirTilt, flightDirTilt, float);                   //! Tilt of the flight direction needed for a real solution of the missing photon
-DECLARE_SOA_COLUMN(DauDcaXY, dauDcaXY, float);                             //! DCAxy of the charged daughter to the primary vertex
-DECLARE_SOA_COLUMN(DauDcaZ, dauDcaZ, float);                               //! DCAz of the charged daughter to the primary vertex
-DECLARE_SOA_COLUMN(PhotonDcaXYToPV, photonDcaXYToPV, float);               //! Transverse DCA of the photon flight line to the primary vertex
-DECLARE_SOA_COLUMN(PhotonDcaZToPV, photonDcaZToPV, float);                 //! Longitudinal DCA of the photon flight line to the primary vertex
-DECLARE_SOA_COLUMN(PhotonCosPAToPV, photonCosPAToPV, float);               //! Cosine of the photon pointing angle to the primary vertex
-DECLARE_SOA_COLUMN(PhotonConvRadius, photonConvRadius, float);             //! Conversion radius of the photon
-DECLARE_SOA_COLUMN(AntiSigmaPointingAngle, antiSigmaPointingAngle, float); //! Angle between the unbent proton momentum and the flight direction
-DECLARE_SOA_COLUMN(DcaDauPhoton, dcaDauPhoton, float);                     //! DCA between charged daughter and photon at the decay vertex
+DECLARE_SOA_COLUMN(MlScore, mlScore, float); //! BDT score of the candidate
+// BDT inputs of the sigmaplusbuilder (sigmaPt and flightDistance follow from the momenta and the decay vertex below)
+DECLARE_SOA_COLUMN(FlightDirTilt, flightDirTilt, float);                   //! Tilt of the flight direction needed for a real solution of the missing photon (rad)
+DECLARE_SOA_COLUMN(DauDcaXY, dauDcaXY, float);                             //! DCAxy of the charged daughter to the primary vertex (cm)
+DECLARE_SOA_COLUMN(DauDcaZ, dauDcaZ, float);                               //! DCAz of the charged daughter to the primary vertex (cm)
+DECLARE_SOA_COLUMN(DauItsNCls, dauItsNCls, uint8_t);                       //! Number of ITS clusters of the charged daughter
+DECLARE_SOA_COLUMN(DauItsChi2NCl, dauItsChi2NCl, float);                   //! ITS chi2 per cluster of the charged daughter
+DECLARE_SOA_COLUMN(KfDevDauPhoton, kfDevDauPhoton, float);                 //! Charged daughter-photon distance in units of its uncertainty (KFParticle)
+DECLARE_SOA_COLUMN(KfDcaDauPhoton, kfDcaDauPhoton, float);                 //! Charged daughter-photon distance (KFParticle, cm)
+DECLARE_SOA_COLUMN(KfSigmaXYDecVtx, kfSigmaXYDecVtx, float);               //! Transverse uncertainty of the KFParticle decay vertex (cm)
+DECLARE_SOA_COLUMN(KfSigmaZDecVtx, kfSigmaZDecVtx, float);                 //! Longitudinal uncertainty of the KFParticle decay vertex (cm)
+DECLARE_SOA_COLUMN(PhotonDcaZToPV, photonDcaZToPV, float);                 //! Longitudinal DCA of the photon flight line to the primary vertex (cm)
+DECLARE_SOA_COLUMN(PhotonDcaToPV, photonDcaToPV, float);                   //! 3D DCA of the photon flight line to the primary vertex (cm)
+DECLARE_SOA_COLUMN(PhotonLegMinDcaXY, photonLegMinDcaXY, float);           //! Smaller |DCAxy| of the two photon legs (cm)
+DECLARE_SOA_COLUMN(PhotonLegMinDcaZ, photonLegMinDcaZ, float);             //! Smaller |DCAz| of the two photon legs (cm)
+DECLARE_SOA_COLUMN(PhotonMinItsNCls, photonMinItsNCls, uint8_t);           //! Smaller number of ITS clusters of the two photon legs
+DECLARE_SOA_COLUMN(AntiSigmaPointingAngle, antiSigmaPointingAngle, float); //! Angle between the unbent proton momentum and the flight direction (rad)
+// momentum and mass resolution studies
+DECLARE_SOA_COLUMN(PxDau, pxDau, float);                           //! Px of the charged daughter at the decay vertex (GeV/c)
+DECLARE_SOA_COLUMN(PyDau, pyDau, float);                           //! Py of the charged daughter at the decay vertex (GeV/c)
+DECLARE_SOA_COLUMN(PzDau, pzDau, float);                           //! Pz of the charged daughter at the decay vertex (GeV/c)
+DECLARE_SOA_COLUMN(PxPhoton, pxPhoton, float);                     //! Px of the measured (PCM) photon (GeV/c)
+DECLARE_SOA_COLUMN(PyPhoton, pyPhoton, float);                     //! Py of the measured (PCM) photon (GeV/c)
+DECLARE_SOA_COLUMN(PzPhoton, pzPhoton, float);                     //! Pz of the measured (PCM) photon (GeV/c)
+DECLARE_SOA_COLUMN(PxMissPhoton, pxMissPhoton, float);             //! Px of the reconstructed (missing) photon (GeV/c)
+DECLARE_SOA_COLUMN(PyMissPhoton, pyMissPhoton, float);             //! Py of the reconstructed (missing) photon (GeV/c)
+DECLARE_SOA_COLUMN(PzMissPhoton, pzMissPhoton, float);             //! Pz of the reconstructed (missing) photon (GeV/c)
+DECLARE_SOA_COLUMN(PvX, pvX, float);                               //! Primary vertex used by the builder (x direction, cm)
+DECLARE_SOA_COLUMN(PvY, pvY, float);                               //! Primary vertex used by the builder (y direction, cm)
+DECLARE_SOA_COLUMN(PhotonConvX, photonConvX, float);               //! Photon conversion point (x direction, relative to PV, cm)
+DECLARE_SOA_COLUMN(PhotonConvY, photonConvY, float);               //! Photon conversion point (y direction, relative to PV, cm)
+DECLARE_SOA_COLUMN(PhotonConvZ, photonConvZ, float);               //! Photon conversion point (z direction, relative to PV, cm)
+DECLARE_SOA_COLUMN(FlightDirTheta, flightDirTheta, float);         //! Polar angle of the used flight direction (rad)
+DECLARE_SOA_COLUMN(FlightDirPhi, flightDirPhi, float);             //! Azimuth of the used flight direction (rad)
+DECLARE_SOA_COLUMN(FlightDirCorrAngle, flightDirCorrAngle, float); //! Angle between the corrected and the used flight direction (rad)
+DECLARE_SOA_COLUMN(MassCorr, massCorr, float);                     //! Mass with the corrected flight direction (GeV/c^2, -999 if not computed)
+DECLARE_SOA_DYNAMIC_COLUMN(PtUncorr, ptUncorr,                     //! pT from the daughter momenta (uncorrected; BDT input sigmaPt)
+                           [](float pxDau, float pyDau, float pxPhoton, float pyPhoton, float pxMissPhoton, float pyMissPhoton) -> float {
+                             return std::hypot(pxDau + pxPhoton + pxMissPhoton, pyDau + pyPhoton + pyMissPhoton);
+                           });
+DECLARE_SOA_DYNAMIC_COLUMN(FlightDistance, flightDistance, //! 3D distance from the PV to the decay vertex (BDT input flightDistance, cm)
+                           [](float decayVtxX, float decayVtxY, float decayVtxZ) -> float {
+                             return std::sqrt(decayVtxX * decayVtxX + decayVtxY * decayVtxY + decayVtxZ * decayVtxZ);
+                           });
 
 // id column for charged daughter track
 DECLARE_SOA_INDEX_COLUMN_FULL(ChaDau, chaDau, int32_t, FTracks, "_ChaDau"); //!
@@ -1393,6 +1427,7 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusPcmMlScores_001, "FSIGMAPCMML", 1,
 using FSigmaPlusPcmMlScores = FSigmaPlusPcmMlScores_001;
 using StoredFSigmaPlusPcmMlScores = StoredFSigmaPlusPcmMlScores_001;
 
+// BDT inputs of the sigmaplusbuilder and the variables for momentum and mass resolution studies
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusPcmExtras_001, "FSIGMAPCMEXTRA", 1,
                                    femtokinks::FlightDirTilt,
                                    femtokinks::DcaMothToPV,
@@ -1400,13 +1435,41 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusPcmExtras_001, "FSIGMAPCMEXTRA", 1,
                                    femtokinks::DauDcaZ,
                                    femtokinks::DauTpcNSigmaPr,
                                    femtokinks::DauTofNSigmaPr,
-                                   femtokinks::PhotonDcaXYToPV,
+                                   femtokinks::DauItsNCls,
+                                   femtokinks::DauItsChi2NCl,
+                                   femtokinks::KfDevDauPhoton,
+                                   femtokinks::KfDcaDauPhoton,
+                                   femtokinks::KfSigmaXYDecVtx,
+                                   femtokinks::KfSigmaZDecVtx,
                                    femtokinks::PhotonDcaZToPV,
-                                   femtokinks::PhotonCosPAToPV,
-                                   femtokinks::PhotonConvRadius,
+                                   femtokinks::PhotonDcaToPV,
+                                   femtokinks::PhotonLegMinDcaXY,
+                                   femtokinks::PhotonLegMinDcaZ,
+                                   femtokinks::PhotonMinItsNCls,
                                    femtokinks::AntiSigmaPointingAngle,
-                                   femtokinks::DcaDauPhoton,
-                                   femtokinks::TransRadius);
+                                   femtokinks::PxDau,
+                                   femtokinks::PyDau,
+                                   femtokinks::PzDau,
+                                   femtokinks::PxPhoton,
+                                   femtokinks::PyPhoton,
+                                   femtokinks::PzPhoton,
+                                   femtokinks::PxMissPhoton,
+                                   femtokinks::PyMissPhoton,
+                                   femtokinks::PzMissPhoton,
+                                   femtokinks::DecayVtxX,
+                                   femtokinks::DecayVtxY,
+                                   femtokinks::DecayVtxZ,
+                                   femtokinks::PvX,
+                                   femtokinks::PvY,
+                                   femtokinks::PhotonConvX,
+                                   femtokinks::PhotonConvY,
+                                   femtokinks::PhotonConvZ,
+                                   femtokinks::FlightDirTheta,
+                                   femtokinks::FlightDirPhi,
+                                   femtokinks::FlightDirCorrAngle,
+                                   femtokinks::MassCorr,
+                                   femtokinks::PtUncorr<femtokinks::PxDau, femtokinks::PyDau, femtokinks::PxPhoton, femtokinks::PyPhoton, femtokinks::PxMissPhoton, femtokinks::PyMissPhoton>,
+                                   femtokinks::FlightDistance<femtokinks::DecayVtxX, femtokinks::DecayVtxY, femtokinks::DecayVtxZ>);
 using FSigmaPlusPcmExtras = FSigmaPlusPcmExtras_001;
 using StoredFSigmaPlusPcmExtras = StoredFSigmaPlusPcmExtras_001;
 

@@ -67,6 +67,7 @@ struct ConfKinkFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> massMinSigmaPlusPcm{"massMinSigmaPlusPcm", 1.1f, "Minimum mass for SigmaPlus (PCM) hypothesis"};
   o2::framework::Configurable<float> massMaxSigmaPlusPcm{"massMaxSigmaPlusPcm", 1.3f, "Maximum mass for SigmaPlus (PCM) hypothesis"};
   o2::framework::Configurable<float> mlScoreMinSigmaPlusPcm{"mlScoreMinSigmaPlusPcm", -1.f, "Minimum BDT score for SigmaPlus (PCM) (-1: no cut)"};
+  o2::framework::Configurable<bool> sigmaPlusPcmMomCorr{"sigmaPlusPcmMomCorr", true, "PCM SigmaPlus: pT, eta, phi from the corrected momentum of the sigmaplusbuilder (PxSigmaPlusCorr...) where available; the mass stays the one with only the pi0 constraint"};
 };
 
 // selections bits for all kinks
@@ -113,9 +114,6 @@ struct ConfSigmaPlusPcmBits : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("SigmaPlusPcmBits");
   o2::framework::Configurable<bool> passThrough{"passThrough", false, "If true, all SigmaPlusPcm are passed through. Bits for all selections are stored."};
   o2::framework::Configurable<std::vector<float>> flightDirTiltMax{"flightDirTiltMax", {0.05f, 0.02f, 0.01f, 0.001f}, "Maximum tilt of the flight direction (rad); the builder tilts in 5 mrad steps, 0.001: measured direction, no tilt"};
-  o2::framework::Configurable<std::vector<float>> mothDcaPvMax{"mothDcaPvMax", {1.0f}, "Maximum DCA of mother from primary vertex (cm)"};
-  o2::framework::Configurable<std::vector<float>> chaDauDcaZMax{"chaDauDcaZMax", {10.f, 0.3f}, "Maximum |DCAz| of charged daughter from primary vertex (cm)"};
-  o2::framework::Configurable<std::vector<float>> photonDcaZMax{"photonDcaZMax", {2.0f}, "Maximum |DCAz| of the photon from primary vertex (cm)"};
   o2::framework::Configurable<std::vector<float>> chaDauTpcProton{"chaDauTpcProton", {3.f}, "Maximum |nsigma_Proton| TPC for charged daughter tracks"};
   o2::framework::Configurable<std::vector<float>> chaDauTofProton{"chaDauTofProton", {}, "Maximum |nsigma_Proton| TOF for charged daughter tracks"};
   o2::framework::Configurable<bool> requireTof{"requireTof", false, "If true, TOF PID is a minimal selection. If false, TOF PID is optional"};
@@ -200,8 +198,6 @@ enum KinkSeles {
   kPtOriginalMax,
 
   kFlightDirTiltMax,
-  kChaDauDcaZMax,
-  kPhotonDcaZMax,
 
   kKinkSelsMax
 };
@@ -227,9 +223,7 @@ const std::unordered_map<KinkSeles, std::string> kinkSelectionNames = {
   {kCosPointingAngleMin, "cosPointingAngleMin"},
   {kPtOriginalMin, "ptOriginalMin"},
   {kPtOriginalMax, "ptOriginalMax"},
-  {kFlightDirTiltMax, "flightDirTiltMax"},
-  {kChaDauDcaZMax, "chaDauDcaZMax"},
-  {kPhotonDcaZMax, "photonDcaZMax"}};
+  {kFlightDirTiltMax, "flightDirTiltMax"}};
 
 /// enum for all kink pre-filters (evaluated in checkFilters, before the selection bitmask)
 enum KinkFilters {
@@ -243,6 +237,7 @@ enum KinkFilters {
   kMassMax,
   kPhiAtPv,
   kMlScoreMin,
+  kMomCorr,
   kKinkFiltersMax
 };
 
@@ -259,7 +254,8 @@ const std::unordered_map<KinkFilters, std::string> kinkFilterNames = {
   {kMassMin, "massMin"},
   {kMassMax, "massMax"},
   {kPhiAtPv, "kinkPhiAtPv"},
-  {kMlScoreMin, "mlScoreMin"}};
+  {kMlScoreMin, "mlScoreMin"},
+  {kMomCorr, "sigmaPlusPcmMomCorr"}};
 
 /// \class KinkCuts
 /// \brief Cut class to contain and execute all cuts applied to kinks
@@ -972,12 +968,10 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
     mMassLowerLimit = filter.massMinSigmaPlusPcm.value;
     mMassUpperLimit = filter.massMaxSigmaPlusPcm.value;
     mMlScoreMin = filter.mlScoreMinSigmaPlusPcm.value;
+    mUseMomCorr = filter.sigmaPlusPcmMomCorr.value;
     mKeepTracksWithoutTof = config.keepTracksWithoutTof.value;
 
     this->addSelection(kFlightDirTiltMax, kinkSelectionNames.at(kFlightDirTiltMax), config.flightDirTiltMax.value, limits::kUpperLimit, true, true, false);
-    this->addSelection(kMothDcaPvMax, kinkSelectionNames.at(kMothDcaPvMax), config.mothDcaPvMax.value, limits::kUpperLimit, true, true, false);
-    this->addSelection(kChaDauDcaZMax, kinkSelectionNames.at(kChaDauDcaZMax), config.chaDauDcaZMax.value, limits::kAbsUpperLimit, true, true, false);
-    this->addSelection(kPhotonDcaZMax, kinkSelectionNames.at(kPhotonDcaZMax), config.photonDcaZMax.value, limits::kAbsUpperLimit, true, true, false);
     this->addSelection(kChaDaughTpcProton, kinkSelectionNames.at(kChaDaughTpcProton), config.chaDauTpcProton.value, limits::kAbsUpperLimit, true, true, false);
     this->addSelection(kChaDaughTofProton, kinkSelectionNames.at(kChaDaughTofProton), config.chaDauTofProton.value, limits::kAbsUpperLimit, true, config.requireTof.value, false);
     this->addComments(kChaDaughTofProton, "requireTof = " + std::to_string(config.requireTof.value) + "; keepTracksWithoutTof = " + std::to_string(mKeepTracksWithoutTof));
@@ -996,6 +990,7 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
         {kinkFilterNames.at(kMassMax), mMassUpperLimit},
         {kinkFilterNames.at(kPhiAtPv), static_cast<float>(mPhiAtPv)},
         {kinkFilterNames.at(kMlScoreMin), mMlScoreMin},
+        {kinkFilterNames.at(kMomCorr), static_cast<float>(mUseMomCorr)},
       });
   };
 
@@ -1003,6 +998,10 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
   void computeKinematics(T1 const& sigmaPlusPcmCand, T2 const& col)
   {
     std::array<float, 3> momMother = {sigmaPlusPcmCand.pxSigmaPlus(), sigmaPlusPcmCand.pySigmaPlus(), sigmaPlusPcmCand.pzSigmaPlus()};
+    constexpr float NoCorrection = -900.f; // -999 in the builder if the correction was not computed
+    if (mUseMomCorr && sigmaPlusPcmCand.pxSigmaPlusCorr() > NoCorrection) {
+      momMother = {sigmaPlusPcmCand.pxSigmaPlusCorr(), sigmaPlusPcmCand.pySigmaPlusCorr(), sigmaPlusPcmCand.pzSigmaPlusCorr()};
+    }
     mPt = RecoDecay::pt(momMother);
     mEta = RecoDecay::eta(momMother);
     mPhi = RecoDecay::phi(momMother);
@@ -1044,6 +1043,7 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
     pass &= p;
 
     this->template fillFilter<FilterHistName>(kPhiAtPv, mPhiAtPv);
+    this->template fillFilter<FilterHistName>(kMomCorr, mUseMomCorr);
 
     p = mMass > mMassLowerLimit;
     this->template fillFilter<FilterHistName>(kMassMin, p);
@@ -1067,9 +1067,6 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
   {
     this->reset();
     this->evaluateObservable(kFlightDirTiltMax, sigmaPlusPcmCand.flightDirTilt());
-    this->evaluateObservable(kMothDcaPvMax, sigmaPlusPcmCand.candDcaToPV());
-    this->evaluateObservable(kChaDauDcaZMax, sigmaPlusPcmCand.protonDcaZ());
-    this->evaluateObservable(kPhotonDcaZMax, sigmaPlusPcmCand.photonDcaZToPV());
 
     auto chaDaughter = sigmaPlusPcmCand.template protonTrack_as<T2>();
     this->evaluateObservable(kChaDaughTpcProton, chaDaughter.tpcNSigmaPr());
@@ -1100,6 +1097,7 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
   float mEtaMax = 1.f;
   float mPhiMin = 0.f;
   bool mPhiAtPv = true;
+  bool mUseMomCorr = true;
   float mPhiMax = o2::constants::math::TwoPI;
 
   // mother kinematic
@@ -1242,13 +1240,39 @@ class SigmaPlusPcmBuilder
         sigmaPlusPcm.protonDcaZ(),
         sigmaPlusPcm.nSigmaTPCProton(),
         sigmaPlusPcm.nSigmaTOFProton(),
-        sigmaPlusPcm.photonDcaXYToPV(),
+        sigmaPlusPcm.protonItsNCls(),
+        sigmaPlusPcm.protonItsChi2NCl(),
+        sigmaPlusPcm.kfDevProtonGamma(),
+        sigmaPlusPcm.kfDcaProtonGamma(),
+        sigmaPlusPcm.kfSigmaXYDecVtx(),
+        sigmaPlusPcm.kfSigmaZDecVtx(),
         sigmaPlusPcm.photonDcaZToPV(),
-        sigmaPlusPcm.photonCosPAToPV(),
-        sigmaPlusPcm.photonConvRadius(),
+        sigmaPlusPcm.photonDcaToPV(),
+        std::min(std::abs(sigmaPlusPcm.photonPosDcaXY()), std::abs(sigmaPlusPcm.photonNegDcaXY())),
+        std::min(std::abs(sigmaPlusPcm.photonPosDcaZ()), std::abs(sigmaPlusPcm.photonNegDcaZ())),
+        std::min(sigmaPlusPcm.photonPosItsNCls(), sigmaPlusPcm.photonNegItsNCls()),
         sigmaPlusPcm.antiSigmaPointingAngle(),
-        sigmaPlusPcm.dcaProtonGamma(),
-        sigmaPlusPcm.radius());
+        sigmaPlusPcm.pxProton(),
+        sigmaPlusPcm.pyProton(),
+        sigmaPlusPcm.pzProton(),
+        sigmaPlusPcm.pxGamma1(),
+        sigmaPlusPcm.pyGamma1(),
+        sigmaPlusPcm.pzGamma1(),
+        sigmaPlusPcm.pxGamma2(),
+        sigmaPlusPcm.pyGamma2(),
+        sigmaPlusPcm.pzGamma2(),
+        sigmaPlusPcm.xDecVtx() - sigmaPlusPcm.pvX(),
+        sigmaPlusPcm.yDecVtx() - sigmaPlusPcm.pvY(),
+        sigmaPlusPcm.zDecVtx() - sigmaPlusPcm.pvZ(),
+        sigmaPlusPcm.pvX(),
+        sigmaPlusPcm.pvY(),
+        sigmaPlusPcm.photonConvX() - sigmaPlusPcm.pvX(),
+        sigmaPlusPcm.photonConvY() - sigmaPlusPcm.pvY(),
+        sigmaPlusPcm.photonConvZ() - sigmaPlusPcm.pvZ(),
+        sigmaPlusPcm.flightDirTheta(),
+        sigmaPlusPcm.flightDirPhi(),
+        sigmaPlusPcm.flightDirCorrAngle(),
+        sigmaPlusPcm.massSigmaPlusCorr());
     }
   }
 
@@ -1536,20 +1560,46 @@ class KinkBuilderDerivedToDerived
     if constexpr (requires(T1 t) { t.mlScore(); }) {
       newSigmaPlusPcmTable.producedSigmaPlusPcmMlScores(sigmaPlusPcm.mlScore());
     }
-    if constexpr (requires(T1 t) { t.photonConvRadius(); }) {
+    if constexpr (requires(T1 t) { t.pxMissPhoton(); }) {
       newSigmaPlusPcmTable.producedSigmaPlusPcmExtras(sigmaPlusPcm.flightDirTilt(),
                                                       sigmaPlusPcm.dcaMothToPV(),
                                                       sigmaPlusPcm.dauDcaXY(),
                                                       sigmaPlusPcm.dauDcaZ(),
                                                       sigmaPlusPcm.dauTpcNSigmaPr(),
                                                       sigmaPlusPcm.dauTofNSigmaPr(),
-                                                      sigmaPlusPcm.photonDcaXYToPV(),
+                                                      sigmaPlusPcm.dauItsNCls(),
+                                                      sigmaPlusPcm.dauItsChi2NCl(),
+                                                      sigmaPlusPcm.kfDevDauPhoton(),
+                                                      sigmaPlusPcm.kfDcaDauPhoton(),
+                                                      sigmaPlusPcm.kfSigmaXYDecVtx(),
+                                                      sigmaPlusPcm.kfSigmaZDecVtx(),
                                                       sigmaPlusPcm.photonDcaZToPV(),
-                                                      sigmaPlusPcm.photonCosPAToPV(),
-                                                      sigmaPlusPcm.photonConvRadius(),
+                                                      sigmaPlusPcm.photonDcaToPV(),
+                                                      sigmaPlusPcm.photonLegMinDcaXY(),
+                                                      sigmaPlusPcm.photonLegMinDcaZ(),
+                                                      sigmaPlusPcm.photonMinItsNCls(),
                                                       sigmaPlusPcm.antiSigmaPointingAngle(),
-                                                      sigmaPlusPcm.dcaDauPhoton(),
-                                                      sigmaPlusPcm.transRadius());
+                                                      sigmaPlusPcm.pxDau(),
+                                                      sigmaPlusPcm.pyDau(),
+                                                      sigmaPlusPcm.pzDau(),
+                                                      sigmaPlusPcm.pxPhoton(),
+                                                      sigmaPlusPcm.pyPhoton(),
+                                                      sigmaPlusPcm.pzPhoton(),
+                                                      sigmaPlusPcm.pxMissPhoton(),
+                                                      sigmaPlusPcm.pyMissPhoton(),
+                                                      sigmaPlusPcm.pzMissPhoton(),
+                                                      sigmaPlusPcm.decayVtxX(),
+                                                      sigmaPlusPcm.decayVtxY(),
+                                                      sigmaPlusPcm.decayVtxZ(),
+                                                      sigmaPlusPcm.pvX(),
+                                                      sigmaPlusPcm.pvY(),
+                                                      sigmaPlusPcm.photonConvX(),
+                                                      sigmaPlusPcm.photonConvY(),
+                                                      sigmaPlusPcm.photonConvZ(),
+                                                      sigmaPlusPcm.flightDirTheta(),
+                                                      sigmaPlusPcm.flightDirPhi(),
+                                                      sigmaPlusPcm.flightDirCorrAngle(),
+                                                      sigmaPlusPcm.massCorr());
     }
   }
 
