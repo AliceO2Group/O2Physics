@@ -94,6 +94,8 @@ constexpr char PrefixPairCleanerTrackCascadeSe[] = "TrackCascadeCleaner/SE/";
 constexpr char PrefixPairCleanerTrackCascadeMe[] = "TrackCascadeCleaner/ME/";
 constexpr char PrefixPairCleanerMcParticleMcParticleSe[] = "McParticleMcParticleCleaner/SE/";
 constexpr char PrefixPairCleanerMcParticleMcParticleMe[] = "McParticleMcParticleCleaner/ME/";
+constexpr char PrefixPairCleanerTrackTwoTrackTwoPhotonResonanceSe[] = "TrackTwoTrackTwoPhotonResonanceCleaner/SE/";
+constexpr char PrefixPairCleanerTrackTwoTrackTwoPhotonResonanceMe[] = "TrackTwoTrackTwoPhotonResonanceCleaner/ME/";
 
 template <auto& prefix>
 class BasePairCleaner

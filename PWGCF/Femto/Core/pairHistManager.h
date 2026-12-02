@@ -592,6 +592,9 @@ constexpr char PrefixTrackKinkMe[] = "TrackKink/ME/";
 constexpr char PrefixMcParticleMcParticleSe[] = "McParticleMcParticle/SE/";
 constexpr char PrefixMcParticleMcParticleMe[] = "McParticleMcParticle/ME/";
 
+constexpr char PrefixTrackOmegaMesonSe[] = "TrackOmegaMeson/SE/";
+constexpr char PrefixTrackOmegaMesonMe[] = "TrackOmegaMeson/ME/";
+
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view MixingQaDir = "MixingQA/";
 constexpr std::string_view McDir = "MC/";
