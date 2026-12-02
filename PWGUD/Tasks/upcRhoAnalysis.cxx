@@ -293,6 +293,7 @@ struct UpcRhoAnalysis {
       rQC.add("QC/collisions/all/hPosXY", ";vertex #it{x} (cm);vertex #it{y} (cm);counts", kTH2D, {{2000, -0.1, 0.1}, {2000, -0.1, 0.1}});
       rQC.add("QC/collisions/all/hPosZ", ";vertex #it{z} (cm);counts", kTH1D, {{400, -20.0, 20.0}});
       rQC.add("QC/collisions/all/hNumContrib", ";number of PV contributors;counts", kTH1D, {{36, -0.5, 35.5}});
+      rQC.add("QC/collisions/all/hRctFlag", ";RCT flag;counts", kTH1D, {{5, -0.5, 4.5}});
       rQC.add("QC/collisions/all/hZdcCommonEnergy", ";ZNA common energy (TeV);ZNC common energy (TeV);counts", kTH2D, {znCommonEnergyAxis, znCommonEnergyAxis});
       rQC.add("QC/collisions/all/hZnaCommonEnergyPerRun", ";ZNA common energy (TeV);run number;counts", kTH2D, {znCommonEnergyAxis, runNumberAxis});
       rQC.add("QC/collisions/all/hZncCommonEnergyPerRun", ";ZNC common energy (TeV);run number;counts", kTH2D, {znCommonEnergyAxis, runNumberAxis});
@@ -506,6 +507,7 @@ struct UpcRhoAnalysis {
   {
     rQC.fill(HIST("QC/collisions/") + HIST(AppliedSelections[cuts]) + HIST("hPosXY"), collision.posX(), collision.posY());
     rQC.fill(HIST("QC/collisions/") + HIST(AppliedSelections[cuts]) + HIST("hPosZ"), collision.posZ());
+    rQC.fill(HIST("QC/collisions/") + HIST(AppliedSelections[cuts]) + HIST("hRctFlag"), whichRctFlag(collision));
     rQC.fill(HIST("QC/collisions/") + HIST(AppliedSelections[cuts]) + HIST("hZdcCommonEnergy"), collision.energyCommonZNA(), collision.energyCommonZNC());
     rQC.fill(HIST("QC/collisions/") + HIST(AppliedSelections[cuts]) + HIST("hZnaCommonEnergyPerRun"), collision.energyCommonZNA(), runIndex);
     rQC.fill(HIST("QC/collisions/") + HIST(AppliedSelections[cuts]) + HIST("hZncCommonEnergyPerRun"), collision.energyCommonZNC(), runIndex);
@@ -619,6 +621,23 @@ struct UpcRhoAnalysis {
       }
     }
     return true;
+  }
+
+  template <typename C>
+  int whichRctFlag(const C& collision)
+  {
+    // check from the most strict to the least strict
+    if (sgSelector.isCBTHadronZdcOk(collision)) {
+      return 4;
+    } else if (sgSelector.isCBTHadronOk(collision)) {
+      return 3;
+    } else if (sgSelector.isCBTZdcOk(collision)) {
+      return 2;
+    } else if (sgSelector.isCBTOk(collision)) {
+      return 1;
+    } else {
+      return 0;
+    }
   }
 
   template <typename C>
