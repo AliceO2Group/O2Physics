@@ -1028,7 +1028,7 @@ struct TrackEfficiency {
     fillTrackHistograms<TrackSample::MCDetLevel>(collision, jetTracks, eventWeight);
   }
   PROCESS_SWITCH(TrackEfficiency, processTracksEAFromMcWeighted, "QA for charged tracks in weighted MC", false);
-  
+
   void processTracksFromMcOnTheFly(soa::Filtered<aod::JetTracks>::iterator const& track)
   {
     registry.fill(HIST("h_track_pt"), track.pt());
@@ -1163,7 +1163,7 @@ struct TrackEfficiency {
 
   void processParticlesFromMcOnTheFly(soa::Filtered<aod::JetParticles>::iterator const& mcparticle)
   {
-    if (isChargedParticle(mcparticle.pdgCode())) { 
+    if (isChargedParticle(mcparticle.pdgCode())) {
       registry.fill(HIST("h_particle_pt"), mcparticle.pt());
       registry.fill(HIST("h_particle_eta"), mcparticle.eta());
       registry.fill(HIST("h_particle_phi"), mcparticle.phi());

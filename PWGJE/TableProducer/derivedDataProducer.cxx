@@ -403,13 +403,13 @@ struct JetDerivedDataProducerTask {
   }
   PROCESS_SWITCH(JetDerivedDataProducerTask, processCollisionsALICE3, "produces derived collision tables for ALICE 3 simulations", false);
 
-    void processCollisionsOnTheFlyDetectorResponse(aod::McCollisions::iterator const& mcCollision)
+  void processCollisionsOnTheFlyDetectorResponse(aod::McCollisions::iterator const& mcCollision)
   {
     float dummyCollisionTime = 0;
     float dummyMultSignal = 0;
     float dummyCentSignal = 0;
     float dummyHadronicRate = 0;
-    uint32_t dummyAliasRaw = 0; 
+    uint32_t dummyAliasRaw = 0;
     uint8_t dummyTrackBitNoSel = 0;
     float dummyOccupancy = 0;
     uint32_t dummyRct = 0;
@@ -625,7 +625,6 @@ struct JetDerivedDataProducerTask {
   }
   PROCESS_SWITCH(JetDerivedDataProducerTask, processTracksRun2, "produces derived track table for Run2 AO2Ds", false);
 
-
   void processTracksOnTheFlyDetectorResponse(aod::McParticle const& particle, aod::McCollisions const&)
   {
     // checks that the particle is charged
@@ -651,7 +650,7 @@ struct JetDerivedDataProducerTask {
 
     // smears the pt of the particles that passed the efficiency condition
     // if one wants more faithful smearing, should use better model than gaussian: doesn't take into account tails nor asymmetry of central peak at low pT
-    // gaussian good enough for first tests 
+    // gaussian good enough for first tests
     TRandom3 randomNumberSmearing(0);
     float sigmaSmear = 0;
     auto iterSmear = std::upper_bound(config.mcGenOnlyFastDetectorSmearSigmaPtBinning->begin(), config.mcGenOnlyFastDetectorSmearSigmaPtBinning->end(), particle.pt());

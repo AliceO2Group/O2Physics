@@ -348,7 +348,7 @@ struct JetSpectraCharged {
         registry.fill(HIST("h_mccollisions"), 2.5);
         registry.fill(HIST("h_mccollisions"), 3.5);
         registry.fill(HIST("h_mccollisions"), 4.5);
-        registry.fill(HIST("h_mccollisions"), 5.5);        
+        registry.fill(HIST("h_mccollisions"), 5.5);
       }
       return true;
     } // if isMCGenOnly is true, skip MC event selection and accept all of them
