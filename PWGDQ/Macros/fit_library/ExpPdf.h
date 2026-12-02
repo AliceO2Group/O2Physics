@@ -28,8 +28,8 @@ class ExpPdf : public RooAbsPdf
   ExpPdf() {}
   ExpPdf(const char* name, const char* title,
          RooAbsReal& _x,
-         RooAbsReal& _A,
-         RooAbsReal& _B);
+         RooAbsReal& A,
+         RooAbsReal& B);
   ExpPdf(const ExpPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new ExpPdf(*this, newname); }
   inline virtual ~ExpPdf() {}
