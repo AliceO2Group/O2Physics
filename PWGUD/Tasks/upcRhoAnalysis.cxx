@@ -695,7 +695,7 @@ struct UpcRhoAnalysis {
     }
 
     if (useRctFlag) {
-      if (!isGoodRctFlag(collision)) {// check RCT flags
+      if (!isGoodRctFlag(collision)) { // check RCT flags
         return false;
       }
       rQC.fill(HIST("QC/collisions/hSelectionCounter"), 8);
@@ -788,8 +788,7 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/tracks/hPrPIDRadius"), std::sqrt(radiusPr));
     if (rejectLowerProbPairs) {
       return ((radiusPi < std::pow(tracksTpcNSigmaPiCut, 2)) && (radiusPi < radiusEl) && (radiusPi < radiusKa) && (radiusPi < radiusPr));
-    }
-    else {
+    } else {
       return radiusPi < std::pow(tracksTpcNSigmaPiCut, 2);
     }
   }
@@ -911,7 +910,7 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/collisions/hLocalBC"), collision.globalBC() % o2::constants::lhc::LHCMaxBunches);
 
     fillCollisionQcHistos<0>(collision, runIndex); // fill QC histograms before cuts
-    if (!collisionPassesCuts(collision, runIndex)) {// apply collision cuts
+    if (!collisionPassesCuts(collision, runIndex)) { // apply collision cuts
       return;
     }
 
@@ -950,18 +949,18 @@ struct UpcRhoAnalysis {
     }
 
     std::vector<decltype(tracks.begin())> cutTracks; // store selected tracks
-    cutTracks.reserve(tracks.size()); // this is overkill
+    cutTracks.reserve(tracks.size());                // this is overkill
     for (const auto& track : tracks) {
       fillTrackQcHistos<0>(track); // fill QC histograms before cuts
 
-      if (!trackPassesCuts(track, runIndex)) {// apply track cuts
+      if (!trackPassesCuts(track, runIndex)) { // apply track cuts
         continue;
       }
       cutTracks.push_back(track);
     }
     rQC.fill(HIST("QC/tracks/trackSelections/hRemainingTracks"), cutTracks.size());
 
-    if (static_cast<int>(cutTracks.size()) != nExpectedPions) {// further consider only two pion systems
+    if (static_cast<int>(cutTracks.size()) != nExpectedPions) { // further consider only two pion systems
       return;
     }
     for (int i = 0; i < nExpectedPions; i++) {
@@ -995,7 +994,7 @@ struct UpcRhoAnalysis {
     float phiRandom = getPhiRandom(cutTracksLVs);
     float phiCharge = getPhiCharge(cutTracks, cutTracksLVs);
 
-    if (applyPid && !tracksPassPID(cutTracks)) {// apply PID cut before creating derived data if desired
+    if (applyPid && !tracksPassPID(cutTracks)) { // apply PID cut before creating derived data if desired
       return;
     }
 
@@ -1015,7 +1014,7 @@ struct UpcRhoAnalysis {
              leadingTrack.tpcNSigmaPr(), subleadingTrack.tpcNSigmaPr(),
              leadingTrack.hasTOF(), subleadingTrack.hasTOF());
 
-    if (!tracksPassPID(cutTracks)) {// apply PID cut
+    if (!tracksPassPID(cutTracks)) { // apply PID cut
       return;
     }
     rQC.fill(HIST("QC/tracks/trackSelections/hTpcNSigmaPi2DAfterCut"), leadingTrack.tpcNSigmaPi(), subleadingTrack.tpcNSigmaPi());
@@ -1174,13 +1173,13 @@ struct UpcRhoAnalysis {
     }
     rMC.fill(HIST("MC/collisions/hNPions"), cutMcParticles.size());
 
-    if (static_cast<int>(cutMcParticles.size()) != nExpectedPions) {// further consider only two pion systems
+    if (static_cast<int>(cutMcParticles.size()) != nExpectedPions) { // further consider only two pion systems
       return;
     }
-    if (mcParticlesLVs.size() != cutMcParticles.size()) {// sanity check
+    if (mcParticlesLVs.size() != cutMcParticles.size()) { // sanity check
       return;
     }
-    if (tracksTotalChargeMC(cutMcParticles) != 0) {// shouldn't happen in theory
+    if (tracksTotalChargeMC(cutMcParticles) != 0) { // shouldn't happen in theory
       return;
     }
 
@@ -1248,7 +1247,7 @@ struct UpcRhoAnalysis {
     if (cutGapSide && collision.gapSide() != gapSide) {
       return;
     }
-    if (useTrueGap && (collision.gapSide() != sgSelector.trueGap(collision, cutTrueGapSideFV0, cutTrueGapSideFT0A, cutTrueGapSideFT0C, cutTrueGapSideZDC))) {// check true gap side
+    if (useTrueGap && (collision.gapSide() != sgSelector.trueGap(collision, cutTrueGapSideFV0, cutTrueGapSideFT0A, cutTrueGapSideFT0C, cutTrueGapSideZDC))) { // check true gap side
       return;
     }
     rQC.fill(HIST("QC/collisions/hSelectionCounter"), 1); // only double-gap collisions
@@ -1369,7 +1368,7 @@ struct UpcRhoAnalysis {
     if (cutGapSide && collision.gapSide() != gapSide) {
       return;
     }
-    if (!collisionPassesCuts(collision, runIndex)) {// apply collision cuts
+    if (!collisionPassesCuts(collision, runIndex)) { // apply collision cuts
       return;
     }
     std::vector<decltype(tracks.begin())> recoTracks; // store selected tracks
@@ -1377,7 +1376,7 @@ struct UpcRhoAnalysis {
     for (const auto& track : tracks) {
       fillTrackQcHistos<0>(track); // fill QC histograms before cuts
 
-      if (!trackPassesCuts(track, runIndex)) {// apply track cuts
+      if (!trackPassesCuts(track, runIndex)) { // apply track cuts
         continue;
       }
       recoTracks.push_back(track);
@@ -1385,10 +1384,10 @@ struct UpcRhoAnalysis {
         trueTracks.push_back(track.udMcParticle());
       }
     }
-    if (static_cast<int>(recoTracks.size()) != nExpectedPions || static_cast<int>(trueTracks.size()) != nExpectedPions) {// further consider only two pion systems
+    if (static_cast<int>(recoTracks.size()) != nExpectedPions || static_cast<int>(trueTracks.size()) != nExpectedPions) { // further consider only two pion systems
       return;
     }
-    if (applyPid && !tracksPassPID(recoTracks)) {// apply PID cut before creating derived data if desired
+    if (applyPid && !tracksPassPID(recoTracks)) { // apply PID cut before creating derived data if desired
       return;
     }
 
