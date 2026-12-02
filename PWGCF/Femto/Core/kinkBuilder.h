@@ -569,13 +569,14 @@ struct KinkTofChain {
 };
 
 /// event time of a collision as strangenesstofpid (reassociateTracks): average tofEvTime and tofEvTimeErr of its tracks with TOF
-template <typename T1, typename T2>
-std::pair<float, float> collisionTofEventTime(T1 const& col, T2 const& tracks)
+/// (tracks sliced to the collision in the process function)
+template <typename T>
+std::pair<float, float> collisionTofEventTime(T const& tracksThisCol)
 {
   double sum = 0., sumErr = 0.;
   int n = 0;
-  for (const auto& track : tracks) { // the MC process passes the tracks of all collisions -> keep only this collision
-    if (track.collisionId() == col.globalIndex() && track.hasTOF()) {
+  for (const auto& track : tracksThisCol) {
+    if (track.hasTOF()) {
       sum += track.tofEvTime();
       sumErr += track.tofEvTimeErr();
       n++;
@@ -754,6 +755,15 @@ class KinkBuilder
     LOG(info) << "Initialization done...";
   }
 
+  /// TOF event time of the current collision for the kink TOF tables, from the tracks sliced to the collision
+  template <typename T>
+  void setCollisionTofEventTime(T const& tracksThisCol)
+  {
+    if (mProduceSigmaTofPids || mProduceSigmaPlusTofPids) {
+      mCollisionTofEventTime = collisionTofEventTime(tracksThisCol);
+    }
+  }
+
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
   void fillKinks(T1 const& col, T2& collisionBuilder, T3& collisionProducts, T4& trackProducts, T5& kinkProducts, T6 const& kinks, T7 const& tracks, T8& trackBuilder)
   {
@@ -780,11 +790,11 @@ class KinkBuilder
       auto daughter = kink.template trackDaug_as<T7>();
       daughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kKinkDaughter>(daughter, trackProducts, collisionBuilder);
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
-        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter, tracks, daughterIndex);
+        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter, daughterIndex);
       }
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigmaPlus)) {
         auto mother = kink.template trackMoth_as<T7>();
-        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother, tracks, daughterIndex);
+        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother, daughterIndex);
       }
     }
   }
@@ -816,19 +826,19 @@ class KinkBuilder
       daughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kKinkDaughter>(daughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
 
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
-        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter, tracks, daughterIndex);
+        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter, daughterIndex);
         mcBuilder.template fillMcSigmaWithLabel<system>(daughter, mcParticles, mcCols, mcProducts);
       }
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigmaPlus)) {
         auto mother = kink.template trackMoth_as<T8>();
-        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother, tracks, daughterIndex);
+        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother, daughterIndex);
         mcBuilder.template fillMcSigmaPlusWithLabel<system>(daughter, mcParticles, mcCols, mcProducts);
       }
     }
   }
 
-  template <typename T0, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillSigma(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, T5 const& tracks, int64_t daughterIndex)
+  template <typename T0, typename T1, typename T2, typename T3, typename T4>
+  void fillSigma(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, int64_t daughterIndex)
   {
     // Mass is calculated from original momentum components stored in kink table
     float mass = kink.mSigmaMinus();
@@ -864,14 +874,14 @@ class KinkBuilder
         mKinkSelection.getKinkTransRadius());
     }
     if (mProduceSigmaTofPids) {
-      const auto evTime = daughter.hasTOF() ? collisionTofEventTime(col, tracks) : std::pair<float, float>{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue};
-      const auto chain = computeKinkTofChain(col, kink, daughter, evTime, static_cast<float>(collisionBuilder.magneticField()));
+      const auto evTime = daughter.hasTOF() ? mCollisionTofEventTime : std::pair<float, float>{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue};
+      const auto chain = computeKinkTofChain(col, kink, daughter, evTime, collisionBuilder.magneticField());
       kinkProducts.producedSigmaTofPids(chain.tofMinusEvTime, chain.lengthMoth, chain.pMoth, chain.lengthDau, chain.tofExpMom, chain.evTimeErr, chain.deltaBc);
     }
   }
 
-  template <typename T0, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fillSigmaPlus(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, T5 const& mother, T6 const& tracks, int64_t daughterIndex)
+  template <typename T0, typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fillSigmaPlus(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, T5 const& mother, int64_t daughterIndex)
   {
     // Mass is calculated from original momentum components stored in kink table
     float mass = kink.mSigmaPlus();
@@ -912,8 +922,8 @@ class KinkBuilder
         mother.itsClusterSizes());
     }
     if (mProduceSigmaPlusTofPids) {
-      const auto evTime = daughter.hasTOF() ? collisionTofEventTime(col, tracks) : std::pair<float, float>{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue};
-      const auto chain = computeKinkTofChain(col, kink, daughter, evTime, static_cast<float>(collisionBuilder.magneticField()));
+      const auto evTime = daughter.hasTOF() ? mCollisionTofEventTime : std::pair<float, float>{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue};
+      const auto chain = computeKinkTofChain(col, kink, daughter, evTime, collisionBuilder.magneticField());
       kinkProducts.producedSigmaPlusTofPids(chain.tofMinusEvTime, chain.lengthMoth, chain.pMoth, chain.lengthDau, chain.tofExpMom, chain.evTimeErr, chain.deltaBc);
     }
   }
@@ -924,6 +934,7 @@ class KinkBuilder
  private:
   KinkSelection<kinkType, SelectionHistName, FilterHistName> mKinkSelection;
   bool mFillAnyTable = false;
+  std::pair<float, float> mCollisionTofEventTime{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue}; // of the current collision
   bool mProduceSigmas = false;
   bool mProduceLiteSigmas = false;
   bool mProduceSigmaMasks = false;

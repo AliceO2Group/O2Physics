@@ -496,12 +496,17 @@ struct FemtoProducer {
   template <modes::System system, typename T1, typename T2, typename T3>
   void processKinks(T1 const& col, T2 const& tracks, T3 const& kinks)
   {
+    builders.sigmaBuilder.setCollisionTofEventTime(tracks);
+    builders.sigmaPlusBuilder.setCollisionTofEventTime(tracks);
     builders.sigmaBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
     builders.sigmaPlusBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
   }
-  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void processMcKinks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& kinks, T5 const& mcParticles)
+  // tracks: all tracks (kink daughters looked up by index), tracksThisCol: tracks of this collision (TOF event time)
+  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void processMcKinks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& tracksThisCol, T5 const& kinks, T6 const& mcParticles)
   {
+    builders.sigmaBuilder.setCollisionTofEventTime(tracksThisCol);
+    builders.sigmaPlusBuilder.setCollisionTofEventTime(tracksThisCol);
     builders.sigmaBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
     builders.sigmaPlusBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
   }
@@ -1198,7 +1203,7 @@ struct FemtoProducer {
       processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksRun3ppMc, "Provide reconstructed and generated tracks and kinks", false);
@@ -1255,7 +1260,7 @@ struct FemtoProducer {
       processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColRecoSigmaPlusPcms, col.globalIndex());
       processMcSigmaPlusPcms<modes::System::kPP_Run3_MC>(col, mcCols, tracks, sigmaPlusPcmsThisCol, mcParticles);
     }
@@ -1289,7 +1294,7 @@ struct FemtoProducer {
       processMcV0s<modes::System::kPP_Run3_MC>(col, mcCols, tracks, v0sThisCol, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sKinksRun3ppMc, "Provide reconstructed and generated tracks, v0s and kinks", false);
