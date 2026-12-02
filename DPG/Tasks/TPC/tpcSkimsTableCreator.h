@@ -60,6 +60,12 @@ DECLARE_SOA_COLUMN(HadronicRate, hadronicRate, float);
 DECLARE_SOA_COLUMN(BcGlobalIndex, bcGlobalIndex, int);
 DECLARE_SOA_COLUMN(BcTimeFrameId, bcTimeFrameId, int);
 DECLARE_SOA_COLUMN(BcBcInTimeFrame, bcBcInTimeFrame, int);
+// MC-only columns
+DECLARE_SOA_COLUMN(McTunedTPCSignal, mcTunedTPCSignal, float);      //! TPC dE/dx after Tune-on-Data (MC only)
+DECLARE_SOA_COLUMN(McPdgCode, mcPdgCode, int);                      //! PDG code of the associated MC particle (0 if no MC match)
+DECLARE_SOA_COLUMN(McMotherPdgCode, mcMotherPdgCode, int);          //! PDG code of the first mother of the associated MC particle (0 if none)
+DECLARE_SOA_COLUMN(McIsPhysicalPrimary, mcIsPhysicalPrimary, bool); //! Physical-primary flag of the associated MC particle
+DECLARE_SOA_COLUMN(McPidIndex, mcPidIndex, int8_t);                 //! True species as o2::track::PID index (-1 if not e/mu/pi/K/p/d/t/He3/alpha or no MC match)
 } // namespace tpcskims
 
 #define TPCSKIMS_COLUMNS_BASE      \
@@ -101,6 +107,13 @@ DECLARE_SOA_COLUMN(BcBcInTimeFrame, bcBcInTimeFrame, int);
 #define TPCSKIMS_COLUMNS_TOF \
   TPCSKIMS_COLUMNS_BASE
 
+#define TPCSKIMS_COLUMNS_MC        \
+  tpcskims::McTunedTPCSignal,      \
+    tpcskims::McPdgCode,           \
+    tpcskims::McMotherPdgCode,     \
+    tpcskims::McIsPhysicalPrimary, \
+    tpcskims::McPidIndex
+
 #define TPCSKIMS_COLUMNS_TRACK_QA                   \
   tpcskims::BcGlobalIndex,                          \
     tpcskims::BcTimeFrameId,                        \
@@ -139,6 +152,15 @@ DECLARE_SOA_TABLE(SkimmedTPCTOFTreeWithTrkQA, "AOD", "TPCTOFSKIMWQA",
                   TPCSKIMS_COLUMNS_TOF,
                   TPCSKIMS_COLUMNS_TRACK_QA);
 
+// MC companion tables: filled only by the *Mc process functions, one row for each row of
+// SkimmedTPCV0Tree(WithTrkQA) / SkimmedTPCTOFTree(WithTrkQA), in the same order (row-aligned, joinable)
+DECLARE_SOA_TABLE(SkimmedTPCV0TreeMc, "AOD", "TPCSKIMV0MC",
+                  TPCSKIMS_COLUMNS_MC);
+
+DECLARE_SOA_TABLE(SkimmedTPCTOFTreeMc, "AOD", "TPCTOFSKIMMC",
+                  TPCSKIMS_COLUMNS_MC);
+
+#undef TPCSKIMS_COLUMNS_MC
 #undef TPCSKIMS_COLUMNS_TRACK_QA
 #undef TPCSKIMS_COLUMNS_TOF
 #undef TPCSKIMS_COLUMNS_V0
