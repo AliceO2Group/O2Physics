@@ -4572,7 +4572,6 @@ struct PhotonConversionBuilder {
     }
   }
 
-
   template <o2::soa::is_table TTracks, o2::soa::is_table TMCParticles>
   void fillPairSteps(TTracks const& tracks, TMCParticles const& mcparticles, DedupDiag const& diag, std::map<int64_t, PhotonFate> const& fate)
   {
