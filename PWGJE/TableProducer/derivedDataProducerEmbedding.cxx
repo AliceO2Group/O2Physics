@@ -486,11 +486,7 @@ struct JetDerivedDataEmbeddingProducerTask {
       products.jMcCollisionsLabelMCDTable(mcdCollision.mcCollisionId()); // collision.mcCollisionId() returns -1 if collision has no associated mcCollision
       if (mcdCollision.has_mcCollision()) {
         auto const& mcCollision = mcdCollision.mcCollision_as<aod::McCollisionsFrom<o2::aod::Hash<"EMB"_h>>>();
-        int subGeneratorId = mcCollision.getSubGeneratorId();
-        if (subGeneratorId == -1) {
-          subGeneratorId = jetderiveddatautilities::JCollisionSubGeneratorId::mbMC;
-        }
-        products.jCollisionMcInfosMCDTable(mcCollision.weight(), subGeneratorId);
+        products.jCollisionMcInfosMCDTable(mcCollision.weight(), mcCollision.getSubGeneratorId());
       } else {
         products.jCollisionMcInfosMCDTable(0.0, jetderiveddatautilities::JCollisionSubGeneratorId::none);
       }
