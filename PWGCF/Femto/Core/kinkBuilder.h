@@ -599,8 +599,9 @@ KinkTofChain computeKinkTofChain(T1 const& col, T2 const& kink, T3 const& daught
   KinkTofChain chain;
   constexpr float MinEvTime = -1e5f;          // strangenesstofpid: no valid event time below
   constexpr float UndefinedTofSignal = 1e-3f; // strangenesstofpid rejectUndefinedTof: TOF signal 0
+  // evTime.second <= 0: no event time (kink collision without TOF tracks, NoTofValue from collisionTofEventTime)
   if (!daughter.hasTOF() || !daughter.has_collision() || std::abs(daughter.tofSignal()) < UndefinedTofSignal ||
-      daughter.length() <= 0.f || daughter.tofExpMom() <= 0.f || evTime.first < MinEvTime) {
+      daughter.length() <= 0.f || daughter.tofExpMom() <= 0.f || evTime.first < MinEvTime || evTime.second <= 0.f) {
     return chain;
   }
   // the collisions are bound as the joined table the kink collision comes from (plain collision() would assume aod::Collisions)
@@ -626,7 +627,7 @@ KinkTofChain computeKinkTofChain(T1 const& col, T2 const& kink, T3 const& daught
   }
   // daughter helix from the kink vertex back to its point of closest approach to the PV of its own collision (no material, nominal field)
   const std::array<float, 3> vtx{col.posX() + kink.xDecVtx(), col.posY() + kink.yDecVtx(), col.posZ() + kink.zDecVtx()};
-  o2::track::TrackPar dauPar(vtx, {kink.pxDaug(), kink.pyDaug(), kink.pzDaug()}, kink.mothSign(), false);
+  o2::track::TrackPar dauPar(vtx, {kink.pxDaug(), kink.pyDaug(), kink.pzDaug()}, daughter.sign(), false);
   const float curvature = std::abs(dauPar.getCurvature(bz)); // 1/cm
   if (!dauPar.propagateParamToDCA(o2::math_utils::Point3D<float>{dauCol.posX(), dauCol.posY(), dauCol.posZ()}, bz)) {
     return KinkTofChain{};
