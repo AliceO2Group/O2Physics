@@ -1383,6 +1383,7 @@ struct QaMatching {
       auto modelName = configMlOptions.modelNames[modelId]->value;
       auto scoreMin = configMlOptions.matchingScoreCuts[modelId]->value;
       auto matchingPlaneZ = configMlOptions.matchingPlaneZs[modelId]->value;
+      auto matchingPlane2Z = configMlOptions.matchingPlane2Zs[modelId]->value;
       auto extrapMethod = configMlOptions.matchingExtrapMethods[modelId]->value;
 
       if (label == "" || modelPath == "" || inputFeatures.empty() || modelName == "")
@@ -1395,6 +1396,7 @@ struct QaMatching {
 
       matchingScoreCuts[label] = scoreMin;
       matchingPlanesZ[label] = matchingPlaneZ;
+      matchingPlane2Zs[label] = matchingPlane2Z;
       matchingExtrapMethod[label] = extrapMethod;
 
       matchMethodLabels.push_back(label);
