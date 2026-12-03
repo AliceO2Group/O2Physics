@@ -697,7 +697,7 @@ struct ForwardCorrelations {
     constexpr bool TriggerIsFt0 = std::is_same_v<TTracksTrig, aod::ForwardDerivedFt0aPseudoTracks>;
     constexpr bool AssocIsMft = std::is_same_v<TTracksAssoc, aod::ForwardDerivedMftTracks>;
     constexpr bool AssocIsFt0a = std::is_same_v<TTracksAssoc, aod::ForwardDerivedFt0aPseudoTracks>;
-    constexpr int assocFitType = AssocIsFt0a ? isFT0A : isFT0C;
+    [[maybe_unused]] constexpr int assocFitType = AssocIsFt0a ? isFT0A : isFT0C;
 
     constexpr CorrelationCase Case = AssocIsMft ? TpcMft : (TriggerIsFt0 ? Ft0aFt0c : (TriggerIsMft ? MftFt0a : (AssocIsFt0a ? TpcFt0a : TpcFt0c)));
 
@@ -739,9 +739,6 @@ struct ForwardCorrelations {
         pt1 = 0.5f; // FT0 has no pT information, just a placeholder for the correlation containers
         triggerWeight = track1.amplitudeCorrected();
       } else {
-        // if constexpr (TriggerIsMft) {
-        //   // o2::math_utils::bringTo02Pi(phi1);
-        // }
         pt1 = track1.pt();
         bool isEfficiencyCorrectionLoaded = TriggerIsMft ? getEfficiencyCorrectionMft(triggerWeight, pt1, eta1, posZ) : getEfficiencyCorrectionTpc(triggerWeight, pt1, eta1, posZ);
         if (configTask.useEfficiencyCorrection && !isEfficiencyCorrectionLoaded) {

@@ -690,39 +690,6 @@ struct ForwardCorrelationsTrackProducer {
   }
   PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processCentralTracks, "Produce the forwardDerivedCentralTracks table", false);
 
-  //   void processCentralTracks(FilteredTracksWDcaSel const& tracks)  // TF-level, no collision iterator
-  // {
-  //   for (auto const& track : tracks) {
-  //     if (!track.isGlobalTrack()) continue;        // manual track selection
-  //     if (!track.has_collision()) continue;
-
-  //     // collisionIndexMap was built from ForwardDerivedCollisions:
-  //     // only accepted collisions (sel8, posZ, etc.) are in the map.
-  //     // So this single lookup applies both event selection AND gets the derived index.
-  //     auto const collId = static_cast<int64_t>(track.collisionId());
-  //     auto it = collisionIndexMap.find(collId);
-  //     if (it == collisionIndexMap.end()) continue;
-
-  //     forwardDerivedCentralTrack(it->second,
-  //                                track.pt(), track.eta(), track.phi(),
-  //                                track.dcaXY(), track.dcaZ(),
-  //                                track.tpcNClsFound(), track.tpcNClsCrossedRows(),
-  //                                track.itsNCls());
-  //     if (!configTask.removeQa) {
-  //       registry.fill(HIST("hCentralTrackPt"),              track.pt());
-  //       registry.fill(HIST("hCentralTrackEta"),             track.eta());
-  //       registry.fill(HIST("hCentralTrackPhi"),             track.phi());
-  //       registry.fill(HIST("hCentralTrackDcaXY"),           track.dcaXY());
-  //       registry.fill(HIST("hCentralTrackDcaZ"),            track.dcaZ());
-  //       registry.fill(HIST("hCentralTrackTPCNClsFound"),    track.tpcNClsFound());
-  //       registry.fill(HIST("hCentralTrackTPCNClsCrossedRows"), track.tpcNClsCrossedRows());
-  //       registry.fill(HIST("hCentralTrackITSNCls"),         track.itsNCls());
-  //       }
-  //     }
-  //   }
-  //   PROCESS_SWITCH(ForwardCorrelationsTrackProducer, processCentralTracks,
-  //                "Produce the forwardDerivedCentralTracks table", false);
-
   void processMftTracks(FilteredCollisionsWSelMult::iterator const& collision,
                         Reassociated3dMftTracks const& reassociated3dMftTracks,
                         FilteredMftTracks const&,
