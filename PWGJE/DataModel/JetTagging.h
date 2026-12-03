@@ -194,7 +194,7 @@ DECLARE_SOA_COLUMN(TrackIndex, trackIndex, uint8_t); //! node index (0..255) in 
 namespace jetgnnlabel
 {
 DECLARE_SOA_COLUMN(Origin, origin, uint8_t);           //! Spatial: 0 background, 1 charm, 2 beauty, 3 PV, 4 other secondary. Decay chains: 0 background, 1 light primary, 2 light secondary, 3 prompt charm, 4 charm from open beauty, 5 other open-beauty decay.
-DECLARE_SOA_COLUMN(VertexIndex, vertexIndex, int32_t); //! Spatial: -1 unassigned, 0 PV, positive secondary ranks. Decay chains: 0 unassigned, positive ranks by descending open-beauty hadron truth pT.
+DECLARE_SOA_COLUMN(VertexIndex, vertexIndex, int16_t); //! Spatial: -1 unassigned, 0 PV, positive secondary ranks. Decay chains: 0 unassigned, positive ranks by descending open-beauty hadron truth pT.
 // DECLARE_SOA_COLUMN(SameVertex, sameVertex, bool);      //! true if the (i,j) constituent-track pair of this edge share the same in-jet vertex cluster (same trkVtxIndex from vertexClustering())
 } // namespace jetgnnlabel
 
