@@ -21,6 +21,7 @@
 #define DPG_TASKS_TPC_TPCSKIMSTABLECREATOR_H_
 
 #include "Common/DataModel/OccupancyTables.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
