@@ -126,7 +126,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   Configurable<float> etaCut{"etaCut", 0.8f, "eta cut"};
   Configurable<std::string> ptRange{"ptRange", "nominal", "pt window and binning of tracks and particles: nominal (0.15-10), lowPt (0.075-10, low field), highPt (0.15-50)"};
   Configurable<bool> fiducialMult{"fiducialMult", true, "count n_ch (measured and true, and so the event class fiducial) only in the fiducial window 0.15 < pt < 10, whatever ptRange"};
-  Configurable<int> multEstimator{"multEstimator", 0, "measured multiplicity: 0 = selected tracks (ITS-TPC), 1 = also ITS-only tracks that pass all other selections (spectra stay ITS-TPC)"};
+  bool countItsOnly{false}; // measured multiplicity also counts its-only tracks (run 3; spectra stay its-tpc), from systMode
   static constexpr float FiducialPtMin = 0.15f;
   static constexpr float FiducialPtMax = 10.f;
   float ptMin{FiducialPtMin}; // from ptRange
@@ -225,10 +225,11 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     kSystDownTPCCrossedRows,         // 116
     kSystUpTPCCrossedRows,           // 117
     kSystDownPCC = 120,
-    kSystUpPCC,                 // 121
-    kSystDownVtxZ = 130,        // |z| < 7 cm (reco and true vertex)
-    kSystEvSelNoCollInRof,      // 131, + kNoCollInRofStandard (run 3 only)
-    kSystEvSelNoCollInTimeRange // 132, + kNoCollInTimeRangeStandard (run 3 only)
+    kSystUpPCC,                  // 121
+    kSystDownVtxZ = 130,         // |z| < 7 cm (reco and true vertex)
+    kSystEvSelNoCollInRof,       // 131, + kNoCollInRofStandard (run 3 only)
+    kSystEvSelNoCollInTimeRange, // 132, + kNoCollInTimeRangeStandard (run 3 only)
+    kSystMultItsTpc              // 133, measured multiplicity from its-tpc tracks only (run 3 only)
   };
   Configurable<uint32_t> systMode{"systMode", kSystNominal, "variation for systematic uncertainties"};
   float vtxZCut() const { return (systMode.value == kSystDownVtxZ) ? 7.f : maxVtxZ.value; } // applied |z| cut (reco and true vertex)
@@ -699,9 +700,6 @@ void ChargedParticles::init(InitContext& ic)
     if (ptRange.value != "nominal") {
       metaLabel += ", ptRange " + ptRange.value + ", fiducialMult " + (fiducialMult.value ? "true" : "false");
     }
-    if (multEstimator.value != 0) {
-      metaLabel += ", multEstimator " + std::to_string(multEstimator.value);
-    }
     if (doprocessMC || doprocessMCnoPCC) {
       metaLabel += ", " + eventClasses.value;
       forEachDir([&](auto dir) {
@@ -763,8 +761,8 @@ void ChargedParticles::init(InitContext& ic)
     if (!doprocessMC) {
       LOGP(fatal, "systMode {} (pcc variation) needs processMC (with pcc)", systMode.value);
     }
-  } else if (systMode != kSystNominal && systMode != kSystDownVtxZ && systMode != kSystEvSelNoCollInRof && systMode != kSystEvSelNoCollInTimeRange) {
-    LOGP(fatal, "undefined systMode {} (valid: 100-107, 111-117, 120-121, 130-132)", systMode.value);
+  } else if (systMode != kSystNominal && systMode != kSystDownVtxZ && systMode != kSystEvSelNoCollInRof && systMode != kSystEvSelNoCollInTimeRange && systMode != kSystMultItsTpc) {
+    LOGP(fatal, "undefined systMode {} (valid: 100-107, 111-117, 120-121, 130-133)", systMode.value);
   }
   isCutVar = (cutVarFlag != 0) || (systMode == kSystDownTPCFracSharedCls);
   trackSelMask &= (~cutVarFlag);
@@ -787,12 +785,11 @@ void ChargedParticles::init(InitContext& ic)
   dcaCutXY = {.p0 = nSigmaXY * resXY.p0, .p1 = nSigmaXY * resXY.p1, .p2 = resXY.p2};
   dcaCutZ = {.p0 = nSigmaZ * resZ.p0, .p1 = nSigmaZ * resZ.p1, .p2 = resZ.p2};
 
-  if (multEstimator.value != 0 && multEstimator.value != 1) {
-    LOGP(fatal, "invalid multEstimator {} (0 = selected tracks, 1 = also its-only tracks)", multEstimator.value);
+  // measured multiplicity: run 3 also its-only tracks (run 2: its-tpc only)
+  if (systMode == kSystMultItsTpc && !isRun3) {
+    LOGP(fatal, "systMode {} (its-tpc only multiplicity) exists only for run 3", systMode.value);
   }
-  if (multEstimator.value == 1 && !isRun3) {
-    LOGP(fatal, "multEstimator 1 (its-only tracks) is defined for run 3 only");
-  }
+  countItsOnly = isRun3 && systMode != kSystMultItsTpc;
   if (rateRun != nullptr) { // ctp scalers: run 3 only
     ccdb->setURL("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
@@ -1031,8 +1028,8 @@ void ChargedParticles::initEvent(const C& collision, const T& tracks)
   bool isValidParticle{false};
   for (const auto& track : tracks) {
     // same definition in data and mc: every selected track counts
-    // multEstimator 1: also its-only candidates
-    if ((initTrack(track) && isInMultWindow(track.pt())) || (multEstimator.value == 1 && isItsOnlyCandidate(track))) {
+    // run 3: also its-only candidates
+    if ((initTrack(track) && isInMultWindow(track.pt())) || (countItsOnly && isItsOnlyCandidate(track))) {
       vars.multMeas += getTrackRepetitions<IS_MC, P>(track, isValidParticle);
     }
   }
