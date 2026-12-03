@@ -13,12 +13,12 @@
 /// \brief histogram manager for angular-correlation pair histograms (currently Delta-eta vs
 ///        Delta-phi; more angular-correlation observables are expected to join this manager)
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
-///
-/// NOTE: this header relies on AnalysisDir/McDir declared earlier in pairHistManager.h; it is
-/// only ever included from there (after that shared section), never on its own.
 
 #ifndef PWGCF_FEMTO_CORE_PAIRANGULARHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_PAIRANGULARHISTMANAGER_H_
+
+#include "PWGCF/Femto/Core/histManager.h"
+#include "PWGCF/Femto/Core/pairHistManagerDirs.h"
 
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>

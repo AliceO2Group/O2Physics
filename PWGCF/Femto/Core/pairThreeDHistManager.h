@@ -13,12 +13,12 @@
 /// \brief histogram manager for the 3D (Bertsch-Pratt q_out/q_side/q_long in LCMS) femtoscopy
 ///        pair histograms, including the event-shape-engineering extensions
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
-///
-/// NOTE: this header relies on AnalysisDir/McDir declared earlier in pairHistManager.h; it is
-/// only ever included from there (after that shared section), never on its own.
 
 #ifndef PWGCF_FEMTO_CORE_PAIRTHREEDHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_PAIRTHREEDHISTMANAGER_H_
+
+#include "PWGCF/Femto/Core/histManager.h"
+#include "PWGCF/Femto/Core/pairHistManagerDirs.h"
 
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>

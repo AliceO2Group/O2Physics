@@ -20,6 +20,7 @@
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
+#include "PWGCF/Femto/Core/pairHistManagerDirs.h"
 
 #include "Common/Core/RecoDecay.h"
 
@@ -39,7 +40,6 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <unordered_set>
 #include <utility>
@@ -351,9 +351,6 @@ constexpr char PrefixMcParticleMcParticleMe[] = "McParticleMcParticle/ME/";
 constexpr char PrefixTrackOmegaMesonSe[] = "TrackOmegaMeson/SE/";
 constexpr char PrefixTrackOmegaMesonMe[] = "TrackOmegaMeson/ME/";
 
-constexpr std::string_view AnalysisDir = "Analysis/";
-constexpr std::string_view MixingQaDir = "MixingQA/";
-constexpr std::string_view McDir = "MC/";
 } // namespace o2::analysis::femto::pairhistmanager
 
 // These sub-managers each (re)open the o2::analysis::femto::pairhistmanager namespace

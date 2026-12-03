@@ -15,12 +15,12 @@
 ///        reconstructed mass (mass1/mass2) lives in PairKstarHistManager instead, since it is a
 ///        per-daughter property rather than a resonance-specific one.
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
-///
-/// NOTE: this header relies on AnalysisDir/McDir declared earlier in pairHistManager.h; it is
-/// only ever included from there (after that shared section), never on its own.
 
 #ifndef PWGCF_FEMTO_CORE_PAIRRESONANCEHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_PAIRRESONANCEHISTMANAGER_H_
+
+#include "PWGCF/Femto/Core/histManager.h"
+#include "PWGCF/Femto/Core/pairHistManagerDirs.h"
 
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>

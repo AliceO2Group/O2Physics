@@ -47,6 +47,7 @@
 #include <TH1.h>
 
 #include <chrono>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <vector>
@@ -120,7 +121,7 @@ struct FemtoPairTrackTrack {
   // opt-in, only needed if ConfPairBinning.AngularPlots.useWeight is enabled -- CCDB is only
   // ever connected to if that is actually the case (see init()).
   pairhistmanager::ConfAngularWeightCcdb confAngularWeightCcdb;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;
@@ -262,9 +263,9 @@ struct FemtoPairTrackTrack {
       }
       // clone and detach from CCDB's own object so we own a histogram with a lifetime that
       // outlives this init() call, independent of CCDB's internal cache
-      std::shared_ptr<TH1> effHist1(static_cast<TH1*>(effHist1Raw->Clone()));
+      std::shared_ptr<TH1> effHist1(dynamic_cast<TH1*>(effHist1Raw->Clone()));
       effHist1->SetDirectory(nullptr);
-      std::shared_ptr<TH1> effHist2(static_cast<TH1*>(effHist2Raw->Clone()));
+      std::shared_ptr<TH1> effHist2(dynamic_cast<TH1*>(effHist2Raw->Clone()));
       effHist2->SetDirectory(nullptr);
       pairTrackTrackBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);
     }

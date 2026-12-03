@@ -13,12 +13,12 @@
 /// \brief histogram manager for the standard k*-based femtoscopy pair histograms
 ///        (k*, k_T, m_T, p_T correlations, per-particle reconstructed mass, alpha/beta_lab angles)
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
-///
-/// NOTE: this header relies on AnalysisDir/McDir declared earlier in pairHistManager.h; it is
-/// only ever included from there (after that shared section), never on its own.
 
 #ifndef PWGCF_FEMTO_CORE_PAIRKSTARHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_PAIRKSTARHISTMANAGER_H_
+
+#include "PWGCF/Femto/Core/histManager.h"
+#include "PWGCF/Femto/Core/pairHistManagerDirs.h"
 
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>

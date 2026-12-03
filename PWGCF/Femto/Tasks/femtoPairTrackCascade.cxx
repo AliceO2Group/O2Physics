@@ -48,6 +48,7 @@
 #include <TH1.h>
 
 #include <chrono>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <vector>
@@ -98,8 +99,8 @@ struct FemtoPairTrackCascade {
 
   // opt-in, only needed by processXiMixedEventWithTagging/processOmegaMixedEventWithTagging --
   // two separate instances since Xi and Omega are tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackXiPair> confTaggingXi;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackOmegaPair> confTaggingOmega;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackXiPair)> confTaggingXi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackOmegaPair)> confTaggingOmega;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelection;
@@ -212,7 +213,7 @@ struct FemtoPairTrackCascade {
   // never run at the same time, so one instance is enough (effHistPath1 is the track,
   // effHistPath2 is whichever cascade species this task instance is actually configured to run)
   pairhistmanager::ConfAngularWeightCcdb confAngularWeightCcdb;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   void init(o2::framework::InitContext& context)
   {
@@ -340,9 +341,9 @@ struct FemtoPairTrackCascade {
       }
       // clone and detach from CCDB's own object so we own a histogram with a lifetime that
       // outlives this init() call, independent of CCDB's internal cache
-      std::shared_ptr<TH1> effHist1(static_cast<TH1*>(effHist1Raw->Clone()));
+      std::shared_ptr<TH1> effHist1(dynamic_cast<TH1*>(effHist1Raw->Clone()));
       effHist1->SetDirectory(nullptr);
-      std::shared_ptr<TH1> effHist2(static_cast<TH1*>(effHist2Raw->Clone()));
+      std::shared_ptr<TH1> effHist2(dynamic_cast<TH1*>(effHist2Raw->Clone()));
       effHist2->SetDirectory(nullptr);
       if (processXi) {
         pairTrackXiBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);

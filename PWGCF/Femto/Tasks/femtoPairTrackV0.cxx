@@ -48,6 +48,7 @@
 #include <TH1.h>
 
 #include <chrono>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <vector>
@@ -101,8 +102,8 @@ struct FemtoPairTrackV0 {
   // opt-in, only needed by processLambdaMixedEventWithTagging/processK0shortMixedEventWithTagging
   // -- two separate instances since Lambda and K0short are tagged independently (see init()) and
   // each gets its own tag bit.
-  collisiontagger::ConfTagging<collisiontagger::role::TrackLambdaPair> confTaggingLambda;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackK0shortPair> confTaggingK0short;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackLambdaPair)> confTaggingLambda;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackK0shortPair)> confTaggingK0short;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelection;
@@ -205,7 +206,7 @@ struct FemtoPairTrackV0 {
   // never run at the same time, so one instance is enough (effHistPath1 is the track,
   // effHistPath2 is whichever V0 species this task instance is actually configured to run)
   pairhistmanager::ConfAngularWeightCcdb confAngularWeightCcdb;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   void init(o2::framework::InitContext& context)
   {
@@ -330,9 +331,9 @@ struct FemtoPairTrackV0 {
       }
       // clone and detach from CCDB's own object so we own a histogram with a lifetime that
       // outlives this init() call, independent of CCDB's internal cache
-      std::shared_ptr<TH1> effHist1(static_cast<TH1*>(effHist1Raw->Clone()));
+      std::shared_ptr<TH1> effHist1(dynamic_cast<TH1*>(effHist1Raw->Clone()));
       effHist1->SetDirectory(nullptr);
-      std::shared_ptr<TH1> effHist2(static_cast<TH1*>(effHist2Raw->Clone()));
+      std::shared_ptr<TH1> effHist2(dynamic_cast<TH1*>(effHist2Raw->Clone()));
       effHist2->SetDirectory(nullptr);
       if (processLambda) {
         pairTrackLambdaBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);

@@ -13,17 +13,15 @@
 /// \brief histogram manager for helicity-angle-resolved femtoscopy pair histograms (e.g. the
 ///        Lambda -> p + pi- decay's polarization-sensitive helicity angle)
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
-///
-/// NOTE: this header relies on AnalysisDir/McDir declared earlier in pairHistManager.h; it is
-/// only ever included from there (after that shared section), never on its own.
 
 #ifndef PWGCF_FEMTO_CORE_PAIRHELICITYHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_PAIRHELICITYHISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/histManager.h"
+#include "PWGCF/Femto/Core/pairHistManagerDirs.h"
+
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
-
-#include <TH2.h>
 
 #include <array>
 #include <string>
@@ -76,8 +74,8 @@ class PairHelicityHistManager
   // same ones as PairKstarHistManager); ConfActivation is always passed (like
   // ConfPairCuts/ConfMixing) -- it simply stays inert wherever helicity analysis doesn't apply
   // (e.g. Track-K0short), no nullable special-casing needed
-  template <typename T1>
-  void init(o2::framework::HistogramRegistry* registry, T1 const& ConfPairBinning, ConfHelicityActivation const& ConfActivation)
+  template <typename T1, typename T2>
+  void init(o2::framework::HistogramRegistry* registry, T1 const& ConfPairBinning, T2 const& ConfActivation)
   {
     mHistogramRegistry = registry;
 
