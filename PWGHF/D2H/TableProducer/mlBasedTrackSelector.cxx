@@ -369,6 +369,18 @@ struct HfTrackSelectorTagSelTracks {
   std::array<double, NTrackTimingSteps> timing{};
   bool doTiming{false}; ///< cached config.enableTiming: read once, used on the hot path
 
+  struct HfTrackRow {
+    float pt{};
+    float eta{};
+    bool isScored{false};
+    bool isPositive{false};
+  };
+
+  // One HfTrackRow per track association, aod::HfSelTrack has to be joinable with aod::TrackAssoc
+  std::vector<HfTrackRow> trackRows;
+  std::array<std::vector<float>, NChannels3Prong> inputsBatch;
+  std::array<std::vector<float>, NChannels3Prong> scoresBatch;
+
   HistogramRegistry registry{"registry"};
 
   /// Add this data frame's accumulated seconds to hTiming and reset the accumulators.
@@ -535,56 +547,118 @@ struct HfTrackSelectorTagSelTracks {
     features.centrality = centrality;
   }
 
-  /// Evaluate one model and turn its output into the two role decisions.
-  /// \param model is the model to evaluate
-  /// \param features are the track features
-  /// \param scores is filled with (background, pion-role, kaon-role); -1 if not evaluated
-  /// \param isSelPion, isSelKaon are filled with the threshold decisions
-  /// \return true if the model was actually evaluated
-  bool evaluateModel(HfTrackModel& model, HfTrackMlFeatures const& features,
-                     std::array<float, 3>& scores, bool& isSelPion, bool& isSelKaon)
+  /// Evaluate every enabled model on all the selected tracks of the data frame.
+  /// \param nTracks is the number of input tracks
+  void evaluateModel(const std::size_t nTracks)
   {
-    scores = {-1.f, -1.f, -1.f};
-    isSelPion = false;
-    isSelKaon = false;
-    if (!model.enabled) {
-      return false;
+    const auto nClasses = static_cast<std::size_t>(HfTrackMlClass::NClasses);
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      scoresBatch[iChannel].clear();
+      if (!models[iChannel].enabled || nTracks == 0) {
+        continue;
+      }
+      const auto tStart = tickIf(doTiming);
+      // one model for the whole pT range, so the bin index is always 0
+      scoresBatch[iChannel] = models[iChannel].response.getModelOutputBatched(inputsBatch[iChannel], 0, nTracks);
+      if (doTiming) {
+        timing[iChannel == ChannelDplusToPiKPi ? TrackTimeModelDplus : TrackTimeModelDs] += elapsedSeconds(tStart);
+      }
+      if (scoresBatch[iChannel].size() != nTracks * nClasses) {
+        LOGP(fatal, "the batched model emitted {} scores for {} rows, expected {} per row: only 3-class (bkg/pi/K) models are supported",
+             scoresBatch[iChannel].size(), nTracks, nClasses);
+      }
     }
-    auto inputFeatures = model.response.getInputFeatures(features);
-    // one model for the whole pT range, so the bin index is always 0
-    const auto output = model.response.getModelOutput(inputFeatures, 0);
-    if (output.size() != scores.size()) {
-      LOGP(fatal, "the model emitted {} scores, expected {}: only 3-class (bkg/pi/K) models are supported", output.size(), scores.size());
-    }
-    std::copy(output.begin(), output.end(), scores.begin());
-
-    isSelPion = scores[1] > model.thresholdPion;
-    isSelKaon = scores[2] > model.thresholdKaon;
-    return true;
   }
 
-  /// Selection tag for tracks
+  /// Apply the ML score thresholds to one track association and update the role bitmap.
+  /// \param iChannel is the channel of the model
+  /// \param offset is the position of the track's first score in the batch output
+  /// \param pt is the track's pT
+  /// \param isIdentifiedPid is the role bitmap to be updated
+  void applyMlSelections(const int iChannel, const std::size_t offset, const float pt, uint32_t& isIdentifiedPid)
+  {
+    const float scorePion = scoresBatch[iChannel][offset + 1];
+    const float scoreKaon = scoresBatch[iChannel][offset + 2];
+    if (scorePion > models[iChannel].thresholdPion) {
+      SETBIT(isIdentifiedPid, RolePionOfChannel[iChannel]);
+    }
+    if (scoreKaon > models[iChannel].thresholdKaon) {
+      SETBIT(isIdentifiedPid, RoleKaonOfChannel[iChannel]);
+    }
+    if (config.fillHistograms) {
+      if (iChannel == ChannelDplusToPiKPi) {
+        registry.fill(HIST("hScorePionDplus"), pt, scorePion);
+        registry.fill(HIST("hScoreKaonDplus"), pt, scoreKaon);
+      } else {
+        registry.fill(HIST("hScorePionDs"), pt, scorePion);
+        registry.fill(HIST("hScoreKaonDs"), pt, scoreKaon);
+      }
+    }
+  }
+
+  /// Second pass: turn the batched scores into the role bits and write one row per association,
+  /// in the order the associations were collected.
+  void writeTagSelTracks()
+  {
+    const auto nClasses = static_cast<std::size_t>(HfTrackMlClass::NClasses);
+    std::size_t iScored{0};
+    for (const auto& row : trackRows) {
+      uint32_t statusProng{0};
+      uint32_t isIdentifiedPid{0};
+
+      if (row.isScored) {
+        const std::size_t offset = iScored * nClasses;
+        ++iScored;
+        for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+          if (models[iChannel].enabled) {
+            applyMlSelections(iChannel, offset, row.pt, isIdentifiedPid);
+          }
+        }
+
+        // the track enters the combinatorics if it can play any role in any of the two channels
+        if (isIdentifiedPid != 0u) {
+          SETBIT(statusProng, CandidateType::Cand3Prong);
+          if (config.fillHistograms) {
+            registry.fill(HIST("hPtSelected"), row.pt);
+            registry.fill(HIST("hEtaSelected"), row.eta);
+          }
+        }
+      }
+
+      rowSelectedTrack(statusProng, isIdentifiedPid, row.isPositive);
+    }
+  }
+
+  /// Reset the per-data-frame buffers, keeping their capacity.
+  void clearBatches(const std::size_t nAssociations)
+  {
+    trackRows.clear();
+    trackRows.reserve(nAssociations);
+    for (auto& input : inputsBatch) {
+      input.clear();
+    }
+  }
+
+  /// First pass over the track associations of one collision: collect every track
+  /// association in table order and append the model features to the batches.
   /// \param collision is the collision iterator
   /// \param trackIndicesCollision are the track indices associated to this collision
   /// \param centrality is the centrality percentile of the collision
   /// \param isCollisionSelected is whether the collision passes the HF event selection
   template <typename TTracks, typename TCollision, typename GroupedTrackIndices>
-  void runTagSelTracks(TCollision const& collision,
-                       TTracks const& /*tracks*/,
-                       GroupedTrackIndices const& trackIndicesCollision,
-                       float centrality,
-                       const bool isCollisionSelected)
+  void collectTagSelTracks(TCollision const& collision,
+                           TTracks const& /*tracks*/,
+                           GroupedTrackIndices const& trackIndicesCollision,
+                           float centrality,
+                           const bool isCollisionSelected)
   {
     const bool scoreCollision = isCollisionSelected;
 
     for (const auto& trackId : trackIndicesCollision) {
       const auto track = trackId.template track_as<TTracks>();
 
-      // One row per track association, always: aod::HfSelTrack is joined with aod::TrackAssoc
-      // downstream, so the two tables have to stay index-aligned. Rejected associations are
-      // written with an empty selection mask, not skipped.
-      uint32_t statusProng{0};
-      uint32_t isIdentifiedPid{0};
+      HfTrackRow row{};
+      row.isPositive = track.sign() > 0;
 
       if (config.fillHistograms) {
         registry.fill(HIST("hPtNoCuts"), track.pt());
@@ -607,58 +681,22 @@ struct HfTrackSelectorTagSelTracks {
           timing[TrackTimeFeatures] += elapsedSeconds(tStart);
         }
 
-        std::array<float, 3> scores{};
-        bool isSelPion{false};
-        bool isSelKaon{false};
-
-        tStart = tickIf(doTiming);
-        const bool evaluatedDplus = evaluateModel(models[ChannelDplusToPiKPi], features, scores, isSelPion, isSelKaon);
-        if (doTiming) {
-          timing[TrackTimeModelDplus] += elapsedSeconds(tStart);
-        }
-        if (evaluatedDplus) {
-          if (isSelPion) {
-            SETBIT(isIdentifiedPid, RolePionDplus);
+        for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+          if (!models[iChannel].enabled) {
+            continue;
           }
-          if (isSelKaon) {
-            SETBIT(isIdentifiedPid, RoleKaonDplus);
-          }
-          if (config.fillHistograms) {
-            registry.fill(HIST("hScorePionDplus"), features.pt, scores[1]);
-            registry.fill(HIST("hScoreKaonDplus"), features.pt, scores[2]);
+          tStart = tickIf(doTiming);
+          const auto inputFeatures = models[iChannel].response.getInputFeatures(features);
+          inputsBatch[iChannel].insert(inputsBatch[iChannel].end(), inputFeatures.begin(), inputFeatures.end());
+          if (doTiming) {
+            timing[iChannel == ChannelDplusToPiKPi ? TrackTimeModelDplus : TrackTimeModelDs] += elapsedSeconds(tStart);
           }
         }
-
-        tStart = tickIf(doTiming);
-        const bool evaluatedDs = evaluateModel(models[ChannelDsToKKPi], features, scores, isSelPion, isSelKaon);
-        if (doTiming) {
-          timing[TrackTimeModelDs] += elapsedSeconds(tStart);
-        }
-        if (evaluatedDs) {
-          if (isSelPion) {
-            SETBIT(isIdentifiedPid, RolePionDs);
-          }
-          if (isSelKaon) {
-            SETBIT(isIdentifiedPid, RoleKaonDs);
-          }
-          if (config.fillHistograms) {
-            registry.fill(HIST("hScorePionDs"), features.pt, scores[1]);
-            registry.fill(HIST("hScoreKaonDs"), features.pt, scores[2]);
-          }
-        }
-
-        // the track enters the combinatorics if it can play any role in any of the two channels
-        if (isIdentifiedPid != 0u) {
-          SETBIT(statusProng, CandidateType::Cand3Prong);
-          if (config.fillHistograms) {
-            registry.fill(HIST("hPtSelected"), features.pt);
-            registry.fill(HIST("hEtaSelected"), features.eta);
-          }
-        }
+        row.pt = features.pt;
+        row.eta = features.eta;
+        row.isScored = true;
       }
-
-      const bool isPositive = track.sign() > 0;
-      rowSelectedTrack(statusProng, isIdentifiedPid, isPositive);
+      trackRows.push_back(row);
     }
   }
 
@@ -677,12 +715,16 @@ struct HfTrackSelectorTagSelTracks {
                      aod::BCsWithTimestamps const&)
   {
     rowSelectedTrack.reserve(trackIndices.size());
+    clearBatches(trackIndices.size());
     const auto tStart = tickIf(doTiming);
     for (const auto& collision : collisions) {
       initMagneticField(collision);
       const auto groupedTrackIndices = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
-      runTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, -1.f, collision.whyRejectColl() == 0);
+      collectTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, -1.f, collision.whyRejectColl() == 0);
     }
+    const auto nScored = static_cast<std::size_t>(std::count_if(trackRows.begin(), trackRows.end(), [](HfTrackRow const& row) { return row.isScored; }));
+    evaluateModel(nScored);
+    writeTagSelTracks();
     if (doTiming) {
       timing[TrackTimeTotal] += elapsedSeconds(tStart);
     }
@@ -696,12 +738,16 @@ struct HfTrackSelectorTagSelTracks {
                                  aod::BCsWithTimestamps const&)
   {
     rowSelectedTrack.reserve(trackIndices.size());
+    clearBatches(trackIndices.size());
     const auto tStart = tickIf(doTiming);
     for (const auto& collision : collisions) {
       initMagneticField(collision);
       const auto groupedTrackIndices = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
-      runTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, collision.centFT0C(), collision.whyRejectColl() == 0);
+      collectTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, collision.centFT0C(), collision.whyRejectColl() == 0);
     }
+    const auto nScored = static_cast<std::size_t>(std::count_if(trackRows.begin(), trackRows.end(), [](HfTrackRow const& row) { return row.isScored; }));
+    evaluateModel(nScored);
+    writeTagSelTracks();
     if (doTiming) {
       timing[TrackTimeTotal] += elapsedSeconds(tStart);
     }
