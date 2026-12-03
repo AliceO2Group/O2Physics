@@ -196,6 +196,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   static constexpr DcaPars DcaResRun3XY{.p0 = 0.0006405f, .p1 = 0.002207f, .p2 = 0.950f};
   static constexpr DcaPars DcaResRun3Z{.p0 = 0.0005770f, .p1 = 0.002423f, .p2 = 0.9414f};
   uint64_t evSelMask{0};
+  uint64_t evSelMaskDataOnly{0}; // bits required in data only (detector not simulated): run 3 pb-pb kIsBBZAC
   std::vector<int> evSelBitList; // configured bits in the given order (cut-flow)
   std::vector<int> trackCutBits; // single cuts of the track selection mask (track qa)
   uint32_t tpcCutMask{0};        // qa: tpc cuts of the selection mask (its-tpc matching)
@@ -373,7 +374,7 @@ void ChargedParticles::init(InitContext& ic)
 
   // collision system: multiplicity axis ranges (measured, true) and default event selection
   // pp, p-pb: as in run 2; p-o, o-o, ne-ne: cover the 2025 data; pb-pb, xe-xe: extended to cover central pb-pb collisions at 5.36 tev
-  // event selection default: kNoSameBunchPileup for all systems (pb-pb under study)
+  // event selection default: kNoSameBunchPileup for all systems; run 3 pb-pb data in addition both zn (below)
   std::string evSelBitsDefault = "kNoSameBunchPileup";
   if (collisionSystem.value == "pp") {
     maxMultMeas = 100;
@@ -449,6 +450,16 @@ void ChargedParticles::init(InitContext& ic)
       LOGP(fatal, "unknown event selection bit '{}' in evSelBits", name);
     }
     evSelMask |= (1ULL << bit);
+    evSelBitList.push_back(bit);
+  }
+  // run 3 pb-pb: both zn in time, as zdctime in the run 2 physics selection (part of kINT7): removes electromagnetic
+  // and other non-hadronic events; data only, the mc has no zdc (efficiency taken as 1, as in run 2)
+  if (isRun3 && collisionSystem.value == "PbPb") {
+    const int bit = aod::evsel::kIsBBZAC;
+    if (((evSelMask >> bit) & 1ULL) != 0) {
+      LOGP(fatal, "evSelBits: {} is applied to pb-pb data by default (data only); in evSelBits it would reject every mc event", aod::evsel::selectionLabels[bit]);
+    }
+    evSelMaskDataOnly |= (1ULL << bit);
     evSelBitList.push_back(bit);
   }
   // event selection variations: one more bit on top of the configured ones
@@ -1030,7 +1041,8 @@ void ChargedParticles::initEvent(const C& collision, const T& tracks)
   vars.zVtx = collision.posZ();
   if (std::abs(collision.posZ()) < vtxZCut()) {
     if (isRun3) {
-      if (collision.sel8() && (collision.selection_raw() & evSelMask) == evSelMask) {
+      const uint64_t required = IS_MC ? evSelMask : (evSelMask | evSelMaskDataOnly);
+      if (collision.sel8() && (collision.selection_raw() & required) == required) {
         vars.isAcceptedEvent = true;
       }
     } else {
@@ -1261,7 +1273,8 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
   evSelRun->Fill(evSelRunLabel.c_str(), stage, 1.);
   bool passes = true;
   for (const auto& bit : evSelBitList) {
-    passes = passes && ((collision.selection_raw() >> bit) & 1ULL);
+    const bool isDataOnlyInMC = IS_MC && ((evSelMaskDataOnly >> bit) & 1ULL);
+    passes = passes && (isDataOnlyInMC || ((collision.selection_raw() >> bit) & 1ULL));
     ++stage;
     if (passes) {
       histos.fill(HIST("QA/events/eventSelection"), stage);
