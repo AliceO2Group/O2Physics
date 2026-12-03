@@ -32,7 +32,6 @@
 
 #include <TCollection.h>
 #include <TComplex.h>
-#include <TF1.h>
 #include <TFile.h>
 #include <TGrid.h>
 #include <TH1.h>
@@ -98,6 +97,7 @@ enum EnEventHistograms {
   eVertexZ,
   eNumContrib,
   eNumTrack,
+  eOccupancy,
   eEventHistograms_N
 };
 
@@ -108,7 +108,8 @@ static constexpr std::array<const char*, eEventHistograms_N> EventHistNames = {
   "VertexY",
   "VertexZ",
   "NumContrib",
-  "NumTrack"};
+  "NumTrack",
+  "Occupancy"};
 
 enum EnParticleHistograms {
   ePt,
@@ -128,9 +129,17 @@ static constexpr std::array<const char*, eParticleHistograms_N> ParticleHistName
 
 enum EnQAHistograms {
   eQACent,
-  eQAMultNumContrib,
+  eQAMultANumContrib,
+  eQAMultBNumContrib,
+  eQAMultCNumContrib,
   eQAHistograms_N
 };
+
+static constexpr std::array<const char*, eQAHistograms_N> QAHistNames = {
+  "Centrality",
+  "NContributionMultiplicityA",
+  "NContributionMultiplicityB",
+  "NContributionMultiplicityC"};
 
 enum EnCorrHistograms {
   eCorrCent,
@@ -143,17 +152,6 @@ static constexpr std::array<const char*, eCorrHistograms_N> CorrHistNames = {
   "Centrality",
   "Multiplicity",
   "NContributionMultiplicity"};
-
-enum EnCorrBound {
-  eCentABBound,
-  eCentACBound,
-  eCentBCBound,
-  eMultABBound,
-  eMultACBound,
-  eMultBCBound,
-  eNumContribMultBound,
-  eCorrBound_N
-};
 
 enum EnCentEstm {
   eCentFT0C,
@@ -185,11 +183,6 @@ enum EnEstmCorr {
   eFT0MFV0A,
   eEstmCorr_N
 };
-
-static constexpr std::array<const char*, eEstmCorr_N> EstmCorrName = {
-  "FT0CFT0M",
-  "FT0CFV0A",
-  "FT0MFV0A"};
 
 enum EnBeforeAfter {
   eBefore,
@@ -258,14 +251,16 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
   Configurable<std::vector<float>> cfCentCut{"cfCentCut", {10., 20.}, "centrality range: {min, max}[%]"};
   Configurable<std::vector<float>> cfNumContribCut{"cfNumContribCut", {0, 3000.}, "NContribution range: {min, max}"};
   Configurable<std::vector<float>> cfNumTrackCut{"cfNumTrackCut", {0, 3000.}, "NTrack range: {min, max}"};
-  Configurable<std::vector<float>> cfOccupancyCut{"cfOccupancyCut", {0, 6000.}, "Occupancy range: {min, max}"};
+  Configurable<std::vector<float>> cfOccupancyCut{"cfOccupancyCut", {0, 6000.}, "Occupancy range: {min <= occup < max}"};
   Configurable<std::vector<float>> cfCentABCorrCut{"cfCentABCorrCut", {1.4, 300., 1.4, 300.}, "parameters of limits in FT0C vs. FT0M centrality 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
   Configurable<std::vector<float>> cfCentACCorrCut{"cfCentACCorrCut", {1.4, 300., 1.4, 300.}, "parameters of limits in FT0C vs. FT0M centrality 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
   Configurable<std::vector<float>> cfCentBCCorrCut{"cfCentBCCorrCut", {1.4, 300., 1.4, 300.}, "parameters of limits in FT0C vs. FT0M centrality 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
   Configurable<std::vector<float>> cfMultABCorrCut{"cfMultABCorrCut", {1.4, 300., 1.4, 300.}, "parameters of limits in FT0C vs. FT0M multiplicities 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
   Configurable<std::vector<float>> cfMultACCorrCut{"cfMultACCorrCut", {1.4, 300., 1.4, 300.}, "parameters of limits in FT0C vs. FV0A multiplicities 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
   Configurable<std::vector<float>> cfMultBCCorrCut{"cfMultBCCorrCut", {1.4, 300., 1.4, 300.}, "parameters of limits in FT0M vs. FV0A multiplicities 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
-  Configurable<std::vector<float>> cfNumContribMultCorrCut{"cfNumContribMultCorrCut", {0.035, 100., 0.024, -600.}, "parameters of limits in NContribution vs. multiplicity 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
+  Configurable<std::vector<float>> cfNumContribMultACorrCut{"cfNumContribMultACorrCut", {0.035, 100., 0.024, -600.}, "parameters of limits in NContribution vs. FT0C multiplicity 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
+  Configurable<std::vector<float>> cfNumContribMultBCorrCut{"cfNumContribMultBCorrCut", {0.035, 100., 0.024, -600.}, "parameters of limits in NContribution vs. FT0M multiplicity 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
+  Configurable<std::vector<float>> cfNumContribMultCCorrCut{"cfNumContribMultCCorrCut", {0.035, 100., 0.024, -600.}, "parameters of limits in NContribution vs. FV0A multiplicity 2D histograms, cx+d < y < ax+b: {a,b,c,d}"};
 
   // *) Particle cut
   Configurable<std::vector<float>> cfPtCut{"cfPtCut", {0.2, 5.0}, "Pt range: {min, max}[GeV], with convention: min < Pt < max"};
@@ -296,6 +291,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
   Configurable<std::vector<float>> cfVerZBins{"cfVerZBins", {100, -50., 50.}, "nVerZBins, VerZMin, VerZMax"};
   Configurable<std::vector<float>> cfNumContribBins{"cfNumContribBins", {100, 0., 5000.}, "nNumContribBins, NumContribMin, NumContribMax"};
   Configurable<std::vector<float>> cfNumTrackBins{"cfNumTrackBins", {100, 0., 5000.}, "nNumTrackBins, NumTrackMin, NumTrackMax"};
+  Configurable<std::vector<float>> cfOccupancyBins{"cfOccupancyBins", {100, 0., 15000.}, "nOccupancyBins, OccupancyMin, OccupancyMax"};
 
   Configurable<std::vector<double>> cfTwoParticleCorrBins{"cfTwoParticleCorrBins", {100, 0., 2e-3}, "nTwoParticleCorrBins, TwoParticleCorrMin, TwoParticleCorrMax"};
   Configurable<std::vector<double>> cfThreeParticleCorrBins{"cfThreeParticleCorrBins", {100, 0., 2e-4}, "nThreeParticleCorrBins, ThreeParticleCorrMin, ThreeParticleCorrMax"};
@@ -340,7 +336,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     std::vector<float> fOccupancyCut = {0, 6000.};
     std::vector<std::vector<std::vector<float>>> fCentAllCorrCut = {{{0., 0., 0., 0.}, {0., 0., 0., 0.}, {0., 0., 0., 0.}}, {{0., 0., 0., 0.}, {0., 0., 0., 0.}, {0., 0., 0., 0.}}, {{0., 0., 0., 0.}, {0., 0., 0., 0.}, {0., 0., 0., 0.}}};
     std::vector<std::vector<std::vector<float>>> fMultAllCorrCut = {{{0., 0., 0., 0.}, {0., 0., 0., 0.}, {0., 0., 0., 0.}}, {{0., 0., 0., 0.}, {0., 0., 0., 0.}, {0., 0., 0., 0.}}, {{0., 0., 0., 0.}, {0., 0., 0., 0.}, {0., 0., 0., 0.}}};
-    std::vector<float> fNumContribMultCorrCut = {0.024, -600., 0.035, 100.};
+    std::vector<std::vector<float>> fNumContribMultCorrCut = {{0., 0., 0., 0.}, {0., 0., 0., 0.}, {0., 0., 0., 0.}};
     std::vector<float> fPtCut = {0.2, 5.0};
     std::vector<float> fEtaCut = {-0.8, 0.8};
     std::vector<int> fSignCut = {1, 0, 1};
@@ -367,6 +363,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     std::vector<float> fVerZBins = {100, -50., 50.};
     std::vector<float> fNumContribBins = {100, 0, 5000};
     std::vector<float> fNumTrackBins = {100, 0, 5000};
+    std::vector<float> fOccupancyBins = {100, 0, 15000};
     std::vector<double> fTwoParticleCorrBins = {100, 0, 2e-3};
     std::vector<double> fThreeParticleCorrBins = {100, 0., 2e-4};
     std::vector<double> fFourParticleCorrBins = {100, 0, 1e-7};
@@ -395,17 +392,17 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
   struct CorrHistograms {
     TList* fCorrHistogramsList = nullptr;
-    std::array<std::array<std::array<std::array<TH2F*, eBeforeAfter_N>, eMultEstm_N>, eMultEstm_N>, eCorrHistograms_N - 1> fCorrHistograms{}; // [mult/cent][type][type][before/after cut]
-    std::array<std::array<TF1*, 2>, eCorrBound_N> fCorrBounds{};                                                                              // [centAB/centAC/centBC/multAB/multAC/multBC/NumContrib vs. mult][upper/lower]
+    std::array<std::array<std::array<std::array<TH2F*, eBeforeAfter_N>, eMultEstm_N>, eMultEstm_N>, eCorrHistograms_N - 1> fCorrHistograms{}; // [mult/cent][type][type][before/after cut], mult vs. NumContrib histograms are in QA
+    // std::array<std::array<TF1*, 2>, eCorrBound_N> fCorrBounds{};                                                                              // [centAB/centAC/centBC/multAB/multAC/multBC/multANumContrib/multBNumContrib/multCNumContrib][upper/lower]
   } cr;
 
   struct WeightHistograms {
     bool fWeightSwitch = kTRUE;
     TList* fWeightHistogramsList = nullptr;
     // Fill phi/pt histograms with that run number:
-    std::map<int, TH1F*> fPtRealByRunMap; // MC rec (too lazy to change name) data pt histograms, valid if processMonteCarlo
-    std::map<int, TH1F*> fPtMCByRunMap;   // MC sim (too lazy to change name) data pt histograms, valid if processMonteCarlo
-    std::map<int, TH1F*> fPhiByRunMap;    // Phi histograms, valid if processRealData
+    std::map<int, TH1F*> fPtRecByRunMap; // MC rec data pt histograms, valid if processMonteCarlo
+    std::map<int, TH1F*> fPtSimByRunMap; // MC sim data pt histograms, valid if processMonteCarlo
+    std::map<int, TH1F*> fPhiByRunMap;   // Phi histograms, valid for both processRealData and processMonteCarlo
     // Make weight histograms locally. Upload weight histograms to CCDB:
     std::vector<TH1F*> fWeightHistograms;         // Get all weight histograms with that run number
     std::map<int, TH1F*> fPhiWeightHistogramsMap; // Get phi weight histograms
@@ -464,7 +461,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     float fCentralitySim = 0.;
     float fImpactParameter = 0.;
     float fNumContrib = 0.;
-    std::array<std::array<float, NumTwoPCorrBins>, eBeforeAfter_N> fTwoParticleCorrelationEbye{}; // <<2>> [before, after][<v1^2>, <v2^2>,<v3^2>, <v4^2>]
+    std::array<std::array<float, NumTwoPCorrBins>, eBeforeAfter_N> fTwoParticleCorrelationEbye{}; // <<2>> [before, after][<v1^2>, <v2^2>, <v3^2>, <v4^2>]
     std::array<std::array<float, NumTwoPCorrBins>, eBeforeAfter_N> fTwoParticleCorrelationMinEbye{};
     std::array<std::array<float, NumTwoPCorrBins>, eBeforeAfter_N> fTwoParticleCorrelationMaxEbye{};
     std::array<std::array<float, NumFourPCorrBins>, eBeforeAfter_N> fFourParticleCorrelationEbye{}; // <<4>> [before, after][<v2^2 v2^2>, <v2^2 v3^2>, <v2^2 v4^2>, <v3^2 v3^2>, <v3^2 v4^2>, <v4^2 v4^2>]
@@ -517,39 +514,42 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
                        ebye.fNumContrib > tc.fNumContribCut[0];
       // *) NumOccupancyCut
       bNumOccupancyCut = collision.trackOccupancyInTimeRange() < tc.fOccupancyCut[1] &&
-                         collision.trackOccupancyInTimeRange() > tc.fOccupancyCut[0];
+                         collision.trackOccupancyInTimeRange() >= tc.fOccupancyCut[0];
       // *) CentCorrCut
-      float iCent = 0.;
-      float jCent = 0.;
-      int nCentComb = 0;
+      double iCent = 0.;
+      double jCent = 0.;
       for (int i = 0; i < eCentEstm_N; i++) {
         iCent = rlCollisionCentAll[i];
         for (int j = i + 1; j < eCentEstm_N; j++) {
           jCent = rlCollisionCentAll[j];
-          float upper = cr.fCorrBounds[eCentABBound + nCentComb][0]->Eval(iCent);
-          float lower = cr.fCorrBounds[eCentABBound + nCentComb][1]->Eval(iCent);
+          const auto& params = tc.fCentAllCorrCut[i][j];
+          float upper = params[0] * iCent + params[1];
+          float lower = params[2] * iCent + params[3];
           bCentCorrCut &= jCent >= lower && jCent <= upper;
-          nCentComb += 1;
         }
       }
       // *) MultCorrCut
-      float iMult = 0.;
-      float jMult = 0.;
-      int nMultComb = 0;
+      double iMult = 0.;
+      double jMult = 0.;
       for (int i = 0; i < eMultEstm_N; i++) {
         iMult = rlCollisionMultAll[i];
         for (int j = i + 1; j < eMultEstm_N; j++) {
           jMult = rlCollisionMultAll[j];
-          float upper = cr.fCorrBounds[eMultABBound + nMultComb][0]->Eval(iMult);
-          float lower = cr.fCorrBounds[eMultABBound + nMultComb][1]->Eval(iMult);
+          const auto& params = tc.fMultAllCorrCut[i][j];
+          float upper = params[0] * iMult + params[1];
+          float lower = params[2] * iMult + params[3];
           bMultCorrCut &= jMult >= lower && jMult <= upper;
-          nMultComb += 1;
         }
       }
       // *) NumContribMultCorrCut
-      float upper = cr.fCorrBounds[eNumContribMultBound][0]->Eval(ebye.fReferenceMultiplicity);
-      float lower = cr.fCorrBounds[eNumContribMultBound][1]->Eval(ebye.fReferenceMultiplicity);
-      bNumContribMultCorrCut = rlCollisionNumContrib >= lower && rlCollisionNumContrib <= upper;
+      iMult = 0.;
+      for (int i = 0; i < eMultEstm_N; i++) {
+        iMult = rlCollisionMultAll[i];
+        const auto& params = tc.fNumContribMultCorrCut[i];
+        float upper = params[0] * iMult + params[1];
+        float lower = params[2] * iMult + params[3];
+        bNumContribMultCorrCut &= rlCollisionNumContrib >= lower && rlCollisionNumContrib <= upper;
+      }
     }
 
     // *) For sim event only
@@ -946,19 +946,19 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     }
 
     // Book pt MC rec histogram with this run number:
-    if (!wt.fPtRealByRunMap.contains(ebye.fRunNumber)) {
+    if (!wt.fPtRecByRunMap.contains(ebye.fRunNumber)) {
       auto* hPtRec = new TH1F(Form("hPtRec_run%d", ebye.fRunNumber), Form("pt MC rec distribution for run %d", ebye.fRunNumber), static_cast<int>(tc.fPtBins[0]), tc.fPtBins[1], tc.fPtBins[2]);
       hPtRec->SetDirectory(nullptr);
-      wt.fPtRealByRunMap.try_emplace(ebye.fRunNumber, hPtRec);
-      wt.fWeightHistogramsList->Add(wt.fPtRealByRunMap[ebye.fRunNumber]);
+      wt.fPtRecByRunMap.try_emplace(ebye.fRunNumber, hPtRec);
+      wt.fWeightHistogramsList->Add(wt.fPtRecByRunMap[ebye.fRunNumber]);
     }
 
     // Book pt MC sim histogram with this run number:
-    if (!wt.fPtMCByRunMap.contains(ebye.fRunNumber)) {
+    if (!wt.fPtSimByRunMap.contains(ebye.fRunNumber)) {
       auto* hPtSim = new TH1F(Form("hPtSim_run%d", ebye.fRunNumber), Form("pt MC sim distribution for run %d", ebye.fRunNumber), static_cast<int>(tc.fPtBins[0]), tc.fPtBins[1], tc.fPtBins[2]);
       hPtSim->SetDirectory(nullptr);
-      wt.fPtMCByRunMap.try_emplace(ebye.fRunNumber, hPtSim);
-      wt.fWeightHistogramsList->Add(wt.fPtMCByRunMap[ebye.fRunNumber]);
+      wt.fPtSimByRunMap.try_emplace(ebye.fRunNumber, hPtSim);
+      wt.fWeightHistogramsList->Add(wt.fPtSimByRunMap[ebye.fRunNumber]);
     }
 
     // Get phi and pt weight histogram with this run number:
@@ -975,11 +975,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
           continue;
         }
         TString histName = hist->GetName();
-        if (histName.BeginsWith("wPhiReal") && doprocessRec) {
-          delete phiWeightHist;
-          phiWeightHist = dynamic_cast<TH1F*>(hist->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
-          break;
-        } else if (histName.BeginsWith("wPhiMC") && doprocessRecSim) {
+        if ((histName.BeginsWith("wPhiReal") && doprocessRec) || (histName.BeginsWith("wPhiMC") && doprocessRecSim)) {
           delete phiWeightHist;
           phiWeightHist = dynamic_cast<TH1F*>(hist->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
           break;
@@ -1245,6 +1241,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
       ev.fEventHistograms[eVertexY][eRec][eBefore]->Fill(collision.posY());
       ev.fEventHistograms[eVertexZ][eRec][eBefore]->Fill(collision.posZ());
       ev.fEventHistograms[eNumContrib][eRec][eBefore]->Fill(rlCollisionNumContrib);
+      ev.fEventHistograms[eOccupancy][eRec][eBefore]->Fill(collision.trackOccupancyInTimeRange());
 
       // Fill centrality correlation histograms before cut:
       for (int i = 0; i < eCentEstm_N; i++) {
@@ -1274,7 +1271,9 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
       // Fill NContrib vs. multiplicity QA histogram before cut:
       if (qa.fQASwitch) {
-        qa.fQAHistograms[eQAMultNumContrib][eBefore]->Fill(rlCollisionMult, rlCollisionNumContrib);
+        for (int i = 0; i < eMultEstm_N; i++) {
+          qa.fQAHistograms[eQAMultANumContrib + i][eBefore]->Fill(rlCollisionMultAll[i], rlCollisionNumContrib);
+        }
       }
 
       // If RecAndSim:
@@ -1338,6 +1337,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         ev.fEventHistograms[eVertexY][eRec][eAfter]->Fill(collision.posY());
         ev.fEventHistograms[eVertexZ][eRec][eAfter]->Fill(collision.posZ());
         ev.fEventHistograms[eNumContrib][eRec][eAfter]->Fill(rlCollisionNumContrib);
+        ev.fEventHistograms[eOccupancy][eRec][eAfter]->Fill(collision.trackOccupancyInTimeRange());
 
         // Fill centrality correlation histograms after cut:
         for (int i = 0; i < eCentEstm_N; i++) {
@@ -1363,7 +1363,9 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
         // Fill NContrib vs. multiplicity QA histogram after cut:
         if (qa.fQASwitch) {
-          qa.fQAHistograms[eQAMultNumContrib][eAfter]->Fill(rlCollisionMult, rlCollisionNumContrib);
+          for (int i = 0; i < eMultEstm_N; i++) {
+            qa.fQAHistograms[eQAMultANumContrib + i][eAfter]->Fill(rlCollisionMultAll[i], rlCollisionNumContrib);
+          }
         }
 
       } else {
@@ -1449,7 +1451,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
           // Fill phi (real rec), pt (MC rec) histogram with this run number:
           wt.fPhiByRunMap.at(ebye.fRunNumber)->Fill(track.phi());
-          wt.fPtRealByRunMap.at(ebye.fRunNumber)->Fill(track.pt());
+          wt.fPtRecByRunMap.at(ebye.fRunNumber)->Fill(track.pt());
 
           // Fill particle histograms after cut:
           pc.fParticleHistograms[ePt][eRec][eAfter]->Fill(track.pt());
@@ -1509,7 +1511,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
             if (ctParticleCuts<eSim>(mcparticle)) {
               // Fill pt (MC sim) histogram with this run number:
-              wt.fPtMCByRunMap.at(ebye.fRunNumber)->Fill(mcparticle.pt());
+              wt.fPtSimByRunMap.at(ebye.fRunNumber)->Fill(mcparticle.pt());
               // Fill MC particle histograms after cut:
               pc.fParticleHistograms[ePt][eSim][eAfter]->Fill(mcparticle.pt());
               pc.fParticleHistograms[eEta][eSim][eAfter]->Fill(mcparticle.eta());
@@ -1614,7 +1616,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         double waa = mcc.fQvectorAfterA[n][0][1].Re();
         double wab = mcc.fQvectorAfterB[n][0][1].Re();
         double gapa = 0.;
-        if (waa * wab > 0) {
+        if (waa * wab > 0 && bNumTrackCut) {
           gapa = (qvaa * TComplex::Conjugate(qvab)).Re() / (waa * wab);
           mc.fTwoParticleCorrelationGapProfiles[n][eAfter]->Fill(mc.fTwoParticleCorrelationGapProfiles[n][eAfter]->GetXaxis()->GetBinCenter(i + 1), gapa, waa * wab);
           mc.fTwoParticleCorrelationGapHistograms[n][i]->Fill(gapa, waa * wab);
@@ -1892,52 +1894,54 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
   void bookQAHistograms(int histType, const std::vector<std::vector<float>>& lQABins)
   {
+    // for mult vs. nContrib:
     int nBinsCentX = 0;
     float minCentX = 0.;
     float maxCentX = 0.;
     int nBinsCentY = 0;
     float minCentY = 0.;
     float maxCentY = 0.;
+    // for cent:
     int nBinsCent = 0;
     float minCent = 0.;
     float maxCent = 0.;
 
-    if (histType == eMult) {
-      const auto& lCentBinsX = lQABins[1]; // MultBins
-      nBinsCentX = static_cast<int>(lCentBinsX[0]);
-      minCentX = lCentBinsX[1];
-      maxCentX = lCentBinsX[2];
-      const auto& lCentBinsY = lQABins[2]; // nContribBins
-      nBinsCentY = static_cast<int>(lCentBinsY[0]);
-      minCentY = lCentBinsY[1];
-      maxCentY = lCentBinsY[2];
-    } else {
+    if (histType == eQACent) {
       const auto& lCentBins = lQABins[histType];
       nBinsCent = static_cast<int>(lCentBins[0]);
       minCent = lCentBins[1];
       maxCent = lCentBins[2];
+    } else {
+      const auto& lCentBinsX = lQABins[histType]; // MultBins
+      nBinsCentX = static_cast<int>(lCentBinsX[0]);
+      minCentX = lCentBinsX[1];
+      maxCentX = lCentBinsX[2];
+      const auto& lCentBinsY = lQABins[eQAHistograms_N]; // nContribBins
+      nBinsCentY = static_cast<int>(lCentBinsY[0]);
+      minCentY = lCentBinsY[1];
+      maxCentY = lCentBinsY[2];
     }
 
     for (int ba = 0; ba < eBeforeAfter_N; ba++) {
-      std::string name = Form("fHist%s[%s cut]", EventHistNames[histType], BeforeAfterNames[ba]);
+      std::string name = Form("fHist%s[%s cut]", QAHistNames[histType], BeforeAfterNames[ba]);
       std::string namefull;
 
-      if (histType == eCent) {
-        namefull = Form("Quality assurance of %s %s", tc.fCentEstm.c_str(), EventHistNames[histType]);
-      } else if (histType == eMult) {
-        namefull = Form("Quality assurance of %s %s vs. NContributors", tc.fMultEstm.c_str(), EventHistNames[histType]);
+      if (histType == eQACent) {
+        namefull = Form("Quality assurance of %s Centrality", tc.fCentEstm.c_str());
       } else {
-        namefull = Form("Quality assurance of %s", EventHistNames[histType]);
+        const char* estm = MultEstmNames[histType - eQAMultANumContrib];
+        namefull = Form("Quality assurance of %s Multiplicity vs. NContributors", estm);
       }
 
-      if (histType == eMult) {
+      if (histType == eQACent) {
+        qa.fQAHistograms[histType][ba] = new TH2F(name.c_str(), namefull.c_str(), nBinsCent, minCent, maxCent, nBinsCent, minCent, maxCent);
+        qa.fQAHistograms[histType][ba]->GetYaxis()->SetTitle("Simulated Centrality");
+        qa.fQAHistograms[histType][ba]->GetXaxis()->SetTitle("Reconstructed Centrality");
+      } else {
+        const char* estm = MultEstmNames[histType - eQAMultANumContrib];
         qa.fQAHistograms[histType][ba] = new TH2F(name.c_str(), namefull.c_str(), nBinsCentX, minCentX, maxCentX, nBinsCentY, minCentY, maxCentY);
         qa.fQAHistograms[histType][ba]->GetYaxis()->SetTitle("NContributors");
-        qa.fQAHistograms[histType][ba]->GetXaxis()->SetTitle("Reference multiplicity");
-      } else {
-        qa.fQAHistograms[histType][ba] = new TH2F(name.c_str(), namefull.c_str(), nBinsCent, minCent, maxCent, nBinsCent, minCent, maxCent);
-        qa.fQAHistograms[histType][ba]->GetYaxis()->SetTitle(Form("Simulated %s", EventHistNames[histType]));
-        qa.fQAHistograms[histType][ba]->GetXaxis()->SetTitle(Form("Reconstructed %s", EventHistNames[histType]));
+        qa.fQAHistograms[histType][ba]->GetXaxis()->SetTitle(Form("%s Multiplicity", estm));
       }
       qa.fQAHistogramsList->Add(qa.fQAHistograms[histType][ba]);
     }
@@ -1945,26 +1949,6 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
   void bookCorrHistograms(int histType, const std::vector<std::vector<float>>& lCrBins)
   {
-    // (mult)(cent)(NContribMult) offset
-    int boundOffset = histType == eCorrCent ? eCentABBound : histType == eCorrMult ? eMultABBound
-                                                                                   : eNumContribMultBound;
-    // (mult)(cent)(NContribMult) book functions:
-    if (histType == eCorrCent || histType == eCorrMult) {
-      for (int i = 0; i < eEstmCorr_N; i++) {
-        int indexBound = boundOffset + i;
-        cr.fCorrBounds[indexBound][0] = new TF1(Form("fCorrUpperBound%s%s", EstmCorrName[i], CorrHistNames[histType]), "[0] * x + [1]");
-        cr.fCorrBounds[indexBound][1] = new TF1(Form("fCorrLowerBound%s%s", EstmCorrName[i], CorrHistNames[histType]), "[0] * x + [1]");
-        cr.fCorrBounds[indexBound][0]->SetTitle(Form("%s %s upper bound", EstmCorrName[i], CorrHistNames[histType]));
-        cr.fCorrBounds[indexBound][1]->SetTitle(Form("%s %s lower bound", EstmCorrName[i], CorrHistNames[histType]));
-      }
-    } else if (histType == eCorrNumContribMult) {
-      int indexBound = boundOffset;
-      cr.fCorrBounds[indexBound][0] = new TF1(Form("fCorrUpperBound%s", CorrHistNames[histType]), "[0] * x + [1]");
-      cr.fCorrBounds[indexBound][1] = new TF1(Form("fCorrLowerBound%s", CorrHistNames[histType]), "[0] * x + [1]");
-      cr.fCorrBounds[indexBound][0]->SetTitle(Form("%s upper bound", CorrHistNames[histType]));
-      cr.fCorrBounds[indexBound][1]->SetTitle(Form("%s lower bound", CorrHistNames[histType]));
-    }
-
     int nBinsXCent = 0;
     float minXCent = 0.;
     float maxXCent = 0.;
@@ -1977,38 +1961,6 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     int nBinsYMult = 0;
     float minYMult = 0.;
     float maxYMult = 0.;
-    // int nBinsNumContrib = 0;
-    // float minNumContrib = 0.;
-    float maxNumContrib = 0.;
-
-    // (NContribMult) set functions and add to list:
-    if (histType == eCorrNumContribMult) {
-
-      int indexBins = histType + static_cast<int>(eMultEstm_N);
-
-      // (NContribMult) get bins:
-      const auto& lMultXBins = lCrBins[indexBins];
-      // nBinsXMult = static_cast<int>(lMultXBins[0]);
-      minXMult = lMultXBins[1];
-      maxXMult = lMultXBins[2];
-      const auto& lNumContribBins = lCrBins[indexBins - 1];
-      // nBinsNumContrib = static_cast<int>(lNumContribBins[0]);
-      // minNumContrib = lNumContribBins[1];
-      maxNumContrib = lNumContribBins[2];
-
-      // (NContribMult) set functions and add to list:
-      int indexBound = boundOffset;
-      cr.fCorrBounds[indexBound][0]->SetRange(minXMult, maxXMult);
-      cr.fCorrBounds[indexBound][1]->SetRange(minXMult, maxXMult);
-      cr.fCorrBounds[indexBound][0]->SetMinimum(0);
-      cr.fCorrBounds[indexBound][1]->SetMinimum(0);
-      cr.fCorrBounds[indexBound][0]->SetMaximum(maxNumContrib);
-      cr.fCorrBounds[indexBound][1]->SetMaximum(maxNumContrib);
-      cr.fCorrBounds[indexBound][0]->SetParameters(tc.fNumContribMultCorrCut[0], tc.fNumContribMultCorrCut[1]);
-      cr.fCorrBounds[indexBound][1]->SetParameters(tc.fNumContribMultCorrCut[2], tc.fNumContribMultCorrCut[3]);
-      cr.fCorrHistogramsList->Add(cr.fCorrBounds[indexBound][0]);
-      cr.fCorrHistogramsList->Add(cr.fCorrBounds[indexBound][1]);
-    }
 
     // (mult)(cent) Book histograms, set functions and add to list:
     if (histType != eCorrNumContribMult) {
@@ -2022,8 +1974,6 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         } else if (histType == eCorrMult) {
           nEstm = eMultEstm_N;
         }
-
-        int nComb = 0; // count combination AB, AC, BC
 
         for (int i = 0; i < nEstm; i++) {
 
@@ -2052,21 +2002,6 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
               minYCent = lCentYBins[1];
               maxYCent = lCentYBins[2];
 
-              // (cent) set functions and add to list:
-              if (static_cast<bool>(ba)) {
-                int indexBound = boundOffset + nComb;
-                cr.fCorrBounds[indexBound][0]->SetRange(minXCent, maxXCent);
-                cr.fCorrBounds[indexBound][1]->SetRange(minXCent, maxXCent);
-                cr.fCorrBounds[indexBound][0]->SetParameters(tc.fCentAllCorrCut[i][j][0], tc.fCentAllCorrCut[i][j][1]);
-                cr.fCorrBounds[indexBound][1]->SetParameters(tc.fCentAllCorrCut[i][j][2], tc.fCentAllCorrCut[i][j][3]);
-                cr.fCorrBounds[indexBound][0]->SetMinimum(0);
-                cr.fCorrBounds[indexBound][1]->SetMinimum(0);
-                cr.fCorrBounds[indexBound][0]->SetMaximum(maxYCent);
-                cr.fCorrBounds[indexBound][1]->SetMaximum(maxYCent);
-                cr.fCorrHistogramsList->Add(cr.fCorrBounds[indexBound][0]);
-                cr.fCorrHistogramsList->Add(cr.fCorrBounds[indexBound][1]);
-              }
-
               // (cent) book corr 2D histogram:
               cr.fCorrHistograms[histType][i][j][ba] = new TH2F(name.c_str(), namefull.c_str(), nBinsXCent, minXCent, maxXCent, nBinsYCent, minYCent, maxYCent);
 
@@ -2084,21 +2019,6 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
               minYMult = lMultYBins[1];
               maxYMult = lMultYBins[2];
 
-              // (mult) set functions and add to list:
-              if (static_cast<bool>(ba)) {
-                int indexBound = boundOffset + nComb;
-                cr.fCorrBounds[indexBound][0]->SetRange(minXMult, maxXMult);
-                cr.fCorrBounds[indexBound][1]->SetRange(minXMult, maxXMult);
-                cr.fCorrBounds[indexBound][0]->SetParameters(tc.fMultAllCorrCut[i][j][0], tc.fMultAllCorrCut[i][j][1]);
-                cr.fCorrBounds[indexBound][1]->SetParameters(tc.fMultAllCorrCut[i][j][2], tc.fMultAllCorrCut[i][j][3]);
-                cr.fCorrBounds[indexBound][0]->SetMinimum(0);
-                cr.fCorrBounds[indexBound][1]->SetMinimum(0);
-                cr.fCorrBounds[indexBound][0]->SetMaximum(maxYMult);
-                cr.fCorrBounds[indexBound][1]->SetMaximum(maxYMult);
-                cr.fCorrHistogramsList->Add(cr.fCorrBounds[indexBound][0]);
-                cr.fCorrHistogramsList->Add(cr.fCorrBounds[indexBound][1]);
-              }
-
               // (mult) book corr 2D histogram:
               cr.fCorrHistograms[histType][i][j][ba] = new TH2F(name.c_str(), namefull.c_str(), nBinsXMult, minXMult, maxXMult, nBinsYMult, minYMult, maxYMult);
             }
@@ -2107,8 +2027,6 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
             cr.fCorrHistograms[histType][i][j][ba]->GetYaxis()->SetTitle(titleY.c_str());
             cr.fCorrHistograms[histType][i][j][ba]->GetXaxis()->SetTitle(titleX.c_str());
             cr.fCorrHistogramsList->Add(cr.fCorrHistograms[histType][i][j][ba]);
-
-            nComb += 1;
           }
         }
       }
@@ -2162,7 +2080,9 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     tc.fMultAllCorrCut[0][1] = cfMultABCorrCut;
     tc.fMultAllCorrCut[0][2] = cfMultACCorrCut;
     tc.fMultAllCorrCut[1][2] = cfMultBCCorrCut;
-    tc.fNumContribMultCorrCut = cfNumContribMultCorrCut;
+    tc.fNumContribMultCorrCut[0] = cfNumContribMultACorrCut;
+    tc.fNumContribMultCorrCut[1] = cfNumContribMultBCorrCut;
+    tc.fNumContribMultCorrCut[2] = cfNumContribMultCCorrCut;
 
     tc.fPtCut = cfPtCut;
     tc.fEtaCut = cfEtaCut;
@@ -2189,6 +2109,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     tc.fVerZBins = cfVerZBins;
     tc.fNumContribBins = cfNumContribBins;
     tc.fNumTrackBins = cfNumTrackBins;
+    tc.fOccupancyBins = cfOccupancyBins;
     tc.fTwoParticleCorrBins = cfTwoParticleCorrBins;
     tc.fThreeParticleCorrBins = cfThreeParticleCorrBins;
     tc.fFourParticleCorrBins = cfFourParticleCorrBins;
@@ -2248,9 +2169,9 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     fBaseList->Add(mc.fMultiparticleCorrelationProfilesList);
 
     std::vector<std::vector<float>> lPcBins = {tc.fPtBins, tc.fEtaBins, tc.fPhiBins, tc.fDCAXYBins, tc.fDCAZBins};
-    std::vector<std::vector<float>> lEvBins = {tc.fCentBins, tc.fMultBins, tc.fVerXBins, tc.fVerYBins, tc.fVerZBins, tc.fNumContribBins, tc.fNumTrackBins};
-    std::vector<std::vector<float>> lQABins = {tc.fCentBins, tc.fMultBins, tc.fNumContribBins};
-    std::vector<std::vector<float>> lCrBins = {tc.fCentBins, tc.fFT0CMultBins, tc.fFT0MMultBins, tc.fFV0AMultBins, tc.fNumContribBins, tc.fMultBins};
+    std::vector<std::vector<float>> lEvBins = {tc.fCentBins, tc.fMultBins, tc.fVerXBins, tc.fVerYBins, tc.fVerZBins, tc.fNumContribBins, tc.fNumTrackBins, tc.fOccupancyBins};
+    std::vector<std::vector<float>> lQABins = {tc.fCentBins, tc.fFT0CMultBins, tc.fFT0MMultBins, tc.fFV0AMultBins, tc.fNumContribBins};
+    std::vector<std::vector<float>> lCrBins = {tc.fCentBins, tc.fFT0CMultBins, tc.fFT0MMultBins, tc.fFV0AMultBins, tc.fNumContribBins};
 
     for (int i = 0; i < eParticleHistograms_N; i++) {
       bookParticleHistograms(i, lPcBins);

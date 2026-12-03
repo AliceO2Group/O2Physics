@@ -171,7 +171,7 @@ struct JetGnnDefinitionTask {
         LOG(fatal) << "GNN definition requires jets ordered by collision with valid collision indices.";
       }
       std::vector<int32_t> gnnTrackIds;
-      if (!acceptedCollision || jet.tracksIds().size() <= 1 || !isAcceptedJet<JetTracksExt>(jet)) {
+      if (!acceptedCollision || !isAcceptedJet<JetTracksExt>(jet)) {
         gnnTrackIndicesTable(gnnTrackIds);
         continue;
       }
@@ -181,7 +181,7 @@ struct JetGnnDefinitionTask {
       std::vector<std::vector<float>> trackFeatures;
       std::vector<std::size_t> constituentIndices;
       jettaggingutilities::analyzeJetTrackInfo4GNN(jet, tracks, trackFeatures, trackPtMin, trackDcaXYMax, trackDcaZMax, nJetConst, &constituentIndices);
-      if (constituentIndices.size() <= 1) {
+      if (constituentIndices.empty()) {
         gnnTrackIndicesTable(gnnTrackIds);
         continue;
       }

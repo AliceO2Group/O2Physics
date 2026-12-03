@@ -307,9 +307,9 @@ struct FemtoDndetaPair {
   }
   PROCESS_SWITCH(FemtoDndetaPair, processMinimumBias, "Data, no trigger", true);
 
-  void processTrackTrack(FemtoCollision const& col, FemtoTracks const& tracks)
+  void processTrackTrack(FemtoCollision const& col, FemtoTracks const& /*tracks*/)
   {
-    bool const found = pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, trackPartition2, cache);
+    bool const found = pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, trackPartition1, trackPartition2, cache);
     dndetaBuilder.processData(col, dndetaTrackPartitionGlobal, dndetaTrackPartitionItsOnly, cache, [found]() { return found; }, found ? pairTrackTrackBuilder.getMinimumAcceptedKstar() : -1.f);
   }
   PROCESS_SWITCH(FemtoDndetaPair, processTrackTrack, "Data, track-track trigger", false);
@@ -340,9 +340,9 @@ struct FemtoDndetaPair {
   }
   PROCESS_SWITCH(FemtoDndetaPair, processMinimumBiasWithStrangeness, "Data with strangeness yields, no trigger", false);
 
-  void processTrackTrackWithStrangeness(FemtoCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoK0shorts const& /*k0shorts*/)
+  void processTrackTrackWithStrangeness(FemtoCollision const& col, FemtoTracks const& /*tracks*/, FemtoLambdas const& /*lambdas*/, FemtoK0shorts const& /*k0shorts*/)
   {
-    bool const found = pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, trackPartition2, cache);
+    bool const found = pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, trackPartition1, trackPartition2, cache);
     if (dndetaBuilder.processData(col, dndetaTrackPartitionGlobal, dndetaTrackPartitionItsOnly, cache, [found]() { return found; }, found ? pairTrackTrackBuilder.getMinimumAcceptedKstar() : -1.f)) {
       fillStrangeness(col);
     }
@@ -372,13 +372,13 @@ struct FemtoDndetaPair {
   }
   PROCESS_SWITCH(FemtoDndetaPair, processMinimumBiasMc, "MC, no trigger", false);
 
-  void processTrackTrackMc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processTrackTrackMc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     float triggerKstar = -1.f;
     dndetaBuilder.processMc(
       cols, mcCols, dndetaTrackWithLabelPartitionGlobal, dndetaTrackWithLabelPartitionItsOnly, cache, mcParticles, mcMothers, perMcColParticles, pdg,
       [&](auto const& col) {
-        bool const found = pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache);
+        bool const found = pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache);
         triggerKstar = found ? pairTrackTrackBuilder.getMinimumAcceptedKstar() : -1.f;
         return found;
       },

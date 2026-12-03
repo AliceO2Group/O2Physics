@@ -1859,6 +1859,8 @@ DECLARE_SOA_INDEX_COLUMN_FULL(Prong0, prong0, int, HfCand3Prong, "_0"); // Lb in
 enum DecayTypeMc : uint8_t { LbToLcPiToPKPiPi = 0,
                              LbToLcKToPKPiK,
                              B0ToDplusPiToPiKPiPi,
+                             Lb0ToLc2595PiToLcPiPiPi,
+                             Lb0ToLc2625PiToLcPiPiPi,
                              PartlyRecoDecay,
                              OtherDecay,
                              NDecayTypeMc };

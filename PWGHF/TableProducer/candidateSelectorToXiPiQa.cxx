@@ -45,8 +45,10 @@
 
 #include <Rtypes.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -89,12 +91,9 @@ struct HfCandidateSelectorToXiPiQa {
   Configurable<std::vector<std::string>> onnxFileNames{"onnxFileNames", std::vector<std::string>{"ModelHandler_onnx_Xic0ToXipiKf.onnx"}, "ONNX file names for each pT bin (if not from CCDB full path)"};
   Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "timestamp of the ONNX file for ML model used to query in CCDB"};
   Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "Flag to enable or disable the loading of models from CCDB"};
-  // LF analysis selections
+  // Topological selections
   Configurable<double> etaTrackCharmBachMax{"etaTrackCharmBachMax", 0.8, "Max absolute value of eta for charm baryon bachelor"};
-  Configurable<double> etaTrackLFDauMax{"etaTrackLFDauMax", 1.0, "Max absolute value of eta for V0 and cascade daughters"};
   Configurable<double> ptPiFromCascMin{"ptPiFromCascMin", 0.15, "Min pT pi <--Casc"};
-  Configurable<double> radiusCascMin{"radiusCascMin", 0.6, "Min Cascade radius"};
-  Configurable<double> radiusV0Min{"radiusV0Min", 1.2, "Min V0 radius"};
   Configurable<double> impactParXYPiFromCharmBaryonMin{"impactParXYPiFromCharmBaryonMin", 0., "Min dcaxy pi from charm baryon track to pV"};
   Configurable<double> impactParXYPiFromCharmBaryonMax{"impactParXYPiFromCharmBaryonMax", 10., "Max dcaxy pi from charm baryon track to pV"};
   Configurable<double> impactParXYCascMin{"impactParXYCascMin", 0., "Min dcaxy casc track to pV"};
@@ -110,25 +109,26 @@ struct HfCandidateSelectorToXiPiQa {
   Configurable<double> invMassCharmBaryonMin{"invMassCharmBaryonMin", 2.0, "Lower limit of invariant mass spectrum charm baryon"};
   Configurable<double> invMassCharmBaryonMax{"invMassCharmBaryonMax", 3.1, "Upper limit of invariant mass spectrum charm baryon"};
   // PID options
-  Configurable<bool> usePidTpcOnly{"usePidTpcOnly", false, "Perform PID using only TPC"};
-  Configurable<bool> usePidTpcOrTof{"usePidTpcOrTof", true, "Perform PID using TPC or TOF"};
+  Configurable<bool> usePidTpcOnly{"usePidTpcOnly", true, "Perform PID using only TPC"};
+  Configurable<bool> usePidTpcOrTof{"usePidTpcOrTof", false, "Perform PID using TPC or TOF"};
+  Configurable<bool> usePidTpcAndTof{"usePidTpcAndTof", false, "Perform PID using TPC and TOF"};
   // PID - TPC selections
   Configurable<double> ptPiPidTpcMin{"ptPiPidTpcMin", -1, "Lower bound of track pT for TPC PID for pion selection"};
   Configurable<double> ptPiPidTpcMax{"ptPiPidTpcMax", 9999.9, "Upper bound of track pT for TPC PID for pion selection"};
-  Configurable<double> nSigmaTpcPiMax{"nSigmaTpcPiMax", 3., "Nsigma cut on TPC only for pion selection"};
+  Configurable<double> nSigmaTpcPiMax{"nSigmaTpcPiMax", 5., "Nsigma cut on TPC only for pion selection"};
   Configurable<double> nSigmaTpcCombinedPiMax{"nSigmaTpcCombinedPiMax", 0., "Nsigma cut on TPC combined with TOF for pion selection"};
   Configurable<double> ptPrPidTpcMin{"ptPrPidTpcMin", -1, "Lower bound of track pT for TPC PID for proton selection"};
   Configurable<double> ptPrPidTpcMax{"ptPrPidTpcMax", 9999.9, "Upper bound of track pT for TPC PID for proton selection"};
-  Configurable<double> nSigmaTpcPrMax{"nSigmaTpcPrMax", 3., "Nsigma cut on TPC only for proton selection"};
+  Configurable<double> nSigmaTpcPrMax{"nSigmaTpcPrMax", 5., "Nsigma cut on TPC only for proton selection"};
   Configurable<double> nSigmaTpcCombinedPrMax{"nSigmaTpcCombinedPrMax", 0., "Nsigma cut on TPC combined with TOF for proton selection"};
   // PID - TOF selections
   Configurable<double> ptPiPidTofMin{"ptPiPidTofMin", -1, "Lower bound of track pT for TOF PID for pion selection"};
   Configurable<double> ptPiPidTofMax{"ptPiPidTofMax", 9999.9, "Upper bound of track pT for TOF PID for pion selection"};
-  Configurable<double> nSigmaTofPiMax{"nSigmaTofPiMax", 3., "Nsigma cut on TOF only for pion selection"};
+  Configurable<double> nSigmaTofPiMax{"nSigmaTofPiMax", 5., "Nsigma cut on TOF only for pion selection"};
   Configurable<double> nSigmaTofCombinedPiMax{"nSigmaTofCombinedPiMax", 0., "Nsigma cut on TOF combined with TPC for pion selection"};
   Configurable<double> ptPrPidTofMin{"ptPrPidTofMin", -1, "Lower bound of track pT for TOF PID for proton selection"};
   Configurable<double> ptPrPidTofMax{"ptPrPidTofMax", 9999.9, "Upper bound of track pT for TOF PID for proton selection"};
-  Configurable<double> nSigmaTofPrMax{"nSigmaTofPrMax", 3., "Nsigma cut on TOF only for proton selection"};
+  Configurable<double> nSigmaTofPrMax{"nSigmaTofPrMax", 5., "Nsigma cut on TOF only for proton selection"};
   Configurable<double> nSigmaTofCombinedPrMax{"nSigmaTofCombinedPrMax", 0., "Nsigma cut on TOF combined with TPC for proton selection"};
   // detector track quality selections
   Configurable<int> nClustersTpcMin{"nClustersTpcMin", 70, "Minimum number of TPC clusters requirement"};
@@ -152,12 +152,58 @@ struct HfCandidateSelectorToXiPiQa {
 
   HistogramRegistry registry{"registry"}; // for QA of selections
 
+  enum Xic0Selections { fromCreator = 0,
+                        // Topologiccal selections
+                        passPtPiFromCasc,
+                        passImpactParXYCascadeToPv,
+                        passImpactParZCascadeToPv,
+                        passCpaV0ToCascade,             // -> Only Applied with KF
+                        passChi2GeoV0,                  // -> Only Applied with KF
+                        passChi2GeoCascade,             // -> Only Applied with KF
+                        passChi2TopoOverNdfV0ToPv,      // -> Only Applied with KF
+                        passChi2TopoOverNdfCascadeToPv, // -> Only Applied with KF
+                        passChi2TopoOverNdfV0ToCascade, // -> Only Applied with KF
+                        passDecayLengthNormKfV0,        // -> Only Applied with KF
+                        passDecayLengthNormKfCascade,   // -> Only Applied with KF
+                        passEtaCharmBach,
+                        passPtCharmBach,
+                        passImpactParXYCharmBachToPv,
+                        passImpactParZCharmBachToPv,
+                        passYCharmHadronMax,
+                        passCpaCascadeToCharmHadron, // -> Only Applied with KF
+                        passChi2GeoXic,              // -> Only Applied with KF
+                        passChi2TopoXicToPv,         // -> Only Applied with KF
+                        passChi2TopoCascToXic,       // -> Only Applied with KF
+                        passDecayLengthXYXic,        // -> Only Appled with KF
+                        passCTauXic,                 // -> Only Applied with KF
+                        // Tpc & ITS Clueter/Track quality selections
+                        passTrackTpcQualityPiFromLam,
+                        passTrackTpcQualityPrFromLam,
+                        passTrackTpcQualityPiFromCasc,
+                        passTrackTpcQualityPiFromCharm,
+                        passTrackItsQualityPiFromCharm,
+                        // PID selections
+                        passStatusPidLambda,
+                        passStatusPidCascade,
+                        passStatusPidCharmBaryon,
+                        // ML Selections
+                        passMlSelection,
+                        // Number of applied selections
+                        NSelections };
+
   void init(InitContext const&)
   {
+    // Exit if workflow is not configured correctly
     if (doprocessSelectionDCAFitter && doprocessSelectionKFParticle) {
       LOGF(fatal, "Enable only one XiPi selector mode");
     }
 
+    std::vector<bool> pidSelectionOptions{usePidTpcOnly, usePidTpcOrTof, usePidTpcAndTof};
+    if (std::accumulate(pidSelectionOptions.begin(), pidSelectionOptions.end(), 0) > 1) {
+      LOGF(fatal, "More than one option for PID selection applied. Only apply one PID selection");
+    }
+
+    // Set TrackSelector
     selectorPion.setRangePtTpc(ptPiPidTpcMin, ptPiPidTpcMax);
     selectorPion.setRangeNSigmaTpc(-nSigmaTpcPiMax, nSigmaTpcPiMax);
     selectorPion.setRangeNSigmaTpcCondTof(-nSigmaTpcCombinedPiMax, nSigmaTpcCombinedPiMax);
@@ -172,99 +218,149 @@ struct HfCandidateSelectorToXiPiQa {
     selectorProton.setRangeNSigmaTof(-nSigmaTofPrMax, nSigmaTofPrMax);
     selectorProton.setRangeNSigmaTofCondTpc(-nSigmaTofCombinedPrMax, nSigmaTofCombinedPrMax);
 
-    const AxisSpec axisSel{2, -0.5, 1.5, "status"};
-    const AxisSpec axisSelOnLfDca{14, -0.5, 13.5, "status"};
-    const AxisSpec axisSelOnLfKf{23, -0.5, 22.5, "status"};
-    const AxisSpec axisSelOnHfDca{6, -0.5, 5.5, "status"};
-    const AxisSpec axisSelOnHfKf{12, -0.5, 11.5, "status"};
+    // Histtograms for QA - Distributions before applying selection
+    registry.add("QaBeforeSelector/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaBeforeSelector/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaBeforeSelector/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtEta", "Charm bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaBeforeSelector/h1CharmBachPt", "Charm bachelor, pT;pT(GeV);", {kTH1F, {{400, 0.0, 10.0}}});
 
+    registry.add("QaBeforeSelector/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtDcaXY", "Charm bach, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtDcaZ", "Charm bach, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+    registry.add("QaBeforeSelector/h2CascadePtDcaXY", "Cascade, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+    registry.add("QaBeforeSelector/h2CascadePtDcaZ", "Cascade, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+
+    registry.add("QaBeforeSelector/h2V0PosDauPtTpcClsFound", "V0 pos daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2V0NegDauPtTpcClsFound", "V0 neg daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2BachPtTpcClsFound", "Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtTpcClsFound", "Charm Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2BachPtTpcNClsCrossedRows", "Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtTpcNClsCrossedRows", "Charm Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaBeforeSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls", "V0 pos daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaBeforeSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls", "V0 neg daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaBeforeSelector/h2BachPtTpcCrossedRowsOverFindableCls", "Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls", "Charm Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaBeforeSelector/h2V0PosDauPtTpcChi2NCls", "V0 pos daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2V0NegDauPtTpcChi2NCls", "V0 neg daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2BachPtTpcChi2NCls", "Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+
+    registry.add("QaBeforeSelector/h2PiFromLamPtTpcNSigma", "V0 pos daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2PrFromLamPtTpcNSigma", "V0 neg daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+    registry.add("QaBeforeSelector/h2PiFromCharmPtTpcNSigma", "Charm Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+
+    registry.add("QaBeforeSelector/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
+    registry.add("QaBeforeSelector/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
+    registry.add("QaBeforeSelector/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+
+    registry.add("QaBeforeSelector/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
+    registry.add("QaBeforeSelector/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
+    registry.add("QaBeforeSelector/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+
+    registry.add("QaBeforeSelector/h2V0PtInvMass", "V0, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
+    registry.add("QaBeforeSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
+
+    // Histtograms for QA - Distributions after applying selection
+    registry.add("QaAfterSelector/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaAfterSelector/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaAfterSelector/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaAfterSelector/h2CharmBachPtEta", "Charm bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    registry.add("QaAfterSelector/h1CharmBachPt", "Charm bachelor, pT;pT(GeV);", {kTH1F, {{400, 0.0, 10.0}}});
+
+    registry.add("QaAfterSelector/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("QaAfterSelector/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("QaAfterSelector/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("QaAfterSelector/h2CharmBachPtDcaXY", "Charm bach, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+    registry.add("QaAfterSelector/h2CharmBachPtDcaZ", "Charm bach, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+    registry.add("QaAfterSelector/h2CascadePtDcaXY", "Cascade, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+    registry.add("QaAfterSelector/h2CascadePtDcaZ", "Cascade, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+
+    registry.add("QaAfterSelector/h2V0PosDauPtTpcClsFound", "V0 pos daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2V0NegDauPtTpcClsFound", "V0 neg daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2BachPtTpcClsFound", "Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2CharmBachPtTpcClsFound", "Charm Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2BachPtTpcNClsCrossedRows", "Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2CharmBachPtTpcNClsCrossedRows", "Charm Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
+    registry.add("QaAfterSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls", "V0 pos daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaAfterSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls", "V0 neg daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaAfterSelector/h2BachPtTpcCrossedRowsOverFindableCls", "Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaAfterSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls", "Charm Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
+    registry.add("QaAfterSelector/h2V0PosDauPtTpcChi2NCls", "V0 pos daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaAfterSelector/h2V0NegDauPtTpcChi2NCls", "V0 neg daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaAfterSelector/h2BachPtTpcChi2NCls", "Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaAfterSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaAfterSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+    registry.add("QaAfterSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+
+    registry.add("QaAfterSelector/h2PiFromLamPtTpcNSigma", "V0 pos daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+    registry.add("QaAfterSelector/h2PrFromLamPtTpcNSigma", "V0 neg daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+    registry.add("QaAfterSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+    registry.add("QaAfterSelector/h2PiFromCharmPtTpcNSigma", "Charm Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+
+    registry.add("QaAfterSelector/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
+    registry.add("QaAfterSelector/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
+    registry.add("QaAfterSelector/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+
+    registry.add("QaAfterSelector/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
+    registry.add("QaAfterSelector/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
+    registry.add("QaAfterSelector/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+
+    registry.add("QaAfterSelector/h2V0PtInvMass", "V0, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
+    registry.add("QaAfterSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
+
+    // Histograms for QA - Summarize selection status
+    const AxisSpec axisSel{NSelections, -0.5f, +NSelections - 0.5, "status"};
     registry.add("hSelSignDec", "hSelSignDec;status;entries", {HistType::kTH1F, {axisSel}});
-    registry.add("hSelStatusCluster", "hSelStatusCluster:# of events Passed;;", {HistType::kTH1F, {{6, -0.5, 5.5}}});
-    registry.get<TH1>(HIST("hSelStatusCluster"))->GetXaxis()->SetBinLabel(1, "All");
-    registry.get<TH1>(HIST("hSelStatusCluster"))->GetXaxis()->SetBinLabel(2, "TpcCluster PiFromV0");
-    registry.get<TH1>(HIST("hSelStatusCluster"))->GetXaxis()->SetBinLabel(3, "TpcCluster PrFromV0");
-    registry.get<TH1>(HIST("hSelStatusCluster"))->GetXaxis()->SetBinLabel(4, "TpcCluster PiFromCasc");
-    registry.get<TH1>(HIST("hSelStatusCluster"))->GetXaxis()->SetBinLabel(5, "TpcCluster PiFromCharm");
-    registry.get<TH1>(HIST("hSelStatusCluster"))->GetXaxis()->SetBinLabel(6, "ItsCluster PiFromCharm");
 
-    registry.add("hSelStatusPID", "hSelStatusPID;# of events Passed;;", {HistType::kTH1F, {{4, -0.5, 3.5}}});
-    registry.get<TH1>(HIST("hSelStatusPID"))->GetXaxis()->SetBinLabel(1, "All");
-    registry.get<TH1>(HIST("hSelStatusPID"))->GetXaxis()->SetBinLabel(2, "Lambda");
-    registry.get<TH1>(HIST("hSelStatusPID"))->GetXaxis()->SetBinLabel(3, "Cascade");
-    registry.get<TH1>(HIST("hSelStatusPID"))->GetXaxis()->SetBinLabel(4, "CharmBaryon");
-
-    // For QA of LF & HF selection
-    if (doprocessSelectionDCAFitter) {
-      registry.add("hSelStatusLf", "hSelStatusLf;# of candidate passed;", {HistType::kTH1F, {axisSelOnLfDca}});
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(1, "All");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(2, "etaV0Dau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(3, "radiusV0");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(4, "radiusCasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(5, "cosPAV0");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(6, "cosPACasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(7, "dcaV0Dau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(8, "dcaCascDau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(9, "dcaXYToPvV0Dau0");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(10, "dcaXYToPvV0Dau1");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(11, "dcaXYToPvCascDau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(12, "ptPiFromCasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(13, "impactParCascXY");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(14, "impactParCascZ");
-
-      registry.add("hSelStatusHf", "hSelStatusHf;# of candidate passed;", {HistType::kTH1F, {axisSelOnHfDca}});
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(1, "All");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(2, "etaTrackCharmBach");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(3, "dcaCharmBaryonDau");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(4, "ptPiFromCharmBaryon");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(5, "impactParBachFromCharmXY");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(6, "impactParBachFromCharmZ");
-    }
-
-    if (doprocessSelectionKFParticle) {
-      registry.add("hSelStatusLf", "hSelStatusLf;# of candidate passed;", {HistType::kTH1F, {axisSelOnLfKf}});
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(1, "All");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(2, "etaV0Dau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(3, "radiusV0");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(4, "radiusCasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(5, "cosPAV0");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(6, "cosPACasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(7, "dcaV0Dau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(8, "dcaCascDau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(9, "dcaXYToPvV0Dau0");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(10, "dcaXYToPvV0Dau1");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(11, "dcaXYToPvCascDau");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(12, "ptPiFromCasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(13, "cosPAV0ToCasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(14, "kfDcaXYCascToPv");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(15, "chi2GeoV0");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(16, "chi2GeoCasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(17, "chi2TopoV0ToPv");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(18, "chi2TopoCascToPv");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(19, "chi2TopoV0ToCasc");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(20, "v0ldl");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(21, "cascldl");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(22, "decayLenXYLambda");
-      registry.get<TH1>(HIST("hSelStatusLf"))->GetXaxis()->SetBinLabel(23, "decayLenXYCasc");
-
-      registry.add("hSelStatusHf", "hSelStatusHf;# of candidate passed;", {HistType::kTH1F, {axisSelOnHfKf}});
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(1, "All");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(2, "etaTrackCharmBach");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(3, "dcaCharmBaryonDau");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(4, "ptPiFromCharmBaryon");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(5, "cosPaCascToXic");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(6, "kfDcaXYPiFromXic");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(7, "chi2GeoXic");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(8, "chi2TopoXicToPv");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(9, "chi2TopoPiFromXicToPv");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(10, "chi2TopoCascToXic");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(11, "decayLenXYXic");
-      registry.get<TH1>(HIST("hSelStatusHf"))->GetXaxis()->SetBinLabel(12, "cTauXic");
-    }
+    registry.add("hSelStatus", "hSelStatus;# of candidate passed given cut;", {HistType::kTH1F, {axisSel}});
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + fromCreator, "FromCreator");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passPtPiFromCasc, "PassPtPiFromCasc");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParXYCascadeToPv, "PassImpactParXYCascadeToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParZCascadeToPv, "PassImpactParZCascadeT0Pv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passCpaV0ToCascade, "PassCpaV0ToCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2GeoV0, "PassChi2GeoV0");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2GeoCascade, "PassChi2GeoCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoOverNdfV0ToPv, "PassChi2TopoOverNdfV0ToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoOverNdfCascadeToPv, "PassChi2TopoOverNdfCascadeToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoOverNdfV0ToCascade, "PassChi2TopoOverNdfV0ToCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passDecayLengthNormKfV0, "PassDecayLengthNormKfV0");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passDecayLengthNormKfCascade, "PassDecayLengthNormKfCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passEtaCharmBach, "PassEtaTrackCharmBach");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passPtCharmBach, "PassPtPiFromCharmBach");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParXYCharmBachToPv, "PassImpactParXYCharmBachToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passImpactParZCharmBachToPv, "PassImpactParZCharmBachToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passYCharmHadronMax, "PassYCharmHadronMax");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passCpaCascadeToCharmHadron, "PassCpaCascadeToCharmHadron");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2GeoXic, "PassChi2GeoXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoXicToPv, "PassChi2TopoXicToPv");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passChi2TopoCascToXic, "PassChi2TopoCascToXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passDecayLengthXYXic, "PassDecayLengthXYXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passCTauXic, "PassCTauXic");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPiFromLam, "PassTrackTpcQualityPiFromLam");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPrFromLam, "PassTrackTpcQualityPrFromLam");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPiFromCasc, "PassTrackTpcQualityPiFromCasc");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackTpcQualityPiFromCharm, "PassTrackTpcQualityPiFromCharm");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passTrackItsQualityPiFromCharm, "PassTrackItsQualityPiFromCharm");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passStatusPidLambda, "PassStatusPidLambda");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passStatusPidCascade, "PassStatusPidCascade");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passStatusPidCharmBaryon, "PassStatusPidCharmBaryon");
+    registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passMlSelection, "PassMlSelection");
 
     // invarinat mass histograms
-    registry.add("hInvMassCharmBaryonWoPidInvMassCut", "Charm baryon invariant mass; int mass; entries", {HistType::kTH1F, {{1500, 1.5, 4.5}}});
-    registry.add("hInvMassCharmBaryon", "Charm baryon invariant mass; int mass; entries", {HistType::kTH1F, {{1500, 1.5, 4.5}}});
-    registry.add("hInvMassCharmBaryonBkg", "Charm baryon invariant mass, rejected; int mass; entries", {HistType::kTH1F, {{1500, 1.5, 4.5}}});
+    registry.add("h2CharmHadPtInvMassSelStatus01", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
+    registry.add("h2CharmHadPtInvMassSelStatus03", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
+    registry.add("h2CharmHadPtInvMassSelStatus07", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
+    registry.add("h2CharmHadPtInvMassSelStatus15", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
 
     // HfMlResponse initialization
     if (applyMl) {
@@ -292,153 +388,265 @@ struct HfCandidateSelectorToXiPiQa {
     }
   }
 
+  // Fill histograms for QA
+  template <typename TCand>
+  void fillQaHistograms(bool isBeforeSel,
+                        TCand const& candidate,
+                        TracksSel const& tracks,
+                        TracksSelLf const& lfTracks)
+  {
+    // Getting tracks
+    auto trackV0PosDau = lfTracks.rawIteratorAt(candidate.posTrackId());
+    auto trackV0NegDau = lfTracks.rawIteratorAt(candidate.negTrackId());
+    auto trackPiFromCasc = lfTracks.rawIteratorAt(candidate.bachelorId());
+    auto trackPiFromCharm = tracks.rawIteratorAt(candidate.prong1Id());
+
+    auto trackPiFromLam = (trackPiFromCharm.sign() < 0) ? trackV0PosDau : trackV0NegDau;
+    auto trackPrFromLam = (trackPiFromCharm.sign() < 0) ? trackV0NegDau : trackV0PosDau;
+
+    // pT of daughter tracks
+    const auto ptV0PosDau = trackV0PosDau.pt();
+    const auto ptV0NegDau = trackV0NegDau.pt();
+    const auto ptPiFromCasc = trackPiFromCasc.pt();
+    const auto ptPiFromCharm = trackPiFromCharm.pt();
+
+    // pT of V0 and cascade
+    const auto ptV0 = RecoDecay::sqrtSumOfSquares(
+      trackV0PosDau.px() + trackV0NegDau.px(),
+      trackV0PosDau.py() + trackV0NegDau.py());
+
+    const auto ptCasc = RecoDecay::sqrtSumOfSquares(
+      candidate.pxProng0(), candidate.pyProng0());
+
+    // Radius of V0 and cascade
+    const auto radiusV0 = RecoDecay::sqrtSumOfSquares(
+      candidate.xV0Vertex(), candidate.yV0Vertex());
+
+    const auto radiusCasc = RecoDecay::sqrtSumOfSquares(
+      candidate.xCascadeVertex(), candidate.yCascadeVertex());
+
+    if (isBeforeSel) {
+      // Pseudorapidity
+      registry.fill(HIST("QaBeforeSelector/h2V0PosDauPtEta"), ptV0PosDau, trackV0PosDau.eta());
+      registry.fill(HIST("QaBeforeSelector/h2V0NegDauPtEta"), ptV0NegDau, trackV0NegDau.eta());
+      registry.fill(HIST("QaBeforeSelector/h2BachPtEta"), ptPiFromCasc, trackPiFromCasc.eta());
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtEta"), ptPiFromCharm, trackPiFromCharm.eta());
+      registry.fill(HIST("QaBeforeSelector/h1CharmBachPt"), ptPiFromCharm);
+
+      // DCA XY of LF daughter tracks to PV
+      registry.fill(HIST("QaBeforeSelector/h2V0PosDauPtDcaXY"), ptV0PosDau, candidate.impactParameterXYV0PosDau());
+      registry.fill(HIST("QaBeforeSelector/h2V0NegDauPtDcaXY"), ptV0NegDau, candidate.impactParameterXYV0NegDau());
+      registry.fill(HIST("QaBeforeSelector/h2BachPtDcaXY"), ptPiFromCasc, candidate.impactParameterXYCascadeBach());
+
+      // Dca XY of Charm bach & Cascade to PV
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtDcaXY"), ptPiFromCharm, candidate.impactParameter1());
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtDcaZ"), ptPiFromCharm, candidate.impactParameterZ1());
+      registry.fill(HIST("QaBeforeSelector/h2CascadePtDcaXY"), ptCasc, candidate.impactParameter0());
+      registry.fill(HIST("QaBeforeSelector/h2CascadePtDcaZ"), ptCasc, candidate.impactParameterZ0());
+
+      // V0 topological variables
+      registry.fill(HIST("QaBeforeSelector/h2V0PtRadius"), ptV0, radiusV0);
+      registry.fill(HIST("QaBeforeSelector/h2V0PtDaughterDca"), ptV0, candidate.dcaV0Daughters());
+      registry.fill(HIST("QaBeforeSelector/h2V0PtCosPA"), ptV0, candidate.cpaV0());
+
+      // Cascade topological variables
+      registry.fill(HIST("QaBeforeSelector/h2CascPtRadius"), ptCasc, radiusCasc);
+      registry.fill(HIST("QaBeforeSelector/h2CascPtDaughterDca"), ptCasc, candidate.dcaCascadeDaughters());
+      registry.fill(HIST("QaBeforeSelector/h2CascPtCosPA"), ptCasc, candidate.cpaCascade());
+
+      // TPC number of found clusters
+      registry.fill(HIST("QaBeforeSelector/h2V0PosDauPtTpcClsFound"), ptV0PosDau, trackV0PosDau.tpcNClsFound());
+      registry.fill(HIST("QaBeforeSelector/h2V0NegDauPtTpcClsFound"), ptV0NegDau, trackV0NegDau.tpcNClsFound());
+      registry.fill(HIST("QaBeforeSelector/h2BachPtTpcClsFound"), ptPiFromCasc, trackPiFromCasc.tpcNClsFound());
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtTpcClsFound"), ptPiFromCharm, trackPiFromCharm.tpcNClsFound());
+
+      // TPC number of crossed rows
+      registry.fill(HIST("QaBeforeSelector/h2V0PosDauPtTpcNClsCrossedRows"), ptV0PosDau, trackV0PosDau.tpcNClsCrossedRows());
+      registry.fill(HIST("QaBeforeSelector/h2V0NegDauPtTpcNClsCrossedRows"), ptV0NegDau, trackV0NegDau.tpcNClsCrossedRows());
+      registry.fill(HIST("QaBeforeSelector/h2BachPtTpcNClsCrossedRows"), ptPiFromCasc, trackPiFromCasc.tpcNClsCrossedRows());
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtTpcNClsCrossedRows"), ptPiFromCharm, trackPiFromCharm.tpcNClsCrossedRows());
+
+      // TPC crossed rows over findable clusters
+      registry.fill(HIST("QaBeforeSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls"), ptV0PosDau, trackV0PosDau.tpcCrossedRowsOverFindableCls());
+      registry.fill(HIST("QaBeforeSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls"), ptV0NegDau, trackV0NegDau.tpcCrossedRowsOverFindableCls());
+      registry.fill(HIST("QaBeforeSelector/h2BachPtTpcCrossedRowsOverFindableCls"), ptPiFromCasc, trackPiFromCasc.tpcCrossedRowsOverFindableCls());
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls"), ptPiFromCharm, trackPiFromCharm.tpcCrossedRowsOverFindableCls());
+
+      // TPC chi2 per cluster
+      registry.fill(HIST("QaBeforeSelector/h2V0PosDauPtTpcChi2NCls"), ptV0PosDau, trackV0PosDau.tpcChi2NCl());
+      registry.fill(HIST("QaBeforeSelector/h2V0NegDauPtTpcChi2NCls"), ptV0NegDau, trackV0NegDau.tpcChi2NCl());
+      registry.fill(HIST("QaBeforeSelector/h2BachPtTpcChi2NCls"), ptPiFromCasc, trackPiFromCasc.tpcChi2NCl());
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtTpcChi2NCls"), ptPiFromCharm, trackPiFromCharm.tpcChi2NCl());
+
+      // TPC N-sigma
+      registry.fill(HIST("QaBeforeSelector/h2PiFromLamPtTpcNSigma"), trackPiFromLam.pt(), trackPiFromLam.tpcNSigmaPi());
+      registry.fill(HIST("QaBeforeSelector/h2PrFromLamPtTpcNSigma"), trackPrFromLam.pt(), trackPrFromLam.tpcNSigmaPr());
+      registry.fill(HIST("QaBeforeSelector/h2PiFromCascPtTpcNSigma"), ptPiFromCasc, trackPiFromCasc.tpcNSigmaPi());
+      registry.fill(HIST("QaBeforeSelector/h2PiFromCharmPtTpcNSigma"), ptPiFromCharm, trackPiFromCharm.tpcNSigmaPi());
+
+      // ITS track quality
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtItsNCls"), ptPiFromCharm, trackPiFromCharm.itsNCls());
+      registry.fill(HIST("QaBeforeSelector/h2CharmBachPtItsChi2NCls"), ptPiFromCharm, trackPiFromCharm.itsChi2NCl());
+
+      // Inv.Mass V0 & Casc
+      registry.fill(HIST("QaBeforeSelector/h2V0PtInvMass"), ptV0, candidate.massLambda());
+      registry.fill(HIST("QaBeforeSelector/h2CascPtInvMass"), ptCasc, candidate.massCascade());
+    } else {
+      // Pseudorapidity
+      registry.fill(HIST("QaAfterSelector/h2V0PosDauPtEta"), ptV0PosDau, trackV0PosDau.eta());
+      registry.fill(HIST("QaAfterSelector/h2V0NegDauPtEta"), ptV0NegDau, trackV0NegDau.eta());
+      registry.fill(HIST("QaAfterSelector/h2BachPtEta"), ptPiFromCasc, trackPiFromCasc.eta());
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtEta"), ptPiFromCharm, trackPiFromCharm.eta());
+      registry.fill(HIST("QaAfterSelector/h1CharmBachPt"), ptPiFromCharm);
+
+      // DCA XY of LF daughter tracks to PV
+      registry.fill(HIST("QaAfterSelector/h2V0PosDauPtDcaXY"), ptV0PosDau, candidate.impactParameterXYV0PosDau());
+      registry.fill(HIST("QaAfterSelector/h2V0NegDauPtDcaXY"), ptV0NegDau, candidate.impactParameterXYV0NegDau());
+      registry.fill(HIST("QaAfterSelector/h2BachPtDcaXY"), ptPiFromCasc, candidate.impactParameterXYCascadeBach());
+
+      // Dca XY of Charm bach & Cascade to PV
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtDcaXY"), ptPiFromCharm, candidate.impactParameter1());
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtDcaZ"), ptPiFromCharm, candidate.impactParameterZ1());
+      registry.fill(HIST("QaAfterSelector/h2CascadePtDcaXY"), ptCasc, candidate.impactParameter0());
+      registry.fill(HIST("QaAfterSelector/h2CascadePtDcaZ"), ptCasc, candidate.impactParameterZ0());
+
+      // V0 topological variables
+      registry.fill(HIST("QaAfterSelector/h2V0PtRadius"), ptV0, radiusV0);
+      registry.fill(HIST("QaAfterSelector/h2V0PtDaughterDca"), ptV0, candidate.dcaV0Daughters());
+      registry.fill(HIST("QaAfterSelector/h2V0PtCosPA"), ptV0, candidate.cpaV0());
+
+      // Cascade topological variables
+      registry.fill(HIST("QaAfterSelector/h2CascPtRadius"), ptCasc, radiusCasc);
+      registry.fill(HIST("QaAfterSelector/h2CascPtDaughterDca"), ptCasc, candidate.dcaCascadeDaughters());
+      registry.fill(HIST("QaAfterSelector/h2CascPtCosPA"), ptCasc, candidate.cpaCascade());
+
+      // TPC number of found clusters
+      registry.fill(HIST("QaAfterSelector/h2V0PosDauPtTpcClsFound"), ptV0PosDau, trackV0PosDau.tpcNClsFound());
+      registry.fill(HIST("QaAfterSelector/h2V0NegDauPtTpcClsFound"), ptV0NegDau, trackV0NegDau.tpcNClsFound());
+      registry.fill(HIST("QaAfterSelector/h2BachPtTpcClsFound"), ptPiFromCasc, trackPiFromCasc.tpcNClsFound());
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtTpcClsFound"), ptPiFromCharm, trackPiFromCharm.tpcNClsFound());
+
+      // TPC number of crossed rows
+      registry.fill(HIST("QaAfterSelector/h2V0PosDauPtTpcNClsCrossedRows"), ptV0PosDau, trackV0PosDau.tpcNClsCrossedRows());
+      registry.fill(HIST("QaAfterSelector/h2V0NegDauPtTpcNClsCrossedRows"), ptV0NegDau, trackV0NegDau.tpcNClsCrossedRows());
+      registry.fill(HIST("QaAfterSelector/h2BachPtTpcNClsCrossedRows"), ptPiFromCasc, trackPiFromCasc.tpcNClsCrossedRows());
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtTpcNClsCrossedRows"), ptPiFromCharm, trackPiFromCharm.tpcNClsCrossedRows());
+
+      // TPC crossed rows over findable clusters
+      registry.fill(HIST("QaAfterSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls"), ptV0PosDau, trackV0PosDau.tpcCrossedRowsOverFindableCls());
+      registry.fill(HIST("QaAfterSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls"), ptV0NegDau, trackV0NegDau.tpcCrossedRowsOverFindableCls());
+      registry.fill(HIST("QaAfterSelector/h2BachPtTpcCrossedRowsOverFindableCls"), ptPiFromCasc, trackPiFromCasc.tpcCrossedRowsOverFindableCls());
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls"), ptPiFromCharm, trackPiFromCharm.tpcCrossedRowsOverFindableCls());
+
+      // TPC N-sigma
+      registry.fill(HIST("QaAfterSelector/h2PiFromLamPtTpcNSigma"), trackPiFromLam.pt(), trackPiFromLam.tpcNSigmaPi());
+      registry.fill(HIST("QaAfterSelector/h2PrFromLamPtTpcNSigma"), trackPrFromLam.pt(), trackPrFromLam.tpcNSigmaPr());
+      registry.fill(HIST("QaAfterSelector/h2PiFromCascPtTpcNSigma"), ptPiFromCasc, trackPiFromCasc.tpcNSigmaPi());
+      registry.fill(HIST("QaAfterSelector/h2PiFromCharmPtTpcNSigma"), ptPiFromCharm, trackPiFromCharm.tpcNSigmaPi());
+
+      // TPC chi2 per cluster
+      registry.fill(HIST("QaAfterSelector/h2V0PosDauPtTpcChi2NCls"), ptV0PosDau, trackV0PosDau.tpcChi2NCl());
+      registry.fill(HIST("QaAfterSelector/h2V0NegDauPtTpcChi2NCls"), ptV0NegDau, trackV0NegDau.tpcChi2NCl());
+      registry.fill(HIST("QaAfterSelector/h2BachPtTpcChi2NCls"), ptPiFromCasc, trackPiFromCasc.tpcChi2NCl());
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtTpcChi2NCls"), ptPiFromCharm, trackPiFromCharm.tpcChi2NCl());
+
+      // ITS track quality
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtItsNCls"), ptPiFromCharm, trackPiFromCharm.itsNCls());
+      registry.fill(HIST("QaAfterSelector/h2CharmBachPtItsChi2NCls"), ptPiFromCharm, trackPiFromCharm.itsChi2NCl());
+
+      // Inv.Mass V0 & Casc
+      registry.fill(HIST("QaAfterSelector/h2V0PtInvMass"), ptV0, candidate.massLambda());
+      registry.fill(HIST("QaAfterSelector/h2CascPtInvMass"), ptCasc, candidate.massCascade());
+    }
+  }
+
   // TODO: check if all these cuts are needed and remove those that are already applied in the candidate creator
   // Selection on LF related informations
   // returns true if all cuts are passed
   template <int svReco, typename T>
   bool selectOnLf(const T& candidate, const int& inputPtBin, TracksSelLf const& lfTracks)
   {
-    auto trackV0PosDau = lfTracks.rawIteratorAt(candidate.posTrackId());
-    auto trackV0NegDau = lfTracks.rawIteratorAt(candidate.negTrackId());
+    bool resSelection = true;
+
     auto trackPiFromCasc = lfTracks.rawIteratorAt(candidate.bachelorId());
-
-    registry.fill(HIST("hSelStatusLf"), 0.0);
-
-    // Eta selection of V0, Cascade daughters
-    double etaV0PosDau = trackV0PosDau.eta();
-    double etaV0NegDau = trackV0NegDau.eta();
-    double etaPiFromCasc = trackPiFromCasc.eta();
-
-    if (std::abs(etaV0PosDau) > etaTrackLFDauMax || std::abs(etaV0NegDau) > etaTrackLFDauMax || std::abs(etaPiFromCasc) > etaTrackLFDauMax) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 1.0);
-
-    // Minimum radius cut
-    double radiusV0 = RecoDecay::sqrtSumOfSquares(candidate.xV0Vertex(), candidate.yV0Vertex());
-    double radiusCasc = RecoDecay::sqrtSumOfSquares(candidate.xCascadeVertex(), candidate.yCascadeVertex());
-
-    if (radiusV0 < radiusV0Min) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 2.0);
-    if (radiusCasc < radiusCascMin) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 3.0);
-
-    // Cosine of pointing angle
-    if (candidate.cpaV0() < cuts->get(inputPtBin, "cosPAV0")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 4.0);
-    if (candidate.cpaCascade() < cuts->get(inputPtBin, "cosPACasc")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 5.0);
-
-    // Distance of Closest Approach(DCA)
-    if (candidate.dcaV0Daughters() > cuts->get(inputPtBin, "dcaV0Dau")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 6.0);
-
-    if (candidate.dcaCascadeDaughters() > cuts->get(inputPtBin, "dcaCascDau")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 7.0);
-
-    if (std::abs(candidate.impactParameterXYV0PosDau()) < cuts->get(inputPtBin, "dcaXYToPvV0Dau0")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 8.0);
-
-    if (std::abs(candidate.impactParameterXYV0NegDau()) < cuts->get(inputPtBin, "dcaXYToPvV0Dau1")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 9.0);
-
-    if (std::abs(candidate.impactParameterXYCascadeBach()) < cuts->get(inputPtBin, "dcaXYToPvCascDau")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusLf"), 10.0);
 
     // pT: Bachelor
     if (std::abs(trackPiFromCasc.pt()) < ptPiFromCascMin) {
-      return false;
+      resSelection = false;
+    } else {
+      registry.fill(HIST("hSelStatus"), passPtPiFromCasc);
     }
-    registry.fill(HIST("hSelStatusLf"), 11.0);
+
+    // Impact parameter of Cascade to PV
+    if (std::abs(candidate.impactParameter0()) < impactParXYCascMin || std::abs(candidate.impactParameter0()) > impactParXYCascMax) {
+      resSelection = false;
+    } else {
+      registry.fill(HIST("hSelStatus"), passImpactParXYCascadeToPv);
+    }
+
+    // Impact parameter of Cascade to PV
+    if (std::abs(candidate.impactParameterZ0()) < impactParZCascMin || std::abs(candidate.impactParameterZ0()) > impactParZCascMax) {
+      resSelection = false;
+    } else {
+      registry.fill(HIST("hSelStatus"), passImpactParZCascadeToPv);
+    }
 
     // Extra cuts for KFParticle
     if constexpr (svReco == doKfParticle) {
-      // Cosine of Pointing angle
-      if (candidate.cpaV0ToCascade() < cuts->get(inputPtBin, "cosPaV0ToCasc")) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusLf"), 12.0);
 
-      // DCA
-      if (std::abs(candidate.impactParameter0()) > cuts->get(inputPtBin, "kfDcaXYCascToPv")) {
-        return false;
+      // Cosine of Pointing angle of v0 to Cascade
+      if (candidate.cpaV0ToCascade() < cuts->get(inputPtBin, "cosPaV0ToCasc")) {
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passCpaV0ToCascade);
       }
-      registry.fill(HIST("hSelStatusLf"), 13.0);
 
       // Chi2
       if (candidate.chi2GeoV0() < 0 || candidate.chi2GeoV0() > cuts->get(inputPtBin, "chi2GeoV0")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2GeoV0);
       }
-      registry.fill(HIST("hSelStatusLf"), 14.0);
+
       if (candidate.chi2GeoCascade() < 0 || candidate.chi2GeoCascade() > cuts->get(inputPtBin, "chi2GeoCasc")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2GeoCascade);
       }
-      registry.fill(HIST("hSelStatusLf"), 15.0);
+
       if (candidate.chi2TopoOverNdfV0ToPv() > 0 && candidate.chi2TopoOverNdfV0ToPv() < cuts->get(inputPtBin, "chi2TopoV0ToPv")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2TopoOverNdfV0ToPv);
       }
-      registry.fill(HIST("hSelStatusLf"), 16.0);
+
       if (candidate.chi2TopoOverNdfCascadeToPv() < 0 || candidate.chi2TopoOverNdfCascadeToPv() > cuts->get(inputPtBin, "chi2TopoCascToPv")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2TopoOverNdfCascadeToPv);
       }
-      registry.fill(HIST("hSelStatusLf"), 17.0);
+
       if (candidate.chi2TopoOverNdfV0ToCascade() < 0 || candidate.chi2TopoOverNdfV0ToCascade() > cuts->get(inputPtBin, "chi2TopoV0ToCasc")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2TopoOverNdfV0ToCascade);
       }
-      registry.fill(HIST("hSelStatusLf"), 18.0);
 
       // ldl
       if (candidate.decayLengthNormKfV0() < cuts->get(inputPtBin, "v0ldl")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passDecayLengthNormKfV0);
       }
-      registry.fill(HIST("hSelStatusLf"), 19.0);
+
       if (candidate.decayLengthNormKfCascade() < cuts->get(inputPtBin, "cascldl")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passDecayLengthNormKfCascade);
       }
-      registry.fill(HIST("hSelStatusLf"), 20.0);
-
-      // Decay length
-      if (std::abs(candidate.decayLengthXYV0()) < cuts->get(inputPtBin, "decayLenXYLambda")) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusLf"), 21.0);
-      if (std::abs(candidate.decayLengthXYCascade()) < cuts->get(inputPtBin, "decayLenXYCasc")) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusLf"), 22.0);
-
-    } else {
-      // Impact parameter(DCA?)
-      if (std::abs(candidate.impactParameter0()) < impactParXYCascMin || std::abs(candidate.impactParameter0()) > impactParXYCascMax) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusLf"), 12.0);
-      if (std::abs(candidate.impactParameterZ0()) < impactParZCascMin || std::abs(candidate.impactParameterZ0()) > impactParZCascMax) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusLf"), 13.0);
     }
 
-    // If passes all cuts, return true
-    return true;
+    return resSelection;
   }
 
   // TODO: check if all these cuts are needed and remove those that are already applied in the candidate creator
@@ -447,86 +655,89 @@ struct HfCandidateSelectorToXiPiQa {
   template <int svReco, typename T>
   bool selectOnHf(const T& candidate, const int& inputPtBin, TracksSel const& tracks)
   {
-    auto trackPiFromCharm = tracks.rawIteratorAt(candidate.prong1Id());
+    bool resSelection = true;
 
-    registry.fill(HIST("hSelStatusHf"), 0.0);
+    auto trackPiFromCharm = tracks.rawIteratorAt(candidate.prong1Id());
 
     // eta selection on charm bayron bachelor
     if (std::abs(trackPiFromCharm.eta()) > etaTrackCharmBachMax) {
-      return false;
+      resSelection = false;
+    } else {
+      registry.fill(HIST("hSelStatus"), passEtaCharmBach);
     }
-    registry.fill(HIST("hSelStatusHf"), 1.0);
-    // Distance of Closest Approach(DCA)
-    if (candidate.dcaDaughters() > cuts->get(inputPtBin, "dcaCharmBaryonDau")) {
-      return false;
-    }
-    registry.fill(HIST("hSelStatusHf"), 2.0);
 
     // pT: Charm Bachelor
     double ptPiFromCharmBaryon = RecoDecay::sqrtSumOfSquares(candidate.pxProng1(), candidate.pyProng1());
     if (ptPiFromCharmBaryon < cuts->get(inputPtBin, "ptPiFromCharmBaryon")) {
-      return false;
+      resSelection = false;
+    } else {
+      registry.fill(HIST("hSelStatus"), passPtCharmBach);
     }
-    registry.fill(HIST("hSelStatusHf"), 3.0);
+
+    // Impact parameter of charm bachelor to PV
+    if ((std::abs(candidate.impactParameter1()) < impactParXYPiFromCharmBaryonMin) || (std::abs(candidate.impactParameter1()) > impactParXYPiFromCharmBaryonMax)) {
+      resSelection = false;
+    } else {
+      registry.fill(HIST("hSelStatus"), passImpactParXYCharmBachToPv);
+    }
+
+    if ((std::abs(candidate.impactParameterZ1()) < impactParZPiFromCharmBaryonMin) || (std::abs(candidate.impactParameterZ1()) > impactParZPiFromCharmBaryonMax)) {
+      resSelection = false;
+    } else {
+      registry.fill(HIST("hSelStatus"), passImpactParZCharmBachToPv);
+    }
 
     // specific selections with KFParticle output
     if constexpr (svReco == doKfParticle) {
       // Cosine of pointing angle
       if (candidate.cpaCascadeToCharmHadron() < cuts->get(inputPtBin, "cosPaCascToXic")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passCpaCascadeToCharmHadron);
       }
-      registry.fill(HIST("hSelStatusHf"), 4.0);
-
-      // DCA
-      if (std::abs(candidate.impactParameter1()) > cuts->get(inputPtBin, "kfDcaXYPiFromXic")) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusHf"), 5.0);
 
       // Chi2
       if (candidate.chi2Geo() < 0 || candidate.chi2Geo() > cuts->get(inputPtBin, "chi2GeoXic")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2GeoXic);
       }
-      registry.fill(HIST("hSelStatusHf"), 6.0);
+
       if (candidate.chi2TopoOverNdfToPv() < 0 || candidate.chi2TopoOverNdfToPv() > cuts->get(inputPtBin, "chi2TopoXicToPv")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2TopoXicToPv);
       }
-      registry.fill(HIST("hSelStatusHf"), 7.0);
+
       // TODO: check if this cut is needed,the QA KF table has no dedicated charm-bachelor-to-PV topological chi2 column
       // if (candidate.chi2TopoPiFromXicToPv() < 0 || candidate.chi2TopoPiFromXicToPv() > cuts->get(inputPtBin, "chi2TopoPiFromXicToPv")) {
       //   return false;
       // }
       // registry.fill(HIST("hSelStatusHf"), 8.0);
+
       if (candidate.chi2TopoOverNdfCascadeToCharmHadron() < 0 || candidate.chi2TopoOverNdfCascadeToCharmHadron() > cuts->get(inputPtBin, "chi2TopoCascToXic")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passChi2TopoCascToXic);
       }
-      registry.fill(HIST("hSelStatusHf"), 9.0);
 
       // Decay Length
       if (std::abs(candidate.decayLengthXY()) > cuts->get(inputPtBin, "decayLenXYXic")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passDecayLengthXYXic);
       }
-      registry.fill(HIST("hSelStatusHf"), 10.0);
 
       // TODO: this is not correct for the OmegaC0->XiPi decay, need to differentiate between the two decays
       // ctau
       if (std::abs(HfHelper::ctXiczero(candidate)) > cuts->get(inputPtBin, "cTauXic")) {
-        return false;
+        resSelection = false;
+      } else {
+        registry.fill(HIST("hSelStatus"), passCTauXic);
       }
-      registry.fill(HIST("hSelStatusHf"), 11.0);
-    } else {
-      if ((std::abs(candidate.impactParameter1()) < impactParXYPiFromCharmBaryonMin) || (std::abs(candidate.impactParameter1()) > impactParXYPiFromCharmBaryonMax)) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusHf"), 4.0);
-      if ((std::abs(candidate.impactParameterZ1()) < impactParZPiFromCharmBaryonMin) || (std::abs(candidate.impactParameterZ1()) > impactParZPiFromCharmBaryonMax)) {
-        return false;
-      }
-      registry.fill(HIST("hSelStatusHf"), 5.0);
     }
 
-    // If passes all cuts, return true
-    return true;
+    return resSelection;
   }
 
   template <int svReco, typename TCandTable>
@@ -547,6 +758,7 @@ struct HfCandidateSelectorToXiPiQa {
         continue;
       }
       SETBIT(selectionStatus, aod::SelectionStep::RecoSkims);
+      registry.fill(HIST("hSelStatus"), fromCreator);
 
       auto trackV0PosDau = lfTracks.rawIteratorAt(candidate.posTrackId());
       auto trackV0NegDau = lfTracks.rawIteratorAt(candidate.negTrackId());
@@ -564,8 +776,13 @@ struct HfCandidateSelectorToXiPiQa {
         registry.fill(HIST("hSelSignDec"), 0); // particle decay
       }
 
-      // pT selection
+      // Fill QA histogram - Before selection
+      fillQaHistograms(true, candidate, tracks, lfTracks);
+
       auto ptCandXic0 = candidate.pt();
+      const double invMassCharmBaryon = HfHelper::invMassXiczeroToXiPi(candidate);
+
+      // pT selection
       int pTBin = findBin(binsPt, ptCandXic0);
       if (pTBin == -1) {
         hfSelToXiPi(selectionStatus);
@@ -573,6 +790,8 @@ struct HfCandidateSelectorToXiPiQa {
           hfMlToXiPi(outputMlXic0ToXiPi);
         }
         continue;
+      } else {
+        registry.fill(HIST("h2CharmHadPtInvMassSelStatus01"), ptCandXic0, invMassCharmBaryon);
       }
 
       // Topological selection
@@ -581,45 +800,41 @@ struct HfCandidateSelectorToXiPiQa {
 
       //  TPC clusters selections
       bool selectedTrackQuality = true;
-      registry.fill(HIST("hSelStatusCluster"), 0.0);
+
       if (applyTrkSelLf) {
         if (!isSelectedTrackTpcQuality(trackPiFromLam, nClustersTpcMin, nTpcCrossedRowsMin, tpcCrossedRowsOverFindableClustersRatioMin, tpcChi2PerClusterMax)) {
           selectedTrackQuality = false;
         } else {
-          registry.fill(HIST("hSelStatusCluster"), 1.0);
+          registry.fill(HIST("hSelStatus"), passTrackTpcQualityPiFromLam);
         }
 
         if (!isSelectedTrackTpcQuality(trackPrFromLam, nClustersTpcMin, nTpcCrossedRowsMin, tpcCrossedRowsOverFindableClustersRatioMin, tpcChi2PerClusterMax)) {
           selectedTrackQuality = false;
         } else {
-          registry.fill(HIST("hSelStatusCluster"), 2.0);
+          registry.fill(HIST("hSelStatus"), passTrackTpcQualityPrFromLam);
         }
 
         if (!isSelectedTrackTpcQuality(trackPiFromCasc, nClustersTpcMin, nTpcCrossedRowsMin, tpcCrossedRowsOverFindableClustersRatioMin, tpcChi2PerClusterMax)) {
           selectedTrackQuality = false;
         } else {
-          registry.fill(HIST("hSelStatusCluster"), 3.0);
+          registry.fill(HIST("hSelStatus"), passTrackTpcQualityPiFromCasc);
         }
       }
 
       if (!isSelectedTrackTpcQuality(trackPiFromCharm, nClustersTpcMin, nTpcCrossedRowsMin, tpcCrossedRowsOverFindableClustersRatioMin, tpcChi2PerClusterMax)) {
         selectedTrackQuality = false;
       } else {
-        registry.fill(HIST("hSelStatusCluster"), 4.0);
+        registry.fill(HIST("hSelStatus"), passTrackTpcQualityPiFromCharm);
       }
 
       //  ITS clusters selection
       if (!isSelectedTrackItsQuality(trackPiFromCharm, nClustersItsMin, itsChi2PerClusterMax) || trackPiFromCharm.itsNClsInnerBarrel() < nClustersItsInnBarrMin) {
         selectedTrackQuality = false;
       } else {
-        registry.fill(HIST("hSelStatusCluster"), 5.0);
+        registry.fill(HIST("hSelStatus"), passTrackItsQualityPiFromCharm);
       }
 
-      const double invMassCharmBaryon = HfHelper::invMassXiczeroToXiPi(candidate);
-      if (selectionResOnLF && selectionResOnHF && selectedTrackQuality) {
-        registry.fill(HIST("hInvMassCharmBaryonWoPidInvMassCut"), invMassCharmBaryon);
-      }
-
+      // Inv mass cut
       const bool statusInvMassLambda = std::abs(candidate.massLambda() - o2::constants::physics::MassLambda0) < v0MassWindow;
       const bool statusInvMassCascade = std::abs(candidate.massCascade() - o2::constants::physics::MassXiMinus) < cascMassWindow;
 
@@ -630,19 +845,13 @@ struct HfCandidateSelectorToXiPiQa {
         if (applyMl) {
           hfMlToXiPi(outputMlXic0ToXiPi);
         }
-        registry.fill(HIST("hInvMassCharmBaryonBkg"), invMassCharmBaryon);
 
         continue;
       }
       SETBIT(selectionStatus, aod::SelectionStep::RecoTopol);
+      registry.fill(HIST("h2CharmHadPtInvMassSelStatus03"), ptCandXic0, invMassCharmBaryon);
 
       // Track level PID selection
-      registry.fill(HIST("hSelStatusPID"), 0.0);
-
-      if (usePidTpcOnly == usePidTpcOrTof) {
-        LOGF(fatal, "Check the PID configurables, usePidTpcOnly and usePidTpcOrTof can't have the same value");
-      }
-
       TrackSelectorPID::Status statusPidPrFromLam{};
       TrackSelectorPID::Status statusPidPiFromLam{};
       TrackSelectorPID::Status statusPidPiFromCasc{};
@@ -659,20 +868,25 @@ struct HfCandidateSelectorToXiPiQa {
         statusPidPiFromLam = selectorPion.statusTpcOrTof(trackPiFromLam);
         statusPidPiFromCasc = selectorPion.statusTpcOrTof(trackPiFromCasc);
         statusPidPiFromCharmBaryon = selectorPion.statusTpcOrTof(trackPiFromCharm);
+      } else if (usePidTpcAndTof) {
+        statusPidPrFromLam = selectorProton.statusTpcAndTof(trackPrFromLam);
+        statusPidPiFromLam = selectorPion.statusTpcAndTof(trackPiFromLam);
+        statusPidPiFromCasc = selectorPion.statusTpcAndTof(trackPiFromCasc);
+        statusPidPiFromCharmBaryon = selectorPion.statusTpcAndTof(trackPiFromCharm);
       }
 
       // TODO: check PID logic, usually we require particles to not be TrackSelectorPID::Rejected
-      const bool statusPidLambda = (statusPidPrFromLam == TrackSelectorPID::Accepted) && (statusPidPiFromLam == TrackSelectorPID::Accepted);
+      const bool statusPidLambda = (statusPidPrFromLam != TrackSelectorPID::Rejected) && (statusPidPiFromLam != TrackSelectorPID::Rejected);
       if (statusPidLambda) {
-        registry.fill(HIST("hSelStatusPID"), 1.0);
+        registry.fill(HIST("hSelStatus"), passStatusPidLambda);
       }
-      const bool statusPidCascade = statusPidLambda && statusPidPiFromCasc == TrackSelectorPID::Accepted;
+      const bool statusPidCascade = statusPidLambda && (statusPidPiFromCasc != TrackSelectorPID::Rejected);
       if (statusPidCascade) {
-        registry.fill(HIST("hSelStatusPID"), 2.0);
+        registry.fill(HIST("hSelStatus"), passStatusPidCascade);
       }
-      const bool statusPidCharmBaryon = statusPidCascade && statusPidPiFromCharmBaryon == TrackSelectorPID::Accepted;
+      const bool statusPidCharmBaryon = statusPidCascade && (statusPidPiFromCharmBaryon != TrackSelectorPID::Rejected);
       if (statusPidCharmBaryon) {
-        registry.fill(HIST("hSelStatusPID"), 3.0);
+        registry.fill(HIST("hSelStatus"), passStatusPidCharmBaryon);
       }
 
       if (!statusPidCharmBaryon) {
@@ -680,10 +894,10 @@ struct HfCandidateSelectorToXiPiQa {
         if (applyMl) {
           hfMlToXiPi(outputMlXic0ToXiPi);
         }
-        registry.fill(HIST("hInvMassCharmBaryonBkg"), invMassCharmBaryon);
         continue;
       }
       SETBIT(selectionStatus, aod::SelectionStep::RecoPID);
+      registry.fill(HIST("h2CharmHadPtInvMassSelStatus07"), ptCandXic0, invMassCharmBaryon);
 
       // ML BDT selection if required
       if (applyMl && findBin(binsPtMl, ptCandXic0) != -1) {
@@ -698,15 +912,17 @@ struct HfCandidateSelectorToXiPiQa {
 
         if (isSelectedMlXic0) {
           SETBIT(selectionStatus, aod::SelectionStep::RecoMl);
+          registry.fill(HIST("h2CharmHadPtInvMassSelStatus15"), ptCandXic0, invMassCharmBaryon);
         }
       }
-
-      registry.fill(HIST("hInvMassCharmBaryon"), invMassCharmBaryon);
 
       hfSelToXiPi(selectionStatus);
       if (applyMl) {
         hfMlToXiPi(outputMlXic0ToXiPi);
       }
+
+      // Fill QA histogram - After full selection
+      fillQaHistograms(false, candidate, tracks, lfTracks);
 
     } // end of candidate loop
   } // end run fuction

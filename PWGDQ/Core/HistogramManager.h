@@ -26,10 +26,14 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <list>
 #include <map>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 class HistogramManager : public TNamed
@@ -48,6 +52,7 @@ class HistogramManager : public TNamed
   {
     delete fMainList;
     fMainList = list;
+    fHistsToFill.clear();
   }
 
   // Create a new histogram class
@@ -104,10 +109,23 @@ class HistogramManager : public TNamed
   std::map<std::string, std::list<std::vector<int>>> fVariablesMap; //!  map holding identifiers for all variables needed by histograms
 
   // various
-  bool fUseDefaultVariableNames; //! toggle the usage of default variable names and units
-  uint64_t fBinsAllocated;       //! number of allocated bins
+  bool fUseDefaultVariableNames;       //! toggle the usage of default variable names and units
+  uint64_t fBinsAllocated;             //! number of allocated bins
   std::vector<TString> fVariableNames; //! variable names
   std::vector<TString> fVariableUnits; //! variable units
+
+  // the histograms of each class as FillHistClass fills them, made on the first fill of the class
+  struct HistToFill {
+    TObject* hist;                // of the class FillHistClass casts it to
+    std::vector<int> const* vars; // its element of fVariablesMap
+    int dimension;
+  };
+  struct StringHash {
+    using is_transparent = void;
+    size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
+  };
+  std::unordered_map<std::string, std::vector<HistToFill>, StringHash, std::equal_to<>> fHistsToFill; //!
+  std::vector<HistToFill> const* GetHistsToFill(const char* className);
 
   void MakeAxisLabels(TAxis* ax, const char* labels);
 

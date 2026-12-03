@@ -49,11 +49,11 @@ std::string timeStampToHReadble(time_t rawtime)
   if (rawtime < 0) {
     return std::string(" latest");
   }
-  struct tm* dt = new tm();
+  tm dt{};
   char buffer[30];
   rawtime /= 1000;
-  localtime_r(&rawtime, dt);
-  strftime(buffer, sizeof(buffer), "%H:%M %d-%m %Y", dt);
+  localtime_r(&rawtime, &dt);
+  strftime(buffer, sizeof(buffer), "%H:%M %d-%m %Y", &dt);
   return std::string(buffer);
 }
 
@@ -154,9 +154,9 @@ void setupTimestamps(int64_t& timestamp,
 
     headers = api.retrieveHeaders(run_path, metadata, -1);
 
-    if (headers.count("STF") == 0) {
+    if (!headers.contains("STF")) {
       LOGF(warning, "Cannot find STF for run %d in path '%s'. Using SOR as fallback", runnumber, run_path.data());
-      if (headers.count("SOR") == 0) {
+      if (!headers.contains("SOR")) {
         LOGF(fatal, "Cannot find SOR in path '%s'.", run_path.data());
       }
       sor = atol(headers["SOR"].c_str());
@@ -164,9 +164,9 @@ void setupTimestamps(int64_t& timestamp,
       sor = atol(headers["STF"].c_str());
     }
 
-    if (headers.count("ETF") == 0) {
+    if (!headers.contains("ETF")) {
       LOGF(warning, "Cannot find ETF for run %d in path '%s'. Using EOR as fallback", runnumber, run_path.data());
-      if (headers.count("EOR") == 0) {
+      if (!headers.contains("EOR")) {
         LOGF(fatal, "Cannot find EOR in path '%s'.", run_path.data());
       }
       eor = atol(headers["EOR"].c_str());

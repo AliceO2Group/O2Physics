@@ -333,6 +333,8 @@ struct HfTaskLbReduced {
           labels[hf_cand_lb::DecayTypeMc::LbToLcPiToPKPiPi] = "#Lambda_{b}^{0} #rightarrow (#Lambda_{c}^{#plus} #rightarrow p K^{#minus} #pi^{#plus}) #pi^{#minus}";
           labels[hf_cand_lb::DecayTypeMc::B0ToDplusPiToPiKPiPi] = "B^{0} #rightarrow (D^{#minus} #rightarrow #pi^{#minus} K^{#plus} #pi^{#minus}) #pi^{#plus}";
           labels[hf_cand_lb::DecayTypeMc::LbToLcKToPKPiK] = "#Lambda_{b}^{0} #rightarrow (#Lambda_{c}^{#plus} #rightarrow p K^{#minus} #pi^{#plus}) K^{#minus}";
+          labels[hf_cand_lb::DecayTypeMc::Lb0ToLc2595PiToLcPiPiPi] = "#Lambda_{b}^{0} #rightarrow #Lambda_{c}(2595)^{#plus} #pi^{#minus} #rightarrow #Lambda_{c}^{#plus} #pi^{#plus} #pi^{#minus} #pi^{#minus}";
+          labels[hf_cand_lb::DecayTypeMc::Lb0ToLc2625PiToLcPiPiPi] = "#Lambda_{b}^{0} #rightarrow #Lambda_{c}(2625)^{#plus} #pi^{#minus} #rightarrow #Lambda_{c}^{#plus} #pi^{#plus} #pi^{#minus} #pi^{#minus}";
           labels[hf_cand_lb::DecayTypeMc::PartlyRecoDecay] = "Partly reconstructed decay channel";
           labels[hf_cand_lb::DecayTypeMc::OtherDecay] = "Other decays";
           static const AxisSpec axisDecayType = {kNBinsDecayTypeMc, 0.5, kNBinsDecayTypeMc + 0.5, ""};
@@ -485,11 +487,16 @@ struct HfTaskLbReduced {
             registry.fill(HIST("hMlScoreSigLbRecBg"), ptCandLb, candidate.mlProbLbToLcPi());
           }
         } else if constexpr (WithDecayTypeCheck) {
-          if (TESTBIT(flagMcMatchRec, hf_cand_lb::DecayTypeMc::LbToLcKToPKPiK)) { // Lb → Lc+ K- → (pK-π+) K-
+          // flags are signed (-BIT(k) for charge conjugates): their upper bits are all set, so use std::abs(flag) to test a single bit.
+          if (TESTBIT(std::abs(flagMcMatchRec), hf_cand_lb::DecayTypeMc::LbToLcKToPKPiK)) { // Lb → Lc+ K- → (pK-π+) K-
             registry.fill(HIST("hDecayTypeMc"), 1 + hf_cand_lb::DecayTypeMc::LbToLcKToPKPiK, invMassLb, ptCandLb);
-          } else if (TESTBIT(flagMcMatchRec, hf_cand_lb::DecayTypeMc::B0ToDplusPiToPiKPiPi)) { // // B0 → D- π+ → (π- K+ π-) π+
+          } else if (TESTBIT(std::abs(flagMcMatchRec), hf_cand_lb::DecayTypeMc::B0ToDplusPiToPiKPiPi)) { // // B0 → D- π+ → (π- K+ π-) π+
             registry.fill(HIST("hDecayTypeMc"), 1 + hf_cand_lb::DecayTypeMc::B0ToDplusPiToPiKPiPi, invMassLb, ptCandLb);
-          } else if (TESTBIT(flagMcMatchRec, hf_cand_lb::DecayTypeMc::PartlyRecoDecay)) { // Partly reconstructed decay channel
+          } else if (TESTBIT(std::abs(flagMcMatchRec), hf_cand_lb::DecayTypeMc::Lb0ToLc2595PiToLcPiPiPi)) { // Lb0 -> Lc+(2595) pi- -> (Lc+ pi+ pi-) pi-
+            registry.fill(HIST("hDecayTypeMc"), 1 + hf_cand_lb::DecayTypeMc::Lb0ToLc2595PiToLcPiPiPi, invMassLb, ptCandLb);
+          } else if (TESTBIT(std::abs(flagMcMatchRec), hf_cand_lb::DecayTypeMc::Lb0ToLc2625PiToLcPiPiPi)) { // Lb0 -> Lc+(2625) pi- -> (Lc+ pi+ pi-) pi-
+            registry.fill(HIST("hDecayTypeMc"), 1 + hf_cand_lb::DecayTypeMc::Lb0ToLc2625PiToLcPiPiPi, invMassLb, ptCandLb);
+          } else if (TESTBIT(std::abs(flagMcMatchRec), hf_cand_lb::DecayTypeMc::PartlyRecoDecay)) { // Partly reconstructed decay channel
             registry.fill(HIST("hDecayTypeMc"), 1 + hf_cand_lb::DecayTypeMc::PartlyRecoDecay, invMassLb, ptCandLb);
           } else {
             registry.fill(HIST("hDecayTypeMc"), 1 + hf_cand_lb::DecayTypeMc::OtherDecay, invMassLb, ptCandLb);

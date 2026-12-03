@@ -26,19 +26,19 @@ ClassImp(Pol4ExpPdf);
 
 Pol4ExpPdf::Pol4ExpPdf(const char* name, const char* title,
                        RooAbsReal& _x,
-                       RooAbsReal& _P0,
-                       RooAbsReal& _P1,
-                       RooAbsReal& _P2,
-                       RooAbsReal& _P3,
-                       RooAbsReal& _P4,
-                       RooAbsReal& _P5) : RooAbsPdf(name, title),
-                                          x("x", "x", this, _x),
-                                          P0("P0", "P0", this, _P0),
-                                          P1("P1", "P1", this, _P1),
-                                          P2("P2", "P2", this, _P2),
-                                          P3("P3", "P3", this, _P3),
-                                          P4("P4", "P4", this, _P4),
-                                          P5("P5", "P5", this, _P5)
+                       RooAbsReal& P0,
+                       RooAbsReal& P1,
+                       RooAbsReal& P2,
+                       RooAbsReal& P3,
+                       RooAbsReal& P4,
+                       RooAbsReal& P5) : RooAbsPdf(name, title),
+                                         x("x", "x", this, _x),
+                                         P0("P0", "P0", this, P0),
+                                         P1("P1", "P1", this, P1),
+                                         P2("P2", "P2", this, P2),
+                                         P3("P3", "P3", this, P3),
+                                         P4("P4", "P4", this, P4),
+                                         P5("P5", "P5", this, P5)
 {
 }
 
