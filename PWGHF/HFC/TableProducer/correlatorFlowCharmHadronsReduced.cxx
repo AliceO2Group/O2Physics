@@ -37,6 +37,7 @@
 #include <Framework/runDataProcessing.h>
 
 #include <TF1.h>
+#include <TF1.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TH3.h>
@@ -706,7 +707,7 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         LOGF(fatal, "DCAxy cut on associated tracks is enabled, but the pair does not have dcaXYAssoc() method.");
       }
     }
-
+    
     if (downSamplePairs < 1.) {
       float const pseudoRndm = ptTrig * 1000. - static_cast<int64_t>(ptTrig * 1000);
       float collCentMult = selCentrality ? collision.centrality() : collision.multiplicity();
@@ -1160,7 +1161,11 @@ struct HfCorrelatorFlowCharmHadronsReduced {
       }
 
       std::vector<double> values = {trigCand.invMassTrig(), trigCand.ptTrig(), trigCand.bdtScore0Trig(), trigCand.bdtScore1Trig()};
-      registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data());
+      if (useCompactSparses) {
+        registry.get<CompactTHnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data());
+      } else {
+        registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data());
+      }
     }
   }
   PROCESS_SWITCH(HfCorrelatorFlowCharmHadronsReduced, processCharmTriggers, "Process charm trigger info", false);
@@ -1185,7 +1190,11 @@ struct HfCorrelatorFlowCharmHadronsReduced {
       }
       std::vector<double> values = {trigCand.invMassTrig(), trigCand.ptTrig(), trigCand.bdtScore0Trig(), trigCand.bdtScore1Trig()};
       double weight = effCfg.doEfficiencyCorrection ? 1. / effTrig : 1.;
-      registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data(), weight);
+      if (useCompactSparses) {
+        registry.get<CompactTHnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data(), weight);
+      } else {
+        registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data(), weight);
+      }
     }
   }
   PROCESS_SWITCH(HfCorrelatorFlowCharmHadronsReduced, processCharmTriggersWEffInfo, "Process charm trigger info with efficiency", false);
