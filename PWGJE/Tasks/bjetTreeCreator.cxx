@@ -68,7 +68,7 @@ DECLARE_SOA_COLUMN(JetMass, mass, float);                  //! The jet mass
 DECLARE_SOA_COLUMN(JetFlavor, jetFl, int16_t);             //! The jet flavor (b, c, or lf)
 DECLARE_SOA_COLUMN(JetR, jetR, int16_t);                   //! The jet radius
 DECLARE_SOA_COLUMN(JetEventWeight, jetEventWeight, float); //! The jet event weight for pTHat weighting
-DECLARE_SOA_COLUMN(NOpenB, nOpenB, int16_t);                   //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
+DECLARE_SOA_COLUMN(NOpenB, nOpenB, int16_t);               //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
 DECLARE_SOA_COLUMN(HasClosedB, hasClosedB, bool);          //! Whether a bottomonium is in the jet cone
 DECLARE_SOA_COLUMN(HasOpenBFromClosedB, hasOpenBFromClosedB, bool); //! Whether an open-beauty hadron in the cone has a bottomonium ancestor
 } // namespace jetInfo
