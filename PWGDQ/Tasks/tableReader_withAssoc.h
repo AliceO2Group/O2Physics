@@ -5111,9 +5111,13 @@ struct AnalysisDileptonTrackTrack {
 
   o2::framework::Configurable<std::string> fConfigTrackCuts{"cfgTrackCuts", "", "doublets of track cuts in the format cutName1:cutName2,cutName3:cutName4"}; // used for select the tracks from SelectedTracks
   o2::framework::Configurable<std::string> fConfigDileptonCut{"cfgDiLeptonCut", "pairJpsi2", "Dilepton cut"};
+  o2::framework::Configurable<std::string> fConfigDileptonCutsJSON{"cfgDileptonCutsJSON", "", "Dilepton cuts in JSON format"};
   o2::framework::Configurable<std::string> fConfigQuadrupletCuts{"cfgQuadrupletCuts", "pairX3872Cut1", "Comma separated list of Dilepton-Track-Track cut"};
+  o2::framework::Configurable<std::string> fConfigQuadrupletCutsJSON{"cfgQuadrupletCutsJSON", "", "Quadruplet cuts in JSON format"};
   o2::framework::Configurable<std::string> fConfigAddDileptonHistogram{"cfgAddDileptonHistogram", "barrel", "Comma separated list of histograms"};
+  o2::framework::Configurable<std::string> fConfigAddJSONHistograms{"cfgAddJSONHistograms", "", "Histograms in JSON format"};
   o2::framework::Configurable<std::string> fConfigAddQuadrupletHistogram{"cfgAddQuadrupletHistogram", "xtojpsipipi", "Comma separated list of histograms"};
+  o2::framework::Configurable<std::string> fConfigAddQuadrupletJSONHistograms{"cfgAddQuadrupletJSONHistograms", "", "Histograms in JSON format"};
 
   o2::framework::Configurable<bool> fConfigSetupFourProngFitter{"cfgSetupFourProngFitter", false, "Use DCA for secondary vertex reconstruction (DCAFitter is used by default)"};
   o2::framework::Configurable<bool> fConfigUseKFVertexing{"cfgUseKFVertexing", false, "Use KF Particle for secondary vertex reconstruction (DCAFitter is used by default)"};
@@ -5236,12 +5240,28 @@ struct AnalysisDileptonTrackTrack {
       fDileptonCut = *o2::aod::dqcuts::getCompositeCut(configDileptonCutNamesStr.Data());
     }
 
+    TString addQuadrupletCutsStr = fConfigQuadrupletCutsJSON.value;
+    std::vector<AnalysisCut*> addQuadrupletCuts;
+    if (addQuadrupletCutsStr != "") {
+      addQuadrupletCuts = o2::aod::dqcuts::getCutsFromJSON(addQuadrupletCutsStr.Data());
+    }
+
     TString configQuadruletCutNamesStr = fConfigQuadrupletCuts.value;
     std::unique_ptr<TObjArray> objArray(configQuadruletCutNamesStr.Tokenize(","));
     for (Int_t icut = 0; icut < objArray->GetEntries(); ++icut) {
       TString cutName = objArray->At(icut)->GetName();
       fQuadrupletCutNames.push_back(cutName);
-      fQuadrupletCuts.push_back(*o2::aod::dqcuts::getCompositeCut(cutName.Data()));
+      AnalysisCompositeCut* jsonCut = nullptr;
+      for (auto* cut : addQuadrupletCuts) {
+        if (cutName == cut->GetName()) {
+          jsonCut = dynamic_cast<AnalysisCompositeCut*>(cut);
+          if (!jsonCut) {
+            LOGF(fatal, "JSON-defined quadruplet cut %s is not a composite cut", cutName.Data());
+          }
+          break;
+        }
+      }
+      fQuadrupletCuts.push_back(jsonCut ? *jsonCut : *o2::aod::dqcuts::getCompositeCut(cutName.Data()));
       fNQuadrupletCuts++;
     }
 
@@ -5273,6 +5293,17 @@ struct AnalysisDileptonTrackTrack {
       }
     }
 
+    TString addHistsStr = fConfigAddJSONHistograms.value;
+    if (addHistsStr != "") {
+      o2::aod::dqhistograms::AddHistogramsFromJSON(fHistMan, addHistsStr.Data());
+    }
+
+    TString addQuadrupletHistsStr = fConfigAddQuadrupletJSONHistograms.value;
+    if (addQuadrupletHistsStr != "") {
+      o2::aod::dqhistograms::AddHistogramsFromJSON(fHistMan, addQuadrupletHistsStr.Data());
+    }
+
+    VarManager::SetUseVars(AnalysisCut::fgUsedVars);
     VarManager::SetUseVars(fHistMan->GetUsedVars());
     fOutputList.setObject(fHistMan->GetMainHistogramList());
   }
