@@ -74,8 +74,9 @@ struct DqPhotonSkimmer {
     // so its row index is the ReducedEvents index of the same data frame.
     fCollIndexMap.clear();
     fCollIndexMap.reserve(eventInfos.size());
+    int64_t infoIdx = 0;
     for (auto const& info : eventInfos) {
-      fCollIndexMap[info.collisionId()] = info.globalIndex();
+      fCollIndexMap[info.collisionId()] = infoIdx++;
       registry.fill(HIST("hCounter"), 1.);
 
       // Guard: the EM builder only builds photons in events with PMEvSels::isSelected() == true.
