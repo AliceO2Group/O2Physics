@@ -179,6 +179,7 @@ struct JetDerivedDataEmbeddingProducerTask {
     Configurable<std::string> ccdbPathLut{"ccdbPathLut", "GLO/Param/MatLUT", "Path for LUT parametrization"};
     Configurable<std::string> ccdbPathGrp{"ccdbPathGrp", "GLO/GRP/GRP", "Path of the grp file (Run 2)"};
     Configurable<std::string> ccdbPathGrpMag{"ccdbPathGrpMag", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object (Run 3)"};
+    Configurable<std::string> ccdbPathGrpLhcIf{"ccdbPathGrpMagLhcIf", "GLO/Config/GRPLHCIF", "CCDB path of the GRPLHCIF object"};
     Configurable<float> dcaZMax{"dcaZMax", 0.2, "maximum DCAZ selection for tracks - only applied for reassociation"};
     Configurable<int> upcBCRangeTimeWindow{"upcBCRangeTimeWindow", 1000, "time range in ns for bunch crossing range checking in upc gap determination"};
     Configurable<int> upcMinNBCs{"upcMinNBCs", 7, "minuimum number of bunch crossing to check in upc gap determination"};
@@ -193,7 +194,7 @@ struct JetDerivedDataEmbeddingProducerTask {
 
     Configurable<bool> includeTriggers{"includeTriggers", false, "fill the collision information with software trigger decisions"};
     Configurable<bool> includeHadronicRate{"includeHadronicRate", true, "fill the collision information with the hadronic rate"};
-    Configurable<std::string> irSource{"irSource", "ZNC hadronic", "Estimator of the interaction rate (recommendation: T0VTX for pp, ZNC hadronic for Pb-Pb)"};
+    Configurable<std::string> irSource{"irSource", "auto", "Estimator of the interaction rate (recommendation: auto for autodetection, T0VTX for pp, ZNC hadronic for Pb-Pb)"};
     Configurable<bool> v0ChargedDecaysOnly{"v0ChargedDecaysOnly", true, "store V0s (at particle-level) only if they decay to charged particles"};
     Configurable<bool> isMCGenOnly{"isMCGenOnly", false, "analysis is run over mcGen only"};
 
@@ -239,6 +240,8 @@ struct JetDerivedDataEmbeddingProducerTask {
   std::vector<float> bcHadronicRateMapping;
 
   ctpRateFetcher rateFetcher;
+  bool autodetectIrSource;
+  std::string irSource;
   int runNumber;
   float hadronicRate;
   bool withCollisionAssociator;
@@ -248,10 +251,31 @@ struct JetDerivedDataEmbeddingProducerTask {
   float getHadronicRate(BC bc)
   {
     if (config.includeHadronicRate) {
-      // assumes IR is stable across a run
       if (runNumber != bc.runNumber()) {
+        // assumes IR is stable across a run
         runNumber = bc.runNumber();
-        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, config.irSource) * 0.001;
+        if (autodetectIrSource) {
+          LOGP(info, "Autodetecting IR source from collision system for run number {}...", runNumber);
+          parameters::GRPLHCIFData* grplhcif = ccdb.service->getSpecificForRun<parameters::GRPLHCIFData>(config.ccdbPathGrpLhcIf.value, runNumber);
+          auto collisionSystem = common::core::CollisionSystemType::getCollisionTypeFromGrp(grplhcif);
+          LOGP(info, "Collision system identified: {}", common::core::CollisionSystemType::getCollisionSystemName(collisionSystem));
+          // if the system->estimator mapping below is changed, also update the log line in init()
+          switch (collisionSystem) {
+            case common::core::CollisionSystemType::kCollSyspp: // pp
+            case common::core::CollisionSystemType::kCollSysOO: // OO
+              irSource = "T0VTX";
+              break;
+            case common::core::CollisionSystemType::kCollSysPbPb: // PbPb
+              irSource = "ZNC hadronic";
+              break;
+            default:
+              irSource = "T0VTX";
+              LOGP(warn, "Autodetection for {} not setup, defaulting to {}", common::core::CollisionSystemType::getCollisionSystemName(collisionSystem), irSource);
+              break;
+          }
+          LOGP(info, "IR source set to: {}", irSource);
+        }
+        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, irSource) * 0.001;
       }
     }
     // if includeHadronicRate is false, then hadronicRate never changes value from its original -1.0 and getHadronicRate always returns -1.0
@@ -271,6 +295,17 @@ struct JetDerivedDataEmbeddingProducerTask {
         lut = o2::base::MatLayerCylSet::rectifyPtrFromFile(ccdb->get<o2::base::MatLayerCylSet>(config.ccdbPathLut));
       } else {
         withCollisionAssociator = false;
+      }
+    }
+
+    if (config.includeHadronicRate) {
+      irSource = config.irSource.value;
+      LOGP(info, "IR source set in config to: {}", config.irSource.value);
+
+      autodetectIrSource = false;
+      if (config.irSource.value == "auto") {
+        LOGP(info, "IR source will be autodetected from collision system via run number; T0VTX for pp and OO, ZNC hadronic for all other systems");
+        autodetectIrSource = true;
       }
     }
 
