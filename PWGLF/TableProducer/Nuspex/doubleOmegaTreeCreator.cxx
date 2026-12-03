@@ -1854,45 +1854,6 @@ struct doubleOmegaTreeCreator {
     mDeferredMixes.clear();
   }
 
-  // Mixed candidates whose reference seed was recorded with a field different from the current one:
-  // they are built after the other mixed candidates of the collision, switching the field only once.
-  struct DeferredMix {
-    std::array<float, 3> primaryVertex{};
-    int runNumber = 0;
-    float bz = 0.f;
-    BuiltOmegaCandidate omega;
-    BuiltLambdaCandidate lambda;
-    BuiltKaonCandidate kaon;
-    MixingType type = kSameEvent;
-  };
-  std::vector<DeferredMix> mDeferredMixes;
-
-  void buildMixedCandidate(std::array<float, 3> const& primaryVertex, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda,
-                           BuiltKaonCandidate const& kaon, MixingType mixingType)
-  {
-    DoubleOmegaCandidate cand;
-    if (!helper.buildDoubleOmega(primaryVertex, omega, lambda, kaon, cand)) {
-      return;
-    }
-    buildMixedCandidate(reference.primaryVertex, omega, lambda, kaon, mixingType);
-  }
-
-  // Kaon of a seed as used with a seed recorded with the given field.
-  static BuiltKaonCandidate kaonForField(MixingSeed const& seed, float bz)
-  {
-    return fieldRelation(seed.bz, bz) == FieldRelation::kOpposite ? DoubleOmegaBuilderHelper::mirrorCharge(seed.kaon) : seed.kaon;
-  }
-
-  void buildDeferredMixes()
-  {
-    std::stable_sort(mDeferredMixes.begin(), mDeferredMixes.end(), [](DeferredMix const& mix0, DeferredMix const& mix1) { return mix0.bz < mix1.bz; });
-    for (const auto& deferred : mDeferredMixes) {
-      initCCDBForDerived(deferred.runNumber, deferred.bz);
-      buildMixedCandidate(deferred.primaryVertex, deferred.omega, deferred.lambda, deferred.kaon, deferred.type);
-    }
-    mDeferredMixes.clear();
-  }
-
   // Builds and writes one mixed candidate, with the primary vertex of the reference seed.
   void mixSeedDaughters(MixingSeed const& reference, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda,
                         BuiltKaonCandidate const& kaon, MixingType mixingType, std::set<MixedCombination>& written)
