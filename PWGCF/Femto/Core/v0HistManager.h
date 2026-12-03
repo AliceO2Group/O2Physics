@@ -450,6 +450,16 @@ class V0HistManager
   template <modes::Mode mode, typename T1, typename T2>
   void fill(T1 const& v0candidate, T2 const& tracks)
   {
+    // guard against an unset daughter index (posDauId()/negDauId() == -1): rawIteratorAt() takes
+    // an unsigned index with no bounds checking, so an unset (-1) id would silently underflow to
+    // a huge, nonsensical position instead of erroring -- this should never happen for a V0 that
+    // was actually written by the producer, so warn loudly and skip rather than touch the tables
+    if (!v0candidate.has_posDau() || !v0candidate.has_negDau()) {
+      LOG(warn) << "V0 candidate has an unset daughter index (posDauId=" << v0candidate.posDauId()
+                << ", negDauId=" << v0candidate.negDauId() << ") -- skipping daughter fill. This is "
+                                                              "deeply suspicious.";
+      return;
+    }
     auto posDaughter = tracks.rawIteratorAt(v0candidate.posDauId() - tracks.offset());
     mPosDauManager.template fill<mode>(posDaughter);
     auto negDaughter = tracks.rawIteratorAt(v0candidate.negDauId() - tracks.offset());
@@ -469,6 +479,13 @@ class V0HistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& v0candidate, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
+    // see the non-Mc fill() overload above for why this guard is here
+    if (!v0candidate.has_posDau() || !v0candidate.has_negDau()) {
+      LOG(warn) << "V0 candidate has an unset daughter index (posDauId=" << v0candidate.posDauId()
+                << ", negDauId=" << v0candidate.negDauId() << ") -- skipping daughter fill. This is "
+                                                              "deeply suspicious.";
+      return;
+    }
     auto posDaughter = tracks.rawIteratorAt(v0candidate.posDauId() - tracks.offset());
     mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
     auto negDaughter = tracks.rawIteratorAt(v0candidate.negDauId() - tracks.offset());
