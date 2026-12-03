@@ -264,6 +264,7 @@ struct BJetTreeCreator {
   Configurable<float> maxIPz{"maxIPz", 10, "maximum track DCA in z direction"};
 
   Configurable<bool> useQuarkDef{"useQuarkDef", true, "Flag whether to use quarks or hadrons for determining the jet flavor"};
+  Configurable<bool> useBeautyDecayChains{"useBeautyDecayChains", false, "Read GNN truth indices as open-beauty decay chains, with 0 for unassigned tracks"};
 
   // track level configurables
   Configurable<float> svPtMin{"svPtMin", 0.5, "minimum SV pT"};
@@ -390,13 +391,7 @@ struct BJetTreeCreator {
         registry.add("h2_trk_jtrackpt_vs_origtrackpt", "JTracks::pt vs Tracks::pt", {HistType::kTH2F, {{200, 0., 100.}, {200, 0., 100.}}});
       }
       registry.add("h_trk_vtx_index", "trk_vtx_index;Vertex index;Entries", {HistType::kTH1F, {{20, 0., 20.}}});
-      registry.add("h_trk_origin", "trk_origin;Track origin;Entries", {HistType::kTH1F, {{5, 0., 5.}}});
-      auto hTrackOrigin = registry.get<TH1>(HIST("h_trk_origin"));
-      hTrackOrigin->GetXaxis()->SetBinLabel(1, "Background");
-      hTrackOrigin->GetXaxis()->SetBinLabel(2, "Charm");
-      hTrackOrigin->GetXaxis()->SetBinLabel(3, "Beauty");
-      hTrackOrigin->GetXaxis()->SetBinLabel(4, "Primary");
-      hTrackOrigin->GetXaxis()->SetBinLabel(5, "OtherSecondary");
+      registry.add("h_trk_origin", "trk_origin;Track origin code;Entries", {HistType::kTH1F, {{6, 0., 6.}}});
 
       registry.add("h_nOpenB_bjet", "nOpenB;Number of open-beauty hadrons;Entries", {HistType::kTH1F, {{10, 0., 10.}}});
       registry.add("h_hasClosedB_bjet", "hasClosedB;Has closed B;Entries", {HistType::kTH1F, {{2, 0., 2.}}});
@@ -577,6 +572,7 @@ struct BJetTreeCreator {
   template <bool withExtrb, typename AnalysisJet, typename AnyTracks>
   int analyzeJetTrackInfoForGNN(AnalysisJet const& analysisJet, AnyTracks const& /*allTracks*/, std::vector<int>& trackIndices, int jetFlavor = 0, double eventweight = 1.0)
   {
+    const int firstVertexIndex = useBeautyDecayChains ? 1 : 0;
     std::unordered_set<int> vertexIndices;
     for (auto const& definition : analysisJet.template tracksGnn_as<soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef>>()) {
       auto const constituent = definition.template track_as<AnyTracks>();
@@ -589,7 +585,7 @@ struct BJetTreeCreator {
 
       int trkVtxIndex = definition.vertexIndex();
       int trkOrigin = definition.origin();
-      if (trkVtxIndex >= 0) {
+      if (trkVtxIndex >= firstVertexIndex) {
         vertexIndices.insert(trkVtxIndex);
       }
 
@@ -648,7 +644,7 @@ struct BJetTreeCreator {
       trackIndices.push_back(bjetTracksParamsTable.lastIndex());
     }
     // Full-jet labels can have gaps after GNN selection and the tree pT cut.
-    // Count distinct vertices represented by the stored tracks, including PV.
+    // Count distinct spatial vertices or open-beauty chains represented by the stored tracks.
     return static_cast<int>(vertexIndices.size());
   }
 
