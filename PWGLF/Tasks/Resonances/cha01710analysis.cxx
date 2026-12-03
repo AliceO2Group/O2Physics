@@ -277,7 +277,7 @@ struct Cha01710analysis {
         std::abs(track.dcaXY()) > kaonCuts.cfgDcaXYMax || std::abs(track.dcaZ()) > kaonCuts.cfgDcaZMax) {
       return false;
     }
-    if (!track.itsNCls() < kaonCuts.cfgITSNClsMin) {
+    if (track.itsNCls() < kaonCuts.cfgITSNClsMin) {
       return false;
     }
     histos.fill(HIST("Kaon/hTPCNSigma"), track.pt(), track.tpcNSigmaKa());
