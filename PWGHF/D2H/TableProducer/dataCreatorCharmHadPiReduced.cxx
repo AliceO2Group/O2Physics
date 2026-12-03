@@ -948,7 +948,7 @@ struct HfDataCreatorCharmHadPiReduced {
           std::array<int, 4> const cHadronMotherHypos = {Pdg::kDPlus, Pdg::kDS, Pdg::kDStar, Pdg::kLambdaCPlus};
           // excited Lc+ hypotheses (Lb0 -> Lc+(2595, 2625) pi- -> (Lc+ pi+ pi-) pi-), and Lc+ -> p K- pi+
           std::array<int, 2> const lcStarMotherHypos = {Pdg::kLambdaCPlus2595, Pdg::kLambdaCPlus2625};
-          std::array<uint8_t, 2> const lcStarDecayTypes = {hf_cand_lb::DecayTypeMc::Lb0ToLc2595PiToLcPiPiPi, hf_cand_lb::DecayTypeMc::Lb0ToLc2625PiToLcPiPiPi};
+          std::array<uint8_t, 2> const lcStarDecayTypes = {hf_cand_lb::DecayTypeMc::LbToLc2595PiToLcPiPiPi, hf_cand_lb::DecayTypeMc::LbToLc2625PiToLcPiPiPi};
 
           for (const auto& bHadronMotherHypo : bHadronMotherHypos) {
             int const index0Mother = RecoDecay::getMother(particlesMc, particleProng0, bHadronMotherHypo, true);
@@ -993,6 +993,7 @@ struct HfDataCreatorCharmHadPiReduced {
                   int const indexLbDirectBachelor = RecoDecay::getMother(particlesMc, particleProng3, Pdg::kLambdaB0, true, &signLb, 1);
                   if (indexLbDirectBachelor == index0Mother) {
                     auto particleLc = particlesMc.rawIteratorAt(indexLcMother);
+                    bool isLcStar{false};
                     for (std::size_t iHypo = 0; iHypo < lcStarMotherHypos.size(); ++iHypo) {
                       int8_t signLcStar{0};
                       // depth 2: Λc* → Λc+ π+ π- (non-resonant) and Λc* → X π → Λc+ π+ π- (intermediate resonance)
@@ -1005,7 +1006,22 @@ struct HfDataCreatorCharmHadPiReduced {
                       if (indexLbOfLcStar == index0Mother && signLcStar == signLb) {
                         flag = signLb * BIT(lcStarDecayTypes[iHypo]);            // signed, as for the signal flag
                         pdgCodeCharmMother = std::abs(particleLcStar.pdgCode()); // 14122 or 4124
+                        isLcStar = true;
                         break;
+                      }
+                    }
+
+                    // Lb0 -> SigmaC+ pi- -> (Lc+ pi0) pi-
+                    if (!isLcStar) {
+                      int8_t signSc{0};
+                      int const indexSc = RecoDecay::getMother(particlesMc, particleLc, Pdg::kSigmaCPlus, true, &signSc, 1);
+                      if (indexSc > -1) {
+                        auto particleSc = particlesMc.rawIteratorAt(indexSc);
+                        int const indexLbOfSc = RecoDecay::getMother(particlesMc, particleSc, Pdg::kLambdaB0, true, nullptr, 1);
+                        if (indexLbOfSc == index0Mother && signSc == signLb) {
+                          flag = signLb * BIT(hf_cand_lb::DecayTypeMc::LbToSigmaCplusPiToLcPi0Pi);
+                          pdgCodeCharmMother = Pdg::kSigmaCPlus;
+                        }
                       }
                     }
                   }
@@ -1015,7 +1031,6 @@ struct HfDataCreatorCharmHadPiReduced {
             }
           }
         }
-
         tables.rowHfLcPiMcCheckReduced(pdgCodeBeautyMother, pdgCodeCharmMother, pdgCodeProng0, pdgCodeProng1, pdgCodeProng2, pdgCodeProng3);
       }
       tables.rowHfLcPiMcRecReduced(indexHfCandCharm, selectedTracksPion.at(vecDaughtersB.back().globalIndex()), flag, flagWrongCollision, debug, motherPt);
