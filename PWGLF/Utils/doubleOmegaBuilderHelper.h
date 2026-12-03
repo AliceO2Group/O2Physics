@@ -31,6 +31,7 @@
 #include <GPU/GPUROOTCartesianFwd.h>
 #include <ReconstructionDataFormats/DCA.h>
 #include <ReconstructionDataFormats/Track.h>
+#include <ReconstructionDataFormats/TrackParametrization.h>
 
 #include <algorithm>
 #include <array>
@@ -67,13 +68,13 @@ static constexpr uint8_t DefaultTrackTypes = (1u << kTrackItsTpc) | (1u << kTrac
 // Track type of a detector map, -1 if none (no ITS and no TPC)
 inline int trackType(uint32_t detectorMap)
 {
-  const bool hasITS = detectorMap & kDetectorITS;
-  const bool hasTPC = detectorMap & kDetectorTPC;
+  const bool hasITS = (detectorMap & kDetectorITS) != 0u;
+  const bool hasTPC = (detectorMap & kDetectorTPC) != 0u;
   if (hasITS && hasTPC) {
     return kTrackItsTpc;
   }
   if (hasTPC) {
-    return (detectorMap & kDetectorTOF) ? kTrackTpcTof : kTrackTpcOnly;
+    return (detectorMap & kDetectorTOF) != 0u ? kTrackTpcTof : kTrackTpcOnly;
   }
   return hasITS ? kTrackItsOnly : -1;
 }
@@ -81,7 +82,7 @@ inline int trackType(uint32_t detectorMap)
 inline bool isAcceptedTrackType(uint8_t trackTypes, uint32_t detectorMap)
 {
   const int type = trackType(detectorMap);
-  return type >= 0 && ((trackTypes >> type) & 1u);
+  return type >= 0 && ((trackTypes >> type) & 1u) != 0u;
 }
 
 // All the nTracks tracks of a daughter detector map (NDetectorBits per track) of an accepted type
@@ -555,7 +556,7 @@ class DoubleOmegaBuilderHelper
   bool isSelectedKaon(BuiltKaonCandidate const& kaon) const
   {
     return isAcceptedTrackType(selections.trackTypes, kaon.detectorMap) &&
-           (!(kaon.detectorMap & kDetectorTPC) || std::abs(kaon.tpcNSigma) <= selections.nSigmaTPCCut);
+           ((kaon.detectorMap & kDetectorTPC) == 0u || std::abs(kaon.tpcNSigma) <= selections.nSigmaTPCCut);
   }
 
   bool buildDoubleOmega(std::array<float, 3> const& primaryVertex, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& directLambda, BuiltKaonCandidate const& kaon, DoubleOmegaCandidate& cand)

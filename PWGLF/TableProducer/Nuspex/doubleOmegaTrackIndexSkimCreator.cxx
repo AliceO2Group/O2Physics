@@ -64,6 +64,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <ratio>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>

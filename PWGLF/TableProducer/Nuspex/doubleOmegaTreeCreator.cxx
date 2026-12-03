@@ -15,6 +15,7 @@
 #include "PWGLF/Utils/doubleOmegaBuilderHelper.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/Core/RecoDecay.h"
 #include "Common/Core/Zorro.h"
 #include "Common/Core/ZorroSummary.h"
 #include "Common/Core/trackUtilities.h"
@@ -531,7 +532,7 @@ struct doubleOmegaTreeCreator {
       for (int mask = 1; mask < kNMasks; ++mask) {
         std::string label;
         for (int iDaughter = 0; iDaughter < kNFindableDaughters; ++iDaughter) {
-          if (mask & (1 << iDaughter)) {
+          if ((mask & (1 << iDaughter)) != 0) {
             label += (label.empty() ? "" : " + ") + std::string(FindableDaughterLabels[iDaughter]);
           }
         }
@@ -1272,7 +1273,7 @@ struct doubleOmegaTreeCreator {
   // collision; nV0s and nCascades are the input V0s and cascades of the dataframe (monitoring).
   template <class BuildCandidates>
   void runMC(CollisionsMC const& collisions, TracksFullMC const& tracks, aod::McParticles const& mcParticles,
-             aod::BCsWithTimestamps const& bcs, int64_t nV0s, int64_t nCascades, BuildCandidates&& buildCandidates)
+             aod::BCsWithTimestamps const& bcs, int64_t nV0s, int64_t nCascades, BuildCandidates const& buildCandidates)
   {
     const auto start = std::chrono::steady_clock::now();
     reconstructedDoubleOmegaIds.clear();
@@ -1428,7 +1429,7 @@ struct doubleOmegaTreeCreator {
                         massIU, massIU,
                         fitted ? lambda.candidate.mass : Invalid,
                         fitted ? std::hypot(lambda.decayVertex[0], lambda.decayVertex[1]) : Invalid,
-                        static_cast<uint8_t>(posTrack.hasITS() + negTrack.hasITS()),
+                        static_cast<uint8_t>(static_cast<int>(posTrack.hasITS()) + static_cast<int>(negTrack.hasITS())),
                         static_cast<uint16_t>(v0.sign() > 0 ? DoubleOmegaBuilderHelper::detectorMap(posTrack) | (DoubleOmegaBuilderHelper::detectorMap(negTrack) << NDetectorBits)
                                                             : DoubleOmegaBuilderHelper::detectorMap(negTrack) | (DoubleOmegaBuilderHelper::detectorMap(posTrack) << NDetectorBits)),
                         label >= 0, label >= 0 ? motherPdg(label) : 0);
@@ -1452,7 +1453,7 @@ struct doubleOmegaTreeCreator {
                         massIU, v0MassIU(posTrack, negTrack, v0.sign()),
                         fitted ? omega.massOmega : Invalid,
                         fitted ? std::hypot(omega.x, omega.y) : Invalid,
-                        static_cast<uint8_t>(posTrack.hasITS() + negTrack.hasITS() + bachelor.hasITS()),
+                        static_cast<uint8_t>(static_cast<int>(posTrack.hasITS()) + static_cast<int>(negTrack.hasITS()) + static_cast<int>(bachelor.hasITS())),
                         static_cast<uint16_t>(DoubleOmegaBuilderHelper::detectorMap(bachelor) |
                                               ((v0.sign() > 0 ? DoubleOmegaBuilderHelper::detectorMap(posTrack) | (DoubleOmegaBuilderHelper::detectorMap(negTrack) << NDetectorBits)
                                                               : DoubleOmegaBuilderHelper::detectorMap(negTrack) | (DoubleOmegaBuilderHelper::detectorMap(posTrack) << NDetectorBits))
