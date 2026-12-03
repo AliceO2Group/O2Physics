@@ -10,12 +10,15 @@
 // or submit itself to any jurisdiction.
 
 /// \file GfwDerived.h
-/// \brief Derived collision and track tables for the GFW v02 flow analysis.
+/// \brief Derived collision, track, and selected V0 tables for the GFW v02/v0 flow analysis.
 ///
 /// Selection columns are bit masks. A later analysis keeps a row when every bit
 /// set in its mask is also set on the row (`ncheckbit` / `(value & mask) == mask`).
 /// PID is stored only as bits. The nominal, tight, and loose windows are fixed
 /// at production.
+/// Selected K0Short, Lambda, and AntiLambda hypotheses store only their
+/// kinematics, invariant mass, daughter acceptance, and producer-side selection
+/// bits.
 ///
 /// \author Maxim Virta, AU, maxim.virta@cern.ch
 
@@ -67,6 +70,50 @@ DECLARE_SOA_TABLE(GfwCollisions, "AOD", "GFWCOLLISION", //!
                   timestamp::Timestamp,
                   gfwcollision::EventSel);
 using GfwCollision = GfwCollisions::iterator;
+
+namespace gfwv0candidate
+{
+DECLARE_SOA_INDEX_COLUMN(GfwCollision, gfwCollision);        //! Parent derived collision
+DECLARE_SOA_COLUMN(Pt, pt, float);                           //! Candidate pT (GeV/c)
+DECLARE_SOA_COLUMN(Eta, eta, float);                         //! Candidate pseudorapidity
+DECLARE_SOA_COLUMN(Phi, phi, float);                         //! Candidate azimuthal angle
+DECLARE_SOA_COLUMN(Mass, mass, float);                       //! Invariant mass for the stored hypothesis (GeV/c^2)
+DECLARE_SOA_COLUMN(Species, species, uint8_t);               //! Stored V0Species value
+DECLARE_SOA_COLUMN(AcceptanceMask, acceptanceMask, uint8_t); //! Daughter-eta acceptance bits
+DECLARE_SOA_COLUMN(SelectionMask, selectionMask, uint32_t);  //! Nominal/systematic selection bits
+
+enum V0Species : uint8_t {
+  K0Short = 0,
+  Lambda = 1,
+  AntiLambda = 2
+};
+
+enum Acceptance : uint8_t {
+  kV02PT = BIT(0),
+  kV0PT = BIT(1)
+};
+
+enum Selection : uint32_t {
+  kNominal = BIT(0),
+  kDaughterPID = BIT(1), //! Nominal GFW-track PID for both daughters
+  kLifetimeTight = BIT(2),
+  kLifetimeLoose = BIT(3),
+  kArmPodTight = BIT(4),        //! K0 only
+  kArmPodLoose = BIT(5),        //! K0 only
+  kMassRejectionTight = BIT(6), //! Lambda and anti-Lambda only
+  kMassRejectionLoose = BIT(7), //! Lambda and anti-Lambda only
+  kCosPATight = BIT(8),
+  kCosPALoose = BIT(9)
+};
+} // namespace gfwv0candidate
+
+DECLARE_SOA_TABLE(GfwV0Candidates, "AOD", "GFWV0CAND", //!
+                  o2::soa::Index<>,
+                  gfwv0candidate::GfwCollisionId,
+                  gfwv0candidate::Pt, gfwv0candidate::Eta, gfwv0candidate::Phi,
+                  gfwv0candidate::Mass, gfwv0candidate::Species,
+                  gfwv0candidate::AcceptanceMask, gfwv0candidate::SelectionMask);
+using GfwV0Candidate = GfwV0Candidates::iterator;
 
 namespace gfwtrack
 {
@@ -141,6 +188,7 @@ DECLARE_SOA_TABLE(GfwTracks, "AOD", "GFWTRACK", //!
                   gfwtrack::Pt, gfwtrack::Eta, gfwtrack::Phi,
                   gfwtrack::HasTOF, gfwtrack::TrackSel);
 using GfwTrack = GfwTracks::iterator;
+
 } // namespace o2::aod
 
 #endif // PWGCF_GENERICFRAMEWORK_DATAMODEL_GFWDERIVED_H_
