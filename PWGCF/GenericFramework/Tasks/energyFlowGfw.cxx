@@ -120,7 +120,7 @@ struct EnergyFlowGfw {
   };
 
   struct : ConfigurableGroup {
-    Configurable<float> vertexZ{"vertexZ", 10.f, "Accepted |z-vertex| (cm)"};
+    Configurable<float> vertexZ{"vertexZ", 10.f, "Maximal absolute z-vertex (cm)"};
     Configurable<std::pair<float, float>> ptCuts{"ptCuts", {0.2f, 5.f}, "Track pT cuts (GeV/c)"};
     Configurable<float> etaMax{"etaMax", 0.8f, "Maximum absolute track pseudorapidity"};
     Configurable<float> cfgDCAxyNSigma{"cfgDCAxyNSigma", 7, "Cut on number of sigma deviations from expected DCA in the transverse direction"};
