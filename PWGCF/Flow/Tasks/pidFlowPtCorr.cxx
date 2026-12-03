@@ -1137,7 +1137,7 @@ struct PidFlowPtCorr {
     kSpectrumEventTypes
   };
 
-  Service<o2::framework::O2DatabasePDG> pdg{};
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
 
   // graphs for NUE / NUA
   std::vector<GFWWeights*> mAcceptance;
@@ -4330,7 +4330,7 @@ struct PidFlowPtCorr {
     if (!particle.isPhysicalPrimary()) {
       return 0;
     }
-    const auto* definition = pdg->GetParticle(particle.pdgCode());
+    const auto* definition = pdgDatabase->GetParticle(particle.pdgCode());
     const double charge = definition ? definition->Charge() : 0.;
     return (charge > 0.) - (charge < 0.);
   }
@@ -4391,11 +4391,11 @@ struct PidFlowPtCorr {
                                    aod::McTrackLabels const& labels, float cent, int64_t mcCollisionId, ChargedSpectrumEvent eventType)
   {
     struct Candidate {
-      float pt;
-      float dcaXY;
-      int sign;
-      bool nominal;
-      ChargedSpectrumOrigin origin;
+      float pt = 0.f;
+      float dcaXY = 0.f;
+      int sign = 0;
+      bool nominal = false;
+      ChargedSpectrumOrigin origin = kSpectrumNoParticle;
       float truePt = 0.f;
       int trueCharge = 0;
       ChargedSpectrumSpecies species = kSpectrumOtherSpecies;
