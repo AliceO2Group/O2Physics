@@ -485,7 +485,7 @@ struct HfDataCreatorCharmHadPiReduced {
                            int8_t& flagWrongCollision)
   {
 
-    if (particleMother.mcCollision().globalIndex() != collision.mcCollisionId()) {
+    if (particleMother.mcCollisionId() != collision.mcCollisionId()) {
       flagWrongCollision = WrongCollisionType::WrongAssociation;
     } else {
       if (collision.globalIndex() != indexCollisionMaxNumContrib) {
