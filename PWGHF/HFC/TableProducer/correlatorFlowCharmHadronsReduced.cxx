@@ -25,6 +25,7 @@
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/BinningPolicy.h>
+#include <Framework/CompactTHnSparse.h>
 #include <Framework/Configurable.h>
 #include <Framework/GroupedCombinations.h>
 #include <Framework/HistogramRegistry.h>
