@@ -342,7 +342,7 @@ struct HfTrackSelectorTagSelTracks {
 
   /// One track-level model: the response, its score thresholds and whether it runs.
   struct HfTrackModel {
-    HfMlResponseHfTracks<float> response{};
+    HfMlResponseHfTracks<float> response;
     double thresholdPion{0.};
     double thresholdKaon{0.};
     bool enabled{false};
@@ -784,10 +784,10 @@ struct HfMlBasedTrackSelector {
 
     // D+ cuts
     Configurable<std::vector<double>> binsPtDplusToPiKPi{"binsPtDplusToPiKPi", std::vector<double>{hf_cuts_presel_3prong::vecBinsPt}, "pT bin limits for D+->piKpi pT-dependent cuts"};
-    Configurable<LabeledArray<double>> cutsDplusToPiKPi{"cutsDplusToPiKPi", {hf_cuts_presel_3prong::Cuts[0], hf_cuts_presel_3prong::NBinsPt, hf_cuts_presel_3prong::NCutVars, hf_cuts_presel_3prong::labelsPt, hf_cuts_presel_3prong::labelsCutVar}, "D+->piKpi selections per pT bin"};
+    Configurable<LabeledArray<double>> cutsDplusToPiKPi{"cutsDplusToPiKPi", {&hf_cuts_presel_3prong::Cuts[0][0], hf_cuts_presel_3prong::NBinsPt, hf_cuts_presel_3prong::NCutVars, hf_cuts_presel_3prong::labelsPt, hf_cuts_presel_3prong::labelsCutVar}, "D+->piKpi selections per pT bin"};
     // Ds+ cuts
     Configurable<std::vector<double>> binsPtDsToKKPi{"binsPtDsToKKPi", std::vector<double>{hf_cuts_presel_ds::vecBinsPt}, "pT bin limits for Ds+->KKPi pT-dependent cuts"};
-    Configurable<LabeledArray<double>> cutsDsToKKPi{"cutsDsToKKPi", {hf_cuts_presel_ds::Cuts[0], hf_cuts_presel_ds::NBinsPt, hf_cuts_presel_ds::NCutVars, hf_cuts_presel_ds::labelsPt, hf_cuts_presel_ds::labelsCutVar}, "Ds+->KKPi selections per pT bin"};
+    Configurable<LabeledArray<double>> cutsDsToKKPi{"cutsDsToKKPi", {&hf_cuts_presel_ds::Cuts[0][0], hf_cuts_presel_ds::NBinsPt, hf_cuts_presel_ds::NCutVars, hf_cuts_presel_ds::labelsPt, hf_cuts_presel_ds::labelsCutVar}, "Ds+->KKPi selections per pT bin"};
   } config;
 
   SliceCache cache;
@@ -1305,6 +1305,7 @@ struct HfMlBasedTrackSelector {
           try {
             nVtxFrom2ProngFitter = df2.process(prong1.parCov, prongOpp.parCov);
           } catch (...) {
+            nVtxFrom2ProngFitter = 0;
           }
           const bool pairOk = (nVtxFrom2ProngFitter != 0) &&
                               isTwoTrackVertexSelectedFor3Prongs(df2.getPCACandidate(), pvCoord2Prong, df2);
