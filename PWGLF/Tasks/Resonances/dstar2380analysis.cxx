@@ -13,7 +13,6 @@
 /// \brief non-strange dibaryon analysis
 /// \author Junlee Kim (jikim1290@gmail.com)
 
-#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -21,22 +20,25 @@
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include <CCDB/BasicCCDBManager.h>
-#include <CommonConstants/MathConstants.h>
-#include <CommonConstants/PhysicsConstants.h>
+#include "CCDB/BasicCCDBManager.h"
+#include "CommonConstants/PhysicsConstants.h"
+#include "Framework/AnalysisDataModel.h"
+#include "Framework/AnalysisHelpers.h"
 #include "Framework/AnalysisTask.h"
+#include "Framework/ASoA.h"
+#include "Framework/Configurable.h"
+#include "Framework/Expressions.h"
 #include "Framework/HistogramRegistry.h"
+#include "Framework/HistogramSpec.h"
+#include "Framework/InitContext.h"
+#include "Framework/OutputObjHeader.h"
+#include "Framework/Service.h"
 #include "Framework/runDataProcessing.h"
-#include <ReconstructionDataFormats/PID.h>
 
-#include <Math/Vector4D.h>
 #include <Math/Vector4Dfwd.h>
-#include <Math/Boost.h>
 
+#include <chrono>
 #include <cmath>
-#include <cstdint>
-#include <vector>
-#include <algorithm>
 #include <string>
 
 using namespace o2;
