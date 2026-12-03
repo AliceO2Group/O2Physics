@@ -15,7 +15,7 @@
 
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/DataModel/Jet.h"
-#include "PWGJE/DataModel/JetReducedData.h"
+#include "PWGJE/DataModel/JetSubtraction.h"
 
 #include "Common/Core/EventPlaneHelper.h"
 #include "Common/DataModel/Qvectors.h"
@@ -28,15 +28,12 @@
 #include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
 
-#include <TH2.h>
 #include <TMath.h>
 #include <TRandom3.h>
-#include <TString.h>
 
-#include <algorithm>
+#include <array>
 #include <cmath>
 #include <deque>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -46,10 +43,6 @@ using namespace o2::framework::expressions;
 
 namespace
 {
-static constexpr int nPhiRegions = 8;
-static const char* const phiLabel[8] = {"Phi0", "PhiPi4", "PhiPi2", "Phi3Pi4",
-                                        "PhiPi", "Phi5Pi4", "Phi3Pi2", "Phi7Pi4"};
-
 struct TrackInfo {
   float eta;
   float phi;
@@ -57,11 +50,11 @@ struct TrackInfo {
 };
 
 struct BufferedEvent {
-  std::vector<TrackInfo> particles[2]; // Binned by associate pt
+  std::array<std::vector<TrackInfo>, 2> particles; // Binned by associate pt
   double psiEP = 0.0;
 };
 
-static inline float DeltaPhi_mpi2_3pi2(float phi_trig, float phi_assoc)
+inline float DeltaPhi_mpi2_3pi2(float phi_trig, float phi_assoc)
 {
   float dphi = phi_trig - phi_assoc;
   while (dphi > TMath::Pi()) {
@@ -76,7 +69,7 @@ static inline float DeltaPhi_mpi2_3pi2(float phi_trig, float phi_assoc)
   return dphi;
 }
 
-static inline int JetPhiRegion(float phi, float psiEP)
+inline int JetPhiRegion(float phi, float psiEP)
 {
   float dphi = phi - psiEP;
   while (dphi < -TMath::Pi() / 6.0) {
@@ -242,6 +235,8 @@ struct jetDrift {
         case 7:
           registry.fill(HIST("PhiRegion_Phi7Pi4/hS_r7_a0"), dEta, dPhi);
           break;
+        default:
+          break;
       }
     } else {
       switch (r) {
@@ -268,6 +263,8 @@ struct jetDrift {
           break;
         case 7:
           registry.fill(HIST("PhiRegion_Phi7Pi4/hS_r7_a1"), dEta, dPhi);
+          break;
+        default:
           break;
       }
     }
@@ -301,6 +298,8 @@ struct jetDrift {
         case 7:
           registry.fill(HIST("PhiRegion_Phi7Pi4/hM_v2_r7_a0"), dEta, dPhi, weight);
           break;
+        default:
+          break;
       }
     } else {
       switch (r) {
@@ -327,6 +326,8 @@ struct jetDrift {
           break;
         case 7:
           registry.fill(HIST("PhiRegion_Phi7Pi4/hM_v2_r7_a1"), dEta, dPhi, weight);
+          break;
+        default:
           break;
       }
     }
@@ -415,7 +416,7 @@ struct jetDrift {
     }
 
     // 2. Select and bin associate tracks
-    std::vector<TrackInfo> curTracks[2];
+    std::array<std::vector<TrackInfo>, 2> curTracks;
     for (auto const& track : tracks) {
       if (!jetderiveddatautilities::selectTrack(track, trackSelection)) {
         continue;
