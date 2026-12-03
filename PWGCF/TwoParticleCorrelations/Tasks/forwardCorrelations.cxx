@@ -20,7 +20,6 @@
 #include "PWGCF/TwoParticleCorrelations/DataModel/forwardCorrelationsDerived.h"
 
 #include "Common/Core/RecoDecay.h"
-#include "Common/DataModel/CollisionAssociationTables.h"
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
@@ -36,7 +35,6 @@
 #include <Framework/InitContext.h>
 #include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
-#include <MathUtils/Utils.h>
 
 #include <TH1.h>
 #include <TH3.h>
@@ -46,6 +44,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -812,15 +811,17 @@ struct ForwardCorrelations {
           if constexpr (AssocIsMft) {
             target->getPairHist()->Fill(step, sampleIndex, posZ, eta2, eta1, deltaPhi, eta1 - eta2,
                                         centralityWeight * triggerWeight * associatedWeight);
-          } else if (!configFit.discriminateInnerOrOuter) {
-            target->getPairHist()->Fill(step, sampleIndex, posZ, eta2, eta1, deltaPhi, eta1 - eta2,
-                                        centralityWeight * triggerWeight * associatedWeight);
           } else {
-            if constexpr (TriggerIsFt0) {
-              target->getPairHist()->Fill(step, sampleIndex, posZ, track2.isInnerOrOuter(), track1.isInnerOrOuter(), deltaPhi, eta1 - eta2,
-                                          centralityWeight * triggerWeight * associatedWeight);
+            if (configFit.discriminateInnerOrOuter) {
+              if constexpr (TriggerIsFt0) {
+                target->getPairHist()->Fill(step, sampleIndex, posZ, track2.isInnerOrOuter(), track1.isInnerOrOuter(), deltaPhi, eta1 - eta2,
+                                            centralityWeight * triggerWeight * associatedWeight);
+              } else {
+                target->getPairHist()->Fill(step, sampleIndex, posZ, track2.isInnerOrOuter(), eta1, deltaPhi, eta1 - eta2,
+                                            centralityWeight * triggerWeight * associatedWeight);
+              }
             } else {
-              target->getPairHist()->Fill(step, sampleIndex, posZ, track2.isInnerOrOuter(), eta1, deltaPhi, eta1 - eta2,
+              target->getPairHist()->Fill(step, sampleIndex, posZ, eta2, eta1, deltaPhi, eta1 - eta2,
                                           centralityWeight * triggerWeight * associatedWeight);
             }
           }

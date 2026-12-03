@@ -46,7 +46,6 @@
 #include <CommonConstants/MathConstants.h>
 #include <DetectorsCommonDataFormats/AlignParam.h>
 #include <FT0Base/Geometry.h>
-#include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -56,12 +55,14 @@
 #include <Framework/InitContext.h>
 #include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
+#include <MathUtils/Utils.h>
 
 #include <TH1.h>
-#include <TH3.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -625,15 +626,18 @@ struct ForwardCorrelationsTrackProducer {
     if (fitType == isFT0C) {
       if (channelId >= FT0DetectorChannels::FT0CInnerRingMin && channelId <= FT0DetectorChannels::FT0CInnerRingMax) {
         return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
+      }
+      if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
         return FT0InnerOrOuter::FT0OuterRing;
       }
       LOGF(fatal, "Channel ID %d out of range for FT0C", channelId);
       return FT0InnerOrOuter::FT0Error;
-    } else if (fitType == isFT0A) {
+    }
+    if (fitType == isFT0A) {
       if (channelId >= FT0DetectorChannels::FT0AInnerRingMin && channelId <= FT0DetectorChannels::FT0AInnerRingMax) {
         return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
+      }
+      if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
         return FT0InnerOrOuter::FT0OuterRing;
       }
       LOGF(fatal, "Channel ID %d out of range for FT0A", channelId);
