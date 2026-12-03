@@ -124,7 +124,7 @@ struct ForwardCorrelations {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigTask_group";
-    Configurable<bool> doEtaDependentFlow{"doEtaDependentFlow", false, "Flag to know if eta dependent flow should be done"};
+    Configurable<bool> doEtaDependentFlow{"doEtaDependentFlow", true, "Flag to know if eta dependent flow should be done"};
     Configurable<bool> doVariationContainers{"doVariationContainers", false, "Flag to know if variation containers should be filled"};
     Configurable<int> nMixedEvents{"nMixedEvents", 5, "Number of mixed events per event"};
     Configurable<int> nSamples{"nSamples", 10, "number of different samples for correlations"};
@@ -139,7 +139,7 @@ struct ForwardCorrelations {
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCollision_group";
     Configurable<bool> useCentrality{"useCentrality", false, "use centrality instead of multiplicity"};
-    Configurable<bool> useWeightedCentrality{"useWeightedCentrality", false, "use the centrality-weight-corrected centrality instead of the raw one"};
+    Configurable<bool> useWeightedCentrality{"useWeightedCentrality", true, "use the centrality-weight-corrected centrality instead of the raw one"};
     Configurable<bool> useMultiplicityFromTracks{"useMultiplicityFromTracks", false, "Use multiplicity from counting central tracks instead of the stored collision multiplicity"};
     Configurable<bool> useCorrectedMultiplicityFromTracks{"useCorrectedMultiplicityFromTracks", false, "If useMultiplicityFromTracks, use the efficiency-corrected count instead of the raw track count"};
     Configurable<int> maxCentrality{"maxCentrality", 20, "maximum centrality"};
@@ -151,6 +151,7 @@ struct ForwardCorrelations {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCentral_group";
+    Configurable<float> dcaXYCentralTrackMax{"dcaXYCentralTrackMax", 2.0f, "max dcaXY of central tracks"};
     Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 0.2f, "max dcaZ of central tracks"};
     Configurable<float> etaCentralTrackMax{"etaCentralTrackMax", 0.8f, "max. eta of central tracks"};
     Configurable<float> ptCentralTrackMin{"ptCentralTrackMin", 0.2f, "min. pT of central tracks"};
@@ -166,15 +167,15 @@ struct ForwardCorrelations {
   struct : ConfigurableGroup {
     std::string prefix = "ConfigMft_group";
     Configurable<float> etaMftTrackMax{"etaMftTrackMax", -2.4f, "Maximum value for the eta of MFT tracks when used in cut function"};
-    Configurable<float> etaMftTrackMin{"etaMftTrackMin", -3.36f, "Minimum value for the eta of MFT tracks when used in cut function"};
-    Configurable<float> maxChi2OverNdf{"maxChi2OverNdf", 1000.f, "maximum chi2/ndf for MFT tracks"};
+    Configurable<float> etaMftTrackMin{"etaMftTrackMin", -3.4f, "Minimum value for the eta of MFT tracks when used in cut function"};
+    Configurable<float> maxChi2OverNdf{"maxChi2OverNdf", 50.f, "maximum chi2/ndf for MFT tracks"};
     Configurable<bool> useMftChi2OverNdfCut{"useMftChi2OverNdfCut", false, "use mft track chi2/ndf cut"};
     Configurable<int> nClustersMftTrack{"nClustersMftTrack", 5, "Minimum number of clusters for the reconstruction of MFT tracks"};
-    Configurable<bool> cutOnDcaXY{"cutOnDcaXY", false, "if true, cut on DCA XY"};
-    Configurable<bool> cutOnDcaZ{"cutOnDcaZ", false, "if true, cut on DCA Z"};
+    Configurable<bool> cutOnDcaXY{"cutOnDcaXY", true, "if true, cut on DCA XY"};
+    Configurable<bool> cutOnDcaZ{"cutOnDcaZ", true, "if true, cut on DCA Z"};
     Configurable<float> mftMaxDCAxy{"mftMaxDCAxy", 2.0f, "Cut on dcaXY for MFT tracks"};
-    Configurable<float> mftMaxDCAz{"mftMaxDCAz", 2.0f, "Cut on dcaZ for MFT tracks"};
-    Configurable<float> ptMftTrackMin{"ptMftTrackMin", 0.f, "min value of MFT tracks pT when used in cut function"};
+    Configurable<float> mftMaxDCAz{"mftMaxDCAz", 0.2f, "Cut on dcaZ for MFT tracks"};
+    Configurable<float> ptMftTrackMin{"ptMftTrackMin", 0.2f, "min value of MFT tracks pT when used in cut function"};
     Configurable<float> ptMftTrackMax{"ptMftTrackMax", 10.0f, "max value of MFT tracks pT when used in cut function"};
     Configurable<bool> useMftPtCut{"useMftPtCut", false, "if true, use the Mft pt function cut"};
     Configurable<float> phiMftTrackMin{"phiMftTrackMin", 0.1, "Minimum value for the phi of MFT tracks when used in cut function"};
@@ -194,24 +195,24 @@ struct ForwardCorrelations {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigAxis_group";
-    ConfigurableAxis binsMixingMultiplicity{"binsMixingMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100.1}, "multiplicity bins for event mixing"};
+    ConfigurableAxis binsMixingMultiplicity{"binsMixingMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400}, "multiplicity bins for event mixing"};
     ConfigurableAxis binsMixingVertex{"binsMixingVertex", {20, -10, 10}, "vertex bins for event mixing"};
     ConfigurableAxis axisCentrality{"axisCentrality", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "centrality axis for histograms"};
     ConfigurableAxis axisChi2Ndf{"axisChi2Ndf", {100, 0, 100}, "chi2/ndf axis for MFT histograms"};
     ConfigurableAxis axisNClusters{"axisNClusters", {9, 1, 10}, "axis for number of clusters of MFT tracks"};
     ConfigurableAxis axisEtaEfficiency{"axisEtaEfficiency", {1, -1.0, 1.0}, "eta axis for efficiency histograms"};
-    ConfigurableAxis axisEtaAssociated{"axisEtaAssociated", {10, -3.4, -2.4}, "eta axis for associated-side histograms"};
+    ConfigurableAxis axisEtaAssociated{"axisEtaAssociated", {1, -3.4, -2.4}, "eta axis for associated-side histograms"};
     ConfigurableAxis axisEtaTrigger{"axisEtaTrigger", {16, -0.8, 0.8}, "eta axis for trigger-side histograms"};
     ConfigurableAxis axisDcaXY{"axisDcaXY", {100, 0, 2}, "dcaXY axis for MFT histograms"};
     ConfigurableAxis axisDcaZ{"axisDcaZ", {100, -1, 1}, "dcaZ axis for MFT histograms"};
     ConfigurableAxis axisDeltaPhi{"axisDeltaPhi", {72, -PIHalf, PIHalf * 3}, "delta phi axis for histograms"};
     ConfigurableAxis axisDeltaEta{"axisDeltaEta", {20, 2, 4}, "delta eta axis for histograms"};
-    ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100.1}, "multiplicity axis for histograms"};
+    ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400}, "multiplicity axis for histograms"};
     ConfigurableAxis axisPhi{"axisPhi", {72, 0, TwoPI}, "phi axis for histograms"};
-    ConfigurableAxis axisPt{"axisPt", {72, 0, 36}, "pt axis for histograms"};
-    ConfigurableAxis axisPtAssoc{"axisPtAssoc", {VARIABLE_WIDTH, 0.2, 0.5, 1, 1.5, 2, 3, 4, 6, 10}, "pt associated axis for histograms"};
+    ConfigurableAxis axisPt{"axisPt", {20, 0, 10}, "pt axis for histograms"};
+    ConfigurableAxis axisPtAssoc{"axisPtAssoc", {VARIABLE_WIDTH, 0.2, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10}, "pt associated axis for histograms"};
     ConfigurableAxis axisPtEfficiency{"axisPtEfficiency", {VARIABLE_WIDTH, 0.2, 10}, "pt axis for efficiency histograms"};
-    ConfigurableAxis axisPtTrigger{"axisPtTrigger", {VARIABLE_WIDTH, 0.2, 0.5, 1, 1.5, 2, 3, 4, 6, 10}, "pt trigger axis for histograms"};
+    ConfigurableAxis axisPtTrigger{"axisPtTrigger", {VARIABLE_WIDTH, 0.2, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10}, "pt trigger axis for histograms"};
     ConfigurableAxis axisVertex{"axisVertex", {20, -10, 10}, "vertex axis for histograms"};
     ConfigurableAxis axisVertexEfficiency{"axisVertexEfficiency", {1, -10, 10}, "vertex axis for efficiency histograms"};
     ConfigurableAxis axisSamples{"axisSamples", {10, 0, 10}, "sample axis for correlation containers"};
@@ -562,6 +563,9 @@ struct ForwardCorrelations {
       return false;
     }
     if (track.pt() < configCentral.ptCentralTrackMin || track.pt() > configCentral.ptCentralTrackMax) {
+      return false;
+    }
+    if (track.dcaXY() > configCentral.dcaXYCentralTrackMax) {
       return false;
     }
     if (track.dcaZ() > configCentral.dcaZCentralTrackMax) {
