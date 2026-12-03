@@ -617,9 +617,6 @@ struct AnalysisEventSelection {
     runEventSelection<gkEventFillMapWithCov>(events, mcEvents);
     publishSelections<gkEventFillMapWithCov>(events);
   }
-  // Event selection with vertex covariance and the extra multiplicity/occupancy tables (ReducedEventsMultPV, ReducedEventsMultAll),
-  //   needed for cuts or histograms on e.g. kNTPCcontribLongC, kFT0COccupancyInTimeRange or kTrackOccupancyInTimeRange.
-  //   Uses the same event tables as the pairing processes with MultExtra.
   void processSkimmedWithMultExtra(MyEventsVtxCovMultExtra const& events, aod::ReducedMCEvents const& mcEvents)
   {
     runEventSelection<gkEventFillMapWithCovMultExtra>(events, mcEvents);
