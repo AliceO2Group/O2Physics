@@ -59,6 +59,8 @@
 
 #include <TH1.h>
 
+#include <sys/types.h>
+
 #include <chrono>
 #include <cmath>
 #include <cstdint>
