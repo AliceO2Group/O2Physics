@@ -15,6 +15,8 @@
 #include "ALICE3/Core/FlatTrackSmearer.h"
 #include "ALICE3/Core/SecondaryLut.h"
 
+#include <CCDB/BasicCCDBManager.h>
+
 #include <memory>
 #include <unordered_map>
 

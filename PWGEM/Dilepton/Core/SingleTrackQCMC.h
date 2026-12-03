@@ -378,6 +378,10 @@ struct SingleTrackQCMC {
         fRegistry.add("Track/PID/positive/hMeanClusterSizeITSib", "mean cluster size ITS inner barrel;p_{pv} (GeV/c);<cluster size> on ITS #times cos(#lambda)", o2::framework::HistType::kTH2F, {{1000, 0.f, 10.f}, {150, 0, 15}}, false);
         fRegistry.add("Track/PID/positive/hMeanClusterSizeITSob", "mean cluster size ITS outer barrel;p_{pv} (GeV/c);<cluster size> on ITS #times cos(#lambda)", o2::framework::HistType::kTH2F, {{1000, 0.f, 10.f}, {150, 0, 15}}, false);
         fRegistry.addClone("Track/PID/positive/", "Track/PID/negative/");
+        if (dielectroncuts.cfg_study_contamination) {
+          fRegistry.addClone("Track/PID/positive/", "Contamination/PID/positive/");
+          fRegistry.addClone("Track/PID/negative/", "Contamination/PID/negative/");
+        }
       }
     } else if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDimuon) {
       const o2::framework::AxisSpec axis_pt{ConfPtlBins, "p_{T,#mu} (GeV/c)"};
@@ -664,17 +668,17 @@ struct SingleTrackQCMC {
   {
     if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
       if constexpr (!moresources) {
-        fillElectronInfo<lepton_source_id, TMCParticles>(track, HIST("Track/") + HIST(lepton_source_types[lepton_source_id]), -track.template emmcparticle_as<TMCParticles>().pdgCode() / pdg_lepton);
+        fillElectronInfo<lepton_source_id, TMCParticles>(track, HIST("Track/") + HIST(lepton_source_types[lepton_source_id]), -track.template emmcparticle_as<TMCParticles>().pdgCode() / pdg_lepton, HIST("Track/PID/"), !dielectroncuts.cfg_study_contamination);
       } else {
-        fillElectronInfo<lepton_source_id, TMCParticles>(track, HIST("Track/") + HIST(lepton_source_types_more[lepton_source_id]), -track.template emmcparticle_as<TMCParticles>().pdgCode() / pdg_lepton);
+        fillElectronInfo<lepton_source_id, TMCParticles>(track, HIST("Track/") + HIST(lepton_source_types_more[lepton_source_id]), -track.template emmcparticle_as<TMCParticles>().pdgCode() / pdg_lepton, HIST("Track/PID/"), !dielectroncuts.cfg_study_contamination);
       }
     } else if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDimuon) {
       fillMuonInfo<lepton_source_id, TMCParticles>(track, collision);
     }
   }
 
-  template <int lepton_source_id, typename TMCParticles, typename TTrack, typename THistFolder>
-  void fillElectronInfo(TTrack const& track, THistFolder const& histFolder, float trueCharge, bool fillGlobalPID = true)
+  template <int lepton_source_id, typename TMCParticles, typename TTrack, typename THistFolder, typename TPIDFolder>
+  void fillElectronInfo(TTrack const& track, THistFolder const& histFolder, float trueCharge, TPIDFolder const& pidFolder, bool fillGlobalPID = true)
   {
     auto mctrack = track.template emmcparticle_as<TMCParticles>();
     float dca3D = o2::aod::pwgem::dilepton::utils::emtrackutil::dca3DinSigma(track);
@@ -722,18 +726,18 @@ struct SingleTrackQCMC {
         fRegistry.fill(histFolder + HIST("positive/hPtGen_DeltaPhi"), mctrack.pt(), track.phi() - mctrack.phi());
 
         if (fillGlobalPID) {
-          fRegistry.fill(HIST("Track/PID/positive/hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
-          fRegistry.fill(HIST("Track/PID/positive/hTPCdEdxMC"), track.tpcInnerParam(), track.mcTunedTPCSignal());
-          fRegistry.fill(HIST("Track/PID/positive/hTOFbeta"), track.p(), track.beta());
-          fRegistry.fill(HIST("Track/PID/positive/hMeanClusterSizeITS"), track.p(), track.meanClusterSizeITS() * std::cos(std::atan(track.tgl())));
-          fRegistry.fill(HIST("Track/PID/positive/hMeanClusterSizeITSib"), track.p(), track.meanClusterSizeITSib() * std::cos(std::atan(track.tgl())));
-          fRegistry.fill(HIST("Track/PID/positive/hMeanClusterSizeITSob"), track.p(), track.meanClusterSizeITSob() * std::cos(std::atan(track.tgl())));
-          fRegistry.fill(HIST("Track/PID/positive/hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
-          fRegistry.fill(HIST("Track/PID/positive/hTPCNsigmaMu"), track.tpcInnerParam(), track.tpcNSigmaMu());
-          fRegistry.fill(HIST("Track/PID/positive/hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
-          fRegistry.fill(HIST("Track/PID/positive/hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
-          fRegistry.fill(HIST("Track/PID/positive/hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
-          fRegistry.fill(HIST("Track/PID/positive/hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
+          fRegistry.fill(pidFolder + HIST("positive/hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
+          fRegistry.fill(pidFolder + HIST("positive/hTPCdEdxMC"), track.tpcInnerParam(), track.mcTunedTPCSignal());
+          fRegistry.fill(pidFolder + HIST("positive/hTOFbeta"), track.p(), track.beta());
+          fRegistry.fill(pidFolder + HIST("positive/hMeanClusterSizeITS"), track.p(), track.meanClusterSizeITS() * std::cos(std::atan(track.tgl())));
+          fRegistry.fill(pidFolder + HIST("positive/hMeanClusterSizeITSib"), track.p(), track.meanClusterSizeITSib() * std::cos(std::atan(track.tgl())));
+          fRegistry.fill(pidFolder + HIST("positive/hMeanClusterSizeITSob"), track.p(), track.meanClusterSizeITSob() * std::cos(std::atan(track.tgl())));
+          fRegistry.fill(pidFolder + HIST("positive/hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
+          fRegistry.fill(pidFolder + HIST("positive/hTPCNsigmaMu"), track.tpcInnerParam(), track.tpcNSigmaMu());
+          fRegistry.fill(pidFolder + HIST("positive/hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
+          fRegistry.fill(pidFolder + HIST("positive/hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
+          fRegistry.fill(pidFolder + HIST("positive/hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
+          fRegistry.fill(pidFolder + HIST("positive/hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
         }
       }
     } else {
@@ -771,18 +775,18 @@ struct SingleTrackQCMC {
         fRegistry.fill(histFolder + HIST("negative/hPtGen_DeltaPhi"), mctrack.pt(), track.phi() - mctrack.phi());
 
         if (fillGlobalPID) {
-          fRegistry.fill(HIST("Track/PID/negative/hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
-          fRegistry.fill(HIST("Track/PID/negative/hTPCdEdxMC"), track.tpcInnerParam(), track.mcTunedTPCSignal());
-          fRegistry.fill(HIST("Track/PID/negative/hTOFbeta"), track.p(), track.beta());
-          fRegistry.fill(HIST("Track/PID/negative/hMeanClusterSizeITS"), track.p(), track.meanClusterSizeITS() * std::cos(std::atan(track.tgl())));
-          fRegistry.fill(HIST("Track/PID/negative/hMeanClusterSizeITSib"), track.p(), track.meanClusterSizeITSib() * std::cos(std::atan(track.tgl())));
-          fRegistry.fill(HIST("Track/PID/negative/hMeanClusterSizeITSob"), track.p(), track.meanClusterSizeITSob() * std::cos(std::atan(track.tgl())));
-          fRegistry.fill(HIST("Track/PID/negative/hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
-          fRegistry.fill(HIST("Track/PID/negative/hTPCNsigmaMu"), track.tpcInnerParam(), track.tpcNSigmaMu());
-          fRegistry.fill(HIST("Track/PID/negative/hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
-          fRegistry.fill(HIST("Track/PID/negative/hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
-          fRegistry.fill(HIST("Track/PID/negative/hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
-          fRegistry.fill(HIST("Track/PID/negative/hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
+          fRegistry.fill(pidFolder + HIST("negative/hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
+          fRegistry.fill(pidFolder + HIST("negative/hTPCdEdxMC"), track.tpcInnerParam(), track.mcTunedTPCSignal());
+          fRegistry.fill(pidFolder + HIST("negative/hTOFbeta"), track.p(), track.beta());
+          fRegistry.fill(pidFolder + HIST("negative/hMeanClusterSizeITS"), track.p(), track.meanClusterSizeITS() * std::cos(std::atan(track.tgl())));
+          fRegistry.fill(pidFolder + HIST("negative/hMeanClusterSizeITSib"), track.p(), track.meanClusterSizeITSib() * std::cos(std::atan(track.tgl())));
+          fRegistry.fill(pidFolder + HIST("negative/hMeanClusterSizeITSob"), track.p(), track.meanClusterSizeITSob() * std::cos(std::atan(track.tgl())));
+          fRegistry.fill(pidFolder + HIST("negative/hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
+          fRegistry.fill(pidFolder + HIST("negative/hTPCNsigmaMu"), track.tpcInnerParam(), track.tpcNSigmaMu());
+          fRegistry.fill(pidFolder + HIST("negative/hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
+          fRegistry.fill(pidFolder + HIST("negative/hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
+          fRegistry.fill(pidFolder + HIST("negative/hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
+          fRegistry.fill(pidFolder + HIST("negative/hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
         }
       }
     }
@@ -952,9 +956,9 @@ struct SingleTrackQCMC {
         if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
           if (dielectroncuts.cfg_study_contamination) {
             if (isLepton) {
-              fillElectronInfo<0, TMCParticles>(track, HIST("Track/"), track.sign(), false);
+              fillElectronInfo<0, TMCParticles>(track, HIST("Track/"), track.sign(), HIST("Track/PID/"));
             } else {
-              fillElectronInfo<0, TMCParticles>(track, HIST("Contamination/"), track.sign(), false);
+              fillElectronInfo<0, TMCParticles>(track, HIST("Contamination/"), track.sign(), HIST("Contamination/PID/"));
               continue;
             }
           } else if (!isLepton) {

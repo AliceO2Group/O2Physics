@@ -49,8 +49,6 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
-#include <TObject.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>

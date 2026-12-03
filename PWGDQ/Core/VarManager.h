@@ -1530,8 +1530,8 @@ class VarManager : public TObject
   static void FillEventFlowResoFactor(T const& hs_sp, T const& hs_ep, float* values = nullptr);
   template <typename T>
   static void FillTwoEvents(T const& ev1, T const& ev2, float* values = nullptr);
-  template <uint32_t fillMap, typename T1, typename T2>
-  static void FillTwoMixEvents(T1 const& ev1, T1 const& ev2, T2 const& tracks1, T2 const& tracks2, float* values = nullptr);
+  template <uint32_t fillMap, typename T1>
+  static void FillTwoMixEvents(T1 const& ev1, T1 const& ev2, float* values = nullptr);
   template <typename T>
   static void FillTwoMixEventsFlowResoFactor(T const& hs_sp, T const& hs_ep, float* values = nullptr);
   template <typename T, typename T1, typename T2>
@@ -3013,18 +3013,28 @@ void VarManager::FillTwoEvents(T const& ev1, T const& ev2, float* values)
   values[kTwoEvDeltaR] = std::sqrt(values[kTwoEvDeltaX] * values[kTwoEvDeltaX] + values[kTwoEvDeltaY] * values[kTwoEvDeltaY]);
 }
 
-template <uint32_t fillMap, typename T1, typename T2>
-void VarManager::FillTwoMixEvents(T1 const& ev1, T1 const& ev2, T2 const& /*tracks1*/, T2 const& /*tracks2*/, float* values)
+template <uint32_t fillMap, typename T1>
+void VarManager::FillTwoMixEvents(T1 const& ev1, T1 const& ev2, float* values)
 {
   if (!values) {
     values = static_cast<float*>(fgValues);
   }
-  values[kTwoEvPosZ1] = ev1.posZ();
-  values[kTwoEvPosZ2] = ev2.posZ();
-  values[kTwoEvPosR1] = std::sqrt(ev1.posX() * ev1.posX() + ev1.posY() * ev1.posY());
-  values[kTwoEvPosR2] = std::sqrt(ev2.posX() * ev2.posX() + ev2.posY() * ev2.posY());
-  values[kTwoEvPVcontrib1] = ev1.numContrib();
-  values[kTwoEvPVcontrib2] = ev2.numContrib();
+
+  if constexpr (requires { ev1.qVector(); }) {
+    values[kQ2X0C1] = ev1.qVector()[0];
+    values[kQ2Y0C1] = ev1.qVector()[1];
+    values[kQ2X0C2] = ev2.qVector()[0];
+    values[kQ2Y0C2] = ev2.qVector()[1];
+  }
+
+  if constexpr (requires { ev1.posZ(); }) {
+    values[kTwoEvPosZ1] = ev1.posZ();
+    values[kTwoEvPosZ2] = ev2.posZ();
+    values[kTwoEvPosR1] = std::sqrt(ev1.posX() * ev1.posX() + ev1.posY() * ev1.posY());
+    values[kTwoEvPosR2] = std::sqrt(ev2.posX() * ev2.posX() + ev2.posY() * ev2.posY());
+    values[kTwoEvPVcontrib1] = ev1.numContrib();
+    values[kTwoEvPVcontrib2] = ev2.numContrib();
+  }
   /*
    uint32_t Track1Filter = 0;
    uint32_t Track2Filter = 0;
@@ -4758,7 +4768,10 @@ void VarManager::FillPairME(T1 const& t1, T2 const& t2, float* values)
     values[kWV24ME] = (std::isnan(V22ME) || std::isinf(V22ME) || std::isnan(V24ME) || std::isinf(V24ME)) ? 0. : 1.0;
 
     // coherent Jpsi A2
-    bool useCoherentJpsiA2 = fgUsedVars[kA2EPME_TPC] || fgUsedVars[kA2EPME_FT0A] || fgUsedVars[kA2EPME_FT0C];
+    bool useA2TPC = fgUsedVars[kDeltaPhiME_TPC] || fgUsedVars[kCos2DeltaPhiME_TPC] || fgUsedVars[kA2EPME_TPC];
+    bool useA2FT0C = fgUsedVars[kDeltaPhiME_FT0C] || fgUsedVars[kCos2DeltaPhiME_FT0C] || fgUsedVars[kA2EPME_FT0C];
+    bool useA2FT0A = fgUsedVars[kDeltaPhiME_FT0A] || fgUsedVars[kCos2DeltaPhiME_FT0A] || fgUsedVars[kA2EPME_FT0A];
+    bool useCoherentJpsiA2 = useA2TPC || useA2FT0C || useA2FT0A;
     if (useCoherentJpsiA2) {
       ROOT::Math::Boost boostv12{v12.BoostToCM()};
       ROOT::Math::PtEtaPhiMVector v_daughter = boostv12(t1.sign() > 0 ? v1 : v2);
@@ -4889,6 +4902,14 @@ void VarManager::FillPairMEAcrossTFs(T const& t1, T const& t2, float* values)
   values[kPt2] = t2.pt;
   values[kEta2] = t2.eta;
   values[kPhi2] = t2.phi;
+  // Compute the two-track flow for mixed-event across TFs
+  if (fgUsedVars[kV2ME_SP]) {
+    // Note: here we use the Q-vector from the FT0C. Add more variables if you need it for a different reference detector
+    double u2q2_t1 = std::cos(2.0 * (t1.phi - values[kPhi])) * (std::cos(2.0 * t1.phi) * values[kQ2X0C1] + std::sin(2.0 * t1.phi) * values[kQ2Y0C1]);
+    double u2q2_t2 = std::cos(2.0 * (t2.phi - values[kPhi])) * (std::cos(2.0 * t2.phi) * values[kQ2X0C2] + std::sin(2.0 * t2.phi) * values[kQ2Y0C2]);
+    values[kV2ME_SP] = u2q2_t1 + u2q2_t2;
+    values[kWV2ME_SP] = 1.0 + u2q2_t1 * u2q2_t2 * std::cos(2.0 * (t1.phi - t2.phi));
+  }
   if (fgUsedVars[kDeltaPhiPair2]) {
     values[kDeltaPhiPair2] = RecoDecay::constrainAngle(v1.Phi() - v2.Phi(), -o2::constants::math::PIHalf);
   }
@@ -4913,7 +4934,10 @@ void VarManager::FillPairMEAcrossTFs(T const& t1, T const& t2, float* values)
     }
   }
 
-  bool useCoherentJpsiA2 = fgUsedVars[kA2EP_TPC] || fgUsedVars[kA2EP_FT0A] || fgUsedVars[kA2EP_FT0C];
+  bool useA2TPC = fgUsedVars[kDeltaPhi_TPC] || fgUsedVars[kCos2DeltaPhi_TPC] || fgUsedVars[kA2EP_TPC];
+  bool useA2FT0C = fgUsedVars[kDeltaPhi_FT0C] || fgUsedVars[kCos2DeltaPhi_FT0C] || fgUsedVars[kA2EP_FT0C];
+  bool useA2FT0A = fgUsedVars[kDeltaPhi_FT0A] || fgUsedVars[kCos2DeltaPhi_FT0A] || fgUsedVars[kA2EP_FT0A];
+  bool useCoherentJpsiA2 = useA2TPC || useA2FT0C || useA2FT0A;
   if (useCoherentJpsiA2) {
     ROOT::Math::Boost boostv12{v12.BoostToCM()};
     ROOT::Math::PtEtaPhiMVector v_daughter = boostv12(v1);
@@ -4923,6 +4947,7 @@ void VarManager::FillPairMEAcrossTFs(T const& t1, T const& t2, float* values)
 
     // reaction plane
     float phi = RecoDecay::constrainAngle(v_daughter.Phi(), -o2::constants::math::PI);
+    values[kPhiDau] = phi;
     values[kDeltaPhi_TPC] = phi > Psi2A ? phi - Psi2A : Psi2A - phi;
     values[kDeltaPhi_TPC] = values[kDeltaPhi_TPC] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_TPC] : values[kDeltaPhi_TPC];
     values[kDeltaPhi_FT0A] = phi > Psi2B ? phi - Psi2B : Psi2B - phi;
@@ -6578,7 +6603,10 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
   }
 
   // Coherent Jpsi A2
-  bool useCoherentJpsiA2 = fgUsedVars[kA2EP_TPC] || fgUsedVars[kA2EP_FT0A] || fgUsedVars[kA2EP_FT0C];
+  bool useA2TPC = fgUsedVars[kDeltaPhi_TPC] || fgUsedVars[kCos2DeltaPhi_TPC] || fgUsedVars[kA2EP_TPC];
+  bool useA2FT0C = fgUsedVars[kDeltaPhi_FT0C] || fgUsedVars[kCos2DeltaPhi_FT0C] || fgUsedVars[kA2EP_FT0C];
+  bool useA2FT0A = fgUsedVars[kDeltaPhi_FT0A] || fgUsedVars[kCos2DeltaPhi_FT0A] || fgUsedVars[kA2EP_FT0A];
+  bool useCoherentJpsiA2 = useA2TPC || useA2FT0C || useA2FT0A;
   if (useCoherentJpsiA2) {
     // remove daughter from TPC Q-vector
     // TODO: remove based on track cut in qVectorTable
@@ -6622,7 +6650,8 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
     ROOT::Math::PtEtaPhiMVector v_daughter = boostv12(t1.sign() > 0 ? v1 : v2);
 
     // reaction plane
-    float phi = v_daughter.Phi() > o2::constants::math::PI ? o2::constants::math::TwoPI - v_daughter.Phi() : v_daughter.Phi();
+    float phi = RecoDecay::constrainAngle(v_daughter.Phi(), -o2::constants::math::PI);
+    values[kPhiDau] = phi;
     values[kDeltaPhi_TPC] = phi > Psi2ATPC ? phi - Psi2ATPC : Psi2ATPC - phi;
     values[kDeltaPhi_TPC] = values[kDeltaPhi_TPC] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_TPC] : values[kDeltaPhi_TPC];
     values[kDeltaPhi_FT0A] = phi > Psi2B ? phi - Psi2B : Psi2B - phi;

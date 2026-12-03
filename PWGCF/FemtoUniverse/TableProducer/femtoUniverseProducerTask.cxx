@@ -194,6 +194,8 @@ struct FemtoUniverseProducerTask {
     Configurable<int> confTPCOccupancyMax{"confTPCOccupancyMax", 5000, "Maximum value for TPC Occupancy selection"};
     Configurable<bool> confIsCent{"confIsCent", true, "Centrality or multiplicity selection"};
     Configurable<bool> confIsCheckRCTFlags{"confIsCheckRCTFlags", true, "Use RCTFlags"};
+    Configurable<bool> confActivateXiTruth{"confActivateXiTruth", false, "Include non-primary Xi/anti-Xi in MC truth PID selection"};
+    Configurable<bool> confActivateOmegaTruth{"confActivateOmegaTruth", false, "Include non-primary Omega/anti-Omega in MC truth PID selection"};
   } ConfGeneral;
   Filter customCollCentFilter = (aod::cent::centFT0C > ConfGeneral.confCentFT0Min) &&
                                 (aod::cent::centFT0C < ConfGeneral.confCentFT0Max);
@@ -2399,13 +2401,16 @@ struct FemtoUniverseProducerTask {
       }
 
       auto pdgCode = static_cast<uint32_t>(particle.pdgCode());
+      int signedPdg = static_cast<int>(pdgCode);
+      bool isXi = (signedPdg == kXiMinus || signedPdg == kXiPlusBar);
+      bool isOmega = (signedPdg == kOmegaMinus || signedPdg == kOmegaPlusBar);
 
       if (ConfGeneral.confMCTruthAnalysisWithPID) {
         bool pass = false;
         std::vector<int> tmpPDGCodes = ConfGeneral.confMCTruthPDGCodes; // necessary due to some features of the Configurable
         for (auto const& pdg : tmpPDGCodes) {
           if (static_cast<int>(pdg) == static_cast<int>(pdgCode)) {
-            if (pdgCode == Pdg::kPhi || pdgCode == Pdg::kD0) { // && (recoMcIds && recoMcIds->get().contains(particle.globalIndex()))) { // ATTENTION: all Phi mesons are NOT primary particles
+            if (pdgCode == Pdg::kPhi || pdgCode == Pdg::kD0 || (ConfGeneral.confActivateXiTruth && isXi) || (ConfGeneral.confActivateOmegaTruth && isOmega)) { // && (recoMcIds && recoMcIds->get().contains(particle.globalIndex()))) { // ATTENTION: all Phi mesons are NOT primary particles
               pass = true;
             } else {
               if (confStoreMCmothers || particle.isPhysicalPrimary() || (ConfGeneral.confActivateSecondaries && recoMcIds && recoMcIds->get().contains(particle.globalIndex()))) {

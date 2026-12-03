@@ -28,12 +28,12 @@ class CB2Pdf : public RooAbsPdf
   CB2Pdf() {}
   CB2Pdf(const char* name, const char* title,
          RooAbsReal& _x,
-         RooAbsReal& _A,
-         RooAbsReal& _B,
-         RooAbsReal& _C,
-         RooAbsReal& _D,
-         RooAbsReal& _E,
-         RooAbsReal& _F);
+         RooAbsReal& A,
+         RooAbsReal& B,
+         RooAbsReal& C,
+         RooAbsReal& D,
+         RooAbsReal& E,
+         RooAbsReal& F);
   CB2Pdf(const CB2Pdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new CB2Pdf(*this, newname); }
   inline virtual ~CB2Pdf() {}

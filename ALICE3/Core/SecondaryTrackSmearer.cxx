@@ -12,7 +12,10 @@
 #include "ALICE3/Core/SecondaryTrackSmearer.h"
 
 #include "ALICE3/Core/ConfigurationParser.h"
+#include "ALICE3/Core/FlatLutEntry.h"
+#include "ALICE3/Core/FlatTrackSmearer.h"
 #include "ALICE3/Core/GeometryContainer.h"
+#include "ALICE3/Core/SecondaryLut.h"
 
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Logger.h>
@@ -47,7 +50,7 @@ float clampToAxis(const SecondaryLutAxis& axis, float value)
 
 bool SecondaryTrackSmearer::loadTable(int pdg, const char* filename, bool forceReload, const char* objectName)
 {
-  if (!filename || !filename[0] || !objectName || !objectName[0]) {
+  if (!filename || filename[0] == '\0' || !objectName || objectName[0] == '\0') {
     LOGF(error, "A filename and object name are required for secondary LUT PDG %d", pdg);
     return false;
   }
@@ -60,7 +63,7 @@ bool SecondaryTrackSmearer::loadTable(int pdg, const char* filename, bool forceR
     return false;
   }
   const std::string path(filename);
-  if (path.rfind("ccdb:", 0) == 0 && !mCcdbManager) {
+  if (path.starts_with("ccdb:") && !mCcdbManager) {
     LOGF(error, "A CCDB manager is required to load secondary LUT %s", filename);
     return false;
   }
@@ -87,7 +90,7 @@ bool SecondaryTrackSmearer::installTable(int pdg, std::unique_ptr<SecondaryLut> 
 {
   const int key = particleKey(pdg);
   const int tableKey = particleKey(table->getPdg());
-  if (key == 0 || (key != tableKey && !(key == o2::constants::physics::kAlpha && tableKey == o2::constants::physics::kHelium3))) {
+  if (key == 0 || (key != tableKey && (key != o2::constants::physics::kAlpha || tableKey != o2::constants::physics::kHelium3))) {
     LOGF(error, "Secondary LUT PDG mismatch: requested %d, table has %d", pdg, table->getPdg());
     return false;
   }
@@ -239,14 +242,14 @@ bool SecondaryTrackSmearer::smearTrack(O2Track& track, int pdg, float nch, float
   if (key == o2::constants::physics::kHelium3 || key == o2::constants::physics::kAlpha) {
     pt *= 2.f;
   }
-  float interpolatedEff;
+  float interpolatedEff = std::numeric_limits<float>::quiet_NaN();
   const auto* entry = getLUTEntry(pdg, nch, radius, track.getEta(), pt, nHits, interpolatedEff);
   return smearTrack(track, entry, interpolatedEff, wasSmeared);
 }
 
 double SecondaryTrackSmearer::getEfficiency(int pdg, float nch, float radius, float eta, float pt, int nHits) const
 {
-  float result;
+  float result = std::numeric_limits<float>::quiet_NaN();
   const auto* entry = getLUTEntry(pdg, nch, radius, eta, pt, nHits, result);
   if (!entry || !entry->valid || !std::isfinite(result) || result < 0.f || result > 1.f) {
     LOGF(warn, "No valid secondary LUT efficiency for PDG %d", pdg);
@@ -257,7 +260,7 @@ double SecondaryTrackSmearer::getEfficiency(int pdg, float nch, float radius, fl
 
 double SecondaryTrackSmearer::getPtRes(int pdg, float nch, float radius, float eta, float pt, int nHits) const
 {
-  float ignored;
+  float ignored = std::numeric_limits<float>::quiet_NaN();
   const auto* entry = getLUTEntry(pdg, nch, radius, eta, pt, nHits, ignored);
   if (!entry || !entry->valid) {
     LOGF(warn, "No valid secondary LUT resolution for PDG %d", pdg);
@@ -283,7 +286,7 @@ double SecondaryTrackSmearer::getAbsPtRes(int pdg, float nch, float radius, floa
 
 double SecondaryTrackSmearer::getAbsEtaRes(int pdg, float nch, float radius, float eta, float pt, int nHits) const
 {
-  float ignored;
+  float ignored = std::numeric_limits<float>::quiet_NaN();
   const auto* entry = getLUTEntry(pdg, nch, radius, eta, pt, nHits, ignored);
   if (!entry || !entry->valid) {
     LOGF(warn, "No valid secondary LUT resolution for PDG %d", pdg);

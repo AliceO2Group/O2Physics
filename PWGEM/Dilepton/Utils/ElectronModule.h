@@ -386,19 +386,19 @@ class ElectronModule
     // initialize MLResponse
     if (fElectronCut.usePIDML) {
       LOGF(info, "loading ONNX for ML PID");
-      static constexpr int nClassesMl = 2;
+      static constexpr int NClassesMl = 2;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutSmaller};
       const std::vector<std::string> labelsClasses = {"Background", "Signal"};
       const uint32_t nBinsMl = fElectronCut.binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = fElectronCut.cutsMl.value[i];
       }
-      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponsePID.configure(fElectronCut.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+      mlResponsePID.configure(fElectronCut.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
       if (fElectronCut.loadModelsFromCCDB) {
         mlResponsePID.setModelPathsCCDB(fElectronCut.onnxFileNames, ccdbApi, fElectronCut.onnxPathsCCDB, bc.timestamp());
       } else {
@@ -411,21 +411,21 @@ class ElectronModule
 
     if (fConfigDFeT.useML) {
       LOGF(info, "loading ONNX for SCT eT");
-      static constexpr int nClassesMl = 4;
+      static constexpr int NClassesMl = 4;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot};
       const std::vector<std::string> labelsClasses = {"background", "prompthc", "nonprompthc", "hb"};
       const uint32_t nBinsMl = fConfigDFeT.binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = 0.0;
         cutsMlArr[i][2] = 0.0;
         cutsMlArr[i][3] = 0.0;
       }
-      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponseSCTeT.configure(fConfigDFeT.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+      mlResponseSCTeT.configure(fConfigDFeT.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
       if (fConfigDFeT.loadModelsFromCCDB) {
         mlResponseSCTeT.setModelPathsCCDB(fConfigDFeT.onnxFileNames, ccdbApi, fConfigDFeT.onnxPathsCCDB, bc.timestamp());
       } else {
@@ -438,21 +438,21 @@ class ElectronModule
 
     // if (fConfigDFeV0.useML) {
     //   LOGF(info, "loading ONNX for SCT eV0");
-    //   static constexpr int nClassesMl = 4;
+    //   static constexpr int NClassesMl = 4;
     //   const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot};
     //   const std::vector<std::string> labelsClasses = {"background", "prompthc", "nonprompthc", "hb"};
     //   const uint32_t nBinsMl = fConfigDFeV0.binsMl.value.size() - 1;
     //   const std::vector<std::string> labelsBins(nBinsMl, "bin");
-    //   double cutsMlArr[nBinsMl][nClassesMl];
+    //   std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
     //   for (uint32_t i = 0; i < nBinsMl; i++) {
     //     cutsMlArr[i][0] = 0.0;
     //     cutsMlArr[i][1] = 0.0;
     //     cutsMlArr[i][2] = 0.0;
     //     cutsMlArr[i][3] = 0.0;
     //   }
-    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-    //   mlResponseSCTeV0.configure(fConfigDFeV0.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+    //   mlResponseSCTeV0.configure(fConfigDFeV0.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
     //   if (fConfigDFeV0.loadModelsFromCCDB) {
     //     mlResponseSCTeV0.setModelPathsCCDB(fConfigDFeV0.onnxFileNames, ccdbApi, fConfigDFeV0.onnxPathsCCDB, bc.timestamp());
     //   } else {
@@ -465,20 +465,20 @@ class ElectronModule
 
     // if (fConfigDFeC.useML) {
     //   LOGF(info, "loading ONNX for SCT eC");
-    //   static constexpr int nClassesMl = 3;
+    //   static constexpr int NClassesMl = 3;
     //   const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutNot, o2::cuts_ml::CutNot};
     //   const std::vector<std::string> labelsClasses = {"background", "prompthc", "nonprompthc"};
     //   const uint32_t nBinsMl = fConfigDFeC.binsMl.value.size() - 1;
     //   const std::vector<std::string> labelsBins(nBinsMl, "bin");
-    //   double cutsMlArr[nBinsMl][nClassesMl];
+    //   std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
     //   for (uint32_t i = 0; i < nBinsMl; i++) {
     //     cutsMlArr[i][0] = 0.0;
     //     cutsMlArr[i][1] = 0.0;
     //     cutsMlArr[i][2] = 0.0;
     //   }
-    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+    //   o2::framework::LabeledArray<double> cutsMltmp = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-    //   mlResponseSCTeC.configure(fConfigDFeC.binsMl.value, cutsMltmp, cutDirMl, nClassesMl);
+    //   mlResponseSCTeC.configure(fConfigDFeC.binsMl.value, cutsMltmp, cutDirMl, NClassesMl);
     //   if (fConfigDFeC.loadModelsFromCCDB) {
     //     mlResponseSCTeC.setModelPathsCCDB(fConfigDFeC.onnxFileNames, ccdbApi, fConfigDFeC.onnxPathsCCDB, bc.timestamp());
     //   } else {

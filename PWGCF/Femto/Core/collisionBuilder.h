@@ -841,6 +841,7 @@ class CollisionBuilder
   }
 
   [[nodiscard]] int64_t collisionIndex() const { return mCurrentCollisionIndex; }
+  [[nodiscard]] float magneticField() const { return mMagField; } // nominal L3 field of the current run (kG)
   void reset()
   {
     mCollisionAlreadyFilled = false;
@@ -878,6 +879,9 @@ class CollisionBuilder
 struct CollisionBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::StoredFCols> producedCollision;
   o2::framework::Produces<o2::aod::StoredFColMasks> producedCollisionMask;
+  // event shape (Qvec/EventPlaneAngle), copied through if the input collision type has it joined
+  // (same compile-time-detected, opt-in-by-type pattern as trackBuilder's producedTrackMass)
+  o2::framework::Produces<o2::aod::StoredFColShapes> producedShapes;
 };
 
 // configurable for uniform collision downsampling
@@ -919,6 +923,9 @@ class CollisionBuilderDerivedToDerived
                                         col.cent(),
                                         col.magField());
     newCollisionTable.producedCollisionMask(col.mask());
+    if constexpr (utils::HasEventShape<T1>) {
+      newCollisionTable.producedShapes(col.qvec(), col.eventPlaneAngle());
+    }
   }
 
  private:

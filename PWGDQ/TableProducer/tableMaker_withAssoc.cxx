@@ -46,7 +46,6 @@
 #include <CCDB/BasicCCDBManager.h>
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/LHCConstants.h>
-#include <DataFormatsFT0/Digit.h>
 #include <DataFormatsGlobalTracking/RecoContainer.h>
 #include <DataFormatsGlobalTracking/RecoContainerCreateTracksVariadic.h>
 #include <DataFormatsParameters/GRPLHCIFData.h>
@@ -74,7 +73,6 @@
 #include <RtypesCore.h>
 
 #include <array>
-#include <bitset>
 #include <chrono>
 #include <cmath>
 #include <cstddef>

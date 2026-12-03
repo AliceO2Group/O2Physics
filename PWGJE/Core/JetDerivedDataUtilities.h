@@ -58,7 +58,8 @@ enum JCollisionSel {
 };
 
 enum JCollisionSubGeneratorId {
-  none = -1,      // for MC events in general purpose MC
+  mbMC = -2,      // for MC events in general purpose MC
+  none = -1,      // for reconstructed collisions with no corresponding MC collision
   mbGap = 0,      // for MB gap events in gap-triggered MCs (like jet-jet and gamma-jet)
   hardProcess = 1 // for hard process / signal events in jet-jet and gamma-jet MCs
 };

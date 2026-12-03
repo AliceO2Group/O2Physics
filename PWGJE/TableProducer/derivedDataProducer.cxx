@@ -166,11 +166,14 @@ struct JetDerivedDataProducerTask {
     Configurable<bool> includeHadronicRate{"includeHadronicRate", true, "fill the collision information with the hadronic rate"};
     Configurable<std::string> irSource{"irSource", "ZNC hadronic", "Estimator of the interaction rate (recommendation: T0VTX for pp, ZNC hadronic for Pb-Pb)"};
     Configurable<bool> v0ChargedDecaysOnly{"v0ChargedDecaysOnly", true, "store V0s (at particle-level) only if they decay to charged particles"};
-    Configurable<bool> isMCGenOnly{"isMCGenOnly", false, "analysis is run over mcGen only"};
+    Configurable<bool> isMCGenOnly{"isMCGenOnly", false, "analysis is run over mcGen only - can be used along with applyTrackingEfficiency and configFastDetectorOnTheFly configurables to apply efficiency and pt resolution smearing respectively"};
 
     o2::framework::Configurable<bool> applyTrackingEfficiency{"applyTrackingEfficiency", {false}, "configurable to decide whether to apply artificial tracking efficiency (discarding tracks) in jet finding"};
-    o2::framework::Configurable<std::vector<double>> trackingEfficiencyPtBinning{"trackingEfficiencyPtBinning", {0., 10, 999.}, "pt binning of tracking efficiency array if applyTrackingEfficiency is true"};
+    o2::framework::Configurable<std::vector<double>> trackingEfficiencyPtBinning{"trackingEfficiencyPtBinning", {0., 10, 999.}, "pt binning of tracking efficiency array if applyTrackingEfficiency is true, or for fast detector response of on-the-fly simulations"};
     o2::framework::Configurable<std::vector<double>> trackingEfficiency{"trackingEfficiency", {1.0, 1.0}, "tracking efficiency array applied to jet finding if applyTrackingEfficiency is true"};
+    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigmaPtBinning{"mcGenOnlyFastDetectorSmearSigmaPtBinning", {0., 999.}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - pt binning of sigma"};
+    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigma{"mcGenOnlyFastDetectorSmearSigma", {0.0}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - sigma"};
+
   } config;
 
   struct : PresliceGroup {
@@ -232,10 +235,10 @@ struct JetDerivedDataProducerTask {
     if (config.applyTrackingEfficiency) {
       trackingEfficiencyRandomNumber.SetSeed(0);
       if (config.trackingEfficiencyPtBinning->size() < 2) {
-        LOGP(fatal, "jetFinder workflow: trackingEfficiencyPtBinning configurable should have at least two bin edges");
+        LOGP(fatal, "derivedDataProducer workflow: trackingEfficiencyPtBinning configurable should have at least two bin edges");
       }
       if (config.trackingEfficiency->size() + 1 != config.trackingEfficiencyPtBinning->size()) {
-        LOGP(fatal, "jetFinder workflow: trackingEfficiency configurable should have exactly one less entry than the number of bin edges set in trackingEfficiencyPtBinning configurable");
+        LOGP(fatal, "derivedDataProducer workflow: trackingEfficiency configurable should have exactly one less entry than the number of bin edges set in trackingEfficiencyPtBinning configurable");
       }
     }
   }
@@ -400,6 +403,25 @@ struct JetDerivedDataProducerTask {
   }
   PROCESS_SWITCH(JetDerivedDataProducerTask, processCollisionsALICE3, "produces derived collision tables for ALICE 3 simulations", false);
 
+  void processCollisionsOnTheFlyDetectorResponse(aod::McCollisions::iterator const& mcCollision)
+  {
+    float dummyCollisionTime = 0;
+    float dummyMultSignal = 0;
+    float dummyCentSignal = 0;
+    float dummyHadronicRate = 0;
+    uint32_t dummyAliasRaw = 0;
+    uint8_t dummyTrackBitNoSel = 0;
+    float dummyOccupancy = 0;
+    uint32_t dummyRct = 0;
+    uint64_t dummyTriggerBit = 0;
+
+    products.jCollisionsTable(mcCollision.bcId(), mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), dummyCollisionTime, dummyMultSignal, dummyMultSignal, dummyMultSignal, dummyMultSignal, dummyCentSignal, dummyCentSignal, dummyCentSignal, dummyCentSignal, dummyCentSignal, dummyCentSignal, dummyHadronicRate, dummyOccupancy, dummyAliasRaw, dummyTrackBitNoSel, dummyRct, dummyTriggerBit);
+    products.jCollisionsParentIndexTable(mcCollision.globalIndex());
+    products.jMcCollisionsLabelTable(mcCollision.globalIndex());
+    products.jCollisionMcInfosTable(mcCollision.weight(), mcCollision.getSubGeneratorId());
+  }
+  PROCESS_SWITCH(JetDerivedDataProducerTask, processCollisionsOnTheFlyDetectorResponse, "converts mcCollision into derived collision tables for mcd-level analysis of on-the-fly simulations", false);
+
   void processEMCalCollisionLabels(aod::EMCALMatchedCollision const& collision)
   {
     products.jCollisionsEMCalLabelTable(collision.ambiguous(), collision.isemcreadout());
@@ -410,7 +432,11 @@ struct JetDerivedDataProducerTask {
   {
     products.jMcCollisionsLabelTable(collision.mcCollisionId()); // collision.mcCollisionId() returns -1 if collision has no associated mcCollision
     if (collision.has_mcCollision()) {
-      products.jCollisionMcInfosTable(collision.mcCollision().weight(), collision.mcCollision().getSubGeneratorId());
+      int subGeneratorId = collision.mcCollision().getSubGeneratorId();
+      if (subGeneratorId == -1) {
+        subGeneratorId = jetderiveddatautilities::JCollisionSubGeneratorId::mbMC;
+      }
+      products.jCollisionMcInfosTable(collision.mcCollision().weight(), subGeneratorId);
     } else {
       products.jCollisionMcInfosTable(0.0, jetderiveddatautilities::JCollisionSubGeneratorId::none);
     }
@@ -598,6 +624,48 @@ struct JetDerivedDataProducerTask {
     trackCollisionMapping[{track.globalIndex(), track.collisionId()}] = products.jTracksTable.lastIndex();
   }
   PROCESS_SWITCH(JetDerivedDataProducerTask, processTracksRun2, "produces derived track table for Run2 AO2Ds", false);
+
+  void processTracksOnTheFlyDetectorResponse(aod::McParticle const& particle, aod::McCollisions const&)
+  {
+    // checks that the particle is charged
+    auto pdgParticle = pdgDatabase->GetParticle(particle.pdgCode());
+    auto charge = 0.;
+    auto chargeUnit = 3;
+    if (pdgParticle != nullptr) {
+      charge = pdgParticle->Charge();
+    }
+    if (std::abs(charge) < chargeUnit) {
+      return;
+    }
+
+    // discards some particles based on the efficiency input
+    auto iterEff = std::upper_bound(config.trackingEfficiencyPtBinning->begin(), config.trackingEfficiencyPtBinning->end(), particle.pt());
+    if (iterEff != config.trackingEfficiencyPtBinning->begin() && iterEff != config.trackingEfficiencyPtBinning->end()) {
+      std::size_t index = std::distance(config.trackingEfficiencyPtBinning->begin(), iterEff) - 1;
+      TRandom3 randomNumberEfficiency(0);
+      if (randomNumberEfficiency.Rndm() > config.trackingEfficiency->at(index)) {
+        return;
+      }
+    }
+
+    // smears the pt of the particles that passed the efficiency condition
+    // if one wants more faithful smearing, should use better model than gaussian: doesn't take into account tails nor asymmetry of central peak at low pT
+    // gaussian good enough for first tests
+    TRandom3 randomNumberSmearing(0);
+    float sigmaSmear = 0;
+    auto iterSmear = std::upper_bound(config.mcGenOnlyFastDetectorSmearSigmaPtBinning->begin(), config.mcGenOnlyFastDetectorSmearSigmaPtBinning->end(), particle.pt());
+    if (iterSmear != config.mcGenOnlyFastDetectorSmearSigmaPtBinning->begin() && iterSmear != config.mcGenOnlyFastDetectorSmearSigmaPtBinning->end()) {
+      std::size_t index = std::distance(config.mcGenOnlyFastDetectorSmearSigmaPtBinning->begin(), iterSmear) - 1;
+      sigmaSmear = config.mcGenOnlyFastDetectorSmearSigma->at(index);
+    }
+    float smearedPt = randomNumberSmearing.Gaus(particle.pt(), sigmaSmear);
+
+    uint8_t dummyTrackBitNoSel = 0;
+    SETBIT(dummyTrackBitNoSel, jetderiveddatautilities::JTrackSel::notBadMcTrack); // necessary to not be discarded in JE track selection
+    products.jTracksTable(particle.mcCollisionId(), smearedPt, particle.eta(), particle.phi(), dummyTrackBitNoSel);
+    products.jMcTracksLabelTable(particle.globalIndex());
+  }
+  PROCESS_SWITCH(JetDerivedDataProducerTask, processTracksOnTheFlyDetectorResponse, "converts mcParticles into tracks for mcd-level analysis of on-the-fly simulations", false);
 
   void processMcTrackLabels(soa::Join<aod::Tracks, aod::McTrackLabels>::iterator const& track)
   {
