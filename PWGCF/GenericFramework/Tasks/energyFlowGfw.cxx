@@ -126,6 +126,7 @@ struct EnergyFlowGfw {
     Configurable<float> cfgDCAxyNSigma{"cfgDCAxyNSigma", 7, "Cut on number of sigma deviations from expected DCA in the transverse direction"};
     Configurable<std::string> cfgDCAxyPtDep{"cfgDCAxyPtDep", "(0.0105 + 0.0350/(x^1.1))", "Functional form of pt-dependent 7 sigma DCAxy cut"};
     Configurable<float> cfgDCAz{"cfgDCAz", 2, "Cut on DCA in the longitudinal direction (cm)"};
+    Configurable<float> cfgMCVertexZTolerance{"cfgMCVertexZTolerance", 0.1f, "Maximum Run 2 |z - z_{MC collision}| for reconstructed collisions and generated particles (cm); negative disables vertex matching"};
     Configurable<float> cfgNTPCCls{"cfgNTPCCls", 50, "Cut on number of TPC clusters found"};
     Configurable<float> cfgNTPCXrows{"cfgNTPCXrows", 70, "Cut on number of TPC crossed rows"};
     Configurable<float> cfgMinNITSCls{"cfgMinNITSCls", 5, "Cut on minimum number of ITS clusters found"};
@@ -146,8 +147,8 @@ struct EnergyFlowGfw {
   Configurable<int> cfgBootstrapSamples{"cfgBootstrapSamples", 10, "Number of FlowContainer bootstrap subsamples; zero disables bootstrapping"};
   Configurable<int> cfgActivityAxis{"cfgActivityAxis", CentralityAxis, "FlowContainer x-axis: 0=centrality, 1=number of filtered global tracks, 2=corrected ZDC spectator estimate"};
   Configurable<float> cfgMaxCentrality{"cfgMaxCentrality", 100.f, "Maximum accepted centrality percentile"};
-  Configurable<bool> cfgFillEfficiency{"fillEfficiency", false, "Fill MC tracking efficiency; ignored by data processes"};
-  Configurable<bool> cfgFillAcceptance{"fillAcceptance", false, "Fill GFW acceptance weights instead of running the reconstructed analysis"};
+  Configurable<bool> cfgFillEfficiency{"cfgFillEfficiency", false, "Fill MC tracking efficiency; ignored by data processes"};
+  Configurable<bool> cfgFillAcceptance{"cfgFillAcceptance", false, "Fill GFW acceptance weights instead of running the reconstructed analysis"};
   Configurable<bool> cfgUseRun2EventSelectionWithoutZdc{"cfgUseRun2EventSelectionWithoutZdc", false, "For Run 2 data, omit the ZDC beam-beam sel7 criteria even when the activity axis requires ZDC"};
 
   Configurable<float> cfgSpectatorEnergyPerNucleon{"cfgSpectatorEnergyPerNucleon", 1.f, "ZDC energy corresponding to one spectator nucleon"};
@@ -183,6 +184,7 @@ struct EnergyFlowGfw {
   ConfigurableAxis axisZdcTrackMultiplicity{"axisZdcTrackMultiplicity", {400, 0., 4000.}, "number of filtered global tracks"};
 
   Filter collisionFilter = nabs(aod::collision::posZ) < cuts.vertexZ;
+  Filter mcCollisionFilter = nabs(aod::mccollision::posZ) < cuts.vertexZ;
   Filter trackFilter = (nabs(aod::track::eta) < cuts.etaMax) && (aod::track::pt > cuts.ptCuts->first) && (aod::track::pt < cuts.ptCuts->second) &&
                        ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (aod::track::itsChi2NCl < cuts.cfgChi2PrITSCls) && (aod::track::tpcChi2NCl < cuts.cfgChi2PrTPCCls) && nabs(aod::track::dcaZ) < cuts.cfgDCAz;
 
@@ -243,6 +245,10 @@ struct EnergyFlowGfw {
     if (cfgBootstrapSamples < 0) {
       LOGF(fatal, "cfgBootstrapSamples must not be negative");
     }
+
+    fPtDepDCAxy = new TF1("ptDepDCAxy", Form("[0]*%s", cuts.cfgDCAxyPtDep->c_str()), 0.001, 100.);
+    fPtDepDCAxy->SetParameter(0, cuts.cfgDCAxyNSigma / 7.);
+    LOGF(info, "DCAxy pt-dependence function: %s", Form("[0]*%s", cuts.cfgDCAxyPtDep->c_str()));
     if (cfgActivityAxis < CentralityAxis || cfgActivityAxis > ZdcSpectatorAxis) {
       LOGF(fatal, "cfgActivityAxis must be 0 (centrality), 1 (filtered global tracks), or 2 (corrected ZDC spectators)");
     }
@@ -545,7 +551,7 @@ struct EnergyFlowGfw {
 
     const auto sumSectors = [](const auto& sectors) {
       float sum = 0.f;
-      for (const float value : sectors) {
+      for (const float& value : sectors) {
         if (!std::isfinite(value)) {
           return std::numeric_limits<float>::quiet_NaN();
         }
@@ -888,6 +894,11 @@ struct EnergyFlowGfw {
     return pdgParticle && pdgParticle->Charge() != 0.;
   }
 
+  bool matchesMCVertex(float candidatePosZ, float mcCollisionPosZ) const
+  {
+    return cuts.cfgMCVertexZTolerance.value < 0.f || std::abs(candidatePosZ - mcCollisionPosZ) < cuts.cfgMCVertexZTolerance.value;
+  }
+
   template <typename TParticle>
   int efficiencySpecies(TParticle const& particle) const
   {
@@ -905,7 +916,7 @@ struct EnergyFlowGfw {
   }
 
   template <typename TParticle>
-  void fillEfficiencyParticle(TParticle const& particle, float centrality, EfficiencyStep step)
+  void cfgFillEfficiencyParticle(TParticle const& particle, float centrality, EfficiencyStep step)
   {
     if (!isEfficiencyParticle(particle)) {
       return;
@@ -918,13 +929,16 @@ struct EnergyFlowGfw {
   }
 
   template <typename TParticles, typename TTracks>
-  void fillTrackingEfficiency(int mcCollisionIndex, int reconstructedCollisionIndex, TParticles const& particles, TTracks const& tracks, float centrality)
+  void fillTrackingEfficiency(int mcCollisionIndex, float mcCollisionPosZ, int reconstructedCollisionIndex, TParticles const& particles, TTracks const& tracks, float centrality, bool requireParticleVertexMatch, bool applyAdditionalTrackSelection)
   {
     for (const auto& particle : particles) {
       if (particle.mcCollisionId() != mcCollisionIndex) {
         continue;
       }
-      fillEfficiencyParticle(particle, centrality, EfficiencyGenerated);
+      if (requireParticleVertexMatch && !matchesMCVertex(particle.vz(), mcCollisionPosZ)) {
+        continue;
+      }
+      cfgFillEfficiencyParticle(particle, centrality, EfficiencyGenerated);
     }
     for (const auto& track : tracks) {
       if (track.collisionId() != reconstructedCollisionIndex) {
@@ -937,7 +951,13 @@ struct EnergyFlowGfw {
       if (particle.mcCollisionId() != mcCollisionIndex) {
         continue;
       }
-      fillEfficiencyParticle(particle, centrality, EfficiencyReconstructed);
+      if (requireParticleVertexMatch && !matchesMCVertex(particle.vz(), mcCollisionPosZ)) {
+        continue;
+      }
+      if (applyAdditionalTrackSelection && !trackSelected(track)) {
+        continue;
+      }
+      cfgFillEfficiencyParticle(particle, centrality, EfficiencyReconstructed);
     }
   }
 
@@ -954,7 +974,7 @@ struct EnergyFlowGfw {
   }
 
   template <typename TCollision, typename TTracks>
-  void fillAcceptanceWeights(TCollision const& collision, TTracks const& tracks, float centrality, int run)
+  void cfgFillAcceptanceWeights(TCollision const& collision, TTracks const& tracks, float centrality, int run)
   {
     if (acceptanceRunByRun && run != acceptanceRunNumber) {
       currentRunWeights = getOrCreateRunNUA(run);
@@ -1037,7 +1057,7 @@ struct EnergyFlowGfw {
   }
 
   template <typename TMcCollision, typename TParticles>
-  void processGeneratedCollision(TMcCollision const& mcCollision, TParticles const& particles, float centrality)
+  void processGeneratedCollision(TMcCollision const& mcCollision, TParticles const& particles, float centrality, bool requireParticleVertexMatch)
   {
     if (std::abs(mcCollision.posZ()) >= cuts.vertexZ.value || !std::isfinite(centrality) || centrality < 0.f || centrality > cfgMaxCentrality.value || cfgActivityAxis.value == ZdcSpectatorAxis) {
       return;
@@ -1046,6 +1066,9 @@ struct EnergyFlowGfw {
     gfw->Clear();
     int numberOfSelectedParticles = 0;
     for (const auto& particle : particles) {
+      if (requireParticleVertexMatch && !matchesMCVertex(particle.vz(), mcCollision.posZ())) {
+        continue;
+      }
       if (!isEfficiencyParticle(particle)) {
         continue;
       }
@@ -1077,7 +1100,7 @@ struct EnergyFlowGfw {
     }
     const auto& bc = collision.foundBC_as<BCsRun2>();
     if (cfgFillAcceptance) {
-      fillAcceptanceWeights(collision, tracks, collision.centRun2V0M(), bc.runNumber());
+      cfgFillAcceptanceWeights(collision, tracks, collision.centRun2V0M(), bc.runNumber());
       return;
     }
     loadEfficiency(bc.timestamp());
@@ -1086,7 +1109,7 @@ struct EnergyFlowGfw {
   }
   PROCESS_SWITCH(EnergyFlowGfw, processRun2, "Process Run 2 AOD data", false);
 
-  void processRun2MC(aod::McCollisions::iterator const& mcCollision,
+  void processRun2MC(soa::Filtered<aod::McCollisions>::iterator const& mcCollision,
                      soa::SmallGroups<CollisionsRun2MC> const& collisions,
                      BCsRun2 const&,
                      aod::Zdcs const&,
@@ -1101,6 +1124,9 @@ struct EnergyFlowGfw {
     const bool requireZdc = !cfgFillEfficiency.value && !cfgFillAcceptance.value && activityRequiresZdc();
 
     for (const auto& collision : collisions) {
+      if (!matchesMCVertex(collision.posZ(), mcCollision.posZ())) {
+        continue;
+      }
       if (std::abs(collision.posZ()) >= cuts.vertexZ.value) {
         continue;
       }
@@ -1132,16 +1158,18 @@ struct EnergyFlowGfw {
       }
       const auto groupedTracks = tracks.sliceBy(tracksPerCollision, bestCollisionIndex);
       if (!cfgFillEfficiency.value && !cfgFillAcceptance.value) {
-        processGeneratedCollision(mcCollision, mcParticles, selectedCentrality);
+        processGeneratedCollision(mcCollision, mcParticles, selectedCentrality, true);
       }
       bool filledCorrections = false;
       if (cfgFillEfficiency) {
-        fillTrackingEfficiency(mcCollision.globalIndex(), bestCollisionIndex, mcParticles, tracks, selectedCentrality);
+        // The filtered Run 2 track table already applies the Run 2 global-or-SDD
+        // selection. Do not add the Run 3/Generic Framework quality cuts here.
+        fillTrackingEfficiency(mcCollision.globalIndex(), mcCollision.posZ(), bestCollisionIndex, mcParticles, tracks, selectedCentrality, true, false);
         filledCorrections = true;
       }
       const auto& bc = collision.foundBC_as<BCsRun2>();
       if (cfgFillAcceptance) {
-        fillAcceptanceWeights(collision, groupedTracks, selectedCentrality, bc.runNumber());
+        cfgFillAcceptanceWeights(collision, groupedTracks, selectedCentrality, bc.runNumber());
         filledCorrections = true;
       }
       if (filledCorrections) {
@@ -1164,7 +1192,7 @@ struct EnergyFlowGfw {
     }
     const auto& bc = collision.foundBC_as<BCsRun3>();
     if (cfgFillAcceptance) {
-      fillAcceptanceWeights(collision, tracks, collision.centFT0C(), bc.runNumber());
+      cfgFillAcceptanceWeights(collision, tracks, collision.centFT0C(), bc.runNumber());
       return;
     }
     loadEfficiency(bc.timestamp());
@@ -1173,7 +1201,7 @@ struct EnergyFlowGfw {
   }
   PROCESS_SWITCH(EnergyFlowGfw, processRun3, "Process Run 3 AOD data", true);
 
-  void processRun3MC(aod::McCollisions::iterator const& mcCollision,
+  void processRun3MC(soa::Filtered<aod::McCollisions>::iterator const& mcCollision,
                      soa::SmallGroups<CollisionsRun3MC> const& collisions,
                      BCsRun3 const&,
                      aod::Zdcs const&,
@@ -1219,17 +1247,17 @@ struct EnergyFlowGfw {
       }
       const auto groupedTracks = tracks.sliceBy(tracksPerCollision, bestCollisionIndex);
       if (!cfgFillEfficiency.value && !cfgFillAcceptance.value) {
-        processGeneratedCollision(mcCollision, mcParticles, selectedCentrality);
+        processGeneratedCollision(mcCollision, mcParticles, selectedCentrality, false);
       }
       bool filledCorrections = false;
       if (cfgFillEfficiency) {
-        fillTrackingEfficiency(mcCollision.globalIndex(), bestCollisionIndex, mcParticles, tracks, selectedCentrality);
+        fillTrackingEfficiency(mcCollision.globalIndex(), mcCollision.posZ(), bestCollisionIndex, mcParticles, tracks, selectedCentrality, false, true);
         filledCorrections = true;
       }
 
       const auto& bc = collision.foundBC_as<BCsRun3>();
       if (cfgFillAcceptance) {
-        fillAcceptanceWeights(collision, groupedTracks, selectedCentrality, bc.runNumber());
+        cfgFillAcceptanceWeights(collision, groupedTracks, selectedCentrality, bc.runNumber());
         filledCorrections = true;
       }
       if (filledCorrections) {
