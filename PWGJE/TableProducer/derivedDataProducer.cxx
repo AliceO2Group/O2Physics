@@ -175,7 +175,7 @@ struct JetDerivedDataProducerTask {
 
     Configurable<bool> includeTriggers{"includeTriggers", false, "fill the collision information with software trigger decisions"};
     Configurable<bool> includeHadronicRate{"includeHadronicRate", true, "fill the collision information with the hadronic rate"};
-    Configurable<std::string> irSource{"irSource", "auto", "Estimator of the interaction rate (recommendation: auto for autodetection, T0VTX for pp, ZNC hadronic for Pb-Pb)"};
+    Configurable<std::string> hadronicRateEstimator{"hadronicRateEstimator", "auto", "Estimator of the interaction rate (recommendation: auto for autodetection, T0VTX for pp, ZNC hadronic for Pb-Pb)"};
     Configurable<bool> v0ChargedDecaysOnly{"v0ChargedDecaysOnly", true, "store V0s (at particle-level) only if they decay to charged particles"};
     Configurable<bool> isMCGenOnly{"isMCGenOnly", false, "analysis is run over mcGen only - can be used along with applyTrackingEfficiency and configFastDetectorOnTheFly configurables to apply efficiency and pt resolution smearing respectively"};
 
@@ -216,8 +216,8 @@ struct JetDerivedDataProducerTask {
   std::vector<float> bcHadronicRateMapping;
 
   ctpRateFetcher rateFetcher;
-  bool autodetectIrSource;
-  std::string irSource;
+  bool autodetectHadronicRateEstimator;
+  std::string hadronicRateEstimator;
   int runNumber;
   float hadronicRate;
   bool withCollisionAssociator;
@@ -230,8 +230,8 @@ struct JetDerivedDataProducerTask {
       if (runNumber != bc.runNumber()) {
         // assumes IR is stable across a run
         runNumber = bc.runNumber();
-        if (autodetectIrSource) {
-          LOGP(info, "Autodetecting IR source from collision system for run number {}...", runNumber);
+        if (autodetectHadronicRateEstimator) {
+          LOGP(info, "Autodetecting IR estimator from collision system for run number {}...", runNumber);
           parameters::GRPLHCIFData* grplhcif = ccdb.service->getSpecificForRun<parameters::GRPLHCIFData>(config.ccdbPathGrpLhcIf.value, runNumber);
           auto collisionSystem = common::core::CollisionSystemType::getCollisionTypeFromGrp(grplhcif);
           LOGP(info, "Collision system identified: {}", common::core::CollisionSystemType::getCollisionSystemName(collisionSystem));
@@ -239,19 +239,19 @@ struct JetDerivedDataProducerTask {
           switch (collisionSystem) {
             case common::core::CollisionSystemType::kCollSyspp: // pp
             case common::core::CollisionSystemType::kCollSysOO: // OO
-              irSource = "T0VTX";
+              hadronicRateEstimator = "T0VTX";
               break;
             case common::core::CollisionSystemType::kCollSysPbPb: // PbPb
-              irSource = "ZNC hadronic";
+              hadronicRateEstimator = "ZNC hadronic";
               break;
             default:
-              irSource = "T0VTX";
-              LOGP(warn, "Autodetection for {} not setup, defaulting to {}", common::core::CollisionSystemType::getCollisionSystemName(collisionSystem), irSource);
+              hadronicRateEstimator = "T0VTX";
+              LOGP(warn, "Autodetection for {} not setup, defaulting to {}", common::core::CollisionSystemType::getCollisionSystemName(collisionSystem), hadronicRateEstimator);
               break;
           }
-          LOGP(info, "IR source set to: {}", irSource);
+          LOGP(info, "IR estimator set to: {}", hadronicRateEstimator);
         }
-        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, irSource) * 0.001;
+        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, hadronicRateEstimator) * 0.001;
       }
     }
     // if includeHadronicRate is false, then hadronicRate never changes value from its original -1.0 and getHadronicRate always returns -1.0
@@ -275,13 +275,13 @@ struct JetDerivedDataProducerTask {
     }
 
     if (config.includeHadronicRate) {
-      irSource = config.irSource.value;
-      LOGP(info, "IR source set in config to: {}", config.irSource.value);
+      hadronicRateEstimator = config.hadronicRateEstimator.value;
+      LOGP(info, "IR estimator set in config to: {}", config.hadronicRateEstimator.value);
 
-      autodetectIrSource = false;
-      if (config.irSource.value == "auto") {
-        LOGP(info, "IR source will be autodetected from collision system via run number; T0VTX for pp and OO, ZNC hadronic for all other systems");
-        autodetectIrSource = true;
+      autodetectHadronicRateEstimator = false;
+      if (config.hadronicRateEstimator.value == "auto") {
+        LOGP(info, "IR estimator will be autodetected from collision system via run number; T0VTX for pp and OO, ZNC hadronic for all other systems");
+        autodetectHadronicRateEstimator = true;
       }
     }
 
