@@ -509,6 +509,7 @@ struct AnalysisSameEventPairing {
   Produces<aod::Dimuons> dimuonList;
   Produces<aod::DielectronsExtra> dielectronExtraList;
   Produces<aod::DielectronsInfo> dielectronInfoList;
+  Produces<aod::DimuonsInfo> dimuonInfoList;
   Produces<aod::DimuonsExtra> dimuonExtraList;
   Produces<aod::DielectronsAll> dielectronAllList;
   Produces<aod::DimuonsAll> dimuonAllList;
@@ -774,6 +775,7 @@ struct AnalysisSameEventPairing {
     dimuonList.reserve(1);
     dielectronExtraList.reserve(1);
     dimuonExtraList.reserve(1);
+    dimuonInfoList.reserve(1);
     if (fConfigFlatTables.value) {
       dielectronAllList.reserve(1);
       dimuonAllList.reserve(1);
@@ -842,6 +844,9 @@ struct AnalysisSameEventPairing {
       if constexpr (TPairType == VarManager::kDecayToMuMu) {
         dimuonList(event, VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kPhi], t1.sign() + t2.sign(), dileptonFilterMap, dileptonMcDecision);
         dimuonExtraList(t1.globalIndex(), t2.globalIndex(), VarManager::fgValues[VarManager::kVertexingTauz], VarManager::fgValues[VarManager::kVertexingLz], VarManager::fgValues[VarManager::kVertexingLxy]);
+        if constexpr ((TTrackFillMap & VarManager::ObjTypes::ReducedTrackCollInfo) > 0) {
+          dimuonInfoList(t1.collisionId(), t1.trackId(), t2.trackId());
+        }
       }
 
       constexpr bool muonHasCov = ((TTrackFillMap & VarManager::ObjTypes::MuonCov) > 0 || (TTrackFillMap & VarManager::ObjTypes::ReducedMuonCov) > 0);
