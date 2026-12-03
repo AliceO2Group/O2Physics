@@ -39,11 +39,13 @@
 #include <TH2.h>
 #include <TH3.h>
 #include <THnSparse.h>
+#include <TF1.h>
 #include <TObject.h>
 #include <TString.h>
 
 #include <RtypesCore.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -182,23 +184,39 @@ struct HfCorrelatorFlowCharmHadronsReduced {
   Configurable<float> deltaEtaAbsMax{"deltaEtaAbsMax", 2., "max. pair delta eta"};
   Configurable<float> dcaXYTrackMax{"dcaXYTrackMax", 1., "max. track DCA XY"};
   Configurable<float> dcaZTrackMax{"dcaZTrackMax", 1., "max. track DCA Z"};
+  Configurable<bool> usePtDiffDcaXYCut{"usePtDiffDcaXYCut", false, "Use pt-differential DCAxy cut for associated tracks"};
+  Configurable<float> dcaXYTrkNSigmaMax{"dcaXYTrkNSigmaMax", 7, "Cut on number of sigma deviations from expected DCA in the transverse direction"};
+  Configurable<std::string> dcaXYPtPrimTrkFunc{"dcaXYPtPrimTrkFunc", "(0.0026+0.005/(x^1.01))", "Functional form of pt-dependent DCAxy cut"};
   Configurable<int> tpcCrossedRowsMin{"tpcCrossedRowsMin", 1, "min. TPC crossed rows"};
   Configurable<int> itsNClsMin{"itsNClsMin", 1, "min. ITS clusters"};
   Configurable<float> downSamplePairs{"downSamplePairs", 1., "Fraction of pairs to keep"};
   Configurable<float> ptMaxForDownSample{"ptMaxForDownSample", 10., "Maximum pt for the application of the downsampling factor"};
   Configurable<float> centMultMaxForDownSample{"centMultMaxForDownSample", 10., "Maximum centrality for the application of the downsampling factor"};
 
-  // Efficiency correction
-  Configurable<bool> doEfficiencyCorrection{"doEfficiencyCorrection", false, "Flag for applying efficiency corrections"};
-  Configurable<int> effHistTypeCharm{"effHistTypeCharm", 0, "Histogram type for charm efficiency (0=TH1, 1=TH2, 2=TH3, 3=THnSparse)"};
-  Configurable<int> effHistTypeAssoc{"effHistTypeAssoc", 0, "Histogram type for associated efficiency (0=TH1, 1=TH2, 2=TH3, 3=THnSparse)"};
-  Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
-  Configurable<std::string> assocEffCcdbPath{"assocEffCcdbPath", "", "CCDB path for associated efficiency"};
-  Configurable<std::string> promptEffCcdbPath{"promptEffCcdbPath", "", "CCDB path for trigger efficiency"};
-  Configurable<int64_t> timestampCcdb{"timestampCcdb", -1, "timestamp of the efficiency files used to query in CCDB"};
-  Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
+  Configurable<bool> useCompactSparses{"useCompactSparses", true, "Use compact THnSparse for correlation maps"};
 
+  // Single-track selection systematics
+  struct : ConfigurableGroup {
+    Configurable<bool> runSystematics{"runSystematics", false, "Flag to enable track selection systematics"};
+    Configurable<std::vector<double>> nSigmaDcaXySelVars{"nSigmaDcaXySelVars", std::vector<double>{5., 7., 9.}, "Variation of the n_sigma for pt-differential ass trk DCA xy cut"};
+    Configurable<std::vector<double>> tpcCrossedRowsMinVars{"tpcCrossedRowsMinVars", std::vector<double>{90., 80., 70.,}, "Variation of the minimum TPC crossed rows by associated tracks"};
+    Configurable<std::vector<double>> zVtxRangeVars{"zVtxRangeVars", std::vector<double>{10., 8., 6.}, "Variation of the z-vertex range for the event selection"};
+  } systematics;
+
+  // Efficiency correction
+  struct : ConfigurableGroup {
+    Configurable<bool> doEfficiencyCorrection{"doEfficiencyCorrection", false, "Flag for applying efficiency corrections"};
+    Configurable<int> effHistTypeCharm{"effHistTypeCharm", 0, "Histogram type for charm efficiency (0=TH1, 1=TH2, 2=TH3, 3=THnSparse)"};
+    Configurable<int> effHistTypeAssoc{"effHistTypeAssoc", 0, "Histogram type for associated efficiency (0=TH1, 1=TH2, 2=TH3, 3=THnSparse)"};
+    Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
+    Configurable<std::string> assocEffCcdbPath{"assocEffCcdbPath", "", "CCDB path for associated efficiency"};
+    Configurable<std::string> promptEffCcdbPath{"promptEffCcdbPath", "", "CCDB path for trigger efficiency"};
+    Configurable<int64_t> timestampCcdb{"timestampCcdb", -1, "timestamp of the efficiency files used to query in CCDB"};
+    Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
+  } efficiency;
   SliceCache cache;
+
+  std::unique_ptr<TF1> funcDcaXYPtCutPrimTrk{nullptr};
 
   Service<ccdb::BasicCCDBManager> ccdb{};
   std::shared_ptr<TObject> hEffPrompt = nullptr;
@@ -206,6 +224,9 @@ struct HfCorrelatorFlowCharmHadronsReduced {
 
   int poolBins{0};
   std::vector<double> mPtEdgesTrig;
+  std::vector<double> zVtxCuts;
+  std::vector<double> tpcCrossCuts;
+  std::vector<double> dcaNSigmaCuts;
 
   using SameEvtPairsChHad = soa::Filtered<soa::Join<aod::HfcRedSEChBases, aod::HfcRedAssTracks>>;
   using SameEvtPairsChHadWEffInfo = soa::Filtered<soa::Join<aod::HfcRedSEChBases, aod::HfcRedAssBases, aod::HfcRedAssTracks>>;
@@ -233,8 +254,10 @@ struct HfCorrelatorFlowCharmHadronsReduced {
   ConfigurableAxis binsPosZ{"binsPosZ", {100, -10., 10.}, "Primary vertex z coordinate"};
   ConfigurableAxis binsDeltaEta{"binsDeltaEta", {100, -2., 2.}, "Delta Eta bins"};
   ConfigurableAxis binsDeltaPhi{"binsDeltaPhi", {64, -o2::constants::math::PIHalf, 3. * o2::constants::math::PIHalf}, "Delta Phi bins"};
-  ConfigurableAxis binsMlOne{"binsMlOne", {100, 0., 1.}, "ML score index 1 bins"};
-  ConfigurableAxis binsMlTwo{"binsMlTwo", {100, 0., 1.}, "ML score index 2 bins"};
+  ConfigurableAxis binsMlOneMaps{"binsMlOneMaps", {100, 0., 1.}, "ML score index 1 bins for maps sparses"};
+  ConfigurableAxis binsMlTwoMaps{"binsMlTwoMaps", {100, 0., 1.}, "ML score index 2 bins for maps sparses"};
+  ConfigurableAxis binsMlOneTrig{"binsMlOneTrig", {100, 0., 1.}, "ML score index 2 bins for trigger sparses"};
+  ConfigurableAxis binsMlTwoTrig{"binsMlTwoTrig", {100, 0., 1.}, "ML score index 2 bins for trigger sparses"};
 
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
@@ -244,16 +267,16 @@ struct HfCorrelatorFlowCharmHadronsReduced {
 
     switch (histoType) {
       case kTH1:
-        object = ccdb->getForTimeStamp<TH1F>(Form("%s/TH1/", path.c_str()), timestampCcdb);
+        object = ccdb->getForTimeStamp<TH1F>(Form("%s/TH1/", path.c_str()), efficiency.timestampCcdb);
         break;
       case kTH2:
-        object = ccdb->getForTimeStamp<TH2F>(Form("%s/TH2/", path.c_str()), timestampCcdb);
+        object = ccdb->getForTimeStamp<TH2F>(Form("%s/TH2/", path.c_str()), efficiency.timestampCcdb);
         break;
       case kTH3:
-        object = ccdb->getForTimeStamp<TH3F>(Form("%s/TH3/", path.c_str()), timestampCcdb);
+        object = ccdb->getForTimeStamp<TH3F>(Form("%s/TH3/", path.c_str()), efficiency.timestampCcdb);
         break;
       case kTHnSparse:
-        object = ccdb->getForTimeStamp<THnSparseF>(Form("%s/THnSparse/", path.c_str()), timestampCcdb);
+        object = ccdb->getForTimeStamp<THnSparseF>(Form("%s/THnSparse/", path.c_str()), efficiency.timestampCcdb);
         break;
       default:
         LOGF(fatal, "Invalid efficiency histogram type: %d", histoType);
@@ -335,8 +358,10 @@ struct HfCorrelatorFlowCharmHadronsReduced {
     const AxisSpec axisDeltaPhi = {binsDeltaPhi, "#Delta#it{#varphi}"};
     const AxisSpec axisPtTrig = {binsPtTrig, "#it{p}_{T} Trig (GeV/#it{c})"};
     const AxisSpec axisPtAssoc = {binsPtAssoc, "#it{p}_{T} Assoc (GeV/#it{c})"};
-    const AxisSpec axisMlOne{binsMlOne, "bdtScore0"};
-    const AxisSpec axisMlTwo{binsMlTwo, "bdtScore1"};
+    const AxisSpec axisMlOneMaps{binsMlOneMaps, "bdtScore0"};
+    const AxisSpec axisMlTwoMaps{binsMlTwoMaps, "bdtScore1"};
+    const AxisSpec axisMlOneTrig{binsMlOneTrig, "bdtScore0"};
+    const AxisSpec axisMlTwoTrig{binsMlTwoTrig, "bdtScore1"};
 
     // Event / pool histograms
     registry.add("hZVtxPoolBinSE", "z vertex SE", {HistType::kTH2F, {{axisPosZ}, {axisPoolBin}}});
@@ -362,45 +387,120 @@ struct HfCorrelatorFlowCharmHadronsReduced {
     }
 
     // Correlation / trigger THnSparse
-    const std::vector<AxisSpec> axesTrigger = {axisInvMass, axisPtTrig, axisMlOne, axisMlTwo};
-    const std::vector<AxisSpec> axesHadHad = {axisPoolBin, axisPtTrig, axisPtAssoc, axisDeltaEta, axisDeltaPhi};
-    const std::vector<AxisSpec> axesCharmHad = {axisPoolBin, axisPtTrig, axisPtAssoc, axisDeltaEta, axisDeltaPhi, axisInvMass, axisMlOne, axisMlTwo};
+    const std::vector<AxisSpec> axesTrigger = {axisInvMass, axisPtTrig, axisMlOneTrig, axisMlTwoTrig};
+    std::vector<AxisSpec> axesHadHad = {axisPoolBin, axisPtTrig, axisPtAssoc, axisDeltaEta, axisDeltaPhi};
+    std::vector<AxisSpec> axesCharmHad = {axisPoolBin, axisPtTrig, axisPtAssoc, axisDeltaEta, axisDeltaPhi, axisInvMass, axisMlOneMaps, axisMlTwoMaps};
+
+    // Systematics selections
+    int nDcaCutVars{-1}, nTpcCutVars{-1}, nZVtxCutVars{-1}, nSystVars{-1};
+    if (systematics.runSystematics) {
+
+      zVtxCuts = systematics.zVtxRangeVars.value;
+      tpcCrossCuts = systematics.tpcCrossedRowsMinVars.value;
+      dcaNSigmaCuts = systematics.nSigmaDcaXySelVars.value;
+
+      // Sort the configurables
+      std::sort(zVtxCuts.begin(), zVtxCuts.end()); // from smallest to largest
+      std::sort(tpcCrossCuts.begin(), tpcCrossCuts.end(), std::greater<>()); // from largest to smallest
+      std::sort(dcaNSigmaCuts.begin(), dcaNSigmaCuts.end()); // from smallest to largest
+
+      nDcaCutVars = systematics.nSigmaDcaXySelVars.value.size();
+      nTpcCutVars = systematics.tpcCrossedRowsMinVars.value.size();
+      nZVtxCutVars = systematics.zVtxRangeVars.value.size();
+
+      // Throw fatal error if DCA and TPC selections are tighter than systematic variations
+      if (dcaXYTrkNSigmaMax < *std::max_element(systematics.nSigmaDcaXySelVars.value.begin(), systematics.nSigmaDcaXySelVars.value.end())) {
+        LOGP(fatal, "The nominal DCAxy cut is tighter than the systematic variations! Please check your configuration!");
+      }
+      if (tpcCrossedRowsMin > *std::min_element(systematics.tpcCrossedRowsMinVars.value.begin(), systematics.tpcCrossedRowsMinVars.value.end())) {
+        LOGP(fatal, "The nominal TPC crossed rows cut is tighter than the systematic variations! Please check your configuration!");
+      }
+
+      // Throw fatal if function for pt-differential DCAxy selection is not requested
+      if (!usePtDiffDcaXYCut) {
+        LOGP(fatal, "The pt-differential DCAxy cut function is not requested but systematic variations use nsigma selections! Please check your configuration!");
+      }
+
+      nSystVars = nDcaCutVars * nTpcCutVars * nZVtxCutVars;
+      LOGF(info, "Number of systematic variations: %d", nSystVars);
+
+      const AxisSpec axisSystematic{nSystVars, -0.5, static_cast<double>(nSystVars) - 0.5, "Systematic variation"};
+      axesHadHad.push_back(axisSystematic);
+      axesCharmHad.push_back(axisSystematic);
+      registry.add("hZVtxSystPoolBins", "Collision Z_{vtx} vs Pool Bin", {HistType::kTH2F, {{axisSystematic}, {axisPosZ}}});
+      registry.add("hTpcCrossedRowsSystPoolBins", "Ass. Trk. TPC crossed rows vs Pool Bin", {HistType::kTH2F, {{axisSystematic}, {171, -0.5, 170.5, "TPC crossed rows"}}});
+      registry.add("hDcaXYSystPoolBins", "Collision DCA_{xy} vs Pool Bin", {HistType::kTH2F, {{axisSystematic}, {1000, 0, 1, "DCA_{xy} (cm)"}}});
+      LOG(info) << "Systematic variations: nDcaCutVars=" << nDcaCutVars << ", nTpcCutVars=" << nTpcCutVars << ", nZVtxCutVars=" << nZVtxCutVars;
+      // Print the systematic variations
+      for (int i = 0; i < nSystVars; ++i) {
+        int dcaIdx = i % nDcaCutVars;
+        int tpcIdx = (i / nDcaCutVars) % nTpcCutVars;
+        int zVtxIdx = (i / (nDcaCutVars * nTpcCutVars)) % nZVtxCutVars;
+        LOG(info) << "Systematic variation " << i << ": DCAxy=" << dcaNSigmaCuts[dcaIdx] << ", TPC crossed rows=" << tpcCrossCuts[tpcIdx] << ", ZVtx=" << zVtxCuts[zVtxIdx];
+      }
+    }
 
     if (anySEHadHad) {
-      registry.add("hSparseCorrelationsSEHadHad", "THn for SE Had-Had correlations", HistType::kTHnSparseF, axesHadHad);
-      if (doEfficiencyCorrection) {
-        registry.get<THnSparse>(HIST("hSparseCorrelationsSEHadHad"))->Sumw2();
+      registry.add("hSparseCorrelationsSEHadHad", "THn for SE Had-Had correlations", useCompactSparses ? HistType::kCompactTHnSparseF : HistType::kTHnSparseF, axesHadHad);
+      if (efficiency.doEfficiencyCorrection) {
+        if (useCompactSparses) {
+          registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsSEHadHad"))->Sumw2();
+        } else {
+          registry.get<THnSparse>(HIST("hSparseCorrelationsSEHadHad"))->Sumw2();
+        }
       }
     }
     if (anyMEHadHad) {
-      registry.add("hSparseCorrelationsMEHadHad", "THn for ME Had-Had correlations", HistType::kTHnSparseF, axesHadHad);
-      if (doEfficiencyCorrection) {
-        registry.get<THnSparse>(HIST("hSparseCorrelationsMEHadHad"))->Sumw2();
+      registry.add("hSparseCorrelationsMEHadHad", "THn for ME Had-Had correlations", useCompactSparses ? HistType::kCompactTHnSparseF : HistType::kTHnSparseF, axesHadHad);
+      if (efficiency.doEfficiencyCorrection) {
+        if (useCompactSparses) {
+          registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsMEHadHad"))->Sumw2();
+        } else {
+          registry.get<THnSparse>(HIST("hSparseCorrelationsMEHadHad"))->Sumw2();
+        }
       }
     }
     if (anySECharmHad) {
-      registry.add("hSparseCorrelationsSECharmHad", "THn for SE Charm-Had correlations", HistType::kTHnSparseF, axesCharmHad);
-      if (doEfficiencyCorrection) {
-        registry.get<THnSparse>(HIST("hSparseCorrelationsSECharmHad"))->Sumw2();
+      registry.add("hSparseCorrelationsSECharmHad", "THn for SE Charm-Had correlations", useCompactSparses ? HistType::kCompactTHnSparseF : HistType::kTHnSparseF, axesCharmHad);
+      if (efficiency.doEfficiencyCorrection) {
+        if (useCompactSparses) {
+          registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsSECharmHad"))->Sumw2();
+        } else {
+          registry.get<THnSparse>(HIST("hSparseCorrelationsSECharmHad"))->Sumw2();
+        }
       }
     }
     if (anyMECharmHad) {
-      registry.add("hSparseCorrelationsMECharmHad", "THn for ME Charm-Had correlations", HistType::kTHnSparseF, axesCharmHad);
-      if (doEfficiencyCorrection) {
-        registry.get<THnSparse>(HIST("hSparseCorrelationsMECharmHad"))->Sumw2();
+      registry.add("hSparseCorrelationsMECharmHad", "THn for ME Charm-Had correlations", useCompactSparses ? HistType::kCompactTHnSparseF : HistType::kTHnSparseF, axesCharmHad);
+      if (efficiency.doEfficiencyCorrection) {
+        if (useCompactSparses) {
+          registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsMECharmHad"))->Sumw2();
+        } else {
+          registry.get<THnSparse>(HIST("hSparseCorrelationsMECharmHad"))->Sumw2();
+        }
       }
     }
     if (anyCharmTriggers) {
-      registry.add("hSparseTrigCandsCharm", "THn for Charm trigger candidates", HistType::kTHnSparseF, axesTrigger);
-      if (doEfficiencyCorrection) {
-        registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Sumw2();
+      registry.add("hSparseTrigCandsCharm", "THn for Charm trigger candidates", useCompactSparses ? HistType::kCompactTHnSparseF : HistType::kTHnSparseF, axesTrigger);
+      if (efficiency.doEfficiencyCorrection) {
+        if (useCompactSparses) {
+          registry.get<CompactTHnSparse>(HIST("hSparseTrigCandsCharm"))->Sumw2();
+        } else {
+          registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Sumw2();
+        }
       }
     }
 
     // Efficiencies
-    if (doEfficiencyCorrection) {
-      hEffPrompt = loadEfficiencyHistogram(promptEffCcdbPath, effHistTypeCharm);
-      hEffAssoc = loadEfficiencyHistogram(assocEffCcdbPath, effHistTypeAssoc);
+    if (efficiency.doEfficiencyCorrection) {
+      hEffPrompt = loadEfficiencyHistogram(efficiency.promptEffCcdbPath, efficiency.effHistTypeCharm);
+      hEffAssoc = loadEfficiencyHistogram(efficiency.assocEffCcdbPath, efficiency.effHistTypeAssoc);
+    }
+
+    // Setup pt-dependent DCAxy cut function
+    if (usePtDiffDcaXYCut) {
+      funcDcaXYPtCutPrimTrk = std::make_unique<TF1>("funcDcaXYPtCutPrimTrk", Form("%s", dcaXYPtPrimTrkFunc.value.data()), 0.001, 100.);
+      LOGF(info, "DCAxy pt-dependence function: %s", dcaXYPtPrimTrkFunc.value.data());
     }
   }
 
@@ -495,6 +595,31 @@ struct HfCorrelatorFlowCharmHadronsReduced {
     return isSel;
   }
 
+  int getSystematicPoolBin(double zVtx, double ptAssoc, double dcaXYAssoc, double tpcCrossedRowsAssoc)
+  {
+    const double dcaRef = funcDcaXYPtCutPrimTrk->Eval(ptAssoc);
+
+    // First element passed = tightest selection passed
+    const auto itZ = std::find_if(zVtxCuts.begin(), zVtxCuts.end(), [&](double cut) { return std::abs(zVtx) <= cut; });
+    const auto itTpc = std::find_if(tpcCrossCuts.begin(), tpcCrossCuts.end(), [&](double cut) { return tpcCrossedRowsAssoc >= cut; });
+    const auto itDca = std::find_if(dcaNSigmaCuts.begin(), dcaNSigmaCuts.end(), [&](double cut) { return std::abs(dcaXYAssoc) <= cut * dcaRef; });
+
+    if (itZ == zVtxCuts.end() || itTpc == tpcCrossCuts.end() || itDca == dcaNSigmaCuts.end()) {
+      return -1;
+    }
+
+    const int iZ = std::distance(zVtxCuts.begin(), itZ);
+    const int iTpc = std::distance(tpcCrossCuts.begin(), itTpc);
+    const int iDca = std::distance(dcaNSigmaCuts.begin(), itDca);
+    const int iBin = iDca + dcaNSigmaCuts.size() * (iTpc + tpcCrossCuts.size() * iZ);
+
+    registry.fill(HIST("hZVtxSystPoolBins"), iBin, std::abs(zVtx));
+    registry.fill(HIST("hTpcCrossedRowsSystPoolBins"), iBin, tpcCrossedRowsAssoc);
+    registry.fill(HIST("hDcaXYSystPoolBins"), iBin, std::abs(dcaXYAssoc));
+
+    return iBin;
+  }
+
   /// Get the binning pool associated to the collision
   /// \param collision is the collision
   /// \param binPolicy is the binning policy for the correlation
@@ -561,6 +686,19 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         return;
       }
     }
+    // DCA xy selection on associated tracks
+    if (usePtDiffDcaXYCut) {
+      // This entry is not present in the HfcRedSEChBases table
+      if constexpr (requires { pair.dcaXYAssoc(); }) {
+        float const dcaXYTrkCut = dcaXYTrkNSigmaMax * funcDcaXYPtCutPrimTrk->Eval(pair.ptAssoc());
+        if (std::fabs(pair.dcaXYAssoc()) > dcaXYTrkCut) {
+          return;
+        }
+      } else {
+        LOGF(fatal, "DCAxy cut on associated tracks is enabled, but the pair does not have dcaXYAssoc() method.");
+      }
+    }
+    
     if (downSamplePairs < 1.) {
       float const pseudoRndm = ptTrig * 1000. - static_cast<int64_t>(ptTrig * 1000);
       float collCentMult = selCentrality ? collision.centrality() : collision.multiplicity();
@@ -569,13 +707,21 @@ struct HfCorrelatorFlowCharmHadronsReduced {
       }
     }
     int const poolBin = getPoolBin<false>(collision, binPolicy);
+    int poolBinSyst{-1};
+    if (systematics.runSystematics) {
+      if constexpr (requires { pair.dcaXYAssoc(); }) {
+        poolBinSyst = getSystematicPoolBin(collision.posZ(), pair.ptAssoc(), pair.dcaXYAssoc(), pair.nTpcCrossedRowsAssoc());
+      } else {
+        LOGF(fatal, "Systematics is enabled, but the pair does not have dcaXYAssoc() method.");
+      }
+    } 
     registry.fill(HIST("hPoolBinTrigSE"), poolBin);
     registry.fill(HIST("hPoolBinAssocSE"), poolBin);
 
     double effAssoc{1.f};
     if constexpr (CorrectEff) {
-      if (doEfficiencyCorrection) {
-        effAssoc = getEfficiency<false, false>(hEffAssoc.get(), effHistTypeAssoc.value, pair, collision.posZ());
+      if (efficiency.doEfficiencyCorrection) {
+        effAssoc = getEfficiency<false, false>(hEffAssoc.get(), efficiency.effHistTypeAssoc.value, pair, collision.posZ());
         if (!isValidEfficiency(effAssoc)) {
           LOGF(warn, "Invalid efficiency value for associated track: effAssoc = %f", effAssoc);
           return;
@@ -587,8 +733,8 @@ struct HfCorrelatorFlowCharmHadronsReduced {
 
       double effTrig{1.f};
       if constexpr (CorrectEff) {
-        if (doEfficiencyCorrection) {
-          effTrig = getEfficiency<true, true>(hEffPrompt.get(), effHistTypeCharm.value, trigCand, collision.posZ());
+        if (efficiency.doEfficiencyCorrection) {
+          effTrig = getEfficiency<true, true>(hEffPrompt.get(), efficiency.effHistTypeCharm.value, trigCand, collision.posZ());
           if (!isValidEfficiency(effTrig)) {
             LOGF(warn, "Invalid efficiency value for trigger candidate: effTrig = %f", effTrig);
             return;
@@ -596,17 +742,24 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         }
       }
 
-      double weight = doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
+      double weight = efficiency.doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
 
       std::vector<double> values = {static_cast<double>(poolBin), ptTrig, pair.ptAssoc(), pair.deltaEta(), pair.deltaPhi(), trigCand.invMassTrig(), trigCand.bdtScore0Trig(), trigCand.bdtScore1Trig()};
+      if (systematics.runSystematics) {
+        values.push_back(static_cast<double>(poolBinSyst));
+      }
 
-      registry.get<THnSparse>(HIST("hSparseCorrelationsSECharmHad"))->Fill(values.data(), weight);
+      if (useCompactSparses) {
+        registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsSECharmHad"))->Fill(values.data(), weight);
+      } else {
+        registry.get<THnSparse>(HIST("hSparseCorrelationsSECharmHad"))->Fill(values.data(), weight);
+      }
     } else {
 
       double effTrig{1.f};
       if constexpr (CorrectEff) {
-        if (doEfficiencyCorrection) {
-          effTrig = getEfficiency<false, true>(hEffAssoc.get(), effHistTypeAssoc.value, trigCand, collision.posZ());
+        if (efficiency.doEfficiencyCorrection) {
+          effTrig = getEfficiency<false, true>(hEffAssoc.get(), efficiency.effHistTypeAssoc.value, trigCand, collision.posZ());
           if (!isValidEfficiency(effTrig)) {
             LOGF(warn, "Invalid efficiency value for trigger candidate: effTrig = %f", effTrig);
             return;
@@ -614,10 +767,17 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         }
       }
 
-      double weight = doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
+      double weight = efficiency.doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
 
       std::vector<double> valuesHadHad = {static_cast<double>(poolBin), ptTrig, pair.ptAssoc(), pair.deltaEta(), pair.deltaPhi()};
-      registry.get<THnSparse>(HIST("hSparseCorrelationsSEHadHad"))->Fill(valuesHadHad.data(), weight);
+      if (systematics.runSystematics) {
+        valuesHadHad.push_back(static_cast<double>(poolBinSyst));
+      }
+      if (useCompactSparses) {
+        registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsSEHadHad"))->Fill(valuesHadHad.data(), weight);
+      } else {
+        registry.get<THnSparse>(HIST("hSparseCorrelationsSEHadHad"))->Fill(valuesHadHad.data(), weight);
+      }
     }
   }
 
@@ -647,6 +807,7 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         LOGF(info, "Error, poolBins are different");
         continue;
       }
+
       registry.fill(HIST("hPoolBinTrigME"), poolBinTrig);
       registry.fill(HIST("hPoolBinAssocME"), poolBinAssoc);
 
@@ -663,6 +824,24 @@ struct HfCorrelatorFlowCharmHadronsReduced {
           }
         }
         double const ptAssoc = getPt(assocTrack);
+
+        int poolBinSyst{-1};
+        if (systematics.runSystematics) {
+          if constexpr (requires { assocTrack.dcaXYAssoc(); }) {
+            double smallestZVtx = std::min(trigColl.posZ(), assocColl.posZ());
+            poolBinSyst = getSystematicPoolBin(smallestZVtx, ptAssoc, assocTrack.dcaXYAssoc(), assocTrack.nTpcCrossedRowsAssoc());
+          } else {
+            LOGF(fatal, "Systematics is enabled, but the assocTrack does not have dcaXYAssoc() method.");
+          }
+        }
+
+        // DCA xy selection on associated tracks
+        if (usePtDiffDcaXYCut) {
+          float const dcaXYTrkCut = dcaXYTrkNSigmaMax * funcDcaXYPtCutPrimTrk->Eval(ptAssoc);
+          if (std::fabs(assocTrack.dcaXYAssoc()) > dcaXYTrkCut) {
+            continue;
+          }
+        }
         if (downSamplePairs < 1.) {
           float const pseudoRndm = ptAssoc * 1000. - static_cast<int64_t>(ptAssoc * 1000);
           float trigCollCentMult = selCentrality ? trigColl.centrality() : trigColl.multiplicity();
@@ -675,8 +854,8 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         double const deltaPhi = RecoDecay::constrainAngle(getPhi(assocTrack) - getPhi(trigCand), -o2::constants::math::PIHalf);
 
         double effAssoc{1.f};
-        if (doEfficiencyCorrection) {
-          effAssoc = getEfficiency<false, false>(hEffAssoc.get(), effHistTypeAssoc.value, assocTrack, assocColl.posZ());
+        if (efficiency.doEfficiencyCorrection) {
+          effAssoc = getEfficiency<false, false>(hEffAssoc.get(), efficiency.effHistTypeAssoc.value, assocTrack, assocColl.posZ());
           if (!isValidEfficiency(effAssoc)) {
             LOGF(warn, "Invalid efficiency value for associated track: effAssoc = %f", effAssoc);
             continue;
@@ -686,33 +865,47 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         if constexpr (requires { trigCand.bdtScore0Trig(); }) { // Separate Charm-Had and Had-Had cases
 
           double effTrig{1.f};
-          if (doEfficiencyCorrection) {
-            effTrig = getEfficiency<true, true>(hEffPrompt.get(), effHistTypeCharm.value, trigCand, trigColl.posZ());
+          if (efficiency.doEfficiencyCorrection) {
+            effTrig = getEfficiency<true, true>(hEffPrompt.get(), efficiency.effHistTypeCharm.value, trigCand, trigColl.posZ());
             if (!isValidEfficiency(effTrig)) {
               LOGF(warn, "Invalid efficiency value for trigger candidate: effTrig = %f", effTrig);
               continue;
             }
           }
 
-          double weight = doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
+          double weight = efficiency.doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
 
           std::vector<double> values = {static_cast<double>(poolBinTrig), ptTrig, ptAssoc, deltaEta, deltaPhi, trigCand.invMassTrig(), trigCand.bdtScore0Trig(), trigCand.bdtScore1Trig()};
-          registry.get<THnSparse>(HIST("hSparseCorrelationsMECharmHad"))->Fill(values.data(), weight);
+          if (systematics.runSystematics) {
+            values.push_back(static_cast<double>(poolBinSyst));
+          }
+          if (useCompactSparses) {
+            registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsMECharmHad"))->Fill(values.data(), weight);
+          } else {
+            registry.get<THnSparse>(HIST("hSparseCorrelationsMECharmHad"))->Fill(values.data(), weight);
+          }
         } else {
 
           double effTrig{1.f};
-          if (doEfficiencyCorrection) {
-            effTrig = getEfficiency<false, true>(hEffAssoc.get(), effHistTypeAssoc.value, trigCand, trigColl.posZ());
+          if (efficiency.doEfficiencyCorrection) {
+            effTrig = getEfficiency<false, true>(hEffAssoc.get(), efficiency.effHistTypeAssoc.value, trigCand, trigColl.posZ());
             if (!isValidEfficiency(effTrig)) {
               LOGF(warn, "Invalid efficiency value for trigger candidate: effTrig = %f", effTrig);
               continue;
             }
           }
 
-          double weight = doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
+          double weight = efficiency.doEfficiencyCorrection ? 1 / (effTrig * effAssoc) : 1.f;
 
           std::vector<double> valuesHadHad = {static_cast<double>(poolBinTrig), ptTrig, ptAssoc, deltaEta, deltaPhi};
-          registry.get<THnSparse>(HIST("hSparseCorrelationsMEHadHad"))->Fill(valuesHadHad.data(), weight);
+          if (systematics.runSystematics) {
+            valuesHadHad.push_back(static_cast<double>(poolBinSyst));
+          }
+          if (useCompactSparses) {
+            registry.get<CompactTHnSparse>(HIST("hSparseCorrelationsMEHadHad"))->Fill(valuesHadHad.data(), weight);
+          } else {
+            registry.get<THnSparse>(HIST("hSparseCorrelationsMEHadHad"))->Fill(valuesHadHad.data(), weight);
+          }
         }
       }
     }
@@ -977,13 +1170,13 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         continue;
       }
 
-      double effTrig = doEfficiencyCorrection ? getEfficiency<true, true>(hEffPrompt.get(), effHistTypeCharm.value, trigCand, collision.posZ()) : 1.;
-      if (doEfficiencyCorrection && !isValidEfficiency(effTrig)) {
+      double effTrig = efficiency.doEfficiencyCorrection ? getEfficiency<true, true>(hEffPrompt.get(), efficiency.effHistTypeCharm.value, trigCand, collision.posZ()) : 1.;
+      if (efficiency.doEfficiencyCorrection && !isValidEfficiency(effTrig)) {
         LOGF(warn, "Invalid efficiency value for trigger candidate: effTrig = %f", effTrig);
         continue;
       }
       std::vector<double> values = {trigCand.invMassTrig(), trigCand.ptTrig(), trigCand.bdtScore0Trig(), trigCand.bdtScore1Trig()};
-      double weight = doEfficiencyCorrection ? 1. / effTrig : 1.;
+      double weight = efficiency.doEfficiencyCorrection ? 1. / effTrig : 1.;
       registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data(), weight);
     }
   }
