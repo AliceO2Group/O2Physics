@@ -35,11 +35,11 @@
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TF1.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TH3.h>
 #include <THnSparse.h>
-#include <TF1.h>
 #include <TObject.h>
 #include <TString.h>
 
@@ -201,7 +201,12 @@ struct HfCorrelatorFlowCharmHadronsReduced {
   struct : ConfigurableGroup {
     Configurable<bool> runSystematics{"runSystematics", false, "Flag to enable track selection systematics"};
     Configurable<std::vector<double>> nSigmaDcaXySelVars{"nSigmaDcaXySelVars", std::vector<double>{5., 7., 9.}, "Variation of the n_sigma for pt-differential ass trk DCA xy cut"};
-    Configurable<std::vector<double>> tpcCrossedRowsMinVars{"tpcCrossedRowsMinVars", std::vector<double>{90., 80., 70.,}, "Variation of the minimum TPC crossed rows by associated tracks"};
+    Configurable<std::vector<double>> tpcCrossedRowsMinVars{"tpcCrossedRowsMinVars", std::vector<double>{
+                                                                                       90.,
+                                                                                       80.,
+                                                                                       70.,
+                                                                                     },
+                                                            "Variation of the minimum TPC crossed rows by associated tracks"};
     Configurable<std::vector<double>> zVtxRangeVars{"zVtxRangeVars", std::vector<double>{10., 8., 6.}, "Variation of the z-vertex range for the event selection"};
   } systematics;
 
@@ -402,9 +407,9 @@ struct HfCorrelatorFlowCharmHadronsReduced {
       dcaNSigmaCuts = systematics.nSigmaDcaXySelVars.value;
 
       // Sort the configurables
-      std::sort(zVtxCuts.begin(), zVtxCuts.end()); // from smallest to largest
+      std::sort(zVtxCuts.begin(), zVtxCuts.end());                           // from smallest to largest
       std::sort(tpcCrossCuts.begin(), tpcCrossCuts.end(), std::greater<>()); // from largest to smallest
-      std::sort(dcaNSigmaCuts.begin(), dcaNSigmaCuts.end()); // from smallest to largest
+      std::sort(dcaNSigmaCuts.begin(), dcaNSigmaCuts.end());                 // from smallest to largest
 
       nDcaCutVars = systematics.nSigmaDcaXySelVars.value.size();
       nTpcCutVars = systematics.tpcCrossedRowsMinVars.value.size();
@@ -700,7 +705,7 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         LOGF(fatal, "DCAxy cut on associated tracks is enabled, but the pair does not have dcaXYAssoc() method.");
       }
     }
-    
+
     if (downSamplePairs < 1.) {
       float const pseudoRndm = ptTrig * 1000. - static_cast<int64_t>(ptTrig * 1000);
       float collCentMult = selCentrality ? collision.centrality() : collision.multiplicity();
@@ -716,7 +721,7 @@ struct HfCorrelatorFlowCharmHadronsReduced {
       } else {
         LOGF(fatal, "Systematics is enabled, but the pair does not have dcaXYAssoc() method.");
       }
-    } 
+    }
     registry.fill(HIST("hPoolBinTrigSE"), poolBin);
     registry.fill(HIST("hPoolBinAssocSE"), poolBin);
 
