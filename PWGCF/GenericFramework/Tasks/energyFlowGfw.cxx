@@ -916,7 +916,7 @@ struct EnergyFlowGfw {
   }
 
   template <typename TParticle>
-  void cfgFillEfficiencyParticle(TParticle const& particle, float centrality, EfficiencyStep step)
+  void fillEfficiencyParticle(TParticle const& particle, float centrality, EfficiencyStep step)
   {
     if (!isEfficiencyParticle(particle)) {
       return;
@@ -938,7 +938,7 @@ struct EnergyFlowGfw {
       if (requireParticleVertexMatch && !matchesMCVertex(particle.vz(), mcCollisionPosZ)) {
         continue;
       }
-      cfgFillEfficiencyParticle(particle, centrality, EfficiencyGenerated);
+      fillEfficiencyParticle(particle, centrality, EfficiencyGenerated);
     }
     for (const auto& track : tracks) {
       if (track.collisionId() != reconstructedCollisionIndex) {
@@ -957,7 +957,7 @@ struct EnergyFlowGfw {
       if (applyAdditionalTrackSelection && !trackSelected(track)) {
         continue;
       }
-      cfgFillEfficiencyParticle(particle, centrality, EfficiencyReconstructed);
+      fillEfficiencyParticle(particle, centrality, EfficiencyReconstructed);
     }
   }
 
