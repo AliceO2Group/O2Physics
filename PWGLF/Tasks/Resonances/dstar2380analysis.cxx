@@ -32,7 +32,6 @@
 #include "Framework/HistogramSpec.h"
 #include "Framework/InitContext.h"
 #include "Framework/OutputObjHeader.h"
-#include "Framework/Service.h"
 #include "Framework/runDataProcessing.h"
 
 #include <Math/Vector4Dfwd.h>
