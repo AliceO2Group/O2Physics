@@ -444,7 +444,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(sameSign, (mch.sign() == mft.sign()) ? 1 : 0);
       CHECK_AND_FILL_FEATURE(deltaX, mchprop.getX() - mftprop.getX());
       CHECK_AND_FILL_FEATURE(deltaY, mchprop.getY() - mftprop.getY());
-      CHECK_AND_FILL_FEATURE(deltaPhi, std::remainder(mchprop.getPhi() - mftprop.getPhi(), o2::constants::math::TwoPI));
+      CHECK_AND_FILL_FEATURE(deltaPhi, o2::math_utils::toPMPiGend(mchprop.getPhi() - mftprop.getPhi()));
       CHECK_AND_FILL_FEATURE(deltaTgl, mchprop.getTgl() - mftprop.getTgl());
       CHECK_AND_FILL_FEATURE(deltaEta, mchprop.getEta() - mftprop.getEta());
       CHECK_AND_FILL_FEATURE(delta1Pt, mchprop.getInvQPt() - mftprop.getInvQPt());
@@ -456,7 +456,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(deltaPRel, getRelDifference(mftprop.getP(), mchprop.getP()));
       CHECK_AND_FILL_FEATURE(pullX, getPull(mftprop.getX(), mftprop.getCovariances()(0, 0), mchprop.getX(), mchprop.getCovariances()(0, 0)));
       CHECK_AND_FILL_FEATURE(pullY, getPull(mftprop.getY(), mftprop.getCovariances()(1, 1), mchprop.getY(), mchprop.getCovariances()(1, 1)));
-      CHECK_AND_FILL_FEATURE(pullPhi, getPull(0, mftprop.getCovariances()(2, 2), std::remainder(mchprop.getPhi() - mftprop.getPhi(), o2::constants::math::TwoPI), mchprop.getCovariances()(2, 2)));
+      CHECK_AND_FILL_FEATURE(pullPhi, getPull(0, mftprop.getCovariances()(2, 2), o2::math_utils::toPMPiGend(mchprop.getPhi() - mftprop.getPhi()), mchprop.getCovariances()(2, 2)));
       CHECK_AND_FILL_FEATURE(pullTgl, getPull(mftprop.getTgl(), mftprop.getCovariances()(3, 3), mchprop.getTgl(), mchprop.getCovariances()(3, 3)));
       /*dummy value*/ CHECK_AND_FILL_FEATURE(pullEta, 0);
       CHECK_AND_FILL_FEATURE(pullPt, getPullPt(mftprop, mchprop));
@@ -464,7 +464,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       // Track residuals (absolute values)
       CHECK_AND_FILL_FEATURE(absDeltaX, std::fabs(mchprop.getX() - mftprop.getX()));
       CHECK_AND_FILL_FEATURE(absDeltaY, std::fabs(mchprop.getY() - mftprop.getY()));
-      CHECK_AND_FILL_FEATURE(absDeltaPhi, std::fabs(std::remainder(mchprop.getPhi() - mftprop.getPhi(), o2::constants::math::TwoPI)));
+      CHECK_AND_FILL_FEATURE(absDeltaPhi, std::fabs(o2::math_utils::toPMPiGend(mchprop.getPhi() - mftprop.getPhi())));
       CHECK_AND_FILL_FEATURE(absDeltaTgl, std::fabs(mchprop.getTgl() - mftprop.getTgl()));
       CHECK_AND_FILL_FEATURE(absDeltaEta, std::fabs(mchprop.getEta() - mftprop.getEta()));
       CHECK_AND_FILL_FEATURE(absDeltaPt, std::fabs(mchprop.getPt() - mftprop.getPt()));
@@ -474,7 +474,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(absDeltaPtRel, std::fabs(getRelDifference(mftprop.getPt(), mchprop.getPt())));
       CHECK_AND_FILL_FEATURE(absPullX, std::fabs(getPull(mftprop.getX(), mftprop.getCovariances()(0, 0), mchprop.getX(), mchprop.getCovariances()(0, 0))));
       CHECK_AND_FILL_FEATURE(absPullY, std::fabs(getPull(mftprop.getY(), mftprop.getCovariances()(1, 1), mchprop.getY(), mchprop.getCovariances()(1, 1))));
-      CHECK_AND_FILL_FEATURE(absPullPhi, std::fabs(getPull(0, mftprop.getCovariances()(2, 2), std::remainder(mchprop.getPhi() - mftprop.getPhi(), o2::constants::math::TwoPI), mchprop.getCovariances()(2, 2))));
+      CHECK_AND_FILL_FEATURE(absPullPhi, std::fabs(getPull(0, mftprop.getCovariances()(2, 2), o2::math_utils::toPMPiGend(mchprop.getPhi() - mftprop.getPhi()), mchprop.getCovariances()(2, 2))));
       CHECK_AND_FILL_FEATURE(absPullTgl, std::fabs(getPull(mftprop.getTgl(), mftprop.getCovariances()(3, 3), mchprop.getTgl(), mchprop.getCovariances()(3, 3))));
       /*dummy value*/ CHECK_AND_FILL_FEATURE(absPullEta, 0);
       CHECK_AND_FILL_FEATURE(absPullPt, std::fabs(getPullPt(mftprop, mchprop)));
@@ -559,7 +559,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       // Track residuals
       CHECK_AND_FILL_FEATURE(deltaX2, mchprop2.getX() - mftprop2.getX());
       CHECK_AND_FILL_FEATURE(deltaY2, mchprop2.getY() - mftprop2.getY());
-      CHECK_AND_FILL_FEATURE(deltaPhi2, std::remainder(mchprop2.getPhi() - mftprop2.getPhi(), o2::constants::math::TwoPI));
+      CHECK_AND_FILL_FEATURE(deltaPhi2, o2::math_utils::toPMPiGend(mchprop2.getPhi() - mftprop2.getPhi()));
       CHECK_AND_FILL_FEATURE(deltaTgl2, mchprop2.getTgl() - mftprop2.getTgl());
       CHECK_AND_FILL_FEATURE(deltaEta2, mchprop2.getEta() - mftprop2.getEta());
       CHECK_AND_FILL_FEATURE(delta1Pt2, mchprop2.getInvQPt() - mftprop2.getInvQPt());
@@ -571,14 +571,14 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(deltaPRel2, getRelDifference(mftprop2.getP(), mchprop2.getP()));
       CHECK_AND_FILL_FEATURE(pullX2, getPull(mftprop2.getX(), mftprop2.getCovariances()(0, 0), mchprop2.getX(), mchprop2.getCovariances()(0, 0)));
       CHECK_AND_FILL_FEATURE(pullY2, getPull(mftprop2.getY(), mftprop2.getCovariances()(1, 1), mchprop2.getY(), mchprop2.getCovariances()(1, 1)));
-      CHECK_AND_FILL_FEATURE(pullPhi2, getPull(0, mftprop2.getCovariances()(2, 2), std::remainder(mchprop2.getPhi() - mftprop2.getPhi(), o2::constants::math::TwoPI), mchprop2.getCovariances()(2, 2)));
+      CHECK_AND_FILL_FEATURE(pullPhi2, getPull(0, mftprop2.getCovariances()(2, 2), o2::math_utils::toPMPiGend(mchprop2.getPhi() - mftprop2.getPhi()), mchprop2.getCovariances()(2, 2)));
       CHECK_AND_FILL_FEATURE(pullTgl2, getPull(mftprop2.getTgl(), mftprop2.getCovariances()(3, 3), mchprop2.getTgl(), mchprop2.getCovariances()(3, 3)));
       CHECK_AND_FILL_FEATURE(pullPt2, getPullPt(mftprop2, mchprop2));
       CHECK_AND_FILL_FEATURE(pullR2, getPullR(mftprop2, mchprop2));
       // Track residuals (absolute values)
       CHECK_AND_FILL_FEATURE(absDeltaX2, std::fabs(mchprop2.getX() - mftprop2.getX()));
       CHECK_AND_FILL_FEATURE(absDeltaY2, std::fabs(mchprop2.getY() - mftprop2.getY()));
-      CHECK_AND_FILL_FEATURE(absDeltaPhi2, std::fabs(std::remainder(mchprop2.getPhi() - mftprop2.getPhi(), o2::constants::math::TwoPI)));
+      CHECK_AND_FILL_FEATURE(absDeltaPhi2, std::fabs(o2::math_utils::toPMPiGend(mchprop2.getPhi() - mftprop2.getPhi())));
       CHECK_AND_FILL_FEATURE(absDeltaTgl2, std::fabs(mchprop2.getTgl() - mftprop2.getTgl()));
       CHECK_AND_FILL_FEATURE(absDeltaEta2, std::fabs(mchprop2.getEta() - mftprop2.getEta()));
       CHECK_AND_FILL_FEATURE(absDeltaPt2, std::fabs(mchprop2.getPt() - mftprop2.getPt()));
@@ -588,7 +588,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       CHECK_AND_FILL_FEATURE(absDeltaPtRel2, std::fabs(getRelDifference(mftprop2.getPt(), mchprop2.getPt())));
       CHECK_AND_FILL_FEATURE(absPullX2, std::fabs(getPull(mftprop2.getX(), mftprop2.getCovariances()(0, 0), mchprop2.getX(), mchprop2.getCovariances()(0, 0))));
       CHECK_AND_FILL_FEATURE(absPullY2, std::fabs(getPull(mftprop2.getY(), mftprop2.getCovariances()(1, 1), mchprop2.getY(), mchprop2.getCovariances()(1, 1))));
-      CHECK_AND_FILL_FEATURE(absPullPhi2, std::fabs(getPull(0, mftprop2.getCovariances()(2, 2), std::remainder(mchprop2.getPhi() - mftprop2.getPhi(), o2::constants::math::TwoPI), mchprop2.getCovariances()(2, 2))));
+      CHECK_AND_FILL_FEATURE(absPullPhi2, std::fabs(getPull(0, mftprop2.getCovariances()(2, 2), o2::math_utils::toPMPiGend(mchprop2.getPhi() - mftprop2.getPhi()), mchprop2.getCovariances()(2, 2))));
       CHECK_AND_FILL_FEATURE(absPullTgl2, std::fabs(getPull(mftprop2.getTgl(), mftprop2.getCovariances()(3, 3), mchprop2.getTgl(), mchprop2.getCovariances()(3, 3))));
       CHECK_AND_FILL_FEATURE(absPullPt2, std::fabs(getPullPt(mftprop2, mchprop2)));
       CHECK_AND_FILL_FEATURE(absPullR2, std::fabs(getPullR(mftprop2, mchprop2)));
@@ -596,7 +596,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
     return inputFeature;
   }
 
-  /// Method to get the input features vector needed for ML inference
+  /// Method to get the input features vector needed for ML inference when matching using only 1 plane
   /// \param track is the single track, \param collision is the collision
   /// \return inputFeatures vector
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename U>
@@ -604,6 +604,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
   {
     std::vector<float> inputFeatures;
     for (const auto& idx : MlResponse<TypeOutputScore>::mCachedIndices) {
+      // returnFeature expects 2 matching planes, so we pass the same mftprop and mchprop twice, since when matching with only 1 plane, the second plane is not used
       float inputFeature = returnFeature(idx, muon, mft, mch, mftprop, mchprop, mftprop, mchprop, collision);
       inputFeatures.emplace_back(inputFeature);
     }
@@ -870,7 +871,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       FILL_MAP_MFTMUON_MATCH(absDeltaPtRel2)};
   }
 
-  uint8_t mCachedIndexBinning; // index correspondance between configurable and available input features
+  uint8_t mCachedIndexBinning = 0; // index correspondance between configurable and available input features
 };
 
 } // namespace o2::analysis

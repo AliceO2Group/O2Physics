@@ -492,7 +492,7 @@ struct QaMatching {
     Configurable<float> cfgMlModelMatchingPlane2Z3{"cfgMlModelMatchingPlane2Z3", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
     Configurable<float> cfgMlModelMatchingPlane2Z4{"cfgMlModelMatchingPlane2Z4", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
     Configurable<float> cfgMlModelMatchingPlane2Z5{"cfgMlModelMatchingPlane2Z5", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
-    std::array<Configurable<float>*, MlModelsNum> matchingPlane2Zs{
+    std::array<Configurable<float>*, MlModelsNum> matchingPlanes2Z{
       &cfgMlModelMatchingPlane2Z1, &cfgMlModelMatchingPlane2Z2, &cfgMlModelMatchingPlane2Z3, &cfgMlModelMatchingPlane2Z4, &cfgMlModelMatchingPlane2Z5};
 
     Configurable<int> cfgMlMatchingExtrapMethod1{"cfgMlMatchingExtrapMethod1", 0, "Method for MCH track extrapolation to maching plane"};
@@ -510,7 +510,7 @@ struct QaMatching {
   std::map<std::string, o2::analysis::MlResponseMFTMuonMatch<float>> matchingMlResponses;
   std::map<std::string, std::string> matchingChi2Functions;
   std::map<std::string, double> matchingPlanesZ;
-  std::map<std::string, double> matchingPlane2Zs;
+  std::map<std::string, double> matchingPlanes2Z;
   std::map<std::string, double> matchingScoreCuts;
   std::map<std::string, int> matchingExtrapMethod;
 
@@ -1383,7 +1383,7 @@ struct QaMatching {
       auto modelName = configMlOptions.modelNames[modelId]->value;
       auto scoreMin = configMlOptions.matchingScoreCuts[modelId]->value;
       auto matchingPlaneZ = configMlOptions.matchingPlaneZs[modelId]->value;
-      auto matchingPlane2Z = configMlOptions.matchingPlane2Zs[modelId]->value;
+      auto matchingPlane2Z = configMlOptions.matchingPlanes2Z[modelId]->value;
       auto extrapMethod = configMlOptions.matchingExtrapMethods[modelId]->value;
 
       if (label == "" || modelPath == "" || inputFeatures.empty() || modelName == "")
@@ -1396,7 +1396,7 @@ struct QaMatching {
 
       matchingScoreCuts[label] = scoreMin;
       matchingPlanesZ[label] = matchingPlaneZ;
-      matchingPlane2Zs[label] = matchingPlane2Z;
+      matchingPlanes2Z[label] = matchingPlane2Z;
       matchingExtrapMethod[label] = extrapMethod;
 
       matchMethodLabels.push_back(label);
@@ -3419,7 +3419,7 @@ struct QaMatching {
         auto mftTrackProp2 = mftTrackProp;
         auto mchTrackProp2 = mchTrackProp;
         auto matchingPlaneZ = matchingPlanesZ[label];
-        auto matchingPlane2Z = matchingPlane2Zs[label];
+        auto matchingPlane2Z = matchingPlanes2Z[label];
 
         if (matchingPlaneZ < 0.) {
           mftTrackProp = propagateToZMft(mftTrackProp, matchingPlaneZ);
