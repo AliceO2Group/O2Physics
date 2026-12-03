@@ -126,7 +126,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   Configurable<float> etaCut{"etaCut", 0.8f, "eta cut"};
   Configurable<std::string> ptRange{"ptRange", "nominal", "pt window and binning of tracks and particles: nominal (0.15-10), lowPt (0.075-10, low field), highPt (0.15-50)"};
   Configurable<bool> fiducialMult{"fiducialMult", true, "count n_ch (measured and true, and so the event class fiducial) only in the fiducial window 0.15 < pt < 10, whatever ptRange"};
-  Configurable<int> multEstimator{"multEstimator", 0, "measured multiplicity: 0 = selected tracks (ITS-TPC), 1 = also ITS-only tracks that pass all other selections (spectra stay ITS-TPC)"};
+  bool countItsOnly{false}; // measured multiplicity also counts its-only tracks (run 3; spectra stay its-tpc), from systMode
   static constexpr float FiducialPtMin = 0.15f;
   static constexpr float FiducialPtMax = 10.f;
   float ptMin{FiducialPtMin}; // from ptRange
@@ -196,6 +196,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   static constexpr DcaPars DcaResRun3XY{.p0 = 0.0006405f, .p1 = 0.002207f, .p2 = 0.950f};
   static constexpr DcaPars DcaResRun3Z{.p0 = 0.0005770f, .p1 = 0.002423f, .p2 = 0.9414f};
   uint64_t evSelMask{0};
+  uint64_t evSelMaskDataOnly{0}; // bits required in data only (detector not simulated): run 3 pb-pb kIsBBZAC
   std::vector<int> evSelBitList; // configured bits in the given order (cut-flow)
   std::vector<int> trackCutBits; // single cuts of the track selection mask (track qa)
   uint32_t tpcCutMask{0};        // qa: tpc cuts of the selection mask (its-tpc matching)
@@ -224,10 +225,11 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     kSystDownTPCCrossedRows,         // 116
     kSystUpTPCCrossedRows,           // 117
     kSystDownPCC = 120,
-    kSystUpPCC,                 // 121
-    kSystDownVtxZ = 130,        // |z| < 7 cm (reco and true vertex)
-    kSystEvSelNoCollInRof,      // 131, + kNoCollInRofStandard (run 3 only)
-    kSystEvSelNoCollInTimeRange // 132, + kNoCollInTimeRangeStandard (run 3 only)
+    kSystUpPCC,                  // 121
+    kSystDownVtxZ = 130,         // |z| < 7 cm (reco and true vertex)
+    kSystEvSelNoCollInRof,       // 131, + kNoCollInRofStandard (run 3 only)
+    kSystEvSelNoCollInTimeRange, // 132, + kNoCollInTimeRangeStandard (run 3 only)
+    kSystMultItsTpc              // 133, measured multiplicity from its-tpc tracks only (run 3 only)
   };
   Configurable<uint32_t> systMode{"systMode", kSystNominal, "variation for systematic uncertainties"};
   float vtxZCut() const { return (systMode.value == kSystDownVtxZ) ? 7.f : maxVtxZ.value; } // applied |z| cut (reco and true vertex)
@@ -373,7 +375,7 @@ void ChargedParticles::init(InitContext& ic)
 
   // collision system: multiplicity axis ranges (measured, true) and default event selection
   // pp, p-pb: as in run 2; p-o, o-o, ne-ne: cover the 2025 data; pb-pb, xe-xe: extended to cover central pb-pb collisions at 5.36 tev
-  // event selection default: kNoSameBunchPileup for all systems (pb-pb under study)
+  // event selection default: kNoSameBunchPileup for all systems; run 3 pb-pb data in addition both zn (below)
   std::string evSelBitsDefault = "kNoSameBunchPileup";
   if (collisionSystem.value == "pp") {
     maxMultMeas = 100;
@@ -449,6 +451,16 @@ void ChargedParticles::init(InitContext& ic)
       LOGP(fatal, "unknown event selection bit '{}' in evSelBits", name);
     }
     evSelMask |= (1ULL << bit);
+    evSelBitList.push_back(bit);
+  }
+  // run 3 pb-pb: both zn in time, as zdctime in the run 2 physics selection (part of kINT7): removes electromagnetic
+  // and other non-hadronic events; data only, the mc has no zdc (efficiency taken as 1, as in run 2)
+  if (isRun3 && collisionSystem.value == "PbPb") {
+    const int bit = aod::evsel::kIsBBZAC;
+    if (((evSelMask >> bit) & 1ULL) != 0) {
+      LOGP(fatal, "evSelBits: {} is applied to pb-pb data by default (data only); in evSelBits it would reject every mc event", aod::evsel::selectionLabels[bit]);
+    }
+    evSelMaskDataOnly |= (1ULL << bit);
     evSelBitList.push_back(bit);
   }
   // event selection variations: one more bit on top of the configured ones
@@ -688,9 +700,6 @@ void ChargedParticles::init(InitContext& ic)
     if (ptRange.value != "nominal") {
       metaLabel += ", ptRange " + ptRange.value + ", fiducialMult " + (fiducialMult.value ? "true" : "false");
     }
-    if (multEstimator.value != 0) {
-      metaLabel += ", multEstimator " + std::to_string(multEstimator.value);
-    }
     if (doprocessMC || doprocessMCnoPCC) {
       metaLabel += ", " + eventClasses.value;
       forEachDir([&](auto dir) {
@@ -752,8 +761,8 @@ void ChargedParticles::init(InitContext& ic)
     if (!doprocessMC) {
       LOGP(fatal, "systMode {} (pcc variation) needs processMC (with pcc)", systMode.value);
     }
-  } else if (systMode != kSystNominal && systMode != kSystDownVtxZ && systMode != kSystEvSelNoCollInRof && systMode != kSystEvSelNoCollInTimeRange) {
-    LOGP(fatal, "undefined systMode {} (valid: 100-107, 111-117, 120-121, 130-132)", systMode.value);
+  } else if (systMode != kSystNominal && systMode != kSystDownVtxZ && systMode != kSystEvSelNoCollInRof && systMode != kSystEvSelNoCollInTimeRange && systMode != kSystMultItsTpc) {
+    LOGP(fatal, "undefined systMode {} (valid: 100-107, 111-117, 120-121, 130-133)", systMode.value);
   }
   isCutVar = (cutVarFlag != 0) || (systMode == kSystDownTPCFracSharedCls);
   trackSelMask &= (~cutVarFlag);
@@ -776,12 +785,11 @@ void ChargedParticles::init(InitContext& ic)
   dcaCutXY = {.p0 = nSigmaXY * resXY.p0, .p1 = nSigmaXY * resXY.p1, .p2 = resXY.p2};
   dcaCutZ = {.p0 = nSigmaZ * resZ.p0, .p1 = nSigmaZ * resZ.p1, .p2 = resZ.p2};
 
-  if (multEstimator.value != 0 && multEstimator.value != 1) {
-    LOGP(fatal, "invalid multEstimator {} (0 = selected tracks, 1 = also its-only tracks)", multEstimator.value);
+  // measured multiplicity: run 3 also its-only tracks (run 2: its-tpc only)
+  if (systMode == kSystMultItsTpc && !isRun3) {
+    LOGP(fatal, "systMode {} (its-tpc only multiplicity) exists only for run 3", systMode.value);
   }
-  if (multEstimator.value == 1 && !isRun3) {
-    LOGP(fatal, "multEstimator 1 (its-only tracks) is defined for run 3 only");
-  }
+  countItsOnly = isRun3 && systMode != kSystMultItsTpc;
   if (rateRun != nullptr) { // ctp scalers: run 3 only
     ccdb->setURL("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
@@ -1020,8 +1028,8 @@ void ChargedParticles::initEvent(const C& collision, const T& tracks)
   bool isValidParticle{false};
   for (const auto& track : tracks) {
     // same definition in data and mc: every selected track counts
-    // multEstimator 1: also its-only candidates
-    if ((initTrack(track) && isInMultWindow(track.pt())) || (multEstimator.value == 1 && isItsOnlyCandidate(track))) {
+    // run 3: also its-only candidates
+    if ((initTrack(track) && isInMultWindow(track.pt())) || (countItsOnly && isItsOnlyCandidate(track))) {
       vars.multMeas += getTrackRepetitions<IS_MC, P>(track, isValidParticle);
     }
   }
@@ -1030,7 +1038,8 @@ void ChargedParticles::initEvent(const C& collision, const T& tracks)
   vars.zVtx = collision.posZ();
   if (std::abs(collision.posZ()) < vtxZCut()) {
     if (isRun3) {
-      if (collision.sel8() && (collision.selection_raw() & evSelMask) == evSelMask) {
+      const uint64_t required = IS_MC ? evSelMask : (evSelMask | evSelMaskDataOnly);
+      if (collision.sel8() && (collision.selection_raw() & required) == required) {
         vars.isAcceptedEvent = true;
       }
     } else {
@@ -1261,7 +1270,8 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
   evSelRun->Fill(evSelRunLabel.c_str(), stage, 1.);
   bool passes = true;
   for (const auto& bit : evSelBitList) {
-    passes = passes && ((collision.selection_raw() >> bit) & 1ULL);
+    const bool isDataOnlyInMC = IS_MC && ((evSelMaskDataOnly >> bit) & 1ULL);
+    passes = passes && (isDataOnlyInMC || ((collision.selection_raw() >> bit) & 1ULL));
     ++stage;
     if (passes) {
       histos.fill(HIST("QA/events/eventSelection"), stage);
