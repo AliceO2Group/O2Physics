@@ -236,6 +236,7 @@ struct JetDerivedDataEmbeddingProducerTask {
 
   std::vector<uint16_t> bcSelMapping;
   std::vector<uint32_t> bcRctMapping;
+  std::vector<float> bcHadronicRateMapping;
 
   ctpRateFetcher rateFetcher;
   int runNumber;
@@ -359,6 +360,8 @@ struct JetDerivedDataEmbeddingProducerTask {
     bcSelMapping.resize(mcBCs.size(), ~uint16_t{0});
     bcRctMapping.clear();
     bcRctMapping.resize(mcBCs.size(), ~uint32_t{0});
+    bcHadronicRateMapping.clear();
+    bcHadronicRateMapping.resize(bcs.size(), -1.0);
     for (const auto& bc : bcs) {
       products.jBCsTable(bc.runNumber(), bc.globalBC(), bc.triggerMask(), bc.timestamp(), bc.alias_raw(), bc.selection_raw(), bc.rct_raw());
       products.jBCParentIndexTable(bc.globalIndex());
@@ -366,6 +369,7 @@ struct JetDerivedDataEmbeddingProducerTask {
         if (mcBC.globalBC() == bc.globalBC()) {
           bcSelMapping[mcBC.globalIndex()] = jetderiveddatautilities::setMCEventSelectionBit(bc); // note here we are setting the selection on the bc for the MC to the one in data. Is this correct?
           bcRctMapping[mcBC.globalIndex()] = bc.rct_raw();
+          bcHadronicRateMapping[mcBC.globalIndex()] = getHadronicRate(bc);
         }
       }
     }
@@ -378,9 +382,12 @@ struct JetDerivedDataEmbeddingProducerTask {
     bcSelMapping.resize(mcBCs.size(), ~uint16_t{0});
     bcRctMapping.clear();
     bcRctMapping.resize(mcBCs.size(), ~uint32_t{0});
+    bcHadronicRateMapping.clear();
+    bcHadronicRateMapping.resize(bcs.size(), -1.0);
     for (const auto& bc : bcs) {
       products.jBCsTable(bc.runNumber(), bc.globalBC(), bc.triggerMask(), bc.timestamp(), ~uint32_t{0}, ~uint64_t{0}, ~uint32_t{0});
       products.jBCParentIndexTable(bc.globalIndex());
+      bcHadronicRateMapping[bc.globalIndex()] = getHadronicRate(bc);
     }
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processBunchCrossingsWithoutSels, "produces derived bunch crossing table with bunch crossing selections", false);
@@ -524,16 +531,18 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcHadronicRate, mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisions, "produces derived MC collision table", true);
@@ -543,16 +552,18 @@ struct JetDerivedDataEmbeddingProducerTask {
 
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcHadronicRate, mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisionsWithoutCentralityAndMultiplicity, "produces derived MC collision table without centraility and multiplicity", false);
@@ -561,16 +572,18 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcHadronicRate, mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisionsWithoutXsection, "produces derived MC collision table without cross section information", false);
@@ -579,16 +592,18 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcHadronicRate, mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisionsWithoutCentralityAndMultiplicityAndXsection, "produces derived MC collision table without centrality, multiplicity and cross section information", false);
