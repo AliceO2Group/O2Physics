@@ -315,6 +315,11 @@ DECLARE_SOA_DYNAMIC_COLUMN(Sign, sign,
                            });
 } // namespace jtrack
 
+namespace jfwdtrack
+{
+DECLARE_SOA_INDEX_COLUMN(FwdTrack, track);
+}
+
 DECLARE_SOA_TABLE_STAGED(JTracks, "JTRACK",
                          o2::soa::Index<>,
                          jtrack::JCollisionId,
@@ -345,6 +350,19 @@ DECLARE_SOA_TABLE_STAGED(JTrackExtras, "JTRACKEXTRA",
 
 DECLARE_SOA_TABLE_STAGED(JTrackPIs, "JTRACKPI",
                          jtrack::TrackId);
+
+DECLARE_SOA_TABLE_STAGED(JFwdTracks, "JFWDTRACK",
+                         o2::soa::Index<>,
+                         jtrack::JCollisionId,
+                         jtrack::Pt,
+                         jtrack::Eta,
+                         jtrack::Phi);
+
+using JFwdTrack = JFwdTracks::iterator;
+using StoredJFwdTrack = StoredJFwdTracks::iterator;
+
+DECLARE_SOA_TABLE_STAGED(JFwdTrackPIs, "JFWDTRACKPI",
+                         jfwdtrack::FwdTrackId);
 
 namespace jemctrack
 {
@@ -446,8 +464,16 @@ namespace jmctracklb
 DECLARE_SOA_INDEX_COLUMN(JMcParticle, mcParticle);
 }
 
+namespace jmcfwdtracklb
+{
+DECLARE_SOA_INDEX_COLUMN(JMcParticle, mcParticle);
+}
+
 DECLARE_SOA_TABLE_STAGED(JMcTrackLbs, "JMCTRACKLB", //! Table joined to the track table containing the MC index
                          jmctracklb::JMcParticleId);
+
+DECLARE_SOA_TABLE_STAGED(JMcFwdTrackLbs, "JMCFWDTRACKLB", //! Table joined to the track table containing the MC index
+                         jmcfwdtracklb::JMcParticleId);
 
 namespace jcluster
 {
