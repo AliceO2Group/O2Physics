@@ -789,7 +789,6 @@ struct AnalysisTrackSelection {
         continue;
       }
 
-      ///
       auto track = tracks.rawIteratorAt(assoc.trackId());
       auto evFromTrack = events.rawIteratorAt(track.collisionId());
       if (!evFromTrack.isEventSelected_bit(0)) {
