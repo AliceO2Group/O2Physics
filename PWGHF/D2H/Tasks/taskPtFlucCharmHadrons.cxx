@@ -586,9 +586,9 @@ struct HfTaskPtFlucCharmHadrons {
   PROCESS_SWITCH(HfTaskPtFlucCharmHadrons, processDplusMl, "Process Dplus candidates with ML", true);
 
   // Single MC process: every selected reconstructed collision fills the Rec maps (matching Data process)
-  // If at least one reconstructed collision passes selection (SelectedReco), 
+  // If at least one reconstructed collision passes selection (SelectedReco),
   //      ==> Gen is filled once into MC/hEffGenPrim
-  // If no reconstructed collision passes selection (NoSelectedReco) but in the same centrality and z_gen window, 
+  // If no reconstructed collision passes selection (NoSelectedReco) but in the same centrality and z_gen window,
   //      ==> Gen is filled once into MC/hEffGenPrimNoSelRec
   void processMc(aod::McCollisions::iterator const& mcCollision,
                  soa::SmallGroups<McRecCollisions> const& collisions,
