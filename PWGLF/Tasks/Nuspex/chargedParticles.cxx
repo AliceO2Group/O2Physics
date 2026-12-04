@@ -176,7 +176,6 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   std::array<double, kNClasses + 1> primGenRunX{};  // qa: x of the run bin of qa/tracks/primGenRun per class, set once per mc collision
   std::array<double, kNClasses + 1> primRecoRunX{}; // qa: same for qa/tracks/primRecoRun, set once per reco collision
   Configurable<std::string> evSelBits{"evSelBits", "auto", "event selection bits on top of sel8 (names as in EventSelectionParams), comma separated; auto = default of the collision system (currently kNoSameBunchPileup for all)"};
-  static constexpr float MaxVtxZ = 10.f; // cm, max |z| of the reco and true vertex
   // own dca cuts |dca| < k * sigma(pt), sigma = p0 + p1 / pt^p2 (cm), k fixed for the analysis; run 3: measured
   // resolution; run 2 (converted data): the dca cuts of the central global track selection (dca_xy 0.0105 + 0.035 /
   // pt^1.1, dca_z 2 cm)
@@ -232,8 +231,8 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     kSystMultItsTpc              // 133, measured multiplicity from its-tpc tracks only (run 3 only)
   };
   Configurable<uint32_t> systMode{"systMode", kSystNominal, "variation for systematic uncertainties"};
-  float vtxZCut() const { return (systMode.value == kSystDownVtxZ) ? 7.f : MaxVtxZ; } // applied |z| cut (reco and true vertex)
-  uint16_t trackSelMask{TrackSelectionFlags::kGlobalTrackWoPtEta};                    // track selection bitmask (without cut that is being varied)
+  float vtxZCut() const { return (systMode.value == kSystDownVtxZ) ? 7.f : 10.f; } // cm, applied |z| cut (reco and true vertex): nominal 10, systMode 130: 7
+  uint16_t trackSelMask{TrackSelectionFlags::kGlobalTrackWoPtEta};                 // track selection bitmask (without cut that is being varied)
   uint16_t cutVarFlag{0};
   bool isCutVar{false}; // a single cut is varied (checked with trackSel)
   TrackSelection trackSel;
