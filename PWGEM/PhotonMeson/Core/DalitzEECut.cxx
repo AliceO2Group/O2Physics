@@ -152,6 +152,20 @@ void DalitzEECut::SetTPCNsigmaPiRange(float min, float max)
   mMaxTPCNsigmaPi = max;
   LOG(info) << "DalitzEE Cut, set TPC n sigma Pi range: " << mMinTPCNsigmaPi << " - " << mMaxTPCNsigmaPi;
 }
+void DalitzEECut::SetTPCNsigmaKaRange(float min, float max)
+{
+  mMinTPCNsigmaKa = min;
+  mMaxTPCNsigmaKa = max;
+  mApplyTPCNsigmaKaCut = true;
+  LOG(info) << "DalitzEE Cut, set TPC n sigma Ka range: " << mMinTPCNsigmaKa << " - " << mMaxTPCNsigmaKa;
+}
+void DalitzEECut::SetTPCNsigmaPrRange(float min, float max)
+{
+  mMinTPCNsigmaPr = min;
+  mMaxTPCNsigmaPr = max;
+  mApplyTPCNsigmaPrCut = true;
+  LOG(info) << "DalitzEE Cut, set TPC n sigma Pr range: " << mMinTPCNsigmaPr << " - " << mMaxTPCNsigmaPr;
+}
 
 void DalitzEECut::SetTOFNsigmaElRange(float min, float max)
 {
