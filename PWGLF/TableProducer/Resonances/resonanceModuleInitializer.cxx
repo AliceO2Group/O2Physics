@@ -21,6 +21,7 @@
 #include "PWGLF/Utils/collisionCuts.h"
 
 #include "Common/CCDB/RCTSelectionFlags.h"
+#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTOF.h"
@@ -45,6 +46,7 @@
 
 #include <TH1.h>
 #include <THnSparse.h>
+#include <TMCProcess.h>
 #include <TPDGCode.h>
 
 #include <algorithm>
@@ -666,6 +668,8 @@ struct ResonanceModuleInitializer {
    *
    * The source MC-particle global index is persisted as a scalar in
    * ResoMCParents_001; it is not a relation requiring McParticles at merge time.
+   * Resonance rapidity and energy are taken from the sum of the direct truth
+   * decay daughters when available; the other parent columns are unchanged.
    */
   template <typename SelectedMCParticlesType, typename MCParticlesType>
   void fillMCParents(int64_t reducedCollisionId,
@@ -673,18 +677,52 @@ struct ResonanceModuleInitializer {
                      MCParticlesType const& mcParticles)
   {
     for (auto const& mcPart : selectedParents) {
-      if (!GenCuts.cfgDoSignalLoss) {
-        const int absPdg = std::abs(mcPart.pdgCode());
-        if (absPdg == PdgProton || absPdg == PdgLambda0 || absPdg == PdgXiMinus || absPdg == PdgXi0 || absPdg == PdgOmegaMinus) {
-          continue;
-        }
+      const int absPdg = std::abs(mcPart.pdgCode());
+      const bool isSignalLossReference = absPdg == PdgProton || absPdg == PdgLambda0 ||
+                                         absPdg == PdgXiMinus || absPdg == PdgXi0 || absPdg == PdgOmegaMinus;
+      if (isSignalLossReference && !GenCuts.cfgDoSignalLoss) {
+        continue;
       }
 
       std::array<int, 2> daughterPDGs{-1, -1};
+      float rapidity = mcPart.y();
+      float energy = mcPart.e();
       if (mcPart.has_daughters()) {
-        const auto daughter1 = mcParticles.rawIteratorAt(mcPart.daughtersIds()[0] - mcParticles.offset());
-        const auto daughter2 = mcParticles.rawIteratorAt(mcPart.daughtersIds()[1] - mcParticles.offset());
-        daughterPDGs = {daughter1.pdgCode(), daughter2.pdgCode()};
+        const auto daughterIds = mcPart.daughtersIds();
+        const auto first = daughterIds.front() - mcParticles.offset();
+        const auto last = daughterIds.back() - mcParticles.offset();
+        daughterPDGs = {mcParticles.rawIteratorAt(first).pdgCode(), mcParticles.rawIteratorAt(last).pdgCode()};
+
+        if (!isSignalLossReference && first < last) {
+          std::array<double, 3> decayMomentum{};
+          double decayEnergy = 0.;
+          int nDirectDaughters = 0;
+          for (auto i = first; i <= last; ++i) {
+            const auto daughter = mcParticles.rawIteratorAt(i);
+            // The slice can span descendants or unrelated rows. Only sum
+            // direct decay daughters, not products of material interactions.
+            const auto motherIds = daughter.mothersIds();
+            if (daughter.globalIndex() == mcPart.globalIndex() ||
+                std::find(motherIds.begin(), motherIds.end(), mcPart.globalIndex()) == motherIds.end() ||
+                (!daughter.producedByGenerator() && daughter.getProcess() != TMCProcess::kPDecay)) {
+              continue;
+            }
+            decayMomentum[0] += daughter.px();
+            decayMomentum[1] += daughter.py();
+            decayMomentum[2] += daughter.pz();
+            decayEnergy += daughter.e();
+            ++nDirectDaughters;
+          }
+          const double massSquared = RecoDecay::m2(decayMomentum, decayEnergy);
+          if (nDirectDaughters >= 2 && std::isfinite(decayEnergy) &&
+              std::isfinite(massSquared) && massSquared >= 0. && decayEnergy > std::abs(decayMomentum[2])) {
+            const double decayRapidity = RecoDecay::y(decayMomentum, std::sqrt(massSquared));
+            if (std::isfinite(decayRapidity)) {
+              rapidity = static_cast<float>(decayRapidity);
+              energy = static_cast<float>(decayEnergy);
+            }
+          }
+        }
       }
       reso2mcparents(reducedCollisionId,
                      mcPart.globalIndex(),
@@ -697,8 +735,8 @@ struct ResonanceModuleInitializer {
                      mcPart.px(),
                      mcPart.py(),
                      mcPart.pz(),
-                     mcPart.y(),
-                     mcPart.e(),
+                     rapidity,
+                     energy,
                      mcPart.statusCode());
     }
   }
