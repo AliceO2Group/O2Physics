@@ -914,8 +914,8 @@ struct StronglyIntensiveCorrRun3 {
   // ITS_CLUSTER_TEST1_V1_END_METHODS
   // SIGMA_ZVERTEX_TEST2_V1_BEGIN_METHODS
   void fillTest2ZVertexMoments(float cent, float vertexZ, int subsampleIndex,
-                             std::array<double, NEtaGaps> const& nF,
-                             std::array<double, NEtaGaps> const& nB)
+                               std::array<double, NEtaGaps> const& nF,
+                               std::array<double, NEtaGaps> const& nB)
   {
     if (!cfgFillZVertexMoments.value || getCentClass(cent) < 0) {
       return;
@@ -989,9 +989,9 @@ struct StronglyIntensiveCorrRun3 {
 
   template <typename T>
   void countITSClusterScanTrack(T const& track,
-                               std::array<std::array<double, NEtaGaps>, 4>& nF,
-                               std::array<std::array<double, NEtaGaps>, 4>& nB,
-                               std::array<double, 4>& nTracks)
+                                std::array<std::array<double, NEtaGaps>, 4>& nF,
+                                std::array<std::array<double, NEtaGaps>, 4>& nB,
+                                std::array<double, 4>& nTracks)
   {
     if (!cfgFillITSClusterScan.value) {
       return;
@@ -1018,11 +1018,11 @@ struct StronglyIntensiveCorrRun3 {
   }
 
   void fillITSClusterScanMoments(float cent, int subsampleIndex,
-                                std::array<std::array<double, NEtaGaps>, 4> const& nF,
-                                std::array<std::array<double, NEtaGaps>, 4> const& nB,
-                                std::array<double, 4> const& nTracks,
-                                std::array<double, NEtaGaps> const& nominalNF,
-                                std::array<double, NEtaGaps> const& nominalNB)
+                                 std::array<std::array<double, NEtaGaps>, 4> const& nF,
+                                 std::array<std::array<double, NEtaGaps>, 4> const& nB,
+                                 std::array<double, 4> const& nTracks,
+                                 std::array<double, NEtaGaps> const& nominalNF,
+                                 std::array<double, NEtaGaps> const& nominalNB)
   {
     if (!cfgFillITSClusterScan.value) {
       return;
