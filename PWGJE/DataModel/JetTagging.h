@@ -193,14 +193,15 @@ DECLARE_SOA_COLUMN(TrackIndex, trackIndex, uint8_t); //! node index (0..255) in 
 
 namespace jetgnnlabel
 {
-DECLARE_SOA_COLUMN(Origin, origin, uint8_t);          //! trkOrigin from vertexClustering() (0: non-physical primary, 1: charm, 2: beauty, 3: primary vertex, 4: other secondary)
-DECLARE_SOA_COLUMN(VertexIndex, vertexIndex, int8_t); //! trkVtxIndex from vertexClustering() (-1: unassigned, 0: primary vertex, >0: secondary vertex, ranked by distance to PV)
+DECLARE_SOA_COLUMN(Origin, origin, uint8_t);           //! Spatial: 0 background, 1 charm, 2 beauty, 3 PV, 4 other secondary. Decay chains: 0 background, 1 light primary, 2 light secondary, 3 prompt charm, 4 charm from open beauty, 5 other open-beauty decay.
+DECLARE_SOA_COLUMN(VertexIndex, vertexIndex, int16_t); //! Spatial: -1 unassigned, 0 PV, positive secondary ranks. Decay chains: 0 unassigned, positive ranks by descending open-beauty hadron truth pT.
 // DECLARE_SOA_COLUMN(SameVertex, sameVertex, bool);      //! true if the (i,j) constituent-track pair of this edge share the same in-jet vertex cluster (same trkVtxIndex from vertexClustering())
 } // namespace jetgnnlabel
 
 namespace jetgnnscore
 {
-DECLARE_SOA_COLUMN(ScoreML, scoreML, float); //! GNN discriminant: one track-origin D_b per GnnTracks row
+DECLARE_SOA_COLUMN(TrackScoreML, trackScoreML, float);      //! GNN track-origin D_b per GnnTracks row.
+DECLARE_SOA_COLUMN(VertexIndexML, vertexIndexML, uint16_t); //! Predicted vertex index in the jet, with 0 for no assigned vertex.
 } // namespace jetgnnscore
 
 // GnnTracks has one row per evaluated (jet, track) pair. Its jet and track indices
@@ -266,15 +267,14 @@ DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetTrackOriginDef, "AOD", "CDJTOD", jetg
 DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetVertexIndexDef, "AOD", "CDJTVD", jetgnnlabel::VertexIndex);
 // DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetEdgeDef, "AOD", "CDJEDF", jetgnnlabel::SameVertex);
 
-// GNN track-origin outputs, data and MC detector level. Thin tables: write one
-// scalar score per GnnTracks row, in the same row order as the backbone table.
-DECLARE_SOA_TABLE(ChargedJetGnnTrackOriginTags, "AOD", "CJTRKT", jetgnnscore::ScoreML);
-DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetGnnTrackOriginTags, "AOD", "CDJTRKT", jetgnnscore::ScoreML);
+// GNN track outputs in the same row order as the GnnTracks backbone.
+DECLARE_SOA_TABLE(ChargedJetGnnTrackOriginTags, "AOD", "CJTRKT", jetgnnscore::TrackScoreML, jetgnnscore::VertexIndexML);
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetGnnTrackOriginTags, "AOD", "CDJTRKT", jetgnnscore::TrackScoreML, jetgnnscore::VertexIndexML);
 
 // GNN ScoreML outputs, edge level, data and MC detector level. Thin tables: join positionally with
 // ChargedJetGnnEdges / ChargedMCDetectorLevelJetGnnEdges.
-// DECLARE_SOA_TABLE(ChargedJetGnnEdgeTags, "AOD", "CJEDGT", jetgnnscore::ScoreML);
-// DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetGnnEdgeTags, "AOD", "CDJEDGT", jetgnnscore::ScoreML);
+// DECLARE_SOA_TABLE(ChargedJetGnnEdgeTags, "AOD", "CJEDGT", jettagging::ScoreML);
+// DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetGnnEdgeTags, "AOD", "CDJEDGT", jettagging::ScoreML);
 
 } // namespace o2::aod
 
