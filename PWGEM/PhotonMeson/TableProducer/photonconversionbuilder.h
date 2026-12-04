@@ -109,6 +109,7 @@ using o2::framework::kTH1D;
 using o2::framework::kTH1F;
 using o2::framework::kTH2F;
 using o2::framework::kTH3F;
+using o2::framework::kTHnF;
 using o2::framework::kTHnSparseF;
 using o2::framework::Preslice;
 using o2::framework::Produces;
@@ -341,6 +342,9 @@ struct PhotonConversionBuilder {
     Configurable<bool> cfgPairStepDetail{"cfgPairStepDetail", false, "MC: the pair steps for selected collisions versus conversion radius, ITS matching of the electrons, occupancy, centrality, q_out and k_T (MCDedup/Steps/hPairStep*, hPhotonStep)"};
     Configurable<float> cfgPairStepOccMax{"cfgPairStepOccMax", 12000.f, "MC pair steps: FT0C occupancy that separates the two occupancy classes"};
     Configurable<int> cfgPairStepMixDepth{"cfgPairStepMixDepth", 10, "MC pair steps: number of earlier collisions of the same z-vertex, centrality and occupancy class that a collision is mixed with"};
+    Configurable<float> cfgPairStepCentWidth{"cfgPairStepCentWidth", 0.f, "MC pair steps, mixing: width (%) of uniform centrality classes of the mixing pool. 0 = the four classes 0-10, 10-20, 20-40, 40-100 %"};
+    Configurable<bool> cfgPairStepMixConverted{"cfgPairStepMixConverted", false, "MC pair steps, mixing: pool all converted photons, not only the tracked ones, so that mixed pairs exist from step 0 (converted) on"};
+    Configurable<bool> cfgPairStepCutScan{"cfgPairStepCutScan", false, "MC pair steps: the leg selection cut by cut, same and mixed event (MCDedup/Steps/hPairCutScan, hPairCutScanME): pairs whose four electrons pass only cut k, or all cuts but k"};
     Configurable<int> dedupMaxGroupSize{"dedupMaxGroupSize", 12, "group matching (mode 2): conflict groups up to this size are solved exactly, larger ones greedily (capped at 16)"};
     Configurable<float> groupMatchingScoreThreshold{"groupMatchingScoreThreshold", -1.f, "dedup mode 2, choice of the best leg-disjoint subset of a conflict group. <= 0 (master): most photons first, then lowest summed score. > 0: largest sum of max(threshold - score, 1e-3) over the photons, so a photon with a score near or above the threshold adds almost nothing and two poor candidates cannot outweigh one good one (e.g. 0.4)"};
     Configurable<float> gapWeight{"gapWeight", 0.f, "dedup score: weight of the helix-circle gap of the legs (0 = off)"};
@@ -762,6 +766,11 @@ struct PhotonConversionBuilder {
           registry.add("MCDedup/Steps/hPairStepME", "mixed pairs of tracked primary photons, selected collisions, k_{T} > 0.2 GeV/c (MC)", kTHnSparseF, {axStep6, axQ30, axROut, axLegs, axOcc, axCent, axRel, axV0Legs});
           registry.add("MCDedup/Steps/hPairStepRRME", "mixed pairs, selected collisions, k_{T} > 0.2 GeV/c, occupancy below cfgPairStepOccMax, centrality 0-40 % (MC)", kTHnSparseF, {axStep6, axQ6, axRIn, axROut, axLegs});
           registry.add("MCDedup/Steps/hPairStepKinME", "mixed pairs, selected collisions (MC)", kTHnSparseF, {axStep6, axQ30, axQOut, axKt, axRGroup, axOcc, axCent});
+          if (dedup.cfgPairStepCutScan) {
+            const AxisSpec axCutSet{NLegCutSets, -0.5f, NLegCutSets - 0.5f, "leg cut set: 0 tracked, 1-10 only cut k, 11-20 all cuts but k, 21 all (= step 2), 22 tracked and SVertexer V0, 23 all and SVertexer V0 (= step 3); k = 1 p_{T}, 2 track type, 3 x, 4 TPC clusters, 5 TPC crossed rows, 6 TPC #chi^{2}, 7 TPC shared clusters, 8 TPC n#sigma_{e}, 9 ITS #chi^{2}, 10 ITS inner barrel"};
+            registry.add("MCDedup/Steps/hPairCutScan", "unrelated pairs of converted primary photons, selected collisions, k_{T} > 0.2 GeV/c, all four electrons pass the cut set (MC)", kTHnF, {axCutSet, axQ30, axRGroup, axOcc, axCent});
+            registry.add("MCDedup/Steps/hPairCutScanME", "mixed pairs, selected collisions, k_{T} > 0.2 GeV/c, all four electrons pass the cut set (MC)", kTHnF, {axCutSet, axQ30, axRGroup, axOcc, axCent});
+          }
           const AxisSpec axState{6, -0.5f, 5.5f, "0 not tracked, 1 tracked with an electron on an ITS-TPC track, 2 tracked on TPC-only tracks, 3 SVertexer V0, 4 builder candidate, 5 stored (furthest state reached)"};
           const AxisSpec axRPhoton{18, 0.f, 90.f, "true conversion radius (cm)"};
           const AxisSpec axPtLeg{{0., 0.05, 0.10, 0.15, 0.20, 0.30, 0.50, 1.0, 10.}, "smaller true p_{T} of the two electrons (GeV/c)"};
@@ -994,6 +1003,52 @@ struct PhotonConversionBuilder {
     }
 
     return true;
+  }
+
+  // MC pair steps, cut scan: the cuts of checkV0leg (and the p_T cut in front of it) one by one; bit k set = cut k passed.
+  // All NLegCuts bits set <=> track.pt() >= min_pt_trackiu && checkV0leg<true>(track) for a track with an MC label.
+  template <o2::soa::is_iterator TTrack>
+  uint16_t legCutBits(TTrack const& track)
+  {
+    using namespace o2::pwgem::photonmeson;
+    uint16_t bits = 0;
+    auto set = [&bits](const int k, const bool pass) { bits |= pass ? static_cast<uint16_t>(1u << k) : 0; };
+    const bool tpc = track.hasTPC(), its = track.hasITS();
+    set(0, !(track.pt() < trackcuts.min_pt_trackiu));
+    set(1, !(trackcuts.disableITSonlyTracks && isITSonlyTrack(track)) && !(trackcuts.disableTPConlyTracks && isTPConlyTrack(track)) && !(trackcuts.requireITShit && !its) && (its || tpc) && !(its && !tpc && (track.hasTRD() || track.hasTOF())));
+    set(2, !(track.x() > trackcuts.maxX));
+    set(3, !tpc || !(track.tpcNClsFound() < trackcuts.min_ncluster_tpc));
+    set(4, !tpc || !(track.tpcNClsCrossedRows() < trackcuts.mincrossedrows));
+    set(5, !tpc || !(track.tpcChi2NCl() > trackcuts.maxchi2tpc));
+    set(6, !tpc || !(track.tpcFractionSharedCls() > trackcuts.max_frac_shared_clusters_tpc));
+    set(7, !tpc || !(track.tpcNSigmaEl() < trackcuts.minTPCNsigmaEl || trackcuts.maxTPCNsigmaEl < track.tpcNSigmaEl()));
+    set(8, !its || !(track.itsChi2NCl() > trackcuts.maxchi2its));
+    bool outerBarrelOnly = true;
+    if (its && v0cuts.reject_v0_on_itsib) {
+      const auto hitsIb = std::count_if(its_ib_Requirement.second.begin(), its_ib_Requirement.second.end(), [&](auto&& requiredLayer) { return track.itsClusterMap() & (1 << requiredLayer); });
+      outerBarrelOnly = hitsIb <= its_ib_Requirement.first;
+    }
+    set(9, outerBarrelOnly);
+    return bits;
+  }
+
+  // cut sets 0-21 of hPairCutScan that a track with these cut bits passes
+  static uint32_t legCutSets(const uint16_t bits)
+  {
+    constexpr uint16_t AllCuts = (1u << NLegCuts) - 1;
+    uint32_t sets = 1u << CutSetTracked;
+    for (int k = 0; k < NLegCuts; ++k) {
+      if ((bits & (1u << k)) != 0) {
+        sets |= 1u << (1 + k); // only cut k
+      }
+      if ((bits | (1u << k)) == AllCuts) {
+        sets |= 1u << (1 + NLegCuts + k); // all cuts but k
+      }
+    }
+    if (bits == AllCuts) {
+      sets |= 1u << CutSetAll;
+    }
+    return sets;
   }
 
   float cospaXY_KF(const KFParticle& kfp, const KFParticle& PV)
@@ -4676,9 +4731,11 @@ struct PhotonConversionBuilder {
     uint8_t steps = 0;
     bool matched = false;  // an electron on an ITS-TPC track
     bool v0HasIts = false; // a leg of its V0 has ITS hits
+    uint32_t cutSets = 0;  // cut sets of hPairCutScan passed by both electrons
   };
   static constexpr int StepPoolZBins = 10, StepPoolCentBins = 4, StepPoolOccBins = 2;
-  std::array<std::deque<std::vector<StepPhoton>>, StepPoolZBins * StepPoolCentBins * StepPoolOccBins> mStepPool;
+  std::unordered_map<int, std::deque<std::vector<StepPhoton>>> mStepPool; // class (z vertex, centrality, occupancy) -> earlier collisions
+  static constexpr int NLegCuts = 10, CutSetTracked = 0, CutSetAll = 2 * NLegCuts + 1, CutSetTrackedSV = CutSetAll + 1, CutSetAllSV = CutSetAll + 2, NLegCutSets = CutSetAll + 3;
 
   template <o2::soa::is_table TCollisions, o2::soa::is_table TTracks, o2::soa::is_table TMCParticles>
   void fillPairStepDetail(TCollisions const& collisions, TTracks const& tracks, TMCParticles const& mcparticles, DedupDiag const& diag, std::map<int64_t, PhotonFate> const& fate)
@@ -4703,6 +4760,8 @@ struct PhotonConversionBuilder {
       bool posIts = false, eleIts = false; // an ITS-TPC track
       bool posSel = false, eleSel = false; // a track that passes the leg selection
       bool sv = false;                     // SVertexer V0 of the two legs reached the fit
+      uint32_t posSets = 0, eleSets = 0;   // cut sets of hPairCutScan passed by a track of the electron
+      uint32_t cutSets = 0;                // passed by both electrons
       int v0Its = -1;                      // legs with ITS hits of the V0 of this photon, -1 without V0
       uint8_t steps = 1u << kConverted;
       int nAnc = 0;
@@ -4805,6 +4864,9 @@ struct PhotonConversionBuilder {
       if (track.pt() >= trackcuts.min_pt_trackiu && checkV0leg<true>(track)) {
         (positive ? c->posSel : c->eleSel) = true;
       }
+      if (dedup.cfgPairStepCutScan) {
+        (positive ? c->posSets : c->eleSets) |= legCutSets(legCutBits(track));
+      }
     }
     for (const auto& [legs, trace] : diag.trueLegTrace) { // the SVertexer V0 reached the fit (accepted or rejected there)
       if (trace.svLine < 0) {
@@ -4847,6 +4909,10 @@ struct PhotonConversionBuilder {
           }
         }
         c.steps |= (tracked ? 1u << kTracked : 0u) | (selected ? 1u << kLegsSelected : 0u) | ((selected && c.sv) ? 1u << kSVertexer : 0u) | (candidate ? 1u << kCandidate : 0u) | (stored ? 1u << kStored : 0u);
+        c.cutSets = c.posSets & c.eleSets;
+        if (c.sv) {
+          c.cutSets |= (((c.cutSets >> CutSetTracked) & 1u) << CutSetTrackedSV) | (((c.cutSets >> CutSetAll) & 1u) << CutSetAllSV);
+        }
         int nNear = 0;
         if (itTracks != globalTracks.end()) {
           for (const auto& [eta, phi] : itTracks->second) {
@@ -4916,23 +4982,38 @@ struct PhotonConversionBuilder {
               registry.fill(HIST("MCDedup/Steps/hPairStepKin"), static_cast<float>(step), q, std::min(qOut, 0.499f), std::min(kt, 1.499f), rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
             }
           }
+          if (dedup.cfgPairStepCutScan && !related && kt > MinKt) {
+            const uint32_t sets = ga.cutSets & gb.cutSets;
+            for (int s = 0; s < NLegCutSets; ++s) {
+              if ((sets & (1u << s)) != 0) {
+                registry.fill(HIST("MCDedup/Steps/hPairCutScan"), static_cast<float>(s), q, rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
+              }
+            }
+          }
         }
       }
       // mixed pairs with the tracked photons of earlier collisions of the same class
       constexpr float ZHalfRange = 10.f, ZBinWidth = 2.f;
       constexpr std::array<float, StepPoolCentBins - 1> CentEdges{10.f, 20.f, 40.f};
       int centBin = 0;
-      for (const float edge : CentEdges) {
-        centBin += cent >= edge ? 1 : 0;
-      }
-      const int zBin = std::clamp(static_cast<int>((ev.posZ + ZHalfRange) / ZBinWidth), 0, StepPoolZBins - 1);
-      auto& pool = mStepPool[(zBin * StepPoolCentBins + centBin) * StepPoolOccBins + (occBin > 1.f ? 1 : 0)];
-      std::vector<StepPhoton> current;
-      for (const Conv* c : list) {
-        if ((c->steps & (1u << kTracked)) != 0) {
-          current.push_back(StepPhoton{c->px, c->py, c->pz, c->r, c->steps, c->posIts || c->eleIts, c->v0Its > 0});
+      int nCentBins = StepPoolCentBins;
+      if (dedup.cfgPairStepCentWidth > 0.f) { // uniform centrality classes instead of the four default ones
+        nCentBins = static_cast<int>(std::ceil(100.f / dedup.cfgPairStepCentWidth));
+        centBin = std::min(static_cast<int>(cent / dedup.cfgPairStepCentWidth), nCentBins - 1);
+      } else {
+        for (const float edge : CentEdges) {
+          centBin += cent >= edge ? 1 : 0;
         }
       }
+      const int zBin = std::clamp(static_cast<int>((ev.posZ + ZHalfRange) / ZBinWidth), 0, StepPoolZBins - 1);
+      auto& pool = mStepPool[(zBin * nCentBins + centBin) * StepPoolOccBins + (occBin > 1.f ? 1 : 0)];
+      std::vector<StepPhoton> current;
+      for (const Conv* c : list) {
+        if (dedup.cfgPairStepMixConverted || (c->steps & (1u << kTracked)) != 0) {
+          current.push_back(StepPhoton{c->px, c->py, c->pz, c->r, c->steps, c->posIts || c->eleIts, c->v0Its > 0, c->cutSets});
+        }
+      }
+      const int firstMixedStep = dedup.cfgPairStepMixConverted ? kConverted : kTracked; // the pool holds tracked photons only, unless cfgPairStepMixConverted
       for (const auto& other : pool) {
         for (const auto& ga : current) {
           for (const auto& gb : other) {
@@ -4946,18 +5027,27 @@ struct PhotonConversionBuilder {
             const float rIn = std::min(std::min(ga.r, gb.r), 89.9f), rOut = std::min(std::max(ga.r, gb.r), 89.9f);
             const auto legs = static_cast<float>(1 + (ga.matched ? 1 : 0) + (gb.matched ? 1 : 0));
             const uint8_t both = ga.steps & gb.steps;
-            for (int step = kTracked; step < kNSteps; ++step) {
+            for (int step = firstMixedStep; step < kNSteps; ++step) {
               if ((both & (1u << step)) == 0) {
                 continue;
               }
               const float v0Legs = step < kSVertexer ? 0.f : static_cast<float>(1 + (ga.v0HasIts ? 1 : 0) + (gb.v0HasIts ? 1 : 0));
+              const float stepLegs = step == kConverted ? 0.f : legs; // as in the same event
               if (kt > MinKt) {
-                registry.fill(HIST("MCDedup/Steps/hPairStepME"), static_cast<float>(step), q, rOut, legs, occBin, cent, 0.f, v0Legs);
+                registry.fill(HIST("MCDedup/Steps/hPairStepME"), static_cast<float>(step), q, rOut, stepLegs, occBin, cent, 0.f, v0Legs);
                 if (ev.occupancy < dedup.cfgPairStepOccMax && cent < CentMaxRR) {
-                  registry.fill(HIST("MCDedup/Steps/hPairStepRRME"), static_cast<float>(step), q, rIn, rOut, legs);
+                  registry.fill(HIST("MCDedup/Steps/hPairStepRRME"), static_cast<float>(step), q, rIn, rOut, stepLegs);
                 }
               }
               registry.fill(HIST("MCDedup/Steps/hPairStepKinME"), static_cast<float>(step), q, std::min(qOut, 0.499f), std::min(kt, 1.499f), rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
+            }
+            if (dedup.cfgPairStepCutScan && kt > MinKt) {
+              const uint32_t sets = ga.cutSets & gb.cutSets;
+              for (int s = 0; s < NLegCutSets; ++s) {
+                if ((sets & (1u << s)) != 0) {
+                  registry.fill(HIST("MCDedup/Steps/hPairCutScanME"), static_cast<float>(s), q, rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
+                }
+              }
             }
           }
         }
