@@ -603,7 +603,7 @@ class PairHistManager
     ROOT::Math::PtEtaPhiMVector truePairVector = mTrueParticle1 + mTrueParticle2;
     mTruePairPt = truePairVector.Pt();
     mTruePairEta = truePairVector.Eta();
-    mTruePairPhi = truePairVector.Phi();
+    mTruePairPhi = RecoDecay::constrainAngle(truePairVector.Phi());
     mTruePairRapidity = truePairVector.Rapidity();
   }
 
@@ -919,7 +919,7 @@ class PairHistManager
     ROOT::Math::PtEtaPhiMVector pairVector = mParticle1 + mParticle2;
     mPairPt = pairVector.Pt();
     mPairEta = pairVector.Eta();
-    mPairPhi = pairVector.Phi();
+    mPairPhi = RecoDecay::constrainAngle(pairVector.Phi());
     mPairRapidity = pairVector.Rapidity();
 
     if (mThreeDHistManager.plotBertschPratt()) {

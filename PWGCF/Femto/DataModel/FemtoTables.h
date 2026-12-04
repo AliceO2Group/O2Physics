@@ -1187,8 +1187,8 @@ DECLARE_SOA_INDEX_COLUMN_FULL(ChaDau, chaDau, int32_t, FTracks, "_ChaDau"); //!
 namespace lite
 {
 // Sigma (using a shared window covering both Sigma- 1.19745 and Sigma+ 1.18937) with roughly +-100 MeV
-constexpr float SigmaMassMin = 1.1f;
-constexpr float SigmaMassMax = 1.3f;
+constexpr float SigmaMassMin = 1.0f;
+constexpr float SigmaMassMax = 1.5f;
 constexpr float SigmaMassStep = (SigmaMassMax - SigmaMassMin) / 65536.f;
 
 inline uint16_t binSigmaMass(float mass) { return o2::analysis::femto::utils::binLinear<uint16_t>(mass, SigmaMassMin, SigmaMassMax, SigmaMassStep); }
