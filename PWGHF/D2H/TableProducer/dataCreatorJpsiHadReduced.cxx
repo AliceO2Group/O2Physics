@@ -634,22 +634,24 @@ struct HfDataCreatorJpsiHadReduced {
           }
           if (jpsiDauPdgs.size() - std::count(jpsiDauPdgs.begin(), jpsiDauPdgs.end(), kGamma) == nProngsJpsi) {
             flag = signB * o2::hf_decay::hf_cand_beauty::B0ToJpsiPiKToMuMuPiK;
-            indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, &sign, 1);
-            // we also test pi(K)-mu swapping
-            if (indexRec < 0) {
-              indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(particlesMc, std::array{vecDaughtersB[0], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, &sign, 1);
-              if (indexRec > -1) {
-                flagSwapped = true;
-              }
-            }
-            if (indexRec < 0) {
-              indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[1]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, &sign, 1);
-              if (indexRec > -1) {
-                flagSwapped = true;
-              }
-            }
-            if (indexRec > -1) {
+            const auto& kstarPart = particlesMc.rawIteratorAt(dauIndices[0]+1);
+            if (RecoDecay::isMatchedMCGen(particlesMc, kstarPart, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1) || RecoDecay::isMatchedMCGen(particlesMc, kstarPart, signB * Pdg::kK0Star892, std::array{signB * kKPlus, -1 * signB * kPiPlus, +kGamma}, false, nullptr, 1)) {
+              // we found the K* in the right decay channel, we check possible reflections
               channel = o2::hf_decay::hf_cand_beauty::B0ToJpsiKstar0;
+              indexRec = RecoDecay::getMatchedMCRec<false, false, true, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1);
+              // we also test pi(K)-mu swapping
+              if (indexRec < 0) {
+                indexRec = RecoDecay::getMatchedMCRec<false, false, true, true, true>(particlesMc, std::array{vecDaughtersB[0], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1);
+                if (indexRec > -1) {
+                  flagSwapped = true;
+                }
+              }
+              if (indexRec < 0) {
+                indexRec = RecoDecay::getMatchedMCRec<false, false, true, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[1]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1);
+                if (indexRec > -1) {
+                  flagSwapped = true;
+                }
+              }
             }
           }
         }
@@ -684,22 +686,24 @@ struct HfDataCreatorJpsiHadReduced {
               }
               if (jpsiDauPdgs.size() - std::count(jpsiDauPdgs.begin(), jpsiDauPdgs.end(), kGamma) == nProngsJpsi) {
                 flag = signB * o2::hf_decay::hf_cand_beauty::B0ToJpsiPiKToEEPiK;
-                indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, &sign, 1);
-                // we also test pi(K)-mu swapping
-                if (indexRec < 0) {
-                  indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(particlesMc, std::array{vecDaughtersB[0], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, &sign, 1);
-                  if (indexRec > -1) {
-                    flagSwapped = true;
-                  }
-                }
-                if (indexRec < 0) {
-                  indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[1]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, &sign, 1);
-                  if (indexRec > -1) {
-                    flagSwapped = true;
-                  }
-                }
-                if (indexRec > -1) {
+                const auto& kstarPart = particlesMc.rawIteratorAt(dauIndices[0]+1);
+                if (RecoDecay::isMatchedMCGen(particlesMc, kstarPart, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1) || RecoDecay::isMatchedMCGen(particlesMc, kstarPart, signB * Pdg::kK0Star892, std::array{signB * kKPlus, -1 * signB * kPiPlus, +kGamma}, false, nullptr, 1)) {
+                  // we found the K* in the right decay channel, we check possible reflections
                   channel = o2::hf_decay::hf_cand_beauty::B0ToJpsiKstar0;
+                  indexRec = RecoDecay::getMatchedMCRec<false, false, true, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1);
+                  // we also test pi(K)-e swapping
+                  if (indexRec < 0) {
+                    indexRec = RecoDecay::getMatchedMCRec<false, false, true, true, true>(particlesMc, std::array{vecDaughtersB[0], vecDaughtersB[3]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1);
+                    if (indexRec > -1) {
+                      flagSwapped = true;
+                    }
+                  }
+                  if (indexRec < 0) {
+                    indexRec = RecoDecay::getMatchedMCRec<false, false, true, true, true>(particlesMc, std::array{vecDaughtersB[2], vecDaughtersB[1]}, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1);
+                    if (indexRec > -1) {
+                      flagSwapped = true;
+                    }
+                  }
                 }
               }
             }
@@ -961,14 +965,14 @@ struct HfDataCreatorJpsiHadReduced {
             flag = sign * o2::hf_decay::hf_cand_beauty::B0ToJpsiPiKToMuMuPiK;
             // Check K*0 -> K+pi-
             const auto& kStarPart = particlesMc.rawIteratorAt(particle.daughtersIds().back());
-            if (RecoDecay::isMatchedMCGen(particlesMc, kStarPart, static_cast<int>(Pdg::kK0Star892), std::array{+kKPlus, -kPiPlus}, true) || RecoDecay::isMatchedMCGen(particlesMc, kStarPart, static_cast<int>(Pdg::kK0Star892), std::array{+kKPlus, -kPiPlus, +kGamma}, true)) {
+            if (RecoDecay::isMatchedMCGen(particlesMc, kStarPart, static_cast<int>(Pdg::kK0Star892), std::array{+kKPlus, -kPiPlus}, true) || RecoDecay::isMatchedMCGen(particlesMc, kStarPart, sign * static_cast<int>(Pdg::kK0Star892), std::array{sign * kKPlus, -1 * sign * kPiPlus, +kGamma}, false)) {
               channel = o2::hf_decay::hf_cand_beauty::B0ToJpsiKstar0;
             }
           }
         }
 
         // save information for B0 task
-        if (std::abs(flag) != o2::hf_decay::hf_cand_beauty::B0ToJpsiPiKToMuMuPiK) {
+        if (std::abs(flag) != o2::hf_decay::hf_cand_beauty::B0ToJpsiKstar0) {
           continue;
         }
 
