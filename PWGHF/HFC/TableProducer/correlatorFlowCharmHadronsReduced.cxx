@@ -37,7 +37,6 @@
 #include <Framework/runDataProcessing.h>
 
 #include <TF1.h>
-#include <TF1.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TH3.h>
@@ -707,7 +706,7 @@ struct HfCorrelatorFlowCharmHadronsReduced {
         LOGF(fatal, "DCAxy cut on associated tracks is enabled, but the pair does not have dcaXYAssoc() method.");
       }
     }
-    
+
     if (downSamplePairs < 1.) {
       float const pseudoRndm = ptTrig * 1000. - static_cast<int64_t>(ptTrig * 1000);
       float collCentMult = selCentrality ? collision.centrality() : collision.multiplicity();
