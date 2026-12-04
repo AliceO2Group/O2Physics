@@ -17,6 +17,7 @@
 #define PWGCF_FEMTO_CORE_CLOSETRIPLETREJECTION_H_
 
 #include "PWGCF/Femto/Core/closePairRejection.h"
+#include "PWGCF/Femto/Core/modes.h"
 
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -31,11 +32,12 @@ constexpr const char PrefixCtrTrackTrackV0[] = "CtrTrackTrackV0";
 constexpr const char PrefixCtrTrackTrackCascade[] = "CtrTrackTrackCascade";
 constexpr const char PrefixCtrMcParticleMcParticleMcParticle[] = "CtrMcParticleMcParticleMcParticle";
 
-using ConfCtrTrackTrackTrack = closepairrejection::ConfCpr<PrefixCtrTrackTrackTrack>;
-using ConfCtrTrackTrackV0 = closepairrejection::ConfCpr<PrefixCtrTrackTrackV0>;
-using ConfCtrTrackTrackCascade = closepairrejection::ConfCpr<PrefixCtrTrackTrackCascade>;
+// Q3 (not kstar) is the natural kinematic variable for triplets, so it is the default here
+using ConfCtrTrackTrackTrack = closepairrejection::ConfCpr<PrefixCtrTrackTrackTrack, true, modes::KinematicVariable::kQ3>;
+using ConfCtrTrackTrackV0 = closepairrejection::ConfCpr<PrefixCtrTrackTrackV0, true, modes::KinematicVariable::kQ3>;
+using ConfCtrTrackTrackCascade = closepairrejection::ConfCpr<PrefixCtrTrackTrackCascade, true, modes::KinematicVariable::kQ3>;
 // generated particles, no cut by default (close triplet rejection corrects a detector effect)
-using ConfCtrMcParticleMcParticleMcParticle = closepairrejection::ConfCpr<PrefixCtrMcParticleMcParticleMcParticle, false>;
+using ConfCtrMcParticleMcParticleMcParticle = closepairrejection::ConfCpr<PrefixCtrMcParticleMcParticleMcParticle, false, modes::KinematicVariable::kQ3>;
 
 // directory names
 constexpr char PrefixTrack1Track2Se[] = "CPR_Track1Track2/SE/";
@@ -81,10 +83,10 @@ class CloseTripletRejectionTrackTrackTrack
   CloseTripletRejectionTrackTrackTrack() = default;
   ~CloseTripletRejectionTrackTrackTrack() = default;
 
-  template <typename T>
+  template <typename T1>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<closepairrejection::CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
-            T const& confCpr,
+            T1 const& confCpr,
             int absChargeTrack1,
             int absChargeTrack2,
             int absChargeTrack3)
@@ -104,12 +106,13 @@ class CloseTripletRejectionTrackTrackTrack
   // checks all three constituent pairs of the triplet; fills the deta-dphi/kinematic
   // histograms of each pair internally and returns whether the triplet is rejected.
   // tripletHistManager must expose getKinematic() (same interface CloseTrackRejection expects).
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& trackTable, T5 const& tripletHistManager)
+  // no track table here -- none of the three track-track sub-checks need it.
+  template <typename T1, typename T2, typename T3, typename T4>
+  [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& tripletHistManager)
   {
-    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, trackTable, tripletHistManager);
-    bool isClose23 = mCtrTrack23.isClosePair(track2, track3, trackTable, tripletHistManager);
-    bool isClose13 = mCtrTrack13.isClosePair(track1, track3, trackTable, tripletHistManager);
+    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
+    bool isClose23 = mCtrTrack23.isClosePair(track2, track3, tripletHistManager);
+    bool isClose13 = mCtrTrack13.isClosePair(track1, track3, tripletHistManager);
     return isClose12 || isClose23 || isClose13;
   }
 
@@ -128,10 +131,10 @@ class CloseTripletRejectionTrackTrackV0
   CloseTripletRejectionTrackTrackV0() = default;
   ~CloseTripletRejectionTrackTrackV0() = default;
 
-  template <typename T>
+  template <typename T1>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<closepairrejection::CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
-            T const& confCpr,
+            T1 const& confCpr,
             int absChargeTrack1,
             int absChargeTrack2)
   {
@@ -149,10 +152,11 @@ class CloseTripletRejectionTrackTrackV0
 
   // checks track1-track2, track1-v0 and track2-v0; fills the deta-dphi/kinematic
   // histograms of each pair internally and returns whether the triplet is rejected.
+  // trackTable is only needed to resolve the V0 daughters, not for the track1-track2 check.
   template <typename T1, typename T2, typename T3, typename T4, typename T5>
   [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& v0, T4 const& trackTable, T5 const& tripletHistManager)
   {
-    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, trackTable, tripletHistManager);
+    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
     bool isClose1V0 = mCtrTrack1V0.isClosePair(track1, v0, trackTable, tripletHistManager);
     bool isClose2V0 = mCtrTrack2V0.isClosePair(track2, v0, trackTable, tripletHistManager);
     return isClose12 || isClose1V0 || isClose2V0;
@@ -200,10 +204,11 @@ class CloseTripletRejectionTrackTrackCascade
 
   // checks track1-track2, track1-cascade and track2-cascade; fills the deta-dphi/kinematic
   // histograms of each pair internally and returns whether the triplet is rejected.
+  // trackTable is only needed to resolve the cascade daughters, not for the track1-track2 check.
   template <typename T1, typename T2, typename T3, typename T4, typename T5>
   [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& cascade, T4 const& trackTable, T5 const& tripletHistManager)
   {
-    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, trackTable, tripletHistManager);
+    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
     bool isClose1Cascade = mCtrTrack1Cascade.isClosePair(track1, cascade, trackTable, tripletHistManager);
     bool isClose2Cascade = mCtrTrack2Cascade.isClosePair(track2, cascade, trackTable, tripletHistManager);
     return isClose12 || isClose1Cascade || isClose2Cascade;
@@ -225,10 +230,10 @@ class CloseTripletRejectionMcParticleMcParticleMcParticle
   CloseTripletRejectionMcParticleMcParticleMcParticle() = default;
   ~CloseTripletRejectionMcParticleMcParticleMcParticle() = default;
 
-  template <typename T>
+  template <typename T1>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<closepairrejection::CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
-            T const& confCpr)
+            T1 const& confCpr)
   {
     mCtr12.init(registry, specs, confCpr);
     mCtr23.init(registry, specs, confCpr);

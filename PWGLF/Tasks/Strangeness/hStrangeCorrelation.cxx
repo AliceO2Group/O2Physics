@@ -61,6 +61,7 @@
 #include <THn.h>
 #include <THnSparse.h>
 #include <TList.h>
+#include <TMCProcess.h>
 #include <TPDGCode.h>
 #include <TString.h>
 
@@ -114,7 +115,7 @@ struct HStrangeCorrelation {
   struct : ConfigurableGroup {
     std::string prefix = "masterConfigurations";
     Configurable<bool> doPPAnalysis{"doPPAnalysis", true, "if in pp, set to true"};
-    Configurable<int> collisionHasTriggOrAssoc{"collisionHasTriggOrAssoc", 0, "require the collisions containing (0:no requirement 1:trig 2:assoc 3:trig or assoc 4:trig and assoc"};
+    Configurable<bool> mixEventInBuffer{"mixEventInBuffer", false, "mix events in buffer"};
     Configurable<bool> doFullCorrelationStudy{"doFullCorrelationStudy", true, "if true, do full correlation study by creating all THnSparse histograms for the correlation function"};
     Configurable<bool> doCorrelationHadron{"doCorrelationHadron", false, "do Hadron correlation"};
     Configurable<bool> doCorrelationK0Short{"doCorrelationK0Short", true, "do K0Short correlation"};
@@ -149,12 +150,14 @@ struct HStrangeCorrelation {
     Configurable<bool> doLocalDensityStudy{"doLocalDensityStudy", false, "if true, create and fill the pt vs eta vs local density spectra of triggers and V0s"};
     Configurable<float> localDensityConeRadius{"localDensityConeRadius", 0.4, "radius of the cone in which the local density is counted"};
     Configurable<bool> doMultEstimatorResponse{"doMultEstimatorResponse", false, "processSameEventHV0s: fill MultEstimatorResponse, multNTracksPVeta1 vs FT0M percentile and amplitude, with the event selection of PairLossK0/EventRecoEfficiency (no INEL cuts)"};
+    Configurable<float> performPLambdacorrelation{"performPLambdacorrelation", 3, "do p-Lambda correlation study"};
+    Configurable<bool> mixingEventForClosureTest{"mixingEventForClosureTest", false, "if true, mix events for closure test"};
+    Configurable<bool> doAssocPhysicalPrimary{"doAssocPhysicalPrimary", false, "require physical primary for associated particles"};
+    Configurable<bool> doAssocPhysicalPrimaryInGen{"doAssocPhysicalPrimaryInGen", false, "require physical primary for associated particles in Generated Partilces"};
+    Configurable<bool> doLambdaPrimary{"doLambdaPrimary", false, "do primary selection for lambda"};
   } masterConfigurations;
 
   // master analysis switches
-  Configurable<bool> doAssocPhysicalPrimary{"doAssocPhysicalPrimary", false, "require physical primary for associated particles"};
-  Configurable<bool> doAssocPhysicalPrimaryInGen{"doAssocPhysicalPrimaryInGen", false, "require physical primary for associated particles in Generated Partilces"};
-  Configurable<bool> doLambdaPrimary{"doLambdaPrimary", false, "do primary selection for lambda"};
   Configurable<bool> doAutocorrelationRejection{"doAutocorrelationRejection", true, "reject pairs where trigger Id is the same as daughter particle Id"};
   Configurable<bool> doMixingQAandEventQA{"doMixingQAandEventQA", true, "if true, add EvnetQA and MixingQA hist to histos"};
   Configurable<bool> doITSClustersQA{"doITSClustersQA", true, "if true, add ITSCluster hist to histos"};
@@ -336,12 +339,35 @@ struct HStrangeCorrelation {
     //                       reconstruction efficiency, Nch^gen vs Nch^reco and
     //                       Nch^reco vs FT0M (percentile and amplitude) responses,
     //                       see runEventRecoEfficiencyStudy
+    //   doPVQualityStudy    PairLossK0/PVQuality: best-collision PV position and
+    //                       reco - MC residuals vs multNTracksPVeta1, and the
+    //                       MC-collision reconstruction and selection stages vs
+    //                       Nch^gen, split by the truth h-K0 content of the event,
+    //                       see runPVQualityStudy
     Configurable<bool> doStageDiagnostics{"doStageDiagnostics", true, "part 1: fill the PairLossK0 truth-pair reconstruction ladder and its diagnostics"};
     Configurable<bool> doRecComparison{"doRecComparison", false, "part 2: fill the PairLossK0/Comparison cumulative Rec/Truth/Gen/Final ladder (runs the exact reconstructed path internally)"};
+    Configurable<bool> recComparisonBestCollisionOnly{"recComparisonBestCollisionOnly", false, "part 2: run the Rec path of PairLossK0/Comparison only in the best reconstructed collision (most PV contributors) of each MC collision, the one the Gen, Truth and Final stages are selected on. Set false to run it in every reconstructed collision, as the data path does"};
     Configurable<bool> doGenLevelStudy{"doGenLevelStudy", false, "part 3: fill the PairLossK0/GenStudy generated-vs-reconstructed split, using generator-level event selection only"};
     Configurable<bool> doEventRecoEfficiencyStudy{"doEventRecoEfficiencyStudy", false, "fill PairLossK0/EventRecoEfficiency: Nch^gen (charged primaries, |eta| < 1) of all, reconstructed and selected MC collisions, Nch^gen vs multNTracksPVeta1 and multNTracksPVeta1 vs FT0M percentile and amplitude"};
+    Configurable<bool> nchGenResponseBestCollisionOnly{"nchGenResponseBestCollisionOnly", false, "fill PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1 with the best reconstructed collision (most PV contributors) of each MC collision only, instead of with every reconstructed collision; the multNTracksPVeta1 vs FT0M responses stay per reconstructed collision"};
+    Configurable<bool> doPVQualityStudy{"doPVQualityStudy", false, "fill PairLossK0/PVQuality: best-collision PV x, y and reco - MC residuals vs multNTracksPVeta1, and the MC-collision reconstruction and selection stages vs Nch^gen, split by the truth h-K0 content of the event"};
+    // Coarse on purpose: the PV histograms are dense THnF with a fine position axis
+    ConfigurableAxis axisPVQualityNTracks{"axisPVQualityNTracks", {VARIABLE_WIDTH, -0.5f, 0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f, 8.5f, 10.5f, 12.5f, 15.5f, 20.5f, 25.5f, 30.5f, 40.5f, 50.5f, 70.5f, 100.5f, 150.5f}, "multNTracksPVeta1 classes of PairLossK0/PVQuality"};
+    ConfigurableAxis axisPVPosition{"axisPVPosition", {400, -0.2f, 0.2f}, "reconstructed PV x and y (cm) of PairLossK0/PVQuality"};
+    ConfigurableAxis axisPVResidual{"axisPVResidual", {200, -0.1f, 0.1f}, "reconstructed minus generated PV x, y and z (cm) of PairLossK0/PVQuality"};
     Configurable<bool> applyINELSelectionAtGenLevel{"applyINELSelectionAtGenLevel", false, "part 2 (pp only): replace the reconstructed INEL cuts by Nch^gen >= 1 of the MC collision in the Rec, Gen, Truth and Final stages (selectINELgtN is ignored) and fill only PairLossK0/Comparison/NchGen (Rec and Gen vs Nch^gen, integrated over vertex z and multiplicity); requires doRecComparison and applyNewMCSelection"};
     ConfigurableAxis axisComparisonNchGen{"axisComparisonNchGen", {VARIABLE_WIDTH, 0.5f, 4.5f, 9.5f, 19.5f, 1000.5f}, "Nch^gen classes (charged primaries in |eta| < 1) of PairLossK0/Comparison/NchGen"};
+    // MC-only event quality cut on the Nch^gen vs multNTracksPVeta1 response
+    // (PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1): a reconstructed collision
+    // is kept only if |multNTracksPVeta1 - mu(Nch^gen)| <= nSigma * max(sigma(Nch^gen), sigmaMin),
+    // with mu a polynomial in Nch^gen and sigma a polynomial in sqrt(Nch^gen), e.g. fits of
+    // the mean and width of each Nch^gen column of that response. It uses the generated
+    // multiplicity, so it has no data counterpart
+    Configurable<bool> applyNchResponseBandCut{"applyNchResponseBandCut", false, "part 2 (MC only): keep only reconstructed collisions inside the mu +- nSigma*sigma band of the Nch^gen vs multNTracksPVeta1 response, in the Rec (every collision), Gen, Truth and Final (best collision) stages of PairLossK0/Comparison"};
+    Configurable<std::vector<double>> nchResponseBandMeanPars{"nchResponseBandMeanPars", {0.0, 0.9}, "mean multNTracksPVeta1 = p0 + p1*x + p2*x^2 + ..., x = Nch^gen"};
+    Configurable<std::vector<double>> nchResponseBandSigmaPars{"nchResponseBandSigmaPars", {0.0, 0.35}, "multNTracksPVeta1 width = p0 + p1*sqrt(x) + p2*x + p3*x^1.5 + ..., x = Nch^gen"};
+    Configurable<float> nchResponseBandNSigma{"nchResponseBandNSigma", 3.0f, "half-width of the band in units of sigma"};
+    Configurable<float> nchResponseBandSigmaMin{"nchResponseBandSigmaMin", 1.0f, "lower bound of sigma, which keeps the band open at low Nch^gen"};
     // Generated charged multiplicity of the MC collision, counted in |eta| < 0.8
     // by mCounter. Plain ConfigurableAxis: unlike the correlation axes it is NOT
     // trimmed by skipUnderOverflowInTHn, so what you configure is what you get.
@@ -382,54 +408,30 @@ struct HStrangeCorrelation {
     Configurable<float> triggerTracksDcaXYpTdep{"triggerTracksDcaXYpTdep", 0.013f, "must match dcaXYpTdep in hStrangeCorrelationFilter.cxx"};
   } pairLossK0Configurations;
 
-  struct ValidCollision {
-    struct ValidParticle {
-      float eta;
-      float phi;
-      float pt;
-      int region;
-      float efficiency;
-      float efficiencyError;
-      int type;
-    };
-    float pvz = 0.0f;
-    float mult = 0.0f;
-    std::vector<ValidParticle> trigParticles;
-    std::vector<ValidParticle> assocParticles;
-    void addValidParticle(float eta, float phi, float pt, int region, float efficiency, float efficiencyError, int type)
-    {
-      ValidParticle particle{.eta = eta, .phi = phi, .pt = pt, .region = region, .efficiency = efficiency, .efficiencyError = efficiencyError, .type = type};
-
-      if (type == -1) {
-        trigParticles.push_back(particle);
-      } else {
-        assocParticles.push_back(particle);
-      }
-    }
+  struct ValidTrigger {
+    float eta = 0;
+    float phi = 0;
+    float pt = 0;
+    float efficiency = 1;
+    float efficiencyError = 0;
   };
-
-  using ValidCollisions = std::vector<std::vector<ValidCollision>>;
+  using ValidCollisions = std::vector<std::vector<std::vector<ValidTrigger>>>;
+  ValidCollisions genLevelCollisions;
   ValidCollisions validCollisions;
-
   // objects to use for efficiency corrections
   TH2F* hEfficiencyTrigger = nullptr;
   TH3F* hEfficiencyTriggerMult = nullptr;
   THnT<float>* hEfficiencyTriggerMultVsPhi = nullptr;
   TH2F* hEfficiencyPion = nullptr;
   TH2F* hEfficiencyK0Short = nullptr;
-  THnT<float>* hEfficiencyK0ShortMultVsPhi = nullptr;
+  std::array<THnT<float>*, 3> hEfficiencyV0MultVsPhi{nullptr, nullptr, nullptr};
+  std::array<THnT<float>*, 4> hEfficiencyCascadeMultVsPhi{nullptr, nullptr, nullptr, nullptr};
   TH2F* hEfficiencyLambda = nullptr;
-  THnT<float>* hEfficiencyLambdaMultVsPhi = nullptr;
   TH2F* hEfficiencyAntiLambda = nullptr;
-  THnT<float>* hEfficiencyAntiLambdaMultVsPhi = nullptr;
   TH2F* hEfficiencyXiMinus = nullptr;
-  THnT<float>* hEfficiencyXiMinusMultVsPhi = nullptr;
   TH2F* hEfficiencyXiPlus = nullptr;
-  THnT<float>* hEfficiencyXiPlusMultVsPhi = nullptr;
   TH2F* hEfficiencyOmegaMinus = nullptr;
-  THnT<float>* hEfficiencyOmegaMinusMultVsPhi = nullptr;
   TH2F* hEfficiencyOmegaPlus = nullptr;
-  THnT<float>* hEfficiencyOmegaPlusMultVsPhi = nullptr;
   TH2F* hEfficiencyHadron = nullptr;
   TH3F* hEfficiencyHadronMult = nullptr;
   TH1F* hPurityHadron = nullptr;
@@ -585,7 +587,17 @@ struct HStrangeCorrelation {
     float signed1Pt = 0.0f;
     int64_t collisionId = -1;
   };
-
+  enum v0Type : int {
+    K0Short = 0,
+    Lambda,
+    AntiLambda,
+  };
+  enum CascadeType : int {
+    XiMinus = 0,
+    XiPlus,
+    OmegaMinus,
+    OmegaPlus,
+  };
   // First-failing-condition breakdown for the stage3->4 gate ("Trigger track, best collision"
   // -> "Trigger in TriggerTracks"). Order mirrors the order in which hStrangeCorrelationFilter.cxx
   // applies its conditions -- the declarative preFilterTracks DCAxy cut first, then the early
@@ -628,6 +640,73 @@ struct HStrangeCorrelation {
     "Not in table, no cut explains it",
     "In table, but replica would reject"};
 
+  // Breakdown of the Rec variant 0 -> 1 step of PairLossK0/Comparison ("+ truth-trigger
+  // match/acceptance"). Every Rec trigger is counted in the All bin and in exactly one
+  // other bin: Matched if it passes variant 1, otherwise the first condition it fails.
+  // The order follows the variant 1 lookup -- MC label, MC collision of the label, then
+  // the truth-trigger acceptance in the order pairLossTruthTriggerRejection checks it --
+  // so All = Matched + the sum of the rejection bins.
+  enum PairLossTriggerMatchQABin : int {
+    PairLossTriggerMatchAll = 0,
+    PairLossTriggerMatchMatched,
+    PairLossTriggerMatchNoMcLabel,
+    PairLossTriggerMatchOtherMcCollision,
+    PairLossTriggerMatchFailPdg,
+    PairLossTriggerMatchFailEta,
+    PairLossTriggerMatchFailPt,
+    PairLossTriggerMatchFailCharge,
+    PairLossTriggerMatchNBins
+  };
+
+  static constexpr std::array<std::string_view, PairLossTriggerMatchNBins> PairLossTriggerMatchQANames = {
+    "All Rec (variant 0)",
+    "Matched (variant 1)",
+    "No MC label",
+    "Label in another MC collision",
+    "Truth PDG not pi/K/p/e/mu",
+    "|eta truth| > etaSel",
+    "pT truth outside trigger axis",
+    "Truth charge"};
+
+  // Truth content of an MC collision for PairLossK0/PVQuality. Trigger and K0 follow
+  // the acceptance, primary and leading-trigger requirements of PairLossK0/Comparison/Truth,
+  // and a pair excludes a trigger that is one of the K0 daughters. An MC collision enters
+  // every class it belongs to, so the classes overlap and must not be summed:
+  // HasTrigger, HasPair and K0DaughterPVContributor are subsets of All, NearPair and
+  // AwayPair subsets of HasPair, and one MC collision can be both NearPair and AwayPair.
+  // K0DaughterPVContributor needs the best reconstructed collision, so it is empty at the
+  // first stage of hEventStage.
+  enum PairLossPVQualityClass : int {
+    PairLossPVQualityAll = 0,
+    PairLossPVQualityHasTrigger,
+    PairLossPVQualityHasPair,
+    PairLossPVQualityNearPair,
+    PairLossPVQualityAwayPair,
+    PairLossPVQualityK0DaughterPVContributor,
+    PairLossPVQualityNClasses
+  };
+
+  static constexpr std::array<std::string_view, PairLossPVQualityNClasses> PairLossPVQualityClassNames = {
+    "all",
+    "truth trigger",
+    "truth h-K^{0}_{S} pair",
+    "near-side pair (|#Delta#varphi| < #pi/3)",
+    "away-side pair (|#Delta#varphi - #pi| < #pi/3)",
+    "K^{0}_{S} daughter is a PV contributor"};
+
+  // MC-collision stages of PairLossK0/PVQuality/hEventStage, each a subset of the previous one
+  enum PairLossPVQualityStage : int {
+    PairLossPVQualityStageAll = 0,
+    PairLossPVQualityStageHasRecoColl,
+    PairLossPVQualityStageSelected,
+    PairLossPVQualityNStages
+  };
+
+  static constexpr std::array<std::string_view, PairLossPVQualityNStages> PairLossPVQualityStageNames = {
+    "MC collision",
+    "has reconstructed collision",
+    "best collision selected"};
+
   struct PairLossV0Info {
     int64_t globalIndex = -1;
     int64_t positiveTrackId = -1;
@@ -661,6 +740,7 @@ struct HStrangeCorrelation {
     int64_t globalIndex = -1;
     int64_t motherIndex = -1;
     bool reconstructed = false;
+    int origin = 0; // 0 = physical primary, 1 = secondary from material, 2 = secondary from weak decay
   };
 
   struct PairLossTruthK0Info {
@@ -724,6 +804,9 @@ struct HStrangeCorrelation {
     std::unordered_set<PairLossPairKey, PairLossPairKeyHash> finalTruthPairs;
     std::unordered_set<PairLossPairKey, PairLossPairKeyHash> countedPairs;
     std::unordered_set<int64_t> countedTriggers;
+    // PairLossTriggerMatchQABin of the MC particle behind every labelled trigger
+    // track, keyed by MC particle. Only particles of this MC collision are present.
+    std::unordered_map<int64_t, int> triggerTruthRejection;
 
     void clear()
     {
@@ -743,6 +826,7 @@ struct HStrangeCorrelation {
       finalTruthPairs.clear();
       countedPairs.clear();
       countedTriggers.clear();
+      triggerTruthRejection.clear();
     }
   };
   static thread_local PairLossComparisonContext pairLossComparison;
@@ -822,6 +906,48 @@ struct HStrangeCorrelation {
     return absPdg == PDG_t::kPiPlus || absPdg == PDG_t::kKPlus || absPdg == PDG_t::kProton || absPdg == PDG_t::kElectron || absPdg == PDG_t::kMuonMinus;
   }
 
+  // Truth-trigger acceptance of the PairLoss Rec comparison (comparisonTruthTriggers):
+  // species, |eta|, pT and charge, checked in this order. Returns
+  // PairLossTriggerMatchMatched if the generated particle passes all of them, otherwise
+  // the PairLossTriggerMatchQABin of the first one it fails. sign is set to the charge
+  // sign once species, |eta| and pT have passed, and to 0 before.
+  template <typename TMcParticle>
+  int pairLossTruthTriggerRejection(TMcParticle const& mcParticle, int& sign)
+  {
+    sign = 0;
+    if (!isPairLossTriggerPdg(mcParticle.pdgCode())) {
+      return PairLossTriggerMatchFailPdg;
+    }
+    if (std::abs(mcParticle.eta()) > etaSel) {
+      return PairLossTriggerMatchFailEta;
+    }
+    if (mcParticle.pt() < axisRanges[3][0] || mcParticle.pt() > axisRanges[3][1]) {
+      return PairLossTriggerMatchFailPt;
+    }
+    auto const* pdgParticle = pdgDB->GetParticle(mcParticle.pdgCode());
+    const double charge = pdgParticle != nullptr ? pdgParticle->Charge() : 0.0;
+    sign = charge > 0.0 ? 1 : (charge < 0.0 ? -1 : 0);
+    if (sign == 0 || (triggerParticleCharge > 0 && sign < 0) || (triggerParticleCharge < 0 && sign > 0)) {
+      return PairLossTriggerMatchFailCharge;
+    }
+    return PairLossTriggerMatchMatched;
+  }
+
+  // PairLossTriggerMatchQABin of a Rec trigger track while the PairLoss Rec comparison
+  // runs: the two lookups of Rec variant 1, resolved into the first one that fails
+  static int pairLossTriggerMatchBin(int64_t trackGlobalIndex)
+  {
+    const auto mcIt = pairLossComparison.trackToMc.find(trackGlobalIndex);
+    if (mcIt == pairLossComparison.trackToMc.end()) {
+      return PairLossTriggerMatchNoMcLabel;
+    }
+    const auto rejectionIt = pairLossComparison.triggerTruthRejection.find(mcIt->second);
+    if (rejectionIt == pairLossComparison.triggerTruthRejection.end()) {
+      return PairLossTriggerMatchOtherMcCollision;
+    }
+    return rejectionIt->second;
+  }
+
   template <typename TTrack>
   PairLossTrackInfo makePairLossTrackInfo(TTrack const& track) const
   {
@@ -831,7 +957,7 @@ struct HStrangeCorrelation {
       .eta = track.eta(),
       .phi = track.phi(),
       .sign = track.sign(),
-      .tpcCrossedRows = track.tpcNClsCrossedRows(),
+      .tpcCrossedRows = track.hasTPC() ? static_cast<int>(track.tpcNClsCrossedRows()) : 0, // 0 without TPC, so classifyTriggerTracksFailure rejects it as the filter does
       .tpcSharedClusters = track.tpcNClsShared(),
       .itsClusters = track.itsNCls(),
       .hasLayer0 = static_cast<bool>(TESTBIT(track.itsClusterMap(), 0)),
@@ -943,19 +1069,19 @@ struct HStrangeCorrelation {
     hEfficiencyTriggerMult = dynamic_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyTriggerMult"));
     hEfficiencyTriggerMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyTriggerMultVsPhi"));
     hEfficiencyK0Short = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyK0Short"));
-    hEfficiencyK0ShortMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyK0ShortMultVsPhi"));
+    hEfficiencyV0MultVsPhi[K0Short] = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyK0ShortMultVsPhi"));
     hEfficiencyLambda = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyLambda"));
-    hEfficiencyLambdaMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyLambdaMultVsPhi"));
+    hEfficiencyV0MultVsPhi[Lambda] = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyLambdaMultVsPhi"));
     hEfficiencyAntiLambda = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyAntiLambda"));
-    hEfficiencyAntiLambdaMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyAntiLambdaMultVsPhi"));
+    hEfficiencyV0MultVsPhi[AntiLambda] = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyAntiLambdaMultVsPhi"));
     hEfficiencyXiMinus = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyXiMinus"));
-    hEfficiencyXiMinusMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyXiMinusMultVsPhi"));
+    hEfficiencyCascadeMultVsPhi[XiMinus] = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyXiMinusMultVsPhi"));
     hEfficiencyXiPlus = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyXiPlus"));
-    hEfficiencyXiPlusMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyXiPlusMultVsPhi"));
+    hEfficiencyCascadeMultVsPhi[XiPlus] = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyXiPlusMultVsPhi"));
     hEfficiencyOmegaMinus = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyOmegaMinus"));
-    hEfficiencyOmegaMinusMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyOmegaMinusMultVsPhi"));
+    hEfficiencyCascadeMultVsPhi[OmegaMinus] = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyOmegaMinusMultVsPhi"));
     hEfficiencyOmegaPlus = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyOmegaPlus"));
-    hEfficiencyOmegaPlusMultVsPhi = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyOmegaPlusMultVsPhi"));
+    hEfficiencyCascadeMultVsPhi[OmegaPlus] = dynamic_cast<THnT<float>*>(listEfficiencies->FindObject("hEfficiencyOmegaPlusMultVsPhi"));
     hEfficiencyHadron = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyHadron"));
     hEfficiencyHadronMult = dynamic_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyHadronMult"));
     hEfficiencyPion = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyPion"));
@@ -1115,7 +1241,8 @@ struct HStrangeCorrelation {
   template <class TTrack>
   bool isValidTrigger(TTrack const& track, bool isLeading)
   {
-    if (track.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsTrigger) {
+    // hasTPC() is needed: since O2-7038 (Oct 2026) tracks without TPC report 256 crossed rows
+    if (!track.hasTPC() || track.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsTrigger) {
       return false; // crossed rows
     }
     if (!track.hasITS() && trackSelection.triggerRequireITS) {
@@ -1155,7 +1282,7 @@ struct HStrangeCorrelation {
   template <class TTrack>
   bool isValidAssocHadron(TTrack const& track)
   {
-    if (track.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
+    if (!track.hasTPC() || track.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
       return false; // crossed rows
     }
     if (!track.hasITS() && trackSelection.assocRequireITS) {
@@ -1307,22 +1434,8 @@ struct HStrangeCorrelation {
   {
     return {binFillThn[0], binFillThn[1], binFillThn[2], binFillThn[3], static_cast<double>(pairLossComparison.nChGen)};
   }
-  void fillCorrelationsV0(aod::TriggerTracks const& triggers, aod::AssocV0s const& assocs, bool mixing, bool mixingInBf, float pvx, float pvy, float pvz, float mult, double bField)
+  void fillCorrelationsV0(aod::TriggerTracks const& triggers, aod::AssocV0s const& assocs, bool mixing, float pvx, float pvy, float pvz, float mult, double bField)
   {
-    ValidCollision currentCollision;
-    int binMult = 0;
-    int nBinsMult = 0;
-    int nBinsVtxZ = 0;
-    int binVtxZ = 0;
-    currentCollision.pvz = pvz;
-    currentCollision.mult = mult;
-    if (mixingInBf) {
-      nBinsMult = histos.get<TH1>(HIST("axes/hMultAxis"))->GetNbinsX();
-      binMult = histos.get<TH1>(HIST("axes/hMultAxis"))->GetXaxis()->FindBin(mult) - 1;
-      nBinsVtxZ = histos.get<TH1>(HIST("axes/hVertexZAxis"))->GetNbinsX();
-      binVtxZ = histos.get<TH1>(HIST("axes/hVertexZAxis"))->GetXaxis()->FindBin(pvz) - 1;
-    }
-    bool firstLoop = false;
     for (auto const& triggerTrack : triggers) {
       if (masterConfigurations.doTriggPhysicalPrimary && !triggerTrack.mcPhysicalPrimary()) {
         continue;
@@ -1362,6 +1475,9 @@ struct HStrangeCorrelation {
           efficiencyTriggError = 0;
         }
       }
+      // PairLossTriggerMatchQABin of this trigger, set only while the PairLoss Rec
+      // comparison fills its variants, and reused for every pair of the trigger
+      int pairLossTriggerMatch = PairLossTriggerMatchAll;
       if (!mixing) {
 
         fillTriggerHistogram(histos.get<TH2>(HIST("sameEvent/TriggerParticlesV0")), trigg.pt(), mult, efficiencyTrigg, efficiencyTriggError, purityTrigg, purityTriggErr);
@@ -1380,6 +1496,9 @@ struct HStrangeCorrelation {
             histos.fill(HIST("PairLossK0/Comparison/TriggerVariants"), variant, fillPtTrigger, fillVtxZ, fillMult, weight);
           };
           fillTriggerVariant(0, trigg.pt(), pvz, mult, triggerWeight);
+          pairLossTriggerMatch = pairLossTriggerMatchBin(trigg.globalIndex());
+          histos.fill(HIST("PairLossK0/Comparison/TriggerMatchQA/hTrigger"), PairLossTriggerMatchAll, trigg.pt(), triggerWeight);
+          histos.fill(HIST("PairLossK0/Comparison/TriggerMatchQA/hTrigger"), pairLossTriggerMatch, trigg.pt(), triggerWeight);
           const auto triggerLadderMcIt = pairLossComparison.trackToMc.find(trigg.globalIndex());
           if (triggerLadderMcIt != pairLossComparison.trackToMc.end()) {
             const auto triggerLadderTruthIt = pairLossComparison.truthTriggers.find(triggerLadderMcIt->second);
@@ -1409,14 +1528,7 @@ struct HStrangeCorrelation {
       double triggSign = trigg.sign();
       std::array<double, 3> triggForDeltaPhiStar = {trigg.phi(), trigg.pt(), triggSign};
 
-      if (mixingInBf) {
-        currentCollision.addValidParticle(trigg.eta(), trigg.phi(), trigg.pt(), -1, efficiencyTrigg, efficiencyTriggError, -1);
-        if (firstLoop) {
-          continue;
-        }
-      }
       for (auto const& assocCandidate : assocs) {
-        firstLoop = true;
         auto assoc = assocCandidate.v0Core_as<V0DatasWithoutTrackX>();
 
         //---] syst cuts [---
@@ -1447,7 +1559,7 @@ struct HStrangeCorrelation {
         }
 
         //---] track quality check [---
-        if (postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
+        if (!postrack.hasTPC() || postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !negtrack.hasTPC() || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
           continue;
         }
         if (trackSelection.checksRequireTPCChi2 && (postrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || negtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated)) {
@@ -1478,20 +1590,14 @@ struct HStrangeCorrelation {
 
         std::array<TH2F*, AssocV0Types> hEfficiencyV0{nullptr, nullptr, nullptr};
         std::array<TH2F*, AssocV0Types> hEfficiencyUncertaintyV0{nullptr, nullptr, nullptr};
-        std::array<THnF*, AssocV0Types> hEfficiencyV0MultVsPhi{nullptr, nullptr, nullptr};
-        if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
-          hEfficiencyV0MultVsPhi[0] = hEfficiencyK0ShortMultVsPhi;
-          hEfficiencyV0MultVsPhi[1] = hEfficiencyLambdaMultVsPhi;
-          hEfficiencyV0MultVsPhi[2] = hEfficiencyAntiLambdaMultVsPhi;
-        } else {
-          hEfficiencyV0[0] = hEfficiencyK0Short;
-          hEfficiencyV0[1] = hEfficiencyLambda;
-          hEfficiencyV0[2] = hEfficiencyAntiLambda;
 
-          hEfficiencyUncertaintyV0[0] = hEfficiencyUncertaintyK0Short;
-          hEfficiencyUncertaintyV0[1] = hEfficiencyUncertaintyLambda;
-          hEfficiencyUncertaintyV0[2] = hEfficiencyUncertaintyAntiLambda;
-        }
+        hEfficiencyV0[0] = hEfficiencyK0Short;
+        hEfficiencyV0[1] = hEfficiencyLambda;
+        hEfficiencyV0[2] = hEfficiencyAntiLambda;
+
+        hEfficiencyUncertaintyV0[0] = hEfficiencyUncertaintyK0Short;
+        hEfficiencyUncertaintyV0[1] = hEfficiencyUncertaintyLambda;
+        hEfficiencyUncertaintyV0[2] = hEfficiencyUncertaintyAntiLambda;
 
         float etaWeight = 1;
         if (checks.doOnTheFlyFlattening) {
@@ -1525,6 +1631,12 @@ struct HStrangeCorrelation {
           float efficiency = 1.0f;
           float totalEffUncert = 0.0;
           float efficiencyError = 0.0f;
+          if (masterConfigurations.performPLambdacorrelation == 0 && ((Index == 1 && triggSign == 1) || (Index == 2 && triggSign == -1))) {
+            return;
+          }
+          if (masterConfigurations.performPLambdacorrelation == 1 && ((Index == 1 && triggSign == -1) || (Index == 2 && triggSign == 1))) {
+            return;
+          }
           if (efficiencyFlags.applyEfficiencyCorrection) {
             if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
               std::array<double, 4> bin = {ptassoc, assoc.eta(), assoc.phi(), mult};
@@ -1555,8 +1667,8 @@ struct HStrangeCorrelation {
             std::swap(binFillThnOppositeSignDaugher[2], binFillThnSameSignDaugher[2]);
           }
           std::array<double, 6> binFillThn = {deltaphi, deltaeta, ptassoc, pttrigger, pvz, mult};
-          if (TESTBIT(doCorrelation, Index) && (!efficiencyFlags.applyEfficiencyCorrection || efficiency != 0) && (masterConfigurations.doPPAnalysis || (TESTBIT(selMap, Index) && TESTBIT(selMap, Index + 3)))) {
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing &&
+          if (TESTBIT(doCorrelation, Index) && (!efficiencyFlags.applyEfficiencyCorrection || efficiency != 0) && (TESTBIT(selMap, Index) && (masterConfigurations.doPPAnalysis || TESTBIT(selMap, Index + 3)))) {
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && masterConfigurations.doMassSpectrumCheck &&
                 ((-massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) ||
                  (-massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) ||
                  (+massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma))) {
@@ -1570,7 +1682,7 @@ struct HStrangeCorrelation {
                 histos.fill(HIST("sameEvent/InvariantMass/") + HIST(V0names[Index]) + HIST("/hUnderlyingEvent"), ptassoc, pttrigger, getV0InvariantMass<Index>(assoc));
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
               fillCorrelationHistogram(histos.get<THn>(HIST("sameEvent/LeftBg/") + HIST(V0names[Index])), binFillThn, etaWeight, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
               if (pairLossComparison.active && Index == IndexK0) {
                 // Exact Rec left sideband, with the same reconstructed
@@ -1597,7 +1709,7 @@ struct HStrangeCorrelation {
                 }
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && ((-massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma))) {
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && ((-massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma))) {
               if (masterConfigurations.doCorrelationsHadronV0daughter) {
                 fillCorrelationHistogram(histos.get<THn>(HIST("sameEvent/Signal/") + HIST(V0names[Index]) + HIST("_hSameSign")), binFillThnSameSignDaugher, 1, 1, 1, 1, 1);
                 fillCorrelationHistogram(histos.get<THn>(HIST("sameEvent/Signal/") + HIST(V0names[Index]) + HIST("_hOppositeSign")), binFillThnOppositeSignDaugher, 1, 1, 1, 1, 1);
@@ -1634,6 +1746,8 @@ struct HStrangeCorrelation {
                 // 0: the exact Rec entry, including reconstructed coordinates
                 // and the ordinary Rec weight.
                 fillWeightedRecVariant(0, deltaphi, deltaeta, ptassoc, pttrigger, pvz, mult);
+                histos.fill(HIST("PairLossK0/Comparison/TriggerMatchQA/hPair"), PairLossTriggerMatchAll, deltaphi, deltaeta, ptassoc, pttrigger, pairWeight);
+                histos.fill(HIST("PairLossK0/Comparison/TriggerMatchQA/hPair"), pairLossTriggerMatch, deltaphi, deltaeta, ptassoc, pttrigger, pairWeight);
 
                 const auto triggerMcIdIt = pairLossComparison.trackToMc.find(trigg.globalIndex());
                 if (triggerMcIdIt != pairLossComparison.trackToMc.end()) {
@@ -1770,7 +1884,7 @@ struct HStrangeCorrelation {
                 }
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
               fillCorrelationHistogram(histos.get<THn>(HIST("sameEvent/RightBg/") + HIST(V0names[Index])), binFillThn, etaWeight, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
               if (pairLossComparison.active && Index == IndexK0) {
                 // Exact Rec right sideband, with the same reconstructed
@@ -1797,111 +1911,27 @@ struct HStrangeCorrelation {
                 }
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
-              if (mixingInBf) {
-                currentCollision.addValidParticle(assoc.eta(), assoc.phi(), assoc.pt(), 0, efficiency, efficiencyError, Index);
-              } else {
-                fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(V0names[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
-              }
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
+              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(V0names[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
-              if (mixingInBf) {
-                currentCollision.addValidParticle(assoc.eta(), assoc.phi(), assoc.pt(), 1, efficiency, efficiencyError, Index);
-              } else {
-                fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(V0names[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
-              }
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
+              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(V0names[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
               if (masterConfigurations.doCorrelationsHadronV0daughter) {
                 fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(V0names[Index]) + HIST("_hSameSign")), binFillThnSameSignDaugher, 1, 1, 1, 1, 1);
                 fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(V0names[Index]) + HIST("_hOppositeSign")), binFillThnOppositeSignDaugher, 1, 1, 1, 1, 1);
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
-              if (mixingInBf) {
-                currentCollision.addValidParticle(assoc.eta(), assoc.phi(), assoc.pt(), 2, efficiency, efficiencyError, Index);
-              } else {
-                fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(V0names[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
-              }
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
+              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(V0names[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
             }
           }
         });
       }
     }
-    if (!mixingInBf || binVtxZ < 0 || binVtxZ > nBinsVtxZ - 1 || binMult < 0 || binMult > nBinsMult - 1) {
-      return;
-    }
-    int binnumb = binMult * nBinsVtxZ + binVtxZ;
-    int hastirgorassoc = masterConfigurations.collisionHasTriggOrAssoc;
-    if ((hastirgorassoc == 1 && currentCollision.trigParticles.empty()) ||
-        (hastirgorassoc == 2 && currentCollision.assocParticles.empty()) ||
-        (hastirgorassoc == 3 && currentCollision.trigParticles.empty() && currentCollision.assocParticles.empty()) ||
-        (hastirgorassoc == 4 && (currentCollision.trigParticles.empty() || currentCollision.assocParticles.empty()))) {
-      return;
-    }
-    for (const auto& collision : validCollisions[binnumb]) {
-      BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
-      // When 'collisionHasTriggOrAssoc' = 0:
-      // binContent(hMECollisionBins) = Σ(Submitted jobs(done))[binContent(the same bin of hSECollisionBins) * masterConfigurations.mixingParameter - Σ(k=0 to min(masterConfigurations.mixingParameter,binContent)) k]
-      // When 'collisionHasTriggOrAssoc' = 3
-      // More collision loss at higher peripheral centrality (fewer target particles); higher bincontent of HIST("mixedEvent/Signal/") + HIST(Cascadenames[Index])
-      // due to avoiding vector occupancy by collisions with no trigger&associated particles
-      histos.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision.pvz, collision.mult}));
-      for (const auto& trigger : collision.trigParticles) {
-        for (const auto& assoc : currentCollision.assocParticles) {
-          float deltaeta = trigger.eta - assoc.eta;
-          float deltaphi = computeDeltaPhi(trigger.phi, assoc.phi);
-          float efficiencyTrigg = trigger.efficiency;
-          float efficiencyAssoc = assoc.efficiency;
-          float efficiencyTriggError = trigger.efficiencyError;
-          float efficiencyAssocError = assoc.efficiencyError;
-          float totalEffUncert = 0.0;
-          float ptassoc = assoc.pt;
-          float pttrigger = trigger.pt;
-          if (efficiencyFlags.applyEfficiencyPropagation) {
-            totalEffUncert = std::sqrt(std::pow(efficiencyTrigg * efficiencyAssocError, 2) + std::pow(efficiencyTriggError * efficiencyAssoc, 2));
-          }
-          if (masterConfigurations.doMirroringInDelataEta) {
-            deltaeta = std::abs(deltaeta);
-          }
-          std::array<double, 6> binFillThn = {deltaphi, deltaeta, ptassoc, pttrigger, pvz, mult};
-          static_for<0, 2>([&](auto i) {
-            constexpr int Index = i.value;
-            if (Index == assoc.type && assoc.region == 0) {
-              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(V0names[Index])), binFillThn, 1, efficiencyTrigg * efficiencyAssoc, totalEffUncert, 1., 0.);
-            }
-            if (Index == assoc.type && assoc.region == 1) {
-              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(V0names[Index])), binFillThn, 1, efficiencyTrigg * efficiencyAssoc, totalEffUncert, 1., 0.);
-            }
-            if (Index == assoc.type && assoc.region == 2) {
-              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(V0names[Index])), binFillThn, 1, efficiencyTrigg * efficiencyAssoc, totalEffUncert, 1., 0.);
-            }
-          });
-        }
-      }
-    }
-    if (validCollisions[binnumb].size() >= static_cast<size_t>(masterConfigurations.mixingParameter)) {
-      validCollisions[binnumb].erase(validCollisions[binnumb].begin());
-    }
-    if (!currentCollision.trigParticles.empty()) {
-      validCollisions[binnumb].push_back(currentCollision);
-    }
   }
 
-  void fillCorrelationsCascade(aod::TriggerTracks const& triggers, aod::AssocCascades const& assocs, bool mixing, bool mixingInBf, float pvx, float pvy, float pvz, float mult, double bField)
+  void fillCorrelationsCascade(aod::TriggerTracks const& triggers, aod::AssocCascades const& assocs, bool mixing, float pvx, float pvy, float pvz, float mult, double bField)
   {
-    ValidCollision currentCollision;
-    int nBinsMult = 0;
-    int binMult = 0;
-    int nBinsVtxZ = 0;
-    int binVtxZ = 0;
-    currentCollision.pvz = pvz;
-    currentCollision.mult = mult;
-    if (mixingInBf) {
-      nBinsMult = histos.get<TH1>(HIST("axes/hMultAxis"))->GetNbinsX();
-      binMult = histos.get<TH1>(HIST("axes/hMultAxis"))->GetXaxis()->FindBin(mult) - 1;
-      nBinsVtxZ = histos.get<TH1>(HIST("axes/hVertexZAxis"))->GetNbinsX();
-      binVtxZ = histos.get<TH1>(HIST("axes/hVertexZAxis"))->GetXaxis()->FindBin(pvz) - 1;
-    }
-    bool firstLoop = false;
     for (auto const& triggerTrack : triggers) {
       if (masterConfigurations.doTriggPhysicalPrimary && !triggerTrack.mcPhysicalPrimary()) {
         continue;
@@ -1961,14 +1991,7 @@ struct HStrangeCorrelation {
       double triggSign = trigg.sign();
       std::array<double, 3> triggForDeltaPhiStar = {trigg.phi(), trigg.pt(), triggSign};
 
-      if (mixingInBf) {
-        currentCollision.addValidParticle(trigg.eta(), trigg.phi(), trigg.pt(), -1, efficiencyTrigg, efficiencyTriggError, -1);
-        if (firstLoop) {
-          continue;
-        }
-      }
       for (auto const& assocCandidate : assocs) {
-        firstLoop = true;
         auto assoc = assocCandidate.cascData();
 
         //---] syst cuts [---
@@ -2019,7 +2042,7 @@ struct HStrangeCorrelation {
         }
         std::array<double, 3> assocForDeltaPhiStar = {phiProton, ptProton, signProton};
         //---] track quality check [---
-        if (postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || bachtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
+        if (!postrack.hasTPC() || postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !negtrack.hasTPC() || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !bachtrack.hasTPC() || bachtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
           continue;
         }
         if (trackSelection.checksRequireTPCChi2 && (postrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || negtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || bachtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated)) {
@@ -2049,18 +2072,10 @@ struct HStrangeCorrelation {
         }
 
         std::array<TH2F*, AssocCascadeTypes> hEfficiencyCascade{nullptr, nullptr, nullptr, nullptr};
-        std::array<THnF*, AssocCascadeTypes> hEfficiencyCascadeMultVsPhi{nullptr, nullptr, nullptr, nullptr};
-        if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
-          hEfficiencyCascadeMultVsPhi[0] = hEfficiencyXiMinusMultVsPhi;
-          hEfficiencyCascadeMultVsPhi[1] = hEfficiencyXiPlusMultVsPhi;
-          hEfficiencyCascadeMultVsPhi[2] = hEfficiencyOmegaMinusMultVsPhi;
-          hEfficiencyCascadeMultVsPhi[3] = hEfficiencyOmegaPlusMultVsPhi;
-        } else {
-          hEfficiencyCascade[0] = hEfficiencyXiMinus;
-          hEfficiencyCascade[1] = hEfficiencyXiPlus;
-          hEfficiencyCascade[2] = hEfficiencyOmegaMinus;
-          hEfficiencyCascade[3] = hEfficiencyOmegaPlus;
-        }
+        hEfficiencyCascade[0] = hEfficiencyXiMinus;
+        hEfficiencyCascade[1] = hEfficiencyXiPlus;
+        hEfficiencyCascade[2] = hEfficiencyOmegaMinus;
+        hEfficiencyCascade[3] = hEfficiencyOmegaPlus;
 
         std::array<TH2F*, AssocCascadeTypes> hEfficiencyUncertaintyCascade{nullptr, nullptr, nullptr, nullptr};
         hEfficiencyUncertaintyCascade[0] = hEfficiencyUncertaintyXiMinus;
@@ -2106,7 +2121,7 @@ struct HStrangeCorrelation {
 
           std::array<double, 6> binFillThn = {deltaphi, deltaeta, ptassoc, pttrigger, pvz, mult};
           if (TESTBIT(doCorrelation, Index + 3) && (!efficiencyFlags.applyEfficiencyCorrection || efficiency != 0) && (masterConfigurations.doPPAnalysis || (TESTBIT(cascselMap, Index) && TESTBIT(cascselMap, Index + 4) && TESTBIT(cascselMap, Index + 8) && TESTBIT(cascselMap, Index + 12)))) {
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
               fillCorrelationHistogram(histos.get<THn>(HIST("sameEvent/LeftBg/") + HIST(Cascadenames[Index])), binFillThn, etaWeight, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
               if (doDeltaPhiStarCheck) {
                 double deltaPhiStar = calculateAverageDeltaPhiStar(triggForDeltaPhiStar, assocForDeltaPhiStar, bField);
@@ -2117,7 +2132,7 @@ struct HStrangeCorrelation {
                 }
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && -massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && -massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
               fillCorrelationHistogram(histos.get<THn>(HIST("sameEvent/Signal/") + HIST(Cascadenames[Index])), binFillThn, etaWeight, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
               if (doDeltaPhiStarCheck) {
                 double deltaPhiStar = calculateAverageDeltaPhiStar(triggForDeltaPhiStar, assocForDeltaPhiStar, bField);
@@ -2128,7 +2143,7 @@ struct HStrangeCorrelation {
                 }
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && !mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
               fillCorrelationHistogram(histos.get<THn>(HIST("sameEvent/RightBg/") + HIST(Cascadenames[Index])), binFillThn, etaWeight, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
               if (doDeltaPhiStarCheck) {
                 double deltaPhiStar = calculateAverageDeltaPhiStar(triggForDeltaPhiStar, assocForDeltaPhiStar, bField);
@@ -2139,83 +2154,18 @@ struct HStrangeCorrelation {
                 }
               }
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
-              if (mixingInBf) {
-                currentCollision.addValidParticle(assoc.eta(), assoc.phi(), assoc.pt(), 0, efficiency, efficiencyError, Index);
-              } else {
-                fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
-              }
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
+              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
-              if (mixingInBf) {
-                currentCollision.addValidParticle(assoc.eta(), assoc.phi(), assoc.pt(), 1, efficiency, efficiencyError, Index);
-              } else {
-                fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
-              }
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && -massWindowConfigurations.maxPeakNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
+              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
             }
-            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
-              if (mixingInBf) {
-                currentCollision.addValidParticle(assoc.eta(), assoc.phi(), assoc.pt(), 2, efficiency, efficiencyError, Index);
-              } else {
-                fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
-              }
+            if (assocCandidate.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || assocCandidate.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || assocCandidate.mcPhysicalPrimary()) && mixing && +massWindowConfigurations.minBgNSigma < assocCandidate.invMassNSigma(Index) && assocCandidate.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
+              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
             }
           }
         });
       }
-    }
-    if (!mixingInBf || binVtxZ < 0 || binVtxZ > nBinsVtxZ - 1 || binMult < 0 || binMult > nBinsMult - 1) {
-      return;
-    }
-    int binnumb = binMult * nBinsVtxZ + binVtxZ;
-    int hastirgorassoc = masterConfigurations.collisionHasTriggOrAssoc;
-    if ((hastirgorassoc == 1 && currentCollision.trigParticles.empty()) ||
-        (hastirgorassoc == 2 && currentCollision.assocParticles.empty()) ||
-        (hastirgorassoc == 3 && currentCollision.trigParticles.empty() && currentCollision.assocParticles.empty()) ||
-        (hastirgorassoc == 4 && (currentCollision.trigParticles.empty() || currentCollision.assocParticles.empty()))) {
-      return;
-    }
-    for (const auto& collision : validCollisions[binnumb]) {
-      BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
-      histos.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision.pvz, collision.mult}));
-      for (const auto& trigger : collision.trigParticles) {
-        for (const auto& assoc : currentCollision.assocParticles) {
-          float deltaeta = trigger.eta - assoc.eta;
-          float deltaphi = computeDeltaPhi(trigger.phi, assoc.phi);
-          float efficiencyTrigg = trigger.efficiency;
-          float efficiencyAssoc = assoc.efficiency;
-          float efficiencyTriggError = trigger.efficiencyError;
-          float efficiencyAssocError = assoc.efficiencyError;
-          float totalEffUncert = 0.0;
-          float ptassoc = assoc.pt;
-          float pttrigger = trigger.pt;
-          if (efficiencyFlags.applyEfficiencyPropagation) {
-            totalEffUncert = std::sqrt(std::pow(efficiencyTrigg * efficiencyAssocError, 2) + std::pow(efficiencyTriggError * efficiencyAssoc, 2));
-          }
-          if (masterConfigurations.doMirroringInDelataEta) {
-            deltaeta = std::abs(deltaeta);
-          }
-          std::array<double, 6> binFillThn = {deltaphi, deltaeta, ptassoc, pttrigger, pvz, mult};
-          static_for<0, 3>([&](auto i) {
-            constexpr int Index = i.value;
-            if (Index == assoc.type && assoc.region == 0) {
-              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiencyTrigg * efficiencyAssoc, totalEffUncert, 1., 0.);
-            }
-            if (Index == assoc.type && assoc.region == 1) {
-              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiencyTrigg * efficiencyAssoc, totalEffUncert, 1., 0.);
-            }
-            if (Index == assoc.type && assoc.region == 2) {
-              fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(Cascadenames[Index])), binFillThn, 1, efficiencyTrigg * efficiencyAssoc, totalEffUncert, 1., 0.);
-            }
-          });
-        }
-      }
-    }
-    if (validCollisions[binnumb].size() >= static_cast<size_t>(masterConfigurations.mixingParameter)) {
-      validCollisions[binnumb].erase(validCollisions[binnumb].begin());
-    }
-    if (!currentCollision.trigParticles.empty()) {
-      validCollisions[binnumb].push_back(currentCollision);
     }
   }
   template <typename TTriggers, typename THadrons>
@@ -2300,7 +2250,7 @@ struct HStrangeCorrelation {
         if (trackSelection.checkForITSTPCMissmatchMC && bitcheck(assocTrack.mcMask(), 13)) {
           continue;
         }
-        if (doAssocPhysicalPrimary && !assocTrack.mcPhysicalPrimary()) {
+        if (masterConfigurations.doAssocPhysicalPrimary && !assocTrack.mcPhysicalPrimary()) {
           continue;
         }
         float deltaphi = computeDeltaPhi(trigg.phi(), assoc.phi());
@@ -2826,6 +2776,10 @@ struct HStrangeCorrelation {
       }
     }
 
+    if (pairLossK0Configurations.applyNchResponseBandCut && !doprocessPairLossK0MC) {
+      LOGF(fatal, "pairLossK0Configurations.applyNchResponseBandCut needs the generated multiplicity; enable processPairLossK0MC");
+    }
+
     if (doprocessPairLossK0MC && pairLossK0Configurations.doEventRecoEfficiencyStudy) {
       // Per MC collision with |vz_gen| <= zVertexCut, each histogram a subset of
       // the previous one: HasRecoColl/All is the MC-collision reconstruction
@@ -2837,10 +2791,67 @@ struct HStrangeCorrelation {
       histos.add("PairLossK0/EventRecoEfficiency/hNchGenEvSel", "best reconstructed collision passes the Rec event selection with reconstructed-level INEL cuts;#it{N}_{ch}^{gen} (|#eta| < 1);MC collisions", kTH1D, {axesConfigurations.axisNchGen});
       histos.add("PairLossK0/EventRecoEfficiency/hNchGenVsNRecoColl", "all MC collisions;#it{N}_{ch}^{gen} (|#eta| < 1);reconstructed collisions", kTH2D, {axesConfigurations.axisNchGen, axesConfigurations.axisNRecoCollisions});
       // Per reconstructed collision passing the Rec event selection without INEL
-      // cuts, no |vz_gen| cut: the same collisions the Rec path sees before its INEL cut
-      histos.add("PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1", "reconstructed collisions passing the Rec event selection without INEL cuts;#it{N}_{ch}^{gen} (|#eta| < 1);multNTracksPVeta1", kTH2D, {axesConfigurations.axisNchGen, axesConfigurations.axisNchGen});
+      // cuts, no |vz_gen| cut: the same collisions the Rec path sees before its INEL cut.
+      // With nchGenResponseBestCollisionOnly the Nch^gen response takes only the best
+      // collision, which drops the split and duplicate vertices of the MC collision
+      histos.add("PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1",
+                 pairLossK0Configurations.nchGenResponseBestCollisionOnly ? "best reconstructed collision passing the Rec event selection without INEL cuts;#it{N}_{ch}^{gen} (|#eta| < 1);multNTracksPVeta1"
+                                                                          : "reconstructed collisions passing the Rec event selection without INEL cuts;#it{N}_{ch}^{gen} (|#eta| < 1);multNTracksPVeta1",
+                 kTH2D, {axesConfigurations.axisNchGen, axesConfigurations.axisNchGen});
       histos.add("PairLossK0/EventRecoEfficiency/hNTracksPVeta1VsCentFT0M", "reconstructed collisions passing the Rec event selection without INEL cuts;multNTracksPVeta1;FT0M percentile", kTH2D, {axesConfigurations.axisNchGen, axesConfigurations.axisCentFT0M});
       histos.add("PairLossK0/EventRecoEfficiency/hNTracksPVeta1VsMultFT0M", "reconstructed collisions passing the Rec event selection without INEL cuts;multNTracksPVeta1;FT0M amplitude", kTH2D, {axesConfigurations.axisNchGen, axesConfigurations.axisMultFT0M});
+      if (pairLossK0Configurations.applyNchResponseBandCut) {
+        // Checks of applyNchResponseBandCut: the part of the Nch^gen response it keeps,
+        // and hNchGenEvSelNoInelInBand / hNchGenEvSelNoInel, its efficiency vs Nch^gen
+        histos.add("PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1InBand", "hNchGenVsNTracksPVeta1 inside the Nch^gen vs multNTracksPVeta1 band;#it{N}_{ch}^{gen} (|#eta| < 1);multNTracksPVeta1", kTH2D, {axesConfigurations.axisNchGen, axesConfigurations.axisNchGen});
+        histos.add("PairLossK0/EventRecoEfficiency/hNchGenEvSelNoInelInBand", "best reconstructed collision passes the Rec event selection without INEL cuts and lies inside the Nch^gen vs multNTracksPVeta1 band;#it{N}_{ch}^{gen} (|#eta| < 1);MC collisions", kTH1D, {axesConfigurations.axisNchGen});
+      }
+    }
+
+    if (doprocessPairLossK0MC && pairLossK0Configurations.doPVQualityStudy) {
+      // One entry per MC collision with |vz_gen| <= zVertexCut, in every truth-content
+      // class it belongs to (PairLossPVQualityClass): the classes overlap.
+      // hEventStage: stages nested as in PairLossK0/EventRecoEfficiency, so
+      // HasRecoColl/All and Selected/HasRecoColl per class give whether events with a
+      // trigger and a K0 lose their PV, or have it rejected, more often.
+      // hPos*: the data-like check -- the beam spot is common to all collisions, so a
+      // broadening or tail of the best-collision x and y towards low multNTracksPVeta1
+      // is a reconstruction effect. hRes*: the same with the generated vertex
+      // subtracted. Selection bin 0 holds every best collision, bin 1 only those passing
+      // the event selection of PairLossK0/Comparison, so bin 1 is a subset of bin 0.
+      const AxisSpec axisPVQualityClass{PairLossPVQualityNClasses, -0.5, static_cast<double>(PairLossPVQualityNClasses) - 0.5, "truth content of the MC collision"};
+      const AxisSpec axisPVQualityStage{PairLossPVQualityNStages, -0.5, static_cast<double>(PairLossPVQualityNStages) - 0.5, "MC-collision stage"};
+      const AxisSpec axisPVQualitySelection{2, -0.5, 1.5, "best collision"};
+      const AxisSpec axisPVQualityNchGen{axesConfigurations.axisNchGen, "#it{N}_{ch}^{gen} (|#eta| < 1)"};
+      const AxisSpec axisPVQualityNTracksPVeta1{pairLossK0Configurations.axisPVQualityNTracks, "multNTracksPVeta1"};
+      const AxisSpec axisPVQualityPosX{pairLossK0Configurations.axisPVPosition, "#it{x}_{PV}^{reco} (cm)"};
+      const AxisSpec axisPVQualityPosY{pairLossK0Configurations.axisPVPosition, "#it{y}_{PV}^{reco} (cm)"};
+      const AxisSpec axisPVQualityResX{pairLossK0Configurations.axisPVResidual, "#it{x}_{PV}^{reco} #minus #it{x}_{PV}^{gen} (cm)"};
+      const AxisSpec axisPVQualityResY{pairLossK0Configurations.axisPVResidual, "#it{y}_{PV}^{reco} #minus #it{y}_{PV}^{gen} (cm)"};
+      const AxisSpec axisPVQualityResZ{pairLossK0Configurations.axisPVResidual, "#it{z}_{PV}^{reco} #minus #it{z}_{PV}^{gen} (cm)"};
+      histos.add("PairLossK0/PVQuality/hEventStage", "MC collisions by truth content and stage", kTH3D, {axisPVQualityClass, axisPVQualityStage, axisPVQualityNchGen});
+      histos.add("PairLossK0/PVQuality/hPosX", "best-collision PV x", kTHnF, {axisPVQualityClass, axisPVQualitySelection, axisPVQualityNTracksPVeta1, axisPVQualityPosX});
+      histos.add("PairLossK0/PVQuality/hPosY", "best-collision PV y", kTHnF, {axisPVQualityClass, axisPVQualitySelection, axisPVQualityNTracksPVeta1, axisPVQualityPosY});
+      histos.add("PairLossK0/PVQuality/hResX", "best-collision PV x residual", kTHnF, {axisPVQualityClass, axisPVQualitySelection, axisPVQualityNTracksPVeta1, axisPVQualityResX});
+      histos.add("PairLossK0/PVQuality/hResY", "best-collision PV y residual", kTHnF, {axisPVQualityClass, axisPVQualitySelection, axisPVQualityNTracksPVeta1, axisPVQualityResY});
+      histos.add("PairLossK0/PVQuality/hResZ", "best-collision PV z residual", kTHnF, {axisPVQualityClass, axisPVQualitySelection, axisPVQualityNTracksPVeta1, axisPVQualityResZ});
+
+      auto eventStage = histos.get<TH3>(HIST("PairLossK0/PVQuality/hEventStage"));
+      for (int i = 0; i < PairLossPVQualityNClasses; ++i) {
+        eventStage->GetXaxis()->SetBinLabel(i + 1, PairLossPVQualityClassNames[i].data());
+      }
+      for (int i = 0; i < PairLossPVQualityNStages; ++i) {
+        eventStage->GetYaxis()->SetBinLabel(i + 1, PairLossPVQualityStageNames[i].data());
+      }
+      for (auto const& pvHistogram : {histos.get<THn>(HIST("PairLossK0/PVQuality/hPosX")), histos.get<THn>(HIST("PairLossK0/PVQuality/hPosY")),
+                                      histos.get<THn>(HIST("PairLossK0/PVQuality/hResX")), histos.get<THn>(HIST("PairLossK0/PVQuality/hResY")),
+                                      histos.get<THn>(HIST("PairLossK0/PVQuality/hResZ"))}) {
+        for (int i = 0; i < PairLossPVQualityNClasses; ++i) {
+          pvHistogram->GetAxis(0)->SetBinLabel(i + 1, PairLossPVQualityClassNames[i].data());
+        }
+        pvHistogram->GetAxis(1)->SetBinLabel(1, "all");
+        pvHistogram->GetAxis(1)->SetBinLabel(2, "event selection");
+      }
     }
 
     if (doprocessSameEventHV0s && masterConfigurations.doMultEstimatorResponse) {
@@ -2937,6 +2948,21 @@ struct HStrangeCorrelation {
         for (size_t i = 0; i < triggerVariantLabels.size(); ++i) {
           triggerVariants->GetAxis(0)->SetBinLabel(i + 1, triggerVariantLabels[i].data());
         }
+
+        // Where the Rec triggers lost at the variant 0 -> 1 step fail, per trigger and per
+        // pair, with the weights and reconstructed coordinates of the variants: the All and
+        // Matched bins of hTrigger integrate to TriggerVariants 0 and 1, those of hPair to
+        // RecVariants 0 and 1. hPair keeps the angular axes so that the shape of the lost
+        // pairs (correlated or flat) is visible.
+        const AxisSpec axisPairLossTriggerMatchQA{PairLossTriggerMatchNBins, -0.5, static_cast<double>(PairLossTriggerMatchNBins) - 0.5, "Rec variant 0 #rightarrow 1 trigger match"};
+        histos.add("PairLossK0/Comparison/TriggerMatchQA/hTrigger", "Rec triggers by first failing truth-trigger condition;Rec variant 0 #rightarrow 1 trigger match;#it{p}_{T}^{trigger, reco} (GeV/#it{c})", kTH2D, {axisPairLossTriggerMatchQA, axesConfigurations.axisPtQA});
+        histos.add("PairLossK0/Comparison/TriggerMatchQA/hPair", "Rec peak-window h-K0 pairs by first failing truth-trigger condition of their trigger", kTHnF, {axisPairLossTriggerMatchQA, axisDeltaPhiNDim, axisDeltaEtaNDim, axisPtAssocNDim, axisPtTriggerNDim});
+        auto triggerMatchQATrigger = histos.get<TH2>(HIST("PairLossK0/Comparison/TriggerMatchQA/hTrigger"));
+        auto triggerMatchQAPair = histos.get<THn>(HIST("PairLossK0/Comparison/TriggerMatchQA/hPair"));
+        for (int i = 0; i < PairLossTriggerMatchNBins; ++i) {
+          triggerMatchQATrigger->GetXaxis()->SetBinLabel(i + 1, PairLossTriggerMatchQANames[i].data());
+          triggerMatchQAPair->GetAxis(0)->SetBinLabel(i + 1, PairLossTriggerMatchQANames[i].data());
+        }
       }
     }
 
@@ -2966,6 +2992,15 @@ struct HStrangeCorrelation {
       // reconstructed, so Reconstructed + OnlyTriggerReconstructed + OnlyK0Reconstructed
       // + NotReconstructed equals Gen bin by bin.
       histos.add("PairLossK0/GenStudy/Gen/hCorrelation", "generated h-K0s pairs;#Delta#eta;#Delta#varphi;#it{p}_{T}^{trigger} (GeV/#it{c});#it{p}_{T}^{K^{0}_{S}} (GeV/#it{c});#it{N}_{ch}^{gen}", kTHnF, {axisDeltaEtaNDim, axisDeltaPhiNDim, axisPtTriggerNDim, axisPtAssocNDim, axisGenStudyNch});
+      // Origin of triggers and K0s (primaries and both kinds of secondaries) in three classes:
+      // All (inclusive), NearSide (has a K0s / trigger at |#Delta#varphi| < #pi/2) and AwaySide
+      // (has one in the other half of the 2#pi range). A particle can be in NearSide and AwaySide at once.
+      const AxisSpec axisOrigin{3, -0.5, 2.5, "origin: 0 primary, 1 material, 2 weak decay"};
+      const AxisSpec axisReco{2, -0.5, 1.5, "reconstructed"};
+      histos.add("PairLossK0/GenStudy/Origin/All/hTrigger", "triggers by origin;#it{p}_{T}^{trigger} (GeV/#it{c});origin;reconstructed", kTH3F, {axesConfigurations.axisPtQA, axisOrigin, axisReco});
+      histos.add("PairLossK0/GenStudy/Origin/All/hK0Short", "K0s by origin;#it{p}_{T}^{K^{0}_{S}} (GeV/#it{c});origin;reconstructed", kTH3F, {axesConfigurations.axisPtQA, axisOrigin, axisReco});
+      histos.addClone("PairLossK0/GenStudy/Origin/All/", "PairLossK0/GenStudy/Origin/NearSide/");
+      histos.addClone("PairLossK0/GenStudy/Origin/All/", "PairLossK0/GenStudy/Origin/AwaySide/");
       histos.addClone("PairLossK0/GenStudy/Gen/", "PairLossK0/GenStudy/Reconstructed/");
       histos.addClone("PairLossK0/GenStudy/Gen/", "PairLossK0/GenStudy/NotReconstructed/");
       // Only the correlation exists for the two mixed classes -- a single particle is
@@ -2989,10 +3024,18 @@ struct HStrangeCorrelation {
       genStudyEventCounter->GetYaxis()->SetTitle("MC collisions");
     }
 
-    if (doprocessMixedEventHV0sInBuffer || doprocessMixedEventHCascadesInBuffer) {
+    if ((doprocessSameEventHV0s || doprocessSameEventHCascades) && masterConfigurations.mixEventInBuffer) {
       validCollisions.resize(histos.get<TH1>(HIST("axes/hMultAxis"))->GetNbinsX() * histos.get<TH1>(HIST("axes/hVertexZAxis"))->GetNbinsX());
       for (size_t i = 0; i < validCollisions.size(); ++i) {
         validCollisions[i].reserve(masterConfigurations.mixingParameter);
+        validCollisions[i].emplace_back();
+      }
+    }
+    if (masterConfigurations.mixingEventForClosureTest) {
+      genLevelCollisions.resize(histos.get<TH1>(HIST("axes/hMultAxis"))->GetNbinsX() *
+                                histos.get<TH1>(HIST("axes/hVertexZAxis"))->GetNbinsX());
+      for (size_t i = 0; i < genLevelCollisions.size(); ++i) {
+        genLevelCollisions[i].reserve(masterConfigurations.mixingParameter);
       }
     }
     if (!masterConfigurations.doPPAnalysis) {
@@ -3139,10 +3182,10 @@ struct HStrangeCorrelation {
     }
     LOGF(info, "Init THnFs done");
     // mixed-event correlation functions
-    if ((doprocessMixedEventHV0sInBuffer || doprocessMixedEventHCascadesInBuffer || doprocessMixedEventHV0s || doprocessMixedEventHCascades || doprocessMixedEventHPions || doprocessMixedEventHHadrons) && masterConfigurations.doFullCorrelationStudy) {
+    if ((((doprocessSameEventHV0s || doprocessSameEventHCascades) && masterConfigurations.mixEventInBuffer) || doprocessMixedEventHV0s || doprocessMixedEventHCascades || doprocessMixedEventHPions || doprocessMixedEventHHadrons) && masterConfigurations.doFullCorrelationStudy) {
       histos.addClone("sameEvent/", "mixedEvent/");
     }
-    if (masterConfigurations.doFullCorrelationStudy && (doprocessSameEventHV0s || doprocessPairLossK0MC)) {
+    if (masterConfigurations.doFullCorrelationStudy && masterConfigurations.doMassSpectrumCheck && (doprocessSameEventHV0s || doprocessPairLossK0MC)) {
       if (TESTBIT(doCorrelation, 0)) {
         histos.add("sameEvent/InvariantMass/K0Short/hNearSide", "", kTH3F, {axesConfigurations.axisPtAssoc, axesConfigurations.axisPtTrigger, axesConfigurations.axisK0ShortMass});
         histos.add("sameEvent/InvariantMass/K0Short/hAwaySide", "", kTH3F, {axesConfigurations.axisPtAssoc, axesConfigurations.axisPtTrigger, axesConfigurations.axisK0ShortMass});
@@ -3284,6 +3327,9 @@ struct HStrangeCorrelation {
       for (int i = 0; i < AssocParticleTypes; i++) {
         if (TESTBIT(doCorrelation, i)) {
           histos.add(fmt::format("ClosureTest/sameEvent/{}", Particlenames[i]).c_str(), "", kTHnF, {axisDeltaPhiNDim, axisDeltaEtaNDim, axisPtAssocNDim, axisPtTriggerNDim, axisVtxZNDim, axisMultNDim});
+          if (masterConfigurations.mixingEventForClosureTest) {
+            histos.add(fmt::format("ClosureTest/mixedEvent/{}", Particlenames[i]).c_str(), "", kTHnF, {axisDeltaPhiNDim, axisDeltaEtaNDim, axisPtAssocNDim, axisPtTriggerNDim, axisVtxZNDim, axisMultNDim});
+          }
           if (masterConfigurations.doClosureTestTriggerWithRecoTrackMatch) {
             histos.add(fmt::format("ClosureTest/TriggerWithRecoTrackMatch/sameEvent/{}", Particlenames[i]).c_str(), "truth pairs whose trigger has at least one reconstructed track with a matching MC label", kTHnF, {axisDeltaPhiNDim, axisDeltaEtaNDim, axisPtAssocNDim, axisPtTriggerNDim, axisVtxZNDim, axisMultNDim});
           }
@@ -3323,7 +3369,7 @@ struct HStrangeCorrelation {
     }
     if (doprocessPrediction) {
       mCounter.mPdgDatabase = pdgDB.service;
-      mCounter.mSelectPrimaries = doAssocPhysicalPrimary.value;
+      mCounter.mSelectPrimaries = masterConfigurations.doAssocPhysicalPrimary.value;
       histos.add("Prediction/hEventSelection", "hEventSelection", kTH1F, {{3, 0, 3}});
       std::array<TString, 3> eventSelLabel = {"Read", "INELgt0", "|Z|<10"};
       for (int i = 1; i <= histos.get<TH1>(HIST("Prediction/hEventSelection"))->GetNbinsX(); i++) {
@@ -3438,6 +3484,29 @@ struct HStrangeCorrelation {
     return nChGen > 0;
   }
 
+  // MC-only event quality cut of the PairLoss Comparison stages (applyNchResponseBandCut):
+  // multNTracksPVeta1 inside mu(Nch^gen) +- nSigma * max(sigma(Nch^gen), sigmaMin), with mu
+  // a polynomial in Nch^gen and sigma one in sqrt(Nch^gen). Evaluated here rather than
+  // through TF1 members: the task struct is at the StructToTuple member limit
+  bool isInNchResponseBand(int nChGen, int nTracksPVeta1)
+  {
+    const double sqrtNchGen = std::sqrt(static_cast<double>(std::max(nChGen, 0)));
+    double mean = 0.0;
+    double power = 1.0;
+    for (const double par : pairLossK0Configurations.nchResponseBandMeanPars.value) {
+      mean += par * power;
+      power *= nChGen;
+    }
+    double sigma = 0.0;
+    power = 1.0;
+    for (const double par : pairLossK0Configurations.nchResponseBandSigmaPars.value) {
+      sigma += par * power;
+      power *= sqrtNchGen;
+    }
+    sigma = std::max(sigma, static_cast<double>(pairLossK0Configurations.nchResponseBandSigmaMin));
+    return std::abs(nTracksPVeta1 - mean) <= pairLossK0Configurations.nchResponseBandNSigma * sigma;
+  }
+
   // this function allows for all event selections to be done in a modular way
   // applyInelSelection = false skips only the reconstructed INEL>0 / INEL>N cuts
   template <typename TCollision>
@@ -3467,6 +3536,14 @@ struct HStrangeCorrelation {
     if (!collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV) && masterConfigurations.requireGoodZvtxFT0vsPV) {
       // removes collisions with large differences between z of PV by tracks and z of PV from FT0 A-C time difference
       // use this cut at low multiplicities with caution
+      return false;
+    }
+    // same occupancy / time frame / ITS ROF border selections as in Pb-Pb
+    auto occupancy = collision.trackOccupancyInTimeRange();
+    if (occupancy < cfgCutOccupancyLow || occupancy > cfgCutOccupancyHigh) {
+      return false;
+    }
+    if (!collision.selection_bit(o2::aod::evsel::kNoTimeFrameBorder) || !collision.selection_bit(o2::aod::evsel::kNoITSROFrameBorder)) {
       return false;
     }
     if (!collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup) && masterConfigurations.rejectSameBunchPileup) {
@@ -3749,7 +3826,7 @@ struct HStrangeCorrelation {
       float weight = efficiencyFlags.applyEfficiencyCorrection ? purity / efficiency : 1.0f;
       histos.fill(HIST("hAssocHadronsAllSelectedEtaVsPt"), assoc.pt(), assoc.eta(), collision.centFT0M(), weight);
       histos.fill(HIST("hAssocPtResolution"), assoc.pt(), assocTrack.mcOriginalPt());
-      if (doAssocPhysicalPrimary && !assocTrack.mcPhysicalPrimary()) {
+      if (masterConfigurations.doAssocPhysicalPrimary && !assocTrack.mcPhysicalPrimary()) {
         continue;
       }
       histos.fill(HIST("hAssocPrimaryEtaVsPt"), assoc.pt(), assoc.eta(), collision.centFT0M());
@@ -3766,17 +3843,13 @@ struct HStrangeCorrelation {
   void runSameEventHV0sCore(aod::AssocV0s const& associatedV0s, aod::TriggerTracks const& triggerTracks, TracksComplete const& tracks,
                             float pvx, float pvy, float pvz, float cent, float multNTracksPVeta1, double bField)
   {
-    std::variant<BinningTypePP, BinningTypePbPb> colBinning =
-      masterConfigurations.doPPAnalysis
-        ? std::variant<BinningTypePP, BinningTypePbPb>{
-            BinningTypePP{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}}}
-        : std::variant<BinningTypePP, BinningTypePbPb>{BinningTypePbPb{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}}};
-
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    int binnumb = colBinning.getBin({pvz, cent});
+    if (masterConfigurations.mixEventInBuffer && !validCollisions[binnumb].back().empty()) {
+      validCollisions[binnumb].emplace_back();
+    }
     if (!doprocessSameEventHCascades && doMixingQAandEventQA) {
-      std::visit([&](auto const& binning) {
-        histos.fill(HIST("MixingQA/hSECollisionBins"), binning.getBin({pvz, cent}));
-      },
-                 colBinning);
+      histos.fill(HIST("MixingQA/hSECollisionBins"), binnumb);
       histos.fill(HIST("EventQA/hMult"), cent);
       histos.fill(HIST("EventQA/hPvz"), pvz);
       histos.fill(HIST("EventQA/hMultFT0vsTPC"), cent, multNTracksPVeta1);
@@ -3784,16 +3857,15 @@ struct HStrangeCorrelation {
 
     // Do basic QA
     std::array<TH2F*, AssocV0Types> hEfficiencyV0{nullptr, nullptr, nullptr};
-    std::array<THnF*, AssocV0Types> hEfficiencyV0MultVsPhi{nullptr, nullptr, nullptr};
-    if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
-      hEfficiencyV0MultVsPhi[0] = hEfficiencyK0ShortMultVsPhi;
-      hEfficiencyV0MultVsPhi[1] = hEfficiencyLambdaMultVsPhi;
-      hEfficiencyV0MultVsPhi[2] = hEfficiencyAntiLambdaMultVsPhi;
-    } else {
-      hEfficiencyV0[0] = hEfficiencyK0Short;
-      hEfficiencyV0[1] = hEfficiencyLambda;
-      hEfficiencyV0[2] = hEfficiencyAntiLambda;
-    }
+    std::array<TH2F*, AssocV0Types> hEfficiencyUncertaintyV0{nullptr, nullptr, nullptr};
+
+    hEfficiencyV0[0] = hEfficiencyK0Short;
+    hEfficiencyV0[1] = hEfficiencyLambda;
+    hEfficiencyV0[2] = hEfficiencyAntiLambda;
+
+    hEfficiencyUncertaintyV0[0] = hEfficiencyUncertaintyK0Short;
+    hEfficiencyUncertaintyV0[1] = hEfficiencyUncertaintyLambda;
+    hEfficiencyUncertaintyV0[2] = hEfficiencyUncertaintyAntiLambda;
 
     for (auto const& v0 : associatedV0s) {
       auto v0Data = v0.v0Core_as<V0DatasWithoutTrackX>();
@@ -3801,7 +3873,7 @@ struct HStrangeCorrelation {
       //---] track quality check [---
       auto postrack = v0Data.posTrack_as<TracksComplete>();
       auto negtrack = v0Data.negTrack_as<TracksComplete>();
-      if (postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
+      if (!postrack.hasTPC() || postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !negtrack.hasTPC() || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
         continue;
       }
       if (trackSelection.checksRequireTPCChi2 && (postrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || negtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated)) {
@@ -3825,22 +3897,29 @@ struct HStrangeCorrelation {
       static_for<0, 2>([&](auto i) {
         constexpr int Index = i.value;
         float efficiency = 1.0f;
+        float efficiencyError = 0.0f;
         if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
           if (efficiencyFlags.applyEfficiencyCorrection) {
             std::array<double, 4> bin = {v0Data.pt(), v0Data.eta(), v0Data.phi(), cent};
             efficiency = hEfficiencyV0MultVsPhi[Index]->GetBinContent(hEfficiencyV0MultVsPhi[Index]->GetBin(bin.data()));
+            if (efficiencyFlags.applyEfficiencyPropagation) {
+              efficiencyError = hEfficiencyV0MultVsPhi[Index]->GetBinError(hEfficiencyV0MultVsPhi[Index]->GetBin(bin.data()));
+            }
           }
         } else {
           if (efficiencyFlags.applyEfficiencyCorrection) {
             efficiency = hEfficiencyV0[Index]->Interpolate(v0Data.pt(), v0Data.eta());
+            if (efficiencyFlags.applyEfficiencyPropagation) {
+              efficiencyError = hEfficiencyUncertaintyV0[Index]->Interpolate(v0Data.pt(), v0Data.eta());
+            }
           }
         }
         if (efficiency == 0) { // check for zero efficiency, do not apply if the case
           efficiency = 1;
         }
         float weight = efficiencyFlags.applyEfficiencyCorrection ? 1. / efficiency : 1.0f;
-        if (v0.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || v0.mcTrue(Index)) && (!doAssocPhysicalPrimary || v0.mcPhysicalPrimary()) && (!efficiencyFlags.applyEfficiencyCorrection || efficiency != 0)) {
-          if ((TESTBIT(doCorrelation, Index)) && (masterConfigurations.doPPAnalysis || (TESTBIT(selMap, Index) && TESTBIT(selMap, Index + 3)))) {
+        if (v0.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || v0.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || v0.mcPhysicalPrimary()) && (!efficiencyFlags.applyEfficiencyCorrection || efficiency != 0)) {
+          if ((TESTBIT(doCorrelation, Index)) && (TESTBIT(selMap, Index) && (masterConfigurations.doPPAnalysis || TESTBIT(selMap, Index + 3)))) {
             histos.fill(HIST("h3d") + HIST(V0names[Index]) + HIST("Spectrum"), v0Data.pt(), cent, v0.invMassNSigma(Index), weight);
             if (masterConfigurations.doMassSpectrumCheck) {
               histos.fill(HIST("h") + HIST(V0names[Index]) + HIST("PtVsMass"), v0Data.pt(), getV0InvariantMass<Index>(v0Data));
@@ -3861,6 +3940,33 @@ struct HStrangeCorrelation {
               }
               if (-massWindowConfigurations.maxPeakNSigma < v0.invMassNSigma(Index) && v0.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
                 histos.fill(HIST("h") + HIST(V0names[Index]) + HIST("EtaVsPtVsPhiVsCent"), v0Data.pt(), v0Data.eta(), v0Data.phi(), cent, weight);
+              }
+            }
+            if (masterConfigurations.mixEventInBuffer) {
+              for (const auto& collisioninfbf : validCollisions[binnumb]) {
+                if (doMixingQAandEventQA)
+                  histos.fill(HIST("MixingQA/hMECollisionBins"), binnumb);
+                for (const auto& triggerinbf : collisioninfbf) {
+                  float deltaphi = computeDeltaPhi(triggerinbf.phi, v0Data.phi());
+                  float deltaeta = triggerinbf.eta - v0Data.eta();
+                  float totalEffUncert = 0;
+                  if (masterConfigurations.doMirroringInDelataEta) {
+                    deltaeta = std::abs(deltaeta);
+                  }
+                  std::array<double, 6> binFillThn = {deltaphi, deltaeta, v0Data.pt(), triggerinbf.pt, pvz, cent};
+                  if (efficiencyFlags.applyEfficiencyPropagation) {
+                    totalEffUncert = std::sqrt(std::pow(triggerinbf.efficiency * efficiencyError, 2) + std::pow(triggerinbf.efficiencyError * efficiency, 2));
+                  }
+                  if (-massWindowConfigurations.maxBgNSigma < v0.invMassNSigma(Index) && v0.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
+                    fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(V0names[Index])), binFillThn, 1, triggerinbf.efficiency * efficiency, totalEffUncert, 1., 0.);
+                  }
+                  if (-massWindowConfigurations.maxPeakNSigma < v0.invMassNSigma(Index) && v0.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
+                    fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(V0names[Index])), binFillThn, 1, triggerinbf.efficiency * efficiency, totalEffUncert, 1., 0.);
+                  }
+                  if (+massWindowConfigurations.minBgNSigma < v0.invMassNSigma(Index) && v0.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
+                    fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(V0names[Index])), binFillThn, 1, triggerinbf.efficiency * efficiency, totalEffUncert, 1., 0.);
+                  }
+                }
               }
             }
             if (masterConfigurations.doLocalDensityStudy) {
@@ -3894,17 +4000,41 @@ struct HStrangeCorrelation {
         } else {
           histos.fill(HIST("hTriggerPrimaryEtaVsPt"), track.pt(), track.eta(), track.phi(), cent);
         }
+        if (masterConfigurations.mixEventInBuffer && track.pt() <= axisRanges[3][1] && track.pt() >= axisRanges[3][0]) {
+          std::array<double, 4> bintrig = {track.pt(), track.eta(), track.phi(), cent};
+          float efficiencyTrigg = 1.0;
+          float efficiencyTriggError = 0.0;
+          if (efficiencyFlags.applyEfficiencyForTrigger) {
+            if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
+              efficiencyTrigg = hEfficiencyTriggerMultVsPhi->GetBinContent(hEfficiencyTriggerMultVsPhi->GetBin(bintrig.data()));
+            } else {
+              efficiencyTrigg = hEfficiencyTrigger->Interpolate(track.pt(), track.eta());
+            }
+            if (efficiencyFlags.applyEfficiencyPropagation) {
+              if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
+                efficiencyTriggError = hEfficiencyTriggerMultVsPhi->GetBinError(hEfficiencyTriggerMultVsPhi->GetBin(bintrig.data()));
+              } else {
+                efficiencyTriggError = hEfficiencyUncertaintyTrigger->Interpolate(track.pt(), track.eta());
+              }
+            }
+          }
+          ValidTrigger validTrigger = {.eta = track.eta(), .phi = track.phi(), .pt = track.pt(), .efficiency = efficiencyTrigg, .efficiencyError = efficiencyTriggError};
+          validCollisions[binnumb].back().emplace_back(validTrigger);
+        }
         histos.fill(HIST("hTrackEtaVsPtVsPhi"), track.pt(), track.eta(), track.phi());
         if (masterConfigurations.doLocalDensityStudy) {
           histos.fill(HIST("hTrackEtaVsPtVsLocalDensity"), track.pt(), track.eta(), computeLocalDensity(track.eta(), track.phi(), tracks, {track.globalIndex()}));
         }
+      }
+      if (masterConfigurations.mixEventInBuffer && validCollisions[binnumb].size() >= static_cast<size_t>(masterConfigurations.mixingParameter) + 1) {
+        validCollisions[binnumb].erase(validCollisions[binnumb].begin());
       }
     }
 
     // ________________________________________________
     // Do hadron - V0 correlations
     if (masterConfigurations.doFullCorrelationStudy) {
-      fillCorrelationsV0(triggerTracks, associatedV0s, false, false, pvx, pvy, pvz, cent, bField);
+      fillCorrelationsV0(triggerTracks, associatedV0s, false, pvx, pvy, pvz, cent, bField);
     }
   }
 
@@ -3954,11 +4084,7 @@ struct HStrangeCorrelation {
                                  aod::AssocV0s const&, aod::AssocCascades const& associatedCascades, aod::TriggerTracks const& triggerTracks,
                                  V0DatasWithoutTrackX const&, aod::CascDatas const&, TracksComplete const&, aod::BCsWithTimestamps const&)
   {
-    std::variant<BinningTypePP, BinningTypePbPb> colBinning =
-      masterConfigurations.doPPAnalysis
-        ? std::variant<BinningTypePP, BinningTypePbPb>{
-            BinningTypePP{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}}}
-        : std::variant<BinningTypePP, BinningTypePbPb>{BinningTypePbPb{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
 
     double cent = masterConfigurations.doPPAnalysis ? collision.centFT0M() : collision.centFT0C();
     // ________________________________________________
@@ -3972,12 +4098,13 @@ struct HStrangeCorrelation {
     if (((masterConfigurations.doPPAnalysis && !isCollisionSelected(collision))) || (!masterConfigurations.doPPAnalysis && !isCollisionSelectedPbPb(collision, true))) {
       return;
     }
+    int binnumb = colBinning.getBin({collision.posZ(), cent});
+    if (masterConfigurations.mixEventInBuffer && !validCollisions[binnumb].back().empty()) {
+      validCollisions[binnumb].emplace_back();
+    }
     // ________________________________________________
     if (doMixingQAandEventQA) {
-      std::visit([&](auto const& binning) {
-        histos.fill(HIST("MixingQA/hSECollisionBins"), binning.getBin({collision.posZ(), cent}));
-      },
-                 colBinning);
+      histos.fill(HIST("MixingQA/hSECollisionBins"), binnumb);
       histos.fill(HIST("EventQA/hMult"), cent);
       histos.fill(HIST("EventQA/hPvz"), collision.posZ());
     }
@@ -3988,18 +4115,19 @@ struct HStrangeCorrelation {
       initEfficiencyFromCCDB(bc);
     }
     std::array<TH2F*, AssocCascadeTypes> hEfficiencyCascade{nullptr, nullptr, nullptr, nullptr};
-    std::array<THnF*, AssocCascadeTypes> hEfficiencyCascadeMultVsPhi{nullptr, nullptr, nullptr, nullptr};
+    std::array<TH2F*, AssocCascadeTypes> hEfficiencyUncertaintyCascade{nullptr, nullptr, nullptr, nullptr};
     if (efficiencyFlags.applyEfficiencyCorrection) {
-      if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
-        hEfficiencyCascadeMultVsPhi[0] = hEfficiencyXiMinusMultVsPhi;
-        hEfficiencyCascadeMultVsPhi[1] = hEfficiencyXiPlusMultVsPhi;
-        hEfficiencyCascadeMultVsPhi[2] = hEfficiencyOmegaMinusMultVsPhi;
-        hEfficiencyCascadeMultVsPhi[3] = hEfficiencyOmegaPlusMultVsPhi;
-      } else {
+      if (!efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
         hEfficiencyCascade[0] = hEfficiencyXiMinus;
         hEfficiencyCascade[1] = hEfficiencyXiPlus;
         hEfficiencyCascade[2] = hEfficiencyOmegaMinus;
         hEfficiencyCascade[3] = hEfficiencyOmegaPlus;
+        if (efficiencyFlags.applyEfficiencyPropagation) {
+          hEfficiencyUncertaintyCascade[0] = hEfficiencyUncertaintyXiMinus;
+          hEfficiencyUncertaintyCascade[1] = hEfficiencyUncertaintyXiPlus;
+          hEfficiencyUncertaintyCascade[2] = hEfficiencyUncertaintyOmegaMinus;
+          hEfficiencyUncertaintyCascade[3] = hEfficiencyUncertaintyOmegaPlus;
+        }
       }
     }
     for (auto const& casc : associatedCascades) {
@@ -4026,7 +4154,7 @@ struct HStrangeCorrelation {
       auto postrack = cascData.posTrack_as<TracksComplete>();
       auto negtrack = cascData.negTrack_as<TracksComplete>();
       auto bachtrack = cascData.bachelor_as<TracksComplete>();
-      if (postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || bachtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
+      if (!postrack.hasTPC() || postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !negtrack.hasTPC() || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !bachtrack.hasTPC() || bachtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
         continue;
       }
       if (trackSelection.checksRequireTPCChi2 && (postrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || negtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || bachtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated)) {
@@ -4042,19 +4170,26 @@ struct HStrangeCorrelation {
           return;
         }
         float efficiency = 1.0f;
+        float efficiencyError = 0.0f;
         if (efficiencyFlags.applyEfficiencyCorrection) {
           if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
             std::array<double, 4> bin = {cascData.pt(), cascData.eta(), cascData.phi(), cent};
             efficiency = hEfficiencyCascadeMultVsPhi[Index]->GetBinContent(hEfficiencyCascadeMultVsPhi[Index]->GetBin(bin.data()));
+            if (efficiencyFlags.applyEfficiencyPropagation) {
+              efficiencyError = hEfficiencyCascadeMultVsPhi[Index]->GetBinError(hEfficiencyCascadeMultVsPhi[Index]->GetBin(bin.data()));
+            }
           } else {
             efficiency = hEfficiencyCascade[Index]->Interpolate(cascData.pt(), cascData.eta());
+            if (efficiencyFlags.applyEfficiencyPropagation) {
+              efficiencyError = hEfficiencyUncertaintyCascade[Index]->Interpolate(cascData.pt(), cascData.eta());
+            }
           }
         }
         if (efficiency == 0) { // check for zero efficiency, do not apply if the case
           efficiency = 1;
         }
         float weight = efficiencyFlags.applyEfficiencyCorrection ? 1. / efficiency : 1.0f;
-        if (casc.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || casc.mcTrue(Index)) && (!doAssocPhysicalPrimary || casc.mcPhysicalPrimary()) && (!efficiencyFlags.applyEfficiencyCorrection || efficiency != 0)) {
+        if (casc.compatible(Index, trackSelection.dEdxCompatibility) && (!masterConfigurations.doMCassociation || casc.mcTrue(Index)) && (!masterConfigurations.doAssocPhysicalPrimary || casc.mcPhysicalPrimary()) && (!efficiencyFlags.applyEfficiencyCorrection || efficiency != 0)) {
           if (TESTBIT(doCorrelation, Index + 3) && (masterConfigurations.doPPAnalysis || (TESTBIT(cascselMap, Index) && TESTBIT(cascselMap, Index + 4) && TESTBIT(cascselMap, Index + 8) && TESTBIT(cascselMap, Index + 12)))) {
             histos.fill(HIST("h3d") + HIST(Cascadenames[Index]) + HIST("Spectrum"), cascData.pt(), cent, casc.invMassNSigma(Index), weight);
             if (std::abs(cascData.rapidity(Index)) < ySel) {
@@ -4073,6 +4208,33 @@ struct HStrangeCorrelation {
               }
               if ((-massWindowConfigurations.maxBgNSigma < casc.invMassNSigma(Index) && casc.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) || (+massWindowConfigurations.minBgNSigma < casc.invMassNSigma(Index) && casc.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma)) {
                 histos.fill(HIST("h") + HIST(Cascadenames[Index]) + HIST("EtaVsPtVsPhiVsCentBg"), cascData.pt(), cascData.eta(), cascData.phi(), cent, weight);
+              }
+            }
+            if (masterConfigurations.mixEventInBuffer) {
+              for (const auto& collisioninbf : validCollisions[binnumb]) {
+                if (doMixingQAandEventQA)
+                  histos.fill(HIST("MixingQA/hMECollisionBins"), binnumb);
+                for (const auto& triggerinbf : collisioninbf) {
+                  float deltaphi = computeDeltaPhi(triggerinbf.phi, cascData.phi());
+                  float deltaeta = triggerinbf.eta - cascData.eta();
+                  float totalEffUncert = 0;
+                  if (masterConfigurations.doMirroringInDelataEta) {
+                    deltaeta = std::abs(deltaeta);
+                  }
+                  std::array<double, 6> binFillThn = {deltaphi, deltaeta, cascData.pt(), triggerinbf.pt, collision.posZ(), cent};
+                  if (efficiencyFlags.applyEfficiencyPropagation) {
+                    totalEffUncert = std::sqrt(std::pow(triggerinbf.efficiency * efficiencyError, 2) + std::pow(triggerinbf.efficiencyError * efficiency, 2));
+                  }
+                  if (-massWindowConfigurations.maxBgNSigma < casc.invMassNSigma(Index) && casc.invMassNSigma(Index) < -massWindowConfigurations.minBgNSigma) {
+                    fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/LeftBg/") + HIST(Cascadenames[Index])), binFillThn, 1, triggerinbf.efficiency * efficiency, totalEffUncert, 1., 0.);
+                  }
+                  if (-massWindowConfigurations.maxPeakNSigma < casc.invMassNSigma(Index) && casc.invMassNSigma(Index) < +massWindowConfigurations.maxPeakNSigma) {
+                    fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/Signal/") + HIST(Cascadenames[Index])), binFillThn, 1, triggerinbf.efficiency * efficiency, totalEffUncert, 1., 0.);
+                  }
+                  if (+massWindowConfigurations.minBgNSigma < casc.invMassNSigma(Index) && casc.invMassNSigma(Index) < +massWindowConfigurations.maxBgNSigma) {
+                    fillCorrelationHistogram(histos.get<THn>(HIST("mixedEvent/RightBg/") + HIST(Cascadenames[Index])), binFillThn, 1, triggerinbf.efficiency * efficiency, totalEffUncert, 1., 0.);
+                  }
+                }
               }
             }
           }
@@ -4097,6 +4259,27 @@ struct HStrangeCorrelation {
       } else {
         histos.fill(HIST("hTriggerPrimaryEtaVsPt"), track.pt(), track.eta(), track.phi(), cent);
       }
+      if (masterConfigurations.mixEventInBuffer && track.pt() <= axisRanges[3][1] && track.pt() >= axisRanges[3][0]) {
+        std::array<double, 4> bintrig = {track.pt(), track.eta(), track.phi(), cent};
+        float efficiencyTrigg = 1.0;
+        float efficiencyTriggError = 0.0;
+        if (efficiencyFlags.applyEfficiencyForTrigger) {
+          if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
+            efficiencyTrigg = hEfficiencyTriggerMultVsPhi->GetBinContent(hEfficiencyTriggerMultVsPhi->GetBin(bintrig.data()));
+          } else {
+            efficiencyTrigg = hEfficiencyTrigger->Interpolate(track.pt(), track.eta());
+          }
+          if (efficiencyFlags.applyEfficiencyPropagation) {
+            if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
+              efficiencyTriggError = hEfficiencyTriggerMultVsPhi->GetBinError(hEfficiencyTriggerMultVsPhi->GetBin(bintrig.data()));
+            } else {
+              efficiencyTriggError = hEfficiencyUncertaintyTrigger->Interpolate(track.pt(), track.eta());
+            }
+          }
+        }
+        ValidTrigger validTrigger = {.eta = track.eta(), .phi = track.phi(), .pt = track.pt(), .efficiency = efficiencyTrigg, .efficiencyError = efficiencyTriggError};
+        validCollisions[binnumb].back().emplace_back(validTrigger);
+      }
       if (track.sign() > 0) {
         histos.fill(HIST("hPositiveTriggerPrimaryEtaVsPt"), track.pt(), track.eta(), cent);
       } else {
@@ -4104,11 +4287,13 @@ struct HStrangeCorrelation {
       }
       histos.fill(HIST("hTrackEtaVsPtVsPhi"), track.pt(), track.eta(), track.phi());
     }
-
+    if (masterConfigurations.mixEventInBuffer && validCollisions[binnumb].size() >= static_cast<size_t>(masterConfigurations.mixingParameter) + 1) {
+      validCollisions[binnumb].erase(validCollisions[binnumb].begin());
+    }
     // ________________________________________________
     // Do hadron - cascade correlations
     if (masterConfigurations.doFullCorrelationStudy) {
-      fillCorrelationsCascade(triggerTracks, associatedCascades, false, false, collision.posX(), collision.posY(), collision.posZ(), cent, bField);
+      fillCorrelationsCascade(triggerTracks, associatedCascades, false, collision.posX(), collision.posY(), collision.posZ(), cent, bField);
     }
   }
   void processSameEventHPions(soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::PVMults>::iterator const& collision,
@@ -4150,7 +4335,7 @@ struct HStrangeCorrelation {
       }
 
       histos.fill(HIST("hPionEtaVsPtAllSelected"), pionTrack.pt(), pionTrack.eta(), collision.centFT0M());
-      if (doAssocPhysicalPrimary && !pion.mcPhysicalPrimary()) {
+      if (masterConfigurations.doAssocPhysicalPrimary && !pion.mcPhysicalPrimary()) {
         continue;
       }
       if (masterConfigurations.doMCassociation && std::abs(pion.pdgCode()) != PdgCodes[IndexPion]) {
@@ -4290,7 +4475,7 @@ struct HStrangeCorrelation {
         // ________________________________________________
         // Do hadron - V0 correlations
         if (masterConfigurations.doFullCorrelationStudy) {
-          fillCorrelationsV0(slicedTriggerTracks, slicedAssocV0s, true, false, collision1.posX(), collision1.posY(), collision1.posZ(), cent1, bField);
+          fillCorrelationsV0(slicedTriggerTracks, slicedAssocV0s, true, collision1.posX(), collision1.posY(), collision1.posZ(), cent1, bField);
         }
       }
     },
@@ -4348,7 +4533,7 @@ struct HStrangeCorrelation {
         // ________________________________________________
         // Do hadron - cascade correlations
         if (masterConfigurations.doFullCorrelationStudy) {
-          fillCorrelationsCascade(slicedTriggerTracks, slicedAssocCascades, true, false, collision1.posX(), collision1.posY(), collision1.posZ(), cent1, bField);
+          fillCorrelationsCascade(slicedTriggerTracks, slicedAssocCascades, true, collision1.posX(), collision1.posY(), collision1.posZ(), cent1, bField);
         }
       }
     },
@@ -4420,7 +4605,7 @@ struct HStrangeCorrelation {
         }
       }
 
-      if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+      if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
         if (mcParticle.pdgCode() == PDG_t::kK0Short && masterConfigurations.doCorrelationK0Short) {
           histos.fill(HIST("hGeneratedQAPtAssociatedK0"), gpt, 0.0f); // step 1: before all selections
         }
@@ -4428,7 +4613,7 @@ struct HStrangeCorrelation {
     }
 
     for (auto const& mcParticle : mcParticles) {
-      if (doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
+      if (masterConfigurations.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
         continue;
       }
       static_for<0, 7>([&](auto i) {
@@ -4490,7 +4675,7 @@ struct HStrangeCorrelation {
 
     if (collisions.size() > 1) {
       for (auto const& mcParticle : mcParticles) {
-        if (doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
+        if (masterConfigurations.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
           continue;
         }
         if (std::abs(mcParticle.y()) > ySel) {
@@ -4557,7 +4742,7 @@ struct HStrangeCorrelation {
         }
       }
 
-      if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+      if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
         if (mcParticle.pdgCode() == PDG_t::kK0Short && masterConfigurations.doCorrelationK0Short) {
           histos.fill(HIST("hGeneratedQAPtAssociatedK0"), gpt, 1.0f); // step 2: before all selections
         }
@@ -4569,7 +4754,7 @@ struct HStrangeCorrelation {
     const auto bestCollisionTracks = tracks.sliceBy(pairLossTracksPerCollision, bestCollisionId);
 
     for (auto const& mcParticle : mcParticles) {
-      if (doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
+      if (masterConfigurations.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
         continue;
       }
       double geta = mcParticle.eta();
@@ -4590,7 +4775,7 @@ struct HStrangeCorrelation {
         }
       }
 
-      if (mcParticle.pdgCode() == PDG_t::kLambda0 && !doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
+      if (mcParticle.pdgCode() == PDG_t::kLambda0 && !masterConfigurations.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
         if (std::abs(geta) > etaSel) {
           continue;
         }
@@ -4611,7 +4796,7 @@ struct HStrangeCorrelation {
           }
         }
       }
-      if (mcParticle.pdgCode() == PDG_t::kLambda0Bar && !doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
+      if (mcParticle.pdgCode() == PDG_t::kLambda0Bar && !masterConfigurations.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
         if (std::abs(geta) > etaSel) {
           continue;
         }
@@ -4667,9 +4852,11 @@ struct HStrangeCorrelation {
                            TracksComplete const& tracks)
   {
     // Nch^gen of this MC collision (charged primaries in |eta| < 1), shared by the
-    // event-reconstruction-efficiency study and the generated-level INEL selection
+    // event-reconstruction-efficiency and PV-quality studies, the generated-level INEL
+    // selection and the Nch^gen vs multNTracksPVeta1 band cut
     const bool applyGenInel = pairLossK0Configurations.applyINELSelectionAtGenLevel;
-    const int nChGen = (pairLossK0Configurations.doEventRecoEfficiencyStudy || applyGenInel) ? countNchGenEta1(mcParticles) : -1;
+    const bool applyBandCut = pairLossK0Configurations.applyNchResponseBandCut;
+    const int nChGen = (pairLossK0Configurations.doEventRecoEfficiencyStudy || pairLossK0Configurations.doPVQualityStudy || applyGenInel || applyBandCut) ? countNchGenEta1(mcParticles) : -1;
 
     // Part 3: a self-contained generator-level study. It deliberately touches no
     // reconstructed quantity in its event selection or in any of its axes: the
@@ -4722,7 +4909,7 @@ struct HStrangeCorrelation {
       //
       // Deliberately a local counter rather than a member: the shared mCounter
       // only gets its PDG database wired up when processPrediction runs, and its
-      // mSelectPrimaries follows doAssocPhysicalPrimary. Adding a second counter
+      // mSelectPrimaries follows masterConfigurations.doAssocPhysicalPrimary. Adding a second counter
       // as a task member is not an option either -- the struct is already at the
       // member limit that Framework/StructToTuple.h can destructure. The object
       // is a bool and a pointer, so building it per MC collision costs nothing.
@@ -4794,7 +4981,7 @@ struct HStrangeCorrelation {
 
         if (mcParticle.pdgCode() == PDG_t::kK0Short &&
             genPt >= axisRanges[2][0] && genPt <= axisRanges[2][1] &&
-            (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary())) {
+            (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary())) {
           // Same findability definition the stage ladder uses: decayed to
           // pi+ pi- with both charged daughters inside the tracking acceptance.
           // A K0 that is not findable could never have been reconstructed, so
@@ -4860,6 +5047,53 @@ struct HStrangeCorrelation {
           }
         }
       }
+
+      // Origin study. Same trigger / K0s definitions as above, but without the
+      // physical-primary requirement, so that secondaries are kept and classified.
+      // Material = not primary and not a weak decay (needs the transport process in the MC).
+      std::vector<GenStudyPairObject> originTriggers;
+      std::vector<GenStudyPairObject> originK0s;
+      for (auto const& mcParticle : mcParticles) {
+        const bool isK0 = mcParticle.pdgCode() == PDG_t::kK0Short;
+        if (std::abs(mcParticle.eta()) > etaSel || (!isK0 && !isPairLossTriggerPdg(mcParticle.pdgCode()))) {
+          continue;
+        }
+        const int origin = mcParticle.isPhysicalPrimary() ? 0 : (mcParticle.getProcess() == TMCProcess::kPDecay ? 2 : 1);
+        GenStudyPairObject object{.pt = mcParticle.pt(), .eta = mcParticle.eta(), .phi = mcParticle.phi(), .globalIndex = mcParticle.globalIndex(), .motherIndex = mcParticle.has_mothers() ? mcParticle.mothers_first_as<aod::McParticles>().globalIndex() : -1, .reconstructed = false, .origin = origin};
+        if (isK0 && object.pt >= axisRanges[2][0] && object.pt <= axisRanges[2][1]) {
+          object.reconstructed = reconstructedV0McIds.contains(object.globalIndex);
+          originK0s.push_back(object);
+        } else if (!isK0 && object.pt >= axisRanges[3][0] && object.pt <= axisRanges[3][1]) {
+          object.reconstructed = reconstructedTrackMcIds.contains(object.globalIndex);
+          originTriggers.push_back(object);
+        }
+      }
+      // near-side: -pi/2 < deltaPhi < pi/2; away-side: the other half of the 2pi range.
+      // computeDeltaPhi returns [-pi/2, 3pi/2), so the split is at pi/2.
+      auto hasSide = [&](GenStudyPairObject const& object, std::vector<GenStudyPairObject> const& others, bool nearSide) {
+        return std::any_of(others.begin(), others.end(), [&](GenStudyPairObject const& other) {
+          return object.globalIndex != other.globalIndex && object.motherIndex != other.globalIndex && other.motherIndex != object.globalIndex &&
+                 (computeDeltaPhi(object.phi, other.phi) < PIHalf) == nearSide;
+        });
+      };
+      for (auto const& trigger : originTriggers) {
+        histos.fill(HIST("PairLossK0/GenStudy/Origin/All/hTrigger"), trigger.pt, trigger.origin, trigger.reconstructed);
+        if (hasSide(trigger, originK0s, true)) {
+          histos.fill(HIST("PairLossK0/GenStudy/Origin/NearSide/hTrigger"), trigger.pt, trigger.origin, trigger.reconstructed);
+        }
+        if (hasSide(trigger, originK0s, false)) {
+          histos.fill(HIST("PairLossK0/GenStudy/Origin/AwaySide/hTrigger"), trigger.pt, trigger.origin, trigger.reconstructed);
+        }
+      }
+      for (auto const& k0 : originK0s) {
+        histos.fill(HIST("PairLossK0/GenStudy/Origin/All/hK0Short"), k0.pt, k0.origin, k0.reconstructed);
+        if (hasSide(k0, originTriggers, true)) {
+          histos.fill(HIST("PairLossK0/GenStudy/Origin/NearSide/hK0Short"), k0.pt, k0.origin, k0.reconstructed);
+        }
+        if (hasSide(k0, originTriggers, false)) {
+          histos.fill(HIST("PairLossK0/GenStudy/Origin/AwaySide/hK0Short"), k0.pt, k0.origin, k0.reconstructed);
+        }
+      }
     };
 
     // Part 2. Wrapped in a lambda so that its own early exits leave the other
@@ -4887,10 +5121,12 @@ struct HStrangeCorrelation {
         bestCollisionVtxZ = collision.posZ();
         bestCollisionMultiplicity = masterConfigurations.doPPAnalysis ? collision.centFT0M() : collision.centFT0C();
         // with applyGenInel (pp only) the reconstructed INEL cuts are replaced by
-        // Nch^gen >= 1, as in the Rec and Gen stages
-        pairLossEventSelected = !pairLossK0Configurations.applyRecoEventSelection ||
-                                (masterConfigurations.doPPAnalysis ? isCollisionSelected(collision, !applyGenInel) && (!applyGenInel || isGenInelGt0(nChGen))
-                                                                   : isCollisionSelectedPbPb(collision, false));
+        // Nch^gen >= 1, as in the Rec and Gen stages; the band cut acts on top,
+        // independently of applyRecoEventSelection
+        pairLossEventSelected = (!pairLossK0Configurations.applyRecoEventSelection ||
+                                 (masterConfigurations.doPPAnalysis ? isCollisionSelected(collision, !applyGenInel) && (!applyGenInel || isGenInelGt0(nChGen))
+                                                                    : isCollisionSelectedPbPb(collision, false))) &&
+                                (!applyBandCut || isInNchResponseBand(nChGen, collision.multNTracksPVeta1()));
       }
       if (bestCollisionId < 0) {
         return;
@@ -4903,20 +5139,16 @@ struct HStrangeCorrelation {
       std::vector<PairLossTruthTrackInfo> comparisonTruthTriggers;
       std::vector<PairLossTruthK0Info> comparisonTruthK0s;
       for (auto const& mcParticle : mcParticles) {
-        if (isPairLossTriggerPdg(mcParticle.pdgCode()) && std::abs(mcParticle.eta()) <= etaSel &&
-            mcParticle.pt() >= axisRanges[3][0] && mcParticle.pt() <= axisRanges[3][1]) {
-          auto const* pdgParticle = pdgDB->GetParticle(mcParticle.pdgCode());
-          const double charge = pdgParticle != nullptr ? pdgParticle->Charge() : 0.0;
-          const int sign = charge > 0.0 ? 1 : (charge < 0.0 ? -1 : 0);
-          if ((triggerParticleCharge <= 0 || sign >= 0) && (triggerParticleCharge >= 0 || sign <= 0) && sign != 0) {
-            comparisonTruthTriggers.push_back(PairLossTruthTrackInfo{
-              .globalIndex = mcParticle.globalIndex(),
-              .pt = mcParticle.pt(),
-              .eta = mcParticle.eta(),
-              .phi = mcParticle.phi(),
-              .sign = sign,
-              .physicalPrimary = mcParticle.isPhysicalPrimary()});
-          }
+        // same acceptance as the TriggerMatchQA rejection bins
+        int sign = 0;
+        if (pairLossTruthTriggerRejection(mcParticle, sign) == PairLossTriggerMatchMatched) {
+          comparisonTruthTriggers.push_back(PairLossTruthTrackInfo{
+            .globalIndex = mcParticle.globalIndex(),
+            .pt = mcParticle.pt(),
+            .eta = mcParticle.eta(),
+            .phi = mcParticle.phi(),
+            .sign = sign,
+            .physicalPrimary = mcParticle.isPhysicalPrimary()});
         }
 
         if (mcParticle.pdgCode() != PDG_t::kK0Short || std::abs(mcParticle.eta()) > etaSel ||
@@ -4962,7 +5194,7 @@ struct HStrangeCorrelation {
         truthTriggers.push_back(leadingTriggerCopy);
       }
       auto truthK0s = comparisonTruthK0s;
-      if (doAssocPhysicalPrimary) {
+      if (masterConfigurations.doAssocPhysicalPrimary) {
         std::erase_if(truthK0s, [](auto const& k0) { return !k0.physicalPrimary; });
       }
 
@@ -4999,6 +5231,7 @@ struct HStrangeCorrelation {
       bool genBestCollisionGoodZvtxFT0vsPV = false;
       bool genCollisionSelected = false;
       int genLargestNContributors = -1;
+      int genBestCollisionNTracksPVeta1 = -1;
       uint32_t genBestCollisionTriggerPresenceMap = 0;
       for (auto const& recCollision : recCollisions) {
         if (genLargestNContributors >= recCollision.numContrib()) {
@@ -5008,6 +5241,7 @@ struct HStrangeCorrelation {
         genBestCollisionMultiplicity = masterConfigurations.doPPAnalysis ? recCollision.centFT0M() : recCollision.centFT0C();
         // Both branches fill the Gen THn with this vertex position
         genBestCollisionVtxZ = recCollision.posZ();
+        genBestCollisionNTracksPVeta1 = recCollision.multNTracksPVeta1();
         if (masterConfigurations.applyNewMCSelection) {
           genCollisionSelected = (masterConfigurations.doPPAnalysis && isCollisionSelected(recCollision, !applyGenInel)) ||
                                  (!masterConfigurations.doPPAnalysis && isCollisionSelectedPbPb(recCollision, false));
@@ -5034,6 +5268,10 @@ struct HStrangeCorrelation {
                            (!masterConfigurations.requireGoodZvtxFT0vsPV || genBestCollisionGoodZvtxFT0vsPV) &&
                            genBestCollisionMultiplicity >= axisRanges[5][0] && genBestCollisionMultiplicity <= axisRanges[5][1];
       }
+      // the band cut acts on top of either Gen event selection, on the best collision
+      if (applyBandCut) {
+        genEventSelected = genEventSelected && isInNchResponseBand(nChGen, genBestCollisionNTracksPVeta1);
+      }
 
       if (genEventSelected && masterConfigurations.doCorrelationK0Short && TESTBIT(doCorrelation, IndexK0)) {
         std::vector<uint32_t> genTriggerIndices;
@@ -5047,7 +5285,7 @@ struct HStrangeCorrelation {
           if (isPairLossTriggerPdg(mcParticle.pdgCode()) && (!masterConfigurations.doTriggPhysicalPrimary || mcParticle.isPhysicalPrimary())) {
             genTriggerIndices.push_back(iteratorNumber);
           }
-          if (mcParticle.pdgCode() == PDG_t::kK0Short && masterConfigurations.doCorrelationK0Short && (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary())) {
+          if (mcParticle.pdgCode() == PDG_t::kK0Short && masterConfigurations.doCorrelationK0Short && (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary())) {
             genK0Indices.push_back(iteratorNumber);
           }
         }
@@ -5129,8 +5367,8 @@ struct HStrangeCorrelation {
           const bool passesDaughterDcaAndArmenteros = std::abs(v0.dcapostopv()) > dcaCut && std::abs(v0.dcanegtopv()) > dcaCut && v0.qtarm() * v0Selection.armPodCut > std::abs(v0.alpha());
           passesFinalSelection = v0SelectedPbPb(v0) && passesLifetime && passesDaughterDcaAndArmenteros;
         }
-        passesFinalSelection = passesFinalSelection && positiveTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated &&
-                               negativeTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated;
+        passesFinalSelection = passesFinalSelection && positiveTrack.hasTPC() && positiveTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated &&
+                               negativeTrack.hasTPC() && negativeTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated;
         if (trackSelection.checksRequireTPCChi2) {
           passesFinalSelection = passesFinalSelection && positiveTrack.tpcChi2NCl() <= trackSelection.maxTPCChi2PerClusterAssociated &&
                                  negativeTrack.tpcChi2NCl() <= trackSelection.maxTPCChi2PerClusterAssociated;
@@ -5140,7 +5378,7 @@ struct HStrangeCorrelation {
                                  negativeTrack.itsNCls() >= trackSelection.minITSClustersForDaughterTracks;
         }
         passesFinalSelection = passesFinalSelection && assocEntry.compatible(IndexK0, trackSelection.dEdxCompatibility) &&
-                               (!doAssocPhysicalPrimary || assocEntry.mcPhysicalPrimary()) &&
+                               (!masterConfigurations.doAssocPhysicalPrimary || assocEntry.mcPhysicalPrimary()) &&
                                assocEntry.invMassNSigma(IndexK0) > -massWindowConfigurations.maxPeakNSigma &&
                                assocEntry.invMassNSigma(IndexK0) < massWindowConfigurations.maxPeakNSigma &&
                                v0.pt() >= axisRanges[2][0] && v0.pt() <= axisRanges[2][1];
@@ -5255,6 +5493,25 @@ struct HStrangeCorrelation {
           }
         }
       }
+      // Truth-trigger rejection bin of the MC particle behind every labelled trigger
+      // track, for PairLossK0/Comparison/TriggerMatchQA. mcParticles holds only the
+      // particles of this MC collision, so a label missing from the map points to
+      // another MC collision.
+      std::unordered_set<int64_t> triggerLabelIds;
+      for (auto const& collision : recCollisions) {
+        for (auto const& triggerEntry : triggerTracks.sliceBy(collisionSliceTracks, collision.globalIndex())) {
+          const auto triggerMcIt = pairLossComparison.trackToMc.find(triggerEntry.trackId());
+          if (triggerMcIt != pairLossComparison.trackToMc.end()) {
+            triggerLabelIds.insert(triggerMcIt->second);
+          }
+        }
+      }
+      for (auto const& mcParticle : mcParticles) {
+        if (triggerLabelIds.contains(mcParticle.globalIndex())) {
+          int sign = 0;
+          pairLossComparison.triggerTruthRejection[mcParticle.globalIndex()] = pairLossTruthTriggerRejection(mcParticle, sign);
+        }
+      }
       for (auto const& truthTrigger : comparisonTruthTriggers) {
         pairLossComparison.truthTriggers[truthTrigger.globalIndex] = truthTrigger;
       }
@@ -5282,6 +5539,16 @@ struct HStrangeCorrelation {
       pairLossComparison.nChGen = applyGenInel ? nChGen : -1;
       pairLossComparison.active = true;
       for (auto const& recCollision : recCollisions) {
+        // recComparisonBestCollisionOnly: one reconstructed collision per MC collision,
+        // the best one, as in the Gen stage
+        if (pairLossK0Configurations.recComparisonBestCollisionOnly && recCollision.globalIndex() != bestCollisionId) {
+          continue;
+        }
+        // The band cut tests every reconstructed collision against the Nch^gen of
+        // this MC collision, so it also rejects split and duplicate vertices
+        if (applyBandCut && !isInNchResponseBand(nChGen, recCollision.multNTracksPVeta1())) {
+          continue;
+        }
         const auto recTriggerSlice = triggerTracks.sliceBy(collisionSliceTracks, recCollision.globalIndex());
         const auto recV0Slice = associatedV0s.sliceBy(collisionSliceV0s, recCollision.globalIndex());
         const auto recTrackSlice = tracks.sliceBy(pairLossTracksPerCollision, recCollision.globalIndex());
@@ -5306,13 +5573,43 @@ struct HStrangeCorrelation {
     // responses. The event selection is the one runSameEventHV0s applies before
     // its INEL cut: trigger presence + isCollisionSelected (isCollisionSelectedNoInel)
     auto runEventRecoEfficiencyStudy = [&]() {
-      // Responses: one entry per reconstructed collision, as in the Rec path
+      // Best collision: the one with the most PV contributors, as in the Rec comparison
+      int largestNContributors = -1;
+      bool bestCollisionSelectedNoInel = false;
+      bool bestCollisionSelected = false;
+      int bestCollisionNTracksPVeta1 = -1;
+      for (auto const& collision : recCollisions) {
+        if (collision.numContrib() <= largestNContributors) {
+          continue;
+        }
+        largestNContributors = collision.numContrib();
+        bestCollisionSelectedNoInel = isCollisionSelectedNoInel(collision);
+        // reconstructed-level INEL cuts; the Pb-Pb event selection has none
+        bestCollisionSelected = bestCollisionSelectedNoInel && (!masterConfigurations.doPPAnalysis || isCollisionInelSelected(collision));
+        bestCollisionNTracksPVeta1 = collision.multNTracksPVeta1();
+      }
+
+      // Nch^gen response, and with applyNchResponseBandCut the part of it inside the band
+      auto fillNchGenResponse = [&](int nTracksPVeta1) {
+        histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1"), nChGen, nTracksPVeta1);
+        if (applyBandCut && isInNchResponseBand(nChGen, nTracksPVeta1)) {
+          histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1InBand"), nChGen, nTracksPVeta1);
+        }
+      };
+
+      // Responses: one entry per reconstructed collision, as in the Rec path, except
+      // the Nch^gen response with nchGenResponseBestCollisionOnly (best collision only)
       for (auto const& collision : recCollisions) {
         if (isCollisionSelectedNoInel(collision)) {
-          histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNchGenVsNTracksPVeta1"), nChGen, collision.multNTracksPVeta1());
+          if (!pairLossK0Configurations.nchGenResponseBestCollisionOnly) {
+            fillNchGenResponse(collision.multNTracksPVeta1());
+          }
           histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNTracksPVeta1VsCentFT0M"), collision.multNTracksPVeta1(), collision.centFT0M());
           histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNTracksPVeta1VsMultFT0M"), collision.multNTracksPVeta1(), collision.multFT0M());
         }
+      }
+      if (pairLossK0Configurations.nchGenResponseBestCollisionOnly && bestCollisionSelectedNoInel) {
+        fillNchGenResponse(bestCollisionNTracksPVeta1);
       }
 
       // Efficiency: one entry per MC collision, evaluated on the best collision
@@ -5325,28 +5622,183 @@ struct HStrangeCorrelation {
         return;
       }
       histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNchGenHasRecoColl"), nChGen);
-      int largestNContributors = -1;
-      bool bestCollisionSelectedNoInel = false;
-      bool bestCollisionSelected = false;
-      for (auto const& collision : recCollisions) {
-        if (collision.numContrib() <= largestNContributors) {
-          continue;
-        }
-        largestNContributors = collision.numContrib();
-        bestCollisionSelectedNoInel = isCollisionSelectedNoInel(collision);
-        // reconstructed-level INEL cuts; the Pb-Pb event selection has none
-        bestCollisionSelected = bestCollisionSelectedNoInel && (!masterConfigurations.doPPAnalysis || isCollisionInelSelected(collision));
-      }
       if (bestCollisionSelectedNoInel) {
         histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNchGenEvSelNoInel"), nChGen);
+        if (applyBandCut && isInNchResponseBand(nChGen, bestCollisionNTracksPVeta1)) {
+          histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNchGenEvSelNoInelInBand"), nChGen);
+        }
       }
       if (bestCollisionSelected) {
         histos.fill(HIST("PairLossK0/EventRecoEfficiency/hNchGenEvSel"), nChGen);
       }
     };
 
+    // PV quality vs midrapidity multiplicity, split by the truth h-K0 content of the MC
+    // collision (PairLossPVQualityClass). Tests whether PVs built from few tracks are
+    // biased or badly defined, and whether a trigger and a K0 in the event -- whose
+    // displaced daughters can enter the vertex fit -- make it worse: in the PV position
+    // and residuals of the best collision, and in how often that collision is missing
+    // or fails the event selection of PairLossK0/Comparison
+    auto runPVQualityStudy = [&]() {
+      if (std::abs(mcCollision.posZ()) > masterConfigurations.zVertexCut) {
+        return;
+      }
+
+      // Truth triggers and K0s as in PairLossK0/Comparison/Truth: same acceptance,
+      // primary requirements applied before the leading-trigger choice
+      struct PVQualityTrigger {
+        int64_t globalIndex = -1;
+        float pt = 0.0f;
+        float phi = 0.0f;
+      };
+      struct PVQualityK0 {
+        float phi = 0.0f;
+        int64_t positiveDaughterId = -1;
+        int64_t negativeDaughterId = -1;
+      };
+      std::vector<PVQualityTrigger> pvTriggers;
+      std::vector<PVQualityK0> pvK0s;
+      for (auto const& mcParticle : mcParticles) {
+        int sign = 0;
+        if (pairLossTruthTriggerRejection(mcParticle, sign) == PairLossTriggerMatchMatched &&
+            (!masterConfigurations.doTriggPhysicalPrimary || mcParticle.isPhysicalPrimary())) {
+          pvTriggers.push_back(PVQualityTrigger{mcParticle.globalIndex(), mcParticle.pt(), mcParticle.phi()});
+        }
+        if (mcParticle.pdgCode() != PDG_t::kK0Short || std::abs(mcParticle.eta()) > etaSel ||
+            mcParticle.pt() < axisRanges[2][0] || mcParticle.pt() > axisRanges[2][1] ||
+            (masterConfigurations.doAssocPhysicalPrimary && !mcParticle.isPhysicalPrimary())) {
+          continue;
+        }
+        PVQualityK0 pvK0{mcParticle.phi(), -1, -1};
+        for (auto const& daughter : mcParticle.daughters_as<aod::McParticles>()) {
+          if (daughter.pdgCode() == PDG_t::kPiPlus) {
+            pvK0.positiveDaughterId = daughter.globalIndex();
+          } else if (daughter.pdgCode() == -PDG_t::kPiPlus) {
+            pvK0.negativeDaughterId = daughter.globalIndex();
+          }
+        }
+        pvK0s.push_back(pvK0);
+      }
+      if (useTheLeadingParticleAsTrigger && pvTriggers.size() > 1) {
+        const auto leadingTrigger = *std::max_element(pvTriggers.begin(), pvTriggers.end(), [](auto const& lhs, auto const& rhs) { return lhs.pt < rhs.pt; });
+        pvTriggers.assign(1, leadingTrigger);
+      }
+
+      constexpr double PVQualitySideHalfWidth = PI / 3.0;
+      std::array<bool, PairLossPVQualityNClasses> inClass{};
+      inClass[PairLossPVQualityAll] = true;
+      inClass[PairLossPVQualityHasTrigger] = !pvTriggers.empty();
+      for (auto const& trigger : pvTriggers) {
+        for (auto const& k0 : pvK0s) {
+          if (trigger.globalIndex == k0.positiveDaughterId || trigger.globalIndex == k0.negativeDaughterId) {
+            continue;
+          }
+          const double deltaPhi = computeDeltaPhi(trigger.phi, k0.phi);
+          inClass[PairLossPVQualityHasPair] = true;
+          if (std::abs(deltaPhi) < PVQualitySideHalfWidth) {
+            inClass[PairLossPVQualityNearPair] = true;
+          }
+          if (std::abs(deltaPhi - PI) < PVQualitySideHalfWidth) {
+            inClass[PairLossPVQualityAwayPair] = true;
+          }
+        }
+      }
+
+      auto fillEventStage = [&](int stage) {
+        for (int eventClass = 0; eventClass < PairLossPVQualityNClasses; ++eventClass) {
+          if (inClass[eventClass]) {
+            histos.fill(HIST("PairLossK0/PVQuality/hEventStage"), eventClass, stage, nChGen);
+          }
+        }
+      };
+      fillEventStage(PairLossPVQualityStageAll);
+      if (recCollisions.size() == 0) {
+        return;
+      }
+
+      // Best collision: the one with the most PV contributors, as in the Rec comparison
+      int largestNContributors = -1;
+      int64_t bestCollisionId = -1;
+      float bestCollisionVtxX = 0.0f;
+      float bestCollisionVtxY = 0.0f;
+      float bestCollisionVtxZ = 0.0f;
+      int bestCollisionNTracksPVeta1 = -1;
+      bool bestCollisionSelected = false;
+      for (auto const& collision : recCollisions) {
+        if (collision.numContrib() <= largestNContributors) {
+          continue;
+        }
+        largestNContributors = collision.numContrib();
+        bestCollisionId = collision.globalIndex();
+        bestCollisionVtxX = collision.posX();
+        bestCollisionVtxY = collision.posY();
+        bestCollisionVtxZ = collision.posZ();
+        bestCollisionNTracksPVeta1 = collision.multNTracksPVeta1();
+        // same event selection as pairLossEventSelected in runRecComparison
+        bestCollisionSelected = (!pairLossK0Configurations.applyRecoEventSelection ||
+                                 (masterConfigurations.doPPAnalysis ? isCollisionSelected(collision, !applyGenInel) && (!applyGenInel || isGenInelGt0(nChGen))
+                                                                    : isCollisionSelectedPbPb(collision, false))) &&
+                                (!applyBandCut || isInNchResponseBand(nChGen, collision.multNTracksPVeta1()));
+      }
+      if (bestCollisionId < 0) {
+        return;
+      }
+
+      // Direct check of the K0 side of the hypothesis: a daughter of a truth K0 above
+      // was used in the vertex fit of the best collision
+      std::unordered_set<int64_t> pvK0DaughterIds;
+      for (auto const& k0 : pvK0s) {
+        for (const int64_t daughterId : {k0.positiveDaughterId, k0.negativeDaughterId}) {
+          if (daughterId >= 0) {
+            pvK0DaughterIds.insert(daughterId);
+          }
+        }
+      }
+      if (!pvK0DaughterIds.empty()) {
+        const auto trackSlice = tracks.sliceBy(pairLossTracksPerCollision, bestCollisionId);
+        for (auto const& track : trackSlice) {
+          if (!track.isPVContributor()) {
+            continue;
+          }
+          const auto trackLabel = trackLabels.iteratorAt(track.globalIndex());
+          if (trackLabel.has_mcParticle() && pvK0DaughterIds.contains(trackLabel.mcParticleId())) {
+            inClass[PairLossPVQualityK0DaughterPVContributor] = true;
+            break;
+          }
+        }
+      }
+
+      fillEventStage(PairLossPVQualityStageHasRecoColl);
+      if (bestCollisionSelected) {
+        fillEventStage(PairLossPVQualityStageSelected);
+      }
+
+      const float residualX = bestCollisionVtxX - mcCollision.posX();
+      const float residualY = bestCollisionVtxY - mcCollision.posY();
+      const float residualZ = bestCollisionVtxZ - mcCollision.posZ();
+      auto fillBestCollision = [&](int selectionBin) {
+        for (int eventClass = 0; eventClass < PairLossPVQualityNClasses; ++eventClass) {
+          if (!inClass[eventClass]) {
+            continue;
+          }
+          histos.fill(HIST("PairLossK0/PVQuality/hPosX"), eventClass, selectionBin, bestCollisionNTracksPVeta1, bestCollisionVtxX);
+          histos.fill(HIST("PairLossK0/PVQuality/hPosY"), eventClass, selectionBin, bestCollisionNTracksPVeta1, bestCollisionVtxY);
+          histos.fill(HIST("PairLossK0/PVQuality/hResX"), eventClass, selectionBin, bestCollisionNTracksPVeta1, residualX);
+          histos.fill(HIST("PairLossK0/PVQuality/hResY"), eventClass, selectionBin, bestCollisionNTracksPVeta1, residualY);
+          histos.fill(HIST("PairLossK0/PVQuality/hResZ"), eventClass, selectionBin, bestCollisionNTracksPVeta1, residualZ);
+        }
+      };
+      fillBestCollision(0);
+      if (bestCollisionSelected) {
+        fillBestCollision(1);
+      }
+    };
+
     if (pairLossK0Configurations.doEventRecoEfficiencyStudy) {
       runEventRecoEfficiencyStudy();
+    }
+    if (pairLossK0Configurations.doPVQualityStudy) {
+      runPVQualityStudy();
     }
     if (pairLossK0Configurations.doGenLevelStudy) {
       runGenLevelStudy();
@@ -5535,8 +5987,8 @@ struct HStrangeCorrelation {
             const bool passesDaughterDcaAndArmenteros = std::abs(v0.dcapostopv()) > dcaCut && std::abs(v0.dcanegtopv()) > dcaCut && v0.qtarm() * v0Selection.armPodCut > std::abs(v0.alpha());
             passesFinalSelection = v0SelectedPbPb(v0) && passesLifetime && passesDaughterDcaAndArmenteros;
           }
-          passesFinalSelection = passesFinalSelection && positiveTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated &&
-                                 negativeTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated;
+          passesFinalSelection = passesFinalSelection && positiveTrack.hasTPC() && positiveTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated &&
+                                 negativeTrack.hasTPC() && negativeTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated;
           if (trackSelection.checksRequireTPCChi2) {
             passesFinalSelection = passesFinalSelection && positiveTrack.tpcChi2NCl() <= trackSelection.maxTPCChi2PerClusterAssociated &&
                                    negativeTrack.tpcChi2NCl() <= trackSelection.maxTPCChi2PerClusterAssociated;
@@ -5546,7 +5998,7 @@ struct HStrangeCorrelation {
                                    negativeTrack.itsNCls() >= trackSelection.minITSClustersForDaughterTracks;
           }
           passesFinalSelection = passesFinalSelection && assocEntry.compatible(IndexK0, trackSelection.dEdxCompatibility) &&
-                                 (!doAssocPhysicalPrimary || assocEntry.mcPhysicalPrimary()) &&
+                                 (!masterConfigurations.doAssocPhysicalPrimary || assocEntry.mcPhysicalPrimary()) &&
                                  assocEntry.invMassNSigma(IndexK0) > -massWindowConfigurations.maxPeakNSigma &&
                                  assocEntry.invMassNSigma(IndexK0) < massWindowConfigurations.maxPeakNSigma &&
                                  v0.pt() >= axisRanges[2][0] && v0.pt() <= axisRanges[2][1];
@@ -5578,7 +6030,7 @@ struct HStrangeCorrelation {
 
         if (mcParticle.pdgCode() != PDG_t::kK0Short || std::abs(mcParticle.eta()) > etaSel ||
             mcParticle.pt() < axisRanges[2][0] || mcParticle.pt() > axisRanges[2][1] ||
-            (doAssocPhysicalPrimary && !mcParticle.isPhysicalPrimary())) {
+            (masterConfigurations.doAssocPhysicalPrimary && !mcParticle.isPhysicalPrimary())) {
           continue;
         }
         PairLossTruthK0Info truthK0{
@@ -6074,8 +6526,8 @@ struct HStrangeCorrelation {
                                                         v0.qtarm() * v0Selection.armPodCut > std::abs(v0.alpha());
             passesFinalSelection = v0SelectedPbPb(v0) && passesLifetime && passesDaughterDcaAndArmenteros;
           }
-          passesFinalSelection = passesFinalSelection && positiveTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated &&
-                                 negativeTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated;
+          passesFinalSelection = passesFinalSelection && positiveTrack.hasTPC() && positiveTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated &&
+                                 negativeTrack.hasTPC() && negativeTrack.tpcNClsCrossedRows() >= trackSelection.minTPCNCrossedRowsAssociated;
           if (trackSelection.checksRequireTPCChi2) {
             passesFinalSelection = passesFinalSelection && positiveTrack.tpcChi2NCl() <= trackSelection.maxTPCChi2PerClusterAssociated &&
                                    negativeTrack.tpcChi2NCl() <= trackSelection.maxTPCChi2PerClusterAssociated;
@@ -6085,7 +6537,7 @@ struct HStrangeCorrelation {
                                    negativeTrack.itsNCls() >= trackSelection.minITSClustersForDaughterTracks;
           }
           passesFinalSelection = passesFinalSelection && assocEntry.compatible(IndexK0, trackSelection.dEdxCompatibility) &&
-                                 (!doAssocPhysicalPrimary || assocEntry.mcPhysicalPrimary()) &&
+                                 (!masterConfigurations.doAssocPhysicalPrimary || assocEntry.mcPhysicalPrimary()) &&
                                  assocEntry.invMassNSigma(IndexK0) > -massWindowConfigurations.maxPeakNSigma &&
                                  assocEntry.invMassNSigma(IndexK0) < massWindowConfigurations.maxPeakNSigma &&
                                  v0.pt() >= axisRanges[2][0] && v0.pt() <= axisRanges[2][1];
@@ -6291,7 +6743,7 @@ struct HStrangeCorrelation {
 
           if (mcParticle.pdgCode() != PDG_t::kK0Short || std::abs(mcParticle.eta()) > etaSel ||
               mcParticle.pt() < axisRanges[2][0] || mcParticle.pt() > axisRanges[2][1] ||
-              (doAssocPhysicalPrimary && !mcParticle.isPhysicalPrimary())) {
+              (masterConfigurations.doAssocPhysicalPrimary && !mcParticle.isPhysicalPrimary())) {
             continue;
           }
 
@@ -6438,7 +6890,7 @@ struct HStrangeCorrelation {
         }
       }
 
-      if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+      if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
         if (mcParticle.pdgCode() == PDG_t::kK0Short && masterConfigurations.doCorrelationK0Short) {
           histos.fill(HIST("hClosureQAPtAssociatedK0"), gpt, 0.0f); // step 1: no event selection whatsoever
         }
@@ -6529,7 +6981,8 @@ struct HStrangeCorrelation {
       }
     }
     histos.fill(HIST("hClosureTestEventCounter"), 1.5f);
-
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    int binnumb = colBinning.getBin({bestCollisionVtxZ, bestCollisionCentpercentile});
     for (auto const& mcParticle : mcParticles) {
       double geta = mcParticle.eta();
       if (std::abs(geta) > etaSel) {
@@ -6542,7 +6995,7 @@ struct HStrangeCorrelation {
         }
       }
 
-      if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+      if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
         if (mcParticle.pdgCode() == PDG_t::kK0Short && masterConfigurations.doCorrelationK0Short) {
           histos.fill(HIST("hClosureQAPtAssociatedK0"), gpt, 1.0f); // step 2: after event selection
         }
@@ -6550,6 +7003,9 @@ struct HStrangeCorrelation {
     }
 
     int iteratorNum = -1;
+    if (masterConfigurations.mixingEventForClosureTest) {
+      genLevelCollisions[binnumb].emplace_back();
+    }
     for (auto const& mcParticle : mcParticles) {
       iteratorNum = iteratorNum + 1;
       double geta = mcParticle.eta();
@@ -6562,18 +7018,23 @@ struct HStrangeCorrelation {
         if (!masterConfigurations.doTriggPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
           triggerIndices.emplace_back(iteratorNum);
           histos.fill(HIST("ClosureTest/hTrigger"), gpt, geta, bestCollisionCentpercentile, gphi);
+          if (masterConfigurations.mixingEventForClosureTest && gpt <= axisRanges[3][1] && gpt >= axisRanges[3][0]) {
+            ValidTrigger TriggerInGen;
+            TriggerInGen = {.eta = mcParticle.eta(), .phi = mcParticle.phi(), .pt = mcParticle.pt()};
+            genLevelCollisions[binnumb].back().emplace_back(TriggerInGen);
+          }
           if (masterConfigurations.doClosureTestTriggerWithRecoTrackMatch && mcParticleIdsWithRecoTrackMatch.contains(mcParticle.globalIndex())) {
             histos.fill(HIST("ClosureTest/TriggerWithRecoTrackMatch/hTrigger"), gpt, geta, bestCollisionCentpercentile);
           }
         }
         if (masterConfigurations.doCorrelationHadron) {
-          if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+          if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
             assocHadronIndices.emplace_back(iteratorNum);
             histos.fill(HIST("ClosureTest/hHadron"), gpt, geta, gphi);
           }
         }
       }
-      if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+      if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
         if (std::abs(mcParticle.pdgCode()) == PDG_t::kPiPlus && masterConfigurations.doCorrelationPion) {
           piIndices.emplace_back(iteratorNum);
           histos.fill(HIST("ClosureTest/hPion"), gpt, geta, gphi);
@@ -6686,6 +7147,33 @@ struct HStrangeCorrelation {
         }
       });
     }
+    if (!masterConfigurations.mixingEventForClosureTest || genLevelCollisions[binnumb].size() < 2) {
+      return;
+    }
+    for (std::size_t iCollision = 0; iCollision < genLevelCollisions[binnumb].size(); iCollision++) {
+      for (std::size_t iTrigger = 0; iTrigger < genLevelCollisions[binnumb][iCollision].size(); iTrigger++) {
+        auto triggerParticle = genLevelCollisions[binnumb][iCollision][iTrigger];
+        double getatrigger = triggerParticle.eta;
+        double gphitrigger = triggerParticle.phi;
+        double pttrigger = triggerParticle.pt;
+        static_for<0, 8>([&](auto i) { // associated loop
+          constexpr int Index = i.value;
+          for (std::size_t iassoc = 0; iassoc < associatedIndices[Index].size(); iassoc++) {
+            auto assocParticle = mcParticles.iteratorAt(associatedIndices[Index][iassoc]);
+            double getaassoc = assocParticle.eta();
+            double gphiassoc = assocParticle.phi();
+            double ptassoc = assocParticle.pt();
+            double deltaeta = getatrigger - getaassoc;
+            if (TESTBIT(doCorrelation, i)) {
+              histos.fill(HIST("ClosureTest/mixedEvent/") + HIST(Particlenames[Index]), computeDeltaPhi(gphitrigger, gphiassoc), deltaeta, ptassoc, pttrigger, bestCollisionVtxZ, bestCollisionCentpercentile);
+            }
+          }
+        });
+      }
+    }
+    if (genLevelCollisions[binnumb].size() >= static_cast<size_t>(masterConfigurations.mixingParameter) + 1) {
+      genLevelCollisions[binnumb].erase(genLevelCollisions[binnumb].begin());
+    }
   }
 
   void processFeedDown(soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::CentFT0Cs, aod::PVMults>::iterator const& collision, aod::AssocV0s const& associatedV0s, aod::McParticles const&, V0DatasWithoutTrackXMC const&, TracksComplete const&, aod::BCsWithTimestamps const&)
@@ -6697,29 +7185,58 @@ struct HStrangeCorrelation {
       return;
     }
 
+    const float pvx = collision.posX();
+    const float pvy = collision.posY();
+    const float pvz = collision.posZ();
+
     for (auto const& v0 : associatedV0s) {
       auto v0Data = v0.v0Core_as<V0DatasWithoutTrackXMC>();
 
       //---] track quality check [---
       auto postrack = v0Data.posTrack_as<TracksComplete>();
       auto negtrack = v0Data.negTrack_as<TracksComplete>();
-      if (postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
+      if (!postrack.hasTPC() || postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !negtrack.hasTPC() || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
+        continue;
+      }
+      if (trackSelection.checksRequireTPCChi2 && (postrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || negtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated)) {
         continue;
       }
       if (trackSelection.requireClusterInITS && (postrack.itsNCls() < trackSelection.minITSClustersForDaughterTracks || negtrack.itsNCls() < trackSelection.minITSClustersForDaughterTracks)) {
         continue;
       }
       //---] syst cuts [---
-      if (v0Data.v0radius() < v0Selection.v0RadiusMin || v0Data.v0radius() > v0Selection.v0RadiusMax ||
-          std::abs(v0Data.dcapostopv()) < v0Selection.dcapostopv || std::abs(v0Data.dcanegtopv()) < v0Selection.dcanegtopv ||
-          v0Data.v0cosPA() < v0Selection.v0cospa || v0Data.dcaV0daughters() > v0Selection.dcaV0dau) {
+      if (masterConfigurations.doPPAnalysis && (v0Data.v0radius() < v0Selection.v0RadiusMin || v0Data.v0radius() > v0Selection.v0RadiusMax ||
+                                                std::abs(v0Data.dcapostopv()) < v0Selection.dcapostopv || std::abs(v0Data.dcanegtopv()) < v0Selection.dcanegtopv ||
+                                                v0Data.v0cosPA() < v0Selection.v0cospa || v0Data.dcaV0daughters() > v0Selection.dcaV0dau)) {
+        continue;
+      }
+      if (!masterConfigurations.doPPAnalysis && !v0SelectedPbPb(v0Data)) {
+        continue;
+      }
+      // associated pT range, as in the same-event correlation
+      if (v0Data.pt() < axisRanges[2][0] || v0Data.pt() > axisRanges[2][1]) {
+        continue;
+      }
+
+      const bool passesLifetime = v0Data.distovertotmom(pvx, pvy, pvz) * o2::constants::physics::MassLambda0 < v0Selection.lifetimecutLambda;
+      const bool passesLambdaDca = masterConfigurations.doPPAnalysis ||
+                                   (std::abs(v0Data.dcapostopv()) > v0Selection.dcaBaryonToPV && std::abs(v0Data.dcanegtopv()) > v0Selection.dcaMesonToPV);
+      const bool passesAntiLambdaDca = masterConfigurations.doPPAnalysis ||
+                                       (std::abs(v0Data.dcapostopv()) > v0Selection.dcaMesonToPV && std::abs(v0Data.dcanegtopv()) > v0Selection.dcaBaryonToPV);
+      const bool passesLambda = passesLifetime && passesLambdaDca &&
+                                v0.compatible(IndexLambda, trackSelection.dEdxCompatibility) &&
+                                std::abs(v0.invMassNSigma(IndexLambda)) < massWindowConfigurations.maxPeakNSigma;
+      const bool passesAntiLambda = passesLifetime && passesAntiLambdaDca &&
+                                    v0.compatible(IndexAntiLambda, trackSelection.dEdxCompatibility) &&
+                                    std::abs(v0.invMassNSigma(IndexAntiLambda)) < massWindowConfigurations.maxPeakNSigma;
+      if (!passesLambda && !passesAntiLambda) {
         continue;
       }
 
       if (v0Data.has_mcParticle()) {
         auto v0mcParticle = v0Data.mcParticle_as<aod::McParticles>();
         int mcParticlePdg = v0mcParticle.pdgCode();
-        if (mcParticlePdg == PDG_t::kLambda0 && !v0mcParticle.isPhysicalPrimary()) {
+        if (passesLambda && mcParticlePdg == PDG_t::kLambda0 && !v0mcParticle.isPhysicalPrimary()) {
           auto v0mothers = v0mcParticle.mothers_as<aod::McParticles>();
           if (v0mothers.size() == 1) {
             for (const auto& v0mcParticleMother : v0mothers) {
@@ -6744,7 +7261,7 @@ struct HStrangeCorrelation {
             }
           }
         }
-        if (mcParticlePdg == PDG_t::kLambda0Bar && !v0mcParticle.isPhysicalPrimary()) {
+        if (passesAntiLambda && mcParticlePdg == PDG_t::kLambda0Bar && !v0mcParticle.isPhysicalPrimary()) {
           auto v0mothers = v0mcParticle.mothers_as<aod::McParticles>();
           if (v0mothers.size() == 1) {
             for (const auto& v0mcParticleMother : v0mothers) {
@@ -6769,67 +7286,6 @@ struct HStrangeCorrelation {
           }
         }
       }
-    }
-  }
-  void processMixedEventHV0sInBuffer(soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::CentFT0Cs, aod::PVMults>::iterator const& collision,
-                                     aod::AssocV0s const& associatedV0s, aod::TriggerTracks const& triggerTracks,
-                                     V0DatasWithoutTrackX const&, TracksComplete const&, aod::BCsWithTimestamps const&)
-  {
-
-    double cent = masterConfigurations.doPPAnalysis ? collision.centFT0M() : collision.centFT0C();
-
-    auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
-    auto bField = getMagneticField(bc.timestamp());
-    // ________________________________________________
-    if (efficiencyFlags.applyEfficiencyCorrection) {
-      initEfficiencyFromCCDB(bc);
-    }
-    // ________________________________________________
-    // skip if desired trigger not found
-    if (!triggerPresenceMap.empty() && !TESTBIT(triggerPresenceMap[collision.globalIndex()], triggerBinToSelect)) {
-      return;
-    }
-
-    // Perform basic event selection on both collisions
-    if (((masterConfigurations.doPPAnalysis && !isCollisionSelected(collision))) || (!masterConfigurations.doPPAnalysis && !isCollisionSelectedPbPb(collision, false))) {
-      return;
-    }
-    if (cent > axisRanges[5][1] || cent < axisRanges[5][0]) {
-      return;
-    }
-
-    // ________________________________________________
-    if (masterConfigurations.doFullCorrelationStudy) {
-      fillCorrelationsV0(triggerTracks, associatedV0s, true, true, collision.posX(), collision.posY(), collision.posZ(), cent, bField);
-    }
-  }
-  void processMixedEventHCascadesInBuffer(soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::CentFT0Cs, aod::PVMults>::iterator const& collision,
-                                          aod::AssocV0s const&, aod::AssocCascades const& associatedCascades, aod::TriggerTracks const& triggerTracks,
-                                          V0DatasWithoutTrackX const&, aod::CascDatas const&, TracksComplete const&, aod::BCsWithTimestamps const&)
-  {
-    double cent = masterConfigurations.doPPAnalysis ? collision.centFT0M() : collision.centFT0C();
-    // ________________________________________________
-    auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
-    auto bField = getMagneticField(bc.timestamp());
-    if (efficiencyFlags.applyEfficiencyCorrection) {
-      initEfficiencyFromCCDB(bc);
-    }
-    // ________________________________________________
-    // skip if desired trigger not found
-    if (!triggerPresenceMap.empty() && !TESTBIT(triggerPresenceMap[collision.globalIndex()], triggerBinToSelect)) {
-      return;
-    }
-    // Perform basic event selection on both collisions
-    if ((masterConfigurations.doPPAnalysis && !isCollisionSelected(collision)) || (!masterConfigurations.doPPAnalysis && (!isCollisionSelectedPbPb(collision, false)))) {
-      return;
-    }
-    if (cent > axisRanges[5][1] || cent < axisRanges[5][0]) {
-      return;
-    }
-    // ________________________________________________
-    // Do hadron - cascade correlations
-    if (masterConfigurations.doFullCorrelationStudy) {
-      fillCorrelationsCascade(triggerTracks, associatedCascades, true, true, collision.posX(), collision.posY(), collision.posZ(), cent, bField);
     }
   }
   void processPrediction(soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs, aod::McCentFT0As>::iterator const& mcCollision, aod::McParticles const& mcParticles)
@@ -6917,13 +7373,13 @@ struct HStrangeCorrelation {
           }
         }
         if (masterConfigurations.doCorrelationHadron) {
-          if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+          if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
             assocHadronIndices.emplace_back(iteratorNum);
             histos.fill(HIST("Prediction/hHadron"), gpt, geta, gphi);
           }
         }
       }
-      if (!doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
+      if (!masterConfigurations.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
         if (std::abs(mcParticle.pdgCode()) == PDG_t::kPiPlus && masterConfigurations.doCorrelationPion) {
           piIndices.emplace_back(iteratorNum);
           histos.fill(HIST("Prediction/hPion"), gpt, geta, gphi);
@@ -7030,8 +7486,6 @@ struct HStrangeCorrelation {
   PROCESS_SWITCH(HStrangeCorrelation, processMixedEventHCascades, "Process mixed events, h-Cascades", true);
   PROCESS_SWITCH(HStrangeCorrelation, processMixedEventHPions, "Process mixed events, h-Pion", true);
   PROCESS_SWITCH(HStrangeCorrelation, processMixedEventHHadrons, "Process mixed events, h-h", true);
-  PROCESS_SWITCH(HStrangeCorrelation, processMixedEventHV0sInBuffer, "Process mixed events in buffer, h-h", true);
-  PROCESS_SWITCH(HStrangeCorrelation, processMixedEventHCascadesInBuffer, "Process mixed events in buffer, h-h", true);
 
   PROCESS_SWITCH(HStrangeCorrelation, processMCGenerated, "Process MC generated", false);
   PROCESS_SWITCH(HStrangeCorrelation, processClosureTest, "Process Closure Test", false);

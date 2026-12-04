@@ -316,7 +316,7 @@ class TrackPropagationModule
         }
       }
       // auto trackParCov = getTrackParCov(track);
-      o2::aod::track::TrackTypeEnum trackType = (o2::aod::track::TrackTypeEnum)track.trackType();
+      o2::aod::track::TrackTypeEnum trackType{track.trackType()};
       // std::array<float, 3> trackPxPyPz;
       // std::array<float, 3> trackPxPyPzTuned = {0.0, 0.0, 0.0};
       double q2OverPtNew = -9999.;
@@ -340,7 +340,7 @@ class TrackPropagationModule
         bool isPropagationOK = true;
         registry.fill(HIST("hPropagation"), 1.5);
 
-        if (track.has_collision()) {
+        if (track.has_collision() && collisions.size() > 0) {
           auto const& collision = collisions.rawIteratorAt(track.collisionId());
           if (fillTracksCov) {
             mVtx.setPos({collision.posX(), collision.posY(), collision.posZ()});

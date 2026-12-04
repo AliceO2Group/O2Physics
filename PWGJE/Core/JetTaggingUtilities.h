@@ -41,6 +41,7 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -123,12 +124,12 @@ struct BJetSVParams {
 bool isBHadron(int pc)
 {
   using o2::constants::physics::Pdg;
-  std::vector<int> bPdG = {Pdg::kB0, Pdg::kBPlus, 10511, 10521, 513, 523, 10513, 10523, 20513, 20523, 20513, 20523, 515, 525, Pdg::kBS, 10531, 533, 10533,
-                           20533, 535, 541, 10541, 543, 10543, 20543, 545, 551, 10551, 100551, 110551, 200551, 210551, 553, 10553, 20553,
-                           30553, 100553, 110553, 120553, 130553, 200553, 210553, 220553, 300553, 9000533, 9010553, 555, 10555, 20555,
-                           100555, 110555, 120555, 200555, 557, 100557, Pdg::kLambdaB0, 5112, 5212, 5222, 5114, 5214, 5224, 5132, Pdg::kXiB0, 5312, 5322,
-                           5314, 5324, 5332, 5334, 5142, 5242, 5412, 5422, 5414, 5424, 5342, 5432, 5434, 5442, 5444, 5512, 5522, 5514, 5524,
-                           5532, 5534, 5542, 5544, 5554};
+  static constexpr auto bPdG = std::to_array<int>({Pdg::kB0, Pdg::kBPlus, 10511, 10521, 513, 523, 10513, 10523, 20513, 20523, 20513, 20523, 515, 525, Pdg::kBS, 10531, 533, 10533,
+                                                   20533, 535, 541, 10541, 543, 10543, 20543, 545, 551, 10551, 100551, 110551, 200551, 210551, 553, 10553, 20553,
+                                                   30553, 100553, 110553, 120553, 130553, 200553, 210553, 220553, 300553, 9000553, 9010553, 555, 10555, 20555,
+                                                   100555, 110555, 120555, 200555, 557, 100557, Pdg::kLambdaB0, 5112, 5212, 5222, 5114, 5214, 5224, 5132, Pdg::kXiB0, 5312, 5322,
+                                                   5314, 5324, 5332, 5334, 5142, 5242, 5412, 5422, 5414, 5424, 5342, 5432, 5434, 5442, 5444, 5512, 5522, 5514, 5524,
+                                                   5532, 5534, 5542, 5544, 5554});
 
   return (std::find(bPdG.begin(), bPdG.end(), std::abs(pc)) != bPdG.end());
 }
@@ -136,11 +137,11 @@ bool isBHadron(int pc)
 bool isCHadron(int pc)
 {
   using o2::constants::physics::Pdg;
-  std::vector<int> bPdG = {Pdg::kDPlus, Pdg::kD0, Pdg::kD0StarPlus, Pdg::kD0Star0, 413, 423, 10413, 10423, 20431, 20423, Pdg::kD2StarPlus, Pdg::kD2Star0, Pdg::kDS, 10431, Pdg::kDSStar, Pdg::kDS1, 20433, Pdg::kDS2Star, 441,
-                           10441, 100441, Pdg::kJPsi, 10443, Pdg::kChiC1, 100443, 30443, 9000443, 9010443, 9020443, 445, 100445, Pdg::kLambdaCPlus, Pdg::kSigmaCPlusPlus, 4212, Pdg::kSigmaC0,
-                           4224, 4214, 4114, Pdg::kXiCPlus, Pdg::kXiC0, 4322, 4312, 4324, 4314, Pdg::kOmegaC0, 4334, 4412, Pdg::kXiCCPlusPlus, 4414, 4424, 4432, 4434, 4444};
+  static constexpr auto cPdG = std::to_array<int>({Pdg::kDPlus, Pdg::kD0, Pdg::kD0StarPlus, Pdg::kD0Star0, 413, 423, 10413, 10423, 20413, 20423, Pdg::kD2StarPlus, Pdg::kD2Star0, Pdg::kDS, 10431, Pdg::kDSStar, Pdg::kDS1, 20433, Pdg::kDS2Star, 441,
+                                                   10441, 100441, Pdg::kJPsi, 10443, Pdg::kChiC1, 100443, 30443, 9000443, 9010443, 9020443, 445, 100445, Pdg::kLambdaCPlus, Pdg::kSigmaCPlusPlus, 4212, Pdg::kSigmaC0,
+                                                   4224, 4214, 4114, Pdg::kXiCPlus, Pdg::kXiC0, 4322, 4312, 4324, 4314, Pdg::kOmegaC0, 4334, 4412, Pdg::kXiCCPlusPlus, 4414, 4424, 4432, 4434, 4444});
 
-  return (std::find(bPdG.begin(), bPdG.end(), std::abs(pc)) != bPdG.end());
+  return (std::find(cPdG.begin(), cPdG.end(), std::abs(pc)) != cPdG.end());
 }
 
 /**
@@ -484,6 +485,162 @@ int16_t getJetFlavorHadron(AnyJet const& jet, AllMCParticles const& mcparticles)
   }
 
   return JetTaggingSpecies::lightflavour; // Light flavor jet
+}
+
+namespace detail
+{
+template <typename AllMCParticles, typename Particle>
+int64_t beautyQuarkOrigin(Particle const& particle, std::unordered_map<int64_t, int64_t>& origins)
+{
+  const auto id = particle.globalIndex();
+  if (auto [it, inserted] = origins.try_emplace(id, id); !inserted) {
+    return it->second;
+  }
+
+  int64_t origin = std::numeric_limits<int64_t>::max();
+  if (particle.has_mothers()) {
+    for (auto const& mother : particle.template mothers_as<AllMCParticles>()) {
+      if (mother.pdgCode() == particle.pdgCode()) {
+        origin = std::min(origin, beautyQuarkOrigin<AllMCParticles>(mother, origins));
+      }
+    }
+  }
+  if (origin == std::numeric_limits<int64_t>::max()) {
+    origin = id;
+  }
+  origins.at(id) = origin;
+  return origin;
+}
+
+inline bool isBottomonium(int pdgCode)
+{
+  return (std::abs(pdgCode) / 10) % 1000 == 55;
+}
+
+template <typename AllMCParticles, typename Particle>
+bool hasBottomoniumAncestor(Particle const& particle, std::unordered_map<int64_t, bool>& ancestry)
+{
+  const auto id = particle.globalIndex();
+  if (auto [it, inserted] = ancestry.try_emplace(id, false); !inserted) {
+    return it->second;
+  }
+  if (particle.has_mothers()) {
+    for (auto const& mother : particle.template mothers_as<AllMCParticles>()) {
+      const int pdgCode = mother.pdgCode();
+      if ((isBottomonium(pdgCode) && isBHadron(pdgCode)) || hasBottomoniumAncestor<AllMCParticles>(mother, ancestry)) {
+        ancestry.at(id) = true;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// An open-beauty meson with positive PDG code contains anti-b, whereas a
+// positive beauty baryon contains b. Use this to resolve opposite-sign mothers.
+inline int openBeautyQuarkPdg(int pdgCode)
+{
+  const bool isBaryon = (std::abs(pdgCode) / 1000) % 10 != 0;
+  return (pdgCode > 0) == isBaryon ? 5 : -5;
+}
+
+struct BeautyHadronOrigin {
+  int64_t hadronId;
+  int64_t quarkId;
+};
+
+template <typename AllMCParticles, typename Particle>
+BeautyHadronOrigin openBeautyHadronOrigin(Particle const& particle, std::unordered_map<int64_t, int64_t>& quarkOrigins, std::unordered_set<int64_t>& openBeautyAncestors)
+{
+  std::unordered_set<int64_t> visited;
+  std::unordered_set<int64_t> matchingQuarkOrigins;
+  int64_t hadronOrigin = std::numeric_limits<int64_t>::max();
+
+  auto visit = [&](auto const& self, auto const& hadron, int quarkPdg) -> void {
+    if (!visited.insert(hadron.globalIndex()).second) {
+      return;
+    }
+    const bool hiddenAncestor = isBottomonium(hadron.pdgCode());
+    if (!hiddenAncestor) {
+      quarkPdg = openBeautyQuarkPdg(hadron.pdgCode());
+    }
+    bool hasOpenBeautyMother = false;
+    if (hadron.has_mothers()) {
+      for (auto const& mother : hadron.template mothers_as<AllMCParticles>()) {
+        if (isBHadron(mother.pdgCode())) {
+          if (!isBottomonium(mother.pdgCode())) {
+            openBeautyAncestors.insert(mother.globalIndex());
+            hasOpenBeautyMother = true;
+          }
+          self(self, mother, quarkPdg);
+        } else if (mother.pdgCode() == quarkPdg) {
+          matchingQuarkOrigins.insert(beautyQuarkOrigin<AllMCParticles>(mother, quarkOrigins));
+        }
+      }
+    }
+    // With no unambiguous quark link, keep the earliest hadron in the chain.
+    // In particular, two open-beauty daughters can share a bottomonium mother.
+    if (!hasOpenBeautyMother && !hiddenAncestor) {
+      hadronOrigin = std::min(hadronOrigin, hadron.globalIndex());
+    }
+  };
+
+  visit(visit, particle, 0);
+  if (hadronOrigin == std::numeric_limits<int64_t>::max()) {
+    hadronOrigin = particle.globalIndex();
+  }
+  const int64_t quarkOrigin = matchingQuarkOrigins.size() == 1 ? *matchingQuarkOrigins.begin() : -1;
+  return {hadronOrigin, quarkOrigin};
+}
+} // namespace detail
+
+struct JetFlavourMultipleB {
+  int16_t origin = JetTaggingSpecies::lightflavour;
+  int nOpenB = 0;
+  bool hasClosedB = false;
+  bool hasOpenBFromClosedB = false;
+};
+
+/// Classify by hadrons and record open- and closed-beauty information in the jet cone.
+template <typename AnyJet, typename AllMCParticles>
+JetFlavourMultipleB getJetFlavorHadronMultipleB(AnyJet const& jet, AllMCParticles const& mcparticles)
+{
+  JetFlavourMultipleB result;
+  bool charmHadron = false;
+  std::unordered_map<int64_t, int64_t> quarkOrigins;
+  std::unordered_map<int64_t, bool> bottomoniumAncestry;
+  std::unordered_map<int64_t, int64_t> openBeautyCandidates;
+  std::unordered_set<int64_t> openBeautyAncestors;
+
+  for (auto const& mcpart : mcparticles) {
+    const int pdgCode = mcpart.pdgCode();
+    const bool beautyHadron = isBHadron(pdgCode);
+    if ((beautyHadron || isCHadron(pdgCode)) && jetutilities::deltaR(jet, mcpart) < jet.r() / 100.f) {
+      if (!beautyHadron) {
+        charmHadron = true;
+      } else if (detail::isBottomonium(pdgCode)) {
+        result.hasClosedB = true;
+      } else {
+        const auto origin = detail::openBeautyHadronOrigin<AllMCParticles>(mcpart, quarkOrigins, openBeautyAncestors);
+        openBeautyCandidates.emplace(mcpart.globalIndex(), origin.quarkId >= 0 ? origin.quarkId : origin.hadronId);
+        result.hasOpenBFromClosedB = result.hasOpenBFromClosedB || detail::hasBottomoniumAncestor<AllMCParticles>(mcpart, bottomoniumAncestry);
+      }
+    }
+  }
+
+  std::unordered_set<int64_t> inConeOrigins;
+  for (auto const& [id, origin] : openBeautyCandidates) {
+    if (!openBeautyAncestors.contains(id)) {
+      inConeOrigins.insert(origin);
+    }
+  }
+  result.nOpenB = static_cast<int>(inConeOrigins.size());
+  if (!openBeautyCandidates.empty() || result.hasClosedB) {
+    result.origin = JetTaggingSpecies::beauty;
+  } else if (charmHadron) {
+    result.origin = JetTaggingSpecies::charm;
+  }
+  return result;
 }
 
 /**
@@ -840,8 +997,8 @@ uint16_t setTaggingSVBit(T const& jet, U const& prongs, V prongChi2PCAMin, V pro
  * @param trackPtMin Minimum value of track pT.
  * @return The number of vertices (clusters) in the jet.
  */
-template <typename AnyCollision, typename AnalysisJet, typename AnyTracks, typename AnyParticles, typename AnyOriginalParticles>
-int vertexClustering(AnyCollision const& collision, AnalysisJet const& jet, AnyTracks const&, AnyParticles const& particles, AnyOriginalParticles const&, std::unordered_map<std::string, std::vector<int>>& trkLabels, bool searchUpToQuark, float vtxResParam = 0.01 /* 0.01cm = 100um */, float trackPtMin = 0.5)
+template <typename AnyCollision, typename AnalysisJet, typename AnyTracks, typename AnyParticles>
+int vertexClustering(AnyCollision const& collision, AnalysisJet const& jet, AnyTracks const&, AnyParticles const& particles, std::unordered_map<std::string, std::vector<int>>& trkLabels, bool searchUpToQuark, float vtxResParam = 0.01 /* 0.01cm = 100um */, float trackPtMin = 0.5)
 {
   const auto& tracks = jet.template tracks_as<AnyTracks>();
   const int nTrks = tracks.size();
@@ -880,7 +1037,7 @@ int vertexClustering(AnyCollision const& collision, AnalysisJet const& jet, AnyT
 
       if (tj < nTrks) {
         if (tracks[tj].has_mcParticle()) {
-          const auto& pj = tracks[tj].template mcParticle_as<AnyParticles>().template mcParticle_as<AnyOriginalParticles>();
+          const auto& pj = tracks[tj].template mcParticle_as<AnyParticles>();
           posj = std::array<float, 3>{pj.vx(), pj.vy(), pj.vz()};
         } else {
           dists[trkPairIdx(ti, tj)] = std::numeric_limits<float>::max();
@@ -891,7 +1048,7 @@ int vertexClustering(AnyCollision const& collision, AnalysisJet const& jet, AnyT
       }
 
       if (tracks[ti].has_mcParticle()) {
-        const auto& pi = tracks[ti].template mcParticle_as<AnyParticles>().template mcParticle_as<AnyOriginalParticles>();
+        const auto& pi = tracks[ti].template mcParticle_as<AnyParticles>();
         posi = std::array<float, 3>{pi.vx(), pi.vy(), pi.vz()};
       } else {
         dists[trkPairIdx(ti, tj)] = std::numeric_limits<float>::max();
@@ -997,8 +1154,8 @@ int vertexClustering(AnyCollision const& collision, AnalysisJet const& jet, AnyT
         trkLabels["trkOrigin"].push_back(0); // mismatched coll track
       } else {
         int orig = RecoDecay::getParticleOrigin(particles, particle, searchUpToQuark);
-        trkLabels["trkOrigin"].push_back((orig != RecoDecay::OriginType::None) ? static_cast<int>(orig) : (trkLabels["trkVtxIndex"][trkIdx] == 0) ? 3
-                                                                                                                                                  : 4); // 1: charm, 2: beauty, 3: primary, 4: other secondary
+        trkLabels["trkOrigin"].push_back((orig != RecoDecay::OriginType::None) ? orig : (trkLabels["trkVtxIndex"][trkIdx] == 0) ? 3
+                                                                                                                                : 4); // 1: charm, 2: beauty, 3: primary, 4: other secondary
       }
     }
 
@@ -1130,9 +1287,13 @@ void analyzeJetTrackInfo4GNNwExtra(AnalysisJet const& analysisJet, AnyTracks con
 
 // Looping over the track info and putting them in the input vector (for GNN b-jet tagging)
 template <typename AnalysisJet, typename AnyTracks>
-void analyzeJetTrackInfo4GNN(AnalysisJet const& analysisJet, AnyTracks const& /*allTracks*/, std::vector<std::vector<float>>& tracksParams, float trackPtMin = 0.5, float trackDcaXYMax = 10.0, float trackDcaZMax = 10.0, int64_t nMaxConstit = 40)
+void analyzeJetTrackInfo4GNN(AnalysisJet const& analysisJet, AnyTracks const& /*allTracks*/, std::vector<std::vector<float>>& tracksParams, float trackPtMin = 0.5, float trackDcaXYMax = 10.0, float trackDcaZMax = 10.0, int64_t nMaxConstit = 40, std::vector<std::size_t>* constituentIndices = nullptr)
 {
-  for (const auto& constituent : analysisJet.template tracks_as<AnyTracks>()) {
+  // Optionally retain constituent-array positions in exactly the model-node
+  // order, including replacements when the maximum track count is exceeded.
+  auto const tracks = analysisJet.template tracks_as<AnyTracks>();
+  for (std::size_t constituentIndex = 0; constituentIndex < tracks.size(); ++constituentIndex) {
+    auto const& constituent = tracks[constituentIndex];
 
     if (constituent.pt() < trackPtMin || !trackAcceptanceWithDca(constituent, trackDcaXYMax, trackDcaZMax)) {
       continue;
@@ -1142,6 +1303,9 @@ void analyzeJetTrackInfo4GNN(AnalysisJet const& analysisJet, AnyTracks const& /*
 
     if (static_cast<int64_t>(tracksParams.size()) < nMaxConstit) {
       tracksParams.emplace_back(std::vector<float>{constituent.pt(), constituent.phi(), constituent.eta(), static_cast<float>(constituent.sign()), std::abs(constituent.dcaXY()) * sign, constituent.sigmadcaXY(), std::abs(constituent.dcaZ()) * sign, constituent.sigmadcaZ()});
+      if (constituentIndices) {
+        constituentIndices->push_back(constituentIndex);
+      }
     } else {
       // If there are more than nMaxConstit constituents in the jet, select only nMaxConstit constituents with the highest DCA_XY significance.
       size_t minIdx = 0;
@@ -1149,16 +1313,82 @@ void analyzeJetTrackInfo4GNN(AnalysisJet const& analysisJet, AnyTracks const& /*
         if (tracksParams[i][4] / tracksParams[i][5] < tracksParams[minIdx][4] / tracksParams[minIdx][5])
           minIdx = i;
       }
-      if (std::abs(constituent.dcaXY()) * sign / constituent.sigmadcaXY() > tracksParams[minIdx][4] / tracksParams[minIdx][5])
+      if (std::abs(constituent.dcaXY()) * sign / constituent.sigmadcaXY() > tracksParams[minIdx][4] / tracksParams[minIdx][5]) {
         tracksParams[minIdx] = std::vector<float>{constituent.pt(), constituent.phi(), constituent.eta(), static_cast<float>(constituent.sign()), std::abs(constituent.dcaXY()) * sign, constituent.sigmadcaXY(), std::abs(constituent.dcaZ()) * sign, constituent.sigmadcaZ()};
+        if (constituentIndices) {
+          (*constituentIndices)[minIdx] = constituentIndex;
+        }
+      }
     }
   }
+}
+
+// Looping over the track info and putting them in the input vectors (for ParT b-jet tagging).
+template <typename AnalysisJet, typename AnyTracks>
+void analyzeJetTrackInfo4ParT(AnalysisJet const& analysisJet, AnyTracks const& /*allTracks*/, std::vector<std::vector<float>>& featConstit, std::vector<std::vector<float>>& vecConstit, float trackPtMin = 0.5, float trackDcaXYMax = 10.0, float trackDcaZMax = 10.0)
+{
+  for (const auto& constituent : analysisJet.template tracks_as<AnyTracks>()) {
+
+    if (constituent.pt() < trackPtMin || !trackAcceptanceWithDca(constituent, trackDcaXYMax, trackDcaZMax)) {
+      continue;
+    }
+
+    int sign = getGeoSign(analysisJet, constituent);
+
+    float trackPt = constituent.pt();
+    float trackEta = constituent.eta();
+    float trackPhi = constituent.phi();
+
+    float ip2d = std::abs(constituent.dcaXY()) * sign;
+    float ipz = std::abs(constituent.dcaZ()) * sign;
+    float ip2dSigma = constituent.sigmadcaXY();
+    float ipzSigma = constituent.sigmadcaZ();
+
+    float dPhi = std::atan2(std::sin(trackPhi - analysisJet.phi()), std::cos(trackPhi - analysisJet.phi()));
+
+    featConstit.emplace_back(std::vector<float>{
+      std::log(trackPt),
+      std::log(trackPt / analysisJet.pt()),
+      jetutilities::deltaR(analysisJet, constituent),
+      trackEta - analysisJet.eta(),
+      dPhi,
+      std::tanh(ip2d),
+      std::tanh(ipz),
+      (ip2dSigma != 0.f) ? ip2d / ip2dSigma : 0.f,
+      (ipzSigma != 0.f) ? ipz / ipzSigma : 0.f,
+      static_cast<float>(constituent.sign())});
+
+    vecConstit.emplace_back(std::vector<float>{
+      trackPt * std::cos(trackPhi),
+      trackPt * std::sin(trackPhi),
+      trackPt * std::sinh(trackEta),
+      trackPt * std::cosh(trackEta)});
+  }
+}
+
+// Discriminant value. Probability order is assumed to be [b, c, lf].
+template <typename T>
+T getDbFromProb(const std::vector<T>& probs, double fC = 0.018)
+{
+  // MlResponse::getModelOutput() returns exactly nClassesMl entries, so a mismatched
+  // nClassesMl silently truncates the model output and would read out of bounds here.
+  if (probs.size() < 3) {
+    LOG(fatal) << "getDbFromProb expects 3 class probabilities but received " << probs.size() << ". Set the nClassesMl configurable to 3 (and give cutDirMl 3 entries to match).";
+  }
+  T denominator = fC * probs[1] + (1. - fC) * probs[2];
+  if (probs[0] <= 0. || denominator <= 0.) {
+    return std::numeric_limits<T>::quiet_NaN();
+  }
+  return std::log(probs[0] / denominator);
 }
 
 // Discriminant value for GNN b-jet tagging
 template <typename T>
 T getDb(const std::vector<T>& logits, double fC = 0.018)
 {
+  if (logits.size() < 3) {
+    LOG(fatal) << "getDb expects at least 3 class logits, received " << logits.size();
+  }
   auto softmax = [](const std::vector<T>& logits) {
     std::vector<T> res;
     T maxLogit = *std::max_element(logits.begin(), logits.end());
@@ -1175,11 +1405,41 @@ T getDb(const std::vector<T>& logits, double fC = 0.018)
 
   std::vector<T> softmaxLogits = softmax(logits);
 
-  if (softmaxLogits[1] == 0. && softmaxLogits[2] == 0.) {
-    LOG(debug) << "jettaggingutilities::Db, Divide by zero: softmaxLogits = (" << softmaxLogits[0] << ", " << softmaxLogits[1] << ", " << softmaxLogits[2] << ")";
+  auto denominator = fC * softmaxLogits[1] + (1. - fC) * softmaxLogits[2];
+  if (!std::isfinite(softmaxLogits[0]) || !std::isfinite(denominator) || softmaxLogits[0] <= 0. || denominator <= 0.) {
+    LOG(debug) << "jettaggingutilities::getDb, non-positive or non-finite numerator/denominator";
+    return std::numeric_limits<T>::quiet_NaN();
   }
 
-  return std::log(softmaxLogits[0] / (fC * softmaxLogits[1] + (1. - fC) * softmaxLogits[2]));
+  return std::log(softmaxLogits[0] / denominator);
+}
+
+// Track-origin discriminant. Logit order: [background, charm, beauty, PV, other SV].
+template <typename T>
+T getTrackDb(const std::vector<T>& trackLogits, double trackFC)
+{
+  constexpr std::size_t NTrackOrigins = 5;
+  if (trackLogits.size() != NTrackOrigins) {
+    LOG(fatal) << "getTrackDb expects 5 track-origin logits, received " << trackLogits.size();
+  }
+
+  std::array<T, NTrackOrigins> softmaxLogits;
+  T maxLogit = *std::max_element(trackLogits.begin(), trackLogits.end());
+  T sumLogit = 0.;
+  for (std::size_t i = 0; i < NTrackOrigins; ++i) {
+    softmaxLogits[i] = std::exp(trackLogits[i] - maxLogit);
+    sumLogit += softmaxLogits[i];
+  }
+  for (auto& probability : softmaxLogits) {
+    probability /= sumLogit;
+  }
+
+  T denominator = trackFC * softmaxLogits[1] + (1. - trackFC) * (softmaxLogits[0] + softmaxLogits[3] + softmaxLogits[4]);
+  if (!std::isfinite(softmaxLogits[2]) || !std::isfinite(denominator) || softmaxLogits[2] <= 0. || denominator <= 0.) {
+    LOG(debug) << "jettaggingutilities::getTrackDb, non-positive or non-finite numerator/denominator";
+    return std::numeric_limits<T>::quiet_NaN();
+  }
+  return std::log(softmaxLogits[2] / denominator);
 }
 
 }; // namespace jettaggingutilities
