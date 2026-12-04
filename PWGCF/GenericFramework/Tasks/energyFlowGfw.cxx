@@ -988,7 +988,7 @@ struct EnergyFlowGfw {
     }
   }
 
-  template <typename TCollision, typename TTracks>
+  template <bool ApplyAdditionalTrackSelection, typename TCollision, typename TTracks>
   void processCollision(TCollision const& collision, TTracks const& tracks, float centrality, float spectators)
   {
     float activity = centrality;
@@ -1003,8 +1003,11 @@ struct EnergyFlowGfw {
 
     gfw->Clear();
     for (const auto& track : tracks) {
-      if (!trackSelected(track))
-        continue;
+      if constexpr (ApplyAdditionalTrackSelection) {
+        if (!trackSelected(track)) {
+          continue;
+        }
+      }
       const bool needsParticleId = energy.weightMode.value != PtWeight || cfgEfficiency.cfgUsePIDEfficiencies;
       const int pid = needsParticleId ? particleId(track) : Unidentified;
       const double et = transverseEnergy(track, pid);
@@ -1105,7 +1108,7 @@ struct EnergyFlowGfw {
     }
     loadEfficiency(bc.timestamp());
     loadAcceptance(bc.timestamp(), bc.runNumber());
-    processCollision(collision, tracks, collision.centRun2V0M(), spectators);
+    processCollision<false>(collision, tracks, collision.centRun2V0M(), spectators);
   }
   PROCESS_SWITCH(EnergyFlowGfw, processRun2, "Process Run 2 AOD data", false);
 
@@ -1177,7 +1180,7 @@ struct EnergyFlowGfw {
       }
       loadEfficiency(bc.timestamp());
       loadAcceptance(bc.timestamp(), bc.runNumber());
-      processCollision(collision, groupedTracks, selectedCentrality, selectedSpectators);
+      processCollision<false>(collision, groupedTracks, selectedCentrality, selectedSpectators);
       return;
     }
   }
@@ -1197,7 +1200,7 @@ struct EnergyFlowGfw {
     }
     loadEfficiency(bc.timestamp());
     loadAcceptance(bc.timestamp(), bc.runNumber());
-    processCollision(collision, tracks, collision.centFT0C(), spectators);
+    processCollision<true>(collision, tracks, collision.centFT0C(), spectators);
   }
   PROCESS_SWITCH(EnergyFlowGfw, processRun3, "Process Run 3 AOD data", true);
 
@@ -1265,7 +1268,7 @@ struct EnergyFlowGfw {
       }
       loadEfficiency(bc.timestamp());
       loadAcceptance(bc.timestamp(), bc.runNumber());
-      processCollision(collision, groupedTracks, selectedCentrality, selectedSpectators);
+      processCollision<true>(collision, groupedTracks, selectedCentrality, selectedSpectators);
       return;
     }
   }
