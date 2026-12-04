@@ -47,6 +47,7 @@
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
+#include <TAxis.h>
 #include <TH1.h>
 #include <TMCProcess.h>
 #include <TPDGCode.h>
@@ -55,12 +56,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <format>
-#include <functional>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -858,11 +857,11 @@ struct HadronPhotonAngularCorrelation {
     int const pdgCode = [&]() {
       if (assocType == AssocType::Pi0Pcm) {
         return static_cast<int>(PDG_t::kPi0);
-      } else if (assocType == AssocType::EtaPcm) {
-        return static_cast<int>(constants::physics::Pdg::kEta);
-      } else {
-        throw std::runtime_error("invalid assocType for mother search");
       }
+      if (assocType == AssocType::EtaPcm) {
+        return static_cast<int>(constants::physics::Pdg::kEta);
+      }
+      throw std::runtime_error("invalid assocType for mother search");
     }();
 
     if (!mcParticle.has_mothers()) {
@@ -1007,7 +1006,7 @@ struct HadronPhotonAngularCorrelation {
       TruthLevel::PseudoRecoAssocEv,
       TruthLevel::PseudoRecoPure};
     // position of truthLevel in chain, -1 if not in ranked truthLevels
-    auto constexpr GetRank = [](TruthLevel const truthLevel, auto const& truthLevelsRanked) constexpr -> int {
+    auto constexpr GetRank = [](TruthLevel const truthLevel, auto const& truthLevelsRanked) constexpr {
       for (size_t iRank = 0; iRank < truthLevelsRanked.size(); iRank++) {
         if (truthLevelsRanked[iRank] == truthLevel) {
           return static_cast<int>(iRank);
@@ -1027,23 +1026,23 @@ struct HadronPhotonAngularCorrelation {
     // assocType cases
     if constexpr (AssocTypeV == AssocType::Hadron) {
       static_assert(GetRank(TruthLevelV, TruthLevelsRecoStdRanked) >= 0, "truthLevel not in std reco chain");
-      TruthLevel const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoHadron());
+      auto const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoHadron());
       return isReached(truthLevelRecoMax, TruthLevelsRecoStdRanked);
     } else if constexpr (AssocTypeV == AssocType::Pipm) {
       static_assert(GetRank(TruthLevelV, TruthLevelsRecoStdRanked) >= 0, "truthLevel not in std reco chain");
-      TruthLevel const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoPipm());
+      auto const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoPipm());
       return isReached(truthLevelRecoMax, TruthLevelsRecoStdRanked);
     } else if constexpr (AssocTypeV == AssocType::PhotonPcm) {
       static_assert(GetRank(TruthLevelV, TruthLevelsRecoStdRanked) >= 0, "truthLevel not in std reco chain");
-      TruthLevel const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoPhotonPcm());
+      auto const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoPhotonPcm());
       return isReached(truthLevelRecoMax, TruthLevelsRecoStdRanked);
     } else if constexpr (AssocTypeV == AssocType::Pi0Pcm) {
       static_assert(GetRank(TruthLevelV, TruthLevelsRecoDiPhotonRanked) >= 0, "truthLevel not in diPhoton reco chain");
-      TruthLevel const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoPi0Pcm());
+      auto const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoPi0Pcm());
       return isReached(truthLevelRecoMax, TruthLevelsRecoDiPhotonRanked);
     } else if constexpr (AssocTypeV == AssocType::EtaPcm) {
       static_assert(GetRank(TruthLevelV, TruthLevelsRecoDiPhotonRanked) >= 0, "truthLevel not in diPhoton reco chain");
-      TruthLevel const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoEtaPcm());
+      auto const truthLevelRecoMax = static_cast<TruthLevel>(associated.truthLevelRecoEtaPcm());
       return isReached(truthLevelRecoMax, TruthLevelsRecoDiPhotonRanked);
     } else {
       static_assert(AlwaysFalseValue<AssocTypeV>, "assocType not found");
@@ -1141,23 +1140,24 @@ struct HadronPhotonAngularCorrelation {
     if constexpr (AssocTypeV == AssocType::Hadron || AssocTypeV == AssocType::Pipm) {
       return 1;
     } else if constexpr (AssocTypeV == AssocType::PhotonPcm) {
-      if (!config.applyScalingPhotonPt.value)
+      if (!config.applyScalingPhotonPt.value) {
         return 1;
+      }
       if (checkTruthLevelReco<TruthLevel::RecoPure, AssocTypeV>(associated)) {
         return getMcAssocPtScalingFromPt<AssocTypeV>(associated.ptTruePure());
-      } else {
+      }
+      return 1;
+    } else if constexpr (AssocTypeV == AssocType::PhotonPcmPair) {
+      if (!config.applyScalingPi0Pt.value && !config.applyScalingEtaPt.value) {
         return 1;
       }
-    } else if constexpr (AssocTypeV == AssocType::PhotonPcmPair) {
-      if (!config.applyScalingPi0Pt.value && !config.applyScalingEtaPt.value)
-        return 1;
       if (checkTruthLevelReco<TruthLevel::PseudoRecoPure, AssocType::Pi0Pcm>(associated)) {
         return getMcAssocPtScalingFromPt<AssocType::Pi0Pcm>(associated.ptTruePure());
-      } else if (checkTruthLevelReco<TruthLevel::PseudoRecoPure, AssocType::EtaPcm>(associated)) {
-        return getMcAssocPtScalingFromPt<AssocType::EtaPcm>(associated.ptTruePure());
-      } else {
-        return 1;
       }
+      if (checkTruthLevelReco<TruthLevel::PseudoRecoPure, AssocType::EtaPcm>(associated)) {
+        return getMcAssocPtScalingFromPt<AssocType::EtaPcm>(associated.ptTruePure());
+      }
+      return 1;
     } else {
       static_assert(AlwaysFalseValue<AssocTypeV>, "assocType not found");
     }
@@ -1182,15 +1182,13 @@ struct HadronPhotonAngularCorrelation {
     } else if constexpr (AssocTypeV == AssocType::PhotonPcm) {
       if (associated.impurityPhotonPcm() == static_cast<int>(PhotonImpurity::K0Short)) {
         return getMcK0ShortPtScalingFromPt(associated.ptTrueOrigin());
-      } else {
-        return 1;
       }
+      return 1;
     } else if constexpr (AssocTypeV == AssocType::PhotonPcmPair) {
       if (associated.impurityPi0Pcm() == static_cast<int>(PhotonImpurity::K0Short)) {
         return getMcK0ShortPtScalingFromPt(associated.ptTrueOrigin());
-      } else {
-        return 1;
       }
+      return 1;
     } else {
       static_assert(AlwaysFalseValue<AssocTypeV>, "assocType not found");
     }
@@ -1258,7 +1256,7 @@ struct HadronPhotonAngularCorrelation {
   size_t nMixingPtPowerScaling(size_t const n0, double const pt)
   {
     double const scale = 1 + config.nTriggerScaleCoefficient.value * std::pow(pt, config.nTriggerScaleExponent.value);
-    return n0 * scale;
+    return static_cast<size_t>(n0 * scale);
   }
 
   // mixing
@@ -1318,11 +1316,11 @@ struct HadronPhotonAngularCorrelation {
   void init(InitContext& initContext)
   {
     double const doublePrecisionDeltaCheck = 1e-5;
-    double zPvMaxProducer;
-    double absEtaMaxProducer;
-    double ptTrigMinProducer;
-    float cfgMinEtaV0Selection;
-    float cfgMaxEtaV0Selection;
+    double zPvMaxProducer = 0;
+    double absEtaMaxProducer = 0;
+    double ptTrigMinProducer = 0;
+    float cfgMinEtaV0Selection = 0;
+    float cfgMaxEtaV0Selection = 0;
 
     // analysis info
     int64_t const noLaterThanCcdb =
@@ -1457,7 +1455,7 @@ struct HadronPhotonAngularCorrelation {
         }
       }();
 
-      auto const funcPlain = [this](auto const& collision, auto const& associated) {
+      auto const funcPlain = [&](auto const& collision, auto const& associated) {
         HistFillInfoPlainPhiEtaZPvMult histFillInfo = {collision.ptMax(), associated.pt(), associated.phi(), associated.eta(),
                                                        collision.posZ(), static_cast<double>(collision.nGlobalTracks())};
         histFillInfo.weight = getMcAssocPtScaling<AssocTypeV>(associated) * getMcK0ShortPtScaling<AssocTypeV>(associated);
@@ -1640,11 +1638,8 @@ struct HadronPhotonAngularCorrelation {
     if (isDecayPrimary(assocParticle)) {
       switch (assocParticle.pdgCode()) {
         case PDG_t::kPi0:
-          return true;
         case constants::physics::Pdg::kEta:
-          return true;
         case constants::physics::Pdg::kOmega:
-          return true;
         case constants::physics::Pdg::kEtaPrime:
           return true;
         default:
@@ -1814,7 +1809,7 @@ struct HadronPhotonAngularCorrelation {
       // self correlation of events (plain)
       std::map<AssocType, bool> const decaySelfTrigPlainMap = getDecaySelfTrigPlainMap<TruthLevelV>(trueTriggersThisEvent);
 
-      auto const funcPlain = [this, &decaySelfTrigPlainMap](auto const& mcCollision, auto const& assocParticle) {
+      auto const funcPlain = [&](auto const& mcCollision, auto const& assocParticle) {
         // self trigger info for decaying particles
         auto const isDecaySelfTrig = [&decaySelfTrigPlainMap](AssocType const assocType) {
           return decaySelfTrigPlainMap.at(assocType);
@@ -1854,7 +1849,7 @@ struct HadronPhotonAngularCorrelation {
         fillAssocsMcTrue<HistFillMode::Mixing, TruthLevelV>(histFillInfo, assocParticle);
       };
       corrProcessMixing<TruthLevelV>(mcCollision, mcParticlesThisEvent, funcMixing, config.nMixingAt0McTrue.value,
-                                     [this](auto const& assocParticle) { return fillConditionMcTrueBasic(assocParticle); });
+                                     [&](auto const& assocParticle) { return fillConditionMcTrueBasic(assocParticle); });
     }
   }
 
@@ -1951,7 +1946,7 @@ struct HadronPhotonAngularCorrelation {
   {
     // photon impurity
     if constexpr (HistFillModeV == HistFillMode::Plain && AssocTypeV == AssocType::PhotonPcm) {
-      PhotonImpurity const impurity = static_cast<PhotonImpurity>(associated.impurityPhotonPcm());
+      auto const impurity = static_cast<PhotonImpurity>(associated.impurityPhotonPcm());
       histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm"),
                   collision.ptMax(), associated.pt(), binValuePhotonImpurity(impurity),
                   histFillInfo.weight);
@@ -1997,7 +1992,7 @@ struct HadronPhotonAngularCorrelation {
   {
     // pi0 impurity
     if constexpr (HistFillModeV == HistFillMode::Plain && AssocTypeV == AssocType::Pi0Pcm) {
-      PhotonImpurity const impurity = static_cast<PhotonImpurity>(associated.impurityPi0Pcm());
+      auto const impurity = static_cast<PhotonImpurity>(associated.impurityPi0Pcm());
       histos.fill(HIST("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm"),
                   collision.ptMax(), associated.pt(), binValuePhotonImpurity(impurity),
                   histFillInfo.weight);

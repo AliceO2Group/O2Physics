@@ -27,6 +27,7 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -45,14 +46,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <concepts>
+#include <cstdint>
 #include <initializer_list>
 #include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
-#include <type_traits>
 #include <vector>
 
 using namespace o2;
@@ -347,25 +347,25 @@ struct HadronPhotonProducer {
   {
     if (!track.has_mcParticle()) {
       histos.fill(HIST("info/h1_noMatch_assoc"), 0.5);
-      return {TruthLevel::Reco, -1};
+      return {.truthLevel = TruthLevel::Reco, .ptTruePure = -1};
     }
     auto const& mcParticle = track.mcParticle();
     if (mcParticle.mcCollisionId() != collision.mcCollisionId()) {
-      return {TruthLevel::RecoMcMatched, -1};
+      return {.truthLevel = TruthLevel::RecoMcMatched, .ptTruePure = -1};
     }
     if constexpr (AssocTypeV == AssocType::Hadron) {
       if (!isCharged(mcParticle) || !mcParticle.isPhysicalPrimary()) {
-        return {TruthLevel::RecoAssocEv, -1};
+        return {.truthLevel = TruthLevel::RecoAssocEv, .ptTruePure = -1};
       }
     } else if constexpr (AssocTypeV == AssocType::Pipm) {
       if (std::abs(mcParticle.pdgCode()) != PDG_t::kPiPlus || !mcParticle.isPhysicalPrimary()) {
-        return {TruthLevel::RecoAssocEv, -1};
+        return {.truthLevel = TruthLevel::RecoAssocEv, .ptTruePure = -1};
       }
     } else {
       static_assert(AlwaysFalseValue<AssocTypeV>, "assocType not found");
     }
     double const ptTruePure = mcParticle.pt();
-    return {TruthLevel::RecoPure, ptTruePure};
+    return {.truthLevel = TruthLevel::RecoPure, .ptTruePure = ptTruePure};
   }
   std::tuple<TruthLevelInfo, PhotonImpurityInfo> getMcRecoInfoPhoton(auto const& collision, auto const& v0Photon, auto const& tracks)
   {
