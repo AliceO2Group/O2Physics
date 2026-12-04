@@ -35,7 +35,6 @@
 
 #include <Math/Vector4D.h> // IWYU pragma: keep
 #include <Math/Vector4Dfwd.h>
-
 #include <TAxis.h>
 #include <TH1.h>
 #include <TH2.h>
