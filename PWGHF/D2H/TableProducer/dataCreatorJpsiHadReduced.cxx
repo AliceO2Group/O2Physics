@@ -972,7 +972,7 @@ struct HfDataCreatorJpsiHadReduced {
         }
 
         // save information for B0 task
-        if (std::abs(flag) != o2::hf_decay::hf_cand_beauty::B0ToJpsiKstar0) {
+        if (std::abs(flag) != o2::hf_decay::hf_cand_beauty::B0ToJpsiPiKToMuMuPiK) {
           continue;
         }
 
