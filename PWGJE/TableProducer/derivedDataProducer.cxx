@@ -59,6 +59,8 @@
 
 #include <TRandom3.h>
 
+#include <Rtypes.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -444,11 +446,7 @@ struct JetDerivedDataProducerTask {
   {
     products.jMcCollisionsLabelTable(collision.mcCollisionId()); // collision.mcCollisionId() returns -1 if collision has no associated mcCollision
     if (collision.has_mcCollision()) {
-      int subGeneratorId = collision.mcCollision().getSubGeneratorId();
-      if (subGeneratorId == -1) {
-        subGeneratorId = jetderiveddatautilities::JCollisionSubGeneratorId::mbMC;
-      }
-      products.jCollisionMcInfosTable(collision.mcCollision().weight(), subGeneratorId);
+      products.jCollisionMcInfosTable(collision.mcCollision().weight(), collision.mcCollision().getSubGeneratorId());
     } else {
       products.jCollisionMcInfosTable(0.0, jetderiveddatautilities::JCollisionSubGeneratorId::none);
     }
