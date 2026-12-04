@@ -43,7 +43,6 @@
 
 #include <TH1.h>
 #include <TH2.h>
-#include <THnSparse.h>
 #include <TPDGCode.h>
 #include <TVector3.h>
 
@@ -205,17 +204,6 @@ struct JetHadronsPid {
     // --- QA: cut flow ---
     registryData.add("qa/event_cuts", "Events surviving each cut (in code order);cut step", HistType::kTHnSparseF, {{9, -0.5, 8.5, "cut step"}});
     registryData.add("qa/track_cuts", "Tracks surviving each cut (in code order);cut step;#it{p}_{T} (GeV/#it{c})", HistType::kTHnSparseF, {{15, -0.5, 14.5, "cut step"}, {50, 0., 5., "#it{p}_{T} (GeV/#it{c})"}});
-    std::vector<std::string> eventCutLabels = {"all", "sel8", "|z_{vtx}|", "NoITSROFBorder", "NoTFBorder", "VertexITSTPC", "NoSameBunchPileup", "GoodZvtxFT0vsPV", "VertexTOFmatched"};
-    std::vector<std::string> trackCutLabels = {"all", "PV contributor", "ITS+TPC", "IB hit", "TPC crossed rows", "TPC clusters", "ITS clusters", "IB clusters",
-                                               "TPC rows/findable", "TPC #chi^{2}", "ITS #chi^{2}", "golden #chi^{2}", "#eta", "#it{p}_{T}", "DCA"};
-    auto hEventCuts = registryData.get<THnSparse>(HIST("qa/event_cuts"));
-    for (int i = 0; i < eventCutLabels.size(); i++) {
-      hEventCuts->GetAxis(0)->SetBinLabel(i + 1, eventCutLabels[i].c_str());
-    }
-    auto hTrackCuts = registryData.get<THnSparse>(HIST("qa/track_cuts"));
-    for (int i = 0; i < trackCutLabels.size(); i++) {
-      hTrackCuts->GetAxis(0)->SetBinLabel(i + 1, trackCutLabels[i].c_str());
-    }
 
     // --- DATA: PURE TRACKS ---
     registryData.add("data/pure/general/tpc_signal_vs_p", "TPC n#sigma_{#pi} vs transverse momentum ;#it{p} (GeV/#it{c});TPC d#it{E}/d#it{x} signal (a.u.)", HistType::kTH2F, {axis.axisMomentum, axis.axisTPCSignal});
