@@ -109,6 +109,9 @@ struct JetDerivedDataEmbeddingProducerTask {
     Produces<aod::JEMCTracks> jTracksEMCalTable;
     Produces<aod::JTrackPIs> jTracksParentIndexTable;
     Produces<aod::JMcTrackLbs> jMcTracksLabelTable;
+    Produces<aod::JFwdTracks> jFwdTracksTable;
+    Produces<aod::JFwdTrackPIs> jFwdTracksParentIndexTable;
+    Produces<aod::JMcFwdTrackLbs> jMcFwdTracksLabelTable;
     Produces<aod::JMcParticles> jMcParticlesTable;
     Produces<aod::JMcParticlePIs> jParticlesParentIndexTable;
     Produces<aod::JClusters> jClustersTable;
@@ -159,6 +162,13 @@ struct JetDerivedDataEmbeddingProducerTask {
     Produces<aod::JDielectronMcRCollDummys> JDielectronMcRCollDummysTable;
     Produces<aod::JDielectronMcs> jDielectronMcsTable;
     Produces<aod::JDielectronMcIds> jDielectronMcIdsTable;
+    Produces<aod::JDimuonCollisionIds> jDimuonCollisionIdsTable;
+    Produces<aod::JDimuonIds> jDimuonIdsTable;
+    Produces<aod::JDimuonMcCollisions> jDimuonMcCollisionsTable;
+    Produces<aod::JDimuonMcCollisionIds> jDimuonMcCollisionIdsTable;
+    Produces<aod::JDimuonMcRCollDummys> JDimuonMcRCollDummysTable;
+    Produces<aod::JDimuonMcs> jDimuonMcsTable;
+    Produces<aod::JDimuonMcIds> jDimuonMcIdsTable;
 
     Produces<aod::JMcCollisionLbsFrom<o2::aod::Hash<"EMB"_h>>> jMcCollisionsLabelMCDTable;
     Produces<aod::JCollisionMcInfosFrom<o2::aod::Hash<"EMB"_h>>> jCollisionMcInfosMCDTable;
@@ -183,6 +193,7 @@ struct JetDerivedDataEmbeddingProducerTask {
 
     Configurable<bool> includeTriggers{"includeTriggers", false, "fill the collision information with software trigger decisions"};
     Configurable<bool> includeHadronicRate{"includeHadronicRate", true, "fill the collision information with the hadronic rate"};
+    Configurable<std::string> irSource{"irSource", "ZNC hadronic", "Estimator of the interaction rate (recommendation: T0VTX for pp, ZNC hadronic for Pb-Pb)"};
     Configurable<bool> v0ChargedDecaysOnly{"v0ChargedDecaysOnly", true, "store V0s (at particle-level) only if they decay to charged particles"};
     Configurable<bool> isMCGenOnly{"isMCGenOnly", false, "analysis is run over mcGen only"};
 
@@ -202,6 +213,7 @@ struct JetDerivedDataEmbeddingProducerTask {
   } preslices;
 
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMapping;
+  std::map<std::pair<int32_t, int32_t>, int32_t> fwdTrackCollisionMapping;
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMCDMapping;
   std::vector<int32_t> collisionMapping;
   std::vector<int32_t> collisionTomcdCollisionMapping;
@@ -267,6 +279,7 @@ struct JetDerivedDataEmbeddingProducerTask {
   void processClearMaps(aod::Collisions const& collisions, aod::CollisionsFrom<o2::aod::Hash<"EMB"_h>> const& mcdCollisions, aod::BCs const& bcs, aod::BCsFrom<o2::aod::Hash<"EMB"_h>> const& mcdBCs, aod::TracksFrom<o2::aod::Hash<"EMB"_h>> const& mcTracks)
   {
     trackCollisionMapping.clear();
+    fwdTrackCollisionMapping.clear();
     trackCollisionMCDMapping.clear();
     trackMCSelection.clear();
     trackMCSelection.resize(mcTracks.size(), true);
@@ -365,7 +378,7 @@ struct JetDerivedDataEmbeddingProducerTask {
     if (config.includeHadronicRate) {
       if (runNumber != bc.runNumber()) {
         runNumber = bc.runNumber();
-        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, "ZNC hadronic") * 0.001;
+        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, config.irSource) * 0.001;
       }
     }
     uint64_t triggerBit = 0;
@@ -388,7 +401,7 @@ struct JetDerivedDataEmbeddingProducerTask {
     if (config.includeHadronicRate) {
       if (runNumber != bc.runNumber()) {
         runNumber = bc.runNumber();
-        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, "ZNC hadronic") * 0.001;
+        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, config.irSource) * 0.001;
       }
     }
     uint64_t triggerBit = 0;
@@ -760,6 +773,18 @@ struct JetDerivedDataEmbeddingProducerTask {
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processTracksWithCollisionAssociator, "produces derived track table taking into account track-to-collision associations", false);
 
+  /*
+
+    void processFwdTracks(aod::FwdTrack const& track, aod::Collisions const&) //this is meant just for matching for dimuons. If needed for analysis the table needs to be extended
+    {
+      products.jFwdTracksTable(track.collisionId(), track.pt(), track.eta(), track.phi());
+      products.jFwdTracksParentIndexTable(track.globalIndex());
+      fwdTrackCollisionMapping[{track.globalIndex(), track.collisionId()}] = products.jFwdTracksTable.lastIndex();
+    }
+    PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processFwdTracks, "produces derived forward track table", false);
+
+  */
+
   void processTracksRun2(soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksCov, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension>::iterator const& track)
   {
     // TracksDCACov table is not yet available for Run 2 converted data. Remove this process function and use only processTracks when that becomes available.
@@ -791,6 +816,16 @@ struct JetDerivedDataEmbeddingProducerTask {
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcTrackLabelsWithCollisionAssociator, "produces derived track labels table taking into account track-to-collision associations", false);
 
+  void processMcFwdTrackLabels(soa::Join<aod::FwdTracks, aod::McFwdTrackLabels>::iterator const& track)
+  {
+    if (track.has_mcParticle()) {
+      products.jMcFwdTracksLabelTable(track.mcParticleId());
+    } else {
+      products.jMcFwdTracksLabelTable(-1);
+    }
+  }
+  PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcFwdTrackLabels, "produces derived forward track labels table", false);
+
   void processParticles(aod::McParticlesFrom<o2::aod::Hash<"EMB"_h>>::iterator const& particle)
   {
     std::vector<int32_t> mothersId;
@@ -811,7 +846,7 @@ struct JetDerivedDataEmbeddingProducerTask {
         i++;
       }
     }
-    products.jMcParticlesTable(particle.mcCollisionId(), particle.pt(), particle.eta(), particle.phi(), particle.y(), particle.e(), particle.pdgCode(), particle.statusCode(), particle.flags(), mothersId, daughtersId);
+    products.jMcParticlesTable(particle.mcCollisionId(), particle.pt(), particle.eta(), particle.phi(), particle.y(), particle.e(), particle.pdgCode(), particle.statusCode(), particle.flags(), particle.vx(), particle.vy(), particle.vz(), mothersId, daughtersId);
     products.jParticlesParentIndexTable(particle.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processParticles, "produces derived parrticle table", true);
@@ -1235,13 +1270,68 @@ struct JetDerivedDataEmbeddingProducerTask {
             }
           }
           auto pdgParticle = pdgDatabase->GetParticle(particle.pdgCode());
-          products.jDielectronMcsTable(products.jDielectronMcCollisionsTable.lastIndex(), particle.pt(), particle.eta(), particle.phi(), particle.y(), particle.e(), pdgParticle->Mass(), particle.vx(), particle.vy(), particle.vz(), particle.vt(), particle.pdgCode(), particle.statusCode(), particle.flags(), jetdqutilities::setDielectronParticleDecayBit(particles, particle), RecoDecay::getCharmHadronOrigin(particles, particle, false)); // Todo: should the last thing be false?
+          products.jDielectronMcsTable(products.jDielectronMcCollisionsTable.lastIndex(), particle.pt(), particle.eta(), particle.phi(), particle.y(), particle.e(), pdgParticle->Mass(), particle.vx(), particle.vy(), particle.vz(), particle.vt(), particle.pdgCode(), particle.statusCode(), particle.flags(), jetdqutilities::setDQParticleDecayBit(particles, particle), RecoDecay::getCharmHadronOrigin(particles, particle, false)); // Todo: should the last thing be false?
           products.jDielectronMcIdsTable(mcCollision.globalIndex(), particle.globalIndex(), mothersId, daughtersId);
           products.JDielectronMcRCollDummysTable(false);
         }
       }
     }
     PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processDielectronMc, "produces Dielectron mccollisions and particles", false);
+
+void processDimuonCollisions(aod::ReducedEventsInfo::iterator const& DimuonCollision)
+  {
+    products.jDimuonCollisionIdsTable(DimuonCollision.collisionId());
+  }
+  PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processDimuonCollisions, "produces derived index for Dimuon collisions", false);
+
+  void processDimuon(aod::DimuonInfo const& DimuonCandidate, aod::FwdTracks const&)
+  {
+    auto JProng0ID = fwdTrackCollisionMapping.find({DimuonCandidate.prong0Id(), DimuonCandidate.prong0_as<aod::FwdTracks>().collisionId()});
+    auto JProng1ID = fwdTrackCollisionMapping.find({DimuonCandidate.prong1Id(), DimuonCandidate.prong1_as<aod::FwdTracks>().collisionId()});
+    if (withCollisionAssociator) {
+      JProng0ID = fwdTrackCollisionMapping.find({DimuonCandidate.prong0Id(), DimuonCandidate.collisionId()});
+      JProng1ID = fwdTrackCollisionMapping.find({DimuonCandidate.prong1Id(), DimuonCandidate.collisionId()});
+    }
+    products.jDimuonIdsTable(DimuonCandidate.collisionId(), JProng0ID->second, JProng1ID->second);
+  }
+  PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processDimuon, "produces derived index for Dimuon candidates", false);
+
+  void processDimuonMc(aod::McCollision const& mcCollision, aod::McParticles const& particles)
+  {
+    bool filledDimuonMcCollisionTable = false;
+    for (auto const& particle : particles) {
+      if (jetdqutilities::isDimuonParticle(particles, particle)) {
+        if (!filledDimuonMcCollisionTable) {
+          products.jDimuonMcCollisionsTable(mcCollision.posX(), mcCollision.posY(), mcCollision.posZ());
+          products.jDimuonMcCollisionIdsTable(mcCollision.globalIndex());
+          filledDimuonMcCollisionTable = true;
+        }
+        std::vector<int32_t> mothersId;
+        if (particle.has_mothers()) {
+          auto mothersIdTemps = particle.mothersIds();
+          for (auto mothersIdTemp : mothersIdTemps) {
+            mothersId.push_back(mothersIdTemp);
+          }
+        }
+        int daughtersId[2] = {-1, -1};
+        if (particle.has_daughters()) {
+          auto i = 0;
+          for (auto daughterId : particle.daughtersIds()) {
+            if (i > 1) {
+              break;
+            }
+            daughtersId[i] = daughterId;
+            i++;
+          }
+        }
+        auto pdgParticle = pdgDatabase->GetParticle(particle.pdgCode());
+        products.jDimuonMcsTable(products.jDimuonMcCollisionsTable.lastIndex(), particle.pt(), particle.eta(), particle.phi(), particle.y(), particle.e(), pdgParticle->Mass(), particle.vx(), particle.vy(), particle.vz(), particle.vt(), particle.pdgCode(), particle.statusCode(), particle.flags(), jetdqutilities::setDQParticleDecayBit(particles, particle), RecoDecay::getCharmHadronOrigin(particles, particle, false)); // Todo: should the last thing be false?
+        products.jDimuonMcIdsTable(mcCollision.globalIndex(), particle.globalIndex(), mothersId, daughtersId);
+        products.JDimuonMcRCollDummysTable(false);
+      }
+    }
+  }
+  PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processDimuonMc, "produces Dimuon mccollisions and particles", false);
     */
 };
 

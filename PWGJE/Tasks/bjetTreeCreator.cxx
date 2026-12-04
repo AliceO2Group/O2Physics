@@ -68,6 +68,9 @@ DECLARE_SOA_COLUMN(JetMass, mass, float);                  //! The jet mass
 DECLARE_SOA_COLUMN(JetFlavor, jetFl, int16_t);             //! The jet flavor (b, c, or lf)
 DECLARE_SOA_COLUMN(JetR, jetR, int16_t);                   //! The jet radius
 DECLARE_SOA_COLUMN(JetEventWeight, jetEventWeight, float); //! The jet event weight for pTHat weighting
+DECLARE_SOA_COLUMN(NOpenB, nOpenB, int16_t);               //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
+DECLARE_SOA_COLUMN(HasClosedB, hasClosedB, bool);          //! Whether a bottomonium is in the jet cone
+DECLARE_SOA_COLUMN(HasOpenBFromClosedB, hasOpenBFromClosedB, bool); //! Whether an open-beauty hadron in the cone has a bottomonium ancestor
 DECLARE_SOA_COLUMN(MatchedMCPJetID, matchedmcpjetid, int32_t); //! ID of matched particle-level jet (-1 if unmatched)
 } // namespace jetInfo
 
@@ -91,6 +94,13 @@ DECLARE_SOA_TABLE(bjetParamsExtra, "AOD", "BJETPARAMSEXTRA",
 
 using bjetParamExtra = bjetParamsExtra::iterator;
 
+DECLARE_SOA_TABLE(bjetParamsMultipleB, "AOD", "BJETPARAMSMULTB",
+                  jetInfo::NOpenB,
+                  jetInfo::HasClosedB,
+                  jetInfo::HasOpenBFromClosedB);
+
+using bjetParamMultipleB = bjetParamsMultipleB::iterator;
+
 namespace truthJetInfo
 {
 DECLARE_SOA_COLUMN(MCPJetID, mcpJetID, int32_t);                   //! particle-level jet ID (what fMatchedMCPJetID points to)
@@ -105,7 +115,7 @@ DECLARE_SOA_COLUMN(PtHard, ptHard, float);                         //! generated
 DECLARE_SOA_COLUMN(MCVtxZ, mcVtxZ, float);                         //! true vertex z
 DECLARE_SOA_COLUMN(HasSelectedReco, hasSelectedReco, bool);        //! has a reconstructed collision passing event selection
 DECLARE_SOA_COLUMN(RecoOutlier, recoOutlier, bool);                //! a reconstructed collision of this event is flagged as outlier
-DECLARE_SOA_COLUMN(InTrainingSample, inTrainingSample, bool);      //! event is in the selected training sample 
+DECLARE_SOA_COLUMN(InTrainingSample, inTrainingSample, bool);      //! event is in the selected training sample
 } // namespace truthJetInfo
 
 DECLARE_SOA_TABLE(bjetTruthJets, "AOD", "BJETTRUTHJET",
@@ -150,8 +160,8 @@ DECLARE_SOA_COLUMN(TrackTPCNCls, tracktpcncls, float);                 //! The t
 DECLARE_SOA_COLUMN(TrackTPCNCrossedRows, tracktpcncrossedrows, float); //! The track TPC NCrossedRows
 // DECLARE_SOA_COLUMN(TrackTPCNSigmaPi, tracktpcnsigmapi, float);                 //! The track TPC nSigma Pi
 // DECLARE_SOA_COLUMN(TrackTOFNSigmaPi, tracktofnsigmapi, float);                 //! The track TOF nSigma Pi
-DECLARE_SOA_COLUMN(TrackOrigin, trk_origin, int);                      //! The track origin label for GNN track origin predictions
-DECLARE_SOA_COLUMN(TrackVtxIndex, trk_vtx_index, int);                 //! The track vertex index for GNN vertex predictions
+DECLARE_SOA_COLUMN(TrackOrigin, trk_origin, int16_t);                      //! The track origin label for GNN track origin predictions
+DECLARE_SOA_COLUMN(TrackVtxIndex, trk_vtx_index, int16_t);                 //! The track vertex index for GNN vertex predictions
 DECLARE_SOA_COLUMN(IsGlobalTrack, isGlobalTrack, bool);                //! passes the global-track selection
 DECLARE_SOA_COLUMN(MCParticleID, mcParticleID, int32_t);               //! ID of the MC particle that made this track, -1 if none
 // DECLARE_SOA_COLUMN(DCATrackJet, dcatrackjet, float);                              //! The distance between track and jet, unfortunately it cannot be calculated in O2
@@ -283,6 +293,7 @@ struct BJetTreeCreator {
 
   Produces<aod::bjetParams> bjetParamsTable;
   Produces<aod::bjetParamsExtra> bjetParamsExtraTable;
+  Produces<aod::bjetParamsMultipleB> bjetParamsMultipleBTable;
   Produces<aod::bjetTracksParams> bjetTracksParamsTable;
   Produces<aod::bjetTracksParamsExtra> bjetTracksExtraTable;
   Produces<aod::bjetTracksParamsExtrb> bjetTracksExtrbTable;
@@ -314,6 +325,7 @@ struct BJetTreeCreator {
   Configurable<float> maxIPz{"maxIPz", 10, "maximum track DCA in z direction"};
 
   Configurable<bool> useQuarkDef{"useQuarkDef", true, "Flag whether to use quarks or hadrons for determining the jet flavor"};
+  Configurable<bool> useBeautyDecayChains{"useBeautyDecayChains", false, "Read GNN truth indices as open-beauty decay chains, with 0 for unassigned tracks"};
 
   // track level configurables
   Configurable<float> svPtMin{"svPtMin", 0.5, "minimum SV pT"};
@@ -357,11 +369,11 @@ struct BJetTreeCreator {
     // Seed the random number generator using current time
     std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
-    
+
     jetRadiiValues = jetRadii;
     jetPtBinsReduction = jetPtBins;
     jetReductionFactorsPt = jetReductionFactors;
-    
+
     eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
     globalTrackSelection = jetderiveddatautilities::initialiseTrackSelection("globalTracks");
 
@@ -444,13 +456,11 @@ struct BJetTreeCreator {
         registry.add("h2_trk_jtrackpt_vs_origtrackpt", "JTracks::pt vs Tracks::pt", {HistType::kTH2F, {{200, 0., 100.}, {200, 0., 100.}}});
       }
       registry.add("h_trk_vtx_index", "trk_vtx_index;Vertex index;Entries", {HistType::kTH1F, {{20, 0., 20.}}});
-      registry.add("h_trk_origin", "trk_origin;Track origin;Entries", {HistType::kTH1F, {{5, 0., 5.}}});
-      auto hTrackOrigin = registry.get<TH1>(HIST("h_trk_origin"));
-      hTrackOrigin->GetXaxis()->SetBinLabel(1, "Background");
-      hTrackOrigin->GetXaxis()->SetBinLabel(2, "Charm");
-      hTrackOrigin->GetXaxis()->SetBinLabel(3, "Beauty");
-      hTrackOrigin->GetXaxis()->SetBinLabel(4, "Primary");
-      hTrackOrigin->GetXaxis()->SetBinLabel(5, "OtherSecondary");
+      registry.add("h_trk_origin", "trk_origin;Track origin code;Entries", {HistType::kTH1F, {{6, 0., 6.}}});
+
+      registry.add("h_nOpenB_bjet", "nOpenB;Number of open-beauty hadrons;Entries", {HistType::kTH1F, {{10, 0., 10.}}});
+      registry.add("h_hasClosedB_bjet", "hasClosedB;Has closed B;Entries", {HistType::kTH1F, {{2, 0., 2.}}});
+      registry.add("h_hasOpenBFromClosedB_bjet", "hasOpenBFromClosedB;Has open B from closed B;Entries", {HistType::kTH1F, {{2, 0., 2.}}});
     }
   }
 
@@ -627,6 +637,7 @@ struct BJetTreeCreator {
   template <bool withExtrb, typename AnalysisJet, typename AnyTracks>
   int analyzeJetTrackInfoForGNN(AnalysisJet const& analysisJet, AnyTracks const& /*allTracks*/, std::vector<int>& trackIndices, int jetFlavor = 0, double eventweight = 1.0)
   {
+    const int firstVertexIndex = useBeautyDecayChains ? 1 : 0;
     std::unordered_set<int> vertexIndices;
     for (auto const& definition : analysisJet.template tracksGnn_as<soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef>>()) {
       auto const constituent = definition.template track_as<AnyTracks>();
@@ -639,7 +650,7 @@ struct BJetTreeCreator {
 
       int trkVtxIndex = definition.vertexIndex();
       int trkOrigin = definition.origin();
-      if (trkVtxIndex >= 0) {
+      if (trkVtxIndex >= firstVertexIndex) {
         vertexIndices.insert(trkVtxIndex);
       }
 
@@ -689,7 +700,7 @@ struct BJetTreeCreator {
           if (produceTree) {
             bool isGlobal = jetderiveddatautilities::selectTrack(constituent, globalTrackSelection);
             int32_t mcParticleID = constituent.has_mcParticle() ? constituent.mcParticleId() : -1;
-            bjetTracksExtraTable(/*bjetParamsTable.lastIndex() + 1, */ constituent.phi(), constituent.sign(), trkOrigin, trkVtxIndex, isGlobal, mcParticleID); //+ 
+            bjetTracksExtraTable(/*bjetParamsTable.lastIndex() + 1, */ constituent.phi(), constituent.sign(), trkOrigin, trkVtxIndex, isGlobal, mcParticleID); //+
           }
         }
       }
@@ -700,7 +711,7 @@ struct BJetTreeCreator {
       trackIndices.push_back(bjetTracksParamsTable.lastIndex());
     }
     // Full-jet labels can have gaps after GNN selection and the tree pT cut.
-    // Count distinct vertices represented by the stored tracks, including PV.
+    // Count distinct spatial vertices or open-beauty chains represented by the stored tracks.
     return static_cast<int>(vertexIndices.size());
   }
 
@@ -883,8 +894,9 @@ struct BJetTreeCreator {
     return true;
   }
 
+  using MCDJetTableForGNN = soa::Filtered<soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB>>;
   template <bool withExtrb, typename AnyTracks>
-  void fillMCJetsForGNN(FilteredCollisionMCDOutlier::iterator const& collision, soa::Filtered<soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetFlavourDef>> const& MCDjets, AnyTracks const& allTracks)
+  void fillMCJetsForGNN(FilteredCollisionMCDOutlier::iterator const& collision, MCDJetTableForGNN const& MCDjets, AnyTracks const& allTracks)
   {
     if (!isAcceptedCollision<true>(collision) || (static_cast<double>(std::rand()) / RAND_MAX < eventReductionFactor)) {
       return;
@@ -934,6 +946,9 @@ struct BJetTreeCreator {
       if (jetFlavor == JetTaggingSpecies::beauty) {
         registry.fill(HIST("h2_jetMass_jetpT_bjet"), analysisJet.pt(), analysisJet.mass(), eventWeight);
         registry.fill(HIST("h_jetpT_detector_bjet"), analysisJet.pt(), eventWeight);
+        registry.fill(HIST("h_nOpenB_bjet"), analysisJet.nOpenB(), eventWeight);
+        registry.fill(HIST("h_hasClosedB_bjet"), analysisJet.hasClosedB(), eventWeight);
+        registry.fill(HIST("h_hasOpenBFromClosedB_bjet"), analysisJet.hasOpenBFromClosedB(), eventWeight);
       } else if (jetFlavor == JetTaggingSpecies::charm) {
         registry.fill(HIST("h2_jetMass_jetpT_cjet"), analysisJet.pt(), analysisJet.mass(), eventWeight);
         registry.fill(HIST("h_jetpT_detector_cjet"), analysisJet.pt(), eventWeight);
@@ -948,17 +963,18 @@ struct BJetTreeCreator {
         auto matchedIDs = analysisJet.matchedJetGeoIds();
         int32_t matchedMCPJetID = matchedIDs.empty() ? -1 : matchedIDs[0];
         bjetParamsExtraTable(eventWeight, matchedMCPJetID);
+        bjetParamsMultipleBTable(analysisJet.nOpenB(), analysisJet.hasClosedB(), analysisJet.hasOpenBFromClosedB());
       }
     }
   }
 
-  void processMCJetsForGNN(FilteredCollisionMCDOutlier::iterator const& collision, soa::Filtered<soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetFlavourDef>> const& MCDjets, JetTracksGNN const& allTracks, soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef> const&, AnalysisCollisionsMCPOutlier const&)
+  void processMCJetsForGNN(FilteredCollisionMCDOutlier::iterator const& collision, MCDJetTableForGNN const& MCDjets, JetTracksGNN const& allTracks, soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef> const&, AnalysisCollisionsMCPOutlier const&)
   {
     fillMCJetsForGNN<false>(collision, MCDjets, allTracks);
   }
   PROCESS_SWITCH(BJetTreeCreator, processMCJetsForGNN, "jet information in MC for GNN using derived tracks", false);
 
-  void processMCJetsForGNNExtrb(FilteredCollisionMCDOutlier::iterator const& collision, soa::Filtered<soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetFlavourDef>> const& MCDjets, JetTrackswID const& allTracks, soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef> const&, AnalysisCollisionsMCPOutlier const&, OriginalTracks const&)
+  void processMCJetsForGNNExtrb(FilteredCollisionMCDOutlier::iterator const& collision, MCDJetTableForGNN const& MCDjets, JetTrackswID const& allTracks, soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef> const&, AnalysisCollisionsMCPOutlier const&, OriginalTracks const&)
   {
     fillMCJetsForGNN<true>(collision, MCDjets, allTracks);
   }
@@ -1009,7 +1025,7 @@ struct BJetTreeCreator {
   }
   PROCESS_SWITCH(BJetTreeCreator, processMCTruthJets, "truth jet information", false);
 
-  
+
   using FilteredCollisionMCPOutlier = soa::Filtered<soa::Join<aod::JetMcCollisions, aod::JMcCollisionOutliers>>;
   using RecoCollisionsPerMCP = soa::SmallGroups<soa::Join<aod::JetCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs, aod::JCollisionOutliers>>;
   using MCPJetTableTruth = soa::Filtered<soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents, aod::ChargedMCParticleLevelJetFlavourDef>>;

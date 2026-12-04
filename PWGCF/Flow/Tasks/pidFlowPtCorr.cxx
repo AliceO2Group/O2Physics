@@ -52,6 +52,7 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/StringHelpers.h>
 #include <Framework/runDataProcessing.h>
 #include <ReconstructionDataFormats/PID.h>
@@ -62,6 +63,7 @@
 #include <TH1.h>
 #include <TH2.h>
 #include <THnSparse.h>
+#include <TMCProcess.h>
 #include <TNamed.h>
 #include <TObjArray.h>
 #include <TPDGCode.h>
@@ -82,6 +84,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -109,6 +112,8 @@ DECLARE_SOA_COLUMN(TpcNClsFound, tpcNClsFound, int);
 DECLARE_SOA_COLUMN(TpcChi2NCl, tpcChi2NCl, float);
 // Raw public-associator count, before PV locking or closest-target selection.
 DECLARE_SOA_COLUMN(NumCompatibleCollisions, numCompatibleCollisions, unsigned int);
+DECLARE_SOA_COLUMN(Sign, sign, int8_t);
+DECLARE_SOA_COLUMN(PassesGlobalBaseline, passesGlobalBaseline, bool);
 } // namespace pidflowtimetrack
 
 // At most one accepted target per source track, ordered by collision.
@@ -122,6 +127,15 @@ DECLARE_SOA_TABLE(PidFlowTimeTracks, "AOD", "PFTIMETRACK",
                   pidflowtimetrack::ItsNCls, pidflowtimetrack::ItsChi2NCl,
                   pidflowtimetrack::TpcNClsCrossedRows, pidflowtimetrack::TpcNClsFound,
                   pidflowtimetrack::TpcChi2NCl, pidflowtimetrack::NumCompatibleCollisions);
+
+// Same target as PidFlowTimeTracks, with the upstream DCAxy cut deferred.
+DECLARE_SOA_TABLE(PidFlowTimeSpectrumTracks, "AOD", "PFTIMESPECTRUM",
+                  o2::soa::Index<>, pidflowtimetrack::CollisionId, pidflowtimetrack::TrackId,
+                  pidflowtimetrack::Pt, pidflowtimetrack::Eta, pidflowtimetrack::DcaXY, pidflowtimetrack::DcaZ,
+                  pidflowtimetrack::HasITS, pidflowtimetrack::HasTPC,
+                  pidflowtimetrack::ItsNCls, pidflowtimetrack::ItsChi2NCl,
+                  pidflowtimetrack::TpcNClsCrossedRows, pidflowtimetrack::TpcNClsFound,
+                  pidflowtimetrack::TpcChi2NCl, pidflowtimetrack::Sign, pidflowtimetrack::PassesGlobalBaseline);
 } // namespace o2::aod
 
 namespace
@@ -296,6 +310,7 @@ T timeAssociationOption(InitContext& context, std::string const& task, std::stri
 // candidate for other tracks, then evaluate the target for flow, NUA and NUE.
 struct PidFlowChargedTimeProducer {
   Produces<aod::PidFlowTimeTracks> timeTracks;
+  Produces<aod::PidFlowTimeSpectrumTracks> spectrumTracks;
   // Original-vertex DCA/eta must not preselect candidates for another vertex.
   using SourceTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA>;
   Service<ccdb::BasicCCDBManager> ccdb{};
@@ -303,6 +318,9 @@ struct PidFlowChargedTimeProducer {
   OutputObj<TNamed> chargedTimeAssociationConfig{TNamed("ChargedTimeAssociationConfig", "disabled")};
   TrackSelection timeGlobalSelection;
   TrackSelection timeSDDSelection;
+  TrackSelection spectrumGlobalSelection;
+  TrackSelection spectrumSDDSelection;
+  bool produceSpectrumTracks = false;
   bool timeIsRun3 = false;
   int timeFieldRun = -1;
   uint64_t timeFieldTimestamp = 0;
@@ -322,7 +340,9 @@ struct PidFlowChargedTimeProducer {
     if (doprocessDummy.value == doprocessTimeTracks.value) {
       LOGF(fatal, "Enable exactly one of processDummy and processTimeTracks in pid-flow-charged-time-producer");
     }
-    const bool needed = timeAssociationOption<bool>(context, "pid-flow-pt-corr", "processDataTimeAssociation") ||
+    produceSpectrumTracks = timeAssociationOption<bool>(context, "pid-flow-pt-corr", "processChargedPtSpectraData") ||
+                            timeAssociationOption<bool>(context, "pid-flow-pt-corr", "processChargedPtSpectraMC");
+    const bool needed = produceSpectrumTracks || timeAssociationOption<bool>(context, "pid-flow-pt-corr", "processDataTimeAssociation") ||
                         timeAssociationOption<bool>(context, "pid-flow-pt-corr", "processChargedDifferentialTimeAssociation") ||
                         timeAssociationOption<bool>(context, "pid-flow-pt-corr", "fillCorrectionGraphTimeAssociation") ||
                         timeAssociationOption<bool>(context, "pid-flow-pt-corr", "processMCTimeAssociation") ||
@@ -378,6 +398,13 @@ struct PidFlowChargedTimeProducer {
       selection->SetPtRange(ptMin, ptMax);
       selection->SetEtaRange(etaMin, etaMax);
     }
+    if (produceSpectrumTracks) {
+      spectrumGlobalSelection = timeGlobalSelection;
+      spectrumSDDSelection = timeSDDSelection;
+      for (auto* selection : {&spectrumGlobalSelection, &spectrumSDDSelection}) {
+        selection->SetMaxDcaXYPtDep([](float) { return std::numeric_limits<float>::max(); });
+      }
+    }
     std::string metadata = "association=TrackAssoc;table=PidFlowTimeTracks;charged-only;PID=none;local-density=none;source=Tracks;propagation=target-DCA,USEMatCorrNONE;PV=locked-original,not-refitted;nonPV=minimum-absolute-BC-corrected-deltaTime;tie=lowest-collisionId;selection=before-cuts,no-fallback;candidate-count=raw-TrackAssoc";
     metadata += ";isRun3=" + std::to_string(static_cast<int>(timeIsRun3)) + ";itsMatching=" + std::to_string(matching) + ";dcaSetup=" + std::to_string(dcaSetup) + ";compatibilityIU=" + std::to_string(static_cast<int>(compatibilityIU));
     metadata += ";pt=" + std::to_string(ptMin) + "," + std::to_string(ptMax) + ";eta=" + std::to_string(etaMin) + "," + std::to_string(etaMax);
@@ -387,6 +414,9 @@ struct PidFlowChargedTimeProducer {
     metadata += ";producer.usePVAssociation=" + std::to_string(timeUsePVAssociation);
     metadata += ";producer.maxPvContributorsForLowMultReassoc=" + std::to_string(timeMaxPvContributorsForLowMultReassoc);
     metadata += ";producer.includeUnassigned=" + std::to_string(static_cast<int>(timeAssociationOption<bool>(context, "track-to-collision-association", "includeUnassigned")));
+    if (produceSpectrumTracks) {
+      metadata += ";spectra=PidFlowTimeSpectrumTracks,upstream-DCAxy-deferred";
+    }
     chargedTimeAssociationConfig->SetTitle(metadata.c_str());
     LOG(info) << "Charged time association: " << metadata;
     if (!cfgTimeAssociationQA) {
@@ -565,7 +595,7 @@ struct PidFlowChargedTimeProducer {
     std::vector<double> bestDistance(tracks.size(), std::numeric_limits<double>::infinity());
     const auto globalBC = [&bcs](int64_t id) -> int64_t {
       const int64_t index = id - bcs.offset();
-      if (index < 0 || index >= static_cast<int64_t>(bcs.size())) {
+      if (index < 0 || index >= bcs.size()) {
         return -1;
       }
       return static_cast<int64_t>(bcs.rawIteratorAt(index).globalBC());
@@ -573,7 +603,7 @@ struct PidFlowChargedTimeProducer {
     for (auto const& track : tracks) {
       const int64_t index = track.globalIndex() - tracks.offset();
       const int64_t original = track.collisionId() - collisions.offset();
-      if (!track.has_collision() || original < 0 || original >= static_cast<int64_t>(collisions.size())) {
+      if (!track.has_collision() || original < 0 || original >= collisions.size()) {
         continue;
       }
       if (track.isPVContributor()) {
@@ -601,7 +631,7 @@ struct PidFlowChargedTimeProducer {
     for (auto const& pair : pairs) {
       const int64_t index = pair.trackId() - tracks.offset();
       const int64_t target = pair.collisionId() - collisions.offset();
-      if (index < 0 || index >= static_cast<int64_t>(tracks.size()) || target < 0 || target >= static_cast<int64_t>(collisions.size())) {
+      if (index < 0 || index >= static_cast<int64_t>(tracks.size()) || target < 0 || target >= collisions.size()) {
         LOGF(fatal, "TrackAssoc index is outside the full source track/collision tables");
       }
       auto track = tracks.rawIteratorAt(index);
@@ -672,6 +702,18 @@ struct PidFlowChargedTimeProducer {
       }
       const bool finite = std::isfinite(candidate.pt()) && std::isfinite(candidate.eta()) && std::isfinite(candidate.phi()) && std::isfinite(candidate.dcaXY()) && std::isfinite(candidate.dcaZ());
       const bool baseline = finite && (sameCollision ? (source.isGlobalTrack() || source.isGlobalTrackSDD()) : (timeGlobalSelection.IsSelected(candidate) || (!timeIsRun3 && timeSDDSelection.IsSelected(candidate))));
+      if (produceSpectrumTracks && finite && std::fabs(candidate.eta()) < cutEta) {
+        using Flags = aod::track::TrackSelectionFlags;
+        constexpr auto noDcaXY = Flags::kGlobalTrack & ~Flags::kDCAxy;
+        const bool relaxedGlobal = sameCollision ? Flags::checkFlag(source.trackCutFlag(), noDcaXY) : spectrumGlobalSelection.IsSelected(candidate);
+        if (baseline || relaxedGlobal || (!timeIsRun3 && spectrumSDDSelection.IsSelected(candidate))) {
+          spectrumTracks(collision.globalIndex(), source.globalIndex(),
+                         candidate.pt(), candidate.eta(), candidate.dcaXY(), candidate.dcaZ(),
+                         source.hasITS(), source.hasTPC(), source.itsNCls(), source.itsChi2NCl(),
+                         source.tpcNClsCrossedRows(), source.tpcNClsFound(), source.tpcChi2NCl(),
+                         source.sign(), baseline);
+        }
+      }
       if (!baseline || std::fabs(candidate.eta()) >= cutEta) {
         if (cfgTimeAssociationQA) {
           registry.fill(HIST("timeAssociation/pairStatus"), 6.5);
@@ -773,6 +815,17 @@ struct PidFlowPtCorr {
     Configurable<float> cfgDCAxyNSigma{"cfgDCAxyNSigma", 0, "0: disable; Cut on number of sigma deviations from expected DCA in the transverse direction, nsigma=7 is the same with global track"};
     Configurable<std::string> cfgDCAxy{"cfgDCAxy", "(0.0026+0.005/(x^1.01))", "Functional form of pt-dependent DCAxy cut"};
   } dcaCutOpts;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "chargedSpectraOpts";
+    ConfigurableAxis cfgaxisResponsePt{"cfgaxisResponsePt", {VARIABLE_WIDTH, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1., 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2., 2.2, 2.4, 2.6, 2.8, 3., 3.5}, "Common reco/truth pT axis with bins outside the reported interval"};
+    ConfigurableAxis cfgaxisDcaXY{"cfgaxisDcaXY", {400, -1., 1.}, "Signed DCAxy (cm) before the nominal cut"};
+    ConfigurableAxis cfgaxisImpactParameter{"cfgaxisImpactParameter", {250, 0., 25.}, "MC impact parameter (fm)"};
+    double ptMin = 0.;
+    double ptMax = 0.;
+    double activityMin = 0.;
+    double activityMax = 0.;
+  } chargedSpectraOpts;
 
   struct : ConfigurableGroup {
     std::string prefix = "correctionPathOpts";
@@ -894,7 +947,7 @@ struct PidFlowPtCorr {
   // filter and using
   // data
   Filter collisionFilter = nabs(aod::collision::posZ) < cfgCutVertex;
-  Filter trackFilter = ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true)) && (nabs(aod::track::eta) < trkQualityOpts.cfgCutEta.value);
+  Filter trackFilter = ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (nabs(aod::track::eta) < trkQualityOpts.cfgCutEta.value);
 
   using TracksPID = soa::Join<aod::pidTPCPi, aod::pidTPCKa, aod::pidTPCPr, aod::pidTOFPi, aod::pidTOFKa, aod::pidTOFPr>;
   using TracksPIDForDetectorPidQA = soa::Join<aod::pidTPCPi, aod::pidTPCKa, aod::pidTPCPr, aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>;
@@ -923,6 +976,7 @@ struct PidFlowPtCorr {
 
   Preslice<aod::Tracks> perCollision = aod::track::collisionId;
   Preslice<aod::PidFlowTimeTracks> timeTracksPerCollision = aod::pidflowtimetrack::collisionId;
+  Preslice<aod::PidFlowTimeSpectrumTracks> spectrumTracksPerCollision = aod::pidflowtimetrack::collisionId;
   Preslice<aod::McParticles> particlesPerMCCollision = aod::mcparticle::mcCollisionId;
 
   // Connect to ccdb
@@ -1033,6 +1087,8 @@ struct PidFlowPtCorr {
     funcProcessMCTimeAssociation,
     funcProcessTimeAssociationComparison,
     funcProcessChargedDifferentialTimeAssociation,
+    funcProcessChargedPtSpectraData,
+    funcProcessChargedPtSpectraMC,
     funcNumber
   };
 
@@ -1046,6 +1102,43 @@ struct PidFlowPtCorr {
     kPidRespNRecoBins = kPidRespNTrueBins
   };
 
+  enum ChargedSpectrumOrigin {
+    kSpectrumPrimary,
+    kSpectrumDecay,
+    kSpectrumMaterial,
+    kSpectrumOtherNonprimary,
+    kSpectrumWrongCollision,
+    kSpectrumNoParticle,
+    kSpectrumFake,
+    kSpectrumDuplicate,
+    kSpectrumOutsideTruthEta,
+    kSpectrumOutsideTruthPt,
+    kSpectrumNonfiducialEvent,
+    kSpectrumSplitCollision,
+    kSpectrumOrigins
+  };
+
+  enum ChargedSpectrumSpecies {
+    kSpectrumPion,
+    kSpectrumKaon,
+    kSpectrumProton,
+    kSpectrumSigma,
+    kSpectrumXiOmega,
+    kSpectrumLepton,
+    kSpectrumOtherSpecies,
+    kSpectrumSpecies
+  };
+
+  enum ChargedSpectrumEvent {
+    kSpectrumMatchedEvent,
+    kSpectrumUnlabelledEvent,
+    kSpectrumOutsideTruthVertex,
+    kSpectrumExtraReco,
+    kSpectrumEventTypes
+  };
+
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
+
   // graphs for NUE / NUA
   std::vector<GFWWeights*> mAcceptance;
   std::vector<TH2*> mEfficiency;
@@ -1054,10 +1147,12 @@ struct PidFlowPtCorr {
 
   bool correctionsLoaded = false;
 
-  TF1* fMultPVCutLow = nullptr;
-  TF1* fMultPVCutHigh = nullptr;
-  TF1* fT0AV0AMean = nullptr;
-  TF1* fT0AV0ASigma = nullptr;
+  struct {
+    TF1* fMultPVCutLow = nullptr;
+    TF1* fMultPVCutHigh = nullptr;
+    TF1* fT0AV0AMean = nullptr;
+    TF1* fT0AV0ASigma = nullptr;
+  } eventSelectionFunctions;
 
   // Index order is pion, kaon, proton; stage 0 is before PID, stage 1 is
   // after the current unique PID assignment. The registry owns the objects.
@@ -1233,6 +1328,82 @@ struct PidFlowPtCorr {
 
   // others
 
+  void initChargedPtSpectra(AxisSpec const& activityAxis)
+  {
+    const AxisSpec ptAxis{chargedSpectraOpts.cfgaxisResponsePt, "p_{T} (GeV/c)"};
+    const AxisSpec truePtAxis{chargedSpectraOpts.cfgaxisResponsePt, "p_{T}^{true} (GeV/c)"};
+    const AxisSpec recoPtAxis{chargedSpectraOpts.cfgaxisResponsePt, "p_{T}^{reco} (GeV/c)"};
+    const AxisSpec dcaAxis{chargedSpectraOpts.cfgaxisDcaXY, "DCA_{xy} (cm)"};
+    const AxisSpec impactAxis{chargedSpectraOpts.cfgaxisImpactParameter, "MC impact parameter (fm)"};
+    const AxisSpec chargeAxis{3, -1.5, 1.5, "Charge sign"};
+    const AxisSpec selectionAxis{2, -0.5, 1.5, "Passes nominal track cuts"};
+    const AxisSpec eventTypeAxis{kSpectrumEventTypes, -0.5, static_cast<int>(kSpectrumEventTypes) - 0.5, "Reco event category"};
+    const AxisSpec originAxis{kSpectrumOrigins, -0.5, static_cast<int>(kSpectrumOrigins) - 0.5, "Track origin"};
+    const AxisSpec speciesAxis{kSpectrumSpecies, -0.5, static_cast<int>(kSpectrumSpecies) - 0.5, "Truth species"};
+    if (ptAxis.nBins.has_value() || ptAxis.binEdges.size() < 4 ||
+        std::adjacent_find(ptAxis.binEdges.begin(), ptAxis.binEdges.end(),
+                           [](double a, double b) { return !std::isfinite(a) || !std::isfinite(b) || a >= b; }) != ptAxis.binEdges.end()) {
+      LOGF(fatal, "Charged pT spectra require increasing variable-width response pT edges");
+    }
+    const auto hasPtEdge = [&](float edge) {
+      return std::any_of(ptAxis.binEdges.begin(), ptAxis.binEdges.end(),
+                         [edge](double value) { return static_cast<float>(value) == edge; });
+    };
+    chargedSpectraOpts.ptMin = ptAxis.binEdges.front();
+    chargedSpectraOpts.ptMax = ptAxis.binEdges.back();
+    if (activityAxis.binEdges.size() < 2 || !std::isfinite(activityAxis.binEdges.front()) ||
+        !std::isfinite(activityAxis.binEdges.back()) || activityAxis.binEdges.front() >= activityAxis.binEdges.back()) {
+      LOGF(fatal, "Charged spectra require a valid event activity axis");
+    }
+    chargedSpectraOpts.activityMin = activityAxis.binEdges.front();
+    chargedSpectraOpts.activityMax = activityAxis.binEdges.back();
+    if (chargedSpectraOpts.ptMin <= 0. || chargedSpectraOpts.ptMin >= trkQualityOpts.cfgCutPtMin.value ||
+        chargedSpectraOpts.ptMax <= trkQualityOpts.cfgCutPtMax.value ||
+        trkQualityOpts.cfgCutPtMin.value >= trkQualityOpts.cfgCutPtMax.value ||
+        !hasPtEdge(trkQualityOpts.cfgCutPtMin) || !hasPtEdge(trkQualityOpts.cfgCutPtMax)) {
+      LOGF(fatal, "Charged spectra response pT axis must contain both analysis endpoints and a guard bin on either side");
+    }
+
+    const auto setLabels = [](TAxis* axis, auto const& labels) {
+      for (std::size_t i = 0; i < labels.size(); ++i) {
+        axis->SetBinLabel(i + 1, labels[i]);
+      }
+    };
+    const std::array nominalLabels{"loose only", "nominal"};
+    if (doprocessChargedPtSpectraData) {
+      registry.addClone("hEventCount/processData", "hEventCount/processChargedPtSpectraData");
+      registry.add("ptSpectra/chargedTime/hEventsData", "Selected data collisions, including zero-track events", HistType::kTH1D, {activityAxis});
+      registry.add("ptSpectra/chargedTime/hRawData", "Nominal raw charged counts with response guard bins", HistType::kTH3D, {recoPtAxis, activityAxis, chargeAxis});
+      auto dcaData = registry.add<THnSparse>("ptSpectra/chargedTime/hDcaData", "Data DCAxy before and after nominal selection", HistType::kTHnSparseD, {dcaAxis, recoPtAxis, activityAxis, chargeAxis, selectionAxis});
+      setLabels(dcaData->GetAxis(4), nominalLabels);
+    }
+    if (doprocessChargedPtSpectraMC) {
+      registry.addClone("hEventCount/processData", "hEventCount/processChargedPtSpectraMC");
+      const std::array eventLabels{"matched analysis event", "missing/invalid collision label", "outside true vertex cut", "extra reconstructed collision"};
+      const std::array originLabels{"matched primary", "decay secondary", "material secondary", "other non-primary", "wrong MC collision", "missing particle label", "fake or unreliable label", "duplicate primary", "outside true eta", "outside truth response pT", "no fiducial MC event", "extra reconstructed collision"};
+      const std::array speciesLabels{"pion", "kaon", "proton", "charged Sigma", "Xi/Omega", "electron/muon", "other charged"};
+      auto events = registry.add<TH2>("ptSpectra/chargedTime/hEventsMcReco", "Selected reconstructed MC collisions by category", HistType::kTH2D, {activityAxis, eventTypeAxis});
+      setLabels(events->GetYaxis(), eventLabels);
+      registry.add("ptSpectra/chargedTime/hMcRecoMultiplicity", "Selected reco collisions per fiducial truth event", HistType::kTH2D, {impactAxis, {21, -0.5, 20.5, "Selected reco collisions"}});
+      registry.add("ptSpectra/chargedTime/hMcCentralityResponse", "One selected reco collision per fiducial truth event", HistType::kTH2D, {impactAxis, activityAxis});
+      auto rawMc = registry.add<THnSparse>("ptSpectra/chargedTime/hRawMc", "Nominal raw MC tracks with response guard bins, by origin", HistType::kTHnSparseD, {recoPtAxis, activityAxis, chargeAxis, originAxis});
+      auto dcaMc = registry.add<THnSparse>("ptSpectra/chargedTime/hDcaMc", "MC DCAxy templates by origin and nominal selection", HistType::kTHnSparseD, {dcaAxis, recoPtAxis, activityAxis, chargeAxis, selectionAxis, originAxis});
+      setLabels(rawMc->GetAxis(3), originLabels);
+      setLabels(dcaMc->GetAxis(4), nominalLabels);
+      setLabels(dcaMc->GetAxis(5), originLabels);
+      auto generated = registry.add<THnSparse>("ptSpectra/chargedTime/hGenerated", "Generated charged primaries in matched analysis events", HistType::kTHnSparseD, {truePtAxis, activityAxis, chargeAxis, speciesAxis});
+      auto response = registry.add<THnSparse>("ptSpectra/chargedTime/hPtResponse", "Unique matched primary tracks with nominal cuts and guard bins", HistType::kTHnSparseD, {truePtAxis, recoPtAxis, activityAxis, chargeAxis, chargeAxis, speciesAxis});
+      setLabels(generated->GetAxis(3), speciesLabels);
+      response->GetAxis(3)->SetTitle("True charge sign");
+      response->GetAxis(4)->SetTitle("Reco charge sign");
+      setLabels(response->GetAxis(5), speciesLabels);
+      registry.add("ptSpectra/chargedTime/hTruthEventsAll", "All fiducial MC collisions", HistType::kTH1D, {impactAxis});
+      registry.add("ptSpectra/chargedTime/hTruthEventsSelected", "Fiducial MC collisions with a selected reco partner", HistType::kTH1D, {impactAxis});
+      registry.add("ptSpectra/chargedTime/hTruthPtAll", "Generated charged primaries in all fiducial MC collisions", HistType::kTH2D, {truePtAxis, impactAxis});
+      registry.add("ptSpectra/chargedTime/hTruthPtSelected", "Generated charged primaries in fiducial MC collisions with a selected reco partner", HistType::kTH2D, {truePtAxis, impactAxis});
+    }
+  }
+
   void initChargedTimeAssociation(InitContext& context)
   {
     if (doprocessData || dofillCorrectionGraph || doprocessReco || doprocessSim || doprocessReco1D || doprocessSim1D ||
@@ -1256,7 +1427,8 @@ struct PidFlowPtCorr {
 
   void init(InitContext& context) // Initialization
   {
-    const bool timeMode = doprocessDataTimeAssociation || doprocessChargedDifferentialTimeAssociation || dofillCorrectionGraphTimeAssociation || doprocessMCTimeAssociation || doprocessTimeAssociationComparison;
+    const bool spectraMode = doprocessChargedPtSpectraData || doprocessChargedPtSpectraMC;
+    const bool timeMode = spectraMode || doprocessDataTimeAssociation || doprocessChargedDifferentialTimeAssociation || dofillCorrectionGraphTimeAssociation || doprocessMCTimeAssociation || doprocessTimeAssociationComparison;
     if (timeMode) {
       initChargedTimeAssociation(context);
     }
@@ -1300,6 +1472,10 @@ struct PidFlowPtCorr {
       dcaCutOpts.fPtDepDCAxy = new TF1("ptDepDCAxy", Form("[0]*%s", dcaCutOpts.cfgDCAxy->c_str()), 0.001, 1000);
       dcaCutOpts.fPtDepDCAxy->SetParameter(0, dcaCutOpts.cfgDCAxyNSigma);
       LOGF(info, "DCAxy pt-dependence function: %s", Form("[0]*%s", dcaCutOpts.cfgDCAxy->c_str()));
+    }
+    if (spectraMode && (!std::isfinite(dcaCutOpts.cfgDCAxyNSigma.value) || dcaCutOpts.cfgDCAxyNSigma.value < 0.f ||
+                        (dcaCutOpts.fPtDepDCAxy && !dcaCutOpts.fPtDepDCAxy->IsValid()))) {
+      LOGF(fatal, "Charged spectra require a valid nominal DCAxy cut");
     }
 
     // Add some output objects to the histogram registry
@@ -1454,6 +1630,9 @@ struct PidFlowPtCorr {
     registry.addClone("hEventCount/processData", "hEventCount/processSim");
     // processPidResponseMatrix
     registry.addClone("hEventCount/processData", "hEventCount/processPidResponseMatrix");
+    if (spectraMode) {
+      initChargedPtSpectra(activityAxis);
+    }
     if (timeMode) {
       auto originalCounter = registry.get<TH1>(HIST("hEventCount/processData"));
       for (auto const& name : {"hEventCount/processDataTimeAssociation", "hEventCount/fillCorrectionGraphTimeAssociation", "hEventCount/processMCTimeAssociation", "hEventCount/processChargedDifferentialTimeAssociation"}) {
@@ -1895,15 +2074,15 @@ struct PidFlowPtCorr {
 
     // params
     // used for event selection
-    fMultPVCutLow = new TF1("fMultPVCutLow", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x - 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)", 0, 100);
-    fMultPVCutLow->SetParameters(cfgMultPVCutPara[0], cfgMultPVCutPara[1], cfgMultPVCutPara[2], cfgMultPVCutPara[3], cfgMultPVCutPara[4], cfgMultPVCutPara[5], cfgMultPVCutPara[6], cfgMultPVCutPara[7], cfgMultPVCutPara[8], cfgMultPVCutPara[9]);
-    fMultPVCutHigh = new TF1("fMultPVCutHigh", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x + 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)", 0, 100);
-    fMultPVCutHigh->SetParameters(cfgMultPVCutPara[0], cfgMultPVCutPara[1], cfgMultPVCutPara[2], cfgMultPVCutPara[3], cfgMultPVCutPara[4], cfgMultPVCutPara[5], cfgMultPVCutPara[6], cfgMultPVCutPara[7], cfgMultPVCutPara[8], cfgMultPVCutPara[9]);
+    eventSelectionFunctions.fMultPVCutLow = new TF1("fMultPVCutLow", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x - 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)", 0, 100);
+    eventSelectionFunctions.fMultPVCutLow->SetParameters(cfgMultPVCutPara[0], cfgMultPVCutPara[1], cfgMultPVCutPara[2], cfgMultPVCutPara[3], cfgMultPVCutPara[4], cfgMultPVCutPara[5], cfgMultPVCutPara[6], cfgMultPVCutPara[7], cfgMultPVCutPara[8], cfgMultPVCutPara[9]);
+    eventSelectionFunctions.fMultPVCutHigh = new TF1("fMultPVCutHigh", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x + 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)", 0, 100);
+    eventSelectionFunctions.fMultPVCutHigh->SetParameters(cfgMultPVCutPara[0], cfgMultPVCutPara[1], cfgMultPVCutPara[2], cfgMultPVCutPara[3], cfgMultPVCutPara[4], cfgMultPVCutPara[5], cfgMultPVCutPara[6], cfgMultPVCutPara[7], cfgMultPVCutPara[8], cfgMultPVCutPara[9]);
 
-    fT0AV0AMean = new TF1("fT0AV0AMean", "[0]+[1]*x", 0, 200000);
-    fT0AV0AMean->SetParameters(-1601.0581, 9.417652e-01);
-    fT0AV0ASigma = new TF1("fT0AV0ASigma", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x", 0, 200000);
-    fT0AV0ASigma->SetParameters(463.4144, 6.796509e-02, -9.097136e-07, 7.971088e-12, -2.600581e-17);
+    eventSelectionFunctions.fT0AV0AMean = new TF1("fT0AV0AMean", "[0]+[1]*x", 0, 200000);
+    eventSelectionFunctions.fT0AV0AMean->SetParameters(-1601.0581, 9.417652e-01);
+    eventSelectionFunctions.fT0AV0ASigma = new TF1("fT0AV0ASigma", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x", 0, 200000);
+    eventSelectionFunctions.fT0AV0ASigma->SetParameters(463.4144, 6.796509e-02, -9.097136e-07, 7.971088e-12, -2.600581e-17);
   }
 
   // pid utils function
@@ -2837,11 +3016,18 @@ struct PidFlowPtCorr {
    * @return false reject track
    */
   template <typename TTrack>
+  bool passesTrackDcaXY(TTrack const& track)
+  {
+    return dcaCutOpts.cfgDCAxyNSigma.value == 0.f ||
+           !(std::fabs(track.dcaXY()) > dcaCutOpts.fPtDepDCAxy->Eval(track.pt()));
+  }
+
+  template <typename TTrack>
   bool trackSelectedGlobal(TTrack& track, bool checkPt = true)
   {
     // dca xy cut
     // note that z cut is in filter
-    if (dcaCutOpts.cfgDCAxyNSigma && (std::fabs(track.dcaXY()) > dcaCutOpts.fPtDepDCAxy->Eval(track.pt()))) {
+    if (!passesTrackDcaXY(track)) {
       return false;
     }
 
@@ -2976,6 +3162,12 @@ struct PidFlowPtCorr {
         break;
       case MyFunctionName::funcProcessChargedDifferentialTimeAssociation:
         registry.fill(HIST("hEventCount/processChargedDifferentialTimeAssociation"), position);
+        break;
+      case MyFunctionName::funcProcessChargedPtSpectraData:
+        registry.fill(HIST("hEventCount/processChargedPtSpectraData"), position);
+        break;
+      case MyFunctionName::funcProcessChargedPtSpectraMC:
+        registry.fill(HIST("hEventCount/processChargedPtSpectraMC"), position);
         break;
 
       default:
@@ -3117,10 +3309,10 @@ struct PidFlowPtCorr {
       registry.fill(HIST("hNTracksPVvsCentrality"), multNTracksPV, centrality);
     }
     if (evtSeleOpts.cfgDoMultPVCut.value) {
-      if (multNTracksPV < fMultPVCutLow->Eval(centrality)) {
+      if (multNTracksPV < eventSelectionFunctions.fMultPVCutLow->Eval(centrality)) {
         return false;
       }
-      if (multNTracksPV > fMultPVCutHigh->Eval(centrality)) {
+      if (multNTracksPV > eventSelectionFunctions.fMultPVCutHigh->Eval(centrality)) {
         return false;
       }
     }
@@ -3134,7 +3326,7 @@ struct PidFlowPtCorr {
     // V0A T0A 5 sigma cut
     if (evtSeleOpts.cfgDoV0AT0Acut.value) {
       int nsigma = 5;
-      if (std::fabs(collision.multFV0A() - fT0AV0AMean->Eval(collision.multFT0A())) > nsigma * fT0AV0ASigma->Eval(collision.multFT0A())) {
+      if (std::fabs(collision.multFV0A() - eventSelectionFunctions.fT0AV0AMean->Eval(collision.multFT0A())) > nsigma * eventSelectionFunctions.fT0AV0ASigma->Eval(collision.multFT0A())) {
         return 0;
       }
     }
@@ -4094,6 +4286,273 @@ struct PidFlowPtCorr {
     }
   }
   PROCESS_SWITCH(PidFlowPtCorr, fillCorrectionGraphTimeAssociation, "Charged NUA source using time-based TrackAssoc; no PID", false);
+
+  bool isSpectrumPt(double pt) const
+  {
+    return pt >= chargedSpectraOpts.ptMin && pt < chargedSpectraOpts.ptMax;
+  }
+
+  bool isSpectrumActivity(double activity) const
+  {
+    return activity >= chargedSpectraOpts.activityMin && activity < chargedSpectraOpts.activityMax;
+  }
+
+  template <typename Track>
+  bool passesSpectrumLoose(Track const& track)
+  {
+    return isSpectrumPt(track.pt()) && std::abs(track.sign()) == 1 &&
+           std::fabs(track.eta()) < trkQualityOpts.cfgCutEta.value && std::fabs(track.dcaZ()) <= dcaCutOpts.cfgCutDCAz.value &&
+           track.hasITS() && track.hasTPC() && trackSelected4ITS(track) && trackSelected4TPC(track);
+  }
+
+  void processChargedPtSpectraData(AodCollisions::iterator const& collision, aod::BCsWithTimestamps const&, aod::PidFlowTimeSpectrumTracks const& tracks)
+  {
+    const float cent = getCentrality(collision);
+    if (!isSpectrumActivity(cent) || !chargedTimeEventSelected(collision, funcProcessChargedPtSpectraData)) {
+      return;
+    }
+    registry.fill(HIST("ptSpectra/chargedTime/hEventsData"), cent);
+    for (const auto& track : tracks) {
+      if (!passesSpectrumLoose(track)) {
+        continue;
+      }
+      const bool nominal = track.passesGlobalBaseline() && passesTrackDcaXY(track);
+      registry.fill(HIST("ptSpectra/chargedTime/hDcaData"), track.dcaXY(), track.pt(), cent, track.sign(), static_cast<int>(nominal));
+      if (nominal) {
+        registry.fill(HIST("ptSpectra/chargedTime/hRawData"), track.pt(), cent, track.sign());
+      }
+    }
+  }
+  PROCESS_SWITCH(PidFlowPtCorr, processChargedPtSpectraData, "Raw charged pT spectra and DCAxy for time-associated data", false);
+
+  int spectrumPrimaryCharge(aod::McParticles::iterator const& particle)
+  {
+    if (!particle.isPhysicalPrimary()) {
+      return 0;
+    }
+    const auto* definition = pdgDatabase->GetParticle(particle.pdgCode());
+    const double charge = definition ? definition->Charge() : 0.;
+    return (charge > 0.) - (charge < 0.);
+  }
+
+  static ChargedSpectrumSpecies spectrumSpecies(int pdgCode)
+  {
+    switch (std::abs(pdgCode)) {
+      case PDG_t::kPiPlus:
+        return kSpectrumPion;
+      case PDG_t::kKPlus:
+        return kSpectrumKaon;
+      case PDG_t::kProton:
+        return kSpectrumProton;
+      case 3112: // Sigma-
+      case 3222: // Sigma+
+        return kSpectrumSigma;
+      case 3312: // Xi-
+      case 3334: // Omega-
+        return kSpectrumXiOmega;
+      case PDG_t::kElectron:
+      case PDG_t::kMuonMinus:
+        return kSpectrumLepton;
+      default:
+        return kSpectrumOtherSpecies;
+    }
+  }
+
+  static ChargedSpectrumOrigin spectrumSecondaryOrigin(aod::McParticles::iterator const& particle, aod::McParticles const& particles)
+  {
+    // Follow transport decays upstream so that decays of material secondaries
+    // remain in the material template. The transport parent is the first mother.
+    auto ancestor = particle;
+    for (int generation = 0; generation < 32; ++generation) {
+      if (ancestor.isPhysicalPrimary()) {
+        return generation > 0 ? kSpectrumDecay : kSpectrumOtherNonprimary;
+      }
+      const auto mothers = ancestor.mothersIds();
+      if (ancestor.producedByGenerator()) {
+        return mothers.empty() ? kSpectrumOtherNonprimary : kSpectrumDecay;
+      }
+      const int process = ancestor.getProcess();
+      if (process != TMCProcess::kPDecay && process != TMCProcess::kPRadDecay) {
+        return kSpectrumMaterial;
+      }
+      if (mothers.empty()) {
+        return kSpectrumOtherNonprimary;
+      }
+      const int64_t index = mothers.front() - particles.offset();
+      if (index < 0 || index >= particles.size() || mothers.front() == ancestor.globalIndex()) {
+        return kSpectrumOtherNonprimary;
+      }
+      ancestor = particles.rawIteratorAt(index);
+    }
+    return kSpectrumOtherNonprimary;
+  }
+
+  void fillChargedSpectrumMcTracks(aod::PidFlowTimeSpectrumTracks const& tracks, aod::McParticles const& particles,
+                                   aod::McTrackLabels const& labels, float cent, int64_t mcCollisionId, ChargedSpectrumEvent eventType)
+  {
+    struct Candidate {
+      float pt = 0.f;
+      float dcaXY = 0.f;
+      int sign = 0;
+      bool nominal = false;
+      ChargedSpectrumOrigin origin = kSpectrumNoParticle;
+      float truePt = 0.f;
+      int trueCharge = 0;
+      ChargedSpectrumSpecies species = kSpectrumOtherSpecies;
+    };
+    std::vector<Candidate> candidates;
+    std::unordered_map<int64_t, std::size_t> bestByParticle;
+    candidates.reserve(tracks.size());
+    for (const auto& track : tracks) {
+      if (!passesSpectrumLoose(track)) {
+        continue;
+      }
+      const bool nominal = track.passesGlobalBaseline() && passesTrackDcaXY(track);
+      auto& reco = candidates.emplace_back(Candidate{track.pt(), track.dcaXY(), track.sign(), nominal, kSpectrumNoParticle});
+      if (eventType != kSpectrumMatchedEvent) {
+        reco.origin = eventType == kSpectrumExtraReco ? kSpectrumSplitCollision : kSpectrumNonfiducialEvent;
+        continue;
+      }
+      const int64_t labelIndex = track.trackId() - labels.offset();
+      if (labelIndex < 0 || labelIndex >= labels.size()) {
+        LOGF(fatal, "Charged spectra source track index is outside McTrackLabels");
+      }
+      const auto label = labels.rawIteratorAt(labelIndex);
+      const int64_t particleIndex = label.mcParticleId() - particles.offset();
+      if (!label.has_mcParticle() || particleIndex < 0 || particleIndex >= particles.size()) {
+        continue;
+      }
+      // Bit 15 can flag a TOF mismatch alone. The charged spectrum uses ITS-TPC tracks.
+      constexpr uint16_t unreliableLabel = (1u << 13) | (1u << 14);
+      if (label.mcMask() & unreliableLabel) {
+        reco.origin = kSpectrumFake;
+        continue;
+      }
+      const auto particle = particles.rawIteratorAt(particleIndex);
+      if (particle.mcCollisionId() != mcCollisionId) {
+        reco.origin = kSpectrumWrongCollision;
+        continue;
+      }
+      reco.trueCharge = spectrumPrimaryCharge(particle);
+      if (reco.trueCharge == 0) {
+        reco.origin = spectrumSecondaryOrigin(particle, particles);
+        continue;
+      }
+      if (!(std::fabs(particle.eta()) < trkQualityOpts.cfgCutEta.value)) {
+        reco.origin = kSpectrumOutsideTruthEta;
+        continue;
+      }
+      if (!isSpectrumPt(particle.pt())) {
+        reco.origin = kSpectrumOutsideTruthPt;
+        continue;
+      }
+      reco.origin = kSpectrumPrimary;
+      reco.truePt = particle.pt();
+      reco.species = spectrumSpecies(particle.pdgCode());
+      const auto index = candidates.size() - 1;
+      auto [best, inserted] = bestByParticle.try_emplace(particle.globalIndex(), index);
+      if (!inserted) {
+        auto& previous = candidates[best->second];
+        // Prefer nominal tracks so the response counts this truth particle
+        // whenever any of its tracks passes the final cuts.
+        if ((reco.nominal && !previous.nominal) ||
+            (reco.nominal == previous.nominal && std::fabs(reco.dcaXY) < std::fabs(previous.dcaXY))) {
+          previous.origin = kSpectrumDuplicate;
+          best->second = index;
+        } else {
+          reco.origin = kSpectrumDuplicate;
+        }
+      }
+    }
+    for (const auto& reco : candidates) {
+      registry.fill(HIST("ptSpectra/chargedTime/hDcaMc"), reco.dcaXY, reco.pt, cent, reco.sign, static_cast<int>(reco.nominal), static_cast<int>(reco.origin));
+      if (!reco.nominal) {
+        continue;
+      }
+      registry.fill(HIST("ptSpectra/chargedTime/hRawMc"), reco.pt, cent, reco.sign, static_cast<int>(reco.origin));
+      if (reco.origin == kSpectrumPrimary) {
+        registry.fill(HIST("ptSpectra/chargedTime/hPtResponse"), reco.truePt, reco.pt, cent, reco.trueCharge, reco.sign, static_cast<int>(reco.species));
+      }
+    }
+  }
+
+  void processChargedPtSpectraMC(ChargedTimeCollisionsMC const& collisions, aod::BCsWithTimestamps const&,
+                                 aod::PidFlowTimeSpectrumTracks const& tracks, aod::McCollisions const& mcCollisions,
+                                 aod::McParticles const& particles, aod::McTrackLabels const& labels)
+  {
+    struct RecoEvent {
+      int64_t collisionId;
+      int64_t truthIndex;
+      float cent;
+      int contributors;
+      ChargedSpectrumEvent type;
+    };
+    std::vector<RecoEvent> selected;
+    std::vector<int64_t> bestReco(mcCollisions.size(), -1);
+    std::vector<unsigned int> recoMultiplicity(mcCollisions.size(), 0);
+    for (const auto& collision : collisions) {
+      const float cent = getCentrality(collision);
+      if (!isSpectrumActivity(cent) || !chargedTimeEventSelected(collision, funcProcessChargedPtSpectraMC)) {
+        continue;
+      }
+      const int64_t truthIndex = collision.mcCollisionId() - mcCollisions.offset();
+      auto& event = selected.emplace_back(RecoEvent{collision.globalIndex(), truthIndex, cent, collision.numContrib(), kSpectrumUnlabelledEvent});
+      if (!collision.has_mcCollision() || truthIndex < 0 || truthIndex >= mcCollisions.size()) {
+        continue;
+      }
+      if (!(std::fabs(mcCollisions.rawIteratorAt(truthIndex).posZ()) < cfgCutVertex.value)) {
+        event.type = kSpectrumOutsideTruthVertex;
+        continue;
+      }
+      ++recoMultiplicity[truthIndex];
+      auto& best = bestReco[truthIndex];
+      const int64_t current = selected.size() - 1;
+      if (best >= 0 && selected[best].contributors >= event.contributors) {
+        event.type = kSpectrumExtraReco;
+      } else {
+        if (best >= 0) {
+          selected[best].type = kSpectrumExtraReco;
+        }
+        best = current;
+        event.type = kSpectrumMatchedEvent;
+      }
+    }
+    for (const auto& event : selected) {
+      registry.fill(HIST("ptSpectra/chargedTime/hEventsMcReco"), event.cent, static_cast<int>(event.type));
+      const auto eventTracks = tracks.sliceBy(spectrumTracksPerCollision, event.collisionId);
+      fillChargedSpectrumMcTracks(eventTracks, particles, labels, event.cent, event.truthIndex + mcCollisions.offset(), event.type);
+    }
+    for (const auto& truth : mcCollisions) {
+      if (!(std::fabs(truth.posZ()) < cfgCutVertex.value)) {
+        continue;
+      }
+      const auto index = truth.globalIndex() - mcCollisions.offset();
+      const float impact = std::isfinite(truth.impactParameter()) ? truth.impactParameter() : -1.f;
+      const bool hasSelectedReco = bestReco[index] >= 0;
+      const auto cent = hasSelectedReco ? selected[bestReco[index]].cent : -1.f;
+      registry.fill(HIST("ptSpectra/chargedTime/hTruthEventsAll"), impact);
+      registry.fill(HIST("ptSpectra/chargedTime/hMcRecoMultiplicity"), impact, recoMultiplicity[index]);
+      if (hasSelectedReco) {
+        registry.fill(HIST("ptSpectra/chargedTime/hTruthEventsSelected"), impact);
+        registry.fill(HIST("ptSpectra/chargedTime/hMcCentralityResponse"), impact, cent);
+      }
+      for (const auto& particle : particles.sliceBy(particlesPerMCCollision, truth.globalIndex())) {
+        if (!isSpectrumPt(particle.pt()) || !(std::fabs(particle.eta()) < trkQualityOpts.cfgCutEta.value)) {
+          continue;
+        }
+        const int charge = spectrumPrimaryCharge(particle);
+        if (charge == 0) {
+          continue;
+        }
+        registry.fill(HIST("ptSpectra/chargedTime/hTruthPtAll"), particle.pt(), impact);
+        if (hasSelectedReco) {
+          registry.fill(HIST("ptSpectra/chargedTime/hTruthPtSelected"), particle.pt(), impact);
+          registry.fill(HIST("ptSpectra/chargedTime/hGenerated"), particle.pt(), cent, charge, static_cast<int>(spectrumSpecies(particle.pdgCode())));
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(PidFlowPtCorr, processChargedPtSpectraMC, "Event efficiency, DCA templates and pT response for time-associated charged spectra", false);
 
   // Fill reco numerator and generated denominator together, so they use the
   // very same accepted target event. A different true collision is contamination,

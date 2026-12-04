@@ -249,9 +249,9 @@ class TwoTrackResonanceHistManager
     // auto posDaughter = resonance.template posDau_as<T2>();
     // auto negDaughter = resonance.template negDau_as<T2>();
     auto posDaughter = tracks.rawIteratorAt(resonance.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter, tracks);
+    mPosDauManager.template fill<mode>(posDaughter);
     auto negDaughter = tracks.rawIteratorAt(resonance.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter, tracks);
+    mNegDauManager.template fill<mode>(negDaughter);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       fillAnalysis(resonance);
     }

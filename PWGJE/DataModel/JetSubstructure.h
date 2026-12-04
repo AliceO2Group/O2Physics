@@ -10,18 +10,19 @@
 // or submit itself to any jurisdiction.
 
 ///
-/// \brief Table definitions for hf jet substrucuture observables
+/// \brief Table definitions for hf jet substructure observables
 ///
 /// \author Nima Zardoshti <nima.zardoshti@cern.ch>
 
 #ifndef PWGJE_DATAMODEL_JETSUBSTRUCTURE_H_
 #define PWGJE_DATAMODEL_JETSUBSTRUCTURE_H_
 
-#include "PWGDQ/DataModel/ReducedInfoTables.h"
-#include "PWGHF/DataModel/DerivedTables.h"
-#include "PWGJE/DataModel/Jet.h"
+#include "PWGJE/DataModel/Jet.h" // IWYU pragma: keep
 #include "PWGJE/DataModel/JetReducedData.h"
 #include "PWGJE/DataModel/JetReducedDataDQ.h"
+//
+#include "PWGDQ/DataModel/ReducedInfoTables.h"
+#include "PWGHF/DataModel/DerivedTables.h"
 
 #include <Framework/ASoA.h>
 

@@ -65,6 +65,7 @@
 #include <ReconstructionDataFormats/HelixHelper.h>
 #include <ReconstructionDataFormats/PID.h>
 #include <ReconstructionDataFormats/Track.h>
+#include <ReconstructionDataFormats/TrackParametrization.h>
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
@@ -78,10 +79,12 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <limits>
 #include <map>
@@ -93,6 +96,7 @@
 #include <tuple>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -105,6 +109,7 @@ using o2::framework::kTH1D;
 using o2::framework::kTH1F;
 using o2::framework::kTH2F;
 using o2::framework::kTH3F;
+using o2::framework::kTHnF;
 using o2::framework::kTHnSparseF;
 using o2::framework::Preslice;
 using o2::framework::Produces;
@@ -237,12 +242,13 @@ struct LegAtDca {
 };
 
 struct FitOptions {
-  bool nonSVertexer = false;    // finder PCA cut for mixed legs, side-based TPC drift correction
-  bool relaxAP = false;         // no Armenteros-Podolanski cut
-  bool purityGate = false;      // finder: require purity score > finderMinScore
-  float minPurity = -999.f;     // purity gate threshold for this fit; below -998 the configured finderMinScore
-  PairFit* probe = nullptr;     // only return the dedup score, do not add a candidate
-  const SourcePV* pv = nullptr; // run 2: fit against this vertex instead of the collision's (original pairings at their own source vertex)
+  bool nonSVertexer = false;                     // finder PCA cut for mixed legs, side-based TPC drift correction
+  bool relaxAP = false;                          // no Armenteros-Podolanski cut
+  bool purityGate = false;                       // finder: require purity score > finderMinScore
+  float minPurity = -999.f;                      // purity gate threshold for this fit; below -998 the configured finderMinScore
+  PairFit* probe = nullptr;                      // only return the dedup score, do not add a candidate
+  const SourcePV* pv = nullptr;                  // run 2: fit against this vertex instead of the collision's (original pairings at their own source vertex)
+  const std::array<float, 3>* unshift = nullptr; // run 2, original pairing: translation the mixer applied; taken back for the fit, restored in the output
 };
 
 // twin of PCMFreeLegs for the mixed instance of the builder
@@ -322,7 +328,9 @@ struct PhotonConversionBuilder {
   o2::framework::Configurable<bool> useSideBasedCorrection{"useSideBasedCorrection", false, "when moving TPC-only tracks, use TPC side flags (with legacy fallback) instead of tgl sign"};
   Configurable<bool> fillLegCov{"fillLegCov", false, "fill V0LegsCov (the table is written in any case, empty if false): the leg track parameters and covariance given to the V0 fit (TPC-only legs moved to the collision), one row per V0Legs row"};
   Configurable<bool> fillFreeLegIds{"fillFreeLegIds", false, "fill PCMFreeLegIds (the table is written in any case, empty if false): the free legs (as for fillFreeLegs) as AO2D (collision, track) indices only, for the mixer on linked derived data (the leg parameters are read from the parent AO2D); only selected collisions"};
+  Configurable<int> fillFreeLegsDonorEvery{"fillFreeLegsDonorEvery", 0, "with fillFreeLegs / fillFreeLegIds: free legs only for donor collisions, every N-th selected collision on average (deterministic hash of the collision index); the mixer takes the free legs of the mixed event from donors only (derived-data size). 0, 1 = all collisions"};
   Configurable<bool> fillFreeLegs{"fillFreeLegs", false, "fill PCMFreeLegs (the table is written in any case, empty if false): tracks that pass the leg cuts (as the finder takes them) and are the leg of no stored photon, with the parameters the V0 fit would use (TPC-only legs moved to their own collision); pooled by the mixer with cfgPoolFreeLegs"};
+  Configurable<int> storeCovBits{"storeCovBits", 0, "derived-data size, run 1 only: number of mantissa bits kept; 8 = relative precision  0 = full precision (23 bits)"};
 
   // deduplication settings
   struct : ConfigurableGroup {
@@ -330,6 +338,13 @@ struct PhotonConversionBuilder {
     Configurable<int> deduplicationMode{"deduplicationMode", 0, "0: Pairwise deduplication, 1: Based on Greedy matching (best score wins), 2: Based on Group matching (crossed pairs are both kept), 3: Keep all V0s, our default in the config is mode 0, however if a wrong configuration is used, the default will be mode 1 (Greedy matching) to avoid crashes"};
     Configurable<float> deduplicationScoreWeight{"deduplicationScoreWeight", 0.5f, "0.:only pca goes into the score, 1: only cosPA goes itno score, any number in between is a mix of pca and cosPA"};
     Configurable<bool> cfgDedupTruthMaps{"cfgDedupTruthMaps", true, "fill the fine (dEta, dPhi, q) truth maps in MC"};
+    Configurable<bool> cfgPairStepMaps{"cfgPairStepMaps", false, "MC: pairs of converted true photons step by step through run 1 (converted, legs tracked, SVertexer V0, builder candidate, stored)"};
+    Configurable<bool> cfgPairStepDetail{"cfgPairStepDetail", false, "MC: the pair steps for selected collisions versus conversion radius, ITS matching of the electrons, occupancy, centrality, q_out and k_T (MCDedup/Steps/hPairStep*, hPhotonStep)"};
+    Configurable<float> cfgPairStepOccMax{"cfgPairStepOccMax", 12000.f, "MC pair steps: FT0C occupancy that separates the two occupancy classes"};
+    Configurable<int> cfgPairStepMixDepth{"cfgPairStepMixDepth", 10, "MC pair steps: number of earlier collisions of the same z-vertex, centrality and occupancy class that a collision is mixed with"};
+    Configurable<float> cfgPairStepCentWidth{"cfgPairStepCentWidth", 0.f, "MC pair steps, mixing: width (%) of uniform centrality classes of the mixing pool. 0 = the four classes 0-10, 10-20, 20-40, 40-100 %"};
+    Configurable<bool> cfgPairStepMixConverted{"cfgPairStepMixConverted", false, "MC pair steps, mixing: pool all converted photons, not only the tracked ones, so that mixed pairs exist from step 0 (converted) on"};
+    Configurable<bool> cfgPairStepCutScan{"cfgPairStepCutScan", false, "MC pair steps: the leg selection cut by cut, same and mixed event (MCDedup/Steps/hPairCutScan, hPairCutScanME): pairs whose four electrons pass only cut k, or all cuts but k"};
     Configurable<int> dedupMaxGroupSize{"dedupMaxGroupSize", 12, "group matching (mode 2): conflict groups up to this size are solved exactly, larger ones greedily (capped at 16)"};
     Configurable<float> groupMatchingScoreThreshold{"groupMatchingScoreThreshold", -1.f, "dedup mode 2, choice of the best leg-disjoint subset of a conflict group. <= 0 (master): most photons first, then lowest summed score. > 0: largest sum of max(threshold - score, 1e-3) over the photons, so a photon with a score near or above the threshold adds almost nothing and two poor candidates cannot outweigh one good one (e.g. 0.4)"};
     Configurable<float> gapWeight{"gapWeight", 0.f, "dedup score: weight of the helix-circle gap of the legs (0 = off)"};
@@ -374,12 +389,17 @@ struct PhotonConversionBuilder {
     Configurable<float> freeLegMinPurity{"freeLegMinPurity", -999.f, "with freeLegRun1Rules and bit 1 of freeLegRuleMask: purity threshold for crossed pairings with a pooled free leg; below -998 recovery.finderMinScore (as run 1)"};
     Configurable<bool> mixedDiagnostics{"mixedDiagnostics", false, "MC diagnostics of run 2 (hCrossedFit, four-leg decisions, matched configurations, mixed pair classes, fake classes, hQSym, swap/brems pointing, alternative pairings): CPU on data, no effect on the stored photons"};
     Configurable<bool> fillBremsJoint{"fillBremsJoint", false, "pairs of stored photons after run 2, same and mixed artificial events, data and MC: Mixed/Pairs/hBremsJoint = q_inv x |Delta E| x k_T x centrality x bremsstrahlung pointing (distance category incl. no allowed point, angle category, vertex-anchored score) x MC class (15 without labels); Mixed/Pairs/hBremsJointNorm (every pair below 500 MeV/c without the pointing, for the mixed-event normalisation); Mixed/Pairs/hBremsAngle (measured angle of the pointing against the momenta and extrapolation lengths that set its resolution); Mixed/hNStoredVsCent (stored photons per event vs centrality). For the data-driven bremsstrahlung template: every pair is filled once, no selection"};
+    Configurable<bool> fillBremsJointOcc{"fillBremsJointOcc", false, "pairs of stored photons after run 2 below 500 MeV/c, same and mixed artificial events, data and MC: Mixed/Pairs/hBremsJointOcc = q_inv x |Delta E| x centrality x occupancy"};
+    Configurable<std::vector<float>> bremsJointOccBins{"bremsJointOccBins", {-1.f, 500.f, 1000.f, 1500.f, 2000.f, 2500.f, 3000.f, 3500.f, 4000.f, 4500.f, 5000.f, 1.e9f}, "fillBremsJointOcc: occupancy bin edges (estimator of the mixer)"};
     Configurable<bool> diagFreeLegFits{"diagFreeLegFits", false, "diagnostic: every crossed pairing with a pooled free leg is fitted twice as a trial, with the lenient crossed options and with the run-1 rules, and Mixed/Decision/hFreeLegFit records both results (accepted or the rejection line), split by MC truth; the trial candidates are removed again, the real fit follows the configuration (CPU and QA side effect: V0 QA histograms count the trial fits)"};
     Configurable<bool> freeLegRun1Rules{"freeLegRun1Rules", true, "crossed pairings of a pooled free leg (sourceV0Id -2) with a stored leg are fitted as run 1 would have fitted them: with a leg without ITS as a finder candidate (side-based drift correction, AP cut, purity gate), with both legs with ITS as an SVertexer V0 (AP cut, no purity gate); stored x stored pairings keep crossedRelaxAP (overlay mixed event)"};
     Configurable<bool> freeFreeFinderOnly{"freeFreeFinderOnly", false, "with skipFreeFreeCrossed off: a crossed pairing of two pooled free legs is formed only if at least one leg has no ITS (the run-1 finder domain); free x free with both legs with ITS could only have been an SVertexer V0 in run 1 and is skipped (overlay mixed event)"};
     Configurable<bool> skipFreeFreeCrossed{"skipFreeFreeCrossed", true, "crossed pairings of two pooled free legs (sourceV0Id -2 on both) are not formed: run 1 rejected these legs (finder purity gate, AP cut), the run-2 crossed fit would accept them as fakes (overlay mixed event)"};
     Configurable<bool> skipSameSourceCrossed{"skipSameSourceCrossed", true, "crossed pairings of two legs from one source event are not formed (injection mixed event, mixer cfgInject: the current event's pairings were decided by run 1, only the injected legs form new candidates; the same-event artificial event is then exactly the run-1 output). Candidate formation and the hMatched configurations of the mixed event"};
+    Configurable<float> crossedMaxParentQ{"crossedMaxParentQ", -1.f, "closeness gate of a crossed pairing (overlay mixed event; off below 0): two stored legs are paired only if q_inv of the two run-1 photons they come from is below this (GeV/c). A swap only exists for close photons; far pairings add random combinatorics the same event does not have (fakes)"};
+    Configurable<float> crossedMaxParentDist{"crossedMaxParentDist", -1.f, "closeness gate of a crossed pairing (off below 0, cm): two stored legs only if the conversion points of their run-1 photons are closer than this; a pooled free leg with a stored leg only if the stored photon's conversion point lies within this transverse distance of the free leg's circle"};
     Configurable<bool> crossedRelaxAP{"crossedRelaxAP", true, "crossed leg pairs are fitted without the AP cut, like the originals without an SVertexer V0 (symmetric fit options, control)"};
+    Configurable<bool> originalsInSourceFrame{"originalsInSourceFrame", false, "with refitOriginalsAtSourceVertex: an original pairing is fitted in the frame of its own source event (the translation of the mixer, PCMMixLegs alignDx/y/z, is taken back for its legs and its vertex), so its cuts, momentum and dedup score are those of run 1 and run 2 cannot change or lose a photon without a competitor; the positions in the output are moved forward again. Crossed pairings are fitted in the artificial event as before. false: the originals are refitted at the translated position"};
     Configurable<bool> refitOriginalsAtSourceVertex{"refitOriginalsAtSourceVertex", true, "the original pairings are refitted against the primary vertex of their own source event (position and covariance carried in PCMMixLegs), so a mixed photon enters the decision and the output exactly as it left run 1; the crossed pairings use the vertex of the artificial event"};
     Configurable<bool> uniformPairFit{"uniformPairFit", false, "decide in run 2 only: every leg pairing of an artificial event (original or crossed, inside or across pooled conflict groups) passes the same prefilter and is fitted with the same options, chosen by the legs as the run-1 finder does (a pair with a leg without ITS gets the finder options: side-based drift correction, no AP cut, purity gate); for run 1 keep-all + mixer cfgPoolGroups, so that the same and the mixed event are decided by identical code on identical kinds of candidates"};
   } mixed;
@@ -388,8 +408,8 @@ struct PhotonConversionBuilder {
   struct : ConfigurableGroup {
     std::string prefix = "skim_group";
     Configurable<int> minNv0PerCollision{"minNv0PerCollision", -1, "store V0 photons only for collisions with at least this many surviving candidates (event-level skim for derived data). negative = store all"};
-    Configurable<float> minMinvPairPerCollision{"minMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has qinv (minv) above this (GeV/c^2). negative = disabled"};
-    Configurable<float> maxMinvPairPerCollision{"maxMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has qinv (minv) below this (GeV/c^2). negative = disabled"};
+    Configurable<float> minMinvPairPerCollision{"minMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has invariant mass above this (GeV/c^2). <= 0 = disabled"};
+    Configurable<float> maxMinvPairPerCollision{"maxMinvPairPerCollision", -1.f, "store a collision's photons only if at least one photon pair has invariant mass below this (GeV/c^2). <= 0 = disabled"};
   } skim;
 
   // single track cuts
@@ -540,6 +560,14 @@ struct PhotonConversionBuilder {
          dedup.deduplicationMode.value, DedupNames[dedup.deduplicationMode.value], dedup.deduplicationScoreWeight.value);
     LOGF(info, "photon-conversion-builder: minNv0PerCollision = %d, minMinvPairPerCollision = %f, maxMinvPairPerCollision = %f",
          skim.minNv0PerCollision.value, skim.minMinvPairPerCollision.value, skim.maxMinvPairPerCollision.value);
+    if (skim.minMinvPairPerCollision > 0.f && skim.maxMinvPairPerCollision > 0.f && skim.minMinvPairPerCollision >= skim.maxMinvPairPerCollision) {
+      LOG(fatal) << "photon-conversion-builder: minMinvPairPerCollision must be smaller than maxMinvPairPerCollision";
+    }
+    if (skim.minNv0PerCollision > 0 || skim.minMinvPairPerCollision > 0.f || skim.maxMinvPairPerCollision > 0.f) {
+      registry.add("Skim/hDecision", "event skim;0 accepted, 1 photon count, 2 pair mass;collisions", kTH1F, {{3, -0.5f, 2.5f}});
+      registry.add("Skim/hNPhotons", "event skim;surviving photons per collision;collisions", kTH1F, {{201, -0.5f, 200.5f}});
+      registry.add("Skim/hPairMass", "event skim: examined pairs up to the first passing pair;invariant mass (GeV/c^{2});pairs", kTH1F, {{500, 0.f, 5.f}});
+    }
 
     ccdb->setURL(ccdburl);
     ccdb->setCaching(true);
@@ -714,6 +742,44 @@ struct PhotonConversionBuilder {
           registry.add((std::string("MCDedup/Pairs/") + nm + "/hMap").c_str(), "truth photon pairs", kTHnSparseF, {axDEtaFine, axDPhi, axQ}, true);
         }
       }
+      if (dedup.cfgPairStepMaps) {
+        const AxisSpec axStep{5, -0.5f, 4.5f, "0 both converted, 1 both with two tracked legs, 2 both with an SVertexer V0, 3 both with a builder candidate, 4 both stored"};
+        registry.add("MCDedup/Steps/hPairQ", "pairs of converted true photons (MC)", kTH2F, {axStep, axQ});
+        if (dedup.cfgPairStepDetail) {
+          const AxisSpec axStep6{6, -0.5f, 5.5f, "0 both converted, 1 all four electrons tracked, 2 all four pass the leg selection, 3 both with an SVertexer V0, 4 both with a builder candidate, 5 both stored"};
+          const AxisSpec axQ30{30, 0.f, 0.3f, "q_{inv}^{true} (GeV/c)"};
+          const AxisSpec axQ6{{0., 0.02, 0.06, 0.10, 0.15, 0.20, 0.30}, "q_{inv}^{true} (GeV/c)"};
+          const std::vector<double> rZones{0., 6., 12., 20., 30., 36., 42., 48., 52., 55., 58., 62., 70., 78., 90.};
+          const AxisSpec axROut{rZones, "larger true conversion radius of the pair (cm)"};
+          const AxisSpec axRIn{rZones, "smaller true conversion radius of the pair (cm)"};
+          const AxisSpec axLegs{4, -0.5f, 3.5f, "0 step 0 (not defined), 1 no electron on an ITS-TPC track in both photons, 2 in one photon, 3 an ITS-TPC electron in both photons"};
+          const AxisSpec axOcc{2, 0.f, 2.f, "FT0C occupancy: 0 below, 1 above cfgPairStepOccMax"};
+          const AxisSpec axCent{{0., 10., 20., 40., 100.}, "centrality FT0C (%)"};
+          const AxisSpec axRel{2, -0.5f, 1.5f, "0 unrelated, 1 common hadron ancestor"};
+          const AxisSpec axQOut{{0., 0.04, 0.12, 0.24, 0.5}, "|q_{out}^{true}| (GeV/c), last bin with overflow"};
+          const AxisSpec axKt{{0., 0.2, 0.4, 0.6, 1.5}, "k_{T}^{true} (GeV/c), last bin with overflow"};
+          const AxisSpec axRGroup{2, 0.f, 2.f, "0 both conversions inside 58 cm, 1 at least one at or beyond"};
+          const AxisSpec axV0Legs{4, -0.5f, 3.5f, "V0 legs: 0 steps 0-2 (not defined), 1 no leg with ITS hits in both V0s, 2 a leg with ITS hits in one V0, 3 in both V0s"};
+          registry.add("MCDedup/Steps/hPairStep", "pairs of converted primary photons, selected collisions, k_{T} > 0.2 GeV/c (MC)", kTHnSparseF, {axStep6, axQ30, axROut, axLegs, axOcc, axCent, axRel, axV0Legs});
+          registry.add("MCDedup/Steps/hPairStepRR", "unrelated pairs, selected collisions, k_{T} > 0.2 GeV/c, occupancy below cfgPairStepOccMax, centrality 0-40 % (MC)", kTHnSparseF, {axStep6, axQ6, axRIn, axROut, axLegs});
+          registry.add("MCDedup/Steps/hPairStepKin", "unrelated pairs, selected collisions (MC)", kTHnSparseF, {axStep6, axQ30, axQOut, axKt, axRGroup, axOcc, axCent});
+          registry.add("MCDedup/Steps/hPairStepME", "mixed pairs of tracked primary photons, selected collisions, k_{T} > 0.2 GeV/c (MC)", kTHnSparseF, {axStep6, axQ30, axROut, axLegs, axOcc, axCent, axRel, axV0Legs});
+          registry.add("MCDedup/Steps/hPairStepRRME", "mixed pairs, selected collisions, k_{T} > 0.2 GeV/c, occupancy below cfgPairStepOccMax, centrality 0-40 % (MC)", kTHnSparseF, {axStep6, axQ6, axRIn, axROut, axLegs});
+          registry.add("MCDedup/Steps/hPairStepKinME", "mixed pairs, selected collisions (MC)", kTHnSparseF, {axStep6, axQ30, axQOut, axKt, axRGroup, axOcc, axCent});
+          if (dedup.cfgPairStepCutScan) {
+            const AxisSpec axCutSet{NLegCutSets, -0.5f, NLegCutSets - 0.5f, "leg cut set: 0 tracked, 1-10 only cut k, 11-20 all cuts but k, 21 all (= step 2), 22 tracked and SVertexer V0, 23 all and SVertexer V0 (= step 3); k = 1 p_{T}, 2 track type, 3 x, 4 TPC clusters, 5 TPC crossed rows, 6 TPC #chi^{2}, 7 TPC shared clusters, 8 TPC n#sigma_{e}, 9 ITS #chi^{2}, 10 ITS inner barrel"};
+            registry.add("MCDedup/Steps/hPairCutScan", "unrelated pairs of converted primary photons, selected collisions, k_{T} > 0.2 GeV/c, all four electrons pass the cut set (MC)", kTHnF, {axCutSet, axQ30, axRGroup, axOcc, axCent});
+            registry.add("MCDedup/Steps/hPairCutScanME", "mixed pairs, selected collisions, k_{T} > 0.2 GeV/c, all four electrons pass the cut set (MC)", kTHnF, {axCutSet, axQ30, axRGroup, axOcc, axCent});
+          }
+          const AxisSpec axState{6, -0.5f, 5.5f, "0 not tracked, 1 tracked with an electron on an ITS-TPC track, 2 tracked on TPC-only tracks, 3 SVertexer V0, 4 builder candidate, 5 stored (furthest state reached)"};
+          const AxisSpec axRPhoton{18, 0.f, 90.f, "true conversion radius (cm)"};
+          const AxisSpec axPtLeg{{0., 0.05, 0.10, 0.15, 0.20, 0.30, 0.50, 1.0, 10.}, "smaller true p_{T} of the two electrons (GeV/c)"};
+          const AxisSpec axNear{{0., 5., 10., 20., 30., 40., 50., 60., 80., 100., 150., 400.}, "ITS-TPC tracks of the collision within #DeltaR < 0.3 of the photon"};
+          registry.add("MCDedup/Steps/hPhotonStep", "converted primary photons, selected collisions (MC)", kTHnSparseF, {axState, axRPhoton, axPtLeg, axNear, axOcc, axCent});
+          registry.add("MCDedup/Steps/hPhotonV0Legs", "primary photons with an SVertexer V0, selected collisions (MC);electrons on an ITS-TPC track;V0 legs with ITS hits;3 SVertexer V0, 4 builder candidate, 5 stored (furthest state);true conversion radius (cm)", kTHnSparseF, {{3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {3, 2.5f, 5.5f}, axRPhoton});
+        }
+        registry.add("MCDedup/Steps/hPairMap", "pairs of converted true photons with q_{inv}^{true} < 50 MeV/c (MC)", kTHnSparseF, {axStep, {60, -0.15f, 0.15f, "#Delta#eta^{true}"}, {60, -0.15f, 0.15f, "#Delta#varphi^{true} (rad)"}, {10, 0.f, 0.05f, "q_{inv}^{true} (GeV/c)"}});
+      }
       if (dedup.cfgExtendedDiag) {
         const AxisSpec axPt{50, 0.f, 5.f, "p_{T,#gamma} (GeV/c)"};
         const AxisSpec axQrec{50, 0.f, 0.1f, "q_{inv} (GeV/c)"};
@@ -748,6 +814,7 @@ struct PhotonConversionBuilder {
     registry.add("Mixed/hNPhotonsIn", "run-1 photons given to run 2;artificial event;photons per event", kTH2F, {axType, {201, -0.5f, 200.5f}});
     registry.add("Mixed/hCandidates", "candidate cut flow;artificial event;0 original pairs, 1 original refit ok, 2 crossed pairs, 3 crossed after pre-cut, 4 crossed fit ok", kTH2F, {axType, {5, -0.5f, 4.5f}});
     registry.add("Mixed/hStored", "stored photons;artificial event;0 original pairing, 1 crossed pairing", kTH2F, {axType, {2, -0.5f, 1.5f}});
+    registry.add("Mixed/hCrossedGate", "crossed pairings after the prefilter, closeness gate (mixed_group.crossedMaxParentQ / crossedMaxParentDist);artificial event;0 passed, 1 parent q_{inv}, 2 parent conversion points, 3 free leg far from the stored photon;MC: legs of two genuine photons with q_{true} < 50 MeV (swap ingredient)", kTH3F, {axType, {4, -0.5f, 3.5f}, {2, -0.5f, 1.5f}});
     registry.add("Mixed/hNStoredVsIn", "photons per artificial event;artificial event;photons in (run 1);photons out (run 2)", kTH3F, {axType, {101, -0.5f, 100.5f}, {101, -0.5f, 100.5f}});
     registry.add("Mixed/hNOriginalLost", "run-1 photons not stored again;artificial event;lost originals per event", kTH2F, {axType, {21, -0.5f, 20.5f}});
     registry.add("Mixed/hNCrossedStored", "crossed photons stored;artificial event;crossed photons per event", kTH2F, {axType, {21, -0.5f, 20.5f}});
@@ -768,12 +835,12 @@ struct PhotonConversionBuilder {
     const AxisSpec axAlt{9, -0.5f, 8.5f, "3 #times alternatives passing the fit + (0 kept, 1 changed, 2 other)"};
     const AxisSpec axQLow{100, 0.f, 0.1f, "q_{inv} of the input pair (GeV/c)"};
     registry.add("Mixed/Pairs/hAltTrueTrue", "input pairs of two true photons;artificial event", kTH3F, {axType, axAlt, axQLow});
-    registry.add("Mixed/Pairs/hFakeClass", "photon pairs by MC class (MC);artificial event;0 before / 1 after run 2;class (see mixFakeClass);q_{inv} (GeV/c);legs with ITS;crossed pairing passed the run-2 fit", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {18, -0.5f, 17.5f}, {200, 0.f, 0.2f}, {5, -0.5f, 4.5f}, {2, -0.5f, 1.5f}});
+    registry.add("Mixed/Pairs/hFakeClass", "photon pairs by MC class (MC);artificial event;0 before / 1 after run 2;class (see mixFakeClass);q_{inv} (GeV/c);legs with ITS;crossed pairing passed the run-2 fit", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {20, -0.5f, 19.5f}, {200, 0.f, 0.2f}, {5, -0.5f, 4.5f}, {2, -0.5f, 1.5f}});
     const AxisSpec axDR{std::vector<double>{0., 0.5, 1., 2., 3., 5., 10., 20., 50., 200.}, "|R_{A} - R_{B}| (cm)"};
-    registry.add("Mixed/Pairs/hFakeClassOrder", "photon pairs by MC class and conversion order (MC);artificial event;0 before / 1 after run 2;class (see mixFakeClass);q_{inv} (GeV/c);0 softer photon at the smaller radius (kept), 1 softer photon at the larger radius;|R_{A} - R_{B}| (cm)", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {18, -0.5f, 17.5f}, {40, 0.f, 0.2f}, {2, -0.5f, 1.5f}, axDR});
+    registry.add("Mixed/Pairs/hFakeClassOrder", "photon pairs by MC class and conversion order (MC);artificial event;0 before / 1 after run 2;class (see mixFakeClass);q_{inv} (GeV/c);0 softer photon at the smaller radius (kept), 1 softer photon at the larger radius;|R_{A} - R_{B}| (cm)", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {20, -0.5f, 19.5f}, {40, 0.f, 0.2f}, {2, -0.5f, 1.5f}, axDR});
     registry.add("Mixed/Pairs/hAltSwap", "input pairs = full swap of two true photons;artificial event", kTH3F, {axType, axAlt, axQLow});
-    registry.add("Mixed/Pairs/hFakeClassGeo", "photon pairs by MC class and geometry (MC);artificial event;0 before / 1 after run 2;class (see mixFakeClass);q_{inv} (GeV/c);crossed pairing passed the run-2 fit;same physical-primary ancestor;conversion-point distance (cm);log_{10} closest same-sign legs #sqrt{#Delta#varphi^{2}+#Deltatan#lambda^{2}};max TPC shared-cluster fraction", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {18, -0.5f, 17.5f}, {50, 0.f, 0.1f}, {2, -0.5f, 1.5f}, {2, -0.5f, 1.5f}, {40, 0.f, 40.f}, {30, -5.f, 1.f}, {10, 0.f, 1.f}});
-    registry.add("Mixed/Pairs/hGroupCtx", "photon pairs after run 2, conflict group of the run-2 dedup (MC);artificial event;class (see mixFakeClass);q_{inv} (GeV/c);crossed pairing passed the run-2 fit;same conflict group;candidates in the group;legs in the group;photons stored from the group", kTHnSparseF, {axType, {18, -0.5f, 17.5f}, {20, 0.f, 0.1f}, {2, -0.5f, 1.5f}, {2, -0.5f, 1.5f}, {20, 0.5f, 20.5f}, {15, 3.5f, 33.5f}, {10, 0.5f, 10.5f}});
+    registry.add("Mixed/Pairs/hFakeClassGeo", "photon pairs by MC class and geometry (MC);artificial event;0 before / 1 after run 2;class (see mixFakeClass);q_{inv} (GeV/c);crossed pairing passed the run-2 fit;same physical-primary ancestor;conversion-point distance (cm);log_{10} closest same-sign legs #sqrt{#Delta#varphi^{2}+#Deltatan#lambda^{2}};max TPC shared-cluster fraction", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {20, -0.5f, 19.5f}, {50, 0.f, 0.1f}, {2, -0.5f, 1.5f}, {2, -0.5f, 1.5f}, {40, 0.f, 40.f}, {30, -5.f, 1.f}, {10, 0.f, 1.f}});
+    registry.add("Mixed/Pairs/hGroupCtx", "photon pairs after run 2, conflict group of the run-2 dedup (MC);artificial event;class (see mixFakeClass);q_{inv} (GeV/c);crossed pairing passed the run-2 fit;same conflict group;candidates in the group;legs in the group;photons stored from the group", kTHnSparseF, {axType, {20, -0.5f, 19.5f}, {20, 0.f, 0.1f}, {2, -0.5f, 1.5f}, {2, -0.5f, 1.5f}, {20, 0.5f, 20.5f}, {15, 3.5f, 33.5f}, {10, 0.5f, 10.5f}});
     registry.add("Mixed/Decision/hFourLeg", "pairs of run-1 photons whose two crossed pairings also passed the fit (MC), selected before the decision;artificial event;MC: 0 original assignment = two conversions, 1 crossed assignment = two conversions, 2 neither;isolated 4-candidate decision: 0 original, 1 crossed, 2 other;actual decision: 0 original stored, 1 crossed stored, 2 other;q_{inv} original assignment (GeV/c);q_{inv} crossed assignment (GeV/c);candidates in the conflict group;S_{crossed} - S_{original};an original was fitted without the AP cut", kTHnSparseF, {axType, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {50, 0.f, 0.1f}, {50, 0.f, 0.1f}, {12, 3.5f, 15.5f}, {80, -1.f, 1.f}, {2, -0.5f, 1.5f}});
     registry.add("Mixed/Decision/hFourLegKin", "4-leg configurations with min(q_{orig}, q_{crossed}) < 50 MeV (MC);artificial event;MC: 0 original = two conversions, 1 crossed = two conversions, 2 neither;isolated decision: 0 original, 1 crossed, 2 other;#Sigma PCA_{crossed} - #Sigma PCA_{original} (cm);#Sigma #theta_{PA, crossed} - #Sigma #theta_{PA, original} (rad);|#DeltaR_{xy}| of the conversions (cm);|#Deltaz| of the conversions (cm);momentum asymmetry of the more similar same-sign legs;photons related by MC history (brems, siblings)", kTHnSparseF, {axType, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {40, -2.f, 2.f}, {40, -0.1f, 0.1f}, {20, 0.f, 20.f}, {20, 0.f, 20.f}, {10, 0.f, 1.f}, {2, -0.5f, 1.5f}});
     {
@@ -793,23 +860,27 @@ struct PhotonConversionBuilder {
     registry.add("Mixed/Decision/hMatchedCE", "two genuine MC photons whose 4 legs are all in the artificial event, central-electrode variables;artificial event;q_{true} (GeV/c);run-1 input pairing: 0 both genuine photons, 1 swapped, 2 other;run-2 outcome: 0 both genuine stored, 1 both crossed stored, 2 other;photons related;min |#eta| of the two MC photons;min |z| of the two true conversion points (cm);legs crossing the central electrode in the TPC (of 4);TPC-only legs", kTHnSparseF, {axType, {5, 0.f, 0.05f}, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {2, -0.5f, 1.5f}, {std::vector<double>{0., 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6, 0.9, 2.}, "min |#eta|"}, {std::vector<double>{0., 1., 2., 5., 10., 20., 50., 300.}, "min |z_{conv}| (cm)"}, {5, -0.5f, 4.5f}, {5, -0.5f, 4.5f}});
     registry.add("Mixed/Decision/hMatchedLegs", "two genuine MC photons whose 4 legs are all in the artificial event, partner of each leg in the stored photons;artificial event;q_{true} (GeV/c);run-1 input pairing: 0 both genuine photons, 1 swapped, 2 other;run-2 outcome: 0 both genuine stored, 1 both crossed stored, 2 other;photons related;legs not stored;legs stored with their own genuine partner;legs stored with the crossed partner (other photon of the pair);legs stored with a leg of a third genuine photon (both legs in the event);legs stored with a leg of an incomplete MC photon (arrived inside a stored fake);legs stored with a leg without photon mother", kTHnSparseF, {axType, {5, 0.f, 0.05f}, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {2, -0.5f, 1.5f}, {5, -0.5f, 4.5f}, {5, -0.5f, 4.5f}, {5, -0.5f, 4.5f}, {5, -0.5f, 4.5f}, {5, -0.5f, 4.5f}, {5, -0.5f, 4.5f}});
     registry.add("Mixed/Decision/hFourLegAll", "pairs of run-1 photons whose two crossed pairings are candidates INCLUDING those appended by the run-2 resolvers (MC);artificial event;MC: 0 original = two conversions, 1 crossed = two conversions, 2 neither;actual decision: 0 original stored, 1 crossed stored, 2 other;q_{inv} of the genuine (truth 0: original, 1: crossed) assignment (GeV/c);crossed candidates: 0 both from the run-2 fit, 1 one appended by a resolver, 2 both appended;original photons: 0 both SVertexer V0s in run 1, 1 one not, 2 both not", kTHnSparseF, {axType, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {10, 0.f, 0.05f}, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}});
+    registry.add("Mixed/Decision/hTakenApart", "run-1 photons (originals) in run 2 and what became of their legs (MC, mixedDiagnostics, mode 2);artificial event", kTHnSparseF, {axType, {2, -0.5f, 1.5f, "original: 0 true photon, 1 fake"}, {4, -0.5f, 3.5f, "lost in: 0 not lost (stored), 1 conflict-group choice incl. half-swap rule, 2 split-leg rule, 3 swap resolver"}, {4, -0.5f, 3.5f, "final: 0 original stored, 1 its two legs in two different stored photons (half-swap configuration), 2 one leg stored, 3 no leg stored"}, {20, 0.f, 0.1f, "q_{inv} of the two stored photons with its legs (GeV/c)"}, {3, -0.5f, 2.5f, "pooled free legs among the two foreign legs"}, {20, 0.f, 2.f, "dedup score of the original"}, {20, 0.f, 4.f, "worse dedup score of the two winners"}, {2, -0.5f, 1.5f, "the two foreign legs form a candidate (blocks the half-swap rule)"}, {20, 0.f, 0.2f, "worse 3D pointing angle of the two winners (rad)"}});
+    registry.add("Mixed/Decision/hFreeLegUsage", "pooled free legs (sourceV0Id -2) offered to run 2 and what became of them (mixedDiagnostics);artificial event", kTHnSparseF, {axType, {3, -0.5f, 2.5f, "fate: 0 in no stored photon, 1 stored with a leg of a run-1 photon, 2 stored with another free leg"}, {3, -0.5f, 2.5f, "MC: 0 photon-conversion electron, 1 other electron, 2 no electron / no label"}, {20, 0.f, 1.f, "leg p_{T} (GeV/c)"}, {2, -0.5f, 1.5f, "leg has ITS"}, {30, 0.f, 0.3f, "smallest q_{inv} of its stored photon to another stored photon (GeV/c); not stored: last bin"}});
     registry.add("Mixed/Decision/hPermute", "conflict groups of the run-2 dedup with >= 2 candidates;artificial event;candidates;reversed order selects other candidates;greedy (no enumeration)", kTHnSparseF, {axType, {30, 0.5f, 30.5f}, {2, -0.5f, 1.5f}, {2, -0.5f, 1.5f}});
-    registry.add("Mixed/Pairs/hPairOrigin", "photon pairs after run 2 by MC class and common origin of the two MC photons (MC);artificial event;MC class (see mixFakeClass);q_{inv} (GeV/c);common origin: -1 same photon / no label, 0 none, 1 same chain root, 2 same great-grandmother, 3 same grandmother", kTHnSparseF, {axType, {18, -0.5f, 17.5f}, {50, 0.f, 0.1f}, {5, -1.5f, 3.5f}});
-    registry.add("Mixed/Pairs/hSameSource", "mixed event after run 2: pairs whose 4 legs all come from one source event (same-event pairs inside the mixed event, from pooled groups);q_{inv} (GeV/c);MC class (see mixFakeClass)", kTH2F, {{200, 0.f, 0.2f}, {18, -0.5f, 17.5f}});
-    registry.add("Mixed/Pairs/hQSym", "photon pairs after run 2, swap-symmetric counting: a stored pair whose two crossed pairings (same 4 legs) also passed the run-2 fit counts 1/2 at its q and 1/2 at q of the crossed pairing;artificial event;MC class of the stored pair (see mixFakeClass);q_{inv} (GeV/c)", kTH3F, {axType, {18, -0.5f, 17.5f}, {500, 0.f, 0.5f}});
+    registry.add("Mixed/Pairs/hPairOrigin", "photon pairs after run 2 by MC class and common origin of the two MC photons (MC);artificial event;MC class (see mixFakeClass);q_{inv} (GeV/c);common origin: -1 same photon / no label, 0 none, 1 same chain root, 2 same great-grandmother, 3 same grandmother", kTHnSparseF, {axType, {20, -0.5f, 19.5f}, {50, 0.f, 0.1f}, {5, -1.5f, 3.5f}});
+    registry.add("Mixed/Pairs/hSameSource", "mixed event after run 2: pairs whose 4 legs all come from one source event (same-event pairs inside the mixed event, from pooled groups);q_{inv} (GeV/c);MC class (see mixFakeClass)", kTH2F, {{200, 0.f, 0.2f}, {20, -0.5f, 19.5f}});
+    registry.add("Mixed/Pairs/hQSym", "photon pairs after run 2, swap-symmetric counting: a stored pair whose two crossed pairings (same 4 legs) also passed the run-2 fit counts 1/2 at its q and 1/2 at q of the crossed pairing;artificial event;MC class of the stored pair (see mixFakeClass);q_{inv} (GeV/c)", kTH3F, {axType, {20, -0.5f, 19.5f}, {500, 0.f, 0.5f}});
     registry.add("Mixed/Pairs/hQClean", "photon pairs, all legs TPC shared fraction < 0.4;artificial event;0 before / 1 after run 2;q_{inv} (GeV/c)", kTH3F, {axType, {2, -0.5f, 1.5f}, {500, 0.f, 0.5f}});
-    registry.add("Mixed/Pairs/hBrems", "photon pairs, bremsstrahlung pointing;artificial event;0 before / 1 after run 2;class (see mixFakeClass);MC relation (0 none, 1 radiated by a leg, 2 siblings, 3 leg daughter of a leg);q_{inv} (GeV/c);log_{10} d_{min} (cm);log_{10} angle to the leg (rad);radius of the closest point (cm);B converts further out;p_{T} of B (GeV/c);all legs TPC shared fraction < 0.4", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {18, -0.5f, 17.5f}, {4, -0.5f, 3.5f}, {50, 0.f, 0.1f}, {40, -3.f, 2.f}, {40, -4.f, 0.5f}, {45, 0.f, 90.f}, {2, -0.5f, 1.5f}, {20, 0.f, 1.f}, {2, -0.5f, 1.5f}});
+    registry.add("Mixed/Pairs/hBrems", "photon pairs, bremsstrahlung pointing;artificial event;0 before / 1 after run 2;class (see mixFakeClass);MC relation (0 none, 1 radiated by a leg, 2 siblings, 3 leg daughter of a leg);q_{inv} (GeV/c);log_{10} d_{min} (cm);log_{10} angle to the leg (rad);radius of the closest point (cm);B converts further out;p_{T} of B (GeV/c);all legs TPC shared fraction < 0.4", kTHnSparseF, {axType, {2, -0.5f, 1.5f}, {20, -0.5f, 19.5f}, {4, -0.5f, 3.5f}, {50, 0.f, 0.1f}, {40, -3.f, 2.f}, {40, -4.f, 0.5f}, {45, 0.f, 90.f}, {2, -0.5f, 1.5f}, {20, 0.f, 1.f}, {2, -0.5f, 1.5f}});
     registry.add("Mixed/Pairs/hSwapDecision", "full swaps after run 2 (classes 14 and 17);artificial event;0 created in run 2, 1 carried from run 1, 2 one of each;0 true pairings scored better, 1 swap scored better, 2 a true pairing failed the fit;q_{inv} (GeV/c);all legs TPC shared fraction < 0.4", kTHnSparseF, {axType, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {50, 0.f, 0.1f}, {2, -0.5f, 1.5f}});
-    // prototype 2026-11-11: vertex-anchored pointing score next to the d_min tag, on the same pairs (after run 2, q < 50 MeV/c), with the MC check
-    // of the matched leg
-    registry.add("Mixed/Pairs/hBremsVtx", "photon pairs after run 2, pointing: d_{min} tag vs vertex-anchored score;artificial event;class (see mixFakeClass);q_{inv} (GeV/c);d_{min}: 0 < 0.1, 1 0.1-0.3, 2 0.3-1 cm, 3 > 1 cm or no point;angle < 0.1 rad;log_{10} tangent miss at B's conversion point (cm);log_{10} angle of B to the line emission point - conversion point (rad);p_{T} of B (GeV/c);d_{min} match: 0 pair not radiated, 1 leg is the true emitter, 2 wrong leg or role;score match: same;score (#sigma)", kTHnSparseF, {axType, {18, -0.5f, 17.5f}, {5, 0.f, 0.05f}, {4, -0.5f, 3.5f}, {2, -0.5f, 1.5f}, {16, -3.f, 1.f}, {16, -4.f, 0.f}, {std::vector<double>{0., 0.3, 0.6, 1., 10.}, "pT B"}, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {20, 0.f, 10.f}, {std::vector<double>{0., 2., 5., 10., 20., 50., 200.}, "lever arm emission point - conversion point of B (cm)"}});
+    registry.add("Mixed/Pairs/hBremsVtx", "photon pairs after run 2, pointing: d_{min} tag vs vertex-anchored score;artificial event;class (see mixFakeClass);q_{inv} (GeV/c);d_{min}: 0 < 0.1, 1 0.1-0.3, 2 0.3-1 cm, 3 > 1 cm or no point;angle < 0.1 rad;log_{10} tangent miss at B's conversion point (cm);log_{10} angle of B to the line emission point - conversion point (rad);p_{T} of B (GeV/c);d_{min} match: 0 pair not radiated, 1 leg is the true emitter, 2 wrong leg or role;score match: same;score (#sigma)", kTHnSparseF, {axType, {20, -0.5f, 19.5f}, {5, 0.f, 0.05f}, {4, -0.5f, 3.5f}, {2, -0.5f, 1.5f}, {16, -3.f, 1.f}, {16, -4.f, 0.f}, {std::vector<double>{0., 0.3, 0.6, 1., 10.}, "pT B"}, {3, -0.5f, 2.5f}, {3, -0.5f, 2.5f}, {20, 0.f, 10.f}, {std::vector<double>{0., 2., 5., 10., 20., 50., 200.}, "lever arm emission point - conversion point of B (cm)"}});
     // data-driven bremsstrahlung template (mixed_group.fillBremsJoint): every pair of stored photons after run 2 below 100 MeV/c, once
     const AxisSpec axCentJoint{std::vector<double>{0., 10., 20., 30., 40., 50., 60., 70., 80., 100.}, "centrality FT0C (%)"};
     const AxisSpec axDEJoint{std::vector<double>{0., 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 10.}, "|#Delta E| (GeV)"};
     const AxisSpec axKtJoint{std::vector<double>{0., 0.3, 0.6, 1., 10.}, "k_{T} (GeV/c)"};
-    registry.add("Mixed/Pairs/hBremsJointNorm", "photon pairs after run 2 below 500 MeV/c, no pointing (mixed-event normalisation of hBremsJoint);artificial event;class (see mixFakeClass, 15 without labels);q_{inv} (GeV/c);|#Delta E| (GeV);k_{T} (GeV/c);centrality FT0C (%)", kTHnSparseF, {axType, {18, -0.5f, 17.5f}, {100, 0.f, 0.5f}, axDEJoint, axKtJoint, axCentJoint});
-    registry.add("Mixed/Pairs/hBremsAngle", "photon pairs after run 2 below 50 MeV/c with an allowed emission point at d_{min} < 1 cm: measured angle of the pointing and what sets its resolution;artificial event;class (see mixFakeClass, 15 without labels);q_{inv} (GeV/c);log_{10} angle of B to the leg tangent at the closest point (rad);p_{T} of B (GeV/c);p_{T} of the matched leg (GeV/c);closest point -> conversion point of B (cm);arc length from the leg's reference point to the closest point (cm)", kTHnSparseF, {axType, {18, -0.5f, 17.5f}, {10, 0.f, 0.05f}, {30, -3.f, 0.f}, {std::vector<double>{0., 0.2, 0.4, 0.6, 1., 10.}, "pT B"}, {std::vector<double>{0., 0.1, 0.2, 0.4, 1., 10.}, "pT leg"}, {std::vector<double>{0., 2., 5., 10., 20., 50., 200.}, "lever"}, {std::vector<double>{0., 5., 10., 20., 40., 100.}, "arc"}});
-    registry.add("Mixed/Pairs/hBremsJoint", "photon pairs after run 2 (data and MC);artificial event;class (see mixFakeClass, 15 without labels);q_{inv} (GeV/c);|#Delta E| (GeV);k_{T} (GeV/c);centrality FT0C (%);d_{min}: 0 < 0.1, 1 0.1-0.3, 2 0.3-1, 3 > 1 cm, 4 no allowed point;angle: 0 < 0.03, 1 0.03-0.1, 2 > 0.1 rad;vertex-anchored score (#sigma), last bin: none", kTHnSparseF, {axType, {18, -0.5f, 17.5f}, {20, 0.f, 0.1f}, {std::vector<double>{0., 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 10.}, "dE"}, {std::vector<double>{0., 0.3, 0.6, 1., 10.}, "kT"}, axCentJoint, {5, -0.5f, 4.5f}, {3, -0.5f, 2.5f}, {std::vector<double>{0., 1., 2., 3., 5., 10., 12.}, "score"}});
+    registry.add("Mixed/Pairs/hBremsJointNorm", "photon pairs after run 2 below 500 MeV/c, no pointing (mixed-event normalisation of hBremsJoint);artificial event;class (see mixFakeClass, 15 without labels);q_{inv} (GeV/c);|#Delta E| (GeV);k_{T} (GeV/c);centrality FT0C (%)", kTHnSparseF, {axType, {20, -0.5f, 19.5f}, {100, 0.f, 0.5f}, axDEJoint, axKtJoint, axCentJoint});
+    registry.add("Mixed/Pairs/hBremsAngle", "photon pairs after run 2 below 50 MeV/c with an allowed emission point at d_{min} < 1 cm: measured angle of the pointing and what sets its resolution;artificial event;class (see mixFakeClass, 15 without labels);q_{inv} (GeV/c);log_{10} angle of B to the leg tangent at the closest point (rad);p_{T} of B (GeV/c);p_{T} of the matched leg (GeV/c);closest point -> conversion point of B (cm);arc length from the leg's reference point to the closest point (cm)", kTHnSparseF, {axType, {20, -0.5f, 19.5f}, {10, 0.f, 0.05f}, {30, -3.f, 0.f}, {std::vector<double>{0., 0.2, 0.4, 0.6, 1., 10.}, "pT B"}, {std::vector<double>{0., 0.1, 0.2, 0.4, 1., 10.}, "pT leg"}, {std::vector<double>{0., 2., 5., 10., 20., 50., 200.}, "lever"}, {std::vector<double>{0., 5., 10., 20., 40., 100.}, "arc"}});
+    registry.add("Mixed/Pairs/hBremsJoint", "photon pairs after run 2 (data and MC);artificial event;class (see mixFakeClass, 15 without labels);q_{inv} (GeV/c);|#Delta E| (GeV);k_{T} (GeV/c);centrality FT0C (%);d_{min}: 0 < 0.1, 1 0.1-0.3, 2 0.3-1, 3 > 1 cm, 4 no allowed point;angle: 0 < 0.03, 1 0.03-0.1, 2 > 0.1 rad;vertex-anchored score (#sigma), last bin: none", kTHnSparseF, {axType, {20, -0.5f, 19.5f}, {20, 0.f, 0.1f}, {std::vector<double>{0., 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 10.}, "dE"}, {std::vector<double>{0., 0.3, 0.6, 1., 10.}, "kT"}, axCentJoint, {5, -0.5f, 4.5f}, {3, -0.5f, 2.5f}, {std::vector<double>{0., 1., 2., 3., 5., 10., 12.}, "score"}});
+    if (mixed.fillBremsJointOcc) {
+      const auto& occEdges = mixed.bremsJointOccBins.value;
+      registry.add("Mixed/Pairs/hBremsJointOcc", "photon pairs after run 2 below 500 MeV/c, no pointing, vs occupancy (mixer estimator);artificial event;q_{inv} (GeV/c);|#Delta E| (GeV);centrality FT0C (%);occupancy", kTHnSparseF, {axType, {50, 0.f, 0.5f}, axDEJoint, axCentJoint, {std::vector<double>(occEdges.begin(), occEdges.end()), "occupancy"}});
+    }
     registry.add("Mixed/hNStoredVsCent", "stored photons after run 2;artificial event;centrality FT0C (%);photons per event", kTH3F, {axType, {20, 0.f, 100.f}, {101, -0.5f, 100.5f}});
   }
 
@@ -868,7 +939,7 @@ struct PhotonConversionBuilder {
   }
 
   std::pair<int8_t, std::set<uint8_t>> its_ib_Requirement = {0, {0, 1, 2}}; // no hit on 3 ITS ib layers.
-  template <bool isMC, typename TTrack>
+  template <bool isMC, o2::soa::is_iterator TTrack>
   bool checkV0leg(TTrack const& track)
   {
     using namespace o2::pwgem::photonmeson;
@@ -934,6 +1005,52 @@ struct PhotonConversionBuilder {
     return true;
   }
 
+  // MC pair steps, cut scan: the cuts of checkV0leg (and the p_T cut in front of it) one by one; bit k set = cut k passed.
+  // All NLegCuts bits set <=> track.pt() >= min_pt_trackiu && checkV0leg<true>(track) for a track with an MC label.
+  template <o2::soa::is_iterator TTrack>
+  uint16_t legCutBits(TTrack const& track)
+  {
+    using namespace o2::pwgem::photonmeson;
+    uint16_t bits = 0;
+    auto set = [&bits](const int k, const bool pass) { bits |= pass ? static_cast<uint16_t>(1u << k) : 0; };
+    const bool tpc = track.hasTPC(), its = track.hasITS();
+    set(0, !(track.pt() < trackcuts.min_pt_trackiu));
+    set(1, !(trackcuts.disableITSonlyTracks && isITSonlyTrack(track)) && !(trackcuts.disableTPConlyTracks && isTPConlyTrack(track)) && !(trackcuts.requireITShit && !its) && (its || tpc) && !(its && !tpc && (track.hasTRD() || track.hasTOF())));
+    set(2, !(track.x() > trackcuts.maxX));
+    set(3, !tpc || !(track.tpcNClsFound() < trackcuts.min_ncluster_tpc));
+    set(4, !tpc || !(track.tpcNClsCrossedRows() < trackcuts.mincrossedrows));
+    set(5, !tpc || !(track.tpcChi2NCl() > trackcuts.maxchi2tpc));
+    set(6, !tpc || !(track.tpcFractionSharedCls() > trackcuts.max_frac_shared_clusters_tpc));
+    set(7, !tpc || !(track.tpcNSigmaEl() < trackcuts.minTPCNsigmaEl || trackcuts.maxTPCNsigmaEl < track.tpcNSigmaEl()));
+    set(8, !its || !(track.itsChi2NCl() > trackcuts.maxchi2its));
+    bool outerBarrelOnly = true;
+    if (its && v0cuts.reject_v0_on_itsib) {
+      const auto hitsIb = std::count_if(its_ib_Requirement.second.begin(), its_ib_Requirement.second.end(), [&](auto&& requiredLayer) { return track.itsClusterMap() & (1 << requiredLayer); });
+      outerBarrelOnly = hitsIb <= its_ib_Requirement.first;
+    }
+    set(9, outerBarrelOnly);
+    return bits;
+  }
+
+  // cut sets 0-21 of hPairCutScan that a track with these cut bits passes
+  static uint32_t legCutSets(const uint16_t bits)
+  {
+    constexpr uint16_t AllCuts = (1u << NLegCuts) - 1;
+    uint32_t sets = 1u << CutSetTracked;
+    for (int k = 0; k < NLegCuts; ++k) {
+      if ((bits & (1u << k)) != 0) {
+        sets |= 1u << (1 + k); // only cut k
+      }
+      if ((bits | (1u << k)) == AllCuts) {
+        sets |= 1u << (1 + NLegCuts + k); // all cuts but k
+      }
+    }
+    if (bits == AllCuts) {
+      sets |= 1u << CutSetAll;
+    }
+    return sets;
+  }
+
   float cospaXY_KF(const KFParticle& kfp, const KFParticle& PV)
   {
     float lx = kfp.GetX() - PV.GetX(); // flight length X
@@ -971,7 +1088,31 @@ struct PhotonConversionBuilder {
     return cospaRZ;
   }
 
-  template <bool isMC, typename TTrack, typename TShiftedTrack>
+  static float roundMantissa(const float x, const int bits)
+  {
+    constexpr int NMantissaBits = 23;
+    if constexpr (kMixedInstance) {
+      return x;
+    }
+    if (bits <= 0 || bits >= NMantissaBits || !std::isfinite(x)) {
+      return x;
+    }
+    const int drop = NMantissaBits - bits;
+    auto u = std::bit_cast<uint32_t>(x);
+    u += (1u << (drop - 1));
+    u &= ~((1u << drop) - 1u);
+    const auto y = std::bit_cast<float>(u);
+    return std::isfinite(y) ? y : x;
+  }
+  std::array<float, o2::track::kCovMatSize> roundCov(std::array<float, o2::track::kCovMatSize> cov) const
+  {
+    for (auto& c : cov) { // o2-linter: disable=const-ref-in-for-loop (elements are rounded in place)
+      c = roundMantissa(c, storeCovBits.value);
+    }
+    return cov;
+  }
+
+  template <bool isMC, o2::soa::is_iterator TTrack, typename TShiftedTrack>
   void fillTrackTable(TTrack const& track, TShiftedTrack const& shiftedtrack, const float dcaXY, const float dcaZ)
   {
     v0legs(track.collisionId(), track.globalIndex(), track.sign(),
@@ -990,14 +1131,14 @@ struct PhotonConversionBuilder {
 
   void fillLegCovTable(o2::track::TrackParCov const& trackParCov)
   {
-    const auto cov = trackParCov.getCov();
+    const auto cov = roundCov(trackParCov.getCov());
     v0legsCov(trackParCov.getX(), trackParCov.getAlpha(), trackParCov.getY(), trackParCov.getZ(),
               trackParCov.getSnp(), trackParCov.getTgl(), trackParCov.getQ2Pt(), cov.data());
   }
 
   // free legs (fillFreeLegs): after the tables are written; a track that passes the leg cuts, has a collision and the TPC (as the
   // finder takes them) and is the leg of no stored photon; TPC-only legs moved to their own collision as in the fit
-  template <bool isMC, class TBCs, class TCollisions, class TTracks>
+  template <bool isMC, typename TBCs, o2::soa::is_table TCollisions, o2::soa::is_table TTracks>
   void writeFreeLegs(TCollisions const& collisions, TTracks const& tracks, std::set<int64_t> const& skimRejected)
   {
     std::set<int64_t> usedLegs;
@@ -1016,6 +1157,15 @@ struct PhotonConversionBuilder {
       if (!collision.isSelected()) { // the mixer only takes selected events (PMEvents): free legs of other collisions are never used
         continue;
       }
+      if (fillFreeLegsDonorEvery > 1) { // donor collisions only (splitmix64 of the collision index)
+        uint64_t h = static_cast<uint64_t>(track.collisionId()) + 0x9e3779b97f4a7c15ULL;
+        h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        h = (h ^ (h >> 27)) * 0x94d049bb133111ebULL;
+        h ^= h >> 31;
+        if (h % static_cast<uint64_t>(fillFreeLegsDonorEvery.value) != 0) {
+          continue;
+        }
+      }
       auto par = getTrackParCov(track);
       if constexpr (!std::is_void_v<TBCs>) {
         if (trackcuts.moveTPCTracks && o2::pwgem::photonmeson::isTPConlyTrack(track) && !mVDriftMgr.moveTPCTrack<TBCs, TCollisions>(collision, track, par)) {
@@ -1030,7 +1180,7 @@ struct PhotonConversionBuilder {
         ++nFree;
         continue;
       }
-      const auto cov = par.getCov();
+      const auto cov = roundCov(par.getCov());
       pcmfreelegs(track.collisionId(), track.globalIndex(), track.sign(),
                   par.getX(), par.getAlpha(), par.getY(), par.getZ(), par.getSnp(), par.getTgl(), par.getQ2Pt(), cov.data(),
                   track.tpcNClsFindable(), track.tpcNClsFindableMinusFound(), track.tpcNClsFindableMinusCrossedRows(), track.tpcNClsShared(),
@@ -1041,7 +1191,7 @@ struct PhotonConversionBuilder {
     registry.fill(HIST("hNFreeLegs"), static_cast<float>(nFree));
   }
 
-  template <bool isMC, class TBCs, class TCollisions, class TTracks, typename TV0>
+  template <bool isMC, typename TBCs, o2::soa::is_table TCollisions, o2::soa::is_table TTracks, o2::soa::is_iterator TV0>
   void fillV0Table(TV0 const& v0, const bool filltable)
   {
     const auto& pos = v0.template posTrack_as<TTracks>();
@@ -1063,7 +1213,7 @@ struct PhotonConversionBuilder {
   // the purity score (finder LLR tables) is only needed for the finder gate and the split-leg order
   bool usePurity() const { return recovery.runFinder.value || dedup.resolveSplitLegs.value; }
 
-  template <typename TTrack>
+  template <o2::soa::is_iterator TTrack>
   static float purityScore(TTrack const& pos, TTrack const& ele, const float cosPA3D, const float pca, const float mee, const float gap, const float psipair)
   {
     return o2::pwgem::photonmeson::finderPurityScore({cosPA3D, pca, mee, gap, std::fabs(pos.tgl() - ele.tgl()), psipair,
@@ -1081,14 +1231,35 @@ struct PhotonConversionBuilder {
     return score;
   }
 
+  // rigid translation of a track (global dx, dy, dz), as the mixer does it with cfgAlignToVertex
+  static void shiftTrack(o2::track::TrackParCov& t, const float dx, const float dy, const float dz)
+  {
+    const float ca = std::cos(t.getAlpha()), sa = std::sin(t.getAlpha());
+    t.setX(t.getX() + dx * ca + dy * sa);
+    t.setY(t.getY() - dx * sa + dy * ca);
+    t.setZ(t.getZ() + dz);
+  }
+
   // fit of one leg pair with the V0 cuts
-  template <bool isMC, class TBCs, class TCollisions, class TTracks, typename TCollision, typename TTrack>
+  template <bool isMC, typename TBCs, o2::soa::is_table TCollisions, o2::soa::is_table TTracks, o2::soa::is_iterator TCollision, o2::soa::is_iterator TTrack>
   void fitV0Candidate(TCollision const& collision, TTrack const& pos, TTrack const& ele, const int64_t v0Id, const bool filltable, FitOptions const& opt = {})
   {
     using namespace o2::pwgem::photonmeson;
     mVDriftMgr.setUseSideBasedCorrection(opt.nonSVertexer || useSideBasedCorrection.value);
     mLastFitReject = 0;
-    const float pvX = opt.pv ? opt.pv->posX() : collision.posX(), pvY = opt.pv ? opt.pv->posY() : collision.posY(), pvZ = opt.pv ? opt.pv->posZ() : collision.posZ();
+    // run 2, original pairing in the frame of its source event: legs and vertex back by the translation of the mixer
+    const bool ownFrame = opt.unshift != nullptr && opt.pv != nullptr;
+    const std::array<float, 3> back = ownFrame ? *opt.unshift : std::array<float, 3>{0.f, 0.f, 0.f};
+    SourcePV pvOwn;
+    const SourcePV* fitPv = opt.pv;
+    if (ownFrame) {
+      pvOwn = *opt.pv;
+      pvOwn.x -= back[0];
+      pvOwn.y -= back[1];
+      pvOwn.z -= back[2];
+      fitPv = &pvOwn;
+    }
+    const float pvX = fitPv ? fitPv->posX() : collision.posX(), pvY = fitPv ? fitPv->posY() : collision.posY(), pvZ = fitPv ? fitPv->posZ() : collision.posZ();
 
     if (pos.sign() * ele.sign() > 0) { // reject same sign pair
       mLastFitReject = __LINE__;       // rejection point
@@ -1131,6 +1302,9 @@ struct PhotonConversionBuilder {
     std::array<float, 2> dcaInfo{};
 
     auto pTrack = getTrackParCov(pos);
+    if (ownFrame) {
+      shiftTrack(pTrack, -back[0], -back[1], -back[2]);
+    }
     bool failedMovePos = false;
     if constexpr (!std::is_void_v<TBCs>) { // TBCs = void: legs of builder run 2, already moved in run 1
       failedMovePos = trackcuts.moveTPCTracks && isTPConlyTrack(pos) && !mVDriftMgr.moveTPCTrack<TBCs, TCollisions>(collision, pos, pTrack);
@@ -1178,6 +1352,9 @@ struct PhotonConversionBuilder {
     auto posdcaZ = dcaInfo[1];
 
     auto nTrack = getTrackParCov(ele);
+    if (ownFrame) {
+      shiftTrack(nTrack, -back[0], -back[1], -back[2]);
+    }
     bool failedMoveEle = false;
     if constexpr (!std::is_void_v<TBCs>) { // TBCs = void: legs of builder run 2, already moved in run 1
       failedMoveEle = trackcuts.moveTPCTracks && isTPConlyTrack(ele) && !mVDriftMgr.moveTPCTrack<TBCs, TCollisions>(collision, ele, nTrack);
@@ -1273,7 +1450,7 @@ struct PhotonConversionBuilder {
     if (v0cuts.kfMassConstrain > -0.1) { // o2-linter: disable=magic-number (nonsensical default value)
       gammaKF.SetNonlinearMassConstraint(v0cuts.kfMassConstrain);
     }
-    KFPVertex kfpVertex = opt.pv ? createKFPVertexFromCollision(*opt.pv) : createKFPVertexFromCollision(collision);
+    KFPVertex kfpVertex = fitPv ? createKFPVertexFromCollision(*fitPv) : createKFPVertexFromCollision(collision);
     KFParticle KFPV(kfpVertex);
     const float chi2NDFVtx = gammaKF.GetNDF() > 0 ? gammaKF.GetChi2() / gammaKF.GetNDF() : -1.f; // before the PV constraint
     const float chi2PV = gammaKF.GetDeviationFromVertex(KFPV);
@@ -1466,7 +1643,13 @@ struct PhotonConversionBuilder {
     float cospaRZKF = cospaRZ_KF(gammaKF_DecayVtx, KFPV);
     auto centType = static_cast<CentType>(mlcuts.centTypePCMMl.value);
     // cosPA slot of the candidate (dedup score, cosPA cut): xy as in master, or 3D with dedup_group.useCosPA3D
-    v0photoncandidate.setPhotonCandidate(gammaKF_DecayVtx, gammaKF_PV, pos, kfp_pos_DecayVtx, ele, kfp_ele_DecayVtx, collision, dedup.useCosPA3D ? cospa_kf : cospaXYKF, cospaRZKF, cospaXYKF, psipair, phiv, centType, posdcaXY, eledcaXY, posdcaZ, eledcaZ);
+    KFParticle gammaInEvent = gammaKF_DecayVtx; // conversion point in the artificial event: DCA to its vertex (own-frame originals: moved forward)
+    if (ownFrame) {
+      gammaInEvent.X() += back[0];
+      gammaInEvent.Y() += back[1];
+      gammaInEvent.Z() += back[2];
+    }
+    v0photoncandidate.setPhotonCandidate(gammaInEvent, gammaKF_PV, pos, kfp_pos_DecayVtx, ele, kfp_ele_DecayVtx, collision, dedup.useCosPA3D ? cospa_kf : cospaXYKF, cospaRZKF, cospaXYKF, psipair, phiv, centType, posdcaXY, eledcaXY, posdcaZ, eledcaZ);
 
     if (!ele.hasITS() && !pos.hasITS()) { // V0s with TPConly-TPConly
       if (v0cuts.max_r_itsmft_ss < rxy && rxy < trackcuts.maxX + v0cuts.margin_r_tpc) {
@@ -1553,9 +1736,9 @@ struct PhotonConversionBuilder {
     v0Helper.pxAtPV = gammaKF_PV.GetPx();
     v0Helper.pyAtPV = gammaKF_PV.GetPy();
     v0Helper.pzAtPV = gammaKF_PV.GetPz();
-    v0Helper.svX = gammaKF_DecayVtx.GetX();
-    v0Helper.svY = gammaKF_DecayVtx.GetY();
-    v0Helper.svZ = gammaKF_DecayVtx.GetZ();
+    v0Helper.svX = gammaKF_DecayVtx.GetX() + back[0]; // positions in the artificial event
+    v0Helper.svY = gammaKF_DecayVtx.GetY() + back[1];
+    v0Helper.svZ = gammaKF_DecayVtx.GetZ() + back[2];
     v0Helper.pxAtSV = gammaKF_DecayVtx.GetPx();
     v0Helper.pyAtSV = gammaKF_DecayVtx.GetPy();
     v0Helper.pzAtSV = gammaKF_DecayVtx.GetPz();
@@ -1603,6 +1786,13 @@ struct PhotonConversionBuilder {
     }
 
     if (filltable) {
+      if (ownFrame) { // the output positions are those in the artificial event
+        for (auto* part : {&gammaKF_DecayVtx, &kfp_pos_DecayVtx, &kfp_ele_DecayVtx}) {
+          part->X() += back[0];
+          part->Y() += back[1];
+          part->Z() += back[2];
+        }
+      }
       registry.fill(HIST("V0/hAP"), v0photoncandidate.getAlpha(), v0photoncandidate.getQt());
       registry.fill(HIST("V0/hConversionPointXY"), gammaKF_DecayVtx.GetX(), gammaKF_DecayVtx.GetY());
       registry.fill(HIST("V0/hConversionPointRZ"), gammaKF_DecayVtx.GetZ(), rxy);
@@ -1658,6 +1848,10 @@ struct PhotonConversionBuilder {
       fillTrackTable<isMC>(pos, kfp_pos_DecayVtx, posdcaXY, posdcaZ); // positive leg first
       fillTrackTable<isMC>(ele, kfp_ele_DecayVtx, eledcaXY, eledcaZ); // negative leg second
       if (fillLegCov) {
+        if (ownFrame) {
+          shiftTrack(pTrack, back[0], back[1], back[2]);
+          shiftTrack(nTrack, back[0], back[1], back[2]);
+        }
         fillLegCovTable(pTrack);
         fillLegCovTable(nTrack);
       }
@@ -1709,7 +1903,7 @@ struct PhotonConversionBuilder {
   }
 
   // finder leg: helix circle and the time window in which the track can belong to a collision (TPC-only legs: from the drift-time asymmetry)
-  template <typename TBCs, typename TCollisions, typename TTrack>
+  template <typename TBCs, o2::soa::is_table TCollisions, o2::soa::is_iterator TTrack>
   bool makeFinderLeg(TTrack const& track, TCollisions const& collisions, const int64_t bcRef, FinderLeg& leg)
   {
     using namespace o2::pwgem::photonmeson;
@@ -1745,7 +1939,7 @@ struct PhotonConversionBuilder {
 
   // pairs the free legs of the whole DF (not used by any candidate unless finderFreeCollinearLegs, at least one leg without ITS); a pair that passes the geometry
   // (evalFinderPair) and matches a collision in z is fitted and becomes a dedup candidate with v0Id = -1
-  template <bool isMC, class TBCs, class TCollisions, class TTracks>
+  template <bool isMC, typename TBCs, o2::soa::is_table TCollisions, o2::soa::is_table TTracks>
   void runPhotonFinder(TCollisions const& collisions, TTracks const& tracks)
   {
     std::set<int64_t> usedLegs;
@@ -1930,7 +2124,7 @@ struct PhotonConversionBuilder {
   }
 
   // two stored photons that use two pieces of one track (same tgl, compatible parameters): keep the better one
-  template <class TTracks>
+  template <o2::soa::is_table TTracks>
   void resolveSplitLegConflicts(TTracks const& tracks, DedupDiag* diag)
   {
     const auto indexOfKey = candidateIndexByKey();
@@ -2014,7 +2208,7 @@ struct PhotonConversionBuilder {
   // ambiguity resolver
   // two stored photons of one collision, close in q and in space: fit the crossed leg pairing; if both crossed photons pass and
   // their summed score is lower, swap
-  template <bool isMC, class TBCs, class TCollisions, class TTracks>
+  template <bool isMC, typename TBCs, o2::soa::is_table TCollisions, o2::soa::is_table TTracks>
   void runSwapResolver(TCollisions const& collisions, TTracks const& tracks, DedupDiag* diag)
   {
     const auto indexOfKey = candidateIndexByKey();
@@ -2028,6 +2222,14 @@ struct PhotonConversionBuilder {
       const auto pos = tracks.rawIteratorAt(posId);
       SourcePV srcPv;
       const SourcePV* pv = nullptr;
+      std::array<float, 3> alignD{0.f, 0.f, 0.f};
+      const std::array<float, 3>* unshift = nullptr;
+      if constexpr (requires { pos.alignDx(); }) {
+        if (original && mixed.refitOriginalsAtSourceVertex && mixed.originalsInSourceFrame) {
+          alignD = {pos.alignDx(), pos.alignDy(), pos.alignDz()};
+          unshift = &alignD;
+        }
+      }
       if constexpr (requires { pos.sourcePvX(); }) {
         if (original && mixed.refitOriginalsAtSourceVertex) {
           srcPv = SourcePV{pos.sourcePvX(), pos.sourcePvY(), pos.sourcePvZ(), pos.sourcePvCovXX(), pos.sourcePvCovXY(), pos.sourcePvCovXZ(), pos.sourcePvCovYY(), pos.sourcePvCovYZ(), pos.sourcePvCovZZ(), pos.sourcePvChi2(), pos.sourcePvNContrib()};
@@ -2037,7 +2239,7 @@ struct PhotonConversionBuilder {
       const auto ele = tracks.rawIteratorAt(eleId);
       const bool finderLike = mixed.uniformPairFit ? !(pos.hasITS() && ele.hasITS()) : !recovery.finderUniformFit.value; // uniformPairFit (run 2): options by the legs
       fitV0Candidate<isMC, TBCs, TCollisions, TTracks>(collisions.rawIteratorAt(colId), pos, ele, -1, false,
-                                                       FitOptions{.nonSVertexer = finderLike, .relaxAP = finderLike, .purityGate = mixed.uniformPairFit && finderLike && recovery.runFinder.value, .probe = probe, .pv = pv});
+                                                       FitOptions{.nonSVertexer = finderLike, .relaxAP = finderLike, .purityGate = mixed.uniformPairFit && finderLike && recovery.runFinder.value, .probe = probe, .pv = pv, .unshift = unshift});
     };
     auto probeFit = [&](int64_t colId, int64_t posId, int64_t eleId, bool original = false) {
       PairFit out;
@@ -2518,7 +2720,7 @@ struct PhotonConversionBuilder {
               });
   }
 
-  template <bool isMC, bool isTriggerAnalysis, bool enableFilter, typename TCollisions, typename TV0s, typename TTracks, typename TBCs>
+  template <bool isMC, bool isTriggerAnalysis, bool enableFilter, o2::soa::is_table TCollisions, o2::soa::is_table TV0s, o2::soa::is_table TTracks, o2::soa::is_table TBCs>
   void build(TCollisions const& collisions, TV0s const& v0s, TTracks const& tracks, TBCs const&, DedupDiag* diag = nullptr)
   {
     mRelaxedKeys.clear();
@@ -2616,20 +2818,22 @@ struct PhotonConversionBuilder {
         }
       }
       for (const auto& [colId, cands] : candsPerColl) {
+        registry.fill(HIST("Skim/hNPhotons"), static_cast<float>(cands.size()));
         if (skim.minNv0PerCollision > 0 && static_cast<int>(cands.size()) < skim.minNv0PerCollision) {
           skimRejected.insert(colId);
+          registry.fill(HIST("Skim/hDecision"), 1.f);
           continue;
         }
         if (skim.maxMinvPairPerCollision > 0.f || skim.minMinvPairPerCollision > 0.f) { // o2-linter: disable=magic-number (check if configurable is enabled)
           bool hasPairOfInterest = false;
-          const float minMinv = skim.minMinvPairPerCollision > 0.f ? skim.minMinvPairPerCollision.value : 0.f;
-          const float maxMinv = skim.maxMinvPairPerCollision > 0.f ? skim.maxMinvPairPerCollision.value : std::numeric_limits<float>::max();
           for (size_t i = 0; i < cands.size() && !hasPairOfInterest; ++i) {
             for (size_t j = i + 1; j < cands.size(); ++j) {
               ROOT::Math::PxPyPzMVector v1(cands[i]->pxAtPV, cands[i]->pyAtPV, cands[i]->pzAtPV, 0.f);
               ROOT::Math::PxPyPzMVector v2(cands[j]->pxAtPV, cands[j]->pyAtPV, cands[j]->pzAtPV, 0.f);
               const double massPair = (v1 + v2).M();
-              if (massPair > minMinv && massPair < maxMinv) {
+              registry.fill(HIST("Skim/hPairMass"), massPair);
+              if ((skim.minMinvPairPerCollision <= 0.f || massPair > skim.minMinvPairPerCollision) && // o2-linter: disable=magic-number (check if configurable is enabled)
+                  (skim.maxMinvPairPerCollision <= 0.f || massPair < skim.maxMinvPairPerCollision)) { // o2-linter: disable=magic-number (check if configurable is enabled)
                 hasPairOfInterest = true;
                 break;
               }
@@ -2637,8 +2841,10 @@ struct PhotonConversionBuilder {
           }
           if (!hasPairOfInterest) {
             skimRejected.insert(colId);
+            registry.fill(HIST("Skim/hDecision"), 2.f); // o2-linter: disable=magic-number (fill histogram at certain bin)
           }
         }
+        registry.fill(HIST("Skim/hDecision"), 0.f); // o2-linter: disable=magic-number (fill histogram at certain bin)
       }
     }
 
@@ -2716,7 +2922,7 @@ struct PhotonConversionBuilder {
     };
     LegMC posMC, eleMC;
   };
-  template <typename TLeg>
+  template <o2::soa::is_iterator TLeg>
   static void setMixPairLegs(MixPairPhoton& p, TLeg const& pos, TLeg const& ele)
   {
     p.posKey = {pos.sourceEventUid(), pos.mcMotherId()};
@@ -2775,6 +2981,34 @@ struct PhotonConversionBuilder {
     }
     return false;
   }
+  // bremsstrahlung only: one photon radiated by a leg particle of the other (MC classes 5, 16, 17)
+  static bool mixRadiated(MixPairPhoton const& a, MixPairPhoton const& b)
+  {
+    using L = MixPairPhoton::LegMC;
+    auto radiatedBy = [](L const& x, L const& y) { return x.evt == y.evt && x.gmid >= 0 && x.gmid == y.pid; };
+    for (const auto* x : {&a.posMC, &a.eleMC}) {
+      for (const auto* y : {&b.posMC, &b.eleMC}) {
+        if (radiatedBy(*x, *y) || radiatedBy(*y, *x)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  // photons of the same mother (pi0 -> gamma gamma, eta, two photons radiated by one electron (MC classes 18, 19)
+  static bool mixSiblingPair(MixPairPhoton const& a, MixPairPhoton const& b)
+  {
+    using L = MixPairPhoton::LegMC;
+    auto siblings = [](L const& x, L const& y) { return x.evt == y.evt && x.gmid >= 0 && x.gmid == y.gmid && x.mid != y.mid; };
+    for (const auto* x : {&a.posMC, &a.eleMC}) {
+      for (const auto* y : {&b.posMC, &b.eleMC}) {
+        if (siblings(*x, *y)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   static int mixFakeClass(MixPairPhoton const& a, MixPairPhoton const& b)
   {
@@ -2815,7 +3049,7 @@ struct PhotonConversionBuilder {
         }
       }
     }
-    if (mixRelated(a, b)) {
+    if (mixRadiated(a, b)) {
       return 5;
     }
     for (const auto* x : la) {
@@ -2892,7 +3126,7 @@ struct PhotonConversionBuilder {
     float score = 1.e9f, missT = 999.f, thetaB = 3.15f, ptBV = 0.f, lever = 0.f;
     int orderV = -1, legV = -1;
   };
-  template <typename TLegs>
+  template <o2::soa::is_table TLegs>
   BremsPointing mixBremsPointing(MixPairPhoton const& a, MixPairPhoton const& b, TLegs const& legs) const
   {
     constexpr float StepCm = 0.25f, MaxArcCm = 100.f, MarginCm = 2.f;
@@ -3049,7 +3283,7 @@ struct PhotonConversionBuilder {
       }
     }
   }
-  // MC class of a photon pair (see fillMixFakeClasses)
+  // MC class of a photon pair (see fillMixFakeClasses): 13 true, 14 full swap, 16 / 17 bremsstrahlung (radiated by a leg), 18 / 19 same mother
   static float mixPairClass(MixPairPhoton const& a, MixPairPhoton const& b)
   {
     const int truth = mixPairTruth(a, b);
@@ -3057,14 +3291,20 @@ struct PhotonConversionBuilder {
       return static_cast<float>(mixFakeClass(a, b));
     }
     if (truth == 1 || truth == 2) {
-      return (truth == 1 ? 13.f : 14.f) + (mixRelated(a, b) ? 3.f : 0.f);
+      if (mixRadiated(a, b)) {
+        return truth == 1 ? 16.f : 17.f; // bremsstrahlung (true pair / full swap)
+      }
+      if (mixSiblingPair(a, b)) {
+        return truth == 1 ? 18.f : 19.f; // same mother: pi0 -> gamma gamma, eta, ... (true pair / full swap)
+      }
+      return truth == 1 ? 13.f : 14.f;
     }
     return 15.f;
   }
 
   // data-driven bremsstrahlung template: all pairs of stored photons of one artificial event after run 2 below 500 MeV/c (normalisation), below 100 MeV/c with the
-  template <typename TLegs>
-  void fillBremsJoint(const float type, const float cent, std::vector<MixPairPhoton> const& photons, TLegs const& legs)
+  template <o2::soa::is_table TLegs>
+  void fillBremsJoint(const float type, const float cent, const float occ, std::vector<MixPairPhoton> const& photons, TLegs const& legs)
   {
     constexpr float MaxQNorm = 0.5f, MaxQ = 0.1f, MaxQAngle = 0.05f, DVTight = 0.1f, DTight = 0.3f, DLoose = 1.f, DNone = 100.f, AngleTight = 0.03f, AngleLoose = 0.1f, ScoreNone = 11.f, Half = 0.5f, LogFloorA = 1e-3f;
     for (size_t i = 0; i < photons.size(); ++i) {
@@ -3078,8 +3318,14 @@ struct PhotonConversionBuilder {
         if (q >= MaxQNorm) {
           continue;
         }
-        const float cls = mixPairClass(a, b);
         const float dE = std::fabs(std::hypot(a.px, a.py, a.pz) - std::hypot(b.px, b.py, b.pz));
+        if (mixed.fillBremsJointOcc) {
+          registry.fill(HIST("Mixed/Pairs/hBremsJointOcc"), type, q, dE, cent, occ);
+        }
+        if (!mixed.fillBremsJoint) {
+          continue;
+        }
+        const float cls = mixPairClass(a, b);
         const float kT = Half * std::hypot(a.px + b.px, a.py + b.py);
         registry.fill(HIST("Mixed/Pairs/hBremsJointNorm"), type, cls, q, dE, kT, cent);
         if (q >= MaxQ) {
@@ -3095,7 +3341,7 @@ struct PhotonConversionBuilder {
       }
     }
   }
-  template <typename TLegs>
+  template <o2::soa::is_table TLegs>
   void fillMixSwapBrems(const float type, const float stage, const int64_t colId, std::vector<MixPairPhoton> const& photons,
                         std::map<std::tuple<int64_t, int64_t, int64_t>, float> const& candScore, TLegs const& legs)
   {
@@ -3140,7 +3386,7 @@ struct PhotonConversionBuilder {
         }
         registry.fill(HIST("Mixed/Pairs/hBrems"), type, stage, cls, static_cast<float>(mixRelKind(a, b)), q,
                       std::log10(std::max(bp.dMin, 1e-3f)), std::log10(std::max(bp.angle, 1e-4f)), bp.rEmit, bp.outward, bp.ptB, clean); // o2-linter: disable=magic-number (log floors)
-        if (stage < 0.5f || (cls != 14.f && cls != 17.f)) {                                                                              // o2-linter: disable=magic-number (swap classes)
+        if (stage < 0.5f || (cls != 14.f && cls != 17.f && cls != 19.f)) {                                                               // o2-linter: disable=magic-number (swap classes)
           continue;
         }
         const float sa = score(a.posRow, a.eleRow), sb = score(b.posRow, b.eleRow);
@@ -3192,8 +3438,20 @@ struct PhotonConversionBuilder {
     }
   }
 
+  // run 2: cache one table iterator per leg of this artificial event for the mixed-event photon pair analysis, to avoid repeated lookups in the legs table
+  template <o2::soa::is_iterator TMixCollision, o2::soa::is_table TMixLegs>
+  void cacheLegsOf(TMixCollision const& collision, TMixLegs const& legs)
+  {
+    mLegItFirst = collision.firstLeg();
+    mLegIt.clear();
+    mLegIt.reserve(collision.nLegs());
+    for (int64_t i = mLegItFirst; i < mLegItFirst + collision.nLegs(); ++i) {
+      mLegIt.push_back(legs.rawIteratorAt(i));
+    }
+  }
+
   // fill the occupancy of the source events and the deduplication diagnostics for the mixed-event photon pairs
-  template <typename TMixCollisions, typename TMixLegs>
+  template <o2::soa::is_table TMixCollisions, o2::soa::is_table TMixLegs>
   void fillMatchedConfigs(TMixCollisions const& collisions, TMixLegs const& legs)
   {
     for (const auto& collision : collisions) { // same-event artificial events carry the occupancy of their source event
@@ -3216,9 +3474,10 @@ struct PhotonConversionBuilder {
       const int64_t colId = collision.globalIndex();
       const float type = collision.isMixed() ? 1.f : 0.f;
       // MC photons with both legs present: (source event, mother) -> (pos row, ele row)
+      cacheLegsOf(collision, legs);
       std::map<std::pair<int64_t, int>, std::array<int64_t, 2>> photonLegs;
       for (int i = collision.firstLeg(); i < collision.firstLeg() + collision.nLegs(); ++i) {
-        const auto& l = mLegIt[i];
+        const auto& l = mLegIt[i - mLegItFirst];
         if (l.mcMotherId() < 0 || l.mcMotherPdg() != kGamma) {
           continue;
         }
@@ -3233,10 +3492,10 @@ struct PhotonConversionBuilder {
       }
       for (size_t i = 0; i < photons.size(); ++i) {
         for (size_t j = i + 1; j < photons.size(); ++j) {
-          const auto& ap = mLegIt[photons[i][0]];
-          const auto& am = mLegIt[photons[i][1]];
-          const auto& bp = mLegIt[photons[j][0]];
-          const auto& bm = mLegIt[photons[j][1]];
+          const auto& ap = mLegIt[photons[i][0] - mLegItFirst];
+          const auto& am = mLegIt[photons[i][1] - mLegItFirst];
+          const auto& bp = mLegIt[photons[j][0] - mLegItFirst];
+          const auto& bm = mLegIt[photons[j][1] - mLegItFirst];
           // related: same mother (siblings) or one photon radiated by a leg particle of the other (bremsstrahlung), as mixRelated
           const bool sameEvt = ap.sourceEventUid() == bp.sourceEventUid();
           if (type > 0.5f && sameEvt && mixed.skipSameSourceCrossed) {
@@ -3321,7 +3580,7 @@ struct PhotonConversionBuilder {
   }
 
   // truth of a photon pair: 0 both genuine, 1 crossed, 2 other (at least one leg not from a true photon), for all candidates of a collision
-  template <typename TMixCollisions, typename TMixLegs>
+  template <o2::soa::is_table TMixCollisions, o2::soa::is_table TMixLegs>
   void fillFourLegAll(TMixCollisions const& collisions, TMixLegs const& legs, const size_t nFit)
   {
     using Key3 = std::tuple<int64_t, int64_t, int64_t>;
@@ -3376,7 +3635,7 @@ struct PhotonConversionBuilder {
     }
   }
 
-  template <typename TMixCollisions, typename TMixLegs>
+  template <o2::soa::is_table TMixCollisions, o2::soa::is_table TMixLegs>
   void fillFourLegTruthAligned(TMixCollisions const& collisions, TMixLegs const& legs, const int64_t colId, const float type, const float truth,
                                const float isolated, const float actual, V0CandidateHelper const& a, V0CandidateHelper const& b,
                                V0CandidateHelper const& x1, V0CandidateHelper const& x2, const int groupSize)
@@ -3517,7 +3776,62 @@ struct PhotonConversionBuilder {
     }
   }
 
-  template <typename TMixCollisions, typename TMixLegs>
+  template <o2::soa::is_table TMixCollisions, o2::soa::is_table TMixLegs>
+  void fillTakenApart(TMixCollisions const& collisions, TMixLegs const& legs, const size_t nFit, std::set<CandKey> const& afterChoice, std::set<CandKey> const& afterSplit)
+  {
+    using Key3 = std::tuple<int64_t, int64_t, int64_t>;
+    const auto indexOfKey = candidateIndexByKey();
+    std::set<Key3> anyCand;
+    for (const auto& c : vecV0Dedup) {
+      anyCand.insert(Key3{c.colID, c.posID, c.eleID});
+    }
+    const std::set<CandKey> finalSet(stored_fullv0Ids.begin(), stored_fullv0Ids.end());
+    std::map<std::pair<int64_t, int64_t>, int> storedOfLeg; // (collision, leg row) -> candidate index of the stored photon
+    for (const auto& k : stored_fullv0Ids) {
+      if (const auto it = indexOfKey.find(k); it != indexOfKey.end()) {
+        for (const auto legId : {k.posId, k.eleId}) {
+          storedOfLeg[{k.collisionId, legId}] = it->second;
+        }
+      }
+    }
+    auto angle = [](float cpa) { return std::acos(std::clamp(cpa, -1.f, 1.f)); };
+    std::set<Key3> seen;
+    for (size_t i = 0; i < nFit; ++i) {
+      const auto& o = vecV0Dedup[i];
+      if (o.v0ID < 0 || !seen.insert(Key3{o.colID, o.posID, o.eleID}).second) {
+        continue; // originals only, first fit of a leg pair
+      }
+      const CandKey key = keyOf(o);
+      const auto p = legs.rawIteratorAt(o.posID);
+      const auto e = legs.rawIteratorAt(o.eleID);
+      const bool truePhoton = p.mcMotherId() >= 0 && p.sourceEventUid() == e.sourceEventUid() && p.mcMotherId() == e.mcMotherId() && p.mcMotherPdg() == kGamma;
+      const bool inFinal = finalSet.contains(key);
+      const float stage = inFinal ? 0.f : (!afterChoice.contains(key) ? 1.f : (!afterSplit.contains(key) ? 2.f : 3.f));
+      const auto itW1 = storedOfLeg.find({o.colID, o.posID});
+      const auto itW2 = storedOfLeg.find({o.colID, o.eleID});
+      float config = 3.f, qW = 0.2f, nFreeForeign = 0.f, worstW = 0.f, complement = 0.f, worstPoint = 0.f;
+      if (inFinal) {
+        config = 0.f;
+      } else if (itW1 != storedOfLeg.end() && itW2 != storedOfLeg.end() && itW1->second != itW2->second) {
+        config = 1.f;
+        const auto& w1 = vecV0Dedup[itW1->second]; // (o.pos, X)
+        const auto& w2 = vecV0Dedup[itW2->second]; // (Y, o.ele)
+        qW = qInv(w1.pxAtPV, w1.pyAtPV, w1.pzAtPV, w2.pxAtPV, w2.pyAtPV, w2.pzAtPV);
+        const int64_t legX = w1.posID == o.posID ? w1.eleID : w1.posID;
+        const int64_t legY = w2.eleID == o.eleID ? w2.posID : w2.eleID;
+        nFreeForeign = static_cast<float>((legs.rawIteratorAt(legX).sourceV0Id() == -2 ? 1 : 0) + (legs.rawIteratorAt(legY).sourceV0Id() == -2 ? 1 : 0)); // o2-linter: disable=magic-number (pooled free leg)
+        worstW = std::max(w1.score, w2.score);
+        complement = anyCand.contains(Key3{o.colID, legY, legX}) ? 1.f : 0.f;
+        worstPoint = std::max(angle(w1.cosPA3D), angle(w2.cosPA3D));
+      } else if (itW1 != storedOfLeg.end() || itW2 != storedOfLeg.end()) {
+        config = 2.f;
+      }
+      registry.fill(HIST("Mixed/Decision/hTakenApart"), collisions.rawIteratorAt(o.colID).isMixed() ? 1.f : 0.f, truePhoton ? 0.f : 1.f, stage, config,
+                    std::min(qW, 0.2f), nFreeForeign, std::min(o.score, 1.999f), std::min(worstW, 3.999f), complement, std::min(worstPoint, 0.1999f));
+    }
+  }
+
+  template <o2::soa::is_table TMixCollisions, o2::soa::is_table TMixLegs>
   void fillFourLegDecisions(TMixCollisions const& collisions, TMixLegs const& legs, const size_t nFit)
   {
     fillFourLegAll(collisions, legs, nFit);
@@ -3608,18 +3922,12 @@ struct PhotonConversionBuilder {
   }
 
   // run 2: build the mixed event, fill the crossed pairings, and fill the diagnostics of the run-1 photons (pooled free legs) before the dedup and resolvers
-  template <typename TMixCollisions, typename TMixLegs>
+  template <o2::soa::is_table TMixCollisions, o2::soa::is_table TMixLegs>
   void buildMixed(TMixCollisions const& collisions, TMixLegs const& legs)
   {
     const auto tDF = std::chrono::steady_clock::now();
     mRelaxedKeys.clear();
     mLegDcaCache.clear();
-    // build the leg iterator cache for the current event
-    mLegIt.clear();
-    mLegIt.reserve(legs.size());
-    for (int64_t i = 0; i < static_cast<int64_t>(legs.size()); ++i) {
-      mLegIt.push_back(legs.rawIteratorAt(i));
-    }
     std::unordered_map<int64_t, std::vector<MixPairPhoton>> inputOfColl; // artificial event -> input photons (pair diagnostics)
     auto crossedPrefilter = [&](auto const& pos, auto const& ele) {
       if (std::fabs(pos.tgl() - ele.tgl()) > recovery.finderMaxDeltaTgl) {
@@ -3633,9 +3941,10 @@ struct PhotonConversionBuilder {
       const float type = collision.isMixed() ? 1.f : 0.f;
       const auto t0 = std::chrono::steady_clock::now();
       registry.fill(HIST("Mixed/hEvents"), type);
+      cacheLegsOf(collision, legs);
       std::vector<int64_t> posLegs, eleLegs;
       for (int i = collision.firstLeg(); i < collision.firstLeg() + collision.nLegs(); ++i) {
-        (mLegIt[i].sign() > 0 ? posLegs : eleLegs).push_back(i);
+        (mLegIt[i - mLegItFirst].sign() > 0 ? posLegs : eleLegs).push_back(i);
       }
       std::unordered_map<int64_t, o2::track::TrackAuxPar> circleOf;
       std::unordered_map<int64_t, int64_t> eleOfPhoton;
@@ -3643,29 +3952,58 @@ struct PhotonConversionBuilder {
       std::vector<std::pair<float, int64_t>> eleByTgl;
       eleByTgl.reserve(eleLegs.size());
       for (const auto& ie : eleLegs) {
-        eleOfPhoton.emplace(mLegIt[ie].sourcePhotonUid(), ie);
-        nEleOfSource[mLegIt[ie].sourceEventUid()]++;
-        eleByTgl.emplace_back(mLegIt[ie].tgl(), ie);
+        eleOfPhoton.emplace(mLegIt[ie - mLegItFirst].sourcePhotonUid(), ie);
+        nEleOfSource[mLegIt[ie - mLegItFirst].sourceEventUid()]++;
+        eleByTgl.emplace_back(mLegIt[ie - mLegItFirst].tgl(), ie);
       }
       std::sort(eleByTgl.begin(), eleByTgl.end());
       const bool tglWindow = mixed.prefilterCrossed && !mixed.uniformPairFit;
       if (mixed.prefilterCrossed) {
         for (const auto& i : posLegs) {
-          circleOf.emplace(i, o2::track::TrackAuxPar(getTrackPar(mLegIt[i]), d_bz));
+          circleOf.emplace(i, o2::track::TrackAuxPar(getTrackPar(mLegIt[i - mLegItFirst]), d_bz));
         }
         for (const auto& i : eleLegs) {
-          circleOf.emplace(i, o2::track::TrackAuxPar(getTrackPar(mLegIt[i]), d_bz));
+          circleOf.emplace(i, o2::track::TrackAuxPar(getTrackPar(mLegIt[i - mLegItFirst]), d_bz));
         }
       }
       auto crossedPrefilterCached = [&](int64_t ip, int64_t ie) {
-        return std::fabs(mLegIt[ip].tgl() - mLegIt[ie].tgl()) <= recovery.finderMaxDeltaTgl && std::fabs(circleGap(circleOf.at(ip), circleOf.at(ie))) < recovery.finderMaxCircleGap;
+        return std::fabs(mLegIt[ip - mLegItFirst].tgl() - mLegIt[ie - mLegItFirst].tgl()) <= recovery.finderMaxDeltaTgl && std::fabs(circleGap(circleOf.at(ip), circleOf.at(ie))) < recovery.finderMaxCircleGap;
       };
+
+      auto crossedGate = [&](int64_t ip, int64_t ie) -> int {
+        const auto& p = mLegIt[ip - mLegItFirst];
+        const auto& e = mLegIt[ie - mLegItFirst];
+        const bool pFree = p.sourceV0Id() == -2, eFree = e.sourceV0Id() == -2; // o2-linter: disable=magic-number (pooled free leg)
+        if (pFree && eFree) {
+          return 0;
+        }
+        if (!pFree && !eFree) {
+          if (mixed.crossedMaxParentQ.value > 0.f && qInv(p.sourcePx(), p.sourcePy(), p.sourcePz(), e.sourcePx(), e.sourcePy(), e.sourcePz()) > mixed.crossedMaxParentQ.value) {
+            return 1;
+          }
+          if (mixed.crossedMaxParentDist.value > 0.f && std::hypot(p.sourceVx() - e.sourceVx(), p.sourceVy() - e.sourceVy(), p.sourceVz() - e.sourceVz()) > mixed.crossedMaxParentDist.value) {
+            return 2; // o2-linter: disable=magic-number (gate reason)
+          }
+          return 0;
+        }
+        if (mixed.crossedMaxParentDist.value > 0.f) {
+          const int64_t iFree = pFree ? ip : ie;
+          const auto& st = pFree ? e : p;
+          const auto itC = circleOf.find(iFree);
+          const o2::track::TrackAuxPar cf = itC != circleOf.end() ? itC->second : o2::track::TrackAuxPar(getTrackPar(mLegIt[iFree - mLegItFirst]), d_bz);
+          if (std::fabs(std::hypot(st.sourceVx() - cf.xC, st.sourceVy() - cf.yC) - cf.rC) > mixed.crossedMaxParentDist.value) {
+            return 3; // o2-linter: disable=magic-number (gate reason)
+          }
+        }
+        return 0;
+      };
+      const bool gateOn = mixed.crossedMaxParentQ.value > 0.f || mixed.crossedMaxParentDist.value > 0.f;
       std::vector<MixPairPhoton> before; // crossed pairings of this artificial event, before the dedup and resolvers
       for (const auto& ip : posLegs) {
-        const auto& pos = mLegIt[ip];
+        const auto& pos = mLegIt[ip - mLegItFirst];
         if (const auto itE = eleOfPhoton.find(pos.sourcePhotonUid()); itE != eleOfPhoton.end()) {
           const auto ie = itE->second;
-          const auto& ele = mLegIt[ie];
+          const auto& ele = mLegIt[ie - mLegItFirst];
           {
             MixPairPhoton p;
             p.px = pos.sourcePx();
@@ -3686,7 +4024,7 @@ struct PhotonConversionBuilder {
       inputOfColl[collision.globalIndex()] = before;
       std::vector<int64_t> visit; // negative legs paired with this positive leg, in the original (row) order
       for (const auto& ip : posLegs) {
-        const auto& pos = mLegIt[ip];
+        const auto& pos = mLegIt[ip - mLegItFirst];
         visit.clear();
         if (tglWindow) { // crossed pairings are prefiltered by tgl, then by circle gap
           const float tglP = pos.tgl();
@@ -3702,7 +4040,7 @@ struct PhotonConversionBuilder {
           const bool hasPartner = eleOfPhoton.contains(pos.sourcePhotonUid());
           int nOutside = mixed.skipSameSourceCrossed ? static_cast<int>(eleLegs.size()) - nEleOfSource[pos.sourceEventUid()] : static_cast<int>(eleLegs.size()) - (hasPartner ? 1 : 0);
           for (const auto& ie : visit) {
-            const auto& ele = mLegIt[ie];
+            const auto& ele = mLegIt[ie - mLegItFirst];
             if (ele.sourcePhotonUid() != pos.sourcePhotonUid() && !(mixed.skipSameSourceCrossed && pos.sourceEventUid() == ele.sourceEventUid())) {
               nOutside--;
             }
@@ -3714,7 +4052,7 @@ struct PhotonConversionBuilder {
           visit.assign(eleLegs.begin(), eleLegs.end());
         }
         for (const auto& ie : visit) {
-          const auto& ele = mLegIt[ie];
+          const auto& ele = mLegIt[ie - mLegItFirst];
           const size_t nBefore = vecV0Dedup.size();
           const bool originalPairing = pos.sourcePhotonUid() == ele.sourcePhotonUid();
           if (!originalPairing && mixed.skipSameSourceCrossed && pos.sourceEventUid() == ele.sourceEventUid()) {
@@ -3738,8 +4076,9 @@ struct PhotonConversionBuilder {
             }
             const SourcePV srcPv{pos.sourcePvX(), pos.sourcePvY(), pos.sourcePvZ(), pos.sourcePvCovXX(), pos.sourcePvCovXY(), pos.sourcePvCovXZ(),
                                  pos.sourcePvCovYY(), pos.sourcePvCovYZ(), pos.sourcePvCovZZ(), pos.sourcePvChi2(), pos.sourcePvNContrib()};
+            const std::array<float, 3> alignD{pos.alignDx(), pos.alignDy(), pos.alignDz()};
             fitV0Candidate<false, void, TMixCollisions, TMixLegs>(collision, pos, ele, originalPairing ? ip : -1, false,
-                                                                  FitOptions{.nonSVertexer = finderLike, .relaxAP = finderLike, .purityGate = finderLike && recovery.runFinder.value, .pv = (originalPairing && mixed.refitOriginalsAtSourceVertex) ? &srcPv : nullptr});
+                                                                  FitOptions{.nonSVertexer = finderLike, .relaxAP = finderLike, .purityGate = finderLike && recovery.runFinder.value, .pv = (originalPairing && mixed.refitOriginalsAtSourceVertex) ? &srcPv : nullptr, .unshift = (originalPairing && mixed.refitOriginalsAtSourceVertex && mixed.originalsInSourceFrame) ? &alignD : nullptr});
             if (vecV0Dedup.size() > nBefore) {
               registry.fill(HIST("Mixed/hCandidates"), type, originalPairing ? 1.f : 4.f);
             }
@@ -3749,8 +4088,9 @@ struct PhotonConversionBuilder {
             registry.fill(HIST("Mixed/hCandidates"), type, 0.f);
             const SourcePV srcPv{pos.sourcePvX(), pos.sourcePvY(), pos.sourcePvZ(), pos.sourcePvCovXX(), pos.sourcePvCovXY(), pos.sourcePvCovXZ(),
                                  pos.sourcePvCovYY(), pos.sourcePvCovYZ(), pos.sourcePvCovZZ(), pos.sourcePvChi2(), pos.sourcePvNContrib()};
+            const std::array<float, 3> alignD{pos.alignDx(), pos.alignDy(), pos.alignDz()};
             fitV0Candidate<false, void, TMixCollisions, TMixLegs>(collision, pos, ele, ip, false,
-                                                                  FitOptions{.nonSVertexer = pos.sourceV0Id() < 0 && !recovery.finderUniformFit.value, .relaxAP = pos.sourceV0Id() < 0 && !recovery.finderUniformFit.value, .pv = mixed.refitOriginalsAtSourceVertex ? &srcPv : nullptr});
+                                                                  FitOptions{.nonSVertexer = pos.sourceV0Id() < 0 && !recovery.finderUniformFit.value, .relaxAP = pos.sourceV0Id() < 0 && !recovery.finderUniformFit.value, .pv = mixed.refitOriginalsAtSourceVertex ? &srcPv : nullptr, .unshift = (mixed.refitOriginalsAtSourceVertex && mixed.originalsInSourceFrame) ? &alignD : nullptr});
             if (vecV0Dedup.size() > nBefore) {
               registry.fill(HIST("Mixed/hCandidates"), type, 1.f);
             }
@@ -3768,6 +4108,13 @@ struct PhotonConversionBuilder {
               registry.fill(HIST("Mixed/Decision/hCrossedFit"), type, genuineClose, 1.f, nITSx, std::min(qTwo, 0.0499f));
             }
             continue;
+          }
+          if (gateOn) {
+            const int gate = crossedGate(ip, ie);
+            registry.fill(HIST("Mixed/hCrossedGate"), type, static_cast<float>(gate), genuineClose);
+            if (gate > 0) {
+              continue;
+            }
           }
           registry.fill(HIST("Mixed/hCandidates"), type, 3.f);
           const bool anyFree = pos.sourceV0Id() == -2 || ele.sourceV0Id() == -2; // o2-linter: disable=magic-number (pooled free leg)
@@ -3824,14 +4171,22 @@ struct PhotonConversionBuilder {
         selectGreedy(legs.size(), nullptr);
         break;
     }
+    std::set<CandKey> storedAfterChoice, storedAfterSplit; // diagnostics: stage at which an original is lost
+    if (mixed.mixedDiagnostics) {
+      storedAfterChoice.insert(stored_fullv0Ids.begin(), stored_fullv0Ids.end());
+    }
     if (dedup.resolveSplitLegs) {
       resolveSplitLegConflicts(legs, nullptr);
+    }
+    if (mixed.mixedDiagnostics) {
+      storedAfterSplit.insert(stored_fullv0Ids.begin(), stored_fullv0Ids.end());
     }
     if (recovery.runSwapResolver) {
       runSwapResolver<false, void, TMixCollisions, TMixLegs>(collisions, legs, nullptr);
     }
     if (mixed.mixedDiagnostics && dedup.deduplicationMode.value == static_cast<int>(V0DeduplicationMode::GroupMatching)) {
       fillFourLegDecisions(collisions, legs, nFit);
+      fillTakenApart(collisions, legs, nFit, storedAfterChoice, storedAfterSplit);
     }
     if (mixed.mixedDiagnostics) {
       fillMatchedConfigs(collisions, legs);
@@ -3849,11 +4204,13 @@ struct PhotonConversionBuilder {
       const SourcePV srcPv{pos.sourcePvX(), pos.sourcePvY(), pos.sourcePvZ(), pos.sourcePvCovXX(), pos.sourcePvCovXY(), pos.sourcePvCovXZ(),
                            pos.sourcePvCovYY(), pos.sourcePvCovYZ(), pos.sourcePvCovZZ(), pos.sourcePvChi2(), pos.sourcePvNContrib()};
       const bool finderLike = mixed.uniformPairFit && !(pos.hasITS() && ele.hasITS()); // uniformPairFit: options by the legs, as in the candidate fit
+      const std::array<float, 3> alignD{pos.alignDx(), pos.alignDy(), pos.alignDz()};
       fitV0Candidate<false, void, TMixCollisions, TMixLegs>(collision, pos, ele, key.v0Id, true,
                                                             FitOptions{.nonSVertexer = mixed.uniformPairFit ? finderLike : (original && pos.sourceV0Id() < 0 && !recovery.finderUniformFit.value),
                                                                        .relaxAP = mRelaxedKeys.contains(key) || (mixed.uniformPairFit ? finderLike : (original ? (pos.sourceV0Id() < 0 && !recovery.finderUniformFit.value) : mixed.crossedRelaxAP.value)),
                                                                        .purityGate = finderLike && recovery.runFinder.value,
-                                                                       .pv = (original && mixed.refitOriginalsAtSourceVertex) ? &srcPv : nullptr});
+                                                                       .pv = (original && mixed.refitOriginalsAtSourceVertex) ? &srcPv : nullptr,
+                                                                       .unshift = (original && mixed.refitOriginalsAtSourceVertex && mixed.originalsInSourceFrame) ? &alignD : nullptr});
       if (v0photonskf.lastIndex() == nWritten) {
         continue; // rejected by the ML cut (not a dedup candidate then either)
       }
@@ -3894,6 +4251,42 @@ struct PhotonConversionBuilder {
       stored.vz = c.svZ;
       after[key.collisionId].push_back(stored);
     }
+    if (mixed.mixedDiagnostics) { // free-leg usage (derived-data size): which pooled free legs end up in a stored run-2 photon
+      for (const auto& collision : collisions) {
+        const float type = collision.isMixed() ? 1.f : 0.f;
+        const auto itA = after.find(collision.globalIndex());
+        std::unordered_map<int64_t, size_t> photonOfLeg;
+        if (itA != after.end()) {
+          for (size_t k = 0; k < itA->second.size(); ++k) {
+            photonOfLeg[itA->second[k].posRow] = k;
+            photonOfLeg[itA->second[k].eleRow] = k;
+          }
+        }
+        for (int i = collision.firstLeg(); i < collision.firstLeg() + collision.nLegs(); ++i) {
+          const auto leg = legs.rawIteratorAt(i);
+          if (leg.sourceV0Id() != -2) { // o2-linter: disable=magic-number (pooled free leg)
+            continue;
+          }
+          float fate = 0.f, qMin = 0.299f;
+          if (const auto itL = photonOfLeg.find(i); itL != photonOfLeg.end()) {
+            const auto& ph = itA->second[itL->second];
+            const int64_t other = ph.posRow == i ? ph.eleRow : ph.posRow;
+            fate = legs.rawIteratorAt(other).sourceV0Id() == -2 ? 2.f : 1.f; // o2-linter: disable=magic-number (pooled free leg)
+            for (size_t k = 0; k < itA->second.size(); ++k) {
+              if (k != itL->second) {
+                const auto& o = itA->second[k];
+                qMin = std::min(qMin, qInv(ph.px, ph.py, ph.pz, o.px, o.py, o.pz));
+              }
+            }
+          }
+          float truth = 2.f;
+          if (leg.mcParticleId() >= 0 && std::abs(leg.mcPdg()) == kElectron) {
+            truth = leg.mcMotherPdg() == kGamma ? 0.f : 1.f;
+          }
+          registry.fill(HIST("Mixed/Decision/hFreeLegUsage"), type, fate, truth, std::min(leg.pt(), 0.999f), leg.hasITS() ? 1.f : 0.f, std::min(qMin, 0.299f));
+        }
+      }
+    }
     for (const auto& collision : collisions) {
       const float type = collision.isMixed() ? 1.f : 0.f;
       const auto it = nStored.find(collision.globalIndex());
@@ -3905,8 +4298,10 @@ struct PhotonConversionBuilder {
       registry.fill(HIST("Mixed/hNCrossedStored"), type, n[1]);
       if (mixed.fillBremsJoint) {
         registry.fill(HIST("Mixed/hNStoredVsCent"), type, collision.centFT0C(), n[0] + n[1]);
+      }
+      if (mixed.fillBremsJoint || mixed.fillBremsJointOcc) {
         if (const auto itJ = after.find(collision.globalIndex()); itJ != after.end()) {
-          fillBremsJoint(type, collision.centFT0C(), itJ->second, legs);
+          fillBremsJoint(type, collision.centFT0C(), collision.occupancy(), itJ->second, legs);
         }
       }
       if (const auto itA = after.find(collision.globalIndex()); mixed.mixedDiagnostics && itA != after.end()) {
@@ -4158,7 +4553,7 @@ struct PhotonConversionBuilder {
     }
   }
 
-  template <typename TMCParticles>
+  template <o2::soa::is_table TMCParticles>
   void fillRun1FourLeg(TMCParticles const& mcparticles, DedupDiag const& diag, std::vector<uint8_t> const& cls, std::vector<int64_t> const& motherPos,
                        std::set<CandKey> const& storedSet, std::map<int64_t, int>& nCandsOfTrack)
   {
@@ -4228,6 +4623,438 @@ struct PhotonConversionBuilder {
           const int trueOrigin = (a.v0ID < 0 ? 1 : 0) + (b.v0ID < 0 ? 1 : 0);
           registry.fill(HIST("MCDedup/FourLeg/hRun1Origin"), qTrue, outcome, static_cast<float>(crossedOrigin), static_cast<float>(trueOrigin), nThird > 0 ? 1.f : 0.f, related ? 1.f : 0.f);
         }
+      }
+    }
+  }
+
+  template <o2::soa::is_table TTracks, o2::soa::is_table TMCParticles>
+  void fillPairSteps(TTracks const& tracks, TMCParticles const& mcparticles, DedupDiag const& diag, std::map<int64_t, PhotonFate> const& fate)
+  {
+    enum Step : uint8_t { kConverted = 0,
+                          kTracked,
+                          kSVertexer,
+                          kCandidate,
+                          kStored,
+                          kNSteps };
+    struct Conv {
+      float px = 0.f, py = 0.f, pz = 0.f, eta = 0.f, phi = 0.f;
+      bool pos = false, ele = false; // tracked legs
+      uint8_t steps = 1u << kConverted;
+    };
+    std::map<int, std::map<int64_t, Conv>> convByMcColl; // MC collision -> photon -> state
+    std::unordered_map<int64_t, int> mcCollOf;
+    for (const auto& mcp : mcparticles) {
+      if (mcp.pdgCode() != PDG_t::kGamma || !mcp.has_daughters() || std::fabs(mcp.eta()) > v0cuts.max_eta_v0 || mcp.pt() < v0cuts.min_pt_v0) {
+        continue;
+      }
+      bool hasPos = false, hasEle = false;
+      float rConv = -1.f;
+      const auto& daughters = mcp.daughtersIds(); // first and last index
+      for (int id = daughters.front(); id >= 0 && id <= daughters.back(); ++id) {
+        const auto dau = mcparticles.iteratorAt(id);
+        if (std::abs(dau.pdgCode()) != kElectron) {
+          continue;
+        }
+        (dau.pdgCode() < 0 ? hasPos : hasEle) = true;
+        rConv = std::hypot(dau.vx(), dau.vy());
+      }
+      if (!hasPos || !hasEle || rConv > v0cuts.max_v0radius) {
+        continue;
+      }
+      convByMcColl[mcp.mcCollisionId()][mcp.globalIndex()] = Conv{mcp.px(), mcp.py(), mcp.pz(), mcp.eta(), mcp.phi()};
+      mcCollOf[mcp.globalIndex()] = mcp.mcCollisionId();
+    }
+    auto find = [&](int64_t mid) -> Conv* {
+      const auto it = mcCollOf.find(mid);
+      return it == mcCollOf.end() ? nullptr : &convByMcColl[it->second][mid];
+    };
+    for (const auto& track : tracks) { // step 1
+      if (track.pt() < trackcuts.min_pt_trackiu || !checkV0leg<true>(track)) {
+        continue;
+      }
+      if (auto* c = find(getPhotonMotherId(track, mcparticles)); c != nullptr) {
+        (track.sign() > 0 ? c->pos : c->ele) = true;
+      }
+    }
+    for (const auto& [legs, trace] : diag.trueLegTrace) { // step 2: the SVertexer V0 reached the fit (accepted or rejected there)
+      if (trace.svLine < 0) {
+        continue;
+      }
+      const auto im = mLegMother.find(legs.first);
+      if (auto* c = im == mLegMother.end() ? nullptr : find(im->second); c != nullptr) {
+        c->steps |= 1u << kSVertexer;
+      }
+    }
+    constexpr float MaxQ = 0.3f, MaxQMap = 0.05f;
+    for (auto& [mcColl, photons] : convByMcColl) {
+      std::vector<const Conv*> list;
+      list.reserve(photons.size());
+      for (auto& [mid, c] : photons) {
+        if (c.pos && c.ele) {
+          c.steps |= 1u << kTracked;
+        } else {
+          c.steps = 1u << kConverted; // the later steps need both legs
+        }
+        if (const auto it = fate.find(mid); it != fate.end() && (c.steps & (1u << kTracked)) != 0) {
+          c.steps |= 1u << kCandidate;
+          if (it->second.alive) {
+            c.steps |= 1u << kStored;
+          }
+        }
+        list.push_back(&c);
+      }
+      for (size_t a = 0; a < list.size(); ++a) {
+        for (size_t b = a + 1; b < list.size(); ++b) {
+          const float q = qInv(list[a]->px, list[a]->py, list[a]->pz, list[b]->px, list[b]->py, list[b]->pz);
+          if (q >= MaxQ) {
+            continue;
+          }
+          const uint8_t both = list[a]->steps & list[b]->steps;
+          const float dEta = list[a]->eta - list[b]->eta;
+          const float dPhi = RecoDecay::constrainAngle(list[a]->phi - list[b]->phi, -o2::constants::math::PI);
+          for (int step = 0; step < kNSteps; ++step) {
+            if ((both & (1u << step)) == 0) {
+              continue;
+            }
+            registry.fill(HIST("MCDedup/Steps/hPairQ"), static_cast<float>(step), q);
+            if (q < MaxQMap) {
+              registry.fill(HIST("MCDedup/Steps/hPairMap"), static_cast<float>(step), dEta, dPhi, q);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  struct StepPhoton { // a tracked primary photon of an earlier collision, for the mixed pairs of fillPairStepDetail
+    float px = 0.f, py = 0.f, pz = 0.f, r = 0.f;
+    uint8_t steps = 0;
+    bool matched = false;  // an electron on an ITS-TPC track
+    bool v0HasIts = false; // a leg of its V0 has ITS hits
+    uint32_t cutSets = 0;  // cut sets of hPairCutScan passed by both electrons
+  };
+  static constexpr int StepPoolZBins = 10, StepPoolCentBins = 4, StepPoolOccBins = 2;
+  std::unordered_map<int, std::deque<std::vector<StepPhoton>>> mStepPool; // class (z vertex, centrality, occupancy) -> earlier collisions
+  static constexpr int NLegCuts = 10, CutSetTracked = 0, CutSetAll = 2 * NLegCuts + 1, CutSetTrackedSV = CutSetAll + 1, CutSetAllSV = CutSetAll + 2, NLegCutSets = CutSetAll + 3;
+
+  template <o2::soa::is_table TCollisions, o2::soa::is_table TTracks, o2::soa::is_table TMCParticles>
+  void fillPairStepDetail(TCollisions const& collisions, TTracks const& tracks, TMCParticles const& mcparticles, DedupDiag const& diag, std::map<int64_t, PhotonFate> const& fate)
+  {
+    enum Step : uint8_t { kConverted = 0,
+                          kTracked,
+                          kLegsSelected,
+                          kSVertexer,
+                          kCandidate,
+                          kStored,
+                          kNSteps };
+    constexpr int MaxAncestors = 10;
+    constexpr float MaxQ = 0.3f, MinKt = 0.2f, ConeR = 0.3f, RSplit = 58.f, CentMaxRR = 40.f;
+    struct Event {
+      float occupancy = 0.f, cent = 0.f, posZ = 0.f;
+      int nContrib = -1;
+      int64_t collisionId = -1;
+    };
+    struct Conv {
+      float px = 0.f, py = 0.f, pz = 0.f, eta = 0.f, phi = 0.f, r = 0.f, ptMinLeg = 0.f;
+      bool posTrk = false, eleTrk = false; // a track with a TPC part
+      bool posIts = false, eleIts = false; // an ITS-TPC track
+      bool posSel = false, eleSel = false; // a track that passes the leg selection
+      bool sv = false;                     // SVertexer V0 of the two legs reached the fit
+      uint32_t posSets = 0, eleSets = 0;   // cut sets of hPairCutScan passed by a track of the electron
+      uint32_t cutSets = 0;                // passed by both electrons
+      int v0Its = -1;                      // legs with ITS hits of the V0 of this photon, -1 without V0
+      uint8_t steps = 1u << kConverted;
+      int nAnc = 0;
+      std::array<int64_t, MaxAncestors> anc{};
+    };
+    auto isHadron = [](const int pdg) {
+      constexpr int FirstMeson = 100, FirstBaryon = 1000, FirstBeyondBaryons = 10000, FirstNucleus = 1000000, Ten = 10;
+      const int a = std::abs(pdg);
+      if (a < FirstMeson || a >= FirstNucleus) {
+        return false;
+      }
+      return a < FirstBaryon || a >= FirstBeyondBaryons || (a / Ten) % Ten != 0; // diquarks are not hadrons
+    };
+
+    std::unordered_map<int, Event> events; // MC collision -> selected reconstructed collision
+    for (const auto& collision : collisions) {
+      if (!collision.has_mcCollision() || !collision.isSelected()) {
+        continue;
+      }
+      auto& e = events[collision.mcCollisionId()];
+      if (static_cast<int>(collision.numContrib()) > e.nContrib) {
+        e = Event{static_cast<float>(collision.ft0cOccupancyInTimeRange()), collision.centFT0C(), collision.posZ(), static_cast<int>(collision.numContrib()), collision.globalIndex()};
+      }
+    }
+    if (events.empty()) {
+      return;
+    }
+
+    std::map<int, std::map<int64_t, Conv>> convByMcColl; // MC collision -> photon -> state
+    std::unordered_map<int64_t, int> mcCollOf;
+    for (const auto& mcp : mcparticles) {
+      if (mcp.pdgCode() != PDG_t::kGamma || !mcp.isPhysicalPrimary() || !mcp.has_daughters() || std::fabs(mcp.eta()) > v0cuts.max_eta_v0 || mcp.pt() < v0cuts.min_pt_v0 || !events.contains(mcp.mcCollisionId())) {
+        continue;
+      }
+      bool hasPos = false, hasEle = false;
+      float rConv = -1.f, ptMinLeg = 1.e9f;
+      const auto& daughters = mcp.daughtersIds(); // first and last index
+      for (int id = daughters.front(); id >= 0 && id <= daughters.back(); ++id) {
+        const auto dau = mcparticles.iteratorAt(id);
+        if (std::abs(dau.pdgCode()) != kElectron) {
+          continue;
+        }
+        (dau.pdgCode() < 0 ? hasPos : hasEle) = true;
+        rConv = std::hypot(dau.vx(), dau.vy());
+        ptMinLeg = std::min(ptMinLeg, dau.pt());
+      }
+      if (!hasPos || !hasEle || rConv > v0cuts.max_v0radius) {
+        continue;
+      }
+      Conv c;
+      c.px = mcp.px();
+      c.py = mcp.py();
+      c.pz = mcp.pz();
+      c.eta = mcp.eta();
+      c.phi = mcp.phi();
+      c.r = rConv;
+      c.ptMinLeg = ptMinLeg;
+      int64_t id = mcp.globalIndex();
+      while (c.nAnc < MaxAncestors) { // chain of first mothers as long as they are hadrons
+        const auto p = mcparticles.iteratorAt(id);
+        if (!p.has_mothers() || p.mothersIds()[0] < 0) {
+          break;
+        }
+        const int64_t mid = p.mothersIds()[0];
+        if (!isHadron(mcparticles.iteratorAt(mid).pdgCode())) {
+          break;
+        }
+        c.anc[c.nAnc++] = mid;
+        id = mid;
+      }
+      convByMcColl[mcp.mcCollisionId()][mcp.globalIndex()] = c;
+      mcCollOf[mcp.globalIndex()] = mcp.mcCollisionId();
+    }
+    auto find = [&](int64_t mid) -> Conv* {
+      const auto it = mcCollOf.find(mid);
+      return it == mcCollOf.end() ? nullptr : &convByMcColl[it->second][mid];
+    };
+
+    std::unordered_set<int64_t> selectedCollisions;
+    for (const auto& [mcColl, e] : events) {
+      selectedCollisions.insert(e.collisionId);
+    }
+    std::unordered_map<int64_t, std::vector<std::pair<float, float>>> globalTracks; // selected collision -> (eta, phi) of its ITS-TPC tracks
+    for (const auto& track : tracks) {
+      if (!track.hasTPC()) {
+        continue;
+      }
+      if (track.hasITS() && selectedCollisions.contains(track.collisionId())) {
+        globalTracks[track.collisionId()].emplace_back(track.eta(), track.phi());
+      }
+      auto* c = find(getPhotonMotherId(track, mcparticles));
+      if (c == nullptr) {
+        continue;
+      }
+      const bool positive = mcparticles.iteratorAt(track.mcParticleId()).pdgCode() < 0; // e+
+      (positive ? c->posTrk : c->eleTrk) = true;
+      if (track.hasITS()) {
+        (positive ? c->posIts : c->eleIts) = true;
+      }
+      if (track.pt() >= trackcuts.min_pt_trackiu && checkV0leg<true>(track)) {
+        (positive ? c->posSel : c->eleSel) = true;
+      }
+      if (dedup.cfgPairStepCutScan) {
+        (positive ? c->posSets : c->eleSets) |= legCutSets(legCutBits(track));
+      }
+    }
+    for (const auto& [legs, trace] : diag.trueLegTrace) { // the SVertexer V0 reached the fit (accepted or rejected there)
+      if (trace.svLine < 0) {
+        continue;
+      }
+      const auto im = mLegMother.find(legs.first);
+      if (auto* c = im == mLegMother.end() ? nullptr : find(im->second); c != nullptr) {
+        c->sv = true;
+        if (c->v0Its < 0) {
+          c->v0Its = (tracks.rawIteratorAt(legs.first).hasITS() ? 1 : 0) + (tracks.rawIteratorAt(legs.second).hasITS() ? 1 : 0);
+        }
+      }
+    }
+    const std::set<CandKey> storedSet(diag.stored.begin(), diag.stored.end());
+
+    for (auto& [mcColl, photons] : convByMcColl) {
+      const auto& ev = events.at(mcColl);
+      const float occBin = ev.occupancy < dedup.cfgPairStepOccMax ? 0.5f : 1.5f;
+      const float cent = std::clamp(ev.cent, 0.f, 99.9f);
+      const auto itTracks = globalTracks.find(ev.collisionId);
+      std::vector<const Conv*> list;
+      list.reserve(photons.size());
+      for (auto& [mid, c] : photons) {
+        const bool tracked = c.posTrk && c.eleTrk;
+        const bool selected = tracked && c.posSel && c.eleSel;
+        const auto itFate = fate.find(mid);
+        const bool candidate = selected && itFate != fate.end();
+        const bool stored = candidate && itFate->second.alive;
+        if (candidate) { // legs of the stored candidate, else of the best true candidate
+          int ci = -1;
+          for (const int i : itFate->second.cands) {
+            if (storedSet.contains(keyOf(diag.snapshot[i]))) {
+              ci = i;
+              break;
+            }
+          }
+          ci = ci < 0 ? itFate->second.best : ci;
+          if (ci >= 0) {
+            c.v0Its = (tracks.rawIteratorAt(diag.snapshot[ci].posID).hasITS() ? 1 : 0) + (tracks.rawIteratorAt(diag.snapshot[ci].eleID).hasITS() ? 1 : 0);
+          }
+        }
+        c.steps |= (tracked ? 1u << kTracked : 0u) | (selected ? 1u << kLegsSelected : 0u) | ((selected && c.sv) ? 1u << kSVertexer : 0u) | (candidate ? 1u << kCandidate : 0u) | (stored ? 1u << kStored : 0u);
+        c.cutSets = c.posSets & c.eleSets;
+        if (c.sv) {
+          c.cutSets |= (((c.cutSets >> CutSetTracked) & 1u) << CutSetTrackedSV) | (((c.cutSets >> CutSetAll) & 1u) << CutSetAllSV);
+        }
+        int nNear = 0;
+        if (itTracks != globalTracks.end()) {
+          for (const auto& [eta, phi] : itTracks->second) {
+            const float dEta = eta - c.eta;
+            if (std::fabs(dEta) > ConeR) {
+              continue;
+            }
+            const float dPhi = RecoDecay::constrainAngle(phi - c.phi, -o2::constants::math::PI);
+            if (dEta * dEta + dPhi * dPhi < ConeR * ConeR) {
+              ++nNear;
+            }
+          }
+        }
+        enum State : uint8_t { kNotTracked = 0,
+                               kTrackedIts,
+                               kTrackedTpcOnly,
+                               kWithSV,
+                               kWithCandidate,
+                               kIsStored };
+        const int state = stored ? kIsStored : candidate              ? kWithCandidate
+                                             : (selected && c.sv)     ? kWithSV
+                                             : !tracked               ? kNotTracked
+                                             : (c.posIts || c.eleIts) ? kTrackedIts
+                                                                      : kTrackedTpcOnly;
+        registry.fill(HIST("MCDedup/Steps/hPhotonStep"), static_cast<float>(state), std::min(c.r, 89.9f), std::min(c.ptMinLeg, 9.99f), std::min(static_cast<float>(nNear), 399.f), occBin, cent);
+        if (state >= kWithSV && c.v0Its >= 0) {
+          registry.fill(HIST("MCDedup/Steps/hPhotonV0Legs"), static_cast<float>((c.posIts ? 1 : 0) + (c.eleIts ? 1 : 0)), static_cast<float>(c.v0Its), static_cast<float>(state), std::min(c.r, 89.9f));
+        }
+        list.push_back(&c);
+      }
+      for (size_t a = 0; a < list.size(); ++a) {
+        for (size_t b = a + 1; b < list.size(); ++b) {
+          const Conv& ga = *list[a];
+          const Conv& gb = *list[b];
+          const float q = qInv(ga.px, ga.py, ga.pz, gb.px, gb.py, gb.pz);
+          if (q >= MaxQ) {
+            continue;
+          }
+          const float kx = ga.px + gb.px, ky = ga.py + gb.py, kNorm = std::hypot(kx, ky);
+          const float kt = 0.5f * kNorm;
+          const float qOut = kNorm > 0.f ? std::fabs((ga.px - gb.px) * kx + (ga.py - gb.py) * ky) / kNorm : 0.f;
+          bool related = false;
+          for (int x = 0; x < ga.nAnc && !related; ++x) {
+            for (int y = 0; y < gb.nAnc; ++y) {
+              if (ga.anc[x] == gb.anc[y]) {
+                related = true;
+                break;
+              }
+            }
+          }
+          const float rIn = std::min(std::min(ga.r, gb.r), 89.9f), rOut = std::min(std::max(ga.r, gb.r), 89.9f);
+          const int nMatched = ((ga.posIts || ga.eleIts) ? 1 : 0) + ((gb.posIts || gb.eleIts) ? 1 : 0);
+          const uint8_t both = ga.steps & gb.steps;
+          for (int step = 0; step < kNSteps; ++step) {
+            if ((both & (1u << step)) == 0) {
+              continue;
+            }
+            const float legs = step == kConverted ? 0.f : static_cast<float>(1 + nMatched);
+            const float v0Legs = step < kSVertexer ? 0.f : static_cast<float>(1 + (ga.v0Its > 0 ? 1 : 0) + (gb.v0Its > 0 ? 1 : 0));
+            if (kt > MinKt) {
+              registry.fill(HIST("MCDedup/Steps/hPairStep"), static_cast<float>(step), q, rOut, legs, occBin, cent, related ? 1.f : 0.f, v0Legs);
+              if (!related && ev.occupancy < dedup.cfgPairStepOccMax && cent < CentMaxRR) {
+                registry.fill(HIST("MCDedup/Steps/hPairStepRR"), static_cast<float>(step), q, rIn, rOut, legs);
+              }
+            }
+            if (!related) {
+              registry.fill(HIST("MCDedup/Steps/hPairStepKin"), static_cast<float>(step), q, std::min(qOut, 0.499f), std::min(kt, 1.499f), rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
+            }
+          }
+          if (dedup.cfgPairStepCutScan && !related && kt > MinKt) {
+            const uint32_t sets = ga.cutSets & gb.cutSets;
+            for (int s = 0; s < NLegCutSets; ++s) {
+              if ((sets & (1u << s)) != 0) {
+                registry.fill(HIST("MCDedup/Steps/hPairCutScan"), static_cast<float>(s), q, rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
+              }
+            }
+          }
+        }
+      }
+      // mixed pairs with the tracked photons of earlier collisions of the same class
+      constexpr float ZHalfRange = 10.f, ZBinWidth = 2.f;
+      constexpr std::array<float, StepPoolCentBins - 1> CentEdges{10.f, 20.f, 40.f};
+      int centBin = 0;
+      int nCentBins = StepPoolCentBins;
+      if (dedup.cfgPairStepCentWidth > 0.f) { // uniform centrality classes instead of the four default ones
+        nCentBins = static_cast<int>(std::ceil(100.f / dedup.cfgPairStepCentWidth));
+        centBin = std::min(static_cast<int>(cent / dedup.cfgPairStepCentWidth), nCentBins - 1);
+      } else {
+        for (const float edge : CentEdges) {
+          centBin += cent >= edge ? 1 : 0;
+        }
+      }
+      const int zBin = std::clamp(static_cast<int>((ev.posZ + ZHalfRange) / ZBinWidth), 0, StepPoolZBins - 1);
+      auto& pool = mStepPool[(zBin * nCentBins + centBin) * StepPoolOccBins + (occBin > 1.f ? 1 : 0)];
+      std::vector<StepPhoton> current;
+      for (const Conv* c : list) {
+        if (dedup.cfgPairStepMixConverted || (c->steps & (1u << kTracked)) != 0) {
+          current.push_back(StepPhoton{c->px, c->py, c->pz, c->r, c->steps, c->posIts || c->eleIts, c->v0Its > 0, c->cutSets});
+        }
+      }
+      const int firstMixedStep = dedup.cfgPairStepMixConverted ? kConverted : kTracked; // the pool holds tracked photons only, unless cfgPairStepMixConverted
+      for (const auto& other : pool) {
+        for (const auto& ga : current) {
+          for (const auto& gb : other) {
+            const float q = qInv(ga.px, ga.py, ga.pz, gb.px, gb.py, gb.pz);
+            if (q >= MaxQ) {
+              continue;
+            }
+            const float kx = ga.px + gb.px, ky = ga.py + gb.py, kNorm = std::hypot(kx, ky);
+            const float kt = 0.5f * kNorm;
+            const float qOut = kNorm > 0.f ? std::fabs((ga.px - gb.px) * kx + (ga.py - gb.py) * ky) / kNorm : 0.f;
+            const float rIn = std::min(std::min(ga.r, gb.r), 89.9f), rOut = std::min(std::max(ga.r, gb.r), 89.9f);
+            const auto legs = static_cast<float>(1 + (ga.matched ? 1 : 0) + (gb.matched ? 1 : 0));
+            const uint8_t both = ga.steps & gb.steps;
+            for (int step = firstMixedStep; step < kNSteps; ++step) {
+              if ((both & (1u << step)) == 0) {
+                continue;
+              }
+              const float v0Legs = step < kSVertexer ? 0.f : static_cast<float>(1 + (ga.v0HasIts ? 1 : 0) + (gb.v0HasIts ? 1 : 0));
+              const float stepLegs = step == kConverted ? 0.f : legs; // as in the same event
+              if (kt > MinKt) {
+                registry.fill(HIST("MCDedup/Steps/hPairStepME"), static_cast<float>(step), q, rOut, stepLegs, occBin, cent, 0.f, v0Legs);
+                if (ev.occupancy < dedup.cfgPairStepOccMax && cent < CentMaxRR) {
+                  registry.fill(HIST("MCDedup/Steps/hPairStepRRME"), static_cast<float>(step), q, rIn, rOut, stepLegs);
+                }
+              }
+              registry.fill(HIST("MCDedup/Steps/hPairStepKinME"), static_cast<float>(step), q, std::min(qOut, 0.499f), std::min(kt, 1.499f), rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
+            }
+            if (dedup.cfgPairStepCutScan && kt > MinKt) {
+              const uint32_t sets = ga.cutSets & gb.cutSets;
+              for (int s = 0; s < NLegCutSets; ++s) {
+                if ((sets & (1u << s)) != 0) {
+                  registry.fill(HIST("MCDedup/Steps/hPairCutScanME"), static_cast<float>(s), q, rOut < RSplit ? 0.5f : 1.5f, occBin, cent);
+                }
+              }
+            }
+          }
+        }
+      }
+      pool.push_back(std::move(current));
+      if (static_cast<int>(pool.size()) > dedup.cfgPairStepMixDepth) {
+        pool.pop_front();
       }
     }
   }
@@ -4698,6 +5525,12 @@ struct PhotonConversionBuilder {
         }
       }
     }
+    if (dedup.cfgPairStepMaps) {
+      fillPairSteps(tracks, mcparticles, diag, fate);
+      if (dedup.cfgPairStepDetail) {
+        fillPairStepDetail(collisions, tracks, mcparticles, diag, fate);
+      }
+    }
   }
 
   template <o2::soa::is_table TTracks, o2::soa::is_table TMCParticles>
@@ -4801,7 +5634,8 @@ struct PhotonConversionBuilder {
 
   using MixCollisionsIn = std::conditional_t<kMixedInstance, o2::aod::PCMMixCollisions, o2::aod::Collisions>;
   using MixLegsIn = std::conditional_t<kMixedInstance, o2::aod::PCMMixLegs, o2::aod::BCs>;
-  std::vector<decltype(std::declval<MixLegsIn const&>().rawIteratorAt(0))> mLegIt; // run 2: one iterator per PCMMixLegs row of the DF (buildMixed)
+  std::vector<decltype(std::declval<MixLegsIn const&>().rawIteratorAt(0))> mLegIt; // run 2: one iterator per PCMMixLegs row of the current artificial event (cacheLegsOf)
+  int64_t mLegItFirst = 0;                                                         // run 2: PCMMixLegs row of mLegIt[0]
   void processMixed(MixCollisionsIn const& collisions, MixLegsIn const& legs, MyBCs const& bcs)
   {
     if constexpr (kMixedInstance) {
