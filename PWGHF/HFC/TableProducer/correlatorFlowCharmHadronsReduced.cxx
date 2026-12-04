@@ -1160,7 +1160,11 @@ struct HfCorrelatorFlowCharmHadronsReduced {
       }
 
       std::vector<double> values = {trigCand.invMassTrig(), trigCand.ptTrig(), trigCand.bdtScore0Trig(), trigCand.bdtScore1Trig()};
-      registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data());
+      if (useCompactSparses) {
+        registry.get<CompactTHnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data());
+      } else {
+        registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data());
+      }
     }
   }
   PROCESS_SWITCH(HfCorrelatorFlowCharmHadronsReduced, processCharmTriggers, "Process charm trigger info", false);
@@ -1185,7 +1189,11 @@ struct HfCorrelatorFlowCharmHadronsReduced {
       }
       std::vector<double> values = {trigCand.invMassTrig(), trigCand.ptTrig(), trigCand.bdtScore0Trig(), trigCand.bdtScore1Trig()};
       double weight = effCfg.doEfficiencyCorrection ? 1. / effTrig : 1.;
-      registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data(), weight);
+      if (useCompactSparses) {
+        registry.get<CompactTHnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data(), weight);
+      } else {
+        registry.get<THnSparse>(HIST("hSparseTrigCandsCharm"))->Fill(values.data(), weight);
+      }
     }
   }
   PROCESS_SWITCH(HfCorrelatorFlowCharmHadronsReduced, processCharmTriggersWEffInfo, "Process charm trigger info with efficiency", false);
