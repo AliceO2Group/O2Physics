@@ -634,7 +634,7 @@ struct HfDataCreatorJpsiHadReduced {
           }
           if (jpsiDauPdgs.size() - std::count(jpsiDauPdgs.begin(), jpsiDauPdgs.end(), kGamma) == nProngsJpsi) {
             flag = signB * o2::hf_decay::hf_cand_beauty::B0ToJpsiPiKToMuMuPiK;
-            const auto& kstarPart = particlesMc.rawIteratorAt(dauIndices[0]+1);
+            const auto& kstarPart = particlesMc.rawIteratorAt(dauIndices[0] + 1);
             if (RecoDecay::isMatchedMCGen(particlesMc, kstarPart, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1) || RecoDecay::isMatchedMCGen(particlesMc, kstarPart, signB * Pdg::kK0Star892, std::array{signB * kKPlus, -1 * signB * kPiPlus, +kGamma}, false, nullptr, 1)) {
               // we found the K* in the right decay channel, we check possible reflections
               channel = o2::hf_decay::hf_cand_beauty::B0ToJpsiKstar0;
@@ -686,7 +686,7 @@ struct HfDataCreatorJpsiHadReduced {
               }
               if (jpsiDauPdgs.size() - std::count(jpsiDauPdgs.begin(), jpsiDauPdgs.end(), kGamma) == nProngsJpsi) {
                 flag = signB * o2::hf_decay::hf_cand_beauty::B0ToJpsiPiKToEEPiK;
-                const auto& kstarPart = particlesMc.rawIteratorAt(dauIndices[0]+1);
+                const auto& kstarPart = particlesMc.rawIteratorAt(dauIndices[0] + 1);
                 if (RecoDecay::isMatchedMCGen(particlesMc, kstarPart, Pdg::kK0Star892, std::array{+kKPlus, -kPiPlus}, true, nullptr, 1) || RecoDecay::isMatchedMCGen(particlesMc, kstarPart, signB * Pdg::kK0Star892, std::array{signB * kKPlus, -1 * signB * kPiPlus, +kGamma}, false, nullptr, 1)) {
                   // we found the K* in the right decay channel, we check possible reflections
                   channel = o2::hf_decay::hf_cand_beauty::B0ToJpsiKstar0;
