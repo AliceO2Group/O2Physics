@@ -131,7 +131,7 @@ struct Chargedkstaranalysis {
     Configurable<bool> genKinematicsChecks{"genKinematicsChecks", false, "Activate the Kinematics cuts on the gen MC"};
 
     // fixed variables
-    float rapidityMotherData = 0.5;
+    float rapidityMotherData = 0.5; // Rapidity Cut
     float beamEnergy = 13600.0;
     float beamEnergyOo = 5360.0;
     int noOfDaughters = 2;
