@@ -368,6 +368,17 @@ struct doublephimeson {
 
     histos.add("SEMassUnlike_VertexVars", "SEMassUnlike_VertexVars", HistType::kTHnSparseF, {thnAxisInvMass, thnAxisPt, thnAxisInvMassDeltaPhi, thnAxisInvMassPhi, thnAxisInvMassPhi, thnAxisDecayLength, thnAxisFitChi2Ndf, thnAxisRmsDcaSig});
 
+    const AxisSpec calibMass{480, 0.98, 1.10};
+    const AxisSpec calibPt{100, 0., 100.};
+    const AxisSpec calibY{40, -1., 1.};
+    const AxisSpec calibP{2000, -100., 100.};
+    const AxisSpec calibFineP{200000, -100., 100.};
+    histos.add("Calibration/hPhiPx", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
+    histos.add("Calibration/hPhiPy", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
+    histos.add("Calibration/hPhiPz", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
+    histos.add("Calibration/hPhiRapidity", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibY, calibY});
+    histos.add("Calibration/hKaonPairMomentum", "Pair momentum", HistType::kTHnSparseF, {calibFineP, calibFineP, calibFineP, calibFineP, calibFineP, calibFineP});
+
     // Single-phi calibration input. Axis order:
     //   0 m(KK), 1 pT(K+), 2 pT(K-), 3 eta(K+), 4 eta(K-),
     //   5 DeltaPhi(K+,K-), 6 pT(phi).
@@ -1931,6 +1942,17 @@ struct doublephimeson {
         kplusRaw.SetXYZM(t.phid1Px(), t.phid1Py(), t.phid1Pz(), mKPDG);
         kminusRaw.SetXYZM(t.phid2Px(), t.phid2Py(), t.phid2Pz(), mKPDG);
         const TLorentzVector phiForResolution = kplusRaw + kminusRaw;
+        if (phiForResolution.M() >= 0.98 && phiForResolution.M() < 1.10 &&
+            std::abs(phiForResolution.Rapidity()) < 1. &&
+            phiForResolution.Pt() >= minPhiPt && phiForResolution.Pt() <= maxPhiPt &&
+            kplusRaw.Pt() > 0.15 && kminusRaw.Pt() > 0.15 &&
+            std::abs(kplusRaw.Eta()) < 0.8 && std::abs(kminusRaw.Eta()) < 0.8) {
+          histos.fill(HIST("Calibration/hPhiPx"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Px(), kminusRaw.Px());
+          histos.fill(HIST("Calibration/hPhiPy"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Py(), kminusRaw.Py());
+          histos.fill(HIST("Calibration/hPhiPz"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Pz(), kminusRaw.Pz());
+          histos.fill(HIST("Calibration/hPhiRapidity"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Rapidity(), kminusRaw.Rapidity());
+          histos.fill(HIST("Calibration/hKaonPairMomentum"), kplusRaw.Px(), kplusRaw.Py(), kplusRaw.Pz(), kminusRaw.Px(), kminusRaw.Py(), kminusRaw.Pz());
+        }
         const double dPhiKK = TVector2::Phi_mpi_pi(kplusRaw.Phi() - kminusRaw.Phi());
         if (phiForResolution.Pt() >= minPhiPt && phiForResolution.Pt() <= maxPhiPt) {
           histos.fill(HIST("PhiMassResolutionDataDriven"),

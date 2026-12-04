@@ -190,6 +190,25 @@ struct PhiMassShiftStudy {
 
   void initPhiMassShiftHistograms()
   {
+    const AxisSpec calibMass{480, 0.98, 1.10};
+    const AxisSpec calibPt{100, 0., 100.};
+    const AxisSpec calibY{40, -1., 1.};
+    const AxisSpec calibP{2000, -100., 100.};
+    const AxisSpec calibFineP{200000, -100., 100.};
+    const AxisSpec calibEta{16, -0.8, 0.8};
+    const AxisSpec calibResidual{2000, -2., 2.};
+    const AxisSpec calibCharge{2, -1.5, 1.5};
+    registry.add("Calibration/hPhiPx", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
+    registry.add("Calibration/hPhiPy", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
+    registry.add("Calibration/hPhiPz", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
+    registry.add("Calibration/hPhiRapidity", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibY, calibY});
+    registry.add("Calibration/hKaonPairMomentum", "Pair momentum", HistType::kTHnSparseF, {calibFineP, calibFineP, calibFineP, calibFineP, calibFineP, calibFineP});
+    registry.add("Calibration/hKaonPairMomentumGen", "Generated pair momentum", kTHnSparseF, {calibFineP, calibFineP, calibFineP, calibFineP, calibFineP, calibFineP});
+    registry.add("Calibration/hPhiGen", "Generated phi", kTHnSparseF, {calibMass, calibPt, calibY});
+    registry.add("Calibration/hKaonPxResponse", "Kaon response", kTHnSparseF, {calibP, calibResidual, calibPt, calibEta, calibCharge});
+    registry.add("Calibration/hKaonPyResponse", "Kaon response", kTHnSparseF, {calibP, calibResidual, calibPt, calibEta, calibCharge});
+    registry.add("Calibration/hKaonPzResponse", "Kaon response", kTHnSparseF, {calibP, calibResidual, calibPt, calibEta, calibCharge});
+    registry.add("Calibration/hPhiMassResponse", "Phi response", kTHnSparseF, {calibMass, calibMass, calibPt, calibPt, calibY, calibY});
     const AxisSpec quantity{12, -0.5, 11.5};
     const AxisSpec split{2, -0.5, 1.5};
     registry.add("Closure/Mass3D", "Mass in reconstructed daughter bins", kTHnSparseF, {phiMassAxis, closurePtAxis, closurePtAxis, phiOpeningAxis, split, {2, -0.5, 1.5}});
@@ -430,6 +449,24 @@ struct PhiMassShiftStudy {
       return;
     }
 
+    const auto kpCalib = kaonVector(positive.rec);
+    const auto kmCalib = kaonVector(negative.rec);
+    const auto genCalib = kaonVector(positive.gen) + kaonVector(negative.gen);
+    if (mass >= 0.98 && mass < 1.10 && std::abs(phiRec.Rapidity()) < 1.) {
+      registry.fill(HIST("Calibration/hPhiPx"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Px(), kmCalib.Px());
+      registry.fill(HIST("Calibration/hPhiPy"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Py(), kmCalib.Py());
+      registry.fill(HIST("Calibration/hPhiPz"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Pz(), kmCalib.Pz());
+      registry.fill(HIST("Calibration/hPhiRapidity"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Rapidity(), kmCalib.Rapidity());
+      registry.fill(HIST("Calibration/hKaonPairMomentum"), kpCalib.Px(), kpCalib.Py(), kpCalib.Pz(), kmCalib.Px(), kmCalib.Py(), kmCalib.Pz());
+      registry.fill(HIST("Calibration/hPhiMassResponse"), genCalib.M(), mass, genCalib.Pt(), pt, genCalib.Rapidity(), phiRec.Rapidity());
+      registry.fill(HIST("Calibration/hKaonPxResponse"), positive.rec[0], positive.gen[0] - positive.rec[0], kpCalib.Pt(), kpCalib.Eta(), 1.);
+      registry.fill(HIST("Calibration/hKaonPxResponse"), negative.rec[0], negative.gen[0] - negative.rec[0], kmCalib.Pt(), kmCalib.Eta(), -1.);
+      registry.fill(HIST("Calibration/hKaonPyResponse"), positive.rec[1], positive.gen[1] - positive.rec[1], kpCalib.Pt(), kpCalib.Eta(), 1.);
+      registry.fill(HIST("Calibration/hKaonPyResponse"), negative.rec[1], negative.gen[1] - negative.rec[1], kmCalib.Pt(), kmCalib.Eta(), -1.);
+      registry.fill(HIST("Calibration/hKaonPzResponse"), positive.rec[2], positive.gen[2] - positive.rec[2], kpCalib.Pt(), kpCalib.Eta(), 1.);
+      registry.fill(HIST("Calibration/hKaonPzResponse"), negative.rec[2], negative.gen[2] - negative.rec[2], kmCalib.Pt(), kmCalib.Eta(), -1.);
+    }
+
     const double eta = phiRec.Eta();
     const double phi = phiRec.Phi();
     const double wrappedPhi = phi < 0. ? phi + kTwoPi : phi;
@@ -567,7 +604,7 @@ struct PhiMassShiftStudy {
     fillKaonResiduals(negative);
   }
 
-  void processPhiMassShift(aod::McCollisions::iterator const& mcCollision, aod::McParticles const&, soa::SmallGroups<CollisionsMC> const& collisions, TracksMC const& tracks)
+  void processPhiMassShift(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles, soa::SmallGroups<CollisionsMC> const& collisions, TracksMC const& tracks)
   {
     if (collisions.size() != 1) {
       return;
@@ -575,6 +612,21 @@ struct PhiMassShiftStudy {
     const auto collision = collisions.begin();
     if (!collision.has_mcCollision() || collision.mcCollisionId() != mcCollision.globalIndex() || !selectionEvent(collision)) {
       return;
+    }
+
+    // Generated reference before reconstructed-track selection.
+    for (const auto& particle : mcParticles) {
+      if (particle.pdgCode() != o2::constants::physics::kPhi || inspectPhiDecay(particle).channel != kPhiToKaons) {
+        continue;
+      }
+      Momentum kp{}, km{};
+      for (const auto& daughter : particle.daughters_as<aod::McParticles>()) {
+        auto& momentum = daughter.pdgCode() > 0 ? kp : km;
+        momentum = {daughter.px(), daughter.py(), daughter.pz()};
+      }
+      const auto parent = kaonVector(kp) + kaonVector(km);
+      registry.fill(HIST("Calibration/hKaonPairMomentumGen"), kp[0], kp[1], kp[2], km[0], km[1], km[2]);
+      registry.fill(HIST("Calibration/hPhiGen"), parent.M(), parent.Pt(), parent.Rapidity());
     }
 
     // Keep one reconstruction per true daughter, selected by track quality.
