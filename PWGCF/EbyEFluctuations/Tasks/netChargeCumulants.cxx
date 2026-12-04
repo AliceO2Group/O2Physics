@@ -367,8 +367,8 @@ struct NetChargeCumulants {
   // tracks
   Configurable<float> cfgCutPtLower{"cfgCutPtLower", 0.2f, "Lower pT cut"};
   Configurable<float> cfgCutPtUpper{"cfgCutPtUpper", 3.0f, "Higher pT cut"};
-  Configurable<float> cfgCutEtaMin{"cfgCutEtaMin", -0.8f, "Lower edge of the eta window"};
-  Configurable<float> cfgCutEtaMax{"cfgCutEtaMax", 0.8f, "Upper edge of the eta window"};
+  Configurable<float> cfgCutEtaMin{"cfgCutEtaMin", -1.0f, "Lower edge of the eta window"};
+  Configurable<float> cfgCutEtaMax{"cfgCutEtaMax", 1.0f, "Upper edge of the eta window"};
   Configurable<float> cfgCutItsChi2NCl{"cfgCutItsChi2NCl", 36.0f, "Maximum ITSchi2NCl"};
   Configurable<float> cfgCutDCAxy{"cfgCutDCAxy", 2.0f, "DCAxy range for tracks"};
   Configurable<float> cfgCutDCAz{"cfgCutDCAz", 2.0f, "DCAz range for tracks"};
@@ -762,10 +762,13 @@ struct NetChargeCumulants {
     if (cfgTrackType == 0) {
       // ITS quality track (flags kTrackType, kITSNCls, kITSChi2NDF, kITSRefit, kITSHits), with ITS information, no TPC information
       // and at least cfgITScluster ITS clusters. The DCA selection is in passDcaCuts
-      if (!track.isQualityTrackITS() || !track.hasITS() || track.hasTPC()) {
+      if (!track.isQualityTrackITS() || !track.hasITS()) {
         return false;
       }
       if (track.itsNCls() < cfgITScluster) {
+        return false;
+      }
+      if (!(track.itsChi2NCl() < cfgCutItsChi2NCl)) {
         return false;
       }
       return true;
