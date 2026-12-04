@@ -228,7 +228,7 @@ lutHeader_t FlatLutData::previewHeader(const uint8_t* buffer, size_t size)
   }
   const auto* header = reinterpret_cast<const lutHeader_t*>(buffer); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
   if (!header->checkVersion()) {
-    throw framework::runtime_error_f("LUT header version mismatch: expected %d, got %d", LUTCOVM_VERSION, header->version);
+    LOGF(warn, "LUT header version mismatch: expected %d, got %d", LUTCOVM_VERSION, header->version);
   }
   return *header;
 }
@@ -272,7 +272,7 @@ lutHeader_t FlatLutData::previewHeader(std::ifstream& file, const char* filename
     throw framework::runtime_error_f("Failed to read LUT header from %s", filename);
   }
   if (!tempHeader.checkVersion()) {
-    throw framework::runtime_error_f("LUT header version mismatch: expected %d, got %d", LUTCOVM_VERSION, tempHeader.version);
+    LOGF(warn, "LUT header version mismatch: expected %d, got %d", LUTCOVM_VERSION, tempHeader.version);
   }
   return tempHeader;
 }
