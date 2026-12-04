@@ -33,6 +33,7 @@
 #include "PWGUD/Core/UDHelpers.h"
 
 #include "Common/CCDB/ctpRateFetcher.h"
+#include "Common/Core/CollisionTypeHelper.h"
 // #include "Common/Core/RecoDecay.h"
 #include "Common/Core/Zorro.h"
 #include "Common/Core/trackUtilities.h"
@@ -248,7 +249,7 @@ struct JetDerivedDataEmbeddingProducerTask {
   TRandom3 trackingEfficiencyRandomNumber;
 
   template <soa::is_iterator BC>
-  float getHadronicRate(BC bc)
+  float getHadronicRate(const BC& bc)
   {
     if (config.includeHadronicRate) {
       if (runNumber != bc.runNumber()) {
