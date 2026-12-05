@@ -24,12 +24,10 @@
 using namespace std;
 
 //_________________________________________________________________________
-MixingHandler::MixingHandler() : TNamed(),
-                                 fIsInitialized(false),
-                                 fVariableLimits(),
-                                 fVariables(),
-                                 fPoolDepth(0),
-                                 fPools()
+MixingHandler::MixingHandler() : fIsInitialized(false),
+
+                                 fPoolDepth(0)
+
 {
   //
   // default constructor
@@ -39,10 +37,9 @@ MixingHandler::MixingHandler() : TNamed(),
 //_________________________________________________________________________
 MixingHandler::MixingHandler(const char* name, const char* title) : TNamed(name, title),
                                                                     fIsInitialized(false),
-                                                                    fVariableLimits(),
-                                                                    fVariables(),
-                                                                    fPoolDepth(0),
-                                                                    fPools()
+
+                                                                    fPoolDepth(0)
+
 {
   //
   // Named constructor

@@ -252,7 +252,7 @@ struct DGBCFilterRun3 {
   Produces<aod::DiffractionBCFilters> bcfilterTable;
 
   // DGCutparHolders
-  DGCutparHolder diffCuts = DGCutparHolder();
+  DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> DGCuts{"DGCuts", {}, "DG event cuts"};
 
   // DG selector

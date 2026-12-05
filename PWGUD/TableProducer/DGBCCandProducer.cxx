@@ -282,7 +282,7 @@ struct DGBCCandProducer {
   Produces<aod::UDTracksLabels> outputTracksLabel;
 
   // get a DGCutparHolder
-  DGCutparHolder diffCuts = DGCutparHolder();
+  DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> DGCuts{"DGCuts", {}, "DG event cuts"};
 
   // DG selector

@@ -290,10 +290,10 @@ struct FemtoDreamPairEfficiency {
   }
 
   int pairsFound = 0;
-  std::vector<float> vecKstar{};
+  std::vector<float> vecKstar;
 
   int tripletsFound = 0;
-  std::vector<float> vecq3{};
+  std::vector<float> vecq3;
 
   template <typename T1, typename T2>
   bool checkRecoTrackSelections(const T1& track, const T2& sel)

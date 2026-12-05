@@ -29,7 +29,7 @@ class GFW
   struct Region {
     int Nhar = 0;
     int NpT = 0;
-    std::vector<int> NparVec{};
+    std::vector<int> NparVec;
     double EtaMin = -999;
     double EtaMax = -999;
     int BitMask = 1;
@@ -42,8 +42,8 @@ class GFW
     void PrintStructure();
   };
   struct CorrConfig {
-    std::vector<std::vector<int>> Regs{};
-    std::vector<std::vector<int>> Hars{};
+    std::vector<std::vector<int>> Regs;
+    std::vector<std::vector<int>> Hars;
     std::vector<int> Overlap;
     std::vector<int> ptInd;
     bool pTDif = false;

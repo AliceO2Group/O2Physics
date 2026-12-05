@@ -166,7 +166,7 @@ struct lambdapolarization {
 
   int currentRunNumber = -999;
   int lastRunNumber = -999;
-  std::vector<TProfile3D*> shiftprofile{};
+  std::vector<TProfile3D*> shiftprofile;
   TProfile2D* EffMap = nullptr;
   TProfile2D* AccMap = nullptr;
 

@@ -38,8 +38,7 @@ const TString multCalibrator::fCentEstimName[kNCentEstim] = {
   "RawV0M", "RawT0M", "RawFDD", "RawNTracks",
   "ZeqV0M", "ZeqT0M", "ZeqFDD", "ZeqNTracks"};
 
-multCalibrator::multCalibrator() : TNamed(),
-                                   lDesiredBoundaries(0),
+multCalibrator::multCalibrator() : lDesiredBoundaries(0),
                                    lNDesiredBoundaries(0),
                                    fkPrecisionWarningThreshold(1000.0),
                                    fInputFileName("AnalysisResults.root"),

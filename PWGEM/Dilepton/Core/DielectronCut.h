@@ -561,10 +561,10 @@ class DielectronCut : public TNamed
   float mMinPairY{-1e10f}, mMaxPairY{1e10f};      // range in rapidity
   float mMinPairDCA3D{0.f}, mMaxPairDCA3D{1e10f}; // range in 3D DCA in sigma
   float mMinPhivPair{0.f}, mMaxPhivPair{+3.2};
-  std::function<float(float)> mMaxMeePhiVDep{}; // max mee as a function of phiv
-  bool mSelectPC{false};                        // flag to select photon conversion used in mMaxPhivPairMeeDep
-  bool mApplydEtadPhi{false};                   // flag to apply deta, dphi cut between 2 tracks
-  bool mApplydEtadPhiPosition{false};           // flag to apply deta, dphi cut between 2 tracks
+  std::function<float(float)> mMaxMeePhiVDep; // max mee as a function of phiv
+  bool mSelectPC{false};                      // flag to select photon conversion used in mMaxPhivPairMeeDep
+  bool mApplydEtadPhi{false};                 // flag to apply deta, dphi cut between 2 tracks
+  bool mApplydEtadPhiPosition{false};         // flag to apply deta, dphi cut between 2 tracks
   float mMinDeltaEta{0.f};
   float mMinDeltaPhi{0.f};
   float mMinOpAng{0.f}, mMaxOpAng{1e10f};
@@ -593,11 +593,11 @@ class DielectronCut : public TNamed
   bool mRequireITSib1st{false};
   float mMinChi2TOF{-1e10f}, mMaxChi2TOF{1e10f}; // max tof chi2 per
 
-  uint mDCAType{0};                             // 0:3D, 1:XY, 2:Z, else:3D
-  float mMaxDcaSigma{1e+10};                    // max dca in units of sigma
-  float mMaxDcaXY{1.0f};                        // max dca in xy plane
-  float mMaxDcaZ{1.0f};                         // max dca in z direction
-  std::function<float(float)> mMaxDcaXYPtDep{}; // max dca in xy plane as function of pT
+  uint mDCAType{0};                           // 0:3D, 1:XY, 2:Z, else:3D
+  float mMaxDcaSigma{1e+10};                  // max dca in units of sigma
+  float mMaxDcaXY{1.0f};                      // max dca in xy plane
+  float mMaxDcaZ{1.0f};                       // max dca in z direction
+  std::function<float(float)> mMaxDcaXYPtDep; // max dca in xy plane as function of pT
   bool mApplyPhiV{true};
   float mMinMeanClusterSizeITS{0.0}, mMaxMeanClusterSizeITS{1e10f}; // <its cluster size> x cos(lmabda)
   bool mIncludeITSsa{false};
@@ -628,8 +628,8 @@ class DielectronCut : public TNamed
   // float mMinITSNsigmaPr{-1e+10}, mMaxITSNsigmaPr{+1e+10};
 
   // o2::analysis::MlResponseDielectronSingleTrack<float>* mPIDMlResponse{nullptr};
-  std::vector<float> mMLBins{}; // binning for a feature variable. e.g. tpcInnerParam
-  std::vector<float> mMLCuts{}; // threshold for each bin. mMLCuts.size() must be mMLBins.size()-1.
+  std::vector<float> mMLBins; // binning for a feature variable. e.g. tpcInnerParam
+  std::vector<float> mMLCuts; // threshold for each bin. mMLCuts.size() must be mMLBins.size()-1.
 
   ClassDef(DielectronCut, 1);
 };

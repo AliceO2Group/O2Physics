@@ -40,20 +40,20 @@ constexpr int NChargeSigns = 2;
 
 struct TrackCand {
   int Idxtr;
-  CollBracket collBracket{};
+  CollBracket collBracket;
 };
 
 struct SVCand {
   int tr0Idx;
   int tr1Idx;
-  CollBracket collBracket{};
+  CollBracket collBracket;
 };
 
 struct SVCand3 {
   int tr0Idx;
   int tr1Idx;
   int tr2Idx;
-  CollBracket collBracket{};
+  CollBracket collBracket;
 };
 
 class svPoolCreator

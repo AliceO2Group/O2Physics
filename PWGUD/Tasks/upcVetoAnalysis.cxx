@@ -114,9 +114,9 @@ struct UpcVetoAnalysis {
   int64_t fNOrbitsPerTF{0};
   int64_t fNBcsPerTF{0};
 
-  std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternB{};
+  std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternB;
   int32_t fNBcsB{0};
-  std::vector<int64_t> bbcs{}; // b-mask bcs inside orbit
+  std::vector<int64_t> bbcs; // b-mask bcs inside orbit
 
   void init(InitContext&)
   {

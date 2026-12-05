@@ -48,11 +48,11 @@ struct decayTreeAnalyzer {
 
   // goodRun selector
   Configurable<std::string> goodRunsFile{"goodRunsFile", {}, "json with list of good runs"};
-  UDGoodRunSelector grsel = UDGoodRunSelector();
+  UDGoodRunSelector grsel;
 
   // decay tree object
   Configurable<std::string> parsFile{"parsFile", {}, "json with parameters"};
-  decayTree decTree = decayTree();
+  decayTree decTree;
 
   // initialize histogram registry
   HistogramRegistry registry{

@@ -759,11 +759,11 @@ class HfFilterHelper
   std::array<T, 2> alphaAndQtAP(std::array<T, 3> const& momPos, std::array<T, 3> const& momNeg);
 
   // selections
-  std::vector<double> mPtBinsTracks{};                                            // vector of pT bins for single track cuts
-  std::vector<double> mPtBinsBeautyHadrons{};                                     // vector of pT bins for beauty hadron candidates
-  o2::framework::LabeledArray<double> mCutsSingleTrackBeauty3Prong{};             // dca selections for the 3-prong b-hadron pion daughter
-  o2::framework::LabeledArray<double> mCutsSingleTrackBeauty4Prong{};             // dca selections for the 4-prong b-hadron pion daughter
-  o2::framework::LabeledArray<double> mCutsSingleTrackBeautyToJPsi{};             // dca selections for the b-hadron -> JPsi X daughters (not the muons)
+  std::vector<double> mPtBinsTracks;                                              // vector of pT bins for single track cuts
+  std::vector<double> mPtBinsBeautyHadrons;                                       // vector of pT bins for beauty hadron candidates
+  o2::framework::LabeledArray<double> mCutsSingleTrackBeauty3Prong;               // dca selections for the 3-prong b-hadron pion daughter
+  o2::framework::LabeledArray<double> mCutsSingleTrackBeauty4Prong;               // dca selections for the 4-prong b-hadron pion daughter
+  o2::framework::LabeledArray<double> mCutsSingleTrackBeautyToJPsi;               // dca selections for the b-hadron -> JPsi X daughters (not the muons)
   float mPtMinSoftPionForDstar{0.1};                                              // minimum pt for the D*+ soft pion
   float mPtMinSoftPionForSigmaC{0.1};                                             // minimum pt for the Σ0,++ soft pion
   float mPtMaxSoftPionForSigmaC{10000.f};                                         // maximum pt for the Σ0,++ soft pion
@@ -823,7 +823,7 @@ class HfFilterHelper
   float mCosPaLambdaFromXi{0.99};                                                 // minimum cosp for Xi in Xic/Omegac decays
   float mMaxDcaXyXi{0.3};                                                         // maximum dca for Xi in Xic/Omegac decays
   float mMaxNsigmaXiDau{3.};                                                      // maximum Nsigma TPC and TOF for Xi daughter tracks
-  o2::framework::LabeledArray<double> mCutsSingleTrackCharmBaryonBachelor{};      // dca selections for the bachelor pion from Xic/Omegac decays
+  o2::framework::LabeledArray<double> mCutsSingleTrackCharmBaryonBachelor;        // dca selections for the bachelor pion from Xic/Omegac decays
   float mNSigmaTpcPiCharmBaryonBachelor{3.};                                      // maximum Nsigma TPC for pions in Xic/Omegac decays
   float mNSigmaTofPiCharmBaryonBachelor{3.};                                      // maximum Nsigma TOF for pions in Xic/Omegac decays
   float mNumSigmaDeltaMassCharmHad{2.5};                                          // number of sigmas for delta mass cut for charm hadrons in B and charm excited decays
@@ -845,7 +845,7 @@ class HfFilterHelper
   std::array<float, 2> mChi2PcaMaxXiBach{1.e6, 1.e6};                             // minimum chi2PCA for XiBachelor candidates
   std::array<float, 2> mDecLenMinXiBach{-2.f, -2.f};                              // minimum decay length for XiBachelor candidates
   std::array<o2::framework::LabeledArray<double>, kNBeautyParticles> mCutsBhad{}; // selections for B-hadron candidates (DeltaMass, CPA, DecayLength, ImpactParameterProduct)
-  o2::framework::LabeledArray<double> mCutsBhadToJPsi{};                          // selections for B->JPsi candidates (PtMinMu, DeltaMass, CPA, DecayLength)
+  o2::framework::LabeledArray<double> mCutsBhadToJPsi;                            // selections for B->JPsi candidates (PtMinMu, DeltaMass, CPA, DecayLength)
   float mMinTpcCluster{90.};                                                      // Minimum number of TPC clusters required on a track
   float mMinTpcRow{80.};                                                          // Minimum number of TPC rows (pad rows) traversed by the track
   float mMinTpcCrossedOverFound{0.83};                                            // Minimum ratio of crossed TPC rows over findable clusters
@@ -867,8 +867,8 @@ class HfFilterHelper
   std::array<TH3F*, 8> mHistMapPiPrKaDe{};                  // Map for TPC PID postcalibrations for pions, kaon, protons and deuterons
   std::array<std::vector<double>, 8> mBetheBlochPiKaPrDe{}; // Bethe-Bloch parametrisations for pions, antipions, kaons, antikaons, protons, antiprotons, deuterons, antideuterons in TPC
   // Ds cuts from track-index-skim-creator
-  std::vector<double> mPtBinsPreselDsToKKPi{};           // pT bins for pre-selections for Ds from track-index-skim-creator
-  o2::framework::LabeledArray<double> mPreselDsToKKPi{}; // pre-selections for Ds from track-index-skim-creator
+  std::vector<double> mPtBinsPreselDsToKKPi;           // pT bins for pre-selections for Ds from track-index-skim-creator
+  o2::framework::LabeledArray<double> mPreselDsToKKPi; // pre-selections for Ds from track-index-skim-creator
 };
 
 /// Selection of high-pt 2-prong candidates

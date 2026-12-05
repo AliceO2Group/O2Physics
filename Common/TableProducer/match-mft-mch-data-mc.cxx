@@ -219,7 +219,7 @@ struct match_mft_mch_data_mc {
 
    public:
     inline FindTagAndProbe(const MUON& muon1, const MUON& muon2, const Collision& coll)
-      : muontrack_at_pv(), mDimuon(), muontrack1(muon1), muontrack2(muon2), collision(coll), tagIdx(-1), probeIdx(-1), mQ(0)
+      : muontrack_at_pv(), muontrack1(muon1), muontrack2(muon2), collision(coll), tagIdx(-1), probeIdx(-1), mQ(0)
     {
       mQ = muontrack1.sign() + muontrack2.sign();
       setTagAndProbe();

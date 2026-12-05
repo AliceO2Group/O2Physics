@@ -21,8 +21,7 @@
 #include <RtypesCore.h>
 
 #include <cstdio>
-BootstrapProfile::BootstrapProfile() : TProfile(),
-                                       fListOfEntries(0),
+BootstrapProfile::BootstrapProfile() : fListOfEntries(0),
                                        fProfInitialized(kFALSE),
                                        fNSubs(0),
                                        fMultiRebin(0),

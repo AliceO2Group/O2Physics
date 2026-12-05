@@ -148,7 +148,7 @@ struct F0phiproxy {
   static constexpr size_t MinAxisSpecificationSize = 3;
   static constexpr double MaxUniformFT0MBins = 10000.;
   int resolvedF0Code = 0;
-  std::vector<double> ft0mEdges{};
+  std::vector<double> ft0mEdges;
 
   // BEGIN PID selection helpers: also compiled verbatim by the standalone regression test.
   enum class PIDMode : int {
@@ -166,8 +166,8 @@ struct F0phiproxy {
     float combined = 3.f;
     float tpcWithTOF = -1.f;
     bool requireTOF = false;
-    std::vector<float> momentumEdges{};
-    std::vector<float> momentumCuts{};
+    std::vector<float> momentumEdges;
+    std::vector<float> momentumCuts;
   };
 
   static void validatePID(PIDSelection const& selection)
@@ -255,7 +255,7 @@ struct F0phiproxy {
     int pdg = 0;
     double px = 0., py = 0., pz = 0.;
     bool primary = false;
-    std::vector<std::pair<int64_t, int>> parents{};
+    std::vector<std::pair<int64_t, int>> parents;
   };
   struct TrackCandidate {
     int64_t id = -1;
@@ -266,7 +266,7 @@ struct F0phiproxy {
     [[nodiscard]] FourVector vector(double mass) const { return {px, py, pz, mass}; }
   };
   struct Event {
-    std::vector<TrackCandidate> pions{}, kaons{};
+    std::vector<TrackCandidate> pions, kaons;
   };
 
   using MixingKey = std::tuple<int, int, int, int>;
@@ -277,26 +277,26 @@ struct F0phiproxy {
                           QualityAccepted = 5,
                           ActivityAccepted = 6,
                           NEventStages = ActivityAccepted };
-  std::shared_ptr<TH1> eventSelection{}, eventStages{}, selectedEvents{}, ft0mStatusQA{}, mixPartners{};
-  std::shared_ptr<TH2> eventStagesByActivity{}, activityVsNPV{}, activityVsVertex{}, mixPartnersByActivity{};
+  std::shared_ptr<TH1> eventSelection, eventStages, selectedEvents, ft0mStatusQA, mixPartners;
+  std::shared_ptr<TH2> eventStagesByActivity, activityVsNPV, activityVsVertex, mixPartnersByActivity;
   std::array<std::shared_ptr<TH2>, 4> pidQA{};
   std::array<std::shared_ptr<TH3>, 4> pidQAByActivity{};
   // Joint maps are matched-track only; post-TPC marginals also include accepted unmatched tracks.
   std::array<std::array<std::shared_ptr<TH3>, 2>, 2> pidSelectionJoint{};
   std::array<std::shared_ptr<TH2>, 4> pidSelectionAfter{};
   std::array<std::shared_ptr<TH3>, 4> pidSelectionAfterByActivity{};
-  std::shared_ptr<TH3> pidSelectionByActivity{};
-  std::shared_ptr<TH1> pidSelectionNonfinite{};
+  std::shared_ptr<TH3> pidSelectionByActivity;
+  std::shared_ptr<TH1> pidSelectionNonfinite;
 
   std::array<std::shared_ptr<THnSparse>, NMixClasses> dipionSpectra{};
   std::array<std::array<std::shared_ptr<THnSparse>, NMixClasses>, NChannels> compactProxy{}, fullProxy{};
   std::array<std::array<std::array<std::shared_ptr<THnSparse>, NCharges>, NMixClasses>, NChannels> controls{};
   std::array<std::array<std::shared_ptr<TH2>, NTruthClasses>, NChannels> recoComponents{};
   std::array<std::shared_ptr<TH2>, NChannels> recoTrueParent{}, recoPtResponse{}, proxyPtResponse{};
-  std::shared_ptr<TH2> recoTrueF0{};
+  std::shared_ptr<TH2> recoTrueF0;
   std::array<std::array<std::shared_ptr<THnSparse>, NTruthClasses>, NChannels> recoComponentsByActivity{};
   std::array<std::shared_ptr<THnSparse>, NChannels> recoTrueParentByActivity{}, recoPtResponseByActivity{}, proxyPtResponseByActivity{};
-  std::shared_ptr<THnSparse> recoTrueF0ByActivity{};
+  std::shared_ptr<THnSparse> recoTrueF0ByActivity;
   enum GenSpectrum : size_t { GenDipion,
                               GenF0,
                               GenPhi,

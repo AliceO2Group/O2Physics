@@ -1374,7 +1374,7 @@ struct AnalysisDileptonTrackTrack {
   float* fValuesQuadruplet = nullptr;
 
   std::vector<TString> fQuadrupletCutNames;
-  AnalysisCompositeCut fDileptonCut{};
+  AnalysisCompositeCut fDileptonCut{}; // NOLINT(readability-redundant-member-init) (explicit single-argument constructor)
   std::vector<AnalysisCompositeCut> fQuadrupletCuts;
   TString fTrackCutName1;
   TString fTrackCutName2;

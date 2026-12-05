@@ -56,7 +56,7 @@ class Parameters : public TNamed
 
   /// Parametric constructor
   /// \param params Parameters to initialize the container
-  Parameters(const TString& name, const std::vector<pidvar_t>& params) : TNamed(name, name), mPar{} { SetParameters(params); }
+  Parameters(const TString& name, const std::vector<pidvar_t>& params) : TNamed(name, name) { SetParameters(params); }
 
   /// Default destructor
   ~Parameters() override = default;

@@ -1101,7 +1101,7 @@ struct AnalysisSameEventPairing {
   HistogramManager* fHistMan = nullptr;
 
   o2::analysis::DQMlResponse<float> fDQMlResponse;
-  std::vector<float> fOutputMlPsi2ee = {}; // TODO: check this is needed or not
+  std::vector<float> fOutputMlPsi2ee; // TODO: check this is needed or not
   o2::ccdb::CcdbApi ccdbApi;
 
   // NOTE: The track filter produced by the barrel track selection contain a number of electron cut decisions and one last cut for hadrons used in the
@@ -2122,7 +2122,7 @@ struct AnalysisDileptonTrackTrack {
   TString fTrackCutName1;
   TString fTrackCutName2;
   bool fIsSameTrackCut = false;
-  AnalysisCompositeCut fDileptonCut{};
+  AnalysisCompositeCut fDileptonCut{}; // NOLINT(readability-redundant-member-init) (explicit single-argument constructor)
   std::vector<TString> fQuadrupletCutNames;
   std::vector<AnalysisCompositeCut> fQuadrupletCuts;
 

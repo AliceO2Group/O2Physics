@@ -437,7 +437,7 @@ class pidTPCModule
     constexpr float LightSpeedDm2PS = o2::constants::physics::LightSpeedCm2PS / 10.f;
 
     struct NNVersionEntry {
-      std::string_view versionName{};
+      std::string_view versionName;
       int numberOfFeatures{};
       int versionNumber{};
     };

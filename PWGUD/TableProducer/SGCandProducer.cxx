@@ -85,9 +85,9 @@ struct SGCandProducer {
   using MCCC = MCCCs::iterator;
 
   // get an SGCutparHolder
-  SGCutParHolder sameCuts = SGCutParHolder(); // SGCutparHolder
+  SGCutParHolder sameCuts; // SGCutparHolder
   Configurable<SGCutParHolder> SGCuts{"SGCuts", {}, "SG event cuts"};
-  FITCutParHolder fitCuts = FITCutParHolder();
+  FITCutParHolder fitCuts;
   Configurable<FITCutParHolder> FITCuts{"FITCuts", {}, "FIT bitset cuts"};
   Configurable<bool> verboseInfo{"verboseInfo", false, "Print general info to terminal; default it false."};
   Configurable<bool> saveAllTracks{"saveAllTracks", true, "save only PV contributors or all tracks associated to a collision"};

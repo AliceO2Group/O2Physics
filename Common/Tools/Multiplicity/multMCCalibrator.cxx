@@ -34,8 +34,7 @@
 
 using namespace std;
 
-multMCCalibrator::multMCCalibrator() : TNamed(),
-                                       fDataInputFileName("AnalysisResults.root"),
+multMCCalibrator::multMCCalibrator() : fDataInputFileName("AnalysisResults.root"),
                                        fSimInputFileName("AnalysisResultsMC.root"),
                                        fOutputFileName("CCDB-objects.root"),
                                        fCalibHists(0x0)

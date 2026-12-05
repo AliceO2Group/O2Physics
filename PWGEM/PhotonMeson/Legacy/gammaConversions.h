@@ -37,7 +37,7 @@ struct MyHistogramSpec {
     : m{name_, title_, std::move(config_), callSumw2_}, fDataOnly(dataOnly_) {}
   MyHistogramSpec(char const* const name_, o2::framework::HistogramConfigSpec config_, bool callSumw2_ = false, bool dataOnly_ = false)
     : m{name_, name_, std::move(config_), callSumw2_}, fDataOnly(dataOnly_) {}
-  o2::framework::HistogramSpec m{};
+  o2::framework::HistogramSpec m;
   bool fDataOnly{false};
 };
 
@@ -136,8 +136,8 @@ struct tV0Kind {
     }
   }
 
-  std::string mPath{};
-  mapStringHistPtr mContainer{};
+  std::string mPath;
+  mapStringHistPtr mContainer;
 };
 
 struct tMotherDirV0Kinds {

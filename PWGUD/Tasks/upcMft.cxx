@@ -57,7 +57,7 @@ struct BcTracks {
   float timeFT0A = -999;
   float ZposFT0 = -999; // Z position calculated from timeA and timeC in cm
   int nChannelsFT0C = 0;
-  std::vector<o2::track::TrackParCovFwd> trackParams = {};
+  std::vector<o2::track::TrackParCovFwd> trackParams;
 };
 
 //-----------------------------------------------------------------------------------------

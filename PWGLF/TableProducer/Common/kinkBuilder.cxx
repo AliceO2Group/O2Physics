@@ -215,7 +215,7 @@ struct kinkBuilder {
 
   // mother and daughter tracks' properties (absolute charge and mass)
   int charge = 1;
-  std::vector<int> mothMatchPdgCodes{};
+  std::vector<int> mothMatchPdgCodes;
   float mothMass = o2::constants::physics::MassSigmaMinus;
   float chargedDauMass = o2::constants::physics::MassPiMinus;
   float neutDauMass = o2::constants::physics::MassNeutron;

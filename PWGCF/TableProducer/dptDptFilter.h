@@ -817,7 +817,7 @@ struct DptDptTrackSelection {
   float maxDCAxy = 1e6;
   float maxDCAz = 1e6;
   TrackSelection* stdTrackSelection = nullptr;
-  std::function<float(float)> maxDcazPtDep = {};
+  std::function<float(float)> maxDcazPtDep;
   TH1* passedHistogram = nullptr;
   bool dca2Dcut = false;
   bool requirePvContributor = false;

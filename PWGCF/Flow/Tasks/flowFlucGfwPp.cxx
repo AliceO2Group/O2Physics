@@ -975,9 +975,9 @@ struct FlowFlucGfwPp {
     int nTrkTPCNeg = 0;
     int nTrkTPCAll = 0;
 
-    std::vector<int> trkTPCPosLabel{};
-    std::vector<int> trkTPCNegLabel{};
-    std::vector<int> trkTPCAllLabel{};
+    std::vector<int> trkTPCPosLabel;
+    std::vector<int> trkTPCNegLabel;
+    std::vector<int> trkTPCAllLabel;
   };
 
   template <typename TrackType>

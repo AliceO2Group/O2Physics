@@ -249,8 +249,8 @@ class FemtoUniverseSHContainer
   std::array<std::shared_ptr<TH1>, 10> fdensreal{};
   std::array<std::shared_ptr<TH1>, 10> fdensimag{};
 
-  std::shared_ptr<TH3> fcovnum{};
-  std::shared_ptr<TH3> fcovden{};
+  std::shared_ptr<TH3> fcovnum;
+  std::shared_ptr<TH3> fcovden;
 
   TH1D* fbinctn;
   TH1D* fbinctd;

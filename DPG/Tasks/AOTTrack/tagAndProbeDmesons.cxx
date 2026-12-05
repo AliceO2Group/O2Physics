@@ -335,10 +335,10 @@ struct TagTwoProngDisplacedVertices {
 
   std::array<LabeledArray<double>, aod::tagandprobe::TagChannels::NTagChannels> topologicalCuts{};
   std::array<std::vector<double>, aod::tagandprobe::TagChannels::NTagChannels> ptBinsForTopologicalCuts{};
-  std::vector<std::shared_ptr<TH2>> hBkgMlScore{};
-  std::vector<std::shared_ptr<TH2>> hPromptMlScore{};
-  std::vector<std::shared_ptr<TH2>> hNonPromptMlScore{};
-  std::vector<std::shared_ptr<TH2>> hDataMlScore{};
+  std::vector<std::shared_ptr<TH2>> hBkgMlScore;
+  std::vector<std::shared_ptr<TH2>> hPromptMlScore;
+  std::vector<std::shared_ptr<TH2>> hNonPromptMlScore;
+  std::vector<std::shared_ptr<TH2>> hDataMlScore;
 
   HistogramRegistry registry{"registry"};
 

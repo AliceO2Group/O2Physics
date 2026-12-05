@@ -73,7 +73,7 @@ struct JetBackgroundAnalysisTask {
 
   std::vector<int> eventSelectionBits;
   int trackSelection = -1;
-  TRandom3 randomNumber{};
+  TRandom3 randomNumber;
 
   o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase;
 

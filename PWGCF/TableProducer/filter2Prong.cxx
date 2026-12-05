@@ -185,8 +185,8 @@ struct Filter2Prong {
 
   Produces<aod::CF2ProngMcParts> output2ProngMcParts;
 
-  std::vector<float> mlvecd{};
-  std::vector<float> mlvecdbar{};
+  std::vector<float> mlvecd;
+  std::vector<float> mlvecdbar;
 
   using HFCandidates = soa::Join<aod::HfCand2Prong, aod::HfSelD0>;
   using HFCandidatesML = soa::Join<aod::HfCand2Prong, aod::HfSelD0, aod::HfMlD0>;

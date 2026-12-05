@@ -303,15 +303,15 @@ class DimuonCut : public TNamed
   float mMinChi2MFT{0.f}, mMaxChi2MFT{1e10f};                       // max chi2 per MFT cluster
   float mMinMatchingChi2MCHMFT{0.f}, mMaxMatchingChi2MCHMFT{1e10f}; // max matching chi2 between MCH-MFT
   float mMinMatchingChi2MCHMID{0.f}, mMaxMatchingChi2MCHMID{1e10f}; // max matching chi2 between MCH-MID
-  std::function<float(float)> mMaxPDCARabsDep{};                    // max pdca in xy plane as function of Rabs
-  std::function<float(float)> mMaxMatchingChi2MCHMFTPtDep{};        // max matching chi2 between MCH-MFT as function of pt
+  std::function<float(float)> mMaxPDCARabsDep;                      // max pdca in xy plane as function of Rabs
+  std::function<float(float)> mMaxMatchingChi2MCHMFTPtDep;          // max matching chi2 between MCH-MFT as function of pt
 
   float mMinRabs{17.6}, mMaxRabs{89.5};
   float mMinDcaXY{0.0f}, mMaxDcaXY{1e10f};
   float mMaxReldPtwrtMCHMID{1e10f}, mMaxdEtawrtMCHMID{1e10f}, mMaxdPhiwrtMCHMID{1e10f};
   float mMaxDiffMatchingChi2MCHMFT{-1.f};
   bool mApplyMFTHitMap{false};
-  std::vector<int> mRequiredMFTDisks{};
+  std::vector<int> mRequiredMFTDisks;
 
   ClassDef(DimuonCut, 1);
 };

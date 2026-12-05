@@ -1507,8 +1507,8 @@ struct HfTrackIndexSkimCreator {
   std::array<std::vector<double>, kN2ProngDecays> binsPt2Prong{};
   std::array<LabeledArray<double>, kN3ProngDecays> cut3Prong{};
   std::array<std::vector<double>, kN3ProngDecays> binsPt3Prong{};
-  LabeledArray<double> cutsDstar{};
-  std::vector<double> binsPtDstar{};
+  LabeledArray<double> cutsDstar;
+  std::vector<double> binsPtDstar;
 
   // ML response
   o2::analysis::MlResponse<float> hfMlResponse2Prongs;                               // only D0

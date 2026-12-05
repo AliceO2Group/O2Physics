@@ -78,7 +78,7 @@ struct mchAlignRecordTask {
   TGeoManager* geo;
 
   mch::TrackFitter trackFitter;
-  mch::Aligner mAlign{};
+  mch::Aligner mAlign;
   double mImproveCutChi2{};
   Double_t weightRecord{1.0};
 
