@@ -4175,14 +4175,6 @@ AnalysisCompositeCut* o2::aod::dqcuts::getCompositeCut(const char* cutName)
     return cut;
   }
 
-  if (nameStr == "alice3DielectronPIDTOFOnly") {
-    cut->addCut(getAnalysisCut("alice3JpsiKine"));
-    cut->addCut(getAnalysisCut("alice3TrackQuality"));
-    cut->addCut(getAnalysisCut("alice3iTOFPIDEl"));
-    cut->addCut(getAnalysisCut("alice3oTOFPIDEl"));
-    return cut;
-  }
-
   if (nameStr == "alice3DielectronPIDTOFAcceptance") {
     cut->addCut(getAnalysisCut("alice3JpsiKineTOFAcceptance"));
     cut->addCut(getAnalysisCut("alice3TrackQuality"));
@@ -4359,6 +4351,21 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     cut->addCut(VarManager::kIsNoSameBunch, 0.5, 1.5);
     cut->addCut(VarManager::kIsGoodZvtxFT0vsPV, 0.5, 1.5);
     cut->addCut(VarManager::kNoCollInTimeRangeStandard, 0.5, 1.5);
+    return cut;
+  }
+
+  if (nameStr == "eventStandardSel8NoSameBunch") {
+    cut->addCut(VarManager::kVtxZ, -10.0, 10.0);
+    cut->addCut(VarManager::kIsSel8, 0.5, 1.5);
+    cut->addCut(VarManager::kIsNoSameBunch, 0.5, 1.5);
+    return cut;
+  }
+
+  if (nameStr == "eventStandardSel8Multiplicity") {
+    cut->addCut(VarManager::kVtxZ, -10.0, 10.0);
+    cut->addCut(VarManager::kIsSel8, 0.5, 1.5);
+    cut->addCut(VarManager::kIsNoSameBunch, 0.5, 1.5);
+    cut->addCut(VarManager::kMultCorrelationSigma, -1.e10, 5.0);
     return cut;
   }
 
