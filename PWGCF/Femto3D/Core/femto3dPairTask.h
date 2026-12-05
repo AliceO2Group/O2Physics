@@ -196,10 +196,10 @@ class FemtoPair
   void SetIdentical(const bool& isidentical) { _isidentical = isidentical; }
   void SetMagField1(const float& magfield1) { _magfield1 = magfield1; }
   void SetMagField2(const float& magfield2) { _magfield2 = magfield2; }
-  void SetPDG1(const int& PDG1) { _PDG1 = PDG1; }
-  void SetPDG2(const int& PDG2) { _PDG2 = PDG2; }
-  int GetPDG1() { return _PDG1; }
-  int GetPDG2() { return _PDG2; }
+  void SetPDG1(const int& pdg1) { _pdg1 = pdg1; }
+  void SetPDG2(const int& pdg2) { _pdg2 = pdg2; }
+  int GetPDG1() { return _pdg1; }
+  int GetPDG2() { return _pdg2; }
   void ResetPair();
   void ResetAll();
 
@@ -241,7 +241,7 @@ class FemtoPair
   TrackType _first = NULL;
   TrackType _second = NULL;
   float _magfield1 = 0.0, _magfield2 = 0.0;
-  int _PDG1 = 0, _PDG2 = 0;
+  int _pdg1 = 0, _pdg2 = 0;
   bool _isidentical = true;
   std::array<float, 9> TPCradii = {0.85, 1.05, 1.25, 1.45, 1.65, 1.85, 2.05, 2.25, 2.45};
 };
@@ -260,8 +260,8 @@ void FemtoPair<TrackType>::ResetAll()
   _second = NULL;
   _magfield1 = 0.0;
   _magfield2 = 0.0;
-  _PDG1 = 0;
-  _PDG2 = 0;
+  _pdg1 = 0;
+  _pdg2 = 0;
   _isidentical = true;
 }
 
@@ -342,13 +342,13 @@ float FemtoPair<TrackType>::GetKstar() const
     return -1000;
   if (_magfield1 * _magfield2 == 0)
     return -1000;
-  if (_PDG1 * _PDG2 == 0)
+  if (_pdg1 * _pdg2 == 0)
     return -1000;
 
   TLorentzVector first4momentum;
-  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_PDG1));
+  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_pdg1));
   TLorentzVector second4momentum;
-  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_PDG2));
+  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_pdg2));
 
   return GetKstarFrom4vectors(first4momentum, second4momentum, _isidentical);
 }
@@ -360,13 +360,13 @@ TVector3 FemtoPair<TrackType>::GetQLCMS() const
     return TVector3(-1000, -1000, -1000);
   if (_magfield1 * _magfield2 == 0)
     return TVector3(-1000, -1000, -1000);
-  if (_PDG1 * _PDG2 == 0)
+  if (_pdg1 * _pdg2 == 0)
     return TVector3(-1000, -1000, -1000);
 
   TLorentzVector first4momentum;
-  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_PDG1));
+  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_pdg1));
   TLorentzVector second4momentum;
-  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_PDG2));
+  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_pdg2));
 
   return GetQLCMSFrom4vectors(first4momentum, second4momentum);
 }
@@ -378,7 +378,7 @@ float FemtoPair<TrackType>::GetKt() const
     return -1000;
   if (_magfield1 * _magfield2 == 0)
     return -1000;
-  if (_PDG1 * _PDG2 == 0)
+  if (_pdg1 * _pdg2 == 0)
     return -1000;
   const float px = _first->px() + _second->px();
   const float py = _first->py() + _second->py();
@@ -392,13 +392,13 @@ float FemtoPair<TrackType>::GetMt() const
     return -1000;
   if (_magfield1 * _magfield2 == 0)
     return -1000;
-  if (_PDG1 * _PDG2 == 0)
+  if (_pdg1 * _pdg2 == 0)
     return -1000;
 
   TLorentzVector first4momentum;
-  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_PDG1));
+  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_pdg1));
   TLorentzVector second4momentum;
-  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_PDG2));
+  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_pdg2));
 
   TLorentzVector fourmomentasum = first4momentum + second4momentum;
 
@@ -412,7 +412,7 @@ float FemtoPair<TrackType>::GetGammaOut() const
     return -1000;
   if (_magfield1 * _magfield2 == 0)
     return -1000;
-  if (_PDG1 * _PDG2 == 0)
+  if (_pdg1 * _pdg2 == 0)
     return -1000;
 
   // double Qinv = 2.0 * GetKstar();
@@ -421,9 +421,9 @@ float FemtoPair<TrackType>::GetGammaOut() const
   // return std::fabs(QLCMS.X() / Qout_PRF);
 
   TLorentzVector first4momentum;
-  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_PDG1));
+  first4momentum.SetPtEtaPhiM(_first->pt(), _first->eta(), _first->phi(), particle_mass(_pdg1));
   TLorentzVector second4momentum;
-  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_PDG2));
+  second4momentum.SetPtEtaPhiM(_second->pt(), _second->eta(), _second->phi(), particle_mass(_pdg2));
 
   TLorentzVector fourmomentasum = first4momentum + second4momentum;
 
