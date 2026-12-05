@@ -650,7 +650,7 @@ struct LongRangeDihadronCor {
   template <typename TCollision>
   float getCentrality(TCollision const& collision)
   {
-    float cent;
+    float cent = NAN;
     switch (cfgGeneral.cfgCentEstimator) {
       case kCentFT0C:
         cent = collision.centFT0C();
@@ -839,7 +839,7 @@ struct LongRangeDihadronCor {
     requires is_const_str<TName>::value
   void fillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = cfgCumulantConfig.fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -855,7 +855,7 @@ struct LongRangeDihadronCor {
   template <DataType dt>
   void fillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = cfgCumulantConfig.fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (!corrconf.pTDif) {
       if (dnx == 0)

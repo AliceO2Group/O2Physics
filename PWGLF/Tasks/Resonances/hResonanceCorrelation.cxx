@@ -1202,7 +1202,7 @@ struct HResonanceCorrelation {
   }
   void fillCorrelationHistogram(std::shared_ptr<THn> const& hist, double binFillThn[], float etaWeight, float efficiency, float totalEffUncert, float purity, float totalPurityUncert)
   {
-    float previousContent, previousError2, currentContent, currentError2;
+    float previousContent = NAN, previousError2 = NAN, currentContent = NAN, currentError2 = NAN;
     int bin = hist->GetBin(binFillThn);
     previousContent = hist->GetBinContent(bin);
     previousError2 = hist->GetBinError2(bin);

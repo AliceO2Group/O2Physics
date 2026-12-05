@@ -893,7 +893,7 @@ inline std::bitset<32> getTriggerSelection(std::string_view const& triggstr)
     std::string_view token;
 
     size_t posStart = 0;
-    size_t posEnd;
+    size_t posEnd = 0;
     while ((posEnd = s.find("+", posStart)) != std::string_view::npos) {
       token = s.substr(posStart, posEnd - posStart);
       posStart = posEnd + 1;

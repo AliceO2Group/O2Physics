@@ -35,6 +35,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -778,7 +779,7 @@ void orderForIPJetTracks(T const& jet, U const& /*tracks*/, float trackDcaXYMax,
     if (!trackAcceptanceWithDca(track, trackDcaXYMax, trackDcaZMax))
       continue;
     auto geoSign = getGeoSign(jet, track);
-    float varSignImpSig;
+    float varSignImpSig = NAN;
     if (!useIPxyz) {
       varSignImpSig = geoSign * std::abs(track.dcaXY()) / track.sigmadcaXY();
     } else {

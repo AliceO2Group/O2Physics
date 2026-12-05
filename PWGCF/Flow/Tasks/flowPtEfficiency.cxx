@@ -275,7 +275,7 @@ struct FlowPtEfficiency {
     requires is_const_str<TName>::value
   void fillProfile(GFW* fGFW, const GFW::CorrConfig& corrconf, const TName& tarName, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -290,7 +290,7 @@ struct FlowPtEfficiency {
 
   void fillFC(GFW* fGFW, bool isMCTruth, const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;

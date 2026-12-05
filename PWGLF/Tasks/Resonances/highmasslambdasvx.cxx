@@ -633,10 +633,10 @@ struct highmasslambdasvx {
         if (firstprimarytrack == 0) {
           histos.fill(HIST("hV0decaylength"), v0decaylength);
         }
-        float v0x, v0y, v0z, v0px, v0py, v0pz;
+        float v0x = NAN, v0y = NAN, v0z = NAN, v0px = NAN, v0py = NAN, v0pz = NAN;
         // float v0PosPx, v0PosPy, v0PosPz, v0NegPx, v0NegPy, v0NegPz;
         // float dcaV0dau, dcaPosToPV, dcaNegToPV, v0cosPA;
-        float posTrackX, negTrackX;
+        float posTrackX = NAN, negTrackX = NAN;
         o2::track::TrackParCov trackParCovV0DaughPos;
         o2::track::TrackParCov trackParCovV0DaughNeg;
 
@@ -715,7 +715,7 @@ struct highmasslambdasvx {
         trackParCovBach.propagateToDCA(primaryVertex, bz, &impactParameter1);
 
         // get uncertainty of the decay length
-        double phi, theta;
+        double phi = NAN, theta = NAN;
         getPointDirection(std::array{collision.posX(), collision.posY(), collision.posZ()}, secondaryVertex, phi, theta);
         // auto errorDecayLength = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixPCA, phi, theta));
         // auto errorDecayLengthXY = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, 0.) + getRotatedCovMatrixXX(covMatrixPCA, phi, 0.));

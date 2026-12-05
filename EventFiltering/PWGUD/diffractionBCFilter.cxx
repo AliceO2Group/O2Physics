@@ -83,7 +83,7 @@ struct tracksWGTInBCs {
 
     // container to sort tracks with good timing according to their matching/closest BC
     std::map<uint64_t, std::vector<int32_t>> tracksInBCList{};
-    uint64_t closestBC;
+    uint64_t closestBC = 0;
 
     // loop over all tracks and fill tracksInBCList
     LOGF(debug, "Number of barrel tracks: %d", tracks.size());
@@ -136,7 +136,7 @@ struct tracksWGTInBCs {
 
     // fill tracksWGTInBCs
     int indBCToStart = 0;
-    int indBCToSave;
+    int indBCToSave = 0;
     for (auto const& tracksInBC : tracksInBCList) {
       indBCToSave = -1;
       if (tracksInBC.second.size() > 0) {
@@ -220,7 +220,7 @@ struct tracksWGTInBCs {
 
     // fill fwdTracksWGTInBCs
     int indBCToStart = 0;
-    int indBCToSave;
+    int indBCToSave = 0;
     for (auto const& fwdTracksWGTInBC : fwdTracksWGTInBCList) {
       indBCToSave = -1;
       if (fwdTracksWGTInBC.second.size() > 0) {
@@ -320,7 +320,7 @@ struct DGBCFilterRun3 {
     auto lastftibc = ftibcs.iteratorAt(ftibcs.size() - 1);
 
     // loop over bcs
-    int isDGBC;
+    int isDGBC = 0;
     for (const auto& bc : bcs) {
       auto bcnum = bc.globalBC();
       auto ccs = false;

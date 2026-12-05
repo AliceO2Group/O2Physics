@@ -439,7 +439,7 @@ struct straCents {
 
       // Run 2 V0M
       if (Run2V0MInfo.mCalibrationStored) {
-        float v0m;
+        float v0m = NAN;
         if (Run2V0MInfo.mMCScale != nullptr) {
           v0m = scaleMC(collision.multFV0A() + collision.multFV0C(), Run2V0MInfo.mMCScalePars);
           LOGF(debug, "Unscaled v0m: %f, scaled v0m: %f", collision.multFV0A() + collision.multFV0C(), v0m);

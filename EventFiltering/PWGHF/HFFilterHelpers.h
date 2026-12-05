@@ -995,7 +995,7 @@ template <typename T1, typename T2, typename H2>
 inline bool HfFilterHelper::isSelectedTrack4Corr(const T1& track, const T2& trackPar, const int& activateQA, H2 hTPCPID, H2 hTOFPID, const int& trackSpecies)
 {
   float pt = trackPar.getPt();
-  float ptMin, ptMax, ptThresholdPidStrategy;
+  float ptMin = NAN, ptMax = NAN, ptThresholdPidStrategy = NAN;
   std::array<float, 4> nSigmaCuts;
   bool forceTof = false; // flag to force TOF PID
 

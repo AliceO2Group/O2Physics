@@ -287,7 +287,7 @@ struct FlowRunbyRun {
   template <char... chars>
   void fillProfile(const GFW::CorrConfig& corrconf, const std::shared_ptr<TProfile>& profile, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -302,7 +302,7 @@ struct FlowRunbyRun {
 
   void fillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;

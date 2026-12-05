@@ -1858,8 +1858,8 @@ struct lambdapolsp {
           accprofileAL = ccdb->getForTimeStamp<TProfile2D>(ConfAccPathAL.value, bc.timestamp());
         }
         double acvalue = 1.0;
-        int binxwgt;
-        double wgtvalue;
+        int binxwgt = 0;
+        double wgtvalue = NAN;
         if (useyldwgt) {
           binxwgt = hwgtAL->GetXaxis()->FindBin(v0.pt());
           wgtvalue = hwgtAL->GetBinContent(binxwgt);
@@ -2229,11 +2229,11 @@ struct lambdapolsp {
         fillHistograms(tagc, 0, K0s, Pion, psiZDCC, psiZDCA, psiZDC, centrality, v0.mK0Short(), v0.pt(), v0.eta(), acvalue, 1.0, resowgt, &K0sSystIDs, 1);
       }
 
-      int binxwgt;
-      double wgtvalue;
-      int binxwgtAL;
-      double effwgtvalueAL;
-      double effwgtvalueL;
+      int binxwgt = 0;
+      double wgtvalue = NAN;
+      int binxwgtAL = 0;
+      double effwgtvalueAL = NAN;
+      double effwgtvalueL = NAN;
 
       if (useyldwgt) {
         binxwgt = hwgtAL->GetXaxis()->FindBin(v0.pt());

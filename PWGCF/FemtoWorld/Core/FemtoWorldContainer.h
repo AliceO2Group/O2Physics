@@ -27,6 +27,7 @@
 #include <TDatabasePDG.h>
 #include <TLorentzVector.h>
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -123,7 +124,7 @@ class FemtoWorldContainer
   template <typename T>
   void setPair(T const& part1, T const& part2, const int mult)
   {
-    float femtoObs;
+    float femtoObs = NAN;
     if constexpr (mFemtoObs == femtoWorldContainer::Observable::kstar) {
       femtoObs = FemtoWorldMath::getkstar(part1, mMassOne, part2, mMassTwo);
     }

@@ -389,12 +389,12 @@ struct OnTheFlyMidPid {
       if (fractionInactive <= 0.f) {
         return true;
       }
-      float x, y, z;
+      float x = NAN, y = NAN, z = NAN;
       if (!track.getXatLabR(layerRadius, x, magField)) {
         LOG(debug) << "Could not propagate track to TOF layer at radius " << layerRadius << " cm";
         return false;
       }
-      bool b;
+      bool b = false;
       ROOT::Math::PositionVector3D hit = track.getXYZGloAt(x, magField, b);
       if (!b) {
         LOG(debug) << "Could not get hit position at radius " << layerRadius << " cm";

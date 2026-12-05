@@ -30,6 +30,7 @@
 
 #include <fmt/format.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -421,7 +422,7 @@ class FemtoDreamParticleHisto
   template <o2::aod::femtodreamMCparticle::MCType mc, typename Tpart>
   void fillQA_debug(Tpart const& part, aod::femtodreamparticle::MomentumType MomentumType, const int mult, const float cent, bool correlatedPlots)
   {
-    float momentum;
+    float momentum = NAN;
     switch (MomentumType) {
       case aod::femtodreamparticle::kPt:
         momentum = part.pt();

@@ -3042,8 +3042,8 @@ struct muonQa {
       double mass = GetMuMuInvariantMass(fgValuesMuonPV1, fgValuesMuonPV2);
       double pT = GetMuMuPt(fgValuesMuonPV1, fgValuesMuonPV2);
       double yPair = GetMuMuRap(fgValuesMuonPV1, fgValuesMuonPV2);
-      double dcaXPair;
-      double dcaYPair;
+      double dcaXPair = NAN;
+      double dcaYPair = NAN;
       if (configRealign.fDoRealign) {
         dcaXPair = muonPos.dcaX - muonNeg.dcaX;
         dcaYPair = muonPos.dcaY - muonNeg.dcaY;

@@ -919,7 +919,7 @@ struct FillPIDcolums {
                                         aod::pidits::ITSNSigmaPi,
                                         aod::pidits::ITSNSigmaKa,
                                         aod::pidits::ITSNSigmaPr>(tracks);
-    int8_t pidFlag;
+    int8_t pidFlag = 0;
     for (const auto& track : tracksWithITSPid) {
       // Fill the original plots first
       if (!cfgQuietMode) {

@@ -55,6 +55,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -108,7 +109,7 @@ bool testLambda(float pt, float l1, float l2, float cutThreshold, bool useNegati
   float term2 = 0.5f * (l2 - l2Mean) * (l2 - l2Mean) / (l2Sigma * l2Sigma);
   float crossTerm = 0.5f * c * (l1 - l1Mean) * (l2 - l2Mean) / (l1Sigma * l2Sigma);
 
-  float rSquared;
+  float rSquared = NAN;
   if (useNegativeCrossTerm) {
     rSquared = term1 + term2 - crossTerm;
   } else {
@@ -409,7 +410,7 @@ struct PhosElId {
       mHistManager.fill(HIST("tracks/hTrackVY"), track.y());
       mHistManager.fill(HIST("tracks/hTrackVZ"), track.z());
 
-      int16_t module;
+      int16_t module = 0;
       float trackX = 999., trackZ = 999.;
 
       auto trackPar = getTrackPar(track);
@@ -746,7 +747,7 @@ struct PhosElId {
       mHistManager.fill(HIST("tracks/hTrackVY"), track.y());
       mHistManager.fill(HIST("tracks/hTrackVZ"), track.z());
 
-      int16_t module;
+      int16_t module = 0;
       float trackX = 999., trackZ = 999.;
 
       auto trackPar = getTrackPar(track);

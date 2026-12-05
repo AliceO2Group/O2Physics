@@ -1156,7 +1156,7 @@ struct NucleitpcPbPb {
     double dcaZp1 = cfgDCAcorrection->get(1U, "p1");
     double dcaZp2 = cfgDCAcorrection->get(1U, "p2");
 
-    bool insideDCAxy;
+    bool insideDCAxy = false;
     if (cfgUseDCAxyCorrection) {
       double sigma = cfgTrackPIDsettings->get(i, "maxDcaXY") * (dcaXYp0 * std::exp(dcaXYp1 * pt) + dcaXYp2);
       insideDCAxy = std::abs(track.dcaXY()) <= sigma;
@@ -1164,7 +1164,7 @@ struct NucleitpcPbPb {
       insideDCAxy = std::abs(track.dcaXY()) <= cfgTrackPIDsettings->get(i, "maxDcaXY");
     }
 
-    bool insideDCAz;
+    bool insideDCAz = false;
     if (cfgUseDCAzCorrection) {
       double sigma = cfgTrackPIDsettings->get(i, "maxDcaZ") * (dcaZp0 * std::exp(-dcaZp1 * pt) + dcaZp2);
       insideDCAz = std::abs(track.dcaZ()) <= sigma;
@@ -1243,7 +1243,7 @@ struct NucleitpcPbPb {
   template <typename McPart>
   int classifyDecayType(McPart const& mcPart)
   {
-    int decayType;
+    int decayType = 0;
     if (mcPart.isPhysicalPrimary()) {
       decayType = DecayTypePrimary;
       if (mcPart.has_mothers()) {

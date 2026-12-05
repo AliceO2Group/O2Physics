@@ -344,7 +344,7 @@ struct FemtoCorrelationsMC {
     if (_particlePDG_1 == 0 || _particlePDG_2 == 0)
       LOGF(fatal, "One of passed PDG is 0!!!");
 
-    int trackPDG, trackOrigin;
+    int trackPDG = 0, trackOrigin = 0;
 
     for (const auto& track : tracks) {
       if (std::fabs(track.template singleCollSel_as<soa::Filtered<FilteredCollisions>>().posZ()) > _vertexZ)

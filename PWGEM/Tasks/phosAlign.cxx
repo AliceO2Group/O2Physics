@@ -194,7 +194,7 @@ struct phosAlign {
         continue;
       }
 
-      int16_t module;
+      int16_t module = 0;
       float trackX = 999., trackZ = 999.;
 
       auto trackPar = getTrackPar(track);

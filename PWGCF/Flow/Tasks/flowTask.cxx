@@ -841,7 +841,7 @@ struct FlowTask {
     requires is_const_str<TName>::value
   void fillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -859,7 +859,7 @@ struct FlowTask {
   void fillpTvnProfile(const GFW::CorrConfig& corrconf, const double& sum_pt, const double& WeffEvent, const TName& vnWeff, const TName2& vnpT, const double& cent)
   {
     double meanPt = sum_pt / WeffEvent;
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -876,7 +876,7 @@ struct FlowTask {
 
   void fillNptV2Profile(const GFW::CorrConfig& corrconf, const std::vector<float>& npt, const double& cent, const int& isample)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -896,7 +896,7 @@ struct FlowTask {
   template <DataType dt>
   void fillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (!corrconf.pTDif) {
       if (dnx == 0)
@@ -1230,7 +1230,7 @@ struct FlowTask {
   template <typename TCollision>
   float getCentrality(TCollision const& collision)
   {
-    float cent;
+    float cent = NAN;
     switch (cfgCentEstimator) {
       case kCentFT0C:
         cent = collision.centFT0C();

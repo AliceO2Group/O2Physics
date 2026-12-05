@@ -296,7 +296,7 @@ struct DQEventQvector {
   void FillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm, bool /*fillflag*/)
   {
     // Calculate the correlations from the GFW
-    double dnx, dny, valx;
+    double dnx = NAN, dny = NAN, valx = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     dny = fGFW->Calculate(corrconf, 0, kTRUE).imag();
     if (dnx == 0) {
@@ -413,7 +413,7 @@ struct DQEventQvector {
     // if (fConfigAcceptance.value.empty() == false) { cfg.mAcceptance = ccdb->getForTimeStamp<GFWWeights>(fConfigAcceptance.value, bc.timestamp());}
 
     fGFW->Clear();
-    float centrality;
+    float centrality = NAN;
     // auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
     auto bc = collision.template bc_as<MyBcs>();
     // Load weights from CCDB

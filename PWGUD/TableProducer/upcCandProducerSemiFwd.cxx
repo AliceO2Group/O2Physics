@@ -409,10 +409,10 @@ struct UpcCandProducerSemiFwd {
   {
     constexpr float NoMchMftMatch = -1.f;
     const auto& track = fwdTracks.iteratorAt(trackId);
-    float px;
-    float py;
-    float pz;
-    int sign;
+    float px = NAN;
+    float py = NAN;
+    float pz = NAN;
+    int sign = 0;
     if (fUpcCuts.getUseFwdCuts()) {
       auto pft = propagateToZero(track);
       bool pass = fwdCut(pft, track);

@@ -35,6 +35,7 @@
 #include <TMath.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -380,7 +381,7 @@ class TofPidNewCollision
   float CalculateTOFNSigma(o2::track::PID::ID pidId, const ParamType& parameters, TTrack const& track, double tofsignal, double evTime, double evTimeErr)
   {
 
-    float expSigma, tofNsigma = -999;
+    float expSigma = NAN, tofNsigma = -999;
 
     switch (pidId) {
       case 0:

@@ -41,6 +41,7 @@
 #include <TVector3.h>
 
 #include <climits>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
@@ -353,7 +354,7 @@ struct phosCalibration {
         }
 
         int mod = clu.module();
-        float x, z;
+        float x = NAN, z = NAN;
         clu.getLocalPosition(x, z);
 
         // find most energetic cluElement

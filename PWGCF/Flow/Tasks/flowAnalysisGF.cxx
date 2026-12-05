@@ -703,7 +703,7 @@ struct flowAnalysisGF {
   inline void RunProcess(const CollisionObject& collision, const TracksObject& tracks)
   {
 
-    float centrality;
+    float centrality = NAN;
 
     if constexpr (framework::has_type_v<aod::cent::CentRun2V0M, typename CollisionObject::all_columns>) {
       if (!collision.sel7())

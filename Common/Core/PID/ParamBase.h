@@ -174,7 +174,7 @@ class PidParameters : public TNamed
       LOG(fatal) << "Did not find parameters " << ParamName << " in file " << FileName;
     }
     LOG(info) << "Loading parameters " << ParamName << " from TFile " << FileName;
-    PidParameters<nPar>* p;
+    PidParameters<nPar>* p = nullptr;
     f.GetObject(ParamName, p);
     if (!p) {
       LOG(fatal) << "Could not get parameters " << ParamName << " from file";

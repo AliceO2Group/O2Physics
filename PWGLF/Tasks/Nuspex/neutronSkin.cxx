@@ -42,6 +42,7 @@
 #include <TPDGCode.h>
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -537,7 +538,7 @@ struct NeutronSkinTask {
 
   void processData(CollisionCandidates::iterator const& collision, soa::Filtered<TrackCandidates> const& tracks)
   {
-    float centrality;
+    float centrality = NAN;
     if (!selectEvent(collision, centrality)) {
       return;
     }
@@ -554,7 +555,7 @@ struct NeutronSkinTask {
 
   void processDataPID(CollisionCandidates::iterator const& collision, soa::Filtered<TrackCandidatesPID> const& tracks)
   {
-    float centrality;
+    float centrality = NAN;
     if (!selectEvent(collision, centrality)) {
       return;
     }
@@ -574,7 +575,7 @@ struct NeutronSkinTask {
 
   void processDataRun2(CollisionRun2Candidates::iterator const& collision, soa::Filtered<TrackCandidates> const& tracks, BCsWithRun2Info const&)
   {
-    float centrality;
+    float centrality = NAN;
     if (!selectEventRun2(collision, centrality)) {
       return;
     }

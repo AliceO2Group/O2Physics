@@ -296,7 +296,7 @@ void DGAnaparHolder::makeUniquePermutations()
   std::vector<int> perminfo(mNCombine);
   std::string hashstr;
 
-  int cnt;
+  int cnt = 0;
   for (auto perm : perms) {
     cnt = -1;
     for (auto ind : perm) {

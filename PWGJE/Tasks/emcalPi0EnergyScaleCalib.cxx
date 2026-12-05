@@ -365,7 +365,7 @@ struct Pi0EnergyScaleCalibTask {
     mHistManager.fill(HIST("clusterE"), cluster.energy());
     mHistManager.fill(HIST("clusterTime"), cluster.time());
     mHistManager.fill(HIST("clusterEtaPhi"), cluster.eta(), cluster.phi(), 0.);
-    int row, col, supermodulecategory = 0; // Initialize row and column, which are set in GetAcceptanceCategory and then used to fill the eta phi map
+    int row = 0, col = 0, supermodulecategory = 0; // Initialize row and column, which are set in GetAcceptanceCategory and then used to fill the eta phi map
     mHistManager.fill(HIST("clusterEtaPhi"), cluster.eta(), cluster.phi(), GetAcceptanceCategory(cellid, row, col, supermodulecategory));
     mHistManager.fill(HIST("clusterEtaPhiVsRow"), cluster.eta(), cluster.phi(), row);
     mHistManager.fill(HIST("clusterEtaPhiVsCol"), cluster.eta(), cluster.phi(), col);
@@ -402,7 +402,7 @@ struct Pi0EnergyScaleCalibTask {
       return true;
     }
 
-    int row, col, supermodulecategory = 0;
+    int row = 0, col = 0, supermodulecategory = 0;
     GetAcceptanceCategory(cellid, row, col, supermodulecategory);
     switch (mAcceptanceRestrictionType) {
       case 0:

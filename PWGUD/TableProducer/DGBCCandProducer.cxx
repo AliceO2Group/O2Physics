@@ -153,7 +153,7 @@ struct tracksWGTInBCs {
 
     // fill tracksWGTInBCs
     int indBCToStart = 0;
-    int indBCToSave;
+    int indBCToSave = 0;
     for (auto const& tracksInBC : tracksInBCList) {
       LOGF(debug, "tracksInBC.first %d", tracksInBC.first);
       indBCToSave = -1;
@@ -237,7 +237,7 @@ struct tracksWGTInBCs {
 
     // fill fwdTracksWGTInBCs
     int indBCToStart = 0;
-    int indBCToSave;
+    int indBCToSave = 0;
     for (auto const& fwdTracksInBC : fwdTracksInBCList) {
       indBCToSave = -1;
       // find corresponding BC
@@ -419,7 +419,7 @@ struct DGBCCandProducer {
     // 3. candidate has no associated BC                          ->                  [-3., 3., -3.]
     int isDG = -1;
     float rtrwTOF = -1.;
-    int8_t nCharge;
+    int8_t nCharge = 0;
     if (tibc.has_bc()) {
       LOGF(debug, "[1.,2.] BC found");
 
@@ -553,8 +553,8 @@ struct DGBCCandProducer {
                    TCs const& tracks, FTCs const& fwdtracks, TIBCs const& tibcs, FTIBCs const& ftibcs,
                    aod::Zdcs const& /*zdcs*/, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
-    int isDG1, isDG2;
-    int ntr1, ntr2;
+    int isDG1 = 0, isDG2 = 0;
+    int ntr1 = 0, ntr2 = 0;
     // flag BCs
     //  0: all
     //  1: in BCs table

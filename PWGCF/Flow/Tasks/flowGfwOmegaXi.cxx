@@ -63,6 +63,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
@@ -771,7 +772,7 @@ struct FlowGfwOmegaXi {
     requires is_const_str<TName>::value
   void fillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -787,7 +788,7 @@ struct FlowGfwOmegaXi {
   // input shared_ptr<TProfile>
   void fillProfile(const GFW::CorrConfig& corrconf, const std::shared_ptr<TProfile>& TProfile, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;

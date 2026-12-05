@@ -34,6 +34,7 @@
 
 #include <TVector3.h>
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -151,7 +152,7 @@ struct femtoDreamDebugV0 {
 
         // Competing mass rejection
         if (ConfRejectCompetingMass) {
-          float invMassCompetingV0;
+          float invMassCompetingV0 = NAN;
           if (ConfIsLambda) {
             if (part.sign() < 0) {
               invMassCompetingV0 = FemtoDreamMath::calcInvMassV0(posChild, massPion, negChild, massProton);

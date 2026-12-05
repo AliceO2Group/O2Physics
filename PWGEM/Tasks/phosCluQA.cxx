@@ -614,8 +614,8 @@ struct phosCluQA {
             // calculate impact position on PHOS
             TVector3 vtx(mcParticles.iteratorAt(mcList[0]).vx(), mcParticles.iteratorAt(mcList[0]).vy(), mcParticles.iteratorAt(mcList[0]).vz());
             TVector3 p(mcParticles.iteratorAt(mcList[0]).px(), mcParticles.iteratorAt(mcList[0]).py(), mcParticles.iteratorAt(mcList[0]).pz());
-            int16_t mod;
-            float x, z;
+            int16_t mod = 0;
+            float x = NAN, z = NAN;
             if (geomPHOS->impactOnPHOS(vtx, p, mod, z, x)) { // photon should hit PHOS
               if (mod == clu.mod()) {
                 mHistManager.fill(HIST("cluDxe"), clu.e(), clu.x() - x);

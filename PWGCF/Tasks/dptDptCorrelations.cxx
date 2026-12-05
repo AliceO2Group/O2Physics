@@ -584,8 +584,8 @@ struct DptDptCorrelations {
     void processCollision(TrackOneListObject const& Tracks1, TrackTwoListObject const& Tracks2, float zvtx, float centmult, int bfield)
     {
       using namespace correlationstask;
-      std::vector<float>* corrs1;
-      std::vector<float>* corrs2;
+      std::vector<float>* corrs1 = nullptr;
+      std::vector<float>* corrs2 = nullptr;
       corrs1 = getTrackCorrections(Tracks1, zvtx);
       if constexpr (mixed) {
         corrs2 = getTrackCorrections(Tracks2, zvtx);
@@ -600,8 +600,8 @@ struct DptDptCorrelations {
         }
       } else {
         /* process track magnitudes */
-        std::vector<float>* ptavgs1;
-        std::vector<float>* ptavgs2;
+        std::vector<float>* ptavgs1 = nullptr;
+        std::vector<float>* ptavgs2 = nullptr;
         ptavgs1 = getPtAvg(Tracks1);
         if constexpr (mixed) {
           ptavgs2 = getPtAvg(Tracks2);

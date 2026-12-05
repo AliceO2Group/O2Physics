@@ -39,6 +39,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <sstream>
 #include <string>
@@ -330,7 +331,7 @@ struct OccupancyTableProducer {
         return a[0] < b[0];
       });
 
-      double median;
+      double median = NAN;
       int two = 2;
       // Find the median
       if (n % two == 0) {
@@ -1628,7 +1629,7 @@ struct TrackMeanOccTableProducer {
   float getMeanOccupancy(int bcBegin, int bcEnd, const std::vector<float>& OccVector)
   {
     float sumOfBins = 0;
-    int binStart, binEnd;
+    int binStart = 0, binEnd = 0;
     if (bcBegin <= bcEnd) {
       binStart = bcBegin;
       binEnd = bcEnd;
@@ -1646,11 +1647,11 @@ struct TrackMeanOccTableProducer {
   float getWeightedMeanOccupancy(int bcBegin, int bcEnd, const std::vector<float>& OccVector)
   {
     float sumOfBins = 0;
-    int binStart, binEnd;
+    int binStart = 0, binEnd = 0;
     // Assuming linear dependence of R on bins
-    float m;      // slope of the equation
-    float c;      // some constant in linear
-    float x1, x2; //, y1 = 90., y2 = 245.;
+    float m = NAN;            // slope of the equation
+    float c = NAN;            // some constant in linear
+    float x1 = NAN, x2 = NAN; //, y1 = 90., y2 = 245.;
 
     if (bcBegin <= bcEnd) {
       binStart = bcBegin;
@@ -1808,18 +1809,18 @@ struct TrackMeanOccTableProducer {
       bool doAmbgUpdate = false;
 
       double rBegin = 90., rEnd = 245.;
-      double zBegin; // collision.posZ() + track.tgl()*rBegin;
-      double zEnd;   // collision.posZ() + track.tgl()*rEnd;
+      double zBegin = NAN; // collision.posZ() + track.tgl()*rBegin;
+      double zEnd = NAN;   // collision.posZ() + track.tgl()*rEnd;
       double vdrift = 2.64;
 
-      double dTbegin; // ((250.- TMath::Abs(zBegin))/vdrift)/0.025;//bin
-      double dTend;   // ((250.- TMath::Abs(zEnd))/vdrift)/0.025;  //bin
+      double dTbegin = NAN; // ((250.- TMath::Abs(zBegin))/vdrift)/0.025;//bin
+      double dTend = NAN;   // ((250.- TMath::Abs(zEnd))/vdrift)/0.025;  //bin
 
-      double bcBegin; // tGlobalBC + dTbegin;
-      double bcEnd;   // tGlobalBC + dTend  ;
+      double bcBegin = NAN; // tGlobalBC + dTbegin;
+      double bcEnd = NAN;   // tGlobalBC + dTend  ;
 
-      int binBCbegin;
-      int binBCend;
+      int binBCbegin = 0;
+      int binBCend = 0;
 
       float meanOccPrimUnfm80 = 0;
       float meanOccFV0AUnfm80 = 0;

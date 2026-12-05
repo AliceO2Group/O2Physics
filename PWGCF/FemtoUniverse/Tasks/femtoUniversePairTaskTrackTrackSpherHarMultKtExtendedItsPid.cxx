@@ -678,7 +678,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
           continue;
         }
 
-        double rand;
+        double rand = NAN;
         rand = randgen->Rndm();
 
         auto part1 = p1;
@@ -718,7 +718,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
         }
 
         std::vector<double> f3d;
-        double kv;
+        double kv = NAN;
         float outsideref = 0.0;
         switch (contType) {
           case PairType::PlusPlus: {
@@ -858,7 +858,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
         continue;
       }
 
-      double rand;
+      double rand = NAN;
       rand = randgen->Rndm();
       auto part1 = p1;
       auto part2 = p2;
@@ -892,7 +892,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
       }
 
       std::vector<double> f3d;
-      double kv;
+      double kv = NAN;
       float outsideref = 0.0;
 
       switch (contType) {

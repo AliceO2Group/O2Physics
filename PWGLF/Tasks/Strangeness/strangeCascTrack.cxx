@@ -270,7 +270,7 @@ struct StrangeCascTrack {
     bool passedAllSels = true;
     // cascade rapidity
     bool passedRapidity = true;
-    double y;
+    double y = NAN;
     if (particle == "Xi")
       y = std::abs(cascade.yXi());
     else

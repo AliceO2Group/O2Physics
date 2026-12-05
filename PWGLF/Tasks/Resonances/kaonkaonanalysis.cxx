@@ -272,7 +272,7 @@ struct kaonkaonAnalysisRun3 {
   template <typename T1, typename T2>
   bool selectionPair(const T1& candidate1, const T2& candidate2)
   {
-    double pt1, pt2, pz1, pz2, p1, p2, angle;
+    double pt1 = NAN, pt2 = NAN, pz1 = NAN, pz2 = NAN, p1 = NAN, p2 = NAN, angle = NAN;
     pt1 = candidate1.pt();
     pt2 = candidate2.pt();
     pz1 = candidate1.pz();
@@ -441,7 +441,7 @@ struct kaonkaonAnalysisRun3 {
     if (!eventselection(collision)) {
       return;
     }
-    float multiplicity;
+    float multiplicity = NAN;
     if (cfgMultFT0M == true)
       multiplicity = collision.centFT0M();
     else

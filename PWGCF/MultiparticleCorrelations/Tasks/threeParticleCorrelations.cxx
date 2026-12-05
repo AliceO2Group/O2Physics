@@ -1284,7 +1284,7 @@ struct ThreeParticleCorrelations {
         return pass;
       }
 
-      double dPhiStar;
+      double dPhiStar = NAN;
       double dPhi = proton.phi() - track.phi();
       double phaseProton = (-0.3 * B * proton.sign()) / (2 * proton.pt());
       double phaseTrack = (-0.3 * B * track.sign()) / (2 * track.pt());

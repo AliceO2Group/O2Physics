@@ -28,6 +28,7 @@
 
 #include <TDatabasePDG.h>
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -183,7 +184,7 @@ class FemtoDreamContainerThreeBody
   template <bool isMC, typename T>
   void setTriplet(T const& part1, T const& part2, T const& part3, const int mult, const float femtoObs)
   {
-    float femtoObsMC;
+    float femtoObsMC = NAN;
     float mT1 = FemtoDreamMath::getmT(part1, mMassOne, part2, mMassTwo);
     float mT2 = FemtoDreamMath::getmT(part2, mMassTwo, part3, mMassThree);
     float mT3 = FemtoDreamMath::getmT(part1, mMassOne, part3, mMassThree);

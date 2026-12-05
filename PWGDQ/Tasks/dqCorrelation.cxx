@@ -259,7 +259,7 @@ struct DqCumulantFlow {
     requires is_const_str<TName>::value
   void FillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& axis)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -390,7 +390,7 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 void FillFC(GFW* fGFW, OutputObj<FlowContainer> fFC, const GFW::CorrConfig& corrconf, const double& cent, const double& rndm, bool /*fillflag*/)
 {
   // Calculate the correlations from the GFW
-  double dnx, dny, valx;
+  double dnx = NAN, dny = NAN, valx = NAN;
   dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
   dny = fGFW->Calculate(corrconf, 0, kTRUE).imag();
   if (dnx == 0) {

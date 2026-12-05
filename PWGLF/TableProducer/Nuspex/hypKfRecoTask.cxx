@@ -899,7 +899,7 @@ struct HypKfRecoTask {
             if (!daughter->isTrack())
               continue;
             const auto& daughterTrackId = daughter->daughterTrackId;
-            int trackTableId;
+            int trackTableId = 0;
             if (!trackIndices.getIndex(daughter->species, daughterTrackId, trackTableId)) {
               const auto& track = tracks.rawIteratorAt(daughterTrackId);
               outputTrackTable(
@@ -926,7 +926,7 @@ struct HypKfRecoTask {
             }
           }
           hypCand.kfp.TransportToDecayVertex();
-          int mcPartTableId;
+          int mcPartTableId = 0;
           outputHypNucTable(
             mcPartIndices.getIndex(hypCand.mcParticleId, mcPartTableId) ? mcPartTableId : -1,
             outputCollisionTable.lastIndex(), vecDaugtherTracks, vecAddons, hypCand.getDaughterTableId(), vecSubDaughters,
@@ -963,7 +963,7 @@ struct HypKfRecoTask {
           if (std::abs(mcPart.pdgCode()) != hyperNuc->pdgCode)
             continue;
           bool isDecayMode = false;
-          float svx, svy, svz;
+          float svx = NAN, svy = NAN, svz = NAN;
           int daughterPdg = vec ? singleHyperNuclei.at(hyperNuc->daughters.at(0)).pdgCode : daughterParticles.at(hyperNuc->daughters.at(0)).pdgCode;
           for (const auto& mcDaught : mcPart.daughters_as<aod::McParticles>()) {
             if (std::abs(mcDaught.pdgCode()) == daughterPdg) {

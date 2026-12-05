@@ -644,7 +644,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         auto part2 = p2;
 
         if (twotracksconfigs.confRandomizeCPR) {
-          double rand;
+          double rand = NAN;
           rand = randgen->Rndm();
 
           if (rand > twotracksconfigs.confRandValue) {
@@ -701,7 +701,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
           continue;
         }
 
-        double rand;
+        double rand = NAN;
         rand = randgen->Rndm();
 
         auto part1 = p1;
@@ -741,7 +741,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         }
 
         std::vector<double> f3d;
-        double kv;
+        double kv = NAN;
         float outsideref = 0.0;
         switch (contType) {
           case PairType::PlusPlus: {
@@ -944,7 +944,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         const auto& pdgParticleTwo = pdg->GetParticle(pdgCodePartTwo);
 
         float kT = FemtoUniverseMath::getkT(p1, mass1, p2, mass2);
-        double rand;
+        double rand = NAN;
         rand = randgen->Rndm();
         std::vector<double> f3d;
         if (pdgParticleOne && pdgParticleTwo && (pdgCodePartOne == trackonefilter.confPDGCodePartOne) && (pdgCodePartTwo == tracktwofilter.confPDGCodePartTwo)) {
@@ -1074,7 +1074,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         continue;
       }
 
-      double rand;
+      double rand = NAN;
       rand = randgen->Rndm();
       auto part1 = p1;
       auto part2 = p2;
@@ -1110,7 +1110,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
       }
 
       std::vector<double> f3d;
-      double kv;
+      double kv = NAN;
       float outsideref = 0.0;
 
       switch (contType) {
@@ -1400,7 +1400,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
       const auto& pdgParticleTwo = pdg->GetParticle(pdgCodePartTwo);
 
       float kT = FemtoUniverseMath::getkT(p1, mass1, p2, mass2);
-      double rand;
+      double rand = NAN;
       rand = randgen->Rndm();
       std::vector<double> f3d;
 

@@ -43,6 +43,7 @@
 #include <TH1.h>
 #include <TMath.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -337,8 +338,8 @@ struct UpcCandProducerMuon {
   bool addToFwdTable(int64_t candId, int64_t trackId, uint64_t gbc, float trackTime, ForwardTracks const& fwdTracks, const o2::aod::McFwdTrackLabels* mcFwdTrackLabels)
   {
     const auto& track = fwdTracks.iteratorAt(trackId);
-    float px, py, pz;
-    int sign;
+    float px = NAN, py = NAN, pz = NAN;
+    int sign = 0;
     if (fUpcCuts.getUseFwdCuts()) {
       auto pft = propagateToZero(track);
       bool pass = cut(pft, track);

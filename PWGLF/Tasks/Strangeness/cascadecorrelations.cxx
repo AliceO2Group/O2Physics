@@ -950,7 +950,7 @@ struct CascadeCorrelations {
       }
     }
 
-    double weight;
+    double weight = NAN;
     // Some QA on the cascades
     for (auto const& casc : Cascades) {
       if (casc.isSelected() <= 2) { // not exclusively an Omega --> consistent with Xi or both

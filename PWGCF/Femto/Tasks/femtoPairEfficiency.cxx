@@ -426,7 +426,7 @@ struct FemtoPairEfficiency {
     bool foundPair = false;
     float mass1 = o2::analysis::femto::utils::getPdgMass(TrackSel1.pdgCode.value);
     float mass2 = o2::analysis::femto::utils::getPdgMass(TrackSel2.pdgCode.value);
-    float kstar;
+    float kstar = NAN;
 
     ROOT::Math::PtEtaPhiMVector particle1;
     ROOT::Math::PtEtaPhiMVector particle2;

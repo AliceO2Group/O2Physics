@@ -1486,7 +1486,7 @@ class MultModule
   {
     float cV0M = 105.0f;
     if (Run2V0MInfo.mCalibrationStored) {
-      float v0m;
+      float v0m = NAN;
       if (Run2V0MInfo.mMCScale != nullptr) {
         v0m = scaleMC(mults.multFV0A + mults.multFV0C, Run2V0MInfo.mMCScalePars);
         LOGF(debug, "Unscaled v0m: %f, scaled v0m: %f", mults.multFV0A + mults.multFV0C, v0m);

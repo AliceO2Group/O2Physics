@@ -731,7 +731,7 @@ struct HadronPhotonCorrelation {
       if (!pdgMother) {
         continue;
       }
-      int photonGeneration;
+      int photonGeneration = 0;
       switch (std::abs(origPhoton.getGenStatusCode())) {
         case 23: // prompt direct photons
         case 33:

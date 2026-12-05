@@ -190,7 +190,7 @@ class PairSHCentMultKt
   void fillMultNumDen(T const& part1, T const& part2, uint8_t ChosenEventType,
                       int maxl, int multval, float ktval, bool isIdenLCMS, bool isqinvfill, bool isWeight, bool isIdenPRF)
   {
-    int multbinval;
+    int multbinval = 0;
     int absmultval = multval;
 
     if ((absmultval >= centMultBins[0]) && (absmultval < centMultBins[1])) {

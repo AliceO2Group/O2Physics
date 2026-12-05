@@ -45,7 +45,7 @@ bool UDFSParser::readFS(const char* filename)
   }
 
   // read file line by line
-  int bucket;
+  int bucket = 0;
   bool inb1 = false;
   bool inb2 = false;
   std::string line;
@@ -156,7 +156,7 @@ std::vector<std::string> UDFSParser::tokenize(std::string& str,
                                               std::string separator)
 {
   // vector with tokens
-  char* token;
+  char* token = nullptr;
   std::vector<std::string> tokens;
 
   // tokenize

@@ -229,7 +229,7 @@ struct ResonanceTreeCreator {
   template <int massHypo, typename T>
   float combineNSigma(const T& track)
   {
-    float nSigmaTPC, nSigmaTOF;
+    float nSigmaTPC = NAN, nSigmaTOF = NAN;
     switch (massHypo) {
       case Pi:
         nSigmaTPC = track.tpcNSigmaPi();

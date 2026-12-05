@@ -127,7 +127,7 @@ struct FillFlagsTable {
   Produces<aod::Flags> ftable;
   void processData(soa::Join<aod::Tracks, aod::pidTPCPi, aod::pidTOFPi, aod::pidTPCPr, aod::pidTOFPr, aod::pidTPCKa, aod::pidTOFKa, aod::pidTPCEl, aod::TracksExtra, aod::TracksDCA> const& tracks)
   {
-    int8_t etabin, phibin, binNpid;
+    int8_t etabin = 0, phibin = 0, binNpid = 0;
     for (const auto& track : tracks) {
       etabin = (track.eta() + 0.8) * 15; // 15= 24/1.6
       phibin = 36 * track.phi() / (2 * constants::math::PI);
@@ -180,7 +180,7 @@ struct FillFlagsTable {
 
   void processMC(soa::Join<aod::Tracks, aod::pidTPCPi, aod::pidTOFPi, aod::pidTPCPr, aod::pidTOFPr, aod::pidTPCKa, aod::pidTOFKa, aod::pidTPCEl, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels> const& recotracks, aod::McParticles const& gentracks)
   {
-    int8_t etabin, phibin, binNpid;
+    int8_t etabin = 0, phibin = 0, binNpid = 0;
     for (const auto& track : recotracks) {
       if (track.has_mcParticle()) {
         etabin = (track.eta() + 0.8) * 15; // 15= 24/1.6

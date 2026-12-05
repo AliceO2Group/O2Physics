@@ -677,7 +677,7 @@ struct JetDerivedDataEmbeddingProducerTask {
         products.jTracksTable(track.collisionId(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, true));
         auto trackParCov = getTrackParCov(track);
         auto xyzTrack = trackParCov.getXYZGlo();
-        float sigmaDCAXYZ2;
+        float sigmaDCAXYZ2 = NAN;
         float dcaXYZ = getDcaXYZ(track, &sigmaDCAXYZ2);
         float dcaX = -99.0;
         float dcaY = -99.0;
@@ -702,7 +702,7 @@ struct JetDerivedDataEmbeddingProducerTask {
           products.jTracksTable(collision.globalIndex(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()], true));
           auto trackParCov = getTrackParCov(track);
           auto xyzTrack = trackParCov.getXYZGlo();
-          float sigmaDCAXYZ2;
+          float sigmaDCAXYZ2 = NAN;
           float dcaXYZ = getDcaXYZ(track, &sigmaDCAXYZ2);
           float dcaX = -99.0;
           float dcaY = -99.0;
@@ -794,7 +794,7 @@ struct JetDerivedDataEmbeddingProducerTask {
           products.jTracksTable(collision.globalIndex(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()]));
           products.jTracksParentIndexTable(track.globalIndex());
           auto xyzTrack = trackParCov.getXYZGlo();
-          float sigmaDCAXYZ2;
+          float sigmaDCAXYZ2 = NAN;
           float dcaXYZ = getDcaXYZ(track, &sigmaDCAXYZ2);
           products.jTracksExtraTable(xyzTrack.X() - collision.posX(), xyzTrack.Y() - collision.posY(), track.dcaZ(), track.dcaXY(), dcaXYZ, std::sqrt(track.sigmaDcaZ2()), std::sqrt(track.sigmaDcaXY2()), std::sqrt(sigmaDCAXYZ2), track.sigma1Pt()); // why is this getSigmaZY
         } else {
@@ -815,7 +815,7 @@ struct JetDerivedDataEmbeddingProducerTask {
           float covYY = dcaCovInfo.getSigmaY2();
           float covZZ = dcaCovInfo.getSigmaZ2();
           float covYZ = dcaCovInfo.getSigmaYZ();
-          float sigmaDCAXYZ;
+          float sigmaDCAXYZ = NAN;
           if (dcaXYZ < o2::constants::math::Almost0) {
             sigmaDCAXYZ = o2::constants::math::VeryBig; // Protection against division by zero
           } else {

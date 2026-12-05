@@ -46,7 +46,7 @@ void checkBCRange(const char* filename = "AO2D.root")
     }
 
     // Get the branches we need from the trees
-    ULong64_t bcstart, bcend, globalBCId, evSelBC, cefpSelected = 0;
+    ULong64_t bcstart = 0, bcend = 0, globalBCId = 0, evSelBC = 0, cefpSelected = 0;
     treeRanges->SetBranchAddress("fBCstart", &bcstart);
     treeRanges->SetBranchAddress("fBCend", &bcend);
     treeDecision->SetBranchAddress("fGlobalBCId", &globalBCId);
@@ -118,7 +118,7 @@ void checkBCRange(const char* filename, const char* rangeFileName)
     if (!tree) {
       continue;
     }
-    ULong64_t bcstart, bcend;
+    ULong64_t bcstart = 0, bcend = 0;
     tree->SetBranchAddress("fBCstart", &bcstart);
     tree->SetBranchAddress("fBCend", &bcend);
     for (int i = 0; i < tree->GetEntries(); i++) {
@@ -138,7 +138,7 @@ void checkBCRange(const char* filename, const char* rangeFileName)
       continue;
     }
     // Get the branches we need from the trees
-    ULong64_t globalBCId, evSelBC, cefpSelected = 0;
+    ULong64_t globalBCId = 0, evSelBC = 0, cefpSelected = 0;
     treeDecision->SetBranchAddress("fGlobalBCId", &globalBCId);
     treeDecision->SetBranchAddress("fEvSelBC", &evSelBC);
     treeDecision->SetBranchAddress("fCefpSelected", &cefpSelected);
@@ -195,7 +195,7 @@ void checkBCRangeInAO2D(const char* filename, const char* rangeFileName)
     if (!tree) {
       continue;
     }
-    ULong64_t bcstart, bcend;
+    ULong64_t bcstart = 0, bcend = 0;
     tree->SetBranchAddress("fBCstart", &bcstart);
     tree->SetBranchAddress("fBCend", &bcend);
     for (int i = 0; i < tree->GetEntries(); i++) {
@@ -217,7 +217,7 @@ void checkBCRangeInAO2D(const char* filename, const char* rangeFileName)
     if (!tree) {
       continue;
     }
-    ULong64_t bcId;
+    ULong64_t bcId = 0;
     tree->SetBranchAddress("fGlobalBC", &bcId);
     for (int i = 0; i < tree->GetEntries(); i++) {
       tree->GetEntry(i);

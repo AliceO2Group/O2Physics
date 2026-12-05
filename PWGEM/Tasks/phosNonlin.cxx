@@ -181,7 +181,7 @@ struct PhosNonlin {
     mixedEventBin = findMixedEventBin(col.posZ());
 
     mCurEvent.clear();
-    int i, j, k, l;
+    int i = 0, j = 0, k = 0, l = 0;
     for (auto const& clu : clusters) {
       if (clu.e() < minCluE ||
           clu.ncell() < minCluNcell ||

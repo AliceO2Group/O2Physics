@@ -70,6 +70,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <ostream>
 #include <string>
@@ -2518,7 +2519,7 @@ struct StrangenessInJetsIons {
     auto [rhoPerp, rhoMPerp] = jetutilities::estimateRhoPerpCone(fjParticles, jets[0], rJet);
 
     // Event multiplicity
-    float multiplicity;
+    float multiplicity = NAN;
     if (centrEstimator == 0) {
       multiplicity = collision.centFT0C();
     } else {
@@ -2887,7 +2888,7 @@ struct StrangenessInJetsIons {
       // float genMultiplicity = multiplicity;
 
       // Multiplicity of generated event
-      float genMultiplicity;
+      float genMultiplicity = NAN;
       if (centrEstimator == 0) {
         genMultiplicity = collision.centFT0C();
       } else {
@@ -3276,7 +3277,7 @@ struct StrangenessInJetsIons {
       registryMC.fill(HIST("number_of_events_mc_rec"), 4.5);
 
       // Event multiplicity
-      float multiplicity;
+      float multiplicity = NAN;
       if (centrEstimator == 0) {
         multiplicity = mcCollision.centFT0C();
       } else {
@@ -3927,7 +3928,7 @@ struct StrangenessInJetsIons {
       registryMC.fill(HIST("number_of_events_mc_gen"), 1.5);
 
       // Multiplicity of generated event
-      float genMultiplicity;
+      float genMultiplicity = NAN;
       if (centrEstimator == 0) {
         genMultiplicity = collision.centFT0C();
       } else {
@@ -4240,7 +4241,7 @@ struct StrangenessInJetsIons {
     registryDataMB.fill(HIST("number_of_events_data_MB"), 5.5);
 
     // Event multiplicity
-    float centrality;
+    float centrality = NAN;
     if (centrEstimator == 0) {
       centrality = collision.centFT0C();
     } else {
@@ -4364,7 +4365,7 @@ struct StrangenessInJetsIons {
 
       // Centrality
       const auto& mcCollision = recoColl.mcCollision_as<soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs>>();
-      float centrality;
+      float centrality = NAN;
       if (centrEstimator == 0) {
         centrality = mcCollision.centFT0C();
       } else {

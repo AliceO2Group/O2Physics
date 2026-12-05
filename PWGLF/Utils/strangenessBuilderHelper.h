@@ -1009,7 +1009,7 @@ class strangenessBuilderHelper
     o2::track::TrackParCov posTrackParCov = getTrackParCov(positiveTrack);
     o2::track::TrackParCov negTrackParCov = getTrackParCov(negativeTrack);
 
-    float massPosTrack, massNegTrack;
+    float massPosTrack = NAN, massNegTrack = NAN;
     if (cascade.charge < 0) {
       massPosTrack = o2::constants::physics::MassProton;
       massNegTrack = o2::constants::physics::MassPionCharged;
@@ -1061,7 +1061,7 @@ class strangenessBuilderHelper
     }
 
     // Calculate V0 mass before mass constraint
-    float MLambda, SigmaLambda;
+    float MLambda = NAN, SigmaLambda = NAN;
     KFV0.GetMass(MLambda, SigmaLambda);
     cascade.kfMLambda = MLambda;
 
@@ -1126,7 +1126,7 @@ class strangenessBuilderHelper
 
     // Calculate masses a priori before potentially applying mass constraint
     // --> this is the invariant mass of the decay products, not the mass-constrained value
-    float MXi, SigmaXi, MOmega, SigmaOmega;
+    float MXi = NAN, SigmaXi = NAN, MOmega = NAN, SigmaOmega = NAN;
     KFXi.GetMass(MXi, SigmaXi);
     KFOmega.GetMass(MOmega, SigmaOmega);
     cascade.massXi = MXi;

@@ -544,7 +544,7 @@ struct FlowDecorrelation {
     o2::fv0::Point3Dsimple chPos{};
     chPos = fv0Det->getReadoutCenter(chno);
 
-    float offsetX, offsetY, offsetZ;
+    float offsetX = NAN, offsetY = NAN, offsetZ = NAN;
 
     if (isChnoInLeft) {
       offsetX = (*offsetFV0)[0].getX();
@@ -599,7 +599,7 @@ struct FlowDecorrelation {
   template <typename TCollision>
   float getCentrality(TCollision const& collision)
   {
-    float cent;
+    float cent = NAN;
     switch (cfgCentEstimator) {
       case kCentFT0C:
         cent = collision.centFT0C();

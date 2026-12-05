@@ -948,7 +948,7 @@ struct UccZdc {
       }
     }
 
-    double p1, p2, p3, p4, w1, w2, w3, w4;
+    double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
     p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
     getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -1139,7 +1139,7 @@ struct UccZdc {
           }
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -1229,7 +1229,7 @@ struct UccZdc {
           vecFDEqualOne.emplace_back(1.);
         }
 
-        double p1MC, p2MC, p3MC, p4MC, w1MC, w2MC, w3MC, w4MC;
+        double p1MC = NAN, p2MC = NAN, p3MC = NAN, p4MC = NAN, w1MC = NAN, w2MC = NAN, w3MC = NAN, w4MC = NAN;
         p1MC = p2MC = p3MC = p4MC = w1MC = w2MC = w3MC = w4MC = 0.0;
         getPTpowers(pTsMC, vecFullEff, vecFDEqualOne, p1MC, w1MC, p2MC, w2MC, p3MC, w3MC, p4MC, w4MC);
 
@@ -1477,7 +1477,7 @@ struct UccZdc {
           vecFD.emplace_back(1.);
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -1620,7 +1620,7 @@ struct UccZdc {
           }
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -1763,7 +1763,7 @@ struct UccZdc {
           }
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 

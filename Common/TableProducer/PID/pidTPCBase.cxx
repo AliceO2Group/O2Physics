@@ -32,6 +32,7 @@
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -115,9 +116,9 @@ struct DeDxCorrection {
     dEdxCorrected.reserve(outTable_size);
 
     for (auto const& trk : tracks) {
-      double hadronicRate;
-      int multTPC;
-      int occupancy;
+      double hadronicRate = NAN;
+      int multTPC = 0;
+      int occupancy = 0;
       if (trk.has_collision()) {
         auto collision = cols.iteratorAt(trk.collisionId());
         auto bc = collision.bc_as<aod::BCsWithTimestamps>();

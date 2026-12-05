@@ -281,7 +281,7 @@ class FemtoDreamDetaDphiStar
       bool pass = false;
       int nhist = 0;
       for (int i = 0; i < 2; i++) {
-        int indexOfDaughterPart1, indexOfDaughterPart2;
+        int indexOfDaughterPart1 = 0, indexOfDaughterPart2 = 0;
         for (int j = 0; j < 2; j++) {
           if (isMixedEventLambda) {
             indexOfDaughterPart1 = part1.globalIndex() - 2 + i;
@@ -359,7 +359,7 @@ class FemtoDreamDetaDphiStar
 
       bool pass = false;
       for (int i = 0; i < 2; i++) {
-        int indexOfDaughter;
+        int indexOfDaughter = 0;
         if (isMixedEventLambda) {
           indexOfDaughter = part2.globalIndex() - 2 + i;
         } else {
@@ -438,7 +438,7 @@ class FemtoDreamDetaDphiStar
       bool pass = false;
       int nhist = 0;
       for (int i = 0; i < 2; i++) {
-        int indexOfDaughterPart1, indexOfDaughterPart2;
+        int indexOfDaughterPart1 = 0, indexOfDaughterPart2 = 0;
         for (int j = 0; j < 2; j++) {
           if (isMixedEventLambda) {
             indexOfDaughterPart1 = part1.globalIndex() - 2 + i;
@@ -517,7 +517,7 @@ class FemtoDreamDetaDphiStar
       bool pass = false;
 
       for (int i = 0; i < 3; ++i) {
-        double deta, dphiAvg, dphi_AT_PV, dphi_AT_SpecificRadii, daughterEta, daughterPhi;
+        double deta = NAN, dphiAvg = NAN, dphi_AT_PV = NAN, dphi_AT_SpecificRadii = NAN, daughterEta = NAN, daughterPhi = NAN;
         bool sameCharge = false;
         daughterEta = part2.prong2Eta();
         daughterPhi = part2.prong2Phi();
@@ -593,7 +593,7 @@ class FemtoDreamDetaDphiStar
       bool pass = false;
 
       for (int i = 0; i < 2; ++i) {
-        double deta, dphiAvg, dphi_AT_PV, dphi_AT_SpecificRadii, daughterEta, daughterPhi;
+        double deta = NAN, dphiAvg = NAN, dphi_AT_PV = NAN, dphi_AT_SpecificRadii = NAN, daughterEta = NAN, daughterPhi = NAN;
         bool sameCharge = false;
         daughterEta = part2.prong1Eta();
         daughterPhi = part2.prong1Phi();
@@ -670,7 +670,7 @@ class FemtoDreamDetaDphiStar
 
       bool pass = false;
       for (int i = 0; i < 3; i++) {
-        int indexOfDaughter;
+        int indexOfDaughter = 0;
         if (isMixedEventLambda) {
           indexOfDaughter = part2.globalIndex() - 3 + i;
         } else {
@@ -953,7 +953,7 @@ class FemtoDreamDetaDphiStar
     int num = tmpVec1.size();
     int meaningfulEntries = num;
     float dPhiAvg = 0;
-    float dphi;
+    float dphi = NAN;
     for (int i = 0; i < num; i++) {
       if (tmpVec1.at(i) != 999 && tmpVec2.at(i) != 999) {
         dphi = tmpVec1.at(i) - tmpVec2.at(i);

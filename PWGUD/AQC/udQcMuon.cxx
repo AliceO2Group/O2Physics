@@ -43,6 +43,7 @@
 #include <TH2.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -588,7 +589,7 @@ struct UdQcMuon {
     // LOGF(debug, "<CleanFit. Collision %d", collision.globalIndex());
 
     // test influence of BCrange width using a series of NDtcoll
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto fitLims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     int maxNDtcoll = 20;
@@ -649,7 +650,7 @@ struct UdQcMuon {
       bcnum = collbc.globalBC() % o2::constants::lhc::LHCMaxBunches;
     }
     // test influence of BCrange width using a series of nMinBC
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto fitLims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     int nMaxBC = 20;

@@ -39,8 +39,6 @@
 #include <string>
 #include <vector>
 
-#include <math.h>
-
 struct skimmerPrimaryElectronSV {
   using MyBCs = o2::soa::Join<o2::aod::BCsWithTimestamps, o2::aod::BcSels>;
   using MyCollisions = o2::soa::Join<o2::aod::Collisions, o2::aod::EvSels, o2::aod::EMEvSels>;

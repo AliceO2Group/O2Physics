@@ -371,7 +371,7 @@ struct reduced3bodyCreator {
       }
       kfpDeuteron = createKFParticleFromTrackParCov(trackParCovBach, daughter2.sign(), constants::physics::MassDeuteron);
       // fit 3body vertex and caclulate radius, phi, z position
-      float radius, phi, posZ;
+      float radius = NAN, phi = NAN, posZ = NAN;
       KFParticle KFHt;
       if (fit3bodyVertex(kfpProton, kfpPion, kfpDeuteron, KFHt)) {
         radius = std::hypot(KFHt.GetX(), KFHt.GetY());
@@ -388,7 +388,7 @@ struct reduced3bodyCreator {
       auto Track1 = getTrackParCov(daughter1);
       auto Track2 = getTrackParCov(daughter2);
       int n3bodyVtx = fitter3body.process(Track0, Track1, Track2);
-      float phiVtx, rVtx, zVtx;
+      float phiVtx = NAN, rVtx = NAN, zVtx = NAN;
       if (n3bodyVtx == 0) { // discard this pair
         phiVtx = -999.;
         rVtx = -999.;

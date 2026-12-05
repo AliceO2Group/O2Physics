@@ -1014,7 +1014,7 @@ struct highmasslambda {
         o2::dataformats::DCA impactParameter1;
         trackV0.propagateToDCA(primaryVertex, bz, &impactParameter0);
         trackParCovBach.propagateToDCA(primaryVertex, bz, &impactParameter1);
-        double phi, theta;
+        double phi = NAN, theta = NAN;
         getPointDirection(std::array{collision.posX(), collision.posY(), collision.posZ()}, secondaryVertex, phi, theta);
         // auto errorDecayLength = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixPCA, phi, theta));
         // auto errorDecayLengthXY = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, 0.) + getRotatedCovMatrixXX(covMatrixPCA, phi, 0.));
@@ -1077,7 +1077,7 @@ struct highmasslambda {
             df.getTrack(0).getPxPyPzGlo(pVecV0rot); // take the momentum at the Lc vertex
             df.getTrack(1).getPxPyPzGlo(pVecBachrot);
             const auto& secondaryVertexrot = df.getPCACandidate();
-            double phirot, thetarot;
+            double phirot = NAN, thetarot = NAN;
             getPointDirection(std::array{collision.posX(), collision.posY(), collision.posZ()}, secondaryVertexrot, phirot, thetarot);
             KshortRot = ROOT::Math::PxPyPzMVector(pVecV0rot[0], pVecV0rot[1], pVecV0rot[2], massK0s);
             Proton = ROOT::Math::PxPyPzMVector(pVecBachrot[0], pVecBachrot[1], pVecBachrot[2], massPr);

@@ -498,7 +498,7 @@ struct ResonancesGfwFlow {
     int nPhisPtMassBins = nPtBins * resoSwitchVals[PHI][kMassBins];
     int nK0sPtMassBins = nPtBins * resoSwitchVals[K0][kMassBins];
     int nLambdasPtMassBins = nPtBins * resoSwitchVals[LAMBDA][kMassBins];
-    int nPtMassBins;
+    int nPtMassBins = 0;
 
     //********** Defining the regions  **********
     for (auto i(0); i < regions.GetSize(); ++i) {
@@ -577,7 +577,7 @@ struct ResonancesGfwFlow {
 
   void fillProfileBoot(const GFW::CorrConfig& corrconf, const std::shared_ptr<TProfile>& profile, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     if (!corrconf.pTDif) {
       dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
       if (dnx == 0)
@@ -592,7 +592,7 @@ struct ResonancesGfwFlow {
 
   void fillProfileBoot3D(const GFW::CorrConfig& corrconf, const std::shared_ptr<TProfile3D>& profile, const double& cent, TAxis* partaxis)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     for (int i = 1; i <= fPtAxis->GetNbins(); i++) {
       for (int j = 1; j <= partaxis->GetNbins(); j++) {
         dnx = fGFW->Calculate(corrconf, ((i - 1) * partaxis->GetNbins()) + (j - 1), kTRUE).real();
@@ -610,7 +610,7 @@ struct ResonancesGfwFlow {
   template <typename TTrack1, typename TTrack2>
   double cosinePointingAngle(const TTrack1& track1, const TTrack2& track2)
   {
-    double pt1, pt2, pz1, pz2, p1, p2, angle;
+    double pt1 = NAN, pt2 = NAN, pz1 = NAN, pz2 = NAN, p1 = NAN, p2 = NAN, angle = NAN;
     pt1 = track1.pt();
     pt2 = track2.pt();
     pz1 = track1.pz();
@@ -714,7 +714,7 @@ struct ResonancesGfwFlow {
     std::array<float, 3> nSigmaToUse = cfgUseItsPID ? nSigmaITS : nSigmaTPC;             // Choose which nSigma to use: TPC or ITS
     std::array<float, 6> detectorNsigmaCut = cfgUseItsPID ? itsNsigmaCut : tpcNsigmaCut; // Choose which nSigma to use: TPC or ITS
 
-    bool isPion, isKaon, isProton;
+    bool isPion = false, isKaon = false, isProton = false;
     bool isDetectedPion = nSigmaToUse[0] < detectorNsigmaCut[0] && nSigmaToUse[0] > detectorNsigmaCut[0 + 3];
     bool isDetectedKaon = nSigmaToUse[1] < detectorNsigmaCut[1] && nSigmaToUse[1] > detectorNsigmaCut[1 + 3];
     bool isDetectedProton = nSigmaToUse[2] < detectorNsigmaCut[2] && nSigmaToUse[2] > detectorNsigmaCut[2 + 3];

@@ -38,6 +38,7 @@
 
 #include <sys/types.h>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -232,7 +233,7 @@ struct JflucWeightsLoader {
     runNumber = collision.runNumber();
 
     for (const auto& track : tracks) {
-      float phiWeight, effWeight;
+      float phiWeight = NAN, effWeight = NAN;
       if (ph) {
         uint partType = 0; // partType 0 = all charged hadrons
         // TODO: code below to be enabled

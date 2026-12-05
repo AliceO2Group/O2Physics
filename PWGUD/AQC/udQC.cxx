@@ -41,6 +41,7 @@
 #include <TLorentzVector.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -594,7 +595,7 @@ struct UDQC {
     // LOGF(debug, "<CleanFit. Collision %d", collision.globalIndex());
 
     // test influence of BCrange width using a series of NDtcoll
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto FITlims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     for (int NDtcoll = 0; NDtcoll < 20; NDtcoll++) {
@@ -654,7 +655,7 @@ struct UDQC {
       bcnum = collbc.globalBC() % o2::constants::lhc::LHCMaxBunches;
     }
     // test influence of BCrange width using a series of nMinBC
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto FITlims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     for (int nMinBC = 0; nMinBC < 20; nMinBC++) {

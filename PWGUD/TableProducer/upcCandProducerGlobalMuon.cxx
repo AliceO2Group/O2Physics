@@ -480,8 +480,8 @@ struct UpcCandProducerGlobalMuon {
                      const o2::aod::McFwdTrackLabels* mcFwdTrackLabels)
   {
     const auto& track = fwdTracks.iteratorAt(trackId);
-    float px, py, pz;
-    int sign;
+    float px = NAN, py = NAN, pz = NAN;
+    int sign = 0;
 
     // Fill track type histogram
     histRegistry.fill(HIST("hTrackTypes"), track.trackType());

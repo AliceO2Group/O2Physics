@@ -443,7 +443,7 @@ struct StrangeTreeCreator {
       auto ptotal = RecoDecay::sqrtSumOfSquares(momV0[0], momV0[1], momV0[2]);
       auto lengthTraveled = RecoDecay::sqrtSumOfSquares(vtx[0] - primVtx[0], vtx[1] - primVtx[1], vtx[2] - primVtx[2]);
       // change calculation of ML2P for k0 and lambda
-      float particlemass;
+      float particlemass = NAN;
       if (k0short) {
         particlemass = o2::constants::physics::MassK0;
       } else {
@@ -612,8 +612,8 @@ struct StrangeTreeCreator {
                 pdgCodeMotherDauPos = posMother.pdgCode();
                 pdgCodeMotherDauNeg = negMother.pdgCode();
                 // build  conditions for mother/daughter for k0short or lambda
-                bool mother;
-                bool daughter;
+                bool mother = false;
+                bool daughter = false;
                 if (k0short) {
                   // mother is k0short and daughters are pions
                   mother = posMother.pdgCode() == PDG_t::kK0Short;
@@ -715,7 +715,7 @@ struct StrangeTreeCreator {
         if (!mcPart.isPhysicalPrimary() && !mcPart.has_mothers())
           continue;
         // check if its the right decay containing proton for lambda and charged pion for k0short
-        int pdg_particle;
+        int pdg_particle = 0;
         if (k0short) {
           pdg_particle = PDG_t::kPiPlus;
         } else {

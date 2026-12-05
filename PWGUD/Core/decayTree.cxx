@@ -273,8 +273,8 @@ bool decayTree::init(std::string const& parFile, o2::framework::HistogramRegistr
 
   // finals and resonance parameters
   std::string name;
-  int pid;
-  int pidfun;
+  int pid = 0;
+  int pidfun = 0;
   std::vector<std::string> daughters;
   std::vector<int> charges;
   std::vector<std::vector<double>> vcuts;

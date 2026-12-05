@@ -20,6 +20,7 @@
 #include <ReconstructionDataFormats/Track.h>
 #include <ReconstructionDataFormats/TrackParametrization.h>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -116,7 +117,7 @@ class TPCVDriftManager
     }
 
     // TPC time is given relative to the closest BC in ns
-    float tTB, tTBErr;
+    float tTB = NAN, tTBErr = NAN;
     if (col.collisionTimeRes() < 0.f) { // use track data
       ++mColResNeg;
       tTB = trackExtra.trackTime();

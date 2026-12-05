@@ -319,7 +319,7 @@ struct statPromptPhoton {
 
   double GetPtHadSum(const Tracks& tracks, const Trigger& trigger, double MinR, double MaxR, bool IsStern, bool IsParticle, bool DodR)
   {
-    double eta_trigger, phi_trigger;
+    double eta_trigger = NAN, phi_trigger = NAN;
     if constexpr (requires { trigger.eta(); }) {
       eta_trigger = trigger.eta();
       phi_trigger = trigger.phi();
@@ -833,7 +833,7 @@ struct statPromptPhoton {
       double sumptT = 0;
       bool clusterqa = false;
       for (auto& ctrack : tracksofcluster) {
-        double etaT, phiT;
+        double etaT = NAN, phiT = NAN;
 
         if (cfgJETracks) {
           if (!jetderiveddatautilities::selectTrack(ctrack, trackFilter)) {
@@ -1309,7 +1309,7 @@ struct statPromptPhoton {
       double sumptT = 0;
       bool clusterqa = false;
       for (auto& ctrack : tracksofcluster) {
-        double etaT, phiT;
+        double etaT = NAN, phiT = NAN;
         if (cfgJETracks) {
           if (!jetderiveddatautilities::selectTrack(ctrack, trackFilter)) {
             continue;
@@ -1754,7 +1754,7 @@ struct statPromptPhoton {
       double sumptT = 0;
       bool clusterqa = false;
       for (auto& ctrack : tracksofcluster) {
-        double etaT, phiT;
+        double etaT = NAN, phiT = NAN;
         if (cfgJETracks) {
           if (!jetderiveddatautilities::selectTrack(ctrack, trackFilter)) {
             continue;

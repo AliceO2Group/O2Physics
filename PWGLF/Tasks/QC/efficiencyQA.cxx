@@ -566,9 +566,9 @@ struct efficiencyQA {
           probe.etaProp = probeTrackCov.getEta();
           probe.phiProp = probeTrackCov.getPhi();
 
-          bool acceptTrackPt;
-          bool acceptTrackEta;
-          bool acceptTrackPhi;
+          bool acceptTrackPt = false;
+          bool acceptTrackEta = false;
+          bool acceptTrackPhi = false;
           if (setMomFlatWindows) {
             acceptTrackPt = std::abs(tpcTrackCov.getPt() - probeTrackCov.getPt()) < ptWindow;
             acceptTrackEta = std::abs(tpcTrackCov.getEta() - probeTrackCov.getEta()) < etaWindow;

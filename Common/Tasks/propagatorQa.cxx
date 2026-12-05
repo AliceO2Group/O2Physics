@@ -250,7 +250,7 @@ struct propagatorQa {
       // ^ circle center
 
       o2::math_utils::CircleXYf_t lCircle;
-      float sna, csa;
+      float sna = NAN, csa = NAN;
       lTrackParametrization.getCircleParams(d_bz, lCircle, sna, csa);
       float lR = lCircle.rC;
       float lL = TMath::Sqrt(
@@ -365,7 +365,7 @@ struct propagatorQa {
       // ^ circle center
 
       o2::math_utils::CircleXYf_t lCircle;
-      float sna, csa;
+      float sna = NAN, csa = NAN;
       lTrackParametrization.getCircleParams(d_bz, lCircle, sna, csa);
       float lR = lCircle.rC;
       float lL = TMath::Sqrt(

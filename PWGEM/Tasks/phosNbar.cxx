@@ -310,7 +310,7 @@ struct phosNbar {
     selectNbars<isMC>(clusters, mcParticles);
     selectTracks<isMC>(tracks, mcParticles);
     // Fill Real
-    double cpa, m, pt;
+    double cpa = NAN, m = NAN, pt = NAN;
     math_utils::Point3D<float> vtxV0;
     for (auto tr : piEvent) {
       for (auto nbar : nbarEvent) {

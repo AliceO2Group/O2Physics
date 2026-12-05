@@ -626,7 +626,7 @@ struct TagTwoProngDisplacedVertices {
     }
     topoVars.push_back(decLenXy);
 
-    float phi, theta;
+    float phi = NAN, theta = NAN;
     getPointDirection(pvCoord, secVtx, phi, theta);
     auto errorDecLen = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixSecVtx, phi, theta));
     if (decLen / errorDecLen < topologicalCuts[channel].get(ptBin, 4u)) {
@@ -1553,7 +1553,7 @@ struct ProbeThirdTrack {
     int8_t* sign = nullptr;
     std::vector<int> listIndexDaughters;
     float ptDzero = -1, yDzero = -999, ptSoftPion = -1, etaSoftPion = -999, ptminTagDaughers = 9999., etamaxTagDaugthers = 0.;
-    int indexProbe;
+    int indexProbe = 0;
     for (auto const& mcPart : mcParticles) {
       //  LOGP(info, "particle id: {}", mcPart.pdgCode());
       if (RecoDecay::isMatchedMCGen<true, true, 3>(mcParticles, mcPart, constants::physics::Pdg::kDStar, arrDstar, true, sign, 2, &listIndexDaughters)) {

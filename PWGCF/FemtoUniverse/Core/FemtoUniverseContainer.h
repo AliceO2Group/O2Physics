@@ -29,6 +29,7 @@
 
 #include <TDatabasePDG.h>
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -231,7 +232,7 @@ class FemtoUniverseContainer
   template <bool isMC, typename T>
   void setPair(T const& part1, T const& part2, const int mult, bool use3dplots, float weight = 1.0f, bool isiden = false)
   {
-    float femtoObs, femtoObsMC;
+    float femtoObs = NAN, femtoObsMC = NAN;
     // Calculate femto observable and the mT with reconstructed information
     if constexpr (FemtoObs == femto_universe_container::Observable::kstar) {
       if (!isiden) {

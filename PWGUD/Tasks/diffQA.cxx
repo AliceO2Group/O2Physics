@@ -40,6 +40,7 @@
 #include <TLorentzVector.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -553,8 +554,8 @@ struct DiffQA {
     LOGF(debug, "<CleanFit1. Collision %d", collision.globalIndex());
 
     // test influence of BCrange width using a series of NDtcoll
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
-    bool isDGcandidate;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
+    bool isDGcandidate = false;
     for (int NDtcoll = 0; NDtcoll < 20; NDtcoll++) {
       auto bcSlice = udhelpers::compatibleBCs(collision, NDtcoll, bct0s, 0);
       ampFV0A = ampFT0A = ampFT0C = ampFDDA = ampFDDC = 0.;
@@ -593,7 +594,7 @@ struct DiffQA {
     LOGF(debug, "<CleanFit2. Collision %d", collision.globalIndex());
 
     // test influence of BCrange width using a series of nMinBC
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     bool isDGcandidate = true;
     for (int nMinBC = 0; nMinBC < 20; nMinBC++) {
       auto bcSlice = udhelpers::compatibleBCs(collision, 0, bct0s, nMinBC);
@@ -946,7 +947,7 @@ struct DiffQA {
   // ...............................................................................................................
   void processTest(CCs const& collisions, BCs const& bcs)
   {
-    uint64_t bc1, bc2, bc3;
+    uint64_t bc1 = 0, bc2 = 0, bc3 = 0;
     for (const auto& col : collisions) {
       bc1 = -1;
       bc2 = -2;

@@ -1000,8 +1000,8 @@ struct FlowSP {
         int binz = conf.mEfficiency3D[pID]->GetZaxis()->FindBin(centrality);
         eff = conf.mEfficiency3D[pID]->GetBinContent(binx, biny, binz);
       } else if (cfg.cUseNUE2D) {
-        int binx;
-        int biny;
+        int binx = 0;
+        int biny = 0;
         if (cfg.cUseNUE2Deta) {
           biny = conf.mEfficiency2D[pID]->GetYaxis()->FindBin(pt);
           binx = conf.mEfficiency2D[pID]->GetXaxis()->FindBin(eta);
