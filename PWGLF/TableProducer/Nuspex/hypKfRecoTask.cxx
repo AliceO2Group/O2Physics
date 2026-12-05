@@ -476,7 +476,7 @@ struct DaughterCombinations {
   int nVecs, nCombinations;
   bool end;
   std::vector<int> nonV0daughters;
-  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : nVecs(0), nCombinations(1), end(false), nonV0daughters(std::move(nonV0daughters_))
+  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : itBegin(it), nVecs(0), nCombinations(1), end(false), nonV0daughters(std::move(nonV0daughters_))
   {
     for (const auto& vec : vecs) {
       nVecs++;
@@ -484,7 +484,6 @@ struct DaughterCombinations {
       it.push_back(vec->begin());
       itEnd.push_back(vec->end());
     }
-    itBegin = it;
   }
   void getNextCombination(std::vector<DaughterKf*>& vec)
   {

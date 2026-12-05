@@ -192,12 +192,9 @@ class reconstructedParticle
  public:
   // constructor/destructor
   reconstructedParticle() {}
-  explicit reconstructedParticle(std::string name, const TLorentzVector& ivm, std::vector<int>& comb)
+  explicit reconstructedParticle(std::string name, const TLorentzVector& ivm, std::vector<int>& comb) : fName(std::move(name)), fIVM(ivm), fComb(comb)
   {
-    fName = std::move(name);
-    fIVM = ivm;
-    fComb = comb;
-  };
+  }
   ~reconstructedParticle() {}
 
   std::string name() { return fName; }
@@ -217,12 +214,9 @@ class reconstructedEvent
  public:
   // constructor/destructor
   reconstructedEvent() {}
-  explicit reconstructedEvent(recResType recs, int chargeState, std::vector<int>& comb)
+  explicit reconstructedEvent(recResType recs, int chargeState, std::vector<int>& comb) : fRecs(std::move(recs)), fComb(comb), fChargeState(chargeState)
   {
-    fRecs = std::move(recs);
-    fComb = comb;
-    fChargeState = chargeState;
-  };
+  }
   ~reconstructedEvent() {}
 
   recResType recResonances() { return fRecs; }

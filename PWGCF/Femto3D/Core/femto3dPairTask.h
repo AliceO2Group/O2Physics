@@ -154,16 +154,11 @@ class FemtoPair
 {
  public:
   FemtoPair() {}
-  FemtoPair(TrackType const& first, TrackType const& second)
+  FemtoPair(TrackType const& first, TrackType const& second) : _first(first), _second(second)
   {
-    _first = first;
-    _second = second;
   }
-  FemtoPair(TrackType const& first, TrackType const& second, const bool& isidentical)
+  FemtoPair(TrackType const& first, TrackType const& second, const bool& isidentical) : _first(first), _second(second), _isidentical(isidentical)
   {
-    _first = first;
-    _second = second;
-    _isidentical = isidentical;
   }
 
   FemtoPair(const FemtoPair& obj)

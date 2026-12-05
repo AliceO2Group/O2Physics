@@ -240,7 +240,7 @@ struct DGParticle {
  public:
   DGParticle();
   template <typename TTrack>
-  DGParticle(TDatabasePDG* pdg, const DGAnaparHolder& anaPars, TTrack const& tracks, const std::vector<int>& comb)
+  DGParticle(TDatabasePDG* pdg, const DGAnaparHolder& anaPars, TTrack const& tracks, const std::vector<int>& comb) : mtrkinds(comb)
   {
     // compute invariant mass
     TLorentzVector lvtmp;
@@ -257,7 +257,6 @@ struct DGParticle {
     }
 
     // set array of track indices
-    mtrkinds = comb;
   }
   ~DGParticle();
 

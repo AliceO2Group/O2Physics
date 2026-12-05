@@ -558,16 +558,17 @@ struct DptDptTrackSelection {
   DptDptTrackSelection(const DptDptTrackSelection&) = delete;
   DptDptTrackSelection& operator=(const DptDptTrackSelection&) = delete;
 
-  DptDptTrackSelection(TrackSelection* stdTs, TList* outputList, const char* name) : stdTrackSelection(stdTs)
+  DptDptTrackSelection(TrackSelection* stdTs, TList* outputList, const char* name) : stdTrackSelection(stdTs), passedHistogram(new TH1F(name, name, ptbins, ptlow, ptup))
   {
-    passedHistogram = new TH1F(name, name, ptbins, ptlow, ptup);
+
     outputList->Add(passedHistogram);
   }
   DptDptTrackSelection(TrackSelection* stdTs, std::function<float(float)> ptDepCut, TList* outputList, const char* name)
     : stdTrackSelection(stdTs),
-      maxDcazPtDep(std::move(ptDepCut))
+      maxDcazPtDep(std::move(ptDepCut)),
+      passedHistogram(new TH1F(name, name, ptbins, ptlow, ptup))
   {
-    passedHistogram = new TH1F(name, name, ptbins, ptlow, ptup);
+
     outputList->Add(passedHistogram);
   }
   void setMaxDcaXY(float max)
@@ -1517,9 +1518,8 @@ inline bool isEventSelected(CollisionObject const& collision, float& centormult)
 //////////////////////////////////////////////////////////////////////////////////
 
 struct TpcExcludeTrack {
-  TpcExcludeTrack()
+  TpcExcludeTrack() : method(kNOEXCLUSION)
   {
-    method = kNOEXCLUSION;
   }
   explicit TpcExcludeTrack(TpcExclusionMethod m)
   {

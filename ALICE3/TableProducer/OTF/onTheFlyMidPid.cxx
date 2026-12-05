@@ -294,11 +294,11 @@ struct OnTheFlyMidPid {
     MIDEfficiency& operator=(const MIDEfficiency&) = delete;
 
     MIDEfficiency(float r, float l, std::array<float, 2> pDimensions, float fIA, float m)
-      : layerRadius(r), layerLength(l), cellDimensionZ(pDimensions[0]), cellDimensionRPhi(pDimensions[1]), fractionInactive(fIA), magField(m)
+      : layerRadius(r), layerLength(l), cellDimensionZ(pDimensions[0]), cellDimensionRPhi(pDimensions[1]), fractionInactive(fIA), magField(m), axisZ(new TAxis(static_cast<int>(layerLength / cellDimensionZ), -layerLength / 2, layerLength))
     {
       // Assuming square cells for simplicity
       const float circumference = 2.0f * M_PI * layerRadius;
-      axisZ = new TAxis(static_cast<int>(layerLength / cellDimensionZ), -layerLength / 2, layerLength);
+
       axisRPhi = new TAxis(static_cast<int>(circumference / cellDimensionRPhi), 0.f, circumference);
 
       const float inactiveBorderRPhi = cellDimensionRPhi * std::sqrt(fractionInactive) / 2;

@@ -53,12 +53,9 @@ struct TimestampConfigurables : o2::framework::ConfigurableGroup {
 class TimestampModule
 {
  public:
-  TimestampModule()
+  TimestampModule() : lastRunNumber(0), orbitResetTimestamp(0)
   {
-    // constructor: initialize at defaults
-    lastRunNumber = 0;
-    orbitResetTimestamp = 0;
-  };
+  }
 
   o2::common::timestamp::TimestampConfigurables timestampOpts;
 

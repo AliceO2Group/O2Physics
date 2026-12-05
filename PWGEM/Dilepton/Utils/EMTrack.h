@@ -28,17 +28,8 @@ namespace o2::aod::pwgem::dilepton::utils
 class EMTrack
 {
  public:
-  EMTrack(float pt, float eta, float phi, float /*mass*/, int8_t sign = 0, float dcaXY = 0.f, float dcaZ = 0.f, float CYY = 0, float CZY = 0, float CZZ = 0)
+  EMTrack(float pt, float eta, float phi, float /*mass*/, int8_t sign = 0, float dcaXY = 0.f, float dcaZ = 0.f, float CYY = 0, float CZY = 0, float CZZ = 0) : fPt(pt), fEta(eta), fPhi(phi), fSign(sign), fDCAxy(dcaXY), fDCAz(dcaZ), fCYY(CYY), fCZY(CZY), fCZZ(CZZ)
   {
-    fPt = pt;
-    fEta = eta;
-    fPhi = phi;
-    fSign = sign;
-    fDCAxy = dcaXY;
-    fDCAz = dcaZ;
-    fCYY = CYY;
-    fCZY = CZY;
-    fCZZ = CZZ;
   }
 
   ~EMTrack() {}
@@ -80,29 +71,12 @@ class EMTrackWithCov : public EMTrack
                  float X = 0.f, float Y = 0.f, float Z = 0.f, float Alpha = 0.f, float Snp = 0.f, float Tgl = 0.f,
                  float CSnpY = 0.f, float CSnpZ = 0.f, float CSnpSnp = 0.f,
                  float CTglY = 0.f, float CTglZ = 0.f, float CTglSnp = 0.f, float CTglTgl = 0.f,
-                 float C1PtY = 0.f, float C1PtZ = 0.f, float C1PtSnp = 0.f, float C1PtTgl = 0.f, float C1Pt21Pt2 = 0.f) : EMTrack(pt, eta, phi, mass, sign, dcaXY, dcaZ, CYY, CZY, CZZ)
+                 float C1PtY = 0.f, float C1PtZ = 0.f, float C1PtSnp = 0.f, float C1PtTgl = 0.f, float C1Pt21Pt2 = 0.f) : EMTrack(pt, eta, phi, mass, sign, dcaXY, dcaZ, CYY, CZY, CZZ), fX(X), fY(Y), fZ(Z), fAlpha(Alpha), fSnp(Snp), fTgl(Tgl), fCSnpY(CSnpY), fCSnpZ(CSnpZ), fCSnpSnp(CSnpSnp), fCTglY(CTglY), fCTglZ(CTglZ), fCTglSnp(CTglSnp), fCTglTgl(CTglTgl), fC1PtY(C1PtY), fC1PtZ(C1PtZ), fC1PtSnp(C1PtSnp), fC1PtTgl(C1PtTgl), fC1Pt21Pt2(C1Pt21Pt2)
   {
-    fX = X;
-    fY = Y;
-    fZ = Z;
-    fAlpha = Alpha;
-    fSnp = Snp;
-    fTgl = Tgl;
+
     fCYY = CYY;
     fCZY = CZY;
     fCZZ = CZZ;
-    fCSnpY = CSnpY;
-    fCSnpZ = CSnpZ;
-    fCSnpSnp = CSnpSnp;
-    fCTglY = CTglY;
-    fCTglZ = CTglZ;
-    fCTglSnp = CTglSnp;
-    fCTglTgl = CTglTgl;
-    fC1PtY = C1PtY;
-    fC1PtZ = C1PtZ;
-    fC1PtSnp = C1PtSnp;
-    fC1PtTgl = C1PtTgl;
-    fC1Pt21Pt2 = C1Pt21Pt2;
   }
 
   ~EMTrackWithCov() {}
@@ -151,15 +125,11 @@ class EMTrackWithCov : public EMTrack
 class EMPair : public EMTrack
 {
  public:
-  EMPair(float pt, float eta, float phi, float mass, int8_t sign = 0) : EMTrack(pt, eta, phi, mass, sign, 0, 0, 0, 0, 0)
+  EMPair(float pt, float eta, float phi, float mass, int8_t sign = 0) : EMTrack(pt, eta, phi, mass, sign, 0, 0, 0, 0, 0), fMass(mass), fPairDCA(999.f), fVx(0.f), fVy(0.f), fVz(0.f)
   {
-    fMass = mass;
-    fPairDCA = 999.f;
+
     fVPos = ROOT::Math::PtEtaPhiMVector(0, 0, 0, 0);
     fVNeg = ROOT::Math::PtEtaPhiMVector(0, 0, 0, 0);
-    fVx = 0.f;
-    fVy = 0.f;
-    fVz = 0.f;
   }
 
   ~EMPair() {}
@@ -244,11 +214,8 @@ class EMPair : public EMTrack
 class EMTrackUL // ultra-light track. Use this when you don't care sign or DCA. e.g. dilepton-hadron correlation.
 {
  public:
-  EMTrackUL(float pt, float eta, float phi)
+  EMTrackUL(float pt, float eta, float phi) : fPt(pt), fEta(eta), fPhi(phi)
   {
-    fPt = pt;
-    fEta = eta;
-    fPhi = phi;
   }
 
   ~EMTrackUL() {}

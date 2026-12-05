@@ -143,19 +143,14 @@ int GetAcceptanceCategory(int cellid, int& globalrow, int& globalcol, int& super
 }
 
 struct Photon {
-  Photon(float eta_tmp, float phi_tmp, float energy_tmp, int clusteridin = 0, int cellidin = 0)
+  Photon(float eta_tmp, float phi_tmp, float energy_tmp, int clusteridin = 0, int cellidin = 0) : eta(eta_tmp), phi(phi_tmp), energy(energy_tmp), theta(2 * std::atan2(std::exp(-eta), 1)), clusterid(clusteridin), cellid(cellidin)
   {
-    eta = eta_tmp;
-    phi = phi_tmp;
-    energy = energy_tmp;
-    theta = 2 * std::atan2(std::exp(-eta), 1);
+
     px = energy * std::sin(theta) * std::cos(phi);
     py = energy * std::sin(theta) * std::sin(phi);
     pz = energy * std::cos(theta);
     pt = std::sqrt(px * px + py * py);
     photon.SetPxPyPzE(px, py, pz, energy);
-    clusterid = clusteridin;
-    cellid = cellidin;
 
     acceptance_category = GetAcceptanceCategory(cellid, row, col, supermodulecategory);
   }

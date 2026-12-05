@@ -24,9 +24,9 @@
 #include <string.h>
 
 // -----------------------------------------------------------------------------
-UDFSParser::UDFSParser(const char* filename)
+UDFSParser::UDFSParser(const char* filename) : fisActive(readFS(filename))
 {
-  fisActive = readFS(filename);
+
   if (!fisActive) {
     LOGF(error, "<UDFSParser> Error while reading %s", filename);
   }

@@ -53,9 +53,8 @@ using namespace rapidjson;
 //  6:  signal/nSigma min
 //  7:  signal/nSigma max
 // pidSelector
-pidSelector::pidSelector(std::vector<std::vector<double>>& pidcuts)
+pidSelector::pidSelector(std::vector<std::vector<double>>& pidcuts) : fpidCuts(pidcuts)
 {
-  fpidCuts = pidcuts;
 }
 
 void pidSelector::clear()
@@ -91,11 +90,8 @@ void pidSelector::Print()
 
 // -----------------------------------------------------------------------------
 // angleCut
-angleCut::angleCut(std::pair<std::string, std::string> rnames, double angleMin, double angleMax)
+angleCut::angleCut(std::pair<std::string, std::string> rnames, double angleMin, double angleMax) : fRnames(std::move(rnames)), fAngleMin(angleMin), fAngleMax(angleMax)
 {
-  fRnames = std::move(rnames);
-  fAngleMin = angleMin;
-  fAngleMax = angleMax;
 }
 
 void angleCut::Print()
@@ -230,9 +226,8 @@ void resonance::Print()
 
 // -----------------------------------------------------------------------------
 // decayTree
-decayTree::decayTree()
+decayTree::decayTree() : fPDG(TDatabasePDG::Instance())
 {
-  fPDG = TDatabasePDG::Instance();
 }
 
 bool decayTree::init(std::string const& parFile, o2::framework::HistogramRegistry& registry)

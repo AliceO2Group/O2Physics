@@ -47,17 +47,8 @@ DGPIDCut::DGPIDCut(float numPart, float cutPID, float cutDetector, float cutType
 {
 }
 
-DGPIDCut::DGPIDCut(float* cutValues)
+DGPIDCut::DGPIDCut(float* cutValues) : mnumPart(static_cast<int>(cutValues[0])), mcutPID(static_cast<int>(cutValues[1])), mcutDetector(static_cast<int>(cutValues[2])), mcutType(static_cast<int>(cutValues[3])), mcutApply(static_cast<int>(cutValues[4])), mptMin(cutValues[5]), mptMax(cutValues[6]), mdetValuemin(cutValues[7]), mdetValuemax(cutValues[8])
 {
-  mnumPart = static_cast<int>(cutValues[0]);
-  mcutPID = static_cast<int>(cutValues[1]);
-  mcutDetector = static_cast<int>(cutValues[2]);
-  mcutType = static_cast<int>(cutValues[3]);
-  mcutApply = static_cast<int>(cutValues[4]);
-  mptMin = cutValues[5];
-  mptMax = cutValues[6];
-  mdetValuemin = cutValues[7];
-  mdetValuemax = cutValues[8];
 }
 
 DGPIDCut::~DGPIDCut()
@@ -418,9 +409,8 @@ void DGParticle::Print()
 
 // =============================================================================
 // DGPIDSelector
-DGPIDSelector::DGPIDSelector()
+DGPIDSelector::DGPIDSelector() : fPDG(TDatabasePDG::Instance())
 {
-  fPDG = TDatabasePDG::Instance();
 }
 
 DGPIDSelector::~DGPIDSelector()

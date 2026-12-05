@@ -51,13 +51,9 @@ struct StandardCCDBLoaderConfigurables : o2::framework::ConfigurableGroup {
 class StandardCCDBLoader
 {
  public:
-  StandardCCDBLoader()
+  StandardCCDBLoader() : mMeanVtx(nullptr), grpmag(nullptr), lut(nullptr)
   {
-    // constructor - null pointers
-    mMeanVtx = nullptr;
-    grpmag = nullptr;
-    lut = nullptr;
-  };
+  }
 
   // commonly needed objects
   const o2::dataformats::MeanVertexObject* mMeanVtx = nullptr;

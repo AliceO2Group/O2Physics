@@ -57,7 +57,7 @@ class MomentumSmearer
   }
 
   /// Constructor with resolution ND sparse histogram
-  MomentumSmearer(TString resFileName, TString resNDHistName)
+  MomentumSmearer(TString resFileName, TString resNDHistName) : fDoNDSmearing(true)
   {
     setResFileName(std::move(resFileName));
     setResNDHistName(std::move(resNDHistName));
@@ -69,7 +69,7 @@ class MomentumSmearer
     setEffHistName("");
     setDCAFileName("");
     setDCAHistName("");
-    fDoNDSmearing = true;
+
     init();
   }
 

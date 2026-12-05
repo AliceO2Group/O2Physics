@@ -353,21 +353,9 @@ struct standardConfigurables : o2::framework::ConfigurableGroup {
 class MultModule
 {
  public:
-  MultModule()
+  MultModule() : mRunNumber(0), mRunNumberCentrality(0), lCalibLoaded(false), lCalibObjects(nullptr), hVtxZFV0A(nullptr), hVtxZFT0A(nullptr), hVtxZFT0C(nullptr), hVtxZFDDA(nullptr), hVtxZFDDC(nullptr), hVtxZNTracks(nullptr), hVtxZNMFTTracks(nullptr), hVtxZNGlobalTracks(nullptr)
   {
     // constructor
-    mRunNumber = 0;
-    mRunNumberCentrality = 0;
-    lCalibLoaded = false;
-    lCalibObjects = nullptr;
-    hVtxZFV0A = nullptr;
-    hVtxZFT0A = nullptr;
-    hVtxZFT0C = nullptr;
-    hVtxZFDDA = nullptr;
-    hVtxZFDDC = nullptr;
-    hVtxZNTracks = nullptr;
-    hVtxZNMFTTracks = nullptr;
-    hVtxZNGlobalTracks = nullptr;
   }
 
   // internal: calib related, vtx-z profiles

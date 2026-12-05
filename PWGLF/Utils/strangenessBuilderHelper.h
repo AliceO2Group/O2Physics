@@ -240,7 +240,7 @@ struct cascadeCandidate {
 class strangenessBuilderHelper
 {
  public:
-  strangenessBuilderHelper()
+  strangenessBuilderHelper() : lut(nullptr)
   {
     // standards hardcoded in builder ...
     // ...but can be changed easily since fitter is public
@@ -264,7 +264,7 @@ class strangenessBuilderHelper
     v0selections.maxDaughterEta = 2.0;
 
     // LUT has to be loaded later
-    lut = nullptr;
+
     fitter.setMatCorrType(o2::base::Propagator::MatCorrType::USEMatCorrLUT);
 
     // mag field has to be set later

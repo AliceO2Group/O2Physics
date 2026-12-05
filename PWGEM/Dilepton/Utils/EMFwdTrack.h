@@ -23,17 +23,8 @@ namespace o2::aod::pwgem::dilepton::utils
 class EMFwdTrack
 {
  public:
-  EMFwdTrack(float pt, float eta, float phi, float /*mass*/, int8_t sign, float dcaX, float dcaY, float cXX, float cXY, float cYY)
+  EMFwdTrack(float pt, float eta, float phi, float /*mass*/, int8_t sign, float dcaX, float dcaY, float cXX, float cXY, float cYY) : fPt(pt), fEta(eta), fPhi(phi), fSign(sign), fDCAx(dcaX), fDCAy(dcaY), fCXX(cXX), fCXY(cXY), fCYY(cYY)
   {
-    fPt = pt;
-    fEta = eta;
-    fPhi = phi;
-    fSign = sign;
-    fDCAx = dcaX;
-    fDCAy = dcaY;
-    fCXX = cXX;
-    fCXY = cXY;
-    fCYY = cYY;
   }
 
   ~EMFwdTrack() {}
@@ -74,25 +65,8 @@ class EMFwdTrackWithCov : public EMFwdTrack
                     float X = 0.f, float Y = 0.f, float Z = 0.f, float tgl = 0.f,
                     float cPhiX = 0.f, float cPhiY = 0.f, float cPhiPhi = 0.f,
                     float cTglX = 0.f, float cTglY = 0.f, float cTglPhi = 0.f, float cTglTgl = 0.f,
-                    float c1PtX = 0.f, float c1PtY = 0.f, float c1PtPhi = 0.f, float c1PtTgl = 0.f, float c1Pt21Pt2 = 0.f, float chi2 = 0.f) : EMFwdTrack(pt, eta, phi, mass, sign, dcaX, dcaY, cXX, cXY, cYY)
+                    float c1PtX = 0.f, float c1PtY = 0.f, float c1PtPhi = 0.f, float c1PtTgl = 0.f, float c1Pt21Pt2 = 0.f, float chi2 = 0.f) : EMFwdTrack(pt, eta, phi, mass, sign, dcaX, dcaY, cXX, cXY, cYY), fX(X), fY(Y), fZ(Z), fTgl(tgl), fCPhiX(cPhiX), fCPhiY(cPhiY), fCPhiPhi(cPhiPhi), fCTglX(cTglX), fCTglY(cTglY), fCTglPhi(cTglPhi), fCTglTgl(cTglTgl), fC1PtX(c1PtX), fC1PtY(c1PtY), fC1PtPhi(c1PtPhi), fC1PtTgl(c1PtTgl), fC1Pt21Pt2(c1Pt21Pt2), fChi2(chi2)
   {
-    fX = X;
-    fY = Y;
-    fZ = Z;
-    fTgl = tgl;
-    fCPhiX = cPhiX;
-    fCPhiY = cPhiY;
-    fCPhiPhi = cPhiPhi;
-    fCTglX = cTglX;
-    fCTglY = cTglY;
-    fCTglPhi = cTglPhi;
-    fCTglTgl = cTglTgl;
-    fC1PtX = c1PtX;
-    fC1PtY = c1PtY;
-    fC1PtPhi = c1PtPhi;
-    fC1PtTgl = c1PtTgl;
-    fC1Pt21Pt2 = c1Pt21Pt2;
-    fChi2 = chi2;
   }
 
   ~EMFwdTrackWithCov() {}

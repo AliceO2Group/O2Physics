@@ -153,9 +153,9 @@ struct PrimParticles {
   bool active;
 
   PrimParticles(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe)
-    : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), active(false)
+    : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), resolution(bethe.get(name, "resolution")), active(false)
   {
-    resolution = bethe.get(name, "resolution");
+
     betheParams.clear();
     constexpr unsigned int NSpecies = 5;
     for (unsigned int i = 0; i < NSpecies; ++i) {
