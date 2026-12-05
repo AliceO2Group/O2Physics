@@ -671,8 +671,8 @@ struct JetDerivedDataEmbeddingProducerTask {
 
     std::vector<bool> mcCollisionSelected(collisionsMCD.size(), false);
     for (auto const& collision : collisions) {
-      auto collisionTrakcs = tracks.sliceBy(preslices.perCollisionTracks, collision.globalIndex());
-      for (auto const& track : collisionTrakcs) {
+      auto collisionTracks = tracks.sliceBy(preslices.perCollisionTracks, collision.globalIndex());
+      for (auto const& track : collisionTracks) {
 
         products.jTracksTable(track.collisionId(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, true));
         auto trackParCov = getTrackParCov(track);
@@ -695,9 +695,9 @@ struct JetDerivedDataEmbeddingProducerTask {
 
       if (collisionTomcdCollisionMapping[collision.globalIndex()] >= 0) {
 
-        auto collisionMCDTrakcs = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, collisionTomcdCollisionMapping[collision.globalIndex()]);
+        auto collisionMCDTracks = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, collisionTomcdCollisionMapping[collision.globalIndex()]);
         mcCollisionSelected[collisionTomcdCollisionMapping[collision.globalIndex()]] = true;
-        for (auto const& track : collisionMCDTrakcs) {
+        for (auto const& track : collisionMCDTracks) {
 
           products.jTracksTable(collision.globalIndex(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()], true));
           auto trackParCov = getTrackParCov(track);
@@ -726,8 +726,8 @@ struct JetDerivedDataEmbeddingProducerTask {
     /*
         for (int i = 0; i < collisionsMCD.size(); i++) {
           if (!mcCollisionSelected[i]) {
-            auto collisionMCDTrakcs = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, i);
-            for (auto const& track : collisionMCDTrakcs) {
+            auto collisionMCDTracks = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, i);
+            for (auto const& track : collisionMCDTracks) {
               products.jTracksTable(mcdcollisionToCollisionMapping[i], track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()], true));
               auto trackParCov = getTrackParCov(track);
               auto xyzTrack = trackParCov.getXYZGlo();
