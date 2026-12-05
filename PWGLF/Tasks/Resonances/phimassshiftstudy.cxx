@@ -151,6 +151,8 @@ struct PhiMassShiftStudy {
     Configurable<float> maxDoublePhiPtRec{"maxDoublePhiPtRec", 50.f, "Maximum reconstructed 4K pT (GeV/c)"};
   } config;
 
+  // Legacy calibration configurables retained for compatibility with existing JSON.
+  // Compact response axes are defined in initPhiMassShiftHistograms().
   ConfigurableAxis phiMassAxis{"phiMassAxis", {500, 0.98, 1.105}, "KK mass (GeV/c^2)"};
   ConfigurableAxis phiPtAxis{"phiPtAxis", {VARIABLE_WIDTH, 0., 0.6, 1., 1.5, 2., 3., 4., 6., 9., 13., 20., 30., 50., 100.}, "Nominal reconstructed phi pT (GeV/c)"};
   ConfigurableAxis phiEtaAxis{"phiEtaAxis", {8, -0.8, 0.8}, "Nominal reconstructed phi eta"};
@@ -188,62 +190,36 @@ struct PhiMassShiftStudy {
 
   ConfigurableAxis closurePtAxis{"closurePtAxis", {VARIABLE_WIDTH, 0., 0.15, 0.3, 0.5, 0.75, 1., 1.5, 2., 3., 4., 5., 7., 10., 15., 20., 30., 50., 100., 200.}, "Reconstructed daughter pT"};
 
+  // Grid convention: id=9*ia+3*ib+is; nominal id=13.
+  // 27=independent nominal validation, 28=independent injected validation.
+  static constexpr int kCalibrationNominal = 13;
+  static constexpr int kCalibrationHoldout = 27;
+  static constexpr int kCalibrationInjected = 28;
+  static constexpr std::array<double, 3> kScaleGrid{-0.003, 0., 0.003};
+  static constexpr std::array<double, 3> kCurvatureGrid{-0.001, 0., 0.001};
+  static constexpr std::array<double, 3> kResolutionGrid{0.8, 1., 1.2};
+  Configurable<float> cfgCalibrationYMax{"cfgCalibrationYMax", 0.8f, "Maximum absolute phi rapidity for compact calibration"};
+
   void initPhiMassShiftHistograms()
   {
-    const AxisSpec calibMass{480, 0.98, 1.10};
-    const AxisSpec calibPt{100, 0., 100.};
-    const AxisSpec calibY{40, -1., 1.};
-    const AxisSpec calibP{2000, -100., 100.};
-    const AxisSpec calibFineP{200000, -100., 100.};
-    const AxisSpec calibEta{16, -0.8, 0.8};
-    const AxisSpec calibResidual{2000, -2., 2.};
-    const AxisSpec calibCharge{2, -1.5, 1.5};
-    registry.add("Calibration/hPhiPx", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
-    registry.add("Calibration/hPhiPy", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
-    registry.add("Calibration/hPhiPz", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
-    registry.add("Calibration/hPhiRapidity", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibY, calibY});
-    registry.add("Calibration/hKaonPairMomentum", "Pair momentum", HistType::kTHnSparseF, {calibFineP, calibFineP, calibFineP, calibFineP, calibFineP, calibFineP});
-    registry.add("Calibration/hKaonPairMomentumGen", "Generated pair momentum", kTHnSparseF, {calibFineP, calibFineP, calibFineP, calibFineP, calibFineP, calibFineP});
-    registry.add("Calibration/hPhiGen", "Generated phi", kTHnSparseF, {calibMass, calibPt, calibY});
-    registry.add("Calibration/hKaonPxResponse", "Kaon response", kTHnSparseF, {calibP, calibResidual, calibPt, calibEta, calibCharge});
-    registry.add("Calibration/hKaonPyResponse", "Kaon response", kTHnSparseF, {calibP, calibResidual, calibPt, calibEta, calibCharge});
-    registry.add("Calibration/hKaonPzResponse", "Kaon response", kTHnSparseF, {calibP, calibResidual, calibPt, calibEta, calibCharge});
-    registry.add("Calibration/hPhiMassResponse", "Phi response", kTHnSparseF, {calibMass, calibMass, calibPt, calibPt, calibY, calibY});
-    const AxisSpec quantity{12, -0.5, 11.5};
-    const AxisSpec split{2, -0.5, 1.5};
-    registry.add("Closure/Mass3D", "Mass in reconstructed daughter bins", kTHnSparseF, {phiMassAxis, closurePtAxis, closurePtAxis, phiOpeningAxis, split, {2, -0.5, 1.5}});
-    registry.add("Closure/Response", "Exact pair response sums", kTHnSparseD, {closurePtAxis, closurePtAxis, phiOpeningAxis, split, quantity});
-    registry.add("Closure/Kaon", "Validation sums", kTHnSparseD, {{4, -0.5, 3.5}, {100, -10., 10.}, quantity});
-    const AxisSpec referenceAxis{2, -0.5, 1.5, "0 reconstructed, 1 matched generated"};
-    registry.add("PhiSensitivity/hMassVsPt", "Mass vs reconstructed parent pT", kTHnSparseF, {phiMassAxis, phiPtAxis, referenceAxis});
-    registry.add("PhiSensitivity/hMassVsEta", "Mass vs reconstructed parent eta", kTHnSparseF, {phiMassAxis, phiEtaAxis, referenceAxis});
-    registry.add("PhiSensitivity/hMassVsOpening", "Mass vs reconstructed opening angle", kTHnSparseF, {phiMassAxis, phiOpeningAxis, referenceAxis});
-    registry.add("PhiSensitivity/hMassVsAsymmetry", "Mass vs reconstructed momentum asymmetry", kTHnSparseF, {phiMassAxis, phiMomentumAsymmetryAxis, referenceAxis});
-    registry.add("PhiSensitivity/hMassJoint", "Mass and reconstructed pair observables", kTHnSparseF, {phiMassAxis, phiPtAxis, phiEtaAxis, phiOpeningAxis, phiMomentumAsymmetryAxis, referenceAxis});
-    registry.add("PhiSensitivity/hToyKinematics", "Reconstructed pair kinematics; mass, pT+, eta+, pT-, eta-, delta phi, phi+", kTHnSparseF, {phiMassAxis, toyDaughterPtAxis, toyDaughterEtaAxis, toyDaughterPtAxis, toyDaughterEtaAxis, toyDeltaPhiAxis, toyPairPhiAxis});
-    if (fillLegacyChargeTrials.value) {
-      if (!(chargeEvenStep.value > 0 && chargeOddStep.value > 0)) {
-        throw std::runtime_error("Charge trial steps must be positive");
-      }
-      const AxisSpec trialAxis{10, -0.5, 9.5, "Trial ID"};
-      registry.add("hSparsePhiChargeTrials", "Charge trials", kTHnSparseF, {phiMassAxis, phiPtAxis, phiEtaAxis, phiAzimuthAxis, phiAsymmetryAxis, trialAxis});
-      registry.add("hChargeTrialSteps", "Trial steps", kTProfile, {{2, -0.5, 1.5}});
-    }
-    registry.add("hShift/h2D_dpx_vs_px_KaonFromPhi", "Matched daughters;p_{x}^{gen}-p_{x}^{rec} (GeV/#it{c});p_{x}^{rec} (GeV/#it{c})", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/h2D_dpy_vs_py_KaonFromPhi", "Matched daughters;p_{y}^{gen}-p_{y}^{rec} (GeV/#it{c});p_{y}^{rec} (GeV/#it{c})", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/h2D_dpz_vs_pz_KaonFromPhi", "Matched daughters;p_{z}^{gen}-p_{z}^{rec} (GeV/#it{c});p_{z}^{rec} (GeV/#it{c})", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/Plus_x", "Residual vs reconstructed momentum", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/Plus_x_basis", "Mean p_i pT vs p_i", kTProfile, {kaonMomentumAxis});
-    registry.add("hShift/Plus_y", "Residual vs reconstructed momentum", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/Plus_y_basis", "Mean p_i pT vs p_i", kTProfile, {kaonMomentumAxis});
-    registry.add("hShift/Plus_z", "Residual vs reconstructed momentum", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/Plus_z_basis", "Mean p_i pT vs p_i", kTProfile, {kaonMomentumAxis});
-    registry.add("hShift/Minus_x", "Residual vs reconstructed momentum", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/Minus_x_basis", "Mean p_i pT vs p_i", kTProfile, {kaonMomentumAxis});
-    registry.add("hShift/Minus_y", "Residual vs reconstructed momentum", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/Minus_y_basis", "Mean p_i pT vs p_i", kTProfile, {kaonMomentumAxis});
-    registry.add("hShift/Minus_z", "Residual vs reconstructed momentum", kTH2F, {residualAxis, kaonMomentumAxis});
-    registry.add("hShift/Minus_z_basis", "Mean p_i pT vs p_i", kTProfile, {kaonMomentumAxis});
+    const AxisSpec calibMass{480, 0.98, 1.10, "m_{KK} (GeV/c^{2})"};
+    const AxisSpec calibPt{std::vector<double>{0., 0.5, 1., 1.5, 2., 3., 4., 5., 7., 9., 12., 16., 24., 50., 100.}, "p_{T,#phi} (GeV/c)"};
+    const AxisSpec trialAxis{29, -0.5, 28.5, "Response trial ID"};
+    const AxisSpec trackMomentum{std::vector<double>{-100., -50., -30., -20., -15., -12., -10., -8., -6., -5., -4., -3., -2., -1., -0.5, 0., 0.5, 1., 2., 3., 4., 5., 6., 8., 10., 12., 15., 20., 30., 50., 100.}, "Reconstructed kaon momentum (GeV/c)"};
+    const AxisSpec momentAxis{5, -0.5, 4.5, "0 count; 1-4 powers of residual"};
+    const AxisSpec massResidual{1000, -0.05, 0.05, "m_rec - m_gen (GeV/c^{2})"};
+
+    registry.add("Calibration/hPhiMassVsPt", "Nominal matched phi;M_rec;pT_rec", kTH2D, {calibMass, calibPt});
+    registry.add("Calibration/hPhiMassResidualVsPt", "Exact matched mass residual", kTH2D, {calibPt, massResidual});
+    registry.add("Calibration/hGenPt", "All generated phi in selected MC events", kTH1D, {calibPt});
+    registry.add("Calibration/hGenPtTrain", "Generated phi, template fold", kTH1D, {calibPt});
+    registry.add("Calibration/hMatchedGenPt", "Nominal selected phi vs gen pT", kTH1D, {calibPt});
+    registry.add("Calibration/hMassTemplates", "Mass, rec pT, gen pT, trial", kTHnSparseF, {calibMass, calibPt, calibPt, trialAxis});
+    registry.add("Calibration/hKaonMomentsPx", "Rec kaon momentum, gen phi pT, trial, residual moment", kTHnSparseD, {trackMomentum, calibPt, trialAxis, momentAxis});
+    registry.add("Calibration/hKaonMomentsPy", "Rec kaon momentum, gen phi pT, trial, residual moment", kTHnSparseD, {trackMomentum, calibPt, trialAxis, momentAxis});
+    registry.add("Calibration/hKaonMomentsPz", "Rec kaon momentum, gen phi pT, trial, residual moment", kTHnSparseD, {trackMomentum, calibPt, trialAxis, momentAxis});
+    registry.add("Calibration/hKaonMomentsPt", "Rec kaon momentum, gen phi pT, trial, residual moment", kTHnSparseD, {trackMomentum, calibPt, trialAxis, momentAxis});
+    registry.add("Calibration/hMassMoments", "Rec phi pT, trial, residual moment", kTH3D, {calibPt, trialAxis, momentAxis});
   }
 
   void initDoublePhiHistograms()
@@ -425,183 +401,128 @@ struct PhiMassShiftStudy {
     return mcKaon.mcCollisionId() == mcCollisionId && mcKaon.pdgCode() == track.sign() * PDG_t::kKPlus && selectionTrack(track) && selectionPID(track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF(), config.PIDStrategy, track.pt());
   }
 
-  static double variedMass(Momentum positive, Momentum negative, std::size_t axis, double scale)
+  // Empirical forward folding: preserve the actual joint response of both
+  // tracks, including non-Gaussian tails, by scaling their measured residuals.
+  // kappa is unsigned 1/pT, phi is azimuth, lambda = pz/pT (tan lambda).
+  static Momentum trialMomentum(const MatchedKaon& kaon, double a, double b, double s)
   {
-    positive[axis] *= scale;
-    negative[axis] *= scale;
-    // The kaon mass stays fixed; both energies follow from the varied three-momenta.
-    return (kaonVector(positive) + kaonVector(negative)).M();
+    if (a == 0. && b == 0. && s == 1.) {
+      return kaon.rec; // exact nominal closure, no numerical round trip
+    }
+    const double pg = std::hypot(kaon.gen[0], kaon.gen[1]);
+    const double pr = std::hypot(kaon.rec[0], kaon.rec[1]);
+    if (!(pg > 0. && pr > 0.)) {
+      return {};
+    }
+    const double kg = 1. / pg;
+    const double kr = 1. / pr;
+    const double k = kg + s * (kr - kg) + a * kg + b;
+    if (!(k > 0.) || !std::isfinite(k)) {
+      return {};
+    }
+    const double phig = std::atan2(kaon.gen[1], kaon.gen[0]);
+    const double phir = std::atan2(kaon.rec[1], kaon.rec[0]);
+    const double phi = phig + s * std::remainder(phir - phig, kTwoPi);
+    const double lg = kaon.gen[2] / pg;
+    const double lr = kaon.rec[2] / pr;
+    const double l = lg + s * (lr - lg);
+    const double pt = 1. / k;
+    return {pt * std::cos(phi), pt * std::sin(phi), pt * l};
   }
 
-  void fillKaonResiduals(const MatchedKaon& kaon)
+  bool passesCalibrationTrack(const Momentum& p) const
   {
-    registry.fill(HIST("hShift/h2D_dpx_vs_px_KaonFromPhi"), kaon.gen[0] - kaon.rec[0], kaon.rec[0]);
-    registry.fill(HIST("hShift/h2D_dpy_vs_py_KaonFromPhi"), kaon.gen[1] - kaon.rec[1], kaon.rec[1]);
-    registry.fill(HIST("hShift/h2D_dpz_vs_pz_KaonFromPhi"), kaon.gen[2] - kaon.rec[2], kaon.rec[2]);
+    const double pt = std::hypot(p[0], p[1]);
+    if (!(pt >= config.minKaonPt.value && pt <= config.maxKaonPt.value && pt > 0.)) {
+      return false;
+    }
+    return std::abs(std::asinh(p[2] / pt)) < config.trackEtaCut.value;
+  }
+
+  bool passesCalibrationPair(const KaonVector& phi) const
+  {
+    return phi.M() >= 0.98 && phi.M() < 1.10 &&
+           phi.Pt() >= config.minPhiPt.value && phi.Pt() <= config.maxPhiPt.value &&
+           std::abs(phi.Rapidity()) < cfgCalibrationYMax.value;
+  }
+
+  void fillCalibrationKaonMoments(const Momentum& gen, const Momentum& rec, double genPhiPt, int trial)
+  {
+    for (int i = 0; i < 4; ++i) {
+      const double g = i < 3 ? gen[i] : std::hypot(gen[0], gen[1]);
+      const double r = i < 3 ? rec[i] : std::hypot(rec[0], rec[1]);
+      const double d = g - r; // gen - rec, GeV/c
+      double w = 1.;
+      for (int q = 0; q < 5; ++q) {
+        switch (i) {
+          case 0:
+            registry.fill(HIST("Calibration/hKaonMomentsPx"), r, genPhiPt, trial, q, w);
+            break;
+          case 1:
+            registry.fill(HIST("Calibration/hKaonMomentsPy"), r, genPhiPt, trial, q, w);
+            break;
+          case 2:
+            registry.fill(HIST("Calibration/hKaonMomentsPz"), r, genPhiPt, trial, q, w);
+            break;
+          default:
+            registry.fill(HIST("Calibration/hKaonMomentsPt"), r, genPhiPt, trial, q, w);
+            break;
+        }
+        w *= d;
+      }
+    }
+  }
+
+  void fillCalibrationTrial(const MatchedKaon& positive, const MatchedKaon& negative,
+                            const KaonVector& generated, int trial, double a, double b, double s)
+  {
+    const auto kp = trialMomentum(positive, a, b, s);
+    const auto km = trialMomentum(negative, a, b, s);
+    if (!passesCalibrationTrack(kp) || !passesCalibrationTrack(km)) {
+      return;
+    }
+    const auto phi = kaonVector(kp) + kaonVector(km);
+    if (!passesCalibrationPair(phi)) {
+      return;
+    }
+    registry.fill(HIST("Calibration/hMassTemplates"), phi.M(), phi.Pt(), generated.Pt(), trial);
+    const double d = phi.M() - generated.M(); // rec - gen, GeV/c^2
+    double w = 1.;
+    for (int q = 0; q < 5; ++q) {
+      registry.fill(HIST("Calibration/hMassMoments"), phi.Pt(), trial, q, w);
+      w *= d;
+    }
+    fillCalibrationKaonMoments(positive.gen, kp, generated.Pt(), trial);
+    fillCalibrationKaonMoments(negative.gen, km, generated.Pt(), trial);
   }
 
   void fillMatchedPhi(const MatchedKaon& positive, const MatchedKaon& negative, int split)
   {
-    const auto phiRec = kaonVector(positive.rec) + kaonVector(negative.rec);
-    const double mass = phiRec.M();
-    const double pt = phiRec.Pt();
-    if (pt <= 0. || !passesPhiKinematics(phiRec)) {
-      return;
+    const auto rec = kaonVector(positive.rec) + kaonVector(negative.rec);
+    const auto gen = kaonVector(positive.gen) + kaonVector(negative.gen);
+    // Independent of the narrow signal phi mass selection.
+    if (passesCalibrationTrack(positive.rec) && passesCalibrationTrack(negative.rec) &&
+        passesCalibrationPair(rec)) {
+      registry.fill(HIST("Calibration/hPhiMassVsPt"), rec.M(), rec.Pt());
+      registry.fill(HIST("Calibration/hPhiMassResidualVsPt"), rec.Pt(), rec.M() - gen.M());
+      registry.fill(HIST("Calibration/hMatchedGenPt"), gen.Pt());
     }
 
-    const auto kpCalib = kaonVector(positive.rec);
-    const auto kmCalib = kaonVector(negative.rec);
-    const auto genCalib = kaonVector(positive.gen) + kaonVector(negative.gen);
-    if (mass >= 0.98 && mass < 1.10 && std::abs(phiRec.Rapidity()) < 1.) {
-      registry.fill(HIST("Calibration/hPhiPx"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Px(), kmCalib.Px());
-      registry.fill(HIST("Calibration/hPhiPy"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Py(), kmCalib.Py());
-      registry.fill(HIST("Calibration/hPhiPz"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Pz(), kmCalib.Pz());
-      registry.fill(HIST("Calibration/hPhiRapidity"), phiRec.M(), phiRec.Pt(), phiRec.Rapidity(), kpCalib.Rapidity(), kmCalib.Rapidity());
-      registry.fill(HIST("Calibration/hKaonPairMomentum"), kpCalib.Px(), kpCalib.Py(), kpCalib.Pz(), kmCalib.Px(), kmCalib.Py(), kmCalib.Pz());
-      registry.fill(HIST("Calibration/hPhiMassResponse"), genCalib.M(), mass, genCalib.Pt(), pt, genCalib.Rapidity(), phiRec.Rapidity());
-      registry.fill(HIST("Calibration/hKaonPxResponse"), positive.rec[0], positive.gen[0] - positive.rec[0], kpCalib.Pt(), kpCalib.Eta(), 1.);
-      registry.fill(HIST("Calibration/hKaonPxResponse"), negative.rec[0], negative.gen[0] - negative.rec[0], kmCalib.Pt(), kmCalib.Eta(), -1.);
-      registry.fill(HIST("Calibration/hKaonPyResponse"), positive.rec[1], positive.gen[1] - positive.rec[1], kpCalib.Pt(), kpCalib.Eta(), 1.);
-      registry.fill(HIST("Calibration/hKaonPyResponse"), negative.rec[1], negative.gen[1] - negative.rec[1], kmCalib.Pt(), kmCalib.Eta(), -1.);
-      registry.fill(HIST("Calibration/hKaonPzResponse"), positive.rec[2], positive.gen[2] - positive.rec[2], kpCalib.Pt(), kpCalib.Eta(), 1.);
-      registry.fill(HIST("Calibration/hKaonPzResponse"), negative.rec[2], negative.gen[2] - negative.rec[2], kmCalib.Pt(), kmCalib.Eta(), -1.);
-    }
-
-    const double eta = phiRec.Eta();
-    const double phi = phiRec.Phi();
-    const double wrappedPhi = phi < 0. ? phi + kTwoPi : phi;
-    const double azimuth = wrappedPhi < kTwoPi ? wrappedPhi : 0.;
-    const double pp = std::hypot(positive.rec[0], positive.rec[1]);
-    const double pm = std::hypot(negative.rec[0], negative.rec[1]);
-    if (pp + pm <= 0.) {
-      return;
-    }
-    const double asym = (pp - pm) / (pp + pm);
-    const double pPlus = std::hypot(pp, positive.rec[2]);
-    const double pMinus = std::hypot(pm, negative.rec[2]);
-    if (pPlus <= 0. || pMinus <= 0. || pp <= 0. || pm <= 0.) {
-      return;
-    }
-    const double dot = positive.rec[0] * negative.rec[0] + positive.rec[1] * negative.rec[1] + positive.rec[2] * negative.rec[2];
-    const double opening = std::acos(std::clamp(dot / (pPlus * pMinus), -1., 1.));
-    const double momentumAsym = (pPlus - pMinus) / (pPlus + pMinus);
-    const double genMass = (kaonVector(positive.gen) + kaonVector(negative.gen)).M();
-    // Use exact reconstructed vectors for the response; no bin-centre toy.
-    // Paired mass differences and response sums use the same stored mass range.
-    if (mass >= 0.98 && mass < 1.105 && genMass >= 0.98 && genMass < 1.105) {
-      registry.fill(HIST("Closure/Mass3D"), mass, pp, pm, opening, split, 0.);
-      registry.fill(HIST("Closure/Mass3D"), genMass, pp, pm, opening, split, 1.);
-      auto add = [&](int q, double w) {
-        registry.fill(HIST("Closure/Response"), pp, pm, opening, split, q, w);
-      };
-      const double dm = genMass - mass;
-      add(0, 1.);
-      add(1, dm);
-      add(2, dm * dm);
-      // T/L each: constant, pT/10, charge-odd pT/10, eta squared.
-      auto basis = [](const Momentum& p, int charge, int j) {
-        const double pt = std::hypot(p[0], p[1]);
-        const double eta = std::asinh(p[2] / pt);
-        switch (j % 4) {
-          case 0:
-            return 1.;
-          case 1:
-            return pt / 10.;
-          case 2:
-            return charge * pt / 10.;
-          default:
-            return eta * eta;
-        }
-      };
-      constexpr double step = 1.e-4;
-      for (int j = 0; j < 8; ++j) {
-        auto a = positive.rec, b = negative.rec, c = a, d = b;
-        for (int k = 0; k < 3; ++k) {
-          if ((j < 4) != (k < 2)) {
-            continue;
+    if (split == 0) {
+      for (int ia = 0; ia < 3; ++ia) {
+        for (int ib = 0; ib < 3; ++ib) {
+          for (int is = 0; is < 3; ++is) {
+            const int trial = 9 * ia + 3 * ib + is;
+            fillCalibrationTrial(positive, negative, gen, trial,
+                                 kScaleGrid[ia], kCurvatureGrid[ib], kResolutionGrid[is]);
           }
-          a[k] *= 1. + step * basis(positive.rec, 1, j);
-          b[k] *= 1. + step * basis(negative.rec, -1, j);
-          c[k] *= 1. - step * basis(positive.rec, 1, j);
-          d[k] *= 1. - step * basis(negative.rec, -1, j);
-        }
-        add(3 + j, ((kaonVector(a) + kaonVector(b)).M() - (kaonVector(c) + kaonVector(d)).M()) / (2. * step));
-      }
-      if (split == 1) {
-        auto validate = [&](const MatchedKaon& k, int charge) {
-          for (int i = 0; i < 4; ++i) {
-            const double r = i < 3 ? k.rec[i] : std::hypot(k.rec[0], k.rec[1]);
-            const double g = i < 3 ? k.gen[i] : std::hypot(k.gen[0], k.gen[1]);
-            if (r < -10. || r >= 10.) {
-              continue;
-            }
-            auto fill = [&](int q, double w) { registry.fill(HIST("Closure/Kaon"), i, r, q, w); };
-            fill(0, 1.);
-            fill(1, g - r);
-            fill(2, (g - r) * (g - r));
-            for (int j = 0; j < 8; ++j) {
-              if ((j < 4) == (i != 2)) {
-                fill(3 + j, r * basis(k.rec, charge, j));
-              }
-            }
-          }
-        };
-        validate(positive, 1);
-        validate(negative, -1);
-      }
-    }
-    // Both reference spectra use identical reconstructed bin coordinates and candidate selection.
-    for (int ref = 0; ref < 2; ++ref) {
-      const double m = ref == 0 ? mass : genMass;
-      registry.fill(HIST("PhiSensitivity/hMassVsPt"), m, pt, ref);
-      registry.fill(HIST("PhiSensitivity/hMassVsEta"), m, eta, ref);
-      registry.fill(HIST("PhiSensitivity/hMassVsOpening"), m, opening, ref);
-      registry.fill(HIST("PhiSensitivity/hMassVsAsymmetry"), m, momentumAsym, ref);
-      registry.fill(HIST("PhiSensitivity/hMassJoint"), m, pt, eta, opening, momentumAsym, ref);
-    }
-    const double phiPlus = std::atan2(positive.rec[1], positive.rec[0]);
-    const double phiMinus = std::atan2(negative.rec[1], negative.rec[0]);
-    const double deltaPhi = std::remainder(phiMinus - phiPlus, kTwoPi);
-    registry.fill(HIST("PhiSensitivity/hToyKinematics"), mass, pp, std::asinh(positive.rec[2] / pp), pm, std::asinh(negative.rec[2] / pm), deltaPhi, phiPlus < 0. ? phiPlus + kTwoPi : phiPlus);
-    if (fillLegacyChargeTrials.value) {
-      const auto fillTrial = [&](double trialMass, int trial) {
-        registry.fill(HIST("hSparsePhiChargeTrials"), trialMass, pt, eta, azimuth, asym, trial);
-      };
-      registry.fill(HIST("hChargeTrialSteps"), 0., chargeEvenStep.value);
-      registry.fill(HIST("hChargeTrialSteps"), 1., chargeOddStep.value);
-      fillTrial(mass, 0);
-      for (int mode = 0; mode < 4; ++mode) {
-        for (int sign : {1, -1}) {
-          auto kp = positive.rec;
-          auto km = negative.rec;
-          const bool odd = mode >= 2;
-          const double step = sign * (odd ? chargeOddStep.value : chargeEvenStep.value);
-          for (int i = 0; i < 3; ++i) {
-            if ((mode % 2 == 0 && i == 2) || (mode % 2 == 1 && i != 2)) {
-              continue;
-            }
-            kp[i] *= 1. + step * (odd ? pp : 1.);
-            km[i] *= 1. + step * (odd ? -pm : 1.);
-          }
-          fillTrial((kaonVector(kp) + kaonVector(km)).M(), 1 + 2 * mode + (sign < 0));
         }
       }
-      fillTrial((kaonVector(positive.gen) + kaonVector(negative.gen)).M(), 9);
+    } else {
+      fillCalibrationTrial(positive, negative, gen, kCalibrationHoldout, 0., 0., 1.);
+      // Off-grid pseudo-data: test whether interpolation/fit recovers the injection.
+      fillCalibrationTrial(positive, negative, gen, kCalibrationInjected, 0.0015, -0.0005, 1.1);
     }
-    registry.fill(HIST("hShift/Plus_x"), positive.gen[0] - positive.rec[0], positive.rec[0]);
-    registry.fill(HIST("hShift/Plus_x_basis"), positive.rec[0], positive.rec[0] * pp);
-    registry.fill(HIST("hShift/Plus_y"), positive.gen[1] - positive.rec[1], positive.rec[1]);
-    registry.fill(HIST("hShift/Plus_y_basis"), positive.rec[1], positive.rec[1] * pp);
-    registry.fill(HIST("hShift/Plus_z"), positive.gen[2] - positive.rec[2], positive.rec[2]);
-    registry.fill(HIST("hShift/Plus_z_basis"), positive.rec[2], positive.rec[2] * pp);
-    registry.fill(HIST("hShift/Minus_x"), negative.gen[0] - negative.rec[0], negative.rec[0]);
-    registry.fill(HIST("hShift/Minus_x_basis"), negative.rec[0], negative.rec[0] * pm);
-    registry.fill(HIST("hShift/Minus_y"), negative.gen[1] - negative.rec[1], negative.rec[1]);
-    registry.fill(HIST("hShift/Minus_y_basis"), negative.rec[1], negative.rec[1] * pm);
-    registry.fill(HIST("hShift/Minus_z"), negative.gen[2] - negative.rec[2], negative.rec[2]);
-    registry.fill(HIST("hShift/Minus_z_basis"), negative.rec[2], negative.rec[2] * pm);
-    fillKaonResiduals(positive);
-    fillKaonResiduals(negative);
   }
 
   void processPhiMassShift(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles, soa::SmallGroups<CollisionsMC> const& collisions, TracksMC const& tracks)
@@ -625,8 +546,10 @@ struct PhiMassShiftStudy {
         momentum = {daughter.px(), daughter.py(), daughter.pz()};
       }
       const auto parent = kaonVector(kp) + kaonVector(km);
-      registry.fill(HIST("Calibration/hKaonPairMomentumGen"), kp[0], kp[1], kp[2], km[0], km[1], km[2]);
-      registry.fill(HIST("Calibration/hPhiGen"), parent.M(), parent.Pt(), parent.Rapidity());
+      registry.fill(HIST("Calibration/hGenPt"), parent.Pt());
+      if (mcCollision.globalIndex() % 2 == 0) {
+        registry.fill(HIST("Calibration/hGenPtTrain"), parent.Pt());
+      }
     }
 
     // Keep one reconstruction per true daughter, selected by track quality.
