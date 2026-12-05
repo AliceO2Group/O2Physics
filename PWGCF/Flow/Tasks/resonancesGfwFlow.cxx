@@ -128,10 +128,10 @@ struct ResonancesGfwFlow {
 
   enum OutputSpecies {
     K0 = 0,
-    LAMBDA = 1,
-    PHI = 2,
-    ANLAMBDA = 3,
-    REF = 4,
+    LAMBDA,
+    PHI,
+    ANLAMBDA,
+    REF,
     kCount_OutputSpecies
   };
   enum Particles {

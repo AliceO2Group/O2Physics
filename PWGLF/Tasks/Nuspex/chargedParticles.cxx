@@ -209,26 +209,26 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   // 116-117 are tpc crossed rows (run 2: geometric length cut); 130+ are new in run 3
   enum : uint32_t {
     kSystNominal = 100,
-    kSystDownChi2PerClusterITS,      // 101
-    kSystUpChi2PerClusterITS,        // 102
-    kSystDownChi2PerClusterTPC,      // 103
-    kSystUpChi2PerClusterTPC,        // 104
-    kSystDownTPCCrossedRowsOverNCls, // 105
-    kSystUpTPCCrossedRowsOverNCls,   // 106
-    kSystDownTPCFracSharedCls,       // 107
-    kSystDownDCAxy = 111,            // 4 sigma (nominal 7)
-    kSystUpDCAxy,                    // 112, 10 sigma
-    kSystDownDCAz,                   // 113, 6 sigma (nominal 10)
-    kSystUpDCAz,                     // 114, 14 sigma
-    kSystITSHits,                    // 115, only relevant for converted data
-    kSystDownTPCCrossedRows,         // 116
-    kSystUpTPCCrossedRows,           // 117
+    kSystDownChi2PerClusterITS = 101,
+    kSystUpChi2PerClusterITS = 102,
+    kSystDownChi2PerClusterTPC = 103,
+    kSystUpChi2PerClusterTPC = 104,
+    kSystDownTPCCrossedRowsOverNCls = 105,
+    kSystUpTPCCrossedRowsOverNCls = 106,
+    kSystDownTPCFracSharedCls = 107,
+    kSystDownDCAxy = 111, // 4 sigma (nominal 7)
+    kSystUpDCAxy = 112,   // 10 sigma
+    kSystDownDCAz = 113,  // 6 sigma (nominal 10)
+    kSystUpDCAz = 114,    // 14 sigma
+    kSystITSHits = 115,   // only relevant for converted data
+    kSystDownTPCCrossedRows = 116,
+    kSystUpTPCCrossedRows = 117,
     kSystDownPCC = 120,
-    kSystUpPCC,                  // 121
-    kSystDownVtxZ = 130,         // |z| < 7 cm (reco and true vertex)
-    kSystEvSelNoCollInRof,       // 131, + kNoCollInRofStandard (run 3 only)
-    kSystEvSelNoCollInTimeRange, // 132, + kNoCollInTimeRangeStandard (run 3 only)
-    kSystMultItsTpc              // 133, measured multiplicity from its-tpc tracks only (run 3 only)
+    kSystUpPCC = 121,
+    kSystDownVtxZ = 130,               // |z| < 7 cm (reco and true vertex)
+    kSystEvSelNoCollInRof = 131,       // + kNoCollInRofStandard (run 3 only)
+    kSystEvSelNoCollInTimeRange = 132, // + kNoCollInTimeRangeStandard (run 3 only)
+    kSystMultItsTpc = 133              // measured multiplicity from its-tpc tracks only (run 3 only)
   };
   Configurable<uint32_t> systMode{"systMode", kSystNominal, "variation for systematic uncertainties"};
   float vtxZCut() const { return (systMode.value == kSystDownVtxZ) ? 7.f : 10.f; } // cm, applied |z| cut (reco and true vertex): nominal 10, systMode 130: 7

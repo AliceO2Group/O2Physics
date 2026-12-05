@@ -53,9 +53,9 @@ namespace o2
 namespace lumi
 {
 enum TriggerAliases { AllBCs = 0,
-                      FT0Vtx = 1,
-                      FT0CE = 2,
-                      FDD = 3,
+                      FT0Vtx,
+                      FT0CE,
+                      FDD,
                       NTriggerAliases };
 
 // SL types must be after all the others

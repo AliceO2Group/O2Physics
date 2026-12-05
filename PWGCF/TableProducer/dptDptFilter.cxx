@@ -91,13 +91,13 @@ TpcExcludeTrack tpcExcluder;  ///< the TPC excluder object instance
 /// \enum MatchRecoGenSpecies
 /// \brief The species considered by the matching test
 enum MatchRecoGenSpecies {
-  kDptDptCharged = 0, ///< charged particle/track
-  kDptDptElectron,    ///< electron
-  kDptDptMuon,        ///< muon
-  kDptDptPion,        ///< pion
-  kDptDptKaon,        ///< kaon
-  kDptDptProton,      ///< proton
-  kDptDptNoOfSpecies, ///< the number of considered species
+  kDptDptCharged = 0,     ///< charged particle/track
+  kDptDptElectron = 1,    ///< electron
+  kDptDptMuon = 2,        ///< muon
+  kDptDptPion = 3,        ///< pion
+  kDptDptKaon = 4,        ///< kaon
+  kDptDptProton = 5,      ///< proton
+  kDptDptNoOfSpecies = 6, ///< the number of considered species
   kWrongSpecies = -1
 };
 

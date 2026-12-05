@@ -72,7 +72,7 @@ using v0trackcandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDC
 
 enum {
   kTrackTypebegin = 0,
-  kGlobalplusITS = 1,
+  kGlobalplusITS,
   kGlobalonly,
   kITSonly,
   kTrackTypeend
@@ -80,7 +80,7 @@ enum {
 
 enum {
   kGenpTbegin = 0,
-  kNoGenpTVar = 1,
+  kNoGenpTVar,
   kGenpTup,
   kGenpTdown,
   kGenpTend
@@ -88,7 +88,7 @@ enum {
 
 enum {
   kSpeciesbegin = 0,
-  kSpPion = 1,
+  kSpPion,
   kSpKaon,
   kSpProton,
   kSpOther,

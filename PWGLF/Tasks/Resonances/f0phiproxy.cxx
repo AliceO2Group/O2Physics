@@ -271,11 +271,11 @@ struct F0phiproxy {
 
   using MixingKey = std::tuple<int, int, int, int>;
   enum EventStage : int { Received = 1,
-                          VertexAccepted,
-                          Sel8Accepted,
-                          InelAccepted,
-                          QualityAccepted,
-                          ActivityAccepted,
+                          VertexAccepted = 2,
+                          Sel8Accepted = 3,
+                          InelAccepted = 4,
+                          QualityAccepted = 5,
+                          ActivityAccepted = 6,
                           NEventStages = ActivityAccepted };
   std::shared_ptr<TH1> eventSelection{}, eventStages{}, selectedEvents{}, ft0mStatusQA{}, mixPartners{};
   std::shared_ptr<TH2> eventStagesByActivity{}, activityVsNPV{}, activityVsVertex{}, mixPartnersByActivity{};

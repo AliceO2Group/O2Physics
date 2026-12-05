@@ -70,7 +70,7 @@ using MyTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, a
 struct QVectorsTable {
   enum Detectors {
     kFT0C = 0,
-    kFT0A = 1,
+    kFT0A,
     kFT0M,
     kFV0A,
     kTPCPos,
