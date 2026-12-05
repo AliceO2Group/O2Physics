@@ -112,8 +112,8 @@ struct bbParams {
   bool requirePostCalib = true;  // Flag to force the post calib. to be required, if not found, it will trigger a fatal error
   bool takeFromCcdb = false;     // Flag to get the parameters from the CCDB
   bool takePostFromCcdb = false; // Flag to get the post calib parameters from the CCDB
-  std::string ccdbPath = "";     // Path to the CCDB object
-  std::string ccdbPathPost = ""; // Path to the CCDB object for the post calib
+  std::string ccdbPath;          // Path to the CCDB object
+  std::string ccdbPathPost;      // Path to the CCDB object for the post calib
   int lastRunNumber = 0;         // Last processed run
   bool isSimple = false;         // Flag to use only the Bethe-Bloch parameters without the charge exponent and the MIP value
 

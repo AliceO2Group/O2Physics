@@ -406,7 +406,7 @@ struct FemtoDreamProducerTaskReso {
 
   int mRunNumber;
   float mMagField;
-  std::string zorroTriggerNames = "";
+  std::string zorroTriggerNames;
   Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
   RCTFlagsChecker rctChecker;
 

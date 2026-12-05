@@ -508,7 +508,7 @@ class decayTree
     // loop over possible combinations
     LOGF(debug, "New event");
     for (auto& comb : combs) {
-      std::string scomb("");
+      std::string scomb;
       for (const auto& i : comb) {
         scomb.append(" ").append(std::to_string(i));
       }

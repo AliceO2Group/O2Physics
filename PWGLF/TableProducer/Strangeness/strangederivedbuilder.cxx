@@ -203,7 +203,7 @@ struct strangederivedbuilder {
   bool rejectSameBunchPileup = false;          // reject collisions in case of pileup with another collision in the same foundBC (Run 3 only)
   float maxZVtxPosition = 10.;                 // max Z vtx position (cm)
   bool cfgApplyRCTrequirement = false;         // Apply RCT requirement?
-  std::string cfgRCTLabel = "";                // Which detector condition requirements? (CBT, CBT_hadronPID, CBT_electronPID, CBT_calo, CBT_muon, CBT_muon_glo)
+  std::string cfgRCTLabel;                     // Which detector condition requirements? (CBT, CBT_hadronPID, CBT_electronPID, CBT_calo, CBT_muon, CBT_muon_glo)
   bool cfgCheckZDC = false;                    // Include ZDC flags in the bit selection (for Pb-Pb only)
   bool cfgTreatLimitedAcceptanceAsBad = false; // reject all events where the detectors relevant for the specified Runlist are flagged as LimitedAcceptance
 

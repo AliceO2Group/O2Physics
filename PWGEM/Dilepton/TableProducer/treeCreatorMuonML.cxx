@@ -137,7 +137,7 @@ struct TreeCreatorMuonML {
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   ctpRateFetcher mRateFetcher;
-  std::string irSourceForCptFetcher{""};
+  std::string irSourceForCptFetcher;
 
   int mRunNumber = 0;
   float mBz = 0;

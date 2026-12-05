@@ -319,7 +319,7 @@ struct TreeCreatorElectronMLDDA {
   o2::dataformats::DCA mDcaInfoCov;
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   ctpRateFetcher mRateFetcher;
-  std::string irSourceForCptFetcher{""};
+  std::string irSourceForCptFetcher;
   Zorro zorro;
 
   Service<o2::pid::tof::TOFResponse> mTOFResponse;

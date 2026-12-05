@@ -227,7 +227,7 @@ struct nucleiQC {
     }
 
     if (mAnyTrackTuner) {
-      std::string outputStringParams = "";
+      std::string outputStringParams;
       switch (cfgTrackTunerConfigSource) {
         case aod::track_tuner::InputString:
           outputStringParams = mTrackTuner.configParams(cfgTrackTunerParams);

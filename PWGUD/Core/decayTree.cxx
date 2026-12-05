@@ -1087,7 +1087,7 @@ std::size_t decayTree::combHash(std::vector<int>& comb)
 
   // create the hash
   std::hash<std::string> hasher;
-  std::string hashstr{""};
+  std::string hashstr;
   for (size_t cnt = 0; cnt < comb.size(); cnt++) {
     hashstr += std::to_string(v_sorted[cnt]);
   }

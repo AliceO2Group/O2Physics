@@ -142,13 +142,13 @@ struct tV0Kind {
 
 struct tMotherDirV0Kinds {
   explicit tMotherDirV0Kinds(std::string const& thePath) : mPath{thePath} {}
-  std::string mPath{""};
+  std::string mPath;
   tV0Kind mV0Kind[4]{tV0Kind{mPath + "Rec/"}, tV0Kind{mPath + "MCTrue/"}, tV0Kind{mPath + "MCVal/"}, tV0Kind{mPath + "Res/"}};
 };
 
 struct tMotherDirRejMc {
   explicit tMotherDirRejMc(std::string const& thePath) : mPath{thePath} {}
-  std::string mPath{""};
+  std::string mPath;
   tMotherDirV0Kinds mBeforeAfterRecCuts[2]{tMotherDirV0Kinds{mPath + "beforeRecCuts/"}, tMotherDirV0Kinds{mPath + "afterRecCuts/"}};
 };
 
@@ -156,7 +156,7 @@ struct tMotherDirRejMc {
 struct tHistoFolderCTV {
   explicit tHistoFolderCTV(std::string const& thePath) : mPath{thePath} {}
 
-  std::string mPath{""};
+  std::string mPath;
   tV0Kind mSpecialHistos{mPath};
   tMotherDirV0Kinds mBeforeAfterRecCuts[2]{tMotherDirV0Kinds{mPath + "beforeRecCuts/"},
                                            tMotherDirV0Kinds{mPath + "afterRecCuts/"}};
@@ -171,7 +171,7 @@ enum class eMcRejectedSaved { kNoPhysicalPrimary,
 struct tHistoRegistry {
   explicit tHistoRegistry(std::string const& thePath) : mPath{thePath} {}
 
-  std::string mPath{""};
+  std::string mPath;
   tHistoFolderCTV mCollision{mPath + "Collision/"};
   tHistoFolderCTV mTrack{mPath + "Track/"};
   tHistoFolderCTV mV0{mPath + "V0/"};

@@ -161,7 +161,7 @@ class TrackPropagationModule
     }
 
     /// TrackTuner initialization
-    std::string outputStringParams = "";
+    std::string outputStringParams;
     if (cGroup.useTrackTuner.value) {
       switch (cGroup.trackTunerConfigSource.value) {
         case o2::aod::track_tuner::InputString:

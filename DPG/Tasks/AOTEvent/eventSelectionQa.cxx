@@ -89,8 +89,8 @@ struct EventSelectionQaTask {
   int rofOffset = -1;                              // ITS ROF offset, in bc
   int rofLength = -1;                              // ITS ROF length, in bc
 
-  std::string strLPMProductionTag = ""; // MC production tag to be retrieved from AO2D metadata
-  std::string strPassName = "";         // RecoPassName (for data) or AnchorPassName (for MC) from metadata
+  std::string strLPMProductionTag; // MC production tag to be retrieved from AO2D metadata
+  std::string strPassName;         // RecoPassName (for data) or AnchorPassName (for MC) from metadata
   bool isMC = false;
 
   o2::tpc::recohelpers::TPCSectorEdgeConfig tpcSectorEdgeConfig; // for special selection of tracks within TPC

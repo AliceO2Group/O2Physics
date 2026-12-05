@@ -913,9 +913,9 @@ struct DptDptCorrelations {
   TList* ccdblst = nullptr;
   bool loadfromccdb = false;
   std::string cfgCCDBUrl{"http://ccdb-test.cern.ch:8080"};
-  std::string cfgCCDBPathNameCorrections{""};
+  std::string cfgCCDBPathNameCorrections;
   std::string cfgCCDBDateCorrections{"20220307"};
-  std::string cfgCCDBSuffix{""};
+  std::string cfgCCDBSuffix;
 
   /* pair conversion suppression defaults */
   static constexpr float KCfgPairCutDefaults[1][5] = {{-1, -1, -1, -1, -1}};
@@ -1299,7 +1299,7 @@ struct DptDptCorrelations {
         }
       }
 
-      std::string generated = "";
+      std::string generated;
       if constexpr (gen) {
         generated = "generated ";
       }
@@ -1374,7 +1374,7 @@ struct DptDptCorrelations {
         }
       }
 
-      std::string generated = "";
+      std::string generated;
       if constexpr (gen) {
         generated = "generated ";
       }

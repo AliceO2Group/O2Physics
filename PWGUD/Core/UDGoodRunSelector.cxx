@@ -123,7 +123,7 @@ bool UDGoodRunSelector::init(std::string const& goodRunsFile)
   }
 
   // goodRuns
-  std::string runPeriod{""};
+  std::string runPeriod;
   int runNumber;
 
   const char* itemName = "goodRuns";

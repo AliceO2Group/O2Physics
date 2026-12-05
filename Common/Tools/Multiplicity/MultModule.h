@@ -425,7 +425,7 @@ class MultModule
     TH1* mhMultSelCalib = nullptr;
   } Run2CL1Info;
   struct CalibrationInfo {
-    std::string name = "";
+    std::string name;
     bool mCalibrationStored = false;
     TH1* mhMultSelCalib = nullptr;
     float mMCScalePars[6] = {0.0};

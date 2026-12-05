@@ -204,7 +204,7 @@ class pidTPCModule
   std::string networkVersion;
 
   // To get automatically the proper Hadronic Rate
-  std::string irSource = "";
+  std::string irSource;
   o2::common::core::CollisionSystemType::collType collsys = o2::common::core::CollisionSystemType::kCollSysUndef;
 
   // Parametrization configuration

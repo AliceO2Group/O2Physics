@@ -173,8 +173,8 @@ class BcSelectionModule
   int mITSROFrameEndBorderMargin = 20;   // default value
   int mTimeFrameStartBorderMargin = 300; // default value
   int mTimeFrameEndBorderMargin = 4000;  // default value
-  std::string strLPMProductionTag = "";  // MC production tag to be retrieved from AO2D metadata
-  std::string strPassName = "";          // RecoPassName (for data) or AnchorPassName (for MC) from metadata
+  std::string strLPMProductionTag;       // MC production tag to be retrieved from AO2D metadata
+  std::string strPassName;               // RecoPassName (for data) or AnchorPassName (for MC) from metadata
   bool isMC = false;
 
   TriggerAliases* aliases = nullptr;
@@ -1029,11 +1029,11 @@ class EventSelectionModule
   int lastRun = -1;                     // last run number (needed to access ccdb only if run!=lastRun)
   std::bitset<nBCsPerOrbit> bcPatternB; // bc pattern of colliding bunches
 
-  int64_t bcSOR = -1;                   // global bc of the start of the first orbit
-  int64_t nBCsPerTF = -1;               // duration of TF in bcs, should be 128*3564 or 32*3564
-  int rofOffset = -1;                   // ITS ROF offset, in bc
-  int rofLength = -1;                   // ITS ROF length, in bc
-  std::string strLPMProductionTag = ""; // MC production tag to be retrieved from AO2D metadata
+  int64_t bcSOR = -1;              // global bc of the start of the first orbit
+  int64_t nBCsPerTF = -1;          // duration of TF in bcs, should be 128*3564 or 32*3564
+  int rofOffset = -1;              // ITS ROF offset, in bc
+  int rofLength = -1;              // ITS ROF length, in bc
+  std::string strLPMProductionTag; // MC production tag to be retrieved from AO2D metadata
 
   // temporary (?) parameterizations for light ion runs
   int runLightIons = -1;
