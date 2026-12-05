@@ -646,7 +646,7 @@ struct doublephimeson {
         return true;
       }
       if (ptcand >= 0.5) {
-        if (TOFHit != 1 && ptcand >= 0.5 && ptcand < 0.6 && nsigmaTPC > -1.5 && nsigmaTPC < 2.0) {
+        if (TOFHit != 1 && ptcand < 0.6 && nsigmaTPC > -1.5 && nsigmaTPC < 2.0) {
           return true;
         }
         if (TOFHit != 1 && ptcand >= 0.6 && ptcand < 0.7 && nsigmaTPC > -1.0 && nsigmaTPC < 2.0) {
@@ -797,7 +797,7 @@ struct doublephimeson {
             return true;
           }
         }
-      } else if (ptcand >= 1.0 && ptcand < 2.0 && TOFHit == 1 && std::sqrt(nsigmaTOF * nsigmaTOF + nsigmaTPC * nsigmaTPC) < 2.5) {
+      } else if (ptcand < 2.0 && TOFHit == 1 && std::sqrt(nsigmaTOF * nsigmaTOF + nsigmaTPC * nsigmaTPC) < 2.5) {
         return true;
       } else if (ptcand > 2.0) {
         if ((TOFHit == 1 && std::sqrt(nsigmaTOF * nsigmaTOF + nsigmaTPC * nsigmaTPC) < 2.0) ||
@@ -833,7 +833,7 @@ struct doublephimeson {
         if (nsigmaTPC > -3.0 && nsigmaTPC < 3.0) {
           return true;
         }
-      } else if (ptcand >= 0.4 && ptcand < 0.5) {
+      } else if (ptcand < 0.5) {
         if (nsigmaTPC > -2.0 && nsigmaTPC < 3.0) {
           return true;
         }
@@ -845,7 +845,7 @@ struct doublephimeson {
           return true;
         }
       } else if (ptcand >= 0.5 && ptcand < 5.0 && TOFHit != 1) {
-        if (ptcand >= 0.5 && ptcand < 0.6 && nsigmaTPC > -1.5 && nsigmaTPC < 2.0) {
+        if (ptcand < 0.6 && nsigmaTPC > -1.5 && nsigmaTPC < 2.0) {
           return true;
         }
         if (ptcand >= 0.6 && ptcand < 0.7 && nsigmaTPC > -1.0 && nsigmaTPC < 2.0) {
@@ -876,7 +876,7 @@ struct doublephimeson {
         if (nsigmaTPC > cutMinNsigmaTPC && nsigmaTPC < cutNsigmaTPC) {
           return true;
         }
-      } else if (ptcand >= 0.4 && ptcand < 0.5) {
+      } else if (ptcand < 0.5) {
         if (nsigmaTPC > -2.0 && nsigmaTPC < cutNsigmaTPC) {
           return true;
         }
@@ -900,7 +900,7 @@ struct doublephimeson {
       }
       if (ptcand >= 0.5) {
         if (TOFHit != 1 && ptcand < momTOFCut) {
-          if (ptcand >= 0.5 && ptcand < 0.6 && nsigmaTPC > -1.5 && nsigmaTPC < cutNsigmaTPC) {
+          if (ptcand < 0.6 && nsigmaTPC > -1.5 && nsigmaTPC < cutNsigmaTPC) {
             return true;
           }
           if (ptcand >= 0.6 && ptcand < 0.7 && nsigmaTPC > -1.0 && nsigmaTPC < cutNsigmaTPC) {
@@ -958,7 +958,7 @@ struct doublephimeson {
           if (nsigmaTPC > -2.5f && nsigmaTPC < 2.5f)
             return true;
         }
-      } else if (ptcand > 0.5f && ptcand < 1.0f) {
+      } else if (ptcand < 1.0f) {
         // 0.5 < pT < 1.0 GeV/c
         if (TOFHit == 1) {
           if (TMath::Sqrt(nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF) < 2.5f)
