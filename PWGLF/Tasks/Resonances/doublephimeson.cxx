@@ -2163,7 +2163,7 @@ struct doublephimeson {
             t1.phid1Index() == t2.phid2Index() ||
             t1.phid2Index() == t2.phid1Index() ||
             t1.phid2Index() == t2.phid2Index()) {
-          LOGF(info, "track share %d %d %d %d", t1.phid1Index(), t1.phid2Index(), t2.phid1Index(), t2.phid2Index());
+          // LOGF(info, "track share %d %d %d %d", t1.phid1Index(), t1.phid2Index(), t2.phid1Index(), t2.phid2Index());
           continue;
         }
 
@@ -2174,7 +2174,7 @@ struct doublephimeson {
           float scoreOriginal = deltaMPhiNominal(phi1.M(), phi2.M());
           float scoreCross = deltaMPhiNominal(cross12.M(), cross21.M());
           if (useCrossPairRejection && (scoreCross < scoreOriginal)) {
-            LOGF(info, "Best-pairing rejected: original score = %3.4f, cross scoremPhi2 = %3.4f", scoreOriginal, scoreCross);
+            // LOGF(info, "Best-pairing rejected: original score = %3.4f, cross scoremPhi2 = %3.4f", scoreOriginal, scoreCross);
             continue; // another pairing of these four tracks is better
           }
         }
