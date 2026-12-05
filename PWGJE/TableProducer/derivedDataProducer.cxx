@@ -217,10 +217,10 @@ struct JetDerivedDataProducerTask {
   std::vector<float> bcHadronicRateMapping;
 
   ctpRateFetcher rateFetcher;
-  bool autodetectHadronicRateEstimator;
-  std::string hadronicRateEstimator;
+  bool autodetectHadronicRateEstimator = false;
+  std::string hadronicRateEstimator = ""; // set to empty so rate fetches crash if estimator isn't properly configured
   int runNumber;
-  float hadronicRate;
+  float hadronicRate = -1.0;
   bool withCollisionAssociator;
   TRandom3 trackingEfficiencyRandomNumber;
 
