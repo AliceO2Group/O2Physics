@@ -77,11 +77,15 @@ struct doublephimeson {
   Configurable<bool> useCrossPairRejection{"useCrossPairRejection", true, "Use cross pair phi signal compatibilaty"};
   Configurable<bool> cfgFillDataDrivenPhiResolution{
     "cfgFillDataDrivenPhiResolution", true,
-    "Fill the single-phi daughter-kinematics sparse used for data-driven X resolution and inter-dataset momentum-scale calibration"};
+    "Fill compact raw single-phi mass versus pT for momentum-response calibration"};
+  Configurable<float> cfgCalibrationYMax{"cfgCalibrationYMax", 0.8f, "Maximum absolute phi rapidity for compact calibration"};
+  Configurable<float> cfgCalibrationMinKaonPt{"cfgCalibrationMinKaonPt", 0.15f, "Minimum daughter pT for calibration"};
+  Configurable<float> cfgCalibrationTrackEtaMax{"cfgCalibrationTrackEtaMax", 0.8f, "Maximum absolute daughter eta for calibration"};
+  Configurable<int> cfgCalibrationPIDStrategy{"cfgCalibrationPIDStrategy", 2003, "PID strategy for calibration only (match MC PIDStrategy)"};
 
   Configurable<bool> cfgFillSelectedXResolutionSparse{
-    "cfgFillSelectedXResolutionSparse", true,
-    "Fill compact selected-X candidate sparse for data-driven X mass-resolution study"};
+    "cfgFillSelectedXResolutionSparse", false,
+    "Fill optional compact per-phi projections of selected X candidates"};
   Configurable<float> cfgSelectedXResolutionMassLow{
     "cfgSelectedXResolutionMassLow", 2.63f,
     "Lower M(phi-phi) edge for selected-X resolution sparse (GeV/c^2)"};
@@ -318,10 +322,7 @@ struct doublephimeson {
     const AxisSpec thnAxisFitChi2Ndf{configThnAxisFitChi2Ndf, "#chi^{2}/NDF"};
     const AxisSpec thnAxisRmsDcaSig{configThnAxisRmsDcaSig, "RMS DCA significance"};
 
-    const AxisSpec ddPhiMassAxis{cfgDDPhiMassAxis, "m_{K^{+}K^{-}} (GeV/c^{2})"};
     const AxisSpec ddCalibKaonPtAxis{cfgDDCalibKaonPtAxis, "p_{T,K} (GeV/c)"};
-    const AxisSpec ddCalibKaonEtaAxis{cfgDDCalibKaonEtaAxis, "#eta_{K}"};
-    const AxisSpec ddCalibDeltaPhiAxis{cfgDDCalibDeltaPhiAxis, "#Delta#varphi_{K^{+}K^{-}}"};
     const AxisSpec ddPhiPtAxis{cfgDDPhiPtAxis, "p_{T,#phi} (GeV/c)"};
 
     const AxisSpec ddSelectedXPtAxis{cfgDDSelectedXPtAxis, "p_{T,X} (GeV/c)"};
@@ -368,57 +369,25 @@ struct doublephimeson {
 
     histos.add("SEMassUnlike_VertexVars", "SEMassUnlike_VertexVars", HistType::kTHnSparseF, {thnAxisInvMass, thnAxisPt, thnAxisInvMassDeltaPhi, thnAxisInvMassPhi, thnAxisInvMassPhi, thnAxisDecayLength, thnAxisFitChi2Ndf, thnAxisRmsDcaSig});
 
-    const AxisSpec calibMass{480, 0.98, 1.10};
-    const AxisSpec calibPt{100, 0., 100.};
-    const AxisSpec calibY{40, -1., 1.};
-    const AxisSpec calibP{2000, -100., 100.};
-    const AxisSpec calibFineP{200000, -100., 100.};
-    histos.add("Calibration/hPhiPx", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
-    histos.add("Calibration/hPhiPy", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
-    histos.add("Calibration/hPhiPz", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibP, calibP});
-    histos.add("Calibration/hPhiRapidity", "Phi calibration", HistType::kTHnSparseF, {calibMass, calibPt, calibY, calibY, calibY});
-    histos.add("Calibration/hKaonPairMomentum", "Pair momentum", HistType::kTHnSparseF, {calibFineP, calibFineP, calibFineP, calibFineP, calibFineP, calibFineP});
-
-    // Single-phi calibration input. Axis order:
-    //   0 m(KK), 1 pT(K+), 2 pT(K-), 3 eta(K+), 4 eta(K-),
-    //   5 DeltaPhi(K+,K-), 6 pT(phi).
-    // It is intentionally filled BEFORE minPhiMass/maxPhiMass are applied.
-    histos.add("PhiMassResolutionDataDriven", "PhiMassResolutionDataDriven",
-               HistType::kTHnSparseF,
-               {ddPhiMassAxis, ddCalibKaonPtAxis, ddCalibKaonPtAxis,
-                ddCalibKaonEtaAxis, ddCalibKaonEtaAxis,
-                ddCalibDeltaPhiAxis, ddPhiPtAxis});
-
-    // Selected-X candidate-level resolution sparse.  Filled only for
-    //   cfgSelectedXResolutionMassLow < M(phi-phi) < cfgSelectedXResolutionMassHigh
-    //   pT(phi-phi) > cfgSelectedXResolutionPtMin.
-    //
-    // Axis order:
-    //   0 pT(X)
-    //   1 m(phi1)
-    //   2 m(phi2)
-    //   3 pT(phi1)
-    //   4 pT(phi2)
-    //   5 pT(K+ from phi1)
-    //   6 pT(K- from phi1)
-    //   7 pT(K+ from phi2)
-    //   8 pT(K- from phi2)
-    //
-    // No eta axes and no M(phi-phi) axis are stored.
-    histos.add("SelectedXResolutionDataDriven", "SelectedXResolutionDataDriven",
-               HistType::kTHnSparseF,
-               {ddSelectedXPtAxis,
-                ddPhiMassAxis, ddPhiMassAxis,
-                ddPhiPtAxis, ddPhiPtAxis,
-                ddCalibKaonPtAxis, ddCalibKaonPtAxis,
-                ddCalibKaonPtAxis, ddCalibKaonPtAxis});
+    if (cfgFillDataDrivenPhiResolution.value) {
+      const AxisSpec calibMass{480, 0.98, 1.10, "m_{KK} (GeV/c^{2})"};
+      const AxisSpec calibPt{std::vector<double>{0., 0.5, 1., 1.5, 2., 3., 4., 5., 7., 9., 12., 16., 24., 50., 100.}, "p_{T,#phi} (GeV/c)"};
+      histos.add("Calibration/hPhiMassVsPt", "Raw unlike-sign phi candidates;M_rec;pT_rec", HistType::kTH2D, {calibMass, calibPt});
+    }
+    if (cfgFillSelectedXResolutionSparse.value) {
+      // Separate per-phi projections: NOT a joint four-kaon response table.
+      histos.add("Calibration/hSelectedXPhi1", "X pT, phi pT, K+ pT, K- pT", HistType::kTHnSparseF,
+                 {ddSelectedXPtAxis, ddPhiPtAxis, ddCalibKaonPtAxis, ddCalibKaonPtAxis});
+      histos.add("Calibration/hSelectedXPhi2", "X pT, phi pT, K+ pT, K- pT", HistType::kTHnSparseF,
+                 {ddSelectedXPtAxis, ddPhiPtAxis, ddCalibKaonPtAxis, ddCalibKaonPtAxis});
+    }
   }
 
   // get kstar
-  TLorentzVector trackSum, PartOneCMS, PartTwoCMS, trackRelK;
   float getkstar(const TLorentzVector& part1,
                  const TLorentzVector& part2)
   {
+    TLorentzVector trackSum, PartOneCMS, PartTwoCMS, trackRelK;
     // const TLorentzVector trackSum = part1 + part2;
     trackSum = part1 + part2;
     const float beta = trackSum.Beta();
@@ -464,11 +433,11 @@ struct doublephimeson {
   }
 
   // get cosTheta
-  TLorentzVector daughterCMS;
-  ROOT::Math::XYZVector threeVecDauCM, threeVecMother;
   float getCosTheta(const TLorentzVector& mother,
                     const TLorentzVector& daughter)
   {
+    TLorentzVector daughterCMS;
+    ROOT::Math::XYZVector threeVecDauCM, threeVecMother;
     threeVecMother = mother.Vect();
     const float beta = mother.Beta();
     const float betax = beta * std::cos(mother.Phi()) * std::sin(mother.Theta());
@@ -1918,49 +1887,34 @@ struct doublephimeson {
       buildPhiAndKaons(t, phi1, kplus, kminus);
       const double phi1Mass = cfgApplyKaonMomentumCorrection ? phi1.M() : t.phiMass();
 
-      // Apply the same daughter/PID requirements before filling the calibration
-      // sparse.  The phi-pT requirement for that sparse is evaluated below from
-      // the RAW daughters, so it remains independent of any optional correction.
+      // Common upper kaon pT cut. The calibration PID is configured independently
+      // of the physics PID below, so MC and data can use the same calibration cuts.
       if (kpluspt > maxKaonPt || kminuspt > maxKaonPt) {
         continue;
       }
-      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt)) {
-        continue;
-      }
-      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt)) {
-        continue;
-      }
-
-      if (cfgFillDataDrivenPhiResolution) {
-        // IMPORTANT: always store the RAW reconstructed daughter momenta here,
-        // independent of cfgApplyKaonMomentumCorrection.  This keeps the
-        // resolution calibration data-driven and also allows two data sets to
-        // be compared later to infer their relative momentum-scale shift
-        // without circularly applying a pre-existing correction first.
+      if (cfgFillDataDrivenPhiResolution.value &&
+          selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), cfgCalibrationPIDStrategy.value, kpluspt) &&
+          selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), cfgCalibrationPIDStrategy.value, kminuspt)) {
+        // Raw daughter kinematics, independent of any optional momentum correction.
         TLorentzVector kplusRaw;
         TLorentzVector kminusRaw;
         kplusRaw.SetXYZM(t.phid1Px(), t.phid1Py(), t.phid1Pz(), mKPDG);
         kminusRaw.SetXYZM(t.phid2Px(), t.phid2Py(), t.phid2Pz(), mKPDG);
         const TLorentzVector phiForResolution = kplusRaw + kminusRaw;
         if (phiForResolution.M() >= 0.98 && phiForResolution.M() < 1.10 &&
-            std::abs(phiForResolution.Rapidity()) < 1. &&
+            std::abs(phiForResolution.Rapidity()) < cfgCalibrationYMax.value &&
             phiForResolution.Pt() >= minPhiPt && phiForResolution.Pt() <= maxPhiPt &&
-            kplusRaw.Pt() > 0.15 && kminusRaw.Pt() > 0.15 &&
-            std::abs(kplusRaw.Eta()) < 0.8 && std::abs(kminusRaw.Eta()) < 0.8) {
-          histos.fill(HIST("Calibration/hPhiPx"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Px(), kminusRaw.Px());
-          histos.fill(HIST("Calibration/hPhiPy"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Py(), kminusRaw.Py());
-          histos.fill(HIST("Calibration/hPhiPz"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Pz(), kminusRaw.Pz());
-          histos.fill(HIST("Calibration/hPhiRapidity"), phiForResolution.M(), phiForResolution.Pt(), phiForResolution.Rapidity(), kplusRaw.Rapidity(), kminusRaw.Rapidity());
-          histos.fill(HIST("Calibration/hKaonPairMomentum"), kplusRaw.Px(), kplusRaw.Py(), kplusRaw.Pz(), kminusRaw.Px(), kminusRaw.Py(), kminusRaw.Pz());
+            kplusRaw.Pt() >= cfgCalibrationMinKaonPt.value && kminusRaw.Pt() >= cfgCalibrationMinKaonPt.value &&
+            std::abs(kplusRaw.Eta()) < cfgCalibrationTrackEtaMax.value && std::abs(kminusRaw.Eta()) < cfgCalibrationTrackEtaMax.value) {
+          histos.fill(HIST("Calibration/hPhiMassVsPt"), phiForResolution.M(), phiForResolution.Pt());
         }
-        const double dPhiKK = TVector2::Phi_mpi_pi(kplusRaw.Phi() - kminusRaw.Phi());
-        if (phiForResolution.Pt() >= minPhiPt && phiForResolution.Pt() <= maxPhiPt) {
-          histos.fill(HIST("PhiMassResolutionDataDriven"),
-                      phiForResolution.M(),
-                      kplusRaw.Pt(), kminusRaw.Pt(),
-                      kplusRaw.Eta(), kminusRaw.Eta(),
-                      dPhiKK, phiForResolution.Pt());
-        }
+      }
+
+      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt)) {
+        continue;
+      }
+      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt)) {
+        continue;
       }
 
       // From here onward keep the original signal-phi definition unchanged.
@@ -2163,7 +2117,6 @@ struct doublephimeson {
             t1.phid1Index() == t2.phid2Index() ||
             t1.phid2Index() == t2.phid1Index() ||
             t1.phid2Index() == t2.phid2Index()) {
-          LOGF(info, "track share %d %d %d %d", t1.phid1Index(), t1.phid2Index(), t2.phid1Index(), t2.phid2Index());
           continue;
         }
 
@@ -2174,7 +2127,6 @@ struct doublephimeson {
           float scoreOriginal = deltaMPhiNominal(phi1.M(), phi2.M());
           float scoreCross = deltaMPhiNominal(cross12.M(), cross21.M());
           if (useCrossPairRejection && (scoreCross < scoreOriginal)) {
-            LOGF(info, "Best-pairing rejected: original score = %3.4f, cross scoremPhi2 = %3.4f", scoreOriginal, scoreCross);
             continue; // another pairing of these four tracks is better
           }
         }
@@ -2189,19 +2141,15 @@ struct doublephimeson {
         //   - cross-pairing rejection.
         //
         // Use the same four-vectors that define the selected candidate.  Thus,
-        // if cfgApplyKaonMomentumCorrection is enabled, the sparse consistently
-        // stores the corrected candidate kinematics; otherwise it stores raw
+        // if cfgApplyKaonMomentumCorrection is enabled, the projections consistently
+        // store the corrected candidate kinematics; otherwise it stores raw
         // reconstructed kinematics.
         if (cfgFillSelectedXResolutionSparse &&
             pair.Pt() > cfgSelectedXResolutionPtMin &&
             pair.M() > cfgSelectedXResolutionMassLow &&
             pair.M() < cfgSelectedXResolutionMassHigh) {
-          histos.fill(HIST("SelectedXResolutionDataDriven"),
-                      pair.Pt(),
-                      phi1.M(), phi2.M(),
-                      phi1.Pt(), phi2.Pt(),
-                      k1p.Pt(), k1m.Pt(),
-                      k2p.Pt(), k2m.Pt());
+          histos.fill(HIST("Calibration/hSelectedXPhi1"), pair.Pt(), phi1.Pt(), k1p.Pt(), k1m.Pt());
+          histos.fill(HIST("Calibration/hSelectedXPhi2"), pair.Pt(), phi2.Pt(), k2p.Pt(), k2m.Pt());
         }
 
         histos.fill(HIST("hPhiMass"), phi1.M(), phi2.M(), pair.Pt());
