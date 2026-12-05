@@ -86,7 +86,7 @@ class FemtoUniverseCascadeSelection
 
  public:
   FemtoUniverseCascadeSelection()
-    : nPtCascadeMinSel(0), nPtCascadeMaxSel(0), nEtaCascadeMaxSel(0), nDCAV0DaughMax(0), nCPAV0Min(0), nTranRadV0Min(0), nTranRadV0Max(0), nV0DecVtxMax(0), nDCACascadeDaughMax(0), nCPACascadeMin(0), nTranRadCascadeMin(0), nTranRadCascadeMax(0), nDecVtxMax(0), nDCAPosToPV(0), nDCANegToPV(0), nDCABachToPV(0), nDCAV0ToPV(0), pTCascadeMin(9999999.), pTCascadeMax(-9999999.), etaCascadeMax(-9999999.), fDCAV0DaughMax(-9999999.), fCPAV0Min(9999999.), fTranRadV0Min(9999999.), fTranRadV0Max(-9999999.), fV0DecVtxMax(-9999999.), fDCACascadeDaughMax(-9999999.), fCPACascadeMin(9999999.), fTranRadCascadeMin(9999999.), fTranRadCascadeMax(-9999999.), fDecVtxMax(-9999999.), fDCAPosToPV(9999999.), fDCANegToPV(9999999.), fDCABachToPV(9999999.), fDCAV0ToPV(9999999.), fV0InvMassLowLimit(1.05), fV0InvMassUpLimit(1.3), fInvMassLowLimitXi(1.25), fInvMassUpLimitXi(1.4), fInvMassLowLimitOmega(1.6), fInvMassUpLimitOmega(1.8), fRejectCompetingMass(false) /*, fInvMassCompetingLowLimit(1.5), fInvMassCompetingUpLimit(2.0), nSigmaPIDOffsetTPC(0.)*/
+
   {
   }
 
@@ -184,49 +184,49 @@ class FemtoUniverseCascadeSelection
   }
 
  private:
-  int nPtCascadeMinSel;
-  int nPtCascadeMaxSel;
-  int nEtaCascadeMaxSel;
-  int nDCAV0DaughMax;
-  int nCPAV0Min;
-  int nTranRadV0Min;
-  int nTranRadV0Max;
-  int nV0DecVtxMax;
-  int nDCACascadeDaughMax;
-  int nCPACascadeMin;
-  int nTranRadCascadeMin;
-  int nTranRadCascadeMax;
-  int nDecVtxMax;
-  int nDCAPosToPV;
-  int nDCANegToPV;
-  int nDCABachToPV;
-  int nDCAV0ToPV;
-  float pTCascadeMin;
-  float pTCascadeMax;
-  float etaCascadeMax;
-  float fDCAV0DaughMax;
-  float fCPAV0Min;
-  float fTranRadV0Min;
-  float fTranRadV0Max;
-  float fV0DecVtxMax;
-  float fDCACascadeDaughMax;
-  float fCPACascadeMin;
-  float fTranRadCascadeMin;
-  float fTranRadCascadeMax;
-  float fDecVtxMax;
-  float fDCAPosToPV;
-  float fDCANegToPV;
-  float fDCABachToPV;
-  float fDCAV0ToPV;
+  int nPtCascadeMinSel{0};
+  int nPtCascadeMaxSel{0};
+  int nEtaCascadeMaxSel{0};
+  int nDCAV0DaughMax{0};
+  int nCPAV0Min{0};
+  int nTranRadV0Min{0};
+  int nTranRadV0Max{0};
+  int nV0DecVtxMax{0};
+  int nDCACascadeDaughMax{0};
+  int nCPACascadeMin{0};
+  int nTranRadCascadeMin{0};
+  int nTranRadCascadeMax{0};
+  int nDecVtxMax{0};
+  int nDCAPosToPV{0};
+  int nDCANegToPV{0};
+  int nDCABachToPV{0};
+  int nDCAV0ToPV{0};
+  float pTCascadeMin{9999999.};
+  float pTCascadeMax{-9999999.};
+  float etaCascadeMax{-9999999.};
+  float fDCAV0DaughMax{-9999999.};
+  float fCPAV0Min{9999999.};
+  float fTranRadV0Min{9999999.};
+  float fTranRadV0Max{-9999999.};
+  float fV0DecVtxMax{-9999999.};
+  float fDCACascadeDaughMax{-9999999.};
+  float fCPACascadeMin{9999999.};
+  float fTranRadCascadeMin{9999999.};
+  float fTranRadCascadeMax{-9999999.};
+  float fDecVtxMax{-9999999.};
+  float fDCAPosToPV{9999999.};
+  float fDCANegToPV{9999999.};
+  float fDCABachToPV{9999999.};
+  float fDCAV0ToPV{9999999.};
 
-  float fV0InvMassLowLimit;
-  float fV0InvMassUpLimit;
+  float fV0InvMassLowLimit{1.05};
+  float fV0InvMassUpLimit{1.3};
 
-  float fInvMassLowLimitXi;
-  float fInvMassUpLimitXi;
+  float fInvMassLowLimitXi{1.25};
+  float fInvMassUpLimitXi{1.4};
 
-  float fInvMassLowLimitOmega;
-  float fInvMassUpLimitOmega;
+  float fInvMassLowLimitOmega{1.6};
+  float fInvMassUpLimitOmega{1.8};
 
   /*float fRejectCompetingMass;
   float fInvMassCompetingLowLimit;
@@ -234,7 +234,7 @@ class FemtoUniverseCascadeSelection
 
   // float nSigmaPIDOffsetTPC;
 
-  bool fRejectCompetingMass;
+  bool fRejectCompetingMass{false};
 
   FemtoUniverseTrackSelection posDaughTrack;
   FemtoUniverseTrackSelection negDaughTrack;

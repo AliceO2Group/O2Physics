@@ -20,7 +20,7 @@ class v0SelectionGroup
 {
  public:
   v0SelectionGroup()
-    : rapidityCut{0.5f}, daughterEtaCut{0.8f}, v0cospa{0.97f}, dcav0dau{1.0f}, dcanegtopv{0.05f}, dcapostopv{0.05f}, v0radius{1.2f}, v0radiusMax{1e+5}, minTPCrows{70}, minITSclusters{-1}, skipTPConly{false}, requirePosITSonly{false}, requireNegITSonly{false}, TpcPidNsigmaCut{5.0f}, TofPidNsigmaCutLaPr{1e+6}, TofPidNsigmaCutLaPi{1e+6}, TofPidNsigmaCutK0Pi{1e+6}, maxDeltaTimeProton{1e+9}, maxDeltaTimePion{1e+9}, lifetimeCutK0Short{20.0f}, lifetimeCutLambda{20.0f}, armPodCut{5.0f}
+
   {
     // constructor
   }
@@ -62,39 +62,39 @@ class v0SelectionGroup
 
  private:
   // Phase space
-  float rapidityCut;
-  float daughterEtaCut;
+  float rapidityCut{0.5f};
+  float daughterEtaCut{0.8f};
   // Topology
-  float v0cospa;
-  float dcav0dau;
-  float dcanegtopv;
-  float dcapostopv;
-  float v0radius;
-  float v0radiusMax;
+  float v0cospa{0.97f};
+  float dcav0dau{1.0f};
+  float dcanegtopv{0.05f};
+  float dcapostopv{0.05f};
+  float v0radius{1.2f};
+  float v0radiusMax{1e+5};
 
   // Track quality
-  int minTPCrows;
-  int minITSclusters;
-  bool skipTPConly;
-  bool requirePosITSonly;
-  bool requireNegITSonly;
+  int minTPCrows{70};
+  int minITSclusters{-1};
+  bool skipTPConly{false};
+  bool requirePosITSonly{false};
+  bool requireNegITSonly{false};
 
   // PID
-  float TpcPidNsigmaCut;
-  float TofPidNsigmaCutLaPr;
-  float TofPidNsigmaCutLaPi;
-  float TofPidNsigmaCutK0Pi;
+  float TpcPidNsigmaCut{5.0f};
+  float TofPidNsigmaCutLaPr{1e+6};
+  float TofPidNsigmaCutLaPi{1e+6};
+  float TofPidNsigmaCutK0Pi{1e+6};
 
   // PID precursor (compatibility only);
-  float maxDeltaTimeProton;
-  float maxDeltaTimePion;
+  float maxDeltaTimeProton{1e+9};
+  float maxDeltaTimePion{1e+9};
 
   // Lifetime
-  float lifetimeCutK0Short;
-  float lifetimeCutLambda;
+  float lifetimeCutK0Short{20.0f};
+  float lifetimeCutLambda{20.0f};
 
   // Armenteros
-  float armPodCut;
+  float armPodCut{5.0f};
 
   ClassDefNV(v0SelectionGroup, 1);
 };

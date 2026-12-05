@@ -2984,15 +2984,15 @@ struct lambdaspincorrderived {
   struct MixBinnerR {
     float ptMin, ptMax, ptStep;
     float etaMin, etaMax, etaStep;
-    float phiMin, phiMax, phiStep;
+    float phiMin{0.f}, phiMax, phiStep;
 
-    float mMin, mMax, mStep;
+    float mMin, mMax, mStep{0.f};
     int nM_;
 
     std::vector<double> rEdges;
-    int nR_;
+    int nR_{0};
 
-    int nPt_, nEta_, nPhi_;
+    int nPt_{0}, nEta_{0}, nPhi_{0};
 
     MixBinnerR(float ptMin_, float ptMax_, float ptStep_,
                float etaAbsMax, float etaStep_,
@@ -3005,18 +3005,15 @@ struct lambdaspincorrderived {
         etaMin(-etaAbsMax),
         etaMax(+etaAbsMax),
         etaStep(etaStep_),
-        phiMin(0.f),
+
         phiMax(static_cast<float>(2.0 * TMath::Pi())),
         phiStep(phiStep_),
         mMin(mMin_),
         mMax(mMax_),
-        mStep(0.f),
+
         nM_(std::max(1, nMassBins_)),
-        rEdges(std::move(rEdges_)),
-        nR_(0),
-        nPt_(0),
-        nEta_(0),
-        nPhi_(0)
+        rEdges(std::move(rEdges_))
+
     {
       ptStep = (ptStep > 0.f ? ptStep : 0.1f);
       etaStep = (etaStep > 0.f ? etaStep : 0.1f);

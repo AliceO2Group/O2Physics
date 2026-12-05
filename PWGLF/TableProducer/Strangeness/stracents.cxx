@@ -108,11 +108,8 @@ struct straCents {
     float mMCScalePars[6] = {0.0};
     TFormula* mMCScale = nullptr;
     explicit CalibrationInfo(std::string name)
-      : name(std::move(name)),
-        mCalibrationStored(false),
-        mhMultSelCalib(nullptr),
-        mMCScalePars{0.0},
-        mMCScale(nullptr)
+      : name(std::move(name))
+
     {
     }
     bool isSane(bool fatalize = false)

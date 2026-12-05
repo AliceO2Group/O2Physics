@@ -250,14 +250,14 @@ struct FlowGfwEse {
   TF1* funcV3;
   TF1* funcV4;
   struct DensityCorr {
-    double psi2Est;
-    double psi3Est;
-    double psi4Est;
-    double v2;
-    double v3;
-    double v4;
-    int density;
-    DensityCorr() : psi2Est(0.), psi3Est(0.), psi4Est(0.), v2(0.), v3(0.), v4(0.), density(0) {}
+    double psi2Est{0.};
+    double psi3Est{0.};
+    double psi4Est{0.};
+    double v2{0.};
+    double v3{0.};
+    double v4{0.};
+    int density{0};
+    DensityCorr() {}
   };
 
   O2_DEFINE_CONFIGURABLE(cfgAnalysisType, bool, true, "true for ese, false for mean-pT");

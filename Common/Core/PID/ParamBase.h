@@ -116,7 +116,7 @@ class PidParameters : public TNamed
 {
  public:
   /// Default constructor
-  explicit PidParameters(TString name = "DefaultParameters") : TNamed(name, name), mPar{} {};
+  explicit PidParameters(TString name = "DefaultParameters") : TNamed(name, name) {}
 
   /// Default destructor
   ~PidParameters() override = default;
@@ -204,7 +204,7 @@ class PidParameters : public TNamed
 
  private:
   /// Array of the parameter
-  std::array<pidvar_t, nPar> mPar;
+  std::array<pidvar_t, nPar> mPar{};
 
   ClassDefOverride(PidParameters, 1); // Container for parameter of parametrizations
 };

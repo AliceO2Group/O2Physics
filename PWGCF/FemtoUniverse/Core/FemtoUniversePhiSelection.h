@@ -78,7 +78,8 @@ class FemtoUniversePhiSelection
 {
  public:
   FemtoUniversePhiSelection()
-    : nPtPhiMinSel(0), nPtPhiMaxSel(0), nEtaPhiMaxSel(0), nDCAPhiDaughMax(0), nCPAPhiMin(0), nTranRadPhiMin(0), nTranRadPhiMax(0), nDecVtxMax(0), pTPhiMin(9999999.), pTPhiMax(-9999999.), etaPhiMax(-9999999.), kDCAPhiDaughMax(-9999999.), kCPAPhiMin(9999999.), kTranRadPhiMin(9999999.), kTranRadPhiMax(-9999999.), kDecVtxMax(-9999999.), fInvMassLowLimit(1.05), fInvMassUpLimit(1.3), fRejectKaon(false), fInvMassKaonLowLimit(0.48), fInvMassKaonUpLimit(0.515), nSigmaPIDOffsetTPC(0.) {}
+  {
+  }
   /// Initializes histograms for the task
   template <o2::aod::femtouniverseparticle::ParticleType part,
             o2::aod::femtouniverseparticle::ParticleType daugh,
@@ -219,30 +220,30 @@ class FemtoUniversePhiSelection
   }
 
  private:
-  int nPtPhiMinSel;
-  int nPtPhiMaxSel;
-  int nEtaPhiMaxSel;
-  int nDCAPhiDaughMax;
-  int nCPAPhiMin;
-  int nTranRadPhiMin;
-  int nTranRadPhiMax;
-  int nDecVtxMax;
-  float pTPhiMin;
-  float pTPhiMax;
-  float etaPhiMax;
-  float kDCAPhiDaughMax;
-  float kCPAPhiMin;
-  float kTranRadPhiMin;
-  float kTranRadPhiMax;
-  float kDecVtxMax;
-  float fInvMassLowLimit;
-  float fInvMassUpLimit;
+  int nPtPhiMinSel{0};
+  int nPtPhiMaxSel{0};
+  int nEtaPhiMaxSel{0};
+  int nDCAPhiDaughMax{0};
+  int nCPAPhiMin{0};
+  int nTranRadPhiMin{0};
+  int nTranRadPhiMax{0};
+  int nDecVtxMax{0};
+  float pTPhiMin{9999999.};
+  float pTPhiMax{-9999999.};
+  float etaPhiMax{-9999999.};
+  float kDCAPhiDaughMax{-9999999.};
+  float kCPAPhiMin{9999999.};
+  float kTranRadPhiMin{9999999.};
+  float kTranRadPhiMax{-9999999.};
+  float kDecVtxMax{-9999999.};
+  float fInvMassLowLimit{1.05};
+  float fInvMassUpLimit{1.3};
 
-  bool fRejectKaon;
-  float fInvMassKaonLowLimit;
-  float fInvMassKaonUpLimit;
+  bool fRejectKaon{false};
+  float fInvMassKaonLowLimit{0.48};
+  float fInvMassKaonUpLimit{0.515};
 
-  float nSigmaPIDOffsetTPC;
+  float nSigmaPIDOffsetTPC{0.};
 
   FemtoUniverseTrackSelection posDaughTrack;
   FemtoUniverseTrackSelection negDaughTrack;

@@ -147,7 +147,7 @@ struct match_mft_mch_data_mc {
     MUON muontrack1;
     MUON muontrack2;
     Collision collision;
-    int tagIdx, probeIdx;
+    int tagIdx{-1}, probeIdx{-1};
 
     int16_t mQ;
 
@@ -219,7 +219,7 @@ struct match_mft_mch_data_mc {
 
    public:
     inline FindTagAndProbe(const MUON& muon1, const MUON& muon2, const Collision& coll)
-      : muontrack_at_pv(), muontrack1(muon1), muontrack2(muon2), collision(coll), tagIdx(-1), probeIdx(-1), mQ(muontrack1.sign() + muontrack2.sign())
+      : muontrack_at_pv(), muontrack1(muon1), muontrack2(muon2), collision(coll), mQ(muontrack1.sign() + muontrack2.sign())
     {
 
       setTagAndProbe();
@@ -251,8 +251,8 @@ struct match_mft_mch_data_mc {
     MFT mfttrack;
     Collision collision;
 
-    float mDX, mDY, mDPt, mDPhi, mDEta;
-    float mGlobalMuonPtAtDCA, mGlobalMuonEtaAtDCA, mGlobalMuonPhiAtDCA, mGlobalMuonDCAx, mGlobalMuonDCAy, mGlobalMuonQ;
+    float mDX{0.f}, mDY{0.f}, mDPt{0.f}, mDPhi{0.f}, mDEta{0.f};
+    float mGlobalMuonPtAtDCA{0.f}, mGlobalMuonEtaAtDCA{0.f}, mGlobalMuonPhiAtDCA{0.f}, mGlobalMuonDCAx{0.f}, mGlobalMuonDCAy{0.f}, mGlobalMuonQ{0.f};
     int mMatchingType;
 
     o2::field::MagneticField* fieldB;
@@ -385,7 +385,7 @@ struct match_mft_mch_data_mc {
                          END_OF_ABSORBER,
                          BEGINING_OF_ABSORBER };
 
-    MatchingParamsML(MUON const& muon, MFT const& mft, Collision const& coll, int MType, o2::field::MagneticField* field) : muontrack(muon), mfttrack(mft), collision(coll), mDX(0.f), mDY(0.f), mDPt(0.f), mDPhi(0.f), mDEta(0.f), mGlobalMuonPtAtDCA(0.f), mGlobalMuonEtaAtDCA(0.f), mGlobalMuonPhiAtDCA(0.f), mGlobalMuonDCAx(0.f), mGlobalMuonDCAy(0.f), mGlobalMuonQ(0.f), mMatchingType(MType), fieldB(field) {}
+    MatchingParamsML(MUON const& muon, MFT const& mft, Collision const& coll, int MType, o2::field::MagneticField* field) : muontrack(muon), mfttrack(mft), collision(coll), mMatchingType(MType), fieldB(field) {}
     void calcMatchingParams()
     {
       auto mfttrack_on_matchingP = propagateMFTtoMatchingPlane();

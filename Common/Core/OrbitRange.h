@@ -28,7 +28,7 @@ class TCollection;
 class OrbitRange : public TNamed
 {
  public:
-  explicit OrbitRange(const char* name = "orbitRange") : TNamed(name, name), fRunNumber(0), fMinOrbit(0xFFFFFFFF), fMaxOrbit(0) {}
+  explicit OrbitRange(const char* name = "orbitRange") : TNamed(name, name) {}
   ~OrbitRange() {}
   void SetRunNumber(uint32_t runNumber) { fRunNumber = runNumber; }
   void SetMinOrbit(uint32_t orbit) { fMinOrbit = orbit; }
@@ -39,9 +39,9 @@ class OrbitRange : public TNamed
   Long64_t Merge(TCollection* list);
 
  private:
-  uint32_t fRunNumber;
-  uint32_t fMinOrbit;
-  uint32_t fMaxOrbit;
+  uint32_t fRunNumber{0};
+  uint32_t fMinOrbit{0xFFFFFFFF};
+  uint32_t fMaxOrbit{0};
   ClassDef(OrbitRange, 1)
 };
 

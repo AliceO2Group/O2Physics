@@ -33,7 +33,7 @@ class trackSelectionRequest
 {
  public:
   trackSelectionRequest()
-    : trackPhysicsType{0}, minPt{0.0}, maxPt{1e+6}, minEta{-100}, maxEta{+100}, maxDCAz{1e+6}, maxDCAxyPtDep{1e+6}, requireTPC{false}, minTPCclusters{-1}, minTPCcrossedrows{-1}, minTPCcrossedrowsoverfindable{0.0}, maxTPCFractionSharedCls{0.0}, requireITS{false}, minITSclusters{-1}, maxITSChi2percluster{1e+6}
+
   {
     // constructor
   }
@@ -139,25 +139,25 @@ class trackSelectionRequest
   void PrintSelections() const;
 
  private:
-  int trackPhysicsType; // 0 - primary, 1 - secondary
+  int trackPhysicsType{0}; // 0 - primary, 1 - secondary
   // Phase space (Tracks or TracksIU)
-  float minPt;
-  float maxPt;
-  float minEta;
-  float maxEta;
+  float minPt{0.0};
+  float maxPt{1e+6};
+  float minEta{-100};
+  float maxEta{+100};
   // DCAs to primary vertex (use for primaries only)
-  float maxDCAz;
-  float maxDCAxyPtDep;
+  float maxDCAz{1e+6};
+  float maxDCAxyPtDep{1e+6};
   // TPC parameters (TracksExtra)
-  bool requireTPC; // in Run 3, equiv to hasTPC
-  int minTPCclusters;
-  int minTPCcrossedrows;
-  float minTPCcrossedrowsoverfindable;
-  float maxTPCFractionSharedCls;
+  bool requireTPC{false}; // in Run 3, equiv to hasTPC
+  int minTPCclusters{-1};
+  int minTPCcrossedrows{-1};
+  float minTPCcrossedrowsoverfindable{0.0};
+  float maxTPCFractionSharedCls{0.0};
   // ITS parameters (TracksExtra)
-  bool requireITS; // in Run 3, equiv to hasITS
-  int minITSclusters;
-  float maxITSChi2percluster;
+  bool requireITS{false}; // in Run 3, equiv to hasITS
+  int minITSclusters{-1};
+  float maxITSChi2percluster{1e+6};
 
   ClassDefNV(trackSelectionRequest, 3);
 };

@@ -125,7 +125,7 @@ class EMTrackWithCov : public EMTrack
 class EMPair : public EMTrack
 {
  public:
-  EMPair(float pt, float eta, float phi, float mass, int8_t sign = 0) : EMTrack(pt, eta, phi, mass, sign, 0, 0, 0, 0, 0), fMass(mass), fPairDCA(999.f), fVx(0.f), fVy(0.f), fVz(0.f)
+  EMPair(float pt, float eta, float phi, float mass, int8_t sign = 0) : EMTrack(pt, eta, phi, mass, sign, 0, 0, 0, 0, 0), fMass(mass)
   {
 
     fVPos = ROOT::Math::PtEtaPhiMVector(0, 0, 0, 0);
@@ -201,14 +201,14 @@ class EMPair : public EMTrack
 
  protected:
   float fMass;
-  float fPairDCA;
+  float fPairDCA{999.f};
   ROOT::Math::PtEtaPhiMVector fVPos;
   ROOT::Math::PtEtaPhiMVector fVNeg;
 
   // only for photon conversion point
-  float fVx;
-  float fVy;
-  float fVz;
+  float fVx{0.f};
+  float fVy{0.f};
+  float fVz{0.f};
 };
 
 class EMTrackUL // ultra-light track. Use this when you don't care sign or DCA. e.g. dilepton-hadron correlation.

@@ -51,7 +51,7 @@ struct StandardCCDBLoaderConfigurables : o2::framework::ConfigurableGroup {
 class StandardCCDBLoader
 {
  public:
-  StandardCCDBLoader() : mMeanVtx(nullptr), grpmag(nullptr), lut(nullptr)
+  StandardCCDBLoader()
   {
   }
 

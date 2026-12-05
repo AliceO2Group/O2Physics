@@ -353,24 +353,24 @@ struct standardConfigurables : o2::framework::ConfigurableGroup {
 class MultModule
 {
  public:
-  MultModule() : mRunNumber(0), mRunNumberCentrality(0), lCalibLoaded(false), lCalibObjects(nullptr), hVtxZFV0A(nullptr), hVtxZFT0A(nullptr), hVtxZFT0C(nullptr), hVtxZFDDA(nullptr), hVtxZFDDC(nullptr), hVtxZNTracks(nullptr), hVtxZNMFTTracks(nullptr), hVtxZNGlobalTracks(nullptr)
+  MultModule()
   {
     // constructor
   }
 
   // internal: calib related, vtx-z profiles
-  int mRunNumber;
-  int mRunNumberCentrality;
-  bool lCalibLoaded;
-  TList* lCalibObjects;
-  TProfile* hVtxZFV0A;
-  TProfile* hVtxZFT0A;
-  TProfile* hVtxZFT0C;
-  TProfile* hVtxZFDDA;
-  TProfile* hVtxZFDDC;
-  TProfile* hVtxZNTracks;
-  TProfile* hVtxZNMFTTracks;    // non-legacy, added August/2025
-  TProfile* hVtxZNGlobalTracks; // non-legacy, added August/2025
+  int mRunNumber{0};
+  int mRunNumberCentrality{0};
+  bool lCalibLoaded{false};
+  TList* lCalibObjects{nullptr};
+  TProfile* hVtxZFV0A{nullptr};
+  TProfile* hVtxZFT0A{nullptr};
+  TProfile* hVtxZFT0C{nullptr};
+  TProfile* hVtxZFDDA{nullptr};
+  TProfile* hVtxZFDDC{nullptr};
+  TProfile* hVtxZNTracks{nullptr};
+  TProfile* hVtxZNMFTTracks{nullptr};    // non-legacy, added August/2025
+  TProfile* hVtxZNGlobalTracks{nullptr}; // non-legacy, added August/2025
 
   // declaration of structs here
   // (N.B.: will be invisible to the outside, create your own copies)
@@ -419,11 +419,8 @@ class MultModule
     float mMCScalePars[6] = {0.0};
     TFormula* mMCScale = nullptr;
     explicit CalibrationInfo(std::string name)
-      : name(std::move(name)),
-        mCalibrationStored(false),
-        mhMultSelCalib(nullptr),
-        mMCScalePars{0.0},
-        mMCScale(nullptr)
+      : name(std::move(name))
+
     {
     }
     bool isSane(bool fatalize = false)

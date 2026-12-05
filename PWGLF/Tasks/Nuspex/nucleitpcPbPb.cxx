@@ -150,10 +150,10 @@ struct PrimParticles {
   double mass;
   double resolution;
   std::vector<double> betheParams;
-  bool active;
+  bool active{false};
 
   PrimParticles(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe)
-    : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), resolution(bethe.get(name, "resolution")), active(false)
+    : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), resolution(bethe.get(name, "resolution"))
   {
 
     betheParams.clear();

@@ -72,31 +72,9 @@ enum TrackContainerPosition {
 class FemtoWorldTrackSelection : public FemtoWorldObjectSelection<float, femtoWorldTrackSelection::TrackSel>
 {
  public:
-  FemtoWorldTrackSelection() : nRejectNotPropagatedTracks(false),
-                               nPtMinSel(0),
-                               nPtMaxSel(0),
-                               nEtaSel(0),
-                               nTPCnMinSel(0),
-                               nTPCfMinSel(0),
-                               nTPCcMinSel(0),
-                               nTPCsMaxSel(0),
-                               nITScMinSel(0),
-                               nITScIbMinSel(0),
-                               nDCAxyMaxSel(0),
-                               nDCAzMaxSel(0),
-                               nDCAMinSel(0),
-                               nPIDnSigmaSel(0),
-                               pTMin(9999999.),
-                               pTMax(-9999999.),
-                               etaMax(-9999999.),
-                               nClsMin(9999999.),
-                               fClsMin(9999999.),
-                               cTPCMin(9999999.),
-                               sTPCMax(-9999999.),
-                               dcaXYMax(-9999999.),
-                               dcaZMax(-9999999.),
-                               dcaMin(9999999.),
-                               nSigmaPIDMax(9999999.) {}
+  FemtoWorldTrackSelection()
+  {
+  }
 
   /// Initializes histograms for the task
   /// \tparam part Type of the particle for proper naming of the folders for QA
@@ -213,33 +191,33 @@ class FemtoWorldTrackSelection : public FemtoWorldObjectSelection<float, femtoWo
   }
 
  private:
-  bool nRejectNotPropagatedTracks;
-  int nPtMinSel;
-  int nPtMaxSel;
-  int nEtaSel;
-  int nTPCnMinSel;
-  int nTPCfMinSel;
-  int nTPCcMinSel;
-  int nTPCsMaxSel;
-  int nITScMinSel;
-  int nITScIbMinSel;
-  int nDCAxyMaxSel;
-  int nDCAzMaxSel;
-  int nDCAMinSel;
-  int nPIDnSigmaSel;
-  float pTMin;
-  float pTMax;
-  float etaMax;
-  float nClsMin;
-  float fClsMin;
-  float cTPCMin;
-  float sTPCMax;
+  bool nRejectNotPropagatedTracks{false};
+  int nPtMinSel{0};
+  int nPtMaxSel{0};
+  int nEtaSel{0};
+  int nTPCnMinSel{0};
+  int nTPCfMinSel{0};
+  int nTPCcMinSel{0};
+  int nTPCsMaxSel{0};
+  int nITScMinSel{0};
+  int nITScIbMinSel{0};
+  int nDCAxyMaxSel{0};
+  int nDCAzMaxSel{0};
+  int nDCAMinSel{0};
+  int nPIDnSigmaSel{0};
+  float pTMin{9999999.};
+  float pTMax{-9999999.};
+  float etaMax{-9999999.};
+  float nClsMin{9999999.};
+  float fClsMin{9999999.};
+  float cTPCMin{9999999.};
+  float sTPCMax{-9999999.};
   float nITSclsMin;
   float nITSclsIbMin;
-  float dcaXYMax;
-  float dcaZMax;
-  float dcaMin;
-  float nSigmaPIDMax;
+  float dcaXYMax{-9999999.};
+  float dcaZMax{-9999999.};
+  float dcaMin{9999999.};
+  float nSigmaPIDMax{9999999.};
   std::vector<o2::track::PID> mPIDspecies; ///< All the particle species for which the n_sigma values need to be stored
   static constexpr int kNtrackSelection = 14;
   static constexpr std::string_view mSelectionNames[kNtrackSelection] = {"Sign",

@@ -198,8 +198,8 @@ struct DaughterParticle {
   double mass;
   std::array<float, nBetheParams> betheParams;
   std::array<float, nTrkSettings> trkSettings;
-  bool active;
-  DaughterParticle(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe, const LabeledArray<double>& settings) : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), active(false)
+  bool active{false};
+  DaughterParticle(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe, const LabeledArray<double>& settings) : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_)
   {
     for (unsigned int i = 0; i < betheParams.size(); i++) {
       betheParams[i] = bethe.get(name, i);
@@ -261,12 +261,12 @@ struct HyperNucleus {
 struct DaughterKf {
   static int uniqueId;
   int64_t daughterTrackId;
-  int id, species, sign, hypNucId;
+  int id, species, sign, hypNucId{-1};
   KFParticle daughterKfp;
   float dcaToPv, dcaToPvXY, dcaToPvZ, tpcNsigma, itsNsigma;
   bool active;
   std::vector<float> vtx;
-  DaughterKf(int species_, int64_t daughterTrackId_, int sign_, std::vector<float> vtx_, float tpcNsigma_, float itsNsigma_) : daughterTrackId(daughterTrackId_), id(uniqueId++), species(species_), sign(sign_), hypNucId(-1), tpcNsigma(tpcNsigma_), itsNsigma(itsNsigma_), vtx(std::move(vtx_)) {}
+  DaughterKf(int species_, int64_t daughterTrackId_, int sign_, std::vector<float> vtx_, float tpcNsigma_, float itsNsigma_) : daughterTrackId(daughterTrackId_), id(uniqueId++), species(species_), sign(sign_), tpcNsigma(tpcNsigma_), itsNsigma(itsNsigma_), vtx(std::move(vtx_)) {}
   void addKfp(const KFParticle& daughterKfp_)
   {
     daughterKfp = daughterKfp_;
@@ -287,11 +287,11 @@ struct HyperNucCandidate {
   std::vector<float> recoSV;
   std::vector<std::vector<float>> daughterPosMoms;
   float mass, px, py, pz;
-  float devToPvXY, dcaToPvXY, dcaToPvZ, dcaToVtxXY, dcaToVtxZ, chi2, itsMeanClsSize;
-  bool mcTrue, isPhysPrimary, isPrimaryCandidate, isSecondaryCandidate, isUsedSecondary;
-  int64_t mcParticleId;
-  int tableId;
-  HyperNucCandidate(int species_, HyperNucCandidate* hypNucDaughter_, const std::vector<DaughterKf*>& daughters_) : species(species_), hypNucDaughter(hypNucDaughter_), devToPvXY(-999), dcaToPvXY(-999), dcaToPvZ(-999), dcaToVtxXY(-999), dcaToVtxZ(-999), chi2(-999), itsMeanClsSize(-1), mcTrue(false), isPhysPrimary(false), isPrimaryCandidate(false), isSecondaryCandidate(false), isUsedSecondary(false), mcParticleId(-1), tableId(-1)
+  float devToPvXY{-999}, dcaToPvXY{-999}, dcaToPvZ{-999}, dcaToVtxXY{-999}, dcaToVtxZ{-999}, chi2{-999}, itsMeanClsSize{-1};
+  bool mcTrue{false}, isPhysPrimary{false}, isPrimaryCandidate{false}, isSecondaryCandidate{false}, isUsedSecondary{false};
+  int64_t mcParticleId{-1};
+  int tableId{-1};
+  HyperNucCandidate(int species_, HyperNucCandidate* hypNucDaughter_, const std::vector<DaughterKf*>& daughters_) : species(species_), hypNucDaughter(hypNucDaughter_)
   {
     for (const auto& d : daughters_)
       daughters.push_back(d);
@@ -464,19 +464,19 @@ struct IndexPairsVec {
 }; // struct IndexPairsVec
 
 struct McCollInfo {
-  bool hasRecoColl;
-  bool passedEvSel;
-  bool hasRecoParticle;
-  int tableIndex;
-  McCollInfo() : hasRecoColl(false), passedEvSel(false), hasRecoParticle(false), tableIndex(-1) {}
+  bool hasRecoColl{false};
+  bool passedEvSel{false};
+  bool hasRecoParticle{false};
+  int tableIndex{-1};
+  McCollInfo() {}
 }; // struct McCollInfo
 
 struct DaughterCombinations {
   std::vector<std::vector<DaughterKf>::iterator> it, itBegin, itEnd;
-  int nVecs, nCombinations;
-  bool end;
+  int nVecs{0}, nCombinations{1};
+  bool end{false};
   std::vector<int> nonV0daughters;
-  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : itBegin(it), nVecs(0), nCombinations(1), end(false), nonV0daughters(std::move(nonV0daughters_))
+  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : itBegin(it), nonV0daughters(std::move(nonV0daughters_))
   {
     for (const auto& vec : vecs) {
       nVecs++;

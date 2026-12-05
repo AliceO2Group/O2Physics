@@ -240,7 +240,7 @@ struct cascadeCandidate {
 class strangenessBuilderHelper
 {
  public:
-  strangenessBuilderHelper() : lut(nullptr)
+  strangenessBuilderHelper()
   {
     // standards hardcoded in builder ...
     // ...but can be changed easily since fitter is public
@@ -1258,8 +1258,8 @@ class strangenessBuilderHelper
     return true;
   }
 
-  o2::base::MatLayerCylSet* lut;       // material LUT for DCA fitter
-  o2::vertexing::DCAFitterN<2> fitter; // 2-prong o2 dca fitter
+  o2::base::MatLayerCylSet* lut{nullptr}; // material LUT for DCA fitter
+  o2::vertexing::DCAFitterN<2> fitter;    // 2-prong o2 dca fitter
 
   v0candidate v0;           // storage for V0 candidate properties
   cascadeCandidate cascade; // storage for cascade candidate properties

@@ -85,44 +85,7 @@ class FemtoDreamCascadeSelection
 {
  public:
   FemtoDreamCascadeSelection()
-    : nCascadePtMin(0),
-      nCascadePtMax(0),
-      nCascadeEtaMax(0),
-      nCascadeDCADaughMax(0),
-      nCascadeCPAMin(0),
-      nCascadeTranRadMin(0),
-      nCascadeTranRadMax(0),
-      nCascadeDecVtxMax(0),
-      nCascadeV0DCADaughMax(0),
-      nCascadeV0CPAMin(0),
-      nCascadeV0TranRadMin(0),
-      nCascadeV0TranRadMax(0),
-      nCascadeV0DCAToPVMin(0),
-      nCascadeV0DCAToPVMax(0),
 
-      fCascadePtMin(9999999),
-      fCascadePtMax(-9999999),
-      fCascadeEtaMax(-9999999),
-      fCascadeDCADaughMax(-9999999),
-      fCascadeCPAMin(9999999),
-      fCascadeTranRadMin(9999999),
-      fCascadeTranRadMax(-9999999),
-      fCascadeDecVtxMax(-9999999),
-      fCascadeV0DCADaughMax(-9999999),
-      fCascadeV0CPAMin(9999999),
-      fCascadeV0TranRadMin(9999999),
-      fCascadeV0TranRadMax(-9999999),
-      fCascadeV0DCAToPVMin(9999999),
-      fCascadeV0DCAToPVMax(-9999999),
-
-      fV0InvMassLowLimit(1.05),
-      fV0InvMassUpLimit(1.3),
-      fInvMassLowLimit(1.25),
-      fInvMassUpLimit(1.4),
-      fRejectCompetingMass(false),
-      fInvMassCompetingLowLimit(1.5),
-      fInvMassCompetingUpLimit(2.0),
-      isCascOmega(false)
   {
   }
 
@@ -248,49 +211,49 @@ class FemtoDreamCascadeSelection
   }
 
  private:
-  int nCascadePtMin;
-  int nCascadePtMax;
-  int nCascadeEtaMax;
-  int nCascadeDCADaughMax;
-  int nCascadeCPAMin;
-  int nCascadeTranRadMin;
-  int nCascadeTranRadMax;
-  int nCascadeDecVtxMax;
+  int nCascadePtMin{0};
+  int nCascadePtMax{0};
+  int nCascadeEtaMax{0};
+  int nCascadeDCADaughMax{0};
+  int nCascadeCPAMin{0};
+  int nCascadeTranRadMin{0};
+  int nCascadeTranRadMax{0};
+  int nCascadeDecVtxMax{0};
 
-  int nCascadeV0DCADaughMax;
-  int nCascadeV0CPAMin;
-  int nCascadeV0TranRadMin;
-  int nCascadeV0TranRadMax;
-  int nCascadeV0DCAToPVMin;
-  int nCascadeV0DCAToPVMax;
+  int nCascadeV0DCADaughMax{0};
+  int nCascadeV0CPAMin{0};
+  int nCascadeV0TranRadMin{0};
+  int nCascadeV0TranRadMax{0};
+  int nCascadeV0DCAToPVMin{0};
+  int nCascadeV0DCAToPVMax{0};
 
-  float fCascadePtMin;
-  float fCascadePtMax;
-  float fCascadeEtaMax;
-  float fCascadeDCADaughMax;
-  float fCascadeCPAMin;
-  float fCascadeTranRadMin;
-  float fCascadeTranRadMax;
-  float fCascadeDecVtxMax;
+  float fCascadePtMin{9999999};
+  float fCascadePtMax{-9999999};
+  float fCascadeEtaMax{-9999999};
+  float fCascadeDCADaughMax{-9999999};
+  float fCascadeCPAMin{9999999};
+  float fCascadeTranRadMin{9999999};
+  float fCascadeTranRadMax{-9999999};
+  float fCascadeDecVtxMax{-9999999};
 
-  float fCascadeV0DCADaughMax;
-  float fCascadeV0CPAMin;
-  float fCascadeV0TranRadMin;
-  float fCascadeV0TranRadMax;
-  float fCascadeV0DCAToPVMin;
-  float fCascadeV0DCAToPVMax;
+  float fCascadeV0DCADaughMax{-9999999};
+  float fCascadeV0CPAMin{9999999};
+  float fCascadeV0TranRadMin{9999999};
+  float fCascadeV0TranRadMax{-9999999};
+  float fCascadeV0DCAToPVMin{9999999};
+  float fCascadeV0DCAToPVMax{-9999999};
 
-  float fV0InvMassLowLimit;
-  float fV0InvMassUpLimit;
+  float fV0InvMassLowLimit{1.05};
+  float fV0InvMassUpLimit{1.3};
 
-  float fInvMassLowLimit;
-  float fInvMassUpLimit;
+  float fInvMassLowLimit{1.25};
+  float fInvMassUpLimit{1.4};
 
-  float fRejectCompetingMass;
-  float fInvMassCompetingLowLimit;
-  float fInvMassCompetingUpLimit;
+  float fRejectCompetingMass{false};
+  float fInvMassCompetingLowLimit{1.5};
+  float fInvMassCompetingUpLimit{2.0};
 
-  bool isCascOmega;
+  bool isCascOmega{false};
 
   // float nSigmaPIDOffsetTPC;
 

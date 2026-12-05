@@ -1518,7 +1518,7 @@ inline bool isEventSelected(CollisionObject const& collision, float& centormult)
 //////////////////////////////////////////////////////////////////////////////////
 
 struct TpcExcludeTrack {
-  TpcExcludeTrack() : method(kNOEXCLUSION)
+  TpcExcludeTrack()
   {
   }
   explicit TpcExcludeTrack(TpcExclusionMethod m)

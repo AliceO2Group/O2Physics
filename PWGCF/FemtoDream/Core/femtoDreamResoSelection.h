@@ -62,7 +62,7 @@ class FemtoDreamResoSelection
 
  public:
   FemtoDreamResoSelection() /// initialization currently kind of random change this!!!
-    : mDaughPTPCThr{99.f, 99.f}, mPIDoffsetTPC(0.f), mPIDoffsetTOF(0.f), mSigmaPIDMax(99.f)
+    : mDaughPTPCThr{99.f, 99.f}
   {
   }
 
@@ -200,9 +200,9 @@ class FemtoDreamResoSelection
 
  private:
   std::vector<float> mDaughPTPCThr;
-  float mPIDoffsetTPC;
-  float mPIDoffsetTOF;
-  float mSigmaPIDMax;
+  float mPIDoffsetTPC{0.f};
+  float mPIDoffsetTOF{0.f};
+  float mSigmaPIDMax{99.f};
 
   FemtoDreamTrackSelection posDaughTrack;
   FemtoDreamTrackSelection negDaughTrack;

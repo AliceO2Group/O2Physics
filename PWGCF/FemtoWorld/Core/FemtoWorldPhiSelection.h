@@ -72,25 +72,9 @@ enum PhiContainerPosition {
 class FemtoWorldPhiSelection : public FemtoWorldObjectSelection<float, femtoWorldPhiSelection::PhiSel>
 {
  public:
-  FemtoWorldPhiSelection() : nPtPhiMinSel(0),
-                             nPtPhiMaxSel(0),
-                             nDCAPhiDaughMax(0),
-                             nCPAPhiMin(0),
-                             nTranRadPhiMin(0),
-                             nTranRadPhiMax(0),
-                             nDecVtxMax(0),
-                             pTPhiMin(9999999.),
-                             pTPhiMax(-9999999.),
-                             DCAPhiDaughMax(-9999999.),
-                             CPAPhiMin(9999999.),
-                             TranRadPhiMin(9999999.),
-                             TranRadPhiMax(-9999999.),
-                             DecVtxMax(-9999999.),
-                             fInvMassLowLimit(1.05),
-                             fInvMassUpLimit(1.3),
-                             fRejectKaon(false),
-                             fInvMassKaonLowLimit(0.48),
-                             fInvMassKaonUpLimit(0.515) {}
+  FemtoWorldPhiSelection()
+  {
+  }
   /// Initializes histograms for the task
   template <o2::aod::femtoworldparticle::ParticleType part, o2::aod::femtoworldparticle::ParticleType daugh, typename cutContainerType>
   void init(o2::framework::HistogramRegistry* registry);
@@ -209,27 +193,27 @@ class FemtoWorldPhiSelection : public FemtoWorldObjectSelection<float, femtoWorl
   }
 
  private:
-  int nPtPhiMinSel;
-  int nPtPhiMaxSel;
-  int nDCAPhiDaughMax;
-  int nCPAPhiMin;
-  int nTranRadPhiMin;
-  int nTranRadPhiMax;
-  int nDecVtxMax;
-  float pTPhiMin;
-  float pTPhiMax;
-  float DCAPhiDaughMax;
-  float CPAPhiMin;
-  float TranRadPhiMin;
-  float TranRadPhiMax;
-  float DecVtxMax;
+  int nPtPhiMinSel{0};
+  int nPtPhiMaxSel{0};
+  int nDCAPhiDaughMax{0};
+  int nCPAPhiMin{0};
+  int nTranRadPhiMin{0};
+  int nTranRadPhiMax{0};
+  int nDecVtxMax{0};
+  float pTPhiMin{9999999.};
+  float pTPhiMax{-9999999.};
+  float DCAPhiDaughMax{-9999999.};
+  float CPAPhiMin{9999999.};
+  float TranRadPhiMin{9999999.};
+  float TranRadPhiMax{-9999999.};
+  float DecVtxMax{-9999999.};
 
-  float fInvMassLowLimit;
-  float fInvMassUpLimit;
+  float fInvMassLowLimit{1.05};
+  float fInvMassUpLimit{1.3};
 
-  bool fRejectKaon;
-  float fInvMassKaonLowLimit;
-  float fInvMassKaonUpLimit;
+  bool fRejectKaon{false};
+  float fInvMassKaonLowLimit{0.48};
+  float fInvMassKaonUpLimit{0.515};
 
   FemtoWorldTrackSelection PosDaughTrack;
   FemtoWorldTrackSelection NegDaughTrack;

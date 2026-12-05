@@ -76,7 +76,8 @@ class FemtoDreamV0Selection
 {
  public:
   FemtoDreamV0Selection()
-    : nPtV0MinSel(0), nPtV0MaxSel(0), nEtaV0MaxSel(0), nDCAV0DaughMax(0), nCPAV0Min(0), nTranRadV0Min(0), nTranRadV0Max(0), nDecVtxMax(0), pTV0Min(9999999.), pTV0Max(-9999999.), etaV0Max(-9999999.), DCAV0DaughMax(-9999999.), CPAV0Min(9999999.), TranRadV0Min(9999999.), TranRadV0Max(-9999999.), DecVtxMax(-9999999.), fInvMassLowLimit(1.05), fInvMassUpLimit(1.3), fRejectKaon(false), fInvMassKaonLowLimit(0.48), fInvMassKaonUpLimit(0.515), nSigmaPIDOffsetTPC(0.) {}
+  {
+  }
   /// Initializes histograms for the task
   template <o2::aod::femtodreamparticle::ParticleType part,
             o2::aod::femtodreamparticle::ParticleType daugh,
@@ -219,31 +220,31 @@ class FemtoDreamV0Selection
   }
 
  private:
-  int nPtV0MinSel;
-  int nPtV0MaxSel;
-  int nEtaV0MaxSel;
-  int nDCAV0DaughMax;
-  int nCPAV0Min;
-  int nTranRadV0Min;
-  int nTranRadV0Max;
-  int nDecVtxMax;
-  float pTV0Min;
-  float pTV0Max;
-  float etaV0Max;
-  float DCAV0DaughMax;
-  float CPAV0Min;
-  float TranRadV0Min;
-  float TranRadV0Max;
-  float DecVtxMax;
+  int nPtV0MinSel{0};
+  int nPtV0MaxSel{0};
+  int nEtaV0MaxSel{0};
+  int nDCAV0DaughMax{0};
+  int nCPAV0Min{0};
+  int nTranRadV0Min{0};
+  int nTranRadV0Max{0};
+  int nDecVtxMax{0};
+  float pTV0Min{9999999.};
+  float pTV0Max{-9999999.};
+  float etaV0Max{-9999999.};
+  float DCAV0DaughMax{-9999999.};
+  float CPAV0Min{9999999.};
+  float TranRadV0Min{9999999.};
+  float TranRadV0Max{-9999999.};
+  float DecVtxMax{-9999999.};
 
-  float fInvMassLowLimit;
-  float fInvMassUpLimit;
+  float fInvMassLowLimit{1.05};
+  float fInvMassUpLimit{1.3};
 
-  bool fRejectKaon;
-  float fInvMassKaonLowLimit;
-  float fInvMassKaonUpLimit;
+  bool fRejectKaon{false};
+  float fInvMassKaonLowLimit{0.48};
+  float fInvMassKaonUpLimit{0.515};
 
-  float nSigmaPIDOffsetTPC;
+  float nSigmaPIDOffsetTPC{0.};
 
   FemtoDreamTrackSelection PosDaughTrack;
   FemtoDreamTrackSelection NegDaughTrack;
