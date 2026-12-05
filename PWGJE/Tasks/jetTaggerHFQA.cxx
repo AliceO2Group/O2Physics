@@ -629,9 +629,9 @@ struct JetTaggerHFQA {
     if (mcdjet.pt() > pTHatMaxMCD * pTHat) {
       return;
     }
-    std::vector<float> vecImpXY[numberOfJetFlavourSpecies], vecSignImpXY[numberOfJetFlavourSpecies], vecImpXYSig[numberOfJetFlavourSpecies], vecSignImpXYSig[numberOfJetFlavourSpecies];
-    std::vector<float> vecImpZ[numberOfJetFlavourSpecies], vecSignImpZ[numberOfJetFlavourSpecies], vecImpZSig[numberOfJetFlavourSpecies], vecSignImpZSig[numberOfJetFlavourSpecies];
-    std::vector<float> vecImpXYZ[numberOfJetFlavourSpecies], vecSignImpXYZ[numberOfJetFlavourSpecies], vecImpXYZSig[numberOfJetFlavourSpecies], vecSignImpXYZSig[numberOfJetFlavourSpecies];
+    std::vector<float> vecImpXY, vecSignImpXY, vecImpXYSig, vecSignImpXYSig;
+    std::vector<float> vecImpZ, vecSignImpZ, vecImpZSig, vecSignImpZSig;
+    std::vector<float> vecImpXYZ, vecSignImpXYZ, vecImpXYZSig, vecSignImpXYZSig;
     std::vector<std::vector<float>> vecSignImpXYSigTC, vecSignImpZSigTC, vecSignImpXYZSigTC;
     int jetflavour = mcdjet.origin();
     if (jetflavour == JetTaggingSpecies::none) {
@@ -670,10 +670,10 @@ struct JetTaggerHFQA {
         registry.fill(HIST("h3_track_pt_sign_impact_parameter_xy_flavour"), track.pt(), varSignImpXY, jetflavour, eventWeight);
         registry.fill(HIST("h3_track_pt_impact_parameter_xy_significance_flavour"), track.pt(), varImpXYSig, jetflavour, eventWeight);
         registry.fill(HIST("h3_track_pt_sign_impact_parameter_xy_significance_flavour"), track.pt(), varSignImpXYSig, jetflavour, eventWeight);
-        vecImpXY[jetflavour].push_back(varImpXY);
-        vecSignImpXY[jetflavour].push_back(varSignImpXY);
-        vecImpXYSig[jetflavour].push_back(varImpXYSig);
-        vecSignImpXYSig[jetflavour].push_back(varSignImpXYSig);
+        vecImpXY.push_back(varImpXY);
+        vecSignImpXY.push_back(varSignImpXY);
+        vecImpXYSig.push_back(varImpXYSig);
+        vecSignImpXYSig.push_back(varSignImpXYSig);
         vecSignImpXYSigTC.push_back({varSignImpXYSig, track.pt()});
       }
       if (fillIPz) {
@@ -690,10 +690,10 @@ struct JetTaggerHFQA {
         registry.fill(HIST("h3_track_pt_sign_impact_parameter_z_flavour"), track.pt(), varSignImpZ, jetflavour, eventWeight);
         registry.fill(HIST("h3_track_pt_impact_parameter_z_significance_flavour"), track.pt(), varImpZSig, jetflavour, eventWeight);
         registry.fill(HIST("h3_track_pt_sign_impact_parameter_z_significance_flavour"), track.pt(), varSignImpZSig, jetflavour, eventWeight);
-        vecImpZ[jetflavour].push_back(varImpZ);
-        vecSignImpZ[jetflavour].push_back(varSignImpZ);
-        vecImpZSig[jetflavour].push_back(varImpZSig);
-        vecSignImpZSig[jetflavour].push_back(varSignImpZSig);
+        vecImpZ.push_back(varImpZ);
+        vecSignImpZ.push_back(varSignImpZ);
+        vecImpZSig.push_back(varImpZSig);
+        vecSignImpZSig.push_back(varSignImpZSig);
         vecSignImpZSigTC.push_back({varSignImpZSig, track.pt()});
       }
       if (fillIPxyz) {
@@ -712,43 +712,43 @@ struct JetTaggerHFQA {
         registry.fill(HIST("h3_track_pt_sign_impact_parameter_xyz_flavour"), track.pt(), varSignImpXYZ, jetflavour, eventWeight);
         registry.fill(HIST("h3_track_pt_impact_parameter_xyz_significance_flavour"), track.pt(), varImpXYZSig, jetflavour, eventWeight);
         registry.fill(HIST("h3_track_pt_sign_impact_parameter_xyz_significance_flavour"), track.pt(), varSignImpXYZSig, jetflavour, eventWeight);
-        vecImpXYZ[jetflavour].push_back(varImpXYZ);
-        vecSignImpXYZ[jetflavour].push_back(varSignImpXYZ);
-        vecImpXYZSig[jetflavour].push_back(varImpXYZSig);
-        vecSignImpXYZSig[jetflavour].push_back(varSignImpXYZSig);
+        vecImpXYZ.push_back(varImpXYZ);
+        vecSignImpXYZ.push_back(varSignImpXYZ);
+        vecImpXYZSig.push_back(varImpXYZSig);
+        vecSignImpXYZSig.push_back(varSignImpXYZSig);
         vecSignImpXYZSigTC.push_back({varSignImpXYZSig, track.pt()});
       }
     }
 
     if (!fillTrackCounting)
       return;
-    sort(vecSignImpXYSig[jetflavour].begin(), vecSignImpXYSig[jetflavour].end(), std::greater<float>());
-    sort(vecSignImpZSig[jetflavour].begin(), vecSignImpZSig[jetflavour].end(), std::greater<float>());
-    sort(vecSignImpXYZSig[jetflavour].begin(), vecSignImpXYZSig[jetflavour].end(), std::greater<float>());
+    sort(vecSignImpXYSig.begin(), vecSignImpXYSig.end(), std::greater<float>());
+    sort(vecSignImpZSig.begin(), vecSignImpZSig.end(), std::greater<float>());
+    sort(vecSignImpXYZSig.begin(), vecSignImpXYZSig.end(), std::greater<float>());
 
-    if (vecImpXY[jetflavour].size() > firstTaggerForTrackCounting) { // N1
+    if (vecImpXY.size() > firstTaggerForTrackCounting) { // N1
       if (fillIPxy)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xy_significance_flavour_N1"), mcdjet.pt(), vecSignImpXYSig[jetflavour][0], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xy_significance_flavour_N1"), mcdjet.pt(), vecSignImpXYSig[0], jetflavour, eventWeight);
       if (fillIPz)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_z_significance_flavour_N1"), mcdjet.pt(), vecSignImpZSig[jetflavour][0], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_z_significance_flavour_N1"), mcdjet.pt(), vecSignImpZSig[0], jetflavour, eventWeight);
       if (fillIPxyz)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xyz_significance_flavour_N1"), mcdjet.pt(), vecSignImpXYZSig[jetflavour][0], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xyz_significance_flavour_N1"), mcdjet.pt(), vecSignImpXYZSig[0], jetflavour, eventWeight);
     }
-    if (vecImpXY[jetflavour].size() > secondTaggerForTrackCounting) { // N2
+    if (vecImpXY.size() > secondTaggerForTrackCounting) { // N2
       if (fillIPxy)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xy_significance_flavour_N2"), mcdjet.pt(), vecSignImpXYSig[jetflavour][1], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xy_significance_flavour_N2"), mcdjet.pt(), vecSignImpXYSig[1], jetflavour, eventWeight);
       if (fillIPz)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_z_significance_flavour_N2"), mcdjet.pt(), vecSignImpZSig[jetflavour][1], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_z_significance_flavour_N2"), mcdjet.pt(), vecSignImpZSig[1], jetflavour, eventWeight);
       if (fillIPxyz)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xyz_significance_flavour_N2"), mcdjet.pt(), vecSignImpXYZSig[jetflavour][1], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xyz_significance_flavour_N2"), mcdjet.pt(), vecSignImpXYZSig[1], jetflavour, eventWeight);
     }
-    if (vecImpXY[jetflavour].size() > thirdTaggerForTrackCounting) { // N3
+    if (vecImpXY.size() > thirdTaggerForTrackCounting) { // N3
       if (fillIPxy)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xy_significance_flavour_N3"), mcdjet.pt(), vecSignImpXYSig[jetflavour][2], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xy_significance_flavour_N3"), mcdjet.pt(), vecSignImpXYSig[2], jetflavour, eventWeight);
       if (fillIPz)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_z_significance_flavour_N3"), mcdjet.pt(), vecSignImpZSig[jetflavour][2], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_z_significance_flavour_N3"), mcdjet.pt(), vecSignImpZSig[2], jetflavour, eventWeight);
       if (fillIPxyz)
-        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xyz_significance_flavour_N3"), mcdjet.pt(), vecSignImpXYZSig[jetflavour][2], jetflavour, eventWeight);
+        registry.fill(HIST("h3_jet_pt_sign_impact_parameter_xyz_significance_flavour_N3"), mcdjet.pt(), vecSignImpXYZSig[2], jetflavour, eventWeight);
     }
     std::sort(vecSignImpXYSigTC.begin(), vecSignImpXYSigTC.end(), sortImp);
     std::sort(vecSignImpZSigTC.begin(), vecSignImpZSigTC.end(), sortImp);
