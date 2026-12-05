@@ -384,10 +384,10 @@ struct doublephimeson {
   }
 
   // get kstar
-  TLorentzVector trackSum, PartOneCMS, PartTwoCMS, trackRelK;
   float getkstar(const TLorentzVector& part1,
                  const TLorentzVector& part2)
   {
+    TLorentzVector trackSum, PartOneCMS, PartTwoCMS, trackRelK;
     // const TLorentzVector trackSum = part1 + part2;
     trackSum = part1 + part2;
     const float beta = trackSum.Beta();
@@ -433,11 +433,11 @@ struct doublephimeson {
   }
 
   // get cosTheta
-  TLorentzVector daughterCMS;
-  ROOT::Math::XYZVector threeVecDauCM, threeVecMother;
   float getCosTheta(const TLorentzVector& mother,
                     const TLorentzVector& daughter)
   {
+    TLorentzVector daughterCMS;
+    ROOT::Math::XYZVector threeVecDauCM, threeVecMother;
     threeVecMother = mother.Vect();
     const float beta = mother.Beta();
     const float betax = beta * std::cos(mother.Phi()) * std::sin(mother.Theta());
