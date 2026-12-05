@@ -38,7 +38,7 @@ concept IsB0ToDstarPiChannel = requires(T candidate) {
   candidate.prongD0Id();
 };
 
-struct HfHelper {        // test
+struct HfHelper {      // test
   HfHelper() = delete; // Prevent instances.
 
   // 2-prong
