@@ -184,7 +184,7 @@ struct JetDerivedDataProducerTask {
     o2::framework::Configurable<std::vector<double>> trackingEfficiencyPtBinning{"trackingEfficiencyPtBinning", {0., 10, 999.}, "pt binning of tracking efficiency array if applyTrackingEfficiency is true, or for fast detector response of on-the-fly simulations"};
     o2::framework::Configurable<std::vector<double>> trackingEfficiency{"trackingEfficiency", {1.0, 1.0}, "tracking efficiency array applied to jet finding if applyTrackingEfficiency is true"};
     Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigmaPtBinning{"mcGenOnlyFastDetectorSmearSigmaPtBinning", {0., 999.}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - pt binning of sigma"};
-    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigma{"mcGenOnlyFastDetectorSmearSigma", {0.0}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - sigma"};
+    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigma{"mcGenOnlyFastDetectorSmearSigma", {0.0}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - sigma of resolution, particle pt is speared by particle.pt()*sigma(pt)"};
 
   } config;
 
@@ -676,7 +676,7 @@ struct JetDerivedDataProducerTask {
       std::size_t index = std::distance(config.mcGenOnlyFastDetectorSmearSigmaPtBinning->begin(), iterSmear) - 1;
       sigmaSmear = config.mcGenOnlyFastDetectorSmearSigma->at(index);
     }
-    float smearedPt = randomNumberSmearing.Gaus(particle.pt(), sigmaSmear);
+    float smearedPt = randomNumberSmearing.Gaus(particle.pt(), sigmaSmear * particle.pt());
 
     uint8_t dummyTrackBitNoSel = 0;
     SETBIT(dummyTrackBitNoSel, jetderiveddatautilities::JTrackSel::notBadMcTrack); // necessary to not be discarded in JE track selection
