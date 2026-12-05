@@ -318,9 +318,8 @@ struct phosAlign {
           mHistManager.fill(HIST("hEpAllDisp"), clu.e(), trackMom / clu.e(), module);
           if (electron) {
             mHistManager.fill(HIST("hEpEl"), clu.e(), trackMom / clu.e(), module);
-            if (isDispOK) {
-              mHistManager.fill(HIST("hEpElDisp"), clu.e(), trackMom / clu.e(), module);
-            }
+
+            mHistManager.fill(HIST("hEpElDisp"), clu.e(), trackMom / clu.e(), module);
           }
         }
         mHistManager.fill(HIST("hdZvsZ"), dz, posZ, module);
