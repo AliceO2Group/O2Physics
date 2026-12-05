@@ -29,6 +29,7 @@
 
 #include <RtypesCore.h>
 
+#include <array>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -74,8 +75,8 @@ void extractOutputCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.jso
   // Load config
   FILE* configFile = fopen(cfgFileName.Data(), "r");
   Document config;
-  char readBuffer[65536];
-  FileReadStream is(configFile, readBuffer, sizeof(readBuffer));
+  std::array<char, 65536> readBuffer{};
+  FileReadStream is(configFile, readBuffer.data(), readBuffer.size());
   config.ParseStream(is);
   fclose(configFile);
 
@@ -162,10 +163,10 @@ void extractOutputCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.jso
   const int nBinsPtCand = binsPtCandIntervals.size() - 1;
   const int nBinsPtHad = binsPtHadIntervals.size() - 1;
 
-  TH1D* hCorrectedCorrel[nBinsPtCand][nBinsPtHad];
-  TH1D* hCorrectedCorrelBaselineSubtr[nBinsPtCand][nBinsPtHad];
-  TH1D* hCorrectedCorrelReflected[nBinsPtCand][nBinsPtHad];
-  TH1D* hCorrectedCorrelReflectedBaselineSubtr[nBinsPtCand][nBinsPtHad];
+  std::vector<std::vector<TH1D*>> hCorrectedCorrel(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
+  std::vector<std::vector<TH1D*>> hCorrectedCorrelBaselineSubtr(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
+  std::vector<std::vector<TH1D*>> hCorrectedCorrelReflected(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
+  std::vector<std::vector<TH1D*>> hCorrectedCorrelReflectedBaselineSubtr(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
 
   // Create and set the correlation plotter class
   auto* plotter = new DhCorrelationExtraction();
