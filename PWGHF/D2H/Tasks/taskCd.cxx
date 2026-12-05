@@ -110,9 +110,9 @@ DECLARE_SOA_COLUMN(NItsClusters, nItsClusters, float);              //! Number o
 DECLARE_SOA_COLUMN(NItsNClusterSize, nItsNClusterSize, float);      //! Number of ITS clusters size used in the track fit
 DECLARE_SOA_COLUMN(NTpcClusters, nTpcClusters, float);              //! Number of TPC clusters used in the track fit
 DECLARE_SOA_COLUMN(TpcNClsFoundDe, tpcNClsFoundDe, uint16_t);       //! Number of found TPC clusters for the selected deuteron prong
-DECLARE_SOA_COLUMN(DetectorMapDe, detectorMapDe, uint8_t);         //! Selected deuteron detector map (o2::aod::track::DetectorMapEnum)
-DECLARE_SOA_COLUMN(TrackIdDe, trackIdDe, int64_t);                 //! Selected deuteron input track global index; unique only within the input DF
-DECLARE_SOA_COLUMN(TpcSignalDe, tpcSignalDe, float);               //! Selected deuteron TPC dE/dx signal, as stored in the input track
+DECLARE_SOA_COLUMN(DetectorMapDe, detectorMapDe, uint8_t);          //! Selected deuteron detector map (o2::aod::track::DetectorMapEnum)
+DECLARE_SOA_COLUMN(TrackIdDe, trackIdDe, int64_t);                  //! Selected deuteron input track global index; unique only within the input DF
+DECLARE_SOA_COLUMN(TpcSignalDe, tpcSignalDe, float);                //! Selected deuteron TPC dE/dx signal, as stored in the input track
 DECLARE_SOA_COLUMN(NTpcSignalsDe, nTpcSignalsDe, float);            //! Number of TPC signas for deuteron
 DECLARE_SOA_COLUMN(NTpcSignalsPi, nTpcSignalsPi, float);            //! Number of TPC signas for pion
 DECLARE_SOA_COLUMN(NTpcSignalsKa, nTpcSignalsKa, float);            //! Number of TPC signas for kaon
