@@ -41,7 +41,6 @@
 #include <TPDGCode.h>
 #include <TProfile.h>
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -49,7 +48,6 @@
 #include <map>
 #include <numbers>
 #include <set>
-#include <stdexcept>
 #include <vector>
 
 using namespace o2;
