@@ -682,9 +682,9 @@ struct JetDerivedDataEmbeddingProducerTask {
         float dcaX = -99.0;
         float dcaY = -99.0;
         if (track.collisionId() >= 0) {
-          auto const& collision = track.collision_as<aod::Collisions>();
-          dcaX = xyzTrack.X() - collision.posX();
-          dcaY = xyzTrack.Y() - collision.posY();
+          auto const& trackCollision = track.collision_as<aod::Collisions>();
+          dcaX = xyzTrack.X() - trackCollision.posX();
+          dcaY = xyzTrack.Y() - trackCollision.posY();
         }
 
         products.jTracksExtraTable(dcaX, dcaY, track.dcaZ(), track.dcaXY(), dcaXYZ, std::sqrt(track.sigmaDcaZ2()), std::sqrt(track.sigmaDcaXY2()), std::sqrt(sigmaDCAXYZ2), track.sigma1Pt()); // why is this getSigmaZY
@@ -707,9 +707,9 @@ struct JetDerivedDataEmbeddingProducerTask {
           float dcaX = -99.0;
           float dcaY = -99.0;
           if (track.collisionId() >= 0) {
-            auto const& collision = track.collision_as<aod::CollisionsFrom<o2::aod::Hash<"EMB"_h>>>();
-            dcaX = xyzTrack.X() - collision.posX();
-            dcaY = xyzTrack.Y() - collision.posY();
+            auto const& trackCollision = track.collision_as<aod::CollisionsFrom<o2::aod::Hash<"EMB"_h>>>();
+            dcaX = xyzTrack.X() - trackCollision.posX();
+            dcaY = xyzTrack.Y() - trackCollision.posY();
           }
 
           products.jTracksExtraTable(dcaX, dcaY, track.dcaZ(), track.dcaXY(), dcaXYZ, std::sqrt(track.sigmaDcaZ2()), std::sqrt(track.sigmaDcaXY2()), std::sqrt(sigmaDCAXYZ2), track.sigma1Pt()); // why is this getSigmaZY
