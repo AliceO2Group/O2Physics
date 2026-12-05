@@ -148,3 +148,8 @@ o2physics_add_dpl_workflow(femto-pair-efficiency
 	  SOURCES femtoPairEfficiency.cxx
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
           COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(femto-pair-track-two-track-two-photon-resonance
+	  SOURCES femtoPairTrackTwoTrackTwoPhotonResonance.cxx
+          PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
+          COMPONENT_NAME Analysis)

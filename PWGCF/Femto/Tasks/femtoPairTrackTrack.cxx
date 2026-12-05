@@ -28,6 +28,7 @@
 #include "PWGCF/Femto/Core/trackHistManager.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
+#include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
@@ -43,7 +44,12 @@
 #include <Framework/RunningWorkflowInfo.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+
+#include <chrono>
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <vector>
 
 using namespace o2::analysis::femto;
@@ -111,6 +117,11 @@ struct FemtoPairTrackTrack {
   // opt-in, only needed by processMixedEventWithTagging -- see processMixedEventWithTagging for
   // how it's used.
   collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackPair)> confTagging;
+
+  // opt-in, only needed if ConfPairBinning.AngularPlots.useWeight is enabled -- CCDB is only
+  // ever connected to if that is actually the case (see init()).
+  pairhistmanager::ConfAngularWeightCcdb confAngularWeightCcdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;
@@ -233,6 +244,32 @@ struct FemtoPairTrackTrack {
       pairHistSpec = pairhistmanager::makePairMcHistSpecMap(confPairBinning, confMixing);
       pairTrackTrackBuilder.init<modes::Mode::kSe_Reco_Mc_FitVars, modes::Mode::kMe_Reco_Mc_FitVars>(&hRegistry, confCollisionBinning, confTrackSelections1, confTrackSelections2, confTrackCleaner1, confTrackCleaner2, confCpr, confMixing, confPairBinning, confPairCuts, colHistSpec, trackHistSpec1, trackHistSpec2, pairHistSpec, cprHistSpec, pairCleanerHistSpec);
     }
+
+    // opt-in: only connect to CCDB if the angular-correlation weight is actually enabled
+    if (pairTrackTrackBuilder.angularUseWeight()) {
+      LOG(info) << "Setting up connection to CCDB with URL: " << confAngularWeightCcdb.ccdbUrl.value;
+      ccdb->setURL(confAngularWeightCcdb.ccdbUrl.value);
+      ccdb->setCaching(true);
+      ccdb->setLocalObjectValidityChecking();
+      int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      ccdb->setCreatedNotAfter(now);
+
+      auto* effHist1Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath1.value, now);
+      auto* effHist2Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath2.value, now);
+      if (!effHist1Raw || !effHist2Raw) {
+        LOG(fatal) << "AngularWeightCcdb.useWeight is enabled, but the efficiency histogram(s) could not be loaded from CCDB "
+                      "(path1=\""
+                   << confAngularWeightCcdb.effHistPath1.value << "\", path2=\"" << confAngularWeightCcdb.effHistPath2.value << "\"). Breaking...";
+      }
+      // clone and detach from CCDB's own object so we own a histogram with a lifetime that
+      // outlives this init() call, independent of CCDB's internal cache
+      std::shared_ptr<TH1> effHist1(dynamic_cast<TH1*>(effHist1Raw->Clone()));
+      effHist1->SetDirectory(nullptr);
+      std::shared_ptr<TH1> effHist2(dynamic_cast<TH1*>(effHist2Raw->Clone()));
+      effHist2->SetDirectory(nullptr);
+      pairTrackTrackBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);
+    }
+
     hRegistry.print();
   };
 

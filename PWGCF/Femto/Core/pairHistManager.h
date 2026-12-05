@@ -17,10 +17,10 @@
 #define PWGCF_FEMTO_CORE_PAIRHISTMANAGER_H_
 
 #include "PWGCF/Femto/Core/femtoMath.h"
-#include "PWGCF/Femto/Core/femtoSpherHarMath.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
+#include "PWGCF/Femto/Core/pairHistManagerDirs.h"
 
 #include "Common/Core/RecoDecay.h"
 
@@ -33,148 +33,31 @@
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
 #include <TH1.h>
-#include <TH3.h>
 
 #include <array>
 #include <cmath>
-#include <complex>
-#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace o2::analysis::femto::pairhistmanager
 {
-// enum for pair histograms
+// enum for pair histograms owned by the orchestrator itself (event-mixing QA); every
+// physics-topic histogram now lives in its own submanager (see pairKstarHistManager.h,
+// pairAngularHistManager.h, pairThreeDHistManager.h, pairShHistManager.h,
+// pairResonanceHistManager.h), each with its own local enum/HistTable.
 enum PairHist {
-  // standard 1D
-  kKstar,
-  kKt,
-  kMt,
-  kMinv,
-  // standard 2D
-  kPt1VsPt2,
-  kPt1VsKstar,
-  kPt2VsKstar,
-  kPt1VsKt,
-  kPt2VsKt,
-  kPt1VsMt,
-  kPt2VsMt,
-  kKstarVsKt,
-  kKstarVsMt,
-  kKstarVsMult,
-  kKstarVsCent,
-  // 3D: k* vs kT vs centrality
-  kKstarVsKtVsCent,
-  // 2D with mass
-  kKstarVsMass1,
-  kKstarVsMass2,
-  kMass1VsMass2,
-  // 2D with invariant mass
-  kKstarVsMinv,
-  kPt1VsMinv,
-  kPt2VsMinv,
-  // higher dimensions
-  kKstarVsMtVsMult,
-  kKstarVsMtVsMultVsCent,
-  // higher dimensions with pt
-  kKstarVsMtVsPt1VsPt2,
-  kKstarVsMtVsPt1VsPt2VsMult,
-  kKstarVsMtVsPt1VsPt2VsMultVsCent,
-  // higher dimensions with mass
-  kKstarVsMtVsMass1VsMass2,
-  kKstarVsMtVsMass1VsMass2VsMult,
-  kKstarVsMtVsMass1VsMass2VsMultVsCent,
-  // higher dimension with pt and mass
-  kKstarVsMtVsMass1VsMass2VsPt1VsPt2,
-  kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult,
-  kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent,
-  // higher dimensions with pt and invariant mass
-  kKstarVsMtVsMinvVsPt1VsPt2,
-  kKstarVsMtVsMinvVsPt1VsPt2VsMult,
-  kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent,
-  // higher dimensions with kt, invariant mass and pt
-  kKstarVsMinvVsKtVsMult,
-  kKstarVsMtVsMinvVsKtVsMult,
-  kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult,
-  kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent,
-  // dalitz plots
-  kDalitz, // between a track and pos/neg daughter of another particle
-  // angles
-  kAlpha, // angle between pT1 and pT2 of the paritcles in the lab frame
-  kAlphaVsKstar,
-  kAlphaVsKt,
-  kAlphaVsMt,
-  kBetaLab, // angle between kT and kstar in lab frame
-  kBetaLabVsKstar,
-  kBetaLabVsKt,
-  kBetaLabVsMt,
-  kKstarVsAlphaVsMtVsMult,
-  kKstarVsAlphaVsMtVsPt1VsPt2VsMult,
-  kKstarVsBetaLabVsMtVsMult,
-  kKstarVsBetaLabVsMtVsPt1VsPt2VsMult,
-  // reco-vs-mc-truth correlation (requires BOTH a reco pair and matched mc info)
-  kTrueKstarVsKstar,
-  kTrueKtVsKt,
-  kTrueMtVsMt,
-  kTrueMinvVsMinv,
-  kTrueMultVsMult,
-  kTrueCentVsCent,
-  // pure mc-truth pair (no reco counterpart, kMc without kReco)
-  kTrueKstar,
-  kTrueKt,
-  kTrueMt,
-  kTrueMinv1D,
-  kTruePt1VsPt2,
-  kTruePt1VsKstar,
-  kTruePt2VsKstar,
-  kTruePt1VsKt,
-  kTruePt2VsKt,
-  kTruePt1VsMt,
-  kTruePt2VsMt,
-  kTrueKstarVsKt,
-  kTrueKstarVsMt,
-  kTrueKstarVsMult,
-  kTrueKstarVsCent,
-  kTrueDeltaEtaDeltaPhi,
-  kTrueQout,
-  kTrueQside,
-  kTrueQlong,
-  kTrueQoutQsideQlong,
-  kTrueKstarVsMtVsMult,
-  kTrueKstarVsMtVsMultVsCent,
-  kTrueKstarVsMtVsPt1VsPt2,
-  kTrueKstarVsMtVsPt1VsPt2VsMult,
-  kTrueKstarVsMtVsPt1VsPt2VsMultVsCent,
-  kTrueQoutVsQout,
-  kTrueQsideVsQside,
-  kTrueQlongVsQlong,
-
   // mixing qa
   kSeNpart1VsNpart2,                         // number of unique particles 1 vs unique number of particles 2 in each same event
   kMeMixingWindowRaw,                        // mixing window size
   kMeMixingWindowEffective,                  // mixing window size, counting event pairs with particle pairs
   kMeNpart1VsNpart2,                         // number of unique particles 1 vs number of unique particles 2 in each mixed event
   kMeVtz1VsMult1VsCent1VsVtz2VsMult2VsCent2, // correlation of event properties in each mixing bin
-
-  // angular
-  kDeltaEtaDeltaPhi,
-  // Bertsch-Pratt 3D decomposition in LCMS
-  kQout,
-  kQside,
-  kQlong,
-  kQoutVsQsideVsQlong,
-
-  // event shape enginerring
-  kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector,
-  // q in the event-plane frame (see femtomath::rotateToEventPlane):
-  // q_x along Psi_EP (in-plane), q_y perpendicular to Psi_EP (out-of-plane), q_z = q_long (beam)
-  kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle,
 
   kPairHistogramLast
 };
@@ -204,41 +87,114 @@ struct ConfMixing : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis particleBinning{"particleBinning", {50, -0.5f, 49.5f}, "Binning for particle number correlation in pairs"};
 };
 
-struct ConfPairBinning : o2::framework::ConfigurableGroup {
-  std::string prefix = std::string("PairBinning");
-  o2::framework::Configurable<bool> usePdgMass{"usePdgMass", true, "(Reco) Use PDF masses for 4-vectors. If false, use reconstructed mass (if available). Not consulted for pure mc-truth pairs, which always use PDG mass"};
+// Dedicated activation configs, one per histogram-group submanager (see pairKstarHistManager.h
+// etc.) -- nested as members of ConfPairBinning below. Each keeps its own prefix, so e.g.
+// ConfPairBinning.kstarActivation.plot1D is exposed to the user as "KstarPlots.plot1D",
+// independent of ConfPairBinning.resonanceActivation.plot1D ("ResonancePlots.plot1D"), even
+// though both ultimately gate a 1D/2D histogram block. Axis binnings stay unified in
+// ConfPairBinning itself, since several of them (k*, k_T, m_T, multiplicity, centrality, p_T)
+// are shared across multiple submanagers.
+struct ConfKstarActivation : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("KstarPlots");
   o2::framework::Configurable<bool> plot1D{"plot1D", true, "(Reco/Mc) Enable 1D histograms"};
   o2::framework::Configurable<bool> plot2D{"plot2D", true, "(Reco/Mc) Enable 2D histograms"};
   o2::framework::Configurable<bool> plotKstarVsKtVsCent{"plotKstarVsKtVsCent", false, "(Reco/Mc) Enable 3D histogram (Kstar Vs Kt Vs Cent)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMult{"plotKstarVsMtVsMult", false, "(Reco/Mc) Enable 3D histogram (Kstar Vs Mt Vs Mult)"};
+  // multiplicity-only variants (no centrality dimension) were dropped wherever a VsMultVsCent
+  // sibling exists; set the centrality axis to 1 bin to recover that behaviour
   o2::framework::Configurable<bool> plotKstarVsMtVsMultVsCent{"plotKstarVsMtVsMultVsCent", false, "(Reco/Mc) Enable 4D histogram (Kstar Vs Mt Vs Mult Vs Cent)"};
   o2::framework::Configurable<bool> plotKstarVsMtVsPt1VsPt2{"plotKstarVsMtVsPt1VsPt2", false, "(Reco/Mc) Enable 4D histogram (Kstar Vs Mt Vs Pt1 Vs Pt2)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsPt1VsPt2VsMult{"plotKstarVsMtVsPt1VsPt2VsMult", false, "(Reco/Mc) Enable 5D histogram (Kstar Vs Mt Vs Pt1 Vs Pt2 Vs Mult)"};
   o2::framework::Configurable<bool> plotKstarVsMtVsPt1VsPt2VsMultVsCent{"plotKstarVsMtVsPt1VsPt2VsMultVsCent", false, "(Reco/Mc) Enable 6D histogram (Kstar Vs Mt Vs Pt1 Vs Pt2 Vs Mult Vs Cent)"};
   o2::framework::Configurable<bool> plotKstarVsMtVsMass1VsMass2{"plotKstarVsMtVsMass1VsMass2", false, "(Reco) Enable 4D histogram (Kstar Vs Mt Vs Mass1 Vs Mass2)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMass1VsMass2VsMult{"plotKstarVsMtVsMass1VsMass2VsMult", false, "(Reco) Enable 5D histogram (Kstar Vs Mt Vs Mass1 Vs Mass2 Vs Mult)"};
   o2::framework::Configurable<bool> plotKstarVsMtVsMass1VsMass2VsMultVsCent{"plotKstarVsMtVsMass1VsMass2VsMultVsCent", false, "(Reco) Enable 6D histogram (Kstar Vs Mt Vs Mass1 Vs Mass2 Vs Mult Vs Cent)"};
   o2::framework::Configurable<bool> plotKstarVsMtVsMass1VsMass2VsPt1VsPt2{"plotKstarVsMtVsMass1VsMass2VsPt1VsPt2", false, "(Reco) Enable 6D histogram (Kstar Vs Mt Vs Pt1 Vs Pt2 Vs Mass1 Vs Mass2)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult{"plotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult", false, "(Reco) Enable 7D histogram (Kstar Vs Mt Vs Pt1 Vs Pt2 Vs Mass1 Vs Mass2 Vs Mult)"};
   o2::framework::Configurable<bool> plotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent{"plotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent", false, "(Reco) Enable 8D histogram (Kstar Vs Mt Vs Pt1 Vs Pt2 Vs Mass1 Vs Mass2 Vs Mult Vs Cent)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMinv1VsPt1VsPt2{"plotKstarVsMtVsMinv1VsPt1VsPt2", false, "(Reco) Enable 5D histogram (Kstar Vs Mt Vs Minv Vs Pt1 Vs Pt2)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMinv1VsPt1VsPt2VsMult{"plotKstarVsMtVsMinv1VsPt1VsPt2VsMult", false, "(Reco) Enable 6D histogram (Kstar Vs Mt Vs Minv Vs Pt1 Vs Pt2 Vs Mult)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMinv1VsPt1VsPt2VsMultVsCent{"plotKstarVsMtVsMinv1VsPt1VsPt2VsMultVsCent", false, "(Reco) Enable 7D histogram (Kstar Vs Mt Vs Minv Vs Pt1 Vs Pt2 Vs Mult Vs Cent)"};
-  o2::framework::Configurable<bool> plotKstarVsMinvVsKtVsMult{"plotKstarVsMinvVsKtVsMult", false, "(Reco) Enable 4D histogram (Kstar Vs Minv Vs Kt Vs Mult)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMinvVsKtVsMult{"plotKstarVsMtVsMinvVsKtVsMult", false, "(Reco) Enable 5D histogram (Kstar Vs Mt Vs Minv Vs Kt Vs Mult)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult{"plotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult", false, "(Reco) Enable 7D histogram (Kstar Vs Mt Vs Minv Vs Kt Vs Pt1 Vs Pt2 Vs Mult)"};
-  o2::framework::Configurable<bool> plotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent{"plotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent", false, "(Reco) Enable 8D histogram (Kstar Vs Mt Vs Minv Vs Kt Vs Pt1 Vs Pt2 Vs Mult Vs Cent)"};
-  o2::framework::Configurable<bool> plotDalitz{"plotDalitz", false, "(Reco) Enable dalitz plot. Not supported for pure mc-truth pairs (no trackTable/daughter structure)"};
-  o2::framework::Configurable<bool> plotDeltaEtaDeltaPhi{"plotDeltaEtaDeltaPhi", false, "(Reco/Mc) Plot #Delta#phi vs #Delta#eta"};
   o2::framework::Configurable<bool> plotAlpha{"plotAlpha", false, "(Reco/Mc) Plot alpha (angle between pT1 and pT2) 1D distribution, and (if plot2D) vs kstar/kT/mT"};
-  o2::framework::ConfigurableAxis alpha{"alpha", {{180, -o2::constants::math::PI, o2::constants::math::PI}}, "alpha (angle between pT1 and pT2)"};
-  o2::framework::Configurable<bool> plotKstarVsAlphaVsMtVsMult{"plotKstarVsAlphaVsMtVsMult", false, "(Reco/Mc) Enable 4D histogram (Kstar Vs Alpha Vs Mt Vs Mult)"};
-  o2::framework::Configurable<bool> plotKstarVsAlphaVsMtVsPt1VsPt2VsMult{"plotKstarVsAlphaVsMtVsPt1VsPt2VsMult", false, "(Reco/Mc) Enable 6D histogram (Kstar Vs Alpha Vs Mt Vs Pt1 Vs Pt2 Vs Mult)"};
+  o2::framework::Configurable<bool> plotKstarVsAlphaVsMtVsMultVsCent{"plotKstarVsAlphaVsMtVsMultVsCent", false, "(Reco/Mc) Enable 5D histogram (Kstar Vs Alpha Vs Mt Vs Mult Vs Cent)"};
+  o2::framework::Configurable<bool> plotKstarVsAlphaVsMtVsPt1VsPt2VsMultVsCent{"plotKstarVsAlphaVsMtVsPt1VsPt2VsMultVsCent", false, "(Reco/Mc) Enable 7D histogram (Kstar Vs Alpha Vs Mt Vs Pt1 Vs Pt2 Vs Mult Vs Cent)"};
   o2::framework::Configurable<bool> plotBetaLab{"plotBetaLab", false, "(Reco/Mc) Plot betaLab (angle between kT and k* in lab frame) 1D distribution, and (if plot2D) vs kstar/kT/mT"};
+  o2::framework::Configurable<bool> plotKstarVsBetaLabVsMtVsMultVsCent{"plotKstarVsBetaLabVsMtVsMultVsCent", false, "(Reco/Mc) Enable 5D histogram (Kstar Vs BetaLab Vs Mt Vs Mult Vs Cent)"};
+  o2::framework::Configurable<bool> plotKstarVsBetaLabVsMtVsPt1VsPt2VsMultVsCent{"plotKstarVsBetaLabVsMtVsPt1VsPt2VsMultVsCent", false, "(Reco/Mc) Enable 7D histogram (Kstar Vs BetaLab Vs Mt Vs Pt1 Vs Pt2 Vs Mult Vs Cent)"};
+};
+
+struct ConfAngularActivation : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("AngularPlots");
+  o2::framework::Configurable<bool> plotDeltaEtaDeltaPhi{"plotDeltaEtaDeltaPhi", false, "(Reco/Mc) Plot #Delta#phi vs #Delta#eta"};
+  // whether to apply a per-pair correction weight (e.g. single-particle efficiency) to the
+  // Delta-eta-Delta-phi histogram -- the task is responsible for actually connecting to CCDB
+  // (including where to load from, which is a task-level Configurable, not here -- this manager
+  // only decides whether that infrastructure is needed at all) and computing the weight (see
+  // PairAngularHistManager::setWeight()).
+  o2::framework::Configurable<bool> useWeight{"useWeight", false, "(Reco) Apply a per-pair correction weight (e.g. CCDB-sourced efficiency) to the #Delta#phi vs #Delta#eta histogram"};
+};
+
+// opt-in, only needed if ConfAngularActivation.useWeight is enabled. Where to load the two
+// single-particle efficiency histograms (TH2, Pt vs Eta) from -- the task itself owns the
+// Service<ccdb::BasicCCDBManager> and does the actual loading (see e.g. femtoPairTrackTrack.cxx
+// init()); this struct only says where to look. Shared across pair types -- effHistPath1 is
+// always the track, effHistPath2 is whichever second particle the task is actually configured
+// to pair it with (the other track for Track-Track, or whichever single V0/cascade species is
+// enabled for Track-V0/Track-Cascade -- those tasks only ever run one species at a time, so one
+// non-templated instance of this group is enough per task).
+struct ConfAngularWeightCcdb : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("AngularWeightCcdb");
+  o2::framework::Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "URL to CCDB"};
+  o2::framework::Configurable<std::string> effHistPath1{"effHistPath1", "", "CCDB path to particle 1's single-particle efficiency histogram (TH2, Pt vs Eta)"};
+  o2::framework::Configurable<std::string> effHistPath2{"effHistPath2", "", "CCDB path to particle 2's single-particle efficiency histogram (TH2, Pt vs Eta)"};
+};
+
+struct ConfThreeDActivation : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("ThreeDPlots");
+  o2::framework::Configurable<bool> plotBertschPratt{"plotBertschPratt", false, "(Reco/Mc) Enable 1D projections and 3D (q_out, q_side, q_long) Bertsch-Pratt histograms in LCMS"};
+  o2::framework::Configurable<bool> plotEventShape{"plotEventShape", false, "(Reco/Mc) Enable 7D (q_out, q_side, q_long, mt, centrality event plane angle, qvector) histogram"};
+  o2::framework::Configurable<bool> plotEventShapeEpRotated{"plotEventShapeEpRotated", false, "(Reco/Mc) Enable 6D (q_x, q_y, q_z, mt, centrality, event plane angle) histogram with (q_out, q_side) rotated to the event-plane frame (q_x in-plane, q_y out-of-plane)"};
+};
+
+struct ConfShActivation : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("ShPlots");
+  o2::framework::Configurable<bool> plotSH{"plotSH", false, "(Reco) Enable spherical-harmonics decomposition of the pair momentum-difference vector"};
+  o2::framework::Configurable<int> shLMax{"shLMax", 2, "Maximum l for SH decomposition (0..5). FemtoUniverse hard-codes 1."};
+  o2::framework::Configurable<int> shFrame{"shFrame", 1, "SH reference frame/variable: 0=LCMS non-identical (k*), 1=LCMS identical (qinv, FemtoUniverse default), 2=PRF (q_PRF, matches FemtoUniverse isIdenPRF=true)"};
+  o2::framework::Configurable<bool> shUseCent{"shUseCent", false, "SH: bin by centrality instead of multiplicity"};
+  o2::framework::Configurable<bool> shPlot1D{"shPlot1D", false, "(SH) Also fill the 1D qinv/k* distribution (h1D) and the bin occupancy (BinCount) per (mult,kT) bin"};
+};
+
+struct ConfResonanceActivation : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("ResonancePlots");
+  o2::framework::Configurable<bool> plot1D{"plot1D", true, "(Reco/Mc) Enable 1D histograms"};
+  o2::framework::Configurable<bool> plot2D{"plot2D", true, "(Reco/Mc) Enable 2D histograms"};
+  // multiplicity-only variants (no centrality dimension) were dropped wherever a VsMultVsCent
+  // sibling exists; set the centrality axis to 1 bin to recover that behaviour
+  o2::framework::Configurable<bool> plotKstarVsMtVsMinv1VsPt1VsPt2{"plotKstarVsMtVsMinv1VsPt1VsPt2", false, "(Reco) Enable 5D histogram (Kstar Vs Mt Vs Minv Vs Pt1 Vs Pt2)"};
+  o2::framework::Configurable<bool> plotKstarVsMtVsMinv1VsPt1VsPt2VsMultVsCent{"plotKstarVsMtVsMinv1VsPt1VsPt2VsMultVsCent", false, "(Reco) Enable 7D histogram (Kstar Vs Mt Vs Minv Vs Pt1 Vs Pt2 Vs Mult Vs Cent)"};
+  o2::framework::Configurable<bool> plotKstarVsMinvVsPairPtVsMult{"plotKstarVsMinvVsPairPtVsMult", false, "(Reco) Enable 4D histogram (Kstar Vs Minv Vs mother Pt Vs Mult)"};
+  o2::framework::Configurable<bool> plotKstarVsMtVsMinvVsPairPtVsMult{"plotKstarVsMtVsMinvVsPairPtVsMult", false, "(Reco) Enable 5D histogram (Kstar Vs Mt Vs Minv Vs mother Pt Vs Mult)"};
+  o2::framework::Configurable<bool> plotKstarVsMtVsMinvVsPairPtVsPt1VsPt2VsMultVsCent{"plotKstarVsMtVsMinvVsPairPtVsPt1VsPt2VsMultVsCent", false, "(Reco) Enable 8D histogram (Kstar Vs Mt Vs Minv Vs mother Pt Vs Pt1 Vs Pt2 Vs Mult Vs Cent)"};
+  o2::framework::Configurable<bool> plotKstarVsMinvVsPairPtVsPairEtaVsPairPhi{"plotKstarVsMinvVsPairPtVsPairEtaVsPairPhi", false, "(Reco) Enable 5D histogram (Kstar Vs Minv Vs mother Pt Vs mother Eta Vs mother Phi)"};
+  o2::framework::Configurable<bool> plotDalitz{"plotDalitz", false, "(Reco) Enable dalitz plot. Not supported for pure mc-truth pairs (no trackTable/daughter structure)"};
+};
+
+// Helicity-angle analysis -- only ever physically meaningful for one species per task (e.g.
+// Lambda, never K0short), but nested into ConfPairBinning (below) exactly like the other
+// per-submanager activation configs: it simply stays inert (plotHelicity false) wherever it
+// doesn't apply, so no nullable/optional special-casing is needed anywhere downstream.
+struct ConfHelicityActivation : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("HelicityPlots");
+  o2::framework::Configurable<bool> useHeavierDaughter{"useHeavierDaughter", true, "Boost whichever daughter is heavier (e.g. the (anti)proton in a Lambda/AntiLambda decay) into the mother's rest frame for cos(helicity angle); if false, always use the positive daughter"};
+  o2::framework::Configurable<bool> plotHelicity{"plotHelicity", false, "(Reco) Plot cos(helicity angle) vs kstar/kt/mt/minv"};
+  // n-D: each gets its own flag, same convention as ConfKstarActivation's plotKstarVsMtVs...
+  o2::framework::Configurable<bool> plotHelicityVsKstarVsMultVsCent{"plotHelicityVsKstarVsMultVsCent", false, "(Reco) Enable 4D histogram (cos(helicity angle) Vs Kstar Vs Mult Vs Cent)"};
+  o2::framework::Configurable<bool> plotHelicityVsKstarVsPt1VsPt2{"plotHelicityVsKstarVsPt1VsPt2", false, "(Reco) Enable 4D histogram (cos(helicity angle) Vs Kstar Vs Pt1 Vs Pt2)"};
+  o2::framework::Configurable<bool> plotHelicityVsKstarVsMass1VsMass2{"plotHelicityVsKstarVsMass1VsMass2", false, "(Reco) Enable 4D histogram (cos(helicity angle) Vs Kstar Vs Mass1 Vs Mass2)"};
+  o2::framework::Configurable<bool> plotHelicityVsMtVsMultVsCent{"plotHelicityVsMtVsMultVsCent", false, "(Reco) Enable 4D histogram (cos(helicity angle) Vs Mt Vs Mult Vs Cent)"};
+};
+
+struct ConfPairBinning : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("PairBinning");
+  o2::framework::Configurable<bool> usePdgMass{"usePdgMass", true, "(Reco) Use PDF masses for 4-vectors. If false, use reconstructed mass (if available). Not consulted for pure mc-truth pairs, which always use PDG mass"};
+  o2::framework::ConfigurableAxis alpha{"alpha", {{180, -o2::constants::math::PI, o2::constants::math::PI}}, "alpha (angle between pT1 and pT2)"};
   o2::framework::ConfigurableAxis betaLab{"betaLab", {{90, 0.f, o2::constants::math::PI}}, "betaLab (angle between kT and k* in lab frame)"};
-  o2::framework::Configurable<bool> plotKstarVsBetaLabVsMtVsMult{"plotKstarVsBetaLabVsMtVsMult", false, "(Reco/Mc) Enable 4D histogram (Kstar Vs BetaLab Vs Mt Vs Mult)"};
-  o2::framework::Configurable<bool> plotKstarVsBetaLabVsMtVsPt1VsPt2VsMult{"plotKstarVsBetaLabVsMtVsPt1VsPt2VsMult", false, "(Reco/Mc) Enable 6D histogram (Kstar Vs BetaLab Vs Mt Vs Pt1 Vs Pt2 Vs Mult)"};
   o2::framework::ConfigurableAxis kstar{"kstar", {{600, 0, 6}}, "kstar"};
+  o2::framework::ConfigurableAxis cosThetaBins{"cosThetaBins", {o2::framework::VARIABLE_WIDTH, -1.0, -0.5, 0.0, 0.5, 1.0}, "cos(helicity angle) window edges (variable-width; N edges -> N-1 windows)"};
   o2::framework::ConfigurableAxis kt{"kt", {{600, 0, 6}}, "kt"};
   o2::framework::ConfigurableAxis mt{"mt", {{500, 0.8, 5.8}}, "mt"};
   o2::framework::ConfigurableAxis multiplicity{"multiplicity", {{50, 0, 200}}, "multiplicity"};
@@ -248,28 +204,31 @@ struct ConfPairBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis mass1{"mass1", {{100, 0, 2}}, "Mass binning for particle 1 (if particle has mass getter, otherwise PDG mass)"};
   o2::framework::ConfigurableAxis mass2{"mass2", {{100, 0, 2}}, "Mass binning for particle 2 (if particle has mass getter, otherwise PDG mass)"};
   o2::framework::ConfigurableAxis massInv{"massInv", {{100, 0, 5}}, "Invariant Mass binning"};
+  o2::framework::ConfigurableAxis pairPt{"pairPt", {{100, 0, 10}}, "Pt binning for the mother (pair) 4-vector"};
+  o2::framework::ConfigurableAxis pairEta{"pairEta", {{40, -1.f, 1.f}}, "Eta binning for the mother (pair) 4-vector"};
+  o2::framework::ConfigurableAxis pairPhi{"pairPhi", {{64, 0.f, 1.f * o2::constants::math::TwoPI}}, "Phi binning for the mother (pair) 4-vector"};
   o2::framework::ConfigurableAxis dalitzMtot{"dalitzMtot", {{100, 0, 10}}, "Total invariant mass squared binning in darlitz plot"};
   o2::framework::ConfigurableAxis dalitzM12{"dalitzM12", {{100, 0, 10}}, "Mass12 binning of darlitz plot"};
   o2::framework::ConfigurableAxis dalitzM13{"dalitzM13", {{100, 0, 10}}, "Mass13 binning of darlitz plot"};
   o2::framework::Configurable<int> transverseMassType{"transverseMassType", static_cast<int>(modes::TransverseMassType::kAveragePdgMass), "Type of transverse mass (0-> Average Pdg Mass, 1-> Reduced Pdg Mass, 2-> Mt from combined 4 vector)"};
   o2::framework::ConfigurableAxis binningDeltaEta{"binningDeltaEta", {{35, -1.6, 1.6}}, "Delta eta"};
   o2::framework::ConfigurableAxis binningDeltaPhi{"binningDeltaPhi", {{35, -o2::constants::math::PIHalf, 3 * o2::constants::math::PIHalf}}, "Delta phi"};
-  o2::framework::Configurable<bool> plotBertschPratt{"plotBertschPratt", false, "(Reco/Mc) Enable 1D projections and 3D (q_out, q_side, q_long) Bertsch-Pratt histograms in LCMS"};
   o2::framework::ConfigurableAxis qout{"qout", {{300, -1.5f, 1.5f}}, "q_{out} (GeV/c) in LCMS"};
   o2::framework::ConfigurableAxis qside{"qside", {{300, -1.5f, 1.5f}}, "q_{side} (GeV/c) in LCMS"};
   o2::framework::ConfigurableAxis qlong{"qlong", {{300, -1.5f, 1.5f}}, "q_{long} (GeV/c) in LCMS"};
-  o2::framework::Configurable<bool> plotEventShape{"plotEventShape", false, "(Reco/Mc) Enable 7D (q_out, q_side, q_long, mt, centrality event plane angle, qvector) histogram"};
-  o2::framework::Configurable<bool> plotEventShapeEpRotated{"plotEventShapeEpRotated", false, "(Reco/Mc) Enable 6D (q_x, q_y, q_z, mt, centrality, event plane angle) histogram with (q_out, q_side) rotated to the event-plane frame (q_x in-plane, q_y out-of-plane)"};
   o2::framework::ConfigurableAxis eventPlaneAngle{"eventPlaneAngle", {{10, 0.f, 1.f * o2::constants::math::TwoPI}}, "event plane angle"};
   o2::framework::ConfigurableAxis qvector{"qvector", {{o2::framework::VARIABLE_WIDTH, 0.50f, 68.50f, 100.50f, 126.50f, 151.50f, 176.50f, 203.50f, 232.50f, 269.50f, 322.50f, 833.50f}}, "qvector"};
-  o2::framework::Configurable<bool> plotSH{"plotSH", false, "(Reco) Enable spherical-harmonics decomposition of the pair momentum-difference vector"};
-  o2::framework::Configurable<int> shLMax{"shLMax", 2, "Maximum l for SH decomposition (0..5). FemtoUniverse hard-codes 1."};
-  o2::framework::Configurable<int> shFrame{"shFrame", 1, "SH reference frame/variable: 0=LCMS non-identical (k*), 1=LCMS identical (qinv, FemtoUniverse default), 2=PRF (q_PRF, matches FemtoUniverse isIdenPRF=true)"};
   o2::framework::ConfigurableAxis shKstar{"shKstar", {{60, 0.0f, 0.3f}}, "k*/qinv binning for SH histograms"};
-  o2::framework::Configurable<bool> shUseCent{"shUseCent", false, "SH: bin by centrality instead of multiplicity"};
   o2::framework::ConfigurableAxis shCentBins{"shCentBins", {o2::framework::VARIABLE_WIDTH, 0.0f, 200.0f}, "SH: multiplicity/centrality bin edges (like FemtoUniverse confMultKstarBins)"};
   o2::framework::ConfigurableAxis shKtBins{"shKtBins", {o2::framework::VARIABLE_WIDTH, 0.1f, 0.2f, 0.3f, 0.4f}, "SH: kT bin edges (like FemtoUniverse confKtKstarBins)"};
-  o2::framework::Configurable<bool> shPlot1D{"shPlot1D", false, "(SH) Also fill the 1D qinv/k* distribution (h1D) and the bin occupancy (BinCount) per (mult,kT) bin"};
+
+  // dedicated per-submanager activation configs, each with its own prefix (see comment above)
+  ConfKstarActivation kstarActivation;
+  ConfAngularActivation angularActivation;
+  ConfThreeDActivation threeDActivation;
+  ConfShActivation shActivation;
+  ConfResonanceActivation resonanceActivation;
+  ConfHelicityActivation helicityActivation;
 };
 
 struct ConfPairCuts : o2::framework::ConfigurableGroup {
@@ -282,6 +241,19 @@ struct ConfPairCuts : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> mtMin{"mtMin", -1, "Minimal mt (set to -1 to deactivate)"};
   o2::framework::Configurable<float> massInvMin{"massInvMin", -1, "Minimal invariant mass (set to -1 to deactivate)"};
   o2::framework::Configurable<float> massInvMax{"massInvMax", -1, "Maximal invariant mass (set to -1 to deactivate)"};
+  // mother (pair) kinematic cuts. pairPt is always non-negative, so it keeps the same -1-to-
+  // deactivate convention as kstar/kt/mt/massInv above; pairEta/pairPhi/pairRapidity can be
+  // legitimately negative, so they instead default to a window wide enough to never reject
+  // anything (same convention as motherEtaMin/Max, motherPhiMin/Max in particleCleaner.h) and are
+  // checked unconditionally rather than via a sentinel.
+  o2::framework::Configurable<float> pairPtMin{"pairPtMin", -1, "Minimal pair Pt (set to -1 to deactivate)"};
+  o2::framework::Configurable<float> pairPtMax{"pairPtMax", -1, "Maximal pair Pt (set to -1 to deactivate)"};
+  o2::framework::Configurable<float> pairEtaMin{"pairEtaMin", -1e6f, "Minimal pair eta"};
+  o2::framework::Configurable<float> pairEtaMax{"pairEtaMax", 1e6f, "Maximal pair eta"};
+  o2::framework::Configurable<float> pairPhiMin{"pairPhiMin", 0.f, "Minimal pair phi"};
+  o2::framework::Configurable<float> pairPhiMax{"pairPhiMax", 1.f * o2::constants::math::TwoPI, "Maximal pair phi"};
+  o2::framework::Configurable<float> pairRapidityMin{"pairRapidityMin", -1e6f, "Minimal pair rapidity"};
+  o2::framework::Configurable<float> pairRapidityMax{"pairRapidityMax", 1e6f, "Maximal pair rapidity"};
   o2::framework::Configurable<bool> mixOnlyCommonAncestor{"mixOnlyCommonAncestor", false, "Require pair to have common ancestor (in the same event)"};
   o2::framework::Configurable<bool> mixOnlyNonCommonAncestor{"mixOnlyNonCommonAncestor", false, "Require pair to have non-common ancestor (in the same event)"};
   o2::framework::Configurable<bool> useMotherAsAncestor{"useMotherAsAncestor", false, "Use the first ancestor (i.e. the direct mother) instead of the partonic mother when requiring (non-)common ancestry"};
@@ -292,182 +264,13 @@ struct ConfPairCuts : o2::framework::ConfigurableGroup {
 constexpr std::array<histmanager::HistInfo<PairHist>, kPairHistogramLast>
   HistTable = {
     {
-      // 1D
-      {kKstar, o2::framework::HistType::kTH1F, "hKstar", "k*; k* (GeV/#it{c}); Entries"},
-      {kKt, o2::framework::HistType::kTH1F, "hKt", "transverse momentum; k_{T} (GeV/#it{c}); Entries"},
-      {kMt, o2::framework::HistType::kTH1F, "hMt", "transverse mass; m_{T} (GeV/#it{c}^{2}); Entries"},
-      {kMinv, o2::framework::HistType::kTH1F, "hMinv", "invariant mass; m_{Inv} (GeV/#it{c}^{2}); Entries"},
-      // 2D
-      {kPt1VsPt2, o2::framework::HistType::kTH2F, "hPt1VsPt2", " p_{T,1} vs p_{T,2}; p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c})"},
-      {kPt1VsKstar, o2::framework::HistType::kTH2F, "hPt1VsKstar", "p_{T,1} vs k*; p_{T,1} (GeV/#it{c}); k* (GeV/#it{c})"},
-      {kPt2VsKstar, o2::framework::HistType::kTH2F, "hPt2VsKstar", "p_{T,2} vs k*; p_{T,2} (GeV/#it{c}); k* (GeV/#it{c})"},
-      {kPt1VsKt, o2::framework::HistType::kTH2F, "hPt1VsKt", "p_{T,1} vs k_{T}; p_{T,1} (GeV/#it{c}); k_{T} (GeV/#it{c})"},
-      {kPt2VsKt, o2::framework::HistType::kTH2F, "hPt2VsKt", "p_{T,2} vs k_{T}; p_{T,2} (GeV/#it{c}); k_{T} (GeV/#it{c})"},
-      {kPt1VsMt, o2::framework::HistType::kTH2F, "hPt1VsMt", "p_{T,1} vs m_{T}; p_{T,1} (GeV/#it{c}); m_{T} (GeV/#it{c}^{2})"},
-      {kPt2VsMt, o2::framework::HistType::kTH2F, "hPt2VsMt", "p_{T,2} vs m_{T}; p_{T,2} (GeV/#it{c}); m_{T} (GeV/#it{c}^{2})"},
-      {kKstarVsKt, o2::framework::HistType::kTH2F, "hKstarVsKt", "k* vs k_{T}; k* (GeV/#it{c}); k_{T} (GeV/#it{c})"},
-      {kKstarVsMt, o2::framework::HistType::kTH2F, "hKstarVsMt", "k* vs m_{T}; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2})"},
-      {kKstarVsMult, o2::framework::HistType::kTH2F, "hKstarVsMult", "k* vs Multiplicity; k* (GeV/#it{c}); Multiplicity"},
-      {kKstarVsCent, o2::framework::HistType::kTH2F, "hKstarVsCent", "k* vs Centrality (Mult. Percentile); k* (GeV/#it{c}); Centrality (%)"},
-      // 2D with mass
-      {kKstarVsMass1, o2::framework::HistType::kTH2F, "hKstarVsMass1", "k* vs m_{1}; k* (GeV/#it{c}); m_{1} (GeV/#it{c}^{2})"},
-      {kKstarVsMass2, o2::framework::HistType::kTH2F, "hKstarVsMass2", "k* vs m_{2}; k* (GeV/#it{c}); m_{2} (GeV/#it{c}^{2})"},
-      {kMass1VsMass2, o2::framework::HistType::kTH2F, "hMass1VsMass2", "m_{1} vs m_{2}; m_{1} (GeV/#it{c}^{2}); m_{2} (GeV/#it{c}^{2})"},
-      {kKstarVsMinv, o2::framework::HistType::kTH2F, "hKstarVsMinv", "k* vs m_{Inv}; k* (GeV/#it{c}); m_{Inv} (GeV/#it{c}^{2})"},
-      {kPt1VsMinv, o2::framework::HistType::kTH2F, "hPt1VsMinv", "p_{T,1} vs m_{Inv}; p_{T,1} (GeV/#it{c}); m_{Inv} (GeV/#it{c}^{2})"},
-      {kPt2VsMinv, o2::framework::HistType::kTH2F, "hPt2VsMinv", "p_{T,2} vs m_{Inv}; p_{T,2} (GeV/#it{c}); m_{Inv} (GeV/#it{c}^{2})"},
-      // n-D
-      {kKstarVsKtVsCent, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsKtVsCent", "k* vs k_{T} vs centrality; k* (GeV/#it{c}); k_{T} (GeV/#it{c}); Centrality (%);"},
-      {kKstarVsMtVsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMult", "k* vs m_{T} vs multiplicity; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); Multiplicity;"},
-      {kKstarVsMtVsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMultVsCent", "k* vs m_{T} vs multiplicity vs centrality; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); Multiplicity; Centrality (%);"},
-      // n-D with pt
-      {kKstarVsMtVsPt1VsPt2, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsPt1VsPt2", "k* vs m_{T} vs p_{T,1} vs p_{T,2}; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c});"},
-      {kKstarVsMtVsPt1VsPt2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsPt1VsPt2VsMult", "k* vs m_{T} vs p_{T,1} vs p_{T,2} vs multiplicity; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity;"},
-      {kKstarVsMtVsPt1VsPt2VsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsPt1VsPt2VsMultVsCent", "k* vs m_{T} vs p_{T,1} vs p_{T,2} vs multiplicity vs centrality; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity; Centrality;"},
-      // n-D with mass
-      {kKstarVsMtVsMass1VsMass2, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMass1VsMass2", "k* vs m_{T} vs m_{1} vs m_{2}; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{1} (GeV/#it{c}^{2}); m_{2} (GeV/#it{c}^{2});"},
-      {kKstarVsMtVsMass1VsMass2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMass1VsMass2VsMult", "k* vs m_{T} vs m_{1} vs m_{2} vs multiplicity; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{1} (GeV/#it{c}^{2}); m_{2} (GeV/#it{c}^{2}); Multiplicity;"},
-      {kKstarVsMtVsMass1VsMass2VsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMass1VsMass2VsMultVsCent", "k* vs m_{T} vs m_{1} vs m_{2} vs multiplicity vs centrality; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{1} (GeV/#it{c}^{2}); m_{2} (GeV/#it{c}^{2}); Multiplicity; Centrality (%);"},
-      // n-D with pt and mass
-      {kKstarVsMtVsMass1VsMass2VsPt1VsPt2, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMass1VsMass2VsPt1VsPt2", "k* vs m_{T} vs m_{1} vs m_{2} vs p_{T,1} vs p_{T,2}; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{1} (GeV/#it{c}^{2}); m_{2} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c});"},
-      {kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult", "k* vs m_{T} vs m_{1} vs m_{2} vs p_{T,1} vs p_{T,2} vs multiplicity; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{1} (GeV/#it{c}^{2}); m_{2} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity;"},
-      {kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent", "k* vs m_{T} vs m_{1} vs m_{2} vs p_{T,1} vs p_{T,2} vs multiplicity vs centrality; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{1} (GeV/#it{c}^{2}); m_{2} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity; Centrality (%);"},
-      {kKstarVsMtVsMinvVsPt1VsPt2, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMinvVsPt1VsPt2", "k* vs m_{T} vs m_{Inv} vs p_{T,1} vs p_{T,2}; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{Inv} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c});"},
-      {kKstarVsMtVsMinvVsPt1VsPt2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMinvVsPt1VsPt2VsMult", "k* vs m_{T} vs m_{Inv} vs p_{T,1} vs p_{T,2} vs multiplicity; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{Inv} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity;"},
-      {kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent", "k* vs m_{T} vs m_{Inv} vs p_{T,1} vs p_{T,2} vs multiplicity vs centrality; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{Inv} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity; Centrality (%);"},
-      {kKstarVsMinvVsKtVsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMinvVsKtVsMult", "k* vs m_{Inv} vs k_{T} vs multiplicity; k* (GeV/#it{c}); m_{Inv} (GeV/#it{c}^{2}); k_{T} (GeV/#it{c}); Multiplicity;"},
-      {kKstarVsMtVsMinvVsKtVsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMinvVsKtVsMult", "k* vs m_{T} vs m_{Inv} vs k_{T} vs multiplicity; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{Inv} (GeV/#it{c}^{2}); k_{T} (GeV/#it{c}); Multiplicity;"},
-      {kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult", "k* vs m_{T} vs m_{Inv} vs k_{T} vs p_{T,1} vs p_{T,2} vs multiplicity; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{Inv} (GeV/#it{c}^{2}); k_{T} (GeV/#it{c}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity;"},
-      {kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent", "k* vs m_{T} vs m_{Inv} vs k_{T} vs p_{T,1} vs p_{T,2} vs multiplicity vs centrality; k* (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); m_{Inv} (GeV/#it{c}^{2}); k_{T} (GeV/#it{c}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity; Centrality (%);"},
-      {kDalitz, o2::framework::HistType::kCompactTHnSparseF, "hDalitz", "Dalitz plot; k* (GeV/#it{c}); m^{2}_{123} (GeV/#it{c}^{2})^{2}; m^{2}_{12} (GeV/#it{c}^{2})^{2}; m^{2}_{13} (GeV/#it{c}^{2})^{2};"},
-      // reco-vs-mc-truth correlation
-      {kTrueKstarVsKstar, o2::framework::HistType::kTH2F, "hTrueKstarVsKstar", "k*_{True} vs k*; k*_{True} (GeV/#it{c});  k* (GeV/#it{c})"},
-      {kTrueKtVsKt, o2::framework::HistType::kTH2F, "hTrueKtVsKt", "k_{T,True} vs k_{T}; k_{T,True} (GeV/#it{c});  k_{T} (GeV/#it{c})"},
-      {kTrueMtVsMt, o2::framework::HistType::kTH2F, "hTrueMtVsMt", "m_{T,True} vs m_{T}; m_{T,True} (GeV/#it{c}^{2}); m_{T} (GeV/#it{c}^{2})"},
-      {kTrueMinvVsMinv, o2::framework::HistType::kTH2F, "hTrueMinvVsMinv", "m_{Inv,True} vs m_{Inv}; m_{Inv,True} (GeV/#it{c}^{2}); m_{Inv} (GeV/#it{c}^{2})"},
-      {kTrueMultVsMult, o2::framework::HistType::kTH2F, "hTrueMultVsMult", "Multiplicity_{True} vs Multiplicity; Multiplicity_{True} ;  Multiplicity"},
-      {kTrueCentVsCent, o2::framework::HistType::kTH2F, "hTrueCentVsCent", "Centrality_{True} vs Centrality; Centrality_{True} (%); Centrality (%)"},
-      // pure mc-truth pair (no reco counterpart)
-      {kTrueKstar, o2::framework::HistType::kTH1F, "hTrueKstar", "k* (mc-truth pair); k*_{True} (GeV/#it{c}); Entries"},
-      {kTrueKt, o2::framework::HistType::kTH1F, "hTrueKt", "transverse momentum (mc-truth pair); k_{T,True} (GeV/#it{c}); Entries"},
-      {kTrueMt, o2::framework::HistType::kTH1F, "hTrueMt", "transverse mass (mc-truth pair); m_{T,True} (GeV/#it{c}^{2}); Entries"},
-      {kTrueMinv1D, o2::framework::HistType::kTH1F, "hTrueMinv", "invariant mass (mc-truth pair); m_{Inv,True} (GeV/#it{c}^{2}); Entries"},
-      {kTruePt1VsPt2, o2::framework::HistType::kTH2F, "hTruePt1VsPt2", "p_{T,1} vs p_{T,2} (mc-truth pair); p_{T,1,True} (GeV/#it{c}); p_{T,2,True} (GeV/#it{c})"},
-      {kTruePt1VsKstar, o2::framework::HistType::kTH2F, "hTruePt1VsKstar", "p_{T,1} vs k* (mc-truth pair); p_{T,1,True} (GeV/#it{c}); k*_{True} (GeV/#it{c})"},
-      {kTruePt2VsKstar, o2::framework::HistType::kTH2F, "hTruePt2VsKstar", "p_{T,2} vs k* (mc-truth pair); p_{T,2,True} (GeV/#it{c}); k*_{True} (GeV/#it{c})"},
-      {kTruePt1VsKt, o2::framework::HistType::kTH2F, "hTruePt1VsKt", "p_{T,1} vs k_{T} (mc-truth pair); p_{T,1,True} (GeV/#it{c}); k_{T,True} (GeV/#it{c})"},
-      {kTruePt2VsKt, o2::framework::HistType::kTH2F, "hTruePt2VsKt", "p_{T,2} vs k_{T} (mc-truth pair); p_{T,2,True} (GeV/#it{c}); k_{T,True} (GeV/#it{c})"},
-      {kTruePt1VsMt, o2::framework::HistType::kTH2F, "hTruePt1VsMt", "p_{T,1} vs m_{T} (mc-truth pair); p_{T,1,True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2})"},
-      {kTruePt2VsMt, o2::framework::HistType::kTH2F, "hTruePt2VsMt", "p_{T,2} vs m_{T} (mc-truth pair); p_{T,2,True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2})"},
-      {kTrueKstarVsKt, o2::framework::HistType::kTH2F, "hTrueKstarVsKt", "k* vs k_{T} (mc-truth pair); k*_{True} (GeV/#it{c}); k_{T,True} (GeV/#it{c})"},
-      {kTrueKstarVsMt, o2::framework::HistType::kTH2F, "hTrueKstarVsMt", "k* vs m_{T} (mc-truth pair); k*_{True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2})"},
-      {kTrueKstarVsMult, o2::framework::HistType::kTH2F, "hTrueKstarVsMult", "k* vs Multiplicity (mc-truth pair); k*_{True} (GeV/#it{c}); Multiplicity_{True}"},
-      {kTrueKstarVsCent, o2::framework::HistType::kTH2F, "hTrueKstarVsCent", "k* vs Centrality (mc-truth pair); k*_{True} (GeV/#it{c}); Centrality_{True} (%)"},
-      {kTrueDeltaEtaDeltaPhi, o2::framework::HistType::kTH2F, "hTrueDeltaEtaDeltaPhi", "#Delta#phi vs #Delta#eta (mc-truth pair); #Delta#phi_{True}; #Delta#eta_{True}"},
-      {kTrueQout, o2::framework::HistType::kTH1F, "hTrueQout", "q_{out} in LCMS (mc-truth pair); q_{out,True} (GeV/#it{c}); Entries"},
-      {kTrueQside, o2::framework::HistType::kTH1F, "hTrueQside", "q_{side} in LCMS (mc-truth pair); q_{side,True} (GeV/#it{c}); Entries"},
-      {kTrueQlong, o2::framework::HistType::kTH1F, "hTrueQlong", "q_{long} in LCMS (mc-truth pair); q_{long,True} (GeV/#it{c}); Entries"},
-      {kTrueQoutQsideQlong, o2::framework::HistType::kTH3F, "hTrueQoutQsideQlong", "Bertsch-Pratt 3D (mc-truth pair); q_{out,True} (GeV/#it{c}); q_{side,True} (GeV/#it{c}); q_{long,True} (GeV/#it{c})"},
-      {kTrueKstarVsMtVsMult, o2::framework::HistType::kCompactTHnSparseF, "hTrueKstarVsMtVsMult", "k* vs m_{T} vs multiplicity (mc-truth pair); k*_{True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2}); Multiplicity_{True};"},
-      {kTrueKstarVsMtVsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hTrueKstarVsMtVsMultVsCent", "k* vs m_{T} vs multiplicity vs centrality (mc-truth pair); k*_{True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2}); Multiplicity_{True}; Centrality_{True} (%);"},
-      {kTrueKstarVsMtVsPt1VsPt2, o2::framework::HistType::kCompactTHnSparseF, "hTrueKstarVsMtVsPt1VsPt2", "k* vs m_{T} vs p_{T,1} vs p_{T,2} (mc-truth pair); k*_{True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2}); p_{T,1,True} (GeV/#it{c}); p_{T,2,True} (GeV/#it{c});"},
-      {kTrueKstarVsMtVsPt1VsPt2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hTrueKstarVsMtVsPt1VsPt2VsMult", "k* vs m_{T} vs p_{T,1} vs p_{T,2} vs multiplicity (mc-truth pair); k*_{True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2}); p_{T,1,True} (GeV/#it{c}); p_{T,2,True} (GeV/#it{c}); Multiplicity_{True};"},
-      {kTrueKstarVsMtVsPt1VsPt2VsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hTrueKstarVsMtVsPt1VsPt2VsMultVsCent", "k* vs m_{T} vs p_{T,1} vs p_{T,2} vs multiplicity vs centrality (mc-truth pair); k*_{True} (GeV/#it{c}); m_{T,True} (GeV/#it{c}^{2}); p_{T,1,True} (GeV/#it{c}); p_{T,2,True} (GeV/#it{c}); Multiplicity_{True}; Centrality_{True} (%);"},
       // mixing qa
       {kSeNpart1VsNpart2, o2::framework::HistType::kTH2F, "hSeNpart1VsNpart2", "# unique particle 1 vs # unique particle 2 in each same event; # particle 1; # particle 2"},
       {kMeMixingWindowRaw, o2::framework::HistType::kTH1F, "hMeMixingWindowRaw", "Raw Mixing Window; Raw Mixing Window; Entries"},
       {kMeMixingWindowEffective, o2::framework::HistType::kTH1F, "hMeMixingWindowEffective", "Effective Mixing Window; Effective Mixing Window; Entries"},
       {kMeNpart1VsNpart2, o2::framework::HistType::kTH2F, "hMeNpart1VsNpart2", "# unique particle 1 vs # unique particle 2 in each mixing bin; # particle 1; # particle 2"},
       {kMeVtz1VsMult1VsCent1VsVtz2VsMult2VsCent2, o2::framework::HistType::kCompactTHnSparseF, "hVtz1VsMult1VsCent1VsVtz2VsMult2VsCent2", "Mixing bins; V_{z,1} (cm); multiplicity_{1}; centrality_{1} (%); V_{z,2} (cm); multiplicity_{2}; centrality_{2} (%);"},
-      // angular
-      {kDeltaEtaDeltaPhi, o2::framework::HistType::kTH2F, "hDeltaEtaDeltaPhi", "#Delta#phi vs #Delta#eta; #Delta#phi; #Delta#eta"},
-      // angles
-      {kAlpha, o2::framework::HistType::kTH1F, "hAlpha", "angle between p_{T,1} and p_{T,2}; #alpha; Entries"},
-      {kAlphaVsKstar, o2::framework::HistType::kTH2F, "hAlphaVsKstar", "#alpha vs k*; #alpha; k* (GeV/#it{c})"},
-      {kAlphaVsKt, o2::framework::HistType::kTH2F, "hAlphaVsKt", "#alpha vs k_{T}; #alpha; k_{T} (GeV/#it{c})"},
-      {kAlphaVsMt, o2::framework::HistType::kTH2F, "hAlphaVsMt", "#alpha vs m_{T}; #alpha; m_{T} (GeV/#it{c}^{2})"},
-      {kBetaLab, o2::framework::HistType::kTH1F, "hBetaLab", "angle between k_{T} and k* (lab frame); #beta_{lab}; Entries"},
-      {kBetaLabVsKstar, o2::framework::HistType::kTH2F, "hBetaLabVsKstar", "#beta_{lab} vs k*; #beta_{lab}; k* (GeV/#it{c})"},
-      {kBetaLabVsKt, o2::framework::HistType::kTH2F, "hBetaLabVsKt", "#beta_{lab} vs k_{T}; #beta_{lab}; k_{T} (GeV/#it{c})"},
-      {kBetaLabVsMt, o2::framework::HistType::kTH2F, "hBetaLabVsMt", "#beta_{lab} vs m_{T}; #beta_{lab}; m_{T} (GeV/#it{c}^{2})"},
-      {kKstarVsAlphaVsMtVsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsAlphaVsMtVsMult", "k* vs #alpha vs m_{T} vs multiplicity; k* (GeV/#it{c}); #alpha; m_{T} (GeV/#it{c}^{2}); Multiplicity;"},
-      {kKstarVsAlphaVsMtVsPt1VsPt2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsAlphaVsMtVsPt1VsPt2VsMult", "k* vs #alpha vs m_{T} vs p_{T,1} vs p_{T,2} vs multiplicity; k* (GeV/#it{c}); #alpha; m_{T} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity;"},
-      {kKstarVsBetaLabVsMtVsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsBetaLabVsMtVsMult", "k* vs #beta_{lab} vs m_{T} vs multiplicity; k* (GeV/#it{c}); #beta_{lab}; m_{T} (GeV/#it{c}^{2}); Multiplicity;"},
-      {kKstarVsBetaLabVsMtVsPt1VsPt2VsMult, o2::framework::HistType::kCompactTHnSparseF, "hKstarVsBetaLabVsMtVsPt1VsPt2VsMult", "k* vs #beta_{lab} vs m_{T} vs p_{T,1} vs p_{T,2} vs multiplicity; k* (GeV/#it{c}); #beta_{lab}; m_{T} (GeV/#it{c}^{2}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c}); Multiplicity;"},
-      // Bertsch-Pratt 3D decomposition in LCMS
-      {kQout, o2::framework::HistType::kTH1F, "hQout", "q_{out} in LCMS; q_{out} (GeV/#it{c}); Entries"},
-      {kQside, o2::framework::HistType::kTH1F, "hQside", "q_{side} in LCMS; q_{side} (GeV/#it{c}); Entries"},
-      {kQlong, o2::framework::HistType::kTH1F, "hQlong", "q_{long} in LCMS; q_{long} (GeV/#it{c}); Entries"},
-      {kQoutVsQsideVsQlong, o2::framework::HistType::kTH3F, "hQoutQsideQlong", "Bertsch-Pratt 3D; q_{out} (GeV/#it{c}); q_{side} (GeV/#it{c}); q_{long} (GeV/#it{c})"},
-      {kTrueQoutVsQout, o2::framework::HistType::kTH2F, "hTrueQoutVsQout", "q_{out,True} vs q_{out}; q_{out,True} (GeV/#it{c}); q_{out} (GeV/#it{c})"},
-      {kTrueQsideVsQside, o2::framework::HistType::kTH2F, "hTrueQsideVsQside", "q_{side,True} vs q_{side}; q_{side,True} (GeV/#it{c}); q_{side} (GeV/#it{c})"},
-      {kTrueQlongVsQlong, o2::framework::HistType::kTH2F, "hTrueQlongVsQlong", "q_{long,True} vs q_{long}; q_{long,True} (GeV/#it{c}); q_{long} (GeV/#it{c})"},
-      {kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector, o2::framework::HistType::kCompactTHnSparseF, "hQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector", "Event shape enginering; q_{out} (GeV/#it{c}); q_{side} (GeV/#it{c}); q_{long} (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); centrality (%); #varphi_{pair} - #Psi_{EP}; q-vector;"},
-      {kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle, o2::framework::HistType::kCompactTHnSparseF, "hQxVsQyVsQzVsMtVsCentVsEventPlaneAngle", "Event shape enginering, q in the event-plane frame; q_{x}^{EP} (in-plane) (GeV/#it{c}); q_{y}^{EP} (out-of-plane) (GeV/#it{c}); q_{z} = q_{long} (GeV/#it{c}); m_{T} (GeV/#it{c}^{2}); centrality (%); #varphi_{pair} - #Psi_{EP};"},
     }};
-
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define PAIR_HIST_ANALYSIS_MAP(confAnalysis)                                                                                                                                                                                                 \
-  {kKstar, {(confAnalysis).kstar}},                                                                                                                                                                                                          \
-    {kKt, {(confAnalysis).kt}},                                                                                                                                                                                                              \
-    {kMt, {(confAnalysis).mt}},                                                                                                                                                                                                              \
-    {kMinv, {(confAnalysis).massInv}},                                                                                                                                                                                                       \
-    {kPt1VsPt2, {(confAnalysis).pt1, (confAnalysis).pt2}},                                                                                                                                                                                   \
-    {kPt1VsKstar, {(confAnalysis).pt1, (confAnalysis).kstar}},                                                                                                                                                                               \
-    {kPt2VsKstar, {(confAnalysis).pt2, (confAnalysis).kstar}},                                                                                                                                                                               \
-    {kPt1VsKt, {(confAnalysis).pt1, (confAnalysis).kt}},                                                                                                                                                                                     \
-    {kPt2VsKt, {(confAnalysis).pt2, (confAnalysis).kt}},                                                                                                                                                                                     \
-    {kPt1VsMt, {(confAnalysis).pt1, (confAnalysis).mt}},                                                                                                                                                                                     \
-    {kPt2VsMt, {(confAnalysis).pt2, (confAnalysis).mt}},                                                                                                                                                                                     \
-    {kKstarVsKt, {(confAnalysis).kstar, (confAnalysis).kt}},                                                                                                                                                                                 \
-    {kKstarVsMt, {(confAnalysis).kstar, (confAnalysis).mt}},                                                                                                                                                                                 \
-    {kKstarVsMult, {(confAnalysis).kstar, (confAnalysis).multiplicity}},                                                                                                                                                                     \
-    {kKstarVsCent, {(confAnalysis).kstar, (confAnalysis).centrality}},                                                                                                                                                                       \
-    {kKstarVsKtVsCent, {(confAnalysis).kstar, (confAnalysis).kt, (confAnalysis).centrality}},                                                                                                                                                \
-    {kKstarVsMass1, {(confAnalysis).kstar, (confAnalysis).mass1}},                                                                                                                                                                           \
-    {kKstarVsMass2, {(confAnalysis).kstar, (confAnalysis).mass2}},                                                                                                                                                                           \
-    {kMass1VsMass2, {(confAnalysis).mass1, (confAnalysis).mass2}},                                                                                                                                                                           \
-    {kKstarVsMinv, {(confAnalysis).kstar, (confAnalysis).massInv}},                                                                                                                                                                          \
-    {kPt1VsMinv, {(confAnalysis).pt1, (confAnalysis).massInv}},                                                                                                                                                                              \
-    {kPt2VsMinv, {(confAnalysis).pt2, (confAnalysis).massInv}},                                                                                                                                                                              \
-    {kKstarVsMtVsMult, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).multiplicity}},                                                                                                                                              \
-    {kKstarVsMtVsMultVsCent, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).multiplicity, (confAnalysis).centrality}},                                                                                                             \
-    {kKstarVsMtVsPt1VsPt2, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).pt1, (confAnalysis).pt2}},                                                                                                                               \
-    {kKstarVsMtVsPt1VsPt2VsMult, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity}},                                                                                            \
-    {kKstarVsMtVsPt1VsPt2VsMultVsCent, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity, (confAnalysis).centrality}},                                                           \
-    {kKstarVsMtVsMass1VsMass2, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).mass1, (confAnalysis).mass2}},                                                                                                                       \
-    {kKstarVsMtVsMass1VsMass2VsMult, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).mass1, (confAnalysis).mass2, (confAnalysis).multiplicity}},                                                                                    \
-    {kKstarVsMtVsMass1VsMass2VsMultVsCent, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).mass1, (confAnalysis).mass2, (confAnalysis).multiplicity, (confAnalysis).centrality}},                                                   \
-    {kKstarVsMtVsMass1VsMass2VsPt1VsPt2, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).mass1, (confAnalysis).mass2, (confAnalysis).pt1, (confAnalysis).pt2}},                                                                     \
-    {kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).mass1, (confAnalysis).mass2, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity}},                                  \
-    {kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).mass1, (confAnalysis).mass2, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity, (confAnalysis).centrality}}, \
-    {kKstarVsMtVsMinvVsPt1VsPt2, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).massInv, (confAnalysis).pt1, (confAnalysis).pt2}},                                                                                                 \
-    {kKstarVsMtVsMinvVsPt1VsPt2VsMult, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).massInv, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity}},                                                              \
-    {kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).massInv, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity, (confAnalysis).centrality}},                             \
-    {kKstarVsMinvVsKtVsMult, {(confAnalysis).kstar, (confAnalysis).massInv, (confAnalysis).kt, (confAnalysis).multiplicity}},                                                                                                                \
-    {kKstarVsMtVsMinvVsKtVsMult, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).massInv, (confAnalysis).kt, (confAnalysis).multiplicity}},                                                                                         \
-    {kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).massInv, (confAnalysis).kt, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity}},                                       \
-    {kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent, {(confAnalysis).kstar, (confAnalysis).mt, (confAnalysis).massInv, (confAnalysis).kt, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity, (confAnalysis).centrality}},      \
-    {kDalitz, {(confAnalysis).kstar, (confAnalysis).dalitzMtot, (confAnalysis).dalitzM12, (confAnalysis).dalitzM13}},                                                                                                                        \
-    {kDeltaEtaDeltaPhi, {(confAnalysis).binningDeltaPhi, (confAnalysis).binningDeltaEta}},                                                                                                                                                   \
-    {kAlpha, {(confAnalysis).alpha}},                                                                                                                                                                                                        \
-    {kAlphaVsKstar, {(confAnalysis).alpha, (confAnalysis).kstar}},                                                                                                                                                                           \
-    {kAlphaVsKt, {(confAnalysis).alpha, (confAnalysis).kt}},                                                                                                                                                                                 \
-    {kAlphaVsMt, {(confAnalysis).alpha, (confAnalysis).mt}},                                                                                                                                                                                 \
-    {kBetaLab, {(confAnalysis).betaLab}},                                                                                                                                                                                                    \
-    {kBetaLabVsKstar, {(confAnalysis).betaLab, (confAnalysis).kstar}},                                                                                                                                                                       \
-    {kBetaLabVsKt, {(confAnalysis).betaLab, (confAnalysis).kt}},                                                                                                                                                                             \
-    {kBetaLabVsMt, {(confAnalysis).betaLab, (confAnalysis).mt}},                                                                                                                                                                             \
-    {kKstarVsAlphaVsMtVsMult, {(confAnalysis).kstar, (confAnalysis).alpha, (confAnalysis).mt, (confAnalysis).multiplicity}},                                                                                                                 \
-    {kKstarVsAlphaVsMtVsPt1VsPt2VsMult, {(confAnalysis).kstar, (confAnalysis).alpha, (confAnalysis).mt, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity}},                                                               \
-    {kKstarVsBetaLabVsMtVsMult, {(confAnalysis).kstar, (confAnalysis).betaLab, (confAnalysis).mt, (confAnalysis).multiplicity}},                                                                                                             \
-    {kKstarVsBetaLabVsMtVsPt1VsPt2VsMult, {(confAnalysis).kstar, (confAnalysis).betaLab, (confAnalysis).mt, (confAnalysis).pt1, (confAnalysis).pt2, (confAnalysis).multiplicity}},                                                           \
-    {kQout, {(confAnalysis).qout}},                                                                                                                                                                                                          \
-    {kQside, {(confAnalysis).qside}},                                                                                                                                                                                                        \
-    {kQlong, {(confAnalysis).qlong}},                                                                                                                                                                                                        \
-    {kQoutVsQsideVsQlong, {(confAnalysis).qout, (confAnalysis).qside, (confAnalysis).qlong}},                                                                                                                                                \
-    {kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle, {(confAnalysis).qout, (confAnalysis).qside, (confAnalysis).qlong, (confAnalysis).mt, (confAnalysis).centrality, (confAnalysis).eventPlaneAngle}},                                               \
-    {kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector, {(confAnalysis).qout, (confAnalysis).qside, (confAnalysis).qlong, (confAnalysis).mt, (confAnalysis).centrality, (confAnalysis).eventPlaneAngle, (confAnalysis).qvector}},
 
 // mixing-qa entries are independent of reco vs mc-truth status — both the reco
 // analysis path and the pure mc-truth path need them whenever kSe/kMe is set
@@ -479,82 +282,35 @@ constexpr std::array<histmanager::HistInfo<PairHist>, kPairHistogramLast>
     {kMeNpart1VsNpart2, {(confMixing).particleBinning, (confMixing).particleBinning}}, \
     {kMeVtz1VsMult1VsCent1VsVtz2VsMult2VsCent2, {(confMixing).vtxBins, (confMixing).multBins, (confMixing).centBins, (confMixing).vtxBins, (confMixing).multBins, (confMixing).centBins}},
 
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define PAIR_HIST_MC_MAP(conf)                                     \
-  {kTrueKstarVsKstar, {(conf).kstar, (conf).kstar}},               \
-    {kTrueKtVsKt, {(conf).kt, (conf).kt}},                         \
-    {kTrueMtVsMt, {(conf).mt, (conf).mt}},                         \
-    {kTrueMinvVsMinv, {(conf).massInv, (conf).massInv}},           \
-    {kTrueMultVsMult, {(conf).multiplicity, (conf).multiplicity}}, \
-    {kTrueCentVsCent, {(conf).centrality, (conf).centrality}},     \
-    {kTrueQoutVsQout, {(conf).qout, (conf).qout}},                 \
-    {kTrueQsideVsQside, {(conf).qside, (conf).qside}},             \
-    {kTrueQlongVsQlong, {(conf).qlong, (conf).qlong}},
-
-// pure mc-truth pair (no reco counterpart) — reuses the same analysis binning,
-// since there is no separate "true" axis (conf)iguration: the truth value IS the
-// analysis-level value for this path.
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define PAIR_HIST_MC_TRUTH_MAP(conf)                                                                          \
-  {kTrueKstar, {(conf).kstar}},                                                                               \
-    {kTrueKt, {(conf).kt}},                                                                                   \
-    {kTrueMt, {(conf).mt}},                                                                                   \
-    {kTrueMinv1D, {(conf).massInv}},                                                                          \
-    {kTruePt1VsPt2, {(conf).pt1, (conf).pt2}},                                                                \
-    {kTruePt1VsKstar, {(conf).pt1, (conf).kstar}},                                                            \
-    {kTruePt2VsKstar, {(conf).pt2, (conf).kstar}},                                                            \
-    {kTruePt1VsKt, {(conf).pt1, (conf).kt}},                                                                  \
-    {kTruePt2VsKt, {(conf).pt2, (conf).kt}},                                                                  \
-    {kTruePt1VsMt, {(conf).pt1, (conf).mt}},                                                                  \
-    {kTruePt2VsMt, {(conf).pt2, (conf).mt}},                                                                  \
-    {kTrueKstarVsKt, {(conf).kstar, (conf).kt}},                                                              \
-    {kTrueKstarVsMt, {(conf).kstar, (conf).mt}},                                                              \
-    {kTrueKstarVsMult, {(conf).kstar, (conf).multiplicity}},                                                  \
-    {kTrueKstarVsCent, {(conf).kstar, (conf).centrality}},                                                    \
-    {kTrueDeltaEtaDeltaPhi, {(conf).binningDeltaPhi, (conf).binningDeltaEta}},                                \
-    {kTrueQout, {(conf).qout}},                                                                               \
-    {kTrueQside, {(conf).qside}},                                                                             \
-    {kTrueQlong, {(conf).qlong}},                                                                             \
-    {kTrueQoutQsideQlong, {(conf).qout, (conf).qside, (conf).qlong}},                                         \
-    {kTrueKstarVsMtVsMult, {(conf).kstar, (conf).mt, (conf).multiplicity}},                                   \
-    {kTrueKstarVsMtVsMultVsCent, {(conf).kstar, (conf).mt, (conf).multiplicity, (conf).centrality}},          \
-    {kTrueKstarVsMtVsPt1VsPt2, {(conf).kstar, (conf).mt, (conf).pt1, (conf).pt2}},                            \
-    {kTrueKstarVsMtVsPt1VsPt2VsMult, {(conf).kstar, (conf).mt, (conf).pt1, (conf).pt2, (conf).multiplicity}}, \
-    {kTrueKstarVsMtVsPt1VsPt2VsMultVsCent, {(conf).kstar, (conf).mt, (conf).pt1, (conf).pt2, (conf).multiplicity, (conf).centrality}},
-
+// confPairBinning is unused now that every physics-topic histogram has moved into its own
+// submanager (each building its own axis specs directly from ConfPairBinning) -- kept in the
+// signature so the many Task-file call sites (makePairHistSpecMap(confPairBinning, confMixing))
+// do not need to change.
 template <typename T1, typename T2>
-auto makePairHistSpecMap(T1 const& confPairBinning, T2 const& confMixing)
+auto makePairHistSpecMap(T1 const& /*confPairBinning*/, T2 const& confMixing)
 {
   return std::map<PairHist, std::vector<o2::framework::AxisSpec>>{
-    PAIR_HIST_ANALYSIS_MAP(confPairBinning)
-      PAIR_HIST_MIXING_QA_MAP(confMixing)};
+    PAIR_HIST_MIXING_QA_MAP(confMixing)};
 };
 
 template <typename T1, typename T2>
-auto makePairMcHistSpecMap(T1 const& confPairBinning, T2 const& confMixing)
+auto makePairMcHistSpecMap(T1 const& /*confPairBinning*/, T2 const& confMixing)
 {
   return std::map<PairHist, std::vector<o2::framework::AxisSpec>>{
-    PAIR_HIST_ANALYSIS_MAP(confPairBinning)
-      PAIR_HIST_MIXING_QA_MAP(confMixing)
-        PAIR_HIST_MC_MAP(confPairBinning)};
+    PAIR_HIST_MIXING_QA_MAP(confMixing)};
 };
 
-// for the pure mc-truth-only pair builder (kMc without kReco): needs both the
-// mc-truth binning AND the mixing-qa entries (kSe/kMe histograms are filled
-// for this path too, via initSeMixingQa/initMeMixingQa being gated on kSe/kMe
-// alone, independent of kReco/kMc).
+// for the pure mc-truth-only pair builder (kMc without kReco): needs the mixing-qa entries
+// (kSe/kMe histograms are filled for this path too, via initSeMixingQa/initMeMixingQa being
+// gated on kSe/kMe alone, independent of kReco/kMc).
 template <typename T1, typename T2>
-auto makePairMcTruthHistSpecMap(T1 const& confPairBinning, T2 const& confMixing)
+auto makePairMcTruthHistSpecMap(T1 const& /*confPairBinning*/, T2 const& confMixing)
 {
   return std::map<PairHist, std::vector<o2::framework::AxisSpec>>{
-    PAIR_HIST_MC_TRUTH_MAP(confPairBinning)
-      PAIR_HIST_MIXING_QA_MAP(confMixing)};
+    PAIR_HIST_MIXING_QA_MAP(confMixing)};
 };
 
-#undef PAIR_HIST_ANALYSIS_MAP
 #undef PAIR_HIST_MIXING_QA_MAP
-#undef PAIR_HIST_MC_MAP
-#undef PAIR_HIST_MC_TRUTH_MAP
 
 constexpr char PrefixTrackTrackSe[] = "TrackTrack/SE/";
 constexpr char PrefixTrackTrackMe[] = "TrackTrack/ME/";
@@ -592,10 +348,40 @@ constexpr char PrefixTrackKinkMe[] = "TrackKink/ME/";
 constexpr char PrefixMcParticleMcParticleSe[] = "McParticleMcParticle/SE/";
 constexpr char PrefixMcParticleMcParticleMe[] = "McParticleMcParticle/ME/";
 
-constexpr std::string_view AnalysisDir = "Analysis/";
-constexpr std::string_view MixingQaDir = "MixingQA/";
-constexpr std::string_view McDir = "MC/";
+constexpr char PrefixTrackOmegaMesonSe[] = "TrackOmegaMeson/SE/";
+constexpr char PrefixTrackOmegaMesonMe[] = "TrackOmegaMeson/ME/";
 
+} // namespace o2::analysis::femto::pairhistmanager
+
+// These sub-managers each (re)open the o2::analysis::femto::pairhistmanager namespace
+// themselves -- they must be included here, after the shared declarations above but outside
+// of this header's own namespace block, so that "o2::framework::..." inside them resolves to
+// the global ::o2::framework namespace rather than being looked up as a (nonexistent) nested
+// "pairhistmanager::o2" namespace.
+#include "PWGCF/Femto/Core/pairAngularHistManager.h"
+#include "PWGCF/Femto/Core/pairHelicityHistManager.h"
+#include "PWGCF/Femto/Core/pairKstarHistManager.h"
+#include "PWGCF/Femto/Core/pairResonanceHistManager.h"
+#include "PWGCF/Femto/Core/pairShHistManager.h"
+#include "PWGCF/Femto/Core/pairThreeDHistManager.h"
+
+namespace o2::analysis::femto::pairhistmanager
+{
+// Orchestrator: owns the pair-level state shared across all histogram groups (the particle
+// 4-vectors, k*/k_T/m_T/invariant mass/multiplicity/centrality, the pair cuts and the
+// event-mixing QA), and delegates the actual histogram bookkeeping to one dedicated manager per
+// physics topic:
+//  - PairKstarHistManager:    the "normal femtoscopy" k*/k_T/m_T/p_T correlations and the
+//                             alpha/beta_lab angles
+//  - PairAngularHistManager:  Delta-eta/Delta-phi angular correlations
+//  - PairThreeDHistManager:   the Bertsch-Pratt 3D (q_out/q_side/q_long) decomposition and its
+//                             event-shape-engineering extension
+//  - PairShHistManager:       the spherical-harmonics (SHM) decomposition
+//  - PairResonanceHistManager: properties of the reconstructed resonance (invariant mass,
+//                             per-particle mass, Dalitz plot)
+// Each sub-manager caches only the derived kinematics unique to its own topic (set once per pair
+// in setPairKinematics()/setPairMc()/setPairMcTruth()); the common pair-level scalars stay here
+// and are passed into fill()/fillMc()/fillMcTruth() of each sub-manager.
 template <auto& prefix,
           modes::Particle particleType1,
           modes::Particle particleType2>
@@ -616,61 +402,6 @@ class PairHistManager
 
     mUsePdgMass = ConfPairBinning.usePdgMass.value;
 
-    // flags for histograms
-    mPlot1d = ConfPairBinning.plot1D.value;
-    mPlot2d = ConfPairBinning.plot2D.value;
-    mPlotKstarVsKtVsCent = ConfPairBinning.plotKstarVsKtVsCent.value;
-    mPlotKstarVsMtVsMult = ConfPairBinning.plotKstarVsMtVsMult.value;
-    mPlotKstarVsMtVsMultVsCent = ConfPairBinning.plotKstarVsMtVsMultVsCent.value;
-
-    mPlotKstarVsMtVsPt1VsPt2 = ConfPairBinning.plotKstarVsMtVsPt1VsPt2.value;
-    mPlotKstarVsMtVsPt1VsPt2VsMult = ConfPairBinning.plotKstarVsMtVsPt1VsPt2VsMult.value;
-    mPlotKstarVsMtVsPt1VsPt2VsMultVsCent = ConfPairBinning.plotKstarVsMtVsPt1VsPt2VsMultVsCent.value;
-
-    mPlotKstarVsMtVsMass1VsMass2 = ConfPairBinning.plotKstarVsMtVsMass1VsMass2.value;
-    mPlotKstarVsMtVsMass1VsMass2VsMult = ConfPairBinning.plotKstarVsMtVsMass1VsMass2VsMult.value;
-    mPlotKstarVsMtVsMass1VsMass2VsMultVsCent = ConfPairBinning.plotKstarVsMtVsMass1VsMass2VsMultVsCent.value;
-
-    mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2 = ConfPairBinning.plotKstarVsMtVsMass1VsMass2VsPt1VsPt2.value;
-    mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult = ConfPairBinning.plotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult.value;
-    mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent = ConfPairBinning.plotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent.value;
-
-    mPlotKstarVsMtVsMinvVsPt1VsPt2 = ConfPairBinning.plotKstarVsMtVsMinv1VsPt1VsPt2.value;
-    mPlotKstarVsMtVsMinvVsPt1VsPt2VsMult = ConfPairBinning.plotKstarVsMtVsMinv1VsPt1VsPt2VsMult.value;
-    mPlotKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent = ConfPairBinning.plotKstarVsMtVsMinv1VsPt1VsPt2VsMultVsCent.value;
-
-    mPlotKstarVsMinvVsKtVsMult = ConfPairBinning.plotKstarVsMinvVsKtVsMult.value;
-    mPlotKstarVsMtVsMinvVsKtVsMult = ConfPairBinning.plotKstarVsMtVsMinvVsKtVsMult.value;
-    mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult = ConfPairBinning.plotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult.value;
-    mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent = ConfPairBinning.plotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent.value;
-
-    mPlotDalitz = ConfPairBinning.plotDalitz.value;
-    mPlotDeltaEtaDeltaPhi = ConfPairBinning.plotDeltaEtaDeltaPhi.value;
-    mPlotAlpha = ConfPairBinning.plotAlpha.value;
-    mPlotKstarVsAlphaVsMtVsMult = ConfPairBinning.plotKstarVsAlphaVsMtVsMult.value;
-    mPlotKstarVsAlphaVsMtVsPt1VsPt2VsMult = ConfPairBinning.plotKstarVsAlphaVsMtVsPt1VsPt2VsMult.value;
-    mPlotBetaLab = ConfPairBinning.plotBetaLab.value;
-    mPlotKstarVsBetaLabVsMtVsMult = ConfPairBinning.plotKstarVsBetaLabVsMtVsMult.value;
-    mPlotKstarVsBetaLabVsMtVsPt1VsPt2VsMult = ConfPairBinning.plotKstarVsBetaLabVsMtVsPt1VsPt2VsMult.value;
-    mPlotBertschPratt = ConfPairBinning.plotBertschPratt.value;
-    mPlotEventShape = ConfPairBinning.plotEventShape.value;
-    mPlotEventShapeEpRotated = ConfPairBinning.plotEventShapeEpRotated.value;
-
-    mPlotSH = ConfPairBinning.plotSH.value;
-    mShUseCent = ConfPairBinning.shUseCent.value;
-    mShLMax = ConfPairBinning.shLMax.value;
-    mShFrame = ConfPairBinning.shFrame.value;
-    mShPlot1D = ConfPairBinning.shPlot1D.value;
-    if (mPlotSH) {
-      mShKstarSpec = {ConfPairBinning.shKstar, "k* (GeV/#it{c})"};
-      mYlm.initializeYlms();
-      // copy bin edges, stripping the leading VARIABLE_WIDTH (0) marker
-      mShCentEdges.assign(ConfPairBinning.shCentBins.value.begin() + 1, ConfPairBinning.shCentBins.value.end());
-      mShKtEdges.assign(ConfPairBinning.shKtBins.value.begin() + 1, ConfPairBinning.shKtBins.value.end());
-      mShCentSpec = {ConfPairBinning.shCentBins, mShUseCent ? "centrality (%)" : "multiplicity"};
-      mShKtSpec = {ConfPairBinning.shKtBins, "k_{T} (GeV/#it{c})"};
-    }
-
     // transverse mass type
     mMtType = static_cast<modes::TransverseMassType>(ConfPairBinning.transverseMassType.value);
 
@@ -683,22 +414,41 @@ class PairHistManager
     mMtMax = ConfPairCuts.mtMax.value;
     mMassInvMin = ConfPairCuts.massInvMin.value;
     mMassInvMax = ConfPairCuts.massInvMax.value;
+    mPairPtMin = ConfPairCuts.pairPtMin.value;
+    mPairPtMax = ConfPairCuts.pairPtMax.value;
+    mPairEtaMin = ConfPairCuts.pairEtaMin.value;
+    mPairEtaMax = ConfPairCuts.pairEtaMax.value;
+    mPairPhiMin = ConfPairCuts.pairPhiMin.value;
+    mPairPhiMax = ConfPairCuts.pairPhiMax.value;
+    mPairRapidityMin = ConfPairCuts.pairRapidityMin.value;
+    mPairRapidityMax = ConfPairCuts.pairRapidityMax.value;
 
     mPairCorrelationQa = ConfMixing.enablePairCorrelationQa.value;
     mEventMixingQa = ConfMixing.enableEventMixingQa.value;
 
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
-      initAnalysis(Specs);
+      mKstarHistManager.init(registry, ConfPairBinning, ConfPairBinning.kstarActivation);
+      mAngularHistManager.init(registry, ConfPairBinning, ConfPairBinning.angularActivation);
+      mThreeDHistManager.init(registry, ConfPairBinning, ConfPairBinning.threeDActivation);
+      mShHistManager.init(registry, ConfPairBinning, ConfPairBinning.shActivation);
+      mResonanceHistManager.init(registry, ConfPairBinning, ConfPairBinning.resonanceActivation);
+      mHelicityHistManager.init(registry, ConfPairBinning, ConfPairBinning.helicityActivation);
+      mUseHeavierHelicityDaughter = ConfPairBinning.helicityActivation.useHeavierDaughter.value;
     }
 
     // reco-vs-truth correlation: requires BOTH a reco pair and matched mc info
     if constexpr (isFlagSet(mode, modes::Mode::kReco) && isFlagSet(mode, modes::Mode::kMc)) {
-      initMc(Specs);
+      mKstarHistManager.initMc(ConfPairBinning);
+      mThreeDHistManager.initMc(ConfPairBinning);
+      mResonanceHistManager.initMc(ConfPairBinning);
     }
 
     // pure mc-truth pair: requires mc info WITHOUT a reco pair
     if constexpr (isFlagSet(mode, modes::Mode::kMc) && !isFlagSet(mode, modes::Mode::kReco)) {
-      initMcTruth(Specs);
+      mKstarHistManager.initMcTruth(ConfPairBinning);
+      mAngularHistManager.initMcTruth(ConfPairBinning);
+      mThreeDHistManager.initMcTruth(ConfPairBinning);
+      mResonanceHistManager.initMcTruth(ConfPairBinning);
     }
 
     if constexpr (isFlagSet(mode, modes::Mode::kSe)) {
@@ -732,44 +482,26 @@ class PairHistManager
     mAbsCharge2 = std::abs(chargeAbsParticle2);
   }
 
-  // T3 (trackTable) and T4 (col, same-event) are indistinguishable in shape from T3/T4 (col1,
-  // col2, mixed-event) in the no-table overload below -- distinguish by what each actually
-  // offers: a table is indexable (offset()/rawIteratorAt()), a collision is not.
-  template <typename T1, typename T2, typename T3, typename T4>
-    requires requires(T3 t) { t.offset(); }
-  void setPair(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& col)
+  // tableExtra: empty for pairs that have no track table to give (e.g. Track-Kink,
+  // Track-Cascade, Track-TwoPhotonResonance), or std::tie(trackTable) for pairs that do (e.g.
+  // Track-V0, Track-Cascade, Track-TwoTrackResonance) -- see setPairKinematics() above. Naming
+  // same-event/mixed-event explicitly (rather than overloading on collision count) means there
+  // is never a same-arity collision to disambiguate between the two.
+  template <typename T1, typename T2, typename T3, typename TTableExtra = std::tuple<>>
+  void setPairSameEvent(T1 const& particle1, T2 const& particle2, T3 const& col, TTableExtra const& tableExtra = {})
   {
-    setPairKinematics(particle1, particle2, trackTable, col);
+    std::apply([&](auto const&... table) { setPairKinematics(particle1, particle2, table..., col); }, tableExtra);
     mMult = col.mult();
     mCent = col.cent();
   }
 
-  // no-table overload, for pairs that have no track table to give (e.g. Track-Kink,
-  // Track-Cascade, Track-TwoPhotonResonance -- see setPairKinematics() above)
-  template <typename T1, typename T2, typename T3>
-  void setPair(T1 const& particle1, T2 const& particle2, T3 const& col)
+  // see setPairSameEvent() above for tableExtra
+  template <typename T1, typename T2, typename T3, typename T4, typename TTableExtra = std::tuple<>>
+  void setPairMixedEvent(T1 const& particle1, T2 const& particle2, T3 const& col1, T4 const& col2, TTableExtra const& tableExtra = {})
   {
-    setPairKinematics(particle1, particle2, col);
-    mMult = col.mult();
-    mCent = col.cent();
-  }
-
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  void setPair(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& col1, T5 const& col2)
-  {
-    setPairKinematics(particle1, particle2, trackTable, col1);
+    std::apply([&](auto const&... table) { setPairKinematics(particle1, particle2, table..., col1); }, tableExtra);
     mMult = 0.5f * (col1.mult() + col2.mult()); // if mixing with multiplicity, should be in the same mixing bin
     mCent = 0.5f * (col1.cent() + col2.cent()); // if mixing with centrality, should be in the same mixing bin
-  }
-
-  // no-table overload (mixed event), see above
-  template <typename T1, typename T2, typename T3, typename T4>
-    requires(!requires(T3 t) { t.offset(); })
-  void setPair(T1 const& particle1, T2 const& particle2, T3 const& col1, T4 const& col2)
-  {
-    setPairKinematics(particle1, particle2, col1);
-    mMult = 0.5f * (col1.mult() + col2.mult());
-    mCent = 0.5f * (col1.cent() + col2.cent());
   }
 
   template <typename T1, typename T2, typename T3>
@@ -793,37 +525,18 @@ class PairHistManager
     mTrueMinv = femtomath::getMinv(mTrueParticle1, mTrueParticle2);
     mTrueKstar = femtomath::getKstar(mTrueParticle1, mTrueParticle2);
 
-    if (mPlotBertschPratt) {
-      std::tie(mTrueQout, mTrueQside, mTrueQlong) =
-        femtomath::computeBertschPrattLCMS(mTrueParticle1, mTrueParticle2);
+    if (mThreeDHistManager.plotBertschPratt()) {
+      std::tie(mTrueQout, mTrueQside, mTrueQlong) = femtomath::computeBertschPrattLCMS(mTrueParticle1, mTrueParticle2);
     }
   }
 
-  // Unlike setPair() above, T3 can't be the discriminator here: T3 is trackTable (a table) in
-  // this overload but mcParticles (also a table) in the no-table mixed-event overload below, so
-  // both would satisfy "T3 has offset()". T4 is where the two shapes actually differ: mcParticles
-  // (a table, has offset()) here vs. col1 (a single collision row, no offset()) there.
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-    requires requires(T4 t) { t.offset(); }
-  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& mcParticles, T5 const& col, T6 const& /*mcCols*/)
+  // tableExtra: forwarded to setPairSameEvent() -- see there for details. Naming same-event/
+  // mixed-event explicitly (rather than overloading on collision count) means there is never a
+  // same-arity collision to disambiguate between the two.
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename TTableExtra = std::tuple<>>
+  void setPairMcSameEvent(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col, T5 const& /*mcCols*/, TTableExtra const& tableExtra = {})
   {
-    setPair(particle1, particle2, trackTable, col);
-    setPairMc(particle1, particle2, mcParticles);
-    if (!col.has_fMcCol()) {
-      mHasMcCol = false;
-      return;
-    }
-    mHasMcCol = true;
-    auto mcCol = col.template fMcCol_as<T6>();
-    mTrueMult = mcCol.mult();
-    mTrueCent = mcCol.cent();
-  }
-
-  // no-table overload, see setPairKinematics() above
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col, T5 const& /*mcCols*/)
-  {
-    setPair(particle1, particle2, col);
+    setPairSameEvent(particle1, particle2, col, tableExtra);
     setPairMc(particle1, particle2, mcParticles);
     if (!col.has_fMcCol()) {
       mHasMcCol = false;
@@ -835,29 +548,11 @@ class PairHistManager
     mTrueCent = mcCol.cent();
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
-  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& mcParticles, T5 const& col1, T6 const& col2, T7 const& /*mcCols*/)
+  // tableExtra: forwarded to setPairMixedEvent() -- see setPairSameEvent() above for details
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename TTableExtra = std::tuple<>>
+  void setPairMcMixedEvent(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col1, T5 const& col2, T6 const& /*mcCols*/, TTableExtra const& tableExtra = {})
   {
-    setPair(particle1, particle2, trackTable, col1, col2);
-    setPairMc(particle1, particle2, mcParticles);
-    if (!col1.has_fMcCol() || !col2.has_fMcCol()) {
-      mHasMcCol = false;
-      return;
-    }
-    mHasMcCol = true;
-    auto mcCol1 = col1.template fMcCol_as<T7>();
-    auto mcCol2 = col2.template fMcCol_as<T7>();
-    mTrueMult = 0.5f * (mcCol1.mult() + mcCol2.mult());
-    mTrueCent = 0.5f * (mcCol1.cent() + mcCol2.cent());
-  }
-
-  // no-table overload (mixed event); discriminate on T4 (col1: a row, no offset()), not T3
-  // (mcParticles: a table, has offset() in both this and the with-table overload above)
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-    requires(!requires(T4 t) { t.offset(); })
-  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col1, T5 const& col2, T6 const& /*mcCols*/)
-  {
-    setPair(particle1, particle2, col1, col2);
+    setPairMixedEvent(particle1, particle2, col1, col2, tableExtra);
     setPairMc(particle1, particle2, mcParticles);
     if (!col1.has_fMcCol() || !col2.has_fMcCol()) {
       mHasMcCol = false;
@@ -894,13 +589,22 @@ class PairHistManager
     mMassInv = mTrueMinv;
     mKstar = mTrueKstar;
 
-    if (mPlotBertschPratt) {
+    if (mThreeDHistManager.plotBertschPratt()) {
       std::tie(mTrueQout, mTrueQside, mTrueQlong) = femtomath::computeBertschPrattLCMS(mTrueParticle1, mTrueParticle2);
     }
-    if (mPlotDeltaEtaDeltaPhi) {
-      mTrueDeltaEta = particle1.eta() - particle2.eta();
-      mTrueDeltaPhi = RecoDecay::constrainAngle(particle1.phi() - particle2.phi(), -o2::constants::math::PIHalf);
+    if (mAngularHistManager.plotDeltaEtaDeltaPhi()) {
+      mTrueDeltaEta = mTrueParticle1.Eta() - mTrueParticle2.Eta();
+      mTrueDeltaPhi = RecoDecay::constrainAngle(mTrueParticle1.Phi() - mTrueParticle2.Phi(), -o2::constants::math::PIHalf);
     }
+    // always computed, unconditionally -- cheap (a 4-vector sum plus Pt/Eta/Phi/Rapidity
+    // getters), and gating it behind whether anything currently needs it is exactly the kind of
+    // coupling that let checkPairCutsMcTruth() silently compare against a stale default (see its
+    // own comment)
+    ROOT::Math::PtEtaPhiMVector truePairVector = mTrueParticle1 + mTrueParticle2;
+    mTruePairPt = truePairVector.Pt();
+    mTruePairEta = truePairVector.Eta();
+    mTruePairPhi = RecoDecay::constrainAngle(truePairVector.Phi());
+    mTruePairRapidity = truePairVector.Rapidity();
   }
 
   // same-event: single (truth) collision for true mult/cent
@@ -932,7 +636,12 @@ class PairHistManager
            (!(mMtMin > 0.f) || mTrueMt > mMtMin) &&
            (!(mMtMax > 0.f) || mTrueMt < mMtMax) &&
            (!(mMassInvMin > 0.f) || mTrueMinv > mMassInvMin) &&
-           (!(mMassInvMax > 0.f) || mTrueMinv < mMassInvMax);
+           (!(mMassInvMax > 0.f) || mTrueMinv < mMassInvMax) &&
+           (!(mPairPtMin > 0.f) || mTruePairPt > mPairPtMin) &&
+           (!(mPairPtMax > 0.f) || mTruePairPt < mPairPtMax) &&
+           mTruePairEta > mPairEtaMin && mTruePairEta < mPairEtaMax &&
+           mTruePairPhi > mPairPhiMin && mTruePairPhi < mPairPhiMax &&
+           mTruePairRapidity > mPairRapidityMin && mTruePairRapidity < mPairRapidityMax;
   }
 
   bool checkPairCuts() const
@@ -944,7 +653,12 @@ class PairHistManager
            (!(mMtMin > 0.f) || mMt > mMtMin) &&
            (!(mMtMax > 0.f) || mMt < mMtMax) &&
            (!(mMassInvMin > 0.f) || mMassInv > mMassInvMin) &&
-           (!(mMassInvMax > 0.f) || mMassInv < mMassInvMax)
+           (!(mMassInvMax > 0.f) || mMassInv < mMassInvMax) &&
+           (!(mPairPtMin > 0.f) || mPairPt > mPairPtMin) &&
+           (!(mPairPtMax > 0.f) || mPairPt < mPairPtMax) &&
+           mPairEta > mPairEtaMin && mPairEta < mPairEtaMax &&
+           mPairPhi > mPairPhiMin && mPairPhi < mPairPhiMax &&
+           mPairRapidity > mPairRapidityMin && mPairRapidity < mPairRapidityMax
 
       ;
   }
@@ -972,6 +686,14 @@ class PairHistManager
   /// minimum kstar among pairs accepted since the last resetTrackedParticlesPerEvent() call, or -1
   /// if no pair was accepted this event -- used by the dN/deta trigger (see dndetaBuilder.h)
   [[nodiscard]] float getMinimumAcceptedKstar() const { return mMinimumAcceptedKstar; }
+
+  /// whether the task needs to set up CCDB and load efficiency histograms for the
+  /// Delta-eta-Delta-phi weight at all -- check once at init() before bothering
+  [[nodiscard]] bool angularUseWeight() const { return mAngularHistManager.useWeight(); }
+  /// called by the task once (e.g. in its own init()), after loading the per-species efficiency
+  /// histograms from CCDB -- only meaningful if angularUseWeight() is true. The per-pair lookup
+  /// itself happens automatically in setPairKinematicsCommon(), no further calls needed.
+  void setAngularEfficiencyHistograms(std::shared_ptr<TH1> effHist1, std::shared_ptr<TH1> effHist2) { mAngularHistManager.setEfficiencyHistograms(std::move(effHist1), std::move(effHist2)); }
 
   template <typename T1, typename T2>
   void trackParticlesPerEvent(T1 const& particle1, T2 const& particle2)
@@ -1043,306 +765,6 @@ class PairHistManager
   }
 
  private:
-  void initAnalysis(std::map<PairHist, std::vector<o2::framework::AxisSpec>> const& Specs)
-  {
-    std::string analysisDir = std::string(prefix) + std::string(AnalysisDir);
-    if (mPlot1d) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstar, HistTable), getHistDesc(kKstar, HistTable), getHistType(kKstar, HistTable), {Specs.at(kKstar)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKt, HistTable), getHistDesc(kKt, HistTable), getHistType(kKt, HistTable), {Specs.at(kKt)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kMt, HistTable), getHistDesc(kMt, HistTable), getHistType(kMt, HistTable), {Specs.at(kMt)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kMinv, HistTable), getHistDesc(kMinv, HistTable), getHistType(kMinv, HistTable), {Specs.at(kMinv)});
-    }
-    if (mPlot2d) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt1VsPt2, HistTable), getHistDesc(kPt1VsPt2, HistTable), getHistType(kPt1VsPt2, HistTable), {Specs.at(kPt1VsPt2)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt1VsKstar, HistTable), getHistDesc(kPt1VsKstar, HistTable), getHistType(kPt1VsKstar, HistTable), {Specs.at(kPt1VsKstar)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt2VsKstar, HistTable), getHistDesc(kPt2VsKstar, HistTable), getHistType(kPt2VsKstar, HistTable), {Specs.at(kPt2VsKstar)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt1VsKt, HistTable), getHistDesc(kPt1VsKt, HistTable), getHistType(kPt1VsKt, HistTable), {Specs.at(kPt1VsKt)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt2VsKt, HistTable), getHistDesc(kPt2VsKt, HistTable), getHistType(kPt2VsKt, HistTable), {Specs.at(kPt2VsKt)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt1VsMt, HistTable), getHistDesc(kPt1VsMt, HistTable), getHistType(kPt1VsMt, HistTable), {Specs.at(kPt1VsMt)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt2VsMt, HistTable), getHistDesc(kPt2VsMt, HistTable), getHistType(kPt2VsMt, HistTable), {Specs.at(kPt2VsMt)});
-
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsKt, HistTable), getHistDesc(kKstarVsKt, HistTable), getHistType(kKstarVsKt, HistTable), {Specs.at(kKstarVsKt)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMt, HistTable), getHistDesc(kKstarVsMt, HistTable), getHistType(kKstarVsMt, HistTable), {Specs.at(kKstarVsMt)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMult, HistTable), getHistDesc(kKstarVsMult, HistTable), getHistType(kKstarVsMult, HistTable), {Specs.at(kKstarVsMult)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsCent, HistTable), getHistDesc(kKstarVsCent, HistTable), getHistType(kKstarVsCent, HistTable), {Specs.at(kKstarVsCent)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMass1, HistTable), getHistDesc(kKstarVsMass1, HistTable), getHistType(kKstarVsMass1, HistTable), {Specs.at(kKstarVsMass1)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMass2, HistTable), getHistDesc(kKstarVsMass2, HistTable), getHistType(kKstarVsMass2, HistTable), {Specs.at(kKstarVsMass2)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kMass1VsMass2, HistTable), getHistDesc(kMass1VsMass2, HistTable), getHistType(kMass1VsMass2, HistTable), {Specs.at(kMass1VsMass2)});
-
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMinv, HistTable), getHistDesc(kKstarVsMinv, HistTable), getHistType(kKstarVsMinv, HistTable), {Specs.at(kKstarVsMinv)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt1VsMinv, HistTable), getHistDesc(kPt1VsMinv, HistTable), getHistType(kPt1VsMinv, HistTable), {Specs.at(kPt1VsMinv)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kPt2VsMinv, HistTable), getHistDesc(kPt2VsMinv, HistTable), getHistType(kPt2VsMinv, HistTable), {Specs.at(kPt2VsMinv)});
-    }
-
-    // higher dimensional histograms
-    if (mPlotKstarVsKtVsCent) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsKtVsCent, HistTable), getHistDesc(kKstarVsKtVsCent, HistTable), getHistType(kKstarVsKtVsCent, HistTable), {Specs.at(kKstarVsKtVsCent)});
-    }
-    if (mPlotKstarVsMtVsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMult, HistTable), getHistDesc(kKstarVsMtVsMult, HistTable), getHistType(kKstarVsMtVsMult, HistTable), {Specs.at(kKstarVsMtVsMult)});
-    }
-    if (mPlotKstarVsMtVsMultVsCent) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMultVsCent, HistTable), getHistDesc(kKstarVsMtVsMultVsCent, HistTable), getHistType(kKstarVsMtVsMultVsCent, HistTable), {Specs.at(kKstarVsMtVsMultVsCent)});
-    }
-    // add pt
-    if (mPlotKstarVsMtVsPt1VsPt2) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsPt1VsPt2, HistTable), getHistDesc(kKstarVsMtVsPt1VsPt2, HistTable), getHistType(kKstarVsMtVsPt1VsPt2, HistTable), {Specs.at(kKstarVsMtVsPt1VsPt2)});
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsPt1VsPt2VsMult, HistTable), getHistDesc(kKstarVsMtVsPt1VsPt2VsMult, HistTable), getHistType(kKstarVsMtVsPt1VsPt2VsMult, HistTable), {Specs.at(kKstarVsMtVsPt1VsPt2VsMult)});
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable), getHistDesc(kKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable), getHistType(kKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable), {Specs.at(kKstarVsMtVsPt1VsPt2VsMultVsCent)});
-    }
-    // add mass
-    if (mPlotKstarVsMtVsMass1VsMass2) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMass1VsMass2, HistTable), getHistDesc(kKstarVsMtVsMass1VsMass2, HistTable), getHistType(kKstarVsMtVsMass1VsMass2, HistTable), {Specs.at(kKstarVsMtVsMass1VsMass2)});
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMass1VsMass2VsMult, HistTable), getHistDesc(kKstarVsMtVsMass1VsMass2VsMult, HistTable), getHistType(kKstarVsMtVsMass1VsMass2VsMult, HistTable), {Specs.at(kKstarVsMtVsMass1VsMass2VsMult)});
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsMultVsCent) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMass1VsMass2VsMultVsCent, HistTable), getHistDesc(kKstarVsMtVsMass1VsMass2VsMultVsCent, HistTable), getHistType(kKstarVsMtVsMass1VsMass2VsMultVsCent, HistTable), {Specs.at(kKstarVsMtVsMass1VsMass2VsMultVsCent)});
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMass1VsMass2VsPt1VsPt2, HistTable), getHistDesc(kKstarVsMtVsMass1VsMass2VsPt1VsPt2, HistTable), getHistType(kKstarVsMtVsMass1VsMass2VsPt1VsPt2, HistTable), {Specs.at(kKstarVsMtVsMass1VsMass2VsPt1VsPt2)});
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult, HistTable), getHistDesc(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult, HistTable), getHistType(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult, HistTable), {Specs.at(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult)});
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent, HistTable), getHistDesc(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent, HistTable), getHistType(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent, HistTable), {Specs.at(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent)});
-    }
-
-    if (mPlotKstarVsMtVsMinvVsPt1VsPt2) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMinvVsPt1VsPt2, HistTable), getHistDesc(kKstarVsMtVsMinvVsPt1VsPt2, HistTable), getHistType(kKstarVsMtVsMinvVsPt1VsPt2, HistTable), {Specs.at(kKstarVsMtVsMinvVsPt1VsPt2)});
-    }
-    if (mPlotKstarVsMtVsMinvVsPt1VsPt2VsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMinvVsPt1VsPt2VsMult, HistTable), getHistDesc(kKstarVsMtVsMinvVsPt1VsPt2VsMult, HistTable), getHistType(kKstarVsMtVsMinvVsPt1VsPt2VsMult, HistTable), {Specs.at(kKstarVsMtVsMinvVsPt1VsPt2VsMult)});
-    }
-    if (mPlotKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent, HistTable), getHistDesc(kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent, HistTable), getHistType(kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent, HistTable), {Specs.at(kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent)});
-    }
-
-    if (mPlotKstarVsMinvVsKtVsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMinvVsKtVsMult, HistTable), getHistDesc(kKstarVsMinvVsKtVsMult, HistTable), getHistType(kKstarVsMinvVsKtVsMult, HistTable), {Specs.at(kKstarVsMinvVsKtVsMult)});
-    }
-    if (mPlotKstarVsMtVsMinvVsKtVsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMinvVsKtVsMult, HistTable), getHistDesc(kKstarVsMtVsMinvVsKtVsMult, HistTable), getHistType(kKstarVsMtVsMinvVsKtVsMult, HistTable), {Specs.at(kKstarVsMtVsMinvVsKtVsMult)});
-    }
-    if (mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult, HistTable), getHistDesc(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult, HistTable), getHistType(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult, HistTable), {Specs.at(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult)});
-    }
-    if (mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent, HistTable), getHistDesc(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent, HistTable), getHistType(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent, HistTable), {Specs.at(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent)});
-    }
-
-    if (mPlotDalitz) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kDalitz, HistTable), getHistDesc(kDalitz, HistTable), getHistType(kDalitz, HistTable), {Specs.at(kDalitz)});
-    }
-    if (mPlotDeltaEtaDeltaPhi) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kDeltaEtaDeltaPhi, HistTable), getHistDesc(kDeltaEtaDeltaPhi, HistTable), getHistType(kDeltaEtaDeltaPhi, HistTable), {Specs.at(kDeltaEtaDeltaPhi)});
-    }
-    if (mPlotAlpha) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kAlpha, HistTable), getHistDesc(kAlpha, HistTable), getHistType(kAlpha, HistTable), {Specs.at(kAlpha)});
-      if (mPlot2d) {
-        mHistogramRegistry->add(analysisDir + getHistNameV2(kAlphaVsKstar, HistTable), getHistDesc(kAlphaVsKstar, HistTable), getHistType(kAlphaVsKstar, HistTable), {Specs.at(kAlphaVsKstar)});
-        mHistogramRegistry->add(analysisDir + getHistNameV2(kAlphaVsKt, HistTable), getHistDesc(kAlphaVsKt, HistTable), getHistType(kAlphaVsKt, HistTable), {Specs.at(kAlphaVsKt)});
-        mHistogramRegistry->add(analysisDir + getHistNameV2(kAlphaVsMt, HistTable), getHistDesc(kAlphaVsMt, HistTable), getHistType(kAlphaVsMt, HistTable), {Specs.at(kAlphaVsMt)});
-      }
-    }
-    if (mPlotKstarVsAlphaVsMtVsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsAlphaVsMtVsMult, HistTable), getHistDesc(kKstarVsAlphaVsMtVsMult, HistTable), getHistType(kKstarVsAlphaVsMtVsMult, HistTable), {Specs.at(kKstarVsAlphaVsMtVsMult)});
-    }
-    if (mPlotKstarVsAlphaVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsAlphaVsMtVsPt1VsPt2VsMult, HistTable), getHistDesc(kKstarVsAlphaVsMtVsPt1VsPt2VsMult, HistTable), getHistType(kKstarVsAlphaVsMtVsPt1VsPt2VsMult, HistTable), {Specs.at(kKstarVsAlphaVsMtVsPt1VsPt2VsMult)});
-    }
-    if (mPlotBetaLab) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kBetaLab, HistTable), getHistDesc(kBetaLab, HistTable), getHistType(kBetaLab, HistTable), {Specs.at(kBetaLab)});
-      if (mPlot2d) {
-        mHistogramRegistry->add(analysisDir + getHistNameV2(kBetaLabVsKstar, HistTable), getHistDesc(kBetaLabVsKstar, HistTable), getHistType(kBetaLabVsKstar, HistTable), {Specs.at(kBetaLabVsKstar)});
-        mHistogramRegistry->add(analysisDir + getHistNameV2(kBetaLabVsKt, HistTable), getHistDesc(kBetaLabVsKt, HistTable), getHistType(kBetaLabVsKt, HistTable), {Specs.at(kBetaLabVsKt)});
-        mHistogramRegistry->add(analysisDir + getHistNameV2(kBetaLabVsMt, HistTable), getHistDesc(kBetaLabVsMt, HistTable), getHistType(kBetaLabVsMt, HistTable), {Specs.at(kBetaLabVsMt)});
-      }
-    }
-    if (mPlotKstarVsBetaLabVsMtVsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsBetaLabVsMtVsMult, HistTable), getHistDesc(kKstarVsBetaLabVsMtVsMult, HistTable), getHistType(kKstarVsBetaLabVsMtVsMult, HistTable), {Specs.at(kKstarVsBetaLabVsMtVsMult)});
-    }
-    if (mPlotKstarVsBetaLabVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kKstarVsBetaLabVsMtVsPt1VsPt2VsMult, HistTable), getHistDesc(kKstarVsBetaLabVsMtVsPt1VsPt2VsMult, HistTable), getHistType(kKstarVsBetaLabVsMtVsPt1VsPt2VsMult, HistTable), {Specs.at(kKstarVsBetaLabVsMtVsPt1VsPt2VsMult)});
-    }
-    if (mPlotBertschPratt) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kQout, HistTable), getHistDesc(kQout, HistTable), getHistType(kQout, HistTable), {Specs.at(kQout)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kQside, HistTable), getHistDesc(kQside, HistTable), getHistType(kQside, HistTable), {Specs.at(kQside)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kQlong, HistTable), getHistDesc(kQlong, HistTable), getHistType(kQlong, HistTable), {Specs.at(kQlong)});
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kQoutVsQsideVsQlong, HistTable), getHistDesc(kQoutVsQsideVsQlong, HistTable), getHistType(kQoutVsQsideVsQlong, HistTable), {Specs.at(kQoutVsQsideVsQlong)});
-    }
-
-    if (mPlotEventShape) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector, HistTable), getHistDesc(kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector, HistTable), getHistType(kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector, HistTable), {Specs.at(kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector)});
-    }
-
-    if (mPlotEventShapeEpRotated) {
-      mHistogramRegistry->add(analysisDir + getHistNameV2(kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle, HistTable), getHistDesc(kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle, HistTable), getHistType(kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle, HistTable), {Specs.at(kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle)});
-    }
-
-    if (mPlotSH) {
-      const int nJM = (mShLMax + 1) * (mShLMax + 1);
-      const int nCent = static_cast<int>(mShCentEdges.size()) - 1; // n edges -> n - 1 bins
-      const int nKt = static_cast<int>(mShKtEdges.size()) - 1;
-      mShYlmBuffer.assign(nJM, {});
-
-      mShReal.resize(nJM);
-      mShImag.resize(nJM);
-      mShCov.resize(nCent);
-      mSh1D.resize(nCent);
-      mShBinCount.resize(nCent);
-
-      const std::string dir = std::string(prefix) + std::string(AnalysisDir) + "SH/";
-      int ihist = 0;
-      for (int l = 0; l <= mShLMax; ++l) {
-        for (int m = -l; m <= l; ++m) {
-          std::string lm = std::to_string(l);
-          lm += (m < 0) ? std::to_string(l - m) : std::to_string(m);
-          std::string nameRe = dir;
-          nameRe += "ReYlm";
-          nameRe += lm;
-          std::string nameIm = dir;
-          nameIm += "ImYlm";
-          nameIm += lm;
-          // shared "Y_{l}^{m}" suffix for both titles
-          std::string ylmLabel = "Y_{";
-          ylmLabel += std::to_string(l);
-          ylmLabel += "}^{";
-          ylmLabel += std::to_string(m);
-          ylmLabel += "}";
-          std::string titleRe = "Re ";
-          titleRe += ylmLabel;
-          titleRe += "; k* (GeV/#it{c}); mult/cent; k_{T} (GeV/#it{c})";
-          std::string titleIm = "Im ";
-          titleIm += ylmLabel;
-          titleIm += "; k* (GeV/#it{c}); mult/cent; k_{T} (GeV/#it{c})";
-          mShReal[ihist] = mHistogramRegistry->add<TH3>(nameRe.c_str(), titleRe.c_str(), o2::framework::kTH3D, {mShKstarSpec, mShCentSpec, mShKtSpec});
-          mShImag[ihist] = mHistogramRegistry->add<TH3>(nameIm.c_str(), titleIm.c_str(), o2::framework::kTH3D, {mShKstarSpec, mShCentSpec, mShKtSpec});
-          mShReal[ihist]->Sumw2();
-          mShImag[ihist]->Sumw2();
-          ++ihist;
-        }
-      }
-
-      const int nAxisLM = 2 * nJM;
-      const o2::framework::AxisSpec covLmAxis{nAxisLM, -0.5, static_cast<double>(nAxisLM) - 0.5, "l,m #times (re,im)"};
-
-      for (int iCent = 0; iCent < nCent; ++iCent) {
-        mShCov[iCent].resize(nKt);
-        mSh1D[iCent].resize(nKt);
-        mShBinCount[iCent].resize(nKt);
-        // name suffix: mult_{low}_{high}
-        std::string centSuffix = "_mult_";
-        centSuffix += std::to_string(static_cast<int>(mShCentEdges[iCent]));
-        centSuffix += "_";
-        centSuffix += std::to_string(static_cast<int>(mShCentEdges[iCent + 1]));
-        for (int iKt = 0; iKt < nKt; ++iKt) {
-          // name suffix: _mult_{low}_{high}_kT_{low*100}_{high*100}
-          std::string cellSuffix = centSuffix;
-          cellSuffix += "_kT_";
-          cellSuffix += std::to_string(static_cast<int>(mShKtEdges[iKt] * 100.0));
-          cellSuffix += "_";
-          cellSuffix += std::to_string(static_cast<int>(mShKtEdges[iKt + 1] * 100.0));
-
-          // SH covariance TH3D
-          std::string nameCov = dir;
-          nameCov += "Cov";
-          nameCov += cellSuffix;
-          mShCov[iCent][iKt] = mHistogramRegistry->add<TH3>(nameCov.c_str(), "SH covariance; k* (GeV/#it{c}); l,m; l,m", o2::framework::kTH3D, {mShKstarSpec, covLmAxis, covLmAxis});
-          mShCov[iCent][iKt]->Sumw2();
-
-          if (mShPlot1D) {
-            std::string nameBinCount = dir;
-            nameBinCount += "BinCount";
-            nameBinCount += cellSuffix;
-            mShBinCount[iCent][iKt] = mHistogramRegistry->add<TH1>(nameBinCount.c_str(), "SH bin occupancy; k* (GeV/#it{c}); Entries", o2::framework::kTH1D, {mShKstarSpec});
-
-            std::string name1D = dir;
-            name1D += "h1D";
-            name1D += cellSuffix;
-            mSh1D[iCent][iKt] = mHistogramRegistry->add<TH1>(name1D.c_str(), "1D distribution; k* (GeV/#it{c}); Entries", o2::framework::kTH1D, {mShKstarSpec});
-            mSh1D[iCent][iKt]->Sumw2();
-          }
-        }
-      }
-    }
-  }
-
-  // reco-vs-truth correlation histograms (kReco and kMc both set)
-  void initMc(std::map<PairHist, std::vector<o2::framework::AxisSpec>> const& Specs)
-  {
-    std::string mcDir = std::string(prefix) + std::string(McDir);
-    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsKstar, HistTable), getHistDesc(kTrueKstarVsKstar, HistTable), getHistType(kTrueKstarVsKstar, HistTable), {Specs.at(kTrueKstarVsKstar)});
-    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKtVsKt, HistTable), getHistDesc(kTrueKtVsKt, HistTable), getHistType(kTrueKtVsKt, HistTable), {Specs.at(kTrueKtVsKt)});
-    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueMtVsMt, HistTable), getHistDesc(kTrueMtVsMt, HistTable), getHistType(kTrueMtVsMt, HistTable), {Specs.at(kTrueMtVsMt)});
-    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueMinvVsMinv, HistTable), getHistDesc(kTrueMinvVsMinv, HistTable), getHistType(kTrueMinvVsMinv, HistTable), {Specs.at(kTrueMinvVsMinv)});
-    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueMultVsMult, HistTable), getHistDesc(kTrueMultVsMult, HistTable), getHistType(kTrueMultVsMult, HistTable), {Specs.at(kTrueMultVsMult)});
-    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueCentVsCent, HistTable), getHistDesc(kTrueCentVsCent, HistTable), getHistType(kTrueCentVsCent, HistTable), {Specs.at(kTrueCentVsCent)});
-
-    if (mPlotBertschPratt) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueQoutVsQout, HistTable), getHistDesc(kTrueQoutVsQout, HistTable), getHistType(kTrueQoutVsQout, HistTable), {Specs.at(kTrueQoutVsQout)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueQsideVsQside, HistTable), getHistDesc(kTrueQsideVsQside, HistTable), getHistType(kTrueQsideVsQside, HistTable), {Specs.at(kTrueQsideVsQside)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueQlongVsQlong, HistTable), getHistDesc(kTrueQlongVsQlong, HistTable), getHistType(kTrueQlongVsQlong, HistTable), {Specs.at(kTrueQlongVsQlong)});
-    }
-  }
-
-  // pure mc-truth pair (no reco counterpart, kMc without kReco) — reuses the
-  // same mPlot1d/mPlot2d/mPlotDeltaEtaDeltaPhi/mPlotBertschPratt flags as the
-  // reco analysis path, since these are histogram-content flags, not mode flags
-  void initMcTruth(std::map<PairHist, std::vector<o2::framework::AxisSpec>> const& Specs)
-  {
-    std::string mcDir = std::string(prefix) + std::string(McDir);
-    if (mPlot1d) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstar, HistTable), getHistDesc(kTrueKstar, HistTable), getHistType(kTrueKstar, HistTable), {Specs.at(kTrueKstar)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKt, HistTable), getHistDesc(kTrueKt, HistTable), getHistType(kTrueKt, HistTable), {Specs.at(kTrueKt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueMt, HistTable), getHistDesc(kTrueMt, HistTable), getHistType(kTrueMt, HistTable), {Specs.at(kTrueMt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueMinv1D, HistTable), getHistDesc(kTrueMinv1D, HistTable), getHistType(kTrueMinv1D, HistTable), {Specs.at(kTrueMinv1D)});
-    }
-    if (mPlot2d) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTruePt1VsPt2, HistTable), getHistDesc(kTruePt1VsPt2, HistTable), getHistType(kTruePt1VsPt2, HistTable), {Specs.at(kTruePt1VsPt2)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTruePt1VsKstar, HistTable), getHistDesc(kTruePt1VsKstar, HistTable), getHistType(kTruePt1VsKstar, HistTable), {Specs.at(kTruePt1VsKstar)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTruePt2VsKstar, HistTable), getHistDesc(kTruePt2VsKstar, HistTable), getHistType(kTruePt2VsKstar, HistTable), {Specs.at(kTruePt2VsKstar)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTruePt1VsKt, HistTable), getHistDesc(kTruePt1VsKt, HistTable), getHistType(kTruePt1VsKt, HistTable), {Specs.at(kTruePt1VsKt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTruePt2VsKt, HistTable), getHistDesc(kTruePt2VsKt, HistTable), getHistType(kTruePt2VsKt, HistTable), {Specs.at(kTruePt2VsKt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTruePt1VsMt, HistTable), getHistDesc(kTruePt1VsMt, HistTable), getHistType(kTruePt1VsMt, HistTable), {Specs.at(kTruePt1VsMt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTruePt2VsMt, HistTable), getHistDesc(kTruePt2VsMt, HistTable), getHistType(kTruePt2VsMt, HistTable), {Specs.at(kTruePt2VsMt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsKt, HistTable), getHistDesc(kTrueKstarVsKt, HistTable), getHistType(kTrueKstarVsKt, HistTable), {Specs.at(kTrueKstarVsKt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsMt, HistTable), getHistDesc(kTrueKstarVsMt, HistTable), getHistType(kTrueKstarVsMt, HistTable), {Specs.at(kTrueKstarVsMt)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsMult, HistTable), getHistDesc(kTrueKstarVsMult, HistTable), getHistType(kTrueKstarVsMult, HistTable), {Specs.at(kTrueKstarVsMult)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsCent, HistTable), getHistDesc(kTrueKstarVsCent, HistTable), getHistType(kTrueKstarVsCent, HistTable), {Specs.at(kTrueKstarVsCent)});
-    }
-    if (mPlotDeltaEtaDeltaPhi) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueDeltaEtaDeltaPhi, HistTable), getHistDesc(kTrueDeltaEtaDeltaPhi, HistTable), getHistType(kTrueDeltaEtaDeltaPhi, HistTable), {Specs.at(kTrueDeltaEtaDeltaPhi)});
-    }
-    if (mPlotBertschPratt) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueQout, HistTable), getHistDesc(kTrueQout, HistTable), getHistType(kTrueQout, HistTable), {Specs.at(kTrueQout)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueQside, HistTable), getHistDesc(kTrueQside, HistTable), getHistType(kTrueQside, HistTable), {Specs.at(kTrueQside)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueQlong, HistTable), getHistDesc(kTrueQlong, HistTable), getHistType(kTrueQlong, HistTable), {Specs.at(kTrueQlong)});
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueQoutQsideQlong, HistTable), getHistDesc(kTrueQoutQsideQlong, HistTable), getHistType(kTrueQoutQsideQlong, HistTable), {Specs.at(kTrueQoutQsideQlong)});
-    }
-    if (mPlotKstarVsMtVsMult) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsMtVsMult, HistTable), getHistDesc(kTrueKstarVsMtVsMult, HistTable), getHistType(kTrueKstarVsMtVsMult, HistTable), {Specs.at(kTrueKstarVsMtVsMult)});
-    }
-    if (mPlotKstarVsMtVsMultVsCent) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsMtVsMultVsCent, HistTable), getHistDesc(kTrueKstarVsMtVsMultVsCent, HistTable), getHistType(kTrueKstarVsMtVsMultVsCent, HistTable), {Specs.at(kTrueKstarVsMtVsMultVsCent)});
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsMtVsPt1VsPt2, HistTable), getHistDesc(kTrueKstarVsMtVsPt1VsPt2, HistTable), getHistType(kTrueKstarVsMtVsPt1VsPt2, HistTable), {Specs.at(kTrueKstarVsMtVsPt1VsPt2)});
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsMtVsPt1VsPt2VsMult, HistTable), getHistDesc(kTrueKstarVsMtVsPt1VsPt2VsMult, HistTable), getHistType(kTrueKstarVsMtVsPt1VsPt2VsMult, HistTable), {Specs.at(kTrueKstarVsMtVsPt1VsPt2VsMult)});
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->add(mcDir + getHistNameV2(kTrueKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable), getHistDesc(kTrueKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable), getHistType(kTrueKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable), {Specs.at(kTrueKstarVsMtVsPt1VsPt2VsMultVsCent)});
-    }
-  }
-
   void initSeMixingQa(std::map<PairHist, std::vector<o2::framework::AxisSpec>> const& Specs)
   {
     std::string dir = std::string(prefix) + std::string(MixingQaDir);
@@ -1374,7 +796,7 @@ class PairHistManager
   {
     setPairKinematicsCommon(particle1, particle2, col);
 
-    if (mPlotDalitz) {
+    if (mResonanceHistManager.plotDalitz()) {
       if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
                     requires(T2 p) { p.posDauId(); p.negDauId(); }) {
         auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
@@ -1384,6 +806,32 @@ class PairHistManager
         mMassTot2 = (mParticle1 + posDau4v + negDau4v).M2();
         mMass12 = (mParticle1 + posDau4v).M2();
         mMass13 = (mParticle1 + negDau4v).M2();
+      }
+    }
+
+    if (mHelicityHistManager.needsCosTheta()) {
+      if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
+                    requires(T2 p) { p.posDauId(); p.negDauId(); }) {
+        auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
+        auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
+        // use whichever daughter is heavier (e.g. the (anti)proton in a Lambda/AntiLambda decay)
+        // -- generic by mass rather than hardcoded by charge, so Lambda and AntiLambda (where the
+        // physically relevant daughter is on opposite charges) are handled symmetrically, and the
+        // same code covers other two-body V0-like decays. ConfHelicityActivation.useHeavierDaughter
+        // (default true) opts out of this and always uses the positive daughter instead.
+        bool posIsHeavier = !mUseHeavierHelicityDaughter || mPdgMassPosDau2 >= mPdgMassNegDau2;
+        ROOT::Math::PtEtaPhiMVector daughterOfInterest = posIsHeavier
+                                                           ? ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2)
+                                                           : ROOT::Math::PtEtaPhiMVector(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
+        // mParticle2 is the mother's own already-reconstructed 4-vector (set just above) -- reuse
+        // it directly for both the boost and the lab-frame projection, rather than re-deriving the
+        // mother momentum from the daughter sum (see femtomath::boostDaughterToRestFrame())
+        auto daughterRestFrame = femtomath::boostDaughterToRestFrame(daughterOfInterest, mParticle2);
+        double pRestFrame = daughterRestFrame.P();
+        double pMother = mParticle2.P();
+        if (pRestFrame > 0. && pMother > 0.) {
+          mCosTheta = (daughterRestFrame.Px() * mParticle2.Px() + daughterRestFrame.Py() * mParticle2.Py() + daughterRestFrame.Pz() * mParticle2.Pz()) / (pRestFrame * pMother);
+        }
       }
     }
   }
@@ -1441,18 +889,50 @@ class PairHistManager
     // set kstar
     mKstar = femtomath::getKstar(mParticle1, mParticle2);
 
-    if (mPlotBertschPratt) {
-      std::tie(mQout, mQside, mQlong) = femtomath::computeBertschPrattLCMS(mParticle1, mParticle2);
+    // derived kinematics specific to each histogram group -- computed here (not in the
+    // submanagers themselves) so every submanager is a pure histogram-bookkeeping class with
+    // no physics math of its own; each plot*()/needs*() getter below is read from the
+    // submanager's own activation flags, so the math is only done when actually needed.
+    if (mKstarHistManager.needsAlpha()) {
+      mAlpha = femtomath::getAlpha(mParticle1, mParticle2);
+    }
+    if (mKstarHistManager.needsBetaLab()) {
+      mBetaLab = femtomath::getBetaLab(mParticle1, mParticle2);
     }
 
-    if (mPlotEventShape || mPlotEventShapeEpRotated) {
-      if (!mPlotBertschPratt) {
+    if (mAngularHistManager.plotDeltaEtaDeltaPhi()) {
+      mDeltaEta = mParticle1.Eta() - mParticle2.Eta();
+      mDeltaPhi = RecoDecay::constrainAngle(mParticle1.Phi() - mParticle2.Phi(), -o2::constants::math::PIHalf);
+    }
+    if (mAngularHistManager.useWeight()) {
+      // raw particle1/particle2 (not mParticle1/mParticle2), matching the pt/eta binning
+      // convention of the efficiency histograms set via setAngularEfficiencyHistograms()
+      mAngularHistManager.setWeight(particle1, particle2);
+    }
+
+    // always computed, unconditionally -- cheap, and gating it behind whether anything
+    // currently needs it is exactly the kind of coupling that let checkPairCuts() silently
+    // compare against a stale default (see its own comment). The pair's own invariant mass is
+    // already known exactly (it's what we reconstruct it to be, from the two daughters' own
+    // 4-vectors) -- no PDG mass assumption needed for the mother's rapidity, unlike e.g. a
+    // daughter's reco-vs-PDG mass choice
+    ROOT::Math::PtEtaPhiMVector pairVector = mParticle1 + mParticle2;
+    mPairPt = pairVector.Pt();
+    mPairEta = pairVector.Eta();
+    mPairPhi = RecoDecay::constrainAngle(pairVector.Phi());
+    mPairRapidity = pairVector.Rapidity();
+
+    if (mThreeDHistManager.plotBertschPratt()) {
+      std::tie(mQout, mQside, mQlong) = femtomath::computeBertschPrattLCMS(mParticle1, mParticle2);
+    }
+    if (mThreeDHistManager.plotEventShape() || mThreeDHistManager.plotEventShapeEpRotated()) {
+      if (!mThreeDHistManager.plotBertschPratt()) {
         std::tie(mQout, mQside, mQlong) = femtomath::computeBertschPrattLCMS(mParticle1, mParticle2);
       }
       if constexpr (utils::HasEventShape<T4>) {
         mPairPhiFromEventPlaneAngle = femtomath::getPairPhiFromEventPlaneAngle(mParticle1, mParticle2, col);
         mQvector = col.qvec();
-        if (mPlotEventShapeEpRotated) {
+        if (mThreeDHistManager.plotEventShapeEpRotated()) {
           std::tie(mQxEp, mQyEp) = femtomath::rotateToEventPlane(mQout, mQside, mPairPhiFromEventPlaneAngle);
         }
       } else {
@@ -1460,209 +940,27 @@ class PairHistManager
       }
     }
 
-    if (mPlotSH) {
-      std::tie(mShKv, mShOut, mShSide, mShLong) = femtomath::computeShKinematics(mParticle1, mParticle2, mShFrame);
-    }
-
-    if (mPlotDeltaEtaDeltaPhi) {
-      mDeltaEta = particle1.eta() - particle2.eta();
-      mDeltaPhi = RecoDecay::constrainAngle(particle1.phi() - particle2.phi(), -o2::constants::math::PIHalf);
-    }
-
-    if (mPlotAlpha || mPlotKstarVsAlphaVsMtVsMult || mPlotKstarVsAlphaVsMtVsPt1VsPt2VsMult) {
-      mAlpha = femtomath::getAlpha(mParticle1, mParticle2);
-    }
-    if (mPlotBetaLab || mPlotKstarVsBetaLabVsMtVsMult || mPlotKstarVsBetaLabVsMtVsPt1VsPt2VsMult) {
-      mBetaLab = femtomath::getBetaLab(mParticle1, mParticle2);
+    if (mShHistManager.plotSH()) {
+      std::tie(mShKv, mShOut, mShSide, mShLong) = femtomath::computeShKinematics(mParticle1, mParticle2, mShHistManager.shFrame());
     }
   }
 
   void fillAnalysis()
   {
-    if (mPlot1d) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstar, HistTable)), mKstar);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kMt, HistTable)), mMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKt, HistTable)), mKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kMinv, HistTable)), mMassInv);
-    }
-    if (mPlot2d) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt1VsPt2, HistTable)), mParticle1.Pt(), mParticle2.Pt());
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt1VsKstar, HistTable)), mParticle1.Pt(), mKstar);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt1VsMt, HistTable)), mParticle1.Pt(), mMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt1VsKt, HistTable)), mParticle1.Pt(), mKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt2VsKstar, HistTable)), mParticle2.Pt(), mKstar);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt2VsMt, HistTable)), mParticle2.Pt(), mMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt2VsKt, HistTable)), mParticle2.Pt(), mKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsKt, HistTable)), mKstar, mKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMt, HistTable)), mKstar, mMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMult, HistTable)), mKstar, mMult);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsCent, HistTable)), mKstar, mCent);
-
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMass1, HistTable)), mKstar, mRecoMass1);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMass2, HistTable)), mKstar, mRecoMass2);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kMass1VsMass2, HistTable)), mRecoMass1, mRecoMass2);
-
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMinv, HistTable)), mKstar, mMassInv);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt1VsMinv, HistTable)), mParticle1.Pt(), mMassInv);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kPt2VsMinv, HistTable)), mParticle2.Pt(), mMassInv);
-    }
-
-    // n-D histograms are only filled if enabled
-    // if "mass" getter does not exist for particle, it will be just set to 0
-    // the user has to make sure that in this case the bin number of this dimension is set to 1
-    if (mPlotKstarVsKtVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsKtVsCent, HistTable)), mKstar, mKt, mCent);
-    }
-    if (mPlotKstarVsMtVsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMult, HistTable)), mKstar, mMt, mMult);
-    }
-    if (mPlotKstarVsMtVsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMultVsCent, HistTable)), mKstar, mMt, mMult, mCent);
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsPt1VsPt2, HistTable)), mKstar, mMt, mParticle1.Pt(), mParticle2.Pt());
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsPt1VsPt2VsMult, HistTable)), mKstar, mMt, mParticle1.Pt(), mParticle2.Pt(), mMult);
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable)), mKstar, mMt, mParticle1.Pt(), mParticle2.Pt(), mMult, mCent);
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMass1VsMass2, HistTable)), mKstar, mMt, mRecoMass1, mRecoMass2);
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMass1VsMass2VsMult, HistTable)), mKstar, mMt, mRecoMass1, mRecoMass2, mMult);
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMass1VsMass2VsMultVsCent, HistTable)), mKstar, mMt, mRecoMass1, mRecoMass2, mMult, mCent);
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMass1VsMass2VsPt1VsPt2, HistTable)), mKstar, mMt, mRecoMass1, mRecoMass2, mParticle1.Pt(), mParticle2.Pt());
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult, HistTable)), mKstar, mMt, mRecoMass1, mRecoMass2, mParticle1.Pt(), mParticle2.Pt(), mMult);
-    }
-    if (mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent, HistTable)), mKstar, mMt, mRecoMass1, mRecoMass2, mParticle1.Pt(), mParticle2.Pt(), mMult, mCent);
-    }
-    if (mPlotKstarVsMtVsMinvVsPt1VsPt2) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMinvVsPt1VsPt2, HistTable)), mKstar, mMt, mMassInv, mParticle1.Pt(), mParticle2.Pt());
-    }
-    if (mPlotKstarVsMtVsMinvVsPt1VsPt2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMinvVsPt1VsPt2VsMult, HistTable)), mKstar, mMt, mMassInv, mParticle1.Pt(), mParticle2.Pt(), mMult);
-    }
-    if (mPlotKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent, HistTable)), mKstar, mMt, mMassInv, mParticle1.Pt(), mParticle2.Pt(), mMult, mCent);
-    }
-    if (mPlotKstarVsMinvVsKtVsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMinvVsKtVsMult, HistTable)), mKstar, mMassInv, mKt, mMult);
-    }
-    if (mPlotKstarVsMtVsMinvVsKtVsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMinvVsKtVsMult, HistTable)), mKstar, mMt, mMassInv, mKt, mMult);
-    }
-    if (mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult, HistTable)), mKstar, mMt, mMassInv, mKt, mParticle1.Pt(), mParticle2.Pt(), mMult);
-    }
-    if (mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent, HistTable)), mKstar, mMt, mMassInv, mKt, mParticle1.Pt(), mParticle2.Pt(), mMult, mCent);
-    }
-    if (mPlotDalitz) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kDalitz, HistTable)), mKstar, mMassTot2, mMass12, mMass13);
-    }
-    if (mPlotDeltaEtaDeltaPhi) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kDeltaEtaDeltaPhi, HistTable)), mDeltaPhi, mDeltaEta);
-    }
-    if (mPlotAlpha) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kAlpha, HistTable)), mAlpha);
-      if (mPlot2d) {
-        mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kAlphaVsKstar, HistTable)), mAlpha, mKstar);
-        mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kAlphaVsKt, HistTable)), mAlpha, mKt);
-        mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kAlphaVsMt, HistTable)), mAlpha, mMt);
-      }
-    }
-    if (mPlotKstarVsAlphaVsMtVsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsAlphaVsMtVsMult, HistTable)), mKstar, mAlpha, mMt, mMult);
-    }
-    if (mPlotKstarVsAlphaVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsAlphaVsMtVsPt1VsPt2VsMult, HistTable)), mKstar, mAlpha, mMt, mParticle1.Pt(), mParticle2.Pt(), mMult);
-    }
-    if (mPlotBetaLab) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kBetaLab, HistTable)), mBetaLab);
-      if (mPlot2d) {
-        mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kBetaLabVsKstar, HistTable)), mBetaLab, mKstar);
-        mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kBetaLabVsKt, HistTable)), mBetaLab, mKt);
-        mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kBetaLabVsMt, HistTable)), mBetaLab, mMt);
-      }
-    }
-    if (mPlotKstarVsBetaLabVsMtVsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsBetaLabVsMtVsMult, HistTable)), mKstar, mBetaLab, mMt, mMult);
-    }
-    if (mPlotKstarVsBetaLabVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kKstarVsBetaLabVsMtVsPt1VsPt2VsMult, HistTable)), mKstar, mBetaLab, mMt, mParticle1.Pt(), mParticle2.Pt(), mMult);
-    }
-    if (mPlotBertschPratt) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kQout, HistTable)), mQout);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kQside, HistTable)), mQside);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kQlong, HistTable)), mQlong);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kQoutVsQsideVsQlong, HistTable)), mQout, mQside, mQlong);
-    }
-    if (mPlotEventShape) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kQoutVsQsideVsQlongVsMtVsCentVsEventPlaneAngleVsQvector, HistTable)), mQout, mQside, mQlong, mMt, mCent, mPairPhiFromEventPlaneAngle, mQvector);
-    }
-    if (mPlotEventShapeEpRotated) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(AnalysisDir) + HIST(getHistName(kQxVsQyVsQzVsMtVsCentVsEventPlaneAngle, HistTable)), mQxEp, mQyEp, mQlong, mMt, mCent, mPairPhiFromEventPlaneAngle);
-    }
-    if (mPlotSH) {
-      const float shCentValue = mShUseCent ? mCent : mMult;
-      const int iCent = femtomath::findShBin(shCentValue, mShCentEdges);
-      const int iKt = femtomath::findShBin(mKt, mShKtEdges);
-      if (iCent >= 0 && iKt >= 0) {
-        mYlm.doYlmUpToL(mShLMax, mShOut, mShSide, mShLong, mShYlmBuffer.data());
-        for (std::size_t i = 0; i < mShYlmBuffer.size(); ++i) {
-          mShReal[i]->Fill(mShKv, shCentValue, mKt, std::real(mShYlmBuffer[i]));
-          mShImag[i]->Fill(mShKv, shCentValue, mKt, -std::imag(mShYlmBuffer[i]));
-        }
-        // covariance: outer product of the (re, -im) Ylm vector packed on 2*nJM axes
-        // (each Ylm contributes two consecutive axis bins: even = real, odd = -imag)
-        static constexpr int ComponentsPerLM = 2;
-        const int nAxisLM = ComponentsPerLM * static_cast<int>(mShYlmBuffer.size());
-        for (int iz = 0; iz < nAxisLM; ++iz) {
-          const double vz = (iz % ComponentsPerLM == 0) ? std::real(mShYlmBuffer[iz / ComponentsPerLM]) : -std::imag(mShYlmBuffer[iz / ComponentsPerLM]);
-          for (int ip = 0; ip < nAxisLM; ++ip) {
-            const double vp = (ip % ComponentsPerLM == 0) ? std::real(mShYlmBuffer[ip / ComponentsPerLM]) : -std::imag(mShYlmBuffer[ip / ComponentsPerLM]);
-            mShCov[iCent][iKt]->Fill(mShKv, static_cast<double>(iz), static_cast<double>(ip), vz * vp);
-          }
-        }
-
-        if (mShPlot1D) {
-          mShBinCount[iCent][iKt]->Fill(mShKv, 1.0);
-          // FemtoUniverse h1D = f3d[0]: qinv (=2k*) for identical-LCMS, else k*.
-          const float sh1DValue = (mShFrame == femtomath::ShFrameLcmsIdentical) ? (2.0f * mKstar) : mKstar;
-          mSh1D[iCent][iKt]->Fill(sh1DValue);
-        }
-      }
-    }
+    mKstarHistManager.fill(mKstar, mKt, mMt, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mRecoMass1, mRecoMass2, mAlpha, mBetaLab);
+    mAngularHistManager.fill(mDeltaPhi, mDeltaEta);
+    mThreeDHistManager.fill(mMt, mCent, mQout, mQside, mQlong, mQxEp, mQyEp, mQvector, mPairPhiFromEventPlaneAngle);
+    mShHistManager.fill(mKstar, mKt, mMult, mCent, mShKv, mShOut, mShSide, mShLong);
+    mResonanceHistManager.fill(mKstar, mMt, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mMassInv, mMass12, mMass13, mMassTot2, mPairPt, mPairEta, mPairPhi);
+    mHelicityHistManager.fill(mCosTheta, mKstar, mKt, mMt, mMassInv, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mRecoMass1, mRecoMass2);
   }
 
   // reco-vs-truth correlation fill (kReco and kMc both set)
   void fillMc()
   {
-    if (mHasMcPair) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsKstar, HistTable)), mTrueKstar, mKstar);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKtVsKt, HistTable)), mTrueKt, mKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueMtVsMt, HistTable)), mTrueMt, mMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueMinvVsMinv, HistTable)), mTrueMinv, mMassInv);
-    }
-    if (mHasMcCol) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueMultVsMult, HistTable)), mTrueMult, mMult);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueCentVsCent, HistTable)), mTrueCent, mCent);
-    }
-    if (mHasMcPair && mPlotBertschPratt) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueQoutVsQout, HistTable)), mTrueQout, mQout);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueQsideVsQside, HistTable)), mTrueQside, mQside);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueQlongVsQlong, HistTable)), mTrueQlong, mQlong);
-    }
+    mKstarHistManager.fillMc(mHasMcPair, mHasMcCol, mTrueKstar, mKstar, mTrueKt, mKt, mTrueMt, mMt, mTrueMult, mMult, mTrueCent, mCent);
+    mThreeDHistManager.fillMc(mHasMcPair, mTrueQout, mQout, mTrueQside, mQside, mTrueQlong, mQlong);
+    mResonanceHistManager.fillMc(mHasMcPair, mTrueMinv, mMassInv);
   }
 
   // pure mc-truth pair fill (kMc without kReco) — uses the same mTrue* members
@@ -1670,49 +968,10 @@ class PairHistManager
   // there is no missing-link case here (the particles ARE the truth particles)
   void fillMcTruth()
   {
-    if (mPlot1d) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstar, HistTable)), mTrueKstar);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKt, HistTable)), mTrueKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueMt, HistTable)), mTrueMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueMinv1D, HistTable)), mTrueMinv);
-    }
-    if (mPlot2d) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePt1VsPt2, HistTable)), mTrueParticle1.Pt(), mTrueParticle2.Pt());
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePt1VsKstar, HistTable)), mTrueParticle1.Pt(), mTrueKstar);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePt2VsKstar, HistTable)), mTrueParticle2.Pt(), mTrueKstar);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePt1VsKt, HistTable)), mTrueParticle1.Pt(), mTrueKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePt2VsKt, HistTable)), mTrueParticle2.Pt(), mTrueKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePt1VsMt, HistTable)), mTrueParticle1.Pt(), mTrueMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePt2VsMt, HistTable)), mTrueParticle2.Pt(), mTrueMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsKt, HistTable)), mTrueKstar, mTrueKt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsMt, HistTable)), mTrueKstar, mTrueMt);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsMult, HistTable)), mTrueKstar, mTrueMult);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsCent, HistTable)), mTrueKstar, mTrueCent);
-    }
-    if (mPlotDeltaEtaDeltaPhi) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueDeltaEtaDeltaPhi, HistTable)), mTrueDeltaPhi, mTrueDeltaEta);
-    }
-    if (mPlotBertschPratt) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueQout, HistTable)), mTrueQout);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueQside, HistTable)), mTrueQside);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueQlong, HistTable)), mTrueQlong);
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueQoutQsideQlong, HistTable)), mTrueQout, mTrueQside, mTrueQlong);
-    }
-    if (mPlotKstarVsMtVsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsMtVsMult, HistTable)), mTrueKstar, mTrueMt, mTrueMult);
-    }
-    if (mPlotKstarVsMtVsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsMtVsMultVsCent, HistTable)), mTrueKstar, mTrueMt, mTrueMult, mTrueCent);
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsMtVsPt1VsPt2, HistTable)), mTrueKstar, mTrueMt, mTrueParticle1.Pt(), mTrueParticle2.Pt());
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMult) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsMtVsPt1VsPt2VsMult, HistTable)), mTrueKstar, mTrueMt, mTrueParticle1.Pt(), mTrueParticle2.Pt(), mTrueMult);
-    }
-    if (mPlotKstarVsMtVsPt1VsPt2VsMultVsCent) {
-      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueKstarVsMtVsPt1VsPt2VsMultVsCent, HistTable)), mTrueKstar, mTrueMt, mTrueParticle1.Pt(), mTrueParticle2.Pt(), mTrueMult, mTrueCent);
-    }
+    mKstarHistManager.fillMcTruth(mTrueKstar, mTrueKt, mTrueMt, mTrueParticle1.Pt(), mTrueParticle2.Pt(), mTrueMult, mTrueCent);
+    mAngularHistManager.fillMcTruth(mTrueDeltaPhi, mTrueDeltaEta);
+    mThreeDHistManager.fillMcTruth(mTrueQout, mTrueQside, mTrueQlong);
+    mResonanceHistManager.fillMcTruth(mTrueMinv);
   }
 
   o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;
@@ -1739,11 +998,45 @@ class PairHistManager
   float mMassInv = 0.f;
   float mMult = 0.f;
   float mCent = 0.f;
+
+  // Dalitz-plot kinematics (track + V0/two-track-resonance/charm-hadron daughter pairs),
+  // computed here (needs daughter-track access and the compile-time particle types), filled by
+  // mResonanceHistManager; gated by mResonanceHistManager.plotDalitz()
   double mMass12 = 0.;
   double mMass13 = 0.;
   double mMassTot2 = 0.;
+
+  // cos(helicity angle); gated by mHelicityHistManager; see setPairKinematics() above
+  double mCosTheta = 0.;
+  bool mUseHeavierHelicityDaughter = true;
+
+  // derived kinematics specific to each histogram group, computed in setPairKinematicsCommon()
+  // and passed into the respective submanager's fill() (see PairKstarHistManager::needsAlpha()/
+  // needsBetaLab())
   float mAlpha = 0.f;
   float mBetaLab = 0.f;
+  // see PairAngularHistManager::plotDeltaEtaDeltaPhi()
+  float mDeltaEta = 0.f;
+  float mDeltaPhi = 0.f;
+  // mother (pair) 4-vector kinematics: needed by PairResonanceHistManager's own mother-
+  // kinematics histogram, and/or by the mother-level pair cuts below (checkPairCuts())
+  float mPairPt = 0.f;
+  float mPairEta = 0.f;
+  float mPairPhi = 0.f;
+  float mPairRapidity = 0.f;
+  // see PairThreeDHistManager::plotBertschPratt()/plotEventShape()/plotEventShapeEpRotated()
+  float mQout = 0.f;
+  float mQside = 0.f;
+  float mQlong = 0.f;
+  float mQxEp = 0.f;
+  float mQyEp = 0.f;
+  float mQvector = 0.f;
+  float mPairPhiFromEventPlaneAngle = 0.f;
+  // see PairShHistManager::plotSH()
+  float mShKv = 0.f;
+  float mShOut = 0.f;
+  float mShSide = 0.f;
+  float mShLong = 0.f;
 
   // mc (used for both reco-vs-truth correlation AND pure mc-truth-only pairs —
   // for the latter, these are simply the primary/only kinematic values, not a
@@ -1756,11 +1049,19 @@ class PairHistManager
   float mTrueMinv = 0.f;
   float mTrueMult = 0.f;
   float mTrueCent = 0.f;
+  // see PairThreeDHistManager::plotBertschPratt()
   float mTrueQout = 0.f;
   float mTrueQside = 0.f;
   float mTrueQlong = 0.f;
+  // see PairAngularHistManager::plotDeltaEtaDeltaPhi()
   float mTrueDeltaEta = 0.f;
   float mTrueDeltaPhi = 0.f;
+  // mother (pair) 4-vector kinematics, pure mc-truth path -- always computed unconditionally,
+  // see setPairMcTruth()
+  float mTruePairPt = 0.f;
+  float mTruePairEta = 0.f;
+  float mTruePairPhi = 0.f;
+  float mTruePairRapidity = 0.f;
 
   // cuts
   bool mHasMcPair = false;
@@ -1773,92 +1074,22 @@ class PairHistManager
   float mMtMax = -1.f;
   float mMassInvMin = -1;
   float mMassInvMax = -1;
+  float mPairPtMin = -1.f;
+  float mPairPtMax = -1.f;
+  float mPairEtaMin = -1e6f;
+  float mPairEtaMax = 1e6f;
+  float mPairPhiMin = 0.f;
+  float mPairPhiMax = 1.f * o2::constants::math::TwoPI;
+  float mPairRapidityMin = -1e6f;
+  float mPairRapidityMax = 1e6f;
 
-  // flags
-  bool mPlot1d = true;
-  bool mPlot2d = true;
-
-  bool mPlotKstarVsKtVsCent = false;
-  bool mPlotKstarVsMtVsMult = false;
-  bool mPlotKstarVsMtVsMultVsCent = false;
-
-  bool mPlotKstarVsMtVsPt1VsPt2 = false;
-  bool mPlotKstarVsMtVsPt1VsPt2VsMult = false;
-  bool mPlotKstarVsMtVsPt1VsPt2VsMultVsCent = false;
-
-  bool mPlotKstarVsMtVsMass1VsMass2 = false;
-  bool mPlotKstarVsMtVsMass1VsMass2VsMult = false;
-  bool mPlotKstarVsMtVsMass1VsMass2VsMultVsCent = false;
-
-  bool mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2 = false;
-  bool mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMult = false;
-  bool mPlotKstarVsMtVsMass1VsMass2VsPt1VsPt2VsMultVsCent = false;
-
-  bool mPlotKstarVsMtVsMinvVsPt1VsPt2 = false;
-  bool mPlotKstarVsMtVsMinvVsPt1VsPt2VsMult = false;
-  bool mPlotKstarVsMtVsMinvVsPt1VsPt2VsMultVsCent = false;
-
-  bool mPlotKstarVsMinvVsKtVsMult = false;
-  bool mPlotKstarVsMtVsMinvVsKtVsMult = false;
-  bool mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMult = false;
-  bool mPlotKstarVsMtVsMinvVsKtVsPt1VsPt2VsMultVsCent = false;
-
-  bool mPlotDalitz = false;
-  bool mPlotDeltaEtaDeltaPhi = false;
-
-  bool mPlotAlpha = false;
-  bool mPlotKstarVsAlphaVsMtVsMult = false;
-  bool mPlotKstarVsAlphaVsMtVsPt1VsPt2VsMult = false;
-  bool mPlotBetaLab = false;
-  bool mPlotKstarVsBetaLabVsMtVsMult = false;
-  bool mPlotKstarVsBetaLabVsMtVsPt1VsPt2VsMult = false;
-
-  bool mPlotBertschPratt = false;
-
-  bool mPlotEventShape = false;
-  bool mPlotEventShapeEpRotated = false;
-
-  float mQout = 0.f;
-  float mQside = 0.f;
-  float mQlong = 0.f;
-  float mQxEp = 0.f;
-  float mQyEp = 0.f;
-
-  float mDeltaEta = 0.f;
-  float mDeltaPhi = 0.f;
-
-  float mQvector = 0.f;
-  float mPairPhiFromEventPlaneAngle = 0.f;
-
-  // Spherical harmonics
-  bool mPlotSH = false;
-  bool mShUseCent = false;
-  int mShLMax = 1;
-  int mShFrame = 0;
-
-  o2::framework::AxisSpec mShKstarSpec{{60, 0.0f, 0.3f}, "k* (GeV/#it{c})"}; // set in init()
-  o2::framework::AxisSpec mShCentSpec{{1, 0.0f, 200.0f}, "mult/cent"};
-  o2::framework::AxisSpec mShKtSpec{{3, 0.1f, 0.4f}, "k_{T} (GeV/#it{c})"};
-
-  // kinematics computed in setPair(): axis value + 3 components feeding Ylm
-  float mShKv = 0.f; // kstar (non-identical) or qinv (identical)
-  float mShOut = 0.f;
-  float mShSide = 0.f;
-  float mShLong = 0.f;
-
-  // SH histograms per [ihist] (ihist = l*(l+1)+m); TH3: k* on X, mult/cent on Y, kT on Z
-  std::vector<std::shared_ptr<TH3>> mShReal;
-  std::vector<std::shared_ptr<TH3>> mShImag;
-  // SH covariance matrix per [iCent][iKt]; TH3d: k* on X, 2*nJM (l,m x re/im)
-  std::vector<std::vector<std::shared_ptr<TH3>>> mShCov;
-  bool mShPlot1D = false;
-  std::vector<std::vector<std::shared_ptr<TH1>>> mSh1D;
-  std::vector<std::vector<std::shared_ptr<TH1>>> mShBinCount;
-  std::vector<std::complex<double>> mShYlmBuffer; // reused, allocated once
-  std::vector<double> mShCentEdges;
-  std::vector<double> mShKtEdges;
-
-  o2::analysis::femto::SpherHarMath mYlm{};
+  // per-topic histogram managers
+  PairKstarHistManager<prefix> mKstarHistManager;
+  PairAngularHistManager<prefix> mAngularHistManager;
+  PairThreeDHistManager<prefix> mThreeDHistManager;
+  PairShHistManager<prefix> mShHistManager;
+  PairResonanceHistManager<prefix> mResonanceHistManager;
+  PairHelicityHistManager<prefix> mHelicityHistManager;
 
   // qa
   bool mPairCorrelationQa = false;
@@ -1867,5 +1098,5 @@ class PairHistManager
   std::unordered_set<int64_t> mParticles1PerEvent;
   std::unordered_set<int64_t> mParticles2PerEvent;
 };
-}; // namespace o2::analysis::femto::pairhistmanager
+} // namespace o2::analysis::femto::pairhistmanager
 #endif // PWGCF_FEMTO_CORE_PAIRHISTMANAGER_H_

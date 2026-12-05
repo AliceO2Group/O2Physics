@@ -3695,6 +3695,16 @@ AnalysisCompositeCut* o2::aod::dqcuts::getCompositeCut(const char* cutName)
     return cut;
   }
 
+  if (nameStr == "pairPtIncoherent1") {
+    cut->addCut(getAnalysisCut("pairPtIncoherent1"));
+    return cut;
+  }
+
+  if (nameStr == "pairPtIncoherent2") {
+    cut->addCut(getAnalysisCut("pairPtIncoherent2"));
+    return cut;
+  }
+
   if (nameStr == "pairD0") {
     cut->addCut(getAnalysisCut("pairD0"));
     return cut;
@@ -7340,6 +7350,16 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
 
   if (nameStr == "pairPtLow5") {
     cut->addCut(VarManager::kPt, 0.8, 1000.0);
+    return cut;
+  }
+
+  if (nameStr == "pairPtIncoherent1") {
+    cut->addCut(VarManager::kPt, 0.0, 0.15, true);
+    return cut;
+  }
+
+  if (nameStr == "pairPtIncoherent2") {
+    cut->addCut(VarManager::kPt, 0.15, 1.0);
     return cut;
   }
 

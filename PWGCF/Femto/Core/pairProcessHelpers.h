@@ -71,13 +71,13 @@ bool processSameEvent(T1 const& SliceParticle,
     // Randomize pair order if enabled, then compute the kinematic (kstar) for this pair
     switch (pairOrder) {
       case kOrder12:
-        std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., Collision); }, pairExtras);
+        PairHistManager.setPairSameEvent(p1, p2, Collision, pairExtras);
         break;
       case kOrder21:
-        std::apply([&](auto const&... extra) { PairHistManager.setPair(p2, p1, extra..., Collision); }, pairExtras);
+        PairHistManager.setPairSameEvent(p2, p1, Collision, pairExtras);
         break;
       default:
-        std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., Collision); }, pairExtras);
+        PairHistManager.setPairSameEvent(p1, p2, Collision, pairExtras);
     }
     // check if pair is clean
     if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
@@ -153,13 +153,13 @@ bool processSameEvent(T1 const& SliceParticle,
     // Randomize pair order if enabled, then compute the kinematic (kstar) for this pair
     switch (pairOrder) {
       case kOrder12:
-        std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
+        PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, Collision, mcCollisions, pairExtras);
         break;
       case kOrder21:
-        std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p2, p1, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
+        PairHistManager.setPairMcSameEvent(p2, p1, mcParticles, Collision, mcCollisions, pairExtras);
         break;
       default:
-        std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
+        PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, Collision, mcCollisions, pairExtras);
     }
     // check if pair is clean
     if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., mcParticles, mcPartonicMothers, PairHistManager); }, cleanerExtras)) {
@@ -226,7 +226,7 @@ bool processSameEvent(T1 const& SliceParticle1,
   bool foundPair = false;
   for (auto const& [p1, p2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(SliceParticle1, SliceParticle2))) {
     // compute the kinematic (kstar) for this pair
-    std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., Collision); }, pairExtras);
+    PairHistManager.setPairSameEvent(p1, p2, Collision, pairExtras);
     // pair cleaning
     if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
       continue;
@@ -308,7 +308,7 @@ bool processSameEvent(T1 const& SliceParticle1,
       continue;
     }
     // compute the kinematic (kstar) for this pair
-    std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, Collision, mcCollisions); }, pairExtras);
+    PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, Collision, mcCollisions, pairExtras);
     // pair cleaning
     if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., mcParticles, mcPartonicMothers, PairHistManager); }, cleanerExtras)) {
       continue;
@@ -590,7 +590,7 @@ void processMixedEvent(T1 const& Collisions,
     for (auto const& [p1, p2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(*sliceParticle1, sliceParticle2))) {
 
       // compute the kinematic (kstar) for this pair
-      std::apply([&](auto const&... extra) { PairHistManager.setPair(p1, p2, extra..., collision1, collision2); }, pairExtras);
+      PairHistManager.setPairMixedEvent(p1, p2, collision1, collision2, pairExtras);
 
       if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
         continue;
@@ -747,7 +747,7 @@ void processMixedEvent(T1 const& Collisions,
       }
 
       // compute the kinematic (kstar) for this pair
-      std::apply([&](auto const&... extra) { PairHistManager.setPairMc(p1, p2, extra..., mcParticles, collision1, collision2, mcCollisions); }, pairExtras);
+      PairHistManager.setPairMcMixedEvent(p1, p2, mcParticles, collision1, collision2, mcCollisions, pairExtras);
 
       if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
         continue;
