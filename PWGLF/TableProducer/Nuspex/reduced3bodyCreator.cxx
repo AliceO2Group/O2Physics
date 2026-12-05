@@ -84,7 +84,7 @@ struct reduced3bodyCreator {
   Produces<aod::Red3BodyInfo> reduced3BodyInfo;
   Produces<aod::StoredRedIUTracks> reducedFullTracksPIDIU;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
@@ -112,8 +112,8 @@ struct reduced3bodyCreator {
 
   Configurable<int> cfgMaterialCorrection{"cfgMaterialCorrection", static_cast<int>(o2::base::Propagator::MatCorrType::USEMatCorrNONE), "Type of material correction for DCAFitter"};
 
-  int mRunNumber;
-  float mBz;
+  int mRunNumber{};
+  float mBz{};
   // TOF response and input parameters
   o2::pid::tof::TOFResoParamsV3 mRespParamsV3;
   o2::aod::pidtofgeneric::TOFCalibConfig mTOFCalibConfig; // TOF Calib configuration

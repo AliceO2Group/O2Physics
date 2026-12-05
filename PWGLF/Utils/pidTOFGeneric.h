@@ -342,7 +342,7 @@ class TofPidNewCollision
   ~TofPidNewCollision() = default;
 
   o2::pid::tof::TOFResoParamsV3 mRespParamsV3;
-  o2::track::PID::ID pidType;
+  o2::track::PID::ID pidType{};
 
   template <o2::track::PID::ID pid>
   using ResponseImplementation = o2::pid::tof::ExpTimes<TTrack, pid>;

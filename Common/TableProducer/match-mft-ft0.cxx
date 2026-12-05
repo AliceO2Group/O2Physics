@@ -224,7 +224,7 @@ struct matchmftft0 {
     std::vector<int> BCids;
   } filler;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int runNumber = -1;
   float Bz = 0;                                         // Magnetic field for MFT

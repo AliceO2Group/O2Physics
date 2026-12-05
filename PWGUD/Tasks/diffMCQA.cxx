@@ -51,8 +51,8 @@ struct DiffMCQA {
   Preslice<aod::Zdcs> perBCzdc = aod::zdc::bcId;
   Preslice<aod::Calos> perBCcalo = aod::calo::bcId;
 
-  float maxdEdxTPC;
-  float maxdEdxTOF;
+  float maxdEdxTPC{};
+  float maxdEdxTOF{};
 
   // get a DGCutparHolder
   DGCutparHolder diffCuts;

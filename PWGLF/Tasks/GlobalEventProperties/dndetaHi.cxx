@@ -267,7 +267,7 @@ struct DndetaHi {
   Preslice<Particles> perMCCol = aod::mcparticle::mcCollisionId;
   Preslice<FiDataTracks> perDataCol = aod::track::collisionId;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> estimatorEta{"estimatorEta", 2.0, "eta range for INEL>0 sample definition"};
   Configurable<bool> useEvSel{"useEvSel", true, "use event selection"};

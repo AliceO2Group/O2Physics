@@ -480,12 +480,12 @@ struct MultiParticleCorrelationsARTask {
   std::vector<double> fAzimuthalAnglesAll;
   std::vector<double> fWeightsAll;
   // histgram for computing the bins of the event variables
-  std::array<TH1F*, AR::kLAST_CorEventDep> fEventDepHists;
+  std::array<TH1F*, AR::kLAST_CorEventDep> fEventDepHists{};
   // global object holding all azimuthal angles and weights in bins of the track variables, used for computing correlators as a function of track variables
   std::array<std::vector<std::vector<double>>, AR::kLAST_CorTrackDep> fAzimuthalAnglesTrackDep;
   std::array<std::vector<std::vector<double>>, AR::kLAST_CorTrackDep> fWeightsTrackDep;
   // histgram for computing the bins of the track variables
-  std::array<TH1F*, AR::kLAST_CorTrackDep> fTrackDepHists;
+  std::array<TH1F*, AR::kLAST_CorTrackDep> fTrackDepHists{};
 
   // mapping symmetric cumulants to correlators
   std::map<int, std::vector<std::vector<int>>> fMapScToCor;
@@ -498,7 +498,7 @@ struct MultiParticleCorrelationsARTask {
   // list holding nested lists for each correlator
   // each list contains the correlators as a function of event and track variables
   OutputObj<TList> fOutput{"fOutput", OutputObjHandlingPolicy::AnalysisObject};
-  TList* fCorrelatorList;
+  TList* fCorrelatorList{};
 
   void init(InitContext&)
   {

@@ -180,8 +180,8 @@ class angleCut
 
  private:
   std::pair<std::string, std::string> fRnames;
-  double fAngleMin;
-  double fAngleMax;
+  double fAngleMin{};
+  double fAngleMax{};
 
   // ClassDefNV(angleCut, 1);
 };
@@ -225,7 +225,7 @@ class reconstructedEvent
  private:
   recResType fRecs;
   std::vector<int> fComb;
-  int fChargeState;
+  int fChargeState{};
 };
 
 using decayTreeResType = std::map<std::string, recResType>;
@@ -402,16 +402,16 @@ class resonance
   }
 
  private:
-  bool fisFinal;
-  int fCounter;
+  bool fisFinal{};
+  int fCounter{};
 
   // resonance name
   std::string fName;
-  int fStatus;
+  int fStatus{};
 
   // nominal pid
-  int fPID;
-  int fPIDfun;
+  int fPID{};
+  int fPIDfun{};
   std::vector<int> fdetectorHits;
 
   // name of parents and daughters
@@ -420,30 +420,30 @@ class resonance
   void updateParents();
 
   // mass, pT, , eta range
-  double fmassMin;
-  double fmassMax;
-  double fptMin;
-  double fptMax;
-  double fetaMin;
-  double fetaMax;
-  int fncltpcMin;
-  int fncltpcMax;
-  double fchi2ncltpcMin;
-  double fchi2ncltpcMax;
-  double fdcaxyMax;
-  double fdcazMax;
+  double fmassMin{};
+  double fmassMax{};
+  double fptMin{};
+  double fptMax{};
+  double fetaMin{};
+  double fetaMax{};
+  int fncltpcMin{};
+  int fncltpcMax{};
+  double fchi2ncltpcMin{};
+  double fchi2ncltpcMax{};
+  double fdcaxyMax{};
+  double fdcazMax{};
 
   // histogram axes
-  int fnmassBins;
-  double fmassHistMax;
-  double fmassHistMin;
-  int fnmomBins;
-  double fmomHistMax;
-  double fmomHistMin;
+  int fnmassBins{};
+  double fmassHistMax{};
+  double fmassHistMin{};
+  int fnmomBins{};
+  double fmomHistMax{};
+  double fmomHistMin{};
 
   // invariant mass
   TLorentzVector fIVM;
-  int fCharge;
+  int fCharge{};
 
   // pidcuts, anglecuts
   pidSelector fpidSelector;
@@ -739,25 +739,25 @@ class decayTree
   //  1: not accepted
   //  2: ULS accepted
   //  3: LS accepted
-  int fStatus;
+  int fStatus{};
   TDatabasePDG* fPDG;
 
   // event requierements
-  int fnTracksMin;
-  int fnTracksMax;
-  double frgtwtofMin;
-  int fdBCMin;
-  int fdBCMax;
+  int fnTracksMin{};
+  int fnTracksMax{};
+  double frgtwtofMin{};
+  int fdBCMin{};
+  int fdBCMax{};
   std::vector<int> fFITvetos;
   std::vector<int> fULSstates;
   std::vector<int> fLSstates;
 
   // vectors of Resonances
   std::vector<resonance*> fResonances;
-  int fChargeState;
+  int fChargeState{};
 
   // number of finals
-  int fnFinals;
+  int fnFinals{};
   std::vector<std::vector<int>> fPermutations;
 
   // histogram registry

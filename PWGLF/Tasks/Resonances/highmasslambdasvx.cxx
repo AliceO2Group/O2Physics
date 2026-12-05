@@ -63,14 +63,14 @@ using namespace o2::framework::expressions;
 using std::array;
 struct highmasslambdasvx {
 
-  int mRunNumber;
-  int multEstimator;
-  float d_bz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  int mRunNumber{};
+  int multEstimator{};
+  float d_bz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   o2::vertexing::DCAFitterN<2> df; // 2-prong vertex fitter
-  o2::base::MatLayerCylSet* lut;
+  o2::base::MatLayerCylSet* lut{};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
   int runNumber{0};
   double bz = 0.;
@@ -518,7 +518,7 @@ struct highmasslambdasvx {
   // ROOT::Math::XYZVector threeVecDauCM, threeVecDauCMXY, eventplaneVec, eventplaneVecNorm, beamvector;
   double massPr = TDatabasePDG::Instance()->GetParticle(kProton)->Mass();   // FIXME: Get from the common header
   double massK0s = TDatabasePDG::Instance()->GetParticle(kK0Short)->Mass(); // FIXME: Get from the common header
-  double v2, v2Rot;
+  double v2{}, v2Rot{};
   void processSameEvent(EventCandidates::iterator const& collision, TrackCandidates const& tracks, AllTrackCandidates const&, ResoV0s const& V0s, aod::BCsWithTimestamps const&)
   {
     if (!collision.sel8()) {

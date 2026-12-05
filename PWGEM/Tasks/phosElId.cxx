@@ -195,14 +195,14 @@ struct PhosElId {
          tpcchi2filter = aod::track::tpcChi2NCl < TPCchi2Max,
          mapfilter = (aod::track::itsClusterMap & static_cast<uint8_t>(1)) > 0;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
   double bz{0.}; // magnetic field
   int runNumber{0};
 
   HistogramRegistry mHistManager{"PhosElIdHistograms"};
-  TF1 *fSigma_dz, *fSigma_dx;
-  std::array<TF1*, 4> fMeandXPosMod, fMeandXNegMod;
+  TF1 *fSigma_dz{}, *fSigma_dx{};
+  std::array<TF1*, 4> fMeandXPosMod{}, fMeandXNegMod{};
 
   void init(InitContext const&)
   {
@@ -1297,13 +1297,13 @@ struct MassSpectra {
 
   Configurable<std::vector<float>> fEpSigmaPars{"fEpSigmaPars", {1.3e-02, 1.9e-02, 1.1e-02, 3.e-02}, "E/p sigma function parameters (from alice 3 mc tests + const)"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
   double bz{0.}; // magnetic field
   int runNumber{0};
 
   HistogramRegistry mHistManager{"MassSpectraHistograms"};
-  TF1* fEpSigmaPhos;
+  TF1* fEpSigmaPhos{};
 
   void init(InitContext const&)
   {
@@ -1560,7 +1560,7 @@ struct TpcElIdMassSpectrum {
     EnergyBinning{"EnergyBinning", 100, "Binning for energy"},
     mMinCluNcell{"minCluNcell", 3, "min cells in cluster"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   double bz{0.};
   int runNumber{0};
 

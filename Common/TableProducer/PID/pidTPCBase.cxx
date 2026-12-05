@@ -93,7 +93,7 @@ struct DeDxCorrection {
   using FullTracksIU = soa::Join<aod::TracksIU, aod::TracksExtra>;
 
   uint64_t minGlobalBC = 0;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   ctpRateFetcher mRateFetcher;
 
   Str_dEdx_correction str_dedx_correction;

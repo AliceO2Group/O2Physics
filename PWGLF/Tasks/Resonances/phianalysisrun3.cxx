@@ -112,14 +112,14 @@ struct phianalysisrun3 {
   }
 
   double massKa = o2::constants::physics::MassKPlus;
-  double rapidity;
-  double genMass, recMass, resolution;
+  double rapidity{};
+  double genMass{}, recMass{}, resolution{};
   double mass{0.};
   double massrotation{0.};
   double pT{0.};
-  array<float, 3> pvec0;
-  array<float, 3> pvec1;
-  array<float, 3> pvec1rotation;
+  array<float, 3> pvec0{};
+  array<float, 3> pvec1{};
+  array<float, 3> pvec1rotation{};
   template <typename T>
   bool selectionTrack(const T& candidate)
   {

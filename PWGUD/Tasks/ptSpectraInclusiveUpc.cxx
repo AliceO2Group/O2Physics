@@ -48,7 +48,7 @@ using namespace o2::framework::expressions;
 
 struct PtSpectraInclusiveUpc {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
@@ -249,7 +249,7 @@ struct PtSpectraInclusiveUpc {
   void processSim(aod::UDMcCollision const&, aod::UDMcParticles const& mcParticles)
   {
 
-    std::array<float, 3> trackMomentum;
+    std::array<float, 3> trackMomentum{};
 
     for (const auto& mcParticle : mcParticles) {
       if (!mcParticle.isPhysicalPrimary())
@@ -297,7 +297,7 @@ struct PtSpectraInclusiveUpc {
     auto nSigmaKa = -999.;
     auto nSigmaPr = -999.;
 
-    std::array<float, 3> trackMomentum;
+    std::array<float, 3> trackMomentum{};
 
     for (const auto& track : tracks) {
       passDCAxyCut = true;

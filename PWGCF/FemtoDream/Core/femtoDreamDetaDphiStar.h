@@ -778,9 +778,9 @@ class FemtoDreamDetaDphiStar
   static constexpr uint32_t kSignPlusMask = 1 << 1;
   static constexpr uint32_t kValue0 = 0;
 
-  float deltaPhiMax;
-  float deltaEtaMax;
-  float magfield;
+  float deltaPhiMax{};
+  float deltaEtaMax{};
+  float magfield{};
   bool plotForEveryRadii = false;
   bool isMixedEventLambda = false;
   float upperQ3LimitForPlotting = 8.;

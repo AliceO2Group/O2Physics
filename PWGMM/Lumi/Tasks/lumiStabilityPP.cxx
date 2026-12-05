@@ -95,12 +95,12 @@ struct LumiStabilityPP {
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternA, bcPatternC, bcPatternB, bcPatternE, bcPatternL, bcPatternLE;
   const int nBCsPerOrbit = o2::constants::lhc::LHCMaxBunches;
 
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
   parameters::GRPLHCIFData* mLHCIFdata = nullptr;
   int runNumber{-1};
   bool isData23{false};
   ctpRateFetcher mRateFetcher;
-  int nBunchesFillingScheme;
+  int nBunchesFillingScheme{};
 
   HistogramRegistry registry{"registry"};
 
@@ -137,8 +137,8 @@ struct LumiStabilityPP {
 
   const AxisSpec timeAxis{2880, 0., 2880., "#bf{t-t_{SOF} (min)}"}, bcIDAxis{nBCsPerOrbit, -0.5, static_cast<float>(nBCsPerOrbit) - 0.5, "#bf{BC ID in orbit}"};
 
-  int64_t bcSOR;
-  int nBCsPerTF;
+  int64_t bcSOR{};
+  int nBCsPerTF{};
   int64_t currentTFid = -1;
 
   void init(InitContext&) {}

@@ -135,7 +135,7 @@ struct strangenessQCPP {
   ConfigurableAxis binInvMassOmega{"binInvMassOmega", {80, 1.63f, 1.71f}, ""};
 
   // PDG data base
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   void init(InitContext const&)
   {

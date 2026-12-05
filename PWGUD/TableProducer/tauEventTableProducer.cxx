@@ -50,7 +50,7 @@ struct TauEventTableProducer {
   Produces<o2::aod::TrueTauTwoTracks> trueTauTwoTracks;
 
   // Global variables
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   SGSelector sgSelector;
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};

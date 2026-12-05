@@ -63,8 +63,8 @@ struct UDQC {
   static constexpr std::string_view hcRelBCs[5] = {"CleanFIT2/BCFV0A", "CleanFIT2/BCFT0A", "CleanFIT2/BCFT0C", "CleanFIT2/BCFDDA", "CleanFIT2/BCFDDC"};
 
   // global variables
-  float maxdEdxTPC;
-  float maxdEdxTOF;
+  float maxdEdxTPC{};
+  float maxdEdxTOF{};
 
   // get a DGCutparHolder
   DGCutparHolder diffCuts;

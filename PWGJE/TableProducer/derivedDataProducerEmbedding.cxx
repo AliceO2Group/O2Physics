@@ -220,10 +220,10 @@ struct JetDerivedDataEmbeddingProducerTask {
   std::vector<int32_t> collisionMapping;
   std::vector<int32_t> collisionTomcdCollisionMapping;
   std::vector<int32_t> mcdcollisionToCollisionMapping;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::base::MatLayerCylSet* lut;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  o2::base::MatLayerCylSet* lut{};
   o2::base::Propagator::MatCorrType noMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   Zorro triggerDecider;
 
   SGCutParHolder upcCuts;

@@ -125,7 +125,7 @@ bool isPairedH3LDaughters(TMCParticle const& mctrack0, TMCParticle const& mctrac
 // check the properties of daughters candidates and true daughters
 struct Hypertriton3bodyQa {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Preslice<MCLabeledTracksIU> perCollisionTracks = aod::track::collisionId;
 
   Configurable<float> dcapiontopv{"dcapiontopv", .05, "DCA Pion To PV"};

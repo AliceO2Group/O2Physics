@@ -4277,7 +4277,7 @@ struct HfTrackIndexSkimCreatorLfCascades {
                 // we propagate the cascade to the pipi vertex
                 trackParCovCascXi.setPID(o2::track::PID::XiMinus);
                 trackParCovCascXi.setAbsCharge(1); // to be sure
-                std::array<float, 2> dcaInfoXi;
+                std::array<float, 2> dcaInfoXi{};
                 o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParCovCascXi, 2.f, matCorr, &dcaInfoXi);
                 std::array<float, 3> pVecXiProp{};
                 getPxPyPz(trackParCovCascXi, pVecXiProp);

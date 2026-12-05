@@ -131,7 +131,7 @@ struct TreeCreatorMuonML {
   } MCHMIDCutGroup;
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::mt19937 engine;
   std::uniform_real_distribution<float> dist01;
 

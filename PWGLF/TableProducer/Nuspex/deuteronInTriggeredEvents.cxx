@@ -269,8 +269,8 @@ struct DeuteronInTriggeredEvents {
   Produces<o2::aod::NucleiTableMCExtension> nucleiTableMCExtension; // For MC analysis
   Produces<o2::aod::GenEventMCSel> genEventMCSel;                   // For MC reco events
   Produces<o2::aod::NucleiTableMC> nucleiTableMC;                   // For MC analysis as data
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdgDB; // For INELgt0 gen MC selection
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdgDB{}; // For INELgt0 gen MC selection
   Zorro zorro;                                 // Definition of Zorro: helpful for skimmed data
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
@@ -826,7 +826,7 @@ struct DeuteronInTriggeredEvents {
       }
 
       bool selectedTPC[5]{false}, goodToAnalyse{false};
-      std::array<float, 5> nSigmaTPC;
+      std::array<float, 5> nSigmaTPC{};
 
       // This part apply a selection on tracks:
       // if the nsigma of the track is less than a certain value, it is accepted
@@ -848,7 +848,7 @@ struct DeuteronInTriggeredEvents {
       mDcaInfoCov.set(999, 999, 999, 999, 999);
       setTrackParCov(track, mTrackParCov);
       mTrackParCov.setPID(track.pidForTracking());
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
       o2::base::Propagator::Instance()->propagateToDCA(collVtx, mTrackParCov, mBz, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfo);
 
       float beta{o2::pid::tof::Beta::GetBeta(track)};

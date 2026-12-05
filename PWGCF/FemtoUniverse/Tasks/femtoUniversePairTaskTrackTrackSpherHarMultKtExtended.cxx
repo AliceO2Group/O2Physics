@@ -83,7 +83,7 @@ enum PairType {
 
 struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   /// Particle selection part
 
@@ -231,7 +231,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
   FemtoUniverseEventHisto eventHisto;
 
   /// The Configurables need to be passed to an std::vector
-  int vPIDPartOne, vPIDPartTwo;
+  int vPIDPartOne{}, vPIDPartTwo{};
   std::vector<float> kNsigma;
 
   /// Event part
@@ -332,7 +332,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
   HistogramRegistry sameMultRegistryMM{"sameMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   HistogramRegistry mixedMultRegistryMM{"mixedMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
-  TRandom2* randgen;
+  TRandom2* randgen{};
 
   // PID for protons
   bool isProtonNSigma(float mom, float nsigmaTPCPr, float nsigmaTOFPr) // previous version from: https://github.com/alisw/AliPhysics/blob/master/PWGCF/FEMTOSCOPY/AliFemtoUser/AliFemtoMJTrackCut.cxx

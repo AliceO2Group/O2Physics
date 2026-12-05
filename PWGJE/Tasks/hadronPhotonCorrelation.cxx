@@ -105,10 +105,10 @@ struct HadronPhotonCorrelation {
   AxisSpec axisAlpha = {100, 0., 1., "alpha"};                                        // Axis for decay photon pt assymetry
   ConfigurableAxis axisDeltaRDecay = {"axisDeltaRDecay", {400, 0., 3.2}, "#Delta R"}; // Axis for Delta R = sqrt(Delta eta^2 + Delta phi^2) between neutral hadrons and decay photons
 
-  float ptMinTrig;
-  float ptMaxTrig;
-  float ptMinAssoc;
-  float ptMaxAssoc;
+  float ptMinTrig{};
+  float ptMaxTrig{};
+  float ptMinAssoc{};
+  float ptMaxAssoc{};
 
   // TPythia8Decayer* decayer = new TPythia8Decayer;
   // TLorentzVector* motherLV = new TLorentzVector(); // o2-linter: disable= root/lorentz-vector (TLorentzVector is needed for TPythia8Decayer)
@@ -134,7 +134,7 @@ struct HadronPhotonCorrelation {
     {5, 223},   // omega
     {6, 3212}}; // Sigma
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   std::vector<int> eventSelectionBits;
   int trackSelection = -1;

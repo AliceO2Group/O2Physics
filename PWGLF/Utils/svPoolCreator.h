@@ -39,7 +39,7 @@ constexpr uint64_t bOffsetMax = 241; // track compatibility can never go beyond 
 constexpr int NChargeSigns = 2;
 
 struct TrackCand {
-  int Idxtr;
+  int Idxtr{};
   CollBracket collBracket;
 };
 
@@ -271,8 +271,8 @@ class svPoolCreator
 
  private:
   o2::vertexing::DCAFitterN<2> fitter;
-  int track0Pdg;
-  int track1Pdg;
+  int track0Pdg{};
+  int track1Pdg{};
   float timeMarginNS = 600.;
   bool skipAmbiTracks = false;
   std::unordered_map<int, std::pair<int, int>> tmap;

@@ -126,8 +126,8 @@ struct Chk892pp {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
   o2::ccdb::CcdbApi ccdbApi;
 
   struct : ConfigurableGroup {
@@ -252,7 +252,7 @@ struct Chk892pp {
   Configurable<bool> cfgTruthUseInelGt0{"cfgTruthUseInelGt0", true, "Truth denominator: require INEL>0"};
   Configurable<bool> cfgTruthIncludeZvtx{"cfgTruthIncludeZvtx", true, "Truth denominator: also require |vtxz|<cfgEvtZvtx"};
 
-  float lCentrality;
+  float lCentrality{};
 
   // PDG code
   int kPDGK0s = kK0Short;

@@ -54,7 +54,7 @@ struct TwoTracksEventTableProducer {
   Produces<o2::aod::TrueTwoTracks> trueTwoTracks;
 
   // Global varialbes
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   SGSelector sgSelector;
   int nSelection{0};
 

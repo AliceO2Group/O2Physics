@@ -49,10 +49,10 @@ using namespace o2::framework;
 using namespace o2::framework::expressions;
 
 struct propagatorQa {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   o2::base::MatLayerCylSet* lut = nullptr;
   o2::base::Propagator::MatCorrType matCorr;
@@ -221,7 +221,7 @@ struct propagatorQa {
     /* check the previous run number */
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     for (const auto& track : tracks) {
       if (track.tpcNClsFound() < minTPCClustersRequired)
@@ -235,7 +235,7 @@ struct propagatorQa {
       if (track.trackType() != aod::track::TrackIU && track.x() > maxXtoConsider)
         continue;
 
-      std::array<float, 3> pos;
+      std::array<float, 3> pos{};
       lTrackParametrization = getTrackPar(track);
       lTrackParametrization.getXYZGlo(pos);
       float lRadiusOfLastUpdate = TMath::Sqrt(pos[0] * pos[0] + pos[1] * pos[1]);
@@ -341,7 +341,7 @@ struct propagatorQa {
     /* check the previous run number */
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     for (const auto& track : tracks) {
       if (track.tpcNClsFound() < minTPCClustersRequired)
@@ -350,7 +350,7 @@ struct propagatorQa {
       if (track.trackType() != aod::track::TrackIU && track.x() > maxXtoConsider)
         continue;
 
-      std::array<float, 3> pos;
+      std::array<float, 3> pos{};
       lTrackParametrization = getTrackPar(track);
       lTrackParametrization.getXYZGlo(pos);
       float lRadiusOfLastUpdate = TMath::Sqrt(pos[0] * pos[0] + pos[1] * pos[1]);
@@ -457,7 +457,7 @@ struct propagatorQa {
     /* check the previous run number */
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     for (const auto& trackIU : tracksIU) {
       if (trackIU.tpcNClsFound() < minTPCClustersRequired)

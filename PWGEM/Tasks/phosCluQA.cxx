@@ -72,14 +72,14 @@ struct phosCluQA {
   Configurable<double> mCpvMinE{"cpvMinE", 200, "Min CPV amplitude"};
 
   o2::framework::HistogramRegistry mHistManager{"phosCluQAHistograms"};
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
 
   bool fillBCmap = true;
-  std::array<TH2*, 25> hRe, hMi, hReAmb, hMiAmb;
-  std::array<TH2*, 4> hCluMul, hCluMulAmb, hCluETime, hCluETimeAmb;
-  std::array<TH1*, 4> hCluSp, hCluSpAmb;
+  std::array<TH2*, 25> hRe{}, hMi{}, hReAmb{}, hMiAmb{};
+  std::array<TH2*, 4> hCluMul{}, hCluMulAmb{}, hCluETime{}, hCluETimeAmb{};
+  std::array<TH1*, 4> hCluSp{}, hCluSpAmb{};
 
   /// \brief Create output histograms
   void init(o2::framework::InitContext const&)

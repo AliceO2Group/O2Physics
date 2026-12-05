@@ -329,7 +329,7 @@ struct straRecoStudy {
                    kEvSelVtxZ,
                    kEvSelAllSteps };
 
-  std::array<int64_t, kEvSelAllSteps> evselstats;
+  std::array<int64_t, kEvSelAllSteps> evselstats{};
 
   void resetCounters()
   {

@@ -188,8 +188,8 @@ class FemtoWorldContainer
   static constexpr int mEventType = eventType;                                        ///< Type of the event (same/mixed, according to femtoWorldContainer::EventType)
   float mMassOne = 0.f;                                                               ///< PDG mass of particle 1
   float mMassTwo = 0.f;                                                               ///< PDG mass of particle 2
-  double mPhiLow;
-  double mPhiHigh;
+  double mPhiLow{};
+  double mPhiHigh{};
 };
 
 } // namespace o2::analysis::femtoWorld

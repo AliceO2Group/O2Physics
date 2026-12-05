@@ -94,8 +94,8 @@ struct femtoDreamDebugV0 {
   HistogramRegistry EventRegistry{"Event", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry V0Registry{"FullV0QA", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  float massProton;
-  float massPion;
+  float massProton{};
+  float massPion{};
 
   void init(InitContext&)
   {

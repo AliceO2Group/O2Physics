@@ -87,7 +87,7 @@ struct FemtoDreamPairEfficiency {
   using FilteredFullTracks = soa::Filtered<FullTracks>;
   using FilteredFullMCTracks = soa::Filtered<FullMCTracks>;
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   SliceCache cache;
   Preslice<McParticles> perColMc = mcparticle::mcCollisionId;
@@ -334,7 +334,7 @@ struct FemtoDreamPairEfficiency {
   template <typename T>
   std::array<float, 3> getNSigmaValues(const T& track, int pdgCode)
   {
-    std::array<float, 3> nsigma;
+    std::array<float, 3> nsigma{};
     switch (std::abs(pdgCode)) {
       case kPiPlus:
         nsigma[0] = track.itsNSigmaPi();

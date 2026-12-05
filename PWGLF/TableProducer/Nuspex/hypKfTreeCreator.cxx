@@ -65,7 +65,7 @@ struct HyperNucleus {
   float dcaToPvXY{0}, dcaToPvZ{0}, dcaToVtxXY{0}, dcaToVtxZ{0}, devToPvXY{0}, chi2{0};
   float pvx{0}, pvy{0}, pvz{0}, svx{0}, svy{0}, svz{0}, px{0}, py{0}, pz{0};
   float pvxGen{0}, pvyGen{0}, pvzGen{0}, svxGen{0}, svyGen{0}, svzGen{0}, pxGen{0}, pyGen{0}, pzGen{0};
-  int nSingleDaughters{0}, cent, occu, runNumber;
+  int nSingleDaughters{0}, cent{}, occu{}, runNumber{};
   bool mcTrue{0}, mcTrueVtx{0}, mcPhysicalPrimary{0};
   std::vector<TrackProperties> daughterTracks;
   std::vector<float> subDaughterMassVec;
@@ -232,7 +232,7 @@ struct HypKfTreeCreator {
   Configurable<bool> cfgMCReconstructed{"cfgMCReconstructed", false, "create MC reconstructed tree"};
   Configurable<bool> cfgMCCombined{"cfgMCCombined", false, "create MC tree containig generated and reconstructed"};
 
-  bool isMC;
+  bool isMC{};
   //___________________________________________________________________________________________________________________________________________________________
 
   void init(InitContext const&)

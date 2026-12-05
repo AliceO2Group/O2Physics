@@ -87,11 +87,11 @@ struct jEPDzeroFlowAnalysis {
 
   EventPlaneHelper helperEP;
 
-  int DetId;
-  int RefAId;
-  int RefBId;
+  int DetId{};
+  int RefAId{};
+  int RefBId{};
 
-  float centrality;
+  float centrality{};
 
   template <class T>
   using hasInvMass = decltype(std::declval<T&>().invMass());

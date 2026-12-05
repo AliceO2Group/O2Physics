@@ -75,9 +75,9 @@ struct phosCalibration {
     uint64_t getBC() { return fBC; }
 
    protected:
-    uint64_t fBC;
-    int16_t fabsId;
-    bool fBad;
+    uint64_t fBC{};
+    int16_t fabsId{};
+    bool fBad{};
   };
 
   ConfigurableAxis timeAxis{"t", {200, -50.e-9, 150.e-9}, "t (s)"};
@@ -107,12 +107,12 @@ struct phosCalibration {
   Configurable<std::string> mCalibPath{"calibPath", "PHS/Calib/CalibParams", "path to Calibration snapshot"};
   Configurable<std::string> mL1PhasePath{"L1phasePath", "PHS/Calib/L1phase", "path to L1phase snapshot"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdb_api;
 
   HistogramRegistry mHistManager{"phosCallQAHistograms"};
 
-  o2::phos::Geometry* geom; // singleton
+  o2::phos::Geometry* geom{}; // singleton
   std::unique_ptr<o2::phos::Clusterer> clusterizer;
   std::vector<o2::phos::Cell> phosCells;
   std::vector<o2::phos::TriggerRecord> phosCellTRs;

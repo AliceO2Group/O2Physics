@@ -53,8 +53,8 @@ struct DGFilterRun3 {
   Produces<aod::DiffractionFilters> filterTable;
 
   // Configurables
-  int64_t collCounter;
-  int64_t verbose;
+  int64_t collCounter{};
+  int64_t verbose{};
   Configurable<int64_t> Verbose{"Verbose", {0}, "With extra log output"};
   DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> diffCutsHolder{"DiffCuts", {}, "Diffractive events cuts"};

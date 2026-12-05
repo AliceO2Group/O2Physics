@@ -73,7 +73,7 @@ struct CaloClusterProducer {
   Configurable<std::string> calibPath{"calibPath", "PHS/Calib/CalibParams", "path to Calibration snapshot"};
   Configurable<std::string> l1phasePath{"l1phasePath", "PHS/Calib/L1phase", "path to L1phase snapshot"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
   std::unique_ptr<o2::phos::Clusterer> clusterizerPHOS;

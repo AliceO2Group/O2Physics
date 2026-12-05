@@ -61,7 +61,7 @@ struct ParticleCompositionCorrection {
    - extend PCC weight table by columns with systematic variations (up/down)
    */
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   o2::ccdb::CcdbApi ccdbApi;
 
   Configurable<bool> skipAll{"skipAll", false, "run table producer in dummy mode, i.e. skip all computations and fill with 1"};

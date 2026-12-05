@@ -78,7 +78,7 @@ struct JflucWeightsLoader {
   int timestamp = 0;
   bool useNUAFromCCDB = false;
   bool useEffFromCCDB = false;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::string ccdbURL = "http://alice-ccdb.cern.ch";
   enum { kNUA,
          kEFF };

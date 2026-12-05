@@ -199,10 +199,10 @@ struct JetDerivedDataProducerTask {
 
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMapping;
   std::map<std::pair<int32_t, int32_t>, int32_t> fwdTrackCollisionMapping;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::base::MatLayerCylSet* lut;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  o2::base::MatLayerCylSet* lut{};
   o2::base::Propagator::MatCorrType noMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   Zorro triggerDecider;
 
   SGCutParHolder upcCuts;

@@ -240,11 +240,11 @@ struct FlowFlucGfwPp {
                                              "Configurations for pp ESE v2 cumulants"};
 
   //  Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1* mEfficiency = nullptr;
-    GFWWeights* mAcceptance;
+    GFWWeights* mAcceptance{};
     bool correctionsLoaded = false;
   } cfg;
 
@@ -303,7 +303,7 @@ struct FlowFlucGfwPp {
   std::vector<GFW::CorrConfig> corrconfigs;
 
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fSecondAxis;
+  TAxis* fSecondAxis{};
   int lastRun = -1;
   std::vector<int>::iterator firstRunOfCurrentFill;
   std::vector<int> runNumbers;

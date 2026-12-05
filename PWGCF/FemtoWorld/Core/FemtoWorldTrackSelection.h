@@ -212,8 +212,8 @@ class FemtoWorldTrackSelection : public FemtoWorldObjectSelection<float, femtoWo
   float fClsMin{9999999.};
   float cTPCMin{9999999.};
   float sTPCMax{-9999999.};
-  float nITSclsMin;
-  float nITSclsIbMin;
+  float nITSclsMin{};
+  float nITSclsIbMin{};
   float dcaXYMax{-9999999.};
   float dcaZMax{-9999999.};
   float dcaMin{9999999.};

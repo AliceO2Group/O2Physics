@@ -107,7 +107,7 @@ struct EseTableProducer {
 
   FFitWeights* eventShape{nullptr};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1D* mEfficiency = nullptr;

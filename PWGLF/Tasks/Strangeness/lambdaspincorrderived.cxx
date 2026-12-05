@@ -162,7 +162,7 @@ static inline PionKin getPionKinematics(
   const double pyPi = pyL - pyP;
   const double pzPi = pzL - pzP;
 
-  PionKin out;
+  PionKin out{};
   out.pt = std::sqrt(pxPi * pxPi + pyPi * pyPi);
 
   if (out.pt < 1e-6) {
@@ -325,17 +325,17 @@ struct lambdaspincorrderived {
   } cfgMixRadiusParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  TH3D* hweight1;
-  TH3D* hweight2;
-  TH3D* hweight3;
-  TH3D* hweight4;
+  TH3D* hweight1{};
+  TH3D* hweight2{};
+  TH3D* hweight3{};
+  TH3D* hweight4{};
 
-  TH3D* hweight12;
-  TH3D* hweight22;
-  TH3D* hweight32;
-  TH3D* hweight42;
+  TH3D* hweight12{};
+  TH3D* hweight22{};
+  TH3D* hweight32{};
+  TH3D* hweight42{};
 
   // ---------- NUA single-particle weights in (phi, eta) ----------
   TH2D* hNUALambda = nullptr;

@@ -121,7 +121,7 @@ class TPCVDriftManager
     if (col.collisionTimeRes() < 0.f) { // use track data
       ++mColResNeg;
       tTB = trackExtra.trackTime();
-      o2::aod::track::extensions::TPCTimeErrEncoding enc;
+      o2::aod::track::extensions::TPCTimeErrEncoding enc{};
       enc.encoding.timeErr = trackExtra.trackTimeRes();
       tTBErr = 0.5f * (enc.getDeltaTFwd() + enc.getDeltaTBwd());
     } else {
@@ -173,7 +173,7 @@ class TPCVDriftManager
         zShift = -dDrift;
       } else if (sides == 0) {
         // Fallback for datasets produced before the TPC side flags were introduced (Feb. 2026).
-        o2::aod::track::extensions::TPCTimeErrEncoding tEnc;
+        o2::aod::track::extensions::TPCTimeErrEncoding tEnc{};
         tEnc.encoding.timeErr = trackExtra.trackTimeRes();
         const float dFwd = tEnc.getDeltaTFwd();
         const float dBwd = tEnc.getDeltaTBwd();

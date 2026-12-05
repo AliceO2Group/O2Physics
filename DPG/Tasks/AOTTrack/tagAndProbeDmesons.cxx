@@ -323,7 +323,7 @@ struct TagTwoProngDisplacedVertices {
   std::array<o2::analysis::MlResponse<float>, aod::tagandprobe::TagChannels::NTagChannels> mlResponse{};
   std::array<bool, aod::tagandprobe::TagChannels::NTagChannels> applyMl{};
   ccdb::CcdbApi ccdbApi;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   vertexing::DCAFitterN<2> vertexer;
   int runNumber{0};
 

@@ -98,11 +98,11 @@ struct femtoDreamDebugCascade {
   HistogramRegistry EventRegistry{"Event", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry CascadeRegistry{"FullCascQA", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  float massProton;
-  float massPion;
-  float massKaon;
-  float massLambda;
-  float massCompetingBach;
+  float massProton{};
+  float massPion{};
+  float massKaon{};
+  float massLambda{};
+  float massCompetingBach{};
 
   void init(InitContext&)
   {

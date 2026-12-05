@@ -169,7 +169,7 @@ struct QVectorsTable {
 
   // Enable access to the CCDB for the offset and correction constants and save them
   // in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // geometry instances for V0 and T0
   o2::fv0::Geometry* fv0geom{nullptr};

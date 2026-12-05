@@ -67,7 +67,7 @@ struct mcsignalloss {
   ConfigurableAxis pdgAxis{"pdgAxis", {static_cast<double>(pdgCodes.size()), 0, static_cast<double>(pdgCodes.size())}, "pdg axis binning"};
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   std::vector<bool> isRecoCollision;
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   SliceCache cache;
   Preslice<aod::McParticles> perMCCollision = o2::aod::mcparticle::mcCollisionId;
 

@@ -150,7 +150,7 @@ struct FlowLongRangeCorrUpc {
   HistogramRegistry registry{"registry"};
 
   // define global variables
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   TRandom3* gRandom = new TRandom3();
   enum EventType {
     SameEvent = 1,

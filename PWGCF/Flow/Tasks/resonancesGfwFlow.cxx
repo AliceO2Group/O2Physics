@@ -123,7 +123,7 @@ static constexpr int LongArrayInt[3][20] = {{1, 1, 1, -1, -1, -1, 1, 1, 1, -1, -
 
 struct ResonancesGfwFlow {
   o2::aod::ITSResponse itsResponse;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
   enum OutputSpecies {
@@ -253,19 +253,19 @@ struct ResonancesGfwFlow {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  std::array<std::array<float, 11>, 3> resoCutVals;
-  std::array<std::array<int, 6>, 3> resoSwitchVals;
-  std::array<float, 6> tofNsigmaCut;
-  std::array<float, 6> itsNsigmaCut;
-  std::array<float, 6> tpcNsigmaCut;
+  std::array<std::array<float, 11>, 3> resoCutVals{};
+  std::array<std::array<int, 6>, 3> resoSwitchVals{};
+  std::array<float, 6> tofNsigmaCut{};
+  std::array<float, 6> itsNsigmaCut{};
+  std::array<float, 6> tpcNsigmaCut{};
   std::vector<int> eventCuts;
 
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrconfigs;
-  TAxis* fPtAxis;
-  TAxis* fPhiMassAxis;
-  TAxis* fK0MassAxis;
-  TAxis* fLambdaMassAxis;
+  TAxis* fPtAxis{};
+  TAxis* fPhiMassAxis{};
+  TAxis* fK0MassAxis{};
+  TAxis* fLambdaMassAxis{};
   TRandom3* fRndm = new TRandom3(0);
 
   std::vector<GFWWeights*> mAcceptance;
@@ -273,10 +273,10 @@ struct ResonancesGfwFlow {
 
   // local track density correction
   std::vector<TF1*> funcEff;
-  TH1D* hFindPtBin;
-  TF1* funcV2;
-  TF1* funcV3;
-  TF1* funcV4;
+  TH1D* hFindPtBin{};
+  TF1* funcV2{};
+  TF1* funcV3{};
+  TF1* funcV4{};
 
   // Additional Event selection cuts - Copy from flowGenericFramework.cxx
   TF1* fMultPVCutLow = nullptr;

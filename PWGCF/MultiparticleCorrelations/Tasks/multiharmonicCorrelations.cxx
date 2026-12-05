@@ -89,7 +89,7 @@ enum eCut {
 
 // *) Main task:
 struct MultiharmonicCorrelations { // this name is used in lower-case format to name the TDirectoryFile in AnalysisResults.root
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   // *) Base TList to hold all output objects:
   TString sBaseListName = "Default list name";

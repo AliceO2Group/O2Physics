@@ -172,11 +172,11 @@ struct FlowGfwEse {
   // Configurable<int> cfgESEbinning{"cfgESEbinning", 100, "Number of ESE bins"};
 
   //  Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1D* mEfficiency = nullptr;
-    GFWWeights* mAcceptance;
+    GFWWeights* mAcceptance{};
     bool correctionsLoaded = false;
   } cfg;
 
@@ -238,17 +238,17 @@ struct FlowGfwEse {
   std::vector<GFW::CorrConfig> corrconfigs;
 
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fSecondAxis;
+  TAxis* fSecondAxis{};
   int lastRun = -1;
   std::vector<int>::iterator firstRunOfCurrentFill;
   std::vector<int> runNumbers;
 
   // Density dependent eff correction
   std::vector<TF1*> funcEff;
-  TH1D* hFindPtBin;
-  TF1* funcV2;
-  TF1* funcV3;
-  TF1* funcV4;
+  TH1D* hFindPtBin{};
+  TF1* funcV2{};
+  TF1* funcV3{};
+  TF1* funcV4{};
   struct DensityCorr {
     double psi2Est{0.};
     double psi3Est{0.};

@@ -77,7 +77,7 @@ void checkUniqueness(const std::vector<std::array<T, N>>& myVector, const int& m
 
 struct OccupancyTableProducer {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // declare production of tables
   Produces<aod::BCTFinfoTable> genBCTFinfoTable;
@@ -1247,7 +1247,7 @@ struct TrackMeanOccTableProducer {
   Produces<aod::TwmoRNtrackDet> genTwmoRNtrackDet;
   Produces<aod::TwmoRMultExtra> genTwmoRMultExtra;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   HistogramRegistry occupancyQA{"occupancyQA", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 

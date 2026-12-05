@@ -91,12 +91,12 @@ struct PhiMassShiftStudy {
 
   struct PhiDecay {
     PhiDecayChannel channel;
-    PhiDaughterIds kaons;
+    PhiDaughterIds kaons{};
     KaonVector p4;
   };
 
   struct GeneratedDoublePhi {
-    std::array<PhiDaughterIds, 2> kaons;
+    std::array<PhiDaughterIds, 2> kaons{};
     KaonVector p4;
   };
 

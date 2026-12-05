@@ -82,7 +82,7 @@ using namespace constants::math;
 static constexpr float LongArrayFloat[3][6] = {{1.1, 1.2, 1.3, -1.1, -1.2, -1.3}, {2.1, 2.2, 2.3, -2.1, -2.2, -2.3}, {3.1, 3.2, 3.3, -3.1, -3.2, -3.3}};
 
 struct LongRangeDihadronCor {
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   o2::aod::ITSResponse itsResponse;
   struct : ConfigurableGroup {
     O2_DEFINE_CONFIGURABLE(cfgCutVtxZ, float, 10.0f, "Accepted z-vertex range")
@@ -185,7 +185,7 @@ struct LongRangeDihadronCor {
     Configurable<std::vector<std::string>> gfwName{"gfwName", std::vector<std::string>{"TpcFt0A22"}, "User defined GFW Name"};
     GFW* fGFW = new GFW();
     std::vector<GFW::CorrConfig> corrconfigs;
-    TAxis* fPtAxis;
+    TAxis* fPtAxis{};
     TRandom3* fRndm = new TRandom3(0);
   } cfgCumulantConfig;
 
@@ -237,7 +237,7 @@ struct LongRangeDihadronCor {
   // FT0 geometry
   o2::ft0::Geometry ft0Det;
   static constexpr uint64_t Ft0IndexA = 96;
-  std::vector<o2::detectors::AlignParam>* offsetFT0;
+  std::vector<o2::detectors::AlignParam>* offsetFT0{};
   std::vector<float> cstFT0RelGain;
 
   // Corrections
@@ -318,9 +318,9 @@ struct LongRangeDihadronCor {
     kReco,
     kGen
   };
-  std::array<float, 6> tofNsigmaCut;
-  std::array<float, 6> itsNsigmaCut;
-  std::array<float, 6> tpcNsigmaCut;
+  std::array<float, 6> tofNsigmaCut{};
+  std::array<float, 6> itsNsigmaCut{};
+  std::array<float, 6> tpcNsigmaCut{};
 
   struct Ft0cCConstants {
     double zFt0cDistance = -83.44;

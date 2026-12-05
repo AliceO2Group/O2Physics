@@ -291,10 +291,10 @@ struct r2p24id {
     std::shared_ptr<TH1> h1d_1p[2][2];
   } hist;
 
-  unsigned int mult1, mult2;
-  uint8_t etabin1, phibin1, etabin2, phibin2;
-  int8_t sign1, sign2;
-  bool iftrack2;
+  unsigned int mult1{}, mult2{};
+  uint8_t etabin1{}, phibin1{}, etabin2{}, phibin2{};
+  int8_t sign1{}, sign2{};
+  bool iftrack2{};
 
   HistogramRegistry histos{"R2P2", {}, OutputObjHandlingPolicy::AnalysisObject};
 

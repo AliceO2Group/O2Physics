@@ -281,10 +281,10 @@ class FemtoUniverseContainer
   float mMassTwo = 0.f;                                                            ///< PDG mass of particle 2
   int mPDGOne = 0;                                                                 ///< PDG code of particle 1
   int mPDGTwo = 0;                                                                 ///< PDG code of particle 2
-  double mPhiLow;
-  double mPhiHigh;
-  double deltaEta;
-  double deltaPhi;
+  double mPhiLow{};
+  double mPhiHigh{};
+  double deltaEta{};
+  double deltaPhi{};
 };
 
 } // namespace o2::analysis::femto_universe

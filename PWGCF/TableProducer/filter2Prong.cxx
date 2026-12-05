@@ -201,7 +201,7 @@ struct Filter2Prong {
   using ResoV0s = aod::V0Datas;
 
   std::unique_ptr<TFormula> sigmaFormula;
-  std::array<uint, 4> sigmaFormulaParamIndex;
+  std::array<uint, 4> sigmaFormulaParamIndex{};
 
   void init(InitContext&)
   {

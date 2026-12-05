@@ -280,7 +280,7 @@ struct FillPIDcolums {
     std::array<float, 3> nSigmaTPC = {candidate.tpcNSigmaPi(), candidate.tpcNSigmaKa(), candidate.tpcNSigmaPr()};
     std::array<float, 3> nSigmaTOF = {candidate.tofNSigmaPi(), candidate.tofNSigmaKa(), candidate.tofNSigmaPr()};
     std::array<float, 3> nSigmaCombined = {std::hypot(candidate.tpcNSigmaPi(), candidate.tofNSigmaPi()), std::hypot(candidate.tpcNSigmaKa(), candidate.tofNSigmaKa()), std::hypot(candidate.tpcNSigmaPr(), candidate.tofNSigmaPr())};
-    std::array<float, 3> nSigmaToUse;
+    std::array<float, 3> nSigmaToUse{};
     std::vector<float> pidVectorUpper;
     std::vector<float> pidVectorLower;
     std::vector<float> pidVectorTOFPtUpper;
@@ -2058,14 +2058,14 @@ struct FlowPidCme {
   Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   EventPlaneHelper helperEP;
   SliceCache cache;
 
-  unsigned int mult1, mult2, mult3;
-  int detId;
-  int refAId;
-  int refBId;
+  unsigned int mult1{}, mult2{}, mult3{};
+  int detId{};
+  int refAId{};
+  int refBId{};
   // Additional Event selection cuts - Copy from flowGenericFramework.cxx
   TF1* fMultPVCutLow = nullptr;
   TF1* fMultPVCutHigh = nullptr;

@@ -93,7 +93,7 @@ using CollisionsFull = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0As, a
 struct he3LambdaAnalysis {
 
   // Services
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
   o2::vertexing::DCAFitterN<2> fitter;
@@ -297,7 +297,7 @@ struct he3LambdaAnalysis {
         continue; // Skip tracks outside He3 PID+kinematics selection criteria
       }
       setTrackParCov(track, trackParCov);
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
       o2::base::Propagator::Instance()->propagateToDCA(collVtx, trackParCov, mBz, 2.f, o2::base::Propagator::MatCorrType::USEMatCorrLUT, &dcaInfo);
       if (std::abs(dcaInfo[0]) > cfgHe3.dcaxyMax || std::abs(dcaInfo[1]) > cfgHe3.dcazMax) {
         continue; // Skip tracks with DCA outside range
@@ -350,7 +350,7 @@ struct he3LambdaAnalysis {
       }
       auto& propParPos = fitter.getTrack(0);
       auto& propParNeg = fitter.getTrack(1);
-      std::array<float, 3> momPos, momNeg;
+      std::array<float, 3> momPos{}, momNeg{};
       propParPos.getPxPyPzGlo(momPos);
       propParNeg.getPxPyPzGlo(momNeg);
       const std::array<float, 3> momV0{momPos[0] + momNeg[0], momPos[1] + momNeg[1], momPos[2] + momNeg[2]};

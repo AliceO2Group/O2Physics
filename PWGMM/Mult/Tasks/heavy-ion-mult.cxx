@@ -127,7 +127,7 @@ AxisSpec axisTracks{9, 0.5, 9.5, "#tracks", "TrackAxis"};
 struct HeavyIonMultiplicity {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Preslice<TrackMCRecTable> perCollision = aod::track::collisionId;
 
   Configurable<float> etaRange{"eta-range", 1.0f, "Eta range to consider"};

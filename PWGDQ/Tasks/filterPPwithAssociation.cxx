@@ -137,7 +137,7 @@ struct DQEventSelectionTask {
   Produces<aod::DQEventCuts> eventSel;
   OutputObj<THashList> fOutputList{"output"};
   HistogramManager* fHistMan = nullptr;
-  AnalysisCompositeCut* fEventCut;
+  AnalysisCompositeCut* fEventCut{};
 
   Configurable<std::string> fConfigEventCuts{"cfgEventCuts", "eventStandard", "Comma separated list of event cuts; multiple cuts are applied with a logical AND"};
   Configurable<bool> fConfigQA{"cfgWithQA", false, "If true, fill QA histograms"};
@@ -209,7 +209,7 @@ struct DQTrackSelection {
   Produces<aod::DQMuonsCuts> trackMuSel;
   Produces<aod::DQEMuMuonsCuts> emuMuSel;
   OutputObj<THashList> fOutputList{"output"};
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   std::vector<AnalysisCompositeCut> fTrackCuts;
   std::vector<AnalysisCompositeCut> fMuonCuts;
@@ -232,14 +232,14 @@ struct DQTrackSelection {
   Configurable<int64_t> fConfigNoLaterThan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<bool> fConfigComputeTPCpostCalib{"cfgTPCpostCalib", false, "If true, compute TPC post-calibrated n-sigmas"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::parameters::GRPMagField* grpmag = nullptr; // for run 3, we access GRPMagField from GLO/Config/GRPMagField
   o2::base::MatLayerCylSet* lut = nullptr;
 
   Preslice<aod::FwdTrackAssoc> fwdtrackIndicesPerCollision = aod::track_association::collisionId;
   Preslice<aod::TrackAssoc> barrelTrackIndicesPerCollision = aod::track_association::collisionId;
 
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
   void init(o2::framework::InitContext&)
   {
@@ -486,7 +486,7 @@ struct DQFilterPPTask {
   Produces<aod::DqFilters> dqtable;
   OutputObj<THashList> fOutputList{"output"};
   OutputObj<TH1D> fStats{"Statistics"};
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   Configurable<std::string> fConfigBarrelSelections{"cfgBarrelSels", "jpsiPID1:pairMassLow:1", "<track-cut>:[<pair-cut>]:<n>,[<track-cut>:[<pair-cut>]:<n>],..."};
   Configurable<std::string> fConfigMuonSelections{"cfgMuonSels", "muonQualityCuts:pairNoCut:1", "<muon-cut>:[<pair-cut>]:<n>"};
@@ -500,15 +500,15 @@ struct DQFilterPPTask {
   Configurable<std::string> geoPath{"geoPath", "GLO/Config/GeometryAligned", "Path of the geometry file"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::parameters::GRPMagField* grpmag = nullptr; // for run 3, we access GRPMagField from GLO/Config/GRPMagField
   o2::base::MatLayerCylSet* lut = nullptr;
 
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
-  int fNBarrelCuts;                                          // number of barrel selections
-  int fNMuonCuts;                                            // number of muon selections
-  int fNElectronMuonCuts;                                    // number of electron-muon selections
+  int fNBarrelCuts{};                                          // number of barrel selections
+  int fNMuonCuts{};                                            // number of muon selections
+  int fNElectronMuonCuts{};                                    // number of electron-muon selections
   std::vector<bool> fBarrelRunPairing;                       // bit map on whether the selections require pairing (barrel)
   std::vector<bool> fMuonRunPairing;                         // bit map on whether the selections require pairing (muon)
   std::vector<bool> fElectronMuonRunPairing;                 // bit map on whether the selections require pairing (e-mu)
@@ -525,9 +525,9 @@ struct DQFilterPPTask {
   std::map<uint64_t, uint64_t> fFiltersMap;           // map of filters for events that passed at least one filter
   std::map<uint64_t, std::vector<bool>> fCEFPfilters; // map of CEFP filters for events that passed at least one filter
 
-  uint32_t fPairingLSBarrel;     // used to set in which cut setting LS pairs will be analysed
-  uint32_t fPairingLSMuon;       // used to set in which cut setting LS pairs will be analysed
-  uint32_t fPairingLSBarrelMuon; // used to set in which cut setting LS pairs will be analysed
+  uint32_t fPairingLSBarrel{};     // used to set in which cut setting LS pairs will be analysed
+  uint32_t fPairingLSMuon{};       // used to set in which cut setting LS pairs will be analysed
+  uint32_t fPairingLSBarrelMuon{}; // used to set in which cut setting LS pairs will be analysed
 
   void DefineCuts()
   {

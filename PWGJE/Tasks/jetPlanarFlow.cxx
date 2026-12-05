@@ -124,7 +124,7 @@ struct JetPlanarFlowTask {
   std::vector<int> eventSelectionBits;
   std::string particleSelection;
 
-  uint32_t precisionMask;
+  uint32_t precisionMask{};
 
   std::vector<float> trackPtVector;
   std::vector<float> trackThetaRotVector;

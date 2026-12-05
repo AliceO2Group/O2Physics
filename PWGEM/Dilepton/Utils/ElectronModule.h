@@ -2192,7 +2192,7 @@ class ElectronModule
   float d_bz{0};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
   o2::dataformats::VertexBase mVtx;
-  o2::framework::Service<o2::pid::tof::TOFResponse> mTOFResponse;
+  o2::framework::Service<o2::pid::tof::TOFResponse> mTOFResponse{};
   o2::analysis::MlResponsePID<float> mlResponsePID;
   o2::analysis::MlResponseSCT<float> mlResponseSCTeT;
   // o2::analysis::MlResponseSCT<float> mlResponseSCTeV0;

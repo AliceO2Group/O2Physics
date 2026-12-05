@@ -301,8 +301,8 @@ struct JetDerivedDataWriter {
     PresliceUnsorted<aod::JEMCTracks> EMCTrackPerTrack = aod::jemctrack::trackId;
   } preslices;
 
-  uint32_t precisionPositionMask;
-  uint32_t precisionMomentumMask;
+  uint32_t precisionPositionMask{};
+  uint32_t precisionMomentumMask{};
 
   void init(InitContext&)
   {

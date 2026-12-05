@@ -254,7 +254,7 @@ struct SingleTrackQCMC {
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   o2::ccdb::CcdbApi ccdbApi;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   struct : o2::framework::ConfigurableGroup {
     std::string prefix = "mctrackcut_group";

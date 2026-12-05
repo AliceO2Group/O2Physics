@@ -996,7 +996,7 @@ inline bool HfFilterHelper::isSelectedTrack4Corr(const T1& track, const T2& trac
 {
   float pt = trackPar.getPt();
   float ptMin = NAN, ptMax = NAN, ptThresholdPidStrategy = NAN;
-  std::array<float, 4> nSigmaCuts;
+  std::array<float, 4> nSigmaCuts{};
   bool forceTof = false; // flag to force TOF PID
 
   // Assign particle-specific parameters
@@ -2776,7 +2776,7 @@ inline bool HfFilterHelper::buildV0(V const& v0Indices, T const& tracks, C const
   auto trackParCovPos = getTrackParCov(trackPos);
   auto trackParCovNeg = getTrackParCov(trackNeg);
   std::array<float, 3> primVtx = {collision.posX(), collision.posY(), collision.posZ()};
-  std::array<float, 2> dcaInfoPos, dcaInfoNeg;
+  std::array<float, 2> dcaInfoPos{}, dcaInfoNeg{};
   o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParCovPos, 2.f, dcaFitter.getMatCorrType(), &dcaInfoPos);
   o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParCovNeg, 2.f, dcaFitter.getMatCorrType(), &dcaInfoNeg);
 
@@ -2845,7 +2845,7 @@ inline bool HfFilterHelper::buildV0(V const& v0Indices, T const& tracks, C const
   auto trackParV0 = dcaFitter.createParentTrackParCov();
   trackParV0.setAbsCharge(0);
   trackParV0.setPID(o2::track::PID::K0);
-  std::array<float, 2> dcaInfoV0;
+  std::array<float, 2> dcaInfoV0{};
   o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParV0, 2.f, dcaFitter.getMatCorrType(), &dcaInfoV0);
   v0Cand.dcav0topv = dcaInfoV0[0];
 
@@ -2897,12 +2897,12 @@ inline bool HfFilterHelper::buildCascade(Casc const& cascIndices, V const& v0Ind
     return false;
   }
 
-  std::array<float, 2> dcaInfoBach;
+  std::array<float, 2> dcaInfoBach{};
   auto bachTrackParCov = getTrackParCov(trackBachelor);
   o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, bachTrackParCov, 2.f, dcaFitter.getMatCorrType(), &dcaInfoBach);
 
   // first we build V0 candidate
-  V0Cand v0Cand;
+  V0Cand v0Cand{};
   if (!buildV0(v0, tracks, collision, dcaFitter, vetoedTrackIds, v0Cand)) {
     return false;
   }
@@ -2970,7 +2970,7 @@ inline bool HfFilterHelper::buildCascade(Casc const& cascIndices, V const& v0Ind
   auto trackParCasc = dcaFitter.createParentTrackParCov();
   trackParCasc.setAbsCharge(1);
   trackParCasc.setPID(o2::track::PID::XiMinus);
-  std::array<float, 2> dcaInfoCasc;
+  std::array<float, 2> dcaInfoCasc{};
   o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParCasc, 2.f, dcaFitter.getMatCorrType(), &dcaInfoCasc);
   cascCand.dcaXYCascToPV = dcaInfoCasc[0];
   cascCand.dcacascdaughters = std::sqrt(dcaFitter.getChi2AtPCACandidate());

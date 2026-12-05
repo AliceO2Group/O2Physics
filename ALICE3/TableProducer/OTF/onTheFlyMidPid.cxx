@@ -74,9 +74,9 @@ struct OnTheFlyMidPid {
   Produces<aod::UpgradeMidExpected> upgradeMidExpected;
 
   // necessary for particle charges
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   // Necessary for LUTs
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // these are the settings governing the MID layer to be used
   // in the evolution of this effort

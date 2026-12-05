@@ -132,7 +132,7 @@ struct JetHadronRecoil {
   int trackSelection = -1;
   std::vector<int> triggerMaskBits;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   void init(InitContext const&)
   {

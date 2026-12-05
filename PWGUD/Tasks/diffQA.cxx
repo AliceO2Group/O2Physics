@@ -66,8 +66,8 @@ struct DiffQA {
   static constexpr std::string_view hFDDC[ns + 1] = {"FDD/C00", "FDD/C01", "FDD/C02", "FDD/C03", "FDD/C04", "FDD/C05", "FDD/C06", "FDD/C07", "FDD/C08", "FDD/C09", "FDD/C10", "FDD/C11", "FDD/C12", "FDD/C13", "FDD/C14", "FDD/C15", "FDD/C16", "FDD/C17", "FDD/C18", "FDD/C19", "FDD/C20"};
 
   // global variables
-  float maxdEdxTPC;
-  float maxdEdxTOF;
+  float maxdEdxTPC{};
+  float maxdEdxTOF{};
 
   // get a DGCutparHolder
   DGCutparHolder diffCuts;

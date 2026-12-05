@@ -58,7 +58,7 @@ struct DGCandAnalyzer {
   Configurable<std::string> goodRunsFile{"goodRunsFile", {}, "json with list of good runs"};
 
   // ccdb
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // a pdg object
   TDatabasePDG* pdg = nullptr;

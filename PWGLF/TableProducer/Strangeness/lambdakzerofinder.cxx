@@ -130,7 +130,7 @@ struct lambdakzerofinder {
   Produces<aod::V0TrackXs> v0trackXs;
   Produces<aod::V0s_001> v0;
   Produces<aod::V0DataLink> v0datalink;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   HistogramRegistry registry{
     "registry",
@@ -166,8 +166,8 @@ struct lambdakzerofinder {
 
   // Define o2 fitter, 2-prong
   o2::vertexing::DCAFitterN<2> fitter;
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   void init(InitContext&)
   {
@@ -258,8 +258,8 @@ struct lambdakzerofinder {
     }
 
     std::array<float, 3> pos = {0.};
-    std::array<float, 3> pvec0;
-    std::array<float, 3> pvec1;
+    std::array<float, 3> pvec0{};
+    std::array<float, 3> pvec1{};
     for (int i = 0; i < 3; i++) {
       pos[i] = vtx[i];
     }

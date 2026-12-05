@@ -252,11 +252,11 @@ struct strangenessFilter {
   o2::vertexing::DCAFitterN<2> mDCAFitter;
 
   /// CCDB and info/objects to be fetched from it
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float mBz = 0.;
-  std::vector<double>* mMeanMultT0C;
-  std::vector<double>* mMeanMultT0A;
+  std::vector<double>* mMeanMultT0C{};
+  std::vector<double>* mMeanMultT0A{};
 
   bool selectTrack(const auto& track)
   {
@@ -1210,7 +1210,7 @@ struct strangenessFilter {
     keepEvent[0] = omegacounter > 0;
 
     std::array<bool, 11> EvtwhMinPt{false};
-    std::array<float, 11> ThrdPt;
+    std::array<float, 11> ThrdPt{};
     for (int i = 0; i < 11; i++) {
       ThrdPt[i] = static_cast<float>(i);
     }
@@ -1369,8 +1369,8 @@ struct strangenessFilter {
       }
 
       std::array<double, 2> masses{o2::constants::physics::MassProton, o2::constants::physics::MassPiMinus};
-      std::array<std::array<float, 3>, 2> momenta;
-      std::array<double, 2> nsigma;
+      std::array<std::array<float, 3>, 2> momenta{};
+      std::array<double, 2> nsigma{};
       if (trackCasc.sign() < 0) {
         // Omega-, Xi-
         momenta[0] = {posTrack.px(), posTrack.py(), posTrack.pz()};
@@ -1404,7 +1404,7 @@ struct strangenessFilter {
           trackParBachelor = mDCAFitter.getTrackParamAtPCA(1);
           trackParV0.getPxPyPzGlo(momenta[0]);
           trackParBachelor.getPxPyPzGlo(momenta[1]);
-          std::array<float, 3> pVec;
+          std::array<float, 3> pVec{};
           mDCAFitter.createParentTrackParCov().getPxPyPzGlo(pVec);
           cpa = RecoDecay::cpa(pvPos, mDCAFitter.getPCACandidate(), pVec);
           QAHistosStrangenessTracking.fill(HIST("hCpa"), cpa);

@@ -51,7 +51,7 @@ struct straCents {
   Produces<aod::StraCents> strangeCents;
   Produces<aod::StraCentsRun2> strangeCentsRun2;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   Configurable<int> doVertexZeq{"doVertexZeq", 1, "if 1: do vertex Z eq mult table"};
   struct : ConfigurableGroup {
@@ -140,15 +140,15 @@ struct straCents {
   CalibrationInfo nGlobalInfo = CalibrationInfo("NGlobal");
   CalibrationInfo mftInfo = CalibrationInfo("MFT");
 
-  int mRunNumber;
-  bool lCalibLoaded;
-  TProfile* hVtxZFV0A;
-  TProfile* hVtxZFT0A;
-  TProfile* hVtxZFT0C;
-  TProfile* hVtxZFDDA;
+  int mRunNumber{};
+  bool lCalibLoaded{};
+  TProfile* hVtxZFV0A{};
+  TProfile* hVtxZFT0A{};
+  TProfile* hVtxZFT0C{};
+  TProfile* hVtxZFDDA{};
 
-  TProfile* hVtxZFDDC;
-  TProfile* hVtxZNTracks;
+  TProfile* hVtxZFDDC{};
+  TProfile* hVtxZNTracks{};
 
   // Debug output
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};

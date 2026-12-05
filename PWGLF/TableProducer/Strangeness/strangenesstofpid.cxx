@@ -99,8 +99,8 @@ struct strangenesstofpid {
   Produces<aod::V0TOFNSigmasAll> v0tofnsigmasall;     // table with nsigmas including wrong hypothesis
   Produces<aod::CascTOFNSigmasAll> casctofnsigmasall; // cascades: table with Nsigmas including wrong hypothesis
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::pid::tof::TOFResponse> mTOFResponse;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::pid::tof::TOFResponse> mTOFResponse{};
 
   // mean vertex position to be used if no collision associated
   o2::dataformats::MeanVertexObject* mVtx = nullptr;
@@ -225,7 +225,7 @@ struct strangenesstofpid {
   } axes; // aggregate axes fo simplicity of navigation in HY
 
   // for n-sigma calibration
-  bool nSigmaCalibLoaded;
+  bool nSigmaCalibLoaded{};
   TList* nSigmaCalibObjects = nullptr;
   TH1 *hMeanPosLaPi = nullptr, *hSigmaPosLaPi = nullptr;
   TH1 *hMeanPosLaPr = nullptr, *hSigmaPosLaPr = nullptr;
@@ -277,10 +277,10 @@ struct strangenesstofpid {
     float length = -104;
 
     // causality protection
-    std::array<float, 3> mom;
+    std::array<float, 3> mom{};
     track.getPxPyPzGlo(mom);
     // get start point
-    std::array<float, 3> startPoint;
+    std::array<float, 3> startPoint{};
     track.getXYZGlo(startPoint);
 
     // better replaced with scalar momentum check later
@@ -1242,7 +1242,7 @@ struct strangenesstofpid {
     float d = -1.0f;
     float linearToPV = std::hypot(cascade.x() - collision.posX(), cascade.y() - collision.posY(), cascade.z() - collision.posZ());
     if (successPropag) {
-      std::array<float, 3> cascCloseToPVPosition;
+      std::array<float, 3> cascCloseToPVPosition{};
       cascTrack.getXYZGlo(cascCloseToPVPosition);
       o2::math_utils::CircleXYf_t trcCircleCascade;
       float sna = NAN, csa = NAN;

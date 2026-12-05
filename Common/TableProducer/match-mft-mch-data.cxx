@@ -622,9 +622,9 @@ struct match_mft_mch_data_mc {
   Produces<o2::aod::MixMatchParams> tableMixMatchingParams;
   Produces<o2::aod::MuonPair> tableMuonPair;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdbManager;
+  Service<o2::ccdb::BasicCCDBManager> ccdbManager{};
 
-  o2::field::MagneticField* fieldB;
+  o2::field::MagneticField* fieldB{};
   o2::ccdb::CcdbApi ccdbApi;
 
   template <typename BC>

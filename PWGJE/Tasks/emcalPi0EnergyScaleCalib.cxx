@@ -164,12 +164,12 @@ struct Photon {
   float phi;
   float energy;
   float theta;
-  int row;                 // Global row
-  int col;                 // Global column
+  int row{};                 // Global row
+  int col{};                 // Global column
   int acceptance_category; // One of the nine acceptance categories (EMCal, DCal or one third and behindTRD, border and inside)
   int cellid;
   int clusterid;
-  int supermodulecategory; // 0: Full, 1: 2/3, 2: 1/3
+  int supermodulecategory{}; // 0: Full, 1: 2/3, 2: 1/3
 };
 
 struct Meson {
@@ -218,7 +218,7 @@ struct Pi0EnergyScaleCalibTask {
   // define container for photons
   std::vector<Photon> mPhotons;
 
-  int NAcceptanceCategories;
+  int NAcceptanceCategories{};
 
   /// \brief Create output histograms and initialize geometry
   void init(InitContext const&)

@@ -57,7 +57,7 @@ struct zdccalderived {
   } cfgCcdbParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
@@ -234,15 +234,15 @@ struct zdccalderived {
 
   int currentRunNumber = -999;
   int lastRunNumber = -999;
-  TH2D* gainprofile;
-  TProfile* gainprofilevxy;
-  std::array<THnF*, 6> hrecentereSpA;     // Array of 6 histograms
-  std::array<TH2F*, 6> hrecenterecentSpA; // Array of 5 histograms
-  std::array<TH2F*, 6> hrecenterevxSpA;   // Array of 5 histograms
-  std::array<TH2F*, 6> hrecenterevySpA;   // Array of 5 histograms
-  std::array<TH2F*, 6> hrecenterevzSpA;   // Array of 5 histograms
-  TProfile3D* shiftprofileA;
-  TProfile3D* shiftprofileC;
+  TH2D* gainprofile{};
+  TProfile* gainprofilevxy{};
+  std::array<THnF*, 6> hrecentereSpA{};     // Array of 6 histograms
+  std::array<TH2F*, 6> hrecenterecentSpA{}; // Array of 5 histograms
+  std::array<TH2F*, 6> hrecenterevxSpA{};   // Array of 5 histograms
+  std::array<TH2F*, 6> hrecenterevySpA{};   // Array of 5 histograms
+  std::array<TH2F*, 6> hrecenterevzSpA{};   // Array of 5 histograms
+  TProfile3D* shiftprofileA{};
+  TProfile3D* shiftprofileC{};
 
   bool Correctcoarse(const THnF* hrecentereSp, auto centrality, auto vx, auto vy, auto vz, auto& qxZDCA, auto& qyZDCA, auto& qxZDCC, auto& qyZDCC)
   {

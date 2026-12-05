@@ -209,7 +209,7 @@ struct UccZdc {
 
   // Histograms: Data
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH2F* hEfficiency = nullptr;
@@ -223,7 +223,7 @@ struct UccZdc {
     bool calibrationsLoaded = false;
   } cfgNch;
 
-  int currentRunNumber;
+  int currentRunNumber{};
 
   void init(InitContext const&)
   {
@@ -998,7 +998,7 @@ struct UccZdc {
   PROCESS_SWITCH(UccZdc, processZdcCollAss, "Process ZDC W/Coll Ass.", true);
 
   Preslice<TheFilteredSimTracks> perCollision = aod::track::collisionId;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   void processMCclosure(aod::McCollisions::iterator const& mccollision, soa::SmallGroups<o2::aod::SimCollisions> const& collisions, o2::aod::BCsRun3 const& /*bcs*/, aod::FT0s const& /*ft0s*/, aod::FV0As const& /*fv0as*/, aod::McParticles const& mcParticles, TheFilteredSimTracks const& simTracks)
   {
     for (const auto& collision : collisions) {

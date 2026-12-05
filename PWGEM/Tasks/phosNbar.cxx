@@ -70,7 +70,7 @@ struct phosNbar {
 
   HistogramRegistry mHistManager{"phosNbaristograms"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   using SelCollision = soa::Join<aod::Collisions, aod::EvSels>::iterator;
   using SelCollisionMC = soa::Join<aod::Collisions, aod::EvSels, aod::McCollisionLabels>::iterator;
@@ -150,9 +150,9 @@ struct phosNbar {
   std::array<std::deque<std::vector<pion>>, mNZbins> mixTrackEvts;
   std::array<std::deque<std::vector<nbar>>, mNZbins> mixNbarEvts;
 
-  TH2 *hRePP, *hRePM, *hMiPP, *hMiPM;
-  TH3 *hSignalSP, *hSignalSM, *hSignalOther;
-  TH3 *hRePPDCA, *hRePMDCA, *hMiPPDCA, *hMiPMDCA, *hRePPCPA, *hRePMCPA, *hMiPPCPA, *hMiPMCPA;
+  TH2 *hRePP{}, *hRePM{}, *hMiPP{}, *hMiPM{};
+  TH3 *hSignalSP{}, *hSignalSM{}, *hSignalOther{};
+  TH3 *hRePPDCA{}, *hRePMDCA{}, *hMiPPDCA{}, *hMiPMDCA{}, *hRePPCPA{}, *hRePMCPA{}, *hMiPPCPA{}, *hMiPMCPA{};
 
   /// \brief Create output histograms
   void init(o2::framework::InitContext const&)

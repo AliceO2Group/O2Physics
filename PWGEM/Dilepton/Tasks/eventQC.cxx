@@ -161,8 +161,8 @@ struct eventQC {
   uint64_t mNinspectedTVX{0};
   std::vector<std::string> swt_names;
 
-  int mRunNumber;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  int mRunNumber{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   HistogramRegistry fRegistry{"output", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
   static constexpr std::string_view event_types[2] = {"before/", "after/"};

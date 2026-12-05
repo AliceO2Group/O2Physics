@@ -103,7 +103,7 @@ using DaughterTracksMB = soa::Join<DaughterTracks, aod::TrackSelection>;
 struct StrangenessInJetsIons {
 
   // Instantiate the CCDB service and API interface
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   // Instantiate the Zorro processor for skimmed data and define an output object

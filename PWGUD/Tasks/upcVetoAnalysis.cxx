@@ -83,25 +83,25 @@ struct UpcVetoAnalysis {
   OutputObj<TH2D> hSelBCAmpT0A_Xn0n{TH2D("hSelBCAmpT0A_Xn0n", "", fNbAmp, fMinAmp, fMaxAmp, fNbBcs, fMinBcs, fMaxBcs)};
   OutputObj<TH2D> hSelBCAmpT0A_XnXn{TH2D("hSelBCAmpT0A_XnXn", "", fNbAmp, fMinAmp, fMaxAmp, fNbBcs, fMinBcs, fMaxBcs)};
 
-  TH1* hOrbitTotal;
-  TH1* hOrbit0n0n;
-  TH1* hOrbit0nXn;
-  TH1* hOrbitXn0n;
-  TH1* hOrbitXnXn;
-  TH1* hOrbitZNA;
-  TH1* hOrbitZNC;
-  TH1* hOrbitTCE;
+  TH1* hOrbitTotal{};
+  TH1* hOrbit0n0n{};
+  TH1* hOrbit0nXn{};
+  TH1* hOrbitXn0n{};
+  TH1* hOrbitXnXn{};
+  TH1* hOrbitZNA{};
+  TH1* hOrbitZNC{};
+  TH1* hOrbitTCE{};
 
-  TH1* hOrbitV0A_Total;
-  TH1* hOrbitV0A_0n0n;
-  TH1* hOrbitV0A_0nXn;
-  TH1* hOrbitV0A_Xn0n;
-  TH1* hOrbitV0A_XnXn;
-  TH1* hOrbitT0A_Total;
-  TH1* hOrbitT0A_0n0n;
-  TH1* hOrbitT0A_0nXn;
-  TH1* hOrbitT0A_Xn0n;
-  TH1* hOrbitT0A_XnXn;
+  TH1* hOrbitV0A_Total{};
+  TH1* hOrbitV0A_0n0n{};
+  TH1* hOrbitV0A_0nXn{};
+  TH1* hOrbitV0A_Xn0n{};
+  TH1* hOrbitV0A_XnXn{};
+  TH1* hOrbitT0A_Total{};
+  TH1* hOrbitT0A_0n0n{};
+  TH1* hOrbitT0A_0nXn{};
+  TH1* hOrbitT0A_Xn0n{};
+  TH1* hOrbitT0A_XnXn{};
 
   int32_t fRun{0};
 

@@ -125,7 +125,7 @@ struct heptaquarktable {
   double massPi = o2::constants::physics::MassPionCharged;
   double massKa = o2::constants::physics::MassKPlus;
 
-  float centrality;
+  float centrality{};
 
   void init(o2::framework::InitContext&)
   {

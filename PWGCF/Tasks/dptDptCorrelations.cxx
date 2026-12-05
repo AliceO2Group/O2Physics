@@ -896,7 +896,7 @@ struct DptDptCorrelations {
     }
   }; // DataCollectingEngine
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   /* the data memebers for this task */
   /* the centrality / multiplicity limits for collecting data in this task instance */

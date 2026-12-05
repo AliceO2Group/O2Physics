@@ -225,7 +225,7 @@ class FemtoUniverseTrackSelection : public FemtoUniverseObjectSelection<float, f
   int nTPCfMinSel{0};
   int nTPCcMinSel{0};
   int nTPCsMaxSel{0};
-  int nTPCsFracMaxSel;
+  int nTPCsFracMaxSel{};
   int nITScMinSel{0};
   int nITScIbMinSel{0};
   int nDCAxyMaxSel{0};
@@ -240,8 +240,8 @@ class FemtoUniverseTrackSelection : public FemtoUniverseObjectSelection<float, f
   float cTPCMin{9999999.};
   float sTPCMax{-9999999.};
   float fracsTPCMax{-9999999.};
-  float nITSclsMin;
-  float nITSclsIbMin;
+  float nITSclsMin{};
+  float nITSclsIbMin{};
   float dcaXYMax{-9999999.};
   float dcaZMax{-9999999.};
   float dcaMin{9999999.};

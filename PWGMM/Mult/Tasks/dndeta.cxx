@@ -61,7 +61,7 @@ struct MultiplicityCounter {
   Preslice<aod::McParticles> perMCCol = aod::mcparticle::mcCollisionId;
   PresliceUnsorted<ReTracks> perColU = aod::track::bestCollisionId;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> estimatorEta{"estimatorEta", 1.0, "eta range for INEL>0 sample definition"};
   Configurable<float> dcaZ{"dcaZ", 0.2f, "Custom DCA Z cut (ignored if negative)"};

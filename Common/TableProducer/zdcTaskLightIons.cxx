@@ -51,7 +51,7 @@ using ColEvSels = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0As, aod::C
 struct ZdcTaskLightIons {
 
   Produces<aod::ZDCLightIons> zdcTableLI;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   static const int nBCsPerOrbit = o2::constants::lhc::LHCMaxBunches;
   std::bitset<nBCsPerOrbit> beamPatternA;
   std::bitset<nBCsPerOrbit> beamPatternC;

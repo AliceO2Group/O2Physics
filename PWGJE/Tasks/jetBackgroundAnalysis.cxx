@@ -75,7 +75,7 @@ struct JetBackgroundAnalysisTask {
   int trackSelection = -1;
   TRandom3 randomNumber;
 
-  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase{};
 
   void init(o2::framework::InitContext&)
   {

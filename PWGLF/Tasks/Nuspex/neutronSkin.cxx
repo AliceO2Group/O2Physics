@@ -65,7 +65,7 @@ struct NeutronSkinTask {
   // ==========================================================================
   // SERVICES & CONSTANTS
   // ==========================================================================
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   static constexpr std::array<double, 94> PttJacek = {
     0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45,

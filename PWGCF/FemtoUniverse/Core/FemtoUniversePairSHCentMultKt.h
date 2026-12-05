@@ -300,7 +300,7 @@ class PairSHCentMultKt
     // int nqbin = fbinctn[0][0]->GetXaxis()->FindFixBin(kv);
     // int nqbinnotfix = fbinctn[0][0]->GetXaxis()->FindBin(kv);
 
-    FemtoUniverseSpherHarMath kYlm;
+    FemtoUniverseSpherHarMath kYlm{};
     kYlm.doYlmUpToL(kMaxL, qout, qside, qlong, fYlmBuffer.data());
 
     if (ChosenEventType == femto_universe_sh_container::EventType::same) {
@@ -405,8 +405,8 @@ class PairSHCentMultKt
   std::array<std::array<std::shared_ptr<TH1>, 7>, 4> fnums1D{};
   std::array<std::array<std::shared_ptr<TH1>, 7>, 4> fdens1D{};
 
-  TH1D* fbinctn[10][10];
-  TH1D* fbinctd[10][10];
+  TH1D* fbinctn[10][10]{};
+  TH1D* fbinctd[10][10]{};
 
   static constexpr int kMaxL = 2;
   static constexpr int kMaxJM = (kMaxL + 1) * (kMaxL + 1);

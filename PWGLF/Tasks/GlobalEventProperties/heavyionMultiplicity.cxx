@@ -153,7 +153,7 @@ auto static constexpr KnItsLayers = 7;
 struct HeavyionMultiplicity {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Preslice<TrackMCRecTable> perCollision = aod::track::collisionId;
 
   Configurable<float> etaRange{"etaRange", 1.0f, "Eta range to consider"};

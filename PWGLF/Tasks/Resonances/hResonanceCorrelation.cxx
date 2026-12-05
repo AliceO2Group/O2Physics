@@ -80,9 +80,9 @@ using AssocKstars = soa::Join<aod::AssocKstars>;
 
 struct HResonanceCorrelation {
   // for efficiency corrections if requested
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   o2::pwglf::ParticleCounter<o2::framework::O2DatabasePDG> mCounter;
 
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -1445,7 +1445,7 @@ struct HResonanceCorrelation {
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedPhi c;
+      CachedPhi c{};
       c.phi = assocCandidate.phi();
       c.eta = assocCandidate.eta();
       c.pt = assocCandidate.pt();
@@ -1807,7 +1807,7 @@ struct HResonanceCorrelation {
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedKstar c;
+      CachedKstar c{};
       c.phi = assocCandidate.phi();
       c.eta = assocCandidate.eta();
       c.pt = assocCandidate.pt();

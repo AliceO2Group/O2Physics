@@ -196,8 +196,8 @@ struct DaughterParticle {
   TString name;
   int pdgCode, charge;
   double mass;
-  std::array<float, nBetheParams> betheParams;
-  std::array<float, nTrkSettings> trkSettings;
+  std::array<float, nBetheParams> betheParams{};
+  std::array<float, nTrkSettings> trkSettings{};
   bool active{false};
   DaughterParticle(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe, const LabeledArray<double>& settings) : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_)
   {
@@ -263,8 +263,8 @@ struct DaughterKf {
   int64_t daughterTrackId;
   int id, species, sign, hypNucId{-1};
   KFParticle daughterKfp;
-  float dcaToPv, dcaToPvXY, dcaToPvZ, tpcNsigma, itsNsigma;
-  bool active;
+  float dcaToPv{}, dcaToPvXY{}, dcaToPvZ{}, tpcNsigma, itsNsigma;
+  bool active{};
   std::vector<float> vtx;
   DaughterKf(int species_, int64_t daughterTrackId_, int sign_, std::vector<float> vtx_, float tpcNsigma_, float itsNsigma_) : daughterTrackId(daughterTrackId_), id(uniqueId++), species(species_), sign(sign_), tpcNsigma(tpcNsigma_), itsNsigma(itsNsigma_), vtx(std::move(vtx_)) {}
   void addKfp(const KFParticle& daughterKfp_)
@@ -543,7 +543,7 @@ struct HypKfRecoTask {
 
   o2::aod::ITSResponse itsResponse;
   // CCDB
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<double> bField{"bField", -999, "bz field, -999 is automatic"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpPath{"grpPath", "GLO/GRP/GRP", "Path of the grp file"};
@@ -562,10 +562,10 @@ struct HypKfRecoTask {
   IndexPairsVec trackIndices;
   IndexPairs mcPartIndices;
   KFPVertex kfPrimVtx;
-  bool collHasCandidate, collHasMcTrueCandidate, collPassedEvSel, activeCascade, isMC;
-  int64_t mcCollTableIndex;
-  int mRunNumber, occupancy;
-  float dBz;
+  bool collHasCandidate{}, collHasMcTrueCandidate{}, collPassedEvSel{}, activeCascade{}, isMC{};
+  int64_t mcCollTableIndex{};
+  int mRunNumber{}, occupancy{};
+  float dBz{};
   //----------------------------------------------------------------------------------------------------------------
 
   void init(o2::framework::InitContext& context)
@@ -1299,8 +1299,8 @@ struct HypKfRecoTask {
   {
     constexpr int Ndim = 3;
     auto trackparCov = getTrackParCov(track);
-    std::array<float, Ndim> fP;
-    std::array<float, Ndim> fM;
+    std::array<float, Ndim> fP{};
+    std::array<float, Ndim> fM{};
     trackparCov.getXYZGlo(fP);
     trackparCov.getPxPyPzGlo(fM);
     float fPM[2 * Ndim];
@@ -1309,7 +1309,7 @@ struct HypKfRecoTask {
       fPM[i + Ndim] = fM[i] * std::abs(charge);
     }
     constexpr int NcovPars = 21;
-    std::array<float, NcovPars> fC;
+    std::array<float, NcovPars> fC{};
     trackparCov.getCovXYZPxPyPzGlo(fC);
     KFParticle part;
     part.Create(fPM, fC.data(), std::abs(charge) * track.sign(), mass);

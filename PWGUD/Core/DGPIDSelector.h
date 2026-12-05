@@ -65,15 +65,15 @@ struct DGPIDCut {
   float cutdetValueMax() { return mdetValuemax; }
 
  private:
-  int mnumPart;
-  int mcutPID;
-  int mcutDetector;
-  int mcutType;
-  int mcutApply;
-  float mptMin;
-  float mptMax;
-  float mdetValuemin;
-  float mdetValuemax;
+  int mnumPart{};
+  int mcutPID{};
+  int mcutDetector{};
+  int mcutType{};
+  int mcutApply{};
+  float mptMin{};
+  float mptMax{};
+  float mdetValuemin{};
+  float mdetValuemax{};
 
   // ClassDefNV(DGPIDCut, 1);
 };

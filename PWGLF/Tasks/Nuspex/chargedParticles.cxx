@@ -110,7 +110,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   }
 
   HistogramRegistry histos;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Service<o2::ccdb::BasicCCDBManager> ccdb{}; // ctp scalers for the interaction rate
   o2::ctpRateFetcher rateFetcher;
 

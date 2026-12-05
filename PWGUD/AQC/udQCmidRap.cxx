@@ -51,8 +51,8 @@ struct UDQCmid {
   Preslice<aod::Calos> perBCcalo = aod::calo::bcId;
 
   // global variables
-  float maxdEdxTPC;
-  float maxdEdxTOF;
+  float maxdEdxTPC{};
+  float maxdEdxTOF{};
 
   // get a DGCutparHolder
   DGCutparHolder diffCuts;

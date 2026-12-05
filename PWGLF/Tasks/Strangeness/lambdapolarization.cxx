@@ -79,7 +79,7 @@ struct lambdapolarization {
                                       std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
                                       "Latest acceptable timestamp of creation for the object"};
   } cfgCcdbParam;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   Configurable<float> cfgCentSel{"cfgCentSel", 80., "Centrality selection"};
@@ -150,19 +150,19 @@ struct lambdapolarization {
   TF1* fMultPVCutLow = nullptr;
   TF1* fMultPVCutHigh = nullptr;
 
-  int DetId;
-  int RefAId;
-  int RefBId;
+  int DetId{};
+  int RefAId{};
+  int RefBId{};
 
-  int QvecDetInd;
-  int QvecRefAInd;
-  int QvecRefBInd;
+  int QvecDetInd{};
+  int QvecRefAInd{};
+  int QvecRefBInd{};
 
-  float centrality;
+  float centrality{};
 
-  double angle;
-  double psi;
-  double relphi;
+  double angle{};
+  double psi{};
+  double relphi{};
 
   int currentRunNumber = -999;
   int lastRunNumber = -999;

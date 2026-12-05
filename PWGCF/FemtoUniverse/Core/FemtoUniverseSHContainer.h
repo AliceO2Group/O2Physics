@@ -177,7 +177,7 @@ class FemtoUniverseSHContainer
 
     int nqbin = fbinctn->GetXaxis()->FindFixBin(kv) - 1;
 
-    FemtoUniverseSpherHarMath kYlm;
+    FemtoUniverseSpherHarMath kYlm{};
     kYlm.doYlmUpToL(kMaxL, qout, qside, qlong, fYlmBuffer.data());
 
     if (ChosenEventType == femto_universe_sh_container::EventType::same) {
@@ -252,8 +252,8 @@ class FemtoUniverseSHContainer
   std::shared_ptr<TH3> fcovnum;
   std::shared_ptr<TH3> fcovden;
 
-  TH1D* fbinctn;
-  TH1D* fbinctd;
+  TH1D* fbinctn{};
+  TH1D* fbinctd{};
 
   static constexpr int kMaxL = 1;
   static constexpr int kMaxJM = (kMaxL + 1) * (kMaxL + 1);

@@ -334,13 +334,13 @@ struct Multiplicity {
   int dNchdEta = 0;
   int nPart = 0;
   TH1F* fhNPartTot = nullptr;           ///< total number of particles analyzed
-  TH1F* fhMultiplicity;                 ///< the multiplicity distribution
-  TH2F* fhV0Multiplicity;               ///< the V0M multiplicity histogram
-  TH2F* fhCL1Multiplicity;              ///< the CL1 multiplicity histogram
-  TH2F* fhCL1EtaGapMultiplicity;        ///< the CL1 with an eta gap multiplicity histogram
-  const TH1* fhV0MMultPercentile;       ///< the V0M Centrality / Multiplicity percentile estimation histogram
-  const TH1* fhCL1MultPercentile;       ///< the CL1 Centrality / Multiplicity percentile estimation histogram
-  const TH1* fhCL1EtaGapMultPercentile; ///< the CL1 with an eta gap Centrality / Multiplicity percentile estimation histogram
+  TH1F* fhMultiplicity{};                 ///< the multiplicity distribution
+  TH2F* fhV0Multiplicity{};               ///< the V0M multiplicity histogram
+  TH2F* fhCL1Multiplicity{};              ///< the CL1 multiplicity histogram
+  TH2F* fhCL1EtaGapMultiplicity{};        ///< the CL1 with an eta gap multiplicity histogram
+  const TH1* fhV0MMultPercentile{};       ///< the V0M Centrality / Multiplicity percentile estimation histogram
+  const TH1* fhCL1MultPercentile{};       ///< the CL1 Centrality / Multiplicity percentile estimation histogram
+  const TH1* fhCL1EtaGapMultPercentile{}; ///< the CL1 with an eta gap Centrality / Multiplicity percentile estimation histogram
 
   void init(TList* hlist)
   {
@@ -604,7 +604,7 @@ struct DptDptFilter {
 
   Multiplicity multiplicity;
   std::string otfGenerator;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   bool storedCcdbInfo = false;
   Preslice<DptDptFullTracksDetLevel> perCollision = aod::track::collisionId;
 
@@ -1148,7 +1148,7 @@ struct DptDptFilterTracks {
   Produces<aod::ScannedTrueTracks> scannedgentracks;
   Produces<aod::DptDptCFGenTracksInfo> gentracksinfo;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   bool storedccdbinfo = false;
 
   std::string cfgCCDBUrl{"http://ccdb-test.cern.ch:8080"};
@@ -1183,7 +1183,7 @@ struct DptDptFilterTracks {
                                                                            "PID criteria for deuterons"};
 
   OutputObj<TList> fOutput{"DptDptFilterTracksInfo", OutputObjHandlingPolicy::AnalysisObject};
-  Service<o2::framework::O2DatabasePDG> fPDG;
+  Service<o2::framework::O2DatabasePDG> fPDG{};
   PIDSpeciesSelection pidselector;
   bool checkAmbiguousTracks = false;
 

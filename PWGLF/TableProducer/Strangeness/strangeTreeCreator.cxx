@@ -150,10 +150,10 @@ struct CandidateV0 {
   float qtAP = -999.f;
   uint8_t isFD = 0u;
   o2::track::TrackParCov trackv0;
-  std::array<float, 3> mompos;
-  std::array<float, 3> momneg;
-  std::array<float, 3> momposMC;
-  std::array<float, 3> momnegMC;
+  std::array<float, 3> mompos{};
+  std::array<float, 3> momneg{};
+  std::array<float, 3> momposMC{};
+  std::array<float, 3> momnegMC{};
   float dcav0daugh = -999.f;
   float dcanegpv = -999.f;
   float dcapospv = -999.f;
@@ -185,11 +185,11 @@ struct StrangeTreeCreator {
   Produces<o2::aod::McV0TableAP> mcV0TableAP;
   std::mt19937 gen32;
   std::vector<CandidateV0> candidateV0s;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::vertexing::DCAFitterN<2> fitter;
 
-  int mRunNumber;
-  float mBz;
+  int mRunNumber{};
+  float mBz{};
   o2::base::MatLayerCylSet* lut = nullptr;
   Configurable<int> cfgMaterialCorrection{"cfgMaterialCorrection", static_cast<int>(o2::base::Propagator::MatCorrType::USEMatCorrLUT), "Type of material correction"};
 
@@ -333,7 +333,7 @@ struct StrangeTreeCreator {
   {
     candidateV0s.clear();
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     for (const auto& v0 : V0s) {
       auto posTrack = v0.posTrack_as<T>();
@@ -534,9 +534,9 @@ struct StrangeTreeCreator {
       auto v0Track = fitter.getTrack(0);
       bachelorTrack = fitter.getTrack(1);
 
-      std::array<float, 3> momV0;
-      std::array<float, 3> momBach;
-      std::array<float, 3> momCasc;
+      std::array<float, 3> momV0{};
+      std::array<float, 3> momBach{};
+      std::array<float, 3> momCasc{};
       v0Track.getPxPyPzGlo(momV0);
       bachelorTrack.getPxPyPzGlo(momBach);
       momTotXYZ(momCasc, momV0, momBach);
@@ -702,7 +702,7 @@ struct StrangeTreeCreator {
       }
 
       auto pdgCode = mcPart.pdgCode();
-      std::array<float, 3> secVtx;
+      std::array<float, 3> secVtx{};
       std::array<float, 3> momPosMC = std::array{static_cast<float>(-999.), static_cast<float>(-999.), static_cast<float>(-999.)};
       std::array<float, 3> momNegMC = std::array{static_cast<float>(-999.), static_cast<float>(-999.), static_cast<float>(-999.)};
 

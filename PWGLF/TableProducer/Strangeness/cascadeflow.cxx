@@ -345,7 +345,7 @@ struct cascadeFlow {
   Configurable<bool> applyCentWeightCorrection{"applyCentWeightCorrection", false, "apply centrality weight correction"};
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Add objects needed for ML inference
   o2::analysis::MlResponse<float> mlResponseXi;

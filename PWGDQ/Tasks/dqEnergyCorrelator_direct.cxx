@@ -173,7 +173,7 @@ struct AnalysisEnergyCorrelator {
   std::vector<MCSignal*> fGenMCPairSignals;
   std::vector<MCSignal*> fRecMCTripleSignals; // MC signals for reconstructed triples
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   int fCurrentRun = -1;
 
   // Preslice for association table

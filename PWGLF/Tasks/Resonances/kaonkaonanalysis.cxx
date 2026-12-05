@@ -214,7 +214,7 @@ struct kaonkaonAnalysisRun3 {
 
   double massKa = o2::constants::physics::MassKPlus;
   double rapidity{0.0}, mass{0.}, massrotation1{0.}, massrotation2{0.}, pT{0.};
-  float theta2;
+  float theta2{};
   ROOT::Math::PxPyPzMVector daughter1, daughter2, daughterRot, mother, motherRot, daughterSelected, fourVecDauCM, daughterRotCM;
   ROOT::Math::XYZVector randomVec, beamVec, normalVec;
   bool isMix = false;

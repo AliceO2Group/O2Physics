@@ -293,15 +293,15 @@ struct lambdajetpolarizationions {
 
   // Instantiating CCDB:
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Other useful variables:
   ctpRateFetcher rateFetcher;
-  int mRunNumber;
-  float magField;
+  int mRunNumber{};
+  float magField{};
   // For some binning variables:
-  int mBinHasRingJet;
-  int mBinHasRingV0;
+  int mBinHasRingJet{};
+  int mBinHasRingV0{};
   o2::parameters::GRPMagField* grpmag = nullptr;
 
   // Histogram axes configuration:
