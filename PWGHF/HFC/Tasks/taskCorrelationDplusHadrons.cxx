@@ -45,10 +45,13 @@
 #include <Framework/StepTHn.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TAxis.h>
 #include <TH1.h>
+#include <TH2.h>
 #include <THnSparse.h>
 #include <TString.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -104,6 +107,7 @@ struct HfTaskCorrelationDplusHadrons {
   Configurable<bool> fillHistoMcGen{"fillHistoMcGen", true, "Flag for filling histograms in MC Gen processes"};
   Configurable<int> applyEfficiency{"applyEfficiency", 1, "Flag for applying efficiency weights"};
   Configurable<bool> loadAccXEffFromCCDB{"loadAccXEffFromCCDB", false, "Flag for loading efficiency distributions from CCDB"};
+  Configurable<bool> useEffDplusVsPvContrib{"useEffDplusVsPvContrib", false, "Use D+ efficiency TH2 from CCDB, with pT on the x axis and the number of PV contributors on the y axis"};
   Configurable<int> selectionFlagDplus{"selectionFlagDplus", 7, "Selection Flag for D+"}; // 7 corresponds to topo+PID cuts
   Configurable<bool> selNoSameBunchPileUpColl{"selNoSameBunchPileUpColl", true, "Flag for rejecting the collisions associated with the same bunch crossing"};
   // Machine Learning options and selections
@@ -317,13 +321,22 @@ struct HfTaskCorrelationDplusHadrons {
       ccdb->setLocalObjectValidityChecking();
       ccdb->setCreatedNotAfter(ccdbNoLaterThan.value);
 
-      mEfficiencyPrompt = std::shared_ptr<TH1>(ccdb->getForTimeStamp<TH1F>(promptEffCcdbPath, timestampCcdb));
+      // D+ efficiency: TH1 vs pT, or TH2 vs pT (x axis) and number of PV contributors (y axis)
+      if (useEffDplusVsPvContrib) {
+        mEfficiencyPrompt = std::shared_ptr<TH1>(ccdb->getForTimeStamp<TH2F>(promptEffCcdbPath, timestampCcdb));
+      } else {
+        mEfficiencyPrompt = std::shared_ptr<TH1>(ccdb->getForTimeStamp<TH1F>(promptEffCcdbPath, timestampCcdb));
+      }
       if (mEfficiencyPrompt == nullptr) {
         LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", promptEffCcdbPath.value.c_str());
       }
       LOGF(info, "Loaded trigger efficiency (prompt D) histogram from %s", promptEffCcdbPath.value.c_str());
 
-      mEfficiencyFD = std::shared_ptr<TH1>(ccdb->getForTimeStamp<TH1F>(fdEffCcdbPath, timestampCcdb));
+      if (useEffDplusVsPvContrib) {
+        mEfficiencyFD = std::shared_ptr<TH1>(ccdb->getForTimeStamp<TH2F>(fdEffCcdbPath, timestampCcdb));
+      } else {
+        mEfficiencyFD = std::shared_ptr<TH1>(ccdb->getForTimeStamp<TH1F>(fdEffCcdbPath, timestampCcdb));
+      }
       if (mEfficiencyFD == nullptr) {
         LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", fdEffCcdbPath.value.c_str());
       }
@@ -334,6 +347,10 @@ struct HfTaskCorrelationDplusHadrons {
         LOGF(fatal, "Could not load efficiency histogram for associated particles from %s", associatedEffCcdbPath.value.c_str());
       }
       LOGF(info, "Loaded associated efficiency histogram from %s", associatedEffCcdbPath.value.c_str());
+    }
+
+    if ((applyEfficiency != 0) && useEffDplusVsPvContrib && !loadAccXEffFromCCDB) {
+      LOGF(fatal, "useEffDplusVsPvContrib requires loadAccXEffFromCCDB: the D+ efficiency vs pT and PV contributors is only available from CCDB");
     }
 
     constexpr std::size_t NBinLimitsMin{2u}; // at least one pT bin
@@ -382,12 +399,19 @@ struct HfTaskCorrelationDplusHadrons {
 
   /// D+ efficiency, from the CCDB histograms or from the configurable vectors
   /// \param ptD is the D+ transverse momentum
+  /// \param numPvContrib is the number of PV contributors of the collision (used only with useEffDplusVsPvContrib)
   /// \param isPrompt selects the prompt (true) or non-prompt (false) efficiency
   /// \return the efficiency, or a non-positive value if it is not available for this pT
-  double getEfficiencyDplus(float ptD, bool isPrompt)
+  double getEfficiencyDplus(float ptD, int numPvContrib, bool isPrompt)
   {
     if (loadAccXEffFromCCDB) {
       auto const& hEfficiency = isPrompt ? mEfficiencyPrompt : mEfficiencyFD;
+      if (useEffDplusVsPvContrib) {
+        // pT on the x axis; PV contributors on the y axis, clamped to the axis range (under/overflow -> first/last bin)
+        int const binPt = hEfficiency->GetXaxis()->FindFixBin(ptD);
+        int const binPvContrib = std::clamp(hEfficiency->GetYaxis()->FindFixBin(numPvContrib), 1, hEfficiency->GetYaxis()->GetNbins());
+        return hEfficiency->GetBinContent(binPt, binPvContrib);
+      }
       return hEfficiency->GetBinContent(hEfficiency->FindBin(ptD));
     }
     int const effBinD = o2::analysis::findBin(binsPtEfficiencyD, ptD);
@@ -414,15 +438,16 @@ struct HfTaskCorrelationDplusHadrons {
 
   /// Efficiency weight of the D+ candidate, or of the D+-hadron pair if ptHadron is given
   /// \param ptD is the D+ transverse momentum
+  /// \param numPvContrib is the number of PV contributors of the collision (used only with useEffDplusVsPvContrib)
   /// \param isPrompt selects the prompt (true) or non-prompt (false) D+ efficiency
   /// \param ptHadron is the associated-hadron transverse momentum (negative for the D+ only)
   /// \return 1/efficiency, 1 if the efficiencies are not applied, or -1 if the efficiency is not available
-  double getEfficiencyWeight(float ptD, bool isPrompt, float ptHadron = -1.f)
+  double getEfficiencyWeight(float ptD, int numPvContrib, bool isPrompt, float ptHadron = -1.f)
   {
     if (applyEfficiency == 0) {
       return 1.;
     }
-    double efficiency = getEfficiencyDplus(ptD, isPrompt);
+    double efficiency = getEfficiencyDplus(ptD, numPvContrib, isPrompt);
     if (efficiency <= 0.) {
       return -1.;
     }
@@ -449,7 +474,7 @@ struct HfTaskCorrelationDplusHadrons {
       if (!isSelectedMl(ptD, bdtScoreBkg, bdtScorePrompt, bdtScoreNonPrompt)) {
         continue;
       }
-      double const efficiencyWeightD = getEfficiencyWeight(ptD, isPromptAnalysis);
+      double const efficiencyWeightD = getEfficiencyWeight(ptD, candidate.numPvContrib(), isPromptAnalysis);
       if (efficiencyWeightD < 0.) {
         continue; // efficiency not available for this pT
       }
@@ -481,7 +506,7 @@ struct HfTaskCorrelationDplusHadrons {
       if (std::abs(trackDcaXY) >= dcaXYTrackMax || std::abs(trackDcaZ) >= dcaZTrackMax || trackTpcCrossedRows < nTpcCrossedRows) {
         continue;
       }
-      double const efficiencyWeight = getEfficiencyWeight(ptD, isPromptAnalysis, ptHadron);
+      double const efficiencyWeight = getEfficiencyWeight(ptD, pairEntry.numPvContrib(), isPromptAnalysis, ptHadron);
       if (efficiencyWeight < 0.) {
         continue; // efficiency not available for this pT
       }
@@ -541,7 +566,7 @@ struct HfTaskCorrelationDplusHadrons {
       if (!isSelectedMl(ptD, bdtScoreBkg, bdtScorePrompt, bdtScoreNonPrompt)) {
         continue;
       }
-      double const efficiencyWeightD = getEfficiencyWeight(ptD, isDplusPrompt);
+      double const efficiencyWeightD = getEfficiencyWeight(ptD, candidate.numPvContrib(), isDplusPrompt);
       if (efficiencyWeightD < 0.) {
         continue; // efficiency not available for this pT
       }
@@ -585,7 +610,7 @@ struct HfTaskCorrelationDplusHadrons {
       if (std::abs(trackDcaXY) > dcaXYTrackMax || std::abs(trackDcaZ) > dcaZTrackMax || trackTpcCrossedRows < nTpcCrossedRows) {
         continue;
       }
-      double const efficiencyWeight = getEfficiencyWeight(ptD, isDplusPrompt, ptHadron);
+      double const efficiencyWeight = getEfficiencyWeight(ptD, pairEntry.numPvContrib(), isDplusPrompt, ptHadron);
       if (efficiencyWeight < 0.) {
         continue; // efficiency not available for this pT
       }
@@ -608,7 +633,7 @@ struct HfTaskCorrelationDplusHadrons {
         registry.fill(HIST("hCorrel2DPtIntSignalRegionMcRec"), deltaPhi, deltaEta, efficiencyWeight);
         registry.fill(HIST("hDeltaEtaPtIntSignalRegionMcRec"), deltaEta, efficiencyWeight);
         registry.fill(HIST("hDeltaPhiPtIntSignalRegionMcRec"), deltaPhi, efficiencyWeight);
-        if (isPhysicalPrimary) {
+        if (isPhysicalPrimary && pairEntry.signalStatus()) {
           registry.fill(HIST("hCorrel2DVsPtPhysicalPrimaryMcRec"), deltaPhi, deltaEta, ptD, ptHadron, static_cast<int>(isDplusPrompt), poolBin, efficiencyWeight);
           if (isDplusPrompt && originHadron == RecoDecay::OriginType::Prompt) {
             registry.fill(HIST("hCorrel2DVsPtSignalRegionPromptDplusPromptHadronMcRec"), deltaPhi, deltaEta, ptD, ptHadron, poolBin, efficiencyWeight);
@@ -616,7 +641,7 @@ struct HfTaskCorrelationDplusHadrons {
             registry.fill(HIST("hCorrel2DVsPtSignalRegionNonPromptDplusNonPromptHadronMcRec"), deltaPhi, deltaEta, ptD, ptHadron, poolBin, efficiencyWeight);
           }
           // beauty-mother information, only for true non-prompt D+, to study the structures in the MC Closure test
-          if (storeBMotherInfo && pairEntry.signalStatus() && !isDplusPrompt) {
+          if (storeBMotherInfo && !isDplusPrompt) {
             float const ptB = pairEntry.ptB();
             float const deltaPhiBtoD = pairEntry.deltaPhiBtoD();
             registry.fill(HIST("hCorrel2DVsPtNonPromptDplusPhysicalPrimaryMcRecBMother"), deltaPhi, deltaEta, ptD, ptHadron, ptB, deltaPhiBtoD, efficiencyWeight);
