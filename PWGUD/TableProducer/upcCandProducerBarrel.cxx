@@ -272,12 +272,13 @@ struct UpcCandProducerBarrel {
   Configurable<float> maxAbsEta{"maxAbsEta", 0.8f, "Maximum |eta| of selected tracks"};
   Configurable<float> minPt{"minPt", 0.2f, "Minimum pT of selected tracks (GeV/c)"};
   Configurable<int> vetoBCWindow{"vetoBCWindow", 0, "FIT veto half-window in BC; <0 disables"};
-  Configurable<int> vetoFT0{"vetoFT0", 1, "FT0 veto: 0=off, 1=on"};
-  Configurable<int> vetoFV0{"vetoFV0", 0, "FV0 veto: 0=off, 1=on"};
-  Configurable<int> vetoFDD{"vetoFDD", 0, "FDD veto: 0=off, 1=on"};
-  Configurable<int> useTCE{"useTCE", 0, "Use TCE for lumi accounting: 0=off, 1=on"};
-  Configurable<int> useNearestCollidingBC{"useNearestCollidingBC", 0, "Use nearest colliding BC: 0=off, 1=on"};
-  Configurable<int> checkITSLayersAll{"checkITSLayersAll", 0, "Require kIsGoodITSLayersAll for lumi: 0=off, 1=on"};
+  Configurable<bool> vetoFT0{"vetoFT0", 1, "FT0 veto: 0=off, 1=on"};
+  Configurable<bool> vetoFV0{"vetoFV0", 0, "FV0 veto: 0=off, 1=on"};
+  Configurable<bool> vetoFDD{"vetoFDD", 0, "FDD veto: 0=off, 1=on"};
+  Configurable<bool> useTCE{"useTCE", 0, "Use TCE for lumi accounting: 0=off, 1=on"};
+  Configurable<bool> selectTOFmatchedVertices{"selectTOFmatchedVertices", 0, "Select vertices with at least one TOF-matched track: 0=off, 1=on"};  
+  Configurable<bool> useNearestCollidingBC{"useNearestCollidingBC", 0, "Use nearest colliding BC: 0=off, 1=on"};
+  Configurable<bool> checkITSLayersAll{"checkITSLayersAll", 0, "Require kIsGoodITSLayersAll for lumi: 0=off, 1=on"};
   Configurable<int> signalSourceId{"signalSourceId", 1, "MC source ID stored as embedded signal"};
 
   Configurable<float> minAmpFV0A{"minAmpFV0A", 150.f, "Minimum amplitude for FV0A veto"};
@@ -764,13 +765,19 @@ struct UpcCandProducerBarrel {
       const auto iTF = localTFIndex[bc.globalIndex()];
       const int64_t bcInTF = (globalBC - bcSOR) % nBCsPerTF;
       const int32_t rofInTF = getRofInTF(bcInTF);
+      const bool isVertexTOFmatched = collision.selection_bit(aod::evsel::kIsVertexTOFmatched);
+      if (selectTOFmatchedVertices && !isVertexTOFmatched) {
+        continue;
+      }
       const bool upcMode = (collision.flags() & dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) != 0;
       const bool noPileupInRof = (vNonUpcColisionsPerROF[iTF][rofInTF] == 0);
       const bool goodITSLayersAll = collision.selection_bit(aod::evsel::kIsGoodITSLayersAll);
+
       uint8_t flags = 0;
       flags |= upcMode << 0;
       flags |= noPileupInRof << 1;
       flags |= goodITSLayersAll << 2;
+      flags |= isVertexTOFmatched << 3;
       const auto occupancyFT0C = vOccupancyFT0C[iTF][bcInTF];
       const auto distFT0 = minDistanceFT0[iTF][bcInTF];
       const auto distFV0 = minDistanceFV0[iTF][bcInTF];
