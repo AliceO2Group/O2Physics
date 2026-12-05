@@ -276,7 +276,7 @@ struct UpcCandProducerBarrel {
   Configurable<bool> vetoFV0{"vetoFV0", 0, "FV0 veto: 0=off, 1=on"};
   Configurable<bool> vetoFDD{"vetoFDD", 0, "FDD veto: 0=off, 1=on"};
   Configurable<bool> useTCE{"useTCE", 0, "Use TCE for lumi accounting: 0=off, 1=on"};
-  Configurable<bool> selectTOFmatchedVertices{"selectTOFmatchedVertices", 0, "Select vertices with at least one TOF-matched track: 0=off, 1=on"};  
+  Configurable<bool> selectTOFmatchedVertices{"selectTOFmatchedVertices", 0, "Select vertices with at least one TOF-matched track: 0=off, 1=on"};
   Configurable<bool> useNearestCollidingBC{"useNearestCollidingBC", 0, "Use nearest colliding BC: 0=off, 1=on"};
   Configurable<bool> checkITSLayersAll{"checkITSLayersAll", 0, "Require kIsGoodITSLayersAll for lumi: 0=off, 1=on"};
   Configurable<int> signalSourceId{"signalSourceId", 1, "MC source ID stored as embedded signal"};
