@@ -10,31 +10,8 @@
 // or submit itself to any jurisdiction.
 
 /// \file radialFlowSpeciesCov.cxx
-/// \brief Radial-flow fluctuations of identified hadrons: v0(pT) of pions, kaons and protons against one
-///        charged [pT] reference, and the species-pair covariance, with the unit-normalised spectra and
-///        Poisson bootstrap of the model analysis (the four-point V0V0 of the model analysis is not measured).
-///        Species: charged hadrons (bulk), pions, kaons, protons, and the proton cross-checks antiproton and
-///        proton DCA_xy core / tail. (Lambda, Xi and Omega were removed on 6 Dec 2026, to be added back later.)
-///        Subevents A = [-0.8, -gap/2] and B = [gap/2, 0.8] with gaps 0 and 0.4; both orderings
-///        are stored: spectrum in A with reference B ("ab": MA, GA) and spectrum in B with
-///        reference A ("ba": MB, GB); the species-pair covariance NN holds every (A, B) species
-///        pair, so ab and ba of a pair are its two transposed blocks.
-///        Structure and MC conventions follow radialFlowDecorr.cxx (MC collision with its best reco collision,
-///        track origin, efficiency and fake maps).
-///        Parts marked "[myPIDTask]" are kept from myPIDTask.cxx by A. Dijkstra
-///        (github.com/AnneDijkstra88/Thesis): centrality-estimator choice, the before/after
-///        selection QA, and the TPC+TOF 3-sigma PID (here a selection variation; its 3-sigma box is
-///        also the nominal box). Nominal PID: TPC only below the species thresholds (pi 0.6, K 0.5, p 0.8 GeV/c), TPC+TOF above,
-///        |n sigma| < 3 with exclusion, and for protons the ITS cluster-size veto |n sigma_ITS| < 3 of
-///        netprotcumulants.cxx (chosen with the pid/* scheme study: statistics and purity, MC truth,
-///        clean Lambda protons in data). TPC and TOF n sigma can be recentred with maps (cfgPidRec), measured
-///        in the QA pass from clean K0S pions, clean Lambda protons and tagged kaons (the only use of the V0 table).
-///        Low-pT protons: ITS-only tracks (no TPC) with isQualityTrackITS of the trackselection task and the
-///        DCA cuts of the global tracks, identified by ITS cluster size (|n sigma_ITS| < 3 with exclusion),
-///        below cfgItsOnlyPtMax (off by default); they enter the identified species only, never the bulk or the
-///        reference. ITS-only tracks are fitted with the pion mass, so the proton pT is corrected with the MC map
-///        hItsOnlyPtShift_proton of the calibration list; without the map no ITS-only track is identified.
-/// \author Somadutta Bhatta
+/// \brief Analysis task for radial-flow fluctuations between species of identified hadrons: v0(pT) and factorization breaking of pions, kaons and protons.
+/// \author Somadutta Bhatta, Anne Dijkstra
 
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
