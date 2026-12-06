@@ -143,7 +143,7 @@ int GetAcceptanceCategory(int cellid, int& globalrow, int& globalcol, int& super
 }
 
 struct Photon {
-  Photon(float eta_tmp, float phi_tmp, float energy_tmp, int clusteridin = 0, int cellidin = 0) : eta(eta_tmp), phi(phi_tmp), energy(energy_tmp), theta(2 * std::atan2(std::exp(-eta), 1)), clusterid(clusteridin), cellid(cellidin)
+  Photon(float eta_tmp, float phi_tmp, float energy_tmp, int clusteridin = 0, int cellidin = 0) : eta(eta_tmp), phi(phi_tmp), energy(energy_tmp), theta(2 * std::atan2(std::exp(-eta), 1)), cellid(cellidin), clusterid(clusteridin)
   {
 
     px = energy * std::sin(theta) * std::cos(phi);
@@ -164,8 +164,8 @@ struct Photon {
   float phi;
   float energy;
   float theta;
-  int row{};                 // Global row
-  int col{};                 // Global column
+  int row{};               // Global row
+  int col{};               // Global column
   int acceptance_category; // One of the nine acceptance categories (EMCal, DCal or one third and behindTRD, border and inside)
   int cellid;
   int clusterid;
