@@ -65,8 +65,8 @@ struct phosCalibration {
    public:
     photon() = default;
     explicit photon(const photon& p) = default;
-    explicit photon(const TLorentzVector& p) : TLorentzVector(p), fabsId(0), fBad(false) {}
-    explicit photon(double px, double py, double pz, double e) : TLorentzVector(px, py, pz, e), fabsId(0), fBad(false) {}
+    explicit photon(const TLorentzVector& p) : TLorentzVector(p) {}
+    explicit photon(double px, double py, double pz, double e) : TLorentzVector(px, py, pz, e) {}
     void setAbsId(int16_t id) { fabsId = id; }
     void setBad() { fBad = true; }
     void setBC(uint64_t bc) { fBC = bc; }
