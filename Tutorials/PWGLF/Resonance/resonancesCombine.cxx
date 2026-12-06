@@ -121,7 +121,7 @@ struct ResonanceCombine {
     return false;
   }
 
-  double rapidity, mass, pT, paircharge;
+  double rapidity{}, mass{}, pT{}, paircharge{};
   TLorentzVector daughter1, daughter2, mother;
   template <bool IsMC, bool IsMix, typename CollisionType, typename TracksType>
   void fillHistograms(const CollisionType& collision, const TracksType& dTracks1, const TracksType& dTracks2)

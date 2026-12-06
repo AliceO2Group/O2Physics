@@ -62,7 +62,7 @@ struct HfTaskMiniCandidateCreator2Prong {
   Configurable<float> minParamChange{"minParamChange", 1.e-3f, "Stop iterations if largest change of any X is smaller than this"};
   Configurable<float> minRelChi2Change{"minRelChi2Change", 0.9f, "Stop iterations if chi2/chi2old > this"};
 
-  o2::vertexing::DCAFitterN<2> fitter{}; // 2-prong vertex fitter
+  o2::vertexing::DCAFitterN<2> fitter; // 2-prong vertex fitter
 
   using TracksWithCov = soa::Join<Tracks, TracksCov>;
 
@@ -148,8 +148,8 @@ struct HfTaskMiniCandidateSelectorD0 {
   Configurable<float> cpaMin{"cpaMin", 0.98f, "Min. cosine of pointing angle"};
   Configurable<float> massWindow{"massWindow", 0.4f, "Half-width of the invariant-mass window [Gev/c^2]"};
 
-  TrackSelectorPi selectorPion{};
-  TrackSelectorKa selectorKaon{};
+  TrackSelectorPi selectorPion;
+  TrackSelectorKa selectorKaon;
 
   using TracksWithPid = soa::Join<Tracks,
                                   aod::pidTPCFullPi, aod::pidTPCFullKa,
