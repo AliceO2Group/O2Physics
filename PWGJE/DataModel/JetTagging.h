@@ -206,7 +206,7 @@ namespace jetgnnscore
 {
 DECLARE_SOA_COLUMN(TrackScoreML, trackScoreML, float);      //! GNN track-origin D_b per GnnTracks row.
 DECLARE_SOA_COLUMN(VertexIndexML, vertexIndexML, uint16_t); //! Predicted vertex index in the jet, with 0 for no assigned vertex.
-DECLARE_SOA_COLUMN(DoubleBScore, doubleBScore, float);     //! GNN score for exactly two open-beauty hadrons, or -1 if unavailable.
+DECLARE_SOA_COLUMN(DoubleBScore, doubleBScore, float);      //! GNN score for exactly two open-beauty hadrons, or -1 if unavailable.
 } // namespace jetgnnscore
 
 // GnnTracks has one row per evaluated (jet, track) pair. Its jet and track indices
