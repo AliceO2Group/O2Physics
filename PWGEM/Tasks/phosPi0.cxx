@@ -80,7 +80,7 @@ struct PhosPi0 {
   using McClusters = soa::Join<aod::CaloClusters, aod::PHOSCluLabels>;
   using McAmbClusters = soa::Join<aod::CaloAmbiguousClusters, aod::PHOSAmbCluLabels>;
 
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
@@ -123,12 +123,12 @@ struct PhosPi0 {
 
   int mPrevMCColId = -1; // mark MC collissions already scanned
   // fast access to histos
-  TH1* hColl;
-  TH3 *hReMod, *hMiMod, *hReAsym, *hMiAsym;
-  TH2 *hReAll, *hReDisp, *hReCPV, *hReBoth, *hSignalAll, *hPi0SignalAll, *hPi0SignalCPV, *hPi0SignalDisp,
-    *hPi0SignalBoth, *hMiAll, *hMiDisp, *hMiCPV, *hMiBoth;
-  TH2 *hReOneAll, *hReOneDisp, *hReOneCPV, *hReOneBoth, *hMiOneAll, *hMiOneDisp, *hMiOneCPV, *hMiOneBoth;
-  TH2 *hReTime12, *hReTime30, *hReTime50, *hReTime100;
+  TH1* hColl{};
+  TH3 *hReMod{}, *hMiMod{}, *hReAsym{}, *hMiAsym{};
+  TH2 *hReAll{}, *hReDisp{}, *hReCPV{}, *hReBoth{}, *hSignalAll{}, *hPi0SignalAll{}, *hPi0SignalCPV{}, *hPi0SignalDisp{},
+    *hPi0SignalBoth{}, *hMiAll{}, *hMiDisp{}, *hMiCPV{}, *hMiBoth{};
+  TH2 *hReOneAll{}, *hReOneDisp{}, *hReOneCPV{}, *hReOneBoth{}, *hMiOneAll{}, *hMiOneDisp{}, *hMiOneCPV{}, *hMiOneBoth{};
+  TH2 *hReTime12{}, *hReTime30{}, *hReTime50{}, *hReTime100{};
 
   std::vector<double> pt = {0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.1,
                             1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.2, 4.4, 4.5, 4.6, 4.8, 5.0,
