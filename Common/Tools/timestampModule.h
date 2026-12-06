@@ -53,20 +53,15 @@ struct TimestampConfigurables : o2::framework::ConfigurableGroup {
 class TimestampModule
 {
  public:
-  TimestampModule()
-  {
-    // constructor: initialize at defaults
-    lastRunNumber = 0;
-    orbitResetTimestamp = 0;
-  };
+  TimestampModule() = default;
 
   o2::common::timestamp::TimestampConfigurables timestampOpts;
 
   // objects necessary during processing
   std::map<int, int64_t> mapRunToOrbitReset;                      /// Cache of orbit reset timestamps
   std::map<int, std::pair<int64_t, int64_t>> mapRunToRunDuration; /// Cache of run duration timestamps
-  int lastRunNumber;                                              /// Last run number processed
-  int64_t orbitResetTimestamp;                                    /// Orbit-reset timestamp in us
+  int lastRunNumber{0};                                           /// Last run number processed
+  int64_t orbitResetTimestamp{0};                                 /// Orbit-reset timestamp in us
   std::pair<int64_t, int64_t> runDuration;                        /// Pair of SOR and EOR timestamps
 
   template <typename TTimestampOpts, typename TMetadatahelper>

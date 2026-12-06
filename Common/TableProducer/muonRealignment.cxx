@@ -98,9 +98,9 @@ struct MuonRealignment {
   map<int, math_utils::Transform3D> transformRef; // reference geometry w.r.t track data
   map<int, math_utils::Transform3D> transformNew; // new geometry
   globaltracking::MatchGlobalFwd mMatching;
-  int fCurrentRun;        // needed to detect if the run changed and trigger update of calibrations etc.
-  double mImproveCutChi2; // Chi2 cut for track improvement.
-  Service<ccdb::BasicCCDBManager> ccdb;
+  int fCurrentRun{};        // needed to detect if the run changed and trigger update of calibrations etc.
+  double mImproveCutChi2{}; // Chi2 cut for track improvement.
+  Service<ccdb::BasicCCDBManager> ccdb{};
   TGeoManager* geoNew = nullptr;
   TGeoManager* geoRef = nullptr;
 

@@ -31,6 +31,7 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -374,7 +375,7 @@ int runGlauberFit(const TString& lInputFileName = "AnalysisResultsLHC24ar.root",
   hGlauberParameters->SetBinContent(5, fitfunc->GetParameter(4));
   hGlauberParameters->Write();
 
-  Double_t lLoRangeGlauber, lHiRangeGlauber;
+  Double_t lLoRangeGlauber = NAN, lHiRangeGlauber = NAN;
   fitfunc->GetRange(lLoRangeGlauber, lHiRangeGlauber);
   hGlauberFitRange->SetBinContent(1, lLoRangeGlauber);
   hGlauberFitRange->SetBinContent(2, lHiRangeGlauber);

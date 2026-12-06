@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -62,8 +63,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include <math.h>
 
 namespace o2::aod
 {
@@ -204,7 +203,7 @@ class pidTPCModule
   std::string networkVersion;
 
   // To get automatically the proper Hadronic Rate
-  std::string irSource = "";
+  std::string irSource;
   o2::common::core::CollisionSystemType::collType collsys = o2::common::core::CollisionSystemType::kCollSysUndef;
 
   // Parametrization configuration
@@ -438,7 +437,7 @@ class pidTPCModule
     constexpr float LightSpeedDm2PS = o2::constants::physics::LightSpeedCm2PS / 10.f;
 
     struct NNVersionEntry {
-      std::string_view versionName{};
+      std::string_view versionName;
       int numberOfFeatures{};
       int versionNumber{};
     };
@@ -817,8 +816,8 @@ class pidTPCModule
         }
         //_________________________________________________________
 
-        double hadronicRate;
-        int occupancy;
+        double hadronicRate = NAN;
+        int occupancy = 0;
         if (trk.has_collision() && cols.size() > 0) {
           auto collision = cols.iteratorAt(trk.collisionId());
           hadronicRate = hadronicRateForCollision[trk.collisionId()];
