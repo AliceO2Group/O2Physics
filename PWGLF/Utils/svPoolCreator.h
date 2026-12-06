@@ -259,7 +259,7 @@ class svPoolCreator
           }
           auto overlapBracket = track0Seed.collBracket.getOverlap(track1Seed.collBracket);
 
-          svCandPool.emplace_back(SVCand{track0Seed.Idxtr, track1Seed.Idxtr, overlapBracket});
+          svCandPool.emplace_back(SVCand{.tr0Idx = track0Seed.Idxtr, .tr1Idx = track1Seed.Idxtr, .collBracket = overlapBracket});
         }
       }
     }

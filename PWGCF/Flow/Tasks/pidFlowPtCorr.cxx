@@ -4408,7 +4408,7 @@ struct PidFlowPtCorr {
         continue;
       }
       const bool nominal = track.passesGlobalBaseline() && passesTrackDcaXY(track);
-      auto& reco = candidates.emplace_back(Candidate{track.pt(), track.dcaXY(), track.sign(), nominal, kSpectrumNoParticle});
+      auto& reco = candidates.emplace_back(Candidate{.pt = track.pt(), .dcaXY = track.dcaXY(), .sign = track.sign(), .nominal = nominal, .origin = kSpectrumNoParticle});
       if (eventType != kSpectrumMatchedEvent) {
         reco.origin = eventType == kSpectrumExtraReco ? kSpectrumSplitCollision : kSpectrumNonfiducialEvent;
         continue;
@@ -4496,7 +4496,7 @@ struct PidFlowPtCorr {
         continue;
       }
       const int64_t truthIndex = collision.mcCollisionId() - mcCollisions.offset();
-      auto& event = selected.emplace_back(RecoEvent{collision.globalIndex(), truthIndex, cent, collision.numContrib(), kSpectrumUnlabelledEvent});
+      auto& event = selected.emplace_back(RecoEvent{.collisionId = collision.globalIndex(), .truthIndex = truthIndex, .cent = cent, .contributors = collision.numContrib(), .type = kSpectrumUnlabelledEvent});
       if (!collision.has_mcCollision() || truthIndex < 0 || truthIndex >= mcCollisions.size()) {
         continue;
       }

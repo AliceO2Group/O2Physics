@@ -713,8 +713,7 @@ struct PhotonMixedEventProducer {
           }
         };
         auto fillPartnerQA = [&](EventCopy const& partner, int age) { // returns partner minus current
-          const PartnerDiff d{partner.z - current.z, partner.cent - current.cent, partner.occupancy - current.occupancy,
-                              1.e-3f * static_cast<float>(partner.timestamp > current.timestamp ? partner.timestamp - current.timestamp : current.timestamp - partner.timestamp)};
+          const PartnerDiff d{.dz = partner.z - current.z, .dcent = partner.cent - current.cent, .docc = partner.occupancy - current.occupancy, .dt = 1.e-3f * static_cast<float>(partner.timestamp > current.timestamp ? partner.timestamp - current.timestamp : current.timestamp - partner.timestamp)};
           registry.fill(HIST("Mix/hDz"), d.dz);
           registry.fill(HIST("Mix/hDOccupancy"), d.docc);
           registry.fill(HIST("Mix/hDCent"), d.dcent);

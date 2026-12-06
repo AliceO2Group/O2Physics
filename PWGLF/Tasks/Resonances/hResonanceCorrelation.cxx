@@ -317,7 +317,7 @@ struct HResonanceCorrelation {
     std::vector<ValidParticle> assocParticles;
     void addValidParticle(float eta, float phi, float pt, int region, float efficiency, float efficiencyError, int type, float mass = 0.f)
     {
-      ValidParticle particle{eta, phi, pt, region, efficiency, efficiencyError, mass};
+      ValidParticle particle{.eta = eta, .phi = phi, .pt = pt, .region = region, .efficiency = efficiency, .efficiencyError = efficiencyError, .mass = mass};
 
       if (type == -1) {
         trigParticles.push_back(particle);

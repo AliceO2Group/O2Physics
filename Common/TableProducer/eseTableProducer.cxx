@@ -549,7 +549,7 @@ struct EseTableProducer {
       }
     }
 
-    const XAxis xaxis{collision.centFT0C(), tracks.size()};
+    const XAxis xaxis{.centrality = collision.centFT0C(), .multiplicity = tracks.size()};
     if (cfgUseAdditionalEventCut && !eventSelected(collision, xaxis.multiplicity, xaxis.centrality))
       return;
 

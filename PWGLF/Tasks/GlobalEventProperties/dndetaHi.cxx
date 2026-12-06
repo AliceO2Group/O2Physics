@@ -1281,7 +1281,7 @@ struct DndetaHi {
 
     // Use global IDs, not row numbers: input slices may have nonzero offsets.
     for (const auto& collision : mcCollisions) {
-      truth.emplace(collision.globalIndex(), TruthEvent{collision.posZ(), collision.centFT0M(), collision.bestCollisionIndex()});
+      truth.emplace(collision.globalIndex(), TruthEvent{.z = collision.posZ(), .cent = collision.centFT0M(), .bestCollision = collision.bestCollisionIndex()});
     }
     for (const auto& particle : mcParticles) {
       auto event = truth.find(particle.mcCollisionId());

@@ -392,8 +392,8 @@ struct F0phiproxy {
 
   void init(InitContext const&)
   {
-    pionSelection = {pionPIDMode.value, pionTPC.value, pionTOF.value, pionCombined.value, pionTPCWithTOF.value, requireTOF.value, pionTPCMomentumEdges.value, pionTPCMomentumCuts.value};
-    kaonSelection = {kaonPIDMode.value, kaonTPC.value, kaonTOF.value, kaonCombined.value, kaonTPCWithTOF.value, requireTOF.value, kaonTPCMomentumEdges.value, kaonTPCMomentumCuts.value};
+    pionSelection = {.mode = pionPIDMode.value, .tpc = pionTPC.value, .tof = pionTOF.value, .combined = pionCombined.value, .tpcWithTOF = pionTPCWithTOF.value, .requireTOF = requireTOF.value, .momentumEdges = pionTPCMomentumEdges.value, .momentumCuts = pionTPCMomentumCuts.value};
+    kaonSelection = {.mode = kaonPIDMode.value, .tpc = kaonTPC.value, .tof = kaonTOF.value, .combined = kaonCombined.value, .tpcWithTOF = kaonTPCWithTOF.value, .requireTOF = requireTOF.value, .momentumEdges = kaonTPCMomentumEdges.value, .momentumCuts = kaonTPCMomentumCuts.value};
     validatePID(pionSelection);
     validatePID(kaonSelection);
     if (doprocess && doprocessMCReco) {

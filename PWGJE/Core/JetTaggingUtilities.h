@@ -606,7 +606,7 @@ BeautyHadronOrigin openBeautyHadronOrigin(Particle const& particle, std::unorder
     hadronOrigin = particle.globalIndex();
   }
   const int64_t quarkOrigin = matchingQuarkOrigins.size() == 1 ? *matchingQuarkOrigins.begin() : -1;
-  return {hadronOrigin, quarkOrigin};
+  return {.hadronId = hadronOrigin, .quarkId = quarkOrigin};
 }
 
 struct DecayChainAncestry {

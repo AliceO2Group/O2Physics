@@ -911,7 +911,7 @@ struct FlowGfwEse {
       densitycorrections.v4 = v4;
       densitycorrections.density = tracks.size();
     }
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, run, densitycorrections, acceptedTracks);
       if (cfgConsistentEventFlag & 1)
@@ -1204,7 +1204,7 @@ struct FlowGfwEse {
     if (cfgRunByRun)
       th1sList[run][hEventSel]->Fill(kOccupancy);
 
-    const XAxis xaxis{getCentrality(collision), tracks.size(), (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
     if (cfgTimeDependent && run == *firstRunOfCurrentFill && firstRunOfCurrentFill != o2::analysis::gfwflowese::firstRunsOfFill.end() - 1)
       ++firstRunOfCurrentFill;
 
@@ -1244,7 +1244,7 @@ struct FlowGfwEse {
       return;
     if (mPtv[0] < MeanPtThr)
       return;
-    const XAxis xaxis{getCentrality(collision), tracks.size(), -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = -1.0};
     if (cfgUseAdditionalEventCut && !eventSelected(collision, xaxis.multiplicity, xaxis.centrality, -1))
       return;
 

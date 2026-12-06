@@ -858,7 +858,7 @@ struct FlowCumulantsUpc {
     float weff = 1, wacc = 1;
     double nTracksRaw = 0.;
     double nTracksCorrected = 0.;
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nNeg = 0, .nMid = 0, .nPos = 0, .nFull = 0};
     std::vector<float> consistentEventVector = cfgConsistentEventVector;
 
     for (const auto& track : tracks) {
