@@ -561,7 +561,7 @@ struct BeautyHadronOrigin {
   int64_t quarkId;
   float hadronPt;
 
-  int64_t chainId() const { return quarkId >= 0 ? quarkId : hadronId; }
+  [[nodiscard]] int64_t chainId() const { return quarkId >= 0 ? quarkId : hadronId; }
 };
 
 template <typename AllMCParticles, typename Particle>
@@ -609,7 +609,7 @@ BeautyHadronOrigin openBeautyHadronOrigin(Particle const& particle, std::unorder
     hadronOrigin = particle.globalIndex();
   }
   const int64_t quarkOrigin = matchingQuarkOrigins.size() == 1 ? *matchingQuarkOrigins.begin() : -1;
-  return {hadronOrigin, quarkOrigin, hadronPt};
+  return {.hadronId = hadronOrigin, .quarkId = quarkOrigin, .hadronPt = hadronPt};
 }
 
 struct DecayChainAncestry {
@@ -695,7 +695,7 @@ struct JetFlavourMultipleB {
   int nOpenB = 0;
   bool hasClosedB = false;
   bool hasOpenBFromClosedB = false;
-  std::vector<int32_t> beautyHadronIds{};
+  std::vector<int32_t> beautyHadronIds;
 };
 
 /// Classify by hadrons and record open- and closed-beauty information in the jet cone.
@@ -1065,7 +1065,7 @@ typename ProngType::iterator jetFromProngMaxDecayLength(const JetType& jet, floa
 }
 
 template <typename T, typename U>
-bool isTaggedJetSV(T const jet, U const& /*prongs*/, float prongChi2PCAMin, float prongChi2PCAMax, float prongsigmaLxyMax, float prongIPxyMin, float prongIPxyMax, float svDispersionMax, float doXYZ = false, float tagPointForSV = 15.)
+bool isTaggedJetSV(T const jet, U const& /*prongs*/, float prongChi2PCAMin, float prongChi2PCAMax, float prongsigmaLxyMax, float prongIPxyMin, float prongIPxyMax, float svDispersionMax, bool doXYZ = false, float tagPointForSV = 15.)
 {
   bool checkSv = false;
   auto bjetCand = jetFromProngMaxDecayLength<U>(jet, prongChi2PCAMin, prongChi2PCAMax, prongsigmaLxyMax, prongIPxyMin, prongIPxyMax, doXYZ, &checkSv);

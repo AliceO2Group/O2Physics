@@ -22,7 +22,8 @@
 
 #include <CommonConstants/PhysicsConstants.h>
 
-#include <Math/Vector4D.h>
+#include <Math/Vector4D.h> // IWYU pragma: keep
+#include <Math/Vector4Dfwd.h>
 
 #include <algorithm>
 #include <cmath>
@@ -47,8 +48,8 @@ enum class BJetCategory {
 };
 
 struct PartialDecayChain {
-  FourVector matchedParticleMomentum{};
-  FourVector pionTrackMomentum{};
+  FourVector matchedParticleMomentum;
+  FourVector pionTrackMomentum;
   std::unordered_set<int64_t> matchedParticleIds;
   int nTracks = 0;
 };
@@ -56,10 +57,10 @@ using PartialDecayChains = std::map<int16_t, PartialDecayChain>;
 
 struct TruthBeautyHadron {
   int64_t particleId = -1;
-  FourVector momentum{};
+  FourVector momentum;
   int pdgCode = 0;
 
-  bool isBaryon() const { return (std::abs(pdgCode) / 1000) % 10 != 0; }
+  [[nodiscard]] bool isBaryon() const { return (std::abs(pdgCode) / 1000) % 10 != 0; }
 };
 
 struct BeautyHadronMatch {
@@ -85,7 +86,7 @@ inline BPairObservables getBPairObservables(FourVector const& first, FourVector 
   const double deltaR = pt1 > 0. && pt2 > 0. ? jetutilities::deltaR(first.Eta(), first.Phi(), second.Eta(), second.Phi()) : undefined;
   const double radius = pair.Pt() > 0. && std::isfinite(jetPhi) ? jetutilities::deltaR(pair.Eta(), pair.Phi(), jetEta, jetPhi) : undefined;
   const double kt = std::min(pt1, pt2) * std::sin(std::min(deltaR, std::numbers::pi / 2.));
-  return {deltaR, radius, kt, pair.M(), ptSum > 0. ? std::abs(pt1 - pt2) / ptSum : undefined};
+  return {.deltaR = deltaR, .radius = radius, .kt = kt, .mass = pair.M(), .asymmetry = ptSum > 0. ? std::abs(pt1 - pt2) / ptSum : undefined};
 }
 
 /// Classify a jet with at least one open-beauty hadron.
@@ -135,7 +136,7 @@ inline std::vector<BeautyHadronMatch> matchDecayChainsToBeautyHadrons(std::span<
       }
       const double deltaR = jetutilities::deltaR(chains[i].Eta(), chains[i].Phi(), momentum.Eta(), momentum.Phi());
       if (deltaR < maxDeltaR) {
-        candidates.push_back({{i, j}, deltaR});
+        candidates.push_back({.match = {.chainIndex = i, .hadronIndex = j}, .deltaR = deltaR});
       }
     }
   }

@@ -778,8 +778,12 @@ struct BjetTaggingGnn {
 
   void addBJetMultiplicityHistograms(const std::string& prefix, const std::string& suffix = "")
   {
+    std::string source = prefix;
+    source.append("_b").append(suffix);
     for (const auto* label : kBJetMultiplicityLabels) {
-      registry.addClone(prefix + "_b" + suffix, prefix + "_" + label + suffix);
+      std::string target = prefix;
+      target.append("_").append(label).append(suffix);
+      registry.addClone(source, target);
     }
   }
 

@@ -20,6 +20,7 @@
 
 #include "PWGJE/Core/JetTaggingUtilities.h"
 #include "PWGJE/DataModel/Jet.h" // IWYU pragma: keep
+#include "PWGJE/DataModel/JetReducedData.h"
 
 #include "Common/Core/RecoDecay.h"
 
@@ -135,9 +136,9 @@ namespace jettagging
 namespace flavourdef
 {
 DECLARE_SOA_COLUMN(Origin, origin, int8_t);
-DECLARE_SOA_COLUMN(NOpenB, nOpenB, int);                            //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
-DECLARE_SOA_COLUMN(HasClosedB, hasClosedB, bool);                   //! Whether a bottomonium is in the jet cone
-DECLARE_SOA_COLUMN(HasOpenBFromClosedB, hasOpenBFromClosedB, bool); //! Whether an open-beauty hadron in the cone has a bottomonium ancestor
+DECLARE_SOA_COLUMN(NOpenB, nOpenB, int);                                                     //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
+DECLARE_SOA_COLUMN(HasClosedB, hasClosedB, bool);                                            //! Whether a bottomonium is in the jet cone
+DECLARE_SOA_COLUMN(HasOpenBFromClosedB, hasOpenBFromClosedB, bool);                          //! Whether an open-beauty hadron in the cone has a bottomonium ancestor
 DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(BeautyHadron, beautyHadrons, int32_t, JMcParticles, ""); //! Earliest open-beauty hadron for each independent chain represented in the jet cone
 } // namespace flavourdef
 DECLARE_SOA_COLUMN(BitTaggedjet, bitTaggedjet, uint16_t);
