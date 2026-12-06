@@ -77,15 +77,17 @@ struct RadialFlowDecorr {
   static constexpr int NEtaHalfBinsMax = 10;              // cap on the narrow observable bins per side (|eta| < cfgCutEta)
   static constexpr int NEtaMax = 2 * NEtaHalfBinsMax + 1; // + index-0 full-range reference bin
   // Observable pT ranges (GeV/c), all filled in the same mean and fluctuation passes with every variation:
-  // 0 = nominal (0.2, 3], 1 = (0.5, 3] (suffix _pt1), 2 = (0.2, 5] (suffix _pt2). Tracks and MC particles are
+  // 0 = nominal (0.2, 3] (no suffix), 1 = (0.2, 5] (suffix _pt2, PtSuffix: its name from when a (0.5, 3] range
+  // was _pt1, so that a name means the same range in old and new productions). Tracks and MC particles are
   // selected in the map range [PtMin, PtMax] in every pass; each range is applied by ptRangeMask.
   // Every range edge is an edge of the efficiency-map pT axis (PtMapEdges) and of the flattening pT axis (pTAxis).
-  static constexpr int NPtMax = 3;
+  static constexpr int NPtMax = 2;
   static constexpr int NFlatAxes = 6;            // flattening weight maps: (centrality, v_z, sign, pT, eta, phi); raw maps add the weight-type axis
   static constexpr std::size_t MinEdges = 2;     // a binning needs at least two edges
   static constexpr std::size_t NAlignHalves = 2; // FT0 / FV0 alignment: one entry per detector half
   static constexpr float FwdTruthEtaMin = 1.5f;  // forward truth signal: charged primaries with |eta| >= this
-  static constexpr std::array<std::array<float, 2>, NPtMax> PtRanges = {{{0.2f, 3.f}, {0.5f, 3.f}, {0.2f, 5.f}}};
+  static constexpr std::array<std::array<float, 2>, NPtMax> PtRanges = {{{0.2f, 3.f}, {0.2f, 5.f}}};
+  static constexpr std::array<const char*, NPtMax> PtSuffix = {"", "_pt2"}; // object-name suffix of each pT range
 
   // Bootstrap: at most MaxBoot replicas on one x axis per job (cfgBootstrapAxis); all pT ranges of a replica in the
   // same registry, consecutive replicas filling histosBoot, histosBoot2, histosBoot3 (NBootRegistries) of at most
@@ -111,9 +113,8 @@ struct RadialFlowDecorr {
   static constexpr float EtaMax = 1.2f;
   static constexpr int NbinsPhi = 64;
   static constexpr int NbinsPhiFlat = 32;        // flattening maps: 0.196 rad; edges 6 and 8 (1.178, 1.571 rad) bracket the inner-ITS hole
-  static constexpr int NbinsCentFlat = 9;        // flattening maps: centrality in 10% bins over 0-90%
   static constexpr float FlatCentMax = 89.99f;   // flattening maps: centrality above 90% (cfgCentMax > 90) is put into the last bin
-  static constexpr float FlatVzBinWidth = 1.f;   // flattening maps: v_z bins over the loosest v_z cut (Vz12)
+  static constexpr float FlatVzBinWidth = 2.f;   // flattening maps: v_z bins over the loosest v_z cut (Vz12); the v_z cuts are bin edges
   static constexpr float FlatEtaBinWidth = 0.1f; // flattening maps: eta bins over |eta| < cfgCutEta
   static constexpr int MinTracks = 2;            // an event is used with at least this many selected tracks
   // azimuthal harmonics n = 1 ... NHarm (index ih = n - 1) of the pair maps. C_TA = (C_T + 2 C_A)/3 = c_0 + sum_n beta_n c_n
@@ -441,7 +442,7 @@ struct RadialFlowDecorr {
     }
     return m;
   }
-  static std::string ptSuffix(int ipt) { return ipt == 0 ? std::string{} : "_pt" + std::to_string(ipt); }
+  static std::string ptSuffix(int ipt) { return PtSuffix[ipt]; }
   struct {
     int n = 0;       // active bootstrap samples (set in init())
     bool on = false; // bootstrap active for this run (base data fluc only)
@@ -525,7 +526,7 @@ struct RadialFlowDecorr {
   } cfgNch;
 
   Configurable<int> cfgSys{"cfgSys", 1, "Which collision system? 1-->PbPb, 2-->NeNe, 3-->OO, 4-->pp"};
-  Configurable<int> cfgNBootstrap{"cfgNBootstrap", 20, "Number of Poisson bootstrap samples (Base, DataFluc only); at most 24 with three pT ranges, cfgAziTA and cfgFwd (59 profiles per replica, 8 per registry)"};
+  Configurable<int> cfgNBootstrap{"cfgNBootstrap", 20, "Number of Poisson bootstrap samples (Base, DataFluc only); at most 36 with the two pT ranges, cfgAziTA and cfgFwd (41 profiles per replica, 12 per registry)"};
   Configurable<int> cfgBootstrapAxis{"cfgBootstrapAxis", 2, "x axis of the bootstrap replicas: 0 none, 1 N_ch (mean of the same N_ch bin), 2 centrality in 1% bins (mean of the same centrality bin)"};
   Configurable<int> cfgBootstrapFirst{"cfgBootstrapFirst", 0, "Index of the first replica in the object names (_sample<cfgBootstrapFirst + s>), so that replica jobs merge without name clashes; with a fixed cfgBootstrapSeed the Poisson stream is seeded with cfgBootstrapSeed + cfgBootstrapFirst, so wagons with different values are independent"};
   Configurable<bool> cfgReplicasOnly{"cfgReplicasOnly", false, "DataFluc: Base selection and the bootstrap replicas only (no Base or variation profiles, no QA maps; the counters are kept)"};
@@ -559,7 +560,7 @@ struct RadialFlowDecorr {
   AxisSpec centAxisEff{{0., 5., 10., 20., 30., 40., 50., 60., 70., 80., 90., 100.}, "Centrality (%)"}; // efficiency maps
 
   // Flattening maps: (centrality, v_z, sign, pT, eta, phi); v_z and eta are built in init() from cfgVtxZCut and cfgCutEta
-  AxisSpec centAxisFlat{NbinsCentFlat, 0., 90., "centrality (%)"};
+  AxisSpec centAxisFlat{{0., 20., 40., 60., 80., 90.}, "centrality (%)"}; // 20% bins to 80%, then 80-90% (the phi acceptance varies slowly with centrality)
   AxisSpec vzFlatAxis{1, 0., 1., "v_{z} (cm)"};
   AxisSpec chgAxis{2, -2., 2.}; // flattening maps: charge -1, +1
   // One fixed pT axis for every weight map (efficiency, fake, secondary, other-collision, flattening) and the
@@ -2168,7 +2169,7 @@ struct RadialFlowDecorr {
   // nCnMax: momentum-weighted c_n maps for 2 <= n <= nCnMax (NHarm: Base, or every variation with cfgSystHarm;
   // NHarmBoot: the bootstrap replicas). dnMask: the d_n maps booked (bit n - 1; all: Base, or every variation with
   // cfgSystHarm; BootDnMask: the replicas). fwdOnly: only the forward objects (variations on the coarse N_ch axis).
-  // pT range ipt > 0: the eta-bin index profiles are those of range 0 (h0), the maps get the suffix _pt<ipt>,
+  // pT range ipt > 0: the eta-bin index profiles are those of range 0 (h0), the maps get the suffix ptSuffix(ipt),
   // and the forward-only profiles (no pT dependence) are not booked again.
   FlucHists declareFluc(HistogramRegistry& r, const std::string& p, const std::string& s, int xAx, const AxisSpec& ax, int nCnMax, uint32_t dnMask, int ipt, const FlucHists* h0, bool fwdOnly = false)
   {
@@ -2665,15 +2666,24 @@ struct RadialFlowDecorr {
       nchAxisQMean = AxisSpec{NQMeanNchBins, -BinOffset, nMax - BinOffset, "N_{ch}"};
     }
     // flattening-map axes: v_z in FlatVzBinWidth bins over the loosest cut of all variations (Vz12: +-12 cm),
-    // whatever the variations of this job, so that every pass has the same layout; eta in FlatEtaBinWidth bins over |eta| < cfgCutEta
+    // whatever the variations of this job, so that every pass has the same layout, with every v_z cut (Base, Vz, Vz12)
+    // on a bin edge; eta in FlatEtaBinWidth bins over |eta| < cfgCutEta
     {
       const float vzMax = std::max(cfgEvSel.cfgVtxZCut.value, SystVtxZCutLoose);
       const float etaMax = cfgCutEta.value;
       const int nVz = static_cast<int>(std::lround(2.f * vzMax / FlatVzBinWidth));
       const int nEtaFlat = static_cast<int>(std::lround(2.f * etaMax / FlatEtaBinWidth));
+      auto onVzEdge = [&](float cut) {
+        const float k = (cut + vzMax) / FlatVzBinWidth;
+        return std::abs(k - std::round(k)) * FlatVzBinWidth < EtaEdgeTolerance;
+      };
+      if (!onVzEdge(cfgEvSel.cfgVtxZCut.value) || !onVzEdge(SystVtxZCut)) {
+        LOGF(fatal, "flattening maps: the v_z cuts %.2f cm (Base) and %.2f cm (Vz) must be edges of the %.2f cm v_z bins over +-%.2f cm",
+             cfgEvSel.cfgVtxZCut.value, SystVtxZCut, FlatVzBinWidth, vzMax);
+      }
       if (nVz < 1 || std::abs(nVz * FlatVzBinWidth - 2.f * vzMax) > EtaEdgeTolerance || nEtaFlat < 1 ||
           std::abs(nEtaFlat * FlatEtaBinWidth - 2.f * etaMax) > EtaEdgeTolerance) {
-        LOGF(fatal, "flattening maps: the v_z range %.2f cm must be a multiple of %.2f cm and cfgCutEta = %.2f of %.2f", vzMax, FlatVzBinWidth / 2.f, etaMax, FlatEtaBinWidth / 2.f);
+        LOGF(fatal, "flattening maps: the v_z range 2 x %.2f cm must be a multiple of %.2f cm and cfgCutEta = %.2f of %.2f", vzMax, FlatVzBinWidth, etaMax, FlatEtaBinWidth / 2.f);
       }
       vzFlatAxis = AxisSpec{nVz, -vzMax, vzMax, "v_{z} (cm)"};
       etaFlatAxis = AxisSpec{nEtaFlat, -etaMax, etaMax, "#eta"};
@@ -2840,7 +2850,7 @@ struct RadialFlowDecorr {
     }
     {
       // objects per replica, as booked in declareFluc (C2Sub, CNN, C3Sub, C_TA, c1 ... c_KNHarmBoot, d_1 ... d_7; Obs
-      // and forward in range 0 only), all pT ranges in one registry: 23 + 2 x 18 = 59, so 8 per registry and 24 in all
+      // and forward in range 0 only), all pT ranges in one registry: 23 + 18 = 41, so 12 per registry and 36 in all
       const int nTA = cfgAziTA ? 1 + NHarmBoot + NDnBoot : 0;
       const int nFwdObj = cfgFwdOpt.cfgFwd ? 4 : 0;
       const int perReplica = 4 + nTA + nFwdObj + (ptRange.n - 1) * (3 + nTA);
@@ -2852,9 +2862,9 @@ struct RadialFlowDecorr {
     }
     if (cfgRunMCFluc || cfgRunDataFluc) {
       // fluctuation objects of one variation in histosSystA-E, as booked in declareFlucAll (centrality axis; DATA: the
-      // forward objects on the coarse N_ch axis) and declareCounts (+ the (centrality, N_ch) map): 66 (DATA with
-      // cfgSystHarm) and 63 (MC without), so that NSystPerRegistry = 6 fit; MC with cfgSystHarm (180 each) must be
-      // split with cfgSystMask
+      // forward objects on the coarse N_ch axis) and declareCounts (+ the (centrality, N_ch) map), with the two pT ranges:
+      // 48 (DATA with cfgSystHarm) and 48 (MC without), so that NSystPerRegistry = 6 fit; MC with cfgSystHarm (126
+      // each) must be split with cfgSystMask
       const int nLev = cfgRunMCFluc ? NLevels : 1;
       const int perRange = 3 + (cfgAziTA ? 2 + (cfgSyst.cfgSystHarm ? 2 * NHarm - 1 : 0) : 0);
       const int fwdNch = (!cfgRunMCFluc && cfgFwdOpt.cfgFwd) ? 4 : 0;
