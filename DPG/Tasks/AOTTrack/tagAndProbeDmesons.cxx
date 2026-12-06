@@ -323,7 +323,7 @@ struct TagTwoProngDisplacedVertices {
   std::array<o2::analysis::MlResponse<float>, aod::tagandprobe::TagChannels::NTagChannels> mlResponse{};
   std::array<bool, aod::tagandprobe::TagChannels::NTagChannels> applyMl{};
   ccdb::CcdbApi ccdbApi;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   vertexing::DCAFitterN<2> vertexer;
   int runNumber{0};
 
@@ -335,10 +335,10 @@ struct TagTwoProngDisplacedVertices {
 
   std::array<LabeledArray<double>, aod::tagandprobe::TagChannels::NTagChannels> topologicalCuts{};
   std::array<std::vector<double>, aod::tagandprobe::TagChannels::NTagChannels> ptBinsForTopologicalCuts{};
-  std::vector<std::shared_ptr<TH2>> hBkgMlScore{};
-  std::vector<std::shared_ptr<TH2>> hPromptMlScore{};
-  std::vector<std::shared_ptr<TH2>> hNonPromptMlScore{};
-  std::vector<std::shared_ptr<TH2>> hDataMlScore{};
+  std::vector<std::shared_ptr<TH2>> hBkgMlScore;
+  std::vector<std::shared_ptr<TH2>> hPromptMlScore;
+  std::vector<std::shared_ptr<TH2>> hNonPromptMlScore;
+  std::vector<std::shared_ptr<TH2>> hDataMlScore;
 
   HistogramRegistry registry{"registry"};
 
@@ -626,7 +626,7 @@ struct TagTwoProngDisplacedVertices {
     }
     topoVars.push_back(decLenXy);
 
-    float phi, theta;
+    float phi = NAN, theta = NAN;
     getPointDirection(pvCoord, secVtx, phi, theta);
     auto errorDecLen = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixSecVtx, phi, theta));
     if (decLen / errorDecLen < topologicalCuts[channel].get(ptBin, 4u)) {
@@ -1553,7 +1553,7 @@ struct ProbeThirdTrack {
     int8_t* sign = nullptr;
     std::vector<int> listIndexDaughters;
     float ptDzero = -1, yDzero = -999, ptSoftPion = -1, etaSoftPion = -999, ptminTagDaughers = 9999., etamaxTagDaugthers = 0.;
-    int indexProbe;
+    int indexProbe = 0;
     for (auto const& mcPart : mcParticles) {
       //  LOGP(info, "particle id: {}", mcPart.pdgCode());
       if (RecoDecay::isMatchedMCGen<true, true, 3>(mcParticles, mcPart, constants::physics::Pdg::kDStar, arrDstar, true, sign, 2, &listIndexDaughters)) {

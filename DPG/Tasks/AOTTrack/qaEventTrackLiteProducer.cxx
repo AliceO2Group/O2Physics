@@ -100,8 +100,8 @@ struct QaEventTrackLiteProducer {
   Preslice<aod::McParticles> perMcCollision = aod::mcparticle::mcCollisionId;
   Preslice<TrackTableData> perRecoCollision = aod::track::collisionId;
 
-  int counterColl;
-  int counterDF;
+  int counterColl{};
+  int counterDF{};
 
   void init(InitContext const&)
   {
