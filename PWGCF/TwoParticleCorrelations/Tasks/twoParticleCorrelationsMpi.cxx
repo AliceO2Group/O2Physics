@@ -2632,7 +2632,7 @@ struct TwoParticleCorrelationsMpi {
       registry.fill(HIST("detectorClosure/profileTrueMultiplicityVsCorrected"), correctedMultiplicity, trueMultiplicity);
 
       auto collisionTracks = tracks.sliceBy(derivedTracksPerCollision, collision.globalIndex());
-      const DetectorClosureResponseCoordinates responseCoordinates{trueMultiplicity, rawMultiplicity, correctedMultiplicity};
+      const DetectorClosureResponseCoordinates responseCoordinates{.trueMultiplicity = trueMultiplicity, .rawMultiplicity = rawMultiplicity, .correctedMultiplicity = correctedMultiplicity};
       // Physics histograms use true multiplicity, while efficiency weights use
       // the reconstructed multiplicity coordinate for which the map was made.
       processSameDerivedT(collision, collisionTracks, collisionTracks, &trueNMPI, &trueMultiplicity, &rawMultiplicity, &responseCoordinates);

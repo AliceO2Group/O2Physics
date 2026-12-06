@@ -480,12 +480,12 @@ struct MultiParticleCorrelationsARTask {
   std::vector<double> fAzimuthalAnglesAll;
   std::vector<double> fWeightsAll;
   // histgram for computing the bins of the event variables
-  std::array<TH1F*, AR::kLAST_CorEventDep> fEventDepHists;
+  std::array<TH1F*, AR::kLAST_CorEventDep> fEventDepHists{};
   // global object holding all azimuthal angles and weights in bins of the track variables, used for computing correlators as a function of track variables
   std::array<std::vector<std::vector<double>>, AR::kLAST_CorTrackDep> fAzimuthalAnglesTrackDep;
   std::array<std::vector<std::vector<double>>, AR::kLAST_CorTrackDep> fWeightsTrackDep;
   // histgram for computing the bins of the track variables
-  std::array<TH1F*, AR::kLAST_CorTrackDep> fTrackDepHists;
+  std::array<TH1F*, AR::kLAST_CorTrackDep> fTrackDepHists{};
 
   // mapping symmetric cumulants to correlators
   std::map<int, std::vector<std::vector<int>>> fMapScToCor;
@@ -498,7 +498,7 @@ struct MultiParticleCorrelationsARTask {
   // list holding nested lists for each correlator
   // each list contains the correlators as a function of event and track variables
   OutputObj<TList> fOutput{"fOutput", OutputObjHandlingPolicy::AnalysisObject};
-  TList* fCorrelatorList;
+  TList* fCorrelatorList{};
 
   void init(InitContext&)
   {
@@ -634,7 +634,7 @@ struct MultiParticleCorrelationsARTask {
   {
     // Book profiles holding correlator as a function of event and track variables
 
-    TList* corList;
+    TList* corList = nullptr;
     TProfile* profileEventDep[AR::kLAST_CorEventDep];
     TProfile* profileTrackDep[AR::kLAST_CorTrackDep];
     std::string corListName;
@@ -808,7 +808,7 @@ struct MultiParticleCorrelationsARTask {
 
     // fill angles into bins of a track variable, for computing correlators as a function of track variable
     std::array<double, AR::kLAST_CorTrackDep> TrackDep = {track.pt(), track.eta()};
-    int bin;
+    int bin = 0;
     for (int trackDep = 0; trackDep < AR::kLAST_CorTrackDep; trackDep++) {
       bin = fTrackDepHists[trackDep]->FindBin(TrackDep[trackDep]) - 1; // in root, bins start at 1
       fAzimuthalAnglesTrackDep[trackDep].at(bin).push_back(angle);
@@ -857,7 +857,7 @@ struct MultiParticleCorrelationsARTask {
 
     // compute q vectors for all angles in the event
     CalculateQvectors(fAzimuthalAnglesAll, fWeightsAll);
-    int Index;
+    int Index = 0;
     for (int eventDep = 0; eventDep < AR::kLAST_CorEventDep; eventDep++) {
       for (auto correlator : fCorrelators) {
         if (fAzimuthalAnglesAll.size() <= correlator.size()) {

@@ -81,7 +81,7 @@ struct flowJNUACreation {
                                   std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
                                   "Latest acceptable timestamp of creation for the object."};
   } cfgCCDB;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // // Filters to be applied to the received data.
   // // The analysis assumes the data has been subjected to a QA of its selection,

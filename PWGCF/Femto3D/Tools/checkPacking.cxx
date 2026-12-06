@@ -35,7 +35,7 @@ bool process(const TString& outputName, const int nevents = 100000)
   class Container
   {
    public:
-    Container() {}
+    Container() = default;
     void operator()(const float toPack) { mPacked = aod::singletrackselector::packSymmetric<T>(toPack); }
     void test(const float toPack)
     {

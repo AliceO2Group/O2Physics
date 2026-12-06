@@ -29,6 +29,7 @@
 
 #include <TDatabasePDG.h>
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -197,7 +198,7 @@ class FemtoUniverseAngularContainer
   template <bool isMC, typename T>
   void setPair(T const& part1, T const& part2, const int mult, bool use3dplots, float weight = 1.0f)
   {
-    float femtoObs, femtoObsMC;
+    float femtoObs = NAN, femtoObsMC = NAN;
     // Calculate femto observable and the mT with reconstructed information
     if constexpr (FemtoObs == femto_universe_angular_container::Observable::kstar) {
       femtoObs = FemtoUniverseMath::getkstar(part1, mMassOne, part2, mMassTwo);
@@ -236,10 +237,10 @@ class FemtoUniverseAngularContainer
   float mMassTwo = 0.f;                                                            ///< PDG mass of particle 2
   int mPDGOne = 0;                                                                 ///< PDG code of particle 1
   int mPDGTwo = 0;                                                                 ///< PDG code of particle 2
-  double mPhiLow;
-  double mPhiHigh;
-  double deltaEta;
-  double deltaPhi;
+  double mPhiLow{};
+  double mPhiHigh{};
+  double deltaEta{};
+  double deltaPhi{};
 };
 
 } // namespace o2::analysis::femto_universe
