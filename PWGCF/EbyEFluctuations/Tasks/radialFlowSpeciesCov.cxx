@@ -1026,8 +1026,8 @@ struct RadialFlowSpeciesCov {
   {
     const float aEta = std::abs(trk.eta());
     const float cent = getCentrality(col);
-    const float occ = static_cast<float>(col.trackOccupancyInTimeRange());
-    const float nPv = static_cast<float>(col.multNTracksPV());
+    const auto occ = static_cast<float>(col.trackOccupancyInTimeRange());
+    const auto nPv = static_cast<float>(col.multNTracksPV());
     if (trk.hasTPC() && sample != kCalKaTpcTag) {
       qa.fill(HIST("pidCal/nSig"), sample, 0, trk.tpcInnerParam(), aEta, cent, col.posZ(), nPv, occ, nSigTpcRaw(trk)[h]);
     }
@@ -1705,7 +1705,7 @@ struct RadialFlowSpeciesCov {
       LOGF(warning, "radialFlowSpeciesCov: no hItsOnlyPtShift_proton at %s; ITS-only protons are not identified", path);
       return;
     }
-    itsPtShiftPr = static_cast<TProfile*>(p->Clone("itsPtShiftPr"));
+    itsPtShiftPr = dynamic_cast<TProfile*>(p->Clone("itsPtShiftPr"));
     itsPtShiftPr->SetDirectory(nullptr);
   }
 
@@ -1747,8 +1747,11 @@ struct RadialFlowSpeciesCov {
         }
         for (int k = 0; k <= kNRecVar; ++k) {
           const std::string v = k < kNRecVar ? KRecVarName[k] : "all";
-          pidRecMu1[d][h][k] = dynamic_cast<TH1*>(l->FindObject(("pidRecMu1_" + tag + "_" + v).c_str()));
-          pidRecSig1[d][h][k] = dynamic_cast<TH1*>(l->FindObject(("pidRecSig1_" + tag + "_" + v).c_str()));
+          std::string tagV = tag;
+          tagV += "_";
+          tagV += v;
+          pidRecMu1[d][h][k] = dynamic_cast<TH1*>(l->FindObject(("pidRecMu1_" + tagV).c_str()));
+          pidRecSig1[d][h][k] = dynamic_cast<TH1*>(l->FindObject(("pidRecSig1_" + tagV).c_str()));
           if (!pidRecMu1[d][h][k] || !pidRecSig1[d][h][k]) {
             LOGF(fatal, "radialFlowSpeciesCov: factorised recentring map %s_%s missing", tag, v);
           }
