@@ -242,10 +242,10 @@ struct JetDerivedDataEmbeddingProducerTask {
 
   ctpRateFetcher rateFetcher;
   bool autodetectHadronicRateEstimator = false;
-  std::string hadronicRateEstimator = ""; // set to empty so rate fetches crash if estimator isn't properly configured
-  int runNumber;
+  std::string hadronicRateEstimator; // set to empty so rate fetches crash if estimator isn't properly configured
+  int runNumber{};
   float hadronicRate = -1.0;
-  bool withCollisionAssociator;
+  bool withCollisionAssociator{};
   TRandom3 trackingEfficiencyRandomNumber;
 
   template <soa::is_iterator BC>

@@ -2110,7 +2110,7 @@ struct lambdaspincorrderived {
                 if (hasSharedDaughters(tX, tRep))
                   continue;
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2169,7 +2169,7 @@ struct lambdaspincorrderived {
                 if (hasSharedDaughters(tX, tRep))
                   continue;
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2843,7 +2843,7 @@ struct lambdaspincorrderived {
           }
 
           if (nRepl1 > 0 || nRepl2 > 0) {
-            usable.push_back(PV{&poolB, nRepl1, nRepl2});
+            usable.push_back(PV{.pool = &poolB, .nRepl1 = nRepl1, .nRepl2 = nRepl2});
             totalRepl += nRepl1 + nRepl2;
             totalRepl1 += nRepl1;
             totalRepl2 += nRepl2;
@@ -3725,7 +3725,7 @@ struct lambdaspincorrderived {
                 if (hasSharedDaughters(tX, tRep))
                   continue;
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -3784,7 +3784,7 @@ struct lambdaspincorrderived {
                 if (hasSharedDaughters(tX, tRep))
                   continue;
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4282,7 +4282,7 @@ struct lambdaspincorrderived {
                 if (hasSharedDaughters(tX, tRep))
                   continue;
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4349,7 +4349,7 @@ struct lambdaspincorrderived {
                 if (hasSharedDaughters(tX, tRep))
                   continue;
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4848,7 +4848,7 @@ struct lambdaspincorrderived {
                 if (hasSharedDaughtersMC(tX, tRep))
                   continue;
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4914,7 +4914,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
