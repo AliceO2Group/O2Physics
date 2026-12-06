@@ -147,7 +147,7 @@ struct SGExcUniverse {
         py.push_back(t.py());
         pz.push_back(t.pz());
         sign.push_back(t.sign());
-        int hypothesis;
+        int hypothesis = 0;
         hypothesis = selectionPIDElec(t, use_tof, nsigmatpc_cut, nsigmatof_cut);
         iselec.push_back(hypothesis);
         hypothesis = selectionPIDMuon(t, use_tof, nsigmatpc_cut, nsigmatof_cut);

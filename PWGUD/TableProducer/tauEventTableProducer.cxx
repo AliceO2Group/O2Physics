@@ -50,7 +50,7 @@ struct TauEventTableProducer {
   Produces<o2::aod::TrueTauTwoTracks> trueTauTwoTracks;
 
   // Global variables
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   SGSelector sgSelector;
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -211,7 +211,7 @@ struct TauEventTableProducer {
     return true;
   }
 
-  std::vector<std::pair<int8_t, std::set<uint8_t>>> cutMyRequiredITSHits{};
+  std::vector<std::pair<int8_t, std::set<uint8_t>>> cutMyRequiredITSHits;
 
   void mySetRequireHitsInITSLayers(int8_t minNRequiredHits, const std::set<uint8_t>& requiredLayers)
   {

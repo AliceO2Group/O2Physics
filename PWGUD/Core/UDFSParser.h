@@ -22,9 +22,9 @@ class UDFSParser
 {
  public:
   // constructor/destructor
-  UDFSParser() {}
+  UDFSParser() = default;
   explicit UDFSParser(const char* filename);
-  ~UDFSParser() {}
+  ~UDFSParser() = default;
 
   // read filleingScheme from file
   bool readFS(const char* filename);

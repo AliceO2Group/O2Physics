@@ -102,7 +102,7 @@ struct UpcCandProducer {
   Configurable<int> fSignalGenID{"signalGenID", 1, "Signal generator ID"};
 
   // load cuts
-  UPCCutparHolder upcCuts = UPCCutparHolder();
+  UPCCutparHolder upcCuts;
   MutableConfigurable<UPCCutparHolder> inputCuts{"UPCCuts", {}, "UPC event cuts"};
 
   // candidate producer flags
