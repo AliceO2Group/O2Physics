@@ -118,9 +118,9 @@ struct femtoDreamProducerReducedTask {
   HistogramRegistry qaRegistry{"QAHistos", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry Registry{"Tracks", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  int mRunNumber;
-  float mMagField;
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
+  int mRunNumber{};
+  float mMagField{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
 
   void init(InitContext&)
   {

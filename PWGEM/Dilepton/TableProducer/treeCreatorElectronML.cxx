@@ -231,12 +231,12 @@ struct TreeCreatorElectronML {
   Configurable<bool> doLS{"doLS", true, "process also LS spectra"};
   Configurable<double> combBgReductionFactor{"combBgReductionFactor", 1.0, "reduction factor for combinatorial background"};
 
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
   o2::vertexing::DCAFitterN<2> fitter;
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
   o2::base::MatLayerCylSet* lut = nullptr;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   std::mt19937 engine;
   std::uniform_real_distribution<float> dist01;

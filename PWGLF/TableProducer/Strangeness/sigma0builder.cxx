@@ -80,7 +80,7 @@ static const std::vector<std::string> DirList2 = {"EMCalPhotonBeforeSel", "EMCal
 struct sigma0builder {
   o2::common::StandardCCDBLoaderConfigurables standardCCDBLoaderConfigurables;
   o2::common::StandardCCDBLoader ccdbLoader;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   ctpRateFetcher rateFetcher;
 

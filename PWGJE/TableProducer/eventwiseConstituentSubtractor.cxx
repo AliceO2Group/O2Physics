@@ -97,7 +97,7 @@ struct eventWiseConstituentSubtractorTask {
 
   std::string particleSelection;
 
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
 
   std::vector<int> eventSelectionBits;
 

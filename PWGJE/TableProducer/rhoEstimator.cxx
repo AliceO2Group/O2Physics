@@ -105,15 +105,15 @@ struct RhoEstimatorTask {
   } config;
 
   JetBkgSubUtils bkgSub;
-  float bkgPhiMax_;
-  float bkgPhiMin_;
+  float bkgPhiMax_{};
+  float bkgPhiMin_{};
   std::vector<fastjet::PseudoJet> inputParticles;
   int trackSelection = -1;
   std::string particleSelection;
 
   std::vector<bool> collisionFlag;
 
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   std::vector<int> eventSelectionBits;
   std::vector<int> triggerMaskBits;
   void init(o2::framework::InitContext&)

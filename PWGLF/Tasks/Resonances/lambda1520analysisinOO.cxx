@@ -88,7 +88,7 @@ struct Lstaranalysis {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  Service<framework::O2DatabasePDG> pdg;
+  Service<framework::O2DatabasePDG> pdg{};
 
   /// Event cuts
   o2::analysis::CollisonCuts colCuts;
@@ -225,7 +225,7 @@ struct Lstaranalysis {
   ConfigurableAxis binsnTPCSignal{"binsnTPCSignal", {1000, 0, 1000}, ""};
   ConfigurableAxis binsEtaPhi{"binsEtaPhi", {350, -3.5, 3.5}, ""};
 
-  float centrality;
+  float centrality{};
 
   void init(framework::InitContext&)
   {

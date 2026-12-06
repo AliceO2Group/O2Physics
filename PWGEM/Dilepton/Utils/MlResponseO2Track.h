@@ -321,7 +321,7 @@ class MlResponseO2Track : public MlResponse<TypeOutputScore>
       FILL_MAP_O2_TRACK(ft0cOccupancyInTimeRange)};
   }
 
-  uint8_t mCachedIndexBinning; // index correspondance between configurable and available input features
+  uint8_t mCachedIndexBinning{}; // index correspondance between configurable and available input features
   bool mUseReassociatedTOF{false};
 };
 

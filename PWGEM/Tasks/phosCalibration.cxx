@@ -41,6 +41,7 @@
 #include <TVector3.h>
 
 #include <climits>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
@@ -64,8 +65,8 @@ struct phosCalibration {
    public:
     photon() = default;
     explicit photon(const photon& p) = default;
-    explicit photon(const TLorentzVector& p) : TLorentzVector(p), fabsId(0), fBad(false) {}
-    explicit photon(double px, double py, double pz, double e) : TLorentzVector(px, py, pz, e), fabsId(0), fBad(false) {}
+    explicit photon(const TLorentzVector& p) : TLorentzVector(p) {}
+    explicit photon(double px, double py, double pz, double e) : TLorentzVector(px, py, pz, e) {}
     void setAbsId(int16_t id) { fabsId = id; }
     void setBad() { fBad = true; }
     void setBC(uint64_t bc) { fBC = bc; }
@@ -74,9 +75,9 @@ struct phosCalibration {
     uint64_t getBC() { return fBC; }
 
    protected:
-    uint64_t fBC;
-    int16_t fabsId;
-    bool fBad;
+    uint64_t fBC{};
+    int16_t fabsId{};
+    bool fBad{};
   };
 
   ConfigurableAxis timeAxis{"t", {200, -50.e-9, 150.e-9}, "t (s)"};
@@ -106,12 +107,12 @@ struct phosCalibration {
   Configurable<std::string> mCalibPath{"calibPath", "PHS/Calib/CalibParams", "path to Calibration snapshot"};
   Configurable<std::string> mL1PhasePath{"L1phasePath", "PHS/Calib/L1phase", "path to L1phase snapshot"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdb_api;
 
   HistogramRegistry mHistManager{"phosCallQAHistograms"};
 
-  o2::phos::Geometry* geom; // singleton
+  o2::phos::Geometry* geom{}; // singleton
   std::unique_ptr<o2::phos::Clusterer> clusterizer;
   std::vector<o2::phos::Cell> phosCells;
   std::vector<o2::phos::TriggerRecord> phosCellTRs;
@@ -353,7 +354,7 @@ struct phosCalibration {
         }
 
         int mod = clu.module();
-        float x, z;
+        float x = NAN, z = NAN;
         clu.getLocalPosition(x, z);
 
         // find most energetic cluElement

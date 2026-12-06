@@ -145,8 +145,8 @@ struct EventMeanPtId {
     TF1* fMultGlobalPVCutHigh = nullptr;
   } cfgFunCoeff;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Filter collisionFilter = nabs(aod::collision::posZ) <= cVtxZcut;
   Filter trackFilter = (nabs(aod::track::eta) < cEtacut) && (aod::track::pt > ptMin) && (aod::track::pt < ptMax) && (requireGlobalTrackInFilter());

@@ -1033,7 +1033,7 @@ struct FlowGfwLightIons {
       densitycorrections.v4 = v4;
       densitycorrections.density = tracks.size();
     }
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, run, densitycorrections, acceptedTracks);
       if (cfgConsistentEventFlag & 1)
@@ -1345,7 +1345,7 @@ struct FlowGfwLightIons {
     if (cfgRunByRun)
       th1sList[run][hEventSel]->Fill(kOccupancy);
 
-    const XAxis xaxis{getCentrality(collision), tracks.size(), (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
     if (cfgTimeDependent && run == *firstRunOfCurrentFill && firstRunOfCurrentFill != o2::analysis::gfw::firstRunsOfFill.end() - 1)
       ++firstRunOfCurrentFill;
 
@@ -1373,7 +1373,7 @@ struct FlowGfwLightIons {
     if (!collision.sel8())
       return;
 
-    const XAxis xaxis{getCentrality(collision), tracks.size(), (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
     if (cfgTimeDependent && run == *firstRunOfCurrentFill && firstRunOfCurrentFill != o2::analysis::gfw::firstRunsOfFill.end() - 1)
       ++firstRunOfCurrentFill;
 
@@ -1406,7 +1406,7 @@ struct FlowGfwLightIons {
       numberOfTracks.emplace_back(groupedTracks.size());
     }
 
-    const XAxis xaxis{centrality, numberOfTracks[0], -1.0};
+    const XAxis xaxis{.centrality = centrality, .multiplicity = numberOfTracks[0], .time = -1.0};
     int run = 0;
     processCollision<kGen>(mcCollision, particles, xaxis, run);
   }
@@ -1416,7 +1416,7 @@ struct FlowGfwLightIons {
   {
     int run = 0;
     registry.fill(HIST("MCGen/impactParameter"), mcCollision.impactParameter(), mcParticles.size());
-    const XAxis xaxis{mcCollision.impactParameter(), mcParticles.size(), -1.0};
+    const XAxis xaxis{.centrality = mcCollision.impactParameter(), .multiplicity = mcParticles.size(), .time = -1.0};
     processCollision<kGen>(mcCollision, mcParticles, xaxis, run);
   }
   PROCESS_SWITCH(FlowGfwLightIons, processOnTheFly, "Process analysis for MC on-the-fly generated events", false);

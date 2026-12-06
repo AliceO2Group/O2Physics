@@ -37,6 +37,7 @@
 #include <TPDGCode.h>
 #include <TRandom.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -876,7 +877,7 @@ struct V0QA {
   void fillV0DaughterSharingInclusive(V const& trigger, V const& associate)
   {
     double weight = 0.5; // To correct for double-counting
-    double pthard, etahard, ptsoft;
+    double pthard = NAN, etahard = NAN, ptsoft = NAN;
     if (trigger.pt() > associate.pt()) {
       pthard = trigger.pt();
       etahard = trigger.eta();
@@ -893,7 +894,7 @@ struct V0QA {
     auto trigPos = trigger.template posTrack_as<T>().template track_as<U>();
     auto assocNeg = associate.template negTrack_as<T>().template track_as<U>();
     auto assocPos = associate.template posTrack_as<T>().template track_as<U>();
-    double sharedDaughterPt;
+    double sharedDaughterPt = NAN;
     if (trigNeg == assocNeg || trigNeg == assocPos)
       sharedDaughterPt = trigNeg.pt();
     else
@@ -963,7 +964,7 @@ struct V0QA {
   void fillV0DaughterSharingJet(V const& jet, W const& trigger, W const& associate)
   {
     double weight = 0.5; // To correct for double-counting
-    double pthard, ptsoft;
+    double pthard = NAN, ptsoft = NAN;
     if (trigger.pt() > associate.pt()) {
       pthard = trigger.pt();
       ptsoft = associate.pt();
@@ -981,7 +982,7 @@ struct V0QA {
     auto trigPos = trigger.template posTrack_as<T>().template track_as<U>();
     auto assocNeg = associate.template negTrack_as<T>().template track_as<U>();
     auto assocPos = associate.template posTrack_as<T>().template track_as<U>();
-    double sharedDaughterPt;
+    double sharedDaughterPt = NAN;
     if (trigNeg == assocNeg || trigNeg == assocPos)
       sharedDaughterPt = trigNeg.pt();
     else

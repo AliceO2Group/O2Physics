@@ -56,9 +56,9 @@ struct FwdTrackExtension {
   Configurable<bool> propInTheAbsorber{"propInTheAbsorber", false, "Propagate muon in the absober: false to minimize standalone muons DCA calculation"};
   Configurable<bool> refitGlobalMuon{"refitGlobalMuon", false, "Recompute parameters of global muons"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::parameters::GRPMagField* grpmag = nullptr; // for run 3, we access GRPMagField from GLO/Config/GRPMagField
-  int fCurrentRun;                               // needed to detect if the run changed and trigger update of magnetic field
+  int fCurrentRun{};                             // needed to detect if the run changed and trigger update of magnetic field
 
   void init(o2::framework::InitContext&)
   {

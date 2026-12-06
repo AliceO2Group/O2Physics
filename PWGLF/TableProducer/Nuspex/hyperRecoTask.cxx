@@ -151,7 +151,7 @@ struct HyperRecoTask {
   Produces<aod::MCHypCands> outputMCTable;
   Produces<aod::MCHypCandsWColl> outputMCTableWithCollID;
   Produces<aod::DataHypCandsWColl> outputDataTableWithCollID;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
@@ -637,7 +637,7 @@ struct HyperRecoTask {
     }
 
     // if survived all selections, propagate decay daughters to PV
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, heTrackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);
     hypCand.he3DCAXY = dcaInfo[0];
     o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, piTrackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);

@@ -94,20 +94,20 @@ static constexpr double HalfBin = 0.5;
 //  Cut-flow steps (bin numbers of the evSel_* and track cut-flow histograms)
 // ============================================================
 enum EventCut { EventCutRead = 1,
-                EventCutZvtx,
-                EventCutMultBin,
-                EventCutZvtxBin,
-                EventCutLeadPt,
-                EventCutSphericity,
-                EventCutSphClass,
-                EventCutSeFilled,
+                EventCutZvtx = 2,
+                EventCutMultBin = 3,
+                EventCutZvtxBin = 4,
+                EventCutLeadPt = 5,
+                EventCutSphericity = 6,
+                EventCutSphClass = 7,
+                EventCutSeFilled = 8,
                 NEventCuts = EventCutSeFilled };
 enum TrackCut { TrackCutSeen = 1,
-                TrackCutGlobal,
-                TrackCutDcaXY,
-                TrackCutDcaZ,
-                TrackCutEta,
-                TrackCutPt,
+                TrackCutGlobal = 2,
+                TrackCutDcaXY = 3,
+                TrackCutDcaZ = 4,
+                TrackCutEta = 5,
+                TrackCutPt = 6,
                 NTrackCuts = TrackCutPt };
 
 // ============================================================

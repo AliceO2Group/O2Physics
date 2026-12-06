@@ -330,7 +330,7 @@ void GFWWeights::createNUA(bool IntegrateOverCentAndPt)
     LOGF(info, "Method is outdated! NUA is integrated over centrality and pT. Quit now, or the behaviour will be bad\n");
     return;
   }
-  TH1D* h1;
+  TH1D* h1 = nullptr;
   if (!fW_data || fW_data->GetEntries() < 1)
     return;
   if (fAccInt)

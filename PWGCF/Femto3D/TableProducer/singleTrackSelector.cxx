@@ -61,7 +61,7 @@ using namespace o2::aod;
 //::singletrackselector; // the namespace defined in .h
 
 struct singleTrackSelector {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};

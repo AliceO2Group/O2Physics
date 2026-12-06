@@ -51,11 +51,9 @@ ClassImp(CorrelationContainer);
 
 const int CorrelationContainer::fgkCFSteps = 11;
 
-CorrelationContainer::CorrelationContainer() : TNamed(),
-                                               mPairHist(nullptr),
+CorrelationContainer::CorrelationContainer() : mPairHist(nullptr),
                                                mTriggerHist(nullptr),
                                                mTrackHistEfficiency(nullptr),
-                                               mEventCount(nullptr),
                                                mEtaMin(0),
                                                mEtaMax(0),
                                                mPtMin(0),
@@ -82,7 +80,6 @@ CorrelationContainer::CorrelationContainer(const char* name, const char* objTitl
                                                                                                    mPairHist(nullptr),
                                                                                                    mTriggerHist(nullptr),
                                                                                                    mTrackHistEfficiency(nullptr),
-                                                                                                   mEventCount(nullptr),
                                                                                                    mEtaMin(0),
                                                                                                    mEtaMax(0),
                                                                                                    mPtMin(0),

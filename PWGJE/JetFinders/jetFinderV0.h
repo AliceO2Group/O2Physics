@@ -102,7 +102,7 @@ struct JetFinderV0Task {
   o2::framework::Configurable<bool> useV0SignalFlags{"useV0SignalFlags", true, "use V0 signal flags table"};
   o2::framework::Configurable<bool> saveJetsWithCandidatesOnly{"saveJetsWithCandidatesOnly", true, "only save jets if they contain a V0"};
 
-  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   int trackSelection = -1;
   std::vector<int> eventSelectionBits;
   std::string particleSelection;
@@ -112,7 +112,7 @@ struct JetFinderV0Task {
 
   std::vector<int> triggerMaskBits;
 
-  int candIndex;
+  int candIndex{};
 
   void init(o2::framework::InitContext const&)
   {

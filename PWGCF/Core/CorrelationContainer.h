@@ -162,7 +162,7 @@ class CorrelationContainer : public TNamed
   StepTHn* mTriggerHist;         // container for "trigger" particle (single-particle) level distribution at all analysis steps
   StepTHn* mTrackHistEfficiency; // container for tracking efficiency and contamination
 
-  TH2F* mEventCount; // event count as function of step, (for pp: event type (plus additional step -1 for all events without vertex range even in MC)) (for PbPb: centrality)
+  TH2F* mEventCount{}; // event count as function of step, (for pp: event type (plus additional step -1 for all events without vertex range even in MC)) (for PbPb: centrality)
 
   Float_t mEtaMin;        // eta min for projections
   Float_t mEtaMax;        // eta max for projections

@@ -316,19 +316,19 @@ struct Phik0shortanalysis {
   Partition<FilteredMCTracks> negFiltMCTracks = aod::track::signed1Pt < trackConfigs.cfgCutCharge;
 
   // Necessary to flag INEL>0 events in GenMC
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   // Necessary to get the CCDB for phi purities
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Set of functions for phi purity
   std::vector<std::vector<TF1*>> phiPurityFunctions = std::vector<std::vector<TF1*>>(binsMult->size(), std::vector<TF1*>(binspTPhi->size(), nullptr));
 
   // Efficiecy maps
-  TH3F* effMapPhi;
-  TH3F* effMapK0S;
-  TH3F* effMapPionTPC;
-  TH3F* effMapPionTPCTOF;
+  TH3F* effMapPhi{};
+  TH3F* effMapK0S{};
+  TH3F* effMapPionTPC{};
+  TH3F* effMapPionTPCTOF{};
 
   void init(InitContext&)
   {

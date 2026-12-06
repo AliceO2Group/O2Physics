@@ -125,7 +125,7 @@ struct HfSkimCreatorMini {
   Configurable<float> minParamChange{"minParamChange", 1.e-3f, "Stop iterations if largest change of any X is smaller than this"};
   Configurable<float> minRelChi2Change{"minRelChi2Change", 0.9f, "Stop iterations if chi2/chi2old > this"};
 
-  o2::vertexing::DCAFitterN<2> fitter{}; // 2-prong vertex fitter
+  o2::vertexing::DCAFitterN<2> fitter; // 2-prong vertex fitter
 
   using SelectedTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TracksCov, aod::HfTSelTrack>>;
 

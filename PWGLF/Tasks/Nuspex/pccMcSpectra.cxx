@@ -35,7 +35,7 @@ using namespace o2::framework;
 
 struct pccMcSpectra {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> etaINEL{"etaINEL", 1.f, "eta range for INEL>0"};
   Configurable<float> etaNch{"etaNch", 0.5f, "eta range for Nch"};

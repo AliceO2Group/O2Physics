@@ -136,7 +136,7 @@ struct nucleiQC {
   // CCDB options
   Configurable<int> cfgMaterialCorrection{"cfgMaterialCorrection", static_cast<int>(o2::base::Propagator::MatCorrType::USEMatCorrLUT), "Type of material correction"};
   Configurable<std::string> cfgCCDBurl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
-  Service<o2::ccdb::BasicCCDBManager> mCcdb;
+  Service<o2::ccdb::BasicCCDBManager> mCcdb{};
   int mRunNumber = 0;
   float mBz = 0.f;
 
@@ -167,7 +167,7 @@ struct nucleiQC {
 
   TrackTuner mTrackTuner;
   o2::base::Propagator::MatCorrType mMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
-  std::array<float, 2> mDcaInfo;
+  std::array<float, 2> mDcaInfo{};
   o2::dataformats::DCA mDcaInfoCov;
   o2::dataformats::VertexBase mVtx;
   o2::track::TrackParametrizationWithError<float> mTrackParCov;
@@ -227,7 +227,7 @@ struct nucleiQC {
     }
 
     if (mAnyTrackTuner) {
-      std::string outputStringParams = "";
+      std::string outputStringParams;
       switch (cfgTrackTunerConfigSource) {
         case aod::track_tuner::InputString:
           outputStringParams = mTrackTuner.configParams(cfgTrackTunerParams);

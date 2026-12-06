@@ -81,7 +81,7 @@ struct cascademlselection {
 
   // CCDB configuration
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = -1;
 
   // CCDB options

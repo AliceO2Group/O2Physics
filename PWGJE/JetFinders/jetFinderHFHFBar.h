@@ -120,7 +120,7 @@ struct JetFinderHFHFBarTask {
   o2::framework::Configurable<bool> fillTHnSparse{"fillTHnSparse", false, "switch to fill the THnSparse"};
   o2::framework::Configurable<double> jetExtraParam{"jetExtraParam", -99.0, "sets the _extra_param in fastjet"};
 
-  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   int trackSelection = -1;
   std::vector<int> eventSelectionBits;
   std::string particleSelection;

@@ -214,7 +214,7 @@ struct JetGnnInferenceTask {
     if (!isAcceptedJet<JetTracksExt>(jet)) {
       return;
     }
-    float dbRange;
+    float dbRange = NAN;
     if (db < dbMin) {
       dbRange = 0.5; // underflow
     } else if (db < dbMax) {

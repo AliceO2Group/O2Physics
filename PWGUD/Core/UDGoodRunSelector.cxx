@@ -123,8 +123,8 @@ bool UDGoodRunSelector::init(std::string const& goodRunsFile)
   }
 
   // goodRuns
-  std::string runPeriod{""};
-  int runNumber;
+  std::string runPeriod;
+  int runNumber = 0;
 
   const char* itemName = "goodRuns";
   if (!jsonDocument.HasMember(itemName)) {

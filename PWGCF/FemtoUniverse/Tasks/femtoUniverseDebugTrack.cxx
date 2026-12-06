@@ -96,7 +96,7 @@ struct FemtoUniverseDebugTrack {
   FemtoUniverseParticleHisto<aod::femtouniverseparticle::ParticleType::kTrack> trackHisto;
 
   /// The configurables need to be passed to an std::vector
-  int vPIDPartOne;
+  int vPIDPartOne{};
   std::vector<float> kNsigma;
 
   /// Histogram output

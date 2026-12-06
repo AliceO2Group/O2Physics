@@ -72,7 +72,7 @@ using v0trackcandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDC
 
 enum {
   kTrackTypebegin = 0,
-  kGlobalplusITS = 1,
+  kGlobalplusITS,
   kGlobalonly,
   kITSonly,
   kTrackTypeend
@@ -80,7 +80,7 @@ enum {
 
 enum {
   kGenpTbegin = 0,
-  kNoGenpTVar = 1,
+  kNoGenpTVar,
   kGenpTup,
   kGenpTdown,
   kGenpTend
@@ -88,7 +88,7 @@ enum {
 
 enum {
   kSpeciesbegin = 0,
-  kSpPion = 1,
+  kSpPion,
   kSpKaon,
   kSpProton,
   kSpOther,
@@ -127,7 +127,7 @@ AxisSpec axisTracks{9, 0.5, 9.5, "#tracks", "TrackAxis"};
 struct HeavyIonMultiplicity {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Preslice<TrackMCRecTable> perCollision = aod::track::collisionId;
 
   Configurable<float> etaRange{"eta-range", 1.0f, "Eta range to consider"};

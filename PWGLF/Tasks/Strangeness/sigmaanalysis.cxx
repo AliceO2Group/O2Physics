@@ -89,7 +89,7 @@ enum CentEstimator {
 };
 
 struct sigmaanalysis {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
   ctpRateFetcher rateFetcher;
   o2::analysis::ResonanceMlResponse<float> mlResponse;

@@ -254,7 +254,7 @@ struct SingleTrackQCMC {
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   o2::ccdb::CcdbApi ccdbApi;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   struct : o2::framework::ConfigurableGroup {
     std::string prefix = "mctrackcut_group";
@@ -270,7 +270,7 @@ struct SingleTrackQCMC {
   // static constexpr std::string_view lepton_source_types_more[13] = {"PromptPi0/", "NonPromptPi0/", "Photon/", "PromptJPsi/", "NonPromptJPsi/", "c2l/", "b2l/", "b2c2l/", "Eta/", "EtaPrime/", "Rho/", "Omega/", "Phi/"};
   static constexpr std::string_view lepton_source_types_more[13] = {"PromptPi0/", "NonPromptPi0/", "Photon/", "PromptJPsi/", "NonPromptJPsi/", "c2l/", "b2l/", "b2c2l/", "Eta/", "Omega/", "Phi/"};
 
-  ~SingleTrackQCMC() {}
+  ~SingleTrackQCMC() = default;
 
   void addhistograms()
   {

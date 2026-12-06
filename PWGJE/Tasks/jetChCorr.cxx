@@ -66,7 +66,7 @@ struct JetChCorr {
   Configurable<float> beta{"beta", 0.1, "soft drop beta"};
   Configurable<float> jetPtTh{"jetPtTh", 15.0, "jet transverse momentum cut"};
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   std::vector<fastjet::PseudoJet> jetConstituents;
   std::vector<fastjet::PseudoJet> jetReclustered;
   JetFinder jetReclusterer;

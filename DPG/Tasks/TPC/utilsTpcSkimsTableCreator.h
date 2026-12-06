@@ -143,7 +143,7 @@ McInfo getMcInfo(const TrkType& track, const McPartsType& mcParticles)
 /// Determine interaction rate source from CCDB
 std::string evaluateIrSource(const o2::framework::Service<o2::ccdb::BasicCCDBManager>& ccdb, const std::string& ccdbPathGrpLhcIf, const uint64_t timestamp)
 {
-  std::string irSource{""};
+  std::string irSource;
   o2::parameters::GRPLHCIFData* genRunParams = ccdb->template getForTimeStamp<o2::parameters::GRPLHCIFData>(ccdbPathGrpLhcIf, timestamp);
   if (genRunParams != nullptr) {
     const auto collSys = CollisionSystemType::getCollisionTypeFromGrp(genRunParams);

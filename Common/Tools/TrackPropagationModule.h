@@ -86,10 +86,7 @@ struct TrackPropagationConfigurables : o2::framework::ConfigurableGroup {
 class TrackPropagationModule
 {
  public:
-  TrackPropagationModule()
-  {
-    // constructor
-  }
+  TrackPropagationModule() = default;
 
   // controls behaviour
   bool fillTracks = false;
@@ -161,7 +158,7 @@ class TrackPropagationModule
     }
 
     /// TrackTuner initialization
-    std::string outputStringParams = "";
+    std::string outputStringParams;
     if (cGroup.useTrackTuner.value) {
       switch (cGroup.trackTunerConfigSource.value) {
         case o2::aod::track_tuner::InputString:

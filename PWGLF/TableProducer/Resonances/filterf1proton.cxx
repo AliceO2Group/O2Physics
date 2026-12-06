@@ -58,7 +58,7 @@ struct filterf1proton {
 
   Produces<aod::F1ProtonFilters> tags;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   // Configs for events

@@ -79,6 +79,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <tuple>
@@ -3547,8 +3548,8 @@ void VarManager::FillTrackCollision(T const& track, C const& collision, float* v
     }
   }
   if constexpr ((fillMap & MuonCov) > 0 || (fillMap & MuonCovRealign) > 0 || (fillMap & ReducedMuonCov) > 0) {
-    float dcaX;
-    float dcaY;
+    float dcaX = NAN;
+    float dcaY = NAN;
     if (static_cast<int>(track.trackType()) <= o2::aod::fwdtrack::ForwardTrackTypeEnum::GlobalForwardTrack) {
       // Global / MCH-MID: helix DCA only (for globals, kMuonPDca is filled from the matched MCH in skimMuons)
       float xShift = o2::dqconstants::defaults::InitialShift;
@@ -7408,7 +7409,7 @@ float VarManager::calculatePhiV(T1 const& t1, T2 const& t2)
   ROOT::Math::PtEtaPhiMVector v2(t2.pt(), t2.eta(), t2.phi(), m2);
   ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
 
-  float pairPhiV;
+  float pairPhiV = NAN;
   float bz = fgMagField;
 
   bool swapTracks = false;

@@ -35,7 +35,7 @@ void cefpOutputChecker(std::string histoFile = "AnalysisResults.root", std::stri
     TTree* cefpTree = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", key->GetName())));
     if (!cefpTree)
       continue;
-    ULong64_t fCefpSelected, fCefpTriggered;
+    ULong64_t fCefpSelected = 0, fCefpTriggered = 0;
     cefpTree->SetBranchAddress("fCefpSelected", &fCefpSelected);
     cefpTree->SetBranchAddress("fCefpTriggered", &fCefpTriggered);
     for (int i = 0; i < cefpTree->GetEntries(); i++) {

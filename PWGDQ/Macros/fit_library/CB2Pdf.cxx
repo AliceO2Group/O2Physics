@@ -21,8 +21,6 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
-#include <math.h>
-
 ClassImp(CB2Pdf);
 
 CB2Pdf::CB2Pdf(const char* name, const char* title,

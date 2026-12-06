@@ -200,9 +200,9 @@ class JFFlucAnalysis : public TNamed
   const JQVectorsT* pqvecs;    //!
   const JQVectorsT* pqvecsRef; //!
 
-  TH1* ph1[HIST_TH1_COUNT];              //!
-  THnSparse* pht[HIST_THN_COUNT];        //!
-  THnSparse* phs[HIST_THN_SPARSE_COUNT]; //!
+  TH1* ph1[HIST_TH1_COUNT]{};              //!
+  THnSparse* pht[HIST_THN_COUNT]{};        //!
+  THnSparse* phs[HIST_THN_SPARSE_COUNT]{}; //!
 
   ClassDef(JFFlucAnalysis, 1)
 };
