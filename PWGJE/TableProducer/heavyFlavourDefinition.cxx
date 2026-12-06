@@ -33,13 +33,14 @@ using namespace o2::framework;
 using namespace o2::framework::expressions;
 
 template <typename JetTableMCD, typename JetTableMCP, typename JetFlavourDefMCD, typename JetFlavourDefMCP,
-          typename JetFlavourDefMultipleBMCD, typename JetFlavourDefMultipleBMCP>
+          typename JetFlavourDefMultipleBMCD, typename JetFlavourDefMultipleBMCP, typename JetBeautyHadronIdsMCP>
 struct HeavyFlavourDefinitionTask {
 
   Produces<JetFlavourDefMCD> flavourTableMCD;
   Produces<JetFlavourDefMCP> flavourTableMCP;
   Produces<JetFlavourDefMultipleBMCD> flavourTableMultipleBMCD;
   Produces<JetFlavourDefMultipleBMCP> flavourTableMultipleBMCP;
+  Produces<JetBeautyHadronIdsMCP> beautyHadronIdsTableMCP;
 
   Configurable<float> maxDeltaR{"maxDeltaR", 0.25, "maximum distance of jet axis from flavour initiating parton"};
   Configurable<bool> searchUpToQuark{"searchUpToQuark", true, "Finding first mother in particles to quark"};
@@ -141,6 +142,7 @@ struct HeavyFlavourDefinitionTask {
       const int8_t origin = searchUpToQuark ? jettaggingutilities::getJetFlavor(mcpjet, particles) : flavour.origin;
       flavourTableMCP(origin);
       flavourTableMultipleBMCP(flavour.nOpenB, flavour.hasClosedB, flavour.hasOpenBFromClosedB);
+      beautyHadronIdsTableMCP(flavour.beautyHadronIds);
     }
   }
   PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCPByDistanceMultipleB, "Fill definition of flavour for mcp jets using distance of jet with particles, considering multiple-b jets", false);
@@ -150,7 +152,8 @@ using JetHfDefinitionCharged = HeavyFlavourDefinitionTask<
   soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents>,
   soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents>,
   aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCParticleLevelJetFlavourDef,
-  aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCParticleLevelJetFlavourDefMultipleB>;
+  aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCParticleLevelJetFlavourDefMultipleB,
+  aod::ChargedMCParticleLevelJetBeautyHadronIds>;
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {

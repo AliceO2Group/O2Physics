@@ -22,6 +22,7 @@
 
 #include "Common/Core/RecoDecay.h"
 
+#include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Logger.h>
 
@@ -558,6 +559,7 @@ inline int openBeautyQuarkPdg(int pdgCode)
 struct BeautyHadronOrigin {
   int64_t hadronId;
   int64_t quarkId;
+  float hadronPt;
 
   int64_t chainId() const { return quarkId >= 0 ? quarkId : hadronId; }
 };
@@ -568,6 +570,7 @@ BeautyHadronOrigin openBeautyHadronOrigin(Particle const& particle, std::unorder
   std::unordered_set<int64_t> visited;
   std::unordered_set<int64_t> matchingQuarkOrigins;
   int64_t hadronOrigin = std::numeric_limits<int64_t>::max();
+  float hadronPt = particle.pt();
 
   auto visit = [&](auto const& self, auto const& hadron, int quarkPdg) -> void {
     if (!visited.insert(hadron.globalIndex()).second) {
@@ -595,8 +598,9 @@ BeautyHadronOrigin openBeautyHadronOrigin(Particle const& particle, std::unorder
     }
     // With no unambiguous quark link, keep the earliest hadron in the chain.
     // In particular, two open-beauty daughters can share a bottomonium mother.
-    if (!hasOpenBeautyMother && !hiddenAncestor) {
-      hadronOrigin = std::min(hadronOrigin, hadron.globalIndex());
+    if (!hasOpenBeautyMother && !hiddenAncestor && hadron.globalIndex() < hadronOrigin) {
+      hadronOrigin = hadron.globalIndex();
+      hadronPt = hadron.pt();
     }
   };
 
@@ -605,7 +609,7 @@ BeautyHadronOrigin openBeautyHadronOrigin(Particle const& particle, std::unorder
     hadronOrigin = particle.globalIndex();
   }
   const int64_t quarkOrigin = matchingQuarkOrigins.size() == 1 ? *matchingQuarkOrigins.begin() : -1;
-  return {hadronOrigin, quarkOrigin};
+  return {hadronOrigin, quarkOrigin, hadronPt};
 }
 
 struct DecayChainAncestry {
@@ -652,11 +656,46 @@ DecayChainAncestry findDecayChainAncestry(AllMCParticles const& particles, Parti
 }
 } // namespace detail
 
+enum class BeautyPairOrigin {
+  Gluon,
+  Singlet,
+  Other
+};
+
+/// Compare the production parents of the two beauty lines before showering.
+template <typename AllMCParticles, typename Particle>
+BeautyPairOrigin getBeautyPairOrigin(AllMCParticles const& particles, Particle const& first, Particle const& second)
+{
+  std::unordered_map<int64_t, int64_t> quarkOrigins;
+  auto productionParentId = [&](Particle const& hadron) -> int64_t {
+    const auto origin = detail::openBeautyHadronOrigin<AllMCParticles>(hadron, quarkOrigins);
+    const auto production = particles.rawIteratorAt((origin.quarkId >= 0 ? origin.quarkId : origin.hadronId) - particles.offset());
+    const auto mothers = production.mothersIds();
+    // Two incoming partons shared by a hard scattering do not define a single parent.
+    return mothers.size() == 1 ? mothers[0] : -1;
+  };
+  const auto parentId = productionParentId(first);
+  if (parentId < 0 || parentId != productionParentId(second)) {
+    return BeautyPairOrigin::Other;
+  }
+  switch (particles.rawIteratorAt(parentId - particles.offset()).pdgCode()) {
+    case 21:
+      return BeautyPairOrigin::Gluon;
+    case 22:
+    case 23:
+    case 25:
+      return BeautyPairOrigin::Singlet;
+    default:
+      return BeautyPairOrigin::Other;
+  }
+}
+
 struct JetFlavourMultipleB {
   int16_t origin = JetTaggingSpecies::lightflavour;
   int nOpenB = 0;
   bool hasClosedB = false;
   bool hasOpenBFromClosedB = false;
+  std::vector<int32_t> beautyHadronIds{};
 };
 
 /// Classify by hadrons and record open- and closed-beauty information in the jet cone.
@@ -667,7 +706,7 @@ JetFlavourMultipleB getJetFlavorHadronMultipleB(AnyJet const& jet, AllMCParticle
   bool charmHadron = false;
   std::unordered_map<int64_t, int64_t> quarkOrigins;
   std::unordered_map<int64_t, bool> bottomoniumAncestry;
-  std::unordered_map<int64_t, int64_t> openBeautyCandidates;
+  std::unordered_map<int64_t, detail::BeautyHadronOrigin> openBeautyCandidates;
   std::unordered_set<int64_t> openBeautyAncestors;
 
   for (auto const& mcpart : mcparticles) {
@@ -680,19 +719,33 @@ JetFlavourMultipleB getJetFlavorHadronMultipleB(AnyJet const& jet, AllMCParticle
         result.hasClosedB = true;
       } else {
         const auto origin = detail::openBeautyHadronOrigin<AllMCParticles>(mcpart, quarkOrigins, &openBeautyAncestors);
-        openBeautyCandidates.emplace(mcpart.globalIndex(), origin.chainId());
+        openBeautyCandidates.emplace(mcpart.globalIndex(), origin);
         result.hasOpenBFromClosedB = result.hasOpenBFromClosedB || detail::hasBottomoniumAncestor<AllMCParticles>(mcpart, bottomoniumAncestry);
       }
     }
   }
 
-  std::unordered_set<int64_t> inConeOrigins;
+  // Keep the earliest open-beauty hadron for each chain represented in the cone.
+  // If multiple branches share a chain ID, prefer the ancestor with the highest pT.
+  std::unordered_map<int64_t, std::pair<float, int64_t>> inConeOrigins;
   for (auto const& [id, origin] : openBeautyCandidates) {
-    if (!openBeautyAncestors.contains(id)) {
-      inConeOrigins.insert(origin);
+    if (openBeautyAncestors.contains(id)) {
+      continue;
+    }
+    const float pt = origin.hadronPt;
+    const float rankPt = std::isfinite(pt) ? pt : -std::numeric_limits<float>::infinity();
+    auto [chain, inserted] = inConeOrigins.try_emplace(origin.chainId(), rankPt, origin.hadronId);
+    auto& [bestPt, bestId] = chain->second;
+    if (!inserted && (rankPt > bestPt || (rankPt == bestPt && origin.hadronId < bestId))) {
+      chain->second = {rankPt, origin.hadronId};
     }
   }
-  result.nOpenB = static_cast<int>(inConeOrigins.size());
+  result.beautyHadronIds.reserve(inConeOrigins.size());
+  for (auto const& [chainId, representative] : inConeOrigins) {
+    result.beautyHadronIds.push_back(representative.second);
+  }
+  std::sort(result.beautyHadronIds.begin(), result.beautyHadronIds.end());
+  result.nOpenB = static_cast<int>(result.beautyHadronIds.size());
   if (!openBeautyCandidates.empty() || result.hasClosedB) {
     result.origin = JetTaggingSpecies::beauty;
   } else if (charmHadron) {
@@ -712,6 +765,29 @@ bool trackAcceptanceWithDca(T const& track, float trackDcaXYMax, float trackDcaZ
   if (std::abs(track.dcaZ()) > trackDcaZMax)
     return false;
   return true;
+}
+
+template <typename Tracks, typename Jet>
+bool jetAcceptanceWithAreaAndLeadingConstituentPt(Jet const& jet, float minAreaFraction, float minLeadingPt, float maxLeadingPt)
+{
+  constexpr float disabledMin = -98.f;
+  constexpr float disabledMax = 9999.f;
+  if (minAreaFraction > disabledMin && jet.area() < minAreaFraction * o2::constants::math::PI * (jet.r() / 100.0) * (jet.r() / 100.0)) {
+    return false;
+  }
+  const bool checkMin = minLeadingPt > disabledMin;
+  const bool checkMax = maxLeadingPt < disabledMax;
+  if (!checkMin && !checkMax) {
+    return true;
+  }
+  bool passesMin = !checkMin;
+  for (auto const& track : jet.template tracks_as<Tracks>()) {
+    if (checkMax && track.pt() > maxLeadingPt) {
+      return false;
+    }
+    passesMin |= track.pt() >= minLeadingPt;
+  }
+  return passesMin;
 }
 
 /**
@@ -1104,7 +1180,7 @@ int clusterOpenBeautyDecayChains(AnyCollision const& collision, Tracks const& tr
       hadronChain->second = origin.chainId();
       // A shared quark origin can identify multiple hadron branches. Rank the
       // chain by the highest truth pT among their earliest open-beauty hadrons.
-      const float pt = particles.rawIteratorAt(origin.hadronId - particles.offset()).pt();
+      const float pt = origin.hadronPt;
       const float rankPt = std::isfinite(pt) ? pt : -std::numeric_limits<float>::infinity();
       auto [chain, newChain] = chainPt.try_emplace(origin.chainId(), rankPt);
       if (!newChain) {
