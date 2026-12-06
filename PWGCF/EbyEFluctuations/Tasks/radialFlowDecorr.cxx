@@ -71,225 +71,226 @@ using namespace constants::math;
 struct RadialFlowDecorr {
 
   // --- fixed constants ---------------------------------------------------------
-  static constexpr int KIntM = 4; // pT-moment order used in the sums (need m up to 3 for c3)
-  static constexpr int KIntK = 4; // weight-power order used in the sums (need k up to 3 for c3)
+  static constexpr int IntM = 4; // pT-moment order used in the sums (need m up to 3 for c3)
+  static constexpr int IntK = 4; // weight-power order used in the sums (need k up to 3 for c3)
 
-  static constexpr int KNEtaHalfBinsMax = 10;               // cap on the narrow observable bins per side (|eta| < cfgCutEta)
-  static constexpr int KNEtaMax = 2 * KNEtaHalfBinsMax + 1; // + index-0 full-range reference bin
+  static constexpr int NEtaHalfBinsMax = 10;              // cap on the narrow observable bins per side (|eta| < cfgCutEta)
+  static constexpr int NEtaMax = 2 * NEtaHalfBinsMax + 1; // + index-0 full-range reference bin
   // Observable pT ranges (GeV/c), all filled in the same mean and fluctuation passes with every variation:
-  // 0 = nominal (0.2, 3], 1 = (0.5, 3] (suffix _pt1), 2 = (0.2, 5] (suffix _pt2). Tracks and MC particles are
-  // selected in the map range [KPtMin, KPtMax] in every pass; each range is applied by ptRangeMask.
-  // Every range edge is an edge of the efficiency-map pT axis (KPtMapEdges) and of the flattening pT axis (pTAxis).
-  static constexpr int KNPtMax = 3;
-  static constexpr int KNFlatAxes = 6;            // flattening weight maps: (centrality, v_z, sign, pT, eta, phi); raw maps add the weight-type axis
-  static constexpr std::size_t KMinEdges = 2;     // a binning needs at least two edges
-  static constexpr std::size_t KNAlignHalves = 2; // FT0 / FV0 alignment: one entry per detector half
-  static constexpr float KFwdTruthEtaMin = 1.5f;  // forward truth signal: charged primaries with |eta| >= this
-  static constexpr std::array<std::array<float, 2>, KNPtMax> KPtRanges = {{{0.2f, 3.f}, {0.5f, 3.f}, {0.2f, 5.f}}};
+  // 0 = nominal (0.2, 3] (no suffix), 1 = (0.2, 5] (suffix _pt2, PtSuffix: its name from when a (0.5, 3] range
+  // was _pt1, so that a name means the same range in old and new productions). Tracks and MC particles are
+  // selected in the map range [PtMin, PtMax] in every pass; each range is applied by ptRangeMask.
+  // Every range edge is an edge of the efficiency-map pT axis (PtMapEdges) and of the flattening pT axis (pTAxis).
+  static constexpr int NPtMax = 2;
+  static constexpr int NFlatAxes = 6;            // flattening weight maps: (centrality, v_z, sign, pT, eta, phi); raw maps add the weight-type axis
+  static constexpr std::size_t MinEdges = 2;     // a binning needs at least two edges
+  static constexpr std::size_t NAlignHalves = 2; // FT0 / FV0 alignment: one entry per detector half
+  static constexpr float FwdTruthEtaMin = 1.5f;  // forward truth signal: charged primaries with |eta| >= this
+  static constexpr std::array<std::array<float, 2>, NPtMax> PtRanges = {{{0.2f, 3.f}, {0.2f, 5.f}}};
+  static constexpr std::array<const char*, NPtMax> PtSuffix = {"", "_pt2"}; // object-name suffix of each pT range
 
-  // Bootstrap: at most KMaxBoot replicas on one x axis per job (cfgBootstrapAxis); all pT ranges of a replica in the
-  // same registry, consecutive replicas filling histosBoot, histosBoot2, histosBoot3 (KNBootRegistries) of at most
-  // KMaxRegistryObjects objects each. init() stops the job if cfgNBootstrap replicas do not fit.
-  static constexpr int KMaxBoot = 60;
-  static constexpr int KMaxRegistryObjects = 512;
-  static constexpr int KNBootRegistries = 3;
-  static constexpr int KNHarmBoot = 7;                             // bootstrap replicas: momentum-weighted c_n for n = 1 ... KNHarmBoot
-  static constexpr uint32_t KBootDnMask = (1u << KNHarmBoot) - 1u; // bootstrap replicas: pair-density harmonics d_1 ... d_KNHarmBoot (bit n - 1)
-  static constexpr int KNDnBoot = KNHarmBoot;                      // number of bits in KBootDnMask
+  // Bootstrap: at most MaxBoot replicas on one x axis per job (cfgBootstrapAxis); all pT ranges of a replica in the
+  // same registry, consecutive replicas filling histosBoot, histosBoot2, histosBoot3 (NBootRegistries) of at most
+  // MaxRegistryObjects objects each. init() stops the job if cfgNBootstrap replicas do not fit.
+  static constexpr int MaxBoot = 60;
+  static constexpr int MaxRegistryObjects = 512;
+  static constexpr int NBootRegistries = 3;
+  static constexpr int NHarmBoot = 7;                            // bootstrap replicas: momentum-weighted c_n for n = 1 ... NHarmBoot
+  static constexpr uint32_t BootDnMask = (1u << NHarmBoot) - 1u; // bootstrap replicas: pair-density harmonics d_1 ... d_KNHarmBoot (bit n - 1)
+  static constexpr int NDnBoot = NHarmBoot;                      // number of bits in BootDnMask
 
-  static constexpr float KFloatEpsilon = 1e-6f;
-  static constexpr float KEtaEdgeTolerance = 1e-3f; // slack for cfgCutEta being an integer multiple of the bin width
-  static constexpr float KBinOffset = 0.5f;
-  static constexpr float KPhiMin = 0.f;
-  static constexpr int KNbinsZvtx = 240;
-  static constexpr float KZvtxMin = -12.f;
-  static constexpr float KZvtxMax = 12.f;
-  static constexpr int KNbinsPt = 200;
-  static constexpr float KPtMin = 0.15f;
-  static constexpr float KPtMax = 10.f;
-  static constexpr float KEtaMin = -1.2f;
-  static constexpr float KEtaMax = 1.2f;
-  static constexpr int KNbinsPhi = 64;
-  static constexpr int KNbinsPhiFlat = 32;        // flattening maps: 0.196 rad; edges 6 and 8 (1.178, 1.571 rad) bracket the inner-ITS hole
-  static constexpr int KNbinsCentFlat = 9;        // flattening maps: centrality in 10% bins over 0-90%
-  static constexpr float KFlatCentMax = 89.99f;   // flattening maps: centrality above 90% (cfgCentMax > 90) is put into the last bin
-  static constexpr float KFlatVzBinWidth = 1.f;   // flattening maps: v_z bins over the loosest v_z cut (Vz12)
-  static constexpr float KFlatEtaBinWidth = 0.1f; // flattening maps: eta bins over |eta| < cfgCutEta
-  static constexpr int KMinTracks = 2;            // an event is used with at least this many selected tracks
-  // azimuthal harmonics n = 1 ... KNHarm (index ih = n - 1) of the pair maps. C_TA = (C_T + 2 C_A)/3 = c_0 + sum_n beta_n c_n
+  static constexpr float FloatEpsilon = 1e-6f;
+  static constexpr float EtaEdgeTolerance = 1e-3f; // slack for cfgCutEta being an integer multiple of the bin width
+  static constexpr float BinOffset = 0.5f;
+  static constexpr float PhiMin = 0.f;
+  static constexpr int NbinsZvtx = 240;
+  static constexpr float ZvtxMin = -12.f;
+  static constexpr float ZvtxMax = 12.f;
+  static constexpr int NbinsPt = 200;
+  static constexpr float PtMin = 0.15f;
+  static constexpr float PtMax = 10.f;
+  static constexpr float EtaMin = -1.2f;
+  static constexpr float EtaMax = 1.2f;
+  static constexpr int NbinsPhi = 64;
+  static constexpr int NbinsPhiFlat = 32;        // flattening maps: 0.196 rad; edges 6 and 8 (1.178, 1.571 rad) bracket the inner-ITS hole
+  static constexpr float FlatCentMax = 89.99f;   // flattening maps: centrality above 90% (cfgCentMax > 90) is put into the last bin
+  static constexpr float FlatVzBinWidth = 2.f;   // flattening maps: v_z bins over the loosest v_z cut (Vz12); the v_z cuts are bin edges
+  static constexpr float FlatEtaBinWidth = 0.1f; // flattening maps: eta bins over |eta| < cfgCutEta
+  static constexpr int MinTracks = 2;            // an event is used with at least this many selected tracks
+  // azimuthal harmonics n = 1 ... NHarm (index ih = n - 1) of the pair maps. C_TA = (C_T + 2 C_A)/3 = c_0 + sum_n beta_n c_n
   // uses n = 1, 5, 7 (beta_n = 0 for every n divisible by 2 or 3); the others are kept for the region-ratio cross-check
-  static constexpr int KNHarm = 7;
-  static constexpr int KNHarmComp = 4;      // per harmonic: {Re, Im} of sum w pT e^{in phi} and of sum w e^{in phi}
-  static constexpr int KNQMeanNchBins = 40; // coarse N_ch axis of the recentering offsets (acceptance effects, weakly N_ch dependent)
-  static constexpr int KNbinsEtaRes = 100;
-  static constexpr int KNbinsEtaFine = 20;
-  static constexpr float KEtaFineMax = 1.f;
+  static constexpr int NHarm = 7;
+  static constexpr int NHarmComp = 4;      // per harmonic: {Re, Im} of sum w pT e^{in phi} and of sum w e^{in phi}
+  static constexpr int NQMeanNchBins = 40; // coarse N_ch axis of the recentering offsets (acceptance effects, weakly N_ch dependent)
+  static constexpr int NbinsEtaRes = 100;
+  static constexpr int NbinsEtaFine = 20;
+  static constexpr float EtaFineMax = 1.f;
   // occupancy QA axis
-  static constexpr int KNbinsOccQA = 150;
-  static constexpr float KOccQAMax = 15000.f;
+  static constexpr int NbinsOccQA = 150;
+  static constexpr float OccQAMax = 15000.f;
 
   // Forward detectors: FT0 channels 0-95 are A side, 96-207 C side; FV0-A has 48 cells.
-  static constexpr int KNChFT0A = 96;
-  static constexpr int KNChFT0 = 208;
-  static constexpr int KNChFV0 = 48;
-  static constexpr int KNFwdMax = 32; // detector totals + eta sub-bins
+  static constexpr int NChFT0A = 96;
+  static constexpr int NChFT0 = 208;
+  static constexpr int NChFV0 = 48;
+  static constexpr int NFwdMax = 32; // detector totals + eta sub-bins
 
   enum ECentralityEstimator {
-    kCentFT0C = 1,
-    kCentFT0M = 2,
-    kCentFDDM = 3,
-    kCentFV0A = 4
+    CentFT0C = 1,
+    CentFT0M = 2,
+    CentFDDM = 3,
+    CentFV0A = 4
   };
   enum SystemType {
-    kPbPb = 1,
-    kNeNe = 2,
-    kOO = 3,
+    PbPb = 1,
+    NeNe = 2,
+    OO = 3,
     kpp = 4
   };
   enum EITSLayerCut {
-    kITSLayerAuto = -1, // nominal: pp kIsGoodITSLayer0123, other systems kIsGoodITSLayersAll
-    kITSLayerNone = 0,
-    kITSLayer3 = 1,
-    kITSLayer0123 = 2,
-    kITSLayersAll = 3
+    ITSLayerAuto = -1, // nominal: pp kIsGoodITSLayer0123, other systems kIsGoodITSLayersAll
+    ITSLayerNone = 0,
+    ITSLayer3 = 1,
+    ITSLayer0123 = 2,
+    ITSLayersAll = 3
   };
   enum EFwdDet {
-    kFT0A = 0,
-    kFT0C,
-    kFV0A,
-    kNFwdDet
+    FT0A = 0,
+    FT0C,
+    FV0A,
+    NFwdDet
   };
   // Histogram level: DATA uses level 0 only; MC fills truth, reco and efficiency-corrected reco.
   enum ELevel {
-    kGen = 0,
-    kReco,
-    kRecoEffCorr,
-    kNLevels
+    Gen = 0,
+    Reco,
+    RecoEffCorr,
+    NLevels
   };
   // Last axis of the multi-dimensional objects.
   enum EMeanObs { // Prof_Mean_Nch_etabin_obs
-    kMeanPt = 0,
-    kMeanN,
-    kNMeanObs
+    MeanPt = 0,
+    MeanN,
+    NMeanObs
   };
   enum EFlucObs { // Prof_Obs_Nch_etabin_obs
-    kObsN = 0,    // N(eta), efficiency-corrected
-    kObsMeanPt,   // [pT](eta)
-    kObsC2,       // c2 within the bin
-    kObsC3,       // c3 within the bin
-    kObsC2Sub,    // <d[pT]_A d[pT]_C>, mirror pair, at the A bin
-    kObsC3Sub,    // c2_A <d[pT]>_C at A (AAB) and c2_C <d[pT]>_A at C (ABB), mirror pair
-    kNFlucObs
+    ObsN = 0,     // N(eta), efficiency-corrected
+    ObsMeanPt,    // [pT](eta)
+    ObsC2,        // c2 within the bin
+    ObsC3,        // c3 within the bin
+    ObsC2Sub,     // <d[pT]_A d[pT]_C>, mirror pair, at the A bin
+    ObsC3Sub,     // c2_A <d[pT]>_C at A (AAB) and c2_C <d[pT]>_A at C (ABB), mirror pair
+    NFlucObs
   };
-  enum EEffCat {         // efficiency maps h3_* (centrality, pT, eta)
-    kEffAllPrim = 0,     // charged primaries of the MC collision
-    kEffRecoMatchedPrim, // reco tracks of primaries of the same MC collision, at the MC pT and eta
-    kEffAllReco,
-    kEffRecoSec,       // secondaries of the same MC collision
-    kEffRecoOtherColl, // particles of another MC collision (pile-up, wrong association)
-    kEffRecoFake,      // reco tracks without MC label
-    kNEffCat
+  enum EEffCat {        // efficiency maps h3_* (centrality, pT, eta)
+    EffAllPrim = 0,     // charged primaries of the MC collision
+    EffRecoMatchedPrim, // reco tracks of primaries of the same MC collision, at the MC pT and eta
+    EffAllReco,
+    EffRecoSec,       // secondaries of the same MC collision
+    EffRecoOtherColl, // particles of another MC collision (pile-up, wrong association)
+    EffRecoFake,      // reco tracks without MC label
+    NEffCat
   };
-  inline static const std::array<std::string, kNEffCat> effMapName = {
+  inline static const std::array<std::string, NEffCat> effMapName = {
     "h3_AllPrimary", "h3_RecoMatchedToPrimary", "h3_AllReco", "h3_RecoUnMatchedToPrimary_Secondary",
     "h3_RecoUnMatchedToPrimary_OtherCollision", "h3_RecoUnMatchedToPrimary_Fake"};
   enum ETrackOrigin { // MCQA/Hist3D_Nch_pT_origin
-    kOriginPrimary = 0,
-    kOriginSecondary,
-    kOriginOtherColl,
-    kOriginNoLabel,
-    kNOrigin
+    OriginPrimary = 0,
+    OriginSecondary,
+    OriginOtherColl,
+    OriginNoLabel,
+    NOrigin
   };
   enum EFlatType { // hFlatMaps
-    kFlatRaw = 0,  // flattening passes: filled with cfgEff off
-    kFlatEffWtd,   // (1 - fake) / eff (Base, QA of the mean and fluctuation passes)
-    kFlatWtd,      // all weights of the pass (flattening passes: filled with cfgEff on)
-    kNFlatType
+    FlatRaw = 0,   // flattening passes: filled with cfgEff off
+    FlatEffWtd,    // (1 - fake) / eff (Base, QA of the mean and fluctuation passes)
+    FlatWtd,       // all weights of the pass (flattening passes: filled with cfgEff on)
+    NFlatType
   };
   // Event cut flow (hEvtCount, x axis); the last two bins count selected events only
   enum EEvtCut {
-    kEvAll = 0,
-    kEvSel8,
-    kEvVtxZ, // |z_vtx| below the loosest cut of the active variations
-    kEvGoodZvtx,
-    kEvTFBorder,
-    kEvITSROFBorder,
-    kEvVertexITSTPC,
-    kEvVtxZVar, // |z_vtx| cut of the variation
-    kEvSameBunch,
-    kEvTimeRange,
-    kEvITSLayer,
-    kEvAddPileup,
-    kEvVariationCut,
-    kEvCent,           // valid centrality, 0 <= cent < cfgCentMax (estimator of the variation)
-    kEvMinTracks,      // at least KMinTracks selected tracks
-    kEvInfoPrevRof,    // selected events passing kNoHighMultCollInPrevRof
-    kEvInfoOccUnknown, // selected events with occupancy < 0 (time-frame border)
-    kNEvCut
+    EvAll = 0,
+    EvSel8,
+    EvVtxZ, // |z_vtx| below the loosest cut of the active variations
+    EvGoodZvtx,
+    EvTFBorder,
+    EvITSROFBorder,
+    EvVertexITSTPC,
+    EvVtxZVar, // |z_vtx| cut of the variation
+    EvSameBunch,
+    EvTimeRange,
+    EvITSLayer,
+    EvAddPileup,
+    EvVariationCut,
+    EvCent,           // valid centrality, 0 <= cent < cfgCentMax (estimator of the variation)
+    EvMinTracks,      // at least MinTracks selected tracks
+    EvInfoPrevRof,    // selected events passing kNoHighMultCollInPrevRof
+    EvInfoOccUnknown, // selected events with occupancy < 0 (time-frame border)
+    NEvCut
   };
   // Track cut flow (hTrkCount, x axis)
   enum ETrkCut {
-    kTrkAll = 0,
-    kTrkSign,
-    kTrkHasColl,
-    kTrkPVContrib,
-    kTrkPtEta,
-    kTrkGlobal, // global-track flags other than the varied cuts (KTrkFlagsFixed)
-    kTrkITS,
-    kTrkITSChi2,
-    kTrkCrossedRows,
-    kTrkCrossedRowsFindable,
-    kTrkTPC,
-    kTrkTPCChi2,
-    kTrkDCAxy,
-    kTrkDCAz,
-    kTrkVariationCut,
-    kTrkWeight,           // valid efficiency (and flattening) weight: used
-    kTrkInfoGlobalDiffer, // Base: explicit nominal selection of the varied global-track cuts != isGlobalTrack() (must stay 0)
-    kNTrkCut
+    TrkAll = 0,
+    TrkSign,
+    TrkHasColl,
+    TrkPVContrib,
+    TrkPtEta,
+    TrkGlobal, // global-track flags other than the varied cuts (TrkFlagsFixed)
+    TrkITS,
+    TrkITSChi2,
+    TrkCrossedRows,
+    TrkCrossedRowsFindable,
+    TrkTPC,
+    TrkTPCChi2,
+    TrkDCAxy,
+    TrkDCAz,
+    TrkVariationCut,
+    TrkWeight,           // valid efficiency (and flattening) weight: used
+    TrkInfoGlobalDiffer, // Base: explicit nominal selection of the varied global-track cuts != isGlobalTrack() (must stay 0)
+    NTrkCut
   };
 
   // Cut QA (processCutQA): each quantity the Base selection cuts on, before and after it.
   enum ECutQAStage {
-    kQABefore = 0, // events: all collisions; tracks: all tracks of the selected events
-    kQAAfter,      // Base-selected events / tracks
-    kNQAStage
+    QABefore = 0, // events: all collisions; tracks: all tracks of the selected events
+    QAAfter,      // Base-selected events / tracks
+    NQAStage
   };
   enum ECutQAEvt1D {
-    kQAVtxZ = 0,
-    kQACent,
-    kQAOccupancy,
-    kNQAEvt1D
+    QAVtxZ = 0,
+    QACent,
+    QAOccupancy,
+    NQAEvt1D
   };
   enum ECutQAEvt2D {
-    kQANchNPV = 0,
-    kQANchCent,
-    kNQAEvt2D
+    QANchNPV = 0,
+    QANchCent,
+    NQAEvt2D
   };
   enum ECutQATrk1D {
-    kQAPt = 0,
-    kQAEta,
-    kQAItsNCls,
-    kQAItsChi2,
-    kQATpcNClsFound,
-    kQATpcCrossedRows,
-    kQATpcCrossedRowsOverFindable,
-    kQATpcChi2,
-    kNQATrk1D
+    QAPt = 0,
+    QAEta,
+    QAItsNCls,
+    QAItsChi2,
+    QATpcNClsFound,
+    QATpcCrossedRows,
+    QATpcCrossedRowsOverFindable,
+    QATpcChi2,
+    NQATrk1D
   };
   enum ECutQATrk2D {
-    kQADcaXYPt = 0,
-    kQADcaZPt,
-    kNQATrk2D
+    QADcaXYPt = 0,
+    QADcaZPt,
+    NQATrk2D
   };
 
   // Systematic variations (nominal: tighter | looser), each booked on the 1% centrality axis only. Base is the
   // nominal measurement. The cut values are the K* constants below; only the occupancy limits are configurable.
   // Tracks: the filter keeps the global-track flags (track-selection itsMatching = 1, dcaSetup = 0) except those of
-  // the varied global-track cuts (KTrkFlagsFixed); these are applied per variation, with the global-track values in
+  // the varied global-track cuts (TrkFlagsFixed); these are applied per variation, with the global-track values in
   // the nominal: crossed rows >= 70, crossed rows / findable >= 0.8, itsChi2NCl <= 36, tpcChi2NCl <= 4,
   // |DCAxy| <= 0.0105 + 0.0350 / pT^1.1 cm (7 sigma), |DCAz| <= 2 cm. The nominal selection is therefore the global
-  // track of before, plus the cuts of this task (kTrkInfoGlobalDiffer counts Base tracks where it is not).
+  // track of before, plus the cuts of this task (TrkInfoGlobalDiffer counts Base tracks where it is not).
   // Track-cut variations (own efficiency and flattening maps):
   //   Chi2TPC2 | Chi2TPC          : tpcChi2NCl < 2 | < 3 (nominal cfgCutTpcChi2NCl = 2.5)
   //   NCrossed80, NCrossed90 | NCrossed60 : tpcNClsCrossedRows >= 80, >= 90 | >= 60 (nominal 70)
@@ -309,114 +310,114 @@ struct RadialFlowDecorr {
   //   Vz | Vz12 : |z_vtx| < 8 | < 12 cm (nominal cfgVtxZCut = 10 cm); Base efficiency; Vz the Base flattening map,
   //               Vz12 its own (the map v_z axis covers +-12 cm)
   //   Occupancy : 0 <= trackOccupancyInTimeRange < cfgSystOccMax* of the system (tighter side only); own maps
-  //   EffpTDep | EffpTDepUp : efficiency scaled by -10% | +10% at 0.2 GeV/c (KEffVarPtAnchor), linearly to 0 at
+  //   EffpTDep | EffpTDepUp : efficiency scaled by -10% | +10% at 0.2 GeV/c (EffVarPtAnchor), linearly to 0 at
   //               10 GeV/c; Base maps
   //   Flat      : no flattening weights (DATA and MC): the Base selection with the efficiency weights only
   // Every variation keeps events with a valid centrality 0 <= cent < cfgCentMax in its own estimator (Cent: FT0M).
   enum ESystType {
-    kSystBase = 0,
-    kSystCent,
-    kSystChi2TPC2,
-    kSystChi2TPC,
-    kSystNCrossed80,
-    kSystNCrossed90,
-    kSystNCrossed60,
-    kSystNTPC,
-    kSystNTPC60,
-    kSystCrFind09,
-    kSystCrFind07,
-    kSystDCAz1,
-    kSystDCAz3,
-    kSystDCAxy5,
-    kSystDCAxy10,
-    kSystITSChi2Max25,
-    kSystITSChi2Max49,
-    kSystNITS6,
-    kSystNITS,
-    kSystITSLayer,
-    kSystPileup,
-    kSystPileup6,
-    kSystVz,
-    kSystVz12,
-    kSystOccupancy,
-    kSystEffPtDep,
-    kSystEffPtDepUp,
-    kSystFlat,
-    kNSyst
+    SystBase = 0,
+    SystCent,
+    SystChi2TPC2,
+    SystChi2TPC,
+    SystNCrossed80,
+    SystNCrossed90,
+    SystNCrossed60,
+    SystNTPC,
+    SystNTPC60,
+    SystCrFind09,
+    SystCrFind07,
+    SystDCAz1,
+    SystDCAz3,
+    SystDCAxy5,
+    SystDCAxy10,
+    SystITSChi2Max25,
+    SystITSChi2Max49,
+    SystNITS6,
+    SystNITS,
+    SystITSLayer,
+    SystPileup,
+    SystPileup6,
+    SystVz,
+    SystVz12,
+    SystOccupancy,
+    SystEffPtDep,
+    SystEffPtDepUp,
+    SystFlat,
+    NSyst
   };
-  inline static const std::array<std::string, kNSyst> systName = {
+  inline static const std::array<std::string, NSyst> systName = {
     "Base", "systCent", "systChi2TPC2", "systChi2TPC", "systNCrossed80", "systNCrossed90",
     "systNCrossed60", "systNTPC", "systNTPC60", "systCrFind09", "systCrFind07", "systDCAz1",
     "systDCAz3", "systDCAxy5", "systDCAxy10", "systITSChi2Max25", "systITSChi2Max49", "systNITS6",
     "systNITS", "systITSLayer", "systPileup", "systPileup6", "systVz", "systVz12",
     "systOccupancy", "systEffpTDep", "systEffpTDepUp", "systFlat"};
-  static constexpr uint32_t KAllSystMask = (1u << kNSyst) - 1; // 28 bits: fits the int cfgSystMask
-  static constexpr int KNSystPerRegistry = 6;                  // variations 1..27 over 5 registries (1-6, 7-12, 13-18, 19-24, 25-27)
+  static constexpr uint32_t AllSystMask = (1u << NSyst) - 1; // 28 bits: fits the int cfgSystMask
+  static constexpr int NSystPerRegistry = 6;                 // variations 1..27 over 5 registries (1-6, 7-12, 13-18, 19-24, 25-27)
   // Global-track flags kept by the track filter: all but those of the global-track cuts applied per variation
-  static constexpr o2::aod::track::TrackSelectionFlags::flagtype KTrkFlagsFixed =
+  static constexpr o2::aod::track::TrackSelectionFlags::flagtype TrkFlagsFixed =
     o2::aod::track::TrackSelectionFlags::kGlobalTrack &
     ~(o2::aod::track::TrackSelectionFlags::kTPCCrossedRows | o2::aod::track::TrackSelectionFlags::kTPCCrossedRowsOverNCls |
       o2::aod::track::TrackSelectionFlags::kTPCChi2NDF | o2::aod::track::TrackSelectionFlags::kITSChi2NDF |
       o2::aod::track::TrackSelectionFlags::kDCAxy | o2::aod::track::TrackSelectionFlags::kDCAz);
   // Global-track values of the varied cuts (Common/Core/TrackSelectionDefaults.cxx, Run 3, dcaSetup = 0)
-  static constexpr int KGlobalCrossedRows = 70;
-  static constexpr float KGlobalCrossedRowsFindable = 0.8f;
-  static constexpr float KGlobalTpcChi2 = 4.f;
-  static constexpr float KGlobalItsChi2 = 36.f;
-  static constexpr float KDcaXyP0 = 0.0105f; // |DCAxy| <= KDcaXyP0 + KDcaXyP1 / pT^KDcaXyPow (cm), 7 sigma
-  static constexpr float KDcaXyP1 = 0.0350f;
-  static constexpr float KDcaXyPow = 1.1f;
-  static constexpr float KGlobalDcaZ = 2.f;
+  static constexpr int GlobalCrossedRows = 70;
+  static constexpr float GlobalCrossedRowsFindable = 0.8f;
+  static constexpr float GlobalTpcChi2 = 4.f;
+  static constexpr float GlobalItsChi2 = 36.f;
+  static constexpr float DcaXyP0 = 0.0105f; // |DCAxy| <= DcaXyP0 + DcaXyP1 / pT^DcaXyPow (cm), 7 sigma
+  static constexpr float DcaXyP1 = 0.0350f;
+  static constexpr float DcaXyPow = 1.1f;
+  static constexpr float GlobalDcaZ = 2.f;
   // Cut of each variation (fixed; the occupancy limits are configurables, cfgSystOccMax*).
-  static constexpr int KSystCentralityChoice = 2;           // Cent: FT0M
-  static constexpr float KSystChi2TPC2 = 2.f;               // Chi2TPC2: tpcChi2NCl < 2 (nominal 2.5)
-  static constexpr float KSystChi2TPC = 3.f;                // Chi2TPC: tpcChi2NCl < 3
-  static constexpr int KSystCrossedRows80 = 80;             // NCrossed80: tpcNClsCrossedRows >= 80 (nominal 70)
-  static constexpr int KSystCrossedRows90 = 90;             // NCrossed90: >= 90
-  static constexpr int KSystCrossedRows60 = 60;             // NCrossed60: >= 60
-  static constexpr int KSystTPCcluster = 80;                // NTPC: tpcNClsFound >= 80 (nominal 70)
-  static constexpr int KSystTPCcluster60 = 60;              // NTPC60: >= 60
-  static constexpr float KSystCrossedRowsFindable09 = 0.9f; // CrFind09: crossed rows / findable >= 0.9 (nominal 0.8)
-  static constexpr float KSystCrossedRowsFindable07 = 0.7f; // CrFind07: >= 0.7
-  static constexpr float KSystDcaZ1 = 1.f;                  // DCAz1: |DCAz| < 1 cm (nominal 2 cm)
-  static constexpr float KSystDcaZ3 = 3.f;                  // DCAz3: |DCAz| < 3 cm
-  static constexpr float KSystDcaXyScale5 = 5.f / 7.f;      // DCAxy5: 5 sigma instead of the global-track 7 sigma
-  static constexpr float KSystDcaXyScale10 = 10.f / 7.f;    // DCAxy10: 10 sigma
-  static constexpr float KSystITSChi2Max25 = 25.f;          // ITSChi2Max25: itsChi2NCl <= 25 (nominal 36)
-  static constexpr float KSystITSChi2Max49 = 49.f;          // ITSChi2Max49: itsChi2NCl <= 49
-  static constexpr int KSystITScluster6 = 6;                // NITS6: itsNCls >= 6 (nominal 5)
-  static constexpr int KSystITScluster4 = 4;                // NITS: itsNCls >= 4
-  static constexpr float KEffVarPercent = 10.f;             // EffpTDep | EffpTDepUp: efficiency scaled by -/+ 10% at KEffVarPtAnchor
-  static constexpr float KEffVarPtAnchor = 0.2f;            // full variation at 0.2 GeV/c (lowest observable range edge)
-  static constexpr float KEffVarPtZero = 10.f;              // variation falls linearly to 0 at 10 GeV/c
-  static constexpr float KSystVtxZCut = 8.f;                // Vz: |z_vtx| < 8 cm (nominal 10 cm)
-  static constexpr float KSystVtxZCutLoose = 12.f;          // Vz12: |z_vtx| < 12 cm
-  static constexpr float KSystPupnSigStep = 1.f;            // Pileup | Pileup6: n-sigma bands narrower | wider by 1
-  static constexpr double KMinBandEntries = 50.;            // n-sigma band bins with fewer flattening-pass events apply no band cut
+  static constexpr int SystCentralityChoice = 2;           // Cent: FT0M
+  static constexpr float SystChi2TPC2Cut = 2.f;            // Chi2TPC2: tpcChi2NCl < 2 (nominal 2.5)
+  static constexpr float SystChi2TPCCut = 3.f;             // Chi2TPC: tpcChi2NCl < 3
+  static constexpr int SystCrossedRows80 = 80;             // NCrossed80: tpcNClsCrossedRows >= 80 (nominal 70)
+  static constexpr int SystCrossedRows90 = 90;             // NCrossed90: >= 90
+  static constexpr int SystCrossedRows60 = 60;             // NCrossed60: >= 60
+  static constexpr int SystTPCcluster = 80;                // NTPC: tpcNClsFound >= 80 (nominal 70)
+  static constexpr int SystTPCcluster60 = 60;              // NTPC60: >= 60
+  static constexpr float SystCrossedRowsFindable09 = 0.9f; // CrFind09: crossed rows / findable >= 0.9 (nominal 0.8)
+  static constexpr float SystCrossedRowsFindable07 = 0.7f; // CrFind07: >= 0.7
+  static constexpr float SystDcaZ1 = 1.f;                  // DCAz1: |DCAz| < 1 cm (nominal 2 cm)
+  static constexpr float SystDcaZ3 = 3.f;                  // DCAz3: |DCAz| < 3 cm
+  static constexpr float SystDcaXyScale5 = 5.f / 7.f;      // DCAxy5: 5 sigma instead of the global-track 7 sigma
+  static constexpr float SystDcaXyScale10 = 10.f / 7.f;    // DCAxy10: 10 sigma
+  static constexpr float SystITSChi2Max25Cut = 25.f;       // ITSChi2Max25: itsChi2NCl <= 25 (nominal 36)
+  static constexpr float SystITSChi2Max49Cut = 49.f;       // ITSChi2Max49: itsChi2NCl <= 49
+  static constexpr int SystITScluster6 = 6;                // NITS6: itsNCls >= 6 (nominal 5)
+  static constexpr int SystITScluster4 = 4;                // NITS: itsNCls >= 4
+  static constexpr float EffVarPercent = 10.f;             // EffpTDep | EffpTDepUp: efficiency scaled by -/+ 10% at EffVarPtAnchor
+  static constexpr float EffVarPtAnchor = 0.2f;            // full variation at 0.2 GeV/c (lowest observable range edge)
+  static constexpr float EffVarPtZero = 10.f;              // variation falls linearly to 0 at 10 GeV/c
+  static constexpr float SystVtxZCut = 8.f;                // Vz: |z_vtx| < 8 cm (nominal 10 cm)
+  static constexpr float SystVtxZCutLoose = 12.f;          // Vz12: |z_vtx| < 12 cm
+  static constexpr float SystPupnSigStep = 1.f;            // Pileup | Pileup6: n-sigma bands narrower | wider by 1
+  static constexpr double MinBandEntries = 50.;            // n-sigma band bins with fewer flattening-pass events apply no band cut
 
   // Output folder of a variation (Base keeps the top level).
-  static std::string systPrefix(int v) { return v == kSystBase ? std::string{} : systName[v] + "/"; }
+  static std::string systPrefix(int v) { return v == SystBase ? std::string{} : systName[v] + "/"; }
   // Suffix appended to every CCDB object path of a variation.
-  static std::string systSuffix(int v) { return v == kSystBase ? std::string{} : "_" + systName[v]; }
+  static std::string systSuffix(int v) { return v == SystBase ? std::string{} : "_" + systName[v]; }
   // Variation whose efficiency map v uses: the Base map for Cent, Pileup6, Vz, Vz12, EffpTDep, EffpTDepUp (scaled
   // when applied) and Flat; its own for the others (track cuts, ITSLayer, Pileup, Occupancy).
   static constexpr int effSource(int v)
   {
-    const bool base = v == kSystCent || v == kSystPileup6 || v == kSystVz || v == kSystVz12 || v == kSystEffPtDep || v == kSystEffPtDepUp || v == kSystFlat;
-    return base ? static_cast<int>(kSystBase) : v;
+    const bool base = v == SystCent || v == SystPileup6 || v == SystVz || v == SystVz12 || v == SystEffPtDep || v == SystEffPtDepUp || v == SystFlat;
+    return base ? static_cast<int>(SystBase) : v;
   }
   // Variation whose flattening map v uses: none (-1) for Flat, the Base map for Pileup6, Vz, EffpTDep and
   // EffpTDepUp, its own for the others (Cent: binned in its own estimator; Vz12: events outside the Base v_z range).
   static constexpr int flatSource(int v)
   {
-    if (v == kSystFlat) {
+    if (v == SystFlat) {
       return -1;
     }
-    const bool base = v == kSystPileup6 || v == kSystVz || v == kSystEffPtDep || v == kSystEffPtDepUp;
-    return base ? static_cast<int>(kSystBase) : v;
+    const bool base = v == SystPileup6 || v == SystVz || v == SystEffPtDep || v == SystEffPtDepUp;
+    return base ? static_cast<int>(SystBase) : v;
   }
 
-  static constexpr float KinvalidCentrality = -1.0f;
+  static constexpr float InvalidCentrality = -1.0f;
 
   // Observable eta binning, filled at init(): index 0 = full-range reference bin.
   std::vector<float> etaLw;
@@ -427,8 +428,8 @@ struct RadialFlowDecorr {
   // range ipt > 0 are separate profiles with the suffix _pt<ipt>.
   struct {
     int n = 1; // number of ranges
-    std::array<float, KNPtMax> lo{};
-    std::array<float, KNPtMax> hi{};
+    std::array<float, NPtMax> lo{};
+    std::array<float, NPtMax> hi{};
   } ptRange;
   int etaIdx(int ipt, int ieta) const { return ipt * (nEta + 1) + ieta; }
   uint32_t ptRangeMask(float pt) const
@@ -441,7 +442,7 @@ struct RadialFlowDecorr {
     }
     return m;
   }
-  static std::string ptSuffix(int ipt) { return ipt == 0 ? std::string{} : "_pt" + std::to_string(ipt); }
+  static std::string ptSuffix(int ipt) { return PtSuffix[ipt]; }
   struct {
     int n = 0;       // active bootstrap samples (set in init())
     bool on = false; // bootstrap active for this run (base data fluc only)
@@ -454,17 +455,17 @@ struct RadialFlowDecorr {
   uint32_t maskAll = 1;
   uint32_t maskEff = 1;
   uint32_t maskFlat = 1;
-  int itsLayerNom = kITSLayersAll;
-  int itsLayerVar = kITSLayer0123;
+  int itsLayerNom = ITSLayersAll;
+  int itsLayerVar = ITSLayer0123;
   int occupancyMax = 0;     // Occupancy variation cut of this system
   float pupNSigma = 5.f;    // width of the n-sigma pile-up bands of this system
   float vzMaxActive = 10.f; // loosest |z_vtx| cut of the active variations (set in init())
   int nchWidth = 10;        // N_ch bin width of the observables of this system
 
   // Forward bins: 0-2 detector totals (FT0A, FT0C, FV0A), then the eta sub-bins of each detector.
-  int nFwd = kNFwdDet;
-  std::array<std::vector<float>, kNFwdDet> fwdEdges;
-  std::array<int, kNFwdDet> fwdOffset{};
+  int nFwd = NFwdDet;
+  std::array<std::vector<float>, NFwdDet> fwdEdges;
+  std::array<int, NFwdDet> fwdOffset{};
   std::vector<std::string> fwdLabels;
 
   // --- configurables -----------------------------------------------------------
@@ -504,7 +505,7 @@ struct RadialFlowDecorr {
 
   // Systematic variations (names stay flat in the JSON)
   struct : ConfigurableGroup {
-    Configurable<int> cfgSystMask{"cfgSystMask", static_cast<int>(KAllSystMask), "Bitmask of active variations, bit i = ESystType i: 0 Base (always on in the efficiency and flattening passes; may be off in mean/fluctuation split groups, the bootstrap needs it), 1 Cent, 2 Chi2TPC2, 3 Chi2TPC, 4 NCrossed80, 5 NCrossed90, 6 NCrossed60, 7 NTPC, 8 NTPC60, 9 CrFind09, 10 CrFind07, 11 DCAz1, 12 DCAz3, 13 DCAxy5, 14 DCAxy10, 15 ITSChi2Max25, 16 ITSChi2Max49, 17 NITS6, 18 NITS, 19 ITSLayer, 20 Pileup, 21 Pileup6, 22 Vz, 23 Vz12, 24 Occupancy, 25 EffpTDep, 26 EffpTDepUp, 27 Flat"};
+    Configurable<int> cfgSystMask{"cfgSystMask", static_cast<int>(AllSystMask), "Bitmask of active variations, bit i = ESystType i: 0 Base (always on in the efficiency and flattening passes; may be off in mean/fluctuation split groups, the bootstrap needs it), 1 Cent, 2 Chi2TPC2, 3 Chi2TPC, 4 NCrossed80, 5 NCrossed90, 6 NCrossed60, 7 NTPC, 8 NTPC60, 9 CrFind09, 10 CrFind07, 11 DCAz1, 12 DCAz3, 13 DCAxy5, 14 DCAxy10, 15 ITSChi2Max25, 16 ITSChi2Max49, 17 NITS6, 18 NITS, 19 ITSLayer, 20 Pileup, 21 Pileup6, 22 Vz, 23 Vz12, 24 Occupancy, 25 EffpTDep, 26 EffpTDepUp, 27 Flat"};
     Configurable<bool> cfgSystHarm{"cfgSystHarm", false, "Fluc: c_n (n = 2-7) and d_n (n = 1-7) maps for every active variation and every pT range (else Base only); detector systematics of c_2, c_3 (the bootstrap replicas have c_1-c_7, d_1-d_7)"};
     Configurable<int> cfgSystOccMaxPbPb{"cfgSystOccMaxPbPb", 2000, "Occupancy: maximum trackOccupancyInTimeRange, PbPb"};
     Configurable<int> cfgSystOccMaxOO{"cfgSystOccMaxOO", 1000, "Occupancy: maximum trackOccupancyInTimeRange, OO and NeNe"};
@@ -525,7 +526,7 @@ struct RadialFlowDecorr {
   } cfgNch;
 
   Configurable<int> cfgSys{"cfgSys", 1, "Which collision system? 1-->PbPb, 2-->NeNe, 3-->OO, 4-->pp"};
-  Configurable<int> cfgNBootstrap{"cfgNBootstrap", 20, "Number of Poisson bootstrap samples (Base, DataFluc only); at most 24 with three pT ranges, cfgAziTA and cfgFwd (59 profiles per replica, 8 per registry)"};
+  Configurable<int> cfgNBootstrap{"cfgNBootstrap", 20, "Number of Poisson bootstrap samples (Base, DataFluc only); at most 36 with the two pT ranges, cfgAziTA and cfgFwd (41 profiles per replica, 12 per registry)"};
   Configurable<int> cfgBootstrapAxis{"cfgBootstrapAxis", 2, "x axis of the bootstrap replicas: 0 none, 1 N_ch (mean of the same N_ch bin), 2 centrality in 1% bins (mean of the same centrality bin)"};
   Configurable<int> cfgBootstrapFirst{"cfgBootstrapFirst", 0, "Index of the first replica in the object names (_sample<cfgBootstrapFirst + s>), so that replica jobs merge without name clashes; with a fixed cfgBootstrapSeed the Poisson stream is seeded with cfgBootstrapSeed + cfgBootstrapFirst, so wagons with different values are independent"};
   Configurable<bool> cfgReplicasOnly{"cfgReplicasOnly", false, "DataFluc: Base selection and the bootstrap replicas only (no Base or variation profiles, no QA maps; the counters are kept)"};
@@ -553,25 +554,25 @@ struct RadialFlowDecorr {
   // --- axes --------------------------------------------------------------------
   AxisSpec centAxis1Per{100, 0.0, 100.0, "Centrality (%)"};                                            // also the centrality x axis of the means and observables
   AxisSpec multQAAxis{1, 0., 1., "Nch", "Nch"};                                                        // QA (N_PV correlations)
-  AxisSpec nchAxisQMean{1, 0., 1., "N_{ch}"};                                                          // recentering offsets, KNQMeanNchBins over the N_ch range
+  AxisSpec nchAxisQMean{1, 0., 1., "N_{ch}"};                                                          // recentering offsets, NQMeanNchBins over the N_ch range
   AxisSpec nchAxisObs{1, 0., 1., "N_{ch}"};                                                            // every observable (bins of nchWidth)
   AxisSpec nchAxisBoot{1, 0., 1., "N_{ch}"};                                                           // N_ch-axis bootstrap replicas (cfgBootNchBinWidth*)
   AxisSpec centAxisEff{{0., 5., 10., 20., 30., 40., 50., 60., 70., 80., 90., 100.}, "Centrality (%)"}; // efficiency maps
 
   // Flattening maps: (centrality, v_z, sign, pT, eta, phi); v_z and eta are built in init() from cfgVtxZCut and cfgCutEta
-  AxisSpec centAxisFlat{KNbinsCentFlat, 0., 90., "centrality (%)"};
+  AxisSpec centAxisFlat{{0., 20., 40., 60., 80., 90.}, "centrality (%)"}; // 20% bins to 80%, then 80-90% (the phi acceptance varies slowly with centrality)
   AxisSpec vzFlatAxis{1, 0., 1., "v_{z} (cm)"};
   AxisSpec chgAxis{2, -2., 2.}; // flattening maps: charge -1, +1
   // One fixed pT axis for every weight map (efficiency, fake, secondary, other-collision, flattening) and the
-  // pT weight QA. The map passes fill [KPtMin, KPtMax], so the 0-0.15 bin stays empty by construction.
-  static constexpr std::array<double, 22> KPtMapEdges = {0., 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1., 1.2, 1.4, 1.6, 1.8, 2., 2.5, 3., 3.5, 4., 5., 7., 10.};
-  static std::vector<double> effPtEdges() { return {KPtMapEdges.begin(), KPtMapEdges.end()}; }
-  // flattening maps: a coarser pT axis whose edges are a subset of KPtMapEdges (the phi acceptance varies slowly with pT);
-  // the first bin holds 0.15-0.2 GeV/c (the map range starts at KPtMin)
+  // pT weight QA. The map passes fill [PtMin, PtMax], so the 0-0.15 bin stays empty by construction.
+  static constexpr std::array<double, 22> PtMapEdges = {0., 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1., 1.2, 1.4, 1.6, 1.8, 2., 2.5, 3., 3.5, 4., 5., 7., 10.};
+  static std::vector<double> effPtEdges() { return {PtMapEdges.begin(), PtMapEdges.end()}; }
+  // flattening maps: a coarser pT axis whose edges are a subset of PtMapEdges (the phi acceptance varies slowly with pT);
+  // the first bin holds 0.15-0.2 GeV/c (the map range starts at PtMin)
   AxisSpec pTAxis{{0., 0.2, 0.5, 1., 3., 5., 10.}, "p_{T} (GeV/c)"};
-  AxisSpec phiAxis{KNbinsPhiFlat, KPhiMin, TwoPI, "#phi"}; // flattening maps
+  AxisSpec phiAxis{NbinsPhiFlat, PhiMin, TwoPI, "#phi"}; // flattening maps
 
-  // flattening maps: KFlatEtaBinWidth bins over |eta| < cfgCutEta (only reco tracks enter; the efficiency maps have
+  // flattening maps: FlatEtaBinWidth bins over |eta| < cfgCutEta (only reco tracks enter; the efficiency maps have
   // their own axis to |eta| = 1 for the truth-reco migration)
   AxisSpec etaFlatAxis{1, 0., 1., "#eta"};
 
@@ -579,7 +580,7 @@ struct RadialFlowDecorr {
   // binning and are rebuilt in init(). Placeholders here.
   AxisSpec etaAxis{9, -0.9, 0.9, "#eta"};
   AxisSpec etaBinAxis{10, -0.5, 9.5, "#eta bin Number"};
-  AxisSpec fwdAxis{kNFwdDet, -0.5, static_cast<double>(kNFwdDet) - 0.5, "forward bin"};
+  AxisSpec fwdAxis{NFwdDet, -0.5, static_cast<double>(NFwdDet) - 0.5, "forward bin"};
 
   // --- process switches --------------------------------------------------------
   Configurable<bool> cfgRunGetEff{"cfgRunGetEff", false, "Run MC pass to build efficiency/fake maps"};
@@ -595,7 +596,7 @@ struct RadialFlowDecorr {
   Service<o2::framework::O2DatabasePDG> pdg{};
 
   // histos: Base and QA; histosBoot: bootstrap replicas; histosSystA-E: the variations,
-  // KNSystPerRegistry per registry (a registry holds at most 512 objects).
+  // NSystPerRegistry per registry (a registry holds at most 512 objects).
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry histosBoot{"HistosBoot", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry histosBoot2{"HistosBoot2", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -621,10 +622,10 @@ struct RadialFlowDecorr {
 
   HistogramRegistry& reg(int v)
   {
-    if (v == kSystBase) {
+    if (v == SystBase) {
       return histos;
     }
-    switch ((v - 1) / KNSystPerRegistry) {
+    switch ((v - 1) / NSystPerRegistry) {
       case 0:
         return histosSystA;
       case 1:
@@ -643,14 +644,14 @@ struct RadialFlowDecorr {
   // x axes of the means and observables: N_ch (bins of nchWidth) and centrality (1% bins). On each axis
   // [pT] - <[pT]>, N - <N> and a - <a> use the mean of the same bin of that axis.
   enum EXAxis {
-    kXNch = 0,
-    kXCent,
-    kNXAxes
+    XNch = 0,
+    XCent,
+    NXAxes
   };
   // name or title of a profile on x axis ax: the N_ch one with "_Nch_" -> "_Cent_" and ";N_{ch};" -> ";centrality (%);"
   static std::string onXAxis(std::string str, int ax)
   {
-    if (ax != kXCent) {
+    if (ax != XCent) {
       return str;
     }
     for (const auto& [from, to] : {std::pair<std::string, std::string>{"_Nch_", "_Cent_"}, {";N_{ch};", ";centrality (%);"}}) {
@@ -665,13 +666,13 @@ struct RadialFlowDecorr {
   // Flattening weights w_phi on the axes of the maps, without under- and overflow cells (a THnF of the same axes
   // would hold 3.4 times as many); cell index ((b_0 n_1 + b_1) n_2 + ...) n_5 + b_5 of the 0-based bins b_i.
   struct FlatWeights {
-    std::array<TAxis, KNFlatAxes> axes;
+    std::array<TAxis, NFlatAxes> axes;
     std::vector<float> w;
     // weight at x, 0 outside the axes (the upper edge itself belongs to the last bin)
-    [[nodiscard]] float get(const std::array<double, KNFlatAxes>& x) const
+    [[nodiscard]] float get(const std::array<double, NFlatAxes>& x) const
     {
       std::size_t idx = 0;
-      for (int i = 0; i < KNFlatAxes; ++i) {
+      for (int i = 0; i < NFlatAxes; ++i) {
         const int n = axes[i].GetNbins();
         int b = axes[i].FindFixBin(x[i]);
         if (b == n + 1 && x[i] <= axes[i].GetXmax()) {
@@ -696,11 +697,11 @@ struct RadialFlowDecorr {
     TH3* hFakePtEta = nullptr;
     std::shared_ptr<const FlatWeights> hFlat; // flattening weights (shared by the variations with the same map)
     // mean pass, per x axis (EXAxis) and level: <[pT]> and <N> vs (x, eta bin), <a> vs (x, forward bin)
-    std::array<std::array<TProfile3D*, kNLevels>, kNXAxes> pmean{};
-    std::array<std::array<TProfile2D*, kNLevels>, kNXAxes> pmeanFwd{};
-    std::array<TProfile3D*, kNLevels> pqmean{}; // recentering offsets <q_n>, <o_n> vs N_ch on both axes (nullptr: no recentering)
+    std::array<std::array<TProfile3D*, NLevels>, NXAxes> pmean{};
+    std::array<std::array<TProfile2D*, NLevels>, NXAxes> pmeanFwd{};
+    std::array<TProfile3D*, NLevels> pqmean{}; // recentering offsets <q_n>, <o_n> vs N_ch on both axes (nullptr: no recentering)
   };
-  std::array<SystInputs, kNSyst> inputs{};
+  std::array<SystInputs, NSyst> inputs{};
 
   // mean +- n sigma of N_ch per bin of x (centrality or N_PV), from the flattening pass
   struct NSigmaBand {
@@ -709,56 +710,56 @@ struct RadialFlowDecorr {
     bool applied = false;
   };
   enum EPileupBand {
-    kBandCent = 0,
-    kBandPV,
-    kNBands
+    BandCent = 0,
+    BandPV,
+    NBands
   };
-  std::array<NSigmaBand, kNBands> pileupBands{};
+  std::array<NSigmaBand, NBands> pileupBands{};
 
   // --- per-variation histograms, filled through pointers (HIST() needs names known at compile time) ---
   struct EffHists {
-    std::array<std::shared_ptr<TH3>, kNEffCat> maps{}; // (centrality, pT, eta), one per EEffCat
+    std::array<std::shared_ptr<TH3>, NEffCat> maps{}; // (centrality, pT, eta), one per EEffCat
   };
   struct FlatHists {
     std::shared_ptr<THnSparse> maps; // flattening passes: (centrality, v_z, sign, pT, eta, phi, EFlatType)
     std::shared_ptr<THnSparse> qa;   // Base, mean and fluctuation passes: (sign, pT, eta, phi, EFlatType)
   };
   struct MeanHists {
-    std::array<std::shared_ptr<TProfile3D>, kNXAxes> mean{};    // per EXAxis: (x, eta bin, EMeanObs)
-    std::array<std::shared_ptr<TProfile2D>, kNXAxes> fwdMean{}; // per EXAxis: (x, forward bin): <a>
-    std::shared_ptr<TProfile3D> qMean;                          // (N_ch, eta bin, 4 (n - 1) + {Re q_n, Im q_n, Re o_n, Im o_n}): recentering offsets
+    std::array<std::shared_ptr<TProfile3D>, NXAxes> mean{};    // per EXAxis: (x, eta bin, EMeanObs)
+    std::array<std::shared_ptr<TProfile2D>, NXAxes> fwdMean{}; // per EXAxis: (x, forward bin): <a>
+    std::shared_ptr<TProfile3D> qMean;                         // (N_ch, eta bin, 4 (n - 1) + {Re q_n, Im q_n, Re o_n, Im o_n}): recentering offsets
   };
   struct FlucHists {
-    std::shared_ptr<TProfile3D> obs;                        // (N_ch, eta bin, EFlucObs)
-    std::shared_ptr<TProfile3D> c2Sub2D;                    // (N_ch, eta_A, eta_C)
-    std::shared_ptr<TProfile3D> cNN2D;                      // (N_ch, eta_A, eta_C): <dN_A dN_C>, diagonal without the self-pair term
-    std::shared_ptr<TProfile3D> c2TA2D;                     // (N_ch, eta_A, eta_C): C_TA = c_0 + sum_n beta_n c_n, n = 1, 5, 7
-    std::shared_ptr<TProfile3D> c1Sub2D;                    // (N_ch, eta_A, eta_C): momentum-weighted dipole c_1
-    std::shared_ptr<TProfile3D> c3Sub2D;                    // (N_ch, eta_A pair, eta_C single)
-    std::array<std::shared_ptr<TProfile3D>, KNHarm> cn2D{}; // Base (all with cfgSystHarm; n <= KNHarmBoot in the replicas), n >= 2: momentum-weighted c_n (n = 1 is c1Sub2D)
-    std::array<std::shared_ptr<TProfile3D>, KNHarm> dn2D{}; // Base (all with cfgSystHarm; all in the replicas): pair-density harmonics d_n = <cos n dphi> of the pairs
-    std::shared_ptr<TProfile2D> fwdVar;                     // (N_ch, forward bin): <da^2>
-    std::shared_ptr<TProfile3D> covFwdPt;                   // (N_ch, eta bin, forward bin): <d[pT] da>
-    std::shared_ptr<TProfile3D> covFwdN;                    // (N_ch, eta bin, forward bin): <dN da>
-    std::shared_ptr<TProfile3D> covFwdFwd;                  // (N_ch, forward bin i, forward bin j): <da_i da_j>
+    std::shared_ptr<TProfile3D> obs;                       // (N_ch, eta bin, EFlucObs)
+    std::shared_ptr<TProfile3D> c2Sub2D;                   // (N_ch, eta_A, eta_C)
+    std::shared_ptr<TProfile3D> cNN2D;                     // (N_ch, eta_A, eta_C): <dN_A dN_C>, diagonal without the self-pair term
+    std::shared_ptr<TProfile3D> c2TA2D;                    // (N_ch, eta_A, eta_C): C_TA = c_0 + sum_n beta_n c_n, n = 1, 5, 7
+    std::shared_ptr<TProfile3D> c1Sub2D;                   // (N_ch, eta_A, eta_C): momentum-weighted dipole c_1
+    std::shared_ptr<TProfile3D> c3Sub2D;                   // (N_ch, eta_A pair, eta_C single)
+    std::array<std::shared_ptr<TProfile3D>, NHarm> cn2D{}; // Base (all with cfgSystHarm; n <= NHarmBoot in the replicas), n >= 2: momentum-weighted c_n (n = 1 is c1Sub2D)
+    std::array<std::shared_ptr<TProfile3D>, NHarm> dn2D{}; // Base (all with cfgSystHarm; all in the replicas): pair-density harmonics d_n = <cos n dphi> of the pairs
+    std::shared_ptr<TProfile2D> fwdVar;                    // (N_ch, forward bin): <da^2>
+    std::shared_ptr<TProfile3D> covFwdPt;                  // (N_ch, eta bin, forward bin): <d[pT] da>
+    std::shared_ptr<TProfile3D> covFwdN;                   // (N_ch, eta bin, forward bin): <dN da>
+    std::shared_ptr<TProfile3D> covFwdFwd;                 // (N_ch, forward bin i, forward bin j): <da_i da_j>
   };
   struct {
-    std::shared_ptr<TH2> evtCount;                         // (EEvtCut, variation)
-    std::shared_ptr<TH2> trkCount;                         // (ETrkCut, variation)
-    std::array<std::shared_ptr<TH1>, kNSyst> evtCount1D{}; // EEvtCut, one per variation
-    std::array<std::shared_ptr<TH1>, kNSyst> trkCount1D{}; // ETrkCut, one per variation
-    std::array<std::array<std::shared_ptr<TH1>, kNQAStage>, kNQAEvt1D> qaEvt1D{};
-    std::array<std::array<std::shared_ptr<TH2>, kNQAStage>, kNQAEvt2D> qaEvt2D{};
-    std::array<std::array<std::shared_ptr<TH1>, kNQAStage>, kNQATrk1D> qaTrk1D{};
-    std::array<std::array<std::shared_ptr<TH2>, kNQAStage>, kNQATrk2D> qaTrk2D{};
-    std::array<std::shared_ptr<TH2>, kNSyst> nchCent{}; // (centrality, N_ch) per variation
-    std::array<EffHists, kNSyst> eff{};
-    std::array<FlatHists, kNSyst> flat{};
-    std::array<std::array<MeanHists, kNLevels>, kNSyst> mean{}; // all pT ranges (eta-bin index axis)
+    std::shared_ptr<TH2> evtCount;                        // (EEvtCut, variation)
+    std::shared_ptr<TH2> trkCount;                        // (ETrkCut, variation)
+    std::array<std::shared_ptr<TH1>, NSyst> evtCount1D{}; // EEvtCut, one per variation
+    std::array<std::shared_ptr<TH1>, NSyst> trkCount1D{}; // ETrkCut, one per variation
+    std::array<std::array<std::shared_ptr<TH1>, NQAStage>, NQAEvt1D> qaEvt1D{};
+    std::array<std::array<std::shared_ptr<TH2>, NQAStage>, NQAEvt2D> qaEvt2D{};
+    std::array<std::array<std::shared_ptr<TH1>, NQAStage>, NQATrk1D> qaTrk1D{};
+    std::array<std::array<std::shared_ptr<TH2>, NQAStage>, NQATrk2D> qaTrk2D{};
+    std::array<std::shared_ptr<TH2>, NSyst> nchCent{}; // (centrality, N_ch) per variation
+    std::array<EffHists, NSyst> eff{};
+    std::array<FlatHists, NSyst> flat{};
+    std::array<std::array<MeanHists, NLevels>, NSyst> mean{}; // all pT ranges (eta-bin index axis)
     // per pT range: the index-axis profiles are shared with range 0, the maps are separate
     // and per EXAxis (the profiles above show N_ch as x; on the centrality axis it is the centrality)
-    std::array<std::array<std::array<std::array<FlucHists, KNPtMax>, kNLevels>, kNSyst>, kNXAxes> fluc{};
-    std::array<std::array<FlucHists, KNPtMax>, KMaxBoot> boot{};
+    std::array<std::array<std::array<std::array<FlucHists, NPtMax>, NLevels>, NSyst>, NXAxes> fluc{};
+    std::array<std::array<FlucHists, NPtMax>, MaxBoot> boot{};
     std::shared_ptr<TProfile> fwdEta;   // amplitude-weighted eta per forward bin
     std::shared_ptr<TH3> mcTrackOrigin; // (N_ch, pT, ETrackOrigin) of the Base tracks
   } hists;
@@ -768,19 +769,19 @@ struct RadialFlowDecorr {
     o2::ft0::Geometry ft0Det;
     o2::fv0::Geometry* fv0Det = nullptr;
     int run = -1;
-    std::array<std::array<float, 3>, KNChFT0> posFT0{};
-    std::array<std::array<float, 3>, KNChFV0> posFV0{};
-    std::array<float, KNChFT0> gainFT0{};
-    std::array<float, KNChFV0> gainFV0{};
+    std::array<std::array<float, 3>, NChFT0> posFT0{};
+    std::array<std::array<float, 3>, NChFV0> posFV0{};
+    std::array<float, NChFT0> gainFT0{};
+    std::array<float, NChFV0> gainFV0{};
   } fwdCalib;
 
   // --- per-event work arrays ---------------------------------------------------
   // Power sums S_{m,k} = sum w^k pT^m per eta bin.
   struct PowerSums {
-    std::array<std::array<std::array<double, KIntK>, KIntM>, KNEtaMax> pmwk{};
-    std::array<std::array<double, KIntK>, KNEtaMax> wk{};
+    std::array<std::array<std::array<double, IntK>, IntM>, NEtaMax> pmwk{};
+    std::array<std::array<double, IntK>, NEtaMax> wk{};
     // per eta bin and harmonic n = ih + 1: {sum w pT cos(n phi), sum w pT sin(n phi), sum w cos(n phi), sum w sin(n phi)}
-    std::array<std::array<std::array<double, KNHarmComp>, KNHarm>, KNEtaMax> harm{};
+    std::array<std::array<std::array<double, NHarmComp>, NHarm>, NEtaMax> harm{};
     void reset()
     {
       harm = {};
@@ -790,9 +791,9 @@ struct RadialFlowDecorr {
     void add(int ieta, double pt, double w)
     {
       double wPow = 1.;
-      for (int k = 0; k < KIntK; ++k) {
+      for (int k = 0; k < IntK; ++k) {
         double ptPow = 1.;
-        for (int m = 0; m < KIntM; ++m) {
+        for (int m = 0; m < IntM; ++m) {
           pmwk[ieta][m][k] += wPow * ptPow;
           ptPow *= pt;
         }
@@ -801,9 +802,9 @@ struct RadialFlowDecorr {
       }
     }
     // cs = {cos(phi), sin(phi), cos(2 phi), sin(2 phi), ...}
-    void addHarm(int ieta, double pt, double w, const std::array<double, 2 * KNHarm>& cs)
+    void addHarm(int ieta, double pt, double w, const std::array<double, 2 * NHarm>& cs)
     {
-      for (int ih = 0; ih < KNHarm; ++ih) {
+      for (int ih = 0; ih < NHarm; ++ih) {
         auto& q = harm[ieta][ih];
         q[0] += w * pt * cs[2 * ih];
         q[1] += w * pt * cs[2 * ih + 1];
@@ -814,9 +815,9 @@ struct RadialFlowDecorr {
   };
   // beta_n = 2/3 [<cos n dphi>_T + 2 <cos n dphi>_A], <cos n dphi>_T = 3 [sin(2n pi/3) - sin(n pi/3)]/(n pi),
   // <cos n dphi>_A = 3 [sin(n pi) - sin(2n pi/3)]/(n pi): beta_1 = -2 sqrt(3)/pi, beta_5 = +0.221, beta_7 = -0.158, 0 for n = 2, 3, 4, 6
-  std::array<double, KNHarm> betaTA = [] {
-    std::array<double, KNHarm> b{};
-    for (int ih = 0; ih < KNHarm; ++ih) {
+  std::array<double, NHarm> betaTA = [] {
+    std::array<double, NHarm> b{};
+    for (int ih = 0; ih < NHarm; ++ih) {
       // double-precision pi (o2::constants::math::PI is a float): beta_n for n = 2, 3, 4, 6 then comes out of the formula at
       // ~1e-16. Whether these harmonics cancel in data (pair density not flat in dphi) is checked with the c_n and d_n maps.
       const double pi = std::acos(-1.);
@@ -832,39 +833,39 @@ struct RadialFlowDecorr {
   static void fillQMean(const std::shared_ptr<TProfile3D>& h, const PowerSums& s, int ieta, int y, float nCh)
   {
     const double wSum = s.wk[ieta][1];
-    if (!h || wSum <= KFloatEpsilon) {
+    if (!h || wSum <= FloatEpsilon) {
       return;
     }
-    for (int ih = 0; ih < KNHarm; ++ih) {
+    for (int ih = 0; ih < NHarm; ++ih) {
       const auto& q = s.harm[ieta][ih];
-      h->Fill(nCh, y, KNHarmComp * ih, q[2] / wSum);
-      h->Fill(nCh, y, KNHarmComp * ih + 1, q[3] / wSum);
-      h->Fill(nCh, y, KNHarmComp * ih + 2, q[0] / wSum);
-      h->Fill(nCh, y, KNHarmComp * ih + 3, q[1] / wSum);
+      h->Fill(nCh, y, NHarmComp * ih, q[2] / wSum);
+      h->Fill(nCh, y, NHarmComp * ih + 1, q[3] / wSum);
+      h->Fill(nCh, y, NHarmComp * ih + 2, q[0] / wSum);
+      h->Fill(nCh, y, NHarmComp * ih + 3, q[1] / wSum);
     }
   }
-  static std::array<double, 2 * KNHarm> harmTerms(float phi)
+  static std::array<double, 2 * NHarm> harmTerms(float phi)
   {
-    std::array<double, 2 * KNHarm> cs{};
-    for (int ih = 0; ih < KNHarm; ++ih) {
+    std::array<double, 2 * NHarm> cs{};
+    for (int ih = 0; ih < NHarm; ++ih) {
       cs[2 * ih] = std::cos((ih + 1) * phi);
       cs[2 * ih + 1] = std::sin((ih + 1) * phi);
     }
     return cs;
   }
   // power sums per (variation, level, pT range)
-  using PtSums = std::array<PowerSums, KNPtMax>;
-  std::array<std::array<PtSums, kNLevels>, kNSyst> sums{};
+  using PtSums = std::array<PowerSums, NPtMax>;
+  std::array<std::array<PtSums, NLevels>, NSyst> sums{};
   void resetSums(int v)
   {
-    for (int l = 0; l < kNLevels; ++l) {
+    for (int l = 0; l < NLevels; ++l) {
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
         sums[v][l][ipt].reset();
       }
     }
   }
   // one track (or particle) into the sums of every pT range in ptMask
-  void addTrack(PtSums& s, uint32_t ptMask, int ieta, double pt, double w, const std::array<double, 2 * KNHarm>& cs)
+  void addTrack(PtSums& s, uint32_t ptMask, int ieta, double pt, double w, const std::array<double, 2 * NHarm>& cs)
   {
     for (int ipt = 0; ipt < ptRange.n; ++ipt) {
       if (TESTBIT(ptMask, ipt)) {
@@ -876,32 +877,32 @@ struct RadialFlowDecorr {
     }
   }
   // track cut flow of the current event, added to hTrkCount once per event
-  std::array<std::array<double, kNTrkCut>, kNSyst> trkCounts{};
+  std::array<std::array<double, NTrkCut>, NSyst> trkCounts{};
 
   struct FwdSignal {
-    std::array<double, KNFwdMax> ampl{}; // amplitude (data, MC reco) or number of particles (MC truth)
-    std::array<bool, KNFwdMax> valid{};  // detector read out in this event
+    std::array<double, NFwdMax> ampl{}; // amplitude (data, MC reco) or number of particles (MC truth)
+    std::array<bool, NFwdMax> valid{};  // detector read out in this event
   };
 
   struct EventSelection {
     uint32_t mask = 0;
-    std::array<float, kNSyst> cent{};
+    std::array<float, NSyst> cent{};
     int occupancy = -1;
   };
 
   // Per-event observables of one (variation, level).
   struct EventObs {
     float nCh = 0.f;
-    std::array<double, KNEtaMax> nW{}, nW2{}, mean{}, c2{}, c3{}, p1kBar{}, dN{};
+    std::array<double, NEtaMax> nW{}, nW2{}, mean{}, c2{}, c3{}, p1kBar{}, dN{};
     // per eta bin and harmonic, recentred and weighted back to the full vectors: momentum-weighted
     // Q_n = W [(o_n - <o_n>) - <[pT]> (q_n - <q_n>)] and unweighted B_n = W (q_n - <q_n>), with q_n = sum w e^{in phi} / W,
     // o_n = sum w pT e^{in phi} / W, W = sum w; selfTA = sum_i w_i^2 (pT_i - <[pT]>)^2. Valid only when <[pT]> exists.
-    std::array<std::array<std::array<double, 2>, KNHarm>, KNEtaMax> qTA{};
-    std::array<std::array<std::array<double, 2>, KNHarm>, KNEtaMax> bTA{};
-    std::array<double, KNEtaMax> selfTA{};
-    std::array<bool, KNEtaMax> qTAValid{};
-    std::array<double, KNFwdMax> fwd{}, dFwd{};
-    std::array<bool, KNFwdMax> fwdValid{};
+    std::array<std::array<std::array<double, 2>, NHarm>, NEtaMax> qTA{};
+    std::array<std::array<std::array<double, 2>, NHarm>, NEtaMax> bTA{};
+    std::array<double, NEtaMax> selfTA{};
+    std::array<bool, NEtaMax> qTAValid{};
+    std::array<double, NFwdMax> fwd{}, dFwd{};
+    std::array<bool, NFwdMax> fwdValid{};
   };
 
   // ===========================================================================
@@ -911,11 +912,11 @@ struct RadialFlowDecorr {
   static bool passItsLayerCut(int cut, const T& col)
   {
     switch (cut) {
-      case kITSLayer3:
+      case ITSLayer3:
         return col.selection_bit(o2::aod::evsel::kIsGoodITSLayer3);
-      case kITSLayer0123:
+      case ITSLayer0123:
         return col.selection_bit(o2::aod::evsel::kIsGoodITSLayer0123);
-      case kITSLayersAll:
+      case ITSLayersAll:
         return col.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll);
       default:
         return true;
@@ -940,10 +941,10 @@ struct RadialFlowDecorr {
   // n-sigma bands of width nSigma.
   bool isPassAddPileup(float multPV, int trksize, float cent, float nSigma)
   {
-    if (pileupBands[kBandCent].applied && !insideBand(pileupBands[kBandCent], cent, trksize, nSigma)) {
+    if (pileupBands[BandCent].applied && !insideBand(pileupBands[BandCent], cent, trksize, nSigma)) {
       return false;
     }
-    if (pileupBands[kBandPV].applied && !insideBand(pileupBands[kBandPV], multPV, trksize, nSigma)) {
+    if (pileupBands[BandPV].applied && !insideBand(pileupBands[BandPV], multPV, trksize, nSigma)) {
       return false;
     }
     return true;
@@ -979,62 +980,62 @@ struct RadialFlowDecorr {
   {
     EventSelection ev;
     auto countAll = [&](int s) {
-      for (int v = 0; v < kNSyst && count; ++v) {
+      for (int v = 0; v < NSyst && count; ++v) {
         if (TESTBIT(active, v)) {
           countEvent(s, v);
         }
       }
     };
-    countAll(kEvAll);
+    countAll(EvAll);
     if (!col.sel8()) {
       return ev;
     }
-    countAll(kEvSel8);
+    countAll(EvSel8);
     if (!(std::abs(col.posZ()) < vzMaxActive)) {
       return ev;
     }
-    countAll(kEvVtxZ);
+    countAll(EvVtxZ);
     if (cfgEvSel.cfgIsGoodZvtxFT0VsPV && !col.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
       return ev;
     }
-    countAll(kEvGoodZvtx);
+    countAll(EvGoodZvtx);
     if (cfgEvSel.cfgEvSelNoTimeFrameBorder && !col.selection_bit(o2::aod::evsel::kNoTimeFrameBorder)) {
       return ev;
     }
-    countAll(kEvTFBorder);
+    countAll(EvTFBorder);
     if (cfgEvSel.cfgEvSelNoITSROFrameBorder && !col.selection_bit(o2::aod::evsel::kNoITSROFrameBorder)) {
       return ev;
     }
-    countAll(kEvITSROFBorder);
+    countAll(EvITSROFBorder);
     if (cfgEvSel.cfgEvSelIsVertexITSTPC && !col.selection_bit(o2::aod::evsel::kIsVertexITSTPC)) {
       return ev;
     }
-    countAll(kEvVertexITSTPC);
+    countAll(EvVertexITSTPC);
 
     const float centBase = getCentrality(col, cfgEvSel.cfgCentralityChoice);
-    ev.cent[kSystBase] = centBase; // the track weights use the Base centrality, also when Base itself is off
+    ev.cent[SystBase] = centBase; // the track weights use the Base centrality, also when Base itself is off
     const float multPV = col.multNTracksPV();
     ev.occupancy = col.trackOccupancyInTimeRange();
     const bool passAddPileup = isPassAddPileup(multPV, nCh, centBase, pupNSigma);
-    const bool passAddPileupTight = isPassAddPileup(multPV, nCh, centBase, pupNSigma - KSystPupnSigStep);
-    const bool passAddPileupLoose = isPassAddPileup(multPV, nCh, centBase, pupNSigma + KSystPupnSigStep);
-    // selected tracks of every variation (|eta| <= cfgCutEta, KPtMin <= pT <= KPtMax and the track cuts of the
-    // variation): the event is used with at least KMinTracks. The counting stops once every variation has them.
-    std::array<int, kNSyst> nTrk{};
+    const bool passAddPileupTight = isPassAddPileup(multPV, nCh, centBase, pupNSigma - SystPupnSigStep);
+    const bool passAddPileupLoose = isPassAddPileup(multPV, nCh, centBase, pupNSigma + SystPupnSigStep);
+    // selected tracks of every variation (|eta| <= cfgCutEta, PtMin <= pT <= PtMax and the track cuts of the
+    // variation): the event is used with at least MinTracks. The counting stops once every variation has them.
+    std::array<int, NSyst> nTrk{};
     uint32_t pending = active;
     for (const auto& trk : tracks) {
       if (pending == 0) {
         break;
       }
       const uint32_t m = isTrackSelected(trk, pending, false);
-      for (int v = 0; v < kNSyst; ++v) {
-        if (TESTBIT(m, v) && ++nTrk[v] >= KMinTracks) {
+      for (int v = 0; v < NSyst; ++v) {
+        if (TESTBIT(m, v) && ++nTrk[v] >= MinTracks) {
           CLRBIT(pending, v);
         }
       }
     }
 
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(active, v)) {
         continue;
       }
@@ -1043,62 +1044,62 @@ struct RadialFlowDecorr {
           countEvent(s, v);
         }
       };
-      const float cent = (v == kSystCent) ? getCentrality(col, KSystCentralityChoice) : centBase;
+      const float cent = (v == SystCent) ? getCentrality(col, SystCentralityChoice) : centBase;
       ev.cent[v] = cent;
       float vzMax = cfgEvSel.cfgVtxZCut.value;
-      if (v == kSystVz) {
-        vzMax = KSystVtxZCut;
-      } else if (v == kSystVz12) {
-        vzMax = KSystVtxZCutLoose;
+      if (v == SystVz) {
+        vzMax = SystVtxZCut;
+      } else if (v == SystVz12) {
+        vzMax = SystVtxZCutLoose;
       }
       if (!(std::abs(col.posZ()) < vzMax)) {
         continue;
       }
-      countOne(kEvVtxZVar);
+      countOne(EvVtxZVar);
       if (cfgEvSel.cfgEvSelNoSameBunchPileup && !col.selection_bit(o2::aod::evsel::kNoSameBunchPileup)) {
         continue;
       }
-      countOne(kEvSameBunch);
+      countOne(EvSameBunch);
       if (cfgEvSel.cfgEvSelNoCollInTimeRangeStd && !col.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard)) {
         continue;
       }
-      countOne(kEvTimeRange);
-      if (!passItsLayerCut(v == kSystITSLayer ? itsLayerVar : itsLayerNom, col)) {
+      countOne(EvTimeRange);
+      if (!passItsLayerCut(v == SystITSLayer ? itsLayerVar : itsLayerNom, col)) {
         continue;
       }
-      countOne(kEvITSLayer);
+      countOne(EvITSLayer);
       bool passPileupBand = passAddPileup;
-      if (v == kSystPileup) {
+      if (v == SystPileup) {
         passPileupBand = passAddPileupTight;
-      } else if (v == kSystPileup6) {
+      } else if (v == SystPileup6) {
         passPileupBand = passAddPileupLoose;
       }
       if (!passPileupBand) {
         continue;
       }
-      countOne(kEvAddPileup);
+      countOne(EvAddPileup);
       // the cut of the event-selection variations
-      if (v == kSystPileup && !col.selection_bit(o2::aod::evsel::kNoCollInRofStandard)) {
+      if (v == SystPileup && !col.selection_bit(o2::aod::evsel::kNoCollInRofStandard)) {
         continue;
       }
-      if (v == kSystOccupancy && (ev.occupancy < 0 || ev.occupancy >= occupancyMax)) {
+      if (v == SystOccupancy && (ev.occupancy < 0 || ev.occupancy >= occupancyMax)) {
         continue;
       }
-      countOne(kEvVariationCut);
+      countOne(EvVariationCut);
       if (!std::isfinite(cent) || cent < 0.f || cent >= cfgEvSel.cfgCentMax) { // also rejects an invalid centrality (not finite or < 0)
         continue;
       }
-      countOne(kEvCent);
-      if (nTrk[v] < KMinTracks) {
+      countOne(EvCent);
+      if (nTrk[v] < MinTracks) {
         continue;
       }
-      countOne(kEvMinTracks);
+      countOne(EvMinTracks);
       SETBIT(ev.mask, v);
       if (col.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof)) {
-        countOne(kEvInfoPrevRof);
+        countOne(EvInfoPrevRof);
       }
       if (ev.occupancy < 0) {
-        countOne(kEvInfoOccUnknown);
+        countOne(EvInfoOccUnknown);
       }
     }
     return ev;
@@ -1112,133 +1113,133 @@ struct RadialFlowDecorr {
   {
     const double inc = count ? 1. : 0.;
     auto countAll = [&](int s) {
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(evMask, v)) {
           trkCounts[v][s] += inc;
         }
       }
     };
-    countAll(kTrkAll);
+    countAll(TrkAll);
     if (trk.sign() == 0) {
       return 0;
     }
-    countAll(kTrkSign);
+    countAll(TrkSign);
     if (!trk.has_collision()) {
       return 0;
     }
-    countAll(kTrkHasColl);
+    countAll(TrkHasColl);
     if (!trk.isPVContributor()) {
       return 0;
     }
-    countAll(kTrkPVContrib);
-    if (trk.pt() < KPtMin || trk.pt() > KPtMax || std::abs(trk.eta()) > cfgCutEta) {
+    countAll(TrkPVContrib);
+    if (trk.pt() < PtMin || trk.pt() > PtMax || std::abs(trk.eta()) > cfgCutEta) {
       return 0;
     }
-    countAll(kTrkPtEta);
-    if (!o2::aod::track::TrackSelectionFlags::checkFlag(trk.trackCutFlag(), KTrkFlagsFixed)) {
+    countAll(TrkPtEta);
+    if (!o2::aod::track::TrackSelectionFlags::checkFlag(trk.trackCutFlag(), TrkFlagsFixed)) {
       return 0;
     }
-    countAll(kTrkGlobal);
+    countAll(TrkGlobal);
     const float absDcaXY = std::abs(trk.dcaXY());
     const float absDcaZ = std::abs(trk.dcaZ());
-    const float maxDcaXY = KDcaXyP0 + KDcaXyP1 / std::pow(trk.pt(), KDcaXyPow); // global track, 7 sigma
+    const float maxDcaXY = DcaXyP0 + DcaXyP1 / std::pow(trk.pt(), DcaXyPow); // global track, 7 sigma
     // Base: the explicit nominal values of the varied global-track cuts must reproduce isGlobalTrack()
-    if (TESTBIT(evMask, kSystBase)) {
-      const bool explicitGlobal = trk.tpcNClsCrossedRows() >= KGlobalCrossedRows && trk.tpcCrossedRowsOverFindableCls() >= KGlobalCrossedRowsFindable &&
-                                  trk.tpcChi2NCl() <= KGlobalTpcChi2 && trk.itsChi2NCl() <= KGlobalItsChi2 && absDcaXY <= maxDcaXY && absDcaZ <= KGlobalDcaZ;
+    if (TESTBIT(evMask, SystBase)) {
+      const bool explicitGlobal = trk.tpcNClsCrossedRows() >= GlobalCrossedRows && trk.tpcCrossedRowsOverFindableCls() >= GlobalCrossedRowsFindable &&
+                                  trk.tpcChi2NCl() <= GlobalTpcChi2 && trk.itsChi2NCl() <= GlobalItsChi2 && absDcaXY <= maxDcaXY && absDcaZ <= GlobalDcaZ;
       if (explicitGlobal != trk.isGlobalTrack()) {
-        trkCounts[kSystBase][kTrkInfoGlobalDiffer] += inc;
+        trkCounts[SystBase][TrkInfoGlobalDiffer] += inc;
       }
     }
 
     uint32_t mask = 0;
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(evMask, v)) {
         continue;
       }
       int minItsCls = cfgITScluster.value;
-      if (v == kSystNITS6) {
-        minItsCls = KSystITScluster6;
-      } else if (v == kSystNITS) {
-        minItsCls = KSystITScluster4;
+      if (v == SystNITS6) {
+        minItsCls = SystITScluster6;
+      } else if (v == SystNITS) {
+        minItsCls = SystITScluster4;
       }
       if (!(trk.itsNCls() >= minItsCls)) {
         continue;
       }
-      trkCounts[v][kTrkITS] += inc;
-      float maxItsChi2 = KGlobalItsChi2;
-      if (v == kSystITSChi2Max25) {
-        maxItsChi2 = KSystITSChi2Max25;
-      } else if (v == kSystITSChi2Max49) {
-        maxItsChi2 = KSystITSChi2Max49;
+      trkCounts[v][TrkITS] += inc;
+      float maxItsChi2 = GlobalItsChi2;
+      if (v == SystITSChi2Max25) {
+        maxItsChi2 = SystITSChi2Max25Cut;
+      } else if (v == SystITSChi2Max49) {
+        maxItsChi2 = SystITSChi2Max49Cut;
       }
       if (!(trk.itsChi2NCl() <= maxItsChi2)) {
         continue;
       }
-      trkCounts[v][kTrkITSChi2] += inc;
-      int minCrossedRows = std::max(KGlobalCrossedRows, cfgTPCnCrossedRows.value);
-      if (v == kSystNCrossed80) {
-        minCrossedRows = KSystCrossedRows80;
-      } else if (v == kSystNCrossed90) {
-        minCrossedRows = KSystCrossedRows90;
-      } else if (v == kSystNCrossed60) {
-        minCrossedRows = KSystCrossedRows60;
+      trkCounts[v][TrkITSChi2] += inc;
+      int minCrossedRows = std::max(GlobalCrossedRows, cfgTPCnCrossedRows.value);
+      if (v == SystNCrossed80) {
+        minCrossedRows = SystCrossedRows80;
+      } else if (v == SystNCrossed90) {
+        minCrossedRows = SystCrossedRows90;
+      } else if (v == SystNCrossed60) {
+        minCrossedRows = SystCrossedRows60;
       }
       if (!(trk.tpcNClsCrossedRows() >= minCrossedRows)) {
         continue;
       }
-      trkCounts[v][kTrkCrossedRows] += inc;
-      float minFindable = KGlobalCrossedRowsFindable;
-      if (v == kSystCrFind09) {
-        minFindable = KSystCrossedRowsFindable09;
-      } else if (v == kSystCrFind07) {
-        minFindable = KSystCrossedRowsFindable07;
+      trkCounts[v][TrkCrossedRows] += inc;
+      float minFindable = GlobalCrossedRowsFindable;
+      if (v == SystCrFind09) {
+        minFindable = SystCrossedRowsFindable09;
+      } else if (v == SystCrFind07) {
+        minFindable = SystCrossedRowsFindable07;
       }
       if (!(trk.tpcCrossedRowsOverFindableCls() >= minFindable)) {
         continue;
       }
-      trkCounts[v][kTrkCrossedRowsFindable] += inc;
+      trkCounts[v][TrkCrossedRowsFindable] += inc;
       int minTpcCls = cfgTPCcluster.value;
-      if (v == kSystNTPC60) {
-        minTpcCls = KSystTPCcluster60;
-      } else if (v == kSystNTPC) {
-        minTpcCls = KSystTPCcluster;
+      if (v == SystNTPC60) {
+        minTpcCls = SystTPCcluster60;
+      } else if (v == SystNTPC) {
+        minTpcCls = SystTPCcluster;
       }
       if (!(trk.tpcNClsFound() >= minTpcCls)) {
         continue;
       }
-      trkCounts[v][kTrkTPC] += inc;
+      trkCounts[v][TrkTPC] += inc;
       float maxTpcChi2 = cfgCutTpcChi2NCl.value;
-      if (v == kSystChi2TPC2) {
-        maxTpcChi2 = KSystChi2TPC2;
-      } else if (v == kSystChi2TPC) {
-        maxTpcChi2 = KSystChi2TPC;
+      if (v == SystChi2TPC2) {
+        maxTpcChi2 = SystChi2TPC2Cut;
+      } else if (v == SystChi2TPC) {
+        maxTpcChi2 = SystChi2TPCCut;
       }
-      if (!(trk.tpcChi2NCl() <= KGlobalTpcChi2 && trk.tpcChi2NCl() < maxTpcChi2)) {
+      if (!(trk.tpcChi2NCl() <= GlobalTpcChi2 && trk.tpcChi2NCl() < maxTpcChi2)) {
         continue;
       }
-      trkCounts[v][kTrkTPCChi2] += inc;
+      trkCounts[v][TrkTPCChi2] += inc;
       float dcaXYLimit = maxDcaXY;
-      if (v == kSystDCAxy5) {
-        dcaXYLimit = KSystDcaXyScale5 * maxDcaXY;
-      } else if (v == kSystDCAxy10) {
-        dcaXYLimit = KSystDcaXyScale10 * maxDcaXY;
+      if (v == SystDCAxy5) {
+        dcaXYLimit = SystDcaXyScale5 * maxDcaXY;
+      } else if (v == SystDCAxy10) {
+        dcaXYLimit = SystDcaXyScale10 * maxDcaXY;
       }
       if (!(absDcaXY <= dcaXYLimit)) {
         continue;
       }
-      trkCounts[v][kTrkDCAxy] += inc;
-      bool passDcaZ = absDcaZ <= KGlobalDcaZ && absDcaZ < cfgCutTracKDcaMaxZ.value;
-      if (v == kSystDCAz1) {
-        passDcaZ = absDcaZ < KSystDcaZ1;
-      } else if (v == kSystDCAz3) {
-        passDcaZ = absDcaZ < KSystDcaZ3;
+      trkCounts[v][TrkDCAxy] += inc;
+      bool passDcaZ = absDcaZ <= GlobalDcaZ && absDcaZ < cfgCutTracKDcaMaxZ.value;
+      if (v == SystDCAz1) {
+        passDcaZ = absDcaZ < SystDcaZ1;
+      } else if (v == SystDCAz3) {
+        passDcaZ = absDcaZ < SystDcaZ3;
       }
       if (!passDcaZ) {
         continue;
       }
-      trkCounts[v][kTrkDCAz] += inc;
-      trkCounts[v][kTrkVariationCut] += inc;
+      trkCounts[v][TrkDCAz] += inc;
+      trkCounts[v][TrkVariationCut] += inc;
       SETBIT(mask, v);
     }
     return mask;
@@ -1247,8 +1248,8 @@ struct RadialFlowDecorr {
   // Adds the track cut flow of the event to hTrkCountSyst and hTrkCount.
   void flushTrackCounts()
   {
-    for (int v = 0; v < kNSyst; ++v) {
-      for (int s = 0; s < kNTrkCut; ++s) {
+    for (int v = 0; v < NSyst; ++v) {
+      for (int s = 0; s < NTrkCut; ++s) {
         if (trkCounts[v][s] > 0.) {
           hists.trkCount->Fill(s, v, trkCounts[v][s]);
           if (hists.trkCount1D[v]) {
@@ -1271,9 +1272,9 @@ struct RadialFlowDecorr {
     if (std::abs(pd->Charge()) == 0) {
       return false;
     }
-    // truth particles out to the edge of the efficiency maps (|eta| < KEtaFineMax = 1), so that tracks migrating
+    // truth particles out to the edge of the efficiency maps (|eta| < EtaFineMax = 1), so that tracks migrating
     // across |eta| = cfgCutEta between truth and reco stay inside them; the observable bins end at cfgCutEta
-    if (particle.pt() < KPtMin || particle.pt() > KPtMax || std::abs(particle.eta()) >= KEtaFineMax) {
+    if (particle.pt() < PtMin || particle.pt() > PtMax || std::abs(particle.eta()) >= EtaFineMax) {
       return false;
     }
     return true;
@@ -1284,30 +1285,30 @@ struct RadialFlowDecorr {
   int trackOrigin(const T& track, const C& coll) const
   {
     if (!track.has_mcParticle()) {
-      return kOriginNoLabel;
+      return OriginNoLabel;
     }
     const auto& particle = track.mcParticle();
     if (particle.mcCollisionId() != coll.mcCollisionId()) {
-      return kOriginOtherColl;
+      return OriginOtherColl;
     }
-    return particle.isPhysicalPrimary() ? kOriginPrimary : kOriginSecondary;
+    return particle.isPhysicalPrimary() ? OriginPrimary : OriginSecondary;
   }
 
   float getCentrality(const auto& col, int choice) const
   {
-    if (choice == kCentFT0C) {
+    if (choice == CentFT0C) {
       return col.centFT0C();
     }
-    if (choice == kCentFT0M) {
+    if (choice == CentFT0M) {
       return col.centFT0M();
     }
-    if (choice == kCentFDDM) {
+    if (choice == CentFDDM) {
       return col.centFDDM();
     }
-    if (choice == kCentFV0A) {
+    if (choice == CentFV0A) {
       return col.centFV0A();
     }
-    return KinvalidCentrality;
+    return InvalidCentrality;
   }
 
   // Observable eta bins containing eta: the full-range bin 0 and one narrow bin.
@@ -1367,7 +1368,7 @@ struct RadialFlowDecorr {
       return true;
     }
     const auto& in = inputs[v];
-    auto valid = [&]() { return std::isfinite(eff) && std::isfinite(fake) && eff > KFloatEpsilon && eff <= 1.f && fake >= 0.f && fake < 1.f; };
+    auto valid = [&]() { return std::isfinite(eff) && std::isfinite(fake) && eff > FloatEpsilon && eff <= 1.f && fake >= 0.f && fake < 1.f; };
     eff = getEfficiency(in.hEff, cent, pt, eta, true);
     fake = getEfficiency(in.hFake, cent, pt, eta, false);
     if (valid()) {
@@ -1382,11 +1383,11 @@ struct RadialFlowDecorr {
 
   float efficiencyVariationFactor(int v, float pt)
   {
-    if (v == kSystEffPtDep || v == kSystEffPtDepUp) {
-      // Linear in pT: full variation at KEffVarPtAnchor, none at KEffVarPtZero; EffpTDep lowers, EffpTDepUp raises it.
-      const float shape = std::clamp((KEffVarPtZero - pt) / (KEffVarPtZero - KEffVarPtAnchor), 0.f, 1.f);
-      const float sign = v == kSystEffPtDep ? -1.f : 1.f;
-      return 1.f + 0.01f * sign * KEffVarPercent * shape;
+    if (v == SystEffPtDep || v == SystEffPtDepUp) {
+      // Linear in pT: full variation at EffVarPtAnchor, none at EffVarPtZero; EffpTDep lowers, EffpTDepUp raises it.
+      const float shape = std::clamp((EffVarPtZero - pt) / (EffVarPtZero - EffVarPtAnchor), 0.f, 1.f);
+      const float sign = v == SystEffPtDep ? -1.f : 1.f;
+      return 1.f + 0.01f * sign * EffVarPercent * shape;
     }
     return 1.f;
   }
@@ -1402,36 +1403,36 @@ struct RadialFlowDecorr {
     if (!(cent >= 0.f)) {
       return 1.f;
     }
-    return h->get({std::min(cent, KFlatCentMax), vz, chg, pt, eta, phi});
+    return h->get({std::min(cent, FlatCentMax), vz, chg, pt, eta, phi});
   }
 
   // Weight w = w_flat (1 - fake) / eff of the track for every variation in mask; a map shared
   // by several variations is looked up once. Returns the variations with a usable weight and
   // the Base efficiency, fake rate and flattening weight for the QA profiles.
   // cent: the centrality of every variation; the efficiency uses the Base one, each flattening map that of its variation.
-  uint32_t getTrackWeights(uint32_t mask, const std::array<float, kNSyst>& cent, float vz, float sign, float pt, float eta, float phi, bool useFlat,
-                           std::array<float, kNSyst>& weights, float& effBase, float& fakeBase, float& flatBase)
+  uint32_t getTrackWeights(uint32_t mask, const std::array<float, NSyst>& cent, float vz, float sign, float pt, float eta, float phi, bool useFlat,
+                           std::array<float, NSyst>& weights, float& effBase, float& fakeBase, float& flatBase)
   {
-    std::array<int8_t, kNSyst> effDone{};
-    std::array<float, kNSyst> effS{}, fakeS{}, flatS{};
-    std::array<bool, kNSyst> flatDone{};
+    std::array<int8_t, NSyst> effDone{};
+    std::array<float, NSyst> effS{}, fakeS{}, flatS{};
+    std::array<bool, NSyst> flatDone{};
     uint32_t weightMask = 0;
     effBase = std::numeric_limits<float>::quiet_NaN();
     fakeBase = std::numeric_limits<float>::quiet_NaN();
     flatBase = 1.f;
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(mask, v)) {
         continue;
       }
       const int es = effSource(v);
       if (effDone[es] == 0) {
-        effDone[es] = getValidEffFake(es, cent[kSystBase], pt, eta, effS[es], fakeS[es]) ? 1 : -1;
+        effDone[es] = getValidEffFake(es, cent[SystBase], pt, eta, effS[es], fakeS[es]) ? 1 : -1;
       }
       if (effDone[es] < 0) {
         continue;
       }
       const float eff = effS[es] * efficiencyVariationFactor(v, pt);
-      if (!(eff > KFloatEpsilon)) {
+      if (!(eff > FloatEpsilon)) {
         continue;
       }
       float flat = 1.f;
@@ -1449,8 +1450,8 @@ struct RadialFlowDecorr {
       }
       weights[v] = weight;
       SETBIT(weightMask, v);
-      trkCounts[v][kTrkWeight] += 1.;
-      if (v == kSystBase) {
+      trkCounts[v][TrkWeight] += 1.;
+      if (v == SystBase) {
         effBase = eff;
         fakeBase = fakeS[es];
         flatBase = flat;
@@ -1481,7 +1482,7 @@ struct RadialFlowDecorr {
     // --- c2: needs >=2 particles (D2 = 1 - tau1 > eps) ---
     const double tau1 = sumwk[2] / (s1 * s1);
     const double denom2 = 1. - tau1;
-    if (denom2 > KFloatEpsilon) {
+    if (denom2 > FloatEpsilon) {
       const double p12 = sumpmwk[1][2] / sumwk[2];
       const double p22 = sumpmwk[2][2] / sumwk[2];
       const double p2Bar2 = p22 - 2.0 * p12 * refpt + refpt * refpt;
@@ -1491,7 +1492,7 @@ struct RadialFlowDecorr {
     // --- c3: needs >=3 particles (D3 = 1 - 3 tau1 + 2 tau2 > eps) ---
     const double tau2 = sumwk[3] / (s1 * s1 * s1);
     const double denom3 = 1. - 3.0 * tau1 + 2.0 * tau2;
-    if (denom3 > KFloatEpsilon) {
+    if (denom3 > FloatEpsilon) {
       const double p12 = sumpmwk[1][2] / sumwk[2];
       const double p22 = sumpmwk[2][2] / sumwk[2];
       const double p13 = sumpmwk[1][3] / sumwk[3];
@@ -1511,7 +1512,7 @@ struct RadialFlowDecorr {
   int fwdSubBin(int det, float eta) const
   {
     const auto& e = fwdEdges[det];
-    if (e.size() < KMinEdges || eta < e.front() || eta >= e.back()) {
+    if (e.size() < MinEdges || eta < e.front() || eta >= e.back()) {
       return -1;
     }
     const int i = static_cast<int>(std::upper_bound(e.begin(), e.end(), eta) - e.begin()) - 1;
@@ -1561,26 +1562,26 @@ struct RadialFlowDecorr {
 
     auto* alFT0 = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FT0/Calib/Align", ts);
     auto* alFV0 = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FV0/Calib/Align", ts);
-    if (!alFT0 || alFT0->size() < KNAlignHalves || !alFV0 || alFV0->size() < KNAlignHalves) {
+    if (!alFT0 || alFT0->size() < NAlignHalves || !alFV0 || alFV0->size() < NAlignHalves) {
       LOGF(fatal, "Could not load FT0/FV0 alignment (FT0/Calib/Align, FV0/Calib/Align) for timestamp %llu", ts);
       return;
     }
 
     // offsetFT0[0]: FT0A, offsetFT0[1]: FT0C
     fwdCalib.ft0Det.calculateChannelCenter();
-    for (int ch = 0; ch < KNChFT0; ++ch) {
-      const int side = ch < KNChFT0A ? 0 : 1;
+    for (int ch = 0; ch < NChFT0; ++ch) {
+      const int side = ch < NChFT0A ? 0 : 1;
       const auto c = fwdCalib.ft0Det.getChannelCenter(ch);
       float z = c.Z() + (*alFT0)[side].getZ();
-      if (ch >= KNChFT0A) {
+      if (ch >= NChFT0A) {
         z = -z;
       }
       fwdCalib.posFT0[ch] = {static_cast<float>(c.X() + (*alFT0)[side].getX()), static_cast<float>(c.Y() + (*alFT0)[side].getY()), z};
     }
     // offsetFV0[0]: left half, offsetFV0[1]: right half
-    static constexpr std::array<int, 24> KCellsInLeft = {0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27, 32, 40, 33, 41, 34, 42, 35, 43};
-    for (int ch = 0; ch < KNChFV0; ++ch) {
-      const bool left = std::find(KCellsInLeft.begin(), KCellsInLeft.end(), ch) != KCellsInLeft.end();
+    static constexpr std::array<int, 24> CellsInLeft = {0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27, 32, 40, 33, 41, 34, 42, 35, 43};
+    for (int ch = 0; ch < NChFV0; ++ch) {
+      const bool left = std::find(CellsInLeft.begin(), CellsInLeft.end(), ch) != CellsInLeft.end();
       const auto& off = (*alFV0)[left ? 0 : 1];
       const auto c = fwdCalib.fv0Det->getReadoutCenter(ch);
       fwdCalib.posFV0[ch] = {static_cast<float>(c.x + off.getX()), static_cast<float>(c.y + off.getY()), static_cast<float>(c.z + off.getZ())};
@@ -1591,13 +1592,13 @@ struct RadialFlowDecorr {
     if (applyGain && cfgFwdOpt.cfgFwdGainEq) {
       auto* gFT0 = ccdb->getForTimeStamp<std::vector<float>>(cfgFwdOpt.cfgGainEqPath.value + "/FT0", ts);
       auto* gFV0 = ccdb->getForTimeStamp<std::vector<float>>(cfgFwdOpt.cfgGainEqPath.value + "/FV0", ts);
-      if (gFT0 && gFT0->size() >= static_cast<size_t>(KNChFT0)) {
-        std::copy_n(gFT0->begin(), KNChFT0, fwdCalib.gainFT0.begin());
+      if (gFT0 && gFT0->size() >= static_cast<size_t>(NChFT0)) {
+        std::copy_n(gFT0->begin(), NChFT0, fwdCalib.gainFT0.begin());
       } else {
         LOGF(warning, "No FT0 gain equalisation at %s/FT0 for run %d: unit gains", cfgFwdOpt.cfgGainEqPath.value.c_str(), fwdCalib.run);
       }
-      if (gFV0 && gFV0->size() >= static_cast<size_t>(KNChFV0)) {
-        std::copy_n(gFV0->begin(), KNChFV0, fwdCalib.gainFV0.begin());
+      if (gFV0 && gFV0->size() >= static_cast<size_t>(NChFV0)) {
+        std::copy_n(gFV0->begin(), NChFV0, fwdCalib.gainFV0.begin());
       } else {
         LOGF(warning, "No FV0 gain equalisation at %s/FV0 for run %d: unit gains", cfgFwdOpt.cfgGainEqPath.value.c_str(), fwdCalib.run);
       }
@@ -1613,38 +1614,38 @@ struct RadialFlowDecorr {
     auto corr = [](float a, float g) { return g > 0.f ? a / g : a; };
     if (col.has_foundFT0()) {
       const auto& ft0 = col.foundFT0();
-      markFwdValid(kFT0A, fwd);
-      markFwdValid(kFT0C, fwd);
+      markFwdValid(FT0A, fwd);
+      markFwdValid(FT0C, fwd);
       for (std::size_t i = 0; i < ft0.channelA().size(); ++i) {
         const int id = ft0.channelA()[i];
-        if (id < 0 || id >= KNChFT0A) {
+        if (id < 0 || id >= NChFT0A) {
           continue;
         }
         const float a = corr(ft0.amplitudeA()[i], fwdCalib.gainFT0[id]);
         const float eta = channelEta(fwdCalib.posFT0[id], vz);
-        addFwd(kFT0A, eta, a, fwd);
+        addFwd(FT0A, eta, a, fwd);
       }
       for (std::size_t i = 0; i < ft0.channelC().size(); ++i) {
-        const int id = ft0.channelC()[i] + KNChFT0A;
-        if (id < KNChFT0A || id >= KNChFT0) {
+        const int id = ft0.channelC()[i] + NChFT0A;
+        if (id < NChFT0A || id >= NChFT0) {
           continue;
         }
         const float a = corr(ft0.amplitudeC()[i], fwdCalib.gainFT0[id]);
         const float eta = channelEta(fwdCalib.posFT0[id], vz);
-        addFwd(kFT0C, eta, a, fwd);
+        addFwd(FT0C, eta, a, fwd);
       }
     }
     if (col.has_foundFV0()) {
       const auto& fv0 = col.foundFV0();
-      markFwdValid(kFV0A, fwd);
+      markFwdValid(FV0A, fwd);
       for (std::size_t i = 0; i < fv0.channel().size(); ++i) {
         const int id = fv0.channel()[i];
-        if (id < 0 || id >= KNChFV0) {
+        if (id < 0 || id >= NChFV0) {
           continue;
         }
         const float a = corr(fv0.amplitude()[i], fwdCalib.gainFV0[id]);
         const float eta = channelEta(fwdCalib.posFV0[id], vz);
-        addFwd(kFV0A, eta, a, fwd);
+        addFwd(FV0A, eta, a, fwd);
       }
     }
   }
@@ -1654,7 +1655,7 @@ struct RadialFlowDecorr {
   void computeFwdTruth(const P& particles, FwdSignal& fwd)
   {
     fwd = {};
-    for (int det = 0; det < kNFwdDet; ++det) {
+    for (int det = 0; det < NFwdDet; ++det) {
       markFwdValid(det, fwd);
     }
     for (const auto& particle : particles) {
@@ -1662,14 +1663,14 @@ struct RadialFlowDecorr {
         continue;
       }
       const float eta = particle.eta();
-      if (std::abs(eta) < KFwdTruthEtaMin) {
+      if (std::abs(eta) < FwdTruthEtaMin) {
         continue;
       }
       auto* pd = pdg->GetParticle(particle.pdgCode());
       if (!pd || std::abs(pd->Charge()) == 0) {
         continue;
       }
-      for (int det = 0; det < kNFwdDet; ++det) {
+      for (int det = 0; det < NFwdDet; ++det) {
         const int sub = fwdSubBin(det, eta);
         if (sub >= 0) {
           fwd.ampl[det] += 1.;
@@ -1718,31 +1719,31 @@ struct RadialFlowDecorr {
     for (int ieta = 0; ieta < nEta; ++ieta) {
       evObs.nW[ieta] = s.wk[ieta][1];
       evObs.nW2[ieta] = s.wk[ieta][2];
-      evObs.mean[ieta] = (s.wk[ieta][1] > KFloatEpsilon) ? (s.pmwk[ieta][1][1] / s.wk[ieta][1]) : nan;
+      evObs.mean[ieta] = (s.wk[ieta][1] > FloatEpsilon) ? (s.pmwk[ieta][1][1] / s.wk[ieta][1]) : nan;
       evObs.c2[ieta] = nan;
       evObs.c3[ieta] = nan;
       evObs.p1kBar[ieta] = nan;
       evObs.qTAValid[ieta] = false;
       // c2 (>=2 tracks), c3 (>=3 tracks) and the pT deviation need a usable reference
       const int ybin = etaIdx(ipt, ieta) + 1;
-      const double mmpt = profileValue(pmean, xMean, ybin, kMeanPt + 1);
+      const double mmpt = profileValue(pmean, xMean, ybin, MeanPt + 1);
       if (std::isfinite(mmpt) && mmpt != 0) {
-        const auto corr = calculateC2C3FromSums<KIntM, KIntK>(s.pmwk[ieta], s.wk[ieta], mmpt);
+        const auto corr = calculateC2C3FromSums<IntM, IntK>(s.pmwk[ieta], s.wk[ieta], mmpt);
         evObs.c2[ieta] = corr.c2;
         evObs.c3[ieta] = corr.c3;
         if (std::isfinite(evObs.mean[ieta])) {
           evObs.p1kBar[ieta] = evObs.mean[ieta] - mmpt;
         }
         const double wSum = s.wk[ieta][1];
-        if (cfgAziTA && wSum > KFloatEpsilon) {
+        if (cfgAziTA && wSum > FloatEpsilon) {
           const auto* pq = input.pqmean[level];
-          for (int ih = 0; ih < KNHarm; ++ih) {
+          for (int ih = 0; ih < NHarm; ++ih) {
             const auto& q = s.harm[ieta][ih];
             // per-particle vectors, recentred by their event averages at this N_ch and eta bin (offsets 0 without the input)
-            std::array<double, KNHarmComp> off{};
+            std::array<double, NHarmComp> off{};
             if (pq) {
-              for (int c = 0; c < KNHarmComp; ++c) {
-                const double o = profileValue(pq, nCh, ybin, KNHarmComp * ih + c + 1);
+              for (int c = 0; c < NHarmComp; ++c) {
+                const double o = profileValue(pq, nCh, ybin, NHarmComp * ih + c + 1);
                 off[c] = std::isfinite(o) ? o : 0.;
               }
             }
@@ -1755,7 +1756,7 @@ struct RadialFlowDecorr {
           evObs.qTAValid[ieta] = true;
         }
       }
-      evObs.dN[ieta] = evObs.nW[ieta] - profileValue(pmean, xMean, ybin, kMeanN + 1);
+      evObs.dN[ieta] = evObs.nW[ieta] - profileValue(pmean, xMean, ybin, MeanN + 1);
     }
     evObs.fwdValid.fill(false);
     if (!fwd || !pmeanFwd) {
@@ -1788,15 +1789,15 @@ struct RadialFlowDecorr {
     // multiplicity, meanpT, C2, C3 vs eta bin
     for (int ieta = 0; ieta < nEta; ++ieta) {
       const int y = etaIdx(ipt, ieta);
-      fill(h.obs, x, y, kObsN, evObs.nW[ieta]);
+      fill(h.obs, x, y, ObsN, evObs.nW[ieta]);
       if (std::isfinite(evObs.mean[ieta])) {
-        fill(h.obs, x, y, kObsMeanPt, evObs.mean[ieta]);
+        fill(h.obs, x, y, ObsMeanPt, evObs.mean[ieta]);
       }
       if (std::isfinite(evObs.c2[ieta])) {
-        fill(h.obs, x, y, kObsC2, evObs.c2[ieta]);
+        fill(h.obs, x, y, ObsC2, evObs.c2[ieta]);
       }
       if (std::isfinite(evObs.c3[ieta])) {
-        fill(h.obs, x, y, kObsC3, evObs.c3[ieta]);
+        fill(h.obs, x, y, ObsC3, evObs.c3[ieta]);
       }
     }
 
@@ -1813,13 +1814,13 @@ struct RadialFlowDecorr {
       float c3SubC = evObs.c2[ietaC] * evObs.p1kBar[ietaA]; // ABB: 2 particles from C, 1 from A
 
       if (std::isfinite(c2Sub)) {
-        fill(h.obs, x, etaIdx(ipt, ietaA), kObsC2Sub, c2Sub);
+        fill(h.obs, x, etaIdx(ipt, ietaA), ObsC2Sub, c2Sub);
       }
       if (std::isfinite(c3SubA)) {
-        fill(h.obs, x, etaIdx(ipt, ietaA), kObsC3Sub, c3SubA);
+        fill(h.obs, x, etaIdx(ipt, ietaA), ObsC3Sub, c3SubA);
       }
       if (std::isfinite(c3SubC)) {
-        fill(h.obs, x, etaIdx(ipt, ietaC), kObsC3Sub, c3SubC);
+        fill(h.obs, x, etaIdx(ipt, ietaC), ObsC3Sub, c3SubC);
       }
     }
 
@@ -1856,9 +1857,9 @@ struct RadialFlowDecorr {
         if (h.c2TA2D && std::isfinite(c2Sub) && evObs.qTAValid[ietaA] && evObs.qTAValid[ietaC]) {
           const bool diag = (ietaA == ietaC);
           const double den = diag ? evObs.nW[ietaA] * evObs.nW[ietaA] - evObs.nW2[ietaA] : evObs.nW[ietaA] * evObs.nW[ietaC];
-          if (den > KFloatEpsilon) {
+          if (den > FloatEpsilon) {
             double cTA = c2Sub;
-            for (int ih = 0; ih < KNHarm; ++ih) {
+            for (int ih = 0; ih < NHarm; ++ih) {
               const auto& qa = evObs.qTA[ietaA][ih];
               const auto& qc = evObs.qTA[ietaC][ih];
               const double cn = (qa[0] * qc[0] + qa[1] * qc[1] - (diag ? evObs.selfTA[ietaA] : 0.)) / den;
@@ -1920,13 +1921,13 @@ struct RadialFlowDecorr {
                                       aod::CentNTPVs>;
 
   // |z_vtx| below the loosest cut (Vz12); each variation applies its own in isEventSelected
-  Filter collisionFilter = nabs(aod::collision::posZ) < cfgEvSel.cfgVtxZCut || nabs(aod::collision::posZ) < KSystVtxZCutLoose;
+  Filter collisionFilter = nabs(aod::collision::posZ) < cfgEvSel.cfgVtxZCut || nabs(aod::collision::posZ) < SystVtxZCutLoose;
   using AodCollisionsSel = soa::Filtered<GeneralCollisions>;
 
   using UnfilteredTracks = soa::Join<
     aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA>;
-  // global-track flags except the varied global-track cuts (KTrkFlagsFixed), applied per variation in isTrackSelected
-  Filter trackFilter = aod::track::pt > KPtMin&& aod::track::pt < KPtMax && (aod::track::trackCutFlag & KTrkFlagsFixed) == KTrkFlagsFixed;
+  // global-track flags except the varied global-track cuts (TrkFlagsFixed), applied per variation in isTrackSelected
+  Filter trackFilter = aod::track::pt > PtMin&& aod::track::pt < PtMax && (aod::track::trackCutFlag & TrkFlagsFixed) == TrkFlagsFixed;
   using AodTracksSel = soa::Filtered<UnfilteredTracks>;
   using TCs = soa::Join<UnfilteredTracks, aod::McTrackLabels>;
   using FilteredTCs = soa::Filtered<TCs>;
@@ -1955,29 +1956,29 @@ struct RadialFlowDecorr {
 
   void labelSystAxis(TAxis* ax) const
   {
-    for (int v = 0; v < kNSyst && v < ax->GetNbins(); ++v) {
+    for (int v = 0; v < NSyst && v < ax->GetNbins(); ++v) {
       ax->SetBinLabel(v + 1, systName[v].c_str());
     }
   }
 
   void declareCommonQA()
   {
-    histos.add("hVtxZ_after_sel", ";z_{vtx} (cm)", kTH1F, {{KNbinsZvtx, KZvtxMin, KZvtxMax}});
-    histos.add("hVtxZ", ";z_{vtx} (cm)", kTH1F, {{KNbinsZvtx, KZvtxMin, KZvtxMax}});
+    histos.add("hVtxZ_after_sel", ";z_{vtx} (cm)", kTH1F, {{NbinsZvtx, ZvtxMin, ZvtxMax}});
+    histos.add("hVtxZ", ";z_{vtx} (cm)", kTH1F, {{NbinsZvtx, ZvtxMin, ZvtxMax}});
     histos.add("hCentrality", ";centrality (%)", kTH1F, {{centAxis1Per}});
     histos.add("Hist2D_globalTracks_PVTracks", ";N_{PV};N_{ch} (global tracks)", kTH2F, {{multQAAxis}, {multQAAxis}});
     histos.add("Hist2D_PVTracks_cent", "cent (%);N_{PV}", kTH2F, {{centAxis1Per}, {multQAAxis}});
 
-    histos.add("hPt", ";p_{T} (GeV/c)", kTH1F, {{KNbinsPt, KPtMin, KPtMax}});
-    histos.add("hEta", ";#eta", kTH1F, {{KNbinsEtaFine, KEtaMin, KEtaMax}});
-    histos.add("hPhi", ";#phi", kTH1F, {{KNbinsPhi, KPhiMin, TwoPI}});
+    histos.add("hPt", ";p_{T} (GeV/c)", kTH1F, {{NbinsPt, PtMin, PtMax}});
+    histos.add("hEta", ";#eta", kTH1F, {{NbinsEtaFine, EtaMin, EtaMax}});
+    histos.add("hPhi", ";#phi", kTH1F, {{NbinsPhi, PhiMin, TwoPI}});
 
     // cut flows of every variation (y bin 1 = Base); 1D copies per variation in declareCounts()
-    hists.evtCount = histos.add<TH2>("hEvtCountSyst", "Number of events;;variation", kTH2D, {{kNEvCut, -0.5, static_cast<double>(kNEvCut) - 0.5}, {kNSyst, -0.5, static_cast<double>(kNSyst) - 0.5}});
+    hists.evtCount = histos.add<TH2>("hEvtCountSyst", "Number of events;;variation", kTH2D, {{NEvCut, -0.5, static_cast<double>(NEvCut) - 0.5}, {NSyst, -0.5, static_cast<double>(NSyst) - 0.5}});
     labelAxis(hists.evtCount->GetXaxis(), evtCutLabels());
     labelSystAxis(hists.evtCount->GetYaxis());
 
-    hists.trkCount = histos.add<TH2>("hTrkCountSyst", "Number of tracks;;variation", kTH2D, {{kNTrkCut, -0.5, static_cast<double>(kNTrkCut) - 0.5}, {kNSyst, -0.5, static_cast<double>(kNSyst) - 0.5}});
+    hists.trkCount = histos.add<TH2>("hTrkCountSyst", "Number of tracks;;variation", kTH2D, {{NTrkCut, -0.5, static_cast<double>(NTrkCut) - 0.5}, {NSyst, -0.5, static_cast<double>(NSyst) - 0.5}});
     labelAxis(hists.trkCount->GetXaxis(), trkCutLabels());
     labelSystAxis(hists.trkCount->GetYaxis());
   }
@@ -2000,14 +2001,14 @@ struct RadialFlowDecorr {
   // in their folder), so that every variation's output carries its own cut flow.
   void declareCounts(uint32_t mask)
   {
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(mask, v)) {
         continue;
       }
       auto& r = reg(v);
-      hists.evtCount1D[v] = r.add<TH1>((systPrefix(v) + "hEvtCount").c_str(), ("Number of events, " + systName[v]).c_str(), kTH1D, {{kNEvCut, -0.5, static_cast<double>(kNEvCut) - 0.5}});
+      hists.evtCount1D[v] = r.add<TH1>((systPrefix(v) + "hEvtCount").c_str(), ("Number of events, " + systName[v]).c_str(), kTH1D, {{NEvCut, -0.5, static_cast<double>(NEvCut) - 0.5}});
       labelAxis(hists.evtCount1D[v]->GetXaxis(), evtCutLabels());
-      hists.trkCount1D[v] = r.add<TH1>((systPrefix(v) + "hTrkCount").c_str(), ("Number of tracks, " + systName[v]).c_str(), kTH1D, {{kNTrkCut, -0.5, static_cast<double>(kNTrkCut) - 0.5}});
+      hists.trkCount1D[v] = r.add<TH1>((systPrefix(v) + "hTrkCount").c_str(), ("Number of tracks, " + systName[v]).c_str(), kTH1D, {{NTrkCut, -0.5, static_cast<double>(NTrkCut) - 0.5}});
       labelAxis(hists.trkCount1D[v]->GetXaxis(), trkCutLabels());
     }
   }
@@ -2015,58 +2016,58 @@ struct RadialFlowDecorr {
   void declareCutQA()
   {
     const AxisSpec ptAxis{100, 0., 10., "p_{T} (GeV/c)"};
-    for (int st = 0; st < kNQAStage; ++st) {
-      const std::string d = st == kQABefore ? "CutQA/before/" : "CutQA/after/";
+    for (int st = 0; st < NQAStage; ++st) {
+      const std::string d = st == QABefore ? "CutQA/before/" : "CutQA/after/";
       auto h1 = [&](const char* name, const char* title, const AxisSpec& ax) { return histos.add<TH1>((d + name).c_str(), title, kTH1F, {ax}); };
       auto h2 = [&](const char* name, const char* title, const AxisSpec& ax, const AxisSpec& ay) { return histos.add<TH2>((d + name).c_str(), title, kTH2F, {ax, ay}); };
-      hists.qaEvt1D[kQAVtxZ][st] = h1("hVtxZ", ";z_{vtx} (cm)", {200, -20., 20.});
-      hists.qaEvt1D[kQACent][st] = h1("hCent", ";centrality (%)", {centAxis1Per});
-      hists.qaEvt1D[kQAOccupancy][st] = h1("hOccupancy", ";trackOccupancyInTimeRange", {KNbinsOccQA, 0., KOccQAMax});
-      hists.qaEvt2D[kQANchNPV][st] = h2("hNch_NPV", ";N_{PV};N_{ch} (global tracks)", multQAAxis, multQAAxis);
-      hists.qaEvt2D[kQANchCent][st] = h2("hNch_cent", ";centrality (%);N_{ch} (global tracks)", centAxis1Per, multQAAxis);
-      hists.qaTrk1D[kQAPt][st] = h1("hTrkPt", "", ptAxis);
-      hists.qaTrk1D[kQAEta][st] = h1("hTrkEta", ";#eta", {60, -1.5, 1.5});
-      hists.qaTrk1D[kQAItsNCls][st] = h1("hTrkItsNCls", ";ITS clusters", {8, -0.5, 7.5});
-      hists.qaTrk1D[kQAItsChi2][st] = h1("hTrkItsChi2NCl", ";ITS #chi^{2}/cluster", {80, 0., 40.});
-      hists.qaTrk1D[kQATpcNClsFound][st] = h1("hTrkTpcNClsFound", ";TPC found clusters", {161, -0.5, 160.5});
-      hists.qaTrk1D[kQATpcCrossedRows][st] = h1("hTrkTpcCrossedRows", ";TPC crossed rows", {161, -0.5, 160.5});
-      hists.qaTrk1D[kQATpcCrossedRowsOverFindable][st] = h1("hTrkTpcCrossedRowsOverFindable", ";TPC crossed rows / findable clusters", {75, 0., 1.5});
-      hists.qaTrk1D[kQATpcChi2][st] = h1("hTrkTpcChi2NCl", ";TPC #chi^{2}/cluster", {100, 0., 10.});
-      hists.qaTrk2D[kQADcaXYPt][st] = h2("hTrkDcaXY_pt", ";p_{T} (GeV/c);DCA_{xy} (cm)", ptAxis, {400, -1., 1.});
-      hists.qaTrk2D[kQADcaZPt][st] = h2("hTrkDcaZ_pt", ";p_{T} (GeV/c);DCA_{z} (cm)", ptAxis, {300, -3., 3.});
+      hists.qaEvt1D[QAVtxZ][st] = h1("hVtxZ", ";z_{vtx} (cm)", {200, -20., 20.});
+      hists.qaEvt1D[QACent][st] = h1("hCent", ";centrality (%)", {centAxis1Per});
+      hists.qaEvt1D[QAOccupancy][st] = h1("hOccupancy", ";trackOccupancyInTimeRange", {NbinsOccQA, 0., OccQAMax});
+      hists.qaEvt2D[QANchNPV][st] = h2("hNch_NPV", ";N_{PV};N_{ch} (global tracks)", multQAAxis, multQAAxis);
+      hists.qaEvt2D[QANchCent][st] = h2("hNch_cent", ";centrality (%);N_{ch} (global tracks)", centAxis1Per, multQAAxis);
+      hists.qaTrk1D[QAPt][st] = h1("hTrkPt", "", ptAxis);
+      hists.qaTrk1D[QAEta][st] = h1("hTrkEta", ";#eta", {60, -1.5, 1.5});
+      hists.qaTrk1D[QAItsNCls][st] = h1("hTrkItsNCls", ";ITS clusters", {8, -0.5, 7.5});
+      hists.qaTrk1D[QAItsChi2][st] = h1("hTrkItsChi2NCl", ";ITS #chi^{2}/cluster", {80, 0., 40.});
+      hists.qaTrk1D[QATpcNClsFound][st] = h1("hTrkTpcNClsFound", ";TPC found clusters", {161, -0.5, 160.5});
+      hists.qaTrk1D[QATpcCrossedRows][st] = h1("hTrkTpcCrossedRows", ";TPC crossed rows", {161, -0.5, 160.5});
+      hists.qaTrk1D[QATpcCrossedRowsOverFindable][st] = h1("hTrkTpcCrossedRowsOverFindable", ";TPC crossed rows / findable clusters", {75, 0., 1.5});
+      hists.qaTrk1D[QATpcChi2][st] = h1("hTrkTpcChi2NCl", ";TPC #chi^{2}/cluster", {100, 0., 10.});
+      hists.qaTrk2D[QADcaXYPt][st] = h2("hTrkDcaXY_pt", ";p_{T} (GeV/c);DCA_{xy} (cm)", ptAxis, {400, -1., 1.});
+      hists.qaTrk2D[QADcaZPt][st] = h2("hTrkDcaZ_pt", ";p_{T} (GeV/c);DCA_{z} (cm)", ptAxis, {300, -3., 3.});
     }
   }
 
   template <typename C>
   void fillCutQAEvent(int st, const C& col, int nCh, float cent)
   {
-    hists.qaEvt1D[kQAVtxZ][st]->Fill(col.posZ());
-    hists.qaEvt1D[kQACent][st]->Fill(cent);
-    hists.qaEvt1D[kQAOccupancy][st]->Fill(col.trackOccupancyInTimeRange());
-    hists.qaEvt2D[kQANchNPV][st]->Fill(col.multNTracksPV(), nCh);
-    hists.qaEvt2D[kQANchCent][st]->Fill(cent, nCh);
+    hists.qaEvt1D[QAVtxZ][st]->Fill(col.posZ());
+    hists.qaEvt1D[QACent][st]->Fill(cent);
+    hists.qaEvt1D[QAOccupancy][st]->Fill(col.trackOccupancyInTimeRange());
+    hists.qaEvt2D[QANchNPV][st]->Fill(col.multNTracksPV(), nCh);
+    hists.qaEvt2D[QANchCent][st]->Fill(cent, nCh);
   }
 
   template <typename T>
   void fillCutQATrack(int st, const T& trk)
   {
-    hists.qaTrk1D[kQAPt][st]->Fill(trk.pt());
-    hists.qaTrk1D[kQAEta][st]->Fill(trk.eta());
-    hists.qaTrk1D[kQAItsNCls][st]->Fill(trk.itsNCls());
-    hists.qaTrk1D[kQAItsChi2][st]->Fill(trk.itsChi2NCl());
-    hists.qaTrk1D[kQATpcNClsFound][st]->Fill(trk.tpcNClsFound());
-    hists.qaTrk1D[kQATpcCrossedRows][st]->Fill(trk.tpcNClsCrossedRows());
-    hists.qaTrk1D[kQATpcCrossedRowsOverFindable][st]->Fill(trk.tpcCrossedRowsOverFindableCls());
-    hists.qaTrk1D[kQATpcChi2][st]->Fill(trk.tpcChi2NCl());
-    hists.qaTrk2D[kQADcaXYPt][st]->Fill(trk.pt(), trk.dcaXY());
-    hists.qaTrk2D[kQADcaZPt][st]->Fill(trk.pt(), trk.dcaZ());
+    hists.qaTrk1D[QAPt][st]->Fill(trk.pt());
+    hists.qaTrk1D[QAEta][st]->Fill(trk.eta());
+    hists.qaTrk1D[QAItsNCls][st]->Fill(trk.itsNCls());
+    hists.qaTrk1D[QAItsChi2][st]->Fill(trk.itsChi2NCl());
+    hists.qaTrk1D[QATpcNClsFound][st]->Fill(trk.tpcNClsFound());
+    hists.qaTrk1D[QATpcCrossedRows][st]->Fill(trk.tpcNClsCrossedRows());
+    hists.qaTrk1D[QATpcCrossedRowsOverFindable][st]->Fill(trk.tpcCrossedRowsOverFindableCls());
+    hists.qaTrk1D[QATpcChi2][st]->Fill(trk.tpcChi2NCl());
+    hists.qaTrk2D[QADcaXYPt][st]->Fill(trk.pt(), trk.dcaXY());
+    hists.qaTrk2D[QADcaZPt][st]->Fill(trk.pt(), trk.dcaZ());
   }
 
   // (centrality, N_ch) of the selected events of every variation: its event count and the
   // centrality of each N_ch bin with the estimator of the variation.
   void declareNchCent(uint32_t mask)
   {
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(mask, v) || hists.nchCent[v]) {
         continue;
       }
@@ -2084,21 +2085,21 @@ struct RadialFlowDecorr {
 
   void declareEff(uint32_t mask)
   {
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(mask, v)) {
         continue;
       }
-      for (int c = 0; c < kNEffCat; ++c) {
+      for (int c = 0; c < NEffCat; ++c) {
         hists.eff[v].maps[c] = reg(v).add<TH3>((systPrefix(v) + effMapName[c]).c_str(), ";centrality (%);p_{T} (GeV/c);#eta", kTH3F,
-                                               {{centAxisEff}, {effPtEdges(), "p_{T} (GeV/c)"}, {KNbinsEtaFine, -KEtaFineMax, KEtaFineMax}});
+                                               {{centAxisEff}, {effPtEdges(), "p_{T} (GeV/c)"}, {NbinsEtaFine, -EtaFineMax, EtaFineMax}});
       }
     }
   }
 
   void declareMCQA()
   {
-    histos.add("etaTruthReco", ";#eta^{MC};#eta^{reco}", kTH2F, {{KNbinsEtaRes, -KEtaFineMax, KEtaFineMax}, {KNbinsEtaRes, -KEtaFineMax, KEtaFineMax}});
-    hists.mcTrackOrigin = histos.add<TH3>("MCQA/Hist3D_Nch_pT_origin", ";N_{ch};p_{T} (GeV/c);origin (0 primary, 1 secondary, 2 other MC collision, 3 no label)", kTH3F, {{nchAxisObs}, {effPtEdges(), "p_{T} (GeV/c)"}, {kNOrigin, -0.5, static_cast<double>(kNOrigin) - 0.5}});
+    histos.add("etaTruthReco", ";#eta^{MC};#eta^{reco}", kTH2F, {{NbinsEtaRes, -EtaFineMax, EtaFineMax}, {NbinsEtaRes, -EtaFineMax, EtaFineMax}});
+    hists.mcTrackOrigin = histos.add<TH3>("MCQA/Hist3D_Nch_pT_origin", ";N_{ch};p_{T} (GeV/c);origin (0 primary, 1 secondary, 2 other MC collision, 3 no label)", kTH3F, {{nchAxisObs}, {effPtEdges(), "p_{T} (GeV/c)"}, {NOrigin, -0.5, static_cast<double>(NOrigin) - 0.5}});
   }
 
   // Flattening passes: (centrality, v_z, sign, pT, eta, phi) maps, unweighted (cfgEff off) or with the efficiency
@@ -2106,22 +2107,22 @@ struct RadialFlowDecorr {
   std::shared_ptr<THnSparse> bookFlatMap(int v, const std::string& name)
   {
     auto h = reg(v).add<THnSparse>((systPrefix(v) + name).c_str(), ";centrality (%);v_{z} (cm);sign;p_{T} (GeV/c);#eta;#phi;weight", kTHnSparseF,
-                                   {{centAxisFlat}, {vzFlatAxis}, {chgAxis}, {pTAxis}, {etaFlatAxis}, {phiAxis}, {kNFlatType, -0.5, static_cast<double>(kNFlatType) - 0.5}});
-    labelAxis(h->GetAxis(KNFlatAxes), {"raw", "(1-fake)/eff", "all weights"});
+                                   {{centAxisFlat}, {vzFlatAxis}, {chgAxis}, {pTAxis}, {etaFlatAxis}, {phiAxis}, {NFlatType, -0.5, static_cast<double>(NFlatType) - 0.5}});
+    labelAxis(h->GetAxis(NFlatAxes), {"raw", "(1-fake)/eff", "all weights"});
     return h;
   }
   // Mean and fluctuation passes: (sign, pT, eta, phi) of the Base tracks, raw, efficiency-weighted and with all
   // weights, as QA of the flattening (the full map would not fit next to the observables)
   void declareFlatQA(const std::string& dir)
   {
-    auto& h = hists.flat[kSystBase].qa;
+    auto& h = hists.flat[SystBase].qa;
     h = histos.add<THnSparse>((dir + "hFlatQA").c_str(), ";sign;p_{T} (GeV/c);#eta;#phi;weight", kTHnSparseF,
-                              {{chgAxis}, {pTAxis}, {etaFlatAxis}, {phiAxis}, {kNFlatType, -0.5, static_cast<double>(kNFlatType) - 0.5}});
+                              {{chgAxis}, {pTAxis}, {etaFlatAxis}, {phiAxis}, {NFlatType, -0.5, static_cast<double>(NFlatType) - 0.5}});
     labelAxis(h->GetAxis(4), {"raw", "(1-fake)/eff", "all weights"});
   }
   void declareFlat(uint32_t mask, const std::string& dir)
   {
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(mask, v) || hists.flat[v].maps) {
         continue;
       }
@@ -2132,9 +2133,9 @@ struct RadialFlowDecorr {
   // Mean-pass profiles; MC: in MCGen/, MCReco/, MCRecoEffCorr/.
   void declareMean(uint32_t mask, bool isMC)
   {
-    static const std::array<std::string, kNLevels> mcDir = {"MCGen/", "MCReco/", "MCRecoEffCorr/"};
-    const int nLev = isMC ? kNLevels : 1;
-    for (int v = 0; v < kNSyst; ++v) {
+    static const std::array<std::string, NLevels> mcDir = {"MCGen/", "MCReco/", "MCRecoEffCorr/"};
+    const int nLev = isMC ? NLevels : 1;
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(mask, v)) {
         continue;
       }
@@ -2144,12 +2145,12 @@ struct RadialFlowDecorr {
         auto& h = hists.mean[v][l];
         // Base: both x axes; variations: the centrality axis, and in DATA with cfgFwd also the narrow N_ch axis (the
         // means of the forward predictor at fixed N_ch)
-        for (int ax = 0; ax < kNXAxes; ++ax) {
-          if (v != kSystBase && ax == kXNch && (isMC || !cfgFwdOpt.cfgFwd)) {
+        for (int ax = 0; ax < NXAxes; ++ax) {
+          if (v != SystBase && ax == XNch && (isMC || !cfgFwdOpt.cfgFwd)) {
             continue;
           }
-          const AxisSpec& xa = ax == kXNch ? nchAxisObs : centAxis1Per;
-          h.mean[ax] = r.add<TProfile3D>(onXAxis(p + "Prof_Mean_Nch_etabin_obs", ax).c_str(), onXAxis(";N_{ch};#eta-bin;observable (0 #LT[p_{T}]#GT, 1 #LT N#GT)", ax).c_str(), kTProfile3D, {{xa}, {etaBinAxis}, {kNMeanObs, -0.5, static_cast<double>(kNMeanObs) - 0.5}});
+          const AxisSpec& xa = ax == XNch ? nchAxisObs : centAxis1Per;
+          h.mean[ax] = r.add<TProfile3D>(onXAxis(p + "Prof_Mean_Nch_etabin_obs", ax).c_str(), onXAxis(";N_{ch};#eta-bin;observable (0 #LT[p_{T}]#GT, 1 #LT N#GT)", ax).c_str(), kTProfile3D, {{xa}, {etaBinAxis}, {NMeanObs, -0.5, static_cast<double>(NMeanObs) - 0.5}});
           if (cfgFwdOpt.cfgFwd) {
             h.fwdMean[ax] = r.add<TProfile2D>(onXAxis(p + "Prof_FwdAmpMean_Nch_fwdbin", ax).c_str(), onXAxis(";N_{ch};forward bin;#LT a#GT", ax).c_str(), kTProfile2D, {{xa}, {fwdAxis}});
           }
@@ -2157,7 +2158,7 @@ struct RadialFlowDecorr {
           dropBinSumw2(h.fwdMean[ax]);
         }
         if (cfgAziTA) {
-          h.qMean = r.add<TProfile3D>((p + "Prof_QMean_Nch_etabin_comp").c_str(), ";N_{ch};#eta-bin;4(n-1) + {Re q_{n}, Im q_{n}, Re o_{n}, Im o_{n}}", kTProfile3D, {{nchAxisQMean}, {etaBinAxis}, {KNHarmComp * KNHarm, -0.5, KNHarmComp * KNHarm - 0.5}});
+          h.qMean = r.add<TProfile3D>((p + "Prof_QMean_Nch_etabin_comp").c_str(), ";N_{ch};#eta-bin;4(n-1) + {Re q_{n}, Im q_{n}, Re o_{n}, Im o_{n}}", kTProfile3D, {{nchAxisQMean}, {etaBinAxis}, {NHarmComp * NHarm, -0.5, NHarmComp * NHarm - 0.5}});
         }
         dropBinSumw2(h.qMean);
       }
@@ -2165,10 +2166,10 @@ struct RadialFlowDecorr {
   }
 
   // Fluctuation-pass profiles named prefix + name + suffix, with x axis ax.
-  // nCnMax: momentum-weighted c_n maps for 2 <= n <= nCnMax (KNHarm: Base, or every variation with cfgSystHarm;
-  // KNHarmBoot: the bootstrap replicas). dnMask: the d_n maps booked (bit n - 1; all: Base, or every variation with
-  // cfgSystHarm; KBootDnMask: the replicas). fwdOnly: only the forward objects (variations on the coarse N_ch axis).
-  // pT range ipt > 0: the eta-bin index profiles are those of range 0 (h0), the maps get the suffix _pt<ipt>,
+  // nCnMax: momentum-weighted c_n maps for 2 <= n <= nCnMax (NHarm: Base, or every variation with cfgSystHarm;
+  // NHarmBoot: the bootstrap replicas). dnMask: the d_n maps booked (bit n - 1; all: Base, or every variation with
+  // cfgSystHarm; BootDnMask: the replicas). fwdOnly: only the forward objects (variations on the coarse N_ch axis).
+  // pT range ipt > 0: the eta-bin index profiles are those of range 0 (h0), the maps get the suffix ptSuffix(ipt),
   // and the forward-only profiles (no pT dependence) are not booked again.
   FlucHists declareFluc(HistogramRegistry& r, const std::string& p, const std::string& s, int xAx, const AxisSpec& ax, int nCnMax, uint32_t dnMask, int ipt, const FlucHists* h0, bool fwdOnly = false)
   {
@@ -2184,7 +2185,7 @@ struct RadialFlowDecorr {
       h.covFwdPt = h0->covFwdPt;
       h.covFwdN = h0->covFwdN;
     } else {
-      h.obs = r.add<TProfile3D>(n("Prof_Obs_Nch_etabin_obs").c_str(), t(";N_{ch};#eta-bin;observable (0 N, 1 [p_{T}], 2 c_{2}, 3 c_{3}, 4 C_{2}^{sub} mirror, 5 C_{3}^{sub} mirror)").c_str(), kTProfile3D, {{ax}, {etaBinAxis}, {kNFlucObs, -0.5, static_cast<double>(kNFlucObs) - 0.5}});
+      h.obs = r.add<TProfile3D>(n("Prof_Obs_Nch_etabin_obs").c_str(), t(";N_{ch};#eta-bin;observable (0 N, 1 [p_{T}], 2 c_{2}, 3 c_{3}, 4 C_{2}^{sub} mirror, 5 C_{3}^{sub} mirror)").c_str(), kTProfile3D, {{ax}, {etaBinAxis}, {NFlucObs, -0.5, static_cast<double>(NFlucObs) - 0.5}});
     }
     h.c2Sub2D = r.add<TProfile3D>(n("Prof_C2Sub2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C}").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
     h.cNN2D = r.add<TProfile3D>(n("Prof_CNN2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};#LT #delta N_{A} #delta N_{C}#GT").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
@@ -2192,10 +2193,10 @@ struct RadialFlowDecorr {
     if (cfgAziTA) {
       h.c2TA2D = r.add<TProfile3D>(n("Prof_C2SubTA2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};C_{TA} = (C_{T} + 2C_{A})/3").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
       h.c1Sub2D = r.add<TProfile3D>(n("Prof_C2SubCos1_2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};c_{1}").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
-      for (int ih = 1; ih < std::min(nCnMax, KNHarm); ++ih) {
+      for (int ih = 1; ih < std::min(nCnMax, NHarm); ++ih) {
         h.cn2D[ih] = r.add<TProfile3D>(n(Form("Prof_C2SubCos%d_2D_Nch_etaA_etaC", ih + 1)).c_str(), t(Form(";N_{ch};#eta_{A};#eta_{C};c_{%d}", ih + 1)).c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
       }
-      for (int ih = 0; ih < KNHarm; ++ih) {
+      for (int ih = 0; ih < NHarm; ++ih) {
         if (!TESTBIT(dnMask, ih)) {
           continue;
         }
@@ -2246,28 +2247,28 @@ struct RadialFlowDecorr {
   // the narrow N_ch bin as for the replicas.
   void declareFlucAll(uint32_t mask, bool isMC)
   {
-    static const std::array<std::string, kNLevels> mcDir = {"MCGen/", "MCReco/", "MCRecoEffCorr/"};
-    const int nLev = isMC ? kNLevels : 1;
-    for (int v = 0; v < kNSyst; ++v) {
+    static const std::array<std::string, NLevels> mcDir = {"MCGen/", "MCReco/", "MCRecoEffCorr/"};
+    const int nLev = isMC ? NLevels : 1;
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(mask, v)) {
         continue;
       }
       for (int l = 0; l < nLev; ++l) {
-        for (int ax = 0; ax < kNXAxes; ++ax) {
+        for (int ax = 0; ax < NXAxes; ++ax) {
           auto& hv = hists.fluc[ax][v][l];
-          if (v != kSystBase && ax == kXNch) {
+          if (v != SystBase && ax == XNch) {
             if (!isMC && cfgFwdOpt.cfgFwd) {
               hv[0] = declareFluc(reg(v), systPrefix(v), "", ax, nchAxisBoot, 1, 0u, 0, nullptr, true);
               dropBinSumw2(hv[0]);
             }
             continue;
           }
-          if (v == kSystBase && ax == kXCent && !cfgCentAxis) {
+          if (v == SystBase && ax == XCent && !cfgCentAxis) {
             continue;
           }
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-            const bool allHarm = v == kSystBase || cfgSyst.cfgSystHarm;
-            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == kXNch ? nchAxisObs : centAxis1Per, allHarm ? KNHarm : 1, allHarm ? (1u << KNHarm) - 1 : 0u, ipt, &hv[0]);
+            const bool allHarm = v == SystBase || cfgSyst.cfgSystHarm;
+            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << NHarm) - 1 : 0u, ipt, hv.data());
             dropBinSumw2(hv[ipt]);
           }
         }
@@ -2283,7 +2284,7 @@ struct RadialFlowDecorr {
   {
     for (int s = 0; s < bootstrap.n; ++s) {
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-        hists.boot[s][ipt] = declareFluc(bootReg(s), "Bootstrap/", Form("_sample%d", cfgBootstrapFirst + s), bootstrap.axis, bootstrap.axis == kXNch ? nchAxisBoot : centAxis1Per, KNHarmBoot, KBootDnMask, ipt, &hists.boot[s][0]);
+        hists.boot[s][ipt] = declareFluc(bootReg(s), "Bootstrap/", Form("_sample%d", cfgBootstrapFirst + s), bootstrap.axis, bootstrap.axis == XNch ? nchAxisBoot : centAxis1Per, NHarmBoot, BootDnMask, ipt, hists.boot[s].data());
       }
     }
   }
@@ -2337,7 +2338,7 @@ struct RadialFlowDecorr {
       declareFwdQA();
     }
     declareMean(maskAll, false);
-    histos.add("Prof_Weights_pt_eta_type", ";p_{T} (GeV/c);#eta;weight (0 eff, 1 fake, 2 w_{#phi})", kTProfile3D, {{effPtEdges(), "p_{T} (GeV/c)"}, {KNbinsEtaFine, -KEtaFineMax, KEtaFineMax}, {3, -0.5, 2.5}});
+    histos.add("Prof_Weights_pt_eta_type", ";p_{T} (GeV/c);#eta;weight (0 eff, 1 fake, 2 w_{#phi})", kTProfile3D, {{effPtEdges(), "p_{T} (GeV/c)"}, {NbinsEtaFine, -EtaFineMax, EtaFineMax}, {3, -0.5, 2.5}});
   }
 
   void declareDataFlucHists()
@@ -2379,23 +2380,23 @@ struct RadialFlowDecorr {
   {
     auto map = std::make_shared<FlatWeights>();
     std::size_t nCells = 1;
-    for (int i = 0; i < KNFlatAxes; ++i) {
+    for (int i = 0; i < NFlatAxes; ++i) {
       copyAxis(&map->axes[i], hRaw->GetAxis(i));
       nCells *= static_cast<std::size_t>(hRaw->GetAxis(i)->GetNbins());
     }
     // counts of the requested type, from the filled bins of the sparse map
     map->w.assign(nCells, 0.f);
-    std::array<int, KNFlatAxes + 1> c{};
+    std::array<int, NFlatAxes + 1> c{};
     int64_t nFilled = 0;
     for (int64_t i = 0; i < hRaw->GetNbins(); ++i) {
       const double content = hRaw->GetBinContent(i, c.data());
-      if (c[KNFlatAxes] != type + 1) {
+      if (c[NFlatAxes] != type + 1) {
         continue;
       }
       ++nFilled;
       std::size_t idx = 0;
       bool inside = true;
-      for (int a = 0; a < KNFlatAxes && inside; ++a) {
+      for (int a = 0; a < NFlatAxes && inside; ++a) {
         const int n = map->axes[a].GetNbins();
         inside = c[a] >= 1 && c[a] <= n;
         if (inside) {
@@ -2407,9 +2408,9 @@ struct RadialFlowDecorr {
       }
     }
     if (nFilled == 0) {
-      LOGF(fatal, "Flattening map '%s' has no entries of weight type %d: the flattening pass ran with another cfgEff (rerun it with cfgEff = %d)", mapName, type, static_cast<int>(type == kFlatWtd));
+      LOGF(fatal, "Flattening map '%s' has no entries of weight type %d: the flattening pass ran with another cfgEff (rerun it with cfgEff = %d)", mapName, type, static_cast<int>(type == FlatWtd));
     }
-    const int nPhi = map->axes[KNFlatAxes - 1].GetNbins();
+    const int nPhi = map->axes[NFlatAxes - 1].GetNbins();
     for (std::size_t row = 0; row < nCells; row += nPhi) {
       double sum = 0.;
       int nFilledPhi = 0;
@@ -2453,7 +2454,7 @@ struct RadialFlowDecorr {
   // Switch variation v off because an input is missing; a missing Base input is fatal.
   void dropSyst(int v, const std::string& why)
   {
-    if (v == kSystBase) {
+    if (v == SystBase) {
       LOGF(fatal, "Base input missing: %s", why.c_str());
       return;
     }
@@ -2479,8 +2480,8 @@ struct RadialFlowDecorr {
     if (!lst) {
       return false;
     }
-    std::array<TH3*, kNEffCat> h{};
-    for (int c = 0; c < kNEffCat; ++c) {
+    std::array<TH3*, NEffCat> h{};
+    for (int c = 0; c < NEffCat; ++c) {
       h[c] = dynamic_cast<TH3*>(lst->FindObject(effMapName[c].c_str()));
       if (!h[c]) {
         LOGF(error, "Missing efficiency map %s in %s", effMapName[c].c_str(), path.c_str());
@@ -2488,12 +2489,12 @@ struct RadialFlowDecorr {
         return false;
       }
     }
-    auto* eff = dynamic_cast<TH3*>(h[kEffRecoMatchedPrim]->Clone(Form("hEff_%d", s)));
-    auto* fake = dynamic_cast<TH3*>(h[kEffRecoSec]->Clone(Form("hFake_%d", s)));
+    auto* eff = dynamic_cast<TH3*>(h[EffRecoMatchedPrim]->Clone(Form("hEff_%d", s)));
+    auto* fake = dynamic_cast<TH3*>(h[EffRecoSec]->Clone(Form("hFake_%d", s)));
     eff->SetDirectory(nullptr);
     fake->SetDirectory(nullptr);
-    fake->Add(h[kEffRecoOtherColl]);
-    fake->Add(h[kEffRecoFake]);
+    fake->Add(h[EffRecoOtherColl]);
+    fake->Add(h[EffRecoFake]);
     // integrated over centrality (one centrality bin), for empty or invalid cells
     const int nCent = eff->GetNbinsX();
     auto ratio = [&](TH3* num, TH3* den, const char* name) {
@@ -2503,10 +2504,10 @@ struct RadialFlowDecorr {
       r->Divide(d.get());
       return r;
     };
-    inputs[s].hEffPtEta = ratio(eff, h[kEffAllPrim], Form("hEff_%d_ptEta", s));
-    inputs[s].hFakePtEta = ratio(fake, h[kEffAllReco], Form("hFake_%d_ptEta", s));
-    eff->Divide(h[kEffAllPrim]);
-    fake->Divide(h[kEffAllReco]);
+    inputs[s].hEffPtEta = ratio(eff, h[EffAllPrim], Form("hEff_%d_ptEta", s));
+    inputs[s].hFakePtEta = ratio(fake, h[EffAllReco], Form("hFake_%d_ptEta", s));
+    eff->Divide(h[EffAllPrim]);
+    fake->Divide(h[EffAllReco]);
     inputs[s].hEff = eff;
     inputs[s].hFake = fake;
     releaseCcdbList(lst, path); // eff, fake and the centrality-integrated ratios are independent copies
@@ -2529,15 +2530,15 @@ struct RadialFlowDecorr {
     // The map must have the layout of this job: 7 axes, each with the binning of this job (the v_z and eta ranges
     // follow cfgVtxZCut and cfgCutEta; the variable pT axis is compared edge by edge). Maps of another layout stop
     // the job: rerun the flattening pass.
-    const std::array<const AxisSpec*, KNFlatAxes> ax = {&centAxisFlat, &vzFlatAxis, &chgAxis, &pTAxis, &etaFlatAxis, &phiAxis};
-    bool sameLayout = hRaw->GetNdimensions() == KNFlatAxes + 1;
-    for (int i = 0; sameLayout && i < KNFlatAxes; ++i) {
+    const std::array<const AxisSpec*, NFlatAxes> ax = {&centAxisFlat, &vzFlatAxis, &chgAxis, &pTAxis, &etaFlatAxis, &phiAxis};
+    bool sameLayout = hRaw->GetNdimensions() == NFlatAxes + 1;
+    for (int i = 0; sameLayout && i < NFlatAxes; ++i) {
       const TAxis* a = hRaw->GetAxis(i);
-      sameLayout = a->GetNbins() == ax[i]->getNbins() && std::abs(a->GetXmin() - ax[i]->binEdges.front()) < KEtaEdgeTolerance &&
-                   std::abs(a->GetXmax() - ax[i]->binEdges.back()) < KEtaEdgeTolerance;
+      sameLayout = a->GetNbins() == ax[i]->getNbins() && std::abs(a->GetXmin() - ax[i]->binEdges.front()) < EtaEdgeTolerance &&
+                   std::abs(a->GetXmax() - ax[i]->binEdges.back()) < EtaEdgeTolerance;
       if (sameLayout && ax[i]->binEdges.size() == static_cast<std::size_t>(a->GetNbins()) + 1) {
         for (int b = 1; sameLayout && b <= a->GetNbins(); ++b) {
-          sameLayout = std::abs(a->GetBinLowEdge(b) - ax[i]->binEdges[b - 1]) < KEtaEdgeTolerance;
+          sameLayout = std::abs(a->GetBinLowEdge(b) - ax[i]->binEdges[b - 1]) < EtaEdgeTolerance;
         }
       }
     }
@@ -2547,8 +2548,8 @@ struct RadialFlowDecorr {
            vzFlatAxis.getNbins(), pTAxis.getNbins(), etaFlatAxis.getNbins(), phiAxis.getNbins());
       return nullptr;
     }
-    auto weights = buildWeightMapFromRaw(hRaw, cfgEff ? kFlatWtd : kFlatRaw, Form("hFlatWeight_%d", s));
-    if (s != kSystBase) {
+    auto weights = buildWeightMapFromRaw(hRaw, cfgEff ? FlatWtd : FlatRaw, Form("hFlatWeight_%d", s));
+    if (s != SystBase) {
       releaseCcdbList(lst, path);
     }
     return weights;
@@ -2557,24 +2558,24 @@ struct RadialFlowDecorr {
   // Mean-pass objects of variation v for the fluctuation pass.
   void loadMeans(int v, const std::string& path, bool isMC, int64_t now)
   {
-    static const std::array<std::string, kNLevels> mcDir = {"MCGen/", "MCReco/", "MCRecoEffCorr/"};
+    static const std::array<std::string, NLevels> mcDir = {"MCGen/", "MCReco/", "MCRecoEffCorr/"};
     auto* lst = ccdb->getForTimeStamp<TList>(path, now);
     if (!lst) {
       dropSyst(v, "no mean-pT list at " + path);
       return;
     }
-    const int nLev = isMC ? kNLevels : 1;
+    const int nLev = isMC ? NLevels : 1;
     // x axes whose means this job reads. Base: N_ch for its profiles (not with cfgReplicasOnly) and the N_ch replicas,
     // centrality for its profiles with cfgCentAxis and the centrality replicas. Variations: centrality, and in DATA with
     // cfgFwd the narrow N_ch axis (forward objects at fixed N_ch).
-    const bool isBase = v == kSystBase;
+    const bool isBase = v == SystBase;
     const bool replicasOfV = isBase && bootstrap.on;
     const bool fwdNchOfVar = !isBase && !isMC && cfgFwdOpt.cfgFwd;
-    const std::array<bool, kNXAxes> needAx = {(isBase && (!cfgReplicasOnly || (replicasOfV && bootstrap.axis == kXNch))) || fwdNchOfVar,
-                                              !isBase || (cfgCentAxis && !cfgReplicasOnly) || (replicasOfV && bootstrap.axis == kXCent)};
+    const std::array<bool, NXAxes> needAx = {(isBase && (!cfgReplicasOnly || (replicasOfV && bootstrap.axis == XNch))) || fwdNchOfVar,
+                                             !isBase || (cfgCentAxis && !cfgReplicasOnly) || (replicasOfV && bootstrap.axis == XCent)};
     for (int l = 0; l < nLev; ++l) {
       const std::string d = isMC ? mcDir[l] : std::string{};
-      for (int ax = 0; ax < kNXAxes; ++ax) {
+      for (int ax = 0; ax < NXAxes; ++ax) {
         if (!needAx[ax]) {
           continue;
         }
@@ -2584,7 +2585,7 @@ struct RadialFlowDecorr {
           std::string why = meanName;
           why += " missing in ";
           why += path;
-          if (ax == kXCent) {
+          if (ax == XCent) {
             why += " (rerun the mean pass with cfgCentAxis)";
           }
           dropSyst(v, why);
@@ -2593,12 +2594,12 @@ struct RadialFlowDecorr {
         // The fluctuation pass reads its reference at (x bin, eta bin), so the binning of the
         // mean pass has to be the same.
         const auto* p = inputs[v].pmean[ax][l];
-        const AxisSpec& xa = ax == kXNch ? nchAxisObs : centAxis1Per;
-        const double xWidth = ax == kXNch ? static_cast<double>(nchWidth) : (centAxis1Per.binEdges[1] - centAxis1Per.binEdges[0]) / centAxis1Per.getNbins();
+        const AxisSpec& xa = ax == XNch ? nchAxisObs : centAxis1Per;
+        const double xWidth = ax == XNch ? static_cast<double>(nchWidth) : (centAxis1Per.binEdges[1] - centAxis1Per.binEdges[0]) / centAxis1Per.getNbins();
         if (p->GetYaxis()->GetNbins() != ptRange.n * (nEta + 1) ||
             p->GetXaxis()->GetNbins() != xa.getNbins() ||
-            std::abs(p->GetXaxis()->GetBinWidth(1) - xWidth) > KFloatEpsilon ||
-            std::abs(p->GetXaxis()->GetXmin() - xa.binEdges[0]) > KFloatEpsilon) {
+            std::abs(p->GetXaxis()->GetBinWidth(1) - xWidth) > FloatEpsilon ||
+            std::abs(p->GetXaxis()->GetXmin() - xa.binEdges[0]) > FloatEpsilon) {
           LOGF(fatal,
                "Mean pass %s: %s has %d x bins of width %.2f from %.1f and %d (pT range, eta) bins; this job uses %d bins "
                "of width %.2f from %.1f and %d = %d pT range(s) x %d eta bins. Rerun the mean pass with the same binning "
@@ -2619,7 +2620,7 @@ struct RadialFlowDecorr {
       }
       if (cfgAziTA) {
         loadProfileFromList(lst, (d + "Prof_QMean_Nch_etabin_comp").c_str(), inputs[v].pqmean[l]);
-        if (!inputs[v].pqmean[l] || inputs[v].pqmean[l]->GetZaxis()->GetNbins() != KNHarmComp * KNHarm ||
+        if (!inputs[v].pqmean[l] || inputs[v].pqmean[l]->GetZaxis()->GetNbins() != NHarmComp * NHarm ||
             inputs[v].pqmean[l]->GetYaxis()->GetNbins() != ptRange.n * (nEta + 1)) {
           LOGF(warning, "%s: no recentering offsets Prof_QMean_Nch_etabin_comp (rerun the mean pass with cfgAziTA); flow vectors not recentred", path.c_str());
           inputs[v].pqmean[l] = nullptr;
@@ -2635,11 +2636,11 @@ struct RadialFlowDecorr {
   {
     TH1::SetDefaultSumw2(true);
     // Multiplicity axes: multQAAxis for the QA, nchAxisObs for the observables.
-    const int nMax = (cfgSys == kPbPb) ? cfgNch.cfgNchPbMax.value : (cfgSys == kpp ? cfgNch.cfgNchPPMax.value : cfgNch.cfgNchOMax.value);
-    if (cfgSys == kPbPb) {
-      multQAAxis = {nMax / 2, KBinOffset, nMax + KBinOffset, "Nch", "PV-contributor track multiplicity"};
+    const int nMax = (cfgSys == PbPb) ? cfgNch.cfgNchPbMax.value : (cfgSys == kpp ? cfgNch.cfgNchPPMax.value : cfgNch.cfgNchOMax.value);
+    if (cfgSys == PbPb) {
+      multQAAxis = {nMax / 2, BinOffset, nMax + BinOffset, "Nch", "PV-contributor track multiplicity"};
     } else {
-      multQAAxis = {nMax, KBinOffset, nMax + KBinOffset, "Nch", "PV-contributor track multiplicity"};
+      multQAAxis = {nMax, BinOffset, nMax + BinOffset, "Nch", "PV-contributor track multiplicity"};
     }
     {
       // bin k holds k*width ... (k+1)*width - 1 tracks
@@ -2648,32 +2649,41 @@ struct RadialFlowDecorr {
           LOGF(fatal, "N_ch bin width must be >= 1 (got %d)", width);
         }
         const int nb = (nMax + width - 1) / width;
-        return AxisSpec{nb, -KBinOffset, nb * width - KBinOffset, "N_{ch}"};
+        return AxisSpec{nb, -BinOffset, nb * width - BinOffset, "N_{ch}"};
       };
       const bool pp = (cfgSys == kpp);
-      nchWidth = (cfgSys == kPbPb) ? cfgNch.cfgNchBinWidthPbPb.value : (pp ? cfgNch.cfgNchBinWidthPP.value : cfgNch.cfgNchBinWidthOO.value);
+      nchWidth = (cfgSys == PbPb) ? cfgNch.cfgNchBinWidthPbPb.value : (pp ? cfgNch.cfgNchBinWidthPP.value : cfgNch.cfgNchBinWidthOO.value);
       nchAxisObs = makeNchAxis(nchWidth);
       // N_ch-axis replicas: coarse bins made of whole nominal bins. Both axes start at -0.5 and must end at the same
       // edge, so that each replica bin is exactly a set of nominal bins.
-      const int bootWidth = (cfgSys == kPbPb) ? cfgNch.cfgBootNchBinWidthPbPb.value : (pp ? cfgNch.cfgBootNchBinWidthPP.value : cfgNch.cfgBootNchBinWidthOO.value);
+      const int bootWidth = (cfgSys == PbPb) ? cfgNch.cfgBootNchBinWidthPbPb.value : (pp ? cfgNch.cfgBootNchBinWidthPP.value : cfgNch.cfgBootNchBinWidthOO.value);
       const int nchEnd = nchAxisObs.getNbins() * nchWidth;
       if (bootWidth < nchWidth || bootWidth % nchWidth != 0 || nchEnd % bootWidth != 0) {
         LOGF(fatal, "cfgBootNchBinWidth* = %d must be an integer multiple of the N_ch bin width %d and divide the axis length %d (edges aligned at -0.5)",
              bootWidth, nchWidth, nchEnd);
       }
       nchAxisBoot = makeNchAxis(bootWidth);
-      nchAxisQMean = AxisSpec{KNQMeanNchBins, -KBinOffset, nMax - KBinOffset, "N_{ch}"};
+      nchAxisQMean = AxisSpec{NQMeanNchBins, -BinOffset, nMax - BinOffset, "N_{ch}"};
     }
-    // flattening-map axes: v_z in KFlatVzBinWidth bins over the loosest cut of all variations (Vz12: +-12 cm),
-    // whatever the variations of this job, so that every pass has the same layout; eta in KFlatEtaBinWidth bins over |eta| < cfgCutEta
+    // flattening-map axes: v_z in FlatVzBinWidth bins over the loosest cut of all variations (Vz12: +-12 cm),
+    // whatever the variations of this job, so that every pass has the same layout, with every v_z cut (Base, Vz, Vz12)
+    // on a bin edge; eta in FlatEtaBinWidth bins over |eta| < cfgCutEta
     {
-      const float vzMax = std::max(cfgEvSel.cfgVtxZCut.value, KSystVtxZCutLoose);
+      const float vzMax = std::max(cfgEvSel.cfgVtxZCut.value, SystVtxZCutLoose);
       const float etaMax = cfgCutEta.value;
-      const int nVz = static_cast<int>(std::lround(2.f * vzMax / KFlatVzBinWidth));
-      const int nEtaFlat = static_cast<int>(std::lround(2.f * etaMax / KFlatEtaBinWidth));
-      if (nVz < 1 || std::abs(nVz * KFlatVzBinWidth - 2.f * vzMax) > KEtaEdgeTolerance || nEtaFlat < 1 ||
-          std::abs(nEtaFlat * KFlatEtaBinWidth - 2.f * etaMax) > KEtaEdgeTolerance) {
-        LOGF(fatal, "flattening maps: the v_z range %.2f cm must be a multiple of %.2f cm and cfgCutEta = %.2f of %.2f", vzMax, KFlatVzBinWidth / 2.f, etaMax, KFlatEtaBinWidth / 2.f);
+      const int nVz = static_cast<int>(std::lround(2.f * vzMax / FlatVzBinWidth));
+      const int nEtaFlat = static_cast<int>(std::lround(2.f * etaMax / FlatEtaBinWidth));
+      auto onVzEdge = [&](float cut) {
+        const float k = (cut + vzMax) / FlatVzBinWidth;
+        return std::abs(k - std::round(k)) * FlatVzBinWidth < EtaEdgeTolerance;
+      };
+      if (!onVzEdge(cfgEvSel.cfgVtxZCut.value) || !onVzEdge(SystVtxZCut)) {
+        LOGF(fatal, "flattening maps: the v_z cuts %.2f cm (Base) and %.2f cm (Vz) must be edges of the %.2f cm v_z bins over +-%.2f cm",
+             cfgEvSel.cfgVtxZCut.value, SystVtxZCut, FlatVzBinWidth, vzMax);
+      }
+      if (nVz < 1 || std::abs(nVz * FlatVzBinWidth - 2.f * vzMax) > EtaEdgeTolerance || nEtaFlat < 1 ||
+          std::abs(nEtaFlat * FlatEtaBinWidth - 2.f * etaMax) > EtaEdgeTolerance) {
+        LOGF(fatal, "flattening maps: the v_z range 2 x %.2f cm must be a multiple of %.2f cm and cfgCutEta = %.2f of %.2f", vzMax, FlatVzBinWidth, etaMax, FlatEtaBinWidth / 2.f);
       }
       vzFlatAxis = AxisSpec{nVz, -vzMax, vzMax, "v_{z} (cm)"};
       etaFlatAxis = AxisSpec{nEtaFlat, -etaMax, etaMax, "#eta"};
@@ -2691,23 +2701,23 @@ struct RadialFlowDecorr {
            "MC and DATA process switches are both enabled in one job: they read and write "
            "different CCDB objects. Run them as separate jobs.");
     }
-    const float effEtaBinWidth = static_cast<float>(cfgEtaBinWidth);
+    const auto effEtaBinWidth = static_cast<float>(cfgEtaBinWidth);
 
     // ---- observable pT ranges: fixed, all filled in the mean and fluctuation passes ----
-    ptRange.n = KNPtMax;
-    for (int k = 0; k < KNPtMax; ++k) {
-      ptRange.lo[k] = KPtRanges[k][0];
-      ptRange.hi[k] = KPtRanges[k][1];
+    ptRange.n = NPtMax;
+    for (int k = 0; k < NPtMax; ++k) {
+      ptRange.lo[k] = PtRanges[k][0];
+      ptRange.hi[k] = PtRanges[k][1];
     }
     if (cfgRunGetEff || cfgRunGetMCFlat || cfgRunGetDataFlat) {
-      LOGF(info, "Efficiency/flattening pass: maps filled over the pT range [%.2f, %.2f] GeV/c", KPtMin, KPtMax);
+      LOGF(info, "Efficiency/flattening pass: maps filled over the pT range [%.2f, %.2f] GeV/c", PtMin, PtMax);
     }
     if (cfgRunMCMean || cfgRunMCFluc || cfgRunDataMean || cfgRunDataFluc) {
       std::string ranges;
       for (int k = 0; k < ptRange.n; ++k) {
         ranges += Form("%s(%.2f, %.2f]%s", k > 0 ? ", " : "", ptRange.lo[k], ptRange.hi[k], ptSuffix(k).c_str());
       }
-      LOGF(info, "Mean/fluctuation pass: tracks in [%.2f, %.2f] GeV/c, observable pT ranges %s GeV/c", KPtMin, KPtMax, ranges.c_str());
+      LOGF(info, "Mean/fluctuation pass: tracks in [%.2f, %.2f] GeV/c, observable pT ranges %s GeV/c", PtMin, PtMax, ranges.c_str());
     }
 
     // ---- observable eta binning (width = effEtaBinWidth) --------------------------
@@ -2721,8 +2731,8 @@ struct RadialFlowDecorr {
       }
       const int nHalf = static_cast<int>(std::lround(halfEta / width));
       const int nHalfCut = static_cast<int>(std::lround(cfgCutEta / width));
-      if (nHalf < 1 || std::abs(nHalf * width - halfEta) > KEtaEdgeTolerance || nHalfCut < 1 ||
-          std::abs(nHalfCut * width - cfgCutEta) > KEtaEdgeTolerance || cfgCutEta > halfEta + KEtaEdgeTolerance) {
+      if (nHalf < 1 || std::abs(nHalf * width - halfEta) > EtaEdgeTolerance || nHalfCut < 1 ||
+          std::abs(nHalfCut * width - cfgCutEta) > EtaEdgeTolerance || cfgCutEta > halfEta + EtaEdgeTolerance) {
         LOGF(fatal,
              "the eta bin width %.3f must divide both cfgCutEta = %.3f and the axis edge %.1f (cfgCutEta <= %.1f); "
              "eta = 0 and |eta| = cfgCutEta must be bin edges.",
@@ -2740,8 +2750,8 @@ struct RadialFlowDecorr {
         etaUp.push_back(lo + (i + 1) * width);
       }
       nEta = nbins + 1;
-      if (nEta > KNEtaMax) {
-        LOGF(fatal, "nEta=%d exceeds KNEtaMax=%d (raise the cap or widen the eta bin width)", nEta, KNEtaMax);
+      if (nEta > NEtaMax) {
+        LOGF(fatal, "nEta=%d exceeds NEtaMax=%d (raise the cap or widen the eta bin width)", nEta, NEtaMax);
       }
 
       std::vector<double> obsEdges;
@@ -2758,13 +2768,13 @@ struct RadialFlowDecorr {
 
     // ---- forward bins: detector totals, then the eta sub-bins of each detector ----
     {
-      static const std::array<const char*, kNFwdDet> detName = {"FT0A", "FT0C", "FV0A"};
+      static const std::array<const char*, NFwdDet> detName = {"FT0A", "FT0C", "FV0A"};
       fwdEdges = {cfgFwdOpt.cfgFwdEtaEdgesFT0A.value, cfgFwdOpt.cfgFwdEtaEdgesFT0C.value, cfgFwdOpt.cfgFwdEtaEdgesFV0A.value};
       fwdLabels.assign(detName.begin(), detName.end());
-      nFwd = kNFwdDet;
-      for (int det = 0; det < kNFwdDet; ++det) {
+      nFwd = NFwdDet;
+      for (int det = 0; det < NFwdDet; ++det) {
         auto& e = fwdEdges[det];
-        if (e.size() < KMinEdges || !std::is_sorted(e.begin(), e.end())) {
+        if (e.size() < MinEdges || !std::is_sorted(e.begin(), e.end())) {
           LOGF(fatal, "%s eta edges must be >= 2 increasing values", detName[det]);
         }
         fwdOffset[det] = nFwd;
@@ -2773,8 +2783,8 @@ struct RadialFlowDecorr {
           ++nFwd;
         }
       }
-      if (nFwd > KNFwdMax) {
-        LOGF(fatal, "%d forward bins exceed KNFwdMax=%d", nFwd, KNFwdMax);
+      if (nFwd > NFwdMax) {
+        LOGF(fatal, "%d forward bins exceed NFwdMax=%d", nFwd, NFwdMax);
       }
       fwdAxis = AxisSpec{nFwd, -0.5, nFwd - 0.5, "forward bin"};
       std::string list;
@@ -2789,15 +2799,15 @@ struct RadialFlowDecorr {
     // mean/fluctuation job may leave it out, so that split groups of variations do not all repeat Base.
     const bool mapPassMask = cfgRunGetEff || cfgRunGetMCFlat || cfgRunGetDataFlat;
     // cfgReplicasOnly: Base only (the replicas are Base)
-    const uint32_t active = cfgReplicasOnly ? 1u : (static_cast<uint32_t>(cfgSyst.cfgSystMask.value) | (mapPassMask ? 1u : 0u)) & KAllSystMask;
+    const uint32_t active = cfgReplicasOnly ? 1u : (static_cast<uint32_t>(cfgSyst.cfgSystMask.value) | (mapPassMask ? 1u : 0u)) & AllSystMask;
     if (active == 0) {
       LOGF(fatal, "cfgSystMask = %d selects no variation", cfgSyst.cfgSystMask.value);
     }
-    if (!TESTBIT(active, kSystBase)) {
+    if (!TESTBIT(active, SystBase)) {
       LOGF(info, "Base is off in this job (cfgSystMask = %d): split group of variations only", cfgSyst.cfgSystMask.value);
     }
     maskAll = maskEff = maskFlat = 0;
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(active, v)) {
         continue;
       }
@@ -2810,65 +2820,65 @@ struct RadialFlowDecorr {
       }
     }
     const bool isPP = (cfgSys == kpp);
-    itsLayerNom = cfgEvSel.cfgITSLayerCut >= 0 ? cfgEvSel.cfgITSLayerCut.value : (isPP ? kITSLayer0123 : kITSLayersAll);
-    if (itsLayerNom == kITSLayersAll) {
-      itsLayerVar = kITSLayer0123;
-    } else if (itsLayerNom == kITSLayer0123) {
-      itsLayerVar = kITSLayer3;
+    itsLayerNom = cfgEvSel.cfgITSLayerCut >= 0 ? cfgEvSel.cfgITSLayerCut.value : (isPP ? ITSLayer0123 : ITSLayersAll);
+    if (itsLayerNom == ITSLayersAll) {
+      itsLayerVar = ITSLayer0123;
+    } else if (itsLayerNom == ITSLayer0123) {
+      itsLayerVar = ITSLayer3;
     } else {
-      itsLayerVar = kITSLayersAll;
+      itsLayerVar = ITSLayersAll;
     }
-    occupancyMax = (cfgSys == kPbPb) ? cfgSyst.cfgSystOccMaxPbPb.value : (isPP ? cfgSyst.cfgSystOccMaxPP.value : cfgSyst.cfgSystOccMaxOO.value);
-    pupNSigma = (cfgSys == kPbPb) ? cfgPileup.cfgPupnSigPbPb.value : (isPP ? cfgPileup.cfgPupnSigPP.value : cfgPileup.cfgPupnSigOO.value);
-    vzMaxActive = TESTBIT(maskAll, kSystVz12) ? std::max(cfgEvSel.cfgVtxZCut.value, KSystVtxZCutLoose) : cfgEvSel.cfgVtxZCut.value;
-    if (cfgEvSel.cfgCentralityChoice == KSystCentralityChoice && TESTBIT(maskAll, kSystCent)) {
+    occupancyMax = (cfgSys == PbPb) ? cfgSyst.cfgSystOccMaxPbPb.value : (isPP ? cfgSyst.cfgSystOccMaxPP.value : cfgSyst.cfgSystOccMaxOO.value);
+    pupNSigma = (cfgSys == PbPb) ? cfgPileup.cfgPupnSigPbPb.value : (isPP ? cfgPileup.cfgPupnSigPP.value : cfgPileup.cfgPupnSigOO.value);
+    vzMaxActive = TESTBIT(maskAll, SystVz12) ? std::max(cfgEvSel.cfgVtxZCut.value, SystVtxZCutLoose) : cfgEvSel.cfgVtxZCut.value;
+    if (cfgEvSel.cfgCentralityChoice == SystCentralityChoice && TESTBIT(maskAll, SystCent)) {
       LOGF(warning, "systCent uses the same centrality estimator as Base (%d).", cfgEvSel.cfgCentralityChoice.value);
     }
 
     // bootstrap: Base data fluctuation pass only
-    if (cfgBootstrapAxis < 0 || cfgBootstrapAxis > kNXAxes || cfgBootstrapFirst < 0) {
+    if (cfgBootstrapAxis < 0 || cfgBootstrapAxis > NXAxes || cfgBootstrapFirst < 0) {
       LOGF(fatal, "cfgBootstrapAxis = %d (0 none, 1 N_ch, 2 centrality), cfgBootstrapFirst = %d (>= 0)", cfgBootstrapAxis.value, cfgBootstrapFirst.value);
     }
-    bootstrap.on = cfgRunDataFluc && (cfgNBootstrap > 0) && (cfgBootstrapAxis > 0) && TESTBIT(maskAll, kSystBase); // replicas of Base only
-    bootstrap.axis = cfgBootstrapAxis > 0 ? cfgBootstrapAxis - 1 : kXNch;
+    bootstrap.on = cfgRunDataFluc && (cfgNBootstrap > 0) && (cfgBootstrapAxis > 0) && TESTBIT(maskAll, SystBase); // replicas of Base only
+    bootstrap.axis = cfgBootstrapAxis > 0 ? cfgBootstrapAxis - 1 : XNch;
     if (cfgReplicasOnly && !bootstrap.on) {
       LOGF(fatal, "cfgReplicasOnly needs the DataFluc pass with replicas (cfgNBootstrap > 0, cfgBootstrapAxis > 0)");
     }
     bootstrap.n = bootstrap.on ? cfgNBootstrap.value : 0;
-    if (bootstrap.on && cfgNBootstrap > KMaxBoot) {
-      LOGF(fatal, "cfgNBootstrap=%d exceeds the maximum of %d replicas", cfgNBootstrap.value, KMaxBoot);
+    if (bootstrap.on && cfgNBootstrap > MaxBoot) {
+      LOGF(fatal, "cfgNBootstrap=%d exceeds the maximum of %d replicas", cfgNBootstrap.value, MaxBoot);
     }
     {
       // objects per replica, as booked in declareFluc (C2Sub, CNN, C3Sub, C_TA, c1 ... c_KNHarmBoot, d_1 ... d_7; Obs
-      // and forward in range 0 only), all pT ranges in one registry: 23 + 2 x 18 = 59, so 8 per registry and 24 in all
-      const int nTA = cfgAziTA ? 1 + KNHarmBoot + KNDnBoot : 0;
+      // and forward in range 0 only), all pT ranges in one registry: 23 + 18 = 41, so 12 per registry and 36 in all
+      const int nTA = cfgAziTA ? 1 + NHarmBoot + NDnBoot : 0;
       const int nFwdObj = cfgFwdOpt.cfgFwd ? 4 : 0;
       const int perReplica = 4 + nTA + nFwdObj + (ptRange.n - 1) * (3 + nTA);
-      bootstrap.perReg = KMaxRegistryObjects / perReplica;
-      const int nFit = std::min(KMaxBoot, KNBootRegistries * bootstrap.perReg);
+      bootstrap.perReg = MaxRegistryObjects / perReplica;
+      const int nFit = std::min(MaxBoot, NBootRegistries * bootstrap.perReg);
       if (bootstrap.on && bootstrap.n > nFit) {
-        LOGF(fatal, "%d bootstrap replicas (%d profiles each) exceed the %d registries of %d objects: at most %d fit", bootstrap.n, perReplica, KNBootRegistries, KMaxRegistryObjects, nFit);
+        LOGF(fatal, "%d bootstrap replicas (%d profiles each) exceed the %d registries of %d objects: at most %d fit", bootstrap.n, perReplica, NBootRegistries, MaxRegistryObjects, nFit);
       }
     }
     if (cfgRunMCFluc || cfgRunDataFluc) {
       // fluctuation objects of one variation in histosSystA-E, as booked in declareFlucAll (centrality axis; DATA: the
-      // forward objects on the coarse N_ch axis) and declareCounts (+ the (centrality, N_ch) map): 66 (DATA with
-      // cfgSystHarm) and 63 (MC without), so that KNSystPerRegistry = 6 fit; MC with cfgSystHarm (180 each) must be
-      // split with cfgSystMask
-      const int nLev = cfgRunMCFluc ? kNLevels : 1;
-      const int perRange = 3 + (cfgAziTA ? 2 + (cfgSyst.cfgSystHarm ? 2 * KNHarm - 1 : 0) : 0);
+      // forward objects on the coarse N_ch axis) and declareCounts (+ the (centrality, N_ch) map), with the two pT ranges:
+      // 48 (DATA with cfgSystHarm) and 48 (MC without), so that NSystPerRegistry = 6 fit; MC with cfgSystHarm (126
+      // each) must be split with cfgSystMask
+      const int nLev = cfgRunMCFluc ? NLevels : 1;
+      const int perRange = 3 + (cfgAziTA ? 2 + (cfgSyst.cfgSystHarm ? 2 * NHarm - 1 : 0) : 0);
       const int fwdNch = (!cfgRunMCFluc && cfgFwdOpt.cfgFwd) ? 4 : 0;
       const int perVar = nLev * (1 + (cfgFwdOpt.cfgFwd ? 4 : 0) + ptRange.n * perRange) + fwdNch + 3;
-      std::array<int, kNSyst> nInReg{};
-      for (int v = 1; v < kNSyst; ++v) {
+      std::array<int, NSyst> nInReg{};
+      for (int v = 1; v < NSyst; ++v) {
         if (TESTBIT(maskAll, v)) {
-          ++nInReg[(v - 1) / KNSystPerRegistry];
+          ++nInReg[(v - 1) / NSystPerRegistry];
         }
       }
       const int nVarMax = *std::max_element(nInReg.begin(), nInReg.end());
-      if (nVarMax * perVar > KMaxRegistryObjects) {
+      if (nVarMax * perVar > MaxRegistryObjects) {
         LOGF(fatal, "%d variations of %d objects each exceed the %d objects of a variation registry: split the variations over several jobs with cfgSystMask",
-             nVarMax, perVar, KMaxRegistryObjects);
+             nVarMax, perVar, MaxRegistryObjects);
       }
     }
     // fixed seed: offset by the first replica index, so that replica wagons with different cfgBootstrapFirst draw
@@ -2888,13 +2898,13 @@ struct RadialFlowDecorr {
 
     std::string sysDir;
     switch (cfgSys) {
-      case kPbPb:
+      case PbPb:
         sysDir = "PbPbTest";
         break;
-      case kNeNe:
+      case NeNe:
         sysDir = "NeNeTest";
         break;
-      case kOO:
+      case OO:
         sysDir = "OOTest";
         break;
       case kpp:
@@ -2924,8 +2934,8 @@ struct RadialFlowDecorr {
 
     // efficiency/fake maps
     if (cfgEff && (cfgRunGetMCFlat || cfgRunMCMean || cfgRunMCFluc || isDataRun)) {
-      std::array<int8_t, kNSyst> loaded{};
-      for (int v = 0; v < kNSyst; ++v) {
+      std::array<int8_t, NSyst> loaded{};
+      for (int v = 0; v < NSyst; ++v) {
         if (!TESTBIT(used, v)) {
           continue;
         }
@@ -2949,8 +2959,8 @@ struct RadialFlowDecorr {
       const bool mc = cfgRunMCMean || cfgRunMCFluc;
       const std::string& path = mc ? pathMCFlat : pathDataFlat;
       const std::string dir = mc ? "MCReco/" : "";
-      std::array<int8_t, kNSyst> loaded{};
-      for (int v = 0; v < kNSyst; ++v) {
+      std::array<int8_t, NSyst> loaded{};
+      for (int v = 0; v < NSyst; ++v) {
         const int s = flatSource(v);
         if (!TESTBIT(maskAll, v) || s < 0) {
           continue;
@@ -2995,19 +3005,19 @@ struct RadialFlowDecorr {
           band.meanRms.assign(nBins + 2, {0.f, -1.f});
           for (int i = 1; i <= nBins; ++i) {
             // a sparse bin (high-N_PV tail, peripheral edge) gets no band: its RMS is not measured
-            if (prof->GetBinEntries(i) >= KMinBandEntries) {
+            if (prof->GetBinEntries(i) >= MinBandEntries) {
               band.meanRms[i] = {static_cast<float>(prof->GetBinContent(i)), static_cast<float>(prof->GetBinError(i))};
             }
           }
           band.applied = true;
           LOGF(info, "n-sigma pile-up band (%.1f sigma, Pileup %.1f, Pileup6 %.1f) from %s in %s", pupNSigma,
-               pupNSigma - KSystPupnSigStep, pupNSigma + KSystPupnSigStep, name, bandPath.c_str());
+               pupNSigma - SystPupnSigStep, pupNSigma + SystPupnSigStep, name, bandPath.c_str());
         };
         if (wantCent) {
-          makeBand("Hist2D_globalTracks_cent", pileupBands[kBandCent]);
+          makeBand("Hist2D_globalTracks_cent", pileupBands[BandCent]);
         }
         if (wantPV) {
-          makeBand("Hist2D_globalTracks_PVTracks", pileupBands[kBandPV]);
+          makeBand("Hist2D_globalTracks_PVTracks", pileupBands[BandPV]);
         }
         bandList->SetOwner(true);
       }
@@ -3021,7 +3031,7 @@ struct RadialFlowDecorr {
     // ---- mean profiles for the fluctuation passes (one per variation) ----
     if (cfgRunMCFluc || cfgRunDataFluc) {
       const std::string& path = cfgRunMCFluc ? pathMCMean : pathDataMean;
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(maskAll, v)) {
           LOGF(info, "Loading mean profiles of %s from %s", systName[v].c_str(), (path + systSuffix(v)).c_str());
           loadMeans(v, path + systSuffix(v), cfgRunMCFluc, now);
@@ -3058,7 +3068,7 @@ struct RadialFlowDecorr {
     }
 
     std::string list;
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (TESTBIT(used & maskAll, v) || (cfgRunGetEff && TESTBIT(maskEff, v)) || ((cfgRunGetMCFlat || cfgRunGetDataFlat) && TESTBIT(maskFlat, v))) {
         list += " " + systName[v];
       }
@@ -3079,22 +3089,22 @@ struct RadialFlowDecorr {
     if (!h || !(cent >= 0.f)) {
       return;
     }
-    const std::array<double, KNFlatAxes + 1> x = {std::min(cent, KFlatCentMax), vz, sign, pt, eta, phi, static_cast<double>(cfgEff ? kFlatWtd : kFlatRaw)};
+    const std::array<double, NFlatAxes + 1> x = {std::min(cent, FlatCentMax), vz, sign, pt, eta, phi, static_cast<double>(cfgEff ? FlatWtd : FlatRaw)};
     h->Fill(x.data(), cfgEff ? w : 1.);
   }
   // Mean and fluctuation passes: a Base track into the (sign, pT, eta, phi) QA map, raw, with the efficiency weight
   // wEff and with all weights w.
   void fillFlatQA(float sign, float pt, float eta, float phi, float w, float wEff)
   {
-    const auto& h = hists.flat[kSystBase].qa;
+    const auto& h = hists.flat[SystBase].qa;
     if (!h) {
       return;
     }
-    std::array<double, 5> x = {sign, pt, eta, phi, static_cast<double>(kFlatRaw)};
+    std::array<double, 5> x = {sign, pt, eta, phi, static_cast<double>(FlatRaw)};
     h->Fill(x.data(), 1.);
-    x[4] = kFlatWtd;
+    x[4] = FlatWtd;
     h->Fill(x.data(), w);
-    x[4] = kFlatEffWtd;
+    x[4] = FlatEffWtd;
     h->Fill(x.data(), wEff);
   }
 
@@ -3135,15 +3145,15 @@ struct RadialFlowDecorr {
       const float nCh = nGlobal;
       const float multPV = coll.multNTracksPV();
       const float vz = coll.posZ();
-      const float cent = ev.cent[kSystBase];
+      const float cent = ev.cent[SystBase];
 
-      if (TESTBIT(ev.mask, kSystBase)) {
+      if (TESTBIT(ev.mask, SystBase)) {
         histos.fill(HIST("hVtxZ_after_sel"), vz);
-        histos.fill(HIST("hCentrality"), ev.cent[kSystBase]);
+        histos.fill(HIST("hCentrality"), ev.cent[SystBase]);
         histos.fill(HIST("Hist2D_globalTracks_PVTracks"), multPV, nCh);
-        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[kSystBase], multPV);
+        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[SystBase], multPV);
       }
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v) && hists.nchCent[v]) {
           hists.nchCent[v]->Fill(ev.cent[v], nCh);
         }
@@ -3151,7 +3161,7 @@ struct RadialFlowDecorr {
 
       // one entry in the efficiency map of category cat of every variation in mask
       auto fillEffMaps = [&](uint32_t mask, float pt, float eta, int cat) {
-        for (int v = 0; v < kNSyst; ++v) {
+        for (int v = 0; v < NSyst; ++v) {
           if (TESTBIT(mask, v)) {
             hists.eff[v].maps[cat]->Fill(cent, pt, eta);
           }
@@ -3163,7 +3173,7 @@ struct RadialFlowDecorr {
         if (!isParticleSelected(particle) || !particle.isPhysicalPrimary()) {
           continue;
         }
-        fillEffMaps(ev.mask, particle.pt(), particle.eta(), kEffAllPrim);
+        fillEffMaps(ev.mask, particle.pt(), particle.eta(), EffAllPrim);
       }
 
       // --- reco ---
@@ -3173,7 +3183,7 @@ struct RadialFlowDecorr {
           continue;
         }
         float pt = track.pt(), eta = track.eta();
-        const bool isBase = TESTBIT(trackMask, kSystBase);
+        const bool isBase = TESTBIT(trackMask, SystBase);
         const int origin = trackOrigin(track, coll);
         if (isBase) {
           histos.fill(HIST("hPt"), pt);
@@ -3181,19 +3191,19 @@ struct RadialFlowDecorr {
           histos.fill(HIST("hPhi"), track.phi());
           hists.mcTrackOrigin->Fill(nCh, pt, origin);
         }
-        fillEffMaps(trackMask, pt, eta, kEffAllReco);
-        if (origin == kOriginPrimary) {
+        fillEffMaps(trackMask, pt, eta, EffAllReco);
+        if (origin == OriginPrimary) {
           const auto& mcP = track.mcParticle();
           if (isBase) {
             histos.fill(HIST("etaTruthReco"), mcP.eta(), eta);
           }
-          fillEffMaps(trackMask, mcP.pt(), mcP.eta(), kEffRecoMatchedPrim);
-        } else if (origin == kOriginSecondary) {
-          fillEffMaps(trackMask, pt, eta, kEffRecoSec);
-        } else if (origin == kOriginOtherColl) {
-          fillEffMaps(trackMask, pt, eta, kEffRecoOtherColl);
+          fillEffMaps(trackMask, mcP.pt(), mcP.eta(), EffRecoMatchedPrim);
+        } else if (origin == OriginSecondary) {
+          fillEffMaps(trackMask, pt, eta, EffRecoSec);
+        } else if (origin == OriginOtherColl) {
+          fillEffMaps(trackMask, pt, eta, EffRecoOtherColl);
         } else {
-          fillEffMaps(trackMask, pt, eta, kEffRecoFake);
+          fillEffMaps(trackMask, pt, eta, EffRecoFake);
         }
       }
       flushTrackCounts();
@@ -3222,31 +3232,31 @@ struct RadialFlowDecorr {
       const float multPV = coll.multNTracksPV();
       const float vz = coll.posZ();
 
-      if (TESTBIT(ev.mask, kSystBase)) {
+      if (TESTBIT(ev.mask, SystBase)) {
         histos.fill(HIST("hVtxZ_after_sel"), vz);
-        histos.fill(HIST("hCentrality"), ev.cent[kSystBase]);
+        histos.fill(HIST("hCentrality"), ev.cent[SystBase]);
         histos.fill(HIST("Hist2D_globalTracks_PVTracks"), multPV, nCh);
-        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[kSystBase], multPV);
+        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[SystBase], multPV);
       }
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v) && hists.nchCent[v]) {
           hists.nchCent[v]->Fill(ev.cent[v], nCh);
         }
       }
 
-      std::array<float, kNSyst> w{};
+      std::array<float, NSyst> w{};
       for (const auto& track : tracks) {
         const uint32_t trackMask = isTrackSelected(track, ev.mask);
         if (trackMask == 0) {
           continue;
         }
         float pt = track.pt();
-        if (pt <= KPtMin || pt > KPtMax) { // map range
+        if (pt <= PtMin || pt > PtMax) { // map range
           continue;
         }
         float eta = track.eta(), phi = track.phi();
         float sign = track.sign();
-        if (TESTBIT(trackMask, kSystBase)) {
+        if (TESTBIT(trackMask, SystBase)) {
           histos.fill(HIST("hPt"), pt);
           histos.fill(HIST("hEta"), eta);
           histos.fill(HIST("hPhi"), phi);
@@ -3255,7 +3265,7 @@ struct RadialFlowDecorr {
         // efficiency weights only: the flattening map is what this pass measures
         float eff = 1.f, fake = 0.f, flatWeight = 1.f;
         const uint32_t weightMask = getTrackWeights(trackMask, ev.cent, vz, sign, pt, eta, phi, false, w, eff, fake, flatWeight);
-        for (int v = 0; v < kNSyst; ++v) {
+        for (int v = 0; v < NSyst; ++v) {
           if (TESTBIT(weightMask, v)) {
             fillFlatMap(hists.flat[v].maps, ev.cent[v], vz, sign, pt, eta, phi, w[v]);
           }
@@ -3289,27 +3299,27 @@ struct RadialFlowDecorr {
       const float multPV = coll.multNTracksPV();
       const float vz = coll.posZ();
 
-      if (TESTBIT(ev.mask, kSystBase)) {
+      if (TESTBIT(ev.mask, SystBase)) {
         histos.fill(HIST("hVtxZ_after_sel"), vz);
-        histos.fill(HIST("hCentrality"), ev.cent[kSystBase]);
+        histos.fill(HIST("hCentrality"), ev.cent[SystBase]);
         histos.fill(HIST("Hist2D_globalTracks_PVTracks"), multPV, nCh);
-        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[kSystBase], multPV);
+        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[SystBase], multPV);
       }
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v) && hists.nchCent[v]) {
           hists.nchCent[v]->Fill(ev.cent[v], nCh);
         }
       }
 
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v)) {
           resetSums(v);
         }
       }
 
       // --- truth: independent of the track cuts, copied to every selected variation ---
-      PtSums& sumsTru = sums[kSystBase][kGen];
-      if (!TESTBIT(ev.mask, kSystBase)) {
+      PtSums& sumsTru = sums[SystBase][Gen];
+      if (!TESTBIT(ev.mask, SystBase)) {
         for (int ipt = 0; ipt < ptRange.n; ++ipt) {
           sumsTru[ipt].reset();
         }
@@ -3331,16 +3341,16 @@ struct RadialFlowDecorr {
           addTrack(sumsTru, ptMask, ieta, pt, 1., csTru);
         }
       }
-      for (int v = 1; v < kNSyst; ++v) {
+      for (int v = 1; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v)) {
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-            sums[v][kGen][ipt] = sumsTru[ipt];
+            sums[v][Gen][ipt] = sumsTru[ipt];
           }
         }
       }
 
       // --- reco ---
-      std::array<float, kNSyst> w{};
+      std::array<float, NSyst> w{};
       for (const auto& track : tracks) {
         const uint32_t trackMask = isTrackSelected(track, ev.mask);
         if (trackMask == 0) {
@@ -3354,7 +3364,7 @@ struct RadialFlowDecorr {
         const bool inPt0 = TESTBIT(ptMask, 0); // QA of range 0 only
         float eta = track.eta(), phi = track.phi();
         float sign = track.sign();
-        if (TESTBIT(trackMask, kSystBase) && inPt0) {
+        if (TESTBIT(trackMask, SystBase) && inPt0) {
           histos.fill(HIST("hPt"), pt);
           histos.fill(HIST("hEta"), eta);
           histos.fill(HIST("hPhi"), phi);
@@ -3366,9 +3376,9 @@ struct RadialFlowDecorr {
           if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
             continue;
           }
-          for (int v = 0; v < kNSyst; ++v) {
+          for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(trackMask, v)) {
-              addTrack(sums[v][kReco], ptMask, ieta, pt, 1., cs);
+              addTrack(sums[v][Reco], ptMask, ieta, pt, 1., cs);
             }
           }
         }
@@ -3378,11 +3388,11 @@ struct RadialFlowDecorr {
         if (weightMask == 0) {
           continue;
         }
-        if (TESTBIT(weightMask, kSystBase) && inPt0) {
+        if (TESTBIT(weightMask, SystBase) && inPt0) {
           histos.fill(HIST("Prof_Weights_pT_type"), pt, 0, eff);
           histos.fill(HIST("Prof_Weights_pT_type"), pt, 1, fake);
-          histos.fill(HIST("Prof_Weights_pT_type"), pt, 2, w[kSystBase]);
-          fillFlatQA(sign, pt, eta, phi, w[kSystBase], (1.f - fake) / eff);
+          histos.fill(HIST("Prof_Weights_pT_type"), pt, 2, w[SystBase]);
+          fillFlatQA(sign, pt, eta, phi, w[SystBase], (1.f - fake) / eff);
         }
 
         // reco, efficiency-corrected
@@ -3390,9 +3400,9 @@ struct RadialFlowDecorr {
           if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
             continue;
           }
-          for (int v = 0; v < kNSyst; ++v) {
+          for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(weightMask, v)) {
-              addTrack(sums[v][kRecoEffCorr], ptMask, ieta, pt, w[v], cs);
+              addTrack(sums[v][RecoEffCorr], ptMask, ieta, pt, w[v], cs);
             }
           }
         }
@@ -3408,14 +3418,14 @@ struct RadialFlowDecorr {
       }
 
       // --- <[pT]> and <N> per eta bin, <a> per forward bin ---
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (!TESTBIT(ev.mask, v)) {
           continue;
         }
         // x of every level: the reco N_ch and the reco centrality of the variation (also at generator level)
         // x on each axis; no centrality-axis fill without a valid centrality (not finite or < 0)
-        const std::array<float, kNXAxes> xv = {nCh, ev.cent[v]};
-        for (int l = 0; l < kNLevels; ++l) {
+        const std::array<float, NXAxes> xv = {nCh, ev.cent[v]};
+        for (int l = 0; l < NLevels; ++l) {
           const auto& h = hists.mean[v][l];
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
             const auto& s = sums[v][l][ipt];
@@ -3423,20 +3433,20 @@ struct RadialFlowDecorr {
               const int y = etaIdx(ipt, ieta);
               const double n = s.wk[ieta][1];
               fillQMean(h.qMean, s, ieta, y, nCh);
-              const double mpt = n > KFloatEpsilon ? s.pmwk[ieta][1][1] / n : std::numeric_limits<double>::quiet_NaN();
-              for (int ax = 0; ax < kNXAxes; ++ax) {
+              const double mpt = n > FloatEpsilon ? s.pmwk[ieta][1][1] / n : std::numeric_limits<double>::quiet_NaN();
+              for (int ax = 0; ax < NXAxes; ++ax) {
                 if (!h.mean[ax] || !(xv[ax] >= 0.f)) {
                   continue;
                 }
-                h.mean[ax]->Fill(xv[ax], y, kMeanN, n);
+                h.mean[ax]->Fill(xv[ax], y, MeanN, n);
                 if (std::isfinite(mpt)) {
-                  h.mean[ax]->Fill(xv[ax], y, kMeanPt, mpt);
+                  h.mean[ax]->Fill(xv[ax], y, MeanPt, mpt);
                 }
               }
             }
           }
-          const FwdSignal& fwd = (l == kGen) ? fwdTru : fwdReco;
-          for (int ax = 0; ax < kNXAxes && cfgFwdOpt.cfgFwd; ++ax) {
+          const FwdSignal& fwd = (l == Gen) ? fwdTru : fwdReco;
+          for (int ax = 0; ax < NXAxes && cfgFwdOpt.cfgFwd; ++ax) {
             if (!h.fwdMean[ax] || !(xv[ax] >= 0.f)) {
               continue;
             }
@@ -3475,27 +3485,27 @@ struct RadialFlowDecorr {
       const float multPV = coll.multNTracksPV();
       const float vz = coll.posZ();
 
-      if (TESTBIT(ev.mask, kSystBase)) {
+      if (TESTBIT(ev.mask, SystBase)) {
         histos.fill(HIST("hVtxZ_after_sel"), vz);
-        histos.fill(HIST("hCentrality"), ev.cent[kSystBase]);
+        histos.fill(HIST("hCentrality"), ev.cent[SystBase]);
         histos.fill(HIST("Hist2D_globalTracks_PVTracks"), multPV, nCh);
-        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[kSystBase], multPV);
+        histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[SystBase], multPV);
       }
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v) && hists.nchCent[v]) {
           hists.nchCent[v]->Fill(ev.cent[v], nCh);
         }
       }
 
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v)) {
           resetSums(v);
         }
       }
 
       // --- truth sums: independent of the track cuts, copied to every selected variation ---
-      PtSums& sumsTru = sums[kSystBase][kGen];
-      if (!TESTBIT(ev.mask, kSystBase)) {
+      PtSums& sumsTru = sums[SystBase][Gen];
+      if (!TESTBIT(ev.mask, SystBase)) {
         for (int ipt = 0; ipt < ptRange.n; ++ipt) {
           sumsTru[ipt].reset();
         }
@@ -3517,16 +3527,16 @@ struct RadialFlowDecorr {
           addTrack(sumsTru, ptMask, ieta, pt, 1., csTru);
         }
       }
-      for (int v = 1; v < kNSyst; ++v) {
+      for (int v = 1; v < NSyst; ++v) {
         if (TESTBIT(ev.mask, v)) {
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-            sums[v][kGen][ipt] = sumsTru[ipt];
+            sums[v][Gen][ipt] = sumsTru[ipt];
           }
         }
       }
 
       // --- reco sums ---
-      std::array<float, kNSyst> w{};
+      std::array<float, NSyst> w{};
       for (const auto& track : tracks) {
         const uint32_t trackMask = isTrackSelected(track, ev.mask);
         if (trackMask == 0) {
@@ -3540,7 +3550,7 @@ struct RadialFlowDecorr {
         const bool inPt0 = TESTBIT(ptMask, 0); // QA of range 0 only
         float eta = track.eta(), phi = track.phi();
         float sign = track.sign();
-        if (TESTBIT(trackMask, kSystBase) && inPt0) {
+        if (TESTBIT(trackMask, SystBase) && inPt0) {
           histos.fill(HIST("hPt"), pt);
           histos.fill(HIST("hEta"), eta);
           histos.fill(HIST("hPhi"), phi);
@@ -3552,9 +3562,9 @@ struct RadialFlowDecorr {
           if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
             continue;
           }
-          for (int v = 0; v < kNSyst; ++v) {
+          for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(trackMask, v)) {
-              addTrack(sums[v][kReco], ptMask, ieta, pt, 1., cs);
+              addTrack(sums[v][Reco], ptMask, ieta, pt, 1., cs);
             }
           }
         }
@@ -3564,8 +3574,8 @@ struct RadialFlowDecorr {
         if (weightMask == 0) {
           continue;
         }
-        if (TESTBIT(weightMask, kSystBase) && inPt0) {
-          fillFlatQA(sign, pt, eta, phi, w[kSystBase], (1.f - fake) / eff);
+        if (TESTBIT(weightMask, SystBase) && inPt0) {
+          fillFlatQA(sign, pt, eta, phi, w[SystBase], (1.f - fake) / eff);
         }
 
         // reco, efficiency-corrected
@@ -3573,9 +3583,9 @@ struct RadialFlowDecorr {
           if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
             continue;
           }
-          for (int v = 0; v < kNSyst; ++v) {
+          for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(weightMask, v)) {
-              addTrack(sums[v][kRecoEffCorr], ptMask, ieta, pt, w[v], cs);
+              addTrack(sums[v][RecoEffCorr], ptMask, ieta, pt, w[v], cs);
             }
           }
         }
@@ -3592,17 +3602,17 @@ struct RadialFlowDecorr {
 
       // --- c2, c3, subevent correlators and forward covariances of every variation and level ---
       EventObs evObs;
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (!TESTBIT(ev.mask, v)) {
           continue;
         }
         // x of every level: the reco N_ch and the reco centrality of the variation (also at generator level)
         // x on each axis; no centrality-axis fill without a valid centrality (not finite or < 0)
-        const std::array<float, kNXAxes> xv = {nCh, ev.cent[v]};
-        for (int l = 0; l < kNLevels; ++l) {
-          const FwdSignal* fwd = cfgFwdOpt.cfgFwd ? (l == kGen ? &fwdTru : &fwdReco) : nullptr;
+        const std::array<float, NXAxes> xv = {nCh, ev.cent[v]};
+        for (int l = 0; l < NLevels; ++l) {
+          const FwdSignal* fwd = cfgFwdOpt.cfgFwd ? (l == Gen ? &fwdTru : &fwdReco) : nullptr;
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-            for (int ax = 0; ax < kNXAxes; ++ax) {
+            for (int ax = 0; ax < NXAxes; ++ax) {
               const auto& h = hists.fluc[ax][v][l][ipt];
               if (!h.c2Sub2D || !(xv[ax] >= 0.f)) {
                 continue; // axis not booked, or no valid centrality
@@ -3632,31 +3642,31 @@ struct RadialFlowDecorr {
     const float multPV = coll.multNTracksPV();
     const float vz = coll.posZ();
 
-    if (TESTBIT(ev.mask, kSystBase)) {
+    if (TESTBIT(ev.mask, SystBase)) {
       histos.fill(HIST("hVtxZ_after_sel"), vz);
-      histos.fill(HIST("hCentrality"), ev.cent[kSystBase]);
+      histos.fill(HIST("hCentrality"), ev.cent[SystBase]);
       histos.fill(HIST("Hist2D_globalTracks_PVTracks"), multPV, nCh);
-      histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[kSystBase], multPV);
+      histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[SystBase], multPV);
     }
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (TESTBIT(ev.mask, v) && hists.nchCent[v]) {
         hists.nchCent[v]->Fill(ev.cent[v], nCh);
       }
     }
 
-    std::array<float, kNSyst> w{};
+    std::array<float, NSyst> w{};
     for (const auto& track : tracks) {
       const uint32_t trackMask = isTrackSelected(track, ev.mask);
       if (trackMask == 0) {
         continue;
       }
       float pt = track.pt();
-      if (pt <= KPtMin || pt > KPtMax) { // map range
+      if (pt <= PtMin || pt > PtMax) { // map range
         continue;
       }
       float eta = track.eta(), phi = track.phi();
       float sign = track.sign();
-      if (TESTBIT(trackMask, kSystBase)) {
+      if (TESTBIT(trackMask, SystBase)) {
         histos.fill(HIST("hPt"), pt);
         histos.fill(HIST("hEta"), eta);
         histos.fill(HIST("hPhi"), phi);
@@ -3665,7 +3675,7 @@ struct RadialFlowDecorr {
       // efficiency weights only: the flattening map is what this pass measures
       float eff = 1.f, fake = 0.f, flatWeight = 1.f;
       const uint32_t weightMask = getTrackWeights(trackMask, ev.cent, vz, sign, pt, eta, phi, false, w, eff, fake, flatWeight);
-      for (int v = 0; v < kNSyst; ++v) {
+      for (int v = 0; v < NSyst; ++v) {
         if (TESTBIT(weightMask, v)) {
           fillFlatMap(hists.flat[v].maps, ev.cent[v], vz, sign, pt, eta, phi, w[v]);
         }
@@ -3689,24 +3699,24 @@ struct RadialFlowDecorr {
     const float multPV = coll.multNTracksPV();
     const float vz = coll.posZ();
 
-    if (TESTBIT(ev.mask, kSystBase)) {
+    if (TESTBIT(ev.mask, SystBase)) {
       histos.fill(HIST("hVtxZ_after_sel"), vz);
-      histos.fill(HIST("hCentrality"), ev.cent[kSystBase]);
+      histos.fill(HIST("hCentrality"), ev.cent[SystBase]);
       histos.fill(HIST("Hist2D_globalTracks_PVTracks"), multPV, nCh);
-      histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[kSystBase], multPV);
+      histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[SystBase], multPV);
     }
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (TESTBIT(ev.mask, v) && hists.nchCent[v]) {
         hists.nchCent[v]->Fill(ev.cent[v], nCh);
       }
     }
 
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (TESTBIT(ev.mask, v)) {
         resetSums(v);
       }
     }
-    std::array<float, kNSyst> w{};
+    std::array<float, NSyst> w{};
     for (const auto& track : tracks) {
       const uint32_t trackMask = isTrackSelected(track, ev.mask);
       if (trackMask == 0) {
@@ -3714,7 +3724,7 @@ struct RadialFlowDecorr {
       }
       float p = track.p();
       float pt = track.pt();
-      if (p < KFloatEpsilon) {
+      if (p < FloatEpsilon) {
         continue;
       }
       const uint32_t ptMask = ptRangeMask(pt);
@@ -3724,7 +3734,7 @@ struct RadialFlowDecorr {
       const bool inPt0 = TESTBIT(ptMask, 0); // QA of range 0 only
       float eta = track.eta(), phi = track.phi();
       float sign = track.sign();
-      if (TESTBIT(trackMask, kSystBase) && inPt0) {
+      if (TESTBIT(trackMask, SystBase) && inPt0) {
         histos.fill(HIST("hPt"), pt);
         histos.fill(HIST("hEta"), eta);
         histos.fill(HIST("hPhi"), phi);
@@ -3735,11 +3745,11 @@ struct RadialFlowDecorr {
       if (weightMask == 0) {
         continue;
       }
-      if (TESTBIT(weightMask, kSystBase) && inPt0) {
+      if (TESTBIT(weightMask, SystBase) && inPt0) {
         histos.fill(HIST("Prof_Weights_pt_eta_type"), pt, eta, 0, eff);
         histos.fill(HIST("Prof_Weights_pt_eta_type"), pt, eta, 1, fake);
         histos.fill(HIST("Prof_Weights_pt_eta_type"), pt, eta, 2, flatWeight);
-        fillFlatQA(sign, pt, eta, phi, w[kSystBase], (1.f - fake) / eff);
+        fillFlatQA(sign, pt, eta, phi, w[SystBase], (1.f - fake) / eff);
       }
 
       const auto cs = harmTerms(phi);
@@ -3747,7 +3757,7 @@ struct RadialFlowDecorr {
         if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
           continue;
         }
-        for (int v = 0; v < kNSyst; ++v) {
+        for (int v = 0; v < NSyst; ++v) {
           if (TESTBIT(weightMask, v)) {
             addTrack(sums[v][0], ptMask, ieta, pt, w[v], cs);
           }
@@ -3764,32 +3774,32 @@ struct RadialFlowDecorr {
     }
 
     // --- <[pT]> and <N> per eta bin, <a> per forward bin ---
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(ev.mask, v)) {
         continue;
       }
       const auto& h = hists.mean[v][0];
       // x on each axis; no centrality-axis fill without a valid centrality (not finite or < 0)
-      const std::array<float, kNXAxes> xv = {nCh, ev.cent[v]};
+      const std::array<float, NXAxes> xv = {nCh, ev.cent[v]};
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
         const auto& s = sums[v][0][ipt];
         for (int ieta = 0; ieta < nEta; ++ieta) {
           const int y = etaIdx(ipt, ieta);
           const double n = s.wk[ieta][1];
           fillQMean(h.qMean, s, ieta, y, nCh);
-          const double mpt = n > KFloatEpsilon ? s.pmwk[ieta][1][1] / n : std::numeric_limits<double>::quiet_NaN();
-          for (int ax = 0; ax < kNXAxes; ++ax) {
+          const double mpt = n > FloatEpsilon ? s.pmwk[ieta][1][1] / n : std::numeric_limits<double>::quiet_NaN();
+          for (int ax = 0; ax < NXAxes; ++ax) {
             if (!h.mean[ax] || !(xv[ax] >= 0.f)) {
               continue;
             }
-            h.mean[ax]->Fill(xv[ax], y, kMeanN, n);
+            h.mean[ax]->Fill(xv[ax], y, MeanN, n);
             if (std::isfinite(mpt)) {
-              h.mean[ax]->Fill(xv[ax], y, kMeanPt, mpt);
+              h.mean[ax]->Fill(xv[ax], y, MeanPt, mpt);
             }
           }
         }
       }
-      for (int ax = 0; ax < kNXAxes && cfgFwdOpt.cfgFwd; ++ax) {
+      for (int ax = 0; ax < NXAxes && cfgFwdOpt.cfgFwd; ++ax) {
         if (!h.fwdMean[ax] || !(xv[ax] >= 0.f)) {
           continue;
         }
@@ -3817,24 +3827,24 @@ struct RadialFlowDecorr {
     const float multPV = coll.multNTracksPV();
     const float vz = coll.posZ();
 
-    if (TESTBIT(ev.mask, kSystBase)) {
+    if (TESTBIT(ev.mask, SystBase)) {
       histos.fill(HIST("hVtxZ_after_sel"), vz);
-      histos.fill(HIST("hCentrality"), ev.cent[kSystBase]);
+      histos.fill(HIST("hCentrality"), ev.cent[SystBase]);
       histos.fill(HIST("Hist2D_globalTracks_PVTracks"), multPV, nCh);
-      histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[kSystBase], multPV);
+      histos.fill(HIST("Hist2D_PVTracks_cent"), ev.cent[SystBase], multPV);
     }
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (TESTBIT(ev.mask, v) && hists.nchCent[v]) {
         hists.nchCent[v]->Fill(ev.cent[v], nCh);
       }
     }
 
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (TESTBIT(ev.mask, v)) {
         resetSums(v);
       }
     }
-    std::array<float, kNSyst> w{};
+    std::array<float, NSyst> w{};
     for (const auto& track : tracks) {
       const uint32_t trackMask = isTrackSelected(track, ev.mask);
       if (trackMask == 0) {
@@ -3842,7 +3852,7 @@ struct RadialFlowDecorr {
       }
       float p = track.p();
       float pt = track.pt();
-      if (p < KFloatEpsilon) {
+      if (p < FloatEpsilon) {
         continue;
       }
       const uint32_t ptMask = ptRangeMask(pt);
@@ -3852,7 +3862,7 @@ struct RadialFlowDecorr {
       const bool inPt0 = TESTBIT(ptMask, 0); // QA of range 0 only
       float eta = track.eta(), phi = track.phi();
       float sign = track.sign();
-      if (TESTBIT(trackMask, kSystBase) && inPt0) {
+      if (TESTBIT(trackMask, SystBase) && inPt0) {
         histos.fill(HIST("hPt"), pt);
         histos.fill(HIST("hEta"), eta);
         histos.fill(HIST("hPhi"), phi);
@@ -3863,8 +3873,8 @@ struct RadialFlowDecorr {
       if (weightMask == 0) {
         continue;
       }
-      if (TESTBIT(weightMask, kSystBase) && inPt0) {
-        fillFlatQA(sign, pt, eta, phi, w[kSystBase], (1.f - fake) / eff);
+      if (TESTBIT(weightMask, SystBase) && inPt0) {
+        fillFlatQA(sign, pt, eta, phi, w[SystBase], (1.f - fake) / eff);
       }
 
       const auto cs = harmTerms(phi);
@@ -3872,7 +3882,7 @@ struct RadialFlowDecorr {
         if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
           continue;
         }
-        for (int v = 0; v < kNSyst; ++v) {
+        for (int v = 0; v < NSyst; ++v) {
           if (TESTBIT(weightMask, v)) {
             addTrack(sums[v][0], ptMask, ieta, pt, w[v], cs);
           }
@@ -3889,7 +3899,7 @@ struct RadialFlowDecorr {
     }
 
     // --- Poisson bootstrap: one weight per sample per event ---
-    std::array<double, KMaxBoot> poisW{};
+    std::array<double, MaxBoot> poisW{};
     if (bootstrap.on) {
       for (int s = 0; s < bootstrap.n; ++s) {
         poisW[s] = rng.Poisson(1.0);
@@ -3898,17 +3908,17 @@ struct RadialFlowDecorr {
 
     // --- c2, c3, subevent correlators and forward covariances of every variation ---
     EventObs evObs;
-    for (int v = 0; v < kNSyst; ++v) {
+    for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(ev.mask, v)) {
         continue;
       }
       // x on each axis; no centrality-axis fill without a valid centrality (not finite or < 0)
-      const std::array<float, kNXAxes> xv = {nCh, ev.cent[v]};
+      const std::array<float, NXAxes> xv = {nCh, ev.cent[v]};
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-        for (int ax = 0; ax < kNXAxes; ++ax) {
+        for (int ax = 0; ax < NXAxes; ++ax) {
           const auto& h = hists.fluc[ax][v][0][ipt];
-          const bool fillMain = h.c2Sub2D || h.fwdVar;                                  // axis booked (not with cfgReplicasOnly)
-          const bool fillBoot = v == kSystBase && bootstrap.on && ax == bootstrap.axis; // bootstrap replicas of Base
+          const bool fillMain = h.c2Sub2D || h.fwdVar;                                 // axis booked (not with cfgReplicasOnly)
+          const bool fillBoot = v == SystBase && bootstrap.on && ax == bootstrap.axis; // bootstrap replicas of Base
           if ((!fillMain && !fillBoot) || !(xv[ax] >= 0.f)) {
             continue;
           }
@@ -3938,21 +3948,21 @@ struct RadialFlowDecorr {
   {
     int nCh = 0;
     for (const auto& trk : tracks) {
-      if (trk.isGlobalTrack() && trk.pt() > KPtMin && trk.pt() < KPtMax) {
+      if (trk.isGlobalTrack() && trk.pt() > PtMin && trk.pt() < PtMax) {
         ++nCh;
       }
     }
     const float cent = getCentrality(col, cfgEvSel.cfgCentralityChoice);
-    fillCutQAEvent(kQABefore, col, nCh, cent);
-    const auto ev = isEventSelected(col, tracks, nCh, 1 << kSystBase, false);
-    if (!TESTBIT(ev.mask, kSystBase)) {
+    fillCutQAEvent(QABefore, col, nCh, cent);
+    const auto ev = isEventSelected(col, tracks, nCh, 1 << SystBase, false);
+    if (!TESTBIT(ev.mask, SystBase)) {
       return;
     }
-    fillCutQAEvent(kQAAfter, col, nCh, cent);
+    fillCutQAEvent(QAAfter, col, nCh, cent);
     for (const auto& trk : tracks) {
-      fillCutQATrack(kQABefore, trk);
-      if (TESTBIT(isTrackSelected(trk, 1 << kSystBase, false), kSystBase)) {
-        fillCutQATrack(kQAAfter, trk);
+      fillCutQATrack(QABefore, trk);
+      if (TESTBIT(isTrackSelected(trk, 1 << SystBase, false), SystBase)) {
+        fillCutQATrack(QAAfter, trk);
       }
     }
   }
