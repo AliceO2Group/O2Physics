@@ -138,12 +138,12 @@ class JetBkgSubUtils
   int nHardReject = 2;
   bool doRhoMassSub = false; /// flag whether to do jet mass subtraction with the const sub
 
-  fastjet::GhostedAreaSpec ghostAreaSpec = fastjet::GhostedAreaSpec();
+  fastjet::GhostedAreaSpec ghostAreaSpec;
   fastjet::JetAlgorithm algorithmBkg = fastjet::kt_algorithm;
   fastjet::RecombinationScheme recombSchemeBkg = fastjet::E_scheme;
   fastjet::JetDefinition jetDefBkg = fastjet::JetDefinition(algorithmBkg, jetBkgR, recombSchemeBkg, fastjet::Best);
   fastjet::AreaDefinition areaDefBkg = fastjet::AreaDefinition(fastjet::active_area_explicit_ghosts, ghostAreaSpec);
-  fastjet::Selector selRho = fastjet::Selector();
+  fastjet::Selector selRho;
 
 }; // class JetBkgSubUtils
 

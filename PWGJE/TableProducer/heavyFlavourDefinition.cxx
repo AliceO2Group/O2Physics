@@ -96,7 +96,7 @@ struct HeavyFlavourDefinitionTask {
   void processMCDByDistanceMultipleB(soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs>::iterator const& collision, soa::Join<JetTableMCD, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets> const& mcdjets, soa::Join<JetTableMCP, aod::ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets> const& /*mcpjets*/, aod::JetParticles const& particles) // it used only for charged jets now
   {
     for (auto const& mcdjet : mcdjets) {
-      jettaggingutilities::JetFlavourMultipleB flavour{JetTaggingSpecies::none, -1, false, false};
+      jettaggingutilities::JetFlavourMultipleB flavour{.origin = JetTaggingSpecies::none, .nOpenB = -1, .hasClosedB = false, .hasOpenBFromClosedB = false};
       int8_t origin = JetTaggingSpecies::none;
       if (collision.has_mcCollision() && mcdjet.has_matchedJetGeo()) {
         auto const particlesPerColl = particles.sliceBy(particlesPerCollision, collision.mcCollisionId());
