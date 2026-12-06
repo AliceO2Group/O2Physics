@@ -102,8 +102,8 @@ struct hyhefourbuilder {
   // bookkeeping propagation / run number / magnetic field
   int mRunNumber{};
   float d_bz{};
-  float maxSnp{};                            // max sine phi for propagation
-  float maxStep{};                           // max step size (cm) for propagation
+  float maxSnp{};                          // max sine phi for propagation
+  float maxStep{};                         // max step size (cm) for propagation
   o2::base::MatLayerCylSet* lut = nullptr; // lut pointer
 
   // storing output

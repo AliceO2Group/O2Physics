@@ -506,9 +506,9 @@ struct DQFilterPPTask {
 
   int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
-  int fNBarrelCuts{};                                          // number of barrel selections
-  int fNMuonCuts{};                                            // number of muon selections
-  int fNElectronMuonCuts{};                                    // number of electron-muon selections
+  int fNBarrelCuts{};                                        // number of barrel selections
+  int fNMuonCuts{};                                          // number of muon selections
+  int fNElectronMuonCuts{};                                  // number of electron-muon selections
   std::vector<bool> fBarrelRunPairing;                       // bit map on whether the selections require pairing (barrel)
   std::vector<bool> fMuonRunPairing;                         // bit map on whether the selections require pairing (muon)
   std::vector<bool> fElectronMuonRunPairing;                 // bit map on whether the selections require pairing (e-mu)

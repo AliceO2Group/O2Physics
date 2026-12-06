@@ -116,7 +116,7 @@ class FemtoDreamPairCleaner
   }
 
  private:
-  o2::framework::HistogramRegistry* mHistogramRegistry{};                              ///< For QA output
+  o2::framework::HistogramRegistry* mHistogramRegistry{};                            ///< For QA output
   static constexpr o2::aod::femtodreamparticle::ParticleType mPartOneType = partOne; ///< Type of particle 1
   static constexpr o2::aod::femtodreamparticle::ParticleType mPartTwoType = partTwo; ///< Type of particle 2
 };

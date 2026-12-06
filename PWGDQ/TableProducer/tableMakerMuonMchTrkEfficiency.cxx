@@ -122,7 +122,7 @@ struct tableMakerMuonMchTrkEfficiency {
   Configurable<int> nPhiBins{"nPhiBins", 6, "Number of Phi bins"};                                                            /// Number of phi bins for output histograms
   Configurable<bool> fillBitMapCorr{"fillCorr", false, "Fill bit map correlation sparse"};                                    /// Boolean to fill or not the THnSparse of correlations
 
-  AnalysisCompositeCut* fEventCut{};             //! Event selection cut
+  AnalysisCompositeCut* fEventCut{};           //! Event selection cut
   std::vector<AnalysisCompositeCut> fMuonCuts; //! Muon track cuts
 
   /// Declarations of various short names

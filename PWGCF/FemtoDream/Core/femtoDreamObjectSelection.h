@@ -196,8 +196,8 @@ class FemtoDreamObjectSelection
   }
 
  protected:
-  o2::framework::HistogramRegistry* mHistogramRegistry{};                      ///< For Analysis QA output
-  o2::framework::HistogramRegistry* mQAHistogramRegistry{};                    ///< For QA output
+  o2::framework::HistogramRegistry* mHistogramRegistry{};                    ///< For Analysis QA output
+  o2::framework::HistogramRegistry* mQAHistogramRegistry{};                  ///< For QA output
   std::vector<FemtoDreamSelection<selValDataType, selVariable>> mSelections; ///< Vector containing all selections
 };
 

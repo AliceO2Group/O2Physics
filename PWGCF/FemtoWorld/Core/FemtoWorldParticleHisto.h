@@ -162,7 +162,7 @@ class FemtoWorldParticleHisto
   }
 
  private:
-  o2::framework::HistogramRegistry* mHistogramRegistry{};                                                       ///< For QA output
+  o2::framework::HistogramRegistry* mHistogramRegistry{};                                                     ///< For QA output
   static constexpr o2::aod::femtoworldparticle::ParticleType mParticleType = particleType;                    ///< Type of the particle under analysis
   static constexpr int mFolderSuffixType = suffixType;                                                        ///< Counter for the folder suffix specified below
   static constexpr std::string_view mFolderSuffix[5] = {"", "_one", "_one_rejected", "_two", "two_rejected"}; ///< Suffix for the folder name in case of analyses of pairs of the same kind (T-T, V-V, C-C)

@@ -217,7 +217,7 @@ class DhCorrelationExtraction : public TObject
   Double_t fBkgScaleFactor; // Bkg/SB factor to scale correlation plots obtained in the sideband region
   Double_t fSgnYieldNorm;   // Signal yield (used for normalize correlation plots after bkg subtraction)
   Double_t fBkgYield;       // Bkg yield under signal peak region
-  Double_t fSBYield{};        // Sideband yield
+  Double_t fSBYield{};      // Sideband yield
 
   Bool_t fCorrectPoolsSeparately; // Possibility to do the ME correction pool-by-pool (kTRUE) or merging all pools (kFALSE)
   Bool_t fSubtractSoftPiME;       // Soft pion subtraction (for D0 case)

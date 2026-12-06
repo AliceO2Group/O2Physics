@@ -908,7 +908,7 @@ class FemtoDreamParticleHisto
   }
 
  private:
-  o2::framework::HistogramRegistry* mHistogramRegistry{};                                    ///< For QA output
+  o2::framework::HistogramRegistry* mHistogramRegistry{};                                  ///< For QA output
   static constexpr o2::aod::femtodreamparticle::ParticleType mParticleType = particleType; ///< Type of the particle under analysis
   static constexpr int mFolderSuffixType = suffixType;                                     ///< Counter for the folder suffix specified below
   static constexpr std::string_view mFolderSuffix[12] = {"", "_one", "_two", "_pos", "_neg",

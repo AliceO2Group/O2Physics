@@ -397,8 +397,8 @@ struct DQFilterPPTask {
   Filter filterBarrelTrackSelected = aod::dqppfilter::isDQBarrelSelected > static_cast<uint32_t>(0);
   Filter filterMuonTrackSelected = aod::dqppfilter::isDQMuonSelected > static_cast<uint32_t>(0);
 
-  int fNBarrelCuts{};                                    // number of barrel selections
-  int fNMuonCuts{};                                      // number of muon selections
+  int fNBarrelCuts{};                                  // number of barrel selections
+  int fNMuonCuts{};                                    // number of muon selections
   std::vector<bool> fBarrelRunPairing;                 // bit map on whether the selections require pairing (barrel)
   std::vector<bool> fMuonRunPairing;                   // bit map on whether the selections require pairing (muon)
   std::vector<int> fBarrelNreqObjs;                    // minimal number of tracks/pairs required (barrel)

@@ -574,7 +574,7 @@ class FemtoUniverseParticleHisto
   }
 
  private:
-  o2::framework::HistogramRegistry* mHistogramRegistry{};                                       ///< For QA output
+  o2::framework::HistogramRegistry* mHistogramRegistry{};                                     ///< For QA output
   static constexpr o2::aod::femtouniverseparticle::ParticleType mParticleType = particleType; ///< Type of the particle under analysis // o2-linter: disable=name/constexpr-constant
   static constexpr int mFolderSuffixType = suffixType;                                        ///< Counter for the folder suffix specified below // o2-linter: disable=name/constexpr-constant
   static constexpr std::string_view mFolderSuffix[5] = {"", "_one", "_two", "_pos", "_neg"};  ///< Suffix for the folder name in case of analyses of pairs of the same kind (T-T, V-V, C-C) // o2-linter: disable=name/constexpr-constant

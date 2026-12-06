@@ -476,9 +476,9 @@ struct AnalysisTrackSelection {
   // Cuts and signals
   // AnalysisCompositeCut* fEventCut; // Taken from event selection part
   std::vector<AnalysisCompositeCut> fTrackCuts; // list of track cuts
-  AnalysisCompositeCut* fTrackCutsRes{};          // track cut for resolution map
+  AnalysisCompositeCut* fTrackCutsRes{};        // track cut for resolution map
   std::vector<MCSignal> fMCSignals;             // list of signals to be checked
-  MCSignal* fMCSignalRes{};                       // signal for res
+  MCSignal* fMCSignalRes{};                     // signal for res
 
   // 3D histos
   std::vector<std::shared_ptr<TH3>> fHistGenPosPart;
@@ -501,7 +501,7 @@ struct AnalysisTrackSelection {
   std::vector<std::shared_ptr<TH2>> fHistRes;
 
   // QA
-  HistogramManager* fHistManQA{};                            // histo manager
+  HistogramManager* fHistManQA{};                          // histo manager
   std::vector<TString> fHistNamesRecoQA;                   // list of histo names for all reconstructed tracks in histo manager
   std::vector<std::vector<TString>> fHistNamesMCMatchedQA; // list of histo names for reconstructed signals in histo manager
   std::vector<TString> fHistNamesMCQA;                     // list of histo names for generated signals in histo manager
