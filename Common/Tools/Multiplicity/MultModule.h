@@ -353,10 +353,7 @@ struct standardConfigurables : o2::framework::ConfigurableGroup {
 class MultModule
 {
  public:
-  MultModule()
-  {
-    // constructor
-  }
+  MultModule() = default;
 
   // internal: calib related, vtx-z profiles
   int mRunNumber{0};

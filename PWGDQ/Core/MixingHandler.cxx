@@ -23,35 +23,9 @@
 #include <vector>
 using namespace std;
 
-//_________________________________________________________________________
-MixingHandler::MixingHandler() : fIsInitialized(false),
-
-                                 fPoolDepth(0)
-
+// Named constructor _________________________________________________________________________
+MixingHandler::MixingHandler(const char* name, const char* title) : TNamed(name, title)
 {
-  //
-  // default constructor
-  //
-}
-
-//_________________________________________________________________________
-MixingHandler::MixingHandler(const char* name, const char* title) : TNamed(name, title),
-                                                                    fIsInitialized(false),
-
-                                                                    fPoolDepth(0)
-
-{
-  //
-  // Named constructor
-  //
-}
-
-//_________________________________________________________________________
-MixingHandler::~MixingHandler()
-{
-  //
-  // destructor
-  //
 }
 
 //_________________________________________________________________________

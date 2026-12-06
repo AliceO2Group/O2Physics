@@ -19,11 +19,7 @@
 class v0SelectionGroup
 {
  public:
-  v0SelectionGroup()
-
-  {
-    // constructor
-  }
+  v0SelectionGroup() = default;
 
   void provideMasks(uint64_t& maskTopological, uint64_t& maskTrackProperties, uint64_t& maskK0ShortSpecific, uint64_t& maskLambdaSpecific, uint64_t& maskAntiLambdaSpecific) const;
   bool verifyMask(uint64_t bitmap, uint64_t mask) const;

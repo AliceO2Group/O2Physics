@@ -301,14 +301,8 @@ struct cfgDFeT : o2::framework::ConfigurableGroup {
 class ElectronModule
 {
  public:
-  ElectronModule()
-  {
-    // constructor
-  }
-  ~ElectronModule()
-  {
-    // destructor
-  }
+  ElectronModule() = default;
+  ~ElectronModule() = default;
 
   // struct looseElectron {
   //   float pt{1e+10};

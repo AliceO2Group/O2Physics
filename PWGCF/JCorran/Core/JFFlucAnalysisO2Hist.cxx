@@ -74,8 +74,3 @@ JFFlucAnalysisO2Hist::JFFlucAnalysisO2Hist(HistogramRegistry& registry, AxisSpec
     if (phs[i])
       phs[i]->Sumw2();
 }
-
-JFFlucAnalysisO2Hist::~JFFlucAnalysisO2Hist()
-{
-  //
-}

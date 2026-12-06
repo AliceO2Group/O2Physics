@@ -213,12 +213,6 @@ struct CreateResolutionMap {
   o2::base::MatLayerCylSet* lut = nullptr;
   // std::vector<float> phiPosition_bin_edges;
 
-  ~CreateResolutionMap()
-  {
-    // phiPosition_bin_edges.clear();
-    // phiPosition_bin_edges.shrink_to_fit();
-  }
-
   void init(o2::framework::InitContext&)
   {
     if (doprocessElectronSA && doprocessElectronTTCA) {

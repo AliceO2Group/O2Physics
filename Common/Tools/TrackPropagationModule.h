@@ -86,10 +86,7 @@ struct TrackPropagationConfigurables : o2::framework::ConfigurableGroup {
 class TrackPropagationModule
 {
  public:
-  TrackPropagationModule()
-  {
-    // constructor
-  }
+  TrackPropagationModule() = default;
 
   // controls behaviour
   bool fillTracks = false;

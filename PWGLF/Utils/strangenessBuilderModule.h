@@ -454,10 +454,7 @@ struct eventSelectOpts : o2::framework::ConfigurableGroup {
 class BuilderModule
 {
  public:
-  BuilderModule()
-  {
-    // constructor
-  }
+  BuilderModule() = default;
 
   template <typename TCollision>
   bool isCollisionAccepted(TCollision collision)

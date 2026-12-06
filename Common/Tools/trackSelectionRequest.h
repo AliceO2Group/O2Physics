@@ -32,11 +32,7 @@
 class trackSelectionRequest
 {
  public:
-  trackSelectionRequest()
-
-  {
-    // constructor
-  }
+  trackSelectionRequest() = default;
   void setTrackPhysicsType(int trackPhysicsType_);
   int getTrackPhysicsType() const;
   void setMinPt(float minPt_);

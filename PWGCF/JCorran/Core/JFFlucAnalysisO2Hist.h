@@ -27,7 +27,7 @@ class JFFlucAnalysisO2Hist : public JFFlucAnalysis
 {
  public:
   JFFlucAnalysisO2Hist(o2::framework::HistogramRegistry&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, o2::framework::AxisSpec&, uint16_t, const TString&);
-  ~JFFlucAnalysisO2Hist();
+  ~JFFlucAnalysisO2Hist() = default;
 };
 
 #endif // PWGCF_JCORRAN_CORE_JFFLUCANALYSISO2HIST_H_

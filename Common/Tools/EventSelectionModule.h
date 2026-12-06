@@ -152,10 +152,7 @@ struct LumiConfigurables : o2::framework::ConfigurableGroup {
 class BcSelectionModule
 {
  public:
-  BcSelectionModule()
-  {
-    // constructor
-  }
+  BcSelectionModule() = default;
   // declaration of structs here
   // (N.B.: will be invisible to the outside, create your own copies)
   o2::common::eventselection::BcselConfigurables bcselOpts;
@@ -1020,10 +1017,7 @@ class OccupancyCalculator
 class EventSelectionModule
 {
  public:
-  EventSelectionModule()
-  {
-    // constructor
-  }
+  EventSelectionModule() = default;
 
   int run3min = 500000;
   int lastRun = -1;                     // last run number (needed to access ccdb only if run!=lastRun)
@@ -1802,10 +1796,7 @@ class EventSelectionModule
 class LumiModule
 {
  public:
-  LumiModule()
-  {
-    // constructor
-  }
+  LumiModule() = default;
 
   int lastRun = -1; // last run number (needed to access ccdb only if run!=lastRun)
   float csTVX = -1; // dummy -1 for the visible TVX cross section (in ub) used in lumi accounting
