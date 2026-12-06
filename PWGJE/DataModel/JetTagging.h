@@ -20,6 +20,7 @@
 
 #include "PWGJE/Core/JetTaggingUtilities.h"
 #include "PWGJE/DataModel/Jet.h" // IWYU pragma: keep
+#include "PWGJE/DataModel/JetReducedData.h"
 
 #include "Common/Core/RecoDecay.h"
 
@@ -135,9 +136,10 @@ namespace jettagging
 namespace flavourdef
 {
 DECLARE_SOA_COLUMN(Origin, origin, int8_t);
-DECLARE_SOA_COLUMN(NOpenB, nOpenB, int);                            //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
-DECLARE_SOA_COLUMN(HasClosedB, hasClosedB, bool);                   //! Whether a bottomonium is in the jet cone
-DECLARE_SOA_COLUMN(HasOpenBFromClosedB, hasOpenBFromClosedB, bool); //! Whether an open-beauty hadron in the cone has a bottomonium ancestor
+DECLARE_SOA_COLUMN(NOpenB, nOpenB, int);                                                     //! Independent open-beauty hadrons in the jet cone, or -1 if truth is unavailable
+DECLARE_SOA_COLUMN(HasClosedB, hasClosedB, bool);                                            //! Whether a bottomonium is in the jet cone
+DECLARE_SOA_COLUMN(HasOpenBFromClosedB, hasOpenBFromClosedB, bool);                          //! Whether an open-beauty hadron in the cone has a bottomonium ancestor
+DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(BeautyHadron, beautyHadrons, int32_t, JMcParticles, ""); //! Earliest open-beauty hadron for each independent chain represented in the jet cone
 } // namespace flavourdef
 DECLARE_SOA_COLUMN(BitTaggedjet, bitTaggedjet, uint16_t);
 DECLARE_SOA_COLUMN(JetProb, jetProb, float);
@@ -172,6 +174,9 @@ DECLARE_SOA_DYNAMIC_COLUMN(IsTagged, isTagged, [](uint16_t bit, BJetTaggingMetho
 JETTAGGING_TABLES_DEF(Charged, "C");
 JETTAGGING_TABLES_DEF(Full, "F");
 
+// One row per particle-level jet in processMCPByDistanceMultipleB, including jets without open beauty.
+DECLARE_SOA_TABLE(ChargedMCParticleLevelJetBeautyHadronIds, "AOD", "CMCPBHADRONIDS", jettagging::flavourdef::BeautyHadronIds);
+
 // Tables for full inference of GNN-based b-jet tagger (including track origin, vertex predictions)
 namespace jetgnnindex
 {
@@ -202,6 +207,7 @@ namespace jetgnnscore
 {
 DECLARE_SOA_COLUMN(TrackScoreML, trackScoreML, float);      //! GNN track-origin D_b per GnnTracks row.
 DECLARE_SOA_COLUMN(VertexIndexML, vertexIndexML, uint16_t); //! Predicted vertex index in the jet, with 0 for no assigned vertex.
+DECLARE_SOA_COLUMN(DoubleBScore, doubleBScore, float);      //! GNN score for exactly two open-beauty hadrons, or -1 if unavailable.
 } // namespace jetgnnscore
 
 // GnnTracks has one row per evaluated (jet, track) pair. Its jet and track indices
@@ -270,6 +276,10 @@ DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetVertexIndexDef, "AOD", "CDJTVD", jetg
 // GNN track outputs in the same row order as the GnnTracks backbone.
 DECLARE_SOA_TABLE(ChargedJetGnnTrackOriginTags, "AOD", "CJTRKT", jetgnnscore::TrackScoreML, jetgnnscore::VertexIndexML);
 DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetGnnTrackOriginTags, "AOD", "CDJTRKT", jetgnnscore::TrackScoreML, jetgnnscore::VertexIndexML);
+
+// Full-inference predictions in the same row order as the corresponding jet tables.
+DECLARE_SOA_TABLE(ChargedJetDoubleBTags, "AOD", "CJDBTAG", jetgnnscore::DoubleBScore);
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetDoubleBTags, "AOD", "CDJDBTAG", jetgnnscore::DoubleBScore);
 
 // GNN ScoreML outputs, edge level, data and MC detector level. Thin tables: join positionally with
 // ChargedJetGnnEdges / ChargedMCDetectorLevelJetGnnEdges.
