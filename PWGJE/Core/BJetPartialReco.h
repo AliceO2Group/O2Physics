@@ -55,9 +55,9 @@ struct PartialDecayChain {
 using PartialDecayChains = std::map<int16_t, PartialDecayChain>;
 
 struct TruthBeautyHadron {
-  int64_t particleId;
-  FourVector momentum;
-  int pdgCode;
+  int64_t particleId = -1;
+  FourVector momentum{};
+  int pdgCode = 0;
 
   bool isBaryon() const { return (std::abs(pdgCode) / 1000) % 10 != 0; }
 };
