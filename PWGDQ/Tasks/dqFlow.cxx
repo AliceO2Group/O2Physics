@@ -132,7 +132,7 @@ struct DQEventQvector {
   // Configurable<GFWBinningCuts> cfgGFWBinning{"cfgGFWBinning", {40, 16, 72, 300, 0, 3000, 0.2, 10.0, 0.2, 3.0, {0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.5, 4, 5, 6, 8, 10}, {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90}}, "Configuration for binning"};
 
   // Access to the efficiencies and acceptances from CCDB
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> fConfigEfficiency{"ccdb-path-efficiency", "Users/r/rcaron/efficiency", "CCDB path to efficiency object"};
   Configurable<std::string> fConfigAcceptance{"ccdb-path-acceptance", "", "CCDB path to acceptance or GFWWeights object"};
   Configurable<std::string> fConfigURL{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
@@ -154,7 +154,7 @@ struct DQEventQvector {
 
   // Define output
   HistogramManager* fHistMan = nullptr;
-  AnalysisCompositeCut* fEventCut;
+  AnalysisCompositeCut* fEventCut{};
   OutputObj<THashList> fOutputList{"outputQA"};
   OutputObj<FlowContainer> fFC{FlowContainer("FlowContainer")};
   OutputObj<GFWWeights> fWeights{GFWWeights("weights")};
@@ -163,7 +163,7 @@ struct DQEventQvector {
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrconfigs;
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fPtAxis;
+  TAxis* fPtAxis{};
 
   // Initialize CCDB, efficiencies and acceptances from CCDB, histograms, GFW, FlowContainer
   void init(o2::framework::InitContext&)
@@ -296,7 +296,7 @@ struct DQEventQvector {
   void FillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm, bool /*fillflag*/)
   {
     // Calculate the correlations from the GFW
-    double dnx, dny, valx;
+    double dnx = NAN, dny = NAN, valx = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     dny = fGFW->Calculate(corrconf, 0, kTRUE).imag();
     if (dnx == 0) {
@@ -413,7 +413,7 @@ struct DQEventQvector {
     // if (fConfigAcceptance.value.empty() == false) { cfg.mAcceptance = ccdb->getForTimeStamp<GFWWeights>(fConfigAcceptance.value, bc.timestamp());}
 
     fGFW->Clear();
-    float centrality;
+    float centrality = NAN;
     // auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
     auto bc = collision.template bc_as<MyBcs>();
     // Load weights from CCDB

@@ -2375,36 +2375,36 @@ struct QaMatching {
           auto matchingCandidateIterator = collisionInfo.matchingCandidates.find(mchTrackIndex);
           if (matchingCandidateIterator != collisionInfo.matchingCandidates.end()) {
             matchingCandidateIterator->second.emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           } else {
             collisionInfo.matchingCandidates[mchTrackIndex].emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           }
         }
       }

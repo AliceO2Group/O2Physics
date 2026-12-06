@@ -22,7 +22,6 @@
 #include <TFile.h>
 #include <TString.h>
 
-#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <map>
@@ -46,14 +45,14 @@ void dqFlowAccWeights(int64_t tmin = 1546300800000, int64_t tmax = 1577833200000
   const std::string& objectPath = Form("Users/c/chizh/Acceptance/%s", Period.c_str());
 
   // Load weights
-  TFile* file;
+  TFile* file = nullptr;
   try {
     file = TFile::Open(FileName.c_str());
   } catch (std::exception const& e) {
     LOG(fatal) << "Cannot open input file!";
   }
 
-  GFWWeights* weights;
+  GFWWeights* weights = nullptr;
   try {
     file->GetObject(Form("%s/%s", SubDir.c_str(), "weights"), weights);
   } catch (std::exception const& e) {

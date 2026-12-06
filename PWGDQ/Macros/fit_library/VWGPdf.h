@@ -25,7 +25,7 @@
 class VWGPdf : public RooAbsPdf
 {
  public:
-  VWGPdf() {}
+  VWGPdf() = default;
   VWGPdf(const char* name, const char* title,
          RooAbsReal& _x,
          RooAbsReal& A,
@@ -33,7 +33,7 @@ class VWGPdf : public RooAbsPdf
          RooAbsReal& C);
   VWGPdf(const VWGPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new VWGPdf(*this, newname); }
-  inline virtual ~VWGPdf() {}
+  inline virtual ~VWGPdf() = default;
 
  protected:
   RooRealProxy x;

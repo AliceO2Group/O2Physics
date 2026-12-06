@@ -20,8 +20,6 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
-#include <math.h>
-
 ClassImp(Pol4ExpPdf);
 
 Pol4ExpPdf::Pol4ExpPdf(const char* name, const char* title,

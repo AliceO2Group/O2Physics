@@ -61,7 +61,7 @@ void DefineHistograms(HistogramManager* histMan, const TString& histClasses);
 struct taskFwdTrackPid {
   Produces<aod::FwdPidsAll> fwdPidAllList;
 
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
   OutputObj<THashList> fOutputList{"output"};
 
   Configurable<float> fConfigMaxDCA{"cfgMaxDCA", 0.5f, "Manually set maximum DCA of the track"};
