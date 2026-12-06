@@ -52,7 +52,6 @@
 #include <TString.h>
 
 #include <Rtypes.h>
-#include <RtypesCore.h>
 
 #include <algorithm>
 #include <array>
@@ -1227,7 +1226,7 @@ struct RadialFlowSpeciesCov {
   /// Poisson multiplicities of the slots, seeded per event: slot 0 = 1
   static void slotMultiplicities(uint64_t seed, std::array<int, rfsc::NSlot>& mult)
   {
-    TRandom3 rng(static_cast<UInt_t>(seed & 0xFFFFFFFFu) | 1u); // o2-linter: disable=root/entity (Poisson replicas of the bootstrap, as in the model analysis)
+    TRandom3 rng(static_cast<uint32_t>(seed & 0xFFFFFFFFu) | 1u);
     mult[0] = 1;
     for (int b = 1; b < rfsc::NSlot; ++b) {
       mult[b] = rng.Poisson(1.);
