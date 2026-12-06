@@ -62,6 +62,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -136,7 +137,7 @@ struct PionsFromK0 {
 struct StrangenessInJets {
 
   // Instantiate the CCDB service and API interface
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   // Instantiate the Zorro processor for skimmed data and define an output object
@@ -1595,12 +1596,13 @@ struct StrangenessInJets {
               case kKPlus:
               case kKMinus:
               case kProton:
-              case kProtonBar:
-                float particleId, chargeId;
+              case kProtonBar: {
+                float particleId = NAN, chargeId = NAN;
                 if (pdgToLongLivedIndex(hadron.second, particleId, chargeId)) {
                   registryMC.fill(HIST("LongLivedGenerated"), 1.f, particleId, chargeId, hadron.first.Pt(), genMultiplicity);
                 }
                 break;
+              }
               default:
                 break;
             }
@@ -1649,12 +1651,13 @@ struct StrangenessInJets {
               case kKPlus:
               case kKMinus:
               case kProton:
-              case kProtonBar:
-                float particleId, chargeId;
+              case kProtonBar: {
+                float particleId = NAN, chargeId = NAN;
                 if (pdgToLongLivedIndex(hadron.second, particleId, chargeId)) {
                   registryMC.fill(HIST("LongLivedGenerated"), -1.f, particleId, chargeId, hadron.first.Pt(), genMultiplicity);
                 }
                 break;
+              }
               default:
                 break;
             }
@@ -2394,7 +2397,7 @@ struct StrangenessInJets {
             // Compute distances from jet and UE axes
             const ParticlePositionWithRespectToJet position{trk.px(), trk.py(), trk.pz(), selectedJet[i], ue1[i], ue2[i]};
 
-            float particleId, chargeId;
+            float particleId = NAN, chargeId = NAN;
             if (pdgToLongLivedIndex(mcParticle.pdgCode(), particleId, chargeId)) {
               if (position.isInJet()) {
                 registryMC.fill(HIST("LongLivedReconstructed"), 1.f, particleId, chargeId, trk.pt(), multiplicity, (trk.hasTOF() ? 1 : 0));

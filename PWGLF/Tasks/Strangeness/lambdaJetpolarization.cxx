@@ -2183,7 +2183,7 @@ struct LambdaJetpolarization {
   Preslice<soa::Join<aod::V0Datas, aod::McV0Labels>> perCol = aod::track::collisionId;
   Preslice<aod::McParticles> perMCCol = aod::mcparticle::mcCollisionId;
   SliceCache cache1;
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   using DauTracksMC = soa::Join<StrHadronDaughterTracks, aod::McTrackLabels>;
   Preslice<DauTracksMC> perColtrack = aod::track::collisionId;
   void processRun3MCReconstructed(soa::Join<aod::Collisions, aod::EvSels, aod::McCollisionLabels, aod::PVMults> const& collisions,

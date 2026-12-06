@@ -57,7 +57,7 @@ struct lambdaspincorrelation {
   Produces<aod::LambdaEventmcs> lambdaEventmc;
   Produces<aod::LambdaPairmcs> lambdaPairmc;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   struct : ConfigurableGroup {
     Configurable<bool> requireRCTFlagChecker{"requireRCTFlagChecker", true, "Check event quality in run condition table"};

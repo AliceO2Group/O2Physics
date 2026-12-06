@@ -410,7 +410,7 @@ struct he3HadronFemto {
   svPoolCreator mSvPoolCreator{He3PDG, ProtonPDG};
   int mRunNumber = 0;
   float mDbz = 0.f;
-  Service<o2::ccdb::BasicCCDBManager> mCcdb;
+  Service<o2::ccdb::BasicCCDBManager> mCcdb{};
   Zorro mZorro;
   OutputObj<ZorroSummary> mZorroSummary{"zorroSummary"};
 

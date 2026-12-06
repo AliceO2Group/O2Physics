@@ -75,14 +75,14 @@ struct lambdapolsp {
     Configurable<int64_t> nolaterthan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "Latest acceptable timestamp of creation for the object"};
   } cfgCcdbParam;
 
-  int mRunNumber;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  int mRunNumber{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
   o2::ccdb::CcdbApi ccdbApi;
-  TH1D* hwgtAL;
-  TH1D* heffL;
-  TH1D* heffAL;
-  TH1D* hwgtRESO;
+  TH1D* hwgtAL{};
+  TH1D* heffL{};
+  TH1D* heffAL{};
+  TH1D* hwgtRESO{};
   // fill output
   struct : ConfigurableGroup {
     Configurable<bool> additionalEvSel{"additionalEvSel", false, "additionalEvSel"};
@@ -601,7 +601,7 @@ struct lambdapolsp {
 
       for (int i = 0; i < systGrp.nTopoSyst.value; ++i) {
 
-        TopoSystCuts cuts;
+        TopoSystCuts cuts{};
 
         cuts.lifeMax =
           drawUniform(systGrp.systLifeCutMin.value,
@@ -975,10 +975,10 @@ struct lambdapolsp {
             (AntiLambdadummy.M() > minMass && AntiLambdadummy.M() < maxMass));
   }
 
-  double modqxZDCA;
-  double modqyZDCA;
-  double modqxZDCC;
-  double modqyZDCC;
+  double modqxZDCA{};
+  double modqyZDCA{};
+  double modqxZDCC{};
+  double modqyZDCC{};
 
   void fillHistograms(bool tag1, bool tag2, const ROOT::Math::PxPyPzMVector& particle,
                       const ROOT::Math::PxPyPzMVector& daughter,
@@ -1340,8 +1340,8 @@ struct lambdapolsp {
   using AllTrackCandidates = soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullPr, aod::pidTPCFullKa>>;
   using ResoV0s = aod::V0Datas;
 
-  TProfile2D* accprofileL;
-  TProfile2D* accprofileAL;
+  TProfile2D* accprofileL{};
+  TProfile2D* accprofileAL{};
   int currentRunNumber = -999;
   int lastRunNumber = -999;
   THnSparseF* hNUAWeights = nullptr;
@@ -1858,8 +1858,8 @@ struct lambdapolsp {
           accprofileAL = ccdb->getForTimeStamp<TProfile2D>(ConfAccPathAL.value, bc.timestamp());
         }
         double acvalue = 1.0;
-        int binxwgt;
-        double wgtvalue;
+        int binxwgt = 0;
+        double wgtvalue = NAN;
         if (useyldwgt) {
           binxwgt = hwgtAL->GetXaxis()->FindBin(v0.pt());
           wgtvalue = hwgtAL->GetBinContent(binxwgt);
@@ -2229,11 +2229,11 @@ struct lambdapolsp {
         fillHistograms(tagc, 0, K0s, Pion, psiZDCC, psiZDCA, psiZDC, centrality, v0.mK0Short(), v0.pt(), v0.eta(), acvalue, 1.0, resowgt, &K0sSystIDs, 1);
       }
 
-      int binxwgt;
-      double wgtvalue;
-      int binxwgtAL;
-      double effwgtvalueAL;
-      double effwgtvalueL;
+      int binxwgt = 0;
+      double wgtvalue = NAN;
+      int binxwgtAL = 0;
+      double effwgtvalueAL = NAN;
+      double effwgtvalueL = NAN;
 
       if (useyldwgt) {
         binxwgt = hwgtAL->GetXaxis()->FindBin(v0.pt());

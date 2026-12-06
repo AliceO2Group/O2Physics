@@ -61,7 +61,7 @@ using TracksCompleteIUMC = soa::Join<aod::TracksIU, aod::TracksExtra, aod::Track
 using V0MC = soa::Join<aod::V0Datas, aod::McV0Labels>;
 
 struct hypertritonAnalysis {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   HistogramRegistry registry{
     "registry",
@@ -174,8 +174,8 @@ struct hypertritonAnalysis {
     mRunNumber = bc.runNumber();
   }
 
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   enum anastep { kHypAll = 0,
                  kHypRadius,
@@ -193,8 +193,8 @@ struct hypertritonAnalysis {
                    kEvSelAllSteps };
 
   // Helper to do bookkeeping and late filling of QA histos
-  std::array<int64_t, kHypAllSteps> stats;
-  std::array<int64_t, kEvSelAllSteps> evselstats;
+  std::array<int64_t, kHypAllSteps> stats{};
+  std::array<int64_t, kEvSelAllSteps> evselstats{};
 
   void resetHistos()
   {
@@ -218,7 +218,7 @@ struct hypertritonAnalysis {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     evselstats[kEvSelAll]++;
     if (event_sel8_selection && !collision.sel8()) {
@@ -324,7 +324,7 @@ struct hypertritonAnalysis {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     evselstats[kEvSelAll]++;
     if (event_sel8_selection && !collision.sel8()) {

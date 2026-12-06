@@ -35,7 +35,7 @@ static const int32_t nBCsPerOrbit = o2::constants::lhc::LHCMaxBunches;
 struct straevselsconverter5 {
   Produces<aod::StraEvSels_005> straEvSels_005;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int lastRun = -1;
   int64_t lastTF = -1;

@@ -83,7 +83,7 @@ struct strangenessQC {
   Configurable<float> cascadesetting_rapidity{"cascadesetting_rapidity", 0.5, "rapidity"};
 
   // PDG data base
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   void init(InitContext const&)
   {

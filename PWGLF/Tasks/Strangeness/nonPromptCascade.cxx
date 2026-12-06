@@ -249,7 +249,7 @@ struct NonPromptCascadeTask {
   OutputObj<ZorroSummary> mZorroSummary{"ZorroSummary"};
   SliceCache cache;
 
-  Service<o2::ccdb::BasicCCDBManager> mCCDB;
+  Service<o2::ccdb::BasicCCDBManager> mCCDB{};
   uint64_t mTimeframeCount = 0;
   bool mKeepTimeframe = true;
   int mRunNumber = 0;
@@ -258,7 +258,7 @@ struct NonPromptCascadeTask {
   std::array<int, 2> mProcessCounter = {0, 0}; // {Tracked, All}
   std::map<uint64_t, uint32_t> mToiMap;
   //
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   HistogramRegistry mRegistryMults{"Multhistos"};
   HistogramRegistry mRegistrydNdeta{"dNdetahistos"};
 
@@ -561,8 +561,8 @@ struct NonPromptCascadeTask {
       auto pionTrkParCov = getTrackParCov(pionTrack);
       auto bachTrkParCov = getTrackParCov(bachelor);
 
-      std::array<std::array<float, 3>, 2> momenta;
-      std::array<float, 3> cascadeMomentum;
+      std::array<std::array<float, 3>, 2> momenta{};
+      std::array<float, 3> cascadeMomentum{};
       o2::math_utils::SVector<double, 3> cascadePos, v0Pos;
 
       float cascCpa = -1, v0Cpa = -1;

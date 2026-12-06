@@ -669,7 +669,7 @@ struct NucleiHistTask {
 
       float TPCnSigma_particle = -100;
       float TOFnSigma_particle = -100;
-      float momentum;
+      float momentum = NAN;
       TLorentzVector lorentzVector_particle{};
       HistogramRegistry particle_reg;
       HistogramRegistry aparticle_reg;
@@ -892,7 +892,7 @@ struct NucleiHistTask {
 
       float TPCnSigma_particle = -100;
       float TOFnSigma_particle = -100;
-      float momentum;
+      float momentum = NAN;
       TLorentzVector lorentzVector_particle{};
       HistogramRegistry particle_reg;
       HistogramRegistry aparticle_reg;

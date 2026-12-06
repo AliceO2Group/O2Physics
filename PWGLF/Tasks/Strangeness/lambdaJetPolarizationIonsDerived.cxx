@@ -1510,8 +1510,8 @@ struct lambdajetpolarizationionsderived {
             break;
           }
           // Each side of the pair is one more candidate for the other collision's reservoir:
-          reservoirInsert(leadPCandidateCount, mixedLeadPByCollision, c1.globalIndex(), {eta2, phi2, c2.globalIndex()});
-          reservoirInsert(leadPCandidateCount, mixedLeadPByCollision, c2.globalIndex(), {eta1, phi1, c1.globalIndex()});
+          reservoirInsert(leadPCandidateCount, mixedLeadPByCollision, c1.globalIndex(), {.eta = eta2, .phi = phi2, .sourceCollisionId = c2.globalIndex()});
+          reservoirInsert(leadPCandidateCount, mixedLeadPByCollision, c2.globalIndex(), {.eta = eta1, .phi = phi1, .sourceCollisionId = c1.globalIndex()});
           histos.fill(HIST("EventMixingQA/hMixedEventLeadPDeltaIndexEligible"), c2.globalIndex() - c1.globalIndex());
         }
         if (it.isNewWindow()) { // Count each bin-window once, not once per pair inside it
@@ -1546,9 +1546,9 @@ struct lambdajetpolarizationionsderived {
         if (cachedLeadJet1 != jetProxyByCollision.end() && cachedLeadJet2 != jetProxyByCollision.end() &&
             cachedLeadJet1->second.hasValidLeadingJet && cachedLeadJet2->second.hasValidLeadingJet) {
           reservoirInsert(leadJetCandidateCount, mixedLeadJetByCollision, c1.globalIndex(),
-                          {cachedLeadJet2->second.leadingJetEta, cachedLeadJet2->second.leadingJetPhi, c2.globalIndex()});
+                          {.eta = cachedLeadJet2->second.leadingJetEta, .phi = cachedLeadJet2->second.leadingJetPhi, .sourceCollisionId = c2.globalIndex()});
           reservoirInsert(leadJetCandidateCount, mixedLeadJetByCollision, c2.globalIndex(),
-                          {cachedLeadJet1->second.leadingJetEta, cachedLeadJet1->second.leadingJetPhi, c1.globalIndex()});
+                          {.eta = cachedLeadJet1->second.leadingJetEta, .phi = cachedLeadJet1->second.leadingJetPhi, .sourceCollisionId = c1.globalIndex()});
           histos.fill(HIST("EventMixingQA/hMixedEventLeadJetDeltaIndexEligible"), c2.globalIndex() - c1.globalIndex());
         }
         if (it.isNewWindow()) {
@@ -1579,9 +1579,9 @@ struct lambdajetpolarizationionsderived {
         if (cachedSubJet1 != jetProxyByCollision.end() && cachedSubJet2 != jetProxyByCollision.end() &&
             cachedSubJet1->second.hasValidSubJet && cachedSubJet2->second.hasValidSubJet) {
           reservoirInsert(subJetCandidateCount, mixedSubJetByCollision, c1.globalIndex(),
-                          {cachedSubJet2->second.subleadingJetEta, cachedSubJet2->second.subleadingJetPhi, c2.globalIndex()});
+                          {.eta = cachedSubJet2->second.subleadingJetEta, .phi = cachedSubJet2->second.subleadingJetPhi, .sourceCollisionId = c2.globalIndex()});
           reservoirInsert(subJetCandidateCount, mixedSubJetByCollision, c2.globalIndex(),
-                          {cachedSubJet1->second.subleadingJetEta, cachedSubJet1->second.subleadingJetPhi, c1.globalIndex()});
+                          {.eta = cachedSubJet1->second.subleadingJetEta, .phi = cachedSubJet1->second.subleadingJetPhi, .sourceCollisionId = c1.globalIndex()});
           histos.fill(HIST("EventMixingQA/hMixedEventSubJetDeltaIndexEligible"), c2.globalIndex() - c1.globalIndex());
         }
         if (it.isNewWindow()) {
@@ -1719,8 +1719,8 @@ struct lambdajetpolarizationionsderived {
             }
           }
 
-          applyProxyDistortion({hasValidLeadingP, leadPPt, leadPEta, leadPPhi, leadPUnitVec},
-                               minLeadParticlePt, {prevJetCache.hadLeadP, prevJetCache.leadPEta, prevJetCache.leadPPhi},
+          applyProxyDistortion({.hasValidProxy = hasValidLeadingP, .pt = leadPPt, .eta = leadPEta, .phi = leadPPhi, .unitVec = leadPUnitVec},
+                               minLeadParticlePt, {.hadProxy = prevJetCache.hadLeadP, .eta = prevJetCache.leadPEta, .phi = prevJetCache.leadPPhi},
                                etaLeadPDist, phiLeadPDist, rng);
 
           // Fill distorted-proxy QA histograms:
@@ -1773,8 +1773,8 @@ struct lambdajetpolarizationionsderived {
               histos.fill(HIST("EventMixingQA/h2dMixedLeadJetPhiVsLeadJetPhi"), prevJetCache.leadJetPhi, leadingJetPhi);
             }
           }
-          applyProxyDistortion({hasValidLeadingJet, leadingJetPt, leadingJetEta, leadingJetPhi, leadingJetUnitVec},
-                               minLeadJetPt, {prevJetCache.hadLeadJet, prevJetCache.leadJetEta, prevJetCache.leadJetPhi},
+          applyProxyDistortion({.hasValidProxy = hasValidLeadingJet, .pt = leadingJetPt, .eta = leadingJetEta, .phi = leadingJetPhi, .unitVec = leadingJetUnitVec},
+                               minLeadJetPt, {.hadProxy = prevJetCache.hadLeadJet, .eta = prevJetCache.leadJetEta, .phi = prevJetCache.leadJetPhi},
                                etaLeadPDist, phiLeadPDist, rng);
 
           // Fill distorted-proxy QA histograms:
@@ -1815,8 +1815,8 @@ struct lambdajetpolarizationionsderived {
               histos.fill(HIST("EventMixingQA/h2dMixedSubJetPhiVsSubJetPhi"), prevJetCache.subJetPhi, subleadingJetPhi);
             }
           }
-          applyProxyDistortion({hasValidSubJet, subleadingJetPt, subleadingJetEta, subleadingJetPhi, subJetUnitVec},
-                               minSubLeadJetPt, {prevJetCache.hadSubJet, prevJetCache.subJetEta, prevJetCache.subJetPhi},
+          applyProxyDistortion({.hasValidProxy = hasValidSubJet, .pt = subleadingJetPt, .eta = subleadingJetEta, .phi = subleadingJetPhi, .unitVec = subJetUnitVec},
+                               minSubLeadJetPt, {.hadProxy = prevJetCache.hadSubJet, .eta = prevJetCache.subJetEta, .phi = prevJetCache.subJetPhi},
                                etaLeadPDist, phiLeadPDist, rng);
 
           // Fill distorted-proxy QA histograms:

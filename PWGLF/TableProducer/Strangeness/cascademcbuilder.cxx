@@ -65,28 +65,28 @@ struct cascademcbuilder {
   //*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*
   // Helper struct to contain CascMCCore information prior to filling
   struct mcCascinfo {
-    int label;
-    int motherLabel;
-    int mcCollision;
-    int pdgCode;
-    int pdgCodeMother;
-    int pdgCodeV0;
-    int pdgCodePositive;
-    int pdgCodeNegative;
-    int pdgCodeBachelor;
-    bool isPhysicalPrimary;
+    int label{};
+    int motherLabel{};
+    int mcCollision{};
+    int pdgCode{};
+    int pdgCodeMother{};
+    int pdgCodeV0{};
+    int pdgCodePositive{};
+    int pdgCodeNegative{};
+    int pdgCodeBachelor{};
+    bool isPhysicalPrimary{};
     int processPositive = -1;
     int processNegative = -1;
     int processBachelor = -1;
-    std::array<float, 3> xyz;
-    std::array<float, 3> lxyz;
-    std::array<float, 3> posP;
-    std::array<float, 3> negP;
-    std::array<float, 3> bachP;
-    std::array<float, 3> momentum;
-    int mcParticlePositive;
-    int mcParticleNegative;
-    int mcParticleBachelor;
+    std::array<float, 3> xyz{};
+    std::array<float, 3> lxyz{};
+    std::array<float, 3> posP{};
+    std::array<float, 3> negP{};
+    std::array<float, 3> bachP{};
+    std::array<float, 3> momentum{};
+    int mcParticlePositive{};
+    int mcParticleNegative{};
+    int mcParticleBachelor{};
   };
   mcCascinfo thisInfo;
   //*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*
