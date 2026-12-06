@@ -53,9 +53,7 @@ struct TimestampConfigurables : o2::framework::ConfigurableGroup {
 class TimestampModule
 {
  public:
-  TimestampModule()
-  {
-  }
+  TimestampModule() = default;
 
   o2::common::timestamp::TimestampConfigurables timestampOpts;
 

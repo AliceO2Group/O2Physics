@@ -91,7 +91,7 @@ using MyFemtoPair = o2::aod::singletrackselector::FemtoPair<TrackTypePtr>;
 class ResoPair : public MyFemtoPair
 {
  public:
-  ResoPair() {}
+  ResoPair() = default;
   ResoPair(TrackTypePtr const& first, TrackTypePtr const& second) : MyFemtoPair(first, second)
   {
     setPair(first, second);

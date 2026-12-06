@@ -86,8 +86,7 @@ class FemtoDreamCascadeSelection
  public:
   FemtoDreamCascadeSelection()
 
-  {
-  }
+    = default;
 
   /// Initializes histograms for the task
   template <o2::aod::femtodreamparticle::ParticleType part,

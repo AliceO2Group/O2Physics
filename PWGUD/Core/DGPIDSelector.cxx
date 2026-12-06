@@ -38,9 +38,7 @@ float particleMass(TDatabasePDG* pdg, int pid)
 
 // =============================================================================
 // DGPIDCut
-DGPIDCut::DGPIDCut()
-{
-}
+DGPIDCut::DGPIDCut() = default;
 
 DGPIDCut::DGPIDCut(float numPart, float cutPID, float cutDetector, float cutType, float cutApply,
                    float ptMin, float ptMax, float nSigmamin, float nSigmamax) : mnumPart{static_cast<int>(numPart)}, mcutPID{static_cast<int>(cutPID)}, mcutDetector{static_cast<int>(cutDetector)}, mcutType{static_cast<int>(cutType)}, mcutApply{static_cast<int>(cutApply)}, mptMin{ptMin}, mptMax{ptMax}, mdetValuemin{nSigmamin}, mdetValuemax{nSigmamax}
@@ -51,9 +49,7 @@ DGPIDCut::DGPIDCut(float* cutValues) : mnumPart(static_cast<int>(cutValues[0])),
 {
 }
 
-DGPIDCut::~DGPIDCut()
-{
-}
+DGPIDCut::~DGPIDCut() = default;
 
 // -----------------------------------------------------------------------------
 void DGPIDCut::Print()
@@ -385,9 +381,7 @@ int DGAnaparHolder::permutations(int n0, std::vector<std::vector<int>>& perms)
 
 // =============================================================================
 // DGParticle
-DGParticle::DGParticle()
-{
-}
+DGParticle::DGParticle() = default;
 
 DGParticle::~DGParticle()
 {

@@ -73,9 +73,7 @@ class FemtoUniverseV0Selection
   : public FemtoUniverseObjectSelection<float, femto_universe_v0_selection::V0Sel>
 {
  public:
-  FemtoUniverseV0Selection()
-  {
-  }
+  FemtoUniverseV0Selection() = default;
   /// Initializes histograms for the task
   template <o2::aod::femtouniverseparticle::ParticleType part,
             o2::aod::femtouniverseparticle::ParticleType daugh,

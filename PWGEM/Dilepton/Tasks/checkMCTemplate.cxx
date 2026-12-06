@@ -188,7 +188,7 @@ struct checkMCTemplate {
   const o2::dataformats::MeanVertexObject* mMeanVtx = nullptr;
   o2::base::MatLayerCylSet* lut = nullptr;
 
-  ~checkMCTemplate() {}
+  ~checkMCTemplate() = default;
 
   void init(o2::framework::InitContext&)
   {

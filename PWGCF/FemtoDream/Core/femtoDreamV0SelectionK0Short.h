@@ -75,9 +75,7 @@ class FemtoDreamV0Selection
   : public FemtoDreamObjectSelection<float, femto_dream_v0_selection::V0Sel>
 {
  public:
-  FemtoDreamV0Selection()
-  {
-  }
+  FemtoDreamV0Selection() = default;
 
   /// Initializes histograms for the task
   template <o2::aod::femtodreamparticle::ParticleType part, o2::aod::femtodreamparticle::ParticleType daugh, typename cutContainerType>

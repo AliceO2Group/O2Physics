@@ -85,10 +85,7 @@ class FemtoUniverseCascadeSelection
   // do cutculatora
 
  public:
-  FemtoUniverseCascadeSelection()
-
-  {
-  }
+  FemtoUniverseCascadeSelection() = default;
 
   /// Initializes histograms for the task
   template <o2::aod::femtouniverseparticle::ParticleType part, o2::aod::femtouniverseparticle::ParticleType daugh, o2::aod::femtouniverseparticle::ParticleType bach, typename CutContainerType>

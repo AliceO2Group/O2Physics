@@ -262,7 +262,7 @@ struct SingleTrackQC {
   o2::framework::HistogramRegistry fRegistry{"output", {}, o2::framework::OutputObjHandlingPolicy::AnalysisObject, false, false}; // 1 o2::framework::HistogramRegistry can keep up to 512 histograms
   static constexpr std::string_view event_cut_types[2] = {"before/", "after/"};
 
-  ~SingleTrackQC() {}
+  ~SingleTrackQC() = default;
 
   void addhistograms()
   {

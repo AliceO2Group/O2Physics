@@ -72,9 +72,7 @@ enum PhiContainerPosition {
 class FemtoWorldPhiSelection : public FemtoWorldObjectSelection<float, femtoWorldPhiSelection::PhiSel>
 {
  public:
-  FemtoWorldPhiSelection()
-  {
-  }
+  FemtoWorldPhiSelection() = default;
   /// Initializes histograms for the task
   template <o2::aod::femtoworldparticle::ParticleType part, o2::aod::femtoworldparticle::ParticleType daugh, typename cutContainerType>
   void init(o2::framework::HistogramRegistry* registry);

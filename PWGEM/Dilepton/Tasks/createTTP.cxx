@@ -206,7 +206,7 @@ struct createTTP {
     addhistograms();
   }
 
-  ~createTTP() {}
+  ~createTTP() = default;
 
   template <typename TBC>
   void initCCDB(TBC const& bc)

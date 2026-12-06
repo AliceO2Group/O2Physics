@@ -29,7 +29,7 @@ class OrbitRange : public TNamed
 {
  public:
   explicit OrbitRange(const char* name = "orbitRange") : TNamed(name, name) {}
-  ~OrbitRange() {}
+  ~OrbitRange() = default;
   void SetRunNumber(uint32_t runNumber) { fRunNumber = runNumber; }
   void SetMinOrbit(uint32_t orbit) { fMinOrbit = orbit; }
   void SetMaxOrbit(uint32_t orbit) { fMaxOrbit = orbit; }

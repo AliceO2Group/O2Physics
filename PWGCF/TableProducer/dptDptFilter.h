@@ -1518,9 +1518,7 @@ inline bool isEventSelected(CollisionObject const& collision, float& centormult)
 //////////////////////////////////////////////////////////////////////////////////
 
 struct TpcExcludeTrack {
-  TpcExcludeTrack()
-  {
-  }
+  TpcExcludeTrack() = default;
   explicit TpcExcludeTrack(TpcExclusionMethod m)
   {
     static constexpr float DefaultPhiBinShift = 0.5f;

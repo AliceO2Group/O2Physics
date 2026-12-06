@@ -27,7 +27,7 @@ class EMFwdTrack
   {
   }
 
-  ~EMFwdTrack() {}
+  ~EMFwdTrack() = default;
 
   float pt() const { return fPt; }
   float eta() const { return fEta; }
@@ -69,7 +69,7 @@ class EMFwdTrackWithCov : public EMFwdTrack
   {
   }
 
-  ~EMFwdTrackWithCov() {}
+  ~EMFwdTrackWithCov() = default;
 
   float x() const { return fX; }
   float y() const { return fY; }

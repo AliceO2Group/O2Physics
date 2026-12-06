@@ -21,7 +21,7 @@ struct UDGoodRunSelector {
 
  public:
   // constructor
-  UDGoodRunSelector() {}
+  UDGoodRunSelector() = default;
   explicit UDGoodRunSelector(std::string const& goodRunsFile);
   ~UDGoodRunSelector();
 

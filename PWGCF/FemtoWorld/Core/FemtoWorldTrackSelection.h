@@ -72,9 +72,7 @@ enum TrackContainerPosition {
 class FemtoWorldTrackSelection : public FemtoWorldObjectSelection<float, femtoWorldTrackSelection::TrackSel>
 {
  public:
-  FemtoWorldTrackSelection()
-  {
-  }
+  FemtoWorldTrackSelection() = default;
 
   /// Initializes histograms for the task
   /// \tparam part Type of the particle for proper naming of the folders for QA

@@ -70,9 +70,7 @@ enum V0ContainerPosition {
 class FemtoWorldV0Selection : public FemtoWorldObjectSelection<float, femtoWorldV0Selection::V0Sel>
 {
  public:
-  FemtoWorldV0Selection()
-  {
-  }
+  FemtoWorldV0Selection() = default;
   /// Initializes histograms for the task
   template <o2::aod::femtoworldparticle::ParticleType part, o2::aod::femtoworldparticle::ParticleType daugh, typename cutContainerType>
   void init(o2::framework::HistogramRegistry* registry);

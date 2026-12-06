@@ -32,7 +32,7 @@ class EMTrack
   {
   }
 
-  ~EMTrack() {}
+  ~EMTrack() = default;
 
   float pt() const { return fPt; }
   float eta() const { return fEta; }
@@ -79,7 +79,7 @@ class EMTrackWithCov : public EMTrack
     fCZZ = CZZ;
   }
 
-  ~EMTrackWithCov() {}
+  ~EMTrackWithCov() = default;
 
   float x() const { return fX; }
   float y() const { return fY; }
@@ -132,7 +132,7 @@ class EMPair : public EMTrack
     fVNeg = ROOT::Math::PtEtaPhiMVector(0, 0, 0, 0);
   }
 
-  ~EMPair() {}
+  ~EMPair() = default;
   float mass() const { return fMass; }
   float rapidity() const { return std::log((std::sqrt(std::pow(fMass, 2) + std::pow(fPt * std::cosh(fEta), 2)) + fPt * std::sinh(fEta)) / std::sqrt(std::pow(fMass, 2) + std::pow(fPt, 2))); }
 
@@ -218,7 +218,7 @@ class EMTrackUL // ultra-light track. Use this when you don't care sign or DCA. 
   {
   }
 
-  ~EMTrackUL() {}
+  ~EMTrackUL() = default;
 
   float pt() const { return fPt; }
   float eta() const { return fEta; }

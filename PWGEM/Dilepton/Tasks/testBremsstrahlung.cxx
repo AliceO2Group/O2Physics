@@ -68,7 +68,7 @@ struct testBremsstrahlung {
   const o2::dataformats::MeanVertexObject* mMeanVtx = nullptr;
   o2::base::MatLayerCylSet* lut = nullptr;
 
-  ~testBremsstrahlung() {}
+  ~testBremsstrahlung() = default;
 
   void init(o2::framework::InitContext&)
   {

@@ -73,9 +73,7 @@ enum TrackContainerPosition {
 class FemtoDreamTrackSelection : public FemtoDreamObjectSelection<float, femtoDreamTrackSelection::TrackSel>
 {
  public:
-  FemtoDreamTrackSelection()
-  {
-  }
+  FemtoDreamTrackSelection() = default;
 
   /// Initializes histograms for the task
   /// \tparam part Type of the particle for proper naming of the folders for QA

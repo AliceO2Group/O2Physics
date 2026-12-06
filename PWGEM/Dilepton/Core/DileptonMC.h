@@ -358,7 +358,7 @@ struct DileptonMC {
   }; // unordered_map is better, but cannot be constexpr.
   static constexpr std::string_view unfolding_dilepton_source_types[3] = {"sm/", "ccbar/", "bbbar/"};
 
-  ~DileptonMC() {}
+  ~DileptonMC() = default;
 
   void addhistograms()
   {

@@ -38,9 +38,9 @@ class pidSelector
 {
  public:
   // constructor/destructor
-  pidSelector() {}
+  pidSelector() = default;
   explicit pidSelector(std::vector<std::vector<double>>& pidcuts);
-  ~pidSelector() {}
+  ~pidSelector() = default;
 
   // setter
   void clear();
@@ -169,9 +169,9 @@ class angleCut
 {
  public:
   // constructor/destructor
-  angleCut() {}
+  angleCut() = default;
   explicit angleCut(std::pair<std::string, std::string> rNames, double angleMin, double angleMax);
-  ~angleCut() {}
+  ~angleCut() = default;
 
   std::pair<std::string, std::string> rNames() { return fRnames; }
   std::pair<double, double> angleRange() { return std::pair<double, double>{fAngleMin, fAngleMax}; }
@@ -191,11 +191,11 @@ class reconstructedParticle
 {
  public:
   // constructor/destructor
-  reconstructedParticle() {}
+  reconstructedParticle() = default;
   explicit reconstructedParticle(std::string name, const TLorentzVector& ivm, std::vector<int>& comb) : fName(std::move(name)), fIVM(ivm), fComb(comb)
   {
   }
-  ~reconstructedParticle() {}
+  ~reconstructedParticle() = default;
 
   std::string name() { return fName; }
   TLorentzVector lv() { return fIVM; }
@@ -213,11 +213,11 @@ class reconstructedEvent
 {
  public:
   // constructor/destructor
-  reconstructedEvent() {}
+  reconstructedEvent() = default;
   explicit reconstructedEvent(recResType recs, int chargeState, std::vector<int>& comb) : fRecs(std::move(recs)), fComb(comb), fChargeState(chargeState)
   {
   }
-  ~reconstructedEvent() {}
+  ~reconstructedEvent() = default;
 
   recResType recResonances() { return fRecs; }
   std::vector<int> comb() { return fComb; }
@@ -236,7 +236,7 @@ class resonance
  public:
   // constructor/destructor
   resonance();
-  ~resonance() {}
+  ~resonance() = default;
 
   // setters
   void init();
@@ -458,7 +458,7 @@ class decayTree
  public:
   // constructor/destructor
   decayTree();
-  ~decayTree() {}
+  ~decayTree() = default;
 
   // setters
   // read decay tree from json file

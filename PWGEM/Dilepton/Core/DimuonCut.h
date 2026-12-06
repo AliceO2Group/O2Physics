@@ -41,7 +41,7 @@ class DimuonCut : public TNamed
   DimuonCut() = default;
   DimuonCut(const char* name, const char* title) : TNamed(name, title) {}
 
-  ~DimuonCut() {}
+  ~DimuonCut() = default;
 
   enum class DimuonCuts : int {
     // pair cut

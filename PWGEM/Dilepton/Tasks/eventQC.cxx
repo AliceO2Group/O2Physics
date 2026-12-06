@@ -179,7 +179,7 @@ struct eventQC {
     addhistograms();
   }
 
-  ~eventQC() {}
+  ~eventQC() = default;
 
   template <typename TBC>
   void initCCDB(TBC const& bc)

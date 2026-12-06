@@ -45,7 +45,7 @@ enum Decays { kTwoBody = 2,
               kThreeBody = 3 };
 
 struct TrackProperties {
-  TrackProperties() {}
+  TrackProperties() = default;
   float x{0}, y{0}, z{0}, px{0}, py{0}, pz{0};
   uint8_t tpcNcls{0}, itsNcls{0};
   float tpcChi2{0}, itsChi2{0}, itsMeanClsSizeL{0};
@@ -57,7 +57,7 @@ struct TrackProperties {
 };
 
 struct HyperNucleus {
-  HyperNucleus() {}
+  HyperNucleus() = default;
   int pdgCode{0}, isReconstructed{0}, globalIndex{0};
   uint8_t species{0}, speciesMC{0};
   bool isMatter{0}, passedEvSel{0}, isMatterMC{0}, passedEvSelMC{0}, isPhysicalPrimary{0}, collisionMcTrue{0};

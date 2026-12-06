@@ -226,7 +226,7 @@ struct prefilterDielectron {
     mRunNumber = collision.runNumber();
   }
 
-  ~prefilterDielectron() {}
+  ~prefilterDielectron() = default;
 
   void addhistograms()
   {

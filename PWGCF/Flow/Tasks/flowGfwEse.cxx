@@ -257,7 +257,7 @@ struct FlowGfwEse {
     double v3{0.};
     double v4{0.};
     int density{0};
-    DensityCorr() {}
+    DensityCorr() = default;
   };
 
   O2_DEFINE_CONFIGURABLE(cfgAnalysisType, bool, true, "true for ese, false for mean-pT");
