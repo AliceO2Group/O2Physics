@@ -90,7 +90,7 @@ struct LumiStabilityLightIons {
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternL;
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternLE;
 
-  std::string strLPMProductionTag = "";
+  std::string strLPMProductionTag;
   const int nBCsPerOrbit = 3564;
 
   parameters::GRPLHCIFData* mLHCIFdata = nullptr;
