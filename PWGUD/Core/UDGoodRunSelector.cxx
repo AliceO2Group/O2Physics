@@ -118,6 +118,7 @@ bool UDGoodRunSelector::init(std::string const& goodRunsFile)
 
   // is it a proper json document?
   if (jsonDocument.HasParseError()) {
+    fclose(fjson);
     LOGF(error, "Check the goodRuns file! There is a problem with the format!");
     return false;
   }
