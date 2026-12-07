@@ -1132,6 +1132,18 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi};
 
+  enum GenCollInfo {
+    GenCollAll = 0,
+    GenCollPassedTVX,
+    GenCollPassedTF,
+    GenCollPassedITSROF,
+    GenCollPassedTVXAndTF,
+    GenCollPassedTVXAndITSROF,
+    GenCollPassedTFAndITSROF,
+    GenCollPassedTVXAndTFAndITSROF,
+    NGenColl
+  };
+
   // Table aliases
   using TracksWMcIU = soa::Join<aod::TracksIU, McTrackLabels>;
   using McCollisionsNoCents = soa::Join<aod::Collisions, aod::EvSels, aod::PVMults, aod::McCollisionLabels>;
@@ -1149,6 +1161,13 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
   HistogramRegistry registry{"registry"};
   HfEventSelectionMc hfEvSelMc;
 
+  struct : ConfigurableGroup {
+    std::string prefix = "histConfigs";
+    Configurable<int> nBinGenXic0Pt{"nBinGenXic0Pt", 2000, "Number of bins for gen xic0's pt distribution"};
+    Configurable<float> minPtXic0Gen{"minPtXic0Gen", 0.0, "min pT of gen xic0"};
+    Configurable<float> maxPtXic0Gen{"maxPtXic0Gen", 20.0, "max pT of gen xic0"};
+  } histConfigs;
+
   void init(InitContext& initContext)
   {
     const std::array<bool, 3> mcProcesses{doprocessMcNoCent, doprocessMcCentFT0C, doprocessMcCentFT0M};
@@ -1163,6 +1182,36 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
         break;
       }
     }
+
+    registry.add("hGenCollWithCharm", "hGenCollWithCharm", {kTH2F, {{NGenColl, -0.5, NGenColl-0.5}, {NMcDecayChannels, 0.5, NMcDecayChannels+0.5}}});
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollAll, "All GenColl with CharmBaryon");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVX, "GenColl passed TVX");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTF, "GenColl passed TF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedITSROF, "GenColl passed ITSROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVXAndTF, "GenColl passed TVX & TF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVXAndITSROF, "GenColl passed TVX & ITS ROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTFAndITSROF, "GenColl passed TF & ITS ROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVXAndTFAndITSROF, "GenColl passed TVX & TF & ITS ROF");
+
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#Xi^{0}_{c} #rightarrow #Xi #pi");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#Xi^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#Omega^{0}_{c} #rightarrow #Omega #pi");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#Omega^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#Omega^{0}_{c} #rightarrow #Xi #pi");
+
+    registry.add("hGenCharmPrompt", ";pT prompt-Charm0;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels+0.5}}});
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#Xi^{0}_{c} #rightarrow #Xi #pi");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#Xi^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#Omega^{0}_{c} #rightarrow #Omega #pi");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#Omega^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#Omega^{0}_{c} #rightarrow #Xi #pi");
+
+    registry.add("hGenCharmNonPrompt", ";pT non prompt-Charm;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels+0.5}}});
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#bar{#Xi^{0}_{c}} #rightarrow #Xi #pi");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#bar{#Xi^{0}_{c}} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#bar{#Omega^{0}_{c}} #rightarrow #Omega #pi");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#bar{#Omega^{0}_{c}} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#bar{#Omega^{0}_{c}} #rightarrow #Xi #pi");
   }
 
   template <typename Track, std::size_t N>
@@ -1274,11 +1323,14 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
 
     // Match generated particles
     for (const auto& mcCollision : mcCollisions) {
+
+      const auto& bc = mcCollision.template bc_as<BCsInfo>();
       const auto& mcParticlesPerMcColl = mcParticles.sliceBy(mcParticlesPerMcCollision, mcCollision.globalIndex());
 
       float centrality{-1.f};
       o2::hf_evsel::HfCollisionRejectionMask rejectionMask{};
       int nSplitColl{0};
+      std::vector<int> matchedDecayChannel{};
 
       if constexpr (centEstimator == o2::hf_centrality::CentralityEstimator::None) {
         const auto collSlice = collsWithMcLabels.sliceBy(colPerMcCollision, mcCollision.globalIndex());
@@ -1336,6 +1388,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
                   // Lambda -> p + pi
                   if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, daughterCascade, +kLambda0, std::array{+kProton, +kPiMinus}, true)) {
                     flagChannelMain = sign * decayChannelFlags[decayChannel];
+                    matchedDecayChannel.push_back(std::abs(flagChannelMain));
                     break;
                   }
                 } // V0 daughter loop
@@ -1349,12 +1402,36 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
           origin = RecoDecay::getCharmHadronOrigin(mcParticles, particle, false, &idxBhadMothers);
         }
         if (origin == RecoDecay::OriginType::NonPrompt) {
+          registry.fill(HIST("hGenCharmNonPrompt"), particle.pt(), std::abs(flagChannelMain));
           rowMcMatchGenCascBach(flagChannelMain, origin, flagChannelResonant, idxBhadMothers[0]);
         } else {
+          if (origin == RecoDecay::OriginType::Prompt) {
+            registry.fill(HIST("hGenCharmPrompt"), particle.pt(), std::abs(flagChannelMain));
+          }
           rowMcMatchGenCascBach(flagChannelMain, origin, flagChannelResonant, -1);
         }
-
       } // particle loop
+
+      std::sort(matchedDecayChannel.begin(), matchedDecayChannel.end());
+      matchedDecayChannel.erase(std::unique(matchedDecayChannel.begin(), matchedDecayChannel.end()), matchedDecayChannel.end());
+
+      if (matchedDecayChannel.size() != 0) {
+        for (const auto& channel : matchedDecayChannel) {
+
+          bool bcPassTvx = bc.selection_bit(aod::evsel::kIsTriggerTVX);
+          bool bcPassTF = bc.selection_bit(aod::evsel::kNoTimeFrameBorder);
+          bool bcPassITSROF = bc.selection_bit(aod::evsel::kNoITSROFrameBorder);
+        
+          registry.fill(HIST("hGenCollWithCharm"), GenCollAll, channel);
+          if (bcPassTvx) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVX, channel);
+          if (bcPassTF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTF, channel);
+          if (bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedITSROF, channel);
+          if (bcPassTvx && bcPassTF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTF, channel);
+          if (bcPassTvx && bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndITSROF, channel);
+          if (bcPassTF && bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTFAndITSROF, channel);
+          if (bcPassTvx && bcPassTF && bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTFAndITSROF, channel);
+        }
+      }
     } // end of collision loop
   }
 
