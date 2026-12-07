@@ -17,7 +17,7 @@
 ///   - Dielectrons(+Extra,+All)                               : analysis-same-event-pairing
 ///   - ReducedPhotons + ReducedPhotonLegs                     : dq-photon-skimmer (PWGDQ/TableProducer/dqPhotonSkimmer.cxx)
 ///     (PCM photons of the PWG-EM photon-conversion-builder, re-indexed to ReducedEvents at skimming time)
-///   This workflow itself has no dependency on PWG-EM code.
+///   The only PWG-EM dependency is the header-only PCM ML response (EmMlResponsePCM), used for the optional BDT photon selection.
 ///
 /// Differences with respect to the 2024 prototype (ikantak/O2Physics, branch chic240205, AnalysisDileptonPhoton):
 ///   - photons are sliced by the DQ ReducedEvents index. The prototype sliced by the EM reduced-event index and
@@ -34,10 +34,17 @@
 
 #include "PWGDQ/Tasks/tableReader_withAssoc.h"
 
+#include "PWGEM/PhotonMeson/Core/EmMlResponsePCM.h"
+#include "Tools/ML/MlResponse.h"
+
+#include <CCDB/CcdbApi.h>
+#include <Framework/Array2D.h>
+
 #include <Framework/AnalysisTask.h>
 #include <Framework/runDataProcessing.h>
 
 #include <TH1D.h>
+#include <TH2F.h>
 
 #include <algorithm>
 #include <cmath>
@@ -71,6 +78,63 @@ DECLARE_SOA_TABLE(DileptonPhotonCands, "AOD", "DQLLGAMMACAND", //!
                   dileptonphoton::MassLL, dileptonphoton::PtLL, dileptonphoton::PtGamma, dileptonphoton::EtaGamma, dileptonphoton::RGamma,
                   dileptonphoton::LegCutMap, dileptonphoton::InAcceptance, dileptonphoton::IsMixedEvent);
 } // namespace o2::aod
+
+// ---------------------------------------------------------------------------------------------
+// Optional BDT photon selection with the PWG-EM PCM ML response (PWGEM/PhotonMeson/Core/EmMlResponsePCM.h).
+// EmMlResponsePCM fills the input features from the getters of the EM V0PhotonCandidate and of the legs; the adapters
+// below expose those getters for one ReducedPhotons + ReducedPhotonLegs row, so the feature definitions (names and
+// order) are the EM ones and PCM models trained on PWG-EM derived data can be used as they are.
+namespace dqphotonml
+{
+struct LegAdapter {
+  float nSigmaEl;
+  float nSigmaPi;
+  [[nodiscard]] float tpcNSigmaEl() const { return nSigmaEl; }
+  [[nodiscard]] float tpcNSigmaPi() const { return nSigmaPi; }
+};
+
+template <typename TPhoton>
+struct PhotonCandidateAdapter {
+  TPhoton const& g;
+  // photon
+  [[nodiscard]] float getConversionPointX() const { return g.vx(); }
+  [[nodiscard]] float getConversionPointY() const { return g.vy(); }
+  [[nodiscard]] float getConversionPointZ() const { return g.vz(); }
+  [[nodiscard]] float getDcaXYToPV() const { return g.dcaXYtopv(); }
+  [[nodiscard]] float getDcaZToPV() const { return g.dcaZtopv(); }
+  [[nodiscard]] float getPCA() const { return g.pca(); }
+  [[nodiscard]] float getAlpha() const { return g.alpha(); }
+  [[nodiscard]] float getQt() const { return g.qtarm(); }
+  [[nodiscard]] float getChi2NDF() const { return g.chiSquareNDF(); }
+  [[nodiscard]] float getCosPARZ() const { return g.cospaRZ(); }
+  [[nodiscard]] float getCosPAXY() const { return g.cospaXY(); }
+  [[nodiscard]] float getCosPA() const { return g.cospa(); }
+  [[nodiscard]] float getPsiPair() const { return g.psipair(); }
+  [[nodiscard]] float getPhiV() const { return g.phiv(); }
+  // e+ leg
+  [[nodiscard]] float getPosDcaXY() const { return g.posDcaXY(); }
+  [[nodiscard]] float getPosDcaZ() const { return g.posDcaZ(); }
+  [[nodiscard]] float getPosEta() const { return std::asinh(g.posPz() / std::hypot(g.posPx(), g.posPy())); }
+  [[nodiscard]] float getPosTPCNClsShared() const { return g.posTPCNClsShared(); }
+  [[nodiscard]] float getPosTPCNClsFindable() const { return g.posTPCNClsFindable(); }
+  [[nodiscard]] float getPosTPCNClsFindableMinusShared() const { return g.posTPCNClsFindableMinusFound(); } // EM name, holds findable - found
+  [[nodiscard]] float getPosTPCNClsFindableMinusCrossedRows() const { return g.posTPCNClsFindableMinusCrossedRows(); }
+  [[nodiscard]] float getPosTPCChi2NCl() const { return g.posTPCChi2NCl(); }
+  [[nodiscard]] float getPosTPCSignal() const { return g.posTPCSignal(); }
+  [[nodiscard]] float getPosITSClusterSizes() const { return static_cast<float>(g.posITSClusterSizes()); }
+  // e- leg
+  [[nodiscard]] float getEleDcaXY() const { return g.negDcaXY(); }
+  [[nodiscard]] float getEleDcaZ() const { return g.negDcaZ(); }
+  [[nodiscard]] float getEleEta() const { return std::asinh(g.negPz() / std::hypot(g.negPx(), g.negPy())); }
+  [[nodiscard]] float getEleTPCNClsShared() const { return g.negTPCNClsShared(); }
+  [[nodiscard]] float getEleTPCNClsFindable() const { return g.negTPCNClsFindable(); }
+  [[nodiscard]] float getEleTPCNClsFindableMinusShared() const { return g.negTPCNClsFindableMinusFound(); } // EM name, holds findable - found
+  [[nodiscard]] float getEleTPCNClsFindableMinusCrossedRows() const { return g.negTPCNClsFindableMinusCrossedRows(); }
+  [[nodiscard]] float getEleTPCChi2NCl() const { return g.negTPCChi2NCl(); }
+  [[nodiscard]] float getEleTPCSignal() const { return g.negTPCSignal(); }
+  [[nodiscard]] float getEleITSClusterSizes() const { return static_cast<float>(g.negITSClusterSizes()); }
+};
+} // namespace dqphotonml
 
 using MyPhotons = o2::soa::Join<o2::aod::ReducedPhotons, o2::aod::ReducedPhotonLegs>;
 using MyBarrelTracksWithInfo = o2::soa::Join<o2::aod::ReducedTracks, o2::aod::ReducedTracksBarrel, o2::aod::ReducedTracksBarrelPID, o2::aod::ReducedTracksBarrelInfo>;
@@ -108,6 +172,29 @@ struct AnalysisDileptonPhoton {
     o2::framework::Configurable<float> maxLegTPCNSigmaEl{"maxLegTPCNSigmaEl", 999., "max TPC n sigma_el of both legs"};
     o2::framework::Configurable<int> requireITSLegs{"requireITSLegs", 0, "number of legs with ITS hits required (0, 1 or 2)"};
   } fConfigPhoton;
+
+  // optional BDT photon selection, applied after the rectangular cuts above (same configurables as the PWG-EM builder)
+  struct : o2::framework::ConfigurableGroup {
+    std::string prefix = "photonMl";
+    o2::framework::Configurable<bool> applyMl{"applyMl", false, "apply the BDT photon selection"};
+    o2::framework::Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "load the ONNX models from CCDB (otherwise local files)"};
+    o2::framework::Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "CCDB url for the models"};
+    o2::framework::Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "timestamp of the ONNX files in CCDB"};
+    o2::framework::Configurable<std::vector<std::string>> modelPathsCCDB{"modelPathsCCDB", std::vector<std::string>{"path_ccdb/BDT_PCM/"}, "CCDB paths of the models, one per pT bin"};
+    o2::framework::Configurable<std::vector<std::string>> onnxFileNames{"onnxFileNames", std::vector<std::string>{"ModelHandler_onnx_PCM.onnx"}, "ONNX file names, one per pT bin"};
+    o2::framework::Configurable<std::vector<std::string>> namesInputFeatures{"namesInputFeatures", std::vector<std::string>{"v0PhotonCandidatefDCAxyToPV", "v0PhotonCandidatefCosPA"}, "input feature names, in the order used in the training (as in PWG-EM EmMlResponsePCM)"};
+    o2::framework::Configurable<std::vector<double>> binsPt{"binsPt", std::vector<double>{0.0, 1e10}, "pT bin limits, one model per bin"};
+    o2::framework::Configurable<int> nClasses{"nClasses", 2, "number of output classes of the model"};
+    o2::framework::Configurable<std::vector<int>> cutDir{"cutDir", std::vector<int>{o2::cuts_ml::CutDirection::CutGreater, o2::cuts_ml::CutDirection::CutNot}, "per class: 0 = reject score above the cut, 1 = reject score below, 2 = no cut"};
+    o2::framework::Configurable<std::vector<double>> cutsFlat{"cutsFlat", std::vector<double>{0.5, 0.5}, "score cuts, flattened [bin0_class0, bin0_class1, ..., binN_classM]"};
+    o2::framework::Configurable<int> scoreForQA{"scoreForQA", 0, "class whose score is filled in the QA histograms (0: background for a 2-class model)"};
+  } fConfigPhotonMl;
+
+  o2::analysis::EmMlResponsePCM<float> fPhotonMlResponse;
+  o2::ccdb::CcdbApi fCcdbApi;
+  std::vector<float> fPhotonMlOutput;
+  o2::framework::OutputObj<TH2F> fPhotonScoreBefore{TH2F("PhotonBdtScoreBeforeCut", "BDT score before the cut;#it{p}_{T}^{#gamma} (GeV/#it{c});score", 200, 0., 20., 1000, 0., 1.)};
+  o2::framework::OutputObj<TH2F> fPhotonScoreAfter{TH2F("PhotonBdtScoreAfterCut", "BDT score after the cut;#it{p}_{T}^{#gamma} (GeV/#it{c});score", 200, 0., 20., 1000, 0., 1.)};
 
   o2::framework::Configurable<bool> fConfigRejectSharedTracks{"cfgRejectSharedTracks", true, "reject photons sharing an AO2D track with a dilepton leg"};
   o2::framework::Configurable<bool> fConfigAcceptanceCut{"cfgAcceptanceCut", true, "also fill the 'Acc' histogram classes: |eta| of legs and photon and |y| of the triplet below cfgAcceptanceEta"};
@@ -207,6 +294,45 @@ struct AnalysisDileptonPhoton {
     }
     if (fLegCutBits.empty()) {
       LOG(fatal) << "None of the requested leg cuts (" << fConfigLegCuts.value << ") is used in analysis-same-event-pairing (" << pairingCuts << ")";
+    }
+
+    // ---- BDT photon selection
+    if (fConfigPhotonMl.applyMl) {
+      const int nBins = static_cast<int>(fConfigPhotonMl.binsPt->size()) - 1;
+      const int nCl = fConfigPhotonMl.nClasses;
+      if (nBins < 1) {
+        LOG(fatal) << "photonMl.binsPt needs at least two limits";
+      }
+      if (static_cast<int>(fConfigPhotonMl.cutDir->size()) != nCl) {
+        LOG(fatal) << "photonMl.cutDir has " << fConfigPhotonMl.cutDir->size() << " entries, nClasses is " << nCl;
+      }
+      if (static_cast<int>(fConfigPhotonMl.cutsFlat->size()) != nBins * nCl) {
+        LOG(fatal) << "photonMl.cutsFlat has " << fConfigPhotonMl.cutsFlat->size() << " entries, expected nBins x nClasses = " << nBins * nCl;
+      }
+      if (static_cast<int>(fConfigPhotonMl.onnxFileNames->size()) != nBins) {
+        LOG(fatal) << "photonMl.onnxFileNames has " << fConfigPhotonMl.onnxFileNames->size() << " entries, expected one per pT bin (" << nBins << ")";
+      }
+      if (fConfigPhotonMl.scoreForQA < 0 || fConfigPhotonMl.scoreForQA >= nCl) {
+        LOG(fatal) << "photonMl.scoreForQA must be between 0 and nClasses-1";
+      }
+      std::vector<std::string> labelsBins;
+      for (int i = 0; i < nBins; i++) {
+        labelsBins.emplace_back(Form("pt bin %d", i));
+      }
+      std::vector<std::string> labelsClasses;
+      for (int i = 0; i < nCl; i++) {
+        labelsClasses.emplace_back(Form("score class %d", i));
+      }
+      o2::framework::LabeledArray<double> cuts(fConfigPhotonMl.cutsFlat->data(), nBins, nCl, labelsBins, labelsClasses);
+      fPhotonMlResponse.configure(fConfigPhotonMl.binsPt.value, cuts, fConfigPhotonMl.cutDir.value, nCl);
+      if (fConfigPhotonMl.loadModelsFromCCDB) {
+        fCcdbApi.init(fConfigPhotonMl.ccdbUrl.value);
+        fPhotonMlResponse.setModelPathsCCDB(fConfigPhotonMl.onnxFileNames.value, fCcdbApi, fConfigPhotonMl.modelPathsCCDB.value, fConfigPhotonMl.timestampCCDB.value);
+      } else {
+        fPhotonMlResponse.setModelPathsLocal(fConfigPhotonMl.onnxFileNames.value);
+      }
+      fPhotonMlResponse.cacheInputFeaturesIndices(fConfigPhotonMl.namesInputFeatures.value); // EM feature names; fatal if unknown
+      fPhotonMlResponse.init();
     }
 
     // ---- histograms
@@ -342,13 +468,34 @@ struct AnalysisDileptonPhoton {
     }
   }
 
+  template <typename TPhoton>
+  bool isPhotonSelectedMl(TPhoton const& g, bool fillQA)
+  {
+    const dqphotonml::PhotonCandidateAdapter<TPhoton> candidate{g};
+    const dqphotonml::LegAdapter posLeg{g.posTPCNSigmaEl(), g.posTPCNSigmaPi()};
+    const dqphotonml::LegAdapter negLeg{g.negTPCNSigmaEl(), g.negTPCNSigmaPi()};
+    auto features = fPhotonMlResponse.getInputFeatures(candidate, posLeg, negLeg);
+    const bool sel = fPhotonMlResponse.isSelectedMl(features, g.pt(), fPhotonMlOutput);
+    if (fillQA && !fPhotonMlOutput.empty()) {
+      const float score = fPhotonMlOutput[fConfigPhotonMl.scoreForQA];
+      fPhotonScoreBefore->Fill(g.pt(), score);
+      if (sel) {
+        fPhotonScoreAfter->Fill(g.pt(), score);
+      }
+    }
+    return sel;
+  }
+
   template <typename TPhotons>
   std::vector<bool> selectPhotons(TPhotons const& photons, bool fillQA)
   {
     std::vector<bool> selected;
     selected.reserve(photons.size());
     for (auto const& photon : photons) {
-      const bool sel = isPhotonSelected(photon);
+      bool sel = isPhotonSelected(photon);
+      if (sel && fConfigPhotonMl.applyMl) {
+        sel = isPhotonSelectedMl(photon, fillQA);
+      }
       selected.push_back(sel);
       if (fillQA) {
         VarManager::FillPhoton<fgPhotonFillMap>(photon, fValuesPhoton);

@@ -1612,6 +1612,75 @@ DECLARE_SOA_COLUMN(PosDetMap, posDetMap, uint8_t);         //! track::DetectorMa
 DECLARE_SOA_COLUMN(NegDetMap, negDetMap, uint8_t);         //! track::DetectorMap of the e- leg
 DECLARE_SOA_COLUMN(PosTrackId, posTrackId, int);           //! AO2D track index of the e+ leg
 DECLARE_SOA_COLUMN(NegTrackId, negTrackId, int);           //! AO2D track index of the e- leg
+// additional variables of the PWG-EM V0PhotonsKF / V0Legs tables (inputs of the PCM BDT, EmMlResponsePCM)
+DECLARE_SOA_COLUMN(CosPARZ, cospaRZ, float);                                                        //! cosine of pointing angle in the rz plane
+DECLARE_SOA_COLUMN(PosDcaXY, posDcaXY, float);                                                      //! e+ leg DCAxy to PV (cm)
+DECLARE_SOA_COLUMN(PosDcaZ, posDcaZ, float);                                                        //! e+ leg DCAz to PV (cm)
+DECLARE_SOA_COLUMN(PosTPCNClsFindable, posTPCNClsFindable, uint8_t);                                //!
+DECLARE_SOA_COLUMN(PosTPCNClsFindableMinusFound, posTPCNClsFindableMinusFound, int8_t);             //!
+DECLARE_SOA_COLUMN(PosTPCNClsFindableMinusCrossedRows, posTPCNClsFindableMinusCrossedRows, int8_t); //!
+DECLARE_SOA_COLUMN(PosTPCNClsShared, posTPCNClsShared, uint8_t);                                    //!
+DECLARE_SOA_COLUMN(PosTPCChi2NCl, posTPCChi2NCl, float);                                            //!
+DECLARE_SOA_COLUMN(PosTPCInnerParam, posTPCInnerParam, float);                                      //! momentum at the TPC inner wall (GeV/c)
+DECLARE_SOA_COLUMN(PosTPCSignal, posTPCSignal, float);                                              //! TPC dE/dx
+DECLARE_SOA_COLUMN(PosTPCNSigmaPi, posTPCNSigmaPi, float);                                          //!
+DECLARE_SOA_COLUMN(PosITSClusterSizes, posITSClusterSizes, uint32_t);                               //! 4 bits per ITS layer
+DECLARE_SOA_COLUMN(PosITSChi2NCl, posITSChi2NCl, float);                                            //!
+DECLARE_SOA_COLUMN(NegDcaXY, negDcaXY, float);                                                      //! e- leg DCAxy to PV (cm)
+DECLARE_SOA_COLUMN(NegDcaZ, negDcaZ, float);                                                        //! e- leg DCAz to PV (cm)
+DECLARE_SOA_COLUMN(NegTPCNClsFindable, negTPCNClsFindable, uint8_t);                                //!
+DECLARE_SOA_COLUMN(NegTPCNClsFindableMinusFound, negTPCNClsFindableMinusFound, int8_t);             //!
+DECLARE_SOA_COLUMN(NegTPCNClsFindableMinusCrossedRows, negTPCNClsFindableMinusCrossedRows, int8_t); //!
+DECLARE_SOA_COLUMN(NegTPCNClsShared, negTPCNClsShared, uint8_t);                                    //!
+DECLARE_SOA_COLUMN(NegTPCChi2NCl, negTPCChi2NCl, float);                                            //!
+DECLARE_SOA_COLUMN(NegTPCInnerParam, negTPCInnerParam, float);                                      //! momentum at the TPC inner wall (GeV/c)
+DECLARE_SOA_COLUMN(NegTPCSignal, negTPCSignal, float);                                              //! TPC dE/dx
+DECLARE_SOA_COLUMN(NegTPCNSigmaPi, negTPCNSigmaPi, float);                                          //!
+DECLARE_SOA_COLUMN(NegITSClusterSizes, negITSClusterSizes, uint32_t);                               //! 4 bits per ITS layer
+DECLARE_SOA_COLUMN(NegITSChi2NCl, negITSChi2NCl, float);                                            //!
+// derived quantities, as the dynamic columns of the EM V0Legs
+DECLARE_SOA_DYNAMIC_COLUMN(PosTPCNClsFound, posTPCNClsFound, [](uint8_t findable, int8_t findableMinusFound) -> int16_t { return static_cast<int16_t>(findable) - findableMinusFound; });
+DECLARE_SOA_DYNAMIC_COLUMN(NegTPCNClsFound, negTPCNClsFound, [](uint8_t findable, int8_t findableMinusFound) -> int16_t { return static_cast<int16_t>(findable) - findableMinusFound; });
+DECLARE_SOA_DYNAMIC_COLUMN(PosTPCNClsCrossedRows, posTPCNClsCrossedRows, [](uint8_t findable, int8_t findableMinusCrossedRows) -> int16_t { return static_cast<int16_t>(findable) - findableMinusCrossedRows; });
+DECLARE_SOA_DYNAMIC_COLUMN(NegTPCNClsCrossedRows, negTPCNClsCrossedRows, [](uint8_t findable, int8_t findableMinusCrossedRows) -> int16_t { return static_cast<int16_t>(findable) - findableMinusCrossedRows; });
+DECLARE_SOA_DYNAMIC_COLUMN(PosITSNCls, posITSNCls, [](uint32_t sizes) -> uint8_t {
+  uint8_t n = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    n += ((sizes >> (layer * 4)) & 0xf) > 0;
+  }
+  return n;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(NegITSNCls, negITSNCls, [](uint32_t sizes) -> uint8_t {
+  uint8_t n = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    n += ((sizes >> (layer * 4)) & 0xf) > 0;
+  }
+  return n;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(PosMeanITSClusterSize, posMeanITSClusterSize, [](uint32_t sizes) -> float {
+  int n = 0;
+  int sum = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    int s = (sizes >> (layer * 4)) & 0xf;
+    if (s > 0) {
+      n++;
+      sum += s;
+    }
+  }
+  return n > 0 ? static_cast<float>(sum) / n : 0.f;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(NegMeanITSClusterSize, negMeanITSClusterSize, [](uint32_t sizes) -> float {
+  int n = 0;
+  int sum = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    int s = (sizes >> (layer * 4)) & 0xf;
+    if (s > 0) {
+      n++;
+      sum += s;
+    }
+  }
+  return n > 0 ? static_cast<float>(sum) / n : 0.f;
+});
 DECLARE_SOA_DYNAMIC_COLUMN(Pt, pt, [](float px, float py) -> float { return std::sqrt(px * px + py * py); });
 DECLARE_SOA_DYNAMIC_COLUMN(P, p, [](float px, float py, float pz) -> float { return std::sqrt(px * px + py * py + pz * pz); });
 DECLARE_SOA_DYNAMIC_COLUMN(Eta, eta, [](float px, float py, float pz) -> float { return std::asinh(pz / std::sqrt(px * px + py * py)); });
@@ -1627,7 +1696,7 @@ DECLARE_SOA_TABLE(ReducedPhotons, "AOD", "REDUCEDPHOTON", //! PCM photons, index
                   reducedphoton::Px, reducedphoton::Py, reducedphoton::Pz,
                   reducedphoton::Vx, reducedphoton::Vy, reducedphoton::Vz,
                   reducedphoton::MGamma, reducedphoton::DCAxyToPV, reducedphoton::DCAzToPV,
-                  reducedphoton::CosPA, reducedphoton::CosPAXY, reducedphoton::PCA,
+                  reducedphoton::CosPA, reducedphoton::CosPAXY, reducedphoton::CosPARZ, reducedphoton::PCA,
                   reducedphoton::Alpha, reducedphoton::QtArm, reducedphoton::ChiSquareNDF,
                   reducedphoton::PhiV, reducedphoton::PsiPair,
                   reducedphoton::Pt<reducedphoton::Px, reducedphoton::Py>,
@@ -1637,12 +1706,29 @@ DECLARE_SOA_TABLE(ReducedPhotons, "AOD", "REDUCEDPHOTON", //! PCM photons, index
                   reducedphoton::V0Radius<reducedphoton::Vx, reducedphoton::Vy>);
 using ReducedPhoton = ReducedPhotons::iterator;
 
-DECLARE_SOA_TABLE(ReducedPhotonLegs, "AOD", "REDPHOTONLEG", //! leg information, joinable with ReducedPhotons
+DECLARE_SOA_TABLE(ReducedPhotonLegs, "AOD", "REDPHOTONLEG", //! leg information (one row per photon, both legs), joinable with ReducedPhotons
                   reducedphoton::PosPx, reducedphoton::PosPy, reducedphoton::PosPz,
                   reducedphoton::NegPx, reducedphoton::NegPy, reducedphoton::NegPz,
                   reducedphoton::PosTPCNSigmaEl, reducedphoton::NegTPCNSigmaEl,
                   reducedphoton::PosDetMap, reducedphoton::NegDetMap,
-                  reducedphoton::PosTrackId, reducedphoton::NegTrackId);
+                  reducedphoton::PosTrackId, reducedphoton::NegTrackId,
+                  reducedphoton::PosDcaXY, reducedphoton::PosDcaZ,
+                  reducedphoton::PosTPCNClsFindable, reducedphoton::PosTPCNClsFindableMinusFound, reducedphoton::PosTPCNClsFindableMinusCrossedRows, reducedphoton::PosTPCNClsShared,
+                  reducedphoton::PosTPCChi2NCl, reducedphoton::PosTPCInnerParam, reducedphoton::PosTPCSignal, reducedphoton::PosTPCNSigmaPi,
+                  reducedphoton::PosITSClusterSizes, reducedphoton::PosITSChi2NCl,
+                  reducedphoton::NegDcaXY, reducedphoton::NegDcaZ,
+                  reducedphoton::NegTPCNClsFindable, reducedphoton::NegTPCNClsFindableMinusFound, reducedphoton::NegTPCNClsFindableMinusCrossedRows, reducedphoton::NegTPCNClsShared,
+                  reducedphoton::NegTPCChi2NCl, reducedphoton::NegTPCInnerParam, reducedphoton::NegTPCSignal, reducedphoton::NegTPCNSigmaPi,
+                  reducedphoton::NegITSClusterSizes, reducedphoton::NegITSChi2NCl,
+                  // dynamic columns
+                  reducedphoton::PosTPCNClsFound<reducedphoton::PosTPCNClsFindable, reducedphoton::PosTPCNClsFindableMinusFound>,
+                  reducedphoton::NegTPCNClsFound<reducedphoton::NegTPCNClsFindable, reducedphoton::NegTPCNClsFindableMinusFound>,
+                  reducedphoton::PosTPCNClsCrossedRows<reducedphoton::PosTPCNClsFindable, reducedphoton::PosTPCNClsFindableMinusCrossedRows>,
+                  reducedphoton::NegTPCNClsCrossedRows<reducedphoton::NegTPCNClsFindable, reducedphoton::NegTPCNClsFindableMinusCrossedRows>,
+                  reducedphoton::PosITSNCls<reducedphoton::PosITSClusterSizes>,
+                  reducedphoton::NegITSNCls<reducedphoton::NegITSClusterSizes>,
+                  reducedphoton::PosMeanITSClusterSize<reducedphoton::PosITSClusterSizes>,
+                  reducedphoton::NegMeanITSClusterSize<reducedphoton::NegITSClusterSizes>);
 using ReducedPhotonLeg = ReducedPhotonLegs::iterator;
 } // namespace o2::aod
 

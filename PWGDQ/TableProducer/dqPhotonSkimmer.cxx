@@ -11,6 +11,7 @@
 //
 /// \file dqPhotonSkimmer.cxx
 /// \brief Writes the PCM photons of the PWG-EM photon-conversion-builder into the DQ skimmed data model.
+/// \author Isabel Kantak, Ana Marin a.marin@gsi.de
 ///
 /// Runs in the same workflow as table-maker-with-assoc (or table-maker). It reads ReducedEventsInfo, which the
 /// DQ table-maker writes for every skimmed event (one row per ReducedEvents row, holding the AO2D collision
@@ -109,11 +110,19 @@ struct DqPhotonSkimmer {
       auto const pos = g.posTrack_as<aod::V0Legs>();
       auto const ele = g.negTrack_as<aod::V0Legs>();
       photonTable(it->second, g.px(), g.py(), g.pz(), g.vx(), g.vy(), g.vz(),
-                  g.mGamma(), g.dcaXYtopv(), g.dcaZtopv(), g.cospa(), g.cospaXY(), g.pca(),
+                  g.mGamma(), g.dcaXYtopv(), g.dcaZtopv(), g.cospa(), g.cospaXY(), g.cospaRZ(), g.pca(),
                   g.alpha(), g.qtarm(), g.chiSquareNDF(), g.phiv(), g.psipair());
       photonLegTable(pos.px(), pos.py(), pos.pz(), ele.px(), ele.py(), ele.pz(),
                      pos.tpcNSigmaEl(), ele.tpcNSigmaEl(), pos.detectorMap(), ele.detectorMap(),
-                     pos.trackId(), ele.trackId());
+                     pos.trackId(), ele.trackId(),
+                     pos.dcaXY(), pos.dcaZ(),
+                     pos.tpcNClsFindable(), pos.tpcNClsFindableMinusFound(), pos.tpcNClsFindableMinusCrossedRows(), pos.tpcNClsShared(),
+                     pos.tpcChi2NCl(), pos.tpcInnerParam(), pos.tpcSignal(), pos.tpcNSigmaPi(),
+                     pos.itsClusterSizes(), pos.itsChi2NCl(),
+                     ele.dcaXY(), ele.dcaZ(),
+                     ele.tpcNClsFindable(), ele.tpcNClsFindableMinusFound(), ele.tpcNClsFindableMinusCrossedRows(), ele.tpcNClsShared(),
+                     ele.tpcChi2NCl(), ele.tpcInnerParam(), ele.tpcSignal(), ele.tpcNSigmaPi(),
+                     ele.itsClusterSizes(), ele.itsChi2NCl());
       registry.fill(HIST("hCounter"), 5.);
     }
   }
