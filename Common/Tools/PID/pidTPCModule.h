@@ -538,7 +538,7 @@ class pidTPCModule
       LOG(fatal) << "createNetworkPrediction(): networkVersion '" << networkVersion << "' and number of features " << inputDimensions << " are not compatible according to NNVersionsDictionary";
     }
 
-    const int hadronicRateNorm = collsys == CollisionSystemType::kCollSyspp ? HadronicRateNormPp : HadronicRateNormAa;
+    const auto hadronicRateNorm = collsys == CollisionSystemType::kCollSyspp ? HadronicRateNormPp : HadronicRateNormAa;
 
     // Deliberately uninitialised: the evaluation loop below writes every element
     // (one block per mass hypothesis), so zero-initialising would only touch
