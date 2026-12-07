@@ -832,8 +832,8 @@ class pidTPCModule
         }
         //_________________________________________________________
 
-        double hadronicRate;
-        int occupancy;
+        double hadronicRate{};
+        int occupancy{};
         if (trk.has_collision() && cols.size() > 0) {
           auto collision = cols.iteratorAt(trk.collisionId());
           hadronicRate = hadronicRateForCollision[trk.collisionId()];
