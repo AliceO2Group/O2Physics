@@ -509,7 +509,7 @@ struct jetDrift {
       eventBuffer.pop_front();
     }
     BufferedEvent bevt;
-    bevt.particles[0] = curTracks[1];
+    bevt.particles[0] = curTracks[0];
     bevt.particles[1] = curTracks[1];
     bevt.psiEP = psiReco;
     eventBuffer.push_back(bevt);
