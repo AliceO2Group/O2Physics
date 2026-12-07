@@ -43,7 +43,18 @@ std::map<int, TEfficiency*> effVsEta;
 struct alice3Efficiency {
   Configurable<std::vector<int>> pdgCodes{"pdgCodes", {211}, "List of PDG codes to consider for efficiency calculation"};
   OutputObj<THashList> outList{"output"};
-  Configurable<std::pair<float, float>> etaRange{"etaRange", {-5.f, 5.f}, "Eta range for efficiency calculation"};
+  struct : ConfigurableGroup {
+    std::string prefix = "selections"; // JSON group name
+    Configurable<std::pair<float, float>> etaRange{"etaRange", {-5.f, 5.f}, "Eta range for efficiency calculation"};
+    Configurable<bool> requirePhysicalPrimary{"requirePhysicalPrimary", true, "Require physical primary for efficiency calculation"};
+  } cfgSelections;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "binning"; // JSON group name
+    Configurable<std::array<float, 3>> pt{"pt", {500, 0, 100}, "pT binning (GeV/c)"};
+    Configurable<std::array<float, 3>> eta{"eta", {100, -5, 5}, "eta binning"};
+  } cfgBinning;
+
   void init(o2::framework::InitContext&)
   {
     outList.setObject(new THashList);
@@ -55,8 +66,8 @@ struct alice3Efficiency {
       return eff;
     };
     for (auto pdg : pdgCodes.value) {
-      effVsPt[pdg] = createEff("efficiency", "p_{T} (GeV/c)", pdg, 100, 0, 10);
-      effVsEta[pdg] = createEff("efficiency_eta", "#eta", pdg, 100, -5, 5);
+      effVsPt[pdg] = createEff("efficiency", "p_{T} (GeV/c)", pdg, cfgBinning.pt.value[0], cfgBinning.pt.value[1], cfgBinning.pt.value[2]);
+      effVsEta[pdg] = createEff("efficiency_eta", "#eta", pdg, cfgBinning.eta.value[0], cfgBinning.eta.value[1], cfgBinning.eta.value[2]);
     }
   }
 
@@ -67,13 +78,13 @@ struct alice3Efficiency {
 
     // Lambda function to select particles after all cuts
     auto isParticleSelected = [&](const o2::aod::McParticle& p) {
-      if (!p.isPhysicalPrimary()) {
+      if (p.isPhysicalPrimary() != cfgSelections.requirePhysicalPrimary.value) {
         return false;
       }
-      if (p.eta() < etaRange.value.first) {
+      if (p.eta() < cfgSelections.etaRange.value.first) {
         return false;
       }
-      if (p.eta() > etaRange.value.second) {
+      if (p.eta() > cfgSelections.etaRange.value.second) {
         return false;
       }
       return true;
