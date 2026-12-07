@@ -330,7 +330,7 @@ class pidTPCModule
     speciesNetworkFlags[8] = pidTPCopts.useNetworkAl;
 
     // Initialise metadata object for CCDB calls from AO2D metadata
-    if (pidTPCopts.recoPass.value == "") {
+    if (pidTPCopts.recoPass.value.empty()) {
       if (metadataInfo.isFullyDefined()) {
         metadata["RecoPassName"] = metadataInfo.get("RecoPassName");
         LOGP(info, "Automatically setting reco pass for TPC Response to {} from AO2D", metadata["RecoPassName"]);
@@ -406,7 +406,7 @@ class pidTPCModule
           }
         } else {
           /// Taking the network from local file
-          if (pidTPCopts.networkPathLocally.value == "") {
+          if (pidTPCopts.networkPathLocally.value.empty()) {
             LOG(fatal) << "Local path must be set (flag networkPathLocally)! Aborting...";
           }
           LOG(info) << "Using local file [" << pidTPCopts.networkPathLocally.value << "] for the TPC PID response correction.";
@@ -475,7 +475,7 @@ class pidTPCModule
       const auto& bc = bcs.begin();
       // Initialise correct TPC response object before NN setup (for NCl normalisation)
       if (useCCDBParam && pidTPCopts.ccdbTimestamp.value == 0 && !ccdb->isCachedObjectValid(pidTPCopts.ccdbPath.value, bc.timestamp())) { // Updating parametrisation only if the initial timestamp is 0
-        if (pidTPCopts.recoPass.value == "") {
+        if (pidTPCopts.recoPass.value.empty()) {
           LOGP(info, "Retrieving latest TPC response object for timestamp {}:", bc.timestamp());
         } else {
           LOGP(info, "Retrieving TPC Response for timestamp {} and recoPass {}:", bc.timestamp(), pidTPCopts.recoPass.value);
@@ -900,7 +900,7 @@ class pidTPCModule
 
       const auto& bc = trk.has_collision() && cols.size() > 0 ? cols.rawIteratorAt(trk.collisionId()).template bc_as<aod::BCsWithTimestamps>() : bcs.begin();
       if (useCCDBParam && pidTPCopts.ccdbTimestamp.value == 0 && !ccdb->isCachedObjectValid(pidTPCopts.ccdbPath.value, bc.timestamp())) { // Updating parametrisation only if the initial timestamp is 0
-        if (pidTPCopts.recoPass.value == "") {
+        if (pidTPCopts.recoPass.value.empty()) {
           LOGP(info, "Retrieving latest TPC response object for timestamp {}:", bc.timestamp());
         } else {
           LOGP(info, "Retrieving TPC Response for timestamp {} and recoPass {}:", bc.timestamp(), pidTPCopts.recoPass.value);
