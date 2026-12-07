@@ -118,7 +118,7 @@ DECLARE_SOA_COLUMN(TimestampD, timestampD, int64_t); //! Timestamp of the D meso
 
 // Definition of the D meson table for offline event mixing
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define DECLARE_DMESON_ME_TABLE(_cand_type_, _marker_value_, _description_)           \
+#define DECLARE_DMESON_ME_TABLE(_cand_type_, _marker_value_, _description_)             \
   DECLARE_SOA_TABLE(_cand_type_, "AOD", _description_, o2::soa::Marker<_marker_value_>, \
                     hf_correlation_d_meson_had::PtD,                                    \
                     hf_correlation_d_meson_had::YD,                                     \

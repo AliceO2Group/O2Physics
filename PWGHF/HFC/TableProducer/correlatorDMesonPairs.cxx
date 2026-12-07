@@ -963,7 +963,7 @@ struct HfCorrelatorDMesonPairs {
         fillPair<IsMcRec>(candidate1, candidate2, candidateType1, candidateType2,
                           outputMlD0Cand1, outputMlD0barCand1, outputMlD0Cand2, outputMlD0barCand2);
       } // end inner loop (Cand2)
-    }   // end outer loop (Cand1)
+    } // end outer loop (Cand1)
   }
 
   /// D0(bar)-D0(bar) correlation pair builder - for real data and data-like analysis (i.e. reco-level w/o matching request via MC truth)
