@@ -51,6 +51,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -964,8 +965,8 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     std::string stringRunNumber = std::to_string(ebye.fRunNumber);
     const auto rlRunDurationPair = ccdb.service->getRunDuration(ebye.fRunNumber);
     // ebye.fRunDuration = static_cast<double>((rlRunDurationPair.second - rlRunDurationPair.first) * 1e-3);
-    double rlTime = static_cast<double>((bc.timestamp() - rlRunDurationPair.first) * 1e-3); // ms->s
-    float rlInteractionRate = static_cast<float>(irFetcher.fetch(ccdb.service, ebye.fTimeStamp, ebye.fRunNumber, "ZNC hadronic"));
+    auto rlTime = static_cast<double>((bc.timestamp() - rlRunDurationPair.first) * 1e-3); // ms->s
+    auto rlInteractionRate = static_cast<float>(irFetcher.fetch(ccdb.service, ebye.fTimeStamp, ebye.fRunNumber, "ZNC hadronic"));
     // LOGF(info, "time stamp: %d, interaction rate: %f", ebye.fTimeStamp, rlInteractionRate);
     // LOGF(info, "ITS bad=%d, ITS limited=%d, missing=%d", static_cast<int>(collision.rct_bit(o2::aod::rctsel::kITSBad)), static_cast<int>(collision.rct_bit(o2::aod::rctsel::kITSLimAccMCRepr)), static_cast<int>(collision.rct_bit(o2::aod::rctsel::kCcdbObjectLoaded)));
 
