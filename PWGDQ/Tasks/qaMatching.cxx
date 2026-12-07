@@ -3427,6 +3427,7 @@ struct QaMatching {
         }
 
         std::vector<float> inputML;
+        // if a second matching plane is defined, propagate the tracks to that plane and call the 2-plane ML response function
         if (matchingPlane2Z < 0.f) {
           mftTrackProp2 = propagateToZMft(mftTrackProp, matchingPlane2Z);
           mchTrackProp2 = propagateToZMch(mchTrackProp, matchingPlane2Z);
