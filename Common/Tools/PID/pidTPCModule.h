@@ -853,10 +853,11 @@ class pidTPCModule
 
         float fTrackOccN = occupancy / 1000.;
         float fOccTPCN = fNormMultTPC * 10; //(fNormMultTPC*10).clip(0,12)
-        if (fOccTPCN > kMaxAllowedOcc)
+        if (fOccTPCN > kMaxAllowedOcc) {
           fOccTPCN = kMaxAllowedOcc;
-        else if (fOccTPCN < 0)
+        } else if (fOccTPCN < 0) {
           fOccTPCN = 0;
+        }
 
         float fTrackOccMeanN = hadronicRate / 5;
         float side = trk.tgl() > 0 ? 1 : 0;
@@ -864,10 +865,11 @@ class pidTPCModule
         float a1pt2 = a1pt * a1pt;
         float atgl = std::abs(trk.tgl());
         float mbb0R = kExpectedTPCSignalMIP / fTPCSignal;
-        if (mbb0R > kMaxAllowedRatio)
+        if (mbb0R > kMaxAllowedRatio) {
           mbb0R = kMaxAllowedRatio;
-        else if (mbb0R < kMinAllowedRatio)
+        } else if (mbb0R < kMinAllowedRatio) {
           mbb0R = kMinAllowedRatio;
+        }
         // float mbb0R =  max(0.05,  min(50 / fTPCSignal, 1.05));
         float a1ptmbb0R = a1pt * mbb0R;
         float atglmbb0R = atgl * mbb0R;
@@ -878,10 +880,11 @@ class pidTPCModule
         float fTPCSignalN_CR0 = str_dedx_correction.fReal_fTPCSignalN(vec_occu, vec_track);
 
         float mbb0R1 = kExpectedTPCSignalMIP / (fTPCSignal / fTPCSignalN_CR0);
-        if (mbb0R1 > kMaxAllowedRatio)
+        if (mbb0R1 > kMaxAllowedRatio) {
           mbb0R1 = kMaxAllowedRatio;
-        else if (mbb0R1 < kMinAllowedRatio)
+        } else if (mbb0R1 < kMinAllowedRatio) {
           mbb0R1 = kMinAllowedRatio;
+        }
 
         std::vector<float> vec_track1 = {mbb0R1, a1pt, atgl, atgl * mbb0R1, a1pt * mbb0R1, side, a1pt2};
         float fTPCSignalN_CR1 = str_dedx_correction.fReal_fTPCSignalN(vec_occu, vec_track1);
@@ -964,8 +967,9 @@ class pidTPCModule
             }
           }
           tpcSignalToEvaluatePID = mcTunedTPCSignal; // pass this for further eval
-          if (pidTPCopts.enableTuneOnDataTable)
+          if (pidTPCopts.enableTuneOnDataTable) {
             products.tableTuneOnData(mcTunedTPCSignal);
+          }
         }
       }
 
