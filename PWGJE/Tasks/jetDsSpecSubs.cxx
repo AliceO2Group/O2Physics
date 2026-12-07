@@ -35,7 +35,10 @@
 #include <THnSparse.h>
 #include <TVector3.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -66,10 +69,7 @@ enum BinMCJetCntr {
   MCDJetsWithMCPMatch = 4,
   MatchedPairs = 5
 };
-
-//==============================================================
 // AOD tables for Ds-tagged jet observables
-//==============================================================
 namespace o2::aod
 {
 namespace jet_ds_output
@@ -101,7 +101,7 @@ DECLARE_SOA_COLUMN(McpDsEta, mcpDsEta, float);
 DECLARE_SOA_COLUMN(McpDsPhi, mcpDsPhi, float);
 DECLARE_SOA_COLUMN(McpZParallel, mcpZParallel, float);
 DECLARE_SOA_COLUMN(McpDeltaR, mcpDeltaR, float);
-
+// Detector level
 DECLARE_SOA_COLUMN(McdJetPt, mcdJetPt, float);
 DECLARE_SOA_COLUMN(McdJetEta, mcdJetEta, float);
 DECLARE_SOA_COLUMN(McdJetPhi, mcdJetPhi, float);
@@ -172,14 +172,230 @@ DECLARE_SOA_TABLE(DsMatchedJetTable, "AOD", "DSMATCHJET",
                   jet_ds_output::McdDeltaR,
                   // Truth
                   jet_ds_output::MatchedDsOrigin);
+// Flat, one-row-per-selected-association outputs for offline analysis.
+// IDs are local to the input timeframe; keep the DF/file context when merging.
+namespace ds_jet_flat
+{
+DECLARE_SOA_COLUMN(CollisionIndex, collisionIndex, int64_t);
+DECLARE_SOA_COLUMN(JetIndex, jetIndex, int64_t);
+DECLARE_SOA_COLUMN(CandidateIndex, candidateIndex, int64_t);
+DECLARE_SOA_COLUMN(CollisionZ, collisionZ, float);
+DECLARE_SOA_COLUMN(EventWiseSubtracted, eventWiseSubtracted, bool);
+DECLARE_SOA_COLUMN(JetPt, jetPt, float);
+DECLARE_SOA_COLUMN(JetEta, jetEta, float);
+DECLARE_SOA_COLUMN(JetPhi, jetPhi, float);
+DECLARE_SOA_COLUMN(JetR, jetR, float);
+DECLARE_SOA_COLUMN(JetNConst, jetNConst, int);
+DECLARE_SOA_COLUMN(JetMass, jetMass, float);
+DECLARE_SOA_COLUMN(Lambda11Tracks, lambda11Tracks, float);
+DECLARE_SOA_COLUMN(Lambda21Tracks, lambda21Tracks, float);
+DECLARE_SOA_COLUMN(Lambda11PlusDs, lambda11PlusDs, float);
+DECLARE_SOA_COLUMN(Lambda21PlusDs, lambda21PlusDs, float);
+DECLARE_SOA_COLUMN(DsMass, dsMass, float);
+DECLARE_SOA_COLUMN(DsPt, dsPt, float);
+DECLARE_SOA_COLUMN(DsEta, dsEta, float);
+DECLARE_SOA_COLUMN(DsPhi, dsPhi, float);
+DECLARE_SOA_COLUMN(DsY, dsY, float);
+DECLARE_SOA_COLUMN(ZParallel, zParallel, float);
+DECLARE_SOA_COLUMN(DeltaR, deltaR, float);
+DECLARE_SOA_COLUMN(MlScores, mlScores, std::vector<float>);
+DECLARE_SOA_COLUMN(MlScore0, mlScore0, float);
+DECLARE_SOA_COLUMN(MlScore1, mlScore1, float);
+DECLARE_SOA_COLUMN(MlScore2, mlScore2, float);
+DECLARE_SOA_COLUMN(MlScoresValid, mlScoresValid, bool);
+DECLARE_SOA_COLUMN(DsOrigin, dsOrigin, int);
+DECLARE_SOA_COLUMN(FlagMcMatchRec, flagMcMatchRec, int);
+DECLARE_SOA_COLUMN(HasMatchedJet, hasMatchedJet, bool);
+DECLARE_SOA_COLUMN(McCollisionIndex, mcCollisionIndex, int64_t);
+DECLARE_SOA_COLUMN(EventWeight, eventWeight, double);
+} // namespace ds_jet_flat
+DECLARE_SOA_TABLE(DsDataFlatTable, "AOD", "DSDATAFLAT",
+                  ds_jet_flat::CollisionIndex,
+                  ds_jet_flat::JetIndex,
+                  ds_jet_flat::CandidateIndex,
+                  ds_jet_flat::CollisionZ,
+                  ds_jet_flat::EventWiseSubtracted,
+                  ds_jet_flat::JetPt,
+                  ds_jet_flat::JetEta,
+                  ds_jet_flat::JetPhi,
+                  ds_jet_flat::JetR,
+                  ds_jet_flat::JetNConst,
+                  ds_jet_flat::JetMass,
+                  ds_jet_flat::Lambda11Tracks,
+                  ds_jet_flat::Lambda21Tracks,
+                  ds_jet_flat::Lambda11PlusDs,
+                  ds_jet_flat::Lambda21PlusDs,
+                  ds_jet_flat::DsMass,
+                  ds_jet_flat::DsPt,
+                  ds_jet_flat::DsEta,
+                  ds_jet_flat::DsPhi,
+                  ds_jet_flat::DsY,
+                  ds_jet_flat::ZParallel,
+                  ds_jet_flat::DeltaR,
+                  ds_jet_flat::MlScores,
+                  ds_jet_flat::MlScore0,
+                  ds_jet_flat::MlScore1,
+                  ds_jet_flat::MlScore2,
+                  ds_jet_flat::MlScoresValid,
+                  ds_jet_flat::DsOrigin,
+                  ds_jet_flat::FlagMcMatchRec,
+                  ds_jet_flat::HasMatchedJet,
+                  ds_jet_flat::McCollisionIndex,
+                  ds_jet_flat::EventWeight);
+DECLARE_SOA_TABLE(DsMCDFlatTable, "AOD", "DSMCDMLFLAT",
+                  ds_jet_flat::CollisionIndex,
+                  ds_jet_flat::JetIndex,
+                  ds_jet_flat::CandidateIndex,
+                  ds_jet_flat::CollisionZ,
+                  ds_jet_flat::EventWiseSubtracted,
+                  ds_jet_flat::JetPt,
+                  ds_jet_flat::JetEta,
+                  ds_jet_flat::JetPhi,
+                  ds_jet_flat::JetR,
+                  ds_jet_flat::JetNConst,
+                  ds_jet_flat::JetMass,
+                  ds_jet_flat::Lambda11Tracks,
+                  ds_jet_flat::Lambda21Tracks,
+                  ds_jet_flat::Lambda11PlusDs,
+                  ds_jet_flat::Lambda21PlusDs,
+                  ds_jet_flat::DsMass,
+                  ds_jet_flat::DsPt,
+                  ds_jet_flat::DsEta,
+                  ds_jet_flat::DsPhi,
+                  ds_jet_flat::DsY,
+                  ds_jet_flat::ZParallel,
+                  ds_jet_flat::DeltaR,
+                  ds_jet_flat::MlScores,
+                  ds_jet_flat::MlScore0,
+                  ds_jet_flat::MlScore1,
+                  ds_jet_flat::MlScore2,
+                  ds_jet_flat::MlScoresValid,
+                  ds_jet_flat::DsOrigin,
+                  ds_jet_flat::FlagMcMatchRec,
+                  ds_jet_flat::HasMatchedJet,
+                  ds_jet_flat::McCollisionIndex,
+                  ds_jet_flat::EventWeight);
+
+namespace ds_jet_generated
+{
+DECLARE_SOA_COLUMN(Source, source, int);
+DECLARE_SOA_COLUMN(McCollisionIndex, mcCollisionIndex, int64_t);
+DECLARE_SOA_COLUMN(JetIndex, jetIndex, int64_t);
+DECLARE_SOA_COLUMN(CandidateIndex, candidateIndex, int64_t);
+DECLARE_SOA_COLUMN(CollisionZ, collisionZ, float);
+DECLARE_SOA_COLUMN(EventWeight, eventWeight, double);
+DECLARE_SOA_COLUMN(JetPt, jetPt, float);
+DECLARE_SOA_COLUMN(JetEta, jetEta, float);
+DECLARE_SOA_COLUMN(JetPhi, jetPhi, float);
+DECLARE_SOA_COLUMN(JetR, jetR, float);
+DECLARE_SOA_COLUMN(JetNConst, jetNConst, int);
+DECLARE_SOA_COLUMN(JetMass, jetMass, float);
+DECLARE_SOA_COLUMN(Lambda11Tracks, lambda11Tracks, float);
+DECLARE_SOA_COLUMN(Lambda21Tracks, lambda21Tracks, float);
+DECLARE_SOA_COLUMN(Lambda11PlusDs, lambda11PlusDs, float);
+DECLARE_SOA_COLUMN(Lambda21PlusDs, lambda21PlusDs, float);
+DECLARE_SOA_COLUMN(DsPt, dsPt, float);
+DECLARE_SOA_COLUMN(DsEta, dsEta, float);
+DECLARE_SOA_COLUMN(DsPhi, dsPhi, float);
+DECLARE_SOA_COLUMN(DsY, dsY, float);
+DECLARE_SOA_COLUMN(ZParallel, zParallel, float);
+DECLARE_SOA_COLUMN(DeltaR, deltaR, float);
+DECLARE_SOA_COLUMN(DsOrigin, dsOrigin, int);
+DECLARE_SOA_COLUMN(FlagMcMatchGen, flagMcMatchGen, int);
+DECLARE_SOA_COLUMN(HasMatchedJet, hasMatchedJet, bool);
+} // namespace ds_jet_generated
+DECLARE_SOA_TABLE(DsMCPFlatTable, "AOD", "DSMCPFLAT",
+                  ds_jet_generated::Source,
+                  ds_jet_generated::McCollisionIndex,
+                  ds_jet_generated::JetIndex,
+                  ds_jet_generated::CandidateIndex,
+                  ds_jet_generated::CollisionZ,
+                  ds_jet_generated::EventWeight,
+                  ds_jet_generated::JetPt,
+                  ds_jet_generated::JetEta,
+                  ds_jet_generated::JetPhi,
+                  ds_jet_generated::JetR,
+                  ds_jet_generated::JetNConst,
+                  ds_jet_generated::JetMass,
+                  ds_jet_generated::Lambda11Tracks,
+                  ds_jet_generated::Lambda21Tracks,
+                  ds_jet_generated::Lambda11PlusDs,
+                  ds_jet_generated::Lambda21PlusDs,
+                  ds_jet_generated::DsPt,
+                  ds_jet_generated::DsEta,
+                  ds_jet_generated::DsPhi,
+                  ds_jet_generated::DsY,
+                  ds_jet_generated::ZParallel,
+                  ds_jet_generated::DeltaR,
+                  ds_jet_generated::DsOrigin,
+                  ds_jet_generated::FlagMcMatchGen,
+                  ds_jet_generated::HasMatchedJet);
+namespace ds_jet_mc_event
+{
+DECLARE_SOA_COLUMN(Source, source, int);
+DECLARE_SOA_COLUMN(McCollisionIndex, mcCollisionIndex, int64_t);
+DECLARE_SOA_COLUMN(CollisionZ, collisionZ, float);
+DECLARE_SOA_COLUMN(EventWeight, eventWeight, double);
+DECLARE_SOA_COLUMN(PassEventSelection, passEventSelection, bool);
+DECLARE_SOA_COLUMN(PassVertex, passVertex, bool);
+}
+DECLARE_SOA_TABLE(DsMCEventTable, "AOD", "DSMCEVENT",
+                  ds_jet_mc_event::Source,
+                  ds_jet_mc_event::McCollisionIndex,
+                  ds_jet_mc_event::CollisionZ,
+                  ds_jet_mc_event::EventWeight,
+                  ds_jet_mc_event::PassEventSelection,
+                  ds_jet_mc_event::PassVertex);
+namespace ds_jet_match_link
+{
+DECLARE_SOA_COLUMN(McCollisionIndex, mcCollisionIndex, int64_t);
+DECLARE_SOA_COLUMN(RecoCollisionIndex, recoCollisionIndex, int64_t);
+DECLARE_SOA_COLUMN(McpJetIndex, mcpJetIndex, int64_t);
+DECLARE_SOA_COLUMN(McpCandidateIndex, mcpCandidateIndex, int64_t);
+DECLARE_SOA_COLUMN(McdJetIndex, mcdJetIndex, int64_t);
+DECLARE_SOA_COLUMN(McdCandidateIndex, mcdCandidateIndex, int64_t);
+DECLARE_SOA_COLUMN(EventWeight, eventWeight, double);
+DECLARE_SOA_COLUMN(McpJetMass, mcpJetMass, float);
+DECLARE_SOA_COLUMN(McpLambda11Tracks, mcpLambda11Tracks, float);
+DECLARE_SOA_COLUMN(McpLambda21Tracks, mcpLambda21Tracks, float);
+DECLARE_SOA_COLUMN(McpLambda11PlusDs, mcpLambda11PlusDs, float);
+DECLARE_SOA_COLUMN(McpLambda21PlusDs, mcpLambda21PlusDs, float);
+DECLARE_SOA_COLUMN(McdJetMass, mcdJetMass, float);
+DECLARE_SOA_COLUMN(McdLambda11Tracks, mcdLambda11Tracks, float);
+DECLARE_SOA_COLUMN(McdLambda21Tracks, mcdLambda21Tracks, float);
+DECLARE_SOA_COLUMN(McdLambda11PlusDs, mcdLambda11PlusDs, float);
+DECLARE_SOA_COLUMN(McdLambda21PlusDs, mcdLambda21PlusDs, float);
+}
+DECLARE_SOA_TABLE(DsMatchLinkTable, "AOD", "DSMATCHLINK",
+                  ds_jet_match_link::McCollisionIndex,
+                  ds_jet_match_link::RecoCollisionIndex,
+                  ds_jet_match_link::McpJetIndex,
+                  ds_jet_match_link::McpCandidateIndex,
+                  ds_jet_match_link::McdJetIndex,
+                  ds_jet_match_link::McdCandidateIndex,
+                  ds_jet_match_link::EventWeight,
+                  ds_jet_match_link::McpJetMass,
+                  ds_jet_match_link::McpLambda11Tracks,
+                  ds_jet_match_link::McpLambda21Tracks,
+
+                  ds_jet_match_link::McpLambda11PlusDs,
+                  ds_jet_match_link::McpLambda21PlusDs,
+                  ds_jet_match_link::McdJetMass,
+                  ds_jet_match_link::McdLambda11Tracks,
+                  ds_jet_match_link::McdLambda21Tracks,
+
+                  ds_jet_match_link::McdLambda11PlusDs,
+                  ds_jet_match_link::McdLambda21PlusDs);
 } // namespace o2::aod
 
 struct JetDsSpecSubs {
 
-  //==================
   // Type definitions
-  //==================
-
+  Produces<aod::DsMCPFlatTable> outputMCPFlat;
+  Produces<aod::DsMCEventTable> outputMCEvents;
+  Produces<aod::DsMatchLinkTable> outputMatchLinks;
+  Produces<aod::DsDataFlatTable> outputDataFlat;
+  Produces<aod::DsMCDFlatTable> outputMCDFlat;
   Produces<aod::DsMCDJetTable> outputMCDJets;
   Produces<aod::DsMCPJetTable> outputMCPJets;
   Produces<aod::DsMatchedJetTable> outputMatchedJets;
@@ -221,6 +437,14 @@ struct JetDsSpecSubs {
   // Configurable<float> centralityMin{"centralityMin", -999.f, "Minimum FT0M centrality"};
   // Configurable<float> centralityMax{"centralityMax", 999.f, "Maximum FT0M centrality"};
 
+  // Optional ML study: class indices must be checked in the model configuration.
+  // Disabled by default so that existing productions keep the same behaviour.
+  Configurable<bool> fillMlHistograms{"fillMlHistograms", false, "Store joint mass, kinematics and ML scores"};
+  Configurable<int> mlBackgroundIndex{"mlBackgroundIndex", -1, "Index of the background score in mlScores"};
+  Configurable<int> mlNonPromptIndex{"mlNonPromptIndex", -1, "Index of the non-prompt score in mlScores"};
+
+  Configurable<bool> fillFlatTables{"fillFlatTables", true, "Write candidate-jet flat tables with all available ML scores"};
+
   // internals
   std::vector<int> eventSelectionBits;
   int trackSelection = -1;
@@ -244,11 +468,118 @@ struct JetDsSpecSubs {
 
   using FilteredDsMCPJetsOnTheFly = soa::Filtered<DsMCPJetsOnTheFly>;
 
-  //=====================================================================================
+  //=======================
   // Histogram definitions
-  //=====================================================================================
-
+  //=======================
   HistogramRegistry registry;
+
+  // Check the two requested scores before filling the optional ML histograms.
+  // Status: 1 = stored, 2 = empty vector, 3 = missing index, 4 = invalid value.
+  template <typename TCandidate>
+  int readMlScores(TCandidate const& candidate, float& background, float& nonPrompt)
+  {
+    const auto scores = candidate.mlScores();
+
+    if (scores.size() == 0) {
+      return 2;
+    }
+
+    const int backgroundIndex = mlBackgroundIndex;
+    const int nonPromptIndex = mlNonPromptIndex;
+
+    if (backgroundIndex < 0 || nonPromptIndex < 0 ||
+        static_cast<size_t>(backgroundIndex) >= scores.size() ||
+        static_cast<size_t>(nonPromptIndex) >= scores.size()) {
+      return 3;
+    }
+
+    background = scores[backgroundIndex];
+    nonPrompt = scores[nonPromptIndex];
+
+    if (!std::isfinite(background) || !std::isfinite(nonPrompt) ||
+        background < 0.f || background > 1.f ||
+        nonPrompt < 0.f || nonPrompt > 1.f) {
+      return 4;
+    }
+
+    // ROOT puts the upper edge in overflow: retain scores equal to 1
+    // in the last regular bin, without changing any selection.
+    if (background == 1.f) {
+      background = std::nextafter(1.f, 0.f);
+    }
+    if (nonPrompt == 1.f) {
+      nonPrompt = std::nextafter(1.f, 0.f);
+    }
+
+    return 1;
+  }
+
+  // Missing scores must not reject an otherwise accepted candidate.
+  // Preserve all score values and their order; class names require model metadata.
+  template <typename TOutput, typename TCollision, typename TJet, typename TCandidate>
+  void fillRecoFlat(TOutput& output, TCollision const& collision, TJet const& jet,
+                    TCandidate const& candidate, float z, float dr,
+                    float angularity11, float angularity21, bool eventWise,
+                    int origin, int flag, bool matched, int64_t mcCollisionIndex = -1, double eventWeight = 1.)
+  {
+    if (!fillFlatTables) {
+      return;
+    }
+    std::vector<float> scores;
+    for (const auto score : candidate.mlScores()) {
+      scores.push_back(score);
+    }
+    bool valid = !scores.empty();
+    for (const auto score : scores) {
+      valid = valid && std::isfinite(score) && score >= 0.f && score <= 1.f;
+    }
+    const float missing = std::numeric_limits<float>::quiet_NaN();
+
+    const float s0 = scores.size() > 0 ? scores[0] : missing;
+    const float s1 = scores.size() > 1 ? scores[1] : missing;
+    const float s2 = scores.size() > 2 ? scores[2] : missing;
+
+    output(collision.globalIndex(), jet.globalIndex(), candidate.globalIndex(),
+           collision.posZ(), eventWise, jet.pt(), jet.eta(), jet.phi(), jet.r() / 100.f,
+           static_cast<int>(jet.template tracks_as<aod::JetTracks>().size() + jet.candidatesIds().size()),
+           jet.mass(), angularity11, angularity21,
+           lambdaPlusDs(jet, jet.template tracks_as<aod::JetTracks>(), candidate, 1.f),
+           lambdaPlusDs(jet, jet.template tracks_as<aod::JetTracks>(), candidate, 2.f),
+           candidate.m(), candidate.pt(), candidate.eta(), candidate.phi(), candidate.y(),
+           z, dr, scores, s0, s1, s2, valid, origin, flag, matched, mcCollisionIndex, eventWeight);
+  }
+
+  // Angularities 
+  template <typename TJet, typename TTracks, typename TCandidate>
+  float lambdaPlusDs(TJet const& jet, TTracks const& tracks, TCandidate const& cand, float alpha)
+  {
+    const float legacy = computeLambda(jet, tracks, alpha, 1.f);
+    const float radius = jet.r() / 100.f;
+    if (legacy < 0.f || jet.pt() <= 0.f || radius <= 0.f) {
+      return -1.f;
+    }
+    return legacy + cand.pt() / jet.pt() * std::pow(jetutilities::deltaR(jet, cand) / radius, alpha);
+  }
+
+  template <typename TCollision, typename TJet, typename TCandidate>
+  void fillGeneratedFlat(TCollision const& collision, TJet const& jet, TCandidate const& candidate,
+                         float z, float dr, int source, bool matched)
+  {
+    if (!fillFlatTables) {
+      return;
+    }
+    const auto particles = jet.template tracks_as<aod::JetParticles>();
+
+    outputMCPFlat(source, collision.globalIndex(), jet.globalIndex(), candidate.globalIndex(),
+                  collision.posZ(), static_cast<double>(collision.weight()),
+                  jet.pt(), jet.eta(), jet.phi(), jet.r() / 100.f,
+                  static_cast<int>(particles.size() + jet.candidatesIds().size()),
+                  jet.mass(), computeLambda(jet, particles, 1.f, 1.f),
+                  computeLambda(jet, particles, 2.f, 1.f),
+                  lambdaPlusDs(jet, particles, candidate, 1.f), lambdaPlusDs(jet, particles, candidate, 2.f),
+                  candidate.pt(), candidate.eta(), candidate.phi(), candidate.y(), z, dr,
+                  static_cast<int>(candidate.originMcGen()), static_cast<int>(candidate.flagMcMatchGen()), matched);
+  }
 
   void addInclusiveQAHistograms()
   {
@@ -273,25 +604,21 @@ struct JetDsSpecSubs {
   void addDataHistograms()
   {
     registry.add("h_event_counter_data", ";Selection step;Events", {HistType::kTH1F, {{3, 0.5, 3.5}}});
-
     // Jet QA
     registry.add("h_jet_pt_data", "jet pT;#it{p}_{T,jet} (GeV/#it{c});entries", {HistType::kTH1F, {{200, 0., 200.}}});
     registry.add("h_jet_eta_data", "jet #eta;#eta_{jet};entries", {HistType::kTH1F, {{100, -1., 1.}}});
     registry.add("h_jet_phi_data", "jet #phi;#varphi_{jet};entries", {HistType::kTH1F, {{80, -1., 7.}}});
-
     // Ds QA
     registry.add("h_ds_mass_data", ";m_{D_{S}} (GeV/#it{c}^{2});entries", {HistType::kTH1F, {{350, 1.6, 2.3}}});
     registry.add("h_ds_pt_data", ";#it{p}_{T,D_{S}} (GeV/#it{c});entries", {HistType::kTH1F, {{100, 0., 50.}}});
     registry.add("h_ds_eta_data", ";#eta_{D_{S}};entries", {HistType::kTH1F, {{100, -1., 1.}}});
     registry.add("h_ds_phi_data", ";#varphi_{D_{S}};entries", {HistType::kTH1F, {{80, -1., 7.}}});
-
     // Ds-tagged jet observables
     registry.add("h_ds_jet_projection_data", ";z^{D_{S},jet}_{||};entries", {HistType::kTH1F, {{200, 0., 1.}}});
     registry.add("h_ds_jet_distance_data", ";#DeltaR_{D_{S},jet};entries", {HistType::kTH1F, {{200, 0., 1.}}});
     registry.add("h_ds_jet_mass_data", ";m_{jet}^{ch} (GeV/#it{c}^{2});entries", {HistType::kTH1F, {{300, 0., 25.}}});
     registry.add("h_ds_jet_lambda11_data", ";#lambda_{1}^{1};entries", {HistType::kTH1F, {{200, 0., 1.}}});
     registry.add("h_ds_jet_lambda21_data", ";#lambda_{2}^{1};entries", {HistType::kTH1F, {{200, 0., 1.}}});
-
     // Main data sparse
     registry.add("hSparse_ds_data", ";m_{D_{S}};#it{p}_{T,D_{S}};#it{p}_{T,jet};z^{D_{S},jet}_{||};#DeltaR_{D_{S},jet}", {HistType::kTHnSparseF, {{350, 1.6, 2.3}, {100, 0., 50.}, {100, 0., 100.}, {200, 0., 1.}, {200, 0., 1.}}});
 
@@ -299,6 +626,28 @@ struct JetDsSpecSubs {
     hEventCounter->GetXaxis()->SetBinLabel(1, "Input collisions");
     hEventCounter->GetXaxis()->SetBinLabel(2, "Event selection");
     hEventCounter->GetXaxis()->SetBinLabel(3, "|z| < 10 cm");
+
+    if (fillMlHistograms) {
+      // Joint axes allow a mass fit for each ML selection and kinematic bin.
+      registry.add(
+        "hSparse_ds_data_ml",
+        ";m_{D_{s}};p_{T,D_{s}};p_{T,jet};z_{||};ML background;ML non-prompt",
+        {HistType::kTHnSparseD,
+         {{350, 1.6, 2.3},
+          {100, 0., 50.},
+          {100, 0., 100.},
+          {200, 0., 1.},
+          {100, 0., 1.},
+          {100, 0., 1.}}},
+        true);
+
+      registry.add("h_ml_status_data", ";ML score status;Candidates in jets", {HistType::kTH1D, {{4, 0.5, 4.5}}});
+      auto status = registry.get<TH1>(HIST("h_ml_status_data"));
+      status->GetXaxis()->SetBinLabel(1, "Stored");
+      status->GetXaxis()->SetBinLabel(2, "Empty scores");
+      status->GetXaxis()->SetBinLabel(3, "Missing index");
+      status->GetXaxis()->SetBinLabel(4, "Invalid score");
+    }
   }
 
   void addMCEfficiencyHistograms()
@@ -453,11 +802,41 @@ struct JetDsSpecSubs {
     auto hSparseMCP = registry.get<THnSparse>(HIST("hSparse_ds_mcp"));
     hSparseMCP->GetAxis(6)->SetBinLabel(1, "Unmatched");
     hSparseMCP->GetAxis(6)->SetBinLabel(2, "Matched");
+
+    if (fillMlHistograms) {
+      // All reconstructed jets from the existing loop, without requiring a matched jet.
+      // Origin: 0 = other, 1 = prompt, 2 = non-prompt. Keep the decay-match flag too.
+      registry.add(
+        "hSparse_ds_mcd_ml",
+        ";m_{D_{s}};p_{T,D_{s}};p_{T,jet};z_{||};ML background;ML non-prompt;Origin;flagMcMatchRec",
+        {HistType::kTHnSparseD,
+         {{350, 1.6, 2.3},
+          {100, 0., 50.},
+          {100, 0., 100.},
+          {200, 0., 1.},
+          {100, 0., 1.},
+          {100, 0., 1.},
+          {3, -0.5, 2.5},
+          {21, -10.5, 10.5}}},
+        true);
+
+      registry.add("h_ml_status_mcd", ";ML score status;Candidates in jets", {HistType::kTH1D, {{4, 0.5, 4.5}}});
+      auto status = registry.get<TH1>(HIST("h_ml_status_mcd"));
+      status->GetXaxis()->SetBinLabel(1, "Stored");
+      status->GetXaxis()->SetBinLabel(2, "Empty scores");
+      status->GetXaxis()->SetBinLabel(3, "Missing index");
+      status->GetXaxis()->SetBinLabel(4, "Invalid score");
+    }
   }
 
   void addMCPOnTheFlyHistograms()
   {
+    // Event counter
     registry.add("h_event_counter_mcp_on_the_fly", ";Selection step;MC collisions", {HistType::kTH1F, {{2, 0.5, 2.5}}});
+
+    auto hCounter = registry.get<TH1>(HIST("h_event_counter_mcp_on_the_fly"));
+    hCounter->GetXaxis()->SetBinLabel(1, "Generated collisions");
+    hCounter->GetXaxis()->SetBinLabel(2, "|z_{vtx}^{gen}| < cut");
 
     // Particle-level jet QA
     registry.add("h_jet_pt_mcp_on_the_fly", ";#it{p}_{T,jet}^{part} (GeV/#it{c});entries", {HistType::kTH1F, {{100, 0., 100.}}});
@@ -469,16 +848,60 @@ struct JetDsSpecSubs {
     registry.add("h_ds_eta_mcp_on_the_fly", ";#eta_{D_{S}}^{part};entries", {HistType::kTH1F, {{60, -1., 1.}}});
     registry.add("h_ds_phi_mcp_on_the_fly", ";#varphi_{D_{S}}^{part};entries", {HistType::kTH1F, {{80, -1., 7.}}});
 
-    // Theoretical particle-level sparse
-    registry.add("hSparse_ds_mcp_on_the_fly", ";#it{p}_{T,D_{S}}^{part};#it{p}_{T,jet}^{part};z^{D_{S},jet}_{||,part};#DeltaR_{D_{S},jet}^{part};Origin(D_{S})", {HistType::kTHnSparseF, {{100, 0., 50.}, {100, 0., 100.}, {200, 0., 1.}, {200, 0., 1.}, {2, -0.5, 1.5}}});
-
-    auto hCounter = registry.get<TH1>(HIST("h_event_counter_mcp_on_the_fly"));
-    hCounter->GetXaxis()->SetBinLabel(1, "Generated collisions");
-    hCounter->GetXaxis()->SetBinLabel(2, "|z_{vtx}^{gen}| < cut");
+    // Original sparse: unweighted counts
+    registry.add(
+      "hSparse_ds_mcp_on_the_fly",
+      ";#it{p}_{T,D_{S}}^{part};#it{p}_{T,jet}^{part};"
+      "z^{D_{S},jet}_{||,part};#DeltaR_{D_{S},jet}^{part};Origin(D_{S})",
+      {
+        HistType::kTHnSparseF,
+        {
+          {100, 0., 50.},
+          {100, 0., 100.},
+          {200, 0., 1.},
+          {200, 0., 1.},
+          {2, -0.5, 1.5}
+        }
+      });
 
     auto hSparse = registry.get<THnSparse>(HIST("hSparse_ds_mcp_on_the_fly"));
     hSparse->GetAxis(4)->SetBinLabel(1, "Prompt");
     hSparse->GetAxis(4)->SetBinLabel(2, "Non-prompt");
+
+    // Weighted sparse: double precision and sum of squared weights
+    registry.add(
+      "hSparse_ds_mcp_on_the_fly_weighted",
+      ";#it{p}_{T,D_{S}}^{part};#it{p}_{T,jet}^{part};"
+      "z^{D_{S},jet}_{||,part};#DeltaR_{D_{S},jet}^{part};Origin(D_{S})",
+      {
+        HistType::kTHnSparseD,
+        {
+          {100, 0., 50.},
+          {100, 0., 100.},
+          {200, 0., 1.},
+          {200, 0., 1.},
+          {2, -0.5, 1.5}
+        }
+      },
+      true);
+
+    auto hWeighted = registry.get<THnSparse>(HIST("hSparse_ds_mcp_on_the_fly_weighted"));
+    hWeighted->GetAxis(4)->SetBinLabel(1, "Prompt");
+    hWeighted->GetAxis(4)->SetBinLabel(2, "Non-prompt");
+
+    // Event-weight bookkeeping
+    registry.add("h_event_weight_summary", ";Quantity;Accumulated value", {HistType::kTH1D, {{5, 0.5, 5.5}}}, true);
+
+    auto summary = registry.get<TH1>(HIST("h_event_weight_summary"));
+
+    summary->GetXaxis()->SetBinLabel(1, "Events");
+    summary->GetXaxis()->SetBinLabel(2, "Sum weights");
+    summary->GetXaxis()->SetBinLabel(3, "Sum absolute weights");
+    summary->GetXaxis()->SetBinLabel(4, "Negative-weight events");
+    summary->GetXaxis()->SetBinLabel(5, "Zero-weight events");
+
+    // Diagnostic weight distribution
+    registry.add("h_event_weight_distribution", ";MC event weight;Events", {HistType::kTH1D, {{400, -1.e9, 1.e9}}});
   }
 
   //========
@@ -499,6 +922,12 @@ struct JetDsSpecSubs {
     if (doprocessDataChargedSubstructure && doprocessDataChargedSubstructureEWS) {
       throw std::runtime_error("Enable either processDataChargedSubstructure or processDataChargedSubstructureEWS, not both simultaneously");
     }
+    // Do not guess the class order: require explicit, distinct indices.
+    if (fillMlHistograms &&
+        (mlBackgroundIndex < 0 || mlNonPromptIndex < 0 || mlBackgroundIndex == mlNonPromptIndex)) {
+      throw std::runtime_error("Set distinct non-negative mlBackgroundIndex and mlNonPromptIndex before enabling fillMlHistograms");
+    }
+
     // Determine which histogram groups are required
     const bool doInclusiveQA = doprocessCollisions || doprocessCollisionsEWS;
     const bool doData = doprocessDataChargedSubstructure || doprocessDataChargedSubstructureEWS;
@@ -534,8 +963,11 @@ struct JetDsSpecSubs {
     }
 
     float sum = 0.f;
+
     for (auto const& trk : tracks) {
+
       const float dr = jetutilities::deltaR(jet, trk);
+
       sum += std::pow(trk.pt(), kappa) * std::pow(dr, alpha);
     }
     const float jetRadius = jet.r() / 100.f;
@@ -545,35 +977,6 @@ struct JetDsSpecSubs {
       return -1.f;
     }
     return sum / denom;
-  }
-
-  //=================
-  // Jet Mass compute
-  //=================
-
-  template <typename TRACKS>
-  float computeJetMass(TRACKS const& tracks)
-  {
-    double sumPx = 0.0, sumPy = 0.0, sumPz = 0.0, sumE = 0.0;
-
-    for (auto const& trk : tracks) {
-      const double pt = trk.pt();
-      const double phi = trk.phi();
-      const double eta = trk.eta();
-
-      const double px = pt * std::cos(phi);
-      const double py = pt * std::sin(phi);
-      const double pz = pt * std::sinh(eta);
-      const double p = std::sqrt(px * px + py * py + pz * pz);
-
-      sumPx += px;
-      sumPy += py;
-      sumPz += pz;
-      sumE += p; // massless
-    }
-
-    const double m2 = sumE * sumE - (sumPx * sumPx + sumPy * sumPy + sumPz * sumPz);
-    return (m2 > 0.0) ? static_cast<float>(std::sqrt(m2)) : 0.f;
   }
 
   //==============
@@ -618,7 +1021,8 @@ struct JetDsSpecSubs {
 
       registry.fill(HIST("h_jet_nconst_inclusive"), constituents.size());
 
-      registry.fill(HIST("h_jet_mass_inclusive"), computeJetMass(constituents));
+      registry.fill(HIST("h_jet_mass_inclusive"), jet.mass()); // jet mass
+      // Angularities
       registry.fill(HIST("h_lambda11_inclusive"), computeLambda(jet, constituents, 1.f, 1.f));
       registry.fill(HIST("h_lambda21_inclusive"), computeLambda(jet, constituents, 2.f, 1.f));
     }
@@ -631,6 +1035,7 @@ struct JetDsSpecSubs {
     fillInclusiveJetQA(collision, tracks, jets);
   }
   PROCESS_SWITCH(JetDsSpecSubs, processCollisions, "collision QA", false);
+
   // Inclusive charged-jet QA for Pb–Pb collisions using
   // event-wise constituent-subtracted jets
   void processCollisionsEWS(aod::JetCollision const& collision,
@@ -641,15 +1046,14 @@ struct JetDsSpecSubs {
   }
   PROCESS_SWITCH(JetDsSpecSubs, processCollisionsEWS, "collision QA EWS", false);
 
-  //=====================================================================================
+  //================
   // DATA function
-  //=====================================================================================
+  //================
 
   // Common implementation of the Ds-in-jet analysis for data
-  // Shared by the pp and Pb–Pb (event-wise subtraction) workflows
   template <typename JetTable>
   void analyseDataDsJet(aod::JetCollision const& collision,
-                        JetTable const& jets)
+                        JetTable const& jets, bool eventWise = false)
   {
     registry.fill(HIST("h_event_counter_data"), 1);
 
@@ -674,7 +1078,7 @@ struct JetDsSpecSubs {
       const float lambda11 = computeLambda(jet, jetTracks, 1.f, 1.f);
       const float lambda21 = computeLambda(jet, jetTracks, 2.f, 1.f);
 
-      const float mjet = computeJetMass(jetTracks);
+      const float mjet = jet.mass();
 
       const TVector3 jetVector(jet.px(), jet.py(), jet.pz());
 
@@ -688,7 +1092,11 @@ struct JetDsSpecSubs {
         // zParallel defined as longitudinal momentum fraction along the jet axis
         const float zParallel = (jetVector * dsVector) / (jetVector * jetVector);
 
-        // --- Ds-level observables ---
+        fillRecoFlat(outputDataFlat, collision, jet, dsCandidate,
+                     zParallel, deltaR, lambda11, lambda21,
+                     eventWise, -1, 0, false);
+
+        // Ds-level observables 
         registry.fill(HIST("h_ds_mass_data"), dsCandidate.m());
         registry.fill(HIST("h_ds_pt_data"), dsCandidate.pt());
         registry.fill(HIST("h_ds_eta_data"), dsCandidate.eta());
@@ -704,12 +1112,31 @@ struct JetDsSpecSubs {
                       jet.pt(),
                       zParallel,
                       deltaR);
+        
+        // ML scores              
+        if (fillMlHistograms) {
+          float scoreBackground = 0.f;
+          float scoreNonPrompt = 0.f;
+          const int status = readMlScores(dsCandidate, scoreBackground, scoreNonPrompt);
+
+          registry.fill(HIST("h_ml_status_data"), status);
+
+          if (status == 1) {
+            registry.fill(
+              HIST("hSparse_ds_data_ml"),
+              dsCandidate.m(),
+              dsCandidate.pt(),
+              jet.pt(),
+              zParallel,
+              scoreBackground,
+              scoreNonPrompt);
+          }
+        }
       }
 
       if (!jet.template candidates_as<aod::CandidatesDsData>().empty()) {
         // Jet Mass
         registry.fill(HIST("h_ds_jet_mass_data"), mjet);
-
         // Jet angularity
         if (lambda11 >= 0.f) {
           registry.fill(HIST("h_ds_jet_lambda11_data"), lambda11);
@@ -721,9 +1148,9 @@ struct JetDsSpecSubs {
     }
   }
 
-  //=====================================================================================
+  //================
   // DATA process
-  //=====================================================================================
+  //================
 
   // Data analysis using standard charged jets (pp)
   void processDataChargedSubstructure(aod::JetCollision const& collision,
@@ -741,7 +1168,7 @@ struct JetDsSpecSubs {
                                          aod::CandidatesDsData const&,
                                          aod::JetTracks const&)
   {
-    analyseDataDsJet(collision, jets);
+    analyseDataDsJet(collision, jets, true);
   }
   PROCESS_SWITCH(JetDsSpecSubs, processDataChargedSubstructureEWS, "Data charged jets EWS", false);
 
@@ -767,6 +1194,11 @@ struct JetDsSpecSubs {
   {
     // MC collisions and particle-level Ds-tagged jets
     for (const auto& mccollision : mccollisions) {
+      if (fillFlatTables) {
+        outputMCEvents(0, mccollision.globalIndex(), mccollision.posZ(), static_cast<double>(mccollision.weight()),
+                       jetderiveddatautilities::selectCollision(mccollision, eventSelectionBits),
+                       std::abs(mccollision.posZ()) < vertexZCut);
+      }
       // All MC collisions
       registry.fill(HIST("hMCColCounter"), getValFromBin(BinMCColCntr::AllMCCollisions));
 
@@ -833,6 +1265,8 @@ struct JetDsSpecSubs {
           originMCP,
           flagMcMatchGen,
           static_cast<float>(isMatchedMCP));
+
+        fillGeneratedFlat(mccollision, mcpjet, mcpcand, zParallelMCP, deltaRMCP, 0, isMatchedMCP);
 
         // Store all particle-level Ds-tagged jets
         outputMCPJets(
@@ -929,6 +1363,21 @@ struct JetDsSpecSubs {
 
             // One accepted MCP-MCD pair
             registry.fill(HIST("hMCJetCounter"), getValFromBin(BinMCJetCntr::MatchedPairs));
+
+            // Link row follows the same pair selection/order as DsMatchedJetTable.
+            if (fillFlatTables) {
+              const auto genTracks = mcpjet.template tracks_as<aod::JetParticles>();
+              const auto recTracks = mcdjet.template tracks_as<aod::JetTracks>();
+              outputMatchLinks(mccollision.globalIndex(), collision.globalIndex(),
+                               mcpjet.globalIndex(), mcpcand.globalIndex(),
+                               mcdjet.globalIndex(), mcdcand.globalIndex(), static_cast<double>(mccollision.weight()),
+                               mcpjet.mass(), computeLambda(mcpjet, genTracks, 1.f, 1.f),
+                               computeLambda(mcpjet, genTracks, 2.f, 1.f),
+                               lambdaPlusDs(mcpjet, genTracks, mcpcand, 1.f), lambdaPlusDs(mcpjet, genTracks, mcpcand, 2.f),
+                               mcdjet.mass(), computeLambda(mcdjet, recTracks, 1.f, 1.f),
+                               computeLambda(mcdjet, recTracks, 2.f, 1.f),
+                               lambdaPlusDs(mcdjet, recTracks, mcdcand, 1.f), lambdaPlusDs(mcdjet, recTracks, mcdcand, 2.f));
+            }
 
             // Store matched MCP <-> MCD pair
             outputMatchedJets(
@@ -1035,13 +1484,42 @@ struct JetDsSpecSubs {
         zParallelMCD,
         deltaRMCD);
 
+      if (fillMlHistograms) {
+        float scoreBackground = 0.f;
+        float scoreNonPrompt = 0.f;
+        const int status = readMlScores(mcdcand, scoreBackground, scoreNonPrompt);
+        registry.fill(HIST("h_ml_status_mcd"), status);
+
+        if (status == 1) {
+          registry.fill(
+            HIST("hSparse_ds_mcd_ml"),
+            mcdcand.m(),
+            mcdcand.pt(),
+            mcdjet.pt(),
+            zParallelMCD,
+            scoreBackground,
+            scoreNonPrompt,
+            originMCD,
+            flagMcMatchRec);
+        }
+      }
+
+      // Flat table includes unmatched jets too, following the original MCD loop.
+      const auto mcdTracks = mcdjet.template tracks_as<aod::JetTracks>();
+      fillRecoFlat(outputMCDFlat, collision, mcdjet, mcdcand,
+                   zParallelMCD, deltaRMCD,
+                   computeLambda(mcdjet, mcdTracks, 1.f, 1.f),
+                   computeLambda(mcdjet, mcdTracks, 2.f, 1.f),
+                   false, originMCD, flagMcMatchRec, isMatchedMCD, collision.mcCollisionId(),
+                   collision.mcCollisionId() >= 0 ? static_cast<double>(mccollisions.iteratorAt(collision.mcCollisionId()).weight())
+                                                  : std::numeric_limits<double>::quiet_NaN());
+
       // Store all detector-level Ds-tagged jets
       outputMCDJets(
         mcdjet.pt(),
         mcdjet.eta(),
         mcdjet.phi(),
-        mcdjet.template tracks_as<aod::JetTracks>().size() +
-          mcdjet.template candidates_as<TCandidatesMCD>().size(),
+        mcdjet.template tracks_as<aod::JetTracks>().size() + mcdjet.template candidates_as<TCandidatesMCD>().size(),
         mcdcand.pt(),
         mcdcand.eta(),
         mcdcand.phi(),
@@ -1081,16 +1559,41 @@ struct JetDsSpecSubs {
   }
   PROCESS_SWITCH(JetDsSpecSubs, processMonteCarloEfficiencyDs, "Non-matched and matched MC Ds and jets", false);
 
-  //=====================================================================================
+  //========================================================
   // MC particle-level process for on-the-fly simulations
-  //=====================================================================================
+  //========================================================
 
   void processMCPOnTheFly(aod::JetMcCollision const& mccollision,
                           FilteredDsMCPJetsOnTheFly const& mcpjets,
-                          DsCandidatesMCP const&)
+                          DsCandidatesMCP const&,
+                          aod::JetParticles const&)
   {
-    // Count all generated MC collisions before the vertex selection
+    // Read the MC event weight.
+    const double eventWeight = mccollision.weight();
+    const double absoluteWeight = std::abs(eventWeight);
+    if (fillFlatTables) {
+      // No reco event-selection cut is used in this process.
+      outputMCEvents(1, mccollision.globalIndex(), mccollision.posZ(), eventWeight,
+                     true, std::abs(mccollision.posZ()) < vertexZCut);
+    }
+    
+    // Count every collision once, before the vertex selection.
+    // Include collisions without selected Ds-tagged jets.
     registry.fill(HIST("h_event_counter_mcp_on_the_fly"), 1);
+
+    registry.fill(HIST("h_event_weight_summary"), 1., 1.);
+    registry.fill(HIST("h_event_weight_summary"), 2., eventWeight);
+    registry.fill(HIST("h_event_weight_summary"), 3., absoluteWeight);
+
+    if (eventWeight < 0.) {
+      registry.fill(HIST("h_event_weight_summary"), 4., 1.);
+    }
+
+    if (eventWeight == 0.) {
+      registry.fill(HIST("h_event_weight_summary"), 5., 1.);
+    }
+
+    registry.fill(HIST("h_event_weight_distribution"), eventWeight);
 
     // Apply the generated-vertex selection
     if (std::abs(mccollision.posZ()) >= vertexZCut) {
@@ -1126,6 +1629,9 @@ struct JetDsSpecSubs {
       // Compute the angular distance between the Ds candidate and the jet axis
       const float deltaR = jetutilities::deltaR(mcpjet, mcpCandidate);
 
+      fillGeneratedFlat(mccollision, mcpjet, mcpCandidate, zParallel, deltaR, 1, false);
+
+      // Original QA histograms: unweighted counts
       // Fill particle-level jet distributions
       registry.fill(HIST("h_jet_pt_mcp_on_the_fly"), mcpjet.pt());
       registry.fill(HIST("h_jet_eta_mcp_on_the_fly"), mcpjet.eta());
@@ -1136,13 +1642,21 @@ struct JetDsSpecSubs {
       registry.fill(HIST("h_ds_eta_mcp_on_the_fly"), mcpCandidate.eta());
       registry.fill(HIST("h_ds_phi_mcp_on_the_fly"), mcpCandidate.phi());
 
-      // Store the particle-level Ds-tagged jet observables and Ds origin
+      // Original sparse: one entry with unit weight per selected jet
       registry.fill(HIST("hSparse_ds_mcp_on_the_fly"),
                     mcpCandidate.pt(),
                     mcpjet.pt(),
                     zParallel,
                     deltaR,
                     originMCP);
+      // New sparse: same observables, using the signed event weight.
+      registry.fill(HIST("hSparse_ds_mcp_on_the_fly_weighted"),
+                    mcpCandidate.pt(),
+                    mcpjet.pt(),
+                    zParallel,
+                    deltaR,
+                    originMCP,
+                    eventWeight);
     }
   }
   PROCESS_SWITCH(JetDsSpecSubs, processMCPOnTheFly, "Process on-the-fly MC particle-level Ds-tagged jets", false);
