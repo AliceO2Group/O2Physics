@@ -16,23 +16,23 @@
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
-#include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/PIDResponseTOF.h"
+#include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/PhysicsConstants.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisHelpers.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/ASoA.h"
-#include "Framework/Configurable.h"
-#include "Framework/Expressions.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/HistogramSpec.h"
-#include "Framework/InitContext.h"
-#include "Framework/OutputObjHeader.h"
-#include "Framework/runDataProcessing.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
@@ -84,9 +84,10 @@ struct dstar2380analysis {
 
   using Collisions = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Ms>>;
   using Tracks = soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection,
-                           aod::pidTPCFullDe, aod::pidTOFFullDe, aod::pidTPCFullPi, aod::pidTOFFullPi>>;
+                                         aod::pidTPCFullDe, aod::pidTOFFullDe, aod::pidTPCFullPi, aod::pidTOFFullPi>>;
 
-  void init(InitContext const&) {
+  void init(InitContext const&)
+  {
     AxisSpec mass{cfgAxisInvMass, "M(d#pi#pi) (GeV/c^{2})"};
     AxisSpec pt{cfgAxisPt, "p_{T} (GeV/c)"};
     AxisSpec cent{cfgAxisMult, "FT0M centrality"};
@@ -243,10 +244,10 @@ struct dstar2380analysis {
             }
           }
           if (dtracks1.sign() > 0 && dtracks2.sign() > 0) {
-              histos.fill(HIST("hInvMassLSpp"), mother.M(), mother.Pt(), collision.centFT0M(), massPiPi, massDePi);
+            histos.fill(HIST("hInvMassLSpp"), mother.M(), mother.Pt(), collision.centFT0M(), massPiPi, massDePi);
           }
           if (dtracks1.sign() < 0 && dtracks2.sign() < 0) {
-              histos.fill(HIST("hInvMassLSmm"), mother.M(), mother.Pt(), collision.centFT0M(), massPiPi, massDePi);
+            histos.fill(HIST("hInvMassLSmm"), mother.M(), mother.Pt(), collision.centFT0M(), massPiPi, massDePi);
           }
         }
       }
@@ -267,6 +268,7 @@ struct dstar2380analysis {
   PROCESS_SWITCH(dstar2380analysis, processDataSame, "Process Event for data", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc) {
+WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+{
   return WorkflowSpec{adaptAnalysisTask<dstar2380analysis>(cfgc)};
 }
