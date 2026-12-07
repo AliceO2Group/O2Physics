@@ -13,8 +13,8 @@
 /// \brief Task for producing multiparticle cumulants
 /// \author Pei-Ying Kuan, TU München, pei-ying.kuan@cern.ch
 
-#include "Common/CCDB/ctpRateFetcher.h"
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/ctpRateFetcher.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
