@@ -941,6 +941,15 @@ DECLARE_SOA_DYNAMIC_COLUMN(DecayVtx, decayVtx,                       //! distanc
                            [](float vtxX, float vtxY, float vtxZ) -> float {
                              return std::hypot(vtxX, vtxY, vtxZ);
                            });
+DECLARE_SOA_COLUMN(Alpha, alpha, float);                                 //! Armenteros-Podolanski alpha
+DECLARE_SOA_COLUMN(QtArm, qtArm, float);                                 //! Armenteros-Podolanski qT
+DECLARE_SOA_COLUMN(Pca, pca, float);                                     //! distance of closest approach between the two legs
+DECLARE_SOA_COLUMN(PosDauTpcCrossedRows, posDauTpcCrossedRows, int16_t); //! TPC crossed rows of the positive daughter (0 without TPC)
+DECLARE_SOA_COLUMN(NegDauTpcCrossedRows, negDauTpcCrossedRows, int16_t); //! TPC crossed rows of the negative daughter (0 without TPC)
+DECLARE_SOA_COLUMN(PosDauTpcChi2NCl, posDauTpcChi2NCl, float);           //! TPC chi2/cluster of the positive daughter
+DECLARE_SOA_COLUMN(NegDauTpcChi2NCl, negDauTpcChi2NCl, float);           //! TPC chi2/cluster of the negative daughter
+DECLARE_SOA_COLUMN(PosDauItsClusterMap, posDauItsClusterMap, uint8_t);   //! ITS cluster map (bit i = hit on layer i) of the positive daughter
+DECLARE_SOA_COLUMN(NegDauItsClusterMap, negDauItsClusterMap, uint8_t);   //! ITS cluster map (bit i = hit on layer i) of the negative daughter
 } // namespace femtophotons
 
 // table for basic PCM photon information (mass is fixed to 0 by construction, not stored)
@@ -994,6 +1003,15 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FPhotonExtras_001, "FPHOTONEXTRA", 1, //! pho
                                    femtophotons::DecayVtxX,
                                    femtophotons::DecayVtxY,
                                    femtophotons::DecayVtxZ,
+                                   femtophotons::Alpha,
+                                   femtophotons::QtArm,
+                                   femtophotons::Pca,
+                                   femtophotons::PosDauTpcCrossedRows,
+                                   femtophotons::NegDauTpcCrossedRows,
+                                   femtophotons::PosDauTpcChi2NCl,
+                                   femtophotons::NegDauTpcChi2NCl,
+                                   femtophotons::PosDauItsClusterMap,
+                                   femtophotons::NegDauItsClusterMap,
                                    femtophotons::DecayVtx<femtophotons::DecayVtxX, femtophotons::DecayVtxY, femtophotons::DecayVtxZ>,
                                    femtophotons::Pa<femtophotons::CosPa>);
 using FPhotonExtras = FPhotonExtras_001;
