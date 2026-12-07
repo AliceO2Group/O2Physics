@@ -42,6 +42,7 @@
 #include <TProfile2D.h>
 #include <TProfile3D.h>
 #include <TString.h>
+#include <Rtypes.h>
 
 #include <array>
 #include <chrono>
@@ -84,6 +85,8 @@ const std::array<TString, 2> vnames = {"hvertex_vx", "hvertex_vy"};
 const std::array<double, 4> pxZDC = {-1.75, 1.75, -1.75, 1.75};
 const std::array<double, 4> pyZDC = {-1.75, -1.75, 1.75, 1.75};
 const double alphaZDC = 0.395;
+// kBeamEne --  LHC Run 3 Pb-Pb collision energy (5.36 TeV per nucleon pair) (Common/TableProducer/zdcExtraTableProducer.cxx)
+const float kBeamEne = 5.36 * 0.5;
 
 const int totalTowers = 10;
 } // namespace o2::analysis::qvectortask
@@ -129,6 +132,7 @@ struct ZdcQVectors {
   O2_DEFINE_CONFIGURABLE(cfgNGlobal, bool, false, "Set centrality estimator to cfgNGlobal");
   O2_DEFINE_CONFIGURABLE(cfgUseSecondCent, bool, false, "Use second centrality estimator");
 
+  O2_DEFINE_CONFIGURABLE(cfgSetCZN, bool, true, "Set cZNA and cZNC for recentering (From Common/TableProducer/zdcExtraTableProducer.cxx)");
   O2_DEFINE_CONFIGURABLE(cfgVtxZ, float, 10.0f, "Accepted z-vertex range")
   O2_DEFINE_CONFIGURABLE(cfgMagField, float, 99999, "Configurable magnetic field; default CCDB will be queried")
   O2_DEFINE_CONFIGURABLE(cfgMinEntriesSparseBin, int, 1000, "Minimal number of entries allowed in 4D recentering histogram to use for recentering.")
@@ -491,7 +495,7 @@ struct ZdcQVectors {
 
     selected = std::fabs(collision.posZ()) < cfgVtxZ;
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_Zvtx);
+      SETBIT(selectionBits, evSel_Zvtx);
       fillCutAnalysis(collision, bunchCrossing, evSel_Zvtx);
     } else if (cfgSelVec.value[evSel_Zvtx]) {
       isEventSelected = false;
@@ -499,7 +503,7 @@ struct ZdcQVectors {
 
     selected = collision.sel8();
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_sel8);
+      SETBIT(selectionBits, evSel_sel8);
       fillCutAnalysis(collision, bunchCrossing, evSel_sel8);
     } else if (cfgSelVec.value[evSel_sel8]) {
       isEventSelected = false;
@@ -508,7 +512,7 @@ struct ZdcQVectors {
     auto occupancy = collision.trackOccupancyInTimeRange();
     selected = occupancy <= EvSel.cfgMaxOccupancy;
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_occupancy);
+      SETBIT(selectionBits, evSel_occupancy);
       fillCutAnalysis(collision, bunchCrossing, evSel_occupancy);
     } else if (cfgSelVec.value[evSel_occupancy]) {
       isEventSelected = false;
@@ -516,7 +520,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kNoSameBunchPileup);
+      SETBIT(selectionBits, evSel_kNoSameBunchPileup);
       fillCutAnalysis(collision, bunchCrossing, evSel_kNoSameBunchPileup);
     } else if (cfgSelVec.value[evSel_kNoSameBunchPileup]) {
       isEventSelected = false;
@@ -524,7 +528,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsGoodZvtxFT0vsPV);
+      SETBIT(selectionBits, evSel_kIsGoodZvtxFT0vsPV);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsGoodZvtxFT0vsPV);
     } else if (cfgSelVec.value[evSel_kIsGoodZvtxFT0vsPV]) {
       isEventSelected = false;
@@ -532,7 +536,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kNoCollInTimeRangeStandard);
+      SETBIT(selectionBits, evSel_kNoCollInTimeRangeStandard);
       fillCutAnalysis(collision, bunchCrossing, evSel_kNoCollInTimeRangeStandard);
     } else if (cfgSelVec.value[evSel_kNoCollInTimeRangeStandard]) {
       isEventSelected = false;
@@ -540,7 +544,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeNarrow);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kNoCollInTimeRangeNarrow);
+      SETBIT(selectionBits, evSel_kNoCollInTimeRangeNarrow);
       fillCutAnalysis(collision, bunchCrossing, evSel_kNoCollInTimeRangeNarrow);
     } else if (cfgSelVec.value[evSel_kNoCollInTimeRangeNarrow]) {
       isEventSelected = false;
@@ -548,7 +552,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsVertexITSTPC);
+      SETBIT(selectionBits, evSel_kIsVertexITSTPC);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsVertexITSTPC);
     } else if (cfgSelVec.value[evSel_kIsVertexITSTPC]) {
       isEventSelected = false;
@@ -556,7 +560,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsGoodITSLayersAll);
+      SETBIT(selectionBits, evSel_kIsGoodITSLayersAll);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsGoodITSLayersAll);
     } else if (cfgSelVec.value[evSel_kIsGoodITSLayersAll]) {
       isEventSelected = false;
@@ -564,7 +568,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayer0123);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsGoodITSLayer0123);
+      SETBIT(selectionBits, evSel_kIsGoodITSLayer0123);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsGoodITSLayer0123);
     } else if (cfgSelVec.value[evSel_kIsGoodITSLayer0123]) {
       isEventSelected = false;
@@ -572,7 +576,7 @@ struct ZdcQVectors {
 
     selected = rctChecker(collision);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_RCTFlagsZDC);
+      SETBIT(selectionBits, evSel_RCTFlagsZDC);
       fillCutAnalysis(collision, bunchCrossing, evSel_RCTFlagsZDC);
     } else if (cfgSelVec.value[evSel_RCTFlagsZDC]) {
       isEventSelected = false;
@@ -609,7 +613,7 @@ struct ZdcQVectors {
     }
 
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_MultCut);
+      SETBIT(selectionBits, evSel_MultCut);
       fillCutAnalysis(collision, bunchCrossing, evSel_MultCut);
     } else if (cfgSelVec.value[evSel_MultCut]) {
       isEventSelected = false;
@@ -1039,7 +1043,7 @@ struct ZdcQVectors {
         double sumZNA = e[0] + e[1] + e[2] + e[3];
         double sumZNC = e[4] + e[5] + e[6] + e[7];
 
-        registry.fill(HIST("QA/ZNA_pmC_vs_Centrality"), cent, zdcCol.energyCommonZNA());
+        registry.fill(HIST("QA/ZNA_pmC_vs_Centrality"),  cent, zdcCol.energyCommonZNA());
         registry.fill(HIST("QA/ZNA_pmSUM_vs_Centrality"), cent, sumZNA);
 
         registry.fill(HIST("QA/ZNC_pmC_vs_Centrality"), cent, zdcCol.energyCommonZNC());
@@ -1071,10 +1075,20 @@ struct ZdcQVectors {
     std::array<double, 4> q = {0, 0, 0, 0};
 
     int sides = 2;
+    std::array<double,2> cZN = {1.0, 1.0}; // cZNA, cZNC
+    if(cfgSetCZN){ 
+      float nSpecC = zdcCol.energyCommonZNC() / kBeamEne;
+      float nSpecA = zdcCol.energyCommonZNA() / kBeamEne;
+      cZN[0] = 1.89358 - 0.71262 / (nSpecC + 0.71789);
+      cZN[1] = 1.89358 - 0.71262 / (nSpecA + 0.71789);
+    }
     for (int i = 0; i < sides; ++i) {
       if (sumZN[i] > 0) {
-        q[i * 2] = xEnZN[i] / sumZN[i];     // for QXA[0] and QXC[2]
-        q[i * 2 + 1] = yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
+        q[i * 2] = cZN[i] * xEnZN[i] / sumZN[i];     // for QXA[0] and QXC[2]
+        q[i * 2 + 1] =cZN[i] *  yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
+      } else {
+        q[i * 2] = 999.;
+        q[i * 2 + 1] = 999.;
       }
     }
 
