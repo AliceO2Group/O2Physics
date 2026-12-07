@@ -14,6 +14,7 @@
 /// \author Pei-Ying Kuan, TU München, pei-ying.kuan@cern.ch
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/CCDB/ctpRateFetcher.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
@@ -1499,7 +1500,9 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
           pc.fParticleHistograms[eDCAZ][eRec][eAfter]->Fill(track.dcaZ());
 
           // Fill phi vs. time QA histogram after cut:
-          qa.fQAHistograms[eQAPhiTime][eAfter]->Fill(rlTime, track.phi());
+          if (qa.fQASwitch) {
+            qa.fQAHistograms[eQAPhiTime][eAfter]->Fill(rlTime, track.phi());
+          }
 
           // Calculating Q-vector after cut:
           for (int h = 0; h < mcc.MaxHarmonic; h++) {
