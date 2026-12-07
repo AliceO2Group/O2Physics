@@ -217,11 +217,10 @@ struct JetDerivedDataEmbeddingProducerTask {
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMapping;
   std::map<std::pair<int32_t, int32_t>, int32_t> fwdTrackCollisionMapping;
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMCDMapping;
-  std::vector<int32_t> collisionMapping;
   std::vector<int32_t> collisionTomcdCollisionMapping;
   std::vector<int32_t> mcdcollisionToCollisionMapping;
   Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::base::MatLayerCylSet* lut;
+  o2::base::MatLayerCylSet* lut = nullptr;
   o2::base::Propagator::MatCorrType noMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
   Service<o2::framework::O2DatabasePDG> pdgDatabase;
   Zorro triggerDecider;
@@ -243,9 +242,9 @@ struct JetDerivedDataEmbeddingProducerTask {
   ctpRateFetcher rateFetcher;
   bool autodetectHadronicRateEstimator = false;
   std::string hadronicRateEstimator = ""; // set to empty so rate fetches crash if estimator isn't properly configured
-  int runNumber;
+  int runNumber = -1;
   float hadronicRate = -1.0;
-  bool withCollisionAssociator;
+  bool withCollisionAssociator = false;
   TRandom3 trackingEfficiencyRandomNumber;
 
   template <soa::is_iterator BC>
