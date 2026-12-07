@@ -47,6 +47,8 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -62,30 +64,22 @@ DECLARE_SOA_COLUMN(EventId, eventId, int);
 DECLARE_SOA_COLUMN(MyCent, myCent, float);
 DECLARE_SOA_COLUMN(Vz, vz, float);
 DECLARE_SOA_COLUMN(Ntrk, ntrk, int);
-DECLARE_SOA_COLUMN(Npos, npos, int);
-DECLARE_SOA_COLUMN(Nneg, nneg, int);
 
 // ===== Track columns =====
-DECLARE_SOA_COLUMN(Pt, pt, float);
+DECLARE_SOA_COLUMN(Pt, pt, float); //! pT multiplied by the charge sign of the track: pt > 0 positive, pt < 0 negative
 DECLARE_SOA_COLUMN(Eta, eta, float);
-DECLARE_SOA_COLUMN(Pid, pid, int); //! charge sign of the track (+1 / -1)
-DECLARE_SOA_COLUMN(Eff, eff, float);
 
 // ===== Tables =====
 DECLARE_SOA_TABLE(EventTable, "AOD", "NCHGEVENT",
                   EventId,
                   MyCent,
                   Vz,
-                  Ntrk,
-                  Npos,
-                  Nneg);
+                  Ntrk);
 
 DECLARE_SOA_TABLE(MYTrackTable, "AOD", "NCHGTRACK",
                   EventId,
                   Pt,
-                  Eta,
-                  Pid,
-                  Eff);
+                  Eta);
 
 } // namespace o2::aod
 
@@ -444,8 +438,6 @@ struct NetChargeCumulants {
 
   // event variables
   int nTrkEvent = 0;
-  int nPosEvent = 0;
-  int nNegEvent = 0;
 
   float centEvent = 0;
   float vzEvent = 0;
@@ -453,8 +445,6 @@ struct NetChargeCumulants {
   // track variables
   float ptTrack = 0;
   float etaTrack = 0;
-  int pidTrack = 0;
-  float effTrack = 0;
 
   TRandom3* fRndm = new TRandom3(0);
 
@@ -916,8 +906,11 @@ struct NetChargeCumulants {
     float expVarNeg = 0.0;
   };
 
+  // Generated particles of a MC collision that are counted in the binomial test: physical primaries of the species e, mu, pi, K, p
+  // inside the kinematic window (same as processMCGen). Fills genCharge (index of the generated particle -> charge, +1 or -1) and
+  // returns the generated numbers, with the expected mean and variance of the reconstructed number for a binomial response
   template <typename TParticles>
-  BinomialGenCounts countGeneratedBinomial(const TParticles& mcParticles)
+  BinomialGenCounts countGeneratedBinomial(const TParticles& mcParticles, std::unordered_map<int64_t, int>& genCharge)
   {
     BinomialGenCounts counts;
     for (const auto& mcParticle : mcParticles) {
@@ -934,6 +927,7 @@ struct NetChargeCumulants {
       if (charge == 0) {
         continue;
       }
+      genCharge[mcParticle.globalIndex()] = charge;
       const float eff = getEfficiencyFromKinematics(mcParticle.pt(), mcParticle.eta(), charge);
       if (charge > 0) {
         counts.nPos += 1.0;
@@ -948,39 +942,32 @@ struct NetChargeCumulants {
     return counts;
   }
 
-  // Accepted reconstructed primaries of a reco collision: same selection as the counting in processMCRec (keep them in sync)
+  // Reconstructed number of a reco collision, counted per generated particle: a generated particle of genCharge (the generated particles
+  // of the MC collision that are counted in N_gen) is reconstructed if a track of the reco collision that passes the track selection
+  // has it as MC particle. Each generated particle is counted once, with its true charge, so that N_rec <= N_gen
   template <typename TTracks>
-  std::pair<float, float> countReconstructedBinomial(const TTracks& tracks)
+  std::pair<float, float> countReconstructedBinomial(const TTracks& tracks, const std::unordered_map<int64_t, int>& genCharge)
   {
     float nPos = 0.0;
     float nNeg = 0.0;
+    std::unordered_set<int64_t> reconstructed; // generated particles already counted (several tracks can have the same MC particle)
     for (const auto& track : tracks) {
       if (!track.has_collision() || !track.has_mcParticle()) {
         continue;
       }
-      if (!passTrackType(track)) {
+      const auto found = genCharge.find(track.mcParticleId());
+      if (found == genCharge.end()) {
+        continue; // MC particle is not a counted generated particle (secondary, other species, other MC collision, outside the window)
+      }
+      if (!passTrackType(track) || !passTpcQualityCuts(track, false) || !passDcaCuts(track) || !passTofCut(track)) {
         continue;
       }
-      auto particle = track.mcParticle();
-      if (!particle.has_mcCollision()) {
+      if (!reconstructed.insert(found->first).second) {
         continue;
       }
-      if ((particle.pt() < cfgCutPtLower) || (particle.pt() > PtUpperLimit) || (particle.eta() < cfgCutEtaMin) || (particle.eta() > cfgCutEtaMax)) {
-        continue;
-      }
-      if (!passTpcQualityCuts(track, false)) {
-        continue;
-      }
-      if (!particle.isPhysicalPrimary() || !passDcaCuts(track) || !passTofCut(track)) {
-        continue;
-      }
-      if (!(particle.pt() < cfgCutPtUpper)) {
-        continue;
-      }
-      if (track.sign() > 0) {
+      if (found->second > 0) {
         nPos += 1.0;
-      }
-      if (track.sign() < 0) {
+      } else {
         nNeg += 1.0;
       }
     }
@@ -1234,8 +1221,8 @@ struct NetChargeCumulants {
   }
   PROCESS_SWITCH(NetChargeCumulants, processMCGen, "Process Generated", true);
 
-  // Binomial response test: event by event, the generated number of primaries of the MC collision is compared with the number
-  // reconstructed in the matching reco collision (same cuts as processMCGen and processMCRec).
+  // Binomial response test, loop over the generated (MC) collisions: the generated particles of the MC collision in the pT and eta range
+  // are counted (N_gen), then the tracks of the matching reco collision are used to find which of these particles are reconstructed (N_rec).
   // If several reco collisions of the MC collision pass the event selection (split collision), cfgBinomSplitMode decides:
   // 0 = use the reco collision with the most accepted tracks, 1 = reject the MC collision. The multiplicity of reco collisions is always filled
   Preslice<MyMCTracks> perCollisionMCTracks = aod::track::collisionId;
@@ -1245,6 +1232,10 @@ struct NetChargeCumulants {
     if (std::abs(mcCollision.posZ()) > cfgCutVertex) {
       return;
     }
+
+    // generated particles of this MC collision in the pT and eta range (N_gen, expected mean and variance of N_rec)
+    std::unordered_map<int64_t, int> genCharge;
+    const auto gen = countGeneratedBinomial(mcParticles, genCharge);
 
     int nSelected = 0;
     float bestNPos = 0.0;
@@ -1257,7 +1248,7 @@ struct NetChargeCumulants {
       }
       ++nSelected;
       auto tracksThisCollision = tracks.sliceBy(perCollisionMCTracks, collision.globalIndex());
-      const auto [nRecPos, nRecNeg] = countReconstructedBinomial(tracksThisCollision);
+      const auto [nRecPos, nRecNeg] = countReconstructedBinomial(tracksThisCollision, genCharge);
       if (nRecPos + nRecNeg > bestNTracks) {
         bestNTracks = nRecPos + nRecNeg;
         bestNPos = nRecPos;
@@ -1287,7 +1278,6 @@ struct NetChargeCumulants {
     }
     auto& h = binomialHistos[iClass];
 
-    const auto gen = countGeneratedBinomial(mcParticles);
     const double nRecPos = bestNPos;
     const double nRecNeg = bestNNeg;
 
@@ -1330,6 +1320,8 @@ struct NetChargeCumulants {
     std::array<float, NumPowers> powerEffPos = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
     std::array<float, NumPowers> powerEffNeg = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
+    std::unordered_set<int64_t> reconstructedParticles; // generated particles already counted in the efficiency numerator (once each)
+
     // Start of the Monte-Carlo reconstructed tracks
     for (const auto& track : tracks) {
       if (!track.has_collision()) {
@@ -1349,6 +1341,8 @@ struct NetChargeCumulants {
 
       auto particle = track.mcParticle();
       if (!particle.has_mcCollision())
+        continue;
+      if (particle.mcCollisionId() != collision.mcCollisionId()) //! MC particle must come from the MC collision of this reconstructed collision
         continue;
       if ((particle.pt() < cfgCutPtLower) || (particle.pt() > PtUpperLimit) || (particle.eta() < cfgCutEtaMin) || (particle.eta() > cfgCutEtaMax)) {
         continue;
@@ -1384,11 +1378,19 @@ struct NetChargeCumulants {
         histos.fill(HIST("hDCAxyVsPt_afterSel"), track.pt(), track.dcaXY());
         histos.fill(HIST("hDCAzVsPt_afterSel"), track.pt(), track.dcaZ());
         const int mcCharge = getMcCharge(particle.pdgCode());
+        // Numerator of the efficiency eff(pT, eta) = N_rec / N_gen: generated particles that are counted in the denominator (primary of the
+        // species e, mu, pi, K, p of this MC collision, MC pT, eta and true charge) and have a reconstructed track, each particle once
+        if (mcCharge != 0 && reconstructedParticles.insert(particle.globalIndex()).second) {
+          if (mcCharge > 0) {
+            histos.fill(HIST("hrec2DEtaVsPtPositive"), particle.pt(), particle.eta());
+          } else {
+            histos.fill(HIST("hrec2DEtaVsPtNegative"), particle.pt(), particle.eta());
+          }
+        }
         if (track.sign() > 0) {
           histos.fill(HIST("hrecPartPtPositive"), particle.pt()); //! hist for positive rec
           histos.fill(HIST("hrecPtPositive"), track.pt());        //! hist for positive rec
           histos.fill(HIST("hrecPtDistPositiveVsCentrality"), particle.pt(), cent);
-          histos.fill(HIST("hrec2DEtaVsPtPositive"), particle.pt(), particle.eta());
           histos.fill(HIST("hrecEtaPositive"), particle.eta());
           histos.fill(HIST("hrecPhiPositive"), particle.phi());
           histos.fill(HIST("hrecDcaXYPositive"), track.dcaXY());
@@ -1408,7 +1410,6 @@ struct NetChargeCumulants {
           histos.fill(HIST("hrecPartPtNegative"), particle.pt()); //! hist for negative rec
           histos.fill(HIST("hrecPtNegative"), track.pt());        //! hist for negative rec
           histos.fill(HIST("hrecPtDistNegativeVsCentrality"), particle.pt(), cent);
-          histos.fill(HIST("hrec2DEtaVsPtNegative"), particle.pt(), particle.eta());
           histos.fill(HIST("hrecEtaNegative"), particle.eta());
           histos.fill(HIST("hrecPhiNegative"), particle.phi());
           histos.fill(HIST("hrecDcaXYNegative"), track.dcaXY());
@@ -1437,8 +1438,6 @@ struct NetChargeCumulants {
 
     // reset per event
     nTrkEvent = 0;
-    nPosEvent = 0;
-    nNegEvent = 0;
 
     // assign event ID
     eventId = eventCounter++;
@@ -1513,16 +1512,13 @@ struct NetChargeCumulants {
 
         if (track.pt() < cfgCutPtUpper) {
           nPos = nPos + 1.0;
-          nPosEvent++;
           float pEff = getEfficiency(track); // get efficiency of track
           if (pEff != 0) {
             addEfficiencyPowers(powerEffPos, pEff);
-            ptTrack = track.pt();
+            ptTrack = track.pt(); // positive track: stored as +pT
             etaTrack = track.eta();
-            pidTrack = +1;
-            effTrack = pEff;
 
-            trackTable(eventId, ptTrack, etaTrack, pidTrack, effTrack);
+            trackTable(eventId, ptTrack, etaTrack);
           }
         }
       }
@@ -1536,22 +1532,19 @@ struct NetChargeCumulants {
         histos.fill(HIST("hrecDcaZNegative"), track.dcaZ());
         if (track.pt() < cfgCutPtUpper) {
           nNeg = nNeg + 1.0;
-          nNegEvent++;
           float pEff = getEfficiency(track); // get efficiency of track
           if (pEff != 0) {
             addEfficiencyPowers(powerEffNeg, pEff);
-            ptTrack = track.pt();
+            ptTrack = -track.pt(); // negative track: stored as -pT
             etaTrack = track.eta();
-            pidTrack = -1;
-            effTrack = pEff;
 
-            trackTable(eventId, ptTrack, etaTrack, pidTrack, effTrack);
+            trackTable(eventId, ptTrack, etaTrack);
           }
         }
       }
     } //! end track loop
 
-    eventTable(eventId, centEvent, vzEvent, nTrkEvent, nPosEvent, nNegEvent);
+    eventTable(eventId, centEvent, vzEvent, nTrkEvent);
 
     fillRecEventHistos(cent, nPos, nNeg, powerEffPos, powerEffNeg);
     fillRecProfiles(cent, nPos - nNeg, powerEffPos, powerEffNeg);
