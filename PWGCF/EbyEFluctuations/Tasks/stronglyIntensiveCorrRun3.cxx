@@ -108,8 +108,12 @@ struct StronglyIntensiveCorrRun3 {
   static constexpr int NEtaGaps = 8;
   static constexpr int NPtBins = 6;
   static constexpr int NPhiBins = 16;
+  static constexpr int NSubsamplesMin = 2;
   static constexpr int NSubsamplesMax = 20;
   static constexpr int NCentClasses = 8;
+  static constexpr int NITSScanThresholds = 4;
+  static constexpr int MinITSScanClusters = 4;
+  static constexpr int MaxITSScanClusters = 7;
   static constexpr double TwoPi = 6.28318530717958647692;
 
   std::array<double, NEtaGaps> etaCenter = {0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0};
@@ -187,7 +191,7 @@ struct StronglyIntensiveCorrRun3 {
     AxisSpec subsampleAxis = {NSubsamplesMax, -0.5, static_cast<double>(NSubsamplesMax) - 0.5, "subsample"};
     // ITS_CLUSTER_SCAN_TEST3_V1_BEGIN_BOOKING
     if (cfgFillITSClusterScan.value) {
-      if (cfgNSubsamples.value < 2 || cfgNSubsamples.value > NSubsamplesMax) {
+      if (cfgNSubsamples.value < NSubsamplesMin || cfgNSubsamples.value > NSubsamplesMax) {
         LOGF(fatal, "TEST3 requires 2 <= cfgNSubsamples <= NSubsamplesMax; existing subsample assignment is preserved");
       }
       if (!std::isfinite(cfgEtaWidth.value) || cfgEtaWidth.value <= 0.0f) {
@@ -223,7 +227,7 @@ struct StronglyIntensiveCorrRun3 {
     // ITS_CLUSTER_SCAN_TEST3_V1_END_BOOKING
     // SIGMA_ZVERTEX_TEST2_V1_BEGIN_BOOKING
     if (cfgFillZVertexMoments.value) {
-      if (cfgNSubsamples.value < 2 || cfgNSubsamples.value > NSubsamplesMax) {
+      if (cfgNSubsamples.value < NSubsamplesMin || cfgNSubsamples.value > NSubsamplesMax) {
         LOGF(fatal, "TEST2 requires 2 <= cfgNSubsamples <= NSubsamplesMax; existing subsample assignment is preserved");
       }
       if (!std::isfinite(cfgEtaWidth.value) || cfgEtaWidth.value <= 0.0f) {
@@ -336,7 +340,9 @@ struct StronglyIntensiveCorrRun3 {
     // Coarser 2D occupancy keeps -1 in its own bin; >=20000 is overflow there.
     AxisSpec occupancyAxis = {20002, -1.5, 20000.5, "track occupancy"};
     std::vector<double> occupancyEdges = {-1.5, -0.5};
-    for (int upper = 10; upper <= 20000; upper += 10) {
+    constexpr int OccupancyBinWidth = 10;
+    constexpr int MaxOccupancyAxis = 20000;
+    for (int upper = OccupancyBinWidth; upper <= MaxOccupancyAxis; upper += OccupancyBinWidth) {
       occupancyEdges.push_back(upper - 0.5);
     }
     AxisSpec occupancyVsCentAxis = {occupancyEdges, "track occupancy"};
@@ -599,7 +605,9 @@ struct StronglyIntensiveCorrRun3 {
     // Occupancy is supplied by EvSels, not the current event's nF or nB.
     const int occupancy = coll.trackOccupancyInTimeRange();
     cent = getCentrality(coll);
-    const bool hasValidCentrality = std::isfinite(cent) && cent >= 0.f && cent < 100.f;
+    constexpr float MinCentrality = 0.f;
+    constexpr float MaxCentrality = 100.f;
+    const bool hasValidCentrality = std::isfinite(cent) && cent >= MinCentrality && cent < MaxCentrality;
     histos.fill(HIST("eventQA/occupancy/beforeExtraCuts"), occupancy);
     if (hasValidCentrality) {
       histos.fill(HIST("eventQA/occupancy/beforeExtraCutsVsCent"), cent, occupancy);
@@ -628,9 +636,6 @@ struct StronglyIntensiveCorrRun3 {
       return false;
     }
     histos.fill(HIST("QA/eventCounter"), 10);
-
-    constexpr float MinCentrality = 0.f;
-    constexpr float MaxCentrality = 100.f;
 
     if (!std::isfinite(cent) || cent < MinCentrality || cent >= MaxCentrality) {
       return false;
@@ -799,8 +804,10 @@ struct StronglyIntensiveCorrRun3 {
 
   bool inITSMissingClusterQAAcceptance(float cent, float vertexZ) const
   {
-    return cfgFillITSMissingClusterQA.value && std::isfinite(cent) && cent >= 0.0f && cent < 10.0f &&
-           std::isfinite(vertexZ) && vertexZ > -10.0f && vertexZ < 10.0f;
+    constexpr float Test1CentralityMax = 10.0f;
+    constexpr float Test1VertexZMax = 10.0f;
+    return cfgFillITSMissingClusterQA.value && std::isfinite(cent) && cent >= 0.0f && cent < Test1CentralityMax &&
+           std::isfinite(vertexZ) && vertexZ > -Test1VertexZMax && vertexZ < Test1VertexZMax;
   }
 
   void fillITSMissingClusterEventQA(float cent, float vertexZ)
@@ -834,6 +841,9 @@ struct StronglyIntensiveCorrRun3 {
   template <typename T>
   void fillITSMissingClusterQA(float cent, float vertexZ, T const& track)
   {
+    constexpr int ITSClusterQAThreshold = 5;
+    constexpr int MinMissingLayersForPair = 2;
+    constexpr int MinMissingLayersForTriplet = 3;
     if (!inITSMissingClusterQAAcceptance(cent, vertexZ) || !isITSMissingClusterReference(track)) {
       return;
     }
@@ -883,23 +893,23 @@ struct StronglyIntensiveCorrRun3 {
     if (missing0 && missing1 && missing2) {
       histos.fill(HIST("ITSClusterQA/cent00_10/hMissingL012"), vertexZ, track.eta());
     }
-    if (track.itsNCls() < 5) {
+    if (track.itsNCls() < ITSClusterQAThreshold) {
       histos.fill(HIST("ITSClusterQA/cent00_10/hNITSLt5"), vertexZ, track.eta());
     }
     // Inclusive loss categories: each numerator uses the same TPC reference.
     if (nMissingOB >= 1) {
       histos.fill(HIST("ITSClusterQA/cent00_10/hMissingOBge1"), vertexZ, track.eta());
     }
-    if (nMissingOB >= 2) {
+    if (nMissingOB >= MinMissingLayersForPair) {
       histos.fill(HIST("ITSClusterQA/cent00_10/hMissingOBge2"), vertexZ, track.eta());
     }
-    if (nMissingOB >= 3) {
+    if (nMissingOB >= MinMissingLayersForTriplet) {
       histos.fill(HIST("ITSClusterQA/cent00_10/hMissingOBge3"), vertexZ, track.eta());
     }
-    if (nMissingOB >= 2 && nMissingIB >= 1) {
+    if (nMissingOB >= MinMissingLayersForPair && nMissingIB >= 1) {
       histos.fill(HIST("ITSClusterQA/cent00_10/hMissingOBge2IBge1"), vertexZ, track.eta());
     }
-    if (nMissingOB >= 1 && nMissingIB >= 2) {
+    if (nMissingOB >= 1 && nMissingIB >= MinMissingLayersForPair) {
       histos.fill(HIST("ITSClusterQA/cent00_10/hMissingOBge1IBge2"), vertexZ, track.eta());
     }
     if (!track.hasITS()) {
@@ -989,15 +999,15 @@ struct StronglyIntensiveCorrRun3 {
 
   template <typename T>
   void countITSClusterScanTrack(T const& track,
-                                std::array<std::array<double, NEtaGaps>, 4>& nF,
-                                std::array<std::array<double, NEtaGaps>, 4>& nB,
-                                std::array<double, 4>& nTracks)
+                                std::array<std::array<double, NEtaGaps>, NITSScanThresholds>& nF,
+                                std::array<std::array<double, NEtaGaps>, NITSScanThresholds>& nB,
+                                std::array<double, NITSScanThresholds>& nTracks)
   {
     if (!cfgFillITSClusterScan.value) {
       return;
     }
-    for (int iITS = 0; iITS < 4; ++iITS) {
-      const int minITS = iITS + 4;
+    for (int iITS = 0; iITS < NITSScanThresholds; ++iITS) {
+      const int minITS = iITS + MinITSScanClusters;
       if (!passITSClusterScanTrack(track, minITS)) {
         continue;
       }
@@ -1018,17 +1028,17 @@ struct StronglyIntensiveCorrRun3 {
   }
 
   void fillITSClusterScanMoments(float cent, int subsampleIndex,
-                                 std::array<std::array<double, NEtaGaps>, 4> const& nF,
-                                 std::array<std::array<double, NEtaGaps>, 4> const& nB,
-                                 std::array<double, 4> const& nTracks,
+                                 std::array<std::array<double, NEtaGaps>, NITSScanThresholds> const& nF,
+                                 std::array<std::array<double, NEtaGaps>, NITSScanThresholds> const& nB,
+                                 std::array<double, NITSScanThresholds> const& nTracks,
                                  std::array<double, NEtaGaps> const& nominalNF,
                                  std::array<double, NEtaGaps> const& nominalNB)
   {
     if (!cfgFillITSClusterScan.value) {
       return;
     }
-    if (cfgITScluster.value >= 4 && cfgITScluster.value <= 7) {
-      const int reference = cfgITScluster.value - 4;
+    if (cfgITScluster.value >= MinITSScanClusters && cfgITScluster.value <= MaxITSScanClusters) {
+      const int reference = cfgITScluster.value - MinITSScanClusters;
       for (int i = 0; i < NEtaGaps; ++i) {
         if (nF[reference][i] != nominalNF[i] || nB[reference][i] != nominalNB[i]) {
           LOGF(fatal, "TEST3 reference NF/NB disagree with nominal counts; selection or window logic changed");
@@ -1042,8 +1052,8 @@ struct StronglyIntensiveCorrRun3 {
       LOGF(fatal, "Invalid TEST3 subsample index; all thresholds must use the same selected events");
     }
     histos.fill(HIST("Test3ITSScan/hEvents_cent"), cent);
-    for (int iITS = 0; iITS < 4; ++iITS) {
-      const int minITS = iITS + 4;
+    for (int iITS = 0; iITS < NITSScanThresholds; ++iITS) {
+      const int minITS = iITS + MinITSScanClusters;
       histos.fill(HIST("Test3ITSScan/pNTracks_its_cent"), minITS, cent, nTracks[iITS]);
       // Fill every threshold and gap, including events with zero accepted tracks.
       for (int i = 0; i < NEtaGaps; ++i) {
@@ -1137,13 +1147,15 @@ struct StronglyIntensiveCorrRun3 {
                                 std::array<double, NEtaGaps> const& nF,
                                 std::array<double, NEtaGaps> const& nB)
   {
+    constexpr double MinPhysicalGap = -1.e-6;
+    constexpr double MaxPhysicalGap = 1.200001;
     for (int i = 0; i < NEtaGaps; ++i) {
       const double gap = 2.0 * (etaCenter[i] - cfgEtaWidth.value / 2.0);
 
       // etaCenter = 0 corresponds to overlapping windows and
       // gives DeltaEta = -0.2. Keep only the seven physical,
       // non-overlapping values from 0.0 to 1.2.
-      if (gap < -1.e-6 || gap > 1.200001) {
+      if (gap < MinPhysicalGap || gap > MaxPhysicalGap) {
         continue;
       }
 
@@ -1528,9 +1540,9 @@ struct StronglyIntensiveCorrRun3 {
     std::array<double, NEtaGaps> nF{};
     std::array<double, NEtaGaps> nB{};
     // ITS_CLUSTER_SCAN_TEST3_V1_BEGIN_DECLARE
-    std::array<std::array<double, NEtaGaps>, 4> test3NF{};
-    std::array<std::array<double, NEtaGaps>, 4> test3NB{};
-    std::array<double, 4> test3NTracks{};
+    std::array<std::array<double, NEtaGaps>, NITSScanThresholds> test3NF{};
+    std::array<std::array<double, NEtaGaps>, NITSScanThresholds> test3NB{};
+    std::array<double, NITSScanThresholds> test3NTracks{};
     // ITS_CLUSTER_SCAN_TEST3_V1_END_DECLARE
     EtaPtPhiArray nFPtPhi{};
     EtaPtPhiArray nBPtPhi{};
@@ -1731,5 +1743,5 @@ struct StronglyIntensiveCorrRun3 {
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
-  return WorkflowSpec{adaptAnalysisTask<StronglyIntensiveCorrRun3>(cfgc, TaskName{"strongly-intensive-corr-run3"})};
+  return WorkflowSpec{adaptAnalysisTask<StronglyIntensiveCorrRun3>(cfgc)};
 }
