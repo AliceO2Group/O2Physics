@@ -63,8 +63,6 @@
 #include <string_view>
 #include <vector>
 
-#include <math.h>
-
 namespace o2::aod
 {
 namespace pid
