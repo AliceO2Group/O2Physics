@@ -63,9 +63,7 @@
 #include <string_view>
 #include <vector>
 
-namespace o2::aod
-{
-namespace pid
+namespace o2::aod::pid
 {
 struct pidTPCProducts : o2::framework::ProducesGroup {
   // Intermediate tables (provide only if requested)
@@ -991,7 +989,6 @@ class pidTPCModule
   } // end process function
 };
 
-} // namespace pid
-} // namespace o2::aod
+} // namespace o2::aod::pid
 
 #endif // COMMON_TOOLS_PID_PIDTPCMODULE_H_
