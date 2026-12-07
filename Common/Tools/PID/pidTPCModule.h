@@ -421,7 +421,7 @@ class pidTPCModule
 
   //__________________________________________________
   template <typename TCCDB, typename M, typename T, typename B>
-  std::unique_ptr<float[]> createNetworkPrediction(TCCDB& ccdb, soa::Join<aod::Collisions, aod::EvSels> const& collisions, M const& mults, T const& tracks, B const& bcs, const size_t size)
+  std::unique_ptr<float[]> createNetworkPrediction(TCCDB& ccdb, soa::Join<aod::Collisions, aod::EvSels> const& collisions, M const& mults, T const& tracks, B const& bcs, const size_t size) // NOLINT(modernize-avoid-c-arrays): deliberately uninitialised array instead of std::vector
   {
     constexpr int NParticleTypes = 9;
     constexpr double OneToKilo = 1.e-3;
@@ -538,6 +538,7 @@ class pidTPCModule
     // Deliberately uninitialised: the evaluation loop below writes every element
     // (one block per mass hypothesis), so zero-initialising would only touch
     // every page of an O(100 MB) buffer twice.
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): see comment above
     std::unique_ptr<float[]> networkPrediction(new float[predictionSize * NParticleTypes]); // For each mass hypotheses
 
     const float nNclNormalization = response->GetNClNormalization();
@@ -764,7 +765,7 @@ class pidTPCModule
     reserveTable(pidTPCopts.pidTinyAl, products.tablePIDTinyAl);
 
     const uint64_t tracksForNet_size = (pidTPCopts.skipTPCOnly) ? totalTPCnotStandalone : totalTPCtracks;
-    std::unique_ptr<float[]> network_prediction;
+    std::unique_ptr<float[]> network_prediction; // NOLINT(modernize-avoid-c-arrays): deliberately uninitialised array instead of std::vector
 
     if (pidTPCopts.useNetworkCorrection) {
       network_prediction = createNetworkPrediction(ccdb, cols, pidmults, tracks, bcs, tracksForNet_size);
@@ -968,6 +969,7 @@ class pidTPCModule
         }
       }
 
+      // NOLINTNEXTLINE(modernize-avoid-c-arrays): deliberately uninitialised array network_prediction instead of std::vector
       auto makePidTablesDefault = [&trk, &tpcSignalToEvaluatePID, &multTPC, &network_prediction, &count_tracks, &tracksForNet_size, this](const int flagFull, auto& tableFull, const int flagTiny, auto& tableTiny, const o2::track::PID::ID pid) {
         this->makePidTables(flagFull, tableFull, flagTiny, tableTiny, pid, tpcSignalToEvaluatePID, trk, multTPC, network_prediction.get(), count_tracks, tracksForNet_size);
       };
