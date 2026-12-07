@@ -5235,9 +5235,35 @@ struct AnalysisDileptonTrackTrack {
 
     // get the dilepton cut
     TString configDileptonCutNamesStr = fConfigDileptonCut.value;
-    if (!configDileptonCutNamesStr.IsNull()) {
+    TString addDileptonCutsStr = fConfigDileptonCutsJSON.value;
+    if (addDileptonCutsStr != "") {
+      std::vector<AnalysisCut*> addCuts =
+        o2::aod::dqcuts::getCutsFromJSON(addDileptonCutsStr.Data());
+      for (auto* cut : addCuts) {
+        if (configDileptonCutNamesStr.IsNull() ||
+            configDileptonCutNamesStr == cut->GetName()) {
+          auto* compositeCut = dynamic_cast<AnalysisCompositeCut*>(cut);
+          if (!compositeCut) {
+            LOGF(fatal, "JSON-defined dilepton cut %s is not a composite cut",
+                 cut->GetName());
+          }
+          fDileptonCut = *compositeCut;
+          configDileptonCutNamesStr = cut->GetName();
+          fApplyDileptonCut = true;
+          break;
+        }
+      }
+    }
+
+    if (!fApplyDileptonCut && !configDileptonCutNamesStr.IsNull()) {
+      std::unique_ptr<AnalysisCompositeCut> libCut(
+        o2::aod::dqcuts::getCompositeCut(configDileptonCutNamesStr.Data()));
+      if (!libCut) {
+        LOGF(fatal, "Dilepton cut %s not found (neither in JSON nor in library)",
+             configDileptonCutNamesStr.Data());
+      }
+      fDileptonCut = *libCut;
       fApplyDileptonCut = true;
-      fDileptonCut = *o2::aod::dqcuts::getCompositeCut(configDileptonCutNamesStr.Data());
     }
 
     TString addQuadrupletCutsStr = fConfigQuadrupletCutsJSON.value;
@@ -5247,6 +5273,17 @@ struct AnalysisDileptonTrackTrack {
     }
 
     TString configQuadruletCutNamesStr = fConfigQuadrupletCuts.value;
+    if (configQuadruletCutNamesStr.IsNull() ||
+        configQuadruletCutNamesStr.IsWhitespace()) {
+      configQuadruletCutNamesStr = "";
+      for (auto* cut : addQuadrupletCuts) {
+        if (!configQuadruletCutNamesStr.IsNull()) {
+          configQuadruletCutNamesStr += ",";
+        }
+        configQuadruletCutNamesStr += cut->GetName();
+      }
+    }
+
     std::unique_ptr<TObjArray> objArray(configQuadruletCutNamesStr.Tokenize(","));
     for (Int_t icut = 0; icut < objArray->GetEntries(); ++icut) {
       TString cutName = objArray->At(icut)->GetName();
