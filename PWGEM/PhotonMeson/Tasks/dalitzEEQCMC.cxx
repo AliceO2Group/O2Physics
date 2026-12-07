@@ -20,10 +20,8 @@
 #include "PWGEM/PhotonMeson/Core/EMPhotonEventCut.h"
 #include "PWGEM/PhotonMeson/DataModel/EventTables.h"
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h"
-#include "PWGEM/PhotonMeson/Utils/EventHistograms.h"
 
 #include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CCDB/BasicCCDBManager.h>
@@ -103,6 +101,7 @@ struct DalitzEEQCMC {
   } eventcuts;
 
   DalitzEECut fDileptonCut;
+  DalitzEECut fTrackCutNoPID;
   struct : ConfigurableGroup {
     std::string prefix = "dileptoncut_group";
     Configurable<float> cfg_min_mass{"cfg_min_mass", 0.0, "min mass"};
@@ -132,6 +131,10 @@ struct DalitzEEQCMC {
     Configurable<float> cfg_max_TPCNsigmaEl{"cfg_max_TPCNsigmaEl", +3.0, "max. TPC n sigma for electron inclusion"};
     Configurable<float> cfg_min_TPCNsigmaPi{"cfg_min_TPCNsigmaPi", -0.0, "min. TPC n sigma for pion exclusion"};
     Configurable<float> cfg_max_TPCNsigmaPi{"cfg_max_TPCNsigmaPi", +0.0, "max. TPC n sigma for pion exclusion"};
+    Configurable<float> cfg_min_TPCNsigmaKa{"cfg_min_TPCNsigmaKa", -2.5, "min. TPC n sigma for kaon exclusion"};
+    Configurable<float> cfg_max_TPCNsigmaKa{"cfg_max_TPCNsigmaKa", +2.5, "max. TPC n sigma for kaon exclusion"};
+    Configurable<float> cfg_min_TPCNsigmaPr{"cfg_min_TPCNsigmaPr", -2.5, "min. TPC n sigma for proton exclusion"};
+    Configurable<float> cfg_max_TPCNsigmaPr{"cfg_max_TPCNsigmaPr", +2.5, "max. TPC n sigma for proton exclusion"};
     Configurable<float> cfg_min_TOFNsigmaEl{"cfg_min_TOFNsigmaEl", -3.0, "min. TOF n sigma for electron inclusion"};
     Configurable<float> cfg_max_TOFNsigmaEl{"cfg_max_TOFNsigmaEl", +3.0, "max. TOF n sigma for electron inclusion"};
   } dileptoncuts;
@@ -149,7 +152,7 @@ struct DalitzEEQCMC {
   } mctrackcuts;
 
   HistogramRegistry fRegistry{"output", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
-  static constexpr std::array<std::string_view, 2> event_cut_types = {"before/", "after/"};
+  // static constexpr std::array<std::string_view, 2> event_cut_types = {"before/", "after/"}; // unused
   static constexpr std::array<std::string_view, 2> track_types = {"primary/", "secondary/"};
 
   ~DalitzEEQCMC() = default;
@@ -157,7 +160,7 @@ struct DalitzEEQCMC {
   void addhistograms()
   {
     // event info
-    o2::aod::pwgem::photonmeson::utils::eventhistogram::addEventHistograms(&fRegistry);
+    fEMEventCut.addEventHistograms(&fRegistry);
 
     const AxisSpec axis_mass{200, 0, 0.2, "m_{ee} (GeV/c^{2})"};
     const AxisSpec axis_pt{200, 0, 2, "p_{T,ee} (GeV/c)"};
@@ -211,6 +214,19 @@ struct DalitzEEQCMC {
     fRegistry.add("Track/primary/hPtGen_DeltaEta", "electron #eta resolution;p_{T}^{gen} (GeV/c);#eta^{rec} - #eta^{gen}", kTH2F, {{1000, 0, 10}, {100, -0.5f, 0.5f}}, true);
     fRegistry.add("Track/primary/hPtGen_DeltaPhi", "electron #varphi resolution;p_{T}^{gen} (GeV/c);#varphi^{rec} - #varphi^{gen} (rad.)", kTH2F, {{1000, 0, 10}, {100, -0.5f, 0.5f}}, true);
     fRegistry.addClone("Track/primary/", "Track/secondary/");
+
+    fRegistry.add("PID/before/hTPCNsigmaEl", "TPC n sigma electron;p_{in} (GeV/c);n #sigma_{e}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTPCNsigmaPi", "TPC n sigma pion;p_{in} (GeV/c);n #sigma_{#pi}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTPCNsigmaKa", "TPC n sigma kaon;p_{in} (GeV/c);n #sigma_{K}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTPCNsigmaPr", "TPC n sigma proton;p_{in} (GeV/c);n #sigma_{p}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTOFNsigmaEl", "TOF n sigma electron;p (GeV/c);n #sigma_{e}^{TOF}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.addClone("PID/before/", "PID/after/");
+    fRegistry.addClone("PID/before/", "PID/tofRecovered/");
+    fRegistry.addClone("PID/before/", "PID/tpcAccepted/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/before/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/after/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/tofRecovered/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/tpcAccepted/");
   }
 
   void init(InitContext&)
@@ -279,6 +295,7 @@ struct DalitzEEQCMC {
     fEMEventCut.SetRequireNoSameBunchPileup(eventcuts.cfgRequireNoSameBunchPileup);
     fEMEventCut.SetRequireVertexITSTPC(eventcuts.cfgRequireVertexITSTPC);
     fEMEventCut.SetRequireGoodZvtxFT0vsPV(eventcuts.cfgRequireGoodZvtxFT0vsPV);
+    fEMEventCut.SetTrackOccupancyRange(eventcuts.cfgOccupancyMin, eventcuts.cfgOccupancyMax);
   }
 
   void DefineDileptonCut()
@@ -311,7 +328,11 @@ struct DalitzEEQCMC {
     fDileptonCut.SetPIDScheme(dileptoncuts.cfg_pid_scheme);
     fDileptonCut.SetTPCNsigmaElRange(dileptoncuts.cfg_min_TPCNsigmaEl, dileptoncuts.cfg_max_TPCNsigmaEl);
     fDileptonCut.SetTPCNsigmaPiRange(dileptoncuts.cfg_min_TPCNsigmaPi, dileptoncuts.cfg_max_TPCNsigmaPi);
+    fDileptonCut.SetTPCNsigmaKaRange(dileptoncuts.cfg_min_TPCNsigmaKa, dileptoncuts.cfg_max_TPCNsigmaKa);
+    fDileptonCut.SetTPCNsigmaPrRange(dileptoncuts.cfg_min_TPCNsigmaPr, dileptoncuts.cfg_max_TPCNsigmaPr);
     fDileptonCut.SetTOFNsigmaElRange(dileptoncuts.cfg_min_TOFNsigmaEl, dileptoncuts.cfg_max_TOFNsigmaEl);
+    fTrackCutNoPID = fDileptonCut;
+    fTrackCutNoPID.SetPIDScheme(static_cast<int>(DalitzEECut::PIDSchemes::kUnDef));
   }
 
   template <o2::soa::is_iterator TTrack, o2::soa::is_table TMCParticles>
@@ -362,7 +383,8 @@ struct DalitzEEQCMC {
     }
     float phiv = o2::aod::pwgem::dilepton::utils::pairutil::getPhivPair(t1.px(), t1.py(), t1.pz(), t2.px(), t2.py(), t2.pz(), t1.sign(), t2.sign(), d_bz);
 
-    if (mother_id > -1 && t1mc.pdgCode() * t2mc.pdgCode() < 0) {
+    // if (mother_id > -1 && t1mc.pdgCode() * t2mc.pdgCode() < 0) {
+    if (t1mc.pdgCode() * t2mc.pdgCode() < 0) {
       auto mcmother = mcparticles.iteratorAt(mother_id);
       if (cfgRequireTrueAssociation && (mcmother.emmceventId() != collision.emmceventId())) {
         return false;
@@ -500,14 +522,61 @@ struct DalitzEEQCMC {
     fRegistry.fill(HIST("Track/") + HIST(track_types[tracktype]) + HIST("hPtGen_DeltaPhi"), mctrack.pt(), track.phi() - mctrack.phi());
   }
 
+  template <int stage, bool isTrueElectron, o2::soa::is_iterator TTrack>
+  void fillPIDHistograms(TTrack const& track)
+  {
+    static constexpr std::array<std::string_view, 4> paths = isTrueElectron ? std::array<std::string_view, 4>{"PID/trueElectron/before/", "PID/trueElectron/after/", "PID/trueElectron/tofRecovered/", "PID/trueElectron/tpcAccepted/"} : std::array<std::string_view, 4>{"PID/before/", "PID/after/", "PID/tofRecovered/", "PID/tpcAccepted/"};
+    fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
+    fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
+    if (track.tpcNSigmaKa() != -999.f) {
+      fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
+    }
+    if (track.tpcNSigmaPr() != -999.f) {
+      fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
+    }
+    if (track.hasTOF()) {
+      fRegistry.fill(HIST(paths[stage]) + HIST("hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
+    }
+  }
+
+  template <int stage, o2::soa::is_iterator TTrack>
+  void fillPIDInfo(TTrack const& track, bool isTrueElectron)
+  {
+    fillPIDHistograms<stage, false>(track);
+    if (isTrueElectron) {
+      fillPIDHistograms<stage, true>(track);
+    }
+  }
+
+  template <o2::soa::is_iterator TTrack, o2::soa::is_table TMCParticles>
+  void monitorPID(TTrack const& track, TMCParticles const& mcparticles)
+  {
+    if (!track.hasTPC() || !fTrackCutNoPID.IsSelectedTrack(track)) {
+      return;
+    }
+    const auto mcId = track.emmcparticleId();
+    bool isTrueElectron = track.has_emmcparticle() && mcId >= 0 && mcId < mcparticles.size() && std::abs(mcparticles.iteratorAt(mcId).pdgCode()) == 11;
+    fillPIDInfo<0>(track, isTrueElectron);
+    if (!fDileptonCut.PassPID(track)) {
+      return;
+    }
+    fillPIDInfo<1>(track, isTrueElectron);
+    if (dileptoncuts.cfg_pid_scheme == static_cast<int>(DalitzEECut::PIDSchemes::kTOFif) || dileptoncuts.cfg_pid_scheme == static_cast<int>(DalitzEECut::PIDSchemes::kTPConly)) {
+      if (fDileptonCut.PassTPConly(track)) {
+        fillPIDInfo<3>(track, isTrueElectron);
+      } else if (dileptoncuts.cfg_pid_scheme == static_cast<int>(DalitzEECut::PIDSchemes::kTOFif) && track.hasTOF()) {
+        fillPIDInfo<2>(track, isTrueElectron);
+      }
+    }
+  }
+
   std::vector<int> used_trackIds;
   SliceCache cache;
   Preslice<MyMCTracks> perCollision_track = aod::emprimaryelectronda::pmeventId;
   Filter trackFilter = dileptoncuts.cfg_min_pt_track < o2::aod::track::pt && nabs(o2::aod::track::eta) < dileptoncuts.cfg_max_eta_track && o2::aod::track::tpcChi2NCl < dileptoncuts.cfg_max_chi2tpc && o2::aod::track::itsChi2NCl < dileptoncuts.cfg_max_chi2its && nabs(o2::aod::track::dcaXY) < dileptoncuts.cfg_max_dcaxy && nabs(o2::aod::track::dcaZ) < dileptoncuts.cfg_max_dcaz;
-  Filter pidFilter = dileptoncuts.cfg_min_TPCNsigmaEl < o2::aod::pidtpc::tpcNSigmaEl && o2::aod::pidtpc::tpcNSigmaEl < dileptoncuts.cfg_max_TPCNsigmaEl && (o2::aod::pidtpc::tpcNSigmaPi < dileptoncuts.cfg_min_TPCNsigmaPi || dileptoncuts.cfg_max_TPCNsigmaPi < o2::aod::pidtpc::tpcNSigmaPi);
   using FilteredMyMCTracks = soa::Filtered<MyMCTracks>;
-  Partition<FilteredMyMCTracks> posTracks = o2::aod::emprimaryelectron::sign > int8_t(0);
-  Partition<FilteredMyMCTracks> negTracks = o2::aod::emprimaryelectron::sign < int8_t(0);
+  Partition<FilteredMyMCTracks> posTracks = o2::aod::emprimaryelectron::sign > static_cast<int8_t>(0);
+  Partition<FilteredMyMCTracks> negTracks = o2::aod::emprimaryelectron::sign < static_cast<int8_t>(0);
 
   Filter collisionFilter_centrality = (cfgCentMin < o2::aod::cent::centFT0M && o2::aod::cent::centFT0M < cfgCentMax) || (cfgCentMin < o2::aod::cent::centFT0A && o2::aod::cent::centFT0A < cfgCentMax) || (cfgCentMin < o2::aod::cent::centFT0C && o2::aod::cent::centFT0C < cfgCentMax);
   using FilteredMyCollisions = soa::Filtered<MyCollisions>;
@@ -524,19 +593,21 @@ struct DalitzEEQCMC {
         continue;
       }
 
-      o2::aod::pwgem::photonmeson::utils::eventhistogram::fillEventInfo<0>(&fRegistry, collision);
+      fEMEventCut.fillEventInfo<0>(&fRegistry, collision);
       if (!fEMEventCut.IsSelected(collision)) {
         continue;
       }
-      if (!(eventcuts.cfgOccupancyMin <= collision.trackOccupancyInTimeRange()) || !(collision.trackOccupancyInTimeRange() < eventcuts.cfgOccupancyMax)) {
-        continue;
-      }
-      o2::aod::pwgem::photonmeson::utils::eventhistogram::fillEventInfo<1>(&fRegistry, collision);
-      fRegistry.fill(HIST("Event/before/hCollisionCounter"), 12.0); // accepted
-      fRegistry.fill(HIST("Event/after/hCollisionCounter"), 12.0);  // accepted
+      fEMEventCut.fillEventInfo<1>(&fRegistry, collision);
+      fEMEventCut.fillAccepted(&fRegistry);
 
       auto posTracks_per_coll = posTracks->sliceByCached(o2::aod::emprimaryelectronda::pmeventId, collision.globalIndex(), cache);
       auto negTracks_per_coll = negTracks->sliceByCached(o2::aod::emprimaryelectronda::pmeventId, collision.globalIndex(), cache);
+      for (const auto& track : posTracks_per_coll) {
+        monitorPID(track, mcparticles);
+      }
+      for (const auto& track : negTracks_per_coll) {
+        monitorPID(track, mcparticles);
+      }
       // LOGF(info, "centrality = %f , posTracks_per_coll.size() = %d, negTracks_per_coll.size() = %d", centralities[cfgCentEstimator], posTracks_per_coll.size(), negTracks_per_coll.size());
 
       for (auto& [pos, ele] : combinations(CombinationsFullIndexPolicy(posTracks_per_coll, negTracks_per_coll))) { // ULS
@@ -565,9 +636,6 @@ struct DalitzEEQCMC {
       }
 
       if (!fEMEventCut.IsSelected(collision)) {
-        continue;
-      }
-      if (!(eventcuts.cfgOccupancyMin <= collision.trackOccupancyInTimeRange()) || !(collision.trackOccupancyInTimeRange() < eventcuts.cfgOccupancyMax)) {
         continue;
       }
       auto mccollision = collision.emmcevent_as<aod::EMMCEvents>();
@@ -601,34 +669,34 @@ struct DalitzEEQCMC {
           continue;
         }
 
-        if (mother_id > -1) {
-          auto mcmother = mcparticles.iteratorAt(mother_id);
-          if (mcmother.isPhysicalPrimary() || mcmother.producedByGenerator()) {
+        // if (mother_id > -1) { // not needed because of
+        auto mcmother = mcparticles.iteratorAt(mother_id);
+        if (mcmother.isPhysicalPrimary() || mcmother.producedByGenerator()) {
 
-            switch (std::abs(mcmother.pdgCode())) {
-              case 111:
-                fRegistry.fill(HIST("Generated/sm/Pi0/hMvsPt"), v12.M(), v12.Pt());
-                break;
-              case 221:
-                fRegistry.fill(HIST("Generated/sm/Eta/hMvsPt"), v12.M(), v12.Pt());
-                break;
-              case 331:
-                fRegistry.fill(HIST("Generated/sm/EtaPrime/hMvsPt"), v12.M(), v12.Pt());
-                break;
-              case 113:
-                fRegistry.fill(HIST("Generated/sm/Rho/hMvsPt"), v12.M(), v12.Pt());
-                break;
-              case 223:
-                fRegistry.fill(HIST("Generated/sm/Omega/hMvsPt"), v12.M(), v12.Pt());
-                break;
-              case 333:
-                fRegistry.fill(HIST("Generated/sm/Phi/hMvsPt"), v12.M(), v12.Pt());
-                break;
-              default:
-                break;
-            }
+          switch (std::abs(mcmother.pdgCode())) {
+            case 111:
+              fRegistry.fill(HIST("Generated/sm/Pi0/hMvsPt"), v12.M(), v12.Pt());
+              break;
+            case 221:
+              fRegistry.fill(HIST("Generated/sm/Eta/hMvsPt"), v12.M(), v12.Pt());
+              break;
+            case 331:
+              fRegistry.fill(HIST("Generated/sm/EtaPrime/hMvsPt"), v12.M(), v12.Pt());
+              break;
+            case 113:
+              fRegistry.fill(HIST("Generated/sm/Rho/hMvsPt"), v12.M(), v12.Pt());
+              break;
+            case 223:
+              fRegistry.fill(HIST("Generated/sm/Omega/hMvsPt"), v12.M(), v12.Pt());
+              break;
+            case 333:
+              fRegistry.fill(HIST("Generated/sm/Phi/hMvsPt"), v12.M(), v12.Pt());
+              break;
+            default:
+              break;
           }
         }
+        // }
       } // end of true ULS pair loop
     } // end of collision loop
   }

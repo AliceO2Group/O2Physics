@@ -237,6 +237,11 @@ if(FastJet_FOUND)
                         REUSE_FROM JetSubstructureHFPCH
                         PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
                         COMPONENT_NAME Analysis)
+    o2physics_add_dpl_workflow(lf-jet-spectra
+                        SOURCES lfJetSpectra.cxx
+                        REUSE_FROM JetSubstructureHFPCH
+                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                        COMPONENT_NAME Analysis)
     o2physics_add_dpl_workflow(jet-finder-charged-qa
                         SOURCES jetFinderQA.cxx
                         REUSE_FROM JetSubstructureHFPCH
@@ -413,6 +418,11 @@ if(FastJet_FOUND)
                         REUSE_FROM JetSubstructureHFPCH
                         PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
                         COMPONENT_NAME Analysis)
+    o2physics_add_dpl_workflow(dq-fragmentation-function
+                        SOURCES DqFragmentationFunction.cxx
+                        REUSE_FROM JetSubstructureHFPCH
+                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                        COMPONENT_NAME Analysis)
     o2physics_add_dpl_workflow(jet-planarflow
                         SOURCES jetPlanarFlow.cxx
                         REUSE_FROM JetSubstructureHFPCH
@@ -433,8 +443,18 @@ if(FastJet_FOUND)
                         REUSE_FROM JetSubstructureHFPCH
                         PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
                         COMPONENT_NAME Analysis)
+    o2physics_add_dpl_workflow(stat-prompt-photon-qa
+                        SOURCES promptphotonQA.cxx
+                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                        COMPONENT_NAME Analysis)
     o2physics_add_dpl_workflow(full-jet-spectra
                         SOURCES fullJetSpectra.cxx
+                        REUSE_FROM JetSubstructureHFPCH
+                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::EventFilteringUtils
+                        O2Physics::AnalysisCCDB
+                        COMPONENT_NAME Analysis)
+    o2physics_add_dpl_workflow(neutral-meson-in-full-jets
+                        SOURCES neutralMesonInFullJets.cxx
                         REUSE_FROM JetSubstructureHFPCH
                         PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::EventFilteringUtils
                         O2Physics::AnalysisCCDB
@@ -527,7 +547,7 @@ if(FastJet_FOUND)
                         COMPONENT_NAME Analysis)
     o2physics_add_dpl_workflow(jet-hf-ang-substructure
                         SOURCES jetHFAngularity.cxx
-                        REUSE_FROM JetDataModelPCH
+						REUSE_FROM JetDataModelPCH
                         PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
                         COMPONENT_NAME Analysis)
     o2physics_add_dpl_workflow(jet-upc-qa

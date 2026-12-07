@@ -463,65 +463,12 @@ struct kstarInJets {
   template <typename EventType>
   std::pair<bool, int> eventSelection(const EventType& event, const bool QA)
   {
-    if (cfgEventCutQA && QA) {
-      fillQA(false, event, 1);
-      histos.fill(HIST("hEvent_Cut"), 0);
+    for (const auto& obj : objects) {
+      if (std::abs(obj.eta()) < cfgEventMaxEta && obj.pt() > 0.0) {
+        return true;
+      }
     }
-
-    if (!event.sel8()) {
-      return {false, 1};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 1);
-    }
-    if (std::abs(event.posZ()) > cfgEventVtxCut) {
-      return {false, 2};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 2);
-    }
-    if (!event.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)) {
-      return {false, 3};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 3);
-    }
-    if (!event.selection_bit(aod::evsel::kNoSameBunchPileup)) {
-      return {false, 4};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 4);
-    }
-    if (!event.selection_bit(aod::evsel::kNoTimeFrameBorder)) {
-      return {false, 5};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 5);
-    }
-    if (!event.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
-      return {false, 6};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 6);
-    }
-    if (!event.selection_bit(aod::evsel::kNoCollInTimeRangeStandard)) {
-      return {false, 7};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 7);
-    }
-    if (!event.selection_bit(aod::evsel::kIsGoodITSLayersAll)) {
-      return {false, 8};
-    }
-    if (cfgEventCutQA && QA) {
-      histos.fill(HIST("hEvent_Cut"), 8);
-    }
-
-    if (cfgEventCutQA && QA) {
-      fillQA(true, event, 1);
-      histos.fill(HIST("hEvent_Cut"), 9);
-    }
-    return {true, 10};
+    return false;
   };
 
   

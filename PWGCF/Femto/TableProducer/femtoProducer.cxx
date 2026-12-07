@@ -77,7 +77,7 @@ using Run3FullPidTracks =
   soa::Join<o2::aod::Tracks, o2::aod::TracksExtra, o2::aod::TracksDCA,
             o2::aod::pidTPCFullEl, o2::aod::pidTPCFullPi, o2::aod::pidTPCFullKa, o2::aod::pidTPCFullPr, o2::aod::pidTPCFullDe, o2::aod::pidTPCFullTr, o2::aod::pidTPCFullHe,
             o2::aod::pidTOFFullEl, o2::aod::pidTOFFullPi, o2::aod::pidTOFFullKa, o2::aod::pidTOFFullPr, o2::aod::pidTOFFullDe, o2::aod::pidTOFFullTr, o2::aod::pidTOFFullHe,
-            o2::aod::pidTOFbeta, o2::aod::pidTOFmass>;
+            o2::aod::pidTOFbeta, o2::aod::pidTOFmass, o2::aod::TOFSignal, o2::aod::TOFEvTime>;
 using Run3McRecoTracks = soa::Join<Run3FullPidTracks, o2::aod::McTrackLabels>;
 
 using Run3Vzeros = o2::soa::Join<o2::aod::V0Datas, o2::aod::V0TOFNSigmas>;
@@ -103,22 +103,26 @@ using Run3McGenParticles = o2::aod::McParticles;
 
 struct FemtoProducer {
 
-  // all Preslice declarations, grouped into a single data member (see o2::framework::PresliceGroup's
-  // own doc comment) to stay well under the 100-direct-data-member cap on task structs
+  // all Preslice declarations, grouped into a single data member
   struct : public o2::framework::PresliceGroup {
     o2::framework::Preslice<rawinputs::Run3McGenParticles> perMcCollision = o2::aod::mcparticle::mcCollisionId;
+    o2::framework::Preslice<rawinputs::Run3FullPidTracks> perColTracks = o2::aod::track::collisionId;
     o2::framework::Preslice<rawinputs::Run3McRecoTracks> perColRecoTracks = o2::aod::track::collisionId;
+    o2::framework::Preslice<rawinputs::Run3Vzeros> perColV0s = o2::aod::v0data::collisionId;
     o2::framework::Preslice<rawinputs::Run3RecoVzeros> perColRecoV0s = o2::aod::v0data::collisionId;
     o2::framework::Preslice<o2::aod::V0PhotonsKF> perColRecoPCMPhotons = o2::aod::v0photonkf::collisionId;
+    o2::framework::Preslice<rawinputs::Run3Cascades> perColCascades = o2::aod::cascdata::collisionId;
     o2::framework::Preslice<rawinputs::Run3RecoCascades> perColRecoCascades = o2::aod::cascdata::collisionId;
     o2::framework::Preslice<rawinputs::Run3Kinks> perColRecoKinks = o2::aod::kinkcand::collisionId;
+    o2::framework::Preslice<rawinputs::Run3SigmaPlusPcms> perColSigmaPlusPcms = o2::aod::sigmapluscand::collisionId;
     o2::framework::Preslice<rawinputs::Run3RecoSigmaPlusPcms> perColRecoSigmaPlusPcms = o2::aod::sigmapluscand::collisionId;
+    o2::framework::Preslice<rawinputs::Run3D0s> perColD0s = o2::aod::hf_cand::collisionId;
     o2::framework::Preslice<rawinputs::Run3RecoD0s> perColRecoD0s = o2::aod::hf_cand::collisionId;
+    o2::framework::Preslice<rawinputs::Run3Lcs> perColLcs = o2::aod::hf_cand::collisionId;
     o2::framework::Preslice<rawinputs::Run3RecoLcs> perColRecoLcs = o2::aod::hf_cand::collisionId;
   } preslices;
 
-  // plain builder helper objects, grouped into a single data member (not Configurable/Partition/
-  // Preslice/Produces, so the framework never needs to discover them individually -- free to nest)
+  // plain builder helper objects, grouped into a single data member
   struct {
     collisionbuilder::CollisionBuilder<collisionbuilder::ColSelHistName, collisionbuilder::CollisionFilterHistName> collisionBuilder;
     trackbuilder::TrackBuilder<trackbuilder::TrackSelHistName, trackbuilder::TrackFilterHistName> trackBuilder;
@@ -245,14 +249,14 @@ struct FemtoProducer {
         (!doprocessTracksV0sCascadesRun3pp && !doprocessTracksV0sCascadesRun3PbPb &&
          !doprocessTracksV0sCascadesRun3PbPbWithEventShape &&
          !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape &&
-         !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp &&
+         !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
          !doprocessTracksV0sCascadesRun3ppMc &&
          !doprocessTracksV0sCascadesRun3PbPbMc)) {
       LOG(fatal) << "At least one cascade table is enabled, but wrong process function is enabled. Breaking...";
     }
     if ((builders.lambdaBuilder.fillAnyTable() || builders.antilambdaBuilder.fillAnyTable() || builders.k0shortBuilder.fillAnyTable()) &&
         (!doprocessTracksV0sCascadesRun3pp && !doprocessTracksV0sCascadesRun3PbPb &&
-         !doprocessTracksV0sRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp &&
+         !doprocessTracksV0sRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
          !doprocessTracksV0sCascadesRun3PbPbWithEventShape && !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape &&
          !doprocessTracksV0sRun3ppMc && !doprocessTracksV0sRun3PbPb && !doprocessTracksV0sRun3PbPbMc &&
          !doprocessTracksV0sCascadesRun3ppMc && !doprocessTracksV0sCascadesRun3PbPbMc &&
@@ -261,16 +265,19 @@ struct FemtoProducer {
     }
     if (builders.photonBuilder.fillAnyTable() &&
         (!doprocessTracksPhotonsRun3pp && !doprocessTracksPhotonsRun3PbPb &&
-         !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape)) {
+         !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp && !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape)) {
       LOG(fatal) << "At least one photon table is enabled, but wrong process function is enabled. Breaking...";
     }
     if ((builders.sigmaBuilder.fillAnyTable() || builders.sigmaPlusBuilder.fillAnyTable()) &&
-        (!doprocessTracksKinksRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp &&
-         !doprocessTracksKinksRun3ppMc && !doprocessTracksV0sKinksRun3ppMc)) {
+        (!doprocessTracksKinksRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
+         !doprocessTracksKinksRun3ppMc && !doprocessTracksV0sKinksRun3ppMc &&
+         !doprocessTracksKinksSigmaPlusPcmsRun3pp && !doprocessTracksKinksSigmaPlusPcmsRun3ppMc)) {
       LOG(fatal) << "At least one kink table is enabled, but wrong process function is enabled. Breaking...";
     }
     if (builders.sigmaPlusPcmBuilder.fillAnyTable() &&
-        (!doprocessTracksSigmaPlusPcmsRun3pp && !doprocessTracksSigmaPlusPcmsRun3ppMc)) {
+        (!doprocessTracksSigmaPlusPcmsRun3pp && !doprocessTracksSigmaPlusPcmsRun3ppMc &&
+         !doprocessTracksKinksSigmaPlusPcmsRun3pp && !doprocessTracksKinksSigmaPlusPcmsRun3ppMc &&
+         !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp)) {
       LOG(fatal) << "At least one sigma plus (PCM) table is enabled, but wrong process function is enabled. Breaking...";
     }
     if ((builders.d0Builder.fillAnyTable() || builders.d0barBuilder.fillAnyTable()) &&
@@ -288,7 +295,7 @@ struct FemtoProducer {
          !doprocessTracksV0sRun3ppMc && !doprocessTracksV0sRun3PbPbMc &&
          !doprocessTracksV0sCascadesRun3ppMc && !doprocessTracksV0sCascadesRun3PbPbMc &&
          !doprocessTracksKinksRun3ppMc && !doprocessTracksV0sKinksRun3ppMc &&
-         !doprocessTracksSigmaPlusPcmsRun3ppMc &&
+         !doprocessTracksSigmaPlusPcmsRun3ppMc && !doprocessTracksKinksSigmaPlusPcmsRun3ppMc &&
          !doprocessTracksD0sRun3ppMc && !doprocessTracksD0sRun3PbPbMc &&
          !doprocessTracksLcsRun3ppMc && !doprocessTracksLcsRun3PbPbMc &&
          !doprocessMcOnly)) {
@@ -374,7 +381,9 @@ struct FemtoProducer {
       static_cast<int>(doprocessTracksKinksRun3pp) +
       static_cast<int>(doprocessTracksV0sCascadesKinksRun3pp) +
       static_cast<int>(doprocessTracksV0sCascadesKinksPhotonsRun3pp) +
+      static_cast<int>(doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp) +
       static_cast<int>(doprocessTracksSigmaPlusPcmsRun3pp) +
+      static_cast<int>(doprocessTracksKinksSigmaPlusPcmsRun3pp) +
       static_cast<int>(doprocessTracksD0sRun3pp) +
       static_cast<int>(doprocessTracksD0sRun3PbPb) +
       static_cast<int>(doprocessTracksRun3ppMc) +
@@ -386,6 +395,7 @@ struct FemtoProducer {
       static_cast<int>(doprocessTracksKinksRun3ppMc) +
       static_cast<int>(doprocessTracksV0sKinksRun3ppMc) +
       static_cast<int>(doprocessTracksSigmaPlusPcmsRun3ppMc) +
+      static_cast<int>(doprocessTracksKinksSigmaPlusPcmsRun3ppMc) +
       static_cast<int>(doprocessTracksD0sRun3ppMc) +
       static_cast<int>(doprocessTracksD0sRun3PbPbMc) +
       static_cast<int>(doprocessTracksLcsRun3pp) +
@@ -443,16 +453,19 @@ struct FemtoProducer {
   }
 
   // processing tracks
+  // NOTE: trackBuilder.reset() is NOT called here. It must happen exactly once per dataframe
+  // (in the calling processTracksXXX/processTracksXXXMc function, before the reco-collision
+  // loop), not once per collision, so that fillTrack()'s "protect against double filling" dedup
+  // (indexMap) can actually catch a track referenced from more than one collision in the same
+  // dataframe instead of being wiped before it gets the chance.
   template <modes::System system, typename T1, typename T2>
   void processTracks(T1 const& col, T2 const& tracksWithItsPid)
   {
-    builders.trackBuilder.reset(tracksWithItsPid);
     builders.trackBuilder.fillTracks<system>(col, builders.collisionBuilder, collisionBuilderProducts, tracksWithItsPid, trackBuilderProducts);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcTracks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& tracksWithItsPid, T5 const& mcParticles)
   {
-    builders.trackBuilder.reset(tracksWithItsPid);
     builders.trackBuilder.fillMcTracks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, tracks, tracksWithItsPid, trackBuilderProducts, mcParticles, builders.mcBuilder, mcProducts);
   }
 
@@ -483,12 +496,17 @@ struct FemtoProducer {
   template <modes::System system, typename T1, typename T2, typename T3>
   void processKinks(T1 const& col, T2 const& tracks, T3 const& kinks)
   {
+    builders.sigmaBuilder.setCollisionTofEventTime(tracks);
+    builders.sigmaPlusBuilder.setCollisionTofEventTime(tracks);
     builders.sigmaBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
     builders.sigmaPlusBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
   }
-  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void processMcKinks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& kinks, T5 const& mcParticles)
+  // tracks: all tracks (kink daughters looked up by index), tracksThisCol: tracks of this collision (TOF event time)
+  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void processMcKinks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& tracksThisCol, T5 const& kinks, T6 const& mcParticles)
   {
+    builders.sigmaBuilder.setCollisionTofEventTime(tracksThisCol);
+    builders.sigmaPlusBuilder.setCollisionTofEventTime(tracksThisCol);
     builders.sigmaBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
     builders.sigmaPlusBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
   }
@@ -553,163 +571,211 @@ struct FemtoProducer {
   //  process functions - data
   // ==========================================================================
 
-  void processTracksRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksRun3pp(rawinputs::Run3PpCollisions const& cols,
                            o2::aod::BCsWithTimestamps const& bcs,
                            rawinputs::Run3FullPidTracks const& tracks)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3pp, "Provide tracks", true);
 
-  void processTracksRun3PbPb(rawinputs::Run3PbPbCollisions::iterator const& col,
+  void processTracksRun3PbPb(rawinputs::Run3PbPbCollisions const& cols,
                              o2::aod::BCsWithTimestamps const& bcs,
                              rawinputs::Run3FullPidTracks const& tracks)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPb, "Provide tracks in PbPb collisions", false);
 
-  void processTracksRun3PbPbWithEventShape(rawinputs::Run3PbPbCollisionsWithEventShape::iterator const& col,
+  void processTracksRun3PbPbWithEventShape(rawinputs::Run3PbPbCollisionsWithEventShape const& cols,
                                            o2::aod::BCsWithTimestamps const& bcs,
                                            rawinputs::Run3FullPidTracks const& tracks)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPbWithEventShape, "Provide tracks in PbPb collisions with event shape information", false);
 
-  void processTracksV0sRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksV0sRun3pp(rawinputs::Run3PpCollisions const& cols,
                               o2::aod::BCsWithTimestamps const& bcs,
                               rawinputs::Run3FullPidTracks const& tracks,
                               rawinputs::Run3Vzeros const& v0s)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPP_Run3>(col, tracks, v0s);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3pp, "Provide tracks and v0s", false);
 
-  void processTracksPhotonsRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksPhotonsRun3pp(rawinputs::Run3PpCollisions const& cols,
                                   o2::aod::BCsWithTimestamps const& bcs,
                                   rawinputs::Run3FullPidTracks const& tracks,
                                   o2::aod::V0PhotonsKF const& photons,
                                   o2::aod::V0Legs const& v0legs)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      // V0PhotonsKF/V0Legs carry a plain CollisionId column (not a framework index column), so they
+      // are not auto-grouped by the DPL binder and must be sliced manually, same as EMPhotonFilter.cxx
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    // V0PhotonsKF/V0Legs carry a plain CollisionId column (not a framework index column), so they
-    // are not auto-grouped by the DPL binder and must be sliced manually, same as EMPhotonFilter.cxx
-    auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
-    processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3pp, "Provide tracks and PCM photons", false);
 
-  void processTracksPhotonsRun3PbPb(rawinputs::Run3PbPbCollisions::iterator const& col,
+  void processTracksPhotonsRun3PbPb(rawinputs::Run3PbPbCollisions const& cols,
                                     o2::aod::BCsWithTimestamps const& bcs,
                                     rawinputs::Run3FullPidTracks const& tracks,
                                     o2::aod::V0PhotonsKF const& photons,
                                     o2::aod::V0Legs const& v0legs)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
-    auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
-    processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3PbPb, "Provide tracks and PCM photons in PbPb collisions", false);
 
-  void processTracksV0sRun3PbPb(rawinputs::Run3PbPbCollisions::iterator const& col,
+  void processTracksV0sRun3PbPb(rawinputs::Run3PbPbCollisions const& cols,
                                 o2::aod::BCsWithTimestamps const& bcs,
                                 rawinputs::Run3FullPidTracks const& tracks,
                                 rawinputs::Run3Vzeros const& v0s)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPbPb_Run3>(col, tracksThisCol, v0sThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPbPb_Run3>(col, tracks, v0s);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3PbPb, "Provide tracks and v0s in PbPb collisions", false);
 
-  void processTracksV0sCascadesRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksV0sCascadesRun3pp(rawinputs::Run3PpCollisions const& cols,
                                       o2::aod::BCsWithTimestamps const& bcs,
                                       rawinputs::Run3FullPidTracks const& tracks,
                                       rawinputs::Run3Vzeros const& v0s,
                                       rawinputs::Run3Cascades const& cascades)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPP_Run3>(col, tracks, v0s);
-    processCascades<modes::System::kPP_Run3>(col, tracks, cascades);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3pp, "Provide tracks, v0s and cascades", false);
 
-  void processTracksV0sCascadesRun3PbPb(rawinputs::Run3PbPbCollisions::iterator const& col,
+  void processTracksV0sCascadesRun3PbPb(rawinputs::Run3PbPbCollisions const& cols,
                                         o2::aod::BCsWithTimestamps const& bcs,
                                         rawinputs::Run3FullPidTracks const& tracks,
                                         rawinputs::Run3Vzeros const& v0s,
                                         rawinputs::Run3Cascades const& cascades)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPbPb_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPbPb_Run3>(col, tracksThisCol, cascadesThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPbPb_Run3>(col, tracks, v0s);
-    processCascades<modes::System::kPbPb_Run3>(col, tracks, cascades);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPb, "Provide tracks, v0s and cascades in PbPb collisions", false);
 
-  void processTracksV0sCascadesRun3PbPbWithEventShape(rawinputs::Run3PbPbCollisionsWithEventShape::iterator const& col,
+  void processTracksV0sCascadesRun3PbPbWithEventShape(rawinputs::Run3PbPbCollisionsWithEventShape const& cols,
                                                       o2::aod::BCsWithTimestamps const& bcs,
                                                       rawinputs::Run3FullPidTracks const& tracks,
                                                       rawinputs::Run3Vzeros const& v0s,
                                                       rawinputs::Run3Cascades const& cascades)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPbPb_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPbPb_Run3>(col, tracksThisCol, cascadesThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPbPb_Run3>(col, tracks, v0s);
-    processCascades<modes::System::kPbPb_Run3>(col, tracks, cascades);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPbWithEventShape, "Provide tracks, v0s and cascades in PbPb collisions with event shape information", false);
 
-  void processTracksV0sCascadesPhotonsRun3PbPbWithEventShape(rawinputs::Run3PbPbCollisionsWithEventShape::iterator const& col,
+  void processTracksV0sCascadesPhotonsRun3PbPbWithEventShape(rawinputs::Run3PbPbCollisionsWithEventShape const& cols,
                                                              o2::aod::BCsWithTimestamps const& bcs,
                                                              rawinputs::Run3FullPidTracks const& tracks,
                                                              rawinputs::Run3Vzeros const& v0s,
@@ -717,71 +783,117 @@ struct FemtoProducer {
                                                              o2::aod::V0PhotonsKF const& photons,
                                                              o2::aod::V0Legs const& v0legs)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPbPb_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPbPb_Run3>(col, tracksThisCol, cascadesThisCol);
+      // V0PhotonsKF/V0Legs carry a plain CollisionId column (not a framework index column), so they
+      // are not auto-grouped by the DPL binder and must be sliced manually, same as EMPhotonFilter.cxx
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPbPb_Run3>(col, tracks, v0s);
-    processCascades<modes::System::kPbPb_Run3>(col, tracks, cascades);
-    // V0PhotonsKF/V0Legs carry a plain CollisionId column (not a framework index column), so they
-    // are not auto-grouped by the DPL binder and must be sliced manually, same as EMPhotonFilter.cxx
-    auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
-    processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesPhotonsRun3PbPbWithEventShape, "Provide tracks, v0s, cascades and PCM photons in PbPb collisions with event shape information", false);
 
-  void processTracksKinksRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksKinksRun3pp(rawinputs::Run3PpCollisions const& cols,
                                 o2::aod::BCsWithTimestamps const& bcs,
                                 rawinputs::Run3FullPidTracks const& tracks,
                                 rawinputs::Run3Kinks const& kinks)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
+      processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processKinks<modes::System::kPP_Run3>(col, tracks, kinks);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksRun3pp, "Provide tracks and kinks", false);
 
-  void processTracksSigmaPlusPcmsRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksSigmaPlusPcmsRun3pp(rawinputs::Run3PpCollisions const& cols,
                                         o2::aod::BCsWithTimestamps const& bcs,
                                         rawinputs::Run3FullPidTracks const& tracks,
                                         rawinputs::Run3SigmaPlusPcms const& sigmaPlusPcms)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
+      processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracks, sigmaPlusPcms);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksSigmaPlusPcmsRun3pp, "Provide tracks and sigma plus reconstructed with a PCM photon", false);
 
-  void processTracksV0sCascadesKinksRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksKinksSigmaPlusPcmsRun3pp(rawinputs::Run3PpCollisions const& cols,
+                                             o2::aod::BCsWithTimestamps const& bcs,
+                                             rawinputs::Run3FullPidTracks const& tracks,
+                                             rawinputs::Run3Kinks const& kinks,
+                                             rawinputs::Run3SigmaPlusPcms const& sigmaPlusPcms)
+  {
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
+      processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
+      auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
+      processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
+    }
+  }
+  PROCESS_SWITCH(FemtoProducer, processTracksKinksSigmaPlusPcmsRun3pp, "Provide tracks, kinks and sigma plus reconstructed with a PCM photon", false);
+
+  void processTracksV0sCascadesKinksRun3pp(rawinputs::Run3PpCollisions const& cols,
                                            o2::aod::BCsWithTimestamps const& bcs,
                                            rawinputs::Run3FullPidTracks const& tracks,
                                            rawinputs::Run3Vzeros const& v0s,
                                            rawinputs::Run3Cascades const& cascades,
                                            rawinputs::Run3Kinks const& kinks)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
+      auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
+      processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPP_Run3>(col, tracks, v0s);
-    processCascades<modes::System::kPP_Run3>(col, tracks, cascades);
-    processKinks<modes::System::kPP_Run3>(col, tracks, kinks);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksRun3pp, "Provide tracks, v0s, cascades and kinks", false);
 
-  void processTracksV0sCascadesKinksPhotonsRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksV0sCascadesKinksPhotonsRun3pp(rawinputs::Run3PpCollisions const& cols,
                                                   o2::aod::BCsWithTimestamps const& bcs,
                                                   rawinputs::Run3FullPidTracks const& tracks,
                                                   rawinputs::Run3Vzeros const& v0s,
@@ -790,49 +902,100 @@ struct FemtoProducer {
                                                   o2::aod::V0PhotonsKF const& photons,
                                                   o2::aod::V0Legs const& v0legs)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
+      auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
+      processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
+      // V0PhotonsKF/V0Legs carry a plain CollisionId column (not a framework index column), so they
+      // are not auto-grouped by the DPL binder and must be sliced manually, same as EMPhotonFilter.cxx
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processV0s<modes::System::kPP_Run3>(col, tracks, v0s);
-    processCascades<modes::System::kPP_Run3>(col, tracks, cascades);
-    processKinks<modes::System::kPP_Run3>(col, tracks, kinks);
-    // V0PhotonsKF/V0Legs carry a plain CollisionId column (not a framework index column), so they
-    // are not auto-grouped by the DPL binder and must be sliced manually, same as EMPhotonFilter.cxx
-    auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
-    processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksPhotonsRun3pp, "Provide tracks, v0s, cascades, kinks and PCM photons", false);
 
-  void processTracksD0sRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp(rawinputs::Run3PpCollisions const& cols,
+                                                               o2::aod::BCsWithTimestamps const& bcs,
+                                                               rawinputs::Run3FullPidTracks const& tracks,
+                                                               rawinputs::Run3Vzeros const& v0s,
+                                                               rawinputs::Run3Cascades const& cascades,
+                                                               rawinputs::Run3Kinks const& kinks,
+                                                               o2::aod::V0PhotonsKF const& photons,
+                                                               o2::aod::V0Legs const& v0legs,
+                                                               rawinputs::Run3SigmaPlusPcms const& sigmaPlusPcms)
+  {
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
+      auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
+      processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
+      // V0PhotonsKF/V0Legs carry a plain CollisionId column, so they are sliced manually
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
+      auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
+      processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
+    }
+  }
+  PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp, "Provide tracks, v0s, cascades, kinks, PCM photons and sigma plus reconstructed with a PCM photon", false);
+
+  void processTracksD0sRun3pp(rawinputs::Run3PpCollisions const& cols,
                               o2::aod::BCsWithTimestamps const& bcs,
                               rawinputs::Run3FullPidTracks const& tracks,
                               rawinputs::Run3D0s const& candidates)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto candidatesThisCol = candidates.sliceBy(preslices.perColD0s, col.globalIndex());
+      processD0s<modes::System::kPP_Run3>(col, tracksThisCol, candidatesThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processD0s<modes::System::kPP_Run3>(col, tracks, candidates);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3pp, "Provide tracks and D0s", false);
 
-  void processTracksD0sRun3PbPb(rawinputs::Run3PbPbCollisions::iterator const& col,
+  void processTracksD0sRun3PbPb(rawinputs::Run3PbPbCollisions const& cols,
                                 o2::aod::BCsWithTimestamps const& bcs,
                                 rawinputs::Run3FullPidTracks const& tracks,
                                 rawinputs::Run3D0s const& candidates)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
+      auto candidatesThisCol = candidates.sliceBy(preslices.perColD0s, col.globalIndex());
+      processD0s<modes::System::kPbPb_Run3>(col, tracksThisCol, candidatesThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
-    processD0s<modes::System::kPbPb_Run3>(col, tracks, candidates);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3PbPb, "Provide tracks and D0s in PbPb collisions", false);
 
@@ -843,10 +1006,10 @@ struct FemtoProducer {
   //  does no auto-grouping. Tables that are iterated over (tracks, v0s, cascades,
   //  kinks) are sliced per collision; the full track table is passed alongside so
   //  the v0/cascade/kink builders can resolve their daughter indices.
-  //  These functions own the per-timeframe reset of the mc builder maps (once, before the
-  //  reco-collision loop, in both pass-through and lazy-fill mode); processMcCollisions never
-  //  resets them itself, since it runs once per reco collision and the dedup maps have to
-  //  survive across all reco collisions in the timeframe.
+  //  These functions own the per-timeframe reset of the mc builder maps AND of trackBuilder
+  //  (once, before the reco-collision loop, in both pass-through and lazy-fill mode); neither
+  //  processMcCollisions nor processMcTracks resets them, since they run once per reco collision
+  //  and the dedup maps have to survive across all reco collisions in the timeframe.
   // ==========================================================================
 
   void processTracksRun3ppMc(rawinputs::Run3PpMcGenCollisions const& mcCols,
@@ -856,6 +1019,7 @@ struct FemtoProducer {
                              rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -879,6 +1043,7 @@ struct FemtoProducer {
                                rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -903,6 +1068,7 @@ struct FemtoProducer {
                                 rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -930,6 +1096,7 @@ struct FemtoProducer {
                                   rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -958,6 +1125,7 @@ struct FemtoProducer {
                                         rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -989,6 +1157,7 @@ struct FemtoProducer {
                                           rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -1019,6 +1188,7 @@ struct FemtoProducer {
                                   rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -1033,7 +1203,7 @@ struct FemtoProducer {
       processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksRun3ppMc, "Provide reconstructed and generated tracks and kinks", false);
@@ -1046,6 +1216,7 @@ struct FemtoProducer {
                                           rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -1065,6 +1236,37 @@ struct FemtoProducer {
   }
   PROCESS_SWITCH(FemtoProducer, processTracksSigmaPlusPcmsRun3ppMc, "Provide reconstructed and generated tracks and sigma plus reconstructed with a PCM photon", false);
 
+  void processTracksKinksSigmaPlusPcmsRun3ppMc(rawinputs::Run3PpMcGenCollisions const& mcCols,
+                                               rawinputs::Run3PpMcRecoCollisions const& cols,
+                                               o2::aod::BCsWithTimestamps const& bcs,
+                                               rawinputs::Run3McRecoTracks const& tracks,
+                                               rawinputs::Run3Kinks const& kinks,
+                                               rawinputs::Run3RecoSigmaPlusPcms const& sigmaPlusPcms,
+                                               rawinputs::Run3McGenParticles const& mcParticles)
+  {
+    builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
+    if (builders.mcBuilder.isPassThrough()) {
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+    }
+
+    for (const auto& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColRecoTracks, col.globalIndex());
+      if (!processMcCollisions<modes::System::kPP_Run3_MC>(col, mcCols, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3McRecoTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
+
+      auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
+      auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColRecoSigmaPlusPcms, col.globalIndex());
+      processMcSigmaPlusPcms<modes::System::kPP_Run3_MC>(col, mcCols, tracks, sigmaPlusPcmsThisCol, mcParticles);
+    }
+  }
+  PROCESS_SWITCH(FemtoProducer, processTracksKinksSigmaPlusPcmsRun3ppMc, "Provide reconstructed and generated tracks, kinks and sigma plus reconstructed with a PCM photon", false);
+
   void processTracksV0sKinksRun3ppMc(rawinputs::Run3PpMcGenCollisions const& mcCols,
                                      rawinputs::Run3PpMcRecoCollisions const& cols,
                                      o2::aod::BCsWithTimestamps const& bcs,
@@ -1074,6 +1276,7 @@ struct FemtoProducer {
                                      rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -1091,7 +1294,7 @@ struct FemtoProducer {
       processMcV0s<modes::System::kPP_Run3_MC>(col, mcCols, tracks, v0sThisCol, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sKinksRun3ppMc, "Provide reconstructed and generated tracks, v0s and kinks", false);
@@ -1104,6 +1307,7 @@ struct FemtoProducer {
                                 rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -1131,6 +1335,7 @@ struct FemtoProducer {
                                   rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -1150,33 +1355,43 @@ struct FemtoProducer {
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3PbPbMc, "Provide reconstructed and generated tracks and D0s in PbPb collisions", false);
 
-  void processTracksLcsRun3pp(rawinputs::Run3PpCollisions::iterator const& col,
+  void processTracksLcsRun3pp(rawinputs::Run3PpCollisions const& cols,
                               o2::aod::BCsWithTimestamps const& bcs,
                               rawinputs::Run3FullPidTracks const& tracks,
                               rawinputs::Run3Lcs const& candidates)
   {
-    if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto candidatesThisCol = candidates.sliceBy(preslices.perColLcs, col.globalIndex());
+      processLcs<modes::System::kPP_Run3>(col, tracksThisCol, candidatesThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
-    processLcs<modes::System::kPP_Run3>(col, tracks, candidates);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3pp, "Provide tracks and Lcs", false);
 
-  void processTracksLcsRun3PbPb(rawinputs::Run3PbPbCollisions::iterator const& col,
+  void processTracksLcsRun3PbPb(rawinputs::Run3PbPbCollisions const& cols,
                                 o2::aod::BCsWithTimestamps const& bcs,
                                 rawinputs::Run3FullPidTracks const& tracks,
                                 rawinputs::Run3Lcs const& candidates)
   {
-    if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracks)) {
-      return;
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPbPb_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
+      auto candidatesThisCol = candidates.sliceBy(preslices.perColLcs, col.globalIndex());
+      processLcs<modes::System::kPbPb_Run3>(col, tracksThisCol, candidatesThisCol);
     }
-    auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
-                                            o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracks);
-    processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
-    processLcs<modes::System::kPbPb_Run3>(col, tracks, candidates);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3PbPb, "Provide tracks and Lcs in PbPb collisions", false);
 
@@ -1188,6 +1403,7 @@ struct FemtoProducer {
                                 rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }
@@ -1215,6 +1431,7 @@ struct FemtoProducer {
                                   rawinputs::Run3McGenParticles const& mcParticles)
   {
     builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
       builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
     }

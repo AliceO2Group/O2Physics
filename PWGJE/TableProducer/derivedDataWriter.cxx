@@ -80,6 +80,9 @@ struct JetDerivedDataWriter {
     Produces<aod::StoredJEMCTracks> storedJTracksEMCalTable;
     Produces<aod::StoredJTrackPIs> storedJTracksParentIndexTable;
     Produces<aod::StoredJMcTrackLbs> storedJMcTracksLabelTable;
+    Produces<aod::StoredJFwdTracks> storedJFwdTracksTable;
+    Produces<aod::StoredJFwdTrackPIs> storedJFwdTracksParentIndexTable;
+    Produces<aod::StoredJMcFwdTrackLbs> storedJMcFwdTracksLabelTable;
     Produces<aod::StoredJMcParticles> storedJMcParticlesTable;
     Produces<aod::StoredJMcParticlePIs> storedJParticlesParentIndexTable;
     Produces<aod::StoredJClusters> storedJClustersTable;
@@ -240,7 +243,7 @@ struct JetDerivedDataWriter {
     } productsXicToXiPiPi;
 
     struct : ProducesGroup {
-      Produces<aod::StoredReducedEvents> storedDielectronCollisionsTable;
+      Produces<aod::StoredReducedEvents> storedDQCollisionsTable;
       Produces<aod::StoredJDielectronCollisionIds> storedDielectronCollisionIdsTable;
       Produces<aod::StoredDielectrons> storedDielectronsTable;
       Produces<aod::StoredJDielectronIds> storedDielectronIdsTable;
@@ -253,6 +256,18 @@ struct JetDerivedDataWriter {
     } productsDielectron;
 
     struct : ProducesGroup {
+      Produces<aod::StoredJDimuonCollisionIds> storedDimuonCollisionIdsTable;
+      Produces<aod::StoredDimuons> storedDimuonsTable;
+      Produces<aod::StoredJDimuonIds> storedDimuonIdsTable;
+      Produces<aod::StoredDimuonsAll> storedDimuonsAllTable;
+      Produces<aod::StoredJDimuonMcCollisions> storedDimuonMcCollisionsTable;
+      Produces<aod::StoredJDimuonMcCollisionIds> storedDimuonMcCollisionIdsTable;
+      Produces<aod::StoredJDimuonMcRCollDummys> storedDimuonMcRCollDummysTable;
+      Produces<aod::StoredJDimuonMcs> storedDimuonParticlesTable;
+      Produces<aod::StoredJDimuonMcIds> storedDimuonParticleIdsTable;
+    } productsDimuon;
+
+    struct : ProducesGroup {
       Produces<aod::StoredV0CoresBase> storedV0sTable;
       Produces<aod::StoredJV0Ids> storedV0IdsTable;
       Produces<aod::StoredV0SignalFlags> storedV0SignalFlagsTable;
@@ -262,6 +277,7 @@ struct JetDerivedDataWriter {
 
   struct : PresliceGroup {
     Preslice<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>> TracksPerCollision = aod::jtrack::collisionId;
+    Preslice<soa::Join<aod::JFwdTracks, aod::JFwdTrackPIs>> FwdTracksPerCollision = aod::jtrack::collisionId;
 
     Preslice<soa::Join<aod::JMcParticles, aod::JMcParticlePIs>> ParticlesPerMcCollision = aod::jmcparticle::mcCollisionId;
     Preslice<aod::McCollisionsD0> D0McCollisionsPerMcCollision = aod::jcandidateindices::mcCollisionId;
@@ -273,6 +289,7 @@ struct JetDerivedDataWriter {
     Preslice<aod::McCollisionsBplus> BplusMcCollisionsPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::McCollisionsXicToXiPiPi> XicToXiPiPiMcCollisionsPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::McCollisionsDielectron> DielectronMcCollisionsPerMcCollision = aod::jcandidateindices::mcCollisionId;
+    Preslice<aod::McCollisionsDimuon> DimuonMcCollisionsPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::CandidatesD0MCP> D0ParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::CandidatesDplusMCP> DplusParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::CandidatesDsMCP> DsParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
@@ -447,6 +464,7 @@ struct JetDerivedDataWriter {
   std::vector<int32_t> collisionMapping;
   std::vector<int32_t> bcMapping;
   std::vector<int32_t> trackMapping;
+  std::vector<int32_t> fwdTrackMapping;
   std::vector<int32_t> mcCollisionMapping;
   std::vector<int32_t> particleMapping;
   std::vector<int32_t> d0McCollisionMapping;
@@ -569,6 +587,24 @@ struct JetDerivedDataWriter {
     }
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processTracks, "write out output tables for tracks", true);
+
+  void processFwdTracks(soa::Join<aod::JCollisions, aod::JCollisionSelections> const& collisions, soa::Join<aod::JFwdTracks, aod::JTrackPIs> const& tracks)
+  {
+    fwdTrackMapping.clear();
+    fwdTrackMapping.resize(tracks.size(), -1);
+
+    for (auto const& collision : collisions) {
+      if (collision.isCollisionSelected()) {
+        const auto tracksPerCollision = tracks.sliceBy(preslices.FwdTracksPerCollision, collision.globalIndex());
+        for (const auto& track : tracksPerCollision) {
+          products.storedJFwdTracksTable(collisionMapping[collision.globalIndex()], o2::math_utils::detail::truncateFloatFraction(track.pt(), precisionMomentumMask), o2::math_utils::detail::truncateFloatFraction(track.eta(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(track.phi(), precisionPositionMask));
+          products.storedJFwdTracksParentIndexTable(track.trackId());
+          fwdTrackMapping[track.globalIndex()] = products.storedJFwdTracksTable.lastIndex();
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", true);
 
   void processClusters(soa::Join<aod::JCollisions, aod::JEMCCollisionLbs, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::JEMCTracks const& emcTracks, soa::Join<aod::JClusters, aod::JClusterPIs, aod::JClusterTracks> const& clusters)
   {
@@ -701,16 +737,31 @@ struct JetDerivedDataWriter {
   {
     if (collision.isCollisionSelected()) {
       for (const auto& DielectronCollision : DielectronCollisions) { // should only ever be one
-        jetdqutilities::fillDielectronCollisionTable(DielectronCollision, products.productsDielectron.storedDielectronCollisionsTable);
+        jetdqutilities::fillDQCollisionTable(DielectronCollision, products.productsDielectron.storedDQCollisionsTable);
         products.productsDielectron.storedDielectronCollisionIdsTable(collisionMapping[collision.globalIndex()]);
       }
       for (const auto& DielectronCandidate : DielectronCandidates) {
-        jetdqutilities::fillDielectronCandidateTable(DielectronCandidate, products.productsDielectron.storedDielectronCollisionsTable.lastIndex(), products.productsDielectron.storedDielectronsTable, products.productsDielectron.storedDielectronsAllTable);
+        jetdqutilities::fillDielectronCandidateTable(DielectronCandidate, products.productsDielectron.storedDQCollisionsTable.lastIndex(), products.productsDielectron.storedDielectronsTable, products.productsDielectron.storedDielectronsAllTable);
         products.productsDielectron.storedDielectronIdsTable(collisionMapping[collision.globalIndex()], trackMapping[DielectronCandidate.prong0Id()], trackMapping[DielectronCandidate.prong1Id()]);
       }
     }
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processDielectron, "write out data output tables for dielectrons", false);
+
+  void processDimuon(soa::Join<aod::JCollisions, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::CollisionsDimuon const& DimuonCollisions, aod::CandidatesDimuonData const& DimuonCandidates)
+  {
+    if (collision.isCollisionSelected()) {
+      for (const auto& DimuonCollision : DimuonCollisions) { // should only ever be one
+        jetdqutilities::fillDQCollisionTable(DimuonCollision, products.productsDielectron.storedDQCollisionsTable);
+        products.productsDimuon.storedDimuonCollisionIdsTable(collisionMapping[collision.globalIndex()]);
+      }
+      for (const auto& DimuonCandidate : DimuonCandidates) {
+        jetdqutilities::fillDimuonCandidateTable(DimuonCandidate, products.productsDielectron.storedDQCollisionsTable.lastIndex(), products.productsDimuon.storedDimuonsTable, products.productsDimuon.storedDimuonsAllTable);
+        products.productsDimuon.storedDimuonIdsTable(collisionMapping[collision.globalIndex()], fwdTrackMapping[DimuonCandidate.prong0Id()], fwdTrackMapping[DimuonCandidate.prong1Id()]);
+      }
+    }
+  }
+  PROCESS_SWITCH(JetDerivedDataWriter, processDimuon, "write out data output tables for dimuons", false);
 
   void processMcCollisions(soa::Join<aod::JMcCollisions, aod::JMcCollisionPIs, aod::JMcCollisionSelections> const& mcCollisions)
   {
@@ -722,7 +773,7 @@ struct JetDerivedDataWriter {
         if (mcCollision.isMcCollisionSelectedForSignalTriggerTrack()) {
           SETBIT(eventSelection, jetderiveddatautilities::JCollisionSel::selTriggerTrackSignal);
         }
-        products.storedJMcCollisionsTable(bcMapping[mcCollision.bcId()], mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multFV0A(), mcCollision.multFT0A(), mcCollision.multFT0C(), mcCollision.centFT0M(), mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), eventSelection, mcCollision.rct_raw(), mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+        products.storedJMcCollisionsTable(bcMapping[mcCollision.bcId()], mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multFV0A(), mcCollision.multFT0A(), mcCollision.multFT0C(), mcCollision.centFT0M(), mcCollision.hadronicRate(), mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), eventSelection, mcCollision.rct_raw(), mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
         products.storedJMcCollisionsParentIndexTable(mcCollision.mcCollisionId());
         mcCollisionMapping[mcCollision.globalIndex()] = products.storedJMcCollisionsTable.lastIndex();
       }
@@ -741,6 +792,10 @@ struct JetDerivedDataWriter {
         const auto particlesPerMcCollision = particles.sliceBy(preslices.ParticlesPerMcCollision, mcCollision.globalIndex());
 
         for (const auto& particle : particlesPerMcCollision) {
+          // Assign output indices only to particles that will actually be stored.
+          if (!config.savePartonLevelInfo && !particle.isPhysicalPrimary()) {
+            continue;
+          }
           particleMapping[particle.globalIndex()] = particleTableIndex;
           particleTableIndex++;
         }
@@ -770,7 +825,7 @@ struct JetDerivedDataWriter {
               continue;
             }
           }
-          products.storedJMcParticlesTable(mcCollisionMapping[mcCollision.globalIndex()], o2::math_utils::detail::truncateFloatFraction(particle.pt(), precisionMomentumMask), o2::math_utils::detail::truncateFloatFraction(particle.eta(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.phi(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.y(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.e(), precisionMomentumMask), particle.pdgCode(), particle.statusCode(), particle.flags(), mothersIds, daughtersIds);
+          products.storedJMcParticlesTable(mcCollisionMapping[mcCollision.globalIndex()], o2::math_utils::detail::truncateFloatFraction(particle.pt(), precisionMomentumMask), o2::math_utils::detail::truncateFloatFraction(particle.eta(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.phi(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.y(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.e(), precisionMomentumMask), particle.pdgCode(), particle.statusCode(), particle.flags(), o2::math_utils::detail::truncateFloatFraction(particle.vx(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.vy(), precisionPositionMask), o2::math_utils::detail::truncateFloatFraction(particle.vz(), precisionPositionMask), mothersIds, daughtersIds);
           products.storedJParticlesParentIndexTable(particle.mcParticleId());
         }
       }
@@ -960,12 +1015,12 @@ struct JetDerivedDataWriter {
 
       const auto dielectronMcCollisionsPerMcCollision = DielectronMcCollisions.sliceBy(preslices.DielectronMcCollisionsPerMcCollision, mcCollision.globalIndex());
       for (const auto& dielectronMcCollisionPerMcCollision : dielectronMcCollisionsPerMcCollision) { // should only ever be one
-        jetdqutilities::fillDielectronMcCollisionTable(dielectronMcCollisionPerMcCollision, products.productsDielectron.storedDielectronMcCollisionsTable);
+        jetdqutilities::fillDQMcCollisionTable(dielectronMcCollisionPerMcCollision, products.productsDielectron.storedDielectronMcCollisionsTable);
         products.productsDielectron.storedDielectronMcCollisionIdsTable(mcCollisionMapping[mcCollision.globalIndex()]);
         products.productsDielectron.storedDielectronMcRCollDummysTable(dielectronMcCollisionPerMcCollision.dummyDQ());
       }
       for (const auto& DielectronParticle : DielectronParticles) {
-        jetdqutilities::fillDielectronCandidateMcTable(DielectronParticle, products.productsDielectron.storedDielectronMcCollisionsTable.lastIndex(), products.productsDielectron.storedDielectronParticlesTable);
+        jetdqutilities::fillDQCandidateMcTable(DielectronParticle, products.productsDielectron.storedDielectronMcCollisionsTable.lastIndex(), products.productsDielectron.storedDielectronParticlesTable);
         std::vector<int32_t> DielectronMothersIds;
         int DielectronDaughtersIds[2] = {-1, -1};
         if (DielectronParticle.has_mothers()) {
@@ -988,6 +1043,41 @@ struct JetDerivedDataWriter {
     }
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processDielectronMCP, "write out Dielectron mcp output tables", false);
+
+  void processDimuonMCP(soa::Join<aod::JMcCollisions, aod::JMcCollisionSelections>::iterator const& mcCollision, aod::JMcParticles const&, soa::Join<aod::McCollisionsDimuon, aod::JDimuonMcRCollDummys> const& DimuonMcCollisions, aod::CandidatesDimuonMCP const& DimuonParticles)
+  {
+    if (mcCollision.isMcCollisionSelected()) {
+
+      const auto dimuonMcCollisionsPerMcCollision = DimuonMcCollisions.sliceBy(preslices.DimuonMcCollisionsPerMcCollision, mcCollision.globalIndex());
+      for (const auto& dimuonMcCollisionPerMcCollision : dimuonMcCollisionsPerMcCollision) { // should only ever be one
+        jetdqutilities::fillDQMcCollisionTable(dimuonMcCollisionPerMcCollision, products.productsDimuon.storedDimuonMcCollisionsTable);
+        products.productsDimuon.storedDimuonMcCollisionIdsTable(mcCollisionMapping[mcCollision.globalIndex()]);
+        products.productsDimuon.storedDimuonMcRCollDummysTable(dimuonMcCollisionPerMcCollision.dummyDQ());
+      }
+      for (const auto& DimuonParticle : DimuonParticles) {
+        jetdqutilities::fillDQCandidateMcTable(DimuonParticle, products.productsDimuon.storedDimuonMcCollisionsTable.lastIndex(), products.productsDimuon.storedDimuonParticlesTable);
+        std::vector<int32_t> DimuonMothersIds;
+        int DimuonDaughtersIds[2] = {-1, -1};
+        if (DimuonParticle.has_mothers()) {
+          for (auto const& DimuonMother : DimuonParticle.template mothers_as<aod::JMcParticles>()) {
+            DimuonMothersIds.push_back(particleMapping[DimuonMother.globalIndex()]);
+          }
+        }
+        if (DimuonParticle.has_daughters()) {
+          auto i = 0;
+          for (auto const& DimuonDaughter : DimuonParticle.template daughters_as<aod::JMcParticles>()) {
+            if (i > 1) {
+              break;
+            }
+            DimuonDaughtersIds[i] = particleMapping[DimuonDaughter.globalIndex()];
+            i++;
+          }
+        }
+        products.productsDimuon.storedDimuonParticleIdsTable(mcCollisionMapping[mcCollision.globalIndex()], particleMapping[DimuonParticle.mcParticleId()], DimuonMothersIds, DimuonDaughtersIds);
+      }
+    }
+  }
+  PROCESS_SWITCH(JetDerivedDataWriter, processDimuonMCP, "write out Dimuon mcp output tables", false);
 
   void processColllisonsMcCollisionLabel(soa::Join<aod::JCollisions, aod::JMcCollisionLbs, aod::JCollisionSelections>::iterator const& collision)
   {
@@ -1015,6 +1105,20 @@ struct JetDerivedDataWriter {
     }
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processTracksMcParticleLabel, "write out track mcParticle label output tables", false);
+
+  void processFwdTracksMcParticleLabel(soa::Join<aod::JCollisions, aod::JCollisionSelections>::iterator const& collision, soa::Join<aod::JFwdTracks, aod::JMcFwdTrackLbs> const& tracks, aod::JMcParticles const&)
+  {
+    if (collision.isCollisionSelected()) {
+      for (const auto& track : tracks) {
+        if (track.has_mcParticle() && (config.savePartonLevelInfo || track.mcParticle().isPhysicalPrimary())) {
+          products.storedJMcFwdTracksLabelTable(particleMapping[track.mcParticleId()]);
+        } else {
+          products.storedJMcFwdTracksLabelTable(-1);
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracksMcParticleLabel, "write out forward track mcParticle label output tables", false);
 
   void processClusterMcLabel(soa::Join<aod::JCollisions, aod::JCollisionSelections>::iterator const& collision, soa::Join<aod::JClusters, aod::JMcClusterLbs> const& clusters, aod::JMcParticles const& particles)
   {

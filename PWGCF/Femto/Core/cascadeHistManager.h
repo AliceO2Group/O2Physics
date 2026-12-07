@@ -460,12 +460,22 @@ class CascadeHistManager
   template <modes::Mode mode, typename T1, typename T2>
   void fill(T1 const& cascadeCandidate, T2 const& tracks)
   {
+    // guard against an unset daughter/bachelor index (-1): rawIteratorAt() takes an unsigned
+    // index with no bounds checking, so an unset (-1) id would silently underflow to a huge,
+    // nonsensical position instead of erroring -- this should never happen for a cascade that
+    // was actually written by the producer, so warn loudly and skip rather than touch the tables
+    if (!cascadeCandidate.has_posDau() || !cascadeCandidate.has_negDau() || !cascadeCandidate.has_bachelor()) {
+      LOG(warn) << "Cascade candidate has an unset daughter/bachelor index (posDauId=" << cascadeCandidate.posDauId()
+                << ", negDauId=" << cascadeCandidate.negDauId() << ", bachelorId=" << cascadeCandidate.bachelorId()
+                << ") -- skipping daughter fill. This is deeply suspicious.";
+      return;
+    }
     auto posDaughter = tracks.rawIteratorAt(cascadeCandidate.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter, tracks);
+    mPosDauManager.template fill<mode>(posDaughter);
     auto negDaughter = tracks.rawIteratorAt(cascadeCandidate.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter, tracks);
+    mNegDauManager.template fill<mode>(negDaughter);
     auto bachelor = tracks.rawIteratorAt(cascadeCandidate.bachelorId() - tracks.offset());
-    mBachelorManager.template fill<mode>(bachelor, tracks);
+    mBachelorManager.template fill<mode>(bachelor);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       fillAnalysis(cascadeCandidate);
@@ -481,12 +491,19 @@ class CascadeHistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& cascadeCandidate, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
+    // see the non-Mc fill() overload above for why this guard is here
+    if (!cascadeCandidate.has_posDau() || !cascadeCandidate.has_negDau() || !cascadeCandidate.has_bachelor()) {
+      LOG(warn) << "Cascade candidate has an unset daughter/bachelor index (posDauId=" << cascadeCandidate.posDauId()
+                << ", negDauId=" << cascadeCandidate.negDauId() << ", bachelorId=" << cascadeCandidate.bachelorId()
+                << ") -- skipping daughter fill. This is deeply suspicious.";
+      return;
+    }
     auto posDaughter = tracks.rawIteratorAt(cascadeCandidate.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+    mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
     auto negDaughter = tracks.rawIteratorAt(cascadeCandidate.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+    mNegDauManager.template fill<mode>(negDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
     auto bachelor = tracks.rawIteratorAt(cascadeCandidate.bachelorId() - tracks.offset());
-    mBachelorManager.template fill<mode>(bachelor, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+    mBachelorManager.template fill<mode>(bachelor, col, mcParticles, mcMothers, mcPartonicMothers);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(cascadeCandidate);

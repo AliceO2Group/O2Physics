@@ -74,7 +74,7 @@ struct JetSpectraCharged {
   Configurable<float> leadingConstituentPtMin{"leadingConstituentPtMin", -99.0, "minimum pT selection on jet constituent"};
   Configurable<float> leadingConstituentPtMax{"leadingConstituentPtMax", 9999.0, "maximum pT selection on jet constituent"};
   Configurable<int> trackOccupancyInTimeRangeMax{"trackOccupancyInTimeRangeMax", 999999, "maximum track occupancy of tracks in neighbouring collisions in a given time range; only applied to reconstructed collisions (data and mcd jets), not mc collisions (mcp jets)"};
-  Configurable<int> trackOccupancyInTimeRangeMin{"trackOccupancyInTimeRangeMin", -999999, "minimum track occupancy of tracks in neighbouring collisions in a given time range; only applied to reconstructed collisions (data and mcd jets), not mc collisions (mcp jets)"};
+  Configurable<int> trackOccupancyInTimeRangeMin{"trackOccupancyInTimeRangeMin", 0, "minimum track occupancy of tracks in neighbouring collisions in a given time range; only applied to reconstructed collisions (data and mcd jets), not mc collisions (mcp jets)"};
   Configurable<bool> checkGeoMatched{"checkGeoMatched", true, "0: turn off geometry matching, 1: do geometry matching "};
   Configurable<bool> checkPtMatched{"checkPtMatched", false, "0: turn off pT matching, 1: do pT matching"};
   Configurable<bool> checkGeoPtMatched{"checkGeoPtMatched", false, "0: turn off geometry and pT matching, 1: do geometry and pT matching"};
@@ -344,9 +344,14 @@ struct JetSpectraCharged {
     if (isMCGenOnly) {
       if (fillHistograms) {
         registry.fill(HIST("h_mccollisions"), 0.5);
+        registry.fill(HIST("h_mccollisions"), 1.5);
+        registry.fill(HIST("h_mccollisions"), 2.5);
+        registry.fill(HIST("h_mccollisions"), 3.5);
+        registry.fill(HIST("h_mccollisions"), 4.5);
+        registry.fill(HIST("h_mccollisions"), 5.5);
       }
       return true;
-    } // if isMCGenOnly is true, skip MC selection and accept all of them
+    } // if isMCGenOnly is true, skip MC event selection and accept all of them
 
     float mcpCentrality = -1.0;
     // checkCentFT0M ? centrality = mccollision.centFT0M() : centrality = mccollision.centFT0C();
@@ -446,6 +451,16 @@ struct JetSpectraCharged {
   template <typename TColl>
   bool applyCollisionCuts(TColl const& collision, bool fillHistograms = false, bool isWeighted = false, float eventWeight = 1.0)
   {
+    if (isMCGenOnly) {
+      if (fillHistograms) {
+        registry.fill(HIST("h_collisions"), 0.5);
+        registry.fill(HIST("h_collisions"), 1.5);
+        registry.fill(HIST("h_collisions"), 2.5);
+        registry.fill(HIST("h_collisions"), 3.5);
+      }
+      return true;
+    } // if isMCGenOnly is true, skip event selection and accept all of them
+
     float centrality = -1.0;
     checkCentFT0M ? centrality = collision.centFT0M() : (centrality = (useFT0CVariant ? collision.centFT0CVariant1() : collision.centFT0C()));
 

@@ -33,7 +33,6 @@
 #include <DataFormatsParameters/GRPMagField.h>
 #include <DetectorsBase/Propagator.h>
 #include <Framework/ASoA.h>
-#include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Concepts.h>
@@ -48,6 +47,8 @@
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
+#include <TH2.h>
+#include <TPDGCode.h>
 
 #include <array>
 #include <cmath>
@@ -121,6 +122,33 @@ struct skimmerPrimaryElectronFromDalitzEE {
     EpEmPairsAndPhoton = 3
   };
 
+  enum RejectReason {
+    kAllTracks = 0,
+    kPassed,
+    kNoMcParticle,
+    kNotTrueElectron,
+    kTOFRequired,
+    kNoITS,
+    kITSChi2,
+    kITSNCls,
+    kITSNClsInnerBarrel,
+    kNoTPC,
+    kTPCChi2,
+    kTPCNClsFound,
+    kTPCCrossedRows,
+    kTPCCrossedRowsOverFindable,
+    kTPCSharedFraction,
+    kPropagation,
+    kDCAxyz,
+    kDCA3D,
+    kPtEta,
+    kITSClusterSize,
+    kITSsaPt,
+    kNotElectron,
+    kNRejectReasons
+  };
+  static constexpr std::array<const char*, kNRejectReasons> RejectReasonLabels = {"all tracks", "accepted tracks", "no MC particle", "not true electron", "TOF required", "no ITS", "ITS chi2", "ITS Ncls", "ITS Ncls IB", "no TPC", "TPC chi2", "TPC Ncls found", "TPC crossed rows", "TPC Ncr/Nf", "TPC shared frac", "propagation", "DCAxy/z", "DCA 3D", "pt/eta", "ITS cluster size", "ITSsa pt", "not electron"};
+
   // Configurables
   Configurable<std::string> ccdburl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpPath{"grpPath", "GLO/GRP/GRP", "Path of the grp file"};
@@ -171,10 +199,13 @@ struct skimmerPrimaryElectronFromDalitzEE {
   Configurable<float> slope{"slope", 0.0185, "slope for m vs. phiv"};
   Configurable<float> intercept{"intercept", -0.0380, "intercept for m vs. phiv"};
   Configurable<bool> useTOFNSigmaDeltaBC{"useTOFNSigmaDeltaBC", false, "Flag to shift delta BC for TOF n sigma (only with TTCA)"};
+  Configurable<bool> usePropagatedTrackParameters{"usePropagatedTrackParameters", true, "Use track parameters propagated to the associated collision for pairs and output"};
   Configurable<bool> storeOnlyTrueElectronMC{"storeOnlyTrueElectronMC", false, "Flag to store only true electron in MC"};
+  Configurable<bool> fillHistogramsBeforeSelection{"fillHistogramsBeforeSelection", false, "Flag to fill track histograms before track selections (only for fillingMode 1)"};
 
   o2::framework::HistogramRegistry fRegistry{"output", {}, o2::framework::OutputObjHandlingPolicy::AnalysisObject, false, false};
   static constexpr std::array<std::string_view, 3> DileptonSigns = {"uls/", "lspp/", "lsmm/"};
+  static constexpr std::array<std::string_view, 4> TrackDirs = {"Track/", "TrackTrueElec/", "TrackNoSel/", "TrackNoSelTrueElec/"};
 
   int mRunNumber = 0;
   float dBz = 0.;
@@ -236,6 +267,24 @@ struct skimmerPrimaryElectronFromDalitzEE {
     fRegistry.add("Track/hTOFbeta", "TOF beta;p_{pv} (GeV/c);#beta", kTH2F, {{1000, 0, 10}, {240, 0, 1.2}}, false);
     fRegistry.add("Track/hTOFNsigmaEl", "TOF n sigma el;p_{pv} (GeV/c);n #sigma_{e}^{TOF}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
     fRegistry.add("Track/hTOFNsigmaPi", "TOF n sigma pi;p_{pv} (GeV/c);n #sigma_{#pi}^{TOF}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+
+    fRegistry.add("Track/hTrackRejectReason", "track rejection reason vs. p_{T};;p_{T} (GeV/c)", kTH2F, {{static_cast<int>(kNRejectReasons), -0.5, static_cast<double>(kNRejectReasons) - 0.5}, {200, 0, 20}}, false);
+    auto hRejectReason = fRegistry.get<TH2>(HIST("Track/hTrackRejectReason"));
+    for (int i = 0; i < kNRejectReasons; i++) {
+      hRejectReason->GetXaxis()->SetBinLabel(i + 1, RejectReasonLabels[i]);
+    }
+
+    if (doprocessMC) {
+      LOG(info) << "adding TrackTrueElec folder";
+      fRegistry.addClone("Track/", "TrackTrueElec/");
+    }
+
+    if (fillHistogramsBeforeSelection) {
+      fRegistry.addClone("Track/", "TrackNoSel/");
+      if (doprocessMC) {
+        fRegistry.addClone("Track/", "TrackNoSelTrueElec/");
+      }
+    }
 
     // pair
     fRegistry.add("Pair/uls/hTrackMvsPt", "m_{ee} vs. p_{T,ee};m_{ee} (GeV/c^{2});p_{T,ee} (GeV/c)", kTH2F, {{100, 0, 0.1}, {200, 0, 2}}, false);
@@ -353,64 +402,84 @@ struct skimmerPrimaryElectronFromDalitzEE {
     }
   }
 
+  struct TrackParametersAtCollision {
+    float pt;
+    float eta;
+    float phi;
+    float dcaXY;
+    float dcaZ;
+    float sigmaY2;
+    float sigmaZY;
+    float sigmaZ2;
+  };
+
   template <bool isMC, o2::soa::is_iterator TCollision, o2::soa::is_iterator TTrack>
-  bool checkTrack(TCollision const& collision, TTrack const& track)
+  bool checkTrack(TCollision const& collision, TTrack const& track, int* rejectReason = nullptr, TrackParametersAtCollision* propagatedParameters = nullptr)
   {
+    // Lambda function: Sets the reject reason to the correct value and returns false.
+    // Used for every return statement in the checkTrack function where false is returned
+    auto reject = [rejectReason](RejectReason reason) {
+      if (rejectReason != nullptr) {
+        *rejectReason = reason;
+      }
+      return false;
+    };
+
     if constexpr (isMC) {
       if (!track.has_mcParticle()) {
-        return false;
+        return reject(kNoMcParticle);
       }
       if (storeOnlyTrueElectronMC) {
         const auto& mcParticle = track.template mcParticle_as<o2::aod::McParticles>();
-        if (std::abs(mcParticle.pdgCode()) != 11) {
-          return false;
+        if (std::abs(mcParticle.pdgCode()) != PDG_t::kElectron) {
+          return reject(kNotTrueElectron);
         }
       }
     }
 
     float tofNSigmaEl = mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())];
     if (requireTOF && !(track.hasTOF() && std::fabs(tofNSigmaEl) < maxTOFNsigmaEl)) {
-      return false;
+      return reject(kTOFRequired);
     }
 
     if (!track.hasITS()) {
-      return false;
+      return reject(kNoITS);
     }
 
     if (track.itsChi2NCl() < minchi2its || maxchi2its < track.itsChi2NCl()) {
-      return false;
+      return reject(kITSChi2);
     }
 
     if (track.itsNCls() < min_ncluster_its) {
-      return false;
+      return reject(kITSNCls);
     }
     if (track.itsNClsInnerBarrel() < min_ncluster_itsib) {
-      return false;
+      return reject(kITSNClsInnerBarrel);
     }
 
     if (!includeITSsa && !track.hasTPC()) {
-      return false;
+      return reject(kNoTPC);
     }
 
     if (track.hasTPC()) {
       if (track.tpcChi2NCl() < minchi2tpc || maxchi2tpc < track.tpcChi2NCl()) {
-        return false;
+        return reject(kTPCChi2);
       }
 
       if (track.tpcNClsFound() < min_ncluster_tpc) {
-        return false;
+        return reject(kTPCNClsFound);
       }
 
       if (track.tpcNClsCrossedRows() < mincrossedrows) {
-        return false;
+        return reject(kTPCCrossedRows);
       }
 
       if (track.tpcCrossedRowsOverFindableCls() < min_tpc_cr_findable_ratio) {
-        return false;
+        return reject(kTPCCrossedRowsOverFindable);
       }
 
       if (track.tpcFractionSharedCls() > max_frac_shared_clusters_tpc) {
-        return false;
+        return reject(kTPCSharedFraction);
       }
     }
 
@@ -422,13 +491,13 @@ struct skimmerPrimaryElectronFromDalitzEE {
     mVtx.setCov(collision.covXX(), collision.covXY(), collision.covYY(), collision.covXZ(), collision.covYZ(), collision.covZZ());
     bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
     if (!isPropOK) {
-      return false;
+      return reject(kPropagation);
     }
     float dcaXY = mDcaInfoCov.getY();
     float dcaZ = mDcaInfoCov.getZ();
 
     if (std::fabs(dcaXY) > dca_xy_max || std::fabs(dcaZ) > dca_z_max) {
-      return false;
+      return reject(kDCAxyz);
     }
 
     float dca3D = 999.f;
@@ -440,11 +509,11 @@ struct skimmerPrimaryElectronFromDalitzEE {
       dca3D = std::sqrt(std::fabs(chi2) / 2.);
     }
     if (dca3D > dca_3d_sigma_max) {
-      return false;
+      return reject(kDCA3D);
     }
 
     if (trackParCov.getPt() < minpt || std::fabs(trackParCov.getEta()) > maxeta) {
-      return false;
+      return reject(kPtEta);
     }
 
     int total_cluster_size = 0, nl = 0;
@@ -457,11 +526,16 @@ struct skimmerPrimaryElectronFromDalitzEE {
     }
 
     if (maxMeanITSClusterSize < static_cast<float>(total_cluster_size) / static_cast<float>(nl) * std::cos(std::atan(trackParCov.getTgl()))) {
-      return false;
+      return reject(kITSClusterSize);
     }
 
     if ((track.hasITS() && !track.hasTPC() && !track.hasTRD() && !track.hasTOF()) && maxpt_itssa < track.pt()) {
-      return false;
+      return reject(kITSsaPt);
+    }
+
+    if (propagatedParameters) {
+      *propagatedParameters = {trackParCov.getPt(), trackParCov.getEta(), trackParCov.getPhi(), dcaXY, dcaZ,
+                               trackParCov.getSigmaY2(), trackParCov.getSigmaZY(), trackParCov.getSigmaZ2()};
     }
 
     // if ((track.hasITS() && !track.hasTPC() && !track.hasTRD() && !track.hasTOF()) && maxpt_itssa < track.pt()) {
@@ -523,142 +597,201 @@ struct skimmerPrimaryElectronFromDalitzEE {
     return minTPCNsigmaEl < track.tpcNSigmaEl() && track.tpcNSigmaEl() < maxTPCNsigmaEl && std::fabs(tofNSigmaEl) < maxTOFNsigmaEl;
   }
 
-  template <bool isMC, o2::soa::is_iterator TCollision, o2::soa::is_table TTracks>
+  template <bool isMC, o2::soa::is_iterator TCollision, typename TTracks>
   void fillTrackInfo(TCollision const& collision, TTracks const& tracks)
   {
-
     for (const auto& track : tracks) {
-      if (!checkTrack<isMC>(collision, track)) {
-        continue;
-      }
-
-      if (!isElectron(collision, track)) {
-        continue;
-      }
-
-      fillTrackHistograms<isMC>(track);
       fillTrackTable<isMC>(collision, track);
     }
   }
 
-  template <bool isMC, int pairtype, o2::soa::is_iterator TCollision, o2::soa::is_table TTracks1, o2::soa::is_table TTracks2>
-  void fillPairInfo(TCollision const& collision, TTracks1 const& tracks1, TTracks2 const& tracks2)
+  template <o2::soa::is_iterator TTrack>
+  TrackParametersAtCollision getTrackParametersAtCollision(int collisionId, TTrack const& track)
+  {
+    auto parameters = mapTrackParametersAtCollision.find(std::make_pair(collisionId, track.globalIndex()));
+    if (usePropagatedTrackParameters && parameters != mapTrackParametersAtCollision.end()) {
+      return parameters->second;
+    }
+    return {track.pt(), track.eta(), track.phi(), track.dcaXY(), track.dcaZ(), track.cYY(), track.cZY(), track.cZZ()};
+  }
+
+  template <bool isMC, o2::soa::is_iterator TCollision, typename TTracks, typename TSelectedTracks, typename TPositiveTracks, typename TNegativeTracks>
+  void selectElectronTracks(TCollision const& collision, TTracks const& tracks, TSelectedTracks& selectedTracks, TPositiveTracks& positiveTracks, TNegativeTracks& negativeTracks, bool fillTrackHistogramsForSelected)
+  {
+    for (const auto& track : tracks) {
+      if (fillHistogramsBeforeSelection) {
+        fillTrackHistograms<isMC, true>(track);
+      }
+
+      fRegistry.fill(HIST("Track/hTrackRejectReason"), kAllTracks, track.pt());
+      int rejectReason = kPassed;
+      TrackParametersAtCollision propagatedParameters;
+      bool passesTrackSelection = checkTrack<isMC>(collision, track, &rejectReason, &propagatedParameters);
+      bool passesElectronSelection = passesTrackSelection && isElectron(collision, track);
+      if (passesTrackSelection && !passesElectronSelection) {
+        rejectReason = kNotElectron;
+      }
+      fRegistry.fill(HIST("Track/hTrackRejectReason"), rejectReason, track.pt());
+      if constexpr (isMC) {
+        if (isTruePrimaryElectron(track)) {
+          fRegistry.fill(HIST("TrackTrueElec/hTrackRejectReason"), kAllTracks, track.pt());
+          fRegistry.fill(HIST("TrackTrueElec/hTrackRejectReason"), rejectReason, track.pt());
+        }
+      }
+
+      if (passesElectronSelection) {
+        selectedTracks.emplace_back(track);
+        if (usePropagatedTrackParameters) {
+          mapTrackParametersAtCollision[std::make_pair(collision.globalIndex(), track.globalIndex())] = propagatedParameters;
+        }
+        if (fillTrackHistogramsForSelected) {
+          fillTrackHistograms<isMC>(track);
+        }
+        if (track.sign() > 0) {
+          positiveTracks.emplace_back(track);
+        } else {
+          negativeTracks.emplace_back(track);
+        }
+      }
+    }
+  }
+
+  template <bool isMC, int pairtype, typename TTracks1, typename TTracks2>
+  void fillPairInfo(int collisionId, TTracks1 const& tracks1, TTracks2 const& tracks2)
   {
     if constexpr (pairtype == 0) { // ULS
-      for (const auto& [t1, t2] : combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
+      for (const auto& t1 : tracks1) {
+        auto parameters1 = getTrackParametersAtCollision(collisionId, t1);
+        for (const auto& t2 : tracks2) {
+          auto parameters2 = getTrackParametersAtCollision(collisionId, t2);
+          ROOT::Math::PtEtaPhiMVector v1(parameters1.pt, parameters1.eta, parameters1.phi, o2::constants::physics::MassElectron);
+          ROOT::Math::PtEtaPhiMVector v2(parameters2.pt, parameters2.eta, parameters2.phi, o2::constants::physics::MassElectron);
+          ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
+          float phiv = o2::aod::pwgem::dilepton::utils::pairutil::getPhivPair(v1.Px(), v1.Py(), v1.Pz(), v2.Px(), v2.Py(), v2.Pz(), t1.sign(), t2.sign(), dBz);
 
-        if (!checkTrack<isMC>(collision, t1) || !checkTrack<isMC>(collision, t2)) {
-          continue;
-        }
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPt"), v12.M(), v12.Pt());
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPhiV"), phiv, v12.M());
 
-        if (!isElectron(collision, t1) || !isElectron(collision, t2)) {
-          continue;
-        }
-
-        ROOT::Math::PtEtaPhiMVector v1(t1.pt(), t1.eta(), t1.phi(), o2::constants::physics::MassElectron);
-        ROOT::Math::PtEtaPhiMVector v2(t2.pt(), t2.eta(), t2.phi(), o2::constants::physics::MassElectron);
-        ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
-        float phiv = o2::aod::pwgem::dilepton::utils::pairutil::getPhivPair(t1.px(), t1.py(), t1.pz(), t2.px(), t2.py(), t2.pz(), t1.sign(), t2.sign(), dBz);
-
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPt"), v12.M(), v12.Pt());
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPhiV"), phiv, v12.M());
-
-        // to do: test if minMee > Mpion show effect on S/B
-        if (v12.M() < minMee || v12.M() > maxMee) { // don't store   //|| v12.M() > maxMee
-          continue;
-        }
-
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMCutMvsPt"), v12.M(), v12.Pt());
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMCutMvsPhiV"), phiv, v12.M());
-
-        if (v12.M() < slope * phiv + intercept) {
-          continue;
-        }
-
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMPhiCutMvsPt"), v12.M(), v12.Pt());
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMPhiCutMvsPhiV"), phiv, v12.M());
-
-        if (t1.sign() > 0) { // for positron
-          if (std::find(acceptedPosTrackIds_per_collision.begin(), acceptedPosTrackIds_per_collision.end(), t1.globalIndex()) == acceptedPosTrackIds_per_collision.end()) {
-            fillTrackHistograms<isMC>(t1);
-            acceptedPosTrackIds_per_collision.emplace_back(t1.globalIndex());
+          // to do: test if minMee > Mpion show effect on S/B
+          if (v12.M() < minMee || v12.M() > maxMee) { // don't store   //|| v12.M() > maxMee
+            continue;
           }
-        } else { // for electron
-          if (std::find(acceptedNegTrackIds_per_collision.begin(), acceptedNegTrackIds_per_collision.end(), t1.globalIndex()) == acceptedNegTrackIds_per_collision.end()) {
-            fillTrackHistograms<isMC>(t1);
-            acceptedNegTrackIds_per_collision.emplace_back(t1.globalIndex());
-          }
-        }
 
-        if (t2.sign() > 0) { // for positron
-          if (std::find(acceptedPosTrackIds_per_collision.begin(), acceptedPosTrackIds_per_collision.end(), t2.globalIndex()) == acceptedPosTrackIds_per_collision.end()) {
-            fillTrackHistograms<isMC>(t2);
-            acceptedPosTrackIds_per_collision.emplace_back(t2.globalIndex());
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMCutMvsPt"), v12.M(), v12.Pt());
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMCutMvsPhiV"), phiv, v12.M());
+
+          if (v12.M() < slope * phiv + intercept) {
+            continue;
           }
-        } else { // for electron
-          if (std::find(acceptedNegTrackIds_per_collision.begin(), acceptedNegTrackIds_per_collision.end(), t2.globalIndex()) == acceptedNegTrackIds_per_collision.end()) {
-            fillTrackHistograms<isMC>(t2);
-            acceptedNegTrackIds_per_collision.emplace_back(t2.globalIndex());
+
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMPhiCutMvsPt"), v12.M(), v12.Pt());
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMPhiCutMvsPhiV"), phiv, v12.M());
+
+          if (t1.sign() > 0) { // for positron
+            if (std::find(acceptedPosTrackIds_per_collision.begin(), acceptedPosTrackIds_per_collision.end(), t1.globalIndex()) == acceptedPosTrackIds_per_collision.end()) {
+              fillTrackHistograms<isMC>(t1);
+              acceptedPosTrackIds_per_collision.emplace_back(t1.globalIndex());
+            }
+          } else { // for electron
+            if (std::find(acceptedNegTrackIds_per_collision.begin(), acceptedNegTrackIds_per_collision.end(), t1.globalIndex()) == acceptedNegTrackIds_per_collision.end()) {
+              fillTrackHistograms<isMC>(t1);
+              acceptedNegTrackIds_per_collision.emplace_back(t1.globalIndex());
+            }
+          }
+
+          if (t2.sign() > 0) { // for positron
+            if (std::find(acceptedPosTrackIds_per_collision.begin(), acceptedPosTrackIds_per_collision.end(), t2.globalIndex()) == acceptedPosTrackIds_per_collision.end()) {
+              fillTrackHistograms<isMC>(t2);
+              acceptedPosTrackIds_per_collision.emplace_back(t2.globalIndex());
+            }
+          } else { // for electron
+            if (std::find(acceptedNegTrackIds_per_collision.begin(), acceptedNegTrackIds_per_collision.end(), t2.globalIndex()) == acceptedNegTrackIds_per_collision.end()) {
+              fillTrackHistograms<isMC>(t2);
+              acceptedNegTrackIds_per_collision.emplace_back(t2.globalIndex());
+            }
           }
         }
       } // end of ULS pairing
     } else { // LS
-      for (auto& [t1, t2] : combinations(o2::soa::CombinationsStrictlyUpperIndexPolicy(tracks1, tracks2))) {
-        if (!checkTrack<isMC>(collision, t1) || !checkTrack<isMC>(collision, t2)) {
-          continue;
-        }
-        if (!isElectron(collision, t1) || !isElectron(collision, t2)) {
-          continue;
-        }
+      for (const auto& t1 : tracks1) {
+        auto parameters1 = getTrackParametersAtCollision(collisionId, t1);
+        for (const auto& t2 : tracks2) {
+          if (t1.globalIndex() >= t2.globalIndex()) {
+            continue;
+          }
 
-        ROOT::Math::PtEtaPhiMVector v1(t1.pt(), t1.eta(), t1.phi(), o2::constants::physics::MassElectron);
-        ROOT::Math::PtEtaPhiMVector v2(t2.pt(), t2.eta(), t2.phi(), o2::constants::physics::MassElectron);
-        ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
-        float phiv = o2::aod::pwgem::dilepton::utils::pairutil::getPhivPair(t1.px(), t1.py(), t1.pz(), t2.px(), t2.py(), t2.pz(), t1.sign(), t2.sign(), dBz);
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPt"), v12.M(), v12.Pt());
-        fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPhiV"), phiv, v12.M());
+          auto parameters2 = getTrackParametersAtCollision(collisionId, t2);
+          ROOT::Math::PtEtaPhiMVector v1(parameters1.pt, parameters1.eta, parameters1.phi, o2::constants::physics::MassElectron);
+          ROOT::Math::PtEtaPhiMVector v2(parameters2.pt, parameters2.eta, parameters2.phi, o2::constants::physics::MassElectron);
+          ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
+          float phiv = o2::aod::pwgem::dilepton::utils::pairutil::getPhivPair(v1.Px(), v1.Py(), v1.Pz(), v2.Px(), v2.Py(), v2.Pz(), t1.sign(), t2.sign(), dBz);
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPt"), v12.M(), v12.Pt());
+          fRegistry.fill(HIST("Pair/") + HIST(DileptonSigns[pairtype]) + HIST("hMvsPhiV"), phiv, v12.M());
+        }
       } // end of LS pairing
     }
   }
 
-  template <bool isMC, o2::soa::is_iterator TTrack>
+  template <o2::soa::is_iterator TTrack>
+  bool isTruePrimaryElectron(TTrack const& track)
+  {
+    if (!track.has_mcParticle()) {
+      return false;
+    }
+    const auto mcParticle = track.template mcParticle_as<o2::aod::McParticles>();
+    return std::abs(mcParticle.pdgCode()) == PDG_t::kElectron && mcParticle.isPhysicalPrimary(); // o2-linter: disable=pdg/explicit-code (electron)
+  }
+
+  template <bool isMC, bool beforeSelection = false, o2::soa::is_iterator TTrack>
   void fillTrackHistograms(TTrack const& track)
+  {
+    constexpr int kDirAllTracks = beforeSelection ? 2 : 0;
+    fillTrackHistogramsImpl<isMC, kDirAllTracks>(track);
+    if constexpr (isMC) {
+      if (isTruePrimaryElectron(track)) {
+        fillTrackHistogramsImpl<isMC, kDirAllTracks + 1>(track);
+      }
+    }
+  }
+
+  template <bool isMC, int trackType, o2::soa::is_iterator TTrack>
+  void fillTrackHistogramsImpl(TTrack const& track)
   {
     float mcTunedTPCSignal = 0.f;
     if constexpr (isMC) {
       mcTunedTPCSignal = track.mcTunedTPCSignal();
     }
 
-    fRegistry.fill(HIST("Track/hPt"), track.pt());
-    fRegistry.fill(HIST("Track/hEtaPhi"), track.phi(), track.eta());
-    fRegistry.fill(HIST("Track/hQoverPt"), track.sign() / track.pt());
-    fRegistry.fill(HIST("Track/hRelDeltaPt"), track.pt(), track.sigma1Pt() * track.pt());
-    fRegistry.fill(HIST("Track/hDCAxyz"), track.dcaXY(), track.dcaZ());
-    fRegistry.fill(HIST("Track/hDCAxy_Pt"), track.pt(), track.dcaXY());
-    fRegistry.fill(HIST("Track/hDCAz_Pt"), track.pt(), track.dcaZ());
-    fRegistry.fill(HIST("Track/hDCAxyzSigma"), track.dcaXY() / std::sqrt(track.cYY()), track.dcaZ() / std::sqrt(track.cZZ()));
-    fRegistry.fill(HIST("Track/hDCAxyRes_Pt"), track.pt(), std::sqrt(track.cYY()) * 1e+4); // convert cm to um
-    fRegistry.fill(HIST("Track/hDCAzRes_Pt"), track.pt(), std::sqrt(track.cZZ()) * 1e+4);  // convert cm to um
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hPt"), track.pt());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hEtaPhi"), track.phi(), track.eta());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hQoverPt"), track.sign() / track.pt());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hRelDeltaPt"), track.pt(), track.sigma1Pt() * track.pt());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hDCAxyz"), track.dcaXY(), track.dcaZ());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hDCAxy_Pt"), track.pt(), track.dcaXY());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hDCAz_Pt"), track.pt(), track.dcaZ());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hDCAxyzSigma"), track.dcaXY() / std::sqrt(track.cYY()), track.dcaZ() / std::sqrt(track.cZZ()));
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hDCAxyRes_Pt"), track.pt(), std::sqrt(track.cYY()) * 1e+4); // convert cm to um
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hDCAzRes_Pt"), track.pt(), std::sqrt(track.cZZ()) * 1e+4);  // convert cm to um
 
-    fRegistry.fill(HIST("Track/hNclsTPC"), track.tpcNClsFound());
-    fRegistry.fill(HIST("Track/hNcrTPC"), track.tpcNClsCrossedRows());
-    fRegistry.fill(HIST("Track/hChi2TPC"), track.tpcChi2NCl());
-    fRegistry.fill(HIST("Track/hTPCNcr2Nf"), track.tpcCrossedRowsOverFindableCls());
-    fRegistry.fill(HIST("Track/hTPCNcls2Nf"), track.tpcFoundOverFindableCls());
-    fRegistry.fill(HIST("Track/hTPCNclsShared"), track.pt(), track.tpcFractionSharedCls());
-    fRegistry.fill(HIST("Track/hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
-    fRegistry.fill(HIST("Track/hTPCdEdxMC"), track.tpcInnerParam(), mcTunedTPCSignal);
-    fRegistry.fill(HIST("Track/hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
-    fRegistry.fill(HIST("Track/hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hNclsTPC"), track.tpcNClsFound());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hNcrTPC"), track.tpcNClsCrossedRows());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hChi2TPC"), track.tpcChi2NCl());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTPCNcr2Nf"), track.tpcCrossedRowsOverFindableCls());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTPCNcls2Nf"), track.tpcFoundOverFindableCls());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTPCNclsShared"), track.pt(), track.tpcFractionSharedCls());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTPCdEdxMC"), track.tpcInnerParam(), mcTunedTPCSignal);
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
 
-    fRegistry.fill(HIST("Track/hChi2TOF"), track.tofChi2());
-    fRegistry.fill(HIST("Track/hTOFbeta"), track.p(), track.beta());
-    fRegistry.fill(HIST("Track/hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
-    fRegistry.fill(HIST("Track/hTOFNsigmaPi"), track.p(), track.tofNSigmaPi());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hChi2TOF"), track.tofChi2());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTOFbeta"), track.p(), track.beta());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hTOFNsigmaPi"), track.p(), track.tofNSigmaPi());
 
-    fRegistry.fill(HIST("Track/hNclsITS"), track.itsNCls());
-    fRegistry.fill(HIST("Track/hChi2ITS"), track.itsChi2NCl());
-    fRegistry.fill(HIST("Track/hITSClusterMap"), track.itsClusterMap());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hNclsITS"), track.itsNCls());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hChi2ITS"), track.itsChi2NCl());
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hITSClusterMap"), track.itsClusterMap());
 
     int totalClusterSize = 0, nl = 0;
     for (unsigned int layer = 0; layer < 7; layer++) { // o2-linter: disable=magic-number (number of ITS layers)
@@ -686,19 +819,20 @@ struct skimmerPrimaryElectronFromDalitzEE {
       }
       totalClusterSizeOb += clusterSizePerLayer;
     }
-    fRegistry.fill(HIST("Track/hMeanClusterSizeITS"), track.p(), static_cast<float>(totalClusterSize) / static_cast<float>(nl) * std::cos(std::atan(track.tgl())));
-    fRegistry.fill(HIST("Track/hMeanClusterSizeITSib"), track.p(), static_cast<float>(totalClusterSizeIb) / static_cast<float>(nl_ib) * std::cos(std::atan(track.tgl())));
-    fRegistry.fill(HIST("Track/hMeanClusterSizeITSob"), track.p(), static_cast<float>(totalClusterSizeOb) / static_cast<float>(nlOb) * std::cos(std::atan(track.tgl())));
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hMeanClusterSizeITS"), track.p(), static_cast<float>(totalClusterSize) / static_cast<float>(nl) * std::cos(std::atan(track.tgl())));
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hMeanClusterSizeITSib"), track.p(), static_cast<float>(totalClusterSizeIb) / static_cast<float>(nl_ib) * std::cos(std::atan(track.tgl())));
+    fRegistry.fill(HIST(TrackDirs[trackType]) + HIST("hMeanClusterSizeITSob"), track.p(), static_cast<float>(totalClusterSizeOb) / static_cast<float>(nlOb) * std::cos(std::atan(track.tgl())));
   }
 
   template <bool isMC, o2::soa::is_iterator TCollision, o2::soa::is_iterator TTrack>
   void fillTrackTable(TCollision const& collision, TTrack const& track)
   {
+    auto parameters = getTrackParametersAtCollision(collision.globalIndex(), track);
     emprimaryelectrons(collision.globalIndex(), track.globalIndex(), track.sign(),
-                       track.pt(), track.eta(), track.phi(), track.dcaXY(), track.dcaZ(), track.cYY(), track.cZY(), track.cZZ(),
+                       parameters.pt, parameters.eta, parameters.phi, parameters.dcaXY, parameters.dcaZ, parameters.sigmaY2, parameters.sigmaZY, parameters.sigmaZ2,
                        track.tpcNClsFindable(), track.tpcNClsFindableMinusFound(), track.tpcNClsFindableMinusCrossedRows(), track.tpcNClsShared(),
                        track.tpcChi2NCl(), track.tpcInnerParam(),
-                       track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(),
+                       track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
                        track.beta(), track.tofNSigmaEl(),
                        track.itsClusterSizes(), track.itsChi2NCl(), track.tofChi2(), track.detectorMap());
 
@@ -720,6 +854,7 @@ struct skimmerPrimaryElectronFromDalitzEE {
 
   std::map<std::pair<int, int>, float> mapTOFNsigmaReassociated; // map pair(collisionId, trackId) -> tof n sigma
   std::map<std::pair<int, int>, float> mapTOFBetaReassociated;   // map pair(collisionId, trackId) -> tof beta
+  std::map<std::pair<int, int>, TrackParametersAtCollision> mapTrackParametersAtCollision;
 
   // ---------- for data ----------
   void processRec(MyCollisions const& collisions, MyBCs const& bcs, MyTracks const& tracks, TV0PhotonsKF const& v0photons, o2::aod::TrackAssoc const& trackIndices)
@@ -745,11 +880,24 @@ struct skimmerPrimaryElectronFromDalitzEE {
         continue;
       }
 
-      const auto& posTracks_per_coll = posTracks->sliceByCached(o2::aod::track::collisionId, collision.globalIndex(), cache);
-      const auto& negTracks_per_coll = negTracks->sliceByCached(o2::aod::track::collisionId, collision.globalIndex(), cache);
-      const auto& slicedTracks = tracks.sliceBy(perTracksCollision, collision.globalIndex());
-      acceptedPosTrackIds_per_collision.reserve(posTracks_per_coll.size());
-      acceptedNegTrackIds_per_collision.reserve(negTracks_per_coll.size());
+      auto trackIdsThisCollision = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
+      mapTrackParametersAtCollision.clear();
+      std::vector<MyTrack> tracksPerCollision;
+      std::vector<MyTrack> selectedTracksPerCollision;
+      std::vector<MyTrack> posTracksPerCollision;
+      std::vector<MyTrack> negTracksPerCollision;
+      tracksPerCollision.reserve(trackIdsThisCollision.size());
+      selectedTracksPerCollision.reserve(trackIdsThisCollision.size());
+      posTracksPerCollision.reserve(trackIdsThisCollision.size());
+      negTracksPerCollision.reserve(trackIdsThisCollision.size());
+      acceptedPosTrackIds_per_collision.reserve(trackIdsThisCollision.size());
+      acceptedNegTrackIds_per_collision.reserve(trackIdsThisCollision.size());
+
+      for (const auto& trackId : trackIdsThisCollision) {
+        auto track = trackId.template track_as<MyTracks>();
+        tracksPerCollision.emplace_back(track);
+      }
+      selectElectronTracks<false>(collision, tracksPerCollision, selectedTracksPerCollision, posTracksPerCollision, negTracksPerCollision, varFillingMode == enumFillingMode::SingleTrack);
 
       auto iterEp = tracks.begin();
       auto iterEm = tracks.begin();
@@ -758,13 +906,13 @@ struct skimmerPrimaryElectronFromDalitzEE {
 
       switch (varFillingMode) {
         case enumFillingMode::SingleTrack:
-          fillTrackInfo<false>(collision, slicedTracks);
+          fillTrackInfo<false>(collision, selectedTracksPerCollision);
           break;
         case enumFillingMode::EpEmPairs:
-          fillPairInfo<false, 0>(collision, posTracks_per_coll, negTracks_per_coll); // ULS
+          fillPairInfo<false, 0>(collision.globalIndex(), posTracksPerCollision, negTracksPerCollision); // ULS
           if (fillLS) {
-            fillPairInfo<false, 1>(collision, posTracks_per_coll, posTracks_per_coll); // LS++
-            fillPairInfo<false, 2>(collision, negTracks_per_coll, negTracks_per_coll); // LS--
+            fillPairInfo<false, 1>(collision.globalIndex(), posTracksPerCollision, posTracksPerCollision); // LS++
+            fillPairInfo<false, 2>(collision.globalIndex(), negTracksPerCollision, negTracksPerCollision); // LS--
           }
           if ((!acceptedPosTrackIds_per_collision.empty() && !acceptedNegTrackIds_per_collision.empty())) {
             for (const auto& posId : acceptedPosTrackIds_per_collision) {
@@ -780,10 +928,10 @@ struct skimmerPrimaryElectronFromDalitzEE {
         case enumFillingMode::EpEmPairsAndPhoton:
           std::set<int64_t> tracksToFill;
 
-          fillPairInfo<false, 0>(collision, posTracks_per_coll, negTracks_per_coll); // ULS
+          fillPairInfo<false, 0>(collision.globalIndex(), posTracksPerCollision, negTracksPerCollision); // ULS
           if (fillLS) {
-            fillPairInfo<false, 1>(collision, posTracks_per_coll, posTracks_per_coll); // LS++
-            fillPairInfo<false, 2>(collision, negTracks_per_coll, negTracks_per_coll); // LS--
+            fillPairInfo<false, 1>(collision.globalIndex(), posTracksPerCollision, posTracksPerCollision); // LS++
+            fillPairInfo<false, 2>(collision.globalIndex(), negTracksPerCollision, negTracksPerCollision); // LS--
           }
           if (v0photons_per_coll.size() >= 1 && ((!acceptedPosTrackIds_per_collision.empty() && !acceptedNegTrackIds_per_collision.empty()))) {
             if (!fillWithEtaMassCut) {
@@ -931,11 +1079,24 @@ struct skimmerPrimaryElectronFromDalitzEE {
         continue;
       }
 
-      const auto& posTracks_per_coll = posTracksMC->sliceByCached(o2::aod::track::collisionId, collision.globalIndex(), cache);
-      const auto& negTracks_per_coll = negTracksMC->sliceByCached(o2::aod::track::collisionId, collision.globalIndex(), cache);
-      const auto& slicedTracks = tracks.sliceBy(perTracksCollision, collision.globalIndex());
-      acceptedPosTrackIds_per_collision.reserve(posTracks_per_coll.size());
-      acceptedNegTrackIds_per_collision.reserve(negTracks_per_coll.size());
+      auto trackIdsThisCollision = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
+      mapTrackParametersAtCollision.clear();
+      std::vector<MyTrackMC> tracksPerCollision;
+      std::vector<MyTrackMC> selectedTracksPerCollision;
+      std::vector<MyTrackMC> posTracksPerCollision;
+      std::vector<MyTrackMC> negTracksPerCollision;
+      tracksPerCollision.reserve(trackIdsThisCollision.size());
+      selectedTracksPerCollision.reserve(trackIdsThisCollision.size());
+      posTracksPerCollision.reserve(trackIdsThisCollision.size());
+      negTracksPerCollision.reserve(trackIdsThisCollision.size());
+      acceptedPosTrackIds_per_collision.reserve(trackIdsThisCollision.size());
+      acceptedNegTrackIds_per_collision.reserve(trackIdsThisCollision.size());
+
+      for (const auto& trackId : trackIdsThisCollision) {
+        auto track = trackId.template track_as<MyTracksMC>();
+        tracksPerCollision.emplace_back(track);
+      }
+      selectElectronTracks<true>(collision, tracksPerCollision, selectedTracksPerCollision, posTracksPerCollision, negTracksPerCollision, varFillingMode == enumFillingMode::SingleTrack);
 
       auto iterEp = tracks.begin();
       auto iterEm = tracks.begin();
@@ -944,13 +1105,13 @@ struct skimmerPrimaryElectronFromDalitzEE {
 
       switch (varFillingMode) {
         case enumFillingMode::SingleTrack:
-          fillTrackInfo<true>(collision, slicedTracks);
+          fillTrackInfo<true>(collision, selectedTracksPerCollision);
           break;
         case enumFillingMode::EpEmPairs:
-          fillPairInfo<true, 0>(collision, posTracks_per_coll, negTracks_per_coll); // ULS
+          fillPairInfo<true, 0>(collision.globalIndex(), posTracksPerCollision, negTracksPerCollision); // ULS
           if (fillLS) {
-            fillPairInfo<true, 1>(collision, posTracks_per_coll, posTracks_per_coll); // LS++
-            fillPairInfo<true, 2>(collision, negTracks_per_coll, negTracks_per_coll); // LS--
+            fillPairInfo<true, 1>(collision.globalIndex(), posTracksPerCollision, posTracksPerCollision); // LS++
+            fillPairInfo<true, 2>(collision.globalIndex(), negTracksPerCollision, negTracksPerCollision); // LS--
           }
           if ((!acceptedPosTrackIds_per_collision.empty() && !acceptedNegTrackIds_per_collision.empty())) {
             for (const auto& posId : acceptedPosTrackIds_per_collision) {
@@ -966,10 +1127,10 @@ struct skimmerPrimaryElectronFromDalitzEE {
         case enumFillingMode::EpEmPairsAndPhoton:
           std::set<int64_t> tracksToFill;
 
-          fillPairInfo<true, 0>(collision, posTracks_per_coll, negTracks_per_coll); // ULS
+          fillPairInfo<true, 0>(collision.globalIndex(), posTracksPerCollision, negTracksPerCollision); // ULS
           if (fillLS) {
-            fillPairInfo<true, 1>(collision, posTracks_per_coll, posTracks_per_coll); // LS++
-            fillPairInfo<true, 2>(collision, negTracks_per_coll, negTracks_per_coll); // LS--
+            fillPairInfo<true, 1>(collision.globalIndex(), posTracksPerCollision, posTracksPerCollision); // LS++
+            fillPairInfo<true, 2>(collision.globalIndex(), negTracksPerCollision, negTracksPerCollision); // LS--
           }
           if (v0photons_per_coll.size() >= 1 && ((!acceptedPosTrackIds_per_collision.empty() && !acceptedNegTrackIds_per_collision.empty()))) {
             if (!fillWithEtaMassCut) {

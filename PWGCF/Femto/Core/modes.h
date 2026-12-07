@@ -121,6 +121,7 @@ enum class Particle : o2::analysis::femto::datatypes::ParticleType {
   kCascade = 5,
   kCharmHadron = 6,
   kTwoPhotonResonance = 7,
+  kTwoTrackTwoPhotonResonance = 8,
 };
 
 enum class McOrigin : o2::analysis::femto::datatypes::McOriginType {
@@ -251,7 +252,7 @@ enum class TwoPhotonResonance : o2::analysis::femto::datatypes::TwoPhotonResonan
 
 // resonances reconstructed from two tracks and a two-photon resonance, e.g. omega(782) -> pi+ pi- pi0.
 // Named kOmegaMeson (not kOmega) to not collide with Cascade::kOmega, the Omega- baryon.
-enum class TrackTrackTwoPhotonResonance : o2::analysis::femto::datatypes::TrackTrackTwoPhotonResonanceType {
+enum class TwoTrackTwoPhotonResonance : o2::analysis::femto::datatypes::TwoTrackTwoPhotonResonanceType {
   kOmegaMeson
 };
 
@@ -281,6 +282,23 @@ enum class KinematicVariable : o2::analysis::femto::datatypes::KinematicVariable
   kQ3 = 3,
   kKinematicVariableLast = 4
 };
+
+/// axis title for the kinematic variable plotted by CPR / pair- and triplet-cleaner QA histograms
+constexpr const char* kinematicVariableToAxisTitle(KinematicVariable type)
+{
+  switch (type) {
+    case KinematicVariable::kKstar:
+      return "k* (GeV/#it{c})";
+    case KinematicVariable::kKt:
+      return "k_{T} (GeV/#it{c})";
+    case KinematicVariable::kMt:
+      return "m_{T} (GeV/#it{c}^{2})";
+    case KinematicVariable::kQ3:
+      return "Q_{3} (GeV/#it{c})";
+    default:
+      return "kinematic variable (GeV/#it{c})";
+  }
+}
 
 }; // namespace o2::analysis::femto::modes
 #endif // PWGCF_FEMTO_CORE_MODES_H_

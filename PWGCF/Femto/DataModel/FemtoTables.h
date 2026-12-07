@@ -20,11 +20,13 @@
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 
+#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/DataTypes.h>
@@ -143,6 +145,18 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FColMasks_001, "FCOLMASK", 1, //! collision m
 using FColMasks = FColMasks_001;
 using StoredFColMasks = StoredFColMasks_001;
 
+// table for collision tags: one bit per (wagon, pair type) combination the collision tagger was
+// self-configured to check, set if the collision has what it takes to form at least one pair of
+// that type (both particle-1-role and particle-2-role candidates present, or, for a same-species
+// pair, at least 2 distinct candidates passing the one shared selection). Used to pre-filter the
+// mixed-event pool instead of discovering empty collisions only after slicing. Which bit means
+// what is assigned at self-configuration time and logged by the tagger; see
+// PWGCF/Femto/TableProducer/femtoProducerCollisionTagger.cxx.
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FColTags_001, "FCOLTAG", 1, //! collision tags
+                                   femtocollisions::CollisionTag);
+using FColTags = FColTags_001;
+using StoredFColTags = StoredFColTags_001;
+
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FColSphericities_001, "FCOLSPHERICITY", 1, //! sphericity
                                    femtocollisions::Sphericity);
 using FColSphericities = FColSphericities_001;
@@ -233,6 +247,11 @@ DECLARE_SOA_DYNAMIC_COLUMN(P, p, //! momentum
 DECLARE_SOA_DYNAMIC_COLUMN(Theta, theta, //! theta
                            [](float eta) -> float {
                              return 2.f * std::atan(std::exp(-eta));
+                           });
+DECLARE_SOA_DYNAMIC_COLUMN(Y, y, //! rapidity -- mass is not a stored column, so it is passed in as an
+                                 //! extra free argument at the call site, e.g. mother.y(mass)
+                           [](float signedPt, float eta, float mass) -> float {
+                             return RecoDecayPtEtaPhi::y(std::fabs(signedPt), eta, mass);
                            });
 } // namespace dynamic
 
@@ -823,6 +842,7 @@ using FLambdaExtras = FLambdaExtras_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FLambdaFrac_001, "FLAMBDAFRAC", 1, //! lambda cpa for fraction extraction
                                    femtov0s::CosPa);
 using FLambdaFrac = FLambdaFrac_001;
+using StoredFLambdaFrac = StoredFLambdaFrac_001;
 
 // table for basic k0short information
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FK0shorts_001, "FK0SHORT", 1, //! femto k0shorts
@@ -1033,7 +1053,7 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FEtaMasks_001, "FETAMASK", 1, //! mask for et
                                    femtotwophotonresonances::MaskDau);
 using FEtaMasks = FEtaMasks_001;
 
-namespace femtotrackstwophotonresonances
+namespace femtotwotracktwophotonresonances
 {
 // columns for daughter bit masks, copied onto the candidate at build time -- same pattern as
 // femtotwotrackresonances: systematic reselection happens on the candidate itself, not by rejoining
@@ -1050,7 +1070,7 @@ DECLARE_SOA_COLUMN(MaskNeutralDau, maskNeutralDau, o2::analysis::femto::datatype
 DECLARE_SOA_INDEX_COLUMN_FULL(PosDau, posDau, int32_t, FTracks, "_PosDau");           //! index column for the positive charged-track daughter
 DECLARE_SOA_INDEX_COLUMN_FULL(NegDau, negDau, int32_t, FTracks, "_NegDau");           //! index column for the negative charged-track daughter
 DECLARE_SOA_INDEX_COLUMN_FULL(NeutralDau, neutralDau, int32_t, FPi0s, "_NeutralDau"); //! index column for the two-photon-resonance daughter
-} // namespace femtotrackstwophotonresonances
+} // namespace femtotwotracktwophotonresonances
 
 // table for resonances built from two tracks and a two-photon resonance (e.g. omega(782) -> pi+ pi- pi0)
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaMesons_001, "FOMEMES", 1, //! femto omega mesons
@@ -1060,9 +1080,9 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaMesons_001, "FOMEMES", 1, //! femto ome
                                    femtobase::stored::Eta,
                                    femtobase::stored::Phi,
                                    femtobase::stored::Mass,
-                                   femtotrackstwophotonresonances::PosDauId,
-                                   femtotrackstwophotonresonances::NegDauId,
-                                   femtotrackstwophotonresonances::NeutralDauId,
+                                   femtotwotracktwophotonresonances::PosDauId,
+                                   femtotwotracktwophotonresonances::NegDauId,
+                                   femtotwotracktwophotonresonances::NeutralDauId,
                                    femtobase::dynamic::P<femtobase::stored::Pt, femtobase::stored::Eta>,
                                    femtobase::dynamic::Px<femtobase::stored::Pt, femtobase::stored::Phi>,
                                    femtobase::dynamic::Py<femtobase::stored::Pt, femtobase::stored::Phi>,
@@ -1070,11 +1090,11 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaMesons_001, "FOMEMES", 1, //! femto ome
                                    femtobase::dynamic::Theta<femtobase::stored::Eta>);
 using FOmegaMesons = FOmegaMesons_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaMesonMasks_001, "FOMEMESMASK", 1, //! mask for omega mesons
-                                   femtotrackstwophotonresonances::MaskPosDau,
-                                   femtotrackstwophotonresonances::PosDauHasHighMomentum,
-                                   femtotrackstwophotonresonances::MaskNegDau,
-                                   femtotrackstwophotonresonances::NegDauHasHighMomentum,
-                                   femtotrackstwophotonresonances::MaskNeutralDau);
+                                   femtotwotracktwophotonresonances::MaskPosDau,
+                                   femtotwotracktwophotonresonances::PosDauHasHighMomentum,
+                                   femtotwotracktwophotonresonances::MaskNegDau,
+                                   femtotwotracktwophotonresonances::NegDauHasHighMomentum,
+                                   femtotwotracktwophotonresonances::MaskNeutralDau);
 using FOmegaMesonMasks = FOmegaMesonMasks_001;
 
 namespace femtokinks
@@ -1096,17 +1116,70 @@ DECLARE_SOA_COLUMN(DauTpcNSigmaPi, dauTpcNSigmaPi, float);
 DECLARE_SOA_COLUMN(DauTofNSigmaPr, dauTofNSigmaPr, float);
 DECLARE_SOA_COLUMN(PtOriginal, ptOriginal, float);
 
+// columns for the TOF time of the full kink decay chain, the time difference for any
+// mother -> daughter mass hypothesis follows from them (dynamic column tofDeltaT(massMoth, massDau), ps), 0 for the right
+// hypothesis. Charged daughter without TOF signal: tofMinusEvTime = -999 and lengths 0.
+DECLARE_SOA_COLUMN(TofMinusEvTime, tofMinusEvTime, float);   //! measured TOF signal of the charged daughter minus event time (ps)
+DECLARE_SOA_COLUMN(TofLengthMoth, tofLengthMoth, float);     //! mother flight length PV -> kink vertex (cm)
+DECLARE_SOA_COLUMN(TofPMoth, tofPMoth, float);               //! measured mother momentum (GeV/c)
+DECLARE_SOA_COLUMN(TofLengthDau, tofLengthDau, float);       //! daughter flight length kink vertex -> TOF (cm)
+DECLARE_SOA_COLUMN(TofExpMomDau, tofExpMomDau, float);       //! daughter momentum used for the TOF expected time (GeV/c)
+DECLARE_SOA_COLUMN(DauTofEvTimeErr, dauTofEvTimeErr, float); //! event time resolution used for the daughter (ps)
+DECLARE_SOA_COLUMN(TofDauDeltaBc, tofDauDeltaBc, int16_t);   //! BC of the daughter's collision minus BC of the kink collision (0: same BC, TOF signal shifted to the kink BC)
+DECLARE_SOA_DYNAMIC_COLUMN(TofDeltaT, tofDeltaT,             //! (t_TOF - t_event) - (t_mother + t_daughter) for the given masses (ps), -999 without TOF
+                           [](float tofMinusEvTime, float lengthMoth, float pMoth, float lengthDau, float expMomDau, float massMoth, float massDau) -> float {
+                             if (lengthDau <= 0.f || pMoth <= 0.f || expMomDau <= 0.f) {
+                               return -999.f;
+                             }
+                             constexpr float C = o2::constants::physics::LightSpeedCm2PS;
+                             return tofMinusEvTime - lengthMoth * std::hypot(pMoth, massMoth) / (C * pMoth) - lengthDau * std::hypot(expMomDau, massDau) / (C * expMomDau);
+                           });
+
 // columns for sigma plus reconstructed with a PCM photon
-DECLARE_SOA_COLUMN(MlScore, mlScore, float);                               //! BDT score of the candidate
-DECLARE_SOA_COLUMN(FlightDirTilt, flightDirTilt, float);                   //! Tilt of the flight direction needed for a real solution of the missing photon
-DECLARE_SOA_COLUMN(DauDcaXY, dauDcaXY, float);                             //! DCAxy of the charged daughter to the primary vertex
-DECLARE_SOA_COLUMN(DauDcaZ, dauDcaZ, float);                               //! DCAz of the charged daughter to the primary vertex
-DECLARE_SOA_COLUMN(PhotonDcaXYToPV, photonDcaXYToPV, float);               //! Transverse DCA of the photon flight line to the primary vertex
-DECLARE_SOA_COLUMN(PhotonDcaZToPV, photonDcaZToPV, float);                 //! Longitudinal DCA of the photon flight line to the primary vertex
-DECLARE_SOA_COLUMN(PhotonCosPAToPV, photonCosPAToPV, float);               //! Cosine of the photon pointing angle to the primary vertex
-DECLARE_SOA_COLUMN(PhotonConvRadius, photonConvRadius, float);             //! Conversion radius of the photon
-DECLARE_SOA_COLUMN(AntiSigmaPointingAngle, antiSigmaPointingAngle, float); //! Angle between the unbent proton momentum and the flight direction
-DECLARE_SOA_COLUMN(DcaDauPhoton, dcaDauPhoton, float);                     //! DCA between charged daughter and photon at the decay vertex
+DECLARE_SOA_COLUMN(MlScore, mlScore, float); //! BDT score of the candidate
+// BDT inputs of the sigmaplusbuilder (sigmaPt and flightDistance follow from the momenta and the decay vertex below)
+DECLARE_SOA_COLUMN(FlightDirTilt, flightDirTilt, float);                   //! Tilt of the flight direction needed for a real solution of the missing photon (rad)
+DECLARE_SOA_COLUMN(DauDcaXY, dauDcaXY, float);                             //! DCAxy of the charged daughter to the primary vertex (cm)
+DECLARE_SOA_COLUMN(DauDcaZ, dauDcaZ, float);                               //! DCAz of the charged daughter to the primary vertex (cm)
+DECLARE_SOA_COLUMN(DauItsNCls, dauItsNCls, uint8_t);                       //! Number of ITS clusters of the charged daughter
+DECLARE_SOA_COLUMN(DauItsChi2NCl, dauItsChi2NCl, float);                   //! ITS chi2 per cluster of the charged daughter
+DECLARE_SOA_COLUMN(KfDevDauPhoton, kfDevDauPhoton, float);                 //! Charged daughter-photon distance in units of its uncertainty (KFParticle)
+DECLARE_SOA_COLUMN(KfDcaDauPhoton, kfDcaDauPhoton, float);                 //! Charged daughter-photon distance (KFParticle, cm)
+DECLARE_SOA_COLUMN(KfSigmaXYDecVtx, kfSigmaXYDecVtx, float);               //! Transverse uncertainty of the KFParticle decay vertex (cm)
+DECLARE_SOA_COLUMN(KfSigmaZDecVtx, kfSigmaZDecVtx, float);                 //! Longitudinal uncertainty of the KFParticle decay vertex (cm)
+DECLARE_SOA_COLUMN(PhotonDcaZToPV, photonDcaZToPV, float);                 //! Longitudinal DCA of the photon flight line to the primary vertex (cm)
+DECLARE_SOA_COLUMN(PhotonDcaToPV, photonDcaToPV, float);                   //! 3D DCA of the photon flight line to the primary vertex (cm)
+DECLARE_SOA_COLUMN(PhotonLegMinDcaXY, photonLegMinDcaXY, float);           //! Smaller |DCAxy| of the two photon legs (cm)
+DECLARE_SOA_COLUMN(PhotonLegMinDcaZ, photonLegMinDcaZ, float);             //! Smaller |DCAz| of the two photon legs (cm)
+DECLARE_SOA_COLUMN(PhotonMinItsNCls, photonMinItsNCls, uint8_t);           //! Smaller number of ITS clusters of the two photon legs
+DECLARE_SOA_COLUMN(AntiSigmaPointingAngle, antiSigmaPointingAngle, float); //! Angle between the unbent proton momentum and the flight direction (rad)
+// momentum and mass resolution studies
+DECLARE_SOA_COLUMN(PxDau, pxDau, float);                           //! Px of the charged daughter at the decay vertex (GeV/c)
+DECLARE_SOA_COLUMN(PyDau, pyDau, float);                           //! Py of the charged daughter at the decay vertex (GeV/c)
+DECLARE_SOA_COLUMN(PzDau, pzDau, float);                           //! Pz of the charged daughter at the decay vertex (GeV/c)
+DECLARE_SOA_COLUMN(PxPhoton, pxPhoton, float);                     //! Px of the measured (PCM) photon (GeV/c)
+DECLARE_SOA_COLUMN(PyPhoton, pyPhoton, float);                     //! Py of the measured (PCM) photon (GeV/c)
+DECLARE_SOA_COLUMN(PzPhoton, pzPhoton, float);                     //! Pz of the measured (PCM) photon (GeV/c)
+DECLARE_SOA_COLUMN(PxMissPhoton, pxMissPhoton, float);             //! Px of the reconstructed (missing) photon (GeV/c)
+DECLARE_SOA_COLUMN(PyMissPhoton, pyMissPhoton, float);             //! Py of the reconstructed (missing) photon (GeV/c)
+DECLARE_SOA_COLUMN(PzMissPhoton, pzMissPhoton, float);             //! Pz of the reconstructed (missing) photon (GeV/c)
+DECLARE_SOA_COLUMN(PvX, pvX, float);                               //! Primary vertex used by the builder (x direction, cm)
+DECLARE_SOA_COLUMN(PvY, pvY, float);                               //! Primary vertex used by the builder (y direction, cm)
+DECLARE_SOA_COLUMN(PhotonConvX, photonConvX, float);               //! Photon conversion point (x direction, relative to PV, cm)
+DECLARE_SOA_COLUMN(PhotonConvY, photonConvY, float);               //! Photon conversion point (y direction, relative to PV, cm)
+DECLARE_SOA_COLUMN(PhotonConvZ, photonConvZ, float);               //! Photon conversion point (z direction, relative to PV, cm)
+DECLARE_SOA_COLUMN(FlightDirTheta, flightDirTheta, float);         //! Polar angle of the used flight direction (rad)
+DECLARE_SOA_COLUMN(FlightDirPhi, flightDirPhi, float);             //! Azimuth of the used flight direction (rad)
+DECLARE_SOA_COLUMN(FlightDirCorrAngle, flightDirCorrAngle, float); //! Angle between the corrected and the used flight direction (rad)
+DECLARE_SOA_COLUMN(MassCorr, massCorr, float);                     //! Mass with the corrected flight direction (GeV/c^2, -999 if not computed)
+DECLARE_SOA_DYNAMIC_COLUMN(PtUncorr, ptUncorr,                     //! pT from the daughter momenta (uncorrected; BDT input sigmaPt)
+                           [](float pxDau, float pyDau, float pxPhoton, float pyPhoton, float pxMissPhoton, float pyMissPhoton) -> float {
+                             return std::hypot(pxDau + pxPhoton + pxMissPhoton, pyDau + pyPhoton + pyMissPhoton);
+                           });
+DECLARE_SOA_DYNAMIC_COLUMN(FlightDistance, flightDistance, //! 3D distance from the PV to the decay vertex (BDT input flightDistance, cm)
+                           [](float decayVtxX, float decayVtxY, float decayVtxZ) -> float {
+                             return std::sqrt(decayVtxX * decayVtxX + decayVtxY * decayVtxY + decayVtxZ * decayVtxZ);
+                           });
 
 // id column for charged daughter track
 DECLARE_SOA_INDEX_COLUMN_FULL(ChaDau, chaDau, int32_t, FTracks, "_ChaDau"); //!
@@ -1114,8 +1187,8 @@ DECLARE_SOA_INDEX_COLUMN_FULL(ChaDau, chaDau, int32_t, FTracks, "_ChaDau"); //!
 namespace lite
 {
 // Sigma (using a shared window covering both Sigma- 1.19745 and Sigma+ 1.18937) with roughly +-100 MeV
-constexpr float SigmaMassMin = 1.1f;
-constexpr float SigmaMassMax = 1.3f;
+constexpr float SigmaMassMin = 1.0f;
+constexpr float SigmaMassMax = 1.5f;
 constexpr float SigmaMassStep = (SigmaMassMax - SigmaMassMin) / 65536.f;
 
 inline uint16_t binSigmaMass(float mass) { return o2::analysis::femto::utils::binLinear<uint16_t>(mass, SigmaMassMin, SigmaMassMax, SigmaMassStep); }
@@ -1206,6 +1279,20 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaExtras_001, "FSIGMAEXTRAS", 1,
                                    femtokinks::TransRadius);
 
 using FSigmaExtras = FSigmaExtras_001;
+using StoredFSigmaExtras = StoredFSigmaExtras_001;
+
+// TOF time of the full decay chain for sigma minus kinks
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaTofPids_001, "FSIGMATOFPID", 1,
+                                   femtokinks::TofMinusEvTime,
+                                   femtokinks::TofLengthMoth,
+                                   femtokinks::TofPMoth,
+                                   femtokinks::TofLengthDau,
+                                   femtokinks::TofExpMomDau,
+                                   femtokinks::DauTofEvTimeErr,
+                                   femtokinks::TofDauDeltaBc,
+                                   femtokinks::TofDeltaT<femtokinks::TofMinusEvTime, femtokinks::TofLengthMoth, femtokinks::TofPMoth, femtokinks::TofLengthDau, femtokinks::TofExpMomDau>);
+using FSigmaTofPids = FSigmaTofPids_001;
+using StoredFSigmaTofPids = StoredFSigmaTofPids_001;
 
 // table for basic sigma plus information
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlus_001, "FSIGMAPLUS", 1,
@@ -1278,6 +1365,19 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusExtras_002, "FSIGMAPLUSEXTRAS", 2,
 using FSigmaPlusExtras = FSigmaPlusExtras_002;
 using StoredFSigmaPlusExtras = StoredFSigmaPlusExtras_002;
 
+// TOF time of the full decay chain for sigma plus kinks
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusTofPids_001, "FSIGPLUSTOFPID", 1,
+                                   femtokinks::TofMinusEvTime,
+                                   femtokinks::TofLengthMoth,
+                                   femtokinks::TofPMoth,
+                                   femtokinks::TofLengthDau,
+                                   femtokinks::TofExpMomDau,
+                                   femtokinks::DauTofEvTimeErr,
+                                   femtokinks::TofDauDeltaBc,
+                                   femtokinks::TofDeltaT<femtokinks::TofMinusEvTime, femtokinks::TofLengthMoth, femtokinks::TofPMoth, femtokinks::TofLengthDau, femtokinks::TofExpMomDau>);
+using FSigmaPlusTofPids = FSigmaPlusTofPids_001;
+using StoredFSigmaPlusTofPids = StoredFSigmaPlusTofPids_001;
+
 // table for basic sigma plus information, sigma plus reconstructed with a PCM photon
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusPcm_001, "FSIGMAPLUSPCM", 1,
                                    o2::soa::Index<>,
@@ -1327,6 +1427,7 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusPcmMlScores_001, "FSIGMAPCMML", 1,
 using FSigmaPlusPcmMlScores = FSigmaPlusPcmMlScores_001;
 using StoredFSigmaPlusPcmMlScores = StoredFSigmaPlusPcmMlScores_001;
 
+// BDT inputs of the sigmaplusbuilder and the variables for momentum and mass resolution studies
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusPcmExtras_001, "FSIGMAPCMEXTRA", 1,
                                    femtokinks::FlightDirTilt,
                                    femtokinks::DcaMothToPV,
@@ -1334,13 +1435,41 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FSigmaPlusPcmExtras_001, "FSIGMAPCMEXTRA", 1,
                                    femtokinks::DauDcaZ,
                                    femtokinks::DauTpcNSigmaPr,
                                    femtokinks::DauTofNSigmaPr,
-                                   femtokinks::PhotonDcaXYToPV,
+                                   femtokinks::DauItsNCls,
+                                   femtokinks::DauItsChi2NCl,
+                                   femtokinks::KfDevDauPhoton,
+                                   femtokinks::KfDcaDauPhoton,
+                                   femtokinks::KfSigmaXYDecVtx,
+                                   femtokinks::KfSigmaZDecVtx,
                                    femtokinks::PhotonDcaZToPV,
-                                   femtokinks::PhotonCosPAToPV,
-                                   femtokinks::PhotonConvRadius,
+                                   femtokinks::PhotonDcaToPV,
+                                   femtokinks::PhotonLegMinDcaXY,
+                                   femtokinks::PhotonLegMinDcaZ,
+                                   femtokinks::PhotonMinItsNCls,
                                    femtokinks::AntiSigmaPointingAngle,
-                                   femtokinks::DcaDauPhoton,
-                                   femtokinks::TransRadius);
+                                   femtokinks::PxDau,
+                                   femtokinks::PyDau,
+                                   femtokinks::PzDau,
+                                   femtokinks::PxPhoton,
+                                   femtokinks::PyPhoton,
+                                   femtokinks::PzPhoton,
+                                   femtokinks::PxMissPhoton,
+                                   femtokinks::PyMissPhoton,
+                                   femtokinks::PzMissPhoton,
+                                   femtokinks::DecayVtxX,
+                                   femtokinks::DecayVtxY,
+                                   femtokinks::DecayVtxZ,
+                                   femtokinks::PvX,
+                                   femtokinks::PvY,
+                                   femtokinks::PhotonConvX,
+                                   femtokinks::PhotonConvY,
+                                   femtokinks::PhotonConvZ,
+                                   femtokinks::FlightDirTheta,
+                                   femtokinks::FlightDirPhi,
+                                   femtokinks::FlightDirCorrAngle,
+                                   femtokinks::MassCorr,
+                                   femtokinks::PtUncorr<femtokinks::PxDau, femtokinks::PyDau, femtokinks::PxPhoton, femtokinks::PyPhoton, femtokinks::PxMissPhoton, femtokinks::PyMissPhoton>,
+                                   femtokinks::FlightDistance<femtokinks::DecayVtxX, femtokinks::DecayVtxY, femtokinks::DecayVtxZ>);
 using FSigmaPlusPcmExtras = FSigmaPlusPcmExtras_001;
 using StoredFSigmaPlusPcmExtras = StoredFSigmaPlusPcmExtras_001;
 
@@ -1482,6 +1611,7 @@ using FXiExtras = FXiExtras_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FXiFrac_001, "FXIFRAC", 1, //! xi cpa for fraction extraction
                                    femtocascades::CascadeCosPa);
 using FXiFrac = FXiFrac_001;
+using StoredFXiFrac = StoredFXiFrac_001;
 
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegas_001, "FOMEGA", 1, //! femto omegas
                                    o2::soa::Index<>,
@@ -1554,6 +1684,7 @@ using FOmegaExtras = FOmegaExtras_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaFrac_001, "FOMEGAFRAC", 1, //! omega cpa for fraction extraction
                                    femtocascades::CascadeCosPa);
 using FOmegaFrac = FOmegaFrac_001;
+using StoredFOmegaFrac = StoredFOmegaFrac_001;
 
 namespace femtocharmhadrons
 {
@@ -1749,7 +1880,8 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FMcMothers_001, "FMCMOTHER", 1, //! first dir
                                    femtobase::dynamic::Px<femtobase::stored::SignedPt, femtobase::stored::Phi>,
                                    femtobase::dynamic::Py<femtobase::stored::SignedPt, femtobase::stored::Phi>,
                                    femtobase::dynamic::Pz<femtobase::stored::SignedPt, femtobase::stored::Eta>,
-                                   femtobase::dynamic::Theta<femtobase::stored::Eta>);
+                                   femtobase::dynamic::Theta<femtobase::stored::Eta>,
+                                   femtobase::dynamic::Y<femtobase::stored::SignedPt, femtobase::stored::Eta>); // mass is a free argument, e.g. mother.y(mass)
 
 using FMcMothers = FMcMothers_001;
 using FMcMother = FMcMothers::iterator;

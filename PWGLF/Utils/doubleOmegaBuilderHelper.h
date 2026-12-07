@@ -11,7 +11,11 @@
 
 /// \file doubleOmegaBuilderHelper.h
 /// \brief Building blocks of the double-Omega (Omega + Lambda + kaon) reconstruction, shared by the
-///        candidate builder (derived data producer) and the tree creator.
+///        candidate builder (derived data producer) and the tree creator; and the input features of the
+///        double-Omega track-selection BDT, computed from a track as in the training: the columns of the
+///        doubleOmegaTrackTreeCreator tree and the derived features of DoubleOmega/track_selection/common.py
+///        (add_derived_features), with the same names. Missing values (no TOF, failed DCA propagation) are NaN,
+///        as in the training (XGBoost missing values).
 
 #ifndef PWGLF_UTILS_DOUBLEOMEGABUILDERHELPER_H_
 #define PWGLF_UTILS_DOUBLEOMEGABUILDERHELPER_H_
@@ -24,18 +28,74 @@
 #include <DetectorsBase/Propagator.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/Logger.h>
-#include <MathUtils/Cartesian.h>
+#include <GPU/GPUROOTCartesianFwd.h>
+#include <ReconstructionDataFormats/DCA.h>
 #include <ReconstructionDataFormats/Track.h>
+#include <ReconstructionDataFormats/TrackParametrization.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <string>
 #include <vector>
 
 namespace o2::pwglf::doubleomega
 {
+
+// ---------------------------------------------------------------------------------------------
+// Track types, from the detectors of the track (bits of DoubleOmegaBuilderHelper::detectorMap; TRD is not used)
+
+enum DetectorBit : uint32_t {
+  kDetectorITS = 1u << 0,
+  kDetectorTPC = 1u << 1,
+  kDetectorTOF = 1u << 2
+};
+static constexpr int NDetectorBits = 3; // Bits per track in the daughter detector maps of the candidates
+
+enum TrackType : int8_t {
+  kTrackItsTpc = 0, // ITS and TPC (TOF optional)
+  kTrackTpcTof,     // TPC and TOF, no ITS
+  kTrackTpcOnly,    // TPC, no ITS and no TOF
+  kTrackItsOnly,    // ITS, no TPC
+  kNTrackTypes
+};
+static constexpr std::array<const char*, kNTrackTypes> TrackTypeLabels{"ITS-TPC", "TPC-TOF (no ITS)", "TPC only", "ITS only"};
+// Default bitmask of the accepted track types (bit i: TrackType i): all the tracks with TPC
+static constexpr uint8_t DefaultTrackTypes = (1u << kTrackItsTpc) | (1u << kTrackTpcTof) | (1u << kTrackTpcOnly);
+
+// Track type of a detector map, -1 if none (no ITS and no TPC)
+inline int trackType(uint32_t detectorMap)
+{
+  const bool hasITS = (detectorMap & kDetectorITS) != 0u;
+  const bool hasTPC = (detectorMap & kDetectorTPC) != 0u;
+  if (hasITS && hasTPC) {
+    return kTrackItsTpc;
+  }
+  if (hasTPC) {
+    return (detectorMap & kDetectorTOF) != 0u ? kTrackTpcTof : kTrackTpcOnly;
+  }
+  return hasITS ? kTrackItsOnly : -1;
+}
+
+inline bool isAcceptedTrackType(uint8_t trackTypes, uint32_t detectorMap)
+{
+  const int type = trackType(detectorMap);
+  return type >= 0 && ((trackTypes >> type) & 1u) != 0u;
+}
+
+// All the nTracks tracks of a daughter detector map (NDetectorBits per track) of an accepted type
+inline bool areAcceptedTrackTypes(uint8_t trackTypes, uint32_t daughterDetectorMap, int nTracks)
+{
+  constexpr uint32_t TrackMask = (1u << NDetectorBits) - 1u;
+  for (int iTrack = 0; iTrack < nTracks; ++iTrack) {
+    if (!isAcceptedTrackType(trackTypes, (daughterDetectorMap >> (NDetectorBits * iTrack)) & TrackMask)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 struct DoubleOmegaCandidate {
   float pt = -999.f;
@@ -122,6 +182,8 @@ struct BuiltKaonCandidate {
 // Lambdas and kaons are stored per charge of the Omega they can be paired with (see chargeIndex).
 struct CollisionCandidates {
   std::array<float, 3> primaryVertex{};
+  int runNumber = 0;
+  float bz = 0.f; // Nominal magnetic field (kG) the collision was recorded with.
   std::vector<BuiltOmegaCandidate> omegas;
   std::array<std::vector<BuiltLambdaCandidate>, 2> lambdas;
   std::array<std::vector<BuiltKaonCandidate>, 2> kaons;
@@ -129,10 +191,13 @@ struct CollisionCandidates {
 
 struct DoubleOmegaSelections {
   float etaMax = 0.9f;
+  uint8_t trackTypes = DefaultTrackTypes; // Bitmask of the accepted TrackType's
+  // Track quality: the ITS (TPC) cuts are applied to the tracks with ITS (TPC) only
   float minNITSClus = 0.f;
   float minNTPCClus = 80.f;
   float minNCrossedRows = 100.f;
   float maxNSharedTPCClus = 5.f;
+  float minCrossedRowsOverFindable = 0.8f;
   float nSigmaTPCCut = 3.f;
   float dcaBachToPV = 0.05f;
   float dcaKaonToPV = 0.05f;
@@ -185,9 +250,9 @@ class DoubleOmegaBuilderHelper
   template <class Track>
   static uint32_t detectorMap(Track const& track)
   {
-    return static_cast<uint32_t>(track.hasITS()) |
-           (static_cast<uint32_t>(track.hasTPC()) << 1) |
-           (static_cast<uint32_t>(track.hasTOF()) << 2);
+    return (track.hasITS() ? kDetectorITS : 0u) |
+           (track.hasTPC() ? kDetectorTPC : 0u) |
+           (track.hasTOF() ? kDetectorTOF : 0u);
   }
 
   template <class Track>
@@ -199,6 +264,35 @@ class DoubleOmegaBuilderHelper
             track.hasTPC() ? track.tpcNSigmaKa() : -999.f,
             track.hasTOF() ? track.tofNSigmaKa() : -999.f,
             detectorMap(track)};
+  }
+
+  // Charge-conjugated kaon with the same trajectory in the opposite magnetic field: a K+ recorded with
+  // field -B follows the trajectory of a K- in the field +B. Only q/pt and its correlations change sign.
+  static BuiltKaonCandidate mirrorCharge(BuiltKaonCandidate kaon)
+  {
+    kaon.track.setQ2Pt(-kaon.track.getQ2Pt());
+    for (const int element : {o2::track::kSigQ2PtY, o2::track::kSigQ2PtZ, o2::track::kSigQ2PtSnp, o2::track::kSigQ2PtTgl}) {
+      kaon.track.setCov(-kaon.track.getCov()[element], element);
+    }
+    kaon.sign = -kaon.sign;
+    return kaon;
+  }
+
+  // Kaons of a collision mirrored to the opposite magnetic field (see mirrorCharge), stored per charge
+  // of the Omega they can be paired with. Omegas and Lambdas are not mirrored.
+  static CollisionCandidates mirroredKaons(CollisionCandidates const& candidates)
+  {
+    CollisionCandidates mirrored;
+    mirrored.primaryVertex = candidates.primaryVertex;
+    mirrored.runNumber = candidates.runNumber;
+    mirrored.bz = -candidates.bz;
+    for (const auto& kaons : candidates.kaons) {
+      for (const auto& kaon : kaons) {
+        const auto mirroredKaon = mirrorCharge(kaon);
+        mirrored.kaons[chargeIndex(mirroredKaon.sign)].push_back(mirroredKaon);
+      }
+    }
+    return mirrored;
   }
 
   static bool sharesTracks(BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda)
@@ -219,21 +313,34 @@ class DoubleOmegaBuilderHelper
            kaon.trackId == lambda.posTrackId || kaon.trackId == lambda.negTrackId;
   }
 
+  // Track type and quality. The cuts of a detector are applied only if the track has it.
   template <class T>
   bool selectTrack(T const& track) const
   {
-    if (std::abs(track.eta()) > selections.etaMax) {
+    if (std::abs(track.eta()) > selections.etaMax ||
+        !isAcceptedTrackType(selections.trackTypes, detectorMap(track))) {
       return false;
     }
-    if (track.itsNCls() < selections.minNITSClus ||
-        track.tpcNClsFound() < selections.minNTPCClus ||
-        track.tpcNClsCrossedRows() < selections.minNCrossedRows ||
-        track.tpcNClsCrossedRows() < 0.8f * track.tpcNClsFindable() ||
-        track.tpcNClsShared() > selections.maxNSharedTPCClus) {
-      LOG(debug) << "Track failed selection: itsNCls=" << static_cast<int>(track.itsNCls()) << ", tpcNClsFound=" << track.tpcNClsFound() << ", tpcNClsCrossedRows=" << static_cast<int>(track.tpcNClsCrossedRows()) << ", tpcNClsFindable=" << static_cast<int>(track.tpcNClsFindable()) << ", tpcNClsShared=" << static_cast<int>(track.tpcNClsShared());
+    if (track.hasITS() && track.itsNCls() < selections.minNITSClus) {
+      LOG(debug) << "Track failed selection: itsNCls=" << static_cast<int>(track.itsNCls());
+      return false;
+    }
+    if (track.hasTPC() &&
+        (track.tpcNClsFound() < selections.minNTPCClus ||
+         track.tpcNClsCrossedRows() < selections.minNCrossedRows ||
+         track.tpcNClsCrossedRows() < selections.minCrossedRowsOverFindable * track.tpcNClsFindable() ||
+         track.tpcNClsShared() > selections.maxNSharedTPCClus)) {
+      LOG(debug) << "Track failed selection: tpcNClsFound=" << track.tpcNClsFound() << ", tpcNClsCrossedRows=" << static_cast<int>(track.tpcNClsCrossedRows()) << ", tpcNClsFindable=" << static_cast<int>(track.tpcNClsFindable()) << ", tpcNClsShared=" << static_cast<int>(track.tpcNClsShared());
       return false;
     }
     return true;
+  }
+
+  // TPC PID, applied only if the track has TPC (no PID for the ITS-only tracks)
+  template <class Track>
+  bool passesTpcPid(Track const& track, float tpcNSigma) const
+  {
+    return !track.hasTPC() || std::abs(tpcNSigma) <= selections.nSigmaTPCCut;
   }
 
   template <class Track>
@@ -245,8 +352,7 @@ class DoubleOmegaBuilderHelper
   template <class Track>
   bool isSelectedKaon(Track const& track) const
   {
-    return selectTrack(track) &&
-           std::abs(track.tpcNSigmaKa()) <= selections.nSigmaTPCCut;
+    return selectTrack(track) && passesTpcPid(track, track.tpcNSigmaKa());
   }
 
   // Transverse DCA of a track to the collision primary vertex, computed by propagating
@@ -264,7 +370,8 @@ class DoubleOmegaBuilderHelper
     return true;
   }
 
-  template <class C, class Track>
+  // isLoose: no PID, DCA or mass-window selection (left to the caller)
+  template <bool isLoose = false, class C, class Track>
   bool buildLambda(C const& collision, Track const& posTrack, Track const& negTrack, int8_t charge, BuiltLambdaCandidate& builtLambda)
   {
     if (posTrack.sign() <= 0 || negTrack.sign() >= 0 ||
@@ -273,9 +380,11 @@ class DoubleOmegaBuilderHelper
     }
 
     const bool isMatter = charge < 0;
-    const float protonNSigma = isMatter ? posTrack.tpcNSigmaPr() : negTrack.tpcNSigmaPr();
-    const float pionNSigma = isMatter ? negTrack.tpcNSigmaPi() : posTrack.tpcNSigmaPi();
-    if (std::abs(protonNSigma) > selections.nSigmaTPCCut || std::abs(pionNSigma) > selections.nSigmaTPCCut) {
+    const auto& protonTrack = isMatter ? posTrack : negTrack;
+    const auto& pionTrack = isMatter ? negTrack : posTrack;
+    const float protonNSigma = protonTrack.tpcNSigmaPr();
+    const float pionNSigma = pionTrack.tpcNSigmaPi();
+    if (!isLoose && (!passesTpcPid(protonTrack, protonNSigma) || !passesTpcPid(pionTrack, pionNSigma))) {
       return false;
     }
     float dcaXYPos = -999.f;
@@ -284,7 +393,7 @@ class DoubleOmegaBuilderHelper
       LOG(debug) << "Propagation to the PV failed for Lambda daughters " << posTrack.globalIndex() << ", " << negTrack.globalIndex();
       return false;
     }
-    if (std::abs(dcaXYPos) < selections.dcaV0DauToPV || std::abs(dcaXYNeg) < selections.dcaV0DauToPV) {
+    if ((std::abs(dcaXYPos) < selections.dcaV0DauToPV || std::abs(dcaXYNeg) < selections.dcaV0DauToPV) && !isLoose) {
       LOG(debug) << "Lambda dau don't pass selections: " << "nsigmaPR: " << protonNSigma << ", pionNSigma: " << pionNSigma << ", dcaXYPos: " << dcaXYPos << ", dcaXYNeg: " << dcaXYNeg;
       return false;
     }
@@ -320,8 +429,9 @@ class DoubleOmegaBuilderHelper
     const float dcaDaughters = std::sqrt(std::abs(fitter.getChi2AtPCACandidate()));
     const float eta = RecoDecay::eta(lambdaMomentum);
     if (std::abs(eta) > selections.etaMax ||
-        dcaDaughters > selections.dcaLambdaDaughters ||
-        std::abs(mass - o2::constants::physics::MassLambda0) > selections.mLambdaWindow) {
+        ((dcaDaughters > selections.dcaLambdaDaughters ||
+          std::abs(mass - o2::constants::physics::MassLambda0) > selections.mLambdaWindow) &&
+         !isLoose)) {
       return false;
     }
 
@@ -343,21 +453,22 @@ class DoubleOmegaBuilderHelper
     return true;
   }
 
-  template <class C, class Track>
+  // isLoose: no PID, DCA or mass-window selection (left to the caller)
+  template <bool isLoose = false, class C, class Track>
   bool buildOmega(C const& collision, Track const& posTrack, Track const& negTrack, Track const& bachelor, BuiltOmegaCandidate& builtOmega)
   {
     if (bachelor.sign() == 0 ||
         !selectTrack(bachelor) ||
-        std::abs(bachelor.tpcNSigmaKa()) > selections.nSigmaTPCCut) {
+        (!isLoose && !passesTpcPid(bachelor, bachelor.tpcNSigmaKa()))) {
       return false;
     }
     float dcaXYBachelor = -999.f;
-    if (!dcaXYToPV(collision, bachelor, dcaXYBachelor) || std::abs(dcaXYBachelor) < selections.dcaBachToPV) {
+    if (!dcaXYToPV(collision, bachelor, dcaXYBachelor) || (!isLoose && std::abs(dcaXYBachelor) < selections.dcaBachToPV)) {
       return false;
     }
 
     BuiltLambdaCandidate lambda;
-    if (!buildLambda(collision, posTrack, negTrack, bachelor.sign(), lambda)) {
+    if (!buildLambda<isLoose>(collision, posTrack, negTrack, bachelor.sign(), lambda)) {
       return false;
     }
 
@@ -391,9 +502,9 @@ class DoubleOmegaBuilderHelper
                                       std::array{o2::constants::physics::MassLambda0, o2::constants::physics::MassPionCharged});
     const float dcaDaughters = std::sqrt(std::abs(fitter.getChi2AtPCACandidate()));
     const float eta = RecoDecay::eta(omegaMomentum);
-    if (dcaDaughters > selections.dcaV0Bach ||
-        std::abs(eta) > selections.etaMax ||
-        std::abs(massOmega - o2::constants::physics::MassOmegaMinus) > selections.mOmegaWindow) {
+    if (std::abs(eta) > selections.etaMax ||
+        (!isLoose && dcaDaughters > selections.dcaV0Bach) ||
+        (!isLoose && std::abs(massOmega - o2::constants::physics::MassOmegaMinus) > selections.mOmegaWindow)) {
       return false;
     }
 
@@ -423,7 +534,8 @@ class DoubleOmegaBuilderHelper
   // properties (e.g. when reading them back from derived data), to tighten the production selections.
   bool isSelectedOmega(BuiltOmegaCandidate const& omega) const
   {
-    return std::abs(RecoDecay::eta(std::array{omega.px, omega.py, omega.pz})) <= selections.etaMax &&
+    return areAcceptedTrackTypes(selections.trackTypes, omega.daughterDetectorMap, 3) &&
+           std::abs(RecoDecay::eta(std::array{omega.px, omega.py, omega.pz})) <= selections.etaMax &&
            std::abs(omega.massOmega - o2::constants::physics::MassOmegaMinus) <= selections.mOmegaWindow &&
            omega.dcaDaughters <= selections.dcaV0Bach &&
            std::abs(omega.dcaXYKaonToPV) >= selections.dcaBachToPV &&
@@ -433,7 +545,8 @@ class DoubleOmegaBuilderHelper
 
   bool isSelectedLambda(BuiltLambdaCandidate const& lambda) const
   {
-    return std::abs(RecoDecay::eta(std::array{lambda.candidate.px, lambda.candidate.py, lambda.candidate.pz})) <= selections.etaMax &&
+    return areAcceptedTrackTypes(selections.trackTypes, lambda.daughterDetectorMap, 2) &&
+           std::abs(RecoDecay::eta(std::array{lambda.candidate.px, lambda.candidate.py, lambda.candidate.pz})) <= selections.etaMax &&
            std::abs(lambda.candidate.mass - o2::constants::physics::MassLambda0) <= selections.mLambdaWindow &&
            lambda.dcaDaughters <= selections.dcaLambdaDaughters &&
            std::abs(lambda.dcaXYProtonToPV) >= selections.dcaV0DauToPV &&
@@ -442,7 +555,8 @@ class DoubleOmegaBuilderHelper
 
   bool isSelectedKaon(BuiltKaonCandidate const& kaon) const
   {
-    return kaon.tpcNSigma > -999.f && std::abs(kaon.tpcNSigma) <= selections.nSigmaTPCCut;
+    return isAcceptedTrackType(selections.trackTypes, kaon.detectorMap) &&
+           ((kaon.detectorMap & kDetectorTPC) == 0u || std::abs(kaon.tpcNSigma) <= selections.nSigmaTPCCut);
   }
 
   bool buildDoubleOmega(std::array<float, 3> const& primaryVertex, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& directLambda, BuiltKaonCandidate const& kaon, DoubleOmegaCandidate& cand)
@@ -576,7 +690,7 @@ class DoubleOmegaBuilderHelper
   // is built with respect to the primary vertex of the reference collision.
   template <class F>
   void combine(CollisionCandidates const& reference, CollisionCandidates const& omegaSource,
-               CollisionCandidates const& lambdaSource, CollisionCandidates const& kaonSource, F&& onCandidate)
+               CollisionCandidates const& lambdaSource, CollisionCandidates const& kaonSource, F const& onCandidate)
   {
     for (const auto& omega : omegaSource.omegas) {
       for (const auto& lambda : lambdaSource.lambdas[chargeIndex(omega.sign)]) {
@@ -622,6 +736,138 @@ class DoubleOmegaBuilderHelper
     dcaFitter.setUseAbsDCA(true);
   }
 };
+
+// ---------------------------------------------------------------------------------------------
+// Input features of the track-selection BDT
+
+enum TrackFeature : uint8_t {
+  kFeatPt = 0,
+  kFeatEta,
+  kFeatPhi,
+  kFeatSign,
+  kFeatTpcInnerParam,
+  kFeatTpcSignal,
+  kFeatTpcNSigmaPr,
+  kFeatTpcNSigmaPi,
+  kFeatTpcNSigmaKa,
+  kFeatTofNSigmaPr,
+  kFeatTofNSigmaPi,
+  kFeatTofNSigmaKa,
+  kFeatDcaXY,
+  kFeatDcaZ,
+  kFeatSigmaDcaXY,
+  kFeatSigmaDcaZ,
+  kFeatAbsDcaXY,
+  kFeatAbsDcaZ,
+  kFeatDcaXYSig,
+  kFeatDcaZSig,
+  kFeatItsClusterMap,
+  kFeatItsNCls,
+  kFeatItsFirstLayer,
+  kFeatItsChi2NCl,
+  kFeatTpcNClsFound,
+  kFeatTpcNClsCrossedRows,
+  kFeatTpcNClsShared,
+  kFeatTpcChi2NCl,
+  kFeatHasIts,
+  kFeatHasTof,
+  kFeatIsPVContributor,
+  kFeatNumContrib,
+  kFeatPosZ,
+  kNTrackFeatures
+};
+
+// Names of the features, as the columns of the training sample
+static constexpr std::array<const char*, kNTrackFeatures> TrackFeatureNames{
+  "fPt", "fEta", "fPhi", "fSign", "fTpcInnerParam", "fTpcSignal",
+  "fTpcNSigmaPr", "fTpcNSigmaPi", "fTpcNSigmaKa", "fTofNSigmaPr", "fTofNSigmaPi", "fTofNSigmaKa",
+  "fDcaXY", "fDcaZ", "fSigmaDcaXY", "fSigmaDcaZ", "fAbsDcaXY", "fAbsDcaZ", "fDcaXYSig", "fDcaZSig",
+  "fItsClusterMap", "fItsNCls", "fItsFirstLayer", "fItsChi2NCl",
+  "fTpcNClsFound", "fTpcNClsCrossedRows", "fTpcNClsShared", "fTpcChi2NCl",
+  "fHasIts", "fHasTof", "fIsPVContributor", "fNumContrib", "fPosZ"};
+
+// Indices of the model inputs (in the order of the model) in the feature array; fatal for unknown names
+inline std::vector<int> trackFeatureIndices(std::vector<std::string> const& names)
+{
+  std::vector<int> indices;
+  for (const auto& name : names) {
+    int index = -1;
+    for (int i = 0; i < kNTrackFeatures; ++i) {
+      if (name == TrackFeatureNames[i]) {
+        index = i;
+        break;
+      }
+    }
+    if (index < 0) {
+      LOG(fatal) << "Unknown track-selection feature " << name << " (see PWGLF/Utils/doubleOmegaBuilderHelper.h)";
+    }
+    indices.push_back(index);
+  }
+  return indices;
+}
+
+// All the features of a track. The DCA to the primary vertex is computed with the uncertainties of the track
+// and of the vertex, as in doubleOmegaTrackTreeCreator. Returns false if the propagation to the PV fails (the
+// DCA features are then NaN).
+template <class C, class T>
+bool computeTrackFeatures(C const& collision, T const& track, o2::base::Propagator::MatCorrType matCorr, std::array<float, kNTrackFeatures>& features)
+{
+  constexpr float NaN = std::numeric_limits<float>::quiet_NaN();
+  auto trackParCov = getTrackParCov(track);
+  const o2::dataformats::VertexBase primaryVertex{o2::math_utils::Point3D<float>{collision.posX(), collision.posY(), collision.posZ()},
+                                                  std::array<float, 6>{collision.covXX(), collision.covXY(), collision.covYY(),
+                                                                       collision.covXZ(), collision.covYZ(), collision.covZZ()}};
+  o2::dataformats::DCA dca;
+  const bool propagated = o2::base::Propagator::Instance()->propagateToDCABxByBz(primaryVertex, trackParCov, 2.f, matCorr, &dca);
+  const float dcaXY = propagated ? dca.getY() : NaN;
+  const float dcaZ = propagated ? dca.getZ() : NaN;
+  const float sigmaDcaXY = propagated ? std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaY2()))) : NaN;
+  const float sigmaDcaZ = propagated ? std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaZ2()))) : NaN;
+
+  const uint8_t clusterMap = track.itsClusterMap();
+  int firstLayer = 7; // no ITS cluster
+  for (int layer = 0; layer < 7; ++layer) {
+    if ((clusterMap >> layer) & 1) {
+      firstLayer = layer;
+      break;
+    }
+  }
+
+  features[kFeatPt] = track.pt();
+  features[kFeatEta] = track.eta();
+  features[kFeatPhi] = track.phi();
+  features[kFeatSign] = track.sign();
+  features[kFeatTpcInnerParam] = track.tpcInnerParam();
+  features[kFeatTpcSignal] = track.tpcSignal();
+  features[kFeatTpcNSigmaPr] = track.hasTPC() ? track.tpcNSigmaPr() : NaN;
+  features[kFeatTpcNSigmaPi] = track.hasTPC() ? track.tpcNSigmaPi() : NaN;
+  features[kFeatTpcNSigmaKa] = track.hasTPC() ? track.tpcNSigmaKa() : NaN;
+  features[kFeatTofNSigmaPr] = track.hasTOF() ? track.tofNSigmaPr() : NaN;
+  features[kFeatTofNSigmaPi] = track.hasTOF() ? track.tofNSigmaPi() : NaN;
+  features[kFeatTofNSigmaKa] = track.hasTOF() ? track.tofNSigmaKa() : NaN;
+  features[kFeatDcaXY] = dcaXY;
+  features[kFeatDcaZ] = dcaZ;
+  features[kFeatSigmaDcaXY] = sigmaDcaXY;
+  features[kFeatSigmaDcaZ] = sigmaDcaZ;
+  features[kFeatAbsDcaXY] = std::abs(dcaXY);
+  features[kFeatAbsDcaZ] = std::abs(dcaZ);
+  features[kFeatDcaXYSig] = sigmaDcaXY > 0.f ? std::abs(dcaXY) / sigmaDcaXY : NaN;
+  features[kFeatDcaZSig] = sigmaDcaZ > 0.f ? std::abs(dcaZ) / sigmaDcaZ : NaN;
+  features[kFeatItsClusterMap] = clusterMap;
+  features[kFeatItsNCls] = __builtin_popcount(clusterMap);
+  features[kFeatItsFirstLayer] = firstLayer;
+  features[kFeatItsChi2NCl] = track.itsChi2NCl();
+  features[kFeatTpcNClsFound] = track.tpcNClsFound();
+  features[kFeatTpcNClsCrossedRows] = track.tpcNClsCrossedRows();
+  features[kFeatTpcNClsShared] = track.tpcNClsShared();
+  features[kFeatTpcChi2NCl] = track.tpcChi2NCl();
+  features[kFeatHasIts] = track.hasITS();
+  features[kFeatHasTof] = track.hasTOF();
+  features[kFeatIsPVContributor] = track.isPVContributor();
+  features[kFeatNumContrib] = collision.numContrib();
+  features[kFeatPosZ] = collision.posZ();
+  return propagated;
+}
 
 } // namespace o2::pwglf::doubleomega
 

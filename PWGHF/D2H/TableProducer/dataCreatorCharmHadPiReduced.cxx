@@ -257,6 +257,7 @@ struct HfDataCreatorCharmHadPiReduced {
   using CollisionsWCentAndMcLabels = soa::Join<CollisionsWCent, aod::McCollisionLabels>;
   using CollisionsWCentAndQvectors = soa::Join<CollisionsWCent, aod::QvectorFT0Cs, aod::QvectorFT0As, aod::QvectorFT0Ms, aod::QvectorTPCposs, aod::QvectorTPCnegs, aod::QvectorTPCalls>;
   using BCsInfo = soa::Join<aod::BCsWithTimestamps, aod::BcSels>;
+  using McCollisionsWMult = soa::Join<aod::McCollisions, aod::MultsExtraMC>;
 
   Filter filterSelectDplusCandidates = (aod::hf_sel_candidate_dplus::isSelDplusToPiKPi >= hfflagConfigurations.selectionFlagDplus);
   Filter filterSelectDsCandidates = (aod::hf_sel_candidate_ds::isSelDsToKKPi >= hfflagConfigurations.selectionFlagDs || aod::hf_sel_candidate_ds::isSelDsToPiKK >= hfflagConfigurations.selectionFlagDs);
@@ -484,7 +485,7 @@ struct HfDataCreatorCharmHadPiReduced {
                            int8_t& flagWrongCollision)
   {
 
-    if (particleMother.mcCollision().globalIndex() != collision.mcCollisionId()) {
+    if (particleMother.mcCollisionId() != collision.mcCollisionId()) {
       flagWrongCollision = WrongCollisionType::WrongAssociation;
     } else {
       if (collision.globalIndex() != indexCollisionMaxNumContrib) {
@@ -944,7 +945,7 @@ struct HfDataCreatorCharmHadPiReduced {
           // b-hadron hypothesis
           std::array<int, 3> const bHadronMotherHypos = {Pdg::kB0, Pdg::kBS, Pdg::kLambdaB0};
           // c-hadron hypothesis
-          std::array<int, 4> const cHadronMotherHypos = {Pdg::kDPlus, Pdg::kDS, Pdg::kDStar, Pdg::kLambdaCPlus};
+          std::array<int, 7> const cHadronMotherHypos = {Pdg::kDPlus, Pdg::kDS, Pdg::kDStar, Pdg::kLambdaCPlus, Pdg::kLambdaCPlus2595, Pdg::kLambdaCPlus2625, Pdg::kSigmaCPlus};
 
           for (const auto& bHadronMotherHypo : bHadronMotherHypos) {
             int const index0Mother = RecoDecay::getMother(particlesMc, particleProng0, bHadronMotherHypo, true);
@@ -965,7 +966,10 @@ struct HfDataCreatorCharmHadPiReduced {
                 // look for common c-hadron mother among prongs 0, 1 and 2
                 for (const auto& cHadronMotherHypo : cHadronMotherHypos) {
                   int8_t depthMax = 2;
-                  if (cHadronMotherHypo == Pdg::kDStar) { // to include D* -> D π0/γ and D* -> D0 π
+                  if (cHadronMotherHypo == Pdg::kDStar ||           // to include D* -> D π0/γ and D* -> D0 π
+                      cHadronMotherHypo == Pdg::kLambdaCPlus2595 || // Lb0 -> Lc+(2595) pi- -> (Lc+ pi+ pi-) pi-
+                      cHadronMotherHypo == Pdg::kLambdaCPlus2625    // Lb0 -> Lc+(2625) pi- -> (Lc+ pi+ pi-) pi-
+                  ) {
                     depthMax += 1;
                   }
                   int const index0CharmMother = RecoDecay::getMother(particlesMc, particleProng0, cHadronMotherHypo, true, &sign, depthMax);
@@ -973,12 +977,6 @@ struct HfDataCreatorCharmHadPiReduced {
                   int const index2CharmMother = RecoDecay::getMother(particlesMc, particleProng2, cHadronMotherHypo, true, &sign, depthMax);
                   if (index0CharmMother > -1 && index1CharmMother > -1 && index2CharmMother > -1) {
                     if (index0CharmMother == index1CharmMother && index1CharmMother == index2CharmMother) {
-                      // pdgCodeCharmMother =
-                      //   Pdg::kDPlus (if D+ is the mother and does not come from D*+)
-                      //   Pdg::kDPlus + Pdg::kDStar (if D+ is the mother and D*+ -> D+ π0/γ)
-                      //   Pdg::kDStar (if D*+ is the mother and D*+ -> D0 π+)
-                      //   Pdg::kDS (if Ds is the mother)
-                      //   Pdg::kLambdaCPlus (if Λc+ is the mother)
                       pdgCodeCharmMother += std::abs(particlesMc.rawIteratorAt(index0CharmMother).pdgCode());
                     }
                   }
@@ -1570,7 +1568,7 @@ struct HfDataCreatorCharmHadPiReduced {
   }
 
   template <uint8_t DecayChannel>
-  void runMcGen(aod::McCollision const& mcCollision,
+  void runMcGen(McCollisionsWMult::iterator const& mcCollision,
                 aod::McParticles const& particlesMc,
                 CollisionsWCentAndMcLabels const& collisions,
                 BCsInfo const&)
@@ -2346,7 +2344,7 @@ struct HfDataCreatorCharmHadPiReduced {
                         TracksPidWithSelAndMc const& tracks,
                         aod::McParticles const& particlesMc,
                         BCsInfo const& bcs,
-                        McCollisions const& mcCollisions)
+                        McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for B0 workflow
     if (!isHfCandBhadConfigFilled) {
@@ -2381,7 +2379,7 @@ struct HfDataCreatorCharmHadPiReduced {
                               TracksPidWithSelAndMc const& tracks,
                               aod::McParticles const& particlesMc,
                               BCsInfo const& bcs,
-                              McCollisions const& mcCollisions)
+                              McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for B0 workflow
     if (!isHfCandBhadConfigFilled) {
@@ -2416,7 +2414,7 @@ struct HfDataCreatorCharmHadPiReduced {
                         TracksPidWithSelAndMc const& tracks,
                         aod::McParticles const& particlesMc,
                         BCsInfo const& bcs,
-                        McCollisions const& mcCollisions,
+                        McCollisionsWMult const& mcCollisions,
                         aod::Hf2Prongs const&)
   {
     // store configurables needed for B0 workflow
@@ -2452,7 +2450,7 @@ struct HfDataCreatorCharmHadPiReduced {
                               TracksPidWithSelAndMc const& tracks,
                               aod::McParticles const& particlesMc,
                               BCsInfo const& bcs,
-                              McCollisions const& mcCollisions,
+                              McCollisionsWMult const& mcCollisions,
                               aod::Hf2Prongs const&)
   {
     // store configurables needed for B0 workflow
@@ -2488,7 +2486,7 @@ struct HfDataCreatorCharmHadPiReduced {
                      TracksPidWithSelAndMc const& tracks,
                      aod::McParticles const& particlesMc,
                      BCsInfo const& bcs,
-                     McCollisions const& mcCollisions)
+                     McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for Bs workflow
     if (!isHfCandBhadConfigFilled) {
@@ -2523,7 +2521,7 @@ struct HfDataCreatorCharmHadPiReduced {
                            TracksPidWithSelAndMc const& tracks,
                            aod::McParticles const& particlesMc,
                            BCsInfo const& bcs,
-                           McCollisions const& mcCollisions)
+                           McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for Bs workflow
     if (!isHfCandBhadConfigFilled) {
@@ -2558,7 +2556,7 @@ struct HfDataCreatorCharmHadPiReduced {
                      TracksPidWithSelAndMc const& tracks,
                      aod::McParticles const& particlesMc,
                      BCsInfo const& bcs,
-                     McCollisions const& mcCollisions)
+                     McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for B+ workflow
     if (!isHfCandBhadConfigFilled) {
@@ -2593,7 +2591,7 @@ struct HfDataCreatorCharmHadPiReduced {
                            TracksPidWithSelAndMc const& tracks,
                            aod::McParticles const& particlesMc,
                            BCsInfo const& bcs,
-                           McCollisions const& mcCollisions)
+                           McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for B+ workflow
     if (!isHfCandBhadConfigFilled) {
@@ -2628,7 +2626,7 @@ struct HfDataCreatorCharmHadPiReduced {
                      TracksPidWithSelAndMc const& tracks,
                      aod::McParticles const& particlesMc,
                      BCsInfo const& bcs,
-                     McCollisions const& mcCollisions)
+                     McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for Lb workflow
     if (!isHfCandBhadConfigFilled) {
@@ -2663,7 +2661,7 @@ struct HfDataCreatorCharmHadPiReduced {
                            TracksPidWithSelAndMc const& tracks,
                            aod::McParticles const& particlesMc,
                            BCsInfo const& bcs,
-                           McCollisions const& mcCollisions)
+                           McCollisionsWMult const& mcCollisions)
   {
     // store configurables needed for Lb workflow
     if (!isHfCandBhadConfigFilled) {

@@ -68,6 +68,14 @@ namespace
 {
 const int8_t genPromptD0 = 1;
 const int8_t genNonPromptD0 = 2;
+
+enum AdditionalTrackCut : int {
+  kNoCut = 0,
+  kTpcCls = 1,
+  kTpcCrossedRows = 2,
+  kItsCls = 3,
+  kDCAxy = 4
+};
 } // namespace
 
 struct FemtoUniversePairTaskTrackD0 {
@@ -98,13 +106,13 @@ struct FemtoUniversePairTaskTrackD0 {
 
   /// Particle 1 --- IDENTIFIED TRACK
   struct : o2::framework::ConfigurableGroup {
-    Configurable<bool> confIsSame{"confIsSame", false, "Pairs of the same particle"};
-    Configurable<int> confPDGCodeTrack{"confPDGCodeTrack", 2212, "Particle 2 - PDG code"};
-    Configurable<int> confTrackSign{"confTrackSign", 1, "Track sign"};
+    Configurable<int> confTrkPdgCode{"confTrkPdgCode", 2212, "PDG code of the track"};
+    Configurable<int> confTrkSign{"confTrkSign", 1, "Track sign"};
+    Configurable<bool> confTrkSignCheck{"confTrkSignCheck", true, "Enable sign check for track"};
     Configurable<bool> confIsTrackIdentified{"confIsTrackIdentified", true, "Enable PID for the track"};
-    Configurable<float> confTrackLowPtCut{"confTrackLowPtCut", 0.5, "Low pT cut of the track"};
-    Configurable<float> confTrackHighPtCut{"confTrackHighPtCut", 2.5, "High pT cut of the track"};
-    Configurable<float> confTrackEtaMax{"confTrackEtaMax", 0.8, "max. pseudorapidity of the track"};
+    Configurable<float> confTrkPtMin{"confTrkPtMin", 0.4, "Low pT cut of the track"};
+    Configurable<float> confTrkPtMax{"confTrkPtMax", 2.5, "High pT cut of the track"};
+    Configurable<float> confTrkEtaMax{"confTrkEtaMax", 0.8, "Max. pseudorapidity of the track"};
     // Particle identification
     Configurable<float> minMomPidTpcTofProton{"minMomPidTpcTofProton", 0.8, "Momentum threshold for change of the PID method (from using TPC to TPC and TOF)."};
     Configurable<float> minMomPidTpcTofPion{"minMomPidTpcTofPion", 0.7, "Momentum threshold for change of the PID method (from using TPC to TPC and TOF)."};
@@ -133,23 +141,29 @@ struct FemtoUniversePairTaskTrackD0 {
     Configurable<float> confNsigmaCombPiRejectPrNsigma{"confNsigmaCombPiRejectPrNsigma", 2.8, "Reject if a pion could be a proton within a givien comb. nSigma value"};
     // Configurable to enable particle rejection
     Configurable<bool> confDoPartNsigmaRejection{"confDoPartNsigmaRejection", false, "Enable particle nSigma rejection"};
+    // Configurables to set up track selection
+    Configurable<int> confTrkAdditionalCut{"confTrkAdditionalCut", 0, "Additional track cut: 0=none, 1=TPC clusters, 2=TPC crossed rows, 3=ITS clusters, 4=DCAxy"};
+    Configurable<int> confTrkMinTpcCls{"confTrkMinTpcCls", 70, "Minimum number of found TPC clusters"};
+    Configurable<int> confTrkMinTpcCRows{"confTrkMinTpcCRows", 80, "Minimum number of TPC crossed rows"};
+    Configurable<int> confTrkMinItsCls{"confTrkMinItsCls", 4, "Minimum number of ITS clusters"};
+    Configurable<float> confTrkDCAxyCutPar1{"confTrkDCAxyCutPar1", 0.0105, "Value for [1] custom DCAxy cut -> |DCAxy| < [1] + [2]/pT"};
+    Configurable<float> confTrkDCAxyCutPar2{"confTrkDCAxyCutPar2", 0.035, "Value for [2] custom DCAxy cut -> |DCAxy| < [1] + [2]/pT"};
   } ConfTrack;
 
   /// Particle 2 --- D0/D0bar meson
   struct : o2::framework::ConfigurableGroup {
-    Configurable<int> confPDGCodeD0{"confPDGCodeD0", 421, "D0 meson - PDG code"};
-    Configurable<int> confPDGCodeD0bar{"confPDGCodeD0bar", -421, "D0bar meson - PDG code"};
-    Configurable<float> confMinPtD0D0bar{"confMinPtD0D0bar", 1.0, "D0/D0bar sel. - min. pT"};
-    Configurable<float> confMaxPtD0D0bar{"confMaxPtD0D0bar", 3.0, "D0/D0bar sel. - max. pT"};
-    Configurable<uint8_t> confD0OriginFlag{"confD0OriginFlag", 0, "D0/D0bar origin: 0 - prompt, 1 - non-prompt"};
-    Configurable<float> confMinPtD0D0barReco{"confMinPtD0D0barReco", 0.5, "MC Reco - D0/D0bar sel. - min. pT"};
-    Configurable<float> confMaxPtD0D0barReco{"confMaxPtD0D0barReco", 24.0, "MC Reco - D0/D0bar sel. - max. pT"};
-    Configurable<float> minInvMassD0D0barSignal{"minInvMassD0D0barSignal", 1.81, "Min. inv. mass of D0/D0bar for signal region"};
-    Configurable<float> maxInvMassD0D0barSignal{"maxInvMassD0D0barSignal", 1.922, "Max. inv. mass of D0/D0bar for signal region"};
-    Configurable<float> minInvMassD0D0barLeftSB{"minInvMassD0D0barLeftSB", 1.65, "Min. inv. mass of D0/D0bar for left SB region"};
-    Configurable<float> maxInvMassD0D0barLeftSB{"maxInvMassD0D0barLeftSB", 1.754, "Max. inv. mass of D0/D0bar for left SB region"};
-    Configurable<float> minInvMassD0D0barRightSB{"minInvMassD0D0barRightSB", 1.978, "Min. inv. mass of D0/D0bar for right SB region"};
-    Configurable<float> maxInvMassD0D0barRightSB{"maxInvMassD0D0barRightSB", 2.09, "Max. inv. mass of D0/D0bar for right SB region"};
+    Configurable<int> confD0CandPdgCode{"confD0CandPdgCode", 421, "PDG code of the D0/D0bar candidate"};
+    Configurable<float> confD0CandPtMin{"confD0CandPtMin", 1.0, "D0/D0bar sel. - min. pT"};
+    Configurable<float> confD0CandPtMax{"confD0CandPtMax", 3.0, "D0/D0bar sel. - max. pT"};
+    Configurable<uint8_t> confD0CandOrigin{"confD0CandOrigin", 0, "D0/D0bar origin: 0 - prompt, 1 - non-prompt"};
+    Configurable<float> confD0CandPtMinReco{"confD0CandPtMinReco", 0.5, "MC Reco - D0/D0bar sel. - min. pT"};
+    Configurable<float> confD0CandPtMaxReco{"confD0CandPtMaxReco", 24.0, "MC Reco - D0/D0bar sel. - max. pT"};
+    Configurable<float> confD0CandSignalMin{"confD0CandSignalMin", 1.81, "Min. inv. mass of D0/D0bar for signal region"};
+    Configurable<float> confD0CandSignalMax{"confD0CandSignalMax", 1.92, "Max. inv. mass of D0/D0bar for signal region"};
+    Configurable<float> confD0CandLeftSbMin{"confD0CandLeftSbMin", 1.65, "Min. inv. mass of D0/D0bar for left SB region"};
+    Configurable<float> confD0CandLeftSbMax{"confD0CandLeftSbMax", 1.76, "Max. inv. mass of D0/D0bar for left SB region"};
+    Configurable<float> confD0CandRightSbMin{"confD0CandRightSbMin", 1.97, "Min. inv. mass of D0/D0bar for right SB region"};
+    Configurable<float> confD0CandRightSbMax{"confD0CandRightSbMax", 2.09, "Max. inv. mass of D0/D0bar for right SB region"};
   } ConfDmesons;
 
   struct : o2::framework::ConfigurableGroup {
@@ -169,38 +183,44 @@ struct FemtoUniversePairTaskTrackD0 {
   } ConfFill;
   // Efficiency
   Configurable<bool> doEfficiencyCorr{"doEfficiencyCorr", false, "Apply efficiency corrections"};
+  // Enable processing particle-particle and particle-antiparticle correlations
+  Configurable<bool> doLSCorr{"doLSCorr", false, "Process charge-conjugate correlations (part-part; antipart-antipart)"};
+  Configurable<bool> doULSCorr{"doULSCorr", false, "Process charge-conjugate correlations (part-antipart)"};
 
   /// Partitions for particle 1
-  Partition<FemtoFullParticles> partsTrack = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && (aod::femtouniverseparticle::sign == int8_t(ConfTrack.confTrackSign)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrackLowPtCut) && (aod::femtouniverseparticle::pt < ConfTrack.confTrackHighPtCut) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrackEtaMax);
-  Partition<FemtoFullSigmaParticles> partsTrackFullSigma = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && (aod::femtouniverseparticle::sign == int8_t(ConfTrack.confTrackSign)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrackLowPtCut) && (aod::femtouniverseparticle::pt < ConfTrack.confTrackHighPtCut) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrackEtaMax);
-  Partition<FemtoMcParticles> partsTrackMCReco = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && (aod::femtouniverseparticle::sign == int8_t(ConfTrack.confTrackSign)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrackLowPtCut) && (aod::femtouniverseparticle::pt < ConfTrack.confTrackHighPtCut) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrackEtaMax);
-  Partition<FemtoMcParticles> partsTrackMCTruth = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) && (aod::femtouniverseparticle::tempFitVar == static_cast<uint32_t>(ConfTrack.confPDGCodeTrack)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrackLowPtCut) && (aod::femtouniverseparticle::pt < ConfTrack.confTrackHighPtCut) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrackEtaMax);
+  Partition<FemtoFullParticles> partsTrack = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && (ifnode(ConfTrack.confTrkSignCheck.node(), aod::femtouniverseparticle::sign == as<int8_t>(ConfTrack.confTrkSign), true)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrkPtMin) && (aod::femtouniverseparticle::pt < ConfTrack.confTrkPtMax) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrkEtaMax);
+  Partition<FemtoFullSigmaParticles> partsTrackFullSigma = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && (ifnode(ConfTrack.confTrkSignCheck.node(), aod::femtouniverseparticle::sign == as<int8_t>(ConfTrack.confTrkSign), true)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrkPtMin) && (aod::femtouniverseparticle::pt < ConfTrack.confTrkPtMax) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrkEtaMax);
+  Partition<FemtoMcParticles> partsTrackMCReco = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && (ifnode(ConfTrack.confTrkSignCheck.node(), aod::femtouniverseparticle::sign == as<int8_t>(ConfTrack.confTrkSign), true)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrkPtMin) && (aod::femtouniverseparticle::pt < ConfTrack.confTrkPtMax) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrkEtaMax);
+  Partition<FemtoMcParticles> partsTrackMCTruth = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) && (aod::femtouniverseparticle::tempFitVar == as<float>(ConfTrack.confTrkPdgCode)) && (aod::femtouniverseparticle::pt > ConfTrack.confTrkPtMin) && (aod::femtouniverseparticle::pt < ConfTrack.confTrkPtMax) && (nabs(aod::femtouniverseparticle::eta) < ConfTrack.confTrkEtaMax);
 
   /// Partitions for particle 2
   /// Partition with all D0/D0bar mesons (which pass one and double mass hypothesis)
-  Partition<FemtoFullParticles> partsAllDmesons = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > 0.0f) || (aod::femtouniverseparticle::mAntiLambda > 0.0f)) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
+  Partition<FemtoFullParticles> partsAllDmesons = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > 0.0f) || (aod::femtouniverseparticle::mAntiLambda > 0.0f)) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
   /// Partition with D0 mesons only (one and double mass hypothesis)
-  Partition<FemtoFullParticles> partSigD0s = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mLambda > ConfDmesons.minInvMassD0D0barSignal) && (aod::femtouniverseparticle::mLambda < ConfDmesons.maxInvMassD0D0barSignal) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
+  Partition<FemtoFullParticles> partSigD0D0bars = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandSignalMin && aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandSignalMax) || (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandSignalMin && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandSignalMax)) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
+  /// Partition with D0 mesons only (one and double mass hypothesis)
+  Partition<FemtoFullParticles> partSigD0s = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandSignalMin) && (aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandSignalMax) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
+  // Partition with D0/D0bar candidates from side-band regions
+  Partition<FemtoFullParticles> partSidebandD0D0bars = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandLeftSbMin && aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandLeftSbMax) || (aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandRightSbMin && aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandRightSbMax) || (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandLeftSbMin && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandLeftSbMax) || (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandRightSbMin && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandRightSbMax)) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
   /// Partition with D0s selected from the side-band (SB) regions (candidates with double mass hypothesis included)
-  Partition<FemtoFullParticles> partSidebandD0s = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > ConfDmesons.minInvMassD0D0barLeftSB && aod::femtouniverseparticle::mLambda < ConfDmesons.maxInvMassD0D0barLeftSB) || (aod::femtouniverseparticle::mLambda > ConfDmesons.minInvMassD0D0barRightSB && aod::femtouniverseparticle::mLambda < ConfDmesons.maxInvMassD0D0barRightSB)) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
+  Partition<FemtoFullParticles> partSidebandD0s = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandLeftSbMin && aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandLeftSbMax) || (aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandRightSbMin && aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandRightSbMax)) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
   /// Partition with D0bar mesons only (one and double mass hypothesis)
-  Partition<FemtoFullParticles> partSigD0bars = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.minInvMassD0D0barSignal) && (aod::femtouniverseparticle::mAntiLambda < ConfDmesons.maxInvMassD0D0barSignal) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
+  Partition<FemtoFullParticles> partSigD0bars = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandSignalMin) && (aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandSignalMax) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
   /// Partition with D0bars selected from the side-band (SB) regions (candidates with double mass hypothesis included)
-  Partition<FemtoFullParticles> partSidebandD0bars = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mAntiLambda > ConfDmesons.minInvMassD0D0barLeftSB && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.maxInvMassD0D0barLeftSB) || (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.minInvMassD0D0barRightSB && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.maxInvMassD0D0barRightSB)) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
+  Partition<FemtoFullParticles> partSidebandD0bars = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandLeftSbMin && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandLeftSbMax) || (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandRightSbMin && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandRightSbMax)) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::decayVtxZ < ConfMlProb.confMlProbNonPromptMax);
   /// Partition for MC Reco prompt D0/D0bar mesons
-  Partition<FemtoMcParticles> partsPromptD0MCReco = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mLambda > ConfDmesons.minInvMassD0D0barSignal) && (aod::femtouniverseparticle::mLambda < ConfDmesons.maxInvMassD0D0barSignal) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0OriginFlag);
-  Partition<FemtoMcParticles> partsPromptD0barMCReco = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.minInvMassD0D0barSignal) && (aod::femtouniverseparticle::mAntiLambda < ConfDmesons.maxInvMassD0D0barSignal) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0OriginFlag);
+  Partition<FemtoMcParticles> partsPromptD0MCReco = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandSignalMin) && (aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandSignalMax) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0CandOrigin);
+  Partition<FemtoMcParticles> partsPromptD0barMCReco = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandSignalMin) && (aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandSignalMax) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0CandOrigin);
   /// Partition for MC Reco prompt D0/D0bar mesons (sideband candidates)
-  Partition<FemtoMcParticles> partsPromptD0MCRecoSB = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > ConfDmesons.minInvMassD0D0barLeftSB && aod::femtouniverseparticle::mLambda < ConfDmesons.maxInvMassD0D0barLeftSB) || (aod::femtouniverseparticle::mLambda > ConfDmesons.minInvMassD0D0barRightSB && aod::femtouniverseparticle::mLambda < ConfDmesons.maxInvMassD0D0barRightSB)) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0OriginFlag);
-  Partition<FemtoMcParticles> partsPromptD0barMCRecoSB = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mAntiLambda > ConfDmesons.minInvMassD0D0barLeftSB && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.maxInvMassD0D0barLeftSB) || (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.minInvMassD0D0barRightSB && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.maxInvMassD0D0barRightSB)) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0OriginFlag);
+  Partition<FemtoMcParticles> partsPromptD0MCRecoSB = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandLeftSbMin && aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandLeftSbMax) || (aod::femtouniverseparticle::mLambda > ConfDmesons.confD0CandRightSbMin && aod::femtouniverseparticle::mLambda < ConfDmesons.confD0CandRightSbMax)) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0CandOrigin);
+  Partition<FemtoMcParticles> partsPromptD0barMCRecoSB = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0)) && ((aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandLeftSbMin && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandLeftSbMax) || (aod::femtouniverseparticle::mAntiLambda > ConfDmesons.confD0CandRightSbMin && aod::femtouniverseparticle::mAntiLambda < ConfDmesons.confD0CandRightSbMax)) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax) && (aod::femtouniverseparticle::tpcNClsFound == ConfDmesons.confD0CandOrigin);
   // MC Truth D0/D0bar candidates
-  Partition<FemtoMcParticles> partsD0MCTruth = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) && (aod::femtouniverseparticle::tempFitVar == static_cast<uint32_t>(ConfDmesons.confPDGCodeD0)) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar);
-  Partition<FemtoMcParticles> partsD0barMCTruth = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) && (aod::femtouniverseparticle::tempFitVar == static_cast<uint32_t>(ConfDmesons.confPDGCodeD0bar)) && (aod::femtouniverseparticle::pt > ConfDmesons.confMinPtD0D0bar) && (aod::femtouniverseparticle::pt < ConfDmesons.confMaxPtD0D0bar);
+  Partition<FemtoMcParticles> partsD0MCTruth = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) && (aod::femtouniverseparticle::tempFitVar == static_cast<float>(ConfDmesons.confD0CandPdgCode)) && (aod::femtouniverseparticle::pt > ConfDmesons.confD0CandPtMin) && (aod::femtouniverseparticle::pt < ConfDmesons.confD0CandPtMax);
   /// Partition for D0/D0bar daughters
-  Partition<FemtoFullParticles> partsDmesonsChildren = aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kD0Child);
+  Partition<FemtoFullParticles> partsDmesonsChildren = aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kD0Child);
 
   /// Histogramming for particle 1
-  FemtoUniverseParticleHisto<aod::femtouniverseparticle::ParticleType::kTrack, 1> trackHistoPartTrack;
+  FemtoUniverseParticleHisto<aod::femtouniverseparticle::ParticleType::kTrack, 0> trackHistoPartTrack;
 
   /// Histogramming for particle 2
   FemtoUniverseParticleHisto<aod::femtouniverseparticle::ParticleType::kD0, 0> trackHistoPartD0D0bar;
@@ -268,7 +288,6 @@ struct FemtoUniversePairTaskTrackD0 {
   HistogramRegistry mixQaRegistry{"mixQaRegistry", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry mcRecoRegistry{"McRecoHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, true};
   HistogramRegistry mcTruthRegistry{"McGenHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, true};
-  HistogramRegistry registryDCA{"registryDCA", {}, OutputObjHandlingPolicy::AnalysisObject, false, true};
 
   // Efficiency
   EfficiencyConfigurableGroup effConfGroup;
@@ -340,7 +359,7 @@ struct FemtoUniversePairTaskTrackD0 {
 
   bool isParticleNSigma(float mom, float nsigmaTPCPr, float nsigmaTOFPr, float nsigmaTPCPi, float nsigmaTOFPi, float nsigmaTPCK, float nsigmaTOFK)
   {
-    switch (ConfTrack.confPDGCodeTrack) {
+    switch (ConfTrack.confTrkPdgCode) {
       case 2212:  // Proton
       case -2212: // Antiproton
         return isProtonNSigma(mom, nsigmaTPCPr, nsigmaTOFPr);
@@ -360,7 +379,7 @@ struct FemtoUniversePairTaskTrackD0 {
 
   bool isParticleNSigmaRejected(float mom, float nsigmaTPCPi, float nsigmaTOFPi, float nsigmaTPCKa, float nsigmaTOFKa, float nsigmaTPCPr, float nsigmaTOFPr)
   {
-    switch (ConfTrack.confPDGCodeTrack) {
+    switch (ConfTrack.confTrkPdgCode) {
       case 2212:  // Proton
       case -2212: // Antiproton
         return isProtonNSigmaRejected(mom, nsigmaTPCPi, nsigmaTOFPi, nsigmaTPCKa, nsigmaTOFKa);
@@ -378,8 +397,35 @@ struct FemtoUniversePairTaskTrackD0 {
     }
   }
 
+  template <typename TrackType>
+  bool passesAdditionalTrackCut(TrackType const& track)
+  {
+    switch (static_cast<AdditionalTrackCut>(ConfTrack.confTrkAdditionalCut.value)) {
+      case kNoCut:
+        return true;
+      case kTpcCls:
+        return track.tpcNClsFound() > ConfTrack.confTrkMinTpcCls;
+      case kTpcCrossedRows:
+        return track.tpcNClsCrossedRows() > ConfTrack.confTrkMinTpcCRows;
+      case kItsCls:
+        return track.itsNCls() > ConfTrack.confTrkMinItsCls;
+      case kDCAxy:
+        return std::abs(track.dcaXY()) < (ConfTrack.confTrkDCAxyCutPar1 + ConfTrack.confTrkDCAxyCutPar2 / track.pt());
+      default:
+        return false;
+    }
+  }
+
   void init(InitContext&)
   {
+    // check for Same Event processes
+    if ((doprocessSameEventSigD0 || doprocessSameEventSigD0bar || doprocessSameEventSigChargeConj) && (doprocessSameEventSideBandD0 || doprocessSameEventSideBandD0bar || doprocessSameEventSideBandChargeConj)) {
+      LOGF(fatal, "Cannot run SameEvent for signal and sideband D candidates together. Please choose one type.");
+    }
+    // check for Mixed Event processes
+    if ((doprocessMixedEventSigD0 || doprocessMixedEventSigD0bar || doprocessMixedEventSigChargeConj) && (doprocessMixedEventSideBandD0 || doprocessMixedEventSideBandD0bar || doprocessMixedEventSideBandChargeConj)) {
+      LOGF(fatal, "Cannot run MixedEvent for signal and sideband D candidates together. Please choose one type.");
+    }
     efficiencyCalculator.init();
 
     eventHisto.init(&qaRegistry);
@@ -411,23 +457,13 @@ struct FemtoUniversePairTaskTrackD0 {
     qaRegistry.add("D0bar_neg_daugh/phi", "; #it{varphi}; Counts", kTH1F, {{200, 0, TwoPI}});
     qaRegistry.add("D0bar_neg_daugh/hDCAxy", "; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm)", kTH2F, {{100, 0, 10}, {500, -5, 5}});
 
-    qaRegistry.add("Hadron/nSigmaTPCPr", "; #it{p} (GeV/#it{c}); n#sigma_{TPCPr}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-    qaRegistry.add("Hadron/nSigmaTOFPr", "; #it{p} (GeV/#it{c}); n#sigma_{TOFPr}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-    qaRegistry.add("Hadron/nSigmaCombPr", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Pr}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaCombAxis});
-    qaRegistry.add("Hadron/nSigmaTPCPi", "; #it{p} (GeV/#it{c}); n#sigma_{TPCPi}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-    qaRegistry.add("Hadron/nSigmaTOFPi", "; #it{p} (GeV/#it{c}); n#sigma_{TOFPi}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-    qaRegistry.add("Hadron/nSigmaCombPi", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Pi}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaCombAxis});
-    qaRegistry.add("Hadron/nSigmaTPCKa", "; #it{p} (GeV/#it{c}); n#sigma_{TPCKa}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-    qaRegistry.add("Hadron/nSigmaTOFKa", "; #it{p} (GeV/#it{c}); n#sigma_{TOFKa}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-    qaRegistry.add("Hadron/nSigmaCombKa", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Ka}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaCombAxis});
-
     if (doprocessPurityQA && ConfFill.fillTrackQA) {
       qaRegistry.add("TrackQA/hCharge", "; Charge; Entries", kTH1F, {{5, -2.5, 2.5}});
       qaRegistry.add("TrackQA/hTPCfindable", "; TPC findable clusters; Entries", kTH1F, {{163, -0.5, 162.5}});
       qaRegistry.add("TrackQA/hTPCfound", "; TPC found clusters; Entries", kTH1F, {{163, -0.5, 162.5}});
       qaRegistry.add("TrackQA/hTPCcrossedOverFindable", "; TPC ratio findable; Entries", kTH1F, {{150, 0., 1.5}});
       qaRegistry.add("TrackQA/hTPCcrossedRows", "; TPC crossed rows; Entries", kTH1F, {{163, -0.5, 162.5}});
-      qaRegistry.add("TrackQA/hTPCfindableVsCrossed", ";TPC findable clusters ; TPC crossed rows;", kTH1F, {{163, -0.5, 162.5}, {163, -0.5, 162.5}});
+      qaRegistry.add("TrackQA/hTPCfindableVsCrossed", ";TPC findable clusters ; TPC crossed rows;", kTH2F, {{163, -0.5, 162.5}, {163, -0.5, 162.5}});
       qaRegistry.add("TrackQA/hTPCshared", "; TPC shared clusters; Entries", kTH1F, {{163, -0.5, 162.5}});
       qaRegistry.add("TrackQA/hTPCfractionSharedCls", "; TPC fraction of shared clusters; Entries", kTH1F, {{100, 0.0, 1.0}});
       qaRegistry.add("TrackQA/hITSclusters", "; ITS clusters; Entries", kTH1F, {{10, -0.5, 9.5}});
@@ -435,23 +471,23 @@ struct FemtoUniversePairTaskTrackD0 {
       qaRegistry.add("TrackQA/hDCAz", "; #it{p}_{T} (GeV/#it{c}); DCA_{z} (cm)", kTH2F, {{100, 0, 10}, {500, -5, 5}});
       qaRegistry.add("TrackQA/hTPCdEdX", "; #it{p} (GeV/#it{c}); TPC Signal", kTH2F, {{100, 0, 10}, {1000, 0, 1000}});
     }
-    if (doprocessPurityQA && std::abs(ConfTrack.confPDGCodeTrack) == PDG_t::kProton) {
-      qaRegistry.add("PurityQA/nSigmaFullTPCPr", "; #it{p} (GeV/#it{c}); n#sigma_{TPCPr}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-      qaRegistry.add("PurityQA/nSigmaFullTOFPr", "; #it{p} (GeV/#it{c}); n#sigma_{TOFPr}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-      qaRegistry.add("PurityQA/nSigmaFullCombPr", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Pr}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaCombAxis});
-    } else if (doprocessPurityQA && std::abs(ConfTrack.confPDGCodeTrack) == PDG_t::kPiPlus) {
-      qaRegistry.add("PurityQA/nSigmaFullTPCPi", "; #it{p} (GeV/#it{c}); n#sigma_{TPCPi}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-      qaRegistry.add("PurityQA/nSigmaFullTOFPi", "; #it{p} (GeV/#it{c}); n#sigma_{TOFPi}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-      qaRegistry.add("PurityQA/nSigmaFullCombPi", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Pi}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaCombAxis});
-    } else if (doprocessPurityQA && std::abs(ConfTrack.confPDGCodeTrack) == PDG_t::kKPlus) {
-      qaRegistry.add("PurityQA/nSigmaFullTPCKa", "; #it{p} (GeV/#it{c}); n#sigma_{TPCKa}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-      qaRegistry.add("PurityQA/nSigmaFullTOFKa", "; #it{p} (GeV/#it{c}); n#sigma_{TOFKa}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaTPCTOFAxis});
-      qaRegistry.add("PurityQA/nSigmaFullCombKa", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Ka}", kTH2F, {{100, 0, 10}, ConfBothTracks.confNSigmaCombAxis});
+    if (doprocessPurityQA && std::abs(ConfTrack.confTrkPdgCode) == PDG_t::kProton) {
+      qaRegistry.add("PurityQA/nSigmaFullTPCPr", "; #it{p} (GeV/#it{c}); n#sigma_{TPCPr}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaTPCTOFAxis});
+      qaRegistry.add("PurityQA/nSigmaFullTOFPr", "; #it{p} (GeV/#it{c}); n#sigma_{TOFPr}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaTPCTOFAxis});
+      qaRegistry.add("PurityQA/nSigmaFullCombPr", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Pr}", kTH2F, {{100, 0, 5}, ConfBothTracks.confNSigmaCombAxis});
+    } else if (doprocessPurityQA && std::abs(ConfTrack.confTrkPdgCode) == PDG_t::kPiPlus) {
+      qaRegistry.add("PurityQA/nSigmaFullTPCPi", "; #it{p} (GeV/#it{c}); n#sigma_{TPCPi}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaTPCTOFAxis});
+      qaRegistry.add("PurityQA/nSigmaFullTOFPi", "; #it{p} (GeV/#it{c}); n#sigma_{TOFPi}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaTPCTOFAxis});
+      qaRegistry.add("PurityQA/nSigmaFullCombPi", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Pi}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaCombAxis});
+    } else if (doprocessPurityQA && std::abs(ConfTrack.confTrkPdgCode) == PDG_t::kKPlus) {
+      qaRegistry.add("PurityQA/nSigmaFullTPCKa", "; #it{p} (GeV/#it{c}); n#sigma_{TPCKa}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaTPCTOFAxis});
+      qaRegistry.add("PurityQA/nSigmaFullTOFKa", "; #it{p} (GeV/#it{c}); n#sigma_{TOFKa}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaTPCTOFAxis});
+      qaRegistry.add("PurityQA/nSigmaFullCombKa", "; #it{p} (GeV/#it{c}); n#sigma^{combined}_{Ka}", kTH2F, {{250, 0, 5}, ConfBothTracks.confNSigmaCombAxis});
     }
 
     // D0/D0bar histograms
-    auto vbins = (std::vector<double>)binsPt;
-    auto vFivePtBins = (std::vector<double>)binsPtFive;
+    auto vbins = binsPt.value;
+    auto vFivePtBins = binsPtFive.value;
     // Axes for THnSparse
     const AxisSpec thnAxisNonPromptScore{ConfThnAxes.thnConfigAxisNonPromptScore, "BDT score non-prompt"};
     const AxisSpec thnAxisPromptScore{ConfThnAxes.thnConfigAxisPromptScore, "BDT score prompt"};
@@ -585,8 +621,8 @@ struct FemtoUniversePairTaskTrackD0 {
     mcTruthRegistry.add("hMcGenPrPt", "MC Truth proton;#it{p}_{T} (GeV/c); counts", {HistType::kTH1F, {{500, 0, 5}}});
     mcTruthRegistry.add("hMcGenAntiPrPt", "MC Truth antiproton;#it{p}_{T} (GeV/c); counts", {HistType::kTH1F, {{500, 0, 5}}});
 
-    trackHistoPartTrack.init(&qaRegistry, confTempFitVarpTBins, confTempFitVarBins, ConfBothTracks.confIsMC, ConfTrack.confPDGCodeTrack, ConfBothTracks.confIsDebug);
-    trackHistoPartD0D0bar.init(&qaRegistry, confTempFitVarpTBins, confTempFitVarInvMassBins, ConfBothTracks.confIsMC, ConfDmesons.confPDGCodeD0, ConfBothTracks.confIsDebug);
+    trackHistoPartTrack.init(&qaRegistry, confTempFitVarpTBins, confTempFitVarBins, ConfBothTracks.confIsMC, ConfTrack.confTrkPdgCode, ConfBothTracks.confIsDebug);
+    trackHistoPartD0D0bar.init(&qaRegistry, confTempFitVarpTBins, confTempFitVarInvMassBins, ConfBothTracks.confIsMC, ConfDmesons.confD0CandPdgCode, ConfBothTracks.confIsDebug);
 
     mixQaRegistry.add("MixingQA/hSECollisionBins", ";bin;Entries", kTH1F, {{120, -0.5, 119.5}});
     mixQaRegistry.add("MixingQA/hMECollisionBins", ";bin;Entries", kTH1F, {{120, -0.5, 119.5}});
@@ -594,8 +630,8 @@ struct FemtoUniversePairTaskTrackD0 {
     sameEventAngularCont.init(&resultRegistry, confkstarBins, confMultBins, confkTBins, confmTBins, confmultBins3D, confmTBins3D, ConfBothTracks.confEtaBins, ConfBothTracks.confPhiBins, ConfBothTracks.confIsMC, ConfBothTracks.confUse3D);
     mixedEventAngularCont.init(&resultRegistry, confkstarBins, confMultBins, confkTBins, confmTBins, confmultBins3D, confmTBins3D, ConfBothTracks.confEtaBins, ConfBothTracks.confPhiBins, ConfBothTracks.confIsMC, ConfBothTracks.confUse3D);
 
-    sameEventAngularCont.setPDGCodes(ConfDmesons.confPDGCodeD0, ConfTrack.confPDGCodeTrack);
-    mixedEventAngularCont.setPDGCodes(ConfDmesons.confPDGCodeD0, ConfTrack.confPDGCodeTrack);
+    sameEventAngularCont.setPDGCodes(ConfDmesons.confD0CandPdgCode, ConfTrack.confTrkPdgCode);
+    mixedEventAngularCont.setPDGCodes(ConfDmesons.confD0CandPdgCode, ConfTrack.confTrkPdgCode);
 
     softPionRemoval.init(&qaRegistry);
     pairCleaner.init(&qaRegistry);
@@ -735,46 +771,30 @@ struct FemtoUniversePairTaskTrackD0 {
   template <bool isMC, typename PartitionType, typename PartType>
   void doSameEvent(PartitionType const& groupPartsTrack, PartitionType const& groupPartsD0, PartType const& parts, float magFieldTesla, int multCol)
   {
-
-    /// Histogramming same event
+    /// Loop over D0/D0bar mesons; filling QA plots for D0/D0bar candidates
     for (auto const& d0candidate : groupPartsD0) {
       trackHistoPartD0D0bar.fillQA<isMC, false>(d0candidate);
     }
-
-    float tpcNSigmaPr = 0.0f, tofNSigmaPr = 0.0f, tpcNSigmaPi = 0.0f, tofNSigmaPi = 0.0f, tpcNSigmaKa = 0.0f, tofNSigmaKa = 0.0f;
-
-    if (!ConfTrack.confIsSame) {
-      for (auto const& track : groupPartsTrack) {
-        if (ConfTrack.confIsTrackIdentified) {
-          if (!isParticleNSigma(track.p(), trackCuts.getNsigmaTPC(track, o2::track::PID::Proton), trackCuts.getNsigmaTOF(track, o2::track::PID::Proton), trackCuts.getNsigmaTPC(track, o2::track::PID::Pion), trackCuts.getNsigmaTOF(track, o2::track::PID::Pion), trackCuts.getNsigmaTPC(track, o2::track::PID::Kaon), trackCuts.getNsigmaTOF(track, o2::track::PID::Kaon))) {
-            continue;
-          }
-          if (ConfTrack.confDoPartNsigmaRejection && isParticleNSigmaRejected(track.p(), trackCuts.getNsigmaTPC(track, o2::track::PID::Pion), trackCuts.getNsigmaTOF(track, o2::track::PID::Pion), trackCuts.getNsigmaTPC(track, o2::track::PID::Kaon), trackCuts.getNsigmaTOF(track, o2::track::PID::Kaon), trackCuts.getNsigmaTPC(track, o2::track::PID::Proton), trackCuts.getNsigmaTOF(track, o2::track::PID::Proton))) {
-            continue;
-          }
-        }
-        trackHistoPartTrack.fillQA<isMC, false>(track);
-
-        tpcNSigmaPi = trackCuts.getNsigmaTPC(track, o2::track::PID::Pion);
-        tofNSigmaPi = trackCuts.getNsigmaTOF(track, o2::track::PID::Pion);
-        tpcNSigmaKa = trackCuts.getNsigmaTPC(track, o2::track::PID::Kaon);
-        tofNSigmaKa = trackCuts.getNsigmaTOF(track, o2::track::PID::Kaon);
-        tpcNSigmaPr = trackCuts.getNsigmaTPC(track, o2::track::PID::Proton);
-        tofNSigmaPr = trackCuts.getNsigmaTOF(track, o2::track::PID::Proton);
-
-        qaRegistry.fill(HIST("Hadron/nSigmaTPCPi"), track.p(), tpcNSigmaPi);
-        qaRegistry.fill(HIST("Hadron/nSigmaTOFPi"), track.p(), tofNSigmaPi);
-        qaRegistry.fill(HIST("Hadron/nSigmaCombPi"), track.p(), std::hypot(tpcNSigmaPi, tofNSigmaPi));
-        qaRegistry.fill(HIST("Hadron/nSigmaTPCKa"), track.p(), tpcNSigmaKa);
-        qaRegistry.fill(HIST("Hadron/nSigmaTOFKa"), track.p(), tofNSigmaKa);
-        qaRegistry.fill(HIST("Hadron/nSigmaCombKa"), track.p(), std::hypot(tpcNSigmaKa, tofNSigmaKa));
-        qaRegistry.fill(HIST("Hadron/nSigmaTPCPr"), track.p(), tpcNSigmaPr);
-        qaRegistry.fill(HIST("Hadron/nSigmaTOFPr"), track.p(), tofNSigmaPr);
-        qaRegistry.fill(HIST("Hadron/nSigmaCombPr"), track.p(), std::hypot(tpcNSigmaPr, tofNSigmaPr));
+    // Loop over tracks; filling QA plots for tracks
+    for (auto const& track : groupPartsTrack) {
+      if (!passesAdditionalTrackCut(track)) {
+        continue;
       }
+      if (ConfTrack.confIsTrackIdentified) {
+        if (!isParticleNSigma(track.p(), trackCuts.getNsigmaTPC(track, o2::track::PID::Proton), trackCuts.getNsigmaTOF(track, o2::track::PID::Proton), trackCuts.getNsigmaTPC(track, o2::track::PID::Pion), trackCuts.getNsigmaTOF(track, o2::track::PID::Pion), trackCuts.getNsigmaTPC(track, o2::track::PID::Kaon), trackCuts.getNsigmaTOF(track, o2::track::PID::Kaon))) {
+          continue;
+        }
+        if (ConfTrack.confDoPartNsigmaRejection && isParticleNSigmaRejected(track.p(), trackCuts.getNsigmaTPC(track, o2::track::PID::Pion), trackCuts.getNsigmaTOF(track, o2::track::PID::Pion), trackCuts.getNsigmaTPC(track, o2::track::PID::Kaon), trackCuts.getNsigmaTOF(track, o2::track::PID::Kaon), trackCuts.getNsigmaTPC(track, o2::track::PID::Proton), trackCuts.getNsigmaTOF(track, o2::track::PID::Proton))) {
+          continue;
+        }
+      }
+      trackHistoPartTrack.fillQA<isMC, true>(track);
     }
     /// Now build the combinations
     for (auto const& [track, d0candidate] : combinations(CombinationsFullIndexPolicy(groupPartsTrack, groupPartsD0))) {
+      if (!passesAdditionalTrackCut(track)) {
+        continue;
+      }
       if (ConfTrack.confIsTrackIdentified) {
         if (!isParticleNSigma(track.p(), trackCuts.getNsigmaTPC(track, o2::track::PID::Proton), trackCuts.getNsigmaTOF(track, o2::track::PID::Proton), trackCuts.getNsigmaTPC(track, o2::track::PID::Pion), trackCuts.getNsigmaTOF(track, o2::track::PID::Pion), trackCuts.getNsigmaTPC(track, o2::track::PID::Kaon), trackCuts.getNsigmaTOF(track, o2::track::PID::Kaon))) {
           continue;
@@ -803,6 +823,15 @@ struct FemtoUniversePairTaskTrackD0 {
       weight = 1.0f;
       if (doEfficiencyCorr) {
         weight = efficiencyCalculator.getWeight(ParticleNo::ONE, track.pt()) * efficiencyCalculator.getWeight(ParticleNo::TWO, d0candidate.pt());
+      }
+      // Enable part-part or part-antipart pairs
+      const bool isLS = d0candidate.mLambda() * track.sign() > 0 || d0candidate.mAntiLambda() * track.sign() > 0;
+      const bool isULS = d0candidate.mLambda() * track.sign() < 0 || d0candidate.mAntiLambda() * track.sign() < 0;
+
+      // If either correlation selection is enabled, require the pair to match one.
+      // If neither is enabled, accept all pairs.
+      if ((doLSCorr || doULSCorr) && !((doLSCorr && isLS) || (doULSCorr && isULS))) {
+        continue;
       }
       sameEventAngularCont.setPair<isMC>(track, d0candidate, multCol, ConfBothTracks.confUse3D, weight);
     }
@@ -838,27 +867,16 @@ struct FemtoUniversePairTaskTrackD0 {
   /// call this process function to include candidates which pass as well the selection for both D0 and D0bar candidates
   /// \param col subscribe to the collision table (Data)
   /// \param parts subscribe to the femtoUniverseParticleTable
-  void processSameEventWithDoubleHypo(o2::aod::FdCollision const& col,
-                                      FemtoFullParticles const& parts)
+  void processSameEventSigChargeConj(o2::aod::FdCollision const& col, FemtoFullParticles const& parts)
   {
     fillCollision(col);
 
-    auto theGroupPartsTrack = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
-    auto theGroupPartsD0s = partSigD0s->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
-    auto theGroupPartsD0bars = partSigD0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
+    auto groupedTracks = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
+    auto groupedD0D0bars = partSigD0D0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
 
-    switch (confChooseD0trackCorr) {
-      case 0:
-        doSameEvent<false>(theGroupPartsTrack, theGroupPartsD0s, parts, col.magField(), col.multNtr());
-        break;
-      case 1:
-        doSameEvent<false>(theGroupPartsTrack, theGroupPartsD0bars, parts, col.magField(), col.multNtr());
-        break;
-      default:
-        break;
-    }
+    doSameEvent<false>(groupedTracks, groupedD0D0bars, parts, col.magField(), col.multNtr());
   }
-  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processSameEventWithDoubleHypo, "Enable processing same event", false);
+  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processSameEventSigChargeConj, "Enable processing same event with signal D cand. for either LS or ULS pairs", false);
 
   /// process function to call doSameEvent with Data
   /// call processSameEventSideBandD0 to obtain the function for D0 candidates from side-band regions
@@ -886,26 +904,16 @@ struct FemtoUniversePairTaskTrackD0 {
   }
   PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processSameEventSideBandD0bar, "Enable processing same event for sideband D0bar-track pairs", false);
 
-  void processSameEventSB(o2::aod::FdCollision const& col, FemtoFullParticles const& parts)
+  void processSameEventSideBandChargeConj(o2::aod::FdCollision const& col, FemtoFullParticles const& parts)
   {
     fillCollision(col);
 
-    auto groupPartsTrack = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
-    auto groupPartsD0sFromSB = partSidebandD0s->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
-    auto groupPartsD0barsFromSB = partSidebandD0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
+    auto groupedTracks = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
+    auto groupedD0D0bars = partSidebandD0D0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
 
-    switch (confChooseD0trackCorr) {
-      case 0:
-        doSameEvent<false>(groupPartsTrack, groupPartsD0sFromSB, parts, col.magField(), col.multNtr());
-        break;
-      case 1:
-        doSameEvent<false>(groupPartsTrack, groupPartsD0barsFromSB, parts, col.magField(), col.multNtr());
-        break;
-      default:
-        break;
-    }
+    doSameEvent<false>(groupedTracks, groupedD0D0bars, parts, col.magField(), col.multNtr());
   }
-  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processSameEventSB, "Enable processing same event", false);
+  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processSameEventSideBandChargeConj, "Enable processing same event with sideband D cand. for either LS or ULS pairs", false);
 
   /// process function for to call doSameEvent with Monte Carlo
   /// \param col subscribe to the collision table (Monte Carlo Reconstructed)
@@ -966,19 +974,9 @@ struct FemtoUniversePairTaskTrackD0 {
     fillCollision(col);
     /// !!! needs to be finished -> add possibility to change between D0 and D0bar
     auto theGroupTruthD0s = partsD0MCTruth->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
-    auto theGroupTruthD0bars = partsD0barMCTruth->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
     auto theGroupTruthTracks = partsTrackMCTruth->sliceByCached(aod::femtouniverseparticle::fdCollisionId, col.globalIndex(), cache);
 
-    switch (confChooseD0trackCorr) {
-      case 0:
-        doSameEvent<true>(theGroupTruthTracks, theGroupTruthD0s, parts, col.magField(), col.multNtr());
-        break;
-      case 1:
-        doSameEvent<true>(theGroupTruthTracks, theGroupTruthD0bars, parts, col.magField(), col.multNtr());
-        break;
-      default:
-        break;
-    }
+    doSameEvent<true>(theGroupTruthTracks, theGroupTruthD0s, parts, col.magField(), col.multNtr());
   }
   PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processSameEventMcTruth, "MC Truth - enable processing same event", false);
 
@@ -995,8 +993,10 @@ struct FemtoUniversePairTaskTrackD0 {
   template <bool isMC, typename PartitionType, typename PartType>
   void doMixedEvent(PartitionType const& groupPartsTrack, PartitionType const& groupPartsD0, PartType const& parts, float magFieldTesla, int multCol)
   {
-
     for (auto const& [track, d0candidate] : combinations(CombinationsFullIndexPolicy(groupPartsTrack, groupPartsD0))) {
+      if (!passesAdditionalTrackCut(track)) {
+        continue;
+      }
       if (ConfTrack.confIsTrackIdentified) {
         if (!isParticleNSigma(track.p(), trackCuts.getNsigmaTPC(track, o2::track::PID::Proton), trackCuts.getNsigmaTOF(track, o2::track::PID::Proton), trackCuts.getNsigmaTPC(track, o2::track::PID::Pion), trackCuts.getNsigmaTOF(track, o2::track::PID::Pion), trackCuts.getNsigmaTPC(track, o2::track::PID::Kaon), trackCuts.getNsigmaTOF(track, o2::track::PID::Kaon))) {
           continue;
@@ -1026,7 +1026,15 @@ struct FemtoUniversePairTaskTrackD0 {
       if (doEfficiencyCorr) {
         weight = efficiencyCalculator.getWeight(ParticleNo::ONE, track.pt()) * efficiencyCalculator.getWeight(ParticleNo::TWO, d0candidate.pt());
       }
+      // Enable part-part or part-antipart pairs
+      const bool isLS = d0candidate.mLambda() * track.sign() > 0 || d0candidate.mAntiLambda() * track.sign() > 0;
+      const bool isULS = d0candidate.mLambda() * track.sign() < 0 || d0candidate.mAntiLambda() * track.sign() < 0;
 
+      // If either correlation selection is enabled, require the pair to match one.
+      // If neither is enabled, accept all pairs.
+      if ((doLSCorr || doULSCorr) && !((doLSCorr && isLS) || (doULSCorr && isULS))) {
+        continue;
+      }
       mixedEventAngularCont.setPair<isMC>(track, d0candidate, multCol, ConfBothTracks.confUse3D, weight);
     }
   }
@@ -1081,17 +1089,15 @@ struct FemtoUniversePairTaskTrackD0 {
   /// call this process function to include candidates which pass as well the selection for both D0 and D0bar candidates
   /// @param cols subscribe to the collisions table (Data)
   /// @param parts subscribe to the femtoUniverseParticleTable
-  void processMixedEventWithDoubleHypo(o2::aod::FdCollisions const& cols,
-                                       FemtoFullParticles const& parts)
+  void processMixedEventSigChargeConj(o2::aod::FdCollisions const& cols, FemtoFullParticles const& parts)
   {
     for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, confNEventsMix, -1, cols, cols)) {
 
       const int multiplicityCol = collision1.multNtr();
       mixQaRegistry.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision1.posZ(), multiplicityCol}));
 
-      auto groupPartsTrack = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision2.globalIndex(), cache);
-      auto theGroupPartsD0s = partSigD0s->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
-      auto theGroupPartsD0bars = partSigD0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
+      auto groupedTracks = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision2.globalIndex(), cache);
+      auto groupedD0D0bars = partSigD0D0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
 
       const auto& magFieldTesla1 = collision1.magField();
       const auto& magFieldTesla2 = collision2.magField();
@@ -1099,37 +1105,24 @@ struct FemtoUniversePairTaskTrackD0 {
       if (magFieldTesla1 != magFieldTesla2) {
         continue;
       }
-      /// \todo before mixing we should check whether both collisions contain a pair of particles!
-      // if (partsD0.size() == 0 || kNPart2Evt1 == 0 || kNPart1Evt2 == 0 || partsTrack.size() == 0 ) continue;
-
-      switch (confChooseD0trackCorr) {
-        case 0:
-          doMixedEvent<false>(groupPartsTrack, theGroupPartsD0s, parts, magFieldTesla1, multiplicityCol);
-          break;
-        case 1:
-          doMixedEvent<false>(groupPartsTrack, theGroupPartsD0bars, parts, magFieldTesla1, multiplicityCol);
-          break;
-        default:
-          break;
-      }
+      doMixedEvent<false>(groupedTracks, groupedD0D0bars, parts, magFieldTesla1, multiplicityCol);
     }
   }
-  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processMixedEventWithDoubleHypo, "Enable processing mixed events", false);
+  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processMixedEventSigChargeConj, "Enable processing mixed events with D cand. for either LS or ULS pairs", false);
 
   /// process function for to call doMixedEvent with Data
   /// call this process to obtain the function for D0/D0bar candidates from side-band regions
   /// @param cols subscribe to the collisions table (Data)
   /// @param parts subscribe to the femtoUniverseParticleTable
-  void processMixedEventSB(o2::aod::FdCollisions const& cols, FemtoFullParticles const& parts)
+  void processMixedEventSideBandD0(o2::aod::FdCollisions const& cols, FemtoFullParticles const& parts)
   {
     for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, confNEventsMix, -1, cols, cols)) {
 
       const int multiplicityCol = collision1.multNtr();
       mixQaRegistry.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision1.posZ(), multiplicityCol}));
 
-      auto groupPartsTrack = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision2.globalIndex(), cache);
-      auto groupPartsD0sFromSB = partSidebandD0s->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
-      auto groupPartsD0barsFromSB = partSidebandD0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
+      auto groupedTracks = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision2.globalIndex(), cache);
+      auto groupedD0s = partSidebandD0s->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
 
       const auto& magFieldTesla1 = collision1.magField();
       const auto& magFieldTesla2 = collision2.magField();
@@ -1137,21 +1130,52 @@ struct FemtoUniversePairTaskTrackD0 {
       if (magFieldTesla1 != magFieldTesla2) {
         continue;
       }
-      /// \todo before mixing we should check whether both collisions contain a pair of particles!
-      // if (partsD0.size() == 0 || kNPart2Evt1 == 0 || kNPart1Evt2 == 0 || partsTrack.size() == 0 ) continue;
-      switch (confChooseD0trackCorr) {
-        case 0:
-          doMixedEvent<false>(groupPartsTrack, groupPartsD0sFromSB, parts, magFieldTesla1, multiplicityCol);
-          break;
-        case 1:
-          doMixedEvent<false>(groupPartsTrack, groupPartsD0barsFromSB, parts, magFieldTesla1, multiplicityCol);
-          break;
-        default:
-          break;
-      }
+      doMixedEvent<false>(groupedTracks, groupedD0s, parts, magFieldTesla1, multiplicityCol);
     }
   }
-  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processMixedEventSB, "Enable processing mixed events for data", false);
+  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processMixedEventSideBandD0, "Enable processing mixed events for D0-track pairs", false);
+
+  void processMixedEventSideBandD0bar(o2::aod::FdCollisions const& cols, FemtoFullParticles const& parts)
+  {
+    for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, confNEventsMix, -1, cols, cols)) {
+
+      const int multiplicityCol = collision1.multNtr();
+      mixQaRegistry.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision1.posZ(), multiplicityCol}));
+
+      auto groupedTracks = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision2.globalIndex(), cache);
+      auto groupedD0bars = partSidebandD0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
+
+      const auto& magFieldTesla1 = collision1.magField();
+      const auto& magFieldTesla2 = collision2.magField();
+
+      if (magFieldTesla1 != magFieldTesla2) {
+        continue;
+      }
+      doMixedEvent<false>(groupedTracks, groupedD0bars, parts, magFieldTesla1, multiplicityCol);
+    }
+  }
+  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processMixedEventSideBandD0bar, "Enable processing mixed events for D0bar-track pairs", false);
+
+  void processMixedEventSideBandChargeConj(o2::aod::FdCollisions const& cols, FemtoFullParticles const& parts)
+  {
+    for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, confNEventsMix, -1, cols, cols)) {
+
+      const int multiplicityCol = collision1.multNtr();
+      mixQaRegistry.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision1.posZ(), multiplicityCol}));
+
+      auto groupedTracks = partsTrack->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision2.globalIndex(), cache);
+      auto groupedD0D0bars = partSidebandD0D0bars->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
+
+      const auto& magFieldTesla1 = collision1.magField();
+      const auto& magFieldTesla2 = collision2.magField();
+
+      if (magFieldTesla1 != magFieldTesla2) {
+        continue;
+      }
+      doMixedEvent<false>(groupedTracks, groupedD0D0bars, parts, magFieldTesla1, multiplicityCol);
+    }
+  }
+  PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processMixedEventSideBandChargeConj, "Enable processing mixed events for D0bar-track pairs", false);
 
   /// brief process function for to call doMixedEvent with Monte Carlo
   /// @param cols subscribe to the collisions table (Monte Carlo Reconstructed)
@@ -1238,7 +1262,6 @@ struct FemtoUniversePairTaskTrackD0 {
 
       auto groupPartsTrack = partsTrackMCReco->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision2.globalIndex(), cache);
       auto groupPartsD0 = partsD0MCTruth->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
-      auto groupPartsD0bar = partsD0barMCTruth->sliceByCached(aod::femtouniverseparticle::fdCollisionId, collision1.globalIndex(), cache);
 
       const auto& magFieldTesla1 = collision1.magField();
       const auto& magFieldTesla2 = collision2.magField();
@@ -1247,16 +1270,7 @@ struct FemtoUniversePairTaskTrackD0 {
         continue;
       }
 
-      switch (confChooseD0trackCorr) {
-        case 0:
-          doMixedEvent<true>(groupPartsTrack, groupPartsD0, parts, magFieldTesla1, multiplicityCol);
-          break;
-        case 1:
-          doMixedEvent<true>(groupPartsTrack, groupPartsD0bar, parts, magFieldTesla1, multiplicityCol);
-          break;
-        default:
-          break;
-      }
+      doMixedEvent<true>(groupPartsTrack, groupPartsD0, parts, magFieldTesla1, multiplicityCol);
     }
   }
   PROCESS_SWITCH(FemtoUniversePairTaskTrackD0, processMixedEventMCTruth, "MC Truth - enable processing mixed events for gen. D0/D0bar", false);
@@ -1272,7 +1286,7 @@ struct FemtoUniversePairTaskTrackD0 {
       weight = 1.0f;
 
       // filling the histograms for identified hadrons
-      if ((part.partType() == aod::femtouniverseparticle::ParticleType::kTrack) && (part.pt() > ConfTrack.confTrackLowPtCut) && (part.pt() < ConfTrack.confTrackHighPtCut) && (std::abs(part.eta()) < ConfTrack.confTrackEtaMax)) {
+      if ((part.partType() == aod::femtouniverseparticle::ParticleType::kTrack) && (part.pt() > ConfTrack.confTrkPtMin) && (part.pt() < ConfTrack.confTrkPtMax) && (std::abs(part.eta()) < ConfTrack.confTrkEtaMax)) {
         if (part.sign() > 0) {
           if ((mcpart.pdgMCTruth() == PDG_t::kProton) && isProtonNSigma(part.p(), trackCuts.getNsigmaTPC(part, o2::track::PID::Proton), trackCuts.getNsigmaTOF(part, o2::track::PID::Proton))) {
             mcRecoRegistry.fill(HIST("hMcRecPrPt"), part.pt());
@@ -1312,9 +1326,9 @@ struct FemtoUniversePairTaskTrackD0 {
             }
           }
         }
-      } else if ((part.partType() == aod::femtouniverseparticle::ParticleType::kD0) && (part.pt() > ConfDmesons.confMinPtD0D0barReco) && (part.pt() < ConfDmesons.confMaxPtD0D0barReco) && (part.decayVtxZ() < ConfMlProb.confMlProbNonPromptMax)) {
+      } else if ((part.partType() == aod::femtouniverseparticle::ParticleType::kD0) && (part.pt() > ConfDmesons.confD0CandPtMinReco) && (part.pt() < ConfDmesons.confD0CandPtMaxReco) && (part.decayVtxZ() < ConfMlProb.confMlProbNonPromptMax)) {
 
-        if (mcpart.pdgMCTruth() == ConfDmesons.confPDGCodeD0) {
+        if (mcpart.pdgMCTruth() == Pdg::kD0) {
           mcRecoRegistry.fill(HIST("hMcRecD0"), part.pt(), part.eta());
           mcRecoRegistry.fill(HIST("hMcRecD0Pt"), part.pt());
           mcRecoRegistry.fill(HIST("hMcRecD0Phi"), part.phi());
@@ -1331,7 +1345,7 @@ struct FemtoUniversePairTaskTrackD0 {
             mcRecoRegistry.fill(HIST("hMcRecD0NonPromptPhi"), part.phi());
             registry.fill(HIST("DebugBdtMcReco/hBdtScoresVsPtNonPromptD0"), part.decayVtxX(), part.decayVtxY(), part.decayVtxZ(), part.pt());
           }
-        } else if (mcpart.pdgMCTruth() == ConfDmesons.confPDGCodeD0bar) {
+        } else if (mcpart.pdgMCTruth() == Pdg::kD0Bar) {
           mcRecoRegistry.fill(HIST("hMcRecD0bar"), part.pt(), part.eta());
           mcRecoRegistry.fill(HIST("hMcRecD0barPt"), part.pt());
           mcRecoRegistry.fill(HIST("hMcRecD0barPhi"), part.phi());
@@ -1356,7 +1370,7 @@ struct FemtoUniversePairTaskTrackD0 {
   {
     for (auto const& part : recoParts) {
       // filling the histograms for identified hadrons
-      if ((part.partType() == aod::femtouniverseparticle::ParticleType::kD0) && (part.pt() > ConfDmesons.confMinPtD0D0barReco) && (part.pt() < ConfDmesons.confMaxPtD0D0barReco) && (part.decayVtxZ() < ConfMlProb.confMlProbNonPromptMax)) {
+      if ((part.partType() == aod::femtouniverseparticle::ParticleType::kD0) && (part.pt() > ConfDmesons.confD0CandPtMinReco) && (part.pt() < ConfDmesons.confD0CandPtMaxReco) && (part.decayVtxZ() < ConfMlProb.confMlProbNonPromptMax)) {
         // getting the efficiency value
         if (doEfficiencyCorr) {
           weight = efficiencyCalculator.getWeight(ParticleNo::TWO, part.pt());
@@ -1421,41 +1435,42 @@ struct FemtoUniversePairTaskTrackD0 {
   void processMcTruth(aod::FDParticles const& parts)
   {
     for (auto const& part : parts) {
-      if (part.partType() != uint8_t(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) {
+      if (part.partType() != static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) {
         continue;
       }
 
-      int pdgCode = static_cast<int>(part.tempFitVar());
-      auto hfFlagMcGen = static_cast<int8_t>(part.mLambda());
+      const int pdgCode = static_cast<int>(part.tempFitVar());
+      const int8_t hfFlagMcGen = static_cast<int8_t>(part.mLambda());
+      const int8_t hfFlagMcOrigin = static_cast<int8_t>(part.mAntiLambda());
       const auto& pdgParticle = pdgMC->GetParticle(pdgCode);
       if (!pdgParticle) {
         continue;
       }
       // filling the histograms for generated D0 and D0bar mesons
-      if (pdgCode == o2::constants::physics::Pdg::kD0) {
-        if (std::abs(hfFlagMcGen) == o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToPiK) {
+      if (pdgCode == Pdg::kD0) {
+        if (hfFlagMcGen == o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToPiK) {
           mcTruthRegistry.fill(HIST("hMcGenD0"), part.pt(), part.eta());
           mcTruthRegistry.fill(HIST("hMcGenD0Pt"), part.pt());
-          if (static_cast<int8_t>(part.mAntiLambda()) == genPromptD0) {
+          if (hfFlagMcOrigin == genPromptD0) {
             mcTruthRegistry.fill(HIST("hMcGenD0Prompt"), part.pt(), part.eta());
             mcTruthRegistry.fill(HIST("hMcGenD0PromptPt"), part.pt());
             mcTruthRegistry.fill(HIST("hMcGenD0PromptPtLessBins"), part.pt());
-          } else if (static_cast<int8_t>(part.mAntiLambda()) == genNonPromptD0) {
+          } else if (hfFlagMcOrigin == genNonPromptD0) {
             mcTruthRegistry.fill(HIST("hMcGenD0NonPrompt"), part.pt(), part.eta());
             mcTruthRegistry.fill(HIST("hMcGenD0NonPromptPt"), part.pt());
             mcTruthRegistry.fill(HIST("hMcGenD0NonPromptPtLessBins"), part.pt());
           }
         }
       }
-      if (pdgCode == o2::constants::physics::Pdg::kD0Bar) {
-        if (std::abs(hfFlagMcGen) == o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToPiK) {
+      if (pdgCode == Pdg::kD0Bar) {
+        if (hfFlagMcGen == -o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToPiK) {
           mcTruthRegistry.fill(HIST("hMcGenD0bar"), part.pt(), part.eta());
           mcTruthRegistry.fill(HIST("hMcGenD0barPt"), part.pt());
-          if (static_cast<int8_t>(part.mAntiLambda()) == genPromptD0) {
+          if (hfFlagMcOrigin == genPromptD0) {
             mcTruthRegistry.fill(HIST("hMcGenD0barPrompt"), part.pt(), part.eta());
             mcTruthRegistry.fill(HIST("hMcGenD0barPromptPt"), part.pt());
             mcTruthRegistry.fill(HIST("hMcGenD0barPromptPtLessBins"), part.pt());
-          } else if (static_cast<int8_t>(part.mAntiLambda()) == genNonPromptD0) {
+          } else if (hfFlagMcOrigin == genNonPromptD0) {
             mcTruthRegistry.fill(HIST("hMcGenD0barNonPrompt"), part.pt(), part.eta());
             mcTruthRegistry.fill(HIST("hMcGenD0barNonPromptPt"), part.pt());
             mcTruthRegistry.fill(HIST("hMcGenD0barNonPromptPtLessBins"), part.pt());
@@ -1463,7 +1478,7 @@ struct FemtoUniversePairTaskTrackD0 {
         }
       }
       // filling the histograms for identified hadrons
-      if (part.pt() < ConfTrack.confTrackLowPtCut || part.pt() > ConfTrack.confTrackHighPtCut || std::abs(part.eta()) > ConfTrack.confTrackEtaMax) {
+      if (part.pt() < ConfTrack.confTrkPtMin || part.pt() > ConfTrack.confTrkPtMax || std::abs(part.eta()) > ConfTrack.confTrkEtaMax) {
         continue;
       }
       if (pdgParticle->Charge() > 0.0) {
@@ -1534,15 +1549,15 @@ struct FemtoUniversePairTaskTrackD0 {
         qaRegistry.fill(HIST("TrackQA/hDCAz"), part.pt(), part.dcaZ());
         qaRegistry.fill(HIST("TrackQA/hTPCdEdX"), part.p(), part.tpcSignal());
       }
-      if (std::abs(ConfTrack.confPDGCodeTrack) == PDG_t::kProton) {
+      if (std::abs(ConfTrack.confTrkPdgCode) == PDG_t::kProton) {
         qaRegistry.fill(HIST("PurityQA/nSigmaFullTPCPr"), part.pt(), part.tpcFullNSigmaPr());
         qaRegistry.fill(HIST("PurityQA/nSigmaFullTOFPr"), part.pt(), part.tofFullNSigmaPr());
         qaRegistry.fill(HIST("PurityQA/nSigmaFullCombPr"), part.pt(), std::hypot(part.tpcFullNSigmaPr(), part.tofFullNSigmaPr()));
-      } else if (std::abs(ConfTrack.confPDGCodeTrack) == PDG_t::kPiPlus) {
+      } else if (std::abs(ConfTrack.confTrkPdgCode) == PDG_t::kPiPlus) {
         qaRegistry.fill(HIST("PurityQA/nSigmaFullTPCPi"), part.pt(), part.tpcFullNSigmaPi());
         qaRegistry.fill(HIST("PurityQA/nSigmaFullTOFPi"), part.pt(), part.tofFullNSigmaPi());
         qaRegistry.fill(HIST("PurityQA/nSigmaFullCombPi"), part.pt(), std::hypot(part.tpcFullNSigmaPi(), part.tofFullNSigmaPi()));
-      } else if (std::abs(ConfTrack.confPDGCodeTrack) == PDG_t::kKPlus) {
+      } else if (std::abs(ConfTrack.confTrkPdgCode) == PDG_t::kKPlus) {
         qaRegistry.fill(HIST("PurityQA/nSigmaFullTPCKa"), part.pt(), part.tpcFullNSigmaKa());
         qaRegistry.fill(HIST("PurityQA/nSigmaFullTOFKa"), part.pt(), part.tofFullNSigmaKa());
         qaRegistry.fill(HIST("PurityQA/nSigmaFullCombKa"), part.pt(), std::hypot(part.tpcFullNSigmaKa(), part.tofFullNSigmaKa()));

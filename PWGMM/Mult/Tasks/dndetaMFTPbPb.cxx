@@ -178,8 +178,11 @@ enum class RecIdxTrkLightType {
 enum class EvtLossType {
   kGenAll = 0,
   kGenSel,
+  kGenEvtBCFT0TVX,
+  kGenEvtBestCollHasTVX,
   kGenSplit,
   kGenRecEvt,
+  kGenRecEvtBestIdx,
   nEvtLossType
 };
 
@@ -205,6 +208,12 @@ enum class McEvtLossStatus {
   kMcEvtTVX,
   kMcEvtInelGt0,
   kMcEvtInelGt0wMft,
+  kMcEvtGt0RecColls,
+  kMcEvtHasFT0,
+  kMcEvtHasTVX,
+  kMcEvtBestCollHasTVX,
+  kMcEvtHasRecSel,
+  kMcEvtHasRecSelBest,
   kMcEvtStatus
 };
 
@@ -328,7 +337,9 @@ struct DndetaMFTPbPb {
 
   struct : ConfigurableGroup {
     Configurable<float> etaRangeMidrap{"etaRangeMidrap", 1.0f, "Eta range for midrapidity tracks"};
-    Configurable<bool> usephiCut{"usephiCut", false, "use azimuthal angle cut"};
+    Configurable<bool> usePhiCut{"usePhiCut", false, "use azimuthal angle cut"};
+    Configurable<bool> usePhiCutGen{"usePhiCutGen", false, "use azimuthal angle cut for particles"};
+    Configurable<bool> usePhiCutExtra{"usePhiCutExtra", false, "use additional azimuthal angle cut"};
     Configurable<float> phiCut{"phiCut", 0.1f, "Cut on azimuthal angle of MFT tracks"};
     Configurable<float> minPhi{"minPhi", 0.f, ""};
     Configurable<float> maxPhi{"maxPhi", 6.2832, ""};
@@ -524,7 +535,7 @@ struct DndetaMFTPbPb {
         doprocessMcEfficiencyBestInclusive || doprocessMcEfficiencyBestCentFT0C ||
         doprocessMcEfficiencyIdxBestInlusive || doprocessMcEfficiencyIdxBestCentFT0C ||
         doprocessMcEfficiencyIdxBestLightInlusive || doprocessMcEfficiencyIdxBestLightCentFT0C ||
-        doprocessDataCorrelationwBestTracksInclusive) {
+        doprocessDataCorrelationwBestTracksInclusive || doprocessMcReassocDCA) {
       registryQC.add("Tracks/hBestTrkSel", "Number of best tracks; Cut; #Tracks Passed Cut", {HistType::kTH1F, {{static_cast<int>(TrkBestSel::nTrkBestSel), -0.5, +static_cast<int>(TrkBestSel::nTrkBestSel) - 0.5}}});
       std::array<std::string_view, static_cast<int>(TrkBestSel::nTrkBestSel)> labelTrkTrkBestSel{
         "All",
@@ -796,23 +807,43 @@ struct DndetaMFTPbPb {
         "Z-vtx",
         "TVX",
         "InelGt0 coll",
-        "InelGt0 in MFT"};
+        "InelGt0 in MFT",
+        "Mc Evt Gt0 Rec Colls",
+        "Mc Evt Has FT0",
+        "Mc Evt Has TVX",
+        "Mc Evt Best Coll Has TVX",
+        "Mc Evt Has Rec Sel",
+        "Mc Evt Has Rec Sel Best"};
       for (int iBin = 0; iBin < static_cast<int>(McEvtLossStatus::kMcEvtStatus); iBin++) {
         registryMC.get<TH1>(HIST("Events/hMcEvtLossStatus"))->GetXaxis()->SetBinLabel(iBin + 1, labelMcEvtLossStatus[iBin].data());
       }
-      registryMC.add("Events/Centrality/hEvtSigLossStatus", ";status;centrality", {HistType::kTH2F, {{3, 0.5, 3.5}, centralityAxis}});
-      auto hstat = registryMC.get<TH2>(HIST("Events/Centrality/hEvtSigLossStatus"));
+      registryMC.add("Events/hEvtSigLossStatus", ";status", {HistType::kTH1F, {{4, 0.5, 4.5}}});
+      auto hstat = registryMC.get<TH1>(HIST("Events/hEvtSigLossStatus"));
       hstat->GetXaxis()->SetBinLabel(1, "All MC gen events");
-      hstat->GetXaxis()->SetBinLabel(2, "MC gen events with rec event with event selection");
-      hstat->GetXaxis()->SetBinLabel(3, "MC gen events with no rec events");
+      hstat->GetXaxis()->SetBinLabel(2, "MC gen events w/ Nrec > 0 + evt. sel");
+      hstat->GetXaxis()->SetBinLabel(3, "MC gen events w/ Nrec > 0 + evt. sel + best coll idx");
+      hstat->GetXaxis()->SetBinLabel(4, "MC gen events with no rec events");
+      registryMC.add({"Events/hNRecColls", "Number of times a generated collision is reconstructed; N; Counts", {HistType::kTH1F, {{10, -0.5, 9.5}}}});
+      registryMC.add({"Events/hNRecCollsVsNPVContr", "Number of times a generated collision is reconstructed vs Number of PV contributors; Number of times a generated collision is reconstructed; Number of tracks used for the PV", {HistType::kTH2F, {{10, -0.5, 9.5}, multAxis}}});
+      registryMC.add({"Events/hNRecCollsVsCent", "Number of times a generated collision is reconstructed vs centrality w/o Evt. Sel; Number of times a generated collision is reconstructed; centrality w/o Evt. Sel.", {HistType::kTH2F, {centralityAxis, {8, -0.5, 7.5}}}});
       registryMC.add({"Events/hNchGen", "Evt loss; Gen Nch FT0C; evtLossType", {HistType::kTH2F, {multAxis, evtLossTypeAxis}}});
-      registryMC.add({"Events/hMultGenVsCentSplit", "Split MC events: Gen Nch vs Rec Cent; rec cent; Gen Nch ", {HistType::kTH2F, {centralityAxis, multAxis}}});
+      registryMC.add({"Events/hEvtSplitNRecHasBCFT0TVXVsCentVsMult", "Split MC rec events w/ BC+FT0+TVX.: Gen Nch vs Rec Cent; rec cent; Gen Nch ", {HistType::kTH2F, {centralityAxis, multAxis}}});
+      registryMC.add({"Events/hEvtSplitNRecHasBestCollBCFT0TVXVsCentVsMult", "Split MC rec events w/ BestColl+BC+FT0+TVX: Gen Nch vs Rec Cent; rec cent; Gen Nch ", {HistType::kTH2F, {centralityAxis, multAxis}}});
+      registryMC.add({"Events/hEvtSplitNRecEvtSelVsCentVsMult", "Split MC rec events w/ Rec Evt. Sel. (all vtx): Gen Nch vs Rec Cent; rec cent; Gen Nch ", {HistType::kTH2F, {centralityAxis, multAxis}}});
+      registryMC.add({"Events/hEvtSplitNGenEvtGt0RecEvtSelVsCentVsMult", "Split MC gen events w/ Nrec > 0 + Evt. Sel.: Gen Nch vs Rec Cent; rec cent; Gen Nch ", {HistType::kTH2F, {centralityAxis, multAxis}}});
+      registryMC.add({"Events/hEvtSplitNGenEvtGt0RecEvtSelBestVsCentVsMult", "Split MC gen events w/ Nrec > 0 + Evt. Sel. + Best Coll Idx: Gen Nch vs Rec Cent; rec cent; Gen Nch ", {HistType::kTH2F, {centralityAxis, multAxis}}});
       registryMC.add({"Events/hMultGenVsCent", "Gen Nch vs rec cent.; Gen Nch; Gen Nch; cent rec.", {HistType::kTHnSparseF, {multAxis, multAxis, centralityAxis}}});
       registryMC.add({"Events/hMultGenVsCentMFTacc", "Gen Nch (MFT acc) vs rec cent.; Gen Nch (MFT acc); cent rec.", {HistType::kTH2F, {multAxis, centralityAxis}}});
-      registryMC.add({"Events/hMultGenVsCentRecEvt", "Gen Nch w/ Nrec > 0 vs rec cent.; Gen Nch; Gen Nch; cent rec.", {HistType::kTHnSparseF, {multAxis, multAxis, centralityAxis}}});
-      registryMC.add({"Events/hMultGenVsCentRecEvtMFTacc", "Gen Nch (MFT acc) w/ Nrec > 0 vs rec cent.; Gen Nch (MFT acc); cent rec.", {HistType::kTH2F, {multAxis, centralityAxis}}});
+      registryMC.add({"Events/hMultGenVsCentRecEvt", "Gen Nch w/ Nrec > 0 + Evt. Sel vs rec cent.; Gen Nch; Gen Nch; cent rec.", {HistType::kTHnSparseF, {multAxis, multAxis, centralityAxis}}});
+      registryMC.add({"Events/hMultGenVsCentRecEvtBest", "Gen Nch w/ Nrec > 0 + Evt. Sel + Best Coll Idx vs rec cent.; Gen Nch; Gen Nch; cent rec.", {HistType::kTHnSparseF, {multAxis, multAxis, centralityAxis}}});
+      registryMC.add({"Events/hMultGenVsCentRecEvtMFTacc", "Gen Nch (MFT acc) w/ Nrec > 0 + Evt. Sel vs rec cent.; Gen Nch (MFT acc); cent rec.", {HistType::kTH2F, {multAxis, centralityAxis}}});
+      registryMC.add({"Events/hMultGenVsCentRecEvtBestMFTacc", "Gen Nch (MFT acc) w/ Nrec > 0 + Evt. Sel + Best Coll Idx vs rec cent.; Gen Nch (MFT acc); cent rec.", {HistType::kTH2F, {multAxis, centralityAxis}}});
       registryMC.add({"Tracks/hNchGenVsEta", "Gen Nch vs #eta; Gen Nch; #eta", {HistType::kTH2F, {multAxis, etaAxis}}});
-      registryMC.add({"Tracks/hNchGenVsEtaRecEvt", "Gen Nch w/ Nrec > 0 vs #eta; Gen Nch; #eta", {HistType::kTH2F, {multAxis, etaAxis}}});
+      registryMC.add({"Tracks/hNchGenVsEtaWRecEvt", "Gen Nch w/ Nrec > 0 vs #eta; Gen Nch; #eta", {HistType::kTH2F, {multAxis, etaAxis}}});
+      registryMC.add({"Tracks/hNchGenVsEtaRecEvt", "Gen Nch w/ Nrec > 0 + Evt. Sel vs #eta; Gen Nch; #eta", {HistType::kTH2F, {multAxis, etaAxis}}});
+      registryMC.add({"Tracks/hNchGenVsEtaRecEvtBest", "Gen Nch w/ Nrec > 0 + Evt. Sel + Best Coll Idx vs #eta; Gen Nch; #eta", {HistType::kTH2F, {multAxis, etaAxis}}});
+      registryMC.add({"Tracks/hNchGenVsEtaHasBCFT0TVX", "Gen Nch w/ BC+FT0+TVX vs #eta; Gen Nch; #eta", {HistType::kTH2F, {multAxis, etaAxis}}});
+      registryMC.add({"Tracks/hNchGenVsEtaHasBestCollBCFT0TVX", "Gen Nch BestColl+BC+FT0+TVX vs #eta; Gen Nch; #eta", {HistType::kTH2F, {multAxis, etaAxis}}});
       LOG(info) << "doprocessMcSgnEvtLossCentFT0C -> Size of the MC histograms:";
       registryMC.print();
     }
@@ -881,7 +912,6 @@ struct DndetaMFTPbPb {
   using Colls = soa::Join<aod::Collisions, aod::EvSels>;
   using CollsCentFT0C = soa::Join<aod::Collisions, aod::CentFT0Cs, aod::EvSels>;
   using CollsGenCentFT0C = soa::Join<aod::McCollisionLabels, aod::Collisions, aod::CentFT0Cs, aod::EvSels>;
-  using CollsGenCentFT0CExtra = soa::Join<aod::McCollisionLabels, aod::Collisions, aod::CentFT0Cs, aod::EvSels, aod::MultMCExtras, aod::McCollsExtra>;
   using CollsCorr = soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::PVMults, aod::CentFT0Cs, aod::CentFV0As, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentNGlobals, aod::CentMFTs>;
   using CollsMCExtra = soa::Join<aod::McCollisions, aod::McCollsExtra>;
   using CollsMCExtraMult = soa::Join<aod::McCollisions, aod::MultMCExtras, aod::McCollsExtra>;
@@ -977,10 +1007,10 @@ struct DndetaMFTPbPb {
   std::unordered_map<int, int> mapRecToMc;
   std::unordered_map<int, int> mapMcToRec;
 
-  PresliceUnsorted<CollsGenCentFT0CExtra> perCollMcRec = aod::mccollisionlabel::mcCollisionId;
+  PresliceUnsorted<CollsGenCentFT0C> perCollMcRec = aod::mccollisionlabel::mcCollisionId;
 
   template <typename MC, typename P>
-  void createMCIds(MC const& mcCollisions, CollsGenCentFT0CExtra const& collisions, P const& particles)
+  void createMCIds(MC const& mcCollisions, CollsGenCentFT0C const& collisions, P const& particles)
   {
     const auto& nMcColls = mcCollisions.size();
     LOG(info) << "MC collisions: " << nMcColls;
@@ -1142,19 +1172,24 @@ struct DndetaMFTPbPb {
     }
     float phi = track.phi();
     o2::math_utils::bringTo02Pi(phi);
-    if (phi < trackCuts.minPhi || trackCuts.maxPhi < phi) {
+    if (phi < 0.f || TwoPI < phi) {
       return false;
     }
     if constexpr (fillHis) {
       registryQC.fill(HIST("Tracks/hTrkSel"), static_cast<int>(TrkSel::trkSelPhi));
     }
-    if (trackCuts.usephiCut) {
-      if ((phi < trackCuts.phiCut) ||
-          ((phi > PI - trackCuts.phiCut) && (phi < PI + trackCuts.phiCut)) ||
-          (phi > TwoPI - trackCuts.phiCut) ||
-          ((phi > ((PIHalf - 0.1) * PI) - trackCuts.phiCut) &&
-           (phi < ((PIHalf - 0.1) * PI) + trackCuts.phiCut))) {
+    if (trackCuts.usePhiCut) {
+      if (phi < trackCuts.minPhi || trackCuts.maxPhi < phi) {
         return false;
+      }
+      if (trackCuts.usePhiCutExtra) {
+        if ((phi < trackCuts.phiCut) ||
+            ((phi > PI - trackCuts.phiCut) && (phi < PI + trackCuts.phiCut)) ||
+            (phi > TwoPI - trackCuts.phiCut) ||
+            ((phi > ((PIHalf - 0.1) * PI) - trackCuts.phiCut) &&
+             (phi < ((PIHalf - 0.1) * PI) + trackCuts.phiCut))) {
+          return false;
+        }
       }
     }
     if constexpr (fillHis) {
@@ -1337,16 +1372,21 @@ struct DndetaMFTPbPb {
     }
     float phi = particle.phi();
     o2::math_utils::bringTo02Pi(phi);
-    if (phi < trackCuts.minPhi || trackCuts.maxPhi < phi) {
+    if (phi < 0.f || TwoPI < phi) {
       return false;
     }
-    if (trackCuts.usephiCut) {
-      if ((phi < trackCuts.phiCut) ||
-          ((phi > PI - trackCuts.phiCut) && (phi < PI + trackCuts.phiCut)) ||
-          (phi > TwoPI - trackCuts.phiCut) ||
-          ((phi > ((PIHalf - 0.1) * PI) - trackCuts.phiCut) &&
-           (phi < ((PIHalf - 0.1) * PI) + trackCuts.phiCut))) {
+    if (trackCuts.usePhiCutGen) {
+      if (phi < trackCuts.minPhi || trackCuts.maxPhi < phi) {
         return false;
+      }
+      if (trackCuts.usePhiCutExtra) {
+        if ((phi < trackCuts.phiCut) ||
+            ((phi > PI - trackCuts.phiCut) && (phi < PI + trackCuts.phiCut)) ||
+            (phi > TwoPI - trackCuts.phiCut) ||
+            ((phi > ((PIHalf - 0.1) * PI) - trackCuts.phiCut) &&
+             (phi < ((PIHalf - 0.1) * PI) + trackCuts.phiCut))) {
+          return false;
+        }
       }
     }
     return true;
@@ -1514,6 +1554,9 @@ struct DndetaMFTPbPb {
       }
       float phi = particle.phi();
       o2::math_utils::bringTo02Pi(phi);
+      if (phi < 0.f || TwoPI < phi) {
+        continue;
+      }
       if constexpr (isCent) {
         registryMC.fill(HIST("Tracks/Centrality/EtaZvtxGen_t"), particle.eta(), zvtx, c, occ);
         registryMC.fill(HIST("Tracks/Centrality/PhiEtaGen_t"), phi, particle.eta(), c, occ);
@@ -1786,41 +1829,16 @@ struct DndetaMFTPbPb {
     centRecPerCol.clear();
     occRecPerCol.clear();
     LOGP(debug, "MC col {} has {} reco cols", mcCollision.globalIndex(), collisions.size());
-    float occGen = -1.;
-    for (const auto& collision : collisions) {
-      if (!gConf.useEvtSel || isGoodEvent<false>(collision)) {
-        if (!gConf.rmSplitVertex || (collision.globalIndex() == mcCollision.bestCollisionIndex())) {
-          float o = getOccupancy(collision, eventCuts.occupancyEstimator);
-          if (o > occGen) {
-            occGen = o;
-          }
-        }
-      }
-    }
-    float cGen = -1;
-    if (eventCuts.useGenMult) {
-      cGen = mcCollision.multMCFT0C();
-    }
-    if constexpr (has_reco_cent<C>) {
-      float crecMin = 999.;
-      for (const auto& collision : collisions) {
-        if (!gConf.useEvtSel || isGoodEvent<false>(collision)) {
-          if (!gConf.rmSplitVertex || (collision.globalIndex() == mcCollision.bestCollisionIndex())) {
-            float c = getRecoCent(collision);
-            if (c < crecMin) {
-              crecMin = c;
-            }
-          }
-        }
-      }
-      if (cGen < 0) {
-        cGen = crecMin;
-      }
-    }
 
     bool gtZeroColl = false;
     bool gtOneRec = false;
     int gtOneColl = 0;
+    auto cRec = CInvalid;
+    auto occRec = CInvalid;
+    float cGen = -1;
+    if (eventCuts.useGenMult) {
+      cGen = mcCollision.multMCFT0C();
+    }
     for (auto const& collision : collisions) {
       if constexpr (has_reco_cent<C>) {
         registryMC.fill(HIST("Events/Centrality/McEvtStatus"), static_cast<float>(McEvtStatus::kMcRecAll), getRecoCent(collision), getOccupancy(collision, eventCuts.occupancyEstimator));
@@ -1847,8 +1865,8 @@ struct DndetaMFTPbPb {
           continue;
         }
         gtOneRec = true;
-        float cRec = getRecoCent(collision);
-        float occRec = getOccupancy(collision, eventCuts.occupancyEstimator);
+        cRec = getRecoCent(collision);
+        occRec = getOccupancy(collision, eventCuts.occupancyEstimator);
         centRecPerCol.emplace_back(cRec);
         occRecPerCol.emplace_back(occRec);
 
@@ -1981,10 +1999,13 @@ struct DndetaMFTPbPb {
         }
       }
     }
+    if (cGen < 0 && cRec >= 0) {
+      cGen = cRec;
+    }
     if constexpr (has_reco_cent<C>) {
-      registryMC.fill(HIST("Events/Centrality/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), cGen, occGen);
+      registryMC.fill(HIST("Events/Centrality/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), cGen, occRec);
     } else {
-      registryMC.fill(HIST("Events/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), occGen);
+      registryMC.fill(HIST("Events/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), occRec);
     }
 
     if (gConf.fillTrackQaHist) {
@@ -1992,39 +2013,39 @@ struct DndetaMFTPbPb {
       auto nchrg = countPart(perCollMCsample);
       if (gtOneColl > 1) {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NgenZvtxSplit"), nchrg, mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NgenZvtxSplit"), nchrg, mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NgenZvtxSplit"), nchrg, mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NgenZvtxSplit"), nchrg, mcCollision.posZ(), occRec);
         }
       } else {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), occRec);
         }
       }
       auto nCharged = countPart(particles);
       if constexpr (has_reco_cent<C>) {
-        registryMC.fill(HIST("Events/Centrality/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), cGen, occGen);
+        registryMC.fill(HIST("Events/Centrality/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), cGen, occRec);
       } else {
-        registryMC.fill(HIST("Events/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), occGen);
+        registryMC.fill(HIST("Events/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), occRec);
       }
       if (gtOneRec) {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), occRec);
         }
       }
       if (collisions.size() == 0) {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NotFoundEventZvtx"), mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NotFoundEventZvtx"), mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NotFoundEventZvtx"), mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NotFoundEventZvtx"), mcCollision.posZ(), occRec);
         }
       }
     }
-    fillHistMC<has_reco_cent<C>>(particles, mcCollision.posZ(), cGen, occGen, gtZeroColl, gtOneRec);
+    fillHistMC<has_reco_cent<C>>(particles, mcCollision.posZ(), cGen, occRec, gtZeroColl, gtOneRec);
   }
 
   void processMcInclusive(CollsMCExtraMult::iterator const& mccollision,
@@ -2060,43 +2081,18 @@ struct DndetaMFTPbPb {
     centRecPerCol.clear();
     occRecPerCol.clear();
     LOGP(debug, "MC col {} has {} reco cols", mcCollision.globalIndex(), collisions.size());
-    float occGen = -1.;
-    for (const auto& collision : collisions) {
-      if (!gConf.useEvtSel || isGoodEvent<false>(collision)) {
-        if (!gConf.rmSplitVertex || (collision.globalIndex() == mcCollision.bestCollisionIndex())) {
-          float o = getOccupancy(collision, eventCuts.occupancyEstimator);
-          if (o > occGen) {
-            occGen = o;
-          }
-        }
-      }
-    }
-    float cGen = -1;
-    if (eventCuts.useGenMult) {
-      cGen = mcCollision.multMCFT0C();
-    }
-    if constexpr (has_reco_cent<C>) {
-      float crecMin = 999.;
-      for (const auto& collision : collisions) {
-        if (!gConf.useEvtSel || isGoodEvent<false>(collision)) {
-          if (!gConf.rmSplitVertex || (collision.globalIndex() == mcCollision.bestCollisionIndex())) {
-            float c = getRecoCent(collision);
-            if (c < crecMin) {
-              crecMin = c;
-            }
-          }
-        }
-      }
-      if (cGen < 0) {
-        cGen = crecMin;
-      }
-    }
 
     buildLookupTable(collisions);
 
     bool gtZeroColl = false;
     bool gtOneRec = false;
     int gtOneColl = 0;
+    auto cRec = CInvalid;
+    auto occRec = CInvalid;
+    float cGen = -1;
+    if (eventCuts.useGenMult) {
+      cGen = mcCollision.multMCFT0C();
+    }
     for (auto const& collision : collisions) {
       if constexpr (has_reco_cent<C>) {
         registryMC.fill(HIST("Events/Centrality/McEvtStatus"), static_cast<float>(McEvtStatus::kMcRecAll), getRecoCent(collision), getOccupancy(collision, eventCuts.occupancyEstimator));
@@ -2123,8 +2119,8 @@ struct DndetaMFTPbPb {
           continue;
         }
         gtOneRec = true;
-        float cRec = getRecoCent(collision);
-        float occRec = getOccupancy(collision, eventCuts.occupancyEstimator);
+        cRec = getRecoCent(collision);
+        occRec = getOccupancy(collision, eventCuts.occupancyEstimator);
         centRecPerCol.emplace_back(cRec);
         occRecPerCol.emplace_back(occRec);
 
@@ -2261,10 +2257,13 @@ struct DndetaMFTPbPb {
         }
       }
     }
+    if (cGen < 0 && cRec >= 0) {
+      cGen = cRec;
+    }
     if constexpr (has_reco_cent<C>) {
-      registryMC.fill(HIST("Events/Centrality/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), cGen, occGen);
+      registryMC.fill(HIST("Events/Centrality/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), cGen, occRec);
     } else {
-      registryMC.fill(HIST("Events/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), occGen);
+      registryMC.fill(HIST("Events/McEvtStatus"), static_cast<float>(McEvtStatus::kMcGenAll), occRec);
     }
 
     if (gConf.fillTrackQaHist) {
@@ -2272,39 +2271,39 @@ struct DndetaMFTPbPb {
       auto nchrg = countPart(perCollMCsample);
       if (gtOneColl > 1) {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NgenZvtxSplit"), nchrg, mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NgenZvtxSplit"), nchrg, mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NgenZvtxSplit"), nchrg, mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NgenZvtxSplit"), nchrg, mcCollision.posZ(), occRec);
         }
       } else {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NgenZvtxNoSplit"), nchrg, mcCollision.posZ(), occRec);
         }
       }
       auto nCharged = countPart(particles);
       if constexpr (has_reco_cent<C>) {
-        registryMC.fill(HIST("Events/Centrality/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), cGen, occGen);
+        registryMC.fill(HIST("Events/Centrality/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), cGen, occRec);
       } else {
-        registryMC.fill(HIST("Events/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), occGen);
+        registryMC.fill(HIST("Events/NtrkZvtxGen_t"), nCharged, mcCollision.posZ(), occRec);
       }
       if (gtOneRec) {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NtrkZvtxGenRecEvt"), nCharged, mcCollision.posZ(), occRec);
         }
       }
       if (collisions.size() == 0) {
         if constexpr (has_reco_cent<C>) {
-          registryMC.fill(HIST("Events/Centrality/NotFoundEventZvtx"), mcCollision.posZ(), cGen, occGen);
+          registryMC.fill(HIST("Events/Centrality/NotFoundEventZvtx"), mcCollision.posZ(), cGen, occRec);
         } else {
-          registryMC.fill(HIST("Events/NotFoundEventZvtx"), mcCollision.posZ(), occGen);
+          registryMC.fill(HIST("Events/NotFoundEventZvtx"), mcCollision.posZ(), occRec);
         }
       }
     }
-    fillHistMC<has_reco_cent<C>>(particles, mcCollision.posZ(), cGen, occGen, gtZeroColl, gtOneRec);
+    fillHistMC<has_reco_cent<C>>(particles, mcCollision.posZ(), cGen, occRec, gtZeroColl, gtOneRec);
   }
 
   void processMcBestInclusive(CollsMCExtraMult::iterator const& mccollision,
@@ -3165,6 +3164,8 @@ struct DndetaMFTPbPb {
 
   void processMcSgnEvtLossCentFT0C(CollsMCExtraMult::iterator const& mcCollision,
                                    soa::SmallGroups<CollsGenCentFT0C> const& collisions,
+                                   CollBCs const& /*bcs*/,
+                                   aod::FT0s const& /*ft0s*/,
                                    aod::McParticles const& particles)
   {
     LOGP(debug, "MC col {} has {} reco cols", mcCollision.globalIndex(), collisions.size());
@@ -3172,13 +3173,13 @@ struct DndetaMFTPbPb {
     auto perCollMCsample = mcSample->sliceByCached(aod::mcparticle::mcCollisionId, mcCollision.globalIndex(), cache);
     auto multMCNParticlesEtaMFT = countPart(perCollMCsample);
     if (gConf.useMultMCatMidRapidity) {
-      multMC = mcCollision.multMCNParticlesEta08();
+      multMC = mcCollision.multMCNParticlesEta05();
     } else if (gConf.useMultMCatMFTacc) {
       multMC = multMCNParticlesEtaMFT;
     } else {
       multMC = getMultMC(mcCollision);
     }
-    registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenAll));
+    registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenAll)); // Evt loss den (all gen. evts)
     registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtAll));
     if (eventCuts.useZVtxCutMC && (std::abs(mcCollision.posZ()) >= eventCuts.maxZvtx)) {
       return;
@@ -3196,39 +3197,9 @@ struct DndetaMFTPbPb {
       return;
     }
     registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtInelGt0wMft));
-    registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenSel)); // Evt loss den
+    // All generated events including no reconstruced vertex
+    registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenSel)); // Evt loss den (selected gen. evts)
 
-    bool gtZeroColl = false;
-    float cRec = CInvalid;
-    for (auto const& collision : collisions) {
-      if (gConf.useEvtSel && !isGoodEvent<true>(collision)) {
-        continue;
-      }
-      if (gConf.rmSplitVertex && collision.globalIndex() != mcCollision.bestCollisionIndex()) {
-        continue;
-      }
-      registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenSplit));
-      registryMC.fill(HIST("Events/hMultGenVsCentSplit"), getRecoCent(collision), multMC);
-      cRec = getRecoCent(collision);
-      gtZeroColl = true;
-    }
-
-    registryMC.fill(HIST("Events/Centrality/hEvtSigLossStatus"), 1., cRec); // Evt split den
-    registryMC.fill(HIST("Events/hMultGenVsCent"), multMC, getMultMC(mcCollision), cRec);
-    registryMC.fill(HIST("Events/hMultGenVsCentMFTacc"), multMCNParticlesEtaMFT, cRec);
-
-    if (gtZeroColl) {
-      if (gConf.useInelgt0wMFT && !isInelGt0wMft(particles)) {
-        return;
-      }
-      registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenRecEvt)); // Evt loss num
-      registryMC.fill(HIST("Events/Centrality/hEvtSigLossStatus"), 2., cRec);                       // Evt split num
-      registryMC.fill(HIST("Events/hMultGenVsCentRecEvt"), multMC, getMultMC(mcCollision), cRec);
-      registryMC.fill(HIST("Events/hMultGenVsCentRecEvtMFTacc"), multMCNParticlesEtaMFT, cRec);
-    }
-    if (collisions.size() == 0) {
-      registryMC.fill(HIST("Events/Centrality/hEvtSigLossStatus"), 3., cRec);
-    }
     for (auto const& particle : particles) {
       if (!isChrgParticle(particle.pdgCode())) {
         continue;
@@ -3236,16 +3207,143 @@ struct DndetaMFTPbPb {
       if (gConf.useParticleSel && !isParticleSelected(particle)) {
         continue;
       }
-      registryMC.fill(HIST("Tracks/hNchGenVsEta"), multMC, particle.eta()); // Sgn loss den
-      if (gtZeroColl) {
-        registryMC.fill(HIST("Tracks/hNchGenVsEtaRecEvt"), multMC, particle.eta()); // Sgn loss num
+      registryMC.fill(HIST("Tracks/hNchGenVsEta"), multMC, particle.eta()); // Sgn loss den (all/sel gen. evts)
+    }
+
+    const auto& nRecColls = collisions.size();
+    registryMC.fill(HIST("Events/hNRecColls"), nRecColls);
+    if (nRecColls == 0) {
+      registryMC.fill(HIST("Events/hEvtSigLossStatus"), 4.);
+    }
+    // Generated events with at least one associated reconstruced collision (Nrec>0)
+    if (nRecColls > CintZero) {
+      // Evt. Sel. (ALL)
+      bool gtZeroRecEvtSel = false;
+      float cRec = CInvalid;
+      for (auto const& collision : collisions) {
+        if (gConf.useEvtSel && !isGoodEvent<true>(collision)) {
+          continue;
+        }
+        gtZeroRecEvtSel = true;
+        cRec = getRecoCent(collision);
+        registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenSplit));
+        registryMC.fill(HIST("Events/hEvtSplitNRecEvtSelVsCentVsMult"), getRecoCent(collision), multMC);
+        registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtHasRecSel));
+      }
+      registryMC.fill(HIST("Events/hEvtSigLossStatus"), 1.);
+      registryMC.fill(HIST("Events/hMultGenVsCent"), multMC, getMultMC(mcCollision), cRec);
+      registryMC.fill(HIST("Events/hMultGenVsCentMFTacc"), multMCNParticlesEtaMFT, cRec);
+      if (gtZeroRecEvtSel) {                                                                          // gen evts. w/ Nrec>0 + Evt. Sel. ALL
+        registryMC.fill(HIST("Events/hEvtSplitNGenEvtGt0RecEvtSelVsCentVsMult"), cRec, multMC);       // Evt split den
+        registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenRecEvt)); // Evt loss num
+        registryMC.fill(HIST("Events/hEvtSigLossStatus"), 2.);
+        registryMC.fill(HIST("Events/hMultGenVsCentRecEvt"), multMC, getMultMC(mcCollision), cRec);
+        registryMC.fill(HIST("Events/hMultGenVsCentRecEvtMFTacc"), multMCNParticlesEtaMFT, cRec);
+      }
+      for (auto const& particle : particles) {
+        if (!isChrgParticle(particle.pdgCode())) {
+          continue;
+        }
+        if (gConf.useParticleSel && !isParticleSelected(particle)) {
+          continue;
+        }
+        if (gtZeroRecEvtSel) {
+          registryMC.fill(HIST("Tracks/hNchGenVsEtaRecEvt"), multMC, particle.eta()); // Sgn loss num
+        }
+      }
+      // Get bestCollIndex; no Evt. Sel.
+      auto maxNcontributors = -1;
+      auto bestCollIndex = -1;
+      float cRecBest = CInvalid;
+      for (const auto& collision : collisions) {
+        registryMC.fill(HIST("Events/hNRecCollsVsNPVContr"), nRecColls, collision.numContrib());
+        registryMC.fill(HIST("Events/hNRecCollsVsCent"), getRecoCent(collision), nRecColls);
+        if (maxNcontributors < collision.numContrib()) {
+          maxNcontributors = collision.numContrib();
+          bestCollIndex = collision.globalIndex();
+          cRecBest = getRecoCent(collision);
+        }
+        registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtGt0RecColls));
+        if (collision.has_foundFT0()) {
+          registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtHasFT0));
+        }
+        if (collision.has_foundFT0() && collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
+          registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtHasTVX));
+        }
+      }
+      // Evt. Sel. (TVX + FT0)
+      bool isBCFT0TVX = false;
+      bool isBestCollHasBCFT0TVX = false;
+      for (auto const& collision : collisions) {
+        bool isBestCollIdx = false;
+        if (bestCollIndex == collision.globalIndex()) {
+          isBestCollIdx = true;
+        }
+        if (collision.has_foundBC() && collision.has_foundFT0() && collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
+          isBCFT0TVX = true;
+          registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenEvtBCFT0TVX)); // Evt loss num (FT0 + TVX)
+          registryMC.fill(HIST("Events/hEvtSplitNRecHasBCFT0TVXVsCentVsMult"), cRecBest, multMC);
+          if (isBestCollIdx) {
+            isBestCollHasBCFT0TVX = true;
+            registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenEvtBestCollHasTVX)); // Evt loss num (FT0 + TVX + Best Coll Idx)
+            registryMC.fill(HIST("Events/hEvtSplitNRecHasBestCollBCFT0TVXVsCentVsMult"), cRecBest, multMC);
+            registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtBestCollHasTVX));
+          }
+        }
+      }
+      for (auto const& particle : particles) {
+        if (!isChrgParticle(particle.pdgCode())) {
+          continue;
+        }
+        if (gConf.useParticleSel && !isParticleSelected(particle)) {
+          continue;
+        }
+        registryMC.fill(HIST("Tracks/hNchGenVsEtaWRecEvt"), multMC, particle.eta()); // Sgn loss den (gen evts. w/ Nrec>0)
+        if (isBCFT0TVX) {
+          registryMC.fill(HIST("Tracks/hNchGenVsEtaHasBCFT0TVX"), multMC, particle.eta()); // Sgn loss den (gen evts. w/ Nrec>0 + FT0 + TVX)
+          if (isBestCollHasBCFT0TVX) {
+            registryMC.fill(HIST("Tracks/hNchGenVsEtaHasBestCollBCFT0TVX"), multMC, particle.eta()); // Sgn loss den (gen evts. w/ Nrec>0 + FT0 + TVX + Best Coll Idx)
+          }
+        }
+      }
+      // Evt. Sel. (ALL + w/o split vertices)
+      bool gtZeroCollBestIdx = false;
+      float cRecGt0RecBestCollIdx = CInvalid;
+      for (auto const& collision : collisions) {
+        if (gConf.useEvtSel && !isGoodEvent<false>(collision)) {
+          continue;
+        }
+        if (bestCollIndex != collision.globalIndex()) {
+          continue;
+        }
+        gtZeroCollBestIdx = true;
+        cRecGt0RecBestCollIdx = getRecoCent(collision);
+        registryMC.fill(HIST("Events/hMcEvtLossStatus"), static_cast<int>(McEvtLossStatus::kMcEvtHasRecSelBest));
+      }
+      if (gtZeroCollBestIdx) {                                                                                       // gen evts. w/ Nrec>0 + Evt. Sel. ALL + Best Coll Idx (w/o split vertices)
+        registryMC.fill(HIST("Events/hEvtSplitNGenEvtGt0RecEvtSelBestVsCentVsMult"), cRecGt0RecBestCollIdx, multMC); // Evt split num
+        registryMC.fill(HIST("Events/hNchGen"), multMC, static_cast<float>(EvtLossType::kGenRecEvtBestIdx));         // Evt loss num
+        registryMC.fill(HIST("Events/hEvtSigLossStatus"), 3.);
+        registryMC.fill(HIST("Events/hMultGenVsCentRecEvtBest"), multMC, getMultMC(mcCollision), cRecGt0RecBestCollIdx);
+        registryMC.fill(HIST("Events/hMultGenVsCentRecEvtBestMFTacc"), multMCNParticlesEtaMFT, cRecGt0RecBestCollIdx);
+      }
+      for (auto const& particle : particles) {
+        if (!isChrgParticle(particle.pdgCode())) {
+          continue;
+        }
+        if (gConf.useParticleSel && !isParticleSelected(particle)) {
+          continue;
+        }
+        if (gtZeroCollBestIdx) {
+          registryMC.fill(HIST("Tracks/hNchGenVsEtaRecEvtBest"), multMC, particle.eta()); // Sgn loss num
+        }
       }
     }
   }
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcSgnEvtLossCentFT0C, "Process Signal/event loss based on MC (in FT0C centrality bins)", false);
 
-  void processMcReassocDCA(CollsGenCentFT0CExtra const& collisions,
+  void processMcReassocDCA(CollsGenCentFT0C const& collisions,
                            CollsMCExtra const& mcCollisions,
                            aod::McParticles const& particles,
                            MftBestTracksLabeled const& besttracks,
@@ -3256,7 +3354,7 @@ struct DndetaMFTPbPb {
     int nNoMC{0};
     for (const auto& collision : collisions) {
       auto crec = getRecoCent(collision);
-      registryMC.fill(HIST("Events/Centrality/EvtGenRecReassoc"), 2., crec);
+      registryMC.fill(HIST("Events/Centrality/EvtGenRecReassoc"), 1., crec);
       if (gConf.useEvtSel && !isGoodEvent<true>(collision)) {
         continue;
       }
@@ -3270,7 +3368,7 @@ struct DndetaMFTPbPb {
         nNoMC++;
         continue;
       }
-      registryMC.fill(HIST("Events/Centrality/EvtGenRecReassoc"), 3., crec);
+      registryMC.fill(HIST("Events/Centrality/EvtGenRecReassoc"), 2., crec);
       if (gConf.rmSplitVertex && (!setRecCollSel.contains(collision.globalIndex()))) {
         continue;
       }
@@ -3278,7 +3376,7 @@ struct DndetaMFTPbPb {
       if (eventCuts.useZVtxCutMC && (std::abs(mcColl.posZ()) >= eventCuts.maxZvtx)) {
         continue;
       }
-      registryMC.fill(HIST("Events/Centrality/EvtGenRecReassoc"), 4., crec);
+      registryMC.fill(HIST("Events/Centrality/EvtGenRecReassoc"), 3., crec);
 
       auto perCollisionASample = besttracks.sliceBy(perColBestTrks, collision.globalIndex());
       for (auto const& atrack : perCollisionASample) {
@@ -3287,7 +3385,6 @@ struct DndetaMFTPbPb {
         }
         const float bestDcaZ = getDCAz(atrack);
         auto itrack = atrack.template mfttrack_as<MftTracksLabeled>();
-
         if (!isTrackSelected<true>(itrack)) {
           continue;
         }
