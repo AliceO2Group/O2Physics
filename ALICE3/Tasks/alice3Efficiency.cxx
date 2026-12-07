@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <map>
 #include <utility>
+#include <string>
 #include <vector>
 
 using namespace o2;
