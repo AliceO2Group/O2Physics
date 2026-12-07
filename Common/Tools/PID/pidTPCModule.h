@@ -637,28 +637,34 @@ class pidTPCModule
       return;
     }
     if (!trk.hasTPC() || tpcSignal < 0.f) {
-      if (flagFull)
+      if (flagFull) {
         tableFull(-999.f, -999.f);
-      if (flagTiny)
+      }
+      if (flagTiny) {
         tableTiny(aod::pidtpc_tiny::binning::underflowBin);
+      }
       return;
     }
     if (pidTPCopts.skipTPCOnly) {
       if (!trk.hasITS() && !trk.hasTRD() && !trk.hasTOF()) {
-        if (flagFull)
+        if (flagFull) {
           tableFull(-999.f, -999.f);
-        if (flagTiny)
+        }
+        if (flagTiny) {
           tableTiny(aod::pidtpc_tiny::binning::underflowBin);
+        }
         return;
       }
     }
     auto expSignal = response->GetExpectedSignal(trk, pid);
     auto expSigma = trk.has_collision() ? response->GetExpectedSigmaAtMultiplicity(multTPC, trk, pid) : 0.07 * expSignal; // use default sigma value of 7% if no collision information to estimate resolution
     if (expSignal < 0. || expSigma < 0.) {                                                                                // skip if expected signal invalid
-      if (flagFull)
+      if (flagFull) {
         tableFull(-999.f, -999.f);
-      if (flagTiny)
+      }
+      if (flagTiny) {
         tableTiny(aod::pidtpc_tiny::binning::underflowBin);
+      }
       return;
     }
 
@@ -689,10 +695,12 @@ class pidTPCModule
     } else {
       nSigma = response->GetNumberOfSigmaMCTunedAtMultiplicity(multTPC, trk, pid, tpcSignal);
     }
-    if (flagFull)
+    if (flagFull) {
       tableFull(expSigma, nSigma);
-    if (flagTiny)
+    }
+    if (flagTiny) {
       aod::pidtpc_tiny::binning::packInTable(nSigma, tableTiny);
+    }
   };
 
   //__________________________________________________
