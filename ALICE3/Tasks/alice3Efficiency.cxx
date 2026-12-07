@@ -37,8 +37,6 @@
 
 using namespace o2;
 using namespace o2::framework;
-std::map<int, TEfficiency*> effVsPt;
-std::map<int, TEfficiency*> effVsEta;
 
 struct alice3Efficiency {
   Configurable<std::vector<int>> pdgCodes{"pdgCodes", {211}, "List of PDG codes to consider for efficiency calculation"};
@@ -55,13 +53,15 @@ struct alice3Efficiency {
     Configurable<std::array<float, 3>> eta{"eta", {100, -5, 5}, "eta binning"};
   } cfgBinning;
 
+  std::map<int, TEfficiency*> effVsPt;
+  std::map<int, TEfficiency*> effVsEta;
   void init(o2::framework::InitContext&)
   {
     outList.setObject(new THashList);
-    auto createEff = [&](const char* baseName, const char* axisTitle, int pdg, int nBins, double min, double max) {
+    auto createEff = [&](const char* baseName, const char* axisTitle, int pdg, float nBins, float min, float max) {
       auto eff = new TEfficiency(Form("%s_pdg%d", baseName, pdg),
                                  Form("Efficiency for PDG %d; %s; Efficiency", pdg, axisTitle),
-                                 nBins, min, max);
+                                 static_cast<int>(nBins), min, max);
       outList->Add(eff);
       return eff;
     };
@@ -78,13 +78,22 @@ struct alice3Efficiency {
 
     // Lambda function to select particles after all cuts
     auto isParticleSelected = [&](const o2::aod::McParticle& p) {
-      if (p.isPhysicalPrimary() != cfgSelections.requirePhysicalPrimary.value) {
-        return false;
+      if (cfgSelections.requirePhysicalPrimary.value) {
+        if (!p.isPhysicalPrimary()) {
+          return false;
+        }
+      } else {
+        if (p.isPhysicalPrimary()) {
+          return false;
+        }
       }
       if (p.eta() < cfgSelections.etaRange.value.first) {
         return false;
       }
       if (p.eta() > cfgSelections.etaRange.value.second) {
+        return false;
+      }
+      if (std::find(pdgCodes.value.begin(), pdgCodes.value.end(), p.pdgCode()) == pdgCodes.value.end()) {
         return false;
       }
       return true;
