@@ -42,6 +42,7 @@
 #include <TProfile2D.h>
 #include <TProfile3D.h>
 #include <TString.h>
+
 #include <Rtypes.h>
 
 #include <array>
@@ -1043,7 +1044,7 @@ struct ZdcQVectors {
         double sumZNA = e[0] + e[1] + e[2] + e[3];
         double sumZNC = e[4] + e[5] + e[6] + e[7];
 
-        registry.fill(HIST("QA/ZNA_pmC_vs_Centrality"),  cent, zdcCol.energyCommonZNA());
+        registry.fill(HIST("QA/ZNA_pmC_vs_Centrality"), cent, zdcCol.energyCommonZNA());
         registry.fill(HIST("QA/ZNA_pmSUM_vs_Centrality"), cent, sumZNA);
 
         registry.fill(HIST("QA/ZNC_pmC_vs_Centrality"), cent, zdcCol.energyCommonZNC());
@@ -1075,8 +1076,8 @@ struct ZdcQVectors {
     std::array<double, 4> q = {0, 0, 0, 0};
 
     int sides = 2;
-    std::array<double,2> cZN = {1.0, 1.0}; // cZNA, cZNC
-    if(cfgSetCZN){ 
+    std::array<double, 2> cZN = {1.0, 1.0}; // cZNA, cZNC
+    if (cfgSetCZN) {
       float nSpecC = zdcCol.energyCommonZNC() / kBeamEne;
       float nSpecA = zdcCol.energyCommonZNA() / kBeamEne;
       cZN[0] = 1.89358 - 0.71262 / (nSpecC + 0.71789);
@@ -1085,7 +1086,7 @@ struct ZdcQVectors {
     for (int i = 0; i < sides; ++i) {
       if (sumZN[i] > 0) {
         q[i * 2] = cZN[i] * xEnZN[i] / sumZN[i];     // for QXA[0] and QXC[2]
-        q[i * 2 + 1] =cZN[i] *  yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
+        q[i * 2 + 1] = cZN[i] * yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
       } else {
         q[i * 2] = 999.;
         q[i * 2 + 1] = 999.;
