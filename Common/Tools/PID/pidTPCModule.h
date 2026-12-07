@@ -388,35 +388,34 @@ class pidTPCModule
     /// Neural network init for TPC PID
     if (!pidTPCopts.useNetworkCorrection) {
       return;
-    } else {
-      /// CCDB and auto-fetching
-      if (!pidTPCopts.autofetchNetworks) {
-        if (pidTPCopts.ccdbTimestamp > 0) {
-          /// Fetching network for specific timestamp
-          LOG(info) << "Fetching network for timestamp: " << pidTPCopts.ccdbTimestamp.value;
-          bool retrieveSuccess = ccdb->getCCDBAccessor().retrieveBlob(pidTPCopts.networkPathCCDB.value, ".", metadata, pidTPCopts.ccdbTimestamp.value, false, pidTPCopts.networkPathLocally.value, "", "", &headers);
-          networkVersion = headers["NN-Version"];
-          if (retrieveSuccess) {
-            network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value, strtoul(headers["Valid-From"].c_str(), nullptr, 0), strtoul(headers["Valid-Until"].c_str(), nullptr, 0));
-            std::vector<float> dummyInput(network.getNumInputNodes(), 1.);
-            network.evalModel(dummyInput); /// Init the model evaluations
-            LOGP(info, "Retrieved NN corrections for production tag {}, pass number {}, and NN-Version {}", headers["LPMProductionTag"], headers["RecoPassName"], headers["NN-Version"]);
-          } else {
-            LOG(fatal) << "No valid NN object found matching retrieved Bethe-Bloch parametrisation for pass " << metadata["RecoPassName"] << ". Please ensure that the requested pass has dedicated NN corrections available";
-          }
-        } else {
-          /// Taking the network from local file
-          if (pidTPCopts.networkPathLocally.value.empty()) {
-            LOG(fatal) << "Local path must be set (flag networkPathLocally)! Aborting...";
-          }
-          LOG(info) << "Using local file [" << pidTPCopts.networkPathLocally.value << "] for the TPC PID response correction.";
-          network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value);
+    }
+    /// CCDB and auto-fetching
+    if (!pidTPCopts.autofetchNetworks) {
+      if (pidTPCopts.ccdbTimestamp > 0) {
+        /// Fetching network for specific timestamp
+        LOG(info) << "Fetching network for timestamp: " << pidTPCopts.ccdbTimestamp.value;
+        bool retrieveSuccess = ccdb->getCCDBAccessor().retrieveBlob(pidTPCopts.networkPathCCDB.value, ".", metadata, pidTPCopts.ccdbTimestamp.value, false, pidTPCopts.networkPathLocally.value, "", "", &headers);
+        networkVersion = headers["NN-Version"];
+        if (retrieveSuccess) {
+          network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value, strtoul(headers["Valid-From"].c_str(), nullptr, 0), strtoul(headers["Valid-Until"].c_str(), nullptr, 0));
           std::vector<float> dummyInput(network.getNumInputNodes(), 1.);
-          network.evalModel(dummyInput); // This is an initialisation and might reduce the overhead of the model
+          network.evalModel(dummyInput); /// Init the model evaluations
+          LOGP(info, "Retrieved NN corrections for production tag {}, pass number {}, and NN-Version {}", headers["LPMProductionTag"], headers["RecoPassName"], headers["NN-Version"]);
+        } else {
+          LOG(fatal) << "No valid NN object found matching retrieved Bethe-Bloch parametrisation for pass " << metadata["RecoPassName"] << ". Please ensure that the requested pass has dedicated NN corrections available";
         }
       } else {
-        return;
+        /// Taking the network from local file
+        if (pidTPCopts.networkPathLocally.value.empty()) {
+          LOG(fatal) << "Local path must be set (flag networkPathLocally)! Aborting...";
+        }
+        LOG(info) << "Using local file [" << pidTPCopts.networkPathLocally.value << "] for the TPC PID response correction.";
+        network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value);
+        std::vector<float> dummyInput(network.getNumInputNodes(), 1.);
+        network.evalModel(dummyInput); // This is an initialisation and might reduce the overhead of the model
       }
+    } else {
+      return;
     }
 
     if (pidTPCopts.useCorrecteddEdx.value && networkVersion != "5") {
