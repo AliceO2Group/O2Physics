@@ -10,7 +10,7 @@
 // or submit itself to any jurisdiction.
 
 /// \file correlatorDMesonPairs.cxx
-/// \brief D0(bar) correlator task - data-like, MC-reco and MC-kine analyses.
+/// \brief D0(bar) correlator task - data-like, MC-reco and MC-kine analyses, plus mixed-event (data).
 ///
 /// \author Andrea Tavira García <tavira-garcia@ijclab.in2p3.fr>, IJCLab Orsay
 
@@ -18,6 +18,7 @@
 #include "PWGHF/Core/HfHelper.h"
 #include "PWGHF/Core/HfMlResponseD0ToKPi.h"
 #include "PWGHF/Core/SelectorCuts.h"
+#include "PWGHF/DataModel/AliasTables.h"
 #include "PWGHF/DataModel/CandidateReconstructionTables.h"
 #include "PWGHF/DataModel/CandidateSelectionTables.h"
 #include "PWGHF/HFC/DataModel/CorrelationTables.h"
@@ -27,6 +28,7 @@
 #include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/MathConstants.h>
@@ -51,11 +53,11 @@
 
 #include <array>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -140,9 +142,8 @@ struct HfCorrelatorDMesonPairs {
   Produces<aod::D0PairMcGen> entryD0PairMcGen;
   Produces<aod::D0PairMcGenInfo> entryD0PairMcGenInfo;
 
-  // Tables for event mixing
-  Produces<aod::DMesonInfoCand1> entryDMesonInfoCand1;
-  Produces<aod::DMesonInfoCand2> entryDMesonInfoCand2;
+  // Table for offline event mixing (one row per selected candidate)
+  Produces<aod::DMesonInfoCand> entryDMesonInfoCand;
 
   Configurable<int> selectionFlagD0{"selectionFlagD0", 1, "Selection Flag for D0"};
   Configurable<int> selectionFlagD0bar{"selectionFlagD0bar", 1, "Selection Flag for D0bar"};
@@ -153,7 +154,8 @@ struct HfCorrelatorDMesonPairs {
   Configurable<float> massCut{"massCut", 0.05, "Maximum deviation from PDG peak allowed for signal region"};
   Configurable<bool> removeAmbiguous{"removeAmbiguous", false, "Flag to remove ambiguous candidates"};
   Configurable<float> ptMaxRemoveAmbiguous{"ptMaxRemoveAmbiguous", 5.0, "Max. pT to remove the ambiguous candidates"};
-  Configurable<bool> applyMixedEvent{"applyMixedEvent", false, "Flag to make the event mixing"};
+
+  Configurable<bool> applyMixedEvent{"applyMixedEvent", false, "Flag to fill the tables for offline event mixing"};
 
   // ML inference
   Configurable<bool> applyMl{"applyMl", false, "Flag to apply ML selections"};
@@ -194,12 +196,13 @@ struct HfCorrelatorDMesonPairs {
 
   // ThnSparse for ML outputScores and Vars
   ConfigurableAxis thnConfigAxisBkgScore{"thnConfigAxisBkgScore", {100, 0, 1}, "Bkg score bins"};
-  ConfigurableAxis thnConfigAxisSignalScore{"thnConfigAxisSignalScore", {100, 0, 1}, "Signal score bins"};
+  ConfigurableAxis thnConfigAxisPromptScore{"thnConfigAxisPromptScore", {100, 0, 1}, "Prompt score bins"};
+  ConfigurableAxis thnConfigAxisNonPromptScore{"thnConfigAxisNonPromptScore", {100, 0, 1}, "Non-prompt score bins"};
   ConfigurableAxis thnConfigAxisMass{"thnConfigAxisMass", {120, 1.5848, 2.1848}, "Cand. inv-mass bins"};
   ConfigurableAxis thnConfigAxisPt{"thnConfigAxisPt", {500, 0, 50}, "Cand. pT bins"};
   ConfigurableAxis thnConfigAxisY{"thnConfigAxisY", {20, -1, 1}, "Cand. rapidity bins"};
   ConfigurableAxis thnConfigAxisOrigin{"thnConfigAxisOrigin", {3, -0.5, 2.5}, "Cand. origin type"};
-  ConfigurableAxis thnConfigAxisCandType{"thnConfigAxisCandType", {6, -0.5, 5.5}, "D0 type"};
+  ConfigurableAxis thnConfigAxisCandType{"thnConfigAxisCandType", {16, -0.5, 15.5}, "D0 type"};
   ConfigurableAxis thnConfigAxisNumPvContr{"thnConfigAxisNumPvContr", {200, -0.5, 199.5}, "Number of PV contributors"};
 
   HistogramConfigSpec hTH1Pt{HistType::kTH1F, {{180, 0., 36.}}};
@@ -211,7 +214,7 @@ struct HfCorrelatorDMesonPairs {
 
   ConfigurableAxis binsMultiplicity{"binsMultiplicity", {VARIABLE_WIDTH, 0.0f, 2000.0f, 6000.0f, 100000.0f}, "Mixing bins - multiplicity"};
   ConfigurableAxis binsZVtx{"binsZVtx", {VARIABLE_WIDTH, -10.0f, -2.5f, 2.5f, 10.0f}, "Mixing bins - z-vertex"};
-  ConfigurableAxis binsPoolBin{"binsPoolBin", {9, 0., 9.}, "PoolBin"};
+  ConfigurableAxis binsPoolBin{"binsPoolBin", {36, 0., 36.}, "PoolBin (must equal nBinsZVtx x nBinsMultiplicity)"};
   std::unique_ptr<BinningType> corrBinning;
 
   HistogramRegistry registry{
@@ -371,9 +374,11 @@ struct HfCorrelatorDMesonPairs {
     std::vector<AxisSpec> axes = {thnAxisMass, thnAxisPt, thnAxisY, thnAxisNumPvContr, thnAxisOrigin, thnAxisCandType};
     if (applyMl) {
       const AxisSpec thnAxisBkgScore{thnConfigAxisBkgScore, "BDT score bkg"};
-      const AxisSpec thnAxisSignalScore{thnConfigAxisSignalScore, "BDT score signal"};
+      const AxisSpec thnAxisPromptScore{thnConfigAxisPromptScore, "BDT score prompt"};
+      const AxisSpec thnAxisNonPromptScore{thnConfigAxisNonPromptScore, "BDT score non-prompt"};
 
-      axes.insert(axes.begin(), thnAxisSignalScore);
+      axes.insert(axes.begin(), thnAxisPromptScore);
+      axes.insert(axes.begin(), thnAxisNonPromptScore);
       axes.insert(axes.begin(), thnAxisBkgScore);
 
       registry.add("hnDMesonMl", "THn for D Meson candidates", HistType::kTHnSparseD, axes);
@@ -391,16 +396,15 @@ struct HfCorrelatorDMesonPairs {
       registry.add("hMultFT0M", "multiplicity;multiplicity;entries", {HistType::kTH1F, {{10000, 0., 10000.}}});
       registry.add("hZvtx", "z vertex;z vertex;entries", {HistType::kTH1F, {{200, -20., 20.}}});
       registry.add("hD0Bin", "D0 selected in pool Bin;pool Bin;entries", {HistType::kTH1F, {{axisPoolBin}}});
-      registry.add("hD0Cand2Bin", "D0 selected in pool Bin;pool Bin;entries", {HistType::kTH1F, {{axisPoolBin}}});
     }
   }
 
   /// ------- FUNCTION DEFINITIONS -------
 
-  /// Kinematic, signal-region and ambiguity selections of a candidate
+  /// Kinematic and signal-region selections of a candidate
   /// \return true if the candidate passes the selections
   template <typename T>
-  bool passKinematicSelections(const T& candidate, const bool isDCand, const bool isDbarCand)
+  bool passKinematicSelections(const T& candidate)
   {
     if (std::abs(HfHelper::yD0(candidate)) > yCandMax) {
       return false;
@@ -413,28 +417,30 @@ struct HfCorrelatorDMesonPairs {
     if (selectSignalRegionOnly && !(isSignalD0Cand || isSignalD0barCand)) {
       return false;
     }
-    // Remove ambiguous D0 candidates if flag is true
-    if (removeAmbiguous && (isDCand && isDbarCand) && candidate.pt() < ptMaxRemoveAmbiguous) {
-      return false;
-    }
     return true;
   }
 
   /// ML selections of a candidate
   /// \return true if the candidate is selected by the ML model (as D0 and/or D0bar)
   template <typename T>
-  bool passMlSelections(const T& candidate, const bool isDCand, const bool isDbarCand, std::vector<float>& outputMlD0Cand, std::vector<float>& outputMlD0barCand)
+  bool passMlSelections(const T& candidate, uint8_t& candidateType, std::vector<float>& outputMlD0Cand, std::vector<float>& outputMlD0barCand)
   {
     bool isSelectedMlD0Cand = false;
     bool isSelectedMlD0barCand = false;
 
-    if (isDCand) {
+    if (isD(candidateType)) {
       std::vector<float> inputFeaturesD0 = hfMlResponse.getInputFeatures<false>(candidate, o2::constants::physics::kD0);
       isSelectedMlD0Cand = hfMlResponse.isSelectedMl(inputFeaturesD0, candidate.pt(), outputMlD0Cand);
+      if (!isSelectedMlD0Cand) {
+        CLRBIT(candidateType, SelectedD); // hypothesis failed the ML selection
+      }
     }
-    if (isDbarCand) {
+    if (isDbar(candidateType)) {
       std::vector<float> inputFeaturesD0bar = hfMlResponse.getInputFeatures<false>(candidate, o2::constants::physics::kD0Bar);
       isSelectedMlD0barCand = hfMlResponse.isSelectedMl(inputFeaturesD0bar, candidate.pt(), outputMlD0barCand);
+      if (!isSelectedMlD0barCand) {
+        CLRBIT(candidateType, SelectedDbar); // hypothesis failed the ML selection
+      }
     }
 
     return isSelectedMlD0Cand || isSelectedMlD0barCand;
@@ -584,7 +590,7 @@ struct HfCorrelatorDMesonPairs {
       bool const isTrueDCand = isTrueD(candidateType);
       bool const isTrueDbarCand = isTrueDbar(candidateType);
 
-      if (!passKinematicSelections(candidate, isDCand, isDbarCand)) {
+      if (!passKinematicSelections(candidate)) {
         continue;
       }
 
@@ -727,18 +733,104 @@ struct HfCorrelatorDMesonPairs {
     }
   }
 
-  /// D0(bar)-D0(bar) correlation pair builder, shared by the data and MC-reco modes
+  /// Selection chain of a candidate used by the mixed-event loop:
+  /// candidate type assignment, kinematic selections and (optionally) ML selections.
+  /// \param candidate is the candidate
+  /// \param candidateType is filled with the candidate-type bitmap (after the ML selection if applyMl)
+  /// \param mlD0 / mlD0bar are filled with the ML scores (only if applyMl)
+  /// \return true if the candidate is selected
+  template <bool IsMcRec, typename T>
+  bool selectCandidate(const T& candidate, uint8_t& candidateType, std::vector<float>& mlD0, std::vector<float>& mlD0bar)
+  {
+    mlD0.clear();
+    mlD0bar.clear();
+    candidateType = assignCandidateTypeD0<IsMcRec>(candidate);
+    if (!isD(candidateType) && !isDbar(candidateType)) { // the ME loop runs on unpartitioned candidates
+      return false;
+    }
+    if (!passKinematicSelections(candidate)) {
+      return false;
+    }
+    return !applyMl || passMlSelections(candidate, candidateType, mlD0, mlD0bar);
+  }
+
+  /// Orders a candidate pair canonically (D0 first, higher pT first for equal flavours)
+  /// and fills the pair tables and the pair-level histograms. Shared by same-event and mixed-event.
+  template <bool IsMcRec, typename T>
+  void fillPair(const T& candidate1, const T& candidate2,
+                const uint8_t candidateType1, const uint8_t candidateType2,
+                const std::vector<float>& mlD0Cand1, const std::vector<float>& mlD0barCand1,
+                const std::vector<float>& mlD0Cand2, const std::vector<float>& mlD0barCand2)
+  {
+    bool const swapOrder = shouldSwapOrder(isD(candidateType1), isDbar(candidateType1),
+                                           isD(candidateType2), isDbar(candidateType2), candidate1, candidate2);
+    uint8_t const type1 = swapOrder ? candidateType2 : candidateType1;
+    uint8_t const type2 = swapOrder ? candidateType1 : candidateType2;
+    auto const& first = swapOrder ? candidate2 : candidate1;
+    auto const& second = swapOrder ? candidate1 : candidate2;
+    uint8_t const pairType = setPairType(type1, type2);
+
+    fillSelectionStatusHisto(type1, type2);
+    entryD0Pair(first.pt(), second.pt(), HfHelper::yD0(first), HfHelper::yD0(second), first.eta(), second.eta(),
+                first.phi(), second.phi(), HfHelper::invMassD0ToPiK(first), HfHelper::invMassD0barToKPi(first),
+                HfHelper::invMassD0ToPiK(second), HfHelper::invMassD0barToKPi(second), pairType, type1, type2);
+    if (applyMl) {
+      entryD0PairMl(swapOrder ? mlD0Cand2 : mlD0Cand1, swapOrder ? mlD0barCand2 : mlD0barCand1,
+                    swapOrder ? mlD0Cand1 : mlD0Cand2, swapOrder ? mlD0barCand1 : mlD0barCand2);
+    }
+    if constexpr (IsMcRec) {
+      int8_t const matched1 = first.flagMcMatchRec();
+      int8_t const matched2 = second.flagMcMatchRec();
+      fillMatchingHisto<false>(matched1, matched2);
+      entryD0PairMcInfo(first.originMcRec(), second.originMcRec(), matched1, matched2);
+    }
+  }
+
+  /// Fills the tables used for offline event mixing.
+  /// Every selected candidate of the collision is written exactly once (with both mass hypotheses and the
+  /// full candidate-type bitmap) in the single mixing table, independently of the same-event pair loop (so it does not depend on the candidate ordering
+  /// or on the shared-prong veto). Mixing then pairs a Cand1 entry of event A with a Cand2 entry of event B.
+  /// \param collision is the collision
+  /// \param candidates is the per-collision slice of the selected D0 candidates
+  /// \param timeStamp is the BC timestamp of the collision
+  template <bool IsMcRec, typename TCollision, typename TCandidates>
+  void fillMixingTables(TCollision const& collision, TCandidates const& candidates, const int64_t timeStamp)
+  {
+    int const poolBin = corrBinning->getBin(std::make_tuple(collision.posZ(), collision.multFT0M()));
+    if (poolBin < 0) { // outside the mixing binning
+      return;
+    }
+    int const gCollisionId = collision.globalIndex();
+
+    for (const auto& candidate : candidates) {
+      uint8_t candidateType{};
+      if (!selectCandidate<IsMcRec>(candidate, candidateType, outputMlD0Cand1, outputMlD0barCand1)) {
+        continue;
+      }
+      // One row per candidate: candidateType keeps both Selected bits for ambiguous candidates,
+      // and both mass hypotheses are stored (same convention as the pair table).
+      auto const y = HfHelper::yD0(candidate);
+      auto const massD = HfHelper::invMassD0ToPiK(candidate);
+      auto const massDbar = HfHelper::invMassD0barToKPi(candidate);
+      entryDMesonInfoCand(candidate.pt(), y, candidate.eta(), candidate.phi(), massD, massDbar, candidateType, poolBin, gCollisionId, timeStamp);
+      registry.fill(HIST("hD0Bin"), poolBin);
+    }
+    registry.fill(HIST("hZvtx"), collision.posZ());
+    registry.fill(HIST("hMultFT0M"), collision.multFT0M());
+  }
+
+  /// D0(bar)-D0(bar) same-event pair builder, shared by the data and MC-reco modes
   /// \param collision is the collision
   /// \param selectedD0CandidatesGrouped is the per-collision slice of the selected D0 candidates
-  /// \param tracks are the (already filtered) tracks of the collision
   /// \param timeStamp is the BC timestamp of the collision
   template <bool IsMcRec, typename TCollision, typename TCandidates>
   void processImpl(TCollision const& collision,
                    TCandidates const& selectedD0CandidatesGrouped,
                    const int64_t timeStamp)
   {
-    int const gCollisionId = collision.globalIndex();
-    int const poolBin = corrBinning->getBin(std::make_tuple(collision.posZ(), collision.multFT0M()));
+    if (applyMixedEvent) {
+      fillMixingTables<IsMcRec>(collision, selectedD0CandidatesGrouped, timeStamp);
+    }
 
     getCountersPerEvent<IsMcRec>(selectedD0CandidatesGrouped);
 
@@ -751,26 +843,31 @@ struct HfCorrelatorDMesonPairs {
       auto const prong0Cand1 = candidate1.prong0Id();
       auto const prong1Cand1 = candidate1.prong1Id();
 
-      [[maybe_unused]] int8_t matchedRec1 = 0;
       [[maybe_unused]] int8_t originRec1 = 0;
       if constexpr (IsMcRec) {
-        matchedRec1 = candidate1.flagMcMatchRec();
         originRec1 = candidate1.originMcRec();
       }
 
-      auto const candidateType1 = assignCandidateTypeD0<IsMcRec>(candidate1); // Candidate type attribution
-      bool const isDCand1 = isD(candidateType1);
-      bool const isDbarCand1 = isDbar(candidateType1);
+      auto candidateType1 = assignCandidateTypeD0<IsMcRec>(candidate1); // Candidate type attribution
       bool const isTrueDCand1 = isTrueD(candidateType1);
       bool const isTrueDbarCand1 = isTrueDbar(candidateType1);
 
       registry.fill(HIST("hPtCand"), candidate1.pt());
 
-      if (!passKinematicSelections(candidate1, isDCand1, isDbarCand1)) {
+      if (!passKinematicSelections(candidate1)) {
         continue;
       }
 
-      if (applyMl && !passMlSelections(candidate1, isDCand1, isDbarCand1, outputMlD0Cand1, outputMlD0barCand1)) {
+      // ML selection: clears the type bit of the hypotheses that fail it
+      if (applyMl && !passMlSelections(candidate1, candidateType1, outputMlD0Cand1, outputMlD0barCand1)) {
+        continue;
+      }
+
+      bool const isDCand1 = isD(candidateType1);
+      bool const isDbarCand1 = isDbar(candidateType1);
+
+      // Remove ambiguous D0 candidates (selected as both D0 and D0bar after the ML selection) if flag is true
+      if (removeAmbiguous && (isDCand1 && isDbarCand1) && candidate1.pt() < ptMaxRemoveAmbiguous) {
         continue;
       }
 
@@ -781,15 +878,12 @@ struct HfCorrelatorDMesonPairs {
       registry.fill(HIST("hY"), candidate1.y(MassD0));
       registry.fill(HIST("hPtCandAfterCut"), candidate1.pt());
       registry.fill(HIST("hPVContrib"), collision.numContrib());
-      if (applyMixedEvent) {
-        registry.fill(HIST("hD0Bin"), poolBin);
-      }
 
       if (isDCand1) {
         registry.fill(HIST("hMass"), HfHelper::invMassD0ToPiK(candidate1), candidate1.pt());
         // Fill THnSparse for D0 candidates
         if (applyMl) {
-          registry.fill(HIST("hnDMesonMl"), outputMlD0Cand1[0], outputMlD0Cand1[1], HfHelper::invMassD0ToPiK(candidate1), candidate1.pt(), candidate1.y(MassD0), collision.numContrib(), originRec1, candidateType1);
+          registry.fill(HIST("hnDMesonMl"), outputMlD0Cand1[0], outputMlD0Cand1[1], outputMlD0Cand1[2], HfHelper::invMassD0ToPiK(candidate1), candidate1.pt(), candidate1.y(MassD0), collision.numContrib(), originRec1, candidateType1);
         } else {
           registry.fill(HIST("hnDMeson"), HfHelper::invMassD0ToPiK(candidate1), candidate1.pt(), candidate1.y(MassD0), collision.numContrib(), originRec1, candidateType1);
         }
@@ -808,16 +902,12 @@ struct HfCorrelatorDMesonPairs {
         } else if (isTrueDbarCand1) {
           registry.fill(HIST("hMassMcRecReflections"), HfHelper::invMassD0ToPiK(candidate1), candidate1.pt());
         }
-        // Fill D0 table for offline event mixing
-        if (applyMixedEvent) {
-          entryDMesonInfoCand1(candidate1.pt(), candidate1.eta(), candidate1.phi(), HfHelper::invMassD0ToPiK(candidate1), candidateType1, poolBin, gCollisionId, timeStamp);
-        }
       }
       if (isDbarCand1) {
         registry.fill(HIST("hMass"), HfHelper::invMassD0barToKPi(candidate1), candidate1.pt());
         // Fill THnSparse for D0bar candidates
         if (applyMl) {
-          registry.fill(HIST("hnDMesonMl"), outputMlD0barCand1[0], outputMlD0barCand1[1], HfHelper::invMassD0barToKPi(candidate1), candidate1.pt(), candidate1.y(MassD0), collision.numContrib(), originRec1, candidateType1);
+          registry.fill(HIST("hnDMesonMl"), outputMlD0barCand1[0], outputMlD0barCand1[1], outputMlD0barCand1[2], HfHelper::invMassD0barToKPi(candidate1), candidate1.pt(), candidate1.y(MassD0), collision.numContrib(), originRec1, candidateType1);
         } else {
           registry.fill(HIST("hnDMeson"), HfHelper::invMassD0barToKPi(candidate1), candidate1.pt(), candidate1.y(MassD0), collision.numContrib(), originRec1, candidateType1);
         }
@@ -836,10 +926,6 @@ struct HfCorrelatorDMesonPairs {
         } else if (isTrueDCand1) {
           registry.fill(HIST("hMassMcRecReflections"), HfHelper::invMassD0barToKPi(candidate1), candidate1.pt());
         }
-        // Fill D0bar table for offline event mixing
-        if (applyMixedEvent) {
-          entryDMesonInfoCand1(candidate1.pt(), candidate1.eta(), candidate1.phi(), HfHelper::invMassD0barToKPi(candidate1), candidateType1, poolBin, gCollisionId, timeStamp);
-        }
       }
 
       // Loop on the second D0 candidate
@@ -848,70 +934,36 @@ struct HfCorrelatorDMesonPairs {
         outputMlD0Cand2.clear();
         outputMlD0barCand2.clear();
 
+        // Skip pairs sharing a daughter track
         auto const prong0Cand2 = candidate2.prong0Id();
         auto const prong1Cand2 = candidate2.prong1Id();
         if ((prong0Cand1 == prong0Cand2) || (prong1Cand1 == prong1Cand2) || (prong0Cand1 == prong1Cand2) || (prong1Cand1 == prong0Cand2)) {
           continue;
         }
 
-        auto const candidateType2 = assignCandidateTypeD0<IsMcRec>(candidate2); // Candidate type attribution
+        auto candidateType2 = assignCandidateTypeD0<IsMcRec>(candidate2); // Candidate type attribution
+
+        if (!passKinematicSelections(candidate2)) {
+          continue;
+        }
+
+        // ML selection: clears the type bit of the hypotheses that fail it
+        if (applyMl && !passMlSelections(candidate2, candidateType2, outputMlD0Cand2, outputMlD0barCand2)) {
+          continue;
+        }
+
         bool const isDCand2 = isD(candidateType2);
         bool const isDbarCand2 = isDbar(candidateType2);
 
-        int8_t matchedRec2 = 0;
-        int8_t originRec2 = 0;
-        if constexpr (IsMcRec) {
-          matchedRec2 = candidate2.flagMcMatchRec();
-          originRec2 = candidate2.originMcRec();
-        }
-
-        if (!passKinematicSelections(candidate2, isDCand2, isDbarCand2)) {
+        // Remove ambiguous D0 candidates (selected as both D0 and D0bar after the ML selection) if flag is true
+        if (removeAmbiguous && (isDCand2 && isDbarCand2) && candidate2.pt() < ptMaxRemoveAmbiguous) {
           continue;
         }
 
-        if (applyMl && !passMlSelections(candidate2, isDCand2, isDbarCand2, outputMlD0Cand2, outputMlD0barCand2)) {
-          continue;
-        }
-
-        if (applyMixedEvent) {
-          if (isDCand2) {
-            entryDMesonInfoCand2(candidate2.pt(), candidate2.eta(), candidate2.phi(), HfHelper::invMassD0ToPiK(candidate2), candidateType2, poolBin, gCollisionId, timeStamp);
-          }
-          if (isDbarCand2) {
-            entryDMesonInfoCand2(candidate2.pt(), candidate2.eta(), candidate2.phi(), HfHelper::invMassD0barToKPi(candidate2), candidateType2, poolBin, gCollisionId, timeStamp);
-          }
-          registry.fill(HIST("hD0Cand2Bin"), poolBin);
-        }
-
-        // Canonical ordering of the pair: D0 first (higher pT first for equal flavours)
-        bool const swapOrder = shouldSwapOrder(isDCand1, isDbarCand1, isDCand2, isDbarCand2, candidate1, candidate2);
-        uint8_t const type1 = swapOrder ? candidateType2 : candidateType1;
-        uint8_t const type2 = swapOrder ? candidateType1 : candidateType2;
-        auto const& first = swapOrder ? candidate2 : candidate1;
-        auto const& second = swapOrder ? candidate1 : candidate2;
-        uint8_t const pairType = setPairType(type1, type2);
-
-        // Fill entries for D0-D0(bar) pairs and plot histos
-        fillSelectionStatusHisto(type1, type2);
-        entryD0Pair(first.pt(), second.pt(), HfHelper::yD0(first), HfHelper::yD0(second), first.eta(), second.eta(),
-                    first.phi(), second.phi(), HfHelper::invMassD0ToPiK(first), HfHelper::invMassD0barToKPi(first),
-                    HfHelper::invMassD0ToPiK(second), HfHelper::invMassD0barToKPi(second), pairType, type1, type2);
-        if (applyMl) {
-          entryD0PairMl(swapOrder ? outputMlD0Cand2 : outputMlD0Cand1, swapOrder ? outputMlD0barCand2 : outputMlD0barCand1,
-                        swapOrder ? outputMlD0Cand1 : outputMlD0Cand2, swapOrder ? outputMlD0barCand1 : outputMlD0barCand2);
-        }
-        if constexpr (IsMcRec) {
-          fillMatchingHisto<false>(swapOrder ? matchedRec2 : matchedRec1, swapOrder ? matchedRec1 : matchedRec2);
-          entryD0PairMcInfo(swapOrder ? originRec2 : originRec1, swapOrder ? originRec1 : originRec2,
-                            swapOrder ? matchedRec2 : matchedRec1, swapOrder ? matchedRec1 : matchedRec2);
-        }
+        fillPair<IsMcRec>(candidate1, candidate2, candidateType1, candidateType2,
+                          outputMlD0Cand1, outputMlD0barCand1, outputMlD0Cand2, outputMlD0barCand2);
       } // end inner loop (Cand2)
-    } // end outer loop (Cand1)
-
-    if (applyMixedEvent) {
-      registry.fill(HIST("hZvtx"), collision.posZ());
-      registry.fill(HIST("hMultFT0M"), collision.multFT0M());
-    }
+    }   // end outer loop (Cand1)
   }
 
   /// D0(bar)-D0(bar) correlation pair builder - for real data and data-like analysis (i.e. reco-level w/o matching request via MC truth)
