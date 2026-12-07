@@ -250,11 +250,11 @@ class pidTPCModule
       auto const& workflows = context.services().template get<o2::framework::RunningWorkflowInfo const>();
       for (o2::framework::DeviceSpec const& device : workflows.devices) {
         // Look for propagation service
-        if (device.name.compare("propagation-service") == 0) {
+        if (device.name == "propagation-service") {
           LOGF(info, " ---> propagation service detected, checking if photons enabled...");
           for (auto const& option : device.options) {
             // check for photon generation enabled or not
-            if (option.name.compare("v0BuilderOpts.generatePhotonCandidates") == 0) {
+            if (option.name == "v0BuilderOpts.generatePhotonCandidates") {
               if (option.defaultValue.get<bool>()) {
                 LOGF(info, " ---> propagation service: photons enabled, will calculate TPC PID for TPC only tracks.");
                 pidTPCopts.skipTPCOnly.value = 0;
@@ -267,7 +267,7 @@ class pidTPCModule
 
         // Check 2: specific tasks that require TPC PID based on configurable
         for (std::size_t devIdx{0}; devIdx < pidTPCopts.devicesRequiringTPCOnlyPID->size(); devIdx++) {
-          if (device.name.compare(pidTPCopts.devicesRequiringTPCOnlyPID->at(devIdx)) == 0) {
+          if (device.name == pidTPCopts.devicesRequiringTPCOnlyPID->at(devIdx)) {
             LOGF(info, " ---> %s detected! ", pidTPCopts.devicesRequiringTPCOnlyPID->at(devIdx));
             LOGF(info, " ---> enabling TPC only track TPC PID calculations now.");
             pidTPCopts.skipTPCOnly.value = 0;
@@ -558,13 +558,13 @@ class pidTPCModule
     size_t iCollision = 0;
     for (const auto& collision : collisions) {
       const auto& bc = collision.template bc_as<B>();
-      if (irSource.compare("") != 0) {
+      if (!irSource.empty()) {
         hadronicRateForCollision[iCollision] = mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * OneToKilo;
       }
       ++iCollision;
     }
     const auto bc = bcs.begin();
-    const float hadronicRateBegin = irSource.compare("") != 0 ? mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * OneToKilo : 0.f;
+    const float hadronicRateBegin = !irSource.empty() ? mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * OneToKilo : 0.f;
 
     // Filling a std::vector<float> to be evaluated by the network
     // Evaluation on single tracks brings huge overhead: Thus evaluation is done on one large vector
@@ -794,7 +794,7 @@ class pidTPCModule
       size_t i = 0;
       for (const auto& collision : cols) {
         const auto& bc = collision.template bc_as<aod::BCsWithTimestamps>();
-        if (irSource.compare("") != 0) {
+        if (!irSource.empty()) {
           hadronicRateForCollision[i] = mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * 1.e-3;
         } else {
           hadronicRateForCollision[i] = 0.0f;
@@ -802,7 +802,7 @@ class pidTPCModule
         i++;
       }
       auto bc = bcs.begin();
-      if (irSource.compare("") != 0) {
+      if (!irSource.empty()) {
         hadronicRateBegin = mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * 1.e-3; // kHz
       } else {
         hadronicRateBegin = 0.0f;
