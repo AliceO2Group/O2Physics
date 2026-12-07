@@ -97,7 +97,7 @@ struct skimmerDalitzEvents {
                            track.dcaXY(), track.dcaZ(), track.cYY(), track.cZY(), track.cZZ(),
                            track.tpcNClsFindable(), track.tpcNClsFindableMinusFound(), track.tpcNClsFindableMinusCrossedRows(), track.tpcNClsShared(),
                            track.tpcChi2NCl(), track.tpcInnerParam(),
-                           track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(),
+                           track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
                            track.beta(), track.tofNSigmaEl(),
                            track.itsClusterSizes(), track.itsChi2NCl(), track.tofChi2(), track.detectorMap());
 

@@ -9,12 +9,12 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
-/// \file FoxWolframCorrelation.cxx
+/// \file foxWolframCorrelation.cxx
 /// \author Andreicovici Iulian Florin
 /// \brief RECO-level event shape analysis using Fox-Wolfram Moments for O+O collisions.
 ///        Classifies events by topology (triangular), fills correlation histograms,
 ///        and produces custom SOA tables for mixed-event background estimation.
-/// \since 06 Nov 2026
+/// \since 27 Nov 2026
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/Core/RecoDecay.h"
@@ -39,6 +39,7 @@
 #include <Framework/runDataProcessing.h>
 
 #include <TGraph.h>
+#include <TRandom3.h>
 
 #include <fmt/format.h>
 
@@ -84,6 +85,20 @@ DECLARE_SOA_TABLE(TriangleTracks, "AOD", "TRITRACK",
                   track_tri::TriangleCollisionId,
                   track_tri::Pt, track_tri::Eta, track_tri::Phi);
 
+// Global tracks with (optionally) randomized azimuth; consumed by FoxWolframCorrelation.
+namespace track_rnd
+{
+DECLARE_SOA_INDEX_COLUMN(Collision, collision);
+DECLARE_SOA_COLUMN(Pt, pt, float);
+DECLARE_SOA_COLUMN(Eta, eta, float);
+DECLARE_SOA_COLUMN(Phi, phi, float);
+} // namespace track_rnd
+
+DECLARE_SOA_TABLE(RndTracks, "AOD", "RNDTRACK",
+                  o2::soa::Index<>,
+                  track_rnd::CollisionId,
+                  track_rnd::Pt, track_rnd::Eta, track_rnd::Phi);
+
 } // namespace o2::aod
 
 // Wrap the azimuthal difference to the correlation interval.
@@ -117,11 +132,13 @@ template <typename Track, typename TLead>
 bool passesLeadAssoc(int mode, bool foundPart, Track const& track1, Track const& track2,
                      TLead const& triggTrk, TLead const& triggTrkPart)
 {
+  auto ptUpperLim1 = 3.f, ptUpperLim2 = 2.f; // low and high limits in pt
+
   if (mode == kAllPairs) { // all i-j pairs
-    return (track1.pt() < 3.f) && (track2.pt() < 3.f);
+    return (track1.pt() < ptUpperLim1) && (track2.pt() < ptUpperLim1);
   }
   if (mode == kpTLeadConstrain) { // L-A: Leading pt in (2,3), Assoc pt < 2
-    return foundPart && (track1.globalIndex() == triggTrkPart.globalIndex()) && (track2.pt() < 2.f);
+    return foundPart && (track1.globalIndex() == triggTrkPart.globalIndex()) && (track2.pt() < ptUpperLim2);
   }
   if (mode == kpTLeadFree) { // L-A
     return (track1.globalIndex() == triggTrk.globalIndex()) && (track2.pt() < track1.pt());
@@ -140,6 +157,8 @@ auto findLeadingPart(T const& tracks)
   double ptMaxAll = -1., ptMaxPart = -1.;
   bool foundPart = false;
 
+  auto ptLim1 = 2.f, ptLim2 = 3.f; // low and high limits in pt
+
   for (const auto& track : tracks) {
     // pT Leading (no constraint)
     if (track.pt() > ptMaxAll) {
@@ -148,7 +167,7 @@ auto findLeadingPart(T const& tracks)
     }
 
     // pT Leading in (2,3)
-    if (track.pt() > 2.f && track.pt() < 3.f && track.pt() > ptMaxPart) {
+    if (track.pt() > ptLim1 && track.pt() < ptLim2 && track.pt() > ptMaxPart) {
       ptMaxPart = track.pt();
       leadingPartId = i;
       foundPart = true;
@@ -168,6 +187,28 @@ using RecCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::PVMults>;
 using CollisionRecTable = RecCollisions::iterator;
 using RecTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection>;
 
+// Write global tracks to RndTracks, optionally with phi uniformly randomized (pt, eta kept).
+struct FoxWolframRandomizePhi {
+  Produces<aod::RndTracks> rndTracks;
+
+  Configurable<bool> doRandomize{"doRandomize", true, "Randomize phi uniformly in [0,2pi); false = copy real phi"};
+  Configurable<int> seed{"seed", 0, "TRandom3 seed (0 = unique, non-reproducible)"};
+  TRandom3 rnd;
+
+  Filter itsTpcTracks = requireGlobalTrackInFilter();
+  using InTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection>>;
+
+  void init(InitContext const&) { rnd.SetSeed(seed); }
+
+  void process(aod::Collision const& collision, InTracks const& tracks)
+  {
+    for (const auto& track : tracks) {
+      const float phi = doRandomize ? static_cast<float>(rnd.Uniform(0., o2::constants::math::TwoPI)) : track.phi();
+      rndTracks(collision.globalIndex(), track.pt(), track.eta(), phi);
+    }
+  }
+};
+
 // Select events, compute moments, and fill same-event observables.
 struct FoxWolframCorrelation {
 
@@ -178,17 +219,33 @@ struct FoxWolframCorrelation {
   Produces<aod::TriangleTracks> triTracks;
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
-  //// Separate the 120 folded spectra to stay below the registry capacity ////
-  HistogramRegistry foldedHistos{"foldedHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
+  //// A registry holds max 512 histograms: with 22 multiplicity bins the per-bin histograms are spread over several registries ////
+  HistogramRegistry foldedHistos{"foldedHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};         // folded near peak
+  HistogramRegistry foldedAwayHistos{"foldedAwayHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false}; // folded away peaks
+  HistogramRegistry allPkVHistos{"allPkVHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};         // allEvPkVall
+  HistogramRegistry triLRHistos{"triLRHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};           // triEvPkVall, LR
+  HistogramRegistry triSRHistos{"triSRHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};           // triEvPkVall, SR
+  //// FWM moments H_l (all multiplicity bins) ////
+  HistogramRegistry fwmHistos{"fwmHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
+  //// all H_i-H_j correlations (28 x 4 multiplicity regions) ////
+  HistogramRegistry fwmCorrHistos{"fwmCorrHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
 
   // Configure histogram axes, event selection, and topology.
   Configurable<float> vtxRange{"vtxRange", 10.0f, "Vertex Z range to consider"};
   Configurable<float> etaRange{"etaRange", 0.8f, "eta range to consider"};
-  Configurable<int> nSelEv{"nSelEv", 200, "no. of mixing Ev."};
+  Configurable<int> nSelEv{"nSelEv", 200, "no. of buffered mixing Ev. per multiplicity bin"};
   Configurable<bool> doSameEvent{"doSameEvent", true, "Fill same-event TRI correlations"};
   Configurable<bool> doFWMCorrelations{"doFWMCorrelations", false, "Fill H_i-H_j corr. hist"};
+  Configurable<bool> doFMWplots{"doFMWplots", true, "Fill H_l distributions per multiplicity bin"};
+  //// H_i-H_j correlations: 4 equal-length multiplicity regions of 60-280 (inclusive limits) ////
+  static constexpr int NFwmCorrRegions = 4;
+  Configurable<std::vector<int>> fwmCorrLower{"fwmCorrLower", {60, 116, 171, 226}, "lower multiplicity limit of each H_i-H_j region (inclusive)"};
+  Configurable<std::vector<int>> fwmCorrUpper{"fwmCorrUpper", {115, 170, 225, 280}, "upper multiplicity limit of each H_i-H_j region (inclusive)"};
   Configurable<int> topologyMode{"topologyMode", kTriEvSetNom,
                                  "SelOpt: 0 AllEv, 1 TriNom, 2 IsoNom, 3 TriSet1p, 4 TriSet2p, 5 TriSet3p, 6 TriSet1m, 7 TriSet2m, 8 TriSet3m"};
+
+  //// Minimum associated pT included in mean-pT profiles ////
+  Configurable<double> meanPtMin{"meanPtMin", 0.5, "Associated pT threshold for mean-pT profiles (GeV/c)"};
 
   // Choose the pair selection for same-event correlations.
   Configurable<int> leadAssocMode{"leadAssocMode", 2, "0: ALL i-j pairs (pT<3); 1: pTLead in (2,3) & pTAssoc < 2; 2: pTAssoc < pTLead"};
@@ -231,49 +288,59 @@ struct FoxWolframCorrelation {
 
   Configurable<std::vector<double>> isoFWMnominal{"isoFWMnominal", {0.02, 0.27, 0.02, 0.16, 0.02, 0.12, 0.02, 0.10}, "isoFWMnominal"};
 
-  // Multiplicity bins: bin i is [multLower[i], multUpper[i]] (inclusive limits).
-  // The first three entries are the broad ranges (RANGE1-3: FWM_BIN1-3, lead-assoc, mixing buffers),
-  // the remaining ones are the finer intervals (BIN4...). Bins may overlap. Max 10 bins.
+  // Multiplicity bins: bin i is [multLower[i], multUpper[i]] (inclusive limits): width 10 from 60 to 280 (BIN1...BIN22).
+  // Each bin has its own distributions, mixing buffer (nSelEv events) and mixing pool. Max 22 bins.
   // The same limits must be given to FoxWolframCorrelationMixing.
-  Configurable<std::vector<int>> multLower{"multLower", {40, 86, 141, 40, 61, 81, 101, 121, 141, 161}, "lower multiplicity limit of each bin (inclusive)"};
-  Configurable<std::vector<int>> multUpper{"multUpper", {85, 140, 350, 60, 80, 100, 120, 140, 160, 350}, "upper multiplicity limit of each bin (inclusive)"};
+  Configurable<std::vector<int>> multLower{"multLower", {60, 71, 81, 91, 101, 111, 121, 131, 141, 151, 161, 171, 181, 191, 201, 211, 221, 231, 241, 251, 261, 271}, "lower multiplicity limit of each bin (inclusive)"};
+  Configurable<std::vector<int>> multUpper{"multUpper", {70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270, 280}, "upper multiplicity limit of each bin (inclusive)"};
 
-  static constexpr int MaxMultBins = 10;
+  static constexpr int MaxMultBins = 22;
   int nMultBins = 0; // set in init() from multLower/multUpper
 
-  static constexpr std::array<std::string_view, 10> binNames = {
+  static constexpr std::array<std::string_view, MaxMultBins> BinNames = {
     "BIN1", "BIN2", "BIN3", "BIN4", "BIN5",
-    "BIN6", "BIN7", "BIN8", "BIN9", "BIN10"};
+    "BIN6", "BIN7", "BIN8", "BIN9", "BIN10",
+    "BIN11", "BIN12", "BIN13", "BIN14", "BIN15",
+    "BIN16", "BIN17", "BIN18", "BIN19", "BIN20",
+    "BIN21", "BIN22"};
 
   //// Class-level names for compile-time HIST lookups in nested loops ////
-  static constexpr std::array<std::string_view, 6> nearNames = {
+  static constexpr std::array<std::string_view, 6> NearNames = {
     "nearPtD0_", "nearPtD1_", "nearPtD2_",
     "nearPtD3_", "nearPtD4_", "nearPtD5_"};
 
-  static constexpr std::array<std::string_view, 6> awayNames = {
+  static constexpr std::array<std::string_view, 6> AwayNames = {
     "awayPtD0_", "awayPtD1_", "awayPtD2_",
     "awayPtD3_", "awayPtD4_", "awayPtD5_"};
 
-  static constexpr std::array<std::string_view, 3> allLRNames = {
+  //// Profile names match the folded LR declarations ////
+  static constexpr std::array<std::string_view, 6> NearMeanNames = {
+    "nearPtDMean0_", "nearPtDMean1_", "nearPtDMean2_",
+    "nearPtDMean3_", "nearPtDMean4_", "nearPtDMean5_"};
+
+  static constexpr std::array<std::string_view, 6> AwayMeanNames = {
+    "awayPtDMean0_", "awayPtDMean1_", "awayPtDMean2_",
+    "awayPtDMean3_", "awayPtDMean4_", "awayPtDMean5_"};
+
+  static constexpr std::array<std::string_view, 3> AllLrNames = {
     "allLRNear", "allLRValley", "allLRAway"};
 
-  static constexpr std::array<std::string_view, 3> allSRNames = {
+  static constexpr std::array<std::string_view, 3> AllSrNames = {
     "allSRNear", "allSRValley", "allSRAway"};
 
-  static constexpr std::array<std::string_view, 4> triLRNames = {
+  static constexpr std::array<std::string_view, 4> TriLrNames = {
     "triLRPeak1", "triLRPeak2", "triLRPeak3", "triLRValleys"};
 
-  static constexpr std::array<std::string_view, 4> triSRNames = {
+  static constexpr std::array<std::string_view, 4> TriSrNames = {
     "triSRPeak1", "triSRPeak2", "triSRPeak3", "triSRValleys"};
 
   // Map each unique pair of Fox-Wolfram moments to its histogram.
-  static constexpr std::array<std::string_view, 3> fwmRangeNames = {"FWM_BIN1/", "FWM_BIN2/", "FWM_BIN3/"};
-  static constexpr std::array<std::string_view, 8> fwmHNames = {"H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8"};
-  static constexpr std::array<std::string_view, 8> fwmMultHNames = {"Multip_H1", "Multip_H2", "Multip_H3", "Multip_H4", "Multip_H5", "Multip_H6", "Multip_H7", "Multip_H8"};
+  static constexpr std::array<std::string_view, 4> FwmCorrRegionNames = {"FWM_CORR_REG1/", "FWM_CORR_REG2/", "FWM_CORR_REG3/", "FWM_CORR_REG4/"};
+  static constexpr std::array<std::string_view, 8> FwmHlNames = {"H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8"};
 
-  static constexpr std::array<std::string_view, 28> fwmCorrelationNames = {"H1_H2", "H1_H3", "H1_H4", "H1_H5", "H1_H6", "H1_H7", "H1_H8", "H2_H3", "H2_H4", "H2_H5", "H2_H6", "H2_H7", "H2_H8", "H3_H4", "H3_H5", "H3_H6", "H3_H7", "H3_H8", "H4_H5", "H4_H6", "H4_H7", "H4_H8", "H5_H6", "H5_H7", "H5_H8", "H6_H7", "H6_H8", "H7_H8"};
-  static constexpr std::array<int, 28> fwmCorrelationFirst = {0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 6};
-  static constexpr std::array<int, 28> fwmCorrelationSecond = {1, 2, 3, 4, 5, 6, 7, 2, 3, 4, 5, 6, 7, 3, 4, 5, 6, 7, 4, 5, 6, 7, 5, 6, 7, 6, 7, 7};
+  static constexpr std::array<std::string_view, 28> FwmCorrelationNames = {"H1_H2", "H1_H3", "H1_H4", "H1_H5", "H1_H6", "H1_H7", "H1_H8", "H2_H3", "H2_H4", "H2_H5", "H2_H6", "H2_H7", "H2_H8", "H3_H4", "H3_H5", "H3_H6", "H3_H7", "H3_H8", "H4_H5", "H4_H6", "H4_H7", "H4_H8", "H5_H6", "H5_H7", "H5_H8", "H6_H7", "H6_H8", "H7_H8"};
+  static constexpr std::array<int, 28> FwmCorrelationFirst = {0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 6};
+  static constexpr std::array<int, 28> FwmCorrelationSecond = {1, 2, 3, 4, 5, 6, 7, 2, 3, 4, 5, 6, 7, 3, 4, 5, 6, 7, 4, 5, 6, 7, 5, 6, 7, 6, 7, 7};
 
   // Register event, track, moment, and correlation histograms.
   void init(InitContext const&)
@@ -288,12 +355,20 @@ struct FoxWolframCorrelation {
       LOGF(fatal, "multLower/multUpper must have the same size, between 1 and %d entries", MaxMultBins);
     }
     nMultBins = static_cast<int>(multLower.value.size());
-    if (nMultBins < 3) {
-      LOGF(fatal, "At least three broad multiplicity ranges are required");
-    }
+
     for (int i = 0; i < nMultBins; ++i) {
       if (multLower.value[i] > multUpper.value[i]) {
         LOGF(fatal, "Multiplicity bin %d has multLower (%d) > multUpper (%d)", i + 1, multLower.value[i], multUpper.value[i]);
+      }
+    }
+
+    // Validate the multiplicity regions of the H_i-H_j correlations.
+    if (fwmCorrLower.value.size() != static_cast<size_t>(NFwmCorrRegions) || fwmCorrUpper.value.size() != static_cast<size_t>(NFwmCorrRegions)) {
+      LOGF(fatal, "fwmCorrLower/fwmCorrUpper must have exactly %d entries", NFwmCorrRegions);
+    }
+    for (int i = 0; i < NFwmCorrRegions; ++i) {
+      if (fwmCorrLower.value[i] > fwmCorrUpper.value[i]) {
+        LOGF(fatal, "H_i-H_j region %d has fwmCorrLower (%d) > fwmCorrUpper (%d)", i + 1, fwmCorrLower.value[i], fwmCorrUpper.value[i]);
       }
     }
 
@@ -306,77 +381,77 @@ struct FoxWolframCorrelation {
     const AxisSpec axisEta{40, -0.8, 0.8, "#eta"};
     const AxisSpec axisHlrec{50, 0, 1, "H_{l}"};
     const AxisSpec axisHlfine{100, 0, 1, "H_{l}"};
-    const AxisSpec axisEvent{10, 0.5, 10.5, "", "EventAxis"};
+    const AxisSpec axisEvent{MaxMultBins, 0.5, MaxMultBins + 0.5, "", "EventAxis"};
     const AxisSpec axisRecoil{100, 0., 1, "Recoil"};
 
     // Label same-event pair counts by multiplicity interval.
     histos.add("SamePairs/SamePairsNoLA", "SamePairsNoLA", kTH1D, {axisEvent}, false);
     auto* samePairsNoLA = histos.get<TH1>(HIST("SamePairs/SamePairsNoLA"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      samePairsNoLA->SetBinLabel(i + 1, i < 3 ? fmt::format("samePairsLA_RANGE{}", i + 1).c_str() : fmt::format("samePairsLA_BIN{}", i + 1).c_str());
+      samePairsNoLA->SetBinLabel(i + 1, fmt::format("samePairsLA_BIN{}", i + 1).c_str());
     }
 
     // ALL Ev per Sel. BIN
     histos.add("Events_Details/allEvSetNom", "SetAllNominal", kTH1D, {axisEvent}, false);
     auto* allEvSetNom = histos.get<TH1>(HIST("Events_Details/allEvSetNom"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      allEvSetNom->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      allEvSetNom->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // ISO Ev per Sel. BIN
     histos.add("Events_Details/eventsNoISO", "SetIsoNominal", kTH1D, {axisEvent}, false);
     auto* eventsNoISO = histos.get<TH1>(HIST("Events_Details/eventsNoISO"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      eventsNoISO->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      eventsNoISO->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // TRI Ev per Sel. BIN (NOMINAL)
     histos.add("Events_Details/triEvSetNom", "SetTriNominal", kTH1D, {axisEvent}, false);
     auto* triEvSetNom = histos.get<TH1>(HIST("Events_Details/triEvSetNom"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      triEvSetNom->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      triEvSetNom->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // TRI Ev per Sel. BIN (SET1PLUS)
     histos.add("Events_Details/triEvSet1p", "Set1TriPlus", kTH1D, {axisEvent}, false);
     auto* triEvSet1p = histos.get<TH1>(HIST("Events_Details/triEvSet1p"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      triEvSet1p->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      triEvSet1p->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // TRI Ev per Sel. BIN (SET2PLUS)
     histos.add("Events_Details/triEvSet2p", "Set2TriPlus", kTH1D, {axisEvent}, false);
     auto* triEvSet2p = histos.get<TH1>(HIST("Events_Details/triEvSet2p"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      triEvSet2p->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      triEvSet2p->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // TRI Ev per Sel. BIN (SET3PLUS)
     histos.add("Events_Details/triEvSet3p", "Set3TriPlus", kTH1D, {axisEvent}, false);
     auto* triEvSet3p = histos.get<TH1>(HIST("Events_Details/triEvSet3p"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      triEvSet3p->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      triEvSet3p->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // TRI Ev per Sel. BIN (SET1MINUS)
     histos.add("Events_Details/triEvSet1m", "Set1TriMinus", kTH1D, {axisEvent}, false);
     auto* triEvSet1m = histos.get<TH1>(HIST("Events_Details/triEvSet1m"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      triEvSet1m->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      triEvSet1m->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // TRI Ev per Sel. BIN (SET2MINUS)
     histos.add("Events_Details/triEvSet2m", "Set2TriMinus", kTH1D, {axisEvent}, false);
     auto* triEvSet2m = histos.get<TH1>(HIST("Events_Details/triEvSet2m"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      triEvSet2m->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      triEvSet2m->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // TRI Ev per Sel. BIN (SET3MINUS)
     histos.add("Events_Details/triEvSet3m", "Set3TriMinus", kTH1D, {axisEvent}, false);
     auto* triEvSet3m = histos.get<TH1>(HIST("Events_Details/triEvSet3m"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      triEvSet3m->SetBinLabel(i + 1, i < 3 ? fmt::format("RANGE{}", i + 1).c_str() : fmt::format("BIN{}", i + 1).c_str());
+      triEvSet3m->SetBinLabel(i + 1, fmt::format("BIN{}", i + 1).c_str());
     }
 
     // Register inclusive multiplicity, track spectra, and recoil histograms.
@@ -417,75 +492,81 @@ struct FoxWolframCorrelation {
       histos.add(fmt::format("Spectra/etaphiTriEv_BIN{}", i).c_str(), fmt::format("etaphiTriEv_BIN{}", i).c_str(), kTH2D, {axisPhi, axisEta});
       histos.add(fmt::format("Spectra/ptphiTriEv_BIN{}", i).c_str(), fmt::format("ptphiTriEv_BIN{}", i).c_str(), kTH2D, {axisPhi, axispT});
 
-      //// Six near spectra and six combined 120/240-degree spectra per multiplicity bin ////
-      for (int angularBin = 0; angularBin < 6; ++angularBin) {
-        foldedHistos.add(fmt::format("triEvFoldedLR/nearPtD{}_BIN{}", angularBin, i).c_str(), fmt::format("LR near: {}-{} deg from 0", 10 * angularBin, 10 * (angularBin + 1)).c_str(), kTH1D, {axispT});
-        foldedHistos.add(fmt::format("triEvFoldedLR/awayPtD{}_BIN{}", angularBin, i).c_str(), fmt::format("LR away: {}-{} deg from 120 and 240", 10 * angularBin, 10 * (angularBin + 1)).c_str(), kTH1D, {axispT});
+      //// Folded LR pT spectra and mean pT versus multiplicity ////
+      for (int AngBin = 0; AngBin < 6; ++AngBin) {
+
+        foldedHistos.add(fmt::format("triEvFoldedLR/nearPtD{}_BIN{}", AngBin, i).c_str(), fmt::format("LR near: {}-{} deg from 0", 10 * AngBin, 10 * (AngBin + 1)).c_str(), kTH1D, {axispT});
+        foldedHistos.add(fmt::format("triEvFoldedLR/nearPtDMean{}_BIN{}", AngBin, i).c_str(), fmt::format("LR near: {}-{} deg from 0", 10 * AngBin, 10 * (AngBin + 1)).c_str(), kTProfile, {axisMultip});
+
+        foldedAwayHistos.add(fmt::format("triEvFoldedLR/awayPtD{}_BIN{}", AngBin, i).c_str(), fmt::format("LR away: {}-{} deg from 120 and 240", 10 * AngBin, 10 * (AngBin + 1)).c_str(), kTH1D, {axispT});
+        foldedAwayHistos.add(fmt::format("triEvFoldedLR/awayPtDMean{}_BIN{}", AngBin, i).c_str(), fmt::format("LR away: {}-{} deg from 120 and 240", 10 * AngBin, 10 * (AngBin + 1)).c_str(), kTProfile, {axisMultip});
       }
 
       //// ALL: pT spectra (TH1D) and mean associated pT versus multiplicity (TProfile) ////
-      histos.add(fmt::format("allEvPkVall/allLRNearPt_BIN{}", i).c_str(), fmt::format("allLRNearPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("allEvPkVall/allLRNearPtMultip_BIN{}", i).c_str(), fmt::format("allLRNearPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      allPkVHistos.add(fmt::format("allEvPkVall/allLRNearPt_BIN{}", i).c_str(), fmt::format("allLRNearPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      allPkVHistos.add(fmt::format("allEvPkVall/allLRNearPtMultip_BIN{}", i).c_str(), fmt::format("allLRNearPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
-      histos.add(fmt::format("allEvPkVall/allSRNearPt_BIN{}", i).c_str(), fmt::format("allSRNearPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("allEvPkVall/allSRNearPtMultip_BIN{}", i).c_str(), fmt::format("allSRNearPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      allPkVHistos.add(fmt::format("allEvPkVall/allSRNearPt_BIN{}", i).c_str(), fmt::format("allSRNearPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      allPkVHistos.add(fmt::format("allEvPkVall/allSRNearPtMultip_BIN{}", i).c_str(), fmt::format("allSRNearPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
-      histos.add(fmt::format("allEvPkVall/allLRValleyPt_BIN{}", i).c_str(), fmt::format("allLRValleyPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("allEvPkVall/allLRValleyPtMultip_BIN{}", i).c_str(), fmt::format("allLRValleyPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
-      histos.add(fmt::format("allEvPkVall/allSRValleyPt_BIN{}", i).c_str(), fmt::format("allSRValleyPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("allEvPkVall/allSRValleyPtMultip_BIN{}", i).c_str(), fmt::format("allSRValleyPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      allPkVHistos.add(fmt::format("allEvPkVall/allLRValleyPt_BIN{}", i).c_str(), fmt::format("allLRValleyPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      allPkVHistos.add(fmt::format("allEvPkVall/allLRValleyPtMultip_BIN{}", i).c_str(), fmt::format("allLRValleyPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      allPkVHistos.add(fmt::format("allEvPkVall/allSRValleyPt_BIN{}", i).c_str(), fmt::format("allSRValleyPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      allPkVHistos.add(fmt::format("allEvPkVall/allSRValleyPtMultip_BIN{}", i).c_str(), fmt::format("allSRValleyPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
-      histos.add(fmt::format("allEvPkVall/allLRAwayPt_BIN{}", i).c_str(), fmt::format("allLRAwayPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("allEvPkVall/allLRAwayPtMultip_BIN{}", i).c_str(), fmt::format("allLRAwayPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
-      histos.add(fmt::format("allEvPkVall/allSRAwayPt_BIN{}", i).c_str(), fmt::format("allSRAwayPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("allEvPkVall/allSRAwayPtMultip_BIN{}", i).c_str(), fmt::format("allSRAwayPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      allPkVHistos.add(fmt::format("allEvPkVall/allLRAwayPt_BIN{}", i).c_str(), fmt::format("allLRAwayPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      allPkVHistos.add(fmt::format("allEvPkVall/allLRAwayPtMultip_BIN{}", i).c_str(), fmt::format("allLRAwayPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      allPkVHistos.add(fmt::format("allEvPkVall/allSRAwayPt_BIN{}", i).c_str(), fmt::format("allSRAwayPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      allPkVHistos.add(fmt::format("allEvPkVall/allSRAwayPtMultip_BIN{}", i).c_str(), fmt::format("allSRAwayPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
       //// TRI: three peaks and two valleys combined into one spectrum/profile ////
-      histos.add(fmt::format("triEvPkVall/triLRPeak1Pt_BIN{}", i).c_str(), fmt::format("triLRPeak1Pt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triLRPeak1PtMultip_BIN{}", i).c_str(), fmt::format("triLRPeak1PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
-      histos.add(fmt::format("triEvPkVall/triSRPeak1Pt_BIN{}", i).c_str(), fmt::format("triSRPeak1Pt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triSRPeak1PtMultip_BIN{}", i).c_str(), fmt::format("triSRPeak1PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRPeak1Pt_BIN{}", i).c_str(), fmt::format("triLRPeak1Pt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRPeak1PtMultip_BIN{}", i).c_str(), fmt::format("triLRPeak1PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRPeak1Pt_BIN{}", i).c_str(), fmt::format("triSRPeak1Pt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRPeak1PtMultip_BIN{}", i).c_str(), fmt::format("triSRPeak1PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
-      histos.add(fmt::format("triEvPkVall/triLRPeak2Pt_BIN{}", i).c_str(), fmt::format("triLRPeak2Pt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triLRPeak2PtMultip_BIN{}", i).c_str(), fmt::format("triLRPeak2PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
-      histos.add(fmt::format("triEvPkVall/triSRPeak2Pt_BIN{}", i).c_str(), fmt::format("triSRPeak2Pt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triSRPeak2PtMultip_BIN{}", i).c_str(), fmt::format("triSRPeak2PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRPeak2Pt_BIN{}", i).c_str(), fmt::format("triLRPeak2Pt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRPeak2PtMultip_BIN{}", i).c_str(), fmt::format("triLRPeak2PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRPeak2Pt_BIN{}", i).c_str(), fmt::format("triSRPeak2Pt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRPeak2PtMultip_BIN{}", i).c_str(), fmt::format("triSRPeak2PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
-      histos.add(fmt::format("triEvPkVall/triLRPeak3Pt_BIN{}", i).c_str(), fmt::format("triLRPeak3Pt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triLRPeak3PtMultip_BIN{}", i).c_str(), fmt::format("triLRPeak3PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
-      histos.add(fmt::format("triEvPkVall/triSRPeak3Pt_BIN{}", i).c_str(), fmt::format("triSRPeak3Pt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triSRPeak3PtMultip_BIN{}", i).c_str(), fmt::format("triSRPeak3PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRPeak3Pt_BIN{}", i).c_str(), fmt::format("triLRPeak3Pt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRPeak3PtMultip_BIN{}", i).c_str(), fmt::format("triLRPeak3PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRPeak3Pt_BIN{}", i).c_str(), fmt::format("triSRPeak3Pt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRPeak3PtMultip_BIN{}", i).c_str(), fmt::format("triSRPeak3PtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
-      histos.add(fmt::format("triEvPkVall/triLRValleysPt_BIN{}", i).c_str(), fmt::format("triLRValleysPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triLRValleysPtMultip_BIN{}", i).c_str(), fmt::format("triLRValleysPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
-      histos.add(fmt::format("triEvPkVall/triSRValleysPt_BIN{}", i).c_str(), fmt::format("triSRValleysPt_BIN{}", i).c_str(), kTH1D, {axispT});
-      histos.add(fmt::format("triEvPkVall/triSRValleysPtMultip_BIN{}", i).c_str(), fmt::format("triSRValleysPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRValleysPt_BIN{}", i).c_str(), fmt::format("triLRValleysPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triLRHistos.add(fmt::format("triEvPkVall/triLRValleysPtMultip_BIN{}", i).c_str(), fmt::format("triLRValleysPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRValleysPt_BIN{}", i).c_str(), fmt::format("triSRValleysPt_BIN{}", i).c_str(), kTH1D, {axispT});
+      triSRHistos.add(fmt::format("triEvPkVall/triSRValleysPtMultip_BIN{}", i).c_str(), fmt::format("triSRValleysPtMultip_BIN{}", i).c_str(), kTProfile, {axisMultip});
 
       // Same Even Fct
       histos.add(fmt::format("Corelations/sTRI_BIN{}", i).c_str(), fmt::format("sTRI_BIN{}", i).c_str(), kTH2D, {axisDeltaPhi, axisDeltaEta});
       histos.add(fmt::format("Corelations/sProjTRI_BIN{}", i).c_str(), fmt::format("sProjTRI_BIN{}", i).c_str(), kTH1D, {axisDeltaPhi});
     }
 
-    // Register moment distributions in the broad ranges.
-    const std::array<int, 3> bins = {1, 2, 3};
-    for (int j = 1; j <= 8; j++) {
-      for (const auto& i : bins) {
-        histos.add(fmt::format("FWM_BIN{}/H{}", i, j).c_str(), fmt::format("H_{{{}}}^{{rec}}", j).c_str(), kTH1F, {axisHlrec});
-        histos.add(fmt::format("FWM_BIN{}/Multip_H{}", i, j).c_str(), fmt::format("H_{{{}}} vs Multip", j).c_str(), kTH2D, {axisMultip, axisHlfine});
+    // Register moment distributions H_l for ALL multiplicity bins: folder FWM_BIN<i>/
+    if (doFMWplots) {
+      for (int i = 1; i <= nMultBins; i++) {
+        for (int j = 1; j <= 8; j++) {
+          fwmHistos.add(fmt::format("FWM_BIN{}/H{}", i, j).c_str(), fmt::format("H_{{{}}}^{{rec}}", j).c_str(), kTH1F, {axisHlrec});
+        }
       }
     }
 
-    // Register optional pairwise moment correlations.
+    // H_l vs Multip over the whole multiplicity range: folder fmwMultipDistrib/
+    for (int j = 1; j <= 8; j++) {
+      fwmHistos.add(fmt::format("fmwMultipDistrib/Multip_H{}", j).c_str(), fmt::format("H_{{{}}} vs Multip", j).c_str(), kTH2D, {axisMultip, axisHlfine});
+    }
+
+    // Register optional pairwise moment correlations: 28 per region, 4 equal-length multiplicity regions: folder FWM_CORR_REG<r>/
     if (doFWMCorrelations) {
-
-      for (size_t k = 0; k < fwmCorrelationNames.size(); ++k) {
-
-        const int first = fwmCorrelationFirst[k] + 1;
-        const int second = fwmCorrelationSecond[k] + 1;
-
-        histos.add(fmt::format("FWM_BIN1/{}", fwmCorrelationNames[k]).c_str(), fmt::format("H_{{{}}} vs H_{{{}}}", first, second).c_str(), kTH2D, {axisHlfine, axisHlfine});
-        histos.add(fmt::format("FWM_BIN2/{}", fwmCorrelationNames[k]).c_str(), fmt::format("H_{{{}}} vs H_{{{}}}", first, second).c_str(), kTH2D, {axisHlfine, axisHlfine});
-        histos.add(fmt::format("FWM_BIN3/{}", fwmCorrelationNames[k]).c_str(), fmt::format("H_{{{}}} vs H_{{{}}}", first, second).c_str(), kTH2D, {axisHlfine, axisHlfine});
+      for (int r = 1; r <= NFwmCorrRegions; r++) {
+        for (size_t k = 0; k < FwmCorrelationNames.size(); ++k) {
+          const int first = FwmCorrelationFirst[k] + 1;
+          const int second = FwmCorrelationSecond[k] + 1;
+          fwmCorrHistos.add(fmt::format("FWM_CORR_REG{}/{}", r, FwmCorrelationNames[k]).c_str(), fmt::format("H_{{{}}} vs H_{{{}}}", first, second).c_str(), kTH2D, {axisHlfine, axisHlfine});
+        }
       }
     }
   }
@@ -575,8 +656,8 @@ struct FoxWolframCorrelation {
 
     // Sum track momenta to form the transverse recoil.
     for (const auto& track : tracks) {
-      sumPx += track.px();
-      sumPy += track.py();
+      sumPx += track.pt() * std::cos(track.phi());
+      sumPy += track.pt() * std::sin(track.phi());
       sumPt += track.pt();
     }
 
@@ -634,62 +715,69 @@ struct FoxWolframCorrelation {
     }
 
     // Fill inclusive spectra and selected-topology spectra for this interval.
-    static_for<0, 9>([&](auto i) {
-      constexpr int idx = i.value;
+    static_for<0, MaxMultBins - 1>([&](auto i) {
+      constexpr int IdxVal = i.value;
 
-      if (binIndex == idx + 1) {
+      if (binIndex == IdxVal + 1) {
 
         for (const auto& track : tracks) {
 
-          histos.fill(HIST("Spectra/etaphiAllEv_") + HIST(binNames[idx]), track.phi(), track.eta());
-          histos.fill(HIST("Spectra/ptphiAllEv_") + HIST(binNames[idx]), track.phi(), track.pt());
+          histos.fill(HIST("Spectra/etaphiAllEv_") + HIST(BinNames[IdxVal]), track.phi(), track.eta());
+          histos.fill(HIST("Spectra/ptphiAllEv_") + HIST(BinNames[IdxVal]), track.phi(), track.pt());
 
           if (!isSelectedTopology) {
             continue;
           } // TRI Ev.
 
-          histos.fill(HIST("Spectra/etaphiTriEv_") + HIST(binNames[idx]), track.phi(), track.eta());
-          histos.fill(HIST("Spectra/ptphiTriEv_") + HIST(binNames[idx]), track.phi(), track.pt());
+          histos.fill(HIST("Spectra/etaphiTriEv_") + HIST(BinNames[IdxVal]), track.phi(), track.eta());
+          histos.fill(HIST("Spectra/ptphiTriEv_") + HIST(BinNames[IdxVal]), track.phi(), track.pt());
         }
       }
     }); // per Multip Bin
   }
 
-  //// Helper for one multiplicity bin (Idx is a template parameter, not a captured lambda variable) ////
+  //// Helper for one multiplicity bin (IdxVal is a template parameter, not a captured lambda variable) ////
   //// Avoids the GCC 14 ICE in tsubst_expr caused by nested generic static_for lambdas ////
-  template <int Idx>
-  void fillFoldedBin(double deltaPhi, double pt)
+  template <int IdxVal>
+  void fillFoldedBin(int nTracks, double deltaPhi, double pt)
   {
     const double degToRad = constants::math::PI / 180.;
 
-    //// Adjacent windows include the lower edge and exclude the upper edge ////
+    //// Six angular intervals with the existing strict boundary cuts ////
     static_for<0, 5>([&](auto j) {
-      constexpr int angularBin = j.value;
-      constexpr double lo = 10. * angularBin;
-      constexpr double hi = 10. * (angularBin + 1);
+      constexpr int AngBin = j.value;
+      constexpr double LowLim = 10. * AngBin;
+      constexpr double HighLim = 10. * (AngBin + 1);
 
       //// Combine the two sides of the near peak at zero ////
-      const bool inNear = (deltaPhi > -hi * degToRad && deltaPhi < -lo * degToRad) || (deltaPhi > lo * degToRad && deltaPhi < hi * degToRad);
+      const bool inNear = (deltaPhi > -HighLim * degToRad && deltaPhi < -LowLim * degToRad) || (deltaPhi > LowLim * degToRad && deltaPhi < HighLim * degToRad);
 
       if (inNear) {
-        foldedHistos.fill(HIST("triEvFoldedLR/") + HIST(nearNames[angularBin]) + HIST(binNames[Idx]), pt);
-      }
+        if (pt > meanPtMin.value) {
+          foldedHistos.fill(HIST("triEvFoldedLR/") + HIST(NearNames[AngBin]) + HIST(BinNames[IdxVal]), pt);
+          foldedHistos.fill(HIST("triEvFoldedLR/") + HIST(NearMeanNames[AngBin]) + HIST(BinNames[IdxVal]), nTracks, pt);
+        } // for pt > meanPtMin
+      } // PEAK 1
 
       //// Combine both sides of 120 and 240 degrees ////
       //// The final window maps angles above 270 degrees to negative deltaPhi ////
-      const bool inAway = (deltaPhi > (120. - hi) * degToRad && deltaPhi < (120. - lo) * degToRad) || (deltaPhi > (120. + lo) * degToRad && deltaPhi < (120. + hi) * degToRad) ||
-                          (deltaPhi > (240. - hi) * degToRad && deltaPhi < (240. - lo) * degToRad) || (deltaPhi > (240. + lo) * degToRad && deltaPhi < (240. + hi) * degToRad) ||
-                          (deltaPhi > (240. + lo - 360.) * degToRad && deltaPhi < (240. + hi - 360.) * degToRad);
+      const bool inAway = (deltaPhi > (120. - HighLim) * degToRad && deltaPhi < (120. - LowLim) * degToRad) || (deltaPhi > (120. + LowLim) * degToRad && deltaPhi < (120. + HighLim) * degToRad) ||
+                          (deltaPhi > (240. - HighLim) * degToRad && deltaPhi < (240. - LowLim) * degToRad) || (deltaPhi > (240. + LowLim) * degToRad && deltaPhi < (240. + HighLim) * degToRad) ||
+                          (deltaPhi > (240. + LowLim - 360.) * degToRad && deltaPhi < (240. + HighLim - 360.) * degToRad);
 
       if (inAway) {
-        foldedHistos.fill(HIST("triEvFoldedLR/") + HIST(awayNames[angularBin]) + HIST(binNames[Idx]), pt);
-      }
+        if (pt > meanPtMin.value) {
+          foldedAwayHistos.fill(HIST("triEvFoldedLR/") + HIST(AwayNames[AngBin]) + HIST(BinNames[IdxVal]), pt);
+          foldedAwayHistos.fill(HIST("triEvFoldedLR/") + HIST(AwayMeanNames[AngBin]) + HIST(BinNames[IdxVal]), nTracks, pt);
+        } // for pt > meanPtMin
+      } // PEAKS 2 AND 3
     });
   }
 
   //// TRI LR pT spectra in six symmetric angular intervals ////
   template <typename Track>
   void fillSameEventFoldedLR(int binIndex,
+                             int nTracks,
                              Track const& associatedTrack,
                              double deltaPhi,
                              double deltaEta,
@@ -715,19 +803,19 @@ struct FoxWolframCorrelation {
     }
 
     //// Fill only the requested multiplicity interval ////
-    static_for<0, 9>([&](auto i) {
-      constexpr int idx = i.value;
+    static_for<0, MaxMultBins - 1>([&](auto i) {
+      constexpr int IdxVal = i.value;
 
-      if (binIndex != idx + 1) {
+      if (binIndex != IdxVal + 1) {
         return;
       }
 
-      fillFoldedBin<idx>(deltaPhi, associatedTrack.pt());
+      fillFoldedBin<IdxVal>(nTracks, deltaPhi, associatedTrack.pt());
     });
   }
 
-  //// Helper for one multiplicity bin (Idx is a template parameter, not a captured lambda variable) ////
-  template <int Idx>
+  //// Helper for one multiplicity bin (IdxVal is a template parameter, not a captured lambda variable) ////
+  template <int IdxVal>
   void fillPtBin(bool isAll, bool isTri,
                  const std::array<bool, 3>& allWindows, const std::array<bool, 4>& triWindows,
                  bool inLR, bool inSR, int nTracks, double pt)
@@ -735,20 +823,25 @@ struct FoxWolframCorrelation {
     //// Fill ALL spectra and profiles with one entry per accepted pair ////
     if (isAll) {
       static_for<0, 2>([&](auto j) {
-        constexpr int region = j.value;
+        constexpr int RegionVal = j.value;
 
-        if (!allWindows[region]) {
+        if (!allWindows[RegionVal]) {
           return;
         }
 
         if (inLR) {
-          histos.fill(HIST("allEvPkVall/") + HIST(allLRNames[region]) + HIST("Pt_") + HIST(binNames[Idx]), pt);
-          histos.fill(HIST("allEvPkVall/") + HIST(allLRNames[region]) + HIST("PtMultip_") + HIST(binNames[Idx]), nTracks, pt);
+          if (pt > meanPtMin.value) {
+            allPkVHistos.fill(HIST("allEvPkVall/") + HIST(AllLrNames[RegionVal]) + HIST("Pt_") + HIST(BinNames[IdxVal]), pt);
+            allPkVHistos.fill(HIST("allEvPkVall/") + HIST(AllLrNames[RegionVal]) + HIST("PtMultip_") + HIST(BinNames[IdxVal]), nTracks, pt);
+          } // for pt > meanPtMin
         }
 
         if (inSR) {
-          histos.fill(HIST("allEvPkVall/") + HIST(allSRNames[region]) + HIST("Pt_") + HIST(binNames[Idx]), pt);
-          histos.fill(HIST("allEvPkVall/") + HIST(allSRNames[region]) + HIST("PtMultip_") + HIST(binNames[Idx]), nTracks, pt);
+
+          if (pt > meanPtMin.value) {
+            allPkVHistos.fill(HIST("allEvPkVall/") + HIST(AllSrNames[RegionVal]) + HIST("Pt_") + HIST(BinNames[IdxVal]), pt);
+            allPkVHistos.fill(HIST("allEvPkVall/") + HIST(AllSrNames[RegionVal]) + HIST("PtMultip_") + HIST(BinNames[IdxVal]), nTracks, pt);
+          } // for pt > meanPtMin
         }
       });
     }
@@ -756,20 +849,24 @@ struct FoxWolframCorrelation {
     //// Fill TRI spectra and profiles with one entry per accepted pair ////
     if (isTri) {
       static_for<0, 3>([&](auto j) {
-        constexpr int region = j.value;
+        constexpr int RegionVal = j.value;
 
-        if (!triWindows[region]) {
+        if (!triWindows[RegionVal]) {
           return;
         }
 
         if (inLR) {
-          histos.fill(HIST("triEvPkVall/") + HIST(triLRNames[region]) + HIST("Pt_") + HIST(binNames[Idx]), pt);
-          histos.fill(HIST("triEvPkVall/") + HIST(triLRNames[region]) + HIST("PtMultip_") + HIST(binNames[Idx]), nTracks, pt);
+          if (pt > meanPtMin.value) {
+            triLRHistos.fill(HIST("triEvPkVall/") + HIST(TriLrNames[RegionVal]) + HIST("Pt_") + HIST(BinNames[IdxVal]), pt);
+            triLRHistos.fill(HIST("triEvPkVall/") + HIST(TriLrNames[RegionVal]) + HIST("PtMultip_") + HIST(BinNames[IdxVal]), nTracks, pt);
+          } // for pt > meanPtMin
         }
 
         if (inSR) {
-          histos.fill(HIST("triEvPkVall/") + HIST(triSRNames[region]) + HIST("Pt_") + HIST(binNames[Idx]), pt);
-          histos.fill(HIST("triEvPkVall/") + HIST(triSRNames[region]) + HIST("PtMultip_") + HIST(binNames[Idx]), nTracks, pt);
+          if (pt > meanPtMin.value) {
+            triSRHistos.fill(HIST("triEvPkVall/") + HIST(TriSrNames[RegionVal]) + HIST("Pt_") + HIST(BinNames[IdxVal]), pt);
+            triSRHistos.fill(HIST("triEvPkVall/") + HIST(TriSrNames[RegionVal]) + HIST("PtMultip_") + HIST(BinNames[IdxVal]), nTracks, pt);
+          } // for pt > meanPtMin
         }
       });
     }
@@ -797,8 +894,8 @@ struct FoxWolframCorrelation {
     const bool inSR = absEta < 0.35;
 
     //// Preserve the original open angular windows ////
-    const auto inPhi = [&](double lo, double hi) {
-      return deltaPhi > lo * degToRad && deltaPhi < hi * degToRad;
+    const auto inPhi = [&](double lowLim, double highLim) {
+      return deltaPhi > lowLim * degToRad && deltaPhi < highLim * degToRad;
     };
 
     //// Event topology ////
@@ -821,14 +918,14 @@ struct FoxWolframCorrelation {
       inPhi(-15., 15.), inPhi(105., 135.), inPhi(225., 255.), inPhi(45., 75.) || inPhi(165., 195.)};
 
     //// Fill only the requested multiplicity interval ////
-    static_for<0, 9>([&](auto i) {
-      constexpr int idx = i.value;
+    static_for<0, MaxMultBins - 1>([&](auto i) {
+      constexpr int IdxVal = i.value;
 
-      if (binIndex != idx + 1) {
+      if (binIndex != IdxVal + 1) {
         return;
       }
 
-      fillPtBin<idx>(isAll, isTri, allWindows, triWindows, inLR, inSR, nTracks, pt);
+      fillPtBin<IdxVal>(isAll, isTri, allWindows, triWindows, inLR, inSR, nTracks, pt);
     });
   }
 
@@ -841,10 +938,10 @@ struct FoxWolframCorrelation {
                          bool isLeadAssocPair)
   {
 
-    static_for<0, 9>([&](auto i) {
-      constexpr int idx = i.value;
+    static_for<0, MaxMultBins - 1>([&](auto i) {
+      constexpr int IdxVal = i.value;
 
-      if (binIndex != idx + 1) {
+      if (binIndex != IdxVal + 1) {
         return;
       }
 
@@ -854,34 +951,35 @@ struct FoxWolframCorrelation {
 
       //// Count the pair and fill its original angular coordinates ////
       histos.fill(HIST("SamePairs/SamePairsNoLA"), binIndex);
-      histos.fill(HIST("Corelations/sProjTRI_") + HIST(binNames[idx]), deltaPhi);
-      histos.fill(HIST("Corelations/sTRI_") + HIST(binNames[idx]), deltaPhi, deltaEta);
+      histos.fill(HIST("Corelations/sProjTRI_") + HIST(BinNames[IdxVal]), deltaPhi);
+      histos.fill(HIST("Corelations/sTRI_") + HIST(BinNames[IdxVal]), deltaPhi, deltaEta);
     });
   }
 
-  /// Helper template for FWMs, FWMs vs Multip, FWMs i-j corr.
+  /// Helper template (R = multiplicity bin index): H_l distribution (1D) for every bin
   template <int R>
-  void fillFWMRange(const std::array<double, 9>& H, int nTrk)
+  void fillFWMRange(const std::array<double, 9>& H)
   {
     // H[0] = H0 (normalizare), H[1..8] = H1..H8
     static_for<0, 7>([&](auto j) {
-      constexpr int jj = j.value;
-      histos.fill(HIST(fwmRangeNames[R]) + HIST(fwmHNames[jj]), H[jj + 1]);
-      histos.fill(HIST(fwmRangeNames[R]) + HIST(fwmMultHNames[jj]), nTrk, H[jj + 1]);
+      constexpr int JjIt = j.value;
+      fwmHistos.fill(HIST("FWM_") + HIST(BinNames[R]) + HIST("/") + HIST(FwmHlNames[JjIt]), H[JjIt + 1]);
     });
-
-    if (doFWMCorrelations) {
-      static_for<0, 27>([&](auto k) {
-        constexpr int kk = k.value;
-        histos.fill(HIST(fwmRangeNames[R]) + HIST(fwmCorrelationNames[kk]), H[fwmCorrelationFirst[kk] + 1], H[fwmCorrelationSecond[kk] + 1]);
-      });
-    }
   }
 
-  std::array<std::vector<CollisionTuple>, 3> triTuples;
+  /// Helper template (R = H_i-H_j region index 0..3): all 28 H_i-H_j correlations
+  template <int R>
+  void fillFWMCorrRegion(const std::array<double, 9>& H)
+  {
+    static_for<0, 27>([&](auto k) {
+      constexpr int KkIt = k.value;
+      fwmCorrHistos.fill(HIST(FwmCorrRegionNames[R]) + HIST(FwmCorrelationNames[KkIt]), H[FwmCorrelationFirst[KkIt] + 1], H[FwmCorrelationSecond[KkIt] + 1]);
+    });
+  }
 
-  Filter itsTpcTracks = requireGlobalTrackInFilter();
-  using GlobalTracks = soa::Filtered<RecTracks>;
+  std::array<std::vector<CollisionTuple>, MaxMultBins> triTuples; // one mixing buffer per multiplicity bin
+
+  using GlobalTracks = aod::RndTracks; // global tracks, phi randomized upstream (FoxWolframRandomizePhi)
 
   // Process reconstructed events and buffer selected tracks for mixing.
   void process(CollisionRecTable const& collision,
@@ -903,30 +1001,44 @@ struct FoxWolframCorrelation {
 
     auto [triggTrk, triggTrkPart, foundPart] = findLeadingPart(tracks);
 
-    // Assign the event to broad and fine multiplicity intervals.
+    // Assign the event to the multiplicity intervals.
     std::array<bool, MaxMultBins> inBin{};
     for (int i = 0; i < nMultBins; ++i) {
       inBin[i] = (nGlobalTracks >= multLower.value[i] && nGlobalTracks <= multUpper.value[i]);
     }
-    const bool multRANGE1 = inBin[0];
-    const bool multRANGE2 = inBin[1];
-    const bool multRANGE3 = inBin[2];
 
     // Compute event moments and evaluate topology selections.
     auto fwH = computeFWM(tracks);
     auto [H0, H1, H2, H3, H4, H5, H6, H7, H8] = fwH;
 
-    // FWMs, FWMs vs Multip, FWMs i-j corr.
-    if (multRANGE1) {
-      fillFWMRange<0>(fwH, nGlobalTracks);
+    // H_l vs Multip over the whole multiplicity range
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H1"), nGlobalTracks, H1);
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H2"), nGlobalTracks, H2);
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H3"), nGlobalTracks, H3);
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H4"), nGlobalTracks, H4);
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H5"), nGlobalTracks, H5);
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H6"), nGlobalTracks, H6);
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H7"), nGlobalTracks, H7);
+    fwmHistos.fill(HIST("fmwMultipDistrib/Multip_H8"), nGlobalTracks, H8);
+
+    // H_l distributions per multiplicity bin
+    if (doFMWplots) {
+      static_for<0, MaxMultBins - 1>([&](auto i) {
+        constexpr int IdxVal = i.value;
+        if (inBin[IdxVal]) {
+          fillFWMRange<IdxVal>(fwH);
+        }
+      });
     }
 
-    if (multRANGE2) {
-      fillFWMRange<1>(fwH, nGlobalTracks);
-    }
-
-    if (multRANGE3) {
-      fillFWMRange<2>(fwH, nGlobalTracks);
+    // H_i-H_j correlations in the 4 equal-length multiplicity regions
+    if (doFWMCorrelations) {
+      static_for<0, NFwmCorrRegions - 1>([&](auto r) {
+        constexpr int RegVal = r.value;
+        if (nGlobalTracks >= fwmCorrLower.value[RegVal] && nGlobalTracks <= fwmCorrUpper.value[RegVal]) {
+          fillFWMCorrRegion<RegVal>(fwH);
+        }
+      });
     }
 
     // Apply the nominal triangular moment limits
@@ -1041,24 +1153,22 @@ struct FoxWolframCorrelation {
             //// Fixed-window spectra and mean-pT profiles ////
             fillSameEventPtHist(i + 1, nGlobalTracks, track2, deltaPhi, deltaEta, isLeadAssocPair);
             //// TRI LR spectra in symmetric 10-degree windows ////
-            fillSameEventFoldedLR(i + 1, track2, deltaPhi, deltaEta, isLeadAssocPair);
+            fillSameEventFoldedLR(i + 1, nGlobalTracks, track2, deltaPhi, deltaEta, isLeadAssocPair);
           }
         }
       }
     }
 
-    // Map the event to a broad range for mixed-event buffering.
+    // Map the event to its multiplicity bin (first matching bin) for mixed-event buffering.
     int range = -1;
-
-    if (multRANGE1) {
-      range = 0;
-    } else if (multRANGE2) {
-      range = 1;
-    } else if (multRANGE3) {
-      range = 2;
+    for (int i = 0; i < nMultBins; ++i) {
+      if (inBin[i]) {
+        range = i;
+        break;
+      }
     }
 
-    // Buffer up to the requested number of selected events per range.
+    // Buffer up to the requested number of selected events per bin.
     if (isSelectedTopology && range >= 0 && triTuples[range].size() < static_cast<size_t>(nSelEv)) {
 
       std::vector<TrackTuple> tracksTRI;
@@ -1087,12 +1197,12 @@ struct FoxWolframCorrelation {
 
     // LOGF(info, "Input data - ALL Collisions %d, Tracks %d -> DF no %d", collisions.size(), tracks.size(), countDF);
 
-    for (int range = 0; range < 3; ++range) {
+    for (int range = 0; range < MaxMultBins; ++range) {
 
       auto& events = triTuples[range];
       // LOGF(info, "Selected events buffered in RANGE%d: %zu/%d", range + 1, events.size(), static_cast<int>(nSelEv));
 
-      // Wait until a range reaches its event quota.
+      // Wait until a bin reaches its event quota.
       if (events.size() < static_cast<size_t>(nSelEv)) {
         continue;
       }
@@ -1122,38 +1232,54 @@ struct FoxWolframCorrelation {
 // Build mixed-event backgrounds from the selected event tables.
 struct FoxWolframCorrelationMixing {
 
-  SliceCache cache_bin1, cache_bin2, cache_bin3, cache_bin4, cache_bin5, cache_bin6, cache_bin7, cache_bin8, cache_bin9, cache_bin10;
+  SliceCache cacheBin1, cacheBin2, cacheBin3, cacheBin4, cacheBin5, cacheBin6, cacheBin7, cacheBin8, cacheBin9, cacheBin10, cacheBin11, cacheBin12, cacheBin13, cacheBin14, cacheBin15, cacheBin16, cacheBin17, cacheBin18, cacheBin19, cacheBin20, cacheBin21, cacheBin22;
   Preslice<aod::TriangleTracks> triCol = aod::track_tri::triangleCollisionId;
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  static constexpr std::array<std::string_view, 10> mixedBinNames = {
-    "BIN1", "BIN2", "BIN3", "BIN4", "BIN5", "BIN6", "BIN7", "BIN8", "BIN9", "BIN10"};
+  static constexpr std::array<std::string_view, 22> MixedBinNames = {
+    "BIN1", "BIN2", "BIN3", "BIN4", "BIN5",
+    "BIN6", "BIN7", "BIN8", "BIN9", "BIN10",
+    "BIN11", "BIN12", "BIN13", "BIN14", "BIN15",
+    "BIN16", "BIN17", "BIN18", "BIN19", "BIN20",
+    "BIN21", "BIN22"};
 
   Configurable<int> nBin{"nBin", 100, "No of bis per axis"};
   ConfigurableAxis axisVtx{"axisVtx", {VARIABLE_WIDTH, -10, 10}, "vertex axis for mixed event histograms"};
 
   // Use half-integer edges for inclusive integer multiplicity bins.
-  ConfigurableAxis axisMult1{"axisMult1", {VARIABLE_WIDTH, 39.5, 85.5}, "axisMult1"};
-  ConfigurableAxis axisMult2{"axisMult2", {VARIABLE_WIDTH, 85.5, 140.5}, "axisMult2"};
-  ConfigurableAxis axisMult3{"axisMult3", {VARIABLE_WIDTH, 140.5, 350.5}, "axisMult3"};
-  ConfigurableAxis axisMult4{"axisMult4", {VARIABLE_WIDTH, 39.5, 60.5}, "axisMult4"};
-  ConfigurableAxis axisMult5{"axisMult5", {VARIABLE_WIDTH, 60.5, 80.5}, "axisMult5"};
-  ConfigurableAxis axisMult6{"axisMult6", {VARIABLE_WIDTH, 80.5, 100.5}, "axisMult6"};
-  ConfigurableAxis axisMult7{"axisMult7", {VARIABLE_WIDTH, 100.5, 120.5}, "axisMult7"};
-  ConfigurableAxis axisMult8{"axisMult8", {VARIABLE_WIDTH, 120.5, 140.5}, "axisMult8"};
-  ConfigurableAxis axisMult9{"axisMult9", {VARIABLE_WIDTH, 140.5, 160.5}, "axisMult9"};
-  ConfigurableAxis axisMult10{"axisMult10", {VARIABLE_WIDTH, 160.5, 350.5}, "axisMult10"};
+  ConfigurableAxis axisMult1{"axisMult1", {VARIABLE_WIDTH, 59.5, 70.5}, "axisMult1"};
+  ConfigurableAxis axisMult2{"axisMult2", {VARIABLE_WIDTH, 70.5, 80.5}, "axisMult2"};
+  ConfigurableAxis axisMult3{"axisMult3", {VARIABLE_WIDTH, 80.5, 90.5}, "axisMult3"};
+  ConfigurableAxis axisMult4{"axisMult4", {VARIABLE_WIDTH, 90.5, 100.5}, "axisMult4"};
+  ConfigurableAxis axisMult5{"axisMult5", {VARIABLE_WIDTH, 100.5, 110.5}, "axisMult5"};
+  ConfigurableAxis axisMult6{"axisMult6", {VARIABLE_WIDTH, 110.5, 120.5}, "axisMult6"};
+  ConfigurableAxis axisMult7{"axisMult7", {VARIABLE_WIDTH, 120.5, 130.5}, "axisMult7"};
+  ConfigurableAxis axisMult8{"axisMult8", {VARIABLE_WIDTH, 130.5, 140.5}, "axisMult8"};
+  ConfigurableAxis axisMult9{"axisMult9", {VARIABLE_WIDTH, 140.5, 150.5}, "axisMult9"};
+  ConfigurableAxis axisMult10{"axisMult10", {VARIABLE_WIDTH, 150.5, 160.5}, "axisMult10"};
+  ConfigurableAxis axisMult11{"axisMult11", {VARIABLE_WIDTH, 160.5, 170.5}, "axisMult11"};
+  ConfigurableAxis axisMult12{"axisMult12", {VARIABLE_WIDTH, 170.5, 180.5}, "axisMult12"};
+  ConfigurableAxis axisMult13{"axisMult13", {VARIABLE_WIDTH, 180.5, 190.5}, "axisMult13"};
+  ConfigurableAxis axisMult14{"axisMult14", {VARIABLE_WIDTH, 190.5, 200.5}, "axisMult14"};
+  ConfigurableAxis axisMult15{"axisMult15", {VARIABLE_WIDTH, 200.5, 210.5}, "axisMult15"};
+  ConfigurableAxis axisMult16{"axisMult16", {VARIABLE_WIDTH, 210.5, 220.5}, "axisMult16"};
+  ConfigurableAxis axisMult17{"axisMult17", {VARIABLE_WIDTH, 220.5, 230.5}, "axisMult17"};
+  ConfigurableAxis axisMult18{"axisMult18", {VARIABLE_WIDTH, 230.5, 240.5}, "axisMult18"};
+  ConfigurableAxis axisMult19{"axisMult19", {VARIABLE_WIDTH, 240.5, 250.5}, "axisMult19"};
+  ConfigurableAxis axisMult20{"axisMult20", {VARIABLE_WIDTH, 250.5, 260.5}, "axisMult20"};
+  ConfigurableAxis axisMult21{"axisMult21", {VARIABLE_WIDTH, 260.5, 270.5}, "axisMult21"};
+  ConfigurableAxis axisMult22{"axisMult22", {VARIABLE_WIDTH, 270.5, 280.5}, "axisMult22"};
 
   Configurable<bool> doMixedEvent{"doMixedEvent", true, "Fill mixed-event TRI correlations"};
   Configurable<int> nMixedEvents{"nMixedEvents", 5, "Number of mixed events per trigger event"};
 
   // Same multiplicity limits as in FoxWolframCorrelation (inclusive, same values in both tasks).
   // They set how many mixing pools are active and are checked against axisMult1..10.
-  Configurable<std::vector<int>> multLower{"multLower", {40, 86, 141, 40, 61, 81, 101, 121, 141, 161}, "lower multip. limits (inclusive)"};
-  Configurable<std::vector<int>> multUpper{"multUpper", {85, 140, 350, 60, 80, 100, 120, 140, 160, 350}, "upper multip. limits (inclusive)"};
+  Configurable<std::vector<int>> multLower{"multLower", {60, 71, 81, 91, 101, 111, 121, 131, 141, 151, 161, 171, 181, 191, 201, 211, 221, 231, 241, 251, 261, 271}, "lower multip. limits (inclusive)"};
+  Configurable<std::vector<int>> multUpper{"multUpper", {70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270, 280}, "upper multip. limits (inclusive)"};
 
-  static constexpr int MaxMultBins = 10;
+  static constexpr int MaxMultBins = 22;
   int nMultBins = 0; // set in init() from multLower/multUpper
 
   // Choose the pair selection for mixed-event correlations.
@@ -1171,32 +1297,38 @@ struct FoxWolframCorrelationMixing {
     // The binning policies are fixed objects, so check that each axisMultK matches [multLower-0.5, multUpper+0.5].
     const std::array<std::vector<double>, MaxMultBins> axisEdges = {
       axisMult1.value, axisMult2.value, axisMult3.value, axisMult4.value, axisMult5.value,
-      axisMult6.value, axisMult7.value, axisMult8.value, axisMult9.value, axisMult10.value};
+      axisMult6.value, axisMult7.value, axisMult8.value, axisMult9.value, axisMult10.value,
+      axisMult11.value, axisMult12.value, axisMult13.value, axisMult14.value, axisMult15.value,
+      axisMult16.value, axisMult17.value, axisMult18.value, axisMult19.value, axisMult20.value,
+      axisMult21.value, axisMult22.value};
 
     //// Each mixing axis must cover its configured integer multiplicity interval ////
-    for (int i = 0; i < nMultBins; ++i) {
-      const auto& edges = axisEdges[i];
-      const double lo = multLower.value[i] - 0.5;
-      const double hi = multUpper.value[i] + 0.5;
-      if (multLower.value[i] > multUpper.value[i] || edges.size() < 2 ||
-          std::abs(edges[edges.size() - 2] - lo) > 1.e-6 ||
-          std::abs(edges.back() - hi) > 1.e-6) {
-        LOGF(fatal, "axisMult%d must match multiplicity limits [%.1f, %.1f]", i + 1, lo, hi);
-      }
-    }
+    // for (int i = 0; i < nMultBins; ++i) {
+    //   const auto& edges = axisEdges[i];
+    //   const double lowLim = multLower.value[i] - 0.5;
+    //   const double highLim = multUpper.value[i] + 0.5;
+    //   if (multLower.value[i] > multUpper.value[i] || edges.size() < 2 ||
+    //       std::abs(edges[edges.size() - 2] - lowLim) > 1.e-6 ||
+    //       std::abs(edges.back() - highLim) > 1.e-6) {
+    //     LOGF(fatal, "axisMult%d must match multiplicity limits [%.1f, %.1f]", i + 1, lowLim, highLim);
+    //   }
+    // }
 
     pools = {&pairBIN1, &pairBIN2, &pairBIN3, &pairBIN4, &pairBIN5,
-             &pairBIN6, &pairBIN7, &pairBIN8, &pairBIN9, &pairBIN10};
+             &pairBIN6, &pairBIN7, &pairBIN8, &pairBIN9, &pairBIN10,
+             &pairBIN11, &pairBIN12, &pairBIN13, &pairBIN14, &pairBIN15,
+             &pairBIN16, &pairBIN17, &pairBIN18, &pairBIN19, &pairBIN20,
+             &pairBIN21, &pairBIN22};
 
     const AxisSpec axisDeltaEta{32, -1.6, +1.6, "#Delta#eta"};
     const AxisSpec axisDeltaPhi{72, -constants::math::PIHalf, +3 * constants::math::PIHalf, "#Delta#phi"};
-    const AxisSpec axisEvent{10, 0.5, 10.5, "#Multip. Bin", "EventAxis"};
+    const AxisSpec axisEvent{MaxMultBins, 0.5, MaxMultBins + 0.5, "#Multip. Bin", "EventAxis"};
 
     // Label mixed-event pair counts by multiplicity interval.
     histos.add("MixingPairs/MixingPairsNoLA", "MixingPairsNoLA", kTH1D, {axisEvent}, false);
     auto* mixingPairsNoLA = histos.get<TH1>(HIST("MixingPairs/MixingPairsNoLA"))->GetXaxis();
     for (int i = 0; i < MaxMultBins; ++i) {
-      mixingPairsNoLA->SetBinLabel(i + 1, i < 3 ? fmt::format("mixPairsLA_RANGE{}", i + 1).c_str() : fmt::format("mixPairsLA_BIN{}", i + 1).c_str());
+      mixingPairsNoLA->SetBinLabel(i + 1, fmt::format("mixPairsLA_BIN{}", i + 1).c_str());
     }
 
     // Register mixed-event correlation histograms for all intervals.
@@ -1219,18 +1351,42 @@ struct FoxWolframCorrelationMixing {
   BinningType binningOnPosMultip8{{axisVtx, axisMult8}};
   BinningType binningOnPosMultip9{{axisVtx, axisMult9}};
   BinningType binningOnPosMultip10{{axisVtx, axisMult10}};
+  BinningType binningOnPosMultip11{{axisVtx, axisMult11}};
+  BinningType binningOnPosMultip12{{axisVtx, axisMult12}};
+  BinningType binningOnPosMultip13{{axisVtx, axisMult13}};
+  BinningType binningOnPosMultip14{{axisVtx, axisMult14}};
+  BinningType binningOnPosMultip15{{axisVtx, axisMult15}};
+  BinningType binningOnPosMultip16{{axisVtx, axisMult16}};
+  BinningType binningOnPosMultip17{{axisVtx, axisMult17}};
+  BinningType binningOnPosMultip18{{axisVtx, axisMult18}};
+  BinningType binningOnPosMultip19{{axisVtx, axisMult19}};
+  BinningType binningOnPosMultip20{{axisVtx, axisMult20}};
+  BinningType binningOnPosMultip21{{axisVtx, axisMult21}};
+  BinningType binningOnPosMultip22{{axisVtx, axisMult22}};
 
-  // Create independent mixing pools for the ten multiplicity intervals.
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN1{binningOnPosMultip1, nMixedEvents, -1, &cache_bin1};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN2{binningOnPosMultip2, nMixedEvents, -1, &cache_bin2};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN3{binningOnPosMultip3, nMixedEvents, -1, &cache_bin3};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN4{binningOnPosMultip4, nMixedEvents, -1, &cache_bin4};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN5{binningOnPosMultip5, nMixedEvents, -1, &cache_bin5};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN6{binningOnPosMultip6, nMixedEvents, -1, &cache_bin6};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN7{binningOnPosMultip7, nMixedEvents, -1, &cache_bin7};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN8{binningOnPosMultip8, nMixedEvents, -1, &cache_bin8};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN9{binningOnPosMultip9, nMixedEvents, -1, &cache_bin9};
-  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN10{binningOnPosMultip10, nMixedEvents, -1, &cache_bin10};
+  // Create independent mixing pools for the 22 multiplicity intervals.
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN1{binningOnPosMultip1, nMixedEvents, -1, &cacheBin1};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN2{binningOnPosMultip2, nMixedEvents, -1, &cacheBin2};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN3{binningOnPosMultip3, nMixedEvents, -1, &cacheBin3};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN4{binningOnPosMultip4, nMixedEvents, -1, &cacheBin4};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN5{binningOnPosMultip5, nMixedEvents, -1, &cacheBin5};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN6{binningOnPosMultip6, nMixedEvents, -1, &cacheBin6};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN7{binningOnPosMultip7, nMixedEvents, -1, &cacheBin7};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN8{binningOnPosMultip8, nMixedEvents, -1, &cacheBin8};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN9{binningOnPosMultip9, nMixedEvents, -1, &cacheBin9};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN10{binningOnPosMultip10, nMixedEvents, -1, &cacheBin10};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN11{binningOnPosMultip11, nMixedEvents, -1, &cacheBin11};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN12{binningOnPosMultip12, nMixedEvents, -1, &cacheBin12};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN13{binningOnPosMultip13, nMixedEvents, -1, &cacheBin13};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN14{binningOnPosMultip14, nMixedEvents, -1, &cacheBin14};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN15{binningOnPosMultip15, nMixedEvents, -1, &cacheBin15};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN16{binningOnPosMultip16, nMixedEvents, -1, &cacheBin16};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN17{binningOnPosMultip17, nMixedEvents, -1, &cacheBin17};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN18{binningOnPosMultip18, nMixedEvents, -1, &cacheBin18};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN19{binningOnPosMultip19, nMixedEvents, -1, &cacheBin19};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN20{binningOnPosMultip20, nMixedEvents, -1, &cacheBin20};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN21{binningOnPosMultip21, nMixedEvents, -1, &cacheBin21};
+  SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType> pairBIN22{binningOnPosMultip22, nMixedEvents, -1, &cacheBin22};
 
   // Pointers to the pools so they can be processed in a loop (filled in init()).
   using MixPair = SameKindPair<aod::TriangleCollisions, aod::TriangleTracks, BinningType>;
@@ -1264,11 +1420,11 @@ struct FoxWolframCorrelationMixing {
 
         // Count accepted pairs in the corresponding multiplicity interval.
         histos.fill(HIST("MixingPairs/MixingPairsNoLA"), binIndex);
-        static_for<0, 9>([&](auto i) {
-          constexpr int idx = i.value;
-          if (binIndex == idx + 1) {
-            histos.fill(HIST("Corelations/bProjTRI_") + HIST(mixedBinNames[idx]), deltaPhi);
-            histos.fill(HIST("Corelations/bTRI_") + HIST(mixedBinNames[idx]), deltaPhi, deltaEta);
+        static_for<0, MaxMultBins - 1>([&](auto i) {
+          constexpr int IdxVal = i.value;
+          if (binIndex == IdxVal + 1) {
+            histos.fill(HIST("Corelations/bProjTRI_") + HIST(MixedBinNames[IdxVal]), deltaPhi);
+            histos.fill(HIST("Corelations/bTRI_") + HIST(MixedBinNames[IdxVal]), deltaPhi, deltaEta);
           }
         });
       }
@@ -1295,6 +1451,7 @@ struct FoxWolframCorrelationMixing {
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
   return WorkflowSpec{
+    adaptAnalysisTask<FoxWolframRandomizePhi>(cfgc),
     adaptAnalysisTask<FoxWolframCorrelation>(cfgc),
     adaptAnalysisTask<FoxWolframCorrelationMixing>(cfgc),
   };

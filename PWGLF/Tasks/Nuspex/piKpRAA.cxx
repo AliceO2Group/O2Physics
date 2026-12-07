@@ -593,10 +593,18 @@ struct PiKpRAA {
       registry.add("PtKaVsNchMCFwd_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
       registry.add("PtPrVsNchMCFwd_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
 
+      registry.add("PtPiVsNchMCFwd_HasFT0", "Gen Evts W/at leas One Rec. Coll + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_HasFT0", "Gen Evts W/at leas One Rec. Coll + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_HasFT0", "Gen Evts W/at leas One Rec. Coll + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
       // DENOMITOR OF THE SIGNAL LOSS. USES ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES (A LA PI0)
       registry.add("PtPiVsNchMCFwd_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
       registry.add("PtKaVsNchMCFwd_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
       registry.add("PtPrVsNchMCFwd_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      registry.add("PtPiVsNchMCFwd_HasFT0_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_HasFT0_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_HasFT0_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
 
       // =======================================
 
@@ -1540,11 +1548,13 @@ struct PiKpRAA {
         bool hasft0{false};
         bool hastvx{false};
         bool hasBcFT0TVX{false};
+        bool hasBcFT0{false};
 
         hasbc = collision.has_foundBC();
         hasft0 = collision.has_foundFT0();
         hastvx = collision.selection_bit(o2::aod::evsel::kIsTriggerTVX);
         hasBcFT0TVX = (hasbc && hasft0 && hastvx);
+        hasBcFT0 = (hasbc && hasft0);
 
         if (hasBcFT0TVX) {
           // NUMERATOR/DENOMINATOR OF THE EVENT LOSS
@@ -1605,6 +1615,12 @@ struct PiKpRAA {
 
           // TO COMPUTE SIGNAL LOSS RELATIVE TO THE MC SIGNAL OF EVENTS WITH FT0 INFO + TVX-TRIGGERED
           if (particle.pdgCode() == PDG_t::kPiPlus || particle.pdgCode() == PDG_t::kPiMinus) {
+            if (hasBcFT0) {
+              registry.fill(HIST("PtPiVsNchMCFwd_HasFT0"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtPiVsNchMCFwd_HasFT0_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
             if (hasBcFT0TVX) {
               registry.fill(HIST("PtPiVsNchMC_HasFT0AndTVX"), particle.pt(), nChMCTPCAcc);
               registry.fill(HIST("PtPiVsNchMCFwd_HasFT0AndTVX"), particle.pt(), nChMCForward);
@@ -1614,6 +1630,12 @@ struct PiKpRAA {
               }
             }
           } else if (particle.pdgCode() == PDG_t::kKPlus || particle.pdgCode() == PDG_t::kKMinus) {
+            if (hasBcFT0) {
+              registry.fill(HIST("PtKaVsNchMCFwd_HasFT0"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtKaVsNchMCFwd_HasFT0_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
             if (hasBcFT0TVX) {
               registry.fill(HIST("PtKaVsNchMC_HasFT0AndTVX"), particle.pt(), nChMCTPCAcc);
               registry.fill(HIST("PtKaVsNchMCFwd_HasFT0AndTVX"), particle.pt(), nChMCForward);
@@ -1623,6 +1645,12 @@ struct PiKpRAA {
               }
             }
           } else if (particle.pdgCode() == PDG_t::kProton || particle.pdgCode() == PDG_t::kProtonBar) {
+            if (hasBcFT0) {
+              registry.fill(HIST("PtPrVsNchMCFwd_HasFT0"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtPrVsNchMCFwd_HasFT0_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
             if (hasBcFT0TVX) {
               registry.fill(HIST("PtPrVsNchMC_HasFT0AndTVX"), particle.pt(), nChMCTPCAcc);
               registry.fill(HIST("PtPrVsNchMCFwd_HasFT0AndTVX"), particle.pt(), nChMCForward);

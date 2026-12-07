@@ -38,9 +38,35 @@ namespace o2::aod
 
 namespace emmcbinnedgen
 {
+inline std::vector<double> generatedPtBins()
+{
+  std::vector<double> bins;
+  bins.reserve(72);
+  for (int i = 0; i < 2; i++) {              // o2-linter: disable=magic-number (just numbers for binning)
+    bins.emplace_back(0.05 * (i - 0) + 0.0); // from 0 to 0.05 GeV/c, every 0.05 GeV/c
+  }
+  for (int i = 2; i < 51; i++) {            // o2-linter: disable=magic-number (just numbers for binning)
+    bins.emplace_back(0.1 * (i - 2) + 0.1); // from 0.1 to 4.9 GeV/c, every 0.1 GeV/c
+  }
+  for (int i = 51; i < 61; i++) {            // o2-linter: disable=magic-number (just numbers for binning)
+    bins.emplace_back(0.5 * (i - 51) + 5.0); // from 5 to 9.5 GeV/c, every 0.5 GeV/c
+  }
+  for (int i = 61; i < 72; i++) {             // o2-linter: disable=magic-number (just numbers for binning)
+    bins.emplace_back(1.0 * (i - 61) + 10.0); // from 10 to 20 GeV/c, every 1 GeV/c
+  }
+  return bins;
+}
+
+inline std::vector<double> generatedAbsYBins()
+{
+  return {0.0, 0.8, 0.9};
+}
+
 DECLARE_SOA_COLUMN(GeneratedGamma, generatedGamma, std::vector<uint16_t>);             //! gamma binned generated data
 DECLARE_SOA_COLUMN(GeneratedPi0, generatedPi0, std::vector<uint16_t>);                 //! pi0 binned generated data
 DECLARE_SOA_COLUMN(GeneratedEta, generatedEta, std::vector<uint16_t>);                 //! eta binned generated data
+DECLARE_SOA_COLUMN(GeneratedPositron, generatedPositron, std::vector<uint16_t>);       //! primary positrons binned in pT and |y|
+DECLARE_SOA_COLUMN(GeneratedElectron, generatedElectron, std::vector<uint16_t>);       //! primary electrons binned in pT and |y|
 DECLARE_SOA_COLUMN(GeneratedOmega, generatedOmega, std::vector<uint16_t>);             //! omega(782) binned generated data
 DECLARE_SOA_COLUMN(GeneratedPhi, generatedPhi, std::vector<uint16_t>);                 //! phi(1020) binned generated data
 DECLARE_SOA_COLUMN(GeneratedChargedPion, generatedChargedPion, std::vector<uint16_t>); //! charged pion binned generated data
@@ -71,6 +97,23 @@ DECLARE_SOA_TABLE(BinnedGenPts, "AOD", "BINNEDGENPT", // To be joined with EMMCE
                   // emmcbinnedgen::GeneratedLambda
 );
 using BinnedGenPt = BinnedGenPts::iterator;
+
+DECLARE_SOA_TABLE(BinnedGenElectrons, "AOD", "BINNEDGENELE", //! Primary electrons and positrons binned per MC collision
+                  mcparticle::McCollisionId,
+                  emmcbinnedgen::GeneratedPositron,
+                  emmcbinnedgen::GeneratedElectron);
+using BinnedGenElectron = BinnedGenElectrons::iterator;
+
+namespace emmcbinnedgendalitz
+{
+DECLARE_SOA_COLUMN(GeneratedPi0Dalitz, generatedPi0Dalitz, std::vector<uint16_t>); //! pi0 -> e+e-gamma binned generated data (pT, |y|, m_ee)
+DECLARE_SOA_COLUMN(GeneratedEtaDalitz, generatedEtaDalitz, std::vector<uint16_t>); //! eta -> e+e-gamma binned generated data (pT, |y|, m_ee)
+} // namespace emmcbinnedgendalitz
+
+DECLARE_SOA_TABLE(BinnedGenDalitzs, "AOD", "BINNEDGENDAL", // To be joined with EMMCEvents table at analysis level.
+                  emmcbinnedgendalitz::GeneratedPi0Dalitz,
+                  emmcbinnedgendalitz::GeneratedEtaDalitz);
+using BinnedGenDalitz = BinnedGenDalitzs::iterator;
 
 // DECLARE_SOA_TABLE(BinnedGenPtAccs, "AOD", "BINNEDGENPTACC", // To be joined with EMMCEvents table at analysis level.
 //                   emmcbinnedgen::GeneratedPi0_Acc_gg,
@@ -504,7 +547,36 @@ DECLARE_SOA_TABLE_VERSIONED(EMPrimaryElectronsFromDalitz_001, "AOD", "EMPRIMARYE
                             emprimaryelectron::MeanClusterSizeITSib<track::ITSClusterSizes>,
                             emprimaryelectron::MeanClusterSizeITSob<track::ITSClusterSizes>);
 
-using EMPrimaryElectronsFromDalitz = EMPrimaryElectronsFromDalitz_001;
+DECLARE_SOA_TABLE_VERSIONED(EMPrimaryElectronsFromDalitz_002, "AOD", "EMPRIMARYELDA", 2, //!
+                            o2::soa::Index<>, emprimaryelectron::CollisionId,
+                            emprimaryelectron::TrackId, emprimaryelectron::Sign,
+                            track::Pt, track::Eta, track::Phi, track::DcaXY, track::DcaZ, track::CYY, track::CZY, track::CZZ,
+                            track::TPCNClsFindable, track::TPCNClsFindableMinusFound, track::TPCNClsFindableMinusCrossedRows, track::TPCNClsShared,
+                            track::TPCChi2NCl, track::TPCInnerParam,
+                            track::TPCSignal, pidtpc::TPCNSigmaEl, pidtpc::TPCNSigmaPi, pidtpc::TPCNSigmaKa, pidtpc::TPCNSigmaPr,
+                            pidtofbeta::Beta, pidtof::TOFNSigmaEl,
+                            track::ITSClusterSizes, track::ITSChi2NCl, track::TOFChi2, track::DetectorMap,
+
+                            // dynamic column
+                            track::TPCNClsFound<track::TPCNClsFindable, track::TPCNClsFindableMinusFound>,
+                            track::TPCNClsCrossedRows<track::TPCNClsFindable, track::TPCNClsFindableMinusCrossedRows>,
+                            track::TPCCrossedRowsOverFindableCls<track::TPCNClsFindable, track::TPCNClsFindableMinusCrossedRows>,
+                            track::TPCFoundOverFindableCls<track::TPCNClsFindable, track::TPCNClsFindableMinusFound>,
+                            track::v001::ITSClusterMap<track::ITSClusterSizes>, track::v001::ITSNCls<track::ITSClusterSizes>, track::v001::ITSNClsInnerBarrel<track::ITSClusterSizes>,
+                            track::TPCFractionSharedCls<track::TPCNClsShared, track::TPCNClsFindable, track::TPCNClsFindableMinusFound>,
+                            track::HasITS<track::DetectorMap>, track::HasTPC<track::DetectorMap>, track::HasTRD<track::DetectorMap>, track::HasTOF<track::DetectorMap>,
+
+                            emprimaryelectron::Signed1Pt<track::Pt, emprimaryelectron::Sign>,
+                            emprimaryelectron::P<track::Pt, track::Eta>,
+                            emprimaryelectron::Px<track::Pt, track::Phi>,
+                            emprimaryelectron::Py<track::Pt, track::Phi>,
+                            emprimaryelectron::Pz<track::Pt, track::Eta>,
+                            emprimaryelectron::Tgl<track::Eta>,
+                            emprimaryelectron::MeanClusterSizeITS<track::ITSClusterSizes>,
+                            emprimaryelectron::MeanClusterSizeITSib<track::ITSClusterSizes>,
+                            emprimaryelectron::MeanClusterSizeITSob<track::ITSClusterSizes>);
+
+using EMPrimaryElectronsFromDalitz = EMPrimaryElectronsFromDalitz_002;
 
 // iterators
 using EMPrimaryElectronFromDalitz = EMPrimaryElectronsFromDalitz::iterator;
@@ -516,7 +588,7 @@ DECLARE_SOA_TABLE(EMPrimaryElectronsFromDalitzTmp, "AOD", "EMPRIMARYELDATMP", //
                   track::Pt, track::Eta, track::Phi, track::DcaXY, track::DcaZ, track::CYY, track::CZY, track::CZZ,
                   track::TPCNClsFindable, track::TPCNClsFindableMinusFound, track::TPCNClsFindableMinusCrossedRows, track::TPCNClsShared,
                   track::TPCChi2NCl, track::TPCInnerParam,
-                  track::TPCSignal, pidtpc::TPCNSigmaEl, pidtpc::TPCNSigmaPi,
+                  track::TPCSignal, pidtpc::TPCNSigmaEl, pidtpc::TPCNSigmaPi, pidtpc::TPCNSigmaKa, pidtpc::TPCNSigmaPr,
                   pidtofbeta::Beta, pidtof::TOFNSigmaEl,
                   track::ITSClusterSizes, track::ITSChi2NCl, track::TOFChi2, track::DetectorMap,
 
@@ -606,6 +678,10 @@ DECLARE_SOA_COLUMN(RunNumber, runNumber, int);                 //! run of the so
 DECLARE_SOA_COLUMN(Timestamp, timestamp, uint64_t);            //! CCDB timestamp of the source collision (builder run 2 on derived data: no BCs)
 DECLARE_SOA_COLUMN(MultNTracksPVeta1, multNTracksPVeta1, int); //! PV contributors with |eta| < 1 of the source collision
 DECLARE_SOA_COLUMN(MultFT0M, multFT0M, float);                 //! FT0A + FT0C amplitude of the source collision
+DECLARE_SOA_COLUMN(PartnerDz, partnerDz, float);               //! mixed: z_vtx(partner) - z_vtx(current) (cm); N-photon mixing: mean |difference| over the N partners; same event: 0
+DECLARE_SOA_COLUMN(PartnerDCent, partnerDCent, float);         //! as PartnerDz for the centrality (%)
+DECLARE_SOA_COLUMN(PartnerDOcc, partnerDOcc, float);           //! as PartnerDz for the occupancy
+DECLARE_SOA_COLUMN(PartnerDt, partnerDt, float);               //! as PartnerDz for the time, |timestamp(partner) - timestamp(current)| (s)
 } // namespace pcmmixcol
 DECLARE_SOA_TABLE(PCMMixCollisions, "AOD", "PCMMIXCOL", //!
                   o2::soa::Index<>, collision::PosX, collision::PosY, collision::PosZ,
@@ -614,7 +690,8 @@ DECLARE_SOA_TABLE(PCMMixCollisions, "AOD", "PCMMIXCOL", //!
                   pcmmixcol::CentFT0M, pcmmixcol::CentFT0A, pcmmixcol::CentFT0C,
                   pcmmixcol::IsMixed, pcmmixcol::SourceCollisionId, pcmmixcol::SourceEventUid,
                   pcmmixcol::ZBin, pcmmixcol::OccBin, pcmmixcol::Occupancy, pcmmixcol::FirstLeg, pcmmixcol::NLegs,
-                  pcmmixcol::RunNumber, pcmmixcol::MultNTracksPVeta1, pcmmixcol::MultFT0M, pcmmixcol::Timestamp);
+                  pcmmixcol::RunNumber, pcmmixcol::MultNTracksPVeta1, pcmmixcol::MultFT0M, pcmmixcol::Timestamp,
+                  pcmmixcol::PartnerDz, pcmmixcol::PartnerDCent, pcmmixcol::PartnerDOcc, pcmmixcol::PartnerDt);
 using PCMMixCollision = PCMMixCollisions::iterator;
 
 namespace pcmmixleg
@@ -657,6 +734,9 @@ DECLARE_SOA_COLUMN(SourcePvCovYZ, sourcePvCovYZ, float);          //!
 DECLARE_SOA_COLUMN(SourcePvCovZZ, sourcePvCovZZ, float);          //!
 DECLARE_SOA_COLUMN(SourcePvChi2, sourcePvChi2, float);            //!
 DECLARE_SOA_COLUMN(SourcePvNContrib, sourcePvNContrib, uint16_t); //!
+DECLARE_SOA_COLUMN(AlignDx, alignDx, float);                      //!
+DECLARE_SOA_COLUMN(AlignDy, alignDy, float);                      //!
+DECLARE_SOA_COLUMN(AlignDz, alignDz, float);                      //!
 DECLARE_SOA_COLUMN(OrigTrackId, origTrackId, int);                //! AO2D track (DF of the source event)
 DECLARE_SOA_COLUMN(McParticleId, mcParticleId, int);              //! MC: particle of the leg (DF of the source event), -1 without
 DECLARE_SOA_COLUMN(McMotherId, mcMotherId, int);                  //! MC: first mother (DF of the source event), -1 without
@@ -691,6 +771,7 @@ DECLARE_SOA_TABLE(PCMMixLegs, "AOD", "PCMMIXLEG", //!
                   pcmmixleg::SourcePx, pcmmixleg::SourcePy, pcmmixleg::SourcePz, pcmmixleg::SourceVx, pcmmixleg::SourceVy, pcmmixleg::SourceVz,
                   pcmmixleg::SourcePvX, pcmmixleg::SourcePvY, pcmmixleg::SourcePvZ, pcmmixleg::SourcePvCovXX, pcmmixleg::SourcePvCovXY, pcmmixleg::SourcePvCovXZ,
                   pcmmixleg::SourcePvCovYY, pcmmixleg::SourcePvCovYZ, pcmmixleg::SourcePvCovZZ, pcmmixleg::SourcePvChi2, pcmmixleg::SourcePvNContrib,
+                  pcmmixleg::AlignDx, pcmmixleg::AlignDy, pcmmixleg::AlignDz,
                   pcmmixleg::OrigTrackId, pcmmixleg::McParticleId, pcmmixleg::McMotherId, pcmmixleg::McPdg, pcmmixleg::McMotherPdg,
                   pcmmixleg::McMotherPx, pcmmixleg::McMotherPy, pcmmixleg::McMotherPz, pcmmixleg::McGrandMotherId, pcmmixleg::McGrandMotherPdg, pcmmixleg::McAncestorId,
                   pcmmixleg::McGGMotherId, pcmmixleg::McGGMotherPdg, pcmmixleg::McRootId, pcmmixleg::McRootPdg, pcmmixleg::McRootDepth, pcmmixleg::McVx, pcmmixleg::McVy, pcmmixleg::McVz,
@@ -734,7 +815,8 @@ DECLARE_SOA_COLUMN(TrackIdDelta, trackIdDelta, int); //! AO2D track index minus 
 DECLARE_SOA_TABLE(PCMFreeLegIds, "AOD", "PCMFREELEGID", //! rows in increasing track order; track index = running sum of TrackIdDelta over the DF
                   o2::soa::Index<>, pcmfreeleg::CollisionId, pcmfreelegid::TrackIdDelta);
 using PCMFreeLegId = PCMFreeLegIds::iterator;
-DECLARE_SOA_TABLE(PCMFreeLegEMEventIds, "AOD", "PCMFREELEGEVID", pcmfreelegid::PMEventId); //! to be joined with PCMFreeLegIds
+DECLARE_SOA_TABLE(PCMFreeLegEMEventIds, "AOD", "PCMFREELEGEVID", pcmfreelegid::PMEventId);                        //! to be joined with PCMFreeLegIds
+DECLARE_SOA_TABLE(PCMFreeLegMCLabels, "AOD", "PCMFLMCLABEL", v0legmclabel::EMMCParticleId, v0legmclabel::McMask); //! MC label of a free leg (derived MC), to be joined with PCMFreeLegs
 
 // builder run 2 output (same columns as the run-1 tables; collisionId = PCMMixCollisions row, trackId = PCMMixLegs row,
 // v0Id >= 0: original pairing of run 1, -1: crossed pairing)

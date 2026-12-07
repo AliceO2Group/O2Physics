@@ -66,37 +66,6 @@ void MixingHandler::AddMixingVariable(int var, const std::vector<float>& binLims
   VarManager::SetUseVariable(var);
 }
 
-/*
-//_________________________________________________________________________
-int MixingHandler::GetMixingVariable(VarManager::Variables var)
-{
-  int i = 0;
-  for (auto v = fVariables.begin(); v != fVariables.end(); v++, i++) {
-    if (*v == var) {
-      return i;
-    }
-  }
-  return -1;
-}
-*/
-
-/*
-//_________________________________________________________________________
-std::vector<float> MixingHandler::GetMixingVariableLimits(VarManager::Variables var)
-{
-  std::vector<float> binLimits;
-  int i = 0;
-  for (auto v = fVariables.begin(); v != fVariables.end(); v++, i++) {
-    if (*v == var) {
-      for (int iBin = 0; iBin < fVariableLimits[i].GetSize(); ++iBin) {
-        binLimits.push_back(fVariableLimits[i].At(iBin));
-      }
-      break;
-    }
-  }
-  return binLimits;
-}*/
-
 //_________________________________________________________________________
 void MixingHandler::Init()
 {

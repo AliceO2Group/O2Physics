@@ -21,11 +21,15 @@
 #define DPG_TASKS_TPC_TPCSKIMSTABLECREATOR_H_
 
 #include "Common/DataModel/OccupancyTables.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
+#include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <ReconstructionDataFormats/PID.h>
 
+#include <array>
 #include <cstdint>
+#include <string_view>
 
 namespace o2::aod
 {
@@ -38,6 +42,7 @@ DECLARE_SOA_COLUMN(BetaGamma, betaGamma, float);
 DECLARE_SOA_COLUMN(NormMultTPC, normMultTPC, float);
 DECLARE_SOA_COLUMN(NormNClustersTPC, normNClustersTPC, float);
 DECLARE_SOA_COLUMN(NormNClustersTPCPID, normNClustersTPCPID, float);
+DECLARE_SOA_COLUMN(NormNClustersShared, normNClustersShared, float);
 DECLARE_SOA_COLUMN(PidIndex, pidIndex, uint8_t);
 DECLARE_SOA_COLUMN(NSigTPC, nSigTPC, float);
 DECLARE_SOA_COLUMN(NSigTOF, nSigTOF, float);
@@ -56,6 +61,13 @@ DECLARE_SOA_COLUMN(HadronicRate, hadronicRate, float);
 DECLARE_SOA_COLUMN(BcGlobalIndex, bcGlobalIndex, int);
 DECLARE_SOA_COLUMN(BcTimeFrameId, bcTimeFrameId, int);
 DECLARE_SOA_COLUMN(BcBcInTimeFrame, bcBcInTimeFrame, int);
+DECLARE_SOA_COLUMN(NClustersITS, nClustersITS, uint8_t); //! number of ITS clusters of the track
+// MC-only columns
+DECLARE_SOA_COLUMN(McTunedTPCSignal, mcTunedTPCSignal, float);      //! TPC dE/dx after Tune-on-Data (MC only)
+DECLARE_SOA_COLUMN(McPdgCode, mcPdgCode, int);                      //! PDG code of the associated MC particle (0 if no MC match)
+DECLARE_SOA_COLUMN(McMotherPdgCode, mcMotherPdgCode, int);          //! PDG code of the first mother of the associated MC particle (0 if none)
+DECLARE_SOA_COLUMN(McIsPhysicalPrimary, mcIsPhysicalPrimary, bool); //! Physical-primary flag of the associated MC particle
+DECLARE_SOA_COLUMN(McPidIndex, mcPidIndex, int8_t);                 //! True species as o2::track::PID index (-1 if not e/mu/pi/K/p/d/t/He3/alpha or no MC match)
 } // namespace tpcskims
 
 #define TPCSKIMS_COLUMNS_BASE      \
@@ -73,6 +85,7 @@ DECLARE_SOA_COLUMN(BcBcInTimeFrame, bcBcInTimeFrame, int);
     tpcskims::NormMultTPC,         \
     tpcskims::NormNClustersTPC,    \
     tpcskims::NormNClustersTPCPID, \
+    tpcskims::NormNClustersShared, \
     tpcskims::PidIndex,            \
     tpcskims::NSigTPC,             \
     tpcskims::NSigTOF,             \
@@ -94,7 +107,17 @@ DECLARE_SOA_COLUMN(BcBcInTimeFrame, bcBcInTimeFrame, int);
     tpcskims::GammaPsiPair
 
 #define TPCSKIMS_COLUMNS_TOF \
-  TPCSKIMS_COLUMNS_BASE
+  TPCSKIMS_COLUMNS_BASE,     \
+    tpcskims::NClustersITS,  \
+    o2::aod::track::DcaXY,   \
+    o2::aod::track::DcaZ
+
+#define TPCSKIMS_COLUMNS_MC        \
+  tpcskims::McTunedTPCSignal,      \
+    tpcskims::McPdgCode,           \
+    tpcskims::McMotherPdgCode,     \
+    tpcskims::McIsPhysicalPrimary, \
+    tpcskims::McPidIndex
 
 #define TPCSKIMS_COLUMNS_TRACK_QA                   \
   tpcskims::BcGlobalIndex,                          \
@@ -134,6 +157,15 @@ DECLARE_SOA_TABLE(SkimmedTPCTOFTreeWithTrkQA, "AOD", "TPCTOFSKIMWQA",
                   TPCSKIMS_COLUMNS_TOF,
                   TPCSKIMS_COLUMNS_TRACK_QA);
 
+// MC companion tables: filled only by the *Mc process functions, one row for each row of
+// SkimmedTPCV0Tree(WithTrkQA) / SkimmedTPCTOFTree(WithTrkQA), in the same order (row-aligned, joinable)
+DECLARE_SOA_TABLE(SkimmedTPCV0TreeMc, "AOD", "TPCSKIMV0MC",
+                  TPCSKIMS_COLUMNS_MC);
+
+DECLARE_SOA_TABLE(SkimmedTPCTOFTreeMc, "AOD", "TPCTOFSKIMMC",
+                  TPCSKIMS_COLUMNS_MC);
+
+#undef TPCSKIMS_COLUMNS_MC
 #undef TPCSKIMS_COLUMNS_TRACK_QA
 #undef TPCSKIMS_COLUMNS_TOF
 #undef TPCSKIMS_COLUMNS_V0
@@ -163,5 +195,7 @@ constexpr double UndefValueDouble{-999.};
 constexpr double MultiplicityNorm{11000.};
 
 constexpr float OneToKilo{1e-3f};
+
+constexpr std::array<std::string_view, o2::track::PID::NIDs> ParticleNames{"e", "#mu", "#pi", "K", "p", "d", "t", "{}^{3}He", "#alpha"};
 } // namespace o2::dpg_tpcskimstablecreator
 #endif // DPG_TASKS_TPC_TPCSKIMSTABLECREATOR_H_

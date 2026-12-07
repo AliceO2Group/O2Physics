@@ -43,6 +43,11 @@ o2physics_add_dpl_workflow(dpt-dpt-per-run-extra-qc
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore O2Physics::AnalysisCCDB
                            COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(q-space-balance-function
+                           SOURCES qSpaceBalanceFunction.cxx
+                           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
+                           COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(corr-reso
                            SOURCES corrReso.cxx
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore O2Physics::TwoPartCorrCore O2Physics::AnalysisCCDB
@@ -56,6 +61,11 @@ o2physics_add_dpl_workflow(neutron-proton-corr-zdc
 o2physics_add_dpl_workflow(di-hadron-cor
                            SOURCES diHadronCor.cxx
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore O2Physics::AnalysisCCDB O2Physics::GFWCore
+                           COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(forward-correlations
+                           SOURCES forwardCorrelations.cxx
+                           PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::PWGCFCore
                            COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(pid-di-hadron
@@ -144,7 +154,7 @@ o2physics_add_dpl_workflow(lambda-or-anti-lambda-producer-with-spin
                            COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(fox-wolfram-correlation
-                           SOURCES FoxWolframCorrelation.cxx
+                           SOURCES foxWolframCorrelation.cxx
                            PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
                            COMPONENT_NAME Analysis)
 
@@ -161,4 +171,9 @@ o2physics_add_dpl_workflow(hparticle-correlation
 o2physics_add_dpl_workflow(pid-long-range
                            SOURCES pidLongRange.cxx
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore O2Physics::TwoPartCorrCore O2Physics::AnalysisCCDB O2Physics::GFWCore
+                           COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(pid-di-hadron-with-casc
+                           SOURCES pidDiHadronWithCasc.cxx
+                           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore O2Physics::TwoPartCorrCore O2Physics::AnalysisCCDB
                            COMPONENT_NAME Analysis)

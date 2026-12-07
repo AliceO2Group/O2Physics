@@ -23,6 +23,7 @@
 
 #include "Common/CCDB/ctpRateFetcher.h"
 #include "Common/Core/CollisionTypeHelper.h"
+#include "Common/Core/PID/PIDHelpers.h" // IWYU pragma: export (getPIDIndex was defined here before)
 #include "Common/Core/PID/TPCPIDResponse.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/TableHelper.h"
@@ -149,33 +150,6 @@ struct pidTPCConfigurables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> phiEntranceCoeff1{"phiEntranceCoeff1", 1.026f, "phiEntrance = phi + phiEntranceCoeff1 * LightSpeedDm2PS * 0.5 * phiEntranceCoeff2 * 1/pT[GeV/c]"};
   o2::framework::Configurable<float> phiEntranceCoeff2{"phiEntranceCoeff2", 85.f, "phiEntrance = phi + phiEntranceCoeff1 * LightSpeedDm2PS * 0.5 * phiEntranceCoeff2 * 1/pT[GeV/c]"};
 };
-
-// helper getter - FIXME should be separate
-int getPIDIndex(const int pdgCode) // Get O2 PID index corresponding to MC PDG code
-{
-  switch (std::abs(pdgCode)) {
-    case 11:
-      return o2::track::PID::Electron;
-    case 13:
-      return o2::track::PID::Muon;
-    case 211:
-      return o2::track::PID::Pion;
-    case 321:
-      return o2::track::PID::Kaon;
-    case 2212:
-      return o2::track::PID::Proton;
-    case 1000010020:
-      return o2::track::PID::Deuteron;
-    case 1000010030:
-      return o2::track::PID::Triton;
-    case 1000020030:
-      return o2::track::PID::Helium3;
-    case 1000020040:
-      return o2::track::PID::Alpha;
-    default: // treat as pion if not any of the above
-      return o2::track::PID::Pion;
-  }
-}
 
 typedef struct Str_dEdx_correction {
   TMatrixD fMatrix;
@@ -723,7 +697,11 @@ class pidTPCModule
     }
     auto trackiterator = tracks.begin();
     if constexpr (requires { trackiterator.mcParticleId(); }) {
-      gRandom->SetSeed(0); // Ensure unique seed from UUID for each process call
+      if (bcs.size() != 0) {
+        const auto timestamp = bcs.begin().timestamp();
+        LOG(info) << "gRandom is seeded with timestamp of the 0-th bunch crossing (" << timestamp << ")";
+        gRandom->SetSeed(timestamp);
+      }
     }
 
     // preparatory step: we need the multiplicities for each collision

@@ -194,6 +194,8 @@ struct FemtoUniverseProducerTask {
     Configurable<int> confTPCOccupancyMax{"confTPCOccupancyMax", 5000, "Maximum value for TPC Occupancy selection"};
     Configurable<bool> confIsCent{"confIsCent", true, "Centrality or multiplicity selection"};
     Configurable<bool> confIsCheckRCTFlags{"confIsCheckRCTFlags", true, "Use RCTFlags"};
+    Configurable<bool> confActivateXiTruth{"confActivateXiTruth", false, "Include non-primary Xi/anti-Xi in MC truth PID selection"};
+    Configurable<bool> confActivateOmegaTruth{"confActivateOmegaTruth", false, "Include non-primary Omega/anti-Omega in MC truth PID selection"};
   } ConfGeneral;
   Filter customCollCentFilter = (aod::cent::centFT0C > ConfGeneral.confCentFT0Min) &&
                                 (aod::cent::centFT0C < ConfGeneral.confCentFT0Max);
@@ -762,9 +764,9 @@ struct FemtoUniverseProducerTask {
   {
     if constexpr (isTrackOrV0) {
       if constexpr (std::experimental::is_detected<HasStrangeTOFinV0, ParticleType>::value) {
-        outputDebugParts(particle.sign(), (uint8_t)particle.tpcNClsFound(),
+        outputDebugParts(particle.sign(), static_cast<uint8_t>(particle.tpcNClsFound()),
                          particle.tpcNClsFindable(),
-                         (uint8_t)particle.tpcNClsCrossedRows(),
+                         static_cast<uint8_t>(particle.tpcNClsCrossedRows()),
                          particle.tpcNClsShared(), particle.tpcFractionSharedCls(), particle.tpcInnerParam(),
                          particle.itsNCls(), particle.itsNClsInnerBarrel(),
                          particle.dcaXY(), particle.dcaZ(), particle.tpcSignal(),
@@ -776,9 +778,9 @@ struct FemtoUniverseProducerTask {
                          particle.tofNSigmaLaPr(), particle.tofNSigmaLaPi(), particle.tofNSigmaALaPr(),
                          particle.tofNSigmaALaPi(), particle.tofNSigmaK0PiPlus(), particle.tofNSigmaK0PiMinus());
       } else {
-        outputDebugParts(particle.sign(), (uint8_t)particle.tpcNClsFound(),
+        outputDebugParts(particle.sign(), static_cast<uint8_t>(particle.tpcNClsFound()),
                          particle.tpcNClsFindable(),
-                         (uint8_t)particle.tpcNClsCrossedRows(),
+                         static_cast<uint8_t>(particle.tpcNClsCrossedRows()),
                          particle.tpcNClsShared(), particle.tpcFractionSharedCls(), particle.tpcInnerParam(),
                          particle.itsNCls(), particle.itsNClsInnerBarrel(),
                          particle.dcaXY(), particle.dcaZ(), particle.tpcSignal(),
@@ -1305,9 +1307,9 @@ struct FemtoUniverseProducerTask {
 
       tmpIDtrack.push_back(track.globalIndex());
 
-      outputDebugParts(track.sign(), (uint8_t)track.tpcNClsFound(),
+      outputDebugParts(track.sign(), static_cast<uint8_t>(track.tpcNClsFound()),
                        track.tpcNClsFindable(),
-                       (uint8_t)track.tpcNClsCrossedRows(),
+                       static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                        track.tpcNClsShared(), track.tpcFractionSharedCls(), track.tpcInnerParam(),
                        track.itsNCls(), track.itsNClsInnerBarrel(),
                        track.dcaXY(), track.dcaZ(), track.tpcSignal(),
@@ -2399,13 +2401,16 @@ struct FemtoUniverseProducerTask {
       }
 
       auto pdgCode = static_cast<uint32_t>(particle.pdgCode());
+      int signedPdg = static_cast<int>(pdgCode);
+      bool isXi = (signedPdg == kXiMinus || signedPdg == kXiPlusBar);
+      bool isOmega = (signedPdg == kOmegaMinus || signedPdg == kOmegaPlusBar);
 
       if (ConfGeneral.confMCTruthAnalysisWithPID) {
         bool pass = false;
         std::vector<int> tmpPDGCodes = ConfGeneral.confMCTruthPDGCodes; // necessary due to some features of the Configurable
         for (auto const& pdg : tmpPDGCodes) {
           if (static_cast<int>(pdg) == static_cast<int>(pdgCode)) {
-            if (pdgCode == Pdg::kPhi || pdgCode == Pdg::kD0) { // && (recoMcIds && recoMcIds->get().contains(particle.globalIndex()))) { // ATTENTION: all Phi mesons are NOT primary particles
+            if (pdgCode == Pdg::kPhi || pdgCode == Pdg::kD0 || (ConfGeneral.confActivateXiTruth && isXi) || (ConfGeneral.confActivateOmegaTruth && isOmega)) { // && (recoMcIds && recoMcIds->get().contains(particle.globalIndex()))) { // ATTENTION: all Phi mesons are NOT primary particles
               pass = true;
             } else {
               if (confStoreMCmothers || particle.isPhysicalPrimary() || (ConfGeneral.confActivateSecondaries && recoMcIds && recoMcIds->get().contains(particle.globalIndex()))) {

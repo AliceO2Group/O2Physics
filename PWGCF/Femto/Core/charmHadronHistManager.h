@@ -448,16 +448,16 @@ class CharmHadronHistManager
   {
     if constexpr (charmhadronbuilder::isThreeProng<charmHadron>()) {
       auto prong0 = tracks.rawIteratorAt(charmHadronCandidate.prong0DauId() - tracks.offset());
-      mProng0Manager.template fill<mode>(prong0, tracks);
+      mProng0Manager.template fill<mode>(prong0);
       auto prong1 = tracks.rawIteratorAt(charmHadronCandidate.prong1DauId() - tracks.offset());
-      mProng1Manager.template fill<mode>(prong1, tracks);
+      mProng1Manager.template fill<mode>(prong1);
       auto prong2 = tracks.rawIteratorAt(charmHadronCandidate.prong2DauId() - tracks.offset());
-      mProng2Manager.template fill<mode>(prong2, tracks);
+      mProng2Manager.template fill<mode>(prong2);
     } else {
       auto prong0 = tracks.rawIteratorAt(charmHadronCandidate.posDauId() - tracks.offset());
-      mProng0Manager.template fill<mode>(prong0, tracks);
+      mProng0Manager.template fill<mode>(prong0);
       auto prong1 = tracks.rawIteratorAt(charmHadronCandidate.negDauId() - tracks.offset());
-      mProng1Manager.template fill<mode>(prong1, tracks);
+      mProng1Manager.template fill<mode>(prong1);
     }
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
@@ -473,16 +473,16 @@ class CharmHadronHistManager
   {
     if constexpr (charmhadronbuilder::isThreeProng<charmHadron>()) {
       auto prong0 = tracks.rawIteratorAt(charmHadronCandidate.prong0DauId() - tracks.offset());
-      mProng0Manager.template fill<mode>(prong0, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      mProng0Manager.template fill<mode>(prong0, col, mcParticles, mcMothers, mcPartonicMothers);
       auto prong1 = tracks.rawIteratorAt(charmHadronCandidate.prong1DauId() - tracks.offset());
-      mProng1Manager.template fill<mode>(prong1, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      mProng1Manager.template fill<mode>(prong1, col, mcParticles, mcMothers, mcPartonicMothers);
       auto prong2 = tracks.rawIteratorAt(charmHadronCandidate.prong2DauId() - tracks.offset());
-      mProng2Manager.template fill<mode>(prong2, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      mProng2Manager.template fill<mode>(prong2, col, mcParticles, mcMothers, mcPartonicMothers);
     } else {
       auto prong0 = tracks.rawIteratorAt(charmHadronCandidate.posDauId() - tracks.offset());
-      mProng0Manager.template fill<mode>(prong0, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      mProng0Manager.template fill<mode>(prong0, col, mcParticles, mcMothers, mcPartonicMothers);
       auto prong1 = tracks.rawIteratorAt(charmHadronCandidate.negDauId() - tracks.offset());
-      mProng1Manager.template fill<mode>(prong1, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      mProng1Manager.template fill<mode>(prong1, col, mcParticles, mcMothers, mcPartonicMothers);
     }
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {

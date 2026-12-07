@@ -106,12 +106,13 @@ class CloseTripletRejectionTrackTrackTrack
   // checks all three constituent pairs of the triplet; fills the deta-dphi/kinematic
   // histograms of each pair internally and returns whether the triplet is rejected.
   // tripletHistManager must expose getKinematic() (same interface CloseTrackRejection expects).
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& trackTable, T5 const& tripletHistManager)
+  // no track table here -- none of the three track-track sub-checks need it.
+  template <typename T1, typename T2, typename T3, typename T4>
+  [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& track3, T4 const& tripletHistManager)
   {
-    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, trackTable, tripletHistManager);
-    bool isClose23 = mCtrTrack23.isClosePair(track2, track3, trackTable, tripletHistManager);
-    bool isClose13 = mCtrTrack13.isClosePair(track1, track3, trackTable, tripletHistManager);
+    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
+    bool isClose23 = mCtrTrack23.isClosePair(track2, track3, tripletHistManager);
+    bool isClose13 = mCtrTrack13.isClosePair(track1, track3, tripletHistManager);
     return isClose12 || isClose23 || isClose13;
   }
 
@@ -151,10 +152,11 @@ class CloseTripletRejectionTrackTrackV0
 
   // checks track1-track2, track1-v0 and track2-v0; fills the deta-dphi/kinematic
   // histograms of each pair internally and returns whether the triplet is rejected.
+  // trackTable is only needed to resolve the V0 daughters, not for the track1-track2 check.
   template <typename T1, typename T2, typename T3, typename T4, typename T5>
   [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& v0, T4 const& trackTable, T5 const& tripletHistManager)
   {
-    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, trackTable, tripletHistManager);
+    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
     bool isClose1V0 = mCtrTrack1V0.isClosePair(track1, v0, trackTable, tripletHistManager);
     bool isClose2V0 = mCtrTrack2V0.isClosePair(track2, v0, trackTable, tripletHistManager);
     return isClose12 || isClose1V0 || isClose2V0;
@@ -202,10 +204,11 @@ class CloseTripletRejectionTrackTrackCascade
 
   // checks track1-track2, track1-cascade and track2-cascade; fills the deta-dphi/kinematic
   // histograms of each pair internally and returns whether the triplet is rejected.
+  // trackTable is only needed to resolve the cascade daughters, not for the track1-track2 check.
   template <typename T1, typename T2, typename T3, typename T4, typename T5>
   [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& cascade, T4 const& trackTable, T5 const& tripletHistManager)
   {
-    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, trackTable, tripletHistManager);
+    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
     bool isClose1Cascade = mCtrTrack1Cascade.isClosePair(track1, cascade, trackTable, tripletHistManager);
     bool isClose2Cascade = mCtrTrack2Cascade.isClosePair(track2, cascade, trackTable, tripletHistManager);
     return isClose12 || isClose1Cascade || isClose2Cascade;

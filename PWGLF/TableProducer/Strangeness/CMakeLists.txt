@@ -64,17 +64,6 @@ o2physics_add_dpl_workflow(hstrangecorrelationfilter # o2-linter: disable=name/o
     PUBLIC_LINK_LIBRARIES O2::DCAFitter O2Physics::AnalysisCore O2Physics::EventFilteringUtils
     COMPONENT_NAME Analysis)
 
-o2physics_add_dpl_workflow(double-omega-tree-creator
-    SOURCES doubleOmegaTreeCreator.cxx
-    REUSE_FROM LfStrangenessPCH
-    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::EventFilteringUtils
-    COMPONENT_NAME Analysis)
-
-o2physics_add_dpl_workflow(double-omega-builder
-    SOURCES doubleOmegaBuilder.cxx
-    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::EventFilteringUtils
-    COMPONENT_NAME Analysis)
-
 o2physics_add_dpl_workflow(lambdakzerofinder
     SOURCES lambdakzerofinder.cxx
     REUSE_FROM LfStrangenessPCH
@@ -106,7 +95,7 @@ o2physics_add_dpl_workflow(sigmaminus-task # o2-linter: disable=name/o2-workflow
 o2physics_add_dpl_workflow(sigmaplusbuilder
     SOURCES sigmaplusbuilder.cxx
     REUSE_FROM LfStrangenessPCH
-    PUBLIC_LINK_LIBRARIES O2::DCAFitter O2Physics::AnalysisCore O2Physics::MLCore
+    PUBLIC_LINK_LIBRARIES O2::DCAFitter O2Physics::AnalysisCore O2Physics::MLCore KFParticle::KFParticle
     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(strange-tree-creator
