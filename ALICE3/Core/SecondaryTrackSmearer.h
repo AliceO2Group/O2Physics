@@ -58,6 +58,12 @@ class SecondaryTrackSmearer
     mAllowSmearingFailures = value;
     mSmearer.allowSmearingFailures(value);
   }
+  /// Recover invalid cells using the nearest valid cell within maxDistance bin units.
+  void setNearestValidCellFallback(bool value, int maxDistance = 2)
+  {
+    mUseNearestValidCell = value;
+    mMaxFallbackDistance = maxDistance;
+  }
   void setWhatEfficiency(EfficiencyType value);
   void setCcdbManager(o2::ccdb::BasicCCDBManager* manager) { mCcdbManager = manager; }
 
@@ -87,6 +93,8 @@ class SecondaryTrackSmearer
   bool mInterpolateEfficiency = false;
   bool mSkipUnreconstructed = true;
   bool mAllowSmearingFailures = false; // keep MC parameters if there is no valid LUT entry or smearing gives NaN
+  bool mUseNearestValidCell = false;
+  int mMaxFallbackDistance = 2;
   EfficiencyType mWhatEfficiency = kWhatEfficiencyReco;
 };
 
