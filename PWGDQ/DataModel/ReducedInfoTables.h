@@ -639,6 +639,7 @@ DECLARE_SOA_COLUMN(FwdDcaX, fwdDcaX, float);       //!  Impact parameter in X of
 DECLARE_SOA_COLUMN(FwdDcaY, fwdDcaY, float);       //!  Impact parameter in Y of forward track to the primary vertex
 DECLARE_SOA_COLUMN(IsAmbiguous, isAmbiguous, int); //!
 DECLARE_SOA_INDEX_COLUMN(Collision, collision);    //!
+DECLARE_SOA_INDEX_COLUMN(FwdTrack, track);         //!
 DECLARE_SOA_DYNAMIC_COLUMN(Px, px,                 //!
                            [](float pt, float phi) -> float { return pt * std::cos(phi); });
 DECLARE_SOA_DYNAMIC_COLUMN(Py, py, //!
@@ -689,7 +690,7 @@ DECLARE_SOA_TABLE(ReducedMuonsCov, "AOD", "RTMUONCOV",
 
 // Muon collision information (joined with ReducedMuons) allowing to connect different tables (cross PWGs)
 DECLARE_SOA_TABLE(ReducedMuonsInfo, "AOD", "RTMUONINFO",
-                  reducedmuon::CollisionId, collision::PosX, collision::PosY, collision::PosZ);
+                  reducedmuon::CollisionId, reducedmuon::FwdTrackId, collision::PosX, collision::PosY, collision::PosZ);
 
 // iterators
 using ReducedMuon = ReducedMuons::iterator;
@@ -934,6 +935,13 @@ DECLARE_SOA_DYNAMIC_COLUMN(Y, y, //!
                            [](float pt, float eta, float m) -> float { return std::log((std::sqrt(m * m + pt * pt * std::cosh(eta) * std::cosh(eta)) + pt * std::sinh(eta)) / std::sqrt(m * m + pt * pt)); });
 } // namespace reducedpair
 
+// pair information
+namespace reducedpairinfo
+{
+DECLARE_SOA_INDEX_COLUMN_FULL(Prong0, prong0, int, FwdTracks, "_0"); //! Index of first prong in Tracks table
+DECLARE_SOA_INDEX_COLUMN_FULL(Prong1, prong1, int, FwdTracks, "_1"); //! Index of second prong in Tracks table
+} // namespace reducedpairinfo
+
 DECLARE_SOA_TABLE_STAGED(Dielectrons, "RTDIELECTRON", //!
                          o2::soa::Index<>, reducedpair::ReducedEventId,
                          reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign,
@@ -945,16 +953,16 @@ DECLARE_SOA_TABLE_STAGED(Dielectrons, "RTDIELECTRON", //!
                          reducedpair::Pz<reducedpair::Pt, reducedpair::Eta>,
                          reducedpair::P<reducedpair::Pt, reducedpair::Eta>);
 
-DECLARE_SOA_TABLE(Dimuons, "AOD", "RTDIMUON", //!
-                  o2::soa::Index<>, reducedpair::ReducedEventId,
-                  reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign,
-                  reducedpair::FilterMap, reducedpair::McDecision,
-                  reducedpair::Px<reducedpair::Pt, reducedpair::Phi>,
-                  reducedpair::Py<reducedpair::Pt, reducedpair::Phi>,
-                  reducedpair::Pz<reducedpair::Pt, reducedpair::Eta>,
-                  reducedpair::P<reducedpair::Pt, reducedpair::Eta>,
-                  reducedpair::Rap<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>,
-                  reducedpair::Y<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>);
+DECLARE_SOA_TABLE_STAGED(Dimuons, "RTDIMUON", //!
+                         o2::soa::Index<>, reducedpair::ReducedEventId,
+                         reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign,
+                         reducedpair::FilterMap, reducedpair::McDecision,
+                         reducedpair::Px<reducedpair::Pt, reducedpair::Phi>,
+                         reducedpair::Py<reducedpair::Pt, reducedpair::Phi>,
+                         reducedpair::Pz<reducedpair::Pt, reducedpair::Eta>,
+                         reducedpair::P<reducedpair::Pt, reducedpair::Eta>,
+                         reducedpair::Rap<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>,
+                         reducedpair::Y<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>);
 
 DECLARE_SOA_TABLE(ElectronMuons, "AOD", "RTELECTRONMUON", //!
                   o2::soa::Index<>, reducedpair::ReducedEventId,
@@ -975,6 +983,9 @@ DECLARE_SOA_TABLE(DielectronsExtra, "AOD", "RTDIELEEXTRA", //!
 
 DECLARE_SOA_TABLE(DielectronsInfo, "AOD", "RTDIELINFO",
                   reducedpair::CollisionId, reducedpair::Prong0Id, reducedpair::Prong1Id);
+
+DECLARE_SOA_TABLE(DimuonsInfo, "AOD", "RTDIMUONINFO",
+                  reducedpair::CollisionId, reducedpairinfo::Prong0Id, reducedpairinfo::Prong1Id);
 
 DECLARE_SOA_TABLE(DimuonsExtra, "AOD", "RTDIMUEXTRA", //!
                   dilepton_track_index::Index0Id, dilepton_track_index::Index1Id,
@@ -1022,43 +1033,43 @@ DECLARE_SOA_TABLE_STAGED(DielectronsMls, "RTDIELECTRONML", //!
                          reducedpair::BdtPrompt,
                          reducedpair::BdtNonprompt);
 
-DECLARE_SOA_TABLE(DimuonsAll, "AOD", "RTDIMUONALL", //!
-                  collision::PosX, collision::PosY, collision::PosZ, collision::NumContrib,
-                  evsel::Selection, reducedpair::EventSelection,
-                  reducedevent::MCPosX, reducedevent::MCPosY, reducedevent::MCPosZ,
-                  reducedpair::Mass,
-                  reducedpair::McDecision,
-                  reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign, reducedpair::Chi2pca,
-                  reducedpair::Tauz, reducedpair::TauzErr,
-                  reducedpair::Tauxy, reducedpair::TauxyErr,
-                  reducedpair::CosPointingAngle,
-                  dilepton_track_index::Pt1, dilepton_track_index::Eta1, dilepton_track_index::Phi1, dilepton_track_index::Sign1,
-                  dilepton_track_index::Pt2, dilepton_track_index::Eta2, dilepton_track_index::Phi2, dilepton_track_index::Sign2,
-                  dilepton_track_index::FwdDcaX1, dilepton_track_index::FwdDcaY1, dilepton_track_index::FwdDcaX2, dilepton_track_index::FwdDcaY2,
-                  dilepton_track_index::McMask1, dilepton_track_index::McMask2,
-                  dilepton_track_index::Chi2MatchMCHMID1, dilepton_track_index::Chi2MatchMCHMID2,
-                  dilepton_track_index::Chi2MatchMCHMFT1, dilepton_track_index::Chi2MatchMCHMFT2,
-                  dilepton_track_index::Chi21, dilepton_track_index::Chi22,
-                  dilepton_track_index::PtMC1, dilepton_track_index::EtaMC1, dilepton_track_index::PhiMC1, dilepton_track_index::EMC1,
-                  dilepton_track_index::PtMC2, dilepton_track_index::EtaMC2, dilepton_track_index::PhiMC2, dilepton_track_index::EMC2,
-                  dilepton_track_index::Vx1, dilepton_track_index::Vy1, dilepton_track_index::Vz1, dilepton_track_index::Vt1,
-                  dilepton_track_index::Vx2, dilepton_track_index::Vy2, dilepton_track_index::Vz2, dilepton_track_index::Vt2,
-                  dilepton_track_index::IsAmbig1, dilepton_track_index::IsAmbig2,
-                  dilepton_track_index::IsCorrectAssoc1, dilepton_track_index::IsCorrectAssoc2,
-                  reducedpair::U2Q2,
-                  reducedpair::U3Q3,
-                  reducedpair::R2EP_AB,
-                  reducedpair::R2SP_AB,
-                  reducedpair::CentFT0C,
-                  reducedpair::Cos2DeltaPhi,
-                  reducedpair::Cos3DeltaPhi,
-                  reducedpair::CORR2POI,
-                  reducedpair::CORR4POI,
-                  reducedpair::M01POI,
-                  reducedpair::M0111POI,
-                  reducedpair::MultDimuons,
-                  reducedpair::VertexPz,
-                  reducedpair::SVertex);
+DECLARE_SOA_TABLE_STAGED(DimuonsAll, "RTDIMUONALL", //!
+                         collision::PosX, collision::PosY, collision::PosZ, collision::NumContrib,
+                         evsel::Selection, reducedpair::EventSelection,
+                         reducedevent::MCPosX, reducedevent::MCPosY, reducedevent::MCPosZ,
+                         reducedpair::Mass,
+                         reducedpair::McDecision,
+                         reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign, reducedpair::Chi2pca,
+                         reducedpair::Tauz, reducedpair::TauzErr,
+                         reducedpair::Tauxy, reducedpair::TauxyErr,
+                         reducedpair::CosPointingAngle,
+                         dilepton_track_index::Pt1, dilepton_track_index::Eta1, dilepton_track_index::Phi1, dilepton_track_index::Sign1,
+                         dilepton_track_index::Pt2, dilepton_track_index::Eta2, dilepton_track_index::Phi2, dilepton_track_index::Sign2,
+                         dilepton_track_index::FwdDcaX1, dilepton_track_index::FwdDcaY1, dilepton_track_index::FwdDcaX2, dilepton_track_index::FwdDcaY2,
+                         dilepton_track_index::McMask1, dilepton_track_index::McMask2,
+                         dilepton_track_index::Chi2MatchMCHMID1, dilepton_track_index::Chi2MatchMCHMID2,
+                         dilepton_track_index::Chi2MatchMCHMFT1, dilepton_track_index::Chi2MatchMCHMFT2,
+                         dilepton_track_index::Chi21, dilepton_track_index::Chi22,
+                         dilepton_track_index::PtMC1, dilepton_track_index::EtaMC1, dilepton_track_index::PhiMC1, dilepton_track_index::EMC1,
+                         dilepton_track_index::PtMC2, dilepton_track_index::EtaMC2, dilepton_track_index::PhiMC2, dilepton_track_index::EMC2,
+                         dilepton_track_index::Vx1, dilepton_track_index::Vy1, dilepton_track_index::Vz1, dilepton_track_index::Vt1,
+                         dilepton_track_index::Vx2, dilepton_track_index::Vy2, dilepton_track_index::Vz2, dilepton_track_index::Vt2,
+                         dilepton_track_index::IsAmbig1, dilepton_track_index::IsAmbig2,
+                         dilepton_track_index::IsCorrectAssoc1, dilepton_track_index::IsCorrectAssoc2,
+                         reducedpair::U2Q2,
+                         reducedpair::U3Q3,
+                         reducedpair::R2EP_AB,
+                         reducedpair::R2SP_AB,
+                         reducedpair::CentFT0C,
+                         reducedpair::Cos2DeltaPhi,
+                         reducedpair::Cos3DeltaPhi,
+                         reducedpair::CORR2POI,
+                         reducedpair::CORR4POI,
+                         reducedpair::M01POI,
+                         reducedpair::M0111POI,
+                         reducedpair::MultDimuons,
+                         reducedpair::VertexPz,
+                         reducedpair::SVertex);
 
 DECLARE_SOA_TABLE(DileptonsMiniTree, "AOD", "RTDILEPTMTREE", //!
                   reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::CentFT0C, reducedpair::Cos2DeltaPhi,
@@ -1099,6 +1110,7 @@ using StoredDielectron = StoredDielectrons::iterator;
 using Dimuon = Dimuons::iterator;
 using DielectronExtra = DielectronsExtra::iterator;
 using DielectronInfo = DielectronsInfo::iterator;
+using DimuonInfo = DimuonsInfo::iterator;
 using DimuonExtra = DimuonsExtra::iterator;
 using DileptonFlow = DileptonsFlow::iterator;
 using DileptonInfo = DileptonsInfo::iterator;

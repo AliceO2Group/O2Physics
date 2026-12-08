@@ -21,6 +21,7 @@
 #define DPG_TASKS_TPC_TPCSKIMSTABLECREATOR_H_
 
 #include "Common/DataModel/OccupancyTables.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
@@ -60,6 +61,7 @@ DECLARE_SOA_COLUMN(HadronicRate, hadronicRate, float);
 DECLARE_SOA_COLUMN(BcGlobalIndex, bcGlobalIndex, int);
 DECLARE_SOA_COLUMN(BcTimeFrameId, bcTimeFrameId, int);
 DECLARE_SOA_COLUMN(BcBcInTimeFrame, bcBcInTimeFrame, int);
+DECLARE_SOA_COLUMN(NClustersITS, nClustersITS, uint8_t); //! number of ITS clusters of the track
 // MC-only columns
 DECLARE_SOA_COLUMN(McTunedTPCSignal, mcTunedTPCSignal, float);      //! TPC dE/dx after Tune-on-Data (MC only)
 DECLARE_SOA_COLUMN(McPdgCode, mcPdgCode, int);                      //! PDG code of the associated MC particle (0 if no MC match)
@@ -105,7 +107,10 @@ DECLARE_SOA_COLUMN(McPidIndex, mcPidIndex, int8_t);                 //! True spe
     tpcskims::GammaPsiPair
 
 #define TPCSKIMS_COLUMNS_TOF \
-  TPCSKIMS_COLUMNS_BASE
+  TPCSKIMS_COLUMNS_BASE,     \
+    tpcskims::NClustersITS,  \
+    o2::aod::track::DcaXY,   \
+    o2::aod::track::DcaZ
 
 #define TPCSKIMS_COLUMNS_MC        \
   tpcskims::McTunedTPCSignal,      \

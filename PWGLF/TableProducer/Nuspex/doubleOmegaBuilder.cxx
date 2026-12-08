@@ -97,6 +97,7 @@ struct doubleOmegaBuilder {
   // Production selections: loose, they can be tightened when the derived tables are read.
   Configurable<float> zVtxMax{"zVtxMax", 10.0f, "maximum z position of the primary vertex"};
   Configurable<float> etaMax{"etaMax", 0.9f, "maximum eta"};
+  Configurable<int> trackTypes{"trackTypes", DefaultTrackTypes, "Bitmask of the accepted track types: 1 ITS-TPC, 2 TPC-TOF without ITS, 4 TPC only (no ITS, no TOF), 8 ITS only; the ITS (TPC) quality cuts and the TPC PID apply only to the tracks with ITS (TPC)"};
   Configurable<float> minNCrossedRows{"minNCrossedRows", 100, "Minimum number of crossed TPC rows"};
   Configurable<float> minNITSClus{"minNITSClus", 0., "Minimum number of ITS clusters"};
   Configurable<float> minNTPCClus{"minNTPCClus", 80, "Minimum number of TPC clusters"};
@@ -120,6 +121,7 @@ struct doubleOmegaBuilder {
 
     auto& selections = helper.selections;
     selections.etaMax = etaMax;
+    selections.trackTypes = static_cast<uint8_t>(trackTypes.value);
     selections.minNITSClus = minNITSClus;
     selections.minNTPCClus = minNTPCClus;
     selections.minNCrossedRows = minNCrossedRows;

@@ -66,7 +66,7 @@ struct HfTaskSingleMuonMultMc {
   SliceCache cache;
   Preslice<aod::Tracks> perCol = aod::track::collisionId;
   Preslice<aod::McParticles> perMcCol = aod::mcparticle::mcCollisionId;
-  o2::framework::Service<o2::framework::O2DatabasePDG> pdg;
+  o2::framework::Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<int> mcMaskSelection{"mcMaskSelection", 0, "McMask for correct match, valid values are 0 and 128"};
   Configurable<int> pdgQuark{"pdgQuark", 10, "pdg Max for Quarks"};

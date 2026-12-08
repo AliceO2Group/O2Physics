@@ -214,17 +214,27 @@ class DalitzEECut
   bool PassTPConly(T const& track) const
   {
     bool is_el_included_TPC = mMinTPCNsigmaEl < track.tpcNSigmaEl() && track.tpcNSigmaEl() < mMaxTPCNsigmaEl;
-    bool is_pi_excluded_TPC = track.tpcNSigmaPi() < mMinTPCNsigmaPi || mMaxTPCNsigmaPi < track.tpcNSigmaPi();
-    return is_el_included_TPC && is_pi_excluded_TPC;
+    bool is_pi_excluded_TPC = IsTPCSpeciesExcluded(track.tpcNSigmaPi(), mMinTPCNsigmaPi, mMaxTPCNsigmaPi);
+    bool is_ka_excluded_TPC = IsTPCSpeciesExcluded(track.tpcNSigmaKa(), mMinTPCNsigmaKa, mMaxTPCNsigmaKa, mApplyTPCNsigmaKaCut);
+    bool is_pr_excluded_TPC = IsTPCSpeciesExcluded(track.tpcNSigmaPr(), mMinTPCNsigmaPr, mMaxTPCNsigmaPr, mApplyTPCNsigmaPrCut);
+    return is_el_included_TPC && is_pi_excluded_TPC && is_ka_excluded_TPC && is_pr_excluded_TPC;
   }
 
   template <o2::soa::is_iterator T>
   bool PassTOFif(T const& track) const
   {
     bool is_el_included_TPC = mMinTPCNsigmaEl < track.tpcNSigmaEl() && track.tpcNSigmaEl() < mMaxTPCNsigmaEl;
-    bool is_pi_excluded_TPC = track.tpcNSigmaPi() < mMinTPCNsigmaPi || mMaxTPCNsigmaPi < track.tpcNSigmaPi();
+    bool is_pi_excluded_TPC = IsTPCSpeciesExcluded(track.tpcNSigmaPi(), mMinTPCNsigmaPi, mMaxTPCNsigmaPi);
+    bool is_ka_excluded_TPC = IsTPCSpeciesExcluded(track.tpcNSigmaKa(), mMinTPCNsigmaKa, mMaxTPCNsigmaKa, mApplyTPCNsigmaKaCut);
+    bool is_pr_excluded_TPC = IsTPCSpeciesExcluded(track.tpcNSigmaPr(), mMinTPCNsigmaPr, mMaxTPCNsigmaPr, mApplyTPCNsigmaPrCut);
     bool is_el_included_TOF = track.hasTOF() ? (mMinTOFNsigmaEl < track.tofNSigmaEl() && track.tofNSigmaEl() < mMaxTOFNsigmaEl && track.tofChi2() < mMaxChi2TOF) : true;
-    return is_el_included_TPC && is_pi_excluded_TPC && is_el_included_TOF;
+    bool passesTPCRejection = is_pi_excluded_TPC && is_ka_excluded_TPC && is_pr_excluded_TPC;
+    return is_el_included_TPC && is_el_included_TOF && (passesTPCRejection || track.hasTOF());
+  }
+
+  [[nodiscard]] bool IsTPCSpeciesExcluded(const float nSigma, const float min, const float max, const bool applyCut = true) const
+  {
+    return !applyCut || nSigma == kMissingTPCNsigma || nSigma < min || max < nSigma;
   }
 
   template <o2::soa::is_iterator T>
@@ -294,6 +304,8 @@ class DalitzEECut
   void SetPIDScheme(int scheme);
   void SetTPCNsigmaElRange(float min, float max);
   void SetTPCNsigmaPiRange(float min, float max);
+  void SetTPCNsigmaKaRange(float min, float max);
+  void SetTPCNsigmaPrRange(float min, float max);
   void SetTOFNsigmaElRange(float min, float max);
   void RequireITSibAny(bool flag);
   void RequireITSib1st(bool flag);
@@ -353,7 +365,12 @@ class DalitzEECut
   int mPIDScheme{-1};
   float mMinTPCNsigmaEl{-1e+10}, mMaxTPCNsigmaEl{+1e+10};
   float mMinTPCNsigmaPi{0}, mMaxTPCNsigmaPi{0};
+  float mMinTPCNsigmaKa{-2.5f}, mMaxTPCNsigmaKa{2.5f};
+  float mMinTPCNsigmaPr{-2.5f}, mMaxTPCNsigmaPr{2.5f};
+  bool mApplyTPCNsigmaKaCut{false};
+  bool mApplyTPCNsigmaPrCut{false};
   float mMinTOFNsigmaEl{-1e+10}, mMaxTOFNsigmaEl{+1e+10};
+  static constexpr float kMissingTPCNsigma = -999.f;
 };
 
 #endif // PWGEM_PHOTONMESON_CORE_DALITZEECUT_H_

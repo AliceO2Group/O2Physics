@@ -79,6 +79,7 @@
 #include <TGeoGlobalMagField.h>
 #include <TH1.h>
 #include <TH2.h>
+#include <TH3.h>
 #include <TLorentzVector.h>
 #include <TMCProcess.h>
 #include <TMath.h>
@@ -96,6 +97,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -149,6 +151,7 @@ struct OnTheFlyTracker {
   Configurable<bool> enablePrimarySmearing{"enablePrimarySmearing", false, "Enable smearing of primary particles"};
   Configurable<bool> enableSecondarySmearing{"enableSecondarySmearing", false, "Enable smearing of weak decay daughters"};
   Configurable<bool> useSecondaryLUT{"useSecondaryLUT", false, "Use secondary ROOT LUTs instead of FastTracker for weak decay daughters"};
+  Configurable<int> minFindableSiliconLayers{"minFindableSiliconLayers", 0, "Min. number of crossed tracking layers of a findable secondary: set to 0 to count all generated"};
   Configurable<bool> enableNucleiSmearing{"enableNucleiSmearing", false, "Enable smearing of nuclei"};
   Configurable<bool> enablePrimaryVertexing{"enablePrimaryVertexing", true, "Enable primary vertexing"};
   Configurable<std::string> primaryVertexOption{"primaryVertexOption", "pvertexer.maxChi2TZDebris=10;pvertexer.acceptableScale2=9;pvertexer.minScale2=2;pvertexer.timeMarginVertexTime=1.3;;pvertexer.maxChi2TZDebris=40;pvertexer.maxChi2Mean=12;pvertexer.maxMultRatDebris=1.;pvertexer.addTimeSigma2Debris=1e-2;pvertexer.meanVertexExtraErrSelection=0.03;", "Option for the primary vertexer"};
@@ -174,7 +177,8 @@ struct OnTheFlyTracker {
     ConfigurableAxis axisVertexZ{"axisVertexZ", {40, -20, 20}, "vertex Z (cm)"};
     ConfigurableAxis axisDCA{"axisDCA", {400, -200, 200}, "DCA (#mum)"};
     ConfigurableAxis axisX{"axisX", {250, -50, 200}, "track X (cm)"};
-    ConfigurableAxis axisDecayRadius{"axisDecayRadius", {55, 0.01, 100}, "decay radius"};
+    ConfigurableAxis axisDecayRadius{"axisDecayRadius", {55, 0.01, 100}, "Decay radius (cm)"};
+    ConfigurableAxis axisEta{"axisEta", {50, -2.5f, 2.5f}, "#eta"};
     ConfigurableAxis axisK0Mass{"axisK0Mass", {200, 0.4f, 0.6f}, ""};
     ConfigurableAxis axisLambdaMass{"axisLambdaMass", {200, 1.101f, 1.131f}, ""};
     ConfigurableAxis axisXiMass{"axisXiMass", {200, 1.22f, 1.42f}, ""};
@@ -380,6 +384,7 @@ struct OnTheFlyTracker {
   // for handling basic QA histograms if requested
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   std::map<std::string, HistPtr> histPointers;
+  std::string histPath;
 
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
 
@@ -412,27 +417,42 @@ struct OnTheFlyTracker {
   static constexpr float NsToMus = 1e-3f;
   static constexpr float TimeResolutionUs = TimeResolutionNs * NsToMus; // us
 
+  static constexpr float CmToUm = 1e+4f;
+  static constexpr int MinTracksForReconstructingPV = 2;
+
   o2::dataformats::DCA dcaInfo;
 
+  // histograms of the current configuration: the name without the histPath prefix
   template <typename T>
   std::shared_ptr<T> getHist(const std::string& name)
   {
-    return std::get<std::shared_ptr<T>>(histPointers.at(name));
+    return std::get<std::shared_ptr<T>>(histPointers.at(histPath + name));
   }
 
   template <typename T, typename... Args>
   void fillHist(const std::string& name, Args&&... args)
   {
-    const auto it = histPointers.find(name);
-    if (it == histPointers.end()) {
-      LOG(fatal) << "Histogram " << name << " not found!";
-    }
-    std::get<std::shared_ptr<T>>(it->second)->Fill(std::forward<Args>(args)...);
+    fillHistFullName<T>(histPath + name, std::forward<Args>(args)...);
   }
 
   void insertHist(const std::string& name, const std::string& title, HistType type, const std::vector<AxisSpec>& axisSpecs)
   {
-    histPointers[name] = histos.add(name.c_str(), title.c_str(), type, axisSpecs);
+    insertHistFullName(histPath + name, title, type, axisSpecs);
+  }
+
+  template <typename T, typename... Args>
+  void fillHistFullName(const std::string& fullName, Args&&... args)
+  {
+    const auto it = histPointers.find(fullName);
+    if (it == histPointers.end()) {
+      LOG(fatal) << "Histogram " << fullName << " not found!";
+    }
+    std::get<std::shared_ptr<T>>(it->second)->Fill(std::forward<Args>(args)...);
+  }
+
+  void insertHistFullName(const std::string& fullName, const std::string& title, HistType type, const std::vector<AxisSpec>& axisSpecs)
+  {
+    histPointers[fullName] = histos.add(fullName.c_str(), title.c_str(), type, axisSpecs);
   }
 
   bool smearSecondaryWithLUT(const o2::track::TrackParCov& productionTrack,
@@ -478,7 +498,7 @@ struct OnTheFlyTracker {
       if (useSecondaryLUT && mGeoContainer.getFloatValue(igeo, "global", "magneticfield") != mMagneticField) {
         LOG(fatal) << "Secondary LUT tracking requires the same magnetic field for all geometries";
       }
-      const std::string histPath = "Configuration_" + std::to_string(igeo) + "/";
+      histPath = "Configuration_" + std::to_string(igeo) + "/";
       mSmearer.emplace_back(std::make_unique<o2::fastsim::TrackSmearer>());
       mSmearer[igeo]->setCcdbManager(ccdb.operator->());
       std::map<std::string, std::string> globalConfiguration = mGeoContainer.getConfiguration(igeo, "global");
@@ -593,59 +613,70 @@ struct OnTheFlyTracker {
         // keep tracks with MC parameters if smearing fails, if asked to do so
         mSmearer[igeo]->allowSmearingFailures(allowSmearingFailures.value);
 
-        insertHist(histPath + "hPtGenerated", "hPtGenerated;#it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPhiGenerated", "hPhiGenerated;#phi (rad);Counts", kTH1D, {{100, 0.0f, o2::constants::math::TwoPI, "#phi (rad)"}});
+        insertHist("hPtGenerated", "hPtGenerated;#it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPhiGenerated", "hPhiGenerated;#phi (rad);Counts", kTH1D, {{100, 0.0f, o2::constants::math::TwoPI, "#phi (rad)"}});
 
-        insertHist(histPath + "hPtGeneratedEl", "hPtGeneratedEl;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtGeneratedPi", "hPtGeneratedPi;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtGeneratedKa", "hPtGeneratedKa;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtGeneratedPr", "hPtGeneratedPr;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtReconstructed", "hPtReconstructed;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtReconstructedEl", "hPtReconstructedEl;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtReconstructedPi", "hPtReconstructedPi;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtReconstructedKa", "hPtReconstructedKa;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-        insertHist(histPath + "hPtReconstructedPr", "hPtReconstructedPr;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
-
-        insertHist(histPath + "hPtRes", "hPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
-        insertHist(histPath + "hDCAxy", "hDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hDCAz", "hDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hElPtRes", "hElPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
-        insertHist(histPath + "hElDCAxy", "hElDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hElDCAz", "hElDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hPiPtRes", "hPiPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
-        insertHist(histPath + "hPiDCAxy", "hPiDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hPiDCAz", "hPiDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hKaPtRes", "hKaPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
-        insertHist(histPath + "hKaDCAxy", "hKaDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hKaDCAz", "hKaDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hPrPtRes", "hPrPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
-        insertHist(histPath + "hPrDCAxy", "hPrDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
-        insertHist(histPath + "hPrDCAz", "hPrDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hPtGeneratedEl", "hPtGeneratedEl;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtGeneratedPi", "hPtGeneratedPi;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtGeneratedKa", "hPtGeneratedKa;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtGeneratedPr", "hPtGeneratedPr;Gen #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtReconstructed", "hPtReconstructed;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtReconstructedEl", "hPtReconstructedEl;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtReconstructedPi", "hPtReconstructedPi;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtReconstructedKa", "hPtReconstructedKa;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
+        insertHist("hPtReconstructedPr", "hPtReconstructedPr;Reco #it{p}_{T} (GeV/c);Counts", kTH1D, {{axes.axisMomentum}});
       }
 
-      if (enableSecondarySmearing) {
-        insertHist(histPath + "hSecPtRes", "hSecPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
-        insertHist(histPath + "hSecPiPtRes", "hSecPiPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
-        insertHist(histPath + "hSecPrPtRes", "hSecPrPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+      if (enablePrimarySmearing && doExtraQA) {
+        insertHist("hPtRes", "hPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hDCAxy", "hDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hDCAz", "hDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hElPtRes", "hElPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hElDCAxy", "hElDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hElDCAz", "hElDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hPiPtRes", "hPiPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hPiDCAxy", "hPiDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hPiDCAz", "hPiDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hKaPtRes", "hKaPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hKaDCAxy", "hKaDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hKaDCAz", "hKaDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hPrPtRes", "hPrPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hPrDCAxy", "hPrDCAxy;Gen #it{p}_{T} (GeV/c);DCA_{xy} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+        insertHist("hPrDCAz", "hPrDCAz;Gen #it{p}_{T} (GeV/c);DCA_{z} (#mum)", kTH2D, {{axes.axisMomentum}, {axes.axisDCA}});
+      }
+
+      if (enableSecondarySmearing && doExtraQA) {
+        insertHist("hSecPtRes", "hSecPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hSecPiPtRes", "hSecPiPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hSecPrPtRes", "hSecPrPtRes;Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisMomentum}, {axes.axisDeltaPt}});
+        insertHist("hSecPtResVsR", "hSecPtResVsR;Production radius #it{R} (cm);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisDecayRadius}, {axes.axisDeltaPt}});
+        insertHist("hSecPiPtResVsR", "hSecPiPtResVsR;Production radius #it{R} (cm);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisDecayRadius}, {axes.axisDeltaPt}});
+        insertHist("hSecPrPtResVsR", "hSecPrPtResVsR;Production radius #it{R} (cm);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2D, {{axes.axisDecayRadius}, {axes.axisDeltaPt}});
+        for (const auto& species : {"", "Pi", "Pr"}) {
+          for (const auto& level : {"Gen", "Reco"}) {
+            const std::string histName = std::string("hSec") + species + level;
+            insertHist(histName, histName + ";Gen #it{p}_{T} (GeV/#it{c});Gen #it{#eta};Production radius #it{R} (cm)", kTH3D, {{axes.axisMomentum}, {axes.axisEta}, {axes.axisDecayRadius}});
+          }
+        }
       }
 
       // Collision QA
-      insertHist(histPath + "hPVz", "hPVz;Primary Vertex Z (cm);Counts", kTH1D, {{axes.axisVertexZ}});
-      insertHist(histPath + "hLUTMultiplicity", "hLUTMultiplicity;dN/d#eta;Counts", kTH1D, {{axes.axisMultiplicity}});
-      insertHist(histPath + "hSimMultiplicity", "hSimMultiplicity;Gen. multiplicity;Counts", kTH1D, {{axes.axisMultiplicity}});
-      insertHist(histPath + "hRecoMultiplicity", "hRecoMultiplicity;Reco Multiplicity;Counts", kTH1D, {{axes.axisMultiplicity}});
+      insertHist("hPVz", "hPVz;Primary Vertex Z (cm);Counts", kTH1D, {{axes.axisVertexZ}});
+      insertHist("hLUTMultiplicity", "hLUTMultiplicity;dN/d#eta;Counts", kTH1D, {{axes.axisMultiplicity}});
+      insertHist("hSimMultiplicity", "hSimMultiplicity;Gen. multiplicity;Counts", kTH1D, {{axes.axisMultiplicity}});
+      insertHist("hRecoMultiplicity", "hRecoMultiplicity;Reco Multiplicity;Counts", kTH1D, {{axes.axisMultiplicity}});
 
       if (enablePrimaryVertexing) {
-        insertHist(histPath + "hDeltaXPVRecoGen", "hDeltaXPVRecoGen;Delta X (reco - gen), cm", kTH2D, {{axes.axisDeltaVtxCoord, axes.axisMultiplicity}});
-        insertHist(histPath + "hDeltaYPVRecoGen", "hDeltaYPVRecoGen;Delta Y (reco - gen), cm", kTH2D, {{axes.axisDeltaVtxCoord, axes.axisMultiplicity}});
-        insertHist(histPath + "hDeltaZPVRecoGen", "hDeltaZPVRecoGen;Delta Z (reco - gen), cm", kTH2D, {{axes.axisDeltaVtxCoord, axes.axisMultiplicity}});
-        insertHist(histPath + "hDeltaMultPVRecoGen", "hDeltaMultPVRecoGen;Delta Multiplicity (reco - gen)", kTH1D, {{axes.axisDeltaMultPVRecoGen}});
-        insertHist(histPath + "hVtxMultGen", "hVtxMultGen;Generated Vertex Multiplicity", kTH1D, {{axes.axisVtxMult}});
-        insertHist(histPath + "hVtxMultReco", "hVtxMultReco;Reconstructed Vertex Multiplicity", kTH1D, {{axes.axisVtxMult}});
-        insertHist(histPath + "hVtxTrials", "hVtxTrials;Vertex Reconstruction Trials", kTH1D, {{2, -0.5, 1.5}});
+        insertHist("hDeltaXPVRecoGen", "hDeltaXPVRecoGen;Delta X (reco - gen), cm", kTH2D, {{axes.axisDeltaVtxCoord, axes.axisMultiplicity}});
+        insertHist("hDeltaYPVRecoGen", "hDeltaYPVRecoGen;Delta Y (reco - gen), cm", kTH2D, {{axes.axisDeltaVtxCoord, axes.axisMultiplicity}});
+        insertHist("hDeltaZPVRecoGen", "hDeltaZPVRecoGen;Delta Z (reco - gen), cm", kTH2D, {{axes.axisDeltaVtxCoord, axes.axisMultiplicity}});
+        insertHist("hDeltaMultPVRecoGen", "hDeltaMultPVRecoGen;Delta Multiplicity (reco - gen)", kTH1D, {{axes.axisDeltaMultPVRecoGen}});
+        insertHist("hVtxMultGen", "hVtxMultGen;Generated Vertex Multiplicity", kTH1D, {{axes.axisVtxMult}});
+        insertHist("hVtxMultReco", "hVtxMultReco;Reconstructed Vertex Multiplicity", kTH1D, {{axes.axisVtxMult}});
+        insertHist("hVtxTrials", "hVtxTrials;Vertex Reconstruction Trials", kTH1D, {{2, -0.5, 1.5}});
         // Set the bin labels
-        getHist<TH1>(histPath + "hVtxTrials")->GetXaxis()->SetBinLabel(1, "Tried");
-        getHist<TH1>(histPath + "hVtxTrials")->GetXaxis()->SetBinLabel(2, "Succeeded");
+        getHist<TH1>("hVtxTrials")->GetXaxis()->SetBinLabel(1, "Tried");
+        getHist<TH1>("hVtxTrials")->GetXaxis()->SetBinLabel(2, "Succeeded");
       }
 
       if (enableSecondarySmearing ||
@@ -660,99 +691,99 @@ struct OnTheFlyTracker {
         fastTracker[igeo]->print(); // print fastTracker settings
 
         if (cascadeDecaySettings.doXiQA) {
-          insertHist(histPath + "hXiBuilding", "hXiBuilding", kTH1F, {{10, -0.5f, 9.5f}});
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(1, "Generated");
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(2, "Secondary smearing prong 0");
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(3, "Secondary smearing prong 1");
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(4, "Secondary smearing prong 2");
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(5, "Not Nan");
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(6, "Start Reco");
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(7, "V0 fitter ok");
-          getHist<TH1>(histPath + "hXiBuilding")->GetXaxis()->SetBinLabel(8, "Kink fitter ok");
+          insertHist("hXiBuilding", "hXiBuilding", kTH1F, {{10, -0.5f, 9.5f}});
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(1, "Generated");
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(2, "Secondary smearing prong 0");
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(3, "Secondary smearing prong 1");
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(4, "Secondary smearing prong 2");
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(5, "Not Nan");
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(6, "Start Reco");
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(7, "V0 fitter ok");
+          getHist<TH1>("hXiBuilding")->GetXaxis()->SetBinLabel(8, "Kink fitter ok");
 
-          insertHist(histPath + "hGenXi", "hGenXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-          insertHist(histPath + "hRecoXi", "hRecoXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hGenXi", "hGenXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hRecoXi", "hRecoXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
 
-          insertHist(histPath + "hGenPiFromXi", "hGenPiFromXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-          insertHist(histPath + "hGenPiFromLa", "hGenPiFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-          insertHist(histPath + "hGenPrFromLa", "hGenPrFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-          insertHist(histPath + "hRecoPiFromXi", "hRecoPiFromXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-          insertHist(histPath + "hRecoPiFromLa", "hRecoPiFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-          insertHist(histPath + "hRecoPrFromLa", "hRecoPrFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hGenPiFromXi", "hGenPiFromXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hGenPiFromLa", "hGenPiFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hGenPrFromLa", "hGenPrFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hRecoPiFromXi", "hRecoPiFromXi;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hRecoPiFromLa", "hRecoPiFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+          insertHist("hRecoPrFromLa", "hRecoPrFromLa;Decay Radius;#it{p}_{T}", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
 
           // basic mass histograms to see if we're in business
-          insertHist(histPath + "hMassLambda", "hMassLambda;Mass;Counts", kTH1F, {{axes.axisLambdaMass}});
-          insertHist(histPath + "hMassXi", "hMassXi;Mass;Counts", kTH1F, {{axes.axisXiMass}});
-          insertHist(histPath + "h2dMassXi", "h2dMassXi;Mass;Counts", kTH2F, {{axes.axisXiMass}, {axes.axisMomentum}});
+          insertHist("hMassLambda", "hMassLambda;Mass;Counts", kTH1F, {{axes.axisLambdaMass}});
+          insertHist("hMassXi", "hMassXi;Mass;Counts", kTH1F, {{axes.axisXiMass}});
+          insertHist("h2dMassXi", "h2dMassXi;Mass;Counts", kTH2F, {{axes.axisXiMass}, {axes.axisMomentum}});
 
           // OTF strangeness tracking QA
-          insertHist(histPath + "hFoundVsFindable", "hFoundVsFindable;Found;Findable", kTH2F, {{10, -0.5f, 9.5f}, {10, -0.5f, 9.5f}});
+          insertHist("hFoundVsFindable", "hFoundVsFindable;Found;Findable", kTH2F, {{10, -0.5f, 9.5f}, {10, -0.5f, 9.5f}});
 
-          insertHist(histPath + "h2dDCAxyCascade", "h2dDCAxyCascade;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
-          insertHist(histPath + "h2dDCAxyCascadeBachelor", "h2dDCAxyCascadeBachelor;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
-          insertHist(histPath + "h2dDCAxyCascadeNegative", "h2dDCAxyCascadeNegative;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
-          insertHist(histPath + "h2dDCAxyCascadePositive", "h2dDCAxyCascadePositive;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
-          insertHist(histPath + "h2dDCAzCascade", "h2dDCAzCascade;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
-          insertHist(histPath + "h2dDCAzCascadeBachelor", "h2dDCAzCascadeBachelor;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
-          insertHist(histPath + "h2dDCAzCascadeNegative", "h2dDCAzCascadeNegative;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
-          insertHist(histPath + "h2dDCAzCascadePositive", "h2dDCAzCascadePositive;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAxyCascade", "h2dDCAxyCascade;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAxyCascadeBachelor", "h2dDCAxyCascadeBachelor;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAxyCascadeNegative", "h2dDCAxyCascadeNegative;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAxyCascadePositive", "h2dDCAxyCascadePositive;#it{p}_{T};DCA_{xy}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAzCascade", "h2dDCAzCascade;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAzCascadeBachelor", "h2dDCAzCascadeBachelor;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAzCascadeNegative", "h2dDCAzCascadeNegative;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
+          insertHist("h2dDCAzCascadePositive", "h2dDCAzCascadePositive;#it{p}_{T};DCA_{z}", kTH2F, {axes.axisMomentum, axes.axisDCA});
 
           for (const auto& prongName : CascadeProngNames) {
             const std::string histName = std::string("h2dPtResCascade") + prongName;
-            insertHist(histPath + histName, histName + ";Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2F, {axes.axisMomentum, axes.axisDeltaPt});
+            insertHist(histName, histName + ";Gen #it{p}_{T} (GeV/c);(#it{p}_{T}^{reco} - #it{p}_{T}^{gen}) / #it{p}_{T}^{reco}", kTH2F, {axes.axisMomentum, axes.axisDeltaPt});
           }
 
-          insertHist(histPath + "h2dDeltaPtVsPt", "h2dDeltaPtVsPt;Gen p_{T};#Delta p_{T}", kTH2F, {axes.axisMomentum, axes.axisDeltaPt});
-          insertHist(histPath + "h2dDeltaEtaVsPt", "h2dDeltaEtaVsPt;Gen p_{T};#Delta #eta", kTH2F, {axes.axisMomentum, axes.axisDeltaEta});
+          insertHist("h2dDeltaPtVsPt", "h2dDeltaPtVsPt;Gen p_{T};#Delta p_{T}", kTH2F, {axes.axisMomentum, axes.axisDeltaPt});
+          insertHist("h2dDeltaEtaVsPt", "h2dDeltaEtaVsPt;Gen p_{T};#Delta #eta", kTH2F, {axes.axisMomentum, axes.axisDeltaEta});
 
-          insertHist(histPath + "nSiliconHitsCascadeProngs", "nSiliconHitsCascadeProngs", kTH1F, {{40, -0.5f, 39.5f}});
-          insertHist(histPath + "nTPCHitsCascadeProngs", "nTPCHitsCascadeProngs", kTH1F, {{10, -0.5f, 9.5f}});
-          insertHist(histPath + "hFastTrackerHits", "hFastTrackerHits", kTH2F, {axes.axisZ, axes.axisRadius});
-          insertHist(histPath + "hFastTrackerQA", "hFastTrackerQA", kTH1F, {{8, -0.5f, 7.5f}});
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(1, "Negative eigenvalue");
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(2, "Failed sanity check");
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(3, "intercept original radius");
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(4, "propagate to original radius");
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(5, "problematic layer");
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(6, "multiple scattering");
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(7, "energy loss");
-          getHist<TH1>(histPath + "hFastTrackerQA")->GetXaxis()->SetBinLabel(8, "efficiency");
+          insertHist("nSiliconHitsCascadeProngs", "nSiliconHitsCascadeProngs", kTH1F, {{40, -0.5f, 39.5f}});
+          insertHist("nTPCHitsCascadeProngs", "nTPCHitsCascadeProngs", kTH1F, {{10, -0.5f, 9.5f}});
+          insertHist("hFastTrackerHits", "hFastTrackerHits", kTH2F, {axes.axisZ, axes.axisRadius});
+          insertHist("hFastTrackerQA", "hFastTrackerQA", kTH1F, {{8, -0.5f, 7.5f}});
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(1, "Negative eigenvalue");
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(2, "Failed sanity check");
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(3, "intercept original radius");
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(4, "propagate to original radius");
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(5, "problematic layer");
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(6, "multiple scattering");
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(7, "energy loss");
+          getHist<TH1>("hFastTrackerQA")->GetXaxis()->SetBinLabel(8, "efficiency");
         }
       }
 
       if (doExtraQA) {
-        insertHist(histPath + "h2dPtRes", "h2dPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dPtResAbs", "h2dPtResAbs;Gen p_{T};#Delta p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dDCAxy", "h2dDCAxy;p_{T};DCA_{xy}", kTH2D, {{axes.axisMomentum, axes.axisDCA}});
-        insertHist(histPath + "h2dDCAz", "h2dDCAz;p_{T};DCA_{z}", kTH2D, {{axes.axisMomentum, axes.axisDCA}});
+        insertHist("h2dPtRes", "h2dPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dPtResAbs", "h2dPtResAbs;Gen p_{T};#Delta p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dDCAxy", "h2dDCAxy;p_{T};DCA_{xy}", kTH2D, {{axes.axisMomentum, axes.axisDCA}});
+        insertHist("h2dDCAz", "h2dDCAz;p_{T};DCA_{z}", kTH2D, {{axes.axisMomentum, axes.axisDCA}});
       }
 
       if (cfgBR.doBRQA) {
-        insertHist(histPath + "h1dNBRPhotons", "h1dNBRPhotons;N_{#gamma};Counts", kTH1D, {{axes.axisNphotons}});
-        insertHist(histPath + "h1dBREnergyLoss", "h1dBREnergyLoss;#Delta p / p;Counts", kTH1D, {{axes.axisBRenergyLoss}});
+        insertHist("h1dNBRPhotons", "h1dNBRPhotons;N_{#gamma};Counts", kTH1D, {{axes.axisNphotons}});
+        insertHist("h1dBREnergyLoss", "h1dBREnergyLoss;#Delta p / p;Counts", kTH1D, {{axes.axisBRenergyLoss}});
 
-        insertHist(histPath + "h2dBRPtRes", "h2dPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dBRPtResAbs", "h2dPtResAbs;Gen p_{T};#Delta p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dBRPtRes", "h2dPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dBRPtResAbs", "h2dPtResAbs;Gen p_{T};#Delta p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
       }
 
       if (doprocessDecayer) {
-        insertHist(histPath + "h2dPrimaryPtRes", "h2dPrimaryPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dSecondaryPtRes", "h2dSecondaryPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dPrimaryElPtRes", "h2dPrimaryElPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dSecondaryElPtRes", "h2dSecondaryElPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dPrimaryPiPtRes", "h2dPrimaryPiPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dSecondaryPiPtRes", "h2dSecondaryPiPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dPrimaryKaPtRes", "h2dPrimaryKaPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dSecondaryKaPtRes", "h2dSecondaryKaPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dPrimaryPrPtRes", "h2dPrimaryPrPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
-        insertHist(histPath + "h2dSecondaryPrPtRes", "h2dSecondaryPrPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dPrimaryPtRes", "h2dPrimaryPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dSecondaryPtRes", "h2dSecondaryPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dPrimaryElPtRes", "h2dPrimaryElPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dSecondaryElPtRes", "h2dSecondaryElPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dPrimaryPiPtRes", "h2dPrimaryPiPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dSecondaryPiPtRes", "h2dSecondaryPiPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dPrimaryKaPtRes", "h2dPrimaryKaPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dSecondaryKaPtRes", "h2dSecondaryKaPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dPrimaryPrPtRes", "h2dPrimaryPrPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
+        insertHist("h2dSecondaryPrPtRes", "h2dSecondaryPrPtRes;Gen p_{T};#Delta p_{T} / Reco p_{T}", kTH2D, {{axes.axisMomentum, axes.axisPtRes}});
 
         if (fastPrimaryTrackerSettings.fastTrackShortLivedParticles) {
-          insertHist(histPath + "h2dGenShortLivedParticleRadius", "h2dGenShortLivedParticleRadius;Radius (cm);Momentum p_{T}", kTH2D, {{axes.axisDecayRadius, axes.axisMomentum}});
-          insertHist(histPath + "h2dRecShortLivedParticleRadius", "h2dRecShortLivedParticleRadius;Radius (cm);Momentum p_{T}", kTH2D, {{axes.axisDecayRadius, axes.axisMomentum}});
-          insertHist(histPath + "h2dGenRadiusIniVsDecay", "h2dGenRadiusIniVsDecay;Radius (cm);Radius (cm)", kTH2D, {{axes.axisDecayRadius, axes.axisDecayRadius}});
-          insertHist(histPath + "h2dRecRadiusIniVsDecay", "h2dRecRadiusIniVsDecay;Radius (cm);Radius (cm)", kTH2D, {{axes.axisDecayRadius, axes.axisDecayRadius}});
-          insertHist(histPath + "h2dDecayRadiusVsNhits", "h2dDecayRadiusVsNhits;Radius (cm);Nhits", kTH2D, {{axes.axisDecayRadius, {20, 0.5, 20}}});
+          insertHist("h2dGenShortLivedParticleRadius", "h2dGenShortLivedParticleRadius;Radius (cm);Momentum p_{T}", kTH2D, {{axes.axisDecayRadius, axes.axisMomentum}});
+          insertHist("h2dRecShortLivedParticleRadius", "h2dRecShortLivedParticleRadius;Radius (cm);Momentum p_{T}", kTH2D, {{axes.axisDecayRadius, axes.axisMomentum}});
+          insertHist("h2dGenRadiusIniVsDecay", "h2dGenRadiusIniVsDecay;Radius (cm);Radius (cm)", kTH2D, {{axes.axisDecayRadius, axes.axisDecayRadius}});
+          insertHist("h2dRecRadiusIniVsDecay", "h2dRecRadiusIniVsDecay;Radius (cm);Radius (cm)", kTH2D, {{axes.axisDecayRadius, axes.axisDecayRadius}});
+          insertHist("h2dDecayRadiusVsNhits", "h2dDecayRadiusVsNhits;Radius (cm);Nhits", kTH2D, {{axes.axisDecayRadius, {20, 0.5, 20}}});
         }
       }
 
@@ -807,8 +838,8 @@ struct OnTheFlyTracker {
     if (v0DecaySettings.doV0QA) {
       for (int igeo = 0; igeo < nGeometries; igeo++) {
         std::string v0histPath = "V0Building_Configuration_" + std::to_string(igeo) + "/";
-        insertHist(v0histPath + "hV0Building", "hV0Building", kTH1F, {{10, -0.5f, 9.5f}});
-        insertHist(v0histPath + "hFastTrackerHits", "hV0Building", kTH2F, {{axes.axisZ, axes.axisRadius}});
+        insertHistFullName(v0histPath + "hV0Building", "hV0Building", kTH1F, {{10, -0.5f, 9.5f}});
+        insertHistFullName(v0histPath + "hFastTrackerHits", "hV0Building", kTH2F, {{axes.axisZ, axes.axisRadius}});
         auto h = histos.add<TH1>(v0histPath + "hFastTrackerQA", "hFastTrackerQA", kTH1D, {{8, -0.5f, 7.5f}});
         h->GetXaxis()->SetBinLabel(1, "Negative eigenvalue");
         h->GetXaxis()->SetBinLabel(2, "Failed sanity check");
@@ -821,29 +852,29 @@ struct OnTheFlyTracker {
         h->GetXaxis()->SetBinLabel(8, "no layers hit");
         histPointers.insert({v0histPath + "hFastTrackerQA", h});
         // K0s
-        insertHist(v0histPath + "K0/hGen", "hGen", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "K0/hReco", "hReco", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "K0/hGenNegDaughterFromV0", "hGenNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "K0/hGenPosDaughterFromV0", "hGenPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "K0/hRecoNegDaughterFromV0", "hRecoNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "K0/hRecoPosDaughterFromV0", "hRecoPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "K0/hMass", "hMass", kTH2F, {axes.axisK0Mass, axes.axisMomentum});
+        insertHistFullName(v0histPath + "K0/hGen", "hGen", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "K0/hReco", "hReco", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "K0/hGenNegDaughterFromV0", "hGenNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "K0/hGenPosDaughterFromV0", "hGenPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "K0/hRecoNegDaughterFromV0", "hRecoNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "K0/hRecoPosDaughterFromV0", "hRecoPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "K0/hMass", "hMass", kTH2F, {axes.axisK0Mass, axes.axisMomentum});
         // Lambda
-        insertHist(v0histPath + "Lambda/hGen", "hGen", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "Lambda/hReco", "hReco", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "Lambda/hGenNegDaughterFromV0", "hGenNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "Lambda/hGenPosDaughterFromV0", "hGenPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "Lambda/hRecoNegDaughterFromV0", "hRecoNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "Lambda/hRecoPosDaughterFromV0", "hRecoPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "Lambda/hMass", "hMass", kTH2F, {axes.axisLambdaMass, axes.axisMomentum});
+        insertHistFullName(v0histPath + "Lambda/hGen", "hGen", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "Lambda/hReco", "hReco", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "Lambda/hGenNegDaughterFromV0", "hGenNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "Lambda/hGenPosDaughterFromV0", "hGenPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "Lambda/hRecoNegDaughterFromV0", "hRecoNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "Lambda/hRecoPosDaughterFromV0", "hRecoPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "Lambda/hMass", "hMass", kTH2F, {axes.axisLambdaMass, axes.axisMomentum});
         // AntiLambda
-        insertHist(v0histPath + "AntiLambda/hGen", "hGen", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "AntiLambda/hReco", "hReco", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "AntiLambda/hGenNegDaughterFromV0", "hGenNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "AntiLambda/hGenPosDaughterFromV0", "hGenPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "AntiLambda/hRecoNegDaughterFromV0", "hRecoNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "AntiLambda/hRecoPosDaughterFromV0", "hRecoPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
-        insertHist(v0histPath + "AntiLambda/hMass", "hMass", kTH2F, {axes.axisLambdaMass, axes.axisMomentum});
+        insertHistFullName(v0histPath + "AntiLambda/hGen", "hGen", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "AntiLambda/hReco", "hReco", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "AntiLambda/hGenNegDaughterFromV0", "hGenNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "AntiLambda/hGenPosDaughterFromV0", "hGenPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "AntiLambda/hRecoNegDaughterFromV0", "hRecoNegDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "AntiLambda/hRecoPosDaughterFromV0", "hRecoPosDaughterFromV0", kTH2F, {axes.axisDecayRadius, axes.axisMomentum});
+        insertHistFullName(v0histPath + "AntiLambda/hMass", "hMass", kTH2F, {axes.axisLambdaMass, axes.axisMomentum});
       }
     }
 
@@ -1037,9 +1068,8 @@ struct OnTheFlyTracker {
   /// Function to compute dN/deta for a given set of MC particles
   /// \param dNdEta the address of the variable to fill with the computed dN/deta value
   /// \param mcParticles the set of MC particles to compute dN/deta from
-  /// \param histPath the path to the histogram where the computed dN/deta value will be stored for QA purposes
   template <typename McParticleType>
-  void computeDNDEta(float& dNdEta, McParticleType const& mcParticles, const std::string& histPath)
+  void computeDNDEta(float& dNdEta, McParticleType const& mcParticles)
   {
     for (const auto& mcParticle : mcParticles) {
       if (std::abs(mcParticle.eta()) > multEtaRange) {
@@ -1071,7 +1101,7 @@ struct OnTheFlyTracker {
     LOG(debug) << "Computed dNch/deta before normalization: " << dNdEta;
 
     dNdEta /= (multEtaRange * 2.0f);
-    getHist<TH1>(histPath + "hLUTMultiplicity")->Fill(dNdEta);
+    getHist<TH1>("hLUTMultiplicity")->Fill(dNdEta);
   }
 
   /// Function to study the cascade decay and fill the relevant histograms and output track vector
@@ -1095,10 +1125,7 @@ struct OnTheFlyTracker {
       KinkOnly
     };
 
-    o2::track::TrackParCov trackParCov;
-    o2::upgrade::convertMCParticleToO2Track(mcParticle, trackParCov, pdgDB);
-    const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
-
+    o2::track::TrackParCov trackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
     std::vector<TLorentzVector> cascadeDecayProducts;
     std::vector<double> xiDecayVertex, laDecayVertex;
     std::array<o2::track::TrackParCov, NCascProngs> xiDaughterTrackParCovsPerfect;
@@ -1109,8 +1136,7 @@ struct OnTheFlyTracker {
     std::array<int, NCascProngs> nTPCHitsCascadeProngs{};     // TPC type
     std::array<std::array<float, 2>, NCascProngs> cascadeHitRadii{};
 
-    o2::track::TrackParCov xiTrackParCov;
-    o2::upgrade::convertMCParticleToO2Track(mcParticle, xiTrackParCov, pdgDB);
+    o2::track::TrackParCov xiTrackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
     decayCascade(mcParticle, xiTrackParCov, cascadeDecayProducts, xiDecayVertex, laDecayVertex);
     if (cascadeDecayProducts.size() != NCascProngs) {
       LOG(fatal) << "Xi decay did not produce 3 daughters as expected!";
@@ -1119,14 +1145,14 @@ struct OnTheFlyTracker {
     double laDecayRadius2D = std::hypot(laDecayVertex[0], laDecayVertex[1]);
 
     if (cascadeDecaySettings.doXiQA) {
-      getHist<TH2>(histPath + "hGenXi")->Fill(xiDecayRadius2D, mcParticle.pt());
-      getHist<TH2>(histPath + "hGenPiFromXi")->Fill(xiDecayRadius2D, cascadeDecayProducts[0].Pt());
-      getHist<TH2>(histPath + "hGenPiFromLa")->Fill(laDecayRadius2D, cascadeDecayProducts[1].Pt());
-      getHist<TH2>(histPath + "hGenPrFromLa")->Fill(laDecayRadius2D, cascadeDecayProducts[2].Pt());
+      getHist<TH2>("hGenXi")->Fill(xiDecayRadius2D, mcParticle.pt());
+      getHist<TH2>("hGenPiFromXi")->Fill(xiDecayRadius2D, cascadeDecayProducts[0].Pt());
+      getHist<TH2>("hGenPiFromLa")->Fill(laDecayRadius2D, cascadeDecayProducts[1].Pt());
+      getHist<TH2>("hGenPrFromLa")->Fill(laDecayRadius2D, cascadeDecayProducts[2].Pt());
     }
 
     if (cascadeDecaySettings.doXiQA) {
-      getHist<TH1>(histPath + "hXiBuilding")->Fill(0.0f);
+      getHist<TH1>("hXiBuilding")->Fill(0.0f);
     }
 
     static constexpr std::array<int, NCascProngs> CascadeDaughterPdgs = {PDG_t::kPiMinus, PDG_t::kPiMinus, PDG_t::kProton};
@@ -1136,8 +1162,7 @@ struct OnTheFlyTracker {
     xiDaughterTrackParCovsPerfect[1].setPID(pdgCodeToPID(PDG_t::kPiMinus));
     o2::upgrade::convertTLorentzVectorToO2Track(PDG_t::kProton, cascadeDecayProducts[2], laDecayVertex, xiDaughterTrackParCovsPerfect[2], pdgDB);
     xiDaughterTrackParCovsPerfect[2].setPID(pdgCodeToPID(PDG_t::kProton));
-    o2::track::TrackParCov perfectCascadeTrack;
-    o2::upgrade::convertMCParticleToO2Track(mcParticle, perfectCascadeTrack, pdgDB);
+    o2::track::TrackParCov perfectCascadeTrack = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
     perfectCascadeTrack.setPID(pdgCodeToPID(PDG_t::kXiMinus)); // FIXME: not OK for omegas
 
     thisCascade.bachelorId = trackTableOffset + 1;
@@ -1172,12 +1197,12 @@ struct OnTheFlyTracker {
         }
 
         if (nHitsCascadeProngs[i] < 0 && cascadeDecaySettings.doXiQA) { // QA
-          getHist<TH1>(histPath + "hFastTrackerQA")->Fill(o2::math_utils::abs(nHitsCascadeProngs[i]));
+          getHist<TH1>("hFastTrackerQA")->Fill(o2::math_utils::abs(nHitsCascadeProngs[i]));
         }
 
         if (cascadeDecaySettings.doXiQA) {
-          getHist<TH1>(histPath + "nSiliconHitsCascadeProngs")->Fill(nSiliconHitsCascadeProngs[i]);
-          getHist<TH1>(histPath + "nTPCHitsCascadeProngs")->Fill(nTPCHitsCascadeProngs[i]);
+          getHist<TH1>("nSiliconHitsCascadeProngs")->Fill(nSiliconHitsCascadeProngs[i]);
+          getHist<TH1>("nTPCHitsCascadeProngs")->Fill(nTPCHitsCascadeProngs[i]);
         }
         if (!useSecondaryLUT) {
           isReco[i] = nSiliconHitsCascadeProngs[i] >= fastTrackerSettings.minSiliconHits ||
@@ -1188,18 +1213,18 @@ struct OnTheFlyTracker {
           continue; // extra sure
         }
         if (cascadeDecaySettings.doXiQA) {
-          getHist<TH1>(histPath + "hXiBuilding")->Fill(static_cast<float>(i + 1));
+          getHist<TH1>("hXiBuilding")->Fill(static_cast<float>(i + 1));
         }
         isReco[i] = true;
 
         for (uint32_t ih = 0; !useSecondaryLUT && ih < fastTracker[icfg]->getNHits() && cascadeDecaySettings.doXiQA; ih++) {
-          getHist<TH2>(histPath + "hFastTrackerHits")->Fill(fastTracker[icfg]->getHitZ(ih), std::hypot(fastTracker[icfg]->getHitX(ih), fastTracker[icfg]->getHitY(ih)));
+          getHist<TH2>("hFastTrackerHits")->Fill(fastTracker[icfg]->getHitZ(ih), std::hypot(fastTracker[icfg]->getHitX(ih), fastTracker[icfg]->getHitY(ih)));
         }
       } else {
         isReco[i] = true;
         xiDaughterTrackParCovsTracked[i] = xiDaughterTrackParCovsPerfect[i];
         if (cascadeDecaySettings.doXiQA) {
-          getHist<TH1>(histPath + "hXiBuilding")->Fill(static_cast<float>(i + 1));
+          getHist<TH1>("hXiBuilding")->Fill(static_cast<float>(i + 1));
         }
       }
 
@@ -1208,14 +1233,14 @@ struct OnTheFlyTracker {
         continue;
       }
       if (cascadeDecaySettings.doXiQA) {
-        getHist<TH1>(histPath + "hXiBuilding")->Fill(4.0f);
+        getHist<TH1>("hXiBuilding")->Fill(4.0f);
       }
       histos.fill(HIST("hNaNBookkeeping"), i + 1, 1.0f);
       fillSecondaryPtResQA(CascadeDaughterPdgs[i], xiDaughterTrackParCovsPerfect[i], xiDaughterTrackParCovsTracked[i]);
       if (cascadeDecaySettings.doXiQA && enableSecondarySmearing) {
         const float ptGen = xiDaughterTrackParCovsPerfect[i].getPt();
         const float ptReco = xiDaughterTrackParCovsTracked[i].getPt();
-        getHist<TH2>(histPath + "h2dPtResCascade" + CascadeProngNames[i])->Fill(ptGen, (ptReco - ptGen) / ptReco);
+        getHist<TH2>(std::string("h2dPtResCascade") + CascadeProngNames[i])->Fill(ptGen, (ptReco - ptGen) / ptReco);
       }
 
       trackTime = (eventCollisionTimeNS + gRandom->Gaus(0., TimeResolutionNs)) * NsToMus;
@@ -1245,7 +1270,7 @@ struct OnTheFlyTracker {
     // cascade building starts here
     if (cascadeDecaySettings.findXi && reconstructedCascade && cascadeDecaySettings.doKinkReco != KinkOnly) {
       if (cascadeDecaySettings.doXiQA) {
-        getHist<TH1>(histPath + "hXiBuilding")->Fill(3.0f);
+        getHist<TH1>("hXiBuilding")->Fill(3.0f);
       }
 
       // use DCA fitters
@@ -1270,7 +1295,7 @@ struct OnTheFlyTracker {
       // V0 found successfully
       if (dcaFitterV0Status) {
         if (cascadeDecaySettings.doXiQA) {
-          getHist<TH1>(histPath + "hXiBuilding")->Fill(4.0f);
+          getHist<TH1>("hXiBuilding")->Fill(4.0f);
         }
 
         std::array<float, 3> pos{};
@@ -1337,7 +1362,7 @@ struct OnTheFlyTracker {
         // Cascade found successfully
         if (dcaFitterCascadeStatus) {
           if (cascadeDecaySettings.doXiQA) {
-            getHist<TH1>(histPath + "hXiBuilding")->Fill(6.0f);
+            getHist<TH1>("hXiBuilding")->Fill(6.0f);
           }
 
           o2::track::TrackParCov bachelorTrackAtPCA = fitter.getTrack(1);
@@ -1488,7 +1513,7 @@ struct OnTheFlyTracker {
         histos.fill(HIST("hFitterStatusCode"), fitterStatusCode);
         if (kinkFitterOK) {
           if (cascadeDecaySettings.doXiQA) {
-            getHist<TH1>(histPath + "hXiBuilding")->Fill(7.0f);
+            getHist<TH1>("hXiBuilding")->Fill(7.0f);
           }
 
           o2::track::TrackParCov newCascadeTrack = fitter.getTrack(0); // (cascade)
@@ -1515,7 +1540,6 @@ struct OnTheFlyTracker {
     } // end cascade kink building
 
     // +-~-+-~-+-~-+-~-+-~-+-~-+-~-+-~-+-~-+-~-+-~-+-~-+-~-+
-    static constexpr float CmToUm = 1e+4f;
     double dcaXY{999.f}, dcaZ{999.f};
     o2::track::TrackParCov trackParametrization(static_cast<const o2::track::TrackParCov&>(tracksCascadeProngs[NCascProngs]));
     if ((reconstructedCascade || fillCascadeTable) && trackParametrization.propagateToDCA(primaryVertex, mMagneticField, &dcaInfo)) {
@@ -1524,15 +1548,15 @@ struct OnTheFlyTracker {
     }
     if (cascadeDecaySettings.doXiQA) {
       if (reconstructedCascade) {
-        getHist<TH2>(histPath + "hRecoXi")->Fill(xiDecayRadius2D, mcParticle.pt());
-        getHist<TH1>(histPath + "hMassLambda")->Fill(thisCascade.mLambda);
-        getHist<TH1>(histPath + "hMassXi")->Fill(thisCascade.mXi);
-        getHist<TH2>(histPath + "h2dMassXi")->Fill(thisCascade.mXi, thisCascade.pt);
-        getHist<TH2>(histPath + "h2dDeltaPtVsPt")->Fill(thisCascade.pt, (mcParticle.pt() - thisCascade.pt) / thisCascade.pt);
-        getHist<TH2>(histPath + "h2dDeltaEtaVsPt")->Fill(thisCascade.pt, mcParticle.eta() - thisCascade.eta);
-        getHist<TH2>(histPath + "hFoundVsFindable")->Fill(thisCascade.findableClusters, thisCascade.foundClusters);
-        getHist<TH2>(histPath + "h2dDCAxyCascade")->Fill(trackParametrization.getPt(), dcaXY * CmToUm);
-        getHist<TH2>(histPath + "h2dDCAzCascade")->Fill(trackParametrization.getPt(), dcaZ * CmToUm);
+        getHist<TH2>("hRecoXi")->Fill(xiDecayRadius2D, mcParticle.pt());
+        getHist<TH1>("hMassLambda")->Fill(thisCascade.mLambda);
+        getHist<TH1>("hMassXi")->Fill(thisCascade.mXi);
+        getHist<TH2>("h2dMassXi")->Fill(thisCascade.mXi, thisCascade.pt);
+        getHist<TH2>("h2dDeltaPtVsPt")->Fill(thisCascade.pt, (mcParticle.pt() - thisCascade.pt) / thisCascade.pt);
+        getHist<TH2>("h2dDeltaEtaVsPt")->Fill(thisCascade.pt, mcParticle.eta() - thisCascade.eta);
+        getHist<TH2>("hFoundVsFindable")->Fill(thisCascade.findableClusters, thisCascade.foundClusters);
+        getHist<TH2>("h2dDCAxyCascade")->Fill(trackParametrization.getPt(), dcaXY * CmToUm);
+        getHist<TH2>("h2dDCAzCascade")->Fill(trackParametrization.getPt(), dcaZ * CmToUm);
       }
 
       static constexpr std::array<const char*, NCascProngs> RecoProngHistNames = {"hRecoPiFromXi", "hRecoPiFromLa", "hRecoPrFromLa"};
@@ -1542,11 +1566,11 @@ struct OnTheFlyTracker {
         if (!isReco[i]) {
           continue;
         }
-        getHist<TH2>(histPath + RecoProngHistNames[i])->Fill(prongDecayRadii[i], cascadeDecayProducts[i].Pt());
+        getHist<TH2>(RecoProngHistNames[i])->Fill(prongDecayRadii[i], cascadeDecayProducts[i].Pt());
         o2::track::TrackParCov trackProng(xiDaughterTrackParCovsTracked[i]);
         if (populateTracksDCA && trackProng.propagateToDCA(primaryVertex, mMagneticField, &dcaProng)) {
-          getHist<TH2>(histPath + "h2dDCAxyCascade" + CascadeProngNames[i])->Fill(trackProng.getPt(), dcaProng.getY() * CmToUm);
-          getHist<TH2>(histPath + "h2dDCAzCascade" + CascadeProngNames[i])->Fill(trackProng.getPt(), dcaProng.getZ() * CmToUm);
+          getHist<TH2>(std::string("h2dDCAxyCascade") + CascadeProngNames[i])->Fill(trackProng.getPt(), dcaProng.getY() * CmToUm);
+          getHist<TH2>(std::string("h2dDCAzCascade") + CascadeProngNames[i])->Fill(trackProng.getPt(), dcaProng.getZ() * CmToUm);
         }
       }
     }
@@ -1588,8 +1612,7 @@ struct OnTheFlyTracker {
                float dNdEta,
                float eventCollisionTimeNS)
   {
-    o2::track::TrackParCov trackParCov;
-    o2::upgrade::convertMCParticleToO2Track(mcParticle, trackParCov, pdgDB);
+    o2::track::TrackParCov trackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
     std::vector<TLorentzVector> v0DecayProducts;
     std::vector<double> v0DecayVertex;
     decayV0Particle(mcParticle, v0DecayProducts, v0DecayVertex, mcParticle.pdgCode());
@@ -1606,9 +1629,9 @@ struct OnTheFlyTracker {
         }
         for (int indexDetector = 0; indexDetector < mGeoContainer.getNumberOfConfigurations(); indexDetector++) {
           std::string path = Form("V0Building_Configuration_%i/%s/", indexDetector, NameV0s[indexV0]);
-          fillHist<TH2>(path + "hGen", v0DecayRadius2D, mcParticle.pt());
-          fillHist<TH2>(path + "hGenNegDaughterFromV0", v0DecayRadius2D, v0DecayProducts[0].Pt());
-          fillHist<TH2>(path + "hGenPosDaughterFromV0", v0DecayRadius2D, v0DecayProducts[1].Pt());
+          fillHistFullName<TH2>(path + "hGen", v0DecayRadius2D, mcParticle.pt());
+          fillHistFullName<TH2>(path + "hGenNegDaughterFromV0", v0DecayRadius2D, v0DecayProducts[0].Pt());
+          fillHistFullName<TH2>(path + "hGenPosDaughterFromV0", v0DecayRadius2D, v0DecayProducts[1].Pt());
         }
       }
     }
@@ -1623,7 +1646,7 @@ struct OnTheFlyTracker {
     std::array<int, NV0Prongs> v0DaughterPdgs{};
     std::array<std::array<float, 2>, NV0Prongs> v0HitRadii{};
     if (v0DecaySettings.doV0QA) {
-      fillHist<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 0.0f);
+      fillHistFullName<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 0.0f);
     }
     switch (mcParticle.pdgCode()) {
       case kK0Short:
@@ -1682,10 +1705,10 @@ struct OnTheFlyTracker {
 
         if (v0DecaySettings.doV0QA) { // QA
           if (nV0Hits[i] < 0) {
-            fillHist<TH1>(Form("V0Building_Configuration_%i/hFastTrackerQA", icfg), o2::math_utils::abs(nV0Hits[i]));
+            fillHistFullName<TH1>(Form("V0Building_Configuration_%i/hFastTrackerQA", icfg), o2::math_utils::abs(nV0Hits[i]));
           }
           for (uint32_t ih = 0; !useSecondaryLUT && ih < fastTracker[icfg]->getNHits(); ih++) {
-            fillHist<TH2>(Form("V0Building_Configuration_%i/hFastTrackerHits", icfg), fastTracker[icfg]->getHitZ(ih), std::hypot(fastTracker[icfg]->getHitX(ih), fastTracker[icfg]->getHitY(ih)));
+            fillHistFullName<TH2>(Form("V0Building_Configuration_%i/hFastTrackerHits", icfg), fastTracker[icfg]->getHitZ(ih), std::hypot(fastTracker[icfg]->getHitX(ih), fastTracker[icfg]->getHitY(ih)));
           }
         }
       } else {
@@ -1706,24 +1729,24 @@ struct OnTheFlyTracker {
     }
     if (v0DecaySettings.doV0QA) {
       if (isV0Reco[0] && isV0Reco[1]) {
-        fillHist<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 1.0f);
+        fillHistFullName<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 1.0f);
         for (size_t indexV0 = 0; indexV0 < V0PDGs.size(); indexV0++) {
           if (mcParticle.pdgCode() == V0PDGs[indexV0]) {
-            fillHist<TH2>(Form("V0Building_Configuration_%i/%s/hReco", icfg, NameV0s[indexV0]), v0DecayRadius2D, mcParticle.pt());
+            fillHistFullName<TH2>(Form("V0Building_Configuration_%i/%s/hReco", icfg, NameV0s[indexV0]), v0DecayRadius2D, mcParticle.pt());
           }
         }
       }
       if (isV0Reco[0]) {
         for (size_t indexV0 = 0; indexV0 < V0PDGs.size(); indexV0++) {
           if (mcParticle.pdgCode() == V0PDGs[indexV0]) {
-            fillHist<TH2>(Form("V0Building_Configuration_%i/%s/hRecoNegDaughterFromV0", icfg, NameV0s[indexV0]), v0DecayRadius2D, v0DecayProducts[0].Pt());
+            fillHistFullName<TH2>(Form("V0Building_Configuration_%i/%s/hRecoNegDaughterFromV0", icfg, NameV0s[indexV0]), v0DecayRadius2D, v0DecayProducts[0].Pt());
           }
         }
       }
       if (isV0Reco[1]) {
         for (size_t indexV0 = 0; indexV0 < V0PDGs.size(); indexV0++) {
           if (mcParticle.pdgCode() == V0PDGs[indexV0]) {
-            fillHist<TH2>(Form("V0Building_Configuration_%i/%s/hRecoPosDaughterFromV0", icfg, NameV0s[indexV0]), v0DecayRadius2D, v0DecayProducts[1].Pt());
+            fillHistFullName<TH2>(Form("V0Building_Configuration_%i/%s/hRecoPosDaughterFromV0", icfg, NameV0s[indexV0]), v0DecayRadius2D, v0DecayProducts[1].Pt());
           }
         }
       }
@@ -1734,7 +1757,7 @@ struct OnTheFlyTracker {
     // V0 building starts here
     if (v0DecaySettings.findV0 && isV0Reco[0] && isV0Reco[1]) {
       if (v0DecaySettings.doV0QA) {
-        fillHist<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 2.0f);
+        fillHistFullName<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 2.0f);
       }
 
       // assign indices of the daughter particles
@@ -1765,7 +1788,7 @@ struct OnTheFlyTracker {
       // V0 found successfully
       if (dcaFitterV0Status) {
         if (v0DecaySettings.doV0QA) {
-          fillHist<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 3.0f);
+          fillHistFullName<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 3.0f);
         }
 
         std::array<float, 3> pos{};
@@ -1813,15 +1836,15 @@ struct OnTheFlyTracker {
         }
 
         if (v0DecaySettings.doV0QA) {
-          fillHist<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 4.0f);
+          fillHistFullName<TH1>(Form("V0Building_Configuration_%i/hV0Building", icfg), 4.0f);
           if (std::abs(mcParticle.pdgCode()) == kK0Short) {
-            fillHist<TH2>(Form("V0Building_Configuration_%i/K0/hMass", icfg), thisV0.mK0, thisV0.pt);
+            fillHistFullName<TH2>(Form("V0Building_Configuration_%i/K0/hMass", icfg), thisV0.mK0, thisV0.pt);
           }
           if (mcParticle.pdgCode() == kLambda0) {
-            fillHist<TH2>(Form("V0Building_Configuration_%i/Lambda/hMass", icfg), thisV0.mLambda, thisV0.pt);
+            fillHistFullName<TH2>(Form("V0Building_Configuration_%i/Lambda/hMass", icfg), thisV0.mLambda, thisV0.pt);
           }
           if (mcParticle.pdgCode() == kLambda0Bar) {
-            fillHist<TH2>(Form("V0Building_Configuration_%i/AntiLambda/hMass", icfg), thisV0.mAntiLambda, thisV0.pt);
+            fillHistFullName<TH2>(Form("V0Building_Configuration_%i/AntiLambda/hMass", icfg), thisV0.mAntiLambda, thisV0.pt);
           }
         }
 
@@ -1861,8 +1884,7 @@ struct OnTheFlyTracker {
       return;
     }
     vertexReconstructionEfficiencyCounters.first += 1;
-    const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
-    fillHist<TH1>(histPath + "hVtxMultGen", prmTrks.size());
+    fillHist<TH1>("hVtxMultGen", prmTrks.size());
     std::vector<o2::MCCompLabel> lblTracks;
     std::vector<o2::vertexing::PVertex> vertices;
     std::vector<o2::vertexing::GIndex> vertexTrackIDs;
@@ -1877,7 +1899,7 @@ struct OnTheFlyTracker {
       idxVec.emplace_back(i, o2::dataformats::GlobalTrackID::ITS); // let's say ITS
     }
 
-    getHist<TH1>(histPath + "hVtxTrials")->Fill(0); // Tried vertexing
+    getHist<TH1>("hVtxTrials")->Fill(0); // Tried vertexing
 
     // Calculate vertices
     const int nVertices = vertexer.process(prmTrks, // track array
@@ -1896,7 +1918,7 @@ struct OnTheFlyTracker {
       return; // primary vertex not reconstructed
     }
     vertexReconstructionEfficiencyCounters.second += 1;
-    getHist<TH1>(histPath + "hVtxTrials")->Fill(1); // Succeeded vertexing
+    getHist<TH1>("hVtxTrials")->Fill(1); // Succeeded vertexing
 
     // Find largest vertex
     int largestVertex = 0;
@@ -1920,11 +1942,11 @@ struct OnTheFlyTracker {
     if (doExtraQA) {
       histos.fill(HIST("h2dVerticesVsContributors"), primaryVertex.getNContributors(), nVertices);
     }
-    fillHist<TH1>(histPath + "hVtxMultReco", primaryVertex.getNContributors());
-    fillHist<TH1>(histPath + "hDeltaMultPVRecoGen", static_cast<int>(primaryVertex.getNContributors()) - static_cast<int>(prmTrks.size()));
-    fillHist<TH2>(histPath + "hDeltaXPVRecoGen", primaryVertex.getX() - mcCollision.posX(), primaryVertex.getNContributors());
-    fillHist<TH2>(histPath + "hDeltaYPVRecoGen", primaryVertex.getY() - mcCollision.posY(), primaryVertex.getNContributors());
-    fillHist<TH2>(histPath + "hDeltaZPVRecoGen", primaryVertex.getZ() - mcCollision.posZ(), primaryVertex.getNContributors());
+    fillHist<TH1>("hVtxMultReco", primaryVertex.getNContributors());
+    fillHist<TH1>("hDeltaMultPVRecoGen", static_cast<int>(primaryVertex.getNContributors()) - static_cast<int>(prmTrks.size()));
+    fillHist<TH2>("hDeltaXPVRecoGen", primaryVertex.getX() - mcCollision.posX(), primaryVertex.getNContributors());
+    fillHist<TH2>("hDeltaYPVRecoGen", primaryVertex.getY() - mcCollision.posY(), primaryVertex.getNContributors());
+    fillHist<TH2>("hDeltaZPVRecoGen", primaryVertex.getZ() - mcCollision.posZ(), primaryVertex.getNContributors());
   }
 
   /// Function to fill track information into the relevant tables and histograms
@@ -1932,8 +1954,6 @@ struct OnTheFlyTracker {
   /// \param primaryVertex the primary vertex position, used for DCA calculation
   void fillTracksInfo(std::vector<TrackAlice3> const& tracks, o2::vertexing::PVertex const& primaryVertex)
   {
-    const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
-
     for (const auto& trackParCov : tracks) {
       // Fixme: collision index could be changeable
       aod::track::TrackTypeEnum trackType = aod::track::Track;
@@ -1946,8 +1966,8 @@ struct OnTheFlyTracker {
           dcaZ = dcaInfo.getZ();
         }
         if (doExtraQA && (!extraQAwithoutDecayDaughters || !trackParCov.isDecayDau)) {
-          getHist<TH2>(histPath + "h2dDCAxy")->Fill(trackParametrization.getPt(), dcaXY * 1e+4);
-          getHist<TH2>(histPath + "h2dDCAz")->Fill(trackParametrization.getPt(), dcaZ * 1e+4);
+          getHist<TH2>("h2dDCAxy")->Fill(trackParametrization.getPt(), dcaXY * CmToUm);
+          getHist<TH2>("h2dDCAz")->Fill(trackParametrization.getPt(), dcaZ * CmToUm);
           histos.fill(HIST("hTrackXatDCA"), trackParametrization.getX());
         }
         tableTracksDCA(dcaXY, dcaZ);
@@ -1990,8 +2010,6 @@ struct OnTheFlyTracker {
   template <typename TMcParticles>
   void fillPrimaryTracksQA(std::vector<TrackAlice3> const& tracks, o2::vertexing::PVertex const& primaryVertex, TMcParticles const& mcParticles)
   {
-    static constexpr float CmToUm = 1e+4f;
-    const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
 
     o2::dataformats::DCA dca;
     for (const auto& track : tracks) {
@@ -2027,32 +2045,57 @@ struct OnTheFlyTracker {
           getHist<TH2>(prefix + "DCAz")->Fill(ptGen, dca.getZ() * CmToUm);
         }
       };
-      fillQA(histPath + "h");
+      fillQA("h");
       if (!species.empty()) {
-        fillQA(histPath + species);
+        fillQA(species);
       }
     }
   }
 
   /// Function to fill the pT resolution QA histograms of the reconstructed secondary tracks
   /// \param pdgCode PDG code of the secondary particle
-  /// \param perfectTrack the generated (unsmeared) track, used for the generated pT
+  /// \param perfectTrack the generated (unsmeared) track at the production point, used for the generated pT and the production radius
   /// \param recoTrack the reconstructed track
   void fillSecondaryPtResQA(const int pdgCode, o2::track::TrackParCov const& perfectTrack, o2::track::TrackParCov const& recoTrack)
   {
-    if (!enableSecondarySmearing || std::isnan(recoTrack.getZ())) {
+    if (!enableSecondarySmearing || !doExtraQA || std::isnan(recoTrack.getZ())) {
       return;
     }
-    const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
     const float ptGen = perfectTrack.getPt();
     const float ptRes = (recoTrack.getPt() - ptGen) / recoTrack.getPt();
-    getHist<TH2>(histPath + "hSecPtRes")->Fill(ptGen, ptRes);
+    const float radius = std::hypot(perfectTrack.getX(), perfectTrack.getY()); // production radius (cm)
+    getHist<TH2>("hSecPtRes")->Fill(ptGen, ptRes);
+    getHist<TH2>("hSecPtResVsR")->Fill(radius, ptRes);
     switch (std::abs(pdgCode)) {
       case kPiPlus:
-        getHist<TH2>(histPath + "hSecPiPtRes")->Fill(ptGen, ptRes);
+        getHist<TH2>("hSecPiPtRes")->Fill(ptGen, ptRes);
+        getHist<TH2>("hSecPiPtResVsR")->Fill(radius, ptRes);
         break;
       case kProton:
-        getHist<TH2>(histPath + "hSecPrPtRes")->Fill(ptGen, ptRes);
+        getHist<TH2>("hSecPrPtRes")->Fill(ptGen, ptRes);
+        getHist<TH2>("hSecPrPtResVsR")->Fill(radius, ptRes);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /// Function to fill the efficiency QA histograms of the secondary tracks (generated pT, eta, production radius)
+  /// \param pdgCode PDG code of the secondary particle
+  /// \param perfectTrack the generated (unsmeared) track at the production point
+  /// \param level "Gen" (findable secondaries) or "Reco" (findable and reconstructed)
+  void fillSecondaryEffQA(const int pdgCode, o2::track::TrackParCov const& perfectTrack, const std::string& level)
+  {
+    const float radius = std::hypot(perfectTrack.getX(), perfectTrack.getY()); // production radius (cm)
+    const float pt = perfectTrack.getPt();
+    const float eta = perfectTrack.getEta();
+    getHist<TH3>("hSec" + level)->Fill(pt, eta, radius);
+    switch (std::abs(pdgCode)) {
+      case kPiPlus:
+        getHist<TH3>("hSecPi" + level)->Fill(pt, eta, radius);
+        break;
+      case kProton:
+        getHist<TH3>("hSecPr" + level)->Fill(pt, eta, radius);
         break;
       default:
         break;
@@ -2107,21 +2150,17 @@ struct OnTheFlyTracker {
       double afterRadiationMomentum = trackParCov.getP();
 
       if (cfgBR.doBRQA) {
-        const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
+        getHist<TH1>("h1dNBRPhotons")->Fill(static_cast<double>(nPhotons));
+        getHist<TH1>("h1dBREnergyLoss")->Fill((initialMomentum - afterRadiationMomentum) / afterRadiationMomentum);
 
-        getHist<TH1>(histPath + "h1dNBRPhotons")->Fill(static_cast<double>(nPhotons));
-        getHist<TH1>(histPath + "h1dBREnergyLoss")->Fill((initialMomentum - afterRadiationMomentum) / afterRadiationMomentum);
-
-        getHist<TH2>(histPath + "h2dBRPtRes")->Fill(trackParCov.getPt(), (trackParCov.getPt() - mcParticle.pt()) / trackParCov.getPt());
-        getHist<TH2>(histPath + "h2dBRPtResAbs")->Fill(trackParCov.getPt(), trackParCov.getPt() - mcParticle.pt());
+        getHist<TH2>("h2dBRPtRes")->Fill(trackParCov.getPt(), (trackParCov.getPt() - mcParticle.pt()) / trackParCov.getPt());
+        getHist<TH2>("h2dBRPtResAbs")->Fill(trackParCov.getPt(), trackParCov.getPt() - mcParticle.pt());
       }
     }
   }
 
   void processWithLUTs(aod::McCollision const& mcCollision, aod::McParticles const& mcParticles)
   {
-    const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
-
     std::vector<int> genCascades;
     std::vector<int> genV0s;
     bcData.clear();
@@ -2131,7 +2170,7 @@ struct OnTheFlyTracker {
     // *+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*
     // Study collision and perform vertexing
     float dNdEta{0.f}; // Charged particle multiplicity to use in the efficiency evaluation
-    computeDNDEta(dNdEta, mcParticles, histPath);
+    computeDNDEta(dNdEta, mcParticles);
     auto ir = irSampler.generateCollisionTime();
     const float eventCollisionTimeNS = ir.timeInBCNS;
 
@@ -2199,25 +2238,25 @@ struct OnTheFlyTracker {
             reconstructed = false;
           }
         } else {
-          o2::upgrade::convertMCParticleToO2Track(mcParticle, trackParCov, pdgDB);
+          trackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
           computeBremsstrahlungLoss(mcParticle, trackParCov);
           reconstructed = mSmearer[icfg]->smearTrack(trackParCov, mcParticle.pdgCode(), dNdEta);
           nTrkHits = fastTrackerSettings.minSiliconHits;
         }
-        getHist<TH1>(histPath + "hPtGenerated")->Fill(mcParticle.pt());
-        getHist<TH1>(histPath + "hPhiGenerated")->Fill(mcParticle.phi());
+        getHist<TH1>("hPtGenerated")->Fill(mcParticle.pt());
+        getHist<TH1>("hPhiGenerated")->Fill(mcParticle.phi());
         switch (std::abs(mcParticle.pdgCode())) {
           case kElectron:
-            getHist<TH1>(histPath + "hPtGeneratedEl")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedEl")->Fill(mcParticle.pt());
             break;
           case kPiPlus:
-            getHist<TH1>(histPath + "hPtGeneratedPi")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedPi")->Fill(mcParticle.pt());
             break;
           case kKPlus:
-            getHist<TH1>(histPath + "hPtGeneratedKa")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedKa")->Fill(mcParticle.pt());
             break;
           case kProton:
-            getHist<TH1>(histPath + "hPtGeneratedPr")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedPr")->Fill(mcParticle.pt());
             break;
           default:
             break;
@@ -2227,27 +2266,27 @@ struct OnTheFlyTracker {
           continue;
         }
 
-        getHist<TH1>(histPath + "hPtReconstructed")->Fill(trackParCov.getPt());
+        getHist<TH1>("hPtReconstructed")->Fill(trackParCov.getPt());
         switch (std::abs(mcParticle.pdgCode())) {
           case kElectron:
-            getHist<TH1>(histPath + "hPtReconstructedEl")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtReconstructedEl")->Fill(mcParticle.pt());
             break;
           case kPiPlus:
-            getHist<TH1>(histPath + "hPtReconstructedPi")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtReconstructedPi")->Fill(mcParticle.pt());
             break;
           case kKPlus:
-            getHist<TH1>(histPath + "hPtReconstructedKa")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtReconstructedKa")->Fill(mcParticle.pt());
             break;
           case kProton:
-            getHist<TH1>(histPath + "hPtReconstructedPr")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtReconstructedPr")->Fill(mcParticle.pt());
             break;
           default:
             break;
         }
       }
       if (doExtraQA) {
-        getHist<TH2>(histPath + "h2dPtRes")->Fill(trackParCov.getPt(), (trackParCov.getPt() - mcParticle.pt()) / trackParCov.getPt());
-        getHist<TH2>(histPath + "h2dPtResAbs")->Fill(trackParCov.getPt(), trackParCov.getPt() - mcParticle.pt());
+        getHist<TH2>("h2dPtRes")->Fill(trackParCov.getPt(), (trackParCov.getPt() - mcParticle.pt()) / trackParCov.getPt());
+        getHist<TH2>("h2dPtResAbs")->Fill(trackParCov.getPt(), trackParCov.getPt() - mcParticle.pt());
         histos.fill(HIST("hRecoTrackX"), trackParCov.getX());
       }
 
@@ -2274,14 +2313,13 @@ struct OnTheFlyTracker {
 
     // Compute primary vertex with primary tracks
     o2::vertexing::PVertex primaryVertex;
-    static constexpr int MinTracksForReconstructingPV = 2;
     if (enablePrimaryVertexing && recoPrimaries.size() <= MinTracksForReconstructingPV) {
       LOG(info) << "Not enough primary tracks (" << recoPrimaries.size() << ") to compute vertex, skipping vertexing and collision population.";
       return;
     }
     computeVertex(mcCollision, recoPrimaries, primaryVertex);
-    getHist<TH1>(histPath + "hPVz")->Fill(primaryVertex.getZ());
-    if (enablePrimarySmearing) {
+    getHist<TH1>("hPVz")->Fill(primaryVertex.getZ());
+    if (enablePrimarySmearing && doExtraQA) {
       fillPrimaryTracksQA(recoPrimaries, primaryVertex, mcParticles);
     }
     // populate collisions
@@ -2327,8 +2365,8 @@ struct OnTheFlyTracker {
     }
     if (doExtraQA) {
       histos.fill(HIST("hRecoVsSimMultiplicity"), multiplicityCounter, recoPrimaries.size());
-      getHist<TH1>(histPath + "hSimMultiplicity")->Fill(multiplicityCounter);
-      getHist<TH1>(histPath + "hRecoMultiplicity")->Fill(recoPrimaries.size());
+      getHist<TH1>("hSimMultiplicity")->Fill(multiplicityCounter);
+      getHist<TH1>("hRecoMultiplicity")->Fill(recoPrimaries.size());
     }
 
     LOG(debug) << " <- Finished processing OTF tracking with LUT configuration ID " << icfg;
@@ -2339,6 +2377,7 @@ struct OnTheFlyTracker {
     for (size_t igeo = 0; igeo < mSmearer.size(); ++igeo) {
       LOG(debug) << "  -> Processing OTF tracking with LUT configuration ID " << icfg;
       icfg = igeo;
+      histPath = "Configuration_" + std::to_string(icfg) + "/";
       processWithLUTs(mcCollision, mcParticles);
     }
   }
@@ -2347,7 +2386,6 @@ struct OnTheFlyTracker {
   void processConfigurationDev(aod::McCollision const& mcCollision, TMcParticles const& mcParticles)
   {
     size_t nReconstructedPrimaries = 0;
-    const std::string histPath = "Configuration_" + std::to_string(icfg) + "/";
     tracksAlice3.clear();
     ghostTracksAlice3.clear();
     bcData.clear();
@@ -2360,7 +2398,7 @@ struct OnTheFlyTracker {
 
     // First we compute the number of charged particles in the event
     float dNdEta{0.f};
-    computeDNDEta(dNdEta, mcParticles, histPath);
+    computeDNDEta(dNdEta, mcParticles);
 
     uint32_t multiplicityCounter = 0;
     // Now that the multiplicity is known, we can process the particles to smear them
@@ -2390,20 +2428,20 @@ struct OnTheFlyTracker {
       }
 
       if (enablePrimarySmearing) {
-        getHist<TH1>(histPath + "hPtGenerated")->Fill(mcParticle.pt());
-        getHist<TH1>(histPath + "hPhiGenerated")->Fill(mcParticle.phi());
+        getHist<TH1>("hPtGenerated")->Fill(mcParticle.pt());
+        getHist<TH1>("hPhiGenerated")->Fill(mcParticle.phi());
         switch (std::abs(mcParticle.pdgCode())) {
           case kElectron:
-            getHist<TH1>(histPath + "hPtGeneratedEl")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedEl")->Fill(mcParticle.pt());
             break;
           case kPiPlus:
-            getHist<TH1>(histPath + "hPtGeneratedPi")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedPi")->Fill(mcParticle.pt());
             break;
           case kKPlus:
-            getHist<TH1>(histPath + "hPtGeneratedKa")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedKa")->Fill(mcParticle.pt());
             break;
           case kProton:
-            getHist<TH1>(histPath + "hPtGeneratedPr")->Fill(mcParticle.pt());
+            getHist<TH1>("hPtGeneratedPr")->Fill(mcParticle.pt());
             break;
         }
       }
@@ -2417,7 +2455,7 @@ struct OnTheFlyTracker {
       std::array<float, 2> hitRadii = {-1.f, -1.f}; // {innermost, outermost}
       const bool isSecondary = !otfParticle.isPrimary() && otfParticle.checkBit(o2::upgrade::DecayerBits::ProducedByDecayer) && otfParticle.isAlive();
       if (enablePrimarySmearing && longLivedToBeHandled && otfParticle.isPrimary()) {
-        o2::upgrade::convertMCParticleToO2Track(mcParticle, trackParCov, pdgDB);
+        trackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
         computeBremsstrahlungLoss(mcParticle, trackParCov);
         reconstructed = mSmearer[icfg]->smearTrack(trackParCov, mcParticle.pdgCode(), dNdEta);
       } else if (shortLivedToBeHandled && fastPrimaryTrackerSettings.fastTrackShortLivedParticles && !(useSecondaryLUT && isSecondary)) {
@@ -2426,20 +2464,26 @@ struct OnTheFlyTracker {
         computeBremsstrahlungLoss(mcParticle, perfectTrackParCov);
         nTrkHits = fastTracker[icfg]->fastTrack(perfectTrackParCov, trackParCov, dNdEta, mcParticle.decayRadius());
         hitRadii = {fastTracker[icfg]->getTrackIU(), fastTracker[icfg]->getTrackOU()};
-        getHist<TH2>(histPath + "h2dGenShortLivedParticleRadius")->Fill(mcParticle.decayRadius(), perfectTrackParCov.getPt());
-        getHist<TH2>(histPath + "h2dGenRadiusIniVsDecay")->Fill(std::hypot(perfectTrackParCov.getX(), perfectTrackParCov.getY()), mcParticle.decayRadius());
+        getHist<TH2>("h2dGenShortLivedParticleRadius")->Fill(mcParticle.decayRadius(), perfectTrackParCov.getPt());
+        getHist<TH2>("h2dGenRadiusIniVsDecay")->Fill(std::hypot(perfectTrackParCov.getX(), perfectTrackParCov.getY()), mcParticle.decayRadius());
         if (nTrkHits < fastPrimaryTrackerSettings.minSiliconHits) {
           reconstructed = false;
         } else {
           reconstructed = true;
-          getHist<TH2>(histPath + "h2dRecShortLivedParticleRadius")->Fill(mcParticle.decayRadius(), perfectTrackParCov.getPt());
-          getHist<TH2>(histPath + "h2dRecRadiusIniVsDecay")->Fill(std::hypot(perfectTrackParCov.getX(), perfectTrackParCov.getY()), mcParticle.decayRadius());
-          getHist<TH2>(histPath + "h2dDecayRadiusVsNhits")->Fill(mcParticle.decayRadius(), nTrkHits);
+          getHist<TH2>("h2dRecShortLivedParticleRadius")->Fill(mcParticle.decayRadius(), perfectTrackParCov.getPt());
+          getHist<TH2>("h2dRecRadiusIniVsDecay")->Fill(std::hypot(perfectTrackParCov.getX(), perfectTrackParCov.getY()), mcParticle.decayRadius());
+          getHist<TH2>("h2dDecayRadiusVsNhits")->Fill(mcParticle.decayRadius(), nTrkHits);
           LOG(info) << mcParticle.decayRadius();
         }
       } else if (enableSecondarySmearing && isSecondary) {
-        o2::track::TrackParCov perfectTrackParCov;
-        o2::upgrade::convertMCParticleToO2Track(mcParticle, perfectTrackParCov, pdgDB);
+        o2::track::TrackParCov perfectTrackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
+        // efficiency QA (doExtraQA) denominator: findable secondaries (>= minFindableSiliconLayers crossed
+        // silicon layers) of the species that are tracked (with a secondary LUT if LUTs are used)
+        const bool isTracked = !useSecondaryLUT || mSecondarySmearer[icfg]->hasTable(mcParticle.pdgCode());
+        const bool isFindable = doExtraQA && isTracked && fastTracker[icfg]->countSiliconLayerHits(perfectTrackParCov).count >= minFindableSiliconLayers;
+        if (isFindable) {
+          fillSecondaryEffQA(mcParticle.pdgCode(), perfectTrackParCov, "Gen");
+        }
         if (useSecondaryLUT) {
           trackParCov = perfectTrackParCov;
           computeBremsstrahlungLoss(mcParticle, trackParCov);
@@ -2458,6 +2502,9 @@ struct OnTheFlyTracker {
         }
         if (reconstructed) {
           fillSecondaryPtResQA(mcParticle.pdgCode(), perfectTrackParCov, trackParCov);
+          if (isFindable && !std::isnan(trackParCov.getZ())) {
+            fillSecondaryEffQA(mcParticle.pdgCode(), perfectTrackParCov, "Reco");
+          }
         }
       }
 
@@ -2473,42 +2520,42 @@ struct OnTheFlyTracker {
       histos.fill(HIST("hNaNBookkeeping"), 0.0f, 1.0f);
       if (enablePrimarySmearing) {
         const float ptResolution = (trackParCov.getPt() - mcParticle.pt()) / trackParCov.getPt();
-        getHist<TH1>(histPath + "hPtReconstructed")->Fill(trackParCov.getPt());
+        getHist<TH1>("hPtReconstructed")->Fill(trackParCov.getPt());
         if (otfParticle.isPrimary()) {
-          getHist<TH2>(histPath + "h2dPrimaryPtRes")->Fill(trackParCov.getPt(), ptResolution);
+          getHist<TH2>("h2dPrimaryPtRes")->Fill(trackParCov.getPt(), ptResolution);
         } else {
-          getHist<TH2>(histPath + "h2dSecondaryPtRes")->Fill(trackParCov.getPt(), ptResolution);
+          getHist<TH2>("h2dSecondaryPtRes")->Fill(trackParCov.getPt(), ptResolution);
         }
         if (std::abs(mcParticle.pdgCode()) == kElectron) {
-          getHist<TH1>(histPath + "hPtReconstructedEl")->Fill(trackParCov.getPt());
+          getHist<TH1>("hPtReconstructedEl")->Fill(trackParCov.getPt());
           if (otfParticle.isPrimary()) {
-            getHist<TH2>(histPath + "h2dPrimaryElPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dPrimaryElPtRes")->Fill(trackParCov.getPt(), ptResolution);
           } else {
-            getHist<TH2>(histPath + "h2dSecondaryElPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dSecondaryElPtRes")->Fill(trackParCov.getPt(), ptResolution);
           }
         }
         if (std::abs(mcParticle.pdgCode()) == kPiPlus) {
-          getHist<TH1>(histPath + "hPtReconstructedPi")->Fill(trackParCov.getPt());
+          getHist<TH1>("hPtReconstructedPi")->Fill(trackParCov.getPt());
           if (otfParticle.isPrimary()) {
-            getHist<TH2>(histPath + "h2dPrimaryPiPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dPrimaryPiPtRes")->Fill(trackParCov.getPt(), ptResolution);
           } else {
-            getHist<TH2>(histPath + "h2dSecondaryPiPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dSecondaryPiPtRes")->Fill(trackParCov.getPt(), ptResolution);
           }
         }
         if (std::abs(mcParticle.pdgCode()) == kKPlus) {
-          getHist<TH1>(histPath + "hPtReconstructedKa")->Fill(trackParCov.getPt());
+          getHist<TH1>("hPtReconstructedKa")->Fill(trackParCov.getPt());
           if (otfParticle.isPrimary()) {
-            getHist<TH2>(histPath + "h2dPrimaryKaPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dPrimaryKaPtRes")->Fill(trackParCov.getPt(), ptResolution);
           } else {
-            getHist<TH2>(histPath + "h2dSecondaryKaPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dSecondaryKaPtRes")->Fill(trackParCov.getPt(), ptResolution);
           }
         }
         if (std::abs(mcParticle.pdgCode()) == kProton) {
-          getHist<TH1>(histPath + "hPtReconstructedPr")->Fill(trackParCov.getPt());
+          getHist<TH1>("hPtReconstructedPr")->Fill(trackParCov.getPt());
           if (otfParticle.isPrimary()) {
-            getHist<TH2>(histPath + "h2dPrimaryPrPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dPrimaryPrPtRes")->Fill(trackParCov.getPt(), ptResolution);
           } else {
-            getHist<TH2>(histPath + "h2dSecondaryPrPtRes")->Fill(trackParCov.getPt(), ptResolution);
+            getHist<TH2>("h2dSecondaryPrPtRes")->Fill(trackParCov.getPt(), ptResolution);
           }
         }
       }
@@ -2517,9 +2564,6 @@ struct OnTheFlyTracker {
         tracksAlice3.push_back(TrackAlice3{trackParCov, mcParticle.globalIndex(), time, TimeResolutionUs, isSecondary, true, false, 0, nTrkHits, kRecoPrimary});
         tracksAlice3.back().trackIU = hitRadii[0];
         tracksAlice3.back().trackOU = hitRadii[1];
-        if (enablePrimarySmearing) {
-          getHist<TH1>(histPath + "hPtReconstructedPr")->Fill(trackParCov.getPt());
-        }
         // Only reconstructed primaries count toward PV acceptance
         if (otfParticle.isPrimary()) {
           ++nReconstructedPrimaries;
@@ -2532,7 +2576,6 @@ struct OnTheFlyTracker {
     }
 
     o2::vertexing::PVertex primaryVertex;
-    static constexpr int MinTracksForReconstructingPV = 2;
     const auto vertexTrackCount = useSecondaryLUT ? nReconstructedPrimaries : recoPrimaries.size();
     if (enablePrimaryVertexing && vertexTrackCount <= MinTracksForReconstructingPV) {
       LOG(info) << "Not enough tracks (" << vertexTrackCount << ") to compute vertex, skipping vertexing and collision population.";
@@ -2540,9 +2583,14 @@ struct OnTheFlyTracker {
     }
     computeVertex(mcCollision, tracksAlice3, primaryVertex);
 
-    getHist<TH1>(histPath + "hSimMultiplicity")->Fill(multiplicityCounter);
-    getHist<TH1>(histPath + "hRecoMultiplicity")->Fill(tracksAlice3.size());
-    getHist<TH1>(histPath + "hPVz")->Fill(primaryVertex.getZ());
+    getHist<TH1>("hSimMultiplicity")->Fill(multiplicityCounter);
+    getHist<TH1>("hRecoMultiplicity")->Fill(tracksAlice3.size());
+    getHist<TH1>("hPVz")->Fill(primaryVertex.getZ());
+    if (enablePrimarySmearing && doExtraQA) {
+      std::vector<TrackAlice3> primaryTracks;
+      std::copy_if(tracksAlice3.begin(), tracksAlice3.end(), std::back_inserter(primaryTracks), [](const TrackAlice3& track) { return !track.isDecayDau; });
+      fillPrimaryTracksQA(primaryTracks, primaryVertex, mcParticles);
+    }
 
     // *+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*+~+*
     // populate collisions
@@ -2567,6 +2615,7 @@ struct OnTheFlyTracker {
     for (size_t igeo = 0; igeo < mSmearer.size(); ++igeo) {
       LOG(debug) << "  -> Processing OTF tracking with LUT configuration ID " << igeo;
       icfg = igeo;
+      histPath = "Configuration_" + std::to_string(icfg) + "/";
       processConfigurationDev(mcCollision, mcParticles);
     }
   }
