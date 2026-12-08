@@ -50,6 +50,7 @@
 
 #include <Math/GenVector/LorentzVector.h>
 #include <Math/GenVector/PtEtaPhiM4D.h>
+#include <TH1.h>
 #include <TH2.h>
 
 #include <GPUROOTSMatrixFwd.h>

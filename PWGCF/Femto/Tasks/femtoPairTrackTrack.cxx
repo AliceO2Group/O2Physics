@@ -28,6 +28,7 @@
 #include "PWGCF/Femto/Core/trackHistManager.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
+#include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
@@ -43,7 +44,12 @@
 #include <Framework/RunningWorkflowInfo.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+
+#include <chrono>
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <vector>
 
 using namespace o2::analysis::femto;
@@ -110,7 +116,12 @@ struct FemtoPairTrackTrack {
 
   // opt-in, only needed by processMixedEventWithTagging -- see processMixedEventWithTagging for
   // how it's used.
-  collisiontagger::ConfTagging<collisiontagger::role::TrackTrackPair> confTagging;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackPair)> confTagging;
+
+  // opt-in, only needed if ConfPairBinning.AngularPlots.useWeight is enabled -- CCDB is only
+  // ever connected to if that is actually the case (see init()).
+  pairhistmanager::ConfAngularWeightCcdb confAngularWeightCcdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;
@@ -233,36 +244,62 @@ struct FemtoPairTrackTrack {
       pairHistSpec = pairhistmanager::makePairMcHistSpecMap(confPairBinning, confMixing);
       pairTrackTrackBuilder.init<modes::Mode::kSe_Reco_Mc_FitVars, modes::Mode::kMe_Reco_Mc_FitVars>(&hRegistry, confCollisionBinning, confTrackSelections1, confTrackSelections2, confTrackCleaner1, confTrackCleaner2, confCpr, confMixing, confPairBinning, confPairCuts, colHistSpec, trackHistSpec1, trackHistSpec2, pairHistSpec, cprHistSpec, pairCleanerHistSpec);
     }
+
+    // opt-in: only connect to CCDB if the angular-correlation weight is actually enabled
+    if (pairTrackTrackBuilder.angularUseWeight()) {
+      LOG(info) << "Setting up connection to CCDB with URL: " << confAngularWeightCcdb.ccdbUrl.value;
+      ccdb->setURL(confAngularWeightCcdb.ccdbUrl.value);
+      ccdb->setCaching(true);
+      ccdb->setLocalObjectValidityChecking();
+      int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      ccdb->setCreatedNotAfter(now);
+
+      auto* effHist1Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath1.value, now);
+      auto* effHist2Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath2.value, now);
+      if (!effHist1Raw || !effHist2Raw) {
+        LOG(fatal) << "AngularWeightCcdb.useWeight is enabled, but the efficiency histogram(s) could not be loaded from CCDB "
+                      "(path1=\""
+                   << confAngularWeightCcdb.effHistPath1.value << "\", path2=\"" << confAngularWeightCcdb.effHistPath2.value << "\"). Breaking...";
+      }
+      // clone and detach from CCDB's own object so we own a histogram with a lifetime that
+      // outlives this init() call, independent of CCDB's internal cache
+      std::shared_ptr<TH1> effHist1(dynamic_cast<TH1*>(effHist1Raw->Clone()));
+      effHist1->SetDirectory(nullptr);
+      std::shared_ptr<TH1> effHist2(dynamic_cast<TH1*>(effHist2Raw->Clone()));
+      effHist2->SetDirectory(nullptr);
+      pairTrackTrackBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);
+    }
+
     hRegistry.print();
   };
 
-  void processSameEvent(FilteredFemtoCollision const& col, FemtoTracks const& tracks)
+  void processSameEvent(FilteredFemtoCollision const& col, FemtoTracks const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, trackPartition2, cache);
+    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, trackPartition1, trackPartition2, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processSameEvent, "Enable processing same event processing", true);
 
-  void processSameEventWithMass(FilteredFemtoCollision const& col, FemtoTracksWithMass const& tracks)
+  void processSameEventWithMass(FilteredFemtoCollision const& col, FemtoTracksWithMass const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackWithMassPartition1, trackWithMassPartition2, cache);
+    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, trackWithMassPartition1, trackWithMassPartition2, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processSameEventWithMass, "Enable processing same event processing (with track masses)", false);
 
-  void processSameEventWithFitVars(FilteredFemtoCollision const& col, FemtoTracksWithFitVars const& tracks)
+  void processSameEventWithFitVars(FilteredFemtoCollision const& col, FemtoTracksWithFitVars const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_FitVars>(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache);
+    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_FitVars>(col, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processSameEventWithFitVars, "Enable processing same event processing (with FitVars tables)", false);
 
-  void processSameEventWithEventShape(FilteredFemtoCollisionWithEventShape const& col, FemtoTracks const& tracks)
+  void processSameEventWithEventShape(FilteredFemtoCollisionWithEventShape const& col, FemtoTracks const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, trackPartition2, cache);
+    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, trackPartition1, trackPartition2, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processSameEventWithEventShape, "Enable processing same event processing with event shape information", false);
 
-  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
-    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc_FitVars>(col, mcCols, tracks, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc_FitVars>(col, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processSameEventMc, "Enable processing same event processing", false);
 
@@ -275,11 +312,11 @@ struct FemtoPairTrackTrack {
   // pairProcessHelpers.h/pairBuilder.h: processMixedEvent is called exactly as below, just with a
   // further-filtered collision view. Requires a femto-collision-tagger device (processTrackTrack
   // enabled) in the same workflow -- see init().
-  void processMixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks)
+  void processMixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& /*tracks*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTagging.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithTagging, "Enable processing mixed event processing, pre-filtered using the collision tagger", false);
 
@@ -287,71 +324,72 @@ struct FemtoPairTrackTrack {
   // instead of plain FemtoTracks -- the tag bit means the same thing regardless of which track
   // table variant is used downstream, since it's computed from the same TrackSelection1/2 cut
   // values either way.
-  void processMixedEventWithTaggingAndMass(FilteredFemtoCollisionsWithTags const& cols, FemtoTracksWithMass const& tracks)
+  void processMixedEventWithTaggingAndMass(FilteredFemtoCollisionsWithTags const& cols, FemtoTracksWithMass const& /*tracks*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTagging.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, trackWithMassPartition1, trackWithMassPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, trackWithMassPartition1, trackWithMassPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithTaggingAndMass, "Enable processing mixed event processing, pre-filtered using the collision tagger (with track masses)", false);
 
   // Same tagging filter as processMixedEventWithTagging above, on a collision table that also
   // carries FColShapes, needed for the kVtxCentEventPlaneAngle mixing policy.
-  void processMixedEventWithTaggingAndEventShape(FilteredFemtoCollisionsWithEventShapeAndTags const& cols, FemtoTracks const& tracks)
+  void processMixedEventWithTaggingAndEventShape(FilteredFemtoCollisionsWithEventShapeAndTags const& cols, FemtoTracks const& /*tracks*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithEventShapeAndTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTagging.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithTaggingAndEventShape, "Enable processing mixed event processing, pre-filtered using the collision tagger, with event shape information", false);
 
   // Same tagging filter as processMixedEventWithTagging above, carrying FemtoTracksWithFitVars
   // instead of plain FemtoTracks -- same rationale as processMixedEventWithTaggingAndMass above.
-  void processMixedEventWithTaggingAndFitVars(FilteredFemtoCollisionsWithTags const& cols, FemtoTracksWithFitVars const& tracks)
+  void processMixedEventWithTaggingAndFitVars(FilteredFemtoCollisionsWithTags const& cols, FemtoTracksWithFitVars const& /*tracks*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTagging.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_FitVars>(taggedCollisions, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_FitVars>(taggedCollisions, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithTaggingAndFitVars, "Enable processing mixed event processing, pre-filtered using the collision tagger (with FitVars tables)", false);
 
   // Same tagging filter as processMixedEventWithTagging above, on a collision table that also
   // carries FColLabels, and the MC-aware processMixedEvent overload (same as processMixedEventMc).
-  void processMixedEventMcWithTagging(FilteredFemtoCollisionsWithLabelAndTags const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMixedEventMcWithTagging(FilteredFemtoCollisionsWithLabelAndTags const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithLabelAndTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTagging.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(taggedCollisions, mcCols, tracks, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    taggedCollisions.bindExternalIndices(&mcCols); // filtered copy loses the FMcCols binding that fMcCol_as() needs
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(taggedCollisions, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventMcWithTagging, "Enable processing mixed event processing, pre-filtered using the collision tagger, with mc information", false);
 
-  void processMixedEvent(FilteredFemtoCollisions const& cols, FemtoTracks const& tracks)
+  void processMixedEvent(FilteredFemtoCollisions const& cols, FemtoTracks const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEvent, "Enable processing mixed event processing", true);
 
-  void processMixedEventWithMass(FilteredFemtoCollisions const& cols, FemtoTracksWithMass const& tracks)
+  void processMixedEventWithMass(FilteredFemtoCollisions const& cols, FemtoTracksWithMass const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, trackWithMassPartition1, trackWithMassPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, trackWithMassPartition1, trackWithMassPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithMass, "Enable processing mixed event processing (with track masses)", false);
 
-  void processMixedEventWithFitVars(FilteredFemtoCollisions const& cols, FemtoTracksWithFitVars const& tracks)
+  void processMixedEventWithFitVars(FilteredFemtoCollisions const& cols, FemtoTracksWithFitVars const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_FitVars>(cols, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_FitVars>(cols, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithFitVars, "Enable processing mixed event processing (with FitVars tables)", false);
 
-  void processMixedEventWithEventShape(FilteredFemtoCollisionsWithEventShape const& cols, FemtoTracks const& tracks)
+  void processMixedEventWithEventShape(FilteredFemtoCollisionsWithEventShape const& cols, FemtoTracks const& /*tracks*/)
   {
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, trackPartition1, trackPartition2, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithEventShape, "Enable processing mixed event processing with event shape information", false);
 
-  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(cols, mcCols, tracks, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(cols, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventMc, "Enable processing mixed event processing", false);
 };

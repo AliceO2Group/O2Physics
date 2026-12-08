@@ -845,34 +845,42 @@ inline std::vector<TaggedRole> discoverTaggedRoles(o2::framework::RunningWorkflo
     if (device.name.find(devicename::FemtoPairTrackTrack) != std::string::npos) {
       // Gated on whether ANY of the *WithTagging* process functions that actually consume this
       // bit is enabled (processMixedEventWithTagging itself, or one of the
-      // ...AndMass/...AndEventShape/...AndFitVars combined variants -- all share the same role
+      // ...AndMass/...AndEventShape/...AndFitVars/Mc combined variants -- all share the same role
       // and tag bit, since the tag-bit check and the extra joined columns are independent
       // concerns). An instance that enables none of them will never look this bit up, so
       // assigning it one anyway would just waste a slot out of the hard-capped budget
-      // (MaxTagBits below) for nothing.
-      if (hasAnyEnabledOptionStartingWith(device, "processMixedEventWithTagging")) {
+      // (MaxTagBits below) for nothing. Checked separately from processMixedEventMcWithTagging
+      // since "Mc" is inserted before, not after, "WithTagging" in that option's name, so it is
+      // not covered by the plain prefix.
+      if (hasAnyEnabledOptionStartingWith(device, "processMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::TrackTrackPair), counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackV0) != std::string::npos) {
       // Each species gates independently on its own *MixedEventWithTagging* switch family --
       // Lambda and K0short are activated completely independently of each other (e.g.
       // same-event-only for one species, tagged-mixed-event for the other is a legitimate
-      // combination), and, same as TrackTrackPair above, same-event/Mc/WithFitVars-without-tagging
-      // variants are irrelevant here since none of them ever consume a tag bit.
-      if (hasAnyEnabledOptionStartingWith(device, "processLambdaMixedEventWithTagging")) {
+      // combination), and, same as TrackTrackPair above, same-event/WithFitVars-without-tagging
+      // variants are irrelevant here since none of them ever consume a tag bit. The Mc-tagged
+      // variant is checked separately, same reason as above.
+      if (hasAnyEnabledOptionStartingWith(device, "processLambdaMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processLambdaMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::TrackLambdaPair), counter++});
       }
-      if (hasAnyEnabledOptionStartingWith(device, "processK0shortMixedEventWithTagging")) {
+      if (hasAnyEnabledOptionStartingWith(device, "processK0shortMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processK0shortMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::TrackK0shortPair), counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackCascade) != std::string::npos) {
       // Xi and Omega are mutually exclusive on a single instance (the task itself fatals if
       // both are enabled), but gating independently costs nothing and needs no special-casing
-      // here.
-      if (hasAnyEnabledOptionStartingWith(device, "processXiMixedEventWithTagging")) {
+      // here. The Mc-tagged variant is checked separately, same reason as above.
+      if (hasAnyEnabledOptionStartingWith(device, "processXiMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processXiMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::TrackXiPair), counter++});
       }
-      if (hasAnyEnabledOptionStartingWith(device, "processOmegaMixedEventWithTagging")) {
+      if (hasAnyEnabledOptionStartingWith(device, "processOmegaMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processOmegaMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::TrackOmegaPair), counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackKink) != std::string::npos) {
@@ -895,14 +903,18 @@ inline std::vector<TaggedRole> discoverTaggedRoles(o2::framework::RunningWorkflo
     } else if (device.name.find(devicename::FemtoPairV0V0) != std::string::npos) {
       // Lambda-lambda, k0short-k0short and lambda-k0short are mutually exclusive on a single
       // instance (the task itself fatals if more than one is enabled), but gating independently
-      // costs nothing and needs no special-casing here.
-      if (hasAnyEnabledOptionStartingWith(device, "processLambdaLambdaMixedEventWithTagging")) {
+      // costs nothing and needs no special-casing here. The Mc-tagged variant is checked
+      // separately, same reason as for FemtoPairTrackTrack above.
+      if (hasAnyEnabledOptionStartingWith(device, "processLambdaLambdaMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processLambdaLambdaMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::LambdaLambdaPair), counter++});
       }
-      if (hasAnyEnabledOptionStartingWith(device, "processK0shortK0shortMixedEventWithTagging")) {
+      if (hasAnyEnabledOptionStartingWith(device, "processK0shortK0shortMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processK0shortK0shortMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::K0shortK0shortPair), counter++});
       }
-      if (hasAnyEnabledOptionStartingWith(device, "processLambdaK0shortMixedEventWithTagging")) {
+      if (hasAnyEnabledOptionStartingWith(device, "processLambdaK0shortMixedEventWithTagging") ||
+          hasAnyEnabledOptionStartingWith(device, "processLambdaK0shortMixedEventMcWithTagging")) {
         roles.push_back({device.name, static_cast<char const*>(role::LambdaK0shortPair), counter++});
       }
     } else if (device.name.find(devicename::FemtoPairD0D0) != std::string::npos) {

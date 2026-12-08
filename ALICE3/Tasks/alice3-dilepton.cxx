@@ -60,7 +60,7 @@ struct Alice3Lepton {
     kHFE = 4,
   };
 
-  Service<o2::framework::O2DatabasePDG> inspdg;
+  Service<o2::framework::O2DatabasePDG> inspdg{};
 
   Configurable<int> pdg{"pdg", 11, "pdg code for analysis. dielectron:11, dimuon:13"};
   Configurable<int> requireHFE{"requireHFE", -1, "-1: no selection, 0: charm, 1: direct beauty, 2: beauty->charm->e, 3: promptPi0, 4: HFE"};

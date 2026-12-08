@@ -364,7 +364,7 @@ struct HfTaskCharmPolarisation {
     std::string hAxisName = "Rotated cos(#vartheta_{EP}) with" + std::to_string(axisRotationAngle) + " rad";
     const AxisSpec thnAxisCosThetaStarEP{configThnAxisCosThetaStarEP, activateAxisRotation ? hAxisName.c_str() : "cos(#vartheta_{EP})"}; // reaction plane
     // const AxisSpec thnAxisCosThetaStarEP{configThnAxisCosThetaStarEP, "cos(#vartheta_{EP})"}; // reaction plane
-    const AxisSpec thnAxisCosPhiStarEP{configThnAxisCosPhiStarEP, "cos(2#varphi_{EP})"};      // reaction plane
+    const AxisSpec thnAxisCosPhiStarEP{configThnAxisCosPhiStarEP, "cos(2#varphi_{EP})"};              // reaction plane
     const AxisSpec thnAxisCosSqThetaStarEP{configThnAxisCosSqThetaStarEP, "cos^{2}(#vartheta_{EP})"}; // reaction plane
     const AxisSpec thnAxisMlBkg{configThnAxisMlBkg, "ML bkg"};
     const AxisSpec thnAxisMlNonPrompt{configThnAxisMlNonPrompt, "ML non-prompt"};
@@ -1987,8 +1987,12 @@ struct HfTaskCharmPolarisation {
   bool runPolarisationAnalysis(Cand const& candidate, int bkgRotationId, T numPvContributors, Part const& particles, Trk const& /*tracks*/, float centrality = -999.f, QVecs const* qVecs = nullptr)
   {
     if constexpr (WithEp && !DoMc) {
-      assert(qVecs && "EP analysis requested but qVecs == nullptr");
-      assert(centrality && "EP analysis requested but centrality == nullptr");
+      if (qVecs == nullptr) {
+        LOGF(fatal, "EP analysis requested but qVecs == nullptr");
+      }
+      if (centrality < -900.f) {
+        LOGF(fatal, "EP analysis requested but centrality is invalid");
+      }
     }
 
     constexpr std::size_t NScores{3u};
@@ -2590,9 +2594,9 @@ struct HfTaskCharmPolarisation {
   void runMcGenPolarisationAnalysis(Part const& mcParticle, Particles const& mcParticles, T numPvContributors, Cent const* centrality = nullptr)
   {
     if constexpr (WithCent) {
-      assert(qVecs && "Centrality analysis requested but Cent == nullptr");
-    }
-    if constexpr (WithCent) {
+      if (centrality == nullptr) {
+        LOGF(fatal, "Centrality analysis requested but centrality == nullptr");
+      }
       if (*centrality < centralityMin || *centrality > centralityMax) {
         return; // skip this collision if outside of the centrality range
       }

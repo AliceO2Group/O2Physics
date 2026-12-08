@@ -47,6 +47,8 @@ struct SecondaryLutAxis {
   [[nodiscard]] float lowEdge(int bin) const;
   /// Upper edge in the variable's natural units
   [[nodiscard]] float upEdge(int bin) const;
+  /// Number of bins in the axis
+  [[nodiscard]] int getNbins() const { return nbins; }
 
   ClassDefNV(SecondaryLutAxis, 1);
 };
@@ -94,6 +96,7 @@ class SecondaryLut : public TNamed
   [[nodiscard]] int getPdg() const { return mPdg; }
   [[nodiscard]] float getMass() const { return mMass; }
   [[nodiscard]] float getField() const { return mField; }
+  void setField(float field) { mField = field; }
   [[nodiscard]] std::size_t size() const { return mEntries.size(); }
 
   [[nodiscard]] std::size_t index(int nch, int rad, int eta, int pt, int nHits) const
