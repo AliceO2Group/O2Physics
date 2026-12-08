@@ -10,24 +10,28 @@
 // or submit itself to any jurisdiction.
 ///
 
+/// \file lambdaJetpolarization.cxx
+/// \brief Lambda and AntiLambda selection and quality assurance
 /// \author Youpeng Su (yousu@cern.ch), Xiaohui Liu (xiaohui.liu@cern.ch)
 
-
 #include "PWGLF/DataModel/LFStrangenessTables.h"
+
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/ctpRateFetcher.h"
-#include "Common/DataModel/TrackSelectionTables.h"
-#include "CCDB/BasicCCDBManager.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "CommonConstants/PhysicsConstants.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/runDataProcessing.h"
-#include <TMath.h>
+#include "Common/DataModel/TrackSelectionTables.h"
+
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/runDataProcessing.h>
+
 #include <TProfile.h>
+
 #include <cmath>
 #include <string>
 
@@ -35,7 +39,7 @@ using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
 
-struct LambdaJetpolarization  {
+struct LambdaJetpolarization {
   HistogramRegistry registryData{"registryData", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   Configurable<float> etaMin{"etaMin", -0.9f, "eta min"};
   Configurable<float> etaMax{"etaMax", +0.9f, "eta max"};
@@ -142,7 +146,8 @@ struct LambdaJetpolarization  {
     registryData.add("QA/hMassVsCutLambda", "Lambda cumulative cut flow;selection step;m_{p#pi} (GeV/#it{c}^{2})", kTH2F, {{25, -0.5, 24.5}, invMassLambdaAxis});
     registryData.add("QA/hMassVsCutAntiLambda", "AntiLambda cumulative cut flow;selection step;m_{#bar{p}#pi} (GeV/#it{c}^{2})", kTH2F, {{25, -0.5, 24.5}, invMassLambdaAxis});
     const char* cutLabels[] = {"All", "INEL", "TPC crossed rows", "TPC found clusters", "TPC crossed/findable", "TPC PID", "Daughter pT", "Daughter eta", "Proton DCA to PV", "Pion DCA to PV", "V0 pT", "V0 DCA to PV", "Daughters DCA", "cosPA", "V0 radius", "ctau", "Rapidity", "ITS", "TOF >= 1 leg", "TOF 2 legs", "TPC shared clusters", "Track chi2", "K0S rejection", "Armenteros", "Mass window"};
-    for (int i = 0; i < 25; ++i) {
+    constexpr int NCutSteps = 25;
+    for (int i = 0; i < NCutSteps; ++i) {
       registryData.get<TH2>(HIST("QA/hMassVsCutLambda"))->GetXaxis()->SetBinLabel(i + 1, cutLabels[i]);
       registryData.get<TH2>(HIST("QA/hMassVsCutAntiLambda"))->GetXaxis()->SetBinLabel(i + 1, cutLabels[i]);
     }
@@ -151,7 +156,8 @@ struct LambdaJetpolarization  {
     auto thresholds = registryData.get<TProfile>(HIST("QA/hConfiguredCuts"));
     const char* thresholdNames[] = {"TPC crossed min", "TPC found min", "TPC ratio min", "TPC nsigma min", "TPC nsigma max", "daughter pT min", "daughter |eta| max", "proton DCA min", "pion DCA min", "V0 pT min", "V0 pT max", "V0 DCA max", "daughters DCA max", "cosPA min", "radius min", "radius max", "ctau max", "y min", "y max", "mass min", "mass max", "K0 rejection"};
     const float thresholdValues[] = {minNCrossedRowsTPC, minTPCnClsFound, minTpcNcrossedRowsOverFindable, nsigmaTPCmin, nsigmaTPCmax, daughterPtMin, v0TracketaMax, dcaProtonToPVMin, dcaPionToPVMin, v0Ptmin, v0Ptmax, dcaV0ToPVMax, dcaV0DaughtersMax, v0cospaMin, minimumV0Radius, maximumV0Radius, cTau, yMin, yMax, lambdaMassMin, lambdaMassMax, v0rejLambda};
-    for (int i = 0; i < 22; ++i) {
+    constexpr int NCutThresholds = 22;
+    for (int i = 0; i < NCutThresholds; ++i) {
       thresholds->GetXaxis()->SetBinLabel(i + 1, thresholdNames[i]);
       thresholds->Fill(i + 0.5, thresholdValues[i]);
     }
@@ -237,7 +243,8 @@ struct LambdaJetpolarization  {
       }
     };
     pass(0);
-    if (evSel && !collision.isInelGt0()) return false;
+    if (evSel && !collision.isInelGt0())
+      return false;
     pass(1);
 
     if (anti) {
@@ -260,7 +267,8 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hTPCcrossedRows"), neg.tpcNClsCrossedRows());
     }
-    if (pos.tpcNClsCrossedRows() <= minNCrossedRowsTPC || neg.tpcNClsCrossedRows() <= minNCrossedRowsTPC) return false;
+    if (pos.tpcNClsCrossedRows() <= minNCrossedRowsTPC || neg.tpcNClsCrossedRows() <= minNCrossedRowsTPC)
+      return false;
     pass(2);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hProtonTPCfoundClusters"), anti ? neg.tpcNClsFound() : pos.tpcNClsFound());
@@ -282,10 +290,11 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hTPCfoundClusters"), neg.tpcNClsFound());
     }
-    if (pos.tpcNClsFound() <= minTPCnClsFound || neg.tpcNClsFound() <= minTPCnClsFound) return false;
+    if (pos.tpcNClsFound() <= minTPCnClsFound || neg.tpcNClsFound() <= minTPCnClsFound)
+      return false;
     pass(3);
-    const float posRatio = pos.tpcNClsFindable() > 0 ? float(pos.tpcNClsCrossedRows()) / pos.tpcNClsFindable() : -1.f;
-    const float negRatio = neg.tpcNClsFindable() > 0 ? float(neg.tpcNClsCrossedRows()) / neg.tpcNClsFindable() : -1.f;
+    const float posRatio = pos.tpcNClsFindable() > 0 ? static_cast<float>(pos.tpcNClsCrossedRows()) / pos.tpcNClsFindable() : -1.f;
+    const float negRatio = neg.tpcNClsFindable() > 0 ? static_cast<float>(neg.tpcNClsCrossedRows()) / neg.tpcNClsFindable() : -1.f;
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hProtonTPCcrossedOverFindable"), anti ? negRatio : posRatio);
     } else {
@@ -306,7 +315,8 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hTPCcrossedOverFindable"), negRatio);
     }
-    if (posRatio <= minTpcNcrossedRowsOverFindable || negRatio <= minTpcNcrossedRowsOverFindable) return false;
+    if (posRatio <= minTpcNcrossedRowsOverFindable || negRatio <= minTpcNcrossedRowsOverFindable)
+      return false;
     pass(4);
     const float protonSigma = anti ? neg.tpcNSigmaPr() : pos.tpcNSigmaPr();
     const float pionSigma = anti ? pos.tpcNSigmaPi() : neg.tpcNSigmaPi();
@@ -320,7 +330,8 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hTPCnsigmaPion"), pionSigma);
     }
-    if (!(protonSigma > nsigmaTPCmin && protonSigma < nsigmaTPCmax && pionSigma > nsigmaTPCmin && pionSigma < nsigmaTPCmax)) return false;
+    if (!(protonSigma > nsigmaTPCmin && protonSigma < nsigmaTPCmax && pionSigma > nsigmaTPCmin && pionSigma < nsigmaTPCmax))
+      return false;
     pass(5);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hProtonPt"), anti ? neg.pt() : pos.pt());
@@ -342,7 +353,8 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hDaughterPt"), neg.pt());
     }
-    if (pos.pt() <= daughterPtMin || neg.pt() <= daughterPtMin) return false;
+    if (pos.pt() <= daughterPtMin || neg.pt() <= daughterPtMin)
+      return false;
     pass(6);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hProtonEta"), anti ? neg.eta() : pos.eta());
@@ -364,7 +376,8 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hDaughterEta"), neg.eta());
     }
-    if (std::abs(pos.eta()) >= v0TracketaMax || std::abs(neg.eta()) >= v0TracketaMax) return false;
+    if (std::abs(pos.eta()) >= v0TracketaMax || std::abs(neg.eta()) >= v0TracketaMax)
+      return false;
     pass(7);
     const float protonDca = std::abs(anti ? v0.dcanegtopv() : v0.dcapostopv());
     const float pionDca = std::abs(anti ? v0.dcapostopv() : v0.dcanegtopv());
@@ -373,49 +386,56 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hProtonDcaToPV"), protonDca);
     }
-    if (protonDca <= dcaProtonToPVMin) return false;
+    if (protonDca <= dcaProtonToPVMin)
+      return false;
     pass(8);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hPionDcaToPV"), pionDca);
     } else {
       registryData.fill(HIST("QA/Lambda/hPionDcaToPV"), pionDca);
     }
-    if (pionDca <= dcaPionToPVMin) return false;
+    if (pionDca <= dcaPionToPVMin)
+      return false;
     pass(9);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hV0Pt"), v0.pt());
     } else {
       registryData.fill(HIST("QA/Lambda/hV0Pt"), v0.pt());
     }
-    if (v0.pt() <= v0Ptmin || v0.pt() >= v0Ptmax) return false;
+    if (v0.pt() <= v0Ptmin || v0.pt() >= v0Ptmax)
+      return false;
     pass(10);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hV0DcaToPV"), std::abs(v0.dcav0topv()));
     } else {
       registryData.fill(HIST("QA/Lambda/hV0DcaToPV"), std::abs(v0.dcav0topv()));
     }
-    if (std::abs(v0.dcav0topv()) >= dcaV0ToPVMax) return false;
+    if (std::abs(v0.dcav0topv()) >= dcaV0ToPVMax)
+      return false;
     pass(11);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hDaughtersDca"), std::abs(v0.dcaV0daughters()));
     } else {
       registryData.fill(HIST("QA/Lambda/hDaughtersDca"), std::abs(v0.dcaV0daughters()));
     }
-    if (std::abs(v0.dcaV0daughters()) >= dcaV0DaughtersMax) return false;
+    if (std::abs(v0.dcaV0daughters()) >= dcaV0DaughtersMax)
+      return false;
     pass(12);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hCosPA"), v0.v0cosPA());
     } else {
       registryData.fill(HIST("QA/Lambda/hCosPA"), v0.v0cosPA());
     }
-    if (v0.v0cosPA() <= v0cospaMin) return false;
+    if (v0.v0cosPA() <= v0cospaMin)
+      return false;
     pass(13);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hV0Radius"), v0.v0radius());
     } else {
       registryData.fill(HIST("QA/Lambda/hV0Radius"), v0.v0radius());
     }
-    if (v0.v0radius() <= minimumV0Radius || v0.v0radius() >= maximumV0Radius) return false;
+    if (v0.v0radius() <= minimumV0Radius || v0.v0radius() >= maximumV0Radius)
+      return false;
     pass(14);
     const float ctau = v0.distovertotmom(collision.posX(), collision.posY(), collision.posZ()) * o2::constants::physics::MassLambda0;
     if (anti) {
@@ -423,36 +443,46 @@ struct LambdaJetpolarization  {
     } else {
       registryData.fill(HIST("QA/Lambda/hCTau"), ctau);
     }
-    if (!(ctau < cTau)) return false;
+    if (!(ctau < cTau))
+      return false;
     pass(15);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hV0Eta"), v0.eta());
     } else {
       registryData.fill(HIST("QA/Lambda/hV0Eta"), v0.eta());
     }
-    if (!(v0.yLambda() > yMin && v0.yLambda() < yMax)) return false;
+    if (!(v0.yLambda() > yMin && v0.yLambda() < yMax))
+      return false;
     pass(16);
     // Disabled optional cuts still get a step, identical to the preceding one.
-    if (requireITS && (!pos.hasITS() || !neg.hasITS() || pos.itsNCls() < minITSnCls || neg.itsNCls() < minITSnCls)) return false;
+    if (requireITS && (!pos.hasITS() || !neg.hasITS() || pos.itsNCls() < minITSnCls || neg.itsNCls() < minITSnCls))
+      return false;
     pass(17);
-    if (hasTOF1Leg && !pos.hasTOF() && !neg.hasTOF()) return false;
+    if (hasTOF1Leg && !pos.hasTOF() && !neg.hasTOF())
+      return false;
     pass(18);
-    if (hasTOF2Leg && (!pos.hasTOF() || !neg.hasTOF())) return false;
+    if (hasTOF2Leg && (!pos.hasTOF() || !neg.hasTOF()))
+      return false;
     pass(19);
-    if (requireMaxTPCSharedCls && (pos.tpcNClsShared() > maxTPCSharedCls || neg.tpcNClsShared() > maxTPCSharedCls)) return false;
+    if (requireMaxTPCSharedCls && (pos.tpcNClsShared() > maxTPCSharedCls || neg.tpcNClsShared() > maxTPCSharedCls))
+      return false;
     pass(20);
-    if (pos.itsChi2NCl() > maxChi2ITS || neg.itsChi2NCl() > maxChi2ITS || pos.tpcChi2NCl() > maxChi2TPC || neg.tpcChi2NCl() > maxChi2TPC) return false;
+    if (pos.itsChi2NCl() > maxChi2ITS || neg.itsChi2NCl() > maxChi2ITS || pos.tpcChi2NCl() > maxChi2TPC || neg.tpcChi2NCl() > maxChi2TPC)
+      return false;
     pass(21);
-    if (std::abs(v0.mK0Short() - o2::constants::physics::MassK0Short) < v0rejLambda) return false;
+    if (std::abs(v0.mK0Short() - o2::constants::physics::MassK0Short) < v0rejLambda)
+      return false;
     pass(22);
-    if (doArmenterosCut && v0.qtarm() > paramArmenterosCut * std::abs(v0.alpha())) return false;
+    if (doArmenterosCut && v0.qtarm() > paramArmenterosCut * std::abs(v0.alpha()))
+      return false;
     pass(23);
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hMass"), mass);
     } else {
       registryData.fill(HIST("QA/Lambda/hMass"), mass);
     }
-    if (!(mass > lambdaMassMin && mass < lambdaMassMax)) return false;
+    if (!(mass > lambdaMassMin && mass < lambdaMassMax))
+      return false;
     pass(24);
     return true;
   }
@@ -483,7 +513,7 @@ struct LambdaJetpolarization  {
 
   ///////Event selection
   template <typename TCollision>
-  bool AcceptEvent(TCollision const& collision)
+  bool acceptEvent(TCollision const& collision)
   {
     if (sel8 && !collision.sel8()) {
       return false;
@@ -495,7 +525,7 @@ struct LambdaJetpolarization  {
     }
     registryData.fill(HIST("hNEvents"), 2.5);
 
-    if (iscutzvertex && TMath::Abs(collision.posZ()) > cutzvertex) {
+    if (iscutzvertex && std::abs(collision.posZ()) > cutzvertex) {
       return false;
     }
     registryData.fill(HIST("hNEvents"), 3.5);
@@ -530,7 +560,7 @@ struct LambdaJetpolarization  {
     const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     const int runNumber = bc.runNumber();
     registryData.fill(HIST("hNEvents"), 0.5);
-    if (!AcceptEvent(collision)) {
+    if (!acceptEvent(collision)) {
       return;
     }
     registryData.fill(HIST("hNEvents"), 8.5);
@@ -602,7 +632,6 @@ struct LambdaJetpolarization  {
     registryData.fill(HIST("nAntiV0sPerEvent"), nAntiLambda);
   }
   PROCESS_SWITCH(LambdaJetpolarization, processData, "Process reconstructed data", true);
-
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
