@@ -172,6 +172,7 @@ struct lambdajetpolarizationionsderived {
     Configurable<bool> doEventMixingQA{"doEventMixingQA", true, "Book and fill the EventMixingQA/ folder. Requires fakePolSwitches.doMixedEventProxies."};
     Configurable<bool> doCompetingMassQA{"doCompetingMassQA", true, "Book and fill the CompetingMassQA/ folder (K0S rejection)."};
     Configurable<bool> doPerV0SubtractionQA{"doPerV0SubtractionQA", true, "Book and fill the PerV0Subtraction/ folder. Requires a fakePolSwitches proxy distortion."}; // For the candidate-by-candidate subtraction of rings estimated with true proxy vs applyProxyDistortion version of it
+    Configurable<bool> doProxyDistortionQA{"doProxyDistortionQA", true, "Book and fill the ProxyDistortionQA/ folder (ring overlap and angular correlations). Requires a fakePolSwitches proxy distortion."}; // The distorted proxy against the collision's own one, for any distortion
   } qaSwitches;
 
   // QAs that purposefully "break" the analysis
@@ -182,6 +183,7 @@ struct lambdajetpolarizationionsderived {
     Configurable<bool> forcePerpToJet{"forcePerpToJet", false, "Force jet direction to be perpendicular to jet estimator"};
     Configurable<bool> forceJetDirectionSmudge{"forceJetDirectionSmudge", false, "Fluctuate jet direction by 10% of R around original axis. For QA (tests sensibility)"};
     Configurable<bool> forceRandJet{"forceRandJet", false, "Makes jet direction random. A QA for AEE fake signal and its removal"};
+    Configurable<bool> forceRotatedJet{"forceRotatedJet", false, "Redraws only the azimuth of each proxy, keeping its own pT and eta"};
     Configurable<bool> forcePreviousJet{"forcePreviousJet", false, "Uses previous event's jet direction instead of a random sample. A baseline for fake signal removal"};
     Configurable<bool> forceDatalikeJet{"forceDatalikeJet", false, "A compromise between forceRandJet and forcePreviousJet. Parameterized distribution from data"};
     Configurable<bool> doMixedEventProxies{"doMixedEventProxies", false, "Mix leadP/leadJet/subJet directions between events using (proxy pt, Zvtx, centrality) bins -- three independent mixings, one per proxy"};
@@ -191,7 +193,7 @@ struct lambdajetpolarizationionsderived {
     Configurable<bool> gateEtaOnArtificialProxies{"gateEtaOnArtificialProxies", true, "Apply an |eta| acceptance cut to artificial proxies (PerpToJet/DirectionSmudge/RandJet/DatalikeJet)"}; // forceRandJet samples the full 4pi, so without this it produces proxies far outside acceptance.
     Configurable<float> maxLeadPProxyEta{"maxLeadPProxyEta", 0.9f, "|eta| ceiling for artificial leading-particle proxies."};
     Configurable<float> maxJetProxyEta{"maxJetProxyEta", 0.5f, "|eta| ceiling for artificial leading and subleading jet proxies."};
-    Configurable<int> nProxyResamples{"nProxyResamples", 1, "The amount of resamplings of jet direction per event. Use ONLY for forceRandJet, forceDatalikeJet and doMixedEventProxies"};
+    Configurable<int> nProxyResamples{"nProxyResamples", 1, "The amount of resamplings of jet direction per event. Use ONLY for forceRandJet, forceRotatedJet, forceDatalikeJet and doMixedEventProxies"};
   } fakePolSwitches;
 
   Configurable<float> jetR{"jetR", 0.4f, "Radius of the jet"}; // Provide manually, please. Also used for forceJetDirectionSmudge
@@ -532,6 +534,7 @@ struct lambdajetpolarizationionsderived {
   bool doMixingQA = false;         // doMixedEventProxies && doEventMixingQA
   bool doResamplingPassQA = false; // Bool for nProxyResamples > 1
   bool doPerV0Subtraction = false; // doPerV0SubtractionQA && a proxy distortion is on
+  bool doDistortionQA = false;     // doProxyDistortionQA && a proxy distortion is on
   bool hasCollisionLevelRef = false; // ringRefDirection != kJetProxy: one ring reference per collision, shared by every proxy
 
   // CheapSigExtract mass-region edges, based on the NSigma configurables, and calculated with a small helper:
@@ -562,8 +565,9 @@ struct lambdajetpolarizationionsderived {
     // Configuration validation:
     // These combinations would not crash otherwise, so they are rejected at init() time.
     const int nDistortionsOn = static_cast<int>(fakePolSwitches.forcePerpToJet) + static_cast<int>(fakePolSwitches.forceJetDirectionSmudge) +
-                               static_cast<int>(fakePolSwitches.forceRandJet) + static_cast<int>(fakePolSwitches.forcePreviousJet) +
-                               static_cast<int>(fakePolSwitches.forceDatalikeJet) + static_cast<int>(fakePolSwitches.doMixedEventProxies);
+                               static_cast<int>(fakePolSwitches.forceRandJet) + static_cast<int>(fakePolSwitches.forceRotatedJet) +
+                               static_cast<int>(fakePolSwitches.forcePreviousJet) + static_cast<int>(fakePolSwitches.forceDatalikeJet) +
+                               static_cast<int>(fakePolSwitches.doMixedEventProxies);
     
     hasCollisionLevelRef = ringDefSwitches.ringRefDirection != kJetProxy; // i.e., event plane or fixed direction as ring reference
     if (hasCollisionLevelRef && nDistortionsOn > 0)
@@ -617,6 +621,10 @@ struct lambdajetpolarizationionsderived {
     doPerV0Subtraction = qaSwitches.doPerV0SubtractionQA && nDistortionsOn > 0;
     if (qaSwitches.doPerV0SubtractionQA && !doPerV0Subtraction)
       LOG(info) << "qaSwitches.doPerV0SubtractionQA: no fakePolSwitches proxy distortion enabled, so PerV0Subtraction/ is not booked.";
+    // The distorted proxy against the own one needs a distortion, likewise:
+    doDistortionQA = qaSwitches.doProxyDistortionQA && nDistortionsOn > 0;
+    if (qaSwitches.doProxyDistortionQA && !doDistortionQA)
+      LOG(info) << "qaSwitches.doProxyDistortionQA: no fakePolSwitches proxy distortion enabled, so ProxyDistortionQA/ is not booked.";
     // forceJetDirectionSmudge width, from the configured jet radius:
     smearSigma = 0.05 * jetR;
 
@@ -893,7 +901,7 @@ struct lambdajetpolarizationionsderived {
       histosRing.add("PerV0Subtraction/LeadJet/pRingDiffVsMass", "<#it{R}_{own} - #it{R}_{distortion}> vs Mass (LeadJet);m_{p#pi} (GeV/c^{2});<#it{R}_{own} - #it{R}_{distortion}>", kTProfile, {axisConfigurations.axisLambdaMassSigExtract});
       histosRing.add("PerV0Subtraction/LeadP/pRingDiffVsMass", "<#it{R}_{own} - #it{R}_{distortion}> vs Mass (LeadP);m_{p#pi} (GeV/c^{2});<#it{R}_{own} - #it{R}_{distortion}>", kTProfile, {axisConfigurations.axisLambdaMassSigExtract});
       histosRing.add("PerV0Subtraction/SubJet/pRingDiffVsMass", "<#it{R}_{own} - #it{R}_{distortion}> vs Mass (SubJet);m_{p#pi} (GeV/c^{2});<#it{R}_{own} - #it{R}_{distortion}>", kTProfile, {axisConfigurations.axisLambdaMassSigExtract});
-      // Vs proxy pT (the <cos zeta> of EventMixingQA/RingOverlap/ grows with it, so the covariance may too):
+      // Vs proxy pT (the mixed events' <cos zeta> in ProxyDistortionQA/RingOverlap/ grows with it, so the covariance may too):
       histosRing.add("PerV0Subtraction/LeadJet/pRingOwnVsProxyPt", "<#it{R}_{own}> vs Jet #it{p}_{T} (LeadJet);#it{p}_{T}^{Jet} (GeV/c);<#it{R}_{own}>", kTProfile, {axisConfigurations.axisJetPt});
       histosRing.add("PerV0Subtraction/LeadP/pRingOwnVsProxyPt", "<#it{R}_{own}> vs LeadP #it{p}_{T} (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<#it{R}_{own}>", kTProfile, {axisConfigurations.axisJetPt});
       histosRing.add("PerV0Subtraction/SubJet/pRingOwnVsProxyPt", "<#it{R}_{own}> vs SubJet #it{p}_{T} (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<#it{R}_{own}>", kTProfile, {axisConfigurations.axisJetPt});
@@ -1612,96 +1620,116 @@ struct lambdajetpolarizationionsderived {
     histos.add("KinematicsQA/SubJet/h2dEtaVsPVz", "SubLead Jet #eta Vs PVz;#eta;Primary Vertex Z [cm];Counts", kTH2D, {axisConfigurations.axisEta, axisConfigurations.axisPVz});
     histos.add("KinematicsQA/LeadP/h2dEtaVsPVz", "Lead Ptc #eta Vs PVz;#eta;Primary Vertex Z [cm];Counts", kTH2D, {axisConfigurations.axisEta, axisConfigurations.axisPVz});
 
+    // ProxyDistortionQA/: the distorted proxy against the collision's own one, for any fakePolSwitches proxy distortion
+    // (Booked per proxy, as each proxy is distorted on its own. The mixing-specific QA stays in EventMixingQA/ below)
+    if (doDistortionQA) {
+      // Based on a phenomenology result for the polarization field, we estimate how much true vortex polarization persists in the distorted reference:
+      // "RingOverlap/": how much of the true ring can leak into the distorted ring, per V0 (<n_own \cdot n_dist> is a direct measure of this)
+      // ("own" is the collision's own proxy and "dist" the distorted one which for mixed events is the source of the EventMixingQA/ objects).
+      // Under the ansatz \vec P_pheno = A(xi) n_own + B(xi) m_own, the distorted ring carries A <cos zeta> + B <sin zeta> of the true signal
+      // Ring overlap -- LeadP:
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pCosZetaIntegrated", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> (LeadP); ;<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {{1, -0.5f, 0.5f}});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pCosZetaVsProxyPt", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisJetPt});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pCosZetaVsCentrality", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs Centrality (LeadP);Centrality (%);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisCentrality});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pCosZetaVsPVz", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs PVz (LeadP);PVz (cm);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+      // Sine components:
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pSinZetaIntegrated", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> (LeadP); ;<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {{1, -0.5f, 0.5f}});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pSinZetaVsProxyPt", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisJetPt});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pSinZetaVsCentrality", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs Centrality (LeadP);Centrality (%);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisCentrality});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/pSinZetaVsPVz", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs PVz (LeadP);PVz (cm);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+
+      // Ring overlap -- LeadJet:
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pCosZetaIntegrated", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> (LeadJet); ;<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {{1, -0.5f, 0.5f}});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pCosZetaVsProxyPt", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisJetPt});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pCosZetaVsCentrality", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs Centrality (LeadJet);Centrality (%);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisCentrality});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pCosZetaVsPVz", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs PVz (LeadJet);PVz (cm);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+      // Sine components:
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pSinZetaIntegrated", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> (LeadJet); ;<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {{1, -0.5f, 0.5f}});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pSinZetaVsProxyPt", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisJetPt});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pSinZetaVsCentrality", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs Centrality (LeadJet);Centrality (%);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisCentrality});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pSinZetaVsPVz", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs PVz (LeadJet);PVz (cm);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+
+      // Ring overlap -- SubJet:
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pCosZetaIntegrated", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> (SubJet); ;<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {{1, -0.5f, 0.5f}});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pCosZetaVsProxyPt", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisJetPt});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pCosZetaVsCentrality", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs Centrality (SubJet);Centrality (%);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisCentrality});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pCosZetaVsPVz", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}> vs PVz (SubJet);PVz (cm);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{dist}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+      // Sine components:
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pSinZetaIntegrated", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> (SubJet); ;<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {{1, -0.5f, 0.5f}});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pSinZetaVsProxyPt", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisJetPt});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pSinZetaVsCentrality", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs Centrality (SubJet);Centrality (%);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisCentrality});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/pSinZetaVsPVz", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}> vs PVz (SubJet);PVz (cm);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{dist}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+
+      // The distributions behind the means:
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/hCosZeta", "cos#zeta = #hat{n}_{own} #upoint #hat{n}_{dist} (LeadP);cos#zeta;Counts", kTH1D, {axisConfigurations.axisCosTheta});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/hCosZeta", "cos#zeta = #hat{n}_{own} #upoint #hat{n}_{dist} (LeadJet);cos#zeta;Counts", kTH1D, {axisConfigurations.axisCosTheta});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/hCosZeta", "cos#zeta = #hat{n}_{own} #upoint #hat{n}_{dist} (SubJet);cos#zeta;Counts", kTH1D, {axisConfigurations.axisCosTheta});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadP/hZeta", "#zeta, from #hat{n}_{own} to #hat{n}_{dist} about #hat{p}_{#Lambda} (LeadP);#zeta (rad);Counts", kTH1D, {axisConfigurations.axisDeltaPhi});
+      histos.add("ProxyDistortionQA/RingOverlap/LeadJet/hZeta", "#zeta, from #hat{n}_{own} to #hat{n}_{dist} about #hat{p}_{#Lambda} (LeadJet);#zeta (rad);Counts", kTH1D, {axisConfigurations.axisDeltaPhi});
+      histos.add("ProxyDistortionQA/RingOverlap/SubJet/hZeta", "#zeta, from #hat{n}_{own} to #hat{n}_{dist} about #hat{p}_{#Lambda} (SubJet);#zeta (rad);Counts", kTH1D, {axisConfigurations.axisDeltaPhi});
+
+      // The longitudinal rings' overlap (R_z and R_z^T) between the distorted proxies and FastJet's jets (or the leading particles/subleading jets):
+      // One can show that, under a phenomenology prediction's ansatz, <n_z^own n_z^dist>/<(n_z^own)^2> is the fraction of the true signal that contaminates the distorted estimator.
+      if (longitudinalRingMode) {
+        // Longitudinal ring overlap -- LeadP:
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnNzMixIntegrated", "<n_{z}^{own} n_{z}^{dist}> (LeadP); ;<n_{z}^{own} n_{z}^{dist}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnNzMixVsProxyPt", "<n_{z}^{own} n_{z}^{dist}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnNzMixVsCentrality", "<n_{z}^{own} n_{z}^{dist}> vs Centrality (LeadP);Centrality (%);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnNzMixVsPVz", "<n_{z}^{own} n_{z}^{dist}> vs PVz (LeadP);PVz (cm);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnSqIntegrated", "<(n_{z}^{own})^{2}> (LeadP); ;<(n_{z}^{own})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnSqVsProxyPt", "<(n_{z}^{own})^{2}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnSqVsCentrality", "<(n_{z}^{own})^{2}> vs Centrality (LeadP);Centrality (%);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzOwnSqVsPVz", "<(n_{z}^{own})^{2}> vs PVz (LeadP);PVz (cm);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzMixSqIntegrated", "<(n_{z}^{dist})^{2}> (LeadP); ;<(n_{z}^{dist})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzMixSqVsProxyPt", "<(n_{z}^{dist})^{2}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzMixSqVsCentrality", "<(n_{z}^{dist})^{2}> vs Centrality (LeadP);Centrality (%);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadP/pNzMixSqVsPVz", "<(n_{z}^{dist})^{2}> vs PVz (LeadP);PVz (cm);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        // Longitudinal ring overlap -- LeadJet:
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnNzMixIntegrated", "<n_{z}^{own} n_{z}^{dist}> (LeadJet); ;<n_{z}^{own} n_{z}^{dist}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnNzMixVsProxyPt", "<n_{z}^{own} n_{z}^{dist}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnNzMixVsCentrality", "<n_{z}^{own} n_{z}^{dist}> vs Centrality (LeadJet);Centrality (%);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnNzMixVsPVz", "<n_{z}^{own} n_{z}^{dist}> vs PVz (LeadJet);PVz (cm);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnSqIntegrated", "<(n_{z}^{own})^{2}> (LeadJet); ;<(n_{z}^{own})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnSqVsProxyPt", "<(n_{z}^{own})^{2}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnSqVsCentrality", "<(n_{z}^{own})^{2}> vs Centrality (LeadJet);Centrality (%);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzOwnSqVsPVz", "<(n_{z}^{own})^{2}> vs PVz (LeadJet);PVz (cm);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzMixSqIntegrated", "<(n_{z}^{dist})^{2}> (LeadJet); ;<(n_{z}^{dist})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzMixSqVsProxyPt", "<(n_{z}^{dist})^{2}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzMixSqVsCentrality", "<(n_{z}^{dist})^{2}> vs Centrality (LeadJet);Centrality (%);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/LeadJet/pNzMixSqVsPVz", "<(n_{z}^{dist})^{2}> vs PVz (LeadJet);PVz (cm);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        // Longitudinal ring overlap -- SubJet:
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnNzMixIntegrated", "<n_{z}^{own} n_{z}^{dist}> (SubJet); ;<n_{z}^{own} n_{z}^{dist}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnNzMixVsProxyPt", "<n_{z}^{own} n_{z}^{dist}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnNzMixVsCentrality", "<n_{z}^{own} n_{z}^{dist}> vs Centrality (SubJet);Centrality (%);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnNzMixVsPVz", "<n_{z}^{own} n_{z}^{dist}> vs PVz (SubJet);PVz (cm);<n_{z}^{own} n_{z}^{dist}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnSqIntegrated", "<(n_{z}^{own})^{2}> (SubJet); ;<(n_{z}^{own})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnSqVsProxyPt", "<(n_{z}^{own})^{2}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnSqVsCentrality", "<(n_{z}^{own})^{2}> vs Centrality (SubJet);Centrality (%);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzOwnSqVsPVz", "<(n_{z}^{own})^{2}> vs PVz (SubJet);PVz (cm);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzMixSqIntegrated", "<(n_{z}^{dist})^{2}> (SubJet); ;<(n_{z}^{dist})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzMixSqVsProxyPt", "<(n_{z}^{dist})^{2}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzMixSqVsCentrality", "<(n_{z}^{dist})^{2}> vs Centrality (SubJet);Centrality (%);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
+        histos.add("ProxyDistortionQA/RingOverlap/SubJet/pNzMixSqVsPVz", "<(n_{z}^{dist})^{2}> vs PVz (SubJet);PVz (cm);<(n_{z}^{dist})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
+      }
+
+      // Counter for the V0s skipped in RingOverlap/ because the overlap is undefined (Lambda collinear with its own proxy or the distorted one):
+      histos.add("ProxyDistortionQA/RingOverlap/hDegenerateOverlapsCounter", "hDegenerateOverlapsCounter; ;Skipped V0s", kTH1D, {{3, 0, 3}});
+      histos.get<TH1>(HIST("ProxyDistortionQA/RingOverlap/hDegenerateOverlapsCounter"))->GetXaxis()->SetBinLabel(1, "LeadJet"); // One bin per proxy
+      histos.get<TH1>(HIST("ProxyDistortionQA/RingOverlap/hDegenerateOverlapsCounter"))->GetXaxis()->SetBinLabel(2, "LeadP");
+      histos.get<TH1>(HIST("ProxyDistortionQA/RingOverlap/hDegenerateOverlapsCounter"))->GetXaxis()->SetBinLabel(3, "SubJet");
+
+      // The distorted proxy direction against the collision's own one, once per collision and pass (no V0 required):
+      histos.add("ProxyDistortionQA/AngularCorrelations/LeadP/h2dDistortedProxyEtaVsOwnProxyEta", "Distorted LeadP #eta vs own LeadP #eta;Distorted LeadP #eta;Own LeadP #eta;Counts", kTH2D, {axisConfigurations.axisEtaCoarse, axisConfigurations.axisEtaCoarse});
+      histos.add("ProxyDistortionQA/AngularCorrelations/LeadJet/h2dDistortedProxyEtaVsOwnProxyEta", "Distorted LeadJet #eta vs own LeadJet #eta;Distorted LeadJet #eta;Own LeadJet #eta;Counts", kTH2D, {axisConfigurations.axisEtaCoarse, axisConfigurations.axisEtaCoarse});
+      histos.add("ProxyDistortionQA/AngularCorrelations/SubJet/h2dDistortedProxyEtaVsOwnProxyEta", "Distorted SubJet #eta vs own SubJet #eta;Distorted SubJet #eta;Own SubJet #eta;Counts", kTH2D, {axisConfigurations.axisEtaCoarse, axisConfigurations.axisEtaCoarse});
+      histos.add("ProxyDistortionQA/AngularCorrelations/LeadP/h2dDistortedProxyPhiVsOwnProxyPhi", "Distorted LeadP #phi vs own LeadP #phi;Distorted LeadP #phi;Own LeadP #phi;Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisPhi});
+      histos.add("ProxyDistortionQA/AngularCorrelations/LeadJet/h2dDistortedProxyPhiVsOwnProxyPhi", "Distorted LeadJet #phi vs own LeadJet #phi;Distorted LeadJet #phi;Own LeadJet #phi;Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisPhi});
+      histos.add("ProxyDistortionQA/AngularCorrelations/SubJet/h2dDistortedProxyPhiVsOwnProxyPhi", "Distorted SubJet #phi vs own SubJet #phi;Distorted SubJet #phi;Own SubJet #phi;Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisPhi});
+    }
+
     // doMixedEventProxies QA: gauge the size of the "too few collisions per bin" problem (see resonanceMergeDF.cxx)
     // Booked per proxy, since the three mixings are independent and can succeed/fail at different rates.
     if (doMixingQA) {
-      // Based on a phenomenology result for the polarization field, we estimate how much true vortex polarization persists in mixed events:
-      // "RingOverlap/": how much of the true ring can leak into the mixed ring, per V0 (<n_ownEvent \cdot n_MixedEv> is a direct measure of this)
-      // ("own" is the target's proxy and "mix" the borrowed one, i.e. the source in the other EventMixingQA/ objects).
-      // Under the ansatz \vec P_pheno = A(xi) n_own + B(xi) m_own, the mixed ring carries A <cos zeta> + B <sin zeta> of the true signal
-      // Ring overlap -- LeadP:
-      histos.add("EventMixingQA/RingOverlap/LeadP/pCosZetaIntegrated", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> (LeadP); ;<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {{1, -0.5f, 0.5f}});
-      histos.add("EventMixingQA/RingOverlap/LeadP/pCosZetaVsProxyPt", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisJetPt});
-      histos.add("EventMixingQA/RingOverlap/LeadP/pCosZetaVsCentrality", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs Centrality (LeadP);Centrality (%);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisCentrality});
-      histos.add("EventMixingQA/RingOverlap/LeadP/pCosZetaVsPVz", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs PVz (LeadP);PVz (cm);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-      // Sine components:
-      histos.add("EventMixingQA/RingOverlap/LeadP/pSinZetaIntegrated", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> (LeadP); ;<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {{1, -0.5f, 0.5f}});
-      histos.add("EventMixingQA/RingOverlap/LeadP/pSinZetaVsProxyPt", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisJetPt});
-      histos.add("EventMixingQA/RingOverlap/LeadP/pSinZetaVsCentrality", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs Centrality (LeadP);Centrality (%);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisCentrality});
-      histos.add("EventMixingQA/RingOverlap/LeadP/pSinZetaVsPVz", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs PVz (LeadP);PVz (cm);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-
-      // Ring overlap -- LeadJet:
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pCosZetaIntegrated", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> (LeadJet); ;<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {{1, -0.5f, 0.5f}});
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pCosZetaVsProxyPt", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisJetPt});
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pCosZetaVsCentrality", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs Centrality (LeadJet);Centrality (%);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisCentrality});
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pCosZetaVsPVz", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs PVz (LeadJet);PVz (cm);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-      // Sine components:
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pSinZetaIntegrated", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> (LeadJet); ;<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {{1, -0.5f, 0.5f}});
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pSinZetaVsProxyPt", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisJetPt});
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pSinZetaVsCentrality", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs Centrality (LeadJet);Centrality (%);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisCentrality});
-      histos.add("EventMixingQA/RingOverlap/LeadJet/pSinZetaVsPVz", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs PVz (LeadJet);PVz (cm);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-
-      // Ring overlap -- SubJet:
-      histos.add("EventMixingQA/RingOverlap/SubJet/pCosZetaIntegrated", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> (SubJet); ;<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {{1, -0.5f, 0.5f}});
-      histos.add("EventMixingQA/RingOverlap/SubJet/pCosZetaVsProxyPt", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisJetPt});
-      histos.add("EventMixingQA/RingOverlap/SubJet/pCosZetaVsCentrality", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs Centrality (SubJet);Centrality (%);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisCentrality});
-      histos.add("EventMixingQA/RingOverlap/SubJet/pCosZetaVsPVz", "<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}> vs PVz (SubJet);PVz (cm);<cos#zeta> = <#hat{n}_{own} #upoint #hat{n}_{mix}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-      // Sine components:
-      histos.add("EventMixingQA/RingOverlap/SubJet/pSinZetaIntegrated", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> (SubJet); ;<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {{1, -0.5f, 0.5f}});
-      histos.add("EventMixingQA/RingOverlap/SubJet/pSinZetaVsProxyPt", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisJetPt});
-      histos.add("EventMixingQA/RingOverlap/SubJet/pSinZetaVsCentrality", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs Centrality (SubJet);Centrality (%);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisCentrality});
-      histos.add("EventMixingQA/RingOverlap/SubJet/pSinZetaVsPVz", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs PVz (SubJet);PVz (cm);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-
-      // The longitudinal rings' overlap (R_z and R_z^T) between the mixed-event jets and FastJet's jets (or the leading particles/subleading jets):
-      // One can show that, under a phenomenology prediction's ansatz, <n_z^own n_z^mix>/<(n_z^own)^2> is the fraction of the true signal that contaminates the mixed-event estimator.
-      if (longitudinalRingMode) {
-        // Longitudinal ring overlap -- LeadP:
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnNzMixIntegrated", "<n_{z}^{own} n_{z}^{mix}> (LeadP); ;<n_{z}^{own} n_{z}^{mix}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnNzMixVsProxyPt", "<n_{z}^{own} n_{z}^{mix}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnNzMixVsCentrality", "<n_{z}^{own} n_{z}^{mix}> vs Centrality (LeadP);Centrality (%);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnNzMixVsPVz", "<n_{z}^{own} n_{z}^{mix}> vs PVz (LeadP);PVz (cm);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnSqIntegrated", "<(n_{z}^{own})^{2}> (LeadP); ;<(n_{z}^{own})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnSqVsProxyPt", "<(n_{z}^{own})^{2}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnSqVsCentrality", "<(n_{z}^{own})^{2}> vs Centrality (LeadP);Centrality (%);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzOwnSqVsPVz", "<(n_{z}^{own})^{2}> vs PVz (LeadP);PVz (cm);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzMixSqIntegrated", "<(n_{z}^{mix})^{2}> (LeadP); ;<(n_{z}^{mix})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzMixSqVsProxyPt", "<(n_{z}^{mix})^{2}> vs ProxyPt (LeadP);#it{p}_{T}^{LeadP} (GeV/c);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzMixSqVsCentrality", "<(n_{z}^{mix})^{2}> vs Centrality (LeadP);Centrality (%);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/LeadP/pNzMixSqVsPVz", "<(n_{z}^{mix})^{2}> vs PVz (LeadP);PVz (cm);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        // Longitudinal ring overlap -- LeadJet:
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnNzMixIntegrated", "<n_{z}^{own} n_{z}^{mix}> (LeadJet); ;<n_{z}^{own} n_{z}^{mix}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnNzMixVsProxyPt", "<n_{z}^{own} n_{z}^{mix}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnNzMixVsCentrality", "<n_{z}^{own} n_{z}^{mix}> vs Centrality (LeadJet);Centrality (%);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnNzMixVsPVz", "<n_{z}^{own} n_{z}^{mix}> vs PVz (LeadJet);PVz (cm);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnSqIntegrated", "<(n_{z}^{own})^{2}> (LeadJet); ;<(n_{z}^{own})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnSqVsProxyPt", "<(n_{z}^{own})^{2}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnSqVsCentrality", "<(n_{z}^{own})^{2}> vs Centrality (LeadJet);Centrality (%);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzOwnSqVsPVz", "<(n_{z}^{own})^{2}> vs PVz (LeadJet);PVz (cm);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzMixSqIntegrated", "<(n_{z}^{mix})^{2}> (LeadJet); ;<(n_{z}^{mix})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzMixSqVsProxyPt", "<(n_{z}^{mix})^{2}> vs ProxyPt (LeadJet);#it{p}_{T}^{LeadJet} (GeV/c);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzMixSqVsCentrality", "<(n_{z}^{mix})^{2}> vs Centrality (LeadJet);Centrality (%);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/LeadJet/pNzMixSqVsPVz", "<(n_{z}^{mix})^{2}> vs PVz (LeadJet);PVz (cm);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        // Longitudinal ring overlap -- SubJet:
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnNzMixIntegrated", "<n_{z}^{own} n_{z}^{mix}> (SubJet); ;<n_{z}^{own} n_{z}^{mix}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnNzMixVsProxyPt", "<n_{z}^{own} n_{z}^{mix}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnNzMixVsCentrality", "<n_{z}^{own} n_{z}^{mix}> vs Centrality (SubJet);Centrality (%);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnNzMixVsPVz", "<n_{z}^{own} n_{z}^{mix}> vs PVz (SubJet);PVz (cm);<n_{z}^{own} n_{z}^{mix}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnSqIntegrated", "<(n_{z}^{own})^{2}> (SubJet); ;<(n_{z}^{own})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnSqVsProxyPt", "<(n_{z}^{own})^{2}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnSqVsCentrality", "<(n_{z}^{own})^{2}> vs Centrality (SubJet);Centrality (%);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzOwnSqVsPVz", "<(n_{z}^{own})^{2}> vs PVz (SubJet);PVz (cm);<(n_{z}^{own})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzMixSqIntegrated", "<(n_{z}^{mix})^{2}> (SubJet); ;<(n_{z}^{mix})^{2}>", kTProfile, {{1, -0.5f, 0.5f}});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzMixSqVsProxyPt", "<(n_{z}^{mix})^{2}> vs ProxyPt (SubJet);#it{p}_{T}^{SubJet} (GeV/c);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisJetPt});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzMixSqVsCentrality", "<(n_{z}^{mix})^{2}> vs Centrality (SubJet);Centrality (%);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisCentrality});
-        histos.add("EventMixingQA/RingOverlap/SubJet/pNzMixSqVsPVz", "<(n_{z}^{mix})^{2}> vs PVz (SubJet);PVz (cm);<(n_{z}^{mix})^{2}>", kTProfile, {axisConfigurations.axisPVzCoarse});
-      }
-
-      // Counter for the V0s skipped in RingOverlap/ because the overlap is undefined (Lambda collinear with its own jet or the mixed event's):
-      histos.add("EventMixingQA/RingOverlap/hDegenerateOverlapsCounter", "hDegenerateOverlapsCounter; ;Skipped V0s", kTH1D, {{3, 0, 3}});
-      histos.get<TH1>(HIST("EventMixingQA/RingOverlap/hDegenerateOverlapsCounter"))->GetXaxis()->SetBinLabel(1, "LeadJet"); // One bin per proxy
-      histos.get<TH1>(HIST("EventMixingQA/RingOverlap/hDegenerateOverlapsCounter"))->GetXaxis()->SetBinLabel(2, "LeadP");
-      histos.get<TH1>(HIST("EventMixingQA/RingOverlap/hDegenerateOverlapsCounter"))->GetXaxis()->SetBinLabel(3, "SubJet");
-
       // These histograms are filled in the collision loop, so we are QAing only the collisions with V0s
       histos.add("EventMixingQA/CollLoopOutcome/LeadP/hMixedEventOutcome", "hMixedEventOutcome;Outcome (0=skipped, 1=found);Counts", kTH1D, {{2, -0.5f, 1.5f}});
       histos.add("EventMixingQA/CollLoopOutcome/LeadJet/hMixedEventOutcome", "hMixedEventOutcome;Outcome (0=skipped, 1=found);Counts", kTH1D, {{2, -0.5f, 1.5f}});
@@ -1723,13 +1751,6 @@ struct lambdajetpolarizationionsderived {
       histos.add("EventMixingQA/LeadP/hMixedEventWindowNeighbours", "hMixedEventWindowNeighbours;Neighbours found in bin window;Counts", kTH1D, {axisConfigurations.axisMixCandidates});
       histos.add("EventMixingQA/LeadJet/hMixedEventWindowNeighbours", "hMixedEventWindowNeighbours;Neighbours found in bin window;Counts", kTH1D, {axisConfigurations.axisMixCandidates});
       histos.add("EventMixingQA/SubJet/hMixedEventWindowNeighbours", "hMixedEventWindowNeighbours;Neighbours found in bin window;Counts", kTH1D, {axisConfigurations.axisMixCandidates});
-
-      histos.add("EventMixingQA/AngularCorrelations/LeadP/h2dMixedProxyEtaVsProxyEta", "MixedLeadP #eta vs LeadP #eta;MixedLeadP #eta; LeadP #eta;Counts", kTH2D, {axisConfigurations.axisEtaCoarse, axisConfigurations.axisEtaCoarse});
-      histos.add("EventMixingQA/AngularCorrelations/LeadJet/h2dMixedProxyEtaVsProxyEta", "MixedLeadJet #eta vs LeadJet #eta;MixedLeadJet #eta; LeadJet #eta;Counts", kTH2D, {axisConfigurations.axisEtaCoarse, axisConfigurations.axisEtaCoarse});
-      histos.add("EventMixingQA/AngularCorrelations/SubJet/h2dMixedProxyEtaVsProxyEta", "MixedSubJet #eta vs SubJet #eta;MixedSubJet #eta; SubJet #eta;Counts", kTH2D, {axisConfigurations.axisEtaCoarse, axisConfigurations.axisEtaCoarse});
-      histos.add("EventMixingQA/AngularCorrelations/LeadP/h2dMixedProxyPhiVsProxyPhi", "MixedLeadP #phi vs LeadP #phi;MixedLeadP #phi; LeadP #phi;Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisPhi});
-      histos.add("EventMixingQA/AngularCorrelations/LeadJet/h2dMixedProxyPhiVsProxyPhi", "MixedLeadJet #phi vs LeadJet #phi;MixedLeadJet #phi; LeadJet #phi;Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisPhi});
-      histos.add("EventMixingQA/AngularCorrelations/SubJet/h2dMixedProxyPhiVsProxyPhi", "MixedSubJet #phi vs SubJet #phi;MixedSubJet #phi; SubJet #phi;Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisPhi});
 
       // Collision-index proximity QA:
       // (To understand possible continous readout effects on the choice of event mixing sources -- do notice index and time are both monotonic, but there is a conversion factor)
@@ -2009,16 +2030,18 @@ struct lambdajetpolarizationionsderived {
   inline void applyProxyDistortion(ProxyKinematics& proxy, XYZVector& unitVec, float minPtThreshold, float maxAbsEta, ProxyKinematics const& source,
                                    std::discrete_distribution<int>& etaDist, std::discrete_distribution<int>& phiDist)
   {
-    if (!fakePolSwitches.forcePerpToJet && !fakePolSwitches.forceJetDirectionSmudge && !fakePolSwitches.forceRandJet && !fakePolSwitches.forcePreviousJet && !fakePolSwitches.forceDatalikeJet && !fakePolSwitches.doMixedEventProxies) [[likely]] {
+    if (!fakePolSwitches.forcePerpToJet && !fakePolSwitches.forceJetDirectionSmudge && !fakePolSwitches.forceRandJet && !fakePolSwitches.forceRotatedJet && !fakePolSwitches.forcePreviousJet && !fakePolSwitches.forceDatalikeJet && !fakePolSwitches.doMixedEventProxies) [[likely]] {
       return; // Skip this function if none of the modifications are actually being executed!
     }
 
     // "Borrowed" proxies were actually reconstructed in an event.
     // "Artificial" ones create a direction. Only the latter will recalculate pt/eta/phi from the distorted unitVec at the end of this function.
     const bool borrowedPhysicalProxy = fakePolSwitches.forcePreviousJet || fakePolSwitches.doMixedEventProxies;
+    // The rotated jet is not fully "artificial" either: it keeps its own pT and eta exactly, and its branch sets phi itself
+    const bool keepsPhysicalKinematics = borrowedPhysicalProxy || fakePolSwitches.forceRotatedJet;
 
     // Total momentum of this collision's own proxy, before distortions:
-    const double beforeDistTotalMomentum = borrowedPhysicalProxy ? 0. : proxy.pt * std::cosh(proxy.eta); // Only needs to be calculated when borrowedPhysicalProxy is false
+    const double beforeDistTotalMomentum = keepsPhysicalKinematics ? 0. : proxy.pt * std::cosh(proxy.eta); // Only needs to be calculated for the artificial proxies
 
     // QA block -- Purposefully changing the jet direction (should kill signal, if any):
     if (fakePolSwitches.forcePerpToJet) {
@@ -2079,6 +2102,11 @@ struct lambdajetpolarizationionsderived {
 
       // 2) Construct the new random unit vector (there is no need to use the magnitude at all! We only need direction here):
       unitVec = XYZVector(sinTheta * std::cos(randPhi), sinTheta * std::sin(randPhi), cosTheta);
+    } else if (fakePolSwitches.forceRotatedJet) {
+      // Keeps the own proxy's pT and eta, and redraws only its azimuth, like a borrowed proxy's stay the source's.
+      proxy.phi = randomGen.Uniform(0., constants::math::TwoPI);
+      const double inverseCoshEta = 1.0 / std::cosh(proxy.eta);
+      unitVec = XYZVector(std::cos(proxy.phi) * inverseCoshEta, std::sin(proxy.phi) * inverseCoshEta, std::tanh(proxy.eta));
     } else if (borrowedPhysicalProxy) { // forcePreviousJet or doMixedEventProxies: a real proxy reconstructed in another collision
       if (source.isValid) {
         // Adopt the source proxy wholesale:
@@ -2123,7 +2151,8 @@ struct lambdajetpolarizationionsderived {
       // }
       // Artificial proxy handling -- only the direction was "invented", so pT, phi and eta are rebuilt from unitVec.
       // (Without this, later kinematic selections and QAs are inconsistent with the calculated ring observable)
-      if (!borrowedPhysicalProxy) {
+      // (The rotated jet also skips it: its pT and eta are the own proxy's, which already passed the cuts, so the gates would be no-ops)
+      if (!keepsPhysicalKinematics) {
         // For stability (Rho is the projection on the transverse plane, badly behaved for high |eta|):
         const double transverseNorm = std::max(unitVec.Rho(), 1e-12); // Stability guard
 
@@ -2527,7 +2556,7 @@ struct lambdajetpolarizationionsderived {
       LOG(info) << "LUT build: " << std::chrono::duration<double>(std::chrono::steady_clock::now() - tLutStart).count() << " s for " << collisions.size() << " collisions";
     }
 
-    for (int idxResampling = 0; idxResampling < fakePolSwitches.nProxyResamples; idxResampling++) { // resampling loop for forceRandJet, forceDatalikeJet and doMixedEventProxies
+    for (int idxResampling = 0; idxResampling < fakePolSwitches.nProxyResamples; idxResampling++) { // resampling loop for forceRandJet, forceRotatedJet, forceDatalikeJet and doMixedEventProxies
       for (auto const& collision : collisions) {
         if (fakePolSwitches.doMixedEventProxies) { // Making sure cache is properly reset for each new collision
           proxyCache = {};
@@ -2615,8 +2644,6 @@ struct lambdajetpolarizationionsderived {
           histos.fill(outcomeFolderPath + HIST("/h2dMixedEventOutcomeVsTargetCentrality"), 1, centrality);
           histos.fill(outcomeFolderPath + HIST("/h2dMixedEventOutcomeVsTargetProxyPt"), 1, proxy.pt);
 
-          histos.fill(HIST("EventMixingQA/AngularCorrelations/") + HIST(ProxyNames[idxProxy]) + HIST("/h2dMixedProxyEtaVsProxyEta"), mixedProxyInfo.proxy.eta, proxy.eta);
-          histos.fill(HIST("EventMixingQA/AngularCorrelations/") + HIST(ProxyNames[idxProxy]) + HIST("/h2dMixedProxyPhiVsProxyPhi"), mixedProxyInfo.proxy.phi, proxy.phi);
           histos.fill(deltasFolderPath + HIST("/hMixedEventDeltaPt"), mixedProxyInfo.proxy.pt - proxy.pt);
           histos.fill(deltasFolderPath + HIST("/hMixedEventDeltaZvtx"), mixedProxyInfo.zvtx - collisionPVz);
           histos.fill(deltasFolderPath + HIST("/hMixedEventDeltaCent"), mixedProxyInfo.centrality - centrality);
@@ -2675,6 +2702,15 @@ struct lambdajetpolarizationionsderived {
           histos.fill(folderPath + HIST("/h2dEtaVsPt"), proxy.eta, proxy.pt);
           histos.fill(folderPath + HIST("/h2dEtaVsPVz"), proxy.eta, collisionPVz);
         };
+
+        // ProxyDistortionQA/AngularCorrelations/<Proxy>/: the proxy actually used against the collision's own one (after applyProxyDistortion):
+        auto fillProxyDistortionQA = [&](auto proxyTypeTag, const ProxyKinematics& proxy, const ProxyKinematics& ownProxy) {
+          // Gets the enum value at compile time via decltype's ::value, so HIST() can use it (a for loop over the enum would only give it at runtime):
+          constexpr int idxProxy = decltype(proxyTypeTag)::value;
+          constexpr auto folderPath = HIST("ProxyDistortionQA/AngularCorrelations/") + HIST(ProxyNames[idxProxy]);
+          histos.fill(folderPath + HIST("/h2dDistortedProxyEtaVsOwnProxyEta"), proxy.eta, ownProxy.eta);
+          histos.fill(folderPath + HIST("/h2dDistortedProxyPhiVsOwnProxyPhi"), proxy.phi, ownProxy.phi);
+        };
         // end of per-proxy fill helpers of this collision
         ////////////////////
 
@@ -2727,6 +2763,8 @@ struct lambdajetpolarizationionsderived {
           // A borrowed-proxy miss and a failed pT gate will skip the fill.
           if (leadP.isValid) {
             fillProxyKinematicsQA(ProxyTypeTag<kLeadP>, leadP);
+            if (doDistortionQA)
+              fillProxyDistortionQA(ProxyTypeTag<kLeadP>, leadP, ownLeadP);
             leadPZ = leadPUnitVec.Z(); // After applyProxyDistortion, as for leadJetZ: the RingKernel needs the post-distortion direction the ring was computed with
           }
         }
@@ -2773,6 +2811,8 @@ struct lambdajetpolarizationionsderived {
           // Fill distorted-proxy QA histograms:
           if (leadJet.isValid) {
             fillProxyKinematicsQA(ProxyTypeTag<kLeadJet>, leadJet);
+            if (doDistortionQA)
+              fillProxyDistortionQA(ProxyTypeTag<kLeadJet>, leadJet, ownLeadJet);
             histos.fill(HIST("IntegratedCuts/LeadJet/h2dPairedNV0sVsCentrality"), nLambdaLikeV0s, centrality); // Once per collision, like the KinematicsQA/ counters
 
             // PrimeJet coordinate system variables:
@@ -2804,6 +2844,8 @@ struct lambdajetpolarizationionsderived {
           // Fill distorted-proxy QA histograms:
           if (subJet.isValid) {
             fillProxyKinematicsQA(ProxyTypeTag<kSubJet>, subJet);
+            if (doDistortionQA)
+              fillProxyDistortionQA(ProxyTypeTag<kSubJet>, subJet, ownSubJet);
           }
         }
 
@@ -3514,17 +3556,19 @@ struct lambdajetpolarizationionsderived {
             histos.fill(HIST("FakePolDrivers/PhiAEE/FiveBinMass/") + HIST(ProxyNames[idxProxy]) + HIST("/p2dRingObservableVsPhiAEEVs5BinMass"), deltaPhiLambdaProtonStar, v0LambdaLikeMass, ringCache.ringObservable);
           };
 
-          // EventMixingQA/RingOverlap/ of one proxy: the event's own nhat direction ("target" event) against the mixed event's direction ("source" event) for this V0.
-          // (Filled in every resampling pass, with the same weight as the mixed ring itself)
-          auto fillRingOverlapQA = [&](auto proxyTypeTag, const XYZVector& ownUnitVec, const XYZVector& mixUnitVec, float proxyPt) {
+          // ProxyDistortionQA/RingOverlap/ of one proxy: the event's own nhat direction against the distorted one (the proxy actually used) for this V0.
+          // (Filled in every resampling pass, with the same weight as the distorted ring itself)
+          auto fillRingOverlapQA = [&](auto proxyTypeTag, const XYZVector& ownUnitVec, const XYZVector& distortedUnitVec, float proxyPt) {
             // Gets the enum value at compile time via decltype's ::value, so HIST() can use it (a for loop over the enum would only give it at runtime):
             constexpr int idxProxy = decltype(proxyTypeTag)::value;
-            constexpr auto folderPath = HIST("EventMixingQA/RingOverlap/") + HIST(ProxyNames[idxProxy]);
-            const RingOverlap ringOverlap = computeRingOverlap(ownUnitVec, mixUnitVec, lambdaLikeUnit3Vec);
+            constexpr auto folderPath = HIST("ProxyDistortionQA/RingOverlap/") + HIST(ProxyNames[idxProxy]);
+            const RingOverlap ringOverlap = computeRingOverlap(ownUnitVec, distortedUnitVec, lambdaLikeUnit3Vec);
             if (ringOverlap.isDegenerate) {
-              histos.fill(HIST("EventMixingQA/RingOverlap/hDegenerateOverlapsCounter"), idxProxy + 0.5);
+              histos.fill(HIST("ProxyDistortionQA/RingOverlap/hDegenerateOverlapsCounter"), idxProxy + 0.5);
               return;
             }
+            histos.fill(folderPath + HIST("/hCosZeta"), ringOverlap.cosZeta);
+            histos.fill(folderPath + HIST("/hZeta"), wrapToPiFast(std::atan2(ringOverlap.sinZeta, ringOverlap.cosZeta))); // atan2 can return +PI, which the [-PI, PI) axis would put in the overflow
             histos.fill(folderPath + HIST("/pCosZetaIntegrated"), 0., ringOverlap.cosZeta);
             histos.fill(folderPath + HIST("/pCosZetaVsProxyPt"), proxyPt, ringOverlap.cosZeta);
             histos.fill(folderPath + HIST("/pCosZetaVsCentrality"), centrality, ringOverlap.cosZeta);
@@ -3699,10 +3743,10 @@ struct lambdajetpolarizationionsderived {
               histos.fill(HIST("IntegratedCuts/SubJet/pRingVsResamplingPass"), idxResampling, ringCacheSubJet.ringObservable);
           }
 
-          // Mixed-event contamination check -- How much true signal leaks into this fake-signal estimator?
-          if (doMixingQA) {
+          // Distorted-reference contamination check -- How much true signal leaks into this fake-signal estimator?
+          if (doDistortionQA) {
             if (leadP.isValid)
-              fillRingOverlapQA(ProxyTypeTag<kLeadP>, ownLeadPUnitVec, leadPUnitVec, leadP.pt); // proxy.pt is the borrowed pT, which sits in the target's own mixing bin (as in KappaEff/Differential)
+              fillRingOverlapQA(ProxyTypeTag<kLeadP>, ownLeadPUnitVec, leadPUnitVec, leadP.pt); // proxy.pt is the used proxy's pT (for mixed events the borrowed one, which sits in the target's own mixing bin, as in KappaEff/Differential)
             if (leadJet.isValid)
               fillRingOverlapQA(ProxyTypeTag<kLeadJet>, ownLeadJetUnitVec, leadJetUnitVec, leadJet.pt);
             if (subJet.isValid)
