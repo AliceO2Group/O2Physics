@@ -30,6 +30,7 @@
 #include <TString.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -122,7 +123,7 @@ struct alice3Efficiency {
     }
 
     for (auto& mc : mcParticles) {
-      if (effVsPt.find(mc.pdgCode()) == effVsPt.end()) {
+      if (!effVsPt.contains(mc.pdgCode())) {
         continue;
       }
       if (!isParticleSelected(mc)) {
