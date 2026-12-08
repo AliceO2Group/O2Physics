@@ -73,6 +73,10 @@ inline o2::framework::expressions::Node coshEta(o2::framework::expressions::Node
   return (nexp(std::move(e1)) + nexp(std::move(e2) * (-1.0f))) * 0.5f;
 }
 
+// Track origin stored in FDHfTrk (originMcTrack) for kaons from beauty-hadron decays, outside the ParticleOriginMCTruth range.
+// With the charm/beauty split of kaons enabled, kSecondaryFromHF then means kaons from charm-hadron decays.
+constexpr int OriginMcTrackKaonFromBeauty = o2::aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes;
+
 struct HfTaskCharmHadronsTrackFemtoDream {
 
   enum TrackCharge {
@@ -135,15 +139,6 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     Configurable<bool> extendedPlots{"extendedPlots", false, "Enable additional three dimensional histogramms. High memory consumption. Use for debugging"};
     Configurable<bool> use4D{"use4D", false, "Enable four dimensional histogramms (to be used only for analysis with high statistics): k* vs multiplicity vs multiplicity percentil vs mT"};
     Configurable<bool> useCPR{"useCPR", false, "Close Pair Rejection"};
-    // DCA_xy of the tracks in same-event pairs vs the charm-hadron variables, to subtract the charm-hadron sidebands
-    // and to apply the same charm-hadron selection to the data and to the MC templates offline
-    Configurable<bool> enableDcaVsCharm{"enableDcaVsCharm", false, "Fill the DCA_xy of the tracks in same-event pairs vs charm-hadron inv. mass, pT, BDT scores and k* (THnSparse)"};
-    ConfigurableAxis binDcaVsCharmPtTrack{"binDcaVsCharmPtTrack", {VARIABLE_WIDTH, 0., 0.201, 0.402, 0.603, 0.804, 1.005, 1.206, 1.407, 1.608, 2.01, 2.412, 3.417, 10.05}, "Track pT binning of the DCA vs charm histogram (GeV/c); keep the edges on those of binpTTrack to compare with Track_allSelected"};
-    ConfigurableAxis binDcaVsCharmInvMass{"binDcaVsCharmInvMass", {80, 2.10, 2.50}, "Charm-hadron inv. mass binning of the DCA vs charm histogram (GeV/c2)"};
-    ConfigurableAxis binDcaVsCharmPt{"binDcaVsCharmPt", {VARIABLE_WIDTH, 0., 1., 2., 3., 4., 5., 6., 8., 12., 24.}, "Charm-hadron pT binning of the DCA vs charm histogram (GeV/c)"};
-    ConfigurableAxis binDcaVsCharmBdtBkg{"binDcaVsCharmBdtBkg", {VARIABLE_WIDTH, 0., 0.005, 0.011, 0.012, 0.013, 0.02, 0.022, 0.025, 0.027, 0.03, 0.033, 0.045, 0.05, 0.055, 0.061, 0.067, 0.075, 0.083, 0.09, 0.1, 0.2, 1.}, "Background BDT score binning of the DCA vs charm histogram (bin edges at the selection thresholds)"};
-    ConfigurableAxis binDcaVsCharmBdtPrompt{"binDcaVsCharmBdtPrompt", {VARIABLE_WIDTH, 0., 0.01, 0.02, 0.03, 0.04, 0.06, 0.11, 0.24, 0.31, 0.43, 0.47, 0.49, 0.51, 1.}, "Prompt BDT score binning of the DCA vs charm histogram (bin edges at the selection thresholds)"};
-    ConfigurableAxis binDcaVsCharmKstar{"binDcaVsCharmKstar", {VARIABLE_WIDTH, 0., 0.5, 1., 4.}, "k* binning of the DCA vs charm histogram (GeV/c)"};
   } pairQASetting;
   Configurable<float> highkstarCut{"highkstarCut", 100000., "Set a cut for high k*, above which the pairs are rejected"};
   Configurable<bool> isMc{"isMc", false, "Set true in the case of a MonteCarlo Run"};
@@ -411,27 +406,6 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       fillKaonHfTemplates = true;
     }
-    if (pairQASetting.enableDcaVsCharm) {
-      // DCA_xy of the tracks in same-event pairs (after the k*, charm-hadron mass and pT selections, as Track_allSelected)
-      // vs the charm-hadron inv. mass, pT and BDT scores and the pair k*. The BDT bin edges sit at the selection thresholds,
-      // so the selection of the correlation function and the mass sidebands can be applied offline to data and MC alike.
-      const AxisSpec axisPt{pairQASetting.binDcaVsCharmPtTrack, "#it{p}_{T} (GeV/#it{c})"};
-      const AxisSpec axisDcaXy{binTempFitVarTrack, "DCA_{xy} (cm)"};
-      const AxisSpec axisInvMass{pairQASetting.binDcaVsCharmInvMass, "inv. mass (GeV/#it{c}^{2})"};
-      const AxisSpec axisPtCharm{pairQASetting.binDcaVsCharmPt, "#it{p}_{T} charm hadron (GeV/#it{c})"};
-      const AxisSpec axisBdtBkg{pairQASetting.binDcaVsCharmBdtBkg, "BDT bkg score"};
-      const AxisSpec axisBdtPrompt{pairQASetting.binDcaVsCharmBdtPrompt, "BDT prompt score"};
-      const AxisSpec axisKstar{pairQASetting.binDcaVsCharmKstar, "#it{k}* (GeV/#it{c})"};
-      registry.add("Track_allSelected/hDCAxyVsCharm", "Tracks in same-event pairs; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm); inv. mass (GeV/#it{c}^{2}); #it{p}_{T} charm hadron (GeV/#it{c}); BDT bkg; BDT prompt; #it{k}* (GeV/#it{c})", kTHnSparseF, {axisPt, axisDcaXy, axisInvMass, axisPtCharm, axisBdtBkg, axisBdtPrompt, axisKstar});
-      if (isMc) {
-        // origin of the charm hadron: RecoDecay::OriginType (0: not matched, 1: prompt, 2: non-prompt)
-        const AxisSpec axisCharmOrigin{3, -0.5, 2.5, "charm-hadron origin"};
-        // origin of the track: ParticleOriginMCTruth, -1 without MC particle, kNOriginMCTruthTypes for kaons from beauty-hadron decays
-        constexpr int NOriginsMcTruth = aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes;
-        const AxisSpec axisTrackOrigin{NOriginsMcTruth + 2, -1.5, NOriginsMcTruth + 0.5, "track origin"};
-        registry.add("Track_allSelected_MC/hDCAxyVsCharm", "Tracks in same-event pairs; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm); inv. mass (GeV/#it{c}^{2}); #it{p}_{T} charm hadron (GeV/#it{c}); BDT bkg; BDT prompt; #it{k}* (GeV/#it{c}); charm-hadron origin; track origin", kTHnSparseF, {axisPt, axisDcaXy, axisInvMass, axisPtCharm, axisBdtBkg, axisBdtPrompt, axisKstar, axisCharmOrigin, axisTrackOrigin});
-      }
-    }
 
     sameEventCont.init(&registry,
                        binkstar, binpTTrack, binkT, binmT, mixingBinMult, mixingBinMultPercentile,
@@ -672,28 +646,6 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     }
   }
 
-  /// Fill the DCA_xy of a track in a same-event pair vs the charm-hadron inv. mass, pT, BDT scores and the pair k*;
-  /// in MC also vs the origin of the charm hadron and of the track (kaons from beauty-hadron decays are moved from
-  /// kSecondaryFromHF to kNOriginMCTruthTypes, tracks without MC particle get -1)
-  template <bool IsMc, typename TrackType, typename CandType>
-  void fillDcaVsCharm(TrackType const& track, CandType const& candidate, const float invMass, const float kstar)
-  {
-    if (!pairQASetting.enableDcaVsCharm.value) {
-      return;
-    }
-    registry.fill(HIST("Track_allSelected/hDCAxyVsCharm"), track.pt(), track.tempFitVar(), invMass, candidate.pt(), candidate.bdtBkg(), candidate.bdtPrompt(), kstar);
-    if constexpr (IsMc) {
-      int trackOrigin = -1;
-      if (track.has_fdMCParticle()) {
-        trackOrigin = track.fdMCParticle().partOriginMCTruth();
-        if (fillKaonHfTemplates && trackOrigin == aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF && isHfKaonFromBeauty(track)) {
-          trackOrigin = aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes;
-        }
-      }
-      registry.fill(HIST("Track_allSelected_MC/hDCAxyVsCharm"), track.pt(), track.tempFitVar(), invMass, candidate.pt(), candidate.bdtBkg(), candidate.bdtPrompt(), kstar, candidate.originMcRec(), trackOrigin);
-    }
-  }
-
   /// This function processes the same event and takes care of all the histogramming
   template <bool IsMc, DecayChannel Channel, typename CandType, typename PartitionType, typename TableTracks, typename Collision>
   void doSameEvent(CandType& sliceCharmHad, PartitionType& sliceTrk1, TableTracks const& parts, Collision const& col)
@@ -812,7 +764,6 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       if constexpr (IsMc) {
         fillKaonHfOriginTemplates<true>(p1, col.multNtr());
       }
-      fillDcaVsCharm<IsMc>(p1, p2, invMass, kstar);
 
       int charmHadMc = 0;
       int originType = 0;
@@ -1150,6 +1101,10 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       if constexpr (IsMc) {
         if (part.has_fdMCParticle()) {
           originMcTrack = static_cast<int>(part.fdMCParticle().partOriginMCTruth());
+          // kaons from beauty-hadron decays get their own value, so that the derived table keeps the charm/beauty split
+          if (fillKaonHfTemplates && originMcTrack == aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF && isHfKaonFromBeauty(part)) {
+            originMcTrack = OriginMcTrackKaonFromBeauty;
+          }
         }
       }
       tables.rowFemtoResultTrk(
