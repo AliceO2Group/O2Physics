@@ -3516,7 +3516,6 @@ struct JetHadronsPid {
       if(nProtonsInJet > 0){
         registryMCJets.fill(HIST("mc/jets/matched/reconstructed/composition/kaon_proton_ratio"), jetPt, static_cast<double>(nKaonsInJet)/static_cast<double>(nProtonsInJet));
       }
-      
       registryMCJets.fill(HIST("mc/jets/matched/reconstructed/pions/pos/n_pions_per_jet"), nPionsInJetPos);
       registryMCJets.fill(HIST("mc/jets/matched/reconstructed/kaons/pos/n_kaons_per_jet"), nKaonsInJetPos);
       registryMCJets.fill(HIST("mc/jets/matched/reconstructed/protons/pos/n_protons_per_jet"), nProtonsInJetPos);
