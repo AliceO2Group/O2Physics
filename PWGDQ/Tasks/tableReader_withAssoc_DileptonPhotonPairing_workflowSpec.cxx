@@ -32,21 +32,37 @@
 ///
 /// Author: (proposal based on the 2024 prototype by I. Kantak)
 
+#include "PWGDQ/Core/CutsLibrary.h"
+#include "PWGDQ/Core/HistogramManager.h"
+#include "PWGDQ/Core/HistogramsLibrary.h"
 #include "PWGDQ/Core/MCSignal.h"
 #include "PWGDQ/Core/MCSignalLibrary.h"
+#include "PWGDQ/Core/VarManager.h"
+#include "PWGDQ/DataModel/ReducedInfoTables.h"
 #include "PWGDQ/Tasks/tableReader_withAssoc.h"
-
 #include "PWGEM/PhotonMeson/Core/EmMlResponsePCM.h"
+
+#include "Common/Core/TableHelper.h"
 #include "Tools/ML/MlResponse.h"
 
 #include <CCDB/CcdbApi.h>
-#include <Framework/Array2D.h>
-
+#include <Framework/ASoA.h>
+#include <Framework/ASoAHelpers.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
+#include <Framework/Array2D.h>
+#include <Framework/BinningPolicy.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
+#include <Framework/Expressions.h>
+#include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
 
-#include <TH1D.h>
-#include <TH2F.h>
+#include <TH1.h>
+#include <TH2.h>
+#include <THashList.h>
+#include <TObjArray.h>
+#include <TString.h>
 
 #include <algorithm>
 #include <cmath>
@@ -99,44 +115,44 @@ struct LegAdapter {
 
 template <typename TPhoton>
 struct PhotonCandidateAdapter {
-  TPhoton const& g;
+  TPhoton const* g; // pointer, not reference (cppcoreguidelines-avoid-const-or-ref-data-members)
   // photon
-  [[nodiscard]] float getConversionPointX() const { return g.vx(); }
-  [[nodiscard]] float getConversionPointY() const { return g.vy(); }
-  [[nodiscard]] float getConversionPointZ() const { return g.vz(); }
-  [[nodiscard]] float getDcaXYToPV() const { return g.dcaXYtopv(); }
-  [[nodiscard]] float getDcaZToPV() const { return g.dcaZtopv(); }
-  [[nodiscard]] float getPCA() const { return g.pca(); }
-  [[nodiscard]] float getAlpha() const { return g.alpha(); }
-  [[nodiscard]] float getQt() const { return g.qtarm(); }
-  [[nodiscard]] float getChi2NDF() const { return g.chiSquareNDF(); }
-  [[nodiscard]] float getCosPARZ() const { return g.cospaRZ(); }
-  [[nodiscard]] float getCosPAXY() const { return g.cospaXY(); }
-  [[nodiscard]] float getCosPA() const { return g.cospa(); }
-  [[nodiscard]] float getPsiPair() const { return g.psipair(); }
-  [[nodiscard]] float getPhiV() const { return g.phiv(); }
+  [[nodiscard]] float getConversionPointX() const { return g->vx(); }
+  [[nodiscard]] float getConversionPointY() const { return g->vy(); }
+  [[nodiscard]] float getConversionPointZ() const { return g->vz(); }
+  [[nodiscard]] float getDcaXYToPV() const { return g->dcaXYtopv(); }
+  [[nodiscard]] float getDcaZToPV() const { return g->dcaZtopv(); }
+  [[nodiscard]] float getPCA() const { return g->pca(); }
+  [[nodiscard]] float getAlpha() const { return g->alpha(); }
+  [[nodiscard]] float getQt() const { return g->qtarm(); }
+  [[nodiscard]] float getChi2NDF() const { return g->chiSquareNDF(); }
+  [[nodiscard]] float getCosPARZ() const { return g->cospaRZ(); }
+  [[nodiscard]] float getCosPAXY() const { return g->cospaXY(); }
+  [[nodiscard]] float getCosPA() const { return g->cospa(); }
+  [[nodiscard]] float getPsiPair() const { return g->psipair(); }
+  [[nodiscard]] float getPhiV() const { return g->phiv(); }
   // e+ leg
-  [[nodiscard]] float getPosDcaXY() const { return g.posDcaXY(); }
-  [[nodiscard]] float getPosDcaZ() const { return g.posDcaZ(); }
-  [[nodiscard]] float getPosEta() const { return std::asinh(g.posPz() / std::hypot(g.posPx(), g.posPy())); }
-  [[nodiscard]] float getPosTPCNClsShared() const { return g.posTPCNClsShared(); }
-  [[nodiscard]] float getPosTPCNClsFindable() const { return g.posTPCNClsFindable(); }
-  [[nodiscard]] float getPosTPCNClsFindableMinusShared() const { return g.posTPCNClsFindableMinusFound(); } // EM name, holds findable - found
-  [[nodiscard]] float getPosTPCNClsFindableMinusCrossedRows() const { return g.posTPCNClsFindableMinusCrossedRows(); }
-  [[nodiscard]] float getPosTPCChi2NCl() const { return g.posTPCChi2NCl(); }
-  [[nodiscard]] float getPosTPCSignal() const { return g.posTPCSignal(); }
-  [[nodiscard]] float getPosITSClusterSizes() const { return static_cast<float>(g.posITSClusterSizes()); }
+  [[nodiscard]] float getPosDcaXY() const { return g->posDcaXY(); }
+  [[nodiscard]] float getPosDcaZ() const { return g->posDcaZ(); }
+  [[nodiscard]] float getPosEta() const { return std::asinh(g->posPz() / std::hypot(g->posPx(), g->posPy())); }
+  [[nodiscard]] float getPosTPCNClsShared() const { return g->posTPCNClsShared(); }
+  [[nodiscard]] float getPosTPCNClsFindable() const { return g->posTPCNClsFindable(); }
+  [[nodiscard]] float getPosTPCNClsFindableMinusShared() const { return g->posTPCNClsFindableMinusFound(); } // EM name, holds findable - found
+  [[nodiscard]] float getPosTPCNClsFindableMinusCrossedRows() const { return g->posTPCNClsFindableMinusCrossedRows(); }
+  [[nodiscard]] float getPosTPCChi2NCl() const { return g->posTPCChi2NCl(); }
+  [[nodiscard]] float getPosTPCSignal() const { return g->posTPCSignal(); }
+  [[nodiscard]] float getPosITSClusterSizes() const { return static_cast<float>(g->posITSClusterSizes()); }
   // e- leg
-  [[nodiscard]] float getEleDcaXY() const { return g.negDcaXY(); }
-  [[nodiscard]] float getEleDcaZ() const { return g.negDcaZ(); }
-  [[nodiscard]] float getEleEta() const { return std::asinh(g.negPz() / std::hypot(g.negPx(), g.negPy())); }
-  [[nodiscard]] float getEleTPCNClsShared() const { return g.negTPCNClsShared(); }
-  [[nodiscard]] float getEleTPCNClsFindable() const { return g.negTPCNClsFindable(); }
-  [[nodiscard]] float getEleTPCNClsFindableMinusShared() const { return g.negTPCNClsFindableMinusFound(); } // EM name, holds findable - found
-  [[nodiscard]] float getEleTPCNClsFindableMinusCrossedRows() const { return g.negTPCNClsFindableMinusCrossedRows(); }
-  [[nodiscard]] float getEleTPCChi2NCl() const { return g.negTPCChi2NCl(); }
-  [[nodiscard]] float getEleTPCSignal() const { return g.negTPCSignal(); }
-  [[nodiscard]] float getEleITSClusterSizes() const { return static_cast<float>(g.negITSClusterSizes()); }
+  [[nodiscard]] float getEleDcaXY() const { return g->negDcaXY(); }
+  [[nodiscard]] float getEleDcaZ() const { return g->negDcaZ(); }
+  [[nodiscard]] float getEleEta() const { return std::asinh(g->negPz() / std::hypot(g->negPx(), g->negPy())); }
+  [[nodiscard]] float getEleTPCNClsShared() const { return g->negTPCNClsShared(); }
+  [[nodiscard]] float getEleTPCNClsFindable() const { return g->negTPCNClsFindable(); }
+  [[nodiscard]] float getEleTPCNClsFindableMinusShared() const { return g->negTPCNClsFindableMinusFound(); } // EM name, holds findable - found
+  [[nodiscard]] float getEleTPCNClsFindableMinusCrossedRows() const { return g->negTPCNClsFindableMinusCrossedRows(); }
+  [[nodiscard]] float getEleTPCChi2NCl() const { return g->negTPCChi2NCl(); }
+  [[nodiscard]] float getEleTPCSignal() const { return g->negTPCSignal(); }
+  [[nodiscard]] float getEleITSClusterSizes() const { return static_cast<float>(g->negITSClusterSizes()); }
 };
 } // namespace dqphotonml
 
@@ -342,10 +358,12 @@ struct AnalysisDileptonPhoton {
         LOG(fatal) << "photonMl.scoreForQA must be between 0 and nClasses-1";
       }
       std::vector<std::string> labelsBins;
+      labelsBins.reserve(nBins);
       for (int i = 0; i < nBins; i++) {
         labelsBins.emplace_back(Form("pt bin %d", i));
       }
       std::vector<std::string> labelsClasses;
+      labelsClasses.reserve(nCl);
       for (int i = 0; i < nCl; i++) {
         labelsClasses.emplace_back(Form("score class %d", i));
       }
@@ -608,7 +626,7 @@ struct AnalysisDileptonPhoton {
   template <typename TPhoton>
   bool isPhotonSelectedMl(TPhoton const& g, bool fillQA)
   {
-    const dqphotonml::PhotonCandidateAdapter<TPhoton> candidate{g};
+    const dqphotonml::PhotonCandidateAdapter<TPhoton> candidate{&g};
     const dqphotonml::LegAdapter posLeg{g.posTPCNSigmaEl(), g.posTPCNSigmaPi()};
     const dqphotonml::LegAdapter negLeg{g.negTPCNSigmaEl(), g.negTPCNSigmaPi()};
     auto features = fPhotonMlResponse.getInputFeatures(candidate, posLeg, negLeg);

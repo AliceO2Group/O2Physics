@@ -32,10 +32,15 @@
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h" // V0PhotonsKF, V0Legs, V0PhotonsPhiVPsi
 
 #include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
 
 #include <cstdint>
 #include <unordered_map>
