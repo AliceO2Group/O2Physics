@@ -1730,6 +1730,35 @@ DECLARE_SOA_TABLE(ReducedPhotonLegs, "AOD", "REDPHOTONLEG", //! leg information 
                   reducedphoton::PosMeanITSClusterSize<reducedphoton::PosITSClusterSizes>,
                   reducedphoton::NegMeanITSClusterSize<reducedphoton::NegITSClusterSizes>);
 using ReducedPhotonLeg = ReducedPhotonLegs::iterator;
+
+// MC: original McParticles index of each ReducedMCTracks row (joinable with ReducedMCTracks), written by table-maker-mc.
+// It is used inside the skimming workflow to translate AO2D MC labels into ReducedMCTracks indices
+// (the MC equivalent of ReducedEventsInfo); it does not need to be written to the output.
+namespace reducedmctrackinfo
+{
+DECLARE_SOA_COLUMN(McParticleId, mcParticleId, int); //! index in the AO2D McParticles table
+} // namespace reducedmctrackinfo
+DECLARE_SOA_TABLE(ReducedMCTracksInfo, "AOD", "REDMCTRACKINFO", //! joinable with ReducedMCTracks
+                  reducedmctrackinfo::McParticleId);
+using ReducedMCTrackInfo = ReducedMCTracksInfo::iterator;
+
+// MC labels of the PCM photons (one row per photon, joinable with ReducedPhotons), written by dq-photon-skimmer (processMC)
+namespace reducedphotonmclabel
+{
+DECLARE_SOA_INDEX_COLUMN(ReducedMCTrack, reducedMCTrack); //! converted photon in ReducedMCTracks (-1 if not stored in the skim)
+DECLARE_SOA_COLUMN(McMask, mcMask, uint16_t);             //! bits: see McMaskBits
+enum McMaskBits : uint16_t {
+  kLegsLabelled = 0,    // both legs have an MC label
+  kLegsAreElectrons,    // e+ leg is a positron and e- leg is an electron
+  kCommonMother,        // both legs have the same (first) mother
+  kMotherIsPhoton,      // the common mother is a photon (PDG 22): true conversion
+  kPhotonPrimary,       // the converted photon is a physical primary
+  kPhotonInSkim         // the converted photon is stored in ReducedMCTracks (needed for MC-signal matching)
+};
+} // namespace reducedphotonmclabel
+DECLARE_SOA_TABLE(ReducedPhotonsMCLabels, "AOD", "REDPHOTONMCLBL", //! joinable with ReducedPhotons
+                  reducedphotonmclabel::ReducedMCTrackId, reducedphotonmclabel::McMask);
+using ReducedPhotonMCLabel = ReducedPhotonsMCLabels::iterator;
 } // namespace o2::aod
 
 #endif // PWGDQ_DATAMODEL_REDUCEDINFOTABLES_H_

@@ -32,6 +32,8 @@
 ///
 /// Author: (proposal based on the 2024 prototype by I. Kantak)
 
+#include "PWGDQ/Core/MCSignal.h"
+#include "PWGDQ/Core/MCSignalLibrary.h"
 #include "PWGDQ/Tasks/tableReader_withAssoc.h"
 
 #include "PWGEM/PhotonMeson/Core/EmMlResponsePCM.h"
@@ -48,9 +50,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // ---------------------------------------------------------------------------------------------
@@ -138,6 +142,9 @@ struct PhotonCandidateAdapter {
 
 using MyPhotons = o2::soa::Join<o2::aod::ReducedPhotons, o2::aod::ReducedPhotonLegs>;
 using MyBarrelTracksWithInfo = o2::soa::Join<o2::aod::ReducedTracks, o2::aod::ReducedTracksBarrel, o2::aod::ReducedTracksBarrelPID, o2::aod::ReducedTracksBarrelInfo>;
+// MC skims (table-maker-mc + dq-photon-skimmer processMC)
+using MyPhotonsMC = o2::soa::Join<o2::aod::ReducedPhotons, o2::aod::ReducedPhotonLegs, o2::aod::ReducedPhotonsMCLabels>;
+using MyBarrelTracksWithInfoMC = o2::soa::Join<o2::aod::ReducedTracks, o2::aod::ReducedTracksBarrel, o2::aod::ReducedTracksBarrelPID, o2::aod::ReducedTracksBarrelInfo, o2::aod::ReducedTracksBarrelLabels>;
 
 // ---------------------------------------------------------------------------------------------
 struct AnalysisDileptonPhoton {
@@ -203,6 +210,13 @@ struct AnalysisDileptonPhoton {
   o2::framework::Configurable<bool> fConfigFillTable{"cfgFillCandidateTable", false, "write the DileptonPhotonCands table"};
   o2::framework::Configurable<float> fConfigTableMaxDeltaMass{"cfgTableMaxDeltaMass", 1.0, "write only candidates with m(llg)-m(ll) below this (GeV/c2)"};
 
+  // MC (processSkimmedMC, processMCGen)
+  o2::framework::Configurable<std::string> fConfigMCRecSignals{"cfgMCRecSignals", "", "MC signals for reconstructed candidates, comma separated: 1-prong -> photons, 2-prong -> dileptons, 3-prong -> dilepton-photon triplets (e.g. PhotonFromChic012,eeFromJpsiFromChic012,eePhotonFromChic12)"};
+  o2::framework::Configurable<std::string> fConfigMCGenSignals{"cfgMCGenSignals", "", "MC signals at generator level, comma separated: 1-prong -> particles, 3-prong -> e+e-gamma triplets (e.g. Chic012,PhotonFromChic012,eePhotonFromChic12)"};
+  o2::framework::Configurable<float> fConfigMCGenLegPtMin{"cfgMCGenLegPtMin", 1.0, "generator level acceptance: min pT of the electrons"};
+  o2::framework::Configurable<float> fConfigMCGenPhotonPtMin{"cfgMCGenPhotonPtMin", 0.0, "generator level acceptance: min pT of the photon"};
+  o2::framework::Configurable<float> fConfigMCGenEtaAbs{"cfgMCGenEtaAbs", 0.9, "generator level acceptance: max |eta| of electrons and photon"};
+
   // NOTE: as in the other DQ reader tasks, filter expressions only see the default value of the configurables;
   //       the dilepton cuts are therefore applied again in the loop with the configured values
   o2::framework::expressions::Filter eventFilter = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint8_t>(0);
@@ -220,6 +234,13 @@ struct AnalysisDileptonPhoton {
   std::vector<int> fLegCutBits;
   std::vector<TString> fLegCutNames;
   uint32_t fLegCutMask = 0;
+  // MC signals, split by number of prongs
+  std::vector<MCSignal*> fRecSignalsPhoton, fRecSignalsDilepton, fRecSignalsTriplet;
+  std::vector<MCSignal*> fGenSignals1, fGenSignals3;
+  // MC histogram classes: [leg cut][signal]
+  std::vector<std::vector<TString>> fHistDileptonMC, fHistSEMC, fHistSEAccMC;
+  std::vector<TString> fHistPhotonMC, fHistGen1, fHistGen3, fHistGen3Acc;
+
   // pre-computed histogram class names, one per leg cut
   std::vector<TString> fHistDilepton, fHistSE, fHistSEAcc, fHistME, fHistMEAcc;
 
@@ -233,13 +254,18 @@ struct AnalysisDileptonPhoton {
 
   void init(o2::framework::InitContext& context)
   {
+    const bool isMC = context.mOptions.get<bool>("processSkimmedMC");
+    const bool isGen = context.mOptions.get<bool>("processMCGen");
     if (context.mOptions.get<bool>("processDummy")) {
-      if (context.mOptions.get<bool>("processSkimmed") || context.mOptions.get<bool>("processMixedEvent")) {
+      if (context.mOptions.get<bool>("processSkimmed") || context.mOptions.get<bool>("processMixedEvent") || isMC || isGen) {
         LOG(fatal) << "processDummy is enabled together with another process function";
       }
       return;
     }
-    const bool isSE = context.mOptions.get<bool>("processSkimmed");
+    if (isMC && context.mOptions.get<bool>("processSkimmed")) {
+      LOG(fatal) << "processSkimmed and processSkimmedMC both enabled: use processSkimmedMC alone on MC skims";
+    }
+    const bool isSE = context.mOptions.get<bool>("processSkimmed") || isMC;
     const bool isME = context.mOptions.get<bool>("processMixedEvent");
 
     fValuesDilepton = new float[VarManager::kNVars];
@@ -361,6 +387,71 @@ struct AnalysisDileptonPhoton {
       }
     }
 
+    // ---- MC signals and histogram classes
+    if (isMC) {
+      std::unique_ptr<TObjArray> arr(TString(fConfigMCRecSignals.value).Tokenize(","));
+      for (int i = 0; i < arr->GetEntries(); i++) {
+        MCSignal* sig = o2::aod::dqmcsignals::GetMCSignal(arr->At(i)->GetName());
+        if (sig == nullptr) {
+          LOG(fatal) << "Unknown MC signal " << arr->At(i)->GetName();
+        }
+        switch (sig->GetNProngs()) {
+          case 1:
+            fRecSignalsPhoton.push_back(sig);
+            fHistPhotonMC.emplace_back(Form("Photons_Selected_matchedMC_%s", sig->GetName()));
+            addHistClass(fHistPhotonMC.back().Data(), "photon");
+            break;
+          case 2:
+            fRecSignalsDilepton.push_back(sig);
+            break;
+          case 3:
+            fRecSignalsTriplet.push_back(sig);
+            break;
+          default:
+            LOG(fatal) << "MC signal " << sig->GetName() << " has " << sig->GetNProngs() << " prongs, only 1, 2 or 3 are supported";
+        }
+      }
+      for (auto const& name : fLegCutNames) {
+        fHistDileptonMC.emplace_back();
+        fHistSEMC.emplace_back();
+        fHistSEAccMC.emplace_back();
+        for (auto const* sig : fRecSignalsDilepton) {
+          fHistDileptonMC.back().emplace_back(Form("DileptonsSelected_%s_matchedMC_%s", name.Data(), sig->GetName()));
+          DefineHistograms(fHistMan, fHistDileptonMC.back().back(), "");
+        }
+        for (auto const* sig : fRecSignalsTriplet) {
+          fHistSEMC.back().emplace_back(Form("DileptonPhoton_%s_matchedMC_%s", name.Data(), sig->GetName()));
+          addHistClass(fHistSEMC.back().back().Data(), "dilepton-photon-mass");
+          fHistSEAccMC.back().emplace_back(Form("DileptonPhotonAcc_%s_matchedMC_%s", name.Data(), sig->GetName()));
+          if (fConfigAcceptanceCut) {
+            addHistClass(fHistSEAccMC.back().back().Data(), "dilepton-photon-mass");
+          }
+        }
+      }
+    }
+    if (isGen) {
+      std::unique_ptr<TObjArray> arr(TString(fConfigMCGenSignals.value).Tokenize(","));
+      for (int i = 0; i < arr->GetEntries(); i++) {
+        MCSignal* sig = o2::aod::dqmcsignals::GetMCSignal(arr->At(i)->GetName());
+        if (sig == nullptr) {
+          LOG(fatal) << "Unknown MC signal " << arr->At(i)->GetName();
+        }
+        if (sig->GetNProngs() == 1) {
+          fGenSignals1.push_back(sig);
+          fHistGen1.emplace_back(Form("MCTruthGen_%s", sig->GetName()));
+          addHistClass(fHistGen1.back().Data(), "mctruth_track");
+        } else if (sig->GetNProngs() == 3) {
+          fGenSignals3.push_back(sig);
+          fHistGen3.emplace_back(Form("MCTruthGenTriple_%s", sig->GetName()));
+          addHistClass(fHistGen3.back().Data(), "mctruth_triple");
+          fHistGen3Acc.emplace_back(Form("MCTruthGenTripleAcc_%s", sig->GetName()));
+          addHistClass(fHistGen3Acc.back().Data(), "mctruth_triple");
+        } else {
+          LOG(fatal) << "Generator-level MC signal " << sig->GetName() << " must have 1 or 3 prongs";
+        }
+      }
+    }
+
     auto* h = fEventCounter.object.get();
     h->GetXaxis()->SetBinLabel(1, "selected events");
     h->GetXaxis()->SetBinLabel(2, "with dilepton in window");
@@ -411,8 +502,9 @@ struct AnalysisDileptonPhoton {
   }
 
   // dileptons of one event x photons of the same (TMixed = false) or of another event (TMixed = true)
-  template <bool TMixed, typename TDileptons, typename TPhotons, typename TTracks>
-  void pairDileptonsPhotons(TDileptons const& dileptons, TPhotons const& photons, std::vector<bool> const& photonSelected, TTracks const& tracks)
+  template <bool TMixed, bool TMC = false, typename TDileptons, typename TPhotons, typename TTracks, typename TMCTracks = std::nullptr_t>
+  void pairDileptonsPhotons(TDileptons const& dileptons, TPhotons const& photons, std::vector<bool> const& photonSelected, TTracks const& tracks,
+                            TMCTracks const& mcTracks = nullptr)
   {
     for (auto const& dilepton : dileptons) {
       if (!isDileptonSelected(dilepton)) {
@@ -428,6 +520,28 @@ struct AnalysisDileptonPhoton {
         for (size_t i = 0; i < fLegCutBits.size(); i++) {
           if (legMap & (static_cast<uint32_t>(1) << fLegCutBits[i])) {
             fHistMan->FillHistClass(fHistDilepton[i].Data(), fValuesDilepton);
+          }
+        }
+      }
+
+      // MC truth of the legs (ReducedMCTracks rows), -1 if not labelled
+      [[maybe_unused]] int mcLep1 = -1;
+      [[maybe_unused]] int mcLep2 = -1;
+      if constexpr (TMC) {
+        mcLep1 = lepton1.reducedMCTrackId();
+        mcLep2 = lepton2.reducedMCTrackId();
+        if (mcLep1 >= 0 && mcLep2 >= 0) {
+          auto const mc1 = mcTracks.rawIteratorAt(mcLep1);
+          auto const mc2 = mcTracks.rawIteratorAt(mcLep2);
+          for (size_t isig = 0; isig < fRecSignalsDilepton.size(); isig++) {
+            if (!fRecSignalsDilepton[isig]->CheckSignal(false, mc1, mc2)) {
+              continue;
+            }
+            for (size_t i = 0; i < fLegCutBits.size(); i++) {
+              if (legMap & (static_cast<uint32_t>(1) << fLegCutBits[i])) {
+                fHistMan->FillHistClass(fHistDileptonMC[i][isig].Data(), fValuesDilepton);
+              }
+            }
           }
         }
       }
@@ -455,6 +569,29 @@ struct AnalysisDileptonPhoton {
           fHistMan->FillHistClass(TMixed ? fHistME[i].Data() : fHistSE[i].Data(), fValuesTriplet);
           if (fConfigAcceptanceCut && inAcc) {
             fHistMan->FillHistClass(TMixed ? fHistMEAcc[i].Data() : fHistSEAcc[i].Data(), fValuesTriplet);
+          }
+        }
+
+        // MC truth of the triplet: both legs and the photon must be labelled
+        if constexpr (TMC && !TMixed) {
+          if (mcLep1 >= 0 && mcLep2 >= 0 && photon.reducedMCTrackId() >= 0) {
+            auto const mc1 = mcTracks.rawIteratorAt(mcLep1);
+            auto const mc2 = mcTracks.rawIteratorAt(mcLep2);
+            auto const mcg = mcTracks.rawIteratorAt(photon.reducedMCTrackId());
+            for (size_t isig = 0; isig < fRecSignalsTriplet.size(); isig++) {
+              if (!fRecSignalsTriplet[isig]->CheckSignal(false, mc1, mc2, mcg)) {
+                continue;
+              }
+              for (size_t i = 0; i < fLegCutBits.size(); i++) {
+                if (!(legMap & (static_cast<uint32_t>(1) << fLegCutBits[i]))) {
+                  continue;
+                }
+                fHistMan->FillHistClass(fHistSEMC[i][isig].Data(), fValuesTriplet);
+                if (fConfigAcceptanceCut && inAcc) {
+                  fHistMan->FillHistClass(fHistSEAccMC[i][isig].Data(), fValuesTriplet);
+                }
+              }
+            }
           }
         }
 
@@ -486,8 +623,8 @@ struct AnalysisDileptonPhoton {
     return sel;
   }
 
-  template <typename TPhotons>
-  std::vector<bool> selectPhotons(TPhotons const& photons, bool fillQA)
+  template <bool TMC = false, typename TPhotons, typename TMCTracks = std::nullptr_t>
+  std::vector<bool> selectPhotons(TPhotons const& photons, bool fillQA, TMCTracks const& mcTracks = nullptr)
   {
     std::vector<bool> selected;
     selected.reserve(photons.size());
@@ -502,6 +639,16 @@ struct AnalysisDileptonPhoton {
         fHistMan->FillHistClass("Photons_All", fValuesPhoton);
         if (sel) {
           fHistMan->FillHistClass("Photons_Selected", fValuesPhoton);
+          if constexpr (TMC) {
+            if (photon.reducedMCTrackId() >= 0) {
+              auto const mcg = mcTracks.rawIteratorAt(photon.reducedMCTrackId());
+              for (size_t isig = 0; isig < fRecSignalsPhoton.size(); isig++) {
+                if (fRecSignalsPhoton[isig]->CheckSignal(false, mcg)) {
+                  fHistMan->FillHistClass(fHistPhotonMC[isig].Data(), fValuesPhoton);
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -511,8 +658,8 @@ struct AnalysisDileptonPhoton {
   o2::framework::Preslice<MyDielectronCandidates> dielectronsPerEvent = o2::aod::reducedpair::reducedeventId;
   o2::framework::Preslice<MyPhotons> photonsPerEvent = o2::aod::reducedphoton::reducedeventId;
 
-  void processSkimmed(o2::soa::Filtered<MyEventsVtxCovSelected> const& events, MyPhotons const& photons,
-                      MyBarrelTracksWithInfo const& tracks, o2::soa::Filtered<MyDielectronCandidates> const& dileptons)
+  template <bool TMC, typename TEvents, typename TPhotons, typename TTracks, typename TDileptons, typename TMCTracks>
+  void runSameEvent(TEvents const& events, TPhotons const& photons, TTracks const& tracks, TDileptons const& dileptons, TMCTracks const& mcTracks)
   {
     for (auto const& event : events) {
       fEventCounter->Fill(1.);
@@ -525,7 +672,7 @@ struct AnalysisDileptonPhoton {
 
       auto evPhotons = photons.sliceBy(photonsPerEvent, event.globalIndex());
       auto evDileptons = dileptons.sliceBy(dielectronsPerEvent, event.globalIndex());
-      const auto photonSelected = selectPhotons(evPhotons, true);
+      const auto photonSelected = selectPhotons<TMC>(evPhotons, true, mcTracks);
 
       bool hasDilepton = false;
       for (auto const& d : evDileptons) {
@@ -547,7 +694,75 @@ struct AnalysisDileptonPhoton {
       if (!hasDilepton) {
         continue;
       }
-      pairDileptonsPhotons<false>(evDileptons, evPhotons, photonSelected, tracks);
+      pairDileptonsPhotons<false, TMC>(evDileptons, evPhotons, photonSelected, tracks, mcTracks);
+    }
+  }
+
+  void processSkimmed(o2::soa::Filtered<MyEventsVtxCovSelected> const& events, MyPhotons const& photons,
+                      MyBarrelTracksWithInfo const& tracks, o2::soa::Filtered<MyDielectronCandidates> const& dileptons)
+  {
+    runSameEvent<false>(events, photons, tracks, dileptons, nullptr);
+  }
+
+  // MC skims: same as processSkimmed, plus MC matching of photons, dileptons and triplets (cfgMCRecSignals)
+  void processSkimmedMC(o2::soa::Filtered<MyEventsVtxCovSelected> const& events, MyPhotonsMC const& photons,
+                        MyBarrelTracksWithInfoMC const& tracks, o2::soa::Filtered<MyDielectronCandidates> const& dileptons,
+                        o2::aod::ReducedMCTracks const& mcTracks)
+  {
+    runSameEvent<true>(events, photons, tracks, dileptons, mcTracks);
+  }
+
+  // generator level: 1-prong signals for single particles, 3-prong signals for e+ e- gamma triplets (cfgMCGenSignals)
+  void processMCGen(o2::aod::ReducedMCTracks const& mcTracks)
+  {
+    // candidates for the triplets, grouped by MC event: electrons/positrons and photons
+    std::unordered_map<int, std::vector<int64_t>> electrons, gammas;
+    for (auto const& mctrack : mcTracks) {
+      VarManager::FillTrackMC(mcTracks, mctrack, fValuesPhoton);
+      for (size_t isig = 0; isig < fGenSignals1.size(); isig++) {
+        if (fGenSignals1[isig]->CheckSignal(true, mctrack)) {
+          fHistMan->FillHistClass(fHistGen1[isig].Data(), fValuesPhoton);
+        }
+      }
+      if (fGenSignals3.empty()) {
+        continue;
+      }
+      if (std::abs(mctrack.pdgCode()) == 11) {
+        electrons[mctrack.reducedMCeventId()].push_back(mctrack.globalIndex());
+      } else if (mctrack.pdgCode() == 22) {
+        gammas[mctrack.reducedMCeventId()].push_back(mctrack.globalIndex());
+      }
+    }
+    for (auto const& [mcEvent, eles] : electrons) {
+      auto const itg = gammas.find(mcEvent);
+      if (itg == gammas.end()) {
+        continue;
+      }
+      for (size_t i1 = 0; i1 < eles.size(); i1++) {
+        auto const t1 = mcTracks.rawIteratorAt(eles[i1]);
+        for (size_t i2 = i1 + 1; i2 < eles.size(); i2++) {
+          auto const t2 = mcTracks.rawIteratorAt(eles[i2]);
+          if (t1.pdgCode() * t2.pdgCode() > 0) {
+            continue; // e+ e- only
+          }
+          for (auto const ig : itg->second) {
+            auto const t3 = mcTracks.rawIteratorAt(ig);
+            for (size_t isig = 0; isig < fGenSignals3.size(); isig++) {
+              if (!fGenSignals3[isig]->CheckSignal(true, t1, t2, t3) && !fGenSignals3[isig]->CheckSignal(true, t2, t1, t3)) {
+                continue;
+              }
+              VarManager::FillTripleMC<VarManager::kTripleCandidateToEEPhoton>(t1, t2, t3, fValuesTriplet);
+              fHistMan->FillHistClass(fHistGen3[isig].Data(), fValuesTriplet);
+              const bool acc = t1.pt() > fConfigMCGenLegPtMin && std::fabs(t1.eta()) < fConfigMCGenEtaAbs &&
+                               t2.pt() > fConfigMCGenLegPtMin && std::fabs(t2.eta()) < fConfigMCGenEtaAbs &&
+                               t3.pt() > fConfigMCGenPhotonPtMin && std::fabs(t3.eta()) < fConfigMCGenEtaAbs;
+              if (acc) {
+                fHistMan->FillHistClass(fHistGen3Acc[isig].Data(), fValuesTriplet);
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -587,6 +802,8 @@ struct AnalysisDileptonPhoton {
 
   PROCESS_SWITCH(AnalysisDileptonPhoton, processSkimmed, "Dilepton-photon pairing, same event", false);
   PROCESS_SWITCH(AnalysisDileptonPhoton, processMixedEvent, "Dilepton-photon pairing, mixed event", false);
+  PROCESS_SWITCH(AnalysisDileptonPhoton, processSkimmedMC, "Dilepton-photon pairing, same event, with MC matching (MC skims)", false);
+  PROCESS_SWITCH(AnalysisDileptonPhoton, processMCGen, "Generator-level histograms for MC signals", false);
   PROCESS_SWITCH(AnalysisDileptonPhoton, processDummy, "Dummy function", true);
 };
 

@@ -39,6 +39,7 @@
 
 #include <cstdint>
 #include <unordered_map>
+#include <utility>
 
 using namespace o2;
 using namespace o2::framework;
@@ -47,17 +48,28 @@ using namespace o2::aod;
 struct DqPhotonSkimmer {
   Produces<ReducedPhotons> photonTable;
   Produces<ReducedPhotonLegs> photonLegTable;
+  Produces<ReducedPhotonsMCLabels> photonMCLabelTable; // processMC only
 
   Configurable<float> fConfigPhotonMinPt{"cfgPhotonMinPt", 0.f, "min photon pT for skimming (0: keep everything the EM builder accepted)"};
   Configurable<bool> fConfigFatalIfEMEventCut{"cfgFatalIfEMEventCut", true, "fatal if an event kept by DQ was rejected by em-event-selection (photons would be missing in that event)"};
 
   HistogramRegistry registry{"registry"};
 
-  std::unordered_map<int64_t, int64_t> fCollIndexMap; // key: AO2D collision index, value: ReducedEvents row
+  std::unordered_map<int64_t, int64_t> fCollIndexMap;   // key: AO2D collision index, value: ReducedEvents row
+  std::unordered_map<int64_t, int64_t> fMCTrackIndexMap; // key: AO2D McParticles index, value: ReducedMCTracks row (processMC)
 
   void init(InitContext&)
   {
     registry.add("hCounter", "photon skimming;;counts", HistType::kTH1D, {{5, 0.5, 5.5}});
+    registry.add("hMCMask", "MC matching of the written photons;;photons", HistType::kTH1D, {{7, -0.5, 6.5}});
+    auto hm = registry.get<TH1>(HIST("hMCMask"));
+    hm->GetXaxis()->SetBinLabel(1, "all written");
+    hm->GetXaxis()->SetBinLabel(2, "legs labelled");
+    hm->GetXaxis()->SetBinLabel(3, "legs e+ / e-");
+    hm->GetXaxis()->SetBinLabel(4, "common mother");
+    hm->GetXaxis()->SetBinLabel(5, "mother is photon");
+    hm->GetXaxis()->SetBinLabel(6, "photon primary");
+    hm->GetXaxis()->SetBinLabel(7, "photon in skim");
     auto h = registry.get<TH1>(HIST("hCounter"));
     h->GetXaxis()->SetBinLabel(1, "DQ events");
     h->GetXaxis()->SetBinLabel(2, "DQ events rejected by EM ev. sel.");
@@ -66,10 +78,50 @@ struct DqPhotonSkimmer {
     h->GetXaxis()->SetBinLabel(5, "photons written");
   }
 
-  void process(ReducedEventsInfo const& eventInfos,
-               soa::Join<aod::Collisions, aod::PMEvSels> const& collisions,
-               soa::Join<aod::V0PhotonsKF, aod::V0PhotonsPhiVPsi> const& pcmPhotons,
-               aod::V0Legs const& /*v0legs*/)
+  using MyCollisions = soa::Join<aod::Collisions, aod::PMEvSels>;
+  using MyPCMPhotons = soa::Join<aod::V0PhotonsKF, aod::V0PhotonsPhiVPsi>;
+
+  // MC label of one photon: the common mother of the two legs, translated to its ReducedMCTracks row
+  template <typename TLeg, typename TTrackLabels, typename TMCParticles>
+  std::pair<int, uint16_t> photonMCLabel(TLeg const& pos, TLeg const& ele, TTrackLabels const& trackLabels, TMCParticles const& mcParticles)
+  {
+    using namespace o2::aod::reducedphotonmclabel;
+    uint16_t mask = 0;
+    auto const posLabel = trackLabels.rawIteratorAt(pos.trackId());
+    auto const eleLabel = trackLabels.rawIteratorAt(ele.trackId());
+    if (!posLabel.has_mcParticle() || !eleLabel.has_mcParticle()) {
+      return {-1, mask};
+    }
+    mask |= (1 << kLegsLabelled);
+    auto const posMC = mcParticles.rawIteratorAt(posLabel.mcParticleId());
+    auto const eleMC = mcParticles.rawIteratorAt(eleLabel.mcParticleId());
+    if (posMC.pdgCode() == -11 && eleMC.pdgCode() == 11) {
+      mask |= (1 << kLegsAreElectrons);
+    }
+    if (!posMC.has_mothers() || !eleMC.has_mothers() || posMC.mothersIds()[0] != eleMC.mothersIds()[0]) {
+      return {-1, mask};
+    }
+    mask |= (1 << kCommonMother);
+    const int64_t motherId = posMC.mothersIds()[0];
+    auto const mother = mcParticles.rawIteratorAt(motherId);
+    if (mother.pdgCode() != 22) {
+      return {-1, mask};
+    }
+    mask |= (1 << kMotherIsPhoton);
+    if (mother.isPhysicalPrimary()) {
+      mask |= (1 << kPhotonPrimary);
+    }
+    auto const it = fMCTrackIndexMap.find(motherId);
+    if (it == fMCTrackIndexMap.end()) {
+      return {-1, mask}; // true conversion, but the photon was not selected by any MC signal of table-maker-mc
+    }
+    mask |= (1 << kPhotonInSkim);
+    return {static_cast<int>(it->second), mask};
+  }
+
+  template <bool TMC, typename TTrackLabels, typename TMCParticles>
+  void runSkimming(ReducedEventsInfo const& eventInfos, MyCollisions const& collisions, MyPCMPhotons const& pcmPhotons,
+                   TTrackLabels const& trackLabels, TMCParticles const& mcParticles)
   {
     // AO2D collision -> ReducedEvents row. ReducedEventsInfo is written row by row with ReducedEvents,
     // so its row index is the ReducedEvents index of the same data frame.
@@ -97,6 +149,9 @@ struct DqPhotonSkimmer {
 
     photonTable.reserve(pcmPhotons.size());
     photonLegTable.reserve(pcmPhotons.size());
+    if constexpr (TMC) {
+      photonMCLabelTable.reserve(pcmPhotons.size());
+    }
     for (auto const& g : pcmPhotons) {
       registry.fill(HIST("hCounter"), 3.);
       auto const it = fCollIndexMap.find(g.collisionId()); // V0PhotonsKF::collisionId() is the AO2D collision index
@@ -124,8 +179,42 @@ struct DqPhotonSkimmer {
                      ele.tpcChi2NCl(), ele.tpcInnerParam(), ele.tpcSignal(), ele.tpcNSigmaPi(),
                      ele.itsClusterSizes(), ele.itsChi2NCl());
       registry.fill(HIST("hCounter"), 5.);
+      if constexpr (TMC) {
+        auto const [label, mask] = photonMCLabel(pos, ele, trackLabels, mcParticles);
+        photonMCLabelTable(label, mask);
+        registry.fill(HIST("hMCMask"), 0.);
+        for (int bit = 0; bit < 6; bit++) {
+          if (mask & (1 << bit)) {
+            registry.fill(HIST("hMCMask"), bit + 1.);
+          }
+        }
+      }
     }
   }
+
+  void processData(ReducedEventsInfo const& eventInfos, MyCollisions const& collisions, MyPCMPhotons const& pcmPhotons,
+                   aod::V0Legs const& /*v0legs*/)
+  {
+    runSkimming<false>(eventInfos, collisions, pcmPhotons, nullptr, nullptr);
+  }
+
+  // MC: run together with table-maker-mc (it provides ReducedMCTracksInfo) and write REDPHOTONMCLBL as well
+  void processMC(ReducedEventsInfo const& eventInfos, MyCollisions const& collisions, MyPCMPhotons const& pcmPhotons,
+                 aod::V0Legs const& /*v0legs*/, aod::McTrackLabels const& trackLabels, aod::McParticles const& mcParticles,
+                 ReducedMCTracksInfo const& mcTrackInfos)
+  {
+    // AO2D McParticles index -> ReducedMCTracks row; ReducedMCTracksInfo is written row by row with ReducedMCTracks
+    fMCTrackIndexMap.clear();
+    fMCTrackIndexMap.reserve(mcTrackInfos.size());
+    int64_t row = 0; // ReducedMCTracksInfo has no index column: count the rows
+    for (auto const& info : mcTrackInfos) {
+      fMCTrackIndexMap[info.mcParticleId()] = row++;
+    }
+    runSkimming<true>(eventInfos, collisions, pcmPhotons, trackLabels, mcParticles);
+  }
+
+  PROCESS_SWITCH(DqPhotonSkimmer, processData, "photon skimming, data", true);
+  PROCESS_SWITCH(DqPhotonSkimmer, processMC, "photon skimming with MC labels (needs table-maker-mc)", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
