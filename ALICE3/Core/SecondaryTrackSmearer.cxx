@@ -85,8 +85,9 @@ const SecondaryLutEntry* findNearestValidEntry(const SecondaryLut& table, float 
       }
       const std::int64_t deltaHits = candidate[SecondaryLut::kNHits] - origin[SecondaryLut::kNHits];
       const auto kinematicDistance2 = distance2 - deltaHits * deltaHits;
-      if (!bestEntry || distance2 < bestDistance2 ||
-          (distance2 == bestDistance2 && kinematicDistance2 < bestKinematicDistance2)) {
+      const auto candidateDistance = std::make_pair(distance2, kinematicDistance2);
+      const auto bestDistance = std::make_pair(bestDistance2, bestKinematicDistance2);
+      if (!bestEntry || candidateDistance < bestDistance) {
         bestEntry = &entry;
         bestDistance2 = distance2;
         bestKinematicDistance2 = kinematicDistance2;
