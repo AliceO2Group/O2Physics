@@ -32,8 +32,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
-#include <utility>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -52,10 +52,12 @@ struct alice3Efficiency {
     std::string prefix = "binning"; // JSON group name
     Configurable<std::array<float, 3>> pt{"pt", {500, 0, 100}, "pT binning (GeV/c)"};
     Configurable<std::array<float, 3>> eta{"eta", {100, -5, 5}, "eta binning"};
+    Configurable<std::array<float, 3>> radius{"radius", {100, 0, 100}, "radius binning"};
   } cfgBinning;
 
   std::map<int, TEfficiency*> effVsPt;
   std::map<int, TEfficiency*> effVsEta;
+  std::map<int, TEfficiency*> effVsRadius;
   void init(o2::framework::InitContext&)
   {
     outList.setObject(new THashList);
@@ -69,6 +71,7 @@ struct alice3Efficiency {
     for (auto pdg : pdgCodes.value) {
       effVsPt[pdg] = createEff("efficiency", "p_{T} (GeV/c)", pdg, cfgBinning.pt.value[0], cfgBinning.pt.value[1], cfgBinning.pt.value[2]);
       effVsEta[pdg] = createEff("efficiency_eta", "#eta", pdg, cfgBinning.eta.value[0], cfgBinning.eta.value[1], cfgBinning.eta.value[2]);
+      effVsRadius[pdg] = createEff("efficiency_radius", "radius", pdg, cfgBinning.radius.value[0], cfgBinning.radius.value[1], cfgBinning.radius.value[2]);
     }
   }
 
@@ -122,6 +125,10 @@ struct alice3Efficiency {
       const bool found = std::find(indices.begin(), indices.end(), mc.globalIndex()) != indices.end();
       effVsPt[mc.pdgCode()]->Fill(found, mc.pt());
       effVsEta[mc.pdgCode()]->Fill(found, mc.eta());
+      static constexpr float ptThr = 0.02f;
+      if (mc.pt() > ptThr) {
+        effVsRadius[mc.pdgCode()]->Fill(found, std::hypot(mc.vx(), mc.vy()));
+      }
     }
   }
 };
