@@ -174,6 +174,10 @@ constexpr char PrefixTwoPhotonResonanceDau2Se[] = "TwoPhotonResonanceDau2/SE/";
 constexpr char PrefixTwoPhotonResonanceDau1Me[] = "TwoPhotonResonanceDau1/ME/";
 constexpr char PrefixTwoPhotonResonanceDau2Me[] = "TwoPhotonResonanceDau2/ME/";
 
+constexpr char PrefixSigma0PhotonDauQa[] = "Sigma0PhotonDauQa/";
+constexpr char PrefixSigma0PhotonDauSe[] = "Sigma0PhotonDau/SE/";
+constexpr char PrefixSigma0PhotonDauMe[] = "Sigma0PhotonDau/ME/";
+
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
 
