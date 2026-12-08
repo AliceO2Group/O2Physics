@@ -427,7 +427,8 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         // origin of the charm hadron: RecoDecay::OriginType (0: not matched, 1: prompt, 2: non-prompt)
         const AxisSpec axisCharmOrigin{3, -0.5, 2.5, "charm-hadron origin"};
         // origin of the track: ParticleOriginMCTruth, -1 without MC particle, kNOriginMCTruthTypes for kaons from beauty-hadron decays
-        const AxisSpec axisTrackOrigin{aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes + 2, -1.5, aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes + 0.5, "track origin"};
+        constexpr int NOriginsMcTruth = aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes;
+        const AxisSpec axisTrackOrigin{NOriginsMcTruth + 2, -1.5, NOriginsMcTruth + 0.5, "track origin"};
         registry.add("Track_allSelected_MC/hDCAxyVsCharm", "Tracks in same-event pairs; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm); inv. mass (GeV/#it{c}^{2}); #it{p}_{T} charm hadron (GeV/#it{c}); BDT bkg; BDT prompt; #it{k}* (GeV/#it{c}); charm-hadron origin; track origin", kTHnSparseF, {axisPt, axisDcaXy, axisInvMass, axisPtCharm, axisBdtBkg, axisBdtPrompt, axisKstar, axisCharmOrigin, axisTrackOrigin});
       }
     }
