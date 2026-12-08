@@ -265,7 +265,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   // *) Binnings
   Configurable<std::vector<float>> cfCentBins{"cfCentBins", {100, 0., 100.}, "Centrality bins: nCentBins, centMin, centMax"};
   Configurable<std::vector<float>> cfMultBins{"cfMultBins", {300, 0., 20000.}, "Multiplicity bins: nMultBins, multMin, multMax"};
-  Configurable<std::vector<float>> cfRefMultBins{"cfRefMultBins", {300, 0., 60000., 400, 0., 250000., 400, 0., 60000., 400, 0., 30000., 400, 0., 30000.}, "Reference mult bins: nMultBins, multMin, multMax for [multTPC, multFV0A, multFT0C, multFT0M, multNTracksPV]"};
+  Configurable<std::vector<float>> cfRefMultBins{"cfRefMultBins", {300, 0., 60000., 400, 0., 180000., 400, 0., 60000., 400, 0., 60000., 400, 0., 60000.}, "Reference mult bins: nMultBins, multMin, multMax for [multTPC, multFV0A, multFT0C, multFT0M, multNTracksPV]"};
   Configurable<std::vector<float>> cfNumContribBins{"cfNumContribBins", {400, 0., 8000.}, "Number of contributors bins: nBinsContrib, contribMin, contribMax"};
   Configurable<std::vector<float>> cfVxBins{"cfVxBins", {500, -0.04, 0.04}, "Vertex X hist: nVxBins, vxMin, vxMax"};
   Configurable<std::vector<float>> cfVyBins{"cfVyBins", {500, -0.015, 0.015}, "Vertex Y hist: nVyBins, vyMin, vyMax"};
@@ -274,7 +274,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   Configurable<std::vector<float>> cfOccuBins{"cfOccuBins", {300, 0., 10000.}, "Occupancy hist (Rec only): nOccuBins, occuMin, occuMax"};
 
   Configurable<std::vector<float>> cfPtBins{"cfPtBins", {4000, 0., 10.}, "nPtBins, ptMin, ptMax"};
-  Configurable<std::vector<float>> cfPhiBins{"cfPhiBins", {180, 0., math::TwoPI}, "nPhiBins, phiMin, phiMax"};
+  Configurable<std::vector<float>> cfPhiBins{"cfPhiBins", {90, 0., math::TwoPI}, "nPhiBins, phiMin, phiMax"};
   Configurable<std::vector<float>> cfEtaBins{"cfEtaBins", {800, -3., 3.}, "nEtaBins, etaMin, etaMax"};
   Configurable<std::vector<float>> cfTpcNClsFoundBins{"cfTpcNClsFoundBins", {160, 0., 160.}, "nNumClusterBins, numClusterMin, numClusterMax"};
   Configurable<std::vector<float>> cfItsNClsBins{"cfItsNClsBins", {10, 0., 10.}, "nItsNClsBins, ItsNClsMin, ItsNClsMax"};
@@ -284,21 +284,21 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   Configurable<std::vector<float>> cfTpcChi2NClBins{"cfTpcChi2NClBins", {300, 0., 80.}, "nTpcChi2NClBins, TpcChi2NClMin, TpcChi2NClMax"};
   Configurable<std::vector<float>> cfTpcNClsCrossedRowsBins{"cfTpcNClsCrossedRowsBins", {160, 0., 160.}, "nTpcNClsCrossedRowsBins, TpcNClsCrossedRowsMin, TpcNClsCrossedRowsMax"};
 
-  Configurable<std::vector<float>> cfQaSelTrackBins{"cfQaSelTrackBins", {500, 0., 15000., 500, 0., 1000.}, "bins for hist of selected tracks of QA: {nQASelTrackBinsBefore, minBefore, MaxBefore, nQASelTrackBinsAfter, minAfter, MaxAfter}"};
-  Configurable<std::vector<float>> cfObsSelTrackBins{"cfObsSelTrackBins", {300, 0., 15000., 20, 0., 3000.}, "Seleted track bins for obs prof: nObsSelTrackBinsBefore, ObsSelTrackMinBefore, ObsSelTrackMaxBefore, nObsSelTrackBinsAfter, ObsSelTrackMinAfter, ObsSelTrackMaxAfter, before is only used for QA, and after is used for obs and QA"};
+  Configurable<std::vector<float>> cfQaSelTrackBins{"cfQaSelTrackBins", {500, 0., 20000., 500, 0., 1000.}, "bins for hist of selected tracks of QA: {nQASelTrackBinsBefore, minBefore, MaxBefore, nQASelTrackBinsAfter, minAfter, MaxAfter}"};
+  Configurable<std::vector<float>> cfObsSelTrackBins{"cfObsSelTrackBins", {300, 0., 20000., 20, 0., 3000.}, "Seleted track bins for obs prof: nObsSelTrackBinsBefore, ObsSelTrackMinBefore, ObsSelTrackMaxBefore, nObsSelTrackBinsAfter, ObsSelTrackMinAfter, ObsSelTrackMaxAfter, before is only used for QA, and after is used for obs and QA"};
 
   // *) Cuts
   Configurable<bool> cfMasterCutSwitch{"cfMasterCutSwitch", true, "switch on or off all cuts"};
 
   // event level cuts
-  Configurable<std::vector<std::string>> cfEventCutSwitch{"cfEventCutSwitch", {"1Sel8", "1IsGoodITSLayersAll", "1NoCollInTimeRangeStandard", "1NoCollInRofStandard", "1IsGoodZvtxFT0vsPV", "1NoHighMultCollInPrevRof", "1Centrality", "1VertexZ", "1Occupancy", "1CorrCent", "1MultNContrib", "1NoSameBunchPileUp", "1IsVertexITSTPC", "1NContrib", "1CorrRefMult", "1CentRefMult"}, "event cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
+  Configurable<std::vector<std::string>> cfEventCutSwitch{"cfEventCutSwitch", {"1Sel8", "1IsGoodITSLayersAll", "1NoCollInTimeRangeStandard", "1NoCollInRofStandard", "1IsGoodZvtxFT0vsPV", "1NoHighMultCollInPrevRof", "1Centrality", "1VertexZ", "1Occupancy", "1CorrCent", "1MultNContrib", "1NoSameBunchPileUp", "1IsVertexITSTPC", "1NumContrib", "1CorrRefMult", "1CentRefMult"}, "event cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
   Configurable<std::vector<float>> cfVertexZCutRange{"cfVertexZCutRange", {-10., 10.}, "vertex z position range: {min, max}[cm], with convention: min <= Vz <= max"};
   Configurable<std::vector<float>> cfCentCutRange{"cfCentCutRange", {0., 80.}, "centrality range: {min, max}, with convention: min <= cent <= max"};
   Configurable<int> cfNContribCutInf{"cfNContribCutInf", 2, "cuts on number of tracks used for the vertex, only numContrib > cfNContribCutInf survives"};
   Configurable<int> cfOccupancyCutSup{"cfOccupancyCutSup", 6000, "cuts on occupancy, only occupancy < cfOccupancyCutSup survives"};
   Configurable<std::vector<int>> cfCorrCent{"cfCorrCent", {0, 2}, "choose the pair of centrality estimators for cut: 0=FT0C, 1=FT0M, 2=FV0A, 3=NTPV"};
   Configurable<std::vector<int>> cfCorrRefMult{"cfCorrRefMult", {1, 2}, "choose the pair of multiplicity tables for cut: 0=multTPC (broken for pass5), 1=multFV0A, 2=multFT0C, 3=multFT0M, 4=multNTracksPV"};
-  Configurable<float> cfCorrCentCutPercentage{"cfCorrCentCutPercentage", 15., "correlation cut on centrality, only |cent1 - cent2| <= cfCorrCentCutPercentage survives"};
+  Configurable<float> cfCorrCentCutPercentage{"cfCorrCentCutPercentage", 25., "correlation cut on centrality, only |cent1 - cent2| <= cfCorrCentCutPercentage survives"};
   Configurable<std::vector<std::string>> cfMultNContribBound{"cfMultNContribBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of mult vs. nContrib switch, convention {upper bound, lower bound}"};
   Configurable<std::vector<std::string>> cfCorrRefMultBound{"cfCorrRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. ref mult switch, convention {upper bound, lower bound}"};
   Configurable<std::vector<std::string>> cfCentRefMultBound{"cfCentRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. centrality switch, convention {upper bound, lower bound}"};
@@ -1393,7 +1393,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         tc.fEventCutOrdering.push_back(static_cast<int>(eCentCut));
       } else if (cutSwitch.ends_with("VertexZ")) {
         tc.fEventCutOrdering.push_back(static_cast<int>(eVertexZCut));
-      } else if (cutSwitch.ends_with("NContrib")) {
+      } else if (cutSwitch.ends_with("NumContrib")) {
         tc.fEventCutOrdering.push_back(static_cast<int>(eNContribCut));
       } else if (cutSwitch.ends_with("Occupancy")) {
         tc.fEventCutOrdering.push_back(static_cast<int>(eOccupancyCut));
@@ -1616,7 +1616,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
       for (int i = 0; i < eObservables_N; ++i) {
         if (i == eV22Mult || i == eV24Mult || i == eV32Mult || i == eV42Mult || i == eV34Mult || i == eV44Mult) {
           continue;
-        } else {
+        } else if (i == eV22Cent || i == eV22GapCent || i == eV24Cent) {
           obs.fProfCorr[i][eRec] = new TProfile(Form("[%s][eRec]", ObservablesNames[i]), Form("%s for Reconstructed Data after Cuts", ObservablesTitles[i]), nDefaultCentBins, defaultCentBoundaries.data());
           obs.fProfCorr[i][eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
         }
