@@ -60,7 +60,7 @@ struct DqPhotonSkimmer {
 
   HistogramRegistry registry{"registry"};
 
-  std::unordered_map<int64_t, int64_t> fCollIndexMap;   // key: AO2D collision index, value: ReducedEvents row
+  std::unordered_map<int64_t, int64_t> fCollIndexMap;    // key: AO2D collision index, value: ReducedEvents row
   std::unordered_map<int64_t, int64_t> fMCTrackIndexMap; // key: AO2D McParticles index, value: ReducedMCTracks row (processMC)
 
   void init(InitContext&)

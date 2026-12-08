@@ -1748,12 +1748,12 @@ namespace reducedphotonmclabel
 DECLARE_SOA_INDEX_COLUMN(ReducedMCTrack, reducedMCTrack); //! converted photon in ReducedMCTracks (-1 if not stored in the skim)
 DECLARE_SOA_COLUMN(McMask, mcMask, uint16_t);             //! bits: see McMaskBits
 enum McMaskBits : uint16_t {
-  kLegsLabelled = 0,    // both legs have an MC label
-  kLegsAreElectrons,    // e+ leg is a positron and e- leg is an electron
-  kCommonMother,        // both legs have the same (first) mother
-  kMotherIsPhoton,      // the common mother is a photon (PDG 22): true conversion
-  kPhotonPrimary,       // the converted photon is a physical primary
-  kPhotonInSkim         // the converted photon is stored in ReducedMCTracks (needed for MC-signal matching)
+  kLegsLabelled = 0, // both legs have an MC label
+  kLegsAreElectrons, // e+ leg is a positron and e- leg is an electron
+  kCommonMother,     // both legs have the same (first) mother
+  kMotherIsPhoton,   // the common mother is a photon (PDG 22): true conversion
+  kPhotonPrimary,    // the converted photon is a physical primary
+  kPhotonInSkim      // the converted photon is stored in ReducedMCTracks (needed for MC-signal matching)
 };
 } // namespace reducedphotonmclabel
 DECLARE_SOA_TABLE(ReducedPhotonsMCLabels, "AOD", "REDPHOTONMCLBL", //! joinable with ReducedPhotons
