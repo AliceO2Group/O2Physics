@@ -803,7 +803,7 @@ struct TreeWriterTpcTof {
                          aod::pidTPCFullPr, aod::pidTPCFullDe, aod::pidTPCFullTr,
                          aod::pidTOFFullEl, aod::pidTOFFullPi, aod::pidTOFFullKa,
                          aod::pidTOFFullPr, aod::pidTOFFullDe, aod::pidTOFFullTr,
-                         aod::TrackSelection>;
+                         aod::TrackSelection, aod::TracksDCA>;
   using TrksWithDEdxCorrection = soa::Join<Trks, aod::DEdxsCorrected>;
   using Colls = soa::Join<aod::Collisions, aod::Mults, aod::EvSels>;
   using MyBCTable = soa::Join<aod::BCsWithTimestamps, aod::BCTFinfoTable>;
@@ -901,7 +901,10 @@ struct TreeWriterTpcTof {
                     ft0Occ,
                     occMedianTime,
                     hadronicRate,
-                    tpcdEdxNorm);
+                    tpcdEdxNorm,
+                    track.itsNCls(),
+                    track.dcaXY(),
+                    track.dcaZ());
     } else {
       rowTPCTOFTreeWithTrkQA(isGoodRctEvent,
                              usedEdx,
@@ -928,6 +931,9 @@ struct TreeWriterTpcTof {
                              occMedianTime,
                              hadronicRate,
                              tpcdEdxNorm,
+                             track.itsNCls(),
+                             track.dcaXY(),
+                             track.dcaZ(),
                              bcGlobalIndex,
                              bcTimeFrameId,
                              bcBcInTimeFrame,

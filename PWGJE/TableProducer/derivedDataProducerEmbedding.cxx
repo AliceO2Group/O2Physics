@@ -33,6 +33,7 @@
 #include "PWGUD/Core/UDHelpers.h"
 
 #include "Common/CCDB/ctpRateFetcher.h"
+#include "Common/Core/CollisionTypeHelper.h"
 // #include "Common/Core/RecoDecay.h"
 #include "Common/Core/Zorro.h"
 #include "Common/Core/trackUtilities.h"
@@ -179,6 +180,7 @@ struct JetDerivedDataEmbeddingProducerTask {
     Configurable<std::string> ccdbPathLut{"ccdbPathLut", "GLO/Param/MatLUT", "Path for LUT parametrization"};
     Configurable<std::string> ccdbPathGrp{"ccdbPathGrp", "GLO/GRP/GRP", "Path of the grp file (Run 2)"};
     Configurable<std::string> ccdbPathGrpMag{"ccdbPathGrpMag", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object (Run 3)"};
+    Configurable<std::string> ccdbPathGrpLhcIf{"ccdbPathGrpMagLhcIf", "GLO/Config/GRPLHCIF", "CCDB path of the GRPLHCIF object"};
     Configurable<float> dcaZMax{"dcaZMax", 0.2, "maximum DCAZ selection for tracks - only applied for reassociation"};
     Configurable<int> upcBCRangeTimeWindow{"upcBCRangeTimeWindow", 1000, "time range in ns for bunch crossing range checking in upc gap determination"};
     Configurable<int> upcMinNBCs{"upcMinNBCs", 7, "minuimum number of bunch crossing to check in upc gap determination"};
@@ -193,7 +195,7 @@ struct JetDerivedDataEmbeddingProducerTask {
 
     Configurable<bool> includeTriggers{"includeTriggers", false, "fill the collision information with software trigger decisions"};
     Configurable<bool> includeHadronicRate{"includeHadronicRate", true, "fill the collision information with the hadronic rate"};
-    Configurable<std::string> irSource{"irSource", "ZNC hadronic", "Estimator of the interaction rate (recommendation: T0VTX for pp, ZNC hadronic for Pb-Pb)"};
+    Configurable<std::string> hadronicRateEstimator{"hadronicRateEstimator", "auto", "Estimator of the interaction rate (recommendation: auto for autodetection, T0VTX for pp, ZNC hadronic for Pb-Pb)"};
     Configurable<bool> v0ChargedDecaysOnly{"v0ChargedDecaysOnly", true, "store V0s (at particle-level) only if they decay to charged particles"};
     Configurable<bool> isMCGenOnly{"isMCGenOnly", false, "analysis is run over mcGen only"};
 
@@ -236,12 +238,50 @@ struct JetDerivedDataEmbeddingProducerTask {
 
   std::vector<uint16_t> bcSelMapping;
   std::vector<uint32_t> bcRctMapping;
+  std::vector<float> bcHadronicRateMapping;
 
   ctpRateFetcher rateFetcher;
+  bool autodetectHadronicRateEstimator = false;
+  std::string hadronicRateEstimator = ""; // set to empty so rate fetches crash if estimator isn't properly configured
   int runNumber;
-  float hadronicRate;
+  float hadronicRate = -1.0;
   bool withCollisionAssociator;
   TRandom3 trackingEfficiencyRandomNumber;
+
+  template <soa::is_iterator BC>
+  float getHadronicRate(const BC& bc)
+  {
+    if (config.includeHadronicRate) {
+      if (runNumber != bc.runNumber()) {
+        // assumes IR is stable across a run
+        runNumber = bc.runNumber();
+        if (autodetectHadronicRateEstimator) {
+          LOGP(info, "Autodetecting IR estimator from collision system for run number {}...", runNumber);
+          parameters::GRPLHCIFData* grplhcif = ccdb.service->getSpecificForRun<parameters::GRPLHCIFData>(config.ccdbPathGrpLhcIf.value, runNumber);
+          auto collisionSystem = common::core::CollisionSystemType::getCollisionTypeFromGrp(grplhcif);
+          LOGP(info, "Collision system identified: {}", common::core::CollisionSystemType::getCollisionSystemName(collisionSystem));
+          // if the system->estimator mapping below is changed, also update the log line in init()
+          switch (collisionSystem) {
+            case common::core::CollisionSystemType::kCollSyspp: // pp
+            case common::core::CollisionSystemType::kCollSysOO: // OO
+              hadronicRateEstimator = "T0VTX";
+              break;
+            case common::core::CollisionSystemType::kCollSysPbPb: // PbPb
+              hadronicRateEstimator = "ZNC hadronic";
+              break;
+            default:
+              hadronicRateEstimator = "T0VTX";
+              LOGP(warn, "Autodetection for {} not setup, defaulting to {}", common::core::CollisionSystemType::getCollisionSystemName(collisionSystem), hadronicRateEstimator);
+              break;
+          }
+          LOGP(info, "IR estimator set to: {}", hadronicRateEstimator);
+        }
+        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, hadronicRateEstimator) * 0.001;
+      }
+    }
+    // if includeHadronicRate is false, then hadronicRate never changes value from its original -1.0 and getHadronicRate always returns -1.0
+    return hadronicRate;
+  }
 
   void init(InitContext const&)
   {
@@ -256,6 +296,17 @@ struct JetDerivedDataEmbeddingProducerTask {
         lut = o2::base::MatLayerCylSet::rectifyPtrFromFile(ccdb->get<o2::base::MatLayerCylSet>(config.ccdbPathLut));
       } else {
         withCollisionAssociator = false;
+      }
+    }
+
+    if (config.includeHadronicRate) {
+      hadronicRateEstimator = config.hadronicRateEstimator.value;
+      LOGP(info, "IR estimator set in config to: {}", config.hadronicRateEstimator.value);
+
+      autodetectHadronicRateEstimator = false;
+      if (config.hadronicRateEstimator.value == "auto") {
+        LOGP(info, "IR estimator will be autodetected from collision system via run number; T0VTX for pp and OO, ZNC hadronic for all other systems");
+        autodetectHadronicRateEstimator = true;
       }
     }
 
@@ -345,6 +396,8 @@ struct JetDerivedDataEmbeddingProducerTask {
     bcSelMapping.resize(mcBCs.size(), ~uint16_t{0});
     bcRctMapping.clear();
     bcRctMapping.resize(mcBCs.size(), ~uint32_t{0});
+    bcHadronicRateMapping.clear();
+    bcHadronicRateMapping.resize(bcs.size(), -1.0);
     for (const auto& bc : bcs) {
       products.jBCsTable(bc.runNumber(), bc.globalBC(), bc.triggerMask(), bc.timestamp(), bc.alias_raw(), bc.selection_raw(), bc.rct_raw());
       products.jBCParentIndexTable(bc.globalIndex());
@@ -352,6 +405,7 @@ struct JetDerivedDataEmbeddingProducerTask {
         if (mcBC.globalBC() == bc.globalBC()) {
           bcSelMapping[mcBC.globalIndex()] = jetderiveddatautilities::setMCEventSelectionBit(bc); // note here we are setting the selection on the bc for the MC to the one in data. Is this correct?
           bcRctMapping[mcBC.globalIndex()] = bc.rct_raw();
+          bcHadronicRateMapping[mcBC.globalIndex()] = getHadronicRate(bc);
         }
       }
     }
@@ -364,9 +418,12 @@ struct JetDerivedDataEmbeddingProducerTask {
     bcSelMapping.resize(mcBCs.size(), ~uint16_t{0});
     bcRctMapping.clear();
     bcRctMapping.resize(mcBCs.size(), ~uint32_t{0});
+    bcHadronicRateMapping.clear();
+    bcHadronicRateMapping.resize(bcs.size(), -1.0);
     for (const auto& bc : bcs) {
       products.jBCsTable(bc.runNumber(), bc.globalBC(), bc.triggerMask(), bc.timestamp(), ~uint32_t{0}, ~uint64_t{0}, ~uint32_t{0});
       products.jBCParentIndexTable(bc.globalIndex());
+      bcHadronicRateMapping[bc.globalIndex()] = getHadronicRate(bc);
     }
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processBunchCrossingsWithoutSels, "produces derived bunch crossing table with bunch crossing selections", false);
@@ -375,12 +432,7 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     // shall we skip collisions without an associated detector level collision to embed?
     auto bc = collision.bc_as<soa::Join<aod::BCs, aod::BcSels, aod::Timestamps>>();
-    if (config.includeHadronicRate) {
-      if (runNumber != bc.runNumber()) {
-        runNumber = bc.runNumber();
-        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, config.irSource) * 0.001;
-      }
-    }
+    hadronicRate = getHadronicRate(bc);
     uint64_t triggerBit = 0;
     if (config.includeTriggers) {
       triggerDecider.initCCDB(ccdb.service, bc.runNumber(), bc.timestamp(), jetderiveddatautilities::JTriggerMasks);
@@ -398,12 +450,7 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     // shall we skip collisions without an associated detector level collision to embed?
     auto bc = collision.bc_as<soa::Join<aod::BCs, aod::BcSels, aod::Timestamps, aod::Run3MatchedToBCSparse>>();
-    if (config.includeHadronicRate) {
-      if (runNumber != bc.runNumber()) {
-        runNumber = bc.runNumber();
-        hadronicRate = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, config.irSource) * 0.001;
-      }
-    }
+    hadronicRate = getHadronicRate(bc);
     uint64_t triggerBit = 0;
     if (config.includeTriggers) {
       triggerDecider.initCCDB(ccdb.service, bc.runNumber(), bc.timestamp(), jetderiveddatautilities::JTriggerMasks);
@@ -450,12 +497,13 @@ struct JetDerivedDataEmbeddingProducerTask {
   void processCollisionsWithoutCentralityAndMultiplicity(soa::Join<aod::Collisions, aod::EvSels>::iterator const& collision, soa::Join<aod::BCs, aod::Timestamps> const&)
   {
     uint64_t triggerBit = 0;
+    auto bc = collision.bc_as<soa::Join<aod::BCs, aod::Timestamps>>();
+    hadronicRate = getHadronicRate(bc);
     if (config.includeTriggers) {
-      auto bc = collision.bc_as<soa::Join<aod::BCs, aod::Timestamps>>();
       triggerDecider.initCCDB(ccdb.service, bc.runNumber(), bc.timestamp(), jetderiveddatautilities::JTriggerMasks);
       triggerBit = jetderiveddatautilities::setTriggerSelectionBit(triggerDecider.getTriggerOfInterestResults(bc.globalBC()));
     }
-    products.jCollisionsTable(collision.bcId(), collision.posX(), collision.posY(), collision.posZ(), collision.collisionTime(), -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1, collision.alias_raw(), jetderiveddatautilities::setEventSelectionBit(collision), collision.rct_raw(), triggerBit);
+    products.jCollisionsTable(collision.bcId(), collision.posX(), collision.posY(), collision.posZ(), collision.collisionTime(), -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, hadronicRate, -1, collision.alias_raw(), jetderiveddatautilities::setEventSelectionBit(collision), collision.rct_raw(), triggerBit);
     products.jCollisionsParentIndexTable(collision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processCollisionsWithoutCentralityAndMultiplicity, "produces derived collision tables without centrality or multiplicity", false);
@@ -486,11 +534,7 @@ struct JetDerivedDataEmbeddingProducerTask {
       products.jMcCollisionsLabelMCDTable(mcdCollision.mcCollisionId()); // collision.mcCollisionId() returns -1 if collision has no associated mcCollision
       if (mcdCollision.has_mcCollision()) {
         auto const& mcCollision = mcdCollision.mcCollision_as<aod::McCollisionsFrom<o2::aod::Hash<"EMB"_h>>>();
-        int subGeneratorId = mcCollision.getSubGeneratorId();
-        if (subGeneratorId == -1) {
-          subGeneratorId = jetderiveddatautilities::JCollisionSubGeneratorId::mbMC;
-        }
-        products.jCollisionMcInfosMCDTable(mcCollision.weight(), subGeneratorId);
+        products.jCollisionMcInfosMCDTable(mcCollision.weight(), mcCollision.getSubGeneratorId());
       } else {
         products.jCollisionMcInfosMCDTable(0.0, jetderiveddatautilities::JCollisionSubGeneratorId::none);
       }
@@ -519,16 +563,18 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcHadronicRate, mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisions, "produces derived MC collision table", true);
@@ -538,16 +584,18 @@ struct JetDerivedDataEmbeddingProducerTask {
 
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcHadronicRate, mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisionsWithoutCentralityAndMultiplicity, "produces derived MC collision table without centraility and multiplicity", false);
@@ -556,16 +604,18 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multMCFV0A(), mcCollision.multMCFT0A(), mcCollision.multMCFT0C(), mcCollision.centFT0M(), mcHadronicRate, mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisionsWithoutXsection, "produces derived MC collision table without cross section information", false);
@@ -574,16 +624,18 @@ struct JetDerivedDataEmbeddingProducerTask {
   {
     uint32_t selDecision = ~uint16_t{0};
     uint32_t rctDecision = ~uint32_t{0};
+    float mcHadronicRate = -1.0;
     int32_t bcId = -1;
     if (!config.isMCGenOnly) {
       bcId = mcCollision.bcId();
       selDecision = bcSelMapping[bcId];
       rctDecision = bcRctMapping[bcId];
+      mcHadronicRate = bcHadronicRateMapping[bcId];
     } else {
       products.jBCsTable(-1, -1, -1, -1, ~uint32_t{0}, ~uint32_t{0}, ~uint32_t{0});
       bcId = products.jBCsTable.lastIndex();
     }
-    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+    products.jMcCollisionsTable(bcId, mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), -1.0, -1.0, -1.0, -1.0, mcHadronicRate, mcCollision.weight(), 1, 1, 1.0, 1.0, 999.0, selDecision, rctDecision, mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
     products.jMcCollisionsParentIndexTable(mcCollision.globalIndex());
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processMcCollisionsWithoutCentralityAndMultiplicityAndXsection, "produces derived MC collision table without centrality, multiplicity and cross section information", false);

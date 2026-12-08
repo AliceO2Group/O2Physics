@@ -1461,7 +1461,7 @@ struct AnalysisPrefilterSelection {
     } else {
       for (auto const& assoc : assocs) {
         // TODO: just use the index from the assoc (no need to cast the whole track)
-        auto track = assoc.template reducedtrack_as<MyBarrelTracks>();
+        auto track = assoc.template reducedtrack_as<MyBarrelTracksWithCov>();
         mymap = -1;
         if (fPrefilterMap.contains(track.globalIndex())) {
           // NOTE: publish the bitwise negated bits (~), so there will be zeroes for cuts that failed the prefiltering and 1 everywhere else
