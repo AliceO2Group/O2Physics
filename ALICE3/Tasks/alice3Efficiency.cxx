@@ -46,13 +46,14 @@ struct alice3Efficiency {
     std::string prefix = "selections"; // JSON group name
     Configurable<std::pair<float, float>> etaRange{"etaRange", {-5.f, 5.f}, "Eta range for efficiency calculation"};
     Configurable<bool> requirePhysicalPrimary{"requirePhysicalPrimary", true, "Require physical primary for efficiency calculation"};
+    Configurable<std::pair<float, float>> radiusRange{"radiusRange", {0.f, 1000.f}, "radius range for efficiency calculation (mm)"};
   } cfgSelections;
 
   struct : ConfigurableGroup {
     std::string prefix = "binning"; // JSON group name
     Configurable<std::array<float, 3>> pt{"pt", {500, 0, 100}, "pT binning (GeV/c)"};
     Configurable<std::array<float, 3>> eta{"eta", {100, -5, 5}, "eta binning"};
-    Configurable<std::array<float, 3>> radius{"radius", {100, 0, 100}, "radius binning"};
+    Configurable<std::array<float, 3>> radius{"radius", {100, 0, 200}, "radius binning (mm)"};
   } cfgBinning;
 
   std::map<int, TEfficiency*> effVsPt;
@@ -80,6 +81,7 @@ struct alice3Efficiency {
   {
     std::map<int, std::vector<int64_t>> pdgIndices;
 
+    static constexpr float cmToMm = 10.f;
     // Lambda function to select particles after all cuts
     auto isParticleSelected = [&](const o2::aod::McParticle& p) {
       if (cfgSelections.requirePhysicalPrimary.value) {
@@ -95,6 +97,12 @@ struct alice3Efficiency {
         return false;
       }
       if (p.eta() > cfgSelections.etaRange.value.second) {
+        return false;
+      }
+      if (std::hypot(p.vx(), p.vy()) * cmToMm < cfgSelections.radiusRange.value.first) {
+        return false;
+      }
+      if (std::hypot(p.vx(), p.vy()) * cmToMm > cfgSelections.radiusRange.value.second) {
         return false;
       }
       if (std::find(pdgCodes.value.begin(), pdgCodes.value.end(), p.pdgCode()) == pdgCodes.value.end()) {
@@ -127,7 +135,7 @@ struct alice3Efficiency {
       effVsEta[mc.pdgCode()]->Fill(found, mc.eta());
       static constexpr float ptThr = 0.02f;
       if (mc.pt() > ptThr) {
-        effVsRadius[mc.pdgCode()]->Fill(found, std::hypot(mc.vx(), mc.vy()));
+        effVsRadius[mc.pdgCode()]->Fill(found, std::hypot(mc.vx(), mc.vy()) * cmToMm);
       }
     }
   }
