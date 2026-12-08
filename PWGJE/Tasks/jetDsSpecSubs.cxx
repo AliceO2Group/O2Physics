@@ -338,7 +338,7 @@ DECLARE_SOA_COLUMN(CollisionZ, collisionZ, float);
 DECLARE_SOA_COLUMN(EventWeight, eventWeight, double);
 DECLARE_SOA_COLUMN(PassEventSelection, passEventSelection, bool);
 DECLARE_SOA_COLUMN(PassVertex, passVertex, bool);
-}
+} // namespace ds_jet_mc_event
 DECLARE_SOA_TABLE(DsMCEventTable, "AOD", "DSMCEVENT",
                   ds_jet_mc_event::Source,
                   ds_jet_mc_event::McCollisionIndex,
@@ -365,7 +365,7 @@ DECLARE_SOA_COLUMN(McdLambda11Tracks, mcdLambda11Tracks, float);
 DECLARE_SOA_COLUMN(McdLambda21Tracks, mcdLambda21Tracks, float);
 DECLARE_SOA_COLUMN(McdLambda11PlusDs, mcdLambda11PlusDs, float);
 DECLARE_SOA_COLUMN(McdLambda21PlusDs, mcdLambda21PlusDs, float);
-}
+} // namespace ds_jet_match_link
 DECLARE_SOA_TABLE(DsMatchLinkTable, "AOD", "DSMATCHLINK",
                   ds_jet_match_link::McCollisionIndex,
                   ds_jet_match_link::RecoCollisionIndex,
@@ -549,7 +549,7 @@ struct JetDsSpecSubs {
            z, dr, scores, s0, s1, s2, valid, origin, flag, matched, mcCollisionIndex, eventWeight);
   }
 
-  // Angularities 
+  // Angularities
   template <typename TJet, typename TTracks, typename TCandidate>
   float lambdaPlusDs(TJet const& jet, TTracks const& tracks, TCandidate const& cand, float alpha)
   {
@@ -853,16 +853,12 @@ struct JetDsSpecSubs {
       "hSparse_ds_mcp_on_the_fly",
       ";#it{p}_{T,D_{S}}^{part};#it{p}_{T,jet}^{part};"
       "z^{D_{S},jet}_{||,part};#DeltaR_{D_{S},jet}^{part};Origin(D_{S})",
-      {
-        HistType::kTHnSparseF,
-        {
-          {100, 0., 50.},
-          {100, 0., 100.},
-          {200, 0., 1.},
-          {200, 0., 1.},
-          {2, -0.5, 1.5}
-        }
-      });
+      {HistType::kTHnSparseF,
+       {{100, 0., 50.},
+        {100, 0., 100.},
+        {200, 0., 1.},
+        {200, 0., 1.},
+        {2, -0.5, 1.5}}});
 
     auto hSparse = registry.get<THnSparse>(HIST("hSparse_ds_mcp_on_the_fly"));
     hSparse->GetAxis(4)->SetBinLabel(1, "Prompt");
@@ -873,16 +869,12 @@ struct JetDsSpecSubs {
       "hSparse_ds_mcp_on_the_fly_weighted",
       ";#it{p}_{T,D_{S}}^{part};#it{p}_{T,jet}^{part};"
       "z^{D_{S},jet}_{||,part};#DeltaR_{D_{S},jet}^{part};Origin(D_{S})",
-      {
-        HistType::kTHnSparseD,
-        {
-          {100, 0., 50.},
-          {100, 0., 100.},
-          {200, 0., 1.},
-          {200, 0., 1.},
-          {2, -0.5, 1.5}
-        }
-      },
+      {HistType::kTHnSparseD,
+       {{100, 0., 50.},
+        {100, 0., 100.},
+        {200, 0., 1.},
+        {200, 0., 1.},
+        {2, -0.5, 1.5}}},
       true);
 
     auto hWeighted = registry.get<THnSparse>(HIST("hSparse_ds_mcp_on_the_fly_weighted"));
@@ -1096,7 +1088,7 @@ struct JetDsSpecSubs {
                      zParallel, deltaR, lambda11, lambda21,
                      eventWise, -1, 0, false);
 
-        // Ds-level observables 
+        // Ds-level observables
         registry.fill(HIST("h_ds_mass_data"), dsCandidate.m());
         registry.fill(HIST("h_ds_pt_data"), dsCandidate.pt());
         registry.fill(HIST("h_ds_eta_data"), dsCandidate.eta());
@@ -1112,8 +1104,8 @@ struct JetDsSpecSubs {
                       jet.pt(),
                       zParallel,
                       deltaR);
-        
-        // ML scores              
+
+        // ML scores
         if (fillMlHistograms) {
           float scoreBackground = 0.f;
           float scoreNonPrompt = 0.f;
@@ -1576,7 +1568,7 @@ struct JetDsSpecSubs {
       outputMCEvents(1, mccollision.globalIndex(), mccollision.posZ(), eventWeight,
                      true, std::abs(mccollision.posZ()) < vertexZCut);
     }
-    
+
     // Count every collision once, before the vertex selection.
     // Include collisions without selected Ds-tagged jets.
     registry.fill(HIST("h_event_counter_mcp_on_the_fly"), 1);
