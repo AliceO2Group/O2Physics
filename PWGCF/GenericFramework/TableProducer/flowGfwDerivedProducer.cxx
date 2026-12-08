@@ -67,10 +67,10 @@ constexpr float VertexResMax = 0.25f;
 constexpr int VertexContribMin = 20;
 constexpr float DcaShapeMinPt = 0.001f;
 constexpr float DcaShapeMaxPt = 100.f;
-constexpr float DcaZReferenceNsigma = 7.f;
 constexpr float NsigmaScaleNominal = 1.f;
 constexpr float NsigmaScaleTight = 2.f / 3.f;
 constexpr float NsigmaScaleLoose = 4.f / 3.f;
+constexpr float NsigmaScaleV0Daughters = 8.f / 3.f;
 constexpr uint32_t NsigmaRows = 6;
 constexpr uint32_t NsigmaCols = 3;
 constexpr int NsigmaUpPi = 0;
@@ -164,7 +164,9 @@ struct FlowGfwDerivedProducer {
     Protons
   };
 
-  Configurable<float> cfgCutVertex{"cfgCutVertex", 10.f, "Maximum |z| of collisions written to the derived dataset (cm)"};
+  Configurable<float> cfgVtxZ{"cfgVtxZ", 10.f, "Maximum |z| of collisions written to the derived dataset (cm)"};
+  Configurable<float> cfgVtxZTight{"cfgVtxZTight", 9.f, "Tight maximum |z| of collisions"};
+  Configurable<float> cfgVtxZTighter{"cfgVtxZTighter", 8.f, "Tighter maximum |z| of collisions"};
   Configurable<float> cfgPtMin{"cfgPtMin", 0.2f, "Minimum track pT written to the derived dataset (GeV/c)"};
   Configurable<float> cfgPtMax{"cfgPtMax", 10.f, "Maximum track pT written to the derived dataset (GeV/c)"};
   Configurable<float> cfgEtaMax{"cfgEtaMax", 0.8f, "Maximum |eta| of tracks written to the derived dataset"};
@@ -174,23 +176,24 @@ struct FlowGfwDerivedProducer {
   Configurable<int> cfgOccupancyMax{"cfgOccupancyMax", 2000, "Maximum track occupancy for the occupancy bit; negative disables the cut"};
 
   Configurable<float> cfgDCAxyNSigma{"cfgDCAxyNSigma", 7.f, "Nominal pT-dependent DCAxy nSigma. Non-positive disables the nominal bit"};
-  Configurable<float> cfgDCAxyNSigmaTight{"cfgDCAxyNSigmaTight", 5.f, "Tight pT-dependent DCAxy nSigma"};
-  Configurable<float> cfgDCAxyNSigmaLoose{"cfgDCAxyNSigmaLoose", 10.f, "Loose pT-dependent DCAxy nSigma"};
+  Configurable<float> cfgDCAxyNSigmaTight{"cfgDCAxyNSigmaTight", 6.f, "Tight pT-dependent DCAxy nSigma"};
+  Configurable<float> cfgDCAxyNSigmaTighter{"cfgDCAxyNSigmaTighter", 5.f, "Tighter pT-dependent DCAxy nSigma"};
   Configurable<std::string> cfgDCAxy{"cfgDCAxy", "(0.0026+0.005/(x^1.01))", "1-sigma shape of the pT-dependent DCAxy cut; a bit passes when |DCAxy| <= nSigma*shape(pT)"};
-  Configurable<float> cfgDCAzNSigma{"cfgDCAzNSigma", 7.f, "Nominal DCAz nSigma relative to the 7-sigma pT shape. Non-positive disables the nominal bit"};
-  Configurable<float> cfgDCAzNSigmaTight{"cfgDCAzNSigmaTight", 5.f, "Tight DCAz nSigma"};
-  Configurable<float> cfgDCAzNSigmaLoose{"cfgDCAzNSigmaLoose", 10.f, "Loose DCAz nSigma"};
-  Configurable<std::string> cfgDCAz{"cfgDCAz", "(0.0105+0.0350/(x^1.1))", "7-sigma pT-dependent DCAz shape; a bit passes when |DCAz| <= (nSigma/7)*shape(pT)"};
-  Configurable<float> cfgNTPCXrows{"cfgNTPCXrows", 70.f, "Nominal minimum number of TPC crossed rows"};
-  Configurable<float> cfgNTPCXrowsTight{"cfgNTPCXrowsTight", 80.f, "Tight minimum number of TPC crossed rows"};
-  Configurable<float> cfgNTPCXrowsLoose{"cfgNTPCXrowsLoose", 60.f, "Loose minimum number of TPC crossed rows"};
+  Configurable<float> cfgDCAz{"cfgDCAz", 0.5f, "Nominal DCAz cut"};
+  Configurable<float> cfgDCAzTight{"cfgDCAzTight", 0.1f, "Tighter DCAz cut"};
+  Configurable<std::string> cfgDCAzPtDep{"cfgDCAzPtDep", "(0.0105+0.0350/(x^1.1))", "7-sigma pT-dependent DCAz shape; a bit passes when |DCAz| <= (nSigma/7)*shape(pT)."};
+  Configurable<float> cfgNTPCXrows{"cfgNTPCXrows", 80.f, "Nominal minimum number of TPC crossed rows"};
+  Configurable<float> cfgNTPCXrowsTight{"cfgNTPCXrowsTight", 90.f, "Tight minimum number of TPC crossed rows"};
+  Configurable<float> cfgNTPCXrowsLoose{"cfgNTPCXrowsLoose", 70.f, "Loose minimum number of TPC crossed rows"};
   Configurable<float> cfgNTPCCls{"cfgNTPCCls", 50.f, "Nominal minimum number of found TPC clusters"};
   Configurable<float> cfgNTPCClsTight{"cfgNTPCClsTight", 60.f, "Tight minimum number of found TPC clusters"};
   Configurable<float> cfgNTPCClsLoose{"cfgNTPCClsLoose", 40.f, "Loose minimum number of found TPC clusters"};
-  Configurable<float> cfgMinNITSCls{"cfgMinNITSCls", 5.f, "Minimum number of ITS clusters required to keep a track"};
+  Configurable<float> cfgMinNITSCls{"cfgMinNITSCls", 6.f, "Minimum number of ITS clusters required to keep a track"};
+  Configurable<float> cfgMinNITSClsLoose{"cfgMinNITSClsLoose", 5.f, "Minimum number of ITS clusters required to keep a track"};
   Configurable<float> cfgChi2PrTPCCls{"cfgChi2PrTPCCls", 2.5f, "Nominal maximum chi2 per TPC cluster"};
   Configurable<float> cfgChi2PrTPCClsLoose{"cfgChi2PrTPCClsLoose", 4.f, "Loose maximum chi2 per TPC cluster"};
   Configurable<float> cfgChi2PrITSCls{"cfgChi2PrITSCls", 36.f, "Maximum chi2 per ITS cluster required to keep a track"};
+  Configurable<float> cfgChi2PrITSClsTight{"cfgChi2PrITSClsTight", 24.f, "Tight maximum chi2 per ITS cluster required to keep a track"};
 
   Configurable<std::vector<double>> cfgMultGlobalCutPars{"cfgMultGlobalCutPars", std::vector<double>{2272.16, -76.6932, 1.01204, -0.00631545, 1.59868e-05, 136.336, -4.97006, 0.121199, -0.0015921, 7.66197e-06}, "Global vs FT0C multiplicity cut parameters"};
   Configurable<std::vector<double>> cfgMultPVCutPars{"cfgMultPVCutPars", std::vector<double>{3074.43, -106.192, 1.46176, -0.00968364, 2.61923e-05, 182.128, -7.43492, 0.193901, -0.00256715, 1.22594e-05}, "PV vs FT0C multiplicity cut parameters"};
@@ -219,7 +222,7 @@ struct FlowGfwDerivedProducer {
   Configurable<std::vector<float>> cfgCosPATight{"cfgCosPATight", std::vector<float>{0.99f, 0.998f}, "Tight K0 and Lambda cosine-pointing-angle cuts"};
   Configurable<std::vector<float>> cfgCosPALoose{"cfgCosPALoose", std::vector<float>{0.96f, 0.99f}, "Loose K0 and Lambda cosine-pointing-angle cuts"};
 
-  Filter collisionFilter = nabs(aod::collision::posZ) < cfgCutVertex;
+  Filter collisionFilter = nabs(aod::collision::posZ) < cfgVtxZ.value;
   Filter trackFilter = (aod::track::pt > cfgPtMin) && (aod::track::pt < cfgPtMax) && (nabs(aod::track::eta) < cfgEtaMax);
 
   Produces<aod::GfwCollisions> outputCollisions;
@@ -257,7 +260,7 @@ struct FlowGfwDerivedProducer {
     const std::string dcaXyFormula = "[0]*" + cfgDCAxy.value;
     fDcaXyShape = std::make_unique<TF1>("gfwDerivedDcaXy", dcaXyFormula.c_str(), DcaShapeMinPt, DcaShapeMaxPt);
     fDcaXyShape->SetParameter(0, 1.f);
-    fDcaZShape = std::make_unique<TF1>("gfwDerivedDcaZ", cfgDCAz.value.c_str(), DcaShapeMinPt, DcaShapeMaxPt);
+    fDcaZShape = std::make_unique<TF1>("gfwDerivedDcaZ", cfgDCAzPtDep.value.c_str(), DcaShapeMinPt, DcaShapeMaxPt);
 
     const auto nsigma = nSigmas->getData();
     for (uint32_t row = 0; row < NsigmaRows; ++row) {
@@ -408,6 +411,15 @@ struct FlowGfwDerivedProducer {
     if (multiplicityCorrelated(collision, cent, multTrk)) {
       bits |= aod::gfwcollision::kMultCorr;
     }
+    if (std::abs(collision.posZ()) <= cfgVtxZ.value) {
+      bits |= aod::gfwcollision::kVtxZ;
+    }
+    if (std::abs(collision.posZ()) <= cfgVtxZTight.value) {
+      bits |= aod::gfwcollision::kVtxZTight;
+    }
+    if (std::abs(collision.posZ()) <= cfgVtxZTighter.value) {
+      bits |= aod::gfwcollision::kVtxZTighter;
+    }
     return bits;
   }
 
@@ -418,16 +430,16 @@ struct FlowGfwDerivedProducer {
   }
 
   template <typename TTrack>
-  bool withinDcaZ(TTrack const& track, float nSigma) const
+  bool withinDcaZ(TTrack const& track) const
   {
-    return std::abs(track.dcaZ()) <= (nSigma / DcaZReferenceNsigma) * fDcaZShape->Eval(track.pt());
+    return std::abs(track.dcaZ()) <= fDcaZShape->Eval(track.pt());
   }
 
   template <typename TTrack>
   bool passProducerTrackCuts(TTrack const& track) const
   {
     const bool global = track.isGlobalTrack() || track.isGlobalTrackSDD() != 0;
-    return global && track.itsNCls() >= cfgMinNITSCls.value && track.itsChi2NCl() <= cfgChi2PrITSCls.value;
+    return global;
   }
 
   template <typename TTrack>
@@ -440,17 +452,17 @@ struct FlowGfwDerivedProducer {
     if (withinDcaXy(track, cfgDCAxyNSigmaTight.value)) {
       bits |= aod::gfwtrack::kDCAxyTight;
     }
-    if (withinDcaXy(track, cfgDCAxyNSigmaLoose.value)) {
-      bits |= aod::gfwtrack::kDCAxyLoose;
+    if (withinDcaXy(track, cfgDCAxyNSigmaTighter.value)) {
+      bits |= aod::gfwtrack::kDCAxyTighter;
     }
-    if (cfgDCAzNSigma.value <= 0.f || withinDcaZ(track, cfgDCAzNSigma.value)) {
+    if (std::abs(track.dcaZ()) <= cfgDCAz.value) {
       bits |= aod::gfwtrack::kDCAz;
     }
-    if (withinDcaZ(track, cfgDCAzNSigmaTight.value)) {
+    if (std::abs(track.dcaZ()) <= cfgDCAzTight.value) {
       bits |= aod::gfwtrack::kDCAzTight;
     }
-    if (withinDcaZ(track, cfgDCAzNSigmaLoose.value)) {
-      bits |= aod::gfwtrack::kDCAzLoose;
+    if (cfgDCAzPtDep->empty() || withinDcaZ(track)) {
+      bits |= aod::gfwtrack::kDCAzPtDep;
     }
     if (track.tpcNClsCrossedRows() >= cfgNTPCXrows.value) {
       bits |= aod::gfwtrack::kTPCXrows;
@@ -475,6 +487,18 @@ struct FlowGfwDerivedProducer {
     }
     if (track.tpcChi2NCl() <= cfgChi2PrTPCClsLoose.value) {
       bits |= aod::gfwtrack::kChi2TPCLoose;
+    }
+    if (track.itsChi2NCl() <= cfgChi2PrITSCls.value) {
+      bits |= aod::gfwtrack::kChi2ITS;
+    }
+    if (track.itsChi2NCl() <= cfgChi2PrITSClsTight.value) {
+      bits |= aod::gfwtrack::kChi2ITSTight;
+    }
+    if (track.itsNCls() >= cfgMinNITSCls.value) {
+      bits |= aod::gfwtrack::kITSCls;
+    }
+    if (track.itsNCls() >= cfgMinNITSClsLoose.value) {
+      bits |= aod::gfwtrack::kITSClsLoose;
     }
     return bits;
   }
@@ -523,17 +547,13 @@ struct FlowGfwDerivedProducer {
   }
 
   template <typename TTrack>
-  int nominalPid(TTrack const& track) const
+  int daughterPid(TTrack const& track) const
   {
-    const uint32_t pidBits = packPidWindow(track, NsigmaScaleNominal);
+    const uint32_t pidBits = packPidWindow(track, NsigmaScaleV0Daughters);
     int identifiedPid = -1;
     for (int species = Pions; species <= Protons; ++species) {
       const auto tpcBit = static_cast<uint32_t>(aod::gfwtrack::kTpcPi) << species;
-      const auto tofBit = static_cast<uint32_t>(aod::gfwtrack::kTofPi) << species;
       bool accepted = (pidBits & tpcBit) != 0;
-      if (track.pt() > cfgTofPtCut.value) {
-        accepted = accepted && (pidBits & tofBit) != 0;
-      }
       if (!accepted) {
         continue;
       }
@@ -555,7 +575,7 @@ struct FlowGfwDerivedProducer {
       return false;
     }
     if (requireDaughterPid &&
-        ((pid != Pions && pid != Protons) || nominalPid(track) != pid)) {
+        ((pid != Pions && pid != Protons) || daughterPid(track) != pid)) {
       return false;
     }
     return true;
@@ -702,7 +722,7 @@ struct FlowGfwDerivedProducer {
 
   struct V0SelectionSetup {
     V0CutArray const* cuts;
-    uint32_t bit;
+    uint16_t bit;
     bool requireDaughterPid;
     uint8_t speciesMask;
   };
