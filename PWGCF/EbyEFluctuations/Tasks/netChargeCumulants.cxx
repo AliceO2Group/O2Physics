@@ -106,6 +106,8 @@ static constexpr int NumCategories = 6;
 static constexpr std::size_t MinNumEdges = 2;
 // Maximum number of systematic variations (nominal included): one bit each in the 16-bit systematics mask of the track table
 static constexpr std::size_t MaxSystVariations = 16;
+// Number of parameters (P0, P1, P2) of the pT-dependent DCAxy cut of the systematic variations
+static constexpr std::size_t NumDcaXYPars = 3;
 // Units of the derived track table: pT in MeV/c and eta in 0.001 (16-bit integers)
 static constexpr float PtToMeV = 1000.0f;
 static constexpr float EtaToMilli = 1000.0f;
@@ -750,39 +752,39 @@ struct NetChargeCumulants {
       systCutSets.push_back(nominal);
       systLabels.emplace_back("nominal");
       if (cfgUseSystVariations && cfgTrackType == 0) { // variations are defined for ITS-only tracks
-        for (const auto v : cfgSystItsNCls.value) {
+        for (const auto& v : cfgSystItsNCls.value) {
           SystCuts c = nominal;
           c.nCls = v;
           systCutSets.push_back(c);
           systLabels.emplace_back(Form("ITS nCls >= %d", v));
         }
-        for (const auto v : cfgSystItsChi2.value) {
+        for (const auto& v : cfgSystItsChi2.value) {
           SystCuts c = nominal;
           c.chi2 = v;
           systCutSets.push_back(c);
           systLabels.emplace_back(Form("ITS chi2 < %g", v));
         }
-        for (const auto v : cfgSystDcaZ.value) {
+        for (const auto& v : cfgSystDcaZ.value) {
           SystCuts c = nominal;
           c.dcaZ = v;
           systCutSets.push_back(c);
           systLabels.emplace_back(Form("|DCAz| < %g", v));
         }
-        for (const auto v : cfgSystDcaXYScale.value) {
+        for (const auto& v : cfgSystDcaXYScale.value) {
           SystCuts c = nominal;
           c.dcaXYScale = v;
           systCutSets.push_back(c);
           systLabels.emplace_back(Form("|DCAxy| x %g", v));
         }
-        for (const auto v : cfgSystVz.value) {
+        for (const auto& v : cfgSystVz.value) {
           SystCuts c = nominal;
           c.vz = v;
           systCutSets.push_back(c);
           systLabels.emplace_back(Form("|Vz| < %g", v));
         }
       }
-      if (cfgSystDcaXYPars.value.size() != 3) {
-        LOGF(fatal, "cfgSystDcaXYPars needs exactly 3 values (P0, P1, P2)");
+      if (cfgSystDcaXYPars.value.size() != NumDcaXYPars) {
+        LOGF(fatal, "cfgSystDcaXYPars needs exactly %d values (P0, P1, P2)", static_cast<int>(NumDcaXYPars));
       }
       if (systCutSets.size() > MaxSystVariations) {
         LOGF(fatal, "%d systematic variations (nominal included), at most %d are possible", static_cast<int>(systCutSets.size()), static_cast<int>(MaxSystVariations));
