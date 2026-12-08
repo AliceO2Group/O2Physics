@@ -18,7 +18,6 @@
 #include "PWGHF/Core/HfHelper.h"
 #include "PWGHF/Core/HfMlResponseD0ToKPi.h"
 #include "PWGHF/Core/SelectorCuts.h"
-#include "PWGHF/DataModel/AliasTables.h"
 #include "PWGHF/DataModel/CandidateReconstructionTables.h"
 #include "PWGHF/DataModel/CandidateSelectionTables.h"
 #include "PWGHF/HFC/DataModel/CorrelationTables.h"
@@ -28,7 +27,6 @@
 #include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/MathConstants.h>
@@ -53,11 +51,11 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <tuple>
-#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -414,10 +412,7 @@ struct HfCorrelatorDMesonPairs {
     }
     bool const isSignalD0Cand = std::abs(HfHelper::invMassD0ToPiK(candidate) - MassD0) < massCut;
     bool const isSignalD0barCand = std::abs(HfHelper::invMassD0barToKPi(candidate) - MassD0Bar) < massCut;
-    if (selectSignalRegionOnly && !(isSignalD0Cand || isSignalD0barCand)) {
-      return false;
-    }
-    return true;
+    return !(selectSignalRegionOnly && !(isSignalD0Cand || isSignalD0barCand));
   }
 
   /// ML selections of a candidate
@@ -1017,10 +1012,10 @@ struct HfCorrelatorDMesonPairs {
       auto const particleType = assignParticleTypeD0Gen(particle);
       bool const isDParticle = isTrueD(particleType);
       bool const isDbarParticle = isTrueDbar(particleType);
-      nDevent += isDParticle;
-      nDbarevent += isDbarParticle;
-      nDDbarevent += (isDParticle && isDbarParticle);
-      nDorDbarevent += (isDParticle || isDbarParticle);
+      nDevent += static_cast<int>(isDParticle);
+      nDbarevent += static_cast<int>(isDbarParticle);
+      nDDbarevent += (static_cast<int>(isDParticle) && static_cast<int>(isDbarParticle));
+      nDorDbarevent += (static_cast<int>(isDParticle) || static_cast<int>(isDbarParticle));
 
       registry.fill(HIST("hEtaMcGen"), particle.eta());
       registry.fill(HIST("hPhiMcGen"), particle.phi());
