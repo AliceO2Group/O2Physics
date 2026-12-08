@@ -35,8 +35,8 @@
 #include <THnSparse.h>
 #include <TVector3.h>
 
-#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -480,7 +480,7 @@ struct JetDsSpecSubs {
   {
     const auto scores = candidate.mlScores();
 
-    if (scores.size() == 0) {
+    if (scores.empty()) {
       return 2;
     }
 
@@ -488,8 +488,8 @@ struct JetDsSpecSubs {
     const int nonPromptIndex = mlNonPromptIndex;
 
     if (backgroundIndex < 0 || nonPromptIndex < 0 ||
-        static_cast<size_t>(backgroundIndex) >= scores.size() ||
-        static_cast<size_t>(nonPromptIndex) >= scores.size()) {
+        static_cast<std::size_t>(backgroundIndex) >= scores.size() ||
+        static_cast<std::size_t>(nonPromptIndex) >= scores.size()) {
       return 3;
     }
 
@@ -535,7 +535,7 @@ struct JetDsSpecSubs {
     }
     const float missing = std::numeric_limits<float>::quiet_NaN();
 
-    const float s0 = scores.size() > 0 ? scores[0] : missing;
+    const float s0 = !scores.empty() ? scores[0] : missing;
     const float s1 = scores.size() > 1 ? scores[1] : missing;
     const float s2 = scores.size() > 2 ? scores[2] : missing;
 
