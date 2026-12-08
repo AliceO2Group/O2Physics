@@ -220,6 +220,8 @@ struct lambdajetpolarizationionsderived {
     Configurable<float> apQtMin{"apQtMin", 0.008f, "Armenteros-Podolanski min q_{T} cut."};
     Configurable<float> apQtMax{"apQtMax", 0.11f, "Armenteros-Podolanski max q_{T} cut."};
     // Competing mass rejection: the AP box cannot remove a K0S inside the Lambda mass window, as that candidate lies on the Lambda arc by construction
+    // (the only cut of this group applied regardless of doAnalysisLevelCuts, unless explicitly deactivated via the configurables)
+    Configurable<bool> doCompetingMassCalibration{"doCompetingMassCalibration", false, "Keep the K0S inside compMassRejectionK0Short and tag them in CompetingMassQA/ instead. Calibration only."};
     Configurable<float> compMassRejectionK0Short{"compMassRejectionK0Short", 0.010f, "Competing mass rejection of K0S in GeV/c^2."}; // Same convention as compMassRejection in the TableProducer. Size of the "tag" window of CompetingMassQA/
     // TPC-related:
     Configurable<float> nSigmaTPCPrLike{"nSigmaTPCPrLike", 4.f, "TableProducer default is 5."}; // Same as tpcPidNsigmaCut from TableProducer
@@ -519,8 +521,11 @@ struct lambdajetpolarizationionsderived {
   bool longitudinalRingMode = false;
   bool transverseBeamAxisMode = false;
 
+  // K0S competing mass rejection:
+  // (off in doCompetingMassCalibration runs, which keep these candidates and tag them instead)
+  bool applyK0ShortRejection = false;
   // CompetingMassQA/ -- "Tagged" K0S are V0s that match a K0S hypothesis within margin:
-  // (The K0S-tagged histograms only exist in configs that do NOT apply the rejection)
+  // (The K0S-tagged histograms only exist in doCompetingMassCalibration runs, the only ones that keep these candidates)
   bool fillK0ShortTaggedQA = false;
 
   // QA guards, set once in init and shared by the bookings and the fills:
@@ -598,8 +603,13 @@ struct lambdajetpolarizationionsderived {
     }
     longitudinalRingMode = ringDefSwitches.useRingZ || ringDefSwitches.useRingZT;
     transverseBeamAxisMode = ringDefSwitches.useRingZT;
-    // The tag is defined by the rejection window, so it needs a positive-sized window and a config where isV0Accepted has not already removed the tagged candidates:
-    fillK0ShortTaggedQA = qaSwitches.doCompetingMassQA && !analysisLevelCuts.doAnalysisLevelCuts && analysisLevelCuts.compMassRejectionK0Short > 0.f;
+    // K0S competing mass rejection vs tag: a single window, and doCompetingMassCalibration decides whether its candidates are removed or tagged:
+    if (analysisLevelCuts.doCompetingMassCalibration && !(analysisLevelCuts.compMassRejectionK0Short > 0.f))
+      LOG(fatal) << "analysisLevelCuts.doCompetingMassCalibration needs a positive compMassRejectionK0Short: it is the window of the K0S tag.";
+    if (analysisLevelCuts.doCompetingMassCalibration && !qaSwitches.doCompetingMassQA)
+      LOG(fatal) << "analysisLevelCuts.doCompetingMassCalibration needs qaSwitches.doCompetingMassQA: the K0S rejection would be silently off, with nothing tagged.";
+    applyK0ShortRejection = analysisLevelCuts.compMassRejectionK0Short > 0.f && !analysisLevelCuts.doCompetingMassCalibration;
+    fillK0ShortTaggedQA = qaSwitches.doCompetingMassQA && analysisLevelCuts.doCompetingMassCalibration;
     // Calculating the QA guards we've defined before init():
     doMixingQA = fakePolSwitches.doMixedEventProxies && qaSwitches.doEventMixingQA;
     doResamplingPassQA = fakePolSwitches.nProxyResamples > 1;
@@ -1022,35 +1032,39 @@ struct lambdajetpolarizationionsderived {
     // ===============================
     // V0 consumer selection level QAing and signal extraction:
     // (Mirrors GeneralQA/hSelectionV0s from the lambdaJetPolarizationIons.cxx macro, but for isV0Accepted)
-    if (analysisLevelCuts.doAnalysisLevelCuts) { // Booked only when the cuts are actually applied
+    { // Always booked, as the K0S competing mass rejection always runs
       struct CutLabel {
         std::string label;
         bool enabled; // Same trick as in the TableProducer: selections that are not in use are greyed out
       };
-      const std::vector<CutLabel> v0AnalysisCutLabels = {
-        {"All consumer V0s", true},
-        {"p_{T} (min)", analysisLevelCuts.v0MinPt > 0.f},
-        {"p_{T} (max)", analysisLevelCuts.v0MaxPt < 999.f},
-        {"|y_{#Lambda}|", analysisLevelCuts.v0MaxRap < 999.f},
-        {"|#eta_{#Lambda}|", analysisLevelCuts.v0MaxEta < 999.f},
-        {"AP |#alpha| (min)", analysisLevelCuts.apAlphaMin > 0.f},
-        {"AP |#alpha| (max)", analysisLevelCuts.apAlphaMax < 1.f},
-        {"AP q_{T} (min)", analysisLevelCuts.apQtMin > 0.f},
-        {"AP q_{T} (max)", analysisLevelCuts.apQtMax < 999.f},
-        {"K^{0}_{S} competing mass", analysisLevelCuts.compMassRejectionK0Short > 0.f},
-        {"TPC n#sigma (p-like)", analysisLevelCuts.nSigmaTPCPrLike < 999.f},
-        {"TPC n#sigma (#pi-like)", analysisLevelCuts.nSigmaTPCPiLike < 999.f},
-        {"DCA_{V0 daughters}", analysisLevelCuts.v0MaxDcaDau < 999.f},
-        {"V0 cosPA", analysisLevelCuts.v0MinCosPA > -1.f},
-        {"V0 radius (min)", analysisLevelCuts.v0MinRadius > 0.f},
-        {"V0 radius (max)", analysisLevelCuts.v0MaxRadius < 999.f},
-        {"DCA_{p-like} to PV", analysisLevelCuts.v0MinDcaPrLikeToPV > 0.f},
-        {"DCA_{#pi-like} to PV", analysisLevelCuts.v0MinDcaPiLikeToPV > 0.f},
-        {"#phi_{V0}", (v0PhiLimitsVec[0] > 0.f || v0PhiLimitsVec[1] < constants::math::TwoPI)},
-        {"V0 Mass (min)", analysisLevelCuts.v0MassMin > 0.f},
-        {"V0 Mass (max)", analysisLevelCuts.v0MassMax < 999.f},
-        {"Final accepted", true},
-      };
+      // The labels follow the two blocks of isV0Accepted. A skipped block fills no bin, so its labels are not booked either:
+      std::vector<CutLabel> v0AnalysisCutLabels = {{"All consumer V0s", true}};
+      if (analysisLevelCuts.doAnalysisLevelCuts) {
+        const std::vector<CutLabel> analysisLevelCutLabels = {
+          {"p_{T} (min)", analysisLevelCuts.v0MinPt > 0.f},
+          {"p_{T} (max)", analysisLevelCuts.v0MaxPt < 999.f},
+          {"|y_{#Lambda}|", analysisLevelCuts.v0MaxRap < 999.f},
+          {"|#eta_{#Lambda}|", analysisLevelCuts.v0MaxEta < 999.f},
+          {"AP |#alpha| (min)", analysisLevelCuts.apAlphaMin > 0.f},
+          {"AP |#alpha| (max)", analysisLevelCuts.apAlphaMax < 1.f},
+          {"AP q_{T} (min)", analysisLevelCuts.apQtMin > 0.f},
+          {"AP q_{T} (max)", analysisLevelCuts.apQtMax < 999.f},
+          {"TPC n#sigma (p-like)", analysisLevelCuts.nSigmaTPCPrLike < 999.f},
+          {"TPC n#sigma (#pi-like)", analysisLevelCuts.nSigmaTPCPiLike < 999.f},
+          {"DCA_{V0 daughters}", analysisLevelCuts.v0MaxDcaDau < 999.f},
+          {"V0 cosPA", analysisLevelCuts.v0MinCosPA > -1.f},
+          {"V0 radius (min)", analysisLevelCuts.v0MinRadius > 0.f},
+          {"V0 radius (max)", analysisLevelCuts.v0MaxRadius < 999.f},
+          {"DCA_{p-like} to PV", analysisLevelCuts.v0MinDcaPrLikeToPV > 0.f},
+          {"DCA_{#pi-like} to PV", analysisLevelCuts.v0MinDcaPiLikeToPV > 0.f},
+          {"#phi_{V0}", (v0PhiLimitsVec[0] > 0.f || v0PhiLimitsVec[1] < constants::math::TwoPI)},
+          {"V0 Mass (min)", analysisLevelCuts.v0MassMin > 0.f},
+          {"V0 Mass (max)", analysisLevelCuts.v0MassMax < 999.f},
+        };
+        v0AnalysisCutLabels.insert(v0AnalysisCutLabels.end(), analysisLevelCutLabels.begin(), analysisLevelCutLabels.end());
+      }
+      v0AnalysisCutLabels.push_back({"K^{0}_{S} competing mass", applyK0ShortRejection}); // Always evaluated (greyed out in doCompetingMassCalibration runs)
+      v0AnalysisCutLabels.push_back({"Final accepted", true});
       const int nAnalysisCutBins = static_cast<int>(v0AnalysisCutLabels.size());
  
       auto hAnalysisLevelSelectionV0s = histos.add<TH1>("SelectionFlow/hAnalysisLevelSelectionV0s", "Analysis-level V0 selection flow", kTH1D, {{nAnalysisCutBins, -0.5, static_cast<double>(nAnalysisCutBins) - 0.5}});
@@ -1063,14 +1077,17 @@ struct lambdajetpolarizationionsderived {
         hAnalysisLevelSelectionV0s->GetXaxis()->SetBinLabel(i + 1, lbl.c_str()); // First non-underflow bin is bin 1
         h2dAnalysisLevelSelectionV0sVsMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
       }
-      histos.add("SelectionFlow/h2dArmenterosInput", "h2dArmenterosInput;Armenteros #alpha;Armenteros q_{T} (GeV/c)", kTH2D, {axisConfigurations.axisAPAlpha, axisConfigurations.axisAPQt});
-      histos.add("SelectionFlow/h2dArmenterosAnalysisCuts", "h2dArmenterosAnalysisCuts;Armenteros #alpha;Armenteros q_{T} (GeV/c)", kTH2D, {axisConfigurations.axisAPAlpha, axisConfigurations.axisAPQt});
+      if (analysisLevelCuts.doAnalysisLevelCuts) { // The AP plots are still booked only with the cuts on
+        histos.add("SelectionFlow/h2dArmenterosInput", "h2dArmenterosInput;Armenteros #alpha;Armenteros q_{T} (GeV/c)", kTH2D, {axisConfigurations.axisAPAlpha, axisConfigurations.axisAPQt});
+        histos.add("SelectionFlow/h2dArmenterosAnalysisCuts", "h2dArmenterosAnalysisCuts;Armenteros #alpha;Armenteros q_{T} (GeV/c)", kTH2D, {axisConfigurations.axisAPAlpha, axisConfigurations.axisAPQt});
+      }
     }
 
     // ===============================
     // CompetingMassQA/ for K0S reconstructed under the Lambda-like hypothesis
     // ===============================
     // Filled once per V0 that survives this config's selection (jet-independent).
+    // (The K0S rejection included: the m_{pi pi} band only keeps its K0S peak whole in doCompetingMassCalibration runs)
     // The walking peak/edge in mass caused by K0S is already studied under: FakePolDrivers/PhiAEE/h2dMassVsPhiAEE
     // and FakePolDrivers/CosHEE/ByMass/h2dCountsCosThetaHEEVsFullMass (its cos(theta)_{HEE} vs mass curve, and the hole the rejection leaves on true Lambdas).
     if (qaSwitches.doCompetingMassQA) {
@@ -1089,8 +1106,8 @@ struct lambdajetpolarizationionsderived {
       // PID dependence of the contamination
       // (a pi+ would only pass as a proton when the TPC-PID bands merge)
       histos.add("CompetingMassQA/h2dPrLikePVsMassK0Short", "p_{p-like} vs m_{K^{0}_{S}-like};p_{p-like} (GeV/c);m_{#pi#pi} (GeV/c^{2});Counts", kTH2D, {axisConfigurations.axisPt, axisConfigurations.axisK0ShortMass});
-      // K0S-tagged candidates (|m_{pi pi} - m_{K0S}| < compMassRejectionK0Short))
-      // (booked only where they can be filled: a config that applies the rejection has no tagged candidate left)
+      // K0S-tagged candidates (|m_{pi pi} - m_{K0S}| < compMassRejectionK0Short)
+      // (booked only in doCompetingMassCalibration runs: any other config with a positive window has already rejected them in isV0Accepted)
       if (fillK0ShortTaggedQA) {
         // Where "tagged" candidates sit in the AP plane:
         histos.add("CompetingMassQA/h2dArmenterosK0ShortTagged", "h2dArmenterosK0ShortTagged;Armenteros #alpha;Armenteros q_{T} (GeV/c)", kTH2D, {axisConfigurations.axisAPAlpha, axisConfigurations.axisAPQt});
@@ -1635,7 +1652,7 @@ struct lambdajetpolarizationionsderived {
       histos.add("EventMixingQA/RingOverlap/SubJet/pSinZetaVsCentrality", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs Centrality (SubJet);Centrality (%);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisCentrality});
       histos.add("EventMixingQA/RingOverlap/SubJet/pSinZetaVsPVz", "<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}> vs PVz (SubJet);PVz (cm);<sin#zeta> = <(#hat{n}_{own} #times #hat{n}_{mix}) #upoint #hat{p}_{#Lambda}>", kTProfile, {axisConfigurations.axisPVzCoarse});
 
-      // The longitudinal rings' overlap (R_z and R_z^T) between the mixed-event jets and FastJet's jets:
+      // The longitudinal rings' overlap (R_z and R_z^T) between the mixed-event jets and FastJet's jets (or the leading particles/subleading jets):
       // One can show that, under a phenomenology prediction's ansatz, <n_z^own n_z^mix>/<(n_z^own)^2> is the fraction of the true signal that contaminates the mixed-event estimator.
       if (longitudinalRingMode) {
         // Longitudinal ring overlap -- LeadP:
@@ -1840,107 +1857,113 @@ struct lambdajetpolarizationionsderived {
 
   AnalysisCutFlowCounter v0AnalysisCutCounter{-1, &histos}; // Any index works here (resetForNewV0 is always called for a new V0 anyways)
  
-  /// \brief A function that applies analysisLevelCuts' cuts to select V0s
+  /// \brief Applies the V0 selection in two blocks: the analysisLevelCuts (only with doAnalysisLevelCuts), then the K0S competing mass rejection (always).
+  /// \note  A skipped block fills no bin, so the cut flow booked in init() follows the same two blocks.
   template <typename TV0>
   bool isV0Accepted(TV0 const& v0)
   {
     v0AnalysisCutCounter.resetForNewV0(v0.massV0());
     v0AnalysisCutCounter.fill(); // Bin 0: every V0 candidate reaching the analysis level
 
-    const bool isLambda = v0.isLambda();
-    histos.fill(HIST("SelectionFlow/h2dArmenterosInput"), v0.alpha(), v0.qtArm());
- 
-    // Kinematics:
-    if (v0.v0Pt() < analysisLevelCuts.v0MinPt)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (v0.v0Pt() > analysisLevelCuts.v0MaxPt)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (std::abs(v0.v0Rapidity()) > analysisLevelCuts.v0MaxRap)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (std::abs(v0.v0Eta()) > analysisLevelCuts.v0MaxEta)
-      return false;
-    v0AnalysisCutCounter.fill();
- 
-    // Armenteros cuts to remove K0s (35% of sample) and possible photons (<1% sample, but cheap to remove):
-    if (isLambda) { // Splitting on the Lambda hypothesis in order to properly remove the antiLambda parabola
-      if (v0.alpha() < analysisLevelCuts.apAlphaMin)
+    // Optional analysis-level cuts:
+    if (analysisLevelCuts.doAnalysisLevelCuts) {
+      const bool isLambda = v0.isLambda();
+      histos.fill(HIST("SelectionFlow/h2dArmenterosInput"), v0.alpha(), v0.qtArm());
+
+      // Kinematics:
+      if (v0.v0Pt() < analysisLevelCuts.v0MinPt)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (v0.v0Pt() > analysisLevelCuts.v0MaxPt)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (std::abs(v0.v0Rapidity()) > analysisLevelCuts.v0MaxRap)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (std::abs(v0.v0Eta()) > analysisLevelCuts.v0MaxEta)
         return false;
       v0AnalysisCutCounter.fill();
 
-      if (v0.alpha() > analysisLevelCuts.apAlphaMax)
+      // Armenteros cuts to remove K0s (35% of sample) and possible photons (<1% sample, but cheap to remove):
+      if (isLambda) { // Splitting on the Lambda hypothesis in order to properly remove the antiLambda parabola
+        if (v0.alpha() < analysisLevelCuts.apAlphaMin)
+          return false;
+        v0AnalysisCutCounter.fill();
+
+        if (v0.alpha() > analysisLevelCuts.apAlphaMax)
+          return false;
+        v0AnalysisCutCounter.fill();
+      } else {
+        if (v0.alpha() > -1*analysisLevelCuts.apAlphaMin)
+          return false;
+        v0AnalysisCutCounter.fill();
+
+        if (v0.alpha() < -1*analysisLevelCuts.apAlphaMax)
+          return false;
+        v0AnalysisCutCounter.fill();
+      }
+      if (v0.qtArm() < analysisLevelCuts.apQtMin)
         return false;
       v0AnalysisCutCounter.fill();
-    } else {
-      if (v0.alpha() > -1*analysisLevelCuts.apAlphaMin)
+      if (v0.qtArm() > analysisLevelCuts.apQtMax)
         return false;
       v0AnalysisCutCounter.fill();
 
-      if (v0.alpha() < -1*analysisLevelCuts.apAlphaMax)
+      // TPC-related:
+      if (std::abs(v0.prLikeTPCNSigma()) > analysisLevelCuts.nSigmaTPCPrLike)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (std::abs(v0.piLikeTPCNSigma()) > analysisLevelCuts.nSigmaTPCPiLike)
+        return false;
+      v0AnalysisCutCounter.fill();
+
+      // Topological:
+      if (v0.dcaV0Daughters() > analysisLevelCuts.v0MaxDcaDau)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (v0.v0CosPA() < analysisLevelCuts.v0MinCosPA)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (v0.v0Radius() < analysisLevelCuts.v0MinRadius)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (v0.v0Radius() > analysisLevelCuts.v0MaxRadius)
+        return false;
+      v0AnalysisCutCounter.fill();
+
+      // Daughter DCAs to the PV:
+      // Datamodel stores these per charge charge, so the proton-like/pion-like mapping needs the hypothesis
+      const float dcaPrLikeToPV = std::abs(isLambda ? v0.dcaPosToPV() : v0.dcaNegToPV());
+      const float dcaPiLikeToPV = std::abs(isLambda ? v0.dcaNegToPV() : v0.dcaPosToPV());
+      if (dcaPrLikeToPV < analysisLevelCuts.v0MinDcaPrLikeToPV)
+        return false;
+      v0AnalysisCutCounter.fill();
+      if (dcaPiLikeToPV < analysisLevelCuts.v0MinDcaPiLikeToPV)
+        return false;
+      v0AnalysisCutCounter.fill();
+
+      if (v0.v0Phi() < v0PhiLimitsVec[0] || v0.v0Phi() > v0PhiLimitsVec[1])
+        return false;
+      v0AnalysisCutCounter.fill();
+
+      if (v0.massV0() < analysisLevelCuts.v0MassMin)
+        return false;
+      v0AnalysisCutCounter.fill();
+
+      if (v0.massV0() > analysisLevelCuts.v0MassMax)
         return false;
       v0AnalysisCutCounter.fill();
     }
-    if (v0.qtArm() < analysisLevelCuts.apQtMin)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (v0.qtArm() > analysisLevelCuts.apQtMax)
+
+    // Competing mass rejection of K0S:
+    // (Applied regardless of doAnalysisLevelCuts, unless compMassRejectionK0Short <= 0 or doCompetingMassCalibration is on)
+    if (applyK0ShortRejection && std::abs(v0.massK0Short() - K0ShortMass) < analysisLevelCuts.compMassRejectionK0Short)
       return false;
     v0AnalysisCutCounter.fill();
 
-    // Competing mass rejection of K0S (if compMassRejectionK0Short < 0, this cut does nothing):
-    if (std::abs(v0.massK0Short() - K0ShortMass) < analysisLevelCuts.compMassRejectionK0Short)
-      return false;
-    v0AnalysisCutCounter.fill();
- 
-    // TPC-related:
-    if (std::abs(v0.prLikeTPCNSigma()) > analysisLevelCuts.nSigmaTPCPrLike)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (std::abs(v0.piLikeTPCNSigma()) > analysisLevelCuts.nSigmaTPCPiLike)
-      return false;
-    v0AnalysisCutCounter.fill();
- 
-    // Topological:
-    if (v0.dcaV0Daughters() > analysisLevelCuts.v0MaxDcaDau)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (v0.v0CosPA() < analysisLevelCuts.v0MinCosPA)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (v0.v0Radius() < analysisLevelCuts.v0MinRadius)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (v0.v0Radius() > analysisLevelCuts.v0MaxRadius)
-      return false;
-    v0AnalysisCutCounter.fill();
- 
-    // Daughter DCAs to the PV:
-    // Datamodel stores these per charge charge, so the proton-like/pion-like mapping needs the hypothesis
-    const float dcaPrLikeToPV = std::abs(isLambda ? v0.dcaPosToPV() : v0.dcaNegToPV());
-    const float dcaPiLikeToPV = std::abs(isLambda ? v0.dcaNegToPV() : v0.dcaPosToPV());
-    if (dcaPrLikeToPV < analysisLevelCuts.v0MinDcaPrLikeToPV)
-      return false;
-    v0AnalysisCutCounter.fill();
-    if (dcaPiLikeToPV < analysisLevelCuts.v0MinDcaPiLikeToPV)
-      return false;
-    v0AnalysisCutCounter.fill();
-
-    if (v0.v0Phi() < v0PhiLimitsVec[0] || v0.v0Phi() > v0PhiLimitsVec[1])
-      return false;
-    v0AnalysisCutCounter.fill();
-
-    if (v0.massV0() < analysisLevelCuts.v0MassMin)
-      return false;
-    v0AnalysisCutCounter.fill();
-
-    if (v0.massV0() > analysisLevelCuts.v0MassMax)
-      return false;
-    v0AnalysisCutCounter.fill();
- 
     v0AnalysisCutCounter.fill(); // Final accepted V0s. Redundant with the last cut's bin by construction, kept as a stable reference bin
-    histos.fill(HIST("SelectionFlow/h2dArmenterosAnalysisCuts"), v0.alpha(), v0.qtArm());
+    if (analysisLevelCuts.doAnalysisLevelCuts) // Booked only with the cuts on
+      histos.fill(HIST("SelectionFlow/h2dArmenterosAnalysisCuts"), v0.alpha(), v0.qtArm());
     return true;
   }
 
@@ -2829,8 +2852,8 @@ struct lambdajetpolarizationionsderived {
           // Species gate:
           if ((isLambda && !analyseLambda) || (!isLambda && !analyseAntiLambda))
             continue;
-          // Additional analysis-level cuts before caching variables:
-          if (analysisLevelCuts.doAnalysisLevelCuts && !isV0Accepted(v0))
+          // V0 selection before caching variables (K0S competing mass rejection always, analysis-level cuts with doAnalysisLevelCuts):
+          if (!isV0Accepted(v0))
             continue;
  
           const float v0pt = v0.v0Pt();
@@ -3022,7 +3045,7 @@ struct lambdajetpolarizationionsderived {
             const float protonLikeP = protonLikePt * std::cosh(protonLikeEta); // Lab momentum, the variable the TPC dE/dx bands are a function of
             histos.fill(HIST("CompetingMassQA/h2dPrLikePVsMassK0Short"), protonLikeP, v0K0ShortLikeMass);
 
-            // K0S-tagged candidates, with the same window as the rejection:
+            // K0S-tagged candidates, with the same window as the rejection (doCompetingMassCalibration runs only):
             if (fillK0ShortTaggedQA && std::abs(v0K0ShortLikeMass - K0ShortMass) < analysisLevelCuts.compMassRejectionK0Short) {
               histos.fill(HIST("CompetingMassQA/h2dArmenterosK0ShortTagged"), v0.alpha(), v0.qtArm());
               histos.fill(HIST("CompetingMassQA/h2dPrLikePVsPrLikeTPCNSigmaK0ShortTagged"), protonLikeP, v0.prLikeTPCNSigma());
