@@ -842,7 +842,6 @@ struct HfTreeCreatorToXiPiQa {
         }
       }
 
-
       float ptGenBhad = (particle.originMcGen() == RecoDecay::OriginType::NonPrompt) ? mcParticles.rawIteratorAt(particle.idxBhadMotherPart()).pt() : -999.f;
 
       rowCandidateParticles(RecoDecay::m(particle.pVector(), particle.e()),
@@ -888,7 +887,7 @@ struct HfTreeCreatorToXiPiQa {
 
     // Filling candidate properties
     rowCandidateFull.reserve(candidates.size());
-for (const auto& candidate : candidates) {
+    for (const auto& candidate : candidates) {
       fillCandidate<DCAFITTER, FULL, false, MyEventTable>(candidate, tracks, lfTracks, -7, RecoDecay::OriginType::None);
     }
   }

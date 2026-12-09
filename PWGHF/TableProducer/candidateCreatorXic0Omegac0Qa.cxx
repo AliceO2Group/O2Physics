@@ -1240,15 +1240,15 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
       }
     }
 
-    registry.add("hGenCollWithCharm", "hGenCollWithCharm", {kTH2F, {{NGenColl, -0.5, NGenColl-0.5}, {NMcDecayChannels, 0.5, NMcDecayChannels+0.5}}});
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollAll, "All GenColl with CharmBaryon");
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVX, "GenColl passed TVX");
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTF, "GenColl passed TF");
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedITSROF, "GenColl passed ITSROF");
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVXAndTF, "GenColl passed TVX & TF");
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVXAndITSROF, "GenColl passed TVX & ITS ROF");
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTFAndITSROF, "GenColl passed TF & ITS ROF");
-    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1+GenCollPassedTVXAndTFAndITSROF, "GenColl passed TVX & TF & ITS ROF");
+    registry.add("hGenCollWithCharm", "hGenCollWithCharm", {kTH2F, {{NGenColl, -0.5, NGenColl - 0.5}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollAll, "All GenColl with CharmBaryon");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVX, "GenColl passed TVX");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTF, "GenColl passed TF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedITSROF, "GenColl passed ITSROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVXAndTF, "GenColl passed TVX & TF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVXAndITSROF, "GenColl passed TVX & ITS ROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTFAndITSROF, "GenColl passed TF & ITS ROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVXAndTFAndITSROF, "GenColl passed TVX & TF & ITS ROF");
 
     registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#Xi^{0}_{c} #rightarrow #Xi #pi");
     registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#Xi^{0}_{c} #rightarrow #Omega K");
@@ -1256,14 +1256,14 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#Omega^{0}_{c} #rightarrow #Omega K");
     registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#Omega^{0}_{c} #rightarrow #Xi #pi");
 
-    registry.add("hGenCharmPrompt", ";pT prompt-Charm0;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels+0.5}}});
+    registry.add("hGenCharmPrompt", ";pT prompt-Charm0;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
     registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#Xi^{0}_{c} #rightarrow #Xi #pi");
     registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#Xi^{0}_{c} #rightarrow #Omega K");
     registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#Omega^{0}_{c} #rightarrow #Omega #pi");
     registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#Omega^{0}_{c} #rightarrow #Omega K");
     registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#Omega^{0}_{c} #rightarrow #Xi #pi");
 
-    registry.add("hGenCharmNonPrompt", ";pT non prompt-Charm;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels+0.5}}});
+    registry.add("hGenCharmNonPrompt", ";pT non prompt-Charm;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#bar{#Xi^{0}_{c}} #rightarrow #Xi #pi");
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#bar{#Xi^{0}_{c}} #rightarrow #Omega K");
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#bar{#Omega^{0}_{c}} #rightarrow #Omega #pi");
@@ -1480,15 +1480,22 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
           bool bcPassTvx = bc.selection_bit(aod::evsel::kIsTriggerTVX);
           bool bcPassTF = bc.selection_bit(aod::evsel::kNoTimeFrameBorder);
           bool bcPassITSROF = bc.selection_bit(aod::evsel::kNoITSROFrameBorder);
-        
+
           registry.fill(HIST("hGenCollWithCharm"), GenCollAll, channel);
-          if (bcPassTvx) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVX, channel);
-          if (bcPassTF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTF, channel);
-          if (bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedITSROF, channel);
-          if (bcPassTvx && bcPassTF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTF, channel);
-          if (bcPassTvx && bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndITSROF, channel);
-          if (bcPassTF && bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTFAndITSROF, channel);
-          if (bcPassTvx && bcPassTF && bcPassITSROF) registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTFAndITSROF, channel);
+          if (bcPassTvx)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVX, channel);
+          if (bcPassTF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTF, channel);
+          if (bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedITSROF, channel);
+          if (bcPassTvx && bcPassTF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTF, channel);
+          if (bcPassTvx && bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndITSROF, channel);
+          if (bcPassTF && bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTFAndITSROF, channel);
+          if (bcPassTvx && bcPassTF && bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTFAndITSROF, channel);
         }
       }
     } // end of collision loop
