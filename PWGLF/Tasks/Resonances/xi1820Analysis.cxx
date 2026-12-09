@@ -44,6 +44,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <map>
@@ -627,13 +628,13 @@ struct Xi1820Analysis {
     return false;
   }
 
-  template <typename FirstVectorType, typename SecondVectorType>
-  static std::array<float, 3> deltaR(const FirstVectorType& first, const SecondVectorType& second)
+  template <typename LambdaVectorType, typename PartnerVectorType>
+  static std::array<float, 3> deltaR(const LambdaVectorType& lambdaVec, const PartnerVectorType& partnerVec)
   {
-    const float dPhi = RecoDecay::constrainAngle(first.Phi() - second.Phi(), -constants::math::PI);
-    const float dEta = first.Eta() - second.Eta();
-    const float pt1 = first.Pt();
-    const float pt2 = second.Pt();
+    const float dPhi = RecoDecay::constrainAngle(lambdaVec.Phi() - partnerVec.Phi(), -constants::math::PI);
+    const float dEta = lambdaVec.Eta() - partnerVec.Eta();
+    const float pt1 = lambdaVec.Pt();
+    const float pt2 = partnerVec.Pt();
     const float sum = pt1 + pt2;
     const float dPt = (pt1 - pt2) / sum;
     return {dPhi, dEta, dPt};
@@ -2132,8 +2133,8 @@ struct Xi1820Analysis {
   {
     // Process MC generated particles (no reconstruction requirement)
     // Charged and neutral Xi(1820) states have distinct PDG codes.
-    const bool isGenEventSelected = !(additionalConfig.cMCVtxIn10 && std::abs(mcCollision.posZ()) >= MCVertexZMax) &&
-                                    !(additionalConfig.cMCINELgt0 && !mcCollision.isInelGt0());
+    const bool isGenEventSelected = (!additionalConfig.cMCVtxIn10 || std::abs(mcCollision.posZ()) < MCVertexZMax) &&
+                                    (!additionalConfig.cMCINELgt0 || mcCollision.isInelGt0());
     const auto genMultiplicity = mcCollision.multMCNParticlesEta05();
     if (isGenEventSelected) {
       histos.fill(HIST("MC/hMCTruthGenEvents"), genMultiplicity);
