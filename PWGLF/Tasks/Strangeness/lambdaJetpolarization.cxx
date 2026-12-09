@@ -248,14 +248,14 @@ struct LambdaJetpolarization {
     pass(1);
 
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hProtonTPCcrossedRows"), anti ? neg.tpcNClsCrossedRows() : pos.tpcNClsCrossedRows());
+      registryData.fill(HIST("QA/AntiLambda/hProtonTPCcrossedRows"), neg.tpcNClsCrossedRows());
     } else {
-      registryData.fill(HIST("QA/Lambda/hProtonTPCcrossedRows"), anti ? neg.tpcNClsCrossedRows() : pos.tpcNClsCrossedRows());
+      registryData.fill(HIST("QA/Lambda/hProtonTPCcrossedRows"), pos.tpcNClsCrossedRows());
     }
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hPionTPCcrossedRows"), anti ? pos.tpcNClsCrossedRows() : neg.tpcNClsCrossedRows());
+      registryData.fill(HIST("QA/AntiLambda/hPionTPCcrossedRows"), pos.tpcNClsCrossedRows());
     } else {
-      registryData.fill(HIST("QA/Lambda/hPionTPCcrossedRows"), anti ? pos.tpcNClsCrossedRows() : neg.tpcNClsCrossedRows());
+      registryData.fill(HIST("QA/Lambda/hPionTPCcrossedRows"), neg.tpcNClsCrossedRows());
     }
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hTPCcrossedRows"), pos.tpcNClsCrossedRows());
@@ -271,14 +271,14 @@ struct LambdaJetpolarization {
       return false;
     pass(2);
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hProtonTPCfoundClusters"), anti ? neg.tpcNClsFound() : pos.tpcNClsFound());
+      registryData.fill(HIST("QA/AntiLambda/hProtonTPCfoundClusters"), neg.tpcNClsFound());
     } else {
-      registryData.fill(HIST("QA/Lambda/hProtonTPCfoundClusters"), anti ? neg.tpcNClsFound() : pos.tpcNClsFound());
+      registryData.fill(HIST("QA/Lambda/hProtonTPCfoundClusters"), pos.tpcNClsFound());
     }
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hPionTPCfoundClusters"), anti ? pos.tpcNClsFound() : neg.tpcNClsFound());
+      registryData.fill(HIST("QA/AntiLambda/hPionTPCfoundClusters"), pos.tpcNClsFound());
     } else {
-      registryData.fill(HIST("QA/Lambda/hPionTPCfoundClusters"), anti ? pos.tpcNClsFound() : neg.tpcNClsFound());
+      registryData.fill(HIST("QA/Lambda/hPionTPCfoundClusters"), neg.tpcNClsFound());
     }
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hTPCfoundClusters"), pos.tpcNClsFound());
@@ -296,14 +296,14 @@ struct LambdaJetpolarization {
     const float posRatio = pos.tpcNClsFindable() > 0 ? static_cast<float>(pos.tpcNClsCrossedRows()) / pos.tpcNClsFindable() : -1.f;
     const float negRatio = neg.tpcNClsFindable() > 0 ? static_cast<float>(neg.tpcNClsCrossedRows()) / neg.tpcNClsFindable() : -1.f;
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hProtonTPCcrossedOverFindable"), anti ? negRatio : posRatio);
+      registryData.fill(HIST("QA/AntiLambda/hProtonTPCcrossedOverFindable"), negRatio);
     } else {
-      registryData.fill(HIST("QA/Lambda/hProtonTPCcrossedOverFindable"), anti ? negRatio : posRatio);
+      registryData.fill(HIST("QA/Lambda/hProtonTPCcrossedOverFindable"), posRatio);
     }
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hPionTPCcrossedOverFindable"), anti ? posRatio : negRatio);
+      registryData.fill(HIST("QA/AntiLambda/hPionTPCcrossedOverFindable"), posRatio);
     } else {
-      registryData.fill(HIST("QA/Lambda/hPionTPCcrossedOverFindable"), anti ? posRatio : negRatio);
+      registryData.fill(HIST("QA/Lambda/hPionTPCcrossedOverFindable"), negRatio);
     }
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hTPCcrossedOverFindable"), posRatio);
@@ -334,14 +334,14 @@ struct LambdaJetpolarization {
       return false;
     pass(5);
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hProtonPt"), anti ? neg.pt() : pos.pt());
+      registryData.fill(HIST("QA/AntiLambda/hProtonPt"), neg.pt());
     } else {
-      registryData.fill(HIST("QA/Lambda/hProtonPt"), anti ? neg.pt() : pos.pt());
+      registryData.fill(HIST("QA/Lambda/hProtonPt"), pos.pt());
     }
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hPionPt"), anti ? pos.pt() : neg.pt());
+      registryData.fill(HIST("QA/AntiLambda/hPionPt"), pos.pt());
     } else {
-      registryData.fill(HIST("QA/Lambda/hPionPt"), anti ? pos.pt() : neg.pt());
+      registryData.fill(HIST("QA/Lambda/hPionPt"), neg.pt());
     }
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hDaughterPt"), pos.pt());
@@ -357,14 +357,14 @@ struct LambdaJetpolarization {
       return false;
     pass(6);
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hProtonEta"), anti ? neg.eta() : pos.eta());
+      registryData.fill(HIST("QA/AntiLambda/hProtonEta"), neg.eta());
     } else {
-      registryData.fill(HIST("QA/Lambda/hProtonEta"), anti ? neg.eta() : pos.eta());
+      registryData.fill(HIST("QA/Lambda/hProtonEta"), pos.eta());
     }
     if (anti) {
-      registryData.fill(HIST("QA/AntiLambda/hPionEta"), anti ? pos.eta() : neg.eta());
+      registryData.fill(HIST("QA/AntiLambda/hPionEta"), pos.eta());
     } else {
-      registryData.fill(HIST("QA/Lambda/hPionEta"), anti ? pos.eta() : neg.eta());
+      registryData.fill(HIST("QA/Lambda/hPionEta"), neg.eta());
     }
     if (anti) {
       registryData.fill(HIST("QA/AntiLambda/hDaughterEta"), pos.eta());
