@@ -13,6 +13,31 @@
 /// \brief Analysis task for radial-flow fluctuations between species of identified hadrons: v0(pT) and factorization breaking of pions, kaons and protons.
 /// \author Somadutta Bhatta, Anne Dijkstra
 
+// How the analysis runs
+// ---------------------
+// Each event is split into two subevents, A (eta < -gap/2) and B (eta > gap/2), within |eta| < 0.8, for the gaps
+// 0 and 0.4. In each subevent we count the particles of every species in pT bins, n(pT) = N(pT) / N (the spectrum
+// normalised to one), and the mean transverse momentum [pT] of the charged particles with 0.2 < pT < 3 GeV/c.
+// A species takes part in an event only if it has at least two particles in the subevent.
+//
+//  1. processDataMean / processMcMean: event averages in 1% centrality bins, <[pT]_A>, <[pT]_B> and <n(pT)> of every
+//     species, plus the response of n(pT) to a common rescaling and to a boost of all momenta (used offline).
+//     Every mean is taken over the events that enter the corresponding fluctuation: <n(pT)> and the [pT] of the
+//     other subevent over the events with the species present, the <n(pT)> of a pair over the events with both.
+//     The output is stored as the calibration of the fluctuation pass.
+//  2. processDataFluc / processMcFluc: per event, deviations from these 1% means, d[pT] = [pT] - <[pT]> and
+//     dn(pT) = n(pT) - <n(pT)>, and their products, averaged in 10% centrality classes:
+//        Fluc/<level>/gap<g>/ptAptB                       <d[pT]_A d[pT]_B>                   (variance of [pT])
+//        Fluc/<level>/gap<g>/<species>/nA, nB             <n(pT)> in A, in B
+//        Fluc/<level>/gap<g>/<species>/covNAPtB, covNBPtA <dn_A(pT) d[pT]_B>, <dn_B(pT) d[pT]_A>   (v0(pT))
+//        Fluc/<level>/gap<g>/<a>_<c>/covAB, covBA         <dn^a_A(pT_1) dn^c_B(pT_2)>, <dn^a_B(pT_1) dn^c_A(pT_2)>
+//     for the pairs of h+-, pi, K and p (10 pairs, the same-species ones included). v0(pT) = cov / (<n> sigma).
+//     The bootstrap replicas (Poisson weights, seeded per event) are in Bootstrap/... with the same names and
+//     one more leading axis, the replica number.
+//  3. processMcEff: efficiency and purity maps of the selected hadrons (weights (1 - fake) / efficiency).
+//  4. processCutQA, processBeforeSelection: event, track and PID QA, the PID scheme study and PID calibration samples.
+// <level> is "reco" (data, or reconstructed MC) or "gen" (MC generator level, true species).
+
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
@@ -44,21 +69,21 @@
 #include <TH3.h>
 #include <THn.h>
 #include <TList.h>
+#include <TObject.h>
 #include <TPDGCode.h>
 #include <TParticlePDG.h>
 #include <TProfile.h>
 #include <TProfile2D.h>
+#include <TProfile3D.h>
 #include <TRandom3.h>
 #include <TString.h>
-
-#include <Rtypes.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <limits>
 #include <memory>
 #include <string>
@@ -69,34 +94,36 @@ using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
 
-// ---- layout of the flat bootstrap arrays: species stacks, pT grid, classes, flat indices; the offline
-// macros keep a copy and check layoutString() (histogram qa/layout) against it
-namespace o2::analysis::rfsc
+namespace
 {
-
-// ---- species ------------------------------------------------------------------
-// 2D stack (first NSp2D species): charged hadrons and the identified hadrons; they enter the
-// two-dimensional sums NN (species-pair covariance). The 1D stack adds the proton cross-checks:
-// antiprotons, and protons in the DCA_xy core and tail (low pT).
+// ===========================================================================
+// Species, pT bins, subevents, centrality
+// ===========================================================================
+// The first four species enter the species-pair covariance; the last three are cross-checks of the protons.
 enum Species : int {
-  Bulk = 0,
+  Bulk = 0, // all charged hadrons (h+-)
   Pion,
   Kaon,
   Proton,
-  AntiProton, // first species of the 1D-only part
-  ProtonDcaCore,
-  ProtonDcaTail,
+  AntiProton,    // the antiprotons alone
+  ProtonDcaCore, // protons with pT < cfgDcaSpPtMax inside the nominal DCAxy cut
+  ProtonDcaTail, // protons with pT < cfgDcaSpPtMax in the DCAxy tail (secondaries)
   NSpecies
 };
-constexpr int NSp2D = AntiProton; // = 4
-constexpr int NSp1D = NSpecies;   // = 7
+constexpr std::array<const char*, NSpecies> SpName = {"bulk", "pion", "kaon", "proton", "antiproton", "protonDcaCore", "protonDcaTail"};
 
-constexpr std::array<const char*, NSp1D> SpName = {"bulk", "pion", "kaon", "proton", "antiproton", "protonDcaCore", "protonDcaTail"};
+// pairs of the covariance maps <dn^a dn^c>: every pair of h+-, pi, K, p, the same-species ones included
+constexpr int NPairs = 10;
+constexpr std::array<std::array<int, 2>, NPairs> Pairs = {{{Bulk, Bulk}, {Bulk, Pion}, {Bulk, Kaon}, {Bulk, Proton}, {Pion, Pion}, {Pion, Kaon}, {Pion, Proton}, {Kaon, Kaon}, {Kaon, Proton}, {Proton, Proton}}};
+// subevent order of a pair (a, c): AB = a in A and c in B, BA = a in B and c in A (only for a != c)
+constexpr int NOrders = 2;
+constexpr int OrderAB = 0;
+constexpr int OrderBA = 1;
+constexpr std::array<const char*, NOrders> OrderName = {"AB", "BA"};
 
-// ---- pT grid ----------------------------------------------------------------------
 constexpr int NPt = 8;
 constexpr std::array<double, NPt + 1> PtEdges = {0.2, 0.4, 0.8, 1.2, 1.8, 2.4, 3.0, 5.0, 10.0};
-inline int ptBin(double pt)
+int ptBin(double pt)
 {
   if (pt < PtEdges[0] || pt >= PtEdges[NPt]) {
     return -1;
@@ -109,110 +136,67 @@ inline int ptBin(double pt)
   return -1;
 }
 
-constexpr int Dim2D = NSp2D * NPt; // 32
-constexpr int Dim1D = NSp1D * NPt; // 56
-constexpr int idx(int a, int i) { return a * NPt + i; }
-
-// ---- subevents, classes, bootstrap ----------------------------------------------
+constexpr int NSides = 2; // subevents A (eta < 0) and B (eta > 0)
+constexpr int SideA = 0;
+constexpr int SideB = 1;
+/// species of pair p in subevents A and B for the order (OrderAB, OrderBA)
+std::array<int, NSides> pairSpecies(int p, int order)
+{
+  return order == OrderAB ? std::array<int, NSides>{Pairs[p][0], Pairs[p][1]} : std::array<int, NSides>{Pairs[p][1], Pairs[p][0]};
+}
 constexpr int NGap = 2;
-constexpr std::array<double, NGap> EtaGap = {0.0, 0.4}; // full gaps; A = [-0.8, -gap/2], B = [gap/2, 0.8]; 0.4 as in the PRL and the published ALICE v0(pT)
+constexpr std::array<double, NGap> EtaGap = {0.0, 0.4}; // A = [-0.8, -gap/2], B = [gap/2, 0.8]
 constexpr double PoiEtaMax = 0.8;
-constexpr double RefPtLo = 0.2;
+constexpr double RefPtLo = 0.2; // [pT] of the charged particles with RefPtLo <= pT < RefPtHi
 constexpr double RefPtHi = 3.0;
-constexpr int MinNspec = 2; // a species (or reference half) is present with >= 2 particles
+constexpr int MinNspec = 2; // a species (or the [pT] of a subevent) needs at least two particles
 
-constexpr int NRep = 30;
-constexpr int NSlot = NRep + 1; // slot 0 = nominal
-constexpr int NCls = 3;
-constexpr std::array<double, NCls + 1> ClsEdges = {0., 20., 40., 80.};
-constexpr int NBin1 = 80; // 1% centrality bins of the per-bin subtraction, 0-80%
-inline int classOfBin(int bin1)
-{
-  for (int c = 0; c < NCls; ++c) {
-    if (bin1 < ClsEdges[c + 1]) {
-      return c;
-    }
-  }
-  return -1;
-}
+constexpr int NBin1 = 80;    // 1% centrality bins of the mean pass, 0-80%
+constexpr int NCls = 8;      // 10% centrality classes of the fluctuation pass, 0-80%
+constexpr int ClsWidth = 10; // width of a class in %
+constexpr int NRep = 30;     // bootstrap replicas
+constexpr int NLevels = 2;   // reco (data or reconstructed MC), gen (MC generator level)
+constexpr int LevelReco = 0;
+constexpr int LevelGen = 1;
+constexpr std::array<const char*, NLevels> LevelName = {"reco", "gen"};
 
-// flat indices (TH1D bin = index + 1)
-inline int64_t bsNN(int b, int c, int i, int j) { return ((static_cast<int64_t>(b) * NCls + c) * Dim2D + i) * Dim2D + j; }
-inline int64_t bs1(int b, int c, int i) { return (static_cast<int64_t>(b) * NCls + c) * Dim1D + i; }
-inline int64_t bsSp(int b, int c, int a) { return (static_cast<int64_t>(b) * NCls + c) * NSp1D + a; }
-inline int64_t bsPr(int b, int c, int a, int d) { return ((static_cast<int64_t>(b) * NCls + c) * NSp2D + a) * NSp2D + d; }
-inline int64_t bsSc(int b, int c) { return static_cast<int64_t>(b) * NCls + c; }
-inline int64_t bsZ1(int b, int z, int i) { return (static_cast<int64_t>(b) * NBin1 + z) * Dim1D + i; }
-inline int64_t bsZSp(int b, int z, int a) { return (static_cast<int64_t>(b) * NBin1 + z) * NSp1D + a; }
-inline int64_t bsZPr(int b, int z, int a, int d) { return ((static_cast<int64_t>(b) * NBin1 + z) * NSp2D + a) * NSp2D + d; }
+// rescaling and boost of all momenta for the response of n(pT) in the mean pass
+constexpr int NKinShift = 5; // spectrum, rescaled up / down, boosted up / down
+constexpr double KinEps = 0.03;
+constexpr double BstEps = 0.02;
 
-constexpr int64_t LenNN = static_cast<int64_t>(NSlot) * NCls * Dim2D * Dim2D;
-constexpr int64_t Len1 = static_cast<int64_t>(NSlot) * NCls * Dim1D;
-constexpr int64_t LenSp = static_cast<int64_t>(NSlot) * NCls * NSp1D;
-constexpr int64_t LenPr = static_cast<int64_t>(NSlot) * NCls * NSp2D * NSp2D;
-constexpr int64_t LenSc = static_cast<int64_t>(NSlot) * NCls;
-constexpr int64_t LenZ1 = static_cast<int64_t>(NSlot) * NBin1 * Dim1D;
-constexpr int64_t LenZSp = static_cast<int64_t>(NSlot) * NBin1 * NSp1D;
-constexpr int64_t LenZPr = static_cast<int64_t>(NSlot) * NBin1 * NSp2D * NSp2D;
+// ===========================================================================
+// PID
+// ===========================================================================
+enum PidHyp : int { HypPi = 0,
+                    HypKa,
+                    HypPr,
+                    NHyp };
+constexpr std::array<int, NHyp> HypSpecies = {Pion, Kaon, Proton};
+constexpr float ItsNSig = 3.0f; // ITS cluster-size veto of the protons (netprotcumulants.cxx)
 
-/// layout fingerprint written next to the sums, for a consistency check of the code that reads them
-inline std::string layoutString()
-{
-  std::string s = "rfsc-v4 sp2D=" + std::to_string(NSp2D) + " sp1D=" + std::to_string(NSp1D) + " npt=" + std::to_string(NPt) +
-                  " slots=" + std::to_string(NSlot) + " cls=" + std::to_string(NCls) + " bins=" + std::to_string(NBin1) + " gaps=" + std::to_string(NGap) + " gap1=" + std::to_string(EtaGap[1]) + " sp:";
-  for (const auto& n : SpName) {
-    s += std::string(" ") + n;
-  }
-  return s;
-}
-
-} // namespace o2::analysis::rfsc
-
-namespace rfsc = o2::analysis::rfsc;
-
-namespace
-{
-// ---- selection variations (bit v of cfgVarMask). Nominal fills every sum, the others
-//      the one-dimensional sums only (spec section 5).
-enum VarType : int {
-  VarNominal = 0,
-  VarPidTight,   // |n sigma| < 2.0 boxes (and the proton ITS veto)
-  VarPidNoIts,   // nominal boxes without the proton ITS veto
-  VarDcaXyTight, // DCAxy < 0.004 + 0.013/pT
-  VarChi2Tight,  // tpcChi2NCl < 2.0
-  VarNItsTight,  // itsNCls >= 6
-  VarVtxZ,       // |z_vtx| < 8 cm
-  VarPidTpcTof3, // TPC |n sigma| < 3, TPC+TOF |n sigma| < 3 above 0.3 GeV/c, ambiguous rejected
-  NVar
-};
-constexpr std::array<const char*, NVar> VarName = {"nom", "pidTight", "pidNoIts", "dcaXyTight", "chi2Tight", "nItsTight", "vtxZ", "pidTpcTof3"};
-constexpr float PidTpcTofNSig = 3.0f;  // n sigma of the VarPidTpcTof3 identification
-constexpr float PidTpcTofPtMin = 0.3f; // pT above which VarPidTpcTof3 requires TOF
-constexpr float VarNSigTight = 2.0f;
-constexpr std::array<float, 3> VarDcaXyTightCut = {0.004f, 0.013f, 1.0f};
-constexpr float VarChi2TightCut = 2.0f;
-constexpr int VarNItsTightCut = 6;
-constexpr float VarVtxZCut = 8.0f;
-
-// ---- PID scheme study (histograms pid/*): the nominal box and alternatives of existing O2Physics tasks
+// PID scheme study (histograms pid/*): the nominal identification and alternatives used in other O2Physics tasks
 enum PidScheme : int {
-  SchNom = 0,  // identifyHadron, cfgPid.cfgNSig (nominal boxes, no ITS veto: the nominal PID is SchNomItsPr)
-  SchTpcTof3,  // TPC+TOF 3 sigma, TOF above 0.3 GeV/c (VarPidTpcTof3)
+  SchNom = 0,  // identifyHadron, cfgNSig, no ITS veto
+  SchTpcTof3,  // TPC |n sigma| < 3, TPC+TOF |n sigma| < 3 above 0.3 GeV/c, ambiguous rejected
   SchComb,     // v0ptHadPiKaProt.cxx: TPC (and TOF if matched) |n sigma| < 2 below 0.6 GeV/c, above TOF required,
                // combined n sigma < 2, smallest combined n sigma, at most one hypothesis below 3
-  SchNomIts,   // SchNom and the ITS cluster-size veto |n sigma_ITS| < 3 (netprotcumulants.cxx)
+  SchNomIts,   // SchNom and the ITS veto for all hypotheses
   SchCombIts,  // SchComb and the ITS veto
-  SchNom2Its,  // identifyHadron with |n sigma| < VarNSigTight (2) and the ITS veto
-  SchNom3,     // identifyHadron with |n sigma| < PidTpcTofNSig (3)
+  SchNom2Its,  // identifyHadron with |n sigma| < 2 and the ITS veto
+  SchNom3,     // identifyHadron with |n sigma| < 3
   SchNom3Its,  // SchNom3 and the ITS veto
-  SchNomItsPr, // the nominal PID: SchNom and the ITS veto for protons only (hadronOfVariation, VarNominal)
+  SchNomItsPr, // the nominal identification of the analysis: SchNom and the ITS veto for protons only
   NSch
 };
+constexpr float SchNSigTight = 2.0f;
+constexpr float SchNSig3 = 3.0f;
+constexpr float TpcTof3PtMin = 0.3f;  // SchTpcTof3: pT above which TOF is required
 constexpr float CombNSig = 2.0f;      // v0ptHadPiKaProt.cxx cfgnSigmaCutTPC, cfgnSigmaCutTOF, cfgnSigmaCutCombTPCTOF
 constexpr float CombNSigOther = 3.0f; // v0ptHadPiKaProt.cxx cfgnSigmaOtherParticles
 constexpr float CombTpcPtMax = 0.6f;  // v0ptHadPiKaProt.cxx cfgCutPtUpperTPC
-constexpr float ItsNSig = 3.0f;       // netprotcumulants.cxx ITS n sigma veto; flowGfwOmegaXi.cxx daughters
-// PID calibration check (pidCal/nSig): samples and kaon tag cuts (measurement samples only, not analysis cuts)
+
+// PID calibration samples (pidCal/nSig): clean pions and protons from V0 decays, kaons tagged by one detector
 enum CalSample : int { CalPiK0s = 0,
                        CalPrLam,
                        CalKaTofTag, // kaons tagged by TOF: TPC n sigma measured
@@ -220,15 +204,17 @@ enum CalSample : int { CalPiK0s = 0,
                        NCalSample };
 constexpr float CalTagNSig = 2.0f;
 constexpr float CalTagNSigOther = 3.0f;
+constexpr float LamCleanMin = 1.111f; // clean Lambda protons: mass window
+constexpr float LamCleanMax = 1.121f;
+enum CandQa : int { CandK0sClean = 0,
+                    CandLamClean,
+                    NCandQa };
+
 constexpr float ItsOnlyRecoPtMin = 0.1f; // ITS-only tracks: minimum reco pT before the proton pT correction (GeV/c)
 
-// ---- PID hypotheses of the hadron species
-enum PidHyp : int { HypPi = 0,
-                    HypKa,
-                    HypPr,
-                    NHyp };
-
-// ---- cut-flow bins
+// ===========================================================================
+// Event cut flow, MC truth categories
+// ===========================================================================
 enum EvCut : int { EvAll = 0,
                    EvSel8,
                    EvVtxZ,
@@ -240,146 +226,144 @@ enum EvCut : int { EvAll = 0,
                    EvNoCalib,
                    EvRefOK,
                    NEvCut };
-// clean V0 daughters of the PID calibration samples
-enum CandQa : int { CandK0sClean = 0,
-                    CandLamClean,
-                    NCandQa };
-constexpr float LamCleanMin = 1.111f; // clean Lambda protons: mass window (the former narrow signal region)
-constexpr float LamCleanMax = 1.121f;
 
-// ---- rescaling and boost responses of the binned unit-normalised spectra
-constexpr double KinEps = 0.03;
-constexpr double BstEps = 0.02;
+constexpr int ProcDecay = 4; // MC process code of a decay (TMCProcess kPDecay)
 
-// ---- MC process code of a decay (TMCProcess kPDecay)
-constexpr int ProcDecay = 4;
-
-// ---- MC conventions of radialFlowDecorr.cxx: origin of a reco track or candidate with
-//      respect to the MC collision of its reco collision, and the split-vertex QA
+// origin of a reco track with respect to the MC collision of its reco collision
 enum TrackOrigin : int { OriginPrimary = 0,
                          OriginSecondary,
                          OriginOtherColl,
                          OriginNoLabel,
                          NOrigin };
+// split vertices: one MC collision with several reco collisions
 enum VtxQa : int { VtxSingle = 0, // the only reco collision of the MC collision
                    VtxSplitBest,  // the one used among several
                    VtxSplitOther, // the others (skipped)
                    NVtxQa };
-// reco categories of the efficiency / purity maps (eff/<category>_<species>); the generator
-// level is eff/gen_<species>. Purity = recoPrim / recoAll, fake = 1 - purity.
+// reco categories of the efficiency and purity maps (eff/<category>_<species>); the generator level is
+// eff/gen_<species>. Efficiency = reco / gen, purity = reco / recoAll, fake = 1 - purity.
 enum EffCat : int { CatRecoAll = 0,   // all selected tracks identified as the species
                     CatRecoPrim,      // true species, physical primary of the same MC collision (MC kinematics)
                     CatRecoMisId,     // physical primary of the same MC collision, other species
-                    CatRecoSec,       // secondary of the same MC collision (true species or not)
+                    CatRecoSec,       // secondary of the same MC collision
                     CatRecoOtherColl, // particle of another MC collision
                     CatRecoNoLabel,   // no MC label
                     NCat };
 constexpr std::array<const char*, NCat> CatName = {"recoAll", "reco", "recoMisId", "recoSec", "recoOtherColl", "recoNoLabel"};
+// truth of an identified track in the PID scheme study (pid/mc, pid/itsNSig)
+enum PidTruth : int { TruthPrim = 0,
+                      TruthWeakDecay,
+                      TruthMaterial,
+                      TruthWrong,
+                      NPidTruth };
 
-// ---- masses of the stack species (boost response) and of the V0s of the PID calibration samples
 constexpr double MassPi = o2::constants::physics::MassPiPlus;
 constexpr double MassKa = o2::constants::physics::MassKPlus;
 constexpr double MassPr = o2::constants::physics::MassProton;
 constexpr double MassLam = o2::constants::physics::MassLambda0;
 constexpr double MassK0s = o2::constants::physics::MassK0Short;
+constexpr std::array<double, NHyp> HypMass = {MassPi, MassKa, MassPr};
 
-// one particle of the event: stack species, kinematics, weight, mass
-struct SpEntry {
-  int sp;
-  float pt;
-  float eta;
-  float w;
-  float mass;
+// ===========================================================================
+// One event: the normalised spectra and [pT] of the two subevents, for both gaps
+// ===========================================================================
+using Spectrum = std::array<double, NPt>;              // one species, pT bins
+using SpeciesSpectra = std::array<Spectrum, NSpecies>; // all species
+template <typename T>
+using PerGapSide = std::array<std::array<T, NSides>, NGap>; // [gap][subevent]
+
+struct EventSpectra {
+  PerGapSide<SpeciesSpectra> n{};                                // weighted counts, then normalised to one (n(pT) = N(pT) / N)
+  PerGapSide<std::array<double, NSpecies>> count{};              // particles (unweighted), for the presence condition
+  PerGapSide<std::array<bool, NSpecies>> present{};              // count >= MinNspec
+  PerGapSide<double> sumPt{};                                    // sum of w pT of the [pT] particles
+  PerGapSide<double> sumW{};                                     // sum of w
+  PerGapSide<double> nRef{};                                     // number of [pT] particles
+  std::array<bool, NGap> refOK{};                                // both subevents have at least MinNspec [pT] particles
+  std::array<std::array<SpeciesSpectra, NKinShift>, NGap> kin{}; // A+B counts with all momenta rescaled or boosted (mean pass)
 };
-SpEntry makeEntry(int sp, float pt, float eta, float w, float mass)
+
+/// adds one particle of species sp to the subevents of every gap it belongs to
+void addParticle(EventSpectra& ev, int sp, float pt, float eta, float w, double mass)
 {
-  SpEntry e{};
-  e.sp = sp;
-  e.pt = pt;
-  e.eta = eta;
-  e.w = w;
-  e.mass = mass;
-  return e;
+  if (std::abs(eta) >= PoiEtaMax) {
+    return;
+  }
+  const int side = eta < 0.f ? SideA : SideB;
+  const int ib = ptBin(pt);
+  const double mT = std::sqrt(static_cast<double>(pt) * pt + mass * mass);
+  const std::array<int, NKinShift> kinBin = {ib, ptBin(pt * (1. + KinEps)), ptBin(pt * (1. - KinEps)), ptBin(pt + mT * BstEps), ptBin(pt - mT * BstEps)};
+  for (int g = 0; g < NGap; ++g) {
+    if (std::abs(eta) < EtaGap[g] / 2.) {
+      continue;
+    }
+    for (int k = 0; k < NKinShift; ++k) {
+      if (kinBin[k] >= 0) {
+        ev.kin[g][k][sp][kinBin[k]] += w;
+      }
+    }
+    if (ib < 0) {
+      continue;
+    }
+    ev.n[g][side][sp][ib] += w;
+    ev.count[g][side][sp] += 1.;
+    if (sp == Bulk && pt >= RefPtLo && pt < RefPtHi) {
+      ev.sumPt[g][side] += w * pt;
+      ev.sumW[g][side] += w;
+      ev.nRef[g][side] += 1.;
+    }
+  }
 }
 
-// unit-normalised spectra of one event and one selection variation
-struct EventSpectra {
-  std::array<std::array<std::array<double, rfsc::Dim1D>, 2>, rfsc::NGap> n{};   // n_I per gap and subevent (A=0, B=1)
-  std::array<std::array<std::array<double, rfsc::NSp1D>, 2>, rfsc::NGap> cnt{}; // raw counts per species
-  std::array<std::array<std::array<bool, rfsc::NSp1D>, 2>, rfsc::NGap> pres{};
-  std::array<std::array<double, 2>, rfsc::NGap> sumPt{};
-  std::array<std::array<double, 2>, rfsc::NGap> sumW{};
-  std::array<std::array<double, 2>, rfsc::NGap> nRef{};
-  std::array<bool, rfsc::NGap> refOK{};
-};
-
-// pointers into the flat bootstrap histograms of one gap
-struct SumSet {
-  bool has2D = false;
-  double* nn = nullptr;
-  double* ma = nullptr;
-  double* mb = nullptr;
-  double* ga = nullptr;
-  double* gb = nullptr;
-  double* pa = nullptr;
-  double* pb = nullptr;
-  double* cn = nullptr;
-  double* sg = nullptr;
-  double* sc = nullptr;
-  double* cnz = nullptr;
-  double* gaz = nullptr;
-  double* gbz = nullptr;
-  double* paz = nullptr;
-  double* pbz = nullptr;
-  std::vector<std::shared_ptr<TH1>> owners;
-};
-
-// mean-pass profiles of one gap and variation
-struct MeanSet {
-  std::shared_ptr<TProfile> refA, refB;
-  std::shared_ptr<TProfile2D> meanA, meanB, kin0, kinD, bstD;
-};
+/// presence of every species, normalisation of the spectra to one, presence of the [pT] of both subevents
+void finishSpectra(EventSpectra& ev)
+{
+  for (int g = 0; g < NGap; ++g) {
+    for (int side = 0; side < NSides; ++side) {
+      for (int sp = 0; sp < NSpecies; ++sp) {
+        double sum = 0.;
+        for (int i = 0; i < NPt; ++i) {
+          sum += ev.n[g][side][sp][i];
+        }
+        ev.present[g][side][sp] = ev.count[g][side][sp] >= MinNspec;
+        for (int i = 0; i < NPt; ++i) {
+          ev.n[g][side][sp][i] = ev.present[g][side][sp] ? ev.n[g][side][sp][i] / sum : 0.;
+        }
+      }
+    }
+    ev.refOK[g] = ev.nRef[g][SideA] >= MinNspec && ev.nRef[g][SideB] >= MinNspec;
+  }
+}
 } // namespace
 
 struct RadialFlowSpeciesCov {
-  // --- fixed constants ---------------------------------------------------------
-  // modes of cfgPidRec and cfgNoCollInTimeRange
-  enum PidRecMode : int { PidRecOff = 0,
-                          PidRecFactorised,
-                          PidRecMultiDim };
-  enum NoCollMode : int { NoCollOff = 0,
-                          NoCollNarrow,
-                          NoCollStandard };
-  // stages of the ITS-only true-proton QA (eff/itsOnlyTrueProton)
-  enum ItsOnlyStage : int { ItsStageAll = 0,
-                            ItsStageQuality,   // isQualityTrackITS
-                            ItsStageNCls,      // and itsNCls
-                            ItsStageDca };     // and DCAz, DCAxy
-  static constexpr int NSides = 2;             // subevents A (eta < 0) and B (eta > 0)
-  static constexpr int NDet = 2;               // PID detectors of the recentring: TPC, TOF
-  static constexpr int NKinShift = 5;          // spectrum, rescaled up / down, boosted up / down (fillMean)
-  static constexpr float DcaTemplPtMax = 1.5f; // upper pT of the proton DCAxy templates (axis of hDcaXyProton)
-  // centrality estimator choice
   enum ECentralityEstimator {
     CentFT0C = 1,
     CentFT0M = 2
   };
-  // efficiency maps (cent, pT, eta): bulk, pion, kaon, proton
+  enum NoCollMode : int { NoCollOff = 0,
+                          NoCollNarrow,
+                          NoCollStandard };
+  enum PidRecMode : int { PidRecOff = 0,
+                          PidRecFactorised,
+                          PidRecMultiDim };
+  // efficiency maps (cent, pT, eta) of the bulk and of the identified hadrons
   enum EffSp : int { EffBulk = 0,
                      EffPi,
                      EffKa,
                      EffPr,
                      NEff };
   static constexpr std::array<const char*, NEff> EffName = {"bulk", "pion", "kaon", "proton"};
-  // truth of an identified track in the PID scheme study (pid/mc, pid/itsNSig)
-  enum PidTruth : int { TruthPrim = 0,
-                        TruthWeakDecay,
-                        TruthMaterial,
-                        TruthWrong,
-                        NPidTruth };
+  static constexpr std::array<int, NHyp> HypEff = {EffPi, EffKa, EffPr};
+  // stages of the ITS-only true-proton QA (eff/itsOnlyTrueProton)
+  enum ItsOnlyStage : int { ItsStageAll = 0,
+                            ItsStageQuality,
+                            ItsStageNCls,
+                            ItsStageDca };
+  static constexpr float DcaTemplPtMax = 1.5f; // upper pT of the proton DCAxy templates
   // PID recentring (cfgPidRec): mu and sigma of the n sigma of the true species, [detector TPC, TOF][hypothesis],
-  // in the event variables (centrality, z_vtx, multNTracksPV, occupancy) and x = |eta| (TPC) or p (TOF);
-  // an empty cell (sigma <= 0) rejects the track
+  // in the event variables (centrality, z_vtx, multNTracksPV, occupancy) and x = |eta| (TPC) or p (TOF)
+  static constexpr int NDet = 2;
   enum PidRecVar { RecCent = 0,
                    RecZ,
                    RecNPv,
@@ -387,10 +371,12 @@ struct RadialFlowSpeciesCov {
                    RecX,
                    NRecVar };
   static constexpr std::array<const char*, NRecVar> RecVarName = {"cent", "z", "npv", "occ", "x"};
-  static constexpr std::array<const char*, 2> RecDetName = {"tpc", "tof"};
-  static constexpr std::array<const char*, 3> RecHypName = {"pi", "ka", "pr"};
+  static constexpr std::array<const char*, NDet> RecDetName = {"tpc", "tof"};
+  static constexpr std::array<const char*, NHyp> RecHypName = {"pi", "ka", "pr"};
 
-  // --- configurables -----------------------------------------------------------
+  // ===========================================================================
+  // Configurables
+  // ===========================================================================
   struct : ConfigurableGroup {
     Configurable<float> cfgVtxZCut{"cfgVtxZCut", 10.f, "|z_{vtx}| acceptance (cm)"};
     Configurable<bool> cfgIsGoodZvtxFT0VsPV{"cfgIsGoodZvtxFT0VsPV", true, "kIsGoodZvtxFT0vsPV"};
@@ -402,7 +388,7 @@ struct RadialFlowSpeciesCov {
   } cfgEvSel;
 
   struct : ConfigurableGroup {
-    Configurable<float> cfgCutEta{"cfgCutEta", 0.8f, "|eta| of particles, candidates and daughters"};
+    Configurable<float> cfgCutEta{"cfgCutEta", 0.8f, "|eta| of the tracks"};
     Configurable<float> cfgPtMin{"cfgPtMin", 0.2f, "Minimum pT of tracks (spectra and reference)"};
     Configurable<float> cfgPtMax{"cfgPtMax", 10.f, "Maximum pT of tracks"};
     Configurable<float> cfgEffPtMin{"cfgEffPtMin", 0.15f, "MC efficiency / purity maps: minimum pT"};
@@ -418,16 +404,19 @@ struct RadialFlowSpeciesCov {
   } cfgTrk;
 
   struct : ConfigurableGroup {
-    Configurable<float> cfgNSig{"cfgNSig", 3.0f, "Nominal |n sigma| box (TPC, and TOF above the thresholds), with exclusion"};
+    Configurable<float> cfgNSig{"cfgNSig", 3.0f, "|n sigma| box (TPC, and TOF above the thresholds), with exclusion"};
     Configurable<bool> cfgItsVetoPr{"cfgItsVetoPr", true, "Protons: reject |n sigma_ITS(p)| >= 3 (netprotcumulants.cxx)"};
-    Configurable<float> cfgTofPtPi{"cfgTofPtPi", 0.6f, "pions: TPC only below, TPC+TOF above (GeV/c); 0.6 as cfgCutPtUpperTPC of v0ptHadPiKaProt.cxx"};
+    Configurable<float> cfgTofPtPi{"cfgTofPtPi", 0.6f, "pions: TPC only below, TPC+TOF above (GeV/c)"};
     Configurable<float> cfgTofPtKa{"cfgTofPtKa", 0.5f, "kaons: TPC only below, TPC+TOF above (GeV/c)"};
     Configurable<float> cfgTofPtPr{"cfgTofPtPr", 0.8f, "protons: TPC only below, TPC+TOF above (GeV/c)"};
     Configurable<float> cfgDcaSpPtMax{"cfgDcaSpPtMax", 1.0f, "protons below this pT also enter the DCA core / tail species"};
     Configurable<float> cfgDcaTailMin{"cfgDcaTailMin", 0.1f, "proton DCA-tail species: minimum |DCAxy| (cm)"};
     Configurable<float> cfgDcaTailMax{"cfgDcaTailMax", 1.0f, "proton DCA-tail species: maximum |DCAxy| (cm)"};
-    Configurable<std::vector<float>> cfgItsOnlyPtMax{"cfgItsOnlyPtMax", {0.f, 0.f, 0.f}, "ITS-only tracks identified by ITS cluster size below this (corrected) pT, per hypothesis {pi, K, p} (GeV/c); 0: none. Protons need the pT-shift map of the calibration list. Off: the mean pT shift cannot be inverted below ~0.35 GeV/c (MC test 4 Dec 2026)"};
-    Configurable<int> cfgItsOnlyNCls{"cfgItsOnlyNCls", 4, "ITS-only tracks: itsNCls >= value (4: the ITS tracker minimum; nItsTight variation: value + 1)"};
+    Configurable<std::vector<float>> cfgItsOnlyPtMax{"cfgItsOnlyPtMax", {0.f, 0.f, 0.f}, "ITS-only tracks identified by ITS cluster size below this (corrected) pT, per hypothesis {pi, K, p} (GeV/c); 0: none. Protons need the pT-shift map of the calibration list"};
+    Configurable<int> cfgItsOnlyNCls{"cfgItsOnlyNCls", 4, "ITS-only tracks: itsNCls >= value"};
+    Configurable<int> cfgPidRec{"cfgPidRec", 0, "TPC and TOF n sigma recentring (n sigma - mu)/sigma: 0 off, 1 factorised 1D maps, 2 multi-dimensional maps"};
+    Configurable<std::string> cfgPidRecFile{"cfgPidRecFile", "", "Recentring maps: local ROOT file (*.root, TList 'pidRec') or CCDB path"};
+    Configurable<bool> cfgPidStudy{"cfgPidStudy", true, "Fill the PID scheme study pid/* (data: CutQA pass; MC: McEff pass)"};
   } cfgPid;
 
   // clean V0 daughters of the PID calibration samples (K0S pions, Lambda protons; QA pass only)
@@ -446,68 +435,100 @@ struct RadialFlowSpeciesCov {
     Configurable<float> cfgK0sWindow{"cfgK0sWindow", 0.01f, "clean pions: |m - m_K0S| window of the K0S"};
   } cfgV0;
 
-  Configurable<int> cfgVarMask{"cfgVarMask", (1 << NVar) - 1, "Bit v enables variation v: 0 nominal (always on), 1 pidTight, 2 pidNoIts, 3 dcaXyTight, 4 chi2Tight, 5 nItsTight, 6 vtxZ, 7 pidTpcTof3"};
-  Configurable<bool> cfgPidStudy{"cfgPidStudy", true, "Fill the PID scheme study pid/* (data: CutQA pass; MC: McEff pass)"};
   Configurable<bool> cfgEff{"cfgEff", false, "Weight tracks by (1 - fake)/efficiency (maps from the calibration list)"};
-  Configurable<float> cfg2DFraction{"cfg2DFraction", 1.f, "Fraction of events (by seed) entering the 2D sums NN, Cn, CnZ"};
-  Configurable<int> cfgPidRec{"cfgPidRec", 0, "TPC and TOF n sigma recentring (n sigma - mu)/sigma: 0 off (measurement pass), 1 factorised 1D maps (local check), 2 multi-dimensional maps"};
-  Configurable<std::string> cfgPidRecFile{"cfgPidRecFile", "", "Recentring maps: local ROOT file (*.root, TList 'pidRec') or CCDB path"};
-
-  // --- CCDB and calibration --------------------------------------------------
   Configurable<std::string> cfgCCDBurl{"cfgCCDBurl", "https://alice-ccdb.cern.ch", "CCDB url"};
-  Configurable<std::string> cfgCalibPath{"cfgCalibPath", "Users/s/somadutt/RadialFlowSpeciesCov/Calib", "CCDB path of the calibration TList (mean [pT] maps, efficiency maps)"};
-  Configurable<std::string> cfgCalibPathMc{"cfgCalibPathMc", "Users/s/somadutt/RadialFlowSpeciesCov/CalibMC", "CCDB path of the MC calibration TList (reco and generator mean [pT] maps)"};
-  Configurable<std::string> cfgLocalCalibFile{"cfgLocalCalibFile", "", "Local ROOT file with the calibration TList 'calib' (overrides CCDB; local tests)"};
+  Configurable<std::string> cfgCalibPath{"cfgCalibPath", "Users/s/somadutt/RadialFlowSpeciesCov/Calib", "CCDB path of the calibration TList (mean pass, efficiency maps)"};
+  Configurable<std::string> cfgCalibPathMc{"cfgCalibPathMc", "Users/s/somadutt/RadialFlowSpeciesCov/CalibMC", "CCDB path of the MC calibration TList (mean pass of reco and generator level)"};
+  Configurable<std::string> cfgLocalCalibFile{"cfgLocalCalibFile", "", "Local ROOT file with the calibration TList 'calib' / 'calibMC' (overrides CCDB)"};
 
-  // --- process switches --------------------------------------------------------
   Configurable<bool> cfgRunBeforeSelection{"cfgRunBeforeSelection", false, "QA before and after the event and track selections (needs the TOF beta table)"};
-  Configurable<bool> cfgRunMcEff{"cfgRunMcEff", false, "MC: efficiency and purity maps (to cfgEffPtMax), feed-down, DCA and PID templates"};
+  Configurable<bool> cfgRunMcEff{"cfgRunMcEff", false, "MC: efficiency and purity maps, DCA and PID templates"};
   Configurable<bool> cfgRunDataMean{"cfgRunDataMean", false, "DATA: mean pass"};
   Configurable<bool> cfgRunMcMean{"cfgRunMcMean", false, "MC: mean pass (reco and generator level)"};
-  Configurable<bool> cfgRunDataFluc{"cfgRunDataFluc", false, "DATA: fluctuation pass (bootstrap sums)"};
+  Configurable<bool> cfgRunDataFluc{"cfgRunDataFluc", false, "DATA: fluctuation pass"};
   Configurable<bool> cfgRunMcFluc{"cfgRunMcFluc", false, "MC: fluctuation pass (reco and generator level)"};
 
   Service<ccdb::BasicCCDBManager> ccdb{};
   Service<o2::framework::O2DatabasePDG> pdg{};
 
-  // --- histogram registries ----------------------------------------------------
-  HistogramRegistry qa{"qa", {}, OutputObjHandlingPolicy::AnalysisObject};
-  HistogramRegistry sumsNom{"sumsNom", {}, OutputObjHandlingPolicy::AnalysisObject};
-  HistogramRegistry sumsVar{"sumsVar", {}, OutputObjHandlingPolicy::AnalysisObject};
-  HistogramRegistry means{"means", {}, OutputObjHandlingPolicy::AnalysisObject};
+  // ===========================================================================
+  // Histograms
+  // ===========================================================================
+  HistogramRegistry qa{"qa", {}, OutputObjHandlingPolicy::AnalysisObject};         // QA, MC efficiency, PID study
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject}; // processBeforeSelection
+  HistogramRegistry means{"means", {}, OutputObjHandlingPolicy::AnalysisObject};   // Mean/...
+  HistogramRegistry fluc{"fluc", {}, OutputObjHandlingPolicy::AnalysisObject};     // Fluc/...
+  HistogramRegistry boot{"boot", {}, OutputObjHandlingPolicy::AnalysisObject};     // Bootstrap/...
 
-  // --- sums, mean maps and calibration -----------------------------------------
-  // sums: [level 0 reco/data, 1 generator][variation][gap]
-  std::array<std::array<std::array<SumSet, rfsc::NGap>, NVar>, 2> sums{};
-  std::array<std::array<std::array<MeanSet, rfsc::NGap>, NVar>, 2> meanSets{};
-  // calibration: mean [pT] of A and B per 1% bin, [level][variation][gap]
-  std::array<std::array<std::array<TProfile*, rfsc::NGap>, NVar>, 2> calRefA{};
-  std::array<std::array<std::array<TProfile*, rfsc::NGap>, NVar>, 2> calRefB{};
-  std::array<TH3*, NEff> effMap{};
-  std::array<TH3*, NEff> fakeMap{}; // 1 - purity of the selected tracks (optional)
-  bool calibLoaded = false;
-  TProfile* itsPtShiftPr = nullptr;               // <pT_MC - pT_reco> of ITS-only true primary protons vs reco pT (calibration list)
-  std::array<std::array<THnF*, 3>, 2> pidRecMu{}; // recentring maps, mode 2
-  std::array<std::array<THnF*, 3>, 2> pidRecSig{};
-  std::array<std::array<std::array<TH1*, NRecVar + 1>, 3>, 2> pidRecMu1{}; // mode 1: per variable, [NRecVar] = all tracks (1 bin)
-  std::array<std::array<std::array<TH1*, NRecVar + 1>, 3>, 2> pidRecSig1{};
-  uint32_t varMask = 1;
-  // MC efficiency / purity histograms: generator level and reco categories (EffCat)
+  // mean pass, in 1% centrality bins: [level][gap]...
+  template <typename T>
+  using PerSideSpecies = std::array<std::array<T, NSpecies>, NSides>; // [subevent][species]
+  struct MeanHists {
+    std::array<std::shared_ptr<TProfile>, NSides> pt{};             // <[pT]_A>, <[pT]_B>
+    PerSideSpecies<std::shared_ptr<TProfile2D>> n{};                // <n(pT)> in A, B (events with the species present)
+    PerSideSpecies<std::shared_ptr<TProfile>> ptOther{};            // <[pT]_B> in events with the species present in A, and A <-> B
+    std::array<std::shared_ptr<TProfile2D>, NSpecies> kinShape{};   // <n(pT)> of A+B
+    std::array<std::shared_ptr<TProfile2D>, NSpecies> kinRescale{}; // d n(pT) / d eps for pT -> pT (1 + eps)
+    std::array<std::shared_ptr<TProfile2D>, NSpecies> kinBoost{};   // d n(pT) / d b for pT -> pT + b mT
+    // <n(pT)> of the species in A and in B, in the events of a pair (both species present): [order][pair][subevent]
+    std::array<std::array<std::array<std::shared_ptr<TProfile2D>, NSides>, NPairs>, NOrders> pairN{};
+  };
+  // fluctuation pass, in 10% centrality classes; the replicas have the replica number as the first axis
+  struct FlucHists {
+    std::shared_ptr<TH1> ptAptB;                      // TProfile (class) / TProfile2D (replica, class)
+    PerSideSpecies<std::shared_ptr<TH1>> n{};         // TProfile2D (class, pT) / TProfile3D (replica, class, pT)
+    PerSideSpecies<std::shared_ptr<TH1>> covNPt{};    // <dn_side(pT) d[pT]_other side>
+    std::array<std::shared_ptr<TH1>, NPairs> covAB{}; // TProfile3D (class, pT_a, pT_c) / (replica, class, pT_a x pT_c)
+    std::array<std::shared_ptr<TH1>, NPairs> covBA{}; // a in B, c in A (different species only)
+  };
+  std::array<std::array<MeanHists, NGap>, NLevels> meanHists{};
+  std::array<std::array<FlucHists, NGap>, NLevels> flucHists{};
+  std::array<std::array<FlucHists, NGap>, NLevels> bootHists{};
+
+  // MC efficiency: generator level and reco categories
   std::array<std::shared_ptr<TH3>, NEff> effGen{};
   std::array<std::array<std::shared_ptr<TH3>, NEff>, NCat> effReco{};
 
-  // --- per-event work arrays ---------------------------------------------------
-  std::array<float, NRecVar> pidEv{};               // event variables of the current collision (setPidEvent)
-  std::array<std::vector<SpEntry>, NVar> entries{}; // reco particles of every active variation
-  std::vector<SpEntry> genEntries;                  // generator-level particles (MC)
-  EventSpectra spectra{};
+  // ===========================================================================
+  // Calibration: mean pass, efficiency and fake maps, ITS-only pT shift, PID recentring
+  // ===========================================================================
+  struct MeanCalib {
+    std::array<TProfile*, NSides> pt{};
+    PerSideSpecies<TProfile2D*> n{};
+    PerSideSpecies<TProfile*> ptOther{};
+    std::array<std::array<std::array<TProfile2D*, NSides>, NPairs>, NOrders> pairN{};
+  };
+  std::array<std::array<MeanCalib, NGap>, NLevels> meanCalib{};
+  bool calibLoaded = false;
+  std::array<TH3*, NEff> effMap{};
+  std::array<TH3*, NEff> fakeMap{};
+  TProfile* itsPtShiftPr = nullptr;
+  std::array<std::array<THnF*, NHyp>, NDet> pidRecMu{};
+  std::array<std::array<THnF*, NHyp>, NDet> pidRecSig{};
+  std::array<std::array<std::array<TH1*, NRecVar + 1>, NHyp>, NDet> pidRecMu1{};
+  std::array<std::array<std::array<TH1*, NRecVar + 1>, NHyp>, NDet> pidRecSig1{};
+  std::array<float, NRecVar> pidEv{}; // event variables of the current collision for the recentring
 
   // ===========================================================================
-  // Selection helpers
+  // Tables
   // ===========================================================================
-  template <typename TCollision>
-  float getCentrality(const TCollision& col) const
+  using Colls = soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0Ms>;
+  Filter collisionFilter = nabs(aod::collision::posZ) < cfgEvSel.cfgVtxZCut.node();
+  using CollsSel = soa::Filtered<Colls>;
+  using CollsMc = soa::Join<Colls, aod::McCollisionLabels>;
+  using McRecoColls = soa::SmallGroups<CollsMc>; // the reco collisions of one MC collision
+  using TracksFull = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA,
+                               aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr,
+                               aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>;
+  using TracksQa = soa::Join<TracksFull, aod::pidTOFbeta>;
+  using TracksMc = soa::Join<TracksFull, aod::McTrackLabels>;
+  Preslice<TracksMc> tracksPerColl = aod::track::collisionId;
+
+  // ===========================================================================
+  // Event and track selection
+  // ===========================================================================
+  template <typename C>
+  float getCentrality(const C& col) const
   {
     if (cfgEvSel.cfgCentralityChoice.value == CentFT0C) {
       return col.centFT0C();
@@ -518,32 +539,32 @@ struct RadialFlowSpeciesCov {
     return -1.f;
   }
 
-  /// nominal event selection; returns the 1% centrality bin (0-79) or -1
+  /// event selection, cut by cut; returns the 1% centrality bin (0-79) or -1. count: fill the cut flow
   template <typename C>
   int isEventSelected(const C& col, bool count)
   {
-    auto fill = [&](int b) {
+    auto pass = [&](int cut) {
       if (count) {
-        qa.fill(HIST("hEvCutFlow"), b);
+        qa.fill(HIST("hEvCutFlow"), cut);
       }
     };
-    fill(EvAll);
+    pass(EvAll);
     if (!col.sel8()) {
       return -1;
     }
-    fill(EvSel8);
+    pass(EvSel8);
     if (std::abs(col.posZ()) >= cfgEvSel.cfgVtxZCut) {
       return -1;
     }
-    fill(EvVtxZ);
+    pass(EvVtxZ);
     if (cfgEvSel.cfgIsGoodZvtxFT0VsPV && !col.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
       return -1;
     }
-    fill(EvGoodZvtx);
+    pass(EvGoodZvtx);
     if (cfgEvSel.cfgNoSameBunchPileup && !col.selection_bit(o2::aod::evsel::kNoSameBunchPileup)) {
       return -1;
     }
-    fill(EvSameBunch);
+    pass(EvSameBunch);
     if (cfgEvSel.cfgNoCollInTimeRange == NoCollNarrow && !col.selection_bit(o2::aod::evsel::kNoCollInTimeRangeNarrow)) {
       return -1;
     }
@@ -553,30 +574,27 @@ struct RadialFlowSpeciesCov {
     if (cfgEvSel.cfgOccupancyMax >= 0 && col.trackOccupancyInTimeRange() > cfgEvSel.cfgOccupancyMax) {
       return -1;
     }
-    fill(EvTimeRange);
+    pass(EvTimeRange);
     if (cfgEvSel.cfgIsGoodITSLayersAll && !col.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
       return -1;
     }
-    fill(EvItsLayers);
+    pass(EvItsLayers);
     const float cent = getCentrality(col);
-    if (cent < 0.f || cent >= static_cast<float>(rfsc::NBin1) || !std::isfinite(cent)) {
+    if (!std::isfinite(cent) || cent < 0.f || cent >= static_cast<float>(NBin1)) {
       return -1;
     }
-    fill(EvCent);
+    pass(EvCent);
     return static_cast<int>(cent);
   }
 
-  float dcaXyMax(float pt, int v)
+  float dcaXyMax(float pt)
   {
-    if (v == VarDcaXyTight) {
-      return VarDcaXyTightCut[0] + VarDcaXyTightCut[1] / std::pow(pt, VarDcaXyTightCut[2]);
-    }
     return cfgTrk.cfgDcaXyP0 + cfgTrk.cfgDcaXyP1 / std::pow(pt, cfgTrk.cfgDcaXyP2.value);
   }
 
-  /// track cuts of variation v except DCAxy; ptMin/ptMax < 0: the analysis range cfgPtMin-cfgPtMax
+  /// global-track cuts except DCAxy (checked separately with dcaXyMax); pT range cfgPtMin-cfgPtMax unless given
   template <typename T>
-  bool isTrackSelected(const T& trk, int v, float ptMin = -1.f, float ptMax = -1.f)
+  bool isTrackSelected(const T& trk, float ptMin = -1.f, float ptMax = -1.f)
   {
     if (!trk.isGlobalTrackWoDCA()) {
       return false;
@@ -589,10 +607,10 @@ struct RadialFlowSpeciesCov {
     if (std::abs(trk.dcaZ()) >= cfgTrk.cfgDcaZMax) {
       return false;
     }
-    if (trk.tpcChi2NCl() >= (v == VarChi2Tight ? VarChi2TightCut : cfgTrk.cfgTpcChi2NCl.value)) {
+    if (trk.tpcChi2NCl() >= cfgTrk.cfgTpcChi2NCl) {
       return false;
     }
-    if (trk.itsNCls() < (v == VarNItsTight ? VarNItsTightCut : cfgTrk.cfgItsNCls.value)) {
+    if (trk.itsNCls() < cfgTrk.cfgItsNCls) {
       return false;
     }
     if (trk.tpcNClsFound() < cfgTrk.cfgTpcNCls || trk.tpcNClsCrossedRows() < cfgTrk.cfgTpcCrossedRows) {
@@ -611,11 +629,9 @@ struct RadialFlowSpeciesCov {
     return *std::max_element(m.begin(), m.begin() + NHyp);
   }
 
-  /// ITS-only track cuts of variation v except DCAxy and the pT range: no TPC, isQualityTrackITS (trackselection
-  /// task: ITS refit, inner-barrel hit, ITS chi2/cluster < 36), |eta| and |DCAz| as the global tracks, itsNCls >=
-  /// cfgItsOnlyNCls (+1 for nItsTight), reco pT >= ItsOnlyRecoPtMin (the pT range applies to the corrected pT)
+  /// ITS-only tracks (no TPC): isQualityTrackITS, |eta| and |DCAz| as the global tracks, itsNCls >= cfgItsOnlyNCls
   template <typename T>
-  bool isItsOnlySelected(const T& trk, int v)
+  bool isItsOnlySelected(const T& trk)
   {
     if (trk.hasTPC() || !trk.isQualityTrackITS() || itsOnlyPtMax() <= 0.f) {
       return false;
@@ -626,7 +642,7 @@ struct RadialFlowSpeciesCov {
     if (std::abs(trk.dcaZ()) >= cfgTrk.cfgDcaZMax) {
       return false;
     }
-    return trk.itsNCls() >= cfgPid.cfgItsOnlyNCls.value + (v == VarNItsTight ? 1 : 0);
+    return trk.itsNCls() >= cfgPid.cfgItsOnlyNCls.value;
   }
 
   template <typename T>
@@ -635,14 +651,14 @@ struct RadialFlowSpeciesCov {
     return dau.pt() >= cfgV0.cfgDauPtMin && std::abs(dau.eta()) < cfgTrk.cfgCutEta && dau.tpcNClsCrossedRows() >= cfgV0.cfgDauTpcCrossedRows;
   }
 
-  /// origin of a labelled reco object (track or candidate) with respect to the MC collision of col
+  /// origin of a labelled reco track with respect to the MC collision of col
   template <typename T, typename C>
-  static int labelOrigin(const T& obj, const C& col)
+  static int labelOrigin(const T& trk, const C& col)
   {
-    if (!obj.has_mcParticle()) {
+    if (!trk.has_mcParticle()) {
       return OriginNoLabel;
     }
-    const auto& mcp = obj.mcParticle();
+    const auto& mcp = trk.mcParticle();
     if (mcp.mcCollisionId() != col.mcCollisionId()) {
       return OriginOtherColl;
     }
@@ -650,7 +666,7 @@ struct RadialFlowSpeciesCov {
   }
 
   // ===========================================================================
-  // PID: n sigma (raw and recentred), identification schemes
+  // PID: n sigma (raw and recentred) and identification
   // ===========================================================================
   template <typename T>
   static std::array<float, NHyp> nSigTpcRaw(const T& trk)
@@ -662,6 +678,13 @@ struct RadialFlowSpeciesCov {
   static std::array<float, NHyp> nSigTofRaw(const T& trk)
   {
     return {trk.tofNSigmaPi(), trk.tofNSigmaKa(), trk.tofNSigmaPr()};
+  }
+
+  template <typename T>
+  static std::array<float, NHyp> nSigIts(const T& trk)
+  {
+    return {o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Pion>(trk), o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Kaon>(trk),
+            o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Proton>(trk)};
   }
 
   /// event variables of the recentring maps; set after the event selection of every pass
@@ -677,13 +700,13 @@ struct RadialFlowSpeciesCov {
   /// recentred n sigma (raw - mu)/sigma of detector det (0 TPC, 1 TOF) and hypothesis h; NaN in an empty map cell
   float recentre(int det, int h, float raw, float x) const
   {
-    if (cfgPidRec.value == PidRecOff) {
+    if (cfgPid.cfgPidRec.value == PidRecOff) {
       return raw;
     }
     std::array<double, NRecVar> c = {pidEv[RecCent], pidEv[RecZ], pidEv[RecNPv], pidEv[RecOcc], x};
     double mu = 0.;
     double sig = 0.;
-    if (cfgPidRec.value == PidRecMultiDim) {
+    if (cfgPid.cfgPidRec.value == PidRecMultiDim) {
       const int64_t b = pidRecSig[det][h]->GetBin(c.data());
       sig = pidRecSig[det][h]->GetBinContent(b);
       mu = pidRecMu[det][h]->GetBinContent(b);
@@ -722,82 +745,13 @@ struct RadialFlowSpeciesCov {
     return {recentre(1, HypPi, r[HypPi], x), recentre(1, HypKa, r[HypKa], x), recentre(1, HypPr, r[HypPr], x)};
   }
 
-  /// a track with an empty recentring cell in a detector it is identified with is rejected
-  template <typename T>
   static bool allFinite(const std::array<float, NHyp>& a)
   {
     return std::isfinite(a[0]) && std::isfinite(a[1]) && std::isfinite(a[2]);
   }
 
-  template <typename T>
-  static std::array<float, NHyp> nSigIts(const T& trk)
-  {
-    return {o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Pion>(trk), o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Kaon>(trk),
-            o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Proton>(trk)};
-  }
-
-  /// pT of an ITS-only track under hypothesis h: protons corrected with the MC pT-shift map, -1 without the map;
-  /// pions and kaons as reconstructed (pion-mass fit)
-  template <typename T>
-  float itsOnlyPt(const T& trk, int h)
-  {
-    if (h != HypPr) {
-      return trk.pt();
-    }
-    if (!itsPtShiftPr) {
-      return -1.f;
-    }
-    const int b = std::clamp(itsPtShiftPr->GetXaxis()->FindFixBin(trk.pt()), 1, itsPtShiftPr->GetNbinsX());
-    return trk.pt() + static_cast<float>(itsPtShiftPr->GetBinContent(b));
-  }
-
-  /// n sigma_ITS of an ITS-only track for every hypothesis, each at the momentum of its itsOnlyPt
-  template <typename T>
-  std::array<float, NHyp> nSigItsOnly(const T& trk)
-  {
-    auto its = nSigIts(trk);
-    const float ptPr = itsOnlyPt(trk, HypPr);
-    its[HypPr] = ptPr > 0.f ? o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Proton>(trk.itsClusterSizes(), ptPr * std::cosh(trk.eta()), trk.eta()) : -999.f;
-    return its;
-  }
-
-  /// ITS-only identification of variation v: ITS cluster-size box |n sigma_ITS| < cfgNSig (VarNSigTight
-  /// for pidTight) with exclusion (n sigma of each hypothesis at its own pT, nSigItsOnly), accepted for
-  /// ptMin (< 0: cfgPtMin) <= pT < cfgItsOnlyPtMax of the hypothesis; none for pidTpcTof3 (TPC-based
-  /// scheme). Returns HypPi, HypKa, HypPr or -1, and the pT of the hypothesis in pt.
-  template <typename T>
-  int itsOnlyHadron(const T& trk, int v, float& pt, float ptMin = -1.f)
-  {
-    const auto& ptMax = cfgPid.cfgItsOnlyPtMax.value;
-    pt = trk.pt();
-    if (v == VarPidTpcTof3 || ptMax.size() < static_cast<size_t>(NHyp)) {
-      return -1;
-    }
-    const float nSig = v == VarPidTight ? VarNSigTight : cfgPid.cfgNSig.value;
-    const auto its = nSigItsOnly(trk);
-    int found = -1;
-    for (int h = 0; h < NHyp; ++h) {
-      if (std::abs(its[h]) >= nSig) {
-        continue;
-      }
-      if (found >= 0) {
-        return -1; // exclusion: two hypotheses in their boxes
-      }
-      found = h;
-    }
-    if (found < 0) {
-      return -1;
-    }
-    pt = itsOnlyPt(trk, found);
-    const float lo = ptMin < 0.f ? cfgTrk.cfgPtMin.value : ptMin;
-    if (pt < lo || pt >= ptMax[found]) {
-      return -1;
-    }
-    return found;
-  }
-
-  /// PID with exclusion: TPC only below the species threshold, TPC+TOF box above.
-  /// Returns HypPi, HypKa, HypPr or -1 (none or more than one hypothesis).
+  /// box identification with exclusion: TPC only below the TOF threshold of the hypothesis, TPC and TOF above.
+  /// Returns HypPi, HypKa, HypPr, or -1 (no hypothesis, more than one, or an empty recentring cell).
   template <typename T>
   int identifyHadron(const T& trk, float nSig)
   {
@@ -805,8 +759,8 @@ struct RadialFlowSpeciesCov {
     const auto tpc = nSigTpc(trk);
     const auto tof = nSigTof(trk);
     const bool tofUsed = trk.hasTOF() && trk.pt() >= std::min({tofPt[0], tofPt[1], tofPt[2]});
-    if (!allFinite<T>(tpc) || (tofUsed && !allFinite<T>(tof))) {
-      return -1; // empty recentring cell
+    if (!allFinite(tpc) || (tofUsed && !allFinite(tof))) {
+      return -1;
     }
     int found = -1;
     for (int h = 0; h < NHyp; ++h) {
@@ -827,66 +781,47 @@ struct RadialFlowSpeciesCov {
     return found;
   }
 
-  /// TPC+TOF identification of VarPidTpcTof3 (cut values PidTpcTofNSig, PidTpcTofPtMin): TPC box for all
-  /// pT, TOF match and TOF box required above 0.3 GeV/c, ambiguous tracks rejected.
-  /// Returns 1 pion, 2 kaon, 3 proton, 0 none.
-  template <typename TTrack>
-  int getNsigmaPID(const TTrack& track)
-  {
-    // TPC PID selection
-    bool isPion = std::abs(track.tpcNSigmaPi()) < PidTpcTofNSig;
-    bool isKaon = std::abs(track.tpcNSigmaKa()) < PidTpcTofNSig;
-    bool isProton = std::abs(track.tpcNSigmaPr()) < PidTpcTofNSig;
-    if (track.pt() > PidTpcTofPtMin) {
-      // Above threshold, require a TOF match
-      if (!track.hasTOF()) {
-        return 0;
-      }
-      // Require both TPC and TOF PID
-      isPion = isPion && std::abs(track.tofNSigmaPi()) < PidTpcTofNSig;
-      isKaon = isKaon && std::abs(track.tofNSigmaKa()) < PidTpcTofNSig;
-      isProton = isProton && std::abs(track.tofNSigmaPr()) < PidTpcTofNSig;
-    }
-    // Reject ambiguous tracks
-    if ((isPion && isKaon) || (isPion && isProton) || (isKaon && isProton)) {
-      return 0;
-    }
-    if (isPion) {
-      return 1;
-    }
-    if (isKaon) {
-      return 2;
-    }
-    if (isProton) {
-      return 3;
-    }
-    return 0;
-  }
-
-  /// hadron hypothesis of variation v: HypPi, HypKa, HypPr or -1
+  /// the identification of the analysis: identifyHadron with cfgNSig, and the ITS cluster-size veto for protons,
+  /// which removes the low-pT non-proton background
   template <typename T>
-  int hadronOfVariation(const T& trk, int v)
+  int selectHadron(const T& trk)
   {
-    if (v == VarPidTpcTof3) {
-      return getNsigmaPID(trk) - 1; // 1, 2, 3 -> HypPi, HypKa, HypPr; 0 -> -1
-    }
-    const float nSig = v == VarPidTight ? VarNSigTight : cfgPid.cfgNSig.value;
-    const int h = identifyHadron(trk, nSig);
-    if (h == HypPr && cfgPid.cfgItsVetoPr && v != VarPidNoIts && std::abs(nSigIts(trk)[HypPr]) >= ItsNSig) {
-      return -1; // ITS cluster-size veto (netprotcumulants.cxx): removes the low-pT non-proton background
+    const int h = identifyHadron(trk, cfgPid.cfgNSig);
+    if (h == HypPr && cfgPid.cfgItsVetoPr && std::abs(nSigIts(trk)[HypPr]) >= ItsNSig) {
+      return -1;
     }
     return h;
   }
 
-  /// combined TPC+TOF identification of v0ptHadPiKaProt.cxx (cut values KComb*), with the exclusion of
-  /// identifyHadron below CombTpcPtMax. Returns HypPi, HypKa, HypPr or -1.
+  /// PID scheme SchTpcTof3: TPC box for all pT, TOF match and TOF box above TpcTof3PtMin, ambiguous tracks rejected
+  template <typename T>
+  static int identifyTpcTof3(const T& trk)
+  {
+    bool isPion = std::abs(trk.tpcNSigmaPi()) < SchNSig3;
+    bool isKaon = std::abs(trk.tpcNSigmaKa()) < SchNSig3;
+    bool isProton = std::abs(trk.tpcNSigmaPr()) < SchNSig3;
+    if (trk.pt() > TpcTof3PtMin) {
+      if (!trk.hasTOF()) {
+        return -1;
+      }
+      isPion = isPion && std::abs(trk.tofNSigmaPi()) < SchNSig3;
+      isKaon = isKaon && std::abs(trk.tofNSigmaKa()) < SchNSig3;
+      isProton = isProton && std::abs(trk.tofNSigmaPr()) < SchNSig3;
+    }
+    if (static_cast<int>(isPion) + static_cast<int>(isKaon) + static_cast<int>(isProton) != 1) {
+      return -1;
+    }
+    return isPion ? HypPi : (isKaon ? HypKa : HypPr);
+  }
+
+  /// PID scheme SchComb: combined TPC+TOF identification of v0ptHadPiKaProt.cxx
   template <typename T>
   int identifyCombined(const T& trk)
   {
     const auto tpc = nSigTpc(trk);
     const auto tof = nSigTof(trk);
-    if (!allFinite<T>(tpc) || (trk.hasTOF() && !allFinite<T>(tof))) {
-      return -1; // empty recentring cell
+    if (!allFinite(tpc) || (trk.hasTOF() && !allFinite(tof))) {
+      return -1;
     }
     if (trk.pt() <= CombTpcPtMax) {
       int found = -1;
@@ -923,28 +858,149 @@ struct RadialFlowSpeciesCov {
     return best;
   }
 
-  /// hadron hypothesis of PID scheme s (PidScheme): HypPi, HypKa, HypPr or -1
+  /// hadron of PID scheme s (PidScheme): HypPi, HypKa, HypPr or -1
   template <typename T>
   int identifyScheme(const T& trk, int s)
   {
     int h = -1;
+    if (s == SchNomItsPr) {
+      return selectHadron(trk);
+    }
     if (s == SchNom || s == SchNomIts) {
       h = identifyHadron(trk, cfgPid.cfgNSig);
     } else if (s == SchNom2Its) {
-      h = identifyHadron(trk, VarNSigTight);
+      h = identifyHadron(trk, SchNSigTight);
     } else if (s == SchNom3 || s == SchNom3Its) {
-      h = identifyHadron(trk, PidTpcTofNSig);
-    } else if (s == SchNomItsPr) {
-      return hadronOfVariation(trk, VarNominal);
+      h = identifyHadron(trk, SchNSig3);
     } else if (s == SchTpcTof3) {
-      h = getNsigmaPID(trk) - 1;
+      h = identifyTpcTof3(trk);
     } else {
       h = identifyCombined(trk);
     }
-    if (h >= 0 && (s == SchNomIts || s == SchCombIts || s == SchNom2Its || s == SchNom3Its) && std::abs(nSigIts(trk)[h]) >= ItsNSig) {
+    const bool withIts = s == SchNomIts || s == SchCombIts || s == SchNom2Its || s == SchNom3Its;
+    if (h >= 0 && withIts && std::abs(nSigIts(trk)[h]) >= ItsNSig) {
       return -1;
     }
     return h;
+  }
+
+  // ---- ITS-only tracks, identified by the ITS cluster size (off by default) ----
+  /// pT of an ITS-only track under hypothesis h: protons corrected with the MC pT-shift map (-1 without the map)
+  template <typename T>
+  float itsOnlyPt(const T& trk, int h)
+  {
+    if (h != HypPr) {
+      return trk.pt();
+    }
+    if (!itsPtShiftPr) {
+      return -1.f;
+    }
+    const int b = std::clamp(itsPtShiftPr->GetXaxis()->FindFixBin(trk.pt()), 1, itsPtShiftPr->GetNbinsX());
+    return trk.pt() + static_cast<float>(itsPtShiftPr->GetBinContent(b));
+  }
+
+  /// n sigma_ITS of an ITS-only track, each hypothesis at its own pT
+  template <typename T>
+  std::array<float, NHyp> nSigItsOnly(const T& trk)
+  {
+    auto its = nSigIts(trk);
+    const float ptPr = itsOnlyPt(trk, HypPr);
+    its[HypPr] = ptPr > 0.f ? o2::aod::ITSResponse::nSigmaITS<o2::track::PID::Proton>(trk.itsClusterSizes(), ptPr * std::cosh(trk.eta()), trk.eta()) : -999.f;
+    return its;
+  }
+
+  /// ITS-only identification: |n sigma_ITS| < cfgNSig with exclusion, ptMin <= pT < cfgItsOnlyPtMax of the
+  /// hypothesis. Returns HypPi, HypKa, HypPr or -1, and the pT of the hypothesis in pt.
+  template <typename T>
+  int identifyItsOnly(const T& trk, float& pt, float ptMin = -1.f)
+  {
+    const auto& ptMax = cfgPid.cfgItsOnlyPtMax.value;
+    pt = trk.pt();
+    if (ptMax.size() < static_cast<size_t>(NHyp)) {
+      return -1;
+    }
+    const auto its = nSigItsOnly(trk);
+    int found = -1;
+    for (int h = 0; h < NHyp; ++h) {
+      if (std::abs(its[h]) >= cfgPid.cfgNSig) {
+        continue;
+      }
+      if (found >= 0) {
+        return -1;
+      }
+      found = h;
+    }
+    if (found < 0) {
+      return -1;
+    }
+    pt = itsOnlyPt(trk, found);
+    const float lo = ptMin < 0.f ? cfgTrk.cfgPtMin.value : ptMin;
+    if (pt < lo || pt >= ptMax[found]) {
+      return -1;
+    }
+    return found;
+  }
+
+  // ===========================================================================
+  // Efficiency and fake corrections
+  // ===========================================================================
+  static double mapValue(const TH3* h, float cent, float pt, float eta)
+  {
+    const int bx = std::clamp(h->GetXaxis()->FindFixBin(cent), 1, h->GetNbinsX());
+    const int by = std::clamp(h->GetYaxis()->FindFixBin(pt), 1, h->GetNbinsY());
+    const int bz = std::clamp(h->GetZaxis()->FindFixBin(eta), 1, h->GetNbinsZ());
+    return h->GetBinContent(bx, by, bz);
+  }
+
+  /// weight (1 - fake) / efficiency of a track of map effSp; 1 without cfgEff; -1 if there is no usable efficiency
+  float weightOf(int effSp, float cent, float pt, float eta)
+  {
+    if (!cfgEff) {
+      return 1.f;
+    }
+    if (!effMap[effSp]) {
+      return -1.f;
+    }
+    const double eff = mapValue(effMap[effSp], cent, pt, eta);
+    if (!(eff > 0.) || !std::isfinite(eff)) {
+      return -1.f;
+    }
+    const double fake = fakeMap[effSp] ? std::clamp(mapValue(fakeMap[effSp], cent, pt, eta), 0., 1.) : 0.;
+    const double w = (1. - fake) / eff;
+    if (!(w > 0.) || !std::isfinite(w)) {
+      return -1.f;
+    }
+    return static_cast<float>(w);
+  }
+
+  /// efficiency-map species of |PDG code|: pion, kaon, proton, else -1
+  static int effSpeciesOfPdg(int a)
+  {
+    switch (a) {
+      case PDG_t::kPiPlus:
+        return EffPi;
+      case PDG_t::kKPlus:
+        return EffKa;
+      case PDG_t::kProton:
+        return EffPr;
+      default:
+        return -1;
+    }
+  }
+
+  /// PID hypothesis of |PDG code|: HypPi, HypKa, HypPr, else -1
+  static int hypOfPdg(int a)
+  {
+    switch (a) {
+      case PDG_t::kPiPlus:
+        return HypPi;
+      case PDG_t::kKPlus:
+        return HypKa;
+      case PDG_t::kProton:
+        return HypPr;
+      default:
+        return -1;
+    }
   }
 
   // ===========================================================================
@@ -992,10 +1048,8 @@ struct RadialFlowSpeciesCov {
     return 0;
   }
 
-  /// PID calibration measurement (pidCal/nSig): n sigma of the true species h of a tagged track vs the event
-  /// variables of the recentring maps (centrality, z_vtx, multNTracksPV, occupancy) and, to verify that maps
-  /// in event variables alone suffice, momentum (TPC: inner param) and |eta|.
-  /// sample: 0 K0S pion, 1 Lambda proton, 2 TOF-tagged kaon, 3 TPC-tagged kaon
+  /// pidCal/nSig: n sigma of the true species h of a tagged track vs the event variables of the recentring maps,
+  /// the momentum and |eta|. sample: CalSample
   template <typename T, typename C>
   void fillNSigCal(const T& trk, const C& col, int sample, int h)
   {
@@ -1011,8 +1065,7 @@ struct RadialFlowSpeciesCov {
     }
   }
 
-  /// kaon tags for the calibration check: the other detector alone, |n sigma(K)| < CalTagNSig and
-  /// |n sigma(pi)|, |n sigma(p)| >= CalTagNSigOther
+  /// kaons tagged by one detector: |n sigma(K)| < CalTagNSig and the pion and proton n sigma >= CalTagNSigOther
   template <typename T, typename C>
   void fillKaonCal(const T& trk, const C& col)
   {
@@ -1029,9 +1082,9 @@ struct RadialFlowSpeciesCov {
     }
   }
 
-  /// clean pions from K0S and clean protons from Lambda: 2D PID templates (samples 1 and 2)
+  /// clean pions from K0S and clean protons from Lambda: 2D PID templates (hPid2D samples 1 and 2) and pidCal/nSig
   template <typename TTracks, typename V, typename C>
-  void fillCleanTemplates(const V& v0, const C& col, int cls)
+  void fillCleanV0Daughters(const V& v0, const C& col, float cent)
   {
     if (v0.v0Type() != cfgV0.cfgV0Type || v0.v0cosPA() < cfgV0.cfgV0CosPA || v0.v0radius() < cfgV0.cfgV0RadiusMin) {
       return;
@@ -1040,18 +1093,21 @@ struct RadialFlowSpeciesCov {
     const auto neg = v0.template negTrack_as<TTracks>();
     auto fillDau = [&](const auto& d, int sample, int h) {
       const auto tof = nSigTof(d);
-      qa.fill(HIST("hPid2D"), sample, h, d.pt(), d.hasTOF() ? tof[h] : -999.f, d.tpcSignal(), cls);
-      if (cfgPidStudy) {
-        qa.fill(HIST("pid/itsNSig"), h, d.pt(), nSigIts(d)[h], static_cast<int>(NPidTruth) + 1, cls);
+      qa.fill(HIST("hPid2D"), sample, h, d.pt(), d.hasTOF() ? tof[h] : -999.f, d.tpcSignal(), cent);
+      if (cfgPid.cfgPidStudy) {
+        qa.fill(HIST("pid/itsNSig"), h, d.pt(), nSigIts(d)[h], static_cast<int>(NPidTruth) + 1, cent);
       }
     };
-    if (std::abs(v0.mK0Short() - MassK0s) < cfgV0.cfgK0sWindow && std::abs(v0.mLambda() - MassLam) > cfgV0.cfgV0K0sRej &&
-        std::abs(v0.mAntiLambda() - MassLam) > cfgV0.cfgV0K0sRej) {
+    const float dmK0s = std::abs(v0.mK0Short() - MassK0s);
+    const float dmLam = std::abs(v0.mLambda() - MassLam);
+    const float dmALam = std::abs(v0.mAntiLambda() - MassLam);
+    const bool isK0s = dmK0s < cfgV0.cfgK0sWindow && dmLam > cfgV0.cfgV0K0sRej && dmALam > cfgV0.cfgV0K0sRej;
+    if (isK0s) {
       qa.fill(HIST("hCandQa"), CandK0sClean);
       fillDau(pos, 1, HypPi);
       fillDau(neg, 1, HypPi);
       for (const auto& d : {pos, neg}) {
-        if (isTrackSelected(d, VarNominal)) {
+        if (isTrackSelected(d)) {
           fillNSigCal(d, col, CalPiK0s, HypPi);
         }
       }
@@ -1060,302 +1116,215 @@ struct RadialFlowSpeciesCov {
     const int sgn = selectLambda<TTracks>(v0, col, m);
     if (sgn != 0 && m >= LamCleanMin && m < LamCleanMax) {
       qa.fill(HIST("hCandQa"), CandLamClean);
-      fillDau(sgn > 0 ? pos : neg, 2, HypPr);
       const auto& pr = sgn > 0 ? pos : neg;
-      if (isTrackSelected(pr, VarNominal)) {
+      fillDau(pr, 2, HypPr);
+      if (isTrackSelected(pr)) {
         fillNSigCal(pr, col, CalPrLam, HypPr);
       }
     }
   }
 
   // ===========================================================================
-  // Corrections: efficiency and fake maps
+  // The spectra of one event: reconstructed tracks and generated particles
   // ===========================================================================
-  static double mapValue(const TH3* h, float cent, float pt, float eta)
+  /// reconstructed tracks -> spectra. Global tracks give the bulk ([pT]) and the identified hadrons, ITS-only
+  /// tracks identified hadrons only. With fillQa (CutQA pass) the track and PID QA is filled as well.
+  template <typename TTracks, typename C>
+  void fillRecoSpectra(const C& col, int bin1, const TTracks& tracks, EventSpectra& ev, bool fillQa)
   {
-    const int bx = std::clamp(h->GetXaxis()->FindFixBin(cent), 1, h->GetNbinsX());
-    const int by = std::clamp(h->GetYaxis()->FindFixBin(pt), 1, h->GetNbinsY());
-    const int bz = std::clamp(h->GetZaxis()->FindFixBin(eta), 1, h->GetNbinsZ());
-    return h->GetBinContent(bx, by, bz);
-  }
-
-  /// weight w = (1 - fake) / eff (radialFlowDecorr.cxx); fake only if its map is in the calibration list;
-  /// -1 if no usable efficiency
-  float weightOf(int effSp, float cent, float pt, float eta)
-  {
-    if (!cfgEff) {
-      return 1.f;
-    }
-    const TH3* h = effMap[effSp];
-    if (!h) {
-      return -1.f;
-    }
-    const double e = mapValue(h, cent, pt, eta);
-    if (!(e > 0.) || !std::isfinite(e)) {
-      return -1.f;
-    }
-    double fake = 0.;
-    if (fakeMap[effSp]) {
-      fake = std::clamp(mapValue(fakeMap[effSp], cent, pt, eta), 0., 1.);
-    }
-    const double w = (1. - fake) / e;
-    if (!(w > 0.) || !std::isfinite(w)) {
-      return -1.f;
-    }
-    return static_cast<float>(w);
-  }
-
-  /// efficiency-map species of |PDG code|: pion, kaon, proton, else -1
-  static int effSpeciesOfPdg(int a)
-  {
-    switch (a) {
-      case PDG_t::kPiPlus:
-        return EffPi;
-      case PDG_t::kKPlus:
-        return EffKa;
-      case PDG_t::kProton:
-        return EffPr;
-      default:
-        return -1;
-    }
-  }
-
-  // ===========================================================================
-  // Observables: spectra, mean pass and bootstrap sums
-  // ===========================================================================
-  /// unit-normalised spectra and reference [pT] per gap and subevent
-  static void buildSpectra(const std::vector<SpEntry>& entries, EventSpectra& s)
-  {
-    s = EventSpectra{};
-    std::array<std::array<std::array<double, rfsc::NSp1D>, 2>, rfsc::NGap> sw{};
-    for (const auto& e : entries) {
-      const int ib = rfsc::ptBin(e.pt);
-      if (ib < 0 || std::abs(e.eta) >= rfsc::PoiEtaMax) {
-        continue;
-      }
-      const int h = e.eta < 0.f ? 0 : 1;
-      for (int g = 0; g < rfsc::NGap; ++g) {
-        if (std::abs(e.eta) < rfsc::EtaGap[g] / 2.) {
+    const float cent = static_cast<float>(bin1) + 0.5f;
+    for (const auto& trk : tracks) {
+      // 1. track selection and identification
+      const bool hasTpc = trk.hasTPC();
+      int hyp = -1;
+      float pt = trk.pt();
+      if (hasTpc) {
+        if (!isTrackSelected(trk)) {
           continue;
         }
-        if (e.sp == rfsc::Bulk && e.pt >= rfsc::RefPtLo && e.pt < rfsc::RefPtHi) {
-          s.sumPt[g][h] += e.w * e.pt;
-          s.sumW[g][h] += e.w;
-          s.nRef[g][h] += 1.;
-        }
-        s.n[g][h][rfsc::idx(e.sp, ib)] += e.w;
-        s.cnt[g][h][e.sp] += 1.;
-        sw[g][h][e.sp] += e.w;
-      }
-    }
-    for (int g = 0; g < rfsc::NGap; ++g) {
-      for (int h = 0; h < NSides; ++h) {
-        for (int a = 0; a < rfsc::NSp1D; ++a) {
-          s.pres[g][h][a] = s.cnt[g][h][a] >= rfsc::MinNspec;
-          for (int i = 0; i < rfsc::NPt; ++i) {
-            auto& n = s.n[g][h][rfsc::idx(a, i)];
-            n = s.pres[g][h][a] ? n / sw[g][h][a] : 0.;
-          }
-        }
-      }
-      s.refOK[g] = s.nRef[g][0] >= rfsc::MinNspec && s.nRef[g][1] >= rfsc::MinNspec;
-    }
-  }
-
-  /// mean pass of one event: <n_I>, <[pT]>, rescaling and boost responses
-  static void fillMean(const std::vector<SpEntry>& entries, const EventSpectra& s, int bin1, std::array<MeanSet, rfsc::NGap>& m)
-  {
-    const double y = static_cast<double>(bin1) + 0.5;
-    // rescaled spectra (A+B), the pT window applied to the scaled pT
-    std::array<std::array<std::array<double, rfsc::Dim1D>, NKinShift>, rfsc::NGap> c{};
-    for (const auto& e : entries) {
-      if (std::abs(e.eta) >= rfsc::PoiEtaMax) {
-        continue;
-      }
-      const double pt = e.pt;
-      const double mT = std::sqrt(pt * pt + static_cast<double>(e.mass) * e.mass);
-      const std::array<int, NKinShift> b = {rfsc::ptBin(pt), rfsc::ptBin(pt * (1. + KinEps)), rfsc::ptBin(pt * (1. - KinEps)),
-                                            rfsc::ptBin(pt + mT * BstEps), rfsc::ptBin(pt - mT * BstEps)};
-      for (int g = 0; g < rfsc::NGap; ++g) {
-        if (std::abs(e.eta) < rfsc::EtaGap[g] / 2.) {
+        hyp = selectHadron(trk);
+      } else {
+        if (!isItsOnlySelected(trk)) {
           continue;
         }
-        for (int k = 0; k < NKinShift; ++k) {
-          if (b[k] >= 0) {
-            c[g][k][rfsc::idx(e.sp, b[k])] += e.w;
+        hyp = identifyItsOnly(trk, pt);
+        if (fillQa) {
+          const auto its = nSigItsOnly(trk);
+          for (int h = 0; h < NHyp; ++h) {
+            qa.fill(HIST("hItsOnlyNSig"), h, itsOnlyPt(trk, h), its[h], cent);
           }
         }
+        if (hyp < 0) {
+          continue;
+        }
       }
-    }
-    for (int g = 0; g < rfsc::NGap; ++g) {
-      if (!s.refOK[g]) {
-        continue;
+      const float eta = trk.eta();
+      const bool passDca = std::abs(trk.dcaXY()) < dcaXyMax(pt);
+
+      // 2. QA of the selected tracks
+      if (fillQa && !hasTpc) {
+        qa.fill(HIST("hItsOnlyDcaXy"), hyp, pt, trk.dcaXY(), trk.sign() > 0 ? 0 : 1);
       }
-      m[g].refA->Fill(y, s.sumPt[g][0] / s.sumW[g][0]);
-      m[g].refB->Fill(y, s.sumPt[g][1] / s.sumW[g][1]);
-      for (int a = 0; a < rfsc::NSp1D; ++a) {
-        std::array<double, NKinShift> sum{};
-        for (int k = 0; k < NKinShift; ++k) {
-          for (int i = 0; i < rfsc::NPt; ++i) {
-            sum[k] += c[g][k][rfsc::idx(a, i)];
+      if (fillQa && hasTpc) {
+        if (hyp == HypPr && pt < cfgPid.cfgDcaSpPtMax + 0.5f) {
+          if (trk.sign() > 0) {
+            qa.fill(HIST("hDcaXyProton"), pt, trk.dcaXY(), cent);
+          } else {
+            qa.fill(HIST("hDcaXyAntiProton"), pt, trk.dcaXY(), cent);
           }
         }
-        if (s.cnt[g][0][a] + s.cnt[g][1][a] >= rfsc::MinNspec && sum[1] > 0. && sum[2] > 0. && sum[0] > 0.) {
-          for (int i = 0; i < rfsc::NPt; ++i) {
-            const int idx = rfsc::idx(a, i);
-            m[g].kin0->Fill(idx + 0.5, y, c[g][0][idx] / sum[0]);
-            m[g].kinD->Fill(idx + 0.5, y, (c[g][1][idx] / sum[1] - c[g][2][idx] / sum[2]) / (2. * KinEps));
-            if (sum[3] > 0. && sum[4] > 0.) {
-              m[g].bstD->Fill(idx + 0.5, y, (c[g][3][idx] / sum[3] - c[g][4][idx] / sum[4]) / (2. * BstEps));
+        if (passDca) {
+          qa.fill(HIST("hTrkPtEta"), pt, eta);
+          fillKaonCal(trk, col);
+          const auto tof = nSigTof(trk);
+          for (int h = 0; h < NHyp; ++h) {
+            qa.fill(HIST("hPid2D"), 0, h, pt, trk.hasTOF() ? tof[h] : -999.f, trk.tpcSignal(), cent);
+          }
+          if (cfgPid.cfgPidStudy) {
+            for (int s = 0; s < NSch; ++s) {
+              const int hs = identifyScheme(trk, s);
+              if (hs >= 0) {
+                qa.fill(HIST("pid/data"), s, hs, pt, cent);
+              }
+            }
+            const int h3 = identifyScheme(trk, SchNom3);
+            if (h3 >= 0) {
+              qa.fill(HIST("pid/itsNSig"), h3, pt, nSigIts(trk)[h3], static_cast<int>(NPidTruth), cent);
             }
           }
         }
-        for (int i = 0; i < rfsc::NPt; ++i) {
-          const int idx = rfsc::idx(a, i);
-          if (s.pres[g][0][a]) {
-            m[g].meanA->Fill(idx + 0.5, y, s.n[g][0][idx]);
+      }
+
+      // 3. the particle in the spectra, with its weight (1 - fake) / efficiency
+      if (passDca) {
+        if (hasTpc) {
+          const float wBulk = weightOf(EffBulk, cent, pt, eta);
+          if (wBulk > 0.f) {
+            addParticle(ev, Bulk, pt, eta, wBulk, MassPi);
           }
-          if (s.pres[g][1][a]) {
-            m[g].meanB->Fill(idx + 0.5, y, s.n[g][1][idx]);
+        }
+        if (hyp >= 0) {
+          const float w = weightOf(HypEff[hyp], cent, pt, eta);
+          if (w > 0.f) {
+            addParticle(ev, HypSpecies[hyp], pt, eta, w, HypMass[hyp]);
+            if (hyp == HypPr && trk.sign() < 0) {
+              addParticle(ev, AntiProton, pt, eta, w, MassPr);
+            }
+            if (hyp == HypPr && pt < cfgPid.cfgDcaSpPtMax) {
+              addParticle(ev, ProtonDcaCore, pt, eta, w, MassPr);
+            }
           }
+        }
+      } else if (hyp == HypPr && pt < cfgPid.cfgDcaSpPtMax && std::abs(trk.dcaXY()) >= cfgPid.cfgDcaTailMin && std::abs(trk.dcaXY()) < cfgPid.cfgDcaTailMax) {
+        const float w = weightOf(EffPr, cent, pt, eta);
+        if (w > 0.f) {
+          addParticle(ev, ProtonDcaTail, pt, eta, w, MassPr);
         }
       }
     }
+    finishSpectra(ev);
   }
 
-  /// Poisson multiplicities of the slots, seeded per event: slot 0 = 1
-  static void slotMultiplicities(uint64_t seed, std::array<int, rfsc::NSlot>& mult)
+  /// generated particles -> spectra: charged physical primaries (bulk, [pT]) and true pions, kaons and protons
+  template <typename TParts>
+  void fillGenSpectra(const TParts& parts, EventSpectra& ev)
   {
-    TRandom3 rng(static_cast<uint32_t>(seed & 0xFFFFFFFFu) | 1u);
-    mult[0] = 1;
-    for (int b = 1; b < rfsc::NSlot; ++b) {
-      mult[b] = rng.Poisson(1.);
-    }
-  }
-
-  /// bootstrap sums of one event, class index from the 1% bin
-  static void fillBootstrap(const EventSpectra& s, int bin1, const std::array<int, rfsc::NSlot>& mult,
-                            const std::array<TProfile*, rfsc::NGap>& refA, const std::array<TProfile*, rfsc::NGap>& refB,
-                            std::array<SumSet, rfsc::NGap>& set, bool fill2D)
-  {
-    const int cls = rfsc::classOfBin(bin1);
-    const int z = bin1;
-    if (cls < 0) {
-      return;
-    }
-    std::vector<int> pairI;
-    std::vector<int> pairJ;
-    std::vector<double> pairNN;
-    std::vector<int> presAa;
-    std::vector<int> presAc;
-    for (int g = 0; g < rfsc::NGap; ++g) {
-      if (!s.refOK[g] || !refA[g] || !refB[g]) {
+    for (const auto& p : parts) {
+      if (!p.isPhysicalPrimary() || std::abs(p.eta()) >= cfgTrk.cfgCutEta) {
         continue;
       }
-      SumSet& sumSet = set[g];
-      const double y = static_cast<double>(bin1) + 0.5;
-      const double dA = s.sumPt[g][0] / s.sumW[g][0] - refA[g]->GetBinContent(refA[g]->FindBin(y));
-      const double dB = s.sumPt[g][1] / s.sumW[g][1] - refB[g]->GetBinContent(refB[g]->FindBin(y));
-      const double dd = dA * dB;
-      const auto& nA = s.n[g][0];
-      const auto& nB = s.n[g][1];
-      const auto& pA = s.pres[g][0];
-      const auto& pB = s.pres[g][1];
-      const bool do2D = fill2D && sumSet.has2D;
-      pairI.clear();
-      pairJ.clear();
-      pairNN.clear();
-      presAa.clear();
-      presAc.clear();
-      if (do2D) {
-        for (int a = 0; a < rfsc::NSp2D; ++a) {
-          if (!pA[a]) {
+      const int code = p.pdgCode();
+      const float pt = p.pt();
+      const float eta = p.eta();
+      const auto* info = pdg->GetParticle(code);
+      const bool charged = info && std::abs(info->Charge()) > 0.;
+      if (charged && pt >= cfgTrk.cfgPtMin && pt < cfgTrk.cfgPtMax) {
+        addParticle(ev, Bulk, pt, eta, 1.f, MassPi);
+      }
+      const int hyp = hypOfPdg(std::abs(code));
+      if (hyp < 0) {
+        continue;
+      }
+      addParticle(ev, HypSpecies[hyp], pt, eta, 1.f, HypMass[hyp]);
+      if (hyp == HypPr && code < 0) {
+        addParticle(ev, AntiProton, pt, eta, 1.f, MassPr);
+      }
+      if (hyp == HypPr && pt < cfgPid.cfgDcaSpPtMax) {
+        addParticle(ev, ProtonDcaCore, pt, eta, 1.f, MassPr);
+      }
+    }
+    finishSpectra(ev);
+  }
+
+  // ===========================================================================
+  // Mean pass: event averages in 1% centrality bins
+  // ===========================================================================
+  void fillMeanHists(int level, const EventSpectra& ev, int bin1)
+  {
+    const double cent = static_cast<double>(bin1) + 0.5;
+    for (int g = 0; g < NGap; ++g) {
+      if (!ev.refOK[g]) {
+        continue;
+      }
+      MeanHists& m = meanHists[level][g];
+      const std::array<double, NSides> pt = {ev.sumPt[g][SideA] / ev.sumW[g][SideA], ev.sumPt[g][SideB] / ev.sumW[g][SideB]};
+      for (int side = 0; side < NSides; ++side) {
+        m.pt[side]->Fill(cent, pt[side]);
+      }
+      // <n(pT)> of both species in the events of every pair (the means of the pair covariances)
+      for (int p = 0; p < NPairs; ++p) {
+        for (int o = 0; o < NOrders; ++o) {
+          const auto sp = pairSpecies(p, o);
+          if ((o == OrderBA && sp[SideA] == sp[SideB]) || !ev.present[g][SideA][sp[SideA]] || !ev.present[g][SideB][sp[SideB]]) {
             continue;
           }
-          for (int c = 0; c < rfsc::NSp2D; ++c) {
-            if (pB[c]) {
-              presAa.push_back(a);
-              presAc.push_back(c);
-            }
-          }
-          for (int i = 0; i < rfsc::NPt; ++i) {
-            const int idxI = rfsc::idx(a, i);
-            if (nA[idxI] == 0) {
-              continue;
-            }
-            for (int c = 0; c < rfsc::NSp2D; ++c) {
-              if (!pB[c]) {
-                continue;
-              }
-              for (int j = 0; j < rfsc::NPt; ++j) {
-                const int idxJ = rfsc::idx(c, j);
-                if (nB[idxJ] == 0) {
-                  continue;
-                }
-                pairI.push_back(idxI);
-                pairJ.push_back(idxJ);
-                pairNN.push_back(nA[idxI] * nB[idxJ]);
-              }
+          for (int side = 0; side < NSides; ++side) {
+            for (int i = 0; i < NPt; ++i) {
+              m.pairN[o][p][side]->Fill(cent, i, ev.n[g][side][sp[side]][i]);
             }
           }
         }
       }
-      for (int b = 0; b < rfsc::NSlot; ++b) {
-        if (mult[b] == 0) {
-          continue;
-        }
-        const double k = mult[b];
-        sumSet.sg[rfsc::bsSc(b, cls)] += k * dd;
-        sumSet.sc[rfsc::bsSc(b, cls)] += k;
-        for (int a = 0; a < rfsc::NSp1D; ++a) {
-          if (pA[a]) {
-            sumSet.pa[rfsc::bsSp(b, cls, a)] += k;
-            sumSet.paz[rfsc::bsZSp(b, z, a)] += k;
-            for (int i = 0; i < rfsc::NPt; ++i) {
-              const int idxI = rfsc::idx(a, i);
-              const double n = nA[idxI];
-              if (n == 0) {
-                continue;
-              }
-              sumSet.ma[rfsc::bs1(b, cls, idxI)] += k * n;
-              sumSet.ga[rfsc::bs1(b, cls, idxI)] += k * n * dB;
-              sumSet.gaz[rfsc::bsZ1(b, z, idxI)] += k * n * dB;
-            }
+      for (int sp = 0; sp < NSpecies; ++sp) {
+        // <n(pT)> and the [pT] of the other subevent, in the events with the species present
+        for (int side = 0; side < NSides; ++side) {
+          if (!ev.present[g][side][sp]) {
+            continue;
           }
-          if (pB[a]) {
-            sumSet.pb[rfsc::bsSp(b, cls, a)] += k;
-            sumSet.pbz[rfsc::bsZSp(b, z, a)] += k;
-            for (int i = 0; i < rfsc::NPt; ++i) {
-              const int idxI = rfsc::idx(a, i);
-              const double n = nB[idxI];
-              if (n == 0) {
-                continue;
-              }
-              sumSet.mb[rfsc::bs1(b, cls, idxI)] += k * n;
-              sumSet.gb[rfsc::bs1(b, cls, idxI)] += k * n * dA;
-              sumSet.gbz[rfsc::bsZ1(b, z, idxI)] += k * n * dA;
-            }
+          for (int i = 0; i < NPt; ++i) {
+            m.n[side][sp]->Fill(cent, i, ev.n[g][side][sp][i]);
+          }
+          m.ptOther[side][sp]->Fill(cent, pt[1 - side]);
+        }
+        // response of n(pT) of A+B to a common rescaling and to a boost of all momenta
+        std::array<double, NKinShift> sum{};
+        for (int k = 0; k < NKinShift; ++k) {
+          for (int i = 0; i < NPt; ++i) {
+            sum[k] += ev.kin[g][k][sp][i];
           }
         }
-        if (!do2D) {
+        const bool enough = ev.count[g][SideA][sp] + ev.count[g][SideB][sp] >= MinNspec;
+        if (!enough || !(sum[0] > 0.) || !(sum[1] > 0.) || !(sum[2] > 0.)) {
           continue;
         }
-        for (size_t p = 0; p < presAa.size(); ++p) {
-          sumSet.cn[rfsc::bsPr(b, cls, presAa[p], presAc[p])] += k;
-          sumSet.cnz[rfsc::bsZPr(b, z, presAa[p], presAc[p])] += k;
+        for (int i = 0; i < NPt; ++i) {
+          const auto& c = ev.kin[g];
+          m.kinShape[sp]->Fill(cent, i, c[0][sp][i] / sum[0]);
+          m.kinRescale[sp]->Fill(cent, i, (c[1][sp][i] / sum[1] - c[2][sp][i] / sum[2]) / (2. * KinEps));
+          if (sum[3] > 0. && sum[4] > 0.) {
+            m.kinBoost[sp]->Fill(cent, i, (c[3][sp][i] / sum[3] - c[4][sp][i] / sum[4]) / (2. * BstEps));
+          }
         }
-        for (size_t p = 0; p < pairNN.size(); ++p) {
-          sumSet.nn[rfsc::bsNN(b, cls, pairI[p], pairJ[p])] += k * pairNN[p];
-        }
-      }
-      for (const auto& h : sumSet.owners) {
-        h->SetEntries(h->GetEntries() + 1.);
       }
     }
   }
 
+  // ===========================================================================
+  // Fluctuation pass: products of the deviations from the 1% means, in 10% classes, with bootstrap replicas
+  // ===========================================================================
+  /// event seed of the Poisson bootstrap: run number and global BC, so that reco and generator level, and every
+  /// rerun, give the same replica weights to the same event
   template <typename C>
-  /// event seed of the Poisson bootstrap: run number and global BC
   static uint64_t eventSeed(const C& col)
   {
     const auto bc = col.template bc_as<aod::BCsWithTimestamps>();
@@ -1368,69 +1337,133 @@ struct RadialFlowSpeciesCov {
     return h;
   }
 
-  /// mean pass of one event at level 0 (reco, entries) or 1 (generator, genEntries), every active variation
-  void runMean(int level, int bin1)
+  /// Poisson(1) weight of the event in every replica
+  static std::array<int, NRep> replicaWeights(uint64_t seed)
   {
-    for (int v = 0; v < NVar; ++v) {
-      if (!TESTBIT(varMask, v) || (level == 1 && v != VarNominal)) {
-        continue;
+    TRandom3 rng(static_cast<uint32_t>(seed & 0xFFFFFFFFu) | 1u);
+    std::array<int, NRep> w{};
+    for (int r = 0; r < NRep; ++r) {
+      w[r] = rng.Poisson(1.);
+    }
+    return w;
+  }
+
+  /// fills one fluctuation observable: the nominal profile, and the replica profile with the Poisson weights
+  static void fillProfile1(const std::shared_ptr<TH1>& nom, const std::shared_ptr<TH1>& rep, const std::array<int, NRep>& w, double cent, double val)
+  {
+    dynamic_cast<TProfile*>(nom.get())->Fill(cent, val);
+    auto* r = dynamic_cast<TProfile2D*>(rep.get());
+    for (int k = 0; k < NRep; ++k) {
+      if (w[k] > 0) {
+        r->Fill(k + 0.5, cent, val, w[k]);
       }
-      const auto& e = level == 0 ? entries[v] : genEntries;
-      if (level == 0 && v == VarVtxZ && e.empty()) {
-        continue;
+    }
+  }
+  static void fillProfile2(const std::shared_ptr<TH1>& nom, const std::shared_ptr<TH1>& rep, const std::array<int, NRep>& w, double cent, double x, double val)
+  {
+    dynamic_cast<TProfile2D*>(nom.get())->Fill(cent, x, val);
+    auto* r = dynamic_cast<TProfile3D*>(rep.get());
+    for (int k = 0; k < NRep; ++k) {
+      if (w[k] > 0) {
+        r->Fill(k + 0.5, cent, x, val, w[k]);
       }
-      buildSpectra(e, spectra);
-      fillMean(e, spectra, bin1, meanSets[level][v]);
+    }
+  }
+  static void fillProfilePair(const std::shared_ptr<TH1>& nom, const std::shared_ptr<TH1>& rep, const std::array<int, NRep>& w, double cent, int i, int j, double val)
+  {
+    dynamic_cast<TProfile3D*>(nom.get())->Fill(cent, i, j, val);
+    auto* r = dynamic_cast<TProfile3D*>(rep.get());
+    for (int k = 0; k < NRep; ++k) {
+      if (w[k] > 0) {
+        r->Fill(k + 0.5, cent, i * NPt + j, val, w[k]);
+      }
     }
   }
 
-  /// fluctuation pass of one event at level 0 (reco) or 1 (generator), every active variation
-  void runFluc(int level, int bin1, uint64_t seed)
+  void fillFlucHists(int level, const EventSpectra& ev, int bin1, uint64_t seed)
   {
-    std::array<int, rfsc::NSlot> mult{};
-    slotMultiplicities(seed, mult);
-    const bool fill2D = cfg2DFraction >= 1.f || static_cast<float>((seed >> 40) & 0xFFFFFF) / static_cast<float>(0x1000000) < cfg2DFraction; // NOLINT(readability-magic-numbers)
-    for (int v = 0; v < NVar; ++v) {
-      if (!TESTBIT(varMask, v) || (level == 1 && v != VarNominal)) {
+    const double cent = static_cast<double>(bin1) + 0.5;
+    const auto w = replicaWeights(seed);
+    for (int g = 0; g < NGap; ++g) {
+      if (!ev.refOK[g]) {
         continue;
       }
-      const auto& e = level == 0 ? entries[v] : genEntries;
-      if (level == 0 && v == VarVtxZ && e.empty()) {
-        continue;
+      const MeanCalib& mc = meanCalib[level][g];
+      const FlucHists& f = flucHists[level][g];
+      const FlucHists& b = bootHists[level][g];
+
+      // [pT] of A and B and their deviations from the 1% means
+      std::array<double, NSides> pt{};
+      std::array<double, NSides> dPt{};
+      for (int side = 0; side < NSides; ++side) {
+        pt[side] = ev.sumPt[g][side] / ev.sumW[g][side];
+        dPt[side] = pt[side] - mc.pt[side]->GetBinContent(mc.pt[side]->FindBin(cent));
       }
-      buildSpectra(e, spectra);
-      if (level == 0 && v == VarNominal) {
-        fillPresenceQa(spectra);
-        if (spectra.refOK[0]) {
-          qa.fill(HIST("hEvCutFlow"), EvRefOK);
+      fillProfile1(f.ptAptB, b.ptAptB, w, cent, dPt[SideA] * dPt[SideB]);
+
+      // deviations of the spectra from their 1% means (in the events with the species present)
+      std::array<SpeciesSpectra, NSides> dn{};
+      for (int side = 0; side < NSides; ++side) {
+        for (int sp = 0; sp < NSpecies; ++sp) {
+          if (!ev.present[g][side][sp]) {
+            continue;
+          }
+          TProfile2D* mean = mc.n[side][sp];
+          for (int i = 0; i < NPt; ++i) {
+            dn[side][sp][i] = ev.n[g][side][sp][i] - mean->GetBinContent(mean->FindBin(cent, i));
+          }
         }
       }
-      fillBootstrap(spectra, bin1, mult, calRefA[level][v], calRefB[level][v], sums[level][v], fill2D);
+
+      // one species: <n(pT)> and <dn(pT) d[pT]>, the [pT] of the other subevent centred in the events with
+      // the species present (then sum_pT <n> v0 = 0 holds as without the presence condition)
+      for (int sp = 0; sp < NSpecies; ++sp) {
+        for (int side = 0; side < NSides; ++side) {
+          if (!ev.present[g][side][sp]) {
+            continue;
+          }
+          const int other = 1 - side;
+          TProfile* ptOther = mc.ptOther[side][sp];
+          const double dPtOther = pt[other] - ptOther->GetBinContent(ptOther->FindBin(cent));
+          for (int i = 0; i < NPt; ++i) {
+            fillProfile2(f.n[side][sp], b.n[side][sp], w, cent, i, ev.n[g][side][sp][i]);
+            fillProfile2(f.covNPt[side][sp], b.covNPt[side][sp], w, cent, i, dn[side][sp][i] * dPtOther);
+          }
+        }
+      }
+
+      // species pairs (a, c): <dn^a_A(pT_1) dn^c_B(pT_2)> (covAB) and, for a != c, <dn^a_B(pT_1) dn^c_A(pT_2)>
+      // (covBA), the deviations from the means over the events of the pair (both species present)
+      for (int p = 0; p < NPairs; ++p) {
+        for (int o = 0; o < NOrders; ++o) {
+          const auto sp = pairSpecies(p, o);
+          if ((o == OrderBA && sp[SideA] == sp[SideB]) || !ev.present[g][SideA][sp[SideA]] || !ev.present[g][SideB][sp[SideB]]) {
+            continue;
+          }
+          std::array<Spectrum, NSides> d{}; // deviations of the species in A and in B
+          for (int side = 0; side < NSides; ++side) {
+            TProfile2D* mean = mc.pairN[o][p][side];
+            for (int i = 0; i < NPt; ++i) {
+              d[side][i] = ev.n[g][side][sp[side]][i] - mean->GetBinContent(mean->FindBin(cent, i));
+            }
+          }
+          const Spectrum& da = d[o == OrderAB ? SideA : SideB]; // species a
+          const Spectrum& dc = d[o == OrderAB ? SideB : SideA]; // species c
+          const auto& nom = o == OrderAB ? f.covAB[p] : f.covBA[p];
+          const auto& rep = o == OrderAB ? b.covAB[p] : b.covBA[p];
+          for (int i = 0; i < NPt; ++i) {
+            for (int j = 0; j < NPt; ++j) {
+              fillProfilePair(nom, rep, w, cent, i, j, da[i] * dc[j]);
+            }
+          }
+        }
+      }
     }
   }
-
-  // ===========================================================================
-  // Table joins
-  // ===========================================================================
-  // centrality tables of the estimators of cfgCentralityChoice (FT0C, FT0M)
-  using Colls = soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0Ms>;
-  Filter collisionFilter = nabs(aod::collision::posZ) < cfgEvSel.cfgVtxZCut.node();
-  using CollsSel = soa::Filtered<Colls>;
-  // MC (radialFlowDecorr.cxx): the reco collisions of one MC collision
-  using CollsMc = soa::Join<Colls, aod::McCollisionLabels>;
-  using McRecoColls = soa::SmallGroups<CollsMc>;
-  using TracksFull = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA,
-                               aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr,
-                               aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>;
-  using TracksQa = soa::Join<TracksFull, aod::pidTOFbeta>; // beta for the QA
-  using TracksMc = soa::Join<TracksFull, aod::McTrackLabels>;
-
-  Preslice<TracksMc> tracksPerColl = aod::track::collisionId;
 
   // ===========================================================================
   // Histogram declarations
   // ===========================================================================
-  /// pT edges of the PID scheme study (fine at low pT, where the schemes differ)
   static std::vector<double> pidStudyPtEdges()
   {
     return {0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0, 15.0};
@@ -1438,164 +1471,165 @@ struct RadialFlowSpeciesCov {
 
   void declareQaHists()
   {
+    const AxisSpec clsAx{NCls, 0., static_cast<double>(NCls * ClsWidth), "centrality (%)"};
     qa.add("hEvCutFlow", ";cut;events", kTH1D, {{static_cast<int>(NEvCut), -0.5, static_cast<double>(NEvCut) - 0.5}});
     qa.add("hCandQa", ";;clean V0s", kTH1D, {{static_cast<int>(NCandQa), -0.5, static_cast<double>(NCandQa) - 0.5}});
-    qa.add("hCent", ";FT0C centrality (%);events", kTH1D, {{100, 0., 100.}});
+    qa.add("hCent", ";centrality (%);events", kTH1D, {{100, 0., 100.}});
     qa.add("hVtxZ", ";z_{vtx} (cm);events", kTH1D, {{100, -12.5, 12.5}});
     qa.add("hOccupancy", ";trackOccupancyInTimeRange;events", kTH1D, {{100, 0., 10000.}});
     qa.add("hVtxSplit", ";z_{vtx}^{reco} - z_{vtx}^{MC} (cm);type (single, split best, split other)", kTH2F, {{100, -0.5, 0.5}, {NVtxQa, -0.5, static_cast<double>(NVtxQa) - 0.5}});
     qa.add("hTrkPtEta", ";p_{T} (GeV/c);#eta", kTH2D, {{100, 0., 10.}, {16, -0.8, 0.8}});
-    qa.add("hNsp", ";species;subevents with the species present (nominal, gap 0)", kTH1D, {{rfsc::NSp1D, -0.5, rfsc::NSp1D - 0.5}});
-    qa.add("hNspOne", ";species;subevents with exactly one (not present)", kTH1D, {{rfsc::NSp1D, -0.5, rfsc::NSp1D - 0.5}});
-    qa.add("hPid2D", ";sample (incl, K0S #pi, #Lambda p, MC K);hypothesis (#pi, K, p);p_{T} (GeV/c);n#sigma_{TOF};TPC dE/dx;class", kTHnSparseF,
-           {{4, -0.5, 3.5}, {3, -0.5, 2.5}, {30, 0.2, 5.0}, {100, -10., 10.}, {140, 20., 160.}, {rfsc::NCls, -0.5, rfsc::NCls - 0.5}});
-    if (cfgPidStudy) {
+    qa.add("hNsp", ";species;subevents with the species present (gap 0)", kTH1D, {{NSpecies, -0.5, static_cast<double>(NSpecies) - 0.5}});
+    qa.add("hNspOne", ";species;subevents with exactly one particle of the species (gap 0)", kTH1D, {{NSpecies, -0.5, static_cast<double>(NSpecies) - 0.5}});
+    qa.add("hPid2D", ";sample (all, K0S #pi, #Lambda p, MC K);hypothesis (#pi, K, p);p_{T} (GeV/c);n#sigma_{TOF};TPC dE/dx;centrality (%)", kTHnSparseF,
+           {{4, -0.5, 3.5}, {3, -0.5, 2.5}, {30, 0.2, 5.0}, {100, -10., 10.}, {140, 20., 160.}, clsAx});
+    if (cfgPid.cfgPidStudy) {
       const AxisSpec schAx{NSch, -0.5, static_cast<double>(NSch) - 0.5, "PID scheme (box, TPC+TOF 3#sigma, comb, box+ITS, comb+ITS, 2#sigma+ITS, 3#sigma, 3#sigma+ITS, nominal)"};
       const AxisSpec ptPidAx{pidStudyPtEdges(), "p_{T} (GeV/c)"};
-      const AxisSpec clsAx{rfsc::NCls, -0.5, rfsc::NCls - 0.5, "class"};
-      qa.add("pid/data", ";scheme;hypothesis (#pi, K, p);p_{T};class", kTHnSparseF, {schAx, {NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, ptPidAx, clsAx});
-      // n sigma_ITS of the hypothesis of SchNom3 (no ITS cut): MC truth 0-3 as pid/mc, 4 data; 5 clean K0S pions
-      // and Lambda protons (fillCleanTemplates, data and MC)
-      qa.add("pid/itsNSig", ";hypothesis (#pi, K, p);p_{T};n#sigma_{ITS};truth (prim, weak decay, material, wrong, data, clean V0 daughter);class", kTHnSparseF,
+      qa.add("pid/data", ";scheme;hypothesis (#pi, K, p);p_{T};centrality (%)", kTHnSparseF, {schAx, {NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, ptPidAx, clsAx});
+      // n sigma_ITS of the SchNom3 hypothesis: MC truth 0-3 as pid/mc, 4 data; 5 clean K0S pions and Lambda protons
+      qa.add("pid/itsNSig", ";hypothesis (#pi, K, p);p_{T};n#sigma_{ITS};truth (prim, weak decay, material, wrong, data, clean V0 daughter);centrality (%)", kTHnSparseF,
              {{NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, ptPidAx, {100, -10., 10.}, {NPidTruth + 2, -0.5, static_cast<double>(NPidTruth) + 1.5}, clsAx});
     }
-    // PID calibration check: n sigma of the true species for clean / tagged samples (mean and width from fits offline)
     qa.add("pidCal/nSig", ";sample (K0S #pi, #Lambda p, TOF-tagged K, TPC-tagged K);detector (TPC, TOF);p (GeV/c; TPC: inner param);|#eta|;centrality (%);z_{vtx} (cm);N_{PV tracks};occupancy;n#sigma", kTHnSparseF,
            {{NCalSample, -0.5, static_cast<double>(NCalSample) - 0.5}, {2, -0.5, 1.5}, {{0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2, 1.5, 2.0, 3.0, 5.0, 7.0, 10.0}, "p"}, {4, 0., 0.8}, {{0., 5., 10., 20., 30., 40., 50., 60., 70., 80.}, "cent"}, {8, -10., 10.}, {{0., 250., 500., 1000., 1500., 2000., 2500., 3000., 4000., 6000.}, "nPV"}, {{0., 500., 1000., 2000., 4000., 8000., 15000., 100000.}, "occ"}, {240, -6., 6.}});
-    qa.add("hDcaXyProton", ";p_{T} (GeV/c);DCA_{xy} (cm);class", kTH3F, {{13, 0.2, 1.5}, {200, -1., 1.}, {rfsc::NCls, -0.5, rfsc::NCls - 0.5}});
-    qa.add("hDcaXyAntiProton", ";p_{T} (GeV/c);DCA_{xy} (cm);class", kTH3F, {{13, 0.2, 1.5}, {200, -1., 1.}, {rfsc::NCls, -0.5, rfsc::NCls - 0.5}});
-    // ITS-only tracks: n sigma_ITS of every hypothesis before the identification, DCAxy of the identified ones
-    qa.add("hItsOnlyNSig", ";hypothesis (#pi, K, p);p_{T} (GeV/c);n#sigma_{ITS};class", kTHnSparseF,
-           {{NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, {16, 0.1, 0.9}, {100, -10., 10.}, {rfsc::NCls, -0.5, rfsc::NCls - 0.5}});
+    qa.add("hDcaXyProton", ";p_{T} (GeV/c);DCA_{xy} (cm);centrality (%)", kTH3F, {{13, 0.2, 1.5}, {200, -1., 1.}, clsAx});
+    qa.add("hDcaXyAntiProton", ";p_{T} (GeV/c);DCA_{xy} (cm);centrality (%)", kTH3F, {{13, 0.2, 1.5}, {200, -1., 1.}, clsAx});
+    qa.add("hItsOnlyNSig", ";hypothesis (#pi, K, p);p_{T} (GeV/c);n#sigma_{ITS};centrality (%)", kTHnSparseF,
+           {{NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, {16, 0.1, 0.9}, {100, -10., 10.}, clsAx});
     qa.add("hItsOnlyDcaXy", ";hypothesis (#pi, K, p);p_{T} (GeV/c);DCA_{xy} (cm);charge (+, -)", kTHnSparseF,
            {{NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, {16, 0.1, 0.9}, {200, -1., 1.}, {2, -0.5, 1.5}});
     auto* hEv = qa.get<TH1>(HIST("hEvCutFlow")).get();
-    const std::array<const char*, NEvCut> evLab = {"all", "sel8", "vtxZ", "goodZvtx", "sameBunch", "timeRange", "itsLayers", "cent<80", "noCalib", "refOK(g0)"};
-    for (int b = 0; b < NEvCut; ++b) {
-      hEv->GetXaxis()->SetBinLabel(b + 1, evLab[b]);
+    const std::array<const char*, NEvCut> evLab = {"all", "sel8", "vtxZ", "goodZvtx", "sameBunch", "timeRange", "itsLayers", "cent<80", "noCalib", "refOK(gap 0)"};
+    for (int c = 0; c < NEvCut; ++c) {
+      hEv->GetXaxis()->SetBinLabel(c + 1, evLab[c]);
     }
-    auto* hC = qa.get<TH1>(HIST("hCandQa")).get();
-    const std::array<const char*, NCandQa> cLab = {"clean K0S", "clean #Lambda"};
-    for (int b = 0; b < NCandQa; ++b) {
-      hC->GetXaxis()->SetBinLabel(b + 1, cLab[b]);
-    }
+    auto* hCand = qa.get<TH1>(HIST("hCandQa")).get();
+    hCand->GetXaxis()->SetBinLabel(1, "clean K0S");
+    hCand->GetXaxis()->SetBinLabel(2, "clean #Lambda");
   }
 
   void declareMcEffHists()
   {
-    // pT axis to cfgEffPtMax (15 GeV/c), beyond the 10 GeV/c of the analysis
     std::vector<double> ptEff = {0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 1.8, 2.1, 2.4, 3.0, 4.0, 5.0, 7.0, 10.0, 12.0, 15.0};
     ptEff.front() = std::min(ptEff.front(), static_cast<double>(cfgTrk.cfgEffPtMin.value));
     ptEff.back() = std::max(ptEff.back(), static_cast<double>(cfgTrk.cfgEffPtMax.value));
     const AxisSpec centAx{{0., 10., 20., 30., 40., 50., 60., 70., 80.}, "centrality (%)"};
     const AxisSpec ptAx{ptEff, "p_{T} (GeV/c)"};
     const AxisSpec etaAx{16, -0.8, 0.8, "#eta"};
+    const AxisSpec clsAx{NCls, 0., static_cast<double>(NCls * ClsWidth), "centrality (%)"};
     for (int s = 0; s < NEff; ++s) {
       effGen[s] = qa.add<TH3>(Form("eff/gen_%s", EffName[s]), ";centrality;p_{T};#eta", kTH3F, {centAx, ptAx, etaAx});
       for (int c = 0; c < NCat; ++c) {
-        // reco (matched true primaries) at MC pT and eta; the other categories at reco pT and eta
         effReco[c][s] = qa.add<TH3>(Form("eff/%s_%s", CatName[c], EffName[s]), ";centrality;p_{T};#eta", kTH3F, {centAx, ptAx, etaAx});
       }
     }
     qa.add("eff/hTrackOrigin", ";p_{T} (GeV/c);origin (primary, secondary, other coll., no label)", kTH2F, {ptAx, {NOrigin, -0.5, static_cast<double>(NOrigin) - 0.5}});
     qa.add("eff/dcaXyProtonOrigin", ";p_{T};DCA_{xy} (cm);origin (0 primary, 1 weak decay, 2 material)", kTH3F, {{13, 0.2, 1.5}, {200, -1., 1.}, {3, -0.5, 2.5}});
     qa.add("eff/dcaXyAntiProtonOrigin", ";p_{T};DCA_{xy} (cm);origin (0 primary, 1 weak decay, 2 material)", kTH3F, {{13, 0.2, 1.5}, {200, -1., 1.}, {3, -0.5, 2.5}});
-    // ITS-only true primary protons before the identification: MC pT, reco pT, n sigma_ITS(p), n sigma_ITS(K), cut stage
     qa.add("eff/itsOnlyTrueProton", ";p_{T}^{MC};p_{T}^{reco};n#sigma_{ITS}(p);n#sigma_{ITS}(K);n#sigma_{ITS}(p) at corrected p_{T};stage (all, quality, itsNCls, DCA)", kTHnSparseF,
            {{16, 0.1, 0.9}, {34, 0.05, 0.9}, {80, -10., 10.}, {80, -10., 10.}, {80, -10., 10.}, {4, -0.5, 3.5}});
-    // pT-shift map of the ITS-only protons (makeCalib: hItsOnlyPtShift_proton)
     qa.add("eff/itsOnlyPtShiftPr", ";p_{T}^{reco} (GeV/c);p_{T}^{MC} - p_{T}^{reco} (GeV/c)", kTProfile, {{36, 0.1, 1.0}});
-    // ITS-only identified tracks: DCAxy by origin (0 primary, 1 weak decay, 2 material, 3 other species, other collision or no label)
     qa.add("eff/itsOnlyDcaXyOrigin", ";hypothesis (#pi, K, p);p_{T};DCA_{xy} (cm);origin;charge (+, -)", kTHnSparseF,
            {{NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, {16, 0.1, 0.9}, {200, -1., 1.}, {4, -0.5, 3.5}, {2, -0.5, 1.5}});
-    if (cfgPidStudy) {
+    if (cfgPid.cfgPidStudy) {
       const AxisSpec schAx{NSch, -0.5, static_cast<double>(NSch) - 0.5, "PID scheme (box, TPC+TOF 3#sigma, comb, box+ITS, comb+ITS, 2#sigma+ITS, 3#sigma, 3#sigma+ITS, nominal)"};
       const AxisSpec ptPidAx{pidStudyPtEdges(), "p_{T} (GeV/c)"};
-      const AxisSpec clsAx{rfsc::NCls, -0.5, rfsc::NCls - 0.5, "class"};
-      // truth of an identified track: 0 true species primary, 1 true species from weak decay, 2 true species from
-      // material, 3 other species or other collision or no label
-      qa.add("pid/mc", ";scheme;hypothesis (#pi, K, p);p_{T};truth;class", kTHnSparseF,
+      qa.add("pid/mc", ";scheme;hypothesis (#pi, K, p);p_{T};truth;centrality (%)", kTHnSparseF,
              {schAx, {NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, ptPidAx, {NPidTruth, -0.5, static_cast<double>(NPidTruth) - 0.5}, clsAx});
-      qa.add("pid/mcGen", ";species (#pi, K, p);p_{T};class", kTH3F, {{NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, ptPidAx, clsAx});
+      qa.add("pid/mcGen", ";species (#pi, K, p);p_{T};centrality (%)", kTH3F, {{NHyp, -0.5, static_cast<double>(NHyp) - 0.5}, ptPidAx, clsAx});
     }
+  }
+
+  /// name of a mean-pass histogram; the calibration list uses the same path with "/" replaced by "_"
+  static std::string meanName(int level, int g, const std::string& what)
+  {
+    return std::string("Mean/") + LevelName[level] + "/gap" + std::to_string(g) + "/" + what;
+  }
+  static std::string calibKey(const std::string& path)
+  {
+    std::string k = path;
+    std::replace(k.begin(), k.end(), '/', '_');
+    return k;
   }
 
   void declareMeanHists(int level)
   {
-    const char* lv = level == 0 ? "reco" : "gen";
-    for (int v = 0; v < NVar; ++v) {
-      if (!TESTBIT(varMask, v)) {
-        continue;
+    const AxisSpec centAx{NBin1, 0., static_cast<double>(NBin1), "centrality (%)"};
+    const AxisSpec ptAx{NPt, 0., static_cast<double>(NPt), "p_{T} bin"};
+    for (int g = 0; g < NGap; ++g) {
+      MeanHists& m = meanHists[level][g];
+      m.pt[SideA] = means.add<TProfile>(meanName(level, g, "ptA"), ";centrality (%);<[p_{T}]_{A}> (GeV/c)", kTProfile, {centAx});
+      m.pt[SideB] = means.add<TProfile>(meanName(level, g, "ptB"), ";centrality (%);<[p_{T}]_{B}> (GeV/c)", kTProfile, {centAx});
+      for (int sp = 0; sp < NSpecies; ++sp) {
+        const std::string s = SpName[sp];
+        m.n[SideA][sp] = means.add<TProfile2D>(meanName(level, g, s + "/nA"), ";centrality (%);p_{T} bin;<n_{A}(p_{T})>", kTProfile2D, {centAx, ptAx});
+        m.n[SideB][sp] = means.add<TProfile2D>(meanName(level, g, s + "/nB"), ";centrality (%);p_{T} bin;<n_{B}(p_{T})>", kTProfile2D, {centAx, ptAx});
+        m.ptOther[SideA][sp] = means.add<TProfile>(meanName(level, g, s + "/ptBGivenA"), ";centrality (%);<[p_{T}]_{B}> (species present in A)", kTProfile, {centAx});
+        m.ptOther[SideB][sp] = means.add<TProfile>(meanName(level, g, s + "/ptAGivenB"), ";centrality (%);<[p_{T}]_{A}> (species present in B)", kTProfile, {centAx});
+        m.kinShape[sp] = means.add<TProfile2D>(meanName(level, g, s + "/kinShape"), ";centrality (%);p_{T} bin;<n_{A+B}(p_{T})>", kTProfile2D, {centAx, ptAx});
+        m.kinRescale[sp] = means.add<TProfile2D>(meanName(level, g, s + "/kinRescale"), ";centrality (%);p_{T} bin;<dn/d#epsilon>, p_{T} #rightarrow p_{T}(1+#epsilon)", kTProfile2D, {centAx, ptAx});
+        m.kinBoost[sp] = means.add<TProfile2D>(meanName(level, g, s + "/kinBoost"), ";centrality (%);p_{T} bin;<dn/db>, p_{T} #rightarrow p_{T}+b m_{T}", kTProfile2D, {centAx, ptAx});
       }
-      for (int g = 0; g < rfsc::NGap; ++g) {
-        MeanSet& m = meanSets[level][v][g];
-        const std::string sfx = Form("_%s_v%d_g%d", lv, v, g);
-        const AxisSpec yAx{rfsc::NBin1, 0., static_cast<double>(rfsc::NBin1), "centrality bin (%)"};
-        const AxisSpec iAx{rfsc::Dim1D, 0., static_cast<double>(rfsc::Dim1D), "I = (species, p_{T})"};
-        m.refA = means.add<TProfile>("pRefA" + sfx, ";centrality;<[p_{T}]_{A}>", kTProfile, {yAx});
-        m.refB = means.add<TProfile>("pRefB" + sfx, ";centrality;<[p_{T}]_{B}>", kTProfile, {yAx});
-        m.meanA = means.add<TProfile2D>("pMeanA" + sfx, ";I;centrality", kTProfile2D, {iAx, yAx});
-        m.meanB = means.add<TProfile2D>("pMeanB" + sfx, ";I;centrality", kTProfile2D, {iAx, yAx});
-        m.kin0 = means.add<TProfile2D>("pRescaleShapeAB" + sfx, ";I;centrality", kTProfile2D, {iAx, yAx});
-        m.kinD = means.add<TProfile2D>("pRescaleResp" + sfx, ";I;centrality", kTProfile2D, {iAx, yAx});
-        m.bstD = means.add<TProfile2D>("pBoostResp" + sfx, ";I;centrality", kTProfile2D, {iAx, yAx});
-      }
-    }
-  }
-
-  double* addSum(HistogramRegistry& reg, SumSet& s, const std::string& name, int64_t len)
-  {
-    auto h = reg.add<TH1>(name, name.c_str(), kTH1D, {{static_cast<int>(len), 0., static_cast<double>(len)}});
-    s.owners.push_back(h);
-    auto* hd = dynamic_cast<TH1D*>(h.get());
-    if (!hd) {
-      LOGF(fatal, "radialFlowSpeciesCov: %s is not a TH1D", name);
-    }
-    return hd->GetArray() + 1; // index + 1 = bin
-  }
-
-  void declareSums(int level)
-  {
-    const char* lv = level == 0 ? "reco" : "gen";
-    for (int v = 0; v < NVar; ++v) {
-      if (!TESTBIT(varMask, v) || (level == 1 && v != VarNominal)) {
-        continue;
-      }
-      HistogramRegistry& reg = v == VarNominal ? sumsNom : sumsVar;
-      for (int g = 0; g < rfsc::NGap; ++g) {
-        SumSet& s = sums[level][v][g];
-        const std::string sfx = Form("_%s_v%d_g%d", lv, v, g);
-        s.has2D = v == VarNominal;
-        if (s.has2D) {
-          s.nn = addSum(reg, s, "bsNN" + sfx, rfsc::LenNN);
-          s.cn = addSum(reg, s, "bsCn" + sfx, rfsc::LenPr);
-          s.cnz = addSum(reg, s, "bsCnZ" + sfx, rfsc::LenZPr);
+      for (int p = 0; p < NPairs; ++p) {
+        for (int o = 0; o < NOrders; ++o) {
+          const auto sp = pairSpecies(p, o);
+          if (o == OrderBA && sp[SideA] == sp[SideB]) {
+            continue;
+          }
+          const std::string dir = std::string(SpName[Pairs[p][0]]) + "_" + SpName[Pairs[p][1]] + "/" + OrderName[o];
+          const std::string evs = std::string(" (") + SpName[sp[SideA]] + " in A, " + SpName[sp[SideB]] + " in B)";
+          m.pairN[o][p][SideA] = means.add<TProfile2D>(meanName(level, g, dir + "_nA"), (";centrality (%);p_{T} bin;<n_{A}(p_{T})> of " + std::string(SpName[sp[SideA]]) + evs).c_str(), kTProfile2D, {centAx, ptAx});
+          m.pairN[o][p][SideB] = means.add<TProfile2D>(meanName(level, g, dir + "_nB"), (";centrality (%);p_{T} bin;<n_{B}(p_{T})> of " + std::string(SpName[sp[SideB]]) + evs).c_str(), kTProfile2D, {centAx, ptAx});
         }
-        s.ma = addSum(reg, s, "bsMA" + sfx, rfsc::Len1);
-        s.mb = addSum(reg, s, "bsMB" + sfx, rfsc::Len1);
-        s.ga = addSum(reg, s, "bsGA" + sfx, rfsc::Len1);
-        s.gb = addSum(reg, s, "bsGB" + sfx, rfsc::Len1);
-        s.pa = addSum(reg, s, "bsPA" + sfx, rfsc::LenSp);
-        s.pb = addSum(reg, s, "bsPB" + sfx, rfsc::LenSp);
-        s.sg = addSum(reg, s, "bsSg" + sfx, rfsc::LenSc);
-        s.sc = addSum(reg, s, "bsSc" + sfx, rfsc::LenSc);
-        s.gaz = addSum(reg, s, "bsGAz" + sfx, rfsc::LenZ1);
-        s.gbz = addSum(reg, s, "bsGBz" + sfx, rfsc::LenZ1);
-        s.paz = addSum(reg, s, "bsPAz" + sfx, rfsc::LenZSp);
-        s.pbz = addSum(reg, s, "bsPBz" + sfx, rfsc::LenZSp);
       }
     }
   }
 
-  // histograms of processBeforeSelection
+  void declareFlucHists(int level)
+  {
+    const AxisSpec clsAx{NCls, 0., static_cast<double>(NCls * ClsWidth), "centrality (%)"};
+    const AxisSpec repAx{NRep, 0., static_cast<double>(NRep), "replica"};
+    const AxisSpec ptAx{NPt, 0., static_cast<double>(NPt), "p_{T} bin"};
+    const AxisSpec ptPairAx{NPt * NPt, 0., static_cast<double>(NPt * NPt), "p_{T} bin 1 #times 8 + p_{T} bin 2"};
+    for (int g = 0; g < NGap; ++g) {
+      const std::string dir = std::string(LevelName[level]) + "/gap" + std::to_string(g) + "/";
+      FlucHists& f = flucHists[level][g];
+      FlucHists& b = bootHists[level][g];
+      f.ptAptB = fluc.add<TProfile>("Fluc/" + dir + "ptAptB", ";centrality (%);<#delta[p_{T}]_{A} #delta[p_{T}]_{B}>", kTProfile, {clsAx});
+      b.ptAptB = boot.add<TProfile2D>("Bootstrap/" + dir + "ptAptB", ";replica;centrality (%);<#delta[p_{T}]_{A} #delta[p_{T}]_{B}>", kTProfile2D, {repAx, clsAx});
+      for (int sp = 0; sp < NSpecies; ++sp) {
+        const std::string s = dir + SpName[sp] + "/";
+        f.n[SideA][sp] = fluc.add<TProfile2D>("Fluc/" + s + "nA", ";centrality (%);p_{T} bin;<n_{A}(p_{T})>", kTProfile2D, {clsAx, ptAx});
+        f.n[SideB][sp] = fluc.add<TProfile2D>("Fluc/" + s + "nB", ";centrality (%);p_{T} bin;<n_{B}(p_{T})>", kTProfile2D, {clsAx, ptAx});
+        f.covNPt[SideA][sp] = fluc.add<TProfile2D>("Fluc/" + s + "covNAPtB", ";centrality (%);p_{T} bin;<#deltan_{A}(p_{T}) #delta[p_{T}]_{B}>", kTProfile2D, {clsAx, ptAx});
+        f.covNPt[SideB][sp] = fluc.add<TProfile2D>("Fluc/" + s + "covNBPtA", ";centrality (%);p_{T} bin;<#deltan_{B}(p_{T}) #delta[p_{T}]_{A}>", kTProfile2D, {clsAx, ptAx});
+        b.n[SideA][sp] = boot.add<TProfile3D>("Bootstrap/" + s + "nA", ";replica;centrality (%);p_{T} bin", kTProfile3D, {repAx, clsAx, ptAx});
+        b.n[SideB][sp] = boot.add<TProfile3D>("Bootstrap/" + s + "nB", ";replica;centrality (%);p_{T} bin", kTProfile3D, {repAx, clsAx, ptAx});
+        b.covNPt[SideA][sp] = boot.add<TProfile3D>("Bootstrap/" + s + "covNAPtB", ";replica;centrality (%);p_{T} bin", kTProfile3D, {repAx, clsAx, ptAx});
+        b.covNPt[SideB][sp] = boot.add<TProfile3D>("Bootstrap/" + s + "covNBPtA", ";replica;centrality (%);p_{T} bin", kTProfile3D, {repAx, clsAx, ptAx});
+      }
+      for (int p = 0; p < NPairs; ++p) {
+        const int a = Pairs[p][0];
+        const int c = Pairs[p][1];
+        const std::string s = dir + SpName[a] + "_" + SpName[c] + "/";
+        const std::string axes = std::string(";centrality (%);p_{T} bin of ") + SpName[a] + ";p_{T} bin of " + SpName[c];
+        f.covAB[p] = fluc.add<TProfile3D>("Fluc/" + s + "covAB", (axes + " (" + SpName[a] + " in A, " + SpName[c] + " in B)").c_str(), kTProfile3D, {clsAx, ptAx, ptAx});
+        b.covAB[p] = boot.add<TProfile3D>("Bootstrap/" + s + "covAB", ";replica;centrality (%);p_{T} bin 1 #times 8 + p_{T} bin 2", kTProfile3D, {repAx, clsAx, ptPairAx});
+        if (a != c) {
+          f.covBA[p] = fluc.add<TProfile3D>("Fluc/" + s + "covBA", (axes + " (" + SpName[a] + " in B, " + SpName[c] + " in A)").c_str(), kTProfile3D, {clsAx, ptAx, ptAx});
+          b.covBA[p] = boot.add<TProfile3D>("Bootstrap/" + s + "covBA", ";replica;centrality (%);p_{T} bin 1 #times 8 + p_{T} bin 2", kTProfile3D, {repAx, clsAx, ptPairAx});
+        }
+      }
+    }
+  }
+
   void declareBeforeSelectionHists()
   {
-    // BEFORE EVENT SELECTIONS
     histos.add("BeforeEventSelection/vertexZ", "Vertex Z;z_{vtx} (cm);Number of collisions", kTH1F, {{200, -20., 20.}});
     histos.add("BeforeEventSelection/centrality", "Centrality;Centrality (%);Number of collisions", kTH1F, {{101, -0.5, 100.5}});
     histos.add("BeforeEventSelection/tracksize", "Track multiplicity;N_{tracks};Number of collisions", kTH1F, {{4000, 0., 4000.}});
     histos.add("BeforeEventSelection/vertexZ_tracksize", "Vertex Z vs multiplicity;z_{vtx} (cm);N_{tracks}", kTH2F, {{200, -20., 20.}, {4000, 0., 4000.}});
-    // BEFORE TRACK SELECTIONS AFTER EVENT SELECTION
     histos.add("BeforeSelection/vertexZ", "Vertex Z after event selection;z_{vtx} (cm);Number of collisions", kTH1F, {{200, -20., 20.}});
     histos.add("BeforeSelection/eta", "eta", kTH1F, {{100, -2., 2.}});
     histos.add("BeforeSelection/pt", "Transverse momentum;p_{T} (GeV/c);Number of tracks", kTH1F, {{200, 0., 20.}});
@@ -1605,7 +1639,6 @@ struct RadialFlowSpeciesCov {
     histos.add("BeforeSelection/multNtrackPV", "Ntrackpv;Ntrackpv;entries", kTH1F, {{4000, 0., 4000.}});
     histos.add("BeforeSelection/tracksize_PVtracks", "PV tracks vs tracksize; NtrackPV;tracksize", kTH2F, {{4000, 0., 4000.}, {4000, 0., 4000.}});
     histos.add("BeforeSelection/tracksize_centrality", "N_{tracks} vs centrality;Centrality (%);N_{tracks}", kTH2F, {{101, -0.5, 100.5}, {4000, 0., 4000.}});
-    // AFTER TRACK SELECTION
     histos.add("AfterSelection/tracksize", "tracksize;tracksize;entries", kTH1F, {{4000, 0., 4000.}});
     histos.add("AfterSelection/multNtrackPV", "Ntrackpv;Ntrackpv;entries", kTH1F, {{4000, 0., 4000.}});
     histos.add("AfterSelection/tracksize_PVtracks", "PV tracks vs tracksize; NtrackPV;tracksize", kTH2F, {{4000, 0., 4000.}, {4000, 0., 4000.}});
@@ -1614,7 +1647,6 @@ struct RadialFlowSpeciesCov {
     histos.add("AfterSelection/phi", "Azimuthal angle;#varphi (rad);Number of tracks", kTH1F, {{100, 0., 6.283185}});
     histos.add("AfterSelection/eta", "eta", kTH1F, {{100, -2., 2.}});
     histos.add("tracktime", "tracktime", kTH1F, {{200, -50., 50.}});
-    // PID QA before and after the track selection
     for (const auto& stage : {"BeforeSelection", "AfterSelection"}) {
       const std::string d = stage;
       histos.add(d + "/tpcsignal", "tpcsignal", kTH1F, {{200, 0., 10.}});
@@ -1630,7 +1662,6 @@ struct RadialFlowSpeciesCov {
       histos.add(d + "/nSigmatofvstpcKa", "nSigmatofvstpcKa; nSigmatpc;nSigmatof", kTH2F, {{500, -10., 10.}, {200, -10, 10.}});
       histos.add(d + "/nSigmatofvstpcPr", "nSigmatofvstpcPr; nSigmatpc;nSigmatof", kTH2F, {{500, -10., 10.}, {200, -10, 10.}});
     }
-    // identified particles after the selection (nominal PID of this task)
     histos.add("ptPi", "Pions;p_{T} (GeV/c); entries", kTH1F, {{100, 0., 10.}});
     histos.add("etaPi", "Pions;#eta;Counts", kTH1F, {{100, -1., 1.}});
     histos.add("phiPi", "Pions;#varphi (rad);entries", kTH1F, {{100, 0., 6.2832}});
@@ -1647,31 +1678,94 @@ struct RadialFlowSpeciesCov {
   }
 
   // ===========================================================================
-  // CCDB helpers: calibration list, ITS-only pT shift, PID recentring maps
+  // Calibration loading
   // ===========================================================================
+  /// the calibration TList: from the local file cfgLocalCalibFile ("calib" or "calibMC"), else from CCDB
   TList* fetchCalib(const std::string& path, int64_t now)
   {
-    if (!cfgLocalCalibFile.value.empty()) {
-      std::unique_ptr<TFile> f(TFile::Open(cfgLocalCalibFile.value.c_str(), "READ"));
-      if (!f || f->IsZombie()) {
-        LOGF(warning, "radialFlowSpeciesCov: cannot open local calibration file %s", cfgLocalCalibFile.value);
-        return nullptr;
+    if (cfgLocalCalibFile.value.empty()) {
+      return ccdb->getForTimeStamp<TList>(path, now);
+    }
+    std::unique_ptr<TFile> f(TFile::Open(cfgLocalCalibFile.value.c_str(), "READ"));
+    if (!f || f->IsZombie()) {
+      LOGF(warning, "radialFlowSpeciesCov: cannot open the local calibration file %s", cfgLocalCalibFile.value);
+      return nullptr;
+    }
+    auto* l = dynamic_cast<TList*>(f->Get(path == cfgCalibPathMc.value ? "calibMC" : "calib"));
+    if (l) {
+      l->SetOwner(true);
+      for (const auto& o : *l) {
+        if (auto* h = dynamic_cast<TH1*>(o)) {
+          h->SetDirectory(nullptr);
+        }
       }
-      auto* l = dynamic_cast<TList*>(f->Get(path == cfgCalibPathMc.value ? "calibMC" : "calib"));
-      if (l) {
-        l->SetOwner(true);
-        for (const auto& o : *l) {
-          if (auto* h = dynamic_cast<TH1*>(o)) {
-            h->SetDirectory(nullptr);
+    }
+    return l;
+  }
+
+  /// mean pass of the levels 0..maxLevel (needed by the fluctuation pass) and the efficiency and fake maps (cfgEff)
+  void loadCalib(const std::string& path, int maxLevel, int64_t now)
+  {
+    TList* l = fetchCalib(path, now);
+    if (!l) {
+      LOGF(warning, "radialFlowSpeciesCov: no calibration list at %s; the fluctuation pass skips all events (cut-flow bin noCalib)", path);
+      return;
+    }
+    bool ok = true;
+    auto find = [&](const std::string& name) {
+      TObject* o = l->FindObject(calibKey(name).c_str());
+      if (!o) {
+        LOGF(warning, "radialFlowSpeciesCov: %s missing in the calibration list", calibKey(name));
+        ok = false;
+      }
+      return o;
+    };
+    for (int level = 0; level <= maxLevel; ++level) {
+      for (int g = 0; g < NGap; ++g) {
+        MeanCalib& mc = meanCalib[level][g];
+        mc.pt[SideA] = dynamic_cast<TProfile*>(find(meanName(level, g, "ptA")));
+        mc.pt[SideB] = dynamic_cast<TProfile*>(find(meanName(level, g, "ptB")));
+        for (int sp = 0; sp < NSpecies; ++sp) {
+          const std::string s = SpName[sp];
+          mc.n[SideA][sp] = dynamic_cast<TProfile2D*>(find(meanName(level, g, s + "/nA")));
+          mc.n[SideB][sp] = dynamic_cast<TProfile2D*>(find(meanName(level, g, s + "/nB")));
+          mc.ptOther[SideA][sp] = dynamic_cast<TProfile*>(find(meanName(level, g, s + "/ptBGivenA")));
+          mc.ptOther[SideB][sp] = dynamic_cast<TProfile*>(find(meanName(level, g, s + "/ptAGivenB")));
+        }
+        for (int p = 0; p < NPairs; ++p) {
+          for (int o = 0; o < NOrders; ++o) {
+            if (o == OrderBA && Pairs[p][0] == Pairs[p][1]) {
+              continue;
+            }
+            const std::string dir = std::string(SpName[Pairs[p][0]]) + "_" + SpName[Pairs[p][1]] + "/" + OrderName[o];
+            mc.pairN[o][p][SideA] = dynamic_cast<TProfile2D*>(find(meanName(level, g, dir + "_nA")));
+            mc.pairN[o][p][SideB] = dynamic_cast<TProfile2D*>(find(meanName(level, g, dir + "_nB")));
           }
         }
       }
-      return l;
     }
-    return ccdb->getForTimeStamp<TList>(path, now);
+    loadEffMaps(l);
+    calibLoaded = ok;
   }
 
-  /// pT-shift map of the ITS-only protons from the calibration list; without it no ITS-only proton is identified
+  void loadEffMaps(TList* l)
+  {
+    if (!cfgEff) {
+      return;
+    }
+    for (int s = 0; s < NEff; ++s) {
+      effMap[s] = dynamic_cast<TH3*>(l->FindObject(Form("hEff_%s", EffName[s])));
+      fakeMap[s] = dynamic_cast<TH3*>(l->FindObject(Form("hFake_%s", EffName[s])));
+      if (!effMap[s]) {
+        LOGF(warning, "radialFlowSpeciesCov: efficiency map hEff_%s missing; such particles are skipped", EffName[s]);
+      }
+      if (!fakeMap[s]) {
+        LOGF(warning, "radialFlowSpeciesCov: fake map hFake_%s missing; weights use the efficiency only", EffName[s]);
+      }
+    }
+  }
+
+  /// pT-shift map of the ITS-only protons; without it no ITS-only proton is identified
   void loadItsPtShift(const std::string& path, int64_t now)
   {
     TList* l = fetchCalib(path, now);
@@ -1684,10 +1778,10 @@ struct RadialFlowSpeciesCov {
     itsPtShiftPr->SetDirectory(nullptr);
   }
 
-  /// recentring maps (cfgPidRec 1: pidRecMu1_/pidRecSig1_<det>_<hyp>_<var|all> TH1; 2: pidRecMu_/pidRecSig_<det>_<hyp> THnF)
+  /// recentring maps (cfgPidRec 1: pidRecMu1_ / pidRecSig1_<det>_<hyp>_<var|all> TH1; 2: pidRecMu_ / pidRecSig_<det>_<hyp> THnF)
   void loadPidRec(int64_t now)
   {
-    const std::string& path = cfgPidRecFile.value;
+    const std::string& path = cfgPid.cfgPidRecFile.value;
     TList* l = nullptr;
     if (path.ends_with(".root")) {
       std::unique_ptr<TFile> f(TFile::Open(path.c_str(), "READ"));
@@ -1701,18 +1795,16 @@ struct RadialFlowSpeciesCov {
         }
       }
     } else {
-      ccdb->setURL(cfgCCDBurl.value);
-      ccdb->setFatalWhenNull(false);
       l = ccdb->getForTimeStamp<TList>(path, now);
     }
     if (!l) {
-      LOGF(fatal, "radialFlowSpeciesCov: cfgPidRec = %d but no TList 'pidRec' at %s", cfgPidRec.value, path);
+      LOGF(fatal, "radialFlowSpeciesCov: cfgPidRec = %d but no TList 'pidRec' at %s", cfgPid.cfgPidRec.value, path);
       return;
     }
     for (int d = 0; d < NDet; ++d) {
       for (int h = 0; h < NHyp; ++h) {
         const std::string tag = std::string(RecDetName[d]) + "_" + RecHypName[h];
-        if (cfgPidRec.value == PidRecMultiDim) {
+        if (cfgPid.cfgPidRec.value == PidRecMultiDim) {
           pidRecMu[d][h] = dynamic_cast<THnF*>(l->FindObject(("pidRecMu_" + tag).c_str()));
           pidRecSig[d][h] = dynamic_cast<THnF*>(l->FindObject(("pidRecSig_" + tag).c_str()));
           if (!pidRecMu[d][h] || !pidRecSig[d][h]) {
@@ -1721,324 +1813,72 @@ struct RadialFlowSpeciesCov {
           continue;
         }
         for (int k = 0; k <= NRecVar; ++k) {
-          const std::string v = k < NRecVar ? RecVarName[k] : "all";
-          std::string tagV = tag;
-          tagV += "_";
-          tagV += v;
+          const std::string tagV = tag + "_" + (k < NRecVar ? RecVarName[k] : "all");
           pidRecMu1[d][h][k] = dynamic_cast<TH1*>(l->FindObject(("pidRecMu1_" + tagV).c_str()));
           pidRecSig1[d][h][k] = dynamic_cast<TH1*>(l->FindObject(("pidRecSig1_" + tagV).c_str()));
           if (!pidRecMu1[d][h][k] || !pidRecSig1[d][h][k]) {
-            LOGF(fatal, "radialFlowSpeciesCov: factorised recentring map %s_%s missing", tag, v);
+            LOGF(fatal, "radialFlowSpeciesCov: factorised recentring map %s missing", tagV);
           }
         }
       }
     }
   }
 
-  void loadCalib(const std::string& path, int level, int64_t now)
-  {
-    TList* l = fetchCalib(path, now);
-    if (!l) {
-      LOGF(warning, "radialFlowSpeciesCov: no calibration list at %s; the fluctuation pass skips all events (QA bin noCalib)", path);
-      return;
-    }
-    const std::array<const char*, 2> lv = {"reco", "gen"};
-    bool ok = true;
-    for (int lev = 0; lev <= level; ++lev) {
-      for (int v = 0; v < NVar; ++v) {
-        if (!TESTBIT(varMask, v) || (lev == 1 && v != VarNominal)) {
-          continue;
-        }
-        for (int g = 0; g < rfsc::NGap; ++g) {
-          calRefA[lev][v][g] = dynamic_cast<TProfile*>(l->FindObject(Form("pRefA_%s_v%d_g%d", lv[lev], v, g)));
-          calRefB[lev][v][g] = dynamic_cast<TProfile*>(l->FindObject(Form("pRefB_%s_v%d_g%d", lv[lev], v, g)));
-          if (!calRefA[lev][v][g] || !calRefB[lev][v][g]) {
-            LOGF(warning, "radialFlowSpeciesCov: mean [pT] map of level %s, variation %s, gap %d missing", lv[lev], VarName[v], g);
-            ok = ok && v != VarNominal;
-          }
-        }
-      }
-    }
-    if (cfgEff) {
-      for (int s = 0; s < NEff; ++s) {
-        effMap[s] = dynamic_cast<TH3*>(l->FindObject(Form("hEff_%s", EffName[s])));
-        if (!effMap[s]) {
-          LOGF(warning, "radialFlowSpeciesCov: efficiency map hEff_%s missing; such particles are skipped", EffName[s]);
-        }
-        fakeMap[s] = dynamic_cast<TH3*>(l->FindObject(Form("hFake_%s", EffName[s])));
-        if (!fakeMap[s]) {
-          LOGF(warning, "radialFlowSpeciesCov: fake map hFake_%s missing; weights use the efficiency only", EffName[s]);
-        }
-      }
-    }
-    calibLoaded = ok;
-  }
-
-  // ===========================================================================
-  // Initialisation
-  // ===========================================================================
   void init(InitContext&)
   {
-    varMask = static_cast<uint32_t>(cfgVarMask.value) | 1u;
-    const bool runCutQA = doprocessCutQA;
-    const bool runMcEff = doprocessMcEff;
-    const bool runDataMean = doprocessDataMean;
-    const bool runMcMean = doprocessMcMean;
-    const bool runDataFluc = doprocessDataFluc;
-    const bool runMcFluc = doprocessMcFluc;
-    if (runMcEff || runMcMean || runMcFluc) {
-      o2::aod::ITSResponse::setMCDefaultParameters(); // ITS cluster-size response of the MC (pidITS.cxx)
-    }
-    const bool fluc = runDataFluc || runMcFluc;
-    const bool mean = runDataMean || runMcMean;
-    if (fluc || runMcEff) {
-      ccdb->setURL(cfgCCDBurl.value);
-      ccdb->setCaching(true);
-      ccdb->setLocalObjectValidityChecking();
-      ccdb->setFatalWhenNull(false);
-    }
+    ccdb->setURL(cfgCCDBurl.value);
+    ccdb->setCaching(true);
+    ccdb->setLocalObjectValidityChecking();
+    ccdb->setFatalWhenNull(false);
     const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     ccdb->setCreatedNotAfter(now);
+    if (doprocessMcEff || doprocessMcMean || doprocessMcFluc) {
+      o2::aod::ITSResponse::setMCDefaultParameters(); // ITS cluster-size response of the MC
+    }
+
     declareQaHists();
-    if (cfgPidRec.value != 0) {
-      loadPidRec(now);
-    }
-    if (cfgPid.cfgItsOnlyPtMax.value.size() >= static_cast<size_t>(NHyp) && cfgPid.cfgItsOnlyPtMax.value[HypPr] > 0.f) {
-      if (cfgLocalCalibFile.value.empty()) {
-        ccdb->setURL(cfgCCDBurl.value);
-        ccdb->setFatalWhenNull(false);
-      }
-      loadItsPtShift(runMcFluc ? cfgCalibPathMc.value : cfgCalibPath.value, now);
-    }
     if (doprocessBeforeSelection) {
       declareBeforeSelectionHists();
     }
-    if (runMcEff) {
+    if (doprocessMcEff) {
       declareMcEffHists();
     }
-    if (mean) {
-      declareMeanHists(0);
-      if (runMcMean) {
-        declareMeanHists(1);
+    if (doprocessDataMean || doprocessMcMean) {
+      declareMeanHists(LevelReco);
+      if (doprocessMcMean) {
+        declareMeanHists(LevelGen);
       }
     }
-    if (fluc) {
-      declareSums(0);
-      if (runMcFluc) {
-        declareSums(1);
+    if (doprocessDataFluc || doprocessMcFluc) {
+      declareFlucHists(LevelReco);
+      if (doprocessMcFluc) {
+        declareFlucHists(LevelGen);
       }
-      loadCalib(runMcFluc ? cfgCalibPathMc.value : cfgCalibPath.value, runMcFluc ? 1 : 0, now);
-      qa.add("layout", "layout", kTH1D, {{1, 0., 1.}});
-      qa.get<TH1>(HIST("layout"))->SetTitle(rfsc::layoutString().c_str());
-    } else if (cfgEff && (mean || runCutQA)) {
-      ccdb->setURL(cfgCCDBurl.value);
-      ccdb->setFatalWhenNull(false);
-      loadCalib(cfgCalibPath.value, 0, now);
+    }
+
+    // calibration: the mean pass for the fluctuation pass; the efficiency maps for every pass with cfgEff
+    const std::string& calibPath = doprocessMcFluc || doprocessMcMean ? cfgCalibPathMc.value : cfgCalibPath.value;
+    if (doprocessDataFluc || doprocessMcFluc) {
+      loadCalib(calibPath, doprocessMcFluc ? LevelGen : LevelReco, now);
+    } else if (cfgEff) {
+      TList* l = fetchCalib(calibPath, now);
+      if (l) {
+        loadEffMaps(l);
+      }
+    }
+    if (cfgPid.cfgPidRec.value != PidRecOff) {
+      loadPidRec(now);
+    }
+    if (cfgPid.cfgItsOnlyPtMax.value.size() >= static_cast<size_t>(NHyp) && cfgPid.cfgItsOnlyPtMax.value[HypPr] > 0.f) {
+      loadItsPtShift(calibPath, now);
     }
   }
 
   // ===========================================================================
-  // Helpers of the process functions
+  // MC helpers
   // ===========================================================================
-  /// reco particles of every active variation: global tracks (bulk, reference, identified hadrons, proton
-  /// cross-checks) and ITS-only tracks (identified hadrons only); FillQa: track QA of the QA pass
-  template <bool FillQa, typename TTracks, typename C>
-  void collectEntries(const C& col, int bin1, const TTracks& tracks, std::array<std::vector<SpEntry>, NVar>& out)
-  {
-    for (size_t v = 0; v < out.size(); ++v) {
-      out[v].clear();
-    }
-    const float cent = static_cast<float>(bin1) + 0.5f;
-    const int cls = rfsc::classOfBin(bin1);
-    const std::array<float, NHyp> hypMass = {static_cast<float>(MassPi), static_cast<float>(MassKa), static_cast<float>(MassPr)};
-    const std::array<int, NHyp> hypSp = {rfsc::Pion, rfsc::Kaon, rfsc::Proton};
-    const std::array<int, NHyp> hypEff = {EffPi, EffKa, EffPr};
-
-    // ---- charged tracks: global tracks (bulk, reference, identified) and ITS-only tracks (identified only)
-    for (const auto& trk : tracks) {
-      const bool hasTpc = trk.hasTPC();
-      for (int v = 0; v < NVar; ++v) {
-        if (!TESTBIT(varMask, v)) {
-          continue;
-        }
-        if (v == VarVtxZ && std::abs(col.posZ()) >= VarVtxZCut) {
-          continue;
-        }
-        int hyp = -1;
-        float pt = trk.pt(); // ITS-only: pT of the identified hypothesis (protons corrected)
-        if (hasTpc) {
-          if (!isTrackSelected(trk, v)) {
-            continue;
-          }
-          hyp = hadronOfVariation(trk, v);
-        } else {
-          if (!isItsOnlySelected(trk, v)) {
-            continue;
-          }
-          hyp = itsOnlyHadron(trk, v, pt);
-          if (FillQa && v == VarNominal) {
-            const auto its = nSigItsOnly(trk);
-            for (int h = 0; h < NHyp; ++h) {
-              qa.fill(HIST("hItsOnlyNSig"), h, itsOnlyPt(trk, h), its[h], cls);
-            }
-          }
-          if (hyp < 0) {
-            continue;
-          }
-        }
-        const float eta = trk.eta();
-        const bool passDca = std::abs(trk.dcaXY()) < dcaXyMax(pt, v);
-        if (FillQa && v == VarNominal && !hasTpc) {
-          qa.fill(HIST("hItsOnlyDcaXy"), hyp, pt, trk.dcaXY(), trk.sign() > 0 ? 0 : 1);
-        }
-        if (FillQa && v == VarNominal && hasTpc) {
-          if (passDca) {
-            qa.fill(HIST("hTrkPtEta"), pt, eta);
-            fillKaonCal(trk, col);
-          }
-          if (hyp == HypPr && pt < cfgPid.cfgDcaSpPtMax + 0.5f) {
-            if (trk.sign() > 0) {
-              qa.fill(HIST("hDcaXyProton"), pt, trk.dcaXY(), cls);
-            } else {
-              qa.fill(HIST("hDcaXyAntiProton"), pt, trk.dcaXY(), cls);
-            }
-          }
-          if (passDca) {
-            const auto tof = nSigTof(trk);
-            for (int h = 0; h < NHyp; ++h) {
-              qa.fill(HIST("hPid2D"), 0, h, pt, trk.hasTOF() ? tof[h] : -999.f, trk.tpcSignal(), cls);
-            }
-            if (cfgPidStudy) {
-              for (int s = 0; s < NSch; ++s) {
-                const int hs = identifyScheme(trk, s);
-                if (hs >= 0) {
-                  qa.fill(HIST("pid/data"), s, hs, pt, cls);
-                }
-              }
-              const int h3 = identifyScheme(trk, SchNom3);
-              if (h3 >= 0) {
-                qa.fill(HIST("pid/itsNSig"), h3, pt, nSigIts(trk)[h3], static_cast<int>(NPidTruth), cls);
-              }
-            }
-          }
-        }
-        if (passDca) {
-          const float wb = hasTpc ? weightOf(EffBulk, cent, pt, eta) : 0.f;
-          if (wb > 0.f) {
-            out[v].push_back(makeEntry(rfsc::Bulk, pt, eta, wb, static_cast<float>(MassPi)));
-          }
-          if (hyp >= 0) {
-            const float w = weightOf(hypEff[hyp], cent, pt, eta);
-            if (w > 0.f) {
-              SpEntry e = makeEntry(hypSp[hyp], pt, eta, w, hypMass[hyp]);
-              out[v].push_back(e);
-              if (hyp == HypPr && trk.sign() < 0) {
-                e.sp = rfsc::AntiProton;
-                out[v].push_back(e);
-              }
-              if (hyp == HypPr && pt < cfgPid.cfgDcaSpPtMax) {
-                e.sp = rfsc::ProtonDcaCore;
-                out[v].push_back(e);
-              }
-            }
-          }
-        } else if (hyp == HypPr && pt < cfgPid.cfgDcaSpPtMax && std::abs(trk.dcaXY()) >= cfgPid.cfgDcaTailMin && std::abs(trk.dcaXY()) < cfgPid.cfgDcaTailMax) {
-          const float w = weightOf(EffPr, cent, pt, eta);
-          if (w > 0.f) {
-            out[v].push_back(makeEntry(rfsc::ProtonDcaTail, pt, eta, w, hypMass[hyp]));
-          }
-        }
-      }
-    }
-  }
-
-  /// generator-level entries of the analysis: charged physical primaries (bulk and reference),
-  /// pions, kaons, protons and the proton cross-checks
-  template <typename TParts>
-  void collectGenEntries(const TParts& parts, std::vector<SpEntry>& e)
-  {
-    e.clear();
-    for (const auto& p : parts) {
-      if (!p.isPhysicalPrimary() || std::abs(p.eta()) >= cfgTrk.cfgCutEta) {
-        continue;
-      }
-      const int code = p.pdgCode();
-      const int a = std::abs(code);
-      const float pt = p.pt();
-      const float eta = p.eta();
-      const auto* info = pdg->GetParticle(code);
-      const bool charged = info && std::abs(info->Charge()) > 0.;
-      const bool isBulk = charged && pt >= cfgTrk.cfgPtMin && pt < cfgTrk.cfgPtMax;
-      if (isBulk) {
-        e.push_back(makeEntry(rfsc::Bulk, pt, eta, 1.f, static_cast<float>(MassPi)));
-      }
-      if (a == PDG_t::kPiPlus || a == PDG_t::kKPlus || a == PDG_t::kProton) {
-        const int sp = a == PDG_t::kPiPlus ? rfsc::Pion : (a == PDG_t::kKPlus ? rfsc::Kaon : rfsc::Proton);
-        const float m = a == PDG_t::kPiPlus ? MassPi : (a == PDG_t::kKPlus ? MassKa : MassPr);
-        SpEntry h = makeEntry(sp, pt, eta, 1.f, m);
-        e.push_back(h);
-        if (sp == rfsc::Proton && code < 0) {
-          h.sp = rfsc::AntiProton;
-          e.push_back(h);
-        }
-        if (sp == rfsc::Proton && pt < cfgPid.cfgDcaSpPtMax) {
-          h.sp = rfsc::ProtonDcaCore;
-          e.push_back(h);
-        }
-      }
-    }
-  }
-
-  /// generator level of the efficiency maps, cfgEffPtMin <= pT < cfgEffPtMax
-  template <typename TParts>
-  void fillGenEff(const TParts& parts, float cent)
-  {
-    for (const auto& p : parts) {
-      if (!p.isPhysicalPrimary() || std::abs(p.eta()) >= cfgTrk.cfgCutEta) {
-        continue;
-      }
-      const float pt = p.pt();
-      const float eta = p.eta();
-      if (pt < cfgTrk.cfgEffPtMin || pt >= cfgTrk.cfgEffPtMax) {
-        continue;
-      }
-      const int code = p.pdgCode();
-      const int a = std::abs(code);
-      const auto* info = pdg->GetParticle(code);
-      if (info && std::abs(info->Charge()) > 0.) {
-        effGen[EffBulk]->Fill(cent, pt, eta);
-      }
-      const int s = effSpeciesOfPdg(a);
-      if (s < 0 || s == EffBulk) {
-        continue;
-      }
-      effGen[s]->Fill(cent, pt, eta);
-    }
-  }
-
-  template <typename C>
-  void fillEventQa(const C& col)
-  {
-    qa.fill(HIST("hCent"), getCentrality(col));
-    qa.fill(HIST("hVtxZ"), col.posZ());
-    qa.fill(HIST("hOccupancy"), col.trackOccupancyInTimeRange());
-  }
-
-  void fillPresenceQa(const EventSpectra& s)
-  {
-    for (int a = 0; a < rfsc::NSp1D; ++a) {
-      for (int h = 0; h < NSides; ++h) {
-        if (s.pres[0][h][a]) {
-          qa.fill(HIST("hNsp"), a);
-        } else if (s.cnt[0][h][a] == 1.) {
-          qa.fill(HIST("hNspOne"), a);
-        }
-      }
-    }
-  }
-
-  /// the reco collision with the most PV contributors; with split vertices the others are skipped,
-  /// so the truth of an MC collision enters once. Fills the split-vertex QA.
+  /// the reco collision with the most PV contributors; the other reco collisions of a split vertex are skipped,
+  /// so that the generator level of an MC collision enters once
   template <typename R>
   int64_t bestRecoCollision(const R& recoCols, float mcVz)
   {
@@ -2059,20 +1899,39 @@ struct RadialFlowSpeciesCov {
     return best;
   }
 
-  /// one selected reco object of efficiency species s in its category; matched true primaries of
-  /// species s at MC kinematics (efficiency numerator), every object also in recoAll (purity denominator)
+  /// generator level of the efficiency maps, cfgEffPtMin <= pT < cfgEffPtMax
+  template <typename TParts>
+  void fillGenEff(const TParts& parts, float cent)
+  {
+    for (const auto& p : parts) {
+      if (!p.isPhysicalPrimary() || std::abs(p.eta()) >= cfgTrk.cfgCutEta) {
+        continue;
+      }
+      const float pt = p.pt();
+      if (pt < cfgTrk.cfgEffPtMin || pt >= cfgTrk.cfgEffPtMax) {
+        continue;
+      }
+      const auto* info = pdg->GetParticle(p.pdgCode());
+      if (info && std::abs(info->Charge()) > 0.) {
+        effGen[EffBulk]->Fill(cent, pt, p.eta());
+      }
+      const int s = effSpeciesOfPdg(std::abs(p.pdgCode()));
+      if (s >= 0) {
+        effGen[s]->Fill(cent, pt, p.eta());
+      }
+    }
+  }
+
+  /// one selected track in the reco categories of map s (matched true primaries at MC kinematics)
   template <typename T, typename C>
-  void fillRecoCats(const T& obj, const C& col, int s, float cent, float pt, float eta, bool trueSpecies)
+  void fillRecoCats(const T& trk, const C& col, int s, float cent, float pt, float eta, bool trueSpecies)
   {
     effReco[CatRecoAll][s]->Fill(cent, pt, eta);
-    const int origin = labelOrigin(obj, col);
-    if (origin == OriginPrimary) {
-      if (trueSpecies) {
-        const auto& mcp = obj.mcParticle();
-        effReco[CatRecoPrim][s]->Fill(cent, mcp.pt(), mcp.eta());
-      } else {
-        effReco[CatRecoMisId][s]->Fill(cent, pt, eta);
-      }
+    const int origin = labelOrigin(trk, col);
+    if (origin == OriginPrimary && trueSpecies) {
+      effReco[CatRecoPrim][s]->Fill(cent, trk.mcParticle().pt(), trk.mcParticle().eta());
+    } else if (origin == OriginPrimary) {
+      effReco[CatRecoMisId][s]->Fill(cent, pt, eta);
     } else if (origin == OriginSecondary) {
       effReco[CatRecoSec][s]->Fill(cent, pt, eta);
     } else if (origin == OriginOtherColl) {
@@ -2082,9 +1941,9 @@ struct RadialFlowSpeciesCov {
     }
   }
 
-  /// PID scheme study, MC: truth of the identified track for every scheme (pid/mc)
+  /// PID scheme study, MC: truth of the identified track for every scheme
   template <typename T, typename C>
-  void fillPidStudyMc(const T& trk, const C& col, int cls)
+  void fillPidStudyMc(const T& trk, const C& col, float cent)
   {
     const std::array<int, NHyp> hypPdg = {PDG_t::kPiPlus, PDG_t::kKPlus, PDG_t::kProton};
     for (int s = 0; s < NSch; ++s) {
@@ -2097,28 +1956,27 @@ struct RadialFlowSpeciesCov {
       if ((origin == OriginPrimary || origin == OriginSecondary) && std::abs(trk.mcParticle().pdgCode()) == hypPdg[h]) {
         truth = origin == OriginPrimary ? TruthPrim : (trk.mcParticle().getProcess() == ProcDecay ? TruthWeakDecay : TruthMaterial);
       }
-      qa.fill(HIST("pid/mc"), s, h, trk.pt(), truth, cls);
+      qa.fill(HIST("pid/mc"), s, h, trk.pt(), truth, cent);
       if (s == SchNom3) {
-        qa.fill(HIST("pid/itsNSig"), h, trk.pt(), nSigIts(trk)[h], truth, cls);
+        qa.fill(HIST("pid/itsNSig"), h, trk.pt(), nSigIts(trk)[h], truth, cent);
       }
     }
   }
 
-  /// PID study (MC): generated primary pions, kaons and protons in the acceptance
-  void fillPidStudyMcGen(aod::McParticles const& mcParticles, int cls)
+  void fillPidStudyMcGen(aod::McParticles const& mcParticles, float cent)
   {
     for (const auto& p : mcParticles) {
       if (!p.isPhysicalPrimary() || std::abs(p.eta()) >= cfgTrk.cfgCutEta) {
         continue;
       }
-      const int s = effSpeciesOfPdg(std::abs(p.pdgCode()));
-      if (s == EffPi || s == EffKa || s == EffPr) {
-        qa.fill(HIST("pid/mcGen"), s - EffPi, p.pt(), cls);
+      const int hyp = hypOfPdg(std::abs(p.pdgCode()));
+      if (hyp >= 0) {
+        qa.fill(HIST("pid/mcGen"), hyp, p.pt(), cent);
       }
     }
   }
 
-  /// ITS-only true primary protons: selection stage, ITS n sigma and pT shift (for the ITS-only class)
+  /// ITS-only true primary protons: selection stage, n sigma_ITS and pT shift (for the ITS-only identification)
   template <typename T>
   void fillItsOnlyTruthQa(const T& trk)
   {
@@ -2131,7 +1989,7 @@ struct RadialFlowSpeciesCov {
       stage = ItsStageQuality;
       if (trk.itsNCls() >= cfgPid.cfgItsOnlyNCls) {
         stage = ItsStageNCls;
-        if (std::abs(trk.dcaZ()) < cfgTrk.cfgDcaZMax && std::abs(trk.dcaXY()) < dcaXyMax(trk.pt(), VarNominal)) {
+        if (std::abs(trk.dcaZ()) < cfgTrk.cfgDcaZMax && std::abs(trk.dcaXY()) < dcaXyMax(trk.pt())) {
           stage = ItsStageDca;
         }
       }
@@ -2139,35 +1997,33 @@ struct RadialFlowSpeciesCov {
     const auto its = nSigIts(trk);
     const auto itsCorr = nSigItsOnly(trk);
     qa.fill(HIST("eff/itsOnlyTrueProton"), trk.mcParticle().pt(), trk.pt(), its[HypPr], its[HypKa], itsCorr[HypPr], stage);
-    if (stage >= ItsStageNCls) { // the pT-shift map: selected ITS-only tracks before DCAxy and PID
+    if (stage >= ItsStageNCls) {
       qa.fill(HIST("eff/itsOnlyPtShiftPr"), trk.pt(), trk.mcParticle().pt() - trk.pt());
     }
   }
 
-  /// efficiency and purity of one track: the bulk and the identified hadrons, to cfgEffPtMax.
-  /// ITS-only tracks enter the identified hadrons only.
+  /// efficiency and purity of one reconstructed track (bulk and identified hadrons, to cfgEffPtMax), DCA templates
   template <typename T, typename C>
-  void fillMcEffTrack(const T& trk, const C& col, float cent, int cls)
+  void fillMcEffTrack(const T& trk, const C& col, float cent)
   {
-    const std::array<int, NHyp> hypEff = {EffPi, EffKa, EffPr};
     const bool hasTpc = trk.hasTPC();
     float pt = trk.pt();
     int hyp = -1;
     if (hasTpc) {
-      if (!isTrackSelected(trk, VarNominal, cfgTrk.cfgEffPtMin, cfgTrk.cfgEffPtMax)) {
+      if (!isTrackSelected(trk, cfgTrk.cfgEffPtMin, cfgTrk.cfgEffPtMax)) {
         return;
       }
-      hyp = hadronOfVariation(trk, VarNominal);
+      hyp = selectHadron(trk);
     } else {
-      if (!isItsOnlySelected(trk, VarNominal)) {
+      if (!isItsOnlySelected(trk)) {
         return;
       }
-      hyp = itsOnlyHadron(trk, VarNominal, pt, cfgTrk.cfgEffPtMin);
+      hyp = identifyItsOnly(trk, pt, cfgTrk.cfgEffPtMin);
     }
     const float eta = trk.eta();
-    const bool passDca = std::abs(trk.dcaXY()) < dcaXyMax(pt, VarNominal);
-    const int a = trk.has_mcParticle() ? std::abs(trk.mcParticle().pdgCode()) : 0;
-    const bool trueHadron = hyp >= 0 && effSpeciesOfPdg(a) == hypEff[hyp];
+    const bool passDca = std::abs(trk.dcaXY()) < dcaXyMax(pt);
+    const int pdgAbs = trk.has_mcParticle() ? std::abs(trk.mcParticle().pdgCode()) : 0;
+    const bool trueHadron = hyp >= 0 && effSpeciesOfPdg(pdgAbs) == HypEff[hyp];
 
     // ITS-only identified hadrons: DCA origin templates and efficiency / purity
     if (!hasTpc) {
@@ -2181,13 +2037,13 @@ struct RadialFlowSpeciesCov {
       }
       qa.fill(HIST("eff/itsOnlyDcaXyOrigin"), hyp, pt, trk.dcaXY(), o, trk.sign() > 0 ? 0 : 1);
       if (passDca) {
-        fillRecoCats(trk, col, hypEff[hyp], cent, pt, eta, trueHadron);
+        fillRecoCats(trk, col, HypEff[hyp], cent, pt, eta, trueHadron);
       }
       return;
     }
 
     // global tracks: proton DCA origin templates (before the DCA cut)
-    if (hyp == HypPr && a == PDG_t::kProton && pt < DcaTemplPtMax) {
+    if (hyp == HypPr && pdgAbs == PDG_t::kProton && pt < DcaTemplPtMax) {
       const auto mcp = trk.mcParticle();
       const int origin = mcp.isPhysicalPrimary() ? 0 : (mcp.getProcess() == ProcDecay ? 1 : 2);
       if (trk.sign() > 0) {
@@ -2199,21 +2055,175 @@ struct RadialFlowSpeciesCov {
     if (!passDca) {
       return;
     }
-    if (cfgPidStudy) {
-      fillPidStudyMc(trk, col, cls);
+    if (cfgPid.cfgPidStudy) {
+      fillPidStudyMc(trk, col, cent);
     }
     qa.fill(HIST("eff/hTrackOrigin"), pt, labelOrigin(trk, col));
     fillRecoCats(trk, col, EffBulk, cent, pt, eta, true); // every charged primary is a true bulk particle
-    if (a == PDG_t::kKPlus && labelOrigin(trk, col) == OriginPrimary) {
+    if (pdgAbs == PDG_t::kKPlus && labelOrigin(trk, col) == OriginPrimary) {
       const auto tof = nSigTof(trk);
-      qa.fill(HIST("hPid2D"), 3, HypKa, pt, trk.hasTOF() ? tof[HypKa] : -999.f, trk.tpcSignal(), cls);
+      qa.fill(HIST("hPid2D"), 3, HypKa, pt, trk.hasTOF() ? tof[HypKa] : -999.f, trk.tpcSignal(), cent);
     }
     if (hyp >= 0) {
-      fillRecoCats(trk, col, hypEff[hyp], cent, pt, eta, trueHadron);
+      fillRecoCats(trk, col, HypEff[hyp], cent, pt, eta, trueHadron);
     }
   }
 
-  // PID QA of processBeforeSelection
+  void fillPresenceQa(const EventSpectra& ev)
+  {
+    for (int sp = 0; sp < NSpecies; ++sp) {
+      for (int side = 0; side < NSides; ++side) {
+        if (ev.present[0][side][sp]) {
+          qa.fill(HIST("hNsp"), sp);
+        } else if (ev.count[0][side][sp] == 1.) {
+          qa.fill(HIST("hNspOne"), sp);
+        }
+      }
+    }
+  }
+
+  // ===========================================================================
+  // Process functions
+  // ===========================================================================
+  // ---- DATA: mean pass ----
+  void processDataMean(CollsSel::iterator const& col, aod::BCsWithTimestamps const&, TracksFull const& tracks)
+  {
+    const int bin1 = isEventSelected(col, false);
+    if (bin1 < 0) {
+      return;
+    }
+    setPidEvent(col);
+    EventSpectra ev;
+    fillRecoSpectra(col, bin1, tracks, ev, false);
+    fillMeanHists(LevelReco, ev, bin1);
+  }
+  PROCESS_SWITCH(RadialFlowSpeciesCov, processDataMean, "DATA: mean pass", cfgRunDataMean);
+
+  // ---- DATA: fluctuation pass ----
+  void processDataFluc(CollsSel::iterator const& col, aod::BCsWithTimestamps const&, TracksFull const& tracks)
+  {
+    const int bin1 = isEventSelected(col, false);
+    if (bin1 < 0) {
+      return;
+    }
+    if (!calibLoaded) {
+      qa.fill(HIST("hEvCutFlow"), EvNoCalib);
+      return;
+    }
+    setPidEvent(col);
+    EventSpectra ev;
+    fillRecoSpectra(col, bin1, tracks, ev, false);
+    fillPresenceQa(ev);
+    if (ev.refOK[0]) {
+      qa.fill(HIST("hEvCutFlow"), EvRefOK);
+    }
+    fillFlucHists(LevelReco, ev, bin1, eventSeed(col));
+  }
+  PROCESS_SWITCH(RadialFlowSpeciesCov, processDataFluc, "DATA: fluctuation pass", cfgRunDataFluc);
+
+  // ---- MC passes: one MC collision with its reco collisions; only the reco collision with the most PV
+  //      contributors is used, its event selection and centrality apply to the generator level as well ----
+  void processMcEff(aod::McCollisions::iterator const& mcCol, McRecoColls const& recoCols, aod::BCsWithTimestamps const&,
+                    TracksMc const& allTracks, aod::McParticles const& mcParticles)
+  {
+    const int64_t best = bestRecoCollision(recoCols, mcCol.posZ());
+    for (const auto& col : recoCols) {
+      if (col.globalIndex() != best) {
+        continue;
+      }
+      const int bin1 = isEventSelected(col, false);
+      if (bin1 < 0) {
+        return;
+      }
+      setPidEvent(col);
+      const float cent = static_cast<float>(bin1) + 0.5f;
+      fillGenEff(mcParticles, cent);
+      if (cfgPid.cfgPidStudy) {
+        fillPidStudyMcGen(mcParticles, cent);
+      }
+      const auto tracks = allTracks.sliceBy(tracksPerColl, col.globalIndex());
+      for (const auto& trk : tracks) {
+        fillItsOnlyTruthQa(trk);
+        fillMcEffTrack(trk, col, cent);
+      }
+    }
+  }
+  PROCESS_SWITCH(RadialFlowSpeciesCov, processMcEff, "MC: efficiency and purity maps, DCA and PID templates", cfgRunMcEff);
+
+  void processMcMean(aod::McCollisions::iterator const& mcCol, McRecoColls const& recoCols, aod::BCsWithTimestamps const&,
+                     TracksMc const& allTracks, aod::McParticles const& mcParticles)
+  {
+    const int64_t best = bestRecoCollision(recoCols, mcCol.posZ());
+    for (const auto& col : recoCols) {
+      if (col.globalIndex() != best) {
+        continue;
+      }
+      const int bin1 = isEventSelected(col, false);
+      if (bin1 < 0) {
+        return;
+      }
+      setPidEvent(col);
+      const auto tracks = allTracks.sliceBy(tracksPerColl, col.globalIndex());
+      EventSpectra reco;
+      fillRecoSpectra(col, bin1, tracks, reco, false);
+      fillMeanHists(LevelReco, reco, bin1);
+      EventSpectra gen;
+      fillGenSpectra(mcParticles, gen);
+      fillMeanHists(LevelGen, gen, bin1);
+    }
+  }
+  PROCESS_SWITCH(RadialFlowSpeciesCov, processMcMean, "MC: mean pass (reco and generator level)", cfgRunMcMean);
+
+  void processMcFluc(aod::McCollisions::iterator const& mcCol, McRecoColls const& recoCols, aod::BCsWithTimestamps const&,
+                     TracksMc const& allTracks, aod::McParticles const& mcParticles)
+  {
+    const int64_t best = bestRecoCollision(recoCols, mcCol.posZ());
+    for (const auto& col : recoCols) {
+      if (col.globalIndex() != best) {
+        continue;
+      }
+      const int bin1 = isEventSelected(col, false);
+      if (bin1 < 0) {
+        return;
+      }
+      if (!calibLoaded) {
+        qa.fill(HIST("hEvCutFlow"), EvNoCalib);
+        return;
+      }
+      setPidEvent(col);
+      const uint64_t seed = eventSeed(col); // the same replica weights at both levels
+      const auto tracks = allTracks.sliceBy(tracksPerColl, col.globalIndex());
+      EventSpectra reco;
+      fillRecoSpectra(col, bin1, tracks, reco, false);
+      fillFlucHists(LevelReco, reco, bin1, seed);
+      EventSpectra gen;
+      fillGenSpectra(mcParticles, gen);
+      fillFlucHists(LevelGen, gen, bin1, seed);
+    }
+  }
+  PROCESS_SWITCH(RadialFlowSpeciesCov, processMcFluc, "MC: fluctuation pass (reco and generator level)", cfgRunMcFluc);
+
+  // ---- QA: event and track QA, 2D PID templates, PID scheme study and calibration samples (data and MC) ----
+  void processCutQA(CollsSel::iterator const& col, aod::BCsWithTimestamps const&, TracksFull const& tracks, aod::V0Datas const& v0s)
+  {
+    const int bin1 = isEventSelected(col, true);
+    if (bin1 < 0) {
+      return;
+    }
+    setPidEvent(col);
+    qa.fill(HIST("hCent"), getCentrality(col));
+    qa.fill(HIST("hVtxZ"), col.posZ());
+    qa.fill(HIST("hOccupancy"), col.trackOccupancyInTimeRange());
+    EventSpectra ev;
+    fillRecoSpectra(col, bin1, tracks, ev, true);
+    fillPresenceQa(ev);
+    for (const auto& v0 : v0s) {
+      fillCleanV0Daughters<TracksFull>(v0, col, static_cast<float>(bin1) + 0.5f);
+    }
+  }
+  PROCESS_SWITCH(RadialFlowSpeciesCov, processCutQA, "Event, track and PID QA, PID scheme study and calibration samples", true);
+
+  // ---- QA before the event selection, after the event selection and after the track selection ----
   template <int Stage, typename T>
   void fillPidQa(const T& track)
   {
@@ -2239,160 +2249,8 @@ struct RadialFlowSpeciesCov {
     }
   }
 
-  // ===========================================================================
-  // MC: efficiency and purity maps, DCA and PID templates
-  // ===========================================================================
-  // MC process functions (radialFlowDecorr.cxx): one MC collision with its reco collisions. Only the reco
-  // collision with the most PV contributors is used (split vertices); the event selection and centrality
-  // are those of that reco collision, and the generator level is the MC collision.
-  void processMcEff(aod::McCollisions::iterator const& mcCol, McRecoColls const& recoCols, aod::BCsWithTimestamps const&,
-                    TracksMc const& allTracks, aod::McParticles const& mcParticles)
-  {
-    const int64_t best = bestRecoCollision(recoCols, mcCol.posZ());
-    for (const auto& col : recoCols) {
-      if (col.globalIndex() != best) {
-        continue;
-      }
-      const int bin1 = isEventSelected(col, false);
-      if (bin1 < 0) {
-        return;
-      }
-      setPidEvent(col);
-      const float cent = static_cast<float>(bin1) + 0.5f;
-      const int cls = rfsc::classOfBin(bin1);
-      fillGenEff(mcParticles, cent);
-      if (cfgPidStudy) {
-        fillPidStudyMcGen(mcParticles, cls);
-      }
-      const auto tracks = allTracks.sliceBy(tracksPerColl, col.globalIndex());
-      for (const auto& trk : tracks) {
-        fillItsOnlyTruthQa(trk);
-        fillMcEffTrack(trk, col, cent, cls);
-      }
-    }
-  }
-  PROCESS_SWITCH(RadialFlowSpeciesCov, processMcEff, "MC: efficiency and purity maps (to cfgEffPtMax), DCA and PID templates", cfgRunMcEff);
-
-  // ===========================================================================
-  // MC: mean pass (reco and generator level)
-  // ===========================================================================
-  void processMcMean(aod::McCollisions::iterator const& mcCol, McRecoColls const& recoCols, aod::BCsWithTimestamps const&,
-                     TracksMc const& allTracks, aod::McParticles const& mcParticles)
-  {
-    const int64_t best = bestRecoCollision(recoCols, mcCol.posZ());
-    for (const auto& col : recoCols) {
-      if (col.globalIndex() != best) {
-        continue;
-      }
-      const int bin1 = isEventSelected(col, false);
-      if (bin1 < 0) {
-        return;
-      }
-      setPidEvent(col);
-      const auto tracks = allTracks.sliceBy(tracksPerColl, col.globalIndex());
-      collectEntries<false, TracksMc>(col, bin1, tracks, entries);
-      collectGenEntries(mcParticles, genEntries);
-      runMean(0, bin1);
-      runMean(1, bin1);
-    }
-  }
-  PROCESS_SWITCH(RadialFlowSpeciesCov, processMcMean, "MC: mean pass (reco and generator level)", cfgRunMcMean);
-
-  // ===========================================================================
-  // MC: fluctuation pass (reco and generator level)
-  // ===========================================================================
-  void processMcFluc(aod::McCollisions::iterator const& mcCol, McRecoColls const& recoCols, aod::BCsWithTimestamps const&,
-                     TracksMc const& allTracks, aod::McParticles const& mcParticles)
-  {
-    const int64_t best = bestRecoCollision(recoCols, mcCol.posZ());
-    for (const auto& col : recoCols) {
-      if (col.globalIndex() != best) {
-        continue;
-      }
-      const int bin1 = isEventSelected(col, false);
-      if (bin1 < 0) {
-        return;
-      }
-      setPidEvent(col);
-      if (!calibLoaded) {
-        qa.fill(HIST("hEvCutFlow"), EvNoCalib);
-        return;
-      }
-      const auto tracks = allTracks.sliceBy(tracksPerColl, col.globalIndex());
-      collectEntries<false, TracksMc>(col, bin1, tracks, entries);
-      collectGenEntries(mcParticles, genEntries);
-      const uint64_t seed = eventSeed(col);
-      runFluc(0, bin1, seed);
-      runFluc(1, bin1, seed);
-    }
-  }
-  PROCESS_SWITCH(RadialFlowSpeciesCov, processMcFluc, "MC: fluctuation pass (reco and generator level)", cfgRunMcFluc);
-
-  // ===========================================================================
-  // DATA: mean pass
-  // ===========================================================================
-  void processDataMean(CollsSel::iterator const& col, aod::BCsWithTimestamps const&, TracksFull const& tracks)
-  {
-    const int bin1 = isEventSelected(col, false);
-    if (bin1 < 0) {
-      return;
-    }
-    setPidEvent(col);
-    collectEntries<false, TracksFull>(col, bin1, tracks, entries);
-    runMean(0, bin1);
-  }
-  PROCESS_SWITCH(RadialFlowSpeciesCov, processDataMean, "DATA: mean pass", cfgRunDataMean);
-
-  // ===========================================================================
-  // DATA: fluctuation pass (bootstrap sums)
-  // ===========================================================================
-  void processDataFluc(CollsSel::iterator const& col, aod::BCsWithTimestamps const&, TracksFull const& tracks)
-  {
-    const int bin1 = isEventSelected(col, false);
-    if (bin1 < 0) {
-      return;
-    }
-    setPidEvent(col);
-    if (!calibLoaded) {
-      qa.fill(HIST("hEvCutFlow"), EvNoCalib);
-      return;
-    }
-    collectEntries<false, TracksFull>(col, bin1, tracks, entries);
-    runFluc(0, bin1, eventSeed(col));
-  }
-  PROCESS_SWITCH(RadialFlowSpeciesCov, processDataFluc, "DATA: fluctuation pass (bootstrap sums)", cfgRunDataFluc);
-
-  // ===========================================================================
-  // Cut QA: event and track QA, 2D PID templates, PID calibration samples (data and MC)
-  // ===========================================================================
-  // The V0 table is used only here, for the clean K0S pions and Lambda protons of the PID calibration.
-  void processCutQA(CollsSel::iterator const& col, aod::BCsWithTimestamps const&, TracksFull const& tracks, aod::V0Datas const& v0s)
-  {
-    const int bin1 = isEventSelected(col, true);
-    if (bin1 < 0) {
-      return;
-    }
-    setPidEvent(col);
-    fillEventQa(col);
-    collectEntries<true, TracksFull>(col, bin1, tracks, entries);
-    const int cls = rfsc::classOfBin(bin1);
-    for (const auto& v0 : v0s) {
-      fillCleanTemplates<TracksFull>(v0, col, cls);
-    }
-    buildSpectra(entries[VarNominal], spectra);
-    fillPresenceQa(spectra);
-  }
-  PROCESS_SWITCH(RadialFlowSpeciesCov, processCutQA, "Event and track QA, 2D PID templates, PID calibration samples", true);
-
-  // ===========================================================================
-  // QA before and after the event and track selections
-  // ===========================================================================
-  // processBeforeSelection: QA before the event selection, after the event selection (before the
-  // track selection) and after the track selection. The event selection is the nominal one of this
-  // task and "AfterSelection" uses the nominal track selection and PID.
   void processBeforeSelection(Colls::iterator const& coll, TracksQa const& tracks)
   {
-    // before event selection
     const float cent = getCentrality(coll);
     histos.fill(HIST("BeforeEventSelection/vertexZ"), coll.posZ());
     histos.fill(HIST("BeforeEventSelection/centrality"), cent);
@@ -2401,7 +2259,7 @@ struct RadialFlowSpeciesCov {
     if (isEventSelected(coll, false) < 0) {
       return;
     }
-    // before track selections, after the event selection
+    setPidEvent(coll);
     histos.fill(HIST("BeforeSelection/vertexZ"), coll.posZ());
     histos.fill(HIST("BeforeSelection/centrality"), cent);
     histos.fill(HIST("BeforeSelection/tracksize"), tracks.size());
@@ -2415,7 +2273,7 @@ struct RadialFlowSpeciesCov {
       histos.fill(HIST("BeforeSelection/pt"), track.pt());
       histos.fill(HIST("BeforeSelection/phi"), track.phi());
       fillPidQa<0>(track);
-      if (!isTrackSelected(track, VarNominal) || std::abs(track.dcaXY()) >= dcaXyMax(track.pt(), VarNominal)) {
+      if (!isTrackSelected(track) || std::abs(track.dcaXY()) >= dcaXyMax(track.pt())) {
         continue;
       }
       ++nSel;
@@ -2425,7 +2283,7 @@ struct RadialFlowSpeciesCov {
       histos.fill(HIST("AfterSelection/pt"), track.pt());
       histos.fill(HIST("AfterSelection/phi"), track.phi());
       fillPidQa<1>(track);
-      const int hyp = hadronOfVariation(track, VarNominal);
+      const int hyp = selectHadron(track);
       if (hyp == HypPi) {
         histos.fill(HIST("ptPi"), track.pt());
         histos.fill(HIST("etaPi"), track.eta());
