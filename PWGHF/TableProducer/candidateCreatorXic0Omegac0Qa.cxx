@@ -158,6 +158,50 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     Configurable<bool> useWeightedFinalPCA{"useWeightedFinalPCA", true, "Recalculate vertex position using track covariance, effective only if useAbsDCA is true"};
   } configs;
 
+  struct : ConfigurableGroup {
+    std::string prefix = "histConfigs";
+    // Pt
+    Configurable<int> nBinV0PosDauPt{"nBinV0PosDauPt", 200, "Number of bins of v0 pos dau's pt distribution"};
+    Configurable<int> nBinV0NegDauPt{"nBinV0NegDauPt", 200, "Number of bins of v0 neg dau's pt distribution"};
+    Configurable<int> nBinV0Pt{"nBinV0Pt", 200, "Number of bins of v0's pt distribution"};
+    Configurable<int> nBinBachPt{"nBinBachPt", 200, "Number of bins of bachelor from casc's pt distribution"};
+    Configurable<int> nBinCascPt{"nBinCascPt", 200, "Number of bins of casc's pt distribution"};
+    Configurable<float> minBinV0PosDauPt{"minBinV0PosDauPt", 0.f, "Min v0 pos dau pt "};
+    Configurable<float> minBinV0NegDauPt{"minBinV0NegDauPt", 0.f, "Min v0 neg dau pt"};
+    Configurable<float> minBinV0Pt{"minBinV0Pt", 0.f, "Min v0 pt"};
+    Configurable<float> minBinBachPt{"minBinBachPt", 0.f, "Min bach pt"};
+    Configurable<float> minBinCascPt{"minBinCascPt", 0.f, "Max bach pt"};
+    Configurable<float> maxBinV0PosDauPt{"maxBinV0PosDauPt", 20.f, "Min v0 pos dau pt "};
+    Configurable<float> maxBinV0NegDauPt{"maxBinV0NegDauPt", 20.f, "Min v0 neg dau pt"};
+    Configurable<float> maxBinV0Pt{"maxBinV0Pt", 20.f, "Min v0 pt"};
+    Configurable<float> maxBinBachPt{"maxBinBachPt", 20.f, "Min bach pt"};
+    Configurable<float> maxBinCascPt{"maxBinCascPt", 20.f, "Max bach pt"};
+    // Eta
+    Configurable<int> nBinEta{"nBinEta", 50, "Number of bins for eta distribution"};
+    Configurable<float> minBinEta{"minBinEta", -2.f, "Min bin eta"};
+    Configurable<float> maxBinEta{"maxBinEta", 2.f, "Max bin eta"};
+    // DcaXY
+    Configurable<int> nBinDcaXY{"nBinDcaXY", 2000, "Number of bins for DCAXY"};
+    Configurable<float> minBinDcaXY{"minBinDcaXY", -10.f, "Min bin DCAXY"};
+    Configurable<float> maxBinDcaXY{"maxBinDcaXY", 10.f, "Max bin DCAXY"};
+    // Daughter DCA
+    Configurable<int> nBinDaughterDca{"nBinDaughterDca", 200, "Number of bins for DaughterDCA"};
+    Configurable<float> minBinDaughterDca{"minBinDaughterDca", 0.f, "Min bin DaughterDCA"};
+    Configurable<float> maxBinDaughterDca{"maxBinDaughterDca", 10.f, "Max bin DaughterDCA"};
+    // TpcNClsCrossedRows
+    Configurable<int> nBinTpcNClsCrossedRows{"nBinTpcNClsCrossedRows", 200, "Number of bins for TpcNClsCrossedRows"};
+    Configurable<float> minBinTpcNClsCrossedRows{"minBinTpcNClsCrossedRows", 0.f, "Min bin TpcNClsCrossedRows"};
+    Configurable<float> maxBinTpcNClsCrossedRows{"maxBinTpcNClsCrossedRows", 200.f, "Max bin TpcNClsCrossedRows"};
+    // Radius
+    Configurable<int> nBinRadius{"nBinRadius", 500, "Number of bins for Radius"};
+    Configurable<float> minBinRadius{"minBinRadius", 0.f, "Min bin Radius"};
+    Configurable<float> maxBinRadius{"maxBinRadius", 100.f, "Max bin Radius"};
+    // CosPA
+    Configurable<int> nBinCosPa{"nBinCosPa", 100, "Number of bins for CosPa"};
+    Configurable<float> minBinCosPa{"minBinCosPa", 0.9f, "Min bin CosPa"};
+    Configurable<float> maxBinCosPa{"maxBinCosPa", 1.f, "Max bin CosPa"};
+  } histConfigs;
+
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Service<o2::framework::O2DatabasePDG> pdgdb{};
   o2::base::MatLayerCylSet* lut{};
@@ -236,25 +280,37 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     LOGF(info, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 
     // Histtograms for QA - Applied pre selections in lfBuilding
-    registry.add("PreSelectQA/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{200, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("PreSelectQA/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{200, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("PreSelectQA/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{200, 0.0, 10.0}, {200, -5.0, 5.0}}});
+    AxisSpec axisPtV0PosDau{histConfigs.nBinV0PosDauPt, histConfigs.minBinV0PosDauPt, histConfigs.maxBinV0PosDauPt, "pt bin of v0 pos dau"};
+    AxisSpec axisPtV0NegDau{histConfigs.nBinV0NegDauPt, histConfigs.minBinV0NegDauPt, histConfigs.maxBinV0NegDauPt, "pt bin of v0 neg dau"};
+    AxisSpec axisPtV0{histConfigs.nBinV0Pt, histConfigs.minBinV0Pt, histConfigs.maxBinV0Pt, "pt bin of v0"};
+    AxisSpec axisPtBach{histConfigs.nBinBachPt, histConfigs.minBinBachPt, histConfigs.maxBinBachPt, "pt bin of bach"};
+    AxisSpec axisPtCasc{histConfigs.nBinCascPt, histConfigs.minBinCascPt, histConfigs.maxBinCascPt, "pt bin of Casc"};
+    AxisSpec axisEta{histConfigs.nBinEta, histConfigs.minBinEta, histConfigs.maxBinEta, "eta axis"};
+    AxisSpec axisDcaXY{histConfigs.nBinDcaXY, histConfigs.minBinDcaXY, histConfigs.maxBinDcaXY, "dcaXY axis"};
+    AxisSpec axisDaughterDca{histConfigs.nBinDaughterDca, histConfigs.minBinDaughterDca, histConfigs.maxBinDaughterDca, "dcaXY axis"};
+    AxisSpec axisTpcNClsCrossedRows{histConfigs.nBinTpcNClsCrossedRows, histConfigs.minBinTpcNClsCrossedRows, histConfigs.maxBinTpcNClsCrossedRows, "TpcNClsCrossedRows axis"};
+    AxisSpec axisRadius{histConfigs.nBinRadius, histConfigs.minBinRadius, histConfigs.maxBinRadius, "radius axis"};
+    AxisSpec axisCosPa{histConfigs.nBinCosPa, histConfigs.minBinCosPa, histConfigs.maxBinCosPa, "cosine of pointing angle axis"};
 
-    registry.add("PreSelectQA/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{200, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("PreSelectQA/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{200, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("PreSelectQA/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{200, 0.0, 10.0}, {2000, -10.0, 10.0}}});
+    registry.add("PreSelectQA/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0PosDau, axisEta}});
+    registry.add("PreSelectQA/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0NegDau, axisEta}});
+    registry.add("PreSelectQA/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtBach, axisEta}});
 
-    registry.add("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{200, 0.0, 10.0}, {200, 0.0, 200}}});
-    registry.add("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{200, 0.0, 10.0}, {200, 0.0, 200}}});
-    registry.add("PreSelectQA/h2BachPtTpcNClsCrossedRows", "Casc bachelor, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{200, 0.0, 10.0}, {200, 0.0, 200}}});
+    registry.add("PreSelectQA/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0PosDau, axisDcaXY}});
+    registry.add("PreSelectQA/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0NegDau, axisDcaXY}});
+    registry.add("PreSelectQA/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{axisPtBach, axisDcaXY}}});
 
-    registry.add("PreSelectQA/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {{200, 0.0, 20.0}, {1000, 0.0, 100}}});
-    registry.add("PreSelectQA/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{200, 0.0, 20.0}, {200, -10.0, 10}}});
-    registry.add("PreSelectQA/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {{200, 0.0, 20.0}, {100, 0.9, 1.0}}});
+    registry.add("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{axisPtV0PosDau, axisTpcNClsCrossedRows}}});
+    registry.add("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{axisPtV0NegDau, axisTpcNClsCrossedRows}}});
+    registry.add("PreSelectQA/h2BachPtTpcNClsCrossedRows", "Casc bachelor, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {axisPtBach, axisTpcNClsCrossedRows}});
 
-    registry.add("PreSelectQA/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {{200, 0.0, 20.0}, {1000, 0.0, 100}}});
-    registry.add("PreSelectQA/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{200, 0.0, 20.0}, {200, -10.0, 10}}});
-    registry.add("PreSelectQA/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {{200, 0.0, 20.0}, {100, 0.9, 1.0}}});
+    registry.add("PreSelectQA/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {axisPtV0, axisRadius}});
+    registry.add("PreSelectQA/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtV0, axisDaughterDca}});
+    registry.add("PreSelectQA/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtV0, axisCosPa}});
+
+    registry.add("PreSelectQA/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {axisPtCasc, axisRadius}});
+    registry.add("PreSelectQA/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtCasc, axisDaughterDca}});
+    registry.add("PreSelectQA/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtCasc, axisCosPa}});
 
     // Add histogram to indicate which sv method was used
     registry.add("hVertexerType", "Use KF or DCAFitterN;Vertexer type;entries", {kTH1F, {{2, 0.0, 2.0}}});
