@@ -19,6 +19,7 @@
 #include <Framework/AnalysisDataModel.h>
 
 #include <cmath>
+#include <cstdint>
 
 namespace o2::aod
 {
@@ -133,5 +134,31 @@ DECLARE_SOA_TABLE(LambdaPairmcs, "AOD", "LAMBDAPAIRMC",
 
 using LambdaPairmc = LambdaPairmcs::iterator;
 
+// Pair-efficiency auxiliaries. Existing data/MC tables are unchanged.
+namespace lambdageneff
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaEventmc, lambdaeventmc);
+DECLARE_SOA_COLUMN(TruthMotherId, truthMotherId, int64_t);
+DECLARE_SOA_COLUMN(TruthStatus, truthStatus, int);
+DECLARE_SOA_COLUMN(TruthPt, truthPt, float);
+DECLARE_SOA_COLUMN(TruthEta, truthEta, float);
+DECLARE_SOA_COLUMN(TruthPhi, truthPhi, float);
+DECLARE_SOA_COLUMN(TruthMass, truthMass, float);
+} // namespace lambdageneff
+DECLARE_SOA_TABLE(LambdaGenEffs, "AOD", "LAMGENEFF",
+                  o2::soa::Index<>, lambdageneff::LambdaEventmcId,
+                  lambdageneff::TruthMotherId, lambdageneff::TruthStatus,
+                  lambdageneff::TruthPt, lambdageneff::TruthEta,
+                  lambdageneff::TruthPhi, lambdageneff::TruthMass);
+namespace lambdamatcheff
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaPairmc, lambdapairmc);
+DECLARE_SOA_COLUMN(MatchedMotherId, matchedMotherId, int64_t);
+} // namespace lambdamatcheff
+DECLARE_SOA_TABLE(LambdaMatchEffs, "AOD", "LAMMATCHEFF",
+                  o2::soa::Index<>, lambdamatcheff::LambdaPairmcId,
+                  lambdamatcheff::MatchedMotherId);
+
 } // namespace o2::aod
+
 #endif // PWGLF_DATAMODEL_LFSPINCORRELATIONTABLES_H_

@@ -246,6 +246,7 @@ void fillTrackMlFeatures(TCollision const& collision, TTrack const& track, float
   features.tpcFractionSharedCls = track.tpcFractionSharedCls();
   features.tpcNSigmaPi = track.tpcNSigmaPi();
   features.tpcNSigmaKa = track.tpcNSigmaKa();
+  features.tpcNSigmaPr = track.tpcNSigmaPr();
   features.centrality = centrality;
 }
 
@@ -438,7 +439,7 @@ struct HfTrackSelectorTagSelTracks {
   o2::dataformats::DCA dcaInfoCov;
   o2::dataformats::VertexBase vtx;
 
-  using TracksWithSelAndPid = soa::Join<aod::TracksWCovDcaExtra, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullKa>;
+  using TracksWithSelAndPid = soa::Join<aod::TracksWCovDcaExtra, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr>;
   using CollisionsWithSel = soa::Join<aod::Collisions, aod::HfSelCollision>;
   using CollisionsWithCentFT0CAndSel = soa::Join<aod::Collisions, aod::CentFT0Cs, aod::HfSelCollision>;
 
@@ -1445,6 +1446,7 @@ DECLARE_SOA_COLUMN(TpcChi2NCl, tpcChi2NCl, float);                              
 DECLARE_SOA_COLUMN(TpcFractionSharedCls, tpcFractionSharedCls, float);                   //!
 DECLARE_SOA_COLUMN(TpcNSigmaPi, tpcNSigmaPi, float);                                     //!
 DECLARE_SOA_COLUMN(TpcNSigmaKa, tpcNSigmaKa, float);                                     //!
+DECLARE_SOA_COLUMN(TpcNSigmaPr, tpcNSigmaPr, float);                                     //!
 DECLARE_SOA_COLUMN(Centrality, centrality, float);                                       //!
 // labels and auxiliary information, not meant to be used as features
 DECLARE_SOA_COLUMN(TrackIndex, trackIndex, int64_t);      //! global index of the track: the same track can be associated to several collisions, and therefore appear more than once, so the train/test split has to group by it
@@ -1479,6 +1481,7 @@ DECLARE_SOA_TABLE(HfTrackTrainings, "AOD", "HFTRKTRAIN", //! Track-level trainin
                   hf_track_training::TpcFractionSharedCls,
                   hf_track_training::TpcNSigmaPi,
                   hf_track_training::TpcNSigmaKa,
+                  hf_track_training::TpcNSigmaPr,
                   hf_track_training::Centrality,
                   hf_track_training::TrackIndex,
                   hf_track_training::Pdg,
@@ -1576,7 +1579,7 @@ struct HfTrackSelectorForTraining {
   o2::dataformats::DCA dcaInfoCov;
   o2::dataformats::VertexBase vtx;
 
-  using TracksWithSelAndPidMc = soa::Join<aod::TracksWCovDcaExtra, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::McTrackLabels>;
+  using TracksWithSelAndPidMc = soa::Join<aod::TracksWCovDcaExtra, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr, aod::McTrackLabels>;
   using CollisionsWithSelLabels = soa::Join<aod::Collisions, aod::HfSelCollision, aod::McCollisionLabels>;
   using CollisionsWithCentFT0CAndSelLabels = soa::Join<aod::Collisions, aod::CentFT0Cs, aod::HfSelCollision, aod::McCollisionLabels>;
 
@@ -1811,7 +1814,7 @@ struct HfTrackSelectorForTraining {
                       features.itsNCls, features.itsNClsInnerBarrel, features.itsChi2NCl,
                       features.tpcNClsFound, features.tpcNClsCrossedRows, features.tpcCrossedRowsOverFindableCls,
                       features.tpcChi2NCl, features.tpcFractionSharedCls,
-                      features.tpcNSigmaPi, features.tpcNSigmaKa, features.centrality,
+                      features.tpcNSigmaPi, features.tpcNSigmaKa, features.tpcNSigmaPr, features.centrality,
                       track.globalIndex(),
                       pdg, pdgCharm, ptCharm, isPrompt,
                       mcMask, hasHfAncestor);
