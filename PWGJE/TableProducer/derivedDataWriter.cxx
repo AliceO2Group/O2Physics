@@ -87,7 +87,6 @@ struct JetDerivedDataWriter {
     Produces<aod::StoredJMcParticlePIs> storedJParticlesParentIndexTable;
     Produces<aod::StoredJClusters> storedJClustersTable;
     Produces<aod::StoredJClusterPIs> storedJClustersParentIndexTable;
-    Produces<aod::StoredJClusterTracks> storedJClustersMatchedTracksTable;
     Produces<aod::StoredJMcClusterLbs> storedJMcClustersLabelTable;
 
     struct : ProducesGroup {
@@ -606,7 +605,7 @@ struct JetDerivedDataWriter {
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", true);
 
-  void processClusters(soa::Join<aod::JCollisions, aod::JEMCCollisionLbs, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::JEMCTracks const& emcTracks, soa::Join<aod::JClusters, aod::JClusterPIs, aod::JClusterTracks> const& clusters)
+  void processClusters(soa::Join<aod::JCollisions, aod::JEMCCollisionLbs, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::JEMCTracks const& emcTracks, soa::Join<aod::JClusters, aod::JClusterPIs> const& clusters)
   {
     if (collision.isCollisionSelected()) {
       products.storedJCollisionsEMCalLabelTable(collision.isAmbiguous(), collision.isEmcalReadout());
@@ -617,16 +616,13 @@ struct JetDerivedDataWriter {
         products.storedJClustersParentIndexTable(cluster.clusterId());
         const auto storedClusterIndex = products.storedJClustersTable.lastIndex();
 
-        std::vector<int32_t> clusterStoredJTrackIDs;
         for (const auto& emcTrack : emcTracks.sliceBy(preslices.EMCTracksPerCluster, cluster.globalIndex())) {
           const int32_t storedTrackIndex = trackMapping[emcTrack.trackId()];
           // if matched track fails selection and isn't stored, track should be dropped here as well
           if (storedTrackIndex < 0)
             continue;
-          clusterStoredJTrackIDs.push_back(storedTrackIndex);
           products.storedJTracksEMCalTable(storedClusterIndex, storedTrackIndex, emcTrack.etaEmcal(), emcTrack.phiEmcal(), emcTrack.etaDiff(), emcTrack.phiDiff());
         }
-        products.storedJClustersMatchedTracksTable(clusterStoredJTrackIDs);
       }
     }
   }

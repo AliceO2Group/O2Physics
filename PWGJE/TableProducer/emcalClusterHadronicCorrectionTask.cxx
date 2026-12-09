@@ -93,7 +93,7 @@ struct EmcalClusterHadronicCorrectionTask {
   // The matching of clusters and tracks is already centralised in the EMCAL framework.
   // One only needs to apply a filter on matched clusters
   // Here looping over all collisions matched to EMCAL clusters
-  void processMatchedCollisions(aod::JetCollision const&, soa::Join<aod::JClusters, aod::JClusterTracks> const& clusters, aod::JEMCTracks const& emcTracks, aod::JetTracks const&)
+  void processMatchedCollisions(aod::JetCollision const&, aod::JClusters const& clusters, aod::JEMCTracks const& emcTracks, aod::JetTracks const&)
   {
     registry.fill(HIST("h_allcollisions"), 1);
 
@@ -128,8 +128,10 @@ struct EmcalClusterHadronicCorrectionTask {
       TF1 funcPtDepPhi("func", "[1] + 1 / pow(x + pow(1 / ([0] - [1]), 1 / [2]), [2])");
       funcPtDepPhi.SetParameters(phi0, phi1, phi2);
 
+      auto clusterMatches = emcTracks.sliceBy(perClusterMatchedTrack, cluster.globalIndex());
+
       // No matched tracks (trackless case)
-      if (cluster.matchedTracks().size() == 0) {
+      if (clusterMatches.size() == 0) {
         // Use original cluster energy values, no subtraction needed.
         registry.fill(HIST("h2_ClsEvsNmatches"), cluster.energy(), 0);
         registry.fill(HIST("h_Ecluster1"), clusterE1);
@@ -146,7 +148,7 @@ struct EmcalClusterHadronicCorrectionTask {
 
       // Looping over all matched tracks for the cluster
       // Total number of matched tracks = 20 (hard-coded)
-      for (const auto& emcTrack : emcTracks.sliceBy(perClusterMatchedTrack, cluster.globalIndex())) {
+      for (const auto& emcTrack : clusterMatches) {
         const auto matchedTrack = emcTrack.track_as<aod::JetTracks>();
         if (matchedTrack.pt() < minTrackPt) {
           continue;

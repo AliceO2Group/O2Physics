@@ -103,7 +103,6 @@ struct JetDerivedDataProducerTask {
     Produces<aod::JMcParticlePIs> jParticlesParentIndexTable;
     Produces<aod::JClusters> jClustersTable;
     Produces<aod::JClusterPIs> jClustersParentIndexTable;
-    Produces<aod::JClusterTracks> jClustersMatchedTracksTable;
     Produces<aod::JMcClusterLbs> jMcClustersLabelTable;
     Produces<aod::JD0CollisionIds> jD0CollisionIdsTable;
     Produces<aod::JD0McCollisionIds> jD0McCollisionIdsTable;
@@ -831,18 +830,15 @@ struct JetDerivedDataProducerTask {
       const auto jClusterIndex = products.jClustersTable.lastIndex();
 
       auto const clusterTracks = matchedTracks.sliceBy(preslices.perClusterTracks, cluster.globalIndex());
-      std::vector<int32_t> clusterTrackIDs;
       for (const auto& clusterTrack : clusterTracks) {
         auto JClusterID = trackCollisionMapping.find({clusterTrack.trackId(), cluster.collisionId()}); // does EMCal use its own associator?
         if (JClusterID == trackCollisionMapping.end()) {
           LOGP(error, "EMCal-matched track {} has no JTracks entry for collision {}; dropping this cluster-track match", clusterTrack.trackId(), cluster.collisionId());
           continue;
         }
-        clusterTrackIDs.push_back(JClusterID->second);
         auto emcTrack = clusterTrack.track_as<soa::Join<aod::Tracks, aod::TracksExtra>>();
         products.jTracksEMCalTable(jClusterIndex, JClusterID->second, emcTrack.trackEtaEmcal(), emcTrack.trackPhiEmcal(), clusterTrack.deltaEta(), clusterTrack.deltaPhi());
       }
-      products.jClustersMatchedTracksTable(clusterTrackIDs);
     }
   }
   PROCESS_SWITCH(JetDerivedDataProducerTask, processClusters, "produces derived cluster tables", false);
