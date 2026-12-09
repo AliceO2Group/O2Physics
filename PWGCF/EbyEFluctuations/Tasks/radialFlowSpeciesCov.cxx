@@ -13,31 +13,6 @@
 /// \brief Analysis task for radial-flow fluctuations between species of identified hadrons: v0(pT) and factorization breaking of pions, kaons and protons.
 /// \author Somadutta Bhatta, Anne Dijkstra
 
-// How the analysis runs
-// ---------------------
-// Each event is split into two subevents, A (eta < -gap/2) and B (eta > gap/2), within |eta| < 0.8, for the gaps
-// 0 and 0.4. In each subevent we count the particles of every species in pT bins, n(pT) = N(pT) / N (the spectrum
-// normalised to one), and the mean transverse momentum [pT] of the charged particles with 0.2 < pT < 3 GeV/c.
-// A species takes part in an event only if it has at least two particles in the subevent.
-//
-//  1. processDataMean / processMcMean: event averages in 1% centrality bins, <[pT]_A>, <[pT]_B> and <n(pT)> of every
-//     species, plus the response of n(pT) to a common rescaling and to a boost of all momenta (used offline).
-//     Every mean is taken over the events that enter the corresponding fluctuation: <n(pT)> and the [pT] of the
-//     other subevent over the events with the species present, the <n(pT)> of a pair over the events with both.
-//     The output is stored as the calibration of the fluctuation pass.
-//  2. processDataFluc / processMcFluc: per event, deviations from these 1% means, d[pT] = [pT] - <[pT]> and
-//     dn(pT) = n(pT) - <n(pT)>, and their products, averaged in 10% centrality classes:
-//        Fluc/<level>/gap<g>/ptAptB                       <d[pT]_A d[pT]_B>                   (variance of [pT])
-//        Fluc/<level>/gap<g>/<species>/nA, nB             <n(pT)> in A, in B
-//        Fluc/<level>/gap<g>/<species>/covNAPtB, covNBPtA <dn_A(pT) d[pT]_B>, <dn_B(pT) d[pT]_A>   (v0(pT))
-//        Fluc/<level>/gap<g>/<a>_<c>/covAB, covBA         <dn^a_A(pT_1) dn^c_B(pT_2)>, <dn^a_B(pT_1) dn^c_A(pT_2)>
-//     for the pairs of h+-, pi, K and p (10 pairs, the same-species ones included). v0(pT) = cov / (<n> sigma).
-//     The bootstrap replicas (Poisson weights, seeded per event) are in Bootstrap/... with the same names and
-//     one more leading axis, the replica number.
-//  3. processMcEff: efficiency and purity maps of the selected hadrons (weights (1 - fake) / efficiency).
-//  4. processCutQA, processBeforeSelection: event, track and PID QA, the PID scheme study and PID calibration samples.
-// <level> is "reco" (data, or reconstructed MC) or "gen" (MC generator level, true species).
-
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
