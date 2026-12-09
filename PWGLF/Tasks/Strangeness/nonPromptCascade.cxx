@@ -321,7 +321,7 @@ struct NonPromptCascadeTask {
       cutsXi->GetXaxis()->SetBinLabel(iBin + 1, selectionCutNames[iBin].c_str());
     }
     //
-    int nBinsMult = cfgMaxMult;
+    const int nBinsMult = static_cast<int>(cfgMaxMult.value);
 
     AxisSpec multAxis = {nBinsMult, 0, cfgMaxMult, "Multiplicity FT0M"};
     AxisSpec nTracksAxis = {100, 0., 100., "NTracksGlobal"};
