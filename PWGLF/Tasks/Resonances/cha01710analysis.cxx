@@ -121,6 +121,7 @@ struct Cha01710analysis {
     Configurable<float> cfgCombinedNSigmaMax{"cfgCombinedNSigmaMax", 3.f, "maximum combined TPC-TOF nSigma(K)"};
     Configurable<bool> cfgPIDITSFlag{"cfgPIDITSFlag", true, "PID ITS flag"};
     Configurable<float> cfgPIDMaxITSnSigmaKaon{"cfgPIDMaxITSnSigmaKaon", 3.0, "ITS nSigma selection"};
+    Configurable<int> cfgITSNClsMin{"cfgITSNClsMin", 4, "Minimum number of ITS clusters for charged kaon"};
   } kaonCuts;
 
   struct : ConfigurableGroup {
@@ -264,7 +265,7 @@ struct Cha01710analysis {
   template <typename T>
   bool selectKaon(T const& track)
   {
-    if (!track.isPVContributor() || !track.isGlobalTrackWoDCA() || !track.isPrimaryTrack()) {
+    if (!track.isGlobalTrack()) {
       return false;
     }
     if (track.pt() < kaonCuts.cfgPtMin || std::abs(track.eta()) > kaonCuts.cfgEtaMax) {
@@ -274,6 +275,9 @@ struct Cha01710analysis {
         track.tpcCrossedRowsOverFindableCls() < kaonCuts.cfgCrossedRowsRatioMin ||
         track.tpcChi2NCl() > kaonCuts.cfgTPCChi2Max || track.itsChi2NCl() > kaonCuts.cfgITSChi2Max ||
         std::abs(track.dcaXY()) > kaonCuts.cfgDcaXYMax || std::abs(track.dcaZ()) > kaonCuts.cfgDcaZMax) {
+      return false;
+    }
+    if (track.itsNCls() < kaonCuts.cfgITSNClsMin) {
       return false;
     }
     histos.fill(HIST("Kaon/hTPCNSigma"), track.pt(), track.tpcNSigmaKa());
