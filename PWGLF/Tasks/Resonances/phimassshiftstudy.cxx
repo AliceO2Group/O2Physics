@@ -875,7 +875,7 @@ struct PhiMassShiftStudy {
       }
       const auto& tr = found->second;
       raw[i] = tr.p4;
-      matched[i] = {{tr.p4.Px(), tr.p4.Py(), tr.p4.Pz()}, tr.gen, tr.nTPCClusters};
+      matched[i] = {.rec = {tr.p4.Px(), tr.p4.Py(), tr.p4.Pz()}, .gen = tr.gen, .nTPCClusters = tr.nTPCClusters};
     }
     KaonVector parent{};
     bool rawSelected = false;
@@ -1014,7 +1014,7 @@ struct PhiMassShiftStudy {
         continue;
       }
 
-      const ReconstructedKaon candidate{kaonVector({track.px(), track.py(), track.pz()}), track.tpcNClsFound(), {mcParticle.px(), mcParticle.py(), mcParticle.pz()}};
+      const ReconstructedKaon candidate{.p4 = kaonVector({track.px(), track.py(), track.pz()}), .nTPCClusters = track.tpcNClsFound(), .gen = {mcParticle.px(), mcParticle.py(), mcParticle.pz()}};
       const auto [match, inserted] = recoKaons.try_emplace(particleId, candidate);
       // Resolve duplicate reconstructions by track quality, independently of the 4K mass.
       if (!inserted && candidate.nTPCClusters > match->second.nTPCClusters) {
