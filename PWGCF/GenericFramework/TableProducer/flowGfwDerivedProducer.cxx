@@ -693,10 +693,10 @@ struct FlowGfwDerivedProducer {
     }
     uint8_t hypotheses = 0;
     if (isLambda) {
-      hypotheses |= BIT(0);
+      hypotheses |= 1 << 0;
     }
     if (isAntiLambda) {
-      hypotheses |= BIT(1);
+      hypotheses |= 1 << 1;
     }
     return hypotheses;
   }
@@ -729,15 +729,15 @@ struct FlowGfwDerivedProducer {
 
   std::array<V0SelectionSetup, 10> v0SelectionSetups() const
   {
-    constexpr uint8_t bothSpecies = BIT(K0) | BIT(Lambda);
+    constexpr uint8_t bothSpecies = 1 << K0 | 1 << Lambda;
     return {{{.cuts = &v0CutValues, .bit = aod::gfwv0candidate::kNominal, .requireDaughterPid = false, .speciesMask = bothSpecies},
              {.cuts = &v0CutValues, .bit = aod::gfwv0candidate::kDaughterPID, .requireDaughterPid = true, .speciesMask = bothSpecies},
              {.cuts = &v0CutValuesLifetimeTight, .bit = aod::gfwv0candidate::kLifetimeTight, .requireDaughterPid = false, .speciesMask = bothSpecies},
              {.cuts = &v0CutValuesLifetimeLoose, .bit = aod::gfwv0candidate::kLifetimeLoose, .requireDaughterPid = false, .speciesMask = bothSpecies},
-             {.cuts = &v0CutValuesArmPodTight, .bit = aod::gfwv0candidate::kArmPodTight, .requireDaughterPid = false, .speciesMask = BIT(K0)},
-             {.cuts = &v0CutValuesArmPodLoose, .bit = aod::gfwv0candidate::kArmPodLoose, .requireDaughterPid = false, .speciesMask = BIT(K0)},
-             {.cuts = &v0CutValuesMassRejectionTight, .bit = aod::gfwv0candidate::kMassRejectionTight, .requireDaughterPid = false, .speciesMask = BIT(Lambda)},
-             {.cuts = &v0CutValuesMassRejectionLoose, .bit = aod::gfwv0candidate::kMassRejectionLoose, .requireDaughterPid = false, .speciesMask = BIT(Lambda)},
+             {.cuts = &v0CutValuesArmPodTight, .bit = aod::gfwv0candidate::kArmPodTight, .requireDaughterPid = false, .speciesMask = 1 << K0},
+             {.cuts = &v0CutValuesArmPodLoose, .bit = aod::gfwv0candidate::kArmPodLoose, .requireDaughterPid = false, .speciesMask = 1 << K0},
+             {.cuts = &v0CutValuesMassRejectionTight, .bit = aod::gfwv0candidate::kMassRejectionTight, .requireDaughterPid = false, .speciesMask = 1 << Lambda},
+             {.cuts = &v0CutValuesMassRejectionLoose, .bit = aod::gfwv0candidate::kMassRejectionLoose, .requireDaughterPid = false, .speciesMask = 1 << Lambda},
              {.cuts = &v0CutValuesCosPATight, .bit = aod::gfwv0candidate::kCosPATight, .requireDaughterPid = false, .speciesMask = bothSpecies},
              {.cuts = &v0CutValuesCosPALoose, .bit = aod::gfwv0candidate::kCosPALoose, .requireDaughterPid = false, .speciesMask = bothSpecies}}};
   }
@@ -749,20 +749,20 @@ struct FlowGfwDerivedProducer {
     std::array<uint32_t, 3> bits{};
     for (auto const& setup : v0SelectionSetups()) {
       if (v0SwitchValues[UseParticle][K0] != 0 &&
-          (setup.speciesMask & BIT(K0)) != 0 &&
+          (setup.speciesMask & (1 << K0)) != 0 &&
           selectedK0<TTrackTable>(collision, v0, *setup.cuts,
                                   setup.requireDaughterPid)) {
         bits[aod::gfwv0candidate::K0Short] |= setup.bit;
       }
       if (v0SwitchValues[UseParticle][Lambda] == 0 ||
-          (setup.speciesMask & BIT(Lambda)) == 0) {
+          (setup.speciesMask & (1 << Lambda)) == 0) {
         continue;
       }
       const uint8_t hypotheses = selectedLambdaHypotheses<TTrackTable>(
         collision, v0, *setup.cuts, setup.requireDaughterPid);
-      if ((hypotheses & BIT(0)) != 0) {
+      if ((hypotheses & (1 << 0)) != 0) {
         bits[aod::gfwv0candidate::Lambda] |= setup.bit;
-      } else if ((hypotheses & BIT(1)) != 0) {
+      } else if ((hypotheses & (1 << 1)) != 0) {
         // lambda wins if both hypotheses pass.
         bits[aod::gfwv0candidate::AntiLambda] |= setup.bit;
       }
