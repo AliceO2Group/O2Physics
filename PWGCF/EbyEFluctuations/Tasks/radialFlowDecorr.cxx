@@ -79,8 +79,7 @@ struct RadialFlowDecorr {
   // selected in the map range [PtMin, PtMax] in every pass; each range is applied by ptRangeMask.
   // Every range edge is an edge of the efficiency-map pT axis (PtMapEdges) and of the flattening pT axis (pTAxis).
   static constexpr int NPtMax = 3;
-  static constexpr int NFlatAxes = 6;        // flattening weight maps: (centrality, v_z, sign, pT, eta, phi); raw maps add the weight-type axis
-  static constexpr std::size_t MinEdges = 2; // a binning needs at least two edges
+  static constexpr int NFlatAxes = 6; // flattening weight maps: (centrality, v_z, sign, pT, eta, phi); raw maps add the weight-type axis
   static constexpr std::array<std::array<float, 2>, NPtMax> PtRanges = {{{0.2f, 3.f}, {0.2f, 5.f}, {0.2f, 10.f}}};
   static constexpr std::array<const char*, NPtMax> PtSuffix = {"", "_pt2", "_pt3"}; // object-name suffix of each pT range
 
