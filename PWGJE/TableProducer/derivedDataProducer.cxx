@@ -57,6 +57,7 @@
 #include <ReconstructionDataFormats/DCA.h>
 #include <ReconstructionDataFormats/Vertex.h>
 
+#include <Rtypes.h>
 #include <TRandom3.h>
 
 #include <algorithm>
