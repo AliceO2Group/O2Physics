@@ -186,11 +186,11 @@ struct FlowGfwLightIons {
   Configurable<GFWCorrConfigs> cfgCorrConfig{"cfgCorrConfig", {{"refP {2} refN {-2}", "refP {3} refN {-3}", "refP {4} refN {-4}", "refFull {2 -2}", "refFull {2 2 -2 -2}"}, {"ChGap22", "ChGap32", "ChGap42", "ChFull22", "ChFull24"}, {0, 0, 0, 0, 0}, {15, 1, 1, 0, 0}}, "Configurations for each correlation to calculate"};
 
   //  Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1D* mEfficiency = nullptr;
-    GFWWeights* mAcceptance;
+    GFWWeights* mAcceptance{};
     bool correctionsLoaded = false;
   } cfg;
 
@@ -260,26 +260,25 @@ struct FlowGfwLightIons {
   std::vector<GFW::CorrConfig> corrconfigs;
 
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fSecondAxis;
+  TAxis* fSecondAxis{};
   int lastRun = -1;
   std::vector<int>::iterator firstRunOfCurrentFill;
   std::vector<int> runNumbers;
 
   // Density dependent eff correction
   std::vector<TF1*> funcEff;
-  TH1D* hFindPtBin;
-  TF1* funcV2;
-  TF1* funcV3;
-  TF1* funcV4;
+  TH1D* hFindPtBin{};
+  TF1* funcV2{};
+  TF1* funcV3{};
+  TF1* funcV4{};
   struct DensityCorr {
-    double psi2Est;
-    double psi3Est;
-    double psi4Est;
-    double v2;
-    double v3;
-    double v4;
-    int density;
-    DensityCorr() : psi2Est(0.), psi3Est(0.), psi4Est(0.), v2(0.), v3(0.), v4(0.), density(0) {}
+    double psi2Est{0.};
+    double psi3Est{0.};
+    double psi4Est{0.};
+    double v2{0.};
+    double v3{0.};
+    double v4{0.};
+    int density{0};
   };
 
   // region indices for consistency flag
@@ -353,9 +352,10 @@ struct FlowGfwLightIons {
     firstRunOfCurrentFill = o2::analysis::gfw::firstRunsOfFill.begin();
 
     for (int i = 0; i < 4; ++i) { // o2-linter: disable=magic-number (maximum of 4 subevents)
-      if (cfgPtPtGaps->getData()[i][0] < -1. || cfgPtPtGaps->getData()[i][1] < -1.)
+      if (cfgPtPtGaps.value[i][0] < -1. || cfgPtPtGaps.value[i][1] < -1.) {
         continue;
-      o2::analysis::gfw::etagapsPtPt.push_back(std::make_pair(cfgPtPtGaps->getData()[i][0], cfgPtPtGaps->getData()[i][1]));
+      }
+      o2::analysis::gfw::etagapsPtPt.push_back(std::make_pair(cfgPtPtGaps.value[i][0], cfgPtPtGaps.value[i][1]));
     }
 
     for (const auto& [etamin, etamax] : o2::analysis::gfw::etagapsPtPt) {
@@ -369,7 +369,7 @@ struct FlowGfwLightIons {
     std::string sCentralityEstimator = centNamesMap[cfgCentEstimator] + " centrality (%)";
     AxisSpec centAxis = {o2::analysis::gfw::centbinning, sCentralityEstimator.c_str()};
     std::vector<double> nchbinning;
-    int nchskip = (o2::analysis::gfw::nchup - o2::analysis::gfw::nchlow) / o2::analysis::gfw::nchbins;
+    int nchskip = static_cast<int>((o2::analysis::gfw::nchup - o2::analysis::gfw::nchlow) / o2::analysis::gfw::nchbins);
     for (int i = 0; i <= o2::analysis::gfw::nchbins; ++i) {
       nchbinning.push_back(nchskip * i + o2::analysis::gfw::nchlow + 0.5);
     }

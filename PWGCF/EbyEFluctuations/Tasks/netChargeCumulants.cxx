@@ -47,6 +47,8 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -62,30 +64,24 @@ DECLARE_SOA_COLUMN(EventId, eventId, int);
 DECLARE_SOA_COLUMN(MyCent, myCent, float);
 DECLARE_SOA_COLUMN(Vz, vz, float);
 DECLARE_SOA_COLUMN(Ntrk, ntrk, int);
-DECLARE_SOA_COLUMN(Npos, npos, int);
-DECLARE_SOA_COLUMN(Nneg, nneg, int);
 
 // ===== Track columns =====
-DECLARE_SOA_COLUMN(Pt, pt, float);
-DECLARE_SOA_COLUMN(Eta, eta, float);
-DECLARE_SOA_COLUMN(Pid, pid, int); //! charge sign of the track (+1 / -1)
-DECLARE_SOA_COLUMN(Eff, eff, float);
+DECLARE_SOA_COLUMN(PtMeV, ptMeV, int16_t);        //! pT in MeV/c multiplied by the charge sign of the track: > 0 positive, < 0 negative
+DECLARE_SOA_COLUMN(EtaMilli, etaMilli, int16_t);  //! eta in units of 0.001
+DECLARE_SOA_COLUMN(SystMask, systMask, uint16_t); //! bit k = the track and its event pass the systematic variation k (bit 0 = nominal), see hSystVariations
 
 // ===== Tables =====
 DECLARE_SOA_TABLE(EventTable, "AOD", "NCHGEVENT",
                   EventId,
                   MyCent,
                   Vz,
-                  Ntrk,
-                  Npos,
-                  Nneg);
+                  Ntrk);
 
 DECLARE_SOA_TABLE(MYTrackTable, "AOD", "NCHGTRACK",
                   EventId,
-                  Pt,
-                  Eta,
-                  Pid,
-                  Eff);
+                  PtMeV,
+                  EtaMilli,
+                  SystMask);
 
 } // namespace o2::aod
 
@@ -108,6 +104,13 @@ static constexpr float PtUpperLimit = 5.0f;
 static constexpr int NumCategories = 6;
 // Minimum number of edges that define a centrality class
 static constexpr std::size_t MinNumEdges = 2;
+// Maximum number of systematic variations (nominal included): one bit each in the 16-bit systematics mask of the track table
+static constexpr std::size_t MaxSystVariations = 16;
+// Number of parameters (P0, P1, P2) of the pT-dependent DCAxy cut of the systematic variations
+static constexpr std::size_t NumDcaXYPars = 3;
+// Units of the derived track table: pT in MeV/c and eta in 0.001 (16-bit integers)
+static constexpr float PtToMeV = 1000.0f;
+static constexpr float EtaToMilli = 1000.0f;
 
 inline std::array<QEntry, NumQuantities> computeQ(const std::array<float, NumPowers>& fTCP0, const std::array<float, NumPowers>& fTCP1)
 {
@@ -367,8 +370,8 @@ struct NetChargeCumulants {
   // tracks
   Configurable<float> cfgCutPtLower{"cfgCutPtLower", 0.2f, "Lower pT cut"};
   Configurable<float> cfgCutPtUpper{"cfgCutPtUpper", 3.0f, "Higher pT cut"};
-  Configurable<float> cfgCutEtaMin{"cfgCutEtaMin", -0.8f, "Lower edge of the eta window"};
-  Configurable<float> cfgCutEtaMax{"cfgCutEtaMax", 0.8f, "Upper edge of the eta window"};
+  Configurable<float> cfgCutEtaMin{"cfgCutEtaMin", -1.0f, "Lower edge of the eta window"};
+  Configurable<float> cfgCutEtaMax{"cfgCutEtaMax", 1.0f, "Upper edge of the eta window"};
   Configurable<float> cfgCutItsChi2NCl{"cfgCutItsChi2NCl", 36.0f, "Maximum ITSchi2NCl"};
   Configurable<float> cfgCutDCAxy{"cfgCutDCAxy", 2.0f, "DCAxy range for tracks"};
   Configurable<float> cfgCutDCAz{"cfgCutDCAz", 2.0f, "DCAz range for tracks"};
@@ -398,6 +401,19 @@ struct NetChargeCumulants {
   Configurable<int> cfgNSubsample{"cfgNSubsample", 10, "Number of subsamples for ERR"};
   Configurable<bool> cfgIsCalculateCentral{"cfgIsCalculateCentral", true, "Calculate Central value"};
   Configurable<bool> cfgIsCalculateError{"cfgIsCalculateError", false, "Calculate Error"};
+
+  // Derived data of the data process: the event table and the track table. Rows are written only for the events with
+  // eventId % cfgTablePrescale == 0 (1 = all events), the histograms and profiles always use all events
+  Configurable<int> cfgTablePrescale{"cfgTablePrescale", 1, "Derived data: only events with eventId % prescale == 0 are written to the tables (1 = all events)"};
+  // Systematic variations (ITS-only tracks), one cut is changed at a time, bit 0 of the mask in the track table is the nominal selection.
+  // The nominal values are cfgITScluster, cfgCutItsChi2NCl, cfgItsDcaZ, the DCAxy function below with scale 1 and cfgCutVertex
+  Configurable<bool> cfgUseSystVariations{"cfgUseSystVariations", true, "Systematics: add the variation bits to the mask of the track table (false = only the nominal bit)"};
+  Configurable<std::vector<int>> cfgSystItsNCls{"cfgSystItsNCls", {3, 5}, "Systematics: minimum number of ITS clusters"};
+  Configurable<std::vector<float>> cfgSystItsChi2{"cfgSystItsChi2", {25.f, 49.f}, "Systematics: maximum ITSchi2NCl"};
+  Configurable<std::vector<float>> cfgSystDcaZ{"cfgSystDcaZ", {0.1f, 0.3f}, "Systematics: |DCAz| cut (cm)"};
+  Configurable<std::vector<float>> cfgSystDcaXYScale{"cfgSystDcaXYScale", {0.8f, 1.2f}, "Systematics: scale factor of the pT-dependent |DCAxy| cut"};
+  Configurable<std::vector<float>> cfgSystVz{"cfgSystVz", {8.f, 12.f}, "Systematics: |Vz| cut (cm)"};
+  Configurable<std::vector<float>> cfgSystDcaXYPars{"cfgSystDcaXYPars", {0.0105f, 0.0350f, 1.1f}, "pT-dependent DCAxy cut |DCAxy| < scale * (P0 + P1 / pT^P2): P0 (cm), P1, P2"};
 
   // Efficiencies (used if cfgLoadEff = false): pT bins and efficiency per bin, one value per bin (number of edges - 1)
   Configurable<std::vector<float>> cfgPtBins{"cfgPtBins", {0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0}, "Pt Bins for Efficiency of charged particles"};
@@ -439,22 +455,23 @@ struct NetChargeCumulants {
   Produces<aod::EventTable> eventTable;
   Produces<aod::MYTrackTable> trackTable;
 
-  int eventCounter = 0;
-  int eventId = 0;
+  int eventCounter = 0; // running event ID of the derived data
 
-  // event variables
-  int nTrkEvent = 0;
-  int nPosEvent = 0;
-  int nNegEvent = 0;
-
-  float centEvent = 0;
-  float vzEvent = 0;
-
-  // track variables
-  float ptTrack = 0;
-  float etaTrack = 0;
-  int pidTrack = 0;
-  float effTrack = 0;
+  // Cuts of one systematic variation
+  struct SystCuts {
+    int nCls;
+    float chi2;
+    float dcaZ;
+    float dcaXYScale;
+    float vz;
+  };
+  std::vector<SystCuts> systCutSets; // index = bit of the systematics mask, 0 = nominal
+  float systMaxVz = 0.f;             // loosest Vz cut of all the variations
+  // efficiency histograms of one variation (processMCSystematics): reconstructed and generated particles, positive and negative
+  struct SystEffHistos {
+    std::shared_ptr<TH2> recPos, recNeg, genPos, genNeg;
+  };
+  std::vector<SystEffHistos> systEff; // index = bit of the systematics mask
 
   TRandom3* fRndm = new TRandom3(0);
 
@@ -473,8 +490,10 @@ struct NetChargeCumulants {
   Filter trackFilter = (aod::track::eta > cfgCutEtaMin) && (aod::track::eta < cfgCutEtaMax) && (aod::track::pt > cfgCutPtLower) && (aod::track::pt < PtUpperLimit) && (aod::track::itsChi2NCl < cfgCutItsChi2NCl) && (nabs(aod::track::dcaZ) < cfgCutDCAz) && (nabs(aod::track::dcaXY) < cfgCutDCAxy);
 
   // filtering collisions and tracks for real data***********
-  using AodCollisions = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0As, aod::CentFT0Cs, aod::CentFDDMs>>;
-  using AodTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA>>;
+  // not filtered: the systematic variations need tracks and events that are looser than the nominal selection, the cuts of the
+  // filters (Vz, eta, pT, ITS chi2, DCA) are applied explicitly in processDataRec for the nominal selection
+  using AodCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0As, aod::CentFT0Cs, aod::CentFDDMs>;
+  using AodTracks = soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA>;
 
   // filtering collisions and tracks for MC rec data***********
   using MyMCRecCollisions = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0As, aod::CentFT0Cs, aod::CentFDDMs, aod::McCollisionLabels>>;
@@ -725,6 +744,81 @@ struct NetChargeCumulants {
       fPtDepDCAz = new TF1("ptDepDCAz", cfgDCAzFunc->c_str(), 0.001, 10.0);
     }
 
+    // Systematic variations: bit 0 is the nominal selection, then one cut is changed at a time
+    {
+      const SystCuts nominal{cfgITScluster.value, cfgCutItsChi2NCl.value, cfgItsDcaZ.value, 1.0f, cfgCutVertex.value};
+      std::vector<std::string> systLabels; // label of every variation (bin labels of hSystVariations)
+      systCutSets.clear();
+      systCutSets.push_back(nominal);
+      systLabels.emplace_back("nominal");
+      if (cfgUseSystVariations && cfgTrackType == 0) { // variations are defined for ITS-only tracks
+        for (const auto& v : cfgSystItsNCls.value) {
+          SystCuts c = nominal;
+          c.nCls = v;
+          systCutSets.push_back(c);
+          systLabels.emplace_back(Form("ITS nCls >= %d", v));
+        }
+        for (const auto& v : cfgSystItsChi2.value) {
+          SystCuts c = nominal;
+          c.chi2 = v;
+          systCutSets.push_back(c);
+          systLabels.emplace_back(Form("ITS chi2 < %g", v));
+        }
+        for (const auto& v : cfgSystDcaZ.value) {
+          SystCuts c = nominal;
+          c.dcaZ = v;
+          systCutSets.push_back(c);
+          systLabels.emplace_back(Form("|DCAz| < %g", v));
+        }
+        for (const auto& v : cfgSystDcaXYScale.value) {
+          SystCuts c = nominal;
+          c.dcaXYScale = v;
+          systCutSets.push_back(c);
+          systLabels.emplace_back(Form("|DCAxy| x %g", v));
+        }
+        for (const auto& v : cfgSystVz.value) {
+          SystCuts c = nominal;
+          c.vz = v;
+          systCutSets.push_back(c);
+          systLabels.emplace_back(Form("|Vz| < %g", v));
+        }
+      }
+      if (cfgSystDcaXYPars.value.size() != NumDcaXYPars) {
+        LOGF(fatal, "cfgSystDcaXYPars needs exactly %d values (P0, P1, P2)", static_cast<int>(NumDcaXYPars));
+      }
+      if (systCutSets.size() > MaxSystVariations) {
+        LOGF(fatal, "%d systematic variations (nominal included), at most %d are possible", static_cast<int>(systCutSets.size()), static_cast<int>(MaxSystVariations));
+      }
+      systMaxVz = 0.f;
+      for (const auto& c : systCutSets) {
+        systMaxVz = std::max(systMaxVz, c.vz);
+      }
+      const int nVar = static_cast<int>(systCutSets.size());
+      // the label of the bin k + 1 is the variation of bit k of systMask
+      auto hVar = std::get<std::shared_ptr<TH1>>(histos.add("hSystVariations", "Systematic variations, bit k of systMask;bit k", kTH1F, {{nVar, -0.5, nVar - 0.5}}));
+      for (int k = 0; k < nVar; ++k) {
+        hVar->GetXaxis()->SetBinLabel(k + 1, systLabels[k].c_str());
+      }
+      if (doprocessDataRec && cfgTrackType == 0) {
+        histos.add("hSystNominalCheck", "Bit 0 of systMask (nominal selection functions) versus the explicit nominal cuts of the variations;bit 0;explicit nominal cuts", kTH2F, {{2, -0.5, 1.5}, {2, -0.5, 1.5}});
+      }
+      if (doprocessMCSystematics) {
+        for (int k = 0; k < nVar; ++k) {
+          const std::string suffix = std::string("_var") + std::to_string(k);
+          const std::string title = std::string(", ") + systLabels[k] + ";#it{p}_{T} (GeV/#it{c});#eta";
+          auto add2D = [&](const std::string& base, const std::string& what) {
+            return std::get<std::shared_ptr<TH2>>(histos.add((base + suffix).c_str(), (what + title).c_str(), kTH2F, {ptAxis, etaAxis}));
+          };
+          SystEffHistos h;
+          h.recPos = add2D("hrec2DEtaVsPtPositive", "Reconstructed positive particles");
+          h.recNeg = add2D("hrec2DEtaVsPtNegative", "Reconstructed negative particles");
+          h.genPos = add2D("hgen2DEtaVsPtPositive", "Generated positive particles");
+          h.genNeg = add2D("hgen2DEtaVsPtNegative", "Generated negative particles");
+          systEff.push_back(h);
+        }
+      }
+    }
+
   } // end init()
 
   // ===================================================================================================
@@ -762,10 +856,13 @@ struct NetChargeCumulants {
     if (cfgTrackType == 0) {
       // ITS quality track (flags kTrackType, kITSNCls, kITSChi2NDF, kITSRefit, kITSHits), with ITS information, no TPC information
       // and at least cfgITScluster ITS clusters. The DCA selection is in passDcaCuts
-      if (!track.isQualityTrackITS() || !track.hasITS() || track.hasTPC()) {
+      if (!track.isQualityTrackITS() || !track.hasITS()) {
         return false;
       }
       if (track.itsNCls() < cfgITScluster) {
+        return false;
+      }
+      if (!(track.itsChi2NCl() < cfgCutItsChi2NCl)) {
         return false;
       }
       return true;
@@ -852,6 +949,54 @@ struct NetChargeCumulants {
     return true;
   }
 
+  // Cuts of the track filter of the nominal selection (eta, pT, ITS chi2, DCA range), applied explicitly because the data tables are not filtered
+  template <typename T>
+  bool passNominalFilter(const T& track)
+  {
+    return (track.eta() > cfgCutEtaMin) && (track.eta() < cfgCutEtaMax) && (track.pt() > cfgCutPtLower) && (track.pt() < PtUpperLimit) && (track.itsChi2NCl() < cfgCutItsChi2NCl) && (std::abs(track.dcaZ()) < cfgCutDCAz) && (std::abs(track.dcaXY()) < cfgCutDCAxy);
+  }
+
+  // Track selection of one systematic variation (the event Vz cut is applied by the caller): the ITS flags of isQualityTrackITS without the
+  // cluster number and the chi2 flags (they are the cuts that are varied), the DCAxy cut is the pT-dependent function
+  template <typename T>
+  bool passSystTrackCuts(const T& track, const SystCuts& c)
+  {
+    using Flags = o2::aod::track::TrackSelectionFlags;
+    if (!track.hasITS() || !Flags::checkFlag(track.trackCutFlag(), Flags::kTrackType | Flags::kITSRefit | Flags::kITSHits)) {
+      return false;
+    }
+    if (track.itsNCls() < c.nCls || !(track.itsChi2NCl() < c.chi2)) {
+      return false;
+    }
+    if (!(std::abs(track.dcaZ()) <= c.dcaZ)) {
+      return false;
+    }
+    return std::abs(track.dcaXY()) <= c.dcaXYScale * (cfgSystDcaXYPars.value[0] + cfgSystDcaXYPars.value[1] / std::pow(track.pt(), cfgSystDcaXYPars.value[2]));
+  }
+
+  // Bit mask of the systematic variations passed by the track: bit 0 is the nominal selection (the selection functions of the nominal
+  // analysis), bit k the variation k. eventMask has the bit k set if the event passes the Vz cut of the variation k
+  template <typename T>
+  uint16_t computeSystMask(const T& track, const uint16_t eventMask)
+  {
+    uint16_t mask = 0;
+    const bool nominalTrack = passNominalFilter(track) && passTrackType(track) && passTpcQualityCuts(track, false) && passDcaCuts(track) && passTofCut(track);
+    if ((eventMask & 1u) && nominalTrack) {
+      mask |= 1u;
+    }
+    if (cfgTrackType == 0) {
+      if (eventMask & 1u) {
+        histos.fill(HIST("hSystNominalCheck"), nominalTrack ? 1 : 0, passSystTrackCuts(track, systCutSets[0]) ? 1 : 0);
+      }
+      for (std::size_t k = 1; k < systCutSets.size(); ++k) {
+        if ((eventMask & (1u << k)) && passSystTrackCuts(track, systCutSets[k])) {
+          mask |= static_cast<uint16_t>(1u << k);
+        }
+      }
+    }
+    return mask;
+  }
+
   // Purity QA (MC): classify an accepted reconstructed track, using the same selection as for data (reconstructed quantities)
   // category 0: all accepted tracks, 1: physical primary with correct charge sign, 2: physical primary with wrong charge sign,
   // 3: physical primary of a charged species that is not generated/counted (not e, mu, pi, K, p), 4: secondary, 5: fake (no MC particle or MC collision)
@@ -913,8 +1058,11 @@ struct NetChargeCumulants {
     float expVarNeg = 0.0;
   };
 
+  // Generated particles of a MC collision that are counted in the binomial test: physical primaries of the species e, mu, pi, K, p
+  // inside the kinematic window (same as processMCGen). Fills genCharge (index of the generated particle -> charge, +1 or -1) and
+  // returns the generated numbers, with the expected mean and variance of the reconstructed number for a binomial response
   template <typename TParticles>
-  BinomialGenCounts countGeneratedBinomial(const TParticles& mcParticles)
+  BinomialGenCounts countGeneratedBinomial(const TParticles& mcParticles, std::unordered_map<int64_t, int>& genCharge)
   {
     BinomialGenCounts counts;
     for (const auto& mcParticle : mcParticles) {
@@ -931,6 +1079,7 @@ struct NetChargeCumulants {
       if (charge == 0) {
         continue;
       }
+      genCharge[mcParticle.globalIndex()] = charge;
       const float eff = getEfficiencyFromKinematics(mcParticle.pt(), mcParticle.eta(), charge);
       if (charge > 0) {
         counts.nPos += 1.0;
@@ -945,39 +1094,32 @@ struct NetChargeCumulants {
     return counts;
   }
 
-  // Accepted reconstructed primaries of a reco collision: same selection as the counting in processMCRec (keep them in sync)
+  // Reconstructed number of a reco collision, counted per generated particle: a generated particle of genCharge (the generated particles
+  // of the MC collision that are counted in N_gen) is reconstructed if a track of the reco collision that passes the track selection
+  // has it as MC particle. Each generated particle is counted once, with its true charge, so that N_rec <= N_gen
   template <typename TTracks>
-  std::pair<float, float> countReconstructedBinomial(const TTracks& tracks)
+  std::pair<float, float> countReconstructedBinomial(const TTracks& tracks, const std::unordered_map<int64_t, int>& genCharge)
   {
     float nPos = 0.0;
     float nNeg = 0.0;
+    std::unordered_set<int64_t> reconstructed; // generated particles already counted (several tracks can have the same MC particle)
     for (const auto& track : tracks) {
       if (!track.has_collision() || !track.has_mcParticle()) {
         continue;
       }
-      if (!passTrackType(track)) {
+      const auto found = genCharge.find(track.mcParticleId());
+      if (found == genCharge.end()) {
+        continue; // MC particle is not a counted generated particle (secondary, other species, other MC collision, outside the window)
+      }
+      if (!passTrackType(track) || !passTpcQualityCuts(track, false) || !passDcaCuts(track) || !passTofCut(track)) {
         continue;
       }
-      auto particle = track.mcParticle();
-      if (!particle.has_mcCollision()) {
+      if (!reconstructed.insert(found->first).second) {
         continue;
       }
-      if ((particle.pt() < cfgCutPtLower) || (particle.pt() > PtUpperLimit) || (particle.eta() < cfgCutEtaMin) || (particle.eta() > cfgCutEtaMax)) {
-        continue;
-      }
-      if (!passTpcQualityCuts(track, false)) {
-        continue;
-      }
-      if (!particle.isPhysicalPrimary() || !passDcaCuts(track) || !passTofCut(track)) {
-        continue;
-      }
-      if (!(particle.pt() < cfgCutPtUpper)) {
-        continue;
-      }
-      if (track.sign() > 0) {
+      if (found->second > 0) {
         nPos += 1.0;
-      }
-      if (track.sign() < 0) {
+      } else {
         nNeg += 1.0;
       }
     }
@@ -1231,8 +1373,8 @@ struct NetChargeCumulants {
   }
   PROCESS_SWITCH(NetChargeCumulants, processMCGen, "Process Generated", true);
 
-  // Binomial response test: event by event, the generated number of primaries of the MC collision is compared with the number
-  // reconstructed in the matching reco collision (same cuts as processMCGen and processMCRec).
+  // Binomial response test, loop over the generated (MC) collisions: the generated particles of the MC collision in the pT and eta range
+  // are counted (N_gen), then the tracks of the matching reco collision are used to find which of these particles are reconstructed (N_rec).
   // If several reco collisions of the MC collision pass the event selection (split collision), cfgBinomSplitMode decides:
   // 0 = use the reco collision with the most accepted tracks, 1 = reject the MC collision. The multiplicity of reco collisions is always filled
   Preslice<MyMCTracks> perCollisionMCTracks = aod::track::collisionId;
@@ -1242,6 +1384,10 @@ struct NetChargeCumulants {
     if (std::abs(mcCollision.posZ()) > cfgCutVertex) {
       return;
     }
+
+    // generated particles of this MC collision in the pT and eta range (N_gen, expected mean and variance of N_rec)
+    std::unordered_map<int64_t, int> genCharge;
+    const auto gen = countGeneratedBinomial(mcParticles, genCharge);
 
     int nSelected = 0;
     float bestNPos = 0.0;
@@ -1254,7 +1400,7 @@ struct NetChargeCumulants {
       }
       ++nSelected;
       auto tracksThisCollision = tracks.sliceBy(perCollisionMCTracks, collision.globalIndex());
-      const auto [nRecPos, nRecNeg] = countReconstructedBinomial(tracksThisCollision);
+      const auto [nRecPos, nRecNeg] = countReconstructedBinomial(tracksThisCollision, genCharge);
       if (nRecPos + nRecNeg > bestNTracks) {
         bestNTracks = nRecPos + nRecNeg;
         bestNPos = nRecPos;
@@ -1284,7 +1430,6 @@ struct NetChargeCumulants {
     }
     auto& h = binomialHistos[iClass];
 
-    const auto gen = countGeneratedBinomial(mcParticles);
     const double nRecPos = bestNPos;
     const double nRecNeg = bestNNeg;
 
@@ -1327,6 +1472,8 @@ struct NetChargeCumulants {
     std::array<float, NumPowers> powerEffPos = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
     std::array<float, NumPowers> powerEffNeg = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
+    std::unordered_set<int64_t> reconstructedParticles; // generated particles already counted in the efficiency numerator (once each)
+
     // Start of the Monte-Carlo reconstructed tracks
     for (const auto& track : tracks) {
       if (!track.has_collision()) {
@@ -1346,6 +1493,8 @@ struct NetChargeCumulants {
 
       auto particle = track.mcParticle();
       if (!particle.has_mcCollision())
+        continue;
+      if (particle.mcCollisionId() != collision.mcCollisionId()) //! MC particle must come from the MC collision of this reconstructed collision
         continue;
       if ((particle.pt() < cfgCutPtLower) || (particle.pt() > PtUpperLimit) || (particle.eta() < cfgCutEtaMin) || (particle.eta() > cfgCutEtaMax)) {
         continue;
@@ -1381,11 +1530,19 @@ struct NetChargeCumulants {
         histos.fill(HIST("hDCAxyVsPt_afterSel"), track.pt(), track.dcaXY());
         histos.fill(HIST("hDCAzVsPt_afterSel"), track.pt(), track.dcaZ());
         const int mcCharge = getMcCharge(particle.pdgCode());
+        // Numerator of the efficiency eff(pT, eta) = N_rec / N_gen: generated particles that are counted in the denominator (primary of the
+        // species e, mu, pi, K, p of this MC collision, MC pT, eta and true charge) and have a reconstructed track, each particle once
+        if (mcCharge != 0 && reconstructedParticles.insert(particle.globalIndex()).second) {
+          if (mcCharge > 0) {
+            histos.fill(HIST("hrec2DEtaVsPtPositive"), particle.pt(), particle.eta());
+          } else {
+            histos.fill(HIST("hrec2DEtaVsPtNegative"), particle.pt(), particle.eta());
+          }
+        }
         if (track.sign() > 0) {
           histos.fill(HIST("hrecPartPtPositive"), particle.pt()); //! hist for positive rec
           histos.fill(HIST("hrecPtPositive"), track.pt());        //! hist for positive rec
           histos.fill(HIST("hrecPtDistPositiveVsCentrality"), particle.pt(), cent);
-          histos.fill(HIST("hrec2DEtaVsPtPositive"), particle.pt(), particle.eta());
           histos.fill(HIST("hrecEtaPositive"), particle.eta());
           histos.fill(HIST("hrecPhiPositive"), particle.phi());
           histos.fill(HIST("hrecDcaXYPositive"), track.dcaXY());
@@ -1405,7 +1562,6 @@ struct NetChargeCumulants {
           histos.fill(HIST("hrecPartPtNegative"), particle.pt()); //! hist for negative rec
           histos.fill(HIST("hrecPtNegative"), track.pt());        //! hist for negative rec
           histos.fill(HIST("hrecPtDistNegativeVsCentrality"), particle.pt(), cent);
-          histos.fill(HIST("hrec2DEtaVsPtNegative"), particle.pt(), particle.eta());
           histos.fill(HIST("hrecEtaNegative"), particle.eta());
           histos.fill(HIST("hrecPhiNegative"), particle.phi());
           histos.fill(HIST("hrecDcaXYNegative"), track.dcaXY());
@@ -1429,28 +1585,45 @@ struct NetChargeCumulants {
   }
   PROCESS_SWITCH(NetChargeCumulants, processMCRec, "Process MC reconstructed", true);
 
+  // Real data. Single writer of the derived data: the event table (one row per event) and the track table (one row per track that
+  // passes at least one of the selections, with the bit mask of the systematic variations). The histograms and profiles are filled with
+  // the nominal selection only, as before.
   void processDataRec(AodCollisions::iterator const& coll, aod::BCsWithTimestamps const&, AodTracks const& inputTracks)
   {
 
-    // reset per event
-    nTrkEvent = 0;
-    nPosEvent = 0;
-    nNegEvent = 0;
+    // the tables are not filtered: events outside the loosest Vz cut of the variations are never needed
+    if (!(std::abs(coll.posZ()) < systMaxVz)) {
+      return;
+    }
 
     // assign event ID
-    eventId = eventCounter++;
+    const int eventId = eventCounter++;
 
-    // store event info
-    centEvent = coll.centFT0C();
-    vzEvent = coll.posZ();
+    // event info stored in the event table
+    const float centEvent = coll.centFT0C();
+    const float vzEvent = coll.posZ();
+    int nTrkEvent = 0; // number of accepted tracks (nominal selection)
     if (!isEventSelected(coll, true)) {
       return;
     }
 
-    histos.fill(HIST("hZvtx_after"), coll.posZ());
+    // bit k of eventMask: the event passes the Vz cut of the variation k (bit 0: nominal)
+    uint16_t eventMask = 0;
+    for (std::size_t k = 0; k < systCutSets.size(); ++k) {
+      if (std::abs(coll.posZ()) < systCutSets[k].vz) {
+        eventMask |= static_cast<uint16_t>(1u << k);
+      }
+    }
+    const bool nominalEvent = (eventMask & 1u) != 0;
+    // rows of the tables: all the events, or only one of cfgTablePrescale events
+    const bool writeTables = cfgTablePrescale <= 1 || eventId % cfgTablePrescale == 0;
+
     // variables
     auto cent = coll.centFT0C();
-    histos.fill(HIST("hCentrec"), cent);
+    if (nominalEvent) {
+      histos.fill(HIST("hZvtx_after"), coll.posZ());
+      histos.fill(HIST("hCentrec"), cent);
+    }
 
     float nPos = 0.0;
     float nNeg = 0.0;
@@ -1463,11 +1636,25 @@ struct NetChargeCumulants {
         continue;
       }
 
-      if (!passTrackType(track)) //! ITS-only or ITS-TPC tracks
-      {
+      // track table: every track in the kinematic window of the table that passes at least one selection (nominal or variation)
+      if (writeTables && (track.pt() > cfgCutPtLower) && (track.pt() < cfgCutPtUpper) && (track.eta() > cfgCutEtaMin) && (track.eta() < cfgCutEtaMax)) {
+        const uint16_t systMask = computeSystMask(track, eventMask);
+        if (systMask != 0) {
+          const float signedPt = track.sign() > 0 ? track.pt() : -track.pt(); // pT with the sign of the charge
+          trackTable(eventId,
+                     static_cast<int16_t>(std::lround(signedPt * PtToMeV)),
+                     static_cast<int16_t>(std::lround(track.eta() * EtaToMilli)),
+                     systMask);
+        }
+      }
+
+      // nominal selection: histograms and moments (same cuts as the filter + the selections below)
+      if (!nominalEvent || !passNominalFilter(track)) {
         continue;
       }
-      if ((track.pt() < cfgCutPtLower) || (track.pt() > PtUpperLimit) || (track.eta() < cfgCutEtaMin) || (track.eta() > cfgCutEtaMax)) {
+
+      if (!passTrackType(track)) //! ITS-only or ITS-TPC tracks
+      {
         continue;
       }
 
@@ -1510,16 +1697,9 @@ struct NetChargeCumulants {
 
         if (track.pt() < cfgCutPtUpper) {
           nPos = nPos + 1.0;
-          nPosEvent++;
           float pEff = getEfficiency(track); // get efficiency of track
           if (pEff != 0) {
             addEfficiencyPowers(powerEffPos, pEff);
-            ptTrack = track.pt();
-            etaTrack = track.eta();
-            pidTrack = +1;
-            effTrack = pEff;
-
-            trackTable(eventId, ptTrack, etaTrack, pidTrack, effTrack);
           }
         }
       }
@@ -1533,27 +1713,113 @@ struct NetChargeCumulants {
         histos.fill(HIST("hrecDcaZNegative"), track.dcaZ());
         if (track.pt() < cfgCutPtUpper) {
           nNeg = nNeg + 1.0;
-          nNegEvent++;
           float pEff = getEfficiency(track); // get efficiency of track
           if (pEff != 0) {
             addEfficiencyPowers(powerEffNeg, pEff);
-            ptTrack = track.pt();
-            etaTrack = track.eta();
-            pidTrack = -1;
-            effTrack = pEff;
-
-            trackTable(eventId, ptTrack, etaTrack, pidTrack, effTrack);
           }
         }
       }
     } //! end track loop
 
-    eventTable(eventId, centEvent, vzEvent, nTrkEvent, nPosEvent, nNegEvent);
+    if (writeTables) {
+      eventTable(eventId, centEvent, vzEvent, nTrkEvent);
+    }
 
-    fillRecEventHistos(cent, nPos, nNeg, powerEffPos, powerEffNeg);
-    fillRecProfiles(cent, nPos - nNeg, powerEffPos, powerEffNeg);
+    if (nominalEvent) {
+      fillRecEventHistos(cent, nPos, nNeg, powerEffPos, powerEffNeg);
+      fillRecProfiles(cent, nPos - nNeg, powerEffPos, powerEffNeg);
+    }
   }
   PROCESS_SWITCH(NetChargeCumulants, processDataRec, "Process real data", false);
+
+  // MC. Efficiency eff(pT, eta) = hrec2D / hgen2D of every variation, same definition as processMCGen / processMCRec (generated
+  // particles of the MC collision with a reconstructed track of this reco collision, each particle once), the Vz cut of the variation
+  // is applied to the MC vertex for the generated particles and to the reco vertex for the reconstructed ones
+  using MyMCTracksSyst = soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels>;
+  Preslice<MyMCTracksSyst> perCollisionMCTracksSyst = aod::track::collisionId;
+
+  void processMCSystematics(aod::McCollision const& mcCollision, aod::McParticles const& mcParticles, const soa::SmallGroups<EventCandidatesMC>& collisions, MyMCTracksSyst const& tracks)
+  {
+    if (cfgTrackType != 0 || systCutSets.empty()) { // ITS-only tracks only
+      return;
+    }
+    const std::size_t nVar = systCutSets.size();
+
+    // generated particles: the MC collision is reconstructed and passes the event selection
+    std::vector<bool> genSelected(nVar, false);
+    bool anySelected = false;
+    for (const auto& collision : collisions) {
+      if (!isEventSelected(collision, false)) {
+        continue;
+      }
+      for (std::size_t k = 0; k < nVar; ++k) {
+        if (std::abs(mcCollision.posZ()) < systCutSets[k].vz) {
+          genSelected[k] = true;
+          anySelected = true;
+        }
+      }
+    }
+    if (anySelected) {
+      for (const auto& mcParticle : mcParticles) {
+        if (!mcParticle.has_mcCollision() || !mcParticle.isPhysicalPrimary()) {
+          continue;
+        }
+        if (!((mcParticle.pt() > cfgCutPtLower) && (mcParticle.pt() < PtUpperLimit) && (mcParticle.eta() > cfgCutEtaMin) && (mcParticle.eta() < cfgCutEtaMax))) {
+          continue;
+        }
+        const int charge = getMcCharge(mcParticle.pdgCode());
+        if (charge == 0) {
+          continue;
+        }
+        for (std::size_t k = 0; k < nVar; ++k) {
+          if (genSelected[k]) {
+            (charge > 0 ? systEff[k].genPos : systEff[k].genNeg)->Fill(mcParticle.pt(), mcParticle.eta());
+          }
+        }
+      }
+    }
+
+    // reconstructed particles
+    for (const auto& collision : collisions) {
+      if (!isEventSelected(collision, true)) {
+        continue;
+      }
+      std::vector<bool> eventPasses(nVar, false);
+      for (std::size_t k = 0; k < nVar; ++k) {
+        eventPasses[k] = std::abs(collision.posZ()) < systCutSets[k].vz;
+      }
+      std::vector<std::unordered_set<int64_t>> reconstructed(nVar); // generated particles already counted, per variation
+      const auto tracksThisCollision = tracks.sliceBy(perCollisionMCTracksSyst, collision.globalIndex());
+      for (const auto& track : tracksThisCollision) {
+        if (!track.has_collision() || !track.has_mcParticle()) {
+          continue;
+        }
+        if (!((track.pt() > cfgCutPtLower) && (track.pt() < PtUpperLimit) && (track.eta() > cfgCutEtaMin) && (track.eta() < cfgCutEtaMax))) {
+          continue;
+        }
+        const auto particle = track.mcParticle();
+        if (!particle.has_mcCollision() || particle.mcCollisionId() != collision.mcCollisionId() || !particle.isPhysicalPrimary()) {
+          continue;
+        }
+        if ((particle.pt() < cfgCutPtLower) || (particle.pt() > PtUpperLimit) || (particle.eta() < cfgCutEtaMin) || (particle.eta() > cfgCutEtaMax)) {
+          continue;
+        }
+        const int mcCharge = getMcCharge(particle.pdgCode());
+        if (mcCharge == 0) {
+          continue;
+        }
+        for (std::size_t k = 0; k < nVar; ++k) {
+          if (!eventPasses[k] || !passSystTrackCuts(track, systCutSets[k])) {
+            continue;
+          }
+          if (reconstructed[k].insert(particle.globalIndex()).second) {
+            (mcCharge > 0 ? systEff[k].recPos : systEff[k].recNeg)->Fill(particle.pt(), particle.eta());
+          }
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(NetChargeCumulants, processMCSystematics, "Efficiency of the systematic variations (MC)", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)

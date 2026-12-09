@@ -116,7 +116,7 @@ void DetLayer::setDeadPhiRegions(TGraph* graph)
 
 std::string DetLayer::toString() const
 {
-  std::string out = "";
+  std::string out;
   out.append("DetLayer: ");
   out.append(mName.Data());
   out.append(" | r: ");

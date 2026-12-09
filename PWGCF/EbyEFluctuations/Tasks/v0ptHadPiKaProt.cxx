@@ -69,7 +69,7 @@ struct V0ptHadPiKaProt {
   // ITS response
   o2::aod::ITSResponse itsResponse;
   // Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "https://alice-ccdb.cern.ch", "url of the ccdb repository"};
@@ -243,34 +243,34 @@ struct V0ptHadPiKaProt {
   Preslice<MyMCTracks> perCollision = aod::track::collisionId;
   Preslice<aod::McParticles> perMcCollision = aod::mcparticle::mcCollisionId;
 
-  std::array<float, 6> tofNsigmaCut;
-  std::array<float, 6> itsNsigmaCut;
-  std::array<float, 6> tpcNsigmaCut;
+  std::array<float, 6> tofNsigmaCut{};
+  std::array<float, 6> itsNsigmaCut{};
+  std::array<float, 6> tpcNsigmaCut{};
 
   // Equivalent of the AliRoot task UserCreateOutputObjects
   void init(o2::framework::InitContext&)
   {
     // Get nSigma values of TPC, TOF, ITS for various particles from the matrix "nSigmas"
-    tpcNsigmaCut[kPionUpCut] = nSigmas->getData()[kTPC][kPionUpCut];
-    tpcNsigmaCut[kKaonUpCut] = nSigmas->getData()[kTPC][kKaonUpCut];
-    tpcNsigmaCut[kProtonUpCut] = nSigmas->getData()[kTPC][kProtonUpCut];
-    tpcNsigmaCut[kPionLowCut] = nSigmas->getData()[kTPC][kPionLowCut];
-    tpcNsigmaCut[kKaonLowCut] = nSigmas->getData()[kTPC][kKaonLowCut];
-    tpcNsigmaCut[kProtonLowCut] = nSigmas->getData()[kTPC][kProtonLowCut];
+    tpcNsigmaCut[kPionUpCut] = nSigmas.value[kTPC][kPionUpCut];
+    tpcNsigmaCut[kKaonUpCut] = nSigmas.value[kTPC][kKaonUpCut];
+    tpcNsigmaCut[kProtonUpCut] = nSigmas.value[kTPC][kProtonUpCut];
+    tpcNsigmaCut[kPionLowCut] = nSigmas.value[kTPC][kPionLowCut];
+    tpcNsigmaCut[kKaonLowCut] = nSigmas.value[kTPC][kKaonLowCut];
+    tpcNsigmaCut[kProtonLowCut] = nSigmas.value[kTPC][kProtonLowCut];
 
-    tofNsigmaCut[kPionUpCut] = nSigmas->getData()[kTOF][kPionUpCut];
-    tofNsigmaCut[kKaonUpCut] = nSigmas->getData()[kTOF][kKaonUpCut];
-    tofNsigmaCut[kProtonUpCut] = nSigmas->getData()[kTOF][kProtonUpCut];
-    tofNsigmaCut[kPionLowCut] = nSigmas->getData()[kTOF][kPionLowCut];
-    tofNsigmaCut[kKaonLowCut] = nSigmas->getData()[kTOF][kKaonLowCut];
-    tofNsigmaCut[kProtonLowCut] = nSigmas->getData()[kTOF][kProtonLowCut];
+    tofNsigmaCut[kPionUpCut] = nSigmas.value[kTOF][kPionUpCut];
+    tofNsigmaCut[kKaonUpCut] = nSigmas.value[kTOF][kKaonUpCut];
+    tofNsigmaCut[kProtonUpCut] = nSigmas.value[kTOF][kProtonUpCut];
+    tofNsigmaCut[kPionLowCut] = nSigmas.value[kTOF][kPionLowCut];
+    tofNsigmaCut[kKaonLowCut] = nSigmas.value[kTOF][kKaonLowCut];
+    tofNsigmaCut[kProtonLowCut] = nSigmas.value[kTOF][kProtonLowCut];
 
-    itsNsigmaCut[kPionUpCut] = nSigmas->getData()[kITS][kPionUpCut];
-    itsNsigmaCut[kKaonUpCut] = nSigmas->getData()[kITS][kKaonUpCut];
-    itsNsigmaCut[kProtonUpCut] = nSigmas->getData()[kITS][kProtonUpCut];
-    itsNsigmaCut[kPionLowCut] = nSigmas->getData()[kITS][kPionLowCut];
-    itsNsigmaCut[kKaonLowCut] = nSigmas->getData()[kITS][kKaonLowCut];
-    itsNsigmaCut[kProtonLowCut] = nSigmas->getData()[kITS][kProtonLowCut];
+    itsNsigmaCut[kPionUpCut] = nSigmas.value[kITS][kPionUpCut];
+    itsNsigmaCut[kKaonUpCut] = nSigmas.value[kITS][kKaonUpCut];
+    itsNsigmaCut[kProtonUpCut] = nSigmas.value[kITS][kProtonUpCut];
+    itsNsigmaCut[kPionLowCut] = nSigmas.value[kITS][kPionLowCut];
+    itsNsigmaCut[kKaonLowCut] = nSigmas.value[kITS][kKaonLowCut];
+    itsNsigmaCut[kProtonLowCut] = nSigmas.value[kITS][kProtonLowCut];
 
     // Loading phi weight histograms from CCDB
     if (cfgLoadPhiWeights) {
@@ -1237,7 +1237,7 @@ struct V0ptHadPiKaProt {
     if (std::abs(mcCollision.posZ()) < cfgCutVertex) {
       histos.fill(HIST("MCGenerated/hMC"), 1.5);
     }
-    auto cent = 0;
+    auto cent = 0.f;
 
     int nchInel = 0;
     for (const auto& mcParticle : mcParticles) {

@@ -388,3 +388,8 @@ o2physics_add_dpl_workflow(chkstar-spin
     SOURCES chKstarSpin.cxx
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(phimassshiftstudy
+    SOURCES phimassshiftstudy.cxx
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)

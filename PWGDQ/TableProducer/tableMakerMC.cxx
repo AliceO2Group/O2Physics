@@ -138,6 +138,7 @@ struct TableMakerMC {
   Produces<ReducedMCTracks> trackMC;
   Produces<ReducedMuons> muonBasic;
   Produces<ReducedMuonsExtra> muonExtra;
+  Produces<ReducedMuonsInfo> muonInfo;
   Produces<ReducedMuonsCov> muonCov;
   Produces<ReducedMuonsLabels> muonLabels; // TODO: enable this once we have fwdtrack labels
   Produces<ReducedMFTs> trackMFT;
@@ -738,6 +739,7 @@ struct TableMakerMC {
         // build the muon tables
         muonBasic.reserve(tracksMuon.size());
         muonExtra.reserve(tracksMuon.size());
+        muonInfo.reserve(tracksMuon.size());
         if constexpr (static_cast<bool>(TMuonFillMap & VarManager::ObjTypes::MuonCov)) {
           muonCov.reserve(tracksMuon.size());
         }
@@ -901,6 +903,7 @@ struct TableMakerMC {
           }
 
           muonBasic(event.lastIndex(), newMatchIndex.find(muon.index())->second, newMFTMatchIndex.find(muon.index())->second, trackFilteringTag, VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kPhi], muon.sign(), isAmbiguous);
+          muonInfo(muon.collisionId(), muon.globalIndex(), collision.posX(), collision.posY(), collision.posZ());
           if constexpr (static_cast<bool>(TMuonFillMap & VarManager::ObjTypes::MuonCov)) {
             if (fPropMuon) {
               muonExtra(muon.nClusters(), VarManager::fgValues[VarManager::kMuonPDca], VarManager::fgValues[VarManager::kMuonRAtAbsorberEnd],

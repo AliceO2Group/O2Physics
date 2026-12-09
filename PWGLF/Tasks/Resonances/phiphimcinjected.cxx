@@ -67,6 +67,7 @@ struct PhiPhiMCInjected {
     // Event selections
     Configurable<bool> isSel8{"isSel8", true, "Event selection sel8"};
     Configurable<float> vertexZCut{"vertexZCut", 10.0f, "Vertex Z Cut"};
+    Configurable<bool> fourKaonsSelection{"fourKaonsSelection", true, "Require at least 2 positive and 2 negative kaons"};
 
     // Track selections
     Configurable<bool> isGlobalTrack{"isGlobalTrack", true, "Select only global tracks"};
@@ -456,7 +457,7 @@ struct PhiPhiMCInjected {
     }
 
     // Require at least 2 positive and 2 negative kaons
-    if (nPosKaons < 2 || nNegKaons < 2) {
+    if (config.fourKaonsSelection && (nPosKaons < 2 || nNegKaons < 2)) {
       return;
     }
     eventTrkSelection.fill(HIST("h1_EventCount"), kEventHasTwoPositiveAndTwoNegativeKaons);
@@ -467,7 +468,7 @@ struct PhiPhiMCInjected {
       if (!t1.has_mcParticle()) {
         continue;
       }
-      eventTrkSelection.fill(HIST("h1_PhiPhiTrack"), kTrackHasMCParticle);
+      eventTrkSelection.fill(HIST("h1_TrackCount"), kTrackHasMCParticle);
 
       if (!selectionTrack(t1)) {
         continue;

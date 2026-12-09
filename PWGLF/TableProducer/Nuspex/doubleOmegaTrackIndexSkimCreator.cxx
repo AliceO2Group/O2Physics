@@ -59,10 +59,12 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <ratio>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -139,7 +141,7 @@ struct doubleOmegaTrackIndexSkimCreator {
 
   // Track preselection, the baseline of the selection: it should be looser than any selection studied with it.
   // No track-quality cut (e.g. TPC crossed rows): the quality variables are stored and left to the selections.
-  Configurable<bool> requireTPC{"requireTPC", true, "Require TPC (PID of all the daughters)"};
+  Configurable<int> trackTypes{"trackTypes", DefaultTrackTypes, "Bitmask of the accepted track types: 1 ITS-TPC, 2 TPC-TOF without ITS, 4 TPC only (no ITS, no TOF), 8 ITS only (see doubleOmegaBuilderHelper.h)"};
   Configurable<float> etaMax{"etaMax", 1.f, "Maximum |eta|"};
   Configurable<float> genEtaMax{"genEtaMax", 1.f, "Maximum |eta| of the generated daughters (efficiency denominator)"};
   ConfigurableAxis ptAxis{"ptAxis", {100, 0.f, 10.f}, "pT binning of the efficiency and purity histograms (GeV/c)"};
@@ -180,6 +182,26 @@ struct doubleOmegaTrackIndexSkimCreator {
   std::unordered_set<int64_t> mAcceptedMcCollisions;
   int64_t mDataframe = 0;
 
+  // Candidates/hCounts (processCandidates)
+  enum CandidateCount : uint8_t {
+    kCountTracks = 0, // preselected tracks evaluated by the BDT
+    kCountProtons,
+    kCountPions,
+    kCountKaons,
+    kCountV0s,
+    kCountCascades,
+    kNCandidateCounts
+  };
+  // Candidates/Timing/hStages: CPU cost per stage (wall-clock time per dataframe)
+  enum TimingStage : uint8_t {
+    kStageBdt = 0, // features and BDT inference
+    kStagePairing, // V0s and cascades
+    kStageTotal,
+    kNTimingStages
+  };
+  std::array<double, kNTimingStages> mStageTime{}; // ms, current dataframe
+  int64_t mNCandidates = 0;                        // V0s + cascades written, current dataframe
+
   enum Stage : uint8_t {
     kPreselected = 0,
     kStored,
@@ -201,6 +223,11 @@ struct doubleOmegaTrackIndexSkimCreator {
     auto hTracks = histos.add<TH3>("hTracks", ";Role;Stage;#it{p}_{T} (GeV/#it{c})", HistType::kTH3F, {roleAxis, {kNStages, -0.5f, static_cast<float>(kNStages) - 0.5f}, ptAxis});
     hTracks->GetYaxis()->SetBinLabel(kPreselected + 1, "Preselected");
     hTracks->GetYaxis()->SetBinLabel(kStored + 1, "Stored");
+    const AxisSpec trackTypeAxis{kNTrackTypes, -0.5f, static_cast<float>(kNTrackTypes) - 0.5f, "Track type"};
+    auto hTrackTypes = histos.add<TH3>("hTrackTypes", ";Role;Track type;#it{p}_{T} (GeV/#it{c})", HistType::kTH3F, {roleAxis, trackTypeAxis, ptAxis});
+    for (int type = 0; type < kNTrackTypes; ++type) {
+      hTrackTypes->GetYaxis()->SetBinLabel(type + 1, TrackTypeLabels[type]);
+    }
     auto hGenerated = histos.add<TH2>("hGenerated", ";Role;#it{p}_{T}^{gen} (GeV/#it{c})", HistType::kTH2F, {roleAxis, ptAxis});
     auto hGeneratedAncestorPt = histos.add<TH3>("hGeneratedAncestorPt", ";Role;#it{p}_{T}^{gen} (GeV/#it{c});#it{p}_{T}^{gen} of the first particle of the decay chain (GeV/#it{c})",
                                                 HistType::kTH3F, {roleAxis, ptAxis, ptAxis});
@@ -209,7 +236,7 @@ struct doubleOmegaTrackIndexSkimCreator {
     for (int species = 0; species < kNSpecies; ++species) {
       hGeneratedAncestors->GetXaxis()->SetBinLabel(species + 1, SpeciesLabels[species]);
     }
-    for (auto* axis : {hTracks->GetXaxis(), hGenerated->GetXaxis(), hGeneratedAncestorPt->GetXaxis()}) {
+    for (auto* axis : {hTracks->GetXaxis(), hTrackTypes->GetXaxis(), hGenerated->GetXaxis(), hGeneratedAncestorPt->GetXaxis()}) {
       for (int role = 0; role < kNRoles; ++role) {
         axis->SetBinLabel(role + 1, RoleLabels[role]);
       }
@@ -221,12 +248,49 @@ struct doubleOmegaTrackIndexSkimCreator {
       histos.get<TH1>(HIST("Candidates/hEvents"))->GetXaxis()->SetBinLabel(1, "All");
       histos.get<TH1>(HIST("Candidates/hEvents"))->GetXaxis()->SetBinLabel(2, "Selected");
       auto hPools = histos.add<TH2>("Candidates/hPools", ";Class;#it{p}_{T} (GeV/#it{c})", HistType::kTH2F, {{2 * kNTrackClasses, -0.5f, static_cast<float>(2 * kNTrackClasses) - 0.5f}, ptAxis});
+      // Track types of the BDT-evaluated tracks (first bin) and of the pools
+      auto hPoolTrackTypes = histos.add<TH3>("Candidates/hPoolTrackTypes", ";Class;Track type;#it{p}_{T} (GeV/#it{c})", HistType::kTH3F,
+                                             {{2 * kNTrackClasses + 1, -1.5f, static_cast<float>(2 * kNTrackClasses) - 0.5f}, trackTypeAxis, ptAxis});
+      hPoolTrackTypes->GetXaxis()->SetBinLabel(1, "BDT evaluated");
+      for (int type = 0; type < kNTrackTypes; ++type) {
+        hPoolTrackTypes->GetYaxis()->SetBinLabel(type + 1, TrackTypeLabels[type]);
+      }
       for (const auto& [bin, label] : {std::pair{1, "p"}, std::pair{2, "#bar{p}"}, std::pair{3, "#pi^{+}"}, std::pair{4, "#pi^{-}"}, std::pair{5, "K^{+}"}, std::pair{6, "K^{-}"}}) {
         hPools->GetXaxis()->SetBinLabel(bin, label);
+        hPoolTrackTypes->GetXaxis()->SetBinLabel(bin + 1, label);
       }
       histos.add("Candidates/hMassLambda", ";#it{p}_{T} (GeV/#it{c});Sign;#it{M}(p#pi) (GeV/#it{c}^{2})", HistType::kTH3F, {ptAxis, {2, -2.f, 2.f}, {200, 1.05f, 1.25f}});
+      auto hCounts = histos.add<TH1>("Candidates/hCounts", ";;Entries", HistType::kTH1D, {{kNCandidateCounts, -0.5f, static_cast<float>(kNCandidateCounts) - 0.5f}});
+      for (const auto& [bin, label] : {std::pair{kCountTracks, "Tracks (BDT evaluated)"}, std::pair{kCountProtons, "p selected"}, std::pair{kCountPions, "#pi selected"},
+                                       std::pair{kCountKaons, "K selected"}, std::pair{kCountV0s, "V0s"}, std::pair{kCountCascades, "Cascades"}}) {
+        hCounts->GetXaxis()->SetBinLabel(bin + 1, label);
+      }
+      // CPU cost, one entry per dataframe
+      const auto timeAxis = logAxis(160, 1., 1.e8, "Processing time per dataframe (ms)");
+      auto hStages = histos.add<TH2>("Candidates/Timing/hStages", ";;", HistType::kTH2D, {{kNTimingStages, -0.5f, static_cast<float>(kNTimingStages) - 0.5f}, timeAxis});
+      hStages->GetXaxis()->SetBinLabel(kStageBdt + 1, "BDT (features + inference)");
+      hStages->GetXaxis()->SetBinLabel(kStagePairing + 1, "V0s and cascades");
+      hStages->GetXaxis()->SetBinLabel(kStageTotal + 1, "Total");
+      histos.add("Candidates/Timing/hTotalVsTracks", ";;", HistType::kTH2D, {logAxis(100, 1., 1.e8, "Tracks per dataframe"), timeAxis});
+      histos.add("Candidates/Timing/hTotalVsCandidates", ";;", HistType::kTH2D, {logAxis(160, 1., 1.e10, "V0s + cascades per dataframe"), timeAxis});
+      // Totals, which cannot overflow and add up over the jobs
+      auto hTotals = histos.add<TH1>("Candidates/Timing/hTotals", ";;Entries", HistType::kTH1D, {{kNTimingStages + 1, -0.5f, static_cast<float>(kNTimingStages) + 0.5f}});
+      hTotals->GetXaxis()->SetBinLabel(1, "Dataframes");
+      hTotals->GetXaxis()->SetBinLabel(kStageBdt + 2, "BDT (s)");
+      hTotals->GetXaxis()->SetBinLabel(kStagePairing + 2, "V0s and cascades (s)");
+      hTotals->GetXaxis()->SetBinLabel(kStageTotal + 2, "Total (s)");
       histos.add("Candidates/hMassOmega", ";#it{p}_{T} (GeV/#it{c});Sign;#it{M}(#LambdaK) (GeV/#it{c}^{2})", HistType::kTH3F, {ptAxis, {2, -2.f, 2.f}, {200, 1.57f, 1.77f}});
     }
+  }
+
+  // Logarithmic axis (timing, track and candidate counts per dataframe: they span several orders of magnitude)
+  static AxisSpec logAxis(int nBins, double min, double max, std::string const& title)
+  {
+    std::vector<double> edges(nBins + 1);
+    for (int i = 0; i <= nBins; ++i) {
+      edges[i] = min * std::pow(max / min, static_cast<double>(i) / nBins);
+    }
+    return {edges, title};
   }
 
   void initTrackMl()
@@ -310,7 +374,7 @@ struct doubleOmegaTrackIndexSkimCreator {
   bool preselectTrack(T const& track) const
   {
     return track.sign() != 0 &&
-           (!requireTPC.value || track.hasTPC()) &&
+           isAcceptedTrackType(static_cast<uint8_t>(trackTypes.value), DoubleOmegaBuilderHelper::detectorMap(track)) &&
            std::abs(track.eta()) <= etaMax.value &&
            track.pt() >= ptMin.value;
   }
@@ -468,7 +532,7 @@ struct doubleOmegaTrackIndexSkimCreator {
                                 (static_cast<uint8_t>(track.hasTRD()) << 2) | (static_cast<uint8_t>(track.hasTOF()) << 3);
     trackTable(track.pt(), track.eta(), track.phi(), static_cast<int8_t>(track.sign()),
                track.tpcInnerParam(), track.tpcSignal(),
-               track.tpcNSigmaPr(), track.tpcNSigmaPi(), track.tpcNSigmaKa(),
+               track.hasTPC() ? track.tpcNSigmaPr() : -999.f, track.hasTPC() ? track.tpcNSigmaPi() : -999.f, track.hasTPC() ? track.tpcNSigmaKa() : -999.f,
                track.hasTOF() ? track.tofNSigmaPr() : -999.f, track.hasTOF() ? track.tofNSigmaPi() : -999.f, track.hasTOF() ? track.tofNSigmaKa() : -999.f,
                dcaXY, dcaZ, sigmaDcaXY, sigmaDcaZ,
                track.itsClusterMap(), track.itsClusterSizes(), track.itsChi2NCl(),
@@ -522,6 +586,7 @@ struct doubleOmegaTrackIndexSkimCreator {
           continue;
         }
         histos.fill(HIST("hTracks"), role, kPreselected, track.pt());
+        histos.fill(HIST("hTrackTypes"), role, trackType(DoubleOmegaBuilderHelper::detectorMap(track)), track.pt());
         if (keep(role)) {
           histos.fill(HIST("hTracks"), role, kStored, track.pt());
           fillTrack(collision, track, role, pdgCode, motherPdgCode, isPhysicalPrimary, ptMC, productionRadius, mcKey,
@@ -584,13 +649,18 @@ struct doubleOmegaTrackIndexSkimCreator {
         inputs[iInput] = features[mlFeatureIndices[iInput]];
       }
       const auto scores = mlResponse.getModelOutput(inputs, 0);
+      histos.fill(HIST("Candidates/hCounts"), kCountTracks);
+      const int type = trackType(DoubleOmegaBuilderHelper::detectorMap(track));
+      histos.fill(HIST("Candidates/hPoolTrackTypes"), -1, type, track.pt());
       const int iCharge = track.sign() > 0 ? 1 : 0;
       for (int iClass = 0; iClass < kNTrackClasses; ++iClass) {
         if (scores[mlClassIndex[iClass]] <= mlThreshold[iClass]) {
           continue;
         }
         pools[iClass][iCharge].push_back({track.globalIndex(), {track.px(), track.py(), track.pz()}});
+        histos.fill(HIST("Candidates/hCounts"), kCountProtons + iClass);
         histos.fill(HIST("Candidates/hPools"), 2 * iClass + 1 - iCharge, track.pt());
+        histos.fill(HIST("Candidates/hPoolTrackTypes"), 2 * iClass + 1 - iCharge, type, track.pt());
       }
     }
     return pools;
@@ -618,6 +688,8 @@ struct doubleOmegaTrackIndexSkimCreator {
           const int64_t posId = sign > 0 ? proton.id : pion.id;
           const int64_t negId = sign > 0 ? pion.id : proton.id;
           v0Table(collision.globalIndex(), posId, negId, sign);
+          histos.fill(HIST("Candidates/hCounts"), kCountV0s);
+          ++mNCandidates;
           v0s.push_back({v0Table.lastIndex(), pion.id, sign, momentum});
         }
       }
@@ -636,19 +708,41 @@ struct doubleOmegaTrackIndexSkimCreator {
         }
         histos.fill(HIST("Candidates/hMassOmega"), RecoDecay::pt(RecoDecay::pVec(v0.momentum, kaon.momentum)), omegaSign, mass);
         cascadeTable(collision.globalIndex(), v0.index, kaon.id, omegaSign);
+        histos.fill(HIST("Candidates/hCounts"), kCountCascades);
+        ++mNCandidates;
       }
     }
   }
 
+  static double elapsedMs(std::chrono::steady_clock::time_point const& start)
+  {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  }
+
   void processCandidates(Collisions const& collisions, TracksData const& tracks, aod::BCsWithTimestamps const&)
   {
+    const auto start = std::chrono::steady_clock::now();
+    mStageTime.fill(0.);
+    mNCandidates = 0;
     for (const auto& collision : collisions) {
       if (!acceptCollision<true>(collision)) {
         continue;
       }
+      const auto startBdt = std::chrono::steady_clock::now();
       const auto pools = fillPools(collision, tracks.sliceBy(tracksDataPerCollision, collision.globalIndex()));
+      mStageTime[kStageBdt] += elapsedMs(startBdt);
+      const auto startPairing = std::chrono::steady_clock::now();
       buildCandidates(collision, pools);
+      mStageTime[kStagePairing] += elapsedMs(startPairing);
     }
+    mStageTime[kStageTotal] = elapsedMs(start);
+    for (int stage = 0; stage < kNTimingStages; ++stage) {
+      histos.fill(HIST("Candidates/Timing/hStages"), stage, mStageTime[stage]);
+      histos.fill(HIST("Candidates/Timing/hTotals"), stage + 1, mStageTime[stage] / 1000.);
+    }
+    histos.fill(HIST("Candidates/Timing/hTotals"), 0);
+    histos.fill(HIST("Candidates/Timing/hTotalVsTracks"), tracks.size(), mStageTime[kStageTotal]);
+    histos.fill(HIST("Candidates/Timing/hTotalVsCandidates"), mNCandidates, mStageTime[kStageTotal]);
   }
   PROCESS_SWITCH(doubleOmegaTrackIndexSkimCreator, processCandidates, "V0 and cascade candidates (DOmegaV0s, DOmegaCascades) from the tracks selected by the track BDT, data or MC", false);
 };

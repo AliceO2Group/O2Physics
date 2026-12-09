@@ -73,7 +73,9 @@ class HfQVectorResoHelper
   /// Direct array access with simple float return type
   float operator[](size_t index) const
   {
-    assert(mResoValues != nullptr && "CCDB resolution array accessed before initialization!");
+    if (mResoValues == nullptr) {
+      LOGF(fatal, "CCDB resolution array accessed before initialization!");
+    }
     return (*mResoValues)[index];
   }
 

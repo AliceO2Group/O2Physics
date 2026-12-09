@@ -31,6 +31,7 @@
 #include "PWGCF/Femto/Core/trackHistManager.h"
 #include "PWGCF/Femto/Core/twoPhotonResonanceHistManager.h"
 #include "PWGCF/Femto/Core/twoTrackResonanceHistManager.h"
+#include "PWGCF/Femto/Core/twoTrackTwoPhotonResonanceHistManager.h"
 #include "PWGCF/Femto/Core/v0HistManager.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
@@ -38,11 +39,13 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 
+#include <TH1.h>
 #include <TPDGCode.h>
 
 #include <chrono>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <random>
 #include <tuple>
 #include <utility>
@@ -308,6 +311,19 @@ class PairTrackTrackBuilder
   /// minimum kstar among pairs accepted in the last processSameEvent() call, or -1 if none were
   /// accepted -- used as the dN/deta trigger kinematic (see dndetaBuilder.h)
   [[nodiscard]] float getMinimumAcceptedKstar() const { return mPairHistManagerSe.getMinimumAcceptedKstar(); }
+
+  /// whether the task needs to set up CCDB and load efficiency histograms for the angular
+  /// weight at all -- mPairHistManagerSe/Me are init()'d from the same ConfPairBinning, so either
+  /// one reports the same answer
+  [[nodiscard]] bool angularUseWeight() const { return mPairHistManagerSe.angularUseWeight(); }
+  /// called by the task once (e.g. in its own init()), after loading the per-species efficiency
+  /// histograms from CCDB -- hands the same two histograms to both the same-event and
+  /// mixed-event hist managers (shared ownership, see PairAngularHistManager)
+  void setAngularEfficiencyHistograms(std::shared_ptr<TH1> const& effHist1, std::shared_ptr<TH1> const& effHist2)
+  {
+    mPairHistManagerSe.setAngularEfficiencyHistograms(effHist1, effHist2);
+    mPairHistManagerMe.setAngularEfficiencyHistograms(effHist1, effHist2);
+  }
 
  private:
   colhistmanager::CollisionHistManager<colhistmanager::PrefixSe> mColHistManagerSe;
@@ -1432,6 +1448,19 @@ class PairTrackV0Builder
   /// accepted -- used as the dN/deta trigger kinematic (see dndetaBuilder.h)
   [[nodiscard]] float getMinimumAcceptedKstar() const { return mPairHistManagerSe.getMinimumAcceptedKstar(); }
 
+  /// whether the task needs to set up CCDB and load efficiency histograms for the angular
+  /// weight at all -- mPairHistManagerSe/Me are init()'d from the same ConfPairBinning, so either
+  /// one reports the same answer
+  [[nodiscard]] bool angularUseWeight() const { return mPairHistManagerSe.angularUseWeight(); }
+  /// called by the task once (e.g. in its own init()), after loading the per-species efficiency
+  /// histograms from CCDB -- hands the same two histograms to both the same-event and
+  /// mixed-event hist managers (shared ownership, see PairAngularHistManager)
+  void setAngularEfficiencyHistograms(std::shared_ptr<TH1> const& effHist1, std::shared_ptr<TH1> const& effHist2)
+  {
+    mPairHistManagerSe.setAngularEfficiencyHistograms(effHist1, effHist2);
+    mPairHistManagerMe.setAngularEfficiencyHistograms(effHist1, effHist2);
+  }
+
  private:
   colhistmanager::CollisionHistManager<colhistmanager::PrefixSe> mColHistManagerSe;
   colhistmanager::CollisionHistManager<colhistmanager::PrefixMe> mColHistManagerMe;
@@ -1581,6 +1610,153 @@ class PairTrackTwoPhotonResonanceBuilder
   closepairrejection::ClosePairRejectionTrackTwoPhotonResonance<prefixCprMe> mCprMe;
   paircleaner::TrackTrackPairCleaner<paircleaner::PrefixPairCleanerTrackTwoPhotonResonanceSe> mPcSe;
   paircleaner::TrackTrackPairCleaner<paircleaner::PrefixPairCleanerTrackTwoPhotonResonanceMe> mPcMe;
+  pairhistmanager::MixingPolicy mMixingPolicy = pairhistmanager::MixingPolicy::kVtxMult;
+  int mMixingDepth = 5;
+  int mEventStride = 1;
+};
+
+template <auto& prefixTrack,
+          auto& prefixResonance,
+          auto& prefixDau1,
+          auto& prefixDau2,
+          auto& prefixNeutralDau,
+          auto& prefixPhotonDau1,
+          auto& prefixPhotonDau2,
+          auto& prefixTrackMe,
+          auto& prefixResonanceMe,
+          auto& prefixDau1Me,
+          auto& prefixDau2Me,
+          auto& prefixNeutralDauMe,
+          auto& prefixPhotonDau1Me,
+          auto& prefixPhotonDau2Me,
+          auto& prefixSe,
+          auto& prefixMe,
+          auto& prefixCprSe,
+          auto& prefixCprMe,
+          modes::TwoTrackTwoPhotonResonance resonanceType,
+          modes::TwoPhotonResonance neutralDauType>
+class PairTrackTwoTrackTwoPhotonResonanceBuilder
+{
+ public:
+  PairTrackTwoTrackTwoPhotonResonanceBuilder() = default;
+  ~PairTrackTwoTrackTwoPhotonResonanceBuilder() = default;
+
+  template <modes::Mode modeSe,
+            modes::Mode modeMe,
+            typename T1,
+            typename T2,
+            typename T3,
+            typename T4,
+            typename T5,
+            typename T6,
+            typename T7,
+            typename T8,
+            typename T9,
+            typename T10,
+            typename T11,
+            typename T12,
+            typename T13,
+            typename T14,
+            typename T15,
+            typename T16,
+            typename T17,
+            typename T18,
+            typename T19,
+            typename T20>
+  void init(o2::framework::HistogramRegistry* registry,
+            T1 const& confCollisionBinning,
+            T2 const& confTrackSelection,
+            T3 const& confResonanceSelection,
+            T4 const& confCpr,
+            T5 const& confMixing,
+            T6 const& confPairBinning,
+            T7 const& confPairCuts,
+            T8 const& confNeutralDauPhotonQaBinning,
+            T9 const& confPosDauQaBinning,
+            T10 const& confNegDauQaBinning,
+            std::map<T11, std::vector<o2::framework::AxisSpec>> const& posDauHistSpec,
+            std::map<T12, std::vector<o2::framework::AxisSpec>> const& negDauHistSpec,
+            std::map<T13, std::vector<o2::framework::AxisSpec>> const& photonHistSpec,
+            std::map<T14, std::vector<o2::framework::AxisSpec>> const& neutralDauHistSpec,
+            std::map<T15, std::vector<o2::framework::AxisSpec>> const& colHistSpec,
+            std::map<T16, std::vector<o2::framework::AxisSpec>> const& trackHistSpec,
+            std::map<T17, std::vector<o2::framework::AxisSpec>> const& resonanceHistSpec,
+            std::map<T18, std::vector<o2::framework::AxisSpec>> const& pairHistSpec,
+            std::map<T19, std::vector<o2::framework::AxisSpec>> const& cprHistSpec,
+            std::map<T20, std::vector<o2::framework::AxisSpec>> const& pairCleanerHistSpec)
+  {
+    mColHistManagerSe.template init<modeSe>(registry, colHistSpec, confCollisionBinning);
+    mColHistManagerMe.template init<modeMe>(registry, colHistSpec, confCollisionBinning);
+
+    // track cleaner?
+
+    mTrackHistManagerSe.template init<modeSe>(registry, trackHistSpec, confTrackSelection);
+    mResonanceHistManagerSe.template init<modeSe>(registry, resonanceHistSpec, posDauHistSpec, negDauHistSpec, neutralDauHistSpec, photonHistSpec, confPosDauQaBinning, confNegDauQaBinning, confNeutralDauPhotonQaBinning);
+    mTrackHistManagerMe.template init<modeMe>(registry, trackHistSpec, confTrackSelection);
+    mResonanceHistManagerMe.template init<modeMe>(registry, resonanceHistSpec, posDauHistSpec, negDauHistSpec, neutralDauHistSpec, photonHistSpec, confPosDauQaBinning, confNegDauQaBinning, confNeutralDauPhotonQaBinning);
+    mPairHistManagerSe.template init<modeSe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing);
+    mPairHistManagerSe.setMass(confTrackSelection.pdgCodeAbs.value, confResonanceSelection.pdgCodeAbs.value);
+    mPairHistManagerSe.setCharge(confTrackSelection.chargeAbs.value, 1);
+    mCprSe.init(registry, cprHistSpec, confCpr, confTrackSelection.chargeAbs.value);
+
+    mPairHistManagerMe.template init<modeMe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing);
+    mPairHistManagerMe.setMass(confTrackSelection.pdgCodeAbs.value, confResonanceSelection.pdgCodeAbs.value);
+    mPairHistManagerMe.setCharge(confTrackSelection.chargeAbs.value, 1);
+    mCprMe.init(registry, cprHistSpec, confCpr, confTrackSelection.chargeAbs.value);
+
+    mPcSe.template init<modeSe>(registry, pairCleanerHistSpec, confPairCuts);
+    mPcMe.template init<modeMe>(registry, pairCleanerHistSpec, confPairCuts);
+
+    // setup mixing
+    mMixingPolicy = static_cast<pairhistmanager::MixingPolicy>(confMixing.policy.value);
+    mMixingDepth = confMixing.depth.value;
+    mEventStride = confMixing.eventStride.value;
+  }
+
+  /// \return true if at least one pair passed all pair selections (usable as pair trigger)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
+  bool processSameEvent(T1 const& col, T2& trackPartition, T3& resonancePartition, T4& trackTable, T5& neutralDauTable, T6& photonTable, T7& cache)
+  {
+    auto trackSlice = trackPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    auto resonanceSlice = resonancePartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    if (trackSlice.size() < nLimitPartitionParticles || resonanceSlice.size() < nLimitPartitionParticles) {
+      return false;
+    }
+    mCprSe.setMagField(col.magField());
+    return pairprocesshelpers::processSameEvent<mode>(trackSlice, resonanceSlice, col, mTrackHistManagerSe, mResonanceHistManagerSe, mPairHistManagerSe, mCprSe, mPcSe, mColHistManagerSe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable, neutralDauTable, photonTable));
+  }
+
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10>
+  void processMixedEvent(T1 const& cols, T2& trackTable, T3& trackPartition, T4& resonancePartition, T5& neutralDauTable, T6& photonTable, T7& cache, T8& binsVtxMult, T9& binsVtxCent, T10& binsVtxMultCent)
+  {
+    switch (mMixingPolicy) {
+      case static_cast<int>(pairhistmanager::kVtxMult):
+        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, resonancePartition, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable, neutralDauTable, photonTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, resonancePartition, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable, neutralDauTable, photonTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxMultCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, resonancePartition, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable, neutralDauTable, photonTable));
+        break;
+      default:
+        LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
+    }
+  }
+
+ private:
+  colhistmanager::CollisionHistManager<colhistmanager::PrefixSe> mColHistManagerSe;
+  colhistmanager::CollisionHistManager<colhistmanager::PrefixMe> mColHistManagerMe;
+  trackhistmanager::TrackHistManager<prefixTrack> mTrackHistManagerSe;
+  twotracktwophotonresonancehistmanager::TwoTrackTwoPhotonResonanceHistManager<prefixResonance, prefixDau1, prefixDau2, prefixNeutralDau, prefixPhotonDau1, prefixPhotonDau2, resonanceType, neutralDauType> mResonanceHistManagerSe;
+  trackhistmanager::TrackHistManager<prefixTrackMe> mTrackHistManagerMe;
+  twotracktwophotonresonancehistmanager::TwoTrackTwoPhotonResonanceHistManager<prefixResonanceMe, prefixDau1Me, prefixDau2Me, prefixNeutralDauMe, prefixPhotonDau1Me, prefixPhotonDau2Me, resonanceType, neutralDauType> mResonanceHistManagerMe;
+  pairhistmanager::PairHistManager<prefixSe, modes::Particle::kTrack, modes::Particle::kTwoTrackTwoPhotonResonance> mPairHistManagerSe;
+  pairhistmanager::PairHistManager<prefixMe, modes::Particle::kTrack, modes::Particle::kTwoTrackTwoPhotonResonance> mPairHistManagerMe;
+  closepairrejection::ClosePairRejectionTrackV0<prefixCprSe> mCprSe;                                      // cpr for twotracktwophotonresonances and v0 work the same way
+  closepairrejection::ClosePairRejectionTrackV0<prefixCprMe> mCprMe;                                      // cpr for twotracktwophotonresonances and v0 work the same way
+  paircleaner::TrackV0PairCleaner<paircleaner::PrefixPairCleanerTrackTwoTrackTwoPhotonResonanceSe> mPcSe; // pc for twotracktwophotonresonances and v0 work the same way
+  paircleaner::TrackV0PairCleaner<paircleaner::PrefixPairCleanerTrackTwoTrackTwoPhotonResonanceMe> mPcMe; // pc for twotracktwophotonresonances and v0 work the same way
   pairhistmanager::MixingPolicy mMixingPolicy = pairhistmanager::MixingPolicy::kVtxMult;
   int mMixingDepth = 5;
   int mEventStride = 1;
@@ -2177,6 +2353,19 @@ class PairTrackCascadeBuilder
       default:
         LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
     }
+  }
+
+  /// whether the task needs to set up CCDB and load efficiency histograms for the angular
+  /// weight at all -- mPairHistManagerSe/Me are init()'d from the same ConfPairBinning, so either
+  /// one reports the same answer
+  [[nodiscard]] bool angularUseWeight() const { return mPairHistManagerSe.angularUseWeight(); }
+  /// called by the task once (e.g. in its own init()), after loading the per-species efficiency
+  /// histograms from CCDB -- hands the same two histograms to both the same-event and
+  /// mixed-event hist managers (shared ownership, see PairAngularHistManager)
+  void setAngularEfficiencyHistograms(std::shared_ptr<TH1> const& effHist1, std::shared_ptr<TH1> const& effHist2)
+  {
+    mPairHistManagerSe.setAngularEfficiencyHistograms(effHist1, effHist2);
+    mPairHistManagerMe.setAngularEfficiencyHistograms(effHist1, effHist2);
   }
 
  private:

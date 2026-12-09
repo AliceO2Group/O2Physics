@@ -26,13 +26,13 @@ ClassImp(VWGPdf);
 
 VWGPdf::VWGPdf(const char* name, const char* title,
                RooAbsReal& _x,
-               RooAbsReal& _A,
-               RooAbsReal& _B,
-               RooAbsReal& _C) : RooAbsPdf(name, title),
-                                 x("x", "x", this, _x),
-                                 A("A", "A", this, _A),
-                                 B("B", "B", this, _B),
-                                 C("C", "C", this, _C)
+               RooAbsReal& A,
+               RooAbsReal& B,
+               RooAbsReal& C) : RooAbsPdf(name, title),
+                                x("x", "x", this, _x),
+                                A("A", "A", this, A),
+                                B("B", "B", this, B),
+                                C("C", "C", this, C)
 {
 }
 

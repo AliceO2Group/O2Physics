@@ -142,6 +142,7 @@ struct ConfV0QaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis pa{"pa", {{180, 0, 1.f * o2::constants::math::PI}}, "Pointing angle"};
   o2::framework::ConfigurableAxis dauDcaAtDecay{"dauDcaAtDecay", {{150, 0, 1.5}}, "Daughter DCA at decay vertex"};
   o2::framework::ConfigurableAxis decayVertex{"decayVertex", {{100, 0, 100}}, "Decay vertex"};
+  o2::framework::ConfigurableAxis decayVertexXyz{"decayVertexXyz", {{200, -100, 100}}, "X/Y/Z coordinate of the decay vertex (cm)"};
   o2::framework::ConfigurableAxis transRadius{"transRadius", {{100, 0, 100}}, "Transverse radius"};
   o2::framework::ConfigurableAxis massLambda{"massLambda", {{200, 1, 1.2}}, "mass for particle hypothesis"};
   o2::framework::ConfigurableAxis massAntiLambda{"massAntiLambda", {{100, 1, 1.2}}, "mass for antiparticle hypothesis"};
@@ -237,9 +238,9 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
     {kDecayDauDca, {(confQa).dauDcaAtDecay}},                                        \
     {kStrangeTofPosDau, {(confQa).strangeTof}},                                      \
     {kStrangeTofNegDau, {(confQa).strangeTof}},                                      \
-    {kDecayVtxX, {(confQa).decayVertex}},                                            \
-    {kDecayVtxY, {(confQa).decayVertex}},                                            \
-    {kDecayVtxZ, {(confQa).decayVertex}},                                            \
+    {kDecayVtxX, {(confQa).decayVertexXyz}},                                         \
+    {kDecayVtxY, {(confQa).decayVertexXyz}},                                         \
+    {kDecayVtxZ, {(confQa).decayVertexXyz}},                                         \
     {kDecayVtx, {(confQa).decayVertex}},                                             \
     {kTransRadius, {(confQa).transRadius}},                                          \
     {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},                             \
@@ -450,6 +451,16 @@ class V0HistManager
   template <modes::Mode mode, typename T1, typename T2>
   void fill(T1 const& v0candidate, T2 const& tracks)
   {
+    // guard against an unset daughter index (posDauId()/negDauId() == -1): rawIteratorAt() takes
+    // an unsigned index with no bounds checking, so an unset (-1) id would silently underflow to
+    // a huge, nonsensical position instead of erroring -- this should never happen for a V0 that
+    // was actually written by the producer, so warn loudly and skip rather than touch the tables
+    if (!v0candidate.has_posDau() || !v0candidate.has_negDau()) {
+      LOG(warn) << "V0 candidate has an unset daughter index (posDauId=" << v0candidate.posDauId()
+                << ", negDauId=" << v0candidate.negDauId() << ") -- skipping daughter fill. This is "
+                                                              "deeply suspicious.";
+      return;
+    }
     auto posDaughter = tracks.rawIteratorAt(v0candidate.posDauId() - tracks.offset());
     mPosDauManager.template fill<mode>(posDaughter);
     auto negDaughter = tracks.rawIteratorAt(v0candidate.negDauId() - tracks.offset());
@@ -469,6 +480,13 @@ class V0HistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& v0candidate, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
+    // see the non-Mc fill() overload above for why this guard is here
+    if (!v0candidate.has_posDau() || !v0candidate.has_negDau()) {
+      LOG(warn) << "V0 candidate has an unset daughter index (posDauId=" << v0candidate.posDauId()
+                << ", negDauId=" << v0candidate.negDauId() << ") -- skipping daughter fill. This is "
+                                                              "deeply suspicious.";
+      return;
+    }
     auto posDaughter = tracks.rawIteratorAt(v0candidate.posDauId() - tracks.offset());
     mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
     auto negDaughter = tracks.rawIteratorAt(v0candidate.negDauId() - tracks.offset());

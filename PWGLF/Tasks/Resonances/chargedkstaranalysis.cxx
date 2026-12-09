@@ -131,7 +131,7 @@ struct Chargedkstaranalysis {
     Configurable<bool> genKinematicsChecks{"genKinematicsChecks", false, "Activate the Kinematics cuts on the gen MC"};
 
     // fixed variables
-    float rapidityMotherData = 0.5;
+    float rapidityMotherData = 0.5; // Rapidity Cut
     float beamEnergy = 13600.0;
     float beamEnergyOo = 5360.0;
     int noOfDaughters = 2;
@@ -1588,7 +1588,7 @@ struct Chargedkstaranalysis {
           for (const auto& d2 : d1.template daughters_as<aod::McParticles>()) {
             if (std::abs(d2.pdgCode()) == kPDGK0s) {
               if (helicityCfgs.genKinematicsChecks) {
-                if (d2.pt() <= secondaryCutsCfgs.cSecondaryPtMin || std::abs(d2.eta()) >= secondaryCutsCfgs.cSecondaryRapidityMax) {
+                if (d2.pt() <= secondaryCutsCfgs.cSecondaryPtMin || std::abs(d2.y()) >= secondaryCutsCfgs.cSecondaryRapidityMax) {
                   continue;
                 }
               }

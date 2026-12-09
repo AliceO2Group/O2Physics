@@ -104,6 +104,7 @@ struct TreeWriterTpcV0 {
 
   Produces<o2::aod::SkimmedTPCV0Tree> rowTPCTree;
   Produces<o2::aod::SkimmedTPCV0TreeWithTrkQA> rowTPCTreeWithTrkQA;
+  Produces<o2::aod::SkimmedTPCV0TreeMc> rowTPCTreeMc;
 
   CfgCommon cfgsCommon;
 
@@ -180,13 +181,15 @@ struct TreeWriterTpcV0 {
   using MyBCTable = soa::Join<aod::BCsWithTimestamps, aod::BCTFinfoTable>;
   using TrksTmo = soa::Join<Trks, aod::TrackToTmo>;
   using TrksTmoWithDEdxCorrection = soa::Join<Trks, aod::DEdxsCorrected, aod::TrackToTmo>;
+  using TrksMc = soa::Join<Trks, aod::McTrackLabels, aod::mcTPCTuneOnData>;
+  using TrksTmoMc = soa::Join<Trks, aod::TrackToTmo, aod::McTrackLabels, aod::mcTPCTuneOnData>;
 
   Preslice<V0sWithID> perCollisionV0s = aod::v0data::collisionId;
   Preslice<CascsWithID> perCollisionCascs = aod::cascdata::collisionId;
 
   void init(o2::framework::InitContext&)
   {
-    const std::array<bool, 7> doprocess{doprocessStandard, doprocessStandardWithCorrecteddEdx, doprocessWithdEdxTrQA, doprocessWithdEdxTrQAWithCorrecteddEdx, doprocessWithTrQA, doprocessWithTrQAWithCorrecteddEdx, doprocessDummy};
+    const std::array<bool, 10> doprocess{doprocessStandard, doprocessStandardWithCorrecteddEdx, doprocessWithdEdxTrQA, doprocessWithdEdxTrQAWithCorrecteddEdx, doprocessWithTrQA, doprocessWithTrQAWithCorrecteddEdx, doprocessStandardMc, doprocessWithdEdxTrQAMc, doprocessWithTrQAMc, doprocessDummy};
     if (std::accumulate(doprocess.begin(), doprocess.end(), 0) != 1) {
       LOGP(fatal, "One and only one process function should be enabled");
     }
@@ -223,18 +226,18 @@ struct TreeWriterTpcV0 {
     }
   }
 
-  template <bool IsCorrectedDeDx, typename V0Casc, typename T>
+  template <bool IsCorrectedDeDx, bool IsMc, typename V0Casc, typename T>
   V0Daughter createV0Daughter(const V0Casc& v0Casc, const T& track, const int motherId, const int daughterId, const bool isPositive = true)
   {
     switch (daughterId) {
       case DaughterElectron:
-        return V0Daughter{track.tpcNSigmaEl(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaEl(), track.tpcExpSignalEl(tpcSignalGeneric<IsCorrectedDeDx>(track)), PidElectron, NSigmaTofElectorn + 1.f, false};
+        return V0Daughter{track.tpcNSigmaEl(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaEl(), track.tpcExpSignalEl(tpcSignalForPid<IsCorrectedDeDx, IsMc>(track)), PidElectron, NSigmaTofElectorn + 1.f, false};
       case DaughterPion:
-        return V0Daughter{track.tpcNSigmaPi(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaPi(), track.tpcExpSignalPi(tpcSignalGeneric<IsCorrectedDeDx>(track)), PidPion, nSigmaTofDauTrackPi, rejectNoTofDauTrackPi};
+        return V0Daughter{track.tpcNSigmaPi(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaPi(), track.tpcExpSignalPi(tpcSignalForPid<IsCorrectedDeDx, IsMc>(track)), PidPion, nSigmaTofDauTrackPi, rejectNoTofDauTrackPi};
       case DaughterProton:
-        return V0Daughter{track.tpcNSigmaPr(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaPr(), track.tpcExpSignalPr(tpcSignalGeneric<IsCorrectedDeDx>(track)), PidProton, nSigmaTofDauTrackPr, rejectNoTofDauTrackPr};
+        return V0Daughter{track.tpcNSigmaPr(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaPr(), track.tpcExpSignalPr(tpcSignalForPid<IsCorrectedDeDx, IsMc>(track)), PidProton, nSigmaTofDauTrackPr, rejectNoTofDauTrackPr};
       case DaughterKaon:
-        return V0Daughter{track.tpcNSigmaKa(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaKa(), track.tpcExpSignalKa(tpcSignalGeneric<IsCorrectedDeDx>(track)), PidKaon, nSigmaTofDauTrackKa, rejectNoTofDauTrackKa};
+        return V0Daughter{track.tpcNSigmaKa(), getStrangenessTofNSigma(v0Casc, motherId, daughterId, isPositive), track.itsNSigmaKa(), track.tpcExpSignalKa(tpcSignalForPid<IsCorrectedDeDx, IsMc>(track)), PidKaon, nSigmaTofDauTrackKa, rejectNoTofDauTrackKa};
       default: {
         LOGP(fatal, "createV0Daughter: unknown daughterId");
         return {};
@@ -451,9 +454,12 @@ struct TreeWriterTpcV0 {
     }
   }
 
-  template <bool IsCorrectedDeDx, int ModeId, typename TrksType, typename BCType, typename TrkQAType>
-  void runV0(Colls const& collisions, TrksType const& myTracks, V0sWithID const& myV0s, CascsWithID const& myCascs, TrkQAType const& tracksQA)
+  template <bool IsCorrectedDeDx, int ModeId, typename TrksType, typename BCType, typename TrkQAType, typename McPartsType = TObject*>
+  void runV0(Colls const& collisions, TrksType const& myTracks, V0sWithID const& myV0s, CascsWithID const& myCascs, TrkQAType const& tracksQA, McPartsType const& mcParticles = nullptr)
   {
+    constexpr bool IsMc = !std::is_same_v<McPartsType, TObject*>;
+    static_assert(!(IsMc && IsCorrectedDeDx), "MC mode stores the Tune-on-Data signal, not combinable with the dE/dx correction");
+
     if (collisions.size() != 0) {
       const auto timestamp = collisions.begin().bc_as<BCType>().timestamp();
       LOG(info) << "fRndm is seeded with timestamp of the 0-th bunch crossing (" << timestamp << ")";
@@ -483,6 +489,9 @@ struct TreeWriterTpcV0 {
       rowTPCTree.reserve(expectedOutputTableSize);
     } else {
       rowTPCTreeWithTrkQA.reserve(expectedOutputTableSize);
+    }
+    if constexpr (IsMc) {
+      rowTPCTreeMc.reserve(expectedOutputTableSize);
     }
 
     std::string irSource{};
@@ -536,7 +545,7 @@ struct TreeWriterTpcV0 {
         const auto v0Id = getAddId(v0);
         const V0Mother v0Mother = createV0Mother(v0Id);
         const auto daughterId = isPositive ? v0Mother.posDaughterId : v0Mother.negDaughterId;
-        const V0Daughter daughter = createV0Daughter<IsCorrectedDeDx>(v0, dauTrackWithITSPid, v0Id, daughterId, isPositive);
+        const V0Daughter daughter = createV0Daughter<IsCorrectedDeDx, IsMc>(v0, dauTrackWithITSPid, v0Id, daughterId, isPositive);
 
         const bool passTrackSelection = isTrackSelected(dauTrack, cfgsCommon.trackSelection);
         const bool passNSigmaTofCut = std::fabs(daughter.tofNSigma) < daughter.nSigmaTofDauTrack || std::fabs(daughter.tofNSigma - NSigmaTofUnmatched) < nSigmaTofUnmatchedEqualityTolerance;
@@ -556,6 +565,11 @@ struct TreeWriterTpcV0 {
               evaluateOccupancyVariables(dauTrack, occValues);
             }
             fillSkimmedV0Table<IsCorrectedDeDx, ModeId>(mother, dauTrack, trackQAInstance, existTrkQA, collision, daughter.tpcNSigma, daughter.tofNSigma, daughter.itsNSigma, daughter.tpcExpSignal, daughter.id, runnumber, hadronicRate, bcGlobalIndex, bcTimeFrameId, bcBcInTimeFrame, occValues, isGoodRctEvent);
+            if constexpr (IsMc) {
+              // one MC row for each row of the main table, to keep them aligned
+              const McInfo mcInfo = getMcInfo(dauTrack, mcParticles);
+              rowTPCTreeMc(mcInfo.tunedTpcSignal, mcInfo.pdgCode, mcInfo.motherPdgCode, mcInfo.isPhysicalPrimary, mcInfo.pidIndex);
+            }
             return true;
           }
         }
@@ -673,6 +687,42 @@ struct TreeWriterTpcV0 {
   }
   PROCESS_SWITCH(TreeWriterTpcV0, processWithTrQAWithCorrecteddEdx, "Standard V0 Samples with Track QA for PID with corrected dEdx", false);
 
+  void processStandardMc(Colls const& collisions,
+                         TrksMc const& myTracks,
+                         V0sWithID const& myV0s,
+                         CascsWithID const& myCascs,
+                         aod::BCsWithTimestamps const&,
+                         aod::McParticles const& mcParticles)
+  {
+    runV0<false, ModeStandard, TrksMc, aod::BCsWithTimestamps>(collisions, myTracks, myV0s, myCascs, static_cast<TObject*>(nullptr), mcParticles);
+  }
+  PROCESS_SWITCH(TreeWriterTpcV0, processStandardMc, "Standard V0 Samples for PID, MC with Tune-on-Data signal and MC truth", false);
+
+  void processWithdEdxTrQAMc(Colls const& collisions,
+                             TrksMc const& myTracks,
+                             V0sWithID const& myV0s,
+                             CascsWithID const& myCascs,
+                             aod::BCsWithTimestamps const&,
+                             aod::TracksQAVersion const& tracksQA,
+                             aod::McParticles const& mcParticles)
+  {
+    runV0<false, ModeWithdEdxTrkQA, TrksMc, aod::BCsWithTimestamps>(collisions, myTracks, myV0s, myCascs, tracksQA, mcParticles);
+  }
+  PROCESS_SWITCH(TreeWriterTpcV0, processWithdEdxTrQAMc, "Standard V0 Samples with dEdx from Track QA for PID, MC with Tune-on-Data signal and MC truth", false);
+
+  void processWithTrQAMc(Colls const& collisions,
+                         TrksTmoMc const& myTracks,
+                         V0sWithID const& myV0s,
+                         CascsWithID const& myCascs,
+                         MyBCTable const&,
+                         aod::TracksQAVersion const& tracksQA,
+                         TrackMeanOccs const&,
+                         aod::McParticles const& mcParticles)
+  {
+    runV0<false, ModeWithTrkQA, TrksTmoMc, MyBCTable>(collisions, myTracks, myV0s, myCascs, tracksQA, mcParticles);
+  }
+  PROCESS_SWITCH(TreeWriterTpcV0, processWithTrQAMc, "Standard V0 Samples with Track QA for PID, MC with Tune-on-Data signal and MC truth", false);
+
   void processDummy(Colls const&) {}
   PROCESS_SWITCH(TreeWriterTpcV0, processDummy, "Dummy function", false);
 
@@ -682,6 +732,7 @@ struct TreeWriterTpcTof {
 
   Produces<o2::aod::SkimmedTPCTOFTree> rowTPCTOFTree;
   Produces<o2::aod::SkimmedTPCTOFTreeWithTrkQA> rowTPCTOFTreeWithTrkQA;
+  Produces<o2::aod::SkimmedTPCTOFTreeMc> rowTPCTOFTreeMc;
 
   CfgCommon cfgsCommon;
 
@@ -752,21 +803,25 @@ struct TreeWriterTpcTof {
                          aod::pidTPCFullPr, aod::pidTPCFullDe, aod::pidTPCFullTr,
                          aod::pidTOFFullEl, aod::pidTOFFullPi, aod::pidTOFFullKa,
                          aod::pidTOFFullPr, aod::pidTOFFullDe, aod::pidTOFFullTr,
-                         aod::TrackSelection>;
+                         aod::TrackSelection, aod::TracksDCA>;
   using TrksWithDEdxCorrection = soa::Join<Trks, aod::DEdxsCorrected>;
   using Colls = soa::Join<aod::Collisions, aod::Mults, aod::EvSels>;
   using MyBCTable = soa::Join<aod::BCsWithTimestamps, aod::BCTFinfoTable>;
   using TrksTmo = soa::Join<Trks, aod::TrackToTmo>;
   using TrksTmoWithDEdxCorrection = soa::Join<Trks, aod::DEdxsCorrected, aod::TrackToTmo>;
+  using TrksMc = soa::Join<Trks, aod::McTrackLabels, aod::mcTPCTuneOnData>;
+  using TrksTmoMc = soa::Join<Trks, aod::TrackToTmo, aod::McTrackLabels, aod::mcTPCTuneOnData>;
 
   Preslice<Trks> perCollisionTracks = aod::track::collisionId;
   Preslice<TrksWithDEdxCorrection> perCollisionTracksWithCorrecteddEdx = aod::track::collisionId;
   Preslice<TrksTmo> perCollisionTracksTmo = aod::track::collisionId;
   Preslice<TrksTmoWithDEdxCorrection> perCollisionTracksTmoWithCorrecteddEdx = aod::track::collisionId;
+  Preslice<TrksMc> perCollisionTracksMc = aod::track::collisionId;
+  Preslice<TrksTmoMc> perCollisionTracksTmoMc = aod::track::collisionId;
 
   void init(o2::framework::InitContext&)
   {
-    const std::array<bool, 7> doprocess{doprocessStandard, doprocessStandardWithCorrecteddEdx, doprocessWithdEdxTrQA, doprocessWithdEdxTrQAWithCorrecteddEdx, doprocessWithTrQA, doprocessWithTrQAWithCorrecteddEdx, doprocessDummy};
+    const std::array<bool, 10> doprocess{doprocessStandard, doprocessStandardWithCorrecteddEdx, doprocessWithdEdxTrQA, doprocessWithdEdxTrQAWithCorrecteddEdx, doprocessWithTrQA, doprocessWithTrQAWithCorrecteddEdx, doprocessStandardMc, doprocessWithdEdxTrQAMc, doprocessWithTrQAMc, doprocessDummy};
     if (std::accumulate(doprocess.begin(), doprocess.end(), 0) != 1) {
       LOGP(fatal, "One and only one process function should be enabled");
     }
@@ -846,7 +901,10 @@ struct TreeWriterTpcTof {
                     ft0Occ,
                     occMedianTime,
                     hadronicRate,
-                    tpcdEdxNorm);
+                    tpcdEdxNorm,
+                    track.itsNCls(),
+                    track.dcaXY(),
+                    track.dcaZ());
     } else {
       rowTPCTOFTreeWithTrkQA(isGoodRctEvent,
                              usedEdx,
@@ -873,6 +931,9 @@ struct TreeWriterTpcTof {
                              occMedianTime,
                              hadronicRate,
                              tpcdEdxNorm,
+                             track.itsNCls(),
+                             track.dcaXY(),
+                             track.dcaZ(),
                              bcGlobalIndex,
                              bcTimeFrameId,
                              bcBcInTimeFrame,
@@ -898,9 +959,12 @@ struct TreeWriterTpcTof {
     }
   } /// fillSkimmedTpcTofTable
 
-  template <bool IsCorrectedDeDx, int ModeId, typename TrksType, typename BCType, typename TrkQAType, typename TMOType>
-  void runTof(Colls const& collisions, TrksType const& myTracks, TrkQAType const& tracksQA, Preslice<TrksType> const& perCollisionTracksType, TMOType const& trackMeanOccs)
+  template <bool IsCorrectedDeDx, int ModeId, typename TrksType, typename BCType, typename TrkQAType, typename TMOType, typename McPartsType = TObject*>
+  void runTof(Colls const& collisions, TrksType const& myTracks, TrkQAType const& tracksQA, Preslice<TrksType> const& perCollisionTracksType, TMOType const& trackMeanOccs, McPartsType const& mcParticles = nullptr)
   {
+    constexpr bool IsMc = !std::is_same_v<McPartsType, TObject*>;
+    static_assert(!(IsMc && IsCorrectedDeDx), "MC mode stores the Tune-on-Data signal, not combinable with the dE/dx correction");
+
     if (collisions.size() != 0) {
       const auto timestamp = collisions.begin().bc_as<BCType>().timestamp();
       LOG(info) << "fRndm is seeded with timestamp of the 0-th bunch crossing (" << timestamp << ")";
@@ -923,6 +987,9 @@ struct TreeWriterTpcTof {
       rowTPCTOFTree.reserve(expectedOutputTableSize);
     } else {
       rowTPCTOFTreeWithTrkQA.reserve(expectedOutputTableSize);
+    }
+    if constexpr (IsMc) {
+      rowTPCTOFTreeMc.reserve(expectedOutputTableSize);
     }
 
     std::string irSource{};
@@ -975,19 +1042,24 @@ struct TreeWriterTpcTof {
           trackQA = tracksQA.iteratorAt(trkIndex);
         }
 
-        TofTrack tofTriton(maxMomHardCutOnlyTr, maxMomTPCOnlyTr, trk.tpcNSigmaTr(), nSigmaTPCOnlyTr, trk.tofNSigmaTr(), trk.itsNSigmaTr(), trk.tpcExpSignalTr(tpcSignalGeneric<IsCorrectedDeDx>(trk)), PidTriton, nSigmaTofTpctofTr, nSigmaTpcTpctofTr);
+        TofTrack tofTriton(maxMomHardCutOnlyTr, maxMomTPCOnlyTr, trk.tpcNSigmaTr(), nSigmaTPCOnlyTr, trk.tofNSigmaTr(), trk.itsNSigmaTr(), trk.tpcExpSignalTr(tpcSignalForPid<IsCorrectedDeDx, IsMc>(trk)), PidTriton, nSigmaTofTpctofTr, nSigmaTpcTpctofTr);
 
-        TofTrack tofDeuteron(maxMomHardCutOnlyDe, maxMomTPCOnlyDe, trk.tpcNSigmaDe(), nSigmaTPCOnlyDe, trk.tofNSigmaDe(), trk.itsNSigmaDe(), trk.tpcExpSignalDe(tpcSignalGeneric<IsCorrectedDeDx>(trk)), PidDeuteron, nSigmaTofTpctofDe, nSigmaTpcTpctofDe);
+        TofTrack tofDeuteron(maxMomHardCutOnlyDe, maxMomTPCOnlyDe, trk.tpcNSigmaDe(), nSigmaTPCOnlyDe, trk.tofNSigmaDe(), trk.itsNSigmaDe(), trk.tpcExpSignalDe(tpcSignalForPid<IsCorrectedDeDx, IsMc>(trk)), PidDeuteron, nSigmaTofTpctofDe, nSigmaTpcTpctofDe);
 
-        TofTrack tofProton(maxMomHardCutOnlyPr, maxMomTPCOnlyPr, trk.tpcNSigmaPr(), nSigmaTPCOnlyPr, trk.tofNSigmaPr(), trk.itsNSigmaPr(), trk.tpcExpSignalPr(tpcSignalGeneric<IsCorrectedDeDx>(trk)), PidProton, nSigmaTofTpctofPr, nSigmaTpcTpctofPr);
+        TofTrack tofProton(maxMomHardCutOnlyPr, maxMomTPCOnlyPr, trk.tpcNSigmaPr(), nSigmaTPCOnlyPr, trk.tofNSigmaPr(), trk.itsNSigmaPr(), trk.tpcExpSignalPr(tpcSignalForPid<IsCorrectedDeDx, IsMc>(trk)), PidProton, nSigmaTofTpctofPr, nSigmaTpcTpctofPr);
 
-        TofTrack tofKaon(maxMomHardCutOnlyKa, maxMomTPCOnlyKa, trk.tpcNSigmaKa(), nSigmaTPCOnlyKa, trk.tofNSigmaKa(), trk.itsNSigmaKa(), trk.tpcExpSignalKa(tpcSignalGeneric<IsCorrectedDeDx>(trk)), PidKaon, nSigmaTofTpctofKa, nSigmaTpcTpctofKa);
+        TofTrack tofKaon(maxMomHardCutOnlyKa, maxMomTPCOnlyKa, trk.tpcNSigmaKa(), nSigmaTPCOnlyKa, trk.tofNSigmaKa(), trk.itsNSigmaKa(), trk.tpcExpSignalKa(tpcSignalForPid<IsCorrectedDeDx, IsMc>(trk)), PidKaon, nSigmaTofTpctofKa, nSigmaTpcTpctofKa);
 
-        TofTrack tofPion(maxMomHardCutOnlyPi, maxMomTPCOnlyPi, trk.tpcNSigmaPi(), nSigmaTPCOnlyPi, trk.tofNSigmaPi(), trk.itsNSigmaPi(), trk.tpcExpSignalPi(tpcSignalGeneric<IsCorrectedDeDx>(trk)), PidPion, nSigmaTofTpctofPi, nSigmaTpcTpctofPi);
+        TofTrack tofPion(maxMomHardCutOnlyPi, maxMomTPCOnlyPi, trk.tpcNSigmaPi(), nSigmaTPCOnlyPi, trk.tofNSigmaPi(), trk.itsNSigmaPi(), trk.tpcExpSignalPi(tpcSignalForPid<IsCorrectedDeDx, IsMc>(trk)), PidPion, nSigmaTofTpctofPi, nSigmaTpcTpctofPi);
 
         OccupancyValues occValues{};
         if constexpr (ModeId == ModeWithTrkQA) {
           evaluateOccupancyVariables(trk, occValues);
+        }
+
+        [[maybe_unused]] McInfo mcInfo{};
+        if constexpr (IsMc) {
+          mcInfo = getMcInfo(trk, mcParticles);
         }
 
         for (const auto& tofTrack : {&tofTriton, &tofDeuteron, &tofProton, &tofKaon, &tofPion}) {
@@ -1006,6 +1078,10 @@ struct TreeWriterTpcTof {
                 continue;
               }
               fillSkimmedTpcTofTable<IsCorrectedDeDx, ModeId>(trk, trackQA, existTrkQA, collision, tofTrack->tpcNSigma, tofTrack->tofNSigma, tofTrack->itsNSigma, tofTrack->tpcExpSignal, tofTrack->pid, runnumber, hadronicRate, bcGlobalIndex, bcTimeFrameId, bcBcInTimeFrame, occValues, isGoodRctEvent);
+              if constexpr (IsMc) {
+                // one MC row for each row of the main table, to keep them aligned
+                rowTPCTOFTreeMc(mcInfo.tunedTpcSignal, mcInfo.pdgCode, mcInfo.motherPdgCode, mcInfo.isPhysicalPrimary, mcInfo.pidIndex);
+              }
             }
           }
         }
@@ -1074,6 +1150,36 @@ struct TreeWriterTpcTof {
     runTof<true, ModeWithTrkQA, TrksTmoWithDEdxCorrection, MyBCTable>(collisions, myTracks, tracksQA, perCollisionTracksTmoWithCorrecteddEdx, trackMeanOccs);
   }
   PROCESS_SWITCH(TreeWriterTpcTof, processWithTrQAWithCorrecteddEdx, "Samples for PID with TrackQA info with correced dEdx", false);
+
+  void processStandardMc(Colls const& collisions,
+                         TrksMc const& myTracks,
+                         aod::BCsWithTimestamps const&,
+                         aod::McParticles const& mcParticles)
+  {
+    runTof<false, ModeStandard, TrksMc, aod::BCsWithTimestamps>(collisions, myTracks, static_cast<TObject*>(nullptr), perCollisionTracksMc, static_cast<TObject*>(nullptr), mcParticles);
+  }
+  PROCESS_SWITCH(TreeWriterTpcTof, processStandardMc, "Standard Samples for PID, MC with Tune-on-Data signal and MC truth", false);
+
+  void processWithdEdxTrQAMc(Colls const& collisions,
+                             TrksMc const& myTracks,
+                             aod::BCsWithTimestamps const&,
+                             aod::TracksQAVersion const& tracksQA,
+                             aod::McParticles const& mcParticles)
+  {
+    runTof<false, ModeWithdEdxTrkQA, TrksMc, aod::BCsWithTimestamps>(collisions, myTracks, tracksQA, perCollisionTracksMc, static_cast<TObject*>(nullptr), mcParticles);
+  }
+  PROCESS_SWITCH(TreeWriterTpcTof, processWithdEdxTrQAMc, "Samples for PID with TrackQA info, MC with Tune-on-Data signal and MC truth", false);
+
+  void processWithTrQAMc(Colls const& collisions,
+                         TrksTmoMc const& myTracks,
+                         MyBCTable const&,
+                         aod::TracksQAVersion const& tracksQA,
+                         TrackMeanOccs const& trackMeanOccs,
+                         aod::McParticles const& mcParticles)
+  {
+    runTof<false, ModeWithTrkQA, TrksTmoMc, MyBCTable>(collisions, myTracks, tracksQA, perCollisionTracksTmoMc, trackMeanOccs, mcParticles);
+  }
+  PROCESS_SWITCH(TreeWriterTpcTof, processWithTrQAMc, "Samples for PID with TrackQA info, MC with Tune-on-Data signal and MC truth", false);
 
   void processDummy(Colls const&) {}
   PROCESS_SWITCH(TreeWriterTpcTof, processDummy, "Dummy function", false);
