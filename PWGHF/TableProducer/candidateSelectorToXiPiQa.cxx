@@ -436,7 +436,7 @@ struct HfCandidateSelectorToXiPiQa {
       registry.add("QaAfterSelector/h2V0PtInvMass", "V0, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {axisPtV0, axisInvMassV0}});
       registry.add("QaAfterSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {axisPtCasc, axisInvMassCasc}});
     }
-    
+
     // Histograms for QA - Summarize selection status
     const AxisSpec axisSel{NSelections, -0.5f, +NSelections - 0.5, "status"};
     registry.add("hSelSignDec", "hSelSignDec;status;entries", {HistType::kTH1F, {axisSel}});
