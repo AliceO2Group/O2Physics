@@ -114,13 +114,13 @@ struct UpcRofSkimProducer {
   Produces<aod::UPCRofs> outRofs;
   Produces<aod::UPCLumiBunches> outLumi;
   Produces<aod::UPCRofBCs> outRofBCs;
-  Produces<aod::UPCVertices> outVertices;
+  Produces<aod::UPCVtxs> outVertices;
   Produces<aod::UPCTracks> outTracks;
   Produces<aod::UPCTracksCov> outTracksCov;
   Produces<aod::UPCTracksExtra> outTracksExtra;
   Produces<aod::UPCTracksPID> outTracksPID;
-  Produces<aod::UPCMcCollisions> outMcCollisions;
-  Produces<aod::UPCMcParticles> outMcParticles;
+  Produces<aod::UPCMcColls> outMcCollisions;
+  Produces<aod::UPCMcParts> outMcParticles;
   Produces<aod::UPCMcTrackLabels> outMcTrackLabels;
   Produces<aod::UPCMcVtxLabels> outMcVtxLabels;
 
@@ -131,7 +131,7 @@ struct UpcRofSkimProducer {
   // ROF window; 2 = not hadronic, hadronic = large FT0A AND large FT0C
   Configurable<int> storeMode{"storeMode", 1, "Stored ROFs: 0 all, 1 drop FT0A OR FT0C large, 2 drop FT0A AND FT0C large (in the ROF window)"};
   Configurable<int> rofWindow{"rofWindow", 10, "ROF window extension W (BC): FIT maxima, hadronic tag and stored FIT/ZDC BCs use [start - W, end + W]"};
-  Configurable<float> hadAmpA{"hadAmpA", 1000.f, "FT0A sum amplitude of the hadronic-ROF tag"};
+  Configurable<float> hadAmpA{"hadAmpA", 3000.f, "FT0A sum amplitude of the hadronic-ROF tag (the FT0A amplitude scale is ~3x FT0C)"};
   Configurable<float> hadAmpC{"hadAmpC", 1000.f, "FT0C sum amplitude of the hadronic-ROF tag"};
   Configurable<float> vetoAmpA{"vetoAmpA", 150.f, "FT0A sum amplitude for the veto BC list (UPCRofs::vetoBCs)"};
   Configurable<float> vetoAmpC{"vetoAmpC", 50.f, "FT0C sum amplitude for the veto BC list (UPCRofs::vetoBCs)"};

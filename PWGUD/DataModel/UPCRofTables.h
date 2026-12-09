@@ -19,11 +19,14 @@
 ///                 luminosity of any set of ROFs are computed offline
 ///   UPCRofBCs     BC-level FT0, FV0 and ZDC information in [ROF start - W, ROF end + W] of the stored ROFs (BC selection: rofBCMode;
 ///                 FDD only through the ROF maxima of UPCRofs)
-///   UPCVertices   reconstructed vertices of the stored ROFs
+///   UPCVtxs       reconstructed vertices of the stored ROFs
 ///   UPCTracks*    tracks of the stored ROFs with ITS (TPC-only tracks only counted in UPCRofs::nTPCOnly, unless storeTPCOnlyTracks):
 ///                 tracks associated to their vertices and tracks without a vertex (orphans) whose time falls in the ROF; parameters and covariance at the innermost update point, extra information, TPC PID
 ///                 (DCAs are not stored: they follow from the parameters, the covariance and the mean vertex)
 ///   UPCMc*        MC truth (generated collisions, particles) and labels
+/// Table names: an index column to table <X>s is stored as fIndex<X>s, and the AO2D merger (DF merging of derived data) shifts it by the
+/// size of tree O2<x>, x = lowercase X. An indexed table is therefore named as its descriptor + "s" (UPCVtxs <-> UPCVTX); otherwise its
+/// indices are not shifted and point to the wrong rows after merging.
 /// \author Minjung Kim (CERN)
 
 #ifndef PWGUD_DATAMODEL_UPCROFTABLES_H_
@@ -135,23 +138,23 @@ DECLARE_SOA_COLUMN(TofBcOffset, tofBcOffset, int16_t);         //! BC offset giv
 DECLARE_SOA_COLUMN(NTofContrib, nTofContrib, uint8_t);         //! number of TOF-matched PV contributors giving tofBcOffset
 } // namespace upcvtx
 
-DECLARE_SOA_TABLE(UPCVertices, "AOD", "UPCVTX", //! reconstructed vertices of the stored ROFs
+DECLARE_SOA_TABLE(UPCVtxs, "AOD", "UPCVTX", //! reconstructed vertices of the stored ROFs
                   o2::soa::Index<>, upcvtx::UpcRofId,
                   upcvtx::PosX, upcvtx::PosY, upcvtx::PosZ,
                   upcvtx::CovXX, upcvtx::CovXY, upcvtx::CovYY, upcvtx::CovXZ, upcvtx::CovYZ, upcvtx::CovZZ,
                   upcvtx::VtxFlags, upcvtx::NumContrib, upcvtx::Chi2, upcvtx::BcInRof,
                   upcvtx::CollisionTime, upcvtx::CollisionTimeRes, upcvtx::TofBcOffset, upcvtx::NTofContrib);
-using UPCVertex = UPCVertices::iterator;
+using UPCVtx = UPCVtxs::iterator;
 
 // ---------------------------------------------------------------- tracks
 namespace upctrk
 {
 DECLARE_SOA_INDEX_COLUMN_FULL(UpcRof, upcRof, int32_t, UPCRofs, "");
-DECLARE_SOA_INDEX_COLUMN_FULL(UpcVertex, upcVertex, int32_t, UPCVertices, ""); //! -1: track without a vertex (orphan)
-DECLARE_SOA_COLUMN(TrkFlags, trkFlags, uint8_t);                               //! bit 0: PV contributor, bit 1: orphan, bit 2: time error is a range (not gaussian), bit 3: TPC-only asymmetric range
-DECLARE_SOA_COLUMN(TimeInRof, timeInRof, float);                               //! centre of the track time w.r.t. the start of the ROF (ns)
-DECLARE_SOA_COLUMN(TimeRes, timeRes, float);                                   //! its error (ns): sigma, or half of the time range (bit 2); TPC-only tracks: the range
-                                                                               //! [time0 - deltaBwd, time0 + deltaFwd] is stored as centre and half width
+DECLARE_SOA_INDEX_COLUMN_FULL(UpcVertex, upcVertex, int32_t, UPCVtxs, ""); //! -1: track without a vertex (orphan)
+DECLARE_SOA_COLUMN(TrkFlags, trkFlags, uint8_t);                           //! bit 0: PV contributor, bit 1: orphan, bit 2: time error is a range (not gaussian), bit 3: TPC-only asymmetric range
+DECLARE_SOA_COLUMN(TimeInRof, timeInRof, float);                           //! centre of the track time w.r.t. the start of the ROF (ns)
+DECLARE_SOA_COLUMN(TimeRes, timeRes, float);                               //! its error (ns): sigma, or half of the time range (bit 2); TPC-only tracks: the range
+                                                                           //! [time0 - deltaBwd, time0 + deltaFwd] is stored as centre and half width
 // parameters at the innermost update point (as aod::track)
 DECLARE_SOA_COLUMN(X, x, float);
 DECLARE_SOA_COLUMN(Alpha, alpha, float);
@@ -222,14 +225,14 @@ DECLARE_SOA_COLUMN(ImpactParameter, impactParameter, float);
 DECLARE_SOA_COLUMN(Mult, mult, int32_t); //! physical primaries
 } // namespace upcmccoll
 
-DECLARE_SOA_TABLE(UPCMcCollisions, "AOD", "UPCMCCOLL", //! generated collisions
+DECLARE_SOA_TABLE(UPCMcColls, "AOD", "UPCMCCOLL", //! generated collisions
                   o2::soa::Index<>, upcmccoll::UpcRofId, upcmccoll::GlobalBC, upcmccoll::GeneratorsID, upcmccoll::PosZ,
                   upcmccoll::ImpactParameter, upcmccoll::Mult);
-using UPCMcCollision = UPCMcCollisions::iterator;
+using UPCMcColl = UPCMcColls::iterator;
 
 namespace upcmcpart
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(UpcMcCollision, upcMcCollision, int32_t, UPCMcCollisions, "");
+DECLARE_SOA_INDEX_COLUMN_FULL(UpcMcCollision, upcMcCollision, int32_t, UPCMcColls, "");
 DECLARE_SOA_COLUMN(PdgCode, pdgCode, int32_t);
 DECLARE_SOA_COLUMN(StatusCode, statusCode, int32_t);
 DECLARE_SOA_COLUMN(McFlags, mcFlags, uint8_t); //! as aod::mcparticle::Flags
@@ -240,21 +243,21 @@ DECLARE_SOA_COLUMN(Pz, pz, float);
 DECLARE_SOA_COLUMN(E, e, float);
 } // namespace upcmcpart
 
-DECLARE_SOA_TABLE(UPCMcParticles, "AOD", "UPCMCPART", //! generated particles (physical primaries and their mothers)
+DECLARE_SOA_TABLE(UPCMcParts, "AOD", "UPCMCPART", //! generated particles (physical primaries and their mothers)
                   o2::soa::Index<>, upcmcpart::UpcMcCollisionId, upcmcpart::PdgCode, upcmcpart::StatusCode, upcmcpart::McFlags,
                   upcmcpart::MothersIds, upcmcpart::Px, upcmcpart::Py, upcmcpart::Pz, upcmcpart::E);
-using UPCMcParticle = UPCMcParticles::iterator;
+using UPCMcPart = UPCMcParts::iterator;
 
 namespace upcmclabel
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(UpcMcParticle, upcMcParticle, int32_t, UPCMcParticles, "");
-DECLARE_SOA_INDEX_COLUMN_FULL(UpcMcCollision, upcMcCollision, int32_t, UPCMcCollisions, "");
+DECLARE_SOA_INDEX_COLUMN_FULL(UpcMcParticle, upcMcParticle, int32_t, UPCMcParts, "");
+DECLARE_SOA_INDEX_COLUMN_FULL(UpcMcCollision, upcMcCollision, int32_t, UPCMcColls, "");
 DECLARE_SOA_COLUMN(McMask, mcMask, uint16_t);
 } // namespace upcmclabel
 
 DECLARE_SOA_TABLE(UPCMcTrackLabels, "AOD", "UPCMCTRKLABEL", //! MC labels of UPCTracks (joinable)
                   upcmclabel::UpcMcParticleId, upcmclabel::McMask);
-DECLARE_SOA_TABLE(UPCMcVtxLabels, "AOD", "UPCMCVTXLABEL", //! MC labels of UPCVertices (joinable)
+DECLARE_SOA_TABLE(UPCMcVtxLabels, "AOD", "UPCMCVTXLABEL", //! MC labels of UPCVtxs (joinable)
                   upcmclabel::UpcMcCollisionId, upcmclabel::McMask);
 
 } // namespace o2::aod
