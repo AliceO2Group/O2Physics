@@ -17,14 +17,14 @@
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
-#include "Common/CCDB/ctpRateFetcher.h"
+// #include "Common/CCDB/ctpRateFetcher.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "Common/DataModel/TrackSelectionTables.h"
+// #include "Common/DataModel/TrackSelectionTables.h"
 
-#include <CCDB/BasicCCDBManager.h>
+// #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/HistogramRegistry.h>
@@ -33,7 +33,7 @@
 #include <TProfile.h>
 
 #include <cmath>
-#include <string>
+// #include <string>
 
 using namespace o2;
 using namespace o2::framework;
@@ -86,37 +86,37 @@ struct LambdaJetpolarization {
   Configurable<bool> hasTOF2Leg{"hasTOF2Leg", 0, "hasTOF2Leg"};
   Configurable<bool> hasTOF1Leg{"hasTOF1Leg", 0, "hasTOF1Leg"};
 
-  // LHC26ac apass1 production 33592: runs 570143 to 570515, one bin per integer run.
-  ConfigurableAxis axisRun{"axisRun", {373, 570142.5, 570515.5}, "run number"};
-  Configurable<bool> fillRunRate{"fillRunRate", false, "Fetch CTP interaction rate from CCDB for run QA"};
-  Configurable<std::string> runRateSource{"runRateSource", "T0VTX", "CTP rate source: T0VTX, T0CE, T0SC or ZNC hadronic"};
-  Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "CCDB URL for CTP rate"};
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::ctpRateFetcher rateFetcher;
-
+  //   // LHC26ac apass1 production 33592: runs 570143 to 570515, one bin per integer run.
+  //   ConfigurableAxis axisRun{"axisRun", {373, 570142.5, 570515.5}, "run number"};
+  //   Configurable<bool> fillRunRate{"fillRunRate", false, "Fetch CTP interaction rate from CCDB for run QA"};
+  //   Configurable<std::string> runRateSource{"runRateSource", "T0VTX", "CTP rate source: T0VTX, T0CE, T0SC or ZNC hadronic"};
+  //   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "CCDB URL for CTP rate"};
+  //   Service<o2::ccdb::BasicCCDBManager> ccdb;
+  //   o2::ctpRateFetcher rateFetcher;
+  //
   void init(InitContext const&)
   {
-    if (fillRunRate) {
-      ccdb->setURL(ccdbUrl);
-      ccdb->setCaching(true);
-      ccdb->setLocalObjectValidityChecking();
-    }
-    const AxisSpec runAxis = {axisRun, "run number"};
-    registryData.add("RunQA/hEventsSelected", ";run number;events after event selection", kTH1F, {runAxis});
-    registryData.add("RunQA/hPVx", ";run number;PV_{x} (cm)", kTH2F, {runAxis, {100, -1., 1.}});
-    registryData.add("RunQA/hPVy", ";run number;PV_{y} (cm)", kTH2F, {runAxis, {100, -1., 1.}});
-    registryData.add("RunQA/hPVz", ";run number;PV_{z} (cm)", kTH2F, {runAxis, {120, -30., 30.}});
-    registryData.add("RunQA/hTrackDcaXY", ";run number;track DCA_{xy} (cm)", kTH2F, {runAxis, {200, -5., 5.}});
-    registryData.add("RunQA/hTrackDcaZ", ";run number;track DCA_{z} (cm)", kTH2F, {runAxis, {200, -5., 5.}});
-    registryData.add("RunQA/hV0DecayLength", ";run number;V0 3D decay length (cm)", kTH2F, {runAxis, {200, 0., 100.}});
-    registryData.add("RunQA/hV0DcaToPV", ";run number;|V0 DCA to PV| (cm)", kTH2F, {runAxis, {100, 0., 5.}});
-    registryData.add("RunQA/hDaughtersDca", ";run number;|V0 daughters DCA| (cm)", kTH2F, {runAxis, {100, 0., 5.}});
-    registryData.add("RunQA/hPosDcaToPV", ";run number;|positive daughter DCA to PV| (cm)", kTH2F, {runAxis, {100, 0., 10.}});
-    registryData.add("RunQA/hNegDcaToPV", ";run number;|negative daughter DCA to PV| (cm)", kTH2F, {runAxis, {100, 0., 10.}});
-    registryData.add("RunQA/hV0CosPA", ";run number;V0 cos(PA)", kTH2F, {runAxis, {100, 0.95, 1.}});
-    registryData.add("RunQA/hCentrality", ";run number;FT0M centrality (%)", kTH2F, {runAxis, {100, 0., 100.}});
-    registryData.add("RunQA/hInteractionRate", ";run number;CTP interaction rate (kHz)", kTH2F, {runAxis, {200, 0., 2000.}});
-    registryData.add("RunQA/hRateUnavailable", ";run number;events with unavailable CTP rate", kTH1F, {runAxis});
+    //     if (fillRunRate) {
+    //       ccdb->setURL(ccdbUrl);
+    //       ccdb->setCaching(true);
+    //       ccdb->setLocalObjectValidityChecking();
+    //     }
+    //     const AxisSpec runAxis = {axisRun, "run number"};
+    //     registryData.add("RunQA/hEventsSelected", ";run number;events after event selection", kTH1F, {runAxis});
+    //     registryData.add("RunQA/hPVx", ";run number;PV_{x} (cm)", kTH2F, {runAxis, {100, -1., 1.}});
+    //     registryData.add("RunQA/hPVy", ";run number;PV_{y} (cm)", kTH2F, {runAxis, {100, -1., 1.}});
+    //     registryData.add("RunQA/hPVz", ";run number;PV_{z} (cm)", kTH2F, {runAxis, {120, -30., 30.}});
+    //     registryData.add("RunQA/hTrackDcaXY", ";run number;track DCA_{xy} (cm)", kTH2F, {runAxis, {200, -5., 5.}});
+    //     registryData.add("RunQA/hTrackDcaZ", ";run number;track DCA_{z} (cm)", kTH2F, {runAxis, {200, -5., 5.}});
+    //     registryData.add("RunQA/hV0DecayLength", ";run number;V0 3D decay length (cm)", kTH2F, {runAxis, {200, 0., 100.}});
+    //     registryData.add("RunQA/hV0DcaToPV", ";run number;|V0 DCA to PV| (cm)", kTH2F, {runAxis, {100, 0., 5.}});
+    //     registryData.add("RunQA/hDaughtersDca", ";run number;|V0 daughters DCA| (cm)", kTH2F, {runAxis, {100, 0., 5.}});
+    //     registryData.add("RunQA/hPosDcaToPV", ";run number;|positive daughter DCA to PV| (cm)", kTH2F, {runAxis, {100, 0., 10.}});
+    //     registryData.add("RunQA/hNegDcaToPV", ";run number;|negative daughter DCA to PV| (cm)", kTH2F, {runAxis, {100, 0., 10.}});
+    //     registryData.add("RunQA/hV0CosPA", ";run number;V0 cos(PA)", kTH2F, {runAxis, {100, 0.95, 1.}});
+    //     registryData.add("RunQA/hCentrality", ";run number;FT0M centrality (%)", kTH2F, {runAxis, {100, 0., 100.}});
+    //     registryData.add("RunQA/hInteractionRate", ";run number;CTP interaction rate (kHz)", kTH2F, {runAxis, {200, 0., 2000.}});
+    //     registryData.add("RunQA/hRateUnavailable", ";run number;events with unavailable CTP rate", kTH1F, {runAxis});
     const AxisSpec axisPx{100, -10, 10, "#it{p}_{x} (GeV/#it{c})"};
     const AxisSpec axisPy{100, -10, 10, "#it{p}_{y} (GeV/#it{c})"};
     const AxisSpec axisPz{100, -10, 10, "#it{p}_{z} (GeV/#it{c})"};
@@ -553,30 +553,32 @@ struct LambdaJetpolarization {
   }
 
   using SelV0Collisions = soa::Join<aod::Collisions, aod::EvSels, aod::PVMults, aod::CentFT0Ms>;
-  using StrHadronDaughterTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::pidTPCFullPi, aod::pidTPCFullPr>;
+  // Restore aod::TracksDCA when re-enabling run-by-run track DCA QA.
+  using StrHadronDaughterTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::pidTPCFullPi, aod::pidTPCFullPr>;
 
-  void processData(SelV0Collisions::iterator const& collision, aod::V0Datas const& v0s, StrHadronDaughterTracks const& tracks, aod::BCsWithTimestamps const&)
+  // Restore the aod::BCsWithTimestamps argument when re-enabling run-by-run QA.
+  void processData(SelV0Collisions::iterator const& collision, aod::V0Datas const& v0s, StrHadronDaughterTracks const& tracks)
   {
-    const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
-    const int runNumber = bc.runNumber();
+    //     const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
+    //     const int runNumber = bc.runNumber();
     registryData.fill(HIST("hNEvents"), 0.5);
     if (!acceptEvent(collision)) {
       return;
     }
     registryData.fill(HIST("hNEvents"), 8.5);
-    registryData.fill(HIST("RunQA/hEventsSelected"), runNumber);
-    registryData.fill(HIST("RunQA/hPVx"), runNumber, collision.posX());
-    registryData.fill(HIST("RunQA/hPVy"), runNumber, collision.posY());
-    registryData.fill(HIST("RunQA/hPVz"), runNumber, collision.posZ());
-    registryData.fill(HIST("RunQA/hCentrality"), runNumber, collision.centFT0M());
-    if (fillRunRate) {
-      const double rateKHz = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, runRateSource.value, false) * 1.e-3;
-      if (std::isfinite(rateKHz) && rateKHz >= 0.) {
-        registryData.fill(HIST("RunQA/hInteractionRate"), runNumber, rateKHz);
-      } else {
-        registryData.fill(HIST("RunQA/hRateUnavailable"), runNumber);
-      }
-    }
+    //     registryData.fill(HIST("RunQA/hEventsSelected"), runNumber);
+    //     registryData.fill(HIST("RunQA/hPVx"), runNumber, collision.posX());
+    //     registryData.fill(HIST("RunQA/hPVy"), runNumber, collision.posY());
+    //     registryData.fill(HIST("RunQA/hPVz"), runNumber, collision.posZ());
+    //     registryData.fill(HIST("RunQA/hCentrality"), runNumber, collision.centFT0M());
+    //     if (fillRunRate) {
+    //       const double rateKHz = rateFetcher.fetch(ccdb.service, bc.timestamp(), runNumber, runRateSource.value, false) * 1.e-3;
+    //       if (std::isfinite(rateKHz) && rateKHz >= 0.) {
+    //         registryData.fill(HIST("RunQA/hInteractionRate"), runNumber, rateKHz);
+    //       } else {
+    //         registryData.fill(HIST("RunQA/hRateUnavailable"), runNumber);
+    //       }
+    //     }
     registryData.fill(HIST("number_of_events_vsmultiplicity"), collision.centFT0M());
     for (auto const& track : tracks) {
       registryData.fill(HIST("h_track_pt"), track.pt());
@@ -585,8 +587,8 @@ struct LambdaJetpolarization {
       if (!passedSingleTrackSelection(track)) {
         continue;
       }
-      registryData.fill(HIST("RunQA/hTrackDcaXY"), runNumber, track.dcaXY());
-      registryData.fill(HIST("RunQA/hTrackDcaZ"), runNumber, track.dcaZ());
+      //       registryData.fill(HIST("RunQA/hTrackDcaXY"), runNumber, track.dcaXY());
+      //       registryData.fill(HIST("RunQA/hTrackDcaZ"), runNumber, track.dcaZ());
       registryData.fill(HIST("h_track_pt_sel"), track.pt());
       registryData.fill(HIST("h_track_eta_sel"), track.eta());
       registryData.fill(HIST("h_track_phi_sel"), track.phi());
@@ -598,18 +600,18 @@ struct LambdaJetpolarization {
       auto const& neg = v0.negTrack_as<StrHadronDaughterTracks>();
       const bool isLambda = acceptV0(v0, pos, neg, collision, false);
       const bool isAntiLambda = acceptV0(v0, pos, neg, collision, true);
-      if (isLambda || isAntiLambda) {
-        // Fill once per V0 if at least one mass hypothesis passes all selections.
-        const float dx = v0.x() - collision.posX();
-        const float dy = v0.y() - collision.posY();
-        const float dz = v0.z() - collision.posZ();
-        registryData.fill(HIST("RunQA/hV0DecayLength"), runNumber, std::sqrt(dx * dx + dy * dy + dz * dz));
-        registryData.fill(HIST("RunQA/hV0DcaToPV"), runNumber, std::abs(v0.dcav0topv()));
-        registryData.fill(HIST("RunQA/hDaughtersDca"), runNumber, std::abs(v0.dcaV0daughters()));
-        registryData.fill(HIST("RunQA/hPosDcaToPV"), runNumber, std::abs(v0.dcapostopv()));
-        registryData.fill(HIST("RunQA/hNegDcaToPV"), runNumber, std::abs(v0.dcanegtopv()));
-        registryData.fill(HIST("RunQA/hV0CosPA"), runNumber, v0.v0cosPA());
-      }
+      //       if (isLambda || isAntiLambda) {
+      //         // Fill once per V0 if at least one mass hypothesis passes all selections.
+      //         const float dx = v0.x() - collision.posX();
+      //         const float dy = v0.y() - collision.posY();
+      //         const float dz = v0.z() - collision.posZ();
+      //         registryData.fill(HIST("RunQA/hV0DecayLength"), runNumber, std::sqrt(dx * dx + dy * dy + dz * dz));
+      //         registryData.fill(HIST("RunQA/hV0DcaToPV"), runNumber, std::abs(v0.dcav0topv()));
+      //         registryData.fill(HIST("RunQA/hDaughtersDca"), runNumber, std::abs(v0.dcaV0daughters()));
+      //         registryData.fill(HIST("RunQA/hPosDcaToPV"), runNumber, std::abs(v0.dcapostopv()));
+      //         registryData.fill(HIST("RunQA/hNegDcaToPV"), runNumber, std::abs(v0.dcanegtopv()));
+      //         registryData.fill(HIST("RunQA/hV0CosPA"), runNumber, v0.v0cosPA());
+      //       }
       if (isLambda) {
         ++nLambda;
         registryData.fill(HIST("LambdaPtMass"), v0.pt(), v0.mLambda());
