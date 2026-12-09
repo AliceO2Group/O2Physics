@@ -1240,7 +1240,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
       }
     }
 
-    registry.add("hGenCollWithCharm", "hGenCollWithCharm", {kTH2F, {{NGenColl, -0.5, NGenColl - 0.5}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
+    registry.add("hGenCollWithCharm", "hGenCollWithCharm", {kTH2F, {{NGenColl, -0.5, +NGenColl - 0.5}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
     registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollAll, "All GenColl with CharmBaryon");
     registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVX, "GenColl passed TVX");
     registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTF, "GenColl passed TF");
