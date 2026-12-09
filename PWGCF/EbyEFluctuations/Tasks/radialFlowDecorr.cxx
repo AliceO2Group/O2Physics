@@ -21,9 +21,6 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
-#include <DetectorsCommonDataFormats/AlignParam.h>
-#include <FT0Base/Geometry.h>
-#include <FV0Base/Geometry.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -44,7 +41,6 @@
 #include <THnSparse.h>
 #include <TList.h>
 #include <TProfile.h>
-#include <TProfile2D.h>
 #include <TProfile3D.h>
 #include <TRandom3.h>
 #include <TString.h>
@@ -53,6 +49,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -78,26 +75,33 @@ struct RadialFlowDecorr {
   static constexpr int NEtaMax = 2 * NEtaHalfBinsMax + 1; // + index-0 full-range reference bin
   // Observable pT ranges (GeV/c), all filled in the same mean and fluctuation passes with every variation:
   // 0 = nominal (0.2, 3] (no suffix), 1 = (0.2, 5] (suffix _pt2, PtSuffix: its name from when a (0.5, 3] range
-  // was _pt1, so that a name means the same range in old and new productions). Tracks and MC particles are
+  // was _pt1, so that a name means the same range in old and new productions), 2 = (0.2, 10] (suffix _pt3). Tracks and MC particles are
   // selected in the map range [PtMin, PtMax] in every pass; each range is applied by ptRangeMask.
   // Every range edge is an edge of the efficiency-map pT axis (PtMapEdges) and of the flattening pT axis (pTAxis).
-  static constexpr int NPtMax = 2;
-  static constexpr int NFlatAxes = 6;            // flattening weight maps: (centrality, v_z, sign, pT, eta, phi); raw maps add the weight-type axis
-  static constexpr std::size_t MinEdges = 2;     // a binning needs at least two edges
-  static constexpr std::size_t NAlignHalves = 2; // FT0 / FV0 alignment: one entry per detector half
-  static constexpr float FwdTruthEtaMin = 1.5f;  // forward truth signal: charged primaries with |eta| >= this
-  static constexpr std::array<std::array<float, 2>, NPtMax> PtRanges = {{{0.2f, 3.f}, {0.2f, 5.f}}};
-  static constexpr std::array<const char*, NPtMax> PtSuffix = {"", "_pt2"}; // object-name suffix of each pT range
+  static constexpr int NPtMax = 3;
+  static constexpr int NFlatAxes = 6; // flattening weight maps: (centrality, v_z, sign, pT, eta, phi); raw maps add the weight-type axis
+  static constexpr std::array<std::array<float, 2>, NPtMax> PtRanges = {{{0.2f, 3.f}, {0.2f, 5.f}, {0.2f, 10.f}}};
+  static constexpr std::array<const char*, NPtMax> PtSuffix = {"", "_pt2", "_pt3"}; // object-name suffix of each pT range
 
   // Bootstrap: at most MaxBoot replicas on one x axis per job (cfgBootstrapAxis); all pT ranges of a replica in the
-  // same registry, consecutive replicas filling histosBoot, histosBoot2, histosBoot3 (NBootRegistries) of at most
+  // same registry, consecutive replicas filling histosBoot, histosBoot2, histosBoot3, histosBoot4 (NBootRegistries) of at most
   // MaxRegistryObjects objects each. init() stops the job if cfgNBootstrap replicas do not fit.
   static constexpr int MaxBoot = 60;
   static constexpr int MaxRegistryObjects = 512;
-  static constexpr int NBootRegistries = 3;
+  static constexpr int NBootRegistries = 4;
   static constexpr int NHarmBoot = 7;                            // bootstrap replicas: momentum-weighted c_n for n = 1 ... NHarmBoot
   static constexpr uint32_t BootDnMask = (1u << NHarmBoot) - 1u; // bootstrap replicas: pair-density harmonics d_1 ... d_KNHarmBoot (bit n - 1)
   static constexpr int NDnBoot = NHarmBoot;                      // number of bits in BootDnMask
+  // azimuthal-region pair maps (cfgPairRegions): near (|dphi| < pi/3), transverse (pi/3 <= |dphi| < 2pi/3), away
+  static constexpr int NPhiRegMax = 72; // azimuthal bins of the region sums (cfgPairRegions: a multiple of 6, at most this)
+  static constexpr int NPhiRegMult = 6; // so that pi/3 and 2pi/3 are whole bin distances
+  static constexpr int NHarmPWMax = 12; // cfgPairRegions with cfgAziTA: pair-weighted c_1 ... c_cfgNHarmPW (Base, N_ch axis), at most this
+  static constexpr int NHarmPWBoot = 3; // pair-weighted c_1 ... c_3 in the bootstrap replicas
+  static constexpr int NHarmPWVar = 1;  // pair-weighted c_1 in the DATA variations and in Base on the centrality axis
+  enum EPairRegion { RegNear = 0,
+                     RegTrans,
+                     RegAway,
+                     NPairRegions };
 
   static constexpr float FloatEpsilon = 1e-6f;
   static constexpr float EtaEdgeTolerance = 1e-3f; // slack for cfgCutEta being an integer multiple of the bin width
@@ -129,12 +133,6 @@ struct RadialFlowDecorr {
   static constexpr int NbinsOccQA = 150;
   static constexpr float OccQAMax = 15000.f;
 
-  // Forward detectors: FT0 channels 0-95 are A side, 96-207 C side; FV0-A has 48 cells.
-  static constexpr int NChFT0A = 96;
-  static constexpr int NChFT0 = 208;
-  static constexpr int NChFV0 = 48;
-  static constexpr int NFwdMax = 32; // detector totals + eta sub-bins
-
   enum ECentralityEstimator {
     CentFT0C = 1,
     CentFT0M = 2,
@@ -154,12 +152,6 @@ struct RadialFlowDecorr {
     ITSLayer0123 = 2,
     ITSLayersAll = 3
   };
-  enum EFwdDet {
-    FT0A = 0,
-    FT0C,
-    FV0A,
-    NFwdDet
-  };
   // Histogram level: DATA uses level 0 only; MC fills truth, reco and efficiency-corrected reco.
   enum ELevel {
     Gen = 0,
@@ -169,17 +161,19 @@ struct RadialFlowDecorr {
   };
   // Last axis of the multi-dimensional objects.
   enum EMeanObs { // Prof_Mean_Nch_etabin_obs
-    MeanPt = 0,
-    MeanN,
+    MeanPt = 0,   // <[pT]>: event average of sum w pT / sum w (the reference of the fluctuation pass)
+    MeanN,        // <N> = <sum w>
+    MeanSumPt,    // <sum w pT>: with MeanN the track-weighted mean <sum w pT> / <sum w> (not used by the fluctuation pass)
     NMeanObs
   };
-  enum EFlucObs { // Prof_Obs_Nch_etabin_obs
-    ObsN = 0,     // N(eta), efficiency-corrected
-    ObsMeanPt,    // [pT](eta)
-    ObsC2,        // c2 within the bin
-    ObsC3,        // c3 within the bin
-    ObsC2Sub,     // <d[pT]_A d[pT]_C>, mirror pair, at the A bin
-    ObsC3Sub,     // c2_A <d[pT]>_C at A (AAB) and c2_C <d[pT]>_A at C (ABB), mirror pair
+  enum EFlucObs {   // Prof_Obs_Nch_etabin_obs
+    ObsN = 0,       // N(eta), efficiency-corrected
+    ObsMeanPt,      // [pT](eta)
+    ObsC2,          // c2 within the bin
+    ObsC3,          // c3 within the bin
+    ObsC2Sub,       // <d[pT]_A d[pT]_C>, mirror pair, at the A bin
+    ObsC3SubUnused, // not filled (three-particle mirror correlator removed; the bin is kept so that the layout is unchanged)
+    ObsNPairs,      // W^2 - sum w^2: (efficiency-weighted) number of distinct pairs N(N - 1) in the bin
     NFlucObs
   };
   enum EEffCat {        // efficiency maps h3_* (centrality, pT, eta)
@@ -427,11 +421,13 @@ struct RadialFlowDecorr {
   // blocks of that axis, index ipt * (nEta + 1) + ieta (etaIdx); the (eta, eta) maps of
   // range ipt > 0 are separate profiles with the suffix _pt<ipt>.
   struct {
-    int n = 1; // number of ranges
+    int n = 1;         // number of ranges
+    uint32_t mask = 1; // fluctuation pass: ranges booked and filled (cfgPtRangeMask)
     std::array<float, NPtMax> lo{};
     std::array<float, NPtMax> hi{};
   } ptRange;
   int etaIdx(int ipt, int ieta) const { return ipt * (nEta + 1) + ieta; }
+  bool ptRangeOn(int ipt) const { return TESTBIT(ptRange.mask, ipt); }
   uint32_t ptRangeMask(float pt) const
   {
     uint32_t m = 0;
@@ -461,12 +457,6 @@ struct RadialFlowDecorr {
   float pupNSigma = 5.f;    // width of the n-sigma pile-up bands of this system
   float vzMaxActive = 10.f; // loosest |z_vtx| cut of the active variations (set in init())
   int nchWidth = 10;        // N_ch bin width of the observables of this system
-
-  // Forward bins: 0-2 detector totals (FT0A, FT0C, FV0A), then the eta sub-bins of each detector.
-  int nFwd = NFwdDet;
-  std::array<std::vector<float>, NFwdDet> fwdEdges;
-  std::array<int, NFwdDet> fwdOffset{};
-  std::vector<std::string> fwdLabels;
 
   // --- configurables -----------------------------------------------------------
   // Event selection (nominal)
@@ -517,16 +507,17 @@ struct RadialFlowDecorr {
     Configurable<int> cfgNchPbMax{"cfgNchPbMax", 4000, "Max N_ch (global tracks) and N_PV of the axes, PbPb"};
     Configurable<int> cfgNchOMax{"cfgNchOMax", 400, "Max N_ch (global tracks) and N_PV of the axes, OO and NeNe"};
     Configurable<int> cfgNchPPMax{"cfgNchPPMax", 100, "Max N_ch (global tracks) and N_PV of the axes, pp"};
-    Configurable<int> cfgNchBinWidthPbPb{"cfgNchBinWidthPbPb", 2, "N_ch bin width (tracks) of the observables, PbPb; Mean and Fluc passes must use the same value"};
+    Configurable<int> cfgNchBinWidthPbPb{"cfgNchBinWidthPbPb", 10, "N_ch bin width (tracks) of the observables, PbPb; Mean and Fluc passes must use the same value"};
     Configurable<int> cfgNchBinWidthOO{"cfgNchBinWidthOO", 1, "N_ch bin width (tracks) of the observables, OO and NeNe"};
     Configurable<int> cfgNchBinWidthPP{"cfgNchBinWidthPP", 1, "N_ch bin width (tracks) of the observables, pp"};
     Configurable<int> cfgBootNchBinWidthPbPb{"cfgBootNchBinWidthPbPb", 40, "N_ch bin width of the N_ch-axis bootstrap replicas, PbPb: an integer multiple of cfgNchBinWidthPbPb"};
     Configurable<int> cfgBootNchBinWidthOO{"cfgBootNchBinWidthOO", 5, "N_ch bin width of the N_ch-axis bootstrap replicas, OO and NeNe: an integer multiple of cfgNchBinWidthOO"};
+    Configurable<std::string> cfgMeanTag{"cfgMeanTag", "", "Fluc: tag of the mean-pass objects read, Job2_DataMean_<tag> / Job2_MCMean_<tag> (empty: Job2_DataMean / Job2_MCMean), e.g. for a cross-check with another N_ch binning; the efficiency and flattening maps stay those of cfgCCDBUserPath"};
     Configurable<int> cfgBootNchBinWidthPP{"cfgBootNchBinWidthPP", 1, "N_ch bin width of the N_ch-axis bootstrap replicas, pp: an integer multiple of cfgNchBinWidthPP"};
   } cfgNch;
 
   Configurable<int> cfgSys{"cfgSys", 1, "Which collision system? 1-->PbPb, 2-->NeNe, 3-->OO, 4-->pp"};
-  Configurable<int> cfgNBootstrap{"cfgNBootstrap", 20, "Number of Poisson bootstrap samples (Base, DataFluc only); at most 36 with the two pT ranges, cfgAziTA and cfgFwd (41 profiles per replica, 12 per registry)"};
+  Configurable<int> cfgNBootstrap{"cfgNBootstrap", 20, "Number of Poisson bootstrap samples (Base, DataFluc only); at most 36 with the three pT ranges and cfgAziTA (52 profiles per replica, 9 per registry, 4 registries), 28 with cfgPairRegions (73 per replica, 7 per registry); more with fewer ranges in cfgPtRangeMask"};
   Configurable<int> cfgBootstrapAxis{"cfgBootstrapAxis", 2, "x axis of the bootstrap replicas: 0 none, 1 N_ch (mean of the same N_ch bin), 2 centrality in 1% bins (mean of the same centrality bin)"};
   Configurable<int> cfgBootstrapFirst{"cfgBootstrapFirst", 0, "Index of the first replica in the object names (_sample<cfgBootstrapFirst + s>), so that replica jobs merge without name clashes; with a fixed cfgBootstrapSeed the Poisson stream is seeded with cfgBootstrapSeed + cfgBootstrapFirst, so wagons with different values are independent"};
   Configurable<bool> cfgReplicasOnly{"cfgReplicasOnly", false, "DataFluc: Base selection and the bootstrap replicas only (no Base or variation profiles, no QA maps; the counters are kept)"};
@@ -535,18 +526,13 @@ struct RadialFlowDecorr {
 
   Configurable<bool> cfgFlat{"cfgFlat", false, "Whether to use flattening weights"};
   Configurable<bool> cfgEff{"cfgEff", false, "Whether to use Efficiency weights"};
-  Configurable<bool> cfgAziTA{"cfgAziTA", true, "Mean: recentering offsets <q_n>, <o_n>; Fluc: C_TA map (transverse + away-side azimuthal regions, momentum-weighted harmonics n = 1, 5, 7) and dipole map c_1; Base: c_n and pair-density d_n maps, n = 1-7"};
-
-  // Forward multiplicity (FT0A, FT0C, FV0A amplitudes) correlated with mid-rapidity [pT] and N
+  // observables: azimuthal filters, pair-weighted region maps and the pT ranges of the fluctuation pass
   struct : ConfigurableGroup {
-    Configurable<bool> cfgFwd{"cfgFwd", true, "Mean/Fluc: forward amplitudes and their covariance with [pT](eta) and N(eta)"};
-    Configurable<bool> cfgFwdGainEq{"cfgFwdGainEq", true, "DATA: apply the FT0/FV0 gain equalisation from cfgGainEqPath"};
-    Configurable<std::string> cfgGainEqPath{"cfgGainEqPath", "Analysis/EventPlane/GainEq", "CCDB path of the FT0/FV0 gain equalisation (+ /FT0, /FV0); central objects per run for LHC23zzh Pb-Pb and 2025 O-O/Ne-Ne"};
-    Configurable<bool> cfgFwdVzCorr{"cfgFwdVzCorr", true, "Channel eta relative to the primary vertex (else to z = 0)"};
-    Configurable<std::vector<float>> cfgFwdEtaEdgesFT0A{"cfgFwdEtaEdgesFT0A", {3.5f, 4.2f, 4.9f}, "FT0A eta sub-bin edges"};
-    Configurable<std::vector<float>> cfgFwdEtaEdgesFT0C{"cfgFwdEtaEdgesFT0C", {-3.3f, -2.7f, -2.1f}, "FT0C eta sub-bin edges"};
-    Configurable<std::vector<float>> cfgFwdEtaEdgesFV0A{"cfgFwdEtaEdgesFV0A", {2.2f, 2.7f, 3.2f, 3.9f, 4.5f, 5.1f}, "FV0A eta sub-bin edges"};
-  } cfgFwdOpt;
+    Configurable<bool> cfgAziTA{"cfgAziTA", true, "Mean: recentering offsets <q_n>, <o_n>; Fluc: C_TA map (transverse + away-side azimuthal regions, momentum-weighted harmonics n = 1, 5, 7) and dipole map c_1; Base: c_n and pair-density d_n maps, n = 1-7"};
+    Configurable<int> cfgPtRangeMask{"cfgPtRangeMask", 7, "Fluc: pT ranges booked and filled, bit i = range i (1: (0.2, 3], 2: (0.2, 5], 4: (0.2, 10]; 7 = all). Jobs with disjoint masks (each range in exactly one) merge to the full output. The mean pass always fills all ranges"};
+    Configurable<int> cfgPairRegions{"cfgPairRegions", 0, "Fluc: number of azimuthal bins (a multiple of 6, at most 72; 0 = off) of the pair sums in the near, transverse and away regions, booked with the pair-weighted C2Sub and c_n maps (c_n with cfgAziTA, from the raw, not recentred, vectors): Base on N_ch with c_1 ... c_cfgNHarmPW, Base and the DATA variations on centrality with c_1, the bootstrap replicas with c_1 ... c_3"};
+    Configurable<int> cfgNHarmPW{"cfgNHarmPW", 12, "Fluc with cfgPairRegions and cfgAziTA: pair-weighted c_n of Base on the N_ch axis for n = 1 ... cfgNHarmPW (1 to 12; each harmonic is one map per pT range)"};
+  } cfgObs;
 
   Configurable<std::string> cfgCCDBurl{"cfgCCDBurl", "https://alice-ccdb.cern.ch", "ccdb url"};
   Configurable<std::string> cfgCCDBUserPath{"cfgCCDBUserPath", "/Users/s/somadutt", "Base CCDB path"};
@@ -580,7 +566,6 @@ struct RadialFlowDecorr {
   // binning and are rebuilt in init(). Placeholders here.
   AxisSpec etaAxis{9, -0.9, 0.9, "#eta"};
   AxisSpec etaBinAxis{10, -0.5, 9.5, "#eta bin Number"};
-  AxisSpec fwdAxis{NFwdDet, -0.5, static_cast<double>(NFwdDet) - 0.5, "forward bin"};
 
   // --- process switches --------------------------------------------------------
   Configurable<bool> cfgRunGetEff{"cfgRunGetEff", false, "Run MC pass to build efficiency/fake maps"};
@@ -595,12 +580,14 @@ struct RadialFlowDecorr {
   Service<ccdb::BasicCCDBManager> ccdb{};
   Service<o2::framework::O2DatabasePDG> pdg{};
 
-  // histos: Base and QA; histosBoot: bootstrap replicas; histosSystA-E: the variations,
+  // histos: Base and QA; histosPair: the Base pair-weighted maps; histosBoot: bootstrap replicas; histosSystA-E: the variations,
   // NSystPerRegistry per registry (a registry holds at most 512 objects).
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry histosBoot{"HistosBoot", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry histosBoot2{"HistosBoot2", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry histosBoot3{"HistosBoot3", {}, OutputObjHandlingPolicy::AnalysisObject};
+  HistogramRegistry histosBoot4{"HistosBoot4", {}, OutputObjHandlingPolicy::AnalysisObject};
+  HistogramRegistry histosPair{"HistosPair", {}, OutputObjHandlingPolicy::AnalysisObject}; // Base pair-weighted maps (cfgPairRegions)
   HistogramRegistry histosSystA{"HistosSystA", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry histosSystB{"HistosSystB", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry histosSystC{"HistosSystC", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -615,8 +602,10 @@ struct RadialFlowDecorr {
         return histosBoot;
       case 1:
         return histosBoot2;
-      default:
+      case 2:
         return histosBoot3;
+      default:
+        return histosBoot4;
     }
   }
 
@@ -696,9 +685,8 @@ struct RadialFlowDecorr {
     TH3* hEffPtEta = nullptr;
     TH3* hFakePtEta = nullptr;
     std::shared_ptr<const FlatWeights> hFlat; // flattening weights (shared by the variations with the same map)
-    // mean pass, per x axis (EXAxis) and level: <[pT]> and <N> vs (x, eta bin), <a> vs (x, forward bin)
+    // mean pass, per x axis (EXAxis) and level: <[pT]> and <N> vs (x, eta bin)
     std::array<std::array<TProfile3D*, NLevels>, NXAxes> pmean{};
-    std::array<std::array<TProfile2D*, NLevels>, NXAxes> pmeanFwd{};
     std::array<TProfile3D*, NLevels> pqmean{}; // recentering offsets <q_n>, <o_n> vs N_ch on both axes (nullptr: no recentering)
   };
   std::array<SystInputs, NSyst> inputs{};
@@ -725,23 +713,22 @@ struct RadialFlowDecorr {
     std::shared_ptr<THnSparse> qa;   // Base, mean and fluctuation passes: (sign, pT, eta, phi, EFlatType)
   };
   struct MeanHists {
-    std::array<std::shared_ptr<TProfile3D>, NXAxes> mean{};    // per EXAxis: (x, eta bin, EMeanObs)
-    std::array<std::shared_ptr<TProfile2D>, NXAxes> fwdMean{}; // per EXAxis: (x, forward bin): <a>
-    std::shared_ptr<TProfile3D> qMean;                         // (N_ch, eta bin, 4 (n - 1) + {Re q_n, Im q_n, Re o_n, Im o_n}): recentering offsets
+    std::array<std::shared_ptr<TProfile3D>, NXAxes> mean{}; // per EXAxis: (x, eta bin, EMeanObs)
+    std::shared_ptr<TProfile3D> qMean;                      // (N_ch, eta bin, 4 (n - 1) + {Re q_n, Im q_n, Re o_n, Im o_n}): recentering offsets
   };
   struct FlucHists {
-    std::shared_ptr<TProfile3D> obs;                       // (N_ch, eta bin, EFlucObs)
-    std::shared_ptr<TProfile3D> c2Sub2D;                   // (N_ch, eta_A, eta_C)
-    std::shared_ptr<TProfile3D> cNN2D;                     // (N_ch, eta_A, eta_C): <dN_A dN_C>, diagonal without the self-pair term
-    std::shared_ptr<TProfile3D> c2TA2D;                    // (N_ch, eta_A, eta_C): C_TA = c_0 + sum_n beta_n c_n, n = 1, 5, 7
-    std::shared_ptr<TProfile3D> c1Sub2D;                   // (N_ch, eta_A, eta_C): momentum-weighted dipole c_1
-    std::shared_ptr<TProfile3D> c3Sub2D;                   // (N_ch, eta_A pair, eta_C single)
-    std::array<std::shared_ptr<TProfile3D>, NHarm> cn2D{}; // Base (all with cfgSystHarm; n <= NHarmBoot in the replicas), n >= 2: momentum-weighted c_n (n = 1 is c1Sub2D)
-    std::array<std::shared_ptr<TProfile3D>, NHarm> dn2D{}; // Base (all with cfgSystHarm; all in the replicas): pair-density harmonics d_n = <cos n dphi> of the pairs
-    std::shared_ptr<TProfile2D> fwdVar;                    // (N_ch, forward bin): <da^2>
-    std::shared_ptr<TProfile3D> covFwdPt;                  // (N_ch, eta bin, forward bin): <d[pT] da>
-    std::shared_ptr<TProfile3D> covFwdN;                   // (N_ch, eta bin, forward bin): <dN da>
-    std::shared_ptr<TProfile3D> covFwdFwd;                 // (N_ch, forward bin i, forward bin j): <da_i da_j>
+    std::shared_ptr<TProfile3D> obs;     // (N_ch, eta bin, EFlucObs)
+    std::shared_ptr<TProfile3D> c2Sub2D; // (N_ch, eta_A, eta_C)
+    std::shared_ptr<TProfile3D> cNN2D;   // (N_ch, eta_A, eta_C): <dN_A dN_C>, diagonal without the self-pair term
+    std::shared_ptr<TProfile3D> c2TA2D;  // (N_ch, eta_A, eta_C): C_TA = c_0 + sum_n beta_n c_n, n = 1, 5, 7
+    std::shared_ptr<TProfile3D> c1Sub2D; // (N_ch, eta_A, eta_C): momentum-weighted dipole c_1
+    // cfgPairRegions (Base and replicas): filled with the event weight times the number of pairs P, so that a cell holds
+    // the pair sum (GetBinContent x GetBinEntries) and the pair count (GetBinEntries) separately: mean = sum W / sum P
+    std::shared_ptr<TProfile3D> c2Sub2DPW;                       // C2Sub, pair-weighted
+    std::array<std::shared_ptr<TProfile3D>, NHarmPWMax> cnPW{};  // c_n, n = ih + 1, pair-weighted, raw vectors (cfgAziTA)
+    std::array<std::shared_ptr<TProfile3D>, NPairRegions> reg{}; // pairs in the near, transverse and away regions, pair-weighted
+    std::array<std::shared_ptr<TProfile3D>, NHarm> cn2D{};       // Base (all with cfgSystHarm; n <= NHarmBoot in the replicas), n >= 2: momentum-weighted c_n (n = 1 is c1Sub2D)
+    std::array<std::shared_ptr<TProfile3D>, NHarm> dn2D{};       // Base (all with cfgSystHarm; all in the replicas): pair-density harmonics d_n = <cos n dphi> of the pairs
   };
   struct {
     std::shared_ptr<TH2> evtCount;                        // (EEvtCut, variation)
@@ -760,28 +747,17 @@ struct RadialFlowDecorr {
     // and per EXAxis (the profiles above show N_ch as x; on the centrality axis it is the centrality)
     std::array<std::array<std::array<std::array<FlucHists, NPtMax>, NLevels>, NSyst>, NXAxes> fluc{};
     std::array<std::array<FlucHists, NPtMax>, MaxBoot> boot{};
-    std::shared_ptr<TProfile> fwdEta;   // amplitude-weighted eta per forward bin
     std::shared_ptr<TH3> mcTrackOrigin; // (N_ch, pT, ETrackOrigin) of the Base tracks
   } hists;
-
-  // --- forward detector calibration (per run) ----------------------------------
-  struct {
-    o2::ft0::Geometry ft0Det;
-    o2::fv0::Geometry* fv0Det = nullptr;
-    int run = -1;
-    std::array<std::array<float, 3>, NChFT0> posFT0{};
-    std::array<std::array<float, 3>, NChFV0> posFV0{};
-    std::array<float, NChFT0> gainFT0{};
-    std::array<float, NChFV0> gainFV0{};
-  } fwdCalib;
 
   // --- per-event work arrays ---------------------------------------------------
   // Power sums S_{m,k} = sum w^k pT^m per eta bin.
   struct PowerSums {
     std::array<std::array<std::array<double, IntK>, IntM>, NEtaMax> pmwk{};
     std::array<std::array<double, IntK>, NEtaMax> wk{};
-    // per eta bin and harmonic n = ih + 1: {sum w pT cos(n phi), sum w pT sin(n phi), sum w cos(n phi), sum w sin(n phi)}
-    std::array<std::array<std::array<double, NHarmComp>, NHarm>, NEtaMax> harm{};
+    // per eta bin and harmonic n = ih + 1: {sum w pT cos(n phi), sum w pT sin(n phi), sum w cos(n phi), sum w sin(n phi)};
+    // n <= NHarm, and for Base with pair-weighted c_n up to cfgNHarmPW
+    std::array<std::array<std::array<double, NHarmComp>, NHarmPWMax>, NEtaMax> harm{};
     void reset()
     {
       harm = {};
@@ -802,9 +778,9 @@ struct RadialFlowDecorr {
       }
     }
     // cs = {cos(phi), sin(phi), cos(2 phi), sin(2 phi), ...}
-    void addHarm(int ieta, double pt, double w, const std::array<double, 2 * NHarm>& cs)
+    void addHarm(int ieta, double pt, double w, const std::array<double, 2 * NHarmPWMax>& cs, int nh)
     {
-      for (int ih = 0; ih < NHarm; ++ih) {
+      for (int ih = 0; ih < nh; ++ih) {
         auto& q = harm[ieta][ih];
         q[0] += w * pt * cs[2 * ih];
         q[1] += w * pt * cs[2 * ih + 1];
@@ -844,14 +820,81 @@ struct RadialFlowDecorr {
       h->Fill(nCh, y, NHarmComp * ih + 3, q[1] / wSum);
     }
   }
-  static std::array<double, 2 * NHarm> harmTerms(float phi)
+  // harmonics summed per track: NHarm, and up to cfgNHarmPW when Base has pair-weighted c_n
+  int nHarmSums() const
   {
-    std::array<double, 2 * NHarm> cs{};
-    for (int ih = 0; ih < NHarm; ++ih) {
+    return (cfgObs.cfgPairRegions.value > 0 && cfgObs.cfgAziTA.value) ? std::max(NHarm, cfgObs.cfgNHarmPW.value) : NHarm;
+  }
+  std::array<double, 2 * NHarmPWMax> harmTerms(float phi) const
+  {
+    std::array<double, 2 * NHarmPWMax> cs{};
+    for (int ih = 0; ih < nHarmSums(); ++ih) {
       cs[2 * ih] = std::cos((ih + 1) * phi);
       cs[2 * ih + 1] = std::sin((ih + 1) * phi);
     }
     return cs;
+  }
+  // cfgPairRegions (Base; DATA: also the variations): per eta bin and azimuthal bin, {sum w pT, sum w} (the pair sums
+  // of the regions), per (variation, level, pT range)
+  struct PhiSums {
+    std::array<std::array<std::array<double, 2>, NPhiRegMax>, NEtaMax> s{};
+  };
+  std::array<std::array<std::array<PhiSums, NPtMax>, NLevels>, NSyst> phiSums{};
+  // region sums from the discrete Fourier transform of the azimuthal-bin sums: sum_d K_r(d) g(d) of the circular
+  // correlation g(d) = sum_i S_A,i S_C,i+d equals sum_m Khat_r(m) Re(Shat_A(m)* Shat_C(m)), m = 0 ... n/2, with Khat the
+  // cosine transform of the bin-distance weights K_r (a bin pair at distance d has |dphi| spread over (d - 1, d + 1)
+  // bin widths, so the pairs at d = n/6 (n/3) are half near, half transverse (half transverse, half away)), times
+  // 1/n for m = 0, n/2 and 2/n otherwise
+  struct {
+    std::array<double, NPhiRegMax> cosT{}, sinT{}; // cos, sin(2 pi k / n)
+    std::array<std::array<double, NPhiRegMax / 2 + 1>, NPairRegions> kernelHat{};
+  } dft;
+  int phiBin(float phi) const
+  {
+    const double twoPi = 2. * std::acos(-1.);
+    double p = std::fmod(static_cast<double>(phi), twoPi);
+    if (p < 0.) {
+      p += twoPi;
+    }
+    return std::min(static_cast<int>(p / twoPi * cfgObs.cfgPairRegions.value), cfgObs.cfgPairRegions.value - 1);
+  }
+  void resetPhiSums(int v, int nLev)
+  {
+    for (int l = 0; l < nLev; ++l) {
+      for (int ipt = 0; ipt < ptRange.n; ++ipt) {
+        for (int ieta = 0; ieta < nEta; ++ieta) {
+          std::fill_n(phiSums[v][l][ipt].s[ieta].begin(), cfgObs.cfgPairRegions.value, std::array<double, 2>{0., 0.});
+        }
+      }
+    }
+  }
+  // the azimuthal-bin sums of variation v at level l are needed (region maps booked, or the Base replicas)
+  bool phiNeeded(int v, int l) const
+  {
+    if (cfgObs.cfgPairRegions.value <= 0) {
+      return false;
+    }
+    if (v == SystBase && bootstrap.on) {
+      return true;
+    }
+    for (int ax = 0; ax < NXAxes; ++ax) {
+      for (int ipt = 0; ipt < ptRange.n; ++ipt) {
+        if (hists.fluc[ax][v][l][ipt].reg[RegNear]) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  void addPhi(int v, int level, uint32_t ptMask, int ieta, double pt, double w, int iphi)
+  {
+    for (int ipt = 0; ipt < ptRange.n; ++ipt) {
+      if (TESTBIT(ptMask, ipt)) {
+        auto& b = phiSums[v][level][ipt].s[ieta][iphi];
+        b[0] += w * pt;
+        b[1] += w;
+      }
+    }
   }
   // power sums per (variation, level, pT range)
   using PtSums = std::array<PowerSums, NPtMax>;
@@ -865,24 +908,20 @@ struct RadialFlowDecorr {
     }
   }
   // one track (or particle) into the sums of every pT range in ptMask
-  void addTrack(PtSums& s, uint32_t ptMask, int ieta, double pt, double w, const std::array<double, 2 * NHarm>& cs)
+  // nh: harmonics summed (NHarm; Base with pair-weighted c_n: nHarmSums())
+  void addTrack(PtSums& s, uint32_t ptMask, int ieta, double pt, double w, const std::array<double, 2 * NHarmPWMax>& cs, int nh = NHarm)
   {
     for (int ipt = 0; ipt < ptRange.n; ++ipt) {
       if (TESTBIT(ptMask, ipt)) {
         s[ipt].add(ieta, pt, w);
-        if (cfgAziTA) {
-          s[ipt].addHarm(ieta, pt, w, cs);
+        if (cfgObs.cfgAziTA) {
+          s[ipt].addHarm(ieta, pt, w, cs, nh);
         }
       }
     }
   }
   // track cut flow of the current event, added to hTrkCount once per event
   std::array<std::array<double, NTrkCut>, NSyst> trkCounts{};
-
-  struct FwdSignal {
-    std::array<double, NFwdMax> ampl{}; // amplitude (data, MC reco) or number of particles (MC truth)
-    std::array<bool, NFwdMax> valid{};  // detector read out in this event
-  };
 
   struct EventSelection {
     uint32_t mask = 0;
@@ -901,8 +940,12 @@ struct RadialFlowDecorr {
     std::array<std::array<std::array<double, 2>, NHarm>, NEtaMax> bTA{};
     std::array<double, NEtaMax> selfTA{};
     std::array<bool, NEtaMax> qTAValid{};
-    std::array<double, NFwdMax> fwd{}, dFwd{};
-    std::array<bool, NFwdMax> fwdValid{};
+    // pair-weighted c_n: the raw (not recentred) vectors Q_n = sum w (pT - <[pT]>) e^{in phi}, n <= nHarmSums()
+    std::array<std::array<std::array<double, 2>, NHarmPWMax>, NEtaMax> qPW{};
+    // cfgPairRegions: per (eta_A, eta_C) and region, the pair sum sum_{i != j} w_i w_j (pT_i - <[pT]>_A)(pT_j - <[pT]>_C)
+    // and the pair count sum_{i != j} w_i w_j (self pairs, all near-side, removed on the diagonal)
+    bool regValid = false;
+    std::array<std::array<std::array<double, NPairRegions>, NEtaMax>, NEtaMax> regSum{}, regCnt{};
   };
 
   // ===========================================================================
@@ -1468,7 +1511,7 @@ struct RadialFlowDecorr {
   };
 
   template <int M, int K>
-  C2C3Result calculateC2C3FromSums(const std::array<std::array<double, K>, M>& sumpmwk, const std::array<double, K>& sumwk, float referenceMeanPt) const
+  C2C3Result calculateC2C3FromSums(const std::array<std::array<double, K>, M>& sumpmwk, const std::array<double, K>& sumwk, double referenceMeanPt) const
   {
     C2C3Result r;
     const double s1 = sumwk[1];
@@ -1506,195 +1549,9 @@ struct RadialFlowDecorr {
   }
 
   // ===========================================================================
-  // Forward detectors
-  // ===========================================================================
-  // Eta sub-bin of detector det containing eta, -1 outside its edges.
-  int fwdSubBin(int det, float eta) const
-  {
-    const auto& e = fwdEdges[det];
-    if (e.size() < MinEdges || eta < e.front() || eta >= e.back()) {
-      return -1;
-    }
-    const int i = static_cast<int>(std::upper_bound(e.begin(), e.end(), eta) - e.begin()) - 1;
-    return fwdOffset[det] + i;
-  }
-
-  void addFwd(int det, float eta, float ampl, FwdSignal& fwd)
-  {
-    fwd.ampl[det] += ampl;
-    const int sub = fwdSubBin(det, eta);
-    if (sub >= 0) {
-      fwd.ampl[sub] += ampl;
-    }
-    if (hists.fwdEta) {
-      hists.fwdEta->Fill(det, eta, ampl);
-      if (sub >= 0) {
-        hists.fwdEta->Fill(sub, eta, ampl);
-      }
-    }
-  }
-
-  void markFwdValid(int det, FwdSignal& fwd) const
-  {
-    fwd.valid[det] = true;
-    for (int i = 0; i + 1 < static_cast<int>(fwdEdges[det].size()); ++i) {
-      fwd.valid[fwdOffset[det] + i] = true;
-    }
-  }
-
-  float channelEta(const std::array<float, 3>& p, float vz)
-  {
-    const float r = std::hypot(p[0], p[1]);
-    const float dz = p[2] - (cfgFwdOpt.cfgFwdVzCorr ? vz : 0.f);
-    return r > 0.f ? std::asinh(dz / r) : std::numeric_limits<float>::quiet_NaN();
-  }
-
-  // Channel positions with the FT0/FV0 alignment (as in PWGCF/flowDecorrelation) and the
-  // gain equalisation, loaded at each new run.
-  template <typename B>
-  void loadFwdCalib(const B& bc, bool applyGain)
-  {
-    if (bc.runNumber() == fwdCalib.run) {
-      return;
-    }
-    fwdCalib.run = bc.runNumber();
-    const uint64_t ts = bc.timestamp();
-
-    auto* alFT0 = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FT0/Calib/Align", ts);
-    auto* alFV0 = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FV0/Calib/Align", ts);
-    if (!alFT0 || alFT0->size() < NAlignHalves || !alFV0 || alFV0->size() < NAlignHalves) {
-      LOGF(fatal, "Could not load FT0/FV0 alignment (FT0/Calib/Align, FV0/Calib/Align) for timestamp %llu", ts);
-      return;
-    }
-
-    // offsetFT0[0]: FT0A, offsetFT0[1]: FT0C
-    fwdCalib.ft0Det.calculateChannelCenter();
-    for (int ch = 0; ch < NChFT0; ++ch) {
-      const int side = ch < NChFT0A ? 0 : 1;
-      const auto c = fwdCalib.ft0Det.getChannelCenter(ch);
-      float z = c.Z() + (*alFT0)[side].getZ();
-      if (ch >= NChFT0A) {
-        z = -z;
-      }
-      fwdCalib.posFT0[ch] = {static_cast<float>(c.X() + (*alFT0)[side].getX()), static_cast<float>(c.Y() + (*alFT0)[side].getY()), z};
-    }
-    // offsetFV0[0]: left half, offsetFV0[1]: right half
-    static constexpr std::array<int, 24> CellsInLeft = {0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27, 32, 40, 33, 41, 34, 42, 35, 43};
-    for (int ch = 0; ch < NChFV0; ++ch) {
-      const bool left = std::find(CellsInLeft.begin(), CellsInLeft.end(), ch) != CellsInLeft.end();
-      const auto& off = (*alFV0)[left ? 0 : 1];
-      const auto c = fwdCalib.fv0Det->getReadoutCenter(ch);
-      fwdCalib.posFV0[ch] = {static_cast<float>(c.x + off.getX()), static_cast<float>(c.y + off.getY()), static_cast<float>(c.z + off.getZ())};
-    }
-
-    fwdCalib.gainFT0.fill(1.f);
-    fwdCalib.gainFV0.fill(1.f);
-    if (applyGain && cfgFwdOpt.cfgFwdGainEq) {
-      auto* gFT0 = ccdb->getForTimeStamp<std::vector<float>>(cfgFwdOpt.cfgGainEqPath.value + "/FT0", ts);
-      auto* gFV0 = ccdb->getForTimeStamp<std::vector<float>>(cfgFwdOpt.cfgGainEqPath.value + "/FV0", ts);
-      if (gFT0 && gFT0->size() >= static_cast<size_t>(NChFT0)) {
-        std::copy_n(gFT0->begin(), NChFT0, fwdCalib.gainFT0.begin());
-      } else {
-        LOGF(warning, "No FT0 gain equalisation at %s/FT0 for run %d: unit gains", cfgFwdOpt.cfgGainEqPath.value.c_str(), fwdCalib.run);
-      }
-      if (gFV0 && gFV0->size() >= static_cast<size_t>(NChFV0)) {
-        std::copy_n(gFV0->begin(), NChFV0, fwdCalib.gainFV0.begin());
-      } else {
-        LOGF(warning, "No FV0 gain equalisation at %s/FV0 for run %d: unit gains", cfgFwdOpt.cfgGainEqPath.value.c_str(), fwdCalib.run);
-      }
-    }
-    LOGF(info, "Forward-detector calibration loaded for run %d", fwdCalib.run);
-  }
-
-  // Gain-equalised amplitudes of FT0A, FT0C and FV0A, totals and eta sub-bins.
-  template <typename C>
-  void computeFwdReco(const C& col, float vz, FwdSignal& fwd)
-  {
-    fwd = {};
-    auto corr = [](float a, float g) { return g > 0.f ? a / g : a; };
-    if (col.has_foundFT0()) {
-      const auto& ft0 = col.foundFT0();
-      markFwdValid(FT0A, fwd);
-      markFwdValid(FT0C, fwd);
-      for (std::size_t i = 0; i < ft0.channelA().size(); ++i) {
-        const int id = ft0.channelA()[i];
-        if (id < 0 || id >= NChFT0A) {
-          continue;
-        }
-        const float a = corr(ft0.amplitudeA()[i], fwdCalib.gainFT0[id]);
-        const float eta = channelEta(fwdCalib.posFT0[id], vz);
-        addFwd(FT0A, eta, a, fwd);
-      }
-      for (std::size_t i = 0; i < ft0.channelC().size(); ++i) {
-        const int id = ft0.channelC()[i] + NChFT0A;
-        if (id < NChFT0A || id >= NChFT0) {
-          continue;
-        }
-        const float a = corr(ft0.amplitudeC()[i], fwdCalib.gainFT0[id]);
-        const float eta = channelEta(fwdCalib.posFT0[id], vz);
-        addFwd(FT0C, eta, a, fwd);
-      }
-    }
-    if (col.has_foundFV0()) {
-      const auto& fv0 = col.foundFV0();
-      markFwdValid(FV0A, fwd);
-      for (std::size_t i = 0; i < fv0.channel().size(); ++i) {
-        const int id = fv0.channel()[i];
-        if (id < 0 || id >= NChFV0) {
-          continue;
-        }
-        const float a = corr(fv0.amplitude()[i], fwdCalib.gainFV0[id]);
-        const float eta = channelEta(fwdCalib.posFV0[id], vz);
-        addFwd(FV0A, eta, a, fwd);
-      }
-    }
-  }
-
-  // Number of charged primaries in the acceptance of each forward detector (MC truth).
-  template <typename P>
-  void computeFwdTruth(const P& particles, FwdSignal& fwd)
-  {
-    fwd = {};
-    for (int det = 0; det < NFwdDet; ++det) {
-      markFwdValid(det, fwd);
-    }
-    for (const auto& particle : particles) {
-      if (!particle.isPhysicalPrimary()) {
-        continue;
-      }
-      const float eta = particle.eta();
-      if (std::abs(eta) < FwdTruthEtaMin) {
-        continue;
-      }
-      auto* pd = pdg->GetParticle(particle.pdgCode());
-      if (!pd || std::abs(pd->Charge()) == 0) {
-        continue;
-      }
-      for (int det = 0; det < NFwdDet; ++det) {
-        const int sub = fwdSubBin(det, eta);
-        if (sub >= 0) {
-          fwd.ampl[det] += 1.;
-          fwd.ampl[sub] += 1.;
-        }
-      }
-    }
-  }
-
-  // ===========================================================================
   // Observables
   // ===========================================================================
-  // Bin content of p at (x, ybin[, zbin]), NaN for an empty bin.
-  static double profileValue(const TProfile2D* p, double x, int ybin)
-  {
-    if (!p) {
-      return std::numeric_limits<double>::quiet_NaN();
-    }
-    const int gb = p->GetBin(p->GetXaxis()->FindBin(x), ybin);
-    if (p->GetBinEntries(gb) <= 0.) {
-      return std::numeric_limits<double>::quiet_NaN();
-    }
-    return p->GetBinContent(gb);
-  }
+  // Bin content of p at (x, ybin, zbin), NaN for an empty bin.
   static double profileValue(const TProfile3D* p, double x, int ybin, int zbin)
   {
     if (!p) {
@@ -1709,11 +1566,10 @@ struct RadialFlowDecorr {
 
   // Observables of pT range ipt on x axis xAx (EXAxis): the mean-pass references are read at x = xMean of that axis
   // and the eta-bin index etaIdx(ipt, ieta); the recentering offsets at N_ch.
-  void computeEventObs(const PowerSums& s, int v, int level, const FwdSignal* fwd, float nCh, int xAx, float xMean, EventObs& evObs, int ipt)
+  void computeEventObs(const PowerSums& s, int v, int level, float nCh, int xAx, float xMean, EventObs& evObs, int ipt, const PhiSums* ph = nullptr)
   {
     const auto& input = inputs[v];
     const TProfile3D* pmean = input.pmean[xAx][level];
-    const TProfile2D* pmeanFwd = input.pmeanFwd[xAx][level];
     const double nan = std::numeric_limits<double>::quiet_NaN();
     evObs.nCh = nCh;
     for (int ieta = 0; ieta < nEta; ++ieta) {
@@ -1735,7 +1591,7 @@ struct RadialFlowDecorr {
           evObs.p1kBar[ieta] = evObs.mean[ieta] - mmpt;
         }
         const double wSum = s.wk[ieta][1];
-        if (cfgAziTA && wSum > FloatEpsilon) {
+        if (cfgObs.cfgAziTA && wSum > FloatEpsilon) {
           const auto* pq = input.pqmean[level];
           for (int ih = 0; ih < NHarm; ++ih) {
             const auto& q = s.harm[ieta][ih];
@@ -1752,28 +1608,86 @@ struct RadialFlowDecorr {
             evObs.qTA[ieta][ih] = {wSum * (oRe - mmpt * qRe), wSum * (oIm - mmpt * qIm)};
             evObs.bTA[ieta][ih] = {wSum * qRe, wSum * qIm};
           }
+          for (int ih = 0; ih < nHarmSums(); ++ih) {
+            const auto& q = s.harm[ieta][ih];
+            evObs.qPW[ieta][ih] = {q[0] - mmpt * q[2], q[1] - mmpt * q[3]};
+          }
           evObs.selfTA[ieta] = s.pmwk[ieta][2][2] - 2. * mmpt * s.pmwk[ieta][1][2] + mmpt * mmpt * s.wk[ieta][2];
           evObs.qTAValid[ieta] = true;
         }
       }
       evObs.dN[ieta] = evObs.nW[ieta] - profileValue(pmean, xMean, ybin, MeanN + 1);
     }
-    evObs.fwdValid.fill(false);
-    if (!fwd || !pmeanFwd) {
+    computeRegions(s, ph, pmean, xMean, evObs, ipt);
+  }
+
+  // Pair sums and counts of the near, transverse and away regions for every eta-bin pair of the maps (A <= C; the
+  // kernel is symmetric in dphi, so (C, A) is the same). S_i = sum w pT - <[pT]> sum w per azimuthal bin; the region
+  // sums of the circular correlation are taken from the Fourier transforms of S and of the bin weights (struct dft).
+  void computeRegions(const PowerSums& s, const PhiSums* ph, const TProfile3D* pmean, float xMean, EventObs& evObs, int ipt)
+  {
+    evObs.regValid = false;
+    if (!ph || cfgObs.cfgPairRegions <= 0) {
       return;
     }
-    for (int k = 0; k < nFwd; ++k) {
-      if (!fwd->valid[k]) {
+    const int nPhi = cfgObs.cfgPairRegions;
+    const int nHalf = nPhi / 2;
+    std::array<double, NEtaMax> mm{};
+    std::array<bool, NEtaMax> ok{};
+    // per eta bin and m = 0 ... n/2: {Re, Im} of the transforms of S and of sum w
+    std::array<std::array<std::array<double, 4>, NPhiRegMax / 2 + 1>, NEtaMax> f{};
+    for (int ieta = 1; ieta < nEta; ++ieta) {
+      mm[ieta] = profileValue(pmean, xMean, etaIdx(ipt, ieta) + 1, MeanPt + 1);
+      ok[ieta] = std::isfinite(mm[ieta]) && mm[ieta] != 0 && s.wk[ieta][1] > FloatEpsilon;
+      if (!ok[ieta]) {
         continue;
       }
-      const double m = profileValue(pmeanFwd, xMean, k + 1);
-      if (!std::isfinite(m)) {
-        continue;
+      const auto& b = ph->s[ieta];
+      for (int m = 0; m <= nHalf; ++m) {
+        double sRe = 0., sIm = 0., nRe = 0., nIm = 0.;
+        for (int i = 0; i < nPhi; ++i) {
+          const int k = (m * i) % nPhi;
+          const double dpi = b[i][0] - mm[ieta] * b[i][1];
+          sRe += dpi * dft.cosT[k];
+          sIm -= dpi * dft.sinT[k];
+          nRe += b[i][1] * dft.cosT[k];
+          nIm -= b[i][1] * dft.sinT[k];
+        }
+        f[ieta][m] = {sRe, sIm, nRe, nIm};
       }
-      evObs.fwd[k] = fwd->ampl[k];
-      evObs.dFwd[k] = fwd->ampl[k] - m;
-      evObs.fwdValid[k] = true;
     }
+    for (int ietaA = 1; ietaA < nEta; ++ietaA) {
+      for (int ietaC = ietaA; ietaC < nEta; ++ietaC) {
+        auto& sum = evObs.regSum[ietaA][ietaC];
+        auto& cnt = evObs.regCnt[ietaA][ietaC];
+        sum.fill(std::numeric_limits<double>::quiet_NaN());
+        cnt.fill(0.);
+        if (!ok[ietaA] || !ok[ietaC]) {
+          evObs.regSum[ietaC][ietaA] = sum;
+          evObs.regCnt[ietaC][ietaA] = cnt;
+          continue;
+        }
+        sum.fill(0.);
+        for (int m = 0; m <= nHalf; ++m) {
+          const auto& fa = f[ietaA][m];
+          const auto& fc = f[ietaC][m];
+          const double gS = fa[0] * fc[0] + fa[1] * fc[1];
+          const double gN = fa[2] * fc[2] + fa[3] * fc[3];
+          for (int r = 0; r < NPairRegions; ++r) {
+            sum[r] += dft.kernelHat[r][m] * gS;
+            cnt[r] += dft.kernelHat[r][m] * gN;
+          }
+        }
+        if (ietaA == ietaC) { // self pairs: distance 0, near side
+          const double m = mm[ietaA];
+          sum[RegNear] -= s.pmwk[ietaA][2][2] - 2. * m * s.pmwk[ietaA][1][2] + m * m * s.wk[ietaA][2];
+          cnt[RegNear] -= s.wk[ietaA][2];
+        }
+        evObs.regSum[ietaC][ietaA] = sum;
+        evObs.regCnt[ietaC][ietaA] = cnt;
+      }
+    }
+    evObs.regValid = true;
   }
 
   // Fill the fluctuation profiles of one (variation, level, pT range ipt), or of one bootstrap replica with
@@ -1783,6 +1697,12 @@ struct RadialFlowDecorr {
     auto fill = [w](const std::shared_ptr<TProfile3D>& p, double a, double b, double c, double val) {
       if (p) {
         p->Fill(a, b, c, val, w);
+      }
+    };
+    // pair-weighted: event weight times the number of pairs
+    auto fillPW = [w](const std::shared_ptr<TProfile3D>& p, double a, double b, double c, double val, double nPairs) {
+      if (p && nPairs > FloatEpsilon) {
+        p->Fill(a, b, c, val, w * nPairs);
       }
     };
 
@@ -1799,28 +1719,15 @@ struct RadialFlowDecorr {
       if (std::isfinite(evObs.c3[ieta])) {
         fill(h.obs, x, y, ObsC3, evObs.c3[ieta]);
       }
+      fill(h.obs, x, y, ObsNPairs, evObs.nW[ieta] * evObs.nW[ieta] - evObs.nW2[ieta]);
     }
 
-    // mirror-pair subevent (C2Sub, C3Sub) vs eta bin
+    // mirror-pair subevent C2Sub vs eta bin
     for (int ietaA = 1; ietaA <= (nEta - 1) / 2; ++ietaA) {
       int ietaC = nEta - ietaA;
       float c2Sub = evObs.p1kBar[ietaA] * evObs.p1kBar[ietaC];
-      // Mirror pairs (A, C = -A): both orderings are filled, each at the bin of its pair,
-      // so bins A < 0 hold AAB and bins C > 0 hold ABB of the same mirror pair.  For a
-      // symmetric collision system the two agree in expectation: eta -> -eta maps
-      // AAB(a, -a) onto AAB(-a, a) = ABB(a, -a).  Comparing bin A with bin nEta - A is
-      // therefore a forward/backward check, not two independent observables.
-      float c3SubA = evObs.c2[ietaA] * evObs.p1kBar[ietaC]; // AAB: 2 particles from A, 1 from C
-      float c3SubC = evObs.c2[ietaC] * evObs.p1kBar[ietaA]; // ABB: 2 particles from C, 1 from A
-
       if (std::isfinite(c2Sub)) {
         fill(h.obs, x, etaIdx(ipt, ietaA), ObsC2Sub, c2Sub);
-      }
-      if (std::isfinite(c3SubA)) {
-        fill(h.obs, x, etaIdx(ipt, ietaA), ObsC3Sub, c3SubA);
-      }
-      if (std::isfinite(c3SubC)) {
-        fill(h.obs, x, etaIdx(ipt, ietaC), ObsC3Sub, c3SubC);
       }
     }
 
@@ -1830,16 +1737,7 @@ struct RadialFlowDecorr {
         float etaValA = (etaLw[ietaA] + etaUp[ietaA]) / 2.0f;
         float etaValB = (etaLw[ietaC] + etaUp[ietaC]) / 2.0f;
 
-        float c2Sub = (ietaA == ietaC) ? static_cast<float>(evObs.c2[ietaA]) : evObs.p1kBar[ietaA] * evObs.p1kBar[ietaC];
-        // C3 sub-event map, ORDERED: cell (A,C) = c2[A] p1kBar[C] = <dpT dpT>_A <dpT>_C,
-        // two particles from A and one from C ("AAB").  The same pair of bins read the
-        // other way round, cell (C,A) = c2[C] p1kBar[A], is "ABB" (one from A, two from C).
-        // Both are filled, so the map carries AAB and ABB of every bin pair: the row at
-        // eta_A = eta_ref is AAB with the pair at eta_ref, the column is ABB.  Unlike C2,
-        // this map is NOT symmetric under A <-> C, and the two triangles must not be
-        // averaged or treated as duplicates.  Diagonal: the within-bin c3 ("AAA").
-        float c3Sub2D = (ietaA == ietaC) ? static_cast<float>(evObs.c3[ietaA]) : evObs.c2[ietaA] * evObs.p1kBar[ietaC];
-
+        const double c2Sub = (ietaA == ietaC) ? evObs.c2[ietaA] : evObs.p1kBar[ietaA] * evObs.p1kBar[ietaC];
         // multiplicity map <dN_A dN_C>, dN = N - <N> at N_ch from the mean pass (efficiency-weighted counts).
         // Diagonal: dN^2 - sum w^2, i.e. the variance without the self-pair (Poisson) term, as c2 for [pT].
         const double cNN = (ietaA == ietaC) ? evObs.dN[ietaA] * evObs.dN[ietaA] - evObs.nW2[ietaA] : evObs.dN[ietaA] * evObs.dN[ietaC];
@@ -1848,6 +1746,28 @@ struct RadialFlowDecorr {
         }
         if (std::isfinite(c2Sub)) {
           fill(h.c2Sub2D, x, etaValA, etaValB, c2Sub);
+          // number of distinct pairs: W_A W_C, or W^2 - sum w^2 on the diagonal (the denominator of c2)
+          fillPW(h.c2Sub2DPW, x, etaValA, etaValB, c2Sub, (ietaA == ietaC) ? evObs.nW[ietaA] * evObs.nW[ietaA] - evObs.nW2[ietaA] : evObs.nW[ietaA] * evObs.nW[ietaC]);
+        }
+        if (h.reg[RegNear] && evObs.regValid) {
+          for (int r = 0; r < NPairRegions; ++r) {
+            const double cnt = evObs.regCnt[ietaA][ietaC][r];
+            const double sum = evObs.regSum[ietaA][ietaC][r];
+            if (cnt > FloatEpsilon && std::isfinite(sum)) {
+              fillPW(h.reg[r], x, etaValA, etaValB, sum / cnt, cnt);
+            }
+          }
+        }
+        // pair-weighted c_n = sum_{i != j} w_i w_j dpT_i dpT_j cos(n dphi_ij) / sum_{i != j} w_i w_j, from the raw vectors
+        // (as C2Sub and the regions, so that the exact relations between them hold); self pairs removed on the diagonal
+        if (h.cnPW[0] && evObs.qTAValid[ietaA] && evObs.qTAValid[ietaC]) {
+          const bool diag = (ietaA == ietaC);
+          const double den = diag ? evObs.nW[ietaA] * evObs.nW[ietaA] - evObs.nW2[ietaA] : evObs.nW[ietaA] * evObs.nW[ietaC];
+          for (int ih = 0; ih < NHarmPWMax && h.cnPW[ih] && den > FloatEpsilon; ++ih) {
+            const auto& qa = evObs.qPW[ietaA][ih];
+            const auto& qc = evObs.qPW[ietaC][ih];
+            fillPW(h.cnPW[ih], x, etaValA, etaValB, (qa[0] * qc[0] + qa[1] * qc[1] - (diag ? evObs.selfTA[ietaA] : 0.)) / den, den);
+          }
         }
         // C_TA = (C_T + 2 C_A)/3 = c_0 + sum_n beta_n c_n: the pair covariance averaged over the transverse
         // (pi/3 <= |dphi| < 2pi/3) and away-side (|dphi| >= 2pi/3) regions with weights 1/3 and 2/3. It contains no
@@ -1879,35 +1799,6 @@ struct RadialFlowDecorr {
             }
             fill(h.c2TA2D, x, etaValA, etaValB, cTA);
           }
-        }
-        if (std::isfinite(c3Sub2D)) {
-          fill(h.c3Sub2D, x, etaValA, etaValB, c3Sub2D);
-        }
-      }
-    }
-
-    // forward amplitude a_k: <da^2>, <d[pT](eta) da> and <dN(eta) da>, with
-    // da = a - <a>, d[pT] = [pT] - <[pT]>, dN = N - <N>, the means at x from the mean pass
-    for (int k = 0; k < nFwd; ++k) {
-      if (!evObs.fwdValid[k]) {
-        continue;
-      }
-      const double da = evObs.dFwd[k];
-      if (h.fwdVar) {
-        h.fwdVar->Fill(x, k, da * da, w);
-      }
-      for (int ieta = 0; ieta < nEta; ++ieta) {
-        if (std::isfinite(evObs.p1kBar[ieta])) {
-          fill(h.covFwdPt, x, etaIdx(ipt, ieta), k, evObs.p1kBar[ieta] * da);
-        }
-        if (std::isfinite(evObs.dN[ieta])) {
-          fill(h.covFwdN, x, etaIdx(ipt, ieta), k, evObs.dN[ieta] * da);
-        }
-      }
-      // tag-tag covariances <da_k da_j> (all pairs; the diagonal repeats Prof_FwdAmpVar): forward subevents, e.g. A +- C
-      for (int j = 0; j < nFwd; ++j) {
-        if (evObs.fwdValid[j]) {
-          fill(h.covFwdFwd, x, k, j, da * evObs.dFwd[j]);
         }
       }
     }
@@ -2020,21 +1911,24 @@ struct RadialFlowDecorr {
       const std::string d = st == QABefore ? "CutQA/before/" : "CutQA/after/";
       auto h1 = [&](const char* name, const char* title, const AxisSpec& ax) { return histos.add<TH1>((d + name).c_str(), title, kTH1F, {ax}); };
       auto h2 = [&](const char* name, const char* title, const AxisSpec& ax, const AxisSpec& ay) { return histos.add<TH2>((d + name).c_str(), title, kTH2F, {ax, ay}); };
+      // track histograms in double: their bins pass 2^24 entries per job in Pb-Pb (float stops counting there)
+      auto t1 = [&](const char* name, const char* title, const AxisSpec& ax) { return histos.add<TH1>((d + name).c_str(), title, kTH1D, {ax}); };
+      auto t2 = [&](const char* name, const char* title, const AxisSpec& ax, const AxisSpec& ay) { return histos.add<TH2>((d + name).c_str(), title, kTH2D, {ax, ay}); };
       hists.qaEvt1D[QAVtxZ][st] = h1("hVtxZ", ";z_{vtx} (cm)", {200, -20., 20.});
       hists.qaEvt1D[QACent][st] = h1("hCent", ";centrality (%)", {centAxis1Per});
       hists.qaEvt1D[QAOccupancy][st] = h1("hOccupancy", ";trackOccupancyInTimeRange", {NbinsOccQA, 0., OccQAMax});
       hists.qaEvt2D[QANchNPV][st] = h2("hNch_NPV", ";N_{PV};N_{ch} (global tracks)", multQAAxis, multQAAxis);
       hists.qaEvt2D[QANchCent][st] = h2("hNch_cent", ";centrality (%);N_{ch} (global tracks)", centAxis1Per, multQAAxis);
-      hists.qaTrk1D[QAPt][st] = h1("hTrkPt", "", ptAxis);
-      hists.qaTrk1D[QAEta][st] = h1("hTrkEta", ";#eta", {60, -1.5, 1.5});
-      hists.qaTrk1D[QAItsNCls][st] = h1("hTrkItsNCls", ";ITS clusters", {8, -0.5, 7.5});
-      hists.qaTrk1D[QAItsChi2][st] = h1("hTrkItsChi2NCl", ";ITS #chi^{2}/cluster", {80, 0., 40.});
-      hists.qaTrk1D[QATpcNClsFound][st] = h1("hTrkTpcNClsFound", ";TPC found clusters", {161, -0.5, 160.5});
-      hists.qaTrk1D[QATpcCrossedRows][st] = h1("hTrkTpcCrossedRows", ";TPC crossed rows", {161, -0.5, 160.5});
-      hists.qaTrk1D[QATpcCrossedRowsOverFindable][st] = h1("hTrkTpcCrossedRowsOverFindable", ";TPC crossed rows / findable clusters", {75, 0., 1.5});
-      hists.qaTrk1D[QATpcChi2][st] = h1("hTrkTpcChi2NCl", ";TPC #chi^{2}/cluster", {100, 0., 10.});
-      hists.qaTrk2D[QADcaXYPt][st] = h2("hTrkDcaXY_pt", ";p_{T} (GeV/c);DCA_{xy} (cm)", ptAxis, {400, -1., 1.});
-      hists.qaTrk2D[QADcaZPt][st] = h2("hTrkDcaZ_pt", ";p_{T} (GeV/c);DCA_{z} (cm)", ptAxis, {300, -3., 3.});
+      hists.qaTrk1D[QAPt][st] = t1("hTrkPt", "", ptAxis);
+      hists.qaTrk1D[QAEta][st] = t1("hTrkEta", ";#eta", {60, -1.5, 1.5});
+      hists.qaTrk1D[QAItsNCls][st] = t1("hTrkItsNCls", ";ITS clusters", {8, -0.5, 7.5});
+      hists.qaTrk1D[QAItsChi2][st] = t1("hTrkItsChi2NCl", ";ITS #chi^{2}/cluster", {80, 0., 40.});
+      hists.qaTrk1D[QATpcNClsFound][st] = t1("hTrkTpcNClsFound", ";TPC found clusters", {161, -0.5, 160.5});
+      hists.qaTrk1D[QATpcCrossedRows][st] = t1("hTrkTpcCrossedRows", ";TPC crossed rows", {161, -0.5, 160.5});
+      hists.qaTrk1D[QATpcCrossedRowsOverFindable][st] = t1("hTrkTpcCrossedRowsOverFindable", ";TPC crossed rows / findable clusters", {75, 0., 1.5});
+      hists.qaTrk1D[QATpcChi2][st] = t1("hTrkTpcChi2NCl", ";TPC #chi^{2}/cluster", {100, 0., 10.});
+      hists.qaTrk2D[QADcaXYPt][st] = t2("hTrkDcaXY_pt", ";p_{T} (GeV/c);DCA_{xy} (cm)", ptAxis, {400, -1., 1.});
+      hists.qaTrk2D[QADcaZPt][st] = t2("hTrkDcaZ_pt", ";p_{T} (GeV/c);DCA_{z} (cm)", ptAxis, {300, -3., 3.});
     }
   }
 
@@ -2073,14 +1967,6 @@ struct RadialFlowDecorr {
       }
       hists.nchCent[v] = reg(v).add<TH2>((systPrefix(v) + "Hist2D_globalTracks_cent").c_str(), "cent (%);N_{ch} (global tracks)", kTH2F, {{centAxis1Per}, {nchAxisObs}});
     }
-  }
-
-  void declareFwdQA()
-  {
-    if (hists.fwdEta) {
-      return;
-    }
-    hists.fwdEta = histos.add<TProfile>("FwdQA/Prof_Eta_fwdbin", ";forward bin;amplitude-weighted #LT#eta#GT", kTProfile, {fwdAxis});
   }
 
   void declareEff(uint32_t mask)
@@ -2143,21 +2029,16 @@ struct RadialFlowDecorr {
       for (int l = 0; l < nLev; ++l) {
         const std::string p = systPrefix(v) + (isMC ? mcDir[l] : std::string{});
         auto& h = hists.mean[v][l];
-        // Base: both x axes; variations: the centrality axis, and in DATA with cfgFwd also the narrow N_ch axis (the
-        // means of the forward predictor at fixed N_ch)
+        // Base: both x axes; variations: the centrality axis
         for (int ax = 0; ax < NXAxes; ++ax) {
-          if (v != SystBase && ax == XNch && (isMC || !cfgFwdOpt.cfgFwd)) {
+          if (v != SystBase && ax == XNch) {
             continue;
           }
           const AxisSpec& xa = ax == XNch ? nchAxisObs : centAxis1Per;
-          h.mean[ax] = r.add<TProfile3D>(onXAxis(p + "Prof_Mean_Nch_etabin_obs", ax).c_str(), onXAxis(";N_{ch};#eta-bin;observable (0 #LT[p_{T}]#GT, 1 #LT N#GT)", ax).c_str(), kTProfile3D, {{xa}, {etaBinAxis}, {NMeanObs, -0.5, static_cast<double>(NMeanObs) - 0.5}});
-          if (cfgFwdOpt.cfgFwd) {
-            h.fwdMean[ax] = r.add<TProfile2D>(onXAxis(p + "Prof_FwdAmpMean_Nch_fwdbin", ax).c_str(), onXAxis(";N_{ch};forward bin;#LT a#GT", ax).c_str(), kTProfile2D, {{xa}, {fwdAxis}});
-          }
+          h.mean[ax] = r.add<TProfile3D>(onXAxis(p + "Prof_Mean_Nch_etabin_obs", ax).c_str(), onXAxis(";N_{ch};#eta-bin;observable (0 #LT[p_{T}]#GT, 1 #LT N#GT, 2 #LT#Sigma p_{T}#GT)", ax).c_str(), kTProfile3D, {{xa}, {etaBinAxis}, {NMeanObs, -0.5, static_cast<double>(NMeanObs) - 0.5}});
           dropBinSumw2(h.mean[ax]);
-          dropBinSumw2(h.fwdMean[ax]);
         }
-        if (cfgAziTA) {
+        if (cfgObs.cfgAziTA) {
           h.qMean = r.add<TProfile3D>((p + "Prof_QMean_Nch_etabin_comp").c_str(), ";N_{ch};#eta-bin;4(n-1) + {Re q_{n}, Im q_{n}, Re o_{n}, Im o_{n}}", kTProfile3D, {{nchAxisQMean}, {etaBinAxis}, {NHarmComp * NHarm, -0.5, NHarmComp * NHarm - 0.5}});
         }
         dropBinSumw2(h.qMean);
@@ -2168,29 +2049,26 @@ struct RadialFlowDecorr {
   // Fluctuation-pass profiles named prefix + name + suffix, with x axis ax.
   // nCnMax: momentum-weighted c_n maps for 2 <= n <= nCnMax (NHarm: Base, or every variation with cfgSystHarm;
   // NHarmBoot: the bootstrap replicas). dnMask: the d_n maps booked (bit n - 1; all: Base, or every variation with
-  // cfgSystHarm; BootDnMask: the replicas). fwdOnly: only the forward objects (variations on the coarse N_ch axis).
-  // pT range ipt > 0: the eta-bin index profiles are those of range 0 (h0), the maps get the suffix ptSuffix(ipt),
-  // and the forward-only profiles (no pT dependence) are not booked again.
-  FlucHists declareFluc(HistogramRegistry& r, const std::string& p, const std::string& s, int xAx, const AxisSpec& ax, int nCnMax, uint32_t dnMask, int ipt, const FlucHists* h0, bool fwdOnly = false)
+  // cfgSystHarm; BootDnMask: the replicas).
+  // pT range ipt > 0: the eta-bin index profile is that of range 0 (h0), the maps get the suffix ptSuffix(ipt).
+  // pairReg: registry of the pair-weighted maps of cfgPairRegions (Base: histosPair, replicas: their own; nullptr: none;
+  // the replicas keep the sum of squared weights, see dropBinSumw2PW). Ranges off in cfgPtRangeMask get only the shared eta-bin index profile.
+  FlucHists declareFluc(HistogramRegistry& r, const std::string& p, const std::string& s, int xAx, const AxisSpec& ax, int nCnMax, uint32_t dnMask, int ipt, const FlucHists* h0, HistogramRegistry* pairReg = nullptr, int nPW = 0)
   {
     FlucHists h;
     auto n = [&](const char* name) { return onXAxis(p + name + s + ptSuffix(ipt), xAx); };
     auto t = [&](const char* title) { return onXAxis(title, xAx); };
-    if (fwdOnly) {
-      declareFwd(h, r, n, t, ax);
-      return h;
-    }
     if (ipt > 0) {
       h.obs = h0->obs;
-      h.covFwdPt = h0->covFwdPt;
-      h.covFwdN = h0->covFwdN;
     } else {
-      h.obs = r.add<TProfile3D>(n("Prof_Obs_Nch_etabin_obs").c_str(), t(";N_{ch};#eta-bin;observable (0 N, 1 [p_{T}], 2 c_{2}, 3 c_{3}, 4 C_{2}^{sub} mirror, 5 C_{3}^{sub} mirror)").c_str(), kTProfile3D, {{ax}, {etaBinAxis}, {NFlucObs, -0.5, static_cast<double>(NFlucObs) - 0.5}});
+      h.obs = r.add<TProfile3D>(n("Prof_Obs_Nch_etabin_obs").c_str(), t(";N_{ch};#eta-bin;observable (0 N, 1 [p_{T}], 2 c_{2}, 3 c_{3}, 4 C_{2}^{sub} mirror, 5 unused, 6 N(N-1))").c_str(), kTProfile3D, {{ax}, {etaBinAxis}, {NFlucObs, -0.5, static_cast<double>(NFlucObs) - 0.5}});
+    }
+    if (!ptRangeOn(ipt)) {
+      return h; // range off (cfgPtRangeMask): only the eta-bin index profile, shared by the ranges
     }
     h.c2Sub2D = r.add<TProfile3D>(n("Prof_C2Sub2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C}").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
     h.cNN2D = r.add<TProfile3D>(n("Prof_CNN2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};#LT #delta N_{A} #delta N_{C}#GT").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
-    h.c3Sub2D = r.add<TProfile3D>(n("Prof_C3Sub2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A} (pair);#eta_{C} (single)").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
-    if (cfgAziTA) {
+    if (cfgObs.cfgAziTA) {
       h.c2TA2D = r.add<TProfile3D>(n("Prof_C2SubTA2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};C_{TA} = (C_{T} + 2C_{A})/3").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
       h.c1Sub2D = r.add<TProfile3D>(n("Prof_C2SubCos1_2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};c_{1}").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
       for (int ih = 1; ih < std::min(nCnMax, NHarm); ++ih) {
@@ -2203,19 +2081,20 @@ struct RadialFlowDecorr {
         h.dn2D[ih] = r.add<TProfile3D>(n(Form("Prof_PairCos%d_2D_Nch_etaA_etaC", ih + 1)).c_str(), t(Form(";N_{ch};#eta_{A};#eta_{C};d_{%d}", ih + 1)).c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
       }
     }
-    if (cfgFwdOpt.cfgFwd && ipt == 0) {
-      declareFwd(h, r, n, t, ax);
+    if (pairReg && cfgObs.cfgPairRegions > 0) {
+      static const std::array<const char*, NPairRegions> regName = {"Near", "Trans", "Away"};
+      auto& rp = *pairReg;
+      h.c2Sub2DPW = rp.add<TProfile3D>(n("Prof_C2SubPW2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};C_{2}^{sub}, pair-weighted").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
+      if (cfgObs.cfgAziTA) {
+        for (int ih = 0; ih < std::min(nPW, NHarmPWMax); ++ih) {
+          h.cnPW[ih] = rp.add<TProfile3D>(n(Form("Prof_C2SubCos%dPW_2D_Nch_etaA_etaC", ih + 1)).c_str(), t(Form(";N_{ch};#eta_{A};#eta_{C};c_{%d}, pair-weighted", ih + 1)).c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
+        }
+      }
+      for (int rg = 0; rg < NPairRegions; ++rg) {
+        h.reg[rg] = rp.add<TProfile3D>(n(Form("Prof_C2SubReg%sPW2D_Nch_etaA_etaC", regName[rg])).c_str(), t(Form(";N_{ch};#eta_{A};#eta_{C};C_{%s}, pair-weighted", regName[rg])).c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
+      }
     }
     return h;
-  }
-  // forward objects of declareFluc (pT range 0): <da^2>, <d[pT] da>, <dN da>, <da_i da_j>
-  template <typename N, typename T>
-  void declareFwd(FlucHists& h, HistogramRegistry& r, const N& n, const T& t, const AxisSpec& ax)
-  {
-    h.fwdVar = r.add<TProfile2D>(n("Prof_FwdAmpVar_Nch_fwdbin").c_str(), t(";N_{ch};forward bin;#LT #delta a^{2}#GT").c_str(), kTProfile2D, {{ax}, {fwdAxis}});
-    h.covFwdPt = r.add<TProfile3D>(n("Prof_CovFwdAmpMeanpT_Nch_etabin_fwdbin").c_str(), t(";N_{ch};#eta-bin;forward bin;#LT #delta[p_{T}] #delta a#GT").c_str(), kTProfile3D, {{ax}, {etaBinAxis}, {fwdAxis}});
-    h.covFwdN = r.add<TProfile3D>(n("Prof_CovFwdAmpNch_Nch_etabin_fwdbin").c_str(), t(";N_{ch};#eta-bin;forward bin;#LT #delta N #delta a#GT").c_str(), kTProfile3D, {{ax}, {etaBinAxis}, {fwdAxis}});
-    h.covFwdFwd = r.add<TProfile3D>(n("Prof_CovFwdAmpFwdAmp_Nch_fwdbin_fwdbin").c_str(), t(";N_{ch};forward bin i;forward bin j;#LT #delta a_{i} #delta a_{j}#GT").c_str(), kTProfile3D, {{ax}, {fwdAxis}, {fwdAxis}});
   }
 
   // Profiles filled with unit weights only (everything but the bootstrap replicas) do not need the per-bin
@@ -2229,7 +2108,7 @@ struct RadialFlowDecorr {
   }
   static void dropBinSumw2(const FlucHists& h)
   {
-    for (const auto& p : {h.obs, h.c2Sub2D, h.cNN2D, h.c2TA2D, h.c1Sub2D, h.c3Sub2D, h.covFwdPt, h.covFwdN, h.covFwdFwd}) {
+    for (const auto& p : {h.obs, h.c2Sub2D, h.cNN2D, h.c2TA2D, h.c1Sub2D}) {
       dropBinSumw2(p);
     }
     for (const auto& p : h.cn2D) {
@@ -2238,13 +2117,23 @@ struct RadialFlowDecorr {
     for (const auto& p : h.dn2D) {
       dropBinSumw2(p);
     }
-    dropBinSumw2(h.fwdVar);
+  }
+
+  // Pair-weighted maps outside the replicas: the per-bin sum of squared weights only serves the profile's own error
+  // (the uncertainties come from the replicas), so it is dropped: a quarter of their memory. Values are unchanged.
+  static void dropBinSumw2PW(const FlucHists& h)
+  {
+    dropBinSumw2(h.c2Sub2DPW);
+    for (const auto& p : h.cnPW) {
+      dropBinSumw2(p);
+    }
+    for (const auto& p : h.reg) {
+      dropBinSumw2(p);
+    }
   }
 
   // Fluctuation profiles of every variation, level and pT range: Base on the N_ch axis and (cfgCentAxis) the
-  // centrality axis, every variation on the centrality axis; in DATA with cfgFwd every variation also has the forward
-  // objects (pT range 0) on the coarse N_ch axis of the replicas (nchAxisBoot), with the deviations from the mean of
-  // the narrow N_ch bin as for the replicas.
+  // centrality axis, every variation on the centrality axis.
   void declareFlucAll(uint32_t mask, bool isMC)
   {
     static const std::array<std::string, NLevels> mcDir = {"MCGen/", "MCReco/", "MCRecoEffCorr/"};
@@ -2257,10 +2146,6 @@ struct RadialFlowDecorr {
         for (int ax = 0; ax < NXAxes; ++ax) {
           auto& hv = hists.fluc[ax][v][l];
           if (v != SystBase && ax == XNch) {
-            if (!isMC && cfgFwdOpt.cfgFwd) {
-              hv[0] = declareFluc(reg(v), systPrefix(v), "", ax, nchAxisBoot, 1, 0u, 0, nullptr, true);
-              dropBinSumw2(hv[0]);
-            }
             continue;
           }
           if (v == SystBase && ax == XCent && !cfgCentAxis) {
@@ -2268,8 +2153,22 @@ struct RadialFlowDecorr {
           }
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
             const bool allHarm = v == SystBase || cfgSyst.cfgSystHarm;
-            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << NHarm) - 1 : 0u, ipt, hv.data());
+            // pair-weighted maps (cfgPairRegions): Base on N_ch with c_1 ... c_cfgNHarmPW (histosPair); Base and the DATA
+            // variations on centrality with c_1 (the variation shifts of the pair-weighted results)
+            HistogramRegistry* pairReg = nullptr;
+            int nPW = 0;
+            if (cfgObs.cfgPairRegions > 0) {
+              if (v == SystBase) {
+                pairReg = &histosPair;
+                nPW = ax == XNch ? cfgObs.cfgNHarmPW.value : NHarmPWVar;
+              } else if (!isMC && ax == XCent) {
+                pairReg = &reg(v);
+                nPW = NHarmPWVar;
+              }
+            }
+            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << NHarm) - 1 : 0u, ipt, hv.data(), pairReg, nPW);
             dropBinSumw2(hv[ipt]);
+            dropBinSumw2PW(hv[ipt]);
           }
         }
       }
@@ -2284,7 +2183,7 @@ struct RadialFlowDecorr {
   {
     for (int s = 0; s < bootstrap.n; ++s) {
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-        hists.boot[s][ipt] = declareFluc(bootReg(s), "Bootstrap/", Form("_sample%d", cfgBootstrapFirst + s), bootstrap.axis, bootstrap.axis == XNch ? nchAxisBoot : centAxis1Per, NHarmBoot, BootDnMask, ipt, hists.boot[s].data());
+        hists.boot[s][ipt] = declareFluc(bootReg(s), "Bootstrap/", Form("_sample%d", cfgBootstrapFirst + s), bootstrap.axis, bootstrap.axis == XNch ? nchAxisBoot : centAxis1Per, NHarmBoot, BootDnMask, ipt, hists.boot[s].data(), &bootReg(s), std::min(NHarmPWBoot, cfgObs.cfgNHarmPW.value));
       }
     }
   }
@@ -2307,9 +2206,6 @@ struct RadialFlowDecorr {
   {
     declareNchCent(maskAll);
     declareFlatQA("MCReco/");
-    if (cfgFwdOpt.cfgFwd) {
-      declareFwdQA();
-    }
     declareMean(maskAll, true);
     histos.add("Prof_Weights_pT_type", ";p_{T};weight (0 eff, 1 fake, 2 w)", kTProfile2D, {{effPtEdges(), "p_{T} (GeV/c)"}, {3, -0.5, 2.5}});
   }
@@ -2318,9 +2214,6 @@ struct RadialFlowDecorr {
   {
     declareNchCent(maskAll);
     declareFlatQA("MCReco/");
-    if (cfgFwdOpt.cfgFwd) {
-      declareFwdQA();
-    }
     declareFlucAll(maskAll, true);
   }
 
@@ -2334,9 +2227,6 @@ struct RadialFlowDecorr {
   {
     declareNchCent(maskAll);
     declareFlatQA("");
-    if (cfgFwdOpt.cfgFwd) {
-      declareFwdQA();
-    }
     declareMean(maskAll, false);
     histos.add("Prof_Weights_pt_eta_type", ";p_{T} (GeV/c);#eta;weight (0 eff, 1 fake, 2 w_{#phi})", kTProfile3D, {{effPtEdges(), "p_{T} (GeV/c)"}, {NbinsEtaFine, -EtaFineMax, EtaFineMax}, {3, -0.5, 2.5}});
   }
@@ -2349,9 +2239,6 @@ struct RadialFlowDecorr {
     }
     declareNchCent(maskAll);
     declareFlatQA("");
-    if (cfgFwdOpt.cfgFwd) {
-      declareFwdQA();
-    }
     declareFlucAll(maskAll, false);
     if (bootstrap.on) {
       declareBootstrapHists();
@@ -2566,12 +2453,10 @@ struct RadialFlowDecorr {
     }
     const int nLev = isMC ? NLevels : 1;
     // x axes whose means this job reads. Base: N_ch for its profiles (not with cfgReplicasOnly) and the N_ch replicas,
-    // centrality for its profiles with cfgCentAxis and the centrality replicas. Variations: centrality, and in DATA with
-    // cfgFwd the narrow N_ch axis (forward objects at fixed N_ch).
+    // centrality for its profiles with cfgCentAxis and the centrality replicas. Variations: centrality.
     const bool isBase = v == SystBase;
     const bool replicasOfV = isBase && bootstrap.on;
-    const bool fwdNchOfVar = !isBase && !isMC && cfgFwdOpt.cfgFwd;
-    const std::array<bool, NXAxes> needAx = {(isBase && (!cfgReplicasOnly || (replicasOfV && bootstrap.axis == XNch))) || fwdNchOfVar,
+    const std::array<bool, NXAxes> needAx = {isBase && (!cfgReplicasOnly || (replicasOfV && bootstrap.axis == XNch)),
                                              !isBase || (cfgCentAxis && !cfgReplicasOnly) || (replicasOfV && bootstrap.axis == XCent)};
     for (int l = 0; l < nLev; ++l) {
       const std::string d = isMC ? mcDir[l] : std::string{};
@@ -2607,18 +2492,8 @@ struct RadialFlowDecorr {
                path.c_str(), meanName.c_str(), p->GetXaxis()->GetNbins(), p->GetXaxis()->GetBinWidth(1), p->GetXaxis()->GetXmin(),
                p->GetYaxis()->GetNbins(), xa.getNbins(), xWidth, xa.binEdges[0], ptRange.n * (nEta + 1), ptRange.n, nEta + 1);
         }
-        if (cfgFwdOpt.cfgFwd) {
-          const std::string fwdName = onXAxis(d + "Prof_FwdAmpMean_Nch_fwdbin", ax);
-          loadProfileFromList(lst, fwdName.c_str(), inputs[v].pmeanFwd[ax][l]);
-          auto*& pf = inputs[v].pmeanFwd[ax][l];
-          if (pf && (pf->GetYaxis()->GetNbins() != nFwd || pf->GetXaxis()->GetNbins() != xa.getNbins())) {
-            LOGF(error, "%s: %s has %d x and %d forward bins, this job %d and %d; forward covariances not filled",
-                 path.c_str(), fwdName.c_str(), pf->GetXaxis()->GetNbins(), pf->GetYaxis()->GetNbins(), xa.getNbins(), nFwd);
-            pf = nullptr;
-          }
-        }
       }
-      if (cfgAziTA) {
+      if (cfgObs.cfgAziTA) {
         loadProfileFromList(lst, (d + "Prof_QMean_Nch_etabin_comp").c_str(), inputs[v].pqmean[l]);
         if (!inputs[v].pqmean[l] || inputs[v].pqmean[l]->GetZaxis()->GetNbins() != NHarmComp * NHarm ||
             inputs[v].pqmean[l]->GetYaxis()->GetNbins() != ptRange.n * (nEta + 1)) {
@@ -2709,6 +2584,13 @@ struct RadialFlowDecorr {
       ptRange.lo[k] = PtRanges[k][0];
       ptRange.hi[k] = PtRanges[k][1];
     }
+    {
+      constexpr uint32_t AllPt = (1u << NPtMax) - 1;
+      if (cfgObs.cfgPtRangeMask.value <= 0 || (static_cast<uint32_t>(cfgObs.cfgPtRangeMask.value) & ~AllPt) != 0u) {
+        LOGF(fatal, "cfgPtRangeMask = %d: a nonzero combination of bits 0 to %d", cfgObs.cfgPtRangeMask.value, NPtMax - 1);
+      }
+      ptRange.mask = static_cast<uint32_t>(cfgObs.cfgPtRangeMask.value);
+    }
     if (cfgRunGetEff || cfgRunGetMCFlat || cfgRunGetDataFlat) {
       LOGF(info, "Efficiency/flattening pass: maps filled over the pT range [%.2f, %.2f] GeV/c", PtMin, PtMax);
     }
@@ -2717,7 +2599,7 @@ struct RadialFlowDecorr {
       for (int k = 0; k < ptRange.n; ++k) {
         ranges += Form("%s(%.2f, %.2f]%s", k > 0 ? ", " : "", ptRange.lo[k], ptRange.hi[k], ptSuffix(k).c_str());
       }
-      LOGF(info, "Mean/fluctuation pass: tracks in [%.2f, %.2f] GeV/c, observable pT ranges %s GeV/c", PtMin, PtMax, ranges.c_str());
+      LOGF(info, "Mean/fluctuation pass: tracks in [%.2f, %.2f] GeV/c, observable pT ranges %s GeV/c; fluctuation pass: cfgPtRangeMask = %u", PtMin, PtMax, ranges.c_str(), ptRange.mask);
     }
 
     // ---- observable eta binning (width = effEtaBinWidth) --------------------------
@@ -2764,34 +2646,6 @@ struct RadialFlowDecorr {
       // index axis: pT range ipt, eta bin ieta at etaIdx(ipt, ieta) = ipt * (nEta + 1) + ieta
       const int nIdx = ptRange.n * (nEta + 1);
       etaBinAxis = AxisSpec{nIdx, -0.5, static_cast<double>(nIdx) - 0.5, ptRange.n > 1 ? "p_{T} range #times (n_{#eta} + 1) + #eta bin" : "#eta bin Number"};
-    }
-
-    // ---- forward bins: detector totals, then the eta sub-bins of each detector ----
-    {
-      static const std::array<const char*, NFwdDet> detName = {"FT0A", "FT0C", "FV0A"};
-      fwdEdges = {cfgFwdOpt.cfgFwdEtaEdgesFT0A.value, cfgFwdOpt.cfgFwdEtaEdgesFT0C.value, cfgFwdOpt.cfgFwdEtaEdgesFV0A.value};
-      fwdLabels.assign(detName.begin(), detName.end());
-      nFwd = NFwdDet;
-      for (int det = 0; det < NFwdDet; ++det) {
-        auto& e = fwdEdges[det];
-        if (e.size() < MinEdges || !std::is_sorted(e.begin(), e.end())) {
-          LOGF(fatal, "%s eta edges must be >= 2 increasing values", detName[det]);
-        }
-        fwdOffset[det] = nFwd;
-        for (std::size_t i = 0; i + 1 < e.size(); ++i) {
-          fwdLabels.push_back(Form("%s %.1f<#eta<%.1f", detName[det], e[i], e[i + 1]));
-          ++nFwd;
-        }
-      }
-      if (nFwd > NFwdMax) {
-        LOGF(fatal, "%d forward bins exceed NFwdMax=%d", nFwd, NFwdMax);
-      }
-      fwdAxis = AxisSpec{nFwd, -0.5, nFwd - 0.5, "forward bin"};
-      std::string list;
-      for (int k = 0; k < nFwd; ++k) {
-        list += Form("%s%d %s", k > 0 ? ", " : "", k, fwdLabels[k].c_str());
-      }
-      LOGF(info, "RadialFlowDecorr forward bins: %s", list.c_str());
     }
 
     // ---- variations ----
@@ -2845,15 +2699,52 @@ struct RadialFlowDecorr {
       LOGF(fatal, "cfgReplicasOnly needs the DataFluc pass with replicas (cfgNBootstrap > 0, cfgBootstrapAxis > 0)");
     }
     bootstrap.n = bootstrap.on ? cfgNBootstrap.value : 0;
+    if (cfgObs.cfgPairRegions < 0 || cfgObs.cfgPairRegions > NPhiRegMax || cfgObs.cfgPairRegions % NPhiRegMult != 0) {
+      LOGF(fatal, "cfgPairRegions = %d: 0 (off) or a multiple of %d up to %d", cfgObs.cfgPairRegions.value, NPhiRegMult, NPhiRegMax);
+    }
+    if (cfgObs.cfgNHarmPW < 1 || cfgObs.cfgNHarmPW > NHarmPWMax) {
+      LOGF(fatal, "cfgNHarmPW = %d: 1 to %d", cfgObs.cfgNHarmPW.value, NHarmPWMax);
+    }
+    if (cfgObs.cfgPairRegions > 0) {
+      const int nPhi = cfgObs.cfgPairRegions;
+      const int n6 = nPhi / NPhiRegMult, n3 = 2 * n6;
+      const double twoPi = 2. * std::acos(-1.);
+      for (int k = 0; k < nPhi; ++k) {
+        dft.cosT[k] = std::cos(twoPi * k / nPhi);
+        dft.sinT[k] = std::sin(twoPi * k / nPhi);
+      }
+      for (int m = 0; m <= nPhi / 2; ++m) {
+        const double norm = (m == 0 || 2 * m == nPhi) ? 1. / nPhi : 2. / nPhi;
+        for (int r = 0; r < NPairRegions; ++r) {
+          double kh = 0.;
+          for (int d = 0; d < nPhi; ++d) {
+            const int dist = std::min(d, nPhi - d);
+            double kr = 0.;
+            if (r == RegNear) {
+              kr = dist < n6 ? 1. : (dist == n6 ? 0.5 : 0.);
+            } else if (r == RegTrans) {
+              kr = (dist > n6 && dist < n3) ? 1. : ((dist == n6 || dist == n3) ? 0.5 : 0.);
+            } else {
+              kr = dist > n3 ? 1. : (dist == n3 ? 0.5 : 0.);
+            }
+            kh += kr * dft.cosT[(m * d) % nPhi];
+          }
+          dft.kernelHat[r][m] = norm * kh;
+        }
+      }
+    }
     if (bootstrap.on && cfgNBootstrap > MaxBoot) {
       LOGF(fatal, "cfgNBootstrap=%d exceeds the maximum of %d replicas", cfgNBootstrap.value, MaxBoot);
     }
     {
-      // objects per replica, as booked in declareFluc (C2Sub, CNN, C3Sub, C_TA, c1 ... c_KNHarmBoot, d_1 ... d_7; Obs
-      // and forward in range 0 only), all pT ranges in one registry: 23 + 18 = 41, so 12 per registry and 36 in all
-      const int nTA = cfgAziTA ? 1 + NHarmBoot + NDnBoot : 0;
-      const int nFwdObj = cfgFwdOpt.cfgFwd ? 4 : 0;
-      const int perReplica = 4 + nTA + nFwdObj + (ptRange.n - 1) * (3 + nTA);
+      // objects per replica, as booked in declareFluc (per pT range of cfgPtRangeMask: C2Sub, CNN, C_TA,
+      // c1 ... c_KNHarmBoot, d_1 ... d_7; once: Obs), all pT ranges in one registry: with the three ranges
+      // 1 + 3 x 17 = 52, so 9 per registry and 36 in all; cfgPairRegions adds C2Sub, c_1 ... c_3 (NHarmPWBoot)
+      // pair-weighted and the three regions per pT range: 73, 7 per registry, 28 in all
+      const int nTA = cfgObs.cfgAziTA ? 1 + NHarmBoot + NDnBoot : 0;
+      const int nReg = cfgObs.cfgPairRegions > 0 ? 1 + (cfgObs.cfgAziTA ? std::min(NHarmPWBoot, cfgObs.cfgNHarmPW.value) : 0) + NPairRegions : 0;
+      const int nPtOn = std::popcount(ptRange.mask);
+      const int perReplica = 1 + nPtOn * (2 + nTA + nReg);
       bootstrap.perReg = MaxRegistryObjects / perReplica;
       const int nFit = std::min(MaxBoot, NBootRegistries * bootstrap.perReg);
       if (bootstrap.on && bootstrap.n > nFit) {
@@ -2861,14 +2752,14 @@ struct RadialFlowDecorr {
       }
     }
     if (cfgRunMCFluc || cfgRunDataFluc) {
-      // fluctuation objects of one variation in histosSystA-E, as booked in declareFlucAll (centrality axis; DATA: the
-      // forward objects on the coarse N_ch axis) and declareCounts (+ the (centrality, N_ch) map), with the two pT ranges:
-      // 48 (DATA with cfgSystHarm) and 48 (MC without), so that NSystPerRegistry = 6 fit; MC with cfgSystHarm (126
-      // each) must be split with cfgSystMask
+      // fluctuation objects of one variation in histosSystA-E, as booked in declareFlucAll (centrality axis) and
+      // declareCounts (+ the (centrality, N_ch) map), with the three pT ranges: 55 (DATA with cfgSystHarm; 70 with the
+      // pair-weighted C2Sub, c_1 and regions of cfgPairRegions) and 42 (MC without), so that NSystPerRegistry = 6 fit; MC
+      // with cfgSystHarm (159 each) must be split with cfgSystMask
       const int nLev = cfgRunMCFluc ? NLevels : 1;
-      const int perRange = 3 + (cfgAziTA ? 2 + (cfgSyst.cfgSystHarm ? 2 * NHarm - 1 : 0) : 0);
-      const int fwdNch = (!cfgRunMCFluc && cfgFwdOpt.cfgFwd) ? 4 : 0;
-      const int perVar = nLev * (1 + (cfgFwdOpt.cfgFwd ? 4 : 0) + ptRange.n * perRange) + fwdNch + 3;
+      const int perRange = 2 + (cfgObs.cfgAziTA ? 2 + (cfgSyst.cfgSystHarm ? 2 * NHarm - 1 : 0) : 0);
+      const int perPairVar = (!cfgRunMCFluc && cfgObs.cfgPairRegions > 0) ? 1 + (cfgObs.cfgAziTA ? NHarmPWVar : 0) + NPairRegions : 0;
+      const int perVar = nLev * (1 + std::popcount(ptRange.mask) * perRange) + std::popcount(ptRange.mask) * perPairVar + 3;
       std::array<int, NSyst> nInReg{};
       for (int v = 1; v < NSyst; ++v) {
         if (TESTBIT(maskAll, v)) {
@@ -2892,9 +2783,8 @@ struct RadialFlowDecorr {
     int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     ccdb->setCreatedNotAfter(now);
     // a missing object returns nullptr: every lookup is checked (a missing variation input switches
-    // the variation off, a missing Base input or alignment is fatal, a missing gain gives unit gains)
+    // the variation off, a missing Base input is fatal)
     ccdb->setFatalWhenNull(false);
-    fwdCalib.fv0Det = o2::fv0::Geometry::instance(o2::fv0::Geometry::eUninitialized);
 
     std::string sysDir;
     switch (cfgSys) {
@@ -2915,9 +2805,10 @@ struct RadialFlowDecorr {
     }
     const std::string pathEff = cfgCCDBUserPath.value + "/" + sysDir + "/Job1_EffMaps";
     const std::string pathMCFlat = cfgCCDBUserPath.value + "/" + sysDir + "/Job1_MCFlatMaps";
-    const std::string pathMCMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_MCMean";
+    const std::string meanTag = cfgNch.cfgMeanTag.value.empty() ? std::string{} : "_" + cfgNch.cfgMeanTag.value;
+    const std::string pathMCMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_MCMean" + meanTag;
     const std::string pathDataFlat = cfgCCDBUserPath.value + "/" + sysDir + "/Job1_DataFlatMaps";
-    const std::string pathDataMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_DataMean";
+    const std::string pathDataMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_DataMean" + meanTag;
 
     // ---- inputs of each variation; a variation without its inputs is switched off ----
     // variations used by the enabled passes
@@ -3280,7 +3171,6 @@ struct RadialFlowDecorr {
   // MC: mean pT (truth / reco / reco-eff-corrected)
   // ===========================================================================
   void processMCMean(aod::McCollisions::iterator const&, McRecoCollisions const& recoCollisions,
-                     aod::BCsWithTimestamps const&, aod::FT0s const&, aod::FV0As const&,
                      FilteredTCs const& mcTracks, aod::McParticles const& mcParticles)
   {
     const int64_t best = bestRecoCollision(recoCollisions);
@@ -3409,15 +3299,7 @@ struct RadialFlowDecorr {
       }
       flushTrackCounts();
 
-      // --- forward detectors: charged primaries (truth) and amplitudes (reco) ---
-      FwdSignal fwdTru, fwdReco;
-      if (cfgFwdOpt.cfgFwd) {
-        loadFwdCalib(coll.template bc_as<aod::BCsWithTimestamps>(), false);
-        computeFwdTruth(mcParticles, fwdTru);
-        computeFwdReco(coll, vz, fwdReco);
-      }
-
-      // --- <[pT]> and <N> per eta bin, <a> per forward bin ---
+      // --- <[pT]> and <N> per eta bin ---
       for (int v = 0; v < NSyst; ++v) {
         if (!TESTBIT(ev.mask, v)) {
           continue;
@@ -3439,20 +3321,10 @@ struct RadialFlowDecorr {
                   continue;
                 }
                 h.mean[ax]->Fill(xv[ax], y, MeanN, n);
+                h.mean[ax]->Fill(xv[ax], y, MeanSumPt, s.pmwk[ieta][1][1]);
                 if (std::isfinite(mpt)) {
                   h.mean[ax]->Fill(xv[ax], y, MeanPt, mpt);
                 }
-              }
-            }
-          }
-          const FwdSignal& fwd = (l == Gen) ? fwdTru : fwdReco;
-          for (int ax = 0; ax < NXAxes && cfgFwdOpt.cfgFwd; ++ax) {
-            if (!h.fwdMean[ax] || !(xv[ax] >= 0.f)) {
-              continue;
-            }
-            for (int k = 0; k < nFwd; ++k) {
-              if (fwd.valid[k]) {
-                h.fwdMean[ax]->Fill(xv[ax], k, fwd.ampl[k]);
               }
             }
           }
@@ -3463,10 +3335,9 @@ struct RadialFlowDecorr {
   PROCESS_SWITCH(RadialFlowDecorr, processMCMean, "process MC to calculate mean pt", cfgRunMCMean);
 
   // ===========================================================================
-  // MC: fluctuations (C2, subevent, forward covariances) at three levels
+  // MC: fluctuations (C2, subevent) at three levels
   // ===========================================================================
   void processMCFluc(aod::McCollisions::iterator const&, McRecoCollisions const& recoCollisions,
-                     aod::BCsWithTimestamps const&, aod::FT0s const&, aod::FV0As const&,
                      FilteredTCs const& mcTracks, aod::McParticles const& mcParticles)
   {
     const int64_t best = bestRecoCollision(recoCollisions);
@@ -3503,6 +3374,12 @@ struct RadialFlowDecorr {
         }
       }
 
+      // MC: pair-weighted maps of Base only
+      const bool phiOn = TESTBIT(ev.mask, SystBase) && phiNeeded(SystBase, Reco);
+      if (phiOn) {
+        resetPhiSums(SystBase, NLevels);
+      }
+
       // --- truth sums: independent of the track cuts, copied to every selected variation ---
       PtSums& sumsTru = sums[SystBase][Gen];
       if (!TESTBIT(ev.mask, SystBase)) {
@@ -3520,11 +3397,15 @@ struct RadialFlowDecorr {
           continue;
         }
         const auto csTru = harmTerms(particle.phi());
+        const int iphiTru = phiOn ? phiBin(particle.phi()) : 0;
         for (int ieta = 0; ieta < nEta; ++ieta) {
           if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
             continue;
           }
-          addTrack(sumsTru, ptMask, ieta, pt, 1., csTru);
+          addTrack(sumsTru, ptMask, ieta, pt, 1., csTru, nHarmSums());
+          if (phiOn) {
+            addPhi(SystBase, Gen, ptMask, ieta, pt, 1., iphiTru);
+          }
         }
       }
       for (int v = 1; v < NSyst; ++v) {
@@ -3558,14 +3439,18 @@ struct RadialFlowDecorr {
 
         // reco level: every selected track, independent of the corrections
         const auto cs = harmTerms(phi);
+        const int iphi = phiOn ? phiBin(phi) : 0;
         for (int ieta = 0; ieta < nEta; ++ieta) {
           if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
             continue;
           }
           for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(trackMask, v)) {
-              addTrack(sums[v][Reco], ptMask, ieta, pt, 1., cs);
+              addTrack(sums[v][Reco], ptMask, ieta, pt, 1., cs, v == SystBase ? nHarmSums() : NHarm);
             }
+          }
+          if (phiOn && TESTBIT(trackMask, SystBase)) {
+            addPhi(SystBase, Reco, ptMask, ieta, pt, 1., iphi);
           }
         }
 
@@ -3585,22 +3470,17 @@ struct RadialFlowDecorr {
           }
           for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(weightMask, v)) {
-              addTrack(sums[v][RecoEffCorr], ptMask, ieta, pt, w[v], cs);
+              addTrack(sums[v][RecoEffCorr], ptMask, ieta, pt, w[v], cs, v == SystBase ? nHarmSums() : NHarm);
             }
+          }
+          if (phiOn && TESTBIT(weightMask, SystBase)) {
+            addPhi(SystBase, RecoEffCorr, ptMask, ieta, pt, w[SystBase], iphi);
           }
         }
       }
       flushTrackCounts();
 
-      // --- forward detectors: charged primaries (truth) and amplitudes (reco) ---
-      FwdSignal fwdTru, fwdReco;
-      if (cfgFwdOpt.cfgFwd) {
-        loadFwdCalib(coll.template bc_as<aod::BCsWithTimestamps>(), false);
-        computeFwdTruth(mcParticles, fwdTru);
-        computeFwdReco(coll, vz, fwdReco);
-      }
-
-      // --- c2, c3, subevent correlators and forward covariances of every variation and level ---
+      // --- c2, c3 and subevent correlators of every variation and level ---
       EventObs evObs;
       for (int v = 0; v < NSyst; ++v) {
         if (!TESTBIT(ev.mask, v)) {
@@ -3610,14 +3490,16 @@ struct RadialFlowDecorr {
         // x on each axis; no centrality-axis fill without a valid centrality (not finite or < 0)
         const std::array<float, NXAxes> xv = {nCh, ev.cent[v]};
         for (int l = 0; l < NLevels; ++l) {
-          const FwdSignal* fwd = cfgFwdOpt.cfgFwd ? (l == Gen ? &fwdTru : &fwdReco) : nullptr;
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
+            if (!ptRangeOn(ipt)) {
+              continue;
+            }
             for (int ax = 0; ax < NXAxes; ++ax) {
               const auto& h = hists.fluc[ax][v][l][ipt];
               if (!h.c2Sub2D || !(xv[ax] >= 0.f)) {
                 continue; // axis not booked, or no valid centrality
               }
-              computeEventObs(sums[v][l][ipt], v, l, fwd, nCh, ax, xv[ax], evObs, ipt);
+              computeEventObs(sums[v][l][ipt], v, l, nCh, ax, xv[ax], evObs, ipt, (phiOn && v == SystBase) ? &phiSums[SystBase][l][ipt] : nullptr);
               fillFluc(h, evObs, 1., xv[ax], ipt);
             }
           }
@@ -3688,7 +3570,7 @@ struct RadialFlowDecorr {
   // ===========================================================================
   // DATA: mean pT
   // ===========================================================================
-  void processDataMean(AodCollisionsSel::iterator const& coll, aod::BCsWithTimestamps const&, aod::FT0s const&, aod::FV0As const&, AodTracksSel const& tracks)
+  void processDataMean(AodCollisionsSel::iterator const& coll, AodTracksSel const& tracks)
   {
     const int nGlobal = countGlobalTracks(tracks);
     const auto ev = isEventSelected(coll, tracks, nGlobal, maskAll);
@@ -3766,14 +3648,7 @@ struct RadialFlowDecorr {
     }
     flushTrackCounts();
 
-    // --- forward detectors: gain-equalised amplitudes ---
-    FwdSignal fwd;
-    if (cfgFwdOpt.cfgFwd) {
-      loadFwdCalib(coll.template bc_as<aod::BCsWithTimestamps>(), true);
-      computeFwdReco(coll, vz, fwd);
-    }
-
-    // --- <[pT]> and <N> per eta bin, <a> per forward bin ---
+    // --- <[pT]> and <N> per eta bin ---
     for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(ev.mask, v)) {
         continue;
@@ -3793,19 +3668,10 @@ struct RadialFlowDecorr {
               continue;
             }
             h.mean[ax]->Fill(xv[ax], y, MeanN, n);
+            h.mean[ax]->Fill(xv[ax], y, MeanSumPt, s.pmwk[ieta][1][1]);
             if (std::isfinite(mpt)) {
               h.mean[ax]->Fill(xv[ax], y, MeanPt, mpt);
             }
-          }
-        }
-      }
-      for (int ax = 0; ax < NXAxes && cfgFwdOpt.cfgFwd; ++ax) {
-        if (!h.fwdMean[ax] || !(xv[ax] >= 0.f)) {
-          continue;
-        }
-        for (int k = 0; k < nFwd; ++k) {
-          if (fwd.valid[k]) {
-            h.fwdMean[ax]->Fill(xv[ax], k, fwd.ampl[k]);
           }
         }
       }
@@ -3814,9 +3680,9 @@ struct RadialFlowDecorr {
   PROCESS_SWITCH(RadialFlowDecorr, processDataMean, "process data to calculate mean pT", cfgRunDataMean);
 
   // ===========================================================================
-  // DATA: fluctuations (C2, subevent, forward covariances) + Poisson bootstrap for Base
+  // DATA: fluctuations (C2, subevent) + Poisson bootstrap for Base
   // ===========================================================================
-  void processDataFluc(AodCollisionsSel::iterator const& coll, aod::BCsWithTimestamps const&, aod::FT0s const&, aod::FV0As const&, AodTracksSel const& tracks)
+  void processDataFluc(AodCollisionsSel::iterator const& coll, AodTracksSel const& tracks)
   {
     const int nGlobal = countGlobalTracks(tracks);
     const auto ev = isEventSelected(coll, tracks, nGlobal, maskAll);
@@ -3842,6 +3708,16 @@ struct RadialFlowDecorr {
     for (int v = 0; v < NSyst; ++v) {
       if (TESTBIT(ev.mask, v)) {
         resetSums(v);
+      }
+    }
+    // azimuthal-bin sums of Base and of the variations with pair-weighted maps
+    std::array<bool, NSyst> phiOn{};
+    bool anyPhi = false;
+    for (int v = 0; v < NSyst; ++v) {
+      phiOn[v] = TESTBIT(ev.mask, v) && phiNeeded(v, 0);
+      if (phiOn[v]) {
+        resetPhiSums(v, 1);
+        anyPhi = true;
       }
     }
     std::array<float, NSyst> w{};
@@ -3878,25 +3754,22 @@ struct RadialFlowDecorr {
       }
 
       const auto cs = harmTerms(phi);
+      const int iphi = anyPhi ? phiBin(phi) : 0;
       for (int ieta = 0; ieta < nEta; ++ieta) {
         if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
           continue;
         }
         for (int v = 0; v < NSyst; ++v) {
           if (TESTBIT(weightMask, v)) {
-            addTrack(sums[v][0], ptMask, ieta, pt, w[v], cs);
+            addTrack(sums[v][0], ptMask, ieta, pt, w[v], cs, v == SystBase ? nHarmSums() : NHarm);
+            if (phiOn[v]) {
+              addPhi(v, 0, ptMask, ieta, pt, w[v], iphi);
+            }
           }
         }
       }
     }
     flushTrackCounts();
-
-    // --- forward detectors: gain-equalised amplitudes ---
-    FwdSignal fwd;
-    if (cfgFwdOpt.cfgFwd) {
-      loadFwdCalib(coll.template bc_as<aod::BCsWithTimestamps>(), true);
-      computeFwdReco(coll, vz, fwd);
-    }
 
     // --- Poisson bootstrap: one weight per sample per event ---
     std::array<double, MaxBoot> poisW{};
@@ -3906,7 +3779,7 @@ struct RadialFlowDecorr {
       }
     }
 
-    // --- c2, c3, subevent correlators and forward covariances of every variation ---
+    // --- c2, c3 and subevent correlators of every variation ---
     EventObs evObs;
     for (int v = 0; v < NSyst; ++v) {
       if (!TESTBIT(ev.mask, v)) {
@@ -3915,14 +3788,17 @@ struct RadialFlowDecorr {
       // x on each axis; no centrality-axis fill without a valid centrality (not finite or < 0)
       const std::array<float, NXAxes> xv = {nCh, ev.cent[v]};
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
+        if (!ptRangeOn(ipt)) {
+          continue;
+        }
         for (int ax = 0; ax < NXAxes; ++ax) {
           const auto& h = hists.fluc[ax][v][0][ipt];
-          const bool fillMain = h.c2Sub2D || h.fwdVar;                                 // axis booked (not with cfgReplicasOnly)
+          const bool fillMain = h.c2Sub2D != nullptr;                                  // axis booked (not with cfgReplicasOnly)
           const bool fillBoot = v == SystBase && bootstrap.on && ax == bootstrap.axis; // bootstrap replicas of Base
           if ((!fillMain && !fillBoot) || !(xv[ax] >= 0.f)) {
             continue;
           }
-          computeEventObs(sums[v][0][ipt], v, 0, cfgFwdOpt.cfgFwd ? &fwd : nullptr, nCh, ax, xv[ax], evObs, ipt);
+          computeEventObs(sums[v][0][ipt], v, 0, nCh, ax, xv[ax], evObs, ipt, phiOn[v] ? &phiSums[v][0][ipt] : nullptr);
           if (fillMain) {
             fillFluc(h, evObs, 1., xv[ax], ipt);
           }

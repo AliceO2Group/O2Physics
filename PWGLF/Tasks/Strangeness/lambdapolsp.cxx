@@ -97,6 +97,7 @@ struct lambdapolsp {
   Configurable<int> useprofile{"useprofile", 3, "flag to select profile vs Sparse"};
   Configurable<int> centestim{"centestim", 0, "flag to select centrality estimator"};
   Configurable<bool> needetaaxis{"needetaaxis", false, "flag to use last axis"};
+  Configurable<bool> needxxyycorr{"needxxyycorr", false, "flag to use xxyycorr"};
 
   struct : ConfigurableGroup {
     Configurable<bool> doRandomPsi{"doRandomPsi", true, "randomize psi"};
@@ -490,6 +491,16 @@ struct lambdapolsp {
       histos.add("hSparseLambda_corr2a", "hSparseLambda_corr2a", HistType::kTHnSparseF, runaxes, true);
       // histos.add("hSparseLambda_corr2b", "hSparseLambda_corr2b", HistType::kTHnSparseF, runaxes, true);
       histos.add("hSparseAntiLambda_corr2a", "hSparseAntiLambda_corr2a", HistType::kTHnSparseF, runaxes, true);
+
+      if (needxxyycorr) {
+        histos.add("hSparseLambda_corr2b",
+                   "hSparseLambda_corr2b",
+                   HistType::kTHnSparseF, runaxes, true);
+
+        histos.add("hSparseAntiLambda_corr2b",
+                   "hSparseAntiLambda_corr2b",
+                   HistType::kTHnSparseF, runaxes, true);
+      }
       // histos.add("hSparseAntiLambda_corr2b", "hSparseAntiLambda_corr2b", HistType::kTHnSparseF, runaxes, true);
       /*if (randGrp.useSP) {
         histos.add("hSparseAntiLambda_avgux", "hSparseAntiLambda_avgux", HistType::kTHnSparseF, {thnAxisInvMass, axisGrp.configthnAxispT, axisGrp.configthnAxisPol, axisGrp.configcentAxis}, true);
@@ -1009,6 +1020,7 @@ struct lambdapolsp {
     auto cosPhiStar = TMath::Cos(GetPhiInRange(phiangle));
     // auto sinThetaStarcosphiphiStar = sinThetaStar * TMath::Cos(2 * GetPhiInRange(particle.Phi() - phiangle));
     // auto phiphiStar = GetPhiInRange(particle.Phi() - phiangle);
+    auto sinThetaStarcos2PhiStar = sinThetaStar * TMath::Cos(2.0 * phiangle);
 
     acvalue = (4 / 3.14) * acvalue;
     if (useResoRBR) {
@@ -1069,14 +1081,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, desbinvalue, wgtfactor);
           }
-          histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
-          histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+            histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseAntiLambdaPolA"), candmass, candpt, PolA, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolC"), candmass, candpt, PolC, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, desbinvalue, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseAntiLambdaPol"), candmass, candpt, Pol, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, desbinvalue, wgtfactor);
@@ -1084,11 +1099,9 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseAntiLambda_corr1c"), candmass, candpt, phiphiStar, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, desbinvalue, wgtfactor);
           // histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, desbinvalue, wgtfactor);
+          // histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, desbinvalue, wgtfactor);
+          // }
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseAntiLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseAntiLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
 
             histos.fill(HIST("hSparseAntiLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1105,6 +1118,8 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, desbinvalue, wgtfactor);
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, desbinvalue, wgtfactor);
           }
 
         } else {
@@ -1114,14 +1129,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, wgtfactor);
           }
-          histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
-          histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+            histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseAntiLambdaPolA"), candmass, candpt, PolA, centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolC"), candmass, candpt, PolC, centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseAntiLambdaPol"), candmass, candpt, Pol, centrality, wgtfactor);
           histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, wgtfactor);
@@ -1129,11 +1147,8 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseAntiLambda_corr1c"), candmass, candpt, phiphiStar, centrality, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, wgtfactor);
           // histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, wgtfactor);
+          //}
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseAntiLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseAntiLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
 
             histos.fill(HIST("hSparseAntiLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1150,6 +1165,9 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, wgtfactor);
+
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, wgtfactor);
           }
         }
       }
@@ -1161,14 +1179,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, desbinvalue, wgtfactor);
           }
-          histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
-          histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+            histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseLambdaPolA"), candmass, candpt, PolA, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolC"), candmass, candpt, PolC, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, desbinvalue, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseLambdaPol"), candmass, candpt, Pol, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, desbinvalue, wgtfactor);
@@ -1176,11 +1197,8 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseLambda_corr1c"), candmass, candpt, phiphiStar, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, desbinvalue, wgtfactor);
           // histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, desbinvalue, wgtfactor);
+          //}
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
 
             histos.fill(HIST("hSparseLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1197,6 +1215,9 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, desbinvalue, wgtfactor);
+
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, desbinvalue, wgtfactor);
           }
         } else {
           if (usesubdet) {
@@ -1205,14 +1226,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, wgtfactor);
           }
-          histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
-          histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+            histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseLambdaPolA"), candmass, candpt, PolA, centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolC"), candmass, candpt, PolC, centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseLambdaPol"), candmass, candpt, Pol, centrality, wgtfactor);
           histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, wgtfactor);
@@ -1220,11 +1244,8 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseLambda_corr1c"), candmass, candpt, phiphiStar, centrality, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, wgtfactor);
           // histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, wgtfactor);
+          //}
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
 
             histos.fill(HIST("hSparseLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1241,6 +1262,9 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, wgtfactor);
+
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, wgtfactor);
           }
         }
       }
@@ -2247,6 +2271,15 @@ struct lambdapolsp {
         effwgtvalueL = heffL->GetBinContent(binxwgtAL);
       } else {
         effwgtvalueAL = 1.0;
+        effwgtvalueL = 1.0;
+      }
+
+      // LOG(info)<<"******value of eff******"<<effwgtvalueAL<<" "<<effwgtvalueL<<" "<<"pt is:"<<v0.pt();
+      if (effwgtvalueAL == 0.0) {
+        effwgtvalueAL = 1.0;
+        // LOG(info)<<"******value of eff with zero******"<<effwgtvalueAL<<" "<<effwgtvalueL<<" "<<"pt is:"<<v0.pt();
+      }
+      if (effwgtvalueL == 0.0) {
         effwgtvalueL = 1.0;
       }
 

@@ -176,9 +176,8 @@ std::array<bool, 2> isFromHF(auto& particle)
 
 static constexpr int nParticles{4};
 static constexpr int nCutsPID{2};
-static const std::vector<std::string> matterOrNot{"Matter", "Antimatter"};
 static const std::vector<std::string> particlesNames{"K-bachelor", "Pi-bachelor", "Pr", "Pi"};
-static const std::vector<std::string> cutsNames{"TPCnSigmaMin", "TPCnSigmaMax"};
+static const std::vector<std::string> pidCutNames{"TPCnSigmaMin", "TPCnSigmaMax"};
 static constexpr float cutsPID[nParticles][nCutsPID]{
   {-4.f, +4.f}, /*K bachelor*/
   {-4.f, +4.f}, /*Pi bachelor*/
@@ -207,7 +206,6 @@ struct NonPromptCascadeTask {
   using TracksExtMC = soa::Join<aod::TracksIU, aod::TracksCovIU, aod::TracksExtra, aod::McTrackLabels, aod::pidTPCFullKa, aod::pidTPCFullPi, aod::pidTPCFullPr, aod::pidTOFFullKa, aod::pidTOFFullPi, aod::pidTOFFullPr>;
   using CollisionCandidatesRun3 = soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::FV0Mults, aod::CentFT0Cs, aod::CentFV0As, aod::CentFT0Ms, aod::MultsGlobal>;
   using CollisionCandidatesRun3MC = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::FT0Mults, aod::FV0Mults, aod::CentFT0Cs, aod::CentFV0As, aod::CentFT0Ms, aod::MultsGlobal>;
-  using TracksWithLabel = soa::Join<aod::Tracks, aod::McTrackLabels>;
   using TracksWithSel = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection>;
   using TracksWithLabelSel = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::McTrackLabels>;
 
@@ -231,13 +229,12 @@ struct NonPromptCascadeTask {
 
   Configurable<int> cfgCutNclusTPC{"cfgCutNclusTPC", 70, "Minimum number of TPC clusters"};
   Configurable<float> cfgMinCosPA{"cfgMinCosPA", -1.f, "Minimum cosine of pointing angle"};
-  Configurable<LabeledArray<float>> cfgCutsPID{"particlesCutsPID", {cutsPID[0], nParticles, nCutsPID, particlesNames, cutsNames}, "Nuclei PID selections"};
+  Configurable<LabeledArray<float>> cfgCutsPID{"particlesCutsPID", {cutsPID[0], nParticles, nCutsPID, particlesNames, pidCutNames}, "Nuclei PID selections"};
   Configurable<bool> cfgSkimmedProcessing{"cfgSkimmedProcessing", true, "Skimmed dataset processing"};
 
   Configurable<std::string> cfgTriggersOfInterest{"cfgTriggersOfInterest", "fTrackedOmega,fOmegaHighMult,fHighFt0Mult", "Triggers of interest, comma separated for Zorro"};
 
   Configurable<float> cfgMaxMult{"cfgMaxMult", 8000.f, "Upper range of multiplicty histo"};
-  Configurable<float> cfgMaxMultFV0{"cfgMaxMultFV0", 10000.f, "Upper range of multiplicty FV0 histo"};
   Configurable<std::string> cfgPtEdgesdNdeta{"ptEdges", "0,0.2,0.4,0.6,0.8,1,1.2,1.6,2.0,2.4,2.8,3.2,3.6,4,4.5,5,5.5,6,7,8,10", "Pt bin edges (comma-separated)"};
   Configurable<int> cfgDownscaleCascTF{"cfgDownscaleCascTF", 1, "Keep one in every N input timeframes for cascade reco and generator output (1 keeps all)"};
   Configurable<double> cfgDownscaleTracked{"cfgDownscaleTracked", 1., "Fraction of selected tracked cascade candidates to save (0 keeps none, 1 keeps all)"};
@@ -247,7 +244,6 @@ struct NonPromptCascadeTask {
 
   Zorro mZorro;
   OutputObj<ZorroSummary> mZorroSummary{"ZorroSummary"};
-  SliceCache cache;
 
   Service<o2::ccdb::BasicCCDBManager> mCCDB{};
   uint64_t mTimeframeCount = 0;
@@ -317,22 +313,17 @@ struct NonPromptCascadeTask {
     mDCAFitter.setMinRelChi2Change(cfgMinRelChi2Change);
     mDCAFitter.setUseAbsDCA(cfgUseAbsDCA);
 
-    std::vector<double> ptBinning = {0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0, 4.4, 4.8, 5.2, 5.6, 6.0};
-    // AxisSpec ptAxis = {ptBinning, "#it{p}_{T} (GeV/#it{c})"};
-
-    std::array<std::string, 7> cutsNames{"# candidates", "hasTOF", "nClusTPC", "nSigmaTPCbach", "nSigmaTPCprotontrack", "nSigmaTPCpiontrack", "cosPA"};
-    auto cutsOmega{std::get<std::shared_ptr<TH2>>(mRegistry.add("h_PIDcutsOmega", ";;Invariant mass (GeV/#it{c}^{2})", HistType::kTH2D, {{cutsNames.size(), -0.5, -0.5 + cutsNames.size()}, {125, 1.650, 1.700}}))};
-    auto cutsXi{std::get<std::shared_ptr<TH2>>(mRegistry.add("h_PIDcutsXi", ";;Invariant mass (GeV/#it{c}^{2})", HistType::kTH2D, {{6, -0.5, 5.5}, {125, 1.296, 1.346}}))};
-    for (size_t iBin{0}; iBin < cutsNames.size(); ++iBin) {
-      cutsOmega->GetYaxis()->SetBinLabel(iBin + 1, cutsNames[iBin].c_str());
-      cutsXi->GetYaxis()->SetBinLabel(iBin + 1, cutsNames[iBin].c_str());
+    std::array<std::string, 7> selectionCutNames{"# candidates", "hasTOF", "nClusTPC", "nSigmaTPCbach", "nSigmaTPCprotontrack", "nSigmaTPCpiontrack", "cosPA"};
+    auto cutsOmega{std::get<std::shared_ptr<TH2>>(mRegistry.add("h_PIDcutsOmega", ";;Invariant mass (GeV/#it{c}^{2})", HistType::kTH2D, {{selectionCutNames.size(), -0.5, -0.5 + selectionCutNames.size()}, {125, 1.650, 1.700}}))};
+    auto cutsXi{std::get<std::shared_ptr<TH2>>(mRegistry.add("h_PIDcutsXi", ";;Invariant mass (GeV/#it{c}^{2})", HistType::kTH2D, {{selectionCutNames.size(), -0.5, -0.5 + selectionCutNames.size()}, {125, 1.296, 1.346}}))};
+    for (size_t iBin{0}; iBin < selectionCutNames.size(); ++iBin) {
+      cutsOmega->GetXaxis()->SetBinLabel(iBin + 1, selectionCutNames[iBin].c_str());
+      cutsXi->GetXaxis()->SetBinLabel(iBin + 1, selectionCutNames[iBin].c_str());
     }
     //
-    int nBinsMult = cfgMaxMult;
-    int nBinsMultFV0 = cfgMaxMultFV0;
+    const int nBinsMult = static_cast<int>(cfgMaxMult.value);
 
     AxisSpec multAxis = {nBinsMult, 0, cfgMaxMult, "Multiplicity FT0M"};
-    AxisSpec multAxisFV0 = {nBinsMultFV0, 0, cfgMaxMultFV0, "Multiplicity FV0"};
     AxisSpec nTracksAxis = {100, 0., 100., "NTracksGlobal"};
     AxisSpec nTracksAxisMC = {100, 0., 100., "NTracksMC"};
     std::vector<double> centBinning;
@@ -356,15 +347,12 @@ struct NonPromptCascadeTask {
       trackBinning.push_back(ntracks);
       ntracks++;
     }
-    double run = 550367 - 0.5;
+    double runBinEdge = 550367 - 0.5;
     for (int i = 0; i < 9000; i++) {
-      runsBinning.push_back(run);
-      run++;
+      runsBinning.push_back(runBinEdge);
+      runBinEdge++;
     }
     AxisSpec centAxisFT0M{centBinning, "Centrality FT0M (%)"};
-    AxisSpec centAxisFV0{centBinning, "Centrality FV0 (%)"};
-    AxisSpec trackAxisMC{trackBinning, "NTracks MC"};
-    AxisSpec trackAxis{trackBinning, "NTracks Global Reco"};
     AxisSpec numContribAxis{trackBinning, "Num of Contrib"};
     AxisSpec runsAxis{runsBinning, "Run Number"};
 
@@ -557,6 +545,16 @@ struct NonPromptCascadeTask {
       mRegistry.fill(HIST("h_PIDcutsOmega"), 5, 1.675);
       mRegistry.fill(HIST("h_PIDcutsXi"), 5, 1.322);
 
+      // Use the refitted PV for all pointing angles and DCAs.
+      if constexpr (requires { candidate.track(); }) {
+        const auto& itsTrackForPV = candidate.template itsTrack_as<TrackType>();
+        if (cfgRedoPV && itsTrackForPV.isPVContributor()) {
+          if (!recalculatePV(collision, tracks, itsTrackForPV.globalIndex(), primaryVertex)) {
+            continue;
+          }
+        }
+      }
+
       auto protonTrkParCov = getTrackParCov(protonTrack);
       auto pionTrkParCov = getTrackParCov(pionTrack);
       auto bachTrkParCov = getTrackParCov(bachelor);
@@ -656,11 +654,6 @@ struct NonPromptCascadeTask {
       if constexpr (requires { candidate.track(); }) {
         const auto& track = candidate.template track_as<TrackType>();
         const auto& ITStrack = candidate.template itsTrack_as<TrackType>();
-        if (cfgRedoPV && ITStrack.isPVContributor()) {
-          if (!recalculatePV(collision, tracks, ITStrack.globalIndex(), primaryVertex)) {
-            continue;
-          }
-        }
         cascPVContribs |= ITStrack.isPVContributor() << 0;
         auto trackTrkParCov = getTrackParCov(track);
         o2::base::Propagator::Instance()->propagateToDCA(primaryVertex, trackTrkParCov, mBz, 2.f, matCorr, &motherDCA);

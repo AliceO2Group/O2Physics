@@ -217,11 +217,10 @@ struct JetDerivedDataEmbeddingProducerTask {
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMapping;
   std::map<std::pair<int32_t, int32_t>, int32_t> fwdTrackCollisionMapping;
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMCDMapping;
-  std::vector<int32_t> collisionMapping;
   std::vector<int32_t> collisionTomcdCollisionMapping;
   std::vector<int32_t> mcdcollisionToCollisionMapping;
   Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::base::MatLayerCylSet* lut;
+  o2::base::MatLayerCylSet* lut = nullptr;
   o2::base::Propagator::MatCorrType noMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
   Service<o2::framework::O2DatabasePDG> pdgDatabase;
   Zorro triggerDecider;
@@ -243,9 +242,9 @@ struct JetDerivedDataEmbeddingProducerTask {
   ctpRateFetcher rateFetcher;
   bool autodetectHadronicRateEstimator = false;
   std::string hadronicRateEstimator = ""; // set to empty so rate fetches crash if estimator isn't properly configured
-  int runNumber;
+  int runNumber = -1;
   float hadronicRate = -1.0;
-  bool withCollisionAssociator;
+  bool withCollisionAssociator = false;
   TRandom3 trackingEfficiencyRandomNumber;
 
   template <soa::is_iterator BC>
@@ -671,8 +670,8 @@ struct JetDerivedDataEmbeddingProducerTask {
 
     std::vector<bool> mcCollisionSelected(collisionsMCD.size(), false);
     for (auto const& collision : collisions) {
-      auto collisionTrakcs = tracks.sliceBy(preslices.perCollisionTracks, collision.globalIndex());
-      for (auto const& track : collisionTrakcs) {
+      auto collisionTracks = tracks.sliceBy(preslices.perCollisionTracks, collision.globalIndex());
+      for (auto const& track : collisionTracks) {
 
         products.jTracksTable(track.collisionId(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, true));
         auto trackParCov = getTrackParCov(track);
@@ -682,9 +681,9 @@ struct JetDerivedDataEmbeddingProducerTask {
         float dcaX = -99.0;
         float dcaY = -99.0;
         if (track.collisionId() >= 0) {
-          auto const& collision = track.collision_as<aod::Collisions>();
-          dcaX = xyzTrack.X() - collision.posX();
-          dcaY = xyzTrack.Y() - collision.posY();
+          auto const& trackCollision = track.collision_as<aod::Collisions>();
+          dcaX = xyzTrack.X() - trackCollision.posX();
+          dcaY = xyzTrack.Y() - trackCollision.posY();
         }
 
         products.jTracksExtraTable(dcaX, dcaY, track.dcaZ(), track.dcaXY(), dcaXYZ, std::sqrt(track.sigmaDcaZ2()), std::sqrt(track.sigmaDcaXY2()), std::sqrt(sigmaDCAXYZ2), track.sigma1Pt()); // why is this getSigmaZY
@@ -695,9 +694,9 @@ struct JetDerivedDataEmbeddingProducerTask {
 
       if (collisionTomcdCollisionMapping[collision.globalIndex()] >= 0) {
 
-        auto collisionMCDTrakcs = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, collisionTomcdCollisionMapping[collision.globalIndex()]);
+        auto collisionMCDTracks = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, collisionTomcdCollisionMapping[collision.globalIndex()]);
         mcCollisionSelected[collisionTomcdCollisionMapping[collision.globalIndex()]] = true;
-        for (auto const& track : collisionMCDTrakcs) {
+        for (auto const& track : collisionMCDTracks) {
 
           products.jTracksTable(collision.globalIndex(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()], true));
           auto trackParCov = getTrackParCov(track);
@@ -707,9 +706,9 @@ struct JetDerivedDataEmbeddingProducerTask {
           float dcaX = -99.0;
           float dcaY = -99.0;
           if (track.collisionId() >= 0) {
-            auto const& collision = track.collision_as<aod::CollisionsFrom<o2::aod::Hash<"EMB"_h>>>();
-            dcaX = xyzTrack.X() - collision.posX();
-            dcaY = xyzTrack.Y() - collision.posY();
+            auto const& trackCollision = track.collision_as<aod::CollisionsFrom<o2::aod::Hash<"EMB"_h>>>();
+            dcaX = xyzTrack.X() - trackCollision.posX();
+            dcaY = xyzTrack.Y() - trackCollision.posY();
           }
 
           products.jTracksExtraTable(dcaX, dcaY, track.dcaZ(), track.dcaXY(), dcaXYZ, std::sqrt(track.sigmaDcaZ2()), std::sqrt(track.sigmaDcaXY2()), std::sqrt(sigmaDCAXYZ2), track.sigma1Pt()); // why is this getSigmaZY
@@ -726,8 +725,8 @@ struct JetDerivedDataEmbeddingProducerTask {
     /*
         for (int i = 0; i < collisionsMCD.size(); i++) {
           if (!mcCollisionSelected[i]) {
-            auto collisionMCDTrakcs = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, i);
-            for (auto const& track : collisionMCDTrakcs) {
+            auto collisionMCDTracks = tracksMCD.sliceBy(preslices.perCollisionTracksMCD, i);
+            for (auto const& track : collisionMCDTracks) {
               products.jTracksTable(mcdcollisionToCollisionMapping[i], track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()], true));
               auto trackParCov = getTrackParCov(track);
               auto xyzTrack = trackParCov.getXYZGlo();

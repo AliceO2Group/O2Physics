@@ -416,6 +416,10 @@ class BaseSelection
     mSelectionContainers.at(observableIndex).setBitmask(bitmask);
   }
 
+  /// \brief A value passing every kInsideRange threshold of an observable (see SelectionContainer::getValueInsideAllRanges()).
+  /// \param observableIndex Index of the observable.
+  T getValueInsideAllRanges(int observableIndex) const { return mSelectionContainers.at(observableIndex).getValueInsideAllRanges(); }
+
   /// \brief Retrieve the loosest (most permissive) selection threshold for a specific observable.
   /// \param observableIndex Index of the observable.
   /// \return The loosest threshold value configured for this observable.
