@@ -239,16 +239,14 @@ struct kstarInJets {
       histos.add("JetMigration", "bin to bin migration", {HistType::kTH2F, {{150, 0.0, 15.0, "True jet pT (GeV/c)"}, {150, 0., 15., "Recovered jet pT (GeV/c)"}}});
     }
 
-    ///////////////////////////////////
     histos.add("nEvents", "nEvents", kTH1F, {{7, 0.0, 7.0}});
-
     if (cfgInvHistos) {
       histos.add("hUSS_KPi", "hUSS_KPi", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
       histos.add("hLSS_KPi", "hLSS_KPi", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
       histos.add("hUSS_PiK", "hUSS_PiK", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
       histos.add("hLSS_PiK", "hLSS_PiK", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
       histos.add("hUSS_KPi_Truth", "hUSS_KPi_Truth", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
-      
+
       histos.add("hUSS_KPi_INSIDE", "hUSS_KPi_INSIDE", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
       histos.add("hUSS_PiK_INSIDE", "hUSS_PiK_INSIDE", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
       histos.add("hLSS_KPi_INSIDE", "hLSS_KPi_INSIDE", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
@@ -412,42 +410,42 @@ struct kstarInJets {
   template <typename TrackType>
   void fillMinv(objectType type, const TrackType& trk1, const TrackType& trk2, const ROOT::Math::PxPyPzMVector& lReso, double centrality, double jetpt, bool flip)
   {
-    if (!cfgInvHistos){
+    if (!cfgInvHistos) {
       return;
     }
     double conjugate = trk1.sign() * trk2.sign();
     switch (type) {
-    case objectType::Inclusive:
-      if (conjugate < 0) {
-	if (!flip) {
-	  histos.fill(HIST("hUSS_KPi"), centrality, lReso.Pt(), lReso.M());
-	} else {
-	  histos.fill(HIST("hUSS_PiK"), centrality, lReso.Pt(), lReso.M());
-	}
-      } else if (conjugate > 0) {
-	if (!flip) {
-	  histos.fill(HIST("hLSS_KPi"), centrality, lReso.Pt(), lReso.M());
-	} else {
-	  histos.fill(HIST("hLSS_PiK"), centrality, lReso.Pt(), lReso.M());
-	}
-      }
-      break;
+      case objectType::Inclusive:
+        if (conjugate < 0) {
+          if (!flip) {
+            histos.fill(HIST("hUSS_KPi"), centrality, lReso.Pt(), lReso.M());
+          } else {
+            histos.fill(HIST("hUSS_PiK"), centrality, lReso.Pt(), lReso.M());
+          }
+        } else if (conjugate > 0) {
+          if (!flip) {
+            histos.fill(HIST("hLSS_KPi"), centrality, lReso.Pt(), lReso.M());
+          } else {
+            histos.fill(HIST("hLSS_PiK"), centrality, lReso.Pt(), lReso.M());
+          }
+        }
+        break;
 
-    case objectType::Jets:
-      if (conjugate < 0) {
-	if (!flip) {
-	  histos.fill(HIST("hUSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-	} else {
-	  histos.fill(HIST("hUSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-	}
-      } else if (conjugate > 0) {
-	if (!flip) {
-	  histos.fill(HIST("hLSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-	} else {
-	  histos.fill(HIST("hLSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-	}
-      }
-      break;
+      case objectType::Jets:
+        if (conjugate < 0) {
+          if (!flip) {
+            histos.fill(HIST("hUSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
+          } else {
+            histos.fill(HIST("hUSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
+          }
+        } else if (conjugate > 0) {
+          if (!flip) {
+            histos.fill(HIST("hLSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
+          } else {
+            histos.fill(HIST("hLSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
+          }
+        }
+        break;
     } // switch
   } // fillMinv
 
@@ -953,7 +951,7 @@ struct kstarInJets {
         //| Jets: Track Reconstruction
         //==============================
 
-	bool jetFlag = false;
+        bool jetFlag = false;
         int goodjets = 0;
         double jetpt = 0;
         for (const auto& jet : mcdjets) {
@@ -976,37 +974,37 @@ struct kstarInJets {
         }
       } // filp
     } // Tracks loop
-    
+
     auto TrueRecoCandidates = recoResonance(jetTracks);
-    for (auto& [motherIndex, lTrueResonance] : TrueRecoCandidates){
+    for (auto& [motherIndex, lTrueResonance] : TrueRecoCandidates) {
 
       // Inclusive
-      if (cfgInvHistos){
-	histos.fill(HIST("hUSS_KPi_Truth"), centrality, lTrueResonance.Pt(), lTrueResonance.M());
+      if (cfgInvHistos) {
+        histos.fill(HIST("hUSS_KPi_Truth"), centrality, lTrueResonance.Pt(), lTrueResonance.M());
       }
       // Jet
       bool jetFlag = false;
       int goodjets = 0;
       double jetpt = 0;
 
-      for (const auto& jet : mcdjets){
-	const double dR = getdR(jet.eta(), jet.phi(), lTrueResonance.Eta(), lTrueResonance.Phi());
-	if (dR < cfgJetR) {
-	  jetFlag = true;
-	  jetpt = jet.pt();
-	  goodjets++;
-	}
+      for (const auto& jet : mcdjets) {
+        const double dR = getdR(jet.eta(), jet.phi(), lTrueResonance.Eta(), lTrueResonance.Phi());
+        if (dR < cfgJetR) {
+          jetFlag = true;
+          jetpt = jet.pt();
+          goodjets++;
+        }
       } // mcdjets
-      if (goodjets > 1){
-	jetpt = DistinguishJets<JetType>(mcdjets, lTrueResonance);
+      if (goodjets > 1) {
+        jetpt = DistinguishJets<JetType>(mcdjets, lTrueResonance);
       }
-      if (jetFlag){
-	if (cfgInvHistos){
-	  histos.fill(HIST("hUSS_KPi_Truth_Jets"), centrality, jetpt, lTrueResonance.Pt(), lTrueResonance.M());
-	}
+      if (jetFlag) {
+        if (cfgInvHistos) {
+          histos.fill(HIST("hUSS_KPi_Truth_Jets"), centrality, jetpt, lTrueResonance.Pt(), lTrueResonance.M());
+        }
       }
-      
-    }// TrueRecoCandidates
+
+    } // TrueRecoCandidates
   } // JetTrackSlicingMC
 
   //=======================================================
@@ -1125,7 +1123,7 @@ struct kstarInJets {
       }
     } // jetTrack loop
 
-    JetTrackSlicing(collision, jetTracks, chargedjets, true);    
+    JetTrackSlicing(collision, jetTracks, chargedjets, true);
   } // ProcessDataJets
   PROCESS_SWITCH(kstarInJets, processDataJets, "process Data Jets", false);
 
@@ -1248,7 +1246,7 @@ struct kstarInJets {
     if (recocolls.size() <= 0) { // not reconstructed
       return;
     }
-  
+
     if (!cfgFullClosureTest) {
       for (auto& recocoll : recocolls) { // poorly reconstructed
         auto goodEv = jetderiveddatautilities::selectCollision(recocoll, eventSelectionBits);
