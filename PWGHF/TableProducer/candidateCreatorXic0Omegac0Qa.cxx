@@ -31,6 +31,7 @@
 #include "PWGLF/Utils/strangenessBuilderHelper.h" // -> Added to test removal of strangeness builder workflow
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/Core/EventSelection.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/ZorroSummary.h"
 #include "Common/Core/trackUtilities.h"
