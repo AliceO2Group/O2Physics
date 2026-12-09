@@ -160,6 +160,8 @@ DECLARE_SOA_COLUMN(V0NegDauTpcNClsCrossedRows, v0NegDauTpcNClsCrossedRows, int16
 // from creator - MC
 DECLARE_SOA_COLUMN(FlagMcMatchRec, flagMcMatchRec, int8_t); // reconstruction level
 DECLARE_SOA_COLUMN(OriginRec, originRec, int8_t);
+DECLARE_SOA_COLUMN(FlagMcMatchGen, flagMcMatchGen, int8_t); // generated level
+DECLARE_SOA_COLUMN(OriginGen, originGen, int8_t);
 DECLARE_SOA_COLUMN(CharmBachTpcNSigma, charmBachTpcNSigma, float);
 DECLARE_SOA_COLUMN(CascBachTpcNSigma, cascBachTpcNSigma, float);
 DECLARE_SOA_COLUMN(LambdaPiTpcNSigma, lambdaPiTpcNSigma, float);
@@ -439,8 +441,8 @@ DECLARE_SOA_TABLE(HfCandToXiPiGen, "AOD", "HFCANDTOXIPIGEN",
                   full::CharmBaryonEta,
                   full::PhiCharmBaryon,
                   full::YCharmBaryon,
-                  full::FlagMcMatchRec,
-                  full::OriginRec,
+                  full::FlagMcMatchGen,
+                  full::OriginGen,
                   full::ParticlePdg,
                   full::PtGenB,
                   full::NContribMax,
