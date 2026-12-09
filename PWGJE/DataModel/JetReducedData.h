@@ -366,22 +366,6 @@ using StoredJFwdTrack = StoredJFwdTracks::iterator;
 DECLARE_SOA_TABLE_STAGED(JFwdTrackPIs, "JFWDTRACKPI",
                          jfwdtrack::FwdTrackId);
 
-namespace jemctrack
-{
-DECLARE_SOA_INDEX_COLUMN(JTrack, track);
-DECLARE_SOA_COLUMN(EtaEMCAL, etaEmcal, float);
-DECLARE_SOA_COLUMN(PhiEMCAL, phiEmcal, float);
-DECLARE_SOA_COLUMN(EtaDiff, etaDiff, float);
-DECLARE_SOA_COLUMN(PhiDiff, phiDiff, float);
-} // namespace jemctrack
-
-DECLARE_SOA_TABLE_STAGED(JEMCTracks, "JEMCTrack",
-                         jemctrack::JTrackId,
-                         jemctrack::EtaEMCAL,
-                         jemctrack::PhiEMCAL,
-                         jemctrack::EtaDiff,
-                         jemctrack::PhiDiff);
-
 namespace jmcparticle
 {
 DECLARE_SOA_INDEX_COLUMN(JMcCollision, mcCollision);
@@ -518,6 +502,24 @@ DECLARE_SOA_TABLE_STAGED(JClusterPIs, "JCLUSTERPI",
 
 DECLARE_SOA_TABLE_STAGED(JClusterTracks, "JCLUSTERTRACK", //!
                          jcluster::JTrackIds);
+
+namespace jemctrack
+{
+DECLARE_SOA_INDEX_COLUMN(JCluster, cluster);
+DECLARE_SOA_INDEX_COLUMN(JTrack, track);
+DECLARE_SOA_COLUMN(EtaEMCAL, etaEmcal, float);
+DECLARE_SOA_COLUMN(PhiEMCAL, phiEmcal, float);
+DECLARE_SOA_COLUMN(EtaDiff, etaDiff, float);
+DECLARE_SOA_COLUMN(PhiDiff, phiDiff, float);
+} // namespace jemctrack
+
+DECLARE_SOA_TABLE_STAGED(JEMCTracks, "JEMCTrack",
+                         jemctrack::JClusterId,
+                         jemctrack::JTrackId,
+                         jemctrack::EtaEMCAL,
+                         jemctrack::PhiEMCAL,
+                         jemctrack::EtaDiff,
+                         jemctrack::PhiDiff);
 
 namespace jclusterhadroniccorrection
 {

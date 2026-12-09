@@ -39,7 +39,7 @@ struct EmcalClusterHadronicCorrectionTask {
 
   HistogramRegistry registry;
   // Configurables for Histogram Binning
-  PresliceUnsorted<aod::JEMCTracks> perTrackMatchedTrack = aod::jemctrack::trackId;
+  Preslice<aod::JEMCTracks> perClusterMatchedTrack = aod::jemctrack::clusterId;
 
   // define configurables here
   Configurable<float> minTrackPt{"minTrackPt", 0.15, "Minimum pT for tracks"};
@@ -146,7 +146,8 @@ struct EmcalClusterHadronicCorrectionTask {
 
       // Looping over all matched tracks for the cluster
       // Total number of matched tracks = 20 (hard-coded)
-      for (const auto& matchedTrack : cluster.matchedTracks_as<aod::JetTracks>()) {
+      for (const auto& emcTrack : emcTracks.sliceBy(perClusterMatchedTrack, cluster.globalIndex())) {
+        const auto matchedTrack = emcTrack.track_as<aod::JetTracks>();
         if (matchedTrack.pt() < minTrackPt) {
           continue;
         }
@@ -165,7 +166,6 @@ struct EmcalClusterHadronicCorrectionTask {
         //  c) If you want to do systematic studies -> perform the above two checks a) and b), and then subtract 70% energy instead of 100%
 
         // Perform dEta/dPhi matching
-        auto emcTrack = (emcTracks.sliceBy(perTrackMatchedTrack, matchedTrack.globalIndex())).iteratorAt(0);
         double dEta = emcTrack.etaDiff();
         double dPhi = emcTrack.phiDiff();
 

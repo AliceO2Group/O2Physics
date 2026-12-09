@@ -298,7 +298,7 @@ struct JetDerivedDataWriter {
     Preslice<aod::CandidatesB0MCP> B0ParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::CandidatesBplusMCP> BplusParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::CandidatesXicToXiPiPiMCP> XicToXiPiPiParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
-    PresliceUnsorted<aod::JEMCTracks> EMCTrackPerTrack = aod::jemctrack::trackId;
+    Preslice<aod::JEMCTracks> EMCTracksPerCluster = aod::jemctrack::clusterId;
   } preslices;
 
   uint32_t precisionPositionMask;
@@ -615,13 +615,16 @@ struct JetDerivedDataWriter {
                                       cluster.eta(), cluster.phi(), cluster.m02(), cluster.m20(), cluster.nCells(), cluster.time(), cluster.isExotic(), cluster.distanceToBadChannel(),
                                       cluster.nlm(), cluster.definition(), cluster.leadingCellEnergy(), cluster.subleadingCellEnergy(), cluster.leadingCellNumber(), cluster.subleadingCellNumber());
         products.storedJClustersParentIndexTable(cluster.clusterId());
+        const auto storedClusterIndex = products.storedJClustersTable.lastIndex();
 
         std::vector<int32_t> clusterStoredJTrackIDs;
-        for (const auto& clusterTrack : cluster.matchedTracks_as<aod::JTracks>()) {
-          clusterStoredJTrackIDs.push_back(trackMapping[clusterTrack.globalIndex()]);
-          auto emcTracksPerTrack = emcTracks.sliceBy(preslices.EMCTrackPerTrack, clusterTrack.globalIndex());
-          auto emcTrackPerTrack = emcTracksPerTrack.iteratorAt(0);
-          products.storedJTracksEMCalTable(trackMapping[clusterTrack.globalIndex()], emcTrackPerTrack.etaEmcal(), emcTrackPerTrack.phiEmcal(), emcTrackPerTrack.etaDiff(), emcTrackPerTrack.phiDiff());
+        for (const auto& emcTrack : emcTracks.sliceBy(preslices.EMCTracksPerCluster, cluster.globalIndex())) {
+          const int32_t storedTrackIndex = trackMapping[emcTrack.trackId()];
+          // if matched track fails selection and isn't stored, track should be dropped here as well
+          if (storedTrackIndex < 0)
+            continue;
+          clusterStoredJTrackIDs.push_back(storedTrackIndex);
+          products.storedJTracksEMCalTable(storedClusterIndex, storedTrackIndex, emcTrack.etaEmcal(), emcTrack.phiEmcal(), emcTrack.etaDiff(), emcTrack.phiDiff());
         }
         products.storedJClustersMatchedTracksTable(clusterStoredJTrackIDs);
       }
