@@ -30,6 +30,7 @@
 #include "PWGCF/Femto/Core/trackHistManager.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
+#include <CCDB/BasicCCDBManager.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -44,7 +45,12 @@
 #include <Framework/RunningWorkflowInfo.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+
+#include <chrono>
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <vector>
 
 using namespace o2::analysis::femto;
@@ -93,8 +99,8 @@ struct FemtoPairTrackCascade {
 
   // opt-in, only needed by processXiMixedEventWithTagging/processOmegaMixedEventWithTagging --
   // two separate instances since Xi and Omega are tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackXiPair> confTaggingXi;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackOmegaPair> confTaggingOmega;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackXiPair)> confTaggingXi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackOmegaPair)> confTaggingOmega;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelection;
@@ -203,6 +209,12 @@ struct FemtoPairTrackCascade {
   closepairrejection::ConfCprTrackCascadeBachelor confCprBachelor;
   closepairrejection::ConfCprTrackV0Daughter confCprV0Daughter;
 
+  // opt-in, only needed if AngularPlots.useWeight is enabled -- Xi/Omega process functions
+  // never run at the same time, so one instance is enough (effHistPath1 is the track,
+  // effHistPath2 is whichever cascade species this task instance is actually configured to run)
+  pairhistmanager::ConfAngularWeightCcdb confAngularWeightCcdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
+
   void init(o2::framework::InitContext& context)
   {
     bool processData = doprocessXiSameEvent || doprocessXiMixedEvent || doprocessOmegaSameEvent || doprocessOmegaMixedEvent || doprocessXiMixedEventWithTagging || doprocessOmegaMixedEventWithTagging;
@@ -308,6 +320,38 @@ struct FemtoPairTrackCascade {
         pairTrackOmegaBuilder.init<modes::Mode::kSe_Reco_Mc_FitVars, modes::Mode::kMe_Reco_Mc_FitVars>(&hRegistry, confCollisionBinning, confTrackSelection, confTrackCleaner, confOmegaSelection, confOmegaCleaner, confCprBachelor, confCprV0Daughter, confMixing, confPairBinning, confPairCuts, colHistSpec, trackHistSpec, omegaHistSpec, bachelorHistSpec, posDauSpec, negDauSpec, pairTrackCascadeHistSpec, cprHistSpecBachelor, cprHistSpecV0Daughter, pairCleanerHistSpec);
       }
     }
+
+    // opt-in: only connect to CCDB if the angular-correlation weight is actually enabled --
+    // only whichever builder was actually init()'d above (processXi xor processOmega) can
+    // ever report true here
+    if (pairTrackXiBuilder.angularUseWeight() || pairTrackOmegaBuilder.angularUseWeight()) {
+      LOG(info) << "Setting up connection to CCDB with URL: " << confAngularWeightCcdb.ccdbUrl.value;
+      ccdb->setURL(confAngularWeightCcdb.ccdbUrl.value);
+      ccdb->setCaching(true);
+      ccdb->setLocalObjectValidityChecking();
+      int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      ccdb->setCreatedNotAfter(now);
+
+      auto* effHist1Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath1.value, now);
+      auto* effHist2Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath2.value, now);
+      if (!effHist1Raw || !effHist2Raw) {
+        LOG(fatal) << "AngularWeightCcdb.useWeight is enabled, but the efficiency histogram(s) could not be loaded from CCDB "
+                      "(path1=\""
+                   << confAngularWeightCcdb.effHistPath1.value << "\", path2=\"" << confAngularWeightCcdb.effHistPath2.value << "\"). Breaking...";
+      }
+      // clone and detach from CCDB's own object so we own a histogram with a lifetime that
+      // outlives this init() call, independent of CCDB's internal cache
+      std::shared_ptr<TH1> effHist1(dynamic_cast<TH1*>(effHist1Raw->Clone()));
+      effHist1->SetDirectory(nullptr);
+      std::shared_ptr<TH1> effHist2(dynamic_cast<TH1*>(effHist2Raw->Clone()));
+      effHist2->SetDirectory(nullptr);
+      if (processXi) {
+        pairTrackXiBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);
+      } else {
+        pairTrackOmegaBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);
+      }
+    }
+
     hRegistry.print();
   };
 
@@ -364,6 +408,7 @@ struct FemtoPairTrackCascade {
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithLabelAndTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingXi.internalTagMask);
     taggedCollisions.bindTable(cols);
+    taggedCollisions.bindExternalIndices(&mcCols); // filtered copy loses the FMcCols binding that fMcCol_as() needs
     pairTrackXiBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(taggedCollisions, mcCols, tracks, trackWithLabelPartition, xiWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairTrackCascade, processXiMixedEventMcWithTagging, "Enable processing mixed event processing for tracks and xis, pre-filtered using the collision tagger, with mc information", false);
@@ -419,6 +464,7 @@ struct FemtoPairTrackCascade {
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithLabelAndTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingOmega.internalTagMask);
     taggedCollisions.bindTable(cols);
+    taggedCollisions.bindExternalIndices(&mcCols); // filtered copy loses the FMcCols binding that fMcCol_as() needs
     pairTrackOmegaBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(taggedCollisions, mcCols, tracks, trackWithLabelPartition, omegaWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairTrackCascade, processOmegaMixedEventMcWithTagging, "Enable processing mixed event processing for tracks and omegas, pre-filtered using the collision tagger, with mc information", false);

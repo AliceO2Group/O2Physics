@@ -813,7 +813,7 @@ struct TableMaker {
         }
 
         muonBasic(event.lastIndex(), newMatchIndex.find(muon.index())->second, newMFTMatchIndex.find(muon.index())->second, trackFilteringTag, VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kPhi], muon.sign(), isAmbiguous);
-        muonInfo(muon.collisionId(), collision.posX(), collision.posY(), collision.posZ());
+        muonInfo(muon.collisionId(), muon.globalIndex(), collision.posX(), collision.posY(), collision.posZ());
         if constexpr (static_cast<bool>(TMuonFillMap & VarManager::ObjTypes::MuonCov)) {
 
           if (fPropMuon) {
@@ -1220,7 +1220,7 @@ struct TableMaker {
         }
 
         muonBasic(event.lastIndex(), newMatchIndex.find(muon.index())->second, -1, trackFilteringTag, VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kPhi], muon.sign(), isAmbiguous);
-        muonInfo(muon.collisionId(), collision.posX(), collision.posY(), collision.posZ());
+        muonInfo(muon.collisionId(), muon.globalIndex(), collision.posX(), collision.posY(), collision.posZ());
         if constexpr (static_cast<bool>((TMuonFillMap & VarManager::ObjTypes::MuonCov) || (TMuonFillMap & VarManager::ObjTypes::MuonCovRealign))) {
 
           if (fPropMuon) {

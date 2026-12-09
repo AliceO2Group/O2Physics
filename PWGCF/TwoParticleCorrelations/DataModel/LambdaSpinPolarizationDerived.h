@@ -28,6 +28,8 @@ namespace lambdaloosecollision
 {
 DECLARE_SOA_COLUMN(Cent, cent, float);
 DECLARE_SOA_COLUMN(Mult, mult, float);
+DECLARE_SOA_COLUMN(Nch, nch, float);
+DECLARE_SOA_COLUMN(NchEff, nchEff, float);
 DECLARE_SOA_COLUMN(PosX, posX, float);
 DECLARE_SOA_COLUMN(PosY, posY, float);
 DECLARE_SOA_COLUMN(PosZ, posZ, float);
@@ -38,6 +40,8 @@ DECLARE_SOA_TABLE(LambdaLooseCols, "AOD", "LAMBDALOOSECOL",
                   o2::soa::Index<>,
                   lambdaloosecollision::Cent,
                   lambdaloosecollision::Mult,
+                  lambdaloosecollision::Nch,
+                  lambdaloosecollision::NchEff,
                   lambdaloosecollision::PosX,
                   lambdaloosecollision::PosY,
                   lambdaloosecollision::PosZ,

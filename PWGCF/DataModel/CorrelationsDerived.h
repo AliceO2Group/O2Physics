@@ -82,13 +82,19 @@ using CFCollisionWithLabel = CFCollisionsWithLabel::iterator;
 
 namespace cfcollisionextra
 {
-DECLARE_SOA_COLUMN(MultiplicityCorrected, multiplicityCorrected, float); //! Efficiency-corrected track count
+DECLARE_SOA_COLUMN(MultiplicityCorrected, multiplicityCorrected, float);               //! Sum-of-weights efficiency-corrected track count
+DECLARE_SOA_COLUMN(MultiplicityCorrectedPoisson, multiplicityCorrectedPoisson, float); //! Poisson-sampled efficiency-corrected track count
 } // namespace cfcollisionextra
 DECLARE_SOA_TABLE(CFCollisionsExtra, "AOD", "CFCOLLSEXTRA", //! Row-aligned extension of CFCollisions; filled only when multiplicity efficiency is configured
                   cfcollisionextra::MultiplicityCorrected);
 using CFCollisionExtra = CFCollisionsExtra::iterator;
 using CFCollisionsWithExtra = soa::Join<CFCollisions, CFCollisionsExtra>;
 using CFCollisionWithExtra = CFCollisionsWithExtra::iterator;
+DECLARE_SOA_TABLE(CFCollisionsPoisson, "AOD", "CFCOLLSPOISSON", //! Optional row-aligned extension of CFCollisions; filled only when Poisson multiplicity is enabled
+                  cfcollisionextra::MultiplicityCorrectedPoisson);
+using CFCollisionPoisson = CFCollisionsPoisson::iterator;
+using CFCollisionsWithPoisson = soa::Join<CFCollisions, CFCollisionsPoisson>;
+using CFCollisionWithPoisson = CFCollisionsWithPoisson::iterator;
 
 namespace cftrack
 {

@@ -130,6 +130,7 @@ struct ConfKinkQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis dcaMothToPV{"dcaMothToPV", {{150, 0, 1.5}}, "Mother DCA to PV (cm)"};
   o2::framework::ConfigurableAxis dcaDaugToPV{"dcaDaugToPV", {{1000, 0, 100}}, "Daughter DCA to PV (cm)"};
   o2::framework::ConfigurableAxis decayVertex{"decayVertex", {{100, 0, 100}}, "Decay vertex position (cm)"};
+  o2::framework::ConfigurableAxis decayVertexXyz{"decayVertexXyz", {{200, -100, 100}}, "X/Y/Z coordinate of the decay vertex (cm)"};
   o2::framework::ConfigurableAxis transRadius{"transRadius", {{100, 0, 100}}, "Transverse radius (cm)"};
   o2::framework::Configurable<bool> plotOrigins{"plotOrigins", true, "MC ONLY: Plot pt vs cosPa for different particle origins"};
   o2::framework::Configurable<std::vector<int>> pdgCodesForMothersOfSecondary{"pdgCodesForMothersOfSecondary", {3312, 3334}, "MC ONLY: PDG codes of mothers of secondaries (Max 3 will be considered)"};
@@ -201,9 +202,9 @@ constexpr std::array<histmanager::HistInfo<KinkHist>, kKinkHistLast> HistTable =
   {kKinkAngle, {(confQa).kinkAngle}},                          \
     {kDcaMothToPV, {(confQa).dcaMothToPV}},                    \
     {kDcaDaugToPV, {(confQa).dcaDaugToPV}},                    \
-    {kDecayVtxX, {(confQa).decayVertex}},                      \
-    {kDecayVtxY, {(confQa).decayVertex}},                      \
-    {kDecayVtxZ, {(confQa).decayVertex}},                      \
+    {kDecayVtxX, {(confQa).decayVertexXyz}},                   \
+    {kDecayVtxY, {(confQa).decayVertexXyz}},                   \
+    {kDecayVtxZ, {(confQa).decayVertexXyz}},                   \
     {kDecayVtx, {(confQa).decayVertex}},                       \
     {kTransRadius, {(confQa).transRadius}},                    \
     {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},       \

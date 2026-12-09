@@ -340,7 +340,7 @@ class TrackPropagationModule
         bool isPropagationOK = true;
         registry.fill(HIST("hPropagation"), 1.5);
 
-        if (track.has_collision()) {
+        if (track.has_collision() && collisions.size() > 0) {
           auto const& collision = collisions.rawIteratorAt(track.collisionId());
           if (fillTracksCov) {
             mVtx.setPos({collision.posX(), collision.posY(), collision.posZ()});
