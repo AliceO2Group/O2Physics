@@ -28,6 +28,7 @@
 #include "PWGHF/Utils/utilsBfieldCCDB.h"
 #include "PWGHF/Utils/utilsEvSelHf.h"
 #include "PWGLF/DataModel/mcCentrality.h"
+#include "Common/DataModel/EventSelection.h"
 #include "PWGLF/Utils/strangenessBuilderHelper.h" // -> Added to test removal of strangeness builder workflow
 
 #include "Common/Core/RecoDecay.h"
@@ -59,6 +60,7 @@
 #include <ReconstructionDataFormats/Track.h>
 
 #include <TH1.h>
+#include <TH2.h>
 #include <TPDGCode.h>
 
 #include <KFPTrack.h>
