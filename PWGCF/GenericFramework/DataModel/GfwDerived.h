@@ -43,22 +43,22 @@ DECLARE_SOA_COLUMN(EventSel, eventSel, uint16_t);      //! Event-selection bitma
 /// One bit per event-level decision. Bits record that the decision passed.
 /// sel8 is required by the producer and is not stored here.
 enum EventSelection : uint16_t {
-  kNoSameBunchPileup = BIT(0),
-  kIsGoodZvtxFT0vsPV = BIT(1),
-  kNoCollInTimeRangeStandard = BIT(2),
-  kNoCollInRofStandard = BIT(3),
-  kNoHighMultCollInPrevRof = BIT(4),
-  kIsVertexITSTPC = BIT(5),
-  kIsGoodITSLayersAll = BIT(6),
-  kNoTimeFrameBorder = BIT(7),
-  kNoITSROFrameBorder = BIT(8),
-  kOccupancy = BIT(9),    //! track occupancy is within the production threshold
-  kNotTVXinTRD = BIT(10), //! collision is not a TRD-triggered TVX event
-  kGoodVertex = BIT(11),  //! PV contributor and z-resolution quality
-  kMultCorr = BIT(12),    //! multiplicity-correlation cut
-  kVtxZ = BIT(13),        // Vertex selection
-  kVtxZTight = BIT(14),
-  kVtxZTighter = BIT(15)
+  kNoSameBunchPileup = 1 << 0,
+  kIsGoodZvtxFT0vsPV = 1 << 1,
+  kNoCollInTimeRangeStandard = 1 << 2,
+  kNoCollInRofStandard = 1 << 3,
+  kNoHighMultCollInPrevRof = 1 << 4,
+  kIsVertexITSTPC = 1 << 5,
+  kIsGoodITSLayersAll = 1 << 6,
+  kNoTimeFrameBorder = 1 << 7,
+  kNoITSROFrameBorder = 1 << 8,
+  kOccupancy = 1 << 9,    //! track occupancy is within the production threshold
+  kNotTVXinTRD = 1 << 10, //! collision is not a TRD-triggered TVX event
+  kGoodVertex = 1 << 11,  //! PV contributor and z-resolution quality
+  kMultCorr = 1 << 12,    //! multiplicity-correlation cut
+  kVtxZ = 1 << 13,        // Vertex selection
+  kVtxZTight = 1 << 14,
+  kVtxZTighter = 1 << 15
 };
 
 inline constexpr uint16_t DefaultEventMask = 0;
@@ -97,16 +97,16 @@ enum Acceptance : uint8_t {
 };
 
 enum Selection : uint16_t {
-  kNominal = BIT(0),
-  kDaughterPID = BIT(1), //! Nominal GFW-track PID for both daughters
-  kLifetimeTight = BIT(2),
-  kLifetimeLoose = BIT(3),
-  kArmPodTight = BIT(4),        //! K0 only
-  kArmPodLoose = BIT(5),        //! K0 only
-  kMassRejectionTight = BIT(6), //! Lambda and anti-Lambda only
-  kMassRejectionLoose = BIT(7), //! Lambda and anti-Lambda only
-  kCosPATight = BIT(8),
-  kCosPALoose = BIT(9)
+  kNominal = 1 << 0,
+  kDaughterPID = 1 << 1, //! Nominal GFW-track PID for both daughters
+  kLifetimeTight = 1 << 2,
+  kLifetimeLoose = 1 << 3,
+  kArmPodTight = 1 << 4,        //! K0 only
+  kArmPodLoose = 1 << 5,        //! K0 only
+  kMassRejectionTight = 1 << 6, //! Lambda and anti-Lambda only
+  kMassRejectionLoose = 1 << 7, //! Lambda and anti-Lambda only
+  kCosPATight = 1 << 8,
+  kCosPALoose = 1 << 9
 };
 } // namespace gfwv0candidate
 
@@ -134,46 +134,46 @@ DECLARE_SOA_COLUMN(TrackSel, trackSel, uint64_t);     //! Track and PID bitmask,
 /// Above the TOF pT cut, every PID bit stays unset when the track has no TOF match.
 /// Within each detector, PidWindowBits covers π/K/p, followed by the tight window and then the loose window.
 enum TrackSelection : uint64_t {
-  kDCAxy = BIT(0), //! |DCAxy| within the nominal nSigma times f_xy(pT)
-  kDCAxyTight = BIT(1),
-  kDCAxyTighter = BIT(2),
-  kDCAz = BIT(3), //! Const DCAz selection
-  kDCAzTight = BIT(4),
-  kDCAzPtDep = BIT(5), // |DCAz| within the nominal nSigma times f_z(pT)
+  kDCAxy = 1ULL << 0, //! |DCAxy| within the nominal nSigma times f_xy(pT)
+  kDCAxyTight = 1ULL << 1,
+  kDCAxyTighter = 1ULL << 2,
+  kDCAz = 1ULL << 3, //! Const DCAz selection
+  kDCAzTight = 1ULL << 4,
+  kDCAzPtDep = 1ULL << 5, // |DCAz| within the nominal nSigma times f_z(pT)
 
-  kTPCXrows = BIT(6),
-  kTPCXrowsTight = BIT(7),
-  kTPCXrowsLoose = BIT(8),
-  kTPCCls = BIT(9),
-  kTPCClsTight = BIT(10),
-  kTPCClsLoose = BIT(11),
-  kChi2TPC = BIT(12),
-  kChi2TPCLoose = BIT(13),
-  kChi2ITS = BIT(14),
-  kChi2ITSTight = BIT(15),
-  kITSCls = BIT(16),
-  kITSClsLoose = BIT(17),
+  kTPCXrows = 1ULL << 6,
+  kTPCXrowsTight = 1ULL << 7,
+  kTPCXrowsLoose = 1ULL << 8,
+  kTPCCls = 1ULL << 9,
+  kTPCClsTight = 1ULL << 10,
+  kTPCClsLoose = 1ULL << 11,
+  kChi2TPC = 1ULL << 12,
+  kChi2TPCLoose = 1ULL << 13,
+  kChi2ITS = 1ULL << 14,
+  kChi2ITSTight = 1ULL << 15,
+  kITSCls = 1ULL << 16,
+  kITSClsLoose = 1ULL << 17,
 
   // TPC PID selections: nominal, tight, then loose
-  kTpcPi = BIT(18),
-  kTpcKa = BIT(19),
-  kTpcPr = BIT(20),
-  kTpcPiTight = BIT(21),
-  kTpcKaTight = BIT(22),
-  kTpcPrTight = BIT(23),
-  kTpcPiLoose = BIT(24),
-  kTpcKaLoose = BIT(25),
-  kTpcPrLoose = BIT(26),
+  kTpcPi = 1ULL << 18,
+  kTpcKa = 1ULL << 19,
+  kTpcPr = 1ULL << 20,
+  kTpcPiTight = 1ULL << 21,
+  kTpcKaTight = 1ULL << 22,
+  kTpcPrTight = 1ULL << 23,
+  kTpcPiLoose = 1ULL << 24,
+  kTpcKaLoose = 1ULL << 25,
+  kTpcPrLoose = 1ULL << 26,
   // TOF PID selections: nominal, tight, then loose
-  kTofPi = BIT(27),
-  kTofKa = BIT(28),
-  kTofPr = BIT(29),
-  kTofPiTight = BIT(30),
-  kTofKaTight = BIT(31),
-  kTofPrTight = BIT(32),
-  kTofPiLoose = BIT(33),
-  kTofKaLoose = BIT(34),
-  kTofPrLoose = BIT(35)
+  kTofPi = 1ULL << 27,
+  kTofKa = 1ULL << 28,
+  kTofPr = 1ULL << 29,
+  kTofPiTight = 1ULL << 30,
+  kTofKaTight = 1ULL << 31,
+  kTofPrTight = 1ULL << 32,
+  kTofPiLoose = 1ULL << 33,
+  kTofKaLoose = 1ULL << 34,
+  kTofPrLoose = 1ULL << 35
 };
 
 /// Quality bits corresponding to the default flowGfwV02 track filter plus trackSelected().

@@ -730,16 +730,16 @@ struct FlowGfwDerivedProducer {
   std::array<V0SelectionSetup, 10> v0SelectionSetups() const
   {
     constexpr uint8_t bothSpecies = BIT(K0) | BIT(Lambda);
-    return {{{&v0CutValues, aod::gfwv0candidate::kNominal, false, bothSpecies},
-             {&v0CutValues, aod::gfwv0candidate::kDaughterPID, true, bothSpecies},
-             {&v0CutValuesLifetimeTight, aod::gfwv0candidate::kLifetimeTight, false, bothSpecies},
-             {&v0CutValuesLifetimeLoose, aod::gfwv0candidate::kLifetimeLoose, false, bothSpecies},
-             {&v0CutValuesArmPodTight, aod::gfwv0candidate::kArmPodTight, false, BIT(K0)},
-             {&v0CutValuesArmPodLoose, aod::gfwv0candidate::kArmPodLoose, false, BIT(K0)},
-             {&v0CutValuesMassRejectionTight, aod::gfwv0candidate::kMassRejectionTight, false, BIT(Lambda)},
-             {&v0CutValuesMassRejectionLoose, aod::gfwv0candidate::kMassRejectionLoose, false, BIT(Lambda)},
-             {&v0CutValuesCosPATight, aod::gfwv0candidate::kCosPATight, false, bothSpecies},
-             {&v0CutValuesCosPALoose, aod::gfwv0candidate::kCosPALoose, false, bothSpecies}}};
+    return {{{.cuts = &v0CutValues, .bit = aod::gfwv0candidate::kNominal, .requireDaughterPid = false, .speciesMask = bothSpecies},
+             {.cuts = &v0CutValues, .bit = aod::gfwv0candidate::kDaughterPID, .requireDaughterPid = true, .speciesMask = bothSpecies},
+             {.cuts = &v0CutValuesLifetimeTight, .bit = aod::gfwv0candidate::kLifetimeTight, .requireDaughterPid = false, .speciesMask = bothSpecies},
+             {.cuts = &v0CutValuesLifetimeLoose, .bit = aod::gfwv0candidate::kLifetimeLoose, .requireDaughterPid = false, .speciesMask = bothSpecies},
+             {.cuts = &v0CutValuesArmPodTight, .bit = aod::gfwv0candidate::kArmPodTight, .requireDaughterPid = false, .speciesMask = BIT(K0)},
+             {.cuts = &v0CutValuesArmPodLoose, .bit = aod::gfwv0candidate::kArmPodLoose, .requireDaughterPid = false, .speciesMask = BIT(K0)},
+             {.cuts = &v0CutValuesMassRejectionTight, .bit = aod::gfwv0candidate::kMassRejectionTight, .requireDaughterPid = false, .speciesMask = BIT(Lambda)},
+             {.cuts = &v0CutValuesMassRejectionLoose, .bit = aod::gfwv0candidate::kMassRejectionLoose, .requireDaughterPid = false, .speciesMask = BIT(Lambda)},
+             {.cuts = &v0CutValuesCosPATight, .bit = aod::gfwv0candidate::kCosPATight, .requireDaughterPid = false, .speciesMask = bothSpecies},
+             {.cuts = &v0CutValuesCosPALoose, .bit = aod::gfwv0candidate::kCosPALoose, .requireDaughterPid = false, .speciesMask = bothSpecies}}};
   }
 
   template <typename TTrackTable, typename TCollision, typename TV0>
