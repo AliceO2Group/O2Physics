@@ -65,6 +65,7 @@ inline std::vector<double> generatedAbsYBins()
 DECLARE_SOA_COLUMN(GeneratedGamma, generatedGamma, std::vector<uint16_t>);             //! gamma binned generated data
 DECLARE_SOA_COLUMN(GeneratedPi0, generatedPi0, std::vector<uint16_t>);                 //! pi0 binned generated data
 DECLARE_SOA_COLUMN(GeneratedEta, generatedEta, std::vector<uint16_t>);                 //! eta binned generated data
+DECLARE_SOA_COLUMN(GeneratedEtaPrime, generatedEtaPrime, std::vector<uint16_t>);       //! eta-prime binned generated data
 DECLARE_SOA_COLUMN(GeneratedPositron, generatedPositron, std::vector<uint16_t>);       //! primary positrons binned in pT and |y|
 DECLARE_SOA_COLUMN(GeneratedElectron, generatedElectron, std::vector<uint16_t>);       //! primary electrons binned in pT and |y|
 DECLARE_SOA_COLUMN(GeneratedOmega, generatedOmega, std::vector<uint16_t>);             //! omega(782) binned generated data
@@ -97,6 +98,10 @@ DECLARE_SOA_TABLE(BinnedGenPts, "AOD", "BINNEDGENPT", // To be joined with EMMCE
                   // emmcbinnedgen::GeneratedLambda
 );
 using BinnedGenPt = BinnedGenPts::iterator;
+
+DECLARE_SOA_TABLE(BinnedGenEtaPrimes, "AOD", "BINNEDGENETAP",
+                  emmcbinnedgen::GeneratedEtaPrime);
+using BinnedGenEtaPrime = BinnedGenEtaPrimes::iterator;
 
 DECLARE_SOA_TABLE(BinnedGenElectrons, "AOD", "BINNEDGENELE", //! Primary electrons and positrons binned per MC collision
                   mcparticle::McCollisionId,

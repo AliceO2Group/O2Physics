@@ -39,8 +39,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <iterator>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -95,6 +97,21 @@ struct doublephimeson {
   Configurable<float> cfgSelectedXResolutionPtMin{
     "cfgSelectedXResolutionPtMin", 9.0f,
     "Minimum pT(phi-phi) for selected-X resolution sparse (GeV/c)"};
+
+  struct : ConfigurableGroup {
+    Configurable<bool> cfgFillPDGResponse{"cfgFillPDGResponse", false, "Fill separate PDG-calibrated phi and double-phi spectra in opti5"};
+    Configurable<double> cfgPDGA{"cfgPDGA", 0., "Total relative curvature bias"};
+    Configurable<double> cfgPDGB{"cfgPDGB", 0., "Total curvature offset (c/GeV)"};
+    Configurable<float> cfgResponseMassLow{"cfgResponseMassLow", 2.42f, "Minimum reconstructed parent mass (GeV/c^2)"};
+    Configurable<float> cfgResponseMassHigh{"cfgResponseMassHigh", 2.90f, "Maximum reconstructed parent mass (GeV/c^2)"};
+    Configurable<float> cfgResponsePtMin{"cfgResponsePtMin", 9.f, "Minimum reconstructed parent pT (GeV/c)"};
+    Configurable<float> cfgResponsePtMax{"cfgResponsePtMax", 50.f, "Maximum reconstructed parent pT (GeV/c)"};
+    Configurable<float> cfgResponseYMax{"cfgResponseYMax", -1.f, "Maximum absolute parent rapidity; negative disables cut"};
+    Configurable<double> cfgResponseDeltaMass{"cfgResponseDeltaMass", 0.005, "Radius of circular two-phi mass selection (GeV/c^2)"};
+    Configurable<double> cfgResponsePhiMassCenter{"cfgResponsePhiMassCenter", static_cast<double>(o2::constants::physics::MassPhi), "Centre of circular two-phi mass selection (GeV/c^2)"};
+    Configurable<float> cfgResponseSkimMassLow{"cfgResponseSkimMassLow", 1.00f, "Raw upstream phi mass lower edge (GeV/c^2)"};
+    Configurable<float> cfgResponseSkimMassHigh{"cfgResponseSkimMassHigh", 1.04f, "Raw upstream phi mass upper edge (GeV/c^2)"};
+  } pdg;
 
   // Optional 2025 -> 2026 kaon momentum-scale correction used only in
   // processopti5. The selected calibration model is a sigmoid plus a quadratic
@@ -285,6 +302,18 @@ struct doublephimeson {
   // Initialize the ananlysis task
   void init(o2::framework::InitContext&)
   {
+    if (pdg.cfgFillPDGResponse.value) {
+      if (!std::isfinite(pdg.cfgPDGA.value) || !std::isfinite(pdg.cfgPDGB.value) ||
+          !(pdg.cfgResponseMassLow.value < pdg.cfgResponseMassHigh.value) ||
+          !(pdg.cfgResponsePtMin.value < pdg.cfgResponsePtMax.value) ||
+          !(pdg.cfgResponseDeltaMass.value > 0.) ||
+          !(pdg.cfgResponseSkimMassLow.value < pdg.cfgResponseSkimMassHigh.value)) {
+        throw std::invalid_argument("Invalid PDG response configuration");
+      }
+      if (cfgApplyKaonMomentumCorrection.value) {
+        throw std::invalid_argument("Disable the legacy kaon correction when using cfgFillPDGResponse");
+      }
+    }
     // register histograms
     histos.add("hnsigmaTPCKaonPlusBefore", "hnsigmaTPCKaonPlusBefore", kTH2F, {{1000, -3.0, 3.0f}, {100, 0.0f, 10.0f}});
     histos.add("hnsigmaTPCKaonMinusBefore", "hnsigmaTPCKaonMinusBefore", kTH2F, {{1000, -3.0, 3.0f}, {100, 0.0f, 10.0f}});
@@ -373,6 +402,20 @@ struct doublephimeson {
       const AxisSpec calibMass{480, 0.98, 1.10, "m_{KK} (GeV/c^{2})"};
       const AxisSpec calibPt{std::vector<double>{0., 0.5, 1., 1.5, 2., 3., 4., 5., 7., 9., 12., 16., 24., 50., 100.}, "p_{T,#phi} (GeV/c)"};
       histos.add("Calibration/hPhiMassVsPt", "Raw unlike-sign phi candidates;M_rec;pT_rec", HistType::kTH2D, {calibMass, calibPt});
+    }
+    if (pdg.cfgFillPDGResponse.value) {
+      const AxisSpec calibMass{480, 0.98, 1.10, "m_{KK} (GeV/c^{2})"};
+      const AxisSpec calibPt{std::vector<double>{0., 0.5, 1., 1.5, 2., 3., 4., 5., 7., 9., 12., 16., 24., 50., 100.}, "p_{T,#phi} (GeV/c)"};
+      const AxisSpec parentMass{156, 2.18, 3.428, "4K mass (GeV/c^2)"};
+      const AxisSpec parentPt{std::vector<double>{0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 12., 15., 20., 25., 30., 40., 50., 75., 100., 200.}, "Parent pT (GeV/c)"};
+      const AxisSpec phiMass{80, 1.00, 1.04, "KK mass (GeV/c^2)"};
+      histos.add("Calibration/hPhiMassRawForPDG", "Raw unlike-sign phi mass in the correction sample", HistType::kTH2D, {calibMass, calibPt});
+      histos.add("Calibration/hPhiMassCorrectedVsPt", "Corrected unlike-sign phi mass", HistType::kTH2D, {calibMass, calibPt});
+      histos.add("Calibration/PDG/Raw/hMassVsPt", "Raw selected 4K mass and pT", HistType::kTH2D, {parentMass, parentPt});
+      histos.add("Calibration/PDG/Corrected/hMassVsPt", "Corrected selected 4K mass and pT", HistType::kTH2D, {parentMass, parentPt});
+      histos.add("Calibration/PDG/Raw/hPhiMassCorrelation", "Raw parent mass, pT and two KK masses before circular cut", HistType::kTHnSparseF, {parentMass, parentPt, phiMass, phiMass});
+      histos.add("Calibration/PDG/Corrected/hPhiMassCorrelation", "Corrected parent mass, pT and two KK masses before circular cut", HistType::kTHnSparseF, {parentMass, parentPt, phiMass, phiMass});
+      histos.add("Calibration/PDG/hCorrectionQA", "Correction status (0 attempted, 1 success, 2 failure)", HistType::kTH1D, {{3, -0.5, 2.5}});
     }
     if (cfgFillSelectedXResolutionSparse.value) {
       // Separate per-phi projections: NOT a joint four-kaon response table.
@@ -1807,10 +1850,144 @@ struct doublephimeson {
   PROCESS_SWITCH(doublephimeson, processopti4, "Process Optimized same event", true);
   double dMNominal = 100.0;
 
+  // Invert the calibrated mean curvature response, without smearing.
+  bool correctedMomentum(double px, double py, double pz, double& cx, double& cy, double& cz) const
+  {
+    const double pt = std::hypot(px, py);
+    const double denom = 1. - pdg.cfgPDGB.value * pt;
+    if (!(pt > 0.) || !(denom > 0.)) {
+      return false;
+    }
+    const double factor = (1. + pdg.cfgPDGA.value) / denom;
+    cx = factor * px;
+    cy = factor * py;
+    cz = factor * pz;
+    return factor > 0. && std::isfinite(cx) && std::isfinite(cy) && std::isfinite(cz);
+  }
+
+  struct PDGPhiCandidate {
+    std::int64_t positiveId;
+    std::int64_t negativeId;
+    TLorentzVector positive;
+    TLorentzVector negative;
+    TLorentzVector phi;
+  };
+
+  bool passesPDGTrack(const TLorentzVector& kaon) const
+  {
+    return kaon.Pt() >= cfgCalibrationMinKaonPt.value && kaon.Pt() <= maxKaonPt.value &&
+           std::abs(kaon.Eta()) < cfgCalibrationTrackEtaMax.value;
+  }
+
+  bool passesPDGPhi(const TLorentzVector& phi) const
+  {
+    return phi.Pt() >= minPhiPt.value && phi.Pt() <= maxPhiPt.value &&
+           phi.M() >= minPhiMass1.value && phi.M() <= maxPhiMass1.value;
+  }
+
+  void fillPDGResponse(const aod::PhiTracks& phitracks)
+  {
+    constexpr double mK = o2::constants::physics::MassKPlus;
+    std::vector<PDGPhiCandidate> rawCandidates;
+    std::vector<PDGPhiCandidate> correctedCandidates;
+    for (const auto& t : phitracks) {
+      TLorentzVector kp, km;
+      kp.SetXYZM(t.phid1Px(), t.phid1Py(), t.phid1Pz(), mK);
+      km.SetXYZM(t.phid2Px(), t.phid2Py(), t.phid2Pz(), mK);
+      const auto raw = kp + km;
+      if (raw.M() < pdg.cfgResponseSkimMassLow.value || raw.M() > pdg.cfgResponseSkimMassHigh.value ||
+          !passesPDGTrack(kp) || !passesPDGTrack(km)) {
+        continue;
+      }
+      const bool physicsPID = selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kp.Pt()) &&
+                              selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, km.Pt());
+      const bool calibrationPID = selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), cfgCalibrationPIDStrategy.value, kp.Pt()) &&
+                                  selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), cfgCalibrationPIDStrategy.value, km.Pt());
+      if (!physicsPID && !calibrationPID) {
+        continue;
+      }
+      if (calibrationPID && raw.M() >= 0.98 && raw.M() < 1.10 &&
+          raw.Pt() >= minPhiPt.value && raw.Pt() <= maxPhiPt.value &&
+          std::abs(raw.Rapidity()) < cfgCalibrationYMax.value) {
+        histos.fill(HIST("Calibration/hPhiMassRawForPDG"), raw.M(), raw.Pt());
+      }
+      if (physicsPID && passesPDGPhi(raw)) {
+        rawCandidates.push_back({static_cast<std::int64_t>(t.phid1Index()), static_cast<std::int64_t>(t.phid2Index()), kp, km, raw});
+      }
+      histos.fill(HIST("Calibration/PDG/hCorrectionQA"), 0);
+      double px1 = 0., py1 = 0., pz1 = 0., px2 = 0., py2 = 0., pz2 = 0.;
+      if (!correctedMomentum(kp.Px(), kp.Py(), kp.Pz(), px1, py1, pz1) ||
+          !correctedMomentum(km.Px(), km.Py(), km.Pz(), px2, py2, pz2)) {
+        histos.fill(HIST("Calibration/PDG/hCorrectionQA"), 2);
+        continue;
+      }
+      histos.fill(HIST("Calibration/PDG/hCorrectionQA"), 1);
+      kp.SetXYZM(px1, py1, pz1, mK);
+      km.SetXYZM(px2, py2, pz2, mK);
+      if (!passesPDGTrack(kp) || !passesPDGTrack(km)) {
+        continue;
+      }
+      const auto corr = kp + km;
+      if (calibrationPID && corr.M() >= 0.98 && corr.M() < 1.10 &&
+          corr.Pt() >= minPhiPt.value && corr.Pt() <= maxPhiPt.value &&
+          std::abs(corr.Rapidity()) < cfgCalibrationYMax.value) {
+        histos.fill(HIST("Calibration/hPhiMassCorrectedVsPt"), corr.M(), corr.Pt());
+      }
+      if (physicsPID && passesPDGPhi(corr)) {
+        correctedCandidates.push_back({static_cast<std::int64_t>(t.phid1Index()), static_cast<std::int64_t>(t.phid2Index()), kp, km, corr});
+      }
+    }
+    for (int state = 0; state < 2; ++state) {
+      const auto& candidates = state == 0 ? rawCandidates : correctedCandidates;
+      for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto& p1 = candidates[i];
+        for (std::size_t j = i + 1; j < candidates.size(); ++j) {
+          const auto& p2 = candidates[j];
+          if (p1.positiveId == p2.positiveId || p1.positiveId == p2.negativeId ||
+              p1.negativeId == p2.positiveId || p1.negativeId == p2.negativeId) {
+            continue;
+          }
+          const auto parent = p1.phi + p2.phi;
+          if (parent.Pt() <= pdg.cfgResponsePtMin.value || parent.Pt() > pdg.cfgResponsePtMax.value ||
+              parent.M() < pdg.cfgResponseMassLow.value || parent.M() > pdg.cfgResponseMassHigh.value ||
+              (pdg.cfgResponseYMax.value > 0. && std::abs(parent.Rapidity()) >= pdg.cfgResponseYMax.value)) {
+            continue;
+          }
+          const double m1 = p1.phi.M();
+          const double m2 = p2.phi.M();
+          if (useCrossPairRejection.value) {
+            const double cross1 = (p1.positive + p2.negative).M();
+            const double cross2 = (p2.positive + p1.negative).M();
+            if (cross1 > cfgCrossPhiLow.value && cross1 < cfgCrossPhiHigh.value && cross2 > cfgCrossPhiLow.value && cross2 < cfgCrossPhiHigh.value &&
+                std::hypot(cross1 - o2::constants::physics::MassPhi, cross2 - o2::constants::physics::MassPhi) <
+                  std::hypot(m1 - o2::constants::physics::MassPhi, m2 - o2::constants::physics::MassPhi)) {
+              continue;
+            }
+          }
+          const double delta = std::hypot(m1 - pdg.cfgResponsePhiMassCenter.value, m2 - pdg.cfgResponsePhiMassCenter.value);
+          if (state == 0) {
+            histos.fill(HIST("Calibration/PDG/Raw/hPhiMassCorrelation"), parent.M(), parent.Pt(), m1, m2);
+            if (delta < pdg.cfgResponseDeltaMass.value) {
+              histos.fill(HIST("Calibration/PDG/Raw/hMassVsPt"), parent.M(), parent.Pt());
+            }
+          } else {
+            histos.fill(HIST("Calibration/PDG/Corrected/hPhiMassCorrelation"), parent.M(), parent.Pt(), m1, m2);
+            if (delta < pdg.cfgResponseDeltaMass.value) {
+              histos.fill(HIST("Calibration/PDG/Corrected/hMassVsPt"), parent.M(), parent.Pt());
+            }
+          }
+        }
+      }
+    }
+  }
+
   void processopti5(aod::RedPhiEvents::iterator const& collision, aod::PhiTracks const& phitracks)
   {
     if (additionalEvsel && (collision.numPos() < 2 || collision.numNeg() < 2)) {
       return;
+    }
+    if (pdg.cfgFillPDGResponse.value) {
+      fillPDGResponse(phitracks);
     }
 
     constexpr double mPhiPDG = o2::constants::physics::MassPhi; // GeV/c^2
