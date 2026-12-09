@@ -67,14 +67,17 @@ struct OptionalProduces<void> {
 };
 } // namespace jet_gnn_inference
 
-template <bool isMCD, typename JetTable, typename JetTaggingTable, typename JetGnnTrackIdsTable, typename JetGnnTracksTable, typename JetGnnInfTrackTable = void, typename JetGnnInfVertexTable = void>
+template <bool isMCD, typename JetTable, typename JetTaggingTable, typename JetDoubleBTaggingTable, typename JetGnnTrackIdsTable, typename JetGnnTracksTable, typename JetGnnInfTrackTable = void, typename JetGnnInfVertexTable = void>
 struct JetGnnInferenceTask {
   static constexpr std::array<double, 3> defaultCutsMl = {0.5, 0.5, 0.5};
   static constexpr float invalidGnnScore = -999.f;
+  static constexpr float invalidDoubleBScore = -1.f;
+  static constexpr std::size_t nOpenBClasses = 4;
   static constexpr float largeNegativeNumber = -98.f;
   static constexpr float largePositiveNumber = 9999.f;
 
   Produces<JetTaggingTable> taggingTable;
+  Produces<JetDoubleBTaggingTable> doubleBTaggingTable;
   jet_gnn_inference::OptionalProduces<JetGnnInfTrackTable> gnnTrackTable;
   jet_gnn_inference::OptionalProduces<JetGnnInfVertexTable> gnnVertexTable;
 
@@ -124,7 +127,7 @@ struct JetGnnInferenceTask {
     Configurable<int> jet{"jet", -1, "Zero-based index of jet-flavour logits, or -1 for the last output"};
     Configurable<int> track{"track", 1, "Zero-based index of track-origin logits"};
     Configurable<int> vertex{"vertex", 0, "Zero-based index of vertex edge logits"};
-    Configurable<int> nOpenB{"nOpenB", -1, "Zero-based index of open-B count logits, or -1 to skip this optional output"};
+    Configurable<int> nOpenB{"nOpenB", -1, "Zero-based full-inference output index of logits for 0, 1, 2 and >2 open-B hadrons, or -1 to skip"};
   } gnnOutput;
   Configurable<bool> useBeautyDecayChains{"useBeautyDecayChains", false, "Interpret MC track truth labels using the six decay-chain categories"};
   Configurable<std::string> edgeClusteringAlgorithm{"edgeClusteringAlgorithm", "connectedComponents", "Algorithm used to group tracks from edge logits in full inference"};
@@ -405,20 +408,39 @@ struct JetGnnInferenceTask {
     }
   }
 
-  template <typename Jet, typename Tracks>
-  float evaluateJet(Jet const& jet, Tracks const& tracks)
+  struct JetScores {
+    float db = invalidGnnScore;
+    float doubleB = invalidDoubleBScore;
+  };
+
+  // Provisional discriminant: the softmax probability of the exactly-two class.
+  static float getDoubleBScore(std::span<const float, nOpenBClasses> logits)
   {
-    return evaluateJetImpl<false>(jet, tracks, nullptr, nullptr);
+    if (!std::ranges::all_of(logits, [](float logit) { return std::isfinite(logit); })) {
+      return invalidDoubleBScore;
+    }
+    const double maxLogit = *std::ranges::max_element(logits);
+    double sum = 0.;
+    for (const auto logit : logits) {
+      sum += std::exp(logit - maxLogit);
+    }
+    return std::exp(logits[2] - maxLogit) / sum;
   }
 
   template <typename Jet, typename Tracks>
-  float evaluateJet(Jet const& jet, Tracks const& tracks, std::vector<float>& trackScores, std::vector<uint16_t>& vertexIndices)
+  float evaluateJet(Jet const& jet, Tracks const& tracks)
+  {
+    return evaluateJetImpl<false>(jet, tracks, nullptr, nullptr).db;
+  }
+
+  template <typename Jet, typename Tracks>
+  JetScores evaluateJet(Jet const& jet, Tracks const& tracks, std::vector<float>& trackScores, std::vector<uint16_t>& vertexIndices)
   {
     return evaluateJetImpl<true>(jet, tracks, &trackScores, &vertexIndices);
   }
 
   template <bool fullInference, typename Jet, typename Tracks>
-  float evaluateJetImpl(Jet const& jet, Tracks const& tracks, std::vector<float>* trackScores, std::vector<uint16_t>* vertexIndices)
+  JetScores evaluateJetImpl(Jet const& jet, Tracks const& tracks, std::vector<float>* trackScores, std::vector<uint16_t>* vertexIndices)
   {
     std::vector<std::vector<float>> trkFeat;
     if constexpr (fullInference) {
@@ -429,7 +451,7 @@ struct JetGnnInferenceTask {
         trackScores->assign(gnnTracks.size(), invalidGnnScore);
         vertexIndices->assign(gnnTracks.size(), 0);
         if (gnnTracks.size() == 0 || gnnTracks.size() < nTracksMin) {
-          return invalidGnnScore;
+          return {};
         }
         if (gnnTracks.size() > static_cast<std::size_t>(nJetConst.value)) {
           LOG(fatal) << "GNN backbone contains " << gnnTracks.size() << " tracks, exceeding nJetConst=" << nJetConst.value << ". Increase the inference allocator limit to match jetGnnDefinition.";
@@ -449,12 +471,12 @@ struct JetGnnInferenceTask {
       }
     } else {
       if (!isAcceptedJet<Tracks>(jet)) {
-        return invalidGnnScore;
+        return {};
       }
       jettaggingutilities::analyzeJetTrackInfo4GNN(jet, tracks, trkFeat, trackPtMin, trackDcaXYMax, trackDcaZMax, nJetConst);
       if (trkFeat.empty() || trkFeat.size() < nTracksMin) {
         LOGF(debug, "GNN inference, no selected tracks or fewer than nTracksMin (%d)", jet.globalIndex());
-        return invalidGnnScore;
+        return {};
       }
     }
 
@@ -466,7 +488,7 @@ struct JetGnnInferenceTask {
     auto outputs = bMlResponse.getModelOutputs(gnnInput, 0);
     if (outputs.empty()) {
       LOG(error) << "GNN returned no outputs; keeping invalid predictions.";
-      return invalidGnnScore;
+      return {};
     }
     if constexpr (fullInference) {
       if (gnnOutput.jet.value == -1) {
@@ -491,14 +513,15 @@ struct JetGnnInferenceTask {
       return logits;
     };
 
-    const float db = jettaggingutilities::getDb(getOutput(gnnOutput.jet, nClassesMl.value, !fullInference), fC);
+    JetScores scores;
+    scores.db = jettaggingutilities::getDb(getOutput(gnnOutput.jet, nClassesMl.value, !fullInference), fC);
     if constexpr (fullInference) {
       const auto nEdges = trkFeat.size() * trkFeat.size();
       auto const& edgeLogits = getOutput(gnnOutput.vertex, nEdges);
       auto const& nodeLogits = getOutput(gnnOutput.track, trkFeat.size() * static_cast<std::size_t>(nTrkOrigin.value));
       if (gnnOutput.nOpenB.value >= 0) {
-        constexpr std::size_t nOpenBClasses = 4;
-        getOutput(gnnOutput.nOpenB, nOpenBClasses);
+        const auto& logits = getOutput(gnnOutput.nOpenB, nOpenBClasses);
+        scores.doubleB = getDoubleBScore(std::span<const float, nOpenBClasses>{logits});
       }
       // The input tensor stores all sources followed by all targets. Use its
       // ordering for the output logits, including the self-loops.
@@ -514,11 +537,11 @@ struct JetGnnInferenceTask {
         (*trackScores)[nodeIndex] = !std::isfinite(score) ? invalidGnnScore : score;
       }
     }
-    if (!std::isfinite(db)) {
+    if (!std::isfinite(scores.db)) {
       LOGF(debug, "GNN inference, Db is non-finite (%d)", jet.globalIndex());
-      return 999.f;
+      scores.db = 999.f;
     }
-    return db;
+    return scores;
   }
 
   void processDummy(aod::JetCollisions::iterator const&)
@@ -535,7 +558,7 @@ struct JetGnnInferenceTask {
       if (taggingTable.lastIndex() + 1 != jet.globalIndex()) {
         LOG(fatal) << "GNN inference requires jets ordered by collision with valid collision indices.";
       }
-      float db = acceptedCollision ? evaluateJet(jet, tracks) : invalidGnnScore;
+      const float db = acceptedCollision ? evaluateJet(jet, tracks) : invalidGnnScore;
       taggingTable(0, -1.f, db);
       if (acceptedCollision) {
         fillHistograms(jet, db);
@@ -554,16 +577,18 @@ struct JetGnnInferenceTask {
         if (taggingTable.lastIndex() + 1 != jet.globalIndex()) {
           LOG(fatal) << "GNN inference requires jets ordered by collision with valid collision indices.";
         }
-        float db = invalidGnnScore;
+        JetScores scores;
         if (acceptedCollision) {
-          db = evaluateJet(jet, tracks, trackScores, vertexIndices);
+          scores = evaluateJet(jet, tracks, trackScores, vertexIndices);
         } else {
           // A different definition-side selection may have left backbone rows.
           // Keep one invalid prediction per row instead of breaking the join.
           trackScores.assign(jet.tracksGnnIds().size(), invalidGnnScore);
           vertexIndices.assign(jet.tracksGnnIds().size(), 0);
         }
-        taggingTable(0, -1.f, db);
+        taggingTable(0, -1.f, scores.db);
+        // Preserve positional alignment when the jet or the optional head has no prediction.
+        doubleBTaggingTable(scores.doubleB);
         auto const nodes = jet.template tracksGnn_as<JetGnnTracksTable>();
         for (std::size_t nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex) {
           // Thin prediction tables join positionally with the input backbone.
@@ -573,18 +598,25 @@ struct JetGnnInferenceTask {
           gnnTrackTable(trackScores[nodeIndex], vertexIndices[nodeIndex]);
         }
         if (acceptedCollision) {
-          fillHistograms(jet, db, &trackScores);
+          fillHistograms(jet, scores.db, &trackScores);
         }
       }
     }
   }
-  PROCESS_SWITCH(JetGnnInferenceTask, processGnnFull, "Run GNN inference and fill jet tags, track scores and vertex indices", false);
+  PROCESS_SWITCH(JetGnnInferenceTask, processGnnFull, "Run GNN inference and fill jet tags, double-b scores, track scores and vertex indices", false);
 };
 
-// One task per jet type owns both outputs. Process switches select tag-only or
-// full inference without registering duplicate producers of the jet tags.
-using JetGnnInferenceData = JetGnnInferenceTask<false, soa::Join<aod::ChargedJets, aod::ChargedJetConstituents>, aod::ChargedJetTags, aod::ChargedJetGnnTrackIds, aod::ChargedJetGnnTracks, aod::ChargedJetGnnTrackOriginTags>;
-using JetGnnInferenceMcd = JetGnnInferenceTask<true, soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents>, aod::ChargedMCDetectorLevelJetTags, aod::ChargedMCDetectorLevelJetGnnTrackIds, soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef>, aod::ChargedMCDetectorLevelJetGnnTrackOriginTags>;
+// One task per jet type owns the tag-only and full-inference outputs.
+using JetGnnInferenceData = JetGnnInferenceTask<false,
+                                                soa::Join<aod::ChargedJets, aod::ChargedJetConstituents>,
+                                                aod::ChargedJetTags, aod::ChargedJetDoubleBTags,
+                                                aod::ChargedJetGnnTrackIds, aod::ChargedJetGnnTracks, aod::ChargedJetGnnTrackOriginTags>;
+using JetGnnInferenceMcd = JetGnnInferenceTask<true,
+                                               soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents>,
+                                               aod::ChargedMCDetectorLevelJetTags, aod::ChargedMCDetectorLevelJetDoubleBTags,
+                                               aod::ChargedMCDetectorLevelJetGnnTrackIds,
+                                               soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef>,
+                                               aod::ChargedMCDetectorLevelJetGnnTrackOriginTags>;
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {

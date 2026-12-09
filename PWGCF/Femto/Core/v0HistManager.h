@@ -142,6 +142,7 @@ struct ConfV0QaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis pa{"pa", {{180, 0, 1.f * o2::constants::math::PI}}, "Pointing angle"};
   o2::framework::ConfigurableAxis dauDcaAtDecay{"dauDcaAtDecay", {{150, 0, 1.5}}, "Daughter DCA at decay vertex"};
   o2::framework::ConfigurableAxis decayVertex{"decayVertex", {{100, 0, 100}}, "Decay vertex"};
+  o2::framework::ConfigurableAxis decayVertexXyz{"decayVertexXyz", {{200, -100, 100}}, "X/Y/Z coordinate of the decay vertex (cm)"};
   o2::framework::ConfigurableAxis transRadius{"transRadius", {{100, 0, 100}}, "Transverse radius"};
   o2::framework::ConfigurableAxis massLambda{"massLambda", {{200, 1, 1.2}}, "mass for particle hypothesis"};
   o2::framework::ConfigurableAxis massAntiLambda{"massAntiLambda", {{100, 1, 1.2}}, "mass for antiparticle hypothesis"};
@@ -237,9 +238,9 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
     {kDecayDauDca, {(confQa).dauDcaAtDecay}},                                        \
     {kStrangeTofPosDau, {(confQa).strangeTof}},                                      \
     {kStrangeTofNegDau, {(confQa).strangeTof}},                                      \
-    {kDecayVtxX, {(confQa).decayVertex}},                                            \
-    {kDecayVtxY, {(confQa).decayVertex}},                                            \
-    {kDecayVtxZ, {(confQa).decayVertex}},                                            \
+    {kDecayVtxX, {(confQa).decayVertexXyz}},                                         \
+    {kDecayVtxY, {(confQa).decayVertexXyz}},                                         \
+    {kDecayVtxZ, {(confQa).decayVertexXyz}},                                         \
     {kDecayVtx, {(confQa).decayVertex}},                                             \
     {kTransRadius, {(confQa).transRadius}},                                          \
     {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},                             \

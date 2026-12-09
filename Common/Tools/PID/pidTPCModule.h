@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -63,11 +64,7 @@
 #include <string_view>
 #include <vector>
 
-#include <math.h>
-
-namespace o2::aod
-{
-namespace pid
+namespace o2::aod::pid
 {
 struct pidTPCProducts : o2::framework::ProducesGroup {
   // Intermediate tables (provide only if requested)
@@ -104,13 +101,13 @@ struct pidTPCConfigurables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::string> recoPass{"recoPass", "", "Reconstruction pass name for CCDB query (automatically takes latest object for timestamp if blank)"};
   o2::framework::Configurable<int64_t> ccdbTimestamp{"ccdb-timestamp", 0, "timestamp of the object used to query in CCDB the detector response. Exceptions: -1 gets the latest object, 0 gets the run dependent timestamp"};
   // Parameters for loading network from a file / downloading the file
-  o2::framework::Configurable<bool> useNetworkCorrection{"useNetworkCorrection", 0, "(bool) Wether or not to use the network correction for the TPC dE/dx signal"};
-  o2::framework::Configurable<bool> autofetchNetworks{"autofetchNetworks", 1, "(bool) Automatically fetches networks from CCDB for the correct run number"};
+  o2::framework::Configurable<bool> useNetworkCorrection{"useNetworkCorrection", false, "(bool) Wether or not to use the network correction for the TPC dE/dx signal"};
+  o2::framework::Configurable<bool> autofetchNetworks{"autofetchNetworks", true, "(bool) Automatically fetches networks from CCDB for the correct run number"};
   o2::framework::Configurable<int> skipTPCOnly{"skipTPCOnly", -1, "Flag to skip TPC only tracks (faster but affects the analyses that use TPC only tracks). 0: do not skip, 1: skip, -1: check if needed by specific tasks"};
   o2::framework::Configurable<std::vector<std::string>> devicesRequiringTPCOnlyPID{"devicesRequiringTPCOnlyPID", std::vector<std::string>{"photon-conversion-builder"}, "List of device names of tasks requiring TPC-only tracks to have TPC PID calculated"};
   o2::framework::Configurable<std::string> networkPathLocally{"networkPathLocally", "network.onnx", "(std::string) Path to the local .onnx file. If autofetching is enabled, then this is where the files will be downloaded"};
   o2::framework::Configurable<std::string> networkPathCCDB{"networkPathCCDB", "Analysis/PID/TPC/ML", "Path on CCDB"};
-  o2::framework::Configurable<bool> enableNetworkOptimizations{"enableNetworkOptimizations", 1, "(bool) If the neural network correction is used, this enables GraphOptimizationLevel::ORT_ENABLE_EXTENDED in the ONNX session"};
+  o2::framework::Configurable<bool> enableNetworkOptimizations{"enableNetworkOptimizations", true, "(bool) If the neural network correction is used, this enables GraphOptimizationLevel::ORT_ENABLE_EXTENDED in the ONNX session"};
   o2::framework::Configurable<int> networkSetNumThreads{"networkSetNumThreads", 0, "Especially important for running on a SLURM cluster. Sets the number of threads used for execution."};
   // Configuration flags to include and exclude particle hypotheses
   o2::framework::Configurable<int> savedEdxsCorrected{"savedEdxsCorrected", -1, {"Save table with corrected dE/dx calculated on the spot. 0: off, 1: on, -1: auto"}};
@@ -158,16 +155,16 @@ typedef struct Str_dEdx_correction {
   // void init(std::vector<double>& params)
   void init()
   {
-    double elements[32] = {0.99091, -0.015053, 0.0018912, -0.012305,
-                           0.081387, 0.003205, -0.0087404, -0.0028608,
-                           0.013066, 0.017012, -0.0018469, -0.0052177,
-                           -0.0035655, 0.0017846, 0.0019127, -0.00012964,
-                           0.0049428, 0.0055592, -0.0010618, -0.0016134,
-                           -0.0059098, 0.0013335, 0.00052133, 3.1119e-05,
-                           -0.004882, 0.00077317, -0.0013827, 0.003249,
-                           -0.00063689, 0.0016218, -0.00045215, -1.5815e-05};
+    std::array<double, 32> elements = {0.99091, -0.015053, 0.0018912, -0.012305,
+                                       0.081387, 0.003205, -0.0087404, -0.0028608,
+                                       0.013066, 0.017012, -0.0018469, -0.0052177,
+                                       -0.0035655, 0.0017846, 0.0019127, -0.00012964,
+                                       0.0049428, 0.0055592, -0.0010618, -0.0016134,
+                                       -0.0059098, 0.0013335, 0.00052133, 3.1119e-05,
+                                       -0.004882, 0.00077317, -0.0013827, 0.003249,
+                                       -0.00063689, 0.0016218, -0.00045215, -1.5815e-05};
     fMatrix.ResizeTo(4, 8);
-    fMatrix.SetMatrixArray(elements);
+    fMatrix.SetMatrixArray(elements.data());
   }
 
   float fReal_fTPCSignalN(std::vector<float> vec1, std::vector<float> vec2)
@@ -204,7 +201,7 @@ class pidTPCModule
   std::string networkVersion;
 
   // To get automatically the proper Hadronic Rate
-  std::string irSource = "";
+  std::string irSource;
   o2::common::core::CollisionSystemType::collType collsys = o2::common::core::CollisionSystemType::kCollSysUndef;
 
   // Parametrization configuration
@@ -250,11 +247,11 @@ class pidTPCModule
       auto const& workflows = context.services().template get<o2::framework::RunningWorkflowInfo const>();
       for (o2::framework::DeviceSpec const& device : workflows.devices) {
         // Look for propagation service
-        if (device.name.compare("propagation-service") == 0) {
+        if (device.name == "propagation-service") {
           LOGF(info, " ---> propagation service detected, checking if photons enabled...");
           for (auto const& option : device.options) {
             // check for photon generation enabled or not
-            if (option.name.compare("v0BuilderOpts.generatePhotonCandidates") == 0) {
+            if (option.name == "v0BuilderOpts.generatePhotonCandidates") {
               if (option.defaultValue.get<bool>()) {
                 LOGF(info, " ---> propagation service: photons enabled, will calculate TPC PID for TPC only tracks.");
                 pidTPCopts.skipTPCOnly.value = 0;
@@ -267,7 +264,7 @@ class pidTPCModule
 
         // Check 2: specific tasks that require TPC PID based on configurable
         for (std::size_t devIdx{0}; devIdx < pidTPCopts.devicesRequiringTPCOnlyPID->size(); devIdx++) {
-          if (device.name.compare(pidTPCopts.devicesRequiringTPCOnlyPID->at(devIdx)) == 0) {
+          if (device.name == pidTPCopts.devicesRequiringTPCOnlyPID->at(devIdx)) {
             LOGF(info, " ---> %s detected! ", pidTPCopts.devicesRequiringTPCOnlyPID->at(devIdx));
             LOGF(info, " ---> enabling TPC only track TPC PID calculations now.");
             pidTPCopts.skipTPCOnly.value = 0;
@@ -330,7 +327,7 @@ class pidTPCModule
     speciesNetworkFlags[8] = pidTPCopts.useNetworkAl;
 
     // Initialise metadata object for CCDB calls from AO2D metadata
-    if (pidTPCopts.recoPass.value == "") {
+    if (pidTPCopts.recoPass.value.empty()) {
       if (metadataInfo.isFullyDefined()) {
         metadata["RecoPassName"] = metadataInfo.get("RecoPassName");
         LOGP(info, "Automatically setting reco pass for TPC Response to {} from AO2D", metadata["RecoPassName"]);
@@ -388,35 +385,34 @@ class pidTPCModule
     /// Neural network init for TPC PID
     if (!pidTPCopts.useNetworkCorrection) {
       return;
-    } else {
-      /// CCDB and auto-fetching
-      if (!pidTPCopts.autofetchNetworks) {
-        if (pidTPCopts.ccdbTimestamp > 0) {
-          /// Fetching network for specific timestamp
-          LOG(info) << "Fetching network for timestamp: " << pidTPCopts.ccdbTimestamp.value;
-          bool retrieveSuccess = ccdb->getCCDBAccessor().retrieveBlob(pidTPCopts.networkPathCCDB.value, ".", metadata, pidTPCopts.ccdbTimestamp.value, false, pidTPCopts.networkPathLocally.value, "", "", &headers);
-          networkVersion = headers["NN-Version"];
-          if (retrieveSuccess) {
-            network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value, strtoul(headers["Valid-From"].c_str(), NULL, 0), strtoul(headers["Valid-Until"].c_str(), NULL, 0));
-            std::vector<float> dummyInput(network.getNumInputNodes(), 1.);
-            network.evalModel(dummyInput); /// Init the model evaluations
-            LOGP(info, "Retrieved NN corrections for production tag {}, pass number {}, and NN-Version {}", headers["LPMProductionTag"], headers["RecoPassName"], headers["NN-Version"]);
-          } else {
-            LOG(fatal) << "No valid NN object found matching retrieved Bethe-Bloch parametrisation for pass " << metadata["RecoPassName"] << ". Please ensure that the requested pass has dedicated NN corrections available";
-          }
-        } else {
-          /// Taking the network from local file
-          if (pidTPCopts.networkPathLocally.value == "") {
-            LOG(fatal) << "Local path must be set (flag networkPathLocally)! Aborting...";
-          }
-          LOG(info) << "Using local file [" << pidTPCopts.networkPathLocally.value << "] for the TPC PID response correction.";
-          network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value);
+    }
+    /// CCDB and auto-fetching
+    if (!pidTPCopts.autofetchNetworks) {
+      if (pidTPCopts.ccdbTimestamp > 0) {
+        /// Fetching network for specific timestamp
+        LOG(info) << "Fetching network for timestamp: " << pidTPCopts.ccdbTimestamp.value;
+        bool retrieveSuccess = ccdb->getCCDBAccessor().retrieveBlob(pidTPCopts.networkPathCCDB.value, ".", metadata, pidTPCopts.ccdbTimestamp.value, false, pidTPCopts.networkPathLocally.value, "", "", &headers);
+        networkVersion = headers["NN-Version"];
+        if (retrieveSuccess) {
+          network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value, strtoul(headers["Valid-From"].c_str(), nullptr, 0), strtoul(headers["Valid-Until"].c_str(), nullptr, 0));
           std::vector<float> dummyInput(network.getNumInputNodes(), 1.);
-          network.evalModel(dummyInput); // This is an initialisation and might reduce the overhead of the model
+          network.evalModel(dummyInput); /// Init the model evaluations
+          LOGP(info, "Retrieved NN corrections for production tag {}, pass number {}, and NN-Version {}", headers["LPMProductionTag"], headers["RecoPassName"], headers["NN-Version"]);
+        } else {
+          LOG(fatal) << "No valid NN object found matching retrieved Bethe-Bloch parametrisation for pass " << metadata["RecoPassName"] << ". Please ensure that the requested pass has dedicated NN corrections available";
         }
       } else {
-        return;
+        /// Taking the network from local file
+        if (pidTPCopts.networkPathLocally.value.empty()) {
+          LOG(fatal) << "Local path must be set (flag networkPathLocally)! Aborting...";
+        }
+        LOG(info) << "Using local file [" << pidTPCopts.networkPathLocally.value << "] for the TPC PID response correction.";
+        network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value);
+        std::vector<float> dummyInput(network.getNumInputNodes(), 1.);
+        network.evalModel(dummyInput); // This is an initialisation and might reduce the overhead of the model
       }
+    } else {
+      return;
     }
 
     if (pidTPCopts.useCorrecteddEdx.value && networkVersion != "5") {
@@ -426,7 +422,7 @@ class pidTPCModule
 
   //__________________________________________________
   template <typename TCCDB, typename M, typename T, typename B>
-  std::unique_ptr<float[]> createNetworkPrediction(TCCDB& ccdb, soa::Join<aod::Collisions, aod::EvSels> const& collisions, M const& mults, T const& tracks, B const& bcs, const size_t size)
+  std::unique_ptr<float[]> createNetworkPrediction(TCCDB& ccdb, soa::Join<aod::Collisions, aod::EvSels> const& collisions, M const& mults, T const& tracks, B const& bcs, const size_t size) // NOLINT(modernize-avoid-c-arrays): deliberately uninitialised array instead of std::vector
   {
     constexpr int NParticleTypes = 9;
     constexpr double OneToKilo = 1.e-3;
@@ -436,9 +432,10 @@ class pidTPCModule
     constexpr double HadronicRateNormAa = 50.;
     constexpr double Ft0cOccupancyNorm = 60000.;
     constexpr float LightSpeedDm2PS = o2::constants::physics::LightSpeedCm2PS / 10.f;
+    constexpr float UndefValueFloat = -999.f;
 
     struct NNVersionEntry {
-      std::string_view versionName{};
+      std::string_view versionName;
       int numberOfFeatures{};
       int versionNumber{};
     };
@@ -474,7 +471,7 @@ class pidTPCModule
       const auto& bc = bcs.begin();
       // Initialise correct TPC response object before NN setup (for NCl normalisation)
       if (useCCDBParam && pidTPCopts.ccdbTimestamp.value == 0 && !ccdb->isCachedObjectValid(pidTPCopts.ccdbPath.value, bc.timestamp())) { // Updating parametrisation only if the initial timestamp is 0
-        if (pidTPCopts.recoPass.value == "") {
+        if (pidTPCopts.recoPass.value.empty()) {
           LOGP(info, "Retrieving latest TPC response object for timestamp {}:", bc.timestamp());
         } else {
           LOGP(info, "Retrieving TPC Response for timestamp {} and recoPass {}:", bc.timestamp(), pidTPCopts.recoPass.value);
@@ -510,7 +507,7 @@ class pidTPCModule
         const bool retrieveSuccess = ccdb->getCCDBAccessor().retrieveBlob(pidTPCopts.networkPathCCDB.value, ".", metadata, bc.timestamp(), false, pidTPCopts.networkPathLocally.value, "", "", &headers);
         networkVersion = headers["NN-Version"];
         if (retrieveSuccess) {
-          network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value, strtoul(headers["Valid-From"].c_str(), NULL, 0), strtoul(headers["Valid-Until"].c_str(), NULL, 0));
+          network.initModel(pidTPCopts.networkPathLocally.value, pidTPCopts.enableNetworkOptimizations.value, pidTPCopts.networkSetNumThreads.value, strtoul(headers["Valid-From"].c_str(), nullptr, 0), strtoul(headers["Valid-Until"].c_str(), nullptr, 0));
           std::vector<float> dummyInput(network.getNumInputNodes(), 1.);
           network.evalModel(dummyInput);
           LOGP(info, "Retrieved NN corrections for production tag {}, pass number {}, NN-Version number {}", headers["LPMProductionTag"], headers["RecoPassName"], headers["NN-Version"]);
@@ -537,11 +534,12 @@ class pidTPCModule
       LOG(fatal) << "createNetworkPrediction(): networkVersion '" << networkVersion << "' and number of features " << inputDimensions << " are not compatible according to NNVersionsDictionary";
     }
 
-    const int hadronicRateNorm = collsys == CollisionSystemType::kCollSyspp ? HadronicRateNormPp : HadronicRateNormAa;
+    const auto hadronicRateNorm = collsys == CollisionSystemType::kCollSyspp ? HadronicRateNormPp : HadronicRateNormAa;
 
     // Deliberately uninitialised: the evaluation loop below writes every element
     // (one block per mass hypothesis), so zero-initialising would only touch
     // every page of an O(100 MB) buffer twice.
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): see comment above
     std::unique_ptr<float[]> networkPrediction(new float[predictionSize * NParticleTypes]); // For each mass hypotheses
 
     const float nNclNormalization = response->GetNClNormalization();
@@ -557,52 +555,58 @@ class pidTPCModule
     size_t iCollision = 0;
     for (const auto& collision : collisions) {
       const auto& bc = collision.template bc_as<B>();
-      if (irSource.compare("") != 0) {
+      if (!irSource.empty()) {
         hadronicRateForCollision[iCollision] = mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * OneToKilo;
       }
       ++iCollision;
     }
     const auto bc = bcs.begin();
-    const float hadronicRateBegin = irSource.compare("") != 0 ? mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * OneToKilo : 0.f;
+    const float hadronicRateBegin = !irSource.empty() ? mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * OneToKilo : 0.f;
 
     // Filling a std::vector<float> to be evaluated by the network
     // Evaluation on single tracks brings huge overhead: Thus evaluation is done on one large vector
     for (int jParticleType = 0; jParticleType < NParticleTypes; ++jParticleType) { // Loop over particle number for which network correction is used
-      for (auto const& trk : tracks) {
-        if (!trk.hasTPC()) {
-          continue;
-        }
-        if (pidTPCopts.skipTPCOnly) {
-          if (!trk.hasITS() && !trk.hasTRD() && !trk.hasTOF()) {
+      if (speciesNetworkFlags[jParticleType] != 0) {
+        for (auto const& trk : tracks) {
+          if (!trk.hasTPC()) {
             continue;
           }
-        }
-        const bool isGoodTrack = trk.has_collision() && mults.size() > 0;
-        trackProperties[counterTrackProps + IdxTpcInnerParam] = trk.tpcInnerParam();
-        trackProperties[counterTrackProps + IdxTgl] = trk.tgl();
-        trackProperties[counterTrackProps + IdxSigned1Pt] = trk.signed1Pt();
-        trackProperties[counterTrackProps + IdxMass] = o2::track::pid_constants::sMasses[jParticleType];
-        trackProperties[counterTrackProps + IdxMultiplicity] = isGoodTrack ? mults[trk.collisionId()] / MultiplicityNorm : 1.;
-        trackProperties[counterTrackProps + IdxNClusters] = std::sqrt(nNclNormalization / trk.tpcNClsFound());
-        if (nnVersion >= OldestNNVersionWithFt0c) {
-          trackProperties[counterTrackProps + IdxFt0cOcc] = isGoodTrack ? collisions.iteratorAt(trk.collisionId()).ft0cOccupancyInTimeRange() / Ft0cOccupancyNorm : 1.;
-        }
-        if (nnVersion >= OldestNNVersionWithHadronicRate) {
-          const float hadronicRate = isGoodTrack ? hadronicRateForCollision[trk.collisionId()] : hadronicRateBegin;
-          trackProperties[counterTrackProps + IdxHadronicRate] = hadronicRate / hadronicRateNorm;
-        }
-        if (nnVersion >= OldestNNVersionWithModPhi) {
-          float phi = trk.phi();
-          if (nnVersion == NNVersionWithModPhiEntrance) {
-            phi += pidTPCopts.phiEntranceCoeff1 * LightSpeedDm2PS * 0.5 * pidTPCopts.phiEntranceCoeff2 * trk.signed1Pt();
+          if (pidTPCopts.skipTPCOnly) {
+            if (!trk.hasITS() && !trk.hasTRD() && !trk.hasTOF()) {
+              continue;
+            }
           }
-          trackProperties[counterTrackProps + IdxModPhi] = RecoDecay::constrainAngle(phi, 0.f, o2::constants::math::NSectors);
+          const bool isGoodTrack = trk.has_collision() && mults.size() > 0;
+          trackProperties[counterTrackProps + IdxTpcInnerParam] = trk.tpcInnerParam();
+          trackProperties[counterTrackProps + IdxTgl] = trk.tgl();
+          trackProperties[counterTrackProps + IdxSigned1Pt] = trk.signed1Pt();
+          trackProperties[counterTrackProps + IdxMass] = o2::track::pid_constants::sMasses[jParticleType];
+          trackProperties[counterTrackProps + IdxMultiplicity] = isGoodTrack ? mults[trk.collisionId()] / MultiplicityNorm : 1.;
+          trackProperties[counterTrackProps + IdxNClusters] = std::sqrt(nNclNormalization / trk.tpcNClsFound());
+          if (nnVersion >= OldestNNVersionWithFt0c) {
+            trackProperties[counterTrackProps + IdxFt0cOcc] = isGoodTrack ? collisions.iteratorAt(trk.collisionId()).ft0cOccupancyInTimeRange() / Ft0cOccupancyNorm : 1.;
+          }
+          if (nnVersion >= OldestNNVersionWithHadronicRate) {
+            const float hadronicRate = isGoodTrack ? hadronicRateForCollision[trk.collisionId()] : hadronicRateBegin;
+            trackProperties[counterTrackProps + IdxHadronicRate] = hadronicRate / hadronicRateNorm;
+          }
+          if (nnVersion >= OldestNNVersionWithModPhi) {
+            float phi = trk.phi();
+            if (nnVersion == NNVersionWithModPhiEntrance) {
+              phi += pidTPCopts.phiEntranceCoeff1 * LightSpeedDm2PS * 0.5 * pidTPCopts.phiEntranceCoeff2 * trk.signed1Pt();
+            }
+            trackProperties[counterTrackProps + IdxModPhi] = RecoDecay::constrainAngle(phi, 0.f, o2::constants::math::NSectors);
+          }
+          counterTrackProps += inputDimensions;
         }
-        counterTrackProps += inputDimensions;
       }
 
       const auto startNetworkEval = std::chrono::high_resolution_clock::now();
-      network.evalModel(trackProperties, outputNetwork);
+      if (speciesNetworkFlags[jParticleType] != 0) {
+        network.evalModel(trackProperties, outputNetwork);
+      } else {
+        outputNetwork.assign(predictionSize, UndefValueFloat);
+      }
       const auto stopNetworkEval = std::chrono::high_resolution_clock::now();
       durationNetwork += std::chrono::duration<float, std::ratio<1, NanoToOne>>(stopNetworkEval - startNetworkEval).count();
       if (outputNetwork.size() != predictionSize) {
@@ -630,28 +634,34 @@ class pidTPCModule
       return;
     }
     if (!trk.hasTPC() || tpcSignal < 0.f) {
-      if (flagFull)
+      if (flagFull) {
         tableFull(-999.f, -999.f);
-      if (flagTiny)
+      }
+      if (flagTiny) {
         tableTiny(aod::pidtpc_tiny::binning::underflowBin);
+      }
       return;
     }
     if (pidTPCopts.skipTPCOnly) {
       if (!trk.hasITS() && !trk.hasTRD() && !trk.hasTOF()) {
-        if (flagFull)
+        if (flagFull) {
           tableFull(-999.f, -999.f);
-        if (flagTiny)
+        }
+        if (flagTiny) {
           tableTiny(aod::pidtpc_tiny::binning::underflowBin);
+        }
         return;
       }
     }
     auto expSignal = response->GetExpectedSignal(trk, pid);
     auto expSigma = trk.has_collision() ? response->GetExpectedSigmaAtMultiplicity(multTPC, trk, pid) : 0.07 * expSignal; // use default sigma value of 7% if no collision information to estimate resolution
     if (expSignal < 0. || expSigma < 0.) {                                                                                // skip if expected signal invalid
-      if (flagFull)
+      if (flagFull) {
         tableFull(-999.f, -999.f);
-      if (flagTiny)
+      }
+      if (flagTiny) {
         tableTiny(aod::pidtpc_tiny::binning::underflowBin);
+      }
       return;
     }
 
@@ -682,10 +692,12 @@ class pidTPCModule
     } else {
       nSigma = response->GetNumberOfSigmaMCTunedAtMultiplicity(multTPC, trk, pid, tpcSignal);
     }
-    if (flagFull)
+    if (flagFull) {
       tableFull(expSigma, nSigma);
-    if (flagTiny)
+    }
+    if (flagTiny) {
       aod::pidtpc_tiny::binning::packInTable(nSigma, tableTiny);
+    }
   };
 
   //__________________________________________________
@@ -754,7 +766,7 @@ class pidTPCModule
     reserveTable(pidTPCopts.pidTinyAl, products.tablePIDTinyAl);
 
     const uint64_t tracksForNet_size = (pidTPCopts.skipTPCOnly) ? totalTPCnotStandalone : totalTPCtracks;
-    std::unique_ptr<float[]> network_prediction;
+    std::unique_ptr<float[]> network_prediction; // NOLINT(modernize-avoid-c-arrays): deliberately uninitialised array instead of std::vector
 
     if (pidTPCopts.useNetworkCorrection) {
       network_prediction = createNetworkPrediction(ccdb, cols, pidmults, tracks, bcs, tracksForNet_size);
@@ -779,7 +791,7 @@ class pidTPCModule
       size_t i = 0;
       for (const auto& collision : cols) {
         const auto& bc = collision.template bc_as<aod::BCsWithTimestamps>();
-        if (irSource.compare("") != 0) {
+        if (!irSource.empty()) {
           hadronicRateForCollision[i] = mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * 1.e-3;
         } else {
           hadronicRateForCollision[i] = 0.0f;
@@ -787,7 +799,7 @@ class pidTPCModule
         i++;
       }
       auto bc = bcs.begin();
-      if (irSource.compare("") != 0) {
+      if (!irSource.empty()) {
         hadronicRateBegin = mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * 1.e-3; // kHz
       } else {
         hadronicRateBegin = 0.0f;
@@ -817,8 +829,8 @@ class pidTPCModule
         }
         //_________________________________________________________
 
-        double hadronicRate;
-        int occupancy;
+        double hadronicRate{};
+        int occupancy{};
         if (trk.has_collision() && cols.size() > 0) {
           auto collision = cols.iteratorAt(trk.collisionId());
           hadronicRate = hadronicRateForCollision[trk.collisionId()];
@@ -838,10 +850,11 @@ class pidTPCModule
 
         float fTrackOccN = occupancy / 1000.;
         float fOccTPCN = fNormMultTPC * 10; //(fNormMultTPC*10).clip(0,12)
-        if (fOccTPCN > kMaxAllowedOcc)
+        if (fOccTPCN > kMaxAllowedOcc) {
           fOccTPCN = kMaxAllowedOcc;
-        else if (fOccTPCN < 0)
+        } else if (fOccTPCN < 0) {
           fOccTPCN = 0;
+        }
 
         float fTrackOccMeanN = hadronicRate / 5;
         float side = trk.tgl() > 0 ? 1 : 0;
@@ -849,10 +862,11 @@ class pidTPCModule
         float a1pt2 = a1pt * a1pt;
         float atgl = std::abs(trk.tgl());
         float mbb0R = kExpectedTPCSignalMIP / fTPCSignal;
-        if (mbb0R > kMaxAllowedRatio)
+        if (mbb0R > kMaxAllowedRatio) {
           mbb0R = kMaxAllowedRatio;
-        else if (mbb0R < kMinAllowedRatio)
+        } else if (mbb0R < kMinAllowedRatio) {
           mbb0R = kMinAllowedRatio;
+        }
         // float mbb0R =  max(0.05,  min(50 / fTPCSignal, 1.05));
         float a1ptmbb0R = a1pt * mbb0R;
         float atglmbb0R = atgl * mbb0R;
@@ -863,10 +877,11 @@ class pidTPCModule
         float fTPCSignalN_CR0 = str_dedx_correction.fReal_fTPCSignalN(vec_occu, vec_track);
 
         float mbb0R1 = kExpectedTPCSignalMIP / (fTPCSignal / fTPCSignalN_CR0);
-        if (mbb0R1 > kMaxAllowedRatio)
+        if (mbb0R1 > kMaxAllowedRatio) {
           mbb0R1 = kMaxAllowedRatio;
-        else if (mbb0R1 < kMinAllowedRatio)
+        } else if (mbb0R1 < kMinAllowedRatio) {
           mbb0R1 = kMinAllowedRatio;
+        }
 
         std::vector<float> vec_track1 = {mbb0R1, a1pt, atgl, atgl * mbb0R1, a1pt * mbb0R1, side, a1pt2};
         float fTPCSignalN_CR1 = str_dedx_correction.fReal_fTPCSignalN(vec_occu, vec_track1);
@@ -882,7 +897,7 @@ class pidTPCModule
 
       const auto& bc = trk.has_collision() && cols.size() > 0 ? cols.rawIteratorAt(trk.collisionId()).template bc_as<aod::BCsWithTimestamps>() : bcs.begin();
       if (useCCDBParam && pidTPCopts.ccdbTimestamp.value == 0 && !ccdb->isCachedObjectValid(pidTPCopts.ccdbPath.value, bc.timestamp())) { // Updating parametrisation only if the initial timestamp is 0
-        if (pidTPCopts.recoPass.value == "") {
+        if (pidTPCopts.recoPass.value.empty()) {
           LOGP(info, "Retrieving latest TPC response object for timestamp {}:", bc.timestamp());
         } else {
           LOGP(info, "Retrieving TPC Response for timestamp {} and recoPass {}:", bc.timestamp(), pidTPCopts.recoPass.value);
@@ -949,11 +964,13 @@ class pidTPCModule
             }
           }
           tpcSignalToEvaluatePID = mcTunedTPCSignal; // pass this for further eval
-          if (pidTPCopts.enableTuneOnDataTable)
+          if (pidTPCopts.enableTuneOnDataTable) {
             products.tableTuneOnData(mcTunedTPCSignal);
+          }
         }
       }
 
+      // NOLINTNEXTLINE(modernize-avoid-c-arrays): deliberately uninitialised array network_prediction instead of std::vector
       auto makePidTablesDefault = [&trk, &tpcSignalToEvaluatePID, &multTPC, &network_prediction, &count_tracks, &tracksForNet_size, this](const int flagFull, auto& tableFull, const int flagTiny, auto& tableTiny, const o2::track::PID::ID pid) {
         this->makePidTables(flagFull, tableFull, flagTiny, tableTiny, pid, tpcSignalToEvaluatePID, trk, multTPC, network_prediction.get(), count_tracks, tracksForNet_size);
       };
@@ -975,7 +992,6 @@ class pidTPCModule
   } // end process function
 };
 
-} // namespace pid
-} // namespace o2::aod
+} // namespace o2::aod::pid
 
 #endif // COMMON_TOOLS_PID_PIDTPCMODULE_H_

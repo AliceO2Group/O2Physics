@@ -526,14 +526,7 @@ class EMCPhotonCut
       case EMCPhotonCuts::kTM: {
         if constexpr (IsFullTrackContainer<TMatchedTracks>) {
           for (const auto& emcmatchedtrack : emcmatchedtracks) {
-            auto dEta = std::fabs(emcmatchedtrack.deltaEta());
-            auto dPhi = std::fabs(emcmatchedtrack.deltaPhi());
-            auto trackpt = emcmatchedtrack.trackPt();
-            auto trackp = emcmatchedtrack.trackP();
-            bool result = (dEta > GetTrackMatchingEta(trackpt)) ||
-                          (dPhi > GetTrackMatchingPhi(trackpt)) ||
-                          (cluster.e() / trackp >= mMinEoverP);
-            if (!result) {
+            if (IsPrimaryTrackMatched(cluster.e(), emcmatchedtrack.deltaEta(), emcmatchedtrack.deltaPhi(), emcmatchedtrack.trackPt(), emcmatchedtrack.trackP())) {
               return false;
             }
           }
@@ -544,10 +537,7 @@ class EMCPhotonCut
           auto tracksp = cluster.trackp();   // std:vector<float>
           int ntrack = trackspt.size();
           for (int itr = 0; itr < ntrack; itr++) {
-            float dEta = std::fabs(dEtas[itr]);
-            float dPhi = std::fabs(dPhis[itr]);
-            bool result = (dEta > GetTrackMatchingEta(trackspt[itr])) || (dPhi > GetTrackMatchingPhi(trackspt[itr])) || (cluster.e() / tracksp[itr] >= mMinEoverP);
-            if (!result) {
+            if (IsPrimaryTrackMatched(cluster.e(), dEtas[itr], dPhis[itr], trackspt[itr], tracksp[itr])) {
               return false;
             }
           }
@@ -559,12 +549,7 @@ class EMCPhotonCut
       case EMCPhotonCuts::kSecondaryTM: {
         if constexpr (IsFullTrackContainer<TMatchedTracks>) {
           for (const auto& emcmatchedtrack : emcmatchedtracks) {
-            auto dEta = std::fabs(emcmatchedtrack.deltaEta());
-            auto dPhi = std::fabs(emcmatchedtrack.deltaPhi());
-            auto trackpt = emcmatchedtrack.trackPt();
-            bool result = (dEta > GetSecTrackMatchingEta(trackpt)) ||
-                          (dPhi > GetSecTrackMatchingPhi(trackpt));
-            if (!result) {
+            if (IsSecondaryTrackMatched(emcmatchedtrack.deltaEta(), emcmatchedtrack.deltaPhi(), emcmatchedtrack.trackPt())) {
               return false;
             }
           }
@@ -574,10 +559,7 @@ class EMCPhotonCut
           auto trackspt = cluster.trackptSec(); // std:vector<float>
           int ntrack = trackspt.size();
           for (int itr = 0; itr < ntrack; itr++) {
-            float dEta = std::fabs(dEtas[itr]);
-            float dPhi = std::fabs(dPhis[itr]);
-            bool result = (dEta > GetSecTrackMatchingEta(trackspt[itr])) || (dPhi > GetSecTrackMatchingPhi(trackspt[itr]));
-            if (!result) {
+            if (IsSecondaryTrackMatched(dEtas[itr], dPhis[itr], trackspt[itr])) {
               return false;
             }
           }
@@ -700,6 +682,26 @@ class EMCPhotonCut
   float GetSecTrackMatchingPhi(float pT) const
   {
     return mSecTrackMatchingPhiParams.a + std::pow(pT + mSecTrackMatchingPhiParams.b, mSecTrackMatchingPhiParams.c);
+  }
+
+  /// \brief check whether a primary track counts as matched to a cluster, i.e. it lies inside the pT dependent dEta-dPhi window and E/p is below the threshold
+  /// \param clusterE cluster energy
+  /// \param dEta eta difference between track and cluster
+  /// \param dPhi phi difference between track and cluster
+  /// \param trackPt track pT
+  /// \param trackP track momentum
+  bool IsPrimaryTrackMatched(float clusterE, float dEta, float dPhi, float trackPt, float trackP) const
+  {
+    return std::fabs(dEta) <= GetTrackMatchingEta(trackPt) && std::fabs(dPhi) <= GetTrackMatchingPhi(trackPt) && clusterE / trackP < mMinEoverP;
+  }
+
+  /// \brief check whether a secondary track counts as matched to a cluster, i.e. it lies inside the pT dependent dEta-dPhi window (no E/p check for secondaries)
+  /// \param dEta eta difference between track and cluster
+  /// \param dPhi phi difference between track and cluster
+  /// \param trackPt track pT
+  bool IsSecondaryTrackMatched(float dEta, float dPhi, float trackPt) const
+  {
+    return std::fabs(dEta) <= GetSecTrackMatchingEta(trackPt) && std::fabs(dPhi) <= GetSecTrackMatchingPhi(trackPt);
   }
 
   /// \brief Print the cluster selection
