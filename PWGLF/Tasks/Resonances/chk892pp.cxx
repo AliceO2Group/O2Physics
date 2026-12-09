@@ -249,6 +249,7 @@ struct Chk892pp {
     Configurable<int> cfgNrotBkg{"cfgNrotBkg", 4, "Number of rotated copies (background) per each original candidate"};
   } BkgEstimationConfig;
 
+  Configurable<bool> cfgRecoUseInelGt0{"cfgRecoUseInelGt0", true, "Data/Reco require INEL>0"};
   Configurable<bool> cfgTruthUseInelGt0{"cfgTruthUseInelGt0", true, "Truth denominator: require INEL>0"};
   Configurable<bool> cfgTruthIncludeZvtx{"cfgTruthIncludeZvtx", true, "Truth denominator: also require |vtxz|<cfgEvtZvtx"};
 
@@ -739,7 +740,7 @@ struct Chk892pp {
         continue;
       if (EventCuts.cfgEvtUseRCTFlagChecker && !rctChecker(coll))
         continue;
-      if (!coll.isInelGt0())
+      if (cfgRecoUseInelGt0 && !coll.isInelGt0())
         continue;
 
       if (doprocessMC) {
@@ -1020,7 +1021,7 @@ struct Chk892pp {
         const double ptreco = lResoKstar.Pt();
         const double yreco = lResoKstar.Rapidity();
 
-        if (std::abs(yreco) > KstarCuts.cfgKstarMaxRap)
+				if (yreco < KstarCuts.cfgKstarMinRap || yreco > KstarCuts.cfgKstarMaxRap)
           continue;
 
         double ptgen = 0, ygen = 0;
@@ -1357,7 +1358,7 @@ struct Chk892pp {
     lCentrality = getCentrality(collision);
     if (lCentrality < EventCuts.cfgEventCentralityMin || lCentrality > EventCuts.cfgEventCentralityMax)
       return;
-    if (!collision.isInelGt0())
+    if (cfgRecoUseInelGt0 && !collision.isInelGt0())
       return;
     colCuts.fillQA(collision);
 
@@ -1426,7 +1427,7 @@ struct Chk892pp {
         histos.fill(HIST("Correction/hNEventsMCTruth"), 2.0);
 
         auto partsThisMc = mcpart.sliceBy(perMCCollision, mcid);
-        if (pwglf::isINELgtNmc(partsThisMc, 0, pdg)) {
+        if (!cfgTruthUseInelGt0 || pwglf::isINELgtNmc(partsThisMc, 0, pdg)) {
           histos.fill(HIST("Correction/hNEventsMCTruth"), 3.0);
         }
       }
@@ -1447,7 +1448,7 @@ struct Chk892pp {
       return;
     if (EventCuts.cfgEvtUseRCTFlagChecker && !rctChecker(collision))
       return;
-    if (!collision.isInelGt0())
+    if (cfgRecoUseInelGt0 && !collision.isInelGt0())
       return;
 
     if (!collision.has_mcCollision())
