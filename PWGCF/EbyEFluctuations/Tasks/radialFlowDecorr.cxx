@@ -41,7 +41,6 @@
 #include <THnSparse.h>
 #include <TList.h>
 #include <TProfile.h>
-#include <TProfile2D.h>
 #include <TProfile3D.h>
 #include <TRandom3.h>
 #include <TString.h>
@@ -97,7 +96,9 @@ struct RadialFlowDecorr {
   // azimuthal-region pair maps (cfgPairRegions): near (|dphi| < pi/3), transverse (pi/3 <= |dphi| < 2pi/3), away
   static constexpr int NPhiRegMax = 72; // azimuthal bins of the region sums (cfgPairRegions: a multiple of 6, at most this)
   static constexpr int NPhiRegMult = 6; // so that pi/3 and 2pi/3 are whole bin distances
-  static constexpr int NHarmPW = 3;     // cfgPairRegions with cfgAziTA: pair-weighted c_1 ... c_NHarmPW
+  static constexpr int NHarmPWMax = 12; // cfgPairRegions with cfgAziTA: pair-weighted c_1 ... c_cfgNHarmPW (Base, N_ch axis), at most this
+  static constexpr int NHarmPWBoot = 3; // pair-weighted c_1 ... c_3 in the bootstrap replicas
+  static constexpr int NHarmPWVar = 1;  // pair-weighted c_1 in the DATA variations and in Base on the centrality axis
   enum EPairRegion { RegNear = 0,
                      RegTrans,
                      RegAway,
@@ -161,8 +162,9 @@ struct RadialFlowDecorr {
   };
   // Last axis of the multi-dimensional objects.
   enum EMeanObs { // Prof_Mean_Nch_etabin_obs
-    MeanPt = 0,
-    MeanN,
+    MeanPt = 0,   // <[pT]>: event average of sum w pT / sum w (the reference of the fluctuation pass)
+    MeanN,        // <N> = <sum w>
+    MeanSumPt,    // <sum w pT>: with MeanN the track-weighted mean <sum w pT> / <sum w> (not used by the fluctuation pass)
     NMeanObs
   };
   enum EFlucObs {   // Prof_Obs_Nch_etabin_obs
@@ -506,11 +508,12 @@ struct RadialFlowDecorr {
     Configurable<int> cfgNchPbMax{"cfgNchPbMax", 4000, "Max N_ch (global tracks) and N_PV of the axes, PbPb"};
     Configurable<int> cfgNchOMax{"cfgNchOMax", 400, "Max N_ch (global tracks) and N_PV of the axes, OO and NeNe"};
     Configurable<int> cfgNchPPMax{"cfgNchPPMax", 100, "Max N_ch (global tracks) and N_PV of the axes, pp"};
-    Configurable<int> cfgNchBinWidthPbPb{"cfgNchBinWidthPbPb", 2, "N_ch bin width (tracks) of the observables, PbPb; Mean and Fluc passes must use the same value"};
+    Configurable<int> cfgNchBinWidthPbPb{"cfgNchBinWidthPbPb", 10, "N_ch bin width (tracks) of the observables, PbPb; Mean and Fluc passes must use the same value"};
     Configurable<int> cfgNchBinWidthOO{"cfgNchBinWidthOO", 1, "N_ch bin width (tracks) of the observables, OO and NeNe"};
     Configurable<int> cfgNchBinWidthPP{"cfgNchBinWidthPP", 1, "N_ch bin width (tracks) of the observables, pp"};
     Configurable<int> cfgBootNchBinWidthPbPb{"cfgBootNchBinWidthPbPb", 40, "N_ch bin width of the N_ch-axis bootstrap replicas, PbPb: an integer multiple of cfgNchBinWidthPbPb"};
     Configurable<int> cfgBootNchBinWidthOO{"cfgBootNchBinWidthOO", 5, "N_ch bin width of the N_ch-axis bootstrap replicas, OO and NeNe: an integer multiple of cfgNchBinWidthOO"};
+    Configurable<std::string> cfgMeanTag{"cfgMeanTag", "", "Fluc: tag of the mean-pass objects read, Job2_DataMean_<tag> / Job2_MCMean_<tag> (empty: Job2_DataMean / Job2_MCMean), e.g. for a cross-check with another N_ch binning; the efficiency and flattening maps stay those of cfgCCDBUserPath"};
     Configurable<int> cfgBootNchBinWidthPP{"cfgBootNchBinWidthPP", 1, "N_ch bin width of the N_ch-axis bootstrap replicas, pp: an integer multiple of cfgNchBinWidthPP"};
   } cfgNch;
 
@@ -528,7 +531,8 @@ struct RadialFlowDecorr {
   struct : ConfigurableGroup {
     Configurable<bool> cfgAziTA{"cfgAziTA", true, "Mean: recentering offsets <q_n>, <o_n>; Fluc: C_TA map (transverse + away-side azimuthal regions, momentum-weighted harmonics n = 1, 5, 7) and dipole map c_1; Base: c_n and pair-density d_n maps, n = 1-7"};
     Configurable<int> cfgPtRangeMask{"cfgPtRangeMask", 7, "Fluc: pT ranges booked and filled, bit i = range i (1: (0.2, 3], 2: (0.2, 5], 4: (0.2, 10]; 7 = all). Jobs with disjoint masks (each range in exactly one) merge to the full output. The mean pass always fills all ranges"};
-    Configurable<int> cfgPairRegions{"cfgPairRegions", 0, "Fluc, Base and the bootstrap replicas: number of azimuthal bins (a multiple of 6, at most 72; 0 = off) of the pair sums in the near, transverse and away regions (pair-weighted maps), and pair-weighted twins of the C2Sub and c_1 ... c_3 maps (c_n with cfgAziTA)"};
+    Configurable<int> cfgPairRegions{"cfgPairRegions", 0, "Fluc: number of azimuthal bins (a multiple of 6, at most 72; 0 = off) of the pair sums in the near, transverse and away regions, booked with the pair-weighted C2Sub and c_n maps (c_n with cfgAziTA, from the raw, not recentred, vectors): Base on N_ch with c_1 ... c_cfgNHarmPW, Base and the DATA variations on centrality with c_1, the bootstrap replicas with c_1 ... c_3"};
+    Configurable<int> cfgNHarmPW{"cfgNHarmPW", 12, "Fluc with cfgPairRegions and cfgAziTA: pair-weighted c_n of Base on the N_ch axis for n = 1 ... cfgNHarmPW (1 to 12; each harmonic is one map per pT range)"};
   } cfgObs;
 
   Configurable<std::string> cfgCCDBurl{"cfgCCDBurl", "https://alice-ccdb.cern.ch", "ccdb url"};
@@ -722,8 +726,7 @@ struct RadialFlowDecorr {
     // cfgPairRegions (Base and replicas): filled with the event weight times the number of pairs P, so that a cell holds
     // the pair sum (GetBinContent x GetBinEntries) and the pair count (GetBinEntries) separately: mean = sum W / sum P
     std::shared_ptr<TProfile3D> c2Sub2DPW;                       // C2Sub, pair-weighted
-    std::shared_ptr<TProfile3D> c1Sub2DPW;                       // c_1, pair-weighted (cfgAziTA)
-    std::array<std::shared_ptr<TProfile3D>, NHarmPW> cnPW{};     // n >= 2: c_n, pair-weighted (cfgAziTA; n = 1 is c1Sub2DPW)
+    std::array<std::shared_ptr<TProfile3D>, NHarmPWMax> cnPW{};  // c_n, n = ih + 1, pair-weighted, raw vectors (cfgAziTA)
     std::array<std::shared_ptr<TProfile3D>, NPairRegions> reg{}; // pairs in the near, transverse and away regions, pair-weighted
     std::array<std::shared_ptr<TProfile3D>, NHarm> cn2D{};       // Base (all with cfgSystHarm; n <= NHarmBoot in the replicas), n >= 2: momentum-weighted c_n (n = 1 is c1Sub2D)
     std::array<std::shared_ptr<TProfile3D>, NHarm> dn2D{};       // Base (all with cfgSystHarm; all in the replicas): pair-density harmonics d_n = <cos n dphi> of the pairs
@@ -753,8 +756,9 @@ struct RadialFlowDecorr {
   struct PowerSums {
     std::array<std::array<std::array<double, IntK>, IntM>, NEtaMax> pmwk{};
     std::array<std::array<double, IntK>, NEtaMax> wk{};
-    // per eta bin and harmonic n = ih + 1: {sum w pT cos(n phi), sum w pT sin(n phi), sum w cos(n phi), sum w sin(n phi)}
-    std::array<std::array<std::array<double, NHarmComp>, NHarm>, NEtaMax> harm{};
+    // per eta bin and harmonic n = ih + 1: {sum w pT cos(n phi), sum w pT sin(n phi), sum w cos(n phi), sum w sin(n phi)};
+    // n <= NHarm, and for Base with pair-weighted c_n up to cfgNHarmPW
+    std::array<std::array<std::array<double, NHarmComp>, NHarmPWMax>, NEtaMax> harm{};
     void reset()
     {
       harm = {};
@@ -775,9 +779,9 @@ struct RadialFlowDecorr {
       }
     }
     // cs = {cos(phi), sin(phi), cos(2 phi), sin(2 phi), ...}
-    void addHarm(int ieta, double pt, double w, const std::array<double, 2 * NHarm>& cs)
+    void addHarm(int ieta, double pt, double w, const std::array<double, 2 * NHarmPWMax>& cs, int nh)
     {
-      for (int ih = 0; ih < NHarm; ++ih) {
+      for (int ih = 0; ih < nh; ++ih) {
         auto& q = harm[ieta][ih];
         q[0] += w * pt * cs[2 * ih];
         q[1] += w * pt * cs[2 * ih + 1];
@@ -817,23 +821,35 @@ struct RadialFlowDecorr {
       h->Fill(nCh, y, NHarmComp * ih + 3, q[1] / wSum);
     }
   }
-  static std::array<double, 2 * NHarm> harmTerms(float phi)
+  // harmonics summed per track: NHarm, and up to cfgNHarmPW when Base has pair-weighted c_n
+  int nHarmSums() const
   {
-    std::array<double, 2 * NHarm> cs{};
-    for (int ih = 0; ih < NHarm; ++ih) {
+    return (cfgObs.cfgPairRegions.value > 0 && cfgObs.cfgAziTA.value) ? std::max(NHarm, cfgObs.cfgNHarmPW.value) : NHarm;
+  }
+  std::array<double, 2 * NHarmPWMax> harmTerms(float phi) const
+  {
+    std::array<double, 2 * NHarmPWMax> cs{};
+    for (int ih = 0; ih < nHarmSums(); ++ih) {
       cs[2 * ih] = std::cos((ih + 1) * phi);
       cs[2 * ih + 1] = std::sin((ih + 1) * phi);
     }
     return cs;
   }
-  // Base, cfgPairRegions: per eta bin and azimuthal bin, {sum w pT, sum w} (the pair sums of the regions)
+  // cfgPairRegions (Base; DATA: also the variations): per eta bin and azimuthal bin, {sum w pT, sum w} (the pair sums
+  // of the regions), per (variation, level, pT range)
   struct PhiSums {
     std::array<std::array<std::array<double, 2>, NPhiRegMax>, NEtaMax> s{};
   };
-  std::array<std::array<PhiSums, NPtMax>, NLevels> phiSums{};
-  // bin-distance weights of the regions, d = 0 ... n/2: a bin pair at distance d has |dphi| spread over (d - 1, d + 1)
-  // bin widths, so the pairs at d = n/6 (n/3) are half near, half transverse (half transverse, half away)
-  std::array<std::array<double, NPhiRegMax / 2 + 1>, NPairRegions> regKernel{};
+  std::array<std::array<std::array<PhiSums, NPtMax>, NLevels>, NSyst> phiSums{};
+  // region sums from the discrete Fourier transform of the azimuthal-bin sums: sum_d K_r(d) g(d) of the circular
+  // correlation g(d) = sum_i S_A,i S_C,i+d equals sum_m Khat_r(m) Re(Shat_A(m)* Shat_C(m)), m = 0 ... n/2, with Khat the
+  // cosine transform of the bin-distance weights K_r (a bin pair at distance d has |dphi| spread over (d - 1, d + 1)
+  // bin widths, so the pairs at d = n/6 (n/3) are half near, half transverse (half transverse, half away)), times
+  // 1/n for m = 0, n/2 and 2/n otherwise
+  struct {
+    std::array<double, NPhiRegMax> cosT{}, sinT{}; // cos, sin(2 pi k / n)
+    std::array<std::array<double, NPhiRegMax / 2 + 1>, NPairRegions> kernelHat{};
+  } dft;
   int phiBin(float phi) const
   {
     const double twoPi = 2. * std::acos(-1.);
@@ -843,21 +859,39 @@ struct RadialFlowDecorr {
     }
     return std::min(static_cast<int>(p / twoPi * cfgObs.cfgPairRegions.value), cfgObs.cfgPairRegions.value - 1);
   }
-  void resetPhiSums()
+  void resetPhiSums(int v, int nLev)
   {
-    for (int l = 0; l < NLevels; ++l) {
+    for (int l = 0; l < nLev; ++l) {
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
         for (int ieta = 0; ieta < nEta; ++ieta) {
-          std::fill_n(phiSums[l][ipt].s[ieta].begin(), cfgObs.cfgPairRegions.value, std::array<double, 2>{0., 0.});
+          std::fill_n(phiSums[v][l][ipt].s[ieta].begin(), cfgObs.cfgPairRegions.value, std::array<double, 2>{0., 0.});
         }
       }
     }
   }
-  void addPhi(int level, uint32_t ptMask, int ieta, double pt, double w, int iphi)
+  // the azimuthal-bin sums of variation v at level l are needed (region maps booked, or the Base replicas)
+  bool phiNeeded(int v, int l) const
+  {
+    if (cfgObs.cfgPairRegions.value <= 0) {
+      return false;
+    }
+    if (v == SystBase && bootstrap.on) {
+      return true;
+    }
+    for (int ax = 0; ax < NXAxes; ++ax) {
+      for (int ipt = 0; ipt < ptRange.n; ++ipt) {
+        if (hists.fluc[ax][v][l][ipt].reg[RegNear]) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  void addPhi(int v, int level, uint32_t ptMask, int ieta, double pt, double w, int iphi)
   {
     for (int ipt = 0; ipt < ptRange.n; ++ipt) {
       if (TESTBIT(ptMask, ipt)) {
-        auto& b = phiSums[level][ipt].s[ieta][iphi];
+        auto& b = phiSums[v][level][ipt].s[ieta][iphi];
         b[0] += w * pt;
         b[1] += w;
       }
@@ -875,13 +909,14 @@ struct RadialFlowDecorr {
     }
   }
   // one track (or particle) into the sums of every pT range in ptMask
-  void addTrack(PtSums& s, uint32_t ptMask, int ieta, double pt, double w, const std::array<double, 2 * NHarm>& cs)
+  // nh: harmonics summed (NHarm; Base with pair-weighted c_n: nHarmSums())
+  void addTrack(PtSums& s, uint32_t ptMask, int ieta, double pt, double w, const std::array<double, 2 * NHarmPWMax>& cs, int nh = NHarm)
   {
     for (int ipt = 0; ipt < ptRange.n; ++ipt) {
       if (TESTBIT(ptMask, ipt)) {
         s[ipt].add(ieta, pt, w);
         if (cfgObs.cfgAziTA) {
-          s[ipt].addHarm(ieta, pt, w, cs);
+          s[ipt].addHarm(ieta, pt, w, cs, nh);
         }
       }
     }
@@ -906,6 +941,8 @@ struct RadialFlowDecorr {
     std::array<std::array<std::array<double, 2>, NHarm>, NEtaMax> bTA{};
     std::array<double, NEtaMax> selfTA{};
     std::array<bool, NEtaMax> qTAValid{};
+    // pair-weighted c_n: the raw (not recentred) vectors Q_n = sum w (pT - <[pT]>) e^{in phi}, n <= nHarmSums()
+    std::array<std::array<std::array<double, 2>, NHarmPWMax>, NEtaMax> qPW{};
     // cfgPairRegions: per (eta_A, eta_C) and region, the pair sum sum_{i != j} w_i w_j (pT_i - <[pT]>_A)(pT_j - <[pT]>_C)
     // and the pair count sum_{i != j} w_i w_j (self pairs, all near-side, removed on the diagonal)
     bool regValid = false;
@@ -1475,7 +1512,7 @@ struct RadialFlowDecorr {
   };
 
   template <int M, int K>
-  C2C3Result calculateC2C3FromSums(const std::array<std::array<double, K>, M>& sumpmwk, const std::array<double, K>& sumwk, float referenceMeanPt) const
+  C2C3Result calculateC2C3FromSums(const std::array<std::array<double, K>, M>& sumpmwk, const std::array<double, K>& sumwk, double referenceMeanPt) const
   {
     C2C3Result r;
     const double s1 = sumwk[1];
@@ -1572,6 +1609,10 @@ struct RadialFlowDecorr {
             evObs.qTA[ieta][ih] = {wSum * (oRe - mmpt * qRe), wSum * (oIm - mmpt * qIm)};
             evObs.bTA[ieta][ih] = {wSum * qRe, wSum * qIm};
           }
+          for (int ih = 0; ih < nHarmSums(); ++ih) {
+            const auto& q = s.harm[ieta][ih];
+            evObs.qPW[ieta][ih] = {q[0] - mmpt * q[2], q[1] - mmpt * q[3]};
+          }
           evObs.selfTA[ieta] = s.pmwk[ieta][2][2] - 2. * mmpt * s.pmwk[ieta][1][2] + mmpt * mmpt * s.wk[ieta][2];
           evObs.qTAValid[ieta] = true;
         }
@@ -1582,8 +1623,8 @@ struct RadialFlowDecorr {
   }
 
   // Pair sums and counts of the near, transverse and away regions for every eta-bin pair of the maps (A <= C; the
-  // kernel is symmetric in dphi, so (C, A) is the same). S_i = sum w pT - <[pT]> sum w per azimuthal bin: the
-  // circular correlation g(d) = sum_i S_A,i S_C,i+d is summed with the region weights of the bin distance d.
+  // kernel is symmetric in dphi, so (C, A) is the same). S_i = sum w pT - <[pT]> sum w per azimuthal bin; the region
+  // sums of the circular correlation are taken from the Fourier transforms of S and of the bin weights (struct dft).
   void computeRegions(const PowerSums& s, const PhiSums* ph, const TProfile3D* pmean, float xMean, EventObs& evObs, int ipt)
   {
     evObs.regValid = false;
@@ -1591,17 +1632,31 @@ struct RadialFlowDecorr {
       return;
     }
     const int nPhi = cfgObs.cfgPairRegions;
+    const int nHalf = nPhi / 2;
     std::array<double, NEtaMax> mm{};
     std::array<bool, NEtaMax> ok{};
-    std::array<std::array<double, NPhiRegMax>, NEtaMax> dp{};
+    // per eta bin and m = 0 ... n/2: {Re, Im} of the transforms of S and of sum w
+    std::array<std::array<std::array<double, 4>, NPhiRegMax / 2 + 1>, NEtaMax> f{};
     for (int ieta = 1; ieta < nEta; ++ieta) {
       mm[ieta] = profileValue(pmean, xMean, etaIdx(ipt, ieta) + 1, MeanPt + 1);
       ok[ieta] = std::isfinite(mm[ieta]) && mm[ieta] != 0 && s.wk[ieta][1] > FloatEpsilon;
-      for (int i = 0; i < nPhi && ok[ieta]; ++i) {
-        dp[ieta][i] = ph->s[ieta][i][0] - mm[ieta] * ph->s[ieta][i][1];
+      if (!ok[ieta]) {
+        continue;
+      }
+      const auto& b = ph->s[ieta];
+      for (int m = 0; m <= nHalf; ++m) {
+        double sRe = 0., sIm = 0., nRe = 0., nIm = 0.;
+        for (int i = 0; i < nPhi; ++i) {
+          const int k = (m * i) % nPhi;
+          const double dpi = b[i][0] - mm[ieta] * b[i][1];
+          sRe += dpi * dft.cosT[k];
+          sIm -= dpi * dft.sinT[k];
+          nRe += b[i][1] * dft.cosT[k];
+          nIm -= b[i][1] * dft.sinT[k];
+        }
+        f[ieta][m] = {sRe, sIm, nRe, nIm};
       }
     }
-    std::array<double, NPhiRegMax> gS{}, gN{};
     for (int ietaA = 1; ietaA < nEta; ++ietaA) {
       for (int ietaC = ietaA; ietaC < nEta; ++ietaC) {
         auto& sum = evObs.regSum[ietaA][ietaC];
@@ -1613,26 +1668,15 @@ struct RadialFlowDecorr {
           evObs.regCnt[ietaC][ietaA] = cnt;
           continue;
         }
-        const auto& sa = dp[ietaA];
-        const auto& sc = dp[ietaC];
-        const auto& na = ph->s[ietaA];
-        const auto& nc = ph->s[ietaC];
-        for (int d = 0; d < nPhi; ++d) {
-          double accS = 0., accN = 0.;
-          for (int i = 0; i < nPhi; ++i) {
-            const int j = (i + d) % nPhi;
-            accS += sa[i] * sc[j];
-            accN += na[i][1] * nc[j][1];
-          }
-          gS[d] = accS;
-          gN[d] = accN;
-        }
         sum.fill(0.);
-        for (int d = 0; d < nPhi; ++d) {
-          const int dist = std::min(d, nPhi - d);
+        for (int m = 0; m <= nHalf; ++m) {
+          const auto& fa = f[ietaA][m];
+          const auto& fc = f[ietaC][m];
+          const double gS = fa[0] * fc[0] + fa[1] * fc[1];
+          const double gN = fa[2] * fc[2] + fa[3] * fc[3];
           for (int r = 0; r < NPairRegions; ++r) {
-            sum[r] += regKernel[r][dist] * gS[d];
-            cnt[r] += regKernel[r][dist] * gN[d];
+            sum[r] += dft.kernelHat[r][m] * gS;
+            cnt[r] += dft.kernelHat[r][m] * gN;
           }
         }
         if (ietaA == ietaC) { // self pairs: distance 0, near side
@@ -1694,7 +1738,7 @@ struct RadialFlowDecorr {
         float etaValA = (etaLw[ietaA] + etaUp[ietaA]) / 2.0f;
         float etaValB = (etaLw[ietaC] + etaUp[ietaC]) / 2.0f;
 
-        float c2Sub = (ietaA == ietaC) ? static_cast<float>(evObs.c2[ietaA]) : evObs.p1kBar[ietaA] * evObs.p1kBar[ietaC];
+        const double c2Sub = (ietaA == ietaC) ? evObs.c2[ietaA] : evObs.p1kBar[ietaA] * evObs.p1kBar[ietaC];
         // multiplicity map <dN_A dN_C>, dN = N - <N> at N_ch from the mean pass (efficiency-weighted counts).
         // Diagonal: dN^2 - sum w^2, i.e. the variance without the self-pair (Poisson) term, as c2 for [pT].
         const double cNN = (ietaA == ietaC) ? evObs.dN[ietaA] * evObs.dN[ietaA] - evObs.nW2[ietaA] : evObs.dN[ietaA] * evObs.dN[ietaC];
@@ -1715,6 +1759,17 @@ struct RadialFlowDecorr {
             }
           }
         }
+        // pair-weighted c_n = sum_{i != j} w_i w_j dpT_i dpT_j cos(n dphi_ij) / sum_{i != j} w_i w_j, from the raw vectors
+        // (as C2Sub and the regions, so that the exact relations between them hold); self pairs removed on the diagonal
+        if (h.cnPW[0] && evObs.qTAValid[ietaA] && evObs.qTAValid[ietaC]) {
+          const bool diag = (ietaA == ietaC);
+          const double den = diag ? evObs.nW[ietaA] * evObs.nW[ietaA] - evObs.nW2[ietaA] : evObs.nW[ietaA] * evObs.nW[ietaC];
+          for (int ih = 0; ih < NHarmPWMax && h.cnPW[ih] && den > FloatEpsilon; ++ih) {
+            const auto& qa = evObs.qPW[ietaA][ih];
+            const auto& qc = evObs.qPW[ietaC][ih];
+            fillPW(h.cnPW[ih], x, etaValA, etaValB, (qa[0] * qc[0] + qa[1] * qc[1] - (diag ? evObs.selfTA[ietaA] : 0.)) / den, den);
+          }
+        }
         // C_TA = (C_T + 2 C_A)/3 = c_0 + sum_n beta_n c_n: the pair covariance averaged over the transverse
         // (pi/3 <= |dphi| < 2pi/3) and away-side (|dphi| >= 2pi/3) regions with weights 1/3 and 2/3. It contains no
         // near-side pairs and no harmonic divisible by 2 or 3. c_n = Re(Q_n,A Q*_n,C) / (W_A W_C) is the
@@ -1732,12 +1787,8 @@ struct RadialFlowDecorr {
               cTA += betaTA[ih] * cn;
               if (ih == 0) {
                 fill(h.c1Sub2D, x, etaValA, etaValB, cn);
-                fillPW(h.c1Sub2DPW, x, etaValA, etaValB, cn, den);
               } else {
                 fill(h.cn2D[ih], x, etaValA, etaValB, cn);
-                if (ih < NHarmPW) {
-                  fillPW(h.cnPW[ih], x, etaValA, etaValB, cn, den);
-                }
               }
               // pair-density harmonic of the same pairs (booked: Base, or all with cfgSystHarm); the self pairs
               // contribute sum w^2 on the diagonal
@@ -1985,7 +2036,7 @@ struct RadialFlowDecorr {
             continue;
           }
           const AxisSpec& xa = ax == XNch ? nchAxisObs : centAxis1Per;
-          h.mean[ax] = r.add<TProfile3D>(onXAxis(p + "Prof_Mean_Nch_etabin_obs", ax).c_str(), onXAxis(";N_{ch};#eta-bin;observable (0 #LT[p_{T}]#GT, 1 #LT N#GT)", ax).c_str(), kTProfile3D, {{xa}, {etaBinAxis}, {NMeanObs, -0.5, static_cast<double>(NMeanObs) - 0.5}});
+          h.mean[ax] = r.add<TProfile3D>(onXAxis(p + "Prof_Mean_Nch_etabin_obs", ax).c_str(), onXAxis(";N_{ch};#eta-bin;observable (0 #LT[p_{T}]#GT, 1 #LT N#GT, 2 #LT#Sigma p_{T}#GT)", ax).c_str(), kTProfile3D, {{xa}, {etaBinAxis}, {NMeanObs, -0.5, static_cast<double>(NMeanObs) - 0.5}});
           dropBinSumw2(h.mean[ax]);
         }
         if (cfgObs.cfgAziTA) {
@@ -2002,8 +2053,8 @@ struct RadialFlowDecorr {
   // cfgSystHarm; BootDnMask: the replicas).
   // pT range ipt > 0: the eta-bin index profile is that of range 0 (h0), the maps get the suffix ptSuffix(ipt).
   // pairReg: registry of the pair-weighted maps of cfgPairRegions (Base: histosPair, replicas: their own; nullptr: none;
-  // they keep the sum of squared weights). Ranges off in cfgPtRangeMask get only the shared eta-bin index profile.
-  FlucHists declareFluc(HistogramRegistry& r, const std::string& p, const std::string& s, int xAx, const AxisSpec& ax, int nCnMax, uint32_t dnMask, int ipt, const FlucHists* h0, HistogramRegistry* pairReg = nullptr)
+  // the replicas keep the sum of squared weights, see dropBinSumw2PW). Ranges off in cfgPtRangeMask get only the shared eta-bin index profile.
+  FlucHists declareFluc(HistogramRegistry& r, const std::string& p, const std::string& s, int xAx, const AxisSpec& ax, int nCnMax, uint32_t dnMask, int ipt, const FlucHists* h0, HistogramRegistry* pairReg = nullptr, int nPW = 0)
   {
     FlucHists h;
     auto n = [&](const char* name) { return onXAxis(p + name + s + ptSuffix(ipt), xAx); };
@@ -2036,8 +2087,7 @@ struct RadialFlowDecorr {
       auto& rp = *pairReg;
       h.c2Sub2DPW = rp.add<TProfile3D>(n("Prof_C2SubPW2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};C_{2}^{sub}, pair-weighted").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
       if (cfgObs.cfgAziTA) {
-        h.c1Sub2DPW = rp.add<TProfile3D>(n("Prof_C2SubCos1PW_2D_Nch_etaA_etaC").c_str(), t(";N_{ch};#eta_{A};#eta_{C};c_{1}, pair-weighted").c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
-        for (int ih = 1; ih < NHarmPW; ++ih) {
+        for (int ih = 0; ih < std::min(nPW, NHarmPWMax); ++ih) {
           h.cnPW[ih] = rp.add<TProfile3D>(n(Form("Prof_C2SubCos%dPW_2D_Nch_etaA_etaC", ih + 1)).c_str(), t(Form(";N_{ch};#eta_{A};#eta_{C};c_{%d}, pair-weighted", ih + 1)).c_str(), kTProfile3D, {{ax}, {etaAxis}, {etaAxis}});
         }
       }
@@ -2070,6 +2120,19 @@ struct RadialFlowDecorr {
     }
   }
 
+  // Pair-weighted maps outside the replicas: the per-bin sum of squared weights only serves the profile's own error
+  // (the uncertainties come from the replicas), so it is dropped: a quarter of their memory. Values are unchanged.
+  static void dropBinSumw2PW(const FlucHists& h)
+  {
+    dropBinSumw2(h.c2Sub2DPW);
+    for (const auto& p : h.cnPW) {
+      dropBinSumw2(p);
+    }
+    for (const auto& p : h.reg) {
+      dropBinSumw2(p);
+    }
+  }
+
   // Fluctuation profiles of every variation, level and pT range: Base on the N_ch axis and (cfgCentAxis) the
   // centrality axis, every variation on the centrality axis.
   void declareFlucAll(uint32_t mask, bool isMC)
@@ -2091,8 +2154,22 @@ struct RadialFlowDecorr {
           }
           for (int ipt = 0; ipt < ptRange.n; ++ipt) {
             const bool allHarm = v == SystBase || cfgSyst.cfgSystHarm;
-            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << NHarm) - 1 : 0u, ipt, hv.data(), v == SystBase ? &histosPair : nullptr);
+            // pair-weighted maps (cfgPairRegions): Base on N_ch with c_1 ... c_cfgNHarmPW (histosPair); Base and the DATA
+            // variations on centrality with c_1 (the variation shifts of the pair-weighted results)
+            HistogramRegistry* pairReg = nullptr;
+            int nPW = 0;
+            if (cfgObs.cfgPairRegions > 0) {
+              if (v == SystBase) {
+                pairReg = &histosPair;
+                nPW = ax == XNch ? cfgObs.cfgNHarmPW.value : NHarmPWVar;
+              } else if (!isMC && ax == XCent) {
+                pairReg = &reg(v);
+                nPW = NHarmPWVar;
+              }
+            }
+            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << NHarm) - 1 : 0u, ipt, hv.data(), pairReg, nPW);
             dropBinSumw2(hv[ipt]);
+            dropBinSumw2PW(hv[ipt]);
           }
         }
       }
@@ -2107,7 +2184,7 @@ struct RadialFlowDecorr {
   {
     for (int s = 0; s < bootstrap.n; ++s) {
       for (int ipt = 0; ipt < ptRange.n; ++ipt) {
-        hists.boot[s][ipt] = declareFluc(bootReg(s), "Bootstrap/", Form("_sample%d", cfgBootstrapFirst + s), bootstrap.axis, bootstrap.axis == XNch ? nchAxisBoot : centAxis1Per, NHarmBoot, BootDnMask, ipt, hists.boot[s].data(), &bootReg(s));
+        hists.boot[s][ipt] = declareFluc(bootReg(s), "Bootstrap/", Form("_sample%d", cfgBootstrapFirst + s), bootstrap.axis, bootstrap.axis == XNch ? nchAxisBoot : centAxis1Per, NHarmBoot, BootDnMask, ipt, hists.boot[s].data(), &bootReg(s), std::min(NHarmPWBoot, cfgObs.cfgNHarmPW.value));
       }
     }
   }
@@ -2626,12 +2703,35 @@ struct RadialFlowDecorr {
     if (cfgObs.cfgPairRegions < 0 || cfgObs.cfgPairRegions > NPhiRegMax || cfgObs.cfgPairRegions % NPhiRegMult != 0) {
       LOGF(fatal, "cfgPairRegions = %d: 0 (off) or a multiple of %d up to %d", cfgObs.cfgPairRegions.value, NPhiRegMult, NPhiRegMax);
     }
+    if (cfgObs.cfgNHarmPW < 1 || cfgObs.cfgNHarmPW > NHarmPWMax) {
+      LOGF(fatal, "cfgNHarmPW = %d: 1 to %d", cfgObs.cfgNHarmPW.value, NHarmPWMax);
+    }
     if (cfgObs.cfgPairRegions > 0) {
-      const int n6 = cfgObs.cfgPairRegions / NPhiRegMult, n3 = 2 * n6;
-      for (int d = 0; d <= cfgObs.cfgPairRegions / 2; ++d) {
-        regKernel[RegNear][d] = d < n6 ? 1. : (d == n6 ? 0.5 : 0.);
-        regKernel[RegTrans][d] = (d > n6 && d < n3) ? 1. : ((d == n6 || d == n3) ? 0.5 : 0.);
-        regKernel[RegAway][d] = d > n3 ? 1. : (d == n3 ? 0.5 : 0.);
+      const int nPhi = cfgObs.cfgPairRegions;
+      const int n6 = nPhi / NPhiRegMult, n3 = 2 * n6;
+      const double twoPi = 2. * std::acos(-1.);
+      for (int k = 0; k < nPhi; ++k) {
+        dft.cosT[k] = std::cos(twoPi * k / nPhi);
+        dft.sinT[k] = std::sin(twoPi * k / nPhi);
+      }
+      for (int m = 0; m <= nPhi / 2; ++m) {
+        const double norm = (m == 0 || 2 * m == nPhi) ? 1. / nPhi : 2. / nPhi;
+        for (int r = 0; r < NPairRegions; ++r) {
+          double kh = 0.;
+          for (int d = 0; d < nPhi; ++d) {
+            const int dist = std::min(d, nPhi - d);
+            double kr = 0.;
+            if (r == RegNear) {
+              kr = dist < n6 ? 1. : (dist == n6 ? 0.5 : 0.);
+            } else if (r == RegTrans) {
+              kr = (dist > n6 && dist < n3) ? 1. : ((dist == n6 || dist == n3) ? 0.5 : 0.);
+            } else {
+              kr = dist > n3 ? 1. : (dist == n3 ? 0.5 : 0.);
+            }
+            kh += kr * dft.cosT[(m * d) % nPhi];
+          }
+          dft.kernelHat[r][m] = norm * kh;
+        }
       }
     }
     if (bootstrap.on && cfgNBootstrap > MaxBoot) {
@@ -2640,10 +2740,10 @@ struct RadialFlowDecorr {
     {
       // objects per replica, as booked in declareFluc (per pT range of cfgPtRangeMask: C2Sub, CNN, C_TA,
       // c1 ... c_KNHarmBoot, d_1 ... d_7; once: Obs), all pT ranges in one registry: with the three ranges
-      // 1 + 3 x 17 = 52, so 9 per registry and 36 in all; cfgPairRegions adds C2Sub, c_1 ... c_3 pair-weighted and
-      // the three regions per pT range: 73, 7 per registry, 28 in all
+      // 1 + 3 x 17 = 52, so 9 per registry and 36 in all; cfgPairRegions adds C2Sub, c_1 ... c_3 (NHarmPWBoot)
+      // pair-weighted and the three regions per pT range: 73, 7 per registry, 28 in all
       const int nTA = cfgObs.cfgAziTA ? 1 + NHarmBoot + NDnBoot : 0;
-      const int nReg = cfgObs.cfgPairRegions > 0 ? 1 + (cfgObs.cfgAziTA ? NHarmPW : 0) + NPairRegions : 0;
+      const int nReg = cfgObs.cfgPairRegions > 0 ? 1 + (cfgObs.cfgAziTA ? std::min(NHarmPWBoot, cfgObs.cfgNHarmPW.value) : 0) + NPairRegions : 0;
       const int nPtOn = std::popcount(ptRange.mask);
       const int perReplica = 1 + nPtOn * (2 + nTA + nReg);
       bootstrap.perReg = MaxRegistryObjects / perReplica;
@@ -2654,11 +2754,13 @@ struct RadialFlowDecorr {
     }
     if (cfgRunMCFluc || cfgRunDataFluc) {
       // fluctuation objects of one variation in histosSystA-E, as booked in declareFlucAll (centrality axis) and
-      // declareCounts (+ the (centrality, N_ch) map), with the three pT ranges: 55 (DATA with cfgSystHarm) and 42 (MC
-      // without), so that NSystPerRegistry = 6 fit; MC with cfgSystHarm (159 each) must be split with cfgSystMask
+      // declareCounts (+ the (centrality, N_ch) map), with the three pT ranges: 55 (DATA with cfgSystHarm; 70 with the
+      // pair-weighted C2Sub, c_1 and regions of cfgPairRegions) and 42 (MC without), so that NSystPerRegistry = 6 fit; MC
+      // with cfgSystHarm (159 each) must be split with cfgSystMask
       const int nLev = cfgRunMCFluc ? NLevels : 1;
       const int perRange = 2 + (cfgObs.cfgAziTA ? 2 + (cfgSyst.cfgSystHarm ? 2 * NHarm - 1 : 0) : 0);
-      const int perVar = nLev * (1 + std::popcount(ptRange.mask) * perRange) + 3;
+      const int perPairVar = (!cfgRunMCFluc && cfgObs.cfgPairRegions > 0) ? 1 + (cfgObs.cfgAziTA ? NHarmPWVar : 0) + NPairRegions : 0;
+      const int perVar = nLev * (1 + std::popcount(ptRange.mask) * perRange) + std::popcount(ptRange.mask) * perPairVar + 3;
       std::array<int, NSyst> nInReg{};
       for (int v = 1; v < NSyst; ++v) {
         if (TESTBIT(maskAll, v)) {
@@ -2704,9 +2806,10 @@ struct RadialFlowDecorr {
     }
     const std::string pathEff = cfgCCDBUserPath.value + "/" + sysDir + "/Job1_EffMaps";
     const std::string pathMCFlat = cfgCCDBUserPath.value + "/" + sysDir + "/Job1_MCFlatMaps";
-    const std::string pathMCMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_MCMean";
+    const std::string meanTag = cfgNch.cfgMeanTag.value.empty() ? std::string{} : "_" + cfgNch.cfgMeanTag.value;
+    const std::string pathMCMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_MCMean" + meanTag;
     const std::string pathDataFlat = cfgCCDBUserPath.value + "/" + sysDir + "/Job1_DataFlatMaps";
-    const std::string pathDataMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_DataMean";
+    const std::string pathDataMean = cfgCCDBUserPath.value + "/" + sysDir + "/Job2_DataMean" + meanTag;
 
     // ---- inputs of each variation; a variation without its inputs is switched off ----
     // variations used by the enabled passes
@@ -3219,6 +3322,7 @@ struct RadialFlowDecorr {
                   continue;
                 }
                 h.mean[ax]->Fill(xv[ax], y, MeanN, n);
+                h.mean[ax]->Fill(xv[ax], y, MeanSumPt, s.pmwk[ieta][1][1]);
                 if (std::isfinite(mpt)) {
                   h.mean[ax]->Fill(xv[ax], y, MeanPt, mpt);
                 }
@@ -3271,9 +3375,10 @@ struct RadialFlowDecorr {
         }
       }
 
-      const bool phiOn = cfgObs.cfgPairRegions > 0 && TESTBIT(ev.mask, SystBase);
+      // MC: pair-weighted maps of Base only
+      const bool phiOn = TESTBIT(ev.mask, SystBase) && phiNeeded(SystBase, Reco);
       if (phiOn) {
-        resetPhiSums();
+        resetPhiSums(SystBase, NLevels);
       }
 
       // --- truth sums: independent of the track cuts, copied to every selected variation ---
@@ -3298,9 +3403,9 @@ struct RadialFlowDecorr {
           if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
             continue;
           }
-          addTrack(sumsTru, ptMask, ieta, pt, 1., csTru);
+          addTrack(sumsTru, ptMask, ieta, pt, 1., csTru, nHarmSums());
           if (phiOn) {
-            addPhi(Gen, ptMask, ieta, pt, 1., iphiTru);
+            addPhi(SystBase, Gen, ptMask, ieta, pt, 1., iphiTru);
           }
         }
       }
@@ -3342,11 +3447,11 @@ struct RadialFlowDecorr {
           }
           for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(trackMask, v)) {
-              addTrack(sums[v][Reco], ptMask, ieta, pt, 1., cs);
+              addTrack(sums[v][Reco], ptMask, ieta, pt, 1., cs, v == SystBase ? nHarmSums() : NHarm);
             }
           }
           if (phiOn && TESTBIT(trackMask, SystBase)) {
-            addPhi(Reco, ptMask, ieta, pt, 1., iphi);
+            addPhi(SystBase, Reco, ptMask, ieta, pt, 1., iphi);
           }
         }
 
@@ -3366,11 +3471,11 @@ struct RadialFlowDecorr {
           }
           for (int v = 0; v < NSyst; ++v) {
             if (TESTBIT(weightMask, v)) {
-              addTrack(sums[v][RecoEffCorr], ptMask, ieta, pt, w[v], cs);
+              addTrack(sums[v][RecoEffCorr], ptMask, ieta, pt, w[v], cs, v == SystBase ? nHarmSums() : NHarm);
             }
           }
           if (phiOn && TESTBIT(weightMask, SystBase)) {
-            addPhi(RecoEffCorr, ptMask, ieta, pt, w[SystBase], iphi);
+            addPhi(SystBase, RecoEffCorr, ptMask, ieta, pt, w[SystBase], iphi);
           }
         }
       }
@@ -3395,7 +3500,7 @@ struct RadialFlowDecorr {
               if (!h.c2Sub2D || !(xv[ax] >= 0.f)) {
                 continue; // axis not booked, or no valid centrality
               }
-              computeEventObs(sums[v][l][ipt], v, l, nCh, ax, xv[ax], evObs, ipt, (phiOn && v == SystBase) ? &phiSums[l][ipt] : nullptr);
+              computeEventObs(sums[v][l][ipt], v, l, nCh, ax, xv[ax], evObs, ipt, (phiOn && v == SystBase) ? &phiSums[SystBase][l][ipt] : nullptr);
               fillFluc(h, evObs, 1., xv[ax], ipt);
             }
           }
@@ -3564,6 +3669,7 @@ struct RadialFlowDecorr {
               continue;
             }
             h.mean[ax]->Fill(xv[ax], y, MeanN, n);
+            h.mean[ax]->Fill(xv[ax], y, MeanSumPt, s.pmwk[ieta][1][1]);
             if (std::isfinite(mpt)) {
               h.mean[ax]->Fill(xv[ax], y, MeanPt, mpt);
             }
@@ -3605,9 +3711,15 @@ struct RadialFlowDecorr {
         resetSums(v);
       }
     }
-    const bool phiOn = cfgObs.cfgPairRegions > 0 && TESTBIT(ev.mask, SystBase);
-    if (phiOn) {
-      resetPhiSums();
+    // azimuthal-bin sums of Base and of the variations with pair-weighted maps
+    std::array<bool, NSyst> phiOn{};
+    bool anyPhi = false;
+    for (int v = 0; v < NSyst; ++v) {
+      phiOn[v] = TESTBIT(ev.mask, v) && phiNeeded(v, 0);
+      if (phiOn[v]) {
+        resetPhiSums(v, 1);
+        anyPhi = true;
+      }
     }
     std::array<float, NSyst> w{};
     for (const auto& track : tracks) {
@@ -3643,18 +3755,18 @@ struct RadialFlowDecorr {
       }
 
       const auto cs = harmTerms(phi);
-      const int iphi = phiOn ? phiBin(phi) : 0;
+      const int iphi = anyPhi ? phiBin(phi) : 0;
       for (int ieta = 0; ieta < nEta; ++ieta) {
         if (eta <= etaLw[ieta] || eta > etaUp[ieta]) {
           continue;
         }
         for (int v = 0; v < NSyst; ++v) {
           if (TESTBIT(weightMask, v)) {
-            addTrack(sums[v][0], ptMask, ieta, pt, w[v], cs);
+            addTrack(sums[v][0], ptMask, ieta, pt, w[v], cs, v == SystBase ? nHarmSums() : NHarm);
+            if (phiOn[v]) {
+              addPhi(v, 0, ptMask, ieta, pt, w[v], iphi);
+            }
           }
-        }
-        if (phiOn && TESTBIT(weightMask, SystBase)) {
-          addPhi(0, ptMask, ieta, pt, w[SystBase], iphi);
         }
       }
     }
@@ -3687,7 +3799,7 @@ struct RadialFlowDecorr {
           if ((!fillMain && !fillBoot) || !(xv[ax] >= 0.f)) {
             continue;
           }
-          computeEventObs(sums[v][0][ipt], v, 0, nCh, ax, xv[ax], evObs, ipt, (phiOn && v == SystBase) ? &phiSums[0][ipt] : nullptr);
+          computeEventObs(sums[v][0][ipt], v, 0, nCh, ax, xv[ax], evObs, ipt, phiOn[v] ? &phiSums[v][0][ipt] : nullptr);
           if (fillMain) {
             fillFluc(h, evObs, 1., xv[ax], ipt);
           }
