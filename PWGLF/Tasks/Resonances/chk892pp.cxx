@@ -253,7 +253,7 @@ struct Chk892pp {
   Configurable<bool> cfgTruthUseInelGt0{"cfgTruthUseInelGt0", true, "Truth denominator: require INEL>0"};
   Configurable<bool> cfgTruthIncludeZvtx{"cfgTruthIncludeZvtx", true, "Truth denominator: also require |vtxz|<cfgEvtZvtx"};
 
-  float lCentrality;
+	float lCentrality = 0.f;
 
   // PDG code
   int kPDGK0s = kK0Short;
