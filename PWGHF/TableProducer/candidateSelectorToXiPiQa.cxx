@@ -141,6 +141,7 @@ struct HfCandidateSelectorToXiPiQa {
   // Histograms
   Configurable<bool> fillHistoBeforeSel{"fillHistoBeforeSel", true, "Fill QA histogram before selection"};
   Configurable<bool> fillHistoAfterSel{"fillHistoAfterSel", true, "Fill QA histogram before selection"};
+  Configurable<bool> fillHistoCharmInvMass{"fillHistoCharmInvMass", true, "Fill charm hadron's Inv.mass vs pt by each selection step"};
 
   // Binning of QA histograms
   struct : ConfigurableGroup {
@@ -911,7 +912,9 @@ struct HfCandidateSelectorToXiPiQa {
         }
         continue;
       } else {
-        registry.fill(HIST("h2CharmHadPtInvMassSelStatus01"), ptCandXic0, invMassCharmBaryon);
+        if (fillHistoCharmInvMass) {
+          registry.fill(HIST("h2CharmHadPtInvMassSelStatus01"), ptCandXic0, invMassCharmBaryon);
+        }
       }
 
       // Topological selection
@@ -969,7 +972,9 @@ struct HfCandidateSelectorToXiPiQa {
         continue;
       }
       SETBIT(selectionStatus, aod::SelectionStep::RecoTopol);
-      registry.fill(HIST("h2CharmHadPtInvMassSelStatus03"), ptCandXic0, invMassCharmBaryon);
+      if (fillHistoCharmInvMass) {
+        registry.fill(HIST("h2CharmHadPtInvMassSelStatus03"), ptCandXic0, invMassCharmBaryon);
+      }
 
       // Track level PID selection
       TrackSelectorPID::Status statusPidPrFromLam{};
@@ -1017,7 +1022,10 @@ struct HfCandidateSelectorToXiPiQa {
         continue;
       }
       SETBIT(selectionStatus, aod::SelectionStep::RecoPID);
-      registry.fill(HIST("h2CharmHadPtInvMassSelStatus07"), ptCandXic0, invMassCharmBaryon);
+
+      if (fillHistoCharmInvMass) {
+        registry.fill(HIST("h2CharmHadPtInvMassSelStatus07"), ptCandXic0, invMassCharmBaryon);
+      }
 
       // ML BDT selection if required
       if (applyMl && findBin(binsPtMl, ptCandXic0) != -1) {
@@ -1032,7 +1040,9 @@ struct HfCandidateSelectorToXiPiQa {
 
         if (isSelectedMlXic0) {
           SETBIT(selectionStatus, aod::SelectionStep::RecoMl);
-          registry.fill(HIST("h2CharmHadPtInvMassSelStatus15"), ptCandXic0, invMassCharmBaryon);
+          if (fillHistoCharmInvMass) {
+            registry.fill(HIST("h2CharmHadPtInvMassSelStatus15"), ptCandXic0, invMassCharmBaryon);
+          }
         }
       }
 

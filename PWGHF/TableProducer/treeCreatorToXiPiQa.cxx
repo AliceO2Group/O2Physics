@@ -811,7 +811,7 @@ struct HfTreeCreatorToXiPiQa {
   }
 
   template <typename McCollType, typename CollType, typename CandType>
-  void fillParticle(const CandType& mcParticles, const CollType& collisions, const BcInfo& bcInfo)
+  void fillParticle(const CandType& mcParticles, const CollType& collisions, const BcInfo&)
   {
     for (const auto& particle : mcParticles) {
 

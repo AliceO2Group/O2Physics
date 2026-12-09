@@ -1175,6 +1175,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     Configurable<bool> rejectBackground{"rejectBackground", false, "Reject particles from background events"};
     Configurable<bool> matchKinkedDecayTopology{"matchKinkedDecayTopology", true, "Match also candidates with tracks that decay with kinked topology"};
     Configurable<bool> matchInteractionsWithMaterial{"matchInteractionsWithMaterial", true, "Match also candidates with tracks that interact with material"};
+    Configurable<bool> fillGenQaHists{"fillGenQaHists", true, "Fill QA histograms for MC.Gen"};
   } configs;
 
   std::array<int, NMcDecayChannels> pdgOfCharmBaryon{+kXiC0, +kXiC0, +kOmegaC0, +kOmegaC0, +kOmegaC0};
@@ -1458,10 +1459,12 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
           origin = RecoDecay::getCharmHadronOrigin(mcParticles, particle, false, &idxBhadMothers);
         }
         if (origin == RecoDecay::OriginType::NonPrompt) {
-          registry.fill(HIST("hGenCharmNonPrompt"), particle.pt(), std::abs(flagChannelMain));
           rowMcMatchGenCascBach(flagChannelMain, origin, flagChannelResonant, idxBhadMothers[0]);
+          if (configs.fillGenQaHists) {
+            registry.fill(HIST("hGenCharmNonPrompt"), particle.pt(), std::abs(flagChannelMain));
+          }
         } else {
-          if (origin == RecoDecay::OriginType::Prompt) {
+          if (origin == RecoDecay::OriginType::Prompt && configs.fillGenQaHists) {
             registry.fill(HIST("hGenCharmPrompt"), particle.pt(), std::abs(flagChannelMain));
           }
           rowMcMatchGenCascBach(flagChannelMain, origin, flagChannelResonant, -1);
@@ -1471,7 +1474,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
       std::sort(matchedDecayChannel.begin(), matchedDecayChannel.end());
       matchedDecayChannel.erase(std::unique(matchedDecayChannel.begin(), matchedDecayChannel.end()), matchedDecayChannel.end());
 
-      if (matchedDecayChannel.size() != 0) {
+      if (matchedDecayChannel.size() != 0 && configs.fillGenQaHists) {
         for (const auto& channel : matchedDecayChannel) {
 
           bool bcPassTvx = bc.selection_bit(aod::evsel::kIsTriggerTVX);
