@@ -15,6 +15,7 @@
 /// \author Jinhyun Park <jinhyun.park@cern.ch>, Pusan National University
 /// \author Krista Smith <krista.lizbeth.smith@cern.ch>, Pusan National University
 /// \author Fabio Catalano <fabio.catalano@cern.ch>, University of Houston
+/// \author Maria Fernanda Torres Cabrera <maria.fernanda.torres.cabrera@cern.ch>, University of Houston
 
 #ifndef HomogeneousField
 #define HomogeneousField // o2-linter: disable=name/macro (required by KFParticle)
@@ -75,6 +76,7 @@
 #include <iterator>
 #include <memory>
 #include <numeric>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -560,7 +562,7 @@ struct HfCandidateCreatorXic0Omegac0Qa {
                      std::sqrt(df.getChi2AtPCACandidate()), straHelper.cascade.cascadeDaughterDCA, straHelper.cascade.v0DaughterDCA,
                      cpaCasc, cpaxyCasc, cpaV0, cpaxyV0,
                      cpaCascToCharmHadron, cpaxyCascToCharmHadron, cpaV0ToCascade, cpaxyV0ToCascade,
-                     mCasc, mLambda,
+                     mCasc, straHelper.cascade.massXi, mLambda,
                      etaCasc, etaV0,
                      trackCharmBachelor.globalIndex(), bachTrack.globalIndex(), posTrack.globalIndex(), negTrack.globalIndex(),
                      BIT(decayChannel));
@@ -689,6 +691,28 @@ struct HfCandidateCreatorXic0Omegac0Qa {
       return;
     }
     kfCasc.SetPDG(pdgIdOfCascade);
+
+    // Use the HF daughter parameters and Lambda constraint for the Xi hypothesis.
+    // The LF helper can use DCAFitter-prefitted tracks and recreates a fixed-mass Lambda.
+    float massCascXi = massCasc;
+    if constexpr (decayChannel != hf_cand_casc_lf::DecayType2Prong::XiczeroOmegaczeroToXiPi) {
+      massCascXi = -1.f; // An invalid alternative fit must not discard a nominal candidate.
+      try {
+        const KFParticle kfBachPion(kfTrackBach, (isAnti ? kPiPlus : kPiMinus));
+        KFParticle kfV0Xi = kfV0;
+        const KFParticle* cascXiDaughters[2] = {&kfBachPion, &kfV0Xi};
+        KFParticle kfCascXi;
+        kfCascXi.SetConstructMethod(lfConfigs.kfConstructMethod);
+        kfCascXi.Construct(cascXiDaughters, 2);
+        float massXi{}, sigMassXi{};
+        // Read the mass before any Xi mass constraint and validate both mass and uncertainty.
+        if (kfCascXi.GetMass(massXi, sigMassXi) == 0 && std::isfinite(massXi) && massXi > 0.f && std::isfinite(sigMassXi) && sigMassXi > 0.f) {
+          massCascXi = massXi;
+        }
+      } catch (const std::runtime_error& e) {
+        LOG(debug) << "Failed to construct the alternative Xi cascade: " << e.what();
+      }
+    }
 
     // Set mass constraint to cascade
     if (lfConfigs.kfUseCascadeMassConstraint) {
@@ -862,7 +886,7 @@ struct HfCandidateCreatorXic0Omegac0Qa {
                      kfDcaCharmBaryonDaughters, kfDcaCascDaughters, kfDcaV0Daughters,
                      cosPaCascToPv, cosPaXYCascToPv, cosPaV0ToPv, cosPaXYV0ToPv,
                      cosPaCascToCharmBaryon, cosPaXYCascToCharmBaryon, cosPaV0ToCasc, cosPaXYV0ToCasc,
-                     massCasc, massLam,
+                     massCasc, massCascXi, massLam,
                      kfCasc.GetEta(), kfV0.GetEta(),
                      trackCharmBachelor.globalIndex(), bachTrack.globalIndex(), posTrack.globalIndex(), negTrack.globalIndex(),
                      BIT(decayChannel));
