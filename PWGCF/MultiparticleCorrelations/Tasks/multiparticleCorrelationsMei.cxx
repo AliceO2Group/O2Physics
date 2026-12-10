@@ -360,9 +360,9 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     int fItsNClsInf = 5;
     int fRngSeed = 0;
     int fChooseCharge = 0;
-    int nObsHarmCent;
-    int nObsHarmGapCent;
-    int nObsHarmMult;
+    int nObsHarmCent = 0;
+    int nObsHarmGapCent = 0;
+    int nObsHarmMult = 0;
 
     bool fDryRun = false; // book all histos and run without filling and calculating anything
     bool fExternalFileSwitch = false;
