@@ -129,6 +129,7 @@ struct DoubleBJetGnn {
 
   using DataJets = soa::Join<aod::ChargedJets, aod::ChargedJetConstituents, aod::ChargedJetGnnTrackIds, aod::ChargedJetDoubleBTags, aod::ChargedJetOpenBTags>;
   using FilteredDataJets = soa::Filtered<DataJets>;
+  using DataSelectionJets = soa::Filtered<soa::Join<aod::ChargedJets, aod::ChargedJetConstituents>>;
   using MCDJets = soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetDoubleBTags, aod::ChargedMCDetectorLevelJetOpenBTags>;
   using FilteredMCDJets = soa::Filtered<MCDJets>;
   using MCPJets = soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetFlavourDefMultipleB, aod::ChargedMCParticleLevelJetBeautyHadronIds>;
@@ -365,7 +366,7 @@ struct DoubleBJetGnn {
 
   void initEventSelectionHistograms()
   {
-    if (!doprocessMCRecoSel && !doprocessMCTruthSel && !doprocessMCTruthSelSub) {
+    if (!doprocessDataSel && !doprocessDataSelSub && !doprocessMCRecoSel && !doprocessMCTruthSel && !doprocessMCTruthSelSub) {
       return;
     }
     for (std::size_t i = 0; i < recoStageSelections.size(); ++i) {
@@ -383,9 +384,8 @@ struct DoubleBJetGnn {
         axis->SetBinLabel(i + 1, eventStageLabels[i]);
       }
     };
-    if (doprocessMCRecoSel) {
+    if (doprocessMCRecoSel || doprocessDataSel || doprocessDataSelSub) {
       auto collisions = registry.add<TH1>("event_selection/hCollCounter", ";collision counter", HistType::kTH1F, {counterAxis}, true);
-      auto jets = registry.add<TH2>("event_selection/h2_jetpT_evtsel", "", HistType::kTH2F, {jetPtAxis, stageAxis}, true);
       collisions->GetXaxis()->SetBinLabel(1, "_1");
       collisions->GetXaxis()->SetBinLabel(2, "_2");
       for (std::size_t i = 0; i < collisionStageLabels.size(); ++i) {
@@ -393,9 +393,18 @@ struct DoubleBJetGnn {
         collisions->GetXaxis()->SetBinLabel(3 + 2 * i, label.c_str());
         collisions->GetXaxis()->SetBinLabel(4 + 2 * i, (label + "+Zvtx").c_str());
       }
-      labelJetStages(jets->GetYaxis());
-      jets->GetYaxis()->SetBinLabel(1, "_1");
-      jets->GetYaxis()->SetBinLabel(2, "_2");
+      auto addRecoJetStages = [&](const char* name, AxisSpec const& pt) {
+        auto jets = registry.add<TH2>(name, "", HistType::kTH2F, {pt, stageAxis}, true);
+        labelJetStages(jets->GetYaxis());
+        jets->GetYaxis()->SetBinLabel(1, "_1");
+        jets->GetYaxis()->SetBinLabel(2, "_2");
+      };
+      if (doprocessMCRecoSel || doprocessDataSel) {
+        addRecoJetStages("event_selection/h2_jetpT_evtsel", jetPtAxis);
+      }
+      if (doprocessDataSelSub) {
+        addRecoJetStages("event_selection/h2_jetpT_evtsel_sub", {productionConfig.jetPtSub, "#it{p}_{T, ch jet}^{sub} (GeV/#it{c})"});
+      }
     }
     if (doprocessMCTruthSel) {
       auto collisions = registry.add<TH1>("event_selection/hMcCollCounter", ";MC collision counter", HistType::kTH1F, {counterAxis}, true);
@@ -527,7 +536,7 @@ struct DoubleBJetGnn {
     return jet.pt() - collision.rho() * jet.area();
   }
 
-  EventStages getRecoEventStages(CollisionsMCD::iterator const& collision) const
+  EventStages getRecoEventStages(auto const& collision) const
   {
     EventStages stages{};
     const bool zvtx = std::abs(collision.posZ()) < eventSelection.vertexZCut.value;
@@ -1058,27 +1067,35 @@ struct DoubleBJetGnn {
   }
   PROCESS_SWITCH(DoubleBJetGnn, processMCRecoSub, "Fill UE-subtracted MCD closure and unfolding histograms", false);
 
+  void fillRecoEventSelection(EventStages const& stages, auto const& jets, double weight, bool fillCounter, auto histogram, auto getJetPt)
+  {
+    if (fillCounter) {
+      for (std::size_t i = 0; i < stages.size(); ++i) {
+        if (stages[i]) {
+          registry.fill(HIST("event_selection/hCollCounter"), i + 1, weight);
+        }
+      }
+    }
+    for (auto const& jet : jets) {
+      if (!isAcceptedRecoJetShape<RecoTracks>(jet)) {
+        continue;
+      }
+      const float jetPt = getJetPt(jet);
+      for (std::size_t i = 0; i < stages.size(); ++i) {
+        if (stages[i]) {
+          registry.fill(histogram, jetPt, i, weight);
+        }
+      }
+    }
+  }
+
   void processMCRecoSel(CollisionsMCD::iterator const& collision, FilteredMCDJets const& jets, RecoTracks const&, McCollisions const&)
   {
     if (!passesOutlierRejection(collision) || !isEvaluationRecoCollision(collision)) {
       return;
     }
-    const auto stages = getRecoEventStages(collision);
     const double weight = eventSelection.useEventWeight ? collision.weight() : 1.;
-    for (std::size_t i = 0; i < stages.size(); ++i) {
-      if (stages[i]) {
-        registry.fill(HIST("event_selection/hCollCounter"), i + 1, weight);
-      }
-    }
-    for (auto const& jet : jets) {
-      if (isAcceptedRecoJetShape<RecoTracks>(jet)) {
-        for (std::size_t i = 0; i < stages.size(); ++i) {
-          if (stages[i]) {
-            registry.fill(HIST("event_selection/h2_jetpT_evtsel"), jet.pt(), i, weight);
-          }
-        }
-      }
-    }
+    fillRecoEventSelection(getRecoEventStages(collision), jets, weight, true, HIST("event_selection/h2_jetpT_evtsel"), [](auto const& jet) { return jet.pt(); });
   }
   PROCESS_SWITCH(DoubleBJetGnn, processMCRecoSel, "Count reco collisions and jets at each event-selection stage", false);
 
@@ -1161,6 +1178,21 @@ struct DoubleBJetGnn {
     analyzeMcEventStages(mcCollisions, jets, collisions, HIST(""), true);
   }
   PROCESS_SWITCH(DoubleBJetGnn, processMCTruthSel, "Count particle-level collisions and jets at each event-selection stage", false);
+
+  void processDataSel(CollisionsData::iterator const& collision, DataSelectionJets const& jets, RecoTracks const&)
+  {
+    if (!doprocessMCRecoSel) {
+      fillRecoEventSelection(getRecoEventStages(collision), jets, 1., true, HIST("event_selection/h2_jetpT_evtsel"), [](auto const& jet) { return jet.pt(); });
+    }
+  }
+  PROCESS_SWITCH(DoubleBJetGnn, processDataSel, "Count data collisions and jets at each event-selection stage", false);
+
+  void processDataSelSub(CollisionsDataSub::iterator const& collision, DataSelectionJets const& jets, RecoTracks const&)
+  {
+    const bool fillCounter = !doprocessDataSel && !doprocessMCRecoSel;
+    fillRecoEventSelection(getRecoEventStages(collision), jets, 1., fillCounter, HIST("event_selection/h2_jetpT_evtsel_sub"), [&](auto const& jet) { return subtractedRecoJetPt(jet, collision); });
+  }
+  PROCESS_SWITCH(DoubleBJetGnn, processDataSelSub, "Count data jets by UE-subtracted pT at each event-selection stage", false);
 
   void processDataSub(soa::Filtered<CollisionsDataSub>::iterator const& collision, FilteredDataJets const& jets, RecoTracks const&)
   {
