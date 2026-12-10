@@ -292,6 +292,8 @@ struct FlowZdcTask {
       histos.add("ZPCVsNch", ";#it{N}_{ch} (|#eta|<0.8);ZPC;", kTH2F, {{{nBinsNch, minNch, maxNch}, {nBinsZDC, minNch, maxZp}}});
       if (doSpectatorMoments) {
         const AxisSpec axMom{NZdcMoments, -0.5, static_cast<double>(NZdcMoments) - 0.5, "moment index (see ZdcMoment enum)"};
+        histos.add("ZNSumVsFT0M", ";T0A+T0C (#times 1/100);ZNA+ZNC;", kTH2F, {{nBinsAmpFT0, 0., maxAmpFT0M}, {nBinsZDC, -0.5, 2. * maxZn}});
+        histos.add("ZPSumVsFT0M", ";T0A+T0C (#times 1/100);ZPA+ZPC;", kTH2F, {{nBinsAmpFT0, 0., maxAmpFT0M}, {nBinsZDC, -0.5, 2. * maxZp}});
         if (useFT0M) {
           histos.add("ZdcMomentsVsFT0M", ";T0A+T0C (#times 1/100);moment;", kTProfile2D, {{nBinsMomFT0, 0., maxAmpFT0M}, axMom});
         }
@@ -313,7 +315,6 @@ struct FlowZdcTask {
         histos.add("ZNCCentroidXVsFT0M", ";T0A+T0C (#times 1/100);ZNC x (cm)", kTH2F, {axFT0M, {120, -3., 3.}});
         histos.add("ZNCCentroidYVsFT0M", ";T0A+T0C (#times 1/100);ZNC y (cm)", kTH2F, {axFT0M, {120, -3., 3.}});
         histos.add("ZNCminusZNAVsFT0M", ";T0A+T0C (#times 1/100);ZNC-ZNA", kTH2F, {axFT0M, {400, -0.5 * maxZn, 0.5 * maxZn}});
-        histos.add("ZNCVsZNAVsFT0M", ";T0A+T0C (#times 1/100);ZNA;ZNC", kTH3F, {axFT0M, {100, -0.5, maxZn}, {100, -0.5, maxZn}});
       }
     }
     if (doprocessZdc) {
@@ -705,6 +706,8 @@ struct FlowZdcTask {
       if (doSpectatorMoments) {
         std::array<double, NZdcMoments> mom{};
         const double vZNA{hitZNA ? znA : 0.}, vZNC{hitZNC ? znC : 0.}, vZPA{hitZPA ? zpA : 0.}, vZPC{hitZPC ? zpC : 0.};
+        histos.fill(HIST("ZNSumVsFT0M"), normT0M, vZNA + vZNC);
+        histos.fill(HIST("ZPSumVsFT0M"), normT0M, vZPA + vZPC);
         mom[MZNA] = vZNA;
         mom[MZNC] = vZNC;
         mom[MZPA] = vZPA;
@@ -761,7 +764,6 @@ struct FlowZdcTask {
           histos.fill(HIST("ZNCCentroidYVsFT0M"), normT0M, numYC / denC);
         }
         histos.fill(HIST("ZNCminusZNAVsFT0M"), normT0M, znC - znA);
-        histos.fill(HIST("ZNCVsZNAVsFT0M"), normT0M, znA, znC);
       }
       histos.fill(HIST("ZEM1"), aZEM1);
       histos.fill(HIST("ZEM2"), aZEM2);
