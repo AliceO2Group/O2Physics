@@ -58,8 +58,12 @@ enum PhotonHist {
   kPca,
   kPosDauTpcCrossedRows,
   kNegDauTpcCrossedRows,
+  kPosDauTpcNCls,
+  kNegDauTpcNCls,
   kPosDauTpcChi2NCl,
   kNegDauTpcChi2NCl,
+  kPosDauItsNCls,
+  kNegDauItsNCls,
   kPosDauItsLayerHits,
   kNegDauItsLayerHits,
   // 2d qa
@@ -101,6 +105,8 @@ struct ConfPhotonQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis qtArm{"qtArm", {{250, 0, 0.25}}, "Armenteros-Podolanski qT (GeV/#it{c})"};
   o2::framework::ConfigurableAxis pca{"pca", {{100, 0, 5}}, "Distance of closest approach between the legs (cm)"};
   o2::framework::ConfigurableAxis dauTpcCrossedRows{"dauTpcCrossedRows", {{161, -0.5, 160.5}}, "TPC crossed rows of the daughters"};
+  o2::framework::ConfigurableAxis dauTpcNCls{"dauTpcNCls", {{161, -0.5, 160.5}}, "TPC found clusters of the daughters"};
+  o2::framework::ConfigurableAxis dauItsNCls{"dauItsNCls", {{8, -0.5, 7.5}}, "ITS clusters of the daughters"};
   o2::framework::ConfigurableAxis dauTpcChi2NCl{"dauTpcChi2NCl", {{100, 0, 10}}, "TPC chi2/cluster of the daughters"};
 };
 
@@ -128,8 +134,12 @@ constexpr std::array<histmanager::HistInfo<PhotonHist>, kPhotonHistLast> HistTab
    {kPca, o2::framework::HistType::kTH1F, "hPca", "Distance of closest approach between legs; DCA_{legs} (cm); Entries"},
    {kPosDauTpcCrossedRows, o2::framework::HistType::kTH1F, "hPosDauTpcCrossedRows", "TPC crossed rows of positive daughter; TPC crossed rows; Entries"},
    {kNegDauTpcCrossedRows, o2::framework::HistType::kTH1F, "hNegDauTpcCrossedRows", "TPC crossed rows of negative daughter; TPC crossed rows; Entries"},
+   {kPosDauTpcNCls, o2::framework::HistType::kTH1F, "hPosDauTpcNCls", "TPC found clusters of positive daughter; TPC clusters; Entries"},
+   {kNegDauTpcNCls, o2::framework::HistType::kTH1F, "hNegDauTpcNCls", "TPC found clusters of negative daughter; TPC clusters; Entries"},
    {kPosDauTpcChi2NCl, o2::framework::HistType::kTH1F, "hPosDauTpcChi2NCl", "TPC #chi^{2}/cluster of positive daughter; #chi^{2}_{TPC}/N_{cls}; Entries"},
    {kNegDauTpcChi2NCl, o2::framework::HistType::kTH1F, "hNegDauTpcChi2NCl", "TPC #chi^{2}/cluster of negative daughter; #chi^{2}_{TPC}/N_{cls}; Entries"},
+   {kPosDauItsNCls, o2::framework::HistType::kTH1F, "hPosDauItsNCls", "ITS clusters of positive daughter; ITS clusters; Entries"},
+   {kNegDauItsNCls, o2::framework::HistType::kTH1F, "hNegDauItsNCls", "ITS clusters of negative daughter; ITS clusters; Entries"},
    {kPosDauItsLayerHits, o2::framework::HistType::kTH1F, "hPosDauItsLayerHits", "ITS hits per layer of positive daughter; ITS layer; Entries"},
    {kNegDauItsLayerHits, o2::framework::HistType::kTH1F, "hNegDauItsLayerHits", "ITS hits per layer of negative daughter; ITS layer; Entries"},
    {kPtVsEta, o2::framework::HistType::kTH2F, "hPtVsEta", "p_{T} vs #eta; p_{T} (GeV/#it{c}) ; #eta"},
@@ -170,8 +180,12 @@ constexpr std::array<histmanager::HistInfo<PhotonHist>, kPhotonHistLast> HistTab
     {kPca, {(confQa).pca}},                                                     \
     {kPosDauTpcCrossedRows, {(confQa).dauTpcCrossedRows}},                      \
     {kNegDauTpcCrossedRows, {(confQa).dauTpcCrossedRows}},                      \
+    {kPosDauTpcNCls, {(confQa).dauTpcNCls}},                                    \
+    {kNegDauTpcNCls, {(confQa).dauTpcNCls}},                                    \
     {kPosDauTpcChi2NCl, {(confQa).dauTpcChi2NCl}},                              \
     {kNegDauTpcChi2NCl, {(confQa).dauTpcChi2NCl}},                              \
+    {kPosDauItsNCls, {(confQa).dauItsNCls}},                                    \
+    {kNegDauItsNCls, {(confQa).dauItsNCls}},                                    \
     {kPosDauItsLayerHits, {{7, -0.5, 6.5}}},                                    \
     {kNegDauItsLayerHits, {{7, -0.5, 6.5}}},                                    \
     {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},                        \
@@ -295,8 +309,12 @@ class PhotonHistManager
     mHistogramRegistry->add(qaDir + getHistNameV2(kPca, HistTable), getHistDesc(kPca, HistTable), getHistType(kPca, HistTable), {specs.at(kPca)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kPosDauTpcCrossedRows, HistTable), getHistDesc(kPosDauTpcCrossedRows, HistTable), getHistType(kPosDauTpcCrossedRows, HistTable), {specs.at(kPosDauTpcCrossedRows)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kNegDauTpcCrossedRows, HistTable), getHistDesc(kNegDauTpcCrossedRows, HistTable), getHistType(kNegDauTpcCrossedRows, HistTable), {specs.at(kNegDauTpcCrossedRows)});
+    mHistogramRegistry->add(qaDir + getHistNameV2(kPosDauTpcNCls, HistTable), getHistDesc(kPosDauTpcNCls, HistTable), getHistType(kPosDauTpcNCls, HistTable), {specs.at(kPosDauTpcNCls)});
+    mHistogramRegistry->add(qaDir + getHistNameV2(kNegDauTpcNCls, HistTable), getHistDesc(kNegDauTpcNCls, HistTable), getHistType(kNegDauTpcNCls, HistTable), {specs.at(kNegDauTpcNCls)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kPosDauTpcChi2NCl, HistTable), getHistDesc(kPosDauTpcChi2NCl, HistTable), getHistType(kPosDauTpcChi2NCl, HistTable), {specs.at(kPosDauTpcChi2NCl)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kNegDauTpcChi2NCl, HistTable), getHistDesc(kNegDauTpcChi2NCl, HistTable), getHistType(kNegDauTpcChi2NCl, HistTable), {specs.at(kNegDauTpcChi2NCl)});
+    mHistogramRegistry->add(qaDir + getHistNameV2(kPosDauItsNCls, HistTable), getHistDesc(kPosDauItsNCls, HistTable), getHistType(kPosDauItsNCls, HistTable), {specs.at(kPosDauItsNCls)});
+    mHistogramRegistry->add(qaDir + getHistNameV2(kNegDauItsNCls, HistTable), getHistDesc(kNegDauItsNCls, HistTable), getHistType(kNegDauItsNCls, HistTable), {specs.at(kNegDauItsNCls)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kPosDauItsLayerHits, HistTable), getHistDesc(kPosDauItsLayerHits, HistTable), getHistType(kPosDauItsLayerHits, HistTable), {specs.at(kPosDauItsLayerHits)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kNegDauItsLayerHits, HistTable), getHistDesc(kNegDauItsLayerHits, HistTable), getHistType(kNegDauItsLayerHits, HistTable), {specs.at(kNegDauItsLayerHits)});
 
@@ -343,8 +361,12 @@ class PhotonHistManager
     mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPca, HistTable)), photon.pca());
     mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPosDauTpcCrossedRows, HistTable)), photon.posDauTpcCrossedRows());
     mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kNegDauTpcCrossedRows, HistTable)), photon.negDauTpcCrossedRows());
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPosDauTpcNCls, HistTable)), photon.posDauTpcNCls());
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kNegDauTpcNCls, HistTable)), photon.negDauTpcNCls());
     mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPosDauTpcChi2NCl, HistTable)), photon.posDauTpcChi2NCl());
     mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kNegDauTpcChi2NCl, HistTable)), photon.negDauTpcChi2NCl());
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPosDauItsNCls, HistTable)), photon.posDauItsNCls());
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kNegDauItsNCls, HistTable)), photon.negDauItsNCls());
     for (int layer = 0; layer < NItsLayers; layer++) {
       if (photon.posDauItsClusterMap() & (1 << layer)) {
         mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPosDauItsLayerHits, HistTable)), layer);
