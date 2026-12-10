@@ -582,7 +582,10 @@ struct kstarInJets {
     if (track.tpcNClsCrossedRows() < cfgTrackTPCCrossedRows) {
       return false;
     }
-    if (cfgTrackRowsOverFindable > 0 && track.tpcCrossedRowsOverFindableCls() > cfgTrackRowsOverFindable) {
+    // if (cfgTrackRowsOverFindable > 0 && track.tpcCrossedRowsOverFindableCls() > cfgTrackRowsOverFindable) {
+    //   return false;
+    // }
+    if (track.tpcCrossedRowsOverFindableCls() < cfgTrackRowsOverFindable) {
       return false;
     }
     if (track.tpcChi2NCl() > cfgTrackTPCChi2) {
