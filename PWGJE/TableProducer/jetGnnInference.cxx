@@ -822,8 +822,10 @@ struct JetGnnInferenceTask {
           uint16_t truthId = 0;
           if constexpr (isMCD) {
             truthId = std::max<int16_t>(0, node.vertexIndex());
-          }
-          if (recoId == 0 && truthId == 0) {
+            if (recoId == 0 && truthId == 0) {
+              continue;
+            }
+          } else if (recoId == 0) {
             continue;
           }
           const auto track = node.template track_as<JetTracksExt>();

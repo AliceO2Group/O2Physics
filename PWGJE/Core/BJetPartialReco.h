@@ -319,9 +319,9 @@ struct JetFeatures {
   std::vector<TrackFeatures> tracks;
   std::vector<std::array<double, 4>> pionVectors;
   std::vector<float> beauty;
-  double pt;
-  double eta;
-  double phi;
+  double pt{};
+  double eta{};
+  double phi{};
 };
 
 inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const std::vector<float>> tracks,
