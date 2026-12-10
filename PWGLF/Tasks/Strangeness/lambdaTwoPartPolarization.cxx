@@ -129,12 +129,17 @@ struct LfLambdaTwoPartPolarization {
   Configurable<int> cfgNRotBkg{"cfgNRotBkg", 10, "the number of rotational backgrounds"};
   Configurable<int> cfgNoMixedEvents{"cfgNoMixedEvents", 10, "Number of mixed events per event"};
 
+  Configurable<bool> cfgQAsingleLambda{"cfgQAsingleLambda", false, "flag to qa performance"};
+
   ConfigurableAxis ptAxis{"ptAxis", {VARIABLE_WIDTH, 0.2, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.5, 8.0, 10.0, 100.0}, "Transverse momentum bins"};
   ConfigurableAxis centAxis{"centAxis", {VARIABLE_WIDTH, 0, 10, 20, 30, 40, 50, 60, 70, 100}, "Centrality interval"};
   ConfigurableAxis rapAxis{"rapAxis", {10, -0.5, 0.5}, "Rapidity axis"};
   ConfigurableAxis detaAxis{"detaAxis", {20, -1, 1}, "relative rapidity axis"};
   ConfigurableAxis dphiAxis{"dphiAxis", {20, -constants::math::PI * 0.5, constants::math::PI * 1.5}, "relative azimuth axis"};
   ConfigurableAxis massAxis{"massAxis", {30, 1.10, 1.1}, "lambda mass axis"};
+
+  ConfigurableAxis etaAxis{"etaAxis", {20, -1, 1}, "pseudorapidity axis"};
+  ConfigurableAxis phiAxis{"phiAxis", {20, -constants::math::PI * 0.5, constants::math::PI * 1.5}, "azimuth axis"};
 
   ConfigurableAxis cosSigAxis{"cosSigAxis", {110, -1.05, 1.05}, "Signal cosine axis"};
   ConfigurableAxis cosAccAxis{"cosAccAxis", {110, -7.05, 7.05}, "Accepatance cosine axis"};
@@ -179,6 +184,9 @@ struct LfLambdaTwoPartPolarization {
     histos.add("AnaHL/LambdaSignal", "", {HistType::kCompactTHnSparseF, {ptAxis, ptAxis, detaAxis, dphiAxis, centAxis, massAxis, cosSigAxis}});
     histos.add("AnaHL/ALambdaSignal", "", {HistType::kCompactTHnSparseF, {ptAxis, ptAxis, detaAxis, dphiAxis, centAxis, massAxis, cosSigAxis}});
 
+    histos.add("AnaHL/LambdaQAsingle", "", {HistType::kCompactTHnSparseF, {ptAxis, etaAxis, phiAxis, centAxis, massAxis, cosSigAxis}});
+    histos.add("AnaHL/ALambdaQAsingle", "", {HistType::kCompactTHnSparseF, {ptAxis, etaAxis, phiAxis, centAxis, massAxis, cosSigAxis}});
+
     histos.add("AnaHL/LambdaSignalSin2", "", {HistType::kCompactTHnSparseF, {ptAxis, ptAxis, detaAxis, dphiAxis, centAxis, massAxis, cosSigAxis}});
     histos.add("AnaHL/LambdaSignalCos2", "", {HistType::kCompactTHnSparseF, {ptAxis, ptAxis, detaAxis, dphiAxis, centAxis, massAxis, cosSigAxis}});
     histos.add("AnaHL/ALambdaSignalSin2", "", {HistType::kCompactTHnSparseF, {ptAxis, ptAxis, detaAxis, dphiAxis, centAxis, massAxis, cosSigAxis}});
@@ -207,6 +215,9 @@ struct LfLambdaTwoPartPolarization {
   ROOT::Math::PxPyPzMVector ProtonVec2, PionVec2, LambdaVec2, ProtonBoostedVec2, PionBoostedVec2;
   int V01Tag = 1;
   int V02Tag = 1;
+  int LambdaTag = 0;
+  int aLambdaTag = 0;
+
   double costhetastar1 = 0.0;
   double costhetastar2 = 0.0;
   double lambdaRecMass = 1.;
@@ -342,7 +353,7 @@ struct LfLambdaTwoPartPolarization {
           continue;
         }
 
-        if (doprocessDataSame && trk1.globalIndex() >= trk2.globalIndex()) {
+        if (doprocessDataSame && trk1.pt() < trk2.pt()) {
           continue;
         }
 
@@ -354,6 +365,57 @@ struct LfLambdaTwoPartPolarization {
   template <typename C, typename V0, typename Trk>
   void FillHistogramsLH(C const& c1, V0 const& v0s, Trk const& trks)
   {
+    if (cfgQAsingleLambda) {
+      for (const auto& v01 : v0s) {
+        auto postrack_v01 = v01.template posTrack_as<TrackCandidates>();
+        auto negtrack_v01 = v01.template negTrack_as<TrackCandidates>();
+
+        LambdaTag = 0;
+        aLambdaTag = 0;
+
+        if (isSelectedV0Daughter(postrack_v01, 0) && isSelectedV0Daughter(negtrack_v01, 1)) {
+          LambdaTag = 1;
+        }
+        if (isSelectedV0Daughter(negtrack_v01, 0) && isSelectedV0Daughter(postrack_v01, 1)) {
+          aLambdaTag = 1;
+        }
+
+        if (LambdaTag == aLambdaTag) {
+          continue;
+        }
+
+        if (!selectionV0(c1, v01, LambdaTag)) {
+          continue;
+        }
+
+        if (LambdaTag) {
+          ProtonVec1 = ROOT::Math::PxPyPzMVector(v01.pxpos(), v01.pypos(), v01.pzpos(), massPr);
+          PionVec1 = ROOT::Math::PxPyPzMVector(v01.pxneg(), v01.pyneg(), v01.pzneg(), massPi);
+          V01Tag = 0;
+        }
+        if (aLambdaTag) {
+          ProtonVec1 = ROOT::Math::PxPyPzMVector(v01.pxneg(), v01.pyneg(), v01.pzneg(), massPr);
+          PionVec1 = ROOT::Math::PxPyPzMVector(v01.pxpos(), v01.pypos(), v01.pzpos(), massPi);
+          V01Tag = 1;
+        }
+
+        LambdaVec1 = ProtonVec1 + PionVec1;
+        LambdaVec1.SetM(massLambda);
+
+        ROOT::Math::Boost boost1{LambdaVec1.BoostToCM()};
+        ProtonBoostedVec1 = boost1(ProtonVec1);
+
+        costhetastar1 = ProtonBoostedVec1.Pz() / ProtonBoostedVec1.P();
+
+        if (LambdaTag) {
+          histos.fill(HIST("AnaHL/LambdaQAsingle"), v01.pt(), v01.eta(), RecoDecay::constrainAngle(v01.phi(), -constants::math::PI * 0.5), centrality, v01.mLambda(), costhetastar1);
+        }
+        if (aLambdaTag) {
+          histos.fill(HIST("AnaHL/ALambdaQAsingle"), v01.pt(), v01.eta(), RecoDecay::constrainAngle(v01.phi(), -constants::math::PI * 0.5), centrality, v01.mAntiLambda(), costhetastar1);
+        }
+      }
+    }
+
     for (const auto& trk : trks) {
       if (!selectTrack(trk)) {
         continue;
@@ -363,8 +425,8 @@ struct LfLambdaTwoPartPolarization {
         auto postrack_v01 = v01.template posTrack_as<TrackCandidates>();
         auto negtrack_v01 = v01.template negTrack_as<TrackCandidates>();
 
-        int LambdaTag = 0;
-        int aLambdaTag = 0;
+        LambdaTag = 0;
+        aLambdaTag = 0;
 
         if (isSelectedV0Daughter(postrack_v01, 0) && isSelectedV0Daughter(negtrack_v01, 1)) {
           LambdaTag = 1;
