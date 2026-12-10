@@ -35,6 +35,7 @@
 #include <TH1.h>
 #include <TH2.h>
 #include <THnSparse.h>
+
 #include <fmt/format.h>
 
 #include <algorithm>
@@ -198,11 +199,11 @@ struct DoubleBJetGnn {
     };
     const AxisSpec recoOpenB{5, -1.5, 3.5, "Detector-level jet truth #it{N}_{open B}"};
     auto openBVertexAll = registry.add<TH2>("performance/h2_nOpenB_nChainClusters", "Cluster count for all detector-level jets",
-                                          HistType::kTH2F, {recoOpenB, recoCount}, true);
+                                            HistType::kTH2F, {recoOpenB, recoCount}, true);
     openBVertexAll->GetXaxis()->SetBinLabel(1, "Unlabelled");
     labelOpenB(openBVertexAll->GetXaxis(), 2);
     auto clusterPerformance = registry.add<THnSparse>("performance/hSparse_clusterPerformance", "Truth and reco cluster counts for detector-level jets",
-                                                       HistType::kTHnSparseF, {jetPt, recoOpenB, recoCount, truthCount, predictedOpenB, inputTracks, rBB, aT}, true);
+                                                      HistType::kTHnSparseF, {jetPt, recoOpenB, recoCount, truthCount, predictedOpenB, inputTracks, rBB, aT}, true);
     clusterPerformance->GetAxis(1)->SetBinLabel(1, "Unlabelled");
     labelOpenB(clusterPerformance->GetAxis(1), 2);
     labelOpenB(clusterPerformance->GetAxis(4));
@@ -318,7 +319,7 @@ struct DoubleBJetGnn {
       }
       if (evtsel) {
         auto jets = productionRegistry.add<TH2>("event_selection/h2_mcpJetPt_evtsel" + suffix, "Particle-level jets by collision selection",
-                                               HistType::kTH2F, {mcpPt, axisProduction.evtsel}, true);
+                                                HistType::kTH2F, {mcpPt, axisProduction.evtsel}, true);
         labelAxis(jets->GetYaxis(), eventStageLabels);
         for (std::string const flavour : {"0b", "sb", "db", "xb"}) {
           productionRegistry.addClone("event_selection/h2_mcpJetPt_evtsel" + suffix, "event_selection/h2_mcpJetPt_" + flavour + "_evtsel" + suffix);
