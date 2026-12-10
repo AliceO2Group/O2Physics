@@ -15,6 +15,7 @@
 /// \brief  task to evaluate flow and neutron skin with information from ZDC
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -116,6 +117,7 @@ struct FlowZdcTask {
   Configurable<bool> doSpectatorMoments{"doSpectatorMoments", false, "Fill ZN/ZP first and second moments vs centrality estimator"};
   Configurable<int> nBinsMomFT0{"nBinsMomFT0", 2500, "N bins of FT0 amplitude for the moment profiles"};
   Configurable<bool> doZNasymQA{"doZNasymQA", false, "ZNA vs ZNC asymmetry QA"};
+  Configurable<bool> isRctZdcCut{"isRctZdcCut", false, "Reject events flagged ZDC bad in the RCT?"};
   // axis configs
   ConfigurableAxis axisCent{"axisCent", {10, 0, 100}, "axisCent"};
   ConfigurableAxis binsPt{"binsPt", {VARIABLE_WIDTH, 0.0, 0.1, 0.12}, "pT binning"};
@@ -182,9 +184,11 @@ struct FlowZdcTask {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   Service<ccdb::BasicCCDBManager> ccdb{};
+  o2::aod::rctsel::RCTFlagsChecker rctChecker;
 
   void init(InitContext const&)
   {
+    rctChecker.init({o2::aod::rctsel::kZDCBad});
     // define axes
     const AxisSpec axisEvent{18, 0.5, 18.5, ""};
     const AxisSpec axisZpos{48, -12., 12., "Vtx_{z} (cm)"};
@@ -445,6 +449,9 @@ struct FlowZdcTask {
   {
     const auto& foundBC = collision.foundBC_as<BCsRun3>();
     if (!isEventSelected(collision)) {
+      return;
+    }
+    if (isRctZdcCut && !rctChecker(collision)) {
       return;
     }
     if (!foundBC.has_zdc()) {
