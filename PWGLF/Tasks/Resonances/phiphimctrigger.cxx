@@ -10,7 +10,7 @@
 // or submit itself to any jurisdiction.
 
 /// \file phiphimctrigger.cxx
-/// \brief Fill reconstructed-level 4K THnSparse histograms for phi-phi, phi-KK and KK-KK pairs
+/// \brief Fill reconstructed- and generated-level 4K THnSparse histograms for phi-phi, phi-KK and KK-KK pairs
 
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseITS.h"
@@ -36,6 +36,7 @@
 #include <TH1.h>
 #include <TPDGCode.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -56,17 +57,6 @@ struct PhiPhiMCTrigger {
     KaonVector p4{};
     ParticleId mcParticleId{-1};
     ParticleId phiMotherId{-1}; // >= 0 if direct daughter of a true phi (PDG 333), else -1
-    int sign{0};
-    float pt{0.f};
-    float eta{0.f};
-    float phi{0.f};
-    float dcaXY{0.f};
-    float dcaZ{0.f};
-    float tpcNSigmaKa{0.f};
-    float tofNSigmaKa{0.f};
-    bool hasTOF{false};
-    int tpcNClsFound{0};
-    int itsNCls{0};
   };
 
   struct : ConfigurableGroup {
@@ -102,7 +92,7 @@ struct PhiPhiMCTrigger {
   Configurable<bool> cfgResponseCrossPairRejection{"cfgResponseCrossPairRejection", true, "Apply alternative pairing veto"};
   Configurable<float> cfgResponseYMax{"cfgResponseYMax", 0.5f, "Maximum absolute 4K rapidity (< 0 disables)"};
 
-  // Axes for the three 5D THnSparse objects: (mass, pT, deltaM, phi1Mass, phi2Mass)
+  // Axes for the 5D THnSparse objects: (mass, pT, deltaM, phi1Mass, phi2Mass)
   ConfigurableAxis sparseMassAxis{"sparseMassAxis", {120, 2.2f, 3.4f}, "M_{4K} (GeV/c^{2})"};
   ConfigurableAxis sparsePtAxis{"sparsePtAxis", {VARIABLE_WIDTH, 0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 12., 15., 20., 25., 30., 40., 50.}, "p_{T,4K} (GeV/c)"};
   ConfigurableAxis sparseDeltaMAxis{"sparseDeltaMAxis", {80, 0.0, 0.08}, "#DeltaM = #sqrt{(M_{#phi_{1}} - m_{#phi}^{PDG})^{2} + (M_{#phi_{2}} - m_{#phi}^{PDG})^{2}} (GeV/c^{2})"};
@@ -121,64 +111,102 @@ struct PhiPhiMCTrigger {
     const AxisSpec axisPhi1Mass{sparsePhiMassAxis, "M_{#phi_{1}} (GeV/c^{2})"};
     const AxisSpec axisPhi2Mass{sparsePhiMassAxis, "M_{#phi_{2}} (GeV/c^{2})"};
 
-    // Three 5D THnSparse histograms at reconstructed level: (mass, pT, deltaM, phi1Mass, phi2Mass)
-    registry.add("Sparse/hSparsePhiPhi",
-                 "Genuine #phi#phi pairs;M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
-                 kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
-    registry.add("Sparse/hSparsePhiKK",
-                 "One genuine #phi + one combinatorial KK pair;M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
-                 kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
-    registry.add("Sparse/hSparseKKKK",
-                 "Pure combinatorial KKKK (0 genuine #phi);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
-                 kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
-    registry.add("Sparse/hSparseAllBkg",
-                 "All non-#phi#phi background (#phi-KK, KK-#phi, and KKKK);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
-                 kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+    if (doprocessReco) {
+      // Reconstructed-level 5D THnSparse histograms: (mass, pT, deltaM, phi1Mass, phi2Mass)
+      registry.add("Sparse/hSparsePhiPhi",
+                   "Genuine #phi#phi pairs;M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      registry.add("Sparse/hSparsePhiKK",
+                   "One genuine #phi + one combinatorial KK pair;M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      registry.add("Sparse/hSparseKKKK",
+                   "Pure combinatorial KKKK (0 genuine #phi);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      registry.add("Sparse/hSparseAllBkg",
+                   "All non-#phi#phi background (#phi-KK, KK-#phi, and KKKK);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
 
-    // QA Histograms: Event level
-    auto hEventQA = registry.add<TH1>("QA/Event/hEventCutFlow", "Event selection cut flow;Cut;Events", kTH1D, {{5, 0.5, 5.5}});
-    hEventQA->GetXaxis()->SetBinLabel(1, "All MC collisions");
-    hEventQA->GetXaxis()->SetBinLabel(2, "Single linked reco collision");
-    hEventQA->GetXaxis()->SetBinLabel(3, "selectionEvent (sel8 + |Vz|)");
-    hEventQA->GetXaxis()->SetBinLabel(4, ">=2 K+ and >=2 K-");
-    hEventQA->GetXaxis()->SetBinLabel(5, ">=1 selected 4K candidate");
+      // QA Histograms: Event level (Reconstructed)
+      auto hEventQA = registry.add<TH1>("QA/Event/hEventCutFlow", "Event selection cut flow;Cut;Events", kTH1D, {{5, 0.5, 5.5}});
+      hEventQA->GetXaxis()->SetBinLabel(1, "All MC collisions");
+      hEventQA->GetXaxis()->SetBinLabel(2, "Single linked reco collision");
+      hEventQA->GetXaxis()->SetBinLabel(3, "selectionEvent (sel8 + |Vz|)");
+      hEventQA->GetXaxis()->SetBinLabel(4, ">=2 K+ and >=2 K-");
+      hEventQA->GetXaxis()->SetBinLabel(5, ">=1 selected 4K candidate");
 
-    registry.add("QA/Event/hVertexZBefore", "Primary vertex Z before cut;V_{z} (cm);Events", kTH1D, {{300, -15., 15.}});
-    registry.add("QA/Event/hVertexZAfter", "Primary vertex Z after cut;V_{z} (cm);Events", kTH1D, {{300, -15., 15.}});
-    registry.add("QA/Event/hKaonMult", "Selected kaon multiplicity per event;N(K^{+});N(K^{-})", kTH2D, {{30, -0.5, 29.5}, {30, -0.5, 29.5}});
+      registry.add("QA/Event/hVertexZBefore", "Primary vertex Z before cut;V_{z} (cm);Events", kTH1D, {{300, -15., 15.}});
+      registry.add("QA/Event/hVertexZAfter", "Primary vertex Z after cut;V_{z} (cm);Events", kTH1D, {{300, -15., 15.}});
+      registry.add("QA/Event/hKaonMult", "Selected kaon multiplicity per event;N(K^{+});N(K^{-})", kTH2D, {{30, -0.5, 29.5}, {30, -0.5, 29.5}});
 
-    // QA Histograms: Track & PID level
-    auto hTrackQA = registry.add<TH1>("QA/Track/hTrackCutFlow", "Track selection cut flow;Cut;Tracks", kTH1D, {{6, 0.5, 6.5}});
-    hTrackQA->GetXaxis()->SetBinLabel(1, "All tracks in collision");
-    hTrackQA->GetXaxis()->SetBinLabel(2, "Has MC particle in same MC coll");
-    hTrackQA->GetXaxis()->SetBinLabel(3, "True K^{+}/K^{-} PDG match");
-    hTrackQA->GetXaxis()->SetBinLabel(4, "selectionTrack");
-    hTrackQA->GetXaxis()->SetBinLabel(5, "selectionPID");
-    hTrackQA->GetXaxis()->SetBinLabel(6, "From true #phi (PDG 333)");
+      // QA Histograms: Track & PID level
+      auto hTrackQA = registry.add<TH1>("QA/Track/hTrackCutFlow", "Track selection cut flow;Cut;Tracks", kTH1D, {{6, 0.5, 6.5}});
+      hTrackQA->GetXaxis()->SetBinLabel(1, "All tracks in collision");
+      hTrackQA->GetXaxis()->SetBinLabel(2, "Has MC particle in same MC coll");
+      hTrackQA->GetXaxis()->SetBinLabel(3, "True K^{+}/K^{-} PDG match");
+      hTrackQA->GetXaxis()->SetBinLabel(4, "selectionTrack");
+      hTrackQA->GetXaxis()->SetBinLabel(5, "selectionPID");
+      hTrackQA->GetXaxis()->SetBinLabel(6, "From true #phi (PDG 333)");
 
-    registry.add("QA/Track/hKaonPt", "Selected true kaon p_{T};p_{T} (GeV/c);Tracks", kTH1D, {{200, 0., 20.}});
-    registry.add("QA/Track/hKaonEta", "Selected true kaon #eta;#eta;Tracks", kTH1D, {{100, -1.0, 1.0}});
-    registry.add("QA/Track/hKaonPhi", "Selected true kaon #varphi;#varphi (rad);Tracks", kTH1D, {{100, 0., 2. * o2::constants::math::PI}});
-    registry.add("QA/Track/hDCAxyVsPt", "Selected kaon DCA_{xy} vs p_{T};p_{T} (GeV/c);DCA_{xy} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
-    registry.add("QA/Track/hDCAzVsPt", "Selected kaon DCA_{z} vs p_{T};p_{T} (GeV/c);DCA_{z} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
-    registry.add("QA/Track/hTPCClusters", "Selected kaon TPC clusters;N_{cls}^{TPC};Tracks", kTH1D, {{165, -0.5, 164.5}});
-    registry.add("QA/Track/hITSClusters", "Selected kaon ITS clusters;N_{cls}^{ITS};Tracks", kTH1D, {{10, -0.5, 9.5}});
-    registry.add("QA/PID/hNSigmaTPCVsPt", "Selected kaon n#sigma_{TPC} vs p_{T};p_{T} (GeV/c);n#sigma_{TPC}(K)", kTH2F, {{100, 0., 10.}, {200, -5., 5.}});
-    registry.add("QA/PID/hNSigmaTOFVsPt", "Selected kaon n#sigma_{TOF} vs p_{T} (hasTOF);p_{T} (GeV/c);n#sigma_{TOF}(K)", kTH2F, {{100, 0., 10.}, {200, -5., 5.}});
-    registry.add("QA/PID/hNSigmaTPCVsTOF", "Selected kaon n#sigma_{TPC} vs n#sigma_{TOF} vs p_{T};n#sigma_{TOF}(K);n#sigma_{TPC}(K);p_{T} (GeV/c)", kTH3D, {{200, -5., 5.}, {200, -5., 5.}, {100, 0., 10.}});
+      registry.add("QA/Track/hKaonPt", "Selected true kaon p_{T};p_{T} (GeV/c);Tracks", kTH1D, {{200, 0., 20.}});
+      registry.add("QA/Track/hKaonEta", "Selected true kaon #eta;#eta;Tracks", kTH1D, {{100, -1.0, 1.0}});
+      registry.add("QA/Track/hKaonPhi", "Selected true kaon #varphi;#varphi (rad);Tracks", kTH1D, {{100, 0., 2. * o2::constants::math::PI}});
+      registry.add("QA/Track/hDCAxyVsPt", "Selected kaon DCA_{xy} vs p_{T};p_{T} (GeV/c);DCA_{xy} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
+      registry.add("QA/Track/hDCAzVsPt", "Selected kaon DCA_{z} vs p_{T};p_{T} (GeV/c);DCA_{z} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
+      registry.add("QA/Track/hTPCClusters", "Selected kaon TPC clusters;N_{cls}^{TPC};Tracks", kTH1D, {{165, -0.5, 164.5}});
+      registry.add("QA/Track/hITSClusters", "Selected kaon ITS clusters;N_{cls}^{ITS};Tracks", kTH1D, {{10, -0.5, 9.5}});
+      registry.add("QA/PID/hNSigmaTPCVsPt", "Selected kaon n#sigma_{TPC} vs p_{T};p_{T} (GeV/c);n#sigma_{TPC}(K)", kTH2F, {{100, 0., 10.}, {200, -5., 5.}});
+      registry.add("QA/PID/hNSigmaTOFVsPt", "Selected kaon n#sigma_{TOF} vs p_{T} (hasTOF);p_{T} (GeV/c);n#sigma_{TOF}(K)", kTH2F, {{100, 0., 10.}, {200, -5., 5.}});
+      registry.add("QA/PID/hNSigmaTPCVsTOF", "Selected kaon n#sigma_{TPC} vs n#sigma_{TOF} vs p_{T};n#sigma_{TOF}(K);n#sigma_{TPC}(K);p_{T} (GeV/c)", kTH3D, {{200, -5., 5.}, {200, -5., 5.}, {100, 0., 10.}});
 
-    // QA Histograms: K+K- pair & 4K candidate level
-    registry.add("QA/Pair/hKKMassAll", "All K^{+}K^{-} pairs passing passesPhiKinematics;M_{K^{+}K^{-}} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
-    registry.add("QA/Pair/hKKMassTruePhi", "True #phi #rightarrow K^{+}K^{-} pairs;M_{K^{+}K^{-}} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
-    registry.add("QA/Pair/hKKMassComb", "Combinatorial K^{+}K^{-} pairs;M_{K^{+}K^{-}} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
-    registry.add("QA/Pair/hPhi1VsPhi2MassBeforeCut", "M_{#phi_{1}} vs M_{#phi_{2}} before cross-pair veto;M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})", kTH2F, {sparsePhiMassAxis, sparsePhiMassAxis});
-    registry.add("QA/Pair/hPhi1VsPhi2MassAfterCut", "M_{#phi_{1}} vs M_{#phi_{2}} after all selections;M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})", kTH2F, {sparsePhiMassAxis, sparsePhiMassAxis});
-    registry.add("QA/Pair/h4KRapidity", "Selected 4K candidate rapidity;y_{4K};Candidates", kTH1D, {{160, -0.8, 0.8}});
+      // QA Histograms: K+K- pair & 4K candidate level (Reconstructed)
+      registry.add("QA/Pair/hKKMassAll", "All K^{+}K^{-} pairs passing passesPhiKinematics;M_{K^{+}K^{-}} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
+      registry.add("QA/Pair/hKKMassTruePhi", "True #phi #rightarrow K^{+}K^{-} pairs;M_{K^{+}K^{-}} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
+      registry.add("QA/Pair/hKKMassComb", "Combinatorial K^{+}K^{-} pairs;M_{K^{+}K^{-}} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
+      registry.add("QA/Pair/hPhi1VsPhi2MassBeforeCut", "M_{#phi_{1}} vs M_{#phi_{2}} before cross-pair veto;M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})", kTH2F, {sparsePhiMassAxis, sparsePhiMassAxis});
+      registry.add("QA/Pair/hPhi1VsPhi2MassAfterCut", "M_{#phi_{1}} vs M_{#phi_{2}} after all selections;M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})", kTH2F, {sparsePhiMassAxis, sparsePhiMassAxis});
+      registry.add("QA/Pair/h4KRapidity", "Selected 4K candidate rapidity;y_{4K};Candidates", kTH1D, {{160, -0.8, 0.8}});
 
-    auto hCatQA = registry.add<TH1>("QA/Pair/hCandidateCategories", "4K candidate truth classification;Category;Candidates", kTH1D, {{3, 0.5, 3.5}});
-    hCatQA->GetXaxis()->SetBinLabel(1, "Genuine #phi#phi");
-    hCatQA->GetXaxis()->SetBinLabel(2, "1 genuine #phi + 1 KK");
-    hCatQA->GetXaxis()->SetBinLabel(3, "KKKK (0 genuine #phi)");
+      auto hCatQA = registry.add<TH1>("QA/Pair/hCandidateCategories", "4K candidate truth classification;Category;Candidates", kTH1D, {{3, 0.5, 3.5}});
+      hCatQA->GetXaxis()->SetBinLabel(1, "Genuine #phi#phi");
+      hCatQA->GetXaxis()->SetBinLabel(2, "1 genuine #phi + 1 KK");
+      hCatQA->GetXaxis()->SetBinLabel(3, "KKKK (0 genuine #phi)");
+    }
+
+    if (doprocessGen) {
+      // Generated-level 5D THnSparse histograms: (mass, pT, deltaM, phi1Mass, phi2Mass)
+      registry.add("SparseGen/hSparsePhiPhi",
+                   "Generated genuine #phi#phi pairs;M_{4K}^{gen} (GeV/c^{2});p_{T,4K}^{gen} (GeV/c);#DeltaM^{gen} (GeV/c^{2});M_{#phi_{1}}^{gen} (GeV/c^{2});M_{#phi_{2}}^{gen} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      registry.add("SparseGen/hSparsePhiKK",
+                   "Generated one genuine #phi + one combinatorial KK pair;M_{4K}^{gen} (GeV/c^{2});p_{T,4K}^{gen} (GeV/c);#DeltaM^{gen} (GeV/c^{2});M_{#phi_{1}}^{gen} (GeV/c^{2});M_{#phi_{2}}^{gen} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      registry.add("SparseGen/hSparseKKKK",
+                   "Generated pure combinatorial KKKK (0 genuine #phi);M_{4K}^{gen} (GeV/c^{2});p_{T,4K}^{gen} (GeV/c);#DeltaM^{gen} (GeV/c^{2});M_{#phi_{1}}^{gen} (GeV/c^{2});M_{#phi_{2}}^{gen} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      registry.add("SparseGen/hSparseAllBkg",
+                   "Generated all non-#phi#phi background (#phi-KK, KK-#phi, and KKKK);M_{4K}^{gen} (GeV/c^{2});p_{T,4K}^{gen} (GeV/c);#DeltaM^{gen} (GeV/c^{2});M_{#phi_{1}}^{gen} (GeV/c^{2});M_{#phi_{2}}^{gen} (GeV/c^{2})",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+
+      // QA Histograms: Generated level
+      auto hGenEventQA = registry.add<TH1>("QA/Gen/hEventCutFlow", "Generated event selection cut flow;Cut;Events", kTH1D, {{4, 0.5, 4.5}});
+      hGenEventQA->GetXaxis()->SetBinLabel(1, "All MC collisions");
+      hGenEventQA->GetXaxis()->SetBinLabel(2, ">=1 reconstructed & selected event");
+      hGenEventQA->GetXaxis()->SetBinLabel(3, ">=2 K+ and >=2 K- (gen)");
+      hGenEventQA->GetXaxis()->SetBinLabel(4, ">=1 selected 4K candidate (gen)");
+
+      registry.add("QA/Gen/hKaonMult", "Generated accepted kaon multiplicity per event;N_{gen}(K^{+});N_{gen}(K^{-})", kTH2D, {{30, -0.5, 29.5}, {30, -0.5, 29.5}});
+      registry.add("QA/Gen/hKKMassAll", "Generated K^{+}K^{-} pairs passing passesPhiKinematics;M_{K^{+}K^{-}}^{gen} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
+      registry.add("QA/Gen/hKKMassTruePhi", "Generated true #phi #rightarrow K^{+}K^{-} pairs;M_{K^{+}K^{-}}^{gen} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
+      registry.add("QA/Gen/hKKMassComb", "Generated combinatorial K^{+}K^{-} pairs;M_{K^{+}K^{-}}^{gen} (GeV/c^{2});Pairs", kTH1D, {{200, 0.9, 1.1}});
+      registry.add("QA/Gen/hPhi1VsPhi2MassBeforeCut", "Generated M_{#phi_{1}} vs M_{#phi_{2}} before cross-pair veto;M_{#phi_{1}}^{gen} (GeV/c^{2});M_{#phi_{2}}^{gen} (GeV/c^{2})", kTH2F, {sparsePhiMassAxis, sparsePhiMassAxis});
+      registry.add("QA/Gen/hPhi1VsPhi2MassAfterCut", "Generated M_{#phi_{1}} vs M_{#phi_{2}} after all selections;M_{#phi_{1}}^{gen} (GeV/c^{2});M_{#phi_{2}}^{gen} (GeV/c^{2})", kTH2F, {sparsePhiMassAxis, sparsePhiMassAxis});
+      registry.add("QA/Gen/h4KRapidity", "Generated 4K candidate rapidity;y_{4K}^{gen};Candidates", kTH1D, {{160, -0.8, 0.8}});
+
+      auto hGenCatQA = registry.add<TH1>("QA/Gen/hCandidateCategories", "Generated 4K candidate truth classification;Category;Candidates", kTH1D, {{3, 0.5, 3.5}});
+      hGenCatQA->GetXaxis()->SetBinLabel(1, "Genuine #phi#phi");
+      hGenCatQA->GetXaxis()->SetBinLabel(2, "1 genuine #phi + 1 KK");
+      hGenCatQA->GetXaxis()->SetBinLabel(3, "KKKK (0 genuine #phi)");
+    }
   }
 
   template <typename T>
@@ -359,8 +387,9 @@ struct PhiPhiMCTrigger {
     return -1;
   }
 
-  void process(aod::McCollision const& mcCollision, aod::McParticles const& /*mcParticles*/,
-               soa::SmallGroups<CollisionsMC> const& collisions, TracksMC const& tracks)
+  // Reconstructed-level process function
+  void processReco(aod::McCollision const& mcCollision, aod::McParticles const& /*mcParticles*/,
+                   soa::SmallGroups<CollisionsMC> const& collisions, TracksMC const& tracks)
   {
     registry.fill(HIST("QA/Event/hEventCutFlow"), 1);
 
@@ -433,18 +462,7 @@ struct PhiPhiMCTrigger {
       KaonCandidate cand{
         KaonVector{track.px(), track.py(), track.pz(), o2::constants::physics::MassKPlus},
         mcKaon.globalIndex(),
-        phiMotherId,
-        track.sign(),
-        track.pt(),
-        track.eta(),
-        track.phi(),
-        track.dcaXY(),
-        track.dcaZ(),
-        track.tpcNSigmaKa(),
-        track.tofNSigmaKa(),
-        track.hasTOF(),
-        track.tpcNClsFound(),
-        track.itsNCls()};
+        phiMotherId};
 
       if (track.sign() > 0) {
         kPlusList.push_back(cand);
@@ -483,7 +501,6 @@ struct PhiPhiMCTrigger {
 
     // Build unique unordered pairs of (K+K-)_1 and (K+K-)_2 using 4 distinct tracks
     bool hasAnyCandidate = false;
-    // const double twoPhiPdgMass = 2.0 * static_cast<double>(o2::constants::physics::MassPhi);
 
     for (std::size_t i1 = 0; i1 < kPlusList.size(); ++i1) {
       for (std::size_t j1 = 0; j1 < kMinusList.size(); ++j1) {
@@ -574,6 +591,161 @@ struct PhiPhiMCTrigger {
       registry.fill(HIST("QA/Event/hEventCutFlow"), 5);
     }
   }
+  PROCESS_SWITCH(PhiPhiMCTrigger, processReco, "Fill reconstructed-level 4K THnSparse histograms", true);
+
+  // Separate Generated-level process function (requires at least one reconstructed & selected event)
+  void processGen(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles,
+                  const soa::SmallGroups<CollisionsMC>& collisions)
+  {
+    registry.fill(HIST("QA/Gen/hEventCutFlow"), 1);
+
+    std::vector<int64_t> selectedEvents(collisions.size());
+    int nevts = 0;
+
+    for (const auto& collision : collisions) {
+      if (!collision.has_mcCollision() || !selectionEvent(collision)) {
+        continue;
+      }
+      selectedEvents[nevts++] = collision.mcCollision_as<aod::McCollisions>().globalIndex();
+    }
+    selectedEvents.resize(nevts);
+
+    const auto evtReconstructedAndSelected =
+      std::find(selectedEvents.begin(), selectedEvents.end(), mcCollision.globalIndex()) != selectedEvents.end();
+
+    if (!evtReconstructedAndSelected) {
+      return;
+    }
+    registry.fill(HIST("QA/Gen/hEventCutFlow"), 2);
+
+    std::vector<KaonCandidate> genKPlusList;
+    std::vector<KaonCandidate> genKMinusList;
+
+    for (const auto& mcParticle : mcParticles) {
+      const int pdg = mcParticle.pdgCode();
+      if (std::abs(pdg) != PDG_t::kKPlus) {
+        continue;
+      }
+      const ParticleId phiMotherId = getTruePhiMotherId(mcParticle);
+      if (!mcParticle.isPhysicalPrimary() && phiMotherId < 0) {
+        continue;
+      }
+      const double pt = mcParticle.pt();
+      const double eta = mcParticle.eta();
+      if (pt < config.minKaonPt.value || pt > config.maxKaonPt.value || std::abs(eta) > config.trackEtaCut.value) {
+        continue;
+      }
+
+      KaonCandidate cand{
+        KaonVector{mcParticle.px(), mcParticle.py(), mcParticle.pz(), o2::constants::physics::MassKPlus},
+        mcParticle.globalIndex(),
+        phiMotherId};
+
+      if (pdg > 0) {
+        genKPlusList.push_back(cand);
+      } else {
+        genKMinusList.push_back(cand);
+      }
+    }
+
+    registry.fill(HIST("QA/Gen/hKaonMult"), genKPlusList.size(), genKMinusList.size());
+
+    if (genKPlusList.size() < 2 || genKMinusList.size() < 2) {
+      return;
+    }
+    registry.fill(HIST("QA/Gen/hEventCutFlow"), 3);
+
+    // Single K+K- pair QA at generated level
+    for (std::size_t ip = 0; ip < genKPlusList.size(); ++ip) {
+      for (std::size_t im = 0; im < genKMinusList.size(); ++im) {
+        const auto pKK = genKPlusList[ip].p4 + genKMinusList[im].p4;
+        if (!passesPhiKinematics(pKK)) {
+          continue;
+        }
+        registry.fill(HIST("QA/Gen/hKKMassAll"), pKK.M());
+        const bool isTruePhi = (genKPlusList[ip].phiMotherId >= 0) &&
+                               (genKPlusList[ip].phiMotherId == genKMinusList[im].phiMotherId);
+        if (isTruePhi) {
+          registry.fill(HIST("QA/Gen/hKKMassTruePhi"), pKK.M());
+        } else {
+          registry.fill(HIST("QA/Gen/hKKMassComb"), pKK.M());
+        }
+      }
+    }
+
+    // Build unique unordered pairs of generated (K+K-)_1 and (K+K-)_2 using 4 distinct MC particles
+    bool hasAnyGenCandidate = false;
+
+    for (std::size_t i1 = 0; i1 < genKPlusList.size(); ++i1) {
+      for (std::size_t j1 = 0; j1 < genKMinusList.size(); ++j1) {
+        const auto& kp1 = genKPlusList[i1];
+        const auto& km1 = genKMinusList[j1];
+        const auto p1 = kp1.p4 + km1.p4;
+        if (!passesResponsePhi(p1)) {
+          continue;
+        }
+
+        for (std::size_t i2 = i1 + 1; i2 < genKPlusList.size(); ++i2) {
+          const auto& kp2 = genKPlusList[i2];
+          for (std::size_t j2 = 0; j2 < genKMinusList.size(); ++j2) {
+            if (j2 == j1) {
+              continue;
+            }
+            const auto& km2 = genKMinusList[j2];
+            const auto p2 = kp2.p4 + km2.p4;
+            if (!passesResponsePhi(p2)) {
+              continue;
+            }
+
+            const auto parent = p1 + p2;
+            if (passesMotherRapidity(parent.Rapidity()) &&
+                parent.Pt() >= config.minDoublePhiPtRec.value &&
+                parent.Pt() <= config.maxDoublePhiPtRec.value) {
+              registry.fill(HIST("QA/Gen/hPhi1VsPhi2MassBeforeCut"), p1.M(), p2.M());
+            }
+
+            if (!passesResponsePair(kp1.p4, km1.p4, kp2.p4, km2.p4, p1, p2, parent)) {
+              continue;
+            }
+
+            hasAnyGenCandidate = true;
+            registry.fill(HIST("QA/Gen/hPhi1VsPhi2MassAfterCut"), p1.M(), p2.M());
+            registry.fill(HIST("QA/Gen/h4KRapidity"), parent.Rapidity());
+
+            const bool pair1IsGenuinePhi = (kp1.phiMotherId >= 0) && (kp1.phiMotherId == km1.phiMotherId);
+            const bool pair2IsGenuinePhi = (kp2.phiMotherId >= 0) && (kp2.phiMotherId == km2.phiMotherId) &&
+                                           (kp2.phiMotherId != kp1.phiMotherId);
+
+            const double mass4K = parent.M();
+            const double pt4K = parent.Pt();
+            const double phi1Mass = p1.M();
+            const double phi2Mass = p2.M();
+            const double deltaM = std::hypot(phi1Mass - mPhiPDG, phi2Mass - mPhiPDG);
+
+            if (pair1IsGenuinePhi && pair2IsGenuinePhi) {
+              registry.fill(HIST("QA/Gen/hCandidateCategories"), 1);
+              registry.fill(HIST("SparseGen/hSparsePhiPhi"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+            } else {
+              registry.fill(HIST("SparseGen/hSparseAllBkg"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+
+              if (pair1IsGenuinePhi || pair2IsGenuinePhi) {
+                registry.fill(HIST("QA/Gen/hCandidateCategories"), 2);
+                registry.fill(HIST("SparseGen/hSparsePhiKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+              } else {
+                registry.fill(HIST("QA/Gen/hCandidateCategories"), 3);
+                registry.fill(HIST("SparseGen/hSparseKKKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (hasAnyGenCandidate) {
+      registry.fill(HIST("QA/Gen/hEventCutFlow"), 4);
+    }
+  }
+  PROCESS_SWITCH(PhiPhiMCTrigger, processGen, "Fill generated-level 4K THnSparse histograms", true);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
