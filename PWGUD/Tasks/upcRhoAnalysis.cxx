@@ -612,7 +612,8 @@ struct UpcRhoAnalysis {
 
       if ((itsRequirement.first == -1) && (hits > 0)) {
         return false; // no hits were required in specified layers
-      } if (hits < itsRequirement.first) {
+      }
+      if (hits < itsRequirement.first) {
         return false; // not enough hits found in specified layers
       }
     }
@@ -625,11 +626,14 @@ struct UpcRhoAnalysis {
     // check from the most strict to the least strict
     if (sgSelector.isCBTHadronZdcOk(collision)) {
       return 4;
-    } if (sgSelector.isCBTHadronOk(collision)) {
+    }
+    if (sgSelector.isCBTHadronOk(collision)) {
       return 3;
-    } if (sgSelector.isCBTZdcOk(collision)) {
+    }
+    if (sgSelector.isCBTZdcOk(collision)) {
       return 2;
-    } if (sgSelector.isCBTOk(collision)) {
+    }
+    if (sgSelector.isCBTOk(collision)) {
       return 1;
     }
     return 0;
