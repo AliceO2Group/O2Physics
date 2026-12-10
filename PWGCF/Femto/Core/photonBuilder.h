@@ -80,6 +80,7 @@ struct ConfPhotonFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<float>> pcaMax{"pcaMax", {}, "Maximum distance of closest approach between the two legs (cm) (PWGEM V0PhotonCut kPCA, default there 1.5). Empty: cut off"};                                                                                                         \
   o2::framework::Configurable<std::vector<float>> rzLineMarginMax{"rzLineMarginMax", {}, "RZ-line cut: reject conversions with |vz|*tan(theta(rzLineEtaMax)) - R_xy above this margin (cm), i.e. outside the eta acceptance in the RZ plane (PWGEM V0PhotonCut kRZLine, margin 7 cm there). Empty: cut off"}; \
   o2::framework::Configurable<float> rzLineEtaMax{"rzLineEtaMax", 0.8f, "RZ-line cut: pseudorapidity defining the acceptance line (PWGEM uses the photon eta max, default 0.8), only used if rzLineMarginMax is set"};                                                                                        \
+  o2::framework::Configurable<std::vector<float>> dauTpcClsMin{"dauTpcClsMin", {}, "Minimum TPC found clusters of the V0 daughters, applied to daughters with TPC only. Empty: cut off"};                                                                                                                     \
   o2::framework::Configurable<std::vector<float>> dauTpcCrossedRowsMin{"dauTpcCrossedRowsMin", {}, "Minimum TPC crossed rows of the V0 daughters, applied to daughters with TPC only (PWGEM default 40). Empty: cut off"};                                                                                    \
   o2::framework::Configurable<std::vector<float>> dauTpcChi2Max{"dauTpcChi2Max", {}, "Maximum TPC chi2/cluster of the V0 daughters, applied to daughters with TPC only (PWGEM default 4). Empty: cut off"};
 
@@ -124,6 +125,7 @@ enum PhotonSels {
   kRzLineMarginMax,      ///< Conversion point inside the eta acceptance in the RZ plane
   kDauTpcCrossedRowsMin, ///< Min. TPC crossed rows of the daughters (with TPC)
   kDauTpcChi2Max,        ///< Max. TPC chi2/cluster of the daughters (with TPC)
+  kDauTpcClsMin,         ///< Min. TPC found clusters of the daughters (with TPC)
   kPhotonSelsMax
 };
 
@@ -144,6 +146,7 @@ const std::unordered_map<PhotonSels, std::string> photonSelectionNames = {
   {kRzLineMarginMax, "RZ-line margin"},
   {kDauTpcCrossedRowsMin, "Min. TPC crossed rows of daughters"},
   {kDauTpcChi2Max, "Max. TPC chi2/cluster of daughters"},
+  {kDauTpcClsMin, "Min. TPC found clusters of daughters"},
 };
 
 // enum for all photon (pre)filters (loose pre-selection, applied before quality/PID cuts)
@@ -215,6 +218,7 @@ class PhotonSelection : public baseselection::BaseSelection<float, datatypes::Ph
     this->addComments(kRzLineMarginMax, "rzLineEtaMax = " + std::to_string(config.rzLineEtaMax.value));
     this->addSelection(kDauTpcCrossedRowsMin, photonSelectionNames.at(kDauTpcCrossedRowsMin), config.dauTpcCrossedRowsMin.value, limits::kLowerLimit, true, true, false);
     this->addSelection(kDauTpcChi2Max, photonSelectionNames.at(kDauTpcChi2Max), config.dauTpcChi2Max.value, limits::kUpperLimit, true, true, false);
+    this->addSelection(kDauTpcClsMin, photonSelectionNames.at(kDauTpcClsMin), config.dauTpcClsMin.value, limits::kLowerLimit, true, true, false);
 
     this->setupSelectionHistogram<SelectionHistName>(registry);
     this->template setupFilterHistogram<FilterHistName>(
@@ -281,22 +285,26 @@ class PhotonSelection : public baseselection::BaseSelection<float, datatypes::Ph
     // leg TPC track-quality cuts, as in PWGEM V0PhotonCut: applied to the worst leg among those with TPC
     // (legs can be ITS-only). A leg without TPC is skipped only if keepDaughtersWithoutTpc is set;
     // otherwise feed NaN, which fails every limit -- same convention as the TPC electron PID above.
-    // If no leg has TPC (and they are kept), feed a value that passes: max() for the lower limit on
-    // crossed rows, lowest() for the upper limit on chi2
+    // If no leg has TPC (and they are kept), feed a value that passes: max() for the lower limits on
+    // crossed rows and found clusters, lowest() for the upper limit on chi2
     float tpcCrossedRowsMin = std::numeric_limits<float>::max();
     float tpcChi2Max = std::numeric_limits<float>::lowest();
+    float tpcClsMin = std::numeric_limits<float>::max();
     for (auto const& daughter : {posDaughter, negDaughter}) {
       if (daughter.hasTPC()) {
         tpcCrossedRowsMin = std::min(tpcCrossedRowsMin, static_cast<float>(daughter.tpcNClsCrossedRows()));
         tpcChi2Max = std::max(tpcChi2Max, daughter.tpcChi2NCl());
+        tpcClsMin = std::min(tpcClsMin, static_cast<float>(daughter.tpcNClsFound()));
       } else if (!mKeepDaughtersWithoutTpc) {
         tpcCrossedRowsMin = std::numeric_limits<float>::quiet_NaN();
         tpcChi2Max = std::numeric_limits<float>::quiet_NaN();
+        tpcClsMin = std::numeric_limits<float>::quiet_NaN();
         break;
       }
     }
     this->evaluateObservable(kDauTpcCrossedRowsMin, tpcCrossedRowsMin);
     this->evaluateObservable(kDauTpcChi2Max, tpcChi2Max);
+    this->evaluateObservable(kDauTpcClsMin, tpcClsMin);
 
     this->assembleBitmask<SelectionHistName>();
   }
@@ -466,6 +474,8 @@ class PhotonBuilder
           photon.pca(),
           static_cast<int16_t>(posDaughter.tpcNClsCrossedRows()),
           static_cast<int16_t>(negDaughter.tpcNClsCrossedRows()),
+          static_cast<int16_t>(posDaughter.tpcNClsFound()),
+          static_cast<int16_t>(negDaughter.tpcNClsFound()),
           posDaughter.tpcChi2NCl(),
           negDaughter.tpcChi2NCl(),
           posDaughter.itsClusterMap(),

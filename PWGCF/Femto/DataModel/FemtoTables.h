@@ -31,6 +31,7 @@
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/DataTypes.h>
 
+#include <bit>
 #include <cmath>
 #include <cstdint>
 
@@ -946,10 +947,16 @@ DECLARE_SOA_COLUMN(QtArm, qtArm, float);                                 //! Arm
 DECLARE_SOA_COLUMN(Pca, pca, float);                                     //! distance of closest approach between the two legs
 DECLARE_SOA_COLUMN(PosDauTpcCrossedRows, posDauTpcCrossedRows, int16_t); //! TPC crossed rows of the positive daughter (0 without TPC)
 DECLARE_SOA_COLUMN(NegDauTpcCrossedRows, negDauTpcCrossedRows, int16_t); //! TPC crossed rows of the negative daughter (0 without TPC)
+DECLARE_SOA_COLUMN(PosDauTpcNCls, posDauTpcNCls, int16_t);               //! TPC found clusters of the positive daughter (0 without TPC)
+DECLARE_SOA_COLUMN(NegDauTpcNCls, negDauTpcNCls, int16_t);               //! TPC found clusters of the negative daughter (0 without TPC)
 DECLARE_SOA_COLUMN(PosDauTpcChi2NCl, posDauTpcChi2NCl, float);           //! TPC chi2/cluster of the positive daughter
 DECLARE_SOA_COLUMN(NegDauTpcChi2NCl, negDauTpcChi2NCl, float);           //! TPC chi2/cluster of the negative daughter
 DECLARE_SOA_COLUMN(PosDauItsClusterMap, posDauItsClusterMap, uint8_t);   //! ITS cluster map (bit i = hit on layer i) of the positive daughter
 DECLARE_SOA_COLUMN(NegDauItsClusterMap, negDauItsClusterMap, uint8_t);   //! ITS cluster map (bit i = hit on layer i) of the negative daughter
+DECLARE_SOA_DYNAMIC_COLUMN(PosDauItsNCls, posDauItsNCls,                 //! number of ITS clusters of the positive daughter
+                           [](uint8_t itsClusterMap) -> int { return std::popcount(itsClusterMap); });
+DECLARE_SOA_DYNAMIC_COLUMN(NegDauItsNCls, negDauItsNCls, //! number of ITS clusters of the negative daughter
+                           [](uint8_t itsClusterMap) -> int { return std::popcount(itsClusterMap); });
 } // namespace femtophotons
 
 // table for basic PCM photon information (mass is fixed to 0 by construction, not stored)
@@ -1008,10 +1015,14 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FPhotonExtras_001, "FPHOTONEXTRA", 1, //! pho
                                    femtophotons::Pca,
                                    femtophotons::PosDauTpcCrossedRows,
                                    femtophotons::NegDauTpcCrossedRows,
+                                   femtophotons::PosDauTpcNCls,
+                                   femtophotons::NegDauTpcNCls,
                                    femtophotons::PosDauTpcChi2NCl,
                                    femtophotons::NegDauTpcChi2NCl,
                                    femtophotons::PosDauItsClusterMap,
                                    femtophotons::NegDauItsClusterMap,
+                                   femtophotons::PosDauItsNCls<femtophotons::PosDauItsClusterMap>,
+                                   femtophotons::NegDauItsNCls<femtophotons::NegDauItsClusterMap>,
                                    femtophotons::DecayVtx<femtophotons::DecayVtxX, femtophotons::DecayVtxY, femtophotons::DecayVtxZ>,
                                    femtophotons::Pa<femtophotons::CosPa>);
 using FPhotonExtras = FPhotonExtras_001;
