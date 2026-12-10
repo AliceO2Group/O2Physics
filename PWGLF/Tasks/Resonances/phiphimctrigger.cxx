@@ -18,6 +18,7 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
+#include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisTask.h>
@@ -38,7 +39,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 #include <vector>
 
 using namespace o2;
@@ -130,6 +130,9 @@ struct PhiPhiMCTrigger {
                  kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
     registry.add("Sparse/hSparseKKKK",
                  "Pure combinatorial KKKK (0 genuine #phi);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                 kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+    registry.add("Sparse/hSparseAllBkg",
+                 "All non-#phi#phi background (#phi-KK, KK-#phi, and KKKK);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
                  kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
 
     // QA Histograms: Event level
@@ -548,14 +551,19 @@ struct PhiPhiMCTrigger {
               // 1. Genuine phi-phi pairs
               registry.fill(HIST("QA/Pair/hCandidateCategories"), 1);
               registry.fill(HIST("Sparse/hSparsePhiPhi"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
-            } else if (pair1IsGenuinePhi || pair2IsGenuinePhi) {
-              // 2. One genuine phi + one combinatorial KK pair
-              registry.fill(HIST("QA/Pair/hCandidateCategories"), 2);
-              registry.fill(HIST("Sparse/hSparsePhiKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
             } else {
-              // 3. Pure combinatorial KKKK (0 genuine phi)
-              registry.fill(HIST("QA/Pair/hCandidateCategories"), 3);
-              registry.fill(HIST("Sparse/hSparseKKKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+              // Combined background: phi-B (phi-KK), B-phi (KK-phi), and BB (KKKK)
+              registry.fill(HIST("Sparse/hSparseAllBkg"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+
+              if (pair1IsGenuinePhi || pair2IsGenuinePhi) {
+                // 2. One genuine phi + one combinatorial KK pair (phi-B or B-phi)
+                registry.fill(HIST("QA/Pair/hCandidateCategories"), 2);
+                registry.fill(HIST("Sparse/hSparsePhiKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+              } else {
+                // 3. Pure combinatorial KKKK (BB)
+                registry.fill(HIST("QA/Pair/hCandidateCategories"), 3);
+                registry.fill(HIST("Sparse/hSparseKKKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+              }
             }
           }
         }
