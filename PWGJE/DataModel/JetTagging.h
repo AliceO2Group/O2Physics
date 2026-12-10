@@ -208,6 +208,7 @@ namespace jetgnnscore
 DECLARE_SOA_COLUMN(TrackScoreML, trackScoreML, float);      //! GNN track-origin D_b per GnnTracks row.
 DECLARE_SOA_COLUMN(VertexIndexML, vertexIndexML, uint16_t); //! Predicted vertex index in the jet, with 0 for no assigned vertex.
 DECLARE_SOA_COLUMN(DoubleBScore, doubleBScore, float);      //! GNN score for exactly two open-beauty hadrons, or -1 if unavailable.
+DECLARE_SOA_COLUMN(NOpenBML, nOpenBML, int8_t);            //! Argmax of the four nOpenB logits (0, 1, 2, >2), or -1 if unavailable.
 } // namespace jetgnnscore
 
 // GnnTracks has one row per evaluated (jet, track) pair. Its jet and track indices
@@ -280,6 +281,38 @@ DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetGnnTrackOriginTags, "AOD", "CDJTRKT",
 // Full-inference predictions in the same row order as the corresponding jet tables.
 DECLARE_SOA_TABLE(ChargedJetDoubleBTags, "AOD", "CJDBTAG", jetgnnscore::DoubleBScore);
 DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetDoubleBTags, "AOD", "CDJDBTAG", jetgnnscore::DoubleBScore);
+DECLARE_SOA_TABLE(ChargedJetOpenBTags, "AOD", "CJOBTAG", jetgnnscore::NOpenBML);
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetOpenBTags, "AOD", "CDJOBTAG", jetgnnscore::NOpenBML);
+
+namespace jetdecaychain
+{
+DECLARE_SOA_INDEX_COLUMN(ChargedJet, jet);
+DECLARE_SOA_INDEX_COLUMN(ChargedMCDetectorLevelJet, mcdJet);
+DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(ChargedJetGnnTrack, tracksGnn, int32_t, ChargedJetGnnTracks, "");
+DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(ChargedMCDetectorLevelJetGnnTrack, tracksGnn, int32_t, ChargedMCDetectorLevelJetGnnTracks, "");
+DECLARE_SOA_COLUMN(ClusterId, clusterId, uint16_t); //! Positive jet-local ID from vertexIndexML or vertexIndex.
+DECLARE_SOA_COLUMN(SharedTracks, sharedTracks, uint16_t); //! GNN nodes shared by the matched clusters.
+DECLARE_SOA_COLUMN(MatchIoU, matchIoU, float); //! Track intersection over union. Zero for unmatched clusters.
+} // namespace jetdecaychain
+
+// Sparse cluster tables. Both prediction and truth momentum sum the selected
+// detector-level tracks with the charged-pion mass hypothesis.
+DECLARE_SOA_TABLE(ChargedJetDecayChainClusters, "AOD", "CJDCRECO",
+                  o2::soa::Index<>, jetdecaychain::ChargedJetId, jetdecaychain::ClusterId, jetdecaychain::ChargedJetGnnTrackIds,
+                  secondary_vertex_params::Px, secondary_vertex_params::Py, secondary_vertex_params::Pz, secondary_vertex_params::E, secondary_vertex_params::M);
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetTruthDecayClusters, "AOD", "CDJDCTRUTH",
+                  o2::soa::Index<>, jetdecaychain::ChargedMCDetectorLevelJetId, jetdecaychain::ClusterId, jetdecaychain::ChargedMCDetectorLevelJetGnnTrackIds,
+                  secondary_vertex_params::Px, secondary_vertex_params::Py, secondary_vertex_params::Pz, secondary_vertex_params::E, secondary_vertex_params::M);
+
+namespace jetdecaychain
+{
+DECLARE_SOA_INDEX_COLUMN_FULL(TruthDecayCluster, truthDecayCluster, int32_t, ChargedMCDetectorLevelJetTruthDecayClusters, ""); //! -1 for unmatched reconstructed clusters.
+} // namespace jetdecaychain
+
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetDecayChainClusters, "AOD", "CDJDCRECO",
+                  o2::soa::Index<>, jetdecaychain::ChargedMCDetectorLevelJetId, jetdecaychain::ClusterId, jetdecaychain::ChargedMCDetectorLevelJetGnnTrackIds,
+                  secondary_vertex_params::Px, secondary_vertex_params::Py, secondary_vertex_params::Pz, secondary_vertex_params::E, secondary_vertex_params::M,
+                  jetdecaychain::TruthDecayClusterId, jetdecaychain::SharedTracks, jetdecaychain::MatchIoU);
 
 // GNN ScoreML outputs, edge level, data and MC detector level. Thin tables: join positionally with
 // ChargedJetGnnEdges / ChargedMCDetectorLevelJetGnnEdges.

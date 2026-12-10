@@ -14,6 +14,7 @@
 ///
 /// \author Changhwan Choi <changhwan.choi@cern.ch>
 
+#include "PWGJE/Core/BJetPartialReco.h"
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/Core/JetTaggingUtilities.h"
 #include "PWGJE/Core/MlResponseHfTagging.h"
@@ -21,14 +22,14 @@
 #include "PWGJE/DataModel/JetReducedData.h"
 #include "PWGJE/DataModel/JetTagging.h"
 
-#include "Tools/ML/MlResponse.h"
+#include "Tools/ML/model.h"
 
+#include <CCDB/CCDBTimeStampUtils.h>
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
-#include <Framework/Array2D.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -47,8 +48,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -65,29 +76,219 @@ struct OptionalProduces : Produces<T> {
 template <>
 struct OptionalProduces<void> {
 };
+
+using o2::analysis::decaychain::BundleManifest;
+
+struct GnnManifest : private BundleManifest {
+  static constexpr auto file = "gnn_manifest.json";
+  static constexpr auto packedLayout = "symmetric_upper_triangle_row_major_including_diagonal";
+  static constexpr auto directedLayout = "directed_input_order_including_diagonal";
+
+  struct Slots {
+    int flavour = -1;
+    int edge = -1;
+    int track = -1;
+    int openB = -1;
+  };
+
+  GnnManifest() = default;
+  GnnManifest(std::filesystem::path const& path, bool fullInference)
+  {
+    const auto doc = read(path);
+    if (!field(doc, "schema_version").IsInt() || field(doc, "schema_version").GetInt() != 1) {
+      throw std::runtime_error("Unsupported GNN manifest schema_version");
+    }
+    const auto& model = field(doc, "model");
+    modelFile = fileName(field(model, "file"));
+    if (model.HasMember("sha256")) {
+      modelSha256 = string(field(model, "sha256"));
+    }
+    if (doc.HasMember("deep_sets_manifest_file")) {
+      deepSetsFile = fileName(field(doc, "deep_sets_manifest_file"));
+    }
+    if (doc.HasMember("deep_sets_manifest_sha256")) {
+      deepSetsSha256 = string(field(doc, "deep_sets_manifest_sha256"));
+    }
+    features = readTransform(doc);
+    checkGnnInputs(doc);
+
+    const auto& outputs = field(doc, "gnn_outputs");
+    flavourName = headName(outputs, "flavour_logits");
+    if (outputs.HasMember("track_origin_logits")) {
+      trackName = headName(outputs, "track_origin_logits");
+      const auto& names = field(doc, "origin_names");
+      if (names.IsArray() && names.Size() == 6) {
+        checkStrings(names, {"p_trk_bkg", "p_trk_pri", "p_trk_sec", "p_trk_c", "p_trk_bc", "p_trk_b"}, "origin_names");
+        nTrackOrigins = 6;
+      } else {
+        checkStrings(names, {"p_trk_bkg", "p_trk_c", "p_trk_b", "p_trk_pri", "p_trk_sec"}, "origin_names");
+      }
+    }
+    if (outputs.HasMember("open_b_logits")) {
+      openBName = headName(outputs, "open_b_logits");
+      checkStrings(field(doc, "open_b_classes"), {"0", "1", "2", ">=3"}, "open_b_classes");
+    }
+    if (fullInference || doc.HasMember("gnn_edge_layout")) {
+      const auto layout = string(field(doc, "gnn_edge_layout"));
+      if (layout != packedLayout && layout != directedLayout) {
+        throw std::runtime_error("Unsupported GNN edge layout " + layout);
+      }
+      packed = layout == packedLayout;
+    }
+    if (fullInference) {
+      edgeName = headName(outputs, "edge_logits");
+      if (trackName.empty() || (packed && (nTrackOrigins != 6 || openBName.empty()))) {
+        throw std::runtime_error("GNN full inference requires a track-origin head. Packed inference requires six origins and the nOpenB head.");
+      }
+    }
+
+    const auto& selection = field(doc, "jet_selection");
+    const auto& minimum = field(selection, "min_ntracks");
+    const auto& maximum = field(selection, "max_ntracks");
+    constexpr unsigned int maxNodeCount = std::numeric_limits<uint8_t>::max() + 1U;
+    if (!minimum.IsUint() || !maximum.IsUint() || minimum.GetUint() < 1 ||
+        maximum.GetUint() > maxNodeCount || minimum.GetUint() > maximum.GetUint()) {
+      throw std::runtime_error("Expected 1 <= min_ntracks <= max_ntracks <= 256");
+    }
+    minTracks = minimum.GetUint();
+    maxTracks = maximum.GetUint();
+    trackPtMin = optionalNumber(selection, "track_pt_min", trackPtMin);
+    trackDcaXYMax = optionalNumber(selection, "track_dca_xy_max", trackDcaXYMax);
+    trackDcaZMax = optionalNumber(selection, "track_dca_z_max", trackDcaZMax);
+    if (!std::isfinite(trackPtMin) || !std::isfinite(trackDcaXYMax) || !std::isfinite(trackDcaZMax) ||
+        trackPtMin < 0.f || trackDcaXYMax < 0.f || trackDcaZMax < 0.f) {
+      throw std::runtime_error("Expected finite nonnegative GNN input-track cuts");
+    }
+    if (doc.HasMember("inference")) {
+      const auto& inference = field(doc, "inference");
+      fC = optionalNumber(inference, "f_c", fC);
+      trackFC = optionalNumber(inference, "track_f_c", trackFC);
+      edgeThreshold = optionalNumber(inference, "edge_logit_threshold", edgeThreshold);
+      if (fC < 0. || fC > 1. || trackFC < 0. || trackFC > 1. || !std::isfinite(edgeThreshold)) {
+        throw std::runtime_error("Invalid GNN discriminant fractions or edge threshold");
+      }
+    }
+  }
+
+  Slots validateModel(Ort::Session const& session, bool fullInference) const
+  {
+    if (session.GetInputCount() != 2) {
+      throw std::runtime_error("Expected two inputs in the GNN graph");
+    }
+    checkTensor(session, 0, true, {"edges", Int64, {2, -1}});
+    checkTensor(session, 1, true, {"node_features", Float, {-1, 12}});
+
+    Slots slots;
+    Ort::AllocatorWithDefaultOptions allocator;
+    for (std::size_t i = 0; i < session.GetOutputCount(); ++i) {
+      const auto name = session.GetOutputNameAllocated(i, allocator);
+      const std::string_view output(name.get());
+      const auto info = session.GetOutputTypeInfo(i);
+      const auto type = info.GetTensorTypeAndShapeInfo();
+      if (type.GetElementType() != Float) {
+        throw std::runtime_error("Expected float32 GNN output " + std::string(output));
+      }
+      if (output == flavourName) {
+        slots.flavour = i;
+      }
+      if (output == edgeName) {
+        slots.edge = i;
+      }
+      if (output == trackName) {
+        slots.track = i;
+      }
+      if (output == openBName) {
+        slots.openB = i;
+      }
+    }
+    if (slots.flavour < 0 || (fullInference && (slots.edge < 0 || slots.track < 0 || (!openBName.empty() && slots.openB < 0)))) {
+      throw std::runtime_error("GNN graph is missing an output named in gnn_outputs");
+    }
+    if (fullInference) {
+      std::array indices{slots.flavour, slots.edge, slots.track, slots.openB};
+      std::ranges::sort(indices);
+      if (std::ranges::adjacent_find(indices) != indices.end()) {
+        throw std::runtime_error("Each GNN head must name a distinct ONNX output");
+      }
+    }
+    return slots;
+  }
+
+  Transform features;
+  std::string modelFile, modelSha256, deepSetsSha256;
+  std::string deepSetsFile = "manifest.json";
+  std::string flavourName, edgeName, trackName, openBName;
+  std::size_t minTracks = 2;
+  int maxTracks = 100;
+  int nTrackOrigins = 5;
+  double fC = 0.018;
+  double trackFC = 0.018;
+  float edgeThreshold = 0.f;
+  float trackPtMin = 0.15f;
+  float trackDcaXYMax = 1.f;
+  float trackDcaZMax = 2.f;
+  bool packed = false;
+
+ private:
+  static std::string headName(Json const& outputs, char const* key)
+  {
+    auto name = string(field(outputs, key));
+    if (name.empty()) {
+      throw std::runtime_error(std::string("Empty ONNX output name for ") + key);
+    }
+    return name;
+  }
+
+  static double optionalNumber(Json const& object, char const* key, double fallback)
+  {
+    if (!object.IsObject()) {
+      throw std::runtime_error("Expected an object for GNN manifest settings");
+    }
+    return object.HasMember(key) ? number(field(object, key)) : fallback;
+  }
+};
+
+struct DownloadDirectory {
+  std::filesystem::path path;
+
+  void create()
+  {
+    auto pattern = (std::filesystem::temp_directory_path() / "o2-jet-gnn-XXXXXX").string();
+    const auto* directory = ::mkdtemp(pattern.data());
+    if (!directory) {
+      throw std::runtime_error("Cannot create temporary directory for the CCDB GNN bundle");
+    }
+    path = directory;
+  }
+
+  ~DownloadDirectory()
+  {
+    if (!path.empty()) {
+      std::error_code error;
+      std::filesystem::remove_all(path, error);
+    }
+  }
+};
 } // namespace jet_gnn_inference
 
 template <bool isMCD, typename JetTable, typename JetTaggingTable, typename JetDoubleBTaggingTable, typename JetGnnTrackIdsTable, typename JetGnnTracksTable, typename JetGnnInfTrackTable = void, typename JetGnnInfVertexTable = void>
 struct JetGnnInferenceTask {
-  static constexpr std::array<double, 3> defaultCutsMl = {0.5, 0.5, 0.5};
+  static constexpr int nFlavourClasses = 3;
   static constexpr float invalidGnnScore = -999.f;
   static constexpr float invalidDoubleBScore = -1.f;
   static constexpr std::size_t nOpenBClasses = 4;
-  static constexpr float largeNegativeNumber = -98.f;
-  static constexpr float largePositiveNumber = 9999.f;
 
   Produces<JetTaggingTable> taggingTable;
   Produces<JetDoubleBTaggingTable> doubleBTaggingTable;
+  Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetOpenBTags, aod::ChargedJetOpenBTags>> openBTaggingTable;
   jet_gnn_inference::OptionalProduces<JetGnnInfTrackTable> gnnTrackTable;
   jet_gnn_inference::OptionalProduces<JetGnnInfVertexTable> gnnVertexTable;
+  Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetDecayChainClusters, aod::ChargedJetDecayChainClusters>> recoClusters;
+  jet_gnn_inference::OptionalProduces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetTruthDecayClusters, void>> truthClusters;
 
   Configurable<float> vertexZCut{"vertexZCut", 10.0f, "Accepted z-vertex range"};
   Configurable<std::string> eventSelections{"eventSelections", "sel8", "choose event selection"};
   std::vector<int> eventSelectionBits;
-
-  // Track selection for GNN inputs
-  Configurable<float> trackDcaXYMax{"trackDcaXYMax", 1, "maximum DCA xy acceptance for tracks [cm]"};
-  Configurable<float> trackDcaZMax{"trackDcaZMax", 2, "maximum DCA z acceptance for tracks [cm]"};
 
   // Match the jetFilter and isAcceptedJet criteria in bjetTaggingGnn.cxx.
   Configurable<float> jetPtMin{"jetPtMin", 0.0, "minimum jet pT"};
@@ -97,56 +298,14 @@ struct JetGnnInferenceTask {
   Configurable<float> leadingConstituentPtMin{"leadingConstituentPtMin", -99.0, "minimum pT selection on jet constituent"};
   Configurable<float> leadingConstituentPtMax{"leadingConstituentPtMax", 9999.0, "maximum pT selection on jet constituent"};
   Configurable<float> jetAreaFractionMin{"jetAreaFractionMin", -99.0, "used to make a cut on the jet areas"};
-  Configurable<uint32_t> nTracksMin{"nTracksMin", 2, "minimum number of tracks for GNN evaluation"};
-
-  // ML configuration
-  Configurable<int> nJetConst{"nJetConst", 100, "maximum number of jet constituents to be used for ML evaluation"};
-  Configurable<float> trackPtMin{"trackPtMin", 0.15, "minimum track pT"};
-
-  Configurable<std::vector<double>> binsPtMl{"binsPtMl", std::vector<double>{5., 1000.}, "pT bin limits for ML application"};
-  Configurable<std::vector<int>> cutDirMl{"cutDirMl", std::vector<int>{cuts_ml::CutSmaller, cuts_ml::CutNot, cuts_ml::CutNot}, "Whether to reject score values greater or smaller than the threshold"};
-  Configurable<LabeledArray<double>> cutsMl{"cutsMl", {defaultCutsMl.data(), 1, 3, {"pT bin 0"}, {"b", "c", "lf"}}, "ML selections per pT bin"};
-  Configurable<int> nClassesMl{"nClassesMl", 3, "Number of classes in ML model"};
-
-  Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
-  Configurable<std::vector<std::string>> modelPathsCCDB{"modelPathsCCDB", std::vector<std::string>{"Users/c/chchoi"}, "Paths of models on CCDB"};
-  Configurable<std::vector<std::string>> onnxFileNames{"onnxFileNames", std::vector<std::string>{"gnnbjettagger_LHC25a2b_v241.onnx"}, "ONNX file names for each pT bin (if not from CCDB full path)"};
-  Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "timestamp of the ONNX file for ML model used to query in CCDB"};
-  Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "Flag to enable or disable the loading of models from CCDB"};
-
-  // GNN configuration
-  Configurable<float> dbMin{"dbMin", -15., "minimum GNN Db"};
-  Configurable<float> dbMax{"dbMax", 15., "maximum GNN Db"};
-  Configurable<double> fC{"fC", 0.018, "Parameter f_c for D_b calculation"};
-  Configurable<double> trackFC{"trackFC", 0.018, "Charm fraction for the track-origin D_b calculation"};
-  Configurable<int64_t> nJetFeat{"nJetFeat", 4, "Number of jet GNN input features"};
-  Configurable<int64_t> nTrkFeat{"nTrkFeat", 8, "Number of track GNN input features"};
-  Configurable<int64_t> nTrkOrigin{"nTrkOrigin", 5, "Number of track origin categories"};
-  struct : ConfigurableGroup {
-    std::string prefix = "gnnOutput";
-    Configurable<int> jet{"jet", -1, "Zero-based index of jet-flavour logits, or -1 for the last output"};
-    Configurable<int> track{"track", 1, "Zero-based index of track-origin logits"};
-    Configurable<int> vertex{"vertex", 0, "Zero-based index of vertex edge logits"};
-    Configurable<int> nOpenB{"nOpenB", -1, "Zero-based full-inference output index of logits for 0, 1, 2 and >2 open-B hadrons, or -1 to skip"};
-  } gnnOutput;
+  Configurable<std::string> gnnBundleDir{"gnnBundleDir", "", "Directory holding gnn_manifest.json and the ONNX bundle, or its CCDB path prefix"};
+  Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "Retrieve the GNN bundle's files from CCDB"};
+  Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "URL of the CCDB repository"};
+  Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "CCDB timestamp used for all files in the GNN bundle"};
+  Configurable<float> dbMin{"dbMin", -15., "minimum GNN Db for QA"};
+  Configurable<float> dbMax{"dbMax", 15., "maximum GNN Db for QA"};
   Configurable<bool> useBeautyDecayChains{"useBeautyDecayChains", false, "Interpret MC track truth labels using the six decay-chain categories"};
-  Configurable<std::string> edgeClusteringAlgorithm{"edgeClusteringAlgorithm", "connectedComponents", "Algorithm used to group tracks from edge logits in full inference"};
-  Configurable<float> edgeLogitThreshold{"edgeLogitThreshold", 0.f, "Accept edges with logits above this threshold in connected-components clustering"};
-  Configurable<std::vector<float>> transformFeatureJetMean{"transformFeatureJetMean",
-                                                           std::vector<float>{-999},
-                                                           "Mean values for each GNN input feature (jet)"};
-  Configurable<std::vector<float>> transformFeatureJetStdev{"transformFeatureJetStdev",
-                                                            std::vector<float>{-999},
-                                                            "Stdev values for each GNN input feature (jet)"};
-  Configurable<std::vector<float>> transformFeatureTrkMean{"transformFeatureTrkMean",
-                                                           std::vector<float>{-999},
-                                                           "Mean values for each GNN input feature (track)"};
-  Configurable<std::vector<float>> transformFeatureTrkStdev{"transformFeatureTrkStdev",
-                                                            std::vector<float>{-999},
-                                                            "Stdev values for each GNN input feature (track)"};
-  Configurable<std::string> tfFuncTypeGNN{"tfFuncTypeGNN", "asinh", "Transformation function type for GNN"};
-
-  o2::analysis::MlResponseHfTagging<float> bMlResponse;
+  Configurable<double> minMatchIoU{"minMatchIoU", 0.5, "Minimum shared-track IoU for one-to-one MC decay-chain cluster matching"};
 
   using JetTracksExt = soa::Join<aod::JetTracks, aod::JTrackExtras, aod::JTrackPIs>;
   using AnalysisJets = std::conditional_t<isMCD, soa::Join<JetTable, aod::ChargedMCDetectorLevelJetFlavourDef>, JetTable>;
@@ -157,7 +316,10 @@ struct JetGnnInferenceTask {
   using CollisionContext = std::conditional_t<isMCD, McCollisions, aod::JCollisions>;
 
   o2::analysis::GNNBjetAllocator tensorAlloc;
-  decltype(&jettaggingutilities::connectedComponents) clusterEdges = nullptr;
+  std::unique_ptr<o2::analysis::decaychain::DeepSets> deepSets;
+  jet_gnn_inference::GnnManifest gnnManifest;
+  jet_gnn_inference::GnnManifest::Slots gnnSlots;
+  o2::ml::OnnxModel gnnModel;
 
   template <typename Collision>
   bool isAcceptedCollision(Collision const& collision)
@@ -186,37 +348,12 @@ struct JetGnnInferenceTask {
       return false;
     }
 
-    if (jetAreaFractionMin > largeNegativeNumber &&
-        jet.area() < jetAreaFractionMin * o2::constants::math::PI * (jet.r() / 100.0) * (jet.r() / 100.0)) {
-      return false;
-    }
-
-    bool checkConstituentMinPt = leadingConstituentPtMin > largeNegativeNumber;
-    bool checkConstituentMaxPt = leadingConstituentPtMax < largePositiveNumber;
-    if (!checkConstituentMinPt && !checkConstituentMaxPt) {
-      return true;
-    }
-
-    bool isMinLeadingConstituent = !checkConstituentMinPt;
-    bool isMaxLeadingConstituent = true;
-    for (auto const& constituent : jet.template tracks_as<Tracks>()) {
-      double pt = constituent.pt();
-      if (checkConstituentMinPt && pt >= leadingConstituentPtMin) {
-        isMinLeadingConstituent = true;
-      }
-      if (checkConstituentMaxPt && pt > leadingConstituentPtMax) {
-        isMaxLeadingConstituent = false;
-      }
-    }
-    return isMinLeadingConstituent && isMaxLeadingConstituent;
+    return jettaggingutilities::jetAcceptanceWithAreaAndLeadingConstituentPt<Tracks>(jet, jetAreaFractionMin.value, leadingConstituentPtMin.value, leadingConstituentPtMax.value);
   }
 
   template <typename Jet>
   void fillHistograms(Jet const& jet, float db, std::vector<float> const* trackScores = nullptr)
   {
-    if (!isAcceptedJet<JetTracksExt>(jet)) {
-      return;
-    }
     float dbRange;
     if (db < dbMin) {
       dbRange = 0.5; // underflow
@@ -320,6 +457,78 @@ struct JetGnnInferenceTask {
 
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
+  void initGnn(bool fullInference)
+  {
+    using jet_gnn_inference::BundleManifest;
+    using jet_gnn_inference::GnnManifest;
+    if (gnnBundleDir.value.empty()) {
+      throw std::runtime_error("Set gnnBundleDir to a directory containing gnn_manifest.json");
+    }
+
+    const std::filesystem::path source(gnnBundleDir.value);
+    auto directory = source;
+    jet_gnn_inference::DownloadDirectory staging;
+    o2::ccdb::CcdbApi ccdbApi;
+    auto timestamp = timestampCCDB.value;
+    if (loadModelsFromCCDB) {
+      staging.create();
+      directory = staging.path;
+      ccdbApi.init(ccdbUrl);
+      if (timestamp < 0) {
+        timestamp = o2::ccdb::getCurrentTimestamp();
+      }
+    } else if (!std::filesystem::is_directory(directory)) {
+      throw std::runtime_error("gnnBundleDir is not a directory: " + directory.string());
+    }
+    auto fetch = [&](std::string const& file) {
+      const auto path = directory / file;
+      if (loadModelsFromCCDB) {
+        const auto key = (source / file).generic_string();
+        std::vector<char> bytes;
+        std::map<std::string, std::string> headers;
+        ccdbApi.loadFileToMemory(bytes, key, {}, timestamp, &headers, "", "", "", false);
+        if (bytes.empty() || headers.contains("Error")) {
+          throw std::runtime_error("Cannot retrieve GNN bundle file " + key);
+        }
+        std::ofstream stream(path, std::ios::binary);
+        if (!stream.write(bytes.data(), bytes.size())) {
+          throw std::runtime_error("Cannot stage GNN bundle file " + path.string());
+        }
+      }
+      return path;
+    };
+
+    gnnManifest = GnnManifest(fetch(GnnManifest::file), fullInference);
+    const auto modelPath = fetch(gnnManifest.modelFile);
+    BundleManifest::verifyHash(modelPath, gnnManifest.modelSha256);
+    const bool refine = fullInference && gnnManifest.packed;
+    gnnModel.initModel(modelPath.string(), false, refine ? 1 : 0);
+    const auto session = gnnModel.getSession();
+    gnnSlots = gnnManifest.validateModel(*session, fullInference);
+
+    auto& features = gnnManifest.features;
+    if (refine) {
+      const auto manifestPath = fetch(gnnManifest.deepSetsFile);
+      BundleManifest::verifyHash(manifestPath, gnnManifest.deepSetsSha256);
+      if (loadModelsFromCCDB) {
+        const auto doc = BundleManifest::read(manifestPath);
+        const auto& graphs = BundleManifest::field(doc, "graphs");
+        for (const char* key : {"track_encoder", "cluster_scorer"}) {
+          const auto& graph = BundleManifest::field(graphs, key);
+          fetch(BundleManifest::fileName(BundleManifest::field(graph, "file")));
+        }
+      }
+      deepSets = std::make_unique<o2::analysis::decaychain::DeepSets>(manifestPath);
+      if (features != deepSets->gnnTransform()) {
+        throw std::runtime_error("GNN and DeepSets manifests disagree on the GNN feature transform");
+      }
+      deepSets->validateGnn(*session, gnnSlots.edge, gnnSlots.track, gnnSlots.openB, gnnSlots.flavour);
+    }
+
+    tensorAlloc = o2::analysis::GNNBjetAllocator(features.jetMean.size(), features.trackMean.size(), nFlavourClasses, gnnManifest.nTrackOrigins,
+                                               features.jetMean, features.jetStdev, features.trackMean, features.trackStdev, gnnManifest.maxTracks, features.function);
+  }
+
   void init(InitContext const&)
   {
     eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
@@ -331,51 +540,17 @@ struct JetGnnInferenceTask {
         LOG(fatal) << "processGnnFull requires a task with a track prediction output.";
       }
     }
-    if (doprocessGnnFull) {
-      std::array indices{gnnOutput.jet.value, gnnOutput.track.value, gnnOutput.vertex.value, gnnOutput.nOpenB.value};
-      std::ranges::sort(indices);
-      if (gnnOutput.track.value < 0 || gnnOutput.vertex.value < 0 || gnnOutput.nOpenB.value < -1 ||
-          std::ranges::adjacent_find(indices, [](int a, int b) { return a >= 0 && a == b; }) != indices.end()) {
-        LOG(fatal) << "Full inference requires distinct output indices. Use -1 to select the last jet output or indicate that nOpenB is absent.";
-      }
-      if (edgeClusteringAlgorithm.value == "connectedComponents") {
-        clusterEdges = &jettaggingutilities::connectedComponents;
-      } else {
-        LOG(fatal) << "Unknown GNN edge clustering algorithm: " << edgeClusteringAlgorithm.value;
-      }
-      if (!std::isfinite(edgeLogitThreshold.value)) {
-        LOG(fatal) << "GNN edgeLogitThreshold must be finite.";
+    if constexpr (isMCD) {
+      if (doprocessGnnFull && (!std::isfinite(minMatchIoU.value) || minMatchIoU.value <= 0. || minMatchIoU.value > 1.)) {
+        LOG(fatal) << "minMatchIoU must be in (0, 1].";
       }
     }
     if (doprocessGnnTag || doprocessGnnFull) {
-      if (gnnOutput.jet.value < -1) {
-        LOG(fatal) << "gnnOutput.jet must be a nonnegative index or -1 for the last output.";
+      try {
+        initGnn(doprocessGnnFull);
+      } catch (std::exception const& e) {
+        LOG(fatal) << "Cannot initialize the GNN bundle " << gnnBundleDir.value << ": " << e.what();
       }
-      // analyzeJetTrackInfo4GNN supplies four jet features and eight track features.
-      if (nJetFeat != 4 || nTrkFeat != 8 || nClassesMl != 3 || nJetConst <= 0) {
-        LOG(fatal) << "GNN jet tagging requires nJetFeat=4, nTrkFeat=8, nClassesMl=3 and nJetConst>0.";
-      }
-      if (doprocessGnnFull && ((nTrkOrigin != 5 && nTrkOrigin != 6) || !std::isfinite(trackFC.value) || trackFC < 0. || trackFC > 1.)) {
-        LOG(fatal) << "Track-origin inference requires nTrkOrigin=5 or 6 and trackFC in [0, 1].";
-      }
-      if (transformFeatureJetMean.value.size() != static_cast<std::size_t>(nJetFeat.value) ||
-          transformFeatureJetStdev.value.size() != static_cast<std::size_t>(nJetFeat.value) ||
-          transformFeatureTrkMean.value.size() != static_cast<std::size_t>(nTrkFeat.value) ||
-          transformFeatureTrkStdev.value.size() != static_cast<std::size_t>(nTrkFeat.value)) {
-        LOG(fatal) << "GNN normalization vectors must match nJetFeat and nTrkFeat.";
-      }
-      bMlResponse.configure(binsPtMl, cutsMl, cutDirMl, nClassesMl);
-      if (loadModelsFromCCDB) {
-        o2::ccdb::CcdbApi ccdbApi;
-        ccdbApi.init(ccdbUrl);
-        bMlResponse.setModelPathsCCDB(onnxFileNames, ccdbApi, modelPathsCCDB, timestampCCDB);
-      } else {
-        bMlResponse.setModelPathsLocal(onnxFileNames);
-      }
-      bMlResponse.init();
-
-      tensorAlloc = o2::analysis::GNNBjetAllocator(nJetFeat.value, nTrkFeat.value, nClassesMl.value, nTrkOrigin.value, transformFeatureJetMean.value, transformFeatureJetStdev.value, transformFeatureTrkMean.value, transformFeatureTrkStdev.value, nJetConst, tfFuncTypeGNN.value);
-
       registry.add("h2_count_db", "#it{D}_{b} underflow/overflow;Jet flavour;#it{D}_{b} range", {HistType::kTH2F, {{4, 0., 4.}, {3, 0., 3.}}});
       auto h2CountDb = registry.get<TH2>(HIST("h2_count_db"));
       h2CountDb->GetXaxis()->SetBinLabel(1, "b-jet");
@@ -398,7 +573,7 @@ struct JetGnnInferenceTask {
       nClustersHist->GetXaxis()->SetBinLabel(2, "1");
       nClustersHist->GetXaxis()->SetBinLabel(3, "2");
       nClustersHist->GetXaxis()->SetBinLabel(4, ">2");
-      registry.add("h_clusterSize", "Predicted cluster size;Tracks per cluster;Clusters", {HistType::kTH1F, {{nJetConst.value, 0.5, nJetConst.value + 0.5}}});
+      registry.add("h_clusterSize", "Predicted cluster size;Tracks per cluster;Clusters", {HistType::kTH1F, {{gnnManifest.maxTracks, 0.5, gnnManifest.maxTracks + 0.5}}});
       registry.add("h_trackDb", "#it{d}_{b} inclusive track;#it{d}_{b}", {HistType::kTH1F, {{50, -20., 30.}}});
       if constexpr (isMCD) {
         registry.add("h_trackDb_b", "#it{d}_{b} b-track;#it{d}_{b}", {HistType::kTH1F, {{50, -20., 30.}}});
@@ -411,6 +586,7 @@ struct JetGnnInferenceTask {
   struct JetScores {
     float db = invalidGnnScore;
     float doubleB = invalidDoubleBScore;
+    int8_t nOpenB = -1;
   };
 
   // Provisional discriminant: the softmax probability of the exactly-two class.
@@ -450,11 +626,8 @@ struct JetGnnInferenceTask {
         auto const gnnTracks = jet.template tracksGnn_as<JetGnnTracksTable>();
         trackScores->assign(gnnTracks.size(), invalidGnnScore);
         vertexIndices->assign(gnnTracks.size(), 0);
-        if (gnnTracks.size() == 0 || gnnTracks.size() < nTracksMin) {
-          return {};
-        }
-        if (gnnTracks.size() > static_cast<std::size_t>(nJetConst.value)) {
-          LOG(fatal) << "GNN backbone contains " << gnnTracks.size() << " tracks, exceeding nJetConst=" << nJetConst.value << ". Increase the inference allocator limit to match jetGnnDefinition.";
+        if (gnnTracks.size() > static_cast<std::size_t>(gnnManifest.maxTracks)) {
+          LOG(fatal) << "GNN backbone contains " << gnnTracks.size() << " tracks, exceeding the bundle max_ntracks=" << gnnManifest.maxTracks << ". Configure jetGnnDefinition.nJetConst to match the bundle.";
         }
         trkFeat.reserve(gnnTracks.size());
         for (std::size_t nodeIndex = 0; nodeIndex < gnnTracks.size(); ++nodeIndex) {
@@ -470,70 +643,87 @@ struct JetGnnInferenceTask {
         LOG(fatal) << "Track-origin inference requires a task with a track prediction output.";
       }
     } else {
-      if (!isAcceptedJet<Tracks>(jet)) {
-        return {};
-      }
-      jettaggingutilities::analyzeJetTrackInfo4GNN(jet, tracks, trkFeat, trackPtMin, trackDcaXYMax, trackDcaZMax, nJetConst);
-      if (trkFeat.empty() || trkFeat.size() < nTracksMin) {
-        LOGF(debug, "GNN inference, no selected tracks or fewer than nTracksMin (%d)", jet.globalIndex());
+      jettaggingutilities::analyzeJetTrackInfo4GNN(jet, tracks, trkFeat, gnnManifest.trackPtMin, gnnManifest.trackDcaXYMax, gnnManifest.trackDcaZMax, gnnManifest.maxTracks);
+      if (trkFeat.empty() || trkFeat.size() < gnnManifest.minTracks) {
+        LOGF(debug, "GNN inference, fewer selected tracks than required by the bundle (%d)", jet.globalIndex());
         return {};
       }
     }
 
     std::vector<float> jetFeat{jet.pt(), jet.phi(), jet.eta(), jet.mass()};
-    std::vector<float> feat;
-    std::vector<Ort::Value> gnnInput;
-    tensorAlloc.getGNNInput(jetFeat, trkFeat, feat, gnnInput);
-
-    auto outputs = bMlResponse.getModelOutputs(gnnInput, 0);
-    if (outputs.empty()) {
-      LOG(error) << "GNN returned no outputs; keeping invalid predictions.";
-      return {};
-    }
     if constexpr (fullInference) {
-      if (gnnOutput.jet.value == -1) {
-        const auto lastIndex = static_cast<int>(outputs.size() - 1);
-        if (gnnOutput.track.value == lastIndex || gnnOutput.vertex.value == lastIndex || gnnOutput.nOpenB.value == lastIndex) {
-          LOG(fatal) << "gnnOutput.jet=-1 selects index " << lastIndex << ", which is already assigned to another output.";
+      if (deepSets) {
+        using o2::analysis::decaychain::finiteOrZero;
+        std::ranges::transform(jetFeat, jetFeat.begin(), finiteOrZero);
+        for (auto& track : trkFeat) {
+          std::ranges::transform(track, track.begin(), finiteOrZero);
         }
       }
     }
-    auto getOutput = [&outputs](Configurable<int> const& output, std::size_t expectedSize, bool allowExtraLogits = false) -> std::vector<float> const& {
-      const int index = output.value;
-      if (index < -1 || (index >= 0 && static_cast<std::size_t>(index) >= outputs.size())) {
-        LOG(fatal) << output.name << " index " << index << " is out of range for a model with " << outputs.size() << " outputs.";
+    std::vector<float> feat;
+    std::vector<Ort::Value> gnnInput;
+    tensorAlloc.getGNNInput(jetFeat, trkFeat, feat, gnnInput);
+    if (deepSets && !o2::analysis::decaychain::allFinite(feat)) {
+      LOG(fatal) << "DeepSets normalization produced non-finite GNN input for jet " << jet.globalIndex();
+    }
+
+    const auto outputs = gnnModel.evalModelFull<float>(gnnInput);
+    if (outputs.empty()) {
+      if (deepSets) {
+        LOG(fatal) << "Packed GNN inference failed for jet " << jet.globalIndex();
       }
-      auto& logits = index == -1 ? outputs.back() : outputs[index];
-      if (allowExtraLogits && logits.size() > expectedSize) {
-        logits.resize(expectedSize);
+      LOG(error) << "GNN returned no outputs; keeping invalid predictions.";
+      return {};
+    }
+    auto getOutput = [&outputs](int index, std::size_t expectedSize, char const* head, bool allowExtraLogits = false) {
+      if (index < 0 || static_cast<std::size_t>(index) >= outputs.size()) {
+        LOG(fatal) << "Missing GNN output " << head;
       }
-      if (logits.size() != expectedSize) {
-        LOG(fatal) << output.name << " at index " << index << " has " << logits.size() << " logits. Expected " << expectedSize << '.';
+      auto const& logits = outputs[index];
+      if (logits.size() < expectedSize || (!allowExtraLogits && logits.size() != expectedSize)) {
+        LOG(fatal) << "GNN output " << head << " has " << logits.size() << " logits; expected " << expectedSize;
       }
-      return logits;
+      return std::span<const float>(logits).first(expectedSize);
     };
 
     JetScores scores;
-    scores.db = jettaggingutilities::getDb(getOutput(gnnOutput.jet, nClassesMl.value, !fullInference), fC);
+    const auto flavourLogits = getOutput(gnnSlots.flavour, nFlavourClasses, "flavour_logits", !fullInference);
+    scores.db = jettaggingutilities::getDb(std::vector<float>(flavourLogits.begin(), flavourLogits.end()), gnnManifest.fC);
     if constexpr (fullInference) {
       const auto nEdges = trkFeat.size() * trkFeat.size();
-      auto const& edgeLogits = getOutput(gnnOutput.vertex, nEdges);
-      auto const& nodeLogits = getOutput(gnnOutput.track, trkFeat.size() * static_cast<std::size_t>(nTrkOrigin.value));
-      if (gnnOutput.nOpenB.value >= 0) {
-        const auto& logits = getOutput(gnnOutput.nOpenB, nOpenBClasses);
+      const auto nOutputEdges = deepSets ? trkFeat.size() * (trkFeat.size() + 1) / 2 : nEdges;
+      const auto edgeLogits = getOutput(gnnSlots.edge, nOutputEdges, "edge_logits");
+      const auto nodeLogits = getOutput(gnnSlots.track, trkFeat.size() * gnnManifest.nTrackOrigins, "track_origin_logits");
+      if (gnnSlots.openB >= 0) {
+        const auto logits = getOutput(gnnSlots.openB, nOpenBClasses, "open_b_logits");
         scores.doubleB = getDoubleBScore(std::span<const float, nOpenBClasses>{logits});
+        if (scores.doubleB != invalidDoubleBScore) {
+          scores.nOpenB = static_cast<int8_t>(std::ranges::max_element(logits) - logits.begin());
+        }
       }
-      // The input tensor stores all sources followed by all targets. Use its
-      // ordering for the output logits, including the self-loops.
-      const auto* edgeIndices = gnnInput.front().GetTensorData<int64_t>();
-      *vertexIndices = clusterEdges(trkFeat.size(), std::span{edgeIndices, nEdges}, std::span{edgeIndices + nEdges, nEdges}, edgeLogits, edgeLogitThreshold.value);
+      if (deepSets) {
+        if (scores.nOpenB < 0) {
+          LOGF(debug, "Invalid Open-B prediction for jet %d; skipping DeepSets refinement", jet.globalIndex());
+          return scores;
+        }
+        try {
+          const auto openB = getOutput(gnnSlots.openB, nOpenBClasses, "open_b_logits");
+          *vertexIndices = deepSets->run(std::span<const float, 4>{jetFeat}, trkFeat, feat, edgeLogits, nodeLogits, std::span<const float, nOpenBClasses>{openB}).labels;
+        } catch (std::exception const& e) {
+          LOG(fatal) << "DeepSets refinement failed for jet " << jet.globalIndex() << ": " << e.what();
+        }
+      } else {
+        // Directed logits follow the edge-input ordering: sources, then targets.
+        const auto* edgeIndices = gnnInput.front().GetTensorData<int64_t>();
+        *vertexIndices = jettaggingutilities::connectedComponents(trkFeat.size(), std::span{edgeIndices, nEdges}, std::span{edgeIndices + nEdges, nEdges}, edgeLogits, gnnManifest.edgeThreshold);
+      }
       fillClusterHistograms(*vertexIndices);
-      std::vector<float> trackLogits(nTrkOrigin.value);
+      std::vector<float> trackLogits(gnnManifest.nTrackOrigins);
       for (std::size_t nodeIndex = 0; nodeIndex < trkFeat.size(); ++nodeIndex) {
         for (std::size_t category = 0; category < trackLogits.size(); ++category) {
           trackLogits[category] = nodeLogits[nodeIndex * trackLogits.size() + category];
         }
-        float score = jettaggingutilities::getTrackDb(trackLogits, trackFC);
+        float score = jettaggingutilities::getTrackDb(trackLogits, gnnManifest.trackFC);
         (*trackScores)[nodeIndex] = !std::isfinite(score) ? invalidGnnScore : score;
       }
     }
@@ -551,26 +741,52 @@ struct JetGnnInferenceTask {
 
   void processGnnTag(typename Collisions::iterator const& collision, AnalysisJets const& jets, JetTracksExt const& tracks, CollisionContext const&)
   {
-    bool acceptedCollision = isAcceptedCollision(collision);
+    const bool acceptedCollision = isAcceptedCollision(collision);
     // Preserve a one-to-one positional join with Jets, including jets rejected
     // by collision/jet selection or with insufficient GNN input tracks.
     for (auto const& jet : jets) {
       if (taggingTable.lastIndex() + 1 != jet.globalIndex()) {
         LOG(fatal) << "GNN inference requires jets ordered by collision with valid collision indices.";
       }
-      const float db = acceptedCollision ? evaluateJet(jet, tracks) : invalidGnnScore;
+      const bool acceptedJet = acceptedCollision && isAcceptedJet<JetTracksExt>(jet);
+      const float db = acceptedJet ? evaluateJet(jet, tracks) : invalidGnnScore;
       taggingTable(0, -1.f, db);
-      if (acceptedCollision) {
+      if (acceptedJet) {
         fillHistograms(jet, db);
       }
     }
   }
   PROCESS_SWITCH(JetGnnInferenceTask, processGnnTag, "Run GNN inference and fill jet tagging tables", false);
 
+  void writeDecayChainClusters(int64_t jetId, analysis::decaychain::Clusters const& reco, analysis::decaychain::Clusters& truth,
+                               analysis::decaychain::Overlaps const& overlaps)
+  {
+    if constexpr (isMCD) {
+      for (auto& [id, cluster] : truth) {
+        const auto& p = cluster.momentum;
+        truthClusters(jetId, id, cluster.members, p.Px(), p.Py(), p.Pz(), p.E(), p.M());
+        cluster.row = truthClusters.lastIndex();
+      }
+      const auto matches = analysis::decaychain::matchClusters(reco, truth, overlaps, minMatchIoU.value);
+      for (auto const& [id, cluster] : reco) {
+        const auto match = matches.find(id);
+        const auto association = match != matches.end() ? match->second : analysis::decaychain::ClusterMatch{};
+        const auto& p = cluster.momentum;
+        recoClusters(jetId, id, cluster.members, p.Px(), p.Py(), p.Pz(), p.E(), p.M(), association.truthRow, association.shared, association.iou);
+      }
+    } else {
+      for (auto const& [id, cluster] : reco) {
+        const auto& p = cluster.momentum;
+        recoClusters(jetId, id, cluster.members, p.Px(), p.Py(), p.Pz(), p.E(), p.M());
+      }
+    }
+  }
+
   void processGnnFull(typename Collisions::iterator const& collision, soa::Join<AnalysisJets, JetGnnTrackIdsTable> const& jets, JetTracksExt const& tracks, JetGnnTracksTable const&, CollisionContext const&)
   {
     if constexpr (!std::is_void_v<JetGnnInfTrackTable>) {
-      bool acceptedCollision = isAcceptedCollision(collision);
+      using namespace analysis::decaychain;
+      const bool acceptedCollision = isAcceptedCollision(collision);
       std::vector<float> trackScores;
       std::vector<uint16_t> vertexIndices;
       for (auto const& jet : jets) {
@@ -578,32 +794,61 @@ struct JetGnnInferenceTask {
           LOG(fatal) << "GNN inference requires jets ordered by collision with valid collision indices.";
         }
         JetScores scores;
-        if (acceptedCollision) {
+        const bool acceptedJet = acceptedCollision && isAcceptedJet<JetTracksExt>(jet);
+        const auto nTracks = jet.tracksGnnIds().size();
+        if (acceptedJet && nTracks > 0 && nTracks >= gnnManifest.minTracks) {
           scores = evaluateJet(jet, tracks, trackScores, vertexIndices);
         } else {
-          // A different definition-side selection may have left backbone rows.
-          // Keep one invalid prediction per row instead of breaking the join.
-          trackScores.assign(jet.tracksGnnIds().size(), invalidGnnScore);
-          vertexIndices.assign(jet.tracksGnnIds().size(), 0);
+          // Preserve positional joins for rejected jets and jets with too few input tracks.
+          trackScores.assign(nTracks, invalidGnnScore);
+          vertexIndices.assign(nTracks, 0);
         }
         taggingTable(0, -1.f, scores.db);
         // Preserve positional alignment when the jet or the optional head has no prediction.
         doubleBTaggingTable(scores.doubleB);
+        openBTaggingTable(scores.nOpenB);
+        Clusters reco, truth;
+        Overlaps overlaps;
         auto const nodes = jet.template tracksGnn_as<JetGnnTracksTable>();
         for (std::size_t nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex) {
+          auto const& node = nodes[nodeIndex];
           // Thin prediction tables join positionally with the input backbone.
-          if (nodes[nodeIndex].globalIndex() != gnnTrackTable.lastIndex() + 1) {
+          if (node.globalIndex() != gnnTrackTable.lastIndex() + 1 ||
+              node.jetId() != jet.globalIndex() || node.trackIndex() != nodeIndex) {
             LOG(fatal) << "GNN backbone rows are not in jet/node order; refusing a misaligned track prediction table.";
           }
-          gnnTrackTable(trackScores[nodeIndex], vertexIndices[nodeIndex]);
+          const auto recoId = vertexIndices[nodeIndex];
+          gnnTrackTable(trackScores[nodeIndex], recoId);
+          uint16_t truthId = 0;
+          if constexpr (isMCD) {
+            truthId = std::max<int16_t>(0, node.vertexIndex());
+          }
+          if (recoId == 0 && truthId == 0) {
+            continue;
+          }
+          const auto track = node.template track_as<JetTracksExt>();
+          const auto [energy, px, py, pz] = pionMomentum(std::max(0.f, finiteOrZero(track.pt())), finiteOrZero(track.eta()), finiteOrZero(track.phi()));
+          const analysis::bjet::FourVector momentum(px, py, pz, energy);
+          if (recoId != 0) {
+            addTrack(reco[recoId], node.globalIndex(), momentum);
+          }
+          if constexpr (isMCD) {
+            if (truthId != 0) {
+              addTrack(truth[truthId], node.globalIndex(), momentum);
+              if (recoId != 0) {
+                ++overlaps[{recoId, truthId}];
+              }
+            }
+          }
         }
-        if (acceptedCollision) {
+        writeDecayChainClusters(jet.globalIndex(), reco, truth, overlaps);
+        if (acceptedJet) {
           fillHistograms(jet, scores.db, &trackScores);
         }
       }
     }
   }
-  PROCESS_SWITCH(JetGnnInferenceTask, processGnnFull, "Run GNN inference and fill jet tags, double-b scores, track scores and vertex indices", false);
+  PROCESS_SWITCH(JetGnnInferenceTask, processGnnFull, "Run GNN inference and write jet tags, track predictions and decay-chain clusters", false);
 };
 
 // One task per jet type owns the tag-only and full-inference outputs.
@@ -615,7 +860,7 @@ using JetGnnInferenceMcd = JetGnnInferenceTask<true,
                                                soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents>,
                                                aod::ChargedMCDetectorLevelJetTags, aod::ChargedMCDetectorLevelJetDoubleBTags,
                                                aod::ChargedMCDetectorLevelJetGnnTrackIds,
-                                               soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef>,
+                                               soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef>,
                                                aod::ChargedMCDetectorLevelJetGnnTrackOriginTags>;
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
