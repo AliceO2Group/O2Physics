@@ -494,8 +494,8 @@ struct LfLambdaTwoPartPolarization {
       auto postrack_v01 = v01.template posTrack_as<TrackCandidates>();
       auto negtrack_v01 = v01.template negTrack_as<TrackCandidates>();
 
-      int LambdaTag = 0;
-      int aLambdaTag = 0;
+      LambdaTag = 0;
+      aLambdaTag = 0;
 
       if (isSelectedV0Daughter(postrack_v01, 0) && isSelectedV0Daughter(negtrack_v01, 1)) {
         LambdaTag = 1;
