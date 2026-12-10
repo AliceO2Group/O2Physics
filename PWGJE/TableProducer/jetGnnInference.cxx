@@ -526,7 +526,7 @@ struct JetGnnInferenceTask {
     }
 
     tensorAlloc = o2::analysis::GNNBjetAllocator(features.jetMean.size(), features.trackMean.size(), nFlavourClasses, gnnManifest.nTrackOrigins,
-                                               features.jetMean, features.jetStdev, features.trackMean, features.trackStdev, gnnManifest.maxTracks, features.function);
+                                                 features.jetMean, features.jetStdev, features.trackMean, features.trackStdev, gnnManifest.maxTracks, features.function);
   }
 
   void init(InitContext const&)

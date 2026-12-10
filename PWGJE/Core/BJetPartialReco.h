@@ -325,7 +325,7 @@ struct JetFeatures {
 };
 
 inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const std::vector<float>> tracks,
-                               std::span<const float> transformed, std::span<const float> origins, EdgeLogits const& edges)
+                                std::span<const float> transformed, std::span<const float> origins, EdgeLogits const& edges)
 {
   const auto n = tracks.size();
   if (edges.size() != n || transformed.size() != 12 * n || origins.size() != 6 * n || !allFinite(transformed) || !allFinite(origins)) {
@@ -1403,8 +1403,7 @@ class DeepSets : private BundleManifest
     const EdgeLogits edges(tracks.size(), packed);
     const auto features = makeFeatures(jet, tracks, transformed, origins, edges);
     const auto q = chainPrior(openB, mResponse, tracks.size());
-    return refine(edges, features, q, mSettings, [this](auto const& input) { return encode(input); },
-                  [this](auto const& candidates) { return score(candidates); });
+    return refine(edges, features, q, mSettings, [this](auto const& input) { return encode(input); }, [this](auto const& candidates) { return score(candidates); });
   }
 
   Transform const& gnnTransform() const { return mTransform; }
