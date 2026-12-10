@@ -108,7 +108,7 @@ struct FemtoUniversePairTaskTrackTrack {
   FemtoUniverseEventHisto eventHisto;
 
   /// The configurables need to be passed to an std::vector
-  int vPIDPartOne, vPIDPartTwo;
+  int vPIDPartOne{}, vPIDPartTwo{};
   std::vector<float> kNsigma;
 
   /// particle part

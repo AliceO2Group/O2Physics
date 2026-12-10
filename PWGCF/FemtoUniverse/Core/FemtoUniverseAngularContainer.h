@@ -26,6 +26,7 @@
 #include "Common/Core/RecoDecay.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/O2DatabasePDGPlugin.h>
@@ -233,10 +234,10 @@ class FemtoUniverseAngularContainer
   float mMassTwo = 0.f;                                                          ///< PDG mass of particle 2
   int mPDGOne = 0;                                                               ///< PDG code of particle 1
   int mPDGTwo = 0;                                                               ///< PDG code of particle 2
-  double mPhiLow;
-  double mPhiHigh;
-  double deltaEta;
-  double deltaPhi;
+  double mPhiLow = 0.f;
+  double mPhiHigh = 0.f;
+  double deltaEta = 0.f;
+  double deltaPhi = 0.f;
 };
 
 } // namespace o2::analysis::femto_universe
