@@ -253,7 +253,7 @@ struct Chk892pp {
   Configurable<bool> cfgTruthUseInelGt0{"cfgTruthUseInelGt0", true, "Truth denominator: require INEL>0"};
   Configurable<bool> cfgTruthIncludeZvtx{"cfgTruthIncludeZvtx", true, "Truth denominator: also require |vtxz|<cfgEvtZvtx"};
 
-  float lCentrality = 0.f;
+	float lCentrality = -999.f;
 
   // PDG code
   int kPDGK0s = kK0Short;
@@ -1021,7 +1021,7 @@ struct Chk892pp {
         const double ptreco = lResoKstar.Pt();
         const double yreco = lResoKstar.Rapidity();
 
-        if (yreco < KstarCuts.cfgKstarMinRap || yreco > KstarCuts.cfgKstarMaxRap)
+				if (yreco < KstarCuts.cfgKstarMinRap || yreco > KstarCuts.cfgKstarMaxRap)
           continue;
 
         double ptgen = 0, ygen = 0;
