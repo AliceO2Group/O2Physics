@@ -129,6 +129,7 @@ class StrangenessTofPidBase
 {
  public:
   StrangenessTofPidBase() : mRand(0) {}
+  virtual ~StrangenessTofPidBase() = default;
   void setRandomSeed(const int seed) { mRand.SetSeed(seed); }
   void setMagneticField(const float b) { mMagneticField = b; }
   void setInnerResolution(const float res) { mInnerResolution = res; }
@@ -157,7 +158,7 @@ class StrangenessTofPidBase
     setInnerLength(ilength);
     setOuterLength(olength);
   }
-  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f)
+  virtual void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f)
   {
     switch (type) {
       case TrackType::Positive:
@@ -345,7 +346,7 @@ class StrangenessTofPidBase
       }};
   }
 
-  void reset()
+  virtual void reset()
   {
     mV0DaughterTimesSmeared = false;
     mPosTrackTime = 0.f;
@@ -405,7 +406,7 @@ template <>
 class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
 {
  public:
-  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f)
+  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f) override
   {
     switch (type) {
       case TrackType::Bachelor:
@@ -453,7 +454,7 @@ class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
       }};
   }
 
-  void reset()
+  void reset() override
   {
     mBachTimeSmeared = false;
     mBachTrackTime = 0.f;
