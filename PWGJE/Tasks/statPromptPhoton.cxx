@@ -296,8 +296,8 @@ struct statPromptPhoton {
 
   using jDataTrackCandidates = soa::Join<aod::JTracks, aod::JTrackPIs>;
 
-  using jMCClusters = o2::soa::Join<o2::aod::JMcClusterLbs, o2::aod::JClusters, o2::aod::JClusterTracks>;
-  using jClusters = o2::soa::Join<o2::aod::JClusters, o2::aod::JClusterTracks>;
+  using jMCClusters = o2::soa::Join<o2::aod::JMcClusterLbs, o2::aod::JClusters>;
+  using jClusters = o2::aod::JClusters;
   using jselectedCollisions = soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::EvSels, aod::JEMCCollisionLbs, aod::JMcCollisionLbs>;
   using jselectedDataCollisions = soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::EvSels, aod::JEMCCollisionLbs>;
   //  using jselectedDataCollisions = soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::JCollisionMcInfos, aod::EvSels, aod::JEMCCollisionLbs>;
@@ -717,7 +717,7 @@ struct statPromptPhoton {
 
   PROCESS_SWITCH(statPromptPhoton, processMCGen, "process MC Gen", true);
 
-  PresliceUnsorted<jEMCtracks> EMCTrackPerTrack = aod::jemctrack::trackId;
+  Preslice<jEMCtracks> EMCTrackPerCluster = aod::jemctrack::clusterId;
   int nEventsRecMC_JE = 0;
   void processMCRec_JE(jfilteredCollisions::iterator const& collision, jfilteredMCClusters const& mcclusters, jTrackCandidates const& tracks, soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs> const&, TrackCandidates const&, aod::JMcParticles const&, BcCandidates const&, jEMCtracks const& emctracks, aod::JetMcCollisions const&)
   {
@@ -802,7 +802,7 @@ struct statPromptPhoton {
       bool chargetrigger = false; // is definitely not a neutral cluster
       // double photonPt = 0.0;
       double truephotonPt = 0.0;
-      auto tracksofcluster = mccluster.matchedTracks_as<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>>();
+      auto tracksofcluster = emctracks.sliceBy(EMCTrackPerCluster, mccluster.globalIndex());
       ///////////////
       ///////////////
       ///////////////
@@ -832,15 +832,14 @@ struct statPromptPhoton {
       // first, we check if veto is required
       double sumptT = 0;
       bool clusterqa = false;
-      for (auto& ctrack : tracksofcluster) {
+      for (auto& emctrack : tracksofcluster) {
+        auto ctrack = emctrack.track_as<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>>();
         double etaT, phiT;
 
         if (cfgJETracks) {
           if (!jetderiveddatautilities::selectTrack(ctrack, trackFilter)) {
             continue;
           }
-          auto emctracksPerTrack = emctracks.sliceBy(EMCTrackPerTrack, ctrack.globalIndex());
-          auto emctrack = emctracksPerTrack.iteratorAt(0);
           etaT = emctrack.etaEmcal();
           phiT = emctrack.phiEmcal();
         } else {
@@ -919,7 +918,8 @@ struct statPromptPhoton {
       ///////////////
 
       // check if cluster is good
-      for (auto& ctrack : tracksofcluster) {
+      for (auto& emctrack : tracksofcluster) {
+        auto ctrack = emctrack.track_as<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>>();
         if (cfgJETracks) {
           if (!jetderiveddatautilities::selectTrack(ctrack, trackFilter)) {
             continue;
@@ -1275,7 +1275,7 @@ struct statPromptPhoton {
 
       bool photontrigger = false; // is a neutral cluster
       bool chargetrigger = false; // is definitely not a neutral cluster
-      auto tracksofcluster = cluster.matchedTracks_as<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>>();
+      auto tracksofcluster = emctracks.sliceBy(EMCTrackPerCluster, cluster.globalIndex());
 
       ///*GEOMETRICAL CUT*///
 
@@ -1308,14 +1308,13 @@ struct statPromptPhoton {
       // first, we check if veto is required
       double sumptT = 0;
       bool clusterqa = false;
-      for (auto& ctrack : tracksofcluster) {
+      for (auto& emctrack : tracksofcluster) {
+        auto ctrack = emctrack.track_as<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>>();
         double etaT, phiT;
         if (cfgJETracks) {
           if (!jetderiveddatautilities::selectTrack(ctrack, trackFilter)) {
             continue;
           }
-          auto emctracksPerTrack = emctracks.sliceBy(EMCTrackPerTrack, ctrack.globalIndex());
-          auto emctrack = emctracksPerTrack.iteratorAt(0);
           etaT = emctrack.etaEmcal();
           phiT = emctrack.phiEmcal();
         } else {
@@ -1749,18 +1748,17 @@ struct statPromptPhoton {
       // now we do cluster tracks
       bool photontrigger = false; // is a neutral cluster
       bool chargetrigger = false; // is definitely not a neutral cluster
-      auto tracksofcluster = mccluster.matchedTracks_as<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>>();
+      auto tracksofcluster = emctracks.sliceBy(EMCTrackPerCluster, mccluster.globalIndex());
       // first, we check if veto is required
       double sumptT = 0;
       bool clusterqa = false;
-      for (auto& ctrack : tracksofcluster) {
+      for (auto& emctrack : tracksofcluster) {
+        auto ctrack = emctrack.track_as<soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>>();
         double etaT, phiT;
         if (cfgJETracks) {
           if (!jetderiveddatautilities::selectTrack(ctrack, trackFilter)) {
             continue;
           }
-          auto emctracksPerTrack = emctracks.sliceBy(EMCTrackPerTrack, ctrack.globalIndex());
-          auto emctrack = emctracksPerTrack.iteratorAt(0);
           etaT = emctrack.etaEmcal();
           phiT = emctrack.phiEmcal();
         } else {

@@ -101,6 +101,11 @@ o2physics_add_dpl_workflow(upc-cand-producer-barrel
                            PUBLIC_LINK_LIBRARIES O2::Framework O2::CCDB O2::DataFormatsParameters O2Physics::AnalysisCore
                            COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(upc-rof-skim-producer
+                           SOURCES upcRofSkimProducer.cxx
+                           PUBLIC_LINK_LIBRARIES O2::Framework O2::CCDB O2::DataFormatsParameters O2Physics::AnalysisCore
+                           COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(muon-efficiency-producer
                            SOURCES muonEfficiencyProducer.cxx
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2::GlobalTracking
