@@ -1202,6 +1202,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     Configurable<bool> matchKinkedDecayTopology{"matchKinkedDecayTopology", true, "Match also candidates with tracks that decay with kinked topology"};
     Configurable<bool> matchInteractionsWithMaterial{"matchInteractionsWithMaterial", true, "Match also candidates with tracks that interact with material"};
     Configurable<bool> fillGenQaHists{"fillGenQaHists", true, "Fill QA histograms for MC.Gen"};
+    Configurable<bool> fillOmegacDecayCheck{"fillOmegacDecayCheck", false, "Fill Omegac0 generated decay-chain diagnostics"};
   } configs;
 
   std::array<int, NMcDecayChannels> pdgOfCharmBaryon{+kXiC0, +kXiC0, +kOmegaC0, +kOmegaC0, +kOmegaC0};
@@ -1295,6 +1296,20 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#bar{#Omega^{0}_{c}} #rightarrow #Omega #pi");
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#bar{#Omega^{0}_{c}} #rightarrow #Omega K");
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#bar{#Omega^{0}_{c}} #rightarrow #Xi #pi");
+
+    // Omegac0 -> Omega pi generated decay-chain check
+    AxisSpec axisOmegacGenPt{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen, "#it{p}_{T} (GeV/#it{c})"};
+    AxisSpec axisDecayStage{4, -0.5, 3.5, "Generated decay stage"};
+    registry.add("hOmegacDecayStagesPrompt", "Prompt #Omega_{c}^{0} decay-chain check", {kTH2F, {axisOmegacGenPt, axisDecayStage}});
+    registry.add("hOmegacDecayStagesNonPrompt", "Non-prompt #Omega_{c}^{0} decay-chain check", {kTH2F, {axisOmegacGenPt, axisDecayStage}});
+    auto hPrompt = registry.get<TH2>(HIST("hOmegacDecayStagesPrompt"));
+    auto hNonPrompt = registry.get<TH2>(HIST("hOmegacDecayStagesNonPrompt"));
+    for (auto& h : {hPrompt, hNonPrompt}) {
+      h->GetYaxis()->SetBinLabel(1, "All #Omega_{c}^{0}");
+      h->GetYaxis()->SetBinLabel(2, "#Omega_{c}^{0} #rightarrow #Omega^{-}#pi^{+}");
+      h->GetYaxis()->SetBinLabel(3, "#Omega^{-} #rightarrow #Lambda K^{-}");
+      h->GetYaxis()->SetBinLabel(4, "#Lambda #rightarrow p#pi^{-}");
+    }
   }
 
   template <typename Track, std::size_t N>
@@ -1451,6 +1466,63 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
         if (particle.fromBackgroundEvent() && configs.rejectBackground) {
           rowMcMatchGenCascBach(flagChannelMain, origin, flagChannelResonant, -1);
           continue;
+        }
+
+        // Diagnostic: generated Omegac0 -> Omega pi decay chain
+        if (configs.fillOmegacDecayCheck && std::abs(particle.pdgCode()) == kOmegaC0) {
+          std::vector<int> bHadMothersCheck{};
+          const int8_t originCheck = RecoDecay::getCharmHadronOrigin(mcParticles, particle, false, &bHadMothersCheck);
+
+          auto fillDecayStage = [&](int stage) {
+            if (originCheck == RecoDecay::OriginType::Prompt) {
+              registry.fill(HIST("hOmegacDecayStagesPrompt"), particle.pt(), static_cast<float>(stage));
+            } else if (originCheck == RecoDecay::OriginType::NonPrompt) {
+              registry.fill(HIST("hOmegacDecayStagesNonPrompt"), particle.pt(), static_cast<float>(stage));
+            }
+          };
+
+          // All generated Omegac0 (and charge conjugates)
+          fillDecayStage(0);
+          int8_t signCheck = 0;
+
+          // Omegac0 -> Omega- + pi+
+          if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, particle, +kOmegaC0, std::array{+kOmegaMinus, +kPiPlus}, true, &signCheck)) {
+            fillDecayStage(1);
+            bool matchedOmega = false;
+            bool matchedFullChain = false;
+
+            for (auto const& omega : particle.template daughters_as<aod::McParticles>()) {
+              if (std::abs(omega.pdgCode()) != kOmegaMinus) {
+                continue;
+              }
+              // Omega- -> Lambda + K-
+              if (!RecoDecay::isMatchedMCGen<false, true>(mcParticles, omega, +kOmegaMinus, std::array{+kLambda0, +kKMinus}, true)) {
+                continue;
+              }
+              matchedOmega = true;
+
+              for (const auto& lambda : omega.template daughters_as<aod::McParticles>()) {
+                if (std::abs(lambda.pdgCode()) != kLambda0) {
+                  continue;
+                }
+                // Lambda -> p + pi-
+                if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, lambda, +kLambda0, std::array{+kProton, +kPiMinus}, true)) {
+                  matchedFullChain = true;
+                  break;
+                }
+              } // Lambda daughter loop
+              if (matchedFullChain) {
+                break;
+              }
+            } // Omega daughter loop
+
+            if (matchedOmega) {
+              fillDecayStage(2);
+            }
+            if (matchedFullChain) {
+              fillDecayStage(3);
+            }
+          }
         }
 
         for (int decayChannel = 0; decayChannel < NMcDecayChannels; ++decayChannel) {
