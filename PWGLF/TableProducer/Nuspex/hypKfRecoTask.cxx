@@ -468,7 +468,6 @@ struct McCollInfo {
   bool passedEvSel{false};
   bool hasRecoParticle{false};
   int tableIndex{-1};
-  McCollInfo() = default;
 }; // struct McCollInfo
 
 struct DaughterCombinations {
