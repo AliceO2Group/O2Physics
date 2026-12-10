@@ -2795,7 +2795,7 @@ void FlowPtContainer::createCumulantList()
 }
 void FlowPtContainer::calculateCumulantHists(std::vector<TH1*> inh, int ind)
 {
-  auto binomial = [&](const int n, const int m) { assert(n >= m); return FactorialArray[n]/(FactorialArray[m]*FactorialArray[n-m]); };
+  auto binomial = [&](const int n, const int m) { return FactorialArray[n] / (FactorialArray[m] * FactorialArray[n - m]); };
   for (int m = 1; m <= mpar; ++m) {
     TH1* reth = dynamic_cast<TH1*>(inh[m - 1]->Clone(Form("reth%i_%i", m, ind)));
     // TH1* hWeights = (TH1*)inh[m-1]->Clone(Form("hWeights%i_%i",m,ind));

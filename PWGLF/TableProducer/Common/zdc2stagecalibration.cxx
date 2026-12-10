@@ -288,6 +288,12 @@ struct zdc2stagecalibration {
                  {{100, 0., 100.}, {16, -0.8, 0.8}, {4, 0., 4.}});
       histos.add("TPCV1EtaQA/hTrackCounts", "Selected tracks;centrality (%);track #eta", kTH2F,
                  {{100, 0., 100.}, {16, -0.8, 0.8}});
+      // Reference indices: 0 full, 1 positive eta, 2 negative eta, 3 sign-weighted full,
+      // 4 eta > 0.2, 5 eta < -0.2, 6 sign-weighted |eta| > 0.2 (all within the configured eta acceptance).
+      // Moment indices: 0-2 SP(AC, A-TPC, C-TPC), 3-5 cos(AC, A-TPC, C-TPC),
+      // 6-8 |QA|, |QC|, |QTPC|, 9 TPC multiplicity. All filled once per selected event.
+      histos.add("TPCV1EtaQA/pEventPlaneCorrelations", "Event-level TPC-ZDC correlations;centrality (%);reference index;moment index", kTProfile3D,
+                 {{100, 0., 100.}, {7, 0., 7.}, {10, 0., 10.}});
     }
 
     AxisSpec resolutionCentralityAxis = {100, 0.0, 100.0, "centrality (%)"};
@@ -1644,6 +1650,14 @@ struct zdc2stagecalibration {
     // Same-side Q after the enabled corrections, per-track unit weights.
     // This is NOT a fitted v1 nor resolution-corrected; use a separate plotting macro.
     if (cfgTPCV1Correlation.value && calibrationStage.value == 2) {
+      std::array<double, 7> tpcQx{};
+      std::array<double, 7> tpcQy{};
+      std::array<int, 7> tpcMultiplicity{};
+      const auto addTPCTrack = [&](std::size_t reference, double tx, double ty) {
+        tpcQx[reference] += tx;
+        tpcQy[reference] += ty;
+        ++tpcMultiplicity[reference];
+      };
       for (const auto& track : tracks) {
         if (!track.isGlobalTrack() || !std::isfinite(track.pt()) || !std::isfinite(track.eta()) || !std::isfinite(track.phi()) ||
             track.pt() <= cfgTPCResponsePtMin.value || track.pt() >= cfgTPCResponsePtMax.value ||
@@ -1656,6 +1670,65 @@ struct zdc2stagecalibration {
         histos.fill(HIST("TPCV1EtaQA/pNumerators"), centrality, eta, 1.5, ty * qValues[1]);
         histos.fill(HIST("TPCV1EtaQA/pNumerators"), centrality, eta, 2.5, tx * qValues[2]);
         histos.fill(HIST("TPCV1EtaQA/pNumerators"), centrality, eta, 3.5, ty * qValues[3]);
+        addTPCTrack(0, tx, ty);
+        if (eta > 0.) {
+          addTPCTrack(1, tx, ty);
+          if (eta > 0.2f) {
+            addTPCTrack(4, tx, ty);
+          }
+        } else if (eta < 0.) {
+          addTPCTrack(2, tx, ty);
+          if (eta < -0.2f) {
+            addTPCTrack(5, tx, ty);
+          }
+        }
+      }
+
+      // Build rapidity-odd references without changing the track-level v1 numerators.
+      tpcQx[3] = tpcQx[1] - tpcQx[2];
+      tpcQy[3] = tpcQy[1] - tpcQy[2];
+      tpcMultiplicity[3] = tpcMultiplicity[1] + tpcMultiplicity[2];
+      tpcQx[6] = tpcQx[4] - tpcQx[5];
+      tpcQy[6] = tpcQy[4] - tpcQy[5];
+      tpcMultiplicity[6] = tpcMultiplicity[4] + tpcMultiplicity[5];
+
+      // Multiplicity-normalized TPC Q1 vectors; preserve the original ZDC orientations.
+      std::array<double, 7> tpcQMag{};
+      for (std::size_t i = 0; i < tpcQx.size(); ++i) {
+        if (tpcMultiplicity[i] > 0) {
+          tpcQx[i] /= tpcMultiplicity[i];
+          tpcQy[i] /= tpcMultiplicity[i];
+          tpcQMag[i] = std::hypot(tpcQx[i], tpcQy[i]);
+        }
+      }
+      const double eventQMagA = std::hypot(qValues[0], qValues[1]);
+      const double eventQMagC = std::hypot(qValues[2], qValues[3]);
+      if (std::isfinite(eventQMagA) && std::isfinite(eventQMagC) && eventQMagA > 0. && eventQMagC > 0.) {
+        const double spAC = qValues[0] * qValues[2] + qValues[1] * qValues[3];
+        const double cosAC = std::cos(phiOutputA - phiOutputC);
+        const auto validTPCReference = [&](std::size_t reference) {
+          return std::isfinite(tpcQMag[reference]) && tpcQMag[reference] > 0.;
+        };
+        for (std::size_t i = 0; i < tpcQx.size(); ++i) {
+          if (!validTPCReference(i)) {
+            continue;
+          }
+          // Both mirrored hemispheres must be valid on the same event for the reflection-product ratio.
+          if ((i >= 1 && i <= 3 && !(validTPCReference(1) && validTPCReference(2))) ||
+              (i >= 4 && !(validTPCReference(4) && validTPCReference(5)))) {
+            continue;
+          }
+          const double phiTPC = std::atan2(tpcQy[i], tpcQx[i]);
+          const double spATPC = qValues[0] * tpcQx[i] + qValues[1] * tpcQy[i];
+          const double spCTPC = qValues[2] * tpcQx[i] + qValues[3] * tpcQy[i];
+          const std::array<double, 10> eventMoments = {
+            spAC, spATPC, spCTPC,
+            cosAC, std::cos(phiOutputA - phiTPC), std::cos(phiOutputC - phiTPC),
+            eventQMagA, eventQMagC, tpcQMag[i], static_cast<double>(tpcMultiplicity[i])};
+          for (std::size_t j = 0; j < eventMoments.size(); ++j) {
+            histos.fill(HIST("TPCV1EtaQA/pEventPlaneCorrelations"), centrality, static_cast<double>(i) + 0.5, static_cast<double>(j) + 0.5, eventMoments[j]);
+          }
+        }
       }
     }
     // ZDC resolution after the enabled corrections

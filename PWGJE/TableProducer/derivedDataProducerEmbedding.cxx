@@ -117,7 +117,6 @@ struct JetDerivedDataEmbeddingProducerTask {
     Produces<aod::JMcParticlePIs> jParticlesParentIndexTable;
     Produces<aod::JClusters> jClustersTable;
     Produces<aod::JClusterPIs> jClustersParentIndexTable;
-    Produces<aod::JClusterTracks> jClustersMatchedTracksTable;
     Produces<aod::JMcClusterLbs> jMcClustersLabelTable;
     Produces<aod::JD0CollisionIds> jD0CollisionIdsTable;
     Produces<aod::JD0McCollisionIds> jD0McCollisionIdsTable;
@@ -932,16 +931,18 @@ struct JetDerivedDataEmbeddingProducerTask {
 
       products.jClustersTable(cluster.collisionId(), cluster.id(), cluster.energy(), cluster.coreEnergy(), cluster.rawEnergy(), cluster.eta(), cluster.phi(), cluster.m02(), cluster.m20(), cluster.nCells(), cluster.time(), cluster.isExotic(), cluster.distanceToBadChannel(), cluster.nlm(), cluster.definition(), leadingCellEnergy, subleadingCellEnergy, leadingCellNumber, subleadingCellNumber);
       products.jClustersParentIndexTable(cluster.globalIndex());
+      const auto jClusterIndex = products.jClustersTable.lastIndex();
 
       auto const clusterTracks = matchedTracks.sliceBy(preslices.perClusterTracks, cluster.globalIndex());
-      std::vector<int32_t> clusterTrackIDs;
       for (const auto& clusterTrack : clusterTracks) {
         auto JClusterID = trackCollisionMapping.find({clusterTrack.trackId(), cluster.collisionId()}); // does EMCal use its own associator?
-        clusterTrackIDs.push_back(JClusterID->second);
+        if (JClusterID == trackCollisionMapping.end()) {
+          LOGP(error, "EMCal-matched track {} has no JTracks entry for collision {}; dropping this cluster-track match", clusterTrack.trackId(), cluster.collisionId());
+          continue;
+        }
         auto emcTrack = clusterTrack.track_as<soa::Join<aod::Tracks, aod::TracksExtra>>();
-        products.jTracksEMCalTable(JClusterID->second, emcTrack.trackEtaEmcal(), emcTrack.trackPhiEmcal(), clusterTrack.deltaEta(), clusterTrack.deltaPhi());
+        products.jTracksEMCalTable(jClusterIndex, JClusterID->second, emcTrack.trackEtaEmcal(), emcTrack.trackPhiEmcal(), clusterTrack.deltaEta(), clusterTrack.deltaPhi());
       }
-      products.jClustersMatchedTracksTable(clusterTrackIDs);
     }
   }
   PROCESS_SWITCH(JetDerivedDataEmbeddingProducerTask, processClusters, "produces derived cluster tables", false);

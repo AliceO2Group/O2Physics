@@ -104,7 +104,6 @@ struct JetDerivedDataProducerTask {
     Produces<aod::JMcParticlePIs> jParticlesParentIndexTable;
     Produces<aod::JClusters> jClustersTable;
     Produces<aod::JClusterPIs> jClustersParentIndexTable;
-    Produces<aod::JClusterTracks> jClustersMatchedTracksTable;
     Produces<aod::JMcClusterLbs> jMcClustersLabelTable;
     Produces<aod::JD0CollisionIds> jD0CollisionIdsTable;
     Produces<aod::JD0McCollisionIds> jD0McCollisionIdsTable;
@@ -187,7 +186,7 @@ struct JetDerivedDataProducerTask {
     o2::framework::Configurable<std::vector<double>> trackingEfficiencyPtBinning{"trackingEfficiencyPtBinning", {0., 10, 999.}, "pt binning of tracking efficiency array if applyTrackingEfficiency is true, or for fast detector response of on-the-fly simulations"};
     o2::framework::Configurable<std::vector<double>> trackingEfficiency{"trackingEfficiency", {1.0, 1.0}, "tracking efficiency array applied to jet finding if applyTrackingEfficiency is true"};
     Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigmaPtBinning{"mcGenOnlyFastDetectorSmearSigmaPtBinning", {0., 999.}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - pt binning of sigma"};
-    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigma{"mcGenOnlyFastDetectorSmearSigma", {0.0}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - sigma"};
+    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigma{"mcGenOnlyFastDetectorSmearSigma", {0.0}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - sigma of resolution, particle pt is speared by particle.pt()*sigma(pt)"};
 
   } config;
 
@@ -733,7 +732,7 @@ struct JetDerivedDataProducerTask {
       std::size_t index = std::distance(config.mcGenOnlyFastDetectorSmearSigmaPtBinning->begin(), iterSmear) - 1;
       sigmaSmear = config.mcGenOnlyFastDetectorSmearSigma->at(index);
     }
-    float smearedPt = randomNumberSmearing.Gaus(particle.pt(), sigmaSmear);
+    float smearedPt = randomNumberSmearing.Gaus(particle.pt(), sigmaSmear * particle.pt());
 
     uint8_t dummyTrackBitNoSel = 0;
     SETBIT(dummyTrackBitNoSel, jetderiveddatautilities::JTrackSel::notBadMcTrack); // necessary to not be discarded in JE track selection
@@ -829,16 +828,18 @@ struct JetDerivedDataProducerTask {
 
       products.jClustersTable(cluster.collisionId(), cluster.id(), cluster.energy(), cluster.coreEnergy(), cluster.rawEnergy(), cluster.eta(), cluster.phi(), cluster.m02(), cluster.m20(), cluster.nCells(), cluster.time(), cluster.isExotic(), cluster.distanceToBadChannel(), cluster.nlm(), cluster.definition(), leadingCellEnergy, subleadingCellEnergy, leadingCellNumber, subleadingCellNumber);
       products.jClustersParentIndexTable(cluster.globalIndex());
+      const auto jClusterIndex = products.jClustersTable.lastIndex();
 
       auto const clusterTracks = matchedTracks.sliceBy(preslices.perClusterTracks, cluster.globalIndex());
-      std::vector<int32_t> clusterTrackIDs;
       for (const auto& clusterTrack : clusterTracks) {
         auto JClusterID = trackCollisionMapping.find({clusterTrack.trackId(), cluster.collisionId()}); // does EMCal use its own associator?
-        clusterTrackIDs.push_back(JClusterID->second);
+        if (JClusterID == trackCollisionMapping.end()) {
+          LOGP(error, "EMCal-matched track {} has no JTracks entry for collision {}; dropping this cluster-track match", clusterTrack.trackId(), cluster.collisionId());
+          continue;
+        }
         auto emcTrack = clusterTrack.track_as<soa::Join<aod::Tracks, aod::TracksExtra>>();
-        products.jTracksEMCalTable(JClusterID->second, emcTrack.trackEtaEmcal(), emcTrack.trackPhiEmcal(), clusterTrack.deltaEta(), clusterTrack.deltaPhi());
+        products.jTracksEMCalTable(jClusterIndex, JClusterID->second, emcTrack.trackEtaEmcal(), emcTrack.trackPhiEmcal(), clusterTrack.deltaEta(), clusterTrack.deltaPhi());
       }
-      products.jClustersMatchedTracksTable(clusterTrackIDs);
     }
   }
   PROCESS_SWITCH(JetDerivedDataProducerTask, processClusters, "produces derived cluster tables", false);
