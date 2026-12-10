@@ -311,8 +311,8 @@ struct Alice3StrangenessTofPid {
       fillCategoryHistos<S, category::TrueCandidate, HasBachelor>(results, pt, AllDaughters);
     }
     const std::array<bool, daughter::NDaughters> trueDaughters{daughterPdgs[daughter::Pos] == species::DaughterPdgs[S][daughter::Pos],
-                                                              daughterPdgs[daughter::Neg] == species::DaughterPdgs[S][daughter::Neg],
-                                                              daughterPdgs[daughter::Bach] == species::DaughterPdgs[S][daughter::Bach]};
+                                                               daughterPdgs[daughter::Neg] == species::DaughterPdgs[S][daughter::Neg],
+                                                               daughterPdgs[daughter::Bach] == species::DaughterPdgs[S][daughter::Bach]};
     fillCategoryHistos<S, category::TrueDaughter, HasBachelor>(results, pt, trueDaughters);
   }
 
