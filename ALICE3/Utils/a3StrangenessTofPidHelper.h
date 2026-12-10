@@ -197,7 +197,8 @@ class StrangenessTofPidBase
     if (!trueTrack.getXatLabR(radius, x, mMagneticField, o2::track::DirOutward)) {
       return false;
     }
-    return std::abs(trueTrack.getZAt(x, mMagneticField)) < 0.5f * length;
+    const float halfLength = 0.5f * length;
+    return std::abs(trueTrack.getZAt(x, mMagneticField)) < halfLength;
   }
 
   [[nodiscard]] std::array<bool, 2> getTofAcceptance(const o2::track::TrackParCov& trueTrack, const float decayRadius) const
