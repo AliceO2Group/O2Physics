@@ -29,17 +29,16 @@
 #include <Framework/runDataProcessing.h>
 #include <ReconstructionDataFormats/PID.h>
 
-#include <Math/Vector4D.h>
+#include <Math/Vector4D.h> // IWYU pragma: keep
 #include <Math/Vector4Dfwd.h>
 #include <TAxis.h>
 #include <TH1.h>
-#include <TH2.h>
 #include <TPDGCode.h>
 
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <vector>
 
 using namespace o2;
@@ -156,7 +155,7 @@ struct PhiPhiMCTrigger {
 
     registry.add("QA/Track/hKaonPt", "Selected true kaon p_{T};p_{T} (GeV/c);Tracks", kTH1D, {{200, 0., 20.}});
     registry.add("QA/Track/hKaonEta", "Selected true kaon #eta;#eta;Tracks", kTH1D, {{100, -1.0, 1.0}});
-    registry.add("QA/Track/hKaonPhi", "Selected true kaon #varphi;#varphi (rad);Tracks", kTH1D, {{100, 0., 2. * M_PI}});
+    registry.add("QA/Track/hKaonPhi", "Selected true kaon #varphi;#varphi (rad);Tracks", kTH1D, {{100, 0., 2. * o2::constants::math::PI}});
     registry.add("QA/Track/hDCAxyVsPt", "Selected kaon DCA_{xy} vs p_{T};p_{T} (GeV/c);DCA_{xy} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
     registry.add("QA/Track/hDCAzVsPt", "Selected kaon DCA_{z} vs p_{T};p_{T} (GeV/c);DCA_{z} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
     registry.add("QA/Track/hTPCClusters", "Selected kaon TPC clusters;N_{cls}^{TPC};Tracks", kTH1D, {{165, -0.5, 164.5}});
