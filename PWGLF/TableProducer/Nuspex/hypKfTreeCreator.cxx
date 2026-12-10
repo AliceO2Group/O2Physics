@@ -45,7 +45,6 @@ enum Decays { kTwoBody = 2,
               kThreeBody = 3 };
 
 struct TrackProperties {
-  TrackProperties() = default;
   float x{0}, y{0}, z{0}, px{0}, py{0}, pz{0};
   uint8_t tpcNcls{0}, itsNcls{0};
   float tpcChi2{0}, itsChi2{0}, itsMeanClsSizeL{0};
@@ -57,7 +56,6 @@ struct TrackProperties {
 };
 
 struct HyperNucleus {
-  HyperNucleus() = default;
   int pdgCode{0}, isReconstructed{0}, globalIndex{0};
   uint8_t species{0}, speciesMC{0};
   bool isMatter{0}, passedEvSel{0}, isMatterMC{0}, passedEvSelMC{0}, isPhysicalPrimary{0}, collisionMcTrue{0};
@@ -65,7 +63,7 @@ struct HyperNucleus {
   float dcaToPvXY{0}, dcaToPvZ{0}, dcaToVtxXY{0}, dcaToVtxZ{0}, devToPvXY{0}, chi2{0};
   float pvx{0}, pvy{0}, pvz{0}, svx{0}, svy{0}, svz{0}, px{0}, py{0}, pz{0};
   float pvxGen{0}, pvyGen{0}, pvzGen{0}, svxGen{0}, svyGen{0}, svzGen{0}, pxGen{0}, pyGen{0}, pzGen{0};
-  int nSingleDaughters{0}, cent{}, occu{}, runNumber{};
+  int nSingleDaughters{0}, cent{0}, occu{0}, runNumber{0};
   bool mcTrue{0}, mcTrueVtx{0}, mcPhysicalPrimary{0};
   std::vector<TrackProperties> daughterTracks;
   std::vector<float> subDaughterMassVec;
