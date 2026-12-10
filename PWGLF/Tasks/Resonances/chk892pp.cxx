@@ -253,7 +253,7 @@ struct Chk892pp {
   Configurable<bool> cfgTruthUseInelGt0{"cfgTruthUseInelGt0", true, "Truth denominator: require INEL>0"};
   Configurable<bool> cfgTruthIncludeZvtx{"cfgTruthIncludeZvtx", true, "Truth denominator: also require |vtxz|<cfgEvtZvtx"};
 
-	float lCentrality = -999.f;
+  float mCentrality = -999.f;
 
   // PDG code
   int kPDGK0s = kK0Short;
@@ -264,7 +264,7 @@ struct Chk892pp {
 
   void init(o2::framework::InitContext&)
   {
-    lCentrality = -999;
+    mCentrality = -999;
 
     // setCuts(float zvtxMax, bool checkTrigger, bool checkOffline, bool checkRun3, bool triggerTVXsel = false, int trackOccupancyInTimeRangeMax = -1, int trackOccupancyInTimeRangeMin = -1)
     colCuts.setCuts(EventCuts.cfgEvtZvtx, EventCuts.cfgEvtTriggerCheck, EventCuts.cfgEvtOfflineCheck, /*checkRun3*/ true, EventCuts.cfgEvtTriggerTVXSel, EventCuts.cfgEvtOccupancyInTimeRangeMax, EventCuts.cfgEvtOccupancyInTimeRangeMin);
@@ -1021,7 +1021,7 @@ struct Chk892pp {
         const double ptreco = lResoKstar.Pt();
         const double yreco = lResoKstar.Rapidity();
 
-				if (yreco < KstarCuts.cfgKstarMinRap || yreco > KstarCuts.cfgKstarMaxRap)
+        if (yreco < KstarCuts.cfgKstarMinRap || yreco > KstarCuts.cfgKstarMaxRap)
           continue;
 
         double ptgen = 0, ygen = 0;
@@ -1124,7 +1124,7 @@ struct Chk892pp {
   {
     using TrackTarget = std::decay_t<TracksType>;
 
-    histos.fill(HIST("QA/before/CentDist"), lCentrality);
+    histos.fill(HIST("QA/before/CentDist"), mCentrality);
 
     LorentzVectorSetXYZM lDecayDaughter1, lDecayDaughter2, lResoSecondary, lDecayDaughter_bach, lResoKstar, lDaughterRot, lResonanceRot;
     std::vector<int> trackIndicies = {};
@@ -1278,7 +1278,7 @@ struct Chk892pp {
           histos.fill(HIST("QA/after/hArmSecondary"), k0sCand.alpha(), k0sCand.qtarm());
           histos.fill(HIST("QA/after/hInvmassSecondary"), trkkMass);
         }
-        histos.fill(HIST("hInvmass_K0s"), lCentrality, trkkpt, trkkMass);
+        histos.fill(HIST("hInvmass_K0s"), mCentrality, trkkpt, trkkMass);
       }
       k0sIndicies.push_back(k0sCand.index());
     }
@@ -1310,7 +1310,7 @@ struct Chk892pp {
             histos.fill(HIST("QA/after/KstarRapidity"), lResoKstar.Rapidity());
             histos.fill(HIST("QA/after/kstarinvmass"), lResoKstar.M());
           }
-          histos.fill(HIST("hInvmass_Kstar"), typeKstar, lCentrality, lResoKstar.Pt(), lResoKstar.M());
+          histos.fill(HIST("hInvmass_Kstar"), typeKstar, mCentrality, lResoKstar.Pt(), lResoKstar.M());
 
           if (BkgEstimationConfig.cfgFillRotBkg) {
             for (int i = 0; i < BkgEstimationConfig.cfgNrotBkg; i++) {
@@ -1334,7 +1334,7 @@ struct Chk892pp {
                 lResonanceRot = lDecayDaughter_bach + lDaughterRot;
               }
               typeKstar = bTrack.sign() > 0 ? BinType::kKstarP_Rot : BinType::kKstarN_Rot;
-              histos.fill(HIST("hInvmass_Kstar"), typeKstar, lCentrality, lResonanceRot.Pt(), lResonanceRot.M());
+              histos.fill(HIST("hInvmass_Kstar"), typeKstar, mCentrality, lResonanceRot.Pt(), lResonanceRot.M());
             }
           }
         } // IsMix
@@ -1355,8 +1355,8 @@ struct Chk892pp {
     if (EventCuts.cfgEvtUseRCTFlagChecker && !rctChecker(collision)) {
       return;
     }
-    lCentrality = getCentrality(collision);
-    if (lCentrality < EventCuts.cfgEventCentralityMin || lCentrality > EventCuts.cfgEventCentralityMax)
+    mCentrality = getCentrality(collision);
+    if (mCentrality < EventCuts.cfgEventCentralityMin || mCentrality > EventCuts.cfgEventCentralityMax)
       return;
     if (cfgRecoUseInelGt0 && !collision.isInelGt0())
       return;
@@ -1410,8 +1410,8 @@ struct Chk892pp {
       auto iter = refCentByMcId.find(mcid);
       if (iter == refCentByMcId.end())
         continue;
-      lCentrality = iter->second;
-      histos.fill(HIST("Correction/MCTruthCent_cut"), lCentrality);
+      mCentrality = iter->second;
+      histos.fill(HIST("Correction/MCTruthCent_cut"), mCentrality);
     }
 
     for (auto const& mcc : mccolls) {
@@ -1457,9 +1457,9 @@ struct Chk892pp {
     auto id = collision.mcCollisionId();
 
     auto mccoll = mccolls.iteratorAt(id);
-    lCentrality = mccoll.centFT0M();
+    mCentrality = mccoll.centFT0M();
 
-    if (lCentrality < EventCuts.cfgEventCentralityMin || lCentrality > EventCuts.cfgEventCentralityMax)
+    if (mCentrality < EventCuts.cfgEventCentralityMin || mCentrality > EventCuts.cfgEventCentralityMax)
       return;
     colCuts.fillQA(collision);
 
