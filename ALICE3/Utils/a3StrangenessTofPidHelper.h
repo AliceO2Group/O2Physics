@@ -392,7 +392,7 @@ class StrangenessTofPidBase
   TRandom3 mRand;
 };
 
-template <Topology T> 
+template <Topology T>
 class StrangenessTofPid;
 
 template <>
