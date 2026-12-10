@@ -20,6 +20,7 @@
 #include "ALICE3/Core/TrackUtilities.h"
 
 #include <CommonConstants/PhysicsConstants.h>
+#include <MathUtils/Primitive2D.h>
 #include <ReconstructionDataFormats/Track.h>
 
 #include <TRandom3.h>
@@ -149,18 +150,29 @@ class StrangenessTofPidBase
     setInnerRadius(iradius);
     setOuterRadius(oradius);
   }
-  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f)
+  void setInnerLength(const float length) { mInnerLength = length; }
+  void setOuterLength(const float length) { mOuterLength = length; }
+  void setLength(const float ilength, const float olength)
+  {
+    setInnerLength(ilength);
+    setOuterLength(olength);
+  }
+  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f)
   {
     switch (type) {
       case TrackType::Positive:
         mPosTrack = track;
         mPosTrackTime = vt * NanoToPico;
         mTruePosCandMass = mass;
+        trueTrack.getXYZGlo(mPosOrigin);
+        mPosAcceptance = getTofAcceptance(trueTrack, decayRadius);
         break;
       case TrackType::Negative:
         mNegTrack = track;
         mNegTrackTime = vt * NanoToPico;
         mTrueNegCandMass = mass;
+        trueTrack.getXYZGlo(mNegOrigin);
+        mNegAcceptance = getTofAcceptance(trueTrack, decayRadius);
         break;
       case TrackType::V0:
         mV0Track = track;
@@ -169,6 +181,28 @@ class StrangenessTofPidBase
       default:
         break;
     }
+  }
+
+  [[nodiscard]] bool isInTofAcceptance(const o2::track::TrackParCov& trueTrack, const float decayRadius, const float radius, const float length) const
+  {
+    std::array<float, 3> origin{};
+    trueTrack.getXYZGlo(origin);
+    if (std::hypot(origin[0], origin[1]) >= radius) {
+      return false;
+    }
+    if (decayRadius >= 0.f && decayRadius < radius) {
+      return false;
+    }
+    float x = 0.f;
+    if (!trueTrack.getXatLabR(radius, x, mMagneticField, o2::track::DirOutward)) {
+      return false;
+    }
+    return std::abs(trueTrack.getZAt(x, mMagneticField)) < 0.5f * length;
+  }
+
+  [[nodiscard]] std::array<bool, 2> getTofAcceptance(const o2::track::TrackParCov& trueTrack, const float decayRadius) const
+  {
+    return {isInTofAcceptance(trueTrack, decayRadius, mInnerRadius, mInnerLength), isInTofAcceptance(trueTrack, decayRadius, mOuterRadius, mOuterLength)};
   }
 
   bool propagateTrackToOriginalRadius(o2::track::TrackParCov& track, const std::array<float, 3> originalVtx) const
@@ -192,6 +226,10 @@ class StrangenessTofPidBase
 
   [[nodiscard]] float calculateArrivalTime(const o2::track::TrackParCov& track, const std::array<float, 3> vtx, const float radius, const float mass) const
   {
+    if (std::hypot(vtx[0], vtx[1]) >= radius) {
+      return FailedToPropagate;
+    }
+
     o2::track::TrackParCov propagatedTrack(track);
     if (!propagateTrackToOriginalRadius(propagatedTrack, vtx)) {
       return FailedToPropagate;
@@ -206,25 +244,71 @@ class StrangenessTofPidBase
     return trackLength / velocity;
   }
 
-  // Special case for V0s
-  [[nodiscard]] float calculateArrivalTimeV0(const o2::track::TrackParCov& track, const std::array<float, 3> pv, const std::array<float, 3> sv, const float mass) const
+  [[nodiscard]] float calculateTrueArrivalTime(const o2::track::TrackParCov& track, const std::array<float, 3> origin, const float radius, const float mass) const
   {
-    o2::track::TrackParCov propagatedTrack(track);
-    if (!propagateTrackToOriginalRadius(propagatedTrack, pv)) {
+    std::array<float, 3> trackXYZ{};
+    track.getXYZGlo(trackXYZ);
+    const float trackRadius = std::hypot(trackXYZ[0], trackXYZ[1]);
+    if (std::hypot(origin[0], origin[1]) >= trackRadius) {
+      return calculateArrivalTime(track, origin, radius, mass);
+    }
+
+    if (trackRadius >= radius) {
       return FailedToPropagate;
     }
 
+    const float trackLength = o2::upgrade::computeTrackLength(track, radius, mMagneticField);
+    if (trackLength < 0) {
+      return FailedToPropagate;
+    }
+
+    const float velocity = o2::upgrade::computeParticleVelocity(track.getP(), mass);
+    return trackLength / velocity;
+  }
+
+  // Special case for V0s
+  [[nodiscard]] float calculateArrivalTimeV0(const o2::track::TrackParCov& track, const std::array<float, 3> pv, const std::array<float, 3> sv, const float mass) const
+  {
     const float dx = pv[0] - sv[0];
     const float dy = pv[1] - sv[1];
     const float dz = pv[2] - sv[2];
     const float trackLength = std::hypot(dx, dy, dz);
-    const float velocity = o2::upgrade::computeParticleVelocity(propagatedTrack.getP(), mass);
+    const float velocity = o2::upgrade::computeParticleVelocity(track.getP(), mass);
+    return trackLength / velocity;
+  }
+
+  [[nodiscard]] float calculateArrivalTimeCharged(const o2::track::TrackParCov& track, const std::array<float, 3> start, const std::array<float, 3> end, const float mass) const
+  {
+    o2::math_utils::CircleXYf_t circle;
+    float sna{}, csa{};
+    track.getCircleParams(mMagneticField, circle, sna, csa);
+
+    const float startX = start[0] - circle.xC;
+    const float startY = start[1] - circle.yC;
+    const float endX = end[0] - circle.xC;
+    const float endY = end[1] - circle.yC;
+    const float angle = std::abs(std::atan2(startX * endY - startY * endX, startX * endX + startY * endY));
+    const float trackLength = circle.rC * angle * std::sqrt(1.f + track.getTgl() * track.getTgl());
+
+    const float velocity = o2::upgrade::computeParticleVelocity(track.getP(), mass);
     return trackLength / velocity;
   }
 
   float smear(const float time, const float sigma)
   {
     return mRand.Gaus(time, sigma);
+  }
+
+  void smearV0DaughterTimes()
+  {
+    if (mV0DaughterTimesSmeared) {
+      return;
+    }
+    mPosMeasuredTimeInner = smear(mPosTrackTime + calculateTrueArrivalTime(mPosTrack, mPosOrigin, mInnerRadius, mTruePosCandMass), mInnerResolution);
+    mPosMeasuredTimeOuter = smear(mPosTrackTime + calculateTrueArrivalTime(mPosTrack, mPosOrigin, mOuterRadius, mTruePosCandMass), mOuterResolution);
+    mNegMeasuredTimeInner = smear(mNegTrackTime + calculateTrueArrivalTime(mNegTrack, mNegOrigin, mInnerRadius, mTrueNegCandMass), mInnerResolution);
+    mNegMeasuredTimeOuter = smear(mNegTrackTime + calculateTrueArrivalTime(mNegTrack, mNegOrigin, mOuterRadius, mTrueNegCandMass), mOuterResolution);
+    mV0DaughterTimesSmeared = true;
   }
 
   template <CandidateType TCand>
@@ -236,18 +320,11 @@ class StrangenessTofPidBase
     const float negExpectedTimeInner = v0ExpectedTime + calculateArrivalTime(mNegTrack, vtxV0, mInnerRadius, CandidateInfo<TCand>::NegMass);
     const float negExpectedTimeOuter = v0ExpectedTime + calculateArrivalTime(mNegTrack, vtxV0, mOuterRadius, CandidateInfo<TCand>::NegMass);
 
-    if (!mMeasuredTimeSmeared) {
-      mPosMeasuredTimeInner = smear(mPosTrackTime + calculateArrivalTime(mPosTrack, vtxV0, mInnerRadius, mTruePosCandMass), mInnerResolution);
-      mPosMeasuredTimeOuter = smear(mPosTrackTime + calculateArrivalTime(mPosTrack, vtxV0, mOuterRadius, mTruePosCandMass), mOuterResolution);
-      mNegMeasuredTimeInner = smear(mNegTrackTime + calculateArrivalTime(mNegTrack, vtxV0, mInnerRadius, mTrueNegCandMass), mInnerResolution);
-      mNegMeasuredTimeOuter = smear(mNegTrackTime + calculateArrivalTime(mNegTrack, vtxV0, mOuterRadius, mTrueNegCandMass), mOuterResolution);
-      mMeasuredTimeSmeared = true;
-    }
-
+    smearV0DaughterTimes();
     return StrangenessTofResults<Topology::V0>{
       .pos = {
-        .hasInnerTof = (mPosMeasuredTimeInner > 0 && posExpectedTimeInner > 0),
-        .hasOuterTof = (mPosMeasuredTimeOuter > 0 && posExpectedTimeOuter > 0),
+        .hasInnerTof = (mPosAcceptance[0] && mPosMeasuredTimeInner > 0 && posExpectedTimeInner > 0),
+        .hasOuterTof = (mPosAcceptance[1] && mPosMeasuredTimeOuter > 0 && posExpectedTimeOuter > 0),
         .nSigmaInner = (mPosMeasuredTimeInner - posExpectedTimeInner) / mInnerResolution,
         .nSigmaOuter = (mPosMeasuredTimeOuter - posExpectedTimeOuter) / mOuterResolution,
         .expectedTimeInner = posExpectedTimeInner * PicoToNano,
@@ -256,8 +333,8 @@ class StrangenessTofPidBase
         .measuredTimeOuter = mPosMeasuredTimeOuter * PicoToNano,
       },
       .neg = {
-        .hasInnerTof = (mNegMeasuredTimeInner > 0 && negExpectedTimeInner > 0),
-        .hasOuterTof = (mNegMeasuredTimeOuter > 0 && negExpectedTimeOuter > 0),
+        .hasInnerTof = (mNegAcceptance[0] && mNegMeasuredTimeInner > 0 && negExpectedTimeInner > 0),
+        .hasOuterTof = (mNegAcceptance[1] && mNegMeasuredTimeOuter > 0 && negExpectedTimeOuter > 0),
         .nSigmaInner = (mNegMeasuredTimeInner - negExpectedTimeInner) / mInnerResolution,
         .nSigmaOuter = (mNegMeasuredTimeOuter - negExpectedTimeOuter) / mOuterResolution,
         .expectedTimeInner = negExpectedTimeInner * PicoToNano,
@@ -269,7 +346,7 @@ class StrangenessTofPidBase
 
   void reset()
   {
-    mMeasuredTimeSmeared = false;
+    mV0DaughterTimesSmeared = false;
     mPosTrackTime = 0.f;
     mNegTrackTime = 0.f;
     mPosMeasuredTimeInner = 0.f;
@@ -278,6 +355,10 @@ class StrangenessTofPidBase
     mNegMeasuredTimeOuter = 0.f;
     mTruePosCandMass = 0.f;
     mTrueNegCandMass = 0.f;
+    mPosOrigin = {};
+    mNegOrigin = {};
+    mPosAcceptance = {};
+    mNegAcceptance = {};
     mPosTrack = o2::track::TrackParCov();
     mNegTrack = o2::track::TrackParCov();
     mV0Track = o2::track::TrackParCov();
@@ -294,20 +375,24 @@ class StrangenessTofPidBase
   float mInnerRadius = 21.f;     // cm
   float mOuterRadius = 92.f;     // cm
   float mMagneticField = 20.f;   // kG
+  float mInnerLength = 124.f;    // cm
+  float mOuterLength = 250.f;    // cm
 
   // Track properties
-  bool mMeasuredTimeSmeared = false;
+  bool mV0DaughterTimesSmeared = false;
   float mPosTrackTime{}, mNegTrackTime{};
   float mPosMeasuredTimeInner{}, mPosMeasuredTimeOuter{};
   float mNegMeasuredTimeInner{}, mNegMeasuredTimeOuter{};
   float mTruePosCandMass{}, mTrueNegCandMass{};
+  std::array<float, 3> mPosOrigin{}, mNegOrigin{};
+  std::array<bool, 2> mPosAcceptance{}, mNegAcceptance{};
   o2::track::TrackParCov mPosTrack, mNegTrack, mV0Track;
 
   // For smearing
   TRandom3 mRand;
 };
 
-template <Topology T>
+template <Topology T> 
 class StrangenessTofPid;
 
 template <>
@@ -319,19 +404,21 @@ template <>
 class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
 {
  public:
-  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f)
+  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f)
   {
     switch (type) {
       case TrackType::Bachelor:
         mBachTrack = track;
         mBachTrackTime = vt * NanoToPico;
         mTrueBachCandMass = mass;
+        trueTrack.getXYZGlo(mBachOrigin);
+        mBachAcceptance = getTofAcceptance(trueTrack, decayRadius);
         break;
       case TrackType::Cascade:
         mCascTrack = track;
         break;
       default:
-        StrangenessTofPidBase::setTrack(type, track, vt, mass);
+        StrangenessTofPidBase::setTrack(type, track, vt, mass, trueTrack, decayRadius);
         break;
     }
   }
@@ -339,13 +426,14 @@ class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
   template <CandidateType TCand>
   StrangenessTofResults<Topology::Cascade> findNSigmas(const std::array<float, 3> vtx, const std::array<float, 3> vtxCascade, const std::array<float, 3> vtxV0)
   {
-    const float cascExpectedTime = calculateArrivalTime(mCascTrack, vtx, std::hypot(vtxCascade[0], vtxCascade[1]), CandidateInfo<TCand>::CascMass);
+    const float cascExpectedTime = calculateArrivalTimeCharged(mCascTrack, vtx, vtxCascade, CandidateInfo<TCand>::CascMass);
     const float bachExpectedTimeInner = cascExpectedTime + calculateArrivalTime(mBachTrack, vtxCascade, mInnerRadius, CandidateInfo<TCand>::BachMass);
     const float bachExpectedTimeOuter = cascExpectedTime + calculateArrivalTime(mBachTrack, vtxCascade, mOuterRadius, CandidateInfo<TCand>::BachMass);
 
-    if (!mMeasuredTimeSmeared) {
-      mBachMeasuredTimeInner = smear(mBachTrackTime + calculateArrivalTime(mBachTrack, vtxCascade, mInnerRadius, mTrueBachCandMass), mInnerResolution);
-      mBachMeasuredTimeOuter = smear(mBachTrackTime + calculateArrivalTime(mBachTrack, vtxCascade, mOuterRadius, mTrueBachCandMass), mOuterResolution);
+    if (!mBachTimeSmeared) {
+      mBachMeasuredTimeInner = smear(mBachTrackTime + calculateTrueArrivalTime(mBachTrack, mBachOrigin, mInnerRadius, mTrueBachCandMass), mInnerResolution);
+      mBachMeasuredTimeOuter = smear(mBachTrackTime + calculateTrueArrivalTime(mBachTrack, mBachOrigin, mOuterRadius, mTrueBachCandMass), mOuterResolution);
+      mBachTimeSmeared = true;
     }
 
     const auto straTofResultsV0 = StrangenessTofPidBase::findNSigmas<TCand>(vtxCascade, vtxV0, cascExpectedTime);
@@ -353,8 +441,8 @@ class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
       .pos = straTofResultsV0.pos,
       .neg = straTofResultsV0.neg,
       .bach = {
-        .hasInnerTof = (mBachMeasuredTimeInner > 0 && bachExpectedTimeInner > 0),
-        .hasOuterTof = (mBachMeasuredTimeOuter > 0 && bachExpectedTimeOuter > 0),
+        .hasInnerTof = (mBachAcceptance[0] && mBachMeasuredTimeInner > 0 && bachExpectedTimeInner > 0),
+        .hasOuterTof = (mBachAcceptance[1] && mBachMeasuredTimeOuter > 0 && bachExpectedTimeOuter > 0),
         .nSigmaInner = (mBachMeasuredTimeInner - bachExpectedTimeInner) / mInnerResolution,
         .nSigmaOuter = (mBachMeasuredTimeOuter - bachExpectedTimeOuter) / mOuterResolution,
         .expectedTimeInner = bachExpectedTimeInner * PicoToNano,
@@ -366,8 +454,11 @@ class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
 
   void reset()
   {
+    mBachTimeSmeared = false;
     mBachTrackTime = 0.f;
     mTrueBachCandMass = 0.f;
+    mBachOrigin = {};
+    mBachAcceptance = {};
     mBachMeasuredTimeInner = 0.f;
     mBachMeasuredTimeOuter = 0.f;
     mBachTrack = o2::track::TrackParCov();
@@ -377,7 +468,10 @@ class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
 
  protected:
   // Track properties
+  bool mBachTimeSmeared = false;
   float mBachTrackTime{}, mTrueBachCandMass{};
+  std::array<float, 3> mBachOrigin{};
+  std::array<bool, 2> mBachAcceptance{};
   float mBachMeasuredTimeInner{}, mBachMeasuredTimeOuter{};
   o2::track::TrackParCov mBachTrack, mCascTrack;
 };
