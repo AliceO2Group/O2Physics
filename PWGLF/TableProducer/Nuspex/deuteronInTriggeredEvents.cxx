@@ -206,6 +206,8 @@ std::shared_ptr<TH3> hNsigmaEta[2][5][2];
 std::shared_ptr<TH3> hTOFmassEta[5][2];
 std::shared_ptr<TH2> hDCAxy[2][5][2];
 std::shared_ptr<TH2> hDCAz[2][5][2];
+std::shared_ptr<TH3> hDCAxyTOFmass[5][2];
+std::shared_ptr<TH3> hTOFmassItsNsigma[5][2];
 std::shared_ptr<TH2> hGloTOFtracks[2];
 std::shared_ptr<TH2> hDeltaP[2][5];
 std::shared_ptr<THnSparse> hDCAHists[2][5];
@@ -324,18 +326,22 @@ struct DeuteronInTriggeredEvents {
   ConfigurableAxis cfgDCAxyBinsTritons{"cfgDCAxyBinsTritons", {1500, -1.5f, 1.5f}, "DCAxy binning for Tritons"};
   ConfigurableAxis cfgDCAxyBinsHe3{"cfgDCAxyBinsHe3", {1500, -1.5f, 1.5f}, "DCAxy binning for He3"};
   ConfigurableAxis cfgDCAxyBinsAlpha{"cfgDCAxyBinsAlpha", {1500, -1.5f, 1.5f}, "DCAxy binning for Alpha"};
+  ConfigurableAxis cfgDCAxyBinsPrimTOF{"cfgDCAxyBinsPrimTOF", {200, -0.2f, 0.2f}, "DCAxy binning (TOF f_prim)"};
+  ConfigurableAxis cfgItsNsigmaBinsTOFmass{"cfgItsNsigmaBinsTOFmass", {100, -6.f, 4.f}, "nsigma_ITS binning"};
 
   ConfigurableAxis cfgPtBinsProtons{"cfgPtBinsProtons", {100, 0., 10.}, "Pt binning for Protons"};
   ConfigurableAxis cfgPtBinsDeuterons{"cfgPtBinsDeuterons", {100, 0., 10.}, "Pt binning for Deuterons"};
   ConfigurableAxis cfgPtBinsTritons{"cfgPtBinsTritons", {100, 0., 10.}, "Pt binning for Tritons"};
   ConfigurableAxis cfgPtBinsHe3{"cfgPtBinsHe3", {100, 0., 10.}, "Pt binning for He3"};
   ConfigurableAxis cfgPtBinsAlpha{"cfgPtBinsAlpha", {100, 0., 10.}, "Pt binning for Alpha"};
+  ConfigurableAxis cfgPtBinsPrimTOF{"cfgPtBinsPrimTOF", {VARIABLE_WIDTH, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.2, 3.6, 4.0}, "pT binning (TOF f_prim)"};
 
   Configurable<float> cfgCMrapidity{"cfgCMrapidity", 0.f, "Rapidity of the center of mass (only for p-Pb)"};
   ConfigurableAxis cfgMomResBins{"cfgMomResBins", {200, -1., 1.}, "Momentum resolution binning"};
   ConfigurableAxis cfgNsigmaTPCbins{"cfgNsigmaTPCbins", {100, -5., 5.}, "nsigma_TPC binning"};
   ConfigurableAxis cfgNsigmaTOFbins{"cfgNsigmaTOFbins", {100, -5., 5.}, "nsigma_TOF binning"};
   ConfigurableAxis cfgTOFmassBins{"cfgTOFmassBins", {200, -5., 5.}, "TOF mass binning"};
+  ConfigurableAxis cfgTOFmassBinsPrimTOF{"cfgTOFmassBinsPrimTOF", {250, -1.f, 1.5f}, "TOF mass - PDG mass binning (TOF f_prim)"};
   ConfigurableAxis cfgNITSClusBins{"cfgNITSClusBins", {3, 4.5, 7.5}, "N ITS clusters binning"};
   ConfigurableAxis cfgNTPCClusBins{"cfgNTPCClusBins", {3, 89.5, 159.5}, "N TPC clusters binning"};
 
@@ -344,6 +350,11 @@ struct DeuteronInTriggeredEvents {
   Configurable<bool> cfgSkimmedProcessing{"cfgSkimmedProcessing", false, "Skimmed dataset processing"};
   Configurable<std::string> cfgTriggerList{"cfgTriggerList", "fH2", "Trigger List"};
   Configurable<bool> cfgSelectTrgEv{"cfgSelectTrgEv", false, "If true, select events with active trigger list"};
+
+  // Configurable for primaries studies
+  Configurable<bool> cfgFillPrimariesTOF{"cfgFillPrimariesTOF", false, "If true, fill histo for primaries in TOF"};
+  // Configurable for investigating ITS-TPC mismatched tracks
+  Configurable<bool> cfgFillTOFmassItsNsigma{"cfgFillTOFmassItsNsigma", false, "If true, fill pT x TOF mass x nsigma_ITS for deuterons"};
 
   // Configurable for jet identification
   Configurable<double> cfgRJet{"cfgRJet", 0.6, "R_jet"};
@@ -555,6 +566,16 @@ struct DeuteronInTriggeredEvents {
         for (unsigned int iPID{0}; iPID < nuclei::matter.size(); ++iPID) {
           nuclei::hDCAxy[iPID][iS][iC] = spectra.add<TH2>(fmt::format("hDCAxy{}_{}_{}", nuclei::pidName[iPID], nuclei::matter[iC], nuclei::names[iS]).data(), fmt::format("DCAxy {} {} {}", nuclei::pidName[iPID], nuclei::matter[iC], nuclei::names[iS]).data(), HistType::kTH2D, {ptAxes[iS], dcaxyAxes[iS]});
           nuclei::hDCAz[iPID][iS][iC] = spectra.add<TH2>(fmt::format("hDCAz{}_{}_{}", nuclei::pidName[iPID], nuclei::matter[iC], nuclei::names[iS]).data(), fmt::format("dcaZ {} {} {}", nuclei::pidName[iPID], nuclei::matter[iC], nuclei::names[iS]).data(), HistType::kTH2D, {ptAxes[iS], dcazAxes[iS]});
+        }
+        if (cfgFillPrimariesTOF && iS == 1) {
+          nuclei::hDCAxyTOFmass[iS][iC] = spectra.add<TH3>(fmt::format("hDCAxyTOFmass{}_{}", nuclei::matter[iC], nuclei::names[iS]).data(),
+                                                           fmt::format("DCA_{{xy}} vs TOF mass - {} PDG mass vs #it{{p}}_{{T}}", nuclei::names[iS]).data(), HistType::kTH3F,
+                                                           {{cfgPtBinsPrimTOF, "#it{p}_{T} (GeV/#it{c})"}, {cfgDCAxyBinsPrimTOF, "DCA_{xy} (cm)"}, {cfgTOFmassBinsPrimTOF, "TOF mass - PDG mass"}});
+        }
+        if (cfgFillTOFmassItsNsigma && iS == 1) {
+          nuclei::hTOFmassItsNsigma[iS][iC] = spectra.add<TH3>(fmt::format("h{}TOFmassItsNsigma{}", nuclei::matter[iC], nuclei::names[iS]).data(),
+                                                               fmt::format("TOF mass - {} PDG mass vs n#sigma_{{ITS}}", nuclei::names[iS]).data(), HistType::kTH3F,
+                                                               {{cfgPtBinsPrimTOF, "#it{p}_{T} (GeV/#it{c})"}, {cfgTOFmassBinsPrimTOF, "TOF mass - PDG mass"}, {cfgItsNsigmaBinsTOFmass, "n#sigma_{ITS}(d)"}});
         }
         nuclei::hTOFmass[iS][iC] = spectra.add<TH2>(fmt::format("h{}TOFmass{}", nuclei::matter[iC], nuclei::names[iS]).data(), fmt::format("TOF mass - {}  PDG mass", nuclei::names[iS]).data(), HistType::kTH2D, {ptAxes[iS], tofMassAxis});
         nuclei::hTOFmassEta[iS][iC] = spectra.add<TH3>(fmt::format("h{}TOFmassEta{}", nuclei::matter[iC], nuclei::names[iS]).data(), fmt::format("TOF mass - {}  PDG mass", nuclei::names[iS]).data(), HistType::kTH3D, {etaAxis, ptAxes[iS], tofMassAxis});
@@ -903,6 +924,9 @@ struct DeuteronInTriggeredEvents {
                 nuclei::hDCAxy[iPID][iS][iC]->Fill(fvector.pt(), dcaInfo[0]);
                 nuclei::hDCAz[iPID][iS][iC]->Fill(fvector.pt(), dcaInfo[1]);
               }
+              if (iPID && nuclei::hDCAxyTOFmass[iS][iC] && std::abs(nSigmaTPC[iS]) < cfgNsigmaTPCcutTOFhists && !isCompatibleWithLF) {
+                nuclei::hDCAxyTOFmass[iS][iC]->Fill(fvector.pt(), dcaInfo[0], tofMasses[iS]);
+              }
               if (std::abs(dcaInfo[0]) < cfgTrackCut.dcaMax->get(iS, 0u)) {
                 if (!iPID) { /// temporary exclusion of the TOF nsigma PID for the He3 and Alpha
                   nuclei::hNsigma[iPID][iS][iC]->Fill(fvector.pt(), nSigma[iPID][iS]);
@@ -911,6 +935,9 @@ struct DeuteronInTriggeredEvents {
                 if (iPID && std::abs(nSigmaTPC[iS]) < cfgNsigmaTPCcutTOFhists && !isCompatibleWithLF) { // Apply nsigmaTPC cut on TOF tracks
                   nuclei::hTOFmass[iS][iC]->Fill(fvector.pt(), tofMasses[iS]);
                   nuclei::hTOFmassEta[iS][iC]->Fill(fvector.eta(), fvector.pt(), tofMasses[iS]);
+                  if (nuclei::hTOFmassItsNsigma[iS][iC]) {
+                    nuclei::hTOFmassItsNsigma[iS][iC]->Fill(fvector.pt(), tofMasses[iS], nSigmaIts);
+                  }
                 }
               }
             }
