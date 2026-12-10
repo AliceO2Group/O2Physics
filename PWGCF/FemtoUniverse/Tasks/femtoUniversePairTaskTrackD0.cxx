@@ -464,11 +464,11 @@ struct FemtoUniversePairTaskTrackD0 {
       LOGF(fatal, "processPurityQA cannot be enabled together with any other process");
     }
     // check for Same Event processes
-    if ((doprocessSameEventSigD0 || doprocessSameEventSigD0bar || doprocessSameEventSigChargeConj) && (doprocessSameEventSideBandD0 || doprocessSameEventSideBandD0bar || doprocessSameEventSideBandChargeConj) && doprocessPurityQA) {
+    if ((doprocessSameEventSigD0 || doprocessSameEventSigD0bar || doprocessSameEventSigChargeConj) && (doprocessSameEventSideBandD0 || doprocessSameEventSideBandD0bar || doprocessSameEventSideBandChargeConj)) {
       LOGF(fatal, "Cannot run SameEvent for signal and sideband D candidates together. Please choose one type.");
     }
     // check for Mixed Event processes
-    if ((doprocessMixedEventSigD0 || doprocessMixedEventSigD0bar || doprocessMixedEventSigChargeConj) && (doprocessMixedEventSideBandD0 || doprocessMixedEventSideBandD0bar || doprocessMixedEventSideBandChargeConj) && doprocessPurityQA) {
+    if ((doprocessMixedEventSigD0 || doprocessMixedEventSigD0bar || doprocessMixedEventSigChargeConj) && (doprocessMixedEventSideBandD0 || doprocessMixedEventSideBandD0bar || doprocessMixedEventSideBandChargeConj)) {
       LOGF(fatal, "Cannot run MixedEvent for signal and sideband D candidates together. Please choose one type.");
     }
     efficiencyCalculator.init();
