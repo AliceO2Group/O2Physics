@@ -163,9 +163,11 @@ struct JEPFlowAnalysis {
   Configurable<float> cfgTwoLPAngle{"cfgTwoLPAngle", 0.5, "azimuthal difference between two LP"};
   Configurable<float> cfgEtaBalancing{"cfgEtaBalancing", 0.5, "pseudorapidity difference between two LP"};
 
-  Configurable<float> cfgJetR{"cfgJetR", 0.4, "Jet radius"};
-  Configurable<float> cfgJetEtaMax{"cfgJetEtaMax", 0.4, "Jet eta acceptance"};
-  Configurable<float> cfgJetPtMin{"cfgJetPtMin", 10.0, "Jet pt threshold"};
+  struct : ConfigurableGroup {
+    Configurable<float> cfgJetR{"cfgJetR", 0.4, "Jet radius"};
+    Configurable<float> cfgJetEtaMax{"cfgJetEtaMax", 0.4, "Jet eta acceptance"};
+    Configurable<float> cfgJetPtMin{"cfgJetPtMin", 10.0, "Jet pt threshold"};
+  } cfgJetCuts;
 
   Configurable<std::string> cfgDetName{"cfgDetName", "FT0C", "The name of detector to be analyzed"};
   Configurable<std::string> cfgRefAName{"cfgRefAName", "TPCPos", "The name of detector for reference A"};
@@ -616,13 +618,13 @@ struct JEPFlowAnalysis {
     subleadingEta = 0.f;
 
     for (const auto& jet : jets) {
-      if (jet.r() != std::round(cfgJetR.value * 100.f)) {
+      if (jet.r() != std::round(cfgJetCuts.cfgJetR.value * 100.f)) {
         continue;
       }
-      if (jet.pt() < cfgJetPtMin) {
+      if (jet.pt() < cfgJetCuts.cfgJetPtMin) {
         continue;
       }
-      if (std::abs(jet.eta()) > cfgJetEtaMax) {
+      if (std::abs(jet.eta()) > cfgJetCuts.cfgJetEtaMax) {
         continue;
       }
       if (jet.pt() > leadingPt) {
@@ -640,14 +642,14 @@ struct JEPFlowAnalysis {
       }
     }
 
-    if (leadingPt < cfgJetPtMin || subleadingPt < cfgJetPtMin) {
+    if (leadingPt < cfgJetCuts.cfgJetPtMin || subleadingPt < cfgJetCuts.cfgJetPtMin) {
       return;
     }
 
     if (std::abs(RecoDecay::constrainAngle(leadingPhi - subleadingPhi, 0) - constants::math::PI) > cfgTwoLPAngle) {
       return;
     }
- 
+
     if (std::abs(leadingEta + subleadingEta) > cfgEtaBalancing) {
       return;
     }
