@@ -54,21 +54,20 @@ struct PhiPhiMCTrigger {
   using ParticleId = std::int64_t;
 
   struct KaonCandidate {
-    KaonVector p4;
-    std::int64_t trackIndex;
-    ParticleId mcParticleId;
-    ParticleId phiMotherId; // >= 0 if direct daughter of a true phi (PDG 333), else -1
-    int sign;
-    float pt;
-    float eta;
-    float phi;
-    float dcaXY;
-    float dcaZ;
-    float tpcNSigmaKa;
-    float tofNSigmaKa;
-    bool hasTOF;
-    int tpcNClsFound;
-    int itsNCls;
+    KaonVector p4{};
+    ParticleId mcParticleId{-1};
+    ParticleId phiMotherId{-1}; // >= 0 if direct daughter of a true phi (PDG 333), else -1
+    int sign{0};
+    float pt{0.f};
+    float eta{0.f};
+    float phi{0.f};
+    float dcaXY{0.f};
+    float dcaZ{0.f};
+    float tpcNSigmaKa{0.f};
+    float tofNSigmaKa{0.f};
+    bool hasTOF{false};
+    int tpcNClsFound{0};
+    int itsNCls{0};
   };
 
   struct : ConfigurableGroup {
@@ -431,7 +430,6 @@ struct PhiPhiMCTrigger {
 
       KaonCandidate cand{
         KaonVector{track.px(), track.py(), track.pz(), o2::constants::physics::MassKPlus},
-        track.globalIndex(),
         mcKaon.globalIndex(),
         phiMotherId,
         track.sign(),
