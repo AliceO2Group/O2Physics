@@ -65,6 +65,7 @@ static const float cutsTable[NPart][NCuts]{
 struct FemtoUniversePairTaskTrackTrack {
   SliceCache cache;
   Preslice<aod::FDParticles> perCol = aod::femtouniverseparticle::fdCollisionId;
+  Service<o2::framework::O2DatabasePDG> pdgMC{};
 
   /// Particle selection part
 
@@ -171,8 +172,8 @@ struct FemtoUniversePairTaskTrackTrack {
 
     sameEventFemtoCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
     mixedEventFemtoCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
-    sameEventAngularCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
-    mixedEventAngularCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
+    sameEventAngularCont.setPDGCodes(pdgMC, confPDGCodePartOne, confPDGCodePartTwo);
+    mixedEventAngularCont.setPDGCodes(pdgMC, confPDGCodePartOne, confPDGCodePartTwo);
 
     pairCleaner.init(&qaRegistry);
     if (confIsCPR.value) {

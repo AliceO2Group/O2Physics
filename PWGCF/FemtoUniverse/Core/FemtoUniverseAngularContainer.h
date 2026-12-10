@@ -23,11 +23,12 @@
 #include "PWGCF/FemtoUniverse/Core/FemtoUniverseMath.h"
 #include "PWGCF/FemtoUniverse/DataModel/FemtoDerived.h"
 
+#include "Common/Core/RecoDecay.h"
+
 #include <CommonConstants/MathConstants.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
-
-#include <TDatabasePDG.h>
+#include <Framework/O2DatabasePDGPlugin.h>
 
 #include <string>
 #include <string_view>
@@ -54,7 +55,7 @@ enum EventType { same, ///< Pair from same event
 /// are filled according to the specified observable
 /// \tparam eventType Type of the event (same/mixed)
 /// \tparam obs Observable to be computed (k*/Q_inv/...)
-template <femto_universe_angular_container::EventType eventType, femto_universe_angular_container::Observable obs>
+template <femto_universe_angular_container::EventType eventType, femto_universe_angular_container::Observable obs, int suffixType = 0>
 class FemtoUniverseAngularContainer
 {
  public:
@@ -125,23 +126,24 @@ class FemtoUniverseAngularContainer
     framework::AxisSpec phiAxis = {phiBins, mPhiLow, mPhiHigh};
     framework::AxisSpec etaAxis = {etaBins, -2.0, 2.0};
 
-    std::string folderName = static_cast<std::string>(FolderSuffix[EventType]) + static_cast<std::string>(o2::aod::femtouniverse_mc_particle::MCTypeName[o2::aod::femtouniverse_mc_particle::MCType::kRecon]);
+    const std::string folderPrefix = std::string(FolderName[EventType]) + std::string(FolderSuffix[suffixType]);
+    std::string folderFullName = folderPrefix + static_cast<std::string>(o2::aod::femtouniverse_mc_particle::MCTypeName[o2::aod::femtouniverse_mc_particle::MCType::kRecon]);
 
-    initBase(folderName, femtoObs, femtoObsAxis, multAxis, kTAxis, mTAxis, multAxis3D, mTAxis3D, etaAxis, phiAxis, use3dplots);
+    initBase(folderFullName, femtoObs, femtoObsAxis, multAxis, kTAxis, mTAxis, multAxis3D, mTAxis3D, etaAxis, phiAxis, use3dplots);
     if (isMC) {
-      folderName = static_cast<std::string>(FolderSuffix[EventType]) + static_cast<std::string>(o2::aod::femtouniverse_mc_particle::MCTypeName[o2::aod::femtouniverse_mc_particle::MCType::kTruth]);
-      initBase(folderName, femtoObs, femtoObsAxis, multAxis, kTAxis, mTAxis, multAxis3D, mTAxis3D, etaAxis, phiAxis, use3dplots);
-      initMC(folderName, femtoObs, femtoObsAxis, multAxis, mTAxis);
+      folderFullName = folderPrefix + static_cast<std::string>(o2::aod::femtouniverse_mc_particle::MCTypeName[o2::aod::femtouniverse_mc_particle::MCType::kTruth]);
+      initBase(folderFullName, femtoObs, femtoObsAxis, multAxis, kTAxis, mTAxis, multAxis3D, mTAxis3D, etaAxis, phiAxis, use3dplots);
+      initMC(folderFullName, femtoObs, femtoObsAxis, multAxis, mTAxis);
     }
   }
 
   /// Set the PDG codes of the two particles involved
   /// \param pdg1 PDG code of particle one
   /// \param pdg2 PDG code of particle two
-  void setPDGCodes(const int pdg1, const int pdg2)
+  void setPDGCodes(o2::framework::Service<o2::framework::O2DatabasePDG>& pdgDB, const int pdg1, const int pdg2)
   {
-    mMassOne = TDatabasePDG::Instance()->GetParticle(pdg1)->Mass();
-    mMassTwo = TDatabasePDG::Instance()->GetParticle(pdg2)->Mass();
+    mMassOne = pdgDB->GetParticle(pdg1)->Mass();
+    mMassTwo = pdgDB->GetParticle(pdg2)->Mass();
     mPDGOne = pdg1;
     mPDGTwo = pdg2;
   }
@@ -156,17 +158,11 @@ class FemtoUniverseAngularContainer
   void setPairBase(const float /*femtoObs*/, const float /*mT*/, T const& part1, T const& part2, const int /*mult*/, bool use3dplots, float weight = 1.0f)
   {
     deltaEta = part1.eta() - part2.eta();
-
     deltaPhi = part1.phi() - part2.phi();
+    //  set range of delta phi in (mPhiLow, mPhiHigh)
+    deltaPhi = RecoDecay::constrainAngle(deltaPhi, mPhiLow);
 
-    while (deltaPhi < mPhiLow) {
-      deltaPhi += o2::constants::math::TwoPI;
-    }
-    while (deltaPhi > mPhiHigh) {
-      deltaPhi -= o2::constants::math::TwoPI;
-    }
-
-    mHistogramRegistry->fill(HIST(FolderSuffix[EventType]) + HIST(o2::aod::femtouniverse_mc_particle::MCTypeName[mc]) + HIST("/DeltaEtaDeltaPhi"), deltaPhi, deltaEta, weight);
+    mHistogramRegistry->fill(HIST(FolderName[EventType]) + HIST(FolderSuffix[suffixType]) + HIST(o2::aod::femtouniverse_mc_particle::MCTypeName[mc]) + HIST("/DeltaEtaDeltaPhi"), deltaPhi, deltaEta, weight);
     if (use3dplots) {
       // use 3d plots
     }
@@ -228,14 +224,15 @@ class FemtoUniverseAngularContainer
   }
 
  protected:
-  o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;                  ///< For QA output
-  static constexpr std::string_view FolderSuffix[2] = {"SameEvent", "MixedEvent"}; ///< Folder naming for the output according to EventType
-  static constexpr femto_universe_angular_container::Observable FemtoObs = obs;    ///< Femtoscopic observable to be computed (according to femto_universe_angular_container::Observable)
-  static constexpr int EventType = eventType;                                      ///< Type of the event (same/mixed, according to femto_universe_angular_container::EventType)
-  float mMassOne = 0.f;                                                            ///< PDG mass of particle 1
-  float mMassTwo = 0.f;                                                            ///< PDG mass of particle 2
-  int mPDGOne = 0;                                                                 ///< PDG code of particle 1
-  int mPDGTwo = 0;                                                                 ///< PDG code of particle 2
+  o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;                ///< For QA output
+  static constexpr std::string_view FolderName[2] = {"SameEvent", "MixedEvent"}; ///< Folder naming for the output according to EventType
+  static constexpr std::string_view FolderSuffix[3] = {"", "_LS", "_ULS"};       ///< Suffix for the folder name in case of analyses of like-sign and unlke-sign pairs
+  static constexpr femto_universe_angular_container::Observable FemtoObs = obs;  ///< Femtoscopic observable to be computed (according to femto_universe_angular_container::Observable)
+  static constexpr int EventType = eventType;                                    ///< Type of the event (same/mixed, according to femto_universe_angular_container::EventType)
+  float mMassOne = 0.f;                                                          ///< PDG mass of particle 1
+  float mMassTwo = 0.f;                                                          ///< PDG mass of particle 2
+  int mPDGOne = 0;                                                               ///< PDG code of particle 1
+  int mPDGTwo = 0;                                                               ///< PDG code of particle 2
   double mPhiLow;
   double mPhiHigh;
   double deltaEta;
