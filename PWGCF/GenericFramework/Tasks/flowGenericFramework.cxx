@@ -2685,14 +2685,6 @@ struct FlowGenericFramework {
       return selection;
     }
     registryQA.fill(HIST("K0/hK0Count"), FillArmPodCut);
-    if (resoSwitchVals[UseCompetingMassRejection][K0] != 0) {
-      if (std::abs(v0.mLambda() - o2::constants::physics::MassLambda0) < resoCutVals[MassRejection][K0]) {
-        return selection;
-      }
-      if (std::abs(v0.mAntiLambda() - o2::constants::physics::MassLambda0) < resoCutVals[MassRejection][K0]) {
-        return selection;
-      }
-    }
     registryQA.fill(HIST("K0/hK0Count"), FillCompetingMass);
     if (!selectionV0Daughter(postrack, Pions) || !selectionV0Daughter(negtrack, Pions)) {
       return selection;
