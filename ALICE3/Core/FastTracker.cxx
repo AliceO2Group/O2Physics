@@ -549,6 +549,8 @@ int FastTracker::fastTrack(o2::track::TrackParCov inputTrack, o2::track::TrackPa
         return -5;                                                      // did not reach min requested layer
       }
       break;
+    } else if (!ok) {
+      break;
     }
 
     if (std::abs(inputTrack.getZ()) > layers[il].getZ() && mApplyZacceptance) {
@@ -577,6 +579,10 @@ int FastTracker::fastTrack(o2::track::TrackParCov inputTrack, o2::track::TrackPa
       continue; // TOF layers are not used for tracking, but are kept in range for the innermost/outermost update
     }
     nIntercepts++;
+  }
+
+  if (firstLayerReached < 0) {
+    return nIntercepts; // no layer reached (0)
   }
 
   // +-~-<*>-~-+-~-<*>-~-+-~-<*>-~-+-~-<*>-~-+-~-<*>-~-+
