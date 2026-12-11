@@ -37,12 +37,12 @@ namespace upcpair
 {
 /// hypothesis bits of UPCPairs::hypMask (both legs |TPC nsigma| < cut for the species unless stated)
 enum Hypothesis : uint8_t {
-  kEE = 0,       // M_ee > 1.0
-  kMuMu = 1,     // M_mumu > 1.98
-  kPiPi = 2,     // M_pipi < 2.0
-  kKK = 3,       // M_KK < 2.5
-  kPPbar = 4,    // no mass window
-  kEEProbe = 5,  // ee tag-and-probe: one leg |nsigma_e| < 3 and |nsigma_pi| > 3, the other free; M_ee > 1.0; unprescaled class only
+  kEE = 0,      // M_ee > 1.0
+  kMuMu = 1,    // M_mumu > 1.98
+  kPiPi = 2,    // M_pipi < 2.0
+  kKK = 3,      // M_KK < 2.5
+  kPPbar = 4,   // no mass window
+  kEEProbe = 5, // ee tag-and-probe: one leg |nsigma_e| < 3 and |nsigma_pi| > 3, the other free; M_ee > 1.0; unprescaled class only
   kNHypotheses = 6
 };
 /// bits of UPCPairRofs::sampleFlags
@@ -130,70 +130,70 @@ DECLARE_SOA_TABLE(UPCPairRofBCs, "AOD", "UPCPAIRROFBC", //! UPCRofBCs rows of th
 // ---------------------------------------------------------------- pairs
 // Leg columns are declared twice (suffix 1, 2). Precision: floats other than times keep 14 mantissa bits (10 for signals, errors,
 // amplitudes); TPC nsigma are int8 in units of 0.1 (|n| <= 12.7, saturated); times are full floats (TOF resolution).
-#define UPC_PAIR_LEG_COLUMNS(N)                                                                                         \
-  DECLARE_SOA_COLUMN(Pt##N, pt##N, float);                         /*! pT at the beam-line DCA point (GeV/c) */        \
-  DECLARE_SOA_COLUMN(Eta##N, eta##N, float);                                                                            \
-  DECLARE_SOA_COLUMN(Phi##N, phi##N, float);                                                                            \
-  DECLARE_SOA_COLUMN(DcaXY##N, dcaXY##N, float);                   /*! signed DCA to the beam line in xy (cm) */        \
-  DECLARE_SOA_COLUMN(DcaXYErr##N, dcaXYErr##N, float);                                                                  \
-  DECLARE_SOA_COLUMN(ZDca##N, zDca##N, float);                     /*! z at the beam-line DCA point (cm) */             \
-  DECLARE_SOA_COLUMN(Time##N, time##N, float);                     /*! ns from the ROF start (full float) */            \
-  DECLARE_SOA_COLUMN(TimeRes##N, timeRes##N, float);                                                                    \
-  DECLARE_SOA_COLUMN(LegFlags##N, legFlags##N, uint8_t);           /*! upcpair::LegFlag bits */                         \
-  DECLARE_SOA_COLUMN(TpcSignal##N, tpcSignal##N, float);                                                                \
-  DECLARE_SOA_COLUMN(TpcInnerParam##N, tpcInnerParam##N, float);                                                        \
-  DECLARE_SOA_COLUMN(TpcNSigmaEl##N, tpcNSigmaEl##N, int8_t);      /*! x 0.1 */                                         \
-  DECLARE_SOA_COLUMN(TpcNSigmaMu##N, tpcNSigmaMu##N, int8_t);                                                           \
-  DECLARE_SOA_COLUMN(TpcNSigmaPi##N, tpcNSigmaPi##N, int8_t);                                                           \
-  DECLARE_SOA_COLUMN(TpcNSigmaKa##N, tpcNSigmaKa##N, int8_t);                                                           \
-  DECLARE_SOA_COLUMN(TpcNSigmaPr##N, tpcNSigmaPr##N, int8_t);                                                           \
-  DECLARE_SOA_COLUMN(ItsClusterSizes##N, itsClusterSizes##N, uint32_t);                                                 \
-  DECLARE_SOA_COLUMN(TpcNClsFound##N, tpcNClsFound##N, int16_t);                                                        \
-  DECLARE_SOA_COLUMN(TpcNClsCrossedRows##N, tpcNClsCrossedRows##N, int16_t);                                            \
-  DECLARE_SOA_COLUMN(TpcNClsFindable##N, tpcNClsFindable##N, uint8_t);                                                  \
-  DECLARE_SOA_COLUMN(TpcNClsShared##N, tpcNClsShared##N, uint8_t);                                                      \
-  DECLARE_SOA_COLUMN(ItsChi2NCl##N, itsChi2NCl##N, float);                                                              \
-  DECLARE_SOA_COLUMN(TpcChi2NCl##N, tpcChi2NCl##N, float);                                                              \
-  DECLARE_SOA_COLUMN(VtxMode##N, vtxMode##N, int8_t);              /*! -1 orphan, 0 standard, 1 UPC */                  \
-  DECLARE_SOA_COLUMN(VtxNContrib##N, vtxNContrib##N, uint16_t);                                                         \
-  DECLARE_SOA_COLUMN(VtxNTof##N, vtxNTof##N, uint8_t);                                                                  \
-  DECLARE_SOA_COLUMN(VtxZ##N, vtxZ##N, float);                                                                          \
-  DECLARE_SOA_COLUMN(VtxBcInRof##N, vtxBcInRof##N, int16_t);       /*! TOF-corrected vertex BC */
+#define UPC_PAIR_LEG_COLUMNS(N)                                                                \
+  DECLARE_SOA_COLUMN(Pt##N, pt##N, float); /*! pT at the beam-line DCA point (GeV/c) */        \
+  DECLARE_SOA_COLUMN(Eta##N, eta##N, float);                                                   \
+  DECLARE_SOA_COLUMN(Phi##N, phi##N, float);                                                   \
+  DECLARE_SOA_COLUMN(DcaXY##N, dcaXY##N, float); /*! signed DCA to the beam line in xy (cm) */ \
+  DECLARE_SOA_COLUMN(DcaXYErr##N, dcaXYErr##N, float);                                         \
+  DECLARE_SOA_COLUMN(ZDca##N, zDca##N, float); /*! z at the beam-line DCA point (cm) */        \
+  DECLARE_SOA_COLUMN(Time##N, time##N, float); /*! ns from the ROF start (full float) */       \
+  DECLARE_SOA_COLUMN(TimeRes##N, timeRes##N, float);                                           \
+  DECLARE_SOA_COLUMN(LegFlags##N, legFlags##N, uint8_t); /*! upcpair::LegFlag bits */          \
+  DECLARE_SOA_COLUMN(TpcSignal##N, tpcSignal##N, float);                                       \
+  DECLARE_SOA_COLUMN(TpcInnerParam##N, tpcInnerParam##N, float);                               \
+  DECLARE_SOA_COLUMN(TpcNSigmaEl##N, tpcNSigmaEl##N, int8_t); /*! x 0.1 */                     \
+  DECLARE_SOA_COLUMN(TpcNSigmaMu##N, tpcNSigmaMu##N, int8_t);                                  \
+  DECLARE_SOA_COLUMN(TpcNSigmaPi##N, tpcNSigmaPi##N, int8_t);                                  \
+  DECLARE_SOA_COLUMN(TpcNSigmaKa##N, tpcNSigmaKa##N, int8_t);                                  \
+  DECLARE_SOA_COLUMN(TpcNSigmaPr##N, tpcNSigmaPr##N, int8_t);                                  \
+  DECLARE_SOA_COLUMN(ItsClusterSizes##N, itsClusterSizes##N, uint32_t);                        \
+  DECLARE_SOA_COLUMN(TpcNClsFound##N, tpcNClsFound##N, int16_t);                               \
+  DECLARE_SOA_COLUMN(TpcNClsCrossedRows##N, tpcNClsCrossedRows##N, int16_t);                   \
+  DECLARE_SOA_COLUMN(TpcNClsFindable##N, tpcNClsFindable##N, uint8_t);                         \
+  DECLARE_SOA_COLUMN(TpcNClsShared##N, tpcNClsShared##N, uint8_t);                             \
+  DECLARE_SOA_COLUMN(ItsChi2NCl##N, itsChi2NCl##N, float);                                     \
+  DECLARE_SOA_COLUMN(TpcChi2NCl##N, tpcChi2NCl##N, float);                                     \
+  DECLARE_SOA_COLUMN(VtxMode##N, vtxMode##N, int8_t); /*! -1 orphan, 0 standard, 1 UPC */      \
+  DECLARE_SOA_COLUMN(VtxNContrib##N, vtxNContrib##N, uint16_t);                                \
+  DECLARE_SOA_COLUMN(VtxNTof##N, vtxNTof##N, uint8_t);                                         \
+  DECLARE_SOA_COLUMN(VtxZ##N, vtxZ##N, float);                                                 \
+  DECLARE_SOA_COLUMN(VtxBcInRof##N, vtxBcInRof##N, int16_t); /*! TOF-corrected vertex BC */
 
 namespace upcpaircand
 {
 DECLARE_SOA_INDEX_COLUMN_FULL(UpcPairRof, upcPairRof, int32_t, UPCPairRofs, "");
-DECLARE_SOA_COLUMN(HypMask, hypMask, uint8_t);         //! upcpair::Hypothesis bits
-DECLARE_SOA_COLUMN(Weight, weight, float);             //! 1 / prescale probability (1 in the unprescaled class)
-DECLARE_SOA_COLUMN(Topo, topo, uint8_t);               //! vertex topology: 0 both PV of one vertex with 2 contributors, 1 same with > 2,
-                                                       //! 2 same vertex not both PV, 3 different vertices, 4 one orphan, 5 both orphans
-DECLARE_SOA_COLUMN(DcaPair, dcaPair, float);           //! two-track DCA (cm, DCAFitterN)
-DECLARE_SOA_COLUMN(DcaPairNorm, dcaPairNorm, float);   //! normalised by its error
-DECLARE_SOA_COLUMN(Chi2Pair, chi2Pair, float);         //! DCAFitterN chi2 at the PCA
-DECLARE_SOA_COLUMN(FitStatus, fitStatus, uint8_t);     //! 0 converged, 1 no candidate, 2 propagation failure
-DECLARE_SOA_COLUMN(Dz, dz, float);                     //! z1 - z2 at the beam-line DCA points (cm)
-DECLARE_SOA_COLUMN(DtPull, dtPull, float);             //! (t1 - t2) / sqrt(s1^2 + s2^2)
-DECLARE_SOA_COLUMN(PairTime, pairTime, float);         //! ns from the ROF start (TOF leg if any, else error-weighted mean; full float)
+DECLARE_SOA_COLUMN(HypMask, hypMask, uint8_t);       //! upcpair::Hypothesis bits
+DECLARE_SOA_COLUMN(Weight, weight, float);           //! 1 / prescale probability (1 in the unprescaled class)
+DECLARE_SOA_COLUMN(Topo, topo, uint8_t);             //! vertex topology: 0 both PV of one vertex with 2 contributors, 1 same with > 2,
+                                                     //! 2 same vertex not both PV, 3 different vertices, 4 one orphan, 5 both orphans
+DECLARE_SOA_COLUMN(DcaPair, dcaPair, float);         //! two-track DCA (cm, DCAFitterN)
+DECLARE_SOA_COLUMN(DcaPairNorm, dcaPairNorm, float); //! normalised by its error
+DECLARE_SOA_COLUMN(Chi2Pair, chi2Pair, float);       //! DCAFitterN chi2 at the PCA
+DECLARE_SOA_COLUMN(FitStatus, fitStatus, uint8_t);   //! 0 converged, 1 no candidate, 2 propagation failure
+DECLARE_SOA_COLUMN(Dz, dz, float);                   //! z1 - z2 at the beam-line DCA points (cm)
+DECLARE_SOA_COLUMN(DtPull, dtPull, float);           //! (t1 - t2) / sqrt(s1^2 + s2^2)
+DECLARE_SOA_COLUMN(PairTime, pairTime, float);       //! ns from the ROF start (TOF leg if any, else error-weighted mean; full float)
 DECLARE_SOA_COLUMN(PairTimeErr, pairTimeErr, float);
-DECLARE_SOA_COLUMN(PairBC, pairBC, int16_t);           //! BC in ROF of the pair: TOF BC of the TOF leg (both TOF: the one with the
-                                                       //! smaller time error; their difference stays in dtPull), else the rounded pair time
-DECLARE_SOA_COLUMN(QuietFlags, quietFlags, uint8_t);   //! upcpair::QuietRule bits
-DECLARE_SOA_COLUMN(QuietW3, quietW3, float);           //! accidental weight of the 3 sigma rule (0 if not quiet)
-DECLARE_SOA_COLUMN(QuietW4, quietW4, float);           //! accidental weight of the 4 sigma rule (0 if not quiet)
-DECLARE_SOA_COLUMN(Ft0AAmpBC, ft0AAmpBC, float);       //! FIT / ZN at the pair BC (-1 / -999: no entry)
+DECLARE_SOA_COLUMN(PairBC, pairBC, int16_t);         //! BC in ROF of the pair: TOF BC of the TOF leg (both TOF: the one with the
+                                                     //! smaller time error; their difference stays in dtPull), else the rounded pair time
+DECLARE_SOA_COLUMN(QuietFlags, quietFlags, uint8_t); //! upcpair::QuietRule bits
+DECLARE_SOA_COLUMN(QuietW3, quietW3, float);         //! accidental weight of the 3 sigma rule (0 if not quiet)
+DECLARE_SOA_COLUMN(QuietW4, quietW4, float);         //! accidental weight of the 4 sigma rule (0 if not quiet)
+DECLARE_SOA_COLUMN(Ft0AAmpBC, ft0AAmpBC, float);     //! FIT / ZN at the pair BC (-1 / -999: no entry)
 DECLARE_SOA_COLUMN(Ft0CAmpBC, ft0CAmpBC, float);
 DECLARE_SOA_COLUMN(Fv0AAmpBC, fv0AAmpBC, float);
 DECLARE_SOA_COLUMN(ZnaEnergyBC, znaEnergyBC, float);
 DECLARE_SOA_COLUMN(ZncEnergyBC, zncEnergyBC, float);
-DECLARE_SOA_COLUMN(NActive3, nActive3, uint8_t);       //! FT0-active BCs within +-3 BC of the pair BC
-DECLARE_SOA_COLUMN(NVtxOther, nVtxOther, uint8_t);     //! vertices of the ROF other than those of the legs (environment without the pair)
+DECLARE_SOA_COLUMN(NActive3, nActive3, uint8_t);                //! FT0-active BCs within +-3 BC of the pair BC
+DECLARE_SOA_COLUMN(NVtxOther, nVtxOther, uint8_t);              //! vertices of the ROF other than those of the legs (environment without the pair)
 DECLARE_SOA_COLUMN(MaxContribOther, maxContribOther, uint16_t); //! largest contributor count among them (0 if none)
 UPC_PAIR_LEG_COLUMNS(1)
 UPC_PAIR_LEG_COLUMNS(2)
 } // namespace upcpaircand
 
-#define UPC_PAIR_LEG_LIST(N)                                                                                                   \
-  upcpaircand::Pt##N, upcpaircand::Eta##N, upcpaircand::Phi##N, upcpaircand::DcaXY##N, upcpaircand::DcaXYErr##N,             \
+#define UPC_PAIR_LEG_LIST(N)                                                                                                  \
+  upcpaircand::Pt##N, upcpaircand::Eta##N, upcpaircand::Phi##N, upcpaircand::DcaXY##N, upcpaircand::DcaXYErr##N,              \
     upcpaircand::ZDca##N, upcpaircand::Time##N, upcpaircand::TimeRes##N, upcpaircand::LegFlags##N, upcpaircand::TpcSignal##N, \
     upcpaircand::TpcInnerParam##N, upcpaircand::TpcNSigmaEl##N, upcpaircand::TpcNSigmaMu##N, upcpaircand::TpcNSigmaPi##N,     \
     upcpaircand::TpcNSigmaKa##N, upcpaircand::TpcNSigmaPr##N, upcpaircand::ItsClusterSizes##N, upcpaircand::TpcNClsFound##N,  \
