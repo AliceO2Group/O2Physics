@@ -1025,6 +1025,8 @@ class MultModule
     int multBarrelEta05 = 0;
     int multBarrelEta08 = 0;
     int multBarrelEta10 = 0;
+    int multMFT = 0;
+    int multFT0AOuter = 0;
     for (auto const& mcPart : mcparticles) {
       if (!mcPart.isPhysicalPrimary()) {
         continue;
@@ -1048,10 +1050,14 @@ class MultModule
           }
         }
       }
+      if (-3.6 < mcPart.eta() && mcPart.eta() < -2.45)
+        multMFT++;
       if (-3.3 < mcPart.eta() && mcPart.eta() < -2.1)
         multFT0C++;
       if (3.5 < mcPart.eta() && mcPart.eta() < 4.9)
         multFT0A++;
+      if (3.5 < mcPart.eta() && mcPart.eta() < 4.2)
+        multFT0AOuter++;
       if (2.2 < mcPart.eta() && mcPart.eta() < 5.0)
         multFV0A++;
       if (-6.9 < mcPart.eta() && mcPart.eta() < -4.9)
@@ -1059,7 +1065,7 @@ class MultModule
       if (4.7 < mcPart.eta() && mcPart.eta() < 6.3)
         multFDDA++;
     }
-    cursors.tableExtraMc(multFT0A, multFT0C, multFV0A, multFDDA, multFDDC, multBarrelEta05, multBarrelEta08, multBarrelEta10, mccollision.posZ());
+    cursors.tableExtraMc(multFT0A, multFT0C, multFV0A, multFDDA, multFDDC, multBarrelEta05, multBarrelEta08, multBarrelEta10, mccollision.posZ(), multMFT, multFT0AOuter);
   }
 
   //__________________________________________________
