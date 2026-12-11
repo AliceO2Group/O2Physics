@@ -54,6 +54,15 @@ using FullV0Candidates = soa::Join<aod::V0CandidateIndices, aod::V0CandidateCore
 using FullCascadeCandidates = soa::Join<aod::StoredCascCores, aod::CascIndices, aod::A3CascadeMcLabels>;
 using Alice3Collision = soa::Join<aod::Collisions, aod::McCollisionLabels>::iterator;
 
+namespace daughter
+{
+enum Type : int { Pos = 0,
+                  Neg,
+                  Bach,
+                  NDaughters };
+constexpr auto Names = std::to_array<std::string_view>({"Pos", "Neg", "Bach"});
+} // namespace daughter
+
 // Candidate hypotheses, with the histogram folder, mother PDG and expected daughter PDGs (pos, neg, bach) of each
 namespace species
 {
@@ -64,15 +73,15 @@ enum Type : int { K0S = 0,
                   AntiXi,
                   Omega,
                   AntiOmega };
-constexpr std::string_view Dirs[] = {"K0S/", "Lambda/", "AntiLambda/", "Xi/", "AntiXi/", "Omega/", "AntiOmega/"};
-constexpr int MotherPdgs[] = {PDG_t::kK0Short, PDG_t::kLambda0, PDG_t::kLambda0Bar, PDG_t::kXiMinus, PDG_t::kXiPlusBar, PDG_t::kOmegaMinus, PDG_t::kOmegaPlusBar};
-constexpr int DaughterPdgs[][3] = {{PDG_t::kPiPlus, PDG_t::kPiMinus, 0},
-                                   {PDG_t::kProton, PDG_t::kPiMinus, 0},
-                                   {PDG_t::kPiPlus, PDG_t::kProtonBar, 0},
-                                   {PDG_t::kProton, PDG_t::kPiMinus, PDG_t::kPiMinus},
-                                   {PDG_t::kPiPlus, PDG_t::kProtonBar, PDG_t::kPiPlus},
-                                   {PDG_t::kProton, PDG_t::kPiMinus, PDG_t::kKMinus},
-                                   {PDG_t::kPiPlus, PDG_t::kProtonBar, PDG_t::kKPlus}};
+constexpr auto Dirs = std::to_array<std::string_view>({"K0S/", "Lambda/", "AntiLambda/", "Xi/", "AntiXi/", "Omega/", "AntiOmega/"});
+constexpr auto MotherPdgs = std::to_array<int>({PDG_t::kK0Short, PDG_t::kLambda0, PDG_t::kLambda0Bar, PDG_t::kXiMinus, PDG_t::kXiPlusBar, PDG_t::kOmegaMinus, PDG_t::kOmegaPlusBar});
+constexpr auto DaughterPdgs = std::to_array<std::array<int, daughter::NDaughters>>({{PDG_t::kPiPlus, PDG_t::kPiMinus, 0},
+                                                                                    {PDG_t::kProton, PDG_t::kPiMinus, 0},
+                                                                                    {PDG_t::kPiPlus, PDG_t::kProtonBar, 0},
+                                                                                    {PDG_t::kProton, PDG_t::kPiMinus, PDG_t::kPiMinus},
+                                                                                    {PDG_t::kPiPlus, PDG_t::kProtonBar, PDG_t::kPiPlus},
+                                                                                    {PDG_t::kProton, PDG_t::kPiMinus, PDG_t::kKMinus},
+                                                                                    {PDG_t::kPiPlus, PDG_t::kProtonBar, PDG_t::kKPlus}});
 } // namespace species
 
 namespace category
@@ -80,23 +89,14 @@ namespace category
 enum Type : int { All = 0,
                   TrueCandidate,
                   TrueDaughter };
-constexpr std::string_view Dirs[] = {"All/", "TrueCandidate/", "TrueDaughter/"};
+constexpr auto Dirs = std::to_array<std::string_view>({"All/", "TrueCandidate/", "TrueDaughter/"});
 } // namespace category
-
-namespace daughter
-{
-enum Type : int { Pos = 0,
-                  Neg,
-                  Bach,
-                  NDaughters };
-constexpr std::string_view Names[] = {"Pos", "Neg", "Bach"};
-} // namespace daughter
 
 namespace layer
 {
 enum Type : int { Inner = 0,
                   Outer };
-constexpr std::string_view Names[] = {"Inner", "Outer"};
+constexpr auto Names = std::to_array<std::string_view>({"Inner", "Outer"});
 } // namespace layer
 
 struct Alice3StrangenessTofPid {
@@ -243,11 +243,11 @@ struct Alice3StrangenessTofPid {
         for (int iDaughter = 0; iDaughter < nDaughters; ++iDaughter) {
           const std::string prefix = "h" + std::string(layerName);
           const std::string suffix = std::string(daughter::Names[iDaughter]);
-          const std::string nameNSigma = prefix + "NSigma" + suffix + "VsPt";
-          const std::string nameTimeDelta = prefix + "TimeDelta" + suffix + "VsPt";
-          const std::string nameExpected = prefix + "ExpectedArrivalTime" + suffix;
-          const std::string nameMeasured = prefix + "MeasuredArrivalTime" + suffix;
-          const std::string nameMeasuredVsExpected = prefix + "MeasuredVsExpectedArrivalTime" + suffix;
+          const std::string nameNSigma = std::string(prefix).append("NSigma").append(suffix).append("VsPt");
+          const std::string nameTimeDelta = std::string(prefix).append("TimeDelta").append(suffix).append("VsPt");
+          const std::string nameExpected = std::string(prefix).append("ExpectedArrivalTime").append(suffix);
+          const std::string nameMeasured = std::string(prefix).append("MeasuredArrivalTime").append(suffix);
+          const std::string nameMeasuredVsExpected = std::string(prefix).append("MeasuredVsExpectedArrivalTime").append(suffix);
           histos.add((dir + nameNSigma).c_str(), (nameNSigma + ";#it{p}_{T} (GeV/#it{c});n#sigma").c_str(), kTH2D, {{axes.axisPt}, {axes.axisNSigma}});
           histos.add((dir + nameTimeDelta).c_str(), (nameTimeDelta + ";#it{p}_{T} (GeV/#it{c});t_{meas} - t_{exp} (ps)").c_str(), kTH2D, {{axes.axisPt}, {axes.axisTimeDelta}});
           histos.add((dir + nameExpected).c_str(), (nameExpected + ";Expected time (ps);Counts").c_str(), kTH1D, {{axes.axisTime}});
