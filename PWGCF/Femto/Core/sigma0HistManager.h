@@ -332,7 +332,7 @@ class Sigma0HistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
-  void fill(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters, T4 const& photons, T5 const& col, T6 const& mcParticles, T7 const& mcMothers, T8 const& mcPartonicMothers)
+  void fill(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters, T4 const& photons, T5 const& col, T6 const& /*mcParticles*/, T7 const& /*mcMothers*/, T8 const& /*mcPartonicMothers*/)
   {
     // daughters carry no mc labels, so they only get reco (and qa) histograms
     if (mPlotDaughters) {
