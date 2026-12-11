@@ -182,8 +182,8 @@ o2physics_add_dpl_workflow(lambdajetpolarizationions # o2-linter: disable=name/o
     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGJECore FastJet::FastJet O2Physics::AnalysisCCDB
     COMPONENT_NAME Analysis)
 
-o2physics_add_dpl_workflow(stracents
-    SOURCES stracents.cxx
+o2physics_add_dpl_workflow(stracenttable
+    SOURCES stracenttable.cxx
     REUSE_FROM LfStrangenessPCH
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
