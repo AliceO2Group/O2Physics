@@ -1267,41 +1267,42 @@ struct ProbeThirdTrack {
         if (!fillTpcOnlyCase && iTrackType == aod::tagandprobe::TrackTypes::GlobalWoDcaWoIts) {
           continue;
         }
-        if (activateLiteSparse) {
-          histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()),
-                                                                 "; #it{p}_{T}(probe) (GeV/#it{c}); #it{M}(D) (GeV/#it{c}^{2})",
-                                                                 HistType::kTHnSparseF, {axisPtProbe, axisMass[iChannel]});
-        } else {
-          histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()),
-                                                                 "; #it{p}_{T}(D) (GeV/#it{c}); #it{p}_{T}(tag) (GeV/#it{c}); #it{p}_{T}(probe) (GeV/#it{c}); #it{p}_{T}^{TPC in}(probe) (GeV/#it{c}); #it{M}(D) (GeV/#it{c}^{2}); #it{M}(tag) (GeV/#it{c}^{2}); #it{#eta}(probe); #it{N}_{cross rows}^{TPC}(probe); #chi^{2}/#it{N}_{clusters}^{TPC}(probe); #it{N}_{clusters}^{ITS}(probe); radius(tag) (cm)",
-                                                                 HistType::kTHnSparseF, {axisPtD, axisPtTag, axisPtProbe, axisPtProbe, axisMass[iChannel], axisMassTag[iChannel], axisEtaProbe, axisNumCrossRowTpc, axisTpcChi2PerClus, axisNumCluIts, axisRadiusTag});
-          std::vector<AxisSpec> axes = {axisMass[iChannel], axisPtProbe};
-          std::string axisTitles = "; #it{M}(D) (GeV/#it{c}^{2}); #it{p}_{T}(probe) (GeV/#it{c})";
-          if (!activateLiteSparse) {
-            axes.push_back(axisMassTag[iChannel]);
-            axes.push_back(axisPtD);
-            axes.push_back(axisPtTag);
-            axes.push_back(axisPtProbe);
-            axes.push_back(axisEtaProbe);
-            axes.push_back(axisNumCrossRowTpc);
-            axes.push_back(axisTpcChi2PerClus);
-            axes.push_back(axisNumCluIts);
-            axes.push_back(axisRadiusTag);
-            axisTitles.append("; #it{M}(tag) (GeV/#it{c}^{2}); #it{p}_{T}(D) (GeV/#it{c}); #it{p}_{T}(tag) (GeV/#it{c}); #it{p}_{T}^{TPC in}(probe) (GeV/#it{c}); #it{#eta}(probe); #it{N}_{cross rows}^{TPC}(probe); #chi^{2}/#it{N}_{clusters}^{TPC}(probe); #it{N}_{clusters}^{ITS}(probe); radius(tag) (cm)");
-          }
-          histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()), axisTitles.data(), HistType::kTHnSparseF, axes);
-          auto invMassBins = axisMass[iChannel].binEdges;
-          minInvMass[iChannel] = invMassBins.front();
-          maxInvMass[iChannel] = invMassBins.back();
+        std::vector<AxisSpec> axes = {axisMass[iChannel], axisPtProbe};
+        std::string axisTitles = "; #it{M}(D) (GeV/#it{c}^{2}); #it{p}_{T}(probe) (GeV/#it{c})";
+        if (!activateLiteSparse) {
+          axes.push_back(axisMassTag[iChannel]);
+          axes.push_back(axisPtD);
+          axes.push_back(axisPtTag);
+          axes.push_back(axisPtProbe);
+          axes.push_back(axisEtaProbe);
+          axes.push_back(axisNumCrossRowTpc);
+          axes.push_back(axisTpcChi2PerClus);
+          axes.push_back(axisNumCluIts);
+          axes.push_back(axisRadiusTag);
+          axisTitles.append("; #it{M}(tag) (GeV/#it{c}^{2}); #it{p}_{T}(D) (GeV/#it{c}); #it{p}_{T}(tag) (GeV/#it{c}); #it{p}_{T}^{TPC in}(probe) (GeV/#it{c}); #it{#eta}(probe); #it{N}_{cross rows}^{TPC}(probe); #chi^{2}/#it{N}_{clusters}^{TPC}(probe); #it{N}_{clusters}^{ITS}(probe); radius(tag) (cm)");
         }
+        histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()), axisTitles.data(), HistType::kTHnSparseF, axes);
+        auto invMassBins = axisMass[iChannel].binEdges;
+        minInvMass[iChannel] = invMassBins.front();
+        maxInvMass[iChannel] = invMassBins.back();
       }
     }
     for (int iChannel{0}; iChannel < aod::tagandprobe::TagChannels::NTagChannels; ++iChannel) {
-      if (activateLiteSparse) {
-        histosGen[iChannel] = registry.add<THnSparse>(Form("hGen%s", tagChannels[iChannel].data()), ";#it{p}_{T}(tag) (GeV/#it{c});#it{p}_{T}(probe) (GeV/#it{c})", HistType::kTHnSparseF, {axisPtTag, axisPtProbe});
-      } else {
-        histosGen[iChannel] = registry.add<THnSparse>(Form("hGen%s", tagChannels[iChannel].data()), ";#it{p}_{T}(D_{parent}) (GeV/#it{c}); #it{y}(D_{parent});#it{p}_{T}(tag) (GeV/#it{c}); #it{y}(tag);#it{p}_{T}(probe) (GeV/#it{c}); #it{#eta}(probe);#it{p}_{T}^{min}(tag daughters);#it{#eta}_{max}(tag daughters); radius(tag) (cm)", HistType::kTHnSparseF, {axisPtD, axisYD, axisPtTag, axisYD, axisPtProbe, axisEtaProbe, axisPtMinTagdaught, axisAbsEtaMaxTagdaught, axisRadiusTag});
+      std::vector<AxisSpec> axesGen = {axisPtTag, axisPtProbe};
+      std::string axisTitlesGen = "; #it{p}_{T}(tag) (GeV/#it{c});#it{p}_{T}(probe) (GeV/#it{c})";
+      if (!activateLiteSparse) {
+        axesGen.push_back(axisPtD);
+        axesGen.push_back(axisYD);
+        axesGen.push_back(axisPtTag);
+        axesGen.push_back(axisYD);
+        axesGen.push_back(axisPtProbe);
+        axesGen.push_back(axisEtaProbe);
+        axesGen.push_back(axisPtMinTagdaught);
+        axesGen.push_back(axisAbsEtaMaxTagdaught);
+        axesGen.push_back(axisRadiusTag);
+        axisTitlesGen.append(";#it{p}_{T}(D_{parent}) (GeV/#it{c}); #it{y}(D_{parent});#it{p}_{T}(tag) (GeV/#it{c}); #it{y}(tag);#it{p}_{T}(probe) (GeV/#it{c}); #it{#eta}(probe);#it{p}_{T}^{min}(tag daughters);#it{#eta}_{max}(tag daughters); radius(tag) (cm)");
       }
+      histosGen[iChannel] = registry.add<THnSparse>(Form("hGen%s", tagChannels[iChannel].data()), axisTitlesGen.data(), HistType::kTHnSparseF, axesGen);
     }
     applyMl = {mlConfig.applyMlPiPiFromDplus, mlConfig.applyMlKaKaFromDsOrDplus, mlConfig.applyMlDzeroFromDstar};
   }
