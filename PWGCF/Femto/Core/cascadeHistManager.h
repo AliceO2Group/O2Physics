@@ -16,11 +16,14 @@
 #ifndef PWGCF_FEMTO_CORE_CASCADEHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_CASCADEHISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/daughterHistManager.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
+#include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
-#include "PWGCF/Femto/Core/trackHistManager.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -323,56 +326,21 @@ class CascadeHistManager
   CascadeHistManager() = default;
   ~CascadeHistManager() = default;
 
+  // init for analysis and mc (no qa), e.g. for pair tasks
+  // the daughters are taken from the decay tables (FXiDecays/FOmegaDecays + FDaughters)
   template <modes::Mode mode, typename T>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<CascadeHist, std::vector<o2::framework::AxisSpec>> const& cascadeSpecs,
             T const& ConfCascadeSelection,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& BachelorSpecs,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& BachelorSpecs,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& PosDaughterSpecs,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& NegDaughterSpecs)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfCascadeSelection.pdgCodeAbs.value);
-    int bachelorPdgCodeAbs = 0;
-    int posDauPdgCodeAbs = 0;
-    int negDauPdgCodeAbs = 0;
-    const int absCharge = 1;
-    int signBachelor = 0;
-    const int signPlus = 1;
-    const int signMinus = -1;
-
-    if (mPdgCode == PDG_t::kXiMinus) {
-      if (ConfCascadeSelection.sign.value < 0) {
-        bachelorPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-        signBachelor = -1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        negDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-      } else {
-        mPdgCode = -1 * mPdgCode; // Xi+ has negative pdg code because it is the anti particle
-        bachelorPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        signBachelor = 1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        negDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-      }
-    } else if (mPdgCode == PDG_t::kOmegaMinus) {
-      if (ConfCascadeSelection.sign.value < 0) {
-        bachelorPdgCodeAbs = std::abs(PDG_t::kKMinus);
-        signBachelor = -1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        negDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-      } else {
-        mPdgCode = -1 * mPdgCode; // Omega+ has negative pdg code because it is the anti particle
-        bachelorPdgCodeAbs = std::abs(PDG_t::kKPlus);
-        signBachelor = 1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        negDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-      }
-    } else {
-      LOG(fatal) << "PDG code for Cascade has to be either Xi or Omega";
-    }
-    mBachelorManager.template init<mode>(registry, BachelorSpecs, absCharge, signBachelor, bachelorPdgCodeAbs);
-    mPosDauManager.template init<mode>(registry, PosDauSpecs, absCharge, signPlus, posDauPdgCodeAbs);
-    mNegDauManager.template init<mode>(registry, NegDauSpecs, absCharge, signMinus, negDauPdgCodeAbs);
+    this->setPdgCode(ConfCascadeSelection);
+    mBachelorDaughterManager.template init<mode>(registry, BachelorSpecs);
+    mPosDaughterManager.template init<mode>(registry, PosDaughterSpecs);
+    mNegDaughterManager.template init<mode>(registry, NegDaughterSpecs);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       initAnalysis(cascadeSpecs);
@@ -385,63 +353,27 @@ class CascadeHistManager
     }
   }
 
+  // init for analysis, qa and mc
+  // the daughters are taken from the decay tables (FXiDecays/FOmegaDecays + FDaughters)
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<CascadeHist, std::vector<o2::framework::AxisSpec>> const& cascadeSpecs,
             T1 const& ConfCascadeSelection,
             T2 const& ConfCascadeBinningQa,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& BachelorSpecs,
-            T3 const& ConfBachelorQaBinning,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
-            T4 const& ConfPosDauQaBinning,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs,
-            T5 const& ConfNegDauQaBinning)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& BachelorSpecs,
+            T3 const& ConfBachelorBinning,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& PosDaughterSpecs,
+            T4 const& ConfPosDaughterBinning,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& NegDaughterSpecs,
+            T5 const& ConfNegDaughterBinning)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfCascadeSelection.pdgCodeAbs.value);
+    this->setPdgCode(ConfCascadeSelection);
     this->enableOptionalHistograms(ConfCascadeBinningQa);
 
-    int bachelorPdgCodeAbs = 0;
-    int posDauPdgCodeAbs = 0;
-    int negDauPdgCodeAbs = 0;
-    const int absCharge = 1;
-    int signBachelor = 0;
-    const int signPlus = 1;
-    const int signMinus = -1;
-
-    if (mPdgCode == PDG_t::kXiMinus) {
-      if (ConfCascadeSelection.sign.value < 0) {
-        bachelorPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-        signBachelor = -1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        negDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-      } else {
-        mPdgCode = -1 * mPdgCode; // Xi+ has negative pdg code
-        bachelorPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        signBachelor = 1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        negDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-      }
-    } else if (mPdgCode == PDG_t::kOmegaMinus) {
-      if (ConfCascadeSelection.sign.value < 0) {
-        bachelorPdgCodeAbs = std::abs(PDG_t::kKMinus);
-        signBachelor = -1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        negDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-      } else {
-        mPdgCode = -1 * mPdgCode; // Omega+ has negative pdg code
-        bachelorPdgCodeAbs = std::abs(PDG_t::kKPlus);
-        signBachelor = 1;
-        posDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        negDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-      }
-    } else {
-      LOG(fatal) << "PDG code for Cascade has to be either Xi or Omega";
-    }
-
-    mBachelorManager.template init<mode>(registry, BachelorSpecs, absCharge, signBachelor, bachelorPdgCodeAbs, ConfBachelorQaBinning);
-    mPosDauManager.template init<mode>(registry, PosDauSpecs, absCharge, signPlus, posDauPdgCodeAbs, ConfPosDauQaBinning);
-    mNegDauManager.template init<mode>(registry, NegDauSpecs, absCharge, signMinus, negDauPdgCodeAbs, ConfNegDauQaBinning);
+    mBachelorDaughterManager.template init<mode>(registry, BachelorSpecs, ConfBachelorBinning);
+    mPosDaughterManager.template init<mode>(registry, PosDaughterSpecs, ConfPosDaughterBinning);
+    mNegDaughterManager.template init<mode>(registry, NegDaughterSpecs, ConfNegDaughterBinning);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       initAnalysis(cascadeSpecs);
@@ -457,31 +389,19 @@ class CascadeHistManager
     }
   }
 
+  /// cascadeCandidate: cascade table joined with its decay table
+  /// daughters: FDaughters (joined with FDaughterExtras and FDaughterPion/Kaon/ProtonPids for QA)
   template <modes::Mode mode, typename T1, typename T2>
-  void fill(T1 const& cascadeCandidate, T2 const& tracks)
+  void fill(T1 const& cascadeCandidate, T2 const& daughters)
   {
-    // guard against an unset daughter/bachelor index (-1): rawIteratorAt() takes an unsigned
-    // index with no bounds checking, so an unset (-1) id would silently underflow to a huge,
-    // nonsensical position instead of erroring -- this should never happen for a cascade that
-    // was actually written by the producer, so warn loudly and skip rather than touch the tables
-    if (!cascadeCandidate.has_posDau() || !cascadeCandidate.has_negDau() || !cascadeCandidate.has_bachelor()) {
-      LOG(warn) << "Cascade candidate has an unset daughter/bachelor index (posDauId=" << cascadeCandidate.posDauId()
-                << ", negDauId=" << cascadeCandidate.negDauId() << ", bachelorId=" << cascadeCandidate.bachelorId()
-                << ") -- skipping daughter fill. This is deeply suspicious.";
+    if (!this->fillDaughters<mode>(cascadeCandidate, daughters)) {
       return;
     }
-    auto posDaughter = tracks.rawIteratorAt(cascadeCandidate.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter);
-    auto negDaughter = tracks.rawIteratorAt(cascadeCandidate.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter);
-    auto bachelor = tracks.rawIteratorAt(cascadeCandidate.bachelorId() - tracks.offset());
-    mBachelorManager.template fill<mode>(bachelor);
-
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
-      fillAnalysis(cascadeCandidate);
+      this->fillAnalysis(cascadeCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      fillQa(cascadeCandidate, bachelor, posDaughter, negDaughter);
+      this->fillQa(cascadeCandidate, daughters);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kFitVars)) {
       this->fillFitVars(cascadeCandidate);
@@ -489,27 +409,16 @@ class CascadeHistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& cascadeCandidate, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  void fill(T1 const& cascadeCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    // see the non-Mc fill() overload above for why this guard is here
-    if (!cascadeCandidate.has_posDau() || !cascadeCandidate.has_negDau() || !cascadeCandidate.has_bachelor()) {
-      LOG(warn) << "Cascade candidate has an unset daughter/bachelor index (posDauId=" << cascadeCandidate.posDauId()
-                << ", negDauId=" << cascadeCandidate.negDauId() << ", bachelorId=" << cascadeCandidate.bachelorId()
-                << ") -- skipping daughter fill. This is deeply suspicious.";
+    if (!this->fillDaughters<mode>(cascadeCandidate, daughters)) {
       return;
     }
-    auto posDaughter = tracks.rawIteratorAt(cascadeCandidate.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
-    auto negDaughter = tracks.rawIteratorAt(cascadeCandidate.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
-    auto bachelor = tracks.rawIteratorAt(cascadeCandidate.bachelorId() - tracks.offset());
-    mBachelorManager.template fill<mode>(bachelor, col, mcParticles, mcMothers, mcPartonicMothers);
-
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(cascadeCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      this->fillQa(cascadeCandidate, bachelor, posDaughter, negDaughter);
+      this->fillQa(cascadeCandidate, daughters);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
       this->template fillMc<mode>(cascadeCandidate, col, mcParticles, mcMothers, mcPartonicMothers);
@@ -520,6 +429,54 @@ class CascadeHistManager
   }
 
  private:
+  template <typename T>
+  void setPdgCode(T const& ConfCascadeSelection)
+  {
+    mPdgCode = std::abs(ConfCascadeSelection.pdgCodeAbs.value);
+    if (mPdgCode != PDG_t::kXiMinus && mPdgCode != PDG_t::kOmegaMinus) {
+      LOG(fatal) << "PDG code for Cascade has to be either Xi or Omega";
+    }
+    if (ConfCascadeSelection.sign.value > 0) {
+      mPdgCode = -1 * mPdgCode; // Xi+/Omega+ have negative pdg codes
+    }
+  }
+
+  template <modes::Mode mode, typename T1, typename T2>
+  bool fillDaughters(T1 const& cascadeCandidate, T2 const& daughters)
+  {
+    // guard against an unset daughter index (-1): rawIteratorAt() takes an unsigned index with no bounds
+    // checking, so an unset id would silently underflow -- this should never happen for a cascade written by the producer
+    if (!cascadeCandidate.has_bachelorDaughter() || !cascadeCandidate.has_posDaughter() || !cascadeCandidate.has_negDaughter()) {
+      LOG(warn) << "Cascade candidate has an unset daughter index (bachelorDaughterId=" << cascadeCandidate.bachelorDaughterId()
+                << ", posDaughterId=" << cascadeCandidate.posDaughterId() << ", negDaughterId=" << cascadeCandidate.negDaughterId()
+                << ") -- skipping it. This is deeply suspicious.";
+      return false;
+    }
+    // Xi-/Omega- -> Lambda (p pi-), Xi+/Omega+ -> AntiLambda (pi+ antiproton)
+    const bool isMatter = cascadeCandidate.sign() < 0;
+    const double mPos = isMatter ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged;
+    const double mNeg = isMatter ? o2::constants::physics::MassPionCharged : o2::constants::physics::MassProton;
+    double mBachelor = o2::constants::physics::MassPionCharged;
+    if constexpr (modes::isEqual(cascade, modes::Cascade::kOmega)) {
+      mBachelor = o2::constants::physics::MassKaonCharged;
+    }
+    // the cascade table stores phi at the primary vertex, the daughters start at the decay vertex
+    const float phiAtVertex = utils::phiAtPrimaryVertex(cascadeCandidate.phi(), cascadeCandidate.vtxX(), cascadeCandidate.vtxY());
+    const auto momenta = decaykinematics::reconstructCascadeDaughters(cascadeCandidate.pt(), cascadeCandidate.eta(), phiAtVertex, cascadeCandidate.mass(),
+                                                                      mBachelor, cascadeCandidate.thetaStar(), cascadeCandidate.psiStar(),
+                                                                      cascadeCandidate.v0Mass(), mPos, mNeg, cascadeCandidate.v0ThetaStar(), cascadeCandidate.v0PsiStar());
+    const auto bachelorKinematics = decaykinematics::toPtEtaPhi(momenta.bachelor);
+    const auto posKinematics = decaykinematics::toPtEtaPhi(momenta.pos);
+    const auto negKinematics = decaykinematics::toPtEtaPhi(momenta.neg);
+    auto bachelor = daughters.rawIteratorAt(cascadeCandidate.bachelorDaughterId() - daughters.offset());
+    auto posDaughter = daughters.rawIteratorAt(cascadeCandidate.posDaughterId() - daughters.offset());
+    auto negDaughter = daughters.rawIteratorAt(cascadeCandidate.negDaughterId() - daughters.offset());
+    mBachelorDaughterManager.template fill<mode>(bachelorKinematics.pt, bachelorKinematics.eta, bachelorKinematics.phi, bachelor);
+    mPosDaughterManager.template fill<mode>(posKinematics.pt, posKinematics.eta, posKinematics.phi, posDaughter);
+    mNegDaughterManager.template fill<mode>(negKinematics.pt, negKinematics.eta, negKinematics.phi, negDaughter);
+    return true;
+  }
+
   template <typename T>
   void enableOptionalHistograms(T const& CascadeConfBinningQa)
   {
@@ -650,9 +607,19 @@ class CascadeHistManager
     mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(FitVarsDir) + HIST(getHistName(kFractionCpa, HistTable)), cascadeCandidate.pt(), cascadeCandidate.cascadeCosPa());
   }
 
+  template <typename T1, typename T2>
+  void fillQa(T1 const& cascadeCandidate, T2 const& daughters)
+  {
+    this->fillQa(cascadeCandidate,
+                 daughters.rawIteratorAt(cascadeCandidate.bachelorDaughterId() - daughters.offset()),
+                 daughters.rawIteratorAt(cascadeCandidate.posDaughterId() - daughters.offset()),
+                 daughters.rawIteratorAt(cascadeCandidate.negDaughterId() - daughters.offset()));
+  }
+
   template <typename T1, typename T2, typename T3, typename T4>
   void fillQa(T1 const& cascadeCandidate, T2 const& bachelor, T3 const& posDau, T4 const& negDau)
   {
+    constexpr bool HasDaughterPid = requires { bachelor.tofNSigmaPi(); bachelor.tofNSigmaKa(); posDau.tofNSigmaPi(); posDau.tofNSigmaPr(); negDau.tofNSigmaPi(); negDau.tofNSigmaPr(); };
     float massXi = 0.f;
     float massOmega = 0.f;
     float tofBachelor = 0.f;
@@ -661,20 +628,27 @@ class CascadeHistManager
     if constexpr (modes::isEqual(cascade, modes::Cascade::kXi)) {
       massXi = cascadeCandidate.mass();
       massOmega = cascadeCandidate.massOmega();
-      tofBachelor = bachelor.tofNSigmaPi();
+      if constexpr (HasDaughterPid) {
+        tofBachelor = bachelor.tofNSigmaPi();
+      }
     }
     if constexpr (modes::isEqual(cascade, modes::Cascade::kOmega)) {
       massXi = cascadeCandidate.massXi();
       massOmega = cascadeCandidate.mass();
-      tofBachelor = bachelor.tofNSigmaKa();
+      if constexpr (HasDaughterPid) {
+        tofBachelor = bachelor.tofNSigmaKa();
+      }
     }
 
-    if (cascadeCandidate.sign() > 0) {
-      tofPosDau = posDau.tofNSigmaPr();
-      tofNegDau = negDau.tofNSigmaPi();
-    } else {
-      tofPosDau = posDau.tofNSigmaPi();
-      tofNegDau = negDau.tofNSigmaPr();
+    // Xi-/Omega- -> Lambda (p pi-), Xi+/Omega+ -> AntiLambda (pi+ antiproton)
+    if constexpr (HasDaughterPid) {
+      if (cascadeCandidate.sign() < 0) {
+        tofPosDau = posDau.tofNSigmaPr();
+        tofNegDau = negDau.tofNSigmaPi();
+      } else {
+        tofPosDau = posDau.tofNSigmaPi();
+        tofNegDau = negDau.tofNSigmaPr();
+      }
     }
 
     mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kCosPa, HistTable)), cascadeCandidate.cascadeCosPa());
@@ -701,9 +675,11 @@ class CascadeHistManager
       mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kPtVsMassOmega, HistTable)), cascadeCandidate.pt(), massOmega);
       mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kPtVsMassLambda, HistTable)), cascadeCandidate.pt(), cascadeCandidate.lambdaMass());
       mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kMassXiVsMassOmega, HistTable)), massXi, massOmega);
-      mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofBachelor, HistTable)), cascadeCandidate.strangeTofBachelor(), tofBachelor);
-      mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofPosDau, HistTable)), cascadeCandidate.strangeTofPosDau(), tofPosDau);
-      mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofNegDau, HistTable)), cascadeCandidate.strangeTofNegDau(), tofNegDau);
+      if constexpr (HasDaughterPid) {
+        mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofBachelor, HistTable)), cascadeCandidate.strangeTofBachelor(), tofBachelor);
+        mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofPosDau, HistTable)), cascadeCandidate.strangeTofPosDau(), tofPosDau);
+        mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofNegDau, HistTable)), cascadeCandidate.strangeTofNegDau(), tofNegDau);
+      }
     }
   }
 
@@ -810,9 +786,9 @@ class CascadeHistManager
   std::array<int, MaxSecondary> mPdgCodesSecondaryMother = {0};
   bool mPlot2d = false;
 
-  trackhistmanager::TrackHistManager<bachelorPrefix> mBachelorManager;
-  trackhistmanager::TrackHistManager<posDauPrefix> mPosDauManager;
-  trackhistmanager::TrackHistManager<negDauPrefix> mNegDauManager;
+  daughterhistmanager::DaughterHistManager<bachelorPrefix> mBachelorDaughterManager;
+  daughterhistmanager::DaughterHistManager<posDauPrefix> mPosDaughterManager;
+  daughterhistmanager::DaughterHistManager<negDauPrefix> mNegDaughterManager;
 };
 } // namespace o2::analysis::femto::cascadehistmanager
 #endif // PWGCF_FEMTO_CORE_CASCADEHISTMANAGER_H_

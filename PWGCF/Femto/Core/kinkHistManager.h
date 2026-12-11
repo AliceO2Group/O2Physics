@@ -17,11 +17,14 @@
 #ifndef PWGCF_FEMTO_CORE_KINKHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_KINKHISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/daughterHistManager.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
+#include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
-#include "PWGCF/Femto/Core/trackHistManager.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -289,43 +292,17 @@ class KinkHistManager
   KinkHistManager() = default;
   ~KinkHistManager() = default;
 
-  // init for analysis and mc
+  // init for analysis and mc (no qa), e.g. for pair tasks
+  // the charged daughter is taken from the decay tables (FSigmaDecays/FSigmaPlusDecays/FSigmaPlusPcmDecays + FDaughters)
   template <modes::Mode mode, typename T>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<KinkHist, std::vector<o2::framework::AxisSpec>> const& KinkSpecs,
             T const& ConfKinkSelection,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfKinkSelection.pdgCodeAbs.value);
-
-    int chaDauPdgCodeAbs = 0;
-    int chaDauCharge = 0;
-    const int absCharge = 1;
-
-    if (mPdgCode == PDG_t::kSigmaMinus) {
-      if (ConfKinkSelection.sign.value < 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-        chaDauCharge = -1;
-      } else {
-        mPdgCode = -1 * mPdgCode; // anti-Sigma- is positively charged and has negative pdg code
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        chaDauCharge = 1;
-      }
-    } else if (mPdgCode == PDG_t::kSigmaPlus) {
-      if (ConfKinkSelection.sign.value > 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        chaDauCharge = 1;
-      } else {
-        mPdgCode = -1 * mPdgCode; // anti-Sigma+ is negatively charged and has negative pdg code
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-        chaDauCharge = -1;
-      }
-    } else {
-      LOG(fatal) << "PDG code for Kink has to be either SigmaMinus or SigmaPlus";
-    }
-
-    mChaDauManager.template init<mode>(registry, ChaDauSpecs, absCharge, chaDauCharge, chaDauPdgCodeAbs);
+    this->setPdgCode(ConfKinkSelection);
+    mChaDauManager.template init<mode>(registry, ChaDauSpecs);
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->initAnalysis(KinkSpecs);
     }
@@ -337,46 +314,19 @@ class KinkHistManager
     }
   }
 
-  // init for analysis and qa and and mc
+  // init for analysis, qa and mc
   template <modes::Mode mode, typename T1, typename T2, typename T3>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<KinkHist, std::vector<o2::framework::AxisSpec>> const& KinkSpecs,
             T1 const& ConfKinkSelection,
             T2 const& ConfKinkBinningQa,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs,
-            T3 const& ConfChaDauBinningQa)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs,
+            T3 const& ConfChaDauBinning)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfKinkSelection.pdgCodeAbs.value);
+    this->setPdgCode(ConfKinkSelection);
     this->enableOptionalHistograms(ConfKinkBinningQa);
-
-    int chaDauPdgCodeAbs = 0;
-    int chaDauCharge = 0;
-    const int absCharge = 1;
-
-    if (mPdgCode == PDG_t::kSigmaMinus) {
-      if (ConfKinkSelection.sign.value < 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-        chaDauCharge = -1;
-      } else {
-        mPdgCode = -1 * mPdgCode; // anti-Sigma- is positively charged and has negative pdg code
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        chaDauCharge = 1;
-      }
-    } else if (mPdgCode == PDG_t::kSigmaPlus) {
-      if (ConfKinkSelection.sign.value > 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        chaDauCharge = 1;
-      } else {
-        mPdgCode = -1 * mPdgCode; // anti-Sigma+ is negatively charged and has negative pdg code
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-        chaDauCharge = -1;
-      }
-    } else {
-      LOG(fatal) << "PDG code for Kink has to be either SigmaMinus or SigmaPlus";
-    }
-
-    mChaDauManager.template init<mode>(registry, ChaDauSpecs, absCharge, chaDauCharge, chaDauPdgCodeAbs, ConfChaDauBinningQa);
+    mChaDauManager.template init<mode>(registry, ChaDauSpecs, ConfChaDauBinning);
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->initAnalysis(KinkSpecs);
     }
@@ -388,13 +338,14 @@ class KinkHistManager
     }
   }
 
+  /// kinkCandidate: kink table joined with its decay table
+  /// daughters: FDaughters (joined with FDaughterExtras and FDaughterPion/Kaon/ProtonPids for QA)
   template <modes::Mode mode, typename T1, typename T2>
-  void fill(T1 const& kinkCandidate, T2 const& tracks)
+  void fill(T1 const& kinkCandidate, T2 const& daughters)
   {
-    // this used to work, still under investigation
-    // auto chaDaughter = kinkcandidate.template chaDau_as<T2>();
-    auto chaDaughter = tracks.rawIteratorAt(kinkCandidate.chaDauId() - tracks.offset());
-    mChaDauManager.template fill<mode>(chaDaughter);
+    if (!this->template fillChargedDaughter<mode>(kinkCandidate, daughters)) {
+      return;
+    }
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -404,10 +355,11 @@ class KinkHistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& kinkCandidate, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  void fill(T1 const& kinkCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    auto chaDaughter = tracks.rawIteratorAt(kinkCandidate.chaDauId() - tracks.offset());
-    mChaDauManager.template fill<mode>(chaDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
+    if (!this->template fillChargedDaughter<mode>(kinkCandidate, daughters)) {
+      return;
+    }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -420,6 +372,59 @@ class KinkHistManager
   }
 
  private:
+  template <typename T>
+  void setPdgCode(T const& ConfKinkSelection)
+  {
+    mPdgCode = std::abs(ConfKinkSelection.pdgCodeAbs.value);
+    if (mPdgCode == PDG_t::kSigmaMinus) {
+      if (ConfKinkSelection.sign.value > 0) {
+        mPdgCode = -1 * mPdgCode; // anti-Sigma- is positively charged and has negative pdg code
+      }
+    } else if (mPdgCode == PDG_t::kSigmaPlus) {
+      if (ConfKinkSelection.sign.value < 0) {
+        mPdgCode = -1 * mPdgCode; // anti-Sigma+ is negatively charged and has negative pdg code
+      }
+    } else {
+      LOG(fatal) << "PDG code for Kink has to be either SigmaMinus or SigmaPlus";
+    }
+  }
+
+  /// reconstruct the charged daughter at the decay vertex from the Sigma kinematics and the decay table
+  template <modes::Mode mode, typename T1, typename T2>
+  bool fillChargedDaughter(T1 const& kinkCandidate, T2 const& daughters)
+  {
+    // guard against an unset daughter index (-1): rawIteratorAt() takes an unsigned index with no bounds checking
+    if (!kinkCandidate.has_chaDaughter()) {
+      LOG(warn) << "Kink candidate has an unset daughter index -- skipping it. This is deeply suspicious.";
+      return false;
+    }
+    // the decay mass: the recalculated pt of the kinks fixes the invariant mass of charged and neutral daughter to the
+    // PDG mass of the Sigma, the (flight-direction corrected) momentum of the PCM sigma plus needs the stored decay mass
+    double massMother = 0.;
+    double massCharged = 0.;
+    double massNeutral = 0.;
+    if constexpr (modes::isEqual(kink, modes::Kink::kSigma)) {
+      massMother = o2::constants::physics::MassSigmaMinus;
+      massCharged = o2::constants::physics::MassPionCharged;
+      massNeutral = o2::constants::physics::MassNeutron;
+    } else if constexpr (modes::isEqual(kink, modes::Kink::kSigmaPlus)) {
+      massMother = o2::constants::physics::MassSigmaPlus;
+      massCharged = o2::constants::physics::MassProton;
+      massNeutral = o2::constants::physics::MassPionNeutral;
+    } else {
+      massMother = kinkCandidate.decayMass();
+      massCharged = o2::constants::physics::MassProton;
+      massNeutral = o2::constants::physics::MassPionNeutral;
+    }
+    // the kink tables store phi at the primary vertex, the charged daughter starts at the decay vertex
+    const float phiAtVertex = utils::phiAtPrimaryVertex(kinkCandidate.phi(), kinkCandidate.vtxX(), kinkCandidate.vtxY());
+    const auto momenta = decaykinematics::reconstructDaughters(kinkCandidate.pt(), kinkCandidate.eta(), phiAtVertex, massMother,
+                                                               massCharged, massNeutral, kinkCandidate.thetaStar(), kinkCandidate.psiStar());
+    const auto charged = decaykinematics::toPtEtaPhi(momenta.first);
+    mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughters.rawIteratorAt(kinkCandidate.chaDaughterId() - daughters.offset()));
+    return true;
+  }
+
   template <typename T1>
   void enableOptionalHistograms(T1 const& ConfKinkBinningQa)
   {
@@ -641,7 +646,7 @@ class KinkHistManager
   }
 
   o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;
-  trackhistmanager::TrackHistManager<chaDauPrefix> mChaDauManager;
+  daughterhistmanager::DaughterHistManager<chaDauPrefix> mChaDauManager;
   int mPdgCode = 0;
   bool mPlot2d = true;
   bool mPlotOrigins = false;

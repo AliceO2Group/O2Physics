@@ -16,6 +16,7 @@
 #include "PWGCF/Femto/Core/closePairRejection.h"
 #include "PWGCF/Femto/Core/collisionBuilder.h"
 #include "PWGCF/Femto/Core/collisionHistManager.h"
+#include "PWGCF/Femto/Core/daughterHistManager.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/pairBuilder.h"
 #include "PWGCF/Femto/Core/pairCleaner.h"
@@ -61,6 +62,9 @@ struct FemtoPairTrackSigma0 {
   using FemtoSigma0s = o2::soa::Join<o2::aod::FSigma0s, o2::aod::FSigma0Masks>;
   // photon daughters of the Sigma0, only needed to histogram them (no cleaning/CPR: TPC-only tracks)
   using FemtoPhotons = o2::aod::FPhotons;
+  // the Sigma0 links to its Lambda, whose daughters come from the decay and daughter tables
+  using FemtoLambdas = o2::soa::Join<o2::aod::FLambdas, o2::aod::FLambdaDecays>;
+  using FemtoDaughters = o2::aod::FDaughters;
 
   using FemtoTracksWithLabel = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels>;
   using FemtoSigma0sWithLabel = o2::soa::Join<FemtoSigma0s, o2::aod::FSigma0Labels>;
@@ -86,8 +90,8 @@ struct FemtoPairTrackSigma0 {
   o2::framework::Preslice<FemtoTracksWithLabel> perColTracksWithLabel = o2::aod::femtobase::stored::fColId;
 
   // setup for the Lambda daughter tracks of the Sigma0
-  trackhistmanager::ConfSigma0PosDauBinning confPosDauBinning;
-  trackhistmanager::ConfSigma0NegDauBinning confNegDauBinning;
+  daughterhistmanager::ConfSigma0PosDauBinning confPosDauBinning;
+  daughterhistmanager::ConfSigma0NegDauBinning confNegDauBinning;
   // setup for the photon daughter of the Sigma0
   photonhistmanager::ConfPhotonBinning confPhotonDauBinning;
 
@@ -155,8 +159,8 @@ struct FemtoPairTrackSigma0 {
     // setup histogram specs
     std::map<colhistmanager::ColHist, std::vector<o2::framework::AxisSpec>> colHistSpec;
     std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> trackHistSpec;
-    std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> posDauSpec;
-    std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> negDauSpec;
+    std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> posDauSpec;
+    std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> negDauSpec;
     std::map<photonhistmanager::PhotonHist, std::vector<o2::framework::AxisSpec>> photonDauSpec;
     std::map<sigma0histmanager::Sigma0Hist, std::vector<o2::framework::AxisSpec>> sigma0HistSpec;
     std::map<pairhistmanager::PairHist, std::vector<o2::framework::AxisSpec>> pairTrackSigma0HistSpec;
@@ -167,8 +171,8 @@ struct FemtoPairTrackSigma0 {
       colHistSpec = colhistmanager::makeColHistSpecMap(confCollisionBinning);
       trackHistSpec = trackhistmanager::makeTrackHistSpecMap(confTrackBinning);
       if (confSigma0Binning.plotDaughters.value) {
-        posDauSpec = trackhistmanager::makeTrackHistSpecMap(confPosDauBinning);
-        negDauSpec = trackhistmanager::makeTrackHistSpecMap(confNegDauBinning);
+        posDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confPosDauBinning);
+        negDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confNegDauBinning);
         photonDauSpec = photonhistmanager::makePhotonHistSpecMap(confPhotonDauBinning);
       }
       sigma0HistSpec = sigma0histmanager::makeSigma0HistSpecMap(confSigma0Binning);
@@ -178,8 +182,8 @@ struct FemtoPairTrackSigma0 {
       colHistSpec = colhistmanager::makeColMcHistSpecMap(confCollisionBinning);
       trackHistSpec = trackhistmanager::makeTrackMcHistSpecMap(confTrackBinning);
       if (confSigma0Binning.plotDaughters.value) {
-        posDauSpec = trackhistmanager::makeTrackMcHistSpecMap(confPosDauBinning);
-        negDauSpec = trackhistmanager::makeTrackMcHistSpecMap(confNegDauBinning);
+        posDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confPosDauBinning);
+        negDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confNegDauBinning);
         photonDauSpec = photonhistmanager::makePhotonHistSpecMap(confPhotonDauBinning); // photons have no mc information
       }
       sigma0HistSpec = sigma0histmanager::makeSigma0McHistSpecMap(confSigma0Binning);
@@ -189,27 +193,27 @@ struct FemtoPairTrackSigma0 {
     hRegistry.print();
   };
 
-  void processSameEvent(FilteredFemtoCollision const& col, FemtoTracks const& tracks, FemtoSigma0s const& sigma0s, FemtoPhotons const& photons)
+  void processSameEvent(FilteredFemtoCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& lambdas, FemtoDaughters const& daughters, FemtoSigma0s const& sigma0s, FemtoPhotons const& photons)
   {
-    pairTrackSigma0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition, sigma0s, sigma0Partition, photons, cache);
+    pairTrackSigma0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, lambdas, daughters, trackPartition, sigma0s, sigma0Partition, photons, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackSigma0, processSameEvent, "Enable processing same event processing for tracks and sigma0s", true);
 
-  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoSigma0sWithLabel const& sigma0s, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoLambdas const& lambdas, FemtoDaughters const& daughters, FemtoSigma0sWithLabel const& sigma0s, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
-    pairTrackSigma0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, trackWithLabelPartition, sigma0s, sigma0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairTrackSigma0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, lambdas, daughters, trackWithLabelPartition, sigma0s, sigma0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackSigma0, processSameEventMc, "Enable processing same event processing for tracks and sigma0s with mc information", false);
 
-  void processMixedEvent(FilteredFemtoCollisions const& cols, FemtoTracks const& tracks, FemtoSigma0s const& /*sigma0s*/, FemtoPhotons const& photons)
+  void processMixedEvent(FilteredFemtoCollisions const& cols, FemtoTracks const& tracks, FemtoLambdas const& lambdas, FemtoDaughters const& daughters, FemtoSigma0s const& /*sigma0s*/, FemtoPhotons const& photons)
   {
-    pairTrackSigma0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, trackPartition, sigma0Partition, photons, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairTrackSigma0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, lambdas, daughters, trackPartition, sigma0Partition, photons, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairTrackSigma0, processMixedEvent, "Enable processing mixed event processing for tracks and sigma0s", true);
 
-  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoSigma0sWithLabel const& /*sigma0s*/, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoLambdas const& lambdas, FemtoDaughters const& daughters, FemtoSigma0sWithLabel const& /*sigma0s*/, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
-    pairTrackSigma0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, trackWithLabelPartition, sigma0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairTrackSigma0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, lambdas, daughters, trackWithLabelPartition, sigma0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairTrackSigma0, processMixedEventMc, "Enable processing mixed event processing for tracks and sigma0s with mc information", false);
 };

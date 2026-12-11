@@ -20,6 +20,7 @@
 #include "PWGCF/Femto/Core/closePairRejection.h"
 #include "PWGCF/Femto/Core/collisionBuilder.h"
 #include "PWGCF/Femto/Core/collisionHistManager.h"
+#include "PWGCF/Femto/Core/daughterHistManager.h"
 #include "PWGCF/Femto/Core/dndetaBuilder.h"
 #include "PWGCF/Femto/Core/dndetaHistManager.h"
 #include "PWGCF/Femto/Core/mcBuilder.h"
@@ -65,9 +66,10 @@ struct FemtoDndetaPair {
   using FemtoTracks = o2::soa::Join<o2::aod::FTracks, o2::aod::FTrackMasks, o2::aod::FTrackMass, o2::aod::FTrackDcas, o2::aod::FTrackExtras, o2::aod::FTrackPids>;
   using FemtoTracksWithLabel = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels>;
 
-  using FemtoLambdas = o2::soa::Join<o2::aod::FLambdas, o2::aod::FLambdaMasks>;
+  using FemtoLambdas = o2::soa::Join<o2::aod::FLambdas, o2::aod::FLambdaMasks, o2::aod::FLambdaDecays>;
+  using FemtoDaughters = o2::aod::FDaughters;
   using FemtoLambdasWithLabel = o2::soa::Join<FemtoLambdas, o2::aod::FLambdaLabels>;
-  using FemtoK0shorts = o2::soa::Join<o2::aod::FK0shorts, o2::aod::FK0shortMasks>;
+  using FemtoK0shorts = o2::soa::Join<o2::aod::FK0shorts, o2::aod::FK0shortMasks, o2::aod::FK0shortDecays>;
 
   using FemtoMcParticles = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
 
@@ -125,8 +127,8 @@ struct FemtoDndetaPair {
   o2::framework::Partition<FemtoTracksWithLabel> trackWithLabelPartition2 = MAKE_TRACK_PARTITION(confTrackSelection2);
 
   // setup for daughters
-  trackhistmanager::ConfV01PosDauBinning confPosDauBinning;
-  trackhistmanager::ConfV01NegDauBinning confNegDauBinning;
+  daughterhistmanager::ConfV01PosDauBinning confPosDauBinning;
+  daughterhistmanager::ConfV01NegDauBinning confNegDauBinning;
 
   // setup lambdas (trigger)
   v0builder::ConfLambdaSelection1 confLambdaSelection;
@@ -243,8 +245,8 @@ struct FemtoDndetaPair {
     std::map<colhistmanager::ColHist, std::vector<o2::framework::AxisSpec>> colHistSpec;
     std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> trackHistSpec1;
     std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> trackHistSpec2;
-    std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> posDauSpec;
-    std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> negDauSpec;
+    std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> posDauSpec;
+    std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> negDauSpec;
     std::map<v0histmanager::V0Hist, std::vector<o2::framework::AxisSpec>> lambdaHistSpec;
     std::map<pairhistmanager::PairHist, std::vector<o2::framework::AxisSpec>> pairHistSpec;
     std::map<paircleaner::PairCleanerHist, std::vector<o2::framework::AxisSpec>> pairCleanerHistSpec = paircleaner::makePairCleanerHistSpecMap(confPairCleaner);
@@ -253,16 +255,16 @@ struct FemtoDndetaPair {
       colHistSpec = colhistmanager::makeColHistSpecMap(confCollisionBinning);
       trackHistSpec1 = trackhistmanager::makeTrackHistSpecMap(confTrackBinning1);
       trackHistSpec2 = trackhistmanager::makeTrackHistSpecMap(confTrackBinning2);
-      posDauSpec = trackhistmanager::makeTrackHistSpecMap(confPosDauBinning);
-      negDauSpec = trackhistmanager::makeTrackHistSpecMap(confNegDauBinning);
+      posDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confPosDauBinning);
+      negDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confNegDauBinning);
       lambdaHistSpec = v0histmanager::makeV0HistSpecMap(confLambdaBinning);
       pairHistSpec = pairhistmanager::makePairHistSpecMap(confPairBinning, confMixing);
     } else {
       colHistSpec = colhistmanager::makeColMcHistSpecMap(confCollisionBinning);
       trackHistSpec1 = trackhistmanager::makeTrackMcHistSpecMap(confTrackBinning1);
       trackHistSpec2 = trackhistmanager::makeTrackMcHistSpecMap(confTrackBinning2);
-      posDauSpec = trackhistmanager::makeTrackMcHistSpecMap(confPosDauBinning);
-      negDauSpec = trackhistmanager::makeTrackMcHistSpecMap(confNegDauBinning);
+      posDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confPosDauBinning);
+      negDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confNegDauBinning);
       lambdaHistSpec = v0histmanager::makeV0McHistSpecMap(confLambdaBinning);
       pairHistSpec = pairhistmanager::makePairMcHistSpecMap(confPairBinning, confMixing);
     }
@@ -314,9 +316,9 @@ struct FemtoDndetaPair {
   }
   PROCESS_SWITCH(FemtoDndetaPair, processTrackTrack, "Data, track-track trigger", false);
 
-  void processTrackV0(FemtoCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& lambdas)
+  void processTrackV0(FemtoCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& lambdas)
   {
-    bool const found = pairTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, lambdas, lambdaPartition, cache);
+    bool const found = pairTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, trackPartition1, lambdas, lambdaPartition, cache);
     dndetaBuilder.processData(col, dndetaTrackPartitionGlobal, dndetaTrackPartitionItsOnly, cache, [found]() { return found; }, found ? pairTrackLambdaBuilder.getMinimumAcceptedKstar() : -1.f);
   }
   PROCESS_SWITCH(FemtoDndetaPair, processTrackV0, "Data, track-lambda trigger", false);
@@ -349,9 +351,9 @@ struct FemtoDndetaPair {
   }
   PROCESS_SWITCH(FemtoDndetaPair, processTrackTrackWithStrangeness, "Data with strangeness yields, track-track trigger", false);
 
-  void processTrackV0WithStrangeness(FemtoCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& lambdas, FemtoK0shorts const& /*k0shorts*/)
+  void processTrackV0WithStrangeness(FemtoCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& lambdas, FemtoK0shorts const& /*k0shorts*/)
   {
-    bool const found = pairTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, lambdas, lambdaPartition, cache);
+    bool const found = pairTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, trackPartition1, lambdas, lambdaPartition, cache);
     if (dndetaBuilder.processData(col, dndetaTrackPartitionGlobal, dndetaTrackPartitionItsOnly, cache, [found]() { return found; }, found ? pairTrackLambdaBuilder.getMinimumAcceptedKstar() : -1.f)) {
       fillStrangeness(col);
     }
@@ -387,13 +389,13 @@ struct FemtoDndetaPair {
   }
   PROCESS_SWITCH(FemtoDndetaPair, processTrackTrackMc, "MC, track-track trigger", false);
 
-  void processTrackV0Mc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoLambdasWithLabel const& lambdas, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processTrackV0Mc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughters const& daughters, FemtoLambdasWithLabel const& lambdas, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     float triggerKstar = -1.f;
     dndetaBuilder.processMc(
       cols, mcCols, dndetaTrackWithLabelPartitionGlobal, dndetaTrackWithLabelPartitionItsOnly, cache, mcParticles, mcMothers, perMcColParticles, pdg,
       [&](auto const& col) {
-        bool const found = pairTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, trackWithLabelPartition1, lambdas, lambdaWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+        bool const found = pairTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, trackWithLabelPartition1, lambdas, lambdaWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
         triggerKstar = found ? pairTrackLambdaBuilder.getMinimumAcceptedKstar() : -1.f;
         return found;
       },

@@ -219,11 +219,11 @@ struct FemtoProducer {
 
     builders.photonBuilder.init(&hRegistry, confs.confPhotonBits, confs.confPhotonFilters, confs.confPhotonTables, context);
 
-    builders.d0Builder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
-    builders.d0barBuilder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
+    builders.d0Builder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
+    builders.d0barBuilder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
 
-    builders.lcBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
-    builders.lcBarBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
+    builders.lcBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
+    builders.lcBarBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
 
     builders.sigmaBuilder.init(&hRegistry, confs.confSigmaBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);
     builders.sigmaPlusBuilder.init(&hRegistry, confs.confSigmaPlusBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);

@@ -43,8 +43,9 @@ namespace o2::analysis::femto
 namespace utils
 {
 
+/// the key type is taken from the map only, so e.g. an int32_t index column can be looked up in a map with int64_t keys
 template <typename T1, typename T2>
-inline std::optional<T2> getIndex(const T1& index, const std::unordered_map<T1, T2>& map)
+inline std::optional<T2> getIndex(const std::type_identity_t<T1>& index, const std::unordered_map<T1, T2>& map)
 {
   auto it = map.find(index);
   if (it != map.end()) {

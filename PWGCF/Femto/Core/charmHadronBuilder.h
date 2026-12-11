@@ -18,6 +18,7 @@
 
 #include "PWGCF/Femto/Core/baseSelection.h"
 #include "PWGCF/Femto/Core/dataTypes.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/selectionContainer.h"
@@ -32,6 +33,7 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/Logger.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -406,9 +408,11 @@ struct CharmHadronBuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FD0s> producedD0s;
   o2::framework::Produces<o2::aod::FD0Masks> producedD0Masks;
   o2::framework::Produces<o2::aod::FD0Extras> producedD0Extras;
+  o2::framework::Produces<o2::aod::FD0Decays> producedD0Decays;
   o2::framework::Produces<o2::aod::FLcs> producedLcs;
   o2::framework::Produces<o2::aod::FLcMasks> producedLcMasks;
   o2::framework::Produces<o2::aod::FLcExtras> producedLcExtras;
+  o2::framework::Produces<o2::aod::FLcDecays> producedLcDecays;
 };
 
 // per-table produce switches (-1: auto = produce only if a downstream device subscribes; 0 off; 1 on)
@@ -417,9 +421,11 @@ struct ConfCharmHadronTables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> produceD0s{"produceD0s", -1, "Produce D0s (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceD0Masks{"produceD0Masks", -1, "Produce D0Masks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceD0Extras{"produceD0Extras", -1, "Produce D0Extras (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceD0Decays{"produceD0Decays", -1, "Produce D0Decays (decay angles and prong indices) (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceLcs{"produceLcs", -1, "Produce Lcs (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceLcMasks{"produceLcMasks", -1, "Produce LcMasks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceLcExtras{"produceLcExtras", -1, "Produce LcExtras (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLcDecays{"produceLcDecays", -1, "Produce LcDecays (Dalitz variables, decay plane orientation and prong indices) (-1: auto; 0 off; 1 on)"};
 };
 
 template <modes::CharmHadron hadronType, auto& SelectionHistName, auto& FilterHistName>
@@ -429,8 +435,8 @@ class CharmHadronBuilder
   CharmHadronBuilder() = default;
   ~CharmHadronBuilder() = default;
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void init(o2::framework::HistogramRegistry* registry, T1& config, T2& filter, T3& table, T4& initContext)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void init(o2::framework::HistogramRegistry* registry, T1& config, T2& filter, T3& table, T4& initContext, T5 const& trackBuilder)
   {
     if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kD0) || modes::isEqual(hadronType, modes::CharmHadron::kD0Bar)) {
       if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kD0)) {
@@ -439,9 +445,11 @@ class CharmHadronBuilder
       if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kD0Bar)) {
         LOG(info) << "Initialize femto D0bar builder...";
       }
-      mProduceD0s = utils::enableTable("FD0s_001", table.produceD0s.value, initContext);
+      mProduceD0s = utils::enableTable("FD0s_002", table.produceD0s.value, initContext);
       mProduceD0Masks = utils::enableTable("FD0Masks_001", table.produceD0Masks.value, initContext);
       mProduceD0Extras = utils::enableTable("FD0Extras_001", table.produceD0Extras.value, initContext);
+      mProduceDecays = utils::enableTable("FD0Decays_001", table.produceD0Decays.value, initContext);
+      this->checkDecayTable("FD0Decays", mProduceD0s, trackBuilder);
     }
     if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kLc) || modes::isEqual(hadronType, modes::CharmHadron::kLcBar)) {
       if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kLc)) {
@@ -450,12 +458,14 @@ class CharmHadronBuilder
       if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kLcBar)) {
         LOG(info) << "Initialize femto Lcbar builder...";
       }
-      mProduceLcs = utils::enableTable("FLcs_001", table.produceLcs.value, initContext);
+      mProduceLcs = utils::enableTable("FLcs_002", table.produceLcs.value, initContext);
       mProduceLcMasks = utils::enableTable("FLcMasks_001", table.produceLcMasks.value, initContext);
       mProduceLcExtras = utils::enableTable("FLcExtras_001", table.produceLcExtras.value, initContext);
+      mProduceDecays = utils::enableTable("FLcDecays_001", table.produceLcDecays.value, initContext);
+      this->checkDecayTable("FLcDecays", mProduceLcs, trackBuilder);
     }
     if (mProduceD0s || mProduceD0Masks || mProduceD0Extras ||
-        mProduceLcs || mProduceLcMasks || mProduceLcExtras) {
+        mProduceLcs || mProduceLcMasks || mProduceLcExtras || mProduceDecays) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -468,17 +478,14 @@ class CharmHadronBuilder
   }
 
   template <typename T1, typename T2, typename T3>
-  void fillD0Tables(T1& collisionProducts, T2& charmHadronProducts, T3 const& candidate,
-                    float signedPt, float mass, int64_t posDauIndex, int64_t negDauIndex)
+  void fillD0Tables(T1& collisionProducts, T2& charmHadronProducts, T3 const& candidate, float signedPt, float mass)
   {
     if (mProduceD0s) {
       charmHadronProducts.producedD0s(collisionProducts.producedCollision.lastIndex(),
                                       signedPt,
                                       candidate.eta(),
                                       candidate.phi(),
-                                      mass,
-                                      posDauIndex,
-                                      negDauIndex);
+                                      mass);
     }
     if (mProduceD0Masks) {
       charmHadronProducts.producedD0Masks(mCharmHadronSelection.getBitmask());
@@ -500,22 +507,27 @@ class CharmHadronBuilder
         static_cast<int8_t>(candidate.isSelD0()),
         static_cast<int8_t>(candidate.isSelD0bar()));
     }
+    if (mProduceDecays) {
+      // prong 0 is the positive prong: pi+ for D0 (-> pi+ K-), K+ for D0bar (-> K+ pi-)
+      constexpr bool IsD0 = isParticle<hadronType>();
+      constexpr double MassPos = IsD0 ? o2::constants::physics::MassPionCharged : o2::constants::physics::MassKaonCharged;
+      constexpr double MassNeg = IsD0 ? o2::constants::physics::MassKaonCharged : o2::constants::physics::MassPionCharged;
+      const auto angles = decaykinematics::computeRestFrameAngles({candidate.pxProng0(), candidate.pyProng0(), candidate.pzProng0()},
+                                                                  {candidate.pxProng1(), candidate.pyProng1(), candidate.pzProng1()}, MassPos, MassNeg);
+      charmHadronProducts.producedD0Decays(angles.thetaStar, angles.psiStar, mDaughterRows[0], mDaughterRows[1]);
+    }
   }
 
-  template <typename T1, typename T2, typename T3>
-  void fillLcTables(T1& collisionProducts, T2& charmHadronProducts, T3 const& candidate,
-                    float signedPt, float mass, float massCompeting,
-                    int64_t protonDauIndex, int64_t kaonDauIndex, int64_t pionDauIndex)
+  /// isPKPi: accepted hypothesis, which decides whether prong 0 (pKpi) or prong 2 (piKp) is the proton
+  template <bool isPKPi, typename T1, typename T2, typename T3>
+  void fillLcTables(T1& collisionProducts, T2& charmHadronProducts, T3 const& candidate, float signedPt, float mass, float massCompeting)
   {
     if (mProduceLcs) {
       charmHadronProducts.producedLcs(collisionProducts.producedCollision.lastIndex(),
                                       signedPt,
                                       candidate.eta(),
                                       candidate.phi(),
-                                      mass,
-                                      protonDauIndex,
-                                      kaonDauIndex,
-                                      pionDauIndex);
+                                      mass);
     }
     if (mProduceLcMasks) {
       charmHadronProducts.producedLcMasks(mCharmHadronSelection.getBitmask());
@@ -540,6 +552,15 @@ class CharmHadronBuilder
         candidate.mlProbLcToPiKP().size() < NSizeMLScore ? -1.f : candidate.mlProbLcToPiKP()[2],
         static_cast<int8_t>(candidate.isSelLcToPKPi()),
         static_cast<int8_t>(candidate.isSelLcToPiKP()));
+    }
+    if (mProduceDecays) {
+      const decaykinematics::Vec3 prong0{candidate.pxProng0(), candidate.pyProng0(), candidate.pzProng0()};
+      const decaykinematics::Vec3 prong1{candidate.pxProng1(), candidate.pyProng1(), candidate.pzProng1()};
+      const decaykinematics::Vec3 prong2{candidate.pxProng2(), candidate.pyProng2(), candidate.pzProng2()};
+      const auto decay = decaykinematics::computeThreeBodyDecay(isPKPi ? prong0 : prong2, prong1, isPKPi ? prong2 : prong0,
+                                                                o2::constants::physics::MassProton, o2::constants::physics::MassKaonCharged, o2::constants::physics::MassPionCharged);
+      charmHadronProducts.producedLcDecays(decay.m2D1D2, decay.m2D2D3, decay.thetaStar, decay.psiStar, decay.chiStar,
+                                           mDaughterRows[0], mDaughterRows[1], mDaughterRows[2]);
     }
   }
 
@@ -570,12 +591,10 @@ class CharmHadronBuilder
     float const massCompeting = isPKPi ? HfHelper::invMassLcToPiKP(candidate) : HfHelper::invMassLcToPKPi(candidate);
 
     collisionBuilder.template fillCollision<system>(collisionProducts, col);
-    int64_t const protonDauIndex = trackBuilder.template getDaughterIndex<modes::Track::kCharmDaughter>(protonProng, trackProducts, collisionBuilder);
-    int64_t const kaonDauIndex = trackBuilder.template getDaughterIndex<modes::Track::kCharmDaughter>(prong1, trackProducts, collisionBuilder);
-    int64_t const pionDauIndex = trackBuilder.template getDaughterIndex<modes::Track::kCharmDaughter>(pionProng, trackProducts, collisionBuilder);
+    this->fillDaughterRows(trackProducts, trackBuilder, protonProng, prong1, pionProng);
 
     float const signedPt = isParticle<hadronType>() ? candidate.pt() : -candidate.pt();
-    this->fillLcTables(collisionProducts, charmHadronProducts, candidate, signedPt, mass, massCompeting, protonDauIndex, kaonDauIndex, pionDauIndex);
+    this->fillLcTables<isPKPi>(collisionProducts, charmHadronProducts, candidate, signedPt, mass, massCompeting);
   }
 
   /// Monte Carlo counterpart of fillLcHypothesis. The label is written inside this method,
@@ -597,13 +616,10 @@ class CharmHadronBuilder
     float const massCompeting = isPKPi ? HfHelper::invMassLcToPiKP(candidate) : HfHelper::invMassLcToPKPi(candidate);
 
     collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
-
-    int64_t const protonDauIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kCharmDaughter>(protonProng, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
-    int64_t const kaonDauIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kCharmDaughter>(prong1, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
-    int64_t const pionDauIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kCharmDaughter>(pionProng, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
+    this->fillDaughterRows(trackProducts, trackBuilder, protonProng, prong1, pionProng);
 
     float const signedPt = isParticle<hadronType>() ? candidate.pt() : -candidate.pt();
-    this->fillLcTables(collisionProducts, charmHadronProducts, candidate, signedPt, mass, massCompeting, protonDauIndex, kaonDauIndex, pionDauIndex);
+    this->fillLcTables<isPKPi>(collisionProducts, charmHadronProducts, candidate, signedPt, mass, massCompeting);
     mcBuilder.template fillMcLcWithLabel<system>(candidate, tracks, mcParticles, mcCols, mcProducts);
   }
 
@@ -628,14 +644,12 @@ class CharmHadronBuilder
         auto prong1 = candidate.template prong1_as<T7>();
 
         collisionBuilder.template fillCollision<system>(collisionProducts, col);
-
-        int64_t posDauIndex = trackBuilder.template getDaughterIndex<modes::Track::kCharmDaughter>(prong0, trackProducts, collisionBuilder);
-        int64_t negDauIndex = trackBuilder.template getDaughterIndex<modes::Track::kCharmDaughter>(prong1, trackProducts, collisionBuilder);
+        this->fillDaughterRows(trackProducts, trackBuilder, prong0, prong1);
 
         if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kD0)) {
-          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, candidate.pt(), HfHelper::invMassD0ToPiK(candidate), posDauIndex, negDauIndex);
+          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, candidate.pt(), HfHelper::invMassD0ToPiK(candidate));
         } else {
-          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, -candidate.pt(), HfHelper::invMassD0barToKPi(candidate), posDauIndex, negDauIndex);
+          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, -candidate.pt(), HfHelper::invMassD0barToKPi(candidate));
         }
       }
 
@@ -677,14 +691,12 @@ class CharmHadronBuilder
         auto prong1 = candidate.template prong1_as<T8>();
 
         collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
-
-        int64_t posDauIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kCharmDaughter>(prong0, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
-        int64_t negDauIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kCharmDaughter>(prong1, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
+        this->fillDaughterRows(trackProducts, trackBuilder, prong0, prong1);
 
         if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kD0)) {
-          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, candidate.pt(), HfHelper::invMassD0ToPiK(candidate), posDauIndex, negDauIndex);
+          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, candidate.pt(), HfHelper::invMassD0ToPiK(candidate));
         } else {
-          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, -candidate.pt(), HfHelper::invMassD0barToKPi(candidate), posDauIndex, negDauIndex);
+          this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, -candidate.pt(), HfHelper::invMassD0barToKPi(candidate));
         }
         mcBuilder.template fillMcD0WithLabel<system>(candidate, tracks, mcParticles, mcCols, mcProducts);
       }
@@ -709,15 +721,42 @@ class CharmHadronBuilder
   [[nodiscard]] bool isPassThrough() const { return mCharmHadronSelection.isPassThrough(); }
 
  private:
-  CharmHadronSelection<hadronType, SelectionHistName, FilterHistName> mCharmHadronSelection;
+  template <typename T>
+  void checkDecayTable(const char* name, bool produceCharmHadrons, T const& trackBuilder)
+  {
+    if (!mProduceDecays) {
+      return;
+    }
+    // the decay table is joined row by row with the charm hadron table
+    if (!produceCharmHadrons) {
+      LOG(fatal) << name << " is enabled, but the corresponding charm hadron table is not. Decay tables are joined row by row with the charm hadron table.";
+    }
+    if (!trackBuilder.producingDaughters()) {
+      LOG(fatal) << name << " is enabled, but FDaughters is not. " << name << " stores prong indices into FDaughters -- enable TrackTables.produceDaughters.";
+    }
+  }
 
+  /// register the prongs in the daughter table, in the order of the decay table (D0: positive, negative; Lc: proton, kaon, pion)
+  template <typename T1, typename T2, typename... Ts>
+  void fillDaughterRows(T1& trackProducts, T2& trackBuilder, Ts const&... prongs)
+  {
+    if (!mProduceDecays) {
+      return;
+    }
+    std::size_t i = 0;
+    ((mDaughterRows[i++] = trackBuilder.getDaughterRow(prongs, trackProducts)), ...);
+  }
+
+  CharmHadronSelection<hadronType, SelectionHistName, FilterHistName> mCharmHadronSelection;
   bool mProduceD0s = false;
   bool mProduceD0Masks = false;
   bool mProduceD0Extras = false;
   bool mProduceLcs = false;
   bool mProduceLcMasks = false;
   bool mProduceLcExtras = false;
+  bool mProduceDecays = false;
   bool mFillAnyTable = false;
+  std::array<int64_t, 3> mDaughterRows = {-1, -1, -1};
 };
 } // namespace o2::analysis::femto::charmhadronbuilder
 

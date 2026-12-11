@@ -16,12 +16,14 @@
 #ifndef PWGCF_FEMTO_CORE_SIGMA0HISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_SIGMA0HISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/daughterHistManager.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/photonHistManager.h"
-#include "PWGCF/Femto/Core/trackHistManager.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -229,8 +231,9 @@ constexpr std::string_view McDir = "MC/";
 /// \class Sigma0HistManager
 /// \brief Class for Sigma0 and its dau track histogramming
 ///
-/// The Sigma0 tables store only the indices of the Lambda daughter tracks and of the photon, so the
-/// daughter tracks are histogrammed with track histogram managers and the photon with a photon
+/// The Sigma0 tables store only the indices of the Lambda and of the photon. The daughters of the Lambda
+/// are reconstructed from the Lambda and its decay table (FLambdas + FLambdaDecays) and histogrammed with
+/// daughter histogram managers (the daughter table has to be passed to fill()), the photon with a photon
 /// histogram manager (the photon table has to be passed to fill()). QA of the intermediate Lambda
 /// (and Lambda-photon pair) is read from FSigma0Extras, which needs to be joined to the Sigma0 table
 /// for QA modes.
@@ -250,8 +253,8 @@ class Sigma0HistManager
   void init(o2::framework::HistogramRegistry* registry,
             std::map<Sigma0Hist, std::vector<o2::framework::AxisSpec>> const& sigma0Specs,
             T const& ConfSigma0Selection,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs,
             std::map<photonhistmanager::PhotonHist, std::vector<o2::framework::AxisSpec>> const& PhotonSpecs)
   {
     mHistogramRegistry = registry;
@@ -260,8 +263,8 @@ class Sigma0HistManager
     // daughter histograms are optional: they are skipped if no specs are passed (see ConfSigma0Binning::plotDaughters)
     mPlotDaughters = !PosDauSpecs.empty() && !NegDauSpecs.empty();
     if (mPlotDaughters) {
-      mPosDauManager.template init<mode>(registry, PosDauSpecs, AbsCharge, SignPlus, mPosDauPdgCodeAbs);
-      mNegDauManager.template init<mode>(registry, NegDauSpecs, AbsCharge, SignMinus, mNegDauPdgCodeAbs);
+      mPosDauManager.template init<mode>(registry, PosDauSpecs);
+      mNegDauManager.template init<mode>(registry, NegDauSpecs);
     }
     mPlotPhoton = !PhotonSpecs.empty();
     if (mPlotPhoton) {
@@ -281,9 +284,9 @@ class Sigma0HistManager
             std::map<Sigma0Hist, std::vector<o2::framework::AxisSpec>> const& sigma0Specs,
             T1 const& ConfSigma0Selection,
             T2 const& ConfSigma0BinningQa,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
             T3 const& ConfPosDauQaBinning,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs,
             T4 const& ConfNegDauQaBinning,
             std::map<photonhistmanager::PhotonHist, std::vector<o2::framework::AxisSpec>> const& PhotonSpecs,
             T5 const& ConfPhotonQaBinning)
@@ -292,8 +295,8 @@ class Sigma0HistManager
     this->setPdgCodes(ConfSigma0Selection);
     mPlot2d = ConfSigma0BinningQa.plot2d.value;
 
-    mPosDauManager.template init<mode>(registry, PosDauSpecs, AbsCharge, SignPlus, mPosDauPdgCodeAbs, ConfPosDauQaBinning);
-    mNegDauManager.template init<mode>(registry, NegDauSpecs, AbsCharge, SignMinus, mNegDauPdgCodeAbs, ConfNegDauQaBinning);
+    mPosDauManager.template init<mode>(registry, PosDauSpecs, ConfPosDauQaBinning);
+    mNegDauManager.template init<mode>(registry, NegDauSpecs, ConfNegDauQaBinning);
     mPhotonManager.template init<mode>(registry, PhotonSpecs, ConfPhotonQaBinning);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
@@ -307,14 +310,13 @@ class Sigma0HistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3>
-  void fill(T1 const& sigma0Candidate, T2 const& tracks, T3 const& photons)
+  /// sigma0Candidate: Sigma0 row; lambdas: FLambdas joined with FLambdaDecays; daughters: FDaughters (joined with
+  /// FDaughterExtras and FDaughterPion/Kaon/ProtonPids for QA); photons: FPhotons
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters, T4 const& photons)
   {
     if (mPlotDaughters) {
-      auto posDaughter = tracks.rawIteratorAt(sigma0Candidate.posDauId() - tracks.offset());
-      mPosDauManager.template fill<mode>(posDaughter);
-      auto negDaughter = tracks.rawIteratorAt(sigma0Candidate.negDauId() - tracks.offset());
-      mNegDauManager.template fill<mode>(negDaughter);
+      this->template fillLambdaDaughters<mode>(sigma0Candidate, lambdas, daughters);
     }
     if (mPlotPhoton) {
       auto photon = photons.rawIteratorAt(sigma0Candidate.photonId() - photons.offset());
@@ -329,14 +331,12 @@ class Sigma0HistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
-  void fill(T1 const& sigma0Candidate, T2 const& tracks, T3 const& photons, T4 const& col, T5 const& mcParticles, T6 const& mcMothers, T7 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
+  void fill(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters, T4 const& photons, T5 const& col, T6 const& mcParticles, T7 const& mcMothers, T8 const& mcPartonicMothers)
   {
+    // daughters carry no mc labels, so they only get reco (and qa) histograms
     if (mPlotDaughters) {
-      auto posDaughter = tracks.rawIteratorAt(sigma0Candidate.posDauId() - tracks.offset());
-      mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
-      auto negDaughter = tracks.rawIteratorAt(sigma0Candidate.negDauId() - tracks.offset());
-      mNegDauManager.template fill<mode>(negDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
+      this->template fillLambdaDaughters<mode>(sigma0Candidate, lambdas, daughters);
     }
     // photons carry no mc labels, so the photon daughter only gets reco (and qa) histograms
     if (mPlotPhoton) {
@@ -351,14 +351,35 @@ class Sigma0HistManager
       this->fillQa(sigma0Candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<T5, T6, T7>(sigma0Candidate, col);
+      this->template fillMc<T6, T7, T8>(sigma0Candidate, col);
     }
   }
 
  private:
-  static constexpr int AbsCharge = 1;
-  static constexpr int SignPlus = 1;
-  static constexpr int SignMinus = -1;
+  /// reconstruct the Lambda daughters at the Lambda decay vertex from the Lambda and its decay table
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fillLambdaDaughters(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters)
+  {
+    // guard against unset indices (-1): rawIteratorAt() takes an unsigned index with no bounds checking
+    if (!sigma0Candidate.has_lambda()) {
+      LOG(warn) << "Sigma0 candidate has an unset Lambda index -- skipping its daughters. This is deeply suspicious.";
+      return;
+    }
+    auto lambda = lambdas.rawIteratorAt(sigma0Candidate.lambdaId() - lambdas.offset());
+    if (!lambda.has_posDaughter() || !lambda.has_negDaughter()) {
+      LOG(warn) << "Lambda of a Sigma0 candidate has an unset daughter index -- skipping its daughters. This is deeply suspicious.";
+      return;
+    }
+    // Lambda -> p pi-, AntiLambda -> pi+ antiproton
+    const bool isLambda = lambda.sign() > 0;
+    const double mPos = isLambda ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged;
+    const double mNeg = isLambda ? o2::constants::physics::MassPionCharged : o2::constants::physics::MassProton;
+    const auto momenta = decaykinematics::reconstructDaughters(lambda.pt(), lambda.eta(), lambda.phi(), lambda.mass(), mPos, mNeg, lambda.thetaStar(), lambda.psiStar());
+    const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
+    const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
+    mPosDauManager.template fill<mode>(pos.pt, pos.eta, pos.phi, daughters.rawIteratorAt(lambda.posDaughterId() - daughters.offset()));
+    mNegDauManager.template fill<mode>(neg.pt, neg.eta, neg.phi, daughters.rawIteratorAt(lambda.negDaughterId() - daughters.offset()));
+  }
 
   // Sigma0 -> Lambda (p pi-) gamma; AntiSigma0 -> AntiLambda (pbar pi+) gamma
   template <typename T>
@@ -368,13 +389,8 @@ class Sigma0HistManager
     if (mPdgCode != PDG_t::kSigma0) {
       LOG(fatal) << "PDG code for Sigma0 has to be " << PDG_t::kSigma0;
     }
-    if (ConfSigma0Selection.sign.value > 0) {
-      mPosDauPdgCodeAbs = std::abs(PDG_t::kProton);
-      mNegDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-    } else {
+    if (ConfSigma0Selection.sign.value <= 0) {
       mPdgCode = -1 * mPdgCode; // switch sign for AntiSigma0
-      mPosDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-      mNegDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
     }
   }
 
@@ -524,14 +540,12 @@ class Sigma0HistManager
 
   o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;
   int mPdgCode = 0;
-  int mPosDauPdgCodeAbs = 0;
-  int mNegDauPdgCodeAbs = 0;
   bool mPlot2d = false;
   bool mPlotDaughters = true; // always on for the QA init
   bool mPlotPhoton = true;    // always on for the QA init
 
-  trackhistmanager::TrackHistManager<posDauPrefix> mPosDauManager;
-  trackhistmanager::TrackHistManager<negDauPrefix> mNegDauManager;
+  daughterhistmanager::DaughterHistManager<posDauPrefix> mPosDauManager;
+  daughterhistmanager::DaughterHistManager<negDauPrefix> mNegDauManager;
   photonhistmanager::PhotonHistManager<photonPrefix> mPhotonManager;
 };
 } // namespace o2::analysis::femto::sigma0histmanager

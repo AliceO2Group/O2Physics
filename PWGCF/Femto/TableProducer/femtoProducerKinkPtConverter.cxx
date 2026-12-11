@@ -36,7 +36,8 @@ using namespace o2::analysis::femto;
 
 struct FemtoProducerKinkPtConverter {
 
-  o2::framework::Produces<o2::aod::FSigmas> producedSigmas;
+  // converts version 1 to version 2 (recalculated pt); version 3 needs the decay tables, which can not be recovered here
+  o2::framework::Produces<o2::aod::FSigmas_002> producedSigmas;
 
   o2::framework::Configurable<bool> confUseRecalculatedPt{"confUseRecalculatedPt", true, "Use recalculated pT from kinematic constraints"};
   o2::framework::Configurable<bool> confFill1DHistos{"confFill1DHistos", true, "Fill 1D histograms"};

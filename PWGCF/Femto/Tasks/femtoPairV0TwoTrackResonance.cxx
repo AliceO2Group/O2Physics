@@ -18,6 +18,7 @@
 #include "PWGCF/Femto/Core/collisionHistManager.h"
 #include "PWGCF/Femto/Core/collisionTagger.h"
 #include "PWGCF/Femto/Core/dataTypes.h"
+#include "PWGCF/Femto/Core/daughterHistManager.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/pairBuilder.h"
 #include "PWGCF/Femto/Core/pairCleaner.h"
@@ -60,8 +61,9 @@ struct FemtoPairV0TwoTrackResonance {
 
   using FemtoTracks = o2::soa::Join<o2::aod::FTracks, o2::aod::FTrackMasks>;
 
-  using FemtoLambdas = o2::soa::Join<o2::aod::FLambdas, o2::aod::FLambdaMasks>;
-  using FemtoK0shorts = o2::soa::Join<o2::aod::FK0shorts, o2::aod::FK0shortMasks>;
+  using FemtoLambdas = o2::soa::Join<o2::aod::FLambdas, o2::aod::FLambdaMasks, o2::aod::FLambdaDecays>;
+  using FemtoDaughters = o2::aod::FDaughters;
+  using FemtoK0shorts = o2::soa::Join<o2::aod::FK0shorts, o2::aod::FK0shortMasks, o2::aod::FK0shortDecays>;
 
   using FemtoPhis = o2::soa::Join<o2::aod::FPhis, o2::aod::FPhiMasks>;
   using FemtoKstar0s = o2::soa::Join<o2::aod::FKstar0s, o2::aod::FKstar0Masks>;
@@ -89,8 +91,8 @@ struct FemtoPairV0TwoTrackResonance {
   collisiontagger::ConfTagging<collisiontagger::role::K0shortRho0Pair> confTaggingK0shortRho0;
 
   // setup for daughters for v0s
-  trackhistmanager::ConfV01PosDauBinning confV0PosDauBinning;
-  trackhistmanager::ConfV01NegDauBinning confV0NegDauBinning;
+  daughterhistmanager::ConfV01PosDauBinning confV0PosDauBinning;
+  daughterhistmanager::ConfV01NegDauBinning confV0NegDauBinning;
 
   // setup lambdas
   v0builder::ConfLambdaSelection1 lambdaSelection;
@@ -380,8 +382,8 @@ struct FemtoPairV0TwoTrackResonance {
     // setup histograms
     auto colHistSpec = colhistmanager::makeColHistSpecMap(confCollisionBinning);
 
-    auto v0PosDauSpec = trackhistmanager::makeTrackHistSpecMap(confV0PosDauBinning);
-    auto v0NegDauSpec = trackhistmanager::makeTrackHistSpecMap(confV0NegDauBinning);
+    auto v0PosDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confV0PosDauBinning);
+    auto v0NegDauSpec = daughterhistmanager::makeDaughterHistSpecMap(confV0NegDauBinning);
 
     auto resoPosDauSpec = trackhistmanager::makeTrackHistSpecMap(confResoPosDauBinning);
     auto resoNegDauSpec = trackhistmanager::makeTrackHistSpecMap(confResoNegDauBinning);
@@ -439,140 +441,140 @@ struct FemtoPairV0TwoTrackResonance {
   }
 
   // lambda-phi
-  void processLambdaPhiSameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoPhis const& /*phis*/)
+  void processLambdaPhiSameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoPhis const& /*phis*/)
   {
-    pairLambdaPhiBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, lambdaPartition, phiPartition, cache);
+    pairLambdaPhiBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, lambdaPartition, phiPartition, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaPhiSameEvent, "Enable processing same event processing for lambdas and phis", true);
 
   // Opt-in counterpart of processLambdaPhiMixedEvent() below -- same "Partition declared and
   // bound inside process()" idiom as femtoPairTrackTrack.cxx's processMixedEventWithTagging.
-  void processLambdaPhiMixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoPhis const& /*phis*/)
+  void processLambdaPhiMixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoPhis const& /*phis*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingLambdaPhi.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairLambdaPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, lambdaPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, daughters, lambdaPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaPhiMixedEventWithTagging, "Enable processing mixed event processing for lambdas and phis, pre-filtered using the collision tagger", false);
 
-  void processLambdaPhiMixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoPhis const& /*phis*/)
+  void processLambdaPhiMixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoPhis const& /*phis*/)
   {
-    pairLambdaPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, lambdaPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, daughters, lambdaPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaPhiMixedEvent, "Enable processing mixed event processing for lambdas and phis", true);
 
   // lambda-kstar0
-  void processLambdaKstar0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoKstar0s const& /*kstar0s*/)
+  void processLambdaKstar0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoKstar0s const& /*kstar0s*/)
   {
-    pairLambdaKstar0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, lambdaPartition, kstar0Partition, cache);
+    pairLambdaKstar0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, lambdaPartition, kstar0Partition, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaKstar0SameEvent, "Enable processing same event processing for lambdas and kstar0s", false);
 
   // Opt-in counterpart of processLambdaKstar0MixedEvent() below -- same idiom as
   // processLambdaPhiMixedEventWithTagging above.
-  void processLambdaKstar0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoKstar0s const& /*kstar0s*/)
+  void processLambdaKstar0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoKstar0s const& /*kstar0s*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingLambdaKstar0.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairLambdaKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, lambdaPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, daughters, lambdaPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaKstar0MixedEventWithTagging, "Enable processing mixed event processing for lambdas and kstar0s, pre-filtered using the collision tagger", false);
 
-  void processLambdaKstar0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoKstar0s const& /*kstar0s*/)
+  void processLambdaKstar0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoKstar0s const& /*kstar0s*/)
   {
-    pairLambdaKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, lambdaPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, daughters, lambdaPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaKstar0MixedEvent, "Enable processing mixed event processing for lambdas and kstar0s", false);
 
   // lambda-rho0
-  void processLambdaRho0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoRho0s const& /*rho0s*/)
+  void processLambdaRho0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoRho0s const& /*rho0s*/)
   {
-    pairLambdaRho0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, lambdaPartition, rho0Partition, cache);
+    pairLambdaRho0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, lambdaPartition, rho0Partition, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaRho0SameEvent, "Enable processing same event processing for lambdas and rho0s", false);
 
   // Opt-in counterpart of processLambdaRho0MixedEvent() below -- same idiom as
   // processLambdaPhiMixedEventWithTagging above.
-  void processLambdaRho0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoRho0s const& /*rho0s*/)
+  void processLambdaRho0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoRho0s const& /*rho0s*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingLambdaRho0.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairLambdaRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, lambdaPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, daughters, lambdaPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaRho0MixedEventWithTagging, "Enable processing mixed event processing for lambdas and rho0s, pre-filtered using the collision tagger", false);
 
-  void processLambdaRho0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoRho0s const& /*rho0s*/)
+  void processLambdaRho0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoLambdas const& /*lambdas*/, FemtoRho0s const& /*rho0s*/)
   {
-    pairLambdaRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, lambdaPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, daughters, lambdaPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaRho0MixedEvent, "Enable processing mixed event processing for lambdas and rho0s", false);
 
   // k0short-phi
-  void processK0shortPhiSameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoPhis const& /*phis*/)
+  void processK0shortPhiSameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoPhis const& /*phis*/)
   {
-    pairK0shortPhiBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, k0shortPartition, phiPartition, cache);
+    pairK0shortPhiBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, k0shortPartition, phiPartition, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortPhiSameEvent, "Enable processing same event processing for k0shorts and phis", false);
 
   // Opt-in counterpart of processK0shortPhiMixedEvent() below -- same idiom as
   // processLambdaPhiMixedEventWithTagging above.
-  void processK0shortPhiMixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoPhis const& /*phis*/)
+  void processK0shortPhiMixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoPhis const& /*phis*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingK0shortPhi.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairK0shortPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, k0shortPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, daughters, k0shortPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortPhiMixedEventWithTagging, "Enable processing mixed event processing for k0shorts and phis, pre-filtered using the collision tagger", false);
 
-  void processK0shortPhiMixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoPhis const& /*phis*/)
+  void processK0shortPhiMixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoPhis const& /*phis*/)
   {
-    pairK0shortPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, k0shortPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, daughters, k0shortPartition, phiPartition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortPhiMixedEvent, "Enable processing mixed event processing for k0shorts and phis", false);
 
   // k0short-kstar0
-  void processK0shortKstar0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoKstar0s const& /*kstar0s*/)
+  void processK0shortKstar0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoKstar0s const& /*kstar0s*/)
   {
-    pairK0shortKstar0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, k0shortPartition, kstar0Partition, cache);
+    pairK0shortKstar0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, k0shortPartition, kstar0Partition, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortKstar0SameEvent, "Enable processing same event processing for k0shorts and kstar0s", false);
 
   // Opt-in counterpart of processK0shortKstar0MixedEvent() below -- same idiom as
   // processLambdaPhiMixedEventWithTagging above.
-  void processK0shortKstar0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoKstar0s const& /*kstar0s*/)
+  void processK0shortKstar0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoKstar0s const& /*kstar0s*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingK0shortKstar0.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairK0shortKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, k0shortPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, daughters, k0shortPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortKstar0MixedEventWithTagging, "Enable processing mixed event processing for k0shorts and kstar0s, pre-filtered using the collision tagger", false);
 
-  void processK0shortKstar0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoKstar0s const& /*kstar0s*/)
+  void processK0shortKstar0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoKstar0s const& /*kstar0s*/)
   {
-    pairK0shortKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, k0shortPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, daughters, k0shortPartition, kstar0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortKstar0MixedEvent, "Enable processing mixed event processing for k0shorts and kstar0s", false);
 
   // k0short-rho0
-  void processK0shortRho0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoRho0s const& /*rho0s*/)
+  void processK0shortRho0SameEvent(FilteredCollision const& col, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoRho0s const& /*rho0s*/)
   {
-    pairK0shortRho0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, k0shortPartition, rho0Partition, cache);
+    pairK0shortRho0Builder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, daughters, k0shortPartition, rho0Partition, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortRho0SameEvent, "Enable processing same event processing for k0shorts and rho0s", false);
 
   // Opt-in counterpart of processK0shortRho0MixedEvent() below -- same idiom as
   // processLambdaPhiMixedEventWithTagging above.
-  void processK0shortRho0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoRho0s const& /*rho0s*/)
+  void processK0shortRho0MixedEventWithTagging(FilteredFemtoCollisionsWithTags const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoRho0s const& /*rho0s*/)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTaggingK0shortRho0.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairK0shortRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, k0shortPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(taggedCollisions, tracks, daughters, k0shortPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortRho0MixedEventWithTagging, "Enable processing mixed event processing for k0shorts and rho0s, pre-filtered using the collision tagger", false);
 
-  void processK0shortRho0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoK0shorts const& /*k0shorts*/, FemtoRho0s const& /*rho0s*/)
+  void processK0shortRho0MixedEvent(FilteredCollisions const& cols, FemtoTracks const& tracks, FemtoDaughters const& daughters, FemtoK0shorts const& /*k0shorts*/, FemtoRho0s const& /*rho0s*/)
   {
-    pairK0shortRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, k0shortPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortRho0Builder.processMixedEvent<modes::Mode::kMe_Reco>(cols, tracks, daughters, k0shortPartition, rho0Partition, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortRho0MixedEvent, "Enable processing mixed event processing for k0shorts and rho0s", false);
 };

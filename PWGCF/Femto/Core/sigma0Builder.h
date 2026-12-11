@@ -558,8 +558,7 @@ class Sigma0Builder
                                mEta,
                                mPhi,
                                mMass,
-                               lambda.posDauId(),
-                               lambda.negDauId(),
+                               lambda.globalIndex(),
                                photon.globalIndex());
     }
     if (mProduceLiteSigma0s) {
@@ -568,8 +567,7 @@ class Sigma0Builder
                                    o2::aod::femtobase::lite::binEta(mEta),
                                    o2::aod::femtobase::lite::binPhi(mPhi),
                                    o2::aod::femtosigma0s::lite::binSigma0Mass(mMass),
-                                   lambda.posDauId(),
-                                   lambda.negDauId(),
+                                   lambda.globalIndex(),
                                    photon.globalIndex());
     }
     if (mProduceSigma0Masks) {

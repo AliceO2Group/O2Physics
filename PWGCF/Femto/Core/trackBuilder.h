@@ -607,6 +607,12 @@ struct TrackBuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FItsPurity> producedItsPurity;
   o2::framework::Produces<o2::aod::FTpcPurity> producedTpcPurity;
   o2::framework::Produces<o2::aod::FTofPurity> producedTofPurity;
+  o2::framework::Produces<o2::aod::FDaughters> producedDaughters;
+  o2::framework::Produces<o2::aod::FLiteDaughters> producedLiteDaughters;
+  o2::framework::Produces<o2::aod::FDaughterExtras> producedDaughterExtras;
+  o2::framework::Produces<o2::aod::FDaughterPionPids> producedDaughterPionPids;
+  o2::framework::Produces<o2::aod::FDaughterKaonPids> producedDaughterKaonPids;
+  o2::framework::Produces<o2::aod::FDaughterProtonPids> producedDaughterProtonPids;
 };
 
 struct ConfTrackTables : o2::framework::ConfigurableGroup {
@@ -627,6 +633,12 @@ struct ConfTrackTables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> produceItsPurity{"produceItsPurity", -1, "Produce ItsPurity (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceTpcPurity{"produceTpcPurity", -1, "Produce TpcPurity (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceTofPurity{"produceTofPurity", -1, "Produce TofPurity (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceDaughters{"produceDaughters", -1, "Produce Daughters (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteDaughters{"produceLiteDaughters", -1, "Produce LiteDaughters (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceDaughterExtras{"produceDaughterExtras", -1, "Produce DaughterExtras (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceDaughterPionPids{"produceDaughterPionPids", -1, "Produce DaughterPionPids (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceDaughterKaonPids{"produceDaughterKaonPids", -1, "Produce DaughterKaonPids (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceDaughterProtonPids{"produceDaughterProtonPids", -1, "Produce DaughterProtonPids (-1: auto; 0 off; 1 on)"};
 };
 
 template <auto& SelectionHistName, auto& FilterHistName>
@@ -657,6 +669,12 @@ class TrackBuilder
     mProduceItsPurity = utils::enableTable("FItsPurity_001", table.produceItsPurity.value, initContext);
     mProduceTpcPurity = utils::enableTable("FTpcPurity_001", table.produceTpcPurity.value, initContext);
     mProduceTofPurity = utils::enableTable("FTofPurity_001", table.produceTofPurity.value, initContext);
+    mProduceDaughters = utils::enableTable("FDaughters_001", table.produceDaughters.value, initContext);
+    mProduceLiteDaughters = utils::enableTable("FLiteDaughters_001", table.produceLiteDaughters.value, initContext);
+    mProduceDaughterExtras = utils::enableTable("FDaughterExtras_001", table.produceDaughterExtras.value, initContext);
+    mProduceDaughterPionPids = utils::enableTable("FDaughterPionPids_001", table.produceDaughterPionPids.value, initContext);
+    mProduceDaughterKaonPids = utils::enableTable("FDaughterKaonPids_001", table.produceDaughterKaonPids.value, initContext);
+    mProduceDaughterProtonPids = utils::enableTable("FDaughterProtonPids_001", table.produceDaughterProtonPids.value, initContext);
 
     if (mProduceItsPurity || mProduceTpcPurity || mProduceTofPurity) {
       // assign each active species (requirePidXxx == true) to the next free slot (0-3), in
@@ -714,6 +732,19 @@ class TrackBuilder
                  << "use the dedicated converter task to reconstruct FTracks from FLiteTracks downstream.";
     }
 
+    if (mProduceDaughters && !mProduceTracks) {
+      LOG(fatal) << "FDaughters is enabled, but FTracks is not. FDaughters stores indices into FTracks -- enable TrackTables.produceTracks, "
+                 << "or switch to FLiteDaughters if TrackTables.produceLiteTracks is enabled instead.";
+    }
+    if (mProduceLiteDaughters && !mProduceLiteTracks) {
+      LOG(fatal) << "FLiteDaughters is enabled, but FLiteTracks is not. FLiteDaughters stores indices into FLiteTracks -- enable TrackTables.produceLiteTracks, "
+                 << "or switch to FDaughters if TrackTables.produceTracks is enabled instead.";
+    }
+    if ((mProduceDaughterExtras || mProduceDaughterPionPids || mProduceDaughterKaonPids || mProduceDaughterProtonPids) && !mProduceDaughters && !mProduceLiteDaughters) {
+      LOG(fatal) << "FDaughterExtras or FDaughterXxxPids is enabled, but neither FDaughters nor FLiteDaughters is. These tables are joined row by row with the daughter table -- "
+                 << "enable TrackTables.produceDaughters or TrackTables.produceLiteDaughters.";
+    }
+
     if (mProduceTracks && !collisionBuilder.producingCollisions()) {
       LOG(fatal) << "FTracks is enabled, but the collision builder is not producing FCols (full precision). "
                  << "FTracks stores the collision index into FCols -- enable CollisionTables.produceCollisions, "
@@ -725,7 +756,7 @@ class TrackBuilder
                  << "or switch to FTracks if CollisionTables.produceCollisions is enabled instead.";
     }
 
-    if (mProduceTracks || mProduceLiteTracks || mProduceTrackMasks || mProduceTrackMass || mProduceTrackDcas || mProduceTrackExtras || mProduceElectronPids || mProducePionPids || mProduceKaonPids || mProduceProtonPids || mProduceDeuteronPids || mProduceTritonPids || mProduceHeliumPids || mProduceItsPurity || mProduceTpcPurity || mProduceTofPurity) {
+    if (mProduceTracks || mProduceLiteTracks || mProduceTrackMasks || mProduceTrackMass || mProduceTrackDcas || mProduceTrackExtras || mProduceElectronPids || mProducePionPids || mProduceKaonPids || mProduceProtonPids || mProduceDeuteronPids || mProduceTritonPids || mProduceHeliumPids || mProduceItsPurity || mProduceTpcPurity || mProduceTofPurity || mProduceDaughters || mProduceLiteDaughters || mProduceDaughterExtras || mProduceDaughterPionPids || mProduceDaughterKaonPids || mProduceDaughterProtonPids) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -763,17 +794,12 @@ class TrackBuilder
     if (!mProduceTracks && !mProduceLiteTracks) {
       return false;
     }
-    // getDaughterIndex() already checks indexMap and skips calling fillTrack() when the track is
-    // already present, so reaching this point with an existing entry only happens via the direct
-    // standalone-track path (fillTracks()/fillMcTracks()). Two distinct causes land here: the track
-    // was already registered as someone's daughter before its own collision was processed, or the
-    // track is itself associated with more than one collision and was already filled for an earlier
-    // one. Either way, keep the earlier row rather than writing a duplicate; its mask/fillType
-    // reflects whichever collision/role filled it first, not necessarily this one.
+    // daughters of composite particles go to the daughter table, so an existing entry here means the
+    // track is associated with more than one collision and was already filled for an earlier one.
+    // Keep the earlier row rather than writing a duplicate; its mask reflects the collision that filled it first.
     if (utils::getIndex(track.globalIndex(), indexMap)) {
-      LOG(warn) << "Track " << track.globalIndex() << " was already filled (as a daughter, or under another "
-                << "collision it is associated with); skipping the duplicate standalone fill. Its mask/fillType "
-                << "reflects whichever fill happened first, not necessarily this collision's selection.";
+      LOG(warn) << "Track " << track.globalIndex() << " was already filled under another collision it is associated with; "
+                << "skipping the duplicate fill. Its mask reflects whichever fill happened first, not necessarily this collision's selection.";
       return true;
     }
     int64_t lastIndex = 0;
@@ -793,6 +819,9 @@ class TrackBuilder
       lastIndex = trackProducts.producedLiteTracks.lastIndex();
     }
     indexMap.emplace(track.globalIndex(), lastIndex);
+    if constexpr (type == modes::Track::kTrack) {
+      mPrimaryIndexMap.emplace(track.globalIndex(), lastIndex);
+    }
 
     if (mProduceTrackMasks) {
       if constexpr (type == modes::Track::kTrack) {
@@ -945,39 +974,60 @@ class TrackBuilder
     return true;
   }
 
-  template <modes::Track type, typename T1, typename T2, typename T3>
-  int64_t getDaughterIndex(const T1& daughter, T2& trackProducts, T3& collisionBuilder)
+  /// register a daughter of a composite particle in the daughter table and return its row
+  /// each track is stored only once per dataframe, so candidates sharing a daughter point to the same row.
+  /// The row stores the index of the track in the track table if the track was stored there as a
+  /// (primary) track before, otherwise -1.
+  template <typename T1, typename T2>
+  int64_t getDaughterRow(T1 const& daughter, T2& trackProducts)
   {
-    auto result = utils::getIndex(daughter.globalIndex(), indexMap);
+    auto result = utils::getIndex(daughter.globalIndex(), mDaughterIndexMap);
     if (result) {
       return result.value();
     }
-    if (!this->template fillTrack<type>(daughter, trackProducts, collisionBuilder)) {
-      LOG(fatal) << "Trying to register a daughter track, but FTracks or FLiteTrack table is disabled. "
-                 << "Enable TrackTables.produceTracks/produceLiteTracks when V0/Cascade/Kink tables that need daughter indices are enabled.";
+    int64_t trackIndex = utils::getIndex(daughter.globalIndex(), mPrimaryIndexMap).value_or(-1);
+    int64_t row = -1;
+    if (mProduceDaughters) {
+      trackProducts.producedDaughters(trackIndex);
+      row = trackProducts.producedDaughters.lastIndex();
     }
-    // fillTrack already inserted the correct index (FTracks or FLiteTracks) into indexMap
-    return indexMap.at(daughter.globalIndex());
-  }
-
-  template <modes::System system, modes::Track type, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
-  int64_t getDaughterIndex(const T1& daughter, T2& trackProducts, T3 const& mcCols, T4& collisionBuilder, T5 const& mcParticles, T6& mcBuilder, T7& mcProducts)
-  {
-    auto result = utils::getIndex(daughter.globalIndex(), indexMap);
-    if (result) {
-      // daughter already in track table
-      return result.value();
+    if (mProduceLiteDaughters) {
+      trackProducts.producedLiteDaughters(trackIndex);
+      row = trackProducts.producedLiteDaughters.lastIndex();
     }
-    if (!this->template fillMcTrack<system, type>(daughter, daughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts)) {
-      LOG(fatal) << "Trying to register a daughter track, but FTracks or FLiteTrack table is disabled. "
-                 << "Enable TrackTables.produceTracks/produceLiteTracks when V0/Cascade/Kink tables that need daughter indices are enabled.";
+    if (mProduceDaughterExtras) {
+      trackProducts.producedDaughterExtras(daughter.isPVContributor(),
+                                           daughter.itsNCls(),
+                                           daughter.itsNClsInnerBarrel(),
+                                           daughter.itsChi2NCl(),
+                                           daughter.itsClusterSizes(),
+                                           daughter.tpcSignal(),
+                                           daughter.tpcInnerParam(),
+                                           daughter.tpcNClsFound(),
+                                           daughter.tpcNClsCrossedRows(),
+                                           daughter.tpcNClsShared(),
+                                           daughter.beta(),
+                                           daughter.tpcChi2NCl(),
+                                           daughter.detectorMap());
     }
-    // fillTrack already inserted the correct index (FTracks or FLiteTracks) into indexMap
-    return indexMap.at(daughter.globalIndex());
+    if (mProduceDaughterPionPids) {
+      trackProducts.producedDaughterPionPids(daughter.tpcNSigmaPi(), daughter.tofNSigmaPi());
+    }
+    if (mProduceDaughterKaonPids) {
+      trackProducts.producedDaughterKaonPids(daughter.tpcNSigmaKa(), daughter.tofNSigmaKa());
+    }
+    if (mProduceDaughterProtonPids) {
+      trackProducts.producedDaughterProtonPids(daughter.tpcNSigmaPr(), daughter.tofNSigmaPr());
+    }
+    mDaughterIndexMap.emplace(daughter.globalIndex(), row);
+    return row;
   }
 
   [[nodiscard]] bool fillAnyTable() const { return mFillAnyTable; }
   [[nodiscard]] bool isPassThrough() const { return mTrackSelection.isPassThrough(); }
+  [[nodiscard]] bool producingDaughters() const { return mProduceDaughters; }
+  [[nodiscard]] bool producingLiteDaughters() const { return mProduceLiteDaughters; }
+  [[nodiscard]] bool producingDaughterExtras() const { return mProduceDaughterExtras; }
   [[nodiscard]] bool producingTracks() const { return mProduceTracks; }
   [[nodiscard]] bool producingLiteTracks() const { return mProduceLiteTracks; }
   [[nodiscard]] bool producingTrackExtras() const { return mProduceTrackExtras; }
@@ -987,6 +1037,11 @@ class TrackBuilder
   {
     indexMap.clear();
     indexMap.reserve(tracks.size());
+    // primary tracks and daughters are subsets of all tracks of the dataframe
+    mPrimaryIndexMap.clear();
+    mPrimaryIndexMap.reserve(tracks.size());
+    mDaughterIndexMap.clear();
+    mDaughterIndexMap.reserve(tracks.size());
   };
 
  private:
@@ -1008,6 +1063,12 @@ class TrackBuilder
   bool mProduceItsPurity = false;
   bool mProduceTpcPurity = false;
   bool mProduceTofPurity = false;
+  bool mProduceDaughters = false;
+  bool mProduceLiteDaughters = false;
+  bool mProduceDaughterExtras = false;
+  bool mProduceDaughterPionPids = false;
+  bool mProduceDaughterKaonPids = false;
+  bool mProduceDaughterProtonPids = false;
 
   // canonical species order for purity slot assignment -- fixed, not configurable (see
   // init() for how requirePidXxx flags map onto slots 0-3)
@@ -1016,7 +1077,9 @@ class TrackBuilder
   // mPuritySlot[i] = assigned slot (0-3) for species i (PuritySpeciesName order), or -1 if not assigned
   std::array<int, PuritySpeciesLast> mPuritySlot = {-1, -1, -1, -1, -1, -1, -1};
 
-  std::unordered_map<int64_t, int64_t> indexMap; // for mapping tracks to daughters of lambdas, cascades and resonances ...
+  std::unordered_map<int64_t, int64_t> indexMap;          // for mapping tracks to daughters of lambdas, cascades and resonances ...
+  std::unordered_map<int64_t, int64_t> mPrimaryIndexMap;  // track table rows of tracks stored as (primary) tracks
+  std::unordered_map<int64_t, int64_t> mDaughterIndexMap; // daughter table rows of tracks stored as daughters
 };
 
 struct TrackBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
@@ -1029,6 +1092,7 @@ struct TrackBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::StoredFTpcPurity> producedTpcPurity;
   o2::framework::Produces<o2::aod::StoredFTofPurity> producedTofPurity;
   o2::framework::Produces<o2::aod::StoredFTrackDcas> producedTrackDcas;
+  o2::framework::Produces<o2::aod::StoredFDaughters> producedDaughters;
 };
 
 struct ConfTrackTablesDerivedToDerived : o2::framework::ConfigurableGroup {
@@ -1168,18 +1232,46 @@ class TrackBuilderDerivedToDerived
     return this->fillTrackWithMcLabel(daughter, trackProducts, collisionProducts, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
   }
 
+  /// copy a daughter of a composite particle to the new daughter table, once per daughter row.
+  /// The index into the track table is translated to the new track table (-1 if the track is not copied as a track),
+  /// so the tracks of the collision have to be processed before its composite particles
+  template <typename T1, typename T2>
+  int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& trackProducts)
+  {
+    auto result = utils::getIndex(daughterId, mDaughterIndexMap);
+    if (result) {
+      return result.value();
+    }
+    auto daughter = daughterTable.rawIteratorAt(daughterId - daughterTable.offset());
+    const int64_t trackIndex = daughter.has_track() ? utils::getIndex(daughter.trackId(), indexMap).value_or(-1) : -1;
+    trackProducts.producedDaughters(trackIndex);
+    const int64_t row = trackProducts.producedDaughters.lastIndex();
+    mDaughterIndexMap.emplace(daughterId, row);
+    return row;
+  }
+
   template <typename T>
   void reset(T const& tracks)
   {
     indexMap.clear();
     indexMap.reserve(tracks.size());
+    mDaughterIndexMap.clear();
+  }
+
+  /// reset for dataframes with composite particles: the daughter map holds at most one entry per daughter row
+  template <typename T1, typename T2>
+  void reset(T1 const& tracks, T2 const& daughters)
+  {
+    this->reset(tracks);
+    mDaughterIndexMap.reserve(daughters.size());
   }
 
  private:
   int mLimitTrack1 = 0;
   int mLimitTrack2 = 0;
 
-  std::unordered_map<int64_t, int64_t> indexMap; // for mapping tracks to daughters of lambdas, cascades and resonances ...
+  std::unordered_map<int64_t, int64_t> indexMap;          // old track index -> new track index (tracks and resonance daughters)
+  std::unordered_map<int64_t, int64_t> mDaughterIndexMap; // old daughter row -> new daughter row
 };
 } // namespace o2::analysis::femto::trackbuilder
 

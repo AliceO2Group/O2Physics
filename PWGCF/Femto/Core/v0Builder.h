@@ -18,12 +18,14 @@
 
 #include "PWGCF/Femto/Core/baseSelection.h"
 #include "PWGCF/Femto/Core/dataTypes.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/selectionContainer.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
@@ -495,6 +497,10 @@ struct V0BuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FK0shortMasks> producedK0shortMasks;
   o2::framework::Produces<o2::aod::FK0shortExtras> producedK0shortExtras;
   o2::framework::Produces<o2::aod::FK0shortFrac> producedK0shortFrac;
+  o2::framework::Produces<o2::aod::FLambdaDecays> producedLambdaDecays;
+  o2::framework::Produces<o2::aod::FLiteLambdaDecays> producedLiteLambdaDecays;
+  o2::framework::Produces<o2::aod::FK0shortDecays> producedK0shortDecays;
+  o2::framework::Produces<o2::aod::FLiteK0shortDecays> producedLiteK0shortDecays;
 };
 
 struct ConfV0Tables : o2::framework::ConfigurableGroup {
@@ -509,6 +515,10 @@ struct ConfV0Tables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> produceK0shortMasks{"produceK0shortMasks", -1, "Produce K0shortMasks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceK0shortExtras{"produceK0shortExtras", -1, "Produce K0shortExtras (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceK0shortFrac{"produceK0shortFrac", -1, "Produce K0shortFrac (cpa for fraction extraction) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLambdaDecays{"produceLambdaDecays", -1, "Produce LambdaDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteLambdaDecays{"produceLiteLambdaDecays", -1, "Produce LiteLambdaDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceK0shortDecays{"produceK0shortDecays", -1, "Produce K0shortDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteK0shortDecays{"produceLiteK0shortDecays", -1, "Produce LiteK0shortDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
 };
 
 template <modes::V0 v0Type, auto& SelectionHistName, auto& FilterHistName>
@@ -528,54 +538,41 @@ class V0Builder
       if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
         LOG(info) << "Initialize femto AntiLambda builder...";
       }
-      mProduceLambdas = utils::enableTable("FLambdas_001", table.produceLambdas.value, initContext);
-      mProduceLiteLambdas = utils::enableTable("FLiteLambdas_001", table.produceLiteLambdas.value, initContext);
+      mProduceLambdas = utils::enableTable("FLambdas_002", table.produceLambdas.value, initContext);
+      mProduceLiteLambdas = utils::enableTable("FLiteLambdas_002", table.produceLiteLambdas.value, initContext);
       mProduceLambdaMasks = utils::enableTable("FLambdaMasks_002", table.produceLambdaMasks.value, initContext);
       mProduceLambdaExtras = utils::enableTable("FLambdaExtras_001", table.produceLambdaExtras.value, initContext);
       mProduceLambdaFrac = utils::enableTable("FLambdaFrac_001", table.produceLambdaFrac.value, initContext);
+      mProduceDecays = utils::enableTable("FLambdaDecays_001", table.produceLambdaDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteLambdaDecays_001", table.produceLiteLambdaDecays.value, initContext);
+      checkDecayTables("FLambdaDecays", "FLiteLambdaDecays", mProduceLambdas, mProduceLiteLambdas, trackBuilder);
 
       if (mProduceLambdas && mProduceLiteLambdas) {
         LOG(fatal) << "FLambdas and FLiteLambdas are mutually exclusive -- enable only one. "
                    << "FLiteLambdas is meant to replace FLambdas at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FLambdas from FLiteLambdas downstream.";
       }
-      if (mProduceLambdas && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FLambdas is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FLambdas stores daughter indices into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteLambdas if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteLambdas && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteLambdas is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteLambdas stores daughter indices into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FLambdas if TrackTables.produceTracks is enabled instead.";
-      }
     }
     if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
       LOG(info) << "Initialize femto K0short builder...";
-      mProduceK0shorts = utils::enableTable("FK0shorts_001", table.produceK0shorts.value, initContext);
-      mProduceLiteK0shorts = utils::enableTable("FLiteK0shorts_001", table.produceLiteK0shorts.value, initContext);
+      mProduceK0shorts = utils::enableTable("FK0shorts_002", table.produceK0shorts.value, initContext);
+      mProduceLiteK0shorts = utils::enableTable("FLiteK0shorts_002", table.produceLiteK0shorts.value, initContext);
       mProduceK0shortMasks = utils::enableTable("FK0shortMasks_002", table.produceK0shortMasks.value, initContext);
       mProduceK0shortExtras = utils::enableTable("FK0shortExtras_001", table.produceK0shortExtras.value, initContext);
       mProduceK0shortFrac = utils::enableTable("FK0shortFrac_001", table.produceK0shortFrac.value, initContext);
+      mProduceDecays = utils::enableTable("FK0shortDecays_001", table.produceK0shortDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteK0shortDecays_001", table.produceLiteK0shortDecays.value, initContext);
+      checkDecayTables("FK0shortDecays", "FLiteK0shortDecays", mProduceK0shorts, mProduceLiteK0shorts, trackBuilder);
 
       if (mProduceK0shorts && mProduceLiteK0shorts) {
         LOG(fatal) << "FK0shorts and FLiteK0shorts are mutually exclusive -- enable only one. "
                    << "FLiteK0shorts is meant to replace FK0shorts at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FK0shorts from FLiteK0shorts downstream.";
       }
-      if (mProduceK0shorts && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FK0shorts is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FK0shorts stores daughter indices into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteK0shorts if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteK0shorts && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteK0shorts is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteK0shorts stores daughter indices into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FK0shorts if TrackTables.produceTracks is enabled instead.";
-      }
     }
     if (mProduceLambdas || mProduceLiteLambdas || mProduceLambdaMasks || mProduceLambdaExtras || mProduceLambdaFrac ||
-        mProduceK0shorts || mProduceLiteK0shorts || mProduceK0shortMasks || mProduceK0shortExtras || mProduceK0shortFrac) {
+        mProduceK0shorts || mProduceLiteK0shorts || mProduceK0shortMasks || mProduceK0shortExtras || mProduceK0shortFrac ||
+        mProduceDecays || mProduceLiteDecays) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -593,8 +590,6 @@ class V0Builder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t posDaughterIndex = 0;
-    int64_t negDaughterIndex = 0;
     for (const auto& v0 : v0s) {
       if (!mV0Selection.checkFilters(v0)) {
         continue;
@@ -605,21 +600,21 @@ class V0Builder
       }
 
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
+      setPrimaryVertex(col);
 
       auto posDaughter = v0.template posTrack_as<T7>();
       auto negDaughter = v0.template negTrack_as<T7>();
 
-      posDaughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kV0Daughter>(posDaughter, trackProducts, collisionBuilder);
-      negDaughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kV0Daughter>(negDaughter, trackProducts, collisionBuilder);
+      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder);
 
       if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, 1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, 1.f);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, -1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, -1.f);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
-        fillK0short(collisionBuilder, v0Products, v0, posDaughterIndex, negDaughterIndex);
+        fillK0short(collisionBuilder, v0Products, v0);
       }
     }
   }
@@ -631,8 +626,6 @@ class V0Builder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t posDaughterIndex = 0;
-    int64_t negDaughterIndex = 0;
     for (const auto& v0 : v0s) {
       if (!mV0Selection.checkFilters(v0)) {
         continue;
@@ -643,30 +636,29 @@ class V0Builder
       }
 
       collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
+      setPrimaryVertex(col);
 
       auto posDaughter = v0.template posTrack_as<T8>();
-      posDaughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kV0Daughter>(posDaughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
-
       auto negDaughter = v0.template negTrack_as<T8>();
-      negDaughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kV0Daughter>(negDaughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
+      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder);
 
       if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, 1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, 1.f);
         mcBuilder.template fillMcLambdaWithLabel<system>(v0, mcParticles, mcCols, mcProducts);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, -1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, -1.f);
         mcBuilder.template fillMcLambdaWithLabel<system>(v0, mcParticles, mcCols, mcProducts);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
-        fillK0short(collisionBuilder, v0Products, v0, posDaughterIndex, negDaughterIndex);
+        fillK0short(collisionBuilder, v0Products, v0);
         mcBuilder.template fillMcK0shortWithLabel<system>(v0, mcParticles, mcCols, mcProducts);
       }
     }
   }
 
   template <typename T1, typename T2, typename T3>
-  void fillLambda(T1& collisionBuilder, T2& v0Products, T3 const& v0, float sign, int64_t posDaughterIndex, int64_t negDaughterIndex)
+  void fillLambda(T1& collisionBuilder, T2& v0Products, T3 const& v0, float sign)
   {
     float mass = 0;
     float massAnti = 0;
@@ -688,18 +680,14 @@ class V0Builder
                                  sign * v0.pt(),
                                  v0.eta(),
                                  v0.phi(),
-                                 mass,
-                                 posDaughterIndex,
-                                 negDaughterIndex);
+                                 mass);
     }
     if (mProduceLiteLambdas) {
       v0Products.producedLiteLambdas(collisionBuilder.collisionIndex(),
                                      o2::aod::femtobase::lite::binSignedPt(sign * v0.pt()),
                                      o2::aod::femtobase::lite::binEta(v0.eta()),
                                      o2::aod::femtobase::lite::binPhi(v0.phi()),
-                                     o2::aod::femtov0s::lite::binLambdaMass(mass),
-                                     posDaughterIndex,
-                                     negDaughterIndex);
+                                     o2::aod::femtov0s::lite::binLambdaMass(mass));
     }
     if (mProduceLambdaMasks) {
       v0Products.producedLambdaMasks(mV0Selection.getBitmask());
@@ -722,28 +710,29 @@ class V0Builder
     if (mProduceLambdaFrac) {
       v0Products.producedLambdaFrac(v0.v0cosPA());
     }
+    if (sign > 0.f) {
+      fillDecay(v0, o2::constants::physics::MassProton, o2::constants::physics::MassPionCharged, v0Products.producedLambdaDecays, v0Products.producedLiteLambdaDecays);
+    } else {
+      fillDecay(v0, o2::constants::physics::MassPionCharged, o2::constants::physics::MassProton, v0Products.producedLambdaDecays, v0Products.producedLiteLambdaDecays);
+    }
   }
 
   template <typename T1, typename T2, typename T3>
-  void fillK0short(T1& collisionBuilder, T2& v0Products, T3 const& v0, int64_t posDaughterIndex, int64_t negDaughterIndex)
+  void fillK0short(T1& collisionBuilder, T2& v0Products, T3 const& v0)
   {
     if (mProduceK0shorts) {
       v0Products.producedK0shorts(collisionBuilder.collisionIndex(),
                                   v0.pt(),
                                   v0.eta(),
                                   v0.phi(),
-                                  v0.mK0Short(),
-                                  posDaughterIndex,
-                                  negDaughterIndex);
+                                  v0.mK0Short());
     }
     if (mProduceLiteK0shorts) {
       v0Products.producedLiteK0shorts(collisionBuilder.collisionIndex(),
                                       o2::aod::femtobase::lite::binUnsignedPt(v0.pt()),
                                       o2::aod::femtobase::lite::binEta(v0.eta()),
                                       o2::aod::femtobase::lite::binPhi(v0.phi()),
-                                      o2::aod::femtov0s::lite::binK0shortMass(v0.mK0Short()),
-                                      posDaughterIndex,
-                                      negDaughterIndex);
+                                      o2::aod::femtov0s::lite::binK0shortMass(v0.mK0Short()));
     }
     if (mProduceK0shortMasks) {
       v0Products.producedK0shortMasks(mV0Selection.getBitmask());
@@ -766,12 +755,75 @@ class V0Builder
     if (mProduceK0shortFrac) {
       v0Products.producedK0shortFrac(v0.v0cosPA());
     }
+    fillDecay(v0, o2::constants::physics::MassPionCharged, o2::constants::physics::MassPionCharged, v0Products.producedK0shortDecays, v0Products.producedLiteK0shortDecays);
   }
 
   [[nodiscard]] bool fillAnyTable() const { return mFillAnyTable; }
   [[nodiscard]] bool isPassThrough() const { return mV0Selection.isPassThrough(); }
 
  private:
+  template <typename T>
+  void checkDecayTables(const char* name, const char* liteName, bool produceV0s, bool produceLiteV0s, T const& trackBuilder)
+  {
+    if (mProduceDecays && mProduceLiteDecays) {
+      LOG(fatal) << name << " and " << liteName << " are mutually exclusive -- enable only one.";
+    }
+    // the decay tables are joined row by row with the V0 table of the same precision
+    if (mProduceDecays && !produceV0s) {
+      LOG(fatal) << name << " is enabled, but the corresponding full precision V0 table is not. Decay tables are joined row by row with the V0 table.";
+    }
+    if (mProduceLiteDecays && !produceLiteV0s) {
+      LOG(fatal) << liteName << " is enabled, but the corresponding lite V0 table is not. Decay tables are joined row by row with the V0 table.";
+    }
+    if (mProduceDecays && !trackBuilder.producingDaughters()) {
+      LOG(fatal) << name << " is enabled, but FDaughters is not. " << name << " stores daughter indices into FDaughters -- enable TrackTables.produceDaughters.";
+    }
+    if (mProduceLiteDecays && !trackBuilder.producingLiteDaughters()) {
+      LOG(fatal) << liteName << " is enabled, but FLiteDaughters is not. " << liteName << " stores daughter indices into FLiteDaughters -- enable TrackTables.produceLiteDaughters.";
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  void fillDaughterRows(T1 const& posDaughter, T2 const& negDaughter, T3& trackProducts, T4& trackBuilder)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    mPosDaughterRow = trackBuilder.getDaughterRow(posDaughter, trackProducts);
+    mNegDaughterRow = trackBuilder.getDaughterRow(negDaughter, trackProducts);
+  }
+
+  template <typename T>
+  void setPrimaryVertex(T const& col)
+  {
+    mPrimaryVertex = {col.posX(), col.posY(), col.posZ()};
+  }
+
+  /// fill the decay table: rest frame angles of the positive daughter (mass m1, negative daughter mass m2),
+  /// computed from the daughter momenta at the decay vertex, and the decay vertex relative to the primary vertex
+  template <typename T1, typename T2, typename T3>
+  void fillDecay(T1 const& v0, double m1, double m2, T2& decayTable, T3& liteDecayTable)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    auto angles = decaykinematics::computeRestFrameAngles({v0.pxpos(), v0.pypos(), v0.pzpos()}, {v0.pxneg(), v0.pyneg(), v0.pzneg()}, m1, m2);
+    if (mProduceDecays) {
+      decayTable(angles.thetaStar, angles.psiStar,
+                 v0.x() - mPrimaryVertex[0], v0.y() - mPrimaryVertex[1], v0.z() - mPrimaryVertex[2],
+                 mPosDaughterRow, mNegDaughterRow);
+    }
+    if (mProduceLiteDecays) {
+      liteDecayTable(o2::aod::femtov0decays::lite::binThetaStar(angles.thetaStar),
+                     o2::aod::femtov0decays::lite::binPsiStar(angles.psiStar),
+                     o2::aod::femtov0decays::lite::binVtx(v0.x() - mPrimaryVertex[0]),
+                     o2::aod::femtov0decays::lite::binVtx(v0.y() - mPrimaryVertex[1]),
+                     o2::aod::femtov0decays::lite::binVtx(v0.z() - mPrimaryVertex[2]),
+                     mPosDaughterRow,
+                     mNegDaughterRow);
+    }
+  }
+
   V0Selection<v0Type, SelectionHistName, FilterHistName> mV0Selection;
   bool mFillAnyTable = false;
   bool mProduceLambdas = false;
@@ -784,6 +836,11 @@ class V0Builder
   bool mProduceK0shortMasks = false;
   bool mProduceK0shortExtras = false;
   bool mProduceK0shortFrac = false;
+  bool mProduceDecays = false;
+  bool mProduceLiteDecays = false;
+  int64_t mPosDaughterRow = -1;
+  int64_t mNegDaughterRow = -1;
+  std::array<float, 3> mPrimaryVertex = {0.f, 0.f, 0.f};
 };
 
 struct ConfV0TablesDerivedToDerived : o2::framework::ConfigurableGroup {
@@ -801,6 +858,8 @@ struct V0BuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::StoredFLambdaFrac> producedLambdaFrac;
   o2::framework::Produces<o2::aod::StoredFK0shorts> producedK0shorts;
   o2::framework::Produces<o2::aod::StoredFK0shortMasks> producedK0shortMasks;
+  o2::framework::Produces<o2::aod::StoredFLambdaDecays> producedLambdaDecays;
+  o2::framework::Produces<o2::aod::StoredFK0shortDecays> producedK0shortDecays;
 };
 
 class V0BuilderDerivedToDerived
@@ -841,7 +900,7 @@ class V0BuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processLambdas(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldTrackTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable)
+  void processLambdas(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldDaughterTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitLambda == 0) { // lambdas disabled
       return;
@@ -850,31 +909,26 @@ class V0BuilderDerivedToDerived
     auto lambdaSlice = partitionLambda->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& lambda : lambdaSlice) {
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.negDauId(), oldTrackTable));
-
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(lambda.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(lambda.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newLambdaTable.producedLambdas(newCollisionTable.producedCollision.lastIndex(),
                                      lambda.signedPt(),
                                      lambda.eta(),
                                      lambda.phi(),
-                                     lambda.mass(),
-                                     posDaughterIndex,
-                                     negDaughterIndex);
+                                     lambda.mass());
       newLambdaTable.producedLambdaMasks(lambda.mask());
+      newLambdaTable.producedLambdaDecays(lambda.thetaStar(), lambda.psiStar(), lambda.vtxX(), lambda.vtxY(), lambda.vtxZ(), posDaughterRow, negDaughterRow);
       if constexpr (utils::HasCosPa<decltype(lambda)>) {
         newLambdaTable.producedLambdaFrac(lambda.cosPa());
       }
     }
   }
 
-  /// Same as processLambdas, but also resolves the daughters' MC labels (via the
-  /// MC-aware trackBuilder.getDaughterIndex overload) and writes the lambda's own
-  /// FLambdaLabels row. lambdaTable must be joined with FLambdaLabels upstream.
+  /// Same as processLambdas, but also writes the lambda's own FLambdaLabels row
+  /// (the daughters are copied without mc labels). lambdaTable must be joined with FLambdaLabels upstream.
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14>
-  void processLambdasWithMc(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldTrackTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable,
+  void processLambdasWithMc(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldDaughterTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable,
                             T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, auto& mcProducts)
   {
     if (mLimitLambda == 0) { // lambdas disabled
@@ -884,20 +938,16 @@ class V0BuilderDerivedToDerived
     auto lambdaSlice = partitionLambda->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& lambda : lambdaSlice) {
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.negDauId(), oldTrackTable));
-
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(lambda.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(lambda.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newLambdaTable.producedLambdas(newCollisionTable.producedCollision.lastIndex(),
                                      lambda.signedPt(),
                                      lambda.eta(),
                                      lambda.phi(),
-                                     lambda.mass(),
-                                     posDaughterIndex,
-                                     negDaughterIndex);
+                                     lambda.mass());
       newLambdaTable.producedLambdaMasks(lambda.mask());
+      newLambdaTable.producedLambdaDecays(lambda.thetaStar(), lambda.psiStar(), lambda.vtxX(), lambda.vtxY(), lambda.vtxZ(), posDaughterRow, negDaughterRow);
       if constexpr (utils::HasCosPa<decltype(lambda)>) {
         newLambdaTable.producedLambdaFrac(lambda.cosPa());
       }
@@ -906,7 +956,7 @@ class V0BuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processK0shorts(T1 const& col, T2 const& /*k0shortTable*/, T3 const& oldTrackTable, T4& partitionK0short, T5& trackBuilder, T6& cache, T7& newK0shortTable, T8& newTrackTable, T9& newCollisionTable)
+  void processK0shorts(T1 const& col, T2 const& /*k0shortTable*/, T3 const& oldDaughterTable, T4& partitionK0short, T5& trackBuilder, T6& cache, T7& newK0shortTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitK0short == 0) { // k0shorts disabled
       return;
@@ -915,20 +965,16 @@ class V0BuilderDerivedToDerived
     auto k0shortSlice = partitionK0short->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& k0short : k0shortSlice) {
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(k0short.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(k0short.negDauId(), oldTrackTable));
-
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(k0short.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(k0short.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newK0shortTable.producedK0shorts(newCollisionTable.producedCollision.lastIndex(),
                                        k0short.pt(),
                                        k0short.eta(),
                                        k0short.phi(),
-                                       k0short.mass(),
-                                       posDaughterIndex,
-                                       negDaughterIndex);
+                                       k0short.mass());
       newK0shortTable.producedK0shortMasks(k0short.mask());
+      newK0shortTable.producedK0shortDecays(k0short.thetaStar(), k0short.psiStar(), k0short.vtxX(), k0short.vtxY(), k0short.vtxZ(), posDaughterRow, negDaughterRow);
     }
   }
 
