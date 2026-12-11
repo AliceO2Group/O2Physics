@@ -146,8 +146,8 @@ std::array<Trajectory, 3> cascadeDaughterTrajectories(T const& cascade)
   const double massPos = isMatter ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged;
   const double massNeg = isMatter ? o2::constants::physics::MassPionCharged : o2::constants::physics::MassProton;
   const double massBachelor = modes::isEqual(cascadeType, modes::Cascade::kOmega) ? o2::constants::physics::MassKaonCharged : o2::constants::physics::MassPionCharged;
-  const float phiAtVertex = utils::phiAtPrimaryVertex(cascade.phi(), cascade.vtxX(), cascade.vtxY());
-  const auto momenta = decaykinematics::reconstructCascadeDaughters(cascade.pt(), cascade.eta(), phiAtVertex, cascade.mass(), massBachelor, cascade.thetaStar(), cascade.psiStar(),
+  const float phiAtDecayVertex = utils::phiAtDecayVertex(cascade.phi(), cascade.vtxX(), cascade.vtxY());
+  const auto momenta = decaykinematics::reconstructCascadeDaughters(cascade.pt(), cascade.eta(), phiAtDecayVertex, cascade.mass(), massBachelor, cascade.thetaStar(), cascade.psiStar(),
                                                                     cascade.v0Mass(), massPos, massNeg, cascade.v0ThetaStar(), cascade.v0PsiStar());
   return {makeTrajectory(momenta.bachelor, static_cast<float>(cascade.sign()), cascade.vtxX(), cascade.vtxY(), cascade.vtxZ()),
           makeTrajectory(momenta.pos, 1.f, cascade.v0VtxX(), cascade.v0VtxY(), cascade.v0VtxZ()),
@@ -173,8 +173,8 @@ template <modes::Kink kinkType, typename T>
 decaykinematics::Vec3 kinkChargedDaughterMomentum(T const& kink)
 {
   const auto masses = kinkMasses<kinkType>(kink);
-  const float phiAtVertex = utils::phiAtPrimaryVertex(kink.phi(), kink.vtxX(), kink.vtxY());
-  return decaykinematics::reconstructDaughters(kink.pt(), kink.eta(), phiAtVertex, masses[0], masses[1], masses[2], kink.thetaStar(), kink.psiStar()).first;
+  const float phiAtDecayVertex = utils::phiAtDecayVertex(kink.phi(), kink.vtxX(), kink.vtxY());
+  return decaykinematics::reconstructDaughters(kink.pt(), kink.eta(), phiAtDecayVertex, masses[0], masses[1], masses[2], kink.thetaStar(), kink.psiStar()).first;
 }
 
 /// trajectory of the charged daughter of a kink, which has the charge of the mother

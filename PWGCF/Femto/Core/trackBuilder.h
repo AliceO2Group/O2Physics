@@ -821,11 +821,7 @@ class TrackBuilder
     indexMap.emplace(track.globalIndex(), lastIndex);
 
     if (mProduceTrackMasks) {
-      if constexpr (type == modes::Track::kTrack) {
-        trackProducts.producedTrackMasks(mTrackSelection.getBitmask());
-      } else {
-        trackProducts.producedTrackMasks(static_cast<datatypes::TrackMaskType>(0u));
-      }
+      trackProducts.producedTrackMasks(mTrackSelection.getBitmask());
     }
     if (mProduceTrackMass) {
       trackProducts.producedTrackMass(track.mass()); // default value if track has no TOF signal is -999
@@ -847,9 +843,8 @@ class TrackBuilder
                                         track.beta(),
                                         track.tpcChi2NCl(),
                                         track.detectorMap(),
-                                        // fillType distinguishes selected tracks (kTrack) from rows that only exist to resolve a daughter index.
-                                        // A daughter whose collisionId differs from the one of its mother candidate is written a second time
-                                        // under the mother's collision, so downstream counting must skip isDaughterOnly() rows.
+                                        // daughters of composite particles are stored in FDaughters, so the track table only has selected tracks (kTrack).
+                                        // fillType is kept for derived data from before, where daughter-only rows exist (see isDaughterOnly()).
                                         static_cast<datatypes::TrackType>(type));
     }
     if (mProduceElectronPids) {

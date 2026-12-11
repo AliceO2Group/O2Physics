@@ -201,7 +201,7 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of reconstructed v0; PDG Code; Entries"},
    {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of mother of reconstructed v0; PDG Code; Entries"},
    {kPdgPartonicMother, o2::framework::HistType::kTH1F, "hPdgPartonicMother", "PDG Codes of partonic mother of reconstructed v0; PDG Code; Entries"},
-   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T,True} (GeV/#it{c})"},
+   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
    {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapdity vs pseudorapdity; #eta_{True}; #eta"},
    {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle; #varphi_{True}; #varphi"},
    {kNoMcParticle, o2::framework::HistType::kTH2F, "hNoMcParticle", "Wrongly reconstructed particles; p_{T} (GeV/#it{c}); cos(#alpha)"},
@@ -413,9 +413,7 @@ class V0HistManager
   template <modes::Mode mode, typename T1, typename T2>
   void fill(T1 const& v0candidate, T2 const& daughters)
   {
-    if (!this->fillDaughters<mode>(v0candidate, daughters)) {
-      return;
-    }
+    this->fillDaughters<mode>(v0candidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(v0candidate);
     }
@@ -430,9 +428,7 @@ class V0HistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& v0candidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    if (!this->fillDaughters<mode>(v0candidate, daughters)) {
-      return;
-    }
+    this->fillDaughters<mode>(v0candidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(v0candidate);
     }
@@ -476,15 +472,8 @@ class V0HistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2>
-  bool fillDaughters(T1 const& v0candidate, T2 const& daughters)
+  void fillDaughters(T1 const& v0candidate, T2 const& daughters)
   {
-    // guard against an unset daughter index (-1): rawIteratorAt() takes an unsigned index with no bounds
-    // checking, so an unset id would silently underflow -- this should never happen for a V0 written by the producer
-    if (!v0candidate.has_posDaughter() || !v0candidate.has_negDaughter()) {
-      LOG(warn) << "V0 candidate has an unset daughter index (posDaughterId=" << v0candidate.posDaughterId()
-                << ", negDaughterId=" << v0candidate.negDaughterId() << ") -- skipping it. This is deeply suspicious.";
-      return false;
-    }
     const auto [m1, m2] = this->daughterMasses(v0candidate);
     const auto momenta = decaykinematics::reconstructDaughters(v0candidate.pt(), v0candidate.eta(), v0candidate.phi(), v0candidate.mass(),
                                                                m1, m2, v0candidate.thetaStar(), v0candidate.psiStar());
@@ -494,7 +483,6 @@ class V0HistManager
     auto negDaughter = daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset());
     mPosDaughterManager.template fill<mode>(pos.pt, pos.eta, pos.phi, posDaughter);
     mNegDaughterManager.template fill<mode>(neg.pt, neg.eta, neg.phi, negDaughter);
-    return true;
   }
 
   template <typename T1>

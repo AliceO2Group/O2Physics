@@ -183,7 +183,7 @@ constexpr std::array<histmanager::HistInfo<CascadeHist>, kCascadeHistLast> HistT
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of reconstructed cascade; PDG Code; Entries"},
    {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of mother of reconstructed cascade; PDG Code; Entries"},
    {kPdgPartonicMother, o2::framework::HistType::kTH1F, "hPdgPartonicMother", "PDG Codes of partonic mother of reconstructed cascade; PDG Code; Entries"},
-   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T,True} (GeV/#it{c})"},
+   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
    {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapdity vs pseudorapdity; #eta_{True}; #eta"},
    {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle; #varphi_{True}; #varphi"},
    {kNoMcParticle, o2::framework::HistType::kTH2F, "hNoMcParticle", "Wrongly reconstructed particles; p_{T} (GeV/#it{c}); cos(#alpha)"},
@@ -394,9 +394,7 @@ class CascadeHistManager
   template <modes::Mode mode, typename T1, typename T2>
   void fill(T1 const& cascadeCandidate, T2 const& daughters)
   {
-    if (!this->fillDaughters<mode>(cascadeCandidate, daughters)) {
-      return;
-    }
+    this->fillDaughters<mode>(cascadeCandidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(cascadeCandidate);
     }
@@ -411,9 +409,7 @@ class CascadeHistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& cascadeCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    if (!this->fillDaughters<mode>(cascadeCandidate, daughters)) {
-      return;
-    }
+    this->fillDaughters<mode>(cascadeCandidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(cascadeCandidate);
     }
@@ -442,16 +438,8 @@ class CascadeHistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2>
-  bool fillDaughters(T1 const& cascadeCandidate, T2 const& daughters)
+  void fillDaughters(T1 const& cascadeCandidate, T2 const& daughters)
   {
-    // guard against an unset daughter index (-1): rawIteratorAt() takes an unsigned index with no bounds
-    // checking, so an unset id would silently underflow -- this should never happen for a cascade written by the producer
-    if (!cascadeCandidate.has_bachelorDaughter() || !cascadeCandidate.has_posDaughter() || !cascadeCandidate.has_negDaughter()) {
-      LOG(warn) << "Cascade candidate has an unset daughter index (bachelorDaughterId=" << cascadeCandidate.bachelorDaughterId()
-                << ", posDaughterId=" << cascadeCandidate.posDaughterId() << ", negDaughterId=" << cascadeCandidate.negDaughterId()
-                << ") -- skipping it. This is deeply suspicious.";
-      return false;
-    }
     // Xi-/Omega- -> Lambda (p pi-), Xi+/Omega+ -> AntiLambda (pi+ antiproton)
     const bool isMatter = cascadeCandidate.sign() < 0;
     const double mPos = isMatter ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged;
@@ -461,8 +449,8 @@ class CascadeHistManager
       mBachelor = o2::constants::physics::MassKaonCharged;
     }
     // the cascade table stores phi at the primary vertex, the daughters start at the decay vertex
-    const float phiAtVertex = utils::phiAtPrimaryVertex(cascadeCandidate.phi(), cascadeCandidate.vtxX(), cascadeCandidate.vtxY());
-    const auto momenta = decaykinematics::reconstructCascadeDaughters(cascadeCandidate.pt(), cascadeCandidate.eta(), phiAtVertex, cascadeCandidate.mass(),
+    const float phiAtDecayVertex = utils::phiAtDecayVertex(cascadeCandidate.phi(), cascadeCandidate.vtxX(), cascadeCandidate.vtxY());
+    const auto momenta = decaykinematics::reconstructCascadeDaughters(cascadeCandidate.pt(), cascadeCandidate.eta(), phiAtDecayVertex, cascadeCandidate.mass(),
                                                                       mBachelor, cascadeCandidate.thetaStar(), cascadeCandidate.psiStar(),
                                                                       cascadeCandidate.v0Mass(), mPos, mNeg, cascadeCandidate.v0ThetaStar(), cascadeCandidate.v0PsiStar());
     const auto bachelorKinematics = decaykinematics::toPtEtaPhi(momenta.bachelor);
@@ -474,7 +462,6 @@ class CascadeHistManager
     mBachelorDaughterManager.template fill<mode>(bachelorKinematics.pt, bachelorKinematics.eta, bachelorKinematics.phi, bachelor);
     mPosDaughterManager.template fill<mode>(posKinematics.pt, posKinematics.eta, posKinematics.phi, posDaughter);
     mNegDaughterManager.template fill<mode>(negKinematics.pt, negKinematics.eta, negKinematics.phi, negDaughter);
-    return true;
   }
 
   template <typename T>

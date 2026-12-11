@@ -360,16 +360,7 @@ class Sigma0HistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3>
   void fillLambdaDaughters(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters)
   {
-    // guard against unset indices (-1): rawIteratorAt() takes an unsigned index with no bounds checking
-    if (!sigma0Candidate.has_lambda()) {
-      LOG(warn) << "Sigma0 candidate has an unset Lambda index -- skipping its daughters. This is deeply suspicious.";
-      return;
-    }
     auto lambda = lambdas.rawIteratorAt(sigma0Candidate.lambdaId() - lambdas.offset());
-    if (!lambda.has_posDaughter() || !lambda.has_negDaughter()) {
-      LOG(warn) << "Lambda of a Sigma0 candidate has an unset daughter index -- skipping its daughters. This is deeply suspicious.";
-      return;
-    }
     // Lambda -> p pi-, AntiLambda -> pi+ antiproton
     const bool isLambda = lambda.sign() > 0;
     const double mPos = isLambda ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged;

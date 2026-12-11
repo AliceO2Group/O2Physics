@@ -433,9 +433,7 @@ class CharmHadronHistManager
   template <modes::Mode mode, typename T1, typename T2>
   void fill(T1 const& charmHadronCandidate, T2 const& daughters)
   {
-    if (!this->fillDaughters<mode>(charmHadronCandidate, daughters)) {
-      return;
-    }
+    this->fillDaughters<mode>(charmHadronCandidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(charmHadronCandidate);
     }
@@ -447,9 +445,7 @@ class CharmHadronHistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& charmHadronCandidate, T2 const& daughters, T3 const& /*col*/, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    if (!this->fillDaughters<mode>(charmHadronCandidate, daughters)) {
-      return;
-    }
+    this->fillDaughters<mode>(charmHadronCandidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(charmHadronCandidate);
     }
@@ -483,15 +479,9 @@ class CharmHadronHistManager
   /// fill the prong histograms, with the prong kinematics at the decay vertex reconstructed from the decay table
   /// D0: positive and negative prong (pi+ K- for D0, K+ pi- for D0bar); Lc: proton, kaon and pion
   template <modes::Mode mode, typename T1, typename T2>
-  bool fillDaughters(T1 const& charmHadronCandidate, T2 const& daughters)
+  void fillDaughters(T1 const& charmHadronCandidate, T2 const& daughters)
   {
-    // guard against an unset prong index (-1): rawIteratorAt() takes an unsigned index with no bounds checking,
-    // so an unset id would silently underflow -- this should never happen for a candidate written by the producer
     if constexpr (charmhadronbuilder::isThreeProng<charmHadron>()) {
-      if (!charmHadronCandidate.has_protonDaughter() || !charmHadronCandidate.has_kaonDaughter() || !charmHadronCandidate.has_pionDaughter()) {
-        LOG(warn) << "Lc candidate has an unset prong index -- skipping it. This is deeply suspicious.";
-        return false;
-      }
       const auto momenta = decaytrajectories::lcDaughterMomenta(charmHadronCandidate);
       const auto proton = decaykinematics::toPtEtaPhi(momenta.first);
       const auto kaon = decaykinematics::toPtEtaPhi(momenta.second);
@@ -500,10 +490,6 @@ class CharmHadronHistManager
       mProng1Manager.template fill<mode>(kaon.pt, kaon.eta, kaon.phi, daughters.rawIteratorAt(charmHadronCandidate.kaonDaughterId() - daughters.offset()));
       mProng2Manager.template fill<mode>(pion.pt, pion.eta, pion.phi, daughters.rawIteratorAt(charmHadronCandidate.pionDaughterId() - daughters.offset()));
     } else {
-      if (!charmHadronCandidate.has_posDaughter() || !charmHadronCandidate.has_negDaughter()) {
-        LOG(warn) << "D0 candidate has an unset prong index -- skipping it. This is deeply suspicious.";
-        return false;
-      }
       const auto masses = decaytrajectories::d0DaughterMasses(charmHadronCandidate);
       const auto momenta = decaykinematics::reconstructDaughters(charmHadronCandidate.pt(), charmHadronCandidate.eta(), charmHadronCandidate.phi(), charmHadronCandidate.mass(),
                                                                  masses[0], masses[1], charmHadronCandidate.thetaStar(), charmHadronCandidate.psiStar());
@@ -512,7 +498,6 @@ class CharmHadronHistManager
       mProng0Manager.template fill<mode>(pos.pt, pos.eta, pos.phi, daughters.rawIteratorAt(charmHadronCandidate.posDaughterId() - daughters.offset()));
       mProng1Manager.template fill<mode>(neg.pt, neg.eta, neg.phi, daughters.rawIteratorAt(charmHadronCandidate.negDaughterId() - daughters.offset()));
     }
-    return true;
   }
 
   template <typename T>

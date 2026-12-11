@@ -343,9 +343,7 @@ class KinkHistManager
   template <modes::Mode mode, typename T1, typename T2>
   void fill(T1 const& kinkCandidate, T2 const& daughters)
   {
-    if (!this->template fillChargedDaughter<mode>(kinkCandidate, daughters)) {
-      return;
-    }
+    this->template fillChargedDaughter<mode>(kinkCandidate, daughters);
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -357,9 +355,7 @@ class KinkHistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& kinkCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    if (!this->template fillChargedDaughter<mode>(kinkCandidate, daughters)) {
-      return;
-    }
+    this->template fillChargedDaughter<mode>(kinkCandidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -391,13 +387,8 @@ class KinkHistManager
 
   /// reconstruct the charged daughter at the decay vertex from the Sigma kinematics and the decay table
   template <modes::Mode mode, typename T1, typename T2>
-  bool fillChargedDaughter(T1 const& kinkCandidate, T2 const& daughters)
+  void fillChargedDaughter(T1 const& kinkCandidate, T2 const& daughters)
   {
-    // guard against an unset daughter index (-1): rawIteratorAt() takes an unsigned index with no bounds checking
-    if (!kinkCandidate.has_chaDaughter()) {
-      LOG(warn) << "Kink candidate has an unset daughter index -- skipping it. This is deeply suspicious.";
-      return false;
-    }
     // the decay mass: the recalculated pt of the kinks fixes the invariant mass of charged and neutral daughter to the
     // PDG mass of the Sigma, the (flight-direction corrected) momentum of the PCM sigma plus needs the stored decay mass
     double massMother = 0.;
@@ -417,12 +408,11 @@ class KinkHistManager
       massNeutral = o2::constants::physics::MassPionNeutral;
     }
     // the kink tables store phi at the primary vertex, the charged daughter starts at the decay vertex
-    const float phiAtVertex = utils::phiAtPrimaryVertex(kinkCandidate.phi(), kinkCandidate.vtxX(), kinkCandidate.vtxY());
-    const auto momenta = decaykinematics::reconstructDaughters(kinkCandidate.pt(), kinkCandidate.eta(), phiAtVertex, massMother,
+    const float phiAtDecayVertex = utils::phiAtDecayVertex(kinkCandidate.phi(), kinkCandidate.vtxX(), kinkCandidate.vtxY());
+    const auto momenta = decaykinematics::reconstructDaughters(kinkCandidate.pt(), kinkCandidate.eta(), phiAtDecayVertex, massMother,
                                                                massCharged, massNeutral, kinkCandidate.thetaStar(), kinkCandidate.psiStar());
     const auto charged = decaykinematics::toPtEtaPhi(momenta.first);
     mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughters.rawIteratorAt(kinkCandidate.chaDaughterId() - daughters.offset()));
-    return true;
   }
 
   template <typename T1>

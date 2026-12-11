@@ -299,6 +299,14 @@ inline float phiAtPrimaryVertex(float phiDecay, float xDecay, float yDecay)
   return RecoDecay::constrainAngle(2.f * std::atan2(yDecay, xDecay) - phiDecay);
 }
 
+/// Azimuth of the momentum at the decay vertex, from the azimuth at the primary vertex stored in the femto tables.
+/// The chord relation of phiAtPrimaryVertex is its own inverse, so this is the same transformation; it is used to
+/// recover the direction of the mother at its decay vertex, in which the decay angles of the daughters are defined.
+inline float phiAtDecayVertex(float phiPrimary, float xDecay, float yDecay)
+{
+  return phiAtPrimaryVertex(phiPrimary, xDecay, yDecay);
+}
+
 /// Recalculate the pT of a kink mother from its direction and the charged daughter momentum
 inline float calcPtnew(float pxMother, float pyMother, float pzMother, float pxDaughter, float pyDaughter, float pzDaughter,
                        float massMother, float massChargedDaughter, float massNeutralDaughter)
