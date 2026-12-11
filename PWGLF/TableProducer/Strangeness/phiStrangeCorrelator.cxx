@@ -101,7 +101,7 @@ struct PhiMesonCandProducer {
     Configurable<bool> cfgGlobalWoDCATrack{"cfgGlobalWoDCATrack", true, "Global track selection without DCA"};
     Configurable<bool> cfgPVContributor{"cfgPVContributor", true, "PV contributor track selection"};
     Configurable<float> cMinKaonPtcut{"cMinKaonPtcut", 0.15f, "Track minimum pt cut"};
-    Configurable<float> etaMax{"etaMax", 0.8f, "eta max"};
+    Configurable<float> etaMax{"etaMax", 0.8f, "Maximum |eta| of the kaons, reconstructed and generated"};
     Configurable<float> pTToUseTOF{"pTToUseTOF", 0.5f, "pT above which use TOF"};
     Configurable<float> cMaxDCAzToPVcut{"cMaxDCAzToPVcut", 2.0f, "Track DCAz cut to PV Maximum"};
     Configurable<std::vector<float>> cMaxDCArToPVPhi{"cMaxDCArToPVPhi", {0.004f, 0.013f, 1.0f}, "Track DCAr cut to PV for Phi"};
@@ -182,6 +182,9 @@ struct PhiMesonCandProducer {
     }
 
     if (track.pt() < trackConfigs.cMinKaonPtcut) {
+      return false;
+    }
+    if (std::abs(track.eta()) > trackConfigs.etaMax) {
       return false;
     }
 
