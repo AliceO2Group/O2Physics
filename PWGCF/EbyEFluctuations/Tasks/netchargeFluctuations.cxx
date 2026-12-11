@@ -128,10 +128,10 @@ struct NetchargeFluctuations {
   ConfigurableAxis centBining{"centBining", {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Centrality/Multiplicity percentile bining"};
   Configurable<bool> cPileupReject{"cPileupReject", false, "Pileup rejection"};                          // pileup
   Configurable<bool> cfgUseGoodItsLayerAllCut{"cfgUseGoodItsLayerAllCut", false, "Good ITS Layers All"}; // pileup
-  Configurable<bool> cTFBorder{"cTFBorder", false, "Timeframe Border Selection"};                       // pileup
-  Configurable<bool> cNoItsROBorder{"cNoItsROBorder", false, "No ITSRO Border Cut"};                    // pileup
-  Configurable<bool> cItsTpcVtx{"cItsTpcVtx", false, "ITS+TPC Vertex Selection"};                       // pileup
-  Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", false, "z-vtx time diff selection"};                // pileup
+  Configurable<bool> cTFBorder{"cTFBorder", false, "Timeframe Border Selection"};                        // pileup
+  Configurable<bool> cNoItsROBorder{"cNoItsROBorder", false, "No ITSRO Border Cut"};                     // pileup
+  Configurable<bool> cItsTpcVtx{"cItsTpcVtx", false, "ITS+TPC Vertex Selection"};                        // pileup
+  Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", false, "z-vtx time diff selection"};                 // pileup
   Configurable<bool> cPVcont{"cPVcont", false, "primary vertex contributor"};
 
   // Configurable to enable multiplicity correlation cuts
@@ -228,8 +228,7 @@ struct NetchargeFluctuations {
     const AxisSpec nchAxis = {5000, 0, 5000, "Nch"};
     const AxisSpec nch1Axis = {1500, 0, 1500, "Nch"};
     const AxisSpec nchpAxis = {50000, 0, 50000, "Nch"};
-    const AxisSpec cent1Axis{{0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Multiplicity percentile from FT0M (%)"
-};
+    const AxisSpec cent1Axis{{0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Multiplicity percentile from FT0M (%)"};
 
     // Subsample axis (used for error estimation from subsamples)
     auto noSubsample = static_cast<int>(cfgNSubsample);
@@ -238,8 +237,11 @@ struct NetchargeFluctuations {
 
     // Add QA histograms
     //
-    histogramRegistry.add("MCResponse/hNrecVsNgen","Reconstructed vs generated multiplicity;" "N_{ch}^{gen};N_{ch}^{rec}",kTH2F, {AxisSpec{1000, 0, 1000}, AxisSpec{1000, 0, 1000}});
-    histogramRegistry.add("event/hNITSTPCvsNITS","ITS-TPC tracks vs ITS tracks;N_{ITS};N_{ITS+TPC}", kTH2F, {{4000, 0, 4000}, {4000, 0, 4000}});
+    histogramRegistry.add("MCResponse/hNrecVsNgen",
+                          "Reconstructed vs generated multiplicity;"
+                          "N_{ch}^{gen};N_{ch}^{rec}",
+                          kTH2F, {AxisSpec{1000, 0, 1000}, AxisSpec{1000, 0, 1000}});
+    histogramRegistry.add("event/hNITSTPCvsNITS", "ITS-TPC tracks vs ITS tracks;N_{ITS};N_{ITS+TPC}", kTH2F, {{4000, 0, 4000}, {4000, 0, 4000}});
     histogramRegistry.add("QA/hVtxZ_before", "", kTH1F, {vtxzAxis});
     histogramRegistry.add("QA/hDcaXY_before", "", kTH1F, {dcaAxis});
     histogramRegistry.add("QA/hphi", "", kTH1F, {phiAxis});
@@ -547,7 +549,7 @@ struct NetchargeFluctuations {
     if (cfgUseGoodItsLayerAllCut && !(coll.selection_bit(aod::evsel::kIsGoodITSLayersAll))) {
       return false;
     }
-  
+
     return true;
   }
 
@@ -705,7 +707,10 @@ struct NetchargeFluctuations {
     int fpos = 0, fneg = 0, posneg = 0, termn = 0, termp = 0;
     double fposW = 0, fnegW = 0, fposW2 = 0.0, fnegW2 = 0.0;
     double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
-    int nch = 0;  double nchCor = 0; int nITS =0; int nITSTPC = 0;
+    int nch = 0;
+    double nchCor = 0;
+    int nITS = 0;
+    int nITSTPC = 0;
     for (const auto& track : tracks) {
 
       fillBeforeQA(track);
@@ -713,8 +718,12 @@ struct NetchargeFluctuations {
         continue;
       }
 
-      if (track.hasITS()) {  nITS++;   }
-      if (track.hasITS() && track.hasTPC()) {   nITSTPC++;  }
+      if (track.hasITS()) {
+        nITS++;
+      }
+      if (track.hasITS() && track.hasTPC()) {
+        nITSTPC++;
+      }
 
       histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
 
@@ -989,7 +998,7 @@ struct NetchargeFluctuations {
       return;
     }
 
-   if (cent < centMin || cent >= centMax) {
+    if (cent < centMin || cent >= centMax) {
       return;
     }
 
@@ -1022,11 +1031,11 @@ struct NetchargeFluctuations {
       double weight = 1.0 / eff;
 
       nch += 1;
- 
 
       nchCor += weight;
 
-if (!(nch > 4 ) ) continue; // nch condition
+      if (!(nch > 4))
+        continue; // nch condition
 
       if (track.sign() == 1) {
         fpos += 1;
@@ -1047,7 +1056,7 @@ if (!(nch > 4 ) ) continue; // nch condition
     termnW = fnegW * fnegW - fnegW2;
     posnegW = fposW * fnegW;
 
-    float deltaEtaWidth = deta2 - deta1 -0.1f;
+    float deltaEtaWidth = deta2 - deta1 - 0.1f;
 
     histogramRegistry.fill(HIST("data/delta_eta_nch"), deltaEtaWidth, nch);
     histogramRegistry.fill(HIST("data/delta_eta_nch1"), deltaEtaWidth, nch);
