@@ -1267,7 +1267,7 @@ struct ProbeThirdTrack {
         if (!fillTpcOnlyCase && iTrackType == aod::tagandprobe::TrackTypes::GlobalWoDcaWoIts) {
           continue;
         }
-        if (onlyLiteSparse) {
+        if (activateLiteSparse) {
           histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()),
                                                                  "; #it{p}_{T}(probe) (GeV/#it{c}); #it{M}(D) (GeV/#it{c}^{2})",
                                                                  HistType::kTHnSparseF, {axisPtProbe, axisMass[iChannel]});
