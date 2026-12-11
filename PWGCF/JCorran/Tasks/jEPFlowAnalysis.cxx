@@ -868,7 +868,7 @@ struct JEPFlowAnalysis {
       return;
     }
 
-    const auto& jetColl = *jetCollisions.begin();
+    auto jetColl = jetCollisions.begin();
     auto jetsInCollision = jets.sliceBy(jetsPerCollision, jetColl.globalIndex());
     if (jetsInCollision.size() < 2) {
       return;
