@@ -616,9 +616,13 @@ struct HfTrackSelectorTagSelTracks {
       LOGF(fatal, "ml-based-track-selector is for test only, please do not use for analysis. If you are aware of what you are doing, set testAcknowledgement to true in the configuration.");
     }
 
-    const std::array<bool, 2> doProcess = {doprocessTracks, doprocessTracksWithCentFT0C};
+    const std::array<bool, 3> doProcess = {doprocessTracks, doprocessTracksWithCentFT0C, doprocessNoTracks};
     if (std::count(doProcess.begin(), doProcess.end(), true) != 1) {
       LOGP(fatal, "One and only one process function of HfTrackSelectorTagSelTracks can be enabled at a time!");
+    }
+    if (doprocessNoTracks) {
+      LOGP(info, "processNoTracks enabled: the track models are not applied, enable processNo3Prongs in hf-ml-based-track-selector too");
+      return;
     }
 
     if (config.applyMlDplus) {
@@ -901,6 +905,12 @@ struct HfTrackSelectorTagSelTracks {
     flushTiming();
   }
   PROCESS_SWITCH(HfTrackSelectorTagSelTracks, processTracksWithCentFT0C, "Process tracks with FT0C centrality as ML input feature", false);
+
+  void processNoTracks(CollisionsWithSel const&)
+  {
+    // dummy: the track models are not applied, e.g. to only produce the training sample
+  }
+  PROCESS_SWITCH(HfTrackSelectorTagSelTracks, processNoTracks, "Do not apply the track models (training sample only, needs processNo3Prongs in hf-ml-based-track-selector)", false);
 };
 
 /// Default preselection of the Lc: the hf_cuts_presel_3prong layout and cuts, with the mass window
@@ -1751,11 +1761,11 @@ struct HfTrackSelectorForTraining {
   {
     const std::array<bool, 2> doProcess = {doprocessMc, doprocessMcWithCentFT0C};
     const auto nProcesses = std::count(doProcess.begin(), doProcess.end(), true);
-    if (nProcesses == 0) {
-      return; // training sample not requested: idle in a selection-only workflow
-    }
-    if (nProcesses > 1) {
+    if (nProcesses > 1 || (nProcesses == 1 && doprocessNoMc)) {
       LOGP(fatal, "At most one process function of HfTrackSelectorForTraining can be enabled at a time!");
+    }
+    if (nProcesses == 0) {
+      return;
     }
     if (!config.testAcknowledgement) {
       LOGF(fatal, "hf-track-selector-for-training is for test only, please do not use for analysis. If you are aware of what you are doing, set testAcknowledgement to true in the configuration.");
@@ -2003,6 +2013,11 @@ struct HfTrackSelectorForTraining {
     fillTrainingSample<true>(collisions, trackIndices, tracks, mcParticles);
   }
   PROCESS_SWITCH(HfTrackSelectorForTraining, processMcWithCentFT0C, "Produce the training sample from MC, with FT0C centrality as feature", false);
+
+  void processNoMc(soa::Join<aod::Collisions, aod::HfSelCollision> const&)
+  {
+  }
+  PROCESS_SWITCH(HfTrackSelectorForTraining, processNoMc, "Do not produce the training sample", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
