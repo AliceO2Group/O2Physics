@@ -188,6 +188,12 @@ o2physics_add_dpl_workflow(stracentconverter2
                     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
                     COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(stracentconverter3
+                    SOURCES stracentconverter3.cxx
+                    REUSE_FROM LfStrangenessPCH
+                    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+                    COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(stramccollmultconverter
                     SOURCES stramccollmultconverter.cxx
                     REUSE_FROM LfStrangenessPCH
@@ -196,6 +202,12 @@ o2physics_add_dpl_workflow(stramccollmultconverter
 
 o2physics_add_dpl_workflow(stramccollmultconverter2
                     SOURCES stramccollmultconverter2.cxx
+                    REUSE_FROM LfStrangenessPCH
+                    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(stramccollmultconverter3
+                    SOURCES stramccollmultconverter3.cxx
                     REUSE_FROM LfStrangenessPCH
                     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
                     COMPONENT_NAME Analysis)
