@@ -1166,14 +1166,13 @@ struct PionTrackProducer {
     // templates are not truncated where the secondaries weigh most
     AxisSpec dcaXYPiAxis = {4000, -0.1f, 0.1f, "DCA_{xy} (cm)"};
 
-    histos.add("h3PionTPCnSigma", "Pion TPC nSigma distribution", kTH3F, {binnedmultAxis, binnedpTPiAxis, nSigmaTPCPiAxis});
-    histos.add("h3PionTOFnSigma", "Pion TOF nSigma distribution", kTH3F, {binnedmultAxis, binnedpTPiAxis, nSigmaTOFPiAxis});
-
     // The selected pions split by TOF: with TOF, the TPC and TOF nSigma together; without TOF, the TPC one alone.
     // phiStrangeCorrelation counts in the TPC window alone below minPtTOFInPID and in both windows above it
-    // (useTOFInPID), so fits of these give the purity and the nSigma-window efficiency of the counted sample, which the
-    // two distributions above, each over every track, cannot. Below the threshold, the tracks with TOF also show what a
-    // TOF cut would remove there
+    // (useTOFInPID), so fits of these give the purity and the nSigma-window efficiency of the counted sample, which
+    // separate TPC and TOF distributions over every track cannot. Those are projections of these two: the TPC one is the
+    // sparse projected on its TPC axis plus the tracks without TOF; the TOF one is the sparse projected on its TOF axis,
+    // the tracks without TOF being in its underflow. Below the threshold, the tracks with TOF also show what a TOF cut
+    // would remove there
     histos.add("h4PionTPCTOFnSigma", "Pion TPC and TOF nSigma, tracks with TOF", kTHnSparseF, {binnedmultAxis, binnedpTPiAxis, nSigmaTPCPiAxis, nSigmaTOFPiAxis});
     histos.add("h3PionTPCnSigmaNoTOF", "Pion TPC nSigma, tracks without TOF", kTH3F, {binnedmultAxis, binnedpTPiAxis, nSigmaTPCPiAxis});
     // The same for the true primary pions, to compare the nSigma shapes of data and MC
@@ -1348,6 +1347,18 @@ struct PionTrackProducer {
     return true;
   }
 
+  // Every selected track, whatever it is: the distributions that are fitted in data
+  template <typename T>
+  void fillSelectedTrackHistos(float multiplicity, const T& track)
+  {
+    if (track.hasTOF()) {
+      histos.fill(HIST("h4PionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
+    } else {
+      histos.fill(HIST("h3PionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
+    }
+    histos.fill(HIST("h2PionDCAxy"), track.pt(), track.dcaXY());
+  }
+
   // void processData(SelCollisions::iterator const& collision, FullTracks const& fullTracks)
   void processData(FilteredSelCollisions::iterator const& collision, FullTracks const& fullTracks)
   {
@@ -1356,14 +1367,7 @@ struct PionTrackProducer {
         continue;
       }
 
-      histos.fill(HIST("h3PionTPCnSigma"), collision.centFT0M(), track.pt(), track.tpcNSigmaPi());
-      histos.fill(HIST("h3PionTOFnSigma"), collision.centFT0M(), track.pt(), track.tofNSigmaPi());
-      if (track.hasTOF()) {
-        histos.fill(HIST("h4PionTPCTOFnSigma"), collision.centFT0M(), track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
-      } else {
-        histos.fill(HIST("h3PionTPCnSigmaNoTOF"), collision.centFT0M(), track.pt(), track.tpcNSigmaPi());
-      }
-      histos.fill(HIST("h2PionDCAxy"), track.pt(), track.dcaXY());
+      fillSelectedTrackHistos(collision.centFT0M(), track);
 
       pionTracksData(collision.globalIndex(), track.tpcNSigmaPi(), track.tofNSigmaPi(), track.pt(), track.rapidity(MassPi), track.phi(), useTOFInPID(track));
     }
@@ -1381,6 +1385,13 @@ struct PionTrackProducer {
       if (!selectionPion(track)) {
         continue;
       }
+
+      // Every selected track in MC too, before any truth requirement (muons, electrons, kaons, protons, secondary and
+      // fake tracks included): against the true primary pions below, the difference is what is not a primary pion,
+      // inside the nSigma windows as well, where no fit of the data can separate it. Filled with the same
+      // (generated) multiplicity as the true primary pions, so that the two can be subtracted
+      fillSelectedTrackHistos(multiplicity, track);
+
       if (!track.has_mcParticle()) {
         continue;
       }
