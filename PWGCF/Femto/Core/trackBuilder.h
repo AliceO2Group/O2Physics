@@ -819,9 +819,6 @@ class TrackBuilder
       lastIndex = trackProducts.producedLiteTracks.lastIndex();
     }
     indexMap.emplace(track.globalIndex(), lastIndex);
-    if constexpr (type == modes::Track::kTrack) {
-      mPrimaryIndexMap.emplace(track.globalIndex(), lastIndex);
-    }
 
     if (mProduceTrackMasks) {
       if constexpr (type == modes::Track::kTrack) {
@@ -985,7 +982,7 @@ class TrackBuilder
     if (result) {
       return result.value();
     }
-    int64_t trackIndex = utils::getIndex(daughter.globalIndex(), mPrimaryIndexMap).value_or(-1);
+    int64_t trackIndex = utils::getIndex(daughter.globalIndex(), indexMap).value_or(-1);
     int64_t row = -1;
     if (mProduceDaughters) {
       trackProducts.producedDaughters(trackIndex);
@@ -1037,9 +1034,7 @@ class TrackBuilder
   {
     indexMap.clear();
     indexMap.reserve(tracks.size());
-    // primary tracks and daughters are subsets of all tracks of the dataframe
-    mPrimaryIndexMap.clear();
-    mPrimaryIndexMap.reserve(tracks.size());
+    // daughters are a subset of all tracks of the dataframe
     mDaughterIndexMap.clear();
     mDaughterIndexMap.reserve(tracks.size());
   };
@@ -1077,8 +1072,7 @@ class TrackBuilder
   // mPuritySlot[i] = assigned slot (0-3) for species i (PuritySpeciesName order), or -1 if not assigned
   std::array<int, PuritySpeciesLast> mPuritySlot = {-1, -1, -1, -1, -1, -1, -1};
 
-  std::unordered_map<int64_t, int64_t> indexMap;          // for mapping tracks to daughters of lambdas, cascades and resonances ...
-  std::unordered_map<int64_t, int64_t> mPrimaryIndexMap;  // track table rows of tracks stored as (primary) tracks
+  std::unordered_map<int64_t, int64_t> indexMap;          // track table rows of tracks stored as tracks
   std::unordered_map<int64_t, int64_t> mDaughterIndexMap; // daughter table rows of tracks stored as daughters
 };
 
