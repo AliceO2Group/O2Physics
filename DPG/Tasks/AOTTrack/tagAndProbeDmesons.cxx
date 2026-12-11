@@ -1275,7 +1275,21 @@ struct ProbeThirdTrack {
           histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()),
                                                                  "; #it{p}_{T}(D) (GeV/#it{c}); #it{p}_{T}(tag) (GeV/#it{c}); #it{p}_{T}(probe) (GeV/#it{c}); #it{p}_{T}^{TPC in}(probe) (GeV/#it{c}); #it{M}(D) (GeV/#it{c}^{2}); #it{M}(tag) (GeV/#it{c}^{2}); #it{#eta}(probe); #it{N}_{cross rows}^{TPC}(probe); #chi^{2}/#it{N}_{clusters}^{TPC}(probe); #it{N}_{clusters}^{ITS}(probe); radius(tag) (cm)",
                                                                  HistType::kTHnSparseF, {axisPtD, axisPtTag, axisPtProbe, axisPtProbe, axisMass[iChannel], axisMassTag[iChannel], axisEtaProbe, axisNumCrossRowTpc, axisTpcChi2PerClus, axisNumCluIts, axisRadiusTag});
+        std::vector<AxisSpec> axes = {axisMass[iChannel], axisPtProbe};
+        std::string axisTitles = "; #it{M}(D) (GeV/#it{c}^{2}); #it{p}_{T}(probe) (GeV/#it{c})";
+        if (!activateLiteSparse) {
+          axes.push_back(axisMassTag[iChannel]);
+          axes.push_back(axisPtD);
+          axes.push_back(axisPtTag);
+          axes.push_back(axisPtProbe);
+          axes.push_back(axisEtaProbe);
+          axes.push_back(axisNumCrossRowTpc);
+          axes.push_back(axisTpcChi2PerClus);
+          axes.push_back(axisNumCluIts);
+          axes.push_back(axisRadiusTag);
+          axisTitles.append("; #it{M}(tag) (GeV/#it{c}^{2}); #it{p}_{T}(D) (GeV/#it{c}); #it{p}_{T}(tag) (GeV/#it{c}); #it{p}_{T}^{TPC in}(probe) (GeV/#it{c}); #it{#eta}(probe); #it{N}_{cross rows}^{TPC}(probe); #chi^{2}/#it{N}_{clusters}^{TPC}(probe); #it{N}_{clusters}^{ITS}(probe); radius(tag) (cm)");
         }
+        histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()), axisTitles.data(), HistType::kTHnSparseF, axes);
         auto invMassBins = axisMass[iChannel].binEdges;
         minInvMass[iChannel] = invMassBins.front();
         maxInvMass[iChannel] = invMassBins.back();
