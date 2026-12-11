@@ -92,12 +92,12 @@ struct PhiMassShiftStudy {
 
   struct PhiDecay {
     PhiDecayChannel channel;
-    PhiDaughterIds kaons;
+    PhiDaughterIds kaons{};
     KaonVector p4;
   };
 
   struct GeneratedDoublePhi {
-    std::array<PhiDaughterIds, 2> kaons;
+    std::array<PhiDaughterIds, 2> kaons{};
     KaonVector p4;
   };
 
@@ -711,7 +711,7 @@ struct PhiMassShiftStudy {
         continue;
       }
       const auto mcKaon = track.mcParticle();
-      const MatchedKaon kaon{{track.px(), track.py(), track.pz()}, {mcKaon.px(), mcKaon.py(), mcKaon.pz()}, static_cast<int>(track.tpcNClsFound())};
+      const MatchedKaon kaon{.rec = {track.px(), track.py(), track.pz()}, .gen = {mcKaon.px(), mcKaon.py(), mcKaon.pz()}, .nTPCClusters = static_cast<int>(track.tpcNClsFound())};
       for (const auto& mother : mcKaon.mothers_as<aod::McParticles>()) {
         if (mother.pdgCode() != o2::constants::physics::kPhi) {
           continue;
@@ -743,22 +743,22 @@ struct PhiMassShiftStudy {
   {
     const auto daughters = phi.daughters_as<aod::McParticles>();
     if (daughters.size() != 2) {
-      return {kPhiWrongDaughterCount, {-1, -1}, {}};
+      return {.channel = kPhiWrongDaughterCount, .kaons = {-1, -1}, .p4 = {}};
     }
 
-    PhiDecay decay{kPhiToKaons, {-1, -1}, {}};
+    PhiDecay decay{.channel = kPhiToKaons, .kaons = {-1, -1}, .p4 = {}};
     std::array<KaonVector, 2> kaonVectors;
     for (const auto& daughter : daughters) {
       const auto pdg = daughter.pdgCode();
       if (std::abs(pdg) != PDG_t::kKPlus) {
-        return {kPhiWrongDaughters, {-1, -1}, {}};
+        return {.channel = kPhiWrongDaughters, .kaons = {-1, -1}, .p4 = {}};
       }
       const std::size_t index = pdg > 0 ? 0 : 1;
       decay.kaons[index] = daughter.globalIndex();
       kaonVectors[index] = kaonVector({daughter.px(), daughter.py(), daughter.pz()});
     }
     if (decay.kaons[0] < 0 || decay.kaons[1] < 0) {
-      return {kPhiWrongDaughters, {-1, -1}, {}};
+      return {.channel = kPhiWrongDaughters, .kaons = {-1, -1}, .p4 = {}};
     }
     decay.p4 = kaonVectors[0] + kaonVectors[1];
     return decay;
@@ -873,7 +873,7 @@ struct PhiMassShiftStudy {
       }
       const auto& tr = found->second;
       raw[i] = tr.p4;
-      matched[i] = {{tr.p4.Px(), tr.p4.Py(), tr.p4.Pz()}, tr.gen, tr.nTPCClusters};
+      matched[i] = {.rec = {tr.p4.Px(), tr.p4.Py(), tr.p4.Pz()}, .gen = tr.gen, .nTPCClusters = tr.nTPCClusters};
     }
     KaonVector parent{};
     bool rawSelected = false;
@@ -1012,7 +1012,7 @@ struct PhiMassShiftStudy {
         continue;
       }
 
-      const ReconstructedKaon candidate{kaonVector({track.px(), track.py(), track.pz()}), track.tpcNClsFound(), {mcParticle.px(), mcParticle.py(), mcParticle.pz()}};
+      const ReconstructedKaon candidate{.p4 = kaonVector({track.px(), track.py(), track.pz()}), .nTPCClusters = track.tpcNClsFound(), .gen = {mcParticle.px(), mcParticle.py(), mcParticle.pz()}};
       const auto [match, inserted] = recoKaons.try_emplace(particleId, candidate);
       // Resolve duplicate reconstructions by track quality, independently of the 4K mass.
       if (!inserted && candidate.nTPCClusters > match->second.nTPCClusters) {

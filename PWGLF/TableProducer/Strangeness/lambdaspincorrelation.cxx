@@ -58,7 +58,7 @@ struct lambdaspincorrelation {
   Produces<aod::LambdaEventmcs> lambdaEventmc;
   Produces<aod::LambdaPairmcs> lambdaPairmc;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   Produces<aod::LambdaGenEffs> lambdaGenEff;
   Produces<aod::LambdaMatchEffs> lambdaMatchEff;

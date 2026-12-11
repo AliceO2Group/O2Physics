@@ -1302,7 +1302,7 @@ struct PiKpRAA {
   PROCESS_SWITCH(PiKpRAA, processCalibrationAndV0s, "Process QA", true);
 
   Preslice<TracksMC> perCollision = aod::track::collisionId;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   void processSignalLoss(aod::McCollisions::iterator const& mccollision, soa::SmallGroups<ColEvSelsMC> const& collisions, BCsRun3 const& /*bcs*/, aod::FT0s const& /*ft0s*/, aod::McParticles const& mcParticles, TracksMC const& tracksMC)
   {

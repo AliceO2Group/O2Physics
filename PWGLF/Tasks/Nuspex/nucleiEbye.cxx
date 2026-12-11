@@ -79,20 +79,20 @@ std::array<std::shared_ptr<TH3>, kNpart> tofMass;
 } // namespace
 
 struct CandidateV0 {
-  float pt;
-  float eta;
-  float mass;
-  float cpa;
-  float dcav0daugh;
-  float dcav0pv;
+  float pt{};
+  float eta{};
+  float mass{};
+  float cpa{};
+  float dcav0daugh{};
+  float dcav0pv{};
   int64_t globalIndexPos = -999;
   int64_t globalIndexNeg = -999;
   int64_t globalIndex = -999;
 };
 
 struct CandidateTrack {
-  float pt;
-  float eta;
+  float pt{};
+  float eta{};
   int64_t globalIndex = -999;
 };
 
@@ -102,7 +102,7 @@ struct nucleiEbye {
   std::array<std::vector<CandidateTrack>, 2> candidateTracks;
   PresliceUnsorted<aod::McNucleiEbyeTables> perCollTrack = o2::aod::LFEbyeTable::collEbyeTableId;
   PresliceUnsorted<aod::McLambdaEbyeTables> perCollV0s = o2::aod::LFEbyeTable::collEbyeTableId;
-  int nSubsamples;
+  int nSubsamples{};
 
   ConfigurableAxis centAxis{"centAxis", {106, 0, 106}, "binning for the centrality"};
   ConfigurableAxis subsampleAxis{"subsampleAxis", {30, 0, 30}, "binning of the subsample axis"};
@@ -167,12 +167,12 @@ struct nucleiEbye {
   Configurable<float> lambdaMassCut{"lambdaMassCut", 0.005f, "maximum deviation from PDG mass"};
   Configurable<float> lambdaMassCutQA{"lambdaMassCutQA", 0.02f, "maximum deviation from PDG mass (for QA histograms)"};
 
-  std::array<float, kNpart> ptMin;
-  std::array<float, kNpart> ptTof;
-  std::array<float, kNpart> ptMax;
-  std::array<float, kNpart> nSigmaTpcCutLow;
-  std::array<float, kNpart> nSigmaTpcCutUp;
-  std::array<float, kNpart> tofMassMax;
+  std::array<float, kNpart> ptMin{};
+  std::array<float, kNpart> ptTof{};
+  std::array<float, kNpart> ptMax{};
+  std::array<float, kNpart> nSigmaTpcCutLow{};
+  std::array<float, kNpart> nSigmaTpcCutUp{};
+  std::array<float, kNpart> tofMassMax{};
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry tempHistos{"tempHistos", {}, OutputObjHandlingPolicy::TransientObject};

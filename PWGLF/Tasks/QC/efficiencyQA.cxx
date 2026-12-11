@@ -111,7 +111,7 @@ struct ProbeTrack {
 
 struct efficiencyQA {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::vertexing::DCAFitterN<2> fitter;
   std::mt19937 gen32;
 
@@ -187,8 +187,8 @@ struct efficiencyQA {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   Preslice<aod::V0s> perCollisionV0s = o2::aod::v0::collisionId;
   Preslice<TracksFull> perCollisionTracks = o2::aod::track::collisionId;
@@ -429,15 +429,15 @@ struct efficiencyQA {
         continue;
       }
 
-      std::array<float, 3> momTag;
-      std::array<float, 3> momProbe;
+      std::array<float, 3> momTag{};
+      std::array<float, 3> momProbe{};
 
       auto propTrackTag = fitter.getTrack(0);
       auto propTrackProbe = fitter.getTrack(1);
       propTrackTag.getPxPyPzGlo(momTag);
       propTrackProbe.getPxPyPzGlo(momProbe);
 
-      std::array<float, 3> v0Mom;
+      std::array<float, 3> v0Mom{};
       float massV0 = invMass2Body(v0Mom, momTag, momProbe, piMass, piMass);
       bool isMassV0 = false;
       if (std::abs(massV0 - o2::constants::physics::MassKaonNeutral) < massWidth)
@@ -465,7 +465,7 @@ struct efficiencyQA {
       histos.fill(HIST("tagCuts"), 5., tagTrack.sign() * tagTrack.pt());
 
       // if survived all selections, propagate decay daughters to PV
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
 
       o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, tagTrackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);
       float tagDcaXYZ = dcaInfo[0];
@@ -491,7 +491,7 @@ struct efficiencyQA {
       auto trackP = probeTrack.sign() * std::hypot(trackPt, momProbe[2]);
       auto trackEta = probeTrackCov.getEta();
 
-      ProbeTrack probe;
+      ProbeTrack probe{};
       probe.globalIndex = probeTrack.globalIndex();
       probe.globalIndexTpc = 0;
       probe.globalIndexTag = tagTrack.globalIndex();
@@ -519,7 +519,7 @@ struct efficiencyQA {
         }
         probe.detectorMap = probeTrack.detectorMap();
 
-        std::array<float, 3> momTpc;
+        std::array<float, 3> momTpc{};
         for (auto& tpcTrack : tpcTracks) {
           if (std::abs(tpcTrack.collisionId() - probeTrack.collisionId()) > collIdWindow) {
             continue;
@@ -550,7 +550,7 @@ struct efficiencyQA {
             continue;
           }
 
-          std::array<float, 2> dcaInfo;
+          std::array<float, 2> dcaInfo{};
           auto tpcTrackCov = getTrackParCov(tpcTrack);
           if (propToTPCinnerWall) {
             o2::base::Propagator::Instance()->PropagateToXBxByBz(probeTrackCov, 70.f, 1.f, 2.f, fitter.getMatCorrType());
@@ -566,9 +566,9 @@ struct efficiencyQA {
           probe.etaProp = probeTrackCov.getEta();
           probe.phiProp = probeTrackCov.getPhi();
 
-          bool acceptTrackPt;
-          bool acceptTrackEta;
-          bool acceptTrackPhi;
+          bool acceptTrackPt = false;
+          bool acceptTrackEta = false;
+          bool acceptTrackPhi = false;
           if (setMomFlatWindows) {
             acceptTrackPt = std::abs(tpcTrackCov.getPt() - probeTrackCov.getPt()) < ptWindow;
             acceptTrackEta = std::abs(tpcTrackCov.getEta() - probeTrackCov.getEta()) < etaWindow;
@@ -614,7 +614,7 @@ struct efficiencyQA {
                   continue;
                 }
 
-                std::array<float, 3> momTpcRefit, momTagRefit, v0MomRefit;
+                std::array<float, 3> momTpcRefit{}, momTagRefit{}, v0MomRefit{};
                 auto& propTrackTagRefit = fitter.getTrack(0);
                 auto& propTrackTpcRefit = fitter.getTrack(1);
                 propTrackTagRefit.getPxPyPzGlo(momTagRefit);
@@ -676,9 +676,9 @@ struct efficiencyQA {
       if (hasITS && !hasTPC) {
         auto tagTrack = tracks.rawIteratorAt(probeTrack.globalIndexTag);
         auto tagTrackCov = getTrackParCov(tagTrack);
-        std::array<float, 2> dcaInfo;
+        std::array<float, 2> dcaInfo{};
         o2::base::Propagator::Instance()->propagateToDCABxByBz({probeTrack.vtx0, probeTrack.vtx1, probeTrack.vtx2}, tagTrackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);
-        std::array<float, 3> momTag;
+        std::array<float, 3> momTag{};
         tagTrackCov.getPxPyPzGlo(momTag);
 
         for (const auto& tpcTrack : tracks_thisEvent) {
@@ -713,7 +713,7 @@ struct efficiencyQA {
             histos.fill(HIST("timeTpcItsNoNorm"), tdiff);
 
             auto trackCov = getTrackParCov(tpcTrack);
-            std::array<float, 2> dcaInfo;
+            std::array<float, 2> dcaInfo{};
             if (propToTPCinnerWall) {
               o2::base::Propagator::Instance()->PropagateToXBxByBz(trackCov, 70.f, 1.f, 2.f, fitter.getMatCorrType());
             } else {
@@ -729,7 +729,7 @@ struct efficiencyQA {
             if (propToTPCinnerWall) {
               o2::base::Propagator::Instance()->propagateToDCABxByBz({probeTrack.vtx0, probeTrack.vtx1, probeTrack.vtx2}, trackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);
             }
-            std::array<float, 3> v0Mom, momTpc;
+            std::array<float, 3> v0Mom{}, momTpc{};
             trackCov.getPxPyPzGlo(momTpc);
             auto massTpcLeg = invMass2Body(v0Mom, momTag, momTpc, piMass, piMass);
 
@@ -864,7 +864,7 @@ struct efficiencyQA {
           const o2::math_utils::Point3D<float> collVtx{collision.posX(), collision.posY(), collision.posZ()};
 
           auto trackParCov = getTrackParCov(track);
-          std::array<float, 2> dcaInfo;
+          std::array<float, 2> dcaInfo{};
           o2::base::Propagator::Instance()->propagateToDCA(collVtx, trackParCov, d_bz, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfo);
 
           auto trackPt = track.sign() * trackParCov.getPt();

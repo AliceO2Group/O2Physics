@@ -112,8 +112,8 @@ struct K1analysis {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
   o2::ccdb::CcdbApi ccdbApi;
 
   struct : ConfigurableGroup {
@@ -255,7 +255,7 @@ struct K1analysis {
   Configurable<bool> cfgHasPair{"cfgHasPair", true, "Check the existence of pairs"};
   Configurable<float> cfgPiPiMinPt{"cfgPiPiMinPt", 0.5, "bachelor pion and secondary pion minimum pT cut"};
 
-  float lCentrality;
+  float lCentrality{};
 
   // PDG code
   int kPDGK10 = 10313;

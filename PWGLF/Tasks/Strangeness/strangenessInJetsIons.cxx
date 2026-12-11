@@ -70,6 +70,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <ostream>
 #include <string>
@@ -102,7 +103,7 @@ using DaughterTracksMB = soa::Join<DaughterTracks, aod::TrackSelection>;
 struct StrangenessInJetsIons {
 
   // Instantiate the CCDB service and API interface
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   // Instantiate the Zorro processor for skimmed data and define an output object
@@ -2323,12 +2324,12 @@ struct StrangenessInJetsIons {
     // Fit results of charged-particle spectra in MB OO data using Levy-Tsallis
     static const std::vector<BkgFitParams> bkgTable = {
       // centMin, centMax, mass, n, C, dNch_deta
-      {0.0, 5.0, 0.50369, 6.496, 0.1778, 126.764},
-      {5.0, 10.0, 0.51298, 6.346, 0.1724, 105.196},
-      {10.0, 20.0, 0.51757, 6.221, 0.1685, 86.0196},
-      {20.0, 30.0, 0.52036, 6.089, 0.1646, 66.2334},
-      {30.0, 50.0, 0.52361, 5.927, 0.1594, 44.3346},
-      {50.0, 100.0, 0.56123, 5.570, 0.1432, 24.30225}};
+      {.centMin = 0.0, .centMax = 5.0, .mass = 0.50369, .n = 6.496, .C = 0.1778, .dNch_deta = 126.764},
+      {.centMin = 5.0, .centMax = 10.0, .mass = 0.51298, .n = 6.346, .C = 0.1724, .dNch_deta = 105.196},
+      {.centMin = 10.0, .centMax = 20.0, .mass = 0.51757, .n = 6.221, .C = 0.1685, .dNch_deta = 86.0196},
+      {.centMin = 20.0, .centMax = 30.0, .mass = 0.52036, .n = 6.089, .C = 0.1646, .dNch_deta = 66.2334},
+      {.centMin = 30.0, .centMax = 50.0, .mass = 0.52361, .n = 5.927, .C = 0.1594, .dNch_deta = 44.3346},
+      {.centMin = 50.0, .centMax = 100.0, .mass = 0.56123, .n = 5.570, .C = 0.1432, .dNch_deta = 24.30225}};
     // {0.0, 100.0, 0.52145, 6.072, 0.1635, 37.8073}
 
     // Extract parameters for this centrality value
@@ -2518,7 +2519,7 @@ struct StrangenessInJetsIons {
     auto [rhoPerp, rhoMPerp] = jetutilities::estimateRhoPerpCone(fjParticles, jets[0], rJet);
 
     // Event multiplicity
-    float multiplicity;
+    float multiplicity = NAN;
     if (centrEstimator == 0) {
       multiplicity = collision.centFT0C();
     } else {
@@ -2887,7 +2888,7 @@ struct StrangenessInJetsIons {
       // float genMultiplicity = multiplicity;
 
       // Multiplicity of generated event
-      float genMultiplicity;
+      float genMultiplicity = NAN;
       if (centrEstimator == 0) {
         genMultiplicity = collision.centFT0C();
       } else {
@@ -3276,7 +3277,7 @@ struct StrangenessInJetsIons {
       registryMC.fill(HIST("number_of_events_mc_rec"), 4.5);
 
       // Event multiplicity
-      float multiplicity;
+      float multiplicity = NAN;
       if (centrEstimator == 0) {
         multiplicity = mcCollision.centFT0C();
       } else {
@@ -3927,7 +3928,7 @@ struct StrangenessInJetsIons {
       registryMC.fill(HIST("number_of_events_mc_gen"), 1.5);
 
       // Multiplicity of generated event
-      float genMultiplicity;
+      float genMultiplicity = NAN;
       if (centrEstimator == 0) {
         genMultiplicity = collision.centFT0C();
       } else {
@@ -4240,7 +4241,7 @@ struct StrangenessInJetsIons {
     registryDataMB.fill(HIST("number_of_events_data_MB"), 5.5);
 
     // Event multiplicity
-    float centrality;
+    float centrality = NAN;
     if (centrEstimator == 0) {
       centrality = collision.centFT0C();
     } else {
@@ -4364,7 +4365,7 @@ struct StrangenessInJetsIons {
 
       // Centrality
       const auto& mcCollision = recoColl.mcCollision_as<soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs>>();
-      float centrality;
+      float centrality = NAN;
       if (centrEstimator == 0) {
         centrality = mcCollision.centFT0C();
       } else {

@@ -327,17 +327,17 @@ struct lambdaspincorrderived {
   } cfgMixRadiusParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  TH3D* hweight1 = nullptr;
-  TH3D* hweight2 = nullptr;
-  TH3D* hweight3 = nullptr;
-  TH3D* hweight4 = nullptr;
+  TH3D* hweight1{};
+  TH3D* hweight2{};
+  TH3D* hweight3{};
+  TH3D* hweight4{};
 
-  TH3D* hweight12 = nullptr;
-  TH3D* hweight22 = nullptr;
-  TH3D* hweight32 = nullptr;
-  TH3D* hweight42 = nullptr;
+  TH3D* hweight12{};
+  TH3D* hweight22{};
+  TH3D* hweight32{};
+  TH3D* hweight42{};
 
   // ---------- NUA single-particle weights in (phi, eta) ----------
   TH2D* hNUALambda = nullptr;
@@ -2162,7 +2162,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2229,7 +2229,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2944,7 +2944,7 @@ struct lambdaspincorrderived {
           }
 
           if (nRepl1 > 0 || nRepl2 > 0) {
-            usable.push_back(PV{&poolB, nRepl1, nRepl2});
+            usable.push_back(PV{.pool = &poolB, .nRepl1 = nRepl1, .nRepl2 = nRepl2});
             totalRepl += nRepl1 + nRepl2;
             totalRepl1 += nRepl1;
             totalRepl2 += nRepl2;
@@ -3087,15 +3087,15 @@ struct lambdaspincorrderived {
   struct MixBinnerR {
     float ptMin, ptMax, ptStep;
     float etaMin, etaMax, etaStep;
-    float phiMin, phiMax, phiStep;
+    float phiMin{0.f}, phiMax, phiStep;
 
-    float mMin, mMax, mStep;
+    float mMin, mMax, mStep{0.f};
     int nM_;
 
     std::vector<double> rEdges;
-    int nR_;
+    int nR_{0};
 
-    int nPt_, nEta_, nPhi_;
+    int nPt_{0}, nEta_{0}, nPhi_{0};
 
     MixBinnerR(float ptMin_, float ptMax_, float ptStep_,
                float etaAbsMax, float etaStep_,
@@ -3108,18 +3108,15 @@ struct lambdaspincorrderived {
         etaMin(-etaAbsMax),
         etaMax(+etaAbsMax),
         etaStep(etaStep_),
-        phiMin(0.f),
+
         phiMax(static_cast<float>(2.0 * TMath::Pi())),
         phiStep(phiStep_),
         mMin(mMin_),
         mMax(mMax_),
-        mStep(0.f),
+
         nM_(std::max(1, nMassBins_)),
-        rEdges(std::move(rEdges_)),
-        nR_(0),
-        nPt_(0),
-        nEta_(0),
-        nPhi_(0)
+        rEdges(std::move(rEdges_))
+
     {
       ptStep = (ptStep > 0.f ? ptStep : 0.1f);
       etaStep = (etaStep > 0.f ? etaStep : 0.1f);
@@ -3846,7 +3843,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -3913,7 +3910,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4449,7 +4446,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4524,7 +4521,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -5063,7 +5060,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -5129,7 +5126,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }

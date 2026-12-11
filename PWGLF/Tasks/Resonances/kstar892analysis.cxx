@@ -41,6 +41,7 @@
 #include <TLorentzVector.h>
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <vector>
 
@@ -421,8 +422,8 @@ struct kstar892analysis {
   template <typename T>
   bool selectionPIDPionME(const T& candidate)
   {
-    float NsigmaTOF;
-    float NsigmaTPC;
+    float NsigmaTOF = NAN;
+    float NsigmaTPC = NAN;
 
     if (std::abs(candidate.pt()) < cfgHighPt) {
       NsigmaTOF = cMaxTOFnSigmaPion;
@@ -454,8 +455,8 @@ struct kstar892analysis {
   template <typename T>
   bool selectionPIDKaonME(const T& candidate)
   {
-    float NsigmaTOF;
-    float NsigmaTPC;
+    float NsigmaTOF = NAN;
+    float NsigmaTPC = NAN;
 
     if (std::abs(candidate.pt()) < cfgHighPt) {
       NsigmaTOF = cMaxTOFnSigmaKaon;

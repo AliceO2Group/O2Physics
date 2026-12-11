@@ -116,10 +116,10 @@ struct lambdakzeromcbuilder {
     bool isPhysicalPrimary = false;
     int processPositive = -1;
     int processNegative = -1;
-    std::array<float, 3> xyz;
-    std::array<float, 3> posP;
-    std::array<float, 3> negP;
-    std::array<float, 3> momentum;
+    std::array<float, 3> xyz{};
+    std::array<float, 3> posP{};
+    std::array<float, 3> negP{};
+    std::array<float, 3> momentum{};
   };
   mcV0info thisInfo;
   //*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*

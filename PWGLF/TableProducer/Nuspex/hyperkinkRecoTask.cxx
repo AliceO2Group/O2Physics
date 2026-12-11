@@ -383,7 +383,7 @@ struct HyperkinkRecoTask {
   Produces<aod::HypKinkCand> outputDataTable;
   Produces<aod::MCHypKinkCand> outputMCTable;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
 
   // Histograms are defined with HistogramRegistry
@@ -408,8 +408,8 @@ struct HyperkinkRecoTask {
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
   Configurable<std::string> lutPath{"lutPath", "GLO/Param/MatLUT", "Path of the Lut parametrization"};
 
-  int mRunNumber;
-  float mBz;
+  int mRunNumber{};
+  float mBz{};
   o2::base::MatLayerCylSet* lut = nullptr;
 
   o2::aod::ITSResponse itsResponse;
@@ -902,7 +902,7 @@ struct HyperkinkRecoTask {
         fillCandidateMCInfo(hypkinkCand, mcMothTrack, mcDaugTrack, mcNeutTrack);
         signalIndicesPool.push_back(mcMothTrack.globalIndex());
 
-        std::array<float, 2> dcaInfo;
+        std::array<float, 2> dcaInfo{};
         auto mcMothTrackPar = getTrackParFromMC(mcMothTrack, 2);
         o2::base::Propagator::Instance()->propagateToDCABxByBz({posDecVtx[0], posDecVtx[1], posDecVtx[2]}, mcMothTrackPar, 2.f, matCorr, &dcaInfo);
         registry.fill(HIST("hDCAXYMothToRecSV"), dcaInfo[0]);
