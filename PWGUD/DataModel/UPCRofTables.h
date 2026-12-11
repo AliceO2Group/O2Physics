@@ -61,6 +61,13 @@ DECLARE_SOA_COLUMN(NZNC, nZNC, uint16_t);                   //! colliding crossi
 DECLARE_SOA_COLUMN(VetoBCs, vetoBCs, std::vector<int16_t>); //! colliding BCs of the ROF (offset from rofBC) with FT0 activity above the veto thresholds
 DECLARE_SOA_COLUMN(NOrphans, nOrphans, uint16_t);           //! tracks without a vertex whose time falls in the ROF (TPC-only ones excluded unless stored)
 DECLARE_SOA_COLUMN(NTPCOnly, nTPCOnly, uint16_t);           //! TPC-only tracks associated to the vertices of the ROF (not stored in UPCTracks by default)
+/// bit masks of rofFlags
+enum RofFlagBits : uint8_t {
+  kRofRct = 0x1,      // TF passes RCT
+  kRofInsideTf = 0x2, // ROF fully inside the TF border margins
+  kRofStored = 0x4,   // content stored
+  kRofGood = kRofRct | kRofInsideTf | kRofStored
+};
 } // namespace upcrof
 
 DECLARE_SOA_TABLE(UPCRofs, "AOD", "UPCROF", //! one row per ITS ROF
@@ -84,6 +91,10 @@ DECLARE_SOA_COLUMN(NZNA, nZNA, uint8_t);           //! ... with ZNA
 DECLARE_SOA_COLUMN(NZNC, nZNC, uint8_t);           //! ... with ZNC
 DECLARE_SOA_COLUMN(NTVX, nTVX, uint8_t);           //! ... with TVX
 DECLARE_SOA_COLUMN(NTCE, nTCE, uint8_t);           //! ... with TVX and FT0 central
+/// bit masks of lumiFlags
+enum LumiFlagBits : uint8_t {
+  kLumiRct = 0x1 // TF passes RCT
+};
 } // namespace upclumi
 
 DECLARE_SOA_TABLE(UPCLumiBunches, "AOD", "UPCLUMIBUNCH", //! one row per (TF, colliding bunch)
@@ -107,6 +118,13 @@ DECLARE_SOA_COLUMN(ZncEnergy, zncEnergy, float);
 DECLARE_SOA_COLUMN(ZnaTime, znaTime, float);
 DECLARE_SOA_COLUMN(ZncTime, zncTime, float);
 DECLARE_SOA_COLUMN(BcFlags, bcFlags, uint8_t); //! bit 0: colliding BC, bit 1: kIsBBZNA, bit 2: kIsBBZNC, bit 3: kIsTriggerTVX
+/// bit masks of bcFlags
+enum BcFlagBits : uint8_t {
+  kBcColliding = 0x1,
+  kBcZNA = 0x2, // kIsBBZNA
+  kBcZNC = 0x4, // kIsBBZNC
+  kBcTVX = 0x8  // kIsTriggerTVX
+};
 } // namespace upcrofbc
 
 DECLARE_SOA_TABLE(UPCRofBCs, "AOD", "UPCROFBC", //! FIT / ZDC information of the BCs with activity around the stored ROFs
@@ -136,6 +154,11 @@ DECLARE_SOA_COLUMN(CollisionTime, collisionTime, float);       //! vertex time w
 DECLARE_SOA_COLUMN(CollisionTimeRes, collisionTimeRes, float); //! its resolution (ns)
 DECLARE_SOA_COLUMN(TofBcOffset, tofBcOffset, int16_t);         //! BC offset given by the TOF-matched PV contributors (majority), 0 if none
 DECLARE_SOA_COLUMN(NTofContrib, nTofContrib, uint8_t);         //! number of TOF-matched PV contributors giving tofBcOffset
+/// bit masks of vtxFlags (as o2::dataformats::Vertex<>::Flags)
+enum VtxFlagBits : uint16_t {
+  kVtxTimeValidated = 0x1,
+  kVtxUPCMode = 0x2
+};
 } // namespace upcvtx
 
 DECLARE_SOA_TABLE(UPCVtxs, "AOD", "UPCVTX", //! reconstructed vertices of the stored ROFs
@@ -199,6 +222,13 @@ DECLARE_SOA_COLUMN(TpcNSigmaMu, tpcNSigmaMu, float);
 DECLARE_SOA_COLUMN(TpcNSigmaPi, tpcNSigmaPi, float);
 DECLARE_SOA_COLUMN(TpcNSigmaKa, tpcNSigmaKa, float);
 DECLARE_SOA_COLUMN(TpcNSigmaPr, tpcNSigmaPr, float);
+/// bit masks of trkFlags
+enum TrkFlagBits : uint8_t {
+  kTrkPVContributor = 0x1,
+  kTrkOrphan = 0x2,
+  kTrkTimeRange = 0x4,   // time error is a range (not gaussian)
+  kTrkTpcOnlyRange = 0x8 // TPC-only asymmetric range
+};
 } // namespace upctrk
 
 DECLARE_SOA_TABLE(UPCTracks, "AOD", "UPCTRK", //! tracks of the stored ROFs: parameters at the innermost update point and time
