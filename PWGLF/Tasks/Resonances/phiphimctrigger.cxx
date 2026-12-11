@@ -8,9 +8,11 @@
 // In applying this license CERN does not waive the privileges and immunities
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
+///
+/// \author sourav kundu & Sawan Sawan
 
 /// \file phiphimctrigger.cxx
-/// \brief Fill reconstructed- and generated-level 4K THnSparse histograms for phi-phi, phi-KK and KK-KK pairs
+/// \brief Data-like reconstructed four-track templates and independent generated fiducial reference.
 
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseITS.h"
@@ -40,6 +42,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -56,7 +60,8 @@ struct PhiPhiMCTrigger {
   struct KaonCandidate {
     KaonVector p4{};
     ParticleId mcParticleId{-1};
-    ParticleId phiMotherId{-1}; // >= 0 if direct daughter of a true phi (PDG 333), else -1
+    ParticleId phiMotherId{-1};                         // Direct true phi -> K+K-.
+    std::vector<std::pair<ParticleId, int>> phiParents; // direct mothers of this phi, (global ID, signed PDG)
   };
 
   struct : ConfigurableGroup {
@@ -64,47 +69,54 @@ struct PhiPhiMCTrigger {
     Configurable<float> vertexZCut{"vertexZCut", 10.f, "Maximum absolute vertex z"};
     Configurable<bool> isGlobalTrack{"isGlobalTrack", true, "Require global tracks"};
     Configurable<bool> isPVContributor{"isPVContributor", true, "Require PV contributors"};
-    Configurable<float> minKaonPt{"minKaonPt", 0.15f, "Minimum reconstructed kaon pT"};
+    Configurable<float> minKaonPt{"minKaonPt", 0.1f, "Strict lower daughter pT (data cfgCutPT)"};
     Configurable<float> maxKaonPt{"maxKaonPt", 100.f, "Maximum reconstructed kaon pT"};
     Configurable<float> trackEtaCut{"trackEtaCut", 0.8f, "Maximum absolute reconstructed kaon eta"};
     Configurable<float> cutDCAxy{"cutDCAxy", 0.1f, "Maximum absolute DCAxy"};
     Configurable<float> cutDCAz{"cutDCAz", 0.1f, "Maximum absolute DCAz"};
-    Configurable<int> cfgITSclusters{"cfgITSclusters", 0, "Minimum number of ITS clusters"};
-    Configurable<int> cfgTPCclusters{"cfgTPCclusters", 70, "Minimum number of TPC clusters"};
-    Configurable<bool> isApplyITSPIDselection{"isApplyITSPIDselection", false, "Apply ITS kaon PID"};
-    Configurable<int> PIDStrategy{"PIDStrategy", 2003, "Kaon PID strategy from phiphimcinjected"};
-    Configurable<float> cutNsigmaTPC{"cutNsigmaTPC", 2.5f, "TPC kaon n-sigma cut"};
+    Configurable<int> cfgITSclusters{"cfgITSclusters", 4, "Require ITS clusters strictly greater than this value"};
+    Configurable<int> cfgTPCclusters{"cfgTPCclusters", 80, "Require both TPC found clusters and crossed rows strictly greater than this value"};
+    Configurable<bool> requireTPCFound{"requireTPCFound", true, "Require TPC found clusters above cfgTPCclusters"};
+    Configurable<bool> requireTPCCrossedRows{"requireTPCCrossedRows", true, "Require TPC crossed rows above cfgTPCclusters"};
+    Configurable<bool> isApplyITSPIDselection{"isApplyITSPIDselection", true, "Apply |ITS kaon nSigma| < 3 (retrieved data table producer)"};
+    Configurable<int> PIDStrategy{"PIDStrategy", 2003, "Final data opti5 kaon PID strategy (2003 supported)"};
+    Configurable<float> cutNsigmaTPC{"cutNsigmaTPC", 2.f, "Final opti5 TPC-only upper n-sigma cut"};
+    Configurable<float> skimTPCPreSel{"skimTPCPreSel", 2.5f, "Data skim absolute TPC n-sigma preselection"};
+    Configurable<float> skimTPCNsigma{"skimTPCNsigma", 2.5f, "Data skim absolute TPC n-sigma"};
+    Configurable<float> skimTOFNsigma{"skimTOFNsigma", 2.5f, "Data skim absolute TOF n-sigma"};
+    Configurable<float> skimTOFBetaMin{"skimTOFBetaMin", 0.5f, "Data skim minimum TOF beta"};
+    Configurable<bool> applySkimPID{"applySkimPID", true, "Apply upstream data table producer PID"};
     Configurable<float> minPhiPt{"minPhiPt", 0.f, "Minimum nominal reconstructed phi pT"};
     Configurable<float> maxPhiPt{"maxPhiPt", 100.f, "Maximum nominal reconstructed phi pT"};
-    Configurable<float> minPhiMass{"minPhiMass", 0.9f, "Lower nominal reconstructed phi mass cut"};
-    Configurable<float> maxPhiMass{"maxPhiMass", 1.1f, "Upper nominal reconstructed phi mass cut"};
+    Configurable<float> minPhiMass{"minPhiMass", 1.00f, "Lower upstream KK mass cut"};
+    Configurable<float> maxPhiMass{"maxPhiMass", 1.04f, "Upper upstream KK mass cut"};
     Configurable<double> minPhiMassForDoublePhi{"minPhiMassForDoublePhi", 1.00, "Lower reconstructed KK mass in double-phi selection"};
     Configurable<double> maxPhiMassForDoublePhi{"maxPhiMassForDoublePhi", 1.04, "Upper reconstructed KK mass in double-phi selection"};
-    Configurable<float> minDoublePhiMass{"minDoublePhiMass", 2.2f, "Lower edge of reconstructed double-phi mass axis"};
-    Configurable<float> maxDoublePhiMass{"maxDoublePhiMass", 3.4f, "Upper edge of reconstructed double-phi mass axis"};
     Configurable<float> minDoublePhiPtRec{"minDoublePhiPtRec", 0.f, "Minimum reconstructed 4K pT"};
-    Configurable<float> maxDoublePhiPtRec{"maxDoublePhiPtRec", 50.f, "Maximum reconstructed 4K pT"};
+    Configurable<float> maxDoublePhiPtRec{"maxDoublePhiPtRec", 1.e10f, "Maximum reconstructed 4K pT (effectively disabled)"};
   } config;
 
   // Additional pair/cross-pair selections
   Configurable<float> cfgResponseCrossPhiLow{"cfgResponseCrossPhiLow", 1.01f, "Cross-pair mass lower edge (GeV/c^2)"};
   Configurable<float> cfgResponseCrossPhiHigh{"cfgResponseCrossPhiHigh", 1.03f, "Cross-pair mass upper edge (GeV/c^2)"};
-  Configurable<bool> cfgResponseCrossPairRejection{"cfgResponseCrossPairRejection", true, "Apply alternative pairing veto"};
-  Configurable<float> cfgResponseYMax{"cfgResponseYMax", 0.5f, "Maximum absolute 4K rapidity (< 0 disables)"};
+  Configurable<bool> cfgResponseCrossPairRejection{"cfgResponseCrossPairRejection", false, "Apply alternative pairing veto (disabled in data JSON)"};
+  Configurable<float> cfgResponseYMax{"cfgResponseYMax", -1.f, "Maximum absolute 4K rapidity (< 0 disables)"};
 
   // Axes for the 5D THnSparse objects: (mass, pT, deltaM, phi1Mass, phi2Mass)
-  ConfigurableAxis sparseMassAxis{"sparseMassAxis", {120, 2.2f, 3.4f}, "M_{4K} (GeV/c^{2})"};
-  ConfigurableAxis sparsePtAxis{"sparsePtAxis", {VARIABLE_WIDTH, 0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 12., 15., 20., 25., 30., 40., 50.}, "p_{T,4K} (GeV/c)"};
+  ConfigurableAxis sparseMassAxis{"sparseMassAxis", {1200, 2.2, 3.4}, "M_{4K} (GeV/c^{2})"};
+  ConfigurableAxis sparsePtAxis{"sparsePtAxis", {VARIABLE_WIDTH, 0., 1., 2., 3., 4., 4.5, 5., 5.5, 6., 6.5, 7., 7.5, 8., 8.5, 9., 10., 11., 12., 13., 14., 15., 20., 30., 40., 50., 100., 200.}, "p_{T,4K} (GeV/c)"};
   ConfigurableAxis sparseDeltaMAxis{"sparseDeltaMAxis", {80, 0.0, 0.08}, "#DeltaM = #sqrt{(M_{#phi_{1}} - m_{#phi}^{PDG})^{2} + (M_{#phi_{2}} - m_{#phi}^{PDG})^{2}} (GeV/c^{2})"};
-  ConfigurableAxis sparsePhiMassAxis{"sparsePhiMassAxis", {80, 1.00, 1.04}, "M_{K^{+}K^{-}} (GeV/c^{2})"};
+  ConfigurableAxis sparsePhiMassAxis{"sparsePhiMassAxis", {40, 1.00, 1.04}, "M_{K^{+}K^{-}} (GeV/c^{2})"};
 
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
-  Preslice<TracksMC> tracksPerCollision = aod::track::collisionId;
   aod::ITSResponse itsResponse;
   const double mPhiPDG = static_cast<double>(o2::constants::physics::MassPhi);
 
   void init(InitContext const&)
   {
+    if (doprocessReco && config.PIDStrategy.value != 2003) {
+      throw std::invalid_argument("phiphimctrigger implements data PID strategy 2003 only");
+    }
     const AxisSpec axisMass{sparseMassAxis, "M_{4K} (GeV/c^{2})"};
     const AxisSpec axisPt{sparsePtAxis, "p_{T,4K} (GeV/c)"};
     const AxisSpec axisDeltaM{sparseDeltaMAxis, "#DeltaM (GeV/c^{2})"};
@@ -117,22 +129,42 @@ struct PhiPhiMCTrigger {
                    "Genuine #phi#phi pairs;M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
                    kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
       registry.add("Sparse/hSparsePhiKK",
-                   "One genuine #phi + one combinatorial KK pair;M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                   "One genuine #phi + one combinatorial pair of true kaons;M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
                    kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
       registry.add("Sparse/hSparseKKKK",
-                   "Pure combinatorial KKKK (0 genuine #phi);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                   "Four distinct true kaons (0 genuine #phi);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
                    kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
       registry.add("Sparse/hSparseAllBkg",
-                   "All non-#phi#phi background (#phi-KK, KK-#phi, and KKKK);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
+                   "All non-#phi#phi background (phiKK, KKKK and remaining);M_{4K} (GeV/c^{2});p_{T,4K} (GeV/c);#DeltaM (GeV/c^{2});M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})",
                    kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+
+      registry.add("Sparse/hSparseRemaining",
+                   "Other 4K candidates: misidentified, unmatched, wrong collision or duplicate MC labels",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      registry.add("Sparse/hSparseAll",
+                   "All reconstructed candidates passing data-like selections",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      const AxisSpec axisMotherPDG{20001, -10000.5, 10000.5, "Signed common direct mother PDG"};
+      registry.add("QA/Pair/hCommonPhiPhiMotherPDG", "Common direct mother PDG, all selected true phi pairs", kTH1D, {axisMotherPDG});
+      registry.add("QA/Pair/hCommonPhiPhiMotherPDGNominal", "Common direct mother, pT > 9 and deltaM < 0.005;Signed PDG;Entries", kTH1D, {axisMotherPDG});
+      registry.add("Sparse/hSparseCommonPhiPhiMother", "Common direct mother;M_{4K};p_{T,4K};#DeltaM;PDG",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisMotherPDG});
+      // Exact signed PDG outside the requested range: code = 10000 * quotient + remainder.
+      registry.add("Sparse/hSparseCommonMotherPDGOutside",
+                   "Out-of-range mother PDG;M_{4K};p_{T,4K};#DeltaM;PDG/10000 (integer);PDG%10000",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, AxisSpec{429497, -214748.5, 214748.5}, AxisSpec{19999, -9999.5, 9999.5}});
+      auto hMotherQA = registry.add<TH1>("QA/Pair/hPhiPhiMotherStatus", "Genuine phi-phi common direct mother status", kTH1D, {{3, 0.5, 3.5}});
+      hMotherQA->GetXaxis()->SetBinLabel(1, "No common direct mother");
+      hMotherQA->GetXaxis()->SetBinLabel(2, "One common direct mother");
+      hMotherQA->GetXaxis()->SetBinLabel(3, "Multiple common direct mothers");
 
       // QA Histograms: Event level (Reconstructed)
       auto hEventQA = registry.add<TH1>("QA/Event/hEventCutFlow", "Event selection cut flow;Cut;Events", kTH1D, {{5, 0.5, 5.5}});
-      hEventQA->GetXaxis()->SetBinLabel(1, "All MC collisions");
-      hEventQA->GetXaxis()->SetBinLabel(2, "Single linked reco collision");
-      hEventQA->GetXaxis()->SetBinLabel(3, "selectionEvent (sel8 + |Vz|)");
-      hEventQA->GetXaxis()->SetBinLabel(4, ">=2 K+ and >=2 K-");
-      hEventQA->GetXaxis()->SetBinLabel(5, ">=1 selected 4K candidate");
+      hEventQA->GetXaxis()->SetBinLabel(1, "All reconstructed collisions");
+      hEventQA->GetXaxis()->SetBinLabel(2, "sel8 and vertex z");
+      hEventQA->GetXaxis()->SetBinLabel(3, ">=2 selected positive and negative tracks");
+      hEventQA->GetXaxis()->SetBinLabel(4, ">=1 selected 4K candidate");
+      hEventQA->GetXaxis()->SetBinLabel(5, ">=1 selected 4K in nominal pT and deltaM");
 
       registry.add("QA/Event/hVertexZBefore", "Primary vertex Z before cut;V_{z} (cm);Events", kTH1D, {{300, -15., 15.}});
       registry.add("QA/Event/hVertexZAfter", "Primary vertex Z after cut;V_{z} (cm);Events", kTH1D, {{300, -15., 15.}});
@@ -141,15 +173,15 @@ struct PhiPhiMCTrigger {
       // QA Histograms: Track & PID level
       auto hTrackQA = registry.add<TH1>("QA/Track/hTrackCutFlow", "Track selection cut flow;Cut;Tracks", kTH1D, {{6, 0.5, 6.5}});
       hTrackQA->GetXaxis()->SetBinLabel(1, "All tracks in collision");
-      hTrackQA->GetXaxis()->SetBinLabel(2, "Has MC particle in same MC coll");
-      hTrackQA->GetXaxis()->SetBinLabel(3, "True K^{+}/K^{-} PDG match");
-      hTrackQA->GetXaxis()->SetBinLabel(4, "selectionTrack");
-      hTrackQA->GetXaxis()->SetBinLabel(5, "selectionPID");
+      hTrackQA->GetXaxis()->SetBinLabel(2, "Track quality");
+      hTrackQA->GetXaxis()->SetBinLabel(3, "Skim PID and ITS PID");
+      hTrackQA->GetXaxis()->SetBinLabel(4, "Final opti5 PID");
+      hTrackQA->GetXaxis()->SetBinLabel(5, "True K with matching charge and collision");
       hTrackQA->GetXaxis()->SetBinLabel(6, "From true #phi (PDG 333)");
 
-      registry.add("QA/Track/hKaonPt", "Selected true kaon p_{T};p_{T} (GeV/c);Tracks", kTH1D, {{200, 0., 20.}});
-      registry.add("QA/Track/hKaonEta", "Selected true kaon #eta;#eta;Tracks", kTH1D, {{100, -1.0, 1.0}});
-      registry.add("QA/Track/hKaonPhi", "Selected true kaon #varphi;#varphi (rad);Tracks", kTH1D, {{100, 0., 2. * o2::constants::math::PI}});
+      registry.add("QA/Track/hKaonPt", "Selected kaon candidate p_{T};p_{T} (GeV/c);Tracks", kTH1D, {{200, 0., 20.}});
+      registry.add("QA/Track/hKaonEta", "Selected kaon candidate #eta;#eta;Tracks", kTH1D, {{100, -1.0, 1.0}});
+      registry.add("QA/Track/hKaonPhi", "Selected kaon candidate #varphi;#varphi (rad);Tracks", kTH1D, {{100, 0., 2. * o2::constants::math::PI}});
       registry.add("QA/Track/hDCAxyVsPt", "Selected kaon DCA_{xy} vs p_{T};p_{T} (GeV/c);DCA_{xy} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
       registry.add("QA/Track/hDCAzVsPt", "Selected kaon DCA_{z} vs p_{T};p_{T} (GeV/c);DCA_{z} (cm)", kTH2F, {{100, 0., 10.}, {200, -0.2, 0.2}});
       registry.add("QA/Track/hTPCClusters", "Selected kaon TPC clusters;N_{cls}^{TPC};Tracks", kTH1D, {{165, -0.5, 164.5}});
@@ -166,10 +198,11 @@ struct PhiPhiMCTrigger {
       registry.add("QA/Pair/hPhi1VsPhi2MassAfterCut", "M_{#phi_{1}} vs M_{#phi_{2}} after all selections;M_{#phi_{1}} (GeV/c^{2});M_{#phi_{2}} (GeV/c^{2})", kTH2F, {sparsePhiMassAxis, sparsePhiMassAxis});
       registry.add("QA/Pair/h4KRapidity", "Selected 4K candidate rapidity;y_{4K};Candidates", kTH1D, {{160, -0.8, 0.8}});
 
-      auto hCatQA = registry.add<TH1>("QA/Pair/hCandidateCategories", "4K candidate truth classification;Category;Candidates", kTH1D, {{3, 0.5, 3.5}});
+      auto hCatQA = registry.add<TH1>("QA/Pair/hCandidateCategories", "4K candidate truth classification;Category;Candidates", kTH1D, {{4, 0.5, 4.5}});
       hCatQA->GetXaxis()->SetBinLabel(1, "Genuine #phi#phi");
       hCatQA->GetXaxis()->SetBinLabel(2, "1 genuine #phi + 1 KK");
-      hCatQA->GetXaxis()->SetBinLabel(3, "KKKK (0 genuine #phi)");
+      hCatQA->GetXaxis()->SetBinLabel(3, "Four true kaons, zero genuine #phi");
+      hCatQA->GetXaxis()->SetBinLabel(4, "Remaining (fake, unmatched or duplicate truth)");
     }
 
     if (doprocessGen) {
@@ -187,10 +220,19 @@ struct PhiPhiMCTrigger {
                    "Generated all non-#phi#phi background (#phi-KK, KK-#phi, and KKKK);M_{4K}^{gen} (GeV/c^{2});p_{T,4K}^{gen} (GeV/c);#DeltaM^{gen} (GeV/c^{2});M_{#phi_{1}}^{gen} (GeV/c^{2});M_{#phi_{2}}^{gen} (GeV/c^{2})",
                    kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
 
+      registry.add("SparseGen/hSparseAll", "All selected generated four-kaon candidates",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+      const AxisSpec axisMotherPDG{20001, -10000.5, 10000.5, "Signed common direct mother PDG"};
+      registry.add("QA/Gen/hCommonPhiPhiMotherPDG", "Generated common direct mother PDG", kTH1D, {axisMotherPDG});
+      registry.add("QA/Gen/hCommonPhiPhiMotherPDGNominal", "Generated common direct mother PDG, nominal pT and deltaM", kTH1D, {axisMotherPDG});
+      registry.add("SparseGen/hSparseCommonPhiPhiMother", "Generated common direct mother;M_{4K};p_{T,4K};#DeltaM;PDG",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisMotherPDG});
+      registry.add("SparseGen/hSparseCommonMotherPDGOutside", "Generated out-of-range mother PDG",
+                   kTHnSparseF, {axisMass, axisPt, axisDeltaM, AxisSpec{429497, -214748.5, 214748.5}, AxisSpec{19999, -9999.5, 9999.5}});
       // QA Histograms: Generated level
       auto hGenEventQA = registry.add<TH1>("QA/Gen/hEventCutFlow", "Generated event selection cut flow;Cut;Events", kTH1D, {{4, 0.5, 4.5}});
       hGenEventQA->GetXaxis()->SetBinLabel(1, "All MC collisions");
-      hGenEventQA->GetXaxis()->SetBinLabel(2, ">=1 reconstructed & selected event");
+      hGenEventQA->GetXaxis()->SetBinLabel(2, "Generated vertex z selection");
       hGenEventQA->GetXaxis()->SetBinLabel(3, ">=2 K+ and >=2 K- (gen)");
       hGenEventQA->GetXaxis()->SetBinLabel(4, ">=1 selected 4K candidate (gen)");
 
@@ -215,7 +257,7 @@ struct PhiPhiMCTrigger {
     if (config.isSel8 && !collision.sel8()) {
       return false;
     }
-    if (std::abs(collision.posZ()) > config.vertexZCut) {
+    if (!(std::abs(collision.posZ()) < config.vertexZCut)) {
       return false;
     }
     return true;
@@ -236,7 +278,7 @@ struct PhiPhiMCTrigger {
       } else {
         // TPC+TOF branch
         const float radius2 = nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF;
-        if (radius2 >= radius2Max) {
+        if (!(radius2 < radius2Max)) {
           return false;
         }
 
@@ -284,45 +326,48 @@ struct PhiPhiMCTrigger {
     if (config.isPVContributor && !candidate.isPVContributor()) {
       return false;
     }
-    if (candidate.pt() < config.minKaonPt || candidate.pt() > config.maxKaonPt) {
+    if (!(candidate.pt() > config.minKaonPt.value && candidate.pt() <= config.maxKaonPt.value &&
+          std::abs(candidate.eta()) < config.trackEtaCut.value &&
+          std::abs(candidate.dcaXY()) < config.cutDCAxy.value &&
+          std::abs(candidate.dcaZ()) < config.cutDCAz.value)) {
       return false;
     }
-    if (std::abs(candidate.eta()) > config.trackEtaCut) {
+    if ((config.requireTPCFound.value && candidate.tpcNClsFound() <= config.cfgTPCclusters.value) ||
+        (config.requireTPCCrossedRows.value && candidate.tpcNClsCrossedRows() <= config.cfgTPCclusters.value) ||
+        candidate.itsNCls() <= config.cfgITSclusters.value) {
       return false;
     }
-    if (std::abs(candidate.dcaXY()) > config.cutDCAxy || std::abs(candidate.dcaZ()) > config.cutDCAz) {
-      return false;
-    }
-    if (candidate.tpcNClsFound() < config.cfgTPCclusters) {
-      return false;
-    }
-    if (candidate.itsNCls() < config.cfgITSclusters) {
-      return false;
-    }
-    if (config.isApplyITSPIDselection) {
-      const auto nSigmaITS = itsResponse.nSigmaITS<o2::track::PID::Kaon>(candidate);
-      return nSigmaITS > -3.0 && nSigmaITS < 3.0;
-    }
-
     return true;
   }
 
-  template <typename Track>
-  bool selectionKaon(const Track& track, ParticleId mcCollisionId)
+  template <typename T>
+  bool selectionSkimPID(const T& candidate)
   {
-    if (!track.has_mcParticle() || track.sign() == 0) {
+    if (!(std::abs(candidate.tpcNSigmaKa()) < config.skimTPCPreSel.value)) {
       return false;
     }
-    const auto mcKaon = track.mcParticle();
-    return mcKaon.mcCollisionId() == mcCollisionId &&
-           mcKaon.pdgCode() == track.sign() * PDG_t::kKPlus &&
-           selectionTrack(track) &&
-           selectionPID(track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF(), config.PIDStrategy, track.pt());
+    if (config.applySkimPID.value) {
+      if (!(std::abs(candidate.tpcNSigmaKa()) < config.skimTPCNsigma.value)) {
+        return false;
+      }
+      if (candidate.hasTOF() &&
+          !(candidate.beta() > config.skimTOFBetaMin.value &&
+            std::abs(candidate.tofNSigmaKa()) < config.skimTOFNsigma.value)) {
+        return false;
+      }
+    }
+    if (config.isApplyITSPIDselection.value) {
+      const auto nSigmaITS = itsResponse.nSigmaITS<o2::track::PID::Kaon>(candidate);
+      if (!(nSigmaITS > -3.f && nSigmaITS < 3.f)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   bool passesPhiKinematics(const KaonVector& phi) const
   {
-    return phi.M() >= config.minPhiMass.value && phi.M() <= config.maxPhiMass.value &&
+    return phi.M() > config.minPhiMass.value && phi.M() < config.maxPhiMass.value &&
            phi.Pt() >= config.minPhiPt.value && phi.Pt() <= config.maxPhiPt.value;
   }
 
@@ -346,7 +391,7 @@ struct PhiPhiMCTrigger {
     if (!passesResponsePhi(p1) || !passesResponsePhi(p2) || !passesMotherRapidity(parent.Rapidity())) {
       return false;
     }
-    if (parent.Pt() < config.minDoublePhiPtRec.value || parent.Pt() > config.maxDoublePhiPtRec.value) {
+    if (parent.Pt() <= config.minDoublePhiPtRec.value || parent.Pt() > config.maxDoublePhiPtRec.value) {
       return false;
     }
     if (cfgResponseCrossPairRejection.value) {
@@ -387,62 +432,96 @@ struct PhiPhiMCTrigger {
     return -1;
   }
 
+  // Truth is attached after selection, never used to veto reconstructed candidates.
+  static void attachTruth(KaonCandidate& cand, const aod::McParticle& particle)
+  {
+    cand.mcParticleId = particle.globalIndex();
+    cand.phiMotherId = getTruePhiMotherId(particle);
+    if (cand.phiMotherId < 0) {
+      return;
+    }
+    for (const auto& phi : particle.mothers_as<aod::McParticles>()) {
+      if (phi.globalIndex() != cand.phiMotherId) {
+        continue;
+      }
+      for (const auto& mother : phi.mothers_as<aod::McParticles>()) {
+        const auto entry = std::make_pair(static_cast<ParticleId>(mother.globalIndex()), static_cast<int>(mother.pdgCode()));
+        if (std::find(cand.phiParents.begin(), cand.phiParents.end(), entry) == cand.phiParents.end()) {
+          cand.phiParents.push_back(entry);
+        }
+      }
+    }
+  }
+
+  static bool fourDistinctTrueKaons(const KaonCandidate& kp1, const KaonCandidate& km1,
+                                    const KaonCandidate& kp2, const KaonCandidate& km2)
+  {
+    const auto a = kp1.mcParticleId;
+    const auto b = km1.mcParticleId;
+    const auto c = kp2.mcParticleId;
+    const auto d = km2.mcParticleId;
+    return a >= 0 && b >= 0 && c >= 0 && d >= 0 &&
+           a != b && a != c && a != d && b != c && b != d && c != d;
+  }
+
+  // Compare global mother IDs, not PDG codes: equal species alone is not a common mother.
+  static std::vector<int> commonPhiMotherPDGs(const KaonCandidate& phi1Kaon, const KaonCandidate& phi2Kaon)
+  {
+    std::vector<int> result;
+    for (const auto& mother1 : phi1Kaon.phiParents) {
+      for (const auto& mother2 : phi2Kaon.phiParents) {
+        if (mother1.first == mother2.first) {
+          result.push_back(mother1.second);
+        }
+      }
+    }
+    return result;
+  }
+
   // Reconstructed-level process function
-  void processReco(aod::McCollision const& mcCollision, aod::McParticles const& /*mcParticles*/,
-                   soa::SmallGroups<CollisionsMC> const& collisions, TracksMC const& tracks)
+  void processReco(CollisionsMC::iterator const& collision, TracksMC const& tracks,
+                   aod::McParticles const& /*mcParticles*/)
   {
     registry.fill(HIST("QA/Event/hEventCutFlow"), 1);
-
-    if (collisions.size() != 1) {
-      return;
-    }
-    const auto collision = collisions.begin();
-    if (!collision.has_mcCollision() || collision.mcCollisionId() != mcCollision.globalIndex()) {
-      return;
-    }
-    registry.fill(HIST("QA/Event/hEventCutFlow"), 2);
     registry.fill(HIST("QA/Event/hVertexZBefore"), collision.posZ());
-
     if (!selectionEvent(collision)) {
       return;
     }
-    registry.fill(HIST("QA/Event/hEventCutFlow"), 3);
+    registry.fill(HIST("QA/Event/hEventCutFlow"), 2);
     registry.fill(HIST("QA/Event/hVertexZAfter"), collision.posZ());
 
     std::vector<KaonCandidate> kPlusList;
     std::vector<KaonCandidate> kMinusList;
 
-    const auto selectedTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
-    for (const auto& track : selectedTracks) {
+    for (const auto& track : tracks) {
       registry.fill(HIST("QA/Track/hTrackCutFlow"), 1);
-
-      if (!track.has_mcParticle() || track.sign() == 0) {
-        continue;
-      }
-      const auto mcKaon = track.mcParticle();
-      if (mcKaon.mcCollisionId() != mcCollision.globalIndex()) {
+      if (track.sign() == 0 || !selectionTrack(track)) {
         continue;
       }
       registry.fill(HIST("QA/Track/hTrackCutFlow"), 2);
-
-      if (mcKaon.pdgCode() != track.sign() * PDG_t::kKPlus) {
+      if (!selectionSkimPID(track)) {
         continue;
       }
       registry.fill(HIST("QA/Track/hTrackCutFlow"), 3);
-
-      if (!selectionTrack(track)) {
+      if (!selectionPID(track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF(), config.PIDStrategy, track.pt())) {
         continue;
       }
       registry.fill(HIST("QA/Track/hTrackCutFlow"), 4);
 
-      if (!selectionPID(track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF(), config.PIDStrategy, track.pt())) {
-        continue;
-      }
-      registry.fill(HIST("QA/Track/hTrackCutFlow"), 5);
-
-      const ParticleId phiMotherId = getTruePhiMotherId(mcKaon);
-      if (phiMotherId >= 0) {
-        registry.fill(HIST("QA/Track/hTrackCutFlow"), 6);
+      KaonCandidate cand{};
+      cand.p4 = KaonVector{track.px(), track.py(), track.pz(), o2::constants::physics::MassKPlus};
+      // No truth gate. Unknown, misidentified and wrong-collision tracks remain in data-like spectra.
+      if (track.has_mcParticle()) {
+        const auto mcKaon = track.mcParticle();
+        if (collision.has_mcCollision() &&
+            mcKaon.mcCollisionId() == collision.mcCollisionId() &&
+            mcKaon.pdgCode() == track.sign() * PDG_t::kKPlus) {
+          attachTruth(cand, mcKaon);
+          registry.fill(HIST("QA/Track/hTrackCutFlow"), 5);
+          if (cand.phiMotherId >= 0) {
+            registry.fill(HIST("QA/Track/hTrackCutFlow"), 6);
+          }
+        }
       }
 
       // Track & PID QA histograms
@@ -459,15 +538,10 @@ struct PhiPhiMCTrigger {
         registry.fill(HIST("QA/PID/hNSigmaTPCVsTOF"), track.tofNSigmaKa(), track.tpcNSigmaKa(), track.pt());
       }
 
-      KaonCandidate cand{
-        KaonVector{track.px(), track.py(), track.pz(), o2::constants::physics::MassKPlus},
-        mcKaon.globalIndex(),
-        phiMotherId};
-
       if (track.sign() > 0) {
-        kPlusList.push_back(cand);
+        kPlusList.push_back(std::move(cand));
       } else {
-        kMinusList.push_back(cand);
+        kMinusList.push_back(std::move(cand));
       }
     }
 
@@ -476,14 +550,18 @@ struct PhiPhiMCTrigger {
     if (kPlusList.size() < 2 || kMinusList.size() < 2) {
       return;
     }
-    registry.fill(HIST("QA/Event/hEventCutFlow"), 4);
+    registry.fill(HIST("QA/Event/hEventCutFlow"), 3);
 
-    // Fill single K+K- pair QA once per unique pair
+    // Cache accepted KK pairs once, as in opti5. Keep both allowed pairings
+    // of the same four reconstructed tracks because the data veto is disabled.
+    struct PhiCandidate {
+      std::size_t plusIndex;
+      std::size_t minusIndex;
+      KaonVector p4;
+    };
+    std::vector<PhiCandidate> phiCandidates;
     for (std::size_t ip = 0; ip < kPlusList.size(); ++ip) {
       for (std::size_t im = 0; im < kMinusList.size(); ++im) {
-        if (kPlusList[ip].mcParticleId == kMinusList[im].mcParticleId) {
-          continue;
-        }
         const auto pKK = kPlusList[ip].p4 + kMinusList[im].p4;
         if (!passesPhiKinematics(pKK)) {
           continue;
@@ -496,124 +574,105 @@ struct PhiPhiMCTrigger {
         } else {
           registry.fill(HIST("QA/Pair/hKKMassComb"), pKK.M());
         }
+        if (passesResponsePhi(pKK)) {
+          phiCandidates.push_back({ip, im, pKK});
+        }
       }
     }
 
-    // Build unique unordered pairs of (K+K-)_1 and (K+K-)_2 using 4 distinct tracks
     bool hasAnyCandidate = false;
+    bool hasNominalCandidate = false;
+    for (std::size_t i1 = 0; i1 < phiCandidates.size(); ++i1) {
+      const auto& phi1 = phiCandidates[i1];
+      const auto& kp1 = kPlusList[phi1.plusIndex];
+      const auto& km1 = kMinusList[phi1.minusIndex];
+      const auto& p1 = phi1.p4;
+      for (std::size_t i2 = i1 + 1; i2 < phiCandidates.size(); ++i2) {
+        const auto& phi2 = phiCandidates[i2];
+        // Reject shared reconstructed tracks, never shared MC labels.
+        if (phi1.plusIndex == phi2.plusIndex || phi1.minusIndex == phi2.minusIndex) {
+          continue;
+        }
+        const auto& kp2 = kPlusList[phi2.plusIndex];
+        const auto& km2 = kMinusList[phi2.minusIndex];
+        const auto& p2 = phi2.p4;
+        const auto parent = p1 + p2;
+        if (passesMotherRapidity(parent.Rapidity()) &&
+            parent.Pt() >= config.minDoublePhiPtRec.value &&
+            parent.Pt() <= config.maxDoublePhiPtRec.value) {
+          registry.fill(HIST("QA/Pair/hPhi1VsPhi2MassBeforeCut"), p1.M(), p2.M());
+        }
 
-    for (std::size_t i1 = 0; i1 < kPlusList.size(); ++i1) {
-      for (std::size_t j1 = 0; j1 < kMinusList.size(); ++j1) {
-        const auto& kp1 = kPlusList[i1];
-        const auto& km1 = kMinusList[j1];
-        if (kp1.mcParticleId == km1.mcParticleId) {
+        if (!passesResponsePair(kp1.p4, km1.p4, kp2.p4, km2.p4, p1, p2, parent)) {
           continue;
         }
 
-        const auto p1 = kp1.p4 + km1.p4;
-        if (!passesResponsePhi(p1)) {
-          continue;
-        }
+        hasAnyCandidate = true;
+        registry.fill(HIST("QA/Pair/hPhi1VsPhi2MassAfterCut"), p1.M(), p2.M());
+        registry.fill(HIST("QA/Pair/h4KRapidity"), parent.Rapidity());
 
-        // Start i2 from i1 + 1 to avoid double counting ((kp1,km1),(kp2,km2)) and ((kp2,km2),(kp1,km1))
-        for (std::size_t i2 = i1 + 1; i2 < kPlusList.size(); ++i2) {
-          const auto& kp2 = kPlusList[i2];
-          if (kp2.mcParticleId == kp1.mcParticleId || kp2.mcParticleId == km1.mcParticleId) {
-            continue;
+        // Truth check for genuine phi (PDG 333 -> K+ K-) in each pair
+        const bool pair1IsGenuinePhi = (kp1.phiMotherId >= 0) && (kp1.phiMotherId == km1.phiMotherId);
+        const bool pair2IsGenuinePhi = (kp2.phiMotherId >= 0) && (kp2.phiMotherId == km2.phiMotherId) &&
+                                       (kp2.phiMotherId != kp1.phiMotherId);
+
+        const double mass4K = parent.M();
+        const double pt4K = parent.Pt();
+        const double phi1Mass = p1.M();
+        const double phi2Mass = p2.M();
+        const double deltaM = std::hypot(phi1Mass - mPhiPDG, phi2Mass - mPhiPDG);
+
+        registry.fill(HIST("Sparse/hSparseAll"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+        const bool nominal = pt4K > 9. && deltaM < 0.005;
+        hasNominalCandidate = hasNominalCandidate || nominal;
+        const bool allTrueDistinct = fourDistinctTrueKaons(kp1, km1, kp2, km2);
+
+        if (allTrueDistinct && pair1IsGenuinePhi && pair2IsGenuinePhi) {
+          registry.fill(HIST("QA/Pair/hCandidateCategories"), 1);
+          registry.fill(HIST("Sparse/hSparsePhiPhi"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+          const auto mothers = commonPhiMotherPDGs(kp1, kp2);
+          registry.fill(HIST("QA/Pair/hPhiPhiMotherStatus"), mothers.empty() ? 1 : (mothers.size() == 1 ? 2 : 3));
+          for (const int pdg : mothers) {
+            registry.fill(HIST("QA/Pair/hCommonPhiPhiMotherPDG"), pdg);
+            if (nominal) {
+              registry.fill(HIST("QA/Pair/hCommonPhiPhiMotherPDGNominal"), pdg);
+            }
+            registry.fill(HIST("Sparse/hSparseCommonPhiPhiMother"), mass4K, pt4K, deltaM, pdg);
+            if (pdg < -10000 || pdg > 10000) {
+              registry.fill(HIST("Sparse/hSparseCommonMotherPDGOutside"), mass4K, pt4K, deltaM, pdg / 10000, pdg % 10000);
+            }
           }
-
-          for (std::size_t j2 = 0; j2 < kMinusList.size(); ++j2) {
-            if (j2 == j1) {
-              continue;
-            }
-            const auto& km2 = kMinusList[j2];
-            if (km2.mcParticleId == kp1.mcParticleId ||
-                km2.mcParticleId == km1.mcParticleId ||
-                km2.mcParticleId == kp2.mcParticleId) {
-              continue;
-            }
-
-            const auto p2 = kp2.p4 + km2.p4;
-            if (!passesResponsePhi(p2)) {
-              continue;
-            }
-
-            const auto parent = p1 + p2;
-            if (passesMotherRapidity(parent.Rapidity()) &&
-                parent.Pt() >= config.minDoublePhiPtRec.value &&
-                parent.Pt() <= config.maxDoublePhiPtRec.value) {
-              registry.fill(HIST("QA/Pair/hPhi1VsPhi2MassBeforeCut"), p1.M(), p2.M());
-            }
-
-            if (!passesResponsePair(kp1.p4, km1.p4, kp2.p4, km2.p4, p1, p2, parent)) {
-              continue;
-            }
-
-            hasAnyCandidate = true;
-            registry.fill(HIST("QA/Pair/hPhi1VsPhi2MassAfterCut"), p1.M(), p2.M());
-            registry.fill(HIST("QA/Pair/h4KRapidity"), parent.Rapidity());
-
-            // Truth check for genuine phi (PDG 333 -> K+ K-) in each pair
-            const bool pair1IsGenuinePhi = (kp1.phiMotherId >= 0) && (kp1.phiMotherId == km1.phiMotherId);
-            const bool pair2IsGenuinePhi = (kp2.phiMotherId >= 0) && (kp2.phiMotherId == km2.phiMotherId) &&
-                                           (kp2.phiMotherId != kp1.phiMotherId);
-
-            const double mass4K = parent.M();
-            const double pt4K = parent.Pt();
-            const double phi1Mass = p1.M();
-            const double phi2Mass = p2.M();
-            const double deltaM = std::hypot(phi1Mass - mPhiPDG, phi2Mass - mPhiPDG);
-
-            if (pair1IsGenuinePhi && pair2IsGenuinePhi) {
-              // 1. Genuine phi-phi pairs
-              registry.fill(HIST("QA/Pair/hCandidateCategories"), 1);
-              registry.fill(HIST("Sparse/hSparsePhiPhi"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
-            } else {
-              // Combined background: phi-B (phi-KK), B-phi (KK-phi), and BB (KKKK)
-              registry.fill(HIST("Sparse/hSparseAllBkg"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
-
-              if (pair1IsGenuinePhi || pair2IsGenuinePhi) {
-                // 2. One genuine phi + one combinatorial KK pair (phi-B or B-phi)
-                registry.fill(HIST("QA/Pair/hCandidateCategories"), 2);
-                registry.fill(HIST("Sparse/hSparsePhiKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
-              } else {
-                // 3. Pure combinatorial KKKK (BB)
-                registry.fill(HIST("QA/Pair/hCandidateCategories"), 3);
-                registry.fill(HIST("Sparse/hSparseKKKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
-              }
-            }
+        } else {
+          registry.fill(HIST("Sparse/hSparseAllBkg"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+          if (!allTrueDistinct) {
+            registry.fill(HIST("QA/Pair/hCandidateCategories"), 4);
+            registry.fill(HIST("Sparse/hSparseRemaining"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+          } else if (pair1IsGenuinePhi || pair2IsGenuinePhi) {
+            registry.fill(HIST("QA/Pair/hCandidateCategories"), 2);
+            registry.fill(HIST("Sparse/hSparsePhiKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+          } else {
+            registry.fill(HIST("QA/Pair/hCandidateCategories"), 3);
+            registry.fill(HIST("Sparse/hSparseKKKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
           }
         }
       }
     }
 
     if (hasAnyCandidate) {
+      registry.fill(HIST("QA/Event/hEventCutFlow"), 4);
+    }
+    if (hasNominalCandidate) {
       registry.fill(HIST("QA/Event/hEventCutFlow"), 5);
     }
   }
   PROCESS_SWITCH(PhiPhiMCTrigger, processReco, "Fill reconstructed-level 4K THnSparse histograms", true);
 
-  // Separate Generated-level process function (requires at least one reconstructed & selected event)
-  void processGen(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles,
-                  const soa::SmallGroups<CollisionsMC>& collisions)
+  // Independent generated fiducial reference, not an efficiency denominator.
+  // No PID, no reconstructed-event requirement. Keep primary kaons and direct phi daughters.
+  void processGen(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles)
   {
     registry.fill(HIST("QA/Gen/hEventCutFlow"), 1);
-
-    std::vector<int64_t> selectedEvents(collisions.size());
-    int nevts = 0;
-
-    for (const auto& collision : collisions) {
-      if (!collision.has_mcCollision() || !selectionEvent(collision)) {
-        continue;
-      }
-      selectedEvents[nevts++] = collision.mcCollision_as<aod::McCollisions>().globalIndex();
-    }
-    selectedEvents.resize(nevts);
-
-    const auto evtReconstructedAndSelected =
-      std::find(selectedEvents.begin(), selectedEvents.end(), mcCollision.globalIndex()) != selectedEvents.end();
-
-    if (!evtReconstructedAndSelected) {
+    if (!(std::abs(mcCollision.posZ()) < config.vertexZCut.value)) {
       return;
     }
     registry.fill(HIST("QA/Gen/hEventCutFlow"), 2);
@@ -622,6 +681,9 @@ struct PhiPhiMCTrigger {
     std::vector<KaonCandidate> genKMinusList;
 
     for (const auto& mcParticle : mcParticles) {
+      if (mcParticle.mcCollisionId() != mcCollision.globalIndex()) {
+        continue;
+      }
       const int pdg = mcParticle.pdgCode();
       if (std::abs(pdg) != PDG_t::kKPlus) {
         continue;
@@ -632,19 +694,18 @@ struct PhiPhiMCTrigger {
       }
       const double pt = mcParticle.pt();
       const double eta = mcParticle.eta();
-      if (pt < config.minKaonPt.value || pt > config.maxKaonPt.value || std::abs(eta) > config.trackEtaCut.value) {
+      if (!(pt > config.minKaonPt.value && pt <= config.maxKaonPt.value && std::abs(eta) < config.trackEtaCut.value)) {
         continue;
       }
 
-      KaonCandidate cand{
-        KaonVector{mcParticle.px(), mcParticle.py(), mcParticle.pz(), o2::constants::physics::MassKPlus},
-        mcParticle.globalIndex(),
-        phiMotherId};
+      KaonCandidate cand{};
+      cand.p4 = KaonVector{mcParticle.px(), mcParticle.py(), mcParticle.pz(), o2::constants::physics::MassKPlus};
+      attachTruth(cand, mcParticle);
 
       if (pdg > 0) {
-        genKPlusList.push_back(cand);
+        genKPlusList.push_back(std::move(cand));
       } else {
-        genKMinusList.push_back(cand);
+        genKMinusList.push_back(std::move(cand));
       }
     }
 
@@ -722,8 +783,19 @@ struct PhiPhiMCTrigger {
             const double phi2Mass = p2.M();
             const double deltaM = std::hypot(phi1Mass - mPhiPDG, phi2Mass - mPhiPDG);
 
+            registry.fill(HIST("SparseGen/hSparseAll"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
             if (pair1IsGenuinePhi && pair2IsGenuinePhi) {
               registry.fill(HIST("QA/Gen/hCandidateCategories"), 1);
+              for (const int pdg : commonPhiMotherPDGs(kp1, kp2)) {
+                registry.fill(HIST("QA/Gen/hCommonPhiPhiMotherPDG"), pdg);
+                if (pt4K > 9. && deltaM < 0.005) {
+                  registry.fill(HIST("QA/Gen/hCommonPhiPhiMotherPDGNominal"), pdg);
+                }
+                registry.fill(HIST("SparseGen/hSparseCommonPhiPhiMother"), mass4K, pt4K, deltaM, pdg);
+                if (pdg < -10000 || pdg > 10000) {
+                  registry.fill(HIST("SparseGen/hSparseCommonMotherPDGOutside"), mass4K, pt4K, deltaM, pdg / 10000, pdg % 10000);
+                }
+              }
               registry.fill(HIST("SparseGen/hSparsePhiPhi"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
             } else {
               registry.fill(HIST("SparseGen/hSparseAllBkg"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
