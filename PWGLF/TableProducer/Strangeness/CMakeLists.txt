@@ -20,7 +20,7 @@ o2physics_add_dpl_workflow(cascadefinder
 o2physics_add_dpl_workflow(cascadeflow
     SOURCES cascadeflow.cxx
     REUSE_FROM LfStrangenessPCH
-    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::MLCore
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::MLCore O2Physics::AnalysisCCDB
     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(cascademcbuilder
