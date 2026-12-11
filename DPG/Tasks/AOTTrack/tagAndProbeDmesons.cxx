@@ -1394,7 +1394,7 @@ struct ProbeThirdTrack {
           if (onlyLiteSparse) {
             histos[channel][iTrackType]->Fill(ptTrackThird, invMass);
           } else {
-            histos[channel][iTrackType]->Fill(ptD, ptTag, ptTrackThird, ptTpcInnerTrackThird, invMass, invMassTag, etaTrackThird, numTpcCrossRowTrackThird, numTpcChi2NumCluTrackThird, numItsCluTrackThird, radius);
+            histos[channel][iTrackType]->Fill(invMass, ptTrackThird, invMassTag, ptD, ptTag, ptTpcInnerTrackThird, etaTrackThird, numTpcCrossRowTrackThird, numTpcChi2NumCluTrackThird, numItsCluTrackThird, radius);
           }
         }
       }
