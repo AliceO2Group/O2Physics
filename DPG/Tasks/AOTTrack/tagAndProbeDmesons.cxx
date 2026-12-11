@@ -1391,7 +1391,7 @@ struct ProbeThirdTrack {
           continue;
         }
         if (trackSelector[iTrackType].IsSelected(trackThird)) {
-          if (onlyLiteSparse) {
+          if (activateLiteSparse) {
             histos[channel][iTrackType]->Fill(ptTrackThird, invMass);
           } else {
             histos[channel][iTrackType]->Fill(invMass, ptTrackThird, invMassTag, ptD, ptTag, ptTpcInnerTrackThird, etaTrackThird, numTpcCrossRowTrackThird, numTpcChi2NumCluTrackThird, numItsCluTrackThird, radius);
