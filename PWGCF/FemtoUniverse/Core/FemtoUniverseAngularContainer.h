@@ -31,6 +31,8 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/O2DatabasePDGPlugin.h>
 
+#include <array>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -194,7 +196,7 @@ class FemtoUniverseAngularContainer
   template <bool isMC, typename T>
   void setPair(T const& part1, T const& part2, const int mult, bool use3dplots, float weight = 1.0f)
   {
-    float femtoObs, femtoObsMC;
+    float femtoObs = NAN, femtoObsMC = NAN;
     // Calculate femto observable and the mT with reconstructed information
     if constexpr (FemtoObs == femto_universe_angular_container::Observable::kstar) {
       femtoObs = FemtoUniverseMath::getkstar(part1, mMassOne, part2, mMassTwo);
@@ -225,9 +227,9 @@ class FemtoUniverseAngularContainer
   }
 
  protected:
-  o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;                ///< For QA output
-  static constexpr std::string_view FolderName[2] = {"SameEvent", "MixedEvent"}; ///< Folder naming for the output according to EventType
-  static constexpr std::string_view FolderSuffix[3] = {"", "_LS", "_ULS"};       ///< Suffix for the folder name in case of analyses of like-sign and unlke-sign pairs
+  o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;                             ///< For QA output
+  static constexpr std::array<std::string_view, 2> FolderName = {"SameEvent", "MixedEvent"};  ///< Folder naming for the output according to EventType
+  static constexpr std::array<std::string_view, 3> FolderSuffix = {"", "_LS", "_ULS"};        ///< Suffix for the folder name in case of analyses of like-sign and unlke-sign pairs
   static constexpr femto_universe_angular_container::Observable FemtoObs = obs;  ///< Femtoscopic observable to be computed (according to femto_universe_angular_container::Observable)
   static constexpr int EventType = eventType;                                    ///< Type of the event (same/mixed, according to femto_universe_angular_container::EventType)
   float mMassOne = 0.f;                                                          ///< PDG mass of particle 1

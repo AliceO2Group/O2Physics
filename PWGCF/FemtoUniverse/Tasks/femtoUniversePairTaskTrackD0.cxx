@@ -860,7 +860,7 @@ struct FemtoUniversePairTaskTrackD0 {
       }
       // // Close Pair Rejection
       if (ConfCPR.confIsCPR.value) {
-        if (pairCloseRejection.isClosePair(track, d0candidate, parts, magFieldTesla, femto_universe_container::EventType::same)) {
+        if (pairCloseRejection.isClosePair(track, d0candidate, parts, magFieldTesla, femto_universe_angular_container::EventType::same)) {
           continue;
         }
       }
@@ -1063,7 +1063,7 @@ struct FemtoUniversePairTaskTrackD0 {
       }
       // // Close Pair Rejection
       if (ConfCPR.confIsCPR.value) {
-        if (pairCloseRejection.isClosePair(track, d0candidate, parts, magFieldTesla, femto_universe_container::EventType::mixed)) {
+        if (pairCloseRejection.isClosePair(track, d0candidate, parts, magFieldTesla, femto_universe_angular_container::EventType::mixed)) {
           continue;
         }
       }
@@ -1493,9 +1493,9 @@ struct FemtoUniversePairTaskTrackD0 {
         continue;
       }
 
-      const int pdgCode = static_cast<int>(part.tempFitVar());
-      const int8_t hfFlagMcGen = static_cast<int8_t>(part.mLambda());
-      const int8_t hfFlagMcOrigin = static_cast<int8_t>(part.mAntiLambda());
+      const auto pdgCode = static_cast<int>(part.tempFitVar());
+      const auto hfFlagMcGen = static_cast<int8_t>(part.mLambda());
+      const auto hfFlagMcOrigin = static_cast<int8_t>(part.mAntiLambda());
       const auto& pdgParticle = pdgMC->GetParticle(pdgCode);
       if (!pdgParticle) {
         continue;
