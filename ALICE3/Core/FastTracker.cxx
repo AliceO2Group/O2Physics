@@ -68,6 +68,9 @@ FastTracker::SiliconLayerHits FastTracker::countSiliconLayerHits(const o2::track
   }
   const double ux = std::cos(phi), uy = std::sin(phi);
   constexpr double MinCurvature = 1.e-8;
+  constexpr double MinAbsTgl = 1.e-12;         // track parallel to the disk plane
+  constexpr double MinCenterDistance = 1.e-10; // helix axis on the beam line
+  constexpr double PositionTolerance = 1.e-5;  // cm
   constexpr double TwoPi = 6.2831853071795864769;
 
   for (const auto& layer : layers) {
@@ -83,7 +86,7 @@ FastTracker::SiliconLayerHits FastTracker::countSiliconLayerHits(const o2::track
         LOG(fatal) << "Invalid silicon disk geometry: " << layer;
         continue;
       }
-      if (std::abs(tgl) < 1.e-12) {
+      if (std::abs(tgl) < MinAbsTgl) {
         continue;
       }
       const double distance = (diskZ - z) / tgl;
@@ -122,7 +125,7 @@ FastTracker::SiliconLayerHits FastTracker::countSiliconLayerHits(const o2::track
       const double discriminant = projection * projection + r * r - x * x - y * y;
       if (discriminant >= 0.) {
         const double root = std::sqrt(discriminant);
-        for (const double distance : {-projection - root, -projection + root}) {
+        for (const double distance : {-projection - root, -projection + root}) { // o2-linter: disable=const-ref-in-for-loop (trivially copyable type)
           if (distance >= 0. && std::abs(z + distance * tgl) <= halfLength) {
             reached = true;
             break;
@@ -133,7 +136,7 @@ FastTracker::SiliconLayerHits FastTracker::countSiliconLayerHits(const o2::track
       const double cx = x - uy / curvature, cy = y + ux / curvature;
       const double trackRadius = 1. / std::abs(curvature);
       const double centerDistance = std::hypot(cx, cy);
-      if (centerDistance < 1.e-10 && std::abs(trackRadius - r) < 1.e-5) {
+      if (centerDistance < MinCenterDistance && std::abs(trackRadius - r) < PositionTolerance) {
         const double endZ = z + TwoPi * trackRadius * tgl;
         reached = std::min(z, endZ) <= halfLength && std::max(z, endZ) >= -halfLength;
       } else if (centerDistance > 0. && centerDistance <= trackRadius + r &&
@@ -142,12 +145,12 @@ FastTracker::SiliconLayerHits FastTracker::countSiliconLayerHits(const o2::track
         const double perpendicular = std::sqrt(std::max(0., r * r - along * along));
         const double nx = cx / centerDistance, ny = cy / centerDistance;
         const double startX = x - cx, startY = y - cy;
-        for (const double sign : {-1., 1.}) {
+        for (const double sign : {-1., 1.}) { // o2-linter: disable=const-ref-in-for-loop (trivially copyable type)
           const double ix = along * nx - sign * perpendicular * ny;
           const double iy = along * ny + sign * perpendicular * nx;
           const double vx = ix - cx, vy = iy - cy;
           double angle = std::atan2(startX * vy - startY * vx, startX * vx + startY * vy);
-          if (std::hypot(ix - x, iy - y) < 1.e-5) {
+          if (std::hypot(ix - x, iy - y) < PositionTolerance) {
             angle = 0.;
           }
           if (curvature < 0.) {
