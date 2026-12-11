@@ -287,16 +287,17 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   Configurable<std::vector<std::string>> cfMultNContribBound{"cfMultNContribBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of mult vs. nContrib switch, convention {upper bound, lower bound}"};
   Configurable<std::vector<std::string>> cfCorrRefMultBound{"cfCorrRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. ref mult switch, convention {upper bound, lower bound}"};
   Configurable<std::vector<std::string>> cfCentRefMultBound{"cfCentRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. centrality switch, convention {upper bound, lower bound}"};
+  Configurable<float> cfPeripheralInf{"cfPeripheralInf", 60., "the limit where cent > cfPeripheralInf is considered peripheral"};
 
   // particle level cuts
   Configurable<std::vector<std::string>> cfParticleCutSwitch{"cfParticleCutSwitch", {"1Pt", "1Eta", "1TpcNClsFound", "1DcaXy", "1DcaZ", "1ItsNCls", "1Charge", "1TpcNClsCrossedRows", "1TpcChi2NCl", "1ItsChi2NCl"}, "particle cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
   Configurable<std::vector<float>> cfPtCutRange{"cfPtCutRange", {0.2, 5.}, "pt cut range: {min, max}[GeV/c], with convention: min <= pt <= max"};
-  Configurable<std::vector<float>> cfEtaCutRange{"cfEtaCutRange", {-0.8, 0.8}, "eta cut range: {min, max}, with convention: min <= eta <= max"};
-  Configurable<int> cfTpcNClsFoundInf{"cfTpcNClsFoundInf", 80, "inf of cut on the number of found TPC clusters associated with a reconstructed track, with convention: cfTpcNClsFoundInf <= TpcNClsFound"};
-  Configurable<int> cfItsNClsInf{"cfItsNClsInf", 5, "inf of cut on the number of found ITS clusters associated with a reconstructed track, with convention: cfItsNClsInf <= itsNCls"};
+  Configurable<std::vector<float>> cfEtaCutRange{"cfEtaCutRange", {-0.8, 0.8}, "eta cut range: {min, max}, with convention: min < eta < max"};
+  Configurable<int> cfTpcNClsFoundInf{"cfTpcNClsFoundInf", 60, "inf of cut on the number of found TPC clusters associated with a reconstructed track, with convention: cfTpcNClsFoundInf <= TpcNClsFound"};
+  Configurable<int> cfItsNClsInf{"cfItsNClsInf", 4, "inf of cut on the number of found ITS clusters associated with a reconstructed track, with convention: cfItsNClsInf <= itsNCls"};
   Configurable<int> cfTpcNClsCrossedRowsInf{"cfTpcNClsCrossedRowsInf", 70, "inf of cut on the number of crossed TPC Rows associated with a reconstructed track, with convention: cfTpcNClsCrossedRowsInf <= tpcNClsCrossedRows"};
-  Configurable<std::vector<float>> cfDcaXyCutRange{"cfDcaXyCutRange", {-2.4, 2.4}, "range of cut on signed transverse distance of closest approach between the reconstructed track and the primary interaction vertex in x-y plane: {min, max}, with convention: min <= dcaXY <= max"};
-  Configurable<std::vector<float>> cfDcaZCutRange{"cfDcaZCutRange", {-3.2, 3.2}, "range of cut on signed transverse distance of closest approach between the reconstructed track and the primary interaction vertex in z direction: {min, max}, with convention: min <= dcaZ <= max"};
+  Configurable<std::vector<float>> cfDcaXyCutRange{"cfDcaXyCutRange", {-2.4, 2.4}, "range of cut on signed transverse distance of closest approach between the reconstructed track and the primary interaction vertex in x-y plane: {min, max}, with convention: min < dcaXY < max"};
+  Configurable<std::vector<float>> cfDcaZCutRange{"cfDcaZCutRange", {-3.2, 3.2}, "range of cut on signed transverse distance of closest approach between the reconstructed track and the primary interaction vertex in z direction: {min, max}, with convention: min < dcaZ < max"};
   Configurable<float> cfTpcChi2NClSup{"cfTpcChi2NClSup", 4., "sup of cut on the Chi2 / cluster for the TPC track segment associated with a reconstructed track, with convention: cfTpcChi2NClSup < TpcChi2NCl"};
   Configurable<float> cfItsChi2NClSup{"cfItsChi2NClSup", 36., "sup of cut on the Chi2 / cluster for the ITS track segment associated with a reconstructed track, with convention: cfItsChi2NClSup < ItsChi2NCl"};
 
@@ -321,6 +322,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     float fCorrCentCutPercentage = 20.;
     float fTpcChi2NClSup = 4.;
     float fItsChi2NClSup = 36.;
+    float fPeripheralInf = 60.;
 
     std::vector<std::string> fEventCutSwitch;
     std::vector<int> fEventCutOrdering;
@@ -748,9 +750,11 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           case eIsGoodITSLayersAll:
             doNotPassCut = !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll);
             break;
-          case eIsGoodZvtxFT0vsPV:
-            doNotPassCut = !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV);
+          case eIsGoodZvtxFT0vsPV: {
+            auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
+            doNotPassCut = (thisCent <= tc.fPeripheralInf && !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV));
             break;
+          }
           case eNoHighMultCollInPrevRof:
             doNotPassCut = !collision.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof);
             break;
@@ -912,7 +916,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
             break;
           case eEtaCut:
             if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
-              doNotPassCut = (track.eta() < tc.fEtaCutRange[0] || track.eta() > tc.fEtaCutRange[1]);
+              doNotPassCut = (track.eta() <= tc.fEtaCutRange[0] || track.eta() >= tc.fEtaCutRange[1]);
             }
             if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
               auto thisMCParticle = track.mcParticle();
@@ -951,10 +955,10 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
             doNotPassCut = (track.tpcNClsFound() < tc.fTpcNClsFoundInf);
             break;
           case eDcaXyCut:
-            doNotPassCut = (track.dcaXY() < tc.fDcaXyCutRange[0] || track.dcaXY() > tc.fDcaXyCutRange[1]);
+            doNotPassCut = (track.dcaXY() <= tc.fDcaXyCutRange[0] || track.dcaXY() >= tc.fDcaXyCutRange[1]);
             break;
           case eDcaZCut:
-            doNotPassCut = (track.dcaZ() < tc.fDcaZCutRange[0] || track.dcaZ() > tc.fDcaZCutRange[1]);
+            doNotPassCut = (track.dcaZ() <= tc.fDcaZCutRange[0] || track.dcaZ() >= tc.fDcaZCutRange[1]);
             break;
           case eItsNClsCut:
             doNotPassCut = (track.itsNCls() < tc.fItsNClsInf);
@@ -1360,6 +1364,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     tc.fObsHarmCentStr = cfObsHarmCent.value;
     tc.fObsHarmMultStr = cfObsHarmMult.value;
     tc.fObsHarmGapCentStr = cfObsHarmGapCent.value;
+    tc.fPeripheralInf = cfPeripheralInf;
 
     for (const auto& cutSwitch : tc.fEventCutSwitch) {
       if (cutSwitch.ends_with("Sel8")) {
