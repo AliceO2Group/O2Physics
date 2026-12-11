@@ -1239,7 +1239,7 @@ struct UpcVmRof {
   void processDataCols(ColSel const& col, BCsTSsSels const& bcs, TRKs const& tracks,
                        aod::FV0As const& fv0s, aod::FT0s const& ft0s, aod::FDDs const& fdds, aod::Zdcs const& zdcs)
   {
-    bool isTwoBody, isFourBody;
+    bool isTwoBody = false, isFourBody = false;
     fillCollisionTables(col, bcs, tracks, fv0s, ft0s, fdds, zdcs, isTwoBody, isFourBody);
   } // end processDataCols
   PROCESS_SWITCH(UpcVmRof, processDataCols, "process real data or mc reco, no mc truth", true);
@@ -1256,7 +1256,7 @@ struct UpcVmRof {
       }
     }
 
-    bool isTwoBody, isFourBody;
+    bool isTwoBody = false, isFourBody = false;
     auto selTrks = fillCollisionTables(col, bcs, tracks, fv0s, ft0s, fdds, zdcs, isTwoBody, isFourBody);
     if (!isTwoBody && !isFourBody) {
       return; // event was not written to the reco tables either

@@ -31,6 +31,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <string_view>
@@ -51,6 +52,7 @@ enum TrackHist {
   kPTpc,
   kItsCluster,
   kItsClusterIb,
+  kItsLayerHits,
   kTpcCrossedRows,
   kTpcCluster,
   kTpcClusterOverCrossedRows,
@@ -200,6 +202,8 @@ constexpr const char PrefixLc1PionDauBinning[] = "Lc1PionDauBinning";
 constexpr const char PrefixCascadePosDauBinning[] = "CascadePosDauBinning";
 constexpr const char PrefixCascadeNegDauBinning[] = "CascadeNegDauBinning";
 constexpr const char PrefixCascadeBachelorBinning[] = "CascadeBachelorBinning";
+constexpr const char PrefixSigma0PosDauBinning[] = "Sigma0PosDauBinning";
+constexpr const char PrefixSigma0NegDauBinning[] = "Sigma0NegDauBinning";
 constexpr const char PrefixKinkChaDauBinning[] = "KinkChaDauBinning";
 constexpr const char PrefixResonancePosDauBinning[] = "ResonancePosDauBinning";
 constexpr const char PrefixResonanceNegDauBinning[] = "ResonanceNegDauBinning";
@@ -225,6 +229,8 @@ using ConfLc1PionDauBinning = ConfTrackBinning<PrefixLc1PionDauBinning>;
 using ConfCascadePosDauBinning = ConfTrackBinning<PrefixCascadePosDauBinning>;
 using ConfCascadeNegDauBinning = ConfTrackBinning<PrefixCascadeNegDauBinning>;
 using ConfCascadeBachelorBinning = ConfTrackBinning<PrefixCascadeBachelorBinning>;
+using ConfSigma0PosDauBinning = ConfTrackBinning<PrefixSigma0PosDauBinning>;
+using ConfSigma0NegDauBinning = ConfTrackBinning<PrefixSigma0NegDauBinning>;
 // for dN/deta tracks
 constexpr const char PrefixDndetaTrackGlobalBinning[] = "DndetaTrackGlobalBinning";
 constexpr const char PrefixDndetaTrackItsOnlyBinning[] = "DndetaTrackItsOnlyBinning";
@@ -362,6 +368,7 @@ constexpr std::array<histmanager::HistInfo<TrackHist>, kTrackHistLast>
       {kPTpc, o2::framework::HistType::kTH1F, "hPTpc", "Momentum at inner wall of TPC; p_{TPC}; Entries"},
       {kItsCluster, o2::framework::HistType::kTH1F, "hItsCluster", "ITS cluster; ITS cluster; Entries"},
       {kItsClusterIb, o2::framework::HistType::kTH1F, "hItsClusterIb", "ITS cluster in inner barrel; ITS IB cluster; Entries"},
+      {kItsLayerHits, o2::framework::HistType::kTH1F, "hItsLayerHits", "ITS hits per layer; ITS layer; Entries"},
       {kTpcCrossedRows, o2::framework::HistType::kTH1F, "hTpcCrossedRows", "TPC crossed rows; TPC crossed rows; Entries"},
       {kTpcCluster, o2::framework::HistType::kTH1F, "hTpcCluster", "TPC cluster found; TPC cluster found; Entries"},
       {kTpcClusterOverCrossedRows, o2::framework::HistType::kTH1F, "hTpcClusterOverCrossedRows", "TPC cluster found over TPC crossed rows; TPC cluster found / TPC crossed rows; Entries"},
@@ -484,6 +491,7 @@ constexpr std::array<histmanager::HistInfo<TrackHist>, kTrackHistLast>
     {kPTpc, {(confQa).p}},                                                                     \
     {kItsCluster, {(confQa).itsCluster}},                                                      \
     {kItsClusterIb, {(confQa).itsClusterIb}},                                                  \
+    {kItsLayerHits, {{7, -0.5, 6.5}}},                                                         \
     {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},                                       \
     {kPtVsPhi, {(confAnalysis).pt, (confAnalysis).phi}},                                       \
     {kPhiVsEta, {(confAnalysis).phi, (confAnalysis).eta}},                                     \
@@ -690,6 +698,13 @@ constexpr char PrefixCascadePosDaughterQa[] = "CascadePosDauQa/";
 constexpr char PrefixCascadeNegDaughterQa[] = "CascadeNegDauQa/";
 constexpr char PrefixCascadeBachelorQa[] = "CascadeBachelorQa/";
 
+constexpr char PrefixSigma0PosDaughterSe[] = "Sigma0PosDau/SE/";
+constexpr char PrefixSigma0NegDaughterSe[] = "Sigma0NegDau/SE/";
+constexpr char PrefixSigma0PosDaughterMe[] = "Sigma0PosDau/ME/";
+constexpr char PrefixSigma0NegDaughterMe[] = "Sigma0NegDau/ME/";
+constexpr char PrefixSigma0PosDaughterQa[] = "Sigma0PosDauQa/";
+constexpr char PrefixSigma0NegDaughterQa[] = "Sigma0NegDauQa/";
+
 constexpr char PrefixKinkChaDaughterSe[] = "KinkChaDau/SE/";
 constexpr char PrefixKinkChaDaughterMe[] = "KinkChaDau/ME/";
 constexpr char PrefixKinkChaDaughterQa[] = "KinkChaDauQa/";
@@ -793,6 +808,10 @@ class TrackHistManager
   }
 
  private:
+  static constexpr int NItsLayers = 7;
+  static constexpr int ItsClusterSizeBits = 4; // ITS cluster size stored with 4 bits per layer
+  static constexpr uint32_t ItsClusterSizeMask = 0xf;
+
   // shared dispatch for all init() overloads above -- the only thing that differs between them
   // is how mAbsCharge/mPdgCode/mPuritySlotMask get computed
   template <modes::Mode mode>
@@ -905,6 +924,7 @@ class TrackHistManager
     mHistogramRegistry->add(qaDir + getHistNameV2(kPTpc, HistTable), getHistDesc(kPTpc, HistTable), getHistType(kPTpc, HistTable), {Specs.at(kPTpc)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kItsCluster, HistTable), getHistDesc(kItsCluster, HistTable), getHistType(kItsCluster, HistTable), {Specs.at(kItsCluster)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kItsClusterIb, HistTable), getHistDesc(kItsClusterIb, HistTable), getHistType(kItsClusterIb, HistTable), {Specs.at(kItsClusterIb)});
+    mHistogramRegistry->add(qaDir + getHistNameV2(kItsLayerHits, HistTable), getHistDesc(kItsLayerHits, HistTable), getHistType(kItsLayerHits, HistTable), {Specs.at(kItsLayerHits)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kTpcCrossedRows, HistTable), getHistDesc(kTpcCrossedRows, HistTable), getHistType(kTpcCrossedRows, HistTable), {Specs.at(kTpcCrossedRows)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kTpcCluster, HistTable), getHistDesc(kTpcCluster, HistTable), getHistType(kTpcCluster, HistTable), {Specs.at(kTpcCluster)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kTpcClusterOverCrossedRows, HistTable), getHistDesc(kTpcClusterOverCrossedRows, HistTable), getHistType(kTpcClusterOverCrossedRows, HistTable), {Specs.at(kTpcClusterOverCrossedRows)});
@@ -1121,6 +1141,12 @@ class TrackHistManager
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kPTpc, HistTable)), track.tpcInnerParam());
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsCluster, HistTable)), static_cast<float>(track.itsNCls()));
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsClusterIb, HistTable)), static_cast<float>(track.itsNClsInnerBarrel()));
+    // a layer has a hit if its cluster size (4 bits per layer) is non-zero
+    for (int layer = 0; layer < NItsLayers; layer++) {
+      if ((track.itsClusterSizes() >> (ItsClusterSizeBits * layer)) & ItsClusterSizeMask) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsLayerHits, HistTable)), layer);
+      }
+    }
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kTpcCrossedRows, HistTable)), static_cast<float>(track.tpcNClsCrossedRows()));
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kTpcCluster, HistTable)), static_cast<float>(track.tpcNClsFound()));
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kTpcClusterOverCrossedRows, HistTable)), static_cast<float>(track.tpcNClsFound()) / static_cast<float>(track.tpcNClsCrossedRows()));

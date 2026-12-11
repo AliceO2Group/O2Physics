@@ -59,8 +59,8 @@ template <typename T>
 int trackpid(const T& track, bool use_tof)
 {
   int pid = 0;
-  float pi, ka, pr;
-  float tpi, tka, tpr;
+  float pi = NAN, ka = NAN, pr = NAN;
+  float tpi = NAN, tka = NAN, tpr = NAN;
   pi = std::abs(track.tpcNSigmaPi());
   ka = std::abs(track.tpcNSigmaKa());
   pr = std::abs(track.tpcNSigmaPr());

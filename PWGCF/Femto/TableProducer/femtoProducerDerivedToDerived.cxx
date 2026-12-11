@@ -141,97 +141,92 @@ struct FemtoProducerDerivedToDerived {
     mcbuilder::McBuilderDerivedToDerived mcBuilder;
   } builders;
 
-  // collision builder
-  collisionbuilder::ConfCollisionSelection collisionSelection;
-  o2::framework::expressions::Filter collisionFilter = MAKE_COLLISION_FILTER(collisionSelection);
-  collisionbuilder::CollisionBuilderDerivedToDerivedProducts collisionBuilderProducts;
-  collisionbuilder::ConfCollisionDownsampling confCollisionDownsampling;
+  // all configurable groups, grouped into a single data member (no prefix: option names are unchanged)
+  struct : o2::framework::ConfigurableGroup {
+    collisionbuilder::ConfCollisionSelection collisionSelection;
+    collisionbuilder::ConfCollisionDownsampling confCollisionDownsampling;
+    trackbuilder::ConfTrackTablesDerivedToDerived confTrackBuilder;
+    trackbuilder::ConfTrackSelection1 trackSelections1;
+    trackbuilder::ConfTrackSelection2 trackSelections2;
+    v0builder::ConfV0TablesDerivedToDerived confV0Builder;
+    v0builder::ConfLambdaSelection1 lambdaSelection1;
+    v0builder::ConfK0shortSelection1 k0shortSelection1;
+    twotrackresonancebuilder::ConfTwoTrackResonanceTablesDerivedToDerived confResonanceBuilder;
+    twotrackresonancebuilder::ConfRho0Selection rho0Selection;
+    twotrackresonancebuilder::ConfPhiSelection phiSelection;
+    kinkbuilder::ConfKinkTablesDerivedToDerived confKinkBuilder;
+    kinkbuilder::ConfSigmaSelection1 sigmaSelection1;
+    kinkbuilder::ConfSigmaPlusSelection1 sigmaPlusSelection1;
+    kinkbuilder::ConfSigmaPlusPcmSelection1 sigmaPlusPcmSelection1;
+    cascadebuilder::ConfCascadeTablesDerivedToDerived confCascadeBuilder;
+    cascadebuilder::ConfXiSelection xiSelection;
+    cascadebuilder::ConfOmegaSelection omegaSelection;
+    mcbuilder::ConfMcTablesDerivedToDerived confMcBuilder;
+  } confs;
 
-  // track builder
-  trackbuilder::TrackBuilderDerivedToDerivedProducts trackBuilderProducts;
-  trackbuilder::ConfTrackTablesDerivedToDerived confTrackBuilder;
-  trackbuilder::ConfTrackSelection1 trackSelections1;
-  trackbuilder::ConfTrackSelection2 trackSelections2;
+  // all Produces groups, grouped into a single data member
+  struct : o2::framework::ProducesGroup {
+    collisionbuilder::CollisionBuilderDerivedToDerivedProducts collisionBuilderProducts;
+    trackbuilder::TrackBuilderDerivedToDerivedProducts trackBuilderProducts;
+    v0builder::V0BuilderDerivedToDerivedProducts v0BuilderProducts;
+    twotrackresonancebuilder::TwoTrackResonanceBuilderDerivedToDerivedProducts resonanceBuilderProducts;
+    kinkbuilder::KinkBuilderDerivedToDerivedProducts kinkBuilderProducts;
+    cascadebuilder::CascadeBuilderDerivedToDerivedProducts cascadeBuilderProducts;
+    mcbuilder::McBuilderDerivedToDerivedProducts mcBuilderProducts;
+  } products;
 
-  o2::framework::Partition<femtotables::FemtoTracks> trackPartition1 = MAKE_TRACK_PARTITION(trackSelections1);
-  o2::framework::Partition<femtotables::FemtoTracks> trackPartition2 = MAKE_TRACK_PARTITION(trackSelections2);
+  o2::framework::expressions::Filter collisionFilter = MAKE_COLLISION_FILTER(confs.collisionSelection);
 
-  o2::framework::Partition<femtotables::FemtoTracksWithMass> trackWithMassPartition1 = MAKE_TRACK_PARTITION_WITH_MASS(trackSelections1);
-  o2::framework::Partition<femtotables::FemtoTracksWithMass> trackWithMassPartition2 = MAKE_TRACK_PARTITION_WITH_MASS(trackSelections2);
+  o2::framework::Partition<femtotables::FemtoTracks> trackPartition1 = MAKE_TRACK_PARTITION(confs.trackSelections1);
+  o2::framework::Partition<femtotables::FemtoTracks> trackPartition2 = MAKE_TRACK_PARTITION(confs.trackSelections2);
 
-  o2::framework::Partition<femtotables::FemtoTracksWithFitVars> trackWithFitVarsPartition1 = MAKE_TRACK_PARTITION(trackSelections1);
-  o2::framework::Partition<femtotables::FemtoTracksWithFitVars> trackWithFitVarsPartition2 = MAKE_TRACK_PARTITION(trackSelections2);
+  o2::framework::Partition<femtotables::FemtoTracksWithMass> trackWithMassPartition1 = MAKE_TRACK_PARTITION_WITH_MASS(confs.trackSelections1);
+  o2::framework::Partition<femtotables::FemtoTracksWithMass> trackWithMassPartition2 = MAKE_TRACK_PARTITION_WITH_MASS(confs.trackSelections2);
 
-  // v0 builder
-  v0builder::V0BuilderDerivedToDerivedProducts v0BuilderProducts;
-  v0builder::ConfV0TablesDerivedToDerived confV0Builder;
+  o2::framework::Partition<femtotables::FemtoTracksWithFitVars> trackWithFitVarsPartition1 = MAKE_TRACK_PARTITION(confs.trackSelections1);
+  o2::framework::Partition<femtotables::FemtoTracksWithFitVars> trackWithFitVarsPartition2 = MAKE_TRACK_PARTITION(confs.trackSelections2);
 
-  v0builder::ConfLambdaSelection1 lambdaSelection1;
-  o2::framework::Partition<femtotables::FemtoLambdas> lambdaPartition = MAKE_LAMBDA_PARTITION(lambdaSelection1);
-  o2::framework::Partition<femtotables::FemtoLambdasWithFitVars> lambdaWithFitVarsPartition = MAKE_LAMBDA_PARTITION(lambdaSelection1);
+  o2::framework::Partition<femtotables::FemtoLambdas> lambdaPartition = MAKE_LAMBDA_PARTITION(confs.lambdaSelection1);
+  o2::framework::Partition<femtotables::FemtoLambdasWithFitVars> lambdaWithFitVarsPartition = MAKE_LAMBDA_PARTITION(confs.lambdaSelection1);
 
-  v0builder::ConfK0shortSelection1 k0shortSelection1;
-  o2::framework::Partition<femtotables::FemtoK0shorts> k0shortPartition = MAKE_K0SHORT_PARTITION(k0shortSelection1);
+  o2::framework::Partition<femtotables::FemtoK0shorts> k0shortPartition = MAKE_K0SHORT_PARTITION(confs.k0shortSelection1);
 
-  // two-track resonance builder
-  twotrackresonancebuilder::TwoTrackResonanceBuilderDerivedToDerivedProducts resonanceBuilderProducts;
-  twotrackresonancebuilder::ConfTwoTrackResonanceTablesDerivedToDerived confResonanceBuilder;
+  o2::framework::Partition<femtotables::FemtoRho0s> rho0Partition = MAKE_RESONANCE_0_PARTITON(confs.rho0Selection);
 
-  twotrackresonancebuilder::ConfRho0Selection rho0Selection;
-  o2::framework::Partition<femtotables::FemtoRho0s> rho0Partition = MAKE_RESONANCE_0_PARTITON(rho0Selection);
+  o2::framework::Partition<femtotables::FemtoPhis> phiPartition = MAKE_RESONANCE_0_PARTITON(confs.phiSelection);
 
-  twotrackresonancebuilder::ConfPhiSelection phiSelection;
-  o2::framework::Partition<femtotables::FemtoPhis> phiPartition = MAKE_RESONANCE_0_PARTITON(phiSelection);
+  o2::framework::Partition<femtotables::FemtoSigma> sigmaPartition = MAKE_SIGMA_PARTITION(confs.sigmaSelection1);
+  o2::framework::Partition<femtotables::FemtoSigmaExtendedWithTof> sigmaExtendedWithTofPartition = MAKE_SIGMA_PARTITION(confs.sigmaSelection1);
 
-  // kink builder
-  kinkbuilder::KinkBuilderDerivedToDerivedProducts kinkBuilderProducts;
-  kinkbuilder::ConfKinkTablesDerivedToDerived confKinkBuilder;
+  o2::framework::Partition<femtotables::FemtoSigmaPlus> sigmaPlusPartition = MAKE_SIGMAPLUS_PARTITION(confs.sigmaPlusSelection1);
+  o2::framework::Partition<femtotables::FemtoSigmaPlusExtendedWithTof> sigmaPlusExtendedWithTofPartition = MAKE_SIGMAPLUS_PARTITION(confs.sigmaPlusSelection1);
 
-  kinkbuilder::ConfSigmaSelection1 sigmaSelection1;
-  o2::framework::Partition<femtotables::FemtoSigma> sigmaPartition = MAKE_SIGMA_PARTITION(sigmaSelection1);
-  o2::framework::Partition<femtotables::FemtoSigmaExtendedWithTof> sigmaExtendedWithTofPartition = MAKE_SIGMA_PARTITION(sigmaSelection1);
+  o2::framework::Partition<femtotables::FemtoSigmaPlusPcm> sigmaPlusPcmPartition = MAKE_SIGMAPLUSPCM_PARTITION(confs.sigmaPlusPcmSelection1);
+  o2::framework::Partition<femtotables::FemtoSigmaPlusPcmExtended> sigmaPlusPcmExtendedPartition = MAKE_SIGMAPLUSPCM_PARTITION(confs.sigmaPlusPcmSelection1);
 
-  kinkbuilder::ConfSigmaPlusSelection1 sigmaPlusSelection1;
-  o2::framework::Partition<femtotables::FemtoSigmaPlus> sigmaPlusPartition = MAKE_SIGMAPLUS_PARTITION(sigmaPlusSelection1);
-  o2::framework::Partition<femtotables::FemtoSigmaPlusExtendedWithTof> sigmaPlusExtendedWithTofPartition = MAKE_SIGMAPLUS_PARTITION(sigmaPlusSelection1);
+  o2::framework::Partition<femtotables::FemtoXis> xiPartition = MAKE_CASCADE_PARTITION(confs.xiSelection);
+  o2::framework::Partition<femtotables::FemtoXisWithFitVars> xiWithFitVarsPartition = MAKE_CASCADE_PARTITION(confs.xiSelection);
 
-  kinkbuilder::ConfSigmaPlusPcmSelection1 sigmaPlusPcmSelection1;
-  o2::framework::Partition<femtotables::FemtoSigmaPlusPcm> sigmaPlusPcmPartition = MAKE_SIGMAPLUSPCM_PARTITION(sigmaPlusPcmSelection1);
-  o2::framework::Partition<femtotables::FemtoSigmaPlusPcmExtended> sigmaPlusPcmExtendedPartition = MAKE_SIGMAPLUSPCM_PARTITION(sigmaPlusPcmSelection1);
+  o2::framework::Partition<femtotables::FemtoOmegas> omegaPartition = MAKE_CASCADE_PARTITION(confs.omegaSelection);
+  o2::framework::Partition<femtotables::FemtoOmegasWithFitVars> omegaWithFitVarsPartition = MAKE_CASCADE_PARTITION(confs.omegaSelection);
 
-  // cascade builder
-  cascadebuilder::CascadeBuilderDerivedToDerivedProducts cascadeBuilderProducts;
-  cascadebuilder::ConfCascadeTablesDerivedToDerived confCascadeBuilder;
+  o2::framework::Partition<femtotables::FemtoMcTracks> mcTrackPartition1 = MAKE_TRACK_PARTITION(confs.trackSelections1);
+  o2::framework::Partition<femtotables::FemtoMcTracks> mcTrackPartition2 = MAKE_TRACK_PARTITION(confs.trackSelections2);
 
-  cascadebuilder::ConfXiSelection xiSelection;
-  o2::framework::Partition<femtotables::FemtoXis> xiPartition = MAKE_CASCADE_PARTITION(xiSelection);
-  o2::framework::Partition<femtotables::FemtoXisWithFitVars> xiWithFitVarsPartition = MAKE_CASCADE_PARTITION(xiSelection);
+  o2::framework::Partition<femtotables::FemtoMcTracksWithFitVars> mcTrackWithFitVarsPartition1 = MAKE_TRACK_PARTITION(confs.trackSelections1);
+  o2::framework::Partition<femtotables::FemtoMcTracksWithFitVars> mcTrackWithFitVarsPartition2 = MAKE_TRACK_PARTITION(confs.trackSelections2);
 
-  cascadebuilder::ConfOmegaSelection omegaSelection;
-  o2::framework::Partition<femtotables::FemtoOmegas> omegaPartition = MAKE_CASCADE_PARTITION(omegaSelection);
-  o2::framework::Partition<femtotables::FemtoOmegasWithFitVars> omegaWithFitVarsPartition = MAKE_CASCADE_PARTITION(omegaSelection);
+  o2::framework::Partition<femtotables::FemtoMcLambdas> mcLambdaPartition = MAKE_LAMBDA_PARTITION(confs.lambdaSelection1);
+  o2::framework::Partition<femtotables::FemtoMcXis> mcXiPartition = MAKE_CASCADE_PARTITION(confs.xiSelection);
 
-  // mc builder
-  mcbuilder::McBuilderDerivedToDerivedProducts mcBuilderProducts;
-  mcbuilder::ConfMcTablesDerivedToDerived confMcBuilder;
+  o2::framework::Partition<femtotables::FemtoMcSigma> mcSigmaPartition = MAKE_SIGMA_PARTITION(confs.sigmaSelection1);
+  o2::framework::Partition<femtotables::FemtoMcSigmaExtendedWithTof> mcSigmaExtendedWithTofPartition = MAKE_SIGMA_PARTITION(confs.sigmaSelection1);
 
-  o2::framework::Partition<femtotables::FemtoMcTracks> mcTrackPartition1 = MAKE_TRACK_PARTITION(trackSelections1);
-  o2::framework::Partition<femtotables::FemtoMcTracks> mcTrackPartition2 = MAKE_TRACK_PARTITION(trackSelections2);
+  o2::framework::Partition<femtotables::FemtoMcSigmaPlus> mcSigmaPlusPartition = MAKE_SIGMAPLUS_PARTITION(confs.sigmaPlusSelection1);
+  o2::framework::Partition<femtotables::FemtoMcSigmaPlusExtendedWithTof> mcSigmaPlusExtendedWithTofPartition = MAKE_SIGMAPLUS_PARTITION(confs.sigmaPlusSelection1);
 
-  o2::framework::Partition<femtotables::FemtoMcTracksWithFitVars> mcTrackWithFitVarsPartition1 = MAKE_TRACK_PARTITION(trackSelections1);
-  o2::framework::Partition<femtotables::FemtoMcTracksWithFitVars> mcTrackWithFitVarsPartition2 = MAKE_TRACK_PARTITION(trackSelections2);
-
-  o2::framework::Partition<femtotables::FemtoMcLambdas> mcLambdaPartition = MAKE_LAMBDA_PARTITION(lambdaSelection1);
-  o2::framework::Partition<femtotables::FemtoMcXis> mcXiPartition = MAKE_CASCADE_PARTITION(xiSelection);
-
-  o2::framework::Partition<femtotables::FemtoMcSigma> mcSigmaPartition = MAKE_SIGMA_PARTITION(sigmaSelection1);
-  o2::framework::Partition<femtotables::FemtoMcSigmaExtendedWithTof> mcSigmaExtendedWithTofPartition = MAKE_SIGMA_PARTITION(sigmaSelection1);
-
-  o2::framework::Partition<femtotables::FemtoMcSigmaPlus> mcSigmaPlusPartition = MAKE_SIGMAPLUS_PARTITION(sigmaPlusSelection1);
-  o2::framework::Partition<femtotables::FemtoMcSigmaPlusExtendedWithTof> mcSigmaPlusExtendedWithTofPartition = MAKE_SIGMAPLUS_PARTITION(sigmaPlusSelection1);
-
-  o2::framework::Partition<femtotables::FemtoMcSigmaPlusPcm> mcSigmaPlusPcmPartition = MAKE_SIGMAPLUSPCM_PARTITION(sigmaPlusPcmSelection1);
-  o2::framework::Partition<femtotables::FemtoMcSigmaPlusPcmExtended> mcSigmaPlusPcmExtendedPartition = MAKE_SIGMAPLUSPCM_PARTITION(sigmaPlusPcmSelection1);
+  o2::framework::Partition<femtotables::FemtoMcSigmaPlusPcm> mcSigmaPlusPcmPartition = MAKE_SIGMAPLUSPCM_PARTITION(confs.sigmaPlusPcmSelection1);
+  o2::framework::Partition<femtotables::FemtoMcSigmaPlusPcmExtended> mcSigmaPlusPcmExtendedPartition = MAKE_SIGMAPLUSPCM_PARTITION(confs.sigmaPlusPcmSelection1);
 
   void init(o2::framework::InitContext& /*context*/)
   {
@@ -310,24 +305,24 @@ struct FemtoProducerDerivedToDerived {
     // (i.e. at their 0 default) is harmless -- this also sidesteps each builder's "all
     // limits are 0" fatal check, which would otherwise fire for an unrelated species
     if (needsTrackBuilder) {
-      builders.trackBuilder.init(confTrackBuilder);
+      builders.trackBuilder.init(confs.confTrackBuilder);
     }
     if (needsV0Builder) {
-      builders.v0Builder.init(confV0Builder);
+      builders.v0Builder.init(confs.confV0Builder);
     }
     if (needsCascadeBuilder) {
-      builders.cascadeBuilder.init(confCascadeBuilder);
+      builders.cascadeBuilder.init(confs.confCascadeBuilder);
     }
     if (needsKinkBuilder) {
-      builders.kinkBuilder.init(confKinkBuilder);
+      builders.kinkBuilder.init(confs.confKinkBuilder);
     }
     if (needsResonanceBuilder) {
-      builders.resonanceBuilder.init(confResonanceBuilder);
+      builders.resonanceBuilder.init(confs.confResonanceBuilder);
     }
     if (needsMcBuilder) {
-      builders.mcBuilder.init(confMcBuilder);
+      builders.mcBuilder.init(confs.confMcBuilder);
     }
-    builders.collisionBuilder.init(confCollisionDownsampling);
+    builders.collisionBuilder.init(confs.confCollisionDownsampling);
   }
 
   // process functions
@@ -341,8 +336,8 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracks, "Process tracks", true);
@@ -357,8 +352,8 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksWithEventShape, "Process tracks, carrying through the collision's event-shape information (Qvec/EventPlaneAngle)", false);
@@ -373,8 +368,8 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackWithMassPartition1, trackWithMassPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackWithMassPartition1, trackWithMassPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksWithMass, "Process tracks with mass", false);
@@ -389,8 +384,8 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksWithFitVars, "Process tracks, carrying through their purity and DCA (fraction-extraction) tables", false);
@@ -405,9 +400,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksLambdas, "Process lambdas and tracks", false);
@@ -422,9 +417,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackWithMassPartition1, trackWithMassPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackWithMassPartition1, trackWithMassPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksWithMassLambdas, "Process lambdas and tracks with mass", false);
@@ -439,9 +434,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaWithFitVarsPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaWithFitVarsPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksLambdasWithFitVars, "Process lambdas and tracks, carrying through the tracks' purity/DCA tables and the lambdas' fraction-extraction table", false);
@@ -456,8 +451,8 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdas, "Process lambdas only (produced track table contains daughers only)", false);
@@ -472,9 +467,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.cascadeBuilder.processXis(col, xis, tracks, xiPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.cascadeBuilder.processXis(col, xis, tracks, xiPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksXis, "Process tracks and xis", false);
@@ -489,9 +484,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.cascadeBuilder.processXis(col, xis, tracks, xiWithFitVarsPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.cascadeBuilder.processXis(col, xis, tracks, xiWithFitVarsPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksXisWithFitVars, "Process tracks and xis, carrying through the tracks' purity/DCA tables and the xis' fraction-extraction table", false);
@@ -506,9 +501,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.cascadeBuilder.processOmegas(col, omegas, tracks, omegaPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.cascadeBuilder.processOmegas(col, omegas, tracks, omegaPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksOmegas, "Process tracks and omegas", false);
@@ -523,9 +518,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.cascadeBuilder.processOmegas(col, omegas, tracks, omegaWithFitVarsPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.cascadeBuilder.processOmegas(col, omegas, tracks, omegaWithFitVarsPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksOmegasWithFitVars, "Process tracks and omegas, carrying through the tracks' purity/DCA tables and the omegas' fraction-extraction table", false);
@@ -540,9 +535,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.v0Builder.processK0shorts(col, k0shorts, tracks, k0shortPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.v0Builder.processK0shorts(col, k0shorts, tracks, k0shortPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksK0shorts, "Process k0short and tracks", false);
@@ -557,9 +552,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.v0Builder.processK0shorts(col, k0shorts, tracks, k0shortPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackWithFitVarsPartition1, trackWithFitVarsPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.v0Builder.processK0shorts(col, k0shorts, tracks, k0shortPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksK0shortsWithFitVars, "Process k0short and tracks, carrying through the tracks' purity and DCA (fraction-extraction) tables", false);
@@ -574,9 +569,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.kinkBuilder.processSigma(col, sigma, tracks, sigmaPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.kinkBuilder.processSigma(col, sigma, tracks, sigmaPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigma, "Process sigma and tracks", false);
@@ -591,9 +586,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.kinkBuilder.processSigma(col, sigma, tracks, sigmaExtendedWithTofPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.kinkBuilder.processSigma(col, sigma, tracks, sigmaExtendedWithTofPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaExtendedWithTof, "Process sigma (with SigmaExtras and SigmaTofPids) and tracks", false);
@@ -608,9 +603,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.kinkBuilder.processSigmaPlus(col, sigmaplus, tracks, sigmaPlusPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.kinkBuilder.processSigmaPlus(col, sigmaplus, tracks, sigmaPlusPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlus, "Process sigmaPlus and tracks", false);
@@ -625,9 +620,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.kinkBuilder.processSigmaPlus(col, sigmaplus, tracks, sigmaPlusExtendedWithTofPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.kinkBuilder.processSigmaPlus(col, sigmaplus, tracks, sigmaPlusExtendedWithTofPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusExtendedWithTof, "Process sigmaPlus (with SigmaPlusExtras and SigmaPlusTofPids) and tracks", false);
@@ -642,9 +637,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.kinkBuilder.processSigmaPlusPcm(col, sigmapluspcm, tracks, sigmaPlusPcmPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.kinkBuilder.processSigmaPlusPcm(col, sigmapluspcm, tracks, sigmaPlusPcmPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusPcm, "Process sigmaPlusPcm (with SigmaPlusPcmMlScores, selected on the BDT score) and tracks", false);
@@ -659,9 +654,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.kinkBuilder.processSigmaPlusPcm(col, sigmapluspcm, tracks, sigmaPlusPcmExtendedPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.kinkBuilder.processSigmaPlusPcm(col, sigmapluspcm, tracks, sigmaPlusPcmExtendedPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusPcmExtended, "Process sigmaPlusPcm (with SigmaPlusPcmMlScores and SigmaPlusPcmExtras, selected on the BDT score) and tracks", false);
@@ -676,9 +671,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.resonanceBuilder.processRho0s(col, rho0s, tracks, rho0Partition, builders.trackBuilder, cache, resonanceBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.resonanceBuilder.processRho0s(col, rho0s, tracks, rho0Partition, builders.trackBuilder, cache, products.resonanceBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksRho0, "Process rho0 and tracks", false);
@@ -693,9 +688,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
-      builders.resonanceBuilder.processPhis(col, phis, tracks, phiPartition, builders.trackBuilder, cache, resonanceBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.resonanceBuilder.processPhis(col, phis, tracks, phiPartition, builders.trackBuilder, cache, products.resonanceBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksPhi, "Process phi and tracks", false);
@@ -710,9 +705,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
-      builders.cascadeBuilder.processXis(col, xis, tracks, xiPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.cascadeBuilder.processXis(col, xis, tracks, xiPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdasXis, "Process lambdas and xis", false);
@@ -727,9 +722,9 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaWithFitVarsPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts);
-      builders.cascadeBuilder.processXis(col, xis, tracks, xiWithFitVarsPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.v0Builder.processLambdas(col, lambdas, tracks, lambdaWithFitVarsPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
+      builders.cascadeBuilder.processXis(col, xis, tracks, xiWithFitVarsPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdasXisWithFitVars, "Process lambdas and xis, carrying through their fraction-extraction tables", false);
@@ -753,11 +748,11 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackWithFitVarsPartition1, mcTrackWithFitVarsPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksMcWithFitVars, "Process tracks with MC information, carrying through their purity and DCA (fraction-extraction) tables", false);
@@ -779,10 +774,10 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
-      builders.v0Builder.processLambdasWithMc(col, lambdas, tracks, mcLambdaPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
+      builders.v0Builder.processLambdasWithMc(col, lambdas, tracks, mcLambdaPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdasMcWithFitVars, "Process lambdas only with MC information, carrying through their fraction-extraction table (produced track table contains daughters only)", false);
@@ -805,13 +800,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackWithFitVarsPartition1, mcTrackWithFitVarsPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.v0Builder.processLambdasWithMc(col, lambdas, tracks, mcLambdaPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.v0Builder.processLambdasWithMc(col, lambdas, tracks, mcLambdaPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksLambdasMcWithFitVars, "Process lambdas and tracks with MC information, carrying through the tracks' purity/DCA tables and the lambdas' fraction-extraction table", false);
@@ -834,13 +829,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackWithFitVarsPartition1, mcTrackWithFitVarsPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.cascadeBuilder.processXisWithMc(col, xis, tracks, mcXiPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                               builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.cascadeBuilder.processXisWithMc(col, xis, tracks, mcXiPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                               builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksXisMcWithFitVars, "Process tracks and xis with MC information, carrying through the tracks' purity/DCA tables and the xis' fraction-extraction table", false);
@@ -864,12 +859,12 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
-      builders.v0Builder.processLambdasWithMc(col, lambdas, tracks, mcLambdaPartition, builders.trackBuilder, cache, v0BuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.cascadeBuilder.processXisWithMc(col, xis, tracks, mcXiPartition, builders.trackBuilder, cache, cascadeBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                               builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
+      builders.v0Builder.processLambdasWithMc(col, lambdas, tracks, mcLambdaPartition, builders.trackBuilder, cache, products.v0BuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.cascadeBuilder.processXisWithMc(col, xis, tracks, mcXiPartition, builders.trackBuilder, cache, products.cascadeBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                               builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdasXisMcWithFitVars, "Process lambdas and xis with MC information, carrying through their fraction-extraction tables", false);
@@ -893,13 +888,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackPartition1, mcTrackPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.kinkBuilder.processSigmaWithMc(col, sigma, tracks, mcSigmaPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.kinkBuilder.processSigmaWithMc(col, sigma, tracks, mcSigmaPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaMc, "Process sigma and tracks with MC information", false);
@@ -923,13 +918,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackPartition1, mcTrackPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.kinkBuilder.processSigmaWithMc(col, sigma, tracks, mcSigmaExtendedWithTofPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.kinkBuilder.processSigmaWithMc(col, sigma, tracks, mcSigmaExtendedWithTofPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                              builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaExtendedWithTofMc, "Process sigma (with SigmaExtras and SigmaTofPids) and tracks with MC information", false);
@@ -953,13 +948,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackPartition1, mcTrackPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.kinkBuilder.processSigmaPlusWithMc(col, sigmaplus, tracks, mcSigmaPlusPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                                  builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.kinkBuilder.processSigmaPlusWithMc(col, sigmaplus, tracks, mcSigmaPlusPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                  builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusMc, "Process sigmaPlus and tracks with MC information", false);
@@ -983,13 +978,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackPartition1, mcTrackPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.kinkBuilder.processSigmaPlusWithMc(col, sigmaplus, tracks, mcSigmaPlusExtendedWithTofPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                                  builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.kinkBuilder.processSigmaPlusWithMc(col, sigmaplus, tracks, mcSigmaPlusExtendedWithTofPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                  builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusExtendedWithTofMc, "Process sigmaPlus (with SigmaPlusExtras and SigmaPlusTofPids) and tracks with MC information", false);
@@ -1013,13 +1008,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackPartition1, mcTrackPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.kinkBuilder.processSigmaPlusPcmWithMc(col, sigmapluspcm, tracks, mcSigmaPlusPcmPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                                     builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.kinkBuilder.processSigmaPlusPcmWithMc(col, sigmapluspcm, tracks, mcSigmaPlusPcmPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                     builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusPcmMc, "Process sigmaPlusPcm (with SigmaPlusPcmMlScores, selected on the BDT score) and tracks with MC information", false);
@@ -1043,13 +1038,13 @@ struct FemtoProducerDerivedToDerived {
       if (builders.collisionBuilder.collisionFailsDownsampling()) {
         continue;
       }
-      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
-      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, mcBuilderProducts);
+      builders.collisionBuilder.processCollision(col, products.collisionBuilderProducts);
+      builders.mcBuilder.fillCollisionWithLabel(col, mcCols, products.mcBuilderProducts);
       builders.trackBuilder.processTracksWithMc(col, tracks, mcTrackPartition1, mcTrackPartition2, cache,
-                                                trackBuilderProducts, collisionBuilderProducts,
-                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
-      builders.kinkBuilder.processSigmaPlusPcmWithMc(col, sigmapluspcm, tracks, mcSigmaPlusPcmExtendedPartition, builders.trackBuilder, cache, kinkBuilderProducts, trackBuilderProducts, collisionBuilderProducts,
-                                                     builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcBuilderProducts);
+                                                products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
+      builders.kinkBuilder.processSigmaPlusPcmWithMc(col, sigmapluspcm, tracks, mcSigmaPlusPcmExtendedPartition, builders.trackBuilder, cache, products.kinkBuilderProducts, products.trackBuilderProducts, products.collisionBuilderProducts,
+                                                     builders.mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, products.mcBuilderProducts);
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusPcmExtendedMc, "Process sigmaPlusPcm (with SigmaPlusPcmMlScores and SigmaPlusPcmExtras, selected on the BDT score) and tracks with MC information", false);

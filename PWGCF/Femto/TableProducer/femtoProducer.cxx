@@ -142,61 +142,51 @@ struct FemtoProducer {
     mcbuilder::McBuilder mcBuilder;
   } builders;
 
-  // ccdb config
-  collisionbuilder::ConfCcdb confCcdb;
+  // all configurable groups, grouped into a single data member (no prefix: option names are unchanged)
+  struct : o2::framework::ConfigurableGroup {
+    collisionbuilder::ConfCcdb confCcdb;
+    collisionbuilder::ConfCollisionTables confCollisionTables;
+    collisionbuilder::ConfCollisionFilters confCollisionFilters;
+    collisionbuilder::ConfCollisionBits confCollisionBits;
+    collisionbuilder::ConfCollisionRctFlags confCollisionRctFlags;
+    trackbuilder::ConfTrackTables confTrackTables;
+    trackbuilder::ConfTrackBits confTrackBits;
+    trackbuilder::ConfTrackFilters confTrackFilters;
+    v0builder::ConfV0Tables confV0Tables;
+    v0builder::ConfV0Filters confV0Filters;
+    v0builder::ConfK0shortBits confK0shortBits;
+    v0builder::ConfLambdaBits confLambdaBits;
+    photonbuilder::ConfPhotonTables confPhotonTables;
+    photonbuilder::ConfPhotonFilters confPhotonFilters;
+    photonbuilder::ConfPhotonBits confPhotonBits;
+    charmhadronbuilder::ConfCharmHadronFilters confCharmHadronFilters;
+    charmhadronbuilder::ConfCharmHadronTables confCharmHadronTables;
+    charmhadronbuilder::ConfD0Bits confD0Bits;
+    charmhadronbuilder::ConfLcBits confLcBits;
+    cascadebuilder::ConfCascadeTables confCascadeTables;
+    cascadebuilder::ConfCascadeFilters confCascadeFilters;
+    cascadebuilder::ConfXiBits confXiBits;
+    cascadebuilder::ConfOmegaBits confOmegaBits;
+    kinkbuilder::ConfKinkTables confKinkTables;
+    kinkbuilder::ConfKinkFilters confKinkFilters;
+    kinkbuilder::ConfSigmaBits confSigmaBits;
+    kinkbuilder::ConfSigmaPlusBits confSigmaPlusBits;
+    kinkbuilder::ConfSigmaPlusPcmBits confSigmaPlusPcmBits;
+    mcbuilder::ConfMc confMc;
+    mcbuilder::ConfMcTables confMcTables;
+  } confs;
 
-  // collision builder
-  collisionbuilder::CollisionBuilderProducts collisionBuilderProducts;
-  collisionbuilder::ConfCollisionTables confCollisionTables;
-  collisionbuilder::ConfCollisionFilters confCollisionFilters;
-  collisionbuilder::ConfCollisionBits confCollisionBits;
-  collisionbuilder::ConfCollisionRctFlags confCollisionRctFlags;
-
-  // track builder
-  trackbuilder::TrackBuilderProducts trackBuilderProducts;
-  trackbuilder::ConfTrackTables confTrackTables;
-  trackbuilder::ConfTrackBits confTrackBits;
-  trackbuilder::ConfTrackFilters confTrackFilters;
-
-  // v0 builders
-  v0builder::V0BuilderProducts v0builderProducts;
-  v0builder::ConfV0Tables confV0Tables;
-  v0builder::ConfV0Filters confV0Filters;
-  v0builder::ConfK0shortBits confK0shortBits;
-  v0builder::ConfLambdaBits confLambdaBits;
-
-  // photon (PCM) builder
-  photonbuilder::PhotonBuilderProducts photonBuilderProducts;
-  photonbuilder::ConfPhotonTables confPhotonTables;
-  photonbuilder::ConfPhotonFilters confPhotonFilters;
-  photonbuilder::ConfPhotonBits confPhotonBits;
-
-  // charm hadron builder
-  charmhadronbuilder::CharmHadronBuilderProducts charmHadronBuilderProducts;
-  charmhadronbuilder::ConfCharmHadronFilters confCharmHadronFilters;
-  charmhadronbuilder::ConfCharmHadronTables confCharmHadronTables;
-  charmhadronbuilder::ConfD0Bits confD0Bits;
-  charmhadronbuilder::ConfLcBits confLcBits;
-
-  // cascade builder
-  cascadebuilder::CascadeBuilderProducts cascadeBuilderProducts;
-  cascadebuilder::ConfCascadeTables confCascadeTables;
-  cascadebuilder::ConfCascadeFilters confCascadeFilters;
-  cascadebuilder::ConfXiBits confXiBits;
-  cascadebuilder::ConfOmegaBits confOmegaBits;
-
-  // kink builder
-  kinkbuilder::KinkBuilderProducts kinkBuilderProducts;
-  kinkbuilder::ConfKinkTables confKinkTables;
-  kinkbuilder::ConfKinkFilters confKinkFilters;
-  kinkbuilder::ConfSigmaBits confSigmaBits;
-  kinkbuilder::ConfSigmaPlusBits confSigmaPlusBits;
-  kinkbuilder::ConfSigmaPlusPcmBits confSigmaPlusPcmBits;
-
-  // mc builder
-  mcbuilder::ConfMc confMc;
-  mcbuilder::ConfMcTables confMcTables;
-  mcbuilder::McBuilderProducts mcProducts;
+  // all Produces groups, grouped into a single data member
+  struct : o2::framework::ProducesGroup {
+    collisionbuilder::CollisionBuilderProducts collisionBuilderProducts;
+    trackbuilder::TrackBuilderProducts trackBuilderProducts;
+    v0builder::V0BuilderProducts v0builderProducts;
+    photonbuilder::PhotonBuilderProducts photonBuilderProducts;
+    charmhadronbuilder::CharmHadronBuilderProducts charmHadronBuilderProducts;
+    cascadebuilder::CascadeBuilderProducts cascadeBuilderProducts;
+    kinkbuilder::KinkBuilderProducts kinkBuilderProducts;
+    mcbuilder::McBuilderProducts mcProducts;
+  } products;
 
   // histogramming
   o2::framework::HistogramRegistry hRegistry{"FemtoProducer", {}, o2::framework::OutputObjHandlingPolicy::AnalysisObject};
@@ -208,8 +198,8 @@ struct FemtoProducer {
   void init(o2::framework::InitContext& context)
   {
     // ---- ccdb ---------------------------------------------------------------
-    LOG(info) << "Setting up connection to CCDB with URL: " << confCcdb.ccdbUrl.value;
-    ccdb->setURL(confCcdb.ccdbUrl.value);
+    LOG(info) << "Setting up connection to CCDB with URL: " << confs.confCcdb.ccdbUrl.value;
+    ccdb->setURL(confs.confCcdb.ccdbUrl.value);
     ccdb->setCaching(true);
     ccdb->setLocalObjectValidityChecking();
     int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -220,29 +210,29 @@ struct FemtoProducer {
     // builders.collisionBuilder.producingCollisions()/producingLiteCollisions()), and TrackBuilder
     // must init before the V0/Cascade/Kink builders (which check
     // builders.trackBuilder.producingTracks()/producingLiteTracks()).
-    builders.collisionBuilder.init(&hRegistry, confCollisionFilters, confCollisionBits, confCollisionRctFlags, confCcdb, confCollisionTables, context);
-    builders.trackBuilder.init(&hRegistry, confTrackBits, confTrackFilters, confTrackTables, context, builders.collisionBuilder);
+    builders.collisionBuilder.init(&hRegistry, confs.confCollisionFilters, confs.confCollisionBits, confs.confCollisionRctFlags, confs.confCcdb, confs.confCollisionTables, context);
+    builders.trackBuilder.init(&hRegistry, confs.confTrackBits, confs.confTrackFilters, confs.confTrackTables, context, builders.collisionBuilder);
 
-    builders.k0shortBuilder.init(&hRegistry, confK0shortBits, confV0Filters, confV0Tables, context, builders.trackBuilder);
-    builders.lambdaBuilder.init(&hRegistry, confLambdaBits, confV0Filters, confV0Tables, context, builders.trackBuilder);
-    builders.antilambdaBuilder.init(&hRegistry, confLambdaBits, confV0Filters, confV0Tables, context, builders.trackBuilder);
+    builders.k0shortBuilder.init(&hRegistry, confs.confK0shortBits, confs.confV0Filters, confs.confV0Tables, context, builders.trackBuilder);
+    builders.lambdaBuilder.init(&hRegistry, confs.confLambdaBits, confs.confV0Filters, confs.confV0Tables, context, builders.trackBuilder);
+    builders.antilambdaBuilder.init(&hRegistry, confs.confLambdaBits, confs.confV0Filters, confs.confV0Tables, context, builders.trackBuilder);
 
-    builders.photonBuilder.init(&hRegistry, confPhotonBits, confPhotonFilters, confPhotonTables, context);
+    builders.photonBuilder.init(&hRegistry, confs.confPhotonBits, confs.confPhotonFilters, confs.confPhotonTables, context);
 
-    builders.d0Builder.init(&hRegistry, confD0Bits, confCharmHadronFilters, confCharmHadronTables, context);
-    builders.d0barBuilder.init(&hRegistry, confD0Bits, confCharmHadronFilters, confCharmHadronTables, context);
+    builders.d0Builder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
+    builders.d0barBuilder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
 
-    builders.lcBuilder.init(&hRegistry, confLcBits, confCharmHadronFilters, confCharmHadronTables, context);
-    builders.lcBarBuilder.init(&hRegistry, confLcBits, confCharmHadronFilters, confCharmHadronTables, context);
+    builders.lcBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
+    builders.lcBarBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context);
 
-    builders.sigmaBuilder.init(&hRegistry, confSigmaBits, confKinkFilters, confKinkTables, context, builders.trackBuilder);
-    builders.sigmaPlusBuilder.init(&hRegistry, confSigmaPlusBits, confKinkFilters, confKinkTables, context, builders.trackBuilder);
-    builders.sigmaPlusPcmBuilder.init(&hRegistry, confSigmaPlusPcmBits, confKinkFilters, confKinkTables, context, builders.trackBuilder);
+    builders.sigmaBuilder.init(&hRegistry, confs.confSigmaBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);
+    builders.sigmaPlusBuilder.init(&hRegistry, confs.confSigmaPlusBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);
+    builders.sigmaPlusPcmBuilder.init(&hRegistry, confs.confSigmaPlusPcmBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);
 
-    builders.xiBuilder.init(&hRegistry, confXiBits, confCascadeFilters, confCascadeTables, context, builders.trackBuilder);
-    builders.omegaBuilder.init(&hRegistry, confOmegaBits, confCascadeFilters, confCascadeTables, context, builders.trackBuilder);
+    builders.xiBuilder.init(&hRegistry, confs.confXiBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
+    builders.omegaBuilder.init(&hRegistry, confs.confOmegaBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
 
-    builders.mcBuilder.init(confMc, confMcTables, context);
+    builders.mcBuilder.init(confs.confMc, confs.confMcTables, context);
 
     // ---- guard: enabled tables vs. enabled process function ------------------
     if ((builders.xiBuilder.fillAnyTable() || builders.omegaBuilder.fillAnyTable()) &&
@@ -425,7 +415,7 @@ struct FemtoProducer {
     // pass-through we need every accepted collision, including those with no candidate,
     // otherwise event-normalised observables lose exactly those events.
     if (builders.collisionBuilder.isPassThrough()) {
-      builders.collisionBuilder.fillCollision<system>(collisionBuilderProducts, col);
+      builders.collisionBuilder.fillCollision<system>(products.collisionBuilderProducts, col);
     }
     return true;
   }
@@ -447,7 +437,7 @@ struct FemtoProducer {
     //       mCollisionAlreadyFilled, so filling the collision first would permanently skip
     //       the collision label
     if (builders.collisionBuilder.isPassThrough()) {
-      builders.collisionBuilder.fillMcCollision<system>(collisionBuilderProducts, col, mcCols, mcProducts, builders.mcBuilder);
+      builders.collisionBuilder.fillMcCollision<system>(products.collisionBuilderProducts, col, mcCols, products.mcProducts, builders.mcBuilder);
     }
     return true;
   }
@@ -461,35 +451,35 @@ struct FemtoProducer {
   template <modes::System system, typename T1, typename T2>
   void processTracks(T1 const& col, T2 const& tracksWithItsPid)
   {
-    builders.trackBuilder.fillTracks<system>(col, builders.collisionBuilder, collisionBuilderProducts, tracksWithItsPid, trackBuilderProducts);
+    builders.trackBuilder.fillTracks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, tracksWithItsPid, products.trackBuilderProducts);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcTracks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& tracksWithItsPid, T5 const& mcParticles)
   {
-    builders.trackBuilder.fillMcTracks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, tracks, tracksWithItsPid, trackBuilderProducts, mcParticles, builders.mcBuilder, mcProducts);
+    builders.trackBuilder.fillMcTracks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, tracks, tracksWithItsPid, products.trackBuilderProducts, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing v0s
   template <modes::System system, typename T1, typename T2, typename T3>
   void processV0s(T1 const& col, T2 const& tracks, T3 const& v0s)
   {
-    builders.lambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder);
-    builders.antilambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder);
-    builders.k0shortBuilder.fillV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder);
+    builders.lambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder);
+    builders.antilambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder);
+    builders.k0shortBuilder.fillV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcV0s(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& v0s, T5 const& mcParticles)
   {
-    builders.lambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.antilambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.k0shortBuilder.fillMcV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.lambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.antilambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.k0shortBuilder.fillMcV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing photons (PCM)
   template <modes::System system, typename T1, typename T2, typename T3>
   void processPhotons(T1 const& col, T2 const& photons, T3 const& v0legs)
   {
-    builders.photonBuilder.fillPhotons<system>(col, builders.collisionBuilder, collisionBuilderProducts, photonBuilderProducts, photons, v0legs);
+    builders.photonBuilder.fillPhotons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.photonBuilderProducts, photons, v0legs);
   }
 
   // processing kinks
@@ -498,8 +488,8 @@ struct FemtoProducer {
   {
     builders.sigmaBuilder.setCollisionTofEventTime(tracks);
     builders.sigmaPlusBuilder.setCollisionTofEventTime(tracks);
-    builders.sigmaBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
-    builders.sigmaPlusBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
+    builders.sigmaBuilder.fillKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
+    builders.sigmaPlusBuilder.fillKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
   }
   // tracks: all tracks (kink daughters looked up by index), tracksThisCol: tracks of this collision (TOF event time)
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
@@ -507,69 +497,68 @@ struct FemtoProducer {
   {
     builders.sigmaBuilder.setCollisionTofEventTime(tracksThisCol);
     builders.sigmaPlusBuilder.setCollisionTofEventTime(tracksThisCol);
-    builders.sigmaBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.sigmaPlusBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.sigmaBuilder.fillMcKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.sigmaPlusBuilder.fillMcKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing sigma plus reconstructed with a PCM photon
   template <modes::System system, typename T1, typename T2, typename T3>
   void processSigmaPlusPcms(T1 const& col, T2 const& tracks, T3 const& sigmaPlusPcms)
   {
-    builders.sigmaPlusPcmBuilder.fillSigmaPlusPcms<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder);
+    builders.sigmaPlusPcmBuilder.fillSigmaPlusPcms<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcSigmaPlusPcms(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& sigmaPlusPcms, T5 const& mcParticles)
   {
-    builders.sigmaPlusPcmBuilder.fillMcSigmaPlusPcms<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.sigmaPlusPcmBuilder.fillMcSigmaPlusPcms<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing cascades
   template <modes::System system, typename T1, typename T2, typename T3>
   void processCascades(T1 const& col, T2 const& tracks, T3 const& cascades)
   {
-    builders.xiBuilder.fillCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, cascadeBuilderProducts,
+    builders.xiBuilder.fillCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.cascadeBuilderProducts,
                                             cascades, tracks, builders.trackBuilder);
-    builders.omegaBuilder.fillCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, cascadeBuilderProducts,
+    builders.omegaBuilder.fillCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.cascadeBuilderProducts,
                                                cascades, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcCascades(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& cascades, T5 const& mcParticles)
   {
-    builders.xiBuilder.fillMcCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.omegaBuilder.fillMcCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.xiBuilder.fillMcCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.omegaBuilder.fillMcCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing D0s
   template <modes::System system, typename T1, typename T2, typename T3>
   void processD0s(T1 const& col, T2 const& tracks, T3 const& candidates)
   {
-    builders.d0Builder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
-    builders.d0barBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.d0Builder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.d0barBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcD0s(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& candidates, T5 const& mcParticles)
   {
-    builders.d0Builder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.d0barBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.d0Builder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.d0barBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing Lcs
   template <modes::System system, typename T1, typename T2, typename T3>
   void processLcs(T1 const& col, T2 const& tracks, T3 const& candidates)
   {
-    builders.lcBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
-    builders.lcBarBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.lcBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.lcBarBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcLcs(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& candidates, T5 const& mcParticles)
   {
-    builders.lcBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.lcBarBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.lcBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.lcBarBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // ==========================================================================
   //  process functions - data
-  // ==========================================================================
 
   void processTracksRun3pp(rawinputs::Run3PpCollisions const& cols,
                            o2::aod::BCsWithTimestamps const& bcs,
@@ -1010,7 +999,6 @@ struct FemtoProducer {
   //  (once, before the reco-collision loop, in both pass-through and lazy-fill mode); neither
   //  processMcCollisions nor processMcTracks resets them, since they run once per reco collision
   //  and the dedup maps have to survive across all reco collisions in the timeframe.
-  // ==========================================================================
 
   void processTracksRun3ppMc(rawinputs::Run3PpMcGenCollisions const& mcCols,
                              rawinputs::Run3PpMcRecoCollisions const& cols,
@@ -1021,7 +1009,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1045,7 +1033,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1070,7 +1058,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1098,7 +1086,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1127,7 +1115,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1159,7 +1147,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1190,7 +1178,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1218,7 +1206,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1247,7 +1235,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1278,7 +1266,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1309,7 +1297,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1337,7 +1325,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1405,7 +1393,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1433,7 +1421,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1453,7 +1441,6 @@ struct FemtoProducer {
 
   // ==========================================================================
   //  process functions - generator level only (for MCGEN datasets)
-  // ==========================================================================
 
   // do not preslice the mcParticles table passed to fillMcParticle, otherwise the finding of the partonic mother can fail
   void processMcOnly(o2::aod::McCollisions const& mcCols, o2::aod::McParticles const& mcParticles)
@@ -1461,9 +1448,9 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     for (const auto& mcCol : mcCols) {
       auto particlesThisCollision = mcParticles.sliceBy(preslices.perMcCollision, mcCol.globalIndex());
-      builders.mcBuilder.fillMcCollision(mcCol, particlesThisCollision, mcProducts, pdgDb);
+      builders.mcBuilder.fillMcCollision(mcCol, particlesThisCollision, products.mcProducts, pdgDb);
       for (const auto& mcParticle : particlesThisCollision) {
-        builders.mcBuilder.fillMcParticle<modes::System::kMC>(mcParticle, mcParticles, mcCol, mcProducts);
+        builders.mcBuilder.fillMcParticle<modes::System::kMC>(mcParticle, mcParticles, mcCol, products.mcProducts);
       }
     }
   }

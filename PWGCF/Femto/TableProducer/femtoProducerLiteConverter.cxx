@@ -35,6 +35,7 @@ struct FemtoProducerLiteConverter {
   o2::framework::Produces<o2::aod::FSigmas> producedSigmas;
   o2::framework::Produces<o2::aod::FSigmaPlus> producedSigmaPlus;
   o2::framework::Produces<o2::aod::FSigmaPlusPcm> producedSigmaPlusPcm;
+  o2::framework::Produces<o2::aod::FPhotons> producedPhotons;
 
   void init(o2::framework::InitContext&)
   {
@@ -150,6 +151,15 @@ struct FemtoProducerLiteConverter {
                          liteSigmaPlusPcm.chaDauId());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteSigmaPlusPcm, "Convert FLiteSigmaPlusPcm to FSigmaPlusPcm", false);
+
+  void processLitePhotons(o2::aod::FLitePhotons::iterator const& litePhoton)
+  {
+    producedPhotons(litePhoton.fLiteColId(),
+                    litePhoton.pt(),
+                    litePhoton.eta(),
+                    litePhoton.phi());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLitePhotons, "Convert FLitePhotons to FPhotons", false);
 };
 
 o2::framework::WorkflowSpec defineDataProcessing(o2::framework::ConfigContext const& context)

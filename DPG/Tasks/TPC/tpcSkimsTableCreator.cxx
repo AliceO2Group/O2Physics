@@ -115,6 +115,8 @@ struct TreeWriterTpcV0 {
   Configurable<bool> rejectNoTofDauTrackPi{"rejectNoTofDauTrackPi", false, "reject not matched to TOF pion daughter tracks"};
   Configurable<bool> rejectNoTofDauTrackPr{"rejectNoTofDauTrackPr", false, "reject not matched to TOF proton daughter tracks"};
   Configurable<bool> rejectNoTofDauTrackKa{"rejectNoTofDauTrackKa", false, "reject not matched to TOF kaon daughter tracks"};
+  Configurable<float> minMomentumForRelDiffCut{"minMomentumForRelDiffCut", 1.f, "Minimal tpcInnerParam (GeV/c) starting from which the cut on relative difference between tpcInnerParam and global momentum will be applied"};
+  Configurable<float> maxRelDiffMomenta{"maxRelDiffMomenta", 0.25f, "Maximal relative difference |tpcInnerParam/p - 1|"};
 
   /// Configurables adaptive downsampling
   Configurable<std::string> adaptDwnsplHistoName{"adaptDwnsplHistoName", "tree-writer-tpc-v0/hParticleVsMomentum", "Name of the histogram with expected-momentum of particles"};
@@ -550,7 +552,8 @@ struct TreeWriterTpcV0 {
         const bool passTrackSelection = isTrackSelected(dauTrack, cfgsCommon.trackSelection);
         const bool passNSigmaTofCut = std::fabs(daughter.tofNSigma) < daughter.nSigmaTofDauTrack || std::fabs(daughter.tofNSigma - NSigmaTofUnmatched) < nSigmaTofUnmatchedEqualityTolerance;
         const bool passMatchTofRequirement = !daughter.rejectNoTofDauTrack || std::fabs(daughter.tofNSigma - NSigmaTofUnmatched) > nSigmaTofUnmatchedEqualityTolerance;
-        if (passTrackSelection && passNSigmaTofCut && passMatchTofRequirement) {
+        const bool passRelDiffCut = (dauTrack.tpcInnerParam() < minMomentumForRelDiffCut || std::fabs(dauTrack.tpcInnerParam() / dauTrack.p() - 1) < maxRelDiffMomenta);
+        if (passTrackSelection && passNSigmaTofCut && passMatchTofRequirement && passRelDiffCut) {
           if (cfgsCommon.saveMomentumHistograms) {
             const double log10p = std::log10(dauTrack.tpcInnerParam());
             const int pidShift = isPositive ? 0 : o2::track::PID::NIDs;

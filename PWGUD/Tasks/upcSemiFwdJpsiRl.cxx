@@ -501,7 +501,7 @@ struct UpcSemiFwdJpsiRl {
       const auto& barIds = itBar->second;
       auto cand = eventCandidates.iteratorAt(candID);
 
-      ZDCinfo zdc;
+      ZDCinfo zdc{};
       auto itZdc = zdcPerCand.find(candID);
       if (itZdc != zdcPerCand.end()) {
         zdc = itZdc->second;

@@ -3488,10 +3488,13 @@ struct QaMatching {
     getTaggedMuons(collisionInfo, collisions, muonTracks, taggedMuons);
 
     const bool writeQaMatchingAod = shouldWriteQaMatchingAod(collisionInfo, collision);
+    int64_t savedEventId{-1};
+    std::map<int64_t, int64_t> savedMchTrackIds;
     int debugCounter{0};
     if (writeQaMatchingAod) {
-      fillQaMatchingAodEventForCollision(collisionInfo, collision, collisionInfo.reducedEventId, debugCounter);
-      fillQaMatchingMchTracksForCollision(collision, muonTracks, taggedMuons, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds);
+      fillQaMatchingAodEventForCollision(collisionInfo, collision, debugCounter);
+      savedEventId = qaMatchingEvents.lastIndex();
+      savedMchTrackIds = fillQaMatchingMchTracksForCollision(collision, muonTracks, taggedMuons, savedEventId, collisionInfo.reducedMchTrackIds);
     }
 
     registry.get<TH1>(HIST("tracksMultiplicityMFT"))->Fill(collisionInfo.mftTracks.size());
@@ -3561,7 +3564,7 @@ struct QaMatching {
     //-------------------------------
     // Chi2-based matching from production
     if (writeQaMatchingAod) {
-      fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, collisionInfo.matchingCandidates, matchingMethodCounter, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds, mftCovs);
+      fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, collisionInfo.matchingCandidates, matchingMethodCounter, savedEventId, savedMchTrackIds, mftCovs);
     }
     if constexpr (isMC) {
       fillMatchingPlotsMc(collision, collisionInfo, muonTracks, mftTracks, taggedMuons, collisionInfo.matchingCandidates, collisionInfo.matchingCandidates, collisionInfo.matchablePairs, cfgMatchingChi2ScoreMftMchLow, fChi2MatchingPlotter.get(), false);
@@ -3594,7 +3597,7 @@ struct QaMatching {
 
       matchingMethodCounter += 1;
       if (writeQaMatchingAod) {
-        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds, mftCovs);
+        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, savedEventId, savedMchTrackIds, mftCovs);
       }
       if constexpr (isMC) {
         fillMatchingPlotsMc(collision, collisionInfo, muonTracks, mftTracks, taggedMuons, matchingCandidates, collisionInfo.matchingCandidates, collisionInfo.matchablePairs, matchingScoreCut, plotter, false);
@@ -3614,7 +3617,7 @@ struct QaMatching {
 
       matchingMethodCounter += 1;
       if (writeQaMatchingAod) {
-        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds, mftCovs);
+        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, savedEventId, savedMchTrackIds, mftCovs);
       }
       if constexpr (isMC) {
         fillMatchingPlotsMc(collision, collisionInfo, muonTracks, mftTracks, taggedMuons, matchingCandidates, collisionInfo.matchingCandidates, collisionInfo.matchablePairs, matchingScoreCut, plotter);
@@ -3714,7 +3717,6 @@ struct QaMatching {
   template <class TCOLLISION>
   void fillQaMatchingAodEventForCollision(const CollisionInfo& collisionInfo,
                                           TCOLLISION const& collision,
-                                          int32_t reducedEventId,
                                           int& debugCounter)
   {
     const bool upcMode = (collision.flags() & o2::dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) != 0;
@@ -3727,18 +3729,19 @@ struct QaMatching {
       static_cast<float>(collision.posZ()));
 
     if (cfgQaMatchingAodDebug > 0 && debugCounter < cfgQaMatchingAodDebug) {
-      LOGF(info, "[AO2D] reducedEvent=%", reducedEventId);
+      LOGF(info, "[AO2D] reducedEvent=%", qaMatchingEvents.lastIndex());
       debugCounter += 1;
     }
   }
 
   template <class TCOLLISION, class TMUON>
-  void fillQaMatchingMchTracksForCollision(TCOLLISION const& collision,
-                                           TMUON const& muonTracks,
-                                           const std::vector<int64_t>& taggedMuons,
-                                           int32_t reducedEventId,
-                                           const std::map<int64_t, int64_t>& reducedMchTrackIds)
+  std::map<int64_t, int64_t> fillQaMatchingMchTracksForCollision(TCOLLISION const& collision,
+                                                                 TMUON const& muonTracks,
+                                                                 const std::vector<int64_t>& taggedMuons,
+                                                                 int32_t reducedEventId,
+                                                                 const std::map<int64_t, int64_t>& reducedMchTrackIds)
   {
+    std::map<int64_t, int64_t> savedMchTrackIds;
     std::vector<std::pair<int64_t, int64_t>> orderedMchIds;
     orderedMchIds.reserve(reducedMchTrackIds.size());
     for (const auto& [mchIndex, reducedMchTrackId] : reducedMchTrackIds) {
@@ -3779,7 +3782,9 @@ struct QaMatching {
         static_cast<float>(mchTrackAtVertex.getPx()),
         static_cast<float>(mchTrackAtVertex.getPy()),
         static_cast<float>(mchTrackAtVertex.getPz()));
+      savedMchTrackIds[mchIndex] = qaMatchingMCHTrack.lastIndex();
     }
+    return savedMchTrackIds;
   }
 
   void processQAMC(MyEventsMC const& collisions,

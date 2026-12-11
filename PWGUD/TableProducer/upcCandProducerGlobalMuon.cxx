@@ -87,7 +87,7 @@ struct UpcCandProducerGlobalMuon {
 
   Configurable<int> fSignalGenID{"fSignalGenID", 1, "Signal generator ID"};
 
-  UPCCutparHolder fUpcCuts = UPCCutparHolder();
+  UPCCutparHolder fUpcCuts;
   MutableConfigurable<UPCCutparHolder> fUpcCutsConf{"fUpcCutsConf", {}, "UPC event cuts"};
   Configurable<uint64_t> fBcWindowFITAmps{"fBcWindowFITAmps", 20, "BC range for T0A/V0A amplitudes array [-range, +(range-1)]"};
   Configurable<int> fBcWindowMCH{"fBcWindowMCH", 20, "Time window for MCH-MID to MCH-only matching for Muon candidates"};
@@ -119,7 +119,7 @@ struct UpcCandProducerGlobalMuon {
   HistogramRegistry histRegistry{"HistRegistry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   int fRun{0};
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
   o2::globaltracking::MatchGlobalFwd fMatching;
 
@@ -177,6 +177,10 @@ struct UpcCandProducerGlobalMuon {
     histRegistry.get<TH1>(HIST("MuonsSelCounter"))->GetXaxis()->SetBinLabel(upchelpers::kFwdSelRabs + 1, "Rabs");
     histRegistry.get<TH1>(HIST("MuonsSelCounter"))->GetXaxis()->SetBinLabel(upchelpers::kFwdSelpDCA + 1, "pDCA");
     histRegistry.get<TH1>(HIST("MuonsSelCounter"))->GetXaxis()->SetBinLabel(upchelpers::kFwdSelChi2 + 1, "Chi2");
+
+    histRegistry.add("SourceBCSelCounter", "Track-level source BC association (data and MC)", kTH1F, {{2, 0.5, 2.5}});
+    histRegistry.get<TH1>(HIST("SourceBCSelCounter"))->GetXaxis()->SetBinLabel(1, "Valid source BC");
+    histRegistry.get<TH1>(HIST("SourceBCSelCounter"))->GetXaxis()->SetBinLabel(2, "No valid source BC");
 
     histRegistry.add("RCTSelCounter", "Track-level RCT selection (data and MC)", kTH1F, {{3, 0.5, 3.5}});
     histRegistry.get<TH1>(HIST("RCTSelCounter"))->GetXaxis()->SetBinLabel(1, "Before RCT sel");
@@ -480,8 +484,8 @@ struct UpcCandProducerGlobalMuon {
                      const o2::aod::McFwdTrackLabels* mcFwdTrackLabels)
   {
     const auto& track = fwdTracks.iteratorAt(trackId);
-    float px, py, pz;
-    int sign;
+    float px = NAN, py = NAN, pz = NAN;
+    int sign = 0;
 
     // Fill track type histogram
     histRegistry.fill(HIST("hTrackTypes"), track.trackType());
@@ -716,11 +720,17 @@ struct UpcCandProducerGlobalMuon {
     std::vector<int64_t> vAmbFwdTrackIndex(nFwdTracks, -1);
     std::vector<int64_t> vAmbFwdTrackIndexBCs(nAmbFwdTracks, -1);
     for (const auto& ambTr : ambFwdTracks) {
-      if (ambTr.bcIds().empty()) {
-        LOGP(fatal, "Ambiguous forward track {} has no source BC", ambTr.fwdtrackId());
+      const auto& bcIds = ambTr.bcIds();
+      if (bcIds.empty()) {
+        continue;
+      }
+      const auto firstBcId = static_cast<int64_t>(bcIds[0]);
+      if (firstBcId < 0 || firstBcId >= nBcs) {
+        LOGP(debug, "Skipping ambiguous forward track {}: invalid first bcId {} (nBCs = {})", ambTr.fwdtrackId(), firstBcId, nBcs);
+        continue;
       }
       vAmbFwdTrackIndex.at(ambTr.fwdtrackId()) = ambTr.globalIndex();
-      vAmbFwdTrackIndexBCs.at(ambTr.globalIndex()) = ambTr.bcIds()[0];
+      vAmbFwdTrackIndexBCs.at(ambTr.globalIndex()) = firstBcId;
     }
 
     // Select best MCH-MFT match per MCH track before sorting into BC maps
@@ -759,8 +769,11 @@ struct UpcCandProducerGlobalMuon {
         indexBC = vColIndexBCs.at(fwdTrack.collisionId());
       }
       if (indexBC < 0 || indexBC >= nBcs) {
-        LOGP(fatal, "Forward track {} has no valid source BC (index {})", trackId, indexBC);
+        histRegistry.fill(HIST("SourceBCSelCounter"), 2.);
+        LOGP(debug, "Skipping forward track {}: no valid source BC (index {}, nBCs = {})", trackId, indexBC, nBcs);
+        continue;
       }
+      histRegistry.fill(HIST("SourceBCSelCounter"), 1.);
 
       // For data and MC, check the input BC before the track-time shift,
       // including the first listed BC for ambiguous tracks.
