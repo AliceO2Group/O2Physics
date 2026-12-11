@@ -820,12 +820,24 @@ struct NetchargeFluctuations {
     double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
     int nch = 0;
     double nchCor = 0.0;
+    int nITS = 0;
+    int nITSTPC = 0;
 
     for (const auto& track : inputTracks) {
       fillBeforeQA(track);
       if (!selTrack(track)) {
         continue;
       }
+
+      if (track.hasITS()) {
+        nITS++;
+      }
+      if (track.hasITS() && track.hasTPC()) {
+        nITSTPC++;
+      }
+
+      histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
+
       nch += 1;
       fillAfterQA(track);
 
