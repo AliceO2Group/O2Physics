@@ -1623,7 +1623,7 @@ struct ProbeThirdTrack {
             histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(mcPart.pt(), mcPart.y(), ptDzero, yDzero, ptSoftPion, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
           }
         } else {
-          if (onlyLiteSparse) {
+          if (activateLiteSparse) {
             histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(ptDzero, ptSoftPion);
           } else {
             histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(mcPart.pt(), mcPart.y(), ptDzero, yDzero, ptSoftPion, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
