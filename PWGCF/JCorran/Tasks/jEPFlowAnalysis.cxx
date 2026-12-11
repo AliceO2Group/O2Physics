@@ -129,15 +129,17 @@ struct JEPFlowAnalysis {
   Configurable<bool> cfgGainEq{"cfgGainEq", false, "flag for gain equalization"};
   Configurable<std::string> cfgGainEqPath{"cfgGainEqPath", "Users/j/junlee/Qvector/GainEq", "CCDB path for gain equalization constants"};
 
-  Configurable<bool> cfgTrkSelFlag{"cfgTrkSelFlag", true, "flag for track selection"};
-  Configurable<bool> cfgSystStudy{"cfgSystStudy", false, "flag for syst study"};
-  Configurable<int> cfgITSNCls{"cfgITSNCls", 5, "minimum number of its clusters"};
-  Configurable<int> cfgTPCNclsCR{"cfgTPCNclsCR", 70, "minimum number of tpc cluster crossed rows"};
-  Configurable<float> cfgTPCChi2{"cfgTPCChi2", 4.0, "maximum TPC chi2"};
-  Configurable<float> cfgITSChi2{"cfgITSChi2", 36.0, "maximum ITS chi2"};
-  Configurable<float> cfgdcaZ{"cfgdcaZ", 2.0, "maximum dca z"};
-  Configurable<float> cfgdcaXY0{"cfgdcaXY0", 0.0105, "maximum constant dca xy"};
-  Configurable<float> cfgdcaXY1{"cfgdcaXY1", 0.035, "maximum pt deepdent dca xy"};
+  struct : ConfigurableGroup {
+    Configurable<bool> cfgTrkSelFlag{"cfgTrkSelFlag", true, "flag for track selection"};
+    Configurable<bool> cfgSystStudy{"cfgSystStudy", false, "flag for syst study"};
+    Configurable<int> cfgITSNCls{"cfgITSNCls", 5, "minimum number of its clusters"};
+    Configurable<int> cfgTPCNclsCR{"cfgTPCNclsCR", 70, "minimum number of tpc cluster crossed rows"};
+    Configurable<float> cfgTPCChi2{"cfgTPCChi2", 4.0, "maximum TPC chi2"};
+    Configurable<float> cfgITSChi2{"cfgITSChi2", 36.0, "maximum ITS chi2"};
+    Configurable<float> cfgdcaZ{"cfgdcaZ", 2.0, "maximum dca z"};
+    Configurable<float> cfgdcaXY0{"cfgdcaXY0", 0.0105, "maximum constant dca xy"};
+    Configurable<float> cfgdcaXY1{"cfgdcaXY1", 0.035, "maximum pt deepdent dca xy"};
+  } cfgTrackQualityCuts;
 
   Configurable<int> cfgnTotalSystem{"cfgnTotalSystem", 7, "Total number of detectors in qVectorsTable"};
   Configurable<int> cfgnMode{"cfgnMode", 1, "the number of modulations"};
@@ -374,22 +376,22 @@ struct JEPFlowAnalysis {
     if (!track.isGlobalTrack()) {
       tracksel += 1;
     }
-    if (track.itsNCls() <= cfgITSNCls && cfgSystStudy) {
+    if (track.itsNCls() <= cfgTrackQualityCuts.cfgITSNCls && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 2;
     }
-    if (track.tpcNClsCrossedRows() <= cfgTPCNclsCR && cfgSystStudy) {
+    if (track.tpcNClsCrossedRows() <= cfgTrackQualityCuts.cfgTPCNclsCR && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 4;
     }
-    if (track.tpcChi2NCl() >= cfgTPCChi2 && cfgSystStudy) {
+    if (track.tpcChi2NCl() >= cfgTrackQualityCuts.cfgTPCChi2 && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 8;
     }
-    if (track.itsChi2NCl() >= cfgITSChi2 && cfgSystStudy) {
+    if (track.itsChi2NCl() >= cfgTrackQualityCuts.cfgITSChi2 && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 16;
     }
-    if (std::abs(track.dcaZ()) >= cfgdcaZ && cfgSystStudy) {
+    if (std::abs(track.dcaZ()) >= cfgTrackQualityCuts.cfgdcaZ && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 32;
     }
-    if (std::abs(track.dcaXY()) >= cfgdcaXY0 + cfgdcaXY1 / std::pow(track.pt(), 1.1) && cfgSystStudy) {
+    if (std::abs(track.dcaXY()) >= cfgTrackQualityCuts.cfgdcaXY0 + cfgTrackQualityCuts.cfgdcaXY1 / std::pow(track.pt(), 1.1) && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 64;
     }
 
@@ -473,7 +475,7 @@ struct JEPFlowAnalysis {
 
       if (cfgSelEvtTwoHP && i == 0) {
         for (const auto& track : tracks) {
-          if (cfgTrkSelFlag && trackSel(track) != 0) {
+          if (cfgTrackQualityCuts.cfgTrkSelFlag && trackSel(track) != 0) {
             continue;
           }
 
@@ -562,7 +564,7 @@ struct JEPFlowAnalysis {
       leadingPhi = 0.0;
       leadingEta = 0.0;
       for (const auto& track : tracks) {
-        if (cfgTrkSelFlag && trackSel(track) != 0) {
+        if (cfgTrackQualityCuts.cfgTrkSelFlag && trackSel(track) != 0) {
           continue;
         }
 
@@ -693,7 +695,7 @@ struct JEPFlowAnalysis {
       epFlowHistograms.fill(HIST("EpResQvecRefARefBxy"), i + 2, cent, qx_shifted[2] * qy_shifted[1] - qx_shifted[1] * qy_shifted[2]);
 
       for (const auto& track : tracks) {
-        if (cfgTrkSelFlag && trackSel(track) != 0) {
+        if (cfgTrackQualityCuts.cfgTrkSelFlag && trackSel(track) != 0) {
           continue;
         }
 
