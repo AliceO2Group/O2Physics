@@ -169,6 +169,7 @@ struct doubleOmegaTreeCreator {
     kCountTrue,
     kCountBackground,
     kCountBackgroundStored,
+    kCountBackgroundSeveralDoubleOmegas, // daughters from two or more double Omegas: removed from the background
     kNCandidateCounts
   };
   enum MixingType : uint8_t {
@@ -559,6 +560,7 @@ struct doubleOmegaTreeCreator {
       candidateCounts->GetXaxis()->SetBinLabel(kCountTrue + 1, "#Omega#Omega true");
       candidateCounts->GetXaxis()->SetBinLabel(kCountBackground + 1, "#Omega#Omega background");
       candidateCounts->GetXaxis()->SetBinLabel(kCountBackgroundStored + 1, "#Omega#Omega background, stored");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountBackgroundSeveralDoubleOmegas + 1, "#Omega#Omega background, from #geq 2 #Omega#Omega");
       histos.add("MC/hMassDoubleOmega", ";#it{M}(#Omega + #Lambda + K) (GeV/#it{c}^{2});Truth (0: background, 1: true #Omega#Omega)", HistType::kTH2F, {massDoubleOmegaAxis, {2, -0.5f, 1.5f}});
       // CPU cost, one entry per dataframe (wall-clock time of the process function)
       const auto timeAxis = logAxis(160, 1., 1.e8, "Processing time per dataframe (ms)");
@@ -979,6 +981,16 @@ struct doubleOmegaTreeCreator {
       doubleOmegas |= index << (4 * slot);
     }
     return {origins, doubleOmegas};
+  }
+
+  // Number of different double Omegas the daughters of a candidate come from (the largest DaughterDoubleOmega index)
+  static int nDaughterDoubleOmegas(uint32_t daughterDoubleOmegas)
+  {
+    int nDoubleOmegas = 0;
+    for (int slot = 0; slot < kNDaughters; ++slot) {
+      nDoubleOmegas = std::max(nDoubleOmegas, static_cast<int>((daughterDoubleOmegas >> (4 * slot)) & 0xFu));
+    }
+    return nDoubleOmegas;
   }
 
   void writeMCCandidate(DoubleOmegaCandidate const& cand, DoubleOmegaMCInfo const& mcInfo, bool isReco,
@@ -1500,6 +1512,11 @@ struct doubleOmegaTreeCreator {
             histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 1);
             reconstructedDoubleOmegaIds.push_back(mcInfo.motherId);
             writeMCCandidate(cand, mcInfo, true, daughterOrigins);
+            return;
+          }
+          // Daughters from two or more double Omegas: only in the MC (several injected per collision), not background
+          if (nDaughterDoubleOmegas(daughterOrigins.second) > 1) {
+            histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackgroundSeveralDoubleOmegas);
             return;
           }
           histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackground);
