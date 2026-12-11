@@ -49,16 +49,191 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
+
+namespace o2::analysis::bjet::pair
+{
+// All physical pair axes start at zero. Keep weighted ROOT coordinate moments finite.
+constexpr double Underflow = -999.;
+
+struct Values {
+  double pt = Underflow;
+  double separation = Underflow;
+  double radius = Underflow;
+  double asymmetry = Underflow;
+  double z = Underflow;
+  double kt = Underflow;
+  double mass = Underflow;
+  double leadingMass = Underflow;
+  double subleadingMass = Underflow;
+};
+
+inline Values observables(auto const& jet, FourVector first, FourVector second)
+{
+  if (first.Pt() < second.Pt()) {
+    std::swap(first, second);
+  }
+  const auto pair = first + second;
+  const double p = jet.p();
+  const double z = p > 0. ? (pair.Px() * jet.px() + pair.Py() * jet.py() + pair.Pz() * jet.pz()) / (p * p) : Underflow;
+  const auto obs = getBPairObservables(first, second, jet.eta(), jet.phi());
+  auto finite = [](double value) { return std::isfinite(value) ? value : Underflow; };
+  return {jet.pt(), finite(obs.deltaR), finite(obs.radius), finite(obs.asymmetry), finite(z), finite(obs.kt), finite(obs.mass), finite(first.M()), finite(second.M())};
+}
+
+// Equal-pT clusters retain their order in the producer table (ascending cluster ID).
+inline Values clusterPair(auto const& jet, auto const& rows, bool exact)
+{
+  if (rows.size() < 2 || (exact && rows.size() != 2)) {
+    return {.pt = jet.pt()};
+  }
+  std::array<FourVector, 2> leading{};
+  std::array<double, 2> pts{-1., -1.};
+  for (auto const& row : rows) {
+    FourVector momentum{row.px(), row.py(), row.pz(), row.e()};
+    const double pt = momentum.Pt();
+    if (pt > pts[0]) {
+      leading[1] = leading[0];
+      pts[1] = pts[0];
+      leading[0] = momentum;
+      pts[0] = pt;
+    } else if (pt > pts[1]) {
+      leading[1] = momentum;
+      pts[1] = pt;
+    }
+  }
+  return pts[1] >= 0. ? observables(jet, leading[0], leading[1]) : Values{.pt = jet.pt()};
+}
+
+inline Values hadronPair(auto const& jet)
+{
+  const auto ids = jet.beautyHadronsIds();
+  if (ids.size() != 2 || ids[0] == ids[1]) {
+    return {.pt = jet.pt()};
+  }
+  const auto hadrons = collectTruthBeautyHadrons(jet);
+  return observables(jet, hadrons[0].momentum, hadrons[1].momentum);
+}
+
+struct Selection {
+  const char* suffix;
+  bool pass;
+};
+
+// The first two suffixes also define the data categories.
+constexpr auto recoSelections(int prediction, int nOpenB)
+{
+  const bool g = prediction == 2;
+  const bool truth = nOpenB == 2;
+  return std::array{Selection{"", true}, Selection{"-g", g},
+                    Selection{"-truth", truth}, Selection{"-g-truth", g && truth}};
+}
+constexpr std::array RecoFamilies{"_gnn", "_gnnm"};
+constexpr int DataCategories = 2;
+
+// An unmatched MCP jet has zero reconstructed chains and no prediction.
+constexpr auto truthSelections(int count, int prediction, bool matched)
+{
+  const bool exact = count == 2;
+  const bool multi = count >= 2;
+  const bool g = prediction == 2;
+  return std::array{Selection{"_truth", true}, Selection{"_truth-nreco", !matched},
+                    Selection{"_truth-gnn", exact}, Selection{"_truth-gnn-g", exact && g},
+                    Selection{"_truth-gnnm", multi}, Selection{"_truth-gnnm-g", multi && g}};
+}
+
+struct Axes {
+  framework::AxisSpec pt, separation, radius, asymmetry, z, kt, mass, singleMass;
+};
+
+struct Spectra {
+  std::shared_ptr<TH1> separation, radius, asymmetry, z, kt, mass, singleMass;
+  std::shared_ptr<TH2> masses;
+  std::shared_ptr<THnSparse> pairSparse, chainSparse;
+
+  void book(framework::HistogramRegistry& registry, std::string const& path, std::string const& suffix, Axes const& axes)
+  {
+    using framework::HistType;
+    auto add = [&](char const* name, framework::AxisSpec const& axis) {
+      return registry.add<TH1>(path + name + suffix, "", HistType::kTH1F, {axis}, true);
+    };
+    separation = add("h_RBB", axes.separation);
+    radius = add("h_rBB", axes.radius);
+    asymmetry = add("h_AT", axes.asymmetry);
+    z = add("h_zBB", axes.z);
+    kt = add("h_kTBB", axes.kt);
+    mass = add("h_mBB", axes.mass);
+    singleMass = add("h_mB", axes.singleMass);
+    auto leadingMass = axes.singleMass;
+    auto subleadingMass = axes.singleMass;
+    leadingMass.title = "Leading " + *axes.singleMass.title;
+    subleadingMass.title = "Subleading " + *axes.singleMass.title;
+    masses = registry.add<TH2>(path + "h2_mB" + suffix, "", HistType::kTH2F, {leadingMass, subleadingMass}, true);
+    pairSparse = registry.add<THnSparse>(path + "hSparse_BB" + suffix, "", HistType::kTHnSparseF,
+                                         {axes.pt, axes.separation, axes.radius, axes.asymmetry, axes.z, axes.kt, axes.mass}, true);
+    chainSparse = registry.add<THnSparse>(path + "hSparse_B" + suffix, "", HistType::kTHnSparseF,
+                                          {axes.pt, axes.separation, axes.asymmetry, leadingMass, subleadingMass}, true);
+  }
+
+  void fill(Values const& v, double weight) const
+  {
+    separation->Fill(v.separation, weight);
+    radius->Fill(v.radius, weight);
+    asymmetry->Fill(v.asymmetry, weight);
+    z->Fill(v.z, weight);
+    kt->Fill(v.kt, weight);
+    mass->Fill(v.mass, weight);
+    singleMass->Fill(v.leadingMass, weight);
+    singleMass->Fill(v.subleadingMass, weight);
+    masses->Fill(v.leadingMass, v.subleadingMass, weight);
+    const std::array bb{v.pt, v.separation, v.radius, v.asymmetry, v.z, v.kt, v.mass};
+    const std::array b{v.pt, v.separation, v.asymmetry, v.leadingMass, v.subleadingMass};
+    pairSparse->Fill(bb.data(), weight);
+    chainSparse->Fill(b.data(), weight);
+  }
+};
+
+} // namespace o2::analysis::bjet::pair
 
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
 
+namespace bbpair = o2::analysis::bjet::pair;
+
 struct DoubleBJetGnn {
   HistogramRegistry registry{"histograms"};
   HistogramRegistry productionRegistry{"production", {}, OutputObjHandlingPolicy::AnalysisObject, false, true};
+
+  // Each registry holds at most 512 objects. Use disjoint paths in the same ROOT directory.
+  HistogramRegistry pairGnnRegistry{"pairGnn"};
+  HistogramRegistry pairChainRegistry{"pairChain"};
+  HistogramRegistry pairHadronRegistry{"pairHadron"};
+
+  struct : ConfigurableGroup {
+    std::string prefix = "axisBB";
+    ConfigurableAxis jetPt{"jetPt", {300, 0., 300.}, ";#it{p}_{T, ch jet} (GeV/#it{c});"};
+    ConfigurableAxis jetPtSub{"jetPtSub", {300, -50., 250.}, ";#it{p}_{T, ch jet}^{sub} (GeV/#it{c});"};
+    ConfigurableAxis nOpenB{"nOpenB", {4, -0.5, 3.5}, ";#it{n}_{B};"};
+    ConfigurableAxis RBB{"RBB", {6, 0., 0.6}, ";#Delta#it{R}_{BB};"};
+    ConfigurableAxis rBB{"rBB", {6, 0., 0.6}, ";#it{r}_{BB};"};
+    ConfigurableAxis AT{"AT", {4, 0., 1.}, ";#it{A}_{T, BB};"};
+    ConfigurableAxis zBB{"zBB", {5, 0.0, 1.0}, ";#it{z}_{BB};"};
+    ConfigurableAxis kTBB{"kTBB", {200, 0., 100.}, ";#it{k}_{T, BB} (GeV/#it{c});"};
+    ConfigurableAxis mBB{"mBB", {200, 0., 200.}, ";#it{m}_{BB} (GeV/#it{c}^{2});"};
+    ConfigurableAxis mB{"mB", {200, 0., 100.}, ";#it{m}_{B} (GeV/#it{c}^{2});"};
+  } axisBB;
+
+  struct RecoPairSpectra {
+    bbpair::Spectra gnnchain, chain;
+  };
+  std::array<std::array<bbpair::Spectra, bbpair::DataCategories>, bbpair::RecoFamilies.size()> dataPairs;
+  std::array<std::array<RecoPairSpectra, bbpair::recoSelections(0, 0).size()>, bbpair::RecoFamilies.size()> recoPairs;
+  std::array<bbpair::Spectra, bbpair::truthSelections(0, 0, false).size()> truthPairs;
+  std::shared_ptr<TH2> dataJetPtCategory, mcdJetPtCategory, mcpJetPtCategory;
 
   struct : ConfigurableGroup {
     std::string prefix = "eventSelection";
@@ -153,6 +328,9 @@ struct DoubleBJetGnn {
   using TruthBeautyHadron = analysis::bjet::TruthBeautyHadron;
   using BeautyPairOrigin = jettaggingutilities::BeautyPairOrigin;
 
+  using DataClusters = aod::ChargedJetDecayChainClusters;
+  PresliceOptional<DataClusters> dataClustersPerJet = aod::jetdecaychain::jetId;
+  PresliceOptional<MCDJets> recoJetsPerCollision = aod::jet::collisionId;
   PresliceOptional<RecoClusters> clustersPerJet = aod::jetdecaychain::mcdJetId;
   PresliceOptional<TruthClusters> truthClustersPerJet = aod::jetdecaychain::mcdJetId;
   PresliceOptional<FilteredMCDJets> truthQaJetsPerCollision = aod::jet::collisionId;
@@ -283,11 +461,11 @@ struct DoubleBJetGnn {
     struct {
       AxisSpec jetPt;
       AxisSpec jetPtSub;
-      AxisSpec nOpenB{4, -0.5, 3.5, "#it{n}_{B}"};
-      AxisSpec evtsel{static_cast<int>(eventStageLabels.size()), -0.5, eventStageLabels.size() - 0.5, "event selection"};
+      AxisSpec nOpenB{4, -0.5, 3.5, ";#it{n}_{B};"};
+      AxisSpec evtsel{static_cast<int>(eventStageLabels.size()), -0.5, eventStageLabels.size() - 0.5, ";event selection;"};
     } const axisProduction{
-      {productionConfig.jetPt, "#it{p}_{T, ch jet} (GeV/#it{c})"},
-      {productionConfig.jetPtSub, "#it{p}_{T, ch jet}^{sub} (GeV/#it{c})"}};
+      {productionConfig.jetPt, ";#it{p}_{T, ch jet} (GeV/#it{c});"},
+      {productionConfig.jetPtSub, ";#it{p}_{T, ch jet}^{sub} (GeV/#it{c});"}};
 
     auto labelAxis = [](TAxis* axis, auto const& labels) {
       for (std::size_t i = 0; i < labels.size(); ++i) {
@@ -302,7 +480,7 @@ struct DoubleBJetGnn {
         return hist;
       };
       if (spectrum) {
-        addJetPtByNOpenB("data/h2_jetPt_nOpenB", "Jet spectrum by GNN-predicted beauty multiplicity", pt);
+        addJetPtByNOpenB("data/h2_measured", "Jet spectrum by GNN-predicted beauty multiplicity", pt);
       }
       if (prior) {
         addJetPtByNOpenB("unfolding/h2_prior", "Particle-level jets in selected events", mcpPt);
@@ -364,6 +542,118 @@ struct DoubleBJetGnn {
     }
   }
 
+  void initPairHistograms()
+  {
+    if (!doprocessData && !doprocessMCReco) {
+      return;
+    }
+    const bbpair::Axes axes{{axisBB.jetPt, "#it{p}_{T, ch jet} (GeV/#it{c})"},
+                            {axisBB.RBB, "#Delta#it{R}_{BB}"},
+                            {axisBB.rBB, "#it{r}_{BB}"},
+                            {axisBB.AT, "#it{A}_{T, BB}"},
+                            {axisBB.zBB, "#it{z}_{BB}"},
+                            {axisBB.kTBB, "#it{k}_{T, BB} (GeV/#it{c})"},
+                            {axisBB.mBB, "#it{m}_{BB} (GeV/#it{c}^{2})"},
+                            {axisBB.mB, "#it{m}_{B} (GeV/#it{c}^{2})"}};
+    const std::string path = "double_b_pair/unfolding/";
+    const auto reco = bbpair::recoSelections(0, 0);
+    auto bookJetCounts = [&](const std::string& name, int categories) {
+      return pairGnnRegistry.add<TH2>(name, "Jet yield by pair selection", HistType::kTH2D,
+                                      {axes.pt, {categories, -0.5, categories - 0.5, "Pair selection"}}, true);
+    };
+    dataJetPtCategory = bookJetCounts("double_b_pair/data/h2_jetPt_category", dataPairs.size() * bbpair::DataCategories);
+    if (doprocessMCReco) {
+      mcdJetPtCategory = bookJetCounts(path + "h2_mcdJetPt_category", recoPairs.size() * reco.size());
+      mcpJetPtCategory = bookJetCounts(path + "h2_mcpJetPt_category", truthPairs.size());
+    }
+    for (size_t family = 0; family < bbpair::RecoFamilies.size(); ++family) {
+      for (size_t i = 0; i < reco.size(); ++i) {
+        const std::string suffix = std::string(bbpair::RecoFamilies[family]) + reco[i].suffix;
+        if (i < bbpair::DataCategories) {
+          dataPairs[family][i].book(pairGnnRegistry, "double_b_pair/data/", suffix, axes);
+          dataJetPtCategory->GetYaxis()->SetBinLabel(1 + family * bbpair::DataCategories + i, suffix.c_str());
+        }
+        if (doprocessMCReco) {
+          auto& spectra = recoPairs[family][i];
+          mcdJetPtCategory->GetYaxis()->SetBinLabel(1 + family * reco.size() + i, suffix.c_str());
+          spectra.gnnchain.book(pairGnnRegistry, path + "gnnchain/", suffix, axes);
+          spectra.chain.book(pairChainRegistry, path + "chain/", suffix, axes);
+        }
+      }
+    }
+    if (doprocessMCReco) {
+      const auto truth = bbpair::truthSelections(0, 0, false);
+      for (size_t i = 0; i < truth.size(); ++i) {
+        truthPairs[i].book(pairHadronRegistry, path + "hadron/", truth[i].suffix, axes);
+        mcpJetPtCategory->GetYaxis()->SetBinLabel(1 + i, truth[i].suffix);
+      }
+      for (std::string const suffix : {"_gnn-truth", "_gnn-g-truth"}) {
+        pairGnnRegistry.add(path + "hSparse_response_positionBB" + suffix, "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
+                            {axes.pt, axes.separation, axes.radius, axes.pt, axes.separation, axes.radius}, true);
+        pairGnnRegistry.add(path + "hSparse_response_mBB" + suffix, "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
+                            {axes.pt, axes.kt, axes.mass, axes.pt, axes.kt, axes.mass}, true);
+      }
+    }
+  }
+
+  void fillRecoPairs(int count, int prediction, int nOpenB, bbpair::Values const& gnn, double weight, bbpair::Values const* truthChain = nullptr)
+  {
+    const auto selections = bbpair::recoSelections(prediction, nOpenB);
+    for (size_t family = 0; family < bbpair::RecoFamilies.size(); ++family) {
+      const bool inclusiveChains = family == 1;
+      if (count < 2 || (!inclusiveChains && count != 2)) {
+        continue;
+      }
+      for (size_t i = 0; i < selections.size(); ++i) {
+        if (selections[i].pass) {
+          if (i < bbpair::DataCategories) {
+            dataPairs[family][i].fill(gnn, weight);
+            dataJetPtCategory->Fill(gnn.pt, family * bbpair::DataCategories + i, weight);
+          }
+          if (truthChain) {
+            auto const& spectra = recoPairs[family][i];
+            mcdJetPtCategory->Fill(gnn.pt, family * selections.size() + i, weight);
+            spectra.gnnchain.fill(gnn, weight);
+            spectra.chain.fill(*truthChain, weight);
+          }
+        }
+      }
+    }
+  }
+
+  struct MatchedRecoPair {
+    int64_t jetId;
+    double distance;
+    int count;
+    int prediction;
+    int nOpenB;
+    bbpair::Values gnn;
+    double weight;
+  };
+
+  void fillTruthPair(auto const& jet, MatchedRecoPair const* match, double weight)
+  {
+    const auto hadron = bbpair::hadronPair(jet);
+    const auto selections = bbpair::truthSelections(match ? match->count : 0, match ? match->prediction : -1, match != nullptr);
+    for (size_t i = 0; i < selections.size(); ++i) {
+      if (selections[i].pass) {
+        truthPairs[i].fill(hadron, weight);
+        mcpJetPtCategory->Fill(jet.pt(), i, weight);
+      }
+    }
+    if (match && match->count == 2 && match->nOpenB == 2 && hadron.mass != bbpair::Underflow) {
+      auto fill = [&](auto suffix) {
+        auto const& gnn = match->gnn;
+        pairGnnRegistry.fill(HIST("double_b_pair/unfolding/hSparse_response_positionBB") + suffix, gnn.pt, gnn.separation, gnn.radius, hadron.pt, hadron.separation, hadron.radius, match->weight);
+        pairGnnRegistry.fill(HIST("double_b_pair/unfolding/hSparse_response_mBB") + suffix, gnn.pt, gnn.kt, gnn.mass, hadron.pt, hadron.kt, hadron.mass, match->weight);
+      };
+      fill(HIST("_gnn-truth"));
+      if (match->prediction == 2) {
+        fill(HIST("_gnn-g-truth"));
+      }
+    }
+  }
+
   void initEventSelectionHistograms()
   {
     if (!doprocessDataSel && !doprocessDataSelSub && !doprocessMCRecoSel && !doprocessMCTruthSel && !doprocessMCTruthSelSub) {
@@ -385,7 +675,7 @@ struct DoubleBJetGnn {
       }
     };
     if (doprocessMCRecoSel || doprocessDataSel || doprocessDataSelSub) {
-      auto collisions = registry.add<TH1>("event_selection/hCollCounter", ";collision counter", HistType::kTH1F, {counterAxis}, true);
+      auto collisions = registry.add<TH1>("event_count/hCollCounter", ";collision counter", HistType::kTH1F, {counterAxis}, true);
       collisions->GetXaxis()->SetBinLabel(1, "_1");
       collisions->GetXaxis()->SetBinLabel(2, "_2");
       for (std::size_t i = 0; i < collisionStageLabels.size(); ++i) {
@@ -400,14 +690,14 @@ struct DoubleBJetGnn {
         jets->GetYaxis()->SetBinLabel(2, "_2");
       };
       if (doprocessMCRecoSel || doprocessDataSel) {
-        addRecoJetStages("event_selection/h2_jetpT_evtsel", jetPtAxis);
+        addRecoJetStages("event_count/h2_jetpT_evtsel", jetPtAxis);
       }
       if (doprocessDataSelSub) {
-        addRecoJetStages("event_selection/h2_jetpT_evtsel_sub", {productionConfig.jetPtSub, "#it{p}_{T, ch jet}^{sub} (GeV/#it{c})"});
+        addRecoJetStages("event_count/h2_jetpT_evtsel_sub", {productionConfig.jetPtSub, "#it{p}_{T, ch jet}^{sub} (GeV/#it{c})"});
       }
     }
     if (doprocessMCTruthSel) {
-      auto collisions = registry.add<TH1>("event_selection/hMcCollCounter", ";MC collision counter", HistType::kTH1F, {counterAxis}, true);
+      auto collisions = registry.add<TH1>("event_count/hMcCollCounter", ";MC collision counter", HistType::kTH1F, {counterAxis}, true);
       collisions->GetXaxis()->SetBinLabel(1, "McColl(INEL)");
       collisions->GetXaxis()->SetBinLabel(2, "McColl+Zvtx");
       for (std::size_t i = 0; i < collisionStageLabels.size(); ++i) {
@@ -423,6 +713,7 @@ struct DoubleBJetGnn {
     eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelection.eventSelections);
     trackSelectionBits = jetderiveddatautilities::initialiseTrackSelection(trackSelection.trackSelections);
     initProductionHistograms();
+    initPairHistograms();
     initEventSelectionHistograms();
     if (doprocessMCReco) {
       initPerformanceHistograms();
@@ -434,52 +725,17 @@ struct DoubleBJetGnn {
       registry.add("hadron/h_partialMass_track_baryon" + suffix, "Pion-mass chains matched to truth beauty baryons", HistType::kTH1F, {axisChainMass}, true);
     };
     if (doprocessMCTruth) {
-      const AxisSpec jetPt{jetSelection.jetPtNbins, jetSelection.jetPtMin, jetSelection.jetPtMax, "#it{p}_{T, ch jet} (GeV/#it{c})"};
-      const AxisSpec nOpenB{21, -0.5, 20.5, "Truth #it{N}_{open B}"};
-      const AxisSpec axisNChains{21, -0.5, 20.5, "Pion-mass #it{N}_{decay chains}"};
-
-      registry.add("b_multiplicity/h_jetpT_sb", "Single-b jets", HistType::kTH1F, {jetPt}, true);
-      registry.add("b_multiplicity/h_jetpT_db", "Double-b jets", HistType::kTH1F, {jetPt}, true);
-      registry.add("b_multiplicity/h_jetpT_xb", "Multiple-b jets", HistType::kTH1F, {jetPt}, true);
-      registry.add("b_multiplicity/h2_nOpenB_nChains", "", HistType::kTH2F, {nOpenB, axisNChains}, true);
       registry.add("hadron/h_partialMass_track", "Pion-mass partial reconstruction", HistType::kTH1F, {axisChainMass}, true);
       registry.add("hadron/h_partialMass_charged", "Track-matched-particle partial reconstruction", HistType::kTH1F, {axisChainMass}, true);
       addMatchedMassHistograms("_truth");
     }
     const bool enableRecoHistograms = doprocessMCReco || doprocessData;
     if (enableRecoHistograms) {
-      registry.add("b_multiplicity/h_nChains", "GNN-selected double-b candidates", HistType::kTH1F, {{21, -0.5, 20.5, "Predicted #it{N}_{decay chains}"}}, true);
       registry.add("hadron/h_partialMass", "Pion-mass partial reconstruction in GNN-selected double-b candidates", HistType::kTH1F, {axisChainMass}, true);
     }
     if (doprocessMCReco) {
       addMatchedMassHistograms("_reco");
     }
-
-    auto addPairHistograms = [&](std::string const& name, AxisSpec const& axis) {
-      auto recoAxis = axis;
-      recoAxis.title = "Pion-mass " + *axis.title;
-      if (enableRecoHistograms) {
-        registry.add("double_b_pair/h_" + name, "GNN-selected double-b candidates", HistType::kTH1F, {recoAxis}, true);
-      }
-      if (!doprocessMCTruth) {
-        return;
-      }
-      auto truthAxis = axis;
-      truthAxis.title = "Truth " + *axis.title;
-      registry.add("double_b_pair/h_" + name + "_truth", "Double-b jets", HistType::kTH1F, {truthAxis}, true);
-
-      registry.add("double_b_pair/h_" + name + "_track", "Double-b jets", HistType::kTH1F, {recoAxis}, true);
-      registry.add("double_b_pair/h2_" + name + "_truth_track", "Double-b jets", HistType::kTH2F, {truthAxis, recoAxis}, true);
-
-      recoAxis.title = "Track-matched-particle " + *axis.title;
-      registry.add("double_b_pair/h_" + name + "_charged", "Double-b jets", HistType::kTH1F, {recoAxis}, true);
-      registry.add("double_b_pair/h2_" + name + "_truth_charged", "Double-b jets", HistType::kTH2F, {truthAxis, recoAxis}, true);
-    };
-    addPairHistograms("deltaRBB", {200, 0., 2., "#Delta R_{BB}"});
-    addPairHistograms("rBB", {200, 0., 2., "#it{r}_{BB} = #Delta R(BB, jet)"});
-    addPairHistograms("kTBB", {200, 0., 100., "#it{k}_{T,BB} (GeV/#it{c})"});
-    addPairHistograms("mBB", {200, 0., 80., "#it{m}_{BB} (GeV/#it{c}^{2})"});
-    addPairHistograms("AT", {101, 0., 1.01, "#it{A}_{T}"});
 
     const AxisSpec axisColourRing{200, 0., 10., "Jet colour ring #it{O}"};
     const AxisSpec colourRingJetPt{jetColourRingConfig.colourRingJetPtBins, "Charged jet #it{p}_{T} (GeV/#it{c})"};
@@ -617,22 +873,8 @@ struct DoubleBJetGnn {
     }
   }
 
-  void fillJetHistograms(analysis::bjet::BJetCategory category, float jetPt, int nOpenB, analysis::bjet::PartialDecayChains const& decayChains, double weight)
+  void fillPartialMassHistograms(analysis::bjet::PartialDecayChains const& decayChains, double weight)
   {
-    switch (category) {
-      case analysis::bjet::BJetCategory::NonB:
-        return;
-      case analysis::bjet::BJetCategory::SingleB:
-        registry.fill(HIST("b_multiplicity/h_jetpT_sb"), jetPt, weight);
-        break;
-      case analysis::bjet::BJetCategory::DoubleB:
-        registry.fill(HIST("b_multiplicity/h_jetpT_db"), jetPt, weight);
-        break;
-      case analysis::bjet::BJetCategory::MultipleB:
-        registry.fill(HIST("b_multiplicity/h_jetpT_xb"), jetPt, weight);
-        break;
-    }
-    registry.fill(HIST("b_multiplicity/h2_nOpenB_nChains"), nOpenB, decayChains.size(), weight);
     for (auto const& [chainIndex, chain] : decayChains) {
       registry.fill(HIST("hadron/h_partialMass_track"), chain.pionTrackMomentum.M(), weight);
       if (!chain.matchedParticleIds.empty()) {
@@ -694,57 +936,23 @@ struct DoubleBJetGnn {
     });
   }
 
-  void fillPairObservable(auto name, double BPairObservables::* observable, BPairObservables const& truth, std::optional<BPairObservables> const& pion, std::optional<BPairObservables> const& matched, double weight)
-  {
-    const double truthValue = truth.*observable;
-    if (std::isfinite(truthValue)) {
-      registry.fill(HIST("double_b_pair/h_") + name + HIST("_truth"), truthValue, weight);
-    }
-
-    auto fillReconstructed = [&](auto suffix, std::optional<BPairObservables> const& values) {
-      if (!values) {
-        return;
-      }
-      const double value = (*values).*observable;
-      if (std::isfinite(value)) {
-        registry.fill(HIST("double_b_pair/h_") + name + suffix, value, weight);
-        if (std::isfinite(truthValue)) {
-          registry.fill(HIST("double_b_pair/h2_") + name + HIST("_truth") + suffix, truthValue, value, weight);
-        }
-      }
-    };
-    fillReconstructed(HIST("_track"), pion);
-    fillReconstructed(HIST("_charged"), matched);
-  }
-
-  void fillDoubleBPairHistograms(auto const& jet, auto const& mcpJet, std::vector<analysis::bjet::TruthBeautyHadron> const& hadrons, analysis::bjet::PartialDecayChains const& decayChains, std::unordered_set<int64_t> const& usedTrackIds, aod::JMcParticles const& particles, double weight)
+  void fillDoubleBColourRings(auto const& jet, std::vector<analysis::bjet::TruthBeautyHadron> const& hadrons, analysis::bjet::PartialDecayChains const& decayChains, std::unordered_set<int64_t> const& usedTrackIds, aod::JMcParticles const& particles, double weight)
   {
     if (hadrons.size() != 2 || hadrons[0].particleId == hadrons[1].particleId) {
       return;
     }
-    const auto truth = analysis::bjet::getBPairObservables(hadrons[0].momentum, hadrons[1].momentum, mcpJet.eta(), mcpJet.phi());
     const auto origin = beautyPairOrigin(particles, hadrons[0], hadrons[1]);
     fillTruthColourRing(jet, hadrons[0].momentum, hadrons[1].momentum, usedTrackIds, HIST("_truth"), origin, weight);
 
-    std::optional<BPairObservables> pion;
-    std::optional<BPairObservables> matched;
     // The observables are symmetric under interchange of the two chains.
     if (decayChains.size() == 2) {
       const auto& first = decayChains.begin()->second;
       const auto& second = std::next(decayChains.begin())->second;
-      pion = analysis::bjet::getBPairObservables(first.pionTrackMomentum, second.pionTrackMomentum, jet.eta(), jet.phi());
       fillTruthColourRing(jet, first.pionTrackMomentum, second.pionTrackMomentum, usedTrackIds, HIST("_track"), origin, weight);
       if (!first.matchedParticleIds.empty() && !second.matchedParticleIds.empty()) {
-        matched = analysis::bjet::getBPairObservables(first.matchedParticleMomentum, second.matchedParticleMomentum, jet.eta(), jet.phi());
         fillTruthColourRing(jet, first.matchedParticleMomentum, second.matchedParticleMomentum, usedTrackIds, HIST("_charged"), origin, weight);
       }
     }
-
-    fillPairObservable(HIST("deltaRBB"), &BPairObservables::deltaR, truth, pion, matched, weight);
-    fillPairObservable(HIST("rBB"), &BPairObservables::radius, truth, pion, matched, weight);
-    fillPairObservable(HIST("kTBB"), &BPairObservables::kt, truth, pion, matched, weight);
-    fillPairObservable(HIST("mBB"), &BPairObservables::mass, truth, pion, matched, weight);
-    fillPairObservable(HIST("AT"), &BPairObservables::asymmetry, truth, pion, matched, weight);
   }
 
   template <typename Tracks>
@@ -755,7 +963,6 @@ struct DoubleBJetGnn {
         registry.fill(name, value, weight);
       }
     };
-    registry.fill(HIST("b_multiplicity/h_nChains"), decayChains.size(), weight);
     for (auto const& [chainIndex, momentum] : decayChains) {
       fillFinite(HIST("hadron/h_partialMass"), momentum.M());
     }
@@ -765,12 +972,6 @@ struct DoubleBJetGnn {
 
     const auto& first = decayChains.begin()->second;
     const auto& second = std::next(decayChains.begin())->second;
-    const auto pair = analysis::bjet::getBPairObservables(first, second, jet.eta(), jet.phi());
-    fillFinite(HIST("double_b_pair/h_deltaRBB"), pair.deltaR);
-    fillFinite(HIST("double_b_pair/h_rBB"), pair.radius);
-    fillFinite(HIST("double_b_pair/h_kTBB"), pair.kt);
-    fillFinite(HIST("double_b_pair/h_mBB"), pair.mass);
-    fillFinite(HIST("double_b_pair/h_AT"), pair.asymmetry);
     fillJetColourRing<Tracks>(jet, first, second, usedTrackIds, [&](double ring, double separation, double asymmetry, double leadingBPt) {
       fillColourRingHistograms(HIST(""), ring, jet.pt(), separation, asymmetry, leadingBPt, weight);
     });
@@ -788,7 +989,7 @@ struct DoubleBJetGnn {
       const bool isDoubleB = category == analysis::bjet::BJetCategory::DoubleB;
       std::unordered_set<int64_t> usedTrackIds;
       const auto decayChains = analysis::bjet::reconstructDecayChains<TracksMCD, GnnTracks>(jet, collision.mcCollisionId(), [this](auto const& track) { return isAcceptedTrack(track); }, isDoubleB ? &usedTrackIds : nullptr);
-      fillJetHistograms(category, jet.pt(), jet.nOpenB(), decayChains, weight);
+      fillPartialMassHistograms(decayChains, weight);
       if (decayChains.empty() && !isDoubleB) {
         continue;
       }
@@ -797,7 +998,7 @@ struct DoubleBJetGnn {
         const auto hadrons = analysis::bjet::collectTruthBeautyHadrons(*match);
         fillMatchedPartialMassHistograms(decayChains, [](auto const& chain) -> auto const& { return chain.pionTrackMomentum; }, hadrons, jet.r() / 100., HIST("_truth"), weight);
         if (isDoubleB) {
-          fillDoubleBPairHistograms(jet, *match, hadrons, decayChains, usedTrackIds, particles, weight);
+          fillDoubleBColourRings(jet, hadrons, decayChains, usedTrackIds, particles, weight);
         }
       }
     }
@@ -874,7 +1075,7 @@ struct DoubleBJetGnn {
     const int nOpenB = std::min(jet.nOpenB(), 3);
     const bool validPrediction = isValidOpenBPrediction(prediction);
     if (validPrediction) {
-      productionRegistry.fill(HIST("data/h2_jetPt_nOpenB") + suffix, jetPt, prediction, weight);
+      productionRegistry.fill(HIST("data/h2_measured") + suffix, jetPt, prediction, weight);
       productionRegistry.fill(HIST("unfolding/h2_posterior") + suffix, jetPt, prediction, weight);
       if (match) {
         productionRegistry.fill(HIST("unfolding/h_posterior_matched") + suffix, jetPt, prediction, weight);
@@ -1018,7 +1219,35 @@ struct DoubleBJetGnn {
     return decayChains;
   }
 
-  void processMCReco(CollisionsMCD::iterator const& collision, MCDJets const& jets, RecoTracks const&, RecoGnnTracks const&, RecoClusters const& clusters, TruthClusters const& truthClusters, MCPJets const&, aod::JMcParticles const&, McCollisions const&)
+  bool isPairCollision(auto const& collision) const
+  {
+    static const std::vector<int> sel8{jetderiveddatautilities::JCollisionSel::sel8};
+    return std::abs(collision.posZ()) < eventSelection.vertexZCut.value && jetderiveddatautilities::selectCollision(collision, sel8);
+  }
+
+  using PairMatches = std::unordered_map<int64_t, MatchedRecoPair>;
+
+  void analyzeRecoPair(MCDJets::iterator const& jet, RecoClusters const& rows, TruthClusters const& truthClusters, std::optional<MCPJets::iterator> const& match, double weight, PairMatches& matches)
+  {
+    const int count = rows.size();
+    if (count < 2 && !(match && match->nOpenB() == 2)) {
+      return;
+    }
+    const auto gnn = bbpair::clusterPair(jet, rows, false);
+    if (count >= 2) {
+      const auto chain = bbpair::clusterPair(jet, truthClusters.sliceBy(truthClustersPerJet, jet.globalIndex()), true);
+      fillRecoPairs(count, jet.nOpenBML(), jet.nOpenB(), gnn, weight, &chain);
+    }
+    if (match && match->nOpenB() == 2) {
+      const double distance = jetutilities::deltaR(jet, *match);
+      const auto it = matches.find(match->globalIndex());
+      if (it == matches.end() || distance < it->second.distance || (distance == it->second.distance && jet.globalIndex() < it->second.jetId)) {
+        matches.insert_or_assign(match->globalIndex(), MatchedRecoPair{jet.globalIndex(), distance, count, jet.nOpenBML(), jet.nOpenB(), gnn, weight});
+      }
+    }
+  }
+
+  void analyzeRecoCollision(CollisionsMCD::iterator const& collision, MCDJets const& jets, RecoClusters const& clusters, TruthClusters const& truthClusters, bool pairCollision, PairMatches& matches)
   {
     const bool acceptedCollision = isSelectedMcdCollision(collision);
     const double weight = eventSelection.useEventWeight ? collision.weight() : 1.;
@@ -1026,7 +1255,14 @@ struct DoubleBJetGnn {
       // Include jets with no truth label or no cluster rows, including jets rejected by GNN selection.
       const auto recoRows = clusters.sliceBy(clustersPerJet, jet.globalIndex());
       registry.fill(HIST("performance/h2_nOpenB_nChainClusters"), std::clamp(jet.nOpenB(), -1, 3), std::min<int64_t>(recoRows.size(), 32), weight);
-      if (!acceptedCollision || !isAcceptedJetKinematics(jet) || !isAcceptedRecoJetShape<RecoTracks>(jet)) {
+      if ((!acceptedCollision && !pairCollision) || !isAcceptedJetKinematics(jet) || !isAcceptedRecoJetShape<RecoTracks>(jet)) {
+        continue;
+      }
+      const auto match = findMatchedMcpJet(collision, jet);
+      if (pairCollision) {
+        analyzeRecoPair(jet, recoRows, truthClusters, match, weight, matches);
+      }
+      if (!acceptedCollision) {
         continue;
       }
       const bool validPrediction = isValidOpenBPrediction(jet.nOpenBML());
@@ -1034,7 +1270,6 @@ struct DoubleBJetGnn {
         fillClusteringPerformance(jet, recoRows, truthClusters, weight);
       }
       const bool fillCandidateQa = isDoubleBTagged(jet);
-      const auto match = findMatchedMcpJet(collision, jet);
       fillMcdProduction(jet, match, jet.pt(), match ? match->pt() : 0.f, weight, HIST(""), true);
       if (!fillCandidateQa) {
         continue;
@@ -1045,6 +1280,31 @@ struct DoubleBJetGnn {
       if (match && !decayChains.empty() && passesMatchedMcpVertexSelection(collision)) {
         const auto hadrons = analysis::bjet::collectTruthBeautyHadrons(*match);
         fillMatchedPartialMassHistograms(decayChains, [](auto const& chain) -> auto const& { return chain; }, hadrons, jet.r() / 100., HIST("_reco"), weight);
+      }
+    }
+  }
+
+  void processMCReco(CollisionsMCD const& collisions, MCDJets const& jets, RecoTracks const&, RecoGnnTracks const&, RecoClusters const& clusters, TruthClusters const& truthClusters, MCPJets const& mcpJets, aod::JMcParticles const&, McCollisions const& mcCollisions)
+  {
+    std::unordered_set<int64_t> selectedMcCollisions;
+    PairMatches matches;
+    for (auto const& collision : collisions) {
+      const bool pairCollision = isPairCollision(collision) && passesOutlierRejection(collision) && isEvaluationRecoCollision(collision);
+      if (pairCollision && collision.has_mcCollision()) {
+        selectedMcCollisions.insert(collision.mcCollisionId());
+      }
+      analyzeRecoCollision(collision, jets.sliceBy(recoJetsPerCollision, collision.globalIndex()), clusters, truthClusters, pairCollision, matches);
+    }
+    // A generated collision may have several selected reconstructed collisions.
+    // Count each particle jet once, including jets with no accepted detector match.
+    for (const auto id : selectedMcCollisions) {
+      const auto collision = mcCollisions.rawIteratorAt(id - mcCollisions.offset());
+      const double weight = eventSelection.useEventWeight ? collision.weight() : 1.;
+      for (auto const& jet : mcpJets.sliceBy(jetsPerMcCollision, id)) {
+        if (jet.nOpenB() == 2 && isAcceptedJetKinematics(jet)) {
+          const auto it = matches.find(jet.globalIndex());
+          fillTruthPair(jet, it == matches.end() ? nullptr : &it->second, weight);
+        }
       }
     }
   }
@@ -1072,7 +1332,7 @@ struct DoubleBJetGnn {
     if (fillCounter) {
       for (std::size_t i = 0; i < stages.size(); ++i) {
         if (stages[i]) {
-          registry.fill(HIST("event_selection/hCollCounter"), i + 1, weight);
+          registry.fill(HIST("event_count/hCollCounter"), i + 1, weight);
         }
       }
     }
@@ -1095,7 +1355,7 @@ struct DoubleBJetGnn {
       return;
     }
     const double weight = eventSelection.useEventWeight ? collision.weight() : 1.;
-    fillRecoEventSelection(getRecoEventStages(collision), jets, weight, true, HIST("event_selection/h2_jetpT_evtsel"), [](auto const& jet) { return jet.pt(); });
+    fillRecoEventSelection(getRecoEventStages(collision), jets, weight, true, HIST("event_count/h2_jetpT_evtsel"), [](auto const& jet) { return jet.pt(); });
   }
   PROCESS_SWITCH(DoubleBJetGnn, processMCRecoSel, "Count reco collisions and jets at each event-selection stage", false);
 
@@ -1160,7 +1420,7 @@ struct DoubleBJetGnn {
         const double weight = eventSelection.useEventWeight ? mcCollision.weight() : 1.;
         for (std::size_t i = 0; i < stages.size(); ++i) {
           if (stages[i]) {
-            registry.fill(HIST("event_selection/hMcCollCounter"), i + 1, weight);
+            registry.fill(HIST("event_count/hMcCollCounter"), i + 1, weight);
           }
         }
       }
@@ -1182,7 +1442,7 @@ struct DoubleBJetGnn {
   void processDataSel(CollisionsData::iterator const& collision, DataSelectionJets const& jets, RecoTracks const&)
   {
     if (!doprocessMCRecoSel) {
-      fillRecoEventSelection(getRecoEventStages(collision), jets, 1., true, HIST("event_selection/h2_jetpT_evtsel"), [](auto const& jet) { return jet.pt(); });
+      fillRecoEventSelection(getRecoEventStages(collision), jets, 1., true, HIST("event_count/h2_jetpT_evtsel"), [](auto const& jet) { return jet.pt(); });
     }
   }
   PROCESS_SWITCH(DoubleBJetGnn, processDataSel, "Count data collisions and jets at each event-selection stage", false);
@@ -1190,7 +1450,7 @@ struct DoubleBJetGnn {
   void processDataSelSub(CollisionsDataSub::iterator const& collision, DataSelectionJets const& jets, RecoTracks const&)
   {
     const bool fillCounter = !doprocessDataSel && !doprocessMCRecoSel;
-    fillRecoEventSelection(getRecoEventStages(collision), jets, 1., fillCounter, HIST("event_selection/h2_jetpT_evtsel_sub"), [&](auto const& jet) { return subtractedRecoJetPt(jet, collision); });
+    fillRecoEventSelection(getRecoEventStages(collision), jets, 1., fillCounter, HIST("event_count/h2_jetpT_evtsel_sub"), [&](auto const& jet) { return subtractedRecoJetPt(jet, collision); });
   }
   PROCESS_SWITCH(DoubleBJetGnn, processDataSelSub, "Count data jets by UE-subtracted pT at each event-selection stage", false);
 
@@ -1201,15 +1461,17 @@ struct DoubleBJetGnn {
     }
     for (auto const& jet : jets) {
       if (isValidOpenBPrediction(jet.nOpenBML()) && isAcceptedRecoJetShape<RecoTracks>(jet)) {
-        productionRegistry.fill(HIST("data/h2_jetPt_nOpenB_sub"), subtractedRecoJetPt(jet, collision), jet.nOpenBML(), 1.);
+        productionRegistry.fill(HIST("data/h2_measured_sub"), subtractedRecoJetPt(jet, collision), jet.nOpenBML(), 1.);
       }
     }
   }
   PROCESS_SWITCH(DoubleBJetGnn, processDataSub, "Fill the UE-subtracted data jet spectrum", false);
 
-  void processData(FilteredCollisionsData::iterator const& collision, FilteredDataJets const& jets, RecoTracks const&, DataGnnTracks const&)
+  void processData(FilteredCollisionsData::iterator const& collision, FilteredDataJets const& jets, RecoTracks const&, DataGnnTracks const&, DataClusters const& clusters)
   {
-    if (!passesRecoEventSelection(collision)) {
+    const bool pairCollision = !doprocessMCReco && isPairCollision(collision);
+    const bool acceptedCollision = passesRecoEventSelection(collision);
+    if (!pairCollision && !acceptedCollision) {
       return;
     }
 
@@ -1217,8 +1479,17 @@ struct DoubleBJetGnn {
       if (!isAcceptedRecoJetShape<RecoTracks>(jet)) {
         continue;
       }
+      if (pairCollision) {
+        const auto rows = clusters.sliceBy(dataClustersPerJet, jet.globalIndex());
+        if (rows.size() >= 2) {
+          fillRecoPairs(rows.size(), jet.nOpenBML(), -1, bbpair::clusterPair(jet, rows, false), 1.);
+        }
+      }
+      if (!acceptedCollision) {
+        continue;
+      }
       if (!doprocessMCReco && isValidOpenBPrediction(jet.nOpenBML())) {
-        productionRegistry.fill(HIST("data/h2_jetPt_nOpenB"), jet.pt(), jet.nOpenBML(), 1.);
+        productionRegistry.fill(HIST("data/h2_measured"), jet.pt(), jet.nOpenBML(), 1.);
       }
       if (!isDoubleBTagged(jet)) {
         continue;
