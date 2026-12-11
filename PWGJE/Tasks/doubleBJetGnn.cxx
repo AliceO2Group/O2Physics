@@ -29,6 +29,7 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
 #include <TAxis.h>
@@ -128,8 +129,8 @@ constexpr auto recoSelections(int prediction, int nOpenB)
 {
   const bool g = prediction == 2;
   const bool truth = nOpenB == 2;
-  return std::array{Selection{"", true}, Selection{"-g", g},
-                    Selection{"-truth", truth}, Selection{"-g-truth", g && truth}};
+  return std::array{Selection{.suffix = "", .pass = true}, Selection{.suffix = "-g", .pass = g},
+                    Selection{.suffix = "-truth", .pass = truth}, Selection{.suffix = "-g-truth", .pass = g && truth}};
 }
 constexpr std::array RecoFamilies{"_gnn", "_gnnm"};
 constexpr int DataCategories = 2;
@@ -140,9 +141,9 @@ constexpr auto truthSelections(int count, int prediction, bool matched)
   const bool exact = count == 2;
   const bool multi = count >= 2;
   const bool g = prediction == 2;
-  return std::array{Selection{"_truth", true}, Selection{"_truth-nreco", !matched},
-                    Selection{"_truth-gnn", exact}, Selection{"_truth-gnn-g", exact && g},
-                    Selection{"_truth-gnnm", multi}, Selection{"_truth-gnnm-g", multi && g}};
+  return std::array{Selection{.suffix = "_truth", .pass = true}, Selection{.suffix = "_truth-nreco", .pass = !matched},
+                    Selection{.suffix = "_truth-gnn", .pass = exact}, Selection{.suffix = "_truth-gnn-g", .pass = exact && g},
+                    Selection{.suffix = "_truth-gnnm", .pass = multi}, Selection{.suffix = "_truth-gnnm-g", .pass = multi && g}};
 }
 
 struct Axes {
@@ -169,8 +170,10 @@ struct Spectra {
     singleMass = add("h_mB", axes.singleMass);
     auto leadingMass = axes.singleMass;
     auto subleadingMass = axes.singleMass;
-    leadingMass.title = "Leading " + *axes.singleMass.title;
-    subleadingMass.title = "Subleading " + *axes.singleMass.title;
+    if (axes.singleMass.title.has_value()) {
+      leadingMass.title = "Leading " + *axes.singleMass.title;
+      subleadingMass.title = "Subleading " + *axes.singleMass.title;
+    }
     masses = registry.add<TH2>(path + "h2_mB" + suffix, "", HistType::kTH2F, {leadingMass, subleadingMass}, true);
     pairSparse = registry.add<THnSparse>(path + "hSparse_BB" + suffix, "", HistType::kTHnSparseF,
                                          {axes.pt, axes.separation, axes.radius, axes.asymmetry, axes.z, axes.kt, axes.mass}, true);
@@ -453,7 +456,7 @@ struct DoubleBJetGnn {
 
   float productionMcpJetPt(auto const& jet, auto suffix) const
   {
-    return useSubtractedMcpPt(suffix.str) ? jet.pt() - mcpRho.at(jet.mcCollisionId()) * jet.area() : jet.pt();
+    return useSubtractedMcpPt(&suffix.str[0]) ? jet.pt() - mcpRho.at(jet.mcCollisionId()) * jet.area() : jet.pt();
   }
 
   void initProductionHistograms()
@@ -464,8 +467,8 @@ struct DoubleBJetGnn {
       AxisSpec nOpenB{4, -0.5, 3.5, ";#it{n}_{B};"};
       AxisSpec evtsel{static_cast<int>(eventStageLabels.size()), -0.5, eventStageLabels.size() - 0.5, ";event selection;"};
     } const axisProduction{
-      {productionConfig.jetPt, ";#it{p}_{T, ch jet} (GeV/#it{c});"},
-      {productionConfig.jetPtSub, ";#it{p}_{T, ch jet}^{sub} (GeV/#it{c});"}};
+      .jetPt = {productionConfig.jetPt, ";#it{p}_{T, ch jet} (GeV/#it{c});"},
+      .jetPtSub = {productionConfig.jetPtSub, ";#it{p}_{T, ch jet}^{sub} (GeV/#it{c});"}};
 
     auto labelAxis = [](TAxis* axis, auto const& labels) {
       for (std::size_t i = 0; i < labels.size(); ++i) {
@@ -500,8 +503,8 @@ struct DoubleBJetGnn {
         auto jets = productionRegistry.add<TH2>("event_selection/h2_mcpJetPt_evtsel" + suffix, "Particle-level jets by collision selection",
                                                 HistType::kTH2F, {mcpPt, axisProduction.evtsel}, true);
         labelAxis(jets->GetYaxis(), eventStageLabels);
-        for (std::string const flavour : {"0b", "sb", "db", "xb"}) {
-          productionRegistry.addClone("event_selection/h2_mcpJetPt_evtsel" + suffix, "event_selection/h2_mcpJetPt_" + flavour + "_evtsel" + suffix);
+        for (auto const* flavour : {"0b", "sb", "db", "xb"}) {
+          productionRegistry.addClone("event_selection/h2_mcpJetPt_evtsel" + suffix, fmt::format("event_selection/h2_mcpJetPt_{}_evtsel{}", flavour, suffix));
         }
       }
     };
@@ -547,14 +550,14 @@ struct DoubleBJetGnn {
     if (!doprocessData && !doprocessMCReco) {
       return;
     }
-    const bbpair::Axes axes{{axisBB.jetPt, "#it{p}_{T, ch jet} (GeV/#it{c})"},
-                            {axisBB.RBB, "#Delta#it{R}_{BB}"},
-                            {axisBB.rBB, "#it{r}_{BB}"},
-                            {axisBB.AT, "#it{A}_{T, BB}"},
-                            {axisBB.zBB, "#it{z}_{BB}"},
-                            {axisBB.kTBB, "#it{k}_{T, BB} (GeV/#it{c})"},
-                            {axisBB.mBB, "#it{m}_{BB} (GeV/#it{c}^{2})"},
-                            {axisBB.mB, "#it{m}_{B} (GeV/#it{c}^{2})"}};
+    const bbpair::Axes axes{.pt = {axisBB.jetPt, "#it{p}_{T, ch jet} (GeV/#it{c})"},
+                            .separation = {axisBB.RBB, "#Delta#it{R}_{BB}"},
+                            .radius = {axisBB.rBB, "#it{r}_{BB}"},
+                            .asymmetry = {axisBB.AT, "#it{A}_{T, BB}"},
+                            .z = {axisBB.zBB, "#it{z}_{BB}"},
+                            .kt = {axisBB.kTBB, "#it{k}_{T, BB} (GeV/#it{c})"},
+                            .mass = {axisBB.mBB, "#it{m}_{BB} (GeV/#it{c}^{2})"},
+                            .singleMass = {axisBB.mB, "#it{m}_{B} (GeV/#it{c}^{2})"}};
     const std::string path = "double_b_pair/unfolding/";
     const auto reco = bbpair::recoSelections(0, 0);
     auto bookJetCounts = [&](const std::string& name, int categories) {
@@ -587,10 +590,10 @@ struct DoubleBJetGnn {
         truthPairs[i].book(pairHadronRegistry, path + "hadron/", truth[i].suffix, axes);
         mcpJetPtCategory->GetYaxis()->SetBinLabel(1 + i, truth[i].suffix);
       }
-      for (std::string const suffix : {"_gnn-truth", "_gnn-g-truth"}) {
-        pairGnnRegistry.add(path + "hSparse_response_positionBB" + suffix, "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
+      for (auto const* suffix : {"_gnn-truth", "_gnn-g-truth"}) {
+        pairGnnRegistry.add(fmt::format("{}hSparse_response_positionBB{}", path, suffix), "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
                             {axes.pt, axes.separation, axes.radius, axes.pt, axes.separation, axes.radius}, true);
-        pairGnnRegistry.add(path + "hSparse_response_mBB" + suffix, "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
+        pairGnnRegistry.add(fmt::format("{}hSparse_response_mBB{}", path, suffix), "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
                             {axes.pt, axes.kt, axes.mass, axes.pt, axes.kt, axes.mass}, true);
       }
     }
@@ -889,7 +892,7 @@ struct DoubleBJetGnn {
     const double pt1 = first.Pt();
     const double pt2 = second.Pt();
     const double separation = jetutilities::deltaR(first.Eta(), first.Phi(), second.Eta(), second.Phi());
-    if (!(pt1 > 0. && pt2 > 0. && std::isfinite(pt1 + pt2) && separation > 0. && std::isfinite(separation))) {
+    if (pt1 <= 0. || pt2 <= 0. || !std::isfinite(pt1 + pt2) || separation <= 0. || !std::isfinite(separation)) {
       return;
     }
     const double separationSquared = separation * separation;
@@ -1093,7 +1096,7 @@ struct DoubleBJetGnn {
       }
       const int bin = performanceJetPtAxis.FindFixBin(jetPt);
       if (bin >= 1 && bin <= performanceJetPtAxis.GetNbins()) {
-        auto const& histograms = std::string_view(suffix.str) == "_sub" ? performanceByJetPtSub : performanceByJetPt;
+        auto const& histograms = std::string_view(&suffix.str[0]) == "_sub" ? performanceByJetPtSub : performanceByJetPt;
         histograms[bin - 1]->Fill(nOpenB, prediction, weight);
       }
       if (match) {
@@ -1230,7 +1233,7 @@ struct DoubleBJetGnn {
   void analyzeRecoPair(MCDJets::iterator const& jet, RecoClusters const& rows, TruthClusters const& truthClusters, std::optional<MCPJets::iterator> const& match, double weight, PairMatches& matches)
   {
     const int count = rows.size();
-    if (count < 2 && !(match && match->nOpenB() == 2)) {
+    if (count < 2 && (!match || match->nOpenB() != 2)) {
       return;
     }
     const auto gnn = bbpair::clusterPair(jet, rows, false);
@@ -1242,7 +1245,13 @@ struct DoubleBJetGnn {
       const double distance = jetutilities::deltaR(jet, *match);
       const auto it = matches.find(match->globalIndex());
       if (it == matches.end() || distance < it->second.distance || (distance == it->second.distance && jet.globalIndex() < it->second.jetId)) {
-        matches.insert_or_assign(match->globalIndex(), MatchedRecoPair{jet.globalIndex(), distance, count, jet.nOpenBML(), jet.nOpenB(), gnn, weight});
+        matches.insert_or_assign(match->globalIndex(), MatchedRecoPair{.jetId = jet.globalIndex(),
+                                                                       .distance = distance,
+                                                                       .count = count,
+                                                                       .prediction = jet.nOpenBML(),
+                                                                       .nOpenB = jet.nOpenB(),
+                                                                       .gnn = gnn,
+                                                                       .weight = weight});
       }
     }
   }
@@ -1502,7 +1511,7 @@ struct DoubleBJetGnn {
   PROCESS_SWITCH(DoubleBJetGnn, processData, "Analyze GNN-selected data double-b candidates using predicted decay chains", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<DoubleBJetGnn>(cfgc, TaskName{"double-b-jet-gnn"})};
+  return WorkflowSpec{adaptAnalysisTask<DoubleBJetGnn>(context, TaskName{"double-b-jet-gnn"})};
 }
