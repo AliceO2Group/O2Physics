@@ -752,7 +752,11 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
             break;
           case eIsGoodZvtxFT0vsPV: {
             auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
-            doNotPassCut = (thisCent <= tc.fPeripheralInf && !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV));
+            if (thisCent <= tc.fPeripheralInf) {
+              doNotPassCut = !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV);
+            } else {
+              doNotPassCut = false;
+            }
             break;
           }
           case eNoHighMultCollInPrevRof:
