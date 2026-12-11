@@ -73,11 +73,13 @@ static const std::vector<std::string> tableNames{
   "McCentFDDMs",
   "McCentNTPVs",
   "McCentNGlobals",
-  "McCentMFTs"};
+  "McCentMFTs",
+  "McCentFT0MOuterAs"};
 
-static constexpr int nTablesConst = 10;
+static constexpr int nTablesConst = 11;
 static const std::vector<std::string> parameterNames{"enable"};
 static const int defaultParameters[nTablesConst][nParameters]{
+  {-1},
   {-1},
   {-1},
   {-1},
@@ -100,6 +102,7 @@ enum tableIndex { kFV0A = 0,
                   kNTPV,
                   kNGlobal,
                   kMFT,
+                  kFT0MOuterA,
                   kNestimators };
 
 static constexpr const char* DirList[] = {
@@ -112,7 +115,8 @@ static constexpr const char* DirList[] = {
   "FDDM",
   "NTPV",
   "NGlobal",
-  "MFT"};
+  "MFT",
+  "FT0MOuterA"};
 
 // mcCentralityModule: 1st-order configurables
 struct coreConfigurables : o2::framework::ConfigurableGroup {
@@ -151,6 +155,7 @@ struct products : o2::framework::ProducesGroup {
   o2::framework::Produces<aod::McCentNTPVs> centNTPV;
   o2::framework::Produces<aod::McCentNGlobals> centNGlobal;
   o2::framework::Produces<aod::McCentMFTs> centMFT;
+  o2::framework::Produces<aod::McCentFT0MOuterAs> centFT0MOuterA;
 };
 
 template <typename T>
@@ -162,6 +167,8 @@ concept HasMcMults = requires(typename T::iterator a) {
   { a.multMCFDDC() } -> std::convertible_to<int>;
   { a.multMCNParticlesEta08() } -> std::convertible_to<int>;
   { a.multMCNParticlesEta05() } -> std::convertible_to<int>;
+  { a.multMCMFT() } -> std::convertible_to<int>;
+  { a.multMCFT0AOuter() } -> std::convertible_to<int>;
 };
 
 /// Task to produce the response table
@@ -184,6 +191,7 @@ struct BuilderModule {
   TH1* h1dNTPV = nullptr;
   TH1* h1dNGlobal = nullptr;
   TH1* h1dMFT = nullptr;
+  TH1* h1dFT0MOuterA = nullptr;                                                   
 
   // Calibration objects for candidate-by-candidate sampling (assignCentralityPerCandidate):
   // x = centrality (%) of the matched reconstructed MC collision, y = generated multiplicity (|eta| < 0.5)
@@ -359,6 +367,12 @@ struct BuilderModule {
     if (baseOpts.mEnabledTables[kMFT]) {
       histos.add("MFT/percentile", "MFT percentile.", o2::framework::HistType::kTH1D, {{baseOpts.binsPercentileFine, "MFT percentile"}});
       histos.add("MFT/percentilevsMult", "MFT percentile.", o2::framework::HistType::kTH2D, {{baseOpts.binsPercentileFine, "MFT percentile"}, {baseOpts.binsMultiplicity, "MFT mult."}});
+    }
+    if (baseOpts.mEnabledTables[kFT0MOuterA]) {
+      histos.add("FT0MOuterA/percentile", "FT0MOuterA percentile.", o2::framework::HistType::kTH1D, {{baseOpts.binsPercentileFine, "FT0MOuterA percentile"}});
+      histos.add("FT0MOuterA/percentilevsMult", "FT0MOuterA percentile.", o2::framework::HistType::kTH2D, {{baseOpts.binsPercentileFine, "FT0MOuterA percentile"}, {baseOpts.binsMultiplicity, "FT0MOuterA mult."}});
+      registerCalibQAHistos(histos, kFT0MOuterA, "FT0MOuterA");
+      registerCandidateQAHistos(histos, "FT0MOuterA");
     }
 
     LOGF(info, "*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*");
@@ -629,9 +643,8 @@ struct BuilderModule {
     loadEstimatorCalibration(kFDDM, "FDDM", h1dFDDM);
     loadEstimatorCalibration(kNTPV, "NTPV", h1dNTPV);
     loadEstimatorCalibration(kNGlobal, "NGlobal", h1dNGlobal);
-    if (baseOpts.mEnabledTables[kMFT]) {
-      // to be added later (multMCMFT not yet available), kept as a dedicated block on purpose
-    }
+    loadEstimatorCalibration(kMFT, "MFT", h1dMFT);
+    loadEstimatorCalibration(kFT0MOuterA, "FT0MOuterA", h1dFT0MOuterA);
     LOG(info) << "Fully configured for run: " << mRunNumber;
 
     return true;
@@ -682,13 +695,15 @@ struct BuilderModule {
     for (const auto& mcCollision : mcCollisions) {
       const double nFV0A = mcCollision.multMCFV0A();
       const double nFT0A = mcCollision.multMCFT0A();
+      const double nFT0AOuter = mcCollision.multMCFT0AOuter();
       const double nFT0C = mcCollision.multMCFT0C();
       const double nFDDA = mcCollision.multMCFDDA();
       const double nFDDC = mcCollision.multMCFDDC();
       const double nGlobal = mcCollision.multMCNParticlesEta08();
       const double nGenMultEta05 = mcCollision.multMCNParticlesEta05();
-      // const double nMFT = mcCollision.multMCMFT(); // to be added later
+      const double nMFT = mcCollision.multMCMFT(); // to be added later
       const double nFT0M = nFT0A + nFT0C;
+      const double nFT0MOuterA = nFT0AOuter + nFT0C;
       const double nFDDM = nFDDA + nFDDC;
 
       auto populateTable = [&](auto& table, TH1* h1dMultCalib, TH2* h2dCentCalib, double multiplicity, auto tableIndex) {
@@ -723,7 +738,8 @@ struct BuilderModule {
       populateTable(products.centFDDM, h1dFDDM, h2dCentVsGenMult[kFDDM], nFDDM, std::integral_constant<int, kFDDM>{});
       populateTable(products.centNTPV, h1dNTPV, h2dCentVsGenMult[kNTPV], nGlobal, std::integral_constant<int, kNTPV>{});
       populateTable(products.centNGlobal, h1dNGlobal, h2dCentVsGenMult[kNGlobal], nGlobal, std::integral_constant<int, kNGlobal>{});
-      // populateTable(products.centMFT, h1dMFT, h2dCentVsGenMult[kMFT], nMFT, std::integral_constant<int, kMFT>{}); // to be added later
+      populateTable(products.centMFT, h1dMFT, h2dCentVsGenMult[kMFT], nMFT, std::integral_constant<int, kMFT>{}); // to be added later
+      populateTable(products.centFT0MOuterA, h1dFT0MOuterA, h2dCentVsGenMult[kFT0MOuterA], nFT0MOuterA, std::integral_constant<int, kFT0MOuterA>{});
 
       mcCollisionCounter++;
     }
