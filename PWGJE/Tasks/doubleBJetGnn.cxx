@@ -622,13 +622,13 @@ struct DoubleBJetGnn {
   }
 
   struct MatchedRecoPair {
-    int64_t jetId;
-    double distance;
-    int count;
-    int prediction;
-    int nOpenB;
+    int64_t jetId = -1;
+    double distance = 0.;
+    int count = 0;
+    int prediction = -1;
+    int nOpenB = 0;
     bbpair::Values gnn;
-    double weight;
+    double weight = 1.;
   };
 
   void fillTruthPair(auto const& jet, MatchedRecoPair const* match, double weight)
