@@ -20,7 +20,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <utility>
 #include <vector>
 
 namespace o2::upc::rofreader
