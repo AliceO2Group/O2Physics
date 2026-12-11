@@ -44,13 +44,14 @@
 #include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
 
-#include <Math/Boost.h>
-#include <Math/Polar3D.h>
-#include <Math/Rotation3D.h>
-#include <Math/RotationY.h>
-#include <Math/RotationZ.h>
-#include <Math/Vector3D.h>
-#include <Math/Vector4D.h>
+#include <Math/GenVector/Boost.h>
+#include <Math/GenVector/Rotation3D.h>
+#include <Math/GenVector/RotationY.h>
+#include <Math/GenVector/RotationZ.h>
+#include <Math/Vector3D.h> // IWYU pragma: keep (do not replace with Math/Vector3Dfwd.h)
+#include <Math/Vector3Dfwd.h>
+#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
+#include <Math/Vector4Dfwd.h>
 
 #include <algorithm>
 #include <array>

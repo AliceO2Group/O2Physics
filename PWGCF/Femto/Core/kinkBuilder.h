@@ -33,6 +33,7 @@
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 #include <GPU/GPUROOTCartesianFwd.h>
 #include <ReconstructionDataFormats/Track.h>

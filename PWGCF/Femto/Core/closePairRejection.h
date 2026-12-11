@@ -36,7 +36,6 @@
 #include <cstdint>
 #include <map>
 #include <numeric>
-#include <optional>
 #include <random>
 #include <string>
 #include <type_traits>
