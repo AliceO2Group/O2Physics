@@ -240,20 +240,15 @@ struct Alice3MulticharmFinder {
   Partition<aod::McParticles> trueXiC = aod::mcparticle::pdgCode == static_cast<int>(o2::constants::physics::kXiCPlus);
   Partition<aod::McParticles> trueXiCC = aod::mcparticle::pdgCode == static_cast<int>(o2::constants::physics::kXiCCPlusPlus);
 
-  const float picMinConstDCAxy = selFlags.applyPicMinDCAxy ? selVals.picMinConstDCAxy : 0;
-  const float picMinPtDepDCAxy = selFlags.applyPicMinDCAxy ? selVals.picMinPtDepDCAxy : 0;
-  const float picMinConstDCAz = selFlags.applyPicMinDCAz ? selVals.picMinConstDCAz : 0;
-  const float picMinPtDepDCAz = selFlags.applyPicMinDCAz ? selVals.picMinPtDepDCAz : 0;
-  const float piccMinConstDCAxy = selFlags.applyPiccMinDCAxy ? selVals.piccMinConstDCAxy : 0;
-  const float piccMinPtDepDCAxy = selFlags.applyPiccMinDCAxy ? selVals.piccMinPtDepDCAxy : 0;
-  const float piccMinConstDCAz = selFlags.applyPiccMinDCAz ? selVals.piccMinConstDCAz : 0;
-  const float piccMinPtDepDCAz = selFlags.applyPiccMinDCAz ? selVals.piccMinPtDepDCAz : 0;
-
   Partition<Alice3Tracks> picTracks =
-    ((aod::a3DecayMap::decayMap & TrackSelectionPic) == TrackSelectionPic) && aod::track::signed1Pt > 0.0f && nabs(aod::track::dcaXY) > picMinConstDCAxy + picMinPtDepDCAxy* nabs(aod::track::signed1Pt) && nabs(aod::track::dcaZ) > picMinConstDCAz + picMinPtDepDCAz* nabs(aod::track::signed1Pt);
+    ((aod::a3DecayMap::decayMap & TrackSelectionPic) == TrackSelectionPic) && aod::track::signed1Pt > 0.0f &&
+    ifnode(selFlags.applyPicMinDCAxy.node() == true, nabs(aod::track::dcaXY) > selVals.picMinConstDCAxy + selVals.picMinPtDepDCAxy * nabs(aod::track::signed1Pt), true) &&
+    ifnode(selFlags.applyPicMinDCAz.node() == true, nabs(aod::track::dcaZ) > selVals.picMinConstDCAz + selVals.picMinPtDepDCAz * nabs(aod::track::signed1Pt), true);
 
   Partition<Alice3Tracks> piccTracks =
-    ((aod::a3DecayMap::decayMap & TrackSelectionPicc) == TrackSelectionPicc) && aod::track::signed1Pt > 0.0f && nabs(aod::track::dcaXY) > piccMinConstDCAxy + piccMinPtDepDCAxy* nabs(aod::track::signed1Pt) && nabs(aod::track::dcaZ) > piccMinConstDCAz + piccMinPtDepDCAz* nabs(aod::track::signed1Pt);
+    ((aod::a3DecayMap::decayMap & TrackSelectionPicc) == TrackSelectionPicc) && aod::track::signed1Pt > 0.0f &&
+    ifnode(selFlags.applyPiccMinDCAxy.node() == true, nabs(aod::track::dcaXY) > selVals.piccMinConstDCAxy + selVals.piccMinPtDepDCAxy * nabs(aod::track::signed1Pt), true) &&
+    ifnode(selFlags.applyPiccMinDCAz.node() == true, nabs(aod::track::dcaZ) > selVals.piccMinConstDCAz + selVals.piccMinPtDepDCAz * nabs(aod::track::signed1Pt), true);
 
   // Helper structs to pass candidate information
   struct {
