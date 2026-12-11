@@ -1617,7 +1617,7 @@ struct ProbeThirdTrack {
         }
         // registry.fill(HIST(Form("hGen%s",tagChannels[aod::tagandprobe::DstarPlusToDzeroPi].data())),
         if (mcPart.pdgCode() > 0) {
-          if (onlyLiteSparse) {
+          if (activateLiteSparse) {
             histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(ptDzero, ptSoftPion);
           } else {
             histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(mcPart.pt(), mcPart.y(), ptDzero, yDzero, ptSoftPion, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
