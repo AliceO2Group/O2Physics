@@ -98,7 +98,8 @@ enum CentEstimator {
   kCentFT0CVariant1,
   kCentMFT,
   kCentNGlobal,
-  kCentFV0A
+  kCentFV0A,
+  kCentFT0MOuterA
 };
 
 struct derivedlambdakzeroanalysis {
@@ -113,7 +114,7 @@ struct derivedlambdakzeroanalysis {
   Configurable<bool> calculateFeeddownMatrix{"calculateFeeddownMatrix", true, "fill feeddown matrix if MC"};
 
   Configurable<std::string> irSource{"irSource", "", "Estimator of the interaction rate (Recommended: pp --> T0VTX, Pb-Pb --> ZNC hadronic)"};
-  Configurable<int> centralityEstimator{"centralityEstimator", kCentFT0C, "Run 3 centrality estimator (0:CentFT0C, 1:CentFT0M, 2:CentFT0CVariant1, 3:CentMFT, 4:CentNGlobal, 5:CentFV0A)"};
+  Configurable<int> centralityEstimator{"centralityEstimator", kCentFT0C, "Run 3 centrality estimator (0:CentFT0C, 1:CentFT0M, 2:CentFT0CVariant1, 3:CentMFT, 4:CentNGlobal, 5:CentFV0A, 6:CentFT0MOuterA)"};
   Configurable<bool> doUPCanalysis{"doUPCanalysis", true, "Study V0s in hadronic and UPC collisions"};
   Configurable<bool> useMcCentrality{"useMcCentrality", false, "Use MC centrality?"};
 
@@ -779,6 +780,7 @@ struct derivedlambdakzeroanalysis {
         histos.add("hEventCentVsMultNGlobal", "hEventCentVsMultNGlobal", kTH2D, {axisConfigurations.axisCentralityFine, axisConfigurations.axisNch});
         histos.add("hEventCentVsMultFV0A", "hEventCentVsMultFV0A", kTH2D, {axisConfigurations.axisCentralityFine, axisConfigurations.axisMultFV0A});
         histos.add("hEventMultFT0MvsMultNGlobal", "hEventMultFT0MvsMultNGlobal", kTH2D, {axisConfigurations.axisMultFT0M, axisConfigurations.axisNch});
+        histos.add("hEventMultFT0MOuterAvsMultNGlobal", "hEventMultFT0MOuterAvsMultNGlobal", kTH2D, {axisConfigurations.axisMultFT0M, axisConfigurations.axisNch});
         histos.add("hEventMultFT0CvsMultNGlobal", "hEventMultFT0CvsMultNGlobal", kTH2D, {axisConfigurations.axisMultFT0C, axisConfigurations.axisNch});
         histos.add("hEventMultFV0AvsMultNGlobal", "hEventMultFV0AvsMultNGlobal", kTH2D, {axisConfigurations.axisMultFV0A, axisConfigurations.axisNch});
         histos.add("hEventMultPVvsMultNGlobal", "hEventMultPVvsMultNGlobal", kTH2D, {axisConfigurations.axisNch, axisConfigurations.axisNch});
@@ -1361,6 +1363,8 @@ struct derivedlambdakzeroanalysis {
           return coll.centNGlobal();
         case kCentFV0A:
           return coll.centFV0A();
+        case kCentFT0MOuterA:
+          return coll.centFT0MOuterA();
         default:
           return -1.f;
       }
@@ -1372,7 +1376,7 @@ struct derivedlambdakzeroanalysis {
         // if recoed collision has a MC collision, de-reference it and extract centrality from it
         // otherwise return -1.f
         if (collision.has_straMCCollision()) {
-          auto mcCollision = collision.template straMCCollision_as<soa::Join<aod::StraMCCollisions, aod::StraMCCollMults, aod::McCentFV0As, aod::McCentFT0Ms, aod::McCentFT0Cs, aod::McCentFT0CVariant1s, aod::McCentNGlobals>>();
+          auto mcCollision = collision.template straMCCollision_as<soa::Join<aod::StraMCCollisions, aod::StraMCCollMults, aod::McCentFV0As, aod::McCentFT0Ms, aod::McCentFT0MOuterAs, aod::McCentFT0Cs, aod::McCentFT0CVariant1s, aod::McCentNGlobals>>();
           return extractCentrality(mcCollision);
         } else {
           return -1.f;
@@ -2875,6 +2879,7 @@ struct derivedlambdakzeroanalysis {
         histos.fill(HIST("hEventCentVsMultNGlobal"), collision.centNGlobal(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventCentVsMultFV0A"), collision.centFV0A(), collision.multFV0A());
         histos.fill(HIST("hEventMultFT0MvsMultNGlobal"), collision.multFT0A() + collision.multFT0C(), collision.multNTracksGlobal());
+        histos.fill(HIST("hEventMultFT0MOuterAvsMultNGlobal"), collision.multFT0AOuter() + collision.multFT0C(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventMultFT0CvsMultNGlobal"), collision.multFT0C(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventMultFV0AvsMultNGlobal"), collision.multFV0A(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventMultPVvsMultNGlobal"), collision.multNTracksPVeta1(), collision.multNTracksGlobal());
@@ -2931,6 +2936,7 @@ struct derivedlambdakzeroanalysis {
       bool atLeastOne = false;
       int biggestNContribs = -1;
       float multFT0M = -1.f;
+      float multFT0MOuterA = -1.f;
       float multFT0C = -1.f;
       float multNGlobal = -1.f;
       float multFV0A = -1.f;
@@ -2947,6 +2953,7 @@ struct derivedlambdakzeroanalysis {
             biggestNContribs = collision.multPVTotalContributors();
             centrality = getCentralityRun3(collision, useMcCentrality);
             multFT0M = collision.multFT0A() + collision.multFT0C();
+            multFT0MOuterA = collision.multFT0AOuter() + collision.multFT0C();
             multFT0C = collision.multFT0C();
             multNGlobal = collision.multNTracksGlobal();
             multFV0A = collision.multFV0A();
@@ -2968,6 +2975,7 @@ struct derivedlambdakzeroanalysis {
 
       if (doEventMCQA) {
         histos.fill(HIST("hMultFT0MVsMultMC"), multFT0M, mcCollision.multMCNParticlesEta05());
+        histos.fill(HIST("hMultFT0MOuterAVsMultMC"), multFT0MOuterA, mcCollision.multMCNParticlesEta05());
         histos.fill(HIST("hMultFT0CVsMultMC"), multFT0C, mcCollision.multMCNParticlesEta05());
         histos.fill(HIST("hMultNGlobalVsMultMC"), multNGlobal, mcCollision.multMCNParticlesEta05());
         histos.fill(HIST("hMultFV0AVsMultMC"), multFV0A, mcCollision.multMCNParticlesEta05());
@@ -3564,7 +3572,7 @@ struct derivedlambdakzeroanalysis {
 
   // ______________________________________________________
   // Simulated processing in Run 3 (subscribes to MC information too)
-  void processMonteCarloRun3(soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraStamps, aod::StraEvTimes, aod::StraCollLabels>::iterator const& collision, V0McCandidates const& fullV0s, DauTracks const&, aod::MotherMCParts const&, soa::Join<aod::StraMCCollisions, aod::StraMCCollMults, aod::McCentFV0As, aod::McCentFT0Ms, aod::McCentFT0Cs, aod::McCentFT0CVariant1s, aod::McCentNGlobals> const& mccollisions, soa::Join<aod::V0MCCores, aod::V0MCCollRefs> const&)
+  void processGeneratedRun3(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults, aod::McCentFV0As, aod::McCentFT0Ms, aod::McCentFT0MOuterAs, aod::McCentFT0Cs, aod::McCentFT0CVariant1s, aod::McCentNGlobals> const& mcCollisions, soa::Join<aod::V0MCCores, aod::V0MCCollRefs> const& V0MCCores, soa::Join<aod::CascMCCores, aod::CascMCCollRefs> const& CascMCCores, soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraStamps, aod::StraEvTimes, aod::StraCollLabels> const& collisions)
   {
     analyzeRecoedV0s(collision, fullV0s, mccollisions);
   }
