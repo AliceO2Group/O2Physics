@@ -1618,6 +1618,11 @@ struct doubleOmegaTreeCreator {
             }
             return;
           }
+          // Daughters from two or more double Omegas: only in the MC (several injected per collision), not background
+          if (nDaughterDoubleOmegas(daughterOrigins.second) > 1) {
+            histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackgroundSeveralDoubleOmegas);
+            return;
+          }
           histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackground);
           histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 0);
           if (mcOpts.storeBackground) {
