@@ -227,15 +227,15 @@ class FemtoUniverseAngularContainer
   }
 
  protected:
-  o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;                             ///< For QA output
-  static constexpr std::array<std::string_view, 2> FolderName = {"SameEvent", "MixedEvent"};  ///< Folder naming for the output according to EventType
-  static constexpr std::array<std::string_view, 3> FolderSuffix = {"", "_LS", "_ULS"};        ///< Suffix for the folder name in case of analyses of like-sign and unlke-sign pairs
-  static constexpr femto_universe_angular_container::Observable FemtoObs = obs;  ///< Femtoscopic observable to be computed (according to femto_universe_angular_container::Observable)
-  static constexpr int EventType = eventType;                                    ///< Type of the event (same/mixed, according to femto_universe_angular_container::EventType)
-  float mMassOne = 0.f;                                                          ///< PDG mass of particle 1
-  float mMassTwo = 0.f;                                                          ///< PDG mass of particle 2
-  int mPDGOne = 0;                                                               ///< PDG code of particle 1
-  int mPDGTwo = 0;                                                               ///< PDG code of particle 2
+  o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;                            ///< For QA output
+  static constexpr std::array<std::string_view, 2> FolderName = {"SameEvent", "MixedEvent"}; ///< Folder naming for the output according to EventType
+  static constexpr std::array<std::string_view, 3> FolderSuffix = {"", "_LS", "_ULS"};       ///< Suffix for the folder name in case of analyses of like-sign and unlke-sign pairs
+  static constexpr femto_universe_angular_container::Observable FemtoObs = obs;              ///< Femtoscopic observable to be computed (according to femto_universe_angular_container::Observable)
+  static constexpr int EventType = eventType;                                                ///< Type of the event (same/mixed, according to femto_universe_angular_container::EventType)
+  float mMassOne = 0.f;                                                                      ///< PDG mass of particle 1
+  float mMassTwo = 0.f;                                                                      ///< PDG mass of particle 2
+  int mPDGOne = 0;                                                                           ///< PDG code of particle 1
+  int mPDGTwo = 0;                                                                           ///< PDG code of particle 2
   double mPhiLow = 0.f;
   double mPhiHigh = 0.f;
   double deltaEta = 0.f;
