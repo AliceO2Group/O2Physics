@@ -118,6 +118,11 @@ DECLARE_SOA_TABLE_VERSIONED(StraCents_002, "AOD", "STRACENTS", 2, //! centrality
                             cent::CentFT0C, cent::CentFV0A,
                             cent::CentFT0CVariant1, cent::CentFT0CVariant2,
                             cent::CentMFT, cent::CentNGlobal, cent::CentNTPV);
+DECLARE_SOA_TABLE_VERSIONED(StraCents_003, "AOD", "STRACENTS", 3, //! centrality percentiles in Run 3
+                            cent::CentFT0M, cent::CentFT0MOuterA, 
+                            cent::CentFT0A, cent::CentFT0C, cent::CentFV0A,
+                            cent::CentFT0CVariant1, cent::CentFT0CVariant2,
+                            cent::CentMFT, cent::CentNGlobal, cent::CentNTPV);
 
 DECLARE_SOA_TABLE(StraCentsRun2, "AOD", "STRACENTSRUN2", //! centrality percentiles in Run 2
                   cent::CentRun2V0M, cent::CentRun2V0A,
@@ -408,7 +413,7 @@ DECLARE_SOA_TABLE_VERSIONED(StraEvTimes_001, "AOD", "STRAEVTIMES", 1, //! event 
                             stracollision::EventTime, stracollision::EventTimeErr);
 
 using StraRawCents = StraRawCents_004;
-using StraCents = StraCents_002;
+using StraCents = StraCents_003;
 using StraEvSels = StraEvSels_006;
 using StraEvSelExtras = StraEvSelExtras_001;
 using StraStamps = StraStamps_001;
@@ -442,8 +447,10 @@ DECLARE_SOA_TABLE_VERSIONED(StraMCCollMults_001, "AOD", "STRAMCCOLLMULTS", 1, //
                             mult::MultMCFT0A, mult::MultMCFT0C, mult::MultMCNParticlesEta05, mult::MultMCNParticlesEta08, mult::MultMCNParticlesEta10, stramccollision::TotalMultMCParticles);
 DECLARE_SOA_TABLE_VERSIONED(StraMCCollMults_002, "AOD", "STRAMCCOLLMULTS", 2, //! MC collision multiplicities
                             mult::MultMCFT0A, mult::MultMCFT0C, mult::MultMCFV0A, mult::MultMCFDDA, mult::MultMCFDDC, mult::MultMCNParticlesEta05, mult::MultMCNParticlesEta08, mult::MultMCNParticlesEta10, stramccollision::TotalMultMCParticles);
+DECLARE_SOA_TABLE_VERSIONED(StraMCCollMults_003, "AOD", "STRAMCCOLLMULTS", 3, //! MC collision multiplicities
+                            mult::MultMCFT0A, mult::MultMCFT0C, mult::MultMCFT0AOuter, mult::MultMCFV0A, mult::MultMCFDDA, mult::MultMCFDDC, mult::MultMCNParticlesEta05, mult::MultMCNParticlesEta08, mult::MultMCNParticlesEta10, mult::MultMCMFT, stramccollision::TotalMultMCParticles);
 
-using StraMCCollMults = StraMCCollMults_002;
+using StraMCCollMults = StraMCCollMults_003;
 
 namespace dautrack
 {
