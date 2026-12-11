@@ -221,6 +221,7 @@ class reconstructedEvent
 
   recResType recResonances() { return fRecs; }
   std::vector<int> comb() { return fComb; }
+  int chargeState() { return fChargeState; }
 
  private:
   recResType fRecs;
