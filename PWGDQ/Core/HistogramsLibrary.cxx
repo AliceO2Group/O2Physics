@@ -1338,6 +1338,20 @@ void o2::aod::dqhistograms::DefineHistograms(HistogramManager* hm, const char* h
     std::array<double, 5> xmax = {4., 3., 100, 1., 6.28};
     hm->AddHistogram(histClass, "MC_Dielectron_Mass_Pt_Cent_cosThetaCS", "", 5, varspTCS.data(), bins.data(), xmin.data(), xmax.data(), nullptr, -1, kFALSE);
   }
+  if (groupStr.CompareTo("polarization-dielectron-pbpb-midy-rm-gen") == 0) {
+    std::array<int, 4> varspTRM = {VarManager::kMCMass, VarManager::kMCPt, VarManager::kMCEventCentrFT0C, VarManager::kMCCosThetaRM};
+    std::array<int, 4> bins = {50, 30, 10, 10};
+    std::array<double, 4> xmin = {2., 0., 0, -1.};
+    std::array<double, 4> xmax = {4., 3., 100, 1.};
+    hm->AddHistogram(histClass, "MC_Dielectron_Mass_Pt_Cent_cosThetaRM", "", 4, varspTRM.data(), bins.data(), xmin.data(), xmax.data(), nullptr, -1, kFALSE);
+  }
+  if (groupStr.CompareTo("polarization-dielectron-pbpb-midy-he-thetaphi-gen") == 0) {
+    std::array<int, 4> varspTHEphi = {VarManager::kMCMass, VarManager::kMCPt, VarManager::kMCEventCentrFT0C, VarManager::kMCPhiTildeHE};
+    std::array<int, 4> bins = {50, 30, 10, 10};
+    std::array<double, 4> xmin = {2., 0., 0, 0.0};
+    std::array<double, 4> xmax = {4., 3., 100, 6.28};
+    hm->AddHistogram(histClass, "MC_Dielectron_Mass_Pt_Cent_phiTildeHE", "", 4, varspTHEphi.data(), bins.data(), xmin.data(), xmax.data(), nullptr, -1, kFALSE);
+  }
   if (groupStr.CompareTo("pair") == 0) {
     if (subGroupStr.Contains("cepf")) {
       hm->AddHistogram(histClass, "Mass", "", false, 300, 0.0, 12.0, VarManager::kMass);
@@ -1432,9 +1446,12 @@ void o2::aod::dqhistograms::DefineHistograms(HistogramManager* hm, const char* h
         hm->AddHistogram(histClass, "Mass_PtLong", "", false, 500, alice3MassBins.data(), VarManager::kMass, 20, pTBins.data(), VarManager::kPt);
       }
       if (subGroupStr.Contains("alice3pair")) {
+        hm->AddHistogram(histClass, "Rapidity", "y", false, 2000.0, -5.0, 5.0, VarManager::kRap);
         hm->AddHistogram(histClass, "CosinePointingAngle", "cos(#theta_{p})", false, 2000.0, -1.0, 1.0, VarManager::kCosPointingAngle);
-        hm->AddHistogram(histClass, "DCADaughters", "DCA_{dau}", false, 2000.0, -10.0, 10.0, VarManager::kD0DcaDaughters);
-        hm->AddHistogram(histClass, "ImpParProduct", "d_{k} #times d_{#pi}", false, 2000.0, -100.0, 100.0, VarManager::kD0ImpParProduct);
+        hm->AddHistogram(histClass, "CosineHelicityAngle", "cos(#theta^{*})", false, 2000.0, -1.0, 1.0, VarManager::kCosThetaHE);
+        hm->AddHistogram(histClass, "DCADaughters", "DCA_{dau}", false, 2000.0, -10.0, 10.0, VarManager::kDCADaughters);
+        hm->AddHistogram(histClass, "ImpParProduct", "d_{1} #times d_{2}", false, 2000.0, -100.0, 100.0, VarManager::kDCATrackProd);
+        hm->AddHistogram(histClass, "DCASignificance", "DCAxy/#sigma_{DCA}", false, 100, 0.0, 20.0, VarManager::kDCASignificance);
         hm->AddHistogram(histClass, "DCAxy1", "DCA_{xy, 1}", false, 2000.0, -10.0, 10.0, VarManager::kDCAxy1);
         hm->AddHistogram(histClass, "DCAxy2", "DCA_{xy, 2}", false, 2000.0, -10.0, 10.0, VarManager::kDCAxy2);
       }
@@ -1479,6 +1496,22 @@ void o2::aod::dqhistograms::DefineHistograms(HistogramManager* hm, const char* h
         std::array<double, 5> xminpT = {2.0, 0., 0, -1., 0.0};
         std::array<double, 5> xmaxpT = {4.5, 3., 100, 1., 6.28};
         hm->AddHistogram(histClass, "Dielectron_Mass_Pt_Cent_cosThetaCS", "", 5, varsCSpbpb.data(), binspT.data(), xminpT.data(), xmaxpT.data(), nullptr, -1, kFALSE);
+      }
+
+      if (subGroupStr.Contains("dielectron-polarization-rm-pbpb")) {
+        std::array<int, 4> varsRMpbpb = {VarManager::kMass, VarManager::kPt, VarManager::kCentFT0C, VarManager::kCosThetaRM};
+        std::array<int, 4> binspT = {100, 30, 10, 10};
+        std::array<double, 4> xminpT = {2., 0., 0, -1.};
+        std::array<double, 4> xmaxpT = {4.5, 3., 100, 1.};
+        hm->AddHistogram(histClass, "Dielectron_Mass_Pt_Cent_cosThetaRM", "", 4, varsRMpbpb.data(), binspT.data(), xminpT.data(), xmaxpT.data(), nullptr, -1, kFALSE);
+      }
+
+      if (subGroupStr.Contains("dielectron-polarization-he-thetaphi-pbpb")) {
+        std::array<int, 4> varsHEphipbpb = {VarManager::kMass, VarManager::kPt, VarManager::kCentFT0C, VarManager::kPhiTildeHE};
+        std::array<int, 4> binspT = {100, 30, 10, 10};
+        std::array<double, 4> xminpT = {2., 0., 0, 0.0};
+        std::array<double, 4> xmaxpT = {4.5, 3., 100, 6.28};
+        hm->AddHistogram(histClass, "Dielectron_Mass_Pt_Cent_phiTildeHE", "", 4, varsHEphipbpb.data(), binspT.data(), xminpT.data(), xmaxpT.data(), nullptr, -1, kFALSE);
       }
       if (subGroupStr.Contains("polarization")) {
         if (subGroupStr.Contains("helicity")) {
@@ -2483,6 +2516,15 @@ void o2::aod::dqhistograms::DefineHistograms(HistogramManager* hm, const char* h
       hm->AddHistogram(histClass, "hPtTrack1", "", false, 100, 0.0, 10.0, VarManager::kPt);
       hm->AddHistogram(histClass, "hMass_defaultDileptonMass_PtTrack1", "", false, 100, 3.0, 5.0, VarManager::kQuadDefaultDileptonMass, 100, 0.0, 10.0, VarManager::kPt);
       hm->AddHistogram(histClass, "hMass_PtTrack1", "", false, 100, 3.0, 5.0, VarManager::kQuadMass, 100, 0.0, 10.0, VarManager::kPt);
+    }
+    if (subGroupStr.Contains("kkpipi")) {
+      hm->AddHistogram(histClass, "hMass_quadruplet", "", false, 2000, 2.0, 4.0, VarManager::kQuadMass);
+      hm->AddHistogram(histClass, "hPt_quadruplet", "", false, 150, 0.0, 15.0, VarManager::kQuadPt);
+      hm->AddHistogram(histClass, "hMass_Pt_quadruplet", "", false, 2000, 2.0, 4.0, VarManager::kQuadMass, 150, 0.0, 15.0, VarManager::kQuadPt);
+      hm->AddHistogram(histClass, "hMass_kk", "", false, 2000, 2.0, 4.0, VarManager::kPairMass);
+      hm->AddHistogram(histClass, "hPt_kk", "", false, 150, 0.0, 15.0, VarManager::kPairPt);
+      hm->AddHistogram(histClass, "hMass_pipi", "", false, 2000, 2.0, 4.0, VarManager::kDitrackMass);
+      hm->AddHistogram(histClass, "hPt_pipi", "", false, 150, 0.0, 15.0, VarManager::kDitrackPt);
     }
     if (subGroupStr.Contains("vertexing")) {
       hm->AddHistogram(histClass, "UsedKF", "", false, 2, -0.5, 1.5, VarManager::kUsedKF);

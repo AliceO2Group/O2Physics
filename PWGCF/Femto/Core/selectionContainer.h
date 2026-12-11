@@ -458,6 +458,30 @@ class SelectionContainer
     return false;
   }
 
+  /// \brief A value that passes every configured kInsideRange threshold: the midpoint of the
+  ///        tightest range (the last one, as ranges are sorted widest-first). Used to force a
+  ///        "pass" for a candidate whose observable is unavailable but should not be rejected.
+  ///        Midpoint taken as lower/2 + upper/2 so open (+-max sentinel) sides cannot overflow.
+  /// \return Value inside all ranges (0 if none are configured); fatal if this is not a kInsideRange
+  ///         container or the ranges have no common point (guaranteed for nested ranges, i.e. minimal cuts).
+  [[nodiscard]] T getValueInsideAllRanges() const
+  {
+    if (mSelectionRanges.empty()) {
+      return T{0}; // nothing configured: evaluation is skipped anyway, any value will do
+    }
+    if (mLimitType != limits::kInsideRange) {
+      LOG(fatal) << "Selection '" << mSelectionName << "': getValueInsideAllRanges() requires a kInsideRange selection";
+    }
+    auto const& tightest = mSelectionRanges.back();
+    T const value = (tightest.first + tightest.second) / 2;
+    for (auto const& range : mSelectionRanges) {
+      if (value < range.first || value > range.second) {
+        LOG(fatal) << "Selection '" << mSelectionName << "': ranges have no common point, cannot find a value passing all of them";
+      }
+    }
+    return value;
+  }
+
   /// \brief Get the loosest (most permissive) selection threshold value.
   /// \return The first element of the sorted threshold vector.
   T getLoosestSelection() const

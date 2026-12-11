@@ -93,7 +93,7 @@ o2physics_add_dpl_workflow(jet-gnn-definition
 
 o2physics_add_dpl_workflow(jet-gnn-inference
                     SOURCES jetGnnInference.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore RapidJSON::RapidJSON OpenSSL::Crypto
                     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(estimator-rho

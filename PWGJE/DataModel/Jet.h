@@ -211,8 +211,8 @@ using JetCollisionMCD = o2::soa::Join<JetCollisions, JMcCollisionLbs>::iterator;
 using JetTracks = JTracks;
 using JetTracksMCD = o2::soa::Join<JetTracks, JMcTrackLbs>;
 using JetTracksSub = JTrackSubs;
-using JetClusters = o2::soa::Join<JClusters, JClustersCorrectedEnergies, JClusterTracks>;
-using JetClustersMCD = o2::soa::Join<JClusters, JClustersCorrectedEnergies, JClusterTracks, JMcClusterLbs>;
+using JetClusters = o2::soa::Join<JClusters, JClustersCorrectedEnergies>;
+using JetClustersMCD = o2::soa::Join<JClusters, JClustersCorrectedEnergies, JMcClusterLbs>;
 
 using JetMcCollisions = JMcCollisions;
 using JetMcCollision = JetMcCollisions::iterator;
@@ -296,6 +296,12 @@ using JetTracksSubDielectron = JTrackDielectronSubs;
 using JetParticlesSubDielectron = JMcParticleDielectronSubs;
 using McCollisionsDielectron = o2::soa::Join<JDielectronMcCollisions, JDielectronMcCollisionIds>;
 using CandidatesDielectronMCP = o2::soa::Join<JDielectronMcs, JDielectronMcIds>;
+
+using CollisionsDimuon = o2::soa::Join<ReducedEvents, JDimuonCollisionIds>;
+using CandidatesDimuonData = o2::soa::Join<Dimuons, DimuonsAll, JDimuonIds>;
+using CandidatesDimuonMCD = o2::soa::Join<Dimuons, DimuonsAll, JDimuonIds>;
+using McCollisionsDimuon = o2::soa::Join<JDimuonMcCollisions, JDimuonMcCollisionIds>;
+using CandidatesDimuonMCP = o2::soa::Join<JDimuonMcs, JDimuonMcIds>;
 
 } // namespace o2::aod
 

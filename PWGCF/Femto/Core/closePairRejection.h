@@ -91,6 +91,7 @@ struct ConfCpr : o2::framework::ConfigurableGroup {
 
 constexpr const char PrefixCprTrackTrack[] = "CprTrackTrack";
 constexpr const char PrefixCprTrackV0Daughter[] = "CprTrackV0Daughter";
+constexpr const char PrefixCprTrackSigma0Daughter[] = "CprTrackSigma0Daughter";
 constexpr const char PrefixCprTrackD0Daughter[] = "CprTrackD0Daughter";
 constexpr const char PrefixCprTrackLcProton[] = "CprTrackLcProton";
 constexpr const char PrefixCprTrackLcKaon[] = "CprTrackLcKaon";
@@ -99,6 +100,7 @@ constexpr const char PrefixCprD0DaughterD0DaughterPos[] = "CprD0DaughterD0Daught
 constexpr const char PrefixCprD0DaughterD0DaughterNeg[] = "CprD0DaughterD0DaughterNeg";
 constexpr const char PrefixCprTrackResonanceDaughter[] = "CprTrackResonanceDaughter";
 constexpr const char PrefixCprTrackTwoPhotonResonanceDaughter[] = "CprTrackTwoPhotonResonanceDaughter";
+constexpr const char PrefixCprTrackTwoTrackTwoPhotonResonanceDaughter[] = "CprTrackTwoTrackTwoPhotonResonanceDaughter";
 constexpr const char PrefixCprTrackKinkDaughter[] = "CprTrackKinkDaughter";
 constexpr const char PrefixCprV0DaughterV0DaughterPos[] = "CprV0DaughterV0DaughterPos";
 constexpr const char PrefixCprV0DaughterV0DaughterNeg[] = "CprV0DaughterV0DaughterNeg";
@@ -110,6 +112,7 @@ constexpr const char PrefixCprMcParticleMcParticle[] = "CprMcParticleMcParticle"
 // pairs
 using ConfCprTrackTrack = ConfCpr<PrefixCprTrackTrack>;
 using ConfCprTrackV0Daughter = ConfCpr<PrefixCprTrackV0Daughter>;
+using ConfCprTrackSigma0Daughter = ConfCpr<PrefixCprTrackSigma0Daughter>;
 using ConfCprTrackD0Daughter = ConfCpr<PrefixCprTrackD0Daughter>;
 using ConfCprTrackLcProton = ConfCpr<PrefixCprTrackLcProton>;
 using ConfCprTrackLcKaon = ConfCpr<PrefixCprTrackLcKaon>;
@@ -126,6 +129,7 @@ using ConfCprV0DaughterResoDaughterPos = ConfCpr<PrefixCprV0DaughterResoDaughter
 using ConfCprV0DaughterResoDaughterNeg = ConfCpr<PrefixCprV0DaughterResoDaughterNeg>;
 using ConfCprTrackCascadeBachelor = ConfCpr<PrefixCprTrackCascadeBachelor>;
 using ConfCprMcParticleMcParticle = ConfCpr<PrefixCprMcParticleMcParticle, false>; // generated particles, no cut by default
+using ConfCprTrackTwoTrackTwoPhotonResonanceDaughter = ConfCpr<PrefixCprTrackTwoTrackTwoPhotonResonanceDaughter>;
 
 // tpc radii for computing phistar
 constexpr int Nradii = 9;
@@ -136,6 +140,8 @@ constexpr char PrefixTrackTrackSe[] = "CPR_TrackTrack/SE/";
 constexpr char PrefixTrackTrackMe[] = "CPR_TrackTrack/ME/";
 constexpr char PrefixTrackV0DaughterSe[] = "CPR_TrackV0Dau/SE/";
 constexpr char PrefixTrackV0DaughterMe[] = "CPR_TrackV0Dau/ME/";
+constexpr char PrefixTrackSigma0DaughterSe[] = "CPR_TrackSigma0Dau/SE/";
+constexpr char PrefixTrackSigma0DaughterMe[] = "CPR_TrackSigma0Dau/ME/";
 constexpr char PrefixTrackD0DaughterSe[] = "CPR_TrackD0Dau/SE/";
 constexpr char PrefixTrackD0DaughterMe[] = "CPR_TrackD0Dau/ME/";
 constexpr char PrefixD0D0PosSe[] = "CPR_D0D0_PosDau/SE/";
@@ -160,6 +166,8 @@ constexpr char PrefixTrackTwoTrackResonanceSe[] = "CPR_TrackResonanceDau/SE/";
 constexpr char PrefixTrackTwoTrackResonanceMe[] = "CPR_TrackResonanceDau/ME/";
 constexpr char PrefixTrackTwoPhotonResonanceSe[] = "CPR_TrackTwoPhotonResonanceDau/SE/";
 constexpr char PrefixTrackTwoPhotonResonanceMe[] = "CPR_TrackTwoPhotonResonanceDau/ME/";
+constexpr char PrefixTrackTwoTrackTwoPhotonResonanceSe[] = "CPR_TrackTwoTrackTwoPhotonResonanceDau/SE/";
+constexpr char PrefixTrackTwoTrackTwoPhotonResonanceMe[] = "CPR_TrackTwoTrackTwoPhotonResonanceDau/ME/";
 constexpr char PrefixTrackCascadeBachelorSe[] = "CPR_TrackCascadeBachelor/SE/";
 constexpr char PrefixTrackCascadeBachelorMe[] = "CPR_TrackCascadeBachelor/ME/";
 constexpr char PrefixTrackKinkSe[] = "CPR_TrackKink/SE/";
@@ -549,8 +557,8 @@ class ClosePairRejectionTrackTrack
 
   void setMagField(float magField) { mCtr.setMagField(magField); }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  [[nodiscard]] bool isClosePair(T1 const& track1, T2 const& track2, T3 const& /*tracks*/, T4 const& pairHistManager)
+  template <typename T1, typename T2, typename T3>
+  [[nodiscard]] bool isClosePair(T1 const& track1, T2 const& track2, T3 const& pairHistManager)
   {
     return mCtr.isClosePair(track1, track2, pairHistManager);
   }
@@ -750,6 +758,44 @@ class ClosePairRejectionTrackKink
   CloseTrackRejection<prefix> mCtr;
 };
 
+// photon legs are not in the Track table so Sigma0 pairs only need to cross-check aganist dau lambda
+template <auto& prefixV0Daughter>
+class ClosePairRejectionTrackSigma0
+{
+ public:
+  template <typename T1>
+  void init(o2::framework::HistogramRegistry* registry,
+            std::map<CprHist, std::vector<o2::framework::AxisSpec>> const& specsV0Daughter,
+            T1 const& confCprV0Daughter,
+            int absChargeTrack)
+  {
+    mCtrV0Daughter.init(registry, specsV0Daughter, confCprV0Daughter, absChargeTrack, 1);
+  }
+
+  void setMagField(float magField)
+  {
+    mCtrV0Daughter.setMagField(magField);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  [[nodiscard]] bool isClosePair(T1 const& track, T2 const& sigma0, T3 const& trackTable, T4 const& pairHistManager)
+  {
+    bool isCloseV0Daughter = false;
+    if (track.sign() > 0) {
+      auto posDau = trackTable.rawIteratorAt(sigma0.posDauId() - trackTable.offset());
+      isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, posDau, pairHistManager);
+    } else {
+      auto negDau = trackTable.rawIteratorAt(sigma0.negDauId() - trackTable.offset());
+      isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, negDau, pairHistManager);
+    }
+
+    return isCloseV0Daughter;
+  }
+
+ private:
+  CloseTrackRejection<prefixV0Daughter> mCtrV0Daughter;
+};
+
 // PCM photon daughters are, for now, not indexed into the track table (see photonBuilder.h):
 // they are TPC-only tracks, so they cannot be confused for a global track the way two V0
 // daughters or a track and a V0 daughter can -- there is no detector-overlap effect to correct
@@ -769,8 +815,8 @@ class ClosePairRejectionTrackTwoPhotonResonance
 
   void setMagField(float /*magField*/) {}
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  [[nodiscard]] bool isClosePair(T1 const& /*track*/, T2 const& /*resonance*/, T3 const& /*photonTable*/, T4 const& /*pairHistManager*/)
+  template <typename T1, typename T2, typename T3>
+  [[nodiscard]] bool isClosePair(T1 const& /*track*/, T2 const& /*resonance*/, T3 const& /*pairHistManager*/)
   {
     return false;
   }

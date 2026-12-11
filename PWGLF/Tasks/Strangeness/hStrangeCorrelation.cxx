@@ -7185,6 +7185,10 @@ struct HStrangeCorrelation {
       return;
     }
 
+    const float pvx = collision.posX();
+    const float pvy = collision.posY();
+    const float pvz = collision.posZ();
+
     for (auto const& v0 : associatedV0s) {
       auto v0Data = v0.v0Core_as<V0DatasWithoutTrackXMC>();
 
@@ -7194,20 +7198,45 @@ struct HStrangeCorrelation {
       if (!postrack.hasTPC() || postrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated || !negtrack.hasTPC() || negtrack.tpcNClsCrossedRows() < trackSelection.minTPCNCrossedRowsAssociated) {
         continue;
       }
+      if (trackSelection.checksRequireTPCChi2 && (postrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated || negtrack.tpcChi2NCl() > trackSelection.maxTPCChi2PerClusterAssociated)) {
+        continue;
+      }
       if (trackSelection.requireClusterInITS && (postrack.itsNCls() < trackSelection.minITSClustersForDaughterTracks || negtrack.itsNCls() < trackSelection.minITSClustersForDaughterTracks)) {
         continue;
       }
       //---] syst cuts [---
-      if (v0Data.v0radius() < v0Selection.v0RadiusMin || v0Data.v0radius() > v0Selection.v0RadiusMax ||
-          std::abs(v0Data.dcapostopv()) < v0Selection.dcapostopv || std::abs(v0Data.dcanegtopv()) < v0Selection.dcanegtopv ||
-          v0Data.v0cosPA() < v0Selection.v0cospa || v0Data.dcaV0daughters() > v0Selection.dcaV0dau) {
+      if (masterConfigurations.doPPAnalysis && (v0Data.v0radius() < v0Selection.v0RadiusMin || v0Data.v0radius() > v0Selection.v0RadiusMax ||
+                                                std::abs(v0Data.dcapostopv()) < v0Selection.dcapostopv || std::abs(v0Data.dcanegtopv()) < v0Selection.dcanegtopv ||
+                                                v0Data.v0cosPA() < v0Selection.v0cospa || v0Data.dcaV0daughters() > v0Selection.dcaV0dau)) {
+        continue;
+      }
+      if (!masterConfigurations.doPPAnalysis && !v0SelectedPbPb(v0Data)) {
+        continue;
+      }
+      // associated pT range, as in the same-event correlation
+      if (v0Data.pt() < axisRanges[2][0] || v0Data.pt() > axisRanges[2][1]) {
+        continue;
+      }
+
+      const bool passesLifetime = v0Data.distovertotmom(pvx, pvy, pvz) * o2::constants::physics::MassLambda0 < v0Selection.lifetimecutLambda;
+      const bool passesLambdaDca = masterConfigurations.doPPAnalysis ||
+                                   (std::abs(v0Data.dcapostopv()) > v0Selection.dcaBaryonToPV && std::abs(v0Data.dcanegtopv()) > v0Selection.dcaMesonToPV);
+      const bool passesAntiLambdaDca = masterConfigurations.doPPAnalysis ||
+                                       (std::abs(v0Data.dcapostopv()) > v0Selection.dcaMesonToPV && std::abs(v0Data.dcanegtopv()) > v0Selection.dcaBaryonToPV);
+      const bool passesLambda = passesLifetime && passesLambdaDca &&
+                                v0.compatible(IndexLambda, trackSelection.dEdxCompatibility) &&
+                                std::abs(v0.invMassNSigma(IndexLambda)) < massWindowConfigurations.maxPeakNSigma;
+      const bool passesAntiLambda = passesLifetime && passesAntiLambdaDca &&
+                                    v0.compatible(IndexAntiLambda, trackSelection.dEdxCompatibility) &&
+                                    std::abs(v0.invMassNSigma(IndexAntiLambda)) < massWindowConfigurations.maxPeakNSigma;
+      if (!passesLambda && !passesAntiLambda) {
         continue;
       }
 
       if (v0Data.has_mcParticle()) {
         auto v0mcParticle = v0Data.mcParticle_as<aod::McParticles>();
         int mcParticlePdg = v0mcParticle.pdgCode();
-        if (mcParticlePdg == PDG_t::kLambda0 && !v0mcParticle.isPhysicalPrimary()) {
+        if (passesLambda && mcParticlePdg == PDG_t::kLambda0 && !v0mcParticle.isPhysicalPrimary()) {
           auto v0mothers = v0mcParticle.mothers_as<aod::McParticles>();
           if (v0mothers.size() == 1) {
             for (const auto& v0mcParticleMother : v0mothers) {
@@ -7232,7 +7261,7 @@ struct HStrangeCorrelation {
             }
           }
         }
-        if (mcParticlePdg == PDG_t::kLambda0Bar && !v0mcParticle.isPhysicalPrimary()) {
+        if (passesAntiLambda && mcParticlePdg == PDG_t::kLambda0Bar && !v0mcParticle.isPhysicalPrimary()) {
           auto v0mothers = v0mcParticle.mothers_as<aod::McParticles>();
           if (v0mothers.size() == 1) {
             for (const auto& v0mcParticleMother : v0mothers) {

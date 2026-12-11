@@ -120,6 +120,13 @@ struct doublephitable {
   Configurable<float> minParamChangeFit{"minParamChangeFit", 1.e-3f, "Fitter convergence threshold"};
   Configurable<float> minRelChi2ChangeFit{"minRelChi2ChangeFit", 0.9f, "Relative chi2 convergence threshold"};
 
+  // Selection on the phi-phi pairs
+  Configurable<bool> isApplyPairMassCut{"isApplyPairMassCut", false, "Apply pair mass cut"};
+  Configurable<float> cfgPairMassCutMin{"cfgPairMassCutMin", 2.2, "Minimum pair mass cut"};
+  Configurable<float> cfgPairMassCutMax{"cfgPairMassCutMax", 3.4, "Maximum pair mass cut"};
+  Configurable<bool> isApplyPairPtCut{"isApplyPairPtCut", false, "Apply pair pt cut"};
+  Configurable<float> cfgPairPtCutMin{"cfgPairPtCutMin", 6.0, "Minimum pair pt cut"};
+
   Filter collisionFilter = nabs(aod::collision::posZ) < cfgCutVertex;
   // Filter centralityFilter = (nabs(aod::cent::centFT0C) < cfgCutCentralityMax && nabs(aod::cent::centFT0C) > cfgCutCentralityMin);
   Filter acceptanceFilter = (nabs(aod::track::eta) < cfgCutEta && nabs(aod::track::pt) > cfgCutPT);
@@ -721,10 +728,10 @@ struct doublephitable {
         const auto phi2Fit = k3Fit + k4Fit;
         const auto pairFit = phi1Fit + phi2Fit;
 
-        if (pairFit.Pt() < 6.0) {
+        if (isApplyPairPtCut && pairFit.Pt() < cfgPairPtCutMin) {
           continue;
         }
-        if (pairFit.M() < 2.5 || pairFit.M() > 3.2) {
+        if (isApplyPairMassCut && (pairFit.M() < cfgPairMassCutMin || pairFit.M() > cfgPairMassCutMax)) {
           continue;
         }
         // No pair-pT or pair-mass cut here.

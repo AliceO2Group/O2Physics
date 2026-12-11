@@ -155,17 +155,21 @@ struct NetchargeFluctuations {
 
   // Centrality binning configuration
   ConfigurableAxis centBining{"centBining", {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Centrality/Multiplicity percentile bining"};
-  Configurable<bool> cPileupReject{"cPileupReject", false, "Pileup rejection"};                          // pileup
-  Configurable<bool> cfgUseGoodItsLayerAllCut{"cfgUseGoodItsLayerAllCut", false, "Good ITS Layers All"}; // pileup
-  Configurable<bool> cTFBorder{"cTFBorder", false, "Timeframe Border Selection"};                        // pileup
-  Configurable<bool> cNoItsROBorder{"cNoItsROBorder", false, "No ITSRO Border Cut"};                     // pileup
-  Configurable<bool> cItsTpcVtx{"cItsTpcVtx", false, "ITS+TPC Vertex Selection"};                        // pileup
-  Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", false, "z-vtx time diff selection"};                 // pileup
-  Configurable<bool> cPVcont{"cPVcont", false, "primary vertex contributor"};
+  Configurable<bool> cPileupReject{"cPileupReject", true, "Pileup rejection"};                          // pileup
+  Configurable<bool> cfgUseGoodItsLayerAllCut{"cfgUseGoodItsLayerAllCut", true, "Good ITS Layers All"}; // pileup
+  Configurable<bool> cTFBorder{"cTFBorder", false, "Timeframe Border Selection"};                       // pileup
+  Configurable<bool> cNoItsROBorder{"cNoItsROBorder", false, "No ITSRO Border Cut"};                    // pileup
+  Configurable<bool> cItsTpcVtx{"cItsTpcVtx", false, "ITS+TPC Vertex Selection"};                       // pileup
+  Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", false, "z-vtx time diff selection"};                // pileup
+  Configurable<bool> cPVcont{"cPVcont", true, "primary vertex contributor"};
 
   // Configurable to enable multiplicity correlation cuts
+<<<<<<< HEAD
   O2_DEFINE_CONFIGURABLE(cfgEvSelMultCorrelation, bool, true, "Multiplicity correlation cut")
 >>>>>>> PWGCF-removal of outliers
+=======
+  Configurable<bool> cfgEvSelMultCorrelation{"cfgEvSelMultCorrelation", true, "Multiplicity correlation cut"};
+>>>>>>> e637ad55c6faa4d6ab52ed28c881cd4ca2485326
 
   // Struct grouping multiplicity vs centrality/vertex cuts and related parameters
   struct : ConfigurableGroup {
@@ -277,13 +281,19 @@ struct NetchargeFluctuations {
 
     // Add QA histograms
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> e637ad55c6faa4d6ab52ed28c881cd4ca2485326
     //
     histogramRegistry.add("MCResponse/hNrecVsNgen",
                           "Reconstructed vs generated multiplicity;"
                           "N_{ch}^{gen};N_{ch}^{rec}",
                           kTH2F, {AxisSpec{1000, 0, 1000}, AxisSpec{1000, 0, 1000}});
+<<<<<<< HEAD
 =======
 >>>>>>> PWGCF-removal of outliers
+=======
+>>>>>>> e637ad55c6faa4d6ab52ed28c881cd4ca2485326
     histogramRegistry.add("QA/hVtxZ_before", "", kTH1F, {vtxzAxis});
     histogramRegistry.add("QA/hDcaXY_before", "", kTH1F, {dcaAxis});
     histogramRegistry.add("QA/hphi", "", kTH1F, {phiAxis});

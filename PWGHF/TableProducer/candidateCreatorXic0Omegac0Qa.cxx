@@ -15,6 +15,7 @@
 /// \author Jinhyun Park <jinhyun.park@cern.ch>, Pusan National University
 /// \author Krista Smith <krista.lizbeth.smith@cern.ch>, Pusan National University
 /// \author Fabio Catalano <fabio.catalano@cern.ch>, University of Houston
+/// \author Maria Fernanda Torres Cabrera <maria.fernanda.torres.cabrera@cern.ch>, University of Houston
 
 #ifndef HomogeneousField
 #define HomogeneousField // o2-linter: disable=name/macro (required by KFParticle)
@@ -30,6 +31,7 @@
 #include "PWGLF/DataModel/mcCentrality.h"
 #include "PWGLF/Utils/strangenessBuilderHelper.h" // -> Added to test removal of strangeness builder workflow
 
+#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/ZorroSummary.h"
 #include "Common/Core/trackUtilities.h"
@@ -59,6 +61,7 @@
 #include <ReconstructionDataFormats/Track.h>
 
 #include <TH1.h>
+#include <TH2.h>
 #include <TPDGCode.h>
 
 #include <KFPTrack.h>
@@ -69,11 +72,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
 #include <memory>
 #include <numeric>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -86,7 +91,7 @@ using namespace o2::hf_occupancy;
 using namespace o2::constants::physics;
 using namespace o2::hf_evsel;
 
-constexpr int nMcDecayChannels = hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::NChannelsMain;
+constexpr int NMcDecayChannels = hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::NChannelsMain;
 
 struct HfCandidateCreatorXic0Omegac0Qa {
   Produces<HfCandCascBachBaseQa> rowCandCascBatch;
@@ -156,6 +161,50 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     Configurable<bool> useAbsDCA{"useAbsDCA", true, "Minimise abs. distance rather than chi2"};
     Configurable<bool> useWeightedFinalPCA{"useWeightedFinalPCA", true, "Recalculate vertex position using track covariance, effective only if useAbsDCA is true"};
   } configs;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "histConfigs";
+    // Pt
+    Configurable<int> nBinV0PosDauPt{"nBinV0PosDauPt", 200, "Number of bins of v0 pos dau's pt distribution"};
+    Configurable<int> nBinV0NegDauPt{"nBinV0NegDauPt", 200, "Number of bins of v0 neg dau's pt distribution"};
+    Configurable<int> nBinV0Pt{"nBinV0Pt", 200, "Number of bins of v0's pt distribution"};
+    Configurable<int> nBinBachPt{"nBinBachPt", 200, "Number of bins of bachelor from casc's pt distribution"};
+    Configurable<int> nBinCascPt{"nBinCascPt", 200, "Number of bins of casc's pt distribution"};
+    Configurable<float> minBinV0PosDauPt{"minBinV0PosDauPt", 0.f, "Min v0 pos dau pt "};
+    Configurable<float> minBinV0NegDauPt{"minBinV0NegDauPt", 0.f, "Min v0 neg dau pt"};
+    Configurable<float> minBinV0Pt{"minBinV0Pt", 0.f, "Min v0 pt"};
+    Configurable<float> minBinBachPt{"minBinBachPt", 0.f, "Min bach pt"};
+    Configurable<float> minBinCascPt{"minBinCascPt", 0.f, "Max bach pt"};
+    Configurable<float> maxBinV0PosDauPt{"maxBinV0PosDauPt", 20.f, "Min v0 pos dau pt "};
+    Configurable<float> maxBinV0NegDauPt{"maxBinV0NegDauPt", 20.f, "Min v0 neg dau pt"};
+    Configurable<float> maxBinV0Pt{"maxBinV0Pt", 20.f, "Min v0 pt"};
+    Configurable<float> maxBinBachPt{"maxBinBachPt", 20.f, "Min bach pt"};
+    Configurable<float> maxBinCascPt{"maxBinCascPt", 20.f, "Max bach pt"};
+    // Eta
+    Configurable<int> nBinEta{"nBinEta", 50, "Number of bins for eta distribution"};
+    Configurable<float> minBinEta{"minBinEta", -2.f, "Min bin eta"};
+    Configurable<float> maxBinEta{"maxBinEta", 2.f, "Max bin eta"};
+    // DcaXY
+    Configurable<int> nBinDcaXY{"nBinDcaXY", 2000, "Number of bins for DCAXY"};
+    Configurable<float> minBinDcaXY{"minBinDcaXY", -10.f, "Min bin DCAXY"};
+    Configurable<float> maxBinDcaXY{"maxBinDcaXY", 10.f, "Max bin DCAXY"};
+    // Daughter DCA
+    Configurable<int> nBinDaughterDca{"nBinDaughterDca", 200, "Number of bins for DaughterDCA"};
+    Configurable<float> minBinDaughterDca{"minBinDaughterDca", 0.f, "Min bin DaughterDCA"};
+    Configurable<float> maxBinDaughterDca{"maxBinDaughterDca", 10.f, "Max bin DaughterDCA"};
+    // TpcNClsCrossedRows
+    Configurable<int> nBinTpcNClsCrossedRows{"nBinTpcNClsCrossedRows", 200, "Number of bins for TpcNClsCrossedRows"};
+    Configurable<float> minBinTpcNClsCrossedRows{"minBinTpcNClsCrossedRows", 0.f, "Min bin TpcNClsCrossedRows"};
+    Configurable<float> maxBinTpcNClsCrossedRows{"maxBinTpcNClsCrossedRows", 200.f, "Max bin TpcNClsCrossedRows"};
+    // Radius
+    Configurable<int> nBinRadius{"nBinRadius", 500, "Number of bins for Radius"};
+    Configurable<float> minBinRadius{"minBinRadius", 0.f, "Min bin Radius"};
+    Configurable<float> maxBinRadius{"maxBinRadius", 100.f, "Max bin Radius"};
+    // CosPA
+    Configurable<int> nBinCosPa{"nBinCosPa", 100, "Number of bins for CosPa"};
+    Configurable<float> minBinCosPa{"minBinCosPa", 0.9f, "Min bin CosPa"};
+    Configurable<float> maxBinCosPa{"maxBinCosPa", 1.f, "Max bin CosPa"};
+  } histConfigs;
 
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Service<o2::framework::O2DatabasePDG> pdgdb{};
@@ -233,6 +282,39 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     LOGF(info, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
     LOGF(info, "  Chosen reconstruction info: ToXiPi(%d)/ ToOmegaPi(%d)/ ToOmegaKa(%d)", configs.createToXiPi.value, configs.createOmegaCToOmegaPi.value, configs.createOmegaCToOmegaK.value);
     LOGF(info, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+
+    // Histtograms for QA - Applied pre selections in lfBuilding
+    AxisSpec axisPtV0PosDau{histConfigs.nBinV0PosDauPt, histConfigs.minBinV0PosDauPt, histConfigs.maxBinV0PosDauPt, "pt bin of v0 pos dau"};
+    AxisSpec axisPtV0NegDau{histConfigs.nBinV0NegDauPt, histConfigs.minBinV0NegDauPt, histConfigs.maxBinV0NegDauPt, "pt bin of v0 neg dau"};
+    AxisSpec axisPtV0{histConfigs.nBinV0Pt, histConfigs.minBinV0Pt, histConfigs.maxBinV0Pt, "pt bin of v0"};
+    AxisSpec axisPtBach{histConfigs.nBinBachPt, histConfigs.minBinBachPt, histConfigs.maxBinBachPt, "pt bin of bach"};
+    AxisSpec axisPtCasc{histConfigs.nBinCascPt, histConfigs.minBinCascPt, histConfigs.maxBinCascPt, "pt bin of Casc"};
+    AxisSpec axisEta{histConfigs.nBinEta, histConfigs.minBinEta, histConfigs.maxBinEta, "eta axis"};
+    AxisSpec axisDcaXY{histConfigs.nBinDcaXY, histConfigs.minBinDcaXY, histConfigs.maxBinDcaXY, "dcaXY axis"};
+    AxisSpec axisDaughterDca{histConfigs.nBinDaughterDca, histConfigs.minBinDaughterDca, histConfigs.maxBinDaughterDca, "dcaXY axis"};
+    AxisSpec axisTpcNClsCrossedRows{histConfigs.nBinTpcNClsCrossedRows, histConfigs.minBinTpcNClsCrossedRows, histConfigs.maxBinTpcNClsCrossedRows, "TpcNClsCrossedRows axis"};
+    AxisSpec axisRadius{histConfigs.nBinRadius, histConfigs.minBinRadius, histConfigs.maxBinRadius, "radius axis"};
+    AxisSpec axisCosPa{histConfigs.nBinCosPa, histConfigs.minBinCosPa, histConfigs.maxBinCosPa, "cosine of pointing angle axis"};
+
+    registry.add("PreSelectQA/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0PosDau, axisEta}});
+    registry.add("PreSelectQA/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0NegDau, axisEta}});
+    registry.add("PreSelectQA/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtBach, axisEta}});
+
+    registry.add("PreSelectQA/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0PosDau, axisDcaXY}});
+    registry.add("PreSelectQA/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0NegDau, axisDcaXY}});
+    registry.add("PreSelectQA/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{axisPtBach, axisDcaXY}}});
+
+    registry.add("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{axisPtV0PosDau, axisTpcNClsCrossedRows}}});
+    registry.add("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {{axisPtV0NegDau, axisTpcNClsCrossedRows}}});
+    registry.add("PreSelectQA/h2BachPtTpcNClsCrossedRows", "Casc bachelor, pT vs TPCNClsCrossedRows;pT;TpcNClsCrossedRows", {kTH2F, {axisPtBach, axisTpcNClsCrossedRows}});
+
+    registry.add("PreSelectQA/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {axisPtV0, axisRadius}});
+    registry.add("PreSelectQA/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtV0, axisDaughterDca}});
+    registry.add("PreSelectQA/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtV0, axisCosPa}});
+
+    registry.add("PreSelectQA/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {axisPtCasc, axisRadius}});
+    registry.add("PreSelectQA/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtCasc, axisDaughterDca}});
+    registry.add("PreSelectQA/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtCasc, axisCosPa}});
 
     // Add histogram to indicate which sv method was used
     registry.add("hVertexerType", "Use KF or DCAFitterN;Vertexer type;entries", {kTH1F, {{2, 0.0, 2.0}}});
@@ -418,6 +500,25 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     registry.fill(HIST("hCascPt"), RecoDecay::pt(straHelper.cascade.cascadeMomentum));
     if (configs.fillHistograms) {
       hCandCounter->Fill(CascReconstructed);
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtEta"), posTrack.pt(), posTrack.eta());
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtEta"), negTrack.pt(), negTrack.eta());
+      registry.fill(HIST("PreSelectQA/h2BachPtEta"), bachTrack.pt(), bachTrack.eta());
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtDcaXY"), posTrack.pt(), straHelper.cascade.positiveDCAxy);
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtDcaXY"), negTrack.pt(), straHelper.cascade.negativeDCAxy);
+      registry.fill(HIST("PreSelectQA/h2BachPtDcaXY"), bachTrack.pt(), straHelper.cascade.bachelorDCAxy);
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows"), posTrack.pt(), posTrack.tpcNClsCrossedRows());
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows"), negTrack.pt(), negTrack.tpcNClsCrossedRows());
+      registry.fill(HIST("PreSelectQA/h2BachPtTpcNClsCrossedRows"), bachTrack.pt(), bachTrack.tpcNClsCrossedRows());
+
+      registry.fill(HIST("PreSelectQA/h2V0PtRadius"), RecoDecay::pt(straHelper.cascade.v0Momentum), std::hypot(straHelper.cascade.v0Position[0], straHelper.cascade.v0Position[1]));
+      registry.fill(HIST("PreSelectQA/h2V0PtDaughterDca"), RecoDecay::pt(straHelper.cascade.v0Momentum), straHelper.cascade.v0DaughterDCA);
+      registry.fill(HIST("PreSelectQA/h2V0PtCosPA"), RecoDecay::pt(straHelper.cascade.v0Momentum), std::cos(straHelper.v0.pointingAngle));
+
+      registry.fill(HIST("PreSelectQA/h2CascPtRadius"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), std::hypot(straHelper.cascade.cascadePosition[0], straHelper.cascade.cascadePosition[1]));
+      registry.fill(HIST("PreSelectQA/h2CascPtDaughterDca"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), straHelper.cascade.cascadeDaughterDCA);
+      registry.fill(HIST("PreSelectQA/h2CascPtCosPA"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), std::cos(straHelper.cascade.pointingAngle));
     }
 
     //------------------------------Create cascade track------------------------------
@@ -519,7 +620,7 @@ struct HfCandidateCreatorXic0Omegac0Qa {
                      std::sqrt(df.getChi2AtPCACandidate()), straHelper.cascade.cascadeDaughterDCA, straHelper.cascade.v0DaughterDCA,
                      cpaCasc, cpaxyCasc, cpaV0, cpaxyV0,
                      cpaCascToCharmHadron, cpaxyCascToCharmHadron, cpaV0ToCascade, cpaxyV0ToCascade,
-                     mCasc, mLambda,
+                     mCasc, straHelper.cascade.massXi, mLambda,
                      etaCasc, etaV0,
                      trackCharmBachelor.globalIndex(), bachTrack.globalIndex(), posTrack.globalIndex(), negTrack.globalIndex(),
                      BIT(decayChannel));
@@ -649,6 +750,28 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     }
     kfCasc.SetPDG(pdgIdOfCascade);
 
+    // Use the HF daughter parameters and Lambda constraint for the Xi hypothesis.
+    // The LF helper can use DCAFitter-prefitted tracks and recreates a fixed-mass Lambda.
+    float massCascXi = massCasc;
+    if constexpr (decayChannel != hf_cand_casc_lf::DecayType2Prong::XiczeroOmegaczeroToXiPi) {
+      massCascXi = -1.f; // An invalid alternative fit must not discard a nominal candidate.
+      try {
+        const KFParticle kfBachPion(kfTrackBach, (isAnti ? kPiPlus : kPiMinus));
+        KFParticle kfV0Xi = kfV0;
+        const KFParticle* cascXiDaughters[2] = {&kfBachPion, &kfV0Xi};
+        KFParticle kfCascXi;
+        kfCascXi.SetConstructMethod(lfConfigs.kfConstructMethod);
+        kfCascXi.Construct(cascXiDaughters, 2);
+        float massXi{}, sigMassXi{};
+        // Read the mass before any Xi mass constraint and validate both mass and uncertainty.
+        if (kfCascXi.GetMass(massXi, sigMassXi) == 0 && std::isfinite(massXi) && massXi > 0.f && std::isfinite(sigMassXi) && sigMassXi > 0.f) {
+          massCascXi = massXi;
+        }
+      } catch (const std::runtime_error& e) {
+        LOG(debug) << "Failed to construct the alternative Xi cascade: " << e.what();
+      }
+    }
+
     // Set mass constraint to cascade
     if (lfConfigs.kfUseCascadeMassConstraint) {
       kfCasc.SetNonlinearMassConstraint(massOfCascade);
@@ -659,6 +782,25 @@ struct HfCandidateCreatorXic0Omegac0Qa {
     registry.fill(HIST("hCascPt"), RecoDecay::pt(kfCasc.GetPx(), kfCasc.GetPy()));
     if (configs.fillHistograms) {
       hCandCounter->Fill(CascReconstructed);
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtEta"), posTrack.pt(), posTrack.eta());
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtEta"), negTrack.pt(), negTrack.eta());
+      registry.fill(HIST("PreSelectQA/h2BachPtEta"), bachTrack.pt(), bachTrack.eta());
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtDcaXY"), posTrack.pt(), straHelper.cascade.positiveDCAxy);
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtDcaXY"), negTrack.pt(), straHelper.cascade.negativeDCAxy);
+      registry.fill(HIST("PreSelectQA/h2BachPtDcaXY"), bachTrack.pt(), straHelper.cascade.bachelorDCAxy);
+
+      registry.fill(HIST("PreSelectQA/h2V0PosDauPtTpcNClsCrossedRows"), posTrack.pt(), posTrack.tpcNClsCrossedRows());
+      registry.fill(HIST("PreSelectQA/h2V0NegDauPtTpcNClsCrossedRows"), negTrack.pt(), negTrack.tpcNClsCrossedRows());
+      registry.fill(HIST("PreSelectQA/h2BachPtTpcNClsCrossedRows"), bachTrack.pt(), bachTrack.tpcNClsCrossedRows());
+
+      registry.fill(HIST("PreSelectQA/h2V0PtRadius"), RecoDecay::pt(straHelper.cascade.v0Momentum), std::hypot(straHelper.cascade.v0Position[0], straHelper.cascade.v0Position[1]));
+      registry.fill(HIST("PreSelectQA/h2V0PtDaughterDca"), RecoDecay::pt(straHelper.cascade.v0Momentum), straHelper.cascade.v0DaughterDCA);
+      registry.fill(HIST("PreSelectQA/h2V0PtCosPA"), RecoDecay::pt(straHelper.cascade.v0Momentum), std::cos(straHelper.v0.pointingAngle));
+
+      registry.fill(HIST("PreSelectQA/h2CascPtRadius"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), std::hypot(straHelper.cascade.cascadePosition[0], straHelper.cascade.cascadePosition[1]));
+      registry.fill(HIST("PreSelectQA/h2CascPtDaughterDca"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), straHelper.cascade.cascadeDaughterDCA);
+      registry.fill(HIST("PreSelectQA/h2CascPtCosPA"), RecoDecay::pt(straHelper.cascade.cascadeMomentum), std::cos(straHelper.cascade.pointingAngle));
     }
 
     //~~~~~~~Construct Charm Baryon with KF~~~~~~~
@@ -802,7 +944,7 @@ struct HfCandidateCreatorXic0Omegac0Qa {
                      kfDcaCharmBaryonDaughters, kfDcaCascDaughters, kfDcaV0Daughters,
                      cosPaCascToPv, cosPaXYCascToPv, cosPaV0ToPv, cosPaXYV0ToPv,
                      cosPaCascToCharmBaryon, cosPaXYCascToCharmBaryon, cosPaV0ToCasc, cosPaXYV0ToCasc,
-                     massCasc, massLam,
+                     massCasc, massCascXi, massLam,
                      kfCasc.GetEta(), kfV0.GetEta(),
                      trackCharmBachelor.globalIndex(), bachTrack.globalIndex(), posTrack.globalIndex(), negTrack.globalIndex(),
                      BIT(decayChannel));
@@ -1059,18 +1201,31 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     Configurable<bool> rejectBackground{"rejectBackground", false, "Reject particles from background events"};
     Configurable<bool> matchKinkedDecayTopology{"matchKinkedDecayTopology", true, "Match also candidates with tracks that decay with kinked topology"};
     Configurable<bool> matchInteractionsWithMaterial{"matchInteractionsWithMaterial", true, "Match also candidates with tracks that interact with material"};
+    Configurable<bool> fillGenQaHists{"fillGenQaHists", true, "Fill QA histograms for MC.Gen"};
   } configs;
 
-  std::array<int, nMcDecayChannels> pdgOfCharmBaryon{+kXiC0, +kXiC0, +kOmegaC0, +kOmegaC0, +kOmegaC0};
-  std::array<int, nMcDecayChannels> pdgOfCascade{+kXiMinus, +kOmegaMinus, +kOmegaMinus, +kOmegaMinus, +kXiMinus};
-  std::array<int, nMcDecayChannels> pdgOfCharmBachelor{+kPiPlus, +kKPlus, +kPiPlus, +kKPlus, +kPiPlus};
-  std::array<int, nMcDecayChannels> pdgOfBachelor{+kPiMinus, +kKMinus, +kKMinus, +kKMinus, +kPiMinus};
+  std::array<int, NMcDecayChannels> pdgOfCharmBaryon{+kXiC0, +kXiC0, +kOmegaC0, +kOmegaC0, +kOmegaC0};
+  std::array<int, NMcDecayChannels> pdgOfCascade{+kXiMinus, +kOmegaMinus, +kOmegaMinus, +kOmegaMinus, +kXiMinus};
+  std::array<int, NMcDecayChannels> pdgOfCharmBachelor{+kPiPlus, +kKPlus, +kPiPlus, +kKPlus, +kPiPlus};
+  std::array<int, NMcDecayChannels> pdgOfBachelor{+kPiMinus, +kKMinus, +kKMinus, +kKMinus, +kPiMinus};
 
-  std::array<int8_t, nMcDecayChannels> decayChannelFlags{hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi,
+  std::array<int8_t, NMcDecayChannels> decayChannelFlags{hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK,
                                                          hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi};
+
+  enum GenCollInfo {
+    GenCollAll = 0,
+    GenCollPassedTVX,
+    GenCollPassedTF,
+    GenCollPassedITSROF,
+    GenCollPassedTVXAndTF,
+    GenCollPassedTVXAndITSROF,
+    GenCollPassedTFAndITSROF,
+    GenCollPassedTVXAndTFAndITSROF,
+    NGenColl
+  };
 
   // Table aliases
   using TracksWMcIU = soa::Join<aod::TracksIU, McTrackLabels>;
@@ -1089,6 +1244,13 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
   HistogramRegistry registry{"registry"};
   HfEventSelectionMc hfEvSelMc;
 
+  struct : ConfigurableGroup {
+    std::string prefix = "histConfigs";
+    Configurable<int> nBinGenXic0Pt{"nBinGenXic0Pt", 2000, "Number of bins for gen xic0's pt distribution"};
+    Configurable<float> minPtXic0Gen{"minPtXic0Gen", 0.0, "min pT of gen xic0"};
+    Configurable<float> maxPtXic0Gen{"maxPtXic0Gen", 20.0, "max pT of gen xic0"};
+  } histConfigs;
+
   void init(InitContext& initContext)
   {
     const std::array<bool, 3> mcProcesses{doprocessMcNoCent, doprocessMcCentFT0C, doprocessMcCentFT0M};
@@ -1103,6 +1265,36 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
         break;
       }
     }
+
+    registry.add("hGenCollWithCharm", "hGenCollWithCharm", {kTH2F, {{NGenColl, -0.5, +NGenColl - 0.5}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollAll, "All GenColl with CharmBaryon");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVX, "GenColl passed TVX");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTF, "GenColl passed TF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedITSROF, "GenColl passed ITSROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVXAndTF, "GenColl passed TVX & TF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVXAndITSROF, "GenColl passed TVX & ITS ROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTFAndITSROF, "GenColl passed TF & ITS ROF");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetXaxis()->SetBinLabel(1 + GenCollPassedTVXAndTFAndITSROF, "GenColl passed TVX & TF & ITS ROF");
+
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#Xi^{0}_{c} #rightarrow #Xi #pi");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#Xi^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#Omega^{0}_{c} #rightarrow #Omega #pi");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#Omega^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCollWithCharm"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#Omega^{0}_{c} #rightarrow #Xi #pi");
+
+    registry.add("hGenCharmPrompt", ";pT prompt-Charm0;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#Xi^{0}_{c} #rightarrow #Xi #pi");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#Xi^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#Omega^{0}_{c} #rightarrow #Omega #pi");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#Omega^{0}_{c} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#Omega^{0}_{c} #rightarrow #Xi #pi");
+
+    registry.add("hGenCharmNonPrompt", ";pT non prompt-Charm;Count;", {kTH2F, {{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen}, {NMcDecayChannels, 0.5, NMcDecayChannels + 0.5}}});
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#bar{#Xi^{0}_{c}} #rightarrow #Xi #pi");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#bar{#Xi^{0}_{c}} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#bar{#Omega^{0}_{c}} #rightarrow #Omega #pi");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#bar{#Omega^{0}_{c}} #rightarrow #Omega K");
+    registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#bar{#Omega^{0}_{c}} #rightarrow #Xi #pi");
   }
 
   template <typename Track, std::size_t N>
@@ -1174,7 +1366,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
         }
       }
 
-      for (int decayChannel = 0; decayChannel < nMcDecayChannels; ++decayChannel) {
+      for (int decayChannel = 0; decayChannel < NMcDecayChannels; ++decayChannel) {
         int8_t nPiToMu = 0;
         int8_t nKaToPi = 0;
         int8_t nMaterial = 0;
@@ -1214,11 +1406,14 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
 
     // Match generated particles
     for (const auto& mcCollision : mcCollisions) {
+
+      const auto& bc = mcCollision.template bc_as<BCsInfo>();
       const auto& mcParticlesPerMcColl = mcParticles.sliceBy(mcParticlesPerMcCollision, mcCollision.globalIndex());
 
       float centrality{-1.f};
       o2::hf_evsel::HfCollisionRejectionMask rejectionMask{};
       int nSplitColl{0};
+      std::vector<int> matchedDecayChannel{};
 
       if constexpr (centEstimator == o2::hf_centrality::CentralityEstimator::None) {
         const auto collSlice = collsWithMcLabels.sliceBy(colPerMcCollision, mcCollision.globalIndex());
@@ -1258,7 +1453,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
           continue;
         }
 
-        for (int decayChannel = 0; decayChannel < nMcDecayChannels; ++decayChannel) {
+        for (int decayChannel = 0; decayChannel < NMcDecayChannels; ++decayChannel) {
           // Charm Baryon -> Cascade + Charm bachelor
           if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, particle, pdgOfCharmBaryon[decayChannel], std::array{pdgOfCascade[decayChannel], pdgOfCharmBachelor[decayChannel]}, true, &sign)) {
             for (auto const& daughterCharm : particle.template daughters_as<aod::McParticles>()) {
@@ -1276,6 +1471,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
                   // Lambda -> p + pi
                   if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, daughterCascade, +kLambda0, std::array{+kProton, +kPiMinus}, true)) {
                     flagChannelMain = sign * decayChannelFlags[decayChannel];
+                    matchedDecayChannel.push_back(std::abs(flagChannelMain));
                     break;
                   }
                 } // V0 daughter loop
@@ -1290,11 +1486,44 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
         }
         if (origin == RecoDecay::OriginType::NonPrompt) {
           rowMcMatchGenCascBach(flagChannelMain, origin, flagChannelResonant, idxBhadMothers[0]);
+          if (configs.fillGenQaHists) {
+            registry.fill(HIST("hGenCharmNonPrompt"), particle.pt(), std::abs(flagChannelMain));
+          }
         } else {
+          if (origin == RecoDecay::OriginType::Prompt && configs.fillGenQaHists) {
+            registry.fill(HIST("hGenCharmPrompt"), particle.pt(), std::abs(flagChannelMain));
+          }
           rowMcMatchGenCascBach(flagChannelMain, origin, flagChannelResonant, -1);
         }
-
       } // particle loop
+
+      std::sort(matchedDecayChannel.begin(), matchedDecayChannel.end());
+      matchedDecayChannel.erase(std::unique(matchedDecayChannel.begin(), matchedDecayChannel.end()), matchedDecayChannel.end());
+
+      if (matchedDecayChannel.size() != 0 && configs.fillGenQaHists) {
+        for (const auto& channel : matchedDecayChannel) {
+
+          bool bcPassTvx = bc.selection_bit(aod::evsel::kIsTriggerTVX);
+          bool bcPassTF = bc.selection_bit(aod::evsel::kNoTimeFrameBorder);
+          bool bcPassITSROF = bc.selection_bit(aod::evsel::kNoITSROFrameBorder);
+
+          registry.fill(HIST("hGenCollWithCharm"), GenCollAll, channel);
+          if (bcPassTvx)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVX, channel);
+          if (bcPassTF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTF, channel);
+          if (bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedITSROF, channel);
+          if (bcPassTvx && bcPassTF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTF, channel);
+          if (bcPassTvx && bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndITSROF, channel);
+          if (bcPassTF && bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTFAndITSROF, channel);
+          if (bcPassTvx && bcPassTF && bcPassITSROF)
+            registry.fill(HIST("hGenCollWithCharm"), GenCollPassedTVXAndTFAndITSROF, channel);
+        }
+      }
     } // end of collision loop
   }
 

@@ -350,9 +350,9 @@ struct FemtoDndetaTriplet {
   }
 
   // data
-  void processTrackTrackTrack(FemtoCollision const& col, FemtoTracks const& tracks)
+  void processTrackTrackTrack(FemtoCollision const& col, FemtoTracks const& /*tracks*/)
   {
-    bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, trackPartition2, trackPartition3, cache);
+    bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, trackPartition1, trackPartition2, trackPartition3, cache);
     dndetaBuilder.processData(col, dndetaTrackPartitionGlobal, dndetaTrackPartitionItsOnly, cache, [found]() { return found; }, found ? tripletTrackTrackTrackBuilder.getMinimumAcceptedQ3() : -1.f);
   }
   PROCESS_SWITCH(FemtoDndetaTriplet, processTrackTrackTrack, "Data, track-track-track trigger", true);
@@ -365,9 +365,9 @@ struct FemtoDndetaTriplet {
   PROCESS_SWITCH(FemtoDndetaTriplet, processTrackTrackV0, "Data, track-track-lambda trigger", false);
 
   // data with strangeness yields
-  void processTrackTrackTrackWithStrangeness(FemtoCollision const& col, FemtoTracks const& tracks, FemtoLambdas const& /*lambdas*/, FemtoK0shorts const& /*k0shorts*/)
+  void processTrackTrackTrackWithStrangeness(FemtoCollision const& col, FemtoTracks const& /*tracks*/, FemtoLambdas const& /*lambdas*/, FemtoK0shorts const& /*k0shorts*/)
   {
-    bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, tracks, trackPartition1, trackPartition2, trackPartition3, cache);
+    bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco>(col, trackPartition1, trackPartition2, trackPartition3, cache);
     if (dndetaBuilder.processData(col, dndetaTrackPartitionGlobal, dndetaTrackPartitionItsOnly, cache, [found]() { return found; }, found ? tripletTrackTrackTrackBuilder.getMinimumAcceptedQ3() : -1.f)) {
       fillStrangeness(col);
     }
@@ -384,13 +384,13 @@ struct FemtoDndetaTriplet {
   PROCESS_SWITCH(FemtoDndetaTriplet, processTrackTrackV0WithStrangeness, "Data with strangeness yields, track-track-lambda trigger", false);
 
   // mc
-  void processTrackTrackTrackMc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processTrackTrackTrackMc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     float triggerQ3 = -1.f;
     dndetaBuilder.processMc(
       cols, mcCols, dndetaTrackWithLabelPartitionGlobal, dndetaTrackWithLabelPartitionItsOnly, cache, mcParticles, mcMothers, perMcColParticles, pdg,
       [&](auto const& col) {
-        bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, trackWithLabelPartition1, trackWithLabelPartition2, trackWithLabelPartition3, mcParticles, mcMothers, mcPartonicMothers, cache);
+        bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, trackWithLabelPartition3, mcParticles, mcMothers, mcPartonicMothers, cache);
         triggerQ3 = found ? tripletTrackTrackTrackBuilder.getMinimumAcceptedQ3() : -1.f;
         return found;
       },

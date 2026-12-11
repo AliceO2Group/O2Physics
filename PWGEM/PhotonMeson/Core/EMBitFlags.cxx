@@ -15,8 +15,9 @@
 
 #include "EMBitFlags.h"
 
+#include <Framework/Logger.h>
+
 #include <algorithm> // fill
-#include <cassert>   // assert
 #include <cstddef>   // size_t
 
 EMBitFlags::EMBitFlags(std::size_t nBits)
@@ -32,7 +33,9 @@ std::size_t EMBitFlags::size() const
 
 bool EMBitFlags::test(std::size_t i) const
 {
-  assert(i < mSize);
+  if (i >= mSize) {
+    LOGF(fatal, "i >= mSize");
+  }
   return static_cast<bool>(mBits[word(i)] & mask(i));
 }
 
@@ -44,7 +47,9 @@ void EMBitFlags::set(std::size_t i)
 
 void EMBitFlags::reset(std::size_t i)
 {
-  assert(i < mSize);
+  if (i >= mSize) {
+    LOGF(fatal, "i >= mSize");
+  }
   mBits[word(i)] |= mask(i);
 }
 

@@ -110,7 +110,7 @@ struct FemtoTrackQa {
     hRegistry.print();
   };
 
-  void processData(FilteredFemtoCollision const& col, FemtoTracks const& tracks)
+  void processData(FilteredFemtoCollision const& col, FemtoTracks const& /*tracks*/)
   {
     auto trackSlice = trackPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (trackSlice.size() == 0) {
@@ -118,12 +118,12 @@ struct FemtoTrackQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa>(col);
     for (auto const& track : trackSlice) {
-      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track, tracks);
+      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track);
     }
   };
   PROCESS_SWITCH(FemtoTrackQa, processData, "Track QA in Data", true);
 
-  void processMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     auto trackSlice = trackWithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (trackSlice.size() == 0) {
@@ -134,12 +134,12 @@ struct FemtoTrackQa {
       if (!trackCleaner.isClean(track, mcParticles, mcMothers, mcPartonicMothers)) {
         continue;
       }
-      trackHistManager.fill<modes::Mode::kReco_Qa_Mc_FitVars>(track, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      trackHistManager.fill<modes::Mode::kReco_Qa_Mc_FitVars>(track, col, mcParticles, mcMothers, mcPartonicMothers);
     }
   }
   PROCESS_SWITCH(FemtoTrackQa, processMc, "Track QA in Monte Carlo", false);
 
-  void processDataWithEventShape(FilteredFemtoCollisionWithEventShape const& col, FemtoTracks const& tracks)
+  void processDataWithEventShape(FilteredFemtoCollisionWithEventShape const& col, FemtoTracks const& /*tracks*/)
   {
     auto trackSlice = trackPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (trackSlice.size() == 0) {
@@ -147,7 +147,7 @@ struct FemtoTrackQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa>(col);
     for (auto const& track : trackSlice) {
-      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track, tracks);
+      trackHistManager.fill<modes::Mode::kReco_Qa_FitVars>(track);
     }
   };
   PROCESS_SWITCH(FemtoTrackQa, processDataWithEventShape, "Track QA in Data with event shape information", false);

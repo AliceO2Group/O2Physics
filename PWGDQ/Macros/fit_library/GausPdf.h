@@ -28,8 +28,8 @@ class GausPdf : public RooAbsPdf
   GausPdf() {}
   GausPdf(const char* name, const char* title,
           RooAbsReal& _x,
-          RooAbsReal& _A,
-          RooAbsReal& _B);
+          RooAbsReal& A,
+          RooAbsReal& B);
   GausPdf(const GausPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new GausPdf(*this, newname); }
   inline virtual ~GausPdf() {}

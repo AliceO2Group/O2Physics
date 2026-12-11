@@ -19,6 +19,7 @@
 #include <Framework/AnalysisDataModel.h>
 
 #include <cmath>
+#include <cstdint>
 
 namespace o2::aod
 {
@@ -53,12 +54,6 @@ DECLARE_SOA_COLUMN(ProtonPhi, protonPhi, float);                   //! Proton Ph
 DECLARE_SOA_COLUMN(ProtonIndex, protonIndex, int);                 //! Proton index
 DECLARE_SOA_COLUMN(PionIndex, pionIndex, int);                     //! Pion index
 DECLARE_SOA_COLUMN(DcaV0ToPV, dcaV0ToPV, float);                   //! DCA of V0 to primary vertex
-DECLARE_SOA_COLUMN(TpcPosNClsCrossedRows, tpcPosNClsCrossedRows, float);
-DECLARE_SOA_COLUMN(TpcNegNClsCrossedRows, tpcNegNClsCrossedRows, float);
-DECLARE_SOA_COLUMN(Ctau, ctau, float);
-DECLARE_SOA_COLUMN(TpcNsigmaPos, tpcNsigmaPos, float);
-DECLARE_SOA_COLUMN(TpcNsigmaNeg, tpcNsigmaNeg, float);
-DECLARE_SOA_COLUMN(MK0Short, mK0Short, float);
 
 } // namespace lambdapair
 DECLARE_SOA_TABLE(LambdaPairs, "AOD", "LAMBDAPAIR",
@@ -80,13 +75,7 @@ DECLARE_SOA_TABLE(LambdaPairs, "AOD", "LAMBDAPAIR",
                   lambdapair::ProtonPhi,
                   lambdapair::ProtonIndex,
                   lambdapair::PionIndex,
-                  lambdapair::DcaV0ToPV,
-                  lambdapair::TpcPosNClsCrossedRows,
-                  lambdapair::TpcNegNClsCrossedRows,
-                  lambdapair::Ctau,
-                  lambdapair::TpcNsigmaPos,
-                  lambdapair::TpcNsigmaNeg,
-                  lambdapair::MK0Short);
+                  lambdapair::DcaV0ToPV);
 
 using LambdaPair = LambdaPairs::iterator;
 
@@ -121,8 +110,6 @@ DECLARE_SOA_COLUMN(ProtonPhimc, protonPhimc, float);                   //! Proto
 DECLARE_SOA_COLUMN(ProtonIndexmc, protonIndexmc, int);                 //! Proton index in montecarlo
 DECLARE_SOA_COLUMN(PionIndexmc, pionIndexmc, int);                     //! Pion index in montecarlo
 DECLARE_SOA_COLUMN(DcaV0ToPVmc, dcaV0ToPVmc, float);                   //! DCA of V0 to primary vertex
-
-//! TPC n sigma
 } // namespace lambdapairmc
 DECLARE_SOA_TABLE(LambdaPairmcs, "AOD", "LAMBDAPAIRMC",
                   o2::soa::Index<>,
@@ -147,5 +134,31 @@ DECLARE_SOA_TABLE(LambdaPairmcs, "AOD", "LAMBDAPAIRMC",
 
 using LambdaPairmc = LambdaPairmcs::iterator;
 
+// Pair-efficiency auxiliaries. Existing data/MC tables are unchanged.
+namespace lambdageneff
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaEventmc, lambdaeventmc);
+DECLARE_SOA_COLUMN(TruthMotherId, truthMotherId, int64_t);
+DECLARE_SOA_COLUMN(TruthStatus, truthStatus, int);
+DECLARE_SOA_COLUMN(TruthPt, truthPt, float);
+DECLARE_SOA_COLUMN(TruthEta, truthEta, float);
+DECLARE_SOA_COLUMN(TruthPhi, truthPhi, float);
+DECLARE_SOA_COLUMN(TruthMass, truthMass, float);
+} // namespace lambdageneff
+DECLARE_SOA_TABLE(LambdaGenEffs, "AOD", "LAMGENEFF",
+                  o2::soa::Index<>, lambdageneff::LambdaEventmcId,
+                  lambdageneff::TruthMotherId, lambdageneff::TruthStatus,
+                  lambdageneff::TruthPt, lambdageneff::TruthEta,
+                  lambdageneff::TruthPhi, lambdageneff::TruthMass);
+namespace lambdamatcheff
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaPairmc, lambdapairmc);
+DECLARE_SOA_COLUMN(MatchedMotherId, matchedMotherId, int64_t);
+} // namespace lambdamatcheff
+DECLARE_SOA_TABLE(LambdaMatchEffs, "AOD", "LAMMATCHEFF",
+                  o2::soa::Index<>, lambdamatcheff::LambdaPairmcId,
+                  lambdamatcheff::MatchedMotherId);
+
 } // namespace o2::aod
+
 #endif // PWGLF_DATAMODEL_LFSPINCORRELATIONTABLES_H_
