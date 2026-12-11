@@ -162,7 +162,7 @@ struct UpcRofPairProducer {
   // CCDB
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "CCDB url"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
   OutputObj<TList> perRun{"perRun"};
 
@@ -247,16 +247,16 @@ struct UpcRofPairProducer {
     RunHists r;
     const int nTf = 64;
     {
-      const int nb[4] = {NBC, nTf, 2, 6};
-      const double lo[4] = {-0.5, -0.5, -0.5, -0.5}, hi[4] = {NBC - 0.5, nTf - 0.5, 1.5, 5.5};
+      const std::array<int, 4> nb = {NBC, nTf, 2, 6};
+      const std::array<double, 4> lo = {-0.5, -0.5, -0.5, -0.5}, hi = {NBC - 0.5, nTf - 0.5, 1.5, 5.5};
       r.lumiBunch = new THnSparseD("hLumiBunch", "per (bunch, TF bin, RCT): 0 crossings, 1 ZNA or ZNC, 2 ZNA, 3 ZNC, 4 TVX, 5 TCE;bunch;TF bin;RCT;quantity",
-                                   4, nb, lo, hi);
+                                   4, nb.data(), lo.data(), hi.data());
     }
     {
-      const int nb[5] = {NBC, nTf, 2, 22, 3};
-      const double lo[5] = {-0.5, -0.5, -0.5, -0.5, -0.5}, hi[5] = {NBC - 0.5, nTf - 0.5, 1.5, 21.5, 2.5};
+      const std::array<int, 5> nb = {NBC, nTf, 2, 22, 3};
+      const std::array<double, 5> lo = {-0.5, -0.5, -0.5, -0.5, -0.5}, hi = {NBC - 0.5, nTf - 0.5, 1.5, 21.5, 2.5};
       r.envLumi = new THnSparseD("hEnvLumi", "stored in-TF ROFs: colliding crossings inside the ROF margins without FT0 activity (veto or FIT zero);bunch;TF bin;RCT;good tracks (21: >20);vertices (2: >=2)",
-                                 5, nb, lo, hi);
+                                 5, nb.data(), lo.data(), hi.data());
     }
     list->Add(r.lumiBunch);
     list->Add(r.envLumi);
@@ -278,7 +278,7 @@ struct UpcRofPairProducer {
       collMask.add(l.runNumber(), l.bcInOrbit());
       const int tfb = std::min<int>(l.tfId() / tfBinWidth, 63);
       const int rct = (l.lumiFlags() & o2::aod::upclumi::kLumiRct) != 0 ? 1 : 0;
-      const int q[6] = {l.nCross(), l.nZNAorC(), l.nZNA(), l.nZNC(), l.nTVX(), l.nTCE()};
+      const std::array<int, 6> q = {l.nCross(), l.nZNAorC(), l.nZNA(), l.nZNC(), l.nTVX(), l.nTCE()};
       for (int k = 0; k < 6; ++k) {
         if (q[k] > 0) {
           lumiAcc[{l.runNumber(), {l.bcInOrbit(), tfb, rct, k}}] += q[k];
@@ -286,9 +286,9 @@ struct UpcRofPairProducer {
       }
     }
     for (const auto& [key, w] : lumiAcc) {
-      const double x[4] = {static_cast<double>(key.second[0]), static_cast<double>(key.second[1]), static_cast<double>(key.second[2]),
-                           static_cast<double>(key.second[3])};
-      hists(key.first).lumiBunch->Fill(x, w);
+      const std::array<double, 4> x = {static_cast<double>(key.second[0]), static_cast<double>(key.second[1]), static_cast<double>(key.second[2]),
+                                       static_cast<double>(key.second[3])};
+      hists(key.first).lumiBunch->Fill(x.data(), w);
     }
 
     // ---- grouping by ROF, ROF length
@@ -471,7 +471,7 @@ struct UpcRofPairProducer {
           }
           // ZN class at the pair BC
           const auto* fp = fitAt(o.pairBC);
-          const bool za = fp && (fp->flags & o2::aod::upcrofbc::kBcZNA) != 0, zc = fp && (fp->flags & o2::aod::upcrofbc::kBcZNC) != 0;
+          const bool za = fp != nullptr && (fp->flags & o2::aod::upcrofbc::kBcZNA) != 0, zc = fp != nullptr && (fp->flags & o2::aod::upcrofbc::kBcZNC) != 0;
           const int znCls = (za ? 2 : 0) + (zc ? 1 : 0);
           // hypotheses
           const uint8_t hypOn = (doEE ? 1u << o2::aod::upcpair::kEE : 0) | (doMuMu ? 1u << o2::aod::upcpair::kMuMu : 0) |
@@ -515,7 +515,7 @@ struct UpcRofPairProducer {
               default:
                 break;
             }
-            if (win && (hypOn & (1u << h))) {
+            if (win && (hypOn & (1u << h)) != 0u) {
               mask |= 1u << h;
             }
           }
@@ -523,10 +523,10 @@ struct UpcRofPairProducer {
             continue;
           }
           registry.fill(HIST("hCounters"), 8);
-          const bool unprescaled = mask & ((1u << o2::aod::upcpair::kEE) | (1u << o2::aod::upcpair::kEEProbe));
+          const bool unprescaled = (mask & ((1u << o2::aod::upcpair::kEE) | (1u << o2::aod::upcpair::kEEProbe))) != 0u;
           const double p = unprescaled ? 1. : pKeep;
           for (int h = 0; h < NHyp; ++h) {
-            if (mask & (1u << h)) {
+            if ((mask & (1u << h)) != 0u) {
               registry.fill(HIST("hPairsCand"), h, pcls);
             }
           }
@@ -544,7 +544,7 @@ struct UpcRofPairProducer {
           o.hypMask = mask;
           o.weight = static_cast<float>(1. / p);
           for (int h = 0; h < NHyp; ++h) {
-            if (mask & (1u << h)) {
+            if ((mask & (1u << h)) != 0u) {
               registry.fill(HIST("hPairsStored"), h, pcls);
               registry.fill(HIST("hPairsStoredW"), h, pcls, o.weight);
             }
@@ -568,7 +568,7 @@ struct UpcRofPairProducer {
                 if (dd <= 0) {
                   return 0.;
                 }
-                const double u[3] = {d[0] / dd, d[1] / dd, d[2] / dd};
+                const std::array<double, 3> u = {d[0] / dd, d[1] / dd, d[2] / dd};
                 return u[0] * u[0] * cc[0] + 2 * u[0] * u[1] * cc[1] + u[1] * u[1] * cc[2] + 2 * u[0] * u[2] * cc[3] + 2 * u[1] * u[2] * cc[4] +
                        u[2] * u[2] * cc[5];
               };
@@ -610,7 +610,7 @@ struct UpcRofPairProducer {
           }
           for (int j = o.pairBC - 3; j <= o.pairBC + 3; ++j) {
             const auto* f = fitAt(j);
-            if (f && f->ft0Active()) {
+            if (f != nullptr && f->ft0Active()) {
               ++o.nActive3;
             }
           }
@@ -625,7 +625,7 @@ struct UpcRofPairProducer {
           }
           o.nVtxOther = static_cast<uint8_t>(std::min(nOther, 255));
           o.maxContribOther = static_cast<uint16_t>(maxOther);
-          if (mask & ((1u << o2::aod::upcpair::kEE) | (1u << o2::aod::upcpair::kMuMu) | (1u << o2::aod::upcpair::kEEProbe))) {
+          if ((mask & ((1u << o2::aod::upcpair::kEE) | (1u << o2::aod::upcpair::kMuMu) | (1u << o2::aod::upcpair::kEEProbe))) != 0u) {
             needBCs = true;
           }
           outs.push_back(o);
@@ -663,9 +663,9 @@ struct UpcRofPairProducer {
       registry.fill(HIST("hCounters"), 9, outs.size());
     }
     for (const auto& [key, w] : envAcc) {
-      const double xx[5] = {static_cast<double>(key.second[0]), static_cast<double>(key.second[1]), static_cast<double>(key.second[2]),
-                            static_cast<double>(key.second[3]), static_cast<double>(key.second[4])};
-      hists(key.first).envLumi->Fill(xx, w);
+      const std::array<double, 5> xx = {static_cast<double>(key.second[0]), static_cast<double>(key.second[1]), static_cast<double>(key.second[2]),
+                                        static_cast<double>(key.second[3]), static_cast<double>(key.second[4])};
+      hists(key.first).envLumi->Fill(xx.data(), w);
     }
   }
 

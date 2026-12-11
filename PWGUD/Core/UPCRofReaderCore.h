@@ -19,6 +19,7 @@
 #define PWGUD_CORE_UPCROFREADERCORE_H_
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -68,8 +69,8 @@ struct TimeMean {
 /// Accidental FT0 activity per BC position, measured in ROFs without any collision (stored, RCT, no vertex):
 /// [0] colliding, [1] non-colliding BC positions inside the ROF.
 struct AccidentalRate {
-  double nAct[2] = {0., 0.};
-  double nPos[2] = {0., 0.};
+  std::array<double, 2> nAct = {0., 0.};
+  std::array<double, 2> nPos = {0., 0.};
   void addActive(bool colliding) { nAct[colliding ? 0 : 1] += 1; }
   void addPosition(bool colliding) { nPos[colliding ? 0 : 1] += 1; }
   [[nodiscard]] double pc(double fallback) const { return nPos[0] > 0 ? nAct[0] / nPos[0] : fallback; }
@@ -142,15 +143,15 @@ constexpr int CleanAll = 18;                   // clean add-back without nContri
 constexpr int FitZero = 20;                    // FIT zero-amplitude crossings of the stored UPC-class ROFs (20, 21)
 constexpr int N = 22;
 constexpr int NoLimit = 1 << 30;
-constexpr int CleanNMax[NClean] = {2, 4, 6, NoLimit};
+constexpr std::array<int, NClean> CleanNMax = {2, 4, 6, NoLimit};
 /// set index of the clean add-back i (nMax index), k (0 stored, 1 stored & FT0A max < cut)
 constexpr int clean(int i, int k) { return i < 3 ? NBase + 2 * i + k : CleanAll + k; }
 /// base sets 0-8 of an RCT, in-TF ROF
 inline std::vector<int> base(bool stored, int nStd, int nUpc, float ft0AMax, float rofACut)
 {
   std::vector<int> s;
-  const bool cls[3] = {true, nStd == 0, nStd == 0 && nUpc == 0};
-  const bool kk[3] = {true, stored, stored && ft0AMax < rofACut};
+  const std::array<bool, 3> cls = {true, nStd == 0, nStd == 0 && nUpc == 0};
+  const std::array<bool, 3> kk = {true, stored, stored && ft0AMax < rofACut};
   for (int k = 0; k < 3; ++k) {
     for (int c = 0; c < 3; ++c) {
       if (kk[k] && cls[c]) {

@@ -303,10 +303,10 @@ bool beamFromVertices(const Vtxs& vtxs, int ncMin, int minN, std::array<float, 2
 class RofBCLookup
 {
  public:
-  RofBCLookup(const DFContext& ctx, int r) : mFit(ctx.bcFit[r]), mRows(ctx.bcRows[r]), mAt(ctx.rofLength + 2 * BCRowOffset, -1)
+  RofBCLookup(const DFContext& ctx, int r) : mFit(&ctx.bcFit[r]), mRows(&ctx.bcRows[r]), mAt(ctx.rofLength + 2 * BCRowOffset, -1)
   {
-    for (size_t k = 0; k < mFit.size(); ++k) {
-      const int j = mFit[k].first + BCRowOffset;
+    for (size_t k = 0; k < mFit->size(); ++k) {
+      const int j = (*mFit)[k].first + BCRowOffset;
       if (j >= 0 && j < static_cast<int>(mAt.size())) {
         mAt[j] = static_cast<int>(k);
       }
@@ -316,13 +316,13 @@ class RofBCLookup
   [[nodiscard]] const core::BCFit* fit(int j) const
   {
     const int k = slot(j);
-    return k >= 0 ? &mFit[k].second : nullptr;
+    return k >= 0 ? &(*mFit)[k].second : nullptr;
   }
   /// UPCRofBCs row of BC j, -1 without a row
   [[nodiscard]] int row(int j) const
   {
     const int k = slot(j);
-    return k >= 0 ? mRows[k] : -1;
+    return k >= 0 ? (*mRows)[k] : -1;
   }
 
  private:
@@ -331,8 +331,8 @@ class RofBCLookup
     const int k = j + BCRowOffset;
     return (k >= 0 && k < static_cast<int>(mAt.size())) ? mAt[k] : -1;
   }
-  const std::vector<std::pair<int, core::BCFit>>& mFit;
-  const std::vector<int>& mRows;
+  const std::vector<std::pair<int, core::BCFit>>* mFit; // not owned: the data frame context outlives the lookup
+  const std::vector<int>* mRows;
   std::vector<int> mAt;
 };
 

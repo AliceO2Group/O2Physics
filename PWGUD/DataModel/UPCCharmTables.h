@@ -165,6 +165,7 @@ DECLARE_SOA_TABLE(UPCCharmRofBCs, "AOD", "UPCCHARMROFBC", //! UPCRofBCs rows of 
   DECLARE_SOA_COLUMN(NVtxOther, nVtxOther, uint8_t); /*! vertices of the ROF other than those of the prongs */                    \
   DECLARE_SOA_COLUMN(MaxContribOther, maxContribOther, uint16_t);
 
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): expands to a column type list of DECLARE_SOA_TABLE
 #define UPC_CHARM_CAND_LIST(NS)                                                                                               \
   NS::HypMask, NS::CandFlags, NS::Weight, NS::XSv, NS::YSv, NS::ZSv, NS::Chi2PCA, NS::DecLenXYBeam, NS::DecLenXYBeamErr,      \
     NS::CosPAXYBeam, NS::DecLenPV, NS::DecLenPVErr, NS::DecLenXYPV, NS::CosPAPV, NS::CosPAXYPV, NS::PvNContrib, NS::PvMode,   \

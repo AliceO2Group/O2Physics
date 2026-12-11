@@ -117,7 +117,7 @@ struct Pointing {
 Pointing pointing(const std::array<double, 3>& sv, const Cov6& csv, const std::array<double, 3>& pv, const Cov6& cpv, const std::array<double, 3>& p)
 {
   Pointing r;
-  const double d[3] = {sv[0] - pv[0], sv[1] - pv[1], sv[2] - pv[2]};
+  const std::array<double, 3> d = {sv[0] - pv[0], sv[1] - pv[1], sv[2] - pv[2]};
   const double l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
   const double lxy = std::hypot(d[0], d[1]);
   const double pp = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
@@ -129,12 +129,12 @@ Pointing pointing(const std::array<double, 3>& sv, const Cov6& csv, const std::a
   r.decLen = l;
   r.decLenXY = lxy;
   if (l > 0) {
-    const double u[3] = {d[0] / l, d[1] / l, d[2] / l};
+    const std::array<double, 3> u = {d[0] / l, d[1] / l, d[2] / l};
     const double s2 = u[0] * u[0] * c[0] + 2 * u[0] * u[1] * c[1] + u[1] * u[1] * c[2] + 2 * u[0] * u[2] * c[3] + 2 * u[1] * u[2] * c[4] + u[2] * u[2] * c[5];
     r.decLenErr = std::sqrt(std::max(s2, 0.));
   }
   if (lxy > 0) {
-    const double u[2] = {d[0] / lxy, d[1] / lxy};
+    const std::array<double, 2> u = {d[0] / lxy, d[1] / lxy};
     const double s2 = u[0] * u[0] * c[0] + 2 * u[0] * u[1] * c[1] + u[1] * u[1] * c[2];
     r.decLenXYErr = std::sqrt(std::max(s2, 0.));
   }
@@ -254,7 +254,7 @@ struct UpcRofCharmProducer {
   // CCDB
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "CCDB url"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   o2::vertexing::DCAFitterN<2> fitter2;
@@ -704,7 +704,7 @@ struct UpcRofCharmProducer {
             if (isK(a) && isPi(b) && std::fabs(invMass<2>(pb, {MK, MPi}) - 0.5 * (mD0Min + mD0Max)) < 0.5 * (mD0Max - mD0Min) + preMassMargin) {
               hyp |= 1u << uc::kD0barToKPi;
             }
-            if (!hyp) {
+            if (hyp == 0) {
               continue;
             }
             Cand<2> c;
@@ -732,13 +732,13 @@ struct UpcRofCharmProducer {
             }
             const double m1 = invMass<2>(c.p, {MPi, MK}), m2 = invMass<2>(c.p, {MK, MPi});
             uint8_t h2 = 0;
-            if ((hyp & 1) && m1 > mD0Min && m1 < mD0Max) {
+            if ((hyp & 1) != 0 && m1 > mD0Min && m1 < mD0Max) {
               h2 |= 1u << uc::kD0ToKPi;
             }
-            if ((hyp & 2) && m2 > mD0Min && m2 < mD0Max) {
+            if ((hyp & 2) != 0 && m2 > mD0Min && m2 < mD0Max) {
               h2 |= 1u << uc::kD0barToKPi;
             }
-            if (!h2) {
+            if (h2 == 0) {
               continue;
             }
             c.hyp = h2;
@@ -750,7 +750,7 @@ struct UpcRofCharmProducer {
               const double mA = invMass<2>(cc.p, {MPi, MK}), mB = invMass<2>(cc.p, {MK, MPi});
               return (((cc.hyp & 1) && mA >= 1.65 && mA < 2.15) || ((cc.hyp & 2) && mB >= 1.65 && mB < 2.15)) ? 1 : 0;
             };
-            if (!finish(c, kChD0, (h2 & 1) ? m1 : m2, pt, (static_cast<uint64_t>(a.row) << 32) | static_cast<uint64_t>(b.row), 1, hfD0)) {
+            if (!finish(c, kChD0, (h2 & 1) != 0 ? m1 : m2, pt, (static_cast<uint64_t>(a.row) << 32) | static_cast<uint64_t>(b.row), 1, hfD0)) {
               continue;
             }
             d0s.push_back(c);
@@ -767,7 +767,7 @@ struct UpcRofCharmProducer {
           break;
         }
         const double m1 = invMass<2>(c.p, {MPi, MK}), m2 = invMass<2>(c.p, {MK, MPi});
-        anyInWindow |= ((c.hyp & 1) && std::fabs(m1 - MD0) < dstarD0Window) || ((c.hyp & 2) && std::fabs(m2 - MD0) < dstarD0Window);
+        anyInWindow |= ((c.hyp & 1) != 0 && std::fabs(m1 - MD0) < dstarD0Window) || ((c.hyp & 2) != 0 && std::fabs(m2 - MD0) < dstarD0Window);
       }
       if (anyInWindow) {
         for (const int it : ctx.rofTrk[r]) {
@@ -785,7 +785,7 @@ struct UpcRofCharmProducer {
         for (size_t ic = 0; ic < d0s.size(); ++ic) {
           auto& c = d0s[ic];
           for (int h = 0; h < 2; ++h) {
-            if (!(c.hyp & (1u << h))) {
+            if ((c.hyp & (1u << h)) == 0u) {
               continue;
             }
             // h = 0: D0 -> K- pi+ (prong 1 K), soft pi+; h = 1: D0bar -> K+ pi- (prong 0 K), soft pi-
@@ -819,7 +819,7 @@ struct UpcRofCharmProducer {
       c3s.clear();
       const uint8_t on3 = (doKPiPi ? (1u << uc::kKPiPi) : 0) | (doKKPi ? ((1u << uc::kKKPi0) | (1u << uc::kKKPi2)) : 0) |
                           (doPKPi ? ((1u << uc::kPKPi) | (1u << uc::kPiKP)) : 0);
-      if (!on3) {
+      if (on3 == 0) {
         // no 3-prong channel
       } else if (static_cast<int>(prongs.size()) > maxProngs3) {
         registry.fill(HIST("hCounters"), 5);
@@ -865,11 +865,11 @@ struct UpcRofCharmProducer {
               uint8_t hyp = 0;
               for (int h = 0; h < uc::kN3ProngHypotheses; ++h) {
                 const auto [lo, hi] = window(h);
-                if ((on3 & (1u << h)) && pid[h] && inWin(invMass<3>(pb, hm[h]), lo, hi, preMassMargin)) {
+                if ((on3 & (1u << h)) != 0u && pid[h] && inWin(invMass<3>(pb, hm[h]), lo, hi, preMassMargin)) {
                   hyp |= 1u << h;
                 }
               }
-              if (!hyp) {
+              if (hyp == 0) {
                 continue;
               }
               Cand<3> c;
@@ -899,7 +899,7 @@ struct UpcRofCharmProducer {
               int chMain = -1;
               double mMain = 0;
               for (int h = 0; h < uc::kN3ProngHypotheses; ++h) {
-                if (!(hyp & (1u << h))) {
+                if ((hyp & (1u << h)) == 0u) {
                   continue;
                 }
                 const double mm = invMass<3>(c.p, hm[h]);
@@ -912,16 +912,16 @@ struct UpcRofCharmProducer {
                   }
                 }
               }
-              if (!h3) {
+              if (h3 == 0) {
                 continue;
               }
               c.hyp = h3;
               const double pt = std::hypot(c.p[0][0] + c.p[1][0] + c.p[2][0], c.p[0][1] + c.p[1][1] + c.p[2][1]);
               const uint64_t key = (static_cast<uint64_t>(a.row) << 42) ^ (static_cast<uint64_t>(b.row) << 21) ^ static_cast<uint64_t>(d.row);
               uint8_t inMask = 0;
-              inMask |= (h3 & (1u << uc::kKPiPi)) ? 2 : 0;
-              inMask |= (h3 & ((1u << uc::kKKPi0) | (1u << uc::kKKPi2))) ? 4 : 0;
-              inMask |= (h3 & ((1u << uc::kPKPi) | (1u << uc::kPiKP))) ? 8 : 0;
+              inMask |= (h3 & (1u << uc::kKPiPi)) != 0u ? 2 : 0;
+              inMask |= (h3 & ((1u << uc::kKKPi0) | (1u << uc::kKKPi2))) != 0u ? 4 : 0;
+              inMask |= (h3 & ((1u << uc::kPKPi) | (1u << uc::kPiKP))) != 0u ? 8 : 0;
               // PWGHF defaults: pT >= 1, cos(PA) > 0.7 (pT < 5) / 0.5, decay length > 0.02 cm; D+ 1.75-2.05, Ds 1.70-2.15 with
               // |M(KK) - M(phi)| < 0.02; Lc: the default window of PWGHF is that of the D+ (set per wagon), here 2.10-2.50
               auto hf3 = [&](const Cand<3>& cc, double ptc, bool noPt, bool noL) -> uint8_t {
@@ -952,7 +952,7 @@ struct UpcRofCharmProducer {
               }
               // the other channels of the same triplet (counted once per channel)
               for (int h = 0; h < uc::kN3ProngHypotheses; ++h) {
-                if (!(h3 & (1u << h))) {
+                if ((h3 & (1u << h)) == 0u) {
                   continue;
                 }
                 const int ch = h == uc::kKPiPi ? kChKPiPi : (h <= uc::kKKPi2 ? kChKKPi : kChPKPi);
@@ -1030,18 +1030,18 @@ struct UpcRofCharmProducer {
         }
         for (int ch = kChKPiPi; ch <= kChPKPi; ++ch) {
           const uint8_t bits = ch == kChKPiPi ? (1u << uc::kKPiPi) : (ch == kChKKPi ? ((1u << uc::kKKPi0) | (1u << uc::kKKPi2)) : ((1u << uc::kPKPi) | (1u << uc::kPiKP)));
-          if (c.hyp & bits) {
+          if ((c.hyp & bits) != 0) {
             registry.fill(HIST("hCands"), ch, c.pclass, 1);
             registry.fill(HIST("hCands"), ch, c.pclass, 2, c.weight);
           }
         }
-        if (c.hyp & (1u << uc::kKPiPi)) {
+        if ((c.hyp & (1u << uc::kKPiPi)) != 0u) {
           fill3P(outKPiPi, rofRow, c, c.hyp & (1u << uc::kKPiPi), tracks);
         }
-        if (c.hyp & ((1u << uc::kKKPi0) | (1u << uc::kKKPi2))) {
+        if ((c.hyp & ((1u << uc::kKKPi0) | (1u << uc::kKKPi2))) != 0u) {
           fill3P(outKKPi, rofRow, c, c.hyp & ((1u << uc::kKKPi0) | (1u << uc::kKKPi2)), tracks);
         }
-        if (c.hyp & ((1u << uc::kPKPi) | (1u << uc::kPiKP))) {
+        if ((c.hyp & ((1u << uc::kPKPi) | (1u << uc::kPiKP))) != 0u) {
           fill3P(outPKPi, rofRow, c, c.hyp & ((1u << uc::kPKPi) | (1u << uc::kPiKP)), tracks);
         }
       }
