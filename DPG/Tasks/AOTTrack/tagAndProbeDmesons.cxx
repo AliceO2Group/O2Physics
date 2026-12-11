@@ -1294,6 +1294,7 @@ struct ProbeThirdTrack {
           minInvMass[iChannel] = invMassBins.front();
           maxInvMass[iChannel] = invMassBins.back();
         }
+      }
     }
     for (int iChannel{0}; iChannel < aod::tagandprobe::TagChannels::NTagChannels; ++iChannel) {
       if (activateLiteSparse) {
