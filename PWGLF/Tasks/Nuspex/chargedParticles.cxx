@@ -302,6 +302,15 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
 
   template <bool IS_MC, typename C>
   void fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bool isRepresentative = false);
+  template <typename C>
+  bool isRun2Triggered(const C& collision, int runNumber);
+  template <typename C>
+  bool isRun2PhysicsSelected(const C& collision, int runNumber);
+  template <typename C>
+  bool isRun2Selected(const C& collision, int runNumber)
+  {
+    return isRun2Triggered(collision, runNumber) && isRun2PhysicsSelected(collision, runNumber);
+  }
   bool hasCtpRateInfo(uint64_t timestamp, int runNumber);
 
   using CollisionTableData = soa::Join<aod::Collisions, aod::EvSels>;
@@ -427,7 +436,10 @@ void ChargedParticles::init(InitContext& ic)
   enabledDirs = (nClasses == 1) ? (1 << kNClasses) : classes;
 
   // event selection bits required on top of sel8
-  const std::string bits = (evSelBits.value == "auto") ? evSelBitsDefault : evSelBits.value;
+  std::string bits = (evSelBits.value == "auto") ? evSelBitsDefault : evSelBits.value;
+  if (!isRun3) {
+    bits.clear(); // run 2: sel7 (sel1) instead of sel8 and bits
+  }
   for (size_t start = 0; start < bits.size();) {
     size_t end = bits.find(',', start);
     if (end == std::string::npos) {
@@ -507,13 +519,15 @@ void ChargedParticles::init(InitContext& ic)
   histos.add("multDist_evt_meas", "", kTH1D, {multMeasAxis});               // measured event distribution (contains contamination from events not in specified class or with wrong vertex position)
   histos.add("multPtSpec_trk_meas", "", kTH2D, {multMeasAxis, ptMeasAxis}); // measured tracks (contains contamination from secondary particles, particles smeared into acceptance and tracks originating from background events as defined above )
 
-  // event selection qa: each evsel bit separately on top of sel8 (data vs mc rejection vs multiplicity)
+  // event selection qa: each evsel bit separately on top of sel8 (run 2: kINT7 and sel7) (data vs mc rejection vs multiplicity)
   isNominal = (systMode == kSystNominal);
   const AxisSpec bitAxis{aod::evsel::kNsel + 2, -0.5, static_cast<double>(aod::evsel::kNsel) + 1.5, "", "evsel_bit"};
-  const int nStages = static_cast<int>(evSelBitList.size()) + 3; // all, sel8, bits (cumulative), |z|
+  const int nStages = static_cast<int>(evSelBitList.size()) + (isRun3 ? 3 : 4); // all, (run 2: kINT7,) sel8 (run 2: sel7), bits (cumulative), |z|
   if (isNominal) {
     histos.add("QA/events/multMeasBits", "", kTH2D, {multMeasAxis, bitAxis});
-    histos.add("QA/events/dzFT0PV", "", kTH2D, {multMeasAxis, {100, -5., 5., "#it{z}_{FT0} #minus #it{z}_{PV} (cm)"}});
+    if (isRun3) {
+      histos.add("QA/events/dzFT0PV", "", kTH2D, {multMeasAxis, {100, -5., 5., "#it{z}_{FT0} #minus #it{z}_{PV} (cm)"}});
+    }
     histos.add("QA/events/zVtxMeas", "", kTH1D, {{61, -30.5, 30.5, "#it{V}^{ meas}_{z} (cm)"}});
     histos.add("QA/events/eventSelection", "", kTH1D, {{nStages, -0.5, nStages - 0.5}});
     histos.add("QA/events/eventSelectionRun", "", kTH2D, {{512, 0., 512.}, {nStages, -0.5, nStages - 0.5}}); // run axis labelled as runStatistics
@@ -530,8 +544,10 @@ void ChargedParticles::init(InitContext& ic)
     const AxisSpec matchPtAxis{std::vector<double>{0.15, 0.5, 1., 2., 5., 10.}, "#it{p}_{T} of a selected track (GeV/#it{c})"};
     const AxisSpec matchCandAxis{3, 1.5, 4.5, "candidates (selected + ITS-only)"};
     const AxisSpec matchOtherAxis{std::vector<double>{0.15, 0.5, 10.}, "#it{p}_{T} of another candidate (GeV/#it{c})"};
-    histos.add("QA/tracks/matchOthersSelected", "", kTH3D, {matchPtAxis, matchCandAxis, matchOtherAxis});              // its-tpc matching of the other tracks vs a selected track, collisions with 2-4 candidates: other candidate selected
-    histos.add("QA/tracks/matchOthersItsOnly", "", kTH3D, {matchPtAxis, matchCandAxis, matchOtherAxis});               // same, other candidate its-only
+    if (isRun3) {
+      histos.add("QA/tracks/matchOthersSelected", "", kTH3D, {matchPtAxis, matchCandAxis, matchOtherAxis}); // its-tpc matching of the other tracks vs a selected track, collisions with 2-4 candidates: other candidate selected
+      histos.add("QA/tracks/matchOthersItsOnly", "", kTH3D, {matchPtAxis, matchCandAxis, matchOtherAxis});  // same, other candidate its-only
+    }
     histos.add("QA/tracks/phiRun", "", kTH2D, {{180, 0., o2::constants::math::TwoPI, "#phi (rad)"}, {512, 0., 512.}}); // run axis labelled as runStatistics
     histos.add("QA/tracks/itsNCls", "", kTH1D, {{8, -0.5, 7.5, "# clusters ITS"}});
     histos.add("QA/tracks/itsHits", "", kTH1D, {{7, -0.5, 6.5, "layer ITS"}});
@@ -651,18 +667,25 @@ void ChargedParticles::init(InitContext& ic)
     histos.add("multPtSpec_prim_gen_notrig", "", kTH2D, {multTrueAxis, ptTrueAxis}); // generated primary charged particles of events with proper vertex position that did not fulfil the trigger condition (tvx; run 2: v0and, 2010/2011: int1), independent of the event class, as function of multiplicity and pt
   }
 
-  auto setBitLabels = [](TAxis* axis) {
+  // labels: selection (run 2: physics selection), run 2 trigger class (data only), full selection before |z|
+  const char* selLabel = isRun3 ? "sel8" : "sel7 (INT1 runs: sel1)";
+  const char* trigLabel = "kINT7 (INT1 runs: kINT1)";
+  const char* acceptLabel = (isRun3 || doprocessMC || doprocessMCnoPCC) ? selLabel : "kINT7 & sel7 (INT1 runs: kINT1 & sel1)";
+  auto setBitLabels = [acceptLabel](TAxis* axis) {
     for (int i = 0; i < aod::evsel::kNsel; ++i) {
       axis->SetBinLabel(i + 1, aod::evsel::selectionLabels[i]);
     }
-    axis->SetBinLabel(aod::evsel::kNsel + 1, "sel8");
+    axis->SetBinLabel(aod::evsel::kNsel + 1, acceptLabel);
     axis->SetBinLabel(aod::evsel::kNsel + 2, "selected");
   };
   if (isNominal) {
     setBitLabels(histos.get<TH2>(HIST("QA/events/multMeasBits"))->GetYaxis());
     auto* axis = histos.get<TH1>(HIST("QA/events/eventSelection"))->GetXaxis();
     axis->SetBinLabel(1, "all");
-    axis->SetBinLabel(2, "sel8");
+    if (!isRun3) {
+      axis->SetBinLabel(2, trigLabel);
+    }
+    axis->SetBinLabel(isRun3 ? 2 : 3, selLabel);
     for (size_t i = 0; i < evSelBitList.size(); ++i) {
       axis->SetBinLabel(i + 3, aod::evsel::selectionLabels[evSelBitList[i]]);
     }
@@ -706,7 +729,7 @@ void ChargedParticles::init(InitContext& ic)
         setBitLabels(histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/events/multTrueBits"))->GetYaxis());
         auto* axisMC = histos.get<TH1>(HIST(ClassDir[Dir]) + HIST("QA/events/eventSelectionMC"))->GetXaxis();
         int bin = 1;
-        for (const auto& label : {"all", "|z_{true}| < maxVtxZ", "event class", "tvx", "reco collision", "sel8", "evSelBits", "|z| < maxVtxZ"}) {
+        for (const auto& label : {"all", "|z_{true}| < maxVtxZ", "event class", isRun3 ? "tvx" : "v0and (INT1 runs: int1)", "reco collision", selLabel, "evSelBits", "|z| < maxVtxZ"}) {
           axisMC->SetBinLabel(bin++, label);
         }
       });
@@ -831,7 +854,7 @@ void ChargedParticles::processMCImpl(CollisionTableMCTrue::iterator const& mcCol
   tracksPerParticle.clear();
 
   initEventMC(mcCollision, particles);
-  if (isNominal && isRun3) {
+  if (isNominal) {
     mcRunLabel = std::to_string(mcCollision.template bc_as<BCsWithSel>().runNumber()); // also for events without reco collision
   }
 
@@ -856,7 +879,7 @@ void ChargedParticles::processMCImpl(CollisionTableMCTrue::iterator const& mcCol
     processMeas<true, P>(curTracks, isRepresentative);
     if (isRepresentative) {
       isAcceptedRepresentative = vars.isAcceptedEvent;
-      isSel8Representative = isRun3 && collision.sel8();
+      isSel8Representative = isRun3 ? collision.sel8() : isRun2Selected(collision, collision.template bc_as<BCsWithSel>().runNumber());
       hasBitsRepresentative = (collision.selection_raw() & evSelMask) == evSelMask;
     }
   }
@@ -1048,20 +1071,40 @@ void ChargedParticles::initEvent(const C& collision, const T& tracks)
       } else {
         runNumber = collision.template bc_as<aod::BCsWithTimestamps>().runNumber();
       }
-      const bool isMC = doprocessMC || doprocessMCnoPCC;
-      if (isINT1Period(runNumber)) {
-        // int1 selection of the event selection (sel1, not stored there)
-        const uint64_t sel = collision.selection_raw();
-        const bool sel1 = std::ranges::all_of(std::array{aod::evsel::kIsINT1, aod::evsel::kNoBGV0A, aod::evsel::kNoBGV0C, aod::evsel::kNoTPCLaserWarmUp, aod::evsel::kNoTPCHVdip},
-                                              [sel](int bit) { return ((sel >> bit) & 1ULL) != 0; });
-        if (sel1 && (isMC || collision.alias_bit(kINT1))) {
-          vars.isAcceptedEvent = true;
-        }
-      } else if (collision.sel7() && (isMC || collision.alias_bit(kINT7))) {
-        vars.isAcceptedEvent = true;
-      }
+      vars.isAcceptedEvent = isRun2Selected(collision, runNumber);
     }
   }
+}
+
+//**************************************************************************************************
+/**
+ * Run 2 trigger class: kINT7, int1 periods (2010/2011) kINT1; data only (the mc has no trigger classes).
+ */
+//**************************************************************************************************
+template <typename C>
+bool ChargedParticles::isRun2Triggered(const C& collision, int runNumber)
+{
+  if (doprocessMC || doprocessMCnoPCC) {
+    return true;
+  }
+  return collision.alias_bit(isINT1Period(runNumber) ? kINT1 : kINT7);
+}
+
+//**************************************************************************************************
+/**
+ * Run 2 physics selection: sel7, int1 periods (2010/2011) sel1.
+ */
+//**************************************************************************************************
+template <typename C>
+bool ChargedParticles::isRun2PhysicsSelected(const C& collision, int runNumber)
+{
+  if (isINT1Period(runNumber)) {
+    // int1 selection of the event selection (sel1, not stored there)
+    const uint64_t sel = collision.selection_raw();
+    return std::ranges::all_of(std::array{aod::evsel::kIsINT1, aod::evsel::kNoBGV0A, aod::evsel::kNoBGV0C, aod::evsel::kNoTPCLaserWarmUp, aod::evsel::kNoTPCHVdip},
+                               [sel](int bit) { return ((sel >> bit) & 1ULL) != 0; });
+  }
+  return collision.sel7();
 }
 
 //**************************************************************************************************
@@ -1219,10 +1262,6 @@ void ChargedParticles::fillTrackQA(const T& track)
 
 //**************************************************************************************************
 /**
- * Event qa: cut-flow, z vertex, run statistics, metadata; for sel8 events in the z range every evsel bit separately and z_ft0 - z_pv.
- */
-//**************************************************************************************************
-/**
  * Whether the ccdb holds the objects the ctp rate fetcher needs for this run (it stops the task when one is missing).
  */
 //**************************************************************************************************
@@ -1241,10 +1280,14 @@ bool ChargedParticles::hasCtpRateInfo(uint64_t timestamp, int runNumber)
 }
 
 //**************************************************************************************************
+/**
+ * Event qa: cut-flow, z vertex, run statistics; for selected events (sel8, run 2: kINT7 and sel7) in the z range every evsel bit separately and z_ft0 - z_pv (run 3).
+ */
+//**************************************************************************************************
 template <bool IS_MC, typename C>
 void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bool isRepresentative)
 {
-  if (!isNominal || !isRun3) {
+  if (!isNominal) {
     return;
   }
   int evSelRunNumber = -1;
@@ -1260,11 +1303,21 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
   auto* evSelRun = histos.get<TH2>(HIST("QA/events/eventSelectionRun")).get(); // filled by run label, as runStatistics
   histos.fill(HIST("QA/events/eventSelection"), 0);
   evSelRun->Fill(evSelRunLabel.c_str(), 0., 1.);
-  if (!collision.sel8()) {
-    return;
-  }
   // cumulative cut-flow of the applied selection
   int stage = 1;
+  if (!isRun3) { // run 2: trigger class (data only), then physics selection
+    if (!isRun2Triggered(collision, evSelRunNumber)) {
+      return;
+    }
+    histos.fill(HIST("QA/events/eventSelection"), stage);
+    evSelRun->Fill(evSelRunLabel.c_str(), stage, 1.);
+    ++stage;
+    if (!isRun2PhysicsSelected(collision, evSelRunNumber)) {
+      return;
+    }
+  } else if (!collision.sel8()) {
+    return;
+  }
   histos.fill(HIST("QA/events/eventSelection"), stage);
   evSelRun->Fill(evSelRunLabel.c_str(), stage, 1.);
   bool passes = true;
@@ -1325,7 +1378,7 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
       }
     }
   };
-  fillBit(aod::evsel::kNsel); // sel8
+  fillBit(aod::evsel::kNsel); // sel8 (run 2: kINT7 and sel7)
   for (int i = 0; i < aod::evsel::kNsel; ++i) {
     if ((selection >> i) & 1ULL) {
       fillBit(i);
@@ -1333,6 +1386,9 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
   }
   if (vars.isAcceptedEvent) {
     fillBit(aod::evsel::kNsel + 1); // selected
+  }
+  if (!isRun3) {
+    return;
   }
   float dz = -999.f; // no ft0 in the found bc -> underflow
   if (collision.foundFT0Id() >= 0) {
@@ -1354,13 +1410,12 @@ void ChargedParticles::processTrue(const P& particles)
   if (vars.classMask == 0 && !isUntriggeredGoodZPos) {
     return;
   }
-  const bool fillRunQA = isNominal && isRun3; // per-run efficiencies
 
   forEachDir([&](auto dir) {
     constexpr int Dir = decltype(dir)::value;
     if (isInDir(Dir)) {
       histos.fill(HIST(ClassDir[Dir]) + HIST("multDist_evt_gen"), vars.multTrue);
-      if (fillRunQA) {
+      if (isNominal) { // per-run efficiencies
         histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/events/evtGenRun"))->Fill(mcRunLabel.c_str(), vars.multTrue, 1.);
         auto* axis = histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/tracks/primGenRun"))->GetXaxis();
         primGenRunX[Dir] = axis->GetBinCenter(axis->FindBin(mcRunLabel.c_str())); // adds the label once per run
@@ -1380,7 +1435,7 @@ void ChargedParticles::processTrue(const P& particles)
             histos.fill(HIST(ClassDir[Dir]) + HIST("multPtSpec_prim_gen"), vars.multTrue, particle.pt());
             if (!vars.isAcceptedEvent) {
               histos.fill(HIST(ClassDir[Dir]) + HIST("multPtSpec_prim_gen_evtloss"), vars.multTrue, particle.pt());
-            } else if (fillRunQA) {
+            } else if (isNominal) {
               histos.fill(HIST(ClassDir[Dir]) + HIST("QA/tracks/primGenRun"), primGenRunX[Dir], particle.pt());
             }
           }
@@ -1460,7 +1515,7 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
       constexpr int Dir = decltype(dir)::value;
       if (isTrueEvent(Dir)) {
         histos.fill(HIST(ClassDir[Dir]) + HIST("multCorrel_evt"), vars.multMeas, vars.multTrue);
-        if (isNominal && isRun3) {
+        if (isNominal) {
           histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/events/evtRecoRun"))->Fill(mcRunLabel.c_str(), vars.multTrue, 1.);
           auto* axis = histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/tracks/primRecoRun"))->GetXaxis();
           primRecoRunX[Dir] = axis->GetBinCenter(axis->FindBin(mcRunLabel.c_str())); // adds the label once per run
@@ -1485,9 +1540,12 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
     // all fills repeated as often as the particle (pcc)
     bool isValidParticle{false};
     const uint32_t nRepetitions = getTrackRepetitions<IS_MC, P>(track, isValidParticle);
-    [[maybe_unused]] bool isPileup{false}; // particle from another mc collision
+    [[maybe_unused]] bool isPileup{false}; // particle from another mc collision (run 2: embedded pileup event)
     if constexpr (IS_MC) {
-      isPileup = track.has_mcParticle() && track.template mcParticle_as<P>().mcCollisionId() != vars.mcCollisionIndex;
+      if (track.has_mcParticle()) {
+        const auto& particle = track.template mcParticle_as<P>();
+        isPileup = particle.mcCollisionId() != vars.mcCollisionIndex || (!isRun3 && particle.fromBackgroundEvent());
+      }
     }
     if (isNominal) {
       for (auto i = 0u; i < nRepetitions; ++i) {
@@ -1543,7 +1601,7 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
               histos.fill(HIST(ClassDir[Dir]) + HIST("multCorrel_prim"), vars.multMeas, vars.multTrue);
               histos.fill(HIST(ClassDir[Dir]) + HIST("ptCorrel_prim"), track.pt(), particle.pt());
               histos.fill(HIST(ClassDir[Dir]) + HIST("multPtSpec_prim_meas"), vars.multTrue, particle.pt());
-              if (isNominal && isRun3) {
+              if (isNominal) {
                 histos.fill(HIST(ClassDir[Dir]) + HIST("QA/tracks/primRecoRun"), primRecoRunX[Dir], particle.pt());
               }
               histos.fill(HIST(ClassDir[Dir]) + HIST("multPtSpec_trk_prim_meas"), vars.multMeas, track.pt());
