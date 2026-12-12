@@ -1256,7 +1256,7 @@ struct DerivedXi0Analysis {
   {
     analyseGeneratedXi0s(mcCollisions, collisions, xi0Gens);
   }
-                               
+
   PROCESS_SWITCH(DerivedXi0Analysis, processRealData, "process as if real data", true);
   PROCESS_SWITCH(DerivedXi0Analysis, processMonteCarlo, "process reconstructed information in MC", false);
   PROCESS_SWITCH(DerivedXi0Analysis, processGenerated, "process pure generated information in MC", false);
