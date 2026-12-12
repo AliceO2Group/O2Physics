@@ -191,7 +191,7 @@ struct BuilderModule {
   TH1* h1dNTPV = nullptr;
   TH1* h1dNGlobal = nullptr;
   TH1* h1dMFT = nullptr;
-  TH1* h1dFT0MOuterA = nullptr;                                                   
+  TH1* h1dFT0MOuterA = nullptr;
 
   // Calibration objects for candidate-by-candidate sampling (assignCentralityPerCandidate):
   // x = centrality (%) of the matched reconstructed MC collision, y = generated multiplicity (|eta| < 0.5)

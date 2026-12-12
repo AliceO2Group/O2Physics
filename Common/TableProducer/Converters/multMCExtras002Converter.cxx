@@ -30,7 +30,7 @@ struct MultMCExtras002Converter {
                        r.multMCNParticlesEta08(),
                        r.multMCNParticlesEta10(),
                        r.multMCPVz(),
-                       0, // multMCMFT not available in MultMCExtras_001
+                       0,  // multMCMFT not available in MultMCExtras_001
                        0); // multMCFT0AOuter not available in MultMCExtras_001;
     }
   }

@@ -119,7 +119,7 @@ DECLARE_SOA_TABLE_VERSIONED(StraCents_002, "AOD", "STRACENTS", 2, //! centrality
                             cent::CentFT0CVariant1, cent::CentFT0CVariant2,
                             cent::CentMFT, cent::CentNGlobal, cent::CentNTPV);
 DECLARE_SOA_TABLE_VERSIONED(StraCents_003, "AOD", "STRACENTS", 3, //! centrality percentiles in Run 3
-                            cent::CentFT0M, cent::CentFT0MOuterA, 
+                            cent::CentFT0M, cent::CentFT0MOuterA,
                             cent::CentFT0A, cent::CentFT0C, cent::CentFV0A,
                             cent::CentFT0CVariant1, cent::CentFT0CVariant2,
                             cent::CentMFT, cent::CentNGlobal, cent::CentNTPV);
