@@ -28,14 +28,14 @@ struct stramccollmultconverter3 {
     for (auto& straMCcoll : straMCcolls) {
       straMCCollMults_003(straMCcoll.multMCFT0A(),
                           straMCcoll.multMCFT0C(),
-                  			  -1., // dummy value multMCFT0AOuter
-                  			  straMCcoll.multMCFV0A(),
-                  			  straMCcoll.multMCFDDA(),
-                  			  straMCcoll.multMCFDDC(),
+                          -1., // dummy value multMCFT0AOuter
+                          straMCcoll.multMCFV0A(),
+                          straMCcoll.multMCFDDA(),
+                          straMCcoll.multMCFDDC(),
                           straMCcoll.multMCNParticlesEta05(),
                           straMCcoll.multMCNParticlesEta08(),
                           straMCcoll.multMCNParticlesEta10(),
-			                    -1., // dummy value multMCMFT
+                          -1., // dummy value multMCMFT
                           straMCcoll.totalMultMCParticles());
     }
   }
