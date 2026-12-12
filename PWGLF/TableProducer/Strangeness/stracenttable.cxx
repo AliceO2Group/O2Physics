@@ -166,7 +166,7 @@ struct straCentTable {
       float centFT0CVariant2 = module.getCentralityRun3(module.ft0cVariant2Info, multZeqFT0C, isInelGt0);
       float centMFT = module.getCentralityRun3(module.mftInfo, collision.mftNtracks(), isInelGt0);
       float centNGlobal = module.getCentralityRun3(module.nGlobalInfo, multZeqNGlobal, isInelGt0);
-      float centNTPV = 100.5f; // missing multNContribs in strangeness data model
+      float centNTPV = 100.5f;       // missing multNContribs in strangeness data model
       float centFT0MOuterA = 100.5f; // missing multFT0AOuter in strangeness data model
       // centFT0MOuterA = module.getCentralityRun3(module.ft0mOuterAInfo, collision.multFT0AOuter(), isInelGt0);
 
