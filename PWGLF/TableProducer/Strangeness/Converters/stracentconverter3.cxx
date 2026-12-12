@@ -27,7 +27,7 @@ struct stracentconverter3 {
     straCents_003.reserve(straCents_002.size());
     for (auto& values : straCents_002) {
       straCents_003(values.centFT0M(),
-		                -999.0, /*dummy FT0MOuterA */
+                    -999.0, /*dummy FT0MOuterA */
                     values.centFT0A(),
                     values.centFT0C(),
                     values.centFV0A(),
