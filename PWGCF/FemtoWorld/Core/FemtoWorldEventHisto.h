@@ -51,7 +51,7 @@ class FemtoWorldEventHisto
   }
 
  private:
-  o2::framework::HistogramRegistry* mHistogramRegistry; ///< For QA output
+  o2::framework::HistogramRegistry* mHistogramRegistry{}; ///< For QA output
 };
 } // namespace o2::analysis::femtoWorld
 

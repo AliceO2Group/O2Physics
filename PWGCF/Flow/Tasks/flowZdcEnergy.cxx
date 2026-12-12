@@ -101,7 +101,7 @@ struct FlowZdcEnergy {
     kNSelections
   };
 
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry registry{"registry"};
   Produces<aod::ZdcTree> zdcTree;
 

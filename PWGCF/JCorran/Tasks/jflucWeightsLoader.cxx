@@ -38,6 +38,7 @@
 
 #include <sys/types.h>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -77,7 +78,7 @@ struct JflucWeightsLoader {
   int timestamp = 0;
   bool useNUAFromCCDB = false;
   bool useEffFromCCDB = false;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::string ccdbURL = "http://alice-ccdb.cern.ch";
   enum { kNUA,
          kEFF };
@@ -232,7 +233,7 @@ struct JflucWeightsLoader {
     runNumber = collision.runNumber();
 
     for (const auto& track : tracks) {
-      float phiWeight, effWeight;
+      float phiWeight = NAN, effWeight = NAN;
       if (ph) {
         uint partType = 0; // partType 0 = all charged hadrons
         // TODO: code below to be enabled

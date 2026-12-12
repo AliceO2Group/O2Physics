@@ -1022,7 +1022,7 @@ class FemtoUniverseDetaDphiStar
   float cutDeltaPhiStarMin = 0.f;
   float cutDeltaEtaMax = 0.f;
   float cutDeltaEtaMin = 0.f;
-  o2::framework::LabeledArray<double> mCPRCuts{}; ///< Per-daughter/pair CPR cuts for this combination (rows: daughters or daughter pairs, cols: dPhiStarMin/dPhiStarMax/dEtaMin/dEtaMax)
+  o2::framework::LabeledArray<double> mCPRCuts; ///< Per-daughter/pair CPR cuts for this combination (rows: daughters or daughter pairs, cols: dPhiStarMin/dPhiStarMax/dEtaMin/dEtaMax)
 
   std::vector<float> cutDeltaPhiStarMaxVector;
   std::vector<float> cutDeltaPhiStarMinVector;
@@ -1055,8 +1055,8 @@ class FemtoUniverseDetaDphiStar
   std::array<std::shared_ptr<TH3>, 4> histdetadphiVsPairTPCFracSharedsamebefore{};
   std::array<std::shared_ptr<TH3>, 4> histdetadphiVsPairTPCFracSharedmixedbefore{};
 
-  std::shared_ptr<TH3> histdetadpiqlcmssame{};
-  std::shared_ptr<TH3> histdetadpiqlcmsmixed{};
+  std::shared_ptr<TH3> histdetadpiqlcmssame;
+  std::shared_ptr<TH3> histdetadpiqlcmsmixed;
 
   ///  Calculate phi at all required radii stored in TmpRadiiTPC
   /// Magnetic field to be provided in Tesla

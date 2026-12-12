@@ -30,6 +30,7 @@
 
 #include <fmt/format.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -421,7 +422,7 @@ class FemtoDreamParticleHisto
   template <o2::aod::femtodreamMCparticle::MCType mc, typename Tpart>
   void fillQA_debug(Tpart const& part, aod::femtodreamparticle::MomentumType MomentumType, const int mult, const float cent, bool correlatedPlots)
   {
-    float momentum;
+    float momentum = NAN;
     switch (MomentumType) {
       case aod::femtodreamparticle::kPt:
         momentum = part.pt();
@@ -907,7 +908,7 @@ class FemtoDreamParticleHisto
   }
 
  private:
-  o2::framework::HistogramRegistry* mHistogramRegistry;                                    ///< For QA output
+  o2::framework::HistogramRegistry* mHistogramRegistry{};                                  ///< For QA output
   static constexpr o2::aod::femtodreamparticle::ParticleType mParticleType = particleType; ///< Type of the particle under analysis
   static constexpr int mFolderSuffixType = suffixType;                                     ///< Counter for the folder suffix specified below
   static constexpr std::string_view mFolderSuffix[12] = {"", "_one", "_two", "_pos", "_neg",

@@ -65,7 +65,7 @@ using namespace o2::framework::expressions;
 using namespace constants::physics;
 
 struct ThreeParticleCorrelations {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Analysis parameters
   float centMin = 0.0, centMax = 90.0;
@@ -208,12 +208,12 @@ struct ThreeParticleCorrelations {
   TH2D** hCorrectionProtons = new TH2D*[2];
 
   // Correlation variables
-  int triggSign, assocSign;
-  double v0Efficiency;
-  double candMass;
-  double* assocPID;
+  int triggSign{}, assocSign{};
+  double v0Efficiency{};
+  double candMass{};
+  double* assocPID{};
 
-  double deltaPhi, deltaEta;
+  double deltaPhi{}, deltaEta{};
 
   //==========================================================================================================================================================================================================================================================================
 
@@ -1233,8 +1233,8 @@ struct ThreeParticleCorrelations {
         return true;
       }
 
-      std::array<float, 2> massArray;
-      std::array<float, 3> dMomArray;
+      std::array<float, 2> massArray{};
+      std::array<float, 3> dMomArray{};
       std::array<float, 3> aMomArray = track.pVector();
       if (trackPID(track)[0] == pionID) {
         massArray = {MassProton, MassPionCharged};
@@ -1284,7 +1284,7 @@ struct ThreeParticleCorrelations {
         return pass;
       }
 
-      double dPhiStar;
+      double dPhiStar = NAN;
       double dPhi = proton.phi() - track.phi();
       double phaseProton = (-0.3 * B * proton.sign()) / (2 * proton.pt());
       double phaseTrack = (-0.3 * B * track.sign()) / (2 * track.pt());
