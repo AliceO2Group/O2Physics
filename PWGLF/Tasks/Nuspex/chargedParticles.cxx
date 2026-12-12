@@ -154,7 +154,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   }
   // is the current mc event in the class of output directory dir
   bool isInDir(int dir) const { return ((vars.classMask >> dir) & 1) != 0; }
-  static constexpr int NStagesMC = 8;
+  static constexpr int NStagesMC = 9;
   static constexpr int NLayersITS = 7;
   std::string metaLabel;      // qa: ao2d metadata label
   int lastRunNumber{-1};      // qa: cached run label
@@ -250,6 +250,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     uint8_t classMask{0};      // mc event classes the event belongs to (each with good true z)
     bool isGoodZPosMC{false};  // true vertex within |z| cut
     bool isTriggeredMC{false}; // tvx in the bc of the mc collision
+    bool isReadOutMC{false};   // bc of the mc collision away from time frame and its ro frame borders (run 3), as in sel8
     bool isINELGT0EventMC{false};
     bool isChargedPrimary{false};
     uint32_t nRepetitions{1u};
@@ -727,7 +728,7 @@ void ChargedParticles::init(InitContext& ic)
         setBitLabels(histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/events/multTrueBits"))->GetYaxis());
         auto* axisMC = histos.get<TH1>(HIST(ClassDir[Dir]) + HIST("QA/events/eventSelectionMC"))->GetXaxis();
         int bin = 1;
-        for (const auto& label : {"all", "|z_{true}| < maxVtxZ", "event class", isRun3 ? "tvx" : "v0and (INT1 runs: int1)", "reco collision", selLabel, "evSelBits", "|z| < maxVtxZ"}) {
+        for (const auto& label : {"all", "read out", "|z_{true}| < maxVtxZ", "event class", isRun3 ? "tvx" : "v0and (INT1 runs: int1)", "reco collision", selLabel, "evSelBits", "|z| < maxVtxZ"}) {
           axisMC->SetBinLabel(bin++, label);
         }
       });
@@ -894,7 +895,7 @@ void ChargedParticles::processMCImpl(CollisionTableMCTrue::iterator const& mcCol
     // cumulative mc event flow
     forEachDir([&](auto dir) {
       constexpr int Dir = decltype(dir)::value;
-      const std::array<bool, NStagesMC> stages = {true, vars.isGoodZPosMC, isInDir(Dir), vars.isTriggeredMC, collisions.size() > 0,
+      const std::array<bool, NStagesMC> stages = {true, vars.isReadOutMC, vars.isGoodZPosMC, isInDir(Dir), vars.isTriggeredMC, collisions.size() > 0,
                                                   isSel8Representative, hasBitsRepresentative, isAcceptedRepresentative};
       for (int i = 0; i < NStagesMC && stages[i]; ++i) {
         histos.fill(HIST(ClassDir[Dir]) + HIST("QA/events/eventSelectionMC"), i);
@@ -1138,8 +1139,10 @@ void ChargedParticles::initEventMC(const C& collision, const P& particles)
   } else {
     vars.isTriggeredMC = bc.selection_bit(aod::evsel::kIsBBV0A) && bc.selection_bit(aod::evsel::kIsBBV0C);
   }
+  // run 3: mc collisions in bcs that are not read out (e.g. the orbit before a time frame) are no events
+  vars.isReadOutMC = !isRun3 || (bc.selection_bit(aod::evsel::kNoTimeFrameBorder) && bc.selection_bit(aod::evsel::kNoITSROFrameBorder));
   vars.classMask = 0;
-  if (vars.isGoodZPosMC) {
+  if (vars.isGoodZPosMC && vars.isReadOutMC) {
     vars.classMask |= (vars.multTrue > 0) ? (1 << kFiducial) : 0;
     vars.classMask |= vars.isINELGT0EventMC ? (1 << kINELGT0) : 0;
     vars.classMask |= vars.isTriggeredMC ? (1 << kTriggered) : 0;
@@ -1404,7 +1407,7 @@ template <typename P>
 void ChargedParticles::processTrue(const P& particles)
 {
   // untriggered primaries independent of the event class (trigger bias)
-  const bool isUntriggeredGoodZPos = vars.isGoodZPosMC && !vars.isTriggeredMC;
+  const bool isUntriggeredGoodZPos = vars.isGoodZPosMC && vars.isReadOutMC && !vars.isTriggeredMC;
   if (vars.classMask == 0 && !isUntriggeredGoodZPos) {
     return;
   }
