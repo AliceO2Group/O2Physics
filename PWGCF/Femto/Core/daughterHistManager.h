@@ -70,13 +70,9 @@ enum DaughterHist {
   kPVsPTpc,
   // pid
   kTpcSignal,
-  kTofBeta,
   kTpcPion,
-  kTofPion,
   kTpcKaon,
-  kTofKaon,
   kTpcProton,
-  kTofProton,
   kDaughterHistLast
 };
 
@@ -98,13 +94,9 @@ enum DaughterHist {
   o2::framework::ConfigurableAxis itsChi2{"itsChi2", {{100, 0, 50}}, "ITS chi2 / cluster"};                                                                                                              \
   o2::framework::ConfigurableAxis tpcChi2{"tpcChi2", {{100, 0, 10}}, "TPC chi2 / cluster"};                                                                                                              \
   o2::framework::ConfigurableAxis tpcSignal{"tpcSignal", {{150, 0, 150}}, "TPC signal"};                                                                                                                 \
-  o2::framework::ConfigurableAxis tofBeta{"tofBeta", {{150, 0, 1.5}}, "TOF signal"};                                                                                                                     \
   o2::framework::ConfigurableAxis tpcPion{"tpcPion", {{200, -5, 5}}, "TPC PID for pion"};                                                                                                                \
-  o2::framework::ConfigurableAxis tofPion{"tofPion", {{200, -5, 5}}, "TOF PID for pion"};                                                                                                                \
   o2::framework::ConfigurableAxis tpcKaon{"tpcKaon", {{200, -5, 5}}, "TPC PID for kaon"};                                                                                                                \
-  o2::framework::ConfigurableAxis tofKaon{"tofKaon", {{200, -5, 5}}, "TOF PID for kaon"};                                                                                                                \
-  o2::framework::ConfigurableAxis tpcProton{"tpcProton", {{200, -5, 5}}, "TPC PID for proton"};                                                                                                          \
-  o2::framework::ConfigurableAxis tofProton{"tofProton", {{200, -5, 5}}, "TOF PID for proton"};
+  o2::framework::ConfigurableAxis tpcProton{"tpcProton", {{200, -5, 5}}, "TPC PID for proton"};
 
 template <auto& Prefix>
 struct ConfDaughterBinning : o2::framework::ConfigurableGroup {
@@ -175,13 +167,9 @@ constexpr std::array<histmanager::HistInfo<DaughterHist>, kDaughterHistLast> His
    {kPtVsTpcCrossedRows, o2::framework::HistType::kTH2F, "hPtVsTpcCrossedRows", "p_{T} vs TPC crossed rows; p_{T} (GeV/#it{c}); TPC crossed rows"},
    {kPVsPTpc, o2::framework::HistType::kTH2F, "hPVsPTpc", "p at decay vertex vs p at inner wall of TPC; p (GeV/#it{c}); p_{TPC} (GeV/#it{c})"},
    {kTpcSignal, o2::framework::HistType::kTH2F, "hTpcSignal", "TPC Signal; p (GeV/#it{c}) ; TPC Signal"},
-   {kTofBeta, o2::framework::HistType::kTH2F, "hTofBeta", "TOF #beta; p (GeV/#it{c}) ; TOF #beta"},
    {kTpcPion, o2::framework::HistType::kTH2F, "hTpcPidPion", "TPC PID Pion; p (GeV/#it{c}) ; n#sigma_{TPC,pi}"},
-   {kTofPion, o2::framework::HistType::kTH2F, "hTofPidPion", "TOF PID Pion; p (GeV/#it{c}) ; n#sigma_{TOF,pi}"},
    {kTpcKaon, o2::framework::HistType::kTH2F, "hTpcPidKaon", "TPC PID Kaon; p (GeV/#it{c}) ; n#sigma_{TPC,K}"},
-   {kTofKaon, o2::framework::HistType::kTH2F, "hTofPidKaon", "TOF PID Kaon; p (GeV/#it{c}) ; n#sigma_{TOF,K}"},
-   {kTpcProton, o2::framework::HistType::kTH2F, "hTpcPidProton", "TPC PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,p}"},
-   {kTofProton, o2::framework::HistType::kTH2F, "hTofPidProton", "TOF PID Proton; p (GeV/#it{c}) ; n#sigma_{TOF,p}"}},
+   {kTpcProton, o2::framework::HistType::kTH2F, "hTpcPidProton", "TPC PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,p}"}},
 };
 
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)
@@ -211,13 +199,9 @@ constexpr std::array<histmanager::HistInfo<DaughterHist>, kDaughterHistLast> His
     {kPtVsTpcCrossedRows, {(conf).pt, (conf).tpcCrossedRows}},        \
     {kPVsPTpc, {(conf).p, (conf).pTpc}},                              \
     {kTpcSignal, {(conf).p, (conf).tpcSignal}},                       \
-    {kTofBeta, {(conf).p, (conf).tofBeta}},                           \
     {kTpcPion, {(conf).p, (conf).tpcPion}},                           \
-    {kTofPion, {(conf).p, (conf).tofPion}},                           \
     {kTpcKaon, {(conf).p, (conf).tpcKaon}},                           \
-    {kTofKaon, {(conf).p, (conf).tofKaon}},                           \
-    {kTpcProton, {(conf).p, (conf).tpcProton}},                       \
-    {kTofProton, {(conf).p, (conf).tofProton}}, // NOLINTEND(cppcoreguidelines-macro-usage)
+    {kTpcProton, {(conf).p, (conf).tpcProton}}, // NOLINTEND(cppcoreguidelines-macro-usage)
 
 template <typename T>
 std::map<DaughterHist, std::vector<o2::framework::AxisSpec>> makeDaughterHistSpecMap(const T& confBinning)
@@ -286,16 +270,7 @@ class DaughterHistManager
         this->add(qaDir, static_cast<DaughterHist>(hist), specs);
       }
       std::string pidDir = std::string(prefix) + std::string(PidDir);
-      for (auto const& hist : {kTpcSignal, kTofBeta}) {
-        this->addPid(pidDir, hist, specs);
-      }
-      for (auto const& hist : {kTpcPion, kTofPion}) {
-        this->addPid(pidDir, hist, specs);
-      }
-      for (auto const& hist : {kTpcKaon, kTofKaon}) {
-        this->addPid(pidDir, hist, specs);
-      }
-      for (auto const& hist : {kTpcProton, kTofProton}) {
+      for (auto const& hist : {kTpcSignal, kTpcPion, kTpcKaon, kTpcProton}) {
         this->addPid(pidDir, hist, specs);
       }
     }
@@ -374,16 +349,9 @@ class DaughterHistManager
     }
 
     mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTpcSignal, HistTable)), momentum, daughter.tpcSignal());
-    mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTofBeta, HistTable)), momentum, daughter.tofBeta());
-
     mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTpcPion, HistTable)), momentum, daughter.tpcNSigmaPi());
-    mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTofPion, HistTable)), momentum, daughter.tofNSigmaPi());
-
     mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTpcKaon, HistTable)), momentum, daughter.tpcNSigmaKa());
-    mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTofKaon, HistTable)), momentum, daughter.tofNSigmaKa());
-
     mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTpcProton, HistTable)), momentum, daughter.tpcNSigmaPr());
-    mHistogramRegistry->fill(HIST(prefix) + HIST(PidDir) + HIST(getHistName(kTofProton, HistTable)), momentum, daughter.tofNSigmaPr());
   }
 
   static constexpr int NItsLayers = 7;

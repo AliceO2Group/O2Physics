@@ -563,7 +563,6 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FDaughterExtras_001, "FDAUGHTEREXTRA", 1, //!
                                    femtotracks::TpcNClsFound,
                                    femtotracks::TpcNClsCrossedRows,
                                    femtotracks::TpcNClsShared,
-                                   femtotracks::TofBeta,
                                    femtotracks::TpcChi2NCl,
                                    femtotracks::DetectorMap,
                                    femtotracks::TpcCrossedRowsOverFound<femtotracks::TpcNClsFound, femtotracks::TpcNClsCrossedRows>,
@@ -632,16 +631,13 @@ using FTrackPids = soa::Join<FElectronPids, FPionPids, FKaonPids, FProtonPids, F
 // candidate and a pion for another; enable the species needed by any of them)
 // no ITS PID: daughters of weak decays usually have too few ITS hits for it
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FDaughterPionPids_001, "FDAUPIONPID", 1, //! daughter pion pid
-                                   femtotracks::TpcNSigmaPi,
-                                   femtotracks::TofNSigmaPi);
+                                   femtotracks::TpcNSigmaPi);
 using FDaughterPionPids = FDaughterPionPids_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FDaughterKaonPids_001, "FDAUKAONPID", 1, //! daughter kaon pid
-                                   femtotracks::TpcNSigmaKa,
-                                   femtotracks::TofNSigmaKa);
+                                   femtotracks::TpcNSigmaKa);
 using FDaughterKaonPids = FDaughterKaonPids_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FDaughterProtonPids_001, "FDAUPROTONPID", 1, //! daughter proton pid
-                                   femtotracks::TpcNSigmaPr,
-                                   femtotracks::TofNSigmaPr);
+                                   femtotracks::TpcNSigmaPr);
 using FDaughterProtonPids = FDaughterProtonPids_001;
 
 // tables for track purity extraction: up to 4 species' nSigma packed per detector (see

@@ -75,9 +75,6 @@ enum CascadeHist {
   kPtVsMassOmega,
   kPtVsMassLambda,
   kMassXiVsMassOmega,
-  kStrangeTofVsTofBachelor,
-  kStrangeTofVsTofPosDau,
-  kStrangeTofVsTofNegDau,
   // mc
   kOrigin,
   kPdg,
@@ -176,9 +173,6 @@ constexpr std::array<histmanager::HistInfo<CascadeHist>, kCascadeHistLast> HistT
    {kPtVsMassOmega, o2::framework::HistType::kTH2F, "hPtVsMassOmega", "p_{T} vs mass #Omega; p_{T} (GeV/#it{c}); m_{#LambdaK} (GeV/#it{c}^{2})"},
    {kPtVsMassLambda, o2::framework::HistType::kTH2F, "hPtVsMassLambda", "p_{T} vs mass daughter #Lambda; p_{T} (GeV/#it{c}); m_{#Lambda dau} (GeV/#it{c}^{2})"},
    {kMassXiVsMassOmega, o2::framework::HistType::kTH2F, "hMassXiVsMassOmega", "mass #Xi vs mass #Omega; m_{#Lambda#pi} (GeV/#it{c}^{2}); m_{#LambdaK} (GeV/#it{c}^{2})"},
-   {kStrangeTofVsTofBachelor, o2::framework::HistType::kTH2F, "hStrangeTofVsTofBachelor", "TOF_{Strange} vs TOF_{Tracking} of bachelor; n#sigma_{TOF, strange}; n#sigma_{TOF, tracking}"},
-   {kStrangeTofVsTofPosDau, o2::framework::HistType::kTH2F, "hStrangeTofVsTofPosDau", "TOF_{Strange} vs TOF_{Tracking} of positive Daughter; n#sigma_{TOF, strange}; n#sigma_{TOF, tracking}"},
-   {kStrangeTofVsTofNegDau, o2::framework::HistType::kTH2F, "hStrangeTofVsTofNegDau", "TOF_{Strange} vs TOF_{Tracking} of negative Daughter; n#sigma_{TOF, strange}; n#sigma_{TOF, tracking}"},
    {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of reconstructed cascade; PDG Code; Entries"},
    {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of mother of reconstructed cascade; PDG Code; Entries"},
@@ -217,32 +211,29 @@ constexpr std::array<histmanager::HistInfo<CascadeHist>, kCascadeHistLast> HistT
     {kPdgPartonicMother, {(conf).pdgCodes}},
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define CASCADE_HIST_QA_MAP(confAnalysis, confQa)                           \
-  {kCosPa, {(confQa).cosPa}},                                               \
-    {kPa, {(confQa).pa}},                                                   \
-    {kDecayDauDca, {(confQa).dauDcaAtDecay}},                               \
-    {kTransRadius, {(confQa).transRadius}},                                 \
-    {kLambdaMass, {(confQa).lambdaMass}},                                   \
-    {kLambdaCosPa, {(confQa).lambdaCosPa}},                                 \
-    {kLambdaDauDca, {(confQa).lambdaDauDca}},                               \
-    {kLambdaTransRadius, {(confQa).lambdaTransRadius}},                     \
-    {kLambdaDcaToPv, {(confQa).lambdaDcaToPv}},                             \
-    {kStrangeTofBachelor, {(confQa).strangeTof}},                           \
-    {kStrangeTofPosDau, {(confQa).strangeTof}},                             \
-    {kStrangeTofNegDau, {(confQa).strangeTof}},                             \
-    {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},                    \
-    {kPtVsPhi, {(confAnalysis).pt, (confAnalysis).phi}},                    \
-    {kPhiVsEta, {(confAnalysis).phi, (confAnalysis).eta}},                  \
-    {kPtVsPa, {(confAnalysis).pt, (confQa).pa}},                            \
-    {kMassXi, {(confQa).massXi}},                                           \
-    {kMassOmega, {(confQa).massOmega}},                                     \
-    {kPtVsMassXi, {(confAnalysis).pt, (confQa).massXi}},                    \
-    {kPtVsMassOmega, {(confAnalysis).pt, (confQa).massOmega}},              \
-    {kPtVsMassLambda, {(confAnalysis).pt, (confQa).lambdaMass}},            \
-    {kMassXiVsMassOmega, {(confQa).massXi, (confQa).massOmega}},            \
-    {kStrangeTofVsTofBachelor, {(confQa).strangeTof, (confQa).strangeTof}}, \
-    {kStrangeTofVsTofPosDau, {(confQa).strangeTof, (confQa).strangeTof}},   \
-    {kStrangeTofVsTofNegDau, {(confQa).strangeTof, (confQa).strangeTof}},
+#define CASCADE_HIST_QA_MAP(confAnalysis, confQa)                \
+  {kCosPa, {(confQa).cosPa}},                                    \
+    {kPa, {(confQa).pa}},                                        \
+    {kDecayDauDca, {(confQa).dauDcaAtDecay}},                    \
+    {kTransRadius, {(confQa).transRadius}},                      \
+    {kLambdaMass, {(confQa).lambdaMass}},                        \
+    {kLambdaCosPa, {(confQa).lambdaCosPa}},                      \
+    {kLambdaDauDca, {(confQa).lambdaDauDca}},                    \
+    {kLambdaTransRadius, {(confQa).lambdaTransRadius}},          \
+    {kLambdaDcaToPv, {(confQa).lambdaDcaToPv}},                  \
+    {kStrangeTofBachelor, {(confQa).strangeTof}},                \
+    {kStrangeTofPosDau, {(confQa).strangeTof}},                  \
+    {kStrangeTofNegDau, {(confQa).strangeTof}},                  \
+    {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},         \
+    {kPtVsPhi, {(confAnalysis).pt, (confAnalysis).phi}},         \
+    {kPhiVsEta, {(confAnalysis).phi, (confAnalysis).eta}},       \
+    {kPtVsPa, {(confAnalysis).pt, (confQa).pa}},                 \
+    {kMassXi, {(confQa).massXi}},                                \
+    {kMassOmega, {(confQa).massOmega}},                          \
+    {kPtVsMassXi, {(confAnalysis).pt, (confQa).massXi}},         \
+    {kPtVsMassOmega, {(confAnalysis).pt, (confQa).massOmega}},   \
+    {kPtVsMassLambda, {(confAnalysis).pt, (confQa).lambdaMass}}, \
+    {kMassXiVsMassOmega, {(confQa).massXi, (confQa).massOmega}},
 
 // per-origin truth-split variants of the FitVars fraction-estimation CPA histogram; binned on
 // fractionCpa (not the QA-only cosPa) so they are available wherever FitVars is, including the
@@ -399,7 +390,7 @@ class CascadeHistManager
       this->fillAnalysis(cascadeCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      this->fillQa(cascadeCandidate, daughters);
+      this->fillQa(cascadeCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kFitVars)) {
       this->fillFitVars(cascadeCandidate);
@@ -414,7 +405,7 @@ class CascadeHistManager
       this->fillAnalysis(cascadeCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      this->fillQa(cascadeCandidate, daughters);
+      this->fillQa(cascadeCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
       this->template fillMc<mode>(cascadeCandidate, col, mcParticles, mcMothers, mcPartonicMothers);
@@ -518,9 +509,6 @@ class CascadeHistManager
       mHistogramRegistry->add(qaDir + getHistNameV2(kPtVsMassOmega, HistTable), getHistDesc(kPtVsMassOmega, HistTable), getHistType(kPtVsMassOmega, HistTable), {cascadeSpecs.at(kPtVsMassOmega)});
       mHistogramRegistry->add(qaDir + getHistNameV2(kPtVsMassLambda, HistTable), getHistDesc(kPtVsMassLambda, HistTable), getHistType(kPtVsMassLambda, HistTable), {cascadeSpecs.at(kPtVsMassLambda)});
       mHistogramRegistry->add(qaDir + getHistNameV2(kMassXiVsMassOmega, HistTable), getHistDesc(kMassXiVsMassOmega, HistTable), getHistType(kMassXiVsMassOmega, HistTable), {cascadeSpecs.at(kMassXiVsMassOmega)});
-      mHistogramRegistry->add(qaDir + getHistNameV2(kStrangeTofVsTofBachelor, HistTable), getHistDesc(kStrangeTofVsTofBachelor, HistTable), getHistType(kStrangeTofVsTofBachelor, HistTable), {cascadeSpecs.at(kStrangeTofVsTofBachelor)});
-      mHistogramRegistry->add(qaDir + getHistNameV2(kStrangeTofVsTofPosDau, HistTable), getHistDesc(kStrangeTofVsTofPosDau, HistTable), getHistType(kStrangeTofVsTofPosDau, HistTable), {cascadeSpecs.at(kStrangeTofVsTofPosDau)});
-      mHistogramRegistry->add(qaDir + getHistNameV2(kStrangeTofVsTofNegDau, HistTable), getHistDesc(kStrangeTofVsTofNegDau, HistTable), getHistType(kStrangeTofVsTofNegDau, HistTable), {cascadeSpecs.at(kStrangeTofVsTofNegDau)});
     }
   }
 
@@ -594,48 +582,18 @@ class CascadeHistManager
     mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(FitVarsDir) + HIST(getHistName(kFractionCpa, HistTable)), cascadeCandidate.pt(), cascadeCandidate.cascadeCosPa());
   }
 
-  template <typename T1, typename T2>
-  void fillQa(T1 const& cascadeCandidate, T2 const& daughters)
+  template <typename T>
+  void fillQa(T const& cascadeCandidate)
   {
-    this->fillQa(cascadeCandidate,
-                 daughters.rawIteratorAt(cascadeCandidate.bachelorDaughterId() - daughters.offset()),
-                 daughters.rawIteratorAt(cascadeCandidate.posDaughterId() - daughters.offset()),
-                 daughters.rawIteratorAt(cascadeCandidate.negDaughterId() - daughters.offset()));
-  }
-
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillQa(T1 const& cascadeCandidate, T2 const& bachelor, T3 const& posDau, T4 const& negDau)
-  {
-    constexpr bool HasDaughterPid = requires { bachelor.tofNSigmaPi(); bachelor.tofNSigmaKa(); posDau.tofNSigmaPi(); posDau.tofNSigmaPr(); negDau.tofNSigmaPi(); negDau.tofNSigmaPr(); };
     float massXi = 0.f;
     float massOmega = 0.f;
-    float tofBachelor = 0.f;
-    float tofPosDau = 0.f;
-    float tofNegDau = 0.f;
     if constexpr (modes::isEqual(cascade, modes::Cascade::kXi)) {
       massXi = cascadeCandidate.mass();
       massOmega = cascadeCandidate.massOmega();
-      if constexpr (HasDaughterPid) {
-        tofBachelor = bachelor.tofNSigmaPi();
-      }
     }
     if constexpr (modes::isEqual(cascade, modes::Cascade::kOmega)) {
       massXi = cascadeCandidate.massXi();
       massOmega = cascadeCandidate.mass();
-      if constexpr (HasDaughterPid) {
-        tofBachelor = bachelor.tofNSigmaKa();
-      }
-    }
-
-    // Xi-/Omega- -> Lambda (p pi-), Xi+/Omega+ -> AntiLambda (pi+ antiproton)
-    if constexpr (HasDaughterPid) {
-      if (cascadeCandidate.sign() < 0) {
-        tofPosDau = posDau.tofNSigmaPr();
-        tofNegDau = negDau.tofNSigmaPi();
-      } else {
-        tofPosDau = posDau.tofNSigmaPi();
-        tofNegDau = negDau.tofNSigmaPr();
-      }
     }
 
     mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kCosPa, HistTable)), cascadeCandidate.cascadeCosPa());
@@ -662,11 +620,6 @@ class CascadeHistManager
       mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kPtVsMassOmega, HistTable)), cascadeCandidate.pt(), massOmega);
       mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kPtVsMassLambda, HistTable)), cascadeCandidate.pt(), cascadeCandidate.lambdaMass());
       mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kMassXiVsMassOmega, HistTable)), massXi, massOmega);
-      if constexpr (HasDaughterPid) {
-        mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofBachelor, HistTable)), cascadeCandidate.strangeTofBachelor(), tofBachelor);
-        mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofPosDau, HistTable)), cascadeCandidate.strangeTofPosDau(), tofPosDau);
-        mHistogramRegistry->fill(HIST(cascadePrefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofNegDau, HistTable)), cascadeCandidate.strangeTofNegDau(), tofNegDau);
-      }
     }
   }
 

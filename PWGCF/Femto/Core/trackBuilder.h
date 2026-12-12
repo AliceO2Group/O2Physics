@@ -998,18 +998,17 @@ class TrackBuilder
                                            daughter.tpcNClsFound(),
                                            daughter.tpcNClsCrossedRows(),
                                            daughter.tpcNClsShared(),
-                                           daughter.beta(),
                                            daughter.tpcChi2NCl(),
                                            daughter.detectorMap());
     }
     if (mProduceDaughterPionPids) {
-      trackProducts.producedDaughterPionPids(daughter.tpcNSigmaPi(), daughter.tofNSigmaPi());
+      trackProducts.producedDaughterPionPids(daughter.tpcNSigmaPi());
     }
     if (mProduceDaughterKaonPids) {
-      trackProducts.producedDaughterKaonPids(daughter.tpcNSigmaKa(), daughter.tofNSigmaKa());
+      trackProducts.producedDaughterKaonPids(daughter.tpcNSigmaKa());
     }
     if (mProduceDaughterProtonPids) {
-      trackProducts.producedDaughterProtonPids(daughter.tpcNSigmaPr(), daughter.tofNSigmaPr());
+      trackProducts.producedDaughterProtonPids(daughter.tpcNSigmaPr());
     }
     mDaughterIndexMap.emplace(daughter.globalIndex(), row);
     return row;
