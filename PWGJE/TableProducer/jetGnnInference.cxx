@@ -166,6 +166,7 @@ struct GnnManifest : private BundleManifest {
       fC = optionalNumber(inference, "f_c", fC);
       trackFC = optionalNumber(inference, "track_f_c", trackFC);
       edgeThreshold = optionalNumber(inference, "edge_logit_threshold", edgeThreshold);
+      singletonThreshold = optionalNumber(inference, "singleton_logit_threshold", singletonThreshold);
       if (fC < 0. || fC > 1. || trackFC < 0. || trackFC > 1. || !std::isfinite(edgeThreshold)) {
         throw std::runtime_error("Invalid GNN discriminant fractions or edge threshold");
       }
@@ -212,6 +213,12 @@ struct GnnManifest : private BundleManifest {
       if (std::ranges::adjacent_find(indices) != indices.end()) {
         throw std::runtime_error("Each GNN head must name a distinct ONNX output");
       }
+      if (packed) {
+        checkTensor(session, slots.edge, false, {edgeName, Float, {-1}});
+        checkTensor(session, slots.track, false, {trackName, Float, {-1, 6}});
+        checkTensor(session, slots.openB, false, {openBName, Float, {4}});
+        checkTensor(session, slots.flavour, false, {flavourName, Float, {3}});
+      }
     }
     return slots;
   }
@@ -225,7 +232,8 @@ struct GnnManifest : private BundleManifest {
   int nTrackOrigins = 5;
   double fC = 0.018;
   double trackFC = 0.018;
-  float edgeThreshold = 0.f;
+  double edgeThreshold = 0.;
+  double singletonThreshold = 0.;
   float trackPtMin = 0.15f;
   float trackDcaXYMax = 1.f;
   float trackDcaZMax = 2.f;
@@ -340,6 +348,7 @@ struct JetGnnInferenceTask {
   Configurable<float> jetAreaFractionMin{"jetAreaFractionMin", -99.0, "used to make a cut on the jet areas"};
   Configurable<std::string> gnnBundleDir{"gnnBundleDir", "", "Local GNN bundle directory, shared CCDB object path, or CCDB prefix with one key per file"};
   Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "Retrieve the GNN bundle's files from CCDB"};
+  Configurable<std::string> clusteringAlgorithm{"clusteringAlgorithm", "auto", "Full inference clustering: auto (DeepSets for packed edges, connected components for directed edges), deepsets or complete (packed edges)"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "URL of the CCDB repository"};
   Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "CCDB timestamp used for all files in the GNN bundle"};
   Configurable<float> dbMin{"dbMin", -15., "minimum GNN Db for QA"};
@@ -550,15 +559,23 @@ struct JetGnnInferenceTask {
     };
 
     gnnManifest = GnnManifest(fetch(GnnManifest::file), fullInference);
+    const bool packedInference = fullInference && gnnManifest.packed;
+    if (fullInference && clusteringAlgorithm.value != "auto") {
+      if (clusteringAlgorithm.value != "deepsets" && clusteringAlgorithm.value != "complete") {
+        throw std::runtime_error("clusteringAlgorithm must be auto, deepsets or complete");
+      }
+      if (!packedInference) {
+        throw std::runtime_error("Explicit deepsets or complete clustering requires a GNN with packed edges");
+      }
+    }
     const auto modelPath = fetch(gnnManifest.modelFile);
     BundleManifest::verifyHash(modelPath, gnnManifest.modelSha256);
-    const bool refine = fullInference && gnnManifest.packed;
-    gnnModel.initModel(modelPath.string(), false, refine ? 1 : 0);
+    gnnModel.initModel(modelPath.string(), false, packedInference ? 1 : 0);
     const auto session = gnnModel.getSession();
     gnnSlots = gnnManifest.validateModel(*session, fullInference);
 
     auto& features = gnnManifest.features;
-    if (refine) {
+    if (packedInference && clusteringAlgorithm.value != "complete") {
       const auto manifestPath = fetch(gnnManifest.deepSetsFile);
       BundleManifest::verifyHash(manifestPath, gnnManifest.deepSetsSha256);
       if (loadModelsFromCCDB) {
@@ -703,7 +720,7 @@ struct JetGnnInferenceTask {
 
     std::vector<float> jetFeat{jet.pt(), jet.phi(), jet.eta(), jet.mass()};
     if constexpr (fullInference) {
-      if (deepSets) {
+      if (gnnManifest.packed) {
         using o2::analysis::decaychain::finiteOrZero;
         std::ranges::transform(jetFeat, jetFeat.begin(), finiteOrZero);
         for (auto& track : trkFeat) {
@@ -714,13 +731,13 @@ struct JetGnnInferenceTask {
     std::vector<float> feat;
     std::vector<Ort::Value> gnnInput;
     tensorAlloc.getGNNInput(jetFeat, trkFeat, feat, gnnInput);
-    if (deepSets && !o2::analysis::decaychain::allFinite(feat)) {
-      LOG(fatal) << "DeepSets normalization produced non-finite GNN input for jet " << jet.globalIndex();
+    if (fullInference && gnnManifest.packed && !o2::analysis::decaychain::allFinite(feat)) {
+      LOG(fatal) << "Packed GNN normalization produced non-finite input for jet " << jet.globalIndex();
     }
 
     const auto outputs = gnnModel.evalModelFull<float>(gnnInput);
     if (outputs.empty()) {
-      if (deepSets) {
+      if (fullInference && gnnManifest.packed) {
         LOG(fatal) << "Packed GNN inference failed for jet " << jet.globalIndex();
       }
       LOG(error) << "GNN returned no outputs; keeping invalid predictions.";
@@ -742,7 +759,7 @@ struct JetGnnInferenceTask {
     scores.db = jettaggingutilities::getDb(std::vector<float>(flavourLogits.begin(), flavourLogits.end()), gnnManifest.fC);
     if constexpr (fullInference) {
       const auto nEdges = trkFeat.size() * trkFeat.size();
-      const auto nOutputEdges = deepSets ? trkFeat.size() * (trkFeat.size() + 1) / 2 : nEdges;
+      const auto nOutputEdges = gnnManifest.packed ? trkFeat.size() * (trkFeat.size() + 1) / 2 : nEdges;
       const auto edgeLogits = getOutput(gnnSlots.edge, nOutputEdges, "edge_logits");
       const auto nodeLogits = getOutput(gnnSlots.track, trkFeat.size() * gnnManifest.nTrackOrigins, "track_origin_logits");
       if (gnnSlots.openB >= 0) {
@@ -752,16 +769,23 @@ struct JetGnnInferenceTask {
           scores.nOpenB = static_cast<int8_t>(std::ranges::max_element(logits) - logits.begin());
         }
       }
-      if (deepSets) {
-        if (scores.nOpenB < 0) {
+      if (gnnManifest.packed) {
+        if (deepSets && scores.nOpenB < 0) {
           LOGF(debug, "Invalid Open-B prediction for jet %d; skipping DeepSets refinement", jet.globalIndex());
           return scores;
         }
         try {
-          const auto openB = getOutput(gnnSlots.openB, nOpenBClasses, "open_b_logits");
-          *vertexIndices = deepSets->run(std::span<const float, 4>{jetFeat}, trkFeat, feat, edgeLogits, nodeLogits, std::span<const float, nOpenBClasses>{openB}).labels;
+          if (deepSets) {
+            const auto openB = getOutput(gnnSlots.openB, nOpenBClasses, "open_b_logits");
+            *vertexIndices = deepSets->run(std::span<const float, 4>{jetFeat}, trkFeat, feat, edgeLogits, nodeLogits, std::span<const float, nOpenBClasses>{openB}).labels;
+          } else {
+            using namespace o2::analysis::decaychain;
+            const EdgeLogits edges(trkFeat.size(), edgeLogits);
+            const auto groups = initialClusters(edges, {.edgeCut = gnnManifest.edgeThreshold, .singletonCut = gnnManifest.singletonThreshold});
+            *vertexIndices = clusterLabels(groups, edges.size());
+          }
         } catch (std::exception const& e) {
-          LOG(fatal) << "DeepSets refinement failed for jet " << jet.globalIndex() << ": " << e.what();
+          LOG(fatal) << "Decay-chain clustering failed for jet " << jet.globalIndex() << ": " << e.what();
         }
       } else {
         // Directed logits follow the edge-input ordering: sources, then targets.
