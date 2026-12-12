@@ -17,6 +17,7 @@
 #include "PWGLF/DataModel/LFResonanceTables.h"
 
 #include "Common/Core/RecoDecay.h"
+#include "Common/DataModel/Multiplicity.h"
 
 #include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
@@ -43,7 +44,9 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <tuple>
 #include <utility>
@@ -63,6 +66,7 @@ struct Xi1820Analysis {
   using ResoTracks = soa::Join<aod::ResoTracks, aod::ResoTrackTracks>;
   using ResoMicroTracks = aod::ResoMicroTracks_001;
   using ResoMCCols = soa::Join<ResoCollisions, aod::ResoMCCollisions_001>;
+  using GenMCCollisions = soa::Join<aod::McCollisions, aod::MultsExtraMC>;
 
   SliceCache cache;
   Preslice<aod::ResoV0s> perResoCollisionV0 = aod::resodaughter::resoCollisionId;
@@ -94,6 +98,10 @@ struct Xi1820Analysis {
   float mixingBField = 0.f;
   std::map<int, std::deque<MixingEvent>> neutralMixingPools;
   float neutralMixingBField = 0.f;
+  struct McLookups {
+    std::function<float(int)> motherMass;
+    std::function<bool(int)> fromOmega2012;
+  } mcLookups;
 
   template <typename Iterator>
   struct SelectedLambda {
@@ -108,6 +116,16 @@ struct Xi1820Analysis {
   // Constants
   static constexpr float SmallMomentumDenominator = 1e-10f; // Small value to avoid division by zero
   static constexpr int ExpectedDaughters = 2;               // Expected number of daughters for two-body decay
+  static constexpr float MCVertexZMax = 10.f;
+  static constexpr int MaxAncestorDepth = 50;
+
+  enum GenChannel {
+    kGenKminusLambda = 0,
+    kGenKplusAntiLambda,
+    kGenK0sLambda,
+    kGenK0sAntiLambda,
+    kGenNoChannel
+  };
 
   // Axes
   ConfigurableAxis binsPt{"binsPt", {VARIABLE_WIDTH, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0}, "pT"};
@@ -120,7 +138,7 @@ struct Xi1820Analysis {
   Configurable<int> cInvMassBins{"cInvMassBins", 150, "Invariant mass bins"};
   Configurable<int> cPhiBins{"cPhiBins", 12, "Daughter-Daughter Phi bins"};
   Configurable<int> cEtaBins{"cEtaBins", 12, "Daughter-Daughter Eta bins"};
-  Configurable<int> cDelPtBins{"cDelPtBins", 10, "Daugher-Daughter pT bins"};
+  Configurable<int> cDelPtBins{"cDelPtBins", 10, "Daughter-Daughter pT bins"};
 
   // Basic pre-selections
   Configurable<float> cMinPtcut{"cMinPtcut", 0.15, "Minimum pT for candidates"};
@@ -202,6 +220,7 @@ struct Xi1820Analysis {
     Configurable<bool> cMCINELgt0{"cMCINELgt0", true, "Require generator INEL>0 in reconstructed MC and generated-parent processes"};
     Configurable<bool> cMCVtxIn10{"cMCVtxIn10", true, "Require generator |vertex z| < 10 cm using isVtxIn10 in reconstructed MC and generated-parent processes"};
     Configurable<bool> cUseTruthRapidity{"cUseTruthRapidity", false, "Use truth rapidity for MC generated target"};
+    Configurable<bool> cRejectOmega2012Daughters{"cRejectOmega2012Daughters", true, "Reject MC daughters with an Omega(2012) ancestor"};
 
     Configurable<bool> cUsePtDepDCAForKaons{"cUsePtDepDCAForKaons", true, "Use pT dependent DCA cuts for kaon tracks"};
     Configurable<float> cDCAToPVByPtFirstP0{"cDCAToPVByPtFirstP0", 0.004, "pT dependent DCA cut first parameter (cm)"};
@@ -218,6 +237,7 @@ struct Xi1820Analysis {
     Configurable<float> cfgMaxRot{"cfgMaxRot", o2::constants::math::TwoPI - o2::constants::math::PIHalf - o2::constants::math::PIThird, "Maximum of rotation"};
     Configurable<bool> cfgRotKaon{"cfgRotKaon", true, "Rotate Kaon"};
     Configurable<int> cfgNrotBkg{"cfgNrotBkg", 10, "Number of rotated copies (background) per each original candidate"};
+    Configurable<bool> cfgFillRotMix{"cfgFillRotMix", false, "Fill mixed-event rotated background"};
 
     Configurable<bool> cfgDelCheck{"cfgDelCheck", true, "Check Delta R distribution of candidates"};
     Configurable<bool> cfgPVContributor{"cfgPVContributor", true, "Require PV contributor tracks"};
@@ -401,44 +421,56 @@ struct Xi1820Analysis {
       if (!(additionalConfig.cfgDelCheck)) {
         histos.add("xi1820/kplus_lambda/hMassPtCentKplusLambda", "K^{+} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/kplus_lambda/hMassPtCentKplusLambda_Mix", "Mixed event K^{+} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/kplus_lambda/hMassPtCentKplusLambda_Rot", "Rotated background K^{+} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/kplus_lambda/hMassPtCentKplusLambda_MixRot", "Mixed event rotated background K^{+} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
 
         histos.add("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda", "K^{+} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_Mix", "Mixed event K^{+} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_Rot", "Rotated background K^{+} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_MixRot", "Mixed event rotated background K^{+} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
 
         histos.add("xi1820/kminus_lambda/hMassPtCentKminusLambda", "K^{-} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/kminus_lambda/hMassPtCentKminusLambda_Mix", "Mixed event K^{-} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/kminus_lambda/hMassPtCentKminusLambda_Rot", "Rotated background K^{-} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/kminus_lambda/hMassPtCentKminusLambda_MixRot", "Mixed event rotated background K^{-} + #Lambda mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
 
         histos.add("xi1820/kminus_antilambda/hMassPtCentKminusAntiLambda", "K^{-} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/kminus_antilambda/hMassPtCentKminusAntiLambda_Mix", "Mixed event K^{-} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/kminus_antilambda/hMassPtCentKminusAntiLambda_Rot", "Rotated background K^{-} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/kminus_antilambda/hMassPtCentKminusAntiLambda_MixRot", "Mixed event rotated background K^{-} + #bar{#Lambda} mass vs pT vs cent", kTH3D, {invMassAxis, ptAxis, centAxis});
       } else {
         histos.add("xi1820/kplus_lambda/hMassPtCentDelKplusLambda", "K^{+} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
         histos.add("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_Mix", "Mixed event K^{+} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
+        histos.add("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_Rot", "Rotated background K^{+} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
+        histos.add("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_MixRot", "Mixed event rotated background K^{+} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
 
         // K+ Anti-Lambda
         histos.add("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda", "K^{+} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
         histos.add("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_Mix", "Mixed event K^{+} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
         histos.add("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_Rot", "Rotated background K^{+} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
+        histos.add("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_MixRot", "Mixed event rotated background K^{+} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
 
         // K- Lambda
         histos.add("xi1820/kminus_lambda/hMassPtCentDelKminusLambda", "K^{-} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
         histos.add("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_Mix", "Mixed event K^{-} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
         histos.add("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_Rot", "Rotated background K^{-} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
+        histos.add("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_MixRot", "Mixed event rotated background K^{-} + #Lambda mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
 
         // K- Anti-Lambda
         histos.add("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda", "K^{-} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
         histos.add("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_Mix", "Mixed event K^{-} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
+        histos.add("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_Rot", "Rotated background K^{-} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
+        histos.add("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_MixRot", "Mixed event rotated background K^{-} + #bar{#Lambda} mass vs pT vs cent vs #DeltaR", kTHnSparseD, {invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt});
       }
     }
 
     // MC Reco histograms for charged K + Lambda channel
     if (doprocessMCWithTracks || doprocessMCWithMicroTracks) {
-      histos.add("MC/kplus_antilambda/hMCRecoInvMassKplusAntiLambda", "Invariant mass of Xi(1820) to K^{-} + #Lambda (MC Reco)", kTH1F, {invMassAxis});
-      histos.add("MC/kplus_antilambda/hMCRecoMassPtCentKplusAntiLambda", "Xi(1820) mass vs pT vs cent (K^{-} + #Lambda) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis});
+      histos.add("MC/kplus_antilambda/hMCRecoInvMassKplusAntiLambda", "Invariant mass of Xi(1820) to K^{+} + #bar{#Lambda} (MC Reco)", kTH1F, {invMassAxis});
+      histos.add("MC/kplus_antilambda/hMCRecoMassPtCentKplusAntiLambda", "Xi(1820) mass vs pT vs cent (K^{+} + #bar{#Lambda}) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis, invMassAxis});
 
       histos.add("MC/kminus_lambda/hMCRecoInvMassKminusLambda", "Invariant mass of Xi(1820) to K^{-} + #Lambda (MC Reco)", kTH1F, {invMassAxis});
-      histos.add("MC/kminus_lambda/hMCRecoMassPtCentKminusLambda", "Xi(1820) mass vs pT vs cent (K^{-} + #Lambda) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis});
+      histos.add("MC/kminus_lambda/hMCRecoMassPtCentKminusLambda", "Xi(1820) mass vs pT vs cent (K^{-} + #Lambda) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis, invMassAxis});
     }
 
     // K0s QA histograms
@@ -494,29 +526,33 @@ struct Xi1820Analysis {
         histos.add("xi1820/k0s_lambda/hMassPtCentK0sLambda", "Xi(1820) mass vs pT vs cent (K^{0}_{S}#Lambda)", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/k0s_lambda/hMassPtCentK0sLambda_Mix", "Mixed event Xi(1820) mass vs pT vs cent (K^{0}_{S}#Lambda)", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/k0s_lambda/hMassPtCentK0sLambda_Rot", "Rotated background Xi(1820) mass vs pT vs cent (K^{0}_{S}#Lambda)", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/k0s_lambda/hMassPtCentK0sLambda_MixRot", "Mixed event rotated background Xi(1820) mass vs pT vs cent (K^{0}_{S}#Lambda)", kTH3D, {invMassAxis, ptAxis, centAxis});
 
         // K0s + Anti-Lambda
         histos.add("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda", "Xi(1820) mass vs pT vs cent (K^{0}_{S}#bar{#Lambda})", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_Mix", "Mixed event Xi(1820) mass vs pT vs cent (K^{0}_{S}#bar{#Lambda})", kTH3D, {invMassAxis, ptAxis, centAxis});
         histos.add("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_Rot", "Rotated background Xi(1820) mass vs pT vs cent (K^{0}_{S}#bar{#Lambda})", kTH3D, {invMassAxis, ptAxis, centAxis});
+        histos.add("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_MixRot", "Mixed event rotated background Xi(1820) mass vs pT vs cent (K^{0}_{S}#bar{#Lambda})", kTH3D, {invMassAxis, ptAxis, centAxis});
       } else {
         histos.add("xi1820/k0s_lambda/hMassPtCentDelK0sLambda", "Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#Lambda)", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
         histos.add("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_Mix", "Mixed event Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#Lambda)", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
         histos.add("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_Rot", "Rotated background Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#Lambda)", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
+        histos.add("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_MixRot", "Mixed event rotated background Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#Lambda)", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
 
         // K0s + Anti-Lambda
         histos.add("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda", "Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#bar{#Lambda})", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
         histos.add("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_Mix", "Mixed event Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#bar{#Lambda})", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
         histos.add("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_Rot", "Rotated background Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#bar{#Lambda})", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
+        histos.add("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_MixRot", "Mixed event rotated background Xi(1820) mass vs pT vs cent vs #DeltaR (K^{0}_{S}#bar{#Lambda})", kTHnSparseD, {{invMassAxis, ptAxis, centAxis, axisPhi, axisEta, axisDelPt}});
       }
     }
 
     if (doprocessMCK0sLambda) {
       histos.add("MC/k0s_lambda/hMCRecoInvMassK0sLambda", "Invariant mass of Xi(1820) to K^{0}_{S} + #Lambda (MC Reco)", kTH1F, {invMassAxis});
-      histos.add("MC/k0s_lambda/hMCRecoMassPtCentK0sLambda", "Xi(1820) mass vs pT vs cent (K^{0}_{S}#Lambda) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis});
+      histos.add("MC/k0s_lambda/hMCRecoMassPtCentK0sLambda", "Xi(1820) mass vs pT vs cent (K^{0}_{S}#Lambda) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis, invMassAxis});
 
       histos.add("MC/k0s_antilambda/hMCRecoInvMassK0sAntiLambda", "Invariant mass of Xi(1820) to K^{0}_{S} + #bar{#Lambda} (MC Reco)", kTH1F, {invMassAxis});
-      histos.add("MC/k0s_antilambda/hMCRecoMassPtCentK0sAntiLambda", "Xi(1820) mass vs pT vs cent (K^{0}_{S}#bar{#Lambda}) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis});
+      histos.add("MC/k0s_antilambda/hMCRecoMassPtCentK0sAntiLambda", "Xi(1820) mass vs pT vs cent (K^{0}_{S}#bar{#Lambda}) (MC Reco)", kTHnSparseD, {invMassAxis, ptAxis, centAxis, ptAxis, invMassAxis});
     }
 
     if (cfgFillTruthQA && (doprocessMCWithTracks || doprocessMCWithMicroTracks || doprocessMCK0sLambda)) {
@@ -538,10 +574,10 @@ struct Xi1820Analysis {
     if (doprocessMCGen) {
       histos.add("multQA/h2MultCentMC", "Multiplicity vs Centrality MC", HistType::kTH2D, {centAxis, additionalConfig.multNTracksAxis});
       // MC truth invariant mass vs pT (2D)
-      histos.add("MC/hMCGenPtCentMultKminusLambda", "MC Truth Mass vs pT K^{-}#Lambda", kTH3D, {ptAxis, centAxis, additionalConfig.multNTracksAxis});
-      histos.add("MC/hMCGenPtCentMultKplusAntiLambda", "MC Truth Mass vs pT K^{+}#bar{#Lambda}", kTH3D, {ptAxis, centAxis, additionalConfig.multNTracksAxis});
-      histos.add("MC/hMCGenPtCentMultK0sLambda", "MC Truth Mass vs pT K^{0}_{S}#Lambda", kTH3D, {ptAxis, centAxis, additionalConfig.multNTracksAxis});
-      histos.add("MC/hMCGenPtCentMultK0sAntiLambda", "MC Truth Mass vs pT K^{0}_{S}#bar{#Lambda}", kTH3D, {ptAxis, centAxis, additionalConfig.multNTracksAxis});
+      histos.add("MC/hMCGenPtCentMultKminusLambda", "MC Gen pT vs cent vs mult vs mass K^{-}#Lambda", kTHnSparseD, {ptAxis, centAxis, additionalConfig.multNTracksAxis, invMassAxis});
+      histos.add("MC/hMCGenPtCentMultKplusAntiLambda", "MC Gen pT vs cent vs mult vs mass K^{+}#bar{#Lambda}", kTHnSparseD, {ptAxis, centAxis, additionalConfig.multNTracksAxis, invMassAxis});
+      histos.add("MC/hMCGenPtCentMultK0sLambda", "MC Gen pT vs cent vs mult vs mass K^{0}_{S}#Lambda", kTHnSparseD, {ptAxis, centAxis, additionalConfig.multNTracksAxis, invMassAxis});
+      histos.add("MC/hMCGenPtCentMultK0sAntiLambda", "MC Gen pT vs cent vs mult vs mass K^{0}_{S}#bar{#Lambda}", kTHnSparseD, {ptAxis, centAxis, additionalConfig.multNTracksAxis, invMassAxis});
     }
 
     // MC truth histograms
@@ -564,6 +600,12 @@ struct Xi1820Analysis {
       histos.add("MC/hMCTruthMassPtKplusAntiLambda", "MC Truth Mass vs pT K^{+}#bar{#Lambda}", kTH2D, {invMassAxis, ptAxis});
       histos.add("MC/hMCTruthMassPtK0sLambda", "MC Truth Mass vs pT K^{0}_{S}#Lambda", kTH2D, {invMassAxis, ptAxis});
       histos.add("MC/hMCTruthMassPtK0sAntiLambda", "MC Truth Mass vs pT K^{0}_{S}#bar{#Lambda}", kTH2D, {invMassAxis, ptAxis});
+
+      histos.add("MC/hMCTruthGenEvents", "MC generated events", kTH1D, {additionalConfig.multNTracksAxis});
+      histos.add("MC/hMCTruthPtMultKminusLambda", "MC Truth pT vs mult K^{-}#Lambda", kTHnSparseD, {ptAxis, additionalConfig.multNTracksAxis, invMassAxis});
+      histos.add("MC/hMCTruthPtMultKplusAntiLambda", "MC Truth pT vs mult K^{+}#bar{#Lambda}", kTHnSparseD, {ptAxis, additionalConfig.multNTracksAxis, invMassAxis});
+      histos.add("MC/hMCTruthPtMultK0sLambda", "MC Truth pT vs mult K^{0}_{S}#Lambda", kTHnSparseD, {ptAxis, additionalConfig.multNTracksAxis, invMassAxis});
+      histos.add("MC/hMCTruthPtMultK0sAntiLambda", "MC Truth pT vs mult K^{0}_{S}#bar{#Lambda}", kTHnSparseD, {ptAxis, additionalConfig.multNTracksAxis, invMassAxis});
     }
   }
   template <typename V0Type>
@@ -586,13 +628,13 @@ struct Xi1820Analysis {
     return false;
   }
 
-  template <typename FirstVectorType, typename SecondVectorType>
-  static std::array<float, 3> deltaR(const FirstVectorType& first, const SecondVectorType& second)
+  template <typename LambdaVectorType, typename PartnerVectorType>
+  static std::array<float, 3> deltaR(const LambdaVectorType& lambdaVec, const PartnerVectorType& partnerVec)
   {
-    const float dPhi = RecoDecay::constrainAngle(first.Phi() - second.Phi(), -constants::math::PI);
-    const float dEta = first.Eta() - second.Eta();
-    const float pt1 = first.Pt();
-    const float pt2 = second.Pt();
+    const float dPhi = RecoDecay::constrainAngle(lambdaVec.Phi() - partnerVec.Phi(), -constants::math::PI);
+    const float dEta = lambdaVec.Eta() - partnerVec.Eta();
+    const float pt1 = lambdaVec.Pt();
+    const float pt2 = partnerVec.Pt();
     const float sum = pt1 + pt2;
     const float dPt = (pt1 - pt2) / sum;
     return {dPhi, dEta, dPt};
@@ -601,6 +643,105 @@ struct Xi1820Analysis {
   bool passesRapidity(float rapidity) const
   {
     return -additionalConfig.cfgRapidityCut.value < rapidity && rapidity < additionalConfig.cfgRapidityCut.value;
+  }
+
+  template <bool IsMix, typename RotHistType, typename RotDelHistType>
+  void fillRotatedBkg(const ROOT::Math::PxPyPzEVector& pFirst, const ROOT::Math::PxPyPzEVector& pLambda, bool rotateFirst, float cent, RotHistType rotHist, RotDelHistType rotDelHist)
+  {
+    ROOT::Math::PxPyPzEVector lDaughterRot, lResonanceRot;
+    for (int i = 0; i < additionalConfig.cfgNrotBkg; i++) {
+      const auto lRotAngle = additionalConfig.cfgNrotBkg == 1
+                               ? 0.5f * (additionalConfig.cfgMinRot + additionalConfig.cfgMaxRot)
+                               : additionalConfig.cfgMinRot + i * ((additionalConfig.cfgMaxRot - additionalConfig.cfgMinRot) / (additionalConfig.cfgNrotBkg - 1));
+      if (!IsMix && cfgFillEventQA) {
+        histos.fill(HIST("Event/hRotBkg"), lRotAngle - o2::constants::math::PI);
+      }
+      lDaughterRot = rotateFirst ? pFirst : pLambda;
+      ROOT::Math::RotationZ rot(lRotAngle);
+      auto p3 = rot * lDaughterRot.Vect();
+      lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
+      lResonanceRot = rotateFirst ? lDaughterRot + pLambda : pFirst + lDaughterRot;
+      if (!(additionalConfig.cfgDelCheck)) {
+        histos.fill(rotHist, lResonanceRot.M(), lResonanceRot.Pt(), cent);
+      } else {
+        auto [dPhi, dEta, dPt] = rotateFirst ? deltaR(pLambda, lDaughterRot) : deltaR(lDaughterRot, pFirst);
+        histos.fill(rotDelHist, lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
+      }
+    }
+  }
+
+  template <typename McParticlesType>
+  static float daughterPairMass(const McParticlesType& mcParticles, int64_t motherIndex)
+  {
+    const int64_t motherRow = motherIndex - mcParticles.offset();
+    if (motherIndex < 0 || motherRow < 0 || motherRow >= mcParticles.size()) {
+      return -1.f;
+    }
+    const auto mother = mcParticles.rawIteratorAt(motherRow);
+    if (!mother.has_daughters()) {
+      return -1.f;
+    }
+    const auto daughterIds = mother.daughtersIds();
+    const auto daughter1 = mcParticles.rawIteratorAt(daughterIds[0] - mcParticles.offset());
+    const auto daughter2 = mcParticles.rawIteratorAt(daughterIds[1] - mcParticles.offset());
+    const ROOT::Math::PxPyPzEVector p1(daughter1.px(), daughter1.py(), daughter1.pz(), daughter1.e());
+    const ROOT::Math::PxPyPzEVector p2(daughter2.px(), daughter2.py(), daughter2.pz(), daughter2.e());
+    return (p1 + p2).M();
+  }
+
+  float parentMass(int motherId) const
+  {
+    return mcLookups.motherMass ? mcLookups.motherMass(motherId) : -1.f;
+  }
+
+  template <typename McParticlesType>
+  static bool hasOmega2012Ancestor(const McParticlesType& mcParticles, int64_t particleIndex)
+  {
+    int64_t index = particleIndex;
+    for (int depth = 0; depth < MaxAncestorDepth && index >= 0 && index < mcParticles.size(); ++depth) {
+      const auto particle = mcParticles.rawIteratorAt(index);
+      if (std::abs(particle.pdgCode()) == Pdg::kOmega2012Minus) {
+        return true;
+      }
+      if (!particle.has_mothers()) {
+        return false;
+      }
+      index = particle.mothersIds()[0];
+    }
+    return false;
+  }
+
+  template <typename CandidateType>
+  bool isOmega2012Daughter(const CandidateType& candidate) const
+  {
+    if constexpr (requires { candidate.motherId(); }) {
+      return mcLookups.fromOmega2012 && mcLookups.fromOmega2012(candidate.motherId());
+    }
+    return false;
+  }
+
+  static GenChannel genChannel(int pdgMother, int daughter1PDG, int daughter2PDG)
+  {
+    if (std::abs(pdgMother) == Pdg::kXi1820Minus) {
+      if ((daughter1PDG == PDG_t::kKMinus && daughter2PDG == PDG_t::kLambda0) ||
+          (daughter1PDG == PDG_t::kLambda0 && daughter2PDG == PDG_t::kKMinus)) {
+        return kGenKminusLambda;
+      }
+      if ((daughter1PDG == PDG_t::kKPlus && daughter2PDG == PDG_t::kLambda0Bar) ||
+          (daughter1PDG == PDG_t::kLambda0Bar && daughter2PDG == PDG_t::kKPlus)) {
+        return kGenKplusAntiLambda;
+      }
+      return kGenNoChannel;
+    }
+    if ((std::abs(daughter1PDG) == PDG_t::kK0Short && daughter2PDG == PDG_t::kLambda0) ||
+        (daughter1PDG == PDG_t::kLambda0 && std::abs(daughter2PDG) == PDG_t::kK0Short)) {
+      return kGenK0sLambda;
+    }
+    if ((std::abs(daughter1PDG) == PDG_t::kK0Short && daughter2PDG == PDG_t::kLambda0Bar) ||
+        (daughter1PDG == PDG_t::kLambda0Bar && std::abs(daughter2PDG) == PDG_t::kK0Short)) {
+      return kGenK0sAntiLambda;
+    }
+    return kGenNoChannel;
   }
 
   template <typename V0Type>
@@ -934,6 +1075,9 @@ struct Xi1820Analysis {
     std::vector<SelectedLambda<typename V0sT::iterator>> selected;
     selected.reserve(v0s.size());
     for (const auto& v0 : v0s) {
+      if (isOmega2012Daughter(v0)) {
+        continue;
+      }
       // Lambda QA before cuts
       if (!IsMix && cfgFillQA && fillSharedQA) {
         histos.fill(HIST("QAbefore/lambdaDCAtoPV"), v0.pt(), v0.dcav0topv());
@@ -1037,10 +1181,13 @@ struct Xi1820Analysis {
     selectedKaons.reserve(tracks.size());
 
     // Build 4 combinations
-    ROOT::Math::PxPyPzEVector pKaon, pLambda, pRes, lDaughterRot, lResonanceRot;
+    ROOT::Math::PxPyPzEVector pKaon, pLambda, pRes;
 
     // Loop over kaon candidates
     for (const auto& kaon : tracks) {
+      if (isOmega2012Daughter(kaon)) {
+        continue;
+      }
       // QA before cuts
       if (!IsMix && cfgFillQA) {
         histos.fill(HIST("QAbefore/kaonPt"), kaon.pt());
@@ -1142,6 +1289,9 @@ struct Xi1820Analysis {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pKaon);
                 histos.fill(HIST("xi1820/kplus_lambda/hMassPtCentDelKplusLambda"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
               }
+              if (additionalConfig.cfgFillRotBkg) {
+                fillRotatedBkg<false>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kplus_lambda/hMassPtCentKplusLambda_Rot"), HIST("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_Rot"));
+              }
             } else {
               histos.fill(HIST("xi1820/kplus_lambda/hInvMassKplusLambda_Mix"), pRes.M());
               if (!(additionalConfig.cfgDelCheck)) {
@@ -1149,6 +1299,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pKaon);
                 histos.fill(HIST("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kplus_lambda/hMassPtCentKplusLambda_MixRot"), HIST("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_MixRot"));
               }
             }
           } // End of Bkg
@@ -1170,33 +1323,7 @@ struct Xi1820Analysis {
                 histos.fill(HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
               }
               if (additionalConfig.cfgFillRotBkg) {
-                for (int i = 0; i < additionalConfig.cfgNrotBkg; i++) {
-                  const auto lRotAngle = additionalConfig.cfgNrotBkg == 1
-                                           ? 0.5f * (additionalConfig.cfgMinRot + additionalConfig.cfgMaxRot)
-                                           : additionalConfig.cfgMinRot + i * ((additionalConfig.cfgMaxRot - additionalConfig.cfgMinRot) / (additionalConfig.cfgNrotBkg - 1));
-                  if (cfgFillEventQA) {
-                    histos.fill(HIST("Event/hRotBkg"), lRotAngle - o2::constants::math::PI);
-                  }
-                  if (additionalConfig.cfgRotKaon) {
-                    lDaughterRot = pKaon;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = lDaughterRot + pLambda;
-                  } else {
-                    lDaughterRot = pLambda;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = pKaon + lDaughterRot;
-                  }
-                  if (!(additionalConfig.cfgDelCheck)) {
-                    histos.fill(HIST("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
-                  } else {
-                    auto [dPhi, dEta, dPt] = additionalConfig.cfgRotKaon ? deltaR(lDaughterRot, pLambda) : deltaR(lDaughterRot, pKaon);
-                    histos.fill(HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
-                  }
-                }
+                fillRotatedBkg<false>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_Rot"), HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_Rot"));
               }
 
               if constexpr (IsMC) { // Calculate Acceptance x efficiency for "the particle" channel
@@ -1214,7 +1341,7 @@ struct Xi1820Analysis {
                   continue;
                 }
                 histos.fill(HIST("MC/kplus_antilambda/hMCRecoInvMassKplusAntiLambda"), pRes.M());
-                histos.fill(HIST("MC/kplus_antilambda/hMCRecoMassPtCentKplusAntiLambda"), pRes.M(), pRes.Pt(), cent, pMCPt);
+                histos.fill(HIST("MC/kplus_antilambda/hMCRecoMassPtCentKplusAntiLambda"), pRes.M(), pRes.Pt(), cent, pMCPt, parentMass(v0.motherId()));
 
                 fillTruthKaonQA(kaon);
                 fillTruthLambdaQA(v0, false);
@@ -1226,6 +1353,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pKaon);
                 histos.fill(HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_MixRot"), HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_MixRot"));
               }
             }
           } // End of signal
@@ -1248,33 +1378,7 @@ struct Xi1820Analysis {
               }
 
               if (additionalConfig.cfgFillRotBkg) {
-                for (int i = 0; i < additionalConfig.cfgNrotBkg; i++) {
-                  const auto lRotAngle = additionalConfig.cfgNrotBkg == 1
-                                           ? 0.5f * (additionalConfig.cfgMinRot + additionalConfig.cfgMaxRot)
-                                           : additionalConfig.cfgMinRot + i * ((additionalConfig.cfgMaxRot - additionalConfig.cfgMinRot) / (additionalConfig.cfgNrotBkg - 1));
-                  if (cfgFillEventQA) {
-                    histos.fill(HIST("Event/hRotBkg"), lRotAngle - o2::constants::math::PI);
-                  }
-                  if (additionalConfig.cfgRotKaon) {
-                    lDaughterRot = pKaon;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = lDaughterRot + pLambda;
-                  } else {
-                    lDaughterRot = pLambda;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = pKaon + lDaughterRot;
-                  }
-                  if (!(additionalConfig.cfgDelCheck)) {
-                    histos.fill(HIST("xi1820/kminus_lambda/hMassPtCentKminusLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
-                  } else {
-                    auto [dPhi, dEta, dPt] = additionalConfig.cfgRotKaon ? deltaR(lDaughterRot, pLambda) : deltaR(lDaughterRot, pKaon);
-                    histos.fill(HIST("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
-                  }
-                }
+                fillRotatedBkg<false>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kminus_lambda/hMassPtCentKminusLambda_Rot"), HIST("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_Rot"));
               }
               if constexpr (IsMC) { // Calculate Acceptance x efficiency for "the particle" channel
                 if (v0.motherPDG() != Pdg::kXi1820Minus || kaon.motherPDG() != v0.motherPDG()) {
@@ -1291,7 +1395,7 @@ struct Xi1820Analysis {
                   continue;
                 }
                 histos.fill(HIST("MC/kminus_lambda/hMCRecoInvMassKminusLambda"), pRes.M());
-                histos.fill(HIST("MC/kminus_lambda/hMCRecoMassPtCentKminusLambda"), pRes.M(), pRes.Pt(), cent, pMCPt);
+                histos.fill(HIST("MC/kminus_lambda/hMCRecoMassPtCentKminusLambda"), pRes.M(), pRes.Pt(), cent, pMCPt, parentMass(v0.motherId()));
 
                 fillTruthKaonQA(kaon);
                 fillTruthLambdaQA(v0, true);
@@ -1303,6 +1407,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pKaon);
                 histos.fill(HIST("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kminus_lambda/hMassPtCentKminusLambda_MixRot"), HIST("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_MixRot"));
               }
             }
           } // End of Signal
@@ -1323,6 +1430,9 @@ struct Xi1820Analysis {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pKaon);
                 histos.fill(HIST("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
               }
+              if (additionalConfig.cfgFillRotBkg) {
+                fillRotatedBkg<false>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kminus_antilambda/hMassPtCentKminusAntiLambda_Rot"), HIST("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_Rot"));
+              }
             } else {
               histos.fill(HIST("xi1820/kminus_antilambda/hInvMassKminusAntiLambda_Mix"), pRes.M());
               if (!(additionalConfig.cfgDelCheck)) {
@@ -1330,6 +1440,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pKaon);
                 histos.fill(HIST("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pKaon, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kminus_antilambda/hMassPtCentKminusAntiLambda_MixRot"), HIST("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_MixRot"));
               }
             }
           } // End of Bkg
@@ -1367,6 +1480,9 @@ struct Xi1820Analysis {
 
     // Loop over V0s for K0s
     for (const auto& k0s : k0sCands) {
+      if (isOmega2012Daughter(k0s)) {
+        continue;
+      }
       // K0s QA before cuts
       if (!IsMix && cfgFillQA) {
         histos.fill(HIST("QAbefore/k0sDCAtoPV"), k0s.pt(), k0s.dcav0topv());
@@ -1444,7 +1560,7 @@ struct Xi1820Analysis {
         }
 
         // 4-vectors
-        ROOT::Math::PxPyPzEVector pK0s, pLambda, pRes, lDaughterRot, lResonanceRot;
+        ROOT::Math::PxPyPzEVector pK0s, pLambda, pRes;
         pK0s = ROOT::Math::PxPyPzEVector(ROOT::Math::PtEtaPhiMVector(k0s.pt(), k0s.eta(), k0s.phi(), MassK0Short));
 
         // Lambda and anti-Lambda may both pass; evaluate them independently.
@@ -1470,25 +1586,7 @@ struct Xi1820Analysis {
               }
 
               if (additionalConfig.cfgFillRotBkg) {
-                for (int i = 0; i < additionalConfig.cfgNrotBkg; i++) {
-                  const auto lRotAngle = additionalConfig.cfgNrotBkg == 1
-                                           ? 0.5f * (additionalConfig.cfgMinRot + additionalConfig.cfgMaxRot)
-                                           : additionalConfig.cfgMinRot + i * ((additionalConfig.cfgMaxRot - additionalConfig.cfgMinRot) / (additionalConfig.cfgNrotBkg - 1));
-                  if (cfgFillEventQA) {
-                    histos.fill(HIST("Event/hRotBkg"), lRotAngle - o2::constants::math::PI);
-                  }
-                  lDaughterRot = pK0s;
-                  ROOT::Math::RotationZ rot(lRotAngle);
-                  auto p3 = rot * lDaughterRot.Vect();
-                  lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                  lResonanceRot = lDaughterRot + pLambda;
-                  if (!(additionalConfig.cfgDelCheck)) {
-                    histos.fill(HIST("xi1820/k0s_lambda/hMassPtCentK0sLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
-                  } else {
-                    auto [dPhi, dEta, dPt] = deltaR(lDaughterRot, pLambda);
-                    histos.fill(HIST("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
-                  }
-                }
+                fillRotatedBkg<false>(pK0s, pLambda, true, cent, HIST("xi1820/k0s_lambda/hMassPtCentK0sLambda_Rot"), HIST("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_Rot"));
               }
 
               if constexpr (IsMC) { // Calculate Acceptance x efficiency
@@ -1506,7 +1604,7 @@ struct Xi1820Analysis {
                   continue;
                 }
                 histos.fill(HIST("MC/k0s_lambda/hMCRecoInvMassK0sLambda"), pRes.M());
-                histos.fill(HIST("MC/k0s_lambda/hMCRecoMassPtCentK0sLambda"), pRes.M(), pRes.Pt(), cent, pMCPt);
+                histos.fill(HIST("MC/k0s_lambda/hMCRecoMassPtCentK0sLambda"), pRes.M(), pRes.Pt(), cent, pMCPt, parentMass(lambda.motherId()));
                 fillTruthLambdaQA(lambda, true);
                 if (cfgFillTruthQA) {
                   histos.fill(HIST("QAMCTrue/k0sPt"), k0s.pt());
@@ -1519,6 +1617,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pK0s);
                 histos.fill(HIST("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pK0s, pLambda, true, cent, HIST("xi1820/k0s_lambda/hMassPtCentK0sLambda_MixRot"), HIST("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_MixRot"));
               }
             }
           } // End of Lambda
@@ -1540,25 +1641,7 @@ struct Xi1820Analysis {
               }
 
               if (additionalConfig.cfgFillRotBkg) {
-                for (int i = 0; i < additionalConfig.cfgNrotBkg; i++) {
-                  const auto lRotAngle = additionalConfig.cfgNrotBkg == 1
-                                           ? 0.5f * (additionalConfig.cfgMinRot + additionalConfig.cfgMaxRot)
-                                           : additionalConfig.cfgMinRot + i * ((additionalConfig.cfgMaxRot - additionalConfig.cfgMinRot) / (additionalConfig.cfgNrotBkg - 1));
-                  if (cfgFillEventQA) {
-                    histos.fill(HIST("Event/hRotBkg"), lRotAngle - o2::constants::math::PI);
-                  }
-                  lDaughterRot = pK0s;
-                  ROOT::Math::RotationZ rot(lRotAngle);
-                  auto p3 = rot * lDaughterRot.Vect();
-                  lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                  lResonanceRot = lDaughterRot + pLambda;
-                  if (!(additionalConfig.cfgDelCheck)) {
-                    histos.fill(HIST("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent);
-                  } else {
-                    auto [dPhi, dEta, dPt] = deltaR(lDaughterRot, pLambda);
-                    histos.fill(HIST("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_Rot"), lResonanceRot.M(), lResonanceRot.Pt(), cent, dPhi, dEta, dPt);
-                  }
-                }
+                fillRotatedBkg<false>(pK0s, pLambda, true, cent, HIST("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_Rot"), HIST("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_Rot"));
               }
 
               if constexpr (IsMC) { // Calculate Acceptance x efficiency
@@ -1576,7 +1659,7 @@ struct Xi1820Analysis {
                   continue;
                 }
                 histos.fill(HIST("MC/k0s_antilambda/hMCRecoInvMassK0sAntiLambda"), pRes.M());
-                histos.fill(HIST("MC/k0s_antilambda/hMCRecoMassPtCentK0sAntiLambda"), pRes.M(), pRes.Pt(), cent, pMCPt);
+                histos.fill(HIST("MC/k0s_antilambda/hMCRecoMassPtCentK0sAntiLambda"), pRes.M(), pRes.Pt(), cent, pMCPt, parentMass(lambda.motherId()));
                 fillTruthLambdaQA(lambda, false);
                 if (cfgFillTruthQA) {
                   histos.fill(HIST("QAMCTrue/k0sPt"), k0s.pt());
@@ -1589,6 +1672,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pK0s);
                 histos.fill(HIST("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pK0s, pLambda, true, cent, HIST("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_MixRot"), HIST("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_MixRot"));
               }
             }
           }
@@ -1730,6 +1816,9 @@ struct Xi1820Analysis {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pFirst);
                 histos.fill(HIST("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
               }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pFirst, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kplus_lambda/hMassPtCentKplusLambda_MixRot"), HIST("xi1820/kplus_lambda/hMassPtCentDelKplusLambda_MixRot"));
+              }
             }
             if (first.charge > 0 && !isLambda) {
               histos.fill(HIST("xi1820/kplus_antilambda/hInvMassKplusAntiLambda_Mix"), pRes.M());
@@ -1738,6 +1827,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pFirst);
                 histos.fill(HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pFirst, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kplus_antilambda/hMassPtCentKplusAntiLambda_MixRot"), HIST("xi1820/kplus_antilambda/hMassPtCentDelKplusAntiLambda_MixRot"));
               }
             }
             if (first.charge < 0 && isLambda) {
@@ -1748,6 +1840,9 @@ struct Xi1820Analysis {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pFirst);
                 histos.fill(HIST("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
               }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pFirst, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kminus_lambda/hMassPtCentKminusLambda_MixRot"), HIST("xi1820/kminus_lambda/hMassPtCentDelKminusLambda_MixRot"));
+              }
             }
             if (first.charge < 0 && !isLambda) {
               histos.fill(HIST("xi1820/kminus_antilambda/hInvMassKminusAntiLambda_Mix"), pRes.M());
@@ -1756,6 +1851,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pFirst);
                 histos.fill(HIST("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pFirst, pLambda, additionalConfig.cfgRotKaon, cent, HIST("xi1820/kminus_antilambda/hMassPtCentKminusAntiLambda_MixRot"), HIST("xi1820/kminus_antilambda/hMassPtCentDelKminusAntiLambda_MixRot"));
               }
             }
           } else {
@@ -1767,6 +1865,9 @@ struct Xi1820Analysis {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pFirst);
                 histos.fill(HIST("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
               }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pFirst, pLambda, true, cent, HIST("xi1820/k0s_lambda/hMassPtCentK0sLambda_MixRot"), HIST("xi1820/k0s_lambda/hMassPtCentDelK0sLambda_MixRot"));
+              }
             }
             if (!isLambda) {
               histos.fill(HIST("xi1820/k0s_antilambda/hInvMassK0sAntiLambda_Mix"), pRes.M());
@@ -1775,6 +1876,9 @@ struct Xi1820Analysis {
               } else {
                 auto [dPhi, dEta, dPt] = deltaR(pLambda, pFirst);
                 histos.fill(HIST("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_Mix"), pRes.M(), pRes.Pt(), cent, dPhi, dEta, dPt);
+              }
+              if (additionalConfig.cfgFillRotMix) {
+                fillRotatedBkg<true>(pFirst, pLambda, true, cent, HIST("xi1820/k0s_antilambda/hMassPtCentK0sAntiLambda_MixRot"), HIST("xi1820/k0s_antilambda/hMassPtCentDelK0sAntiLambda_MixRot"));
               }
             }
           }
@@ -1924,45 +2028,67 @@ struct Xi1820Analysis {
   // MC processes for charged K + Lambda analysis
   void processMCWithTracks(ResoMCCols::iterator const& resoMCcollision,
                            soa::Join<aod::ResoV0s, aod::ResoMCV0s> const& resoMCV0s,
-                           soa::Join<aod::ResoTracks, aod::ResoTrackTracks, aod::ResoMCTracks> const& resoMCTracks)
+                           soa::Join<aod::ResoTracks, aod::ResoTrackTracks, aod::ResoMCTracks> const& resoMCTracks,
+                           aod::McParticles const& mcParticles)
   {
     if ((additionalConfig.cRecoINELgt0 && !resoMCcollision.isRecINELgt0()) ||
         (additionalConfig.cMCINELgt0 && !resoMCcollision.isINELgt0()) ||
         (additionalConfig.cMCVtxIn10 && !resoMCcollision.isVtxIn10())) {
       return;
     }
+    mcLookups.motherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    if (additionalConfig.cRejectOmega2012Daughters) {
+      mcLookups.fromOmega2012 = [&mcParticles](int motherId) { return hasOmega2012Ancestor(mcParticles, motherId); };
+    }
     fillChargedKLambda<false, false, true>(resoMCcollision, resoMCV0s, resoMCTracks, resoMCcollision);
+    mcLookups.motherMass = nullptr;
+    mcLookups.fromOmega2012 = nullptr;
   }
   PROCESS_SWITCH(Xi1820Analysis, processMCWithTracks, "Process MC for charged K + Lambda", false);
 
   void processMCK0sLambda(ResoMCCols::iterator const& resoMCCollision,
-                          soa::Join<aod::ResoV0s, aod::ResoMCV0s> const& resoMCV0s)
+                          soa::Join<aod::ResoV0s, aod::ResoMCV0s> const& resoMCV0s,
+                          aod::McParticles const& mcParticles)
   {
     if ((additionalConfig.cRecoINELgt0 && !resoMCCollision.isRecINELgt0()) ||
         (additionalConfig.cMCINELgt0 && !resoMCCollision.isINELgt0()) ||
         (additionalConfig.cMCVtxIn10 && !resoMCCollision.isVtxIn10())) {
       return;
     }
+    mcLookups.motherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    if (additionalConfig.cRejectOmega2012Daughters) {
+      mcLookups.fromOmega2012 = [&mcParticles](int motherId) { return hasOmega2012Ancestor(mcParticles, motherId); };
+    }
     fillK0sLambda<false, true>(resoMCCollision, resoMCV0s, resoMCV0s, resoMCCollision);
+    mcLookups.motherMass = nullptr;
+    mcLookups.fromOmega2012 = nullptr;
   }
   PROCESS_SWITCH(Xi1820Analysis, processMCK0sLambda, "Process MC K0s + Lambda", false);
 
   void processMCWithMicroTracks(ResoMCCols::iterator const& resoCollision,
                                 soa::Join<aod::ResoV0s, aod::ResoMCV0s> const& resoV0s,
-                                soa::Join<ResoMicroTracks, aod::ResoMCMicroTracks_001> const& resoMicroTracks)
+                                soa::Join<ResoMicroTracks, aod::ResoMCMicroTracks_001> const& resoMicroTracks,
+                                aod::McParticles const& mcParticles)
   {
     if ((additionalConfig.cRecoINELgt0 && !resoCollision.isRecINELgt0()) ||
         (additionalConfig.cMCINELgt0 && !resoCollision.isINELgt0()) ||
         (additionalConfig.cMCVtxIn10 && !resoCollision.isVtxIn10())) {
       return;
     }
+    mcLookups.motherMass = [&mcParticles](int motherId) { return daughterPairMass(mcParticles, motherId); };
+    if (additionalConfig.cRejectOmega2012Daughters) {
+      mcLookups.fromOmega2012 = [&mcParticles](int motherId) { return hasOmega2012Ancestor(mcParticles, motherId); };
+    }
     // Module 001 contains only selected reconstructed collisions.
     fillChargedKLambda<false, true, true>(resoCollision, resoV0s, resoMicroTracks, resoCollision);
+    mcLookups.motherMass = nullptr;
+    mcLookups.fromOmega2012 = nullptr;
   }
   PROCESS_SWITCH(Xi1820Analysis, processMCWithMicroTracks, "Process MC with ResoMicroTracks 001", false);
 
   void processMCGen(ResoMCCols::iterator const& resoCollision, // Calculate denominator for the acceptance x efficiency and a part of Event-factor (for selected evennts)
-                    aod::ResoMCParents_001 const& resoParents)
+                    aod::ResoMCParents_001 const& resoParents,
+                    aod::McParticles const& mcParticles)
   {
     auto multiplicity = resoCollision.mcMultiplicity();
     auto inCent = resoCollision.cent();
@@ -1981,36 +2107,38 @@ struct Xi1820Analysis {
         continue; // skip if rapidity of the particle is outside of cut
       }
       auto motherPt = part.pt();
-      auto daughter1PDG = part.daughterPDG1();
-      auto daughter2PDG = part.daughterPDG2();
+      auto motherMass = daughterPairMass(mcParticles, part.originalMcParticleId());
 
-      if (std::abs(pdgMother) == Pdg::kXi1820Minus) { // Explicity check for the safety.
-        // K- + Anti-Lambda,  K+ + Anti-Lambda
-        if ((daughter1PDG == PDG_t::kKMinus && daughter2PDG == PDG_t::kLambda0) ||
-            (daughter1PDG == PDG_t::kLambda0 && daughter2PDG == PDG_t::kKMinus)) {
-          histos.fill(HIST("MC/hMCGenPtCentMultKminusLambda"), motherPt, inCent, multiplicity);
-        } else if ((daughter1PDG == PDG_t::kKPlus && daughter2PDG == PDG_t::kLambda0Bar) ||
-                   (daughter1PDG == PDG_t::kLambda0Bar && daughter2PDG == PDG_t::kKPlus)) {
-          histos.fill(HIST("MC/hMCGenPtCentMultKplusAntiLambda"), motherPt, inCent, multiplicity);
-        }
-      } else {
-        // K0s + Lambda, K0s + Anti-Lambda
-        if ((std::abs(daughter1PDG) == PDG_t::kK0Short && daughter2PDG == PDG_t::kLambda0) ||
-            (daughter1PDG == PDG_t::kLambda0 && std::abs(daughter2PDG) == PDG_t::kK0Short)) {
-          histos.fill(HIST("MC/hMCGenPtCentMultK0sLambda"), motherPt, inCent, multiplicity);
-        } else if ((std::abs(daughter1PDG) == PDG_t::kK0Short && daughter2PDG == PDG_t::kLambda0Bar) ||
-                   (daughter1PDG == PDG_t::kLambda0Bar && std::abs(daughter2PDG) == PDG_t::kK0Short)) {
-          histos.fill(HIST("MC/hMCGenPtCentMultK0sAntiLambda"), motherPt, inCent, multiplicity);
-        }
+      switch (genChannel(pdgMother, part.daughterPDG1(), part.daughterPDG2())) {
+        case kGenKminusLambda:
+          histos.fill(HIST("MC/hMCGenPtCentMultKminusLambda"), motherPt, inCent, multiplicity, motherMass);
+          break;
+        case kGenKplusAntiLambda:
+          histos.fill(HIST("MC/hMCGenPtCentMultKplusAntiLambda"), motherPt, inCent, multiplicity, motherMass);
+          break;
+        case kGenK0sLambda:
+          histos.fill(HIST("MC/hMCGenPtCentMultK0sLambda"), motherPt, inCent, multiplicity, motherMass);
+          break;
+        case kGenK0sAntiLambda:
+          histos.fill(HIST("MC/hMCGenPtCentMultK0sAntiLambda"), motherPt, inCent, multiplicity, motherMass);
+          break;
+        default:
+          break;
       }
     }
   }
   PROCESS_SWITCH(Xi1820Analysis, processMCGen, "Process Event for MC (Generated at selected events)", false);
 
-  void processMCTruth(aod::McParticles const& mcParticles) // ->Let's keep it and use for injected MC QA...!
+  void processMCTruth(GenMCCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles) // ->Let's keep it and use for injected MC QA...!
   {
     // Process MC generated particles (no reconstruction requirement)
     // Charged and neutral Xi(1820) states have distinct PDG codes.
+    const bool isGenEventSelected = (!additionalConfig.cMCVtxIn10 || std::abs(mcCollision.posZ()) < MCVertexZMax) &&
+                                    (!additionalConfig.cMCINELgt0 || mcCollision.isInelGt0());
+    const auto genMultiplicity = mcCollision.multMCNParticlesEta05();
+    if (isGenEventSelected) {
+      histos.fill(HIST("MC/hMCTruthGenEvents"), genMultiplicity);
+    }
 
     for (const auto& mcParticle : mcParticles) {
       // Look for Xi(1820) - PDG code can vary, check for resonance mass ~1820 MeV
@@ -2029,6 +2157,29 @@ struct Xi1820Analysis {
       histos.fill(HIST("MC/hMCTruthXi1820Pt"), pt);
       histos.fill(HIST("MC/hMCTruthXi1820PtEta"), pt, eta);
       histos.fill(HIST("MC/hMCTruthXi1820Y"), y);
+
+      if (isGenEventSelected && passesRapidity(y) && mcParticle.has_daughters()) {
+        const auto daughterIds = mcParticle.daughtersIds();
+        const auto genDaughter1 = mcParticles.rawIteratorAt(daughterIds[0] - mcParticles.offset());
+        const auto genDaughter2 = mcParticles.rawIteratorAt(daughterIds[1] - mcParticles.offset());
+        const auto genMass = daughterPairMass(mcParticles, mcParticle.globalIndex());
+        switch (genChannel(pdg, genDaughter1.pdgCode(), genDaughter2.pdgCode())) {
+          case kGenKminusLambda:
+            histos.fill(HIST("MC/hMCTruthPtMultKminusLambda"), pt, genMultiplicity, genMass);
+            break;
+          case kGenKplusAntiLambda:
+            histos.fill(HIST("MC/hMCTruthPtMultKplusAntiLambda"), pt, genMultiplicity, genMass);
+            break;
+          case kGenK0sLambda:
+            histos.fill(HIST("MC/hMCTruthPtMultK0sLambda"), pt, genMultiplicity, genMass);
+            break;
+          case kGenK0sAntiLambda:
+            histos.fill(HIST("MC/hMCTruthPtMultK0sAntiLambda"), pt, genMultiplicity, genMass);
+            break;
+          default:
+            break;
+        }
+      }
 
       // Get daughters
       auto daughters = mcParticle.daughters_as<aod::McParticles>();
