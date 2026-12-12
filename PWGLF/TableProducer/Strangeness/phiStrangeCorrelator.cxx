@@ -490,7 +490,7 @@ struct V0ReducedCandProducer {
     Configurable<std::vector<double>> binspTLambda{"binspTLambda", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0}, "pT bin limits for Lambda"};
   } v0Configs;
 
-  Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 1.2, 1.6, 2.0, 2.5, 3.0, 4.0, 6.0}, "pT bin limits for Xi"};
+  Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 1.2, 1.6, 2.0, 2.4, 3.0, 4.2, 6.5}, "pT bin limits of the mother Xi in the Lambda feed-down histograms: the Xi binning of phi-strange-correlation, or one whose edges include it"};
 
   // Constants
   static constexpr double MassK0S = o2::constants::physics::MassK0Short;
@@ -531,8 +531,12 @@ struct V0ReducedCandProducer {
     histos.add("h3LambdaCandidatesMass", "#Lambda candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTLambdaAxis, massLambdaAxis});
     histos.add("h3AntiLambdaCandidatesMass", "#bar{#Lambda} candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTLambdaAxis, massLambdaAxis});
 
-    histos.add("h2LambdaFromXi", "#Lambda from #Xi", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
-    histos.add("h2AntiLambdaFromXi", "#bar{#Lambda} from #Xi", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
+    // Numerators of the feed-down matrix (reconstructed Lambda pT, mother Xi pT), the charged and the neutral mother apart:
+    // their sum subtracts the Xi0 with the generator's Xi-/Xi0 ratio, twice the charged one is the alternative.
+    histos.add("h2LambdaFromChargedXi", "#Lambda from #Xi^{-}", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
+    histos.add("h2LambdaFromNeutralXi", "#Lambda from #Xi^{0}", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
+    histos.add("h2AntiLambdaFromChargedXi", "#bar{#Lambda} from #bar{#Xi}^{+}", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
+    histos.add("h2AntiLambdaFromNeutralXi", "#bar{#Lambda} from #bar{#Xi}^{0}", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
   }
 
   template <V0Type v0Type>
@@ -679,19 +683,22 @@ struct V0ReducedCandProducer {
         return;
       }
 
-      if constexpr ((v0Type == kLambda || v0Type == kAntiLambda)) {
+      if constexpr (v0Type == kLambda) {
         if (v0.has_mcMotherParticle()) {
           auto v0McMotherParticle = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
-          if (std::abs(v0McMotherParticle.y()) <= v0Configs.yAcceptance) {
-            if constexpr (v0Type == kLambda) {
-              if (v0McMotherParticle.pdgCode() == PDG_t::kXiMinus || v0McMotherParticle.pdgCode() == o2::constants::physics::Pdg::kXi0) {
-                histos.fill(HIST("h2LambdaFromXi"), v0McParticle.pt(), v0McMotherParticle.pt());
-              }
-            } else if constexpr (v0Type == kAntiLambda) {
-              if (v0McMotherParticle.pdgCode() == PDG_t::kXiPlusBar || v0McMotherParticle.pdgCode() == -o2::constants::physics::Pdg::kXi0) {
-                histos.fill(HIST("h2AntiLambdaFromXi"), v0McParticle.pt(), v0McMotherParticle.pt());
-              }
-            }
+          if (v0McMotherParticle.pdgCode() == PDG_t::kXiMinus) {
+            histos.fill(HIST("h2LambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+          } else if (v0McMotherParticle.pdgCode() == o2::constants::physics::Pdg::kXi0) {
+            histos.fill(HIST("h2LambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+          }
+        }
+      } else if constexpr (v0Type == kAntiLambda) {
+        if (v0.has_mcMotherParticle()) {
+          auto v0McMotherParticle = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
+          if (v0McMotherParticle.pdgCode() == PDG_t::kXiPlusBar) {
+            histos.fill(HIST("h2AntiLambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+          } else if (v0McMotherParticle.pdgCode() == -o2::constants::physics::Pdg::kXi0) {
+            histos.fill(HIST("h2AntiLambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
           }
         }
       }
