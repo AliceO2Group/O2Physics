@@ -276,9 +276,9 @@ class TrackSelection
   float mMaxChi2PerClusterITS{1e10f};                 // max its fit chi2 per ITS cluster
   float mMinNCrossedRowsOverFindableClustersTPC{0.f}; // min ratio crossed rows / findable clusters
 
-  float mMaxDcaXY{1e10f};                       // max dca in xy plane
-  float mMaxDcaZ{1e10f};                        // max dca in z direction
-  std::function<float(float)> mMaxDcaXYPtDep{}; // max dca in xy plane as function of pT
+  float mMaxDcaXY{1e10f};                     // max dca in xy plane
+  float mMaxDcaZ{1e10f};                      // max dca in z direction
+  std::function<float(float)> mMaxDcaXYPtDep; // max dca in xy plane as function of pT
 
   float mMaxTPCFractionSharedCls{1e10f}; // max fraction of shared TPC clusters
 
@@ -287,7 +287,7 @@ class TrackSelection
   bool mRequireGoldenChi2{false}; // require golden chi2 cut (Run 2 only)
 
   // vector of ITS requirements (minNRequiredHits, bitmask of requiredLayers)
-  std::vector<std::pair<int8_t, uint8_t>> mRequiredITSHits{};
+  std::vector<std::pair<int8_t, uint8_t>> mRequiredITSHits;
 
   ClassDefNV(TrackSelection, 2);
 };

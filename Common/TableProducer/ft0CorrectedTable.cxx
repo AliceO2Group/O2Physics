@@ -47,7 +47,7 @@ struct ft0CorrectedTable {
   Configurable<std::string> cfgUrl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> cfgPathGrpLhcIf{"ccdb-path-grplhcif", "GLO/Config/GRPLHCIF", "Path on the CCDB for the GRPLHCIF object"};
   Configurable<int64_t> cfgTimestamp{"ccdb-timestamp", -1, "timestamp of the object"};
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Producer
   Produces<o2::aod::FT0sCorrected> table;

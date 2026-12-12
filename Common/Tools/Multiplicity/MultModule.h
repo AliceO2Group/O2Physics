@@ -353,36 +353,21 @@ struct standardConfigurables : o2::framework::ConfigurableGroup {
 class MultModule
 {
  public:
-  MultModule()
-  {
-    // constructor
-    mRunNumber = 0;
-    mRunNumberCentrality = 0;
-    lCalibLoaded = false;
-    lCalibObjects = nullptr;
-    hVtxZFV0A = nullptr;
-    hVtxZFT0A = nullptr;
-    hVtxZFT0C = nullptr;
-    hVtxZFDDA = nullptr;
-    hVtxZFDDC = nullptr;
-    hVtxZNTracks = nullptr;
-    hVtxZNMFTTracks = nullptr;
-    hVtxZNGlobalTracks = nullptr;
-  }
+  MultModule() = default;
 
   // internal: calib related, vtx-z profiles
-  int mRunNumber;
-  int mRunNumberCentrality;
-  bool lCalibLoaded;
-  TList* lCalibObjects;
-  TProfile* hVtxZFV0A;
-  TProfile* hVtxZFT0A;
-  TProfile* hVtxZFT0C;
-  TProfile* hVtxZFDDA;
-  TProfile* hVtxZFDDC;
-  TProfile* hVtxZNTracks;
-  TProfile* hVtxZNMFTTracks;    // non-legacy, added August/2025
-  TProfile* hVtxZNGlobalTracks; // non-legacy, added August/2025
+  int mRunNumber{0};
+  int mRunNumberCentrality{0};
+  bool lCalibLoaded{false};
+  TList* lCalibObjects{nullptr};
+  TProfile* hVtxZFV0A{nullptr};
+  TProfile* hVtxZFT0A{nullptr};
+  TProfile* hVtxZFT0C{nullptr};
+  TProfile* hVtxZFDDA{nullptr};
+  TProfile* hVtxZFDDC{nullptr};
+  TProfile* hVtxZNTracks{nullptr};
+  TProfile* hVtxZNMFTTracks{nullptr};    // non-legacy, added August/2025
+  TProfile* hVtxZNGlobalTracks{nullptr}; // non-legacy, added August/2025
 
   // declaration of structs here
   // (N.B.: will be invisible to the outside, create your own copies)
@@ -425,17 +410,14 @@ class MultModule
     TH1* mhMultSelCalib = nullptr;
   } Run2CL1Info;
   struct CalibrationInfo {
-    std::string name = "";
+    std::string name;
     bool mCalibrationStored = false;
     TH1* mhMultSelCalib = nullptr;
     float mMCScalePars[6] = {0.0};
     TFormula* mMCScale = nullptr;
     explicit CalibrationInfo(std::string name)
-      : name(std::move(name)),
-        mCalibrationStored(false),
-        mhMultSelCalib(nullptr),
-        mMCScalePars{0.0},
-        mMCScale(nullptr)
+      : name(std::move(name))
+
     {
     }
     bool isSane(bool fatalize = false)
@@ -1486,7 +1468,7 @@ class MultModule
   {
     float cV0M = 105.0f;
     if (Run2V0MInfo.mCalibrationStored) {
-      float v0m;
+      float v0m = NAN;
       if (Run2V0MInfo.mMCScale != nullptr) {
         v0m = scaleMC(mults.multFV0A + mults.multFV0C, Run2V0MInfo.mMCScalePars);
         LOGF(debug, "Unscaled v0m: %f, scaled v0m: %f", mults.multFV0A + mults.multFV0C, v0m);

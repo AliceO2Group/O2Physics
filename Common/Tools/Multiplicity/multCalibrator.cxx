@@ -38,20 +38,19 @@ const TString multCalibrator::fCentEstimName[kNCentEstim] = {
   "RawV0M", "RawT0M", "RawFDD", "RawNTracks",
   "ZeqV0M", "ZeqT0M", "ZeqFDD", "ZeqNTracks"};
 
-multCalibrator::multCalibrator() : TNamed(),
-                                   lDesiredBoundaries(0),
+multCalibrator::multCalibrator() : lDesiredBoundaries(0),
                                    lNDesiredBoundaries(0),
                                    fkPrecisionWarningThreshold(1000.0),
                                    fInputFileName("AnalysisResults.root"),
                                    fOutputFileName("CCDB-objects.root"),
                                    fAnchorPointValue(-1),
                                    fAnchorPointPercentage(100),
-                                   fCalibHists(0x0),
+                                   fCalibHists(new TList()),
                                    fPrecisionHistogram(0x0)
 {
   // Constructor
   // Make sure the TList owns its objects
-  fCalibHists = new TList();
+
   fCalibHists->SetOwner(kTRUE);
 }
 
@@ -63,12 +62,12 @@ multCalibrator::multCalibrator(const char* name, const char* title) : TNamed(nam
                                                                       fOutputFileName("CCDB-objects.root"),
                                                                       fAnchorPointValue(-1),
                                                                       fAnchorPointPercentage(90),
-                                                                      fCalibHists(0x0),
+                                                                      fCalibHists(new TList()),
                                                                       fPrecisionHistogram(0x0)
 {
   // Named Constructor
   // Make sure the TList owns its objects
-  fCalibHists = new TList();
+
   fCalibHists->SetOwner(kTRUE);
 }
 //________________________________________________________________
