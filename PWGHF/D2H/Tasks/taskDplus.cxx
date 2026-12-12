@@ -387,7 +387,7 @@ struct HfTaskDplus {
       std::array pion2Mom{trackPion2.px(), trackPion2.py(), trackPion2.pz()};
       double const massKPiProngs01 = RecoDecay::m(std::array{pion1Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
       double const massKPiProngs12 = RecoDecay::m(std::array{pion2Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
-      minDeltaMass = std::min(massKPiProngs01, massKPiProngs12);
+      minDeltaMass = std::min(HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs01, HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs12);
     }
 
     std::vector<double> valuesToFillMcRec;
