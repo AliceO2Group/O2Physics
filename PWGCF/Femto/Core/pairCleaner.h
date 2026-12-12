@@ -238,7 +238,7 @@ class BasePairCleaner
   };
 
   // require both particles to have the same first ancestor, i.e. the same direct mother
-  // there is exactly one row in the mother table per generated mother, so comparing the indices is sufficient
+  // the mother is a row of FMcParticles and there is exactly one row per generated particle, so comparing the indices is sufficient
   template <typename T1, typename T2>
   bool mcPairHasCommonMother(T1 const& particle1, T2 const& particle2) const
   {

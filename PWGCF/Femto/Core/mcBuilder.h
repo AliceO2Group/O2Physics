@@ -45,7 +45,7 @@ namespace o2::analysis::femto::mcbuilder
 struct ConfMc : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("MonteCarlo");
   o2::framework::Configurable<bool> passThrough{"passThrough", false, "Passthrough all MC collisions and particles"};
-  o2::framework::Configurable<int> ancestryDepth{"ancestryDepth", 1, "MC reco: number of generations of ancestors stored for the particles the reconstructed particles are labelled with (1: mother, 2: also the grandmother, ...). Generated particles (mc only and pass through) get no extra ancestors, their mother is linked if it is stored anyway"};
+  o2::framework::Configurable<int> ancestryDepth{"ancestryDepth", 1, "MC reco: number of generations of ancestors stored for the particles the reconstructed particles are labelled with (1: mother, 2: also the grandmother, ...; at least 1). Generated particles (mc only and pass through) get no extra ancestors, their mother is linked if it is stored anyway"};
   o2::framework::Configurable<bool> storePartonicMothers{"storePartonicMothers", true, "Store the partonic mother of every stored particle (not limited by ancestryDepth)"};
   o2::framework::Configurable<bool> findLastPartonicMother{"findLastPartonicMother", true, "If true, the partonic mother will be the first parton directly after the initial collision. If false, the partonic mother will be the last parton before hadronization"};
   o2::framework::Configurable<float> etaAcceptanceMcOnly{"etaAcceptanceMcOnly", 0.8, "For MC ONLY processing. |eta| acceptance for estimating primary track multiplicity"};
@@ -146,8 +146,9 @@ class McBuilder
     mEtaAcceptanceMcReco = config.etaAcceptanceMcReco.value;
     mFindLastPartonicMother = config.findLastPartonicMother.value;
     mAncestryDepth = config.ancestryDepth.value;
-    if (mAncestryDepth < 0) {
-      LOG(fatal) << "MonteCarlo.ancestryDepth has to be >= 0. Breaking...";
+    if (mAncestryDepth < 1) {
+      // the mother of the daughters is the label of resonances, Sigma0s, ... and the true mother is needed by the pair cleaner
+      LOG(fatal) << "MonteCarlo.ancestryDepth has to be >= 1 (1: mother, 2: also the grandmother, ...). Breaking...";
     }
     mStorePartonicMothers = config.storePartonicMothers.value;
     mCharmYGenMax = config.charmYGenMax.value;

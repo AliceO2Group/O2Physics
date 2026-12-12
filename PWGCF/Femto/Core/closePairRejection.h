@@ -458,34 +458,34 @@ class CloseTrackRejection
       mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kAverage, HistTable)), mDeta, mAverageDphistar);
     }
 
-    // fill radii hists
+    // fill radii hists (each radius on its own: daughters of decays start beyond the inner radii)
     if (mPlotAllRadii) {
       if (mDphistarMask.at(0)) {
         mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius0, HistTable)), mDetastar.at(0), mDphistar.at(0));
-        if (mDphistarMask.at(1)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius1, HistTable)), mDetastar.at(1), mDphistar.at(1));
-        }
-        if (mDphistarMask.at(2)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius2, HistTable)), mDetastar.at(2), mDphistar.at(2));
-        }
-        if (mDphistarMask.at(3)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius3, HistTable)), mDetastar.at(3), mDphistar.at(3));
-        }
-        if (mDphistarMask.at(4)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius4, HistTable)), mDetastar.at(4), mDphistar.at(4));
-        }
-        if (mDphistarMask.at(5)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius5, HistTable)), mDetastar.at(5), mDphistar.at(5));
-        }
-        if (mDphistarMask.at(6)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius6, HistTable)), mDetastar.at(6), mDphistar.at(6));
-        }
-        if (mDphistarMask.at(7)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius7, HistTable)), mDetastar.at(7), mDphistar.at(7));
-        }
-        if (mDphistarMask.at(8)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius8, HistTable)), mDetastar.at(8), mDphistar.at(8));
-        }
+      }
+      if (mDphistarMask.at(1)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius1, HistTable)), mDetastar.at(1), mDphistar.at(1));
+      }
+      if (mDphistarMask.at(2)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius2, HistTable)), mDetastar.at(2), mDphistar.at(2));
+      }
+      if (mDphistarMask.at(3)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius3, HistTable)), mDetastar.at(3), mDphistar.at(3));
+      }
+      if (mDphistarMask.at(4)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius4, HistTable)), mDetastar.at(4), mDphistar.at(4));
+      }
+      if (mDphistarMask.at(5)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius5, HistTable)), mDetastar.at(5), mDphistar.at(5));
+      }
+      if (mDphistarMask.at(6)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius6, HistTable)), mDetastar.at(6), mDphistar.at(6));
+      }
+      if (mDphistarMask.at(7)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius7, HistTable)), mDetastar.at(7), mDphistar.at(7));
+      }
+      if (mDphistarMask.at(8)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius8, HistTable)), mDetastar.at(8), mDphistar.at(8));
       }
     }
   }
