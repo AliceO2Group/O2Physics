@@ -16,7 +16,8 @@
 /// producer ran with LambdaTables.produceLambdas and PhotonTables.producePhotons, not the Lite variants,
 /// or the Lite tables were converted back before running this task).
 /// FSigma0Extras additionally needs FLambdaExtras and FPhotonExtras (processDataWithExtras).
-/// TODO: FSigma0Labels: the Sigma0 currently gets the label of its Lambda daughter since photons are not implemented for femto MC.
+/// FSigma0Labels: the Sigma0 gets the label of its Lambda daughter (it is not stored as a femto mc particle); the
+/// analysis identifies a true Sigma0 from the mothers of the Lambda and of the photon (FPhotonLabels).
 /// \author Yakiv Paroviak, CTU in Prague, yakiv.paroviak@cern.ch
 
 #include "PWGCF/Femto/Core/collisionBuilder.h"

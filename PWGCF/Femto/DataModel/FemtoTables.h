@@ -2694,6 +2694,7 @@ namespace femtomcparticle
 DECLARE_SOA_COLUMN(Origin, origin, o2::analysis::femto::datatypes::McOriginType); //! Multiplicity of the event as given by the generator in |eta|<0.8
 DECLARE_SOA_COLUMN(PdgCode, pdgCode, int);                                        //! Multiplicity of the event as given by the generator in |eta|<0.8
 DECLARE_SOA_INDEX_COLUMN(FMcCol, fMcCol);                                         //!
+DECLARE_SOA_COLUMN(GrandMotherPdgCode, grandMotherPdgCode, int);                  //! pdg code of the mother of a mother (0: none or unknown)
 } // namespace femtomcparticle
 
 // table for basic track information
@@ -2717,7 +2718,7 @@ using FMcParticle = FMcParticles::iterator;
 using StoredFMcParticles = StoredFMcParticles_001;
 using StoredFMcParticle = StoredFMcParticles::iterator;
 
-DECLARE_SOA_TABLE_STAGED_VERSIONED(FMcMothers_001, "FMCMOTHER", 1, //! first direct mother of the monte carlo particle
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FMcMothers_001, "FMCMOTHER", 1, //! legacy first direct mother of the monte carlo particle (see femtoProducerMcMotherConverter001To002)
                                    o2::soa::Index<>,               // no collision index needed since the mother is retrieved from the daughter mc particle
                                    femtomcparticle::Origin,
                                    femtomcparticle::PdgCode,
@@ -2733,9 +2734,26 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FMcMothers_001, "FMCMOTHER", 1, //! first dir
                                    femtobase::dynamic::Theta<femtobase::stored::Eta>,
                                    femtobase::dynamic::Y<femtobase::stored::SignedPt, femtobase::stored::Eta>); // mass is a free argument, e.g. mother.y(mass)
 
-using FMcMothers = FMcMothers_001;
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FMcMothers_002, "FMCMOTHER", 2, //! first direct mother of the monte carlo particle, with the pdg code of its own mother
+                                   o2::soa::Index<>,               // no collision index needed since the mother is retrieved from the daughter mc particle
+                                   femtomcparticle::Origin,
+                                   femtomcparticle::PdgCode,
+                                   femtobase::stored::SignedPt,
+                                   femtobase::stored::Eta,
+                                   femtobase::stored::Phi,
+                                   femtomcparticle::GrandMotherPdgCode, // e.g. the pdg code of the mother of a resonance whose label points to this row
+                                   femtobase::dynamic::Sign<femtobase::stored::SignedPt>,
+                                   femtobase::dynamic::Pt<femtobase::stored::SignedPt>,
+                                   femtobase::dynamic::P<femtobase::stored::SignedPt, femtobase::stored::Eta>,
+                                   femtobase::dynamic::Px<femtobase::stored::SignedPt, femtobase::stored::Phi>,
+                                   femtobase::dynamic::Py<femtobase::stored::SignedPt, femtobase::stored::Phi>,
+                                   femtobase::dynamic::Pz<femtobase::stored::SignedPt, femtobase::stored::Eta>,
+                                   femtobase::dynamic::Theta<femtobase::stored::Eta>,
+                                   femtobase::dynamic::Y<femtobase::stored::SignedPt, femtobase::stored::Eta>); // mass is a free argument, e.g. mother.y(mass)
+
+using FMcMothers = FMcMothers_002;
 using FMcMother = FMcMothers::iterator;
-using StoredFMcMothers = StoredFMcMothers_001;
+using StoredFMcMothers = StoredFMcMothers_002;
 using StoredFMcMother = StoredFMcMothers::iterator;
 
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FMcPartMoths_001, "FMCPARTMOTH", 1, //! first partonic mother of the monte carlo particle after hadronization
@@ -2779,6 +2797,14 @@ using FDaughterLabels = FDaughterLabels_001;
 using FDaughterLabel = FDaughterLabels::iterator;
 using StoredFDaughterLabels = StoredFDaughterLabels_001;
 using StoredFDaughterLabel = StoredFDaughterLabels::iterator;
+
+// the mc particle of a PCM photon is the common mother of its two legs (-1 if the legs have no common mother)
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FPhotonLabels_001, "FPHOTONLABEL", 1, //! label from femto photon to femto mc particle
+                                   femtolabels::FMcParticleId);
+using FPhotonLabels = FPhotonLabels_001;
+using FPhotonLabel = FPhotonLabels::iterator;
+using StoredFPhotonLabels = StoredFPhotonLabels_001;
+using StoredFPhotonLabel = StoredFPhotonLabels::iterator;
 
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FLambdaLabels_001, "FLAMBDALABEL", 1, //! label from femto lambda to femto mc particle
                                    femtolabels::FMcParticleId);
@@ -2849,6 +2875,44 @@ using FOmegaLabels = FOmegaLabels_001;
 using FOmegaLabel = FOmegaLabels::iterator;
 using StoredFOmegaLabels = StoredFOmegaLabels_001;
 using StoredFOmegaLabel = StoredFOmegaLabels::iterator;
+
+// resonances reconstructed from two labelled daughters are not stored as femto mc particles: their label points to
+// the common mother of the daughters in FMcMothers (-1 if the daughters have no common mother), which carries the
+// true kinematics, pdg code and origin of the resonance
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FPi0Labels_001, "FPI0LABEL", 1, //! label from femto pi0 to the femto mc mother of its daughters
+                                   femtolabels::FMcMotherId);
+using FPi0Labels = FPi0Labels_001;
+using FPi0Label = FPi0Labels::iterator;
+using StoredFPi0Labels = StoredFPi0Labels_001;
+using StoredFPi0Label = StoredFPi0Labels::iterator;
+
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FEtaLabels_001, "FETALABEL", 1, //! label from femto eta to the femto mc mother of its daughters
+                                   femtolabels::FMcMotherId);
+using FEtaLabels = FEtaLabels_001;
+using FEtaLabel = FEtaLabels::iterator;
+using StoredFEtaLabels = StoredFEtaLabels_001;
+using StoredFEtaLabel = StoredFEtaLabels::iterator;
+
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FRho0Labels_001, "FRHO0LABEL", 1, //! label from femto rho0 to the femto mc mother of its daughters
+                                   femtolabels::FMcMotherId);
+using FRho0Labels = FRho0Labels_001;
+using FRho0Label = FRho0Labels::iterator;
+using StoredFRho0Labels = StoredFRho0Labels_001;
+using StoredFRho0Label = StoredFRho0Labels::iterator;
+
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FPhiLabels_001, "FPHILABEL", 1, //! label from femto phi to the femto mc mother of its daughters
+                                   femtolabels::FMcMotherId);
+using FPhiLabels = FPhiLabels_001;
+using FPhiLabel = FPhiLabels::iterator;
+using StoredFPhiLabels = StoredFPhiLabels_001;
+using StoredFPhiLabel = StoredFPhiLabels::iterator;
+
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FKstar0Labels_001, "FKSTAR0LABEL", 1, //! label from femto k0star (and k0starbar) to the femto mc mother of its daughters
+                                   femtolabels::FMcMotherId);
+using FKstar0Labels = FKstar0Labels_001;
+using FKstar0Label = FKstar0Labels::iterator;
+using StoredFKstar0Labels = StoredFKstar0Labels_001;
+using StoredFKstar0Label = StoredFKstar0Labels::iterator;
 
 // for mc only processing, we also need Labels pointing from mc particles to mothers and partonic mothers
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FMcMotherLabels_001, "FMCMOTHERLABEL", 1, //! labels from femto mc particle to its mother and partonic mother

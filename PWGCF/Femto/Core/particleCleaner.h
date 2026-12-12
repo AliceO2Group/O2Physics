@@ -21,6 +21,7 @@
 #include <CommonConstants/MathConstants.h>
 #include <Framework/Configurable.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,15 @@ using ConfD0Cleaner2 = ConfParticleCleaner<PrefixD0Cleaner2>;
 
 constexpr const char PrefixLcCleaner1[] = "LcCleaner1";
 using ConfLcCleaner1 = ConfParticleCleaner<PrefixLcCleaner1>;
+
+constexpr const char PrefixPi0Cleaner1[] = "Pi0Cleaner1";
+using ConfPi0Cleaner1 = ConfParticleCleaner<PrefixPi0Cleaner1>;
+
+constexpr const char PrefixEtaCleaner1[] = "EtaCleaner1";
+using ConfEtaCleaner1 = ConfParticleCleaner<PrefixEtaCleaner1>;
+
+constexpr const char PrefixTwoTrackResonanceCleaner1[] = "TwoTrackResonanceCleaner1";
+using ConfTwoTrackResonanceCleaner1 = ConfParticleCleaner<PrefixTwoTrackResonanceCleaner1>;
 
 constexpr const char PrefixK0shortCleaner1[] = "K0shortCleaner1";
 constexpr const char PrefixK0shortCleaner2[] = "K0shortCleaner2";
@@ -164,16 +174,41 @@ class ParticleCleaner
       return true;
     }
 
-    // No MC particle at all → no mother/partonic-mother info is reachable either,
-    // since that lookup now goes through the mc particle row.
-    if (!particle.has_fMcParticle()) {
-      return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
-             !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
-             !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
+    // resonances reconstructed from two labelled daughters are labelled with the common mother of the daughters
+    // (FMcMothers), which is their truth: its pdg code is checked, and the pdg code of its own mother is stored with
+    // it (grandMotherPdgCode, 0 if none), so the mother requirements are checked on that. There is no partonic
+    // mother and no mother kinematics for them.
+    if constexpr (!requires { particle.has_fMcParticle(); }) {
+      if (!particle.has_fMcMother()) {
+        return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
+               !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
+               !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
+      }
+      if (mRejectParticleWithoutMcPartonicMother || !mRequiredPartonicMotherPdgCodes.empty()) {
+        return false;
+      }
+      auto truth = particle.template fMcMother_as<T3>();
+      auto contains = [](std::vector<int> const& pdgCodes, int pdgCode) { return std::find(pdgCodes.begin(), pdgCodes.end(), pdgCode) != pdgCodes.end(); };
+      const bool hasRequiredPdgCode = mRequiredPdgCodes.empty() || contains(mRequiredPdgCodes, truth.pdgCode());
+      const bool hasRejectedPdgCode = contains(mRejectedPdgCodes, truth.pdgCode());
+      const int motherPdgCode = truth.grandMotherPdgCode();
+      if (motherPdgCode == 0 && (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty())) {
+        return false;
+      }
+      const bool hasMotherWithRequiredPdgCode = mRequiredMotherPdgCodes.empty() || contains(mRequiredMotherPdgCodes, motherPdgCode);
+      const bool hasMotherWithRejectedPdgCode = motherPdgCode != 0 && contains(mRejectedMotherPdgCodes, motherPdgCode);
+      return hasRequiredPdgCode && !hasRejectedPdgCode && hasMotherWithRequiredPdgCode && !hasMotherWithRejectedPdgCode;
+    } else {
+      // No MC particle at all → no mother/partonic-mother info is reachable either,
+      // since that lookup now goes through the mc particle row.
+      if (!particle.has_fMcParticle()) {
+        return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
+               !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
+               !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
+      }
+      auto mcParticle = particle.template fMcParticle_as<T2>();
+      return this->isClean(mcParticle, mcMothers, mcPartonicMothers);
     }
-
-    auto mcParticle = particle.template fMcParticle_as<T2>();
-    return this->isClean(mcParticle, mcMothers, mcPartonicMothers);
   }
 
   // mc only

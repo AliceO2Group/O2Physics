@@ -287,6 +287,23 @@ concept HasEventShapeRow = requires(T row) {
 template <typename T>
 concept HasEventShape = HasEventShapeRow<std::decay_t<T>> || (requires { typename std::decay_t<T>::iterator; } && HasEventShapeRow<typename std::decay_t<T>::iterator>);
 
+/// row in FMcMothers of the common mother of two labelled particles (e.g. the daughters of a resonance), -1 if they
+/// have no common mother. Mothers are stored once per generated particle, so the same row means the same mother.
+/// TMcParticles: FMcParticles joined with FMcMotherLabels
+template <typename TMcParticles, typename T1, typename T2>
+int64_t commonMcMotherRow(T1 const& particle1, T2 const& particle2)
+{
+  if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
+    return -1;
+  }
+  auto mcParticle1 = particle1.template fMcParticle_as<TMcParticles>();
+  auto mcParticle2 = particle2.template fMcParticle_as<TMcParticles>();
+  if (!mcParticle1.has_fMcMother() || !mcParticle2.has_fMcMother() || mcParticle1.fMcMotherId() != mcParticle2.fMcMotherId()) {
+    return -1;
+  }
+  return mcParticle1.fMcMotherId();
+}
+
 /// Azimuth of the momentum of a charged particle at the primary vertex, from its azimuth at the decay vertex.
 /// The decay vertex (xDecay, yDecay) has to be given relative to the primary vertex. In a solenoidal field the transverse
 /// trajectory is a circle through both points, and the tangents at the two ends of a chord make the same angle with it:

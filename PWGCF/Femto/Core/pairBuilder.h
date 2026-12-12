@@ -1709,24 +1709,30 @@ class PairTrackTwoPhotonResonanceBuilder
             typename T12,
             typename T13,
             typename T14,
-            typename T15>
+            typename T15,
+            typename T16,
+            typename T17>
   void init(o2::framework::HistogramRegistry* registry,
             T1 const& confCollisionBinning,
             T2 const& confTrackSelection,
-            T3 const& confResonanceSelection,
-            T4 const& confCpr,
-            T5 const& confMixing,
-            T6 const& confPairBinning,
-            T7 const& confPairCuts,
-            T8 const& confDauQaBinning,
-            std::map<T9, std::vector<o2::framework::AxisSpec>> const& colHistSpec,
-            std::map<T10, std::vector<o2::framework::AxisSpec>> const& trackHistSpec,
-            std::map<T11, std::vector<o2::framework::AxisSpec>> const& resonanceHistSpec,
-            std::map<T12, std::vector<o2::framework::AxisSpec>> const& dauHistSpec,
-            std::map<T13, std::vector<o2::framework::AxisSpec>> const& pairHistSpec,
-            std::map<T14, std::vector<o2::framework::AxisSpec>> const& cprHistSpec,
-            std::map<T15, std::vector<o2::framework::AxisSpec>> const& pairCleanerHistSpec)
+            T3 const& confTrackCleaner,
+            T4 const& confResonanceSelection,
+            T5 const& confResonanceCleaner,
+            T6 const& confCpr,
+            T7 const& confMixing,
+            T8 const& confPairBinning,
+            T9 const& confPairCuts,
+            T10 const& confDauQaBinning,
+            std::map<T11, std::vector<o2::framework::AxisSpec>> const& colHistSpec,
+            std::map<T12, std::vector<o2::framework::AxisSpec>> const& trackHistSpec,
+            std::map<T13, std::vector<o2::framework::AxisSpec>> const& resonanceHistSpec,
+            std::map<T14, std::vector<o2::framework::AxisSpec>> const& dauHistSpec,
+            std::map<T15, std::vector<o2::framework::AxisSpec>> const& pairHistSpec,
+            std::map<T16, std::vector<o2::framework::AxisSpec>> const& cprHistSpec,
+            std::map<T17, std::vector<o2::framework::AxisSpec>> const& pairCleanerHistSpec)
   {
+    mTrackCleaner.init(confTrackCleaner);
+    mResonanceCleaner.init(confResonanceCleaner);
     mColHistManagerSe.template init<modeSe>(registry, colHistSpec, confCollisionBinning);
     mColHistManagerMe.template init<modeMe>(registry, colHistSpec, confCollisionBinning);
 
@@ -1767,6 +1773,37 @@ class PairTrackTwoPhotonResonanceBuilder
     return pairprocesshelpers::processSameEvent<mode>(trackSlice, resonanceSlice, col, mTrackHistManagerSe, mResonanceHistManagerSe, mPairHistManagerSe, mCprSe, mPcSe, mColHistManagerSe, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tie(photonTable));
   }
 
+  /// mc: the resonances are joined with their label table, the photons with FPhotonLabels
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
+  bool processSameEvent(T1 const& col, T2 const& mcCols, T3& trackPartition, T4& resonancePartition, T5& photonTable, T6 const& mcParticles, T7 const& mcMothers, T8 const& mcPartonicMothers, T9& cache)
+  {
+    auto trackSlice = trackPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    auto resonanceSlice = resonancePartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    if (trackSlice.size() < nLimitPartitionParticles || resonanceSlice.size() < nLimitPartitionParticles) {
+      return false;
+    }
+    mCprSe.setMagField(col.magField());
+    return pairprocesshelpers::processSameEvent<mode>(trackSlice, resonanceSlice, mcParticles, mcMothers, mcPartonicMothers, col, mcCols, mTrackHistManagerSe, mResonanceHistManagerSe, mPairHistManagerSe, mTrackCleaner, mResonanceCleaner, mCprSe, mPcSe, mColHistManagerSe, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tie(photonTable));
+  }
+
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12>
+  void processMixedEvent(T1 const& cols, T2 const& mcCols, T3& trackPartition, T4& resonancePartition, T5& photonTable, T6 const& mcParticles, T7 const& mcMothers, T8 const& mcPartonicMothers, T9& cache, T10& binsVtxMult, T11& binsVtxCent, T12& binsVtxMultCent)
+  {
+    switch (mMixingPolicy) {
+      case static_cast<int>(pairhistmanager::kVtxMult):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tie(photonTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tie(photonTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxMultCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tuple<>{}, std::tie(photonTable));
+        break;
+      default:
+        LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
+    }
+  }
+
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
   void processMixedEvent(T1 const& cols, T2& trackPartition, T3& resonancePartition, T4& photonTable, T5& cache, T6& binsVtxMult, T7& binsVtxCent, T8& binsVtxMultCent)
   {
@@ -1796,6 +1833,8 @@ class PairTrackTwoPhotonResonanceBuilder
   pairhistmanager::PairHistManager<prefixMe, modes::Particle::kTrack, modes::Particle::kTwoPhotonResonance> mPairHistManagerMe;
   closepairrejection::ClosePairRejectionTrackTwoPhotonResonance<prefixCprSe> mCprSe;
   closepairrejection::ClosePairRejectionTrackTwoPhotonResonance<prefixCprMe> mCprMe;
+  particlecleaner::ParticleCleaner mTrackCleaner;
+  particlecleaner::ParticleCleaner mResonanceCleaner;
   paircleaner::TrackTrackPairCleaner<paircleaner::PrefixPairCleanerTrackTwoPhotonResonanceSe> mPcSe;
   paircleaner::TrackTrackPairCleaner<paircleaner::PrefixPairCleanerTrackTwoPhotonResonanceMe> mPcMe;
   pairhistmanager::MixingPolicy mMixingPolicy = pairhistmanager::MixingPolicy::kVtxMult;
@@ -1985,24 +2024,30 @@ class PairTrackTwoTrackResonanceBuilder
             typename T12,
             typename T13,
             typename T14,
-            typename T15>
+            typename T15,
+            typename T16,
+            typename T17>
   void init(o2::framework::HistogramRegistry* registry,
             T1 const& confCollisionBinning,
             T2 const& confTrackSelection,
-            T3 const& confResonanceSelection,
-            T4 const& confCpr,
-            T5 const& confMixing,
-            T6 const& confPairBinning,
-            T7 const& confPairCuts,
-            std::map<T8, std::vector<o2::framework::AxisSpec>> const& colHistSpec,
-            std::map<T9, std::vector<o2::framework::AxisSpec>> const& trackHistSpec,
-            std::map<T10, std::vector<o2::framework::AxisSpec>> const& resonanceHistSpec,
-            std::map<T11, std::vector<o2::framework::AxisSpec>> const& posDauHistSpec,
-            std::map<T12, std::vector<o2::framework::AxisSpec>> const& negDauHistSpec,
-            std::map<T13, std::vector<o2::framework::AxisSpec>> const& pairHistSpec,
-            std::map<T14, std::vector<o2::framework::AxisSpec>> const& cprHistSpec,
-            std::map<T15, std::vector<o2::framework::AxisSpec>> const& pairCleanerHistSpec)
+            T3 const& confTrackCleaner,
+            T4 const& confResonanceSelection,
+            T5 const& confResonanceCleaner,
+            T6 const& confCpr,
+            T7 const& confMixing,
+            T8 const& confPairBinning,
+            T9 const& confPairCuts,
+            std::map<T10, std::vector<o2::framework::AxisSpec>> const& colHistSpec,
+            std::map<T11, std::vector<o2::framework::AxisSpec>> const& trackHistSpec,
+            std::map<T12, std::vector<o2::framework::AxisSpec>> const& resonanceHistSpec,
+            std::map<T13, std::vector<o2::framework::AxisSpec>> const& posDauHistSpec,
+            std::map<T14, std::vector<o2::framework::AxisSpec>> const& negDauHistSpec,
+            std::map<T15, std::vector<o2::framework::AxisSpec>> const& pairHistSpec,
+            std::map<T16, std::vector<o2::framework::AxisSpec>> const& cprHistSpec,
+            std::map<T17, std::vector<o2::framework::AxisSpec>> const& pairCleanerHistSpec)
   {
+    mTrackCleaner.init(confTrackCleaner);
+    mResonanceCleaner.init(confResonanceCleaner);
     mColHistManagerSe.template init<modeSe>(registry, colHistSpec, confCollisionBinning);
     mColHistManagerMe.template init<modeMe>(registry, colHistSpec, confCollisionBinning);
 
@@ -2042,6 +2087,37 @@ class PairTrackTwoTrackResonanceBuilder
     return pairprocesshelpers::processSameEvent<mode>(trackSlice, resonanaceSlice, col, mTrackHistManagerSe, mResonanceHistManagerSe, mPairHistManagerSe, mCprSe, mPcSe, mColHistManagerSe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable));
   }
 
+  /// mc: the tracks (also the resonance daughters) are joined with FTrackLabels, the resonances with their label table
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
+  bool processSameEvent(T1 const& col, T2 const& mcCols, T3& trackTable, T4& trackPartition, T5& resonancePartition, T6 const& mcParticles, T7 const& mcMothers, T8 const& mcPartonicMothers, T9& cache)
+  {
+    auto trackSlice = trackPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    auto resonanceSlice = resonancePartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    if (trackSlice.size() < nLimitPartitionParticles || resonanceSlice.size() < nLimitPartitionParticles) {
+      return false;
+    }
+    mCprSe.setMagField(col.magField());
+    return pairprocesshelpers::processSameEvent<mode>(trackSlice, resonanceSlice, mcParticles, mcMothers, mcPartonicMothers, col, mcCols, mTrackHistManagerSe, mResonanceHistManagerSe, mPairHistManagerSe, mTrackCleaner, mResonanceCleaner, mCprSe, mPcSe, mColHistManagerSe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable));
+  }
+
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12>
+  void processMixedEvent(T1 const& cols, T2 const& mcCols, T3& trackTable, T4& trackPartition, T5& resonancePartition, T6 const& mcParticles, T7 const& mcMothers, T8 const& mcPartonicMothers, T9& cache, T10& binsVtxMult, T11& binsVtxCent, T12& binsVtxMultCent)
+  {
+    switch (mMixingPolicy) {
+      case static_cast<int>(pairhistmanager::kVtxMult):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxMultCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(trackTable), std::tie(trackTable), std::tuple<>{}, std::tie(trackTable));
+        break;
+      default:
+        LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
+    }
+  }
+
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
   void processMixedEvent(T1 const& cols, T2& trackTable, T3& trackPartition, T4& resonancePartition, T5& cache, T6& binsVtxMult, T7& binsVtxCent, T8& binsVtxMultCent)
   {
@@ -2069,8 +2145,10 @@ class PairTrackTwoTrackResonanceBuilder
   twotrackresonancehistmanager::TwoTrackResonanceHistManager<prefixResonanceMe, prefixPosDauMe, prefixNegDauMe, resonanceType> mResonanceHistManagerMe;
   pairhistmanager::PairHistManager<prefixSe, modes::Particle::kTrack, modes::Particle::kTwoTrackResonance> mPairHistManagerSe;
   pairhistmanager::PairHistManager<prefixMe, modes::Particle::kTrack, modes::Particle::kTwoTrackResonance> mPairHistManagerMe;
-  closepairrejection::ClosePairRejectionTrackV0<prefixCprSe> mCprSe;                     // cpr for twotrackresonances and v0 work the same way
-  closepairrejection::ClosePairRejectionTrackV0<prefixCprMe> mCprMe;                     // cpr for twotrackresonances and v0 work the same way
+  closepairrejection::ClosePairRejectionTrackV0<prefixCprSe> mCprSe; // cpr for twotrackresonances and v0 work the same way
+  closepairrejection::ClosePairRejectionTrackV0<prefixCprMe> mCprMe; // cpr for twotrackresonances and v0 work the same way
+  particlecleaner::ParticleCleaner mTrackCleaner;
+  particlecleaner::ParticleCleaner mResonanceCleaner;
   paircleaner::TrackV0PairCleaner<paircleaner::PrefixPairCleanerTrackResonanceSe> mPcSe; // pc for twotrackresonances and v0 work the same way
   paircleaner::TrackV0PairCleaner<paircleaner::PrefixPairCleanerTrackResonanceMe> mPcMe; // pc for twotrackresonances and v0 work the same way
   pairhistmanager::MixingPolicy mMixingPolicy = pairhistmanager::MixingPolicy::kVtxMult;
@@ -2124,28 +2202,34 @@ class PairV0TwoTrackResonanceBuilder
             typename T16,
             typename T17,
             typename T18,
-            typename T19>
+            typename T19,
+            typename T20,
+            typename T21>
   void init(o2::framework::HistogramRegistry* registry,
             T1 const& confCollisionBinning,
             T2 const& confV0Selection,
-            T3 const& confResonanceSelection,
-            T4 const& confCprPos,
-            T5 const& confCprNeg,
-            T6 const& confMixing,
-            T7 const& confPairBinning,
-            T8 const& confPairCuts,
-            std::map<T9, std::vector<o2::framework::AxisSpec>> const& colHistSpec,
-            std::map<T10, std::vector<o2::framework::AxisSpec>> const& v0HistSpec,
-            std::map<T11, std::vector<o2::framework::AxisSpec>> const& V0posDauHistSpec,
-            std::map<T12, std::vector<o2::framework::AxisSpec>> const& V0negDauHistSpec,
-            std::map<T13, std::vector<o2::framework::AxisSpec>> const& resonanceHistSpec,
-            std::map<T14, std::vector<o2::framework::AxisSpec>> const& ResonancePosDauHistSpec,
-            std::map<T15, std::vector<o2::framework::AxisSpec>> const& ResonanceNegDauHistSpec,
-            std::map<T16, std::vector<o2::framework::AxisSpec>> const& pairHistSpec,
-            std::map<T17, std::vector<o2::framework::AxisSpec>> const& cprHistSpecPos,
-            std::map<T18, std::vector<o2::framework::AxisSpec>> const& cprHistSpecNeg,
-            std::map<T19, std::vector<o2::framework::AxisSpec>> const& pairCleanerHistSpec)
+            T3 const& confV0Cleaner,
+            T4 const& confResonanceSelection,
+            T5 const& confResonanceCleaner,
+            T6 const& confCprPos,
+            T7 const& confCprNeg,
+            T8 const& confMixing,
+            T9 const& confPairBinning,
+            T10 const& confPairCuts,
+            std::map<T11, std::vector<o2::framework::AxisSpec>> const& colHistSpec,
+            std::map<T12, std::vector<o2::framework::AxisSpec>> const& v0HistSpec,
+            std::map<T13, std::vector<o2::framework::AxisSpec>> const& V0posDauHistSpec,
+            std::map<T14, std::vector<o2::framework::AxisSpec>> const& V0negDauHistSpec,
+            std::map<T15, std::vector<o2::framework::AxisSpec>> const& resonanceHistSpec,
+            std::map<T16, std::vector<o2::framework::AxisSpec>> const& ResonancePosDauHistSpec,
+            std::map<T17, std::vector<o2::framework::AxisSpec>> const& ResonanceNegDauHistSpec,
+            std::map<T18, std::vector<o2::framework::AxisSpec>> const& pairHistSpec,
+            std::map<T19, std::vector<o2::framework::AxisSpec>> const& cprHistSpecPos,
+            std::map<T20, std::vector<o2::framework::AxisSpec>> const& cprHistSpecNeg,
+            std::map<T21, std::vector<o2::framework::AxisSpec>> const& pairCleanerHistSpec)
   {
+    mV0Cleaner.init(confV0Cleaner);
+    mResonanceCleaner.init(confResonanceCleaner);
     mColHistManagerSe.template init<modeSe>(registry, colHistSpec, confCollisionBinning);
     mColHistManagerMe.template init<modeMe>(registry, colHistSpec, confCollisionBinning);
 
@@ -2185,6 +2269,38 @@ class PairV0TwoTrackResonanceBuilder
     return pairprocesshelpers::processSameEvent<mode>(v0Slice, resonanaceSlice, col, mV0HistManagerSe, mResonanceHistManagerSe, mPairHistManagerSe, mCprSe, mPcSe, mColHistManagerSe, std::tuple<>{}, std::tie(daughterTable), std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable));
   }
 
+  /// mc: the daughters are joined with FDaughterLabels, the tracks (resonance daughters) with FTrackLabels, the v0s
+  /// and the resonances with their label tables
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10>
+  bool processSameEvent(T1 const& col, T2 const& mcCols, T3& trackTable, T4 const& daughterTable, T5& v0Partition, T6& resonancePartition, T7 const& mcParticles, T8 const& mcMothers, T9 const& mcPartonicMothers, T10& cache)
+  {
+    auto v0Slice = v0Partition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    auto resonanceSlice = resonancePartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    if (v0Slice.size() < nLimitPartitionParticles || resonanceSlice.size() < nLimitPartitionParticles) {
+      return false;
+    }
+    mCprSe.setMagField(col.magField());
+    return pairprocesshelpers::processSameEvent<mode>(v0Slice, resonanceSlice, mcParticles, mcMothers, mcPartonicMothers, col, mcCols, mV0HistManagerSe, mResonanceHistManagerSe, mPairHistManagerSe, mV0Cleaner, mResonanceCleaner, mCprSe, mPcSe, mColHistManagerSe, std::tuple<>{}, std::tie(daughterTable), std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable));
+  }
+
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13>
+  void processMixedEvent(T1 const& cols, T2 const& mcCols, T3& trackTable, T4 const& daughterTable, T5& v0Partition, T6& resonancePartition, T7 const& mcParticles, T8 const& mcMothers, T9 const& mcPartonicMothers, T10& cache, T11& binsVtxMult, T12& binsVtxCent, T13& binsVtxMultCent)
+  {
+    switch (mMixingPolicy) {
+      case static_cast<int>(pairhistmanager::kVtxMult):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, v0Partition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mV0Cleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mV0HistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tuple<>{}, std::tie(daughterTable), std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, v0Partition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mV0Cleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mV0HistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tuple<>{}, std::tie(daughterTable), std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable));
+        break;
+      case static_cast<int>(pairhistmanager::kVtxMultCent):
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, v0Partition, resonancePartition, mcParticles, mcMothers, mcPartonicMothers, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mV0Cleaner, mResonanceCleaner, mCprMe, mPcMe, mEventStride, mV0HistManagerMe, mResonanceHistManagerMe, mColHistManagerMe, std::tuple<>{}, std::tie(daughterTable), std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable));
+        break;
+      default:
+        LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
+    }
+  }
+
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
   void processMixedEvent(T1 const& cols, T2& trackTable, T3 const& daughterTable, T4& v0Partition, T5& resonancePartition, T6& cache, T7& binsVtxMult, T8& binsVtxCent, T9& binsVtxMultCent)
   {
@@ -2214,8 +2330,10 @@ class PairV0TwoTrackResonanceBuilder
   pairhistmanager::PairHistManager<prefixMe, modes::Particle::kV0, modes::Particle::kTwoTrackResonance> mPairHistManagerMe;
   closepairrejection::ClosePairRejectionV0V0<prefixCprPosSe, prefixCprNegSe> mCprSe; // cpr for twotrackresonances and v0 work the same way
   closepairrejection::ClosePairRejectionV0V0<prefixCprPosMe, prefixCprNegMe> mCprMe; // cpr for twotrackresonances and v0 work the same way
-  paircleaner::V0V0PairCleaner<paircleaner::PrefixPairCleanerV0ResonanceSe> mPcSe;   // pc for twotrackresonances and v0 work the same way
-  paircleaner::V0V0PairCleaner<paircleaner::PrefixPairCleanerV0ResonanceMe> mPcMe;   // pc for twotrackresonances and v0 work the same way
+  particlecleaner::ParticleCleaner mV0Cleaner;
+  particlecleaner::ParticleCleaner mResonanceCleaner;
+  paircleaner::V0V0PairCleaner<paircleaner::PrefixPairCleanerV0ResonanceSe> mPcSe; // pc for twotrackresonances and v0 work the same way
+  paircleaner::V0V0PairCleaner<paircleaner::PrefixPairCleanerV0ResonanceMe> mPcMe; // pc for twotrackresonances and v0 work the same way
   pairhistmanager::MixingPolicy mMixingPolicy = pairhistmanager::MixingPolicy::kVtxMult;
   int mMixingDepth = 5;
   int mEventStride = 1;

@@ -73,6 +73,7 @@ enum Sigma0Hist {
   kPdg,
   kPdgMother,
   kPdgPartonicMother,
+  kPdgSigma0Mother,
   kTruePtVsPt,
   kTrueEtaVsEta,
   kTruePhiVsPhi,
@@ -142,6 +143,7 @@ constexpr std::array<histmanager::HistInfo<Sigma0Hist>, kSigma0HistLast> HistTab
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of the #Lambda daughter the #Sigma^{0} is labelled with; PDG Code; Entries"},
    {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of mother of the #Lambda daughter (#Sigma^{0} for true candidates); PDG Code; Entries"},
    {kPdgPartonicMother, o2::framework::HistType::kTH1F, "hPdgPartonicMother", "PDG Codes of partonic mother of reconstructed #Sigma^{0}; PDG Code; Entries"},
+   {kPdgSigma0Mother, o2::framework::HistType::kTH1F, "hPdgSigma0Mother", "PDG Codes of the mother of true #Sigma^{0} (0: none); PDG Code; Entries"},
    {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum (true #Sigma^{0} only); p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
    {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapdity vs pseudorapdity; #eta_{True}; #eta"},
    {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle; #varphi_{True}; #varphi"}},
@@ -163,7 +165,8 @@ constexpr std::array<histmanager::HistInfo<Sigma0Hist>, kSigma0HistLast> HistTab
     {kTruePhiVsPhi, {(conf).phi, (conf).phi}}, \
     {kPdg, {(conf).pdgCodes}},                 \
     {kPdgMother, {(conf).pdgCodes}},           \
-    {kPdgPartonicMother, {(conf).pdgCodes}},
+    {kPdgPartonicMother, {(conf).pdgCodes}},   \
+    {kPdgSigma0Mother, {(conf).pdgCodes}},
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define SIGMA0_HIST_QA_MAP(confAnalysis, confQa)                     \
@@ -238,7 +241,7 @@ constexpr std::string_view McDir = "MC/";
 /// (and Lambda-photon pair) is read from FSigma0Extras, which needs to be joined to the Sigma0 table
 /// for QA modes.
 /// FSigma0Labels point to the mc particle of the Lambda daughter; a true Sigma0 is identified by the
-/// mother of that Lambda (see fillMc).
+/// mother of that Lambda and the mother of the photon (FPhotonLabels have to be joined to the photons, see fillMc).
 template <auto& sigma0Prefix,
           auto& posDauPrefix,
           auto& negDauPrefix,
@@ -337,10 +340,10 @@ class Sigma0HistManager
     if (mPlotDaughters) {
       this->template fillLambdaDaughters<mode>(sigma0Candidate, lambdas, daughters, col, mcParticles, mcMothers);
     }
-    // photons carry no mc labels, so the photon daughter only gets reco (and qa) histograms
+    // photons: joined with FPhotonLabels
+    auto photon = photons.rawIteratorAt(sigma0Candidate.photonId() - photons.offset());
     if (mPlotPhoton) {
-      auto photon = photons.rawIteratorAt(sigma0Candidate.photonId() - photons.offset());
-      mPhotonManager.template fill<mode>(photon);
+      mPhotonManager.template fill<mode>(photon, col, mcParticles, mcMothers);
     }
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
@@ -350,7 +353,7 @@ class Sigma0HistManager
       this->fillQa(sigma0Candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<T6, T7, T8>(sigma0Candidate, col);
+      this->template fillMc<T6, T7, T8>(sigma0Candidate, photon, col);
     }
   }
 
@@ -447,6 +450,7 @@ class Sigma0HistManager
     mHistogramRegistry->add(mcDir + getHistNameV2(kPdg, HistTable), getHistDesc(kPdg, HistTable), getHistType(kPdg, HistTable), {sigma0Specs.at(kPdg)});
     mHistogramRegistry->add(mcDir + getHistNameV2(kPdgMother, HistTable), getHistDesc(kPdgMother, HistTable), getHistType(kPdgMother, HistTable), {sigma0Specs.at(kPdgMother)});
     mHistogramRegistry->add(mcDir + getHistNameV2(kPdgPartonicMother, HistTable), getHistDesc(kPdgPartonicMother, HistTable), getHistType(kPdgPartonicMother, HistTable), {sigma0Specs.at(kPdgPartonicMother)});
+    mHistogramRegistry->add(mcDir + getHistNameV2(kPdgSigma0Mother, HistTable), getHistDesc(kPdgSigma0Mother, HistTable), getHistType(kPdgSigma0Mother, HistTable), {sigma0Specs.at(kPdgSigma0Mother)});
   }
 
   template <typename T>
@@ -485,8 +489,8 @@ class Sigma0HistManager
     }
   }
 
-  template <typename TMcParticles, typename TMcMothers, typename TMcPartonicMothers, typename T1, typename T2>
-  void fillMc(T1 const& sigma0Candidate, T2 const& col)
+  template <typename TMcParticles, typename TMcMothers, typename TMcPartonicMothers, typename T1, typename T2, typename T3>
+  void fillMc(T1 const& sigma0Candidate, T2 const& photon, T3 const& col)
   {
     // No MC Particle
     if (!sigma0Candidate.has_fMcParticle()) {
@@ -495,10 +499,16 @@ class Sigma0HistManager
       return;
     }
 
-    // The Sigma0 is labelled with the mc particle of its Lambda daughter (photons carry no mc labels and the
-    // Sigma0 is not stored as a femto mc particle). A candidate is a true Sigma0 if the mother of that Lambda
-    // is a Sigma0 of the selected charge; the photon is not truth-matched.
+    // The Sigma0 is labelled with the mc particle of its Lambda daughter (the Sigma0 is not stored as a femto mc
+    // particle). A candidate is a true Sigma0 if the mother of that Lambda is a Sigma0 of the selected charge and the
+    // photon is a true photon from the same Sigma0: mothers are stored once per generated particle, so the photon
+    // and the Lambda then point to the same mother row
     auto mcParticle = sigma0Candidate.template fMcParticle_as<TMcParticles>();
+    bool photonFromSameMother = false;
+    if (photon.has_fMcParticle() && mcParticle.has_fMcMother()) {
+      auto mcPhoton = photon.template fMcParticle_as<TMcParticles>();
+      photonFromSameMother = mcPhoton.pdgCode() == PDG_t::kGamma && mcPhoton.has_fMcMother() && mcPhoton.fMcMotherId() == mcParticle.fMcMotherId();
+    }
 
     // whether a particle is associated to a wrong collision or not cannot be known by the producer so we check it here
     bool fromWrongCollision = mcParticle.fMcColId() != col.fMcColId();
@@ -507,12 +517,14 @@ class Sigma0HistManager
     if (mcParticle.has_fMcMother()) {
       auto mother = mcParticle.template fMcMother_as<TMcMothers>();
       mHistogramRegistry->fill(HIST(sigma0Prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
-      isTrueSigma0 = mother.pdgCode() == mPdgCode;
+      isTrueSigma0 = mother.pdgCode() == mPdgCode && photonFromSameMother;
       if (isTrueSigma0) {
         // true kinematics are the ones of the Sigma0, i.e. the mother of the Lambda label
         mHistogramRegistry->fill(HIST(sigma0Prefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), mother.pt(), sigma0Candidate.pt());
         mHistogramRegistry->fill(HIST(sigma0Prefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mother.eta(), sigma0Candidate.eta());
         mHistogramRegistry->fill(HIST(sigma0Prefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mother.phi(), sigma0Candidate.phi());
+        // the mother row of the Lambda is the Sigma0, it stores the pdg code of its own mother
+        mHistogramRegistry->fill(HIST(sigma0Prefix) + HIST(McDir) + HIST(getHistName(kPdgSigma0Mother, HistTable)), mother.grandMotherPdgCode());
       }
       if (fromWrongCollision) {
         mHistogramRegistry->fill(HIST(sigma0Prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kFromWrongCollision));

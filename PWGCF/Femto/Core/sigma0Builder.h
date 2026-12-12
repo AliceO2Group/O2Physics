@@ -590,9 +590,9 @@ class Sigma0Builder
       }
     }
     if (mProduceSigma0Labels) {
-      // PCM photons carry no MC labels and the Sigma0 itself is not stored as a femto mc particle, so the
-      // Sigma0 is labelled with the mc particle of its Lambda daughter. A true Sigma0 is a Lambda whose
-      // mc mother is a Sigma0 (see Sigma0HistManager); the photon is not truth-matched.
+      // The Sigma0 itself is not stored as a femto mc particle, so the Sigma0 is labelled with the mc particle of
+      // its Lambda daughter. A true Sigma0 is a Lambda whose mc mother is a Sigma0, and whose photon (FPhotonLabels)
+      // is a true photon with the same mother (see Sigma0HistManager).
       if constexpr (requires { lambda.fMcParticleId(); }) {
         products.producedSigma0Labels(lambda.fMcParticleId());
       } else {

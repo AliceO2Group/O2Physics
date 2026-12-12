@@ -24,6 +24,10 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 
+#include <TAxis.h>
+#include <TH1.h>
+#include <TPDGCode.h>
+
 #include <array>
 #include <map>
 #include <string>
@@ -76,6 +80,13 @@ enum PhotonHist {
   kNegDauTpcSignalVsP,
   kArmenteros,
   kV0RadiusVsDecayVtxZ,
+  // mc
+  kOrigin,
+  kPdg,
+  kPdgMother,
+  kTruePtVsPt,
+  kTrueEtaVsEta,
+  kTruePhiVsPhi,
 
   kPhotonHistLast
 };
@@ -85,6 +96,7 @@ struct ConfPhotonBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis pt{"pt", {{600, 0, 6}}, "Pt"};
   o2::framework::ConfigurableAxis eta{"eta", {{300, -1.5, 1.5}}, "Eta"};
   o2::framework::ConfigurableAxis phi{"phi", {{720, 0, 1.f * o2::constants::math::TwoPI}}, "Phi"};
+  o2::framework::ConfigurableAxis pdgCodes{"pdgCodes", {{8001, -4000.5, 4000.5}}, "MC ONLY: PDG codes of the photon and its mother"};
 };
 
 struct ConfPhotonQaBinning : o2::framework::ConfigurableGroup {
@@ -150,7 +162,13 @@ constexpr std::array<histmanager::HistInfo<PhotonHist>, kPhotonHistLast> HistTab
    {kPosDauTpcSignalVsP, o2::framework::HistType::kTH2F, "hPosDauTpcSignalVsP", "TPC dE/dx vs p of positive daughter; p_{TPC} (GeV/#it{c}); dE/dx"},
    {kNegDauTpcSignalVsP, o2::framework::HistType::kTH2F, "hNegDauTpcSignalVsP", "TPC dE/dx vs p of negative daughter; p_{TPC} (GeV/#it{c}); dE/dx"},
    {kArmenteros, o2::framework::HistType::kTH2F, "hArmenteros", "Armenteros-Podolanski plot; #alpha; q_{T} (GeV/#it{c})"},
-   {kV0RadiusVsDecayVtxZ, o2::framework::HistType::kTH2F, "hV0RadiusVsDecayVtxZ", "Conversion point in the RZ plane; DV_{Z} (cm); r_{xy} (cm)"}},
+   {kV0RadiusVsDecayVtxZ, o2::framework::HistType::kTH2F, "hV0RadiusVsDecayVtxZ", "Conversion point in the RZ plane; DV_{Z} (cm); r_{xy} (cm)"},
+   {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
+   {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of the common mother of the legs; PDG Code; Entries"},
+   {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of the mother of the photon; PDG Code; Entries"},
+   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
+   {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapidity vs pseudorapidity; #eta_{True}; #eta"},
+   {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle; #varphi_{True}; #varphi"}},
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
@@ -158,6 +176,15 @@ constexpr std::array<histmanager::HistInfo<PhotonHist>, kPhotonHistLast> HistTab
   {kPt, {(conf).pt}},                  \
     {kEta, {(conf).eta}},              \
     {kPhi, {(conf).phi}},
+
+// the mc histograms are only booked in mc processing (mode with kMc), so they are always part of the spec maps
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define PHOTON_HIST_MC_MAP(conf)               \
+  {kTruePtVsPt, {(conf).pt, (conf).pt}},       \
+    {kTrueEtaVsEta, {(conf).eta, (conf).eta}}, \
+    {kTruePhiVsPhi, {(conf).phi, (conf).phi}}, \
+    {kPdg, {(conf).pdgCodes}},                 \
+    {kPdgMother, {(conf).pdgCodes}},
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define PHOTON_HIST_QA_MAP(confAnalysis, confQa)                                \
@@ -202,7 +229,8 @@ template <typename T>
 auto makePhotonHistSpecMap(const T& confBinningAnalysis)
 {
   return std::map<PhotonHist, std::vector<o2::framework::AxisSpec>>{
-    PHOTON_HIST_ANALYSIS_MAP(confBinningAnalysis)};
+    PHOTON_HIST_ANALYSIS_MAP(confBinningAnalysis)
+      PHOTON_HIST_MC_MAP(confBinningAnalysis)};
 }
 
 template <typename T1, typename T2>
@@ -210,11 +238,13 @@ std::map<PhotonHist, std::vector<o2::framework::AxisSpec>> makePhotonQaHistSpecM
 {
   return std::map<PhotonHist, std::vector<o2::framework::AxisSpec>>{
     PHOTON_HIST_ANALYSIS_MAP(confBinningAnalysis)
-      PHOTON_HIST_QA_MAP(confBinningAnalysis, confBinningQa)};
+      PHOTON_HIST_QA_MAP(confBinningAnalysis, confBinningQa)
+        PHOTON_HIST_MC_MAP(confBinningAnalysis)};
 }
 
 #undef PHOTON_HIST_ANALYSIS_MAP
 #undef PHOTON_HIST_QA_MAP
+#undef PHOTON_HIST_MC_MAP
 
 constexpr char PrefixPhotonQa[] = "PhotonQA/";
 // used only by the standalone QA task
@@ -233,9 +263,11 @@ constexpr char PrefixSigma0PhotonDauMe[] = "Sigma0PhotonDau/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
+constexpr std::string_view McDir = "MC/";
 
 /// \class PhotonHistManager
-/// \brief Histogram manager for PCM photon candidates (reco + QA only, no MC)
+/// \brief Histogram manager for PCM photon candidates
+/// In mc processing the photon has to be joined with FPhotonLabels, which point to the common mother of the legs
 template <auto& Prefix>
 class PhotonHistManager
 {
@@ -251,6 +283,9 @@ class PhotonHistManager
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->initAnalysis(specs);
     }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      this->initMc(specs);
+    }
   }
 
   // init for analysis + qa
@@ -265,6 +300,9 @@ class PhotonHistManager
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
       this->initQa(specs);
     }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      this->initMc(specs);
+    }
   }
 
   template <modes::Mode mode, typename T>
@@ -278,7 +316,62 @@ class PhotonHistManager
     }
   }
 
+  /// photon: additionally joined with FPhotonLabels
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& photon, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/)
+  {
+    this->template fill<mode>(photon);
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      this->template fillMc<T3, T4>(photon, col);
+    }
+  }
+
  private:
+  void initMc(std::map<PhotonHist, std::vector<o2::framework::AxisSpec>> const& specs)
+  {
+    std::string mcDir = std::string(Prefix) + std::string(McDir);
+    for (auto const& hist : {kTruePtVsPt, kTrueEtaVsEta, kTruePhiVsPhi, kPdg, kPdgMother}) {
+      mHistogramRegistry->add(mcDir + getHistNameV2(hist, HistTable), getHistDesc(hist, HistTable), getHistType(hist, HistTable), {specs.at(hist)});
+    }
+    const o2::framework::AxisSpec axisOrigin = {static_cast<int>(modes::McOrigin::kMcOriginLast), -0.5, static_cast<double>(modes::McOrigin::kMcOriginLast) - 0.5};
+    mHistogramRegistry->add(mcDir + getHistNameV2(kOrigin, HistTable), getHistDesc(kOrigin, HistTable), getHistType(kOrigin, HistTable), {axisOrigin});
+    auto* axis = mHistogramRegistry->get<TH1>(HIST(Prefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis();
+    for (auto const origin : {modes::McOrigin::kNoMcParticle, modes::McOrigin::kFromWrongCollision, modes::McOrigin::kPhysicalPrimary,
+                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified}) {
+      axis->SetBinLabel(1 + static_cast<int>(origin), modes::mcOriginToString(origin));
+    }
+  }
+
+  /// same classification as for the other particles: no common mother of the legs (fake), wrong collision,
+  /// common mother is not a photon (e.g. a pi0 Dalitz decay) -> misidentified, otherwise the origin of the photon
+  template <typename T1, typename T2, typename T3, typename T4>
+  void fillMc(T3 const& photon, T4 const& col)
+  {
+    if (!photon.has_fMcParticle()) {
+      mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
+      mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kNoMcParticle));
+      return;
+    }
+    auto mcParticle = photon.template fMcParticle_as<T1>();
+    if (mcParticle.fMcColId() != col.fMcColId()) {
+      mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kFromWrongCollision));
+    } else if (mcParticle.pdgCode() != PDG_t::kGamma) {
+      mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
+    } else {
+      mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), mcParticle.origin());
+    }
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), mcParticle.pdgCode());
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), mcParticle.pt(), photon.pt());
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mcParticle.eta(), photon.eta());
+    mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mcParticle.phi(), photon.phi());
+    if (mcParticle.has_fMcMother()) {
+      auto mother = mcParticle.template fMcMother_as<T2>();
+      mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
+    } else {
+      mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
+    }
+  }
+
   void initAnalysis(std::map<PhotonHist, std::vector<o2::framework::AxisSpec>> const& specs)
   {
     std::string analysisDir = std::string(Prefix) + std::string(AnalysisDir);

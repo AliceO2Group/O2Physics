@@ -153,13 +153,13 @@ bool processSameEvent(T1 const& SliceParticle,
     // Randomize pair order if enabled, then compute the kinematic (kstar) for this pair
     switch (pairOrder) {
       case kOrder12:
-        PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, Collision, mcCollisions, pairExtras);
+        PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, mcMothers, Collision, mcCollisions, pairExtras);
         break;
       case kOrder21:
-        PairHistManager.setPairMcSameEvent(p2, p1, mcParticles, Collision, mcCollisions, pairExtras);
+        PairHistManager.setPairMcSameEvent(p2, p1, mcParticles, mcMothers, Collision, mcCollisions, pairExtras);
         break;
       default:
-        PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, Collision, mcCollisions, pairExtras);
+        PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, mcMothers, Collision, mcCollisions, pairExtras);
     }
     // check if pair is clean
     if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., mcParticles, mcPartonicMothers, PairHistManager); }, cleanerExtras)) {
@@ -308,7 +308,7 @@ bool processSameEvent(T1 const& SliceParticle1,
       continue;
     }
     // compute the kinematic (kstar) for this pair
-    PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, Collision, mcCollisions, pairExtras);
+    PairHistManager.setPairMcSameEvent(p1, p2, mcParticles, mcMothers, Collision, mcCollisions, pairExtras);
     // pair cleaning
     if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., mcParticles, mcPartonicMothers, PairHistManager); }, cleanerExtras)) {
       continue;
@@ -747,7 +747,7 @@ void processMixedEvent(T1 const& Collisions,
       }
 
       // compute the kinematic (kstar) for this pair
-      PairHistManager.setPairMcMixedEvent(p1, p2, mcParticles, collision1, collision2, mcCollisions, pairExtras);
+      PairHistManager.setPairMcMixedEvent(p1, p2, mcParticles, mcMothers, collision1, collision2, mcCollisions, pairExtras);
 
       if (!std::apply([&](auto const&... extra) { return PcManager.isCleanPair(p1, p2, extra..., PairHistManager); }, cleanerExtras)) {
         continue;

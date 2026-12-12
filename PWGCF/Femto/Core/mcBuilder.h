@@ -61,6 +61,7 @@ struct McBuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FColLabels> producedCollisionLabels;
   o2::framework::Produces<o2::aod::FTrackLabels> producedTrackLabels;
   o2::framework::Produces<o2::aod::FDaughterLabels> producedDaughterLabels;
+  o2::framework::Produces<o2::aod::FPhotonLabels> producedPhotonLabels;
   o2::framework::Produces<o2::aod::FLambdaLabels> producedLambdaLabels;
   o2::framework::Produces<o2::aod::FK0shortLabels> producedK0shortLabels;
   o2::framework::Produces<o2::aod::FD0Labels> producedD0Labels;
@@ -83,6 +84,7 @@ struct ConfMcTables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> producedCollisionLabels{"producedCollisionLabels", -1, "Produce MC collision labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedTrackLabels{"producedTrackLabels", -1, "Produce track labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedDaughterLabels{"producedDaughterLabels", -1, "Produce daughter labels (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> producedPhotonLabels{"producedPhotonLabels", -1, "Produce photon (PCM) labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedLambdaLabels{"producedLambdaLabels", -1, "Produce lambda labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedK0shortLabels{"producedK0shortLabels", -1, "Produce k0short labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedD0Labels{"producedD0Labels", -1, "Produce D0 labels (-1: auto; 0 off; 1 on)"};
@@ -151,13 +153,14 @@ class McBuilder
 
     mProduceMcCollisions = utils::enableTable("FMcCols_001", table.produceMcCollisions.value, initContext);
     mProduceMcParticles = utils::enableTable("FMcParticles_001", table.produceMcParticles.value, initContext);
-    mProduceMcMothers = utils::enableTable("FMcMothers_001", table.produceMcMothers.value, initContext);
+    mProduceMcMothers = utils::enableTable("FMcMothers_002", table.produceMcMothers.value, initContext);
     mProduceMcPartonicMothers = utils::enableTable("FMcPartMoths_001", table.produceMcPartonicMothers.value, initContext);
     mProduceMcMotherLabels = utils::enableTable("FMcMotherLabels_001", table.producedMcMotherLabels.value, initContext);
 
     mProduceCollisionLabels = utils::enableTable("FColLabels_001", table.producedCollisionLabels.value, initContext);
     mProduceTrackLabels = utils::enableTable("FTrackLabels_001", table.producedTrackLabels.value, initContext);
     mProduceDaughterLabels = utils::enableTable("FDaughterLabels_001", table.producedDaughterLabels.value, initContext);
+    mProducePhotonLabels = utils::enableTable("FPhotonLabels_001", table.producedPhotonLabels.value, initContext);
     mProduceLambdaLabels = utils::enableTable("FLambdaLabels_001", table.producedLambdaLabels.value, initContext);
     mProduceK0shortLabels = utils::enableTable("FK0shortLabels_001", table.producedK0shortLabels.value, initContext);
     mProduceD0Labels = utils::enableTable("FD0Labels_001", table.producedD0Labels.value, initContext);
@@ -171,7 +174,7 @@ class McBuilder
     if (mProduceMcCollisions || mProduceCollisionLabels ||
         mProduceMcParticles || mProduceMcMotherLabels ||
         mProduceMcMothers || mProduceMcPartonicMothers ||
-        mProduceTrackLabels || mProduceDaughterLabels ||
+        mProduceTrackLabels || mProduceDaughterLabels || mProducePhotonLabels ||
         mProduceLambdaLabels || mProduceK0shortLabels ||
         mProduceSigmaLabels || mProduceSigmaPlusLabels || mProduceSigmaPlusPcmLabels ||
         mProduceXiLabels || mProduceOmegaLabels ||
@@ -341,6 +344,38 @@ class McBuilder
       return;
     }
     fillMcLabelGeneric<system>(daughter, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedDaughterLabels(p); });
+  }
+
+  /// write the FPhotonLabels row of a PCM photon. The legs (V0Legs) carry the index of their track, whose mc label
+  /// gives the generated electron; the photon is labelled with the common mother of both legs, which is a photon
+  /// for a true conversion (and e.g. a pi0 for a Dalitz decay). Legs without a common mother give -1.
+  /// tracks: the full (not sliced) track table joined with McTrackLabels
+  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void fillMcPhotonWithLabel(T1 const& photon, T2 const& /*v0legs*/, T3 const& tracks, T4 const& mcParticles, T5 const& /*mcCols*/, T6& mcProducts)
+  {
+    if (!mProducePhotonLabels) {
+      return;
+    }
+    auto mcMotherOfLeg = [&](auto const& leg) -> int64_t {
+      auto track = tracks.rawIteratorAt(leg.trackId() - tracks.offset());
+      if (!track.has_mcParticle()) {
+        return -1;
+      }
+      auto mcParticle = track.template mcParticle_as<T4>();
+      if (!mcParticle.has_mothers()) {
+        return -1;
+      }
+      return mcParticle.template mothers_as<T4>().front().globalIndex();
+    };
+    const int64_t posMother = mcMotherOfLeg(photon.template posTrack_as<T2>());
+    const int64_t negMother = mcMotherOfLeg(photon.template negTrack_as<T2>());
+    if (posMother < 0 || posMother != negMother) {
+      mcProducts.producedPhotonLabels(-1);
+      return;
+    }
+    auto mcPhoton = mcParticles.rawIteratorAt(posMother - mcParticles.offset());
+    auto mcCol = mcPhoton.template mcCollision_as<T5>();
+    mcProducts.producedPhotonLabels(this->getOrCreateMcParticleRow<system>(mcPhoton, mcParticles, mcCol, mcProducts));
   }
 
   template <modes::System system, typename T1, typename T2, typename T3, typename T4>
@@ -595,12 +630,18 @@ class McBuilder
         mcMotherRow = itM->second;
       } else {
         auto motherOrigin = this->getOrigin(motherParticle);
+        // the pdg code of the mother of the mother, e.g. of the mother of a resonance whose label points to this row
+        int grandMotherPdgCode = 0;
+        if (motherParticle.has_mothers()) {
+          grandMotherPdgCode = motherParticle.template mothers_as<T2>().front().pdgCode();
+        }
         mcProducts.producedMothers(
           static_cast<datatypes::McOriginType>(motherOrigin),
           motherParticle.pdgCode(),
           motherParticle.pt() * utils::signum(motherParticle.pdgCode()),
           motherParticle.eta(),
-          motherParticle.phi());
+          motherParticle.phi(),
+          grandMotherPdgCode);
         mcMotherRow = mcProducts.producedMothers.lastIndex();
         mMcMotherMap[mcMotherIndex] = mcMotherRow;
       }
@@ -761,6 +802,7 @@ class McBuilder
   bool mProduceCollisionLabels = false;
   bool mProduceTrackLabels = false;
   bool mProduceDaughterLabels = false;
+  bool mProducePhotonLabels = false;
   bool mProduceLambdaLabels = false;
   bool mProduceK0shortLabels = false;
   bool mProduceD0Labels = false;
@@ -1005,7 +1047,8 @@ class McBuilderDerivedToDerived
                                    mother.pdgCode(),
                                    mother.signedPt(),
                                    mother.eta(),
-                                   mother.phi());
+                                   mother.phi(),
+                                   mother.grandMotherPdgCode());
         mcMotherRow = mcProducts.producedMothers.lastIndex();
         mMcMotherMap.emplace(motherGid, mcMotherRow);
       }

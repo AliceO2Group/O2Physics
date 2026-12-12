@@ -27,6 +27,8 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 
+#include <TAxis.h>
+#include <TH1.h>
 #include <TPDGCode.h>
 
 #include <array>
@@ -50,6 +52,14 @@ enum TwoTrackResonanceHist {
   kPtVsEta,
   kPtVsPhi,
   kPhiVsEta,
+  // mc
+  kOrigin,
+  kPdg,
+  kTruePtVsPt,
+  kTrueEtaVsEta,
+  kTruePhiVsPhi,
+  kMassTrue,
+  kPdgMother,
   kTwoTrackResonanceHistLast
 };
 
@@ -59,7 +69,8 @@ enum TwoTrackResonanceHist {
   o2::framework::ConfigurableAxis eta{"eta", {{300, -1.5, 1.5}}, "Eta"};                             \
   o2::framework::ConfigurableAxis phi{"phi", {{720, 0, 1.f * o2::constants::math::TwoPI}}, "Phi"};   \
   o2::framework::ConfigurableAxis mass{"mass", {{200, (defaultMassMin), (defaultMassMax)}}, "Mass"}; \
-  o2::framework::ConfigurableAxis sign{"sign", {{3, -1.5, 1.5}}, "Sign"};
+  o2::framework::ConfigurableAxis sign{"sign", {{3, -1.5, 1.5}}, "Sign"};                            \
+  o2::framework::ConfigurableAxis pdgCodes{"pdgCodes", {{8001, -4000.5, 4000.5}}, "MC ONLY: PDG code of the common mother of the daughters"};
 
 struct ConfPhiBinning : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("PhiBinning");
@@ -86,7 +97,14 @@ constexpr std::array<histmanager::HistInfo<TwoTrackResonanceHist>, kTwoTrackReso
    {kPtVsEta, o2::framework::HistType::kTH2F, "hPtVsEta", "p_{T} vs #eta; p_{T} (GeV/#it{c}) ; #eta"},
    {kPtVsPhi, o2::framework::HistType::kTH2F, "hPtVsPhi", "p_{T} vs #varphi;p_{T} (GeV/#it{c});#varphi"},
    {kPhiVsEta, o2::framework::HistType::kTH2F, "hPhiVsEta", "#varphi vs #eta; #varphi ; #eta"},
-   {kPtVsMass, o2::framework::HistType::kTH2F, "hPtVsMass", "p_{T} vs invariant mass; p_{T} (GeV/#it{c}); m (GeV/#it{c}^{2})"}}};
+   {kPtVsMass, o2::framework::HistType::kTH2F, "hPtVsMass", "p_{T} vs invariant mass; p_{T} (GeV/#it{c}); m (GeV/#it{c}^{2})"},
+   {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
+   {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of the common mother of the daughters (0: none); PDG Code; Entries"},
+   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
+   {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapidity vs pseudorapidity; #eta_{True}; #eta"},
+   {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle; #varphi_{True}; #varphi"},
+   {kMassTrue, o2::framework::HistType::kTH1F, "hMassTrue", "Invariant mass of true candidates; m (GeV/#it{c}^{2}); Entries"},
+   {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of the mother of true candidates (0: none); PDG Code; Entries"}}};
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define TWOTRACKRESONANCE_HIST_ANALYSIS_MAP(conf) \
@@ -96,6 +114,16 @@ constexpr std::array<histmanager::HistInfo<TwoTrackResonanceHist>, kTwoTrackReso
     {kMass, {(conf).mass}},                       \
     {kSign, {(conf).sign}},                       \
     {kPtVsMass, {(conf).pt, (conf).mass}},
+
+// the mc histograms are only booked in mc processing (mode with kMc), so they are always part of the spec maps
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define TWOTRACKRESONANCE_HIST_MC_MAP(conf)    \
+  {kPdg, {(conf).pdgCodes}},                   \
+    {kTruePtVsPt, {(conf).pt, (conf).pt}},     \
+    {kTrueEtaVsEta, {(conf).eta, (conf).eta}}, \
+    {kTruePhiVsPhi, {(conf).phi, (conf).phi}}, \
+    {kMassTrue, {(conf).mass}},                \
+    {kPdgMother, {(conf).pdgCodes}},
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define TWOTRACKRESONANCE_HIST_QA_MAP(conf) \
@@ -108,7 +136,8 @@ template <typename T>
 std::map<TwoTrackResonanceHist, std::vector<o2::framework::AxisSpec>> makeTwoTrackResonanceHistSpecMap(const T& confBinningAnalysis)
 {
   return std::map<TwoTrackResonanceHist, std::vector<o2::framework::AxisSpec>>{
-    TWOTRACKRESONANCE_HIST_ANALYSIS_MAP(confBinningAnalysis)};
+    TWOTRACKRESONANCE_HIST_ANALYSIS_MAP(confBinningAnalysis)
+      TWOTRACKRESONANCE_HIST_MC_MAP(confBinningAnalysis)};
 };
 
 template <typename T>
@@ -116,11 +145,13 @@ auto makeTwoTrackResonanceQaHistSpecMap(const T& confBinningAnalysis)
 {
   return std::map<TwoTrackResonanceHist, std::vector<o2::framework::AxisSpec>>{
     TWOTRACKRESONANCE_HIST_ANALYSIS_MAP(confBinningAnalysis)
-      TWOTRACKRESONANCE_HIST_QA_MAP(confBinningAnalysis)};
+      TWOTRACKRESONANCE_HIST_QA_MAP(confBinningAnalysis)
+        TWOTRACKRESONANCE_HIST_MC_MAP(confBinningAnalysis)};
 };
 
 #undef TWOTRACKRESONANCE_HIST_ANALYSIS_MAP
 #undef TWOTRACKRESONANCE_HIST_QA_MAP
+#undef TWOTRACKRESONANCE_HIST_MC_MAP
 
 // used only by the standalone QA task
 constexpr char PrefixRho[] = "Rho0/";
@@ -137,6 +168,7 @@ constexpr char PrefixKstarMe[] = "Kstar0/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
+constexpr std::string_view McDir = "MC/";
 
 template <auto& resoPrefix,
           auto& posDauPrefix,
@@ -192,6 +224,9 @@ class TwoTrackResonanceHistManager
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
       initQa(ResoSpecs);
     }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      initMc(ResoSpecs);
+    }
   }
 
   // init analysis and qa and mc
@@ -240,6 +275,9 @@ class TwoTrackResonanceHistManager
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
       initQa(ResoSpecs);
     }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      initMc(ResoSpecs);
+    }
   }
 
   template <modes::Mode mode, typename T1, typename T2>
@@ -260,7 +298,79 @@ class TwoTrackResonanceHistManager
     }
   }
 
+  /// mc: the resonance is joined with its label table (FRho0Labels/FPhiLabels/FKstar0Labels), which points to the
+  /// common mother of the daughters in FMcMothers, the daughter tracks with FTrackLabels
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void fill(T1 const& resonance, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  {
+    auto posDaughter = tracks.rawIteratorAt(resonance.posDauId() - tracks.offset());
+    mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
+    auto negDaughter = tracks.rawIteratorAt(resonance.negDauId() - tracks.offset());
+    mNegDauManager.template fill<mode>(negDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
+      fillAnalysis(resonance);
+    }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
+      fillQa(resonance);
+    }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      fillMc<T4, T5>(resonance, posDaughter, negDaughter, col);
+    }
+  }
+
  private:
+  void initMc(std::map<TwoTrackResonanceHist, std::vector<o2::framework::AxisSpec>> const& ResoSpecs)
+  {
+    std::string mcDir = std::string(resoPrefix) + std::string(McDir);
+    for (auto const& hist : {kPdg, kTruePtVsPt, kTrueEtaVsEta, kTruePhiVsPhi, kMassTrue, kPdgMother}) {
+      mHistogramRegistry->add(mcDir + getHistNameV2(hist, HistTable), getHistDesc(hist, HistTable), getHistType(hist, HistTable), {ResoSpecs.at(hist)});
+    }
+    const o2::framework::AxisSpec axisOrigin = {static_cast<int>(modes::McOrigin::kMcOriginLast), -0.5, static_cast<double>(modes::McOrigin::kMcOriginLast) - 0.5};
+    mHistogramRegistry->add(mcDir + getHistNameV2(kOrigin, HistTable), getHistDesc(kOrigin, HistTable), getHistType(kOrigin, HistTable), {axisOrigin});
+    auto* axis = mHistogramRegistry->get<TH1>(HIST(resoPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis();
+    for (auto const origin : {modes::McOrigin::kNoMcParticle, modes::McOrigin::kFromWrongCollision, modes::McOrigin::kPhysicalPrimary,
+                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified}) {
+      axis->SetBinLabel(1 + static_cast<int>(origin), modes::mcOriginToString(origin));
+    }
+  }
+
+  /// classification: a daughter without mc particle -> no mc particle; daughters from a wrong collision -> wrong
+  /// collision; daughters without common mother (label -1) or a common mother of another species -> misidentified;
+  /// otherwise the origin of the true resonance (the mother the label points to)
+  template <typename TMcParticles, typename TMcMothers, typename T1, typename T2, typename T3, typename T4>
+  void fillMc(T1 const& resonance, T2 const& posDaughter, T3 const& negDaughter, T4 const& col)
+  {
+    if (!posDaughter.has_fMcParticle() || !negDaughter.has_fMcParticle()) {
+      mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
+      mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kNoMcParticle));
+      return;
+    }
+    auto mcPosDaughter = posDaughter.template fMcParticle_as<TMcParticles>();
+    auto mcNegDaughter = negDaughter.template fMcParticle_as<TMcParticles>();
+    if (mcPosDaughter.fMcColId() != col.fMcColId() || mcNegDaughter.fMcColId() != col.fMcColId()) {
+      mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
+      mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kFromWrongCollision));
+      return;
+    }
+    if (!resonance.has_fMcMother()) {
+      mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
+      mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
+      return;
+    }
+    auto mother = resonance.template fMcMother_as<TMcMothers>();
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), mother.pdgCode());
+    if (mother.pdgCode() != mPdgCode) {
+      mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
+      return;
+    }
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), mother.origin());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), mother.pt(), resonance.pt());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mother.eta(), resonance.eta());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mother.phi(), resonance.phi());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kMassTrue, HistTable)), resonance.mass());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.grandMotherPdgCode());
+  }
+
   void initAnalysis(std::map<TwoTrackResonanceHist, std::vector<o2::framework::AxisSpec>> const& ResoSpecs)
   {
     std::string analysisDir = std::string(resoPrefix) + std::string(AnalysisDir);
