@@ -180,6 +180,7 @@ class VarManager : public TObject
     kJpsiHadronMass,            // using the real hadron mass
     kJpsiPionMass,              // treat the hadron as pion
     kDsToKKPi,                  // e.g. Ds+ -> K+ K- pi+ or cc.
+    kDecayToPrPi,
     kNMaxCandidateTypes
   };
 
@@ -3902,6 +3903,11 @@ void VarManager::FillPair(T1 const& t1, T2 const& t2, float* values)
     m2 = o2::constants::physics::MassPionCharged;
   }
 
+  if constexpr (pairType == kDecayToPrPi) {
+    m1 = o2::constants::physics::MassProton;
+    m2 = o2::constants::physics::MassPionCharged;
+  }
+
   if constexpr (pairType == kDecayToKchKch) {
     m1 = o2::constants::physics::MassKaonCharged;
     m2 = o2::constants::physics::MassKaonCharged;
@@ -4261,6 +4267,11 @@ void VarManager::FillPairRotation(T1 const& t1, T2 const& t2, int rotation, floa
     m2 = o2::constants::physics::MassPionCharged;
   }
 
+  if constexpr (pairType == kDecayToPrPi) {
+    m1 = o2::constants::physics::MassProton;
+    m2 = o2::constants::physics::MassPionCharged;
+  }
+
   if constexpr (pairType == kDecayToKPi) {
     m1 = o2::constants::physics::MassKaonCharged;
     m2 = o2::constants::physics::MassPionCharged;
@@ -4534,6 +4545,11 @@ void VarManager::FillPairME(T1 const& t1, T2 const& t2, float* values)
 
   if constexpr (pairType == kDecayToPiPi) {
     m1 = o2::constants::physics::MassPionCharged;
+    m2 = o2::constants::physics::MassPionCharged;
+  }
+
+  if constexpr (pairType == kDecayToPrPi) {
+    m1 = o2::constants::physics::MassProton;
     m2 = o2::constants::physics::MassPionCharged;
   }
 
@@ -4987,6 +5003,11 @@ void VarManager::FillPairMC(T1 const& t1, T2 const& t2, float* values)
 
   if (pairType == kDecayToPiPi) {
     m1 = o2::constants::physics::MassPionCharged;
+    m2 = o2::constants::physics::MassPionCharged;
+  }
+
+  if constexpr (pairType == kDecayToPrPi) {
+    m1 = o2::constants::physics::MassProton;
     m2 = o2::constants::physics::MassPionCharged;
   }
 
@@ -6507,6 +6528,11 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
     m2 = o2::constants::physics::MassPionCharged;
   }
 
+  if constexpr (pairType == kDecayToPrPi) {
+    m1 = o2::constants::physics::MassProton;
+    m2 = o2::constants::physics::MassPionCharged;
+  }
+
   if constexpr (pairType == kElectronMuon) {
     m2 = o2::constants::physics::MassMuon;
   }
@@ -7400,6 +7426,11 @@ float VarManager::calculatePhiV(T1 const& t1, T2 const& t2)
     m2 = o2::constants::physics::MassPionCharged;
   }
 
+  if constexpr (pairType == kDecayToPrPi) {
+    m1 = o2::constants::physics::MassProton;
+    m2 = o2::constants::physics::MassPionCharged;
+  }
+
   if constexpr (pairType == kElectronMuon) {
     m2 = o2::constants::physics::MassMuon;
   }
@@ -7917,6 +7948,11 @@ void VarManager::FillPairAlice3(T1 const& t1, T2 const& t2, float* values)
 
   if constexpr (pairType == kDecayToPiPi) {
     m1 = o2::constants::physics::MassPionCharged;
+    m2 = o2::constants::physics::MassPionCharged;
+  }
+
+if constexpr (pairType == kDecayToPrPi) {
+    m1 = o2::constants::physics::MassProton;
     m2 = o2::constants::physics::MassPionCharged;
   }
 
