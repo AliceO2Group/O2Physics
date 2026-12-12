@@ -214,10 +214,10 @@ struct GnnManifest : private BundleManifest {
         throw std::runtime_error("Each GNN head must name a distinct ONNX output");
       }
       if (packed) {
-        checkTensor(session, slots.edge, false, {edgeName, Float, {-1}});
-        checkTensor(session, slots.track, false, {trackName, Float, {-1, 6}});
-        checkTensor(session, slots.openB, false, {openBName, Float, {4}});
-        checkTensor(session, slots.flavour, false, {flavourName, Float, {3}});
+        checkTensor(session, slots.edge, false, {.name = edgeName, .type = Float, .shape = {-1}});
+        checkTensor(session, slots.track, false, {.name = trackName, .type = Float, .shape = {-1, 6}});
+        checkTensor(session, slots.openB, false, {.name = openBName, .type = Float, .shape = {4}});
+        checkTensor(session, slots.flavour, false, {.name = flavourName, .type = Float, .shape = {3}});
       }
     }
     return slots;
