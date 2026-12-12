@@ -250,7 +250,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     uint8_t classMask{0};      // mc event classes the event belongs to (each with good true z)
     bool isGoodZPosMC{false};  // true vertex within |z| cut
     bool isTriggeredMC{false}; // tvx in the bc of the mc collision
-    bool isReadOutMC{false};   // bc of the mc collision away from time frame and its ro frame borders (run 3), as in sel8
+    bool isReadOutMC{false};   // bc of the mc collision away from the time frame borders (run 3), as in sel8
     bool isINELGT0EventMC{false};
     bool isChargedPrimary{false};
     uint32_t nRepetitions{1u};
@@ -1140,7 +1140,7 @@ void ChargedParticles::initEventMC(const C& collision, const P& particles)
     vars.isTriggeredMC = bc.selection_bit(aod::evsel::kIsBBV0A) && bc.selection_bit(aod::evsel::kIsBBV0C);
   }
   // run 3: mc collisions in bcs that are not read out (e.g. the orbit before a time frame) are no events
-  vars.isReadOutMC = !isRun3 || (bc.selection_bit(aod::evsel::kNoTimeFrameBorder) && bc.selection_bit(aod::evsel::kNoITSROFrameBorder));
+  vars.isReadOutMC = !isRun3 || bc.selection_bit(aod::evsel::kNoTimeFrameBorder);
   vars.classMask = 0;
   if (vars.isGoodZPosMC && vars.isReadOutMC) {
     vars.classMask |= (vars.multTrue > 0) ? (1 << kFiducial) : 0;
