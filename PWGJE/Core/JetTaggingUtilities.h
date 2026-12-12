@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -997,7 +998,7 @@ void orderForIPJetTracks(T const& jet, U const& /*tracks*/, float trackDcaXYMax,
     if (!trackAcceptanceWithDca(track, trackDcaXYMax, trackDcaZMax))
       continue;
     auto geoSign = getGeoSign(jet, track);
-    float varSignImpSig;
+    float varSignImpSig = NAN;
     if (!useIPxyz) {
       varSignImpSig = geoSign * std::abs(track.dcaXY()) / track.sigmadcaXY();
     } else {
@@ -1409,7 +1410,7 @@ int vertexClustering(AnyCollision const& collision, AnalysisJet const& jet, AnyT
 
   for (int ti = 0; ti < nPos - 1; ti++)
     for (int tj = ti + 1; tj < nPos; tj++) {
-      std::array<float, 3> posi, posj;
+      std::array<float, 3> posi{}, posj{};
 
       if (tj < nTrks) {
         if (tracks[tj].has_mcParticle()) {

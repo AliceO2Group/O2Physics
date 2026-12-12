@@ -354,7 +354,7 @@ struct JetGnnInferenceTask {
   template <typename Jet>
   void fillHistograms(Jet const& jet, float db, std::vector<float> const* trackScores = nullptr)
   {
-    float dbRange;
+    float dbRange = NAN;
     if (db < dbMin) {
       dbRange = 0.5; // underflow
     } else if (db < dbMax) {

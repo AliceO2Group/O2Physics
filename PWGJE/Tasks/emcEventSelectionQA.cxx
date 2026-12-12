@@ -88,17 +88,17 @@ struct EMCTriggerDefinition {
 };
 constexpr int NEMCTriggers = 11;
 constexpr int TriggerMB = 0;
-constexpr std::array<EMCTriggerDefinition, NEMCTriggers> EMCTriggers{{{kTVXinEMC, "TVXinEMC", "TVX", 3, true},
-                                                                      {kEMC7, "EMC7", "EMC", 21, true},
-                                                                      {kDMC7, "DMC7", "DMC", 14, true},
-                                                                      {kEG1, "EG1", "EG1", 38, false},
-                                                                      {kEG2, "EG2", "EG2", 40, false},
-                                                                      {kEJ1, "EJ1", "EJ1", 37, false},
-                                                                      {kEJ2, "EJ2", "EJ2", 39, false},
-                                                                      {kDG1, "DG1", "DG1", 42, false},
-                                                                      {kDG2, "DG2", "DG2", 44, false},
-                                                                      {kDJ1, "DJ1", "DJ1", 41, false},
-                                                                      {kDJ2, "DJ2", "DJ2", 43, false}}};
+constexpr std::array<EMCTriggerDefinition, NEMCTriggers> EMCTriggers{{{.alias = kTVXinEMC, .label = "TVXinEMC", .input = "TVX", .defaultInputIndex = 3, .isL0 = true},
+                                                                      {.alias = kEMC7, .label = "EMC7", .input = "EMC", .defaultInputIndex = 21, .isL0 = true},
+                                                                      {.alias = kDMC7, .label = "DMC7", .input = "DMC", .defaultInputIndex = 14, .isL0 = true},
+                                                                      {.alias = kEG1, .label = "EG1", .input = "EG1", .defaultInputIndex = 38, .isL0 = false},
+                                                                      {.alias = kEG2, .label = "EG2", .input = "EG2", .defaultInputIndex = 40, .isL0 = false},
+                                                                      {.alias = kEJ1, .label = "EJ1", .input = "EJ1", .defaultInputIndex = 37, .isL0 = false},
+                                                                      {.alias = kEJ2, .label = "EJ2", .input = "EJ2", .defaultInputIndex = 39, .isL0 = false},
+                                                                      {.alias = kDG1, .label = "DG1", .input = "DG1", .defaultInputIndex = 42, .isL0 = false},
+                                                                      {.alias = kDG2, .label = "DG2", .input = "DG2", .defaultInputIndex = 44, .isL0 = false},
+                                                                      {.alias = kDJ1, .label = "DJ1", .input = "DJ1", .defaultInputIndex = 41, .isL0 = false},
+                                                                      {.alias = kDJ2, .label = "DJ2", .input = "DJ2", .defaultInputIndex = 43, .isL0 = false}}};
 /// Status of the trigger alias in the CCDB with respect to the classes found in the CTP configuration
 enum AliasCCDBStatus {
   kAliasNotInRun = 1, ///< no class in CTP config and no alias defined

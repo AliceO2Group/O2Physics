@@ -1254,7 +1254,7 @@ struct GammaJetTreeProducer {
     mHistograms.fill(HIST("eventQA"), 5);
 
     eventsTable(collision.multFT0M(), collision.centFT0M(), collision.rho(), collision.eventSel(), collision.trackOccupancyInTimeRange(), collision.alias_raw());
-    collisionMapping[collision.globalIndex()] = {eventsTable.lastIndex(), true};
+    collisionMapping[collision.globalIndex()] = {.index = eventsTable.lastIndex(), .passedClusterCut = true};
   }
 
   using MCCol = o2::soa::Join<aod::JMcCollisions, aod::BkgChargedMcRhos>;
@@ -1310,7 +1310,7 @@ struct GammaJetTreeProducer {
     eventsTable(collision.multFT0M(), collision.centFT0M(), collision.rho(), collision.eventSel(), collision.trackOccupancyInTimeRange(), collision.alias_raw());
 
     // fill collision mapping
-    collisionMapping[collision.globalIndex()] = {eventsTable.lastIndex(), passedClusterCut};
+    collisionMapping[collision.globalIndex()] = {.index = eventsTable.lastIndex(), .passedClusterCut = passedClusterCut};
 
     auto mcCollision = collision.mcCollision_as<MCCol>();
 
