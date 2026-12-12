@@ -132,21 +132,20 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   float ptMin{FiducialPtMin}; // from ptRange
   float ptMax{FiducialPtMax};
   bool isInMultWindow(float pt) const { return !fiducialMult.value || (pt > FiducialPtMin && pt < FiducialPtMax); }
-  Configurable<std::string> eventClasses{"eventClasses", "fiducial", "mc event classes, comma separated: fiducial (N_ch > 0, N_ch as set by ptRange and fiducialMult), inelgt0, triggered (tvx; run 2: v0and, 2010/2011: int1), inel; one class: flat output, several: one subfolder per class"};
+  Configurable<std::string> eventClasses{"eventClasses", "fiducial", "mc event classes, comma separated: fiducial (N_ch > 0, N_ch as set by ptRange and fiducialMult), inelgt0, triggered (tvx; run 2: v0and, 2010/2011: int1), inel; one subfolder per class"};
   enum EventClass { kFiducial,
                     kINELGT0,
                     kTriggered,
                     kINEL,
                     kNClasses };
-  static constexpr std::array<std::string_view, kNClasses + 1> ClassDir = {"fiducial/", "inelgt0/", "triggered/", "inel/", ""}; // last: flat output
+  static constexpr std::array<std::string_view, kNClasses> ClassDir = {"fiducial/", "inelgt0/", "triggered/", "inel/"};
   static constexpr std::array<std::string_view, kNClasses> ClassName = {"fiducial", "inelgt0", "triggered", "inel"};
-  uint8_t enabledDirs{0}; // output directories in use (bit kNClasses: flat output for a single class)
-  int flatClass{kFiducial};
+  uint8_t enabledDirs{0}; // output directories in use, one bit per class
   // call f(std::integral_constant<int, dir>) for every output directory in use
   template <typename F>
   void forEachDir(F const& f)
   {
-    static_for<0, kNClasses>([&](auto i) {
+    static_for<0, kNClasses - 1>([&](auto i) {
       constexpr int Dir = i.value;
       if (((enabledDirs >> Dir) & 1) != 0) {
         f(std::integral_constant<int, Dir>{});
@@ -154,7 +153,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     });
   }
   // is the current mc event in the class of output directory dir
-  bool isInDir(int dir) const { return ((vars.classMask >> (dir == kNClasses ? flatClass : dir)) & 1) != 0; }
+  bool isInDir(int dir) const { return ((vars.classMask >> dir) & 1) != 0; }
   static constexpr int NStagesMC = 8;
   static constexpr int NLayersITS = 7;
   std::string metaLabel;      // qa: ao2d metadata label
@@ -172,9 +171,9 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   int phiRunBin{0};           // qa: run bin of qa/tracks/phiRun (0 = no run label yet)
   int lastEvSelRunNumber{-1}; // qa: run label of the per-run cut flow (all candidates, not only accepted events)
   std::string evSelRunLabel;
-  std::string mcRunLabel;                           // qa: run of the current mc collision (per-run efficiencies)
-  std::array<double, kNClasses + 1> primGenRunX{};  // qa: x of the run bin of qa/tracks/primGenRun per class, set once per mc collision
-  std::array<double, kNClasses + 1> primRecoRunX{}; // qa: same for qa/tracks/primRecoRun, set once per reco collision
+  std::string mcRunLabel;                       // qa: run of the current mc collision (per-run efficiencies)
+  std::array<double, kNClasses> primGenRunX{};  // qa: x of the run bin of qa/tracks/primGenRun per class, set once per mc collision
+  std::array<double, kNClasses> primRecoRunX{}; // qa: same for qa/tracks/primRecoRun, set once per reco collision
   Configurable<std::string> evSelBits{"evSelBits", "auto", "event selection bits on top of sel8 (names as in EventSelectionParams), comma separated; auto = default of the collision system (currently kNoSameBunchPileup for all)"};
   // own dca cuts |dca| < k * sigma(pt), sigma = p0 + p1 / pt^p2 (cm), k fixed for the analysis; run 3: measured
   // resolution; run 2 (converted data): the dca cuts of the central global track selection (dca_xy 0.0105 + 0.035 /
@@ -405,7 +404,7 @@ void ChargedParticles::init(InitContext& ic)
   }
   irSource = (collisionSystem.value == "PbPb") ? "ZNC hadronic" : "T0VTX";
 
-  // event classes: one class -> flat output, several -> one subfolder per class
+  // event classes: one subfolder per class
   int nClasses = 0;
   uint8_t classes = 0;
   for (size_t start = 0; start < eventClasses.value.size();) {
@@ -427,13 +426,12 @@ void ChargedParticles::init(InitContext& ic)
       LOGP(fatal, "unknown or duplicate event class '{}' in eventClasses (fiducial, inelgt0, triggered, inel)", name);
     }
     classes |= (1 << cls);
-    flatClass = cls;
     ++nClasses;
   }
   if (nClasses == 0) {
     LOGP(fatal, "no event class given in eventClasses");
   }
-  enabledDirs = (nClasses == 1) ? (1 << kNClasses) : classes;
+  enabledDirs = classes;
 
   // event selection bits required on top of sel8
   std::string bits = (evSelBits.value == "auto") ? evSelBitsDefault : evSelBits.value;
@@ -633,8 +631,8 @@ void ChargedParticles::init(InitContext& ic)
       histos.add("QA/tracks/tracksPerParticle", "", kTH2D, {ptTrueAxis, {6, 0.5, 6.5, "selected tracks per particle"}});
       histos.add("QA/tracks/collisionsPerParticle", "", kTH2D, {ptTrueAxis, {4, 0.5, 4.5, "reco collisions per particle"}});
     }
-    // class-dependent histograms: flat (one class) or one subfolder per class
-    for (int d = 0; d <= kNClasses; ++d) {
+    // class-dependent histograms: one subfolder per class
+    for (int d = 0; d < kNClasses; ++d) {
       if (((enabledDirs >> d) & 1) == 0) {
         continue;
       }
