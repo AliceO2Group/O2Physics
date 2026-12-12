@@ -179,6 +179,12 @@ struct JetHadronsPid {
 
     // ----------------- Others -----------------
     ConfigurableAxis axisMCPdg{"axisMCPdg", {6001, -3000.5, 3000.5}, "PDG Code"};
+    ConfigurableAxis axisProcessOrg{"axisProcessOrg", {3, 0.5, 3.5}, "Process of origin"};
+    ConfigurableAxis axisProcessOrgDet{"axisProcessOrgDet", {12, 0.5, 12.5}, "Detailed process of origin"};
+    ConfigurableAxis axisProcessOut{"axisProcessOut", {5, 0.5, 5.5}, "Outgoing process of origin"};
+    ConfigurableAxis axisProcessIn{"axisProcessIn", {4, 0.5, 4.5}, "Incoming process of origin"};
+    ConfigurableAxis axisProcessInter{"axisProcessInter", {3, 0.5, 3.5}, "Intermediate process of origin"};
+    ConfigurableAxis axisMotherType{"axisMotherType", {2, 0.5, 2.5}, "Mother particle type"};
     ConfigurableAxis axisTrackCategory{"axisTrackCategory", {2, 0.5, 2.5}, "Track category"};
     ConfigurableAxis axisEventCounter{"axisEventCounter", {1, 0.5, 1.5}, "N_{events}"};
     ConfigurableAxis axisMatchStatus{"axisMatchStatus", {3, 0.5, 3.5}, "Jet match status"};
@@ -453,6 +459,10 @@ struct JetHadronsPid {
     registryData.add("data/jets/protons/neg/proton_jet_neg_dcaxy", "DCA_{xy} vs transverse momentum for PID-selected #bar{p} candidates in jets;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm)", HistType::kTH2F, {axis.axisPt, axis.axisDcaXY});
     registryData.add("data/jets/protons/neg/proton_jet_neg_dcaz", "DCA_{z} vs transverse momentum for PID-selected #bar{p} candidates in jets;#it{p}_{T} (GeV/#it{c});DCA_{z} (cm)", HistType::kTH2F, {axis.axisPt, axis.axisDcaZ});
     registryData.add("data/jets/protons/neg/proton_jet_neg_phi_vs_pt", "Azimuthal angle vs transverse momentum for PID-selected #bar{p} candidates in jets;#it{p}_{T} (GeV/#it{c});#varphi", HistType::kTH2F, {axis.axisPt, axis.axisPhi});
+
+    registryData.add("data/jets/composition/proton_pion_ratio", "Jet p_{T} vs particle ratio of (p + #bar{p}) and (#pi^{+} + #pi^{-});#it{p}_{T}^{jet} (GeV/#it{c}); (p + #bar{p})/(#pi^{+} + #pi^{-})", HistType::kTProfile, {axis.axisJetPt});
+    registryData.add("data/jets/composition/kaon_pion_ratio", "Jet p_{T} vs particle ratio of (K^{+} + K^{-}) and (#pi^{+} + #pi^{-});#it{p}_{T}^{jet} (GeV/#it{c}); (K^{+} + K^{-})/(#pi^{+} + #pi^{-})", HistType::kTProfile, {axis.axisJetPt});
+    registryData.add("data/jets/composition/kaon_proton_ratio", "Jet p_{T} vs particle ratio of (K^{+} + K^{-}) and (p + #bar{p}); #it{p}_{T}^{jet} (GeV/#it{c}); (K^{+} + K^{-})/(p + #bar{p})", HistType::kTProfile, {axis.axisJetPt});
 
     registryData.add("data/jets/composition/particle_multiplicity_per_jet", "Identified-particle multiplicity in selected jets;Particle species;N_{particles} per jet", HistType::kTH2I, {axis.axisParticleSpecies, axis.axisMultiplicity});
 
@@ -817,6 +827,69 @@ struct JetHadronsPid {
     registryMCJets.add("mc/jets/matched/reconstructed/composition/n_kaons_per_jet", "Multiplicity of PID-selected K^{#pm} in matched MC jets;N_{K};N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
     registryMCJets.add("mc/jets/matched/reconstructed/composition/n_protons_per_jet", "Multiplicity of PID-selected p+#bar{p} in matched MC jets;N_{p+#bar{p}};N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
     registryMCJets.add("mc/jets/matched/reconstructed/composition/particle_multiplicity_per_jet", "Identified-particle multiplicity in matched MC jets;Particle species;N_{particles} per jet", HistType::kTH2I, {axis.axisParticleSpecies, axis.axisMultiplicity});
+
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/proton_pion_ratio", "Jet p_{T} vs particle ratio of (p + #bar{p}) and (#pi^{+} + #pi^{-});#it{p}_{T}^{jet} (GeV/#it{c}); (p + #bar{p})/(#pi^{+} + #pi^{-})", HistType::kTProfile, {axis.axisJetPt});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/kaon_pion_ratio", "Jet p_{T} vs particle ratio of (K^{+} + K^{-}) and (#pi^{+} + #pi^{-});#it{p}_{T}^{jet} (GeV/#it{c}); (K^{+} + K^{-})/(#pi^{+} + #pi^{-})", HistType::kTProfile, {axis.axisJetPt});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/kaon_proton_ratio", "Jet p_{T} vs particle ratio of (K^{+} + K^{-}) and (p + #bar{p}); #it{p}_{T}^{jet} (GeV/#it{c}); (K^{+} + K^{-})/(p + #bar{p})", HistType::kTProfile, {axis.axisJetPt});
+
+    //Mother particles origin
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/origin/ProcessOrg", "Process origin of particle mothers in jets; Process type; N_{mothers}", HistType::kTH1F, {axis.axisProcessOrg});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/origin/ProcessOrgDet", "Detailed process origin of particle mothers in jets; Process status code; N_{mothers}", HistType::kTH1F, {axis.axisProcessOrgDet});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/origin/ProcessOut", "Outgoing processes producing particle mothers in jets; Process status code; N_{mothers}", HistType::kTH1F, {axis.axisProcessOut});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/origin/ProcessIn", "Incoming processes producing particle mothers in jets; Process status code; N_{mothers}", HistType::kTH1F, {axis.axisProcessIn});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/origin/ProcessInter", "Intermediate processes producing particle mothers in jets; Process status code; N_{mothers}", HistType::kTH1F, {axis.axisProcessInter});
+
+    auto hProcessOrg = registryMCJets.get<TH1>(HIST("mc/jets/matched/reconstructed/composition/origin/ProcessOrg"));
+    hProcessOrg -> GetXaxis() -> SetBinLabel(1, "Hard Process");
+    hProcessOrg -> GetXaxis() -> SetBinLabel(2, "MPI Process");
+    hProcessOrg -> GetXaxis() -> SetBinLabel(3, "Beam Remnant");
+
+    auto hProcessOrgDet = registryMCJets.get<TH1>(HIST("mc/jets/matched/reconstructed/composition/origin/ProcessOrgDet"));
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(1, "21");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(2, "22");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(3, "23");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(4, "24");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(5, "31");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(6, "32");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(7, "33");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(8, "34");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(9, "61");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(10, "62");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(11, "63");
+    hProcessOrgDet -> GetXaxis() -> SetBinLabel(12, "64");
+
+    auto hProcessOut = registryMCJets.get<TH1>(HIST("mc/jets/matched/reconstructed/composition/origin/ProcessOut"));
+    hProcessOut -> GetXaxis() -> SetBinLabel(1, "23");
+    hProcessOut -> GetXaxis() -> SetBinLabel(2, "24");
+    hProcessOut -> GetXaxis() -> SetBinLabel(3, "33");
+    hProcessOut -> GetXaxis() -> SetBinLabel(4, "62");
+    hProcessOut -> GetXaxis() -> SetBinLabel(5, "63");
+
+    auto hProcessIn = registryMCJets.get<TH1>(HIST("mc/jets/matched/reconstructed/composition/origin/ProcessIn"));
+    hProcessIn -> GetXaxis() -> SetBinLabel(1, "21");
+    hProcessIn -> GetXaxis() -> SetBinLabel(2, "31");
+    hProcessIn -> GetXaxis() -> SetBinLabel(3, "34");
+    hProcessIn -> GetXaxis() -> SetBinLabel(4, "61");
+
+    auto hProcessInter = registryMCJets.get<TH1>(HIST("mc/jets/matched/reconstructed/composition/origin/ProcessInter"));
+    hProcessInter -> GetXaxis() -> SetBinLabel(1, "22");
+    hProcessInter -> GetXaxis() -> SetBinLabel(2, "32");
+    hProcessInter -> GetXaxis() -> SetBinLabel(3, "64");
+
+    //Flavor tagging
+
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/flavor/MotherPartFlavor", "Mother particle type; Particle; N_{mothers}", HistType::kTH1F, {axis.axisMotherType});
+
+    auto hMother = registryMCJets.get<TH1>(HIST("mc/jets/matched/reconstructed/composition/flavor/MotherPartFlavor"));
+    hMother -> GetXaxis() -> SetBinLabel(1, "Quark");
+    hMother -> GetXaxis() -> SetBinLabel(2, "Gluon");
+
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/flavor/quark_pions_per_jet", "Reconstructed #pi^{#pm} in Quark jets; N_{#pi}; N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/flavor/quark_protons_per_jet", "Reconstructed p/#bar{p} in Quark jets; N_{#pi}; N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/flavor/quark_kaons_per_jet", "Reconstructed K^{#pm} in Quark jets; N_{#pi}; N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/flavor/gluon_pions_per_jet", "Reconstructed #pi^{#pm} in Gluon jets; N_{#pi}; N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/flavor/gluon_protons_per_jet", "Reconstructed p/#bar{p} in Gluon jets; N_{#pi}; N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
+    registryMCJets.add("mc/jets/matched/reconstructed/composition/flavor/gluon_kaons_per_jet", "Reconstructed K^{#pm} in Gluon jets; N_{#pi}; N_{jets}", HistType::kTH1I, {axis.axisMultiplicity});
 
     // Truth vs Reconstructed Matrices
     registryMCJets.add("mc/jets/matched/reconstructed/composition/n_pions_matrix", "Truth vs reconstructed pion multiplicity;N_{truth #pi};N_{reconstructed #pi};N_{jets}", HistType::kTH2I, {axis.axisMultiplicity, axis.axisMultiplicity});
@@ -2577,6 +2650,140 @@ struct JetHadronsPid {
       registryData.fill(HIST("data/jets/composition/particle_multiplicity_per_jet"), 2.0, nKaonsInJet);
       registryData.fill(HIST("data/jets/composition/particle_multiplicity_per_jet"), 3.0, nProtonsInJet);
 
+      if(nPionsInJet > 0){
+        registryData.fill(HIST("data/jets/composition/proton_pion_ratio"), jet.pt(), static_cast<double>(nProtonsInJet)/static_cast<double>(nPionsInJet));
+        registryData.fill(HIST("data/jets/composition/kaon_pion_ratio"), jet.pt(), static_cast<double>(nKaonsInJet)/static_cast<double>(nPionsInJet));
+      }
+      if(nProtonsInJet > 0){
+        registryData.fill(HIST("data/jets/composition/kaon_proton_ratio"), jet.pt(), static_cast<double>(nKaonsInJet)/static_cast<double>(nProtonsInJet));
+      }
+
+      int nTracksOut = 0;
+
+      for (auto const& track : collTracks) {
+
+        if (!passedTrackSelection(track)) {
+          continue;
+        }
+
+        double deltaEtaUe1 = track.eta() - ueAxis1.Eta();
+        double deltaPhiUe1 = RecoDecay::constrainAngle(track.phi() - ueAxis1.Phi(), -PI);
+        double deltaRUe1 = std::hypot(deltaEtaUe1, deltaPhiUe1);
+
+        double deltaEtaUe2 = track.eta() - ueAxis2.Eta();
+        double deltaPhiUe2 = RecoDecay::constrainAngle(track.phi() - ueAxis2.Phi(), -PI);
+        double deltaRUe2 = std::hypot(deltaEtaUe2, deltaPhiUe2);
+
+        if (deltaRUe1 > rJet && deltaRUe2 > rJet) {
+          continue;
+        }
+
+        double pt = track.pt();
+        double eta = track.eta();
+        double dcaxy = track.dcaXY();
+        double dcaz = track.dcaZ();
+        int charge = track.sign();
+
+        PidResult pid = getPid(track);
+        nTracksOut++;
+
+        if (pid.isPion) {
+          registryData.fill(HIST("data/ue/pions/pion_ue_tpc"), pt, track.tpcNSigmaPi());
+          if (track.hasTOF()) {
+            registryData.fill(HIST("data/ue/pions/pion_ue_tof"), pt, track.tofNSigmaPi());
+          }
+
+          registryData.fill(HIST("data/ue/pions/pion_ue_pt"), pt);
+          registryData.fill(HIST("data/ue/pions/pion_ue_eta"), eta);
+          registryData.fill(HIST("data/ue/pions/pion_ue_dcaxy"), pt, dcaxy);
+          registryData.fill(HIST("data/ue/pions/pion_ue_dcaz"), pt, dcaz);
+
+          if (charge > 0) {
+            registryData.fill(HIST("data/ue/pions/pos/pion_ue_pos_tpc"), pt, track.tpcNSigmaPi());
+            if (track.hasTOF()) {
+              registryData.fill(HIST("data/ue/pions/pos/pion_ue_pos_tof"), pt, track.tofNSigmaPi());
+            }
+            registryData.fill(HIST("data/ue/pions/pos/pion_ue_pos_pt"), pt);
+            registryData.fill(HIST("data/ue/pions/pos/pion_ue_pos_eta"), eta);
+            registryData.fill(HIST("data/ue/pions/pos/pion_ue_pos_dcaxy"), pt, dcaxy);
+            registryData.fill(HIST("data/ue/pions/pos/pion_ue_pos_dcaz"), pt, dcaz);
+          } else {
+            registryData.fill(HIST("data/ue/pions/neg/pion_ue_neg_tpc"), pt, track.tpcNSigmaPi());
+            if (track.hasTOF()) {
+              registryData.fill(HIST("data/ue/pions/neg/pion_ue_neg_tof"), pt, track.tofNSigmaPi());
+            }
+            registryData.fill(HIST("data/ue/pions/neg/pion_ue_neg_pt"), pt);
+            registryData.fill(HIST("data/ue/pions/neg/pion_ue_neg_eta"), eta);
+            registryData.fill(HIST("data/ue/pions/neg/pion_ue_neg_dcaxy"), pt, dcaxy);
+            registryData.fill(HIST("data/ue/pions/neg/pion_ue_neg_dcaz"), pt, dcaz);
+          }
+        }
+
+        if (pid.isKaon) {
+          registryData.fill(HIST("data/ue/kaons/kaon_ue_tpc"), pt, track.tpcNSigmaKa());
+          if (track.hasTOF()) {
+            registryData.fill(HIST("data/ue/kaons/kaon_ue_tof"), pt, track.tofNSigmaKa());
+          }
+
+          registryData.fill(HIST("data/ue/kaons/kaon_ue_pt"), pt);
+          registryData.fill(HIST("data/ue/kaons/kaon_ue_eta"), eta);
+          registryData.fill(HIST("data/ue/kaons/kaon_ue_dcaxy"), pt, dcaxy);
+          registryData.fill(HIST("data/ue/kaons/kaon_ue_dcaz"), pt, dcaz);
+
+          if (charge > 0) {
+            registryData.fill(HIST("data/ue/kaons/pos/kaon_ue_pos_tpc"), pt, track.tpcNSigmaKa());
+            if (track.hasTOF()) {
+              registryData.fill(HIST("data/ue/kaons/pos/kaon_ue_pos_tof"), pt, track.tofNSigmaKa());
+            }
+            registryData.fill(HIST("data/ue/kaons/pos/kaon_ue_pos_pt"), pt);
+            registryData.fill(HIST("data/ue/kaons/pos/kaon_ue_pos_eta"), eta);
+            registryData.fill(HIST("data/ue/kaons/pos/kaon_ue_pos_dcaxy"), pt, dcaxy);
+            registryData.fill(HIST("data/ue/kaons/pos/kaon_ue_pos_dcaz"), pt, dcaz);
+          } else {
+            registryData.fill(HIST("data/ue/kaons/neg/kaon_ue_neg_tpc"), pt, track.tpcNSigmaKa());
+            if (track.hasTOF()) {
+              registryData.fill(HIST("data/ue/kaons/neg/kaon_ue_neg_tof"), pt, track.tofNSigmaKa());
+            }
+            registryData.fill(HIST("data/ue/kaons/neg/kaon_ue_neg_pt"), pt);
+            registryData.fill(HIST("data/ue/kaons/neg/kaon_ue_neg_eta"), eta);
+            registryData.fill(HIST("data/ue/kaons/neg/kaon_ue_neg_dcaxy"), pt, dcaxy);
+            registryData.fill(HIST("data/ue/kaons/neg/kaon_ue_neg_dcaz"), pt, dcaz);
+          }
+        }
+
+        if (pid.isProton) {
+          registryData.fill(HIST("data/ue/protons/proton_ue_tpc"), pt, track.tpcNSigmaPr());
+          if (track.hasTOF()) {
+            registryData.fill(HIST("data/ue/protons/proton_ue_tof"), pt, track.tofNSigmaPr());
+          }
+
+          registryData.fill(HIST("data/ue/protons/proton_ue_pt"), pt);
+          registryData.fill(HIST("data/ue/protons/proton_ue_eta"), eta);
+          registryData.fill(HIST("data/ue/protons/proton_ue_dcaxy"), pt, dcaxy);
+          registryData.fill(HIST("data/ue/protons/proton_ue_dcaz"), pt, dcaz);
+
+          if (charge > 0) {
+            registryData.fill(HIST("data/ue/protons/pos/proton_ue_pos_tpc"), pt, track.tpcNSigmaPr());
+            if (track.hasTOF()) {
+              registryData.fill(HIST("data/ue/protons/pos/proton_ue_pos_tof"), pt, track.tofNSigmaPr());
+            }
+            registryData.fill(HIST("data/ue/protons/pos/proton_ue_pos_pt"), pt);
+            registryData.fill(HIST("data/ue/protons/pos/proton_ue_pos_eta"), eta);
+            registryData.fill(HIST("data/ue/protons/pos/proton_ue_pos_dcaxy"), pt, dcaxy);
+            registryData.fill(HIST("data/ue/protons/pos/proton_ue_pos_dcaz"), pt, dcaz);
+          } else {
+            registryData.fill(HIST("data/ue/protons/neg/proton_ue_neg_tpc"), pt, track.tpcNSigmaPr());
+            if (track.hasTOF()) {
+              registryData.fill(HIST("data/ue/protons/neg/proton_ue_neg_tof"), pt, track.tofNSigmaPr());
+            }
+            registryData.fill(HIST("data/ue/protons/neg/proton_ue_neg_pt"), pt);
+            registryData.fill(HIST("data/ue/protons/neg/proton_ue_neg_eta"), eta);
+            registryData.fill(HIST("data/ue/protons/neg/proton_ue_neg_dcaxy"), pt, dcaxy);
+            registryData.fill(HIST("data/ue/protons/neg/proton_ue_neg_dcaz"), pt, dcaz);
+          }
+        }
+      }
+      registryData.fill(HIST("data/ue/general/tracks_n_in_ue"), nTracksOut);
       fillConesDetectorLevel(collTracks, jetAxis, jetPt, true);
     }
     registryData.fill(HIST("data/jets/general/total_tracks_pure_vs_jets"), 2.0, static_cast<double>(tracksInJetsCollision));
@@ -3049,7 +3256,6 @@ struct JetHadronsPid {
 
         if (pid.isPion) {
           registryMCJets.fill(HIST("mc/jets/matched/reconstructed/pions/pion_pt_vs_jet_pt"), jetPt, pt);
-
           registryMCJets.fill(HIST("mc/jets/matched/reconstructed/pions/rec_pion_all"), pt);
           registryMCJets.fill(HIST("mc/jets/matched/reconstructed/pions/contamination_matrix_pion"), realpdg, pt);
           registryMCJets.fill(HIST("mc/jets/matched/reconstructed/pions/pion_jet_tpc"), pt, track.tpcNSigmaPi());
@@ -3303,6 +3509,13 @@ struct JetHadronsPid {
       nKaonsInJet = nKaonsInJetPos + nKaonsInJetNeg;
       nProtonsInJet = nProtonsInJetPos + nProtonsInJetNeg;
 
+      if(nPionsInJet > 0){
+        registryMCJets.fill(HIST("mc/jets/matched/reconstructed/composition/proton_pion_ratio"), jetPt, static_cast<double>(nProtonsInJet)/static_cast<double>(nPionsInJet));
+        registryMCJets.fill(HIST("mc/jets/matched/reconstructed/composition/kaon_pion_ratio"), jetPt, static_cast<double>(nKaonsInJet)/static_cast<double>(nPionsInJet));
+      }
+      if(nProtonsInJet > 0){
+        registryMCJets.fill(HIST("mc/jets/matched/reconstructed/composition/kaon_proton_ratio"), jetPt, static_cast<double>(nKaonsInJet)/static_cast<double>(nProtonsInJet));
+      }
       registryMCJets.fill(HIST("mc/jets/matched/reconstructed/pions/pos/n_pions_per_jet"), nPionsInJetPos);
       registryMCJets.fill(HIST("mc/jets/matched/reconstructed/kaons/pos/n_kaons_per_jet"), nKaonsInJetPos);
       registryMCJets.fill(HIST("mc/jets/matched/reconstructed/protons/pos/n_protons_per_jet"), nProtonsInJetPos);
