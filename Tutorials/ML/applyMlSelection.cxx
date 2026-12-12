@@ -70,7 +70,7 @@ struct applyMlSelection {
   int nCandidates = 0;
 
   // Add objects needed for ML inference
-  std::vector<float> outputMl = {};
+  std::vector<float> outputMl;
 
   // Add histograms for other BDT scores and for distributions after selections
   HistogramRegistry registry{
