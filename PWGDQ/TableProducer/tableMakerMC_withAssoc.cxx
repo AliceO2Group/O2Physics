@@ -156,6 +156,7 @@ struct TableMakerMC {
 
   Produces<ReducedMCEvents> eventMC;
   Produces<ReducedMCTracks> trackMC;
+  Produces<ReducedMCTracksInfo> trackMCInfo; // original McParticles index of each ReducedMCTracks row (used by dq-photon-skimmer)
 
   Produces<ReducedEvents> event;
   Produces<ReducedEventsExtended> eventExtended;
@@ -1541,6 +1542,7 @@ struct TableMakerMC {
               mothers, daughterRange.data(),
               mctrack.weight(), mctrack.pt(), mctrack.eta(), mctrack.phi(), mctrack.e(),
               mctrack.vx(), mctrack.vy(), mctrack.vz(), mctrack.vt(), mcflags);
+      trackMCInfo(static_cast<int>(oldLabel));
       for (unsigned int isig = 0; isig < fMCSignals.size(); isig++) {
         if (mcflags & (static_cast<uint16_t>(1) << isig)) {
           (dynamic_cast<TH1I*>(fStatsList->At(3)))->Fill(static_cast<float>(isig));
