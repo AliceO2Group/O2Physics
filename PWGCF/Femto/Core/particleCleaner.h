@@ -21,7 +21,6 @@
 #include <CommonConstants/MathConstants.h>
 #include <Framework/Configurable.h>
 
-#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -163,42 +162,15 @@ class ParticleCleaner
     mRejectedPartonicMotherPdgCodes = confMpc.rejectPartonicMotherPdgCodes.value;
   }
 
-  /// mc + reco
-  template <typename T1, typename T2, typename T3, typename T4>
-  bool isClean(T1 const& particle,
-               T2 const& /*mcParticles*/,
-               T3 const& mcMothers,
-               T4 const& mcPartonicMothers)
+  /// particle: a reconstructed particle labelled with an mc particle (mc + reco), or an mc particle itself (mc only)
+  /// mcParticles: FMcParticles, the mother and the partonic mother are rows of it
+  template <typename T1, typename T2>
+  bool isClean(T1 const& particle, T2 const& mcParticles)
   {
     if (!mActivate) {
       return true;
     }
-
-    // resonances reconstructed from two labelled daughters are labelled with the common mother of the daughters
-    // (FMcMothers), which is their truth: its pdg code is checked, and the pdg code of its own mother is stored with
-    // it (grandMotherPdgCode, 0 if none), so the mother requirements are checked on that. There is no partonic
-    // mother and no mother kinematics for them.
-    if constexpr (!requires { particle.has_fMcParticle(); }) {
-      if (!particle.has_fMcMother()) {
-        return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
-               !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
-               !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
-      }
-      if (mRejectParticleWithoutMcPartonicMother || !mRequiredPartonicMotherPdgCodes.empty()) {
-        return false;
-      }
-      auto truth = particle.template fMcMother_as<T3>();
-      auto contains = [](std::vector<int> const& pdgCodes, int pdgCode) { return std::find(pdgCodes.begin(), pdgCodes.end(), pdgCode) != pdgCodes.end(); };
-      const bool hasRequiredPdgCode = mRequiredPdgCodes.empty() || contains(mRequiredPdgCodes, truth.pdgCode());
-      const bool hasRejectedPdgCode = contains(mRejectedPdgCodes, truth.pdgCode());
-      const int motherPdgCode = truth.grandMotherPdgCode();
-      if (motherPdgCode == 0 && (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty())) {
-        return false;
-      }
-      const bool hasMotherWithRequiredPdgCode = mRequiredMotherPdgCodes.empty() || contains(mRequiredMotherPdgCodes, motherPdgCode);
-      const bool hasMotherWithRejectedPdgCode = motherPdgCode != 0 && contains(mRejectedMotherPdgCodes, motherPdgCode);
-      return hasRequiredPdgCode && !hasRejectedPdgCode && hasMotherWithRequiredPdgCode && !hasMotherWithRejectedPdgCode;
-    } else {
+    if constexpr (requires { particle.has_fMcParticle(); }) {
       // No MC particle at all → no mother/partonic-mother info is reachable either,
       // since that lookup now goes through the mc particle row.
       if (!particle.has_fMcParticle()) {
@@ -206,16 +178,15 @@ class ParticleCleaner
                !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
                !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
       }
-      auto mcParticle = particle.template fMcParticle_as<T2>();
-      return this->isClean(mcParticle, mcMothers, mcPartonicMothers);
+      return this->isCleanMcParticle(particle.template fMcParticle_as<T2>(), mcParticles);
+    } else {
+      return this->isCleanMcParticle(particle, mcParticles);
     }
   }
 
-  // mc only
-  template <typename T1, typename T2, typename T3>
-  bool isClean(T1 const& mcParticle,
-               T2 const& /*mcMothers*/,
-               T3 const& /*mcPartonicMothers*/)
+ private:
+  template <typename T1, typename T2>
+  bool isCleanMcParticle(T1 const& mcParticle, T2 const& /*mcParticles*/)
   {
 
     if (!mActivate) {
@@ -252,7 +223,7 @@ class ParticleCleaner
       }
     }
 
-    // MC mother — looked up via mcParticle (T2 must be Join<FMcParticles, FMcMotherLabels>)
+    // MC mother — a row of FMcParticles, looked up via mcParticle (T2 is FMcParticles)
     if (!mcParticle.has_fMcMother()) {
       if (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty()) {
         return false;
@@ -301,7 +272,7 @@ class ParticleCleaner
         return false;
       }
     } else {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T2>();
 
       if (!mRequiredPartonicMotherPdgCodes.empty()) {
         hasPartonicMotherWithRequiredPdgCode = false;

@@ -71,7 +71,7 @@ struct FemtoPairTrackTwoPhotonResonance {
   using FemtoPhotonsWithLabel = o2::soa::Join<FemtoPhotons, o2::aod::FPhotonLabels>;
   using FemtoPi0sWithLabel = o2::soa::Join<FemtoPi0s, o2::aod::FPi0Labels>;
   using FemtoEtasWithLabel = o2::soa::Join<FemtoEtas, o2::aod::FEtaLabels>;
-  using FemtoMcParticlesWithLabel = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
 
   // opt-in: carries FColTags, only needed by the processXxxMixedEventWithTagging functions below.
   using FemtoCollisionsWithTags = o2::soa::Join<Collisions, o2::aod::FColTags>;
@@ -293,30 +293,30 @@ struct FemtoPairTrackTwoPhotonResonance {
   PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processEtaMixedEvent, "Enable mixed event processing for tracks and etas", false);
 
   void processPi0SameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoPi0sWithLabel const& /*pi0s*/, FemtoPhotonsWithLabel const& photons,
-                             FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                             FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairTrackPi0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition, pi0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairTrackPi0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition, pi0WithLabelPartition, photons, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processPi0SameEventMc, "Enable same event processing for tracks and pi0s with mc information", false);
 
   void processPi0MixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoPi0sWithLabel const& /*pi0s*/, FemtoPhotonsWithLabel const& photons,
-                              FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                              FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairTrackPi0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, trackWithLabelPartition, pi0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairTrackPi0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, trackWithLabelPartition, pi0WithLabelPartition, photons, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processPi0MixedEventMc, "Enable mixed event processing for tracks and pi0s with mc information", false);
 
   void processEtaSameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoEtasWithLabel const& /*etas*/, FemtoPhotonsWithLabel const& photons,
-                             FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                             FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairTrackEtaBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition, etaWithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairTrackEtaBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition, etaWithLabelPartition, photons, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processEtaSameEventMc, "Enable same event processing for tracks and etas with mc information", false);
 
   void processEtaMixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoEtasWithLabel const& /*etas*/, FemtoPhotonsWithLabel const& photons,
-                              FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                              FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairTrackEtaBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, trackWithLabelPartition, etaWithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairTrackEtaBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, trackWithLabelPartition, etaWithLabelPartition, photons, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processEtaMixedEventMc, "Enable mixed event processing for tracks and etas with mc information", false);
 };

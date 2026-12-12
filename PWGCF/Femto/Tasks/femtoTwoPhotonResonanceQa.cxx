@@ -51,7 +51,7 @@ struct FemtoTwoPhotonResonanceQa {
   using FemtoEtasWithLabel = o2::soa::Join<FemtoEtas, o2::aod::FEtaLabels>;
   using FemtoPhotons = o2::soa::Join<o2::aod::FPhotons, o2::aod::FPhotonMasks, o2::aod::FPhotonExtras>;
   using FemtoPhotonsWithLabel = o2::soa::Join<FemtoPhotons, o2::aod::FPhotonLabels>;
-  using FemtoMcParticlesWithLabel = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -98,7 +98,7 @@ struct FemtoTwoPhotonResonanceQa {
 
   void init(o2::framework::InitContext&)
   {
-    auto colHistSpec = colhistmanager::makeColQaHistSpecMap(confCollisionBinning, confCollisionQaBinning);
+    auto colHistSpec = (doprocessPi0sMc || doprocessEtasMc) ? colhistmanager::makeColMcQaHistSpecMap(confCollisionBinning, confCollisionQaBinning) : colhistmanager::makeColQaHistSpecMap(confCollisionBinning, confCollisionQaBinning);
     auto dauHistSpec = photonhistmanager::makePhotonQaHistSpecMap(confPhotonDauBinning, confPhotonDauQaBinning);
 
     if ((static_cast<int>(doprocessPi0s) + static_cast<int>(doprocessEtas) + static_cast<int>(doprocessPi0sMc) + static_cast<int>(doprocessEtasMc)) > 1) {
@@ -153,7 +153,7 @@ struct FemtoTwoPhotonResonanceQa {
   PROCESS_SWITCH(FemtoTwoPhotonResonanceQa, processEtas, "Process Etas", false);
 
   void processPi0sMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoPi0sWithLabel const& /*pi0s*/, FemtoPhotonsWithLabel const& photons,
-                     FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                     FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto pi0Slice = pi0WithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (pi0Slice.size() == 0) {
@@ -161,13 +161,13 @@ struct FemtoTwoPhotonResonanceQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& pi0 : pi0Slice) {
-      pi0HistManager.fill<modes::Mode::kReco_Qa_Mc>(pi0, photons, col, mcParticles, mcMothers, mcPartonicMothers);
+      pi0HistManager.fill<modes::Mode::kReco_Qa_Mc>(pi0, photons, col, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoTwoPhotonResonanceQa, processPi0sMc, "Process Pi0s with MC information", false);
 
   void processEtasMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoEtasWithLabel const& /*etas*/, FemtoPhotonsWithLabel const& photons,
-                     FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                     FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto etaSlice = etaWithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (etaSlice.size() == 0) {
@@ -175,7 +175,7 @@ struct FemtoTwoPhotonResonanceQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& eta : etaSlice) {
-      etaHistManager.fill<modes::Mode::kReco_Qa_Mc>(eta, photons, col, mcParticles, mcMothers, mcPartonicMothers);
+      etaHistManager.fill<modes::Mode::kReco_Qa_Mc>(eta, photons, col, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoTwoPhotonResonanceQa, processEtasMc, "Process Etas with MC information", false);

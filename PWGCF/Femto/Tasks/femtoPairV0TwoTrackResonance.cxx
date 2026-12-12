@@ -80,7 +80,7 @@ struct FemtoPairV0TwoTrackResonance {
   using FemtoPhisWithLabel = o2::soa::Join<FemtoPhis, o2::aod::FPhiLabels>;
   using FemtoKstar0sWithLabel = o2::soa::Join<FemtoKstar0s, o2::aod::FKstar0Labels>;
   using FemtoRho0sWithLabel = o2::soa::Join<FemtoRho0s, o2::aod::FRho0Labels>;
-  using FemtoMcParticlesWithLabel = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
 
   // opt-in: carries FColTags, only needed by the processXxxMixedEventWithTagging functions below.
   using FemtoCollisionsWithTags = o2::soa::Join<Collisions, o2::aod::FColTags>;
@@ -634,86 +634,86 @@ struct FemtoPairV0TwoTrackResonance {
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortRho0MixedEvent, "Enable processing mixed event processing for k0shorts and rho0s", false);
 
   void processLambdaPhiSameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoPhisWithLabel const& /*phis*/,
-                                   FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                   FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairLambdaPhiBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, lambdaWithLabelPartition, phiWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairLambdaPhiBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, lambdaWithLabelPartition, phiWithLabelPartition, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaPhiSameEventMc, "Enable same event processing for lambdas and phis with mc information", false);
 
   void processLambdaPhiMixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoPhisWithLabel const& /*phis*/,
-                                    FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                    FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairLambdaPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, lambdaWithLabelPartition, phiWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, lambdaWithLabelPartition, phiWithLabelPartition, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaPhiMixedEventMc, "Enable mixed event processing for lambdas and phis with mc information", false);
 
   void processLambdaKstar0SameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoKstar0sWithLabel const& /*kstar0s*/,
-                                      FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                      FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairLambdaKstar0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, lambdaWithLabelPartition, kstar0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairLambdaKstar0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, lambdaWithLabelPartition, kstar0WithLabelPartition, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaKstar0SameEventMc, "Enable same event processing for lambdas and kstar0s with mc information", false);
 
   void processLambdaKstar0MixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoKstar0sWithLabel const& /*kstar0s*/,
-                                       FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                       FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairLambdaKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, lambdaWithLabelPartition, kstar0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, lambdaWithLabelPartition, kstar0WithLabelPartition, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaKstar0MixedEventMc, "Enable mixed event processing for lambdas and kstar0s with mc information", false);
 
   void processLambdaRho0SameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoRho0sWithLabel const& /*rho0s*/,
-                                    FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                    FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairLambdaRho0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, lambdaWithLabelPartition, rho0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairLambdaRho0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, lambdaWithLabelPartition, rho0WithLabelPartition, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaRho0SameEventMc, "Enable same event processing for lambdas and rho0s with mc information", false);
 
   void processLambdaRho0MixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoRho0sWithLabel const& /*rho0s*/,
-                                     FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                     FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairLambdaRho0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, lambdaWithLabelPartition, rho0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairLambdaRho0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, lambdaWithLabelPartition, rho0WithLabelPartition, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processLambdaRho0MixedEventMc, "Enable mixed event processing for lambdas and rho0s with mc information", false);
 
   void processK0shortPhiSameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoK0shortsWithLabel const& /*k0shorts*/, FemtoPhisWithLabel const& /*phis*/,
-                                    FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                    FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairK0shortPhiBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, k0shortWithLabelPartition, phiWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairK0shortPhiBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, k0shortWithLabelPartition, phiWithLabelPartition, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortPhiSameEventMc, "Enable same event processing for k0shorts and phis with mc information", false);
 
   void processK0shortPhiMixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoK0shortsWithLabel const& /*k0shorts*/, FemtoPhisWithLabel const& /*phis*/,
-                                     FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                     FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairK0shortPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, k0shortWithLabelPartition, phiWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortPhiBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, k0shortWithLabelPartition, phiWithLabelPartition, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortPhiMixedEventMc, "Enable mixed event processing for k0shorts and phis with mc information", false);
 
   void processK0shortKstar0SameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoK0shortsWithLabel const& /*k0shorts*/, FemtoKstar0sWithLabel const& /*kstar0s*/,
-                                       FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                       FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairK0shortKstar0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, k0shortWithLabelPartition, kstar0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairK0shortKstar0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, k0shortWithLabelPartition, kstar0WithLabelPartition, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortKstar0SameEventMc, "Enable same event processing for k0shorts and kstar0s with mc information", false);
 
   void processK0shortKstar0MixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoK0shortsWithLabel const& /*k0shorts*/, FemtoKstar0sWithLabel const& /*kstar0s*/,
-                                        FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                        FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairK0shortKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, k0shortWithLabelPartition, kstar0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortKstar0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, k0shortWithLabelPartition, kstar0WithLabelPartition, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortKstar0MixedEventMc, "Enable mixed event processing for k0shorts and kstar0s with mc information", false);
 
   void processK0shortRho0SameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoK0shortsWithLabel const& /*k0shorts*/, FemtoRho0sWithLabel const& /*rho0s*/,
-                                     FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                     FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairK0shortRho0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, k0shortWithLabelPartition, rho0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairK0shortRho0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, k0shortWithLabelPartition, rho0WithLabelPartition, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortRho0SameEventMc, "Enable same event processing for k0shorts and rho0s with mc information", false);
 
   void processK0shortRho0MixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoK0shortsWithLabel const& /*k0shorts*/, FemtoRho0sWithLabel const& /*rho0s*/,
-                                      FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                                      FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairK0shortRho0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, k0shortWithLabelPartition, rho0WithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    pairK0shortRho0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, daughters, k0shortWithLabelPartition, rho0WithLabelPartition, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairV0TwoTrackResonance, processK0shortRho0MixedEventMc, "Enable mixed event processing for k0shorts and rho0s with mc information", false);
 };

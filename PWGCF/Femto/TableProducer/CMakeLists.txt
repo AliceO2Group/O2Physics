@@ -39,8 +39,8 @@ o2physics_add_dpl_workflow(femto-producer-mask-converter-001-to-002
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
           COMPONENT_NAME Analysis)
 
-o2physics_add_dpl_workflow(femto-producer-mc-mother-converter-001-to-002
-          SOURCES ./femtoProducerMcMotherConverter001To002.cxx
+o2physics_add_dpl_workflow(femto-producer-mc-particle-converter-001-to-002
+          SOURCES ./femtoProducerMcParticleConverter001To002.cxx
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
           COMPONENT_NAME Analysis)
 

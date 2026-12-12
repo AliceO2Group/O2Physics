@@ -317,12 +317,12 @@ class PhotonHistManager
   }
 
   /// photon: additionally joined with FPhotonLabels
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
-  void fill(T1 const& photon, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fill(T1 const& photon, T2 const& col, T3 const& /*mcParticles*/)
   {
     this->template fill<mode>(photon);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<T3, T4>(photon, col);
+      this->template fillMc<T3>(photon, col);
     }
   }
 
@@ -344,8 +344,8 @@ class PhotonHistManager
 
   /// same classification as for the other particles: no common mother of the legs (fake), wrong collision,
   /// common mother is not a photon (e.g. a pi0 Dalitz decay) -> misidentified, otherwise the origin of the photon
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillMc(T3 const& photon, T4 const& col)
+  template <typename T1, typename T2, typename T3>
+  void fillMc(T2 const& photon, T3 const& col)
   {
     if (!photon.has_fMcParticle()) {
       mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
@@ -365,7 +365,7 @@ class PhotonHistManager
     mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mcParticle.eta(), photon.eta());
     mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mcParticle.phi(), photon.phi());
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T2>();
+      auto mother = mcParticle.template fMcMother_as<T1>();
       mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(Prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);

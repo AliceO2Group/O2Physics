@@ -352,10 +352,10 @@ class KinkHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& kinkCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& kinkCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles)
   {
-    this->template fillChargedDaughter<mode>(kinkCandidate, daughters, col, mcParticles, mcMothers);
+    this->template fillChargedDaughter<mode>(kinkCandidate, daughters, col, mcParticles);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -363,7 +363,7 @@ class KinkHistManager
       this->fillQa(kinkCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<mode>(kinkCandidate, col, mcParticles, mcMothers, mcPartonicMothers);
+      this->template fillMc<mode>(kinkCandidate, col, mcParticles);
     }
   }
 
@@ -416,7 +416,7 @@ class KinkHistManager
     if constexpr (sizeof...(Ts) == 0) {
       mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughter);
     } else {
-      // in mc processing (mc = col, mcParticles, mcMothers) the daughter is also compared to its expected pdg code:
+      // in mc processing (mc = col, mcParticles) the daughter is also compared to its expected pdg code:
       // Sigma- -> pi- n, the others decay into a proton with the charge of the kink
       int expectedPdgCode = kinkCandidate.sign() > 0 ? PDG_t::kProton : PDG_t::kProtonBar;
       if constexpr (modes::isEqual(kink, modes::Kink::kSigma)) {
@@ -553,8 +553,8 @@ class KinkHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillMc(T1 const& kinkCandidate, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/, T5 const& /*mcPartonicMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fillMc(T1 const& kinkCandidate, T2 const& col, T3 const& /*mcParticles*/)
   {
     // No MC Particle
     if (!kinkCandidate.has_fMcParticle()) {
@@ -591,7 +591,7 @@ class KinkHistManager
 
     // get mother
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T4>();
+      auto mother = mcParticle.template fMcMother_as<T3>();
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
@@ -599,7 +599,7 @@ class KinkHistManager
 
     // get partonic mother
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T5>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);
@@ -623,7 +623,7 @@ class KinkHistManager
               break;
             case modes::McOrigin::kFromSecondaryDecay:
               if (mcParticle.has_fMcMother()) {
-                auto mother = mcParticle.template fMcMother_as<T4>();
+                auto mother = mcParticle.template fMcMother_as<T3>();
                 int motherPdgCode = std::abs(mother.pdgCode());
                 // Switch on PDG of the mother
                 if (mPlotNSecondaries >= histmanager::kSecondaryPlotLevel1 && motherPdgCode == mPdgCodesSecondaryMother[0]) {

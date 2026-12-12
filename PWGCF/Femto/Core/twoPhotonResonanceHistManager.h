@@ -160,7 +160,7 @@ constexpr std::string_view McDir = "MC/";
 /// \class TwoPhotonResonanceHistManager
 /// \brief Histogram manager for resonances built from two PCM photons.
 ///        In mc processing the resonance has to be joined with its label table (FPi0Labels/FEtaLabels), which points to
-///        the common mother of the photons in FMcMothers, and the photons with FPhotonLabels.
+///        the common mother of the photons in FMcParticles, and the photons with FPhotonLabels.
 ///        Both daughters share the same PhotonHistManager-based sub-manager treatment: there is no
 ///        pos/neg distinction, nor a PDG-dependent daughter lookup the way TwoTrackResonanceHistManager
 ///        needs (photon daughters are always massless, regardless of the mother species).
@@ -210,13 +210,13 @@ class TwoPhotonResonanceHistManager
   }
 
   /// photons: joined with FPhotonLabels
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& resonance, T2 const& photons, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& /*mcPartonicMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& resonance, T2 const& photons, T3 const& col, T4 const& mcParticles)
   {
     auto dau1 = photons.rawIteratorAt(resonance.dau1Id() - photons.offset());
-    mDau1Manager.template fill<mode>(dau1, col, mcParticles, mcMothers);
+    mDau1Manager.template fill<mode>(dau1, col, mcParticles);
     auto dau2 = photons.rawIteratorAt(resonance.dau2Id() - photons.offset());
-    mDau2Manager.template fill<mode>(dau2, col, mcParticles, mcMothers);
+    mDau2Manager.template fill<mode>(dau2, col, mcParticles);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       fillAnalysis(resonance);
     }
@@ -224,7 +224,7 @@ class TwoPhotonResonanceHistManager
       fillQa(resonance);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      fillMc<T4, T5>(resonance, dau1, dau2, col);
+      fillMc<T4>(resonance, dau1, dau2, col);
     }
   }
 
@@ -247,7 +247,8 @@ class TwoPhotonResonanceHistManager
     mHistogramRegistry->add(mcDir + getHistNameV2(kOrigin, HistTable), getHistDesc(kOrigin, HistTable), getHistType(kOrigin, HistTable), {axisOrigin});
     auto* axis = mHistogramRegistry->get<TH1>(HIST(resoPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis();
     for (auto const origin : {modes::McOrigin::kNoMcParticle, modes::McOrigin::kFromWrongCollision, modes::McOrigin::kPhysicalPrimary,
-                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified}) {
+                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified,
+                              modes::McOrigin::kPrompt, modes::McOrigin::kNonPrompt}) {
       axis->SetBinLabel(1 + static_cast<int>(origin), modes::mcOriginToString(origin));
     }
   }
@@ -255,38 +256,40 @@ class TwoPhotonResonanceHistManager
   /// classification: a photon without mc particle (no common mother of its legs) -> no mc particle; photons from a
   /// wrong collision -> wrong collision; photons without common mother (label -1) or a common mother of another
   /// species -> misidentified; otherwise the origin of the true resonance (the mother the label points to)
-  template <typename TMcParticles, typename TMcMothers, typename T1, typename T2, typename T3, typename T4>
-  void fillMc(T1 const& resonance, T2 const& dau1, T3 const& dau2, T4 const& col)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fillMc(T2 const& resonance, T3 const& dau1, T4 const& dau2, T5 const& col)
   {
     if (!dau1.has_fMcParticle() || !dau2.has_fMcParticle()) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kNoMcParticle));
       return;
     }
-    auto mcPhoton1 = dau1.template fMcParticle_as<TMcParticles>();
-    auto mcPhoton2 = dau2.template fMcParticle_as<TMcParticles>();
+    auto mcPhoton1 = dau1.template fMcParticle_as<T1>();
+    auto mcPhoton2 = dau2.template fMcParticle_as<T1>();
     if (mcPhoton1.fMcColId() != col.fMcColId() || mcPhoton2.fMcColId() != col.fMcColId()) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kFromWrongCollision));
       return;
     }
-    if (!resonance.has_fMcMother()) {
+    if (!resonance.has_fMcParticle()) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
       return;
     }
-    auto mother = resonance.template fMcMother_as<TMcMothers>();
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), mother.pdgCode());
-    if (mother.pdgCode() != pdgCode()) {
+    // the label of the resonance is the common mother of its daughters
+    auto truth = resonance.template fMcParticle_as<T1>();
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), truth.pdgCode());
+    if (truth.pdgCode() != pdgCode()) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
       return;
     }
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), mother.origin());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), mother.pt(), resonance.pt());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mother.eta(), resonance.eta());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mother.phi(), resonance.phi());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), truth.origin());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), truth.pt(), resonance.pt());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), truth.eta(), resonance.eta());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), truth.phi(), resonance.phi());
     mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kMassTrue, HistTable)), resonance.mass());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.grandMotherPdgCode());
+    // the mother of the resonance is stored with ancestryDepth >= 2
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), truth.has_fMcMother() ? truth.template fMcMother_as<T1>().pdgCode() : 0);
   }
 
   void initAnalysis(std::map<TwoPhotonResonanceHist, std::vector<o2::framework::AxisSpec>> const& ResoSpecs)

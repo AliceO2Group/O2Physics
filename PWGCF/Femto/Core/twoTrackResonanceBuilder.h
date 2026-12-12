@@ -218,7 +218,7 @@ class TwoTrackResonanceBuilder
   }
 
   /// mc: the daughter tracks are joined with FTrackLabels, the resonance label is the common mother of the daughters
-  /// mcParticles: FMcParticles joined with FMcMotherLabels
+  /// mcParticles: FMcParticles
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
   void fillMcResonances(T1 const& col, T2& resonanceProducts, T3& posDaughterPartition, T4& negDaughterPartition, T5 const& /*trackTable*/, T6 const& /*mcParticles*/, T7& cache)
   {
@@ -228,7 +228,7 @@ class TwoTrackResonanceBuilder
     auto posDaughterSlice = posDaughterPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     auto negDaughterSlice = negDaughterPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     for (auto const& [posDaughter, negDaughter] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(posDaughterSlice, negDaughterSlice))) {
-      this->fillResonance(col, posDaughter, negDaughter, resonanceProducts, [](auto const& pos, auto const& neg) { return utils::commonMcMotherRow<T6>(pos, neg); });
+      this->fillResonance(col, posDaughter, negDaughter, resonanceProducts, [](auto const& pos, auto const& neg) { return utils::commonMcMother<T6>(pos, neg); });
     }
   }
 
@@ -254,7 +254,7 @@ class TwoTrackResonanceBuilder
             (mPhi >= mPhiMin && mPhi < mPhiMax));
   }
 
-  /// label(posDaughter, negDaughter): row of the mc mother of the resonance, only evaluated if the label table is produced
+  /// label(posDaughter, negDaughter): row of the mc particle of the resonance, only evaluated if the label table is produced
   template <typename T1, typename T2, typename T3, typename T4, typename F>
   void fillResonance(T1 const& col, T2 const& posDaughter, T3 const& negDaughter, T4& resonanceProducts, F const& label)
   {
@@ -335,15 +335,15 @@ class TwoTrackResonanceBuilder
       }
     }
     if (mProduceLabels) {
-      const int64_t mcMotherRow = label(posDaughter, negDaughter);
+      const int64_t mcLabel = label(posDaughter, negDaughter);
       if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kRho0)) {
-        resonanceProducts.producedRhoLabels(mcMotherRow);
+        resonanceProducts.producedRhoLabels(mcLabel);
       }
       if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kPhi)) {
-        resonanceProducts.producedPhiLabels(mcMotherRow);
+        resonanceProducts.producedPhiLabels(mcLabel);
       }
       if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kKstar0) || modes::isEqual(resoType, modes::TwoTrackResonance::kKstar0Bar)) {
-        resonanceProducts.producedKstarLabels(mcMotherRow);
+        resonanceProducts.producedKstarLabels(mcLabel);
       }
     }
   }

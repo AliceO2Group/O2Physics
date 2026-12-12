@@ -928,9 +928,9 @@ class V0BuilderDerivedToDerived
 
   /// Same as processLambdas, but also writes the lambda's own FLambdaLabels row
   /// (the daughters are copied together with their mc labels). lambdaTable must be joined with FLambdaLabels upstream.
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14>
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12>
   void processLambdasWithMc(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldDaughterTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable,
-                            T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, auto& mcProducts)
+                            T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, auto& mcProducts)
   {
     if (mLimitLambda == 0) { // lambdas disabled
       return;
@@ -939,7 +939,7 @@ class V0BuilderDerivedToDerived
     auto lambdaSlice = partitionLambda->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
-    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts); };
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcProducts); };
 
     for (auto const& lambda : lambdaSlice) {
       int64_t posDaughterRow = trackBuilder.getDaughterRow(lambda.posDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
@@ -955,7 +955,7 @@ class V0BuilderDerivedToDerived
       if constexpr (utils::HasCosPa<decltype(lambda)>) {
         newLambdaTable.producedLambdaFrac(lambda.cosPa());
       }
-      mcBuilder.fillLambdaWithLabel(lambda, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      mcBuilder.fillLambdaWithLabel(lambda, mcCols, mcParticles, mcProducts);
     }
   }
 

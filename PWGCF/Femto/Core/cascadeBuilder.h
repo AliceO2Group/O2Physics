@@ -944,9 +944,9 @@ class CascadeBuilderDerivedToDerived
 
   /// Same as processXis, but also writes the xi's own FXiLabels row
   /// (the daughters are copied together with their mc labels). xiTable must be joined with FXiLabels upstream.
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14>
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12>
   void processXisWithMc(T1 const& col, T2 const& /*xiTable*/, T3 const& oldDaughterTable, T4& partitionXi, T5& trackBuilder, T6& cache, T7& newXiTable, T8& newTrackTable, T9& newCollisionTable,
-                        T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, auto& mcProducts)
+                        T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, auto& mcProducts)
   {
     if (mLimitXi == 0) { // xis disabled
       return;
@@ -955,7 +955,7 @@ class CascadeBuilderDerivedToDerived
     auto xiSlice = partitionXi->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
-    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts); };
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcProducts); };
 
     for (auto const& xi : xiSlice) {
       int64_t bachelorRow = trackBuilder.getDaughterRow(xi.bachelorDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
@@ -972,7 +972,7 @@ class CascadeBuilderDerivedToDerived
       if constexpr (utils::HasCascadeCosPa<decltype(xi)>) {
         newXiTable.producedXiFrac(xi.cascadeCosPa());
       }
-      mcBuilder.fillXiWithLabel(xi, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      mcBuilder.fillXiWithLabel(xi, mcCols, mcParticles, mcProducts);
     }
   }
 

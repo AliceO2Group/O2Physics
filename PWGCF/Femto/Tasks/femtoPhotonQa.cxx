@@ -48,7 +48,7 @@ struct FemtoPhotonQa {
 
   using FemtoPhotons = o2::soa::Join<o2::aod::FPhotons, o2::aod::FPhotonMasks, o2::aod::FPhotonExtras>;
   using FemtoPhotonsWithLabel = o2::soa::Join<FemtoPhotons, o2::aod::FPhotonLabels>;
-  using FemtoMcParticlesWithLabel = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -77,7 +77,7 @@ struct FemtoPhotonQa {
     if ((static_cast<int>(doprocessPhotons) + static_cast<int>(doprocessPhotonsMc)) != 1) {
       LOG(fatal) << "Exactly one process function must be enabled. Breaking...";
     }
-    auto colHistSpec = colhistmanager::makeColQaHistSpecMap(confCollisionBinning, confCollisionQaBinning);
+    auto colHistSpec = doprocessPhotonsMc ? colhistmanager::makeColMcQaHistSpecMap(confCollisionBinning, confCollisionQaBinning) : colhistmanager::makeColQaHistSpecMap(confCollisionBinning, confCollisionQaBinning);
     auto photonHistSpec = photonhistmanager::makePhotonQaHistSpecMap(confPhotonBinning, confPhotonQaBinning);
     if (doprocessPhotons) {
       colHistManager.init<modes::Mode::kReco_Qa>(&hRegistry, colHistSpec, confCollisionBinning, confCollisionQaBinning);
@@ -104,7 +104,7 @@ struct FemtoPhotonQa {
   PROCESS_SWITCH(FemtoPhotonQa, processPhotons, "Process photons", true);
 
   void processPhotonsMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoPhotonsWithLabel const& /*photons*/,
-                        FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers)
+                        FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto photonSlice = photonWithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (photonSlice.size() == 0) {
@@ -112,7 +112,7 @@ struct FemtoPhotonQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& photon : photonSlice) {
-      photonHistManager.fill<modes::Mode::kReco_Qa_Mc>(photon, col, mcParticles, mcMothers);
+      photonHistManager.fill<modes::Mode::kReco_Qa_Mc>(photon, col, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoPhotonQa, processPhotonsMc, "Process photons with MC information", false);

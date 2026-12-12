@@ -59,7 +59,7 @@ struct FemtoTwotrackresonanceQa {
   using FemtoRho0sWithLabel = o2::soa::Join<FemtoRho0s, o2::aod::FRho0Labels>;
   using FemtoKstar0sWithLabel = o2::soa::Join<FemtoKstar0s, o2::aod::FKstar0Labels>;
   using FemtoTracksWithLabel = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels>;
-  using FemtoMcParticlesWithLabel = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -201,7 +201,7 @@ struct FemtoTwotrackresonanceQa {
   PROCESS_SWITCH(FemtoTwotrackresonanceQa, processKstar0s, "Process Kstar0s", false);
 
   void processPhisMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoPhisWithLabel const& /*phis*/, FemtoTracksWithLabel const& tracks,
-                     FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                     FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto phiSlice = phiWithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (phiSlice.size() == 0) {
@@ -209,13 +209,13 @@ struct FemtoTwotrackresonanceQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& phi : phiSlice) {
-      phiHistManager.fill<modes::Mode::kReco_Qa_Mc>(phi, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      phiHistManager.fill<modes::Mode::kReco_Qa_Mc>(phi, tracks, col, mcParticles);
     }
   };
   PROCESS_SWITCH(FemtoTwotrackresonanceQa, processPhisMc, "Process Phis with MC information", false);
 
   void processRho0sMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoRho0sWithLabel const& /*rho0s*/, FemtoTracksWithLabel const& tracks,
-                      FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                      FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto rho0Slice = rho0WithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (rho0Slice.size() == 0) {
@@ -223,13 +223,13 @@ struct FemtoTwotrackresonanceQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& rho0 : rho0Slice) {
-      rho0HistManager.fill<modes::Mode::kReco_Qa_Mc>(rho0, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      rho0HistManager.fill<modes::Mode::kReco_Qa_Mc>(rho0, tracks, col, mcParticles);
     }
   };
   PROCESS_SWITCH(FemtoTwotrackresonanceQa, processRho0sMc, "Process Rho0s with MC information", false);
 
   void processKstar0sMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoKstar0sWithLabel const& /*kstar0s*/, FemtoTracksWithLabel const& tracks,
-                        FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+                        FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto kstar0Slice = kstar0WithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (kstar0Slice.size() == 0) {
@@ -237,7 +237,7 @@ struct FemtoTwotrackresonanceQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& kstar0 : kstar0Slice) {
-      kstar0HistManager.fill<modes::Mode::kReco_Qa_Mc>(kstar0, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+      kstar0HistManager.fill<modes::Mode::kReco_Qa_Mc>(kstar0, tracks, col, mcParticles);
     }
   };
   PROCESS_SWITCH(FemtoTwotrackresonanceQa, processKstar0sMc, "Process Kstar0s with MC information", false);

@@ -331,12 +331,12 @@ class DaughterHistManager
   /// daughter: additionally joined with FDaughterLabels
   /// expectedPdgCode: pdg code of the daughter under the decay hypothesis of the mother (e.g. -211 for the negative
   /// daughter of a Lambda); a daughter with a different pdg code is counted as misidentified
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
-  void fill(float pt, float eta, float phi, T1 const& daughter, int expectedPdgCode, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fill(float pt, float eta, float phi, T1 const& daughter, int expectedPdgCode, T2 const& col, T3 const& /*mcParticles*/)
   {
     this->template fill<mode>(pt, eta, phi, daughter);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<T3, T4>(pt, eta, phi, daughter, expectedPdgCode, col);
+      this->template fillMc<T3>(pt, eta, phi, daughter, expectedPdgCode, col);
     }
   }
 
@@ -356,8 +356,8 @@ class DaughterHistManager
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillMc(float pt, float eta, float phi, T3 const& daughter, int expectedPdgCode, T4 const& col)
+  template <typename T1, typename T2, typename T3>
+  void fillMc(float pt, float eta, float phi, T2 const& daughter, int expectedPdgCode, T3 const& col)
   {
     if (!daughter.has_fMcParticle()) {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
@@ -383,7 +383,7 @@ class DaughterHistManager
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mcParticle.phi(), phi);
 
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T2>();
+      auto mother = mcParticle.template fMcMother_as<T1>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);

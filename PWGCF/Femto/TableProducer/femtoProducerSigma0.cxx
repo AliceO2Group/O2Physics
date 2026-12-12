@@ -16,8 +16,8 @@
 /// producer ran with LambdaTables.produceLambdas and PhotonTables.producePhotons, not the Lite variants,
 /// or the Lite tables were converted back before running this task).
 /// FSigma0Extras additionally needs FLambdaExtras and FPhotonExtras (processDataWithExtras).
-/// FSigma0Labels: the Sigma0 gets the label of its Lambda daughter (it is not stored as a femto mc particle); the
-/// analysis identifies a true Sigma0 from the mothers of the Lambda and of the photon (FPhotonLabels).
+/// FSigma0Labels: the Sigma0 is labelled with the common mother of its Lambda and its photon (FPhotonLabels), which is
+/// stored in FMcParticles as their ancestor.
 /// \author Yakiv Paroviak, CTU in Prague, yakiv.paroviak@cern.ch
 
 #include "PWGCF/Femto/Core/collisionBuilder.h"
@@ -48,6 +48,8 @@ struct FemtoProducerSigma0 {
   using FemtoPhotonsWithExtras = o2::soa::Join<FemtoPhotons, o2::aod::FPhotonExtras>;
   using FemtoLambdasWithLabel = o2::soa::Join<FemtoLambdas, o2::aod::FLambdaLabels>;
   using FemtoLambdasWithExtrasWithLabel = o2::soa::Join<FemtoLambdasWithExtras, o2::aod::FLambdaLabels>;
+  using FemtoPhotonsWithLabel = o2::soa::Join<FemtoPhotons, o2::aod::FPhotonLabels>;
+  using FemtoPhotonsWithExtrasWithLabel = o2::soa::Join<FemtoPhotonsWithExtras, o2::aod::FPhotonLabels>;
 
   o2::framework::SliceCache cache;
 
@@ -70,6 +72,8 @@ struct FemtoProducerSigma0 {
   sigma0builder::ConfSigma0PhotonSelection confPhotonSelection;
   o2::framework::Partition<FemtoPhotons> photonPartition = MAKE_PHOTON_PARTITION(confPhotonSelection);
   o2::framework::Partition<FemtoPhotonsWithExtras> photonWithExtrasPartition = MAKE_PHOTON_PARTITION(confPhotonSelection);
+  o2::framework::Partition<FemtoPhotonsWithLabel> photonWithLabelPartition = MAKE_PHOTON_PARTITION(confPhotonSelection);
+  o2::framework::Partition<FemtoPhotonsWithExtrasWithLabel> photonWithExtrasWithLabelPartition = MAKE_PHOTON_PARTITION(confPhotonSelection);
   o2::framework::Preslice<FemtoPhotons> perColPhotons = o2::aod::femtobase::stored::fColId;
   o2::framework::Preslice<FemtoPhotonsWithExtras> perColPhotonsWithExtras = o2::aod::femtobase::stored::fColId;
 
@@ -114,18 +118,18 @@ struct FemtoProducerSigma0 {
   }
   PROCESS_SWITCH(FemtoProducerSigma0, processDataWithExtras, "Build Sigma0 candidates and fill FSigma0Extras (needs FLambdaExtras and FPhotonExtras)", false);
 
-  // the Sigma0 is labelled with the mc particle of its Lambda daughter
-  void processMc(FilteredFemtoCollision const& col, FemtoLambdasWithLabel const& /*lambdas*/, FemtoPhotons const& /*photons*/)
+  // the Sigma0 is labelled with the common mc mother of its Lambda and its photon
+  void processMc(FilteredFemtoCollision const& col, FemtoLambdasWithLabel const& /*lambdas*/, FemtoPhotonsWithLabel const& /*photons*/, o2::aod::FMcParticles const& mcParticles)
   {
-    sigma0Builder.fillSigma0s(col, sigma0BuilderProducts, lambdaWithLabelPartition, photonPartition, cache);
+    sigma0Builder.fillMcSigma0s(col, sigma0BuilderProducts, lambdaWithLabelPartition, photonWithLabelPartition, mcParticles, cache);
   }
-  PROCESS_SWITCH(FemtoProducerSigma0, processMc, "Build Sigma0 candidates and fill FSigma0Labels (needs FLambdaLabels)", false);
+  PROCESS_SWITCH(FemtoProducerSigma0, processMc, "Build Sigma0 candidates and fill FSigma0Labels (needs FLambdaLabels and FPhotonLabels)", false);
 
-  void processMcWithExtras(FilteredFemtoCollision const& col, FemtoLambdasWithExtrasWithLabel const& /*lambdas*/, FemtoPhotonsWithExtras const& /*photons*/)
+  void processMcWithExtras(FilteredFemtoCollision const& col, FemtoLambdasWithExtrasWithLabel const& /*lambdas*/, FemtoPhotonsWithExtrasWithLabel const& /*photons*/, o2::aod::FMcParticles const& mcParticles)
   {
-    sigma0Builder.fillSigma0s(col, sigma0BuilderProducts, lambdaWithExtrasWithLabelPartition, photonWithExtrasPartition, cache);
+    sigma0Builder.fillMcSigma0s(col, sigma0BuilderProducts, lambdaWithExtrasWithLabelPartition, photonWithExtrasWithLabelPartition, mcParticles, cache);
   }
-  PROCESS_SWITCH(FemtoProducerSigma0, processMcWithExtras, "Build Sigma0 candidates and fill FSigma0Extras and FSigma0Labels (needs FLambdaExtras, FPhotonExtras and FLambdaLabels)", false);
+  PROCESS_SWITCH(FemtoProducerSigma0, processMcWithExtras, "Build Sigma0 candidates and fill FSigma0Extras and FSigma0Labels (needs FLambdaExtras, FPhotonExtras, FLambdaLabels and FPhotonLabels)", false);
 };
 
 o2::framework::WorkflowSpec defineDataProcessing(o2::framework::ConfigContext const& context)

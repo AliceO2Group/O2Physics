@@ -168,7 +168,7 @@ class TwoPhotonResonanceBuilder
   }
 
   /// mc: the photons are joined with FPhotonLabels, the resonance label is the common mother of the photons
-  /// mcParticles: FMcParticles joined with FMcMotherLabels
+  /// mcParticles: FMcParticles
   template <typename T1, typename T2, typename T3, typename T4, typename T5>
   void fillMcResonances(T1 const& col, T2& resonanceProducts, T3& photonPartition, T4 const& /*mcParticles*/, T5& cache)
   {
@@ -177,7 +177,7 @@ class TwoPhotonResonanceBuilder
     }
     auto photonSlice = photonPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     for (auto const& [dau1, dau2] : o2::soa::combinations(o2::soa::CombinationsStrictlyUpperIndexPolicy(photonSlice, photonSlice))) {
-      this->fillResonance(col, dau1, dau2, resonanceProducts, [](auto const& photon1, auto const& photon2) { return utils::commonMcMotherRow<T4>(photon1, photon2); });
+      this->fillResonance(col, dau1, dau2, resonanceProducts, [](auto const& photon1, auto const& photon2) { return utils::commonMcMother<T4>(photon1, photon2); });
     }
   }
 
@@ -203,7 +203,7 @@ class TwoPhotonResonanceBuilder
             (mPhi >= mPhiMin && mPhi < mPhiMax));
   }
 
-  /// label(dau1, dau2): row of the mc mother of the resonance, only evaluated if the label table is produced
+  /// label(dau1, dau2): row of the mc particle of the resonance, only evaluated if the label table is produced
   template <typename T1, typename T2, typename T3, typename T4, typename F>
   void fillResonance(T1 const& col, T2 const& dau1, T3 const& dau2, T4& resonanceProducts, F const& label)
   {
@@ -242,10 +242,12 @@ class TwoPhotonResonanceBuilder
     }
     if (mProduceLabels) {
       if constexpr (modes::isEqual(resoType, modes::TwoPhotonResonance::kPi0)) {
-        resonanceProducts.producedPi0Labels(label(dau1, dau2));
+        const int64_t mcLabel = label(dau1, dau2);
+        resonanceProducts.producedPi0Labels(mcLabel);
       }
       if constexpr (modes::isEqual(resoType, modes::TwoPhotonResonance::kEta)) {
-        resonanceProducts.producedEtaLabels(label(dau1, dau2));
+        const int64_t mcLabel = label(dau1, dau2);
+        resonanceProducts.producedEtaLabels(mcLabel);
       }
     }
   }

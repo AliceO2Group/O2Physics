@@ -166,16 +166,16 @@ class BasePairCleaner
   // mc only
   // ancestry is checked either with the partonic mother or with the first ancestor (i.e. the direct mother), depending on mUseMotherAsAncestor
   template <typename T1, typename T2, typename T3>
-  bool mcPairHasCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& partonicMothers) const
+  bool mcPairHasCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& mcParticles) const
   {
     if (mUseMotherAsAncestor) {
       return this->mcPairHasCommonMother(particle1, particle2);
     }
-    return this->mcPairHasCommonPartonicMother(particle1, particle2, partonicMothers);
+    return this->mcPairHasCommonPartonicMother(particle1, particle2, mcParticles);
   };
 
   template <typename T1, typename T2, typename T3>
-  bool mcPairHasNonCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& partonicMothers) const
+  bool mcPairHasNonCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& mcParticles) const
   {
     if (mUseMotherAsAncestor) {
       // if one of the two particles has no associated mother, we cannot know if they have a common ancestor, so we break out with false
@@ -188,48 +188,32 @@ class BasePairCleaner
     if (!particle1.has_fMcPartMoth() || !particle2.has_fMcPartMoth()) {
       return false;
     }
-    return !this->mcPairHasCommonPartonicMother(particle1, particle2, partonicMothers);
+    return !this->mcPairHasCommonPartonicMother(particle1, particle2, mcParticles);
   };
 
   // reco + mc
-  template <typename T1, typename T2, typename T3, typename T4>
-  bool pairHasCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& /*mcparticles*/, T4 const& partonicMothers) const
+  template <typename T1, typename T2, typename T3>
+  bool pairHasCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& mcParticles) const
   {
-    // resonances labelled with the common mother of their daughters (FMcMothers) carry no ancestry
-    if constexpr (!requires { particle1.has_fMcParticle(); } || !requires { particle2.has_fMcParticle(); }) {
+    // if one of the two particles has no associated mc particle, we cannot know if they have a common ancestor, so we break out with false
+    if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
       return false;
-    } else {
-      // if one of the two particles has no associated mc particle, we cannot know if they have a common ancestor, so we break out with false
-      if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
-        return false;
-      }
-
-      // get mc particles
-      auto mcParticle1 = particle1.template fMcParticle_as<T3>();
-      auto mcParticle2 = particle2.template fMcParticle_as<T3>();
-
-      return this->mcPairHasCommonAncestor(mcParticle1, mcParticle2, partonicMothers);
     }
+    auto mcParticle1 = particle1.template fMcParticle_as<T3>();
+    auto mcParticle2 = particle2.template fMcParticle_as<T3>();
+    return this->mcPairHasCommonAncestor(mcParticle1, mcParticle2, mcParticles);
   };
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  bool pairHasNonCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& /*mcparticles*/, T4 const& partonicMothers) const
+  template <typename T1, typename T2, typename T3>
+  bool pairHasNonCommonAncestor(T1 const& particle1, T2 const& particle2, T3 const& mcParticles) const
   {
-    // resonances labelled with the common mother of their daughters (FMcMothers) carry no ancestry
-    if constexpr (!requires { particle1.has_fMcParticle(); } || !requires { particle2.has_fMcParticle(); }) {
+    // if one of the two particles has no associated mc particle, we cannot know if they have a common ancestor, so we break out with false
+    if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
       return false;
-    } else {
-      // if one of the two particles has no associated mc particle, we cannot know if they have a common ancestor, so we break out with false
-      if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
-        return false;
-      }
-
-      // get mc particles
-      auto mcParticle1 = particle1.template fMcParticle_as<T3>();
-      auto mcParticle2 = particle2.template fMcParticle_as<T3>();
-
-      return this->mcPairHasNonCommonAncestor(mcParticle1, mcParticle2, partonicMothers);
     }
+    auto mcParticle1 = particle1.template fMcParticle_as<T3>();
+    auto mcParticle2 = particle2.template fMcParticle_as<T3>();
+    return this->mcPairHasNonCommonAncestor(mcParticle1, mcParticle2, mcParticles);
   };
 
   bool mMixPairsWithCommonAncestor = false;
@@ -239,7 +223,7 @@ class BasePairCleaner
  private:
   // require both particles to originate from the same partonic mother
   template <typename T1, typename T2, typename T3>
-  bool mcPairHasCommonPartonicMother(T1 const& particle1, T2 const& particle2, T3 const& /*partonicMothers*/) const
+  bool mcPairHasCommonPartonicMother(T1 const& particle1, T2 const& particle2, T3 const& /*mcParticles*/) const
   {
     // if one of the two particles has no associated partonic mother, we cannot know if they have a common ancestor, so we break out with false
     if (!particle1.has_fMcPartMoth() || !particle2.has_fMcPartMoth()) {
@@ -289,8 +273,8 @@ class TrackTrackPairCleaner : public BasePairCleaner<prefix>
     return isClean;
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  bool isCleanPair(T1 const& track1, T2 const& track2, T3 const& mcParticles, T4 const& partonicMothers, T5 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4>
+  bool isCleanPair(T1 const& track1, T2 const& track2, T3 const& mcParticles, T4 const& pairHistManager) const
   {
     if (!this->isCleanPair(track1, track2, pairHistManager)) {
       return false;
@@ -298,10 +282,10 @@ class TrackTrackPairCleaner : public BasePairCleaner<prefix>
     // pair is clean
     // no check if we require common or non-common ancestry
     if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(track1, track2, mcParticles, partonicMothers);
+      return this->pairHasCommonAncestor(track1, track2, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(track1, track2, mcParticles, partonicMothers);
+      return this->pairHasNonCommonAncestor(track1, track2, mcParticles);
     }
     return true;
   }
@@ -354,8 +338,8 @@ class V0V0PairCleaner : public BasePairCleaner<prefix> // also works for particl
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  bool isCleanPair(T1 const& v01, T2 const& v02, T3 const& trackTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  bool isCleanPair(T1 const& v01, T2 const& v02, T3 const& trackTable, T4 const& mcParticles, T5 const& pairHistManager) const
   {
     if (!this->isCleanPair(v01, v02, trackTable, pairHistManager)) {
       return false;
@@ -363,10 +347,10 @@ class V0V0PairCleaner : public BasePairCleaner<prefix> // also works for particl
     // pair is clean
     // no check if we require common or non-common ancestry
     if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(v01, v02, mcParticles, partonicMothers);
+      return this->pairHasCommonAncestor(v01, v02, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(v01, v02, mcParticles, partonicMothers);
+      return this->pairHasNonCommonAncestor(v01, v02, mcParticles);
     }
     return true;
   }
@@ -401,8 +385,8 @@ class TrackV0PairCleaner : public BasePairCleaner<prefix> // also works for part
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  bool isCleanPair(T1 const& track1, T2 const& v0, T3 const& trackTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  bool isCleanPair(T1 const& track1, T2 const& v0, T3 const& trackTable, T4 const& mcParticles, T5 const& pairHistManager) const
   {
     if (!this->isCleanPair(track1, v0, trackTable, pairHistManager)) {
       return false;
@@ -410,10 +394,10 @@ class TrackV0PairCleaner : public BasePairCleaner<prefix> // also works for part
     // pair is clean
     // now check if we require common or non-common ancestry
     if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(track1, v0, mcParticles, partonicMothers);
+      return this->pairHasCommonAncestor(track1, v0, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(track1, v0, mcParticles, partonicMothers);
+      return this->pairHasNonCommonAncestor(track1, v0, mcParticles);
     }
     return true;
   }
@@ -434,18 +418,18 @@ class TrackSigma0PairCleaner : public TrackV0PairCleaner<prefix>
     return TrackV0PairCleaner<prefix>::isCleanPair(track, lambda, table, pairHistManager);
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
-  bool isCleanPair(T1 const& track, T2 const& sigma0, T3 const& lambdaTable, T4 const& trackTable, T5 const& mcParticles, T6 const& partonicMothers, T7 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  bool isCleanPair(T1 const& track, T2 const& sigma0, T3 const& lambdaTable, T4 const& trackTable, T5 const& mcParticles, T6 const& pairHistManager) const
   {
     if (!this->isCleanPair(track, sigma0, lambdaTable, trackTable, pairHistManager)) {
       return false;
     }
     // ancestry with the label of the Sigma0 itself
     if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(track, sigma0, mcParticles, partonicMothers);
+      return this->pairHasCommonAncestor(track, sigma0, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(track, sigma0, mcParticles, partonicMothers);
+      return this->pairHasNonCommonAncestor(track, sigma0, mcParticles);
     }
     return true;
   }
@@ -479,8 +463,8 @@ class TrackKinkPairCleaner : public BasePairCleaner<prefix>
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  bool isCleanPair(T1 const& track1, T2 const& kink, T3 const& trackTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  bool isCleanPair(T1 const& track1, T2 const& kink, T3 const& trackTable, T4 const& mcParticles, T5 const& pairHistManager) const
   {
     if (!this->isCleanPair(track1, kink, trackTable, pairHistManager)) {
       return false;
@@ -488,10 +472,10 @@ class TrackKinkPairCleaner : public BasePairCleaner<prefix>
     // pair is clean
     // now check if we require common or non-common ancestry
     if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(track1, kink, mcParticles, partonicMothers);
+      return this->pairHasCommonAncestor(track1, kink, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(track1, kink, mcParticles, partonicMothers);
+      return this->pairHasNonCommonAncestor(track1, kink, mcParticles);
     }
     return true;
   }
@@ -529,8 +513,8 @@ class TrackCascadePairCleaner : public BasePairCleaner<prefix>
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  bool isCleanPair(T1 const& track1, T2 const& cascade, T3 const& trackTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  bool isCleanPair(T1 const& track1, T2 const& cascade, T3 const& trackTable, T4 const& mcParticles, T5 const& pairHistManager) const
   {
     if (!this->isCleanPair(track1, cascade, trackTable, pairHistManager)) {
       return false;
@@ -538,10 +522,10 @@ class TrackCascadePairCleaner : public BasePairCleaner<prefix>
     // pair is clean
     // now check if we require common or non-common ancestry
     if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(track1, cascade, mcParticles, partonicMothers);
+      return this->pairHasCommonAncestor(track1, cascade, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(track1, cascade, mcParticles, partonicMothers);
+      return this->pairHasNonCommonAncestor(track1, cascade, mcParticles);
     }
     return true;
   }
@@ -567,8 +551,8 @@ class TrackLcPairCleaner : public BasePairCleaner<prefix>
     return isClean;
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  bool isCleanPair(T1 const& track1, T2 const& lc, T3 const& daughterTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  bool isCleanPair(T1 const& track1, T2 const& lc, T3 const& daughterTable, T4 const& mcParticles, T5 const& pairHistManager) const
   {
     if (!this->isCleanPair(track1, lc, daughterTable, pairHistManager)) {
       return false;
@@ -576,10 +560,10 @@ class TrackLcPairCleaner : public BasePairCleaner<prefix>
     // pair is clean
     // now check if we require common or non-common ancestry
     if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(track1, lc, mcParticles, partonicMothers);
+      return this->pairHasCommonAncestor(track1, lc, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(track1, lc, mcParticles, partonicMothers);
+      return this->pairHasNonCommonAncestor(track1, lc, mcParticles);
     }
     return true;
   }
@@ -603,7 +587,7 @@ class McParticleMcParticlePairCleaner : public BasePairCleaner<prefix>
   }
 
   template <typename T1, typename T2, typename T3, typename T4>
-  bool isCleanPair(T1 const& particle1, T2 const& particle2, T3 const& partonicMothers, T4 const& pairHistManager) const
+  bool isCleanPair(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& pairHistManager) const
   {
     if (!this->isCleanPair(particle1, particle2, pairHistManager)) {
       return false;
@@ -611,10 +595,10 @@ class McParticleMcParticlePairCleaner : public BasePairCleaner<prefix>
     // pair is clean
     // no check if we require common or non-common ancestry
     if (this->mMixPairsWithCommonAncestor) {
-      return this->mcPairHasCommonAncestor(particle1, particle2, partonicMothers);
+      return this->mcPairHasCommonAncestor(particle1, particle2, mcParticles);
     }
     if (this->mMixPairsWithNonCommonAncestor) {
-      return this->mcPairHasNonCommonAncestor(particle1, particle2, partonicMothers);
+      return this->mcPairHasNonCommonAncestor(particle1, particle2, mcParticles);
     }
     return true;
   }

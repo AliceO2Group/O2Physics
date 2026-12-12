@@ -41,7 +41,6 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <optional>
 #include <string>
 #include <tuple>
 #include <unordered_set>
@@ -512,50 +511,20 @@ class PairHistManager
     mCent = 0.5f * (col1.cent() + col2.cent()); // if mixing with centrality, should be in the same mixing bin
   }
 
-  /// true kinematics of a reconstructed particle (pt, eta, phi), nullopt if it has no mc truth:
-  /// - particles labelled with an mc particle (FMcParticles): the kinematics of that particle; a Sigma0 is labelled
-  ///   with the mc particle of its Lambda daughter (it is not stored as a femto mc particle), so its true kinematics
-  ///   are the ones of the mother of that Lambda
-  /// - resonances labelled with the common mother of their daughters (FMcMothers): the kinematics of that mother
-  template <modes::Particle particleType, typename TMcParticles, typename TMcMothers, typename T>
-  static std::optional<std::array<float, 3>> trueKinematics(T const& particle)
+  template <typename T1, typename T2, typename T3>
+  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& /*mcParticles*/)
   {
-    if constexpr (requires { particle.has_fMcParticle(); }) {
-      if (!particle.has_fMcParticle()) {
-        return std::nullopt;
-      }
-      auto mcParticle = particle.template fMcParticle_as<TMcParticles>();
-      if constexpr (modes::isEqual(particleType, modes::Particle::kSigma0)) {
-        if (!mcParticle.has_fMcMother()) {
-          return std::nullopt;
-        }
-        auto mother = mcParticle.template fMcMother_as<TMcMothers>();
-        return std::array<float, 3>{mother.pt(), mother.eta(), mother.phi()};
-      } else {
-        return std::array<float, 3>{mcParticle.pt(), mcParticle.eta(), mcParticle.phi()};
-      }
-    } else {
-      if (!particle.has_fMcMother()) {
-        return std::nullopt;
-      }
-      auto mother = particle.template fMcMother_as<TMcMothers>();
-      return std::array<float, 3>{mother.pt(), mother.eta(), mother.phi()};
-    }
-  }
-
-  template <typename T1, typename T2, typename T3, typename T4>
-  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/)
-  {
-    const auto true1 = trueKinematics<particleType1, T3, T4>(particle1);
-    const auto true2 = trueKinematics<particleType2, T3, T4>(particle2);
-    if (!true1 || !true2) {
+    if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
       mHasMcPair = false;
       return;
     }
     mHasMcPair = true;
 
-    mTrueParticle1 = ROOT::Math::PtEtaPhiMVector((*true1)[0], (*true1)[1], (*true1)[2], mPdgMass1);
-    mTrueParticle2 = ROOT::Math::PtEtaPhiMVector((*true2)[0], (*true2)[1], (*true2)[2], mPdgMass2);
+    auto mcParticle1 = particle1.template fMcParticle_as<T3>();
+    auto mcParticle2 = particle2.template fMcParticle_as<T3>();
+
+    mTrueParticle1 = ROOT::Math::PtEtaPhiMVector(mcParticle1.pt(), mcParticle1.eta(), mcParticle1.phi(), mPdgMass1);
+    mTrueParticle2 = ROOT::Math::PtEtaPhiMVector(mcParticle2.pt(), mcParticle2.eta(), mcParticle2.phi(), mPdgMass2);
 
     // compute true kinematics
     mTrueKt = femtomath::getKt(mTrueParticle1, mTrueParticle2);
@@ -571,11 +540,11 @@ class PairHistManager
   // tableExtra: forwarded to setPairSameEvent() -- see there for details. Naming same-event/
   // mixed-event explicitly (rather than overloading on collision count) means there is never a
   // same-arity collision to disambiguate between the two.
-  template <typename T1, typename T2, typename T3, typename TMcMothers, typename T4, typename T5, typename TTableExtra = std::tuple<>>
-  void setPairMcSameEvent(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, TMcMothers const& mcMothers, T4 const& col, T5 const& /*mcCols*/, TTableExtra const& tableExtra = {})
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename TTableExtra = std::tuple<>>
+  void setPairMcSameEvent(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col, T5 const& /*mcCols*/, TTableExtra const& tableExtra = {})
   {
     setPairSameEvent(particle1, particle2, col, tableExtra);
-    setPairMc(particle1, particle2, mcParticles, mcMothers);
+    setPairMc(particle1, particle2, mcParticles);
     if (!col.has_fMcCol()) {
       mHasMcCol = false;
       return;
@@ -587,11 +556,11 @@ class PairHistManager
   }
 
   // tableExtra: forwarded to setPairMixedEvent() -- see setPairSameEvent() above for details
-  template <typename T1, typename T2, typename T3, typename TMcMothers, typename T4, typename T5, typename T6, typename TTableExtra = std::tuple<>>
-  void setPairMcMixedEvent(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, TMcMothers const& mcMothers, T4 const& col1, T5 const& col2, T6 const& /*mcCols*/, TTableExtra const& tableExtra = {})
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename TTableExtra = std::tuple<>>
+  void setPairMcMixedEvent(T1 const& particle1, T2 const& particle2, T3 const& mcParticles, T4 const& col1, T5 const& col2, T6 const& /*mcCols*/, TTableExtra const& tableExtra = {})
   {
     setPairMixedEvent(particle1, particle2, col1, col2, tableExtra);
-    setPairMc(particle1, particle2, mcParticles, mcMothers);
+    setPairMc(particle1, particle2, mcParticles);
     if (!col1.has_fMcCol() || !col2.has_fMcCol()) {
       mHasMcCol = false;
       return;
@@ -904,8 +873,8 @@ class PairHistManager
     setPairKinematicsCommon(particle1, particle2, col);
   }
 
-  template <typename T1, typename T2, typename T4>
-  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T4 const& col)
+  template <typename T1, typename T2, typename T3>
+  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T3 const& col)
   {
     // if one of the particles has a mass getter (like lambda), we cache the value for the filling later
     // otherwise set it to the pdg mass
@@ -988,7 +957,7 @@ class PairHistManager
       if (!mThreeDHistManager.plotBertschPratt()) {
         std::tie(mQout, mQside, mQlong) = femtomath::computeBertschPrattLCMS(mParticle1, mParticle2);
       }
-      if constexpr (utils::HasEventShape<T4>) {
+      if constexpr (utils::HasEventShape<T3>) {
         mPairPhiFromEventPlaneAngle = femtomath::getPairPhiFromEventPlaneAngle(mParticle1, mParticle2, col);
         mQvector = col.qvec();
         if (mThreeDHistManager.plotEventShapeEpRotated()) {

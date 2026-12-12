@@ -443,10 +443,10 @@ class CharmHadronHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& charmHadronCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& charmHadronCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles)
   {
-    this->fillDaughters<mode>(charmHadronCandidate, daughters, col, mcParticles, mcMothers);
+    this->fillDaughters<mode>(charmHadronCandidate, daughters, col, mcParticles);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(charmHadronCandidate);
     }
@@ -454,7 +454,7 @@ class CharmHadronHistManager
       this->fillQa(charmHadronCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->fillMc(charmHadronCandidate, col, mcParticles, mcMothers, mcPartonicMothers);
+      this->fillMc(charmHadronCandidate, col, mcParticles);
     }
   }
 
@@ -482,7 +482,7 @@ class CharmHadronHistManager
   template <modes::Mode mode, typename T1, typename T2, typename... Ts>
   void fillDaughters(T1 const& charmHadronCandidate, T2 const& daughters, Ts const&... mc)
   {
-    // in mc processing (mc = col, mcParticles, mcMothers) the daughters are also compared to their expected pdg code
+    // in mc processing (mc = col, mcParticles) the daughters are also compared to their expected pdg code
     auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, int expectedPdgCode) {
       if constexpr (sizeof...(Ts) == 0) {
         manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter);
@@ -646,8 +646,8 @@ class CharmHadronHistManager
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillMc(T1 const& charmHadronCandidate, T5 const& col, T2 const& /*mcParticles*/, T3 const& /*mcMothers*/, T4 const& /*mcPartonicMothers*/)
+  template <typename T1, typename T2, typename T3>
+  void fillMc(T1 const& charmHadronCandidate, T3 const& col, T2 const& /*mcParticles*/)
   {
     // no matched generated particle: reconstructed, but not a true D0
     if (!charmHadronCandidate.has_fMcParticle()) {
@@ -680,7 +680,7 @@ class CharmHadronHistManager
 
     // pdg of the mother, i.e. the beauty hadron for non-prompt D0s
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T3>();
+      auto mother = mcParticle.template fMcMother_as<T2>();
       mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);

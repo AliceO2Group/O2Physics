@@ -299,14 +299,14 @@ class TwoTrackResonanceHistManager
   }
 
   /// mc: the resonance is joined with its label table (FRho0Labels/FPhiLabels/FKstar0Labels), which points to the
-  /// common mother of the daughters in FMcMothers, the daughter tracks with FTrackLabels
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& resonance, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  /// common mother of the daughters in FMcParticles, the daughter tracks with FTrackLabels
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& resonance, T2 const& tracks, T3 const& col, T4 const& mcParticles)
   {
     auto posDaughter = tracks.rawIteratorAt(resonance.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
+    mPosDauManager.template fill<mode>(posDaughter, col, mcParticles);
     auto negDaughter = tracks.rawIteratorAt(resonance.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
+    mNegDauManager.template fill<mode>(negDaughter, col, mcParticles);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       fillAnalysis(resonance);
     }
@@ -314,7 +314,7 @@ class TwoTrackResonanceHistManager
       fillQa(resonance);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      fillMc<T4, T5>(resonance, posDaughter, negDaughter, col);
+      fillMc<T4>(resonance, posDaughter, negDaughter, col);
     }
   }
 
@@ -329,7 +329,8 @@ class TwoTrackResonanceHistManager
     mHistogramRegistry->add(mcDir + getHistNameV2(kOrigin, HistTable), getHistDesc(kOrigin, HistTable), getHistType(kOrigin, HistTable), {axisOrigin});
     auto* axis = mHistogramRegistry->get<TH1>(HIST(resoPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis();
     for (auto const origin : {modes::McOrigin::kNoMcParticle, modes::McOrigin::kFromWrongCollision, modes::McOrigin::kPhysicalPrimary,
-                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified}) {
+                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified,
+                              modes::McOrigin::kPrompt, modes::McOrigin::kNonPrompt}) {
       axis->SetBinLabel(1 + static_cast<int>(origin), modes::mcOriginToString(origin));
     }
   }
@@ -337,38 +338,40 @@ class TwoTrackResonanceHistManager
   /// classification: a daughter without mc particle -> no mc particle; daughters from a wrong collision -> wrong
   /// collision; daughters without common mother (label -1) or a common mother of another species -> misidentified;
   /// otherwise the origin of the true resonance (the mother the label points to)
-  template <typename TMcParticles, typename TMcMothers, typename T1, typename T2, typename T3, typename T4>
-  void fillMc(T1 const& resonance, T2 const& posDaughter, T3 const& negDaughter, T4 const& col)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fillMc(T2 const& resonance, T3 const& posDaughter, T4 const& negDaughter, T5 const& col)
   {
     if (!posDaughter.has_fMcParticle() || !negDaughter.has_fMcParticle()) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kNoMcParticle));
       return;
     }
-    auto mcPosDaughter = posDaughter.template fMcParticle_as<TMcParticles>();
-    auto mcNegDaughter = negDaughter.template fMcParticle_as<TMcParticles>();
+    auto mcPosDaughter = posDaughter.template fMcParticle_as<T1>();
+    auto mcNegDaughter = negDaughter.template fMcParticle_as<T1>();
     if (mcPosDaughter.fMcColId() != col.fMcColId() || mcNegDaughter.fMcColId() != col.fMcColId()) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kFromWrongCollision));
       return;
     }
-    if (!resonance.has_fMcMother()) {
+    if (!resonance.has_fMcParticle()) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
       return;
     }
-    auto mother = resonance.template fMcMother_as<TMcMothers>();
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), mother.pdgCode());
-    if (mother.pdgCode() != mPdgCode) {
+    // the label of the resonance is the common mother of its daughters
+    auto truth = resonance.template fMcParticle_as<T1>();
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), truth.pdgCode());
+    if (truth.pdgCode() != mPdgCode) {
       mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
       return;
     }
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), mother.origin());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), mother.pt(), resonance.pt());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mother.eta(), resonance.eta());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mother.phi(), resonance.phi());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), truth.origin());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), truth.pt(), resonance.pt());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), truth.eta(), resonance.eta());
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), truth.phi(), resonance.phi());
     mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kMassTrue, HistTable)), resonance.mass());
-    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.grandMotherPdgCode());
+    // the mother of the resonance is stored with ancestryDepth >= 2
+    mHistogramRegistry->fill(HIST(resoPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), truth.has_fMcMother() ? truth.template fMcMother_as<T1>().pdgCode() : 0);
   }
 
   void initAnalysis(std::map<TwoTrackResonanceHist, std::vector<o2::framework::AxisSpec>> const& ResoSpecs)
