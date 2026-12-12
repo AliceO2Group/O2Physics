@@ -27,7 +27,6 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 
-#include <TAxis.h>
 #include <TH1.h>
 #include <TPDGCode.h>
 

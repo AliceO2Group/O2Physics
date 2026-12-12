@@ -300,7 +300,6 @@ class ParticleCleaner
            hasPartonicMotherWithRequiredPdgCode && !hasPartonicMotherWithRejectedPdgCode;
   }
 
- private:
   bool mActivate = false;
   bool mRejectParticleWithoutMcParticle = false;
   bool mRejectParticleWithoutMcMother = false;

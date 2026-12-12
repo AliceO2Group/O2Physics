@@ -65,15 +65,15 @@ enum CprHist {
 // shape of the cut in the deta-dphistar plane
 enum class CprCutType : int {
   kEllipsoidal = 0, // reject if ((deta - detaCenter)/detaMax)^2 + ((dphistar - dphistarCenter)/dphistarMax)^2 < 1
-  kRectangular = 1, // reject if |deta - detaCenter| < detaMax and |dphistar - dphistarCenter| < dphistarMax
+  kRectangular,     // reject if |deta - detaCenter| < detaMax and |dphistar - dphistarCenter| < dphistarMax
   kCprCutTypeLast
 };
 
 // quantity the cut is applied to
 enum class CprCutVariable : int {
-  kAverage = 0,   // deta-dphistar averaged over the TPC radii
-  kAnyRadius = 1, // deta-dphistar at any of the TPC radii
-  kBoth = 2,      // reject if either the average or any radius is inside the cut
+  kAverage = 0, // deta-dphistar averaged over the TPC radii
+  kAnyRadius,   // deta-dphistar at any of the TPC radii
+  kBoth,        // reject if either the average or any radius is inside the cut
   kCprCutVariableLast
 };
 

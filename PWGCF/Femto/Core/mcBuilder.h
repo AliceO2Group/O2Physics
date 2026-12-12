@@ -573,9 +573,14 @@ class McBuilder
     const bool isStringOrCluster = pdgAbs == CodeCluster || pdgAbs == CodeString;
     constexpr int BeamStatusMin = 11; // generator status codes of the beam particles and the incoming partons
     constexpr int BeamStatusMax = 19;
-    const int status = std::abs(o2::mcgenstatus::getGenStatusCode(particle.statusCode()));
-    constexpr int HepMcBeamStatus = 4;
-    const bool isBeam = (status >= BeamStatusMin && status <= BeamStatusMax) || o2::mcgenstatus::getHepMCStatusCode(particle.statusCode()) == HepMcBeamStatus;
+    // the status code is a generator status only for particles of the generator, for particles of the transport code
+    // it holds the creation process (e.g. kPDecay = 4, which would be read as the HepMC beam status)
+    bool isBeam = false;
+    if (particle.producedByGenerator()) {
+      const int status = std::abs(o2::mcgenstatus::getGenStatusCode(particle.statusCode()));
+      constexpr int HepMcBeamStatus = 4;
+      isBeam = (status >= BeamStatusMin && status <= BeamStatusMax) || o2::mcgenstatus::getHepMCStatusCode(particle.statusCode()) == HepMcBeamStatus;
+    }
     return isParton || isDiquark || isStringOrCluster || isBeam;
   }
 
@@ -718,7 +723,7 @@ class McBuilder
         particle.partonicMotherIndex = mFindLastPartonicMother ? this->findLastPartonicMother(mcParticle, mcParticles) : this->findFirstPartonicMother(mcParticle, mcParticles);
       }
     }
-    const int64_t row = static_cast<int64_t>(mPendingMcParticles.size());
+    const auto row = static_cast<int64_t>(mPendingMcParticles.size());
     mPendingMcParticles.push_back(particle);
     mMcParticleMap.emplace(generatorIndex, row);
     if (particle.partonicMotherIndex >= 0) {
