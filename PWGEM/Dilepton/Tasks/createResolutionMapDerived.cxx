@@ -212,7 +212,7 @@ struct createResolutionMapDerived {
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
 
-  ~createResolutionMapDerived() {}
+  ~createResolutionMapDerived() = default;
 
   void init(o2::framework::InitContext&)
   {

@@ -119,7 +119,7 @@ struct skimmerPrimaryMuon {
   Configurable<float> cfgManualZShiftMFTbottom{"cfgManualZShiftMFTbottom", 0, "manual z shift on MFT bottom when propagating global muon to PV"};
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float mBz = 0;
   float mXShiftMFTtop = 0;

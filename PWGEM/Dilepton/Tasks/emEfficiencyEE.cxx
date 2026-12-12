@@ -131,8 +131,8 @@ struct AnalysisEventSelection {
   Configurable<bool> fConfigOnlyInjectedEvents{"cfgOnlyInjectedEvents", false, "Use only on Non-skimmed data! If true, select only injected events"};
   Configurable<std::vector<int>> fSubGenIDs{"cfgSubGenIDs", {0, 1, 2, 3}, "Use only on Non-skimmed data! Provide a comma separated list of subGenIDs to select, e.g. 0,1,2,3"};
 
-  HistogramManager* fHistMan;
-  AnalysisCompositeCut* fEventCut;
+  HistogramManager* fHistMan{};
+  AnalysisCompositeCut* fEventCut{};
   HistogramRegistry registry{"HistoAnalysisEvent", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   void init(o2::framework::InitContext&)
@@ -471,14 +471,14 @@ struct AnalysisTrackSelection {
   // output lists
   OutputObj<THashList> fOutputQA{"SingleElectronQA"};
   HistogramRegistry registry{"HistoAnalysisTrackSelection", {}, OutputObjHandlingPolicy::AnalysisObject};
-  THashList* fQASingleElectronList; // QA in case on with histo from manager outputs
+  THashList* fQASingleElectronList{}; // QA in case on with histo from manager outputs
 
   // Cuts and signals
   // AnalysisCompositeCut* fEventCut; // Taken from event selection part
   std::vector<AnalysisCompositeCut> fTrackCuts; // list of track cuts
-  AnalysisCompositeCut* fTrackCutsRes;          // track cut for resolution map
+  AnalysisCompositeCut* fTrackCutsRes{};        // track cut for resolution map
   std::vector<MCSignal> fMCSignals;             // list of signals to be checked
-  MCSignal* fMCSignalRes;                       // signal for res
+  MCSignal* fMCSignalRes{};                     // signal for res
 
   // 3D histos
   std::vector<std::shared_ptr<TH3>> fHistGenPosPart;
@@ -501,7 +501,7 @@ struct AnalysisTrackSelection {
   std::vector<std::shared_ptr<TH2>> fHistRes;
 
   // QA
-  HistogramManager* fHistManQA;                            // histo manager
+  HistogramManager* fHistManQA{};                          // histo manager
   std::vector<TString> fHistNamesRecoQA;                   // list of histo names for all reconstructed tracks in histo manager
   std::vector<std::vector<TString>> fHistNamesMCMatchedQA; // list of histo names for reconstructed signals in histo manager
   std::vector<TString> fHistNamesMCQA;                     // list of histo names for generated signals in histo manager
@@ -1384,7 +1384,7 @@ struct AnalysisSameEventPairing {
 
   float mMagField = 0.0;
   o2::parameters::GRPMagField* grpmag = nullptr;
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
   Configurable<std::string> fConfigTrackCuts{"cfgTrackCuts", "", "Comma separated list of barrel track cuts"};
   Configurable<std::string> fConfigMCSignals{"cfgBarrelMCSignals", "", "Comma separated list of MC signals"};
@@ -1402,7 +1402,7 @@ struct AnalysisSameEventPairing {
   Configurable<float> fConfigMagField{"cfgMagField", 5.0f, "Manually set magnetic field"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // 2D histos: mee and ptee
   ConfigurableAxis pteeBins{"pteeBins", {100, 0.f, 10.f}, "Ptee binning"};
@@ -1411,7 +1411,7 @@ struct AnalysisSameEventPairing {
   // output lists
   OutputObj<THashList> fOutputQA{"DielectronQA"};
   HistogramRegistry registry{"HistoSameEventSelection", {}, OutputObjHandlingPolicy::AnalysisObject};
-  THashList* fQADielectronList; // QA in case on with histo from manager outputs
+  THashList* fQADielectronList{}; // QA in case on with histo from manager outputs
 
   // Cuts and signals
   std::vector<AnalysisCompositeCut> fTrackCuts; // list of track cuts to init properly the histos
@@ -1424,7 +1424,7 @@ struct AnalysisSameEventPairing {
   std::vector<std::shared_ptr<TH2>> fHistRecPairMC;
 
   // QA
-  HistogramManager* fHistManQA; // histo manager
+  HistogramManager* fHistManQA{}; // histo manager
 
   void init(o2::framework::InitContext&)
   {

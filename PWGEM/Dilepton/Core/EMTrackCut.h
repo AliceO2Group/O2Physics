@@ -27,7 +27,7 @@ class EMTrackCut : public TNamed
  public:
   EMTrackCut() = default;
   EMTrackCut(const char* name, const char* title) : TNamed(name, title) {}
-  ~EMTrackCut() {}
+  ~EMTrackCut() = default;
 
   enum class EMTrackCuts : int {
     // track cut

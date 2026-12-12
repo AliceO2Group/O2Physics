@@ -271,14 +271,14 @@ inline constexpr std::array<double, 12> FinderLlrMinNSigmaPi = {-0.4233089662150
 
 /// \brief binning and LLR table of each feature, in the order of FinderScoreFeature
 inline constexpr std::array<FinderScoreTable, kNScoreFeatures> FinderScoreTables = {{
-  {50, 0.99000000953674316, 1, FinderLlrCosPA.data()},
-  {30, 0, 3, FinderLlrPca.data()},
-  {25, 0, 0.05000000074505806, FinderLlrMee.data()},
-  {20, -5, 5, FinderLlrGap.data()},
-  {15, 0, 0.15000000596046448, FinderLlrDTgl.data()},
-  {16, -1.6000000238418579, 1.6000000238418579, FinderLlrPsiPair.data()},
-  {8, 0, 4, FinderLlrMaxNSigmaEl.data()},
-  {10, 0, 10, FinderLlrMinNSigmaPi.data()},
+  {.nBins = 50, .lo = 0.99000000953674316, .hi = 1, .llr = FinderLlrCosPA.data()},
+  {.nBins = 30, .lo = 0, .hi = 3, .llr = FinderLlrPca.data()},
+  {.nBins = 25, .lo = 0, .hi = 0.05000000074505806, .llr = FinderLlrMee.data()},
+  {.nBins = 20, .lo = -5, .hi = 5, .llr = FinderLlrGap.data()},
+  {.nBins = 15, .lo = 0, .hi = 0.15000000596046448, .llr = FinderLlrDTgl.data()},
+  {.nBins = 16, .lo = -1.6000000238418579, .hi = 1.6000000238418579, .llr = FinderLlrPsiPair.data()},
+  {.nBins = 8, .lo = 0, .hi = 4, .llr = FinderLlrMaxNSigmaEl.data()},
+  {.nBins = 10, .lo = 0, .hi = 10, .llr = FinderLlrMinNSigmaPi.data()},
 }};
 
 //_______________________________________________________________________

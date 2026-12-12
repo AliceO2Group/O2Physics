@@ -118,8 +118,8 @@ struct AnalysisEventSelection {
   Configurable<std::string> fConfigAddEventHistogram{"cfgAddEventHistogram", "", "Comma separated list of histograms"};
   Configurable<bool> fConfigQA{"cfgQA", false, "If true, fill QA histograms"};
 
-  HistogramManager* fHistMan;
-  AnalysisCompositeCut* fEventCut;
+  HistogramManager* fHistMan{};
+  AnalysisCompositeCut* fEventCut{};
 
   void init(o2::framework::InitContext&)
   {
@@ -201,7 +201,7 @@ struct AnalysisTrackSelection {
   Configurable<bool> fConfigQA{"cfgQA", false, "If true, fill QA histograms"};
   Configurable<bool> fConfigMCTruthGen{"cfgMCTruthGen", false, "If true, fill MCTruthGen histograms"};
 
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
   std::vector<AnalysisCompositeCut> fTrackCuts;
   std::vector<MCSignal> fMCSignals; // list of signals to be checked
   std::vector<TString> fHistNamesReco;
@@ -432,7 +432,7 @@ struct AnalysisSameEventPairing {
   // TODO:   special AnalysisCuts to be prepared in this direction
   // TODO: cuts on the MC truth information to be added if needed
 
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
   std::vector<std::vector<TString>> fBarrelHistNames;
   std::vector<std::vector<std::vector<TString>>> fBarrelHistNamesMCmatched;
   std::vector<MCSignal> fRecMCSignals;
