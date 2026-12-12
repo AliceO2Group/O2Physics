@@ -63,7 +63,7 @@ struct GlobalTrackEstimator {
   Produces<ReducedMCGlobalMultiplicities> reducedMCGlobalMultiplicities;
   Produces<McGlobalMultiplicities> mcGlobalMultiplicities;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   PresliceUnsorted<ReducedMCTracks> mcTracksPerReducedEvent = reducedtrackMC::reducedMCeventId;
 

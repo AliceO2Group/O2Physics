@@ -186,9 +186,9 @@ class MixingHandler : public TNamed
     }
   };
 
-  MixingHandler();
+  MixingHandler() = default;
   MixingHandler(const char* name, const char* title);
-  virtual ~MixingHandler();
+  virtual ~MixingHandler() = default;
 
   // setters
   void AddMixingVariable(int var, const std::vector<float>& binLims);
@@ -212,13 +212,13 @@ class MixingHandler : public TNamed
   MixingHandler& operator=(const MixingHandler& handler);
 
   // User options
-  bool fIsInitialized; // check if the mixing handler is initialized
+  bool fIsInitialized{false}; // check if the mixing handler is initialized
 
   // bin limits for the variables used for mixing, the number of vectors corresponds to the number of variables and the content of each vector corresponds to the bin limits for that variable
   std::vector<std::vector<float>> fVariableLimits;
   std::map<int, int> fVariables; // key: variable, value: position in the internal variable list of the handler (used to map the variables to the values passed to FindEventCategory)
 
-  int16_t fPoolDepth;               // number of events to be kept in each pool
+  int16_t fPoolDepth{0};            // number of events to be kept in each pool
   std::map<int, MixingPool> fPools; // key: category, value: pool of events corresponding to that category
 };
 

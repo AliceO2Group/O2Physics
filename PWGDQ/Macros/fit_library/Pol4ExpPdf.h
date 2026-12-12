@@ -28,7 +28,7 @@ TString nameParameters[] = {"p0", "p1", "p2", "p3", "p4", "p5", "N_bkg", "N_sig"
 class Pol4ExpPdf : public RooAbsPdf
 {
  public:
-  Pol4ExpPdf() {}
+  Pol4ExpPdf() = default;
   Pol4ExpPdf(const char* name, const char* title,
              RooAbsReal& _x,
              RooAbsReal& P0,
@@ -39,7 +39,7 @@ class Pol4ExpPdf : public RooAbsPdf
              RooAbsReal& P5);
   Pol4ExpPdf(const Pol4ExpPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new Pol4ExpPdf(*this, newname); }
-  inline virtual ~Pol4ExpPdf() {}
+  inline virtual ~Pol4ExpPdf() = default;
 
  protected:
   RooRealProxy x;

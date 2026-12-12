@@ -22,6 +22,7 @@
 
 #include <Rtypes.h>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -156,7 +157,7 @@ inline bool AnalysisCut::isSelected(float* values)
       }
     }
     // obtain the low and high cut values (either directly as a value or from a function)
-    float cutLow, cutHigh;
+    float cutLow = NAN, cutHigh = NAN;
     if ((*it).fFuncLow) {
       cutLow = ((*it).fFuncLow)->Eval(values[(*it).fDepVar]);
     } else {

@@ -564,7 +564,7 @@ class MlResponseMFTMuonMatch : public MlResponse<TypeOutputScore>
       FILL_MAP_MFTMUON_MATCH(isAmbig)};
   }
 
-  uint8_t mCachedIndexBinning; // index correspondance between configurable and available input features
+  uint8_t mCachedIndexBinning{}; // index correspondance between configurable and available input features
 };
 
 } // namespace o2::analysis
