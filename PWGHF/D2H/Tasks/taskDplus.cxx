@@ -239,14 +239,14 @@ struct HfTaskDplus {
       if (storeOccupancy) {
         axes.push_back(thnAxisOccupancy);
       }
-      if (storeIR) {
-        axes.push_back(thnAxisIR);
-      }
       if (storePvContributors) {
         axes.push_back(thnAxisPvContributors);
       }
       if (storeDeltaMass) {
         axes.push_back(thnAxisDeltaMass);
+      }
+      if (storeIR) {
+        axes.push_back(thnAxisIR);
       }
       if (doprocessDataWithMlWithUpc || doprocessDataWithUpc) {
         axes.push_back(thnAxisGapType);
@@ -486,9 +486,6 @@ struct HfTaskDplus {
       }
       if (storeOccupancy) {
         valuesToFill.push_back(occupancy);
-      }
-      if (storeIR) {
-        valuesToFill.push_back(candidate.collision().globalBC().globalBC()); // Adapt to your IR variable
       }
       if (storePvContributors) {
         valuesToFill.push_back(numPvContributors);
