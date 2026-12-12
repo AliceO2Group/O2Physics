@@ -985,15 +985,13 @@ class TrackBuilder
     if (result) {
       return result.value();
     }
-    int64_t trackIndex = utils::getIndex(daughter.globalIndex(), indexMap).value_or(-1);
+    // the index of the daughter in the track table is only known once all tracks of the dataframe are stored (a track
+    // can be stored in a collision processed after the one of the candidate, e.g. for candidates assigned to several
+    // collisions), so the row is only reserved here and written in flushDaughters()
     int64_t row = -1;
-    if (mProduceDaughters) {
-      trackProducts.producedDaughters(trackIndex);
-      row = trackProducts.producedDaughters.lastIndex();
-    }
-    if (mProduceLiteDaughters) {
-      trackProducts.producedLiteDaughters(trackIndex);
-      row = trackProducts.producedLiteDaughters.lastIndex();
+    if (mProduceDaughters || mProduceLiteDaughters) {
+      row = static_cast<int64_t>(mPendingDaughterTracks.size());
+      mPendingDaughterTracks.push_back(daughter.globalIndex());
     }
     if (mProduceDaughterExtras) {
       trackProducts.producedDaughterExtras(daughter.isPVContributor(),
@@ -1025,6 +1023,24 @@ class TrackBuilder
     return row;
   }
 
+  /// write the daughter rows of the dataframe, call once at the end of every process function (after all tracks are
+  /// stored). The rows are written in the order they were reserved in getDaughterRow(), the daughter extras and pids
+  /// written there are in the same order, so the tables stay joinable
+  template <typename T>
+  void flushDaughters(T& trackProducts)
+  {
+    for (auto const& globalIndex : mPendingDaughterTracks) {
+      const int64_t trackIndex = utils::getIndex(globalIndex, indexMap).value_or(-1);
+      if (mProduceDaughters) {
+        trackProducts.producedDaughters(trackIndex);
+      }
+      if (mProduceLiteDaughters) {
+        trackProducts.producedLiteDaughters(trackIndex);
+      }
+    }
+    mPendingDaughterTracks.clear();
+  }
+
   [[nodiscard]] bool fillAnyTable() const { return mFillAnyTable; }
   [[nodiscard]] bool isPassThrough() const { return mTrackSelection.isPassThrough(); }
   [[nodiscard]] bool producingDaughters() const { return mProduceDaughters; }
@@ -1037,11 +1053,17 @@ class TrackBuilder
   template <typename T>
   void reset(T const& tracks)
   {
+    if (!mPendingDaughterTracks.empty()) {
+      LOG(fatal) << "The daughters of the previous dataframe were not written, flushDaughters() has to be called at the end of every process function. Breaking...";
+    }
     indexMap.clear();
     indexMap.reserve(tracks.size());
     // daughters are a subset of all tracks of the dataframe
     mDaughterIndexMap.clear();
     mDaughterIndexMap.reserve(tracks.size());
+    if (mProduceDaughters || mProduceLiteDaughters) {
+      mPendingDaughterTracks.reserve(tracks.size()); // emptied by flushDaughters(), keeps its capacity
+    }
   };
 
  private:
@@ -1079,6 +1101,7 @@ class TrackBuilder
 
   std::unordered_map<int64_t, int64_t> indexMap;          // track table rows of tracks stored as tracks
   std::unordered_map<int64_t, int64_t> mDaughterIndexMap; // daughter table rows of tracks stored as daughters
+  std::vector<int64_t> mPendingDaughterTracks;            // global track index of every reserved daughter row, see flushDaughters()
 };
 
 struct TrackBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {

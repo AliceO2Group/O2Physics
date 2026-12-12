@@ -587,6 +587,7 @@ struct FemtoProducer {
       processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3pp, "Provide tracks", true);
 
@@ -604,6 +605,7 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPb, "Provide tracks in PbPb collisions", false);
 
@@ -621,6 +623,7 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPbWithEventShape, "Provide tracks in PbPb collisions with event shape information", false);
 
@@ -641,6 +644,7 @@ struct FemtoProducer {
       auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
       processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3pp, "Provide tracks and v0s", false);
 
@@ -664,6 +668,7 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3pp, "Provide tracks and PCM photons", false);
 
@@ -685,6 +690,7 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3PbPb, "Provide tracks and PCM photons in PbPb collisions", false);
 
@@ -705,6 +711,7 @@ struct FemtoProducer {
       auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
       processV0s<modes::System::kPbPb_Run3>(col, tracksThisCol, v0sThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3PbPb, "Provide tracks and v0s in PbPb collisions", false);
 
@@ -728,6 +735,7 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
       processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3pp, "Provide tracks, v0s and cascades", false);
 
@@ -751,6 +759,7 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
       processCascades<modes::System::kPbPb_Run3>(col, tracksThisCol, cascadesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPb, "Provide tracks, v0s and cascades in PbPb collisions", false);
 
@@ -774,6 +783,7 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
       processCascades<modes::System::kPbPb_Run3>(col, tracksThisCol, cascadesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPbWithEventShape, "Provide tracks, v0s and cascades in PbPb collisions with event shape information", false);
 
@@ -803,6 +813,7 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesPhotonsRun3PbPbWithEventShape, "Provide tracks, v0s, cascades and PCM photons in PbPb collisions with event shape information", false);
 
@@ -823,6 +834,7 @@ struct FemtoProducer {
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
       processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksRun3pp, "Provide tracks and kinks", false);
 
@@ -843,6 +855,7 @@ struct FemtoProducer {
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
       processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksSigmaPlusPcmsRun3pp, "Provide tracks and sigma plus reconstructed with a PCM photon", false);
 
@@ -866,6 +879,7 @@ struct FemtoProducer {
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
       processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksSigmaPlusPcmsRun3pp, "Provide tracks, kinks and sigma plus reconstructed with a PCM photon", false);
 
@@ -892,6 +906,7 @@ struct FemtoProducer {
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
       processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksRun3pp, "Provide tracks, v0s, cascades and kinks", false);
 
@@ -924,6 +939,7 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksPhotonsRun3pp, "Provide tracks, v0s, cascades, kinks and PCM photons", false);
 
@@ -958,6 +974,7 @@ struct FemtoProducer {
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
       processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp, "Provide tracks, v0s, cascades, kinks, PCM photons and sigma plus reconstructed with a PCM photon", false);
 
@@ -978,6 +995,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColD0s, col.globalIndex());
       processD0s<modes::System::kPP_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3pp, "Provide tracks and D0s", false);
 
@@ -998,6 +1016,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColD0s, col.globalIndex());
       processD0s<modes::System::kPbPb_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3PbPb, "Provide tracks and D0s in PbPb collisions", false);
 
@@ -1035,6 +1054,7 @@ struct FemtoProducer {
       processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3ppMc, "Provide reconstructed and generated tracks", false);
 
@@ -1060,6 +1080,7 @@ struct FemtoProducer {
       processMcTracks<modes::System::kPbPb_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPbMc, "Provide reconstructed and generated tracks in PbPb collisions", false);
 
@@ -1089,6 +1110,7 @@ struct FemtoProducer {
       processMcV0s<modes::System::kPP_Run3_MC>(col, mcCols, tracks, v0sThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3ppMc, "Provide reconstructed and generated tracks and v0s", false);
 
@@ -1118,6 +1140,7 @@ struct FemtoProducer {
       processMcV0s<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, v0sThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3PbPbMc, "Provide reconstructed and generated tracks and v0s in PbPb collisions", false);
 
@@ -1148,6 +1171,7 @@ struct FemtoProducer {
       processMcPhotons<modes::System::kPP_Run3_MC>(col, mcCols, photonsThisCol, v0legs, tracks, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3ppMc, "Provide reconstructed and generated tracks and PCM photons", false);
 
@@ -1178,6 +1202,7 @@ struct FemtoProducer {
       processMcPhotons<modes::System::kPbPb_Run3_MC>(col, mcCols, photonsThisCol, v0legs, tracks, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3PbPbMc, "Provide reconstructed and generated tracks and PCM photons in PbPb collisions", false);
 
@@ -1211,6 +1236,7 @@ struct FemtoProducer {
       processMcCascades<modes::System::kPP_Run3_MC>(col, mcCols, tracks, cascadesThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3ppMc, "Provide reconstructed and generated tracks, v0s and cascades", false);
 
@@ -1244,6 +1270,7 @@ struct FemtoProducer {
       processMcCascades<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, cascadesThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPbMc, "Provide reconstructed and generated tracks, v0s and cascades in PbPb collisions", false);
 
@@ -1273,6 +1300,7 @@ struct FemtoProducer {
       processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksRun3ppMc, "Provide reconstructed and generated tracks and kinks", false);
 
@@ -1302,6 +1330,7 @@ struct FemtoProducer {
       processMcSigmaPlusPcms<modes::System::kPP_Run3_MC>(col, mcCols, tracks, sigmaPlusPcmsThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksSigmaPlusPcmsRun3ppMc, "Provide reconstructed and generated tracks and sigma plus reconstructed with a PCM photon", false);
 
@@ -1334,6 +1363,7 @@ struct FemtoProducer {
       processMcSigmaPlusPcms<modes::System::kPP_Run3_MC>(col, mcCols, tracks, sigmaPlusPcmsThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksSigmaPlusPcmsRun3ppMc, "Provide reconstructed and generated tracks, kinks and sigma plus reconstructed with a PCM photon", false);
 
@@ -1367,6 +1397,7 @@ struct FemtoProducer {
       processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sKinksRun3ppMc, "Provide reconstructed and generated tracks, v0s and kinks", false);
 
@@ -1396,6 +1427,7 @@ struct FemtoProducer {
       processMcD0s<modes::System::kPP_Run3_MC>(col, mcCols, tracks, d0sThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3ppMc, "Provide reconstructed and generated tracks and D0s", false);
 
@@ -1425,6 +1457,7 @@ struct FemtoProducer {
       processMcD0s<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, d0sThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3PbPbMc, "Provide reconstructed and generated tracks and D0s in PbPb collisions", false);
 
@@ -1445,6 +1478,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColLcs, col.globalIndex());
       processLcs<modes::System::kPP_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3pp, "Provide tracks and Lcs", false);
 
@@ -1465,6 +1499,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColLcs, col.globalIndex());
       processLcs<modes::System::kPbPb_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3PbPb, "Provide tracks and Lcs in PbPb collisions", false);
 
@@ -1494,6 +1529,7 @@ struct FemtoProducer {
       processMcLcs<modes::System::kPP_Run3_MC>(col, mcCols, tracks, lcsThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3ppMc, "Provide reconstructed and generated tracks and Lcs", false);
 
@@ -1523,6 +1559,7 @@ struct FemtoProducer {
       processMcLcs<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, lcsThisCol, mcParticles);
     }
     builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3PbPbMc, "Provide reconstructed and generated tracks and Lcs in PbPb collisions", false);
 
