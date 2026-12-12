@@ -26,7 +26,6 @@
 
 #include <CCDB/CCDBTimeStampUtils.h>
 #include <CCDB/CcdbApi.h>
-#include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -42,16 +41,17 @@
 #include <TH2.h>
 
 #include <onnxruntime_cxx_api.h>
+#include <rapidjson/document.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <limits>
 #include <map>
 #include <memory>
@@ -63,6 +63,8 @@
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
+
+#include <stdlib.h> // NOLINT(modernize-deprecated-headers): POSIX mkdtemp is declared here.
 
 using namespace o2;
 using namespace o2::framework;
@@ -170,13 +172,13 @@ struct GnnManifest : private BundleManifest {
     }
   }
 
-  Slots validateModel(Ort::Session const& session, bool fullInference) const
+  [[nodiscard]] Slots validateModel(Ort::Session const& session, bool fullInference) const
   {
     if (session.GetInputCount() != 2) {
       throw std::runtime_error("Expected two inputs in the GNN graph");
     }
-    checkTensor(session, 0, true, {"edges", Int64, {2, -1}});
-    checkTensor(session, 1, true, {"node_features", Float, {-1, 12}});
+    checkTensor(session, 0, true, {.name = "edges", .type = Int64, .shape = {2, -1}});
+    checkTensor(session, 1, true, {.name = "node_features", .type = Float, .shape = {-1, 12}});
 
     Slots slots;
     Ort::AllocatorWithDefaultOptions allocator;
@@ -248,6 +250,44 @@ struct GnnManifest : private BundleManifest {
   }
 };
 
+struct CcdbVersion {
+  int64_t created = 0;
+  std::string etag;
+};
+
+using CcdbVersions = std::map<std::string, CcdbVersion>;
+
+// A shared CCDB key can hold several filenames, each with its own versions.
+CcdbVersions listBundleFiles(o2::ccdb::CcdbApi const& api, std::filesystem::path const& key, int64_t timestamp)
+{
+  CcdbVersions versions;
+  if (api.isSnapshotMode()) {
+    return versions;
+  }
+  const auto listing = api.list((key / std::to_string(timestamp)).generic_string(), false, "application/json");
+  rapidjson::Document doc;
+  doc.Parse(listing.c_str());
+  if (!doc.IsObject()) {
+    return versions; // File-per-key repositories can also be served without a listing.
+  }
+  const auto objects = doc.FindMember("objects");
+  if (objects == doc.MemberEnd() || !objects->value.IsArray()) {
+    return versions;
+  }
+  for (const auto& entry : objects->value.GetArray()) {
+    const auto name = BundleManifest::string(BundleManifest::field(entry, "fileName"));
+    const auto& created = BundleManifest::field(entry, "createTime");
+    if (!created.IsInt64()) {
+      throw std::runtime_error("Invalid CCDB creation time for " + name);
+    }
+    const auto it = versions.find(name);
+    if (it == versions.end() || it->second.created < created.GetInt64()) {
+      versions.insert_or_assign(name, CcdbVersion{.created = created.GetInt64(), .etag = BundleManifest::string(BundleManifest::field(entry, "ETag"))});
+    }
+  }
+  return versions;
+}
+
 struct DownloadDirectory {
   std::filesystem::path path;
 
@@ -298,7 +338,7 @@ struct JetGnnInferenceTask {
   Configurable<float> leadingConstituentPtMin{"leadingConstituentPtMin", -99.0, "minimum pT selection on jet constituent"};
   Configurable<float> leadingConstituentPtMax{"leadingConstituentPtMax", 9999.0, "maximum pT selection on jet constituent"};
   Configurable<float> jetAreaFractionMin{"jetAreaFractionMin", -99.0, "used to make a cut on the jet areas"};
-  Configurable<std::string> gnnBundleDir{"gnnBundleDir", "", "Directory holding gnn_manifest.json and the ONNX bundle, or its CCDB path prefix"};
+  Configurable<std::string> gnnBundleDir{"gnnBundleDir", "", "Local GNN bundle directory, shared CCDB object path, or CCDB prefix with one key per file"};
   Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "Retrieve the GNN bundle's files from CCDB"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "URL of the CCDB repository"};
   Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "CCDB timestamp used for all files in the GNN bundle"};
@@ -354,13 +394,11 @@ struct JetGnnInferenceTask {
   template <typename Jet>
   void fillHistograms(Jet const& jet, float db, std::vector<float> const* trackScores = nullptr)
   {
-    float dbRange;
+    float dbRange = 2.5f; // overflow
     if (db < dbMin) {
-      dbRange = 0.5; // underflow
+      dbRange = 0.5f; // underflow
     } else if (db < dbMax) {
-      dbRange = 1.5; // in range
-    } else {
-      dbRange = 2.5; // overflow
+      dbRange = 1.5f; // in range
     }
     registry.fill(HIST("h2_count_db"), 3.5, dbRange); // incl jet
     if constexpr (isMCD) {
@@ -469,6 +507,7 @@ struct JetGnnInferenceTask {
     auto directory = source;
     jet_gnn_inference::DownloadDirectory staging;
     o2::ccdb::CcdbApi ccdbApi;
+    jet_gnn_inference::CcdbVersions versions;
     auto timestamp = timestampCCDB.value;
     if (loadModelsFromCCDB) {
       staging.create();
@@ -477,18 +516,30 @@ struct JetGnnInferenceTask {
       if (timestamp < 0) {
         timestamp = o2::ccdb::getCurrentTimestamp();
       }
+      versions = jet_gnn_inference::listBundleFiles(ccdbApi, source, timestamp);
     } else if (!std::filesystem::is_directory(directory)) {
       throw std::runtime_error("gnnBundleDir is not a directory: " + directory.string());
     }
     auto fetch = [&](std::string const& file) {
-      const auto path = directory / file;
+      auto path = directory / file;
       if (loadModelsFromCCDB) {
-        const auto key = (source / file).generic_string();
+        auto key = (source / file).generic_string();
+        std::string created;
+        std::string etag;
+        if (versions.contains(GnnManifest::file)) {
+          const auto it = versions.find(file);
+          if (it == versions.end()) {
+            throw std::runtime_error("Missing GNN bundle file " + file + " at CCDB key " + source.string());
+          }
+          key = source.generic_string();
+          created = std::to_string(it->second.created);
+          etag = it->second.etag;
+        }
         std::vector<char> bytes;
         std::map<std::string, std::string> headers;
-        ccdbApi.loadFileToMemory(bytes, key, {}, timestamp, &headers, "", "", "", false);
-        if (bytes.empty() || headers.contains("Error")) {
-          throw std::runtime_error("Cannot retrieve GNN bundle file " + key);
+        ccdbApi.loadFileToMemory(bytes, key, {}, timestamp, &headers, "", created, created, false);
+        if (bytes.empty() || headers.contains("Error") || (!etag.empty() && headers["ETag"] != etag)) {
+          throw std::runtime_error("Cannot retrieve GNN bundle file " + file + " at CCDB key " + key);
         }
         std::ofstream stream(path, std::ios::binary);
         if (!stream.write(bytes.data(), bytes.size())) {
@@ -865,11 +916,11 @@ using JetGnnInferenceMcd = JetGnnInferenceTask<true,
                                                soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef>,
                                                aod::ChargedMCDetectorLevelJetGnnTrackOriginTags>;
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
   return WorkflowSpec{
     adaptAnalysisTask<JetGnnInferenceData>(
-      cfgc, SetDefaultProcesses{}, TaskName{"jet-gnn-inference-data"}), // o2-linter: disable=name/o2-task (custom device name for templated task alias)
+      context, SetDefaultProcesses{}, TaskName{"jet-gnn-inference-data"}), // o2-linter: disable=name/o2-task (custom device name for templated task alias)
     adaptAnalysisTask<JetGnnInferenceMcd>(
-      cfgc, SetDefaultProcesses{}, TaskName{"jet-gnn-inference-mcd"})}; // o2-linter: disable=name/o2-task (custom device name for templated task alias)
+      context, SetDefaultProcesses{}, TaskName{"jet-gnn-inference-mcd"})}; // o2-linter: disable=name/o2-task (custom device name for templated task alias)
 }
