@@ -18,12 +18,14 @@
 
 #include "PWGCF/Femto/Core/baseSelection.h"
 #include "PWGCF/Femto/Core/dataTypes.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/selectionContainer.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
@@ -70,6 +72,7 @@ struct ConfCascadeFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<float>> dauAbsEtaMax{"dauAbsEtaMax", {0.8f}, "Maximum |eta| of all daughters"};                                                                                                                                                               \
   o2::framework::Configurable<std::vector<float>> dauAbsDcaxyMin{"dauAbsDcaxyMin", {0.05f}, "Minimum |DCAxy| of the daughters and bachelor from primary vertex (cm)"};                                                                                                                  \
   o2::framework::Configurable<std::vector<float>> dauTpcClustersMin{"dauTpcClustersMin", {80.f}, "Minimum number of TPC clusters for daughter tracks"};                                                                                                                                 \
+  o2::framework::Configurable<std::vector<float>> dauPtMin{"dauPtMin", {0.f}, "Minimum pT of the bachelor and the Lambda daughters (GeV/c)"};                                                                                                                                           \
   o2::framework::Configurable<std::vector<float>> posDauTpc{"posDauTpc", {5.f}, "Maximum |nsigma_Pion/Proton| TPC for positive daughter tracks"};                                                                                                                                       \
   o2::framework::Configurable<std::vector<float>> negDauTpc{"negDauTpc", {5.f}, "Maximum |nsigma_Pion/Proton| TPC for negative daughter tracks"};                                                                                                                                       \
   o2::framework::Configurable<std::vector<float>> posDauTof{"posDauTof", {}, "Maximum |nsigma_Pion/Proton| TOF for positive daughter tracks"};                                                                                                                                          \
@@ -144,6 +147,7 @@ enum CascadeSels {
   kDauAbsEtaMax,   ///< Max. |eta| of daughter tracks
   kDauTpcClsMin,   ///< Min. number of TPC clusters of daughters/bachelor
   kDauAbsDcaxyMin, ///< Min. |DCAxy| of the daughters and bachelor from primary vertex
+  kDauPtMin,       ///< Min. pT of the bachelor and the Lambda daughters
 
   // PID selection for cascade bachelor
   kBachelorTpcPion, ///< TPC Pion PID for bachelor
@@ -181,6 +185,7 @@ const std::unordered_map<CascadeSels, std::string> cascadeSelectionNames = {
   {kDauAbsEtaMax, "Daughter Abs Eta Max"},
   {kDauTpcClsMin, "Daughter TPC Clusters Min"},
   {kDauAbsDcaxyMin, "Daughter |DCAxy| Min"},
+  {kDauPtMin, "Daughter pT Min"},
 
   {kBachelorTpcPion, "Bachelor TPC Pion PID"},
   {kBachelorTpcKaon, "Bachelor TPC Kaon PID"},
@@ -277,6 +282,7 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
     this->addSelection(kDauAbsEtaMax, cascadeSelectionNames.at(kDauAbsEtaMax), config.dauAbsEtaMax.value, limits::kAbsUpperLimit, true, true, false);
     this->addSelection(kDauAbsDcaxyMin, cascadeSelectionNames.at(kDauAbsDcaxyMin), config.dauAbsDcaxyMin.value, limits::kAbsLowerLimit, true, true, false);
     this->addSelection(kDauTpcClsMin, cascadeSelectionNames.at(kDauTpcClsMin), config.dauTpcClustersMin.value, limits::kLowerLimit, true, true, false);
+    this->addSelection(kDauPtMin, cascadeSelectionNames.at(kDauPtMin), config.dauPtMin.value, limits::kLowerLimit, true, true, false);
 
     this->setupSelectionHistogram<SelectionHistName>(registry);
     // signal mass window bins carry this cascadeType's own mass hypothesis only -- otherwise e.g.
@@ -327,6 +333,9 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
 
     std::array<float, 3> dcaDaughters = {std::fabs(cascade.dcabachtopv()), std::fabs(cascade.dcapostopv()), std::fabs(cascade.dcanegtopv())};
     this->evaluateObservable(kDauAbsDcaxyMin, *std::min_element(dcaDaughters.begin(), dcaDaughters.end()));
+
+    std::array<float, 3> ptDaughters = {cascade.bachelorpt(), cascade.positivept(), cascade.negativept()};
+    this->evaluateObservable(kDauPtMin, *std::min_element(ptDaughters.begin(), ptDaughters.end()));
 
     std::array<float, 3> clustersDaughters = {1.f * bachelor.tpcNClsFound(), 1.f * posDaughter.tpcNClsFound(), 1.f * negDaughter.tpcNClsFound()};
     this->evaluateObservable(kDauTpcClsMin, *std::min_element(clustersDaughters.begin(), clustersDaughters.end()));
@@ -487,6 +496,10 @@ struct CascadeBuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FOmegaMasks> producedOmegaMasks;
   o2::framework::Produces<o2::aod::FOmegaExtras> producedOmegaExtras;
   o2::framework::Produces<o2::aod::FOmegaFrac> producedOmegaFrac;
+  o2::framework::Produces<o2::aod::FXiDecays> producedXiDecays;
+  o2::framework::Produces<o2::aod::FLiteXiDecays> producedLiteXiDecays;
+  o2::framework::Produces<o2::aod::FOmegaDecays> producedOmegaDecays;
+  o2::framework::Produces<o2::aod::FLiteOmegaDecays> producedLiteOmegaDecays;
 };
 
 struct ConfCascadeTables : o2::framework::ConfigurableGroup {
@@ -501,6 +514,10 @@ struct ConfCascadeTables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> produceOmegaMasks{"produceOmegaMasks", -1, "Produce OmegaMasks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceOmegaExtras{"produceOmegaExtras", -1, "Produce OmegaExtras (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceOmegaFrac{"produceOmegaFrac", -1, "Produce OmegaFrac (cpa for fraction extraction) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceXiDecays{"produceXiDecays", -1, "Produce XiDecays (decay angles, vertices and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteXiDecays{"produceLiteXiDecays", -1, "Produce LiteXiDecays (decay angles, vertices and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceOmegaDecays{"produceOmegaDecays", -1, "Produce OmegaDecays (decay angles, vertices and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteOmegaDecays{"produceLiteOmegaDecays", -1, "Produce LiteOmegaDecays (decay angles, vertices and daughter indices) (-1: auto; 0 off; 1 on)"};
 };
 
 template <modes::Cascade cascadeType, auto& SelectionHistName, auto& FilterHistName>
@@ -515,55 +532,42 @@ class CascadeBuilder
   {
     if constexpr (modes::isEqual(cascadeType, modes::Cascade::kXi)) {
       LOG(info) << "Initialize femto Xi builder...";
-      mProduceLiteXis = utils::enableTable("FLiteXis_001", table.produceLiteXis.value, initContext);
-      mProduceXis = utils::enableTable("FXis_001", table.produceXis.value, initContext);
+      mProduceLiteXis = utils::enableTable("FLiteXis_002", table.produceLiteXis.value, initContext);
+      mProduceXis = utils::enableTable("FXis_002", table.produceXis.value, initContext);
       mProduceXiMasks = utils::enableTable("FXiMasks_002", table.produceXiMasks.value, initContext);
       mProduceXiExtras = utils::enableTable("FXiExtras_001", table.produceXiExtras.value, initContext);
       mProduceXiFrac = utils::enableTable("FXiFrac_001", table.produceXiFrac.value, initContext);
+      mProduceDecays = utils::enableTable("FXiDecays_001", table.produceXiDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteXiDecays_001", table.produceLiteXiDecays.value, initContext);
+      checkDecayTables("FXiDecays", "FLiteXiDecays", mProduceXis, mProduceLiteXis, trackBuilder);
 
       if (mProduceXis && mProduceLiteXis) {
         LOG(fatal) << "FXis and FLiteXis are mutually exclusive -- enable only one. "
                    << "FLiteXis is meant to replace FXis at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FXis from FLiteXis downstream.";
       }
-      if (mProduceXis && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FXis is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FXis stores daughter indices into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteXis if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteXis && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteXis is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteXis stores daughter indices into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FXis if TrackTables.produceTracks is enabled instead.";
-      }
     }
     if constexpr (modes::isEqual(cascadeType, modes::Cascade::kOmega)) {
       LOG(info) << "Initialize femto Omega builder...";
-      mProduceOmegas = utils::enableTable("FOmegas_001", table.produceOmegas.value, initContext);
-      mProduceLiteOmegas = utils::enableTable("FLiteOmegas_001", table.produceLiteOmegas.value, initContext);
+      mProduceOmegas = utils::enableTable("FOmegas_002", table.produceOmegas.value, initContext);
+      mProduceLiteOmegas = utils::enableTable("FLiteOmegas_002", table.produceLiteOmegas.value, initContext);
       mProduceOmegaMasks = utils::enableTable("FOmegaMasks_002", table.produceOmegaMasks.value, initContext);
       mProduceOmegaExtras = utils::enableTable("FOmegaExtras_001", table.produceOmegaExtras.value, initContext);
       mProduceOmegaFrac = utils::enableTable("FOmegaFrac_001", table.produceOmegaFrac.value, initContext);
+      mProduceDecays = utils::enableTable("FOmegaDecays_001", table.produceOmegaDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteOmegaDecays_001", table.produceLiteOmegaDecays.value, initContext);
+      checkDecayTables("FOmegaDecays", "FLiteOmegaDecays", mProduceOmegas, mProduceLiteOmegas, trackBuilder);
 
       if (mProduceOmegas && mProduceLiteOmegas) {
         LOG(fatal) << "FOmegas and FLiteOmegas are mutually exclusive -- enable only one. "
                    << "FLiteOmegas is meant to replace FOmegas at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FOmegas from FLiteOmegas downstream.";
       }
-      if (mProduceOmegas && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FOmegas is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FOmegas stores daughter indices into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteOmegas if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteOmegas && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteOmegas is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteOmegas stores daughter indices into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FOmegas if TrackTables.produceTracks is enabled instead.";
-      }
     }
 
     if (mProduceXis || mProduceLiteXis || mProduceXiExtras || mProduceXiFrac || mProduceXiMasks ||
-        mProduceOmegas || mProduceLiteOmegas || mProduceOmegaMasks || mProduceOmegaExtras || mProduceOmegaFrac) {
+        mProduceOmegas || mProduceLiteOmegas || mProduceOmegaMasks || mProduceOmegaExtras || mProduceOmegaFrac ||
+        mProduceDecays || mProduceLiteDecays) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -582,9 +586,6 @@ class CascadeBuilder
       return;
     }
 
-    int64_t bachelorIndex = 0;
-    int64_t posDaughterIndex = 0;
-    int64_t negDaughterIndex = 0;
     for (const auto& cascade : cascades) {
       if (!mCascadeSelection.checkFilters(cascade)) {
         continue;
@@ -597,15 +598,13 @@ class CascadeBuilder
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
 
       auto bachelor = cascade.template bachelor_as<T7>();
-      bachelorIndex = trackBuilder.template getDaughterIndex<modes::Track::kCascadeBachelor>(bachelor, trackProducts, collisionBuilder);
 
       auto posDaughter = cascade.template posTrack_as<T7>();
-      posDaughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kV0Daughter>(posDaughter, trackProducts, collisionBuilder);
 
       auto negDaughter = cascade.template negTrack_as<T7>();
-      negDaughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kV0Daughter>(negDaughter, trackProducts, collisionBuilder);
+      fillDaughterRows(bachelor, posDaughter, negDaughter, trackProducts, trackBuilder);
 
-      fillCascade(collisionBuilder, cascadeProducts, cascade, col, bachelorIndex, posDaughterIndex, negDaughterIndex);
+      fillCascade(collisionBuilder, cascadeProducts, cascade, col);
     }
   }
 
@@ -616,9 +615,6 @@ class CascadeBuilder
       return;
     }
 
-    int64_t bachelorIndex = 0;
-    int64_t posDaughterIndex = 0;
-    int64_t negDaughterIndex = 0;
     for (const auto& cascade : cascades) {
       if (!mCascadeSelection.checkFilters(cascade)) {
         continue;
@@ -631,15 +627,13 @@ class CascadeBuilder
       collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
 
       auto bachelor = cascade.template bachelor_as<T8>();
-      bachelorIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kCascadeBachelor>(bachelor, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
 
       auto posDaughter = cascade.template posTrack_as<T8>();
-      posDaughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kV0Daughter>(posDaughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
 
       auto negDaughter = cascade.template negTrack_as<T8>();
-      negDaughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kV0Daughter>(negDaughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
+      fillDaughterRows(bachelor, posDaughter, negDaughter, trackProducts, trackBuilder);
 
-      fillCascade(collisionBuilder, cascadeProducts, cascade, col, bachelorIndex, posDaughterIndex, negDaughterIndex);
+      fillCascade(collisionBuilder, cascadeProducts, cascade, col);
       if constexpr (modes::isEqual(cascadeType, modes::Cascade::kXi)) {
         mcBuilder.template fillMcXiWithLabel<system>(cascade, mcParticles, mcCols, mcProducts);
       }
@@ -650,12 +644,13 @@ class CascadeBuilder
   }
 
   template <typename T1, typename T2, typename T3, typename T4>
-  void fillCascade(T1& collisionBuilder, T2& cascadeProducts, T3 const& cascade, T4 const& col, int64_t bachelorIndex, int64_t posDaughterIndex, int64_t negDaughterIndex)
+  void fillCascade(T1& collisionBuilder, T2& cascadeProducts, T3 const& cascade, T4 const& col)
   {
     float strangeTofBachelor = 0.f;
     float strangeTofPosDau = 0.f;
     float strangeTofNegDau = 0.f;
     const bool isMatter = cascade.sign() < 0; // Xi-/Omega- -> Lambda -> p pi- (pos=proton, neg=pion)
+    const auto kinematics = kinematicsAtPrimaryVertex(cascade, col);
 
     if constexpr (modes::isEqual(cascadeType, modes::Cascade::kXi)) {
       strangeTofBachelor = cascade.tofNSigmaXiPi();
@@ -671,23 +666,17 @@ class CascadeBuilder
     if constexpr (modes::isEqual(cascadeType, modes::Cascade::kXi)) {
       if (mProduceXis) {
         cascadeProducts.producedXis(collisionBuilder.collisionIndex(),
-                                    cascade.sign() * cascade.pt(),
-                                    cascade.eta(),
-                                    cascade.phi(),
-                                    cascade.mXi(),
-                                    bachelorIndex,
-                                    posDaughterIndex,
-                                    negDaughterIndex);
+                                    cascade.sign() * kinematics.pt,
+                                    kinematics.eta,
+                                    kinematics.phi,
+                                    cascade.mXi());
       }
       if (mProduceLiteXis) {
         cascadeProducts.producedLiteXis(collisionBuilder.collisionIndex(),
-                                        o2::aod::femtobase::lite::binSignedPt(cascade.sign() * cascade.pt()),
-                                        o2::aod::femtobase::lite::binEta(cascade.eta()),
-                                        o2::aod::femtobase::lite::binPhi(cascade.phi()),
-                                        o2::aod::femtocascades::lite::binXiMass(cascade.mXi()),
-                                        bachelorIndex,
-                                        posDaughterIndex,
-                                        negDaughterIndex);
+                                        o2::aod::femtobase::lite::binSignedPt(cascade.sign() * kinematics.pt),
+                                        o2::aod::femtobase::lite::binEta(kinematics.eta),
+                                        o2::aod::femtobase::lite::binPhi(kinematics.phi),
+                                        o2::aod::femtocascades::lite::binXiMass(cascade.mXi()));
       }
       if (mProduceXiMasks) {
         cascadeProducts.producedXiMasks(mCascadeSelection.getBitmask());
@@ -710,27 +699,22 @@ class CascadeBuilder
       if (mProduceXiFrac) {
         cascadeProducts.producedXiFrac(cascade.casccosPA(col.posX(), col.posY(), col.posZ()));
       }
+      fillDecay(cascade, col, o2::constants::physics::MassPionCharged, cascadeProducts.producedXiDecays, cascadeProducts.producedLiteXiDecays);
     }
     if constexpr (modes::isEqual(cascadeType, modes::Cascade::kOmega)) {
       if (mProduceOmegas) {
         cascadeProducts.producedOmegas(collisionBuilder.collisionIndex(),
-                                       cascade.sign() * cascade.pt(),
-                                       cascade.eta(),
-                                       cascade.phi(),
-                                       cascade.mOmega(),
-                                       bachelorIndex,
-                                       posDaughterIndex,
-                                       negDaughterIndex);
+                                       cascade.sign() * kinematics.pt,
+                                       kinematics.eta,
+                                       kinematics.phi,
+                                       cascade.mOmega());
       }
       if (mProduceLiteOmegas) {
         cascadeProducts.producedLiteOmegas(collisionBuilder.collisionIndex(),
-                                           o2::aod::femtobase::lite::binSignedPt(cascade.sign() * cascade.pt()),
-                                           o2::aod::femtobase::lite::binEta(cascade.eta()),
-                                           o2::aod::femtobase::lite::binPhi(cascade.phi()),
-                                           o2::aod::femtocascades::lite::binOmegaMass(cascade.mOmega()),
-                                           bachelorIndex,
-                                           posDaughterIndex,
-                                           negDaughterIndex);
+                                           o2::aod::femtobase::lite::binSignedPt(cascade.sign() * kinematics.pt),
+                                           o2::aod::femtobase::lite::binEta(kinematics.eta),
+                                           o2::aod::femtobase::lite::binPhi(kinematics.phi),
+                                           o2::aod::femtocascades::lite::binOmegaMass(cascade.mOmega()));
       }
       if (mProduceOmegaMasks) {
         cascadeProducts.producedOmegaMasks(mCascadeSelection.getBitmask());
@@ -753,6 +737,7 @@ class CascadeBuilder
       if (mProduceOmegaFrac) {
         cascadeProducts.producedOmegaFrac(cascade.casccosPA(col.posX(), col.posY(), col.posZ()));
       }
+      fillDecay(cascade, col, o2::constants::physics::MassKaonCharged, cascadeProducts.producedOmegaDecays, cascadeProducts.producedLiteOmegaDecays);
     }
   }
 
@@ -760,6 +745,98 @@ class CascadeBuilder
   [[nodiscard]] bool isPassThrough() const { return mCascadeSelection.isPassThrough(); }
 
  private:
+  /// kinematics of the cascade at the primary vertex
+  /// the momentum at the decay vertex is the sum of the daughter momenta (independent of the momentum stored by the
+  /// strangeness builder, which depends on cascadeBuilderOpts.useCascadeMomentumAtPrimVtx); pt and eta are kept along
+  /// the helix, phi is rotated to the primary vertex assuming the helix passes through it (see utils::phiAtPrimaryVertex,
+  /// which is its own inverse, so the analysis recovers phi at the decay vertex exactly)
+  template <typename T1, typename T2>
+  decaykinematics::PtEtaPhi kinematicsAtPrimaryVertex(T1 const& cascade, T2 const& col)
+  {
+    const decaykinematics::Vec3 p = {cascade.pxbach() + cascade.pxpos() + cascade.pxneg(),
+                                     cascade.pybach() + cascade.pypos() + cascade.pyneg(),
+                                     cascade.pzbach() + cascade.pzpos() + cascade.pzneg()};
+    auto kinematics = decaykinematics::toPtEtaPhi(p);
+    kinematics.phi = utils::phiAtPrimaryVertex(kinematics.phi, cascade.x() - col.posX(), cascade.y() - col.posY());
+    return kinematics;
+  }
+
+  template <typename T>
+  void checkDecayTables(const char* name, const char* liteName, bool produceCascades, bool produceLiteCascades, T const& trackBuilder)
+  {
+    if (mProduceDecays && mProduceLiteDecays) {
+      LOG(fatal) << name << " and " << liteName << " are mutually exclusive -- enable only one.";
+    }
+    // the decay tables are joined row by row with the cascade table of the same precision
+    if (mProduceDecays && !produceCascades) {
+      LOG(fatal) << name << " is enabled, but the corresponding full precision cascade table is not. Decay tables are joined row by row with the cascade table.";
+    }
+    if (mProduceLiteDecays && !produceLiteCascades) {
+      LOG(fatal) << liteName << " is enabled, but the corresponding lite cascade table is not. Decay tables are joined row by row with the cascade table.";
+    }
+    if (mProduceDecays && !trackBuilder.producingDaughters()) {
+      LOG(fatal) << name << " is enabled, but FDaughters is not. " << name << " stores daughter indices into FDaughters -- enable TrackTables.produceDaughters.";
+    }
+    if (mProduceLiteDecays && !trackBuilder.producingLiteDaughters()) {
+      LOG(fatal) << liteName << " is enabled, but FLiteDaughters is not. " << liteName << " stores daughter indices into FLiteDaughters -- enable TrackTables.produceLiteDaughters.";
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fillDaughterRows(T1 const& bachelor, T2 const& posDaughter, T3 const& negDaughter, T4& trackProducts, T5& trackBuilder)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    mBachelorRow = trackBuilder.getDaughterRow(bachelor, trackProducts);
+    mPosDaughterRow = trackBuilder.getDaughterRow(posDaughter, trackProducts);
+    mNegDaughterRow = trackBuilder.getDaughterRow(negDaughter, trackProducts);
+  }
+
+  /// fill the decay table: rest frame angles of the bachelor (mass mBachelor) in the cascade rest frame, Lambda mass and
+  /// rest frame angles of the positive Lambda daughter in the Lambda rest frame, both decay vertices relative to the primary vertex
+  template <typename T1, typename T2, typename T3, typename T4>
+  void fillDecay(T1 const& cascade, T2 const& col, double mBachelor, T3& decayTable, T4& liteDecayTable)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    // Xi-/Omega- -> Lambda (p pi-), Xi+/Omega+ -> AntiLambda (pi+ antiproton)
+    const bool isMatter = cascade.sign() < 0;
+    const double mPos = isMatter ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged;
+    const double mNeg = isMatter ? o2::constants::physics::MassPionCharged : o2::constants::physics::MassProton;
+
+    const decaykinematics::Vec3 pBachelor = {cascade.pxbach(), cascade.pybach(), cascade.pzbach()};
+    const decaykinematics::Vec3 pPos = {cascade.pxpos(), cascade.pypos(), cascade.pzpos()};
+    const decaykinematics::Vec3 pNeg = {cascade.pxneg(), cascade.pyneg(), cascade.pzneg()};
+    const decaykinematics::Vec3 pLambda = {pPos[0] + pNeg[0], pPos[1] + pNeg[1], pPos[2] + pNeg[2]};
+
+    // the cascade mass is computed with the PDG Lambda mass, so use it here as well
+    const auto angles = decaykinematics::computeRestFrameAngles(pBachelor, pLambda, mBachelor, o2::constants::physics::MassLambda);
+    const auto v0Angles = decaykinematics::computeRestFrameAngles(pPos, pNeg, mPos, mNeg);
+    const auto v0Mass = static_cast<float>(decaykinematics::invariantMass(pPos, pNeg, mPos, mNeg));
+
+    const float vtxX = cascade.x() - col.posX();
+    const float vtxY = cascade.y() - col.posY();
+    const float vtxZ = cascade.z() - col.posZ();
+    const float v0VtxX = cascade.xlambda() - col.posX();
+    const float v0VtxY = cascade.ylambda() - col.posY();
+    const float v0VtxZ = cascade.zlambda() - col.posZ();
+
+    if (mProduceDecays) {
+      decayTable(angles.thetaStar, angles.psiStar, vtxX, vtxY, vtxZ,
+                 v0Mass, v0Angles.thetaStar, v0Angles.psiStar, v0VtxX, v0VtxY, v0VtxZ,
+                 mBachelorRow, mPosDaughterRow, mNegDaughterRow);
+    }
+    if (mProduceLiteDecays) {
+      namespace lite = o2::aod::femtov0decays::lite;
+      liteDecayTable(lite::binThetaStar(angles.thetaStar), lite::binPsiStar(angles.psiStar), lite::binVtx(vtxX), lite::binVtx(vtxY), lite::binVtx(vtxZ),
+                     o2::aod::femtov0s::lite::binLambdaMass(v0Mass), lite::binThetaStar(v0Angles.thetaStar), lite::binPsiStar(v0Angles.psiStar),
+                     lite::binVtx(v0VtxX), lite::binVtx(v0VtxY), lite::binVtx(v0VtxZ),
+                     mBachelorRow, mPosDaughterRow, mNegDaughterRow);
+    }
+  }
+
   CascadeSelection<cascadeType, SelectionHistName, FilterHistName> mCascadeSelection;
   bool mFillAnyTable = false;
   bool mProduceXis = false;
@@ -772,6 +849,11 @@ class CascadeBuilder
   bool mProduceOmegaMasks = false;
   bool mProduceOmegaExtras = false;
   bool mProduceOmegaFrac = false;
+  bool mProduceDecays = false;
+  bool mProduceLiteDecays = false;
+  int64_t mBachelorRow = -1;
+  int64_t mPosDaughterRow = -1;
+  int64_t mNegDaughterRow = -1;
 };
 
 struct ConfCascadeTablesDerivedToDerived : o2::framework::ConfigurableGroup {
@@ -791,6 +873,8 @@ struct CascadeBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
   // only actually filled when the input omega row carries FOmegaFrac (i.e. the WithFitVars
   // process function) -- see the if constexpr guard in processOmegas() below
   o2::framework::Produces<o2::aod::StoredFOmegaFrac> producedOmegaFrac;
+  o2::framework::Produces<o2::aod::StoredFXiDecays> producedXiDecays;
+  o2::framework::Produces<o2::aod::StoredFOmegaDecays> producedOmegaDecays;
 };
 
 class CascadeBuilderDerivedToDerived
@@ -831,7 +915,7 @@ class CascadeBuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processXis(T1 const& col, T2 const& /*xiTable*/, T3 const& oldTrackTable, T4& partitionXi, T5& trackBuilder, T6& cache, T7& newXiTable, T8& newTrackTable, T9& newCollisionTable)
+  void processXis(T1 const& col, T2 const& /*xiTable*/, T3 const& oldDaughterTable, T4& partitionXi, T5& trackBuilder, T6& cache, T7& newXiTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitXi == 0) { // xis disabled
       return;
@@ -840,34 +924,27 @@ class CascadeBuilderDerivedToDerived
     auto xiSlice = partitionXi->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& xi : xiSlice) {
-      auto bachelor = oldTrackTable.rawIteratorAt(utils::daughterRow(xi.bachelorId(), oldTrackTable));
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(xi.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(xi.negDauId(), oldTrackTable));
-
-      int64_t bachelorIndex = trackBuilder.getDaughterIndex(bachelor, newTrackTable, newCollisionTable);
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+      int64_t bachelorRow = trackBuilder.getDaughterRow(xi.bachelorDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(xi.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(xi.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newXiTable.producedXis(newCollisionTable.producedCollision.lastIndex(),
                              xi.signedPt(),
                              xi.eta(),
                              xi.phi(),
-                             xi.mass(),
-                             bachelorIndex,
-                             posDaughterIndex,
-                             negDaughterIndex);
+                             xi.mass());
       newXiTable.producedXiMasks(xi.mask());
+      newXiTable.producedXiDecays(xi.thetaStar(), xi.psiStar(), xi.vtxX(), xi.vtxY(), xi.vtxZ(), xi.v0Mass(), xi.v0ThetaStar(), xi.v0PsiStar(), xi.v0VtxX(), xi.v0VtxY(), xi.v0VtxZ(), bachelorRow, posDaughterRow, negDaughterRow);
       if constexpr (utils::HasCascadeCosPa<decltype(xi)>) {
         newXiTable.producedXiFrac(xi.cascadeCosPa());
       }
     }
   }
 
-  /// Same as processXis, but also resolves the daughters' MC labels (via the
-  /// MC-aware trackBuilder.getDaughterIndex overload) and writes the xi's own
-  /// FXiLabels row. xiTable must be joined with FXiLabels upstream.
+  /// Same as processXis, but also writes the xi's own FXiLabels row
+  /// (the daughters are copied without mc labels). xiTable must be joined with FXiLabels upstream.
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14>
-  void processXisWithMc(T1 const& col, T2 const& /*xiTable*/, T3 const& oldTrackTable, T4& partitionXi, T5& trackBuilder, T6& cache, T7& newXiTable, T8& newTrackTable, T9& newCollisionTable,
+  void processXisWithMc(T1 const& col, T2 const& /*xiTable*/, T3 const& oldDaughterTable, T4& partitionXi, T5& trackBuilder, T6& cache, T7& newXiTable, T8& newTrackTable, T9& newCollisionTable,
                         T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, auto& mcProducts)
   {
     if (mLimitXi == 0) { // xis disabled
@@ -877,23 +954,17 @@ class CascadeBuilderDerivedToDerived
     auto xiSlice = partitionXi->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& xi : xiSlice) {
-      auto bachelor = oldTrackTable.rawIteratorAt(utils::daughterRow(xi.bachelorId(), oldTrackTable));
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(xi.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(xi.negDauId(), oldTrackTable));
-
-      int64_t bachelorIndex = trackBuilder.getDaughterIndex(bachelor, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      int64_t bachelorRow = trackBuilder.getDaughterRow(xi.bachelorDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(xi.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(xi.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newXiTable.producedXis(newCollisionTable.producedCollision.lastIndex(),
                              xi.signedPt(),
                              xi.eta(),
                              xi.phi(),
-                             xi.mass(),
-                             bachelorIndex,
-                             posDaughterIndex,
-                             negDaughterIndex);
+                             xi.mass());
       newXiTable.producedXiMasks(xi.mask());
+      newXiTable.producedXiDecays(xi.thetaStar(), xi.psiStar(), xi.vtxX(), xi.vtxY(), xi.vtxZ(), xi.v0Mass(), xi.v0ThetaStar(), xi.v0PsiStar(), xi.v0VtxX(), xi.v0VtxY(), xi.v0VtxZ(), bachelorRow, posDaughterRow, negDaughterRow);
       if constexpr (utils::HasCascadeCosPa<decltype(xi)>) {
         newXiTable.producedXiFrac(xi.cascadeCosPa());
       }
@@ -902,7 +973,7 @@ class CascadeBuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processOmegas(T1 const& col, T2 const& /*omegaTable*/, T3 const& oldTrackTable, T4& partitionOmega, T5& trackBuilder, T6& cache, T7& newOmegaTable, T8& newTrackTable, T9& newCollisionTable)
+  void processOmegas(T1 const& col, T2 const& /*omegaTable*/, T3 const& oldDaughterTable, T4& partitionOmega, T5& trackBuilder, T6& cache, T7& newOmegaTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitOmega == 0) { // omegas disabled
       return;
@@ -911,23 +982,17 @@ class CascadeBuilderDerivedToDerived
     auto omegaSlice = partitionOmega->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& omega : omegaSlice) {
-      auto bachelor = oldTrackTable.rawIteratorAt(utils::daughterRow(omega.bachelorId(), oldTrackTable));
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(omega.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(omega.negDauId(), oldTrackTable));
-
-      int64_t bachelorIndex = trackBuilder.getDaughterIndex(bachelor, newTrackTable, newCollisionTable);
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+      int64_t bachelorRow = trackBuilder.getDaughterRow(omega.bachelorDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(omega.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(omega.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newOmegaTable.producedOmegas(newCollisionTable.producedCollision.lastIndex(),
                                    omega.signedPt(),
                                    omega.eta(),
                                    omega.phi(),
-                                   omega.mass(),
-                                   bachelorIndex,
-                                   posDaughterIndex,
-                                   negDaughterIndex);
+                                   omega.mass());
       newOmegaTable.producedOmegaMasks(omega.mask());
+      newOmegaTable.producedOmegaDecays(omega.thetaStar(), omega.psiStar(), omega.vtxX(), omega.vtxY(), omega.vtxZ(), omega.v0Mass(), omega.v0ThetaStar(), omega.v0PsiStar(), omega.v0VtxX(), omega.v0VtxY(), omega.v0VtxZ(), bachelorRow, posDaughterRow, negDaughterRow);
       if constexpr (utils::HasCascadeCosPa<decltype(omega)>) {
         newOmegaTable.producedOmegaFrac(omega.cascadeCosPa());
       }

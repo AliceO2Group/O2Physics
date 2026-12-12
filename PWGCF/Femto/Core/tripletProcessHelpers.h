@@ -1157,9 +1157,9 @@ void processMixedEvent(T1 const& Collisions,
         TripletHistManager.trackParticlesPerEvent(p1, p2, p3);
         TripletHistManager.template fill<mode>();
         // single-particle histograms for particles that make it into an accepted mixed-event triplet
-        utils::fillParticleHist<mode>(ParticleHistManagerMe1, p1, fillExtras1);
-        utils::fillParticleHist<mode>(ParticleHistManagerMe2, p2, fillExtras2);
-        utils::fillParticleHist<mode>(ParticleHistManagerMe3, p3, fillExtras3);
+        utils::fillParticleHist<mode>(ParticleHistManagerMe1, p1, std::tuple_cat(fillExtras1, std::tie(collision1, mcParticles, mcMothers, mcPartonicMothers)));
+        utils::fillParticleHist<mode>(ParticleHistManagerMe2, p2, std::tuple_cat(fillExtras2, std::tie(collision2, mcParticles, mcMothers, mcPartonicMothers)));
+        utils::fillParticleHist<mode>(ParticleHistManagerMe3, p3, std::tuple_cat(fillExtras3, std::tie(collision3, mcParticles, mcMothers, mcPartonicMothers)));
       }
     }
 

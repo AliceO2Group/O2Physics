@@ -179,7 +179,8 @@ template <auto& prefixTrack1Track2,
           auto& prefixTrack1Bachelor,
           auto& prefixTrack1V0Daughter,
           auto& prefixTrack2Bachelor,
-          auto& prefixTrack2V0Daughter>
+          auto& prefixTrack2V0Daughter,
+          modes::Cascade cascadeType>
 class CloseTripletRejectionTrackTrackCascade
 {
  public:
@@ -223,8 +224,8 @@ class CloseTripletRejectionTrackTrackCascade
 
  private:
   closepairrejection::ClosePairRejectionTrackTrack<prefixTrack1Track2> mCtrTrack12;
-  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack1Bachelor, prefixTrack1V0Daughter> mCtrTrack1Cascade;
-  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack2Bachelor, prefixTrack2V0Daughter> mCtrTrack2Cascade;
+  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack1Bachelor, prefixTrack1V0Daughter, cascadeType> mCtrTrack1Cascade;
+  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack2Bachelor, prefixTrack2V0Daughter, cascadeType> mCtrTrack2Cascade;
 };
 
 template <auto& prefixTrack1Track2, auto& prefixTrack1Sigma0, auto& prefixTrack2Sigma0>
@@ -255,12 +256,12 @@ class CloseTripletRejectionTrackTrackSigma0
 
   // checks track1-track2, track1-v0 and track2-v0 (from sigma0); fills the deta-dphi/kinematic
   // histograms of each pair internally and returns whether the triplet is rejected.
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& sigma0, T4 const& trackTable, T5 const& tripletHistManager)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& sigma0, T4 const& lambdaTable, T5 const& trackTable, T6 const& tripletHistManager)
   {
     bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
-    bool isClose1Sigma0 = mCtrTrack1Sigma0.isClosePair(track1, sigma0, trackTable, tripletHistManager);
-    bool isClose2Sigma0 = mCtrTrack2Sigma0.isClosePair(track2, sigma0, trackTable, tripletHistManager);
+    bool isClose1Sigma0 = mCtrTrack1Sigma0.isClosePair(track1, sigma0, lambdaTable, trackTable, tripletHistManager);
+    bool isClose2Sigma0 = mCtrTrack2Sigma0.isClosePair(track2, sigma0, lambdaTable, trackTable, tripletHistManager);
     return isClose12 || isClose1Sigma0 || isClose2Sigma0;
   }
 

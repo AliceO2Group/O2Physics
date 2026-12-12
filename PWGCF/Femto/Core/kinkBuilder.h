@@ -19,6 +19,7 @@
 
 #include "PWGCF/Femto/Core/baseSelection.h"
 #include "PWGCF/Femto/Core/dataTypes.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/selectionContainer.h"
@@ -32,9 +33,12 @@
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 #include <GPU/GPUROOTCartesianFwd.h>
 #include <ReconstructionDataFormats/Track.h>
+
+#include <TH1.h>
 
 #include <algorithm>
 #include <array>
@@ -59,7 +63,6 @@ struct ConfKinkFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> etaMax{"etaMax", 10.f, "Maximum eta"};
   o2::framework::Configurable<float> phiMin{"phiMin", 0.f, "Minimum phi"};
   o2::framework::Configurable<float> phiMax{"phiMax", 1.f * o2::constants::math::TwoPI, "Maximum phi"};
-  o2::framework::Configurable<bool> kinkPhiAtPv{"kinkPhiAtPv", true, "Kinks and PCM SigmaPlus: store the azimuth of the Sigma momentum at the primary vertex"};
   o2::framework::Configurable<float> massMinSigma{"massMinSigma", 1.1f, "Minimum mass for Sigma hypothesis"};
   o2::framework::Configurable<float> massMaxSigma{"massMaxSigma", 1.3f, "Maximum mass for Sigma hypothesis"};
   o2::framework::Configurable<float> massMinSigmaPlus{"massMinSigmaPlus", 1.1f, "Minimum mass for SigmaPlus hypothesis"};
@@ -235,13 +238,14 @@ enum KinkFilters {
   kPhiMax,
   kMassMin,
   kMassMax,
-  kPhiAtPv,
   kMlScoreMin,
   kMomCorr,
   kKinkFiltersMax
 };
 
 constexpr char SigmaFilterHistName[] = "hSigmaFilters";
+constexpr char SigmaPtRecalculationHistName[] = "hSigmaPtRecalculation";
+constexpr char SigmaPlusPtRecalculationHistName[] = "hSigmaPlusPtRecalculation";
 constexpr char SigmaPlusFilterHistName[] = "hSigmaPlusFilters";
 constexpr char SigmaPlusPcmFilterHistName[] = "hSigmaPlusPcmFilters";
 const std::unordered_map<KinkFilters, std::string> kinkFilterNames = {
@@ -253,7 +257,6 @@ const std::unordered_map<KinkFilters, std::string> kinkFilterNames = {
   {kPhiMax, "phiMax"},
   {kMassMin, "massMin"},
   {kMassMax, "massMax"},
-  {kPhiAtPv, "kinkPhiAtPv"},
   {kMlScoreMin, "mlScoreMin"},
   {kMomCorr, "sigmaPlusPcmMomCorr"}};
 
@@ -277,7 +280,6 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
     mEtaMax = filter.etaMax.value;
     mPhiMin = filter.phiMin.value;
     mPhiMax = filter.phiMax.value;
-    mKinkPhiAtPv = filter.kinkPhiAtPv.value;
 
     if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
       mMassSigmaLowerLimit = filter.massMinSigma.value;
@@ -324,7 +326,6 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
           {kinkFilterNames.at(kPhiMax), mPhiMax},
           {kinkFilterNames.at(kMassMin), mMassSigmaLowerLimit},
           {kinkFilterNames.at(kMassMax), mMassSigmaUpperLimit},
-          {kinkFilterNames.at(kPhiAtPv), static_cast<float>(mKinkPhiAtPv)},
         });
     }
     if constexpr (modes::isEqual(kinkType, modes::Kink::kSigmaPlus)) {
@@ -339,7 +340,6 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
           {kinkFilterNames.at(kPhiMax), mPhiMax},
           {kinkFilterNames.at(kMassMin), mMassSigmaPlusLowerLimit},
           {kinkFilterNames.at(kMassMax), mMassSigmaPlusUpperLimit},
-          {kinkFilterNames.at(kPhiAtPv), static_cast<float>(mKinkPhiAtPv)},
         });
     }
   };
@@ -429,10 +429,8 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
     std::array<float, 3> momDaughter = {kinkCand.pxDaug(), kinkCand.pyDaug(), kinkCand.pzDaug()};
 
     mKinkMotherEta = RecoDecay::eta(momMother);
-    mKinkMotherPhi = RecoDecay::phi(momMother);
-    if (mKinkPhiAtPv) {
-      mKinkMotherPhi = utils::phiAtPrimaryVertex(mKinkMotherPhi, kinkCand.xDecVtx(), kinkCand.yDecVtx());
-    }
+    // azimuth at the primary vertex (the decay vertex is relative to the primary vertex)
+    mKinkMotherPhi = utils::phiAtPrimaryVertex(RecoDecay::phi(momMother), kinkCand.xDecVtx(), kinkCand.yDecVtx());
 
     // Recalculate pT using kinematic constraints of the decay channel
     float ptRecalc = -999.f;
@@ -447,7 +445,8 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
                                   o2::constants::physics::MassSigmaPlus, o2::constants::physics::MassProton, o2::constants::physics::MassPionNeutral);
     }
     mKinkMotherPtOriginal = std::hypot(momMother[0], momMother[1]);
-    mKinkMotherPt = (ptRecalc > 0.f) ? ptRecalc : mKinkMotherPtOriginal;
+    mKinkMotherPtRecalculated = ptRecalc > 0.f;
+    mKinkMotherPt = mKinkMotherPtRecalculated ? ptRecalc : mKinkMotherPtOriginal;
   }
 
   template <typename T>
@@ -480,8 +479,6 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
     this->template fillFilter<FilterHistName>(kPhiMax, p);
     pass &= p;
 
-    this->template fillFilter<FilterHistName>(kPhiAtPv, mKinkPhiAtPv);
-
     if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
       float sigmaMass = kinkCand.mSigmaMinus();
 
@@ -512,6 +509,8 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
   }
 
   [[nodiscard]] float getKinkMotherPt() const { return mKinkMotherPt; }
+  [[nodiscard]] float getKinkMotherPtOriginal() const { return mKinkMotherPtOriginal; }
+  [[nodiscard]] bool isKinkMotherPtRecalculated() const { return mKinkMotherPtRecalculated; }
   [[nodiscard]] float getKinkMotherEta() const { return mKinkMotherEta; }
   [[nodiscard]] float getKinkMotherPhi() const { return mKinkMotherPhi; }
   [[nodiscard]] float getKinkTransRadius() const { return mTransRadius; }
@@ -532,10 +531,10 @@ class KinkSelection : public baseselection::BaseSelection<float, o2::analysis::f
   float mEtaMax = 1.f;
   float mPhiMin = 0.f;
   float mPhiMax = o2::constants::math::TwoPI;
-  bool mKinkPhiAtPv = true;
 
   // mother kinematic
-  float mKinkMotherPt = 0.f;         // recalculated pT (falls back to the original pT if the recalculation fails)
+  float mKinkMotherPt = 0.f; // recalculated pT (falls back to the original pT if the recalculation fails)
+  bool mKinkMotherPtRecalculated = false;
   float mKinkMotherPtOriginal = 0.f; // pT of the mother track as reconstructed
   float mKinkMotherEta = 0.f;
   float mKinkMotherPhi = 0.f;
@@ -655,11 +654,17 @@ struct KinkBuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FSigmaPlusMasks> producedSigmaPlusMasks;
   o2::framework::Produces<o2::aod::FSigmaPlusExtras> producedSigmaPlusExtras;
   o2::framework::Produces<o2::aod::FSigmaPlusTofPids> producedSigmaPlusTofPids;
+  o2::framework::Produces<o2::aod::FSigmaDecays> producedSigmaDecays;
+  o2::framework::Produces<o2::aod::FLiteSigmaDecays> producedLiteSigmaDecays;
+  o2::framework::Produces<o2::aod::FSigmaPlusDecays> producedSigmaPlusDecays;
+  o2::framework::Produces<o2::aod::FLiteSigmaPlusDecays> producedLiteSigmaPlusDecays;
   o2::framework::Produces<o2::aod::FSigmaPlusPcm> producedSigmaPlusPcm;
   o2::framework::Produces<o2::aod::FLiteSigmaPlusPcm> producedLiteSigmaPlusPcm;
   o2::framework::Produces<o2::aod::FSigmaPlusPcmMasks> producedSigmaPlusPcmMasks;
   o2::framework::Produces<o2::aod::FSigmaPlusPcmMlScores> producedSigmaPlusPcmMlScores;
   o2::framework::Produces<o2::aod::FSigmaPlusPcmExtras> producedSigmaPlusPcmExtras;
+  o2::framework::Produces<o2::aod::FSigmaPlusPcmDecays> producedSigmaPlusPcmDecays;
+  o2::framework::Produces<o2::aod::FLiteSigmaPlusPcmDecays> producedLiteSigmaPlusPcmDecays;
 };
 
 struct ConfKinkTables : o2::framework::ConfigurableGroup {
@@ -674,11 +679,17 @@ struct ConfKinkTables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> produceSigmaPlusMasks{"produceSigmaPlusMasks", -1, "Produce SigmaPlusMasks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceSigmaPlusExtras{"produceSigmaPlusExtras", -1, "Produce SigmaPlusExtras (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceSigmaPlusTofPids{"produceSigmaPlusTofPids", -1, "Produce SigmaPlusTofPids: TOF time of the full decay chain (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceSigmaDecays{"produceSigmaDecays", -1, "Produce SigmaDecays (decay angles, kink vertex and daughter index) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteSigmaDecays{"produceLiteSigmaDecays", -1, "Produce LiteSigmaDecays (decay angles, kink vertex and daughter index) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceSigmaPlusDecays{"produceSigmaPlusDecays", -1, "Produce SigmaPlusDecays (decay angles, kink vertex and daughter index) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteSigmaPlusDecays{"produceLiteSigmaPlusDecays", -1, "Produce LiteSigmaPlusDecays (decay angles, kink vertex and daughter index) (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceSigmaPlusPcm{"produceSigmaPlusPcm", -1, "Produce SigmaPlusPcm (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceLiteSigmaPlusPcm{"produceLiteSigmaPlusPcm", -1, "Produce LiteSigmaPlusPcm (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceSigmaPlusPcmMasks{"produceSigmaPlusPcmMasks", -1, "Produce SigmaPlusPcmMasks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceSigmaPlusPcmMlScores{"produceSigmaPlusPcmMlScores", -1, "Produce SigmaPlusPcmMlScores (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceSigmaPlusPcmExtras{"produceSigmaPlusPcmExtras", -1, "Produce SigmaPlusPcmExtras (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceSigmaPlusPcmDecays{"produceSigmaPlusPcmDecays", -1, "Produce SigmaPlusPcmDecays (decay angles, decay mass, decay vertex and proton index) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteSigmaPlusPcmDecays{"produceLiteSigmaPlusPcmDecays", -1, "Produce LiteSigmaPlusPcmDecays (decay angles, decay mass, decay vertex and proton index) (-1: auto; 0 off; 1 on)"};
 };
 
 template <modes::Kink kinkType, auto& SelectionHistName, auto& FilterHistName>
@@ -693,56 +704,43 @@ class KinkBuilder
   {
     if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
       LOG(info) << "Initialize femto Sigma builder...";
-      mProduceSigmas = utils::enableTable("FSigmas_002", table.produceSigmas.value, initContext);
-      mProduceLiteSigmas = utils::enableTable("FLiteSigmas_001", table.produceLiteSigmas.value, initContext);
+      mProduceSigmas = utils::enableTable("FSigmas_003", table.produceSigmas.value, initContext);
+      mProduceLiteSigmas = utils::enableTable("FLiteSigmas_002", table.produceLiteSigmas.value, initContext);
       mProduceSigmaMasks = utils::enableTable("FSigmaMasks_001", table.produceSigmaMasks.value, initContext);
       mProduceSigmaExtras = utils::enableTable("FSigmaExtras_001", table.produceSigmaExtras.value, initContext);
       mProduceSigmaTofPids = utils::enableTable("FSigmaTofPids_001", table.produceSigmaTofPids.value, initContext);
+      mProduceDecays = utils::enableTable("FSigmaDecays_001", table.produceSigmaDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteSigmaDecays_001", table.produceLiteSigmaDecays.value, initContext);
+      checkDecayTables("FSigmaDecays", "FLiteSigmaDecays", mProduceSigmas, mProduceLiteSigmas, trackBuilder);
 
       if (mProduceSigmas && mProduceLiteSigmas) {
         LOG(fatal) << "FSigmas and FLiteSigmas are mutually exclusive -- enable only one. "
                    << "FLiteSigmas is meant to replace FSigmas at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FSigmas from FLiteSigmas downstream.";
       }
-      if (mProduceSigmas && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FSigmas is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FSigmas stores the daughter index into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteSigmas if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteSigmas && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteSigmas is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteSigmas stores the daughter index into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FSigmas if TrackTables.produceTracks is enabled instead.";
-      }
     }
 
     if constexpr (modes::isEqual(kinkType, modes::Kink::kSigmaPlus)) {
       LOG(info) << "Initialize femto SigmaPlus builder...";
-      mProduceSigmaPlus = utils::enableTable("FSigmaPlus_001", table.produceSigmaPlus.value, initContext);
-      mProduceLiteSigmaPlus = utils::enableTable("FLiteSigmaPlus_001", table.produceLiteSigmaPlus.value, initContext);
+      mProduceSigmaPlus = utils::enableTable("FSigmaPlus_002", table.produceSigmaPlus.value, initContext);
+      mProduceLiteSigmaPlus = utils::enableTable("FLiteSigmaPlus_002", table.produceLiteSigmaPlus.value, initContext);
       mProduceSigmaPlusMasks = utils::enableTable("FSigmaPlusMasks_001", table.produceSigmaPlusMasks.value, initContext);
       mProduceSigmaPlusExtras = utils::enableTable("FSigmaPlusExtras_002", table.produceSigmaPlusExtras.value, initContext);
       mProduceSigmaPlusTofPids = utils::enableTable("FSigmaPlusTofPids_001", table.produceSigmaPlusTofPids.value, initContext);
+      mProduceDecays = utils::enableTable("FSigmaPlusDecays_001", table.produceSigmaPlusDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteSigmaPlusDecays_001", table.produceLiteSigmaPlusDecays.value, initContext);
+      checkDecayTables("FSigmaPlusDecays", "FLiteSigmaPlusDecays", mProduceSigmaPlus, mProduceLiteSigmaPlus, trackBuilder);
 
       if (mProduceSigmaPlus && mProduceLiteSigmaPlus) {
         LOG(fatal) << "FSigmaPlus and FLiteSigmaPlus are mutually exclusive -- enable only one. "
                    << "FLiteSigmaPlus is meant to replace FSigmaPlus at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FSigmaPlus from FLiteSigmaPlus downstream.";
       }
-      if (mProduceSigmaPlus && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FSigmaPlus is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FSigmaPlus stores the daughter index into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteSigmaPlus if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteSigmaPlus && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteSigmaPlus is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteSigmaPlus stores the daughter index into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FSigmaPlus if TrackTables.produceTracks is enabled instead.";
-      }
     }
 
     if (mProduceSigmas || mProduceLiteSigmas || mProduceSigmaMasks || mProduceSigmaExtras || mProduceSigmaTofPids ||
-        mProduceSigmaPlus || mProduceLiteSigmaPlus || mProduceSigmaPlusMasks || mProduceSigmaPlusExtras || mProduceSigmaPlusTofPids) {
+        mProduceSigmaPlus || mProduceLiteSigmaPlus || mProduceSigmaPlusMasks || mProduceSigmaPlusExtras || mProduceSigmaPlusTofPids ||
+        mProduceDecays || mProduceLiteDecays) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -751,6 +749,14 @@ class KinkBuilder
     }
     mKinkSelection.configure(registry, config, filter);
     mKinkSelection.printSelections(kinkSelsName);
+    if (mProduceDecays || mProduceLiteDecays) {
+      // the decay tables are exact only if the pt of the mother could be recalculated with the decay kinematics
+      mRegistry = registry;
+      const char* name = modes::isEqual(kinkType, modes::Kink::kSigma) ? SigmaPtRecalculationHistName : SigmaPlusPtRecalculationHistName;
+      auto hist = registry->add<TH1>(name, "pT recalculation of the kink mother;;Entries", o2::framework::HistType::kTH1F, {{2, -0.5, 1.5}});
+      hist->GetXaxis()->SetBinLabel(1, "recalculated");
+      hist->GetXaxis()->SetBinLabel(2, "original pT kept");
+    }
     LOG(info) << "Initialization done...";
   }
 
@@ -769,7 +775,6 @@ class KinkBuilder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t daughterIndex = 0;
 
     for (const auto& kink : kinks) {
       // compute mother kinematics before checking filters
@@ -787,13 +792,13 @@ class KinkBuilder
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
 
       auto daughter = kink.template trackDaug_as<T7>();
-      daughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kKinkDaughter>(daughter, trackProducts, collisionBuilder);
+      fillDaughterRow(daughter, trackProducts, trackBuilder);
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
-        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter, daughterIndex);
+        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter);
       }
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigmaPlus)) {
         auto mother = kink.template trackMoth_as<T7>();
-        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother, daughterIndex);
+        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother);
       }
     }
   }
@@ -805,7 +810,6 @@ class KinkBuilder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t daughterIndex = 0;
     for (const auto& kink : kinks) {
       // compute mother kinematics before checking filters
       mKinkSelection.computeKinkMotherKinematics(kink);
@@ -822,22 +826,22 @@ class KinkBuilder
       collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
 
       auto daughter = kink.template trackDaug_as<T8>();
-      daughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kKinkDaughter>(daughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
+      fillDaughterRow(daughter, trackProducts, trackBuilder);
 
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
-        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter, daughterIndex);
+        fillSigma(col, collisionBuilder, kinkProducts, kink, daughter);
         mcBuilder.template fillMcSigmaWithLabel<system>(daughter, mcParticles, mcCols, mcProducts);
       }
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigmaPlus)) {
         auto mother = kink.template trackMoth_as<T8>();
-        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother, daughterIndex);
+        fillSigmaPlus(col, collisionBuilder, kinkProducts, kink, daughter, mother);
         mcBuilder.template fillMcSigmaPlusWithLabel<system>(daughter, mcParticles, mcCols, mcProducts);
       }
     }
   }
 
   template <typename T0, typename T1, typename T2, typename T3, typename T4>
-  void fillSigma(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, int64_t daughterIndex)
+  void fillSigma(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter)
   {
     // Mass is calculated from original momentum components stored in kink table
     float mass = kink.mSigmaMinus();
@@ -848,16 +852,14 @@ class KinkBuilder
                                   signedPt,
                                   mKinkSelection.getKinkMotherEta(),
                                   mKinkSelection.getKinkMotherPhi(),
-                                  mass,
-                                  daughterIndex);
+                                  mass);
     }
     if (mProduceLiteSigmas) {
       kinkProducts.producedLiteSigmas(collisionBuilder.collisionIndex(),
                                       o2::aod::femtobase::lite::binSignedPt(signedPt),
                                       o2::aod::femtobase::lite::binEta(mKinkSelection.getKinkMotherEta()),
                                       o2::aod::femtobase::lite::binPhi(mKinkSelection.getKinkMotherPhi()),
-                                      o2::aod::femtokinks::lite::binSigmaMass(mass),
-                                      daughterIndex);
+                                      o2::aod::femtokinks::lite::binSigmaMass(mass));
     }
     if (mProduceSigmaMasks) {
       kinkProducts.producedSigmaMasks(mKinkSelection.getBitmask());
@@ -872,6 +874,8 @@ class KinkBuilder
         kink.zDecVtx(),
         mKinkSelection.getKinkTransRadius());
     }
+    // Sigma- -> pi- n (anti: pi+ antineutron)
+    fillDecay(kink, o2::constants::physics::MassPionCharged, o2::constants::physics::MassNeutron, kinkProducts.producedSigmaDecays, kinkProducts.producedLiteSigmaDecays);
     if (mProduceSigmaTofPids) {
       const auto evTime = daughter.hasTOF() ? mCollisionTofEventTime : std::pair<float, float>{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue};
       const auto chain = computeKinkTofChain(col, kink, daughter, evTime, collisionBuilder.magneticField());
@@ -880,7 +884,7 @@ class KinkBuilder
   }
 
   template <typename T0, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillSigmaPlus(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, T5 const& mother, int64_t daughterIndex)
+  void fillSigmaPlus(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, T5 const& mother)
   {
     // Mass is calculated from original momentum components stored in kink table
     float mass = kink.mSigmaPlus();
@@ -890,16 +894,14 @@ class KinkBuilder
                                      signedPt,
                                      mKinkSelection.getKinkMotherEta(),
                                      mKinkSelection.getKinkMotherPhi(),
-                                     mass,
-                                     daughterIndex);
+                                     mass);
     }
     if (mProduceLiteSigmaPlus) {
       kinkProducts.producedLiteSigmaPlus(collisionBuilder.collisionIndex(),
                                          o2::aod::femtobase::lite::binSignedPt(signedPt),
                                          o2::aod::femtobase::lite::binEta(mKinkSelection.getKinkMotherEta()),
                                          o2::aod::femtobase::lite::binPhi(mKinkSelection.getKinkMotherPhi()),
-                                         o2::aod::femtokinks::lite::binSigmaMass(mass),
-                                         daughterIndex);
+                                         o2::aod::femtokinks::lite::binSigmaMass(mass));
     }
     if (mProduceSigmaPlusMasks) {
       kinkProducts.producedSigmaPlusMasks(mKinkSelection.getBitmask());
@@ -920,6 +922,8 @@ class KinkBuilder
         kink.ptMoth(),
         mother.itsClusterSizes());
     }
+    // Sigma+ -> p pi0 (anti: antiproton pi0)
+    fillDecay(kink, o2::constants::physics::MassProton, o2::constants::physics::MassPionNeutral, kinkProducts.producedSigmaPlusDecays, kinkProducts.producedLiteSigmaPlusDecays);
     if (mProduceSigmaPlusTofPids) {
       const auto evTime = daughter.hasTOF() ? mCollisionTofEventTime : std::pair<float, float>{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue};
       const auto chain = computeKinkTofChain(col, kink, daughter, evTime, collisionBuilder.magneticField());
@@ -931,6 +935,67 @@ class KinkBuilder
   [[nodiscard]] bool isPassThrough() const { return mKinkSelection.isPassThrough(); }
 
  private:
+  template <typename T>
+  void checkDecayTables(const char* name, const char* liteName, bool produceKinks, bool produceLiteKinks, T const& trackBuilder)
+  {
+    if (mProduceDecays && mProduceLiteDecays) {
+      LOG(fatal) << name << " and " << liteName << " are mutually exclusive -- enable only one.";
+    }
+    // the decay tables are joined row by row with the kink table of the same precision
+    if (mProduceDecays && !produceKinks) {
+      LOG(fatal) << name << " is enabled, but the corresponding full precision kink table is not. Decay tables are joined row by row with the kink table.";
+    }
+    if (mProduceLiteDecays && !produceLiteKinks) {
+      LOG(fatal) << liteName << " is enabled, but the corresponding lite kink table is not. Decay tables are joined row by row with the kink table.";
+    }
+    if (mProduceDecays && !trackBuilder.producingDaughters()) {
+      LOG(fatal) << name << " is enabled, but FDaughters is not. " << name << " stores the daughter index into FDaughters -- enable TrackTables.produceDaughters.";
+    }
+    if (mProduceLiteDecays && !trackBuilder.producingLiteDaughters()) {
+      LOG(fatal) << liteName << " is enabled, but FLiteDaughters is not. " << liteName << " stores the daughter index into FLiteDaughters -- enable TrackTables.produceLiteDaughters.";
+    }
+  }
+
+  template <typename T1, typename T2, typename T3>
+  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts);
+  }
+
+  /// fill the decay table: rest frame angles of the charged daughter (mass massCharged) in the Sigma rest frame and the kink
+  /// vertex relative to the primary vertex. The Sigma momentum is the one stored in the Sigma table: direction of the mother
+  /// track at the kink, magnitude rescaled to the recalculated pt, so that charged and neutral daughter (P - p_charged with
+  /// massNeutral) have exactly the PDG Sigma mass (if the recalculation succeeded)
+  template <typename T1, typename T2, typename T3>
+  void fillDecay(T1 const& kink, double massCharged, double massNeutral, T2& decayTable, T3& liteDecayTable)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    const bool recalculated = mKinkSelection.isKinkMotherPtRecalculated();
+    if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
+      mRegistry->fill(HIST(SigmaPtRecalculationHistName), recalculated ? 0.f : 1.f);
+    } else {
+      mRegistry->fill(HIST(SigmaPlusPtRecalculationHistName), recalculated ? 0.f : 1.f);
+    }
+    const float scale = mKinkSelection.getKinkMotherPt() / mKinkSelection.getKinkMotherPtOriginal();
+    const decaykinematics::Vec3 pCharged = {kink.pxDaug(), kink.pyDaug(), kink.pzDaug()};
+    const decaykinematics::Vec3 pNeutral = {scale * kink.pxMoth() - pCharged[0], scale * kink.pyMoth() - pCharged[1], scale * kink.pzMoth() - pCharged[2]};
+    const auto angles = decaykinematics::computeRestFrameAngles(pCharged, pNeutral, massCharged, massNeutral);
+    if (mProduceDecays) {
+      decayTable(angles.thetaStar, angles.psiStar, kink.xDecVtx(), kink.yDecVtx(), kink.zDecVtx(), mDaughterRow);
+    }
+    if (mProduceLiteDecays) {
+      namespace lite = o2::aod::femtov0decays::lite;
+      liteDecayTable(lite::binThetaStar(angles.thetaStar), lite::binPsiStar(angles.psiStar),
+                     lite::binVtx(kink.xDecVtx()), lite::binVtx(kink.yDecVtx()), lite::binVtx(kink.zDecVtx()),
+                     mDaughterRow);
+    }
+  }
+
   KinkSelection<kinkType, SelectionHistName, FilterHistName> mKinkSelection;
   bool mFillAnyTable = false;
   std::pair<float, float> mCollisionTofEventTime{KinkTofChain::NoTofValue, KinkTofChain::NoTofValue}; // of the current collision
@@ -944,6 +1009,10 @@ class KinkBuilder
   bool mProduceSigmaPlusMasks = false;
   bool mProduceSigmaPlusExtras = false;
   bool mProduceSigmaPlusTofPids = false;
+  bool mProduceDecays = false;
+  bool mProduceLiteDecays = false;
+  int64_t mDaughterRow = -1;
+  o2::framework::HistogramRegistry* mRegistry = nullptr;
 };
 
 /// \class SigmaPlusPcmSelection
@@ -966,7 +1035,6 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
     mEtaMax = filter.etaMax.value;
     mPhiMin = filter.phiMin.value;
     mPhiMax = filter.phiMax.value;
-    mPhiAtPv = filter.kinkPhiAtPv.value;
     mMassLowerLimit = filter.massMinSigmaPlusPcm.value;
     mMassUpperLimit = filter.massMaxSigmaPlusPcm.value;
     mMlScoreMin = filter.mlScoreMinSigmaPlusPcm.value;
@@ -991,7 +1059,6 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
         {kinkFilterNames.at(kPhiMax), mPhiMax},
         {kinkFilterNames.at(kMassMin), mMassLowerLimit},
         {kinkFilterNames.at(kMassMax), mMassUpperLimit},
-        {kinkFilterNames.at(kPhiAtPv), static_cast<float>(mPhiAtPv)},
         {kinkFilterNames.at(kMlScoreMin), mMlScoreMin},
         {kinkFilterNames.at(kMomCorr), static_cast<float>(mUseMomCorr)},
       });
@@ -1005,12 +1072,12 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
     if (mUseMomCorr && sigmaPlusPcmCand.pxSigmaPlusCorr() > NoCorrection) {
       momMother = {sigmaPlusPcmCand.pxSigmaPlusCorr(), sigmaPlusPcmCand.pySigmaPlusCorr(), sigmaPlusPcmCand.pzSigmaPlusCorr()};
     }
+    mMomentum = momMother;
+    mDecayVtx = {sigmaPlusPcmCand.xDecVtx() - col.posX(), sigmaPlusPcmCand.yDecVtx() - col.posY(), sigmaPlusPcmCand.zDecVtx() - col.posZ()};
     mPt = RecoDecay::pt(momMother);
     mEta = RecoDecay::eta(momMother);
-    mPhi = RecoDecay::phi(momMother);
-    if (mPhiAtPv) {
-      mPhi = utils::phiAtPrimaryVertex(mPhi, sigmaPlusPcmCand.xDecVtx() - col.posX(), sigmaPlusPcmCand.yDecVtx() - col.posY());
-    }
+    // azimuth at the primary vertex
+    mPhi = utils::phiAtPrimaryVertex(RecoDecay::phi(momMother), sigmaPlusPcmCand.xDecVtx() - col.posX(), sigmaPlusPcmCand.yDecVtx() - col.posY());
     mMass = sigmaPlusPcmCand.massSigmaPlus();
     mMlScore = sigmaPlusPcmCand.mlScore();
   }
@@ -1044,8 +1111,6 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
     p = mPhi < mPhiMax;
     this->template fillFilter<FilterHistName>(kPhiMax, p);
     pass &= p;
-
-    this->template fillFilter<FilterHistName>(kPhiAtPv, mPhiAtPv);
     this->template fillFilter<FilterHistName>(kMomCorr, mUseMomCorr);
 
     p = mMass > mMassLowerLimit;
@@ -1086,6 +1151,9 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
   [[nodiscard]] float getEta() const { return mEta; }
   [[nodiscard]] float getPhi() const { return mPhi; }
   [[nodiscard]] float getMass() const { return mMass; }
+  /// stored momentum at the decay vertex (corrected or not) and decay vertex relative to the primary vertex
+  [[nodiscard]] std::array<float, 3> const& getMomentum() const { return mMomentum; }
+  [[nodiscard]] std::array<float, 3> const& getDecayVtx() const { return mDecayVtx; }
 
  private:
   float mMassLowerLimit = 1.1f;
@@ -1100,7 +1168,6 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
   float mEtaMin = -1.f;
   float mEtaMax = 1.f;
   float mPhiMin = 0.f;
-  bool mPhiAtPv = true;
   bool mUseMomCorr = true;
   float mPhiMax = o2::constants::math::TwoPI;
 
@@ -1109,6 +1176,8 @@ class SigmaPlusPcmSelection : public baseselection::BaseSelection<float, o2::ana
   float mEta = 0.f;
   float mPhi = 0.f;
   float mMass = 0.f;
+  std::array<float, 3> mMomentum = {0.f, 0.f, 0.f};
+  std::array<float, 3> mDecayVtx = {0.f, 0.f, 0.f};
   float mMlScore = 0.f;
 };
 
@@ -1123,29 +1192,37 @@ class SigmaPlusPcmBuilder
   void init(o2::framework::HistogramRegistry* registry, T1& config, T2& filter, T3& table, T4& initContext, T5& trackBuilder)
   {
     LOG(info) << "Initialize femto SigmaPlusPcm builder...";
-    mProduceSigmaPlusPcm = utils::enableTable("FSigmaPlusPcm_001", table.produceSigmaPlusPcm.value, initContext);
-    mProduceLiteSigmaPlusPcm = utils::enableTable("FLiteSigmaPlusPcm_001", table.produceLiteSigmaPlusPcm.value, initContext);
+    mProduceSigmaPlusPcm = utils::enableTable("FSigmaPlusPcm_002", table.produceSigmaPlusPcm.value, initContext);
+    mProduceLiteSigmaPlusPcm = utils::enableTable("FLiteSigmaPlusPcm_002", table.produceLiteSigmaPlusPcm.value, initContext);
     mProduceSigmaPlusPcmMasks = utils::enableTable("FSigmaPlusPcmMasks_001", table.produceSigmaPlusPcmMasks.value, initContext);
     mProduceSigmaPlusPcmMlScores = utils::enableTable("FSigmaPlusPcmMlScores_001", table.produceSigmaPlusPcmMlScores.value, initContext);
     mProduceSigmaPlusPcmExtras = utils::enableTable("FSigmaPlusPcmExtras_001", table.produceSigmaPlusPcmExtras.value, initContext);
+    mProduceDecays = utils::enableTable("FSigmaPlusPcmDecays_001", table.produceSigmaPlusPcmDecays.value, initContext);
+    mProduceLiteDecays = utils::enableTable("FLiteSigmaPlusPcmDecays_001", table.produceLiteSigmaPlusPcmDecays.value, initContext);
+    if (mProduceDecays && mProduceLiteDecays) {
+      LOG(fatal) << "FSigmaPlusPcmDecays and FLiteSigmaPlusPcmDecays are mutually exclusive -- enable only one.";
+    }
+    if (mProduceDecays && !mProduceSigmaPlusPcm) {
+      LOG(fatal) << "FSigmaPlusPcmDecays is enabled, but FSigmaPlusPcm is not. Decay tables are joined row by row with the Sigma table.";
+    }
+    if (mProduceLiteDecays && !mProduceLiteSigmaPlusPcm) {
+      LOG(fatal) << "FLiteSigmaPlusPcmDecays is enabled, but FLiteSigmaPlusPcm is not. Decay tables are joined row by row with the Sigma table.";
+    }
+    if (mProduceDecays && !trackBuilder.producingDaughters()) {
+      LOG(fatal) << "FSigmaPlusPcmDecays is enabled, but FDaughters is not. It stores the proton index into FDaughters -- enable TrackTables.produceDaughters.";
+    }
+    if (mProduceLiteDecays && !trackBuilder.producingLiteDaughters()) {
+      LOG(fatal) << "FLiteSigmaPlusPcmDecays is enabled, but FLiteDaughters is not. It stores the proton index into FLiteDaughters -- enable TrackTables.produceLiteDaughters.";
+    }
 
     if (mProduceSigmaPlusPcm && mProduceLiteSigmaPlusPcm) {
       LOG(fatal) << "FSigmaPlusPcm and FLiteSigmaPlusPcm are mutually exclusive -- enable only one. "
                  << "FLiteSigmaPlusPcm is meant to replace FSigmaPlusPcm at the producer stage (for better compression in derived data); "
                  << "use the dedicated converter task to reconstruct FSigmaPlusPcm from FLiteSigmaPlusPcm downstream.";
     }
-    if (mProduceSigmaPlusPcm && !trackBuilder.producingTracks()) {
-      LOG(fatal) << "FSigmaPlusPcm is enabled, but the track builder is not producing FTracks (full precision). "
-                 << "FSigmaPlusPcm stores the daughter index into FTracks -- enable TrackTables.produceTracks, "
-                 << "or switch to FLiteSigmaPlusPcm if TrackTables.produceLiteTracks is enabled instead.";
-    }
-    if (mProduceLiteSigmaPlusPcm && !trackBuilder.producingLiteTracks()) {
-      LOG(fatal) << "FLiteSigmaPlusPcm is enabled, but the track builder is not producing FLiteTracks. "
-                 << "FLiteSigmaPlusPcm stores the daughter index into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                 << "or switch to FSigmaPlusPcm if TrackTables.produceTracks is enabled instead.";
-    }
 
-    if (mProduceSigmaPlusPcm || mProduceLiteSigmaPlusPcm || mProduceSigmaPlusPcmMasks || mProduceSigmaPlusPcmMlScores || mProduceSigmaPlusPcmExtras) {
+    if (mProduceSigmaPlusPcm || mProduceLiteSigmaPlusPcm || mProduceSigmaPlusPcmMasks || mProduceSigmaPlusPcmMlScores || mProduceSigmaPlusPcmExtras ||
+        mProduceDecays || mProduceLiteDecays) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -1163,7 +1240,6 @@ class SigmaPlusPcmBuilder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t daughterIndex = 0;
 
     for (const auto& sigmaPlusPcm : sigmaPlusPcms) {
       mSigmaPlusPcmSelection.computeKinematics(sigmaPlusPcm, col);
@@ -1178,8 +1254,10 @@ class SigmaPlusPcmBuilder
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
 
       auto daughter = sigmaPlusPcm.template protonTrack_as<T7>();
-      daughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kKinkDaughter>(daughter, trackProducts, collisionBuilder);
-      fillSigmaPlusPcm(collisionBuilder, kinkProducts, sigmaPlusPcm, daughterIndex);
+      if (mProduceDecays || mProduceLiteDecays) {
+        mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts);
+      }
+      fillSigmaPlusPcm(collisionBuilder, kinkProducts, sigmaPlusPcm);
     }
   }
 
@@ -1189,7 +1267,6 @@ class SigmaPlusPcmBuilder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t daughterIndex = 0;
 
     for (const auto& sigmaPlusPcm : sigmaPlusPcms) {
       mSigmaPlusPcmSelection.computeKinematics(sigmaPlusPcm, col);
@@ -1204,14 +1281,16 @@ class SigmaPlusPcmBuilder
       collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
 
       auto daughter = sigmaPlusPcm.template protonTrack_as<T8>();
-      daughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kKinkDaughter>(daughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
-      fillSigmaPlusPcm(collisionBuilder, kinkProducts, sigmaPlusPcm, daughterIndex);
+      if (mProduceDecays || mProduceLiteDecays) {
+        mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts);
+      }
+      fillSigmaPlusPcm(collisionBuilder, kinkProducts, sigmaPlusPcm);
       mcBuilder.template fillMcSigmaPlusPcmWithLabel<system>(sigmaPlusPcm, daughter, mcParticles, mcCols, mcProducts);
     }
   }
 
   template <typename T1, typename T2, typename T3>
-  void fillSigmaPlusPcm(T1& collisionBuilder, T2& kinkProducts, T3 const& sigmaPlusPcm, int64_t daughterIndex)
+  void fillSigmaPlusPcm(T1& collisionBuilder, T2& kinkProducts, T3 const& sigmaPlusPcm)
   {
     float signedPt = sigmaPlusPcm.protonSign() * mSigmaPlusPcmSelection.getPt();
     if (mProduceSigmaPlusPcm) {
@@ -1219,20 +1298,19 @@ class SigmaPlusPcmBuilder
                                         signedPt,
                                         mSigmaPlusPcmSelection.getEta(),
                                         mSigmaPlusPcmSelection.getPhi(),
-                                        mSigmaPlusPcmSelection.getMass(),
-                                        daughterIndex);
+                                        mSigmaPlusPcmSelection.getMass());
     }
     if (mProduceLiteSigmaPlusPcm) {
       kinkProducts.producedLiteSigmaPlusPcm(collisionBuilder.collisionIndex(),
                                             o2::aod::femtobase::lite::binSignedPt(signedPt),
                                             o2::aod::femtobase::lite::binEta(mSigmaPlusPcmSelection.getEta()),
                                             o2::aod::femtobase::lite::binPhi(mSigmaPlusPcmSelection.getPhi()),
-                                            o2::aod::femtokinks::lite::binSigmaMass(mSigmaPlusPcmSelection.getMass()),
-                                            daughterIndex);
+                                            o2::aod::femtokinks::lite::binSigmaMass(mSigmaPlusPcmSelection.getMass()));
     }
     if (mProduceSigmaPlusPcmMasks) {
       kinkProducts.producedSigmaPlusPcmMasks(mSigmaPlusPcmSelection.getBitmask());
     }
+    fillDecay(sigmaPlusPcm, kinkProducts);
     if (mProduceSigmaPlusPcmMlScores) {
       kinkProducts.producedSigmaPlusPcmMlScores(sigmaPlusPcm.mlScore());
     }
@@ -1284,6 +1362,33 @@ class SigmaPlusPcmBuilder
   [[nodiscard]] bool isPassThrough() const { return mSigmaPlusPcmSelection.isPassThrough(); }
 
  private:
+  /// fill the decay table: rest frame angles of the proton in the Sigma rest frame, defined with the stored Sigma momentum
+  /// (flight-direction corrected or not) and the pi0 mass for (Sigma - proton), the resulting invariant mass and the decay
+  /// vertex relative to the primary vertex
+  template <typename T1, typename T2>
+  void fillDecay(T1 const& sigmaPlusPcm, T2& kinkProducts)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    const auto& pSigma = mSigmaPlusPcmSelection.getMomentum();
+    const auto& vtx = mSigmaPlusPcmSelection.getDecayVtx();
+    const decaykinematics::Vec3 pProton = {sigmaPlusPcm.pxProton(), sigmaPlusPcm.pyProton(), sigmaPlusPcm.pzProton()};
+    const decaykinematics::Vec3 pPi0 = {pSigma[0] - pProton[0], pSigma[1] - pProton[1], pSigma[2] - pProton[2]};
+    const auto angles = decaykinematics::computeRestFrameAngles(pProton, pPi0, o2::constants::physics::MassProton, o2::constants::physics::MassPionNeutral);
+    const auto decayMass = static_cast<float>(decaykinematics::invariantMass(pProton, pPi0, o2::constants::physics::MassProton, o2::constants::physics::MassPionNeutral));
+    if (mProduceDecays) {
+      kinkProducts.producedSigmaPlusPcmDecays(angles.thetaStar, angles.psiStar, decayMass, vtx[0], vtx[1], vtx[2], mDaughterRow);
+    }
+    if (mProduceLiteDecays) {
+      namespace lite = o2::aod::femtov0decays::lite;
+      kinkProducts.producedLiteSigmaPlusPcmDecays(lite::binThetaStar(angles.thetaStar), lite::binPsiStar(angles.psiStar),
+                                                  o2::aod::femtokinks::lite::binSigmaMass(decayMass),
+                                                  lite::binVtx(vtx[0]), lite::binVtx(vtx[1]), lite::binVtx(vtx[2]),
+                                                  mDaughterRow);
+    }
+  }
+
   SigmaPlusPcmSelection<SelectionHistName, FilterHistName> mSigmaPlusPcmSelection;
   bool mFillAnyTable = false;
   bool mProduceSigmaPlusPcm = false;
@@ -1291,6 +1396,9 @@ class SigmaPlusPcmBuilder
   bool mProduceSigmaPlusPcmMasks = false;
   bool mProduceSigmaPlusPcmMlScores = false;
   bool mProduceSigmaPlusPcmExtras = false;
+  bool mProduceDecays = false;
+  bool mProduceLiteDecays = false;
+  int64_t mDaughterRow = -1;
 };
 
 struct ConfKinkTablesDerivedToDerived : o2::framework::ConfigurableGroup {
@@ -1313,6 +1421,9 @@ struct KinkBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::StoredFSigmaPlusPcmMasks> producedSigmaPlusPcmMasks;
   o2::framework::Produces<o2::aod::StoredFSigmaPlusPcmMlScores> producedSigmaPlusPcmMlScores;
   o2::framework::Produces<o2::aod::StoredFSigmaPlusPcmExtras> producedSigmaPlusPcmExtras;
+  o2::framework::Produces<o2::aod::StoredFSigmaDecays> producedSigmaDecays;
+  o2::framework::Produces<o2::aod::StoredFSigmaPlusDecays> producedSigmaPlusDecays;
+  o2::framework::Produces<o2::aod::StoredFSigmaPlusPcmDecays> producedSigmaPlusPcmDecays;
 };
 
 class KinkBuilderDerivedToDerived
@@ -1364,7 +1475,7 @@ class KinkBuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processSigma(T1 const& col, T2 const& /*sigmaTable*/, T3 const& oldTrackTable, T4& partitionSigma, T5& trackBuilder, T6& cache, T7& newSigmaTable, T8& newTrackTable, T9& newCollisionTable)
+  void processSigma(T1 const& col, T2 const& /*sigmaTable*/, T3 const& oldDaughterTable, T4& partitionSigma, T5& trackBuilder, T6& cache, T7& newSigmaTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitSigma == 0) { // sigmas disabled
       return;
@@ -1373,23 +1484,21 @@ class KinkBuilderDerivedToDerived
     auto sigmaSlice = partitionSigma->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& sigma : sigmaSlice) {
-      auto chaDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(sigma.chaDauId(), oldTrackTable));
-
-      int64_t chaDaughterIndex = trackBuilder.getDaughterIndex(chaDaughter, newTrackTable, newCollisionTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigma.chaDaughterId(), oldDaughterTable, newTrackTable);
 
       newSigmaTable.producedSigmas(newCollisionTable.producedCollision.lastIndex(),
                                    sigma.signedPt(),
                                    sigma.eta(),
                                    sigma.phi(),
-                                   sigma.mass(),
-                                   chaDaughterIndex);
+                                   sigma.mass());
       newSigmaTable.producedSigmaMasks(sigma.mask());
+      newSigmaTable.producedSigmaDecays(sigma.thetaStar(), sigma.psiStar(), sigma.vtxX(), sigma.vtxY(), sigma.vtxZ(), chaDaughterRow);
       fillSigmaExtensions(sigma, newSigmaTable);
     }
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processSigmaPlus(T1 const& col, T2 const& /*sigmaPlusTable*/, T3 const& oldTrackTable, T4& partitionSigmaPlus, T5& trackBuilder, T6& cache, T7& newSigmaPlusTable, T8& newTrackTable, T9& newCollisionTable)
+  void processSigmaPlus(T1 const& col, T2 const& /*sigmaPlusTable*/, T3 const& oldDaughterTable, T4& partitionSigmaPlus, T5& trackBuilder, T6& cache, T7& newSigmaPlusTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitSigmaPlus == 0) { // sigma pluses disabled
       return;
@@ -1398,23 +1507,21 @@ class KinkBuilderDerivedToDerived
     auto sigmaPlusSlice = partitionSigmaPlus->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& sigmaPlus : sigmaPlusSlice) {
-      auto chaDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(sigmaPlus.chaDauId(), oldTrackTable));
-
-      int64_t chaDaughterIndex = trackBuilder.getDaughterIndex(chaDaughter, newTrackTable, newCollisionTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlus.chaDaughterId(), oldDaughterTable, newTrackTable);
 
       newSigmaPlusTable.producedSigmaPluses(newCollisionTable.producedCollision.lastIndex(),
                                             sigmaPlus.signedPt(),
                                             sigmaPlus.eta(),
                                             sigmaPlus.phi(),
-                                            sigmaPlus.mass(),
-                                            chaDaughterIndex);
+                                            sigmaPlus.mass());
       newSigmaPlusTable.producedSigmaPlusMasks(sigmaPlus.mask());
+      newSigmaPlusTable.producedSigmaPlusDecays(sigmaPlus.thetaStar(), sigmaPlus.psiStar(), sigmaPlus.vtxX(), sigmaPlus.vtxY(), sigmaPlus.vtxZ(), chaDaughterRow);
       fillSigmaPlusExtensions(sigmaPlus, newSigmaPlusTable);
     }
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15>
-  void processSigmaWithMc(T1 const& col, T2 const& /*sigmaTable*/, T3 const& oldTrackTable, T4& partitionSigma, T5& trackBuilder, T6& cache, T7& newSigmaTable, T8& newTrackTable, T9& newCollisionTable,
+  void processSigmaWithMc(T1 const& col, T2 const& /*sigmaTable*/, T3 const& oldDaughterTable, T4& partitionSigma, T5& trackBuilder, T6& cache, T7& newSigmaTable, T8& newTrackTable, T9& newCollisionTable,
                           T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, T15& mcProducts)
   {
     if (mLimitSigma == 0) {
@@ -1424,24 +1531,22 @@ class KinkBuilderDerivedToDerived
     auto sigmaSlice = partitionSigma->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& sigma : sigmaSlice) {
-      auto chaDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(sigma.chaDauId(), oldTrackTable));
-
-      int64_t chaDaughterIndex = trackBuilder.getDaughterIndex(chaDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigma.chaDaughterId(), oldDaughterTable, newTrackTable);
 
       newSigmaTable.producedSigmas(newCollisionTable.producedCollision.lastIndex(),
                                    sigma.signedPt(),
                                    sigma.eta(),
                                    sigma.phi(),
-                                   sigma.mass(),
-                                   chaDaughterIndex);
+                                   sigma.mass());
       newSigmaTable.producedSigmaMasks(sigma.mask());
+      newSigmaTable.producedSigmaDecays(sigma.thetaStar(), sigma.psiStar(), sigma.vtxX(), sigma.vtxY(), sigma.vtxZ(), chaDaughterRow);
       fillSigmaExtensions(sigma, newSigmaTable);
       mcBuilder.fillSigmaWithLabel(sigma, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
     }
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15>
-  void processSigmaPlusWithMc(T1 const& col, T2 const& /*sigmaPlusTable*/, T3 const& oldTrackTable, T4& partitionSigmaPlus, T5& trackBuilder, T6& cache, T7& newSigmaPlusTable, T8& newTrackTable, T9& newCollisionTable,
+  void processSigmaPlusWithMc(T1 const& col, T2 const& /*sigmaPlusTable*/, T3 const& oldDaughterTable, T4& partitionSigmaPlus, T5& trackBuilder, T6& cache, T7& newSigmaPlusTable, T8& newTrackTable, T9& newCollisionTable,
                               T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, T15& mcProducts)
   {
     if (mLimitSigmaPlus == 0) {
@@ -1451,24 +1556,22 @@ class KinkBuilderDerivedToDerived
     auto sigmaPlusSlice = partitionSigmaPlus->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& sigmaPlus : sigmaPlusSlice) {
-      auto chaDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(sigmaPlus.chaDauId(), oldTrackTable));
-
-      int64_t chaDaughterIndex = trackBuilder.getDaughterIndex(chaDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlus.chaDaughterId(), oldDaughterTable, newTrackTable);
 
       newSigmaPlusTable.producedSigmaPluses(newCollisionTable.producedCollision.lastIndex(),
                                             sigmaPlus.signedPt(),
                                             sigmaPlus.eta(),
                                             sigmaPlus.phi(),
-                                            sigmaPlus.mass(),
-                                            chaDaughterIndex);
+                                            sigmaPlus.mass());
       newSigmaPlusTable.producedSigmaPlusMasks(sigmaPlus.mask());
+      newSigmaPlusTable.producedSigmaPlusDecays(sigmaPlus.thetaStar(), sigmaPlus.psiStar(), sigmaPlus.vtxX(), sigmaPlus.vtxY(), sigmaPlus.vtxZ(), chaDaughterRow);
       fillSigmaPlusExtensions(sigmaPlus, newSigmaPlusTable);
       mcBuilder.fillSigmaPlusWithLabel(sigmaPlus, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
     }
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processSigmaPlusPcm(T1 const& col, T2 const& /*sigmaPlusPcmTable*/, T3 const& oldTrackTable, T4& partitionSigmaPlusPcm, T5& trackBuilder, T6& cache, T7& newSigmaPlusPcmTable, T8& newTrackTable, T9& newCollisionTable)
+  void processSigmaPlusPcm(T1 const& col, T2 const& /*sigmaPlusPcmTable*/, T3 const& oldDaughterTable, T4& partitionSigmaPlusPcm, T5& trackBuilder, T6& cache, T7& newSigmaPlusPcmTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitSigmaPlusPcm == 0) { // sigma pluses (PCM) disabled
       return;
@@ -1477,23 +1580,21 @@ class KinkBuilderDerivedToDerived
     auto sigmaPlusPcmSlice = partitionSigmaPlusPcm->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& sigmaPlusPcm : sigmaPlusPcmSlice) {
-      auto chaDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(sigmaPlusPcm.chaDauId(), oldTrackTable));
-
-      int64_t chaDaughterIndex = trackBuilder.getDaughterIndex(chaDaughter, newTrackTable, newCollisionTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlusPcm.chaDaughterId(), oldDaughterTable, newTrackTable);
 
       newSigmaPlusPcmTable.producedSigmaPlusPcms(newCollisionTable.producedCollision.lastIndex(),
                                                  sigmaPlusPcm.signedPt(),
                                                  sigmaPlusPcm.eta(),
                                                  sigmaPlusPcm.phi(),
-                                                 sigmaPlusPcm.mass(),
-                                                 chaDaughterIndex);
+                                                 sigmaPlusPcm.mass());
       newSigmaPlusPcmTable.producedSigmaPlusPcmMasks(sigmaPlusPcm.mask());
+      newSigmaPlusPcmTable.producedSigmaPlusPcmDecays(sigmaPlusPcm.thetaStar(), sigmaPlusPcm.psiStar(), sigmaPlusPcm.decayMass(), sigmaPlusPcm.vtxX(), sigmaPlusPcm.vtxY(), sigmaPlusPcm.vtxZ(), chaDaughterRow);
       fillSigmaPlusPcmExtensions(sigmaPlusPcm, newSigmaPlusPcmTable);
     }
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15>
-  void processSigmaPlusPcmWithMc(T1 const& col, T2 const& /*sigmaPlusPcmTable*/, T3 const& oldTrackTable, T4& partitionSigmaPlusPcm, T5& trackBuilder, T6& cache, T7& newSigmaPlusPcmTable, T8& newTrackTable, T9& newCollisionTable,
+  void processSigmaPlusPcmWithMc(T1 const& col, T2 const& /*sigmaPlusPcmTable*/, T3 const& oldDaughterTable, T4& partitionSigmaPlusPcm, T5& trackBuilder, T6& cache, T7& newSigmaPlusPcmTable, T8& newTrackTable, T9& newCollisionTable,
                                  T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, T15& mcProducts)
   {
     if (mLimitSigmaPlusPcm == 0) {
@@ -1503,17 +1604,15 @@ class KinkBuilderDerivedToDerived
     auto sigmaPlusPcmSlice = partitionSigmaPlusPcm->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& sigmaPlusPcm : sigmaPlusPcmSlice) {
-      auto chaDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(sigmaPlusPcm.chaDauId(), oldTrackTable));
-
-      int64_t chaDaughterIndex = trackBuilder.getDaughterIndex(chaDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlusPcm.chaDaughterId(), oldDaughterTable, newTrackTable);
 
       newSigmaPlusPcmTable.producedSigmaPlusPcms(newCollisionTable.producedCollision.lastIndex(),
                                                  sigmaPlusPcm.signedPt(),
                                                  sigmaPlusPcm.eta(),
                                                  sigmaPlusPcm.phi(),
-                                                 sigmaPlusPcm.mass(),
-                                                 chaDaughterIndex);
+                                                 sigmaPlusPcm.mass());
       newSigmaPlusPcmTable.producedSigmaPlusPcmMasks(sigmaPlusPcm.mask());
+      newSigmaPlusPcmTable.producedSigmaPlusPcmDecays(sigmaPlusPcm.thetaStar(), sigmaPlusPcm.psiStar(), sigmaPlusPcm.decayMass(), sigmaPlusPcm.vtxX(), sigmaPlusPcm.vtxY(), sigmaPlusPcm.vtxZ(), chaDaughterRow);
       fillSigmaPlusPcmExtensions(sigmaPlusPcm, newSigmaPlusPcmTable);
       mcBuilder.fillSigmaPlusPcmWithLabel(sigmaPlusPcm, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
     }

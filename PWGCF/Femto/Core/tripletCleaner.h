@@ -81,20 +81,34 @@ class TrackTrackV0TripletCleaner : public paircleaner::BasePairCleaner<prefix>
   ~TrackTrackV0TripletCleaner() override = default;
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& v0, T4 const& trackTable, T5 const& tripletHistManager) const
+  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& v0, T4 const& table, T5 const& tripletHistManager) const
   {
     this->fillAll();
-    auto posDaughter = trackTable.rawIteratorAt(v0.posDauId() - trackTable.offset());
-    auto negDaughter = trackTable.rawIteratorAt(v0.negDauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(track1, track2) &&
-                   this->isCleanParticlePair(track1, posDaughter) &&
-                   this->isCleanParticlePair(track1, negDaughter) &&
-                   this->isCleanParticlePair(track2, posDaughter) &&
-                   this->isCleanParticlePair(track2, negDaughter);
-    if (!isClean) {
-      this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+    if constexpr (requires { v0.posDaughterId(); }) {
+      // table is the daughter table
+      bool isClean = this->isCleanParticlePair(track1, track2) &&
+                     this->isCleanTrackDaughter(track1, v0.posDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track1, v0.negDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track2, v0.posDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track2, v0.negDaughterId(), table);
+      if (!isClean) {
+        this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else {
+      auto const& trackTable = table;
+      auto posDaughter = trackTable.rawIteratorAt(v0.posDauId() - trackTable.offset());
+      auto negDaughter = trackTable.rawIteratorAt(v0.negDauId() - trackTable.offset());
+      bool isClean = this->isCleanParticlePair(track1, track2) &&
+                     this->isCleanParticlePair(track1, posDaughter) &&
+                     this->isCleanParticlePair(track1, negDaughter) &&
+                     this->isCleanParticlePair(track2, posDaughter) &&
+                     this->isCleanParticlePair(track2, negDaughter);
+      if (!isClean) {
+        this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
     }
-    return isClean;
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
@@ -127,23 +141,36 @@ class TrackTrackCascadeTripletCleaner : public paircleaner::BasePairCleaner<pref
   ~TrackTrackCascadeTripletCleaner() override = default;
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& cascade, T4 const& trackTable, T5 const& tripletHistManager) const
+  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& cascade, T4 const& table, T5 const& tripletHistManager) const
   {
     this->fillAll();
-    auto bachelor = trackTable.rawIteratorAt(cascade.bachelorId() - trackTable.offset());
-    auto posDaughter = trackTable.rawIteratorAt(cascade.posDauId() - trackTable.offset());
-    auto negDaughter = trackTable.rawIteratorAt(cascade.negDauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(track1, track2) &&
-                   this->isCleanParticlePair(track1, posDaughter) &&
-                   this->isCleanParticlePair(track1, negDaughter) &&
-                   this->isCleanParticlePair(track1, bachelor) &&
-                   this->isCleanParticlePair(track2, posDaughter) &&
-                   this->isCleanParticlePair(track2, negDaughter) &&
-                   this->isCleanParticlePair(track2, bachelor);
-    if (!isClean) {
-      this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+    if constexpr (requires { cascade.bachelorDaughterId(); }) {
+      // table is the daughter table
+      bool isClean = this->isCleanParticlePair(track1, track2);
+      for (const auto& daughterId : {cascade.bachelorDaughterId(), cascade.posDaughterId(), cascade.negDaughterId()}) {
+        isClean = isClean && this->isCleanTrackDaughter(track1, daughterId, table) && this->isCleanTrackDaughter(track2, daughterId, table);
+      }
+      if (!isClean) {
+        this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else {
+      auto const& trackTable = table;
+      auto bachelor = trackTable.rawIteratorAt(cascade.bachelorId() - trackTable.offset());
+      auto posDaughter = trackTable.rawIteratorAt(cascade.posDauId() - trackTable.offset());
+      auto negDaughter = trackTable.rawIteratorAt(cascade.negDauId() - trackTable.offset());
+      bool isClean = this->isCleanParticlePair(track1, track2) &&
+                     this->isCleanParticlePair(track1, posDaughter) &&
+                     this->isCleanParticlePair(track1, negDaughter) &&
+                     this->isCleanParticlePair(track1, bachelor) &&
+                     this->isCleanParticlePair(track2, posDaughter) &&
+                     this->isCleanParticlePair(track2, negDaughter) &&
+                     this->isCleanParticlePair(track2, bachelor);
+      if (!isClean) {
+        this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
     }
-    return isClean;
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
@@ -175,48 +202,80 @@ class TrackTrackSigma0TripletCleaner : public paircleaner::BasePairCleaner<prefi
   TrackTrackSigma0TripletCleaner() = default;
   ~TrackTrackSigma0TripletCleaner() override = default;
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& sigma0, T4 const& trackTable, T5 const& tripletHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& sigma0, T4 const& lambdaTable, T5 const& table, T6 const& tripletHistManager) const
   {
     this->fillAll();
-    auto posDaughter = trackTable.rawIteratorAt(sigma0.posDauId() - trackTable.offset());
-    auto negDaughter = trackTable.rawIteratorAt(sigma0.negDauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(track1, track2) &&
-                   this->isCleanParticlePair(track1, posDaughter) &&
-                   this->isCleanParticlePair(track1, negDaughter) &&
-                   this->isCleanParticlePair(track2, posDaughter) &&
-                   this->isCleanParticlePair(track2, negDaughter);
-    if (!isClean) {
-      this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+    // the Lambda daughters are reached through the Lambda row of the Sigma0
+    auto lambda = lambdaTable.rawIteratorAt(sigma0.lambdaId() - lambdaTable.offset());
+    if constexpr (requires { lambda.posDaughterId(); }) {
+      // table is the daughter table
+      bool isClean = this->isCleanParticlePair(track1, track2) &&
+                     this->isCleanTrackDaughter(track1, lambda.posDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track1, lambda.negDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track2, lambda.posDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track2, lambda.negDaughterId(), table);
+      if (!isClean) {
+        this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else {
+      auto const& trackTable = table;
+      auto posDaughter = trackTable.rawIteratorAt(lambda.posDauId() - trackTable.offset());
+      auto negDaughter = trackTable.rawIteratorAt(lambda.negDauId() - trackTable.offset());
+      bool isClean = this->isCleanParticlePair(track1, track2) &&
+                     this->isCleanParticlePair(track1, posDaughter) &&
+                     this->isCleanParticlePair(track1, negDaughter) &&
+                     this->isCleanParticlePair(track2, posDaughter) &&
+                     this->isCleanParticlePair(track2, negDaughter);
+      if (!isClean) {
+        this->fillBlocked(tripletHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
     }
-    return isClean;
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
-  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& sigma0, T4 const& trackTable, T5 const& mcParticles, T6 const& partonicMothers, T7 const& tripletHistManager) const
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
+  bool isCleanTriplet(T1 const& track1, T2 const& track2, T3 const& sigma0, T4 const& lambdaTable, T5 const& trackTable, T6 const& mcParticles, T7 const& partonicMothers, T8 const& tripletHistManager) const
   {
-    if (!this->isCleanTriplet(track1, track2, sigma0, trackTable, tripletHistManager)) {
+    if (!this->isCleanTriplet(track1, track2, sigma0, lambdaTable, trackTable, tripletHistManager)) {
       return false;
     }
     // pair is clean
     // no check if we require common or non-common ancestry
-    auto posDaughter = trackTable.rawIteratorAt(sigma0.posDauId() - trackTable.offset());
-    auto negDaughter = trackTable.rawIteratorAt(sigma0.negDauId() - trackTable.offset());
-    if (this->mMixPairsWithCommonAncestor) {
-      return this->pairHasCommonAncestor(track1, track2, mcParticles, partonicMothers) &&
-             this->pairHasCommonAncestor(track1, posDaughter, mcParticles, partonicMothers) &&
-             this->pairHasCommonAncestor(track1, negDaughter, mcParticles, partonicMothers) &&
-             this->pairHasCommonAncestor(track2, posDaughter, mcParticles, partonicMothers) &&
-             this->pairHasCommonAncestor(track2, negDaughter, mcParticles, partonicMothers);
+    auto lambda = lambdaTable.rawIteratorAt(sigma0.lambdaId() - lambdaTable.offset());
+    if constexpr (requires { lambda.posDaughterId(); }) {
+      // daughters from the daughter table carry no mc labels: ancestry with the label of the Sigma0 itself
+      if (this->mMixPairsWithCommonAncestor) {
+        return this->pairHasCommonAncestor(track1, track2, mcParticles, partonicMothers) &&
+               this->pairHasCommonAncestor(track1, sigma0, mcParticles, partonicMothers) &&
+               this->pairHasCommonAncestor(track2, sigma0, mcParticles, partonicMothers);
+      }
+      if (this->mMixPairsWithNonCommonAncestor) {
+        return this->pairHasNonCommonAncestor(track1, track2, mcParticles, partonicMothers) &&
+               this->pairHasNonCommonAncestor(track1, sigma0, mcParticles, partonicMothers) &&
+               this->pairHasNonCommonAncestor(track2, sigma0, mcParticles, partonicMothers);
+      }
+      return true;
+    } else {
+      auto posDaughter = trackTable.rawIteratorAt(lambda.posDauId() - trackTable.offset());
+      auto negDaughter = trackTable.rawIteratorAt(lambda.negDauId() - trackTable.offset());
+      if (this->mMixPairsWithCommonAncestor) {
+        return this->pairHasCommonAncestor(track1, track2, mcParticles, partonicMothers) &&
+               this->pairHasCommonAncestor(track1, posDaughter, mcParticles, partonicMothers) &&
+               this->pairHasCommonAncestor(track1, negDaughter, mcParticles, partonicMothers) &&
+               this->pairHasCommonAncestor(track2, posDaughter, mcParticles, partonicMothers) &&
+               this->pairHasCommonAncestor(track2, negDaughter, mcParticles, partonicMothers);
+      }
+      if (this->mMixPairsWithNonCommonAncestor) {
+        return this->pairHasNonCommonAncestor(track1, track2, mcParticles, partonicMothers) &&
+               this->pairHasNonCommonAncestor(track1, posDaughter, mcParticles, partonicMothers) &&
+               this->pairHasNonCommonAncestor(track1, negDaughter, mcParticles, partonicMothers) &&
+               this->pairHasNonCommonAncestor(track2, posDaughter, mcParticles, partonicMothers) &&
+               this->pairHasNonCommonAncestor(track2, negDaughter, mcParticles, partonicMothers);
+      }
+      return true;
     }
-    if (this->mMixPairsWithNonCommonAncestor) {
-      return this->pairHasNonCommonAncestor(track1, track2, mcParticles, partonicMothers) &&
-             this->pairHasNonCommonAncestor(track1, posDaughter, mcParticles, partonicMothers) &&
-             this->pairHasNonCommonAncestor(track1, negDaughter, mcParticles, partonicMothers) &&
-             this->pairHasNonCommonAncestor(track2, posDaughter, mcParticles, partonicMothers) &&
-             this->pairHasNonCommonAncestor(track2, negDaughter, mcParticles, partonicMothers);
-    }
-    return true;
   }
 };
 

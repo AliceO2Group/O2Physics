@@ -27,6 +27,7 @@
 #include <TH1.h>
 
 #include <array>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -139,6 +140,14 @@ class BasePairCleaner
   bool isCleanParticlePair(T1 const& particle1, T2 const& particle2) const
   {
     return particle1.globalIndex() != particle2.globalIndex();
+  }
+
+  /// a primary track and a daughter of a composite particle are the same track if the daughter row (FDaughters) points to
+  /// the track (the index into the track table is -1 if the daughter is not stored as a primary track)
+  template <typename T1, typename T2>
+  bool isCleanTrackDaughter(T1 const& track, int64_t daughterId, T2 const& daughterTable) const
+  {
+    return daughterTable.rawIteratorAt(daughterId - daughterTable.offset()).trackId() != track.globalIndex();
   };
 
   // const: only mutates *mHistogramRegistry through the stored pointer, not the pointer itself,
@@ -295,20 +304,44 @@ class V0V0PairCleaner : public BasePairCleaner<prefix> // also works for particl
   V0V0PairCleaner() = default;
 
   template <typename T1, typename T2, typename T3, typename T4>
-  bool isCleanPair(T1 const& v01, T2 const& v02, T3 const& trackTable, T4 const& pairHistManager) const
+  bool isCleanPair(T1 const& v01, T2 const& v02, T3 const& table, T4 const& pairHistManager) const
   {
     this->fillAll();
-    auto posDaughter1 = trackTable.rawIteratorAt(v01.posDauId() - trackTable.offset());
-    auto negDaughter1 = trackTable.rawIteratorAt(v01.negDauId() - trackTable.offset());
-    auto posDaughter2 = trackTable.rawIteratorAt(v02.posDauId() - trackTable.offset());
-    auto negDaughter2 = trackTable.rawIteratorAt(v02.negDauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(v01, v02) &&
-                   this->isCleanParticlePair(posDaughter1, posDaughter2) && this->isCleanParticlePair(negDaughter1, negDaughter2) &&
-                   this->isCleanParticlePair(posDaughter1, negDaughter2) && this->isCleanParticlePair(negDaughter1, posDaughter2);
-    if (!isClean) {
-      this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+    if constexpr (requires { v01.posDaughterId(); v02.posDaughterId(); }) {
+      // daughters from the daughter table: each track has a single row, so the same row means the same track
+      bool isClean = this->isCleanParticlePair(v01, v02) &&
+                     v01.posDaughterId() != v02.posDaughterId() && v01.negDaughterId() != v02.negDaughterId() &&
+                     v01.posDaughterId() != v02.negDaughterId() && v01.negDaughterId() != v02.posDaughterId();
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else if constexpr (requires { v01.posDaughterId(); v02.posDauId(); }) {
+      // V0 (daughters in the daughter table, table) and a particle decaying at the primary vertex (daughters in the track
+      // table): compare the track index of the V0 daughters (-1 if not stored as track) with the daughter tracks
+      auto trackOf = [&table](int64_t daughterId) { return table.rawIteratorAt(daughterId - table.offset()).trackId(); };
+      const int64_t posTrack1 = trackOf(v01.posDaughterId());
+      const int64_t negTrack1 = trackOf(v01.negDaughterId());
+      bool isClean = posTrack1 != v02.posDauId() && posTrack1 != v02.negDauId() &&
+                     negTrack1 != v02.posDauId() && negTrack1 != v02.negDauId();
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else {
+      auto const& trackTable = table;
+      auto posDaughter1 = trackTable.rawIteratorAt(v01.posDauId() - trackTable.offset());
+      auto negDaughter1 = trackTable.rawIteratorAt(v01.negDauId() - trackTable.offset());
+      auto posDaughter2 = trackTable.rawIteratorAt(v02.posDauId() - trackTable.offset());
+      auto negDaughter2 = trackTable.rawIteratorAt(v02.negDauId() - trackTable.offset());
+      bool isClean = this->isCleanParticlePair(v01, v02) &&
+                     this->isCleanParticlePair(posDaughter1, posDaughter2) && this->isCleanParticlePair(negDaughter1, negDaughter2) &&
+                     this->isCleanParticlePair(posDaughter1, negDaughter2) && this->isCleanParticlePair(negDaughter1, posDaughter2);
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
     }
-    return isClean;
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
@@ -336,16 +369,26 @@ class TrackV0PairCleaner : public BasePairCleaner<prefix> // also works for part
   TrackV0PairCleaner() = default;
 
   template <typename T1, typename T2, typename T3, typename T4>
-  bool isCleanPair(T1 const& track, T2 const& v0, T3 const& trackTable, T4 const& pairHistManager) const
+  bool isCleanPair(T1 const& track, T2 const& v0, T3 const& table, T4 const& pairHistManager) const
   {
     this->fillAll();
-    auto posDaughter = trackTable.rawIteratorAt(v0.posDauId() - trackTable.offset());
-    auto negDaughter = trackTable.rawIteratorAt(v0.negDauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(posDaughter, track) && this->isCleanParticlePair(negDaughter, track);
-    if (!isClean) {
-      this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+    if constexpr (requires { v0.posDaughterId(); }) {
+      // table is the daughter table
+      bool isClean = this->isCleanTrackDaughter(track, v0.posDaughterId(), table) && this->isCleanTrackDaughter(track, v0.negDaughterId(), table);
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else {
+      auto const& trackTable = table;
+      auto posDaughter = trackTable.rawIteratorAt(v0.posDauId() - trackTable.offset());
+      auto negDaughter = trackTable.rawIteratorAt(v0.negDauId() - trackTable.offset());
+      bool isClean = this->isCleanParticlePair(posDaughter, track) && this->isCleanParticlePair(negDaughter, track);
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
     }
-    return isClean;
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
@@ -366,6 +409,38 @@ class TrackV0PairCleaner : public BasePairCleaner<prefix> // also works for part
   }
 };
 
+/// Sigma0 -> Lambda gamma: the Lambda daughters are reached through the Lambda row of the Sigma0
+template <auto& prefix>
+class TrackSigma0PairCleaner : public TrackV0PairCleaner<prefix>
+{
+ public:
+  TrackSigma0PairCleaner() = default;
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  bool isCleanPair(T1 const& track, T2 const& sigma0, T3 const& lambdaTable, T4 const& table, T5 const& pairHistManager) const
+  {
+    // table: daughter table if the Lambdas are joined with their decay table, track table otherwise
+    auto lambda = lambdaTable.rawIteratorAt(sigma0.lambdaId() - lambdaTable.offset());
+    return TrackV0PairCleaner<prefix>::isCleanPair(track, lambda, table, pairHistManager);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
+  bool isCleanPair(T1 const& track, T2 const& sigma0, T3 const& lambdaTable, T4 const& trackTable, T5 const& mcParticles, T6 const& partonicMothers, T7 const& pairHistManager) const
+  {
+    if (!this->isCleanPair(track, sigma0, lambdaTable, trackTable, pairHistManager)) {
+      return false;
+    }
+    // ancestry with the label of the Sigma0 itself
+    if (this->mMixPairsWithCommonAncestor) {
+      return this->pairHasCommonAncestor(track, sigma0, mcParticles, partonicMothers);
+    }
+    if (this->mMixPairsWithNonCommonAncestor) {
+      return this->pairHasNonCommonAncestor(track, sigma0, mcParticles, partonicMothers);
+    }
+    return true;
+  }
+};
+
 template <auto& prefix>
 class TrackKinkPairCleaner : public BasePairCleaner<prefix>
 {
@@ -373,15 +448,25 @@ class TrackKinkPairCleaner : public BasePairCleaner<prefix>
   TrackKinkPairCleaner() = default;
 
   template <typename T1, typename T2, typename T3, typename T4>
-  bool isCleanPair(T1 const& track, T2 const& kink, T3 const& trackTable, T4 const& pairHistManager) const
+  bool isCleanPair(T1 const& track, T2 const& kink, T3 const& table, T4 const& pairHistManager) const
   {
     this->fillAll();
-    auto chaDaughter = trackTable.rawIteratorAt(kink.chaDauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(chaDaughter, track);
-    if (!isClean) {
-      this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+    if constexpr (requires { kink.chaDaughterId(); }) {
+      // table is the daughter table
+      bool isClean = this->isCleanTrackDaughter(track, kink.chaDaughterId(), table);
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else {
+      auto const& trackTable = table;
+      auto chaDaughter = trackTable.rawIteratorAt(kink.chaDauId() - trackTable.offset());
+      bool isClean = this->isCleanParticlePair(chaDaughter, track);
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
     }
-    return isClean;
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
@@ -409,17 +494,29 @@ class TrackCascadePairCleaner : public BasePairCleaner<prefix>
   TrackCascadePairCleaner() = default;
 
   template <typename T1, typename T2, typename T3, typename T4>
-  bool isCleanPair(T1 const& track, T2 const& cascade, T3 const& trackTable, T4 const& pairHistManager) const
+  bool isCleanPair(T1 const& track, T2 const& cascade, T3 const& table, T4 const& pairHistManager) const
   {
     this->fillAll();
-    auto bachelor = trackTable.rawIteratorAt(cascade.bachelorId() - trackTable.offset());
-    auto posDaughter = trackTable.rawIteratorAt(cascade.posDauId() - trackTable.offset());
-    auto negDaughter = trackTable.rawIteratorAt(cascade.negDauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(bachelor, track) && this->isCleanParticlePair(posDaughter, track) && this->isCleanParticlePair(negDaughter, track);
-    if (!isClean) {
-      this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+    if constexpr (requires { cascade.bachelorDaughterId(); }) {
+      // table is the daughter table
+      bool isClean = this->isCleanTrackDaughter(track, cascade.bachelorDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track, cascade.posDaughterId(), table) &&
+                     this->isCleanTrackDaughter(track, cascade.negDaughterId(), table);
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
+    } else {
+      auto const& trackTable = table;
+      auto bachelor = trackTable.rawIteratorAt(cascade.bachelorId() - trackTable.offset());
+      auto posDaughter = trackTable.rawIteratorAt(cascade.posDauId() - trackTable.offset());
+      auto negDaughter = trackTable.rawIteratorAt(cascade.negDauId() - trackTable.offset());
+      bool isClean = this->isCleanParticlePair(bachelor, track) && this->isCleanParticlePair(posDaughter, track) && this->isCleanParticlePair(negDaughter, track);
+      if (!isClean) {
+        this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
+      }
+      return isClean;
     }
-    return isClean;
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
@@ -446,14 +543,14 @@ class TrackLcPairCleaner : public BasePairCleaner<prefix>
  public:
   TrackLcPairCleaner() = default;
 
+  /// daughterTable: FDaughters, the Lc decay table points to the rows of its prongs
   template <typename T1, typename T2, typename T3, typename T4>
-  bool isCleanPair(T1 const& track, T2 const& lc, T3 const& trackTable, T4 const& pairHistManager) const
+  bool isCleanPair(T1 const& track, T2 const& lc, T3 const& daughterTable, T4 const& pairHistManager) const
   {
     this->fillAll();
-    auto prong0 = trackTable.rawIteratorAt(lc.prong0DauId() - trackTable.offset());
-    auto prong1 = trackTable.rawIteratorAt(lc.prong1DauId() - trackTable.offset());
-    auto prong2 = trackTable.rawIteratorAt(lc.prong2DauId() - trackTable.offset());
-    bool isClean = this->isCleanParticlePair(prong0, track) && this->isCleanParticlePair(prong1, track) && this->isCleanParticlePair(prong2, track);
+    bool isClean = this->isCleanTrackDaughter(track, lc.protonDaughterId(), daughterTable) &&
+                   this->isCleanTrackDaughter(track, lc.kaonDaughterId(), daughterTable) &&
+                   this->isCleanTrackDaughter(track, lc.pionDaughterId(), daughterTable);
     if (!isClean) {
       this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
     }
@@ -461,9 +558,9 @@ class TrackLcPairCleaner : public BasePairCleaner<prefix>
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  bool isCleanPair(T1 const& track1, T2 const& lc, T3 const& trackTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
+  bool isCleanPair(T1 const& track1, T2 const& lc, T3 const& daughterTable, T4 const& mcParticles, T5 const& partonicMothers, T6 const& pairHistManager) const
   {
-    if (!this->isCleanPair(track1, lc, trackTable, pairHistManager)) {
+    if (!this->isCleanPair(track1, lc, daughterTable, pairHistManager)) {
       return false;
     }
     // pair is clean

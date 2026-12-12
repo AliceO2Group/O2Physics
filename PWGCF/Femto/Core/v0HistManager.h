@@ -16,11 +16,13 @@
 #ifndef PWGCF_FEMTO_CORE_V0HISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_V0HISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/daughterHistManager.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
-#include "PWGCF/Femto/Core/trackHistManager.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -34,6 +36,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace o2::analysis::femto::v0histmanager
@@ -198,7 +201,7 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of reconstructed v0; PDG Code; Entries"},
    {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of mother of reconstructed v0; PDG Code; Entries"},
    {kPdgPartonicMother, o2::framework::HistType::kTH1F, "hPdgPartonicMother", "PDG Codes of partonic mother of reconstructed v0; PDG Code; Entries"},
-   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T,True} (GeV/#it{c})"},
+   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
    {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapdity vs pseudorapdity; #eta_{True}; #eta"},
    {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle; #varphi_{True}; #varphi"},
    {kNoMcParticle, o2::framework::HistType::kTH2F, "hNoMcParticle", "Wrongly reconstructed particles; p_{T} (GeV/#it{c}); cos(#alpha)"},
@@ -347,41 +350,19 @@ class V0HistManager
   V0HistManager() = default;
   ~V0HistManager() = default;
 
-  // init for analysis and mc
+  // init for analysis and mc (no qa), e.g. for pair tasks
+  // the daughters are taken from the decay tables (FXxxDecays + FDaughters)
   template <modes::Mode mode, typename T>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<V0Hist, std::vector<o2::framework::AxisSpec>> const& V0Specs,
             T const& ConfV0Selection,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& PosDaughterSpecs,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& NegDaughterSpecs)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfV0Selection.pdgCodeAbs.value);
-
-    int posDauPdgCodeAbs = 0;
-    int negDauPdgCodeAbs = 0;
-    const int absCharge = 1;
-    const int signPlus = 1;
-    const int signMinus = -1;
-
-    if (mPdgCode == PDG_t::kK0Short) {
-      posDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-      negDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-    } else if (mPdgCode == PDG_t::kLambda0) {
-      if (ConfV0Selection.sign.value > 0) {
-        posDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        negDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-      } else {
-        mPdgCode = -1 * mPdgCode; // switch sign for antilambda
-        posDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        negDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-      }
-    } else {
-      LOG(fatal) << "PDG code for V0 has to be either Lambda or K0short";
-    }
-
-    mPosDauManager.template init<mode>(registry, PosDauSpecs, absCharge, signPlus, posDauPdgCodeAbs);
-    mNegDauManager.template init<mode>(registry, NegDauSpecs, absCharge, signMinus, negDauPdgCodeAbs);
+    this->setPdgCode(ConfV0Selection);
+    mPosDaughterManager.template init<mode>(registry, PosDaughterSpecs);
+    mNegDaughterManager.template init<mode>(registry, NegDaughterSpecs);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->initAnalysis(V0Specs);
@@ -394,45 +375,24 @@ class V0HistManager
     }
   }
 
-  // init for analysis and qa and and mc
+  // init for analysis, qa and mc
+  // the daughters are taken from the decay tables (FXxxDecays + FDaughters)
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<V0Hist, std::vector<o2::framework::AxisSpec>> const& V0Specs,
             T1 const& ConfV0Selection,
             T2 const& ConfV0BinningQa,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& PosDauSpecs,
-            T3 const& ConfPosDauBinningQa,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& NegDauSpecs,
-            T4 const& ConfNegDauBinningQa)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& PosDaughterSpecs,
+            T3 const& ConfPosDaughterBinning,
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& NegDaughterSpecs,
+            T4 const& ConfNegDaughterBinning)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfV0Selection.pdgCodeAbs.value);
+    this->setPdgCode(ConfV0Selection);
     this->enableOptionalHistograms(ConfV0BinningQa);
 
-    int posDauPdgCode = 0;
-    int negDauPdgCode = 0;
-    const int absCharge = 1;
-    const int signPlus = 1;
-    const int signMinus = -1;
-
-    if (mPdgCode == PDG_t::kK0Short) {
-      posDauPdgCode = std::abs(PDG_t::kPiPlus);
-      negDauPdgCode = std::abs(PDG_t::kPiMinus);
-    } else if (mPdgCode == PDG_t::kLambda0) {
-      if (ConfV0Selection.sign.value > 0) {
-        posDauPdgCode = std::abs(PDG_t::kProton);
-        negDauPdgCode = std::abs(PDG_t::kPiMinus);
-      } else {
-        mPdgCode = -1 * mPdgCode; // set pdg code for antilambda
-        posDauPdgCode = std::abs(PDG_t::kPiPlus);
-        negDauPdgCode = std::abs(PDG_t::kProtonBar);
-      }
-    } else {
-      LOG(fatal) << "PDG code for V0 has to be either Lambda or K0short";
-    }
-
-    mPosDauManager.template init<mode>(registry, PosDauSpecs, absCharge, signPlus, posDauPdgCode, ConfPosDauBinningQa);
-    mNegDauManager.template init<mode>(registry, NegDauSpecs, absCharge, signMinus, negDauPdgCode, ConfNegDauBinningQa);
+    mPosDaughterManager.template init<mode>(registry, PosDaughterSpecs, ConfPosDaughterBinning);
+    mNegDaughterManager.template init<mode>(registry, NegDaughterSpecs, ConfNegDaughterBinning);
 
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->initAnalysis(V0Specs);
@@ -448,29 +408,17 @@ class V0HistManager
     }
   }
 
+  /// v0candidate: V0 table joined with its decay table
+  /// daughters: FDaughters (joined with FDaughterExtras and FDaughterPion/Kaon/ProtonPids for QA)
   template <modes::Mode mode, typename T1, typename T2>
-  void fill(T1 const& v0candidate, T2 const& tracks)
+  void fill(T1 const& v0candidate, T2 const& daughters)
   {
-    // guard against an unset daughter index (posDauId()/negDauId() == -1): rawIteratorAt() takes
-    // an unsigned index with no bounds checking, so an unset (-1) id would silently underflow to
-    // a huge, nonsensical position instead of erroring -- this should never happen for a V0 that
-    // was actually written by the producer, so warn loudly and skip rather than touch the tables
-    if (!v0candidate.has_posDau() || !v0candidate.has_negDau()) {
-      LOG(warn) << "V0 candidate has an unset daughter index (posDauId=" << v0candidate.posDauId()
-                << ", negDauId=" << v0candidate.negDauId() << ") -- skipping daughter fill. This is "
-                                                              "deeply suspicious.";
-      return;
-    }
-    auto posDaughter = tracks.rawIteratorAt(v0candidate.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter);
-    auto negDaughter = tracks.rawIteratorAt(v0candidate.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter);
-
+    this->fillDaughters<mode>(v0candidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(v0candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      this->fillQa(v0candidate, posDaughter, negDaughter);
+      this->fillQa(v0candidate, daughters);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kFitVars)) {
       this->fillFitVars(v0candidate);
@@ -478,24 +426,14 @@ class V0HistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& v0candidate, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  void fill(T1 const& v0candidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    // see the non-Mc fill() overload above for why this guard is here
-    if (!v0candidate.has_posDau() || !v0candidate.has_negDau()) {
-      LOG(warn) << "V0 candidate has an unset daughter index (posDauId=" << v0candidate.posDauId()
-                << ", negDauId=" << v0candidate.negDauId() << ") -- skipping daughter fill. This is "
-                                                              "deeply suspicious.";
-      return;
-    }
-    auto posDaughter = tracks.rawIteratorAt(v0candidate.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
-    auto negDaughter = tracks.rawIteratorAt(v0candidate.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDaughter, col, mcParticles, mcMothers, mcPartonicMothers);
+    this->fillDaughters<mode>(v0candidate, daughters);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(v0candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      this->fillQa(v0candidate, posDaughter, negDaughter);
+      this->fillQa(v0candidate, daughters);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
       this->template fillMc<mode>(v0candidate, col, mcParticles, mcMothers, mcPartonicMothers);
@@ -506,6 +444,47 @@ class V0HistManager
   }
 
  private:
+  template <typename T>
+  void setPdgCode(T const& ConfV0Selection)
+  {
+    mPdgCode = std::abs(ConfV0Selection.pdgCodeAbs.value);
+    if (mPdgCode == PDG_t::kLambda0) {
+      if (ConfV0Selection.sign.value < 0) {
+        mPdgCode = -1 * mPdgCode; // set pdg code for antilambda
+      }
+    } else if (mPdgCode != PDG_t::kK0Short) {
+      LOG(fatal) << "PDG code for V0 has to be either Lambda or K0short";
+    }
+  }
+
+  /// masses of the positive and negative daughter, as used for the decay table
+  template <typename T>
+  std::pair<double, double> daughterMasses(T const& v0candidate)
+  {
+    if constexpr (modes::isEqual(v0, modes::V0::kK0short)) {
+      return {o2::constants::physics::MassPionCharged, o2::constants::physics::MassPionCharged};
+    } else {
+      if (v0candidate.sign() > 0) {
+        return {o2::constants::physics::MassProton, o2::constants::physics::MassPionCharged};
+      }
+      return {o2::constants::physics::MassPionCharged, o2::constants::physics::MassProton};
+    }
+  }
+
+  template <modes::Mode mode, typename T1, typename T2>
+  void fillDaughters(T1 const& v0candidate, T2 const& daughters)
+  {
+    const auto [m1, m2] = this->daughterMasses(v0candidate);
+    const auto momenta = decaykinematics::reconstructDaughters(v0candidate.pt(), v0candidate.eta(), v0candidate.phi(), v0candidate.mass(),
+                                                               m1, m2, v0candidate.thetaStar(), v0candidate.psiStar());
+    const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
+    const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
+    auto posDaughter = daughters.rawIteratorAt(v0candidate.posDaughterId() - daughters.offset());
+    auto negDaughter = daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset());
+    mPosDaughterManager.template fill<mode>(pos.pt, pos.eta, pos.phi, posDaughter);
+    mNegDaughterManager.template fill<mode>(neg.pt, neg.eta, neg.phi, negDaughter);
+  }
+
   template <typename T1>
   void enableOptionalHistograms(T1 const& V0ConfBinningQa)
   {
@@ -644,9 +623,16 @@ class V0HistManager
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(FitVarsDir) + HIST(getHistName(kFractionCpa, HistTable)), v0candidate.pt(), v0candidate.cosPa());
   }
 
+  template <typename T1, typename T2>
+  void fillQa(T1 const& v0candidate, T2 const& daughters)
+  {
+    this->fillQa(v0candidate, daughters.rawIteratorAt(v0candidate.posDaughterId() - daughters.offset()), daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset()));
+  }
+
   template <typename T1, typename T2, typename T3>
   void fillQa(T1 const& v0candidate, T2 const& posDau, T3 const& negDau)
   {
+    constexpr bool HasDaughterPid = requires { posDau.tofNSigmaPi(); posDau.tofNSigmaPr(); negDau.tofNSigmaPi(); negDau.tofNSigmaPr(); };
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kCosPa, HistTable)), v0candidate.cosPa());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kPa, HistTable)), v0candidate.pa());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kDecayDauDca, HistTable)), v0candidate.dauDca());
@@ -669,21 +655,27 @@ class V0HistManager
       if (v0candidate.sign() > 0) {
         massLambda = v0candidate.mass();
         massAntiLambda = v0candidate.massAnti();
-        tofPosDau = posDau.tofNSigmaPr();
-        tofNegDau = negDau.tofNSigmaPi();
+        if constexpr (HasDaughterPid) {
+          tofPosDau = posDau.tofNSigmaPr();
+          tofNegDau = negDau.tofNSigmaPi();
+        }
       } else {
         massLambda = v0candidate.massAnti();
         massAntiLambda = v0candidate.mass();
-        tofPosDau = posDau.tofNSigmaPi();
-        tofNegDau = negDau.tofNSigmaPr();
+        if constexpr (HasDaughterPid) {
+          tofPosDau = posDau.tofNSigmaPi();
+          tofNegDau = negDau.tofNSigmaPr();
+        }
       }
     }
     if constexpr (modes::isEqual(v0, modes::V0::kK0short)) {
       massK0short = v0candidate.mass();
       massLambda = v0candidate.massLambda();
       massAntiLambda = v0candidate.massAntiLambda();
-      tofPosDau = posDau.tofNSigmaPi();
-      tofNegDau = negDau.tofNSigmaPi();
+      if constexpr (HasDaughterPid) {
+        tofPosDau = posDau.tofNSigmaPi();
+        tofNegDau = negDau.tofNSigmaPi();
+      }
     }
 
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kMassLambda, HistTable)), massLambda);
@@ -702,8 +694,10 @@ class V0HistManager
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kLambdaMassVsAntiLambdaMass, HistTable)), massLambda, massAntiLambda);
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kK0shortMassVsLambdaMass, HistTable)), massK0short, massLambda);
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kK0shortMassVsAntiLambdaMass, HistTable)), massK0short, massAntiLambda);
-      mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofPosDau, HistTable)), v0candidate.strangeTofPosDau(), tofPosDau);
-      mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofNegDau, HistTable)), v0candidate.strangeTofNegDau(), tofNegDau);
+      if constexpr (HasDaughterPid) {
+        mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofPosDau, HistTable)), v0candidate.strangeTofPosDau(), tofPosDau);
+        mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofNegDau, HistTable)), v0candidate.strangeTofNegDau(), tofNegDau);
+      }
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kArmenterosQtVsAlpha, HistTable)), v0candidate.alpha(), v0candidate.qtArm());
     }
   }
@@ -812,8 +806,8 @@ class V0HistManager
   std::array<int, MaxSecondary> mPdgCodesSecondaryMother = {0};
   bool mPlot2d = false;
 
-  trackhistmanager::TrackHistManager<posDauPrefix> mPosDauManager;
-  trackhistmanager::TrackHistManager<negDauPrefix> mNegDauManager;
+  daughterhistmanager::DaughterHistManager<posDauPrefix> mPosDaughterManager;
+  daughterhistmanager::DaughterHistManager<negDauPrefix> mNegDaughterManager;
 };
 }; // namespace o2::analysis::femto::v0histmanager
 #endif // PWGCF_FEMTO_CORE_V0HISTMANAGER_H_

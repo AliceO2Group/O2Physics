@@ -36,6 +36,14 @@ struct FemtoProducerLiteConverter {
   o2::framework::Produces<o2::aod::FSigmaPlus> producedSigmaPlus;
   o2::framework::Produces<o2::aod::FSigmaPlusPcm> producedSigmaPlusPcm;
   o2::framework::Produces<o2::aod::FPhotons> producedPhotons;
+  o2::framework::Produces<o2::aod::FDaughters> producedDaughters;
+  o2::framework::Produces<o2::aod::FLambdaDecays> producedLambdaDecays;
+  o2::framework::Produces<o2::aod::FK0shortDecays> producedK0shortDecays;
+  o2::framework::Produces<o2::aod::FXiDecays> producedXiDecays;
+  o2::framework::Produces<o2::aod::FOmegaDecays> producedOmegaDecays;
+  o2::framework::Produces<o2::aod::FSigmaDecays> producedSigmaDecays;
+  o2::framework::Produces<o2::aod::FSigmaPlusDecays> producedSigmaPlusDecays;
+  o2::framework::Produces<o2::aod::FSigmaPlusPcmDecays> producedSigmaPlusPcmDecays;
 
   void init(o2::framework::InitContext&)
   {
@@ -75,9 +83,7 @@ struct FemtoProducerLiteConverter {
                     liteLambda.signedPt(),
                     liteLambda.eta(),
                     liteLambda.phi(),
-                    liteLambda.lambdaMass(),
-                    liteLambda.posDauId(),
-                    liteLambda.negDauId());
+                    liteLambda.lambdaMass());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteLambdas, "Convert FLiteLambdas to FLambdas", false);
 
@@ -87,9 +93,7 @@ struct FemtoProducerLiteConverter {
                      liteK0short.pt(),
                      liteK0short.eta(),
                      liteK0short.phi(),
-                     liteK0short.k0shortMass(),
-                     liteK0short.posDauId(),
-                     liteK0short.negDauId());
+                     liteK0short.k0shortMass());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteK0shorts, "Convert FLiteK0shorts to FK0shorts", false);
 
@@ -99,10 +103,7 @@ struct FemtoProducerLiteConverter {
                 liteXi.signedPt(),
                 liteXi.eta(),
                 liteXi.phi(),
-                liteXi.xiMass(),
-                liteXi.bachelorId(),
-                liteXi.posDauId(),
-                liteXi.negDauId());
+                liteXi.xiMass());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteXis, "Convert FLiteXis to FXis", false);
 
@@ -112,10 +113,7 @@ struct FemtoProducerLiteConverter {
                    liteOmega.signedPt(),
                    liteOmega.eta(),
                    liteOmega.phi(),
-                   liteOmega.omegaMass(),
-                   liteOmega.bachelorId(),
-                   liteOmega.posDauId(),
-                   liteOmega.negDauId());
+                   liteOmega.omegaMass());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteOmegas, "Convert FLiteOmegas to FOmegas", false);
 
@@ -125,8 +123,7 @@ struct FemtoProducerLiteConverter {
                    liteSigma.signedPt(),
                    liteSigma.eta(),
                    liteSigma.phi(),
-                   liteSigma.sigmaMass(),
-                   liteSigma.chaDauId());
+                   liteSigma.sigmaMass());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteSigmas, "Convert FLiteSigmas to FSigmas", false);
 
@@ -136,8 +133,7 @@ struct FemtoProducerLiteConverter {
                       liteSigmaPlus.signedPt(),
                       liteSigmaPlus.eta(),
                       liteSigmaPlus.phi(),
-                      liteSigmaPlus.sigmaMass(),
-                      liteSigmaPlus.chaDauId());
+                      liteSigmaPlus.sigmaMass());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteSigmaPlus, "Convert FLiteSigmaPlus to FSigmaPlus", false);
 
@@ -147,8 +143,7 @@ struct FemtoProducerLiteConverter {
                          liteSigmaPlusPcm.signedPt(),
                          liteSigmaPlusPcm.eta(),
                          liteSigmaPlusPcm.phi(),
-                         liteSigmaPlusPcm.sigmaMass(),
-                         liteSigmaPlusPcm.chaDauId());
+                         liteSigmaPlusPcm.sigmaMass());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteSigmaPlusPcm, "Convert FLiteSigmaPlusPcm to FSigmaPlusPcm", false);
 
@@ -160,6 +155,59 @@ struct FemtoProducerLiteConverter {
                     litePhoton.phi());
   }
   PROCESS_SWITCH(FemtoProducerLiteConverter, processLitePhotons, "Convert FLitePhotons to FPhotons", false);
+
+  // daughters and decay tables: FLiteDaughters maps 1:1 to FDaughters (and FLiteTracks to FTracks), so all indices are kept
+  void processLiteDaughters(o2::aod::FLiteDaughters::iterator const& liteDaughter)
+  {
+    producedDaughters(liteDaughter.trackId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteDaughters, "Convert FLiteDaughters to FDaughters", false);
+
+  void processLiteLambdaDecays(o2::aod::FLiteLambdaDecays::iterator const& liteDecay)
+  {
+    producedLambdaDecays(liteDecay.thetaStar(), liteDecay.psiStar(), liteDecay.vtxX(), liteDecay.vtxY(), liteDecay.vtxZ(), liteDecay.posDaughterId(), liteDecay.negDaughterId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteLambdaDecays, "Convert FLiteLambdaDecays to FLambdaDecays", false);
+
+  void processLiteK0shortDecays(o2::aod::FLiteK0shortDecays::iterator const& liteDecay)
+  {
+    producedK0shortDecays(liteDecay.thetaStar(), liteDecay.psiStar(), liteDecay.vtxX(), liteDecay.vtxY(), liteDecay.vtxZ(), liteDecay.posDaughterId(), liteDecay.negDaughterId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteK0shortDecays, "Convert FLiteK0shortDecays to FK0shortDecays", false);
+
+  void processLiteXiDecays(o2::aod::FLiteXiDecays::iterator const& liteDecay)
+  {
+    producedXiDecays(liteDecay.thetaStar(), liteDecay.psiStar(), liteDecay.vtxX(), liteDecay.vtxY(), liteDecay.vtxZ(),
+                     liteDecay.v0Mass(), liteDecay.v0ThetaStar(), liteDecay.v0PsiStar(), liteDecay.v0VtxX(), liteDecay.v0VtxY(), liteDecay.v0VtxZ(),
+                     liteDecay.bachelorDaughterId(), liteDecay.posDaughterId(), liteDecay.negDaughterId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteXiDecays, "Convert FLiteXiDecays to FXiDecays", false);
+
+  void processLiteOmegaDecays(o2::aod::FLiteOmegaDecays::iterator const& liteDecay)
+  {
+    producedOmegaDecays(liteDecay.thetaStar(), liteDecay.psiStar(), liteDecay.vtxX(), liteDecay.vtxY(), liteDecay.vtxZ(),
+                        liteDecay.v0Mass(), liteDecay.v0ThetaStar(), liteDecay.v0PsiStar(), liteDecay.v0VtxX(), liteDecay.v0VtxY(), liteDecay.v0VtxZ(),
+                        liteDecay.bachelorDaughterId(), liteDecay.posDaughterId(), liteDecay.negDaughterId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteOmegaDecays, "Convert FLiteOmegaDecays to FOmegaDecays", false);
+
+  void processLiteSigmaDecays(o2::aod::FLiteSigmaDecays::iterator const& liteDecay)
+  {
+    producedSigmaDecays(liteDecay.thetaStar(), liteDecay.psiStar(), liteDecay.vtxX(), liteDecay.vtxY(), liteDecay.vtxZ(), liteDecay.chaDaughterId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteSigmaDecays, "Convert FLiteSigmaDecays to FSigmaDecays", false);
+
+  void processLiteSigmaPlusDecays(o2::aod::FLiteSigmaPlusDecays::iterator const& liteDecay)
+  {
+    producedSigmaPlusDecays(liteDecay.thetaStar(), liteDecay.psiStar(), liteDecay.vtxX(), liteDecay.vtxY(), liteDecay.vtxZ(), liteDecay.chaDaughterId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteSigmaPlusDecays, "Convert FLiteSigmaPlusDecays to FSigmaPlusDecays", false);
+
+  void processLiteSigmaPlusPcmDecays(o2::aod::FLiteSigmaPlusPcmDecays::iterator const& liteDecay)
+  {
+    producedSigmaPlusPcmDecays(liteDecay.thetaStar(), liteDecay.psiStar(), liteDecay.decayMass(), liteDecay.vtxX(), liteDecay.vtxY(), liteDecay.vtxZ(), liteDecay.chaDaughterId());
+  }
+  PROCESS_SWITCH(FemtoProducerLiteConverter, processLiteSigmaPlusPcmDecays, "Convert FLiteSigmaPlusPcmDecays to FSigmaPlusPcmDecays", false);
 };
 
 o2::framework::WorkflowSpec defineDataProcessing(o2::framework::ConfigContext const& context)
