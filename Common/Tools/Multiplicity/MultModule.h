@@ -1419,7 +1419,7 @@ class MultModule
        * @param multiplicity The multiplicity value.
        *************************************************************/
 
-      auto populateTable = [&](auto& table, struct CalibrationInfo& estimator, float multiplicity, bool isInelGt0) {
+      auto populateTable = [&](auto& table, struct CalibrationInfo const& estimator, float multiplicity, bool isInelGt0) {
         const float percentile = getCentralityRun3(estimator, multiplicity, isInelGt0);
         table(percentile);
         return percentile;
