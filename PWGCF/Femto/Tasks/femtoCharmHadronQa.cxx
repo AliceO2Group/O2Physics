@@ -51,6 +51,7 @@ struct FemtoCharmHadronQa {
   using FemtoLcs = o2::soa::Join<o2::aod::FLcs, o2::aod::FLcMasks, o2::aod::FLcExtras, o2::aod::FLcDecays>;
   // setup prongs (daughter table) with extra and pid information for the prong QA
   using FemtoDaughters = o2::soa::Join<o2::aod::FDaughters, o2::aod::FDaughterExtras, o2::aod::FDaughterPionPids, o2::aod::FDaughterKaonPids, o2::aod::FDaughterProtonPids>;
+  using FemtoDaughtersWithLabel = o2::soa::Join<FemtoDaughters, o2::aod::FDaughterLabels>;
 
   // setup monte carlo, joining the labels that link reco to generated particles
   using FemtoCollisionsWithLabel = o2::soa::Join<FemtoCollisions, o2::aod::FColLabels>;
@@ -59,7 +60,7 @@ struct FemtoCharmHadronQa {
 
   using FemtoD0sWithLabel = o2::soa::Join<FemtoD0s, o2::aod::FD0Labels>;
   using FemtoLcsWithLabel = o2::soa::Join<FemtoLcs, o2::aod::FLcLabels>;
-  using FemtoMcParticlesWithLabel = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -195,7 +196,7 @@ struct FemtoCharmHadronQa {
   }
   PROCESS_SWITCH(FemtoCharmHadronQa, processD0, "Process D0s", true);
 
-  void processD0Mc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughters const& daughters, FemtoD0sWithLabel const& /*d0s*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processD0Mc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughtersWithLabel const& daughters, FemtoD0sWithLabel const& /*d0s*/, FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto d0Slice = d0WithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (d0Slice.size() == 0) {
@@ -203,7 +204,7 @@ struct FemtoCharmHadronQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& d0 : d0Slice) {
-      d0HistManager.fill<modes::Mode::kReco_Qa_Mc>(d0, daughters, col, mcParticles, mcMothers, mcPartonicMothers);
+      d0HistManager.fill<modes::Mode::kReco_Qa_Mc>(d0, daughters, col, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoCharmHadronQa, processD0Mc, "Process D0s with MC information", false);
@@ -221,7 +222,7 @@ struct FemtoCharmHadronQa {
   }
   PROCESS_SWITCH(FemtoCharmHadronQa, processLc, "Process Lcs", false);
 
-  void processLcMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughters const& daughters, FemtoLcsWithLabel const& /*lcs*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processLcMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughtersWithLabel const& daughters, FemtoLcsWithLabel const& /*lcs*/, FemtoMcParticlesWithLabel const& mcParticles)
   {
     auto lcSlice = lcWithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (lcSlice.size() == 0) {
@@ -229,7 +230,7 @@ struct FemtoCharmHadronQa {
     }
     colHistManager.fill<modes::Mode::kReco_Qa_Mc>(col, mcCols);
     for (auto const& lc : lcSlice) {
-      lcHistManager.fill<modes::Mode::kReco_Qa_Mc>(lc, daughters, col, mcParticles, mcMothers, mcPartonicMothers);
+      lcHistManager.fill<modes::Mode::kReco_Qa_Mc>(lc, daughters, col, mcParticles);
     }
   }
   PROCESS_SWITCH(FemtoCharmHadronQa, processLcMc, "Process Lcs with MC information", false);

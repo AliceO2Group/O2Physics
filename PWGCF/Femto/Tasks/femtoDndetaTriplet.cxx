@@ -70,10 +70,11 @@ struct FemtoDndetaTriplet {
 
   using FemtoLambdas = o2::soa::Join<o2::aod::FLambdas, o2::aod::FLambdaMasks, o2::aod::FLambdaDecays>;
   using FemtoDaughters = o2::aod::FDaughters;
+  using FemtoDaughtersWithLabel = o2::soa::Join<FemtoDaughters, o2::aod::FDaughterLabels>;
   using FemtoLambdasWithLabel = o2::soa::Join<FemtoLambdas, o2::aod::FLambdaLabels>;
   using FemtoK0shorts = o2::soa::Join<o2::aod::FK0shorts, o2::aod::FK0shortMasks, o2::aod::FK0shortDecays>;
 
-  using FemtoMcParticles = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticles = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
   o2::framework::Service<o2::framework::O2DatabasePDG> pdg = {};
@@ -334,13 +335,13 @@ struct FemtoDndetaTriplet {
   };
 
   /// generator-level triplet trigger, or always true if not configured
-  template <typename T1, typename T2, typename T3, typename T4>
-  bool evaluateGenTrigger(T1 const& mcCol, T2 const& mcParticles, T3 const& mcMothers, T4 const& mcPartonicMothers)
+  template <typename T1, typename T2>
+  bool evaluateGenTrigger(T1 const& mcCol, T2 const& mcParticles)
   {
     if (!dndetaBuilder.useGenTrigger()) {
       return true;
     }
-    return tripletMcParticleMcParticleMcParticleBuilder.processSameEvent<modes::Mode::kSe_Mc>(mcCol, mcParticles, mcMothers, mcPartonicMothers, mcParticlePartition1, mcParticlePartition2, mcParticlePartition3, cache);
+    return tripletMcParticleMcParticleMcParticleBuilder.processSameEvent<modes::Mode::kSe_Mc>(mcCol, mcParticles, mcParticlePartition1, mcParticlePartition2, mcParticlePartition3, cache);
   }
 
   template <typename T>
@@ -386,32 +387,32 @@ struct FemtoDndetaTriplet {
   PROCESS_SWITCH(FemtoDndetaTriplet, processTrackTrackV0WithStrangeness, "Data with strangeness yields, track-track-lambda trigger", false);
 
   // mc
-  void processTrackTrackTrackMc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processTrackTrackTrackMc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticles const& mcParticles)
   {
     float triggerQ3 = -1.f;
     dndetaBuilder.processMc(
-      cols, mcCols, dndetaTrackWithLabelPartitionGlobal, dndetaTrackWithLabelPartitionItsOnly, cache, mcParticles, mcMothers, perMcColParticles, pdg,
+      cols, mcCols, dndetaTrackWithLabelPartitionGlobal, dndetaTrackWithLabelPartitionItsOnly, cache, mcParticles, perMcColParticles, pdg,
       [&](auto const& col) {
-        bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, trackWithLabelPartition3, mcParticles, mcMothers, mcPartonicMothers, cache);
+        bool const found = tripletTrackTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, trackWithLabelPartition3, mcParticles, cache);
         triggerQ3 = found ? tripletTrackTrackTrackBuilder.getMinimumAcceptedQ3() : -1.f;
         return found;
       },
-      [&](auto const& mcCol) { return evaluateGenTrigger(mcCol, mcParticles, mcMothers, mcPartonicMothers); },
+      [&](auto const& mcCol) { return evaluateGenTrigger(mcCol, mcParticles); },
       triggerQ3);
   }
   PROCESS_SWITCH(FemtoDndetaTriplet, processTrackTrackTrackMc, "MC, track-track-track trigger", false);
 
-  void processTrackTrackV0Mc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughters const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processTrackTrackV0Mc(FemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoDaughtersWithLabel const& daughters, FemtoLambdasWithLabel const& /*lambdas*/, FemtoMcParticles const& mcParticles)
   {
     float triggerQ3 = -1.f;
     dndetaBuilder.processMc(
-      cols, mcCols, dndetaTrackWithLabelPartitionGlobal, dndetaTrackWithLabelPartitionItsOnly, cache, mcParticles, mcMothers, perMcColParticles, pdg,
+      cols, mcCols, dndetaTrackWithLabelPartitionGlobal, dndetaTrackWithLabelPartitionItsOnly, cache, mcParticles, perMcColParticles, pdg,
       [&](auto const& col) {
-        bool const found = tripletTrackTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, trackWithLabelPartition1, trackWithLabelPartition2, lambdaWithLabelPartition, mcParticles, mcMothers, mcPartonicMothers, cache);
+        bool const found = tripletTrackTrackLambdaBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, daughters, trackWithLabelPartition1, trackWithLabelPartition2, lambdaWithLabelPartition, mcParticles, cache);
         triggerQ3 = found ? tripletTrackTrackLambdaBuilder.getMinimumAcceptedQ3() : -1.f;
         return found;
       },
-      [&](auto const& mcCol) { return evaluateGenTrigger(mcCol, mcParticles, mcMothers, mcPartonicMothers); },
+      [&](auto const& mcCol) { return evaluateGenTrigger(mcCol, mcParticles); },
       triggerQ3);
   }
   PROCESS_SWITCH(FemtoDndetaTriplet, processTrackTrackV0Mc, "MC, track-track-lambda trigger", false);

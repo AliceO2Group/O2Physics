@@ -512,7 +512,7 @@ class PairHistManager
   }
 
   template <typename T1, typename T2, typename T3>
-  void setPairMc(T1 const& particle1, T2 const& particle2, const T3& /*mcParticles*/)
+  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& /*mcParticles*/)
   {
     if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
       mHasMcPair = false;
@@ -873,8 +873,8 @@ class PairHistManager
     setPairKinematicsCommon(particle1, particle2, col);
   }
 
-  template <typename T1, typename T2, typename T4>
-  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T4 const& col)
+  template <typename T1, typename T2, typename T3>
+  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T3 const& col)
   {
     // if one of the particles has a mass getter (like lambda), we cache the value for the filling later
     // otherwise set it to the pdg mass
@@ -957,7 +957,7 @@ class PairHistManager
       if (!mThreeDHistManager.plotBertschPratt()) {
         std::tie(mQout, mQside, mQlong) = femtomath::computeBertschPrattLCMS(mParticle1, mParticle2);
       }
-      if constexpr (utils::HasEventShape<T4>) {
+      if constexpr (utils::HasEventShape<T3>) {
         mPairPhiFromEventPlaneAngle = femtomath::getPairPhiFromEventPlaneAngle(mParticle1, mParticle2, col);
         mQvector = col.qvec();
         if (mThreeDHistManager.plotEventShapeEpRotated()) {

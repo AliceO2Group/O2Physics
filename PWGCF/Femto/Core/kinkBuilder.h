@@ -792,7 +792,7 @@ class KinkBuilder
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
 
       auto daughter = kink.template trackDaug_as<T7>();
-      fillDaughterRow(daughter, trackProducts, trackBuilder);
+      fillDaughterRow(daughter, trackProducts, trackBuilder, [](auto const& /*dau*/) {});
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
         fillSigma(col, collisionBuilder, kinkProducts, kink, daughter);
       }
@@ -826,7 +826,7 @@ class KinkBuilder
       collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
 
       auto daughter = kink.template trackDaug_as<T8>();
-      fillDaughterRow(daughter, trackProducts, trackBuilder);
+      fillDaughterRow(daughter, trackProducts, trackBuilder, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); });
 
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
         fillSigma(col, collisionBuilder, kinkProducts, kink, daughter);
@@ -840,8 +840,8 @@ class KinkBuilder
     }
   }
 
-  template <typename T0, typename T1, typename T2, typename T3, typename T4>
-  void fillSigma(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fillSigma(T1 const& col, T2& collisionBuilder, T3& kinkProducts, T4 const& kink, T5 const& daughter)
   {
     // Mass is calculated from original momentum components stored in kink table
     float mass = kink.mSigmaMinus();
@@ -883,8 +883,8 @@ class KinkBuilder
     }
   }
 
-  template <typename T0, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillSigmaPlus(T0 const& col, T1& collisionBuilder, T2& kinkProducts, T3 const& kink, T4 const& daughter, T5 const& mother)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void fillSigmaPlus(T1 const& col, T2& collisionBuilder, T3& kinkProducts, T4 const& kink, T5 const& daughter, T6 const& mother)
   {
     // Mass is calculated from original momentum components stored in kink table
     float mass = kink.mSigmaPlus();
@@ -956,13 +956,14 @@ class KinkBuilder
     }
   }
 
-  template <typename T1, typename T2, typename T3>
-  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder)
+  /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter label in mc processing)
+  template <typename T1, typename T2, typename T3, typename F>
+  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder, F&& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;
     }
-    mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts);
+    mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts, onNewDaughter);
   }
 
   /// fill the decay table: rest frame angles of the charged daughter (mass massCharged) in the Sigma rest frame and the kink
@@ -1282,7 +1283,7 @@ class SigmaPlusPcmBuilder
 
       auto daughter = sigmaPlusPcm.template protonTrack_as<T8>();
       if (mProduceDecays || mProduceLiteDecays) {
-        mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts);
+        mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); });
       }
       fillSigmaPlusPcm(collisionBuilder, kinkProducts, sigmaPlusPcm);
       mcBuilder.template fillMcSigmaPlusPcmWithLabel<system>(sigmaPlusPcm, daughter, mcParticles, mcCols, mcProducts);
@@ -1520,9 +1521,9 @@ class KinkBuilderDerivedToDerived
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15>
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13>
   void processSigmaWithMc(T1 const& col, T2 const& /*sigmaTable*/, T3 const& oldDaughterTable, T4& partitionSigma, T5& trackBuilder, T6& cache, T7& newSigmaTable, T8& newTrackTable, T9& newCollisionTable,
-                          T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, T15& mcProducts)
+                          T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13& mcProducts)
   {
     if (mLimitSigma == 0) {
       return;
@@ -1530,8 +1531,11 @@ class KinkBuilderDerivedToDerived
 
     auto sigmaSlice = partitionSigma->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcProducts); };
+
     for (auto const& sigma : sigmaSlice) {
-      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigma.chaDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigma.chaDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newSigmaTable.producedSigmas(newCollisionTable.producedCollision.lastIndex(),
                                    sigma.signedPt(),
@@ -1541,13 +1545,13 @@ class KinkBuilderDerivedToDerived
       newSigmaTable.producedSigmaMasks(sigma.mask());
       newSigmaTable.producedSigmaDecays(sigma.thetaStar(), sigma.psiStar(), sigma.vtxX(), sigma.vtxY(), sigma.vtxZ(), chaDaughterRow);
       fillSigmaExtensions(sigma, newSigmaTable);
-      mcBuilder.fillSigmaWithLabel(sigma, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      mcBuilder.fillSigmaWithLabel(sigma, mcCols, mcParticles, mcProducts);
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15>
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13>
   void processSigmaPlusWithMc(T1 const& col, T2 const& /*sigmaPlusTable*/, T3 const& oldDaughterTable, T4& partitionSigmaPlus, T5& trackBuilder, T6& cache, T7& newSigmaPlusTable, T8& newTrackTable, T9& newCollisionTable,
-                              T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, T15& mcProducts)
+                              T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13& mcProducts)
   {
     if (mLimitSigmaPlus == 0) {
       return;
@@ -1555,8 +1559,11 @@ class KinkBuilderDerivedToDerived
 
     auto sigmaPlusSlice = partitionSigmaPlus->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcProducts); };
+
     for (auto const& sigmaPlus : sigmaPlusSlice) {
-      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlus.chaDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlus.chaDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newSigmaPlusTable.producedSigmaPluses(newCollisionTable.producedCollision.lastIndex(),
                                             sigmaPlus.signedPt(),
@@ -1566,7 +1573,7 @@ class KinkBuilderDerivedToDerived
       newSigmaPlusTable.producedSigmaPlusMasks(sigmaPlus.mask());
       newSigmaPlusTable.producedSigmaPlusDecays(sigmaPlus.thetaStar(), sigmaPlus.psiStar(), sigmaPlus.vtxX(), sigmaPlus.vtxY(), sigmaPlus.vtxZ(), chaDaughterRow);
       fillSigmaPlusExtensions(sigmaPlus, newSigmaPlusTable);
-      mcBuilder.fillSigmaPlusWithLabel(sigmaPlus, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      mcBuilder.fillSigmaPlusWithLabel(sigmaPlus, mcCols, mcParticles, mcProducts);
     }
   }
 
@@ -1593,9 +1600,9 @@ class KinkBuilderDerivedToDerived
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15>
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13>
   void processSigmaPlusPcmWithMc(T1 const& col, T2 const& /*sigmaPlusPcmTable*/, T3 const& oldDaughterTable, T4& partitionSigmaPlusPcm, T5& trackBuilder, T6& cache, T7& newSigmaPlusPcmTable, T8& newTrackTable, T9& newCollisionTable,
-                                 T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, T15& mcProducts)
+                                 T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13& mcProducts)
   {
     if (mLimitSigmaPlusPcm == 0) {
       return;
@@ -1603,8 +1610,11 @@ class KinkBuilderDerivedToDerived
 
     auto sigmaPlusPcmSlice = partitionSigmaPlusPcm->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcProducts); };
+
     for (auto const& sigmaPlusPcm : sigmaPlusPcmSlice) {
-      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlusPcm.chaDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlusPcm.chaDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newSigmaPlusPcmTable.producedSigmaPlusPcms(newCollisionTable.producedCollision.lastIndex(),
                                                  sigmaPlusPcm.signedPt(),
@@ -1614,7 +1624,7 @@ class KinkBuilderDerivedToDerived
       newSigmaPlusPcmTable.producedSigmaPlusPcmMasks(sigmaPlusPcm.mask());
       newSigmaPlusPcmTable.producedSigmaPlusPcmDecays(sigmaPlusPcm.thetaStar(), sigmaPlusPcm.psiStar(), sigmaPlusPcm.decayMass(), sigmaPlusPcm.vtxX(), sigmaPlusPcm.vtxY(), sigmaPlusPcm.vtxZ(), chaDaughterRow);
       fillSigmaPlusPcmExtensions(sigmaPlusPcm, newSigmaPlusPcmTable);
-      mcBuilder.fillSigmaPlusPcmWithLabel(sigmaPlusPcm, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      mcBuilder.fillSigmaPlusPcmWithLabel(sigmaPlusPcm, mcCols, mcParticles, mcProducts);
     }
   }
 

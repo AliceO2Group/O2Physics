@@ -431,56 +431,31 @@ class PhotonBuilder
       if (!mPhotonSelection.passesAllRequiredSelections()) {
         continue;
       }
-
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
+      this->fillPhoton(collisionBuilder, photonProducts, photon, v0legs);
+    }
+  }
 
-      if (mProducePhotons) {
-        photonProducts.producedPhotons(collisionBuilder.collisionIndex(),
-                                       photon.pt(),
-                                       photon.eta(),
-                                       photon.phi());
+  /// tracks: the full (not sliced) track table joined with McTrackLabels, the legs are matched to the generated
+  /// particles through the track they were built from
+  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10>
+  void fillMcPhotons(T1 const& col, T2& collisionBuilder, T3& collisionProducts, T4 const& mcCols, T5& photonProducts, T6 const& photons, T7 const& v0legs,
+                     T8 const& tracks, T9 const& mcParticles, auto& mcBuilder, T10& mcProducts)
+  {
+    if (!mFillAnyTable) {
+      return;
+    }
+    for (const auto& photon : photons) {
+      if (!mPhotonSelection.checkFilters(photon)) {
+        continue;
       }
-      if (mProduceLitePhotons) {
-        photonProducts.producedLitePhotons(collisionBuilder.collisionIndex(),
-                                           o2::aod::femtobase::lite::binUnsignedPt(photon.pt()),
-                                           o2::aod::femtobase::lite::binEta(photon.eta()),
-                                           o2::aod::femtobase::lite::binPhi(photon.phi()));
+      mPhotonSelection.applySelections(photon, v0legs);
+      if (!mPhotonSelection.passesAllRequiredSelections()) {
+        continue;
       }
-      if (mProducePhotonMasks) {
-        photonProducts.producedPhotonMasks(mPhotonSelection.getBitmask());
-      }
-      if (mProducePhotonExtras) {
-        auto posDaughter = photon.template posTrack_as<T6>();
-        auto negDaughter = photon.template negTrack_as<T6>();
-        photonProducts.producedPhotonExtras(
-          photon.cospa(),
-          photon.dcaXYtopv(),
-          photon.dcaZtopv(),
-          photon.chiSquareNDF(),
-          photon.v0radius(),
-          posDaughter.pt(),
-          negDaughter.pt(),
-          posDaughter.tpcInnerParam(),
-          negDaughter.tpcInnerParam(),
-          posDaughter.tpcSignal(),
-          negDaughter.tpcSignal(),
-          posDaughter.tpcNSigmaEl(),
-          negDaughter.tpcNSigmaEl(),
-          photon.vx(),
-          photon.vy(),
-          photon.vz(),
-          photon.alpha(),
-          photon.qtarm(),
-          photon.pca(),
-          static_cast<int16_t>(posDaughter.tpcNClsCrossedRows()),
-          static_cast<int16_t>(negDaughter.tpcNClsCrossedRows()),
-          static_cast<int16_t>(posDaughter.tpcNClsFound()),
-          static_cast<int16_t>(negDaughter.tpcNClsFound()),
-          posDaughter.tpcChi2NCl(),
-          negDaughter.tpcChi2NCl(),
-          posDaughter.itsClusterMap(),
-          negDaughter.itsClusterMap());
-      }
+      collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
+      this->fillPhoton(collisionBuilder, photonProducts, photon, v0legs);
+      mcBuilder.template fillMcPhotonWithLabel<system>(photon, v0legs, tracks, mcParticles, mcCols, mcProducts);
     }
   }
 
@@ -488,6 +463,58 @@ class PhotonBuilder
   [[nodiscard]] bool isPassThrough() const { return mPhotonSelection.isPassThrough(); }
 
  private:
+  template <typename T1, typename T2, typename T3, typename T4>
+  void fillPhoton(T1& collisionBuilder, T2& photonProducts, T3 const& photon, T4 const& /*v0legs*/)
+  {
+    if (mProducePhotons) {
+      photonProducts.producedPhotons(collisionBuilder.collisionIndex(),
+                                     photon.pt(),
+                                     photon.eta(),
+                                     photon.phi());
+    }
+    if (mProduceLitePhotons) {
+      photonProducts.producedLitePhotons(collisionBuilder.collisionIndex(),
+                                         o2::aod::femtobase::lite::binUnsignedPt(photon.pt()),
+                                         o2::aod::femtobase::lite::binEta(photon.eta()),
+                                         o2::aod::femtobase::lite::binPhi(photon.phi()));
+    }
+    if (mProducePhotonMasks) {
+      photonProducts.producedPhotonMasks(mPhotonSelection.getBitmask());
+    }
+    if (mProducePhotonExtras) {
+      auto posDaughter = photon.template posTrack_as<T4>();
+      auto negDaughter = photon.template negTrack_as<T4>();
+      photonProducts.producedPhotonExtras(
+        photon.cospa(),
+        photon.dcaXYtopv(),
+        photon.dcaZtopv(),
+        photon.chiSquareNDF(),
+        photon.v0radius(),
+        posDaughter.pt(),
+        negDaughter.pt(),
+        posDaughter.tpcInnerParam(),
+        negDaughter.tpcInnerParam(),
+        posDaughter.tpcSignal(),
+        negDaughter.tpcSignal(),
+        posDaughter.tpcNSigmaEl(),
+        negDaughter.tpcNSigmaEl(),
+        photon.vx(),
+        photon.vy(),
+        photon.vz(),
+        photon.alpha(),
+        photon.qtarm(),
+        photon.pca(),
+        static_cast<int16_t>(posDaughter.tpcNClsCrossedRows()),
+        static_cast<int16_t>(negDaughter.tpcNClsCrossedRows()),
+        static_cast<int16_t>(posDaughter.tpcNClsFound()),
+        static_cast<int16_t>(negDaughter.tpcNClsFound()),
+        posDaughter.tpcChi2NCl(),
+        negDaughter.tpcChi2NCl(),
+        posDaughter.itsClusterMap(),
+        negDaughter.itsClusterMap());
+    }
+  }
+
   PhotonSelection<PhotonSelHistName, PhotonFilterHistName> mPhotonSelection;
   bool mFillAnyTable = false;
   bool mProducePhotons = false;

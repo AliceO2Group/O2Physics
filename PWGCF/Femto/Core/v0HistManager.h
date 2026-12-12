@@ -76,8 +76,6 @@ enum V0Hist {
   kLambdaMassVsAntiLambdaMass,
   kK0shortMassVsLambdaMass,
   kK0shortMassVsAntiLambdaMass,
-  kStrangeTofVsTofPosDau,
-  kStrangeTofVsTofNegDau,
   kArmenterosQtVsAlpha,
   // mc
   kOrigin,
@@ -194,8 +192,6 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
    {kK0shortMassVsLambdaMass, o2::framework::HistType::kTH2F, "hK0shortMassVsLambdaMass", " K^{0}_{S} mass vs #Lambda mass; m_{#pi^{+}#pi^{-}} (GeV/#it{c}^{2}); m_{p#pi^{-}} (GeV/#it{c}^{2})"},
    {kK0shortMassVsAntiLambdaMass, o2::framework::HistType::kTH2F, "hK0shortMassVsAntiLambdaMass", "K^{0}_{S} mass vs #bar{#Lambda} mass; m_{#pi^{+}#pi^{-}} (GeV/#it{c}^{2}); m_{#bar{p}#pi^{+}} (GeV/#it{c}^{2})"},
    {kLambdaMassVsAntiLambdaMass, o2::framework::HistType::kTH2F, "hLambdaMassVsAntiLambdaMass", "#Lambda mass vs #bar{#Lambda}; m_{p#pi^{-}} (GeV/#it{c}^{2}); m_{#bar{p}#pi^{+}} (GeV/#it{c}^{2})"},
-   {kStrangeTofVsTofPosDau, o2::framework::HistType::kTH2F, "hStrangeTofVsTofPosDau", "TOF_{Strange} vs TOF_{Tracking} of positive Daughter; n#sigma_{TOF, strange}; n#sigma_{TOF, tracking}"},
-   {kStrangeTofVsTofNegDau, o2::framework::HistType::kTH2F, "hStrangeTofVsTofNegDau", "TOF_{Strange} vs TOF_{Tracking} of negative Daughter; n#sigma_{TOF, strange}; n#sigma_{TOF, tracking}"},
    {kArmenterosQtVsAlpha, o2::framework::HistType::kTH2F, "hArmenterosPodolanski", "Armenteros-Podolanski; #alpha; q_{T} (GeV/#it{c})"},
    {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of reconstructed v0; PDG Code; Entries"},
@@ -259,8 +255,6 @@ constexpr std::array<histmanager::HistInfo<V0Hist>, kV0HistLast> HistTable = {
     {kLambdaMassVsAntiLambdaMass, {(confQa).massLambda, (confQa).massAntiLambda}},   \
     {kK0shortMassVsLambdaMass, {(confQa).massK0short, (confQa).massLambda}},         \
     {kK0shortMassVsAntiLambdaMass, {(confQa).massK0short, (confQa).massAntiLambda}}, \
-    {kStrangeTofVsTofPosDau, {(confQa).strangeTof, (confQa).strangeTof}},            \
-    {kStrangeTofVsTofNegDau, {(confQa).strangeTof, (confQa).strangeTof}},            \
     {kArmenterosQtVsAlpha, {(confQa).armenterosAlpha, (confQa).armenterosQt}},
 
 // per-origin truth-split variants of the FitVars fraction-estimation CPA histogram; binned on
@@ -418,25 +412,25 @@ class V0HistManager
       this->fillAnalysis(v0candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      this->fillQa(v0candidate, daughters);
+      this->fillQa(v0candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kFitVars)) {
       this->fillFitVars(v0candidate);
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& v0candidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& v0candidate, T2 const& daughters, T3 const& col, T4 const& mcParticles)
   {
-    this->fillDaughters<mode>(v0candidate, daughters);
+    this->fillDaughters<mode>(v0candidate, daughters, col, mcParticles);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(v0candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kQa)) {
-      this->fillQa(v0candidate, daughters);
+      this->fillQa(v0candidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<mode>(v0candidate, col, mcParticles, mcMothers, mcPartonicMothers);
+      this->template fillMc<mode>(v0candidate, col, mcParticles);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kFitVars)) {
       this->fillFitVars(v0candidate);
@@ -471,18 +465,37 @@ class V0HistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2>
-  void fillDaughters(T1 const& v0candidate, T2 const& daughters)
+  /// pdg codes of the positive and negative daughter under the decay hypothesis
+  template <typename T>
+  std::pair<int, int> daughterPdgCodes(T const& v0candidate)
   {
+    if constexpr (modes::isEqual(v0, modes::V0::kK0short)) {
+      return {PDG_t::kPiPlus, PDG_t::kPiMinus};
+    } else {
+      if (v0candidate.sign() > 0) {
+        return {PDG_t::kProton, PDG_t::kPiMinus};
+      }
+      return {PDG_t::kPiPlus, PDG_t::kProtonBar};
+    }
+  }
+
+  template <modes::Mode mode, typename T1, typename T2, typename... Ts>
+  void fillDaughters(T1 const& v0candidate, T2 const& daughters, Ts const&... mc)
+  {
+    // in mc processing (mc = col, mcParticles) the daughters are also compared to their expected pdg code
+    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, int expectedPdgCode) {
+      if constexpr (sizeof...(Ts) == 0) {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter);
+      } else {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter, expectedPdgCode, mc...);
+      }
+    };
     const auto [m1, m2] = this->daughterMasses(v0candidate);
+    const auto [pdgPos, pdgNeg] = this->daughterPdgCodes(v0candidate);
     const auto momenta = decaykinematics::reconstructDaughters(v0candidate.pt(), v0candidate.eta(), v0candidate.phi(), v0candidate.mass(),
                                                                m1, m2, v0candidate.thetaStar(), v0candidate.psiStar());
-    const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
-    const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
-    auto posDaughter = daughters.rawIteratorAt(v0candidate.posDaughterId() - daughters.offset());
-    auto negDaughter = daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset());
-    mPosDaughterManager.template fill<mode>(pos.pt, pos.eta, pos.phi, posDaughter);
-    mNegDaughterManager.template fill<mode>(neg.pt, neg.eta, neg.phi, negDaughter);
+    fillDaughter(mPosDaughterManager, decaykinematics::toPtEtaPhi(momenta.first), daughters.rawIteratorAt(v0candidate.posDaughterId() - daughters.offset()), pdgPos);
+    fillDaughter(mNegDaughterManager, decaykinematics::toPtEtaPhi(momenta.second), daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset()), pdgNeg);
   }
 
   template <typename T1>
@@ -541,8 +554,6 @@ class V0HistManager
       mHistogramRegistry->add(qaDir + getHistNameV2(kLambdaMassVsAntiLambdaMass, HistTable), getHistDesc(kLambdaMassVsAntiLambdaMass, HistTable), getHistType(kLambdaMassVsAntiLambdaMass, HistTable), {V0Specs.at(kLambdaMassVsAntiLambdaMass)});
       mHistogramRegistry->add(qaDir + getHistNameV2(kK0shortMassVsLambdaMass, HistTable), getHistDesc(kK0shortMassVsLambdaMass, HistTable), getHistType(kK0shortMassVsLambdaMass, HistTable), {V0Specs.at(kK0shortMassVsLambdaMass)});
       mHistogramRegistry->add(qaDir + getHistNameV2(kK0shortMassVsAntiLambdaMass, HistTable), getHistDesc(kK0shortMassVsAntiLambdaMass, HistTable), getHistType(kK0shortMassVsAntiLambdaMass, HistTable), {V0Specs.at(kK0shortMassVsAntiLambdaMass)});
-      mHistogramRegistry->add(qaDir + getHistNameV2(kStrangeTofVsTofPosDau, HistTable), getHistDesc(kStrangeTofVsTofPosDau, HistTable), getHistType(kStrangeTofVsTofPosDau, HistTable), {V0Specs.at(kStrangeTofVsTofPosDau)});
-      mHistogramRegistry->add(qaDir + getHistNameV2(kStrangeTofVsTofNegDau, HistTable), getHistDesc(kStrangeTofVsTofNegDau, HistTable), getHistType(kStrangeTofVsTofNegDau, HistTable), {V0Specs.at(kStrangeTofVsTofNegDau)});
       mHistogramRegistry->add(qaDir + getHistNameV2(kArmenterosQtVsAlpha, HistTable), getHistDesc(kArmenterosQtVsAlpha, HistTable), getHistType(kArmenterosQtVsAlpha, HistTable), {V0Specs.at(kArmenterosQtVsAlpha)});
     }
   }
@@ -623,16 +634,9 @@ class V0HistManager
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(FitVarsDir) + HIST(getHistName(kFractionCpa, HistTable)), v0candidate.pt(), v0candidate.cosPa());
   }
 
-  template <typename T1, typename T2>
-  void fillQa(T1 const& v0candidate, T2 const& daughters)
+  template <typename T>
+  void fillQa(T const& v0candidate)
   {
-    this->fillQa(v0candidate, daughters.rawIteratorAt(v0candidate.posDaughterId() - daughters.offset()), daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset()));
-  }
-
-  template <typename T1, typename T2, typename T3>
-  void fillQa(T1 const& v0candidate, T2 const& posDau, T3 const& negDau)
-  {
-    constexpr bool HasDaughterPid = requires { posDau.tofNSigmaPi(); posDau.tofNSigmaPr(); negDau.tofNSigmaPi(); negDau.tofNSigmaPr(); };
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kCosPa, HistTable)), v0candidate.cosPa());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kPa, HistTable)), v0candidate.pa());
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kDecayDauDca, HistTable)), v0candidate.dauDca());
@@ -647,35 +651,21 @@ class V0HistManager
     float massLambda = 0;
     float massAntiLambda = 0;
     float massK0short = 0;
-    float tofPosDau = 0;
-    float tofNegDau = 0;
 
     if constexpr (modes::isEqual(v0, modes::V0::kLambda) || modes::isEqual(v0, modes::V0::kAntiLambda)) {
       massK0short = v0candidate.massK0short();
       if (v0candidate.sign() > 0) {
         massLambda = v0candidate.mass();
         massAntiLambda = v0candidate.massAnti();
-        if constexpr (HasDaughterPid) {
-          tofPosDau = posDau.tofNSigmaPr();
-          tofNegDau = negDau.tofNSigmaPi();
-        }
       } else {
         massLambda = v0candidate.massAnti();
         massAntiLambda = v0candidate.mass();
-        if constexpr (HasDaughterPid) {
-          tofPosDau = posDau.tofNSigmaPi();
-          tofNegDau = negDau.tofNSigmaPr();
-        }
       }
     }
     if constexpr (modes::isEqual(v0, modes::V0::kK0short)) {
       massK0short = v0candidate.mass();
       massLambda = v0candidate.massLambda();
       massAntiLambda = v0candidate.massAntiLambda();
-      if constexpr (HasDaughterPid) {
-        tofPosDau = posDau.tofNSigmaPi();
-        tofNegDau = negDau.tofNSigmaPi();
-      }
     }
 
     mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kMassLambda, HistTable)), massLambda);
@@ -694,16 +684,12 @@ class V0HistManager
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kLambdaMassVsAntiLambdaMass, HistTable)), massLambda, massAntiLambda);
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kK0shortMassVsLambdaMass, HistTable)), massK0short, massLambda);
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kK0shortMassVsAntiLambdaMass, HistTable)), massK0short, massAntiLambda);
-      if constexpr (HasDaughterPid) {
-        mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofPosDau, HistTable)), v0candidate.strangeTofPosDau(), tofPosDau);
-        mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kStrangeTofVsTofNegDau, HistTable)), v0candidate.strangeTofNegDau(), tofNegDau);
-      }
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(QaDir) + HIST(getHistName(kArmenterosQtVsAlpha, HistTable)), v0candidate.alpha(), v0candidate.qtArm());
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillMc(T1 const& v0Candidate, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/, T5 const& /*mcPartonicMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fillMc(T1 const& v0Candidate, T2 const& col, T3 const& /*mcParticles*/)
   {
     // No MC Particle
     if (!v0Candidate.has_fMcParticle()) {
@@ -740,7 +726,7 @@ class V0HistManager
 
     // get mother
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T4>();
+      auto mother = mcParticle.template fMcMother_as<T3>();
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
@@ -748,7 +734,7 @@ class V0HistManager
 
     // get partonic mother
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T5>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(v0Prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);
@@ -773,7 +759,7 @@ class V0HistManager
               break;
             case modes::McOrigin::kFromSecondaryDecay:
               if (mcParticle.has_fMcMother()) {
-                auto mother = mcParticle.template fMcMother_as<T4>();
+                auto mother = mcParticle.template fMcMother_as<T3>();
                 int motherPdgCode = std::abs(mother.pdgCode());
                 // Switch on PDG of the mother
                 if (mPlotNSecondaries >= histmanager::kSecondaryPlotLevel1 && motherPdgCode == mPdgCodesSecondaryMother[0]) {

@@ -591,7 +591,7 @@ class CharmHadronBuilder
     float const massCompeting = isPKPi ? HfHelper::invMassLcToPiKP(candidate) : HfHelper::invMassLcToPKPi(candidate);
 
     collisionBuilder.template fillCollision<system>(collisionProducts, col);
-    this->fillDaughterRows(trackProducts, trackBuilder, protonProng, prong1, pionProng);
+    this->fillDaughterRows(trackProducts, trackBuilder, [](auto const& /*dau*/) {}, protonProng, prong1, pionProng);
 
     float const signedPt = isParticle<hadronType>() ? candidate.pt() : -candidate.pt();
     this->fillLcTables<isPKPi>(collisionProducts, charmHadronProducts, candidate, signedPt, mass, massCompeting);
@@ -616,7 +616,7 @@ class CharmHadronBuilder
     float const massCompeting = isPKPi ? HfHelper::invMassLcToPiKP(candidate) : HfHelper::invMassLcToPKPi(candidate);
 
     collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
-    this->fillDaughterRows(trackProducts, trackBuilder, protonProng, prong1, pionProng);
+    this->fillDaughterRows(trackProducts, trackBuilder, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); }, protonProng, prong1, pionProng);
 
     float const signedPt = isParticle<hadronType>() ? candidate.pt() : -candidate.pt();
     this->fillLcTables<isPKPi>(collisionProducts, charmHadronProducts, candidate, signedPt, mass, massCompeting);
@@ -644,7 +644,7 @@ class CharmHadronBuilder
         auto prong1 = candidate.template prong1_as<T7>();
 
         collisionBuilder.template fillCollision<system>(collisionProducts, col);
-        this->fillDaughterRows(trackProducts, trackBuilder, prong0, prong1);
+        this->fillDaughterRows(trackProducts, trackBuilder, [](auto const& /*dau*/) {}, prong0, prong1);
 
         if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kD0)) {
           this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, candidate.pt(), HfHelper::invMassD0ToPiK(candidate));
@@ -691,7 +691,7 @@ class CharmHadronBuilder
         auto prong1 = candidate.template prong1_as<T8>();
 
         collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
-        this->fillDaughterRows(trackProducts, trackBuilder, prong0, prong1);
+        this->fillDaughterRows(trackProducts, trackBuilder, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); }, prong0, prong1);
 
         if constexpr (modes::isEqual(hadronType, modes::CharmHadron::kD0)) {
           this->fillD0Tables(collisionProducts, charmHadronProducts, candidate, candidate.pt(), HfHelper::invMassD0ToPiK(candidate));
@@ -737,14 +737,15 @@ class CharmHadronBuilder
   }
 
   /// register the prongs in the daughter table, in the order of the decay table (D0: positive, negative; Lc: proton, kaon, pion)
-  template <typename T1, typename T2, typename... Ts>
-  void fillDaughterRows(T1& trackProducts, T2& trackBuilder, Ts const&... prongs)
+  /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter labels in mc processing)
+  template <typename T1, typename T2, typename F, typename... Ts>
+  void fillDaughterRows(T1& trackProducts, T2& trackBuilder, F&& onNewDaughter, Ts const&... prongs)
   {
     if (!mProduceDecays) {
       return;
     }
     std::size_t i = 0;
-    ((mDaughterRows[i++] = trackBuilder.getDaughterRow(prongs, trackProducts)), ...);
+    ((mDaughterRows[i++] = trackBuilder.getDaughterRow(prongs, trackProducts, onNewDaughter)), ...);
   }
 
   CharmHadronSelection<hadronType, SelectionHistName, FilterHistName> mCharmHadronSelection;

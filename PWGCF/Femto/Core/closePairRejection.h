@@ -62,15 +62,31 @@ enum CprHist {
   kCprHistogramLast
 };
 
+// shape of the cut in the deta-dphistar plane
+enum class CprCutType : int {
+  kEllipsoidal = 0, // reject if ((deta - detaCenter)/detaMax)^2 + ((dphistar - dphistarCenter)/dphistarMax)^2 < 1
+  kRectangular,     // reject if |deta - detaCenter| < detaMax and |dphistar - dphistarCenter| < dphistarMax
+  kCprCutTypeLast
+};
+
+// quantity the cut is applied to
+enum class CprCutVariable : int {
+  kAverage = 0, // deta-dphistar averaged over the TPC radii
+  kAnyRadius,   // deta-dphistar at any of the TPC radii
+  kBoth,        // reject if either the average or any radius is inside the cut
+  kCprCutVariableLast
+};
+
 // template configurable group for Cpr
-// DefaultCutAverage: default of cutAverage (e.g. false for pairs of generated particles, where no detector effects are present)
+// DefaultActivateCut: default of activateCut (e.g. false for pairs of generated particles, where no detector effects are present)
 // DefaultKinematicVariable: default of kinematicVariable (e.g. Q3 for triplets, kstar for pairs)
-template <auto& Prefix, bool DefaultCutAverage = true, modes::KinematicVariable DefaultKinematicVariable = modes::KinematicVariable::kKstar>
+template <auto& Prefix, bool DefaultActivateCut = true, modes::KinematicVariable DefaultKinematicVariable = modes::KinematicVariable::kKstar>
 struct ConfCpr : o2::framework::ConfigurableGroup {
   std::string prefix = std::string(Prefix);
-  o2::framework::Configurable<bool> cutAverage{"cutAverage", DefaultCutAverage, "Apply CPR if the average deta-dphistar is below the configured values"};
-  o2::framework::Configurable<bool> cutAnyRadius{"cutAnyRadius", false, "Apply CPR if the deta-dphistar is below the configured values at any radius"};
-  o2::framework::Configurable<bool> cutElipsoidal{"cutElipsoidal", true, "If true, apply CPR as ellipsoidal cut. If false use rectangular cut."};
+  o2::framework::Configurable<bool> activateCut{"activateCut", DefaultActivateCut, "Activate the close pair rejection cut. If false, no pair is rejected (histograms are still filled if activatePlots is true)"};
+  o2::framework::Configurable<bool> activatePlots{"activatePlots", true, "Activate the close pair rejection histograms. If false, no histograms are booked or filled"};
+  o2::framework::Configurable<int> cutType{"cutType", static_cast<int>(CprCutType::kEllipsoidal), "Shape of the cut in the deta-dphistar plane (0->ellipsoidal, 1->rectangular)"};
+  o2::framework::Configurable<int> cutVariable{"cutVariable", static_cast<int>(CprCutVariable::kAverage), "Quantity the cut is applied to (0->average deta-dphistar over the radii, 1->deta-dphistar at any radius, 2->both)"};
   o2::framework::Configurable<bool> plotAllRadii{"plotAllRadii", true, "Plot deta-dphi distribution at all radii"};
   o2::framework::Configurable<bool> plotAverage{"plotAverage", true, "Plot average deta dphi distribution"};
   o2::framework::Configurable<bool> plotAngularCorrelation{"plotAngularCorrelation", false, "Plot angular correlation of particles (eta1 vs eta2 & phi1 vs phi2)"};
@@ -248,18 +264,25 @@ class CloseTrackRejection
     mChargeAbsTrack1 = std::abs(chargeAbsTrack1);
     mChargeAbsTrack2 = std::abs(chargeAbsTrack2);
 
-    mCutAverage = confCpr.cutAverage.value;
-    mCutAnyRadius = confCpr.cutAnyRadius.value;
-    mUseEpisoidalCut = confCpr.cutElipsoidal.value;
+    mActivateCut = confCpr.activateCut.value;
+    if (confCpr.cutType.value < 0 || confCpr.cutType.value >= static_cast<int>(CprCutType::kCprCutTypeLast)) {
+      LOG(fatal) << "Invalid cut type for Close Pair Rejection: " << confCpr.cutType.value << " (0->ellipsoidal, 1->rectangular). Breaking...";
+    }
+    mCutType = static_cast<CprCutType>(confCpr.cutType.value);
+    if (confCpr.cutVariable.value < 0 || confCpr.cutVariable.value >= static_cast<int>(CprCutVariable::kCprCutVariableLast)) {
+      LOG(fatal) << "Invalid cut variable for Close Pair Rejection: " << confCpr.cutVariable.value << " (0->average, 1->any radius, 2->both). Breaking...";
+    }
+    mCutVariable = static_cast<CprCutVariable>(confCpr.cutVariable.value);
 
     mKinematicMin = confCpr.kinematicMin.value;
     mKinematicMax = confCpr.kinematicMax.value;
 
-    mPlotAverage = confCpr.plotAverage.value;
-    mPlotAllRadii = confCpr.plotAllRadii.value;
-
-    mPlotAngularCorrelation = confCpr.plotAngularCorrelation.value;
-    mPlotKinematic = confCpr.plotKinematic.value;
+    // activatePlots is the master switch for all histograms
+    const bool activatePlots = confCpr.activatePlots.value;
+    mPlotAverage = activatePlots && confCpr.plotAverage.value;
+    mPlotAllRadii = activatePlots && confCpr.plotAllRadii.value;
+    mPlotAngularCorrelation = activatePlots && confCpr.plotAngularCorrelation.value;
+    mPlotKinematic = activatePlots && confCpr.plotKinematic.value;
     mKinematicVariable = static_cast<modes::KinematicVariable>(confCpr.kinematicVariable.value);
 
     if (confCpr.seed.value >= 0) {
@@ -274,7 +297,8 @@ class CloseTrackRejection
     }
 
     // check if we need to apply any cut or if a plot is requested
-    mIsActivated = mCutAverage || mCutAnyRadius || mPlotAverage || mPlotAllRadii;
+    // (the kinematic histogram is only filled for rejected pairs, so it alone does not need the computation)
+    mIsActivated = mActivateCut || mPlotAverage || mPlotAllRadii || mPlotAngularCorrelation;
 
     mHistogramRegistry = registry;
 
@@ -322,7 +346,7 @@ class CloseTrackRejection
 
     compute(positions(particle1, mChargeAbsTrack1), positions(particle2, mChargeAbsTrack2));
 
-    bool isClose = mUseEpisoidalCut ? isClosePairEpisoidalCut() : isClosePairRectengularCut();
+    bool isClose = mActivateCut && isClosePairCut();
 
     if (isClose) {
       fillBlocked(pairHistManager.getKinematic(mKinematicVariable));
@@ -389,50 +413,28 @@ class CloseTrackRejection
     }
   }
 
-  [[nodiscard]] bool isClosePairEpisoidalCut() const
+  // checks if a deta-dphistar point lies inside the cut region (ellipse or rectangle around the configured center)
+  [[nodiscard]] bool isInsideCut(float deta, float dphistar) const
   {
-    bool isCloseAverage = false;
-    bool isCloseAnyRadius = false;
-
-    if (mCutAverage) {
-      isCloseAverage = std::hypot((mAverageDphistar - mDphistarCenter) / mDphistarMax, (mDeta - mDetaCenter) / mDetaMax) < 1.f;
+    if (mCutType == CprCutType::kEllipsoidal) {
+      return std::hypot((dphistar - mDphistarCenter) / mDphistarMax, (deta - mDetaCenter) / mDetaMax) < 1.f;
     }
-
-    if (mCutAnyRadius) {
-      for (size_t i = 0; i < TpcRadii.size(); i++) {
-        if (isCloseAnyRadius) {
-          break;
-        }
-        if (mDphistarMask.at(i)) {
-          isCloseAnyRadius = std::hypot((mDphistar.at(i) - mDphistarCenter) / mDphistarMax, (mDetastar.at(i) - mDetaCenter) / mDetaMax) < 1.f;
-        }
-      }
-    }
-    return isCloseAverage || isCloseAnyRadius;
+    return std::fabs(dphistar - mDphistarCenter) < mDphistarMax && std::fabs(deta - mDetaCenter) < mDetaMax;
   }
 
-  [[nodiscard]] bool isClosePairRectengularCut() const
+  [[nodiscard]] bool isClosePairCut() const
   {
-    bool isCloseAverage = false;
-    bool isCloseAnyRadius = false;
-
-    if (mCutAverage) {
-      isCloseAverage = std::fabs(mAverageDphistar - mDphistarCenter) < mDphistarMax &&
-                       std::fabs(mDeta - mDetaCenter) < mDetaMax;
+    if (mCutVariable != CprCutVariable::kAnyRadius && isInsideCut(mDeta, mAverageDphistar)) {
+      return true;
     }
-
-    if (mCutAnyRadius) {
+    if (mCutVariable != CprCutVariable::kAverage) {
       for (size_t i = 0; i < TpcRadii.size(); i++) {
-        if (isCloseAnyRadius) {
-          break;
-        }
-        if (mDphistarMask.at(i)) {
-          isCloseAnyRadius = std::fabs(mDphistar.at(i) - mDphistarCenter) < mDphistarMax &&
-                             std::fabs(mDetastar.at(i) - mDetaCenter) < mDetaMax;
+        if (mDphistarMask.at(i) && isInsideCut(mDetastar.at(i), mDphistar.at(i))) {
+          return true;
         }
       }
     }
-    return isCloseAverage || isCloseAnyRadius;
+    return false;
   }
 
   // fill the "normal" distributions (deta-dphistar, angular correlation) for pairs that passed the cut
@@ -515,9 +517,9 @@ class CloseTrackRejection
   float mKinematicMin = -1.f;
   float mKinematicMax = -1.f;
 
-  bool mCutAverage = false;
-  bool mCutAnyRadius = false;
-  bool mUseEpisoidalCut = true;
+  bool mActivateCut = false;
+  CprCutType mCutType = CprCutType::kEllipsoidal;
+  CprCutVariable mCutVariable = CprCutVariable::kAverage;
 
   bool mIsActivated = false;
 
