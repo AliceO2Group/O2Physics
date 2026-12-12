@@ -642,7 +642,8 @@ enum JTrackSel {
   qualityTrackWDCA = 3,
   hybridTrack = 4,
   notBadMcTrack = 5,
-  embeddedTrack = 6 // this is for the future when embedding comes. Hopefully it will mean we dont have to remake the derived data. mcd tracks embedded need to have this bit set
+  embeddedTrack = 6,  // this is for the future when embedding comes. Hopefully it will mean we dont have to remake the derived data. mcd tracks embedded need to have this bit set
+  globalTrackWDCA = 8 // not a bit of the trackSel column : selects tracks which have both the globalTrack and the qualityTrackWDCA bits
 };
 
 template <typename T>
@@ -666,6 +667,9 @@ bool selectTrack(T const& track, int trackSelection, bool rejectNonEmbedded = fa
   if (trackSelection == -1) {
     return true;
   }
+  if (trackSelection == JTrackSel::globalTrackWDCA) {
+    return (track.trackSel() & (1ULL << JTrackSel::globalTrack)) && (track.trackSel() & (1ULL << JTrackSel::qualityTrackWDCA));
+  }
   return (track.trackSel() & (1ULL << trackSelection));
 }
 
@@ -673,6 +677,8 @@ int initialiseTrackSelection(const std::string& trackSelection)
 {
   if (trackSelection == "globalTracks") {
     return JTrackSel::globalTrack;
+  } else if (trackSelection == "globalTracksWDCA") {
+    return JTrackSel::globalTrackWDCA;
   } else if (trackSelection == "QualityTracks") {
     return JTrackSel::qualityTrack;
   } else if (trackSelection == "QualityTracksWDCA") {
@@ -716,7 +722,10 @@ uint8_t setTrackSelectionBit(T const& track, float trackDCAZ, float maxDCAZ, boo
 uint8_t setSingleTrackSelectionBit(int trackSelection)
 {
   uint8_t bit = 0;
-  if (trackSelection != -1) {
+  if (trackSelection == JTrackSel::globalTrackWDCA) {
+    SETBIT(bit, JTrackSel::globalTrack);
+    SETBIT(bit, JTrackSel::qualityTrackWDCA);
+  } else if (trackSelection != -1) {
     SETBIT(bit, trackSelection);
   }
   SETBIT(bit, JTrackSel::notBadMcTrack);
