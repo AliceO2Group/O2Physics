@@ -568,9 +568,9 @@ class McBuilder
     const int pdgAbs = std::abs(particle.pdgCode());
     const bool isParton = pdgAbs <= PDG_t::kTop || pdgAbs == PDG_t::kGluon;
     const bool isDiquark = RecoDecay::isDiquark(pdgAbs);
-    constexpr int PdgCodeCluster = 91;
-    constexpr int PdgCodeString = 92;
-    const bool isStringOrCluster = pdgAbs == PdgCodeCluster || pdgAbs == PdgCodeString;
+    constexpr int CodeCluster = 91;
+    constexpr int CodeString = 92;
+    const bool isStringOrCluster = pdgAbs == CodeCluster || pdgAbs == CodeString;
     constexpr int BeamStatusMin = 11; // generator status codes of the beam particles and the incoming partons
     constexpr int BeamStatusMax = 19;
     const int status = std::abs(o2::mcgenstatus::getGenStatusCode(particle.statusCode()));

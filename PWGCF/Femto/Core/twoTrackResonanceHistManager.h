@@ -328,9 +328,9 @@ class TwoTrackResonanceHistManager
     const o2::framework::AxisSpec axisOrigin = {static_cast<int>(modes::McOrigin::kMcOriginLast), -0.5, static_cast<double>(modes::McOrigin::kMcOriginLast) - 0.5};
     mHistogramRegistry->add(mcDir + getHistNameV2(kOrigin, HistTable), getHistDesc(kOrigin, HistTable), getHistType(kOrigin, HistTable), {axisOrigin});
     auto* axis = mHistogramRegistry->get<TH1>(HIST(resoPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis();
-    for (auto const origin : {modes::McOrigin::kNoMcParticle, modes::McOrigin::kFromWrongCollision, modes::McOrigin::kPhysicalPrimary,
-                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified,
-                              modes::McOrigin::kPrompt, modes::McOrigin::kNonPrompt}) {
+    for (auto const& origin : {modes::McOrigin::kNoMcParticle, modes::McOrigin::kFromWrongCollision, modes::McOrigin::kPhysicalPrimary,
+                               modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified,
+                               modes::McOrigin::kPrompt, modes::McOrigin::kNonPrompt}) {
       axis->SetBinLabel(1 + static_cast<int>(origin), modes::mcOriginToString(origin));
     }
   }
