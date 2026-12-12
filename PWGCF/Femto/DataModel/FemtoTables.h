@@ -2772,6 +2772,14 @@ using FTrackLabel = FTrackLabels::iterator;
 using StoredFTrackLabels = StoredFTrackLabels_001;
 using StoredFTrackLabel = StoredFTrackLabels::iterator;
 
+// joinable row by row with FDaughters (or FLiteDaughters): the mc particle of the daughter track
+DECLARE_SOA_TABLE_STAGED_VERSIONED(FDaughterLabels_001, "FDAUGHTERLABEL", 1, //! label from femto daughter to femto mc particle
+                                   femtolabels::FMcParticleId);
+using FDaughterLabels = FDaughterLabels_001;
+using FDaughterLabel = FDaughterLabels::iterator;
+using StoredFDaughterLabels = StoredFDaughterLabels_001;
+using StoredFDaughterLabel = StoredFDaughterLabels::iterator;
+
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FLambdaLabels_001, "FLAMBDALABEL", 1, //! label from femto lambda to femto mc particle
                                    femtolabels::FMcParticleId);
 using FLambdaLabels = FLambdaLabels_001;

@@ -60,6 +60,7 @@ struct McBuilderProducts : o2::framework::ProducesGroup {
 
   o2::framework::Produces<o2::aod::FColLabels> producedCollisionLabels;
   o2::framework::Produces<o2::aod::FTrackLabels> producedTrackLabels;
+  o2::framework::Produces<o2::aod::FDaughterLabels> producedDaughterLabels;
   o2::framework::Produces<o2::aod::FLambdaLabels> producedLambdaLabels;
   o2::framework::Produces<o2::aod::FK0shortLabels> producedK0shortLabels;
   o2::framework::Produces<o2::aod::FD0Labels> producedD0Labels;
@@ -81,6 +82,7 @@ struct ConfMcTables : o2::framework::ConfigurableGroup {
 
   o2::framework::Configurable<int> producedCollisionLabels{"producedCollisionLabels", -1, "Produce MC collision labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedTrackLabels{"producedTrackLabels", -1, "Produce track labels (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> producedDaughterLabels{"producedDaughterLabels", -1, "Produce daughter labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedLambdaLabels{"producedLambdaLabels", -1, "Produce lambda labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedK0shortLabels{"producedK0shortLabels", -1, "Produce k0short labels (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> producedD0Labels{"producedD0Labels", -1, "Produce D0 labels (-1: auto; 0 off; 1 on)"};
@@ -155,6 +157,7 @@ class McBuilder
 
     mProduceCollisionLabels = utils::enableTable("FColLabels_001", table.producedCollisionLabels.value, initContext);
     mProduceTrackLabels = utils::enableTable("FTrackLabels_001", table.producedTrackLabels.value, initContext);
+    mProduceDaughterLabels = utils::enableTable("FDaughterLabels_001", table.producedDaughterLabels.value, initContext);
     mProduceLambdaLabels = utils::enableTable("FLambdaLabels_001", table.producedLambdaLabels.value, initContext);
     mProduceK0shortLabels = utils::enableTable("FK0shortLabels_001", table.producedK0shortLabels.value, initContext);
     mProduceD0Labels = utils::enableTable("FD0Labels_001", table.producedD0Labels.value, initContext);
@@ -168,7 +171,7 @@ class McBuilder
     if (mProduceMcCollisions || mProduceCollisionLabels ||
         mProduceMcParticles || mProduceMcMotherLabels ||
         mProduceMcMothers || mProduceMcPartonicMothers ||
-        mProduceTrackLabels ||
+        mProduceTrackLabels || mProduceDaughterLabels ||
         mProduceLambdaLabels || mProduceK0shortLabels ||
         mProduceSigmaLabels || mProduceSigmaPlusLabels || mProduceSigmaPlusPcmLabels ||
         mProduceXiLabels || mProduceOmegaLabels ||
@@ -328,6 +331,16 @@ class McBuilder
       return;
     }
     fillMcLabelGeneric<system>(track, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedTrackLabels(p); });
+  }
+
+  /// write the FDaughterLabels row of a daughter of a composite particle, call exactly once per FDaughters row
+  template <modes::System system, typename T1, typename T2, typename T3, typename T4>
+  void fillMcDaughterWithLabel(T1 const& daughter, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
+  {
+    if (!mProduceDaughterLabels) {
+      return;
+    }
+    fillMcLabelGeneric<system>(daughter, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedDaughterLabels(p); });
   }
 
   template <modes::System system, typename T1, typename T2, typename T3, typename T4>
@@ -747,6 +760,7 @@ class McBuilder
 
   bool mProduceCollisionLabels = false;
   bool mProduceTrackLabels = false;
+  bool mProduceDaughterLabels = false;
   bool mProduceLambdaLabels = false;
   bool mProduceK0shortLabels = false;
   bool mProduceD0Labels = false;
@@ -778,6 +792,7 @@ struct McBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
 
   o2::framework::Produces<o2::aod::StoredFColLabels> producedCollisionLabels;
   o2::framework::Produces<o2::aod::StoredFTrackLabels> producedTrackLabels;
+  o2::framework::Produces<o2::aod::StoredFDaughterLabels> producedDaughterLabels;
   o2::framework::Produces<o2::aod::StoredFSigmaLabels> producedSigmaLabels;
   o2::framework::Produces<o2::aod::StoredFSigmaPlusLabels> producedSigmaPlusLabels;
   o2::framework::Produces<o2::aod::StoredFSigmaPlusPcmLabels> producedSigmaPlusPcmLabels;
@@ -839,6 +854,20 @@ class McBuilderDerivedToDerived
     }
     auto mcParticle = track.template fMcParticle_as<T3>();
     mcProducts.producedTrackLabels(
+      this->getOrCreateMcParticleRow(mcParticle, mcCols, mcMothers, mcPartonicMothers, mcProducts));
+  }
+
+  /// Write one FDaughterLabels row. Call exactly once per produced daughter row.
+  /// daughter must be a row of FDaughters joined with FDaughterLabels upstream.
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void fillDaughterWithLabel(T1 const& daughter, T2 const& mcCols, T3 const& /*mcParticles*/, T4 const& mcMothers, T5 const& mcPartonicMothers, T6& mcProducts)
+  {
+    if (!daughter.has_fMcParticle()) {
+      mcProducts.producedDaughterLabels(-1);
+      return;
+    }
+    auto mcParticle = daughter.template fMcParticle_as<T3>();
+    mcProducts.producedDaughterLabels(
       this->getOrCreateMcParticleRow(mcParticle, mcCols, mcMothers, mcPartonicMothers, mcProducts));
   }
 

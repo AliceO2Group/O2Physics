@@ -605,7 +605,7 @@ class V0Builder
       auto posDaughter = v0.template posTrack_as<T7>();
       auto negDaughter = v0.template negTrack_as<T7>();
 
-      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder);
+      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder, [](auto const& /*dau*/) {});
 
       if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
         fillLambda(collisionBuilder, v0Products, v0, 1.f);
@@ -640,7 +640,7 @@ class V0Builder
 
       auto posDaughter = v0.template posTrack_as<T8>();
       auto negDaughter = v0.template negTrack_as<T8>();
-      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder);
+      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); });
 
       if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
         fillLambda(collisionBuilder, v0Products, v0, 1.f);
@@ -783,14 +783,15 @@ class V0Builder
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillDaughterRows(T1 const& posDaughter, T2 const& negDaughter, T3& trackProducts, T4& trackBuilder)
+  /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter labels in mc processing)
+  template <typename T1, typename T2, typename T3, typename T4, typename F>
+  void fillDaughterRows(T1 const& posDaughter, T2 const& negDaughter, T3& trackProducts, T4& trackBuilder, F&& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;
     }
-    mPosDaughterRow = trackBuilder.getDaughterRow(posDaughter, trackProducts);
-    mNegDaughterRow = trackBuilder.getDaughterRow(negDaughter, trackProducts);
+    mPosDaughterRow = trackBuilder.getDaughterRow(posDaughter, trackProducts, onNewDaughter);
+    mNegDaughterRow = trackBuilder.getDaughterRow(negDaughter, trackProducts, onNewDaughter);
   }
 
   template <typename T>
@@ -926,7 +927,7 @@ class V0BuilderDerivedToDerived
   }
 
   /// Same as processLambdas, but also writes the lambda's own FLambdaLabels row
-  /// (the daughters are copied without mc labels). lambdaTable must be joined with FLambdaLabels upstream.
+  /// (the daughters are copied together with their mc labels). lambdaTable must be joined with FLambdaLabels upstream.
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14>
   void processLambdasWithMc(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldDaughterTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable,
                             T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, auto& mcProducts)
@@ -937,9 +938,12 @@ class V0BuilderDerivedToDerived
 
     auto lambdaSlice = partitionLambda->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts); };
+
     for (auto const& lambda : lambdaSlice) {
-      int64_t posDaughterRow = trackBuilder.getDaughterRow(lambda.posDaughterId(), oldDaughterTable, newTrackTable);
-      int64_t negDaughterRow = trackBuilder.getDaughterRow(lambda.negDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(lambda.posDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(lambda.negDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newLambdaTable.producedLambdas(newCollisionTable.producedCollision.lastIndex(),
                                      lambda.signedPt(),

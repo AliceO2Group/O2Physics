@@ -422,7 +422,7 @@ class V0HistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& v0candidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    this->fillDaughters<mode>(v0candidate, daughters);
+    this->fillDaughters<mode>(v0candidate, daughters, col, mcParticles, mcMothers);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(v0candidate);
     }
@@ -465,18 +465,37 @@ class V0HistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2>
-  void fillDaughters(T1 const& v0candidate, T2 const& daughters)
+  /// pdg codes of the positive and negative daughter under the decay hypothesis
+  template <typename T>
+  std::pair<int, int> daughterPdgCodes(T const& v0candidate)
   {
+    if constexpr (modes::isEqual(v0, modes::V0::kK0short)) {
+      return {PDG_t::kPiPlus, PDG_t::kPiMinus};
+    } else {
+      if (v0candidate.sign() > 0) {
+        return {PDG_t::kProton, PDG_t::kPiMinus};
+      }
+      return {PDG_t::kPiPlus, PDG_t::kProtonBar};
+    }
+  }
+
+  template <modes::Mode mode, typename T1, typename T2, typename... Ts>
+  void fillDaughters(T1 const& v0candidate, T2 const& daughters, Ts const&... mc)
+  {
+    // in mc processing (mc = col, mcParticles, mcMothers) the daughters are also compared to their expected pdg code
+    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, int expectedPdgCode) {
+      if constexpr (sizeof...(Ts) == 0) {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter);
+      } else {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter, expectedPdgCode, mc...);
+      }
+    };
     const auto [m1, m2] = this->daughterMasses(v0candidate);
+    const auto [pdgPos, pdgNeg] = this->daughterPdgCodes(v0candidate);
     const auto momenta = decaykinematics::reconstructDaughters(v0candidate.pt(), v0candidate.eta(), v0candidate.phi(), v0candidate.mass(),
                                                                m1, m2, v0candidate.thetaStar(), v0candidate.psiStar());
-    const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
-    const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
-    auto posDaughter = daughters.rawIteratorAt(v0candidate.posDaughterId() - daughters.offset());
-    auto negDaughter = daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset());
-    mPosDaughterManager.template fill<mode>(pos.pt, pos.eta, pos.phi, posDaughter);
-    mNegDaughterManager.template fill<mode>(neg.pt, neg.eta, neg.phi, negDaughter);
+    fillDaughter(mPosDaughterManager, decaykinematics::toPtEtaPhi(momenta.first), daughters.rawIteratorAt(v0candidate.posDaughterId() - daughters.offset()), pdgPos);
+    fillDaughter(mNegDaughterManager, decaykinematics::toPtEtaPhi(momenta.second), daughters.rawIteratorAt(v0candidate.negDaughterId() - daughters.offset()), pdgNeg);
   }
 
   template <typename T1>

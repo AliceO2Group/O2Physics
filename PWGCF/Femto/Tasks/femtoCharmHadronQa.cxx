@@ -51,6 +51,7 @@ struct FemtoCharmHadronQa {
   using FemtoLcs = o2::soa::Join<o2::aod::FLcs, o2::aod::FLcMasks, o2::aod::FLcExtras, o2::aod::FLcDecays>;
   // setup prongs (daughter table) with extra and pid information for the prong QA
   using FemtoDaughters = o2::soa::Join<o2::aod::FDaughters, o2::aod::FDaughterExtras, o2::aod::FDaughterPionPids, o2::aod::FDaughterKaonPids, o2::aod::FDaughterProtonPids>;
+  using FemtoDaughtersWithLabel = o2::soa::Join<FemtoDaughters, o2::aod::FDaughterLabels>;
 
   // setup monte carlo, joining the labels that link reco to generated particles
   using FemtoCollisionsWithLabel = o2::soa::Join<FemtoCollisions, o2::aod::FColLabels>;
@@ -195,7 +196,7 @@ struct FemtoCharmHadronQa {
   }
   PROCESS_SWITCH(FemtoCharmHadronQa, processD0, "Process D0s", true);
 
-  void processD0Mc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughters const& daughters, FemtoD0sWithLabel const& /*d0s*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processD0Mc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughtersWithLabel const& daughters, FemtoD0sWithLabel const& /*d0s*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     auto d0Slice = d0WithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (d0Slice.size() == 0) {
@@ -221,7 +222,7 @@ struct FemtoCharmHadronQa {
   }
   PROCESS_SWITCH(FemtoCharmHadronQa, processLc, "Process Lcs", false);
 
-  void processLcMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughters const& daughters, FemtoLcsWithLabel const& /*lcs*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processLcMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoDaughtersWithLabel const& daughters, FemtoLcsWithLabel const& /*lcs*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     auto lcSlice = lcWithLabelPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     if (lcSlice.size() == 0) {

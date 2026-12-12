@@ -66,6 +66,7 @@ struct FemtoTripletTrackTrackSigma0 {
   // the Sigma0 links to its Lambda, whose daughters come from the decay and daughter tables
   using FemtoLambdas = o2::soa::Join<o2::aod::FLambdas, o2::aod::FLambdaDecays>;
   using FemtoDaughters = o2::aod::FDaughters;
+  using FemtoDaughtersWithLabel = o2::soa::Join<FemtoDaughters, o2::aod::FDaughterLabels>;
 
   using FemtoTracksWithLabel = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels>;
   using FemtoSigma0sWithLabel = o2::soa::Join<FemtoSigma0s, o2::aod::FSigma0Labels>;
@@ -194,7 +195,7 @@ struct FemtoTripletTrackTrackSigma0 {
   }
   PROCESS_SWITCH(FemtoTripletTrackTrackSigma0, processSameEvent, "Enable processing same event processing", true);
 
-  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoLambdas const& lambdas, FemtoDaughters const& daughters, FemtoSigma0sWithLabel const& /*sigmas*/, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoLambdas const& lambdas, FemtoDaughtersWithLabel const& daughters, FemtoSigma0sWithLabel const& /*sigmas*/, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     tripletTrackTrackSigma0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, tracks, lambdas, daughters, trackWithLabelPartition1, trackWithLabelPartition2, sigma0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache);
   }
@@ -206,7 +207,7 @@ struct FemtoTripletTrackTrackSigma0 {
   }
   PROCESS_SWITCH(FemtoTripletTrackTrackSigma0, processMixedEvent, "Enable processing mixed event processing", true);
 
-  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoLambdas const& lambdas, FemtoDaughters const& daughters, FemtoSigma0sWithLabel const& /*sigmas*/, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& tracks, FemtoLambdas const& lambdas, FemtoDaughtersWithLabel const& daughters, FemtoSigma0sWithLabel const& /*sigmas*/, FemtoPhotons const& photons, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
   {
     tripletTrackTrackSigma0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, tracks, lambdas, daughters, trackWithLabelPartition1, trackWithLabelPartition2, sigma0WithLabelPartition, photons, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }

@@ -355,7 +355,7 @@ class KinkHistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& kinkCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    this->template fillChargedDaughter<mode>(kinkCandidate, daughters);
+    this->template fillChargedDaughter<mode>(kinkCandidate, daughters, col, mcParticles, mcMothers);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -386,8 +386,8 @@ class KinkHistManager
   }
 
   /// reconstruct the charged daughter at the decay vertex from the Sigma kinematics and the decay table
-  template <modes::Mode mode, typename T1, typename T2>
-  void fillChargedDaughter(T1 const& kinkCandidate, T2 const& daughters)
+  template <modes::Mode mode, typename T1, typename T2, typename... Ts>
+  void fillChargedDaughter(T1 const& kinkCandidate, T2 const& daughters, Ts const&... mc)
   {
     // the decay mass: the recalculated pt of the kinks fixes the invariant mass of charged and neutral daughter to the
     // PDG mass of the Sigma, the (flight-direction corrected) momentum of the PCM sigma plus needs the stored decay mass
@@ -412,7 +412,18 @@ class KinkHistManager
     const auto momenta = decaykinematics::reconstructDaughters(kinkCandidate.pt(), kinkCandidate.eta(), phiAtDecayVertex, massMother,
                                                                massCharged, massNeutral, kinkCandidate.thetaStar(), kinkCandidate.psiStar());
     const auto charged = decaykinematics::toPtEtaPhi(momenta.first);
-    mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughters.rawIteratorAt(kinkCandidate.chaDaughterId() - daughters.offset()));
+    auto daughter = daughters.rawIteratorAt(kinkCandidate.chaDaughterId() - daughters.offset());
+    if constexpr (sizeof...(Ts) == 0) {
+      mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughter);
+    } else {
+      // in mc processing (mc = col, mcParticles, mcMothers) the daughter is also compared to its expected pdg code:
+      // Sigma- -> pi- n, the others decay into a proton with the charge of the kink
+      int expectedPdgCode = kinkCandidate.sign() > 0 ? PDG_t::kProton : PDG_t::kProtonBar;
+      if constexpr (modes::isEqual(kink, modes::Kink::kSigma)) {
+        expectedPdgCode = kinkCandidate.sign() > 0 ? PDG_t::kPiPlus : PDG_t::kPiMinus;
+      }
+      mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughter, expectedPdgCode, mc...);
+    }
   }
 
   template <typename T1>

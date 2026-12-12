@@ -16,7 +16,7 @@
 /// Daughters are not stored as tracks, their kinematics at the decay vertex are reconstructed from the
 /// mother kinematics and the decay tables (see decayKinematics.h). This manager takes the daughter
 /// kinematics as numbers and the daughter row (FDaughters, joined with FDaughterExtras and the
-/// FDaughterXxxPids tables for QA), so it can be reused for any kind of daughter.
+/// FDaughterXxxPids tables for QA, and FDaughterLabels for MC), so it can be reused for any kind of daughter.
 /// The QA mirrors the one of the track histogram manager, except for the DCA, the TOF mass, the ITS PID and the combined PID
 /// (daughters of weak decays usually have too few ITS hits for ITS PID).
 
@@ -31,6 +31,9 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
+
+#include <TAxis.h>
+#include <TH1.h>
 
 #include <array>
 #include <cmath>
@@ -73,6 +76,13 @@ enum DaughterHist {
   kTpcPion,
   kTpcKaon,
   kTpcProton,
+  // mc
+  kOrigin,
+  kPdg,
+  kPdgMother,
+  kTruePtVsPt,
+  kTrueEtaVsEta,
+  kTruePhiVsPhi,
   kDaughterHistLast
 };
 
@@ -96,7 +106,8 @@ enum DaughterHist {
   o2::framework::ConfigurableAxis tpcSignal{"tpcSignal", {{150, 0, 150}}, "TPC signal"};                                                                                                                 \
   o2::framework::ConfigurableAxis tpcPion{"tpcPion", {{200, -5, 5}}, "TPC PID for pion"};                                                                                                                \
   o2::framework::ConfigurableAxis tpcKaon{"tpcKaon", {{200, -5, 5}}, "TPC PID for kaon"};                                                                                                                \
-  o2::framework::ConfigurableAxis tpcProton{"tpcProton", {{200, -5, 5}}, "TPC PID for proton"};
+  o2::framework::ConfigurableAxis tpcProton{"tpcProton", {{200, -5, 5}}, "TPC PID for proton"};                                                                                                          \
+  o2::framework::ConfigurableAxis pdgCodes{"pdgCodes", {{8001, -4000.5, 4000.5}}, "MC ONLY: PDG codes of the daughter and its mother"};
 
 template <auto& Prefix>
 struct ConfDaughterBinning : o2::framework::ConfigurableGroup {
@@ -169,7 +180,13 @@ constexpr std::array<histmanager::HistInfo<DaughterHist>, kDaughterHistLast> His
    {kTpcSignal, o2::framework::HistType::kTH2F, "hTpcSignal", "TPC Signal; p (GeV/#it{c}) ; TPC Signal"},
    {kTpcPion, o2::framework::HistType::kTH2F, "hTpcPidPion", "TPC PID Pion; p (GeV/#it{c}) ; n#sigma_{TPC,pi}"},
    {kTpcKaon, o2::framework::HistType::kTH2F, "hTpcPidKaon", "TPC PID Kaon; p (GeV/#it{c}) ; n#sigma_{TPC,K}"},
-   {kTpcProton, o2::framework::HistType::kTH2F, "hTpcPidProton", "TPC PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,p}"}},
+   {kTpcProton, o2::framework::HistType::kTH2F, "hTpcPidProton", "TPC PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,p}"},
+   {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
+   {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of the daughter; PDG Code; Entries"},
+   {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of the mother of the daughter; PDG Code; Entries"},
+   {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum at the decay vertex; p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
+   {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapidity vs pseudorapidity at the decay vertex; #eta_{True}; #eta"},
+   {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle at the decay vertex; #varphi_{True}; #varphi"}},
 };
 
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)
@@ -177,6 +194,14 @@ constexpr std::array<histmanager::HistInfo<DaughterHist>, kDaughterHistLast> His
   {kPt, {(conf).pt}},                    \
     {kEta, {(conf).eta}},                \
     {kPhi, {(conf).phi}},
+
+// the mc histograms are only booked in mc processing (mode with kMc), so they are always part of the spec maps
+#define DAUGHTER_HIST_MC_MAP(conf)             \
+  {kTruePtVsPt, {(conf).pt, (conf).pt}},       \
+    {kTrueEtaVsEta, {(conf).eta, (conf).eta}}, \
+    {kTruePhiVsPhi, {(conf).phi, (conf).phi}}, \
+    {kPdg, {(conf).pdgCodes}},                 \
+    {kPdgMother, {(conf).pdgCodes}},
 
 #define DAUGHTER_HIST_QA_MAP(conf)                                    \
   {kIsTrack, {{2, -0.5, 1.5}}},                                       \
@@ -207,7 +232,8 @@ template <typename T>
 std::map<DaughterHist, std::vector<o2::framework::AxisSpec>> makeDaughterHistSpecMap(const T& confBinning)
 {
   return std::map<DaughterHist, std::vector<o2::framework::AxisSpec>>{
-    DAUGHTER_HIST_ANALYSIS_MAP(confBinning)};
+    DAUGHTER_HIST_ANALYSIS_MAP(confBinning)
+      DAUGHTER_HIST_MC_MAP(confBinning)};
 }
 
 template <typename T>
@@ -215,15 +241,18 @@ std::map<DaughterHist, std::vector<o2::framework::AxisSpec>> makeDaughterQaHistS
 {
   return std::map<DaughterHist, std::vector<o2::framework::AxisSpec>>{
     DAUGHTER_HIST_ANALYSIS_MAP(confBinning)
-      DAUGHTER_HIST_QA_MAP(confBinning)};
+      DAUGHTER_HIST_QA_MAP(confBinning)
+        DAUGHTER_HIST_MC_MAP(confBinning)};
 }
 
 #undef DAUGHTER_HIST_ANALYSIS_MAP
 #undef DAUGHTER_HIST_QA_MAP
+#undef DAUGHTER_HIST_MC_MAP
 
 constexpr std::string_view AnalysisDir = "Kinematics/";
 constexpr std::string_view QaDir = "QA/";
 constexpr std::string_view PidDir = "PID/";
+constexpr std::string_view McDir = "MC/";
 
 /// \class DaughterHistManager
 /// \brief Histograms of a daughter of a composite particle
@@ -248,6 +277,9 @@ class DaughterHistManager
       for (auto const& hist : {kPt, kEta, kPhi}) {
         this->add(analysisDir, hist, specs);
       }
+    }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      this->initMc(specs);
     }
   }
 
@@ -274,6 +306,9 @@ class DaughterHistManager
         this->addPid(pidDir, hist, specs);
       }
     }
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      this->initMc(specs);
+    }
   }
 
   /// fill the histograms of one daughter
@@ -292,7 +327,69 @@ class DaughterHistManager
     }
   }
 
+  /// fill the histograms of one daughter in mc processing
+  /// daughter: additionally joined with FDaughterLabels
+  /// expectedPdgCode: pdg code of the daughter under the decay hypothesis of the mother (e.g. -211 for the negative
+  /// daughter of a Lambda); a daughter with a different pdg code is counted as misidentified
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(float pt, float eta, float phi, T1 const& daughter, int expectedPdgCode, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/)
+  {
+    this->template fill<mode>(pt, eta, phi, daughter);
+    if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
+      this->template fillMc<T3, T4>(pt, eta, phi, daughter, expectedPdgCode, col);
+    }
+  }
+
  private:
+  void initMc(std::map<DaughterHist, std::vector<o2::framework::AxisSpec>> const& specs)
+  {
+    std::string mcDir = std::string(prefix) + std::string(McDir);
+    for (auto const& hist : {kTruePtVsPt, kTrueEtaVsEta, kTruePhiVsPhi, kPdg, kPdgMother}) {
+      this->add(mcDir, hist, specs);
+    }
+    const o2::framework::AxisSpec axisOrigin = {static_cast<int>(modes::McOrigin::kMcOriginLast), -0.5, static_cast<double>(modes::McOrigin::kMcOriginLast) - 0.5};
+    mHistogramRegistry->add(mcDir + getHistNameV2(kOrigin, HistTable), getHistDesc(kOrigin, HistTable), getHistType(kOrigin, HistTable), {axisOrigin});
+    auto* axis = mHistogramRegistry->get<TH1>(HIST(prefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis();
+    for (auto const origin : {modes::McOrigin::kNoMcParticle, modes::McOrigin::kFromWrongCollision, modes::McOrigin::kPhysicalPrimary,
+                              modes::McOrigin::kFromSecondaryDecay, modes::McOrigin::kFromMaterial, modes::McOrigin::kMissidentified}) {
+      axis->SetBinLabel(1 + static_cast<int>(origin), modes::mcOriginToString(origin));
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  void fillMc(float pt, float eta, float phi, T3 const& daughter, int expectedPdgCode, T4 const& col)
+  {
+    if (!daughter.has_fMcParticle()) {
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), 0);
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kNoMcParticle));
+      return;
+    }
+    auto mcParticle = daughter.template fMcParticle_as<T1>();
+
+    // same classification as for tracks: wrong collision first, then misidentification, then the origin
+    if (mcParticle.fMcColId() != col.fMcColId()) {
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kFromWrongCollision));
+    } else if (mcParticle.pdgCode() != expectedPdgCode) {
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), static_cast<float>(modes::McOrigin::kMissidentified));
+    } else {
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), mcParticle.origin());
+    }
+    mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), mcParticle.pdgCode());
+
+    // the true kinematics of a daughter are the ones at its production, i.e. at the decay vertex, so these test the
+    // reconstruction of the daughter kinematics from the decay tables
+    mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePtVsPt, HistTable)), mcParticle.pt(), pt);
+    mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mcParticle.eta(), eta);
+    mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mcParticle.phi(), phi);
+
+    if (mcParticle.has_fMcMother()) {
+      auto mother = mcParticle.template fMcMother_as<T2>();
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
+    } else {
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
+    }
+  }
+
   void add(std::string const& dir, DaughterHist hist, std::map<DaughterHist, std::vector<o2::framework::AxisSpec>> const& specs)
   {
     mHistogramRegistry->add(dir + getHistNameV2(hist, HistTable), getHistDesc(hist, HistTable), getHistType(hist, HistTable), {specs.at(hist)});

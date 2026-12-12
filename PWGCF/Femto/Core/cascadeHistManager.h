@@ -400,7 +400,7 @@ class CascadeHistManager
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
   void fill(T1 const& cascadeCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    this->fillDaughters<mode>(cascadeCandidate, daughters);
+    this->fillDaughters<mode>(cascadeCandidate, daughters, col, mcParticles, mcMothers);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(cascadeCandidate);
     }
@@ -428,31 +428,37 @@ class CascadeHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2>
-  void fillDaughters(T1 const& cascadeCandidate, T2 const& daughters)
+  template <modes::Mode mode, typename T1, typename T2, typename... Ts>
+  void fillDaughters(T1 const& cascadeCandidate, T2 const& daughters, Ts const&... mc)
   {
-    // Xi-/Omega- -> Lambda (p pi-), Xi+/Omega+ -> AntiLambda (pi+ antiproton)
+    // in mc processing (mc = col, mcParticles, mcMothers) the daughters are also compared to their expected pdg code
+    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, int expectedPdgCode) {
+      if constexpr (sizeof...(Ts) == 0) {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter);
+      } else {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter, expectedPdgCode, mc...);
+      }
+    };
+    // Xi-/Omega- -> Lambda (p pi-) and pi-/K-, Xi+/Omega+ -> AntiLambda (pi+ antiproton) and pi+/K+
     const bool isMatter = cascadeCandidate.sign() < 0;
     const double mPos = isMatter ? o2::constants::physics::MassProton : o2::constants::physics::MassPionCharged;
     const double mNeg = isMatter ? o2::constants::physics::MassPionCharged : o2::constants::physics::MassProton;
+    const int pdgPos = isMatter ? PDG_t::kProton : PDG_t::kPiPlus;
+    const int pdgNeg = isMatter ? PDG_t::kPiMinus : PDG_t::kProtonBar;
     double mBachelor = o2::constants::physics::MassPionCharged;
+    int pdgBachelor = isMatter ? PDG_t::kPiMinus : PDG_t::kPiPlus;
     if constexpr (modes::isEqual(cascade, modes::Cascade::kOmega)) {
       mBachelor = o2::constants::physics::MassKaonCharged;
+      pdgBachelor = isMatter ? PDG_t::kKMinus : PDG_t::kKPlus;
     }
     // the cascade table stores phi at the primary vertex, the daughters start at the decay vertex
     const float phiAtDecayVertex = utils::phiAtDecayVertex(cascadeCandidate.phi(), cascadeCandidate.vtxX(), cascadeCandidate.vtxY());
     const auto momenta = decaykinematics::reconstructCascadeDaughters(cascadeCandidate.pt(), cascadeCandidate.eta(), phiAtDecayVertex, cascadeCandidate.mass(),
                                                                       mBachelor, cascadeCandidate.thetaStar(), cascadeCandidate.psiStar(),
                                                                       cascadeCandidate.v0Mass(), mPos, mNeg, cascadeCandidate.v0ThetaStar(), cascadeCandidate.v0PsiStar());
-    const auto bachelorKinematics = decaykinematics::toPtEtaPhi(momenta.bachelor);
-    const auto posKinematics = decaykinematics::toPtEtaPhi(momenta.pos);
-    const auto negKinematics = decaykinematics::toPtEtaPhi(momenta.neg);
-    auto bachelor = daughters.rawIteratorAt(cascadeCandidate.bachelorDaughterId() - daughters.offset());
-    auto posDaughter = daughters.rawIteratorAt(cascadeCandidate.posDaughterId() - daughters.offset());
-    auto negDaughter = daughters.rawIteratorAt(cascadeCandidate.negDaughterId() - daughters.offset());
-    mBachelorDaughterManager.template fill<mode>(bachelorKinematics.pt, bachelorKinematics.eta, bachelorKinematics.phi, bachelor);
-    mPosDaughterManager.template fill<mode>(posKinematics.pt, posKinematics.eta, posKinematics.phi, posDaughter);
-    mNegDaughterManager.template fill<mode>(negKinematics.pt, negKinematics.eta, negKinematics.phi, negDaughter);
+    fillDaughter(mBachelorDaughterManager, decaykinematics::toPtEtaPhi(momenta.bachelor), daughters.rawIteratorAt(cascadeCandidate.bachelorDaughterId() - daughters.offset()), pdgBachelor);
+    fillDaughter(mPosDaughterManager, decaykinematics::toPtEtaPhi(momenta.pos), daughters.rawIteratorAt(cascadeCandidate.posDaughterId() - daughters.offset()), pdgPos);
+    fillDaughter(mNegDaughterManager, decaykinematics::toPtEtaPhi(momenta.neg), daughters.rawIteratorAt(cascadeCandidate.negDaughterId() - daughters.offset()), pdgNeg);
   }
 
   template <typename T>

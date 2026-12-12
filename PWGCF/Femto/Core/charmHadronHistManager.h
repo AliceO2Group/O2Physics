@@ -31,6 +31,7 @@
 #include <Framework/Logger.h>
 
 #include <TH1.h>
+#include <TPDGCode.h>
 
 #include <array>
 #include <map>
@@ -181,7 +182,7 @@ constexpr std::array<histmanager::HistInfo<CharmHadronHist>, kCharmHadronHistLas
    {kCosThetaStar, o2::framework::HistType::kTH1F, "hCosThetaStar", "Cosine of decay angle in D0 rest frame; cos(#theta*); Entries"},
    {kChi2Pca, o2::framework::HistType::kTH1F, "hChi2Pca", "Sum of distances of the secondary vertex to its prongs; #Sigma d (cm); Entries"},
    {kImpactParameterProngSqSum, o2::framework::HistType::kTH1F, "hImpactParameterProngSqSum", "Sum of squared prong impact parameters; #Sigma d_{0}^{2} (cm^{2}); Entries"},
-   {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "MC origin (prompt / non-prompt); origin; Entries"},
+   {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "MC origin (prompt / non-prompt, wrong collision, misidentified); origin; Entries"},
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG code of matched generated particle; PDG code; Entries"},
    {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG code of the mother; PDG code; Entries"},
    {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True vs reconstructed p_{T}; p_{T,true} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
@@ -443,9 +444,9 @@ class CharmHadronHistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& charmHadronCandidate, T2 const& daughters, T3 const& /*col*/, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  void fill(T1 const& charmHadronCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
   {
-    this->fillDaughters<mode>(charmHadronCandidate, daughters);
+    this->fillDaughters<mode>(charmHadronCandidate, daughters, col, mcParticles, mcMothers);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(charmHadronCandidate);
     }
@@ -453,7 +454,7 @@ class CharmHadronHistManager
       this->fillQa(charmHadronCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->fillMc(charmHadronCandidate, mcParticles, mcMothers, mcPartonicMothers);
+      this->fillMc(charmHadronCandidate, col, mcParticles, mcMothers, mcPartonicMothers);
     }
   }
 
@@ -478,25 +479,31 @@ class CharmHadronHistManager
 
   /// fill the prong histograms, with the prong kinematics at the decay vertex reconstructed from the decay table
   /// D0: positive and negative prong (pi+ K- for D0, K+ pi- for D0bar); Lc: proton, kaon and pion
-  template <modes::Mode mode, typename T1, typename T2>
-  void fillDaughters(T1 const& charmHadronCandidate, T2 const& daughters)
+  template <modes::Mode mode, typename T1, typename T2, typename... Ts>
+  void fillDaughters(T1 const& charmHadronCandidate, T2 const& daughters, Ts const&... mc)
   {
+    // in mc processing (mc = col, mcParticles, mcMothers) the daughters are also compared to their expected pdg code
+    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, int expectedPdgCode) {
+      if constexpr (sizeof...(Ts) == 0) {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter);
+      } else {
+        manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter, expectedPdgCode, mc...);
+      }
+    };
+    const bool isParticle = charmHadronCandidate.sign() > 0;
     if constexpr (charmhadronbuilder::isThreeProng<charmHadron>()) {
+      // Lc+ -> p K- pi+, Lc- -> pbar K+ pi-
       const auto momenta = decaytrajectories::lcDaughterMomenta(charmHadronCandidate);
-      const auto proton = decaykinematics::toPtEtaPhi(momenta.first);
-      const auto kaon = decaykinematics::toPtEtaPhi(momenta.second);
-      const auto pion = decaykinematics::toPtEtaPhi(momenta.third);
-      mProng0Manager.template fill<mode>(proton.pt, proton.eta, proton.phi, daughters.rawIteratorAt(charmHadronCandidate.protonDaughterId() - daughters.offset()));
-      mProng1Manager.template fill<mode>(kaon.pt, kaon.eta, kaon.phi, daughters.rawIteratorAt(charmHadronCandidate.kaonDaughterId() - daughters.offset()));
-      mProng2Manager.template fill<mode>(pion.pt, pion.eta, pion.phi, daughters.rawIteratorAt(charmHadronCandidate.pionDaughterId() - daughters.offset()));
+      fillDaughter(mProng0Manager, decaykinematics::toPtEtaPhi(momenta.first), daughters.rawIteratorAt(charmHadronCandidate.protonDaughterId() - daughters.offset()), isParticle ? PDG_t::kProton : PDG_t::kProtonBar);
+      fillDaughter(mProng1Manager, decaykinematics::toPtEtaPhi(momenta.second), daughters.rawIteratorAt(charmHadronCandidate.kaonDaughterId() - daughters.offset()), isParticle ? PDG_t::kKMinus : PDG_t::kKPlus);
+      fillDaughter(mProng2Manager, decaykinematics::toPtEtaPhi(momenta.third), daughters.rawIteratorAt(charmHadronCandidate.pionDaughterId() - daughters.offset()), isParticle ? PDG_t::kPiPlus : PDG_t::kPiMinus);
     } else {
+      // D0 -> pi+ K- (positive, negative prong), D0bar -> K+ pi-
       const auto masses = decaytrajectories::d0DaughterMasses(charmHadronCandidate);
       const auto momenta = decaykinematics::reconstructDaughters(charmHadronCandidate.pt(), charmHadronCandidate.eta(), charmHadronCandidate.phi(), charmHadronCandidate.mass(),
                                                                  masses[0], masses[1], charmHadronCandidate.thetaStar(), charmHadronCandidate.psiStar());
-      const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
-      const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
-      mProng0Manager.template fill<mode>(pos.pt, pos.eta, pos.phi, daughters.rawIteratorAt(charmHadronCandidate.posDaughterId() - daughters.offset()));
-      mProng1Manager.template fill<mode>(neg.pt, neg.eta, neg.phi, daughters.rawIteratorAt(charmHadronCandidate.negDaughterId() - daughters.offset()));
+      fillDaughter(mProng0Manager, decaykinematics::toPtEtaPhi(momenta.first), daughters.rawIteratorAt(charmHadronCandidate.posDaughterId() - daughters.offset()), isParticle ? PDG_t::kPiPlus : PDG_t::kKPlus);
+      fillDaughter(mProng1Manager, decaykinematics::toPtEtaPhi(momenta.second), daughters.rawIteratorAt(charmHadronCandidate.negDaughterId() - daughters.offset()), isParticle ? PDG_t::kKMinus : PDG_t::kPiMinus);
     }
   }
 
@@ -569,6 +576,8 @@ class CharmHadronHistManager
 
     const o2::framework::AxisSpec axisOrigin = {static_cast<int>(modes::McOrigin::kMcOriginLast), -0.5, static_cast<double>(modes::McOrigin::kMcOriginLast) - 0.5};
     mHistogramRegistry->add(mcDir + getHistNameV2(kOrigin, HistTable), getHistDesc(kOrigin, HistTable), getHistType(kOrigin, HistTable), {axisOrigin});
+    mHistogramRegistry->get<TH1>(HIST(charmHadronPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis()->SetBinLabel(1 + static_cast<int>(modes::McOrigin::kFromWrongCollision), modes::mcOriginToString(modes::McOrigin::kFromWrongCollision));
+    mHistogramRegistry->get<TH1>(HIST(charmHadronPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis()->SetBinLabel(1 + static_cast<int>(modes::McOrigin::kMissidentified), modes::mcOriginToString(modes::McOrigin::kMissidentified));
     mHistogramRegistry->get<TH1>(HIST(charmHadronPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis()->SetBinLabel(1 + static_cast<int>(modes::McOrigin::kPrompt), modes::mcOriginToString(modes::McOrigin::kPrompt));
     mHistogramRegistry->get<TH1>(HIST(charmHadronPrefix) + HIST(McDir) + HIST(histmanager::getHistName(kOrigin, HistTable)))->GetXaxis()->SetBinLabel(1 + static_cast<int>(modes::McOrigin::kNonPrompt), modes::mcOriginToString(modes::McOrigin::kNonPrompt));
 
@@ -637,8 +646,8 @@ class CharmHadronHistManager
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillMc(T1 const& charmHadronCandidate, T2 const& /*mcParticles*/, T3 const& /*mcMothers*/, T4 const& /*mcPartonicMothers*/)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fillMc(T1 const& charmHadronCandidate, T5 const& col, T2 const& /*mcParticles*/, T3 const& /*mcMothers*/, T4 const& /*mcPartonicMothers*/)
   {
     // no matched generated particle: reconstructed, but not a true D0
     if (!charmHadronCandidate.has_fMcParticle()) {
@@ -654,9 +663,19 @@ class CharmHadronHistManager
     mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kTrueEtaVsEta, HistTable)), mcParticle.eta(), charmHadronCandidate.eta());
     mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kTruePhiVsPhi, HistTable)), mcParticle.phi(), charmHadronCandidate.phi());
 
-    // origin is resolved to prompt / non-prompt in the mc builder
-    mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), mcParticle.origin());
-    mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kPtVsOrigin, HistTable)), charmHadronCandidate.pt(), mcParticle.origin());
+    // origin of a correctly identified charm hadron is resolved to prompt / non-prompt in the mc builder (instead of
+    // physical primary); a wrong collision or a different pdg code is checked here, as for the other particles.
+    // The matching accepts antiparticles, so a reflection (e.g. a D0bar reconstructed under the D0 hypothesis) carries
+    // the label of the antiparticle and is counted as misidentified. A Lc reflection (proton and pion swapped) has the
+    // pdg code of the Lc, it shows up as a misidentified proton prong in the mc histograms of the prongs
+    float origin = mcParticle.origin();
+    if (mcParticle.fMcColId() != col.fMcColId()) {
+      origin = static_cast<float>(modes::McOrigin::kFromWrongCollision);
+    } else if (mcParticle.pdgCode() != mPdgCode) {
+      origin = static_cast<float>(modes::McOrigin::kMissidentified);
+    }
+    mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kOrigin, HistTable)), origin);
+    mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kPtVsOrigin, HistTable)), charmHadronCandidate.pt(), origin);
     mHistogramRegistry->fill(HIST(charmHadronPrefix) + HIST(McDir) + HIST(getHistName(kPdg, HistTable)), mcParticle.pdgCode());
 
     // pdg of the mother, i.e. the beauty hadron for non-prompt D0s

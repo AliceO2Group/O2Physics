@@ -602,7 +602,7 @@ class CascadeBuilder
       auto posDaughter = cascade.template posTrack_as<T7>();
 
       auto negDaughter = cascade.template negTrack_as<T7>();
-      fillDaughterRows(bachelor, posDaughter, negDaughter, trackProducts, trackBuilder);
+      fillDaughterRows(bachelor, posDaughter, negDaughter, trackProducts, trackBuilder, [](auto const& /*dau*/) {});
 
       fillCascade(collisionBuilder, cascadeProducts, cascade, col);
     }
@@ -631,7 +631,7 @@ class CascadeBuilder
       auto posDaughter = cascade.template posTrack_as<T8>();
 
       auto negDaughter = cascade.template negTrack_as<T8>();
-      fillDaughterRows(bachelor, posDaughter, negDaughter, trackProducts, trackBuilder);
+      fillDaughterRows(bachelor, posDaughter, negDaughter, trackProducts, trackBuilder, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); });
 
       fillCascade(collisionBuilder, cascadeProducts, cascade, col);
       if constexpr (modes::isEqual(cascadeType, modes::Cascade::kXi)) {
@@ -782,15 +782,16 @@ class CascadeBuilder
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillDaughterRows(T1 const& bachelor, T2 const& posDaughter, T3 const& negDaughter, T4& trackProducts, T5& trackBuilder)
+  /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter labels in mc processing)
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename F>
+  void fillDaughterRows(T1 const& bachelor, T2 const& posDaughter, T3 const& negDaughter, T4& trackProducts, T5& trackBuilder, F&& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;
     }
-    mBachelorRow = trackBuilder.getDaughterRow(bachelor, trackProducts);
-    mPosDaughterRow = trackBuilder.getDaughterRow(posDaughter, trackProducts);
-    mNegDaughterRow = trackBuilder.getDaughterRow(negDaughter, trackProducts);
+    mBachelorRow = trackBuilder.getDaughterRow(bachelor, trackProducts, onNewDaughter);
+    mPosDaughterRow = trackBuilder.getDaughterRow(posDaughter, trackProducts, onNewDaughter);
+    mNegDaughterRow = trackBuilder.getDaughterRow(negDaughter, trackProducts, onNewDaughter);
   }
 
   /// fill the decay table: rest frame angles of the bachelor (mass mBachelor) in the cascade rest frame, Lambda mass and
@@ -942,7 +943,7 @@ class CascadeBuilderDerivedToDerived
   }
 
   /// Same as processXis, but also writes the xi's own FXiLabels row
-  /// (the daughters are copied without mc labels). xiTable must be joined with FXiLabels upstream.
+  /// (the daughters are copied together with their mc labels). xiTable must be joined with FXiLabels upstream.
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14>
   void processXisWithMc(T1 const& col, T2 const& /*xiTable*/, T3 const& oldDaughterTable, T4& partitionXi, T5& trackBuilder, T6& cache, T7& newXiTable, T8& newTrackTable, T9& newCollisionTable,
                         T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, auto& mcProducts)
@@ -953,10 +954,13 @@ class CascadeBuilderDerivedToDerived
 
     auto xiSlice = partitionXi->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts); };
+
     for (auto const& xi : xiSlice) {
-      int64_t bachelorRow = trackBuilder.getDaughterRow(xi.bachelorDaughterId(), oldDaughterTable, newTrackTable);
-      int64_t posDaughterRow = trackBuilder.getDaughterRow(xi.posDaughterId(), oldDaughterTable, newTrackTable);
-      int64_t negDaughterRow = trackBuilder.getDaughterRow(xi.negDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t bachelorRow = trackBuilder.getDaughterRow(xi.bachelorDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(xi.posDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(xi.negDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newXiTable.producedXis(newCollisionTable.producedCollision.lastIndex(),
                              xi.signedPt(),

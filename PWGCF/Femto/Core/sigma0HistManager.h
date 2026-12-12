@@ -332,11 +332,10 @@ class Sigma0HistManager
   }
 
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
-  void fill(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters, T4 const& photons, T5 const& col, T6 const& /*mcParticles*/, T7 const& /*mcMothers*/, T8 const& /*mcPartonicMothers*/)
+  void fill(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters, T4 const& photons, T5 const& col, T6 const& mcParticles, T7 const& mcMothers, T8 const& /*mcPartonicMothers*/)
   {
-    // daughters carry no mc labels, so they only get reco (and qa) histograms
     if (mPlotDaughters) {
-      this->template fillLambdaDaughters<mode>(sigma0Candidate, lambdas, daughters);
+      this->template fillLambdaDaughters<mode>(sigma0Candidate, lambdas, daughters, col, mcParticles, mcMothers);
     }
     // photons carry no mc labels, so the photon daughter only gets reco (and qa) histograms
     if (mPlotPhoton) {
@@ -357,8 +356,8 @@ class Sigma0HistManager
 
  private:
   /// reconstruct the Lambda daughters at the Lambda decay vertex from the Lambda and its decay table
-  template <modes::Mode mode, typename T1, typename T2, typename T3>
-  void fillLambdaDaughters(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename... Ts>
+  void fillLambdaDaughters(T1 const& sigma0Candidate, T2 const& lambdas, T3 const& daughters, Ts const&... mc)
   {
     auto lambda = lambdas.rawIteratorAt(sigma0Candidate.lambdaId() - lambdas.offset());
     // Lambda -> p pi-, AntiLambda -> pi+ antiproton
@@ -368,8 +367,16 @@ class Sigma0HistManager
     const auto momenta = decaykinematics::reconstructDaughters(lambda.pt(), lambda.eta(), lambda.phi(), lambda.mass(), mPos, mNeg, lambda.thetaStar(), lambda.psiStar());
     const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
     const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
-    mPosDauManager.template fill<mode>(pos.pt, pos.eta, pos.phi, daughters.rawIteratorAt(lambda.posDaughterId() - daughters.offset()));
-    mNegDauManager.template fill<mode>(neg.pt, neg.eta, neg.phi, daughters.rawIteratorAt(lambda.negDaughterId() - daughters.offset()));
+    auto posDaughter = daughters.rawIteratorAt(lambda.posDaughterId() - daughters.offset());
+    auto negDaughter = daughters.rawIteratorAt(lambda.negDaughterId() - daughters.offset());
+    if constexpr (sizeof...(Ts) == 0) {
+      mPosDauManager.template fill<mode>(pos.pt, pos.eta, pos.phi, posDaughter);
+      mNegDauManager.template fill<mode>(neg.pt, neg.eta, neg.phi, negDaughter);
+    } else {
+      // in mc processing (mc = col, mcParticles, mcMothers) the daughters are also compared to their expected pdg code
+      mPosDauManager.template fill<mode>(pos.pt, pos.eta, pos.phi, posDaughter, isLambda ? PDG_t::kProton : PDG_t::kPiPlus, mc...);
+      mNegDauManager.template fill<mode>(neg.pt, neg.eta, neg.phi, negDaughter, isLambda ? PDG_t::kPiMinus : PDG_t::kProtonBar, mc...);
+    }
   }
 
   // Sigma0 -> Lambda (p pi-) gamma; AntiSigma0 -> AntiLambda (pbar pi+) gamma

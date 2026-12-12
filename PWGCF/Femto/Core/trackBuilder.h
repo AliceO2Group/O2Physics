@@ -970,8 +970,16 @@ class TrackBuilder
   /// each track is stored only once per dataframe, so candidates sharing a daughter point to the same row.
   /// The row stores the index of the track in the track table if the track was stored there as a
   /// (primary) track before, otherwise -1.
+  /// onNewDaughter(daughter) is called exactly once for every new daughter row, e.g. to write the matching
+  /// FDaughterLabels row in mc processing, which keeps the label table joinable with the daughter table
   template <typename T1, typename T2>
   int64_t getDaughterRow(T1 const& daughter, T2& trackProducts)
+  {
+    return this->getDaughterRow(daughter, trackProducts, [](auto const& /*dau*/) {});
+  }
+
+  template <typename T1, typename T2, typename F>
+  int64_t getDaughterRow(T1 const& daughter, T2& trackProducts, F&& onNewDaughter)
   {
     auto result = utils::getIndex(daughter.globalIndex(), mDaughterIndexMap);
     if (result) {
@@ -1009,6 +1017,9 @@ class TrackBuilder
     }
     if (mProduceDaughterProtonPids) {
       trackProducts.producedDaughterProtonPids(daughter.tpcNSigmaPr());
+    }
+    if (mProduceDaughters || mProduceLiteDaughters) {
+      onNewDaughter(daughter);
     }
     mDaughterIndexMap.emplace(daughter.globalIndex(), row);
     return row;
@@ -1223,8 +1234,16 @@ class TrackBuilderDerivedToDerived
   /// copy a daughter of a composite particle to the new daughter table, once per daughter row.
   /// The index into the track table is translated to the new track table (-1 if the track is not copied as a track),
   /// so the tracks of the collision have to be processed before its composite particles
+  /// onNewDaughter(daughter) is called exactly once for every new daughter row with the old daughter row,
+  /// e.g. to copy its FDaughterLabels row in mc processing
   template <typename T1, typename T2>
   int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& trackProducts)
+  {
+    return this->getDaughterRow(daughterId, daughterTable, trackProducts, [](auto const& /*dau*/) {});
+  }
+
+  template <typename T1, typename T2, typename F>
+  int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& trackProducts, F&& onNewDaughter)
   {
     auto result = utils::getIndex(daughterId, mDaughterIndexMap);
     if (result) {
@@ -1234,6 +1253,7 @@ class TrackBuilderDerivedToDerived
     const int64_t trackIndex = daughter.has_track() ? utils::getIndex(daughter.trackId(), indexMap).value_or(-1) : -1;
     trackProducts.producedDaughters(trackIndex);
     const int64_t row = trackProducts.producedDaughters.lastIndex();
+    onNewDaughter(daughter);
     mDaughterIndexMap.emplace(daughterId, row);
     return row;
   }

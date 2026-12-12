@@ -85,6 +85,8 @@ using FemtoMcTracks = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels>;
 // opt-in: carries the packed purity tables and FTrackDcas through to the re-written MC output --
 // needs the upstream producer's TrackTables.produceItsPurity/produceTpcPurity/produceTofPurity/produceTrackDcas enabled
 using FemtoMcTracksWithFitVars = o2::soa::Join<FemtoTracksWithFitVars, o2::aod::FTrackLabels>;
+// daughters with their mc labels, copied in the mc processes
+using FemtoMcDaughters = o2::soa::Join<o2::aod::FDaughters, o2::aod::FDaughterLabels>;
 using FemtoMcLambdas = o2::soa::Join<FemtoLambdasWithFitVars, o2::aod::FLambdaLabels>;
 using FemtoMcXis = o2::soa::Join<FemtoXisWithFitVars, o2::aod::FXiLabels>;
 using FemtoMcSigma = o2::soa::Join<FemtoSigma, o2::aod::FSigmaLabels>;
@@ -758,7 +760,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksMcWithFitVars, "Process tracks with MC information, carrying through their purity and DCA (fraction-extraction) tables", false);
 
   void processLambdasMcWithFitVars(femtotables::FilteredFemtoMcCollisions const& cols,
-                                   femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                                   femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                    femtotables::FemtoMcLambdas const& lambdas,
                                    o2::aod::FMcCols const& mcCols,
                                    femtotables::FemtoMcParticles const& mcParticles,
@@ -783,7 +785,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdasMcWithFitVars, "Process lambdas only with MC information, carrying through their fraction-extraction table (no tracks are written, the daughters go to the daughter table)", false);
 
   void processTracksLambdasMcWithFitVars(femtotables::FilteredFemtoMcCollisions const& cols,
-                                         femtotables::FemtoMcTracksWithFitVars const& tracks, o2::aod::FDaughters const& daughters,
+                                         femtotables::FemtoMcTracksWithFitVars const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                          femtotables::FemtoMcLambdas const& lambdas,
                                          o2::aod::FMcCols const& mcCols,
                                          femtotables::FemtoMcParticles const& mcParticles,
@@ -812,7 +814,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksLambdasMcWithFitVars, "Process lambdas and tracks with MC information, carrying through the tracks' purity/DCA tables and the lambdas' fraction-extraction table", false);
 
   void processTracksXisMcWithFitVars(femtotables::FilteredFemtoMcCollisions const& cols,
-                                     femtotables::FemtoMcTracksWithFitVars const& tracks, o2::aod::FDaughters const& daughters,
+                                     femtotables::FemtoMcTracksWithFitVars const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                      femtotables::FemtoMcXis const& xis,
                                      o2::aod::FMcCols const& mcCols,
                                      femtotables::FemtoMcParticles const& mcParticles,
@@ -841,7 +843,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksXisMcWithFitVars, "Process tracks and xis with MC information, carrying through the tracks' purity/DCA tables and the xis' fraction-extraction table", false);
 
   void processLambdasXisMcWithFitVars(femtotables::FilteredFemtoMcCollisions const& cols,
-                                      femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                                      femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                       femtotables::FemtoMcLambdas const& lambdas,
                                       femtotables::FemtoMcXis const& xis,
                                       o2::aod::FMcCols const& mcCols,
@@ -870,7 +872,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdasXisMcWithFitVars, "Process lambdas and xis with MC information, carrying through their fraction-extraction tables", false);
 
   void processTracksSigmaMc(femtotables::FilteredFemtoMcCollisions const& cols,
-                            femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                            femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                             femtotables::FemtoMcSigma const& sigma,
                             o2::aod::FMcCols const& mcCols,
                             femtotables::FemtoMcParticles const& mcParticles,
@@ -900,7 +902,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaMc, "Process sigma and tracks with MC information", false);
 
   void processTracksSigmaExtendedWithTofMc(femtotables::FilteredFemtoMcCollisions const& cols,
-                                           femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                                           femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                            femtotables::FemtoMcSigmaExtendedWithTof const& sigma,
                                            o2::aod::FMcCols const& mcCols,
                                            femtotables::FemtoMcParticles const& mcParticles,
@@ -930,7 +932,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaExtendedWithTofMc, "Process sigma (with SigmaExtras and SigmaTofPids) and tracks with MC information", false);
 
   void processTracksSigmaPlusMc(femtotables::FilteredFemtoMcCollisions const& cols,
-                                femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                                femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                 femtotables::FemtoMcSigmaPlus const& sigmaplus,
                                 o2::aod::FMcCols const& mcCols,
                                 femtotables::FemtoMcParticles const& mcParticles,
@@ -960,7 +962,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusMc, "Process sigmaPlus and tracks with MC information", false);
 
   void processTracksSigmaPlusExtendedWithTofMc(femtotables::FilteredFemtoMcCollisions const& cols,
-                                               femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                                               femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                                femtotables::FemtoMcSigmaPlusExtendedWithTof const& sigmaplus,
                                                o2::aod::FMcCols const& mcCols,
                                                femtotables::FemtoMcParticles const& mcParticles,
@@ -990,7 +992,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusExtendedWithTofMc, "Process sigmaPlus (with SigmaPlusExtras and SigmaPlusTofPids) and tracks with MC information", false);
 
   void processTracksSigmaPlusPcmMc(femtotables::FilteredFemtoMcCollisions const& cols,
-                                   femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                                   femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                    femtotables::FemtoMcSigmaPlusPcm const& sigmapluspcm,
                                    o2::aod::FMcCols const& mcCols,
                                    femtotables::FemtoMcParticles const& mcParticles,
@@ -1020,7 +1022,7 @@ struct FemtoProducerDerivedToDerived {
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksSigmaPlusPcmMc, "Process sigmaPlusPcm (with SigmaPlusPcmMlScores, selected on the BDT score) and tracks with MC information", false);
 
   void processTracksSigmaPlusPcmExtendedMc(femtotables::FilteredFemtoMcCollisions const& cols,
-                                           femtotables::FemtoMcTracks const& tracks, o2::aod::FDaughters const& daughters,
+                                           femtotables::FemtoMcTracks const& tracks, femtotables::FemtoMcDaughters const& daughters,
                                            femtotables::FemtoMcSigmaPlusPcmExtended const& sigmapluspcm,
                                            o2::aod::FMcCols const& mcCols,
                                            femtotables::FemtoMcParticles const& mcParticles,

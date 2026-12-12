@@ -792,7 +792,7 @@ class KinkBuilder
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
 
       auto daughter = kink.template trackDaug_as<T7>();
-      fillDaughterRow(daughter, trackProducts, trackBuilder);
+      fillDaughterRow(daughter, trackProducts, trackBuilder, [](auto const& /*dau*/) {});
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
         fillSigma(col, collisionBuilder, kinkProducts, kink, daughter);
       }
@@ -826,7 +826,7 @@ class KinkBuilder
       collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
 
       auto daughter = kink.template trackDaug_as<T8>();
-      fillDaughterRow(daughter, trackProducts, trackBuilder);
+      fillDaughterRow(daughter, trackProducts, trackBuilder, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); });
 
       if constexpr (modes::isEqual(kinkType, modes::Kink::kSigma)) {
         fillSigma(col, collisionBuilder, kinkProducts, kink, daughter);
@@ -956,13 +956,14 @@ class KinkBuilder
     }
   }
 
-  template <typename T1, typename T2, typename T3>
-  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder)
+  /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter label in mc processing)
+  template <typename T1, typename T2, typename T3, typename F>
+  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder, F&& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;
     }
-    mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts);
+    mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts, onNewDaughter);
   }
 
   /// fill the decay table: rest frame angles of the charged daughter (mass massCharged) in the Sigma rest frame and the kink
@@ -1282,7 +1283,7 @@ class SigmaPlusPcmBuilder
 
       auto daughter = sigmaPlusPcm.template protonTrack_as<T8>();
       if (mProduceDecays || mProduceLiteDecays) {
-        mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts);
+        mDaughterRow = trackBuilder.getDaughterRow(daughter, trackProducts, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); });
       }
       fillSigmaPlusPcm(collisionBuilder, kinkProducts, sigmaPlusPcm);
       mcBuilder.template fillMcSigmaPlusPcmWithLabel<system>(sigmaPlusPcm, daughter, mcParticles, mcCols, mcProducts);
@@ -1530,8 +1531,11 @@ class KinkBuilderDerivedToDerived
 
     auto sigmaSlice = partitionSigma->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts); };
+
     for (auto const& sigma : sigmaSlice) {
-      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigma.chaDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigma.chaDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newSigmaTable.producedSigmas(newCollisionTable.producedCollision.lastIndex(),
                                    sigma.signedPt(),
@@ -1555,8 +1559,11 @@ class KinkBuilderDerivedToDerived
 
     auto sigmaPlusSlice = partitionSigmaPlus->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts); };
+
     for (auto const& sigmaPlus : sigmaPlusSlice) {
-      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlus.chaDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlus.chaDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newSigmaPlusTable.producedSigmaPluses(newCollisionTable.producedCollision.lastIndex(),
                                             sigmaPlus.signedPt(),
@@ -1603,8 +1610,11 @@ class KinkBuilderDerivedToDerived
 
     auto sigmaPlusPcmSlice = partitionSigmaPlusPcm->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts); };
+
     for (auto const& sigmaPlusPcm : sigmaPlusPcmSlice) {
-      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlusPcm.chaDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t chaDaughterRow = trackBuilder.getDaughterRow(sigmaPlusPcm.chaDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newSigmaPlusPcmTable.producedSigmaPlusPcms(newCollisionTable.producedCollision.lastIndex(),
                                                  sigmaPlusPcm.signedPt(),
