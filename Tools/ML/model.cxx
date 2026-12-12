@@ -75,7 +75,9 @@ bool OnnxModel::checkHyperloop(const bool verbose)
 void OnnxModel::initModel(const std::string& localPath, const bool enableOptimizations, const int threads, const uint64_t from, const uint64_t until)
 {
 
-  assert(from <= until);
+  if (from > until) {
+    LOGF(fatal, "from > until");
+  }
 
   LOG(info) << "--- ONNX-ML model ---";
   modelPath = localPath;
