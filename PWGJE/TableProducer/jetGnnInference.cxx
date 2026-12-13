@@ -321,14 +321,17 @@ struct DownloadDirectory {
 
 template <bool isMCD, typename JetTable, typename JetTaggingTable, typename JetDoubleBTaggingTable, typename JetGnnTrackIdsTable, typename JetGnnTracksTable, typename JetGnnInfTrackTable = void, typename JetGnnInfVertexTable = void>
 struct JetGnnInferenceTask {
-  static constexpr int nFlavourClasses = 3;
+  static constexpr int nFlavourClasses = aod::jetgnnscore::MissingFlavourLogits.size();
   static constexpr float invalidGnnScore = -999.f;
   static constexpr float invalidDoubleBScore = -1.f;
-  static constexpr std::size_t nOpenBClasses = 4;
+  static constexpr std::size_t nOpenBClasses = aod::jetgnnscore::MissingOpenBLogits.size();
 
   Produces<JetTaggingTable> taggingTable;
   Produces<JetDoubleBTaggingTable> doubleBTaggingTable;
   Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetOpenBTags, aod::ChargedJetOpenBTags>> openBTaggingTable;
+  Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetFlavourLogits, aod::ChargedJetFlavourLogits>> flavourLogitTable;
+  Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetOpenBLogits, aod::ChargedJetOpenBLogits>> openBLogitTable;
+  Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetTrackOriginLogits, aod::ChargedJetTrackOriginLogits>> trackLogitTable;
   jet_gnn_inference::OptionalProduces<JetGnnInfTrackTable> gnnTrackTable;
   jet_gnn_inference::OptionalProduces<JetGnnInfVertexTable> gnnVertexTable;
   Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetDecayChainClusters, aod::ChargedJetDecayChainClusters>> recoClusters;
@@ -353,6 +356,7 @@ struct JetGnnInferenceTask {
   Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "CCDB timestamp used for all files in the GNN bundle"};
   Configurable<float> dbMin{"dbMin", -15., "minimum GNN Db for QA"};
   Configurable<float> dbMax{"dbMax", 15., "maximum GNN Db for QA"};
+  Configurable<bool> useRawLogits{"useRawLogits", false, "Write raw jet heads and use raw origin logits for full-inference track predictions"};
   Configurable<bool> useBeautyDecayChains{"useBeautyDecayChains", false, "Interpret MC track truth labels using the six decay-chain categories"};
   Configurable<double> minMatchIoU{"minMatchIoU", 0.5, "Minimum shared-track IoU for one-to-one MC decay-chain cluster matching"};
 
@@ -655,6 +659,9 @@ struct JetGnnInferenceTask {
     float db = invalidGnnScore;
     float doubleB = invalidDoubleBScore;
     int8_t nOpenB = -1;
+    std::array<float, nFlavourClasses> flavourLogits = aod::jetgnnscore::MissingFlavourLogits;
+    std::array<float, nOpenBClasses> openBLogits = aod::jetgnnscore::MissingOpenBLogits;
+    std::vector<float> nodeLogits;
   };
 
   // Provisional discriminant: the softmax probability of the exactly-two class.
@@ -672,9 +679,9 @@ struct JetGnnInferenceTask {
   }
 
   template <typename Jet, typename Tracks>
-  float evaluateJet(Jet const& jet, Tracks const& tracks)
+  JetScores evaluateJet(Jet const& jet, Tracks const& tracks)
   {
-    return evaluateJetImpl<false>(jet, tracks, nullptr, nullptr).db;
+    return evaluateJetImpl<false>(jet, tracks, nullptr, nullptr);
   }
 
   template <typename Jet, typename Tracks>
@@ -757,17 +764,28 @@ struct JetGnnInferenceTask {
     JetScores scores;
     const auto flavourLogits = getOutput(gnnSlots.flavour, nFlavourClasses, "flavour_logits", !fullInference);
     scores.db = jettaggingutilities::getDb(std::vector<float>(flavourLogits.begin(), flavourLogits.end()), gnnManifest.fC);
+    if (useRawLogits) {
+      std::ranges::copy(flavourLogits, scores.flavourLogits.begin());
+    }
+    if (gnnSlots.openB >= 0 && (fullInference || useRawLogits)) {
+      const auto logits = getOutput(gnnSlots.openB, nOpenBClasses, "open_b_logits");
+      if (useRawLogits) {
+        std::ranges::copy(logits, scores.openBLogits.begin());
+      }
+      if constexpr (fullInference) {
+        scores.doubleB = getDoubleBScore(std::span<const float, nOpenBClasses>{logits});
+        if (scores.doubleB != invalidDoubleBScore) {
+          scores.nOpenB = static_cast<int8_t>(std::ranges::max_element(logits) - logits.begin());
+        }
+      }
+    }
     if constexpr (fullInference) {
       const auto nEdges = trkFeat.size() * trkFeat.size();
       const auto nOutputEdges = gnnManifest.packed ? trkFeat.size() * (trkFeat.size() + 1) / 2 : nEdges;
       const auto edgeLogits = getOutput(gnnSlots.edge, nOutputEdges, "edge_logits");
       const auto nodeLogits = getOutput(gnnSlots.track, trkFeat.size() * gnnManifest.nTrackOrigins, "track_origin_logits");
-      if (gnnSlots.openB >= 0) {
-        const auto logits = getOutput(gnnSlots.openB, nOpenBClasses, "open_b_logits");
-        scores.doubleB = getDoubleBScore(std::span<const float, nOpenBClasses>{logits});
-        if (scores.doubleB != invalidDoubleBScore) {
-          scores.nOpenB = static_cast<int8_t>(std::ranges::max_element(logits) - logits.begin());
-        }
+      if (useRawLogits) {
+        scores.nodeLogits.assign(nodeLogits.begin(), nodeLogits.end());
       }
       if (gnnManifest.packed) {
         if (deepSets && scores.nOpenB < 0) {
@@ -809,6 +827,15 @@ struct JetGnnInferenceTask {
     return scores;
   }
 
+  void writeJetTags(JetScores const& scores)
+  {
+    taggingTable(0, -1.f, scores.db);
+    if (useRawLogits) {
+      flavourLogitTable(scores.flavourLogits.data());
+      openBLogitTable(scores.openBLogits.data());
+    }
+  }
+
   void processDummy(aod::JetCollisions::iterator const&)
   {
   }
@@ -824,10 +851,10 @@ struct JetGnnInferenceTask {
         LOG(fatal) << "GNN inference requires jets ordered by collision with valid collision indices.";
       }
       const bool acceptedJet = acceptedCollision && isAcceptedJet<JetTracksExt>(jet);
-      const float db = acceptedJet ? evaluateJet(jet, tracks) : invalidGnnScore;
-      taggingTable(0, -1.f, db);
+      const auto scores = acceptedJet ? evaluateJet(jet, tracks) : JetScores{};
+      writeJetTags(scores);
       if (acceptedJet) {
-        fillHistograms(jet, db);
+        fillHistograms(jet, scores.db);
       }
     }
   }
@@ -878,7 +905,7 @@ struct JetGnnInferenceTask {
           trackScores.assign(nTracks, invalidGnnScore);
           vertexIndices.assign(nTracks, 0);
         }
-        taggingTable(0, -1.f, scores.db);
+        writeJetTags(scores);
         // Preserve positional alignment when the jet or the optional head has no prediction.
         doubleBTaggingTable(scores.doubleB);
         openBTaggingTable(scores.nOpenB);
@@ -888,12 +915,21 @@ struct JetGnnInferenceTask {
         for (std::size_t nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex) {
           auto const& node = nodes[nodeIndex];
           // Thin prediction tables join positionally with the input backbone.
-          if (node.globalIndex() != gnnTrackTable.lastIndex() + 1 ||
+          if (node.globalIndex() != (useRawLogits ? trackLogitTable.lastIndex() : gnnTrackTable.lastIndex()) + 1 ||
               node.jetId() != jet.globalIndex() || node.trackIndex() != nodeIndex) {
             LOG(fatal) << "GNN backbone rows are not in jet/node order; refusing a misaligned track prediction table.";
           }
           const auto recoId = vertexIndices[nodeIndex];
-          gnnTrackTable(trackScores[nodeIndex], recoId);
+          if (useRawLogits) {
+            auto logits = aod::jetgnnscore::MissingTrackOriginLogits;
+            if (!scores.nodeLogits.empty()) {
+              auto prediction = std::span<const float>(scores.nodeLogits).subspan(nodeIndex * gnnManifest.nTrackOrigins, gnnManifest.nTrackOrigins);
+              std::ranges::copy(prediction, logits.begin());
+            }
+            trackLogitTable(logits.data(), recoId);
+          } else {
+            gnnTrackTable(trackScores[nodeIndex], recoId);
+          }
           uint16_t truthId = 0;
           if constexpr (isMCD) {
             truthId = std::max<int16_t>(0, node.vertexIndex());
