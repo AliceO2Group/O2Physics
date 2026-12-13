@@ -306,11 +306,9 @@ struct kstarInJets {
       histos.add("QA_RawpT_mcdPt", "#it{p}_{T,jet det}", kTH1F, {axisPt});
       histos.add("QA_RawpT_mcdEta", "#eta_{jet det}", kTH1F, {{100, -1.0, 1.0}});
       histos.add("QA_RawpT_mcdPhi", "#phi_{jet det}", kTH1F, {{80, -1.0, 7.}});
-
       histos.add("QA_RawpT_mcpPt", "#it{p}_{T,jet, part}", kTH1F, {axisPt});
       histos.add("QA_RawpT_mcpEta", "#eta_{jet part}", kTH1F, {{100, -1.0, 1.0}});
       histos.add("QA_RawpT_mcpPhi", "#phi_{jet part}", kTH1F, {{80, -1.0, 7.}});
-      
     }
 
     // Jet
@@ -525,7 +523,7 @@ struct kstarInJets {
     if (cfgEventCutQA && QA) {
       histos.fill(HIST("hEvent_Cut"), 8);
     }
-    if (!event.selection_bit(aod::evsel::kIsTriggerTVX)){
+    if (!event.selection_bit(aod::evsel::kIsTriggerTVX)) {
       return {false, 9};
     }
 
@@ -649,8 +647,8 @@ struct kstarInJets {
     if (cfgTrackCirclePIDCut) {
       tpcpid = std::abs(candidate.tpcNSigmaKa());
 
-      if (tpcpid >= cfgTrackTPCPIDnSig){
-	return false;
+      if (tpcpid >= cfgTrackTPCPIDnSig) {
+        return false;
       }
       tofpid = 0;
 
@@ -659,7 +657,6 @@ struct kstarInJets {
       } else {
         if (cfgTrackTOFHard) {
           return false;
-	  // tofpid = 999;
         }
       }
       if (tpcpid * tpcpid + tofpid * tofpid < cfgTrackCircleValue) {
@@ -710,23 +707,17 @@ struct kstarInJets {
     if (cfgTrackCirclePIDCut) {
       tpcpid = std::abs(candidate.tpcNSigmaPi());
 
-      if (tpcpid >= cfgTrackTPCPIDnSig){
-	return false;
+      if (tpcpid >= cfgTrackTPCPIDnSig) {
+        return false;
       }
       tofpid = 0;
-      
-      
-      // if (std::abs(candidate.tpcNSigmaPi()) < cfgTrackTPCPIDnSig) {
-      //   tpcpid = std::abs(candidate.tpcNSigmaPi());
-      // }
-      // tofpid = 0;
 
       if (candidate.hasTOF()) {
         tofpid = std::abs(candidate.tofNSigmaPi());
       } else {
         if (cfgTrackTOFHard) {
           return false;
-	  // tofpid = 999;
+          // tofpid = 999;
         }
       }
       if (tpcpid * tpcpid + tofpid * tofpid < cfgTrackCircleValue) {
@@ -977,7 +968,6 @@ struct kstarInJets {
         //==============================
         //| Jets: Track Reconstruction
         //==============================
-
         bool jetFlag = false;
         int goodjets = 0;
         double jetpt = 0;
@@ -1030,7 +1020,6 @@ struct kstarInJets {
           histos.fill(HIST("hUSS_KPi_Truth_Jets"), centrality, jetpt, lTrueResonance.Pt(), lTrueResonance.M());
         }
       }
-
     } // TrueRecoCandidates
   } // JetTrackSlicingMC
 
@@ -1868,7 +1857,6 @@ struct kstarInJets {
       histos.fill(HIST("QA_RawpT_mcpEta"), mcpjet.eta());
       histos.fill(HIST("QA_RawpT_mcpPhi"), mcpjet.phi());
     }
-
 
     for (const auto& mcParticle : mcParticles) {
       if (!KPidaughters(mcParticle)) {
