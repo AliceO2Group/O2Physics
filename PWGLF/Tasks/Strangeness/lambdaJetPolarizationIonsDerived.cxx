@@ -57,6 +57,7 @@
 #include <TH2.h>
 #include <TProfile.h>
 #include <TProfile2D.h>
+#include <TProfile3D.h>
 #include <TRandom3.h> // For perpendicular jet direction QAs
 
 #include <algorithm> // std::fill, for resetting the Delta Method accumulators. std::upper_bound, for the mass regions
@@ -172,6 +173,9 @@ struct lambdajetpolarizationionsderived {
     Configurable<bool> doEventMixingQA{"doEventMixingQA", true, "Book and fill the EventMixingQA/ folder. Requires fakePolSwitches.doMixedEventProxies."};
     Configurable<bool> doCompetingMassQA{"doCompetingMassQA", true, "Book and fill the CompetingMassQA/ folder (K0S rejection)."};
     Configurable<bool> doPerV0SubtractionQA{"doPerV0SubtractionQA", true, "Book and fill the PerV0Subtraction/ folder. Requires a fakePolSwitches proxy distortion."}; // For the candidate-by-candidate subtraction of rings estimated with true proxy vs applyProxyDistortion version of it
+    Configurable<bool> doTemplateInputsQA{"doTemplateInputsQA", true, "Book and fill the TemplateInputs/ folder (the two sides of the template correction). Requires the jet-proxy ring reference and one species per lane."};
+    Configurable<bool> doSelfProxyQA{"doSelfProxyQA", true, "Book and fill TemplateChecks/SelfProxy/. Requires the jet-proxy ring reference."}; // Tests whether the V0's own daughters may be the final Leading Particle or not, to quantify the amount of times this happens
+    Configurable<bool> doTemplateChecksQA{"doTemplateChecksQA", true, "Book and fill the TemplateChecks/ folder (two-channel identity, cos(chi) and sin(chi)). Requires the jet-proxy ring reference."};
     Configurable<bool> doProxyDistortionQA{"doProxyDistortionQA", true, "Book and fill the ProxyDistortionQA/ folder (ring overlap and angular correlations). Requires a fakePolSwitches proxy distortion."}; // The distorted proxy against the collision's own one, for any distortion
   } qaSwitches;
 
@@ -296,7 +300,7 @@ struct lambdajetpolarizationionsderived {
       20, 40, 100, 200},
       "Jet p_{T} (GeV)"};
     ConfigurableAxis axisJetPtSigExtract{"axisJetPtSigExtract", {VARIABLE_WIDTH, 0, 5, 10, 12, 16, 20, 25, 30, 35, 40, 60, 100, 200}, "Jet p_{t} (GeV)"};
-    ConfigurableAxis axisEta{"axisEta", {50, -1.0f, 1.0f}, "#eta"};
+    ConfigurableAxis axisEta{"axisEta", {40, -1.0f, 1.0f}, "#eta"}; // Axis made so that TemplateInputs has exact edges at eta = 0.5 and 0.9 (Leading jet and LeadP maximum values)
     ConfigurableAxis axisEtaCoarse{"axisEtaCoarse", {20, -0.9f, 0.9f}, "#eta coarse axis"};
     ConfigurableAxis axisEtaSigExtract{"axisEtaSigExtract", {10, -0.9f, 0.9f}, "#eta coarser axis (sigExtract)"};
     // ConfigurableAxis axisEtaFine{"axisEtaFine", {100, -0.9f, 0.9f}, "#eta fine axis"};
@@ -374,6 +378,18 @@ struct lambdajetpolarizationionsderived {
 
     // For the delta method error propagation (slightly better than just SEM error propagation with TProfiles):
     ConfigurableAxis axisDeltaComponents{"axisDeltaComponents", {5, 0.0, 5.0}, "0: r_k, 1: n_k, 2: r_k^2, 3: n_k^2, 4: r_k*n_k"};
+
+    // Template correction cells (eta_Lambda reuses axisV0EtaCoarse, phi_AEE axisDeltaPhiCoarse and eta_Proxy axisEta, as the AEE profile):
+    ConfigurableAxis axisTemplatePtLambda{"axisTemplatePtLambda", {VARIABLE_WIDTH, 0.0f, 0.3f, 0.6f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 10.0f, 100.0f}, "p_{T}^{#Lambda} (GeV/#it{c})"}; // Must start at 0 (or cover [v0MinPt, v0MaxPt] with doAnalysisLevelCuts), and end in a catch-all, otherwise template misses V0s!
+    ConfigurableAxis axisTemplatePhiLambda{"axisTemplatePhiLambda", {4, 0.f, 1.f}, "(n_{folds}#phi_{#Lambda})/2#pi"}; // The Lambda's phase in a TPC sector (0 and 1 are the sector edges) -- in our many-axes
+                                                                                                                      // THnSparses, this type of compression is mandatory to manage the memory footprint!
+    Configurable<int> templatePhiLambdaFolds{"templatePhiLambdaFolds", static_cast<int>(constants::math::NSectors), "Folds of phi_Lambda for the template cells: the TPC sectors by default, 1 for the absolute azimuth"}; // (choosing 1 here and 36 bins axisTemplatePhiLambda would be an important refinement test)
+    ConfigurableAxis axisTemplateDeltaROverR{"axisTemplateDeltaROverR", {VARIABLE_WIDTH, 0.f, 0.5f, 1.f, 2.5f, 4.f, 25.f}, "#Delta R_{Jet-#Lambda}/R_{Jet} (bins: core, edge, near, mid, far)"};
+    Configurable<int> templateZVtxBins{"templateZVtxBins", 1, "PVz cells of the template, uniform over [-maxZVtxPosition, maxZVtxPosition]"}; // 1 by default, 4 for the PVz refinement test
+
+    // Residual of the two-channel identity R = cos(chi) C + sin(chi) S, which should stay at float precision:
+    // (just a debug axis)
+    ConfigurableAxis axisTwoChannelResidual{"axisTwoChannelResidual", {100, -1e-5f, 1e-5f}, "R - (cos(#chi) C + sin(#chi) S)"};
   } axisConfigurations;
 
   // ===============================
@@ -472,12 +488,16 @@ struct lambdajetpolarizationionsderived {
     XYZVector lambdaLikeUnit3Vec;
     XYZVector protonLikeStarUnit3Vec;
     float v0phi;
-    float v0p; //! |p_Lambda|, only used for the R_z bearing chi
+    float v0p; //! |p_Lambda|, for the bearing chi
+    float v0pt;
     float v0px;
     float v0py;
     float ringPrefactor;
     float protonStarRingBeamComponent;     //! p_D^* on the beam axis (R_z) or on the beam axis made transverse to the Lambda (R_z^T)
     float protonStarHelicityBeamComponent; //! the helicity part that R_z^T removes
+    // Two-channel decomposition R = cos(chi) C + sin(chi) S, with C and S depending on the V0 alone:
+    float ringCosChannel; //! C: (3/alpha) p_D_hat^* \cdot phi_hat for the full ring, 0 for R_z and R_z^T
+    float ringSinChannel; //! S: (3/alpha) p_D_hat^* \cdot theta_hat for the full ring, -(3/alpha) protonStarRingBeamComponent sech(eta_Lambda) for R_z and R_z^T
   };
 
   /// \brief The ring observable and its companions, for one proxy and one V0. The defaults are the values of a missing proxy.
@@ -489,6 +509,9 @@ struct lambdajetpolarizationionsderived {
     // KappaEff moments (cross moment u v and projection weight w):
     float kappaNum = 0.;
     float kappaDen = 1.;
+    // The bearing chi of n around the Lambda, n = cos(chi) phi_hat + sin(chi) theta_hat:
+    float cosChi = 0.;
+    float sinChi = 0.;
     // Longitudinal-ring diagnostics (R_z and R_z^T only):
     float ringPerp = 0.;
     float helicityTerm = 0.;
@@ -535,6 +558,10 @@ struct lambdajetpolarizationionsderived {
   bool doResamplingPassQA = false; // Bool for nProxyResamples > 1
   bool doPerV0Subtraction = false; // doPerV0SubtractionQA && a proxy distortion is on
   bool doDistortionQA = false;     // doProxyDistortionQA && a proxy distortion is on
+  bool doTemplateChecks = false;   // doTemplateChecksQA && the jet-proxy ring reference
+  bool doSelfProxyChecks = false;  // doSelfProxyQA && the jet-proxy ring reference
+  bool doTemplateInputs = false;   // doTemplateInputsQA && the jet-proxy ring reference && one species per lane
+  bool doAEEProfile = false;      // doFakePolDiagnosticsQA || doTemplateInputs: the AEE profile serves both
   bool hasCollisionLevelRef = false; // ringRefDirection != kJetProxy: one ring reference per collision, shared by every proxy
 
   // CheapSigExtract mass-region edges, based on the NSigma configurables, and calculated with a small helper:
@@ -625,6 +652,44 @@ struct lambdajetpolarizationionsderived {
     doDistortionQA = qaSwitches.doProxyDistortionQA && nDistortionsOn > 0;
     if (qaSwitches.doProxyDistortionQA && !doDistortionQA)
       LOG(info) << "qaSwitches.doProxyDistortionQA: no fakePolSwitches proxy distortion enabled, so ProxyDistortionQA/ is not booked.";
+    // The template checks describe the ring around each proxy, so a collision-level reference has none and fills nothing:
+    doTemplateChecks = qaSwitches.doTemplateChecksQA && !hasCollisionLevelRef;
+    if (qaSwitches.doTemplateChecksQA && !doTemplateChecks)
+      LOG(info) << "qaSwitches.doTemplateChecksQA: a collision-level ring reference is in use, so TemplateChecks/ is not booked.";
+    doSelfProxyChecks = qaSwitches.doSelfProxyQA && !hasCollisionLevelRef;
+    if (qaSwitches.doSelfProxyQA && !doSelfProxyChecks)
+      LOG(info) << "qaSwitches.doSelfProxyQA: a collision-level ring reference is in use, so TemplateChecks/SelfProxy/ is not booked.";
+    // The template inputs need the proxy as the ring reference, and one species per lane (the template is built per species):
+    doTemplateInputs = qaSwitches.doTemplateInputsQA && !hasCollisionLevelRef && !(analyseLambda && analyseAntiLambda);
+    if (qaSwitches.doTemplateInputsQA && hasCollisionLevelRef)
+      LOG(warning) << "qaSwitches.doTemplateInputsQA: a collision-level ring reference is in use, so TemplateInputs/ is not booked.";
+    if (qaSwitches.doTemplateInputsQA && analyseLambda && analyseAntiLambda)
+      LOG(warning) << "qaSwitches.doTemplateInputsQA: BothHyperons lane, so TemplateInputs/ is not booked (the template is built per species).";
+    // Every candidate of the AEE profile must fall in a template cell, so the pT cells must cover the V0 pT range:
+    // (v0MinPt and v0MaxPt only apply with doAnalysisLevelCuts; without them no pT cut applies here, so the cells must start at 0)
+    if (doTemplateInputs) {
+      const AxisSpec templatePtAxis{axisConfigurations.axisTemplatePtLambda};
+      const double ptLow = templatePtAxis.binEdges.front(), ptHigh = templatePtAxis.binEdges.back();
+      if (analysisLevelCuts.doAnalysisLevelCuts && (ptLow > analysisLevelCuts.v0MinPt + 1e-6 || ptHigh < analysisLevelCuts.v0MaxPt - 1e-6))
+        LOG(fatal) << "axisTemplatePtLambda spans [" << ptLow << ", " << ptHigh << "] GeV/c, which does not cover [v0MinPt, v0MaxPt] = ["
+                   << analysisLevelCuts.v0MinPt.value << ", " << analysisLevelCuts.v0MaxPt.value << "]: some candidates of the AEE profile would miss every template cell.";
+      if (!analysisLevelCuts.doAnalysisLevelCuts) {
+        if (ptLow > 1e-6)
+          LOG(fatal) << "axisTemplatePtLambda starts at " << ptLow << " GeV/c, but doAnalysisLevelCuts is off (no V0 pT cut): the candidates below would miss every template cell. Start it at 0.";
+        LOG(info) << "axisTemplatePtLambda: doAnalysisLevelCuts is off, so the candidates above " << ptHigh << " GeV/c miss every template cell.";
+      }
+      // The phi_Lambda cells hold a phase, in [0, 1) whatever the number of folds:
+      const AxisSpec templatePhiAxis{axisConfigurations.axisTemplatePhiLambda};
+      if (axisConfigurations.templatePhiLambdaFolds < 1 || templatePhiAxis.binEdges.front() > 1e-6 || templatePhiAxis.binEdges.back() < 1. - 1e-6)
+        LOG(fatal) << "axisTemplatePhiLambda spans [" << templatePhiAxis.binEdges.front() << ", " << templatePhiAxis.binEdges.back() << "] with templatePhiLambdaFolds = "
+                   << axisConfigurations.templatePhiLambdaFolds.value << ": it must span the phase [0, 1], with at least one fold.";
+      if (axisConfigurations.templateZVtxBins < 1)
+        LOG(fatal) << "templateZVtxBins = " << axisConfigurations.templateZVtxBins.value << ": the template needs at least one PVz cell.";
+    }
+    // The AEE profile serves both FakePolDrivers/ and the template, at the same path:
+    doAEEProfile = qaSwitches.doFakePolDiagnosticsQA || doTemplateInputs;
+    if (doTemplateInputs && !qaSwitches.doFakePolDiagnosticsQA)
+      LOG(info) << "qaSwitches.doTemplateInputsQA: doFakePolDiagnosticsQA is off, so FakePolDrivers/PhiAEE/<Proxy>/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion is booked alone.";
     // forceJetDirectionSmudge width, from the configured jet radius:
     smearSigma = 0.05 * jetR;
 
@@ -1376,10 +1441,6 @@ struct lambdajetpolarizationionsderived {
       histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableVsPhiAEEVsProxyEtaVsMass", "<#it{R}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy}; m_{p#pi};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEtaSigExtract, axisConfigurations.axisLambdaMassSigExtract});
       histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableVsPhiAEEVsProxyEtaVsMass", "<#it{R}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy}; m_{p#pi};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEtaSigExtract, axisConfigurations.axisLambdaMassSigExtract});
       histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableVsPhiAEEVsProxyEtaVsMass", "<#it{R}>_{SubJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy}; m_{p#pi};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEtaSigExtract, axisConfigurations.axisLambdaMassSigExtract});
-      // p2dRingObservableVsPhiAEEVsProxyEta, split in CheapSigExtract mass regions (bin 1 sideband, bin 2 peak):
-      histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion", "<#it{R}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
-      histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion", "<#it{R}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
-      histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion", "<#it{R}>_{SubJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
 
       // The same profiles collapsed onto the five mass regions:
       // (high statistics for a simpler lookup)
@@ -1619,6 +1680,92 @@ struct lambdajetpolarizationionsderived {
     histos.add("KinematicsQA/LeadJet/h2dEtaVsPVz", "Lead Jet #eta Vs PVz;#eta;Primary Vertex Z [cm];Counts", kTH2D, {axisConfigurations.axisEta, axisConfigurations.axisPVz});
     histos.add("KinematicsQA/SubJet/h2dEtaVsPVz", "SubLead Jet #eta Vs PVz;#eta;Primary Vertex Z [cm];Counts", kTH2D, {axisConfigurations.axisEta, axisConfigurations.axisPVz});
     histos.add("KinematicsQA/LeadP/h2dEtaVsPVz", "Lead Ptc #eta Vs PVz;#eta;Primary Vertex Z [cm];Counts", kTH2D, {axisConfigurations.axisEta, axisConfigurations.axisPVz});
+
+    // TemplateChecks/: the per-proxy inputs for a new "template method" correction procedure for final results:
+    if (doTemplateChecks) {
+      // Two-channel identity checks R = cos(chi) C + sin(chi) S for every ring mode:
+      histos.add("TemplateChecks/LeadP/hTwoChannelResidual", "Two-channel residual (LeadP);#it{R} - (cos#chi #it{C} + sin#chi #it{S});Counts", kTH1D, {axisConfigurations.axisTwoChannelResidual});
+      histos.add("TemplateChecks/LeadJet/hTwoChannelResidual", "Two-channel residual (LeadJet);#it{R} - (cos#chi #it{C} + sin#chi #it{S});Counts", kTH1D, {axisConfigurations.axisTwoChannelResidual});
+      histos.add("TemplateChecks/SubJet/hTwoChannelResidual", "Two-channel residual (SubJet);#it{R} - (cos#chi #it{C} + sin#chi #it{S});Counts", kTH1D, {axisConfigurations.axisTwoChannelResidual});
+
+      // The bearing of n around the Lambda vs the proxy eta (the distributions behind the pair side's means):
+      histos.add("TemplateChecks/LeadP/h2dCosChiVsProxyEta", "cos#chi vs #eta (LeadP);cos#chi;#eta_{LeadP};Counts", kTH2D, {axisConfigurations.axisCosTheta, axisConfigurations.axisEta});
+      histos.add("TemplateChecks/LeadJet/h2dCosChiVsProxyEta", "cos#chi vs #eta (LeadJet);cos#chi;#eta_{LeadJet};Counts", kTH2D, {axisConfigurations.axisCosTheta, axisConfigurations.axisEta});
+      histos.add("TemplateChecks/SubJet/h2dCosChiVsProxyEta", "cos#chi vs #eta (SubJet);cos#chi;#eta_{SubJet};Counts", kTH2D, {axisConfigurations.axisCosTheta, axisConfigurations.axisEta});
+      histos.add("TemplateChecks/LeadP/h2dSinChiVsProxyEta", "sin#chi vs #eta (LeadP);sin#chi;#eta_{LeadP};Counts", kTH2D, {axisConfigurations.axisCosTheta, axisConfigurations.axisEta});
+      histos.add("TemplateChecks/LeadJet/h2dSinChiVsProxyEta", "sin#chi vs #eta (LeadJet);sin#chi;#eta_{LeadJet};Counts", kTH2D, {axisConfigurations.axisCosTheta, axisConfigurations.axisEta});
+      histos.add("TemplateChecks/SubJet/h2dSinChiVsProxyEta", "sin#chi vs #eta (SubJet);sin#chi;#eta_{SubJet};Counts", kTH2D, {axisConfigurations.axisCosTheta, axisConfigurations.axisEta});
+    }
+
+    // TemplateChecks/SelfProxy/: tests whether the V0's own daughters may exactly match the event's leading jet or be its leading particle:
+    // "Classes" are: 0, no daughter in the proxy; 1, a daughter within jetR of the jet axis, and the jet above its pT threshold without it;
+    // 2, a daughter within jetR of the jet axis, and the jet below its pT threshold without it; 3, a daughter is the leading particle.
+    if (doSelfProxyChecks) {
+      const AxisSpec selfProxyClassAxis{4, 0., 4., "self-proxy class"}; // TODO: probably think of a better way of designing this together with other axes?
+      const AxisSpec proxySideAxis{2, -1., 1., "#eta_{Proxy} side"};
+      histos.add("TemplateChecks/SelfProxy/LeadJet/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion", "<#it{R}>_{LeadJet} vs self-proxy class vs proxy side vs mass region;self-proxy class;#eta_{LeadJet} side;mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {selfProxyClassAxis, proxySideAxis, {2, 0., 2.}});
+      histos.add("TemplateChecks/SelfProxy/LeadP/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion", "<#it{R}>_{LeadP} vs self-proxy class vs proxy side vs mass region;self-proxy class;#eta_{LeadP} side;mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {selfProxyClassAxis, proxySideAxis, {2, 0., 2.}});
+      histos.add("TemplateChecks/SelfProxy/SubJet/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion", "<#it{R}>_{SubJet} vs self-proxy class vs proxy side vs mass region;self-proxy class;#eta_{SubJet} side;mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {selfProxyClassAxis, proxySideAxis, {2, 0., 2.}});
+      // Labels (the entries per class are the counts):
+      for (TAxis* classAxis : {histos.get<TProfile3D>(HIST("TemplateChecks/SelfProxy/LeadJet/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion"))->GetXaxis(),
+                               histos.get<TProfile3D>(HIST("TemplateChecks/SelfProxy/LeadP/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion"))->GetXaxis(),
+                               histos.get<TProfile3D>(HIST("TemplateChecks/SelfProxy/SubJet/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion"))->GetXaxis()}) {
+        classAxis->SetBinLabel(1, "0: none");
+        classAxis->SetBinLabel(2, "1: in jet");
+        classAxis->SetBinLabel(3, "2: in jet, needed for minPt");
+        classAxis->SetBinLabel(4, "3: is LeadP");
+      }
+      for (TAxis* sideAxis : {histos.get<TProfile3D>(HIST("TemplateChecks/SelfProxy/LeadJet/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion"))->GetYaxis(),
+                              histos.get<TProfile3D>(HIST("TemplateChecks/SelfProxy/LeadP/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion"))->GetYaxis(),
+                              histos.get<TProfile3D>(HIST("TemplateChecks/SelfProxy/SubJet/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion"))->GetYaxis()}) {
+        sideAxis->SetBinLabel(1, "#eta < 0");
+        sideAxis->SetBinLabel(2, "#eta > 0");
+      }
+    }
+
+    // The AEE profile of the template correction, also part of FakePolDrivers/: one object at one path, booked by either switch
+    // p2dRingObservableVsPhiAEEVsProxyEta, split in CheapSigExtract mass regions (bin 1 sideband, bin 2 peak):
+    if (doAEEProfile) {
+      histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion", "<#it{R}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+      histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion", "<#it{R}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+      histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion", "<#it{R}>_{SubJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+    }
+
+    // TemplateInputs/: the two sides of the template correction, per proxy
+    if (doTemplateInputs) {
+      // Axes with titles and names, as a THnSparse takes no axis titles from the histogram title:
+      const AxisSpec templateAxisEtaLambda{axisConfigurations.axisV0EtaCoarse, "#eta_{#Lambda}", "etaLambda"};
+      const AxisSpec templateAxisPtLambda{axisConfigurations.axisTemplatePtLambda, "p_{T}^{#Lambda} (GeV/#it{c})", "ptLambda"};
+      const AxisSpec templateAxisPhiLambda{axisConfigurations.axisTemplatePhiLambda, "#phi_{#Lambda}", "phiLambdaPhase"};
+      const AxisSpec templateAxisDeltaROverR{axisConfigurations.axisTemplateDeltaROverR, "#DeltaR_{own}/R", "deltaROwnOverR"};
+      // PVz over the accepted range (the event filter keeps |PVz| < maxZVtxPosition):
+      const AxisSpec templateAxisZVtx{axisConfigurations.templateZVtxBins.value, -eventSelections.maxZVtxPosition.value, eventSelections.maxZVtxPosition.value, "PVz (cm)", "Zvtx"};
+      const AxisSpec templateAxisPhiAEE{axisConfigurations.axisDeltaPhiCoarse, "#phi_{#Lambda-like}-#phi_{p-like}^{*}", "phiAEE"};
+      const AxisSpec templateAxisProxyEta{axisConfigurations.axisEta, "#eta_{Proxy}", "etaProxy"};
+      const AxisSpec templateAxisMassRegion{2, 0., 2., "mass region (1 sideband, 2 peak)", "massRegion"};
+      // The moment axis holds three histograms in one (the same CPU, 20-40% less memory than three THnSparse):
+      // Lambda side: moment 0, 1, 2 would be hnLambdaSideCounts, hnLambdaSideCosChannel and hnLambdaSideSinChannel (weights 1, C and S)
+      // Pair side: moment 0, 1, 2 would be hnPairSideCounts, hnPairSideCosChi and hnPairSideSinChi (weights 1, cos(chi) and sin(chi))
+      const AxisSpec templateAxisMomentLambdaSide{3, -0.5, 2.5, "moment (0: counts, 1: #it{C}, 2: #it{S})", "moment"};
+      const AxisSpec templateAxisMomentPairSide{3, -0.5, 2.5, "moment (0: counts, 1: cos#chi, 2: sin#chi)", "moment"};
+
+      // Lambda side, vs phi_AEE (Sumw2 is on, last argument, as the weights are signed):
+      histos.add("TemplateInputs/LeadJet/hnLambdaSide", "Template #Lambda side (LeadJet)", kTHnSparseD, {templateAxisEtaLambda, templateAxisPtLambda, templateAxisPhiLambda, templateAxisDeltaROverR, templateAxisZVtx, templateAxisPhiAEE, templateAxisMassRegion, templateAxisMomentLambdaSide}, true);
+      histos.add("TemplateInputs/LeadP/hnLambdaSide", "Template #Lambda side (LeadP)", kTHnSparseD, {templateAxisEtaLambda, templateAxisPtLambda, templateAxisPhiLambda, templateAxisDeltaROverR, templateAxisZVtx, templateAxisPhiAEE, templateAxisMassRegion, templateAxisMomentLambdaSide}, true);
+      histos.add("TemplateInputs/SubJet/hnLambdaSide", "Template #Lambda side (SubJet)", kTHnSparseD, {templateAxisEtaLambda, templateAxisPtLambda, templateAxisPhiLambda, templateAxisDeltaROverR, templateAxisZVtx, templateAxisPhiAEE, templateAxisMassRegion, templateAxisMomentLambdaSide}, true);
+      // Pair side, vs eta_Proxy of the reference actually used:
+      histos.add("TemplateInputs/LeadJet/hnPairSide", "Template pair side (LeadJet)", kTHnSparseD, {templateAxisEtaLambda, templateAxisPtLambda, templateAxisPhiLambda, templateAxisDeltaROverR, templateAxisZVtx, templateAxisProxyEta, templateAxisMassRegion, templateAxisMomentPairSide}, true);
+      histos.add("TemplateInputs/LeadP/hnPairSide", "Template pair side (LeadP)", kTHnSparseD, {templateAxisEtaLambda, templateAxisPtLambda, templateAxisPhiLambda, templateAxisDeltaROverR, templateAxisZVtx, templateAxisProxyEta, templateAxisMassRegion, templateAxisMomentPairSide}, true);
+      histos.add("TemplateInputs/SubJet/hnPairSide", "Template pair side (SubJet)", kTHnSparseD, {templateAxisEtaLambda, templateAxisPtLambda, templateAxisPhiLambda, templateAxisDeltaROverR, templateAxisZVtx, templateAxisProxyEta, templateAxisMassRegion, templateAxisMomentPairSide}, true);
+
+      // The AEE profile's two parts, cos(chi) C and sin(chi) S, on its own axes (they sum to it, V0 by V0):
+      histos.add("TemplateInputs/LeadJet/p3dRingAzimuthalPartVsPhiAEEVsProxyEtaVsMassRegion", "<cos#chi #it{C}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<cos#chi #it{C}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+      histos.add("TemplateInputs/LeadP/p3dRingAzimuthalPartVsPhiAEEVsProxyEtaVsMassRegion", "<cos#chi #it{C}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<cos#chi #it{C}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+      histos.add("TemplateInputs/SubJet/p3dRingAzimuthalPartVsPhiAEEVsProxyEtaVsMassRegion", "<cos#chi #it{C}>_{SubJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<cos#chi #it{C}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+      histos.add("TemplateInputs/LeadJet/p3dRingPolarPartVsPhiAEEVsProxyEtaVsMassRegion", "<sin#chi #it{S}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<sin#chi #it{S}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+      histos.add("TemplateInputs/LeadP/p3dRingPolarPartVsPhiAEEVsProxyEtaVsMassRegion", "<sin#chi #it{S}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<sin#chi #it{S}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+      histos.add("TemplateInputs/SubJet/p3dRingPolarPartVsPhiAEEVsProxyEtaVsMassRegion", "<sin#chi #it{S}>_{SubJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy} vs mass region;#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};mass region (1 sideband, 2 peak);<sin#chi #it{S}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta, {2, 0., 2.}});
+    }
 
     // ProxyDistortionQA/: the distorted proxy against the collision's own one, for any fakePolSwitches proxy distortion
     // (Booked per proxy, as each proxy is distorted on its own. The mixing-specific QA stays in EventMixingQA/ below)
@@ -2186,6 +2333,7 @@ struct lambdajetpolarizationionsderived {
   /// \param v0RingInputs the per-V0 quantities, computed once and shared by every proxy.
   /// \note  R = (3/alpha) p_D_hat^* \cdot n, with n = (t_hat x p_Lambda)/|t_hat x p_Lambda|. The longitudinal modes keep only
   ///        the beam-axis part of p_D^* (R_z) or that part made transverse to the Lambda (R_z^T).
+  /// \note  cos(chi) = n \cdot phi_hat = (n_y p_x - n_x p_y)/p_T and sin(chi) = n \cdot theta_hat = -n_z |p|/p_T, for every ring mode.
   /// \note  Call it only for a valid proxy: a missing proxy keeps the ProxyRingCache defaults.
   ProxyRingCache computeProxyRing(const XYZVector& proxyUnitVec, float proxyPhi, const V0RingInputs& v0RingInputs)
   {
@@ -2193,6 +2341,9 @@ struct lambdajetpolarizationionsderived {
     XYZVector cross = proxyUnitVec.Cross(v0RingInputs.lambdaLike3Vec);
     const float invCrossNorm = 1.f / cross.R(); // Caching the .R() result
     const float ringFullUnit = v0RingInputs.protonLikeStarUnit3Vec.Dot(cross) * invCrossNorm; // v: the unitless full ring
+    const float invCrossNormPt = invCrossNorm / v0RingInputs.v0pt;
+    ringCache.cosChi = (cross.Y() * v0RingInputs.v0px - cross.X() * v0RingInputs.v0py) * invCrossNormPt;
+    ringCache.sinChi = -cross.Z() * v0RingInputs.v0p * invCrossNormPt;
     if (!longitudinalRingMode) {
       ringCache.ringObservable = ringFullUnit;
     } else {
@@ -2202,7 +2353,7 @@ struct lambdajetpolarizationionsderived {
       // Diagnostics only: the complement R - R_long, the helicity term R_z - R_z^T, and the bearing chi:
       ringCache.ringPerp = v0RingInputs.ringPrefactor * (ringFullUnit - ringCache.ringObservable);
       ringCache.helicityTerm = v0RingInputs.ringPrefactor * v0RingInputs.protonStarHelicityBeamComponent * ringCache.nz;
-      ringCache.chi = std::atan2(-cross.Z() * v0RingInputs.v0p, cross.Y() * v0RingInputs.v0px - cross.X() * v0RingInputs.v0py);
+      ringCache.chi = std::atan2(ringCache.sinChi, ringCache.cosChi);
     }
     ringCache.kappaNum = ringCache.ringObservable * ringFullUnit; // u v (u^2 for the full ring)
     // Adding the prefactor related to the CP-violating decay (decay constants have different signs). Prefactor goes last!
@@ -2684,7 +2835,9 @@ struct lambdajetpolarizationionsderived {
               histos.fill(HIST("EventMixingQA/IdentityChecks/LeadP/hMixedEventIdentityFlags"), 3);
 
             // Possible shared-track case in event splitting, done in a log scale:
-            const float angularSeparation = std::hypot(mixedProxyInfo.proxy.eta - proxy.eta, wrapToPiFast(mixedProxyInfo.proxy.phi - proxy.phi));
+            const float deltaEtaMixed = mixedProxyInfo.proxy.eta - proxy.eta;
+            const float deltaPhiMixed = wrapToPiFast(mixedProxyInfo.proxy.phi - proxy.phi);
+            const float angularSeparation = std::sqrt(deltaEtaMixed * deltaEtaMixed + deltaPhiMixed * deltaPhiMixed);
             histos.fill(HIST("EventMixingQA/IdentityChecks/LeadP/hMixedEventLogAngularSep"), angularSeparation > 0.f ? std::log10(angularSeparation) : -7.f);
           }
         };
@@ -3002,6 +3155,10 @@ struct lambdajetpolarizationionsderived {
           // Calculating the azimuthal angle between the Lambda and the proton:
           // (Phi is defined in (-PI,PI] in ROOT::Math::Cartesian3D, thus kept the wrapping)
           float deltaPhiLambdaProtonStar = wrapToPiFast(lambdaLikeUnit3Vec.Phi() - protonLikeStarUnit3Vec.Phi());
+          // The float cast can round a value just below PI up to PI, the axes' excluded upper edge (an overflow), so it folds back to -PI:
+          if (deltaPhiLambdaProtonStar >= constants::math::PI)
+            deltaPhiLambdaProtonStar -= constants::math::TwoPI;
+
           // Rewriting the proton star angle in a [0,2PI) interval (axis conventions), as ROOT::Math::Cartesian3D defines it in (-PI,PI]:
           const float protonLikeStarPhiWrap = RecoDecay::constrainAngle(protonLikeStarUnit3Vec.Phi(), 0.f);
 
@@ -3017,7 +3174,7 @@ struct lambdajetpolarizationionsderived {
           // Ring prefactor: same as polPrefactor, but forcePolSignQA inverts it for antiLambdas only
           const float polPrefactor = isLambda ? PolPrefactorLambda : PolPrefactorAntiLambda;
           const float ringPrefactor = (fakePolSwitches.forcePolSignQA && !isLambda) ? -polPrefactor : polPrefactor;
-          const float v0p = longitudinalRingMode ? lambdaLike3Vec.R() : 0.f; // |p_Lambda|, only used for the R_z bearing chi
+          const float v0p = lambdaLike3Vec.R(); // |p_Lambda|, for the bearing chi
           // Longitudinal rings: p* projected on the beam axis (R_z) or on the beam axis made transverse to the Lambda (R_z^T),
           // which removes the helicity component (p* \cdot p_Lambda) \hat p_Lambda,z. That component is kept apart for the diagnostics.
           const float protonStarHelicityBeamComponent = cosFakePol * lambdaLikeUnit3Vec.Z(); // Equals (p* \cdot p_Lambda) \hat p_Lambda,z
@@ -3039,6 +3196,14 @@ struct lambdajetpolarizationionsderived {
           const float invProtonStarPt = (protonStarPt > 1e-6f) ? (1.0f / protonStarPt) : 0.0f;
           const float invV0pt = (v0pt > 1e-6f) ? (1.0f / v0pt) : 0.0f;
 
+          // p_D_hat^* on the Lambda's radial, azimuthal and polar unit vectors (rho_hat, phi_hat and theta_hat):
+          const float protonStarRhoUnitVec = (protonLikeStarUnit3Vec.X() * v0px + protonLikeStarUnit3Vec.Y() * v0py) * invV0pt;
+          const float protonStarPhiUnitVec = (protonLikeStarUnit3Vec.Y() * v0px - protonLikeStarUnit3Vec.X() * v0py) * invV0pt;
+          const float protonStarThetaUnitVec = (v0pz * protonStarRhoUnitVec - v0pt * protonLikeStarUnit3Vec.Z()) / v0p; // theta_hat = tanh(eta) rho_hat - sech(eta) z_hat
+          // The two channels of the ring:
+          const float ringCosChannel = longitudinalRingMode ? 0.f : ringPrefactor * protonStarPhiUnitVec; // (n_z = -sin(chi) sech(eta) makes the longitudinal rings pure sin(chi))
+          const float ringSinChannel = longitudinalRingMode ? -ringPrefactor * protonStarRingBeamComponent * v0pt / v0p : ringPrefactor * protonStarThetaUnitVec;
+
           // Rotating into "Aee frame" (rotated by -phi_proton*):
           // p_{x,AEE} = pT^Lambda cos(phi_Lambda - phi_p*),  p_{y,AEE} = pT^Lambda sin(phi_Lambda - phi_p*)
           const float v0pxAee = (v0px * protonLikeStarUnit3Vec.X() + v0py * protonLikeStarUnit3Vec.Y()) * invProtonStarPt;
@@ -3050,8 +3215,8 @@ struct lambdajetpolarizationionsderived {
 
           // PrimeV0 frame: -- polStarYPrimeV0 is the ring observable computed with the beam as the jet proxy 
           // (a control that carries no jet-correlated ring signal, but the full AEE bias and possible \hat z vortices)
-          const float polStarXPrimeV0 = polPrefactor * (protonLikeStarUnit3Vec.X() * v0px + protonLikeStarUnit3Vec.Y() * v0py) * invV0pt;
-          const float polStarYPrimeV0 = polPrefactor * (protonLikeStarUnit3Vec.Y() * v0px - protonLikeStarUnit3Vec.X() * v0py) * invV0pt;
+          const float polStarXPrimeV0 = polPrefactor * protonStarRhoUnitVec;
+          const float polStarYPrimeV0 = polPrefactor * protonStarPhiUnitVec;
 
           if (qaSwitches.doFakePolDiagnosticsQA) {
             // Another reconstruction efficiency measure:
@@ -3110,8 +3275,8 @@ struct lambdajetpolarizationionsderived {
           histos.fill(HIST("KinematicsQA/ProtonStar/h2dV0EtaVsPrStarEta"), v0eta, protonLikeStarUnit3Vec.Eta());
 
           // Per-V0 inputs of the ring, shared by every proxy:
-          const V0RingInputs v0RingInputs{lambdaLike3Vec, lambdaLikeUnit3Vec, protonLikeStarUnit3Vec, v0phi, v0p, v0px, v0py,
-                                          ringPrefactor, protonStarRingBeamComponent, protonStarHelicityBeamComponent};
+          const V0RingInputs v0RingInputs{lambdaLike3Vec, lambdaLikeUnit3Vec, protonLikeStarUnit3Vec, v0phi, v0p, v0pt, v0px, v0py,
+                                          ringPrefactor, protonStarRingBeamComponent, protonStarHelicityBeamComponent, ringCosChannel, ringSinChannel};
 
           ////////////////////////////////////////////
           // Ring observable: one computeProxyRing() call per proxy
@@ -3519,7 +3684,6 @@ struct lambdajetpolarizationionsderived {
             histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsMass"), deltaPhiLambdaProtonStar, v0LambdaLikeMass, ringCache.ringObservable);
             histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsProxyEta"), deltaPhiLambdaProtonStar, proxy.eta, ringCache.ringObservable);
             histos.fill(phiAeeFolderPath + HIST("/p3dRingObservableVsPhiAEEVsProxyEtaVsMass"), deltaPhiLambdaProtonStar, proxy.eta, v0LambdaLikeMass, ringCache.ringObservable);
-            histos.fill(phiAeeFolderPath + HIST("/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion"), deltaPhiLambdaProtonStar, proxy.eta, massRegion, ringCache.ringObservable); // massRegion = -1 (neither region) lands in the underflow
             if (proxyEtaPos) {
               histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsMassPosProxyEta"), deltaPhiLambdaProtonStar, v0LambdaLikeMass, ringCache.ringObservable);
               histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsProxyEtaSign"), deltaPhiLambdaProtonStar, 0.5, ringCache.ringObservable);
@@ -3596,6 +3760,86 @@ struct lambdajetpolarizationionsderived {
             }
           };
 
+          // TemplateChecks/ of one proxy:
+          auto fillTemplateChecks = [&](auto proxyTypeTag, const ProxyKinematics& proxy, const ProxyRingCache& ringCache) {
+            // Gets the enum value at compile time via decltype's ::value, so HIST() can use it (a for loop over the enum would only give it at runtime):
+            constexpr int idxProxy = decltype(proxyTypeTag)::value;
+            constexpr auto folderPath = HIST("TemplateChecks/") + HIST(ProxyNames[idxProxy]);
+            histos.fill(folderPath + HIST("/hTwoChannelResidual"), ringCache.ringObservable - (ringCache.cosChi * ringCosChannel + ringCache.sinChi * ringSinChannel));
+            histos.fill(folderPath + HIST("/h2dCosChiVsProxyEta"), ringCache.cosChi, proxy.eta);
+            histos.fill(folderPath + HIST("/h2dSinChiVsProxyEta"), ringCache.sinChi, proxy.eta);
+          };
+
+          // TemplateChecks/SelfProxy/ of one proxy:
+          // -- Inputs:
+          // proxy: the proxy actually used (its eta side, and the ring).
+          // ownProxy: the collision's own proxy, before any distortion (the "class").
+          auto fillSelfProxyChecks = [&](auto proxyTypeTag, const ProxyKinematics& proxy, const ProxyKinematics& ownProxy, const ProxyRingCache& ringCache) {
+            // Gets the enum value at compile time via decltype's ::value, so HIST() can use it (a for loop over the enum would only give it at runtime):
+            constexpr int idxProxy = decltype(proxyTypeTag)::value;
+            float selfProxyClass = 0.5f; // Class 0 unless a daughter is found in the proxy
+            if constexpr (idxProxy == kLeadP) {
+              // A kinematic match, as the tables hold no track index
+              // (somewhat loose cuts for the match, just to have a cheap probe)
+              auto isLeadParticle = [&](float pt, float eta, float phi) {
+                return std::abs(pt / ownProxy.pt - 1.f) < 0.01f && std::abs(eta - ownProxy.eta) < 0.01f && std::abs(wrapToPiFast(phi - ownProxy.phi)) < 0.05f;
+              };
+              if (isLeadParticle(protonLikePt, protonLikeEta, protonLikePhi) || isLeadParticle(pionLikePt, pionLikeEta, pionLikePhi))
+                selfProxyClass = 3.5f;
+            } else {
+              // A daughter within jetR of the jet axis may be a constituent (not necessarily, as we are using anti-kT, but this is a cheap estimate):
+              const float deltaEtaProton = protonLikeEta - ownProxy.eta;
+              const float deltaPhiProton = wrapToPiFast(protonLikePhi - ownProxy.phi);
+              const float deltaEtaPion = pionLikeEta - ownProxy.eta;
+              const float deltaPhiPion = wrapToPiFast(pionLikePhi - ownProxy.phi);
+              const float jetRSquared = jetR * jetR;
+              const float daughtersPtInJet = (deltaEtaProton * deltaEtaProton + deltaPhiProton * deltaPhiProton < jetRSquared ? protonLikePt : 0.f) +
+                                             (deltaEtaPion * deltaEtaPion + deltaPhiPion * deltaPhiPion < jetRSquared ? pionLikePt : 0.f);
+              if (daughtersPtInJet > 0.f) {
+                const float minJetPt = (idxProxy == kLeadJet) ? analysisLevelCutsJets.minLeadJetPt : analysisLevelCutsJets.minSubJetPt; // This task's thresholds (the producer's may be higher)
+                selfProxyClass = (ownProxy.pt - daughtersPtInJet > minJetPt) ? 1.5f : 2.5f;
+              }
+            }
+            histos.fill(HIST("TemplateChecks/SelfProxy/") + HIST(ProxyNames[idxProxy]) + HIST("/p3dRingObservableVsSelfProxyClassVsProxySideVsMassRegion"), selfProxyClass, (proxy.eta < 0.f) ? -0.5f : 0.5f, massRegion, ringCache.ringObservable);
+          };
+
+          // The AEE profile of one proxy, at its FakePolDrivers/ path (booked by doFakePolDiagnosticsQA or doTemplateInputsQA):
+          auto fillAEEProfile = [&](auto proxyTypeTag, const ProxyKinematics& proxy, const ProxyRingCache& ringCache) {
+            // Gets the enum value at compile time via decltype's ::value, so HIST() can use it (a for loop over the enum would only give it at runtime):
+            constexpr int idxProxy = decltype(proxyTypeTag)::value;
+            histos.fill(HIST("FakePolDrivers/PhiAEE/") + HIST(ProxyNames[idxProxy]) + HIST("/p3dRingObservableVsPhiAEEVsProxyEtaVsMassRegion"), deltaPhiLambdaProtonStar, proxy.eta, massRegion, ringCache.ringObservable); // massRegion = -1 (neither region) lands in the underflow
+          };
+
+          // TemplateInputs/ of one proxy:
+          // -- Inputs:
+          // proxy: the proxy actually used (pair side and the AEE profile's parts).
+          // ownProxy: the collision's own proxy, before any distortion (the near/far classes of the cells).
+          auto fillTemplateInputs = [&](auto proxyTypeTag, const ProxyKinematics& proxy, const ProxyKinematics& ownProxy, const ProxyRingCache& ringCache) {
+            // Gets the enum value at compile time via decltype's ::value, so HIST() can use it (a for loop over the enum would only give it at runtime):
+            constexpr int idxProxy = decltype(proxyTypeTag)::value;
+            constexpr auto folderPath = HIST("TemplateInputs/") + HIST(ProxyNames[idxProxy]);
+            // The AEE profile's two parts, filled exactly like it (massRegion = -1 lands in the underflow):
+            histos.fill(folderPath + HIST("/p3dRingAzimuthalPartVsPhiAEEVsProxyEtaVsMassRegion"), deltaPhiLambdaProtonStar, proxy.eta, massRegion, ringCache.cosChi * ringCosChannel);
+            histos.fill(folderPath + HIST("/p3dRingPolarPartVsPhiAEEVsProxyEtaVsMassRegion"), deltaPhiLambdaProtonStar, proxy.eta, massRegion, ringCache.sinChi * ringSinChannel);
+            if (massRegion < 0.f) // The gaps between the mass regions belong to no cell
+              return;
+            const float deltaEtaOwn = v0eta - ownProxy.eta;
+            const float deltaPhiOwn = wrapToPiFast(v0phi - ownProxy.phi);
+            const float deltaROwnOverR = std::sqrt(deltaEtaOwn * deltaEtaOwn + deltaPhiOwn * deltaPhiOwn) / jetR;
+            // The Lambda's phase in a TPC sector (O2's sector k spans [k, k+1] x 20 degrees, and v0phi is in [0, 2pi)):
+            const float phiLambdaPhase = std::fmod(v0phi * axisConfigurations.templatePhiLambdaFolds / constants::math::TwoPI, 1.f);
+            // Lambda side, in the first pass only (its cell fractions are the same in every pass):
+            if (idxResampling == 0) {
+              histos.fill(folderPath + HIST("/hnLambdaSide"), v0eta, v0pt, phiLambdaPhase, deltaROwnOverR, collisionPVz, deltaPhiLambdaProtonStar, massRegion, 0.f, 1.f);
+              histos.fill(folderPath + HIST("/hnLambdaSide"), v0eta, v0pt, phiLambdaPhase, deltaROwnOverR, collisionPVz, deltaPhiLambdaProtonStar, massRegion, 1.f, ringCosChannel);
+              histos.fill(folderPath + HIST("/hnLambdaSide"), v0eta, v0pt, phiLambdaPhase, deltaROwnOverR, collisionPVz, deltaPhiLambdaProtonStar, massRegion, 2.f, ringSinChannel);
+            }
+            // Pair side, in every pass:
+            histos.fill(folderPath + HIST("/hnPairSide"), v0eta, v0pt, phiLambdaPhase, deltaROwnOverR, collisionPVz, proxy.eta, massRegion, 0.f, 1.f);
+            histos.fill(folderPath + HIST("/hnPairSide"), v0eta, v0pt, phiLambdaPhase, deltaROwnOverR, collisionPVz, proxy.eta, massRegion, 1.f, ringCache.cosChi);
+            histos.fill(folderPath + HIST("/hnPairSide"), v0eta, v0pt, phiLambdaPhase, deltaROwnOverR, collisionPVz, proxy.eta, massRegion, 2.f, ringCache.sinChi);
+          };
+
           // PerV0Subtraction/ of each proxy: computing the D = R_own - R_distortion difference for this V0.
           // -- Inputs:
           // proxy: the distorted proxy actually used.
@@ -3633,6 +3877,10 @@ struct lambdajetpolarizationionsderived {
           if (leadP.isValid) {
             fillRingObservable(ProxyTypeTag<kLeadP>, leadP, hasCollisionLevelRef ? refUnitVec.Z() : leadPZ, leadPEtaPos, ringCacheLeadP); // Passes refUnitVec.Z() as a cheap alternative in the current implementation of kFixedX
             fillIntegratedCuts(ProxyTypeTag<kLeadP>, kinematicLeadPCheck, ringCacheLeadP);
+            if (doTemplateChecks)
+              fillTemplateChecks(ProxyTypeTag<kLeadP>, leadP, ringCacheLeadP);
+            if (doSelfProxyChecks)
+              fillSelfProxyChecks(ProxyTypeTag<kLeadP>, leadP, ownLeadP, ringCacheLeadP);
             if (doPerV0Subtraction)
               fillPerV0Subtraction(ProxyTypeTag<kLeadP>, leadP, ringCacheLeadP, ownRingCacheLeadP);
             if (doResamplingPassQA)
@@ -3680,6 +3928,10 @@ struct lambdajetpolarizationionsderived {
           if (leadJet.isValid) {
             fillRingObservable(ProxyTypeTag<kLeadJet>, leadJet, hasCollisionLevelRef ? refUnitVec.Z() : leadJetZ, leadJetEtaPos, ringCacheLeadJet); // Passes refUnitVec.Z() as a cheap alternative in the current implementation of kFixedX
             fillIntegratedCuts(ProxyTypeTag<kLeadJet>, kinematicLeadJetCheck, ringCacheLeadJet);
+            if (doTemplateChecks)
+              fillTemplateChecks(ProxyTypeTag<kLeadJet>, leadJet, ringCacheLeadJet);
+            if (doSelfProxyChecks)
+              fillSelfProxyChecks(ProxyTypeTag<kLeadJet>, leadJet, ownLeadJet, ringCacheLeadJet);
             if (doPerV0Subtraction)
               fillPerV0Subtraction(ProxyTypeTag<kLeadJet>, leadJet, ringCacheLeadJet, ownRingCacheLeadJet);
             if (doResamplingPassQA)
@@ -3737,6 +3989,10 @@ struct lambdajetpolarizationionsderived {
           if (subJet.isValid) {
             fillRingObservable(ProxyTypeTag<kSubJet>, subJet, 0.f, subJetEtaPos, ringCacheSubJet); // (proxyZ unused: no SubJet RingKernel)
             fillIntegratedCuts(ProxyTypeTag<kSubJet>, kinematicSubJetCheck, ringCacheSubJet);
+            if (doTemplateChecks)
+              fillTemplateChecks(ProxyTypeTag<kSubJet>, subJet, ringCacheSubJet);
+            if (doSelfProxyChecks)
+              fillSelfProxyChecks(ProxyTypeTag<kSubJet>, subJet, ownSubJet, ringCacheSubJet);
             if (doPerV0Subtraction)
               fillPerV0Subtraction(ProxyTypeTag<kSubJet>, subJet, ringCacheSubJet, ownRingCacheSubJet);
             if (doResamplingPassQA)
@@ -3762,6 +4018,24 @@ struct lambdajetpolarizationionsderived {
             if (leadP.isValid)
               fillFakePolDiagnostics(ProxyTypeTag<kLeadP>, leadP, leadPEtaPos, false, ringCacheLeadP); // (no strict variant for the LeadP)
           } // end doFakePolDiagnosticsQA (eta-dependence block)
+
+          // The template correction: its AEE profile (also part of FakePolDrivers/) and its two sides:
+          if (doAEEProfile) {
+            if (leadJet.isValid)
+              fillAEEProfile(ProxyTypeTag<kLeadJet>, leadJet, ringCacheLeadJet);
+            if (subJet.isValid)
+              fillAEEProfile(ProxyTypeTag<kSubJet>, subJet, ringCacheSubJet);
+            if (leadP.isValid)
+              fillAEEProfile(ProxyTypeTag<kLeadP>, leadP, ringCacheLeadP);
+          }
+          if (doTemplateInputs) {
+            if (leadJet.isValid)
+              fillTemplateInputs(ProxyTypeTag<kLeadJet>, leadJet, ownLeadJet, ringCacheLeadJet);
+            if (subJet.isValid)
+              fillTemplateInputs(ProxyTypeTag<kSubJet>, subJet, ownSubJet, ringCacheSubJet);
+            if (leadP.isValid)
+              fillTemplateInputs(ProxyTypeTag<kLeadP>, leadP, ownLeadP, ringCacheLeadP);
+          }
         } // end v0s loop
 
         // Flush the Delta Method accumulators to the actual O2 histograms (once per collision):
