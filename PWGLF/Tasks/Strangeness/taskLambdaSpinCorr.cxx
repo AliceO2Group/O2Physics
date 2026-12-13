@@ -686,7 +686,6 @@ struct LfTaskLambdaSpinCorr {
       std::vector<std::vector<bool>> pairStatus(rows, std::vector<bool>(cols, false));
       histos.fill(HIST("hv0Mult"), groupV01.size());
       for (auto& [t1, t2] : soa::combinations(o2::soa::CombinationsFullIndexPolicy(groupV01, groupV02))) {
-        bool pairfound = false;
         if (t2.index() <= t1.index()) {
           continue;
         }
@@ -826,13 +825,9 @@ struct LfTaskLambdaSpinCorr {
           } else {
             continue;
           }
-          pairfound = true;
           pairStatus[t3.index()][t2.index()] = true;
           // LOGF(info, "v0 id: (%d, %d)", t3.index(), t2.index());
-          if (pairfound) {
-            // LOGF(info, "Pair found");
-            break;
-          }
+          break;
         }
       }
     }
@@ -1030,7 +1025,6 @@ struct LfTaskLambdaSpinCorr {
       std::vector<std::vector<bool>> pairStatus(rows, std::vector<bool>(cols, false));
       histos.fill(HIST("hv0Mult"), groupV01.size());
       for (auto& [t1, t2] : soa::combinations(o2::soa::CombinationsFullIndexPolicy(groupV01, groupV02))) {
-        bool pairfound = false;
         if (t2.index() <= t1.index()) {
           continue;
         }
@@ -1170,11 +1164,8 @@ struct LfTaskLambdaSpinCorr {
           } else {
             continue;
           }
-          pairfound = true;
           pairStatus[t3.index()][t2.index()] = true;
-          if (pairfound) {
-            break;
-          }
+          break;
         }
       }
     }
@@ -1293,7 +1284,6 @@ struct LfTaskLambdaSpinCorr {
       }
       bool pairStatus[1150][1150] = {{false}};
       for (auto& [t1, t2] : soa::combinations(o2::soa::CombinationsFullIndexPolicy(groupV01, groupV02))) {
-        bool pairfound = false;
         if (t2.index() <= t1.index()) {
           continue;
         }
@@ -1380,12 +1370,8 @@ struct LfTaskLambdaSpinCorr {
           if (aLambdaTag2 && lambdaTag3) {
             fillHistograms(0, 1, 1, 0, antiLambda, lambda2, antiProton, proton2, centrality, 2);
           }
-          pairfound = true;
           pairStatus[t3.index()][t2.index()] = true;
-          if (pairfound) {
-            // LOGF(info, "Pair found");
-            break;
-          }
+          break;
         }
       }
     }
