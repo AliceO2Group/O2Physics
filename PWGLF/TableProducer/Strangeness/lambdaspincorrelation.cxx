@@ -49,7 +49,6 @@
 #include <TH1.h>
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <limits>
@@ -569,12 +568,12 @@ struct lambdaspincorrelation {
     float ampFT0C = 0.f;
     float energyZNA = -999.f; // no ZDC entry in the BC: no neutron
     float energyZNC = -999.f;
-    int gapSide() const { return gap; }
-    float totalFV0AmplitudeA() const { return ampFV0A; }
-    float totalFT0AmplitudeA() const { return ampFT0A; }
-    float totalFT0AmplitudeC() const { return ampFT0C; }
-    float energyCommonZNA() const { return energyZNA; }
-    float energyCommonZNC() const { return energyZNC; }
+    [[nodiscard]] int gapSide() const { return gap; }
+    [[nodiscard]] float totalFV0AmplitudeA() const { return ampFV0A; }
+    [[nodiscard]] float totalFT0AmplitudeA() const { return ampFT0A; }
+    [[nodiscard]] float totalFT0AmplitudeC() const { return ampFT0C; }
+    [[nodiscard]] float energyCommonZNA() const { return energyZNA; }
+    [[nodiscard]] float energyCommonZNC() const { return energyZNC; }
   };
 
   // negative threshold = not used (trueGap rejects on value > threshold)
