@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace o2::analysis::femto::paircleaner
@@ -142,12 +143,19 @@ class BasePairCleaner
     return particle1.globalIndex() != particle2.globalIndex();
   }
 
-  /// a primary track and a daughter of a composite particle are the same track if the daughter row (FDaughters) points to
-  /// the track (the index into the track table is -1 if the daughter is not stored as a primary track)
+  /// index in the track table of the track behind a daughter row (FDaughters), -1 if the daughter is not stored as a
+  /// primary track
+  template <typename T>
+  static int64_t trackIdOfDaughter(int64_t daughterId, T const& daughterTable)
+  {
+    return daughterTable.rawIteratorAt(daughterId - daughterTable.offset()).trackId();
+  }
+
+  /// a primary track and a daughter of a composite particle are the same track if the daughter row points to the track
   template <typename T1, typename T2>
   bool isCleanTrackDaughter(T1 const& track, int64_t daughterId, T2 const& daughterTable) const
   {
-    return daughterTable.rawIteratorAt(daughterId - daughterTable.offset()).trackId() != track.globalIndex();
+    return trackIdOfDaughter(daughterId, daughterTable) != track.globalIndex();
   };
 
   // const: only mutates *mHistogramRegistry through the stored pointer, not the pointer itself,
@@ -303,9 +311,12 @@ class V0V0PairCleaner : public BasePairCleaner<prefix> // also works for particl
     this->fillAll();
     if constexpr (requires { v01.posDaughterId(); v02.posDaughterId(); }) {
       // daughters from the daughter table: each track has a single row, so the same row means the same track
-      bool isClean = this->isCleanParticlePair(v01, v02) &&
-                     v01.posDaughterId() != v02.posDaughterId() && v01.negDaughterId() != v02.negDaughterId() &&
-                     v01.posDaughterId() != v02.negDaughterId() && v01.negDaughterId() != v02.posDaughterId();
+      bool isClean = false;
+      if constexpr (std::is_same_v<std::decay_t<T1>, std::decay_t<T2>>) {
+        isClean = this->isCleanPairOneTable(v01, v02);
+      } else {
+        isClean = this->isCleanPairTwoTables(v01, v02);
+      }
       if (!isClean) {
         this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
       }
@@ -313,9 +324,8 @@ class V0V0PairCleaner : public BasePairCleaner<prefix> // also works for particl
     } else if constexpr (requires { v01.posDaughterId(); v02.posDauId(); }) {
       // V0 (daughters in the daughter table, table) and a particle decaying at the primary vertex (daughters in the track
       // table): compare the track index of the V0 daughters (-1 if not stored as track) with the daughter tracks
-      auto trackOf = [&table](int64_t daughterId) { return table.rawIteratorAt(daughterId - table.offset()).trackId(); };
-      const int64_t posTrack1 = trackOf(v01.posDaughterId());
-      const int64_t negTrack1 = trackOf(v01.negDaughterId());
+      const int64_t posTrack1 = this->trackIdOfDaughter(v01.posDaughterId(), table);
+      const int64_t negTrack1 = this->trackIdOfDaughter(v01.negDaughterId(), table);
       bool isClean = posTrack1 != v02.posDauId() && posTrack1 != v02.negDauId() &&
                      negTrack1 != v02.posDauId() && negTrack1 != v02.negDauId();
       if (!isClean) {
@@ -328,9 +338,12 @@ class V0V0PairCleaner : public BasePairCleaner<prefix> // also works for particl
       auto negDaughter1 = trackTable.rawIteratorAt(v01.negDauId() - trackTable.offset());
       auto posDaughter2 = trackTable.rawIteratorAt(v02.posDauId() - trackTable.offset());
       auto negDaughter2 = trackTable.rawIteratorAt(v02.negDauId() - trackTable.offset());
-      bool isClean = this->isCleanParticlePair(v01, v02) &&
-                     this->isCleanParticlePair(posDaughter1, posDaughter2) && this->isCleanParticlePair(negDaughter1, negDaughter2) &&
+      // both candidates from one table (e.g. rho0-rho0) are also compared by row, candidates from two tables only by their daughters
+      bool isClean = this->isCleanParticlePair(posDaughter1, posDaughter2) && this->isCleanParticlePair(negDaughter1, negDaughter2) &&
                      this->isCleanParticlePair(posDaughter1, negDaughter2) && this->isCleanParticlePair(negDaughter1, posDaughter2);
+      if constexpr (std::is_same_v<std::decay_t<T1>, std::decay_t<T2>>) {
+        isClean = isClean && this->isCleanParticlePair(v01, v02);
+      }
       if (!isClean) {
         this->fillBlocked(pairHistManager.getKinematic(this->mKinematicVariable));
       }
@@ -353,6 +366,29 @@ class V0V0PairCleaner : public BasePairCleaner<prefix> // also works for particl
       return this->pairHasNonCommonAncestor(v01, v02, mcParticles);
     }
     return true;
+  }
+
+ private:
+  /// both candidates are rows of one table (Lambda-Lambda, K0short-K0short): the same row is the same candidate, and
+  /// two candidates sharing a daughter row share the track
+  template <typename T>
+  bool isCleanPairOneTable(T const& v01, T const& v02) const
+  {
+    return this->isCleanParticlePair(v01, v02) && haveNoCommonDaughter(v01, v02);
+  }
+
+  /// the candidates are rows of two tables (Lambda-K0short): their rows can not be compared, only their daughter rows
+  template <typename T1, typename T2>
+  bool isCleanPairTwoTables(T1 const& v01, T2 const& v02) const
+  {
+    return haveNoCommonDaughter(v01, v02);
+  }
+
+  template <typename T1, typename T2>
+  static bool haveNoCommonDaughter(T1 const& v01, T2 const& v02)
+  {
+    return v01.posDaughterId() != v02.posDaughterId() && v01.negDaughterId() != v02.negDaughterId() &&
+           v01.posDaughterId() != v02.negDaughterId() && v01.negDaughterId() != v02.posDaughterId();
   }
 };
 

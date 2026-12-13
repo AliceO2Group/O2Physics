@@ -1353,8 +1353,17 @@ class TripletMcParticleMcParticleMcParticleBuilder
     mTcSe.template init<modeSe>(registry, tripletCleanerHistSpec, confTripletCuts);
     mTcMe.template init<modeMe>(registry, tripletCleanerHistSpec, confTripletCuts);
 
-    mCtrSe.init(registry, ctrHistSpec, confCtr);
-    mCtrMe.init(registry, ctrHistSpec, confCtr);
+    // the charges of the close triplet rejection come from the selections of the particles (identical particles use selection 1)
+    if (mParticle1Particle2Particle3AreSameSpecies) {
+      mCtrSe.init(registry, ctrHistSpec, confCtr, confMcParticleSelection1, confMcParticleSelection1, confMcParticleSelection1);
+      mCtrMe.init(registry, ctrHistSpec, confCtr, confMcParticleSelection1, confMcParticleSelection1, confMcParticleSelection1);
+    } else if (mParticle1Particle2AreSameSpecies) {
+      mCtrSe.init(registry, ctrHistSpec, confCtr, confMcParticleSelection1, confMcParticleSelection1, confMcParticleSelection3);
+      mCtrMe.init(registry, ctrHistSpec, confCtr, confMcParticleSelection1, confMcParticleSelection1, confMcParticleSelection3);
+    } else {
+      mCtrSe.init(registry, ctrHistSpec, confCtr, confMcParticleSelection1, confMcParticleSelection2, confMcParticleSelection3);
+      mCtrMe.init(registry, ctrHistSpec, confCtr, confMcParticleSelection1, confMcParticleSelection2, confMcParticleSelection3);
+    }
 
     // generated particles carry the true pt, so the charge is always 1 here
     if (mParticle1Particle2Particle3AreSameSpecies) {
