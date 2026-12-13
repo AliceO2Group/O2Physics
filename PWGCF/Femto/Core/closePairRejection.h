@@ -29,6 +29,8 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 
+#include <TH1.h>
+
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -59,7 +61,16 @@ enum CprHist {
   kKinematic, // kinematic variable of the pair/triplet which are blocked
   kPhi1VsPhi2,
   kEta1VsEta2,
+  kStats, // number of analysed and blocked pairs
   kCprHistogramLast
+};
+
+// bin indices (0-based fill values) of the kStats histogram; analysed = passed + rejected close + rejected invalid
+enum CprStatsBin {
+  kCprAllAnalyzed = 0,
+  kCprRejectedClose = 1,   // rejected by the deta-dphistar cut
+  kCprRejectedInvalid = 2, // rejected because eta*/phi* could not be computed: no TPC radius is reached by both particles
+  kCprStatsBinLast = 3,
 };
 
 // shape of the cut in the deta-dphistar plane
@@ -208,7 +219,8 @@ constexpr std::array<histmanager::HistInfo<CprHist>, kCprHistogramLast> HistTabl
    {kRadius8, o2::framework::HistType::kTH2F, "hRadius8", "Radius 8: #Delta #eta vs #Delta #phi*; #Delta #eta; #Delta #phi*"},
    {kKinematic, o2::framework::HistType::kTH1F, "hKinematic", "Kinematic distribution of blocked pairs; kinematic Variable (GeV/#it{c}); Entries"},
    {kPhi1VsPhi2, o2::framework::HistType::kTH2F, "hPhi1vsPhi2", "#phi_{1} vs #phi_{2}; #phi_{1}; #phi_{2}"},
-   {kEta1VsEta2, o2::framework::HistType::kTH2F, "hEta1VsEta2", "#eta_{1} vs #eta_{2}; #eta_{1}; #eta_{2}"}}};
+   {kEta1VsEta2, o2::framework::HistType::kTH2F, "hEta1VsEta2", "#eta_{1} vs #eta_{2}; #eta_{1}; #eta_{2}"},
+   {kStats, o2::framework::HistType::kTH1F, "hStats", "Stats; ; Entries"}}};
 
 template <typename T>
 auto makeCprHistSpecMap(const T& confCpr)
@@ -283,6 +295,7 @@ class CloseTrackRejection
     mPlotAllRadii = activatePlots && confCpr.plotAllRadii.value;
     mPlotAngularCorrelation = activatePlots && confCpr.plotAngularCorrelation.value;
     mPlotKinematic = activatePlots && confCpr.plotKinematic.value;
+    mPlotStats = activatePlots;
     mKinematicVariable = static_cast<modes::KinematicVariable>(confCpr.kinematicVariable.value);
 
     if (confCpr.seed.value >= 0) {
@@ -298,9 +311,19 @@ class CloseTrackRejection
 
     // check if we need to apply any cut or if a plot is requested
     // (the kinematic histogram is only filled for rejected pairs, so it alone does not need the computation)
-    mIsActivated = mActivateCut || mPlotAverage || mPlotAllRadii || mPlotAngularCorrelation;
+    mIsActivated = mActivateCut || mPlotAverage || mPlotAllRadii || mPlotAngularCorrelation || mPlotStats;
 
     mHistogramRegistry = registry;
+
+    if (mPlotStats) {
+      const int nStatBins = static_cast<int>(kCprStatsBinLast);
+      const o2::framework::AxisSpec axisStats = {nStatBins, -0.5, nStatBins - 0.5};
+      mHistogramRegistry->add(std::string(prefix) + getHistNameV2(kStats, HistTable), getHistDesc(kStats, HistTable), getHistType(kStats, HistTable), {axisStats});
+      auto* axis = mHistogramRegistry->get<TH1>(HIST(prefix) + HIST(histmanager::getHistName(kStats, HistTable)))->GetXaxis();
+      axis->SetBinLabel(1 + kCprAllAnalyzed, "All analyzed pairs");
+      axis->SetBinLabel(1 + kCprRejectedClose, "Rejected (close)");
+      axis->SetBinLabel(1 + kCprRejectedInvalid, "Rejected (no common TPC radius)");
+    }
 
     if (mPlotKinematic) {
       std::string kinematicDesc = histmanager::replaceFirstAxisTitle(getHistDesc(kKinematic, HistTable), modes::kinematicVariableToAxisTitle(mKinematicVariable));
@@ -347,6 +370,13 @@ class CloseTrackRejection
     compute(positions(particle1, mChargeAbsTrack1), positions(particle2, mChargeAbsTrack2));
 
     bool isClose = mActivateCut && isClosePairCut();
+
+    if (mPlotStats) {
+      mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kStats, HistTable)), kCprAllAnalyzed);
+      if (isClose) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kStats, HistTable)), mHasCommonRadius ? kCprRejectedClose : kCprRejectedInvalid);
+      }
+    }
 
     if (isClose) {
       fillBlocked(pairHistManager.getKinematic(mKinematicVariable));
@@ -399,8 +429,11 @@ class CloseTrackRejection
         count++;
       }
     }
-    // for small momenta (or daughters of decays at large radii) the position might not exist at one or more radii
-    if (count > 0) {
+    // for small momenta (or daughters of decays at large radii) the position might not exist at one or more radii;
+    // without any common radius the separation is unknown, such a pair is rejected (if the cut is active) and not
+    // plotted in the average
+    mHasCommonRadius = count > 0;
+    if (mHasCommonRadius) {
       mAverageDphistar = std::accumulate(mDphistar.begin(), mDphistar.end(), 0.f) / count; // only average values if the positions could be computed
       mDeta = std::accumulate(mDetastar.begin(), mDetastar.end(), 0.f) / count;
     }
@@ -424,6 +457,9 @@ class CloseTrackRejection
 
   [[nodiscard]] bool isClosePairCut() const
   {
+    if (!mHasCommonRadius) {
+      return true; // no radius reached by both particles (should not happen for tracks in the TPC), reject the pair
+    }
     if (mCutVariable != CprCutVariable::kAnyRadius && isInsideCut(mDeta, mAverageDphistar)) {
       return true;
     }
@@ -454,7 +490,7 @@ class CloseTrackRejection
     }
 
     // fill average hist
-    if (mPlotAverage) {
+    if (mPlotAverage && mHasCommonRadius) {
       mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kAverage, HistTable)), mDeta, mAverageDphistar);
     }
 
@@ -512,6 +548,7 @@ class CloseTrackRejection
   bool mPlotAverage = false;
   bool mPlotAngularCorrelation = false;
   bool mPlotKinematic = false;
+  bool mPlotStats = false;
   modes::KinematicVariable mKinematicVariable = modes::KinematicVariable::kKstar;
 
   float mKinematicMin = -1.f;
@@ -532,7 +569,8 @@ class CloseTrackRejection
   float mDphistarCenter = 0.f;
 
   float mAverageDphistar = 0.f;
-  float mDeta = 0.f; // average deta* over the radii
+  float mDeta = 0.f;             // average deta* over the radii
+  bool mHasCommonRadius = false; // true if both particles reach at least one of the radii
 
   float mPhi1 = 0.f;
   float mPhi2 = 0.f;
@@ -866,11 +904,17 @@ template <auto& prefix>
 class ClosePairRejectionMcParticleMcParticle
 {
  public:
-  template <typename T1>
+  /// confSelection1/2: the mc particle selections of the two particles. Their chargeSign sets the charge used for the
+  /// curvature; for chargeSign = 0 (both signs selected) the sign of the stored signed pt is used
+  template <typename T1, typename T2, typename T3>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
-            T1 const& confCpr)
+            T1 const& confCpr,
+            T2 const& confSelection1,
+            T3 const& confSelection2)
   {
+    mChargeSign1 = confSelection1.chargeSign.value;
+    mChargeSign2 = confSelection2.chargeSign.value;
     mCtr.init(registry, specs, confCpr, 1, 1);
     mCtr.setMagField(confCpr.magField.value);
   }
@@ -878,10 +922,19 @@ class ClosePairRejectionMcParticleMcParticle
   template <typename T1, typename T2, typename T3>
   [[nodiscard]] bool isClosePair(T1 const& mcParticle1, T2 const& mcParticle2, T3 const& pairHistManager)
   {
-    return mCtr.isClosePair(mcParticle1, mcParticle2, pairHistManager);
+    return mCtr.isClosePair(trajectory(mcParticle1, mChargeSign1), trajectory(mcParticle2, mChargeSign2), pairHistManager);
   }
 
  private:
+  template <typename T>
+  static decaykinematics::Trajectory trajectory(T const& mcParticle, int chargeSign)
+  {
+    const float signedPt = chargeSign == 0 ? mcParticle.signedPt() : static_cast<float>(chargeSign) * std::abs(mcParticle.signedPt());
+    return decaykinematics::Trajectory{signedPt, mcParticle.eta(), mcParticle.phi(), 0.f, 0.f, 0.f};
+  }
+
+  int mChargeSign1 = 0;
+  int mChargeSign2 = 0;
   CloseTrackRejection<prefix> mCtr;
 };
 

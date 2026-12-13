@@ -190,7 +190,6 @@ class McBuilder
   void fillMcCollisionWithLabel(T1 const& col, T2 const& /*mcCols*/, T3& mcProducts)
   {
     if (!mProduceCollisionLabels) {
-      mcProducts.producedCollisionLabels(-1);
       return;
     }
     // Case: This reconstructed collision has an MC collision
@@ -329,7 +328,6 @@ class McBuilder
   void fillMcTrackWithLabel(T1 const& track, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceTrackLabels) {
-      mcProducts.producedTrackLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(track, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedTrackLabels(p); });
@@ -381,7 +379,6 @@ class McBuilder
   void fillMcLambdaWithLabel(T1 const& lambda, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceLambdaLabels) {
-      mcProducts.producedLambdaLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(lambda, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedLambdaLabels(p); });
@@ -391,7 +388,6 @@ class McBuilder
   void fillMcK0shortWithLabel(T1 const& k0short, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceK0shortLabels) {
-      mcProducts.producedK0shortLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(k0short, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedK0shortLabels(p); });
@@ -405,7 +401,6 @@ class McBuilder
   void fillMcD0WithLabel(T1 const& d0candidate, T2 const& /*tracks*/, T3 const& mcParticles, T4 const& /*mcCols*/, T5& mcProducts)
   {
     if (!mProduceD0Labels) {
-      mcProducts.producedD0Labels(-1);
       return;
     }
 
@@ -420,7 +415,7 @@ class McBuilder
       return;
     }
 
-    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec);
+    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec - mcParticles.offset());
     auto mcCol = mcParticle.template mcCollision_as<T4>();
     int64_t mcParticleRow = this->getOrCreateMcParticleRow<system>(mcParticle, mcParticles, mcCol, mcProducts);
 
@@ -433,7 +428,6 @@ class McBuilder
   void fillMcLcWithLabel(T1 const& lcCandidate, T2 const& /*tracks*/, T3 const& mcParticles, T4 const& /*mcCols*/, T5& mcProducts)
   {
     if (!mProduceLcLabels) {
-      mcProducts.producedLcLabels(-1);
       return;
     }
 
@@ -449,7 +443,7 @@ class McBuilder
       return;
     }
 
-    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec);
+    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec - mcParticles.offset());
     auto mcCol = mcParticle.template mcCollision_as<T4>();
     int64_t mcParticleRow = this->getOrCreateMcParticleRow<system>(mcParticle, mcParticles, mcCol, mcProducts);
 
@@ -460,7 +454,6 @@ class McBuilder
   void fillMcSigmaWithLabel(T1 const& sigmaDaughter, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceSigmaLabels) {
-      mcProducts.producedSigmaLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(sigmaDaughter, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedSigmaLabels(p); }, true);
@@ -470,7 +463,6 @@ class McBuilder
   void fillMcSigmaPlusWithLabel(T1 const& sigmaPlusDaughter, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceSigmaPlusLabels) {
-      mcProducts.producedSigmaPlusLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(sigmaPlusDaughter, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedSigmaPlusLabels(p); }, true);
@@ -480,7 +472,6 @@ class McBuilder
   void fillMcSigmaPlusPcmWithLabel(T1 const& sigmaPlusPcm, T2 const& chaDaughter, T3 const& mcParticles, T4 const& mcCols, T5& mcProducts)
   {
     if (!mProduceSigmaPlusPcmLabels) {
-      mcProducts.producedSigmaPlusPcmLabels(-1);
       return;
     }
     // true sigma plus (proton and photon from it): label of the sigma plus, otherwise label of the proton, its mother gives the origin of the background
@@ -495,7 +486,6 @@ class McBuilder
   void fillMcXiWithLabel(T1 const& xi, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceXiLabels) {
-      mcProducts.producedXiLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(xi, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedXiLabels(p); });
@@ -505,7 +495,6 @@ class McBuilder
   void fillMcOmegaWithLabel(T1 const& omega, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceOmegaLabels) {
-      mcProducts.producedOmegaLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(omega, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedOmegaLabels(p); });

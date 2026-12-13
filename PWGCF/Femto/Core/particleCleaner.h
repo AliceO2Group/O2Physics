@@ -175,7 +175,7 @@ class ParticleCleaner
       // since that lookup now goes through the mc particle row.
       if (!particle.has_fMcParticle()) {
         return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
-               !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
+               !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() && !mActivateMotherKinematics &&
                !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
       }
       return this->isCleanMcParticle(particle.template fMcParticle_as<T2>(), mcParticles);
@@ -225,7 +225,9 @@ class ParticleCleaner
 
     // MC mother — a row of FMcParticles, looked up via mcParticle (T2 is FMcParticles)
     if (!mcParticle.has_fMcMother()) {
-      if (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty()) {
+      // a cut on the mother (required pdg codes or kinematic window) needs a mother; a list of rejected mother pdg
+      // codes alone does not
+      if (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty() || mActivateMotherKinematics) {
         return false;
       }
     } else {

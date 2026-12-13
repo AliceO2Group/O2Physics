@@ -281,14 +281,18 @@ class CloseTripletRejectionMcParticleMcParticleMcParticle
   CloseTripletRejectionMcParticleMcParticleMcParticle() = default;
   ~CloseTripletRejectionMcParticleMcParticleMcParticle() = default;
 
-  template <typename T1>
+  /// confSelection1/2/3: mc particle selections of the three particles, their chargeSign sets the charges
+  template <typename T1, typename T2, typename T3, typename T4>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<closepairrejection::CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
-            T1 const& confCpr)
+            T1 const& confCpr,
+            T2 const& confSelection1,
+            T3 const& confSelection2,
+            T4 const& confSelection3)
   {
-    mCtr12.init(registry, specs, confCpr);
-    mCtr23.init(registry, specs, confCpr);
-    mCtr13.init(registry, specs, confCpr);
+    mCtr12.init(registry, specs, confCpr, confSelection1, confSelection2);
+    mCtr23.init(registry, specs, confCpr, confSelection2, confSelection3);
+    mCtr13.init(registry, specs, confCpr, confSelection1, confSelection3);
   }
 
   template <typename T1, typename T2, typename T3, typename T4>

@@ -586,7 +586,6 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
     }
-    builders.mcBuilder.flushMcParticles(products.mcProducts);
     builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3pp, "Provide tracks", true);
