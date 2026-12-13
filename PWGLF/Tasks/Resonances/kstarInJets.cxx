@@ -89,7 +89,7 @@ struct kstarInJets {
   // TPC
   Configurable<double> cfgTrackFindableTPCClusters{"cfgTrackFindableTPCClusters", 0, "nFindable TPC Clusters"}; // origin = 50
   Configurable<double> cfgTrackTPCCrossedRows{"cfgTrackTPCCrossedRows", 70, "nCrossed TPC Rows"};
-  Configurable<double> cfgTrackRowsOverFindable{"cfgTrackRowsOverFindable", 0, "nRowsOverFindable TPC CLusters"}; // origin = 1.2
+  Configurable<double> cfgTrackRowsOverFindable{"cfgTrackRowsOverFindable", 0.8, "nRowsOverFindable TPC CLusters"}; // origin = 1.2
   Configurable<double> cfgTrackTPCChi2{"cfgTrackTPCChi2", 4.0, "nTPC Chi2 per Cluster"};
 
   // ITS
@@ -98,17 +98,17 @@ struct kstarInJets {
   // PID
   Configurable<bool> cfgTrackTPCPID{"cfgTrackTPCPID", true, "Enables TPC PID"};
   Configurable<bool> cfgTrackTOFPID{"cfgTrackTOFPID", true, "Enables TOF PID"};
-  Configurable<bool> cfgTrackSquarePIDCut{"cfgTrackSqurePIDCut", true, "Enables PID cut shape square switch"};
-  Configurable<bool> cfgTrackCirclePIDCut{"cfgTrackCirclePIDCut", false, "Enables PID cut shape circle switch"};
-  Configurable<int> cfgTrackCircleValue{"cfgTrackCircleValue", 2, "Enables TOF TPC PID circle cut value"};
+  Configurable<bool> cfgTrackSquarePIDCut{"cfgTrackSqurePIDCut", false, "Enables PID cut shape square switch"};
+  Configurable<bool> cfgTrackCirclePIDCut{"cfgTrackCirclePIDCut", true, "Enables PID cut shape circle switch"};
+  Configurable<int> cfgTrackCircleValue{"cfgTrackCircleValue", 9, "Enables TOF TPC PID circle cut value"};
   Configurable<bool> cfgTrackTOFHard{"cfgTrackTOFHard", false, "Enables TOF Hard"};
-  Configurable<float> cfgTrackTPCPIDnSig{"cfgTrackTPCPIDnSig", 4.0, "nTPC PID sigma"};
-  Configurable<float> cfgTrackTOFPIDnSig{"cfgTrackTOFPIDnSig", 4.0, "nTOF PID sigma"};
+  Configurable<float> cfgTrackTPCPIDnSig{"cfgTrackTPCPIDnSig", 2.0, "nTPC PID sigma"};
+  Configurable<float> cfgTrackTOFPIDnSig{"cfgTrackTOFPIDnSig", 3.0, "nTOF PID sigma"};
 
   // Pair
   Configurable<int> cfgMinvNBins{"cfgMinvNBins", 300, "Number of bins for Minv axis"};
-  Configurable<float> cfgMinvMin{"cfgMinvMin", 0.60, "Minimum Minv value"};
-  Configurable<float> cfgMinvMax{"cfgMinvMax", 1.20, "Maximum Minv value"};
+  Configurable<float> cfgMinvMin{"cfgMinvMin", 0.70, "Minimum Minv value"};
+  Configurable<float> cfgMinvMax{"cfgMinvMax", 1.30, "Maximum Minv value"};
 
   // Histogram
   ConfigurableAxis binsDCAz{"binsDCAz", {40, -0.2, 0.2}, ""};
@@ -302,6 +302,15 @@ struct kstarInJets {
 
       histos.add("nEvents_PriorRec", "nEvents_PriorRec", kTH1F, {{7, 0.0, 7.0}});
       histos.add("Prior_Rec", "Prior_Rec", kTHnSparseD, {ptAxis, axisPt});
+
+      histos.add("QA_RawpT_mcdPt", "#it{p}_{T,jet det}", kTH1F, {axisPt});
+      histos.add("QA_RawpT_mcdEta", "#eta_{jet det}", kTH1F, {{100, -1.0, 1.0}});
+      histos.add("QA_RawpT_mcdPhi", "#phi_{jet det}", kTH1F, {{80, -1.0, 7.}});
+
+      histos.add("QA_RawpT_mcpPt", "#it{p}_{T,jet, part}", kTH1F, {axisPt});
+      histos.add("QA_RawpT_mcpEta", "#eta_{jet part}", kTH1F, {{100, -1.0, 1.0}});
+      histos.add("QA_RawpT_mcpPhi", "#phi_{jet part}", kTH1F, {{80, -1.0, 7.}});
+      
     }
 
     // Jet
@@ -516,6 +525,9 @@ struct kstarInJets {
     if (cfgEventCutQA && QA) {
       histos.fill(HIST("hEvent_Cut"), 8);
     }
+    if (!event.selection_bit(aod::evsel::kIsTriggerTVX)){
+      return {false, 9};
+    }
 
     if (cfgEventCutQA && QA) {
       fillQA(true, event, 1);
@@ -635,8 +647,10 @@ struct kstarInJets {
     } // end of square cut
 
     if (cfgTrackCirclePIDCut) {
-      if (std::abs(candidate.tpcNSigmaKa()) < cfgTrackTPCPIDnSig) {
-        tpcpid = std::abs(candidate.tpcNSigmaKa());
+      tpcpid = std::abs(candidate.tpcNSigmaKa());
+
+      if (tpcpid >= cfgTrackTPCPIDnSig){
+	return false;
       }
       tofpid = 0;
 
@@ -644,7 +658,8 @@ struct kstarInJets {
         tofpid = std::abs(candidate.tofNSigmaKa());
       } else {
         if (cfgTrackTOFHard) {
-          tofpid = 999;
+          return false;
+	  // tofpid = 999;
         }
       }
       if (tpcpid * tpcpid + tofpid * tofpid < cfgTrackCircleValue) {
@@ -693,16 +708,25 @@ struct kstarInJets {
     } // end of square cut
 
     if (cfgTrackCirclePIDCut) {
-      if (std::abs(candidate.tpcNSigmaPi()) < cfgTrackTPCPIDnSig) {
-        tpcpid = std::abs(candidate.tpcNSigmaPi());
+      tpcpid = std::abs(candidate.tpcNSigmaPi());
+
+      if (tpcpid >= cfgTrackTPCPIDnSig){
+	return false;
       }
       tofpid = 0;
+      
+      
+      // if (std::abs(candidate.tpcNSigmaPi()) < cfgTrackTPCPIDnSig) {
+      //   tpcpid = std::abs(candidate.tpcNSigmaPi());
+      // }
+      // tofpid = 0;
 
       if (candidate.hasTOF()) {
         tofpid = std::abs(candidate.tofNSigmaPi());
       } else {
         if (cfgTrackTOFHard) {
-          tofpid = 999;
+          return false;
+	  // tofpid = 999;
         }
       }
       if (tpcpid * tpcpid + tofpid * tofpid < cfgTrackCircleValue) {
@@ -1838,6 +1862,14 @@ struct kstarInJets {
     } // Full Closure Test
     histos.fill(HIST("nEvents_Prior"), 1.5);
 
+    // MCP Jet QA
+    for (const auto& mcpjet : mcpjets) {
+      histos.fill(HIST("QA_RawpT_mcpPt"), mcpjet.pt());
+      histos.fill(HIST("QA_RawpT_mcpEta"), mcpjet.eta());
+      histos.fill(HIST("QA_RawpT_mcpPhi"), mcpjet.phi());
+    }
+
+
     for (const auto& mcParticle : mcParticles) {
       if (!KPidaughters(mcParticle)) {
         continue;
@@ -1889,6 +1921,13 @@ struct kstarInJets {
       return;
     }
     histos.fill(HIST("nEvents_PriorRec"), 1.5);
+
+    // MCD Jet QA
+    for (const auto& mcdjet : mcdjets) {
+      histos.fill(HIST("QA_RawpT_mcdPt"), mcdjet.pt());
+      histos.fill(HIST("QA_RawpT_mcdEta"), mcdjet.eta());
+      histos.fill(HIST("QA_RawpT_mcdPhi"), mcdjet.phi());
+    }
 
     for (const auto& candidate : recoResonance(tracks)) {
       const auto& lResonance = candidate.second;
