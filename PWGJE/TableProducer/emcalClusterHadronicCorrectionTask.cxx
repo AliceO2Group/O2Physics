@@ -27,6 +27,7 @@
 #include <TF1.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -107,10 +108,10 @@ struct EmcalClusterHadronicCorrectionTask {
 
       registry.fill(HIST("h_matchedclusters"), 1);
 
-      double clusterE1;
-      double clusterE2;
-      double clusterEAll1;
-      double clusterEAll2;
+      double clusterE1 = NAN;
+      double clusterE2 = NAN;
+      double clusterEAll1 = NAN;
+      double clusterEAll2 = NAN;
       clusterE1 = clusterE2 = clusterEAll1 = clusterEAll2 = cluster.energy();
 
       registry.fill(HIST("h_ClsE"), cluster.energy());
