@@ -77,7 +77,7 @@ using Run3FullPidTracks =
   soa::Join<o2::aod::Tracks, o2::aod::TracksExtra, o2::aod::TracksDCA,
             o2::aod::pidTPCFullEl, o2::aod::pidTPCFullPi, o2::aod::pidTPCFullKa, o2::aod::pidTPCFullPr, o2::aod::pidTPCFullDe, o2::aod::pidTPCFullTr, o2::aod::pidTPCFullHe,
             o2::aod::pidTOFFullEl, o2::aod::pidTOFFullPi, o2::aod::pidTOFFullKa, o2::aod::pidTOFFullPr, o2::aod::pidTOFFullDe, o2::aod::pidTOFFullTr, o2::aod::pidTOFFullHe,
-            o2::aod::pidTOFbeta, o2::aod::pidTOFmass>;
+            o2::aod::pidTOFbeta, o2::aod::pidTOFmass, o2::aod::TOFSignal, o2::aod::TOFEvTime>;
 using Run3McRecoTracks = soa::Join<Run3FullPidTracks, o2::aod::McTrackLabels>;
 
 using Run3Vzeros = o2::soa::Join<o2::aod::V0Datas, o2::aod::V0TOFNSigmas>;
@@ -142,61 +142,51 @@ struct FemtoProducer {
     mcbuilder::McBuilder mcBuilder;
   } builders;
 
-  // ccdb config
-  collisionbuilder::ConfCcdb confCcdb;
+  // all configurable groups, grouped into a single data member (no prefix: option names are unchanged)
+  struct : o2::framework::ConfigurableGroup {
+    collisionbuilder::ConfCcdb confCcdb;
+    collisionbuilder::ConfCollisionTables confCollisionTables;
+    collisionbuilder::ConfCollisionFilters confCollisionFilters;
+    collisionbuilder::ConfCollisionBits confCollisionBits;
+    collisionbuilder::ConfCollisionRctFlags confCollisionRctFlags;
+    trackbuilder::ConfTrackTables confTrackTables;
+    trackbuilder::ConfTrackBits confTrackBits;
+    trackbuilder::ConfTrackFilters confTrackFilters;
+    v0builder::ConfV0Tables confV0Tables;
+    v0builder::ConfV0Filters confV0Filters;
+    v0builder::ConfK0shortBits confK0shortBits;
+    v0builder::ConfLambdaBits confLambdaBits;
+    photonbuilder::ConfPhotonTables confPhotonTables;
+    photonbuilder::ConfPhotonFilters confPhotonFilters;
+    photonbuilder::ConfPhotonBits confPhotonBits;
+    charmhadronbuilder::ConfCharmHadronFilters confCharmHadronFilters;
+    charmhadronbuilder::ConfCharmHadronTables confCharmHadronTables;
+    charmhadronbuilder::ConfD0Bits confD0Bits;
+    charmhadronbuilder::ConfLcBits confLcBits;
+    cascadebuilder::ConfCascadeTables confCascadeTables;
+    cascadebuilder::ConfCascadeFilters confCascadeFilters;
+    cascadebuilder::ConfXiBits confXiBits;
+    cascadebuilder::ConfOmegaBits confOmegaBits;
+    kinkbuilder::ConfKinkTables confKinkTables;
+    kinkbuilder::ConfKinkFilters confKinkFilters;
+    kinkbuilder::ConfSigmaBits confSigmaBits;
+    kinkbuilder::ConfSigmaPlusBits confSigmaPlusBits;
+    kinkbuilder::ConfSigmaPlusPcmBits confSigmaPlusPcmBits;
+    mcbuilder::ConfMc confMc;
+    mcbuilder::ConfMcTables confMcTables;
+  } confs;
 
-  // collision builder
-  collisionbuilder::CollisionBuilderProducts collisionBuilderProducts;
-  collisionbuilder::ConfCollisionTables confCollisionTables;
-  collisionbuilder::ConfCollisionFilters confCollisionFilters;
-  collisionbuilder::ConfCollisionBits confCollisionBits;
-  collisionbuilder::ConfCollisionRctFlags confCollisionRctFlags;
-
-  // track builder
-  trackbuilder::TrackBuilderProducts trackBuilderProducts;
-  trackbuilder::ConfTrackTables confTrackTables;
-  trackbuilder::ConfTrackBits confTrackBits;
-  trackbuilder::ConfTrackFilters confTrackFilters;
-
-  // v0 builders
-  v0builder::V0BuilderProducts v0builderProducts;
-  v0builder::ConfV0Tables confV0Tables;
-  v0builder::ConfV0Filters confV0Filters;
-  v0builder::ConfK0shortBits confK0shortBits;
-  v0builder::ConfLambdaBits confLambdaBits;
-
-  // photon (PCM) builder
-  photonbuilder::PhotonBuilderProducts photonBuilderProducts;
-  photonbuilder::ConfPhotonTables confPhotonTables;
-  photonbuilder::ConfPhotonFilters confPhotonFilters;
-  photonbuilder::ConfPhotonBits confPhotonBits;
-
-  // charm hadron builder
-  charmhadronbuilder::CharmHadronBuilderProducts charmHadronBuilderProducts;
-  charmhadronbuilder::ConfCharmHadronFilters confCharmHadronFilters;
-  charmhadronbuilder::ConfCharmHadronTables confCharmHadronTables;
-  charmhadronbuilder::ConfD0Bits confD0Bits;
-  charmhadronbuilder::ConfLcBits confLcBits;
-
-  // cascade builder
-  cascadebuilder::CascadeBuilderProducts cascadeBuilderProducts;
-  cascadebuilder::ConfCascadeTables confCascadeTables;
-  cascadebuilder::ConfCascadeFilters confCascadeFilters;
-  cascadebuilder::ConfXiBits confXiBits;
-  cascadebuilder::ConfOmegaBits confOmegaBits;
-
-  // kink builder
-  kinkbuilder::KinkBuilderProducts kinkBuilderProducts;
-  kinkbuilder::ConfKinkTables confKinkTables;
-  kinkbuilder::ConfKinkFilters confKinkFilters;
-  kinkbuilder::ConfSigmaBits confSigmaBits;
-  kinkbuilder::ConfSigmaPlusBits confSigmaPlusBits;
-  kinkbuilder::ConfSigmaPlusPcmBits confSigmaPlusPcmBits;
-
-  // mc builder
-  mcbuilder::ConfMc confMc;
-  mcbuilder::ConfMcTables confMcTables;
-  mcbuilder::McBuilderProducts mcProducts;
+  // all Produces groups, grouped into a single data member
+  struct : o2::framework::ProducesGroup {
+    collisionbuilder::CollisionBuilderProducts collisionBuilderProducts;
+    trackbuilder::TrackBuilderProducts trackBuilderProducts;
+    v0builder::V0BuilderProducts v0builderProducts;
+    photonbuilder::PhotonBuilderProducts photonBuilderProducts;
+    charmhadronbuilder::CharmHadronBuilderProducts charmHadronBuilderProducts;
+    cascadebuilder::CascadeBuilderProducts cascadeBuilderProducts;
+    kinkbuilder::KinkBuilderProducts kinkBuilderProducts;
+    mcbuilder::McBuilderProducts mcProducts;
+  } products;
 
   // histogramming
   o2::framework::HistogramRegistry hRegistry{"FemtoProducer", {}, o2::framework::OutputObjHandlingPolicy::AnalysisObject};
@@ -208,8 +198,8 @@ struct FemtoProducer {
   void init(o2::framework::InitContext& context)
   {
     // ---- ccdb ---------------------------------------------------------------
-    LOG(info) << "Setting up connection to CCDB with URL: " << confCcdb.ccdbUrl.value;
-    ccdb->setURL(confCcdb.ccdbUrl.value);
+    LOG(info) << "Setting up connection to CCDB with URL: " << confs.confCcdb.ccdbUrl.value;
+    ccdb->setURL(confs.confCcdb.ccdbUrl.value);
     ccdb->setCaching(true);
     ccdb->setLocalObjectValidityChecking();
     int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -220,43 +210,43 @@ struct FemtoProducer {
     // builders.collisionBuilder.producingCollisions()/producingLiteCollisions()), and TrackBuilder
     // must init before the V0/Cascade/Kink builders (which check
     // builders.trackBuilder.producingTracks()/producingLiteTracks()).
-    builders.collisionBuilder.init(&hRegistry, confCollisionFilters, confCollisionBits, confCollisionRctFlags, confCcdb, confCollisionTables, context);
-    builders.trackBuilder.init(&hRegistry, confTrackBits, confTrackFilters, confTrackTables, context, builders.collisionBuilder);
+    builders.collisionBuilder.init(&hRegistry, confs.confCollisionFilters, confs.confCollisionBits, confs.confCollisionRctFlags, confs.confCcdb, confs.confCollisionTables, context);
+    builders.trackBuilder.init(&hRegistry, confs.confTrackBits, confs.confTrackFilters, confs.confTrackTables, context, builders.collisionBuilder);
 
-    builders.k0shortBuilder.init(&hRegistry, confK0shortBits, confV0Filters, confV0Tables, context, builders.trackBuilder);
-    builders.lambdaBuilder.init(&hRegistry, confLambdaBits, confV0Filters, confV0Tables, context, builders.trackBuilder);
-    builders.antilambdaBuilder.init(&hRegistry, confLambdaBits, confV0Filters, confV0Tables, context, builders.trackBuilder);
+    builders.k0shortBuilder.init(&hRegistry, confs.confK0shortBits, confs.confV0Filters, confs.confV0Tables, context, builders.trackBuilder);
+    builders.lambdaBuilder.init(&hRegistry, confs.confLambdaBits, confs.confV0Filters, confs.confV0Tables, context, builders.trackBuilder);
+    builders.antilambdaBuilder.init(&hRegistry, confs.confLambdaBits, confs.confV0Filters, confs.confV0Tables, context, builders.trackBuilder);
 
-    builders.photonBuilder.init(&hRegistry, confPhotonBits, confPhotonFilters, confPhotonTables, context);
+    builders.photonBuilder.init(&hRegistry, confs.confPhotonBits, confs.confPhotonFilters, confs.confPhotonTables, context);
 
-    builders.d0Builder.init(&hRegistry, confD0Bits, confCharmHadronFilters, confCharmHadronTables, context);
-    builders.d0barBuilder.init(&hRegistry, confD0Bits, confCharmHadronFilters, confCharmHadronTables, context);
+    builders.d0Builder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
+    builders.d0barBuilder.init(&hRegistry, confs.confD0Bits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
 
-    builders.lcBuilder.init(&hRegistry, confLcBits, confCharmHadronFilters, confCharmHadronTables, context);
-    builders.lcBarBuilder.init(&hRegistry, confLcBits, confCharmHadronFilters, confCharmHadronTables, context);
+    builders.lcBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
+    builders.lcBarBuilder.init(&hRegistry, confs.confLcBits, confs.confCharmHadronFilters, confs.confCharmHadronTables, context, builders.trackBuilder);
 
-    builders.sigmaBuilder.init(&hRegistry, confSigmaBits, confKinkFilters, confKinkTables, context, builders.trackBuilder);
-    builders.sigmaPlusBuilder.init(&hRegistry, confSigmaPlusBits, confKinkFilters, confKinkTables, context, builders.trackBuilder);
-    builders.sigmaPlusPcmBuilder.init(&hRegistry, confSigmaPlusPcmBits, confKinkFilters, confKinkTables, context, builders.trackBuilder);
+    builders.sigmaBuilder.init(&hRegistry, confs.confSigmaBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);
+    builders.sigmaPlusBuilder.init(&hRegistry, confs.confSigmaPlusBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);
+    builders.sigmaPlusPcmBuilder.init(&hRegistry, confs.confSigmaPlusPcmBits, confs.confKinkFilters, confs.confKinkTables, context, builders.trackBuilder);
 
-    builders.xiBuilder.init(&hRegistry, confXiBits, confCascadeFilters, confCascadeTables, context, builders.trackBuilder);
-    builders.omegaBuilder.init(&hRegistry, confOmegaBits, confCascadeFilters, confCascadeTables, context, builders.trackBuilder);
+    builders.xiBuilder.init(&hRegistry, confs.confXiBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
+    builders.omegaBuilder.init(&hRegistry, confs.confOmegaBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
 
-    builders.mcBuilder.init(confMc, confMcTables, context);
+    builders.mcBuilder.init(confs.confMc, confs.confMcTables, context);
 
     // ---- guard: enabled tables vs. enabled process function ------------------
     if ((builders.xiBuilder.fillAnyTable() || builders.omegaBuilder.fillAnyTable()) &&
         (!doprocessTracksV0sCascadesRun3pp && !doprocessTracksV0sCascadesRun3PbPb &&
          !doprocessTracksV0sCascadesRun3PbPbWithEventShape &&
          !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape &&
-         !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp &&
+         !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
          !doprocessTracksV0sCascadesRun3ppMc &&
          !doprocessTracksV0sCascadesRun3PbPbMc)) {
       LOG(fatal) << "At least one cascade table is enabled, but wrong process function is enabled. Breaking...";
     }
     if ((builders.lambdaBuilder.fillAnyTable() || builders.antilambdaBuilder.fillAnyTable() || builders.k0shortBuilder.fillAnyTable()) &&
         (!doprocessTracksV0sCascadesRun3pp && !doprocessTracksV0sCascadesRun3PbPb &&
-         !doprocessTracksV0sRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp &&
+         !doprocessTracksV0sRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
          !doprocessTracksV0sCascadesRun3PbPbWithEventShape && !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape &&
          !doprocessTracksV0sRun3ppMc && !doprocessTracksV0sRun3PbPb && !doprocessTracksV0sRun3PbPbMc &&
          !doprocessTracksV0sCascadesRun3ppMc && !doprocessTracksV0sCascadesRun3PbPbMc &&
@@ -265,18 +255,20 @@ struct FemtoProducer {
     }
     if (builders.photonBuilder.fillAnyTable() &&
         (!doprocessTracksPhotonsRun3pp && !doprocessTracksPhotonsRun3PbPb &&
-         !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape)) {
+         !doprocessTracksPhotonsRun3ppMc && !doprocessTracksPhotonsRun3PbPbMc &&
+         !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp && !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape)) {
       LOG(fatal) << "At least one photon table is enabled, but wrong process function is enabled. Breaking...";
     }
     if ((builders.sigmaBuilder.fillAnyTable() || builders.sigmaPlusBuilder.fillAnyTable()) &&
-        (!doprocessTracksKinksRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp &&
+        (!doprocessTracksKinksRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
          !doprocessTracksKinksRun3ppMc && !doprocessTracksV0sKinksRun3ppMc &&
          !doprocessTracksKinksSigmaPlusPcmsRun3pp && !doprocessTracksKinksSigmaPlusPcmsRun3ppMc)) {
       LOG(fatal) << "At least one kink table is enabled, but wrong process function is enabled. Breaking...";
     }
     if (builders.sigmaPlusPcmBuilder.fillAnyTable() &&
         (!doprocessTracksSigmaPlusPcmsRun3pp && !doprocessTracksSigmaPlusPcmsRun3ppMc &&
-         !doprocessTracksKinksSigmaPlusPcmsRun3pp && !doprocessTracksKinksSigmaPlusPcmsRun3ppMc)) {
+         !doprocessTracksKinksSigmaPlusPcmsRun3pp && !doprocessTracksKinksSigmaPlusPcmsRun3ppMc &&
+         !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp)) {
       LOG(fatal) << "At least one sigma plus (PCM) table is enabled, but wrong process function is enabled. Breaking...";
     }
     if ((builders.d0Builder.fillAnyTable() || builders.d0barBuilder.fillAnyTable()) &&
@@ -292,6 +284,7 @@ struct FemtoProducer {
     if (builders.mcBuilder.fillAnyTable() &&
         (!doprocessTracksRun3ppMc && !doprocessTracksRun3PbPbMc &&
          !doprocessTracksV0sRun3ppMc && !doprocessTracksV0sRun3PbPbMc &&
+         !doprocessTracksPhotonsRun3ppMc && !doprocessTracksPhotonsRun3PbPbMc &&
          !doprocessTracksV0sCascadesRun3ppMc && !doprocessTracksV0sCascadesRun3PbPbMc &&
          !doprocessTracksKinksRun3ppMc && !doprocessTracksV0sKinksRun3ppMc &&
          !doprocessTracksSigmaPlusPcmsRun3ppMc && !doprocessTracksKinksSigmaPlusPcmsRun3ppMc &&
@@ -380,6 +373,7 @@ struct FemtoProducer {
       static_cast<int>(doprocessTracksKinksRun3pp) +
       static_cast<int>(doprocessTracksV0sCascadesKinksRun3pp) +
       static_cast<int>(doprocessTracksV0sCascadesKinksPhotonsRun3pp) +
+      static_cast<int>(doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp) +
       static_cast<int>(doprocessTracksSigmaPlusPcmsRun3pp) +
       static_cast<int>(doprocessTracksKinksSigmaPlusPcmsRun3pp) +
       static_cast<int>(doprocessTracksD0sRun3pp) +
@@ -388,6 +382,8 @@ struct FemtoProducer {
       static_cast<int>(doprocessTracksRun3PbPbMc) +
       static_cast<int>(doprocessTracksV0sRun3ppMc) +
       static_cast<int>(doprocessTracksV0sRun3PbPbMc) +
+      static_cast<int>(doprocessTracksPhotonsRun3ppMc) +
+      static_cast<int>(doprocessTracksPhotonsRun3PbPbMc) +
       static_cast<int>(doprocessTracksV0sCascadesRun3ppMc) +
       static_cast<int>(doprocessTracksV0sCascadesRun3PbPbMc) +
       static_cast<int>(doprocessTracksKinksRun3ppMc) +
@@ -423,7 +419,7 @@ struct FemtoProducer {
     // pass-through we need every accepted collision, including those with no candidate,
     // otherwise event-normalised observables lose exactly those events.
     if (builders.collisionBuilder.isPassThrough()) {
-      builders.collisionBuilder.fillCollision<system>(collisionBuilderProducts, col);
+      builders.collisionBuilder.fillCollision<system>(products.collisionBuilderProducts, col);
     }
     return true;
   }
@@ -445,7 +441,7 @@ struct FemtoProducer {
     //       mCollisionAlreadyFilled, so filling the collision first would permanently skip
     //       the collision label
     if (builders.collisionBuilder.isPassThrough()) {
-      builders.collisionBuilder.fillMcCollision<system>(collisionBuilderProducts, col, mcCols, mcProducts, builders.mcBuilder);
+      builders.collisionBuilder.fillMcCollision<system>(products.collisionBuilderProducts, col, mcCols, products.mcProducts, builders.mcBuilder);
     }
     return true;
   }
@@ -459,110 +455,122 @@ struct FemtoProducer {
   template <modes::System system, typename T1, typename T2>
   void processTracks(T1 const& col, T2 const& tracksWithItsPid)
   {
-    builders.trackBuilder.fillTracks<system>(col, builders.collisionBuilder, collisionBuilderProducts, tracksWithItsPid, trackBuilderProducts);
+    builders.trackBuilder.fillTracks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, tracksWithItsPid, products.trackBuilderProducts);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcTracks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& tracksWithItsPid, T5 const& mcParticles)
   {
-    builders.trackBuilder.fillMcTracks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, tracks, tracksWithItsPid, trackBuilderProducts, mcParticles, builders.mcBuilder, mcProducts);
+    builders.trackBuilder.fillMcTracks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, tracks, tracksWithItsPid, products.trackBuilderProducts, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing v0s
   template <modes::System system, typename T1, typename T2, typename T3>
   void processV0s(T1 const& col, T2 const& tracks, T3 const& v0s)
   {
-    builders.lambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder);
-    builders.antilambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder);
-    builders.k0shortBuilder.fillV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder);
+    builders.lambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder);
+    builders.antilambdaBuilder.fillV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder);
+    builders.k0shortBuilder.fillV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcV0s(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& v0s, T5 const& mcParticles)
   {
-    builders.lambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.antilambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.k0shortBuilder.fillMcV0s<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.lambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.antilambdaBuilder.fillMcV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.k0shortBuilder.fillMcV0s<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.v0builderProducts, v0s, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing photons (PCM)
   template <modes::System system, typename T1, typename T2, typename T3>
   void processPhotons(T1 const& col, T2 const& photons, T3 const& v0legs)
   {
-    builders.photonBuilder.fillPhotons<system>(col, builders.collisionBuilder, collisionBuilderProducts, photonBuilderProducts, photons, v0legs);
+    builders.photonBuilder.fillPhotons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.photonBuilderProducts, photons, v0legs);
+  }
+
+  // tracks: full track table joined with McTrackLabels, the photon legs point into it
+  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void processMcPhotons(T1 const& col, T2 const& mcCols, T3 const& photons, T4 const& v0legs, T5 const& tracks, T6 const& mcParticles)
+  {
+    builders.photonBuilder.fillMcPhotons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.photonBuilderProducts, photons, v0legs,
+                                                 tracks, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing kinks
   template <modes::System system, typename T1, typename T2, typename T3>
   void processKinks(T1 const& col, T2 const& tracks, T3 const& kinks)
   {
-    builders.sigmaBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
-    builders.sigmaPlusBuilder.fillKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
+    builders.sigmaBuilder.setCollisionTofEventTime(tracks);
+    builders.sigmaPlusBuilder.setCollisionTofEventTime(tracks);
+    builders.sigmaBuilder.fillKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
+    builders.sigmaPlusBuilder.fillKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder);
   }
-  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void processMcKinks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& kinks, T5 const& mcParticles)
+  // tracks: all tracks (kink daughters looked up by index), tracksThisCol: tracks of this collision (TOF event time)
+  template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void processMcKinks(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& tracksThisCol, T5 const& kinks, T6 const& mcParticles)
   {
-    builders.sigmaBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.sigmaPlusBuilder.fillMcKinks<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.sigmaBuilder.setCollisionTofEventTime(tracksThisCol);
+    builders.sigmaPlusBuilder.setCollisionTofEventTime(tracksThisCol);
+    builders.sigmaBuilder.fillMcKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.sigmaPlusBuilder.fillMcKinks<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.kinkBuilderProducts, kinks, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing sigma plus reconstructed with a PCM photon
   template <modes::System system, typename T1, typename T2, typename T3>
   void processSigmaPlusPcms(T1 const& col, T2 const& tracks, T3 const& sigmaPlusPcms)
   {
-    builders.sigmaPlusPcmBuilder.fillSigmaPlusPcms<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder);
+    builders.sigmaPlusPcmBuilder.fillSigmaPlusPcms<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcSigmaPlusPcms(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& sigmaPlusPcms, T5 const& mcParticles)
   {
-    builders.sigmaPlusPcmBuilder.fillMcSigmaPlusPcms<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.sigmaPlusPcmBuilder.fillMcSigmaPlusPcms<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.kinkBuilderProducts, sigmaPlusPcms, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing cascades
   template <modes::System system, typename T1, typename T2, typename T3>
   void processCascades(T1 const& col, T2 const& tracks, T3 const& cascades)
   {
-    builders.xiBuilder.fillCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, cascadeBuilderProducts,
+    builders.xiBuilder.fillCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.cascadeBuilderProducts,
                                             cascades, tracks, builders.trackBuilder);
-    builders.omegaBuilder.fillCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, cascadeBuilderProducts,
+    builders.omegaBuilder.fillCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.cascadeBuilderProducts,
                                                cascades, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcCascades(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& cascades, T5 const& mcParticles)
   {
-    builders.xiBuilder.fillMcCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.omegaBuilder.fillMcCascades<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.xiBuilder.fillMcCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.omegaBuilder.fillMcCascades<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.cascadeBuilderProducts, cascades, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing D0s
   template <modes::System system, typename T1, typename T2, typename T3>
   void processD0s(T1 const& col, T2 const& tracks, T3 const& candidates)
   {
-    builders.d0Builder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
-    builders.d0barBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.d0Builder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.d0barBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcD0s(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& candidates, T5 const& mcParticles)
   {
-    builders.d0Builder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.d0barBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.d0Builder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.d0barBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // processing Lcs
   template <modes::System system, typename T1, typename T2, typename T3>
   void processLcs(T1 const& col, T2 const& tracks, T3 const& candidates)
   {
-    builders.lcBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
-    builders.lcBarBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.lcBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
+    builders.lcBarBuilder.fillCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder);
   }
   template <modes::System system, typename T1, typename T2, typename T3, typename T4, typename T5>
   void processMcLcs(T1 const& col, T2 const& mcCols, T3 const& tracks, T4 const& candidates, T5 const& mcParticles)
   {
-    builders.lcBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
-    builders.lcBarBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, collisionBuilderProducts, mcCols, trackBuilderProducts, charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, mcProducts);
+    builders.lcBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
+    builders.lcBarBuilder.fillMcCharmHadrons<system>(col, builders.collisionBuilder, products.collisionBuilderProducts, mcCols, products.trackBuilderProducts, products.charmHadronBuilderProducts, candidates, tracks, builders.trackBuilder, mcParticles, builders.mcBuilder, products.mcProducts);
   }
 
   // ==========================================================================
   //  process functions - data
-  // ==========================================================================
 
   void processTracksRun3pp(rawinputs::Run3PpCollisions const& cols,
                            o2::aod::BCsWithTimestamps const& bcs,
@@ -578,6 +586,7 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3pp, "Provide tracks", true);
 
@@ -595,6 +604,7 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPb, "Provide tracks in PbPb collisions", false);
 
@@ -612,6 +622,7 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processTracks<modes::System::kPbPb_Run3>(col, tracksWithItsPid);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPbWithEventShape, "Provide tracks in PbPb collisions with event shape information", false);
 
@@ -632,6 +643,7 @@ struct FemtoProducer {
       auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
       processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3pp, "Provide tracks and v0s", false);
 
@@ -655,6 +667,7 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3pp, "Provide tracks and PCM photons", false);
 
@@ -676,6 +689,7 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3PbPb, "Provide tracks and PCM photons in PbPb collisions", false);
 
@@ -696,6 +710,7 @@ struct FemtoProducer {
       auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
       processV0s<modes::System::kPbPb_Run3>(col, tracksThisCol, v0sThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3PbPb, "Provide tracks and v0s in PbPb collisions", false);
 
@@ -719,6 +734,7 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
       processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3pp, "Provide tracks, v0s and cascades", false);
 
@@ -742,6 +758,7 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
       processCascades<modes::System::kPbPb_Run3>(col, tracksThisCol, cascadesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPb, "Provide tracks, v0s and cascades in PbPb collisions", false);
 
@@ -765,6 +782,7 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
       processCascades<modes::System::kPbPb_Run3>(col, tracksThisCol, cascadesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPbWithEventShape, "Provide tracks, v0s and cascades in PbPb collisions with event shape information", false);
 
@@ -794,6 +812,7 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPbPb_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesPhotonsRun3PbPbWithEventShape, "Provide tracks, v0s, cascades and PCM photons in PbPb collisions with event shape information", false);
 
@@ -814,6 +833,7 @@ struct FemtoProducer {
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
       processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksRun3pp, "Provide tracks and kinks", false);
 
@@ -834,6 +854,7 @@ struct FemtoProducer {
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
       processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksSigmaPlusPcmsRun3pp, "Provide tracks and sigma plus reconstructed with a PCM photon", false);
 
@@ -857,6 +878,7 @@ struct FemtoProducer {
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
       processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksSigmaPlusPcmsRun3pp, "Provide tracks, kinks and sigma plus reconstructed with a PCM photon", false);
 
@@ -883,6 +905,7 @@ struct FemtoProducer {
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
       processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksRun3pp, "Provide tracks, v0s, cascades and kinks", false);
 
@@ -915,8 +938,44 @@ struct FemtoProducer {
       auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
       processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksPhotonsRun3pp, "Provide tracks, v0s, cascades, kinks and PCM photons", false);
+
+  void processTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp(rawinputs::Run3PpCollisions const& cols,
+                                                               o2::aod::BCsWithTimestamps const& bcs,
+                                                               rawinputs::Run3FullPidTracks const& tracks,
+                                                               rawinputs::Run3Vzeros const& v0s,
+                                                               rawinputs::Run3Cascades const& cascades,
+                                                               rawinputs::Run3Kinks const& kinks,
+                                                               o2::aod::V0PhotonsKF const& photons,
+                                                               o2::aod::V0Legs const& v0legs,
+                                                               rawinputs::Run3SigmaPlusPcms const& sigmaPlusPcms)
+  {
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
+      auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
+      processKinks<modes::System::kPP_Run3>(col, tracksThisCol, kinksThisCol);
+      // V0PhotonsKF/V0Legs carry a plain CollisionId column, so they are sliced manually
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processPhotons<modes::System::kPP_Run3>(col, photonsThisCol, v0legs);
+      auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColSigmaPlusPcms, col.globalIndex());
+      processSigmaPlusPcms<modes::System::kPP_Run3>(col, tracksThisCol, sigmaPlusPcmsThisCol);
+    }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
+  }
+  PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp, "Provide tracks, v0s, cascades, kinks, PCM photons and sigma plus reconstructed with a PCM photon", false);
 
   void processTracksD0sRun3pp(rawinputs::Run3PpCollisions const& cols,
                               o2::aod::BCsWithTimestamps const& bcs,
@@ -935,6 +994,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColD0s, col.globalIndex());
       processD0s<modes::System::kPP_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3pp, "Provide tracks and D0s", false);
 
@@ -955,6 +1015,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColD0s, col.globalIndex());
       processD0s<modes::System::kPbPb_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3PbPb, "Provide tracks and D0s in PbPb collisions", false);
 
@@ -969,7 +1030,6 @@ struct FemtoProducer {
   //  (once, before the reco-collision loop, in both pass-through and lazy-fill mode); neither
   //  processMcCollisions nor processMcTracks resets them, since they run once per reco collision
   //  and the dedup maps have to survive across all reco collisions in the timeframe.
-  // ==========================================================================
 
   void processTracksRun3ppMc(rawinputs::Run3PpMcGenCollisions const& mcCols,
                              rawinputs::Run3PpMcRecoCollisions const& cols,
@@ -980,7 +1040,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -992,6 +1052,8 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3ppMc, "Provide reconstructed and generated tracks", false);
 
@@ -1004,7 +1066,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1016,6 +1078,8 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processMcTracks<modes::System::kPbPb_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3PbPbMc, "Provide reconstructed and generated tracks in PbPb collisions", false);
 
@@ -1029,7 +1093,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1044,6 +1108,8 @@ struct FemtoProducer {
       auto v0sThisCol = v0s.sliceBy(preslices.perColRecoV0s, col.globalIndex());
       processMcV0s<modes::System::kPP_Run3_MC>(col, mcCols, tracks, v0sThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3ppMc, "Provide reconstructed and generated tracks and v0s", false);
 
@@ -1057,7 +1123,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1072,8 +1138,72 @@ struct FemtoProducer {
       auto v0sThisCol = v0s.sliceBy(preslices.perColRecoV0s, col.globalIndex());
       processMcV0s<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, v0sThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sRun3PbPbMc, "Provide reconstructed and generated tracks and v0s in PbPb collisions", false);
+
+  void processTracksPhotonsRun3ppMc(rawinputs::Run3PpMcGenCollisions const& mcCols,
+                                    rawinputs::Run3PpMcRecoCollisions const& cols,
+                                    o2::aod::BCsWithTimestamps const& bcs,
+                                    rawinputs::Run3McRecoTracks const& tracks,
+                                    o2::aod::V0PhotonsKF const& photons,
+                                    o2::aod::V0Legs const& v0legs,
+                                    rawinputs::Run3McGenParticles const& mcParticles)
+  {
+    builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
+    if (builders.mcBuilder.isPassThrough()) {
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
+    }
+
+    for (const auto& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColRecoTracks, col.globalIndex());
+      if (!processMcCollisions<modes::System::kPP_Run3_MC>(col, mcCols, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3McRecoTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
+      // V0PhotonsKF/V0Legs carry a plain CollisionId column, so they are sliced manually (see processTracksPhotonsRun3pp)
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processMcPhotons<modes::System::kPP_Run3_MC>(col, mcCols, photonsThisCol, v0legs, tracks, mcParticles);
+    }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
+  }
+  PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3ppMc, "Provide reconstructed and generated tracks and PCM photons", false);
+
+  void processTracksPhotonsRun3PbPbMc(rawinputs::Run3PbPbMcGenCollisions const& mcCols,
+                                      rawinputs::Run3PbPbMcRecoCollisions const& cols,
+                                      o2::aod::BCsWithTimestamps const& bcs,
+                                      rawinputs::Run3McRecoTracks const& tracks,
+                                      o2::aod::V0PhotonsKF const& photons,
+                                      o2::aod::V0Legs const& v0legs,
+                                      rawinputs::Run3McGenParticles const& mcParticles)
+  {
+    builders.mcBuilder.reset(mcCols, mcParticles);
+    builders.trackBuilder.reset(tracks);
+    if (builders.mcBuilder.isPassThrough()) {
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
+    }
+
+    for (const auto& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColRecoTracks, col.globalIndex());
+      if (!processMcCollisions<modes::System::kPbPb_Run3_MC>(col, mcCols, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3McRecoTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processMcTracks<modes::System::kPbPb_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
+      // V0PhotonsKF/V0Legs carry a plain CollisionId column, so they are sliced manually (see processTracksPhotonsRun3pp)
+      auto photonsThisCol = photons.sliceBy(preslices.perColRecoPCMPhotons, col.globalIndex());
+      processMcPhotons<modes::System::kPbPb_Run3_MC>(col, mcCols, photonsThisCol, v0legs, tracks, mcParticles);
+    }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
+  }
+  PROCESS_SWITCH(FemtoProducer, processTracksPhotonsRun3PbPbMc, "Provide reconstructed and generated tracks and PCM photons in PbPb collisions", false);
 
   void processTracksV0sCascadesRun3ppMc(rawinputs::Run3PpMcGenCollisions const& mcCols,
                                         rawinputs::Run3PpMcRecoCollisions const& cols,
@@ -1086,7 +1216,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1104,6 +1234,8 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColRecoCascades, col.globalIndex());
       processMcCascades<modes::System::kPP_Run3_MC>(col, mcCols, tracks, cascadesThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3ppMc, "Provide reconstructed and generated tracks, v0s and cascades", false);
 
@@ -1118,7 +1250,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1136,6 +1268,8 @@ struct FemtoProducer {
       auto cascadesThisCol = cascades.sliceBy(preslices.perColRecoCascades, col.globalIndex());
       processMcCascades<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, cascadesThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPbMc, "Provide reconstructed and generated tracks, v0s and cascades in PbPb collisions", false);
 
@@ -1149,7 +1283,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1162,8 +1296,10 @@ struct FemtoProducer {
       processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksRun3ppMc, "Provide reconstructed and generated tracks and kinks", false);
 
@@ -1177,7 +1313,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1192,6 +1328,8 @@ struct FemtoProducer {
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColRecoSigmaPlusPcms, col.globalIndex());
       processMcSigmaPlusPcms<modes::System::kPP_Run3_MC>(col, mcCols, tracks, sigmaPlusPcmsThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksSigmaPlusPcmsRun3ppMc, "Provide reconstructed and generated tracks and sigma plus reconstructed with a PCM photon", false);
 
@@ -1206,7 +1344,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1219,10 +1357,12 @@ struct FemtoProducer {
       processMcTracks<modes::System::kPP_Run3_MC>(col, mcCols, tracksThisCol, tracksWithItsPid, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
       auto sigmaPlusPcmsThisCol = sigmaPlusPcms.sliceBy(preslices.perColRecoSigmaPlusPcms, col.globalIndex());
       processMcSigmaPlusPcms<modes::System::kPP_Run3_MC>(col, mcCols, tracks, sigmaPlusPcmsThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksKinksSigmaPlusPcmsRun3ppMc, "Provide reconstructed and generated tracks, kinks and sigma plus reconstructed with a PCM photon", false);
 
@@ -1237,7 +1377,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1253,8 +1393,10 @@ struct FemtoProducer {
       processMcV0s<modes::System::kPP_Run3_MC>(col, mcCols, tracks, v0sThisCol, mcParticles);
 
       auto kinksThisCol = kinks.sliceBy(preslices.perColRecoKinks, col.globalIndex());
-      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, kinksThisCol, mcParticles);
+      processMcKinks<modes::System::kPP_Run3_MC>(col, mcCols, tracks, tracksThisCol, kinksThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sKinksRun3ppMc, "Provide reconstructed and generated tracks, v0s and kinks", false);
 
@@ -1268,7 +1410,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1283,6 +1425,8 @@ struct FemtoProducer {
       auto d0sThisCol = d0s.sliceBy(preslices.perColRecoD0s, col.globalIndex());
       processMcD0s<modes::System::kPP_Run3_MC>(col, mcCols, tracks, d0sThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3ppMc, "Provide reconstructed and generated tracks and D0s", false);
 
@@ -1296,7 +1440,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1311,6 +1455,8 @@ struct FemtoProducer {
       auto d0sThisCol = d0s.sliceBy(preslices.perColRecoD0s, col.globalIndex());
       processMcD0s<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, d0sThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksD0sRun3PbPbMc, "Provide reconstructed and generated tracks and D0s in PbPb collisions", false);
 
@@ -1331,6 +1477,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColLcs, col.globalIndex());
       processLcs<modes::System::kPP_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3pp, "Provide tracks and Lcs", false);
 
@@ -1351,6 +1498,7 @@ struct FemtoProducer {
       auto candidatesThisCol = candidates.sliceBy(preslices.perColLcs, col.globalIndex());
       processLcs<modes::System::kPbPb_Run3>(col, tracksThisCol, candidatesThisCol);
     }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3PbPb, "Provide tracks and Lcs in PbPb collisions", false);
 
@@ -1364,7 +1512,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPP_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1379,6 +1527,8 @@ struct FemtoProducer {
       auto lcsThisCol = lcs.sliceBy(preslices.perColRecoLcs, col.globalIndex());
       processMcLcs<modes::System::kPP_Run3_MC>(col, mcCols, tracks, lcsThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3ppMc, "Provide reconstructed and generated tracks and Lcs", false);
 
@@ -1392,7 +1542,7 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     builders.trackBuilder.reset(tracks);
     if (builders.mcBuilder.isPassThrough()) {
-      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, mcProducts);
+      builders.mcBuilder.fillMcPassThrough<modes::System::kPbPb_Run3_MC>(mcCols, mcParticles, preslices.perMcCollision, products.mcProducts);
     }
 
     for (const auto& col : cols) {
@@ -1407,12 +1557,13 @@ struct FemtoProducer {
       auto lcsThisCol = lcs.sliceBy(preslices.perColRecoLcs, col.globalIndex());
       processMcLcs<modes::System::kPbPb_Run3_MC>(col, mcCols, tracks, lcsThisCol, mcParticles);
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksLcsRun3PbPbMc, "Provide reconstructed and generated tracks and Lcs in PbPb collisions", false);
 
   // ==========================================================================
   //  process functions - generator level only (for MCGEN datasets)
-  // ==========================================================================
 
   // do not preslice the mcParticles table passed to fillMcParticle, otherwise the finding of the partonic mother can fail
   void processMcOnly(o2::aod::McCollisions const& mcCols, o2::aod::McParticles const& mcParticles)
@@ -1420,11 +1571,12 @@ struct FemtoProducer {
     builders.mcBuilder.reset(mcCols, mcParticles);
     for (const auto& mcCol : mcCols) {
       auto particlesThisCollision = mcParticles.sliceBy(preslices.perMcCollision, mcCol.globalIndex());
-      builders.mcBuilder.fillMcCollision(mcCol, particlesThisCollision, mcProducts, pdgDb);
+      builders.mcBuilder.fillMcCollision(mcCol, particlesThisCollision, products.mcProducts, pdgDb);
       for (const auto& mcParticle : particlesThisCollision) {
-        builders.mcBuilder.fillMcParticle<modes::System::kMC>(mcParticle, mcParticles, mcCol, mcProducts);
+        builders.mcBuilder.fillMcParticle<modes::System::kMC>(mcParticle, mcParticles, mcCol, products.mcProducts);
       }
     }
+    builders.mcBuilder.flushMcParticles(products.mcProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processMcOnly, "Provide generated particles", false);
 };

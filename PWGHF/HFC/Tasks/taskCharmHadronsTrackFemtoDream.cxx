@@ -73,6 +73,10 @@ inline o2::framework::expressions::Node coshEta(o2::framework::expressions::Node
   return (nexp(std::move(e1)) + nexp(std::move(e2) * (-1.0f))) * 0.5f;
 }
 
+// Track origin stored in FDHfTrk (originMcTrack) for kaons from beauty-hadron decays, outside the ParticleOriginMCTruth range.
+// With the charm/beauty split of kaons enabled, kSecondaryFromHF then means kaons from charm-hadron decays.
+constexpr int OriginMcTrackKaonFromBeauty = o2::aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes;
+
 struct HfTaskCharmHadronsTrackFemtoDream {
 
   enum TrackCharge {
@@ -319,6 +323,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   FemtoDreamEventHisto eventHisto;
   /// Histogram output
   HistogramRegistry registry{"CorrelationsAndQA", {}, OutputObjHandlingPolicy::AnalysisObject};
+  bool fillKaonHfTemplates{false}; // fill the charm/beauty split of the HF DCA template of kaons
   HistogramRegistry registryMixQa{"registryMixQa"};
   HistogramRegistry registryCharmHadronQa{"registryCharmHadronQa"};
 
@@ -387,6 +392,20 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     eventHisto.init(&registry);
     allTrackHisto.init(&registry, binmultTempFit, binMulPercentile, binpTTrack, binEta, binPhi, binTempFitVarTrack, binNSigmaTPC, binNSigmaTOF, binNSigmaTPCTOF, binTPCClusters, dummy, dummy, isMc, trackSel.pdgCodeTrack1, true);
     selectedTrackHisto.init(&registry, binmultTempFit, binMulPercentile, binpTTrack, binEta, binPhi, binTempFitVarTrack, binNSigmaTPC, binNSigmaTOF, binNSigmaTPCTOF, binTPCClusters, dummy, dummy, isMc, trackSel.pdgCodeTrack1, true);
+    if (isMc && std::abs(trackSel.pdgCodeTrack1.value) == kKPlus) {
+      // DCA templates of kaons from heavy-flavour decays, split into charm and beauty origin (to reweight them separately).
+      // For kaons from beauty-hadron decays the producer stores the PDG code of the beauty-hadron ancestor in motherPDG.
+      // Booked next to hDCAxy_SecondaryFromHF of all tracks (Track_one_MC) and of the tracks in same-event pairs (Track_allSelected_MC).
+      const AxisSpec axisPt{binpTTrack, "#it{p}_{T} (GeV/#it{c})"};
+      const AxisSpec axisDcaXy{binTempFitVarTrack, "DCA_{xy} (cm)"};
+      const AxisSpec axisDcaZ{binTempFitVarTrack, "DCA_{z} (cm)"};
+      const AxisSpec axisMult{binmultTempFit, "Multiplicity"};
+      for (const auto& folder : {"Track_one_MC", "Track_allSelected_MC"}) {
+        registry.add((std::string(folder) + "/hDCAxy_SecondaryFromCharm").c_str(), "Kaons from charm-hadron decays; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm)", kTHnSparseF, {axisPt, axisDcaXy, axisDcaZ, axisMult});
+        registry.add((std::string(folder) + "/hDCAxy_SecondaryFromBeauty").c_str(), "Kaons from beauty-hadron decays; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm)", kTHnSparseF, {axisPt, axisDcaXy, axisDcaZ, axisMult});
+      }
+      fillKaonHfTemplates = true;
+    }
 
     sameEventCont.init(&registry,
                        binkstar, binpTTrack, binkT, binmT, mixingBinMult, mixingBinMultPercentile,
@@ -593,6 +612,40 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     container.template setPair<IsMc, true>(track, candidate, col.multNtr(), col.multV0M(), pairQASetting.use4D, pairQASetting.extendedPlots, smearingByOrigin);
   }
 
+  /// Whether a kaon from a heavy-flavour decay (kSecondaryFromHF) comes from a beauty-hadron decay
+  /// (for these kaons the producer stores the PDG code of the beauty-hadron ancestor in motherPDG)
+  template <typename TrackType>
+  bool isHfKaonFromBeauty(TrackType const& track)
+  {
+    const int pdgHfAncestor = std::abs(track.fdExtMCParticle().motherPDG());
+    return pdgHfAncestor / RecoDecay::PdgDivisorMeson == kBottom || pdgHfAncestor / RecoDecay::PdgDivisorBaryon == kBottom;
+  }
+
+  /// Fill the DCA templates of kaons from heavy-flavour decays, split into charm and beauty origin
+  /// \tparam IsPairTrack true for a track in a same-event pair (folder Track_allSelected_MC), false for all tracks (folder Track_one_MC)
+  template <bool IsPairTrack, typename TrackType>
+  void fillKaonHfOriginTemplates(TrackType const& track, const int mult)
+  {
+    if (!fillKaonHfTemplates || !track.has_fdMCParticle() ||
+        track.fdMCParticle().partOriginMCTruth() != aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF) {
+      return;
+    }
+    const bool isFromBeauty = isHfKaonFromBeauty(track);
+    if constexpr (IsPairTrack) {
+      if (isFromBeauty) {
+        registry.fill(HIST("Track_allSelected_MC/hDCAxy_SecondaryFromBeauty"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      } else {
+        registry.fill(HIST("Track_allSelected_MC/hDCAxy_SecondaryFromCharm"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      }
+    } else {
+      if (isFromBeauty) {
+        registry.fill(HIST("Track_one_MC/hDCAxy_SecondaryFromBeauty"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      } else {
+        registry.fill(HIST("Track_one_MC/hDCAxy_SecondaryFromCharm"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      }
+    }
+  }
+
   /// This function processes the same event and takes care of all the histogramming
   template <bool IsMc, DecayChannel Channel, typename CandType, typename PartitionType, typename TableTracks, typename Collision>
   void doSameEvent(CandType& sliceCharmHad, PartitionType& sliceTrk1, TableTracks const& parts, Collision const& col)
@@ -708,6 +761,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
       /// Filling QA histograms of the selected tracks
       selectedTrackHisto.fillQA<IsMc, true>(p1, static_cast<aod::femtodreamparticle::MomentumType>(confTempFitVarMomentum.value), col.multNtr(), col.multV0M());
+      if constexpr (IsMc) {
+        fillKaonHfOriginTemplates<true>(p1, col.multNtr());
+      }
 
       int charmHadMc = 0;
       int originType = 0;
@@ -1008,6 +1064,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         static_cast<aod::femtodreamparticle::MomentumType>(confTempFitVarMomentum.value),
         col.multNtr(),
         col.multV0M());
+      if constexpr (IsMc) {
+        fillKaonHfOriginTemplates<false>(part, col.multNtr());
+      }
 
       float chargeTrack = ((part.cut() & CutBitChargePositive) == CutBitChargePositive)
                             ? PositiveCharge
@@ -1042,6 +1101,10 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       if constexpr (IsMc) {
         if (part.has_fdMCParticle()) {
           originMcTrack = static_cast<int>(part.fdMCParticle().partOriginMCTruth());
+          // kaons from beauty-hadron decays get their own value, so that the derived table keeps the charm/beauty split
+          if (fillKaonHfTemplates && originMcTrack == aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF && isHfKaonFromBeauty(part)) {
+            originMcTrack = OriginMcTrackKaonFromBeauty;
+          }
         }
       }
       tables.rowFemtoResultTrk(

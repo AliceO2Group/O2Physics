@@ -3695,6 +3695,16 @@ AnalysisCompositeCut* o2::aod::dqcuts::getCompositeCut(const char* cutName)
     return cut;
   }
 
+  if (nameStr == "pairPtIncoherent1") {
+    cut->addCut(getAnalysisCut("pairPtIncoherent1"));
+    return cut;
+  }
+
+  if (nameStr == "pairPtIncoherent2") {
+    cut->addCut(getAnalysisCut("pairPtIncoherent2"));
+    return cut;
+  }
+
   if (nameStr == "pairD0") {
     cut->addCut(getAnalysisCut("pairD0"));
     return cut;
@@ -7343,6 +7353,16 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     return cut;
   }
 
+  if (nameStr == "pairPtIncoherent1") {
+    cut->addCut(VarManager::kPt, 0.0, 0.15, true);
+    return cut;
+  }
+
+  if (nameStr == "pairPtIncoherent2") {
+    cut->addCut(VarManager::kPt, 0.15, 1.0);
+    return cut;
+  }
+
   if (nameStr == "pairRapidityForward") {
     cut->addCut(VarManager::kRap, 2.5, 4.0);
     return cut;
@@ -8276,7 +8296,7 @@ o2::aod::dqmlcuts::BdtScoreConfig o2::aod::dqmlcuts::getBdtScoreCutsAndConfigFro
         cutsMl.push_back(binCuts);
         labelsFlatBin.push_back(Form("%s_cent%.0f_%.0f_pt%.1f_%.1f", cent.c_str(), centMin, centMax, ptMin, ptMax));
         LOG(info) << "Added cut for " << Form("%s_cent%.0f_%.0f_pt%.1f_%.1f", cent.c_str(), centMin, centMax, ptMin, ptMax) << " with cuts: [";
-        std::string msg = "";
+        std::string msg;
         for (size_t i = 0; i < binCuts.size(); ++i) {
           msg += std::to_string(binCuts[i]);
           if (i != binCuts.size() - 1) {

@@ -52,7 +52,7 @@ using namespace o2::framework::expressions;
 
 struct Alice3DimuonEventCentSelection {
 
-  Service<o2::framework::O2DatabasePDG> inspdg;
+  Service<o2::framework::O2DatabasePDG> inspdg{};
 
   Produces<aod::DiEventCentCuts> eventCentSel;
   Configurable<float> minFITPart{"minFITPart", 0.f, "Minimum number of charged particles in the FIT acceptance"};
@@ -130,7 +130,7 @@ struct Alice3DimuonPrefilter {
   SliceCache cache_mc;
   SliceCache cache_rec;
 
-  Service<o2::framework::O2DatabasePDG> inspdg;
+  Service<o2::framework::O2DatabasePDG> inspdg{};
 
   Configurable<float> ptMin{"ptMin", 0.f, "Lower limit in pT"};
   Configurable<float> ptMax{"ptMax", 5.f, "Upper limit in pT"};

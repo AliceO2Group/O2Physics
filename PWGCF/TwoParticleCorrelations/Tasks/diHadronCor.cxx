@@ -588,7 +588,10 @@ struct DiHadronCor {
           bool bIsBelow = false;
 
           if (std::abs(dPhiStarLow) < kLimit || std::abs(dPhiStarHigh) < kLimit || dPhiStarLow * dPhiStarHigh < 0) {
-            for (double rad(cfgRadiusLow); rad < cfgRadiusHigh; rad += 0.01) {
+            const double stepR = 0.01;
+            const int nSteps = static_cast<int>(std::round((cfgRadiusHigh - cfgRadiusLow) / stepR));
+            for (int i = 0; i < nSteps; ++i) {
+              const double rad = cfgRadiusLow + i * stepR;
               double dPhiStar = getDPhiStar(track1, track2, rad, magneticField);
               if (std::abs(dPhiStar) < kLimit) {
                 bIsBelow = true;
@@ -691,7 +694,10 @@ struct DiHadronCor {
           bool bIsBelow = false;
 
           if (std::abs(dPhiStarLow) < kLimit || std::abs(dPhiStarHigh) < kLimit || dPhiStarLow * dPhiStarHigh < 0) {
-            for (double rad(cfgRadiusLow); rad < cfgRadiusHigh; rad += 0.01) {
+            const double stepR = 0.01;
+            const int nSteps = static_cast<int>(std::round((cfgRadiusHigh - cfgRadiusLow) / stepR));
+            for (int i = 0; i < nSteps; ++i) {
+              const double rad = cfgRadiusLow + i * stepR;
               double dPhiStar = getDPhiStar(track1, track2, rad, magneticField);
               if (std::abs(dPhiStar) < kLimit) {
                 bIsBelow = true;

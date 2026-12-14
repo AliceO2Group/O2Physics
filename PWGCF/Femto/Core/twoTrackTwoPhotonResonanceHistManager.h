@@ -107,10 +107,21 @@ auto makeTwoTrackTwoPhotonResonanceQaHistSpecMap(const T& confBinningAnalysis)
 #undef TWOTRACKTWOPHOTONRESONANCE_HIST_ANALYSIS_MAP
 #undef TWOTRACKTWOPHOTONRESONANCE_HIST_QA_MAP
 
+// used only by the standalone QA task
 constexpr char PrefixOmegaMeson[] = "OmegaMeson/";
 constexpr char PrefixOmegaMesonNeutralDau[] = "OmegaMesonNeutralDau/";
 constexpr char PrefixOmegaMesonNeutralDauPhotonDau1[] = "OmegaMesonNeutralDauPhotonDau1Qa/";
 constexpr char PrefixOmegaMesonNeutralDauPhotonDau2[] = "OmegaMesonNeutralDauPhotonDau2Qa/";
+// same-event sibling, used only by a pair builder's same-event resonance manager
+constexpr char PrefixOmegaMesonSe[] = "OmegaMeson/SE/";
+constexpr char PrefixOmegaMesonNeutralDauSe[] = "OmegaMesonNeutralDau/SE/";
+constexpr char PrefixOmegaMesonNeutralDauPhotonDau1Se[] = "OmegaMesonNeutralDauPhotonDau1Qa/SE/";
+constexpr char PrefixOmegaMesonNeutralDauPhotonDau2Se[] = "OmegaMesonNeutralDauPhotonDau2Qa/SE/";
+// same-event sibling, used only by a pair builder's mixed-event resonance manager
+constexpr char PrefixOmegaMesonMe[] = "OmegaMeson/ME/";
+constexpr char PrefixOmegaMesonNeutralDauMe[] = "OmegaMesonNeutralDau/ME/";
+constexpr char PrefixOmegaMesonNeutralDauPhotonDau1Me[] = "OmegaMesonNeutralDauPhotonDau1Qa/ME/";
+constexpr char PrefixOmegaMesonNeutralDauPhotonDau2Me[] = "OmegaMesonNeutralDauPhotonDau2Qa/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
@@ -168,9 +179,9 @@ class TwoTrackTwoPhotonResonanceHistManager
   void fill(T1 const& resonance, T2 const& tracks, T3 const& neutralDaus, T4 const& photons)
   {
     auto posDau = tracks.rawIteratorAt(resonance.posDauId() - tracks.offset());
-    mPosDauManager.template fill<mode>(posDau, tracks);
+    mPosDauManager.template fill<mode>(posDau);
     auto negDau = tracks.rawIteratorAt(resonance.negDauId() - tracks.offset());
-    mNegDauManager.template fill<mode>(negDau, tracks);
+    mNegDauManager.template fill<mode>(negDau);
     auto neutralDau = neutralDaus.rawIteratorAt(resonance.neutralDauId() - neutralDaus.offset());
     mNeutralDauManager.template fill<mode>(neutralDau, photons);
 
