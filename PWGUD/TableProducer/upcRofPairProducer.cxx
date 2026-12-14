@@ -114,6 +114,8 @@ struct UpcRofPairProducer {
   Configurable<float> legPtMin{"legPtMin", 0.1f, "leg pT min (GeV/c)"};
   Configurable<float> legEtaMax{"legEtaMax", 0.9f, "leg |eta| max"};
   Configurable<int> legMinTpcCls{"legMinTpcCls", 70, "leg TPC clusters (found) min"};
+  Configurable<int> legMinIBLayers{"legMinIBLayers", 0, "leg ITS inner-barrel layers with a cluster min (0: no requirement; ITS track still required)"};
+  Configurable<int> envMinIBLayers{"envMinIBLayers", 3, "ITS inner-barrel layers min of the good tracks counted for the ROF environment (nGood: luminosity classes, prescale)"};
   Configurable<float> legNSigma{"legNSigma", 3.f, "|TPC nsigma| max of the species of the hypothesis"};
   // hypotheses stored (the histograms G are filled for all of them)
   Configurable<bool> doEE{"doEE", true, "store ee pairs"};
@@ -177,14 +179,17 @@ struct UpcRofPairProducer {
   std::map<int, RunHists> runHists;
 
   cand::TrackCuts legCuts;
+  cand::TrackCuts envCuts; // tracks counted in nGood (environment); same as legCuts except the ITS inner-barrel requirement
 
   void init(InitContext&)
   {
     legCuts.requireTPC = true;
-    legCuts.minIBLayers = 3;
+    legCuts.minIBLayers = legMinIBLayers;
     legCuts.minTpcCls = legMinTpcCls;
     legCuts.ptMin = legPtMin;
     legCuts.etaMax = legEtaMax;
+    envCuts = legCuts;
+    envCuts.minIBLayers = envMinIBLayers;
 
     ccdb->setURL(ccdbUrl.value);
     ccdb->setCaching(true);
@@ -389,10 +394,12 @@ struct UpcRofPairProducer {
       }
       for (const int it : rofTrk[r]) {
         const auto t = tracks.iteratorAt(it);
+        if (cand::passTrack(t, envCuts)) {
+          ++nGood;
+        }
         if (!cand::passTrack(t, legCuts)) {
           continue;
         }
-        ++nGood;
         Leg l;
         if (!cand::makeCandTrack(t, it, vtxs.size(), b, bm, l)) {
           registry.fill(HIST("hCounters"), 6);
