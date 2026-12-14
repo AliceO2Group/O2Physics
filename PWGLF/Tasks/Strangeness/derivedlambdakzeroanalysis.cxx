@@ -2879,7 +2879,7 @@ struct derivedlambdakzeroanalysis {
         histos.fill(HIST("hEventCentVsMultNGlobal"), collision.centNGlobal(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventCentVsMultFV0A"), collision.centFV0A(), collision.multFV0A());
         histos.fill(HIST("hEventMultFT0MvsMultNGlobal"), collision.multFT0A() + collision.multFT0C(), collision.multNTracksGlobal());
-        histos.fill(HIST("hEventMultFT0MOuterAvsMultNGlobal"), collision.multFT0AOuter() + collision.multFT0C(), collision.multNTracksGlobal());
+        // histos.fill(HIST("hEventMultFT0MOuterAvsMultNGlobal"), collision.multFT0AOuter() + collision.multFT0C(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventMultFT0CvsMultNGlobal"), collision.multFT0C(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventMultFV0AvsMultNGlobal"), collision.multFV0A(), collision.multNTracksGlobal());
         histos.fill(HIST("hEventMultPVvsMultNGlobal"), collision.multNTracksPVeta1(), collision.multNTracksGlobal());
@@ -2953,7 +2953,7 @@ struct derivedlambdakzeroanalysis {
             biggestNContribs = collision.multPVTotalContributors();
             centrality = getCentralityRun3(collision, useMcCentrality);
             multFT0M = collision.multFT0A() + collision.multFT0C();
-            multFT0MOuterA = collision.multFT0AOuter() + collision.multFT0C();
+            // multFT0MOuterA = collision.multFT0AOuter() + collision.multFT0C();
             multFT0C = collision.multFT0C();
             multNGlobal = collision.multNTracksGlobal();
             multFV0A = collision.multFV0A();
