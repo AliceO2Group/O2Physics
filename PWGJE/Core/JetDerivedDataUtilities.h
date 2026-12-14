@@ -742,7 +742,7 @@ std::vector<int> initialiseClusterDefinitions(const std::string& clusterDefiniti
     return clusterDefinitionsVec;
   }
   size_t start = 0;
-  size_t end;
+  size_t end = 0;
   while ((end = clusterDefinitions.find(',', start)) != std::string::npos) {
     clusterDefinitionsVec.push_back(static_cast<int>(o2::aod::emcalcluster::getClusterDefinitionFromString(clusterDefinitions.substr(start, end - start))));
     start = end + 1;

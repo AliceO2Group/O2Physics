@@ -110,7 +110,7 @@ struct multFilter {
 
   int RunNumber = 0;
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   void init(o2::framework::InitContext&)
   {

@@ -95,7 +95,7 @@ TObject* VarManager::fgPosiPhiMap = nullptr;
 TObject* VarManager::fgNegaPhiMap = nullptr;
 bool VarManager::fgUsePhiCorrection = false;
 //__________________________________________________________________
-VarManager::VarManager() : TObject()
+VarManager::VarManager()
 {
   //
   // constructor

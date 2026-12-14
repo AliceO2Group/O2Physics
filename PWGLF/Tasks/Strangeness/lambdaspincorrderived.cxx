@@ -13,6 +13,7 @@
 /// \brief Analysis task for Lambda spin spin correlation
 ///
 /// \author sourav.kundu@cern.ch
+/// \author ravindra.singh@cern.ch
 
 #include "PWGLF/DataModel/LFSpincorrelationTables.h"
 
@@ -20,6 +21,7 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CCDB/CcdbApi.h>
+#include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
@@ -49,7 +51,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -70,7 +74,7 @@ static double getK0sCompetingMass(T const& v0)
     v0.protonPt(), v0.protonEta(), v0.protonPhi(),
     o2::constants::physics::MassProton);
 
-  const auto negDaugh = lambda - posDaugh; // 反推 neg
+  const auto negDaugh = lambda - posDaugh;
 
   //
   const ROOT::Math::PtEtaPhiMVector pi1(
@@ -162,7 +166,7 @@ static inline PionKin getPionKinematics(
   const double pyPi = pyL - pyP;
   const double pzPi = pzL - pzP;
 
-  PionKin out;
+  PionKin out{};
   out.pt = std::sqrt(pxPi * pxPi + pyPi * pyPi);
 
   if (out.pt < 1e-6) {
@@ -325,17 +329,17 @@ struct lambdaspincorrderived {
   } cfgMixRadiusParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  TH3D* hweight1;
-  TH3D* hweight2;
-  TH3D* hweight3;
-  TH3D* hweight4;
+  TH3D* hweight1{};
+  TH3D* hweight2{};
+  TH3D* hweight3{};
+  TH3D* hweight4{};
 
-  TH3D* hweight12;
-  TH3D* hweight22;
-  TH3D* hweight32;
-  TH3D* hweight42;
+  TH3D* hweight12{};
+  TH3D* hweight22{};
+  TH3D* hweight32{};
+  TH3D* hweight42{};
 
   // ---------- NUA single-particle weights in (phi, eta) ----------
   TH2D* hNUALambda = nullptr;
@@ -443,6 +447,24 @@ struct lambdaspincorrderived {
 
   ConfigurableAxis configThnAxisKStar{"configThnAxisKStar", {VARIABLE_WIDTH, 0.0, 0.1, 0.2, 1.0}, "#it{k}^{*} (GeV/#it{c})"};
 
+  // Lambda pairs inside the same V0 jet (processDataJets, input table aod::LambdaJets).
+  // Kept in one group: the task is close to the framework limit of 99 data members.
+  struct : ConfigurableGroup {
+    std::string prefix = "jetConfiguration";
+    Configurable<std::vector<float>> jetRadii{"jetRadii", std::vector<float>{}, "Accepted jet radii R (empty: all radii stored by the producer); R is also an axis of the jet sparses"};
+    Configurable<float> jetPtMin{"jetPtMin", 5.f, "Minimum jet pT (GeV/c)"};
+    Configurable<float> jetPtMax{"jetPtMax", 1000.f, "Maximum jet pT (GeV/c)"};
+    Configurable<float> jetEtaMax{"jetEtaMax", 0.9f, "Track acceptance |eta|, used for the jet eta cut"};
+    Configurable<bool> useFiducialEta{"useFiducialEta", true, "Jet axis inside |eta| < jetEtaMax - R (false: |eta| < jetEtaMax)"};
+    Configurable<float> maxDeltaRLambdaJet{"maxDeltaRLambdaJet", -1.f, "If > 0, also require DeltaR(Lambda, jet axis) < maxDeltaRLambdaJet"};
+    Configurable<float> minZLambda{"minZLambda", 0.f, "Minimum z = pT(Lambda) / pT(jet)"};
+    Configurable<bool> doMixing{"doMixing", true, "Also fill the mixed-event in-jet sparses"};
+    Configurable<bool> mixRequireInJet{"mixRequireInJet", true, "Mixed event: the replacing Lambda must be inside a selected jet with the same R (false: any selected Lambda)"};
+    ConfigurableAxis configThnAxisJetPt{"configThnAxisJetPt", {VARIABLE_WIDTH, 5.0, 10.0, 15.0, 20.0, 30.0, 50.0, 200.0}, "#it{p}_{T,jet} (GeV/#it{c})"};
+    ConfigurableAxis configThnAxisJetR{"configThnAxisJetR", {VARIABLE_WIDTH, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65}, "jet #it{R}"};
+    ConfigurableAxis configThnAxisJetPairDeltaR{"configThnAxisJetPairDeltaR", {VARIABLE_WIDTH, 0.0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.2}, "#Delta#it{R}_{#Lambda#Lambda}"};
+  } jetConfiguration;
+
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   // -------------------------
@@ -517,7 +539,7 @@ struct lambdaspincorrderived {
     // sysId = 10
     sysCuts.push_back(buildFromIdx(0, 0, 0, 0, 0, 0, 2));
 
-    nSysTotal = (int)sysCuts.size();
+    nSysTotal = static_cast<int>(sysCuts.size());
 
     // print all configurations
     LOGF(info, "========================================");
@@ -548,6 +570,28 @@ struct lambdaspincorrderived {
 
   void init(o2::framework::InitContext&)
   {
+
+    const AxisSpec effPt{25, 0., 5., "truth pT (GeV/c)"};
+    const AxisSpec effDR{120, 0., 6., "truth deltaR (y,phi)"};
+    const AxisSpec effY{40, -1., 1., "truth rapidity"};
+
+    const AxisSpec effPhi{36, -TMath::Pi(), TMath::Pi(), "truth phi (rad)"};
+    const AxisSpec effCent{100, 0., 100., "selected reconstructed-event percentile"};
+    histos.add("PairEff/GenLL", "Generated LL;pT1;pT2;deltaR;centrality;y1;y2;phi1;phi2", HistType::kTHnSparseF, {effPt, effPt, effDR, effCent, effY, effY, effPhi, effPhi}, true);
+    histos.add("PairEff/MatchedLL", "Matched LL;pT1;pT2;deltaR;centrality;y1;y2;phi1;phi2", HistType::kTHnSparseF, {effPt, effPt, effDR, effCent, effY, effY, effPhi, effPhi}, true);
+    histos.add("PairEff/GenUL", "Generated UL;pT Lambda;pT antiLambda;deltaR;centrality;y1;y2;phi1;phi2", HistType::kTHnSparseF, {effPt, effPt, effDR, effCent, effY, effY, effPhi, effPhi}, true);
+    histos.add("PairEff/MatchedUL", "Matched UL;pT Lambda;pT antiLambda;deltaR;centrality;y1;y2;phi1;phi2", HistType::kTHnSparseF, {effPt, effPt, effDR, effCent, effY, effY, effPhi, effPhi}, true);
+    histos.add("PairEff/GenAA", "Generated AA;pT1;pT2;deltaR;centrality;y1;y2;phi1;phi2", HistType::kTHnSparseF, {effPt, effPt, effDR, effCent, effY, effY, effPhi, effPhi}, true);
+    histos.add("PairEff/MatchedAA", "Matched AA;pT1;pT2;deltaR;centrality;y1;y2;phi1;phi2", HistType::kTHnSparseF, {effPt, effPt, effDR, effCent, effY, effY, effPhi, effPhi}, true);
+    histos.add("PairEff/GenCounts", "Generated pairs;LL / UL / AA", HistType::kTH1D, {{3, 0., 3.}}, true);
+    histos.add("PairEff/MatchedCounts", "Matched pairs;LL / UL / AA", HistType::kTH1D, {{3, 0., 3.}}, true);
+    histos.add("PairEff/Events", "Selected event rows examined", HistType::kTH1D, {{1, 0., 1.}});
+
+    // Single-particle efficiency: independent of whether another Lambda exists.
+    histos.add("SingleEff/GenLambda", "Generated Lambda;pT;y;phi", HistType::kTHnSparseF, {effPt, effY, effPhi}, true);
+    histos.add("SingleEff/MatchedLambda", "Matched Lambda;pT;y;phi", HistType::kTHnSparseF, {effPt, effY, effPhi}, true);
+    histos.add("SingleEff/GenAntiLambda", "Generated antiLambda;pT;y;phi", HistType::kTHnSparseF, {effPt, effY, effPhi}, true);
+    histos.add("SingleEff/MatchedAntiLambda", "Matched antiLambda;pT;y;phi", HistType::kTHnSparseF, {effPt, effY, effPhi}, true);
 
     // Laura: Δη–Δφ for same-charge ΛΛ in the first ΔR bin
     const int nBinsDEta = 80;
@@ -592,9 +636,9 @@ struct lambdaspincorrderived {
 
     buildSystematicCuts();
 
-    nSysTotal = (int)sysCuts.size(); // or whatever vector you fill
+    nSysTotal = static_cast<int>(sysCuts.size()); // or whatever vector you fill
     LOGF(info, "sysCuts.size()=%zu  nSysTotal=%d", sysCuts.size(), nSysTotal);
-    const AxisSpec thnAxisSys{nSysTotal, -0.5f, float(nSysTotal) - 0.5f, "sysId"};
+    const AxisSpec thnAxisSys{nSysTotal, -0.5f, static_cast<float>(nSysTotal) - 0.5f, "sysId"};
 
     if (fillHistConfig.fillBasicQAHistos) {
       histos.add("hPtRadiusV0", "V0 QA;#it{p}_{T}^{V0} (GeV/#it{c});V0 decay radius (cm)", kTH2F, {{100, 0.0, 10.0}, {120, 0.0, 45.0}});
@@ -800,6 +844,24 @@ struct lambdaspincorrderived {
       histos.add("hSparsePairMassAntiLambdaLambdaMixed", "hSparsePairMassAntiLambdaLambdaMixed", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisInvMass, configThnAxisPol, configThnAxisPairMass}, true);
       histos.add("hSparsePairMassAntiLambdaAntiLambdaMixed", "hSparsePairMassAntiLambdaAntiLambdaMixed", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisInvMass, configThnAxisPol, configThnAxisPairMass}, true);
     }
+
+    // Lambda pairs inside the same V0 jet (only booked when processDataJets is enabled)
+    if (doprocessDataJets) {
+      histos.add("hJetPtR", "Selected jets;#it{p}_{T,jet} (GeV/#it{c});jet #it{R}", kTH2F, {{200, 0.0, 200.0}, {jetConfiguration.configThnAxisJetR}});
+      histos.add("hJetEtaPhi", "Selected jets;#eta_{jet};#varphi_{jet}", kTH2F, {{40, -1.0, 1.0}, {72, 0.0, o2::constants::math::TwoPI}});
+      histos.add("hNLambdaInJet", "Selected #Lambda/#bar{#Lambda} per selected jet;#it{N}_{#Lambda} in jet;#it{p}_{T,jet} (GeV/#it{c})", kTH2F, {{10, -0.5, 9.5}, {jetConfiguration.configThnAxisJetPt}});
+      histos.add("hLambdaJetDeltaRZ", "#Lambda in selected jets;#Delta#it{R}(#Lambda, jet axis);#it{z} = #it{p}_{T,#Lambda}/#it{p}_{T,jet};jet #it{R}", kTH3F, {{100, 0.0, 1.0}, {50, 0.0, 1.0}, {jetConfiguration.configThnAxisJetR}});
+      histos.add("hNMEperSEJet", "ME replacements per in-jet SE pair;#it{N}_{replacements};counts", kTH1D, {{51, -0.5, 50.5}});
+
+      // axes: m(1), m(2), cos(Delta theta), DeltaR(Lambda, Lambda), pT(jet), R(jet)
+      const std::vector<AxisSpec> axesJetSparse = {configThnAxisInvMass, configThnAxisInvMass, configThnAxisPol, jetConfiguration.configThnAxisJetPairDeltaR, jetConfiguration.configThnAxisJetPt, jetConfiguration.configThnAxisJetR};
+      histos.add("hSparseLambdaLambdaJet", "hSparseLambdaLambdaJet", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseLambdaAntiLambdaJet", "hSparseLambdaAntiLambdaJet", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseAntiLambdaAntiLambdaJet", "hSparseAntiLambdaAntiLambdaJet", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseLambdaLambdaJetMixed", "hSparseLambdaLambdaJetMixed", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseLambdaAntiLambdaJetMixed", "hSparseLambdaAntiLambdaJetMixed", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseAntiLambdaAntiLambdaJetMixed", "hSparseAntiLambdaAntiLambdaJetMixed", HistType::kTHnSparseF, axesJetSparse, true);
+    }
     ccdb->setURL(cfgCcdbParam.cfgURL);
     ccdbApi.init("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
@@ -1002,7 +1064,7 @@ struct lambdaspincorrderived {
       }
     }
 
-    const float dphi = deltaPhiMinusPiToPi((float)c1.lambdaPhi(), (float)c2.lambdaPhi());
+    const float dphi = deltaPhiMinusPiToPi(static_cast<float>(c1.lambdaPhi()), static_cast<float>(c2.lambdaPhi()));
     if (std::abs(dphi) > phiMix) {
       return false;
     }
@@ -1206,16 +1268,20 @@ struct lambdaspincorrderived {
     k2 = k2.Unit();
 
     double cosDeltaTheta_STAR_naive = u1.Dot(u2);
-    if (cosDeltaTheta_STAR_naive > 1.0)
+    if (cosDeltaTheta_STAR_naive > 1.0) {
       cosDeltaTheta_STAR_naive = 111.0;
-    if (cosDeltaTheta_STAR_naive < -1.0)
+    }
+    if (cosDeltaTheta_STAR_naive < -1.0) {
       cosDeltaTheta_STAR_naive = -111.0;
+    }
 
     double cosDeltaTheta_hel = k1.Dot(k2);
-    if (cosDeltaTheta_hel > 1.0)
+    if (cosDeltaTheta_hel > 1.0) {
       cosDeltaTheta_hel = 111.0;
-    if (cosDeltaTheta_hel < -1.0)
+    }
+    if (cosDeltaTheta_hel < -1.0) {
       cosDeltaTheta_hel = -111.0;
+    }
 
     double cosThetaDiff = (cosDef == 0) ? cosDeltaTheta_STAR_naive : cosDeltaTheta_hel;
 
@@ -1261,19 +1327,21 @@ struct lambdaspincorrderived {
       auto getRepEps = [&](int mapLeg, double phi, double yOrEta, double pt) -> double {
         TH3D* h = nullptr;
         if (mapLeg == 1) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = hweight1;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = hweight2;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = hweight4;
+          }
         } else if (mapLeg == 2) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = hweight12;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = hweight22;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = hweight42;
+          }
         }
         if (!h) {
           return 1.0;
@@ -1284,19 +1352,21 @@ struct lambdaspincorrderived {
       auto getFixedEps = [&](int mapLeg, double phi, double yOrEta, double pt) -> double {
         TH3D* h = nullptr;
         if (mapLeg == 1) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = gFixedLLRep1;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = gFixedULRep1;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = gFixedALALRep1;
+          }
         } else if (mapLeg == 2) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = gFixedLLRep2;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = gFixedULRep2;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = gFixedALALRep2;
+          }
         }
         if (!h) {
           return 1.0;
@@ -1356,10 +1426,12 @@ struct lambdaspincorrderived {
       }
 
       if (tag1 == 0 && tag2 == 0) {
-        if (fillHistConfig.fillBasicQAHistos)
+        if (fillHistConfig.fillBasicQAHistos) {
           histos.fill(HIST("hPtYSame"), particle1.Pt(), particle1.Rapidity(), nuaWeight1);
-        if (fillHistConfig.fillBasicQAHistos)
+        }
+        if (fillHistConfig.fillBasicQAHistos) {
           histos.fill(HIST("hPhiEtaSame"), dphi1, particle1.Eta(), nuaWeight1);
+        }
         histos.fill(HIST("hSparseLambdaLambda"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, weight);
 
         if (fillHistConfig.fillkStarSparses) {
@@ -1444,10 +1516,12 @@ struct lambdaspincorrderived {
 
       if (tag1 == 0 && tag2 == 0) {
         if (replacedLeg == 1 || replacedLeg == 2) {
-          if (fillHistConfig.fillBasicQAHistos)
+          if (fillHistConfig.fillBasicQAHistos) {
             histos.fill(HIST("hPtYMix"), particle1.Pt(), particle1.Rapidity(), nuaWeight1 * mixpairweight);
-          if (fillHistConfig.fillBasicQAHistos)
+          }
+          if (fillHistConfig.fillBasicQAHistos) {
             histos.fill(HIST("hPhiEtaMix"), dphi1, particle1.Eta(), nuaWeight1 * mixpairweight);
+          }
         }
         histos.fill(HIST("hSparseLambdaLambdaMixed"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, weight);
 
@@ -1560,16 +1634,20 @@ struct lambdaspincorrderived {
     k2 = k2.Unit();
 
     double cosDeltaTheta_STAR_naive = u1.Dot(u2);
-    if (cosDeltaTheta_STAR_naive > 1.0)
+    if (cosDeltaTheta_STAR_naive > 1.0) {
       cosDeltaTheta_STAR_naive = 111.0;
-    if (cosDeltaTheta_STAR_naive < -1.0)
+    }
+    if (cosDeltaTheta_STAR_naive < -1.0) {
       cosDeltaTheta_STAR_naive = -111.0;
+    }
 
     double cosDeltaTheta_hel = k1.Dot(k2);
-    if (cosDeltaTheta_hel > 1.0)
+    if (cosDeltaTheta_hel > 1.0) {
       cosDeltaTheta_hel = 111.0;
-    if (cosDeltaTheta_hel < -1.0)
+    }
+    if (cosDeltaTheta_hel < -1.0) {
       cosDeltaTheta_hel = -111.0;
+    }
 
     double cosThetaDiff = (cosDef == 0) ? cosDeltaTheta_STAR_naive : cosDeltaTheta_hel;
 
@@ -1615,19 +1693,21 @@ struct lambdaspincorrderived {
       auto getRepEps = [&](int mapLeg, double phi, double yOrEta, double pt) -> double {
         TH3D* h = nullptr;
         if (mapLeg == 1) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = hweight1;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = hweight2;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = hweight4;
+          }
         } else if (mapLeg == 2) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = hweight12;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = hweight22;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = hweight42;
+          }
         }
         if (!h) {
           return 1.0;
@@ -1638,19 +1718,21 @@ struct lambdaspincorrderived {
       auto getFixedEps = [&](int mapLeg, double phi, double yOrEta, double pt) -> double {
         TH3D* h = nullptr;
         if (mapLeg == 1) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = gFixedLLRep1;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = gFixedULRep1;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = gFixedALALRep1;
+          }
         } else if (mapLeg == 2) {
-          if (wcat == 0)
+          if (wcat == 0) {
             h = gFixedLLRep2;
-          else if (wcat == 1)
+          } else if (wcat == 1) {
             h = gFixedULRep2;
-          else if (wcat == 2)
+          } else if (wcat == 2) {
             h = gFixedALALRep2;
+          }
         }
         if (!h) {
           return 1.0;
@@ -1794,8 +1876,9 @@ struct lambdaspincorrderived {
         if (!selectionV0(v02)) {
           continue;
         }
-        if (hasSharedDaughters(v0, v02))
+        if (hasSharedDaughters(v0, v02)) {
           continue;
+        }
         proton2 = ROOT::Math::PtEtaPhiMVector(v02.protonPt(), v02.protonEta(), v02.protonPhi(), o2::constants::physics::MassProton);
         lambda2 = ROOT::Math::PtEtaPhiMVector(v02.lambdaPt(), v02.lambdaEta(), v02.lambdaPhi(), v02.lambdaMass());
         if ((v0.v0Status() == 0 && v02.v0Status() == 1) || (v0.v0Status() == 1 && v02.v0Status() == 0)) {
@@ -1812,7 +1895,7 @@ struct lambdaspincorrderived {
           fillHistograms(0, 1, lambda, lambda2, proton, proton2, 0, 1.0);
         }
         if (v0.v0Status() == 1 && v02.v0Status() == 0) {
-          fillHistograms(0, 1, lambda2, lambda, proton2, proton, 0, 1.0);
+          fillHistograms(1, 0, lambda, lambda2, proton, proton2, 0, 1.0);
         }
         if (v0.v0Status() == 1 && v02.v0Status() == 1) {
           fillHistograms(1, 1, lambda, lambda2, proton, proton2, 0, 1.0);
@@ -1932,7 +2015,7 @@ struct lambdaspincorrderived {
           fillHistograms(0, 1, lambda, lambda2, proton, proton2, 0, 1.0);
         }
         if (v0.v0Status() == 1 && v02.v0Status() == 0) {
-          fillHistograms(0, 1, lambda2, lambda, proton2, proton, 0, 1.0);
+          fillHistograms(1, 0, lambda, lambda2, proton, proton2, 0, 1.0);
         }
         if (v0.v0Status() == 1 && v02.v0Status() == 1) {
           fillHistograms(1, 1, lambda, lambda2, proton, proton2, 0, 1.0);
@@ -1940,7 +2023,7 @@ struct lambdaspincorrderived {
       }
     }
   }
-  PROCESS_SWITCH(lambdaspincorrderived, processDataShareDaughter, "Process data share daughter", true);
+  PROCESS_SWITCH(lambdaspincorrderived, processDataShareDaughter, "Process data share daughter", false);
 
   void processMEV6ShareDaughter(EventCandidates const& collisions, AllTrackCandidates const& V0s)
   {
@@ -2037,8 +2120,8 @@ struct lambdaspincorrderived {
                                       nStat, nPt, nEta, nPhi, nM, nR);
 
         buffer[key].push_back(BufferCandR{
-          .collisionIdx = static_cast<int64_t>(col.index()),
-          .rowIndex = static_cast<int64_t>(t.globalIndex()),
+          .collisionIdx = col.index(),
+          .rowIndex = t.globalIndex(),
           .v0Status = static_cast<uint8_t>(status),
           .ptBin = static_cast<uint16_t>(ptB),
           .etaBin = static_cast<uint16_t>(etaB),
@@ -2090,27 +2173,34 @@ struct lambdaspincorrderived {
                                                   nStat, nPt, nEta, nPhi, nM, nR)];
 
               for (auto const& bc : vec) {
-                if (bc.collisionIdx == curColIdx)
+                if (bc.collisionIdx == curColIdx) {
                   continue;
+                }
 
                 auto tX = V0s.iteratorAt(static_cast<uint64_t>(bc.rowIndex));
 
-                if (!selectionV0(tX))
+                if (!selectionV0(tX)) {
                   continue;
-                if (!checkKinematics(tRep, tX))
+                }
+                if (!checkKinematics(tRep, tX)) {
                   continue;
+                }
 
-                if (tX.globalIndex() == tRep.globalIndex())
+                if (tX.globalIndex() == tRep.globalIndex()) {
                   continue;
-                if (tX.globalIndex() == tKeep.globalIndex())
+                }
+                if (tX.globalIndex() == tKeep.globalIndex()) {
                   continue;
+                }
 
-                if (hasSharedDaughters(tX, tKeep))
+                if (hasSharedDaughters(tX, tKeep)) {
                   continue;
-                if (hasSharedDaughters(tX, tRep))
+                }
+                if (hasSharedDaughters(tX, tRep)) {
                   continue;
+                }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2133,7 +2223,7 @@ struct lambdaspincorrderived {
       // 2) if exact bin gives fewer than required matches, also search neighbors
       const int targetMatches = (cfgV5MaxMatches.value > 0) ? cfgV5MaxMatches.value : 1;
 
-      if ((int)matches.size() < targetMatches) {
+      if (static_cast<int>(matches.size()) < targetMatches) {
         std::vector<int> ptBinsN, etaBinsN, phiBinsN;
         collectNeighborBinsClamp(ptB, nPt, nN_pt, ptBinsN);
         collectNeighborBinsClamp(etaB, nEta, nN_eta, etaBinsN);
@@ -2142,34 +2232,42 @@ struct lambdaspincorrderived {
         for (const auto& ptUse : ptBinsN) {
           for (const auto& etaUse : etaBinsN) {
             for (const auto& phiUse : phiBinsN) {
-              if (ptUse == ptB && etaUse == etaB && phiUse == phiB)
+              if (ptUse == ptB && etaUse == etaB && phiUse == phiB) {
                 continue;
+              }
 
               const auto& vec = buffer[linearKeyR(colBin, status, ptUse, etaUse, phiUse, mB, rB,
                                                   nStat, nPt, nEta, nPhi, nM, nR)];
 
               for (auto const& bc : vec) {
-                if (bc.collisionIdx == curColIdx)
+                if (bc.collisionIdx == curColIdx) {
                   continue;
+                }
 
                 auto tX = V0s.iteratorAt(static_cast<uint64_t>(bc.rowIndex));
 
-                if (!selectionV0(tX))
+                if (!selectionV0(tX)) {
                   continue;
-                if (!checkKinematics(tRep, tX))
+                }
+                if (!checkKinematics(tRep, tX)) {
                   continue;
+                }
 
-                if (tX.globalIndex() == tRep.globalIndex())
+                if (tX.globalIndex() == tRep.globalIndex()) {
                   continue;
-                if (tX.globalIndex() == tKeep.globalIndex())
+                }
+                if (tX.globalIndex() == tKeep.globalIndex()) {
                   continue;
+                }
 
-                if (hasSharedDaughters(tX, tKeep))
+                if (hasSharedDaughters(tX, tKeep)) {
                   continue;
-                if (hasSharedDaughters(tX, tRep))
+                }
+                if (hasSharedDaughters(tX, tRep)) {
                   continue;
+                }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2188,12 +2286,12 @@ struct lambdaspincorrderived {
     };
 
     auto downsampleMatches = [&](std::vector<MatchRef>& matches, uint64_t seedBase) {
-      if (cfgV5MaxMatches.value > 0 && (int)matches.size() > cfgV5MaxMatches.value) {
+      if (cfgV5MaxMatches.value > 0 && static_cast<int>(matches.size()) > cfgV5MaxMatches.value) {
         uint64_t seed = cfgMixSeed.value ^ splitmix64(seedBase);
         const int K = cfgV5MaxMatches.value;
         for (int i = 0; i < K; ++i) {
           seed = splitmix64(seed);
-          const int j = i + (int)(seed % (uint64_t)(matches.size() - i));
+          const int j = i + static_cast<int>((seed % static_cast<uint64_t>((matches.size() - i))));
           std::swap(matches[i], matches[j]);
         }
         matches.resize(K);
@@ -2269,7 +2367,7 @@ struct lambdaspincorrderived {
         continue;
       }
 
-      const int64_t curColIdx = static_cast<int64_t>(col1.index());
+      const int64_t curColIdx = col1.index();
       auto poolA = V0s.sliceBy(tracksPerCollisionV0, col1.index());
 
       // ------------------------------------------------------------
@@ -2352,7 +2450,7 @@ struct lambdaspincorrderived {
         if (doMixLeg1) {
           collectMatchesForReplacedLeg(t1, t2, colBin, curColIdx, matches1);
           limitMatchesToNEvents(matches1, nEvtMixing.value);
-          downsampleMatches(matches1, (uint64_t)t1.globalIndex() ^ (splitmix64((uint64_t)t2.globalIndex()) + 0x111ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches1, static_cast<uint64_t>(t1.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t2.globalIndex())) + 0x111ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches1.clear();
         }
@@ -2360,7 +2458,7 @@ struct lambdaspincorrderived {
         if (doMixLeg2) {
           collectMatchesForReplacedLeg(t2, t1, colBin, curColIdx, matches2);
           limitMatchesToNEvents(matches2, nEvtMixing.value);
-          downsampleMatches(matches2, (uint64_t)t2.globalIndex() ^ (splitmix64((uint64_t)t1.globalIndex()) + 0x222ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches2, static_cast<uint64_t>(t2.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t1.globalIndex())) + 0x222ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches2.clear();
         }
@@ -2373,20 +2471,27 @@ struct lambdaspincorrderived {
         if (doMixLeg1) {
           for (auto const& m : matches1) {
             auto tX = V0s.iteratorAt(static_cast<uint64_t>(m.rowIndex));
-            if (!selectionV0(tX))
+            if (!selectionV0(tX)) {
               continue;
-            if (tX.v0Status() != t1.v0Status())
+            }
+            if (tX.v0Status() != t1.v0Status()) {
               continue;
-            if (!checkKinematics(t1, tX))
+            }
+            if (!checkKinematics(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tX, t2))
+            }
+            if (hasSharedDaughters(tX, t2)) {
               continue;
-            if (hasSharedDaughters(tX, t1))
+            }
+            if (hasSharedDaughters(tX, t1)) {
               continue;
+            }
             ++nFill1;
           }
         }
@@ -2395,20 +2500,27 @@ struct lambdaspincorrderived {
         if (doMixLeg2) {
           for (auto const& m : matches2) {
             auto tY = V0s.iteratorAt(static_cast<uint64_t>(m.rowIndex));
-            if (!selectionV0(tY))
+            if (!selectionV0(tY)) {
               continue;
-            if (tY.v0Status() != t2.v0Status())
+            }
+            if (tY.v0Status() != t2.v0Status()) {
               continue;
-            if (!checkKinematics(t2, tY))
+            }
+            if (!checkKinematics(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tY, t2))
+            }
+            if (hasSharedDaughters(tY, t2)) {
               continue;
-            if (hasSharedDaughters(tY, t1))
+            }
+            if (hasSharedDaughters(tY, t1)) {
               continue;
+            }
             ++nFill2;
           }
         }
@@ -2459,18 +2571,24 @@ struct lambdaspincorrderived {
             if (!selectionV0(tX)) {
               continue;
             }
-            if (tX.v0Status() != t1.v0Status())
+            if (tX.v0Status() != t1.v0Status()) {
               continue;
-            if (!checkKinematics(t1, tX))
+            }
+            if (!checkKinematics(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tX, t1))
+            }
+            if (hasSharedDaughters(tX, t1)) {
               continue;
-            if (hasSharedDaughters(tX, t2))
+            }
+            if (hasSharedDaughters(tX, t2)) {
               continue;
+            }
             fillReplacementControlMap(tX.v0Status(), t2.v0Status(), 1, false,
                                       ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass()),
                                       wSELeg1);
@@ -2479,27 +2597,29 @@ struct lambdaspincorrderived {
             fillFixedLegControlMap(tX.v0Status(), t2.v0Status(), 1, false,
                                    ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass()),
                                    wSELeg1);
-            auto proton = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass());
-            auto proton2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass());
+            auto protonVec1 = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass());
+            auto protonVec2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass());
 
             // const int ptype = pairTypeCode(tX.v0Status(), t2.v0Status());
 
             const float meWeight = finalMixWeightLeg1;
-            const float dPhi = deltaPhiMinusPiToPi((float)lambda.Phi(), (float)lambda2.Phi());
-            if ((tX.v0Status() == 0 && t2.v0Status() == 1) || (tX.v0Status() == 1 && t2.v0Status() == 0))
-              if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(lambdaVec1.Phi()), static_cast<float>(lambdaVec2.Phi()));
+            if ((tX.v0Status() == 0 && t2.v0Status() == 1) || (tX.v0Status() == 1 && t2.v0Status() == 0)) {
+              if (fillHistConfig.fillBasicQAHistos) {
                 histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+              }
+            }
             const int s1 = tX.v0Status();
             const int s2 = t2.v0Status();
 
             if (s1 == 0 && s2 == 1) {
-              fillHistograms(0, 1, lambda, lambda2, proton, proton2, 1, meWeight, 1, 1);
+              fillHistograms(0, 1, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 1, 1);
             } else if (s1 == 1 && s2 == 0) {
-              fillHistograms(0, 1, lambda2, lambda, proton2, proton, 1, meWeight, 2, 1);
+              fillHistograms(1, 0, lambdaVec1, lambdaVec2, protonVec2, protonVec1, 1, meWeight, 2, 1);
             } else {
-              fillHistograms(s1, s2, lambda, lambda2, proton, proton2, 1, meWeight, 1, 1);
+              fillHistograms(s1, s2, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 1, 1);
             }
           }
         }
@@ -2510,18 +2630,24 @@ struct lambdaspincorrderived {
             if (!selectionV0(tY)) {
               continue;
             }
-            if (tY.v0Status() != t2.v0Status())
+            if (tY.v0Status() != t2.v0Status()) {
               continue;
-            if (!checkKinematics(t2, tY))
+            }
+            if (!checkKinematics(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tY, t1))
+            }
+            if (hasSharedDaughters(tY, t1)) {
               continue;
-            if (hasSharedDaughters(tY, t2))
+            }
+            if (hasSharedDaughters(tY, t2)) {
               continue;
+            }
             fillReplacementControlMap(t1.v0Status(), tY.v0Status(), 2, false,
                                       ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass()),
                                       wSELeg2);
@@ -2530,24 +2656,25 @@ struct lambdaspincorrderived {
             fillFixedLegControlMap(t1.v0Status(), tY.v0Status(), 2, false,
                                    ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass()),
                                    wSELeg2);
-            auto proton = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass());
-            auto proton2 = ROOT::Math::PtEtaPhiMVector(tY.protonPt(), tY.protonEta(), tY.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda2 = ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass());
+            auto protonVec1 = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass());
+            auto protonVec2 = ROOT::Math::PtEtaPhiMVector(tY.protonPt(), tY.protonEta(), tY.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass());
 
             // const int ptype = pairTypeCode(t1.v0Status(), tY.v0Status());
             const float meWeight = finalMixWeightLeg2;
-            const float dPhi = deltaPhiMinusPiToPi((float)lambda.Phi(), (float)lambda2.Phi());
-            if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(lambdaVec1.Phi()), static_cast<float>(lambdaVec2.Phi()));
+            if (fillHistConfig.fillBasicQAHistos) {
               histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+            }
             const int s1 = t1.v0Status();
             const int s2 = tY.v0Status();
             if (s1 == 0 && s2 == 1) {
-              fillHistograms(0, 1, lambda, lambda2, proton, proton2, 1, meWeight, 2, 2);
+              fillHistograms(0, 1, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 2, 2);
             } else if (s1 == 1 && s2 == 0) {
-              fillHistograms(0, 1, lambda2, lambda, proton2, proton, 1, meWeight, 1, 2);
+              fillHistograms(1, 0, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 2, 2);
             } else {
-              fillHistograms(s1, s2, lambda, lambda2, proton, proton2, 1, meWeight, 2, 2);
+              fillHistograms(s1, s2, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 2, 2);
             }
           }
         }
@@ -2558,14 +2685,14 @@ struct lambdaspincorrderived {
            pendingAtStart, pendingMatched, pendingExpired, pendingAdded, v6Pending.data.size());
     }
   }
-  PROCESS_SWITCH(lambdaspincorrderived, processMEV6ShareDaughter, "Process data ME v6 with radius buffer share daughter", true);
+  PROCESS_SWITCH(lambdaspincorrderived, processMEV6ShareDaughter, "Process data ME v6 with radius buffer share daughter", false);
 
   void processDataSys(EventCandidates::iterator const&, AllTrackCandidates const& V0s)
   {
     for (const auto& v0 : V0s) {
 
       std::vector<int> activeSys;
-      activeSys.reserve((size_t)nSysTotal);
+      activeSys.reserve(static_cast<size_t>(nSysTotal));
 
       for (int sysId = 0; sysId < nSysTotal; ++sysId) {
         const auto& sc = sysCuts[sysId];
@@ -2574,8 +2701,9 @@ struct lambdaspincorrderived {
         }
       }
 
-      if (activeSys.empty())
+      if (activeSys.empty()) {
         continue;
+      }
 
       proton = ROOT::Math::PtEtaPhiMVector(v0.protonPt(), v0.protonEta(), v0.protonPhi(),
                                            o2::constants::physics::MassProton);
@@ -2583,10 +2711,12 @@ struct lambdaspincorrderived {
                                            v0.lambdaMass());
 
       for (const auto& v02 : V0s) {
-        if (v02.index() <= v0.index())
+        if (v02.index() <= v0.index()) {
           continue;
-        if (hasSharedDaughters(v0, v02))
+        }
+        if (hasSharedDaughters(v0, v02)) {
           continue;
+        }
 
         std::vector<int> activePair;
         activePair.reserve(activeSys.size());
@@ -2614,7 +2744,7 @@ struct lambdaspincorrderived {
           } else if (v0.v0Status() == 0 && v02.v0Status() == 1) {
             fillHistogramsSys(0, 1, lambda, lambda2, proton, proton2, 0, 1.0, sysId);
           } else if (v0.v0Status() == 1 && v02.v0Status() == 0) {
-            fillHistogramsSys(0, 1, lambda2, lambda, proton2, proton, 0, 1.0, sysId);
+            fillHistogramsSys(1, 0, lambda, lambda2, proton, proton2, 0, 1.0, sysId);
           } else if (v0.v0Status() == 1 && v02.v0Status() == 1) {
             fillHistogramsSys(1, 1, lambda, lambda2, proton, proton2, 0, 1.0, sysId);
           }
@@ -2622,7 +2752,7 @@ struct lambdaspincorrderived {
       }
     }
   }
-  PROCESS_SWITCH(lambdaspincorrderived, processDataSys, "Process Sys analysis", true);
+  PROCESS_SWITCH(lambdaspincorrderived, processDataSys, "Process Sys analysis", false);
 
   template <typename LV>
   void fillReplacementControlMap(int tag1, int tag2, int leg, bool isTarget, LV const& particle, float weight)
@@ -2640,55 +2770,59 @@ struct lambdaspincorrderived {
     }
 
     if (leg == 1 && isTarget) {
-      if (tag1 == 0 && tag2 == 0)
+      if (tag1 == 0 && tag2 == 0) {
         histos.fill(HIST("TGT_LL_leg1"), phi, etaOrY, pt, weight);
-      else if (tag1 == 0 && tag2 == 1)
+      } else if (tag1 == 0 && tag2 == 1) {
         histos.fill(HIST("TGT_LAL_leg1"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 0)
+      } else if (tag1 == 1 && tag2 == 0) {
         histos.fill(HIST("TGT_ALL_leg1"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 1)
+      } else if (tag1 == 1 && tag2 == 1) {
         histos.fill(HIST("TGT_ALAL_leg1"), phi, etaOrY, pt, weight);
+      }
       return;
     }
 
     if (leg == 1 && !isTarget) {
 
       // Raw REP map: used to produce CCDB weight.
-      if (tag1 == 0 && tag2 == 0)
+      if (tag1 == 0 && tag2 == 0) {
         histos.fill(HIST("REP_LL_leg1"), phi, etaOrY, pt, weight);
-      else if (tag1 == 0 && tag2 == 1)
+      } else if (tag1 == 0 && tag2 == 1) {
         histos.fill(HIST("REP_LAL_leg1"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 0)
+      } else if (tag1 == 1 && tag2 == 0) {
         histos.fill(HIST("REP_ALL_leg1"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 1)
+      } else if (tag1 == 1 && tag2 == 1) {
         histos.fill(HIST("REP_ALAL_leg1"), phi, etaOrY, pt, weight);
+      }
       // Correct weighted REP QA is filled in fillHistograms(), after the exact final weight is computed.
       return;
     }
 
     if (leg == 2 && isTarget) {
-      if (tag1 == 0 && tag2 == 0)
+      if (tag1 == 0 && tag2 == 0) {
         histos.fill(HIST("TGT_LL_leg2"), phi, etaOrY, pt, weight);
-      else if (tag1 == 0 && tag2 == 1)
+      } else if (tag1 == 0 && tag2 == 1) {
         histos.fill(HIST("TGT_LAL_leg2"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 0)
+      } else if (tag1 == 1 && tag2 == 0) {
         histos.fill(HIST("TGT_ALL_leg2"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 1)
+      } else if (tag1 == 1 && tag2 == 1) {
         histos.fill(HIST("TGT_ALAL_leg2"), phi, etaOrY, pt, weight);
+      }
       return;
     }
 
     if (leg == 2 && !isTarget) {
 
       // Raw REP map: used to produce CCDB weight.
-      if (tag1 == 0 && tag2 == 0)
+      if (tag1 == 0 && tag2 == 0) {
         histos.fill(HIST("REP_LL_leg2"), phi, etaOrY, pt, weight);
-      else if (tag1 == 0 && tag2 == 1)
+      } else if (tag1 == 0 && tag2 == 1) {
         histos.fill(HIST("REP_LAL_leg2"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 0)
+      } else if (tag1 == 1 && tag2 == 0) {
         histos.fill(HIST("REP_ALL_leg2"), phi, etaOrY, pt, weight);
-      else if (tag1 == 1 && tag2 == 1)
+      } else if (tag1 == 1 && tag2 == 1) {
         histos.fill(HIST("REP_ALAL_leg2"), phi, etaOrY, pt, weight);
+      }
       // Correct weighted REP QA is filled in fillHistograms(), after the exact final weight is computed.
       return;
     }
@@ -2714,23 +2848,25 @@ struct lambdaspincorrderived {
     if (repLeg == 1) {
       // leg1 is replaced, fixed leg is original leg2
       if (isTarget) {
-        if (tag1 == 0 && tag2 == 0)
+        if (tag1 == 0 && tag2 == 0) {
           histos.fill(HIST("TGT_FIX_LL_forRepLeg1"), phi, etaOrY, pt, weight);
-        else if (tag1 == 0 && tag2 == 1)
+        } else if (tag1 == 0 && tag2 == 1) {
           histos.fill(HIST("TGT_FIX_LAL_forRepLeg1"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 0)
+        } else if (tag1 == 1 && tag2 == 0) {
           histos.fill(HIST("TGT_FIX_ALL_forRepLeg1"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 1)
+        } else if (tag1 == 1 && tag2 == 1) {
           histos.fill(HIST("TGT_FIX_ALAL_forRepLeg1"), phi, etaOrY, pt, weight);
+        }
       } else {
-        if (tag1 == 0 && tag2 == 0)
+        if (tag1 == 0 && tag2 == 0) {
           histos.fill(HIST("SUC_FIX_LL_forRepLeg1"), phi, etaOrY, pt, weight);
-        else if (tag1 == 0 && tag2 == 1)
+        } else if (tag1 == 0 && tag2 == 1) {
           histos.fill(HIST("SUC_FIX_LAL_forRepLeg1"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 0)
+        } else if (tag1 == 1 && tag2 == 0) {
           histos.fill(HIST("SUC_FIX_ALL_forRepLeg1"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 1)
+        } else if (tag1 == 1 && tag2 == 1) {
           histos.fill(HIST("SUC_FIX_ALAL_forRepLeg1"), phi, etaOrY, pt, weight);
+        }
       }
       return;
     }
@@ -2738,23 +2874,25 @@ struct lambdaspincorrderived {
     if (repLeg == 2) {
       // leg2 is replaced, fixed leg is original leg1
       if (isTarget) {
-        if (tag1 == 0 && tag2 == 0)
+        if (tag1 == 0 && tag2 == 0) {
           histos.fill(HIST("TGT_FIX_LL_forRepLeg2"), phi, etaOrY, pt, weight);
-        else if (tag1 == 0 && tag2 == 1)
+        } else if (tag1 == 0 && tag2 == 1) {
           histos.fill(HIST("TGT_FIX_LAL_forRepLeg2"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 0)
+        } else if (tag1 == 1 && tag2 == 0) {
           histos.fill(HIST("TGT_FIX_ALL_forRepLeg2"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 1)
+        } else if (tag1 == 1 && tag2 == 1) {
           histos.fill(HIST("TGT_FIX_ALAL_forRepLeg2"), phi, etaOrY, pt, weight);
+        }
       } else {
-        if (tag1 == 0 && tag2 == 0)
+        if (tag1 == 0 && tag2 == 0) {
           histos.fill(HIST("SUC_FIX_LL_forRepLeg2"), phi, etaOrY, pt, weight);
-        else if (tag1 == 0 && tag2 == 1)
+        } else if (tag1 == 0 && tag2 == 1) {
           histos.fill(HIST("SUC_FIX_LAL_forRepLeg2"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 0)
+        } else if (tag1 == 1 && tag2 == 0) {
           histos.fill(HIST("SUC_FIX_ALL_forRepLeg2"), phi, etaOrY, pt, weight);
-        else if (tag1 == 1 && tag2 == 1)
+        } else if (tag1 == 1 && tag2 == 1) {
           histos.fill(HIST("SUC_FIX_ALAL_forRepLeg2"), phi, etaOrY, pt, weight);
+        }
       }
       return;
     }
@@ -2781,7 +2919,7 @@ struct lambdaspincorrderived {
       // if pool empty, push and continue
       if (eventPools[bin].empty()) {
         eventPools[bin].emplace_back(collision1.index(), std::move(poolA));
-        if ((int)eventPools[bin].size() > nEvtMixing) {
+        if (static_cast<int>(eventPools[bin].size()) > nEvtMixing) {
           eventPools[bin].pop_front();
         }
         continue;
@@ -2794,13 +2932,14 @@ struct lambdaspincorrderived {
         if (t2.index() <= t1.index()) {
           continue;
         }
-        if (hasSharedDaughters(t1, t2))
+        if (hasSharedDaughters(t1, t2)) {
           continue;
+        }
         const bool doMixLeg1 = (cfgMixLegMode.value == 0 || cfgMixLegMode.value == 2);
         const bool doMixLeg2 = (cfgMixLegMode.value == 1 || cfgMixLegMode.value == 2);
 
         struct PV {
-          AllTrackCandidates* pool;
+          AllTrackCandidates* pool = nullptr;
           int nRepl1 = 0;
           int nRepl2 = 0;
         };
@@ -2843,7 +2982,7 @@ struct lambdaspincorrderived {
           }
 
           if (nRepl1 > 0 || nRepl2 > 0) {
-            usable.push_back(PV{&poolB, nRepl1, nRepl2});
+            usable.push_back(PV{.pool = &poolB, .nRepl1 = nRepl1, .nRepl2 = nRepl2});
             totalRepl += nRepl1 + nRepl2;
             totalRepl1 += nRepl1;
             totalRepl2 += nRepl2;
@@ -2879,7 +3018,7 @@ struct lambdaspincorrderived {
         }
 
         for (const auto& pv : usable) {
-          auto& poolB = *pv.pool;
+          const auto& poolB = *pv.pool;
 
           for (const auto& tX : poolB) {
             if (!selectionV0(tX)) {
@@ -2892,24 +3031,25 @@ struct lambdaspincorrderived {
                 fillReplacementControlMap(tX.v0Status(), t2.v0Status(), 1, false,
                                           ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass()),
                                           wBase);
-                auto proton = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(),
-                                                          o2::constants::physics::MassProton);
-                auto lambda = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(),
-                                                          tX.lambdaMass());
-                auto proton2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(),
-                                                           o2::constants::physics::MassProton);
-                auto lambda2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(),
-                                                           t2.lambdaMass());
+                auto protonVec1 = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(),
+                                                              o2::constants::physics::MassProton);
+                auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(),
+                                                              tX.lambdaMass());
+                auto protonVec2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(),
+                                                              o2::constants::physics::MassProton);
+                auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(),
+                                                              t2.lambdaMass());
 
                 const float dPhi = RecoDecay::constrainAngle(
-                  RecoDecay::constrainAngle(lambda.Phi(), 0.0F, harmonic) -
-                    RecoDecay::constrainAngle(lambda2.Phi(), 0.0F, harmonic),
+                  RecoDecay::constrainAngle(lambdaVec1.Phi(), 0.0F, harmonic) -
+                    RecoDecay::constrainAngle(lambdaVec2.Phi(), 0.0F, harmonic),
                   -TMath::Pi(), harmonicDphi);
 
-                if (fillHistConfig.fillBasicQAHistos)
+                if (fillHistConfig.fillBasicQAHistos) {
                   histos.fill(HIST("deltaPhiMix"), dPhi, wBase);
+                }
                 fillHistograms(tX.v0Status(), t2.v0Status(),
-                               lambda, lambda2, proton, proton2,
+                               lambdaVec1, lambdaVec2, protonVec1, protonVec2,
                                1, wBase, 1);
               }
             }
@@ -2920,24 +3060,25 @@ struct lambdaspincorrderived {
                 fillReplacementControlMap(t1.v0Status(), tX.v0Status(), 2, false,
                                           ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass()),
                                           wBase);
-                auto proton = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(),
-                                                          o2::constants::physics::MassProton);
-                auto lambda = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(),
-                                                          t1.lambdaMass());
-                auto proton2 = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(),
-                                                           o2::constants::physics::MassProton);
-                auto lambda2 = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(),
-                                                           tX.lambdaMass());
+                auto protonVec1 = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(),
+                                                              o2::constants::physics::MassProton);
+                auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(),
+                                                              t1.lambdaMass());
+                auto protonVec2 = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(),
+                                                              o2::constants::physics::MassProton);
+                auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(),
+                                                              tX.lambdaMass());
 
                 const float dPhi = RecoDecay::constrainAngle(
-                  RecoDecay::constrainAngle(lambda.Phi(), 0.0F, harmonic) -
-                    RecoDecay::constrainAngle(lambda2.Phi(), 0.0F, harmonic),
+                  RecoDecay::constrainAngle(lambdaVec1.Phi(), 0.0F, harmonic) -
+                    RecoDecay::constrainAngle(lambdaVec2.Phi(), 0.0F, harmonic),
                   -TMath::Pi(), harmonicDphi);
 
-                if (fillHistConfig.fillBasicQAHistos)
+                if (fillHistConfig.fillBasicQAHistos) {
                   histos.fill(HIST("deltaPhiMix"), dPhi, wBase);
+                }
                 fillHistograms(t1.v0Status(), tX.v0Status(),
-                               lambda, lambda2, proton, proton2,
+                               lambdaVec1, lambdaVec2, protonVec1, protonVec2,
                                1, wBase, 2);
               }
             }
@@ -2948,7 +3089,7 @@ struct lambdaspincorrderived {
       // push current event into pool
       auto sliced = V0s.sliceBy(tracksPerCollisionV0, collision1.index());
       eventPools[bin].emplace_back(collision1.index(), std::move(sliced));
-      if ((int)eventPools[bin].size() > nEvtMixing) {
+      if (static_cast<int>(eventPools[bin].size()) > nEvtMixing) {
         eventPools[bin].pop_front();
       }
     }
@@ -2973,7 +3114,7 @@ struct lambdaspincorrderived {
     usedEvents.reserve(nMixEvents * 2);
 
     for (const auto& m : matches) {
-      if (usedEvents.count(m.collisionIdx) || (int)usedEvents.size() < nMixEvents) {
+      if (usedEvents.count(m.collisionIdx) || static_cast<int>(usedEvents.size()) < nMixEvents) {
         kept.push_back(m);
         usedEvents.insert(m.collisionIdx);
       }
@@ -2984,15 +3125,15 @@ struct lambdaspincorrderived {
   struct MixBinnerR {
     float ptMin, ptMax, ptStep;
     float etaMin, etaMax, etaStep;
-    float phiMin, phiMax, phiStep;
+    float phiMin{0.f}, phiMax, phiStep;
 
-    float mMin, mMax, mStep;
+    float mMin, mMax, mStep{0.f};
     int nM_;
 
     std::vector<double> rEdges;
-    int nR_;
+    int nR_{0};
 
-    int nPt_, nEta_, nPhi_;
+    int nPt_{0}, nEta_{0}, nPhi_{0};
 
     MixBinnerR(float ptMin_, float ptMax_, float ptStep_,
                float etaAbsMax, float etaStep_,
@@ -3005,18 +3146,15 @@ struct lambdaspincorrderived {
         etaMin(-etaAbsMax),
         etaMax(+etaAbsMax),
         etaStep(etaStep_),
-        phiMin(0.f),
+
         phiMax(static_cast<float>(2.0 * TMath::Pi())),
         phiStep(phiStep_),
         mMin(mMin_),
         mMax(mMax_),
-        mStep(0.f),
+
         nM_(std::max(1, nMassBins_)),
-        rEdges(std::move(rEdges_)),
-        nR_(0),
-        nPt_(0),
-        nEta_(0),
-        nPhi_(0)
+        rEdges(std::move(rEdges_))
+
     {
       ptStep = (ptStep > 0.f ? ptStep : 0.1f);
       etaStep = (etaStep > 0.f ? etaStep : 0.1f);
@@ -3162,13 +3300,13 @@ struct lambdaspincorrderived {
       fillFixedLegControlMap(repStatus, fixedStatus, 1, false, fixedLambda, controlWeight);
       if ((repStatus == 0 && fixedStatus == 1) || (repStatus == 1 && fixedStatus == 0)) {
         if (fillHistConfig.fillBasicQAHistos) {
-          histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi((float)repLambda.Phi(), (float)fixedLambda.Phi()), mixWeight);
+          histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi(static_cast<float>(repLambda.Phi()), static_cast<float>(fixedLambda.Phi())), mixWeight);
         }
       }
       if (repStatus == 0 && fixedStatus == 1) {
         fillHistograms(0, 1, repLambda, fixedLambda, repProton, fixedProton, 1, mixWeight, 1, 1);
       } else if (repStatus == 1 && fixedStatus == 0) {
-        fillHistograms(0, 1, fixedLambda, repLambda, fixedProton, repProton, 1, mixWeight, 2, 1);
+        fillHistograms(1, 0, repLambda, fixedLambda, repProton, fixedProton, 1, mixWeight, 1, 1);
       } else {
         fillHistograms(repStatus, fixedStatus, repLambda, fixedLambda, repProton, fixedProton, 1, mixWeight, 1, 1);
       }
@@ -3178,12 +3316,12 @@ struct lambdaspincorrderived {
     fillReplacementControlMap(fixedStatus, repStatus, 2, false, repLambda, controlWeight);
     fillFixedLegControlMap(fixedStatus, repStatus, 2, false, fixedLambda, controlWeight);
     if (fillHistConfig.fillBasicQAHistos) {
-      histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi((float)fixedLambda.Phi(), (float)repLambda.Phi()), mixWeight);
+      histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi(static_cast<float>(fixedLambda.Phi()), static_cast<float>(repLambda.Phi())), mixWeight);
     }
     if (fixedStatus == 0 && repStatus == 1) {
       fillHistograms(0, 1, fixedLambda, repLambda, fixedProton, repProton, 1, mixWeight, 2, 2);
     } else if (fixedStatus == 1 && repStatus == 0) {
-      fillHistograms(0, 1, repLambda, fixedLambda, repProton, fixedProton, 1, mixWeight, 1, 2);
+      fillHistograms(1, 0, fixedLambda, repLambda, fixedProton, repProton, 1, mixWeight, 2, 2);
     } else {
       fillHistograms(fixedStatus, repStatus, fixedLambda, repLambda, fixedProton, repProton, 1, mixWeight, 2, 2);
     }
@@ -3267,7 +3405,7 @@ struct lambdaspincorrderived {
       fillReplacementControlMap(repStatus, fixedStatus, 1, false, repLambda, controlWeight);
       fillFixedLegControlMap(repStatus, fixedStatus, 1, false, fixedLambda, controlWeight);
       if (fillHistConfig.fillBasicQAHistos) {
-        histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi((float)repLambda.Phi(), (float)fixedLambda.Phi()), mixWeight);
+        histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi(static_cast<float>(repLambda.Phi()), static_cast<float>(fixedLambda.Phi())), mixWeight);
       }
       if (repStatus == 0 && fixedStatus == 1) {
         fillHistograms(0, 1, repLambda, fixedLambda, repProton, fixedProton, 1, mixWeight, 1, 1);
@@ -3282,7 +3420,7 @@ struct lambdaspincorrderived {
     fillReplacementControlMap(fixedStatus, repStatus, 2, false, repLambda, controlWeight);
     fillFixedLegControlMap(fixedStatus, repStatus, 2, false, fixedLambda, controlWeight);
     if (fillHistConfig.fillBasicQAHistos) {
-      histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi((float)fixedLambda.Phi(), (float)repLambda.Phi()), mixWeight);
+      histos.fill(HIST("deltaPhiMix"), deltaPhiMinusPiToPi(static_cast<float>(fixedLambda.Phi()), static_cast<float>(repLambda.Phi())), mixWeight);
     }
     if (fixedStatus == 0 && repStatus == 1) {
       fillHistograms(0, 1, fixedLambda, repLambda, fixedProton, repProton, 1, mixWeight, 2, 2);
@@ -3380,8 +3518,8 @@ struct lambdaspincorrderived {
     }
 
     // delta-phi window (wrapped)
-    const float dphi = deltaPhiMinusPiToPi((float)mcacc::lamPhi(candidate1),
-                                           (float)mcacc::lamPhi(candidate2));
+    const float dphi = deltaPhiMinusPiToPi(static_cast<float>(mcacc::lamPhi(candidate1)),
+                                           static_cast<float>(mcacc::lamPhi(candidate2)));
     if (std::abs(dphi) > phiMix) {
       return false;
     }
@@ -3443,8 +3581,9 @@ struct lambdaspincorrderived {
         if (!selectionV0MC(v02)) {
           continue;
         }
-        if (hasSharedDaughtersMC(v0, v02))
+        if (hasSharedDaughtersMC(v0, v02)) {
           continue;
+        }
         proton2 = ROOT::Math::PtEtaPhiMVector(mcacc::prPt(v02), mcacc::prEta(v02), mcacc::prPhi(v02),
                                               o2::constants::physics::MassProton);
         lambda2 = ROOT::Math::PtEtaPhiMVector(mcacc::lamPt(v02), mcacc::lamEta(v02), mcacc::lamPhi(v02),
@@ -3551,12 +3690,15 @@ struct lambdaspincorrderived {
       return -1;
     }
 
-    if (m >= edges[0] && m < edges[1])
+    if (m >= edges[0] && m < edges[1]) {
       return 0; // low sideband
-    if (m >= edges[1] && m < edges[2])
+    }
+    if (m >= edges[1] && m < edges[2]) {
       return 1; // signal
-    if (m >= edges[2] && m < edges[3])
+    }
+    if (m >= edges[2] && m < edges[3]) {
       return 2; // high sideband
+    }
 
     return -1;
   }
@@ -3564,19 +3706,23 @@ struct lambdaspincorrderived {
   {
     // no mass separation
     if (edges.size() == 2) {
-      if (m >= edges[0] && m < edges[1])
+      if (m >= edges[0] && m < edges[1]) {
         return 0;
+      }
       return -1;
     }
 
     // 3 regions: SB low, signal, SB high
     if (edges.size() == 4) {
-      if (m >= edges[0] && m < edges[1])
+      if (m >= edges[0] && m < edges[1]) {
         return 0; // low sideband
-      if (m >= edges[1] && m < edges[2])
+      }
+      if (m >= edges[1] && m < edges[2]) {
         return 1; // signal
-      if (m >= edges[2] && m < edges[3])
+      }
+      if (m >= edges[2] && m < edges[3]) {
         return 0; // high sideband merged with low sideband
+      }
       return -1;
     }
 
@@ -3655,8 +3801,8 @@ struct lambdaspincorrderived {
                                       nStat, nPt, nEta, nPhi, nM, nR);
 
         buffer[key].push_back(BufferCandR{
-          .collisionIdx = static_cast<int64_t>(col.index()),
-          .rowIndex = static_cast<int64_t>(t.globalIndex()),
+          .collisionIdx = col.index(),
+          .rowIndex = t.globalIndex(),
           .v0Status = static_cast<uint8_t>(status),
           .ptBin = static_cast<uint16_t>(ptB),
           .etaBin = static_cast<uint16_t>(etaB),
@@ -3708,27 +3854,34 @@ struct lambdaspincorrderived {
                                                   nStat, nPt, nEta, nPhi, nM, nR)];
 
               for (auto const& bc : vec) {
-                if (bc.collisionIdx == curColIdx)
+                if (bc.collisionIdx == curColIdx) {
                   continue;
+                }
 
                 auto tX = V0s.iteratorAt(static_cast<uint64_t>(bc.rowIndex));
 
-                if (!selectionV0(tX))
+                if (!selectionV0(tX)) {
                   continue;
-                if (!checkKinematics(tRep, tX))
+                }
+                if (!checkKinematics(tRep, tX)) {
                   continue;
+                }
 
-                if (tX.globalIndex() == tRep.globalIndex())
+                if (tX.globalIndex() == tRep.globalIndex()) {
                   continue;
-                if (tX.globalIndex() == tKeep.globalIndex())
+                }
+                if (tX.globalIndex() == tKeep.globalIndex()) {
                   continue;
+                }
 
-                if (hasSharedDaughters(tX, tKeep))
+                if (hasSharedDaughters(tX, tKeep)) {
                   continue;
-                if (hasSharedDaughters(tX, tRep))
+                }
+                if (hasSharedDaughters(tX, tRep)) {
                   continue;
+                }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -3751,7 +3904,7 @@ struct lambdaspincorrderived {
       // 2) if exact bin gives fewer than required matches, also search neighbors
       const int targetMatches = (cfgV5MaxMatches.value > 0) ? cfgV5MaxMatches.value : 1;
 
-      if ((int)matches.size() < targetMatches) {
+      if (static_cast<int>(matches.size()) < targetMatches) {
         std::vector<int> ptBinsN, etaBinsN, phiBinsN;
         collectNeighborBinsClamp(ptB, nPt, nN_pt, ptBinsN);
         collectNeighborBinsClamp(etaB, nEta, nN_eta, etaBinsN);
@@ -3760,34 +3913,42 @@ struct lambdaspincorrderived {
         for (const auto& ptUse : ptBinsN) {
           for (const auto& etaUse : etaBinsN) {
             for (const auto& phiUse : phiBinsN) {
-              if (ptUse == ptB && etaUse == etaB && phiUse == phiB)
+              if (ptUse == ptB && etaUse == etaB && phiUse == phiB) {
                 continue;
+              }
 
               const auto& vec = buffer[linearKeyR(colBin, status, ptUse, etaUse, phiUse, mB, rB,
                                                   nStat, nPt, nEta, nPhi, nM, nR)];
 
               for (auto const& bc : vec) {
-                if (bc.collisionIdx == curColIdx)
+                if (bc.collisionIdx == curColIdx) {
                   continue;
+                }
 
                 auto tX = V0s.iteratorAt(static_cast<uint64_t>(bc.rowIndex));
 
-                if (!selectionV0(tX))
+                if (!selectionV0(tX)) {
                   continue;
-                if (!checkKinematics(tRep, tX))
+                }
+                if (!checkKinematics(tRep, tX)) {
                   continue;
+                }
 
-                if (tX.globalIndex() == tRep.globalIndex())
+                if (tX.globalIndex() == tRep.globalIndex()) {
                   continue;
-                if (tX.globalIndex() == tKeep.globalIndex())
+                }
+                if (tX.globalIndex() == tKeep.globalIndex()) {
                   continue;
+                }
 
-                if (hasSharedDaughters(tX, tKeep))
+                if (hasSharedDaughters(tX, tKeep)) {
                   continue;
-                if (hasSharedDaughters(tX, tRep))
+                }
+                if (hasSharedDaughters(tX, tRep)) {
                   continue;
+                }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -3806,12 +3967,12 @@ struct lambdaspincorrderived {
     };
 
     auto downsampleMatches = [&](std::vector<MatchRef>& matches, uint64_t seedBase) {
-      if (cfgV5MaxMatches.value > 0 && (int)matches.size() > cfgV5MaxMatches.value) {
+      if (cfgV5MaxMatches.value > 0 && static_cast<int>(matches.size()) > cfgV5MaxMatches.value) {
         uint64_t seed = cfgMixSeed.value ^ splitmix64(seedBase);
         const int K = cfgV5MaxMatches.value;
         for (int i = 0; i < K; ++i) {
           seed = splitmix64(seed);
-          const int j = i + (int)(seed % (uint64_t)(matches.size() - i));
+          const int j = i + static_cast<int>((seed % static_cast<uint64_t>((matches.size() - i))));
           std::swap(matches[i], matches[j]);
         }
         matches.resize(K);
@@ -3887,7 +4048,7 @@ struct lambdaspincorrderived {
         continue;
       }
 
-      const int64_t curColIdx = static_cast<int64_t>(col1.index());
+      const int64_t curColIdx = col1.index();
       auto poolA = V0s.sliceBy(tracksPerCollisionV0, col1.index());
 
       for (auto const& [t1, t2] : soa::combinations(o2::soa::CombinationsFullIndexPolicy(poolA, poolA))) {
@@ -3897,8 +4058,9 @@ struct lambdaspincorrderived {
         if (t2.index() <= t1.index()) {
           continue;
         }
-        if (hasSharedDaughters(t1, t2))
+        if (hasSharedDaughters(t1, t2)) {
           continue;
+        }
         const bool doMixLeg1 = (cfgMixLegMode.value == 0 || cfgMixLegMode.value == 2);
         const bool doMixLeg2 = (cfgMixLegMode.value == 1 || cfgMixLegMode.value == 2);
 
@@ -3925,7 +4087,7 @@ struct lambdaspincorrderived {
         if (doMixLeg1) {
           collectMatchesForReplacedLeg(t1, t2, colBin, curColIdx, matches1);
           limitMatchesToNEvents(matches1, nEvtMixing.value);
-          downsampleMatches(matches1, (uint64_t)t1.globalIndex() ^ (splitmix64((uint64_t)t2.globalIndex()) + 0x111ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches1, static_cast<uint64_t>(t1.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t2.globalIndex())) + 0x111ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches1.clear();
         }
@@ -3933,7 +4095,7 @@ struct lambdaspincorrderived {
         if (doMixLeg2) {
           collectMatchesForReplacedLeg(t2, t1, colBin, curColIdx, matches2);
           limitMatchesToNEvents(matches2, nEvtMixing.value);
-          downsampleMatches(matches2, (uint64_t)t2.globalIndex() ^ (splitmix64((uint64_t)t1.globalIndex()) + 0x222ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches2, static_cast<uint64_t>(t2.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t1.globalIndex())) + 0x222ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches2.clear();
         }
@@ -3946,20 +4108,27 @@ struct lambdaspincorrderived {
         if (doMixLeg1) {
           for (auto const& m : matches1) {
             auto tX = V0s.iteratorAt(static_cast<uint64_t>(m.rowIndex));
-            if (!selectionV0(tX))
+            if (!selectionV0(tX)) {
               continue;
-            if (tX.v0Status() != t1.v0Status())
+            }
+            if (tX.v0Status() != t1.v0Status()) {
               continue;
-            if (!checkKinematics(t1, tX))
+            }
+            if (!checkKinematics(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tX, t2))
+            }
+            if (hasSharedDaughters(tX, t2)) {
               continue;
-            if (hasSharedDaughters(tX, t1))
+            }
+            if (hasSharedDaughters(tX, t1)) {
               continue;
+            }
             ++nFill1;
           }
         }
@@ -3968,20 +4137,27 @@ struct lambdaspincorrderived {
         if (doMixLeg2) {
           for (auto const& m : matches2) {
             auto tY = V0s.iteratorAt(static_cast<uint64_t>(m.rowIndex));
-            if (!selectionV0(tY))
+            if (!selectionV0(tY)) {
               continue;
-            if (tY.v0Status() != t2.v0Status())
+            }
+            if (tY.v0Status() != t2.v0Status()) {
               continue;
-            if (!checkKinematics(t2, tY))
+            }
+            if (!checkKinematics(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tY, t2))
+            }
+            if (hasSharedDaughters(tY, t2)) {
               continue;
-            if (hasSharedDaughters(tY, t1))
+            }
+            if (hasSharedDaughters(tY, t1)) {
               continue;
+            }
             ++nFill2;
           }
         }
@@ -4032,18 +4208,24 @@ struct lambdaspincorrderived {
             if (!selectionV0(tX)) {
               continue;
             }
-            if (tX.v0Status() != t1.v0Status())
+            if (tX.v0Status() != t1.v0Status()) {
               continue;
-            if (!checkKinematics(t1, tX))
+            }
+            if (!checkKinematics(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tX, t1))
+            }
+            if (hasSharedDaughters(tX, t1)) {
               continue;
-            if (hasSharedDaughters(tX, t2))
+            }
+            if (hasSharedDaughters(tX, t2)) {
               continue;
+            }
             fillReplacementControlMap(tX.v0Status(), t2.v0Status(), 1, false,
                                       ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass()),
                                       wSELeg1);
@@ -4052,27 +4234,29 @@ struct lambdaspincorrderived {
             fillFixedLegControlMap(tX.v0Status(), t2.v0Status(), 1, false,
                                    ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass()),
                                    wSELeg1);
-            auto proton = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass());
-            auto proton2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass());
+            auto protonVec1 = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass());
+            auto protonVec2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass());
 
             // const int ptype = pairTypeCode(tX.v0Status(), t2.v0Status());
 
             const float meWeight = finalMixWeightLeg1;
-            const float dPhi = deltaPhiMinusPiToPi((float)lambda.Phi(), (float)lambda2.Phi());
-            if ((tX.v0Status() == 0 && t2.v0Status() == 1) || (tX.v0Status() == 1 && t2.v0Status() == 0))
-              if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(lambdaVec1.Phi()), static_cast<float>(lambdaVec2.Phi()));
+            if ((tX.v0Status() == 0 && t2.v0Status() == 1) || (tX.v0Status() == 1 && t2.v0Status() == 0)) {
+              if (fillHistConfig.fillBasicQAHistos) {
                 histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+              }
+            }
             const int s1 = tX.v0Status();
             const int s2 = t2.v0Status();
 
             if (s1 == 0 && s2 == 1) {
-              fillHistograms(0, 1, lambda, lambda2, proton, proton2, 1, meWeight, 1, 1);
+              fillHistograms(0, 1, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 1, 1);
             } else if (s1 == 1 && s2 == 0) {
-              fillHistograms(0, 1, lambda2, lambda, proton2, proton, 1, meWeight, 2, 1);
+              fillHistograms(1, 0, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 1, 1);
             } else {
-              fillHistograms(s1, s2, lambda, lambda2, proton, proton2, 1, meWeight, 1, 1);
+              fillHistograms(s1, s2, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 1, 1);
             }
           }
         }
@@ -4083,18 +4267,24 @@ struct lambdaspincorrderived {
             if (!selectionV0(tY)) {
               continue;
             }
-            if (tY.v0Status() != t2.v0Status())
+            if (tY.v0Status() != t2.v0Status()) {
               continue;
-            if (!checkKinematics(t2, tY))
+            }
+            if (!checkKinematics(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tY, t1))
+            }
+            if (hasSharedDaughters(tY, t1)) {
               continue;
-            if (hasSharedDaughters(tY, t2))
+            }
+            if (hasSharedDaughters(tY, t2)) {
               continue;
+            }
             fillReplacementControlMap(t1.v0Status(), tY.v0Status(), 2, false,
                                       ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass()),
                                       wSELeg2);
@@ -4103,24 +4293,25 @@ struct lambdaspincorrderived {
             fillFixedLegControlMap(t1.v0Status(), tY.v0Status(), 2, false,
                                    ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass()),
                                    wSELeg2);
-            auto proton = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass());
-            auto proton2 = ROOT::Math::PtEtaPhiMVector(tY.protonPt(), tY.protonEta(), tY.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda2 = ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass());
+            auto protonVec1 = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass());
+            auto protonVec2 = ROOT::Math::PtEtaPhiMVector(tY.protonPt(), tY.protonEta(), tY.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass());
 
             // const int ptype = pairTypeCode(t1.v0Status(), tY.v0Status());
             const float meWeight = finalMixWeightLeg2;
-            const float dPhi = deltaPhiMinusPiToPi((float)lambda.Phi(), (float)lambda2.Phi());
-            if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(lambdaVec1.Phi()), static_cast<float>(lambdaVec2.Phi()));
+            if (fillHistConfig.fillBasicQAHistos) {
               histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+            }
             const int s1 = t1.v0Status();
             const int s2 = tY.v0Status();
             if (s1 == 0 && s2 == 1) {
-              fillHistograms(0, 1, lambda, lambda2, proton, proton2, 1, meWeight, 2, 2);
+              fillHistograms(0, 1, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 2, 2);
             } else if (s1 == 1 && s2 == 0) {
-              fillHistograms(0, 1, lambda2, lambda, proton2, proton, 1, meWeight, 1, 2);
+              fillHistograms(1, 0, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 2, 2);
             } else {
-              fillHistograms(s1, s2, lambda, lambda2, proton, proton2, 1, meWeight, 2, 2);
+              fillHistograms(s1, s2, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, 2, 2);
             }
           }
         }
@@ -4131,7 +4322,7 @@ struct lambdaspincorrderived {
            pendingAtStart, pendingMatched, pendingExpired, pendingAdded, v6Pending.data.size());
     }
   }
-  PROCESS_SWITCH(lambdaspincorrderived, processMEV6, "Process data ME v6 with radius buffer", false);
+  PROCESS_SWITCH(lambdaspincorrderived, processMEV6, "Process data ME v6 with radius buffer", true);
 
   void processMEV6Sys(EventCandidates const& collisions, AllTrackCandidates const& V0s)
   {
@@ -4176,8 +4367,9 @@ struct lambdaspincorrderived {
             break;
           }
         }
-        if (!passedAny)
+        if (!passedAny) {
           continue;
+        }
 
         const int status = static_cast<int>(t.v0Status());
         if (status < 0 || status >= nStat) {
@@ -4204,8 +4396,8 @@ struct lambdaspincorrderived {
                                       nStat, nPt, nEta, nPhi, nM, nR);
 
         buffer[key].push_back(BufferCandR{
-          .collisionIdx = static_cast<int64_t>(col.index()),
-          .rowIndex = static_cast<int64_t>(t.globalIndex()),
+          .collisionIdx = col.index(),
+          .rowIndex = t.globalIndex(),
           .v0Status = static_cast<uint8_t>(status),
           .ptBin = static_cast<uint16_t>(ptB),
           .etaBin = static_cast<uint16_t>(etaB),
@@ -4257,8 +4449,9 @@ struct lambdaspincorrderived {
                                                   nStat, nPt, nEta, nPhi, nM, nR)];
 
               for (auto const& bc : vec) {
-                if (bc.collisionIdx == curColIdx)
+                if (bc.collisionIdx == curColIdx) {
                   continue;
+                }
 
                 auto tX = V0s.iteratorAt(static_cast<uint64_t>(bc.rowIndex));
 
@@ -4269,23 +4462,29 @@ struct lambdaspincorrderived {
                     break;
                   }
                 }
-                if (!tXPassed)
+                if (!tXPassed) {
                   continue;
+                }
 
-                if (!checkKinematics(tRep, tX))
+                if (!checkKinematics(tRep, tX)) {
                   continue;
+                }
 
-                if (tX.globalIndex() == tRep.globalIndex())
+                if (tX.globalIndex() == tRep.globalIndex()) {
                   continue;
-                if (tX.globalIndex() == tKeep.globalIndex())
+                }
+                if (tX.globalIndex() == tKeep.globalIndex()) {
                   continue;
+                }
 
-                if (hasSharedDaughters(tX, tKeep))
+                if (hasSharedDaughters(tX, tKeep)) {
                   continue;
-                if (hasSharedDaughters(tX, tRep))
+                }
+                if (hasSharedDaughters(tX, tRep)) {
                   continue;
+                }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4308,7 +4507,7 @@ struct lambdaspincorrderived {
       // 2) if exact bin gives fewer than required matches, also search neighbors
       const int targetMatches = (cfgV5MaxMatches.value > 0) ? cfgV5MaxMatches.value : 1;
 
-      if ((int)matches.size() < targetMatches) {
+      if (static_cast<int>(matches.size()) < targetMatches) {
         std::vector<int> ptBinsN, etaBinsN, phiBinsN;
         collectNeighborBinsClamp(ptB, nPt, nN_pt, ptBinsN);
         collectNeighborBinsClamp(etaB, nEta, nN_eta, etaBinsN);
@@ -4317,15 +4516,17 @@ struct lambdaspincorrderived {
         for (const auto& ptUse : ptBinsN) {
           for (const auto& etaUse : etaBinsN) {
             for (const auto& phiUse : phiBinsN) {
-              if (ptUse == ptB && etaUse == etaB && phiUse == phiB)
+              if (ptUse == ptB && etaUse == etaB && phiUse == phiB) {
                 continue;
+              }
 
               const auto& vec = buffer[linearKeyR(colBin, status, ptUse, etaUse, phiUse, mB, rB,
                                                   nStat, nPt, nEta, nPhi, nM, nR)];
 
               for (auto const& bc : vec) {
-                if (bc.collisionIdx == curColIdx)
+                if (bc.collisionIdx == curColIdx) {
                   continue;
+                }
 
                 auto tX = V0s.iteratorAt(static_cast<uint64_t>(bc.rowIndex));
 
@@ -4336,23 +4537,29 @@ struct lambdaspincorrderived {
                     break;
                   }
                 }
-                if (!tXPassed)
+                if (!tXPassed) {
                   continue;
+                }
 
-                if (!checkKinematics(tRep, tX))
+                if (!checkKinematics(tRep, tX)) {
                   continue;
+                }
 
-                if (tX.globalIndex() == tRep.globalIndex())
+                if (tX.globalIndex() == tRep.globalIndex()) {
                   continue;
-                if (tX.globalIndex() == tKeep.globalIndex())
+                }
+                if (tX.globalIndex() == tKeep.globalIndex()) {
                   continue;
+                }
 
-                if (hasSharedDaughters(tX, tKeep))
+                if (hasSharedDaughters(tX, tKeep)) {
                   continue;
-                if (hasSharedDaughters(tX, tRep))
+                }
+                if (hasSharedDaughters(tX, tRep)) {
                   continue;
+                }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4371,12 +4578,12 @@ struct lambdaspincorrderived {
     };
 
     auto downsampleMatches = [&](std::vector<MatchRef>& matches, uint64_t seedBase) {
-      if (cfgV5MaxMatches.value > 0 && (int)matches.size() > cfgV5MaxMatches.value) {
+      if (cfgV5MaxMatches.value > 0 && static_cast<int>(matches.size()) > cfgV5MaxMatches.value) {
         uint64_t seed = cfgMixSeed.value ^ splitmix64(seedBase);
         const int K = cfgV5MaxMatches.value;
         for (int i = 0; i < K; ++i) {
           seed = splitmix64(seed);
-          const int j = i + (int)(seed % (uint64_t)(matches.size() - i));
+          const int j = i + static_cast<int>((seed % static_cast<uint64_t>((matches.size() - i))));
           std::swap(matches[i], matches[j]);
         }
         matches.resize(K);
@@ -4452,7 +4659,7 @@ struct lambdaspincorrderived {
         continue;
       }
 
-      const int64_t curColIdx = static_cast<int64_t>(col1.index());
+      const int64_t curColIdx = col1.index();
       auto poolA = V0s.sliceBy(tracksPerCollisionV0, col1.index());
 
       for (auto const& [t1, t2] : soa::combinations(o2::soa::CombinationsFullIndexPolicy(poolA, poolA))) {
@@ -4463,14 +4670,16 @@ struct lambdaspincorrderived {
             commonSys.push_back(sysId);
           }
         }
-        if (commonSys.empty())
+        if (commonSys.empty()) {
           continue;
+        }
 
         if (t2.index() <= t1.index()) {
           continue;
         }
-        if (hasSharedDaughters(t1, t2))
+        if (hasSharedDaughters(t1, t2)) {
           continue;
+        }
         const bool doMixLeg1 = (cfgMixLegMode.value == 0 || cfgMixLegMode.value == 2);
         const bool doMixLeg2 = (cfgMixLegMode.value == 1 || cfgMixLegMode.value == 2);
 
@@ -4495,7 +4704,7 @@ struct lambdaspincorrderived {
         if (doMixLeg1) {
           collectMatchesForReplacedLeg(t1, t2, colBin, curColIdx, matches1);
           limitMatchesToNEvents(matches1, nEvtMixing.value);
-          downsampleMatches(matches1, (uint64_t)t1.globalIndex() ^ (splitmix64((uint64_t)t2.globalIndex()) + 0x111ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches1, static_cast<uint64_t>(t1.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t2.globalIndex())) + 0x111ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches1.clear();
         }
@@ -4503,7 +4712,7 @@ struct lambdaspincorrderived {
         if (doMixLeg2) {
           collectMatchesForReplacedLeg(t2, t1, colBin, curColIdx, matches2);
           limitMatchesToNEvents(matches2, nEvtMixing.value);
-          downsampleMatches(matches2, (uint64_t)t2.globalIndex() ^ (splitmix64((uint64_t)t1.globalIndex()) + 0x222ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches2, static_cast<uint64_t>(t2.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t1.globalIndex())) + 0x222ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches2.clear();
         }
@@ -4523,20 +4732,27 @@ struct lambdaspincorrderived {
                 break;
               }
             }
-            if (!hasCommon)
+            if (!hasCommon) {
               continue;
-            if (tX.v0Status() != t1.v0Status())
+            }
+            if (tX.v0Status() != t1.v0Status()) {
               continue;
-            if (!checkKinematics(t1, tX))
+            }
+            if (!checkKinematics(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tX, t2))
+            }
+            if (hasSharedDaughters(tX, t2)) {
               continue;
-            if (hasSharedDaughters(tX, t1))
+            }
+            if (hasSharedDaughters(tX, t1)) {
               continue;
+            }
             ++nFill1;
           }
         }
@@ -4551,20 +4767,27 @@ struct lambdaspincorrderived {
                 break;
               }
             }
-            if (!hasCommon)
+            if (!hasCommon) {
               continue;
-            if (tY.v0Status() != t2.v0Status())
+            }
+            if (tY.v0Status() != t2.v0Status()) {
               continue;
-            if (!checkKinematics(t2, tY))
+            }
+            if (!checkKinematics(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tY, t2))
+            }
+            if (hasSharedDaughters(tY, t2)) {
               continue;
-            if (hasSharedDaughters(tY, t1))
+            }
+            if (hasSharedDaughters(tY, t1)) {
               continue;
+            }
             ++nFill2;
           }
         }
@@ -4604,20 +4827,27 @@ struct lambdaspincorrderived {
         if (doMixLeg1 && nFill1 > 0) {
           for (auto const& m : matches1) {
             auto tX = V0s.iteratorAt(static_cast<uint64_t>(m.rowIndex));
-            if (!selectionV0(tX))
+            if (!selectionV0(tX)) {
               continue;
-            if (tX.v0Status() != t1.v0Status())
+            }
+            if (tX.v0Status() != t1.v0Status()) {
               continue;
-            if (!checkKinematics(t1, tX))
+            }
+            if (!checkKinematics(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tX, t1))
+            }
+            if (hasSharedDaughters(tX, t1)) {
               continue;
-            if (hasSharedDaughters(tX, t2))
+            }
+            if (hasSharedDaughters(tX, t2)) {
               continue;
+            }
 
             fillReplacementControlMap(tX.v0Status(), t2.v0Status(), 1, false,
                                       ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass()),
@@ -4626,16 +4856,18 @@ struct lambdaspincorrderived {
                                    ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass()),
                                    wSELeg1);
 
-            auto proton = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass());
-            auto proton2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass());
+            auto protonVec1 = ROOT::Math::PtEtaPhiMVector(tX.protonPt(), tX.protonEta(), tX.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(tX.lambdaPt(), tX.lambdaEta(), tX.lambdaPhi(), tX.lambdaMass());
+            auto protonVec2 = ROOT::Math::PtEtaPhiMVector(t2.protonPt(), t2.protonEta(), t2.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(t2.lambdaPt(), t2.lambdaEta(), t2.lambdaPhi(), t2.lambdaMass());
 
             const float meWeight = finalMixWeightLeg1;
-            const float dPhi = deltaPhiMinusPiToPi((float)lambda.Phi(), (float)lambda2.Phi());
-            if ((tX.v0Status() == 0 && t2.v0Status() == 1) || (tX.v0Status() == 1 && t2.v0Status() == 0))
-              if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(lambdaVec1.Phi()), static_cast<float>(lambdaVec2.Phi()));
+            if ((tX.v0Status() == 0 && t2.v0Status() == 1) || (tX.v0Status() == 1 && t2.v0Status() == 0)) {
+              if (fillHistConfig.fillBasicQAHistos) {
                 histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+              }
+            }
 
             const int s1 = tX.v0Status();
             const int s2 = t2.v0Status();
@@ -4643,11 +4875,11 @@ struct lambdaspincorrderived {
             for (const auto& sysId : commonSys) {
               if (selectionV0Sys(tX, sysCuts[sysId])) {
                 if (s1 == 0 && s2 == 1) {
-                  fillHistogramsSys(0, 1, lambda, lambda2, proton, proton2, 1, meWeight, sysId, 1, 1);
+                  fillHistogramsSys(0, 1, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, sysId, 1, 1);
                 } else if (s1 == 1 && s2 == 0) {
-                  fillHistogramsSys(0, 1, lambda2, lambda, proton2, proton, 1, meWeight, sysId, 2, 1);
+                  fillHistogramsSys(0, 1, lambdaVec2, lambdaVec1, protonVec2, protonVec1, 1, meWeight, sysId, 2, 1);
                 } else {
-                  fillHistogramsSys(s1, s2, lambda, lambda2, proton, proton2, 1, meWeight, sysId, 1, 1);
+                  fillHistogramsSys(s1, s2, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, sysId, 1, 1);
                 }
               }
             }
@@ -4657,20 +4889,27 @@ struct lambdaspincorrderived {
         if (doMixLeg2 && nFill2 > 0) {
           for (auto const& m : matches2) {
             auto tY = V0s.iteratorAt(static_cast<uint64_t>(m.rowIndex));
-            if (!selectionV0(tY))
+            if (!selectionV0(tY)) {
               continue;
-            if (tY.v0Status() != t2.v0Status())
+            }
+            if (tY.v0Status() != t2.v0Status()) {
               continue;
-            if (!checkKinematics(t2, tY))
+            }
+            if (!checkKinematics(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughters(tY, t1))
+            }
+            if (hasSharedDaughters(tY, t1)) {
               continue;
-            if (hasSharedDaughters(tY, t2))
+            }
+            if (hasSharedDaughters(tY, t2)) {
               continue;
+            }
 
             fillReplacementControlMap(t1.v0Status(), tY.v0Status(), 2, false,
                                       ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass()),
@@ -4679,15 +4918,16 @@ struct lambdaspincorrderived {
                                    ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass()),
                                    wSELeg2);
 
-            auto proton = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass());
-            auto proton2 = ROOT::Math::PtEtaPhiMVector(tY.protonPt(), tY.protonEta(), tY.protonPhi(), o2::constants::physics::MassProton);
-            auto lambda2 = ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass());
+            auto protonVec1 = ROOT::Math::PtEtaPhiMVector(t1.protonPt(), t1.protonEta(), t1.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec1 = ROOT::Math::PtEtaPhiMVector(t1.lambdaPt(), t1.lambdaEta(), t1.lambdaPhi(), t1.lambdaMass());
+            auto protonVec2 = ROOT::Math::PtEtaPhiMVector(tY.protonPt(), tY.protonEta(), tY.protonPhi(), o2::constants::physics::MassProton);
+            auto lambdaVec2 = ROOT::Math::PtEtaPhiMVector(tY.lambdaPt(), tY.lambdaEta(), tY.lambdaPhi(), tY.lambdaMass());
 
             const float meWeight = finalMixWeightLeg2;
-            const float dPhi = deltaPhiMinusPiToPi((float)lambda.Phi(), (float)lambda2.Phi());
-            if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(lambdaVec1.Phi()), static_cast<float>(lambdaVec2.Phi()));
+            if (fillHistConfig.fillBasicQAHistos) {
               histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+            }
 
             const int s1 = t1.v0Status();
             const int s2 = tY.v0Status();
@@ -4695,11 +4935,11 @@ struct lambdaspincorrderived {
             for (const auto& sysId : commonSys) {
               if (selectionV0Sys(tY, sysCuts[sysId])) {
                 if (s1 == 0 && s2 == 1) {
-                  fillHistogramsSys(0, 1, lambda, lambda2, proton, proton2, 1, meWeight, sysId, 2, 2);
+                  fillHistogramsSys(0, 1, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, sysId, 2, 2);
                 } else if (s1 == 1 && s2 == 0) {
-                  fillHistogramsSys(0, 1, lambda2, lambda, proton2, proton, 1, meWeight, sysId, 1, 2);
+                  fillHistogramsSys(0, 1, lambdaVec2, lambdaVec1, protonVec2, protonVec1, 1, meWeight, sysId, 1, 2);
                 } else {
-                  fillHistogramsSys(s1, s2, lambda, lambda2, proton, proton2, 1, meWeight, sysId, 2, 2);
+                  fillHistogramsSys(s1, s2, lambdaVec1, lambdaVec2, protonVec1, protonVec2, 1, meWeight, sysId, 2, 2);
                 }
               }
             }
@@ -4778,8 +5018,8 @@ struct lambdaspincorrderived {
                                       nStat, nPt, nEta, nPhi, nM, nR);
 
         buffer[key].push_back(BufferCandR{
-          .collisionIdx = static_cast<int64_t>(col.index()),
-          .rowIndex = static_cast<int64_t>(t.globalIndex()),
+          .collisionIdx = col.index(),
+          .rowIndex = t.globalIndex(),
           .v0Status = static_cast<uint8_t>(status),
           .ptBin = static_cast<uint16_t>(ptB),
           .etaBin = static_cast<uint16_t>(etaB),
@@ -4831,27 +5071,34 @@ struct lambdaspincorrderived {
                                                   nStat, nPt, nEta, nPhi, nM, nR)];
 
               for (auto const& bc : vec) {
-                if (bc.collisionIdx == curColIdx)
+                if (bc.collisionIdx == curColIdx) {
                   continue;
+                }
 
                 auto tX = V0sMC.iteratorAt(static_cast<uint64_t>(bc.rowIndex));
 
-                if (!selectionV0MC(tX))
+                if (!selectionV0MC(tX)) {
                   continue;
-                if (!checkKinematicsMC(tRep, tX))
+                }
+                if (!checkKinematicsMC(tRep, tX)) {
                   continue;
+                }
 
-                if (tX.globalIndex() == tRep.globalIndex())
+                if (tX.globalIndex() == tRep.globalIndex()) {
                   continue;
-                if (tX.globalIndex() == tKeep.globalIndex())
+                }
+                if (tX.globalIndex() == tKeep.globalIndex()) {
                   continue;
+                }
 
-                if (hasSharedDaughtersMC(tX, tKeep))
+                if (hasSharedDaughtersMC(tX, tKeep)) {
                   continue;
-                if (hasSharedDaughtersMC(tX, tRep))
+                }
+                if (hasSharedDaughtersMC(tX, tRep)) {
                   continue;
+                }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4873,7 +5120,7 @@ struct lambdaspincorrderived {
       // 2) if exact bin gives fewer than required matches, also search neighbors
       const int targetMatches = (cfgV5MaxMatches.value > 0) ? cfgV5MaxMatches.value : 1;
 
-      if ((int)matches.size() < targetMatches) {
+      if (static_cast<int>(matches.size()) < targetMatches) {
         std::vector<int> ptBinsN, etaBinsN, phiBinsN;
         collectNeighborBinsClamp(ptB, nPt, nN_pt, ptBinsN);
         collectNeighborBinsClamp(etaB, nEta, nN_eta, etaBinsN);
@@ -4917,7 +5164,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4935,12 +5182,12 @@ struct lambdaspincorrderived {
     };
 
     auto downsampleMatches = [&](std::vector<MatchRef>& matches, uint64_t seedBase) {
-      if (cfgV5MaxMatches.value > 0 && (int)matches.size() > cfgV5MaxMatches.value) {
+      if (cfgV5MaxMatches.value > 0 && static_cast<int>(matches.size()) > cfgV5MaxMatches.value) {
         uint64_t seed = cfgMixSeed.value ^ splitmix64(seedBase);
         const int K = cfgV5MaxMatches.value;
         for (int i = 0; i < K; ++i) {
           seed = splitmix64(seed);
-          const int j = i + (int)(seed % (uint64_t)(matches.size() - i));
+          const int j = i + static_cast<int>((seed % static_cast<uint64_t>((matches.size() - i))));
           std::swap(matches[i], matches[j]);
         }
         matches.resize(K);
@@ -5016,7 +5263,7 @@ struct lambdaspincorrderived {
         continue;
       }
 
-      const int64_t curColIdx = static_cast<int64_t>(col1.index());
+      const int64_t curColIdx = col1.index();
       auto poolA = V0sMC.sliceBy(tracksPerCollisionV0mc, col1.index());
 
       for (auto const& [t1, t2] : soa::combinations(o2::soa::CombinationsFullIndexPolicy(poolA, poolA))) {
@@ -5026,8 +5273,9 @@ struct lambdaspincorrderived {
         if (t2.index() <= t1.index()) {
           continue;
         }
-        if (hasSharedDaughtersMC(t1, t2))
+        if (hasSharedDaughtersMC(t1, t2)) {
           continue;
+        }
         const bool doMixLeg1 = (cfgMixLegMode.value == 0 || cfgMixLegMode.value == 2);
         const bool doMixLeg2 = (cfgMixLegMode.value == 1 || cfgMixLegMode.value == 2);
 
@@ -5053,14 +5301,14 @@ struct lambdaspincorrderived {
         if (doMixLeg1) {
           collectMatchesForReplacedLeg(t1, t2, colBin, curColIdx, matches1);
           limitMatchesToNEvents(matches1, nEvtMixing.value);
-          downsampleMatches(matches1, (uint64_t)t1.globalIndex() ^ (splitmix64((uint64_t)t2.globalIndex()) + 0x111ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches1, static_cast<uint64_t>(t1.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t2.globalIndex())) + 0x111ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches1.clear();
         }
         if (doMixLeg2) {
           collectMatchesForReplacedLeg(t2, t1, colBin, curColIdx, matches2);
           limitMatchesToNEvents(matches2, nEvtMixing.value);
-          downsampleMatches(matches2, (uint64_t)t2.globalIndex() ^ (splitmix64((uint64_t)t1.globalIndex()) + 0x222ULL) ^ splitmix64((uint64_t)curColIdx));
+          downsampleMatches(matches2, static_cast<uint64_t>(t2.globalIndex()) ^ (splitmix64(static_cast<uint64_t>(t1.globalIndex())) + 0x222ULL) ^ splitmix64(static_cast<uint64_t>(curColIdx)));
         } else {
           matches2.clear();
         }
@@ -5075,20 +5323,27 @@ struct lambdaspincorrderived {
           for (auto const& m : matches1) {
             auto tX = V0sMC.iteratorAt(static_cast<uint64_t>(m.rowIndex));
 
-            if (!selectionV0MC(tX))
+            if (!selectionV0MC(tX)) {
               continue;
-            if (mcacc::v0Status(tX) != mcacc::v0Status(t1))
+            }
+            if (mcacc::v0Status(tX) != mcacc::v0Status(t1)) {
               continue;
-            if (!checkKinematicsMC(t1, tX))
+            }
+            if (!checkKinematicsMC(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughtersMC(tX, t1))
+            }
+            if (hasSharedDaughtersMC(tX, t1)) {
               continue;
-            if (hasSharedDaughtersMC(tX, t2))
+            }
+            if (hasSharedDaughtersMC(tX, t2)) {
               continue;
+            }
             ++nFill1;
           }
         }
@@ -5098,20 +5353,27 @@ struct lambdaspincorrderived {
           for (auto const& m : matches2) {
             auto tY = V0sMC.iteratorAt(static_cast<uint64_t>(m.rowIndex));
 
-            if (!selectionV0MC(tY))
+            if (!selectionV0MC(tY)) {
               continue;
-            if (mcacc::v0Status(tY) != mcacc::v0Status(t2))
+            }
+            if (mcacc::v0Status(tY) != mcacc::v0Status(t2)) {
               continue;
-            if (!checkKinematicsMC(t2, tY))
+            }
+            if (!checkKinematicsMC(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughtersMC(tY, t1))
+            }
+            if (hasSharedDaughtersMC(tY, t1)) {
               continue;
-            if (hasSharedDaughtersMC(tY, t2))
+            }
+            if (hasSharedDaughtersMC(tY, t2)) {
               continue;
+            }
             ++nFill2;
           }
         }
@@ -5152,20 +5414,27 @@ struct lambdaspincorrderived {
           for (auto const& m : matches1) {
             auto tX = V0sMC.iteratorAt(static_cast<uint64_t>(m.rowIndex));
 
-            if (!selectionV0MC(tX))
+            if (!selectionV0MC(tX)) {
               continue;
-            if (mcacc::v0Status(tX) != mcacc::v0Status(t1))
+            }
+            if (mcacc::v0Status(tX) != mcacc::v0Status(t1)) {
               continue;
-            if (!checkKinematicsMC(t1, tX))
+            }
+            if (!checkKinematicsMC(t1, tX)) {
               continue;
-            if (tX.globalIndex() == t1.globalIndex())
+            }
+            if (tX.globalIndex() == t1.globalIndex()) {
               continue;
-            if (tX.globalIndex() == t2.globalIndex())
+            }
+            if (tX.globalIndex() == t2.globalIndex()) {
               continue;
-            if (hasSharedDaughtersMC(tX, t1))
+            }
+            if (hasSharedDaughtersMC(tX, t1)) {
               continue;
-            if (hasSharedDaughtersMC(tX, t2))
+            }
+            if (hasSharedDaughtersMC(tX, t2)) {
               continue;
+            }
             fillReplacementControlMap(mcacc::v0Status(tX), mcacc::v0Status(t2), 1, false,
                                       ROOT::Math::PtEtaPhiMVector(mcacc::lamPt(tX), mcacc::lamEta(tX), mcacc::lamPhi(tX), mcacc::lamMass(tX)),
                                       wSELeg1);
@@ -5188,9 +5457,10 @@ struct lambdaspincorrderived {
 
             // const int ptype = pairTypeCode(mcacc::v0Status(tX), mcacc::v0Status(t2));
             const float meWeight = finalMixWeightLeg1;
-            const float dPhi = deltaPhiMinusPiToPi((float)lX.Phi(), (float)l2.Phi());
-            if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(lX.Phi()), static_cast<float>(l2.Phi()));
+            if (fillHistConfig.fillBasicQAHistos) {
               histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+            }
             const int s1 = mcacc::v0Status(tX);
             const int s2 = mcacc::v0Status(t2);
 
@@ -5207,20 +5477,27 @@ struct lambdaspincorrderived {
           for (auto const& m : matches2) {
             auto tY = V0sMC.iteratorAt(static_cast<uint64_t>(m.rowIndex));
 
-            if (!selectionV0MC(tY))
+            if (!selectionV0MC(tY)) {
               continue;
-            if (mcacc::v0Status(tY) != mcacc::v0Status(t2))
+            }
+            if (mcacc::v0Status(tY) != mcacc::v0Status(t2)) {
               continue;
-            if (!checkKinematicsMC(t2, tY))
+            }
+            if (!checkKinematicsMC(t2, tY)) {
               continue;
-            if (tY.globalIndex() == t2.globalIndex())
+            }
+            if (tY.globalIndex() == t2.globalIndex()) {
               continue;
-            if (tY.globalIndex() == t1.globalIndex())
+            }
+            if (tY.globalIndex() == t1.globalIndex()) {
               continue;
-            if (hasSharedDaughtersMC(tY, t1))
+            }
+            if (hasSharedDaughtersMC(tY, t1)) {
               continue;
-            if (hasSharedDaughtersMC(tY, t2))
+            }
+            if (hasSharedDaughtersMC(tY, t2)) {
               continue;
+            }
             fillReplacementControlMap(mcacc::v0Status(t1), mcacc::v0Status(tY), 2, false,
                                       ROOT::Math::PtEtaPhiMVector(mcacc::lamPt(tY), mcacc::lamEta(tY), mcacc::lamPhi(tY), mcacc::lamMass(tY)),
                                       wSELeg2);
@@ -5243,9 +5520,10 @@ struct lambdaspincorrderived {
 
             // const int ptype = pairTypeCode(mcacc::v0Status(t1), mcacc::v0Status(tY));
             const float meWeight = finalMixWeightLeg2;
-            const float dPhi = deltaPhiMinusPiToPi((float)l1.Phi(), (float)lY.Phi());
-            if (fillHistConfig.fillBasicQAHistos)
+            const float dPhi = deltaPhiMinusPiToPi(static_cast<float>(l1.Phi()), static_cast<float>(lY.Phi()));
+            if (fillHistConfig.fillBasicQAHistos) {
               histos.fill(HIST("deltaPhiMix"), dPhi, meWeight);
+            }
             const int s1 = mcacc::v0Status(t1);
             const int s2 = mcacc::v0Status(tY);
 
@@ -5266,6 +5544,392 @@ struct lambdaspincorrderived {
     }
   }
   PROCESS_SWITCH(lambdaspincorrderived, processMCMEV6, "Process MC ME v6 with radius buffer", false);
+
+  Preslice<aod::LambdaGenEffs> effGenPerEvent = aod::lambdageneff::lambdaeventmcId;
+
+  void processPairEfficiency(EventCandidatesMC const& collisions, AllTrackCandidatesMC const& V0sMC,
+                             aod::LambdaGenEffs const& genEff, aod::LambdaMatchEffs const& matchEff)
+  {
+    // Efficiency is evaluated before any mixing-pool/replacement requirement.
+    // Use the same phi convention in single-particle and pair histograms.
+    const auto wrapPhi = [](double phi) {
+      const double wrapped = std::remainder(phi, 2. * TMath::Pi());
+      return wrapped >= TMath::Pi() ? wrapped - 2. * TMath::Pi() : wrapped;
+    };
+    std::unordered_map<int64_t, int64_t> motherByReco;
+    for (const auto& match : matchEff) {
+      motherByReco.emplace(match.lambdapairmcId(), match.matchedMotherId());
+    }
+    for (const auto& event : collisions) {
+      histos.fill(HIST("PairEff/Events"), 0.5);
+      const auto reco = V0sMC.sliceBy(tracksPerCollisionV0mc, event.globalIndex());
+      // Deduplicate true pairs, not reconstructed candidates: any valid combination suffices.
+      std::set<std::pair<int64_t, int64_t>> acceptedPairs;
+      std::set<int64_t> acceptedMothers;
+      for (const auto& first : reco) {
+        if (!selectionV0MC(first)) {
+          continue;
+        }
+        const auto foundFirst = motherByReco.find(first.globalIndex());
+        if (foundFirst == motherByReco.end() || foundFirst->second < 0) {
+          continue;
+        }
+        // A selected, truth-matched candidate is enough for single efficiency.
+        // No second candidate or pair/shared-daughter cut is required here.
+        acceptedMothers.emplace(foundFirst->second);
+        for (const auto& second : reco) {
+          if (second.globalIndex() <= first.globalIndex() || !selectionV0MC(second) ||
+              hasSharedDaughtersMC(first, second)) {
+            continue;
+          }
+          const auto foundSecond = motherByReco.find(second.globalIndex());
+          if (foundSecond == motherByReco.end() || foundSecond->second < 0 ||
+              foundSecond->second == foundFirst->second) {
+            continue;
+          }
+          acceptedPairs.emplace(std::min(foundFirst->second, foundSecond->second),
+                                std::max(foundFirst->second, foundSecond->second));
+        }
+      }
+      const auto truth = genEff.sliceBy(effGenPerEvent, event.globalIndex());
+      for (const auto& first : truth) {
+        const ROOT::Math::PtEtaPhiMVector p1(first.truthPt(), first.truthEta(), first.truthPhi(), first.truthMass());
+        if (p1.Pt() < ptMin || p1.Pt() > ptMax || std::abs(p1.Eta()) > v0eta || std::abs(p1.Rapidity()) > rapidity) {
+          continue;
+        }
+        // Each generated particle contributes once, outside the pair loop.
+        // Numerator uses the same truth coordinates as the denominator.
+        const bool singleMatched = acceptedMothers.count(first.truthMotherId()) != 0;
+        const double singlePhi = wrapPhi(p1.Phi());
+        if (first.truthStatus() == 0) {
+          histos.fill(HIST("SingleEff/GenLambda"), p1.Pt(), p1.Eta(), singlePhi);
+          if (singleMatched) {
+            histos.fill(HIST("SingleEff/MatchedLambda"), p1.Pt(), p1.Eta(), singlePhi);
+          }
+        } else if (first.truthStatus() == 1) {
+          histos.fill(HIST("SingleEff/GenAntiLambda"), p1.Pt(), p1.Eta(), singlePhi);
+          if (singleMatched) {
+            histos.fill(HIST("SingleEff/MatchedAntiLambda"), p1.Pt(), p1.Eta(), singlePhi);
+          }
+        }
+        for (const auto& second : truth) {
+          if (second.globalIndex() <= first.globalIndex()) {
+            continue;
+          }
+          const ROOT::Math::PtEtaPhiMVector p2(second.truthPt(), second.truthEta(), second.truthPhi(), second.truthMass());
+          if (p2.Pt() < ptMin || p2.Pt() > ptMax || std::abs(p2.Eta()) > v0eta || std::abs(p2.Rapidity()) > rapidity) {
+            continue;
+          }
+          // Same species: descending truth pT, then truth ID. UL: Lambda first.
+          const bool swapLegs = first.truthStatus() != second.truthStatus()
+                                  ? first.truthStatus() == 1
+                                  : (p2.Pt() > p1.Pt() || (p2.Pt() == p1.Pt() && second.truthMotherId() < first.truthMotherId()));
+          const double pt1 = swapLegs ? p2.Pt() : p1.Pt();
+          const double pt2 = swapLegs ? p1.Pt() : p2.Pt();
+          // Keep y and phi attached to the same ordered legs as pT.
+          const double y1 = swapLegs ? p2.Rapidity() : p1.Rapidity();
+          const double y2 = swapLegs ? p1.Rapidity() : p2.Rapidity();
+          const double phi1 = wrapPhi(swapLegs ? p2.Phi() : p1.Phi());
+          const double phi2 = wrapPhi(swapLegs ? p1.Phi() : p2.Phi());
+          const double dphi = std::remainder(p1.Phi() - p2.Phi(), 2. * TMath::Pi());
+          const double dr = std::hypot(p1.Rapidity() - p2.Rapidity(), dphi);
+          const double cent = mcacc::cent(event);
+          const int channel = first.truthStatus() + second.truthStatus();
+          const bool matched = acceptedPairs.count({std::min(first.truthMotherId(), second.truthMotherId()),
+                                                    std::max(first.truthMotherId(), second.truthMotherId())}) != 0;
+          histos.fill(HIST("PairEff/GenCounts"), channel + 0.5);
+          if (matched) {
+            histos.fill(HIST("PairEff/MatchedCounts"), channel + 0.5);
+          }
+          if (channel == 0) {
+            histos.fill(HIST("PairEff/GenLL"), pt1, pt2, dr, cent, y1, y2, phi1, phi2);
+            if (matched) {
+              histos.fill(HIST("PairEff/MatchedLL"), pt1, pt2, dr, cent, y1, y2, phi1, phi2);
+            }
+          } else if (channel == 1) {
+            histos.fill(HIST("PairEff/GenUL"), pt1, pt2, dr, cent, y1, y2, phi1, phi2);
+            if (matched) {
+              histos.fill(HIST("PairEff/MatchedUL"), pt1, pt2, dr, cent, y1, y2, phi1, phi2);
+            }
+          } else {
+            histos.fill(HIST("PairEff/GenAA"), pt1, pt2, dr, cent, y1, y2, phi1, phi2);
+            if (matched) {
+              histos.fill(HIST("PairEff/MatchedAA"), pt1, pt2, dr, cent, y1, y2, phi1, phi2);
+            }
+          }
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(lambdaspincorrderived, processPairEfficiency, "Compute truth-matched same-event Lambda pair efficiency", false);
+
+  // =====================================================================================
+  // Lambda-Lambda spin correlation for pairs inside the same V0 jet.
+  // Input: aod::LambdaJets, produced by lambdaspincorrelation with processDataWithJets.
+  // Each stored jet points (array index) to the LambdaPairs rows that are its constituents.
+  // =====================================================================================
+  static constexpr float JetRadiusScale = 100.f; // PWGJE stores the jet radius as R x 100
+
+  template <typename T>
+  static ROOT::Math::PtEtaPhiMVector lambdaVector(T const& v0)
+  {
+    return ROOT::Math::PtEtaPhiMVector(v0.lambdaPt(), v0.lambdaEta(), v0.lambdaPhi(), v0.lambdaMass());
+  }
+
+  template <typename T>
+  static ROOT::Math::PtEtaPhiMVector protonVector(T const& v0)
+  {
+    return ROOT::Math::PtEtaPhiMVector(v0.protonPt(), v0.protonEta(), v0.protonPhi(), o2::constants::physics::MassProton);
+  }
+
+  template <typename TJet>
+  bool selectJet(TJet const& jet)
+  {
+    const float jetR = jet.jetR() / JetRadiusScale;
+    if (!jetConfiguration.jetRadii.value.empty()) {
+      bool radiusAccepted = false;
+      for (const auto& radius : jetConfiguration.jetRadii.value) {
+        if (jet.jetR() == static_cast<int>(std::lround(radius * JetRadiusScale))) {
+          radiusAccepted = true;
+          break;
+        }
+      }
+      if (!radiusAccepted) {
+        return false;
+      }
+    }
+    if (jet.jetPt() < jetConfiguration.jetPtMin || jet.jetPt() > jetConfiguration.jetPtMax) {
+      return false;
+    }
+    const float jetEtaMax = jetConfiguration.useFiducialEta ? jetConfiguration.jetEtaMax - jetR : jetConfiguration.jetEtaMax.value;
+    return std::abs(jet.jetEta()) < jetEtaMax;
+  }
+
+  // Lambda/AntiLambda constituents of the jet that pass the standard selection (selectionV0) and the in-jet cuts
+  template <typename TJet>
+  void getSelectedLambdasInJet(TJet const& jet, std::vector<AllTrackCandidates::iterator>& selected, bool fillQA)
+  {
+    selected.clear();
+    for (const auto& v0 : jet.template lambdaPairs_as<AllTrackCandidates>()) {
+      if (!selectionV0(v0)) {
+        continue;
+      }
+      const float z = v0.lambdaPt() / jet.jetPt();
+      const float deltaEta = v0.lambdaEta() - jet.jetEta();
+      const float deltaPhi = deltaPhiMinusPiToPi(v0.lambdaPhi(), jet.jetPhi());
+      const float deltaRLambdaJet = std::sqrt(deltaEta * deltaEta + deltaPhi * deltaPhi);
+      if (z < jetConfiguration.minZLambda) {
+        continue;
+      }
+      if (jetConfiguration.maxDeltaRLambdaJet > 0.f && deltaRLambdaJet > jetConfiguration.maxDeltaRLambdaJet) {
+        continue;
+      }
+      if (fillQA) {
+        histos.fill(HIST("hLambdaJetDeltaRZ"), deltaRLambdaJet, z, jet.jetR() / JetRadiusScale);
+      }
+      selected.push_back(v0);
+    }
+  }
+
+  // cos(Delta theta) between the two (anti)protons in their (anti)Lambda rest frames,
+  // same definitions as in fillHistograms (cosDef = 0: lab -> Lambda RF, otherwise lab -> pair RF -> Lambda RF)
+  double getCosThetaDiff(const ROOT::Math::PtEtaPhiMVector& particle1, const ROOT::Math::PtEtaPhiMVector& particle2,
+                         const ROOT::Math::PtEtaPhiMVector& daughpart1, const ROOT::Math::PtEtaPhiMVector& daughpart2)
+  {
+    const double lambda1Mass = usePDGM ? o2::constants::physics::MassLambda : particle1.M();
+    const double lambda2Mass = usePDGM ? o2::constants::physics::MassLambda : particle2.M();
+    const auto particle1Dummy = ROOT::Math::PtEtaPhiMVector(particle1.Pt(), particle1.Eta(), particle1.Phi(), lambda1Mass);
+    const auto particle2Dummy = ROOT::Math::PtEtaPhiMVector(particle2.Pt(), particle2.Eta(), particle2.Phi(), lambda2Mass);
+
+    double cosThetaDiff = 0.;
+    if (cosDef == 0) {
+      ROOT::Math::Boost boostL1LabToRF{particle1Dummy.BoostToCM()};
+      ROOT::Math::Boost boostL2LabToRF{particle2Dummy.BoostToCM()};
+      cosThetaDiff = boostL1LabToRF(daughpart1).Vect().Unit().Dot(boostL2LabToRF(daughpart2).Vect().Unit());
+    } else {
+      const auto pairDummy = particle1Dummy + particle2Dummy;
+      ROOT::Math::Boost boostPairToCM{pairDummy.BoostToCM()};
+      ROOT::Math::Boost boostLambda1ToCM{boostPairToCM(particle1Dummy).BoostToCM()};
+      ROOT::Math::Boost boostLambda2ToCM{boostPairToCM(particle2Dummy).BoostToCM()};
+      const auto proton1LambdaRF = boostLambda1ToCM(boostPairToCM(daughpart1));
+      const auto proton2LambdaRF = boostLambda2ToCM(boostPairToCM(daughpart2));
+      cosThetaDiff = proton1LambdaRF.Vect().Unit().Dot(proton2LambdaRF.Vect().Unit());
+    }
+    // same overflow convention as fillHistograms
+    if (cosThetaDiff > 1.0) {
+      cosThetaDiff = 111.0;
+    }
+    if (cosThetaDiff < -1.0) {
+      cosThetaDiff = -111.0;
+    }
+    return cosThetaDiff;
+  }
+
+  // tag = v0Status (0 = Lambda, 1 = AntiLambda); unlike-sign pairs are always filled as (Lambda, AntiLambda).
+  // DeltaR(Lambda, Lambda) = sqrt(Delta y^2 + Delta phi^2), Delta phi in [-pi, pi).
+  template <bool isMixed>
+  void fillJetPairHistograms(int tag1, int tag2,
+                             const ROOT::Math::PtEtaPhiMVector& particle1, const ROOT::Math::PtEtaPhiMVector& particle2,
+                             const ROOT::Math::PtEtaPhiMVector& daughpart1, const ROOT::Math::PtEtaPhiMVector& daughpart2,
+                             float jetPt, float jetR, float weight)
+  {
+    if (tag1 == 1 && tag2 == 0) {
+      fillJetPairHistograms<isMixed>(tag2, tag1, particle2, particle1, daughpart2, daughpart1, jetPt, jetR, weight);
+      return;
+    }
+    const double cosThetaDiff = getCosThetaDiff(particle1, particle2, daughpart1, daughpart2);
+    const double deltaRap = std::abs(particle1.Rapidity() - particle2.Rapidity());
+    const double deltaPhi = deltaPhiMinusPiToPi(particle1.Phi(), particle2.Phi());
+    const double deltaR = std::sqrt(deltaRap * deltaRap + deltaPhi * deltaPhi);
+    const double pairWeight = weight * getNUAWeight(tag1, particle1.Phi(), particle1.Eta()) * getNUAWeight(tag2, particle2.Phi(), particle2.Eta());
+    if (!std::isfinite(pairWeight) || pairWeight <= 0.0) {
+      return;
+    }
+    if constexpr (isMixed) {
+      if (tag1 == 0 && tag2 == 0) {
+        histos.fill(HIST("hSparseLambdaLambdaJetMixed"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 0 && tag2 == 1) {
+        histos.fill(HIST("hSparseLambdaAntiLambdaJetMixed"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 1 && tag2 == 1) {
+        histos.fill(HIST("hSparseAntiLambdaAntiLambdaJetMixed"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      }
+    } else {
+      if (tag1 == 0 && tag2 == 0) {
+        histos.fill(HIST("hSparseLambdaLambdaJet"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 0 && tag2 == 1) {
+        histos.fill(HIST("hSparseLambdaAntiLambdaJet"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 1 && tag2 == 1) {
+        histos.fill(HIST("hSparseAntiLambdaAntiLambdaJet"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      }
+    }
+  }
+
+  // Lambda pairs inside the same selected V0 jet.
+  // Same event (SE): all pairs of selected Lambdas that are constituents of the same selected jet.
+  // Mixed event (ME, if jetConfiguration.doMixing): one leg of each in-jet SE pair is replaced by a
+  // kinematically matching (checkKinematics) Lambda of the same species from up to nEvtMixing earlier
+  // events of the same (vz, centrality) class; with mixRequireInJet the replacement must be inside a
+  // selected jet with the same R. Each SE pair carries a total ME weight of 1 (1 / number of
+  // replacements), as in processMEV3. SE and ME use the same event loop and selections.
+  void processDataJets(EventCandidates const& collisions, AllTrackCandidates const& V0s, aod::LambdaJets const& jets)
+  {
+    struct MixLambda {
+      int64_t rowIndex; // row of LambdaPairs
+      int jetR;         // R x 100 of the jet containing the Lambda (-1 if not required to be in a jet)
+    };
+    std::vector<std::deque<std::vector<MixLambda>>> eventPools(colBinning.getAllBinsCount());
+
+    // cfgMixLegMode as in processMEV3: 0 = replace leg 1, 1 = replace leg 2, 2 = both one-leg replacements
+    constexpr int MixLeg1 = 0;
+    constexpr int MixLeg2 = 1;
+    constexpr int MixBothLegs = 2;
+    const bool doMixing = jetConfiguration.doMixing.value;
+    const bool doMixLeg1 = (cfgMixLegMode.value == MixLeg1 || cfgMixLegMode.value == MixBothLegs);
+    const bool doMixLeg2 = (cfgMixLegMode.value == MixLeg2 || cfgMixLegMode.value == MixBothLegs);
+    const bool requireInJet = jetConfiguration.mixRequireInJet.value;
+
+    std::vector<AllTrackCandidates::iterator> lambdasInJet;
+    std::vector<int64_t> replacementsLeg1, replacementsLeg2;
+
+    // LambdaJets rows of each LambdaEvents row (grouped here rather than with a Preslice data member:
+    // the task is at the framework limit of 99 data members)
+    std::unordered_map<int64_t, std::vector<int64_t>> jetRowsPerEvent;
+    for (const auto& jet : jets) {
+      jetRowsPerEvent[jet.lambdaEventId()].push_back(jet.globalIndex());
+    }
+    const std::vector<int64_t> noJets{};
+
+    for (const auto& collision : collisions) {
+      const int bin = doMixing ? colBinning.getBin(std::make_tuple(collision.posz(), collision.cent())) : -1;
+      const bool mixThisEvent = doMixing && bin >= 0;
+      std::vector<MixLambda> currentEvent; // candidates of this event offered to later events for mixing
+
+      if (mixThisEvent && !requireInJet) {
+        for (const auto& v0 : V0s.sliceBy(tracksPerCollisionV0, collision.globalIndex())) {
+          if (selectionV0(v0)) {
+            currentEvent.push_back(MixLambda{v0.globalIndex(), -1});
+          }
+        }
+      }
+
+      const auto jetRows = jetRowsPerEvent.find(collision.globalIndex());
+      for (const auto jetRow : (jetRows != jetRowsPerEvent.end() ? jetRows->second : noJets)) {
+        const auto jet = jets.iteratorAt(jetRow);
+        if (!selectJet(jet)) {
+          continue;
+        }
+        const float jetR = jet.jetR() / JetRadiusScale;
+        histos.fill(HIST("hJetPtR"), jet.jetPt(), jetR);
+        histos.fill(HIST("hJetEtaPhi"), jet.jetEta(), phi0To2Pi(jet.jetPhi()));
+        getSelectedLambdasInJet(jet, lambdasInJet, true);
+        histos.fill(HIST("hNLambdaInJet"), lambdasInJet.size(), jet.jetPt());
+        if (mixThisEvent && requireInJet) {
+          for (const auto& v0 : lambdasInJet) {
+            currentEvent.push_back(MixLambda{v0.globalIndex(), jet.jetR()});
+          }
+        }
+
+        for (size_t i = 0; i < lambdasInJet.size(); ++i) {
+          for (size_t j = i + 1; j < lambdasInJet.size(); ++j) {
+            const auto& t1 = lambdasInJet[i];
+            const auto& t2 = lambdasInJet[j];
+            if (hasSharedDaughters(t1, t2)) {
+              continue;
+            }
+            // same event
+            fillJetPairHistograms<false>(t1.v0Status(), t2.v0Status(), lambdaVector(t1), lambdaVector(t2),
+                                         protonVector(t1), protonVector(t2), jet.jetPt(), jetR, 1.f);
+
+            // mixed event
+            if (!mixThisEvent || eventPools[bin].empty()) {
+              continue;
+            }
+            replacementsLeg1.clear();
+            replacementsLeg2.clear();
+            for (const auto& mixEvent : eventPools[bin]) {
+              for (const auto& cand : mixEvent) {
+                if (requireInJet && cand.jetR != jet.jetR()) {
+                  continue;
+                }
+                auto tX = V0s.iteratorAt(cand.rowIndex);
+                if (doMixLeg1 && checkKinematics(t1, tX) && !hasSharedDaughters(tX, t2)) {
+                  replacementsLeg1.push_back(cand.rowIndex);
+                }
+                if (doMixLeg2 && checkKinematics(t2, tX) && !hasSharedDaughters(tX, t1)) {
+                  replacementsLeg2.push_back(cand.rowIndex);
+                }
+              }
+            }
+            const size_t nReplacements = replacementsLeg1.size() + replacementsLeg2.size();
+            histos.fill(HIST("hNMEperSEJet"), nReplacements);
+            if (nReplacements == 0) {
+              continue;
+            }
+            const float mixWeight = 1.f / static_cast<float>(nReplacements);
+            for (const auto& row : replacementsLeg1) {
+              auto tX = V0s.iteratorAt(row);
+              fillJetPairHistograms<true>(tX.v0Status(), t2.v0Status(), lambdaVector(tX), lambdaVector(t2),
+                                          protonVector(tX), protonVector(t2), jet.jetPt(), jetR, mixWeight);
+            }
+            for (const auto& row : replacementsLeg2) {
+              auto tX = V0s.iteratorAt(row);
+              fillJetPairHistograms<true>(t1.v0Status(), tX.v0Status(), lambdaVector(t1), lambdaVector(tX),
+                                          protonVector(t1), protonVector(tX), jet.jetPt(), jetR, mixWeight);
+            }
+          }
+        }
+      }
+
+      // the current event becomes available for mixing only after its own pairs were processed
+      if (mixThisEvent && !currentEvent.empty()) {
+        eventPools[bin].push_back(std::move(currentEvent));
+        if (static_cast<int>(eventPools[bin].size()) > nEvtMixing) {
+          eventPools[bin].pop_front();
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(lambdaspincorrderived, processDataJets, "Process data: SE (and ME if jetConfiguration.doMixing) for Lambda pairs inside the same V0 jet (needs LambdaJets)", false);
 
   void endOfStream(EndOfStreamContext&)
   {

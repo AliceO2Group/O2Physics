@@ -542,7 +542,7 @@ struct UpcFwdJpsiRl {
       int32_t candID = item.first;
       auto cand = eventCandidates.iteratorAt(candID);
 
-      ZDCinfo zdc;
+      ZDCinfo zdc{};
       if (zdcPerCand.count(candID) != 0) {
         zdc = zdcPerCand.at(candID);
       } else {

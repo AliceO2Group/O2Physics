@@ -85,8 +85,8 @@ struct JetSubstructureHFTask {
   o2::framework::Configurable<float> recoilRegion{"recoilRegion", 0.6, "recoil acceptance in phi"};
   o2::framework::Configurable<bool> isEmbedding{"isEmbedding", false, "running on an embedded dataset"};
 
-  o2::framework::Service<o2::framework::O2DatabasePDG> pdg;
-  float candMass;
+  o2::framework::Service<o2::framework::O2DatabasePDG> pdg{};
+  float candMass{};
 
   std::vector<fastjet::PseudoJet> jetConstituents;
   std::vector<fastjet::PseudoJet> jetReclustered;
@@ -109,9 +109,9 @@ struct JetSubstructureHFTask {
   std::vector<float> pairPerpCone1PerpCone2PtVec;
   std::vector<float> pairPerpCone1PerpCone2EnergyVec;
   std::vector<float> pairPerpCone1PerpCone2ThetaVec;
-  float angularity;
-  float leadingConstituentPt;
-  float perpConeRho;
+  float angularity{};
+  float leadingConstituentPt{};
+  float perpConeRho{};
 
   o2::framework::HistogramRegistry registry;
 

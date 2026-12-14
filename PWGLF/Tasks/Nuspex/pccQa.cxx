@@ -100,7 +100,7 @@ static std::string getMotherName(int category)
 
 struct PccQa {
   HistogramRegistry histos;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   std::vector<std::shared_ptr<TH2>> motherDCA;
   std::vector<std::shared_ptr<TH2>> motherDCAWeighted;

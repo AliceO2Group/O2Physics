@@ -16,6 +16,8 @@
 #ifndef PWGCF_FEMTO_CORE_CLOSEPAIRREJECTION_H_
 #define PWGCF_FEMTO_CORE_CLOSEPAIRREJECTION_H_
 
+#include "PWGCF/Femto/Core/decayKinematics.h"
+#include "PWGCF/Femto/Core/decayTrajectories.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
 
@@ -27,6 +29,8 @@
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 
+#include <TH1.h>
+
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -34,9 +38,9 @@
 #include <cstdint>
 #include <map>
 #include <numeric>
-#include <optional>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace o2::analysis::femto::closepairrejection
@@ -57,18 +61,43 @@ enum CprHist {
   kKinematic, // kinematic variable of the pair/triplet which are blocked
   kPhi1VsPhi2,
   kEta1VsEta2,
+  kStats, // number of analysed and blocked pairs
   kCprHistogramLast
 };
 
+// bin indices (0-based fill values) of the kStats histogram; analysed = passed + rejected close + rejected invalid
+enum CprStatsBin {
+  kCprAllAnalyzed = 0,
+  kCprRejectedClose = 1,   // rejected by the deta-dphistar cut
+  kCprRejectedInvalid = 2, // rejected because eta*/phi* could not be computed: no TPC radius is reached by both particles
+  kCprStatsBinLast = 3,
+};
+
+// shape of the cut in the deta-dphistar plane
+enum class CprCutType : int {
+  kEllipsoidal = 0, // reject if ((deta - detaCenter)/detaMax)^2 + ((dphistar - dphistarCenter)/dphistarMax)^2 < 1
+  kRectangular,     // reject if |deta - detaCenter| < detaMax and |dphistar - dphistarCenter| < dphistarMax
+  kCprCutTypeLast
+};
+
+// quantity the cut is applied to
+enum class CprCutVariable : int {
+  kAverage = 0, // deta-dphistar averaged over the TPC radii
+  kAnyRadius,   // deta-dphistar at any of the TPC radii
+  kBoth,        // reject if either the average or any radius is inside the cut
+  kCprCutVariableLast
+};
+
 // template configurable group for Cpr
-// DefaultCutAverage: default of cutAverage (e.g. false for pairs of generated particles, where no detector effects are present)
+// DefaultActivateCut: default of activateCut (e.g. false for pairs of generated particles, where no detector effects are present)
 // DefaultKinematicVariable: default of kinematicVariable (e.g. Q3 for triplets, kstar for pairs)
-template <auto& Prefix, bool DefaultCutAverage = true, modes::KinematicVariable DefaultKinematicVariable = modes::KinematicVariable::kKstar>
+template <auto& Prefix, bool DefaultActivateCut = true, modes::KinematicVariable DefaultKinematicVariable = modes::KinematicVariable::kKstar>
 struct ConfCpr : o2::framework::ConfigurableGroup {
   std::string prefix = std::string(Prefix);
-  o2::framework::Configurable<bool> cutAverage{"cutAverage", DefaultCutAverage, "Apply CPR if the average deta-dphistar is below the configured values"};
-  o2::framework::Configurable<bool> cutAnyRadius{"cutAnyRadius", false, "Apply CPR if the deta-dphistar is below the configured values at any radius"};
-  o2::framework::Configurable<bool> cutElipsoidal{"cutElipsoidal", true, "If true, apply CPR as ellipsoidal cut. If false use rectangular cut."};
+  o2::framework::Configurable<bool> activateCut{"activateCut", DefaultActivateCut, "Activate the close pair rejection cut. If false, no pair is rejected (histograms are still filled if activatePlots is true)"};
+  o2::framework::Configurable<bool> activatePlots{"activatePlots", true, "Activate the close pair rejection histograms. If false, no histograms are booked or filled"};
+  o2::framework::Configurable<int> cutType{"cutType", static_cast<int>(CprCutType::kEllipsoidal), "Shape of the cut in the deta-dphistar plane (0->ellipsoidal, 1->rectangular)"};
+  o2::framework::Configurable<int> cutVariable{"cutVariable", static_cast<int>(CprCutVariable::kAverage), "Quantity the cut is applied to (0->average deta-dphistar over the radii, 1->deta-dphistar at any radius, 2->both)"};
   o2::framework::Configurable<bool> plotAllRadii{"plotAllRadii", true, "Plot deta-dphi distribution at all radii"};
   o2::framework::Configurable<bool> plotAverage{"plotAverage", true, "Plot average deta dphi distribution"};
   o2::framework::Configurable<bool> plotAngularCorrelation{"plotAngularCorrelation", false, "Plot angular correlation of particles (eta1 vs eta2 & phi1 vs phi2)"};
@@ -91,6 +120,7 @@ struct ConfCpr : o2::framework::ConfigurableGroup {
 
 constexpr const char PrefixCprTrackTrack[] = "CprTrackTrack";
 constexpr const char PrefixCprTrackV0Daughter[] = "CprTrackV0Daughter";
+constexpr const char PrefixCprTrackSigma0Daughter[] = "CprTrackSigma0Daughter";
 constexpr const char PrefixCprTrackD0Daughter[] = "CprTrackD0Daughter";
 constexpr const char PrefixCprTrackLcProton[] = "CprTrackLcProton";
 constexpr const char PrefixCprTrackLcKaon[] = "CprTrackLcKaon";
@@ -111,6 +141,7 @@ constexpr const char PrefixCprMcParticleMcParticle[] = "CprMcParticleMcParticle"
 // pairs
 using ConfCprTrackTrack = ConfCpr<PrefixCprTrackTrack>;
 using ConfCprTrackV0Daughter = ConfCpr<PrefixCprTrackV0Daughter>;
+using ConfCprTrackSigma0Daughter = ConfCpr<PrefixCprTrackSigma0Daughter>;
 using ConfCprTrackD0Daughter = ConfCpr<PrefixCprTrackD0Daughter>;
 using ConfCprTrackLcProton = ConfCpr<PrefixCprTrackLcProton>;
 using ConfCprTrackLcKaon = ConfCpr<PrefixCprTrackLcKaon>;
@@ -138,6 +169,8 @@ constexpr char PrefixTrackTrackSe[] = "CPR_TrackTrack/SE/";
 constexpr char PrefixTrackTrackMe[] = "CPR_TrackTrack/ME/";
 constexpr char PrefixTrackV0DaughterSe[] = "CPR_TrackV0Dau/SE/";
 constexpr char PrefixTrackV0DaughterMe[] = "CPR_TrackV0Dau/ME/";
+constexpr char PrefixTrackSigma0DaughterSe[] = "CPR_TrackSigma0Dau/SE/";
+constexpr char PrefixTrackSigma0DaughterMe[] = "CPR_TrackSigma0Dau/ME/";
 constexpr char PrefixTrackD0DaughterSe[] = "CPR_TrackD0Dau/SE/";
 constexpr char PrefixTrackD0DaughterMe[] = "CPR_TrackD0Dau/ME/";
 constexpr char PrefixD0D0PosSe[] = "CPR_D0D0_PosDau/SE/";
@@ -186,7 +219,8 @@ constexpr std::array<histmanager::HistInfo<CprHist>, kCprHistogramLast> HistTabl
    {kRadius8, o2::framework::HistType::kTH2F, "hRadius8", "Radius 8: #Delta #eta vs #Delta #phi*; #Delta #eta; #Delta #phi*"},
    {kKinematic, o2::framework::HistType::kTH1F, "hKinematic", "Kinematic distribution of blocked pairs; kinematic Variable (GeV/#it{c}); Entries"},
    {kPhi1VsPhi2, o2::framework::HistType::kTH2F, "hPhi1vsPhi2", "#phi_{1} vs #phi_{2}; #phi_{1}; #phi_{2}"},
-   {kEta1VsEta2, o2::framework::HistType::kTH2F, "hEta1VsEta2", "#eta_{1} vs #eta_{2}; #eta_{1}; #eta_{2}"}}};
+   {kEta1VsEta2, o2::framework::HistType::kTH2F, "hEta1VsEta2", "#eta_{1} vs #eta_{2}; #eta_{1}; #eta_{2}"},
+   {kStats, o2::framework::HistType::kTH1F, "hStats", "Stats; ; Entries"}}};
 
 template <typename T>
 auto makeCprHistSpecMap(const T& confCpr)
@@ -206,6 +240,12 @@ auto makeCprHistSpecMap(const T& confCpr)
     {kPhi1VsPhi2, {confCpr.binningCorrelationPhi, confCpr.binningCorrelationPhi}},
     {kEta1VsEta2, {confCpr.binningCorrelationEta, confCpr.binningCorrelationEta}},
   };
+};
+
+/// angular positions of one side of a pair at the TPC radii used by the close pair rejection
+struct CprPositions : decaykinematics::AngularPositions<Nradii> {
+  float phiAtStart = 0.f; // direction at the start of the trajectory, for the angular correlation histograms
+  float etaAtStart = 0.f;
 };
 
 template <auto& prefix>
@@ -236,18 +276,26 @@ class CloseTrackRejection
     mChargeAbsTrack1 = std::abs(chargeAbsTrack1);
     mChargeAbsTrack2 = std::abs(chargeAbsTrack2);
 
-    mCutAverage = confCpr.cutAverage.value;
-    mCutAnyRadius = confCpr.cutAnyRadius.value;
-    mUseEpisoidalCut = confCpr.cutElipsoidal.value;
+    mActivateCut = confCpr.activateCut.value;
+    if (confCpr.cutType.value < 0 || confCpr.cutType.value >= static_cast<int>(CprCutType::kCprCutTypeLast)) {
+      LOG(fatal) << "Invalid cut type for Close Pair Rejection: " << confCpr.cutType.value << " (0->ellipsoidal, 1->rectangular). Breaking...";
+    }
+    mCutType = static_cast<CprCutType>(confCpr.cutType.value);
+    if (confCpr.cutVariable.value < 0 || confCpr.cutVariable.value >= static_cast<int>(CprCutVariable::kCprCutVariableLast)) {
+      LOG(fatal) << "Invalid cut variable for Close Pair Rejection: " << confCpr.cutVariable.value << " (0->average, 1->any radius, 2->both). Breaking...";
+    }
+    mCutVariable = static_cast<CprCutVariable>(confCpr.cutVariable.value);
 
     mKinematicMin = confCpr.kinematicMin.value;
     mKinematicMax = confCpr.kinematicMax.value;
 
-    mPlotAverage = confCpr.plotAverage.value;
-    mPlotAllRadii = confCpr.plotAllRadii.value;
-
-    mPlotAngularCorrelation = confCpr.plotAngularCorrelation.value;
-    mPlotKinematic = confCpr.plotKinematic.value;
+    // activatePlots is the master switch for all histograms
+    const bool activatePlots = confCpr.activatePlots.value;
+    mPlotAverage = activatePlots && confCpr.plotAverage.value;
+    mPlotAllRadii = activatePlots && confCpr.plotAllRadii.value;
+    mPlotAngularCorrelation = activatePlots && confCpr.plotAngularCorrelation.value;
+    mPlotKinematic = activatePlots && confCpr.plotKinematic.value;
+    mPlotStats = activatePlots;
     mKinematicVariable = static_cast<modes::KinematicVariable>(confCpr.kinematicVariable.value);
 
     if (confCpr.seed.value >= 0) {
@@ -262,9 +310,20 @@ class CloseTrackRejection
     }
 
     // check if we need to apply any cut or if a plot is requested
-    mIsActivated = mCutAverage || mCutAnyRadius || mPlotAverage || mPlotAllRadii;
+    // (the kinematic histogram is only filled for rejected pairs, so it alone does not need the computation)
+    mIsActivated = mActivateCut || mPlotAverage || mPlotAllRadii || mPlotAngularCorrelation || mPlotStats;
 
     mHistogramRegistry = registry;
+
+    if (mPlotStats) {
+      const int nStatBins = static_cast<int>(kCprStatsBinLast);
+      const o2::framework::AxisSpec axisStats = {nStatBins, -0.5, nStatBins - 0.5};
+      mHistogramRegistry->add(std::string(prefix) + getHistNameV2(kStats, HistTable), getHistDesc(kStats, HistTable), getHistType(kStats, HistTable), {axisStats});
+      auto* axis = mHistogramRegistry->get<TH1>(HIST(prefix) + HIST(histmanager::getHistName(kStats, HistTable)))->GetXaxis();
+      axis->SetBinLabel(1 + kCprAllAnalyzed, "All analyzed pairs");
+      axis->SetBinLabel(1 + kCprRejectedClose, "Rejected (close)");
+      axis->SetBinLabel(1 + kCprRejectedInvalid, "Rejected (no common TPC radius)");
+    }
 
     if (mPlotKinematic) {
       std::string kinematicDesc = histmanager::replaceFirstAxisTitle(getHistDesc(kKinematic, HistTable), modes::kinematicVariableToAxisTitle(mKinematicVariable));
@@ -298,16 +357,26 @@ class CloseTrackRejection
   // fills the "blocked" or "passed" histograms accordingly, and returns whether
   // the pair was rejected. If the cut is not activated, does nothing and returns false.
   // pairHistManager must expose getKinematic() (same interface PcManager::isCleanPair expects).
+  // particles are either rows of a primary track table (starting at the primary vertex) or trajectories (e.g. of daughters
+  // starting at their decay vertex, see decayTrajectories.h). The angular separation is computed from the positions of the
+  // particles at the TPC radii, seen from the primary vertex (phi* and eta*)
   template <typename T1, typename T2, typename T3>
-  [[nodiscard]] bool isClosePair(T1 const& track1, T2 const& track2, T3 const& pairHistManager)
+  [[nodiscard]] bool isClosePair(T1 const& particle1, T2 const& particle2, T3 const& pairHistManager)
   {
     if (!mIsActivated) {
       return false;
     }
 
-    compute(track1, track2);
+    compute(positions(particle1, mChargeAbsTrack1), positions(particle2, mChargeAbsTrack2));
 
-    bool isClose = mUseEpisoidalCut ? isClosePairEpisoidalCut() : isClosePairRectengularCut();
+    bool isClose = mActivateCut && isClosePairCut();
+
+    if (mPlotStats) {
+      mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kStats, HistTable)), kCprAllAnalyzed);
+      if (isClose) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kStats, HistTable)), mHasCommonRadius ? kCprRejectedClose : kCprRejectedInvalid);
+      }
+    }
 
     if (isClose) {
       fillBlocked(pairHistManager.getKinematic(mKinematicVariable));
@@ -319,112 +388,89 @@ class CloseTrackRejection
   }
 
  private:
-  template <typename T1, typename T2>
-  void compute(T1 const& track1, T2 const& track2)
+  /// angular positions of one side of the pair at all TPC radii: a primary particle row or a trajectory
+  /// (e.g. of a daughter starting at its decay vertex), computed once per particle and pair
+  template <typename T>
+  CprPositions positions(T const& particle, int chargeAbs) const
+  {
+    decaykinematics::Trajectory trajectory;
+    if constexpr (std::is_same_v<T, decaykinematics::Trajectory>) {
+      trajectory = particle;
+      trajectory.signedPt *= static_cast<float>(chargeAbs);
+    } else {
+      trajectory = decaytrajectories::primaryTrajectory(particle, chargeAbs);
+    }
+    return {decaykinematics::angularPositionsAtRadii(trajectory, TpcRadii, mMagField), trajectory.phi, trajectory.eta};
+  }
+
+  void compute(CprPositions const& positions1, CprPositions const& positions2)
   {
     // reset values
     mAverageDphistar = 0.f;
-    int count = 0;
     mDeta = 0.f;
+    int count = 0;
     mDphistar.fill(0.f);
+    mDetastar.fill(0.f);
     mDphistarMask.fill(false);
 
+    // if configured, randomly swap particle 1 and particle 2
     bool swapTracks = false;
     if (mRandomizeTracks) {
       swapTracks = (mSwapDist(mRng) == 1);
     }
-
-    // get kinematics of the particles
-    // if configured, randomly swap particle 1 and particle 2
-    float eta1 = swapTracks ? track2.eta() : track1.eta();
-    float eta2 = swapTracks ? track1.eta() : track2.eta();
-    float phi1 = swapTracks ? track2.phi() : track1.phi();
-    float phi2 = swapTracks ? track1.phi() : track2.phi();
-    float signedPt1 = swapTracks ? track2.signedPt() : track1.signedPt();
-    float signedPt2 = swapTracks ? track1.signedPt() : track2.signedPt();
-    int chargeAbs1 = swapTracks ? mChargeAbsTrack2 : mChargeAbsTrack1;
-    int chargeAbs2 = swapTracks ? mChargeAbsTrack1 : mChargeAbsTrack2;
-
-    mDeta = eta1 - eta2;
+    auto const& p1 = swapTracks ? positions2 : positions1;
+    auto const& p2 = swapTracks ? positions1 : positions2;
 
     for (size_t i = 0; i < TpcRadii.size(); i++) {
-      auto phistar1 = phistar(mMagField, TpcRadii.at(i), chargeAbs1 * signedPt1, phi1);
-      auto phistar2 = phistar(mMagField, TpcRadii.at(i), chargeAbs2 * signedPt2, phi2);
-      if (phistar1 && phistar2) {
-        mDphistar.at(i) = RecoDecay::constrainAngle(phistar1.value() - phistar2.value(), -o2::constants::math::PI); // constrain angular difference between -pi and pi
-        mDphistarMask.at(i) = true;
+      if (p1.valid[i] && p2.valid[i]) {
+        mDphistar[i] = RecoDecay::constrainAngle(p1.phi[i] - p2.phi[i], -o2::constants::math::PI); // constrain angular difference between -pi and pi
+        mDetastar[i] = p1.eta[i] - p2.eta[i];
+        mDphistarMask[i] = true;
         count++;
       }
     }
-    // for small momenta the calculation of phistar might fail, if the particle did not reach one or more of the outer radii
-    if (count > 0) {
-      mAverageDphistar = std::accumulate(mDphistar.begin(), mDphistar.end(), 0.f) / count; // only average values if phistar could be computed
-    } else {
-      mAverageDphistar = 0.f; // if computation at all radii failed, set it 0
+    // for small momenta (or daughters of decays at large radii) the position might not exist at one or more radii;
+    // without any common radius the separation is unknown, such a pair is rejected (if the cut is active) and not
+    // plotted in the average
+    mHasCommonRadius = count > 0;
+    if (mHasCommonRadius) {
+      mAverageDphistar = std::accumulate(mDphistar.begin(), mDphistar.end(), 0.f) / count; // only average values if the positions could be computed
+      mDeta = std::accumulate(mDetastar.begin(), mDetastar.end(), 0.f) / count;
     }
 
     if (mPlotAngularCorrelation) {
-      mPhi1 = phi1;
-      mPhi2 = phi2;
-      mEta1 = eta1;
-      mEta2 = eta2;
+      mPhi1 = p1.phiAtStart;
+      mPhi2 = p2.phiAtStart;
+      mEta1 = p1.etaAtStart;
+      mEta2 = p2.etaAtStart;
     }
   }
 
-  std::optional<float> phistar(float magfield, float radius, float signedPt, float phi)
+  // checks if a deta-dphistar point lies inside the cut region (ellipse or rectangle around the configured center)
+  [[nodiscard]] bool isInsideCut(float deta, float dphistar) const
   {
-    double arg = 0.3 * (0.1 * magfield) * (0.01 * radius) / (2. * signedPt);
-    if (std::fabs(arg) <= 1.) {
-      double angle = phi - std::asin(arg);
-      return static_cast<float>(RecoDecay::constrainAngle(angle));
+    if (mCutType == CprCutType::kEllipsoidal) {
+      return std::hypot((dphistar - mDphistarCenter) / mDphistarMax, (deta - mDetaCenter) / mDetaMax) < 1.f;
     }
-    return std::nullopt;
+    return std::fabs(dphistar - mDphistarCenter) < mDphistarMax && std::fabs(deta - mDetaCenter) < mDetaMax;
   }
 
-  [[nodiscard]] bool isClosePairEpisoidalCut() const
+  [[nodiscard]] bool isClosePairCut() const
   {
-    bool isCloseAverage = false;
-    bool isCloseAnyRadius = false;
-
-    if (mCutAverage) {
-      isCloseAverage = std::hypot((mAverageDphistar - mDphistarCenter) / mDphistarMax, (mDeta - mDetaCenter) / mDetaMax) < 1.f;
+    if (!mHasCommonRadius) {
+      return true; // no radius reached by both particles (should not happen for tracks in the TPC), reject the pair
     }
-
-    if (mCutAnyRadius) {
+    if (mCutVariable != CprCutVariable::kAnyRadius && isInsideCut(mDeta, mAverageDphistar)) {
+      return true;
+    }
+    if (mCutVariable != CprCutVariable::kAverage) {
       for (size_t i = 0; i < TpcRadii.size(); i++) {
-        if (isCloseAnyRadius) {
-          break;
-        }
-        if (mDphistarMask.at(i)) {
-          isCloseAnyRadius = std::hypot((mDphistar.at(i) - mDphistarCenter) / mDphistarMax, (mDeta - mDetaCenter) / mDetaMax) < 1.f;
+        if (mDphistarMask.at(i) && isInsideCut(mDetastar.at(i), mDphistar.at(i))) {
+          return true;
         }
       }
     }
-    return isCloseAverage || isCloseAnyRadius;
-  }
-
-  [[nodiscard]] bool isClosePairRectengularCut() const
-  {
-    bool isCloseAverage = false;
-    bool isCloseAnyRadius = false;
-
-    if (mCutAverage) {
-      isCloseAverage = std::fabs(mAverageDphistar - mDphistarCenter) < mDphistarMax &&
-                       std::fabs(mDeta - mDetaCenter) < mDetaMax;
-    }
-
-    if (mCutAnyRadius) {
-      for (size_t i = 0; i < TpcRadii.size(); i++) {
-        if (isCloseAnyRadius) {
-          break;
-        }
-        if (mDphistarMask.at(i)) {
-          isCloseAnyRadius = std::fabs(mDphistar.at(i) - mDphistarCenter) < mDphistarMax &&
-                             std::fabs(mDeta - mDetaCenter) < mDetaMax;
-        }
-      }
-    }
-    return isCloseAverage || isCloseAnyRadius;
+    return false;
   }
 
   // fill the "normal" distributions (deta-dphistar, angular correlation) for pairs that passed the cut
@@ -444,38 +490,38 @@ class CloseTrackRejection
     }
 
     // fill average hist
-    if (mPlotAverage) {
+    if (mPlotAverage && mHasCommonRadius) {
       mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kAverage, HistTable)), mDeta, mAverageDphistar);
     }
 
-    // fill radii hists
+    // fill radii hists (each radius on its own: daughters of decays start beyond the inner radii)
     if (mPlotAllRadii) {
       if (mDphistarMask.at(0)) {
-        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius0, HistTable)), mDeta, mDphistar.at(0));
-        if (mDphistarMask.at(1)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius1, HistTable)), mDeta, mDphistar.at(1));
-        }
-        if (mDphistarMask.at(2)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius2, HistTable)), mDeta, mDphistar.at(2));
-        }
-        if (mDphistarMask.at(3)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius3, HistTable)), mDeta, mDphistar.at(3));
-        }
-        if (mDphistarMask.at(4)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius4, HistTable)), mDeta, mDphistar.at(4));
-        }
-        if (mDphistarMask.at(5)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius5, HistTable)), mDeta, mDphistar.at(5));
-        }
-        if (mDphistarMask.at(6)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius6, HistTable)), mDeta, mDphistar.at(6));
-        }
-        if (mDphistarMask.at(7)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius7, HistTable)), mDeta, mDphistar.at(7));
-        }
-        if (mDphistarMask.at(8)) {
-          mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius8, HistTable)), mDeta, mDphistar.at(8));
-        }
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius0, HistTable)), mDetastar.at(0), mDphistar.at(0));
+      }
+      if (mDphistarMask.at(1)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius1, HistTable)), mDetastar.at(1), mDphistar.at(1));
+      }
+      if (mDphistarMask.at(2)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius2, HistTable)), mDetastar.at(2), mDphistar.at(2));
+      }
+      if (mDphistarMask.at(3)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius3, HistTable)), mDetastar.at(3), mDphistar.at(3));
+      }
+      if (mDphistarMask.at(4)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius4, HistTable)), mDetastar.at(4), mDphistar.at(4));
+      }
+      if (mDphistarMask.at(5)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius5, HistTable)), mDetastar.at(5), mDphistar.at(5));
+      }
+      if (mDphistarMask.at(6)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius6, HistTable)), mDetastar.at(6), mDphistar.at(6));
+      }
+      if (mDphistarMask.at(7)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius7, HistTable)), mDetastar.at(7), mDphistar.at(7));
+      }
+      if (mDphistarMask.at(8)) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(getHistName(kRadius8, HistTable)), mDetastar.at(8), mDphistar.at(8));
       }
     }
   }
@@ -502,14 +548,15 @@ class CloseTrackRejection
   bool mPlotAverage = false;
   bool mPlotAngularCorrelation = false;
   bool mPlotKinematic = false;
+  bool mPlotStats = false;
   modes::KinematicVariable mKinematicVariable = modes::KinematicVariable::kKstar;
 
   float mKinematicMin = -1.f;
   float mKinematicMax = -1.f;
 
-  bool mCutAverage = false;
-  bool mCutAnyRadius = false;
-  bool mUseEpisoidalCut = true;
+  bool mActivateCut = false;
+  CprCutType mCutType = CprCutType::kEllipsoidal;
+  CprCutVariable mCutVariable = CprCutVariable::kAverage;
 
   bool mIsActivated = false;
 
@@ -522,7 +569,8 @@ class CloseTrackRejection
   float mDphistarCenter = 0.f;
 
   float mAverageDphistar = 0.f;
-  float mDeta = 0.f;
+  float mDeta = 0.f;             // average deta* over the radii
+  bool mHasCommonRadius = false; // true if both particles reach at least one of the radii
 
   float mPhi1 = 0.f;
   float mPhi2 = 0.f;
@@ -530,6 +578,7 @@ class CloseTrackRejection
   float mEta2 = 0.f;
 
   std::array<float, Nradii> mDphistar = {0.f};
+  std::array<float, Nradii> mDetastar = {0.f};
   std::array<bool, Nradii> mDphistarMask = {false};
 
   bool mRandomizeTracks = false;
@@ -587,18 +636,27 @@ class ClosePairRejectionV0V0
   template <typename T1, typename T2, typename T3, typename T4>
   [[nodiscard]] bool isClosePair(T1 const& v01, T2 const& v02, T3 const& tracks, T4 const& pairHistManager)
   {
-    auto posDau1 = tracks.rawIteratorAt(v01.posDauId() - tracks.offset());
-    auto posDau2 = tracks.rawIteratorAt(v02.posDauId() - tracks.offset());
-    bool isClosePos = mCtrPos.isClosePair(posDau1, posDau2, pairHistManager);
-
-    auto negDau1 = tracks.rawIteratorAt(v01.negDauId() - tracks.offset());
-    auto negDau2 = tracks.rawIteratorAt(v02.negDauId() - tracks.offset());
-    bool isCloseNeg = mCtrNeg.isClosePair(negDau1, negDau2, pairHistManager);
-
+    const auto daughters1 = daughterTrajectories(v01, tracks);
+    const auto daughters2 = daughterTrajectories(v02, tracks);
+    bool isClosePos = mCtrPos.isClosePair(daughters1[0], daughters2[0], pairHistManager);
+    bool isCloseNeg = mCtrNeg.isClosePair(daughters1[1], daughters2[1], pairHistManager);
     return isClosePos || isCloseNeg;
   }
 
  private:
+  /// trajectories of the positive and negative daughter: from the decay tables for V0s (starting at the decay vertex)
+  /// and D0s (starting at the primary vertex), from the track table for resonances
+  template <typename T1, typename T2>
+  static std::array<decaykinematics::Trajectory, 2> daughterTrajectories(T1 const& candidate, T2 const& tracks)
+  {
+    if constexpr (requires { candidate.thetaStar(); }) {
+      return decaytrajectories::twoBodyDaughterTrajectories(candidate);
+    } else {
+      return {decaytrajectories::primaryTrajectory(tracks.rawIteratorAt(candidate.posDauId() - tracks.offset())),
+              decaytrajectories::primaryTrajectory(tracks.rawIteratorAt(candidate.negDauId() - tracks.offset()))};
+    }
+  }
+
   CloseTrackRejection<prefixPosDaus> mCtrPos;
   CloseTrackRejection<prefixNegDaus> mCtrNeg;
 };
@@ -621,12 +679,19 @@ class ClosePairRejectionTrackV0 // can also be used for any particle type that h
   template <typename T1, typename T2, typename T3, typename T4>
   [[nodiscard]] bool isClosePair(T1 const& track, T2 const& v0, T3 const& trackTable, T4 const& pairHistManager)
   {
-    if (track.sign() > 0) {
-      auto posDau = trackTable.rawIteratorAt(v0.posDauId() - trackTable.offset());
-      return mCtr.isClosePair(track, posDau, pairHistManager);
+    if constexpr (requires { v0.thetaStar(); }) {
+      // daughters from the decay tables (V0s: starting at the decay vertex, D0s: at the primary vertex); compare with the same-charge daughter
+      const auto daughters = decaytrajectories::twoBodyDaughterTrajectories(v0);
+      return mCtr.isClosePair(track, track.sign() > 0 ? daughters[0] : daughters[1], pairHistManager);
+    } else {
+      // particles decaying at the primary vertex (e.g. resonances): the daughters are primary tracks
+      if (track.sign() > 0) {
+        auto posDau = trackTable.rawIteratorAt(v0.posDauId() - trackTable.offset());
+        return mCtr.isClosePair(track, posDau, pairHistManager);
+      }
+      auto negDau = trackTable.rawIteratorAt(v0.negDauId() - trackTable.offset());
+      return mCtr.isClosePair(track, negDau, pairHistManager);
     }
-    auto negDau = trackTable.rawIteratorAt(v0.negDauId() - trackTable.offset());
-    return mCtr.isClosePair(track, negDau, pairHistManager);
   }
 
  private:
@@ -659,18 +724,14 @@ class ClosePairRejectionTrackLc
     mCtrPion.setMagField(magField);
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  [[nodiscard]] bool isClosePair(T1 const& track, T2 const& lc, T3 const& trackTable, T4 const& pairHistManager)
+  /// prongs from the Lc decay table (proton, kaon, pion), starting at the primary vertex
+  template <typename T1, typename T2, typename T3>
+  [[nodiscard]] bool isClosePair(T1 const& track, T2 const& lc, T3 const& pairHistManager)
   {
-    auto prong0 = trackTable.rawIteratorAt(lc.prong0DauId() - trackTable.offset());
-    bool isCloseProton = mCtrProton.isClosePair(track, prong0, pairHistManager);
-
-    auto prong1 = trackTable.rawIteratorAt(lc.prong1DauId() - trackTable.offset());
-    bool isCloseKaon = mCtrKaon.isClosePair(track, prong1, pairHistManager);
-
-    auto prong2 = trackTable.rawIteratorAt(lc.prong2DauId() - trackTable.offset());
-    bool isClosePion = mCtrPion.isClosePair(track, prong2, pairHistManager);
-
+    const auto prongs = decaytrajectories::lcDaughterTrajectories(lc); // decoded once for all three prongs
+    bool isCloseProton = mCtrProton.isClosePair(track, prongs[0], pairHistManager);
+    bool isCloseKaon = mCtrKaon.isClosePair(track, prongs[1], pairHistManager);
+    bool isClosePion = mCtrPion.isClosePair(track, prongs[2], pairHistManager);
     return isCloseProton || isCloseKaon || isClosePion;
   }
 
@@ -680,7 +741,7 @@ class ClosePairRejectionTrackLc
   CloseTrackRejection<prefixPion> mCtrPion;
 };
 
-template <auto& prefixBachelor, auto& prefixV0Daughter>
+template <auto& prefixBachelor, auto& prefixV0Daughter, modes::Cascade cascadeType>
 class ClosePairRejectionTrackCascade
 {
  public:
@@ -705,19 +766,27 @@ class ClosePairRejectionTrackCascade
   template <typename T1, typename T2, typename T3, typename T4>
   [[nodiscard]] bool isClosePair(T1 const& track, T2 const& cascade, T3 const& trackTable, T4 const& pairHistManager)
   {
-    auto bachelor = trackTable.rawIteratorAt(cascade.bachelorId() - trackTable.offset());
-    bool isCloseBachelor = mCtrBachelor.isClosePair(track, bachelor, pairHistManager);
-
-    bool isCloseV0Daughter = false;
-    if (track.sign() > 0) {
-      auto posDau = trackTable.rawIteratorAt(cascade.posDauId() - trackTable.offset());
-      isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, posDau, pairHistManager);
+    if constexpr (requires { cascade.thetaStar(); }) {
+      // daughters from the decay tables: the bachelor starts at the cascade vertex, the Lambda daughters at the V0 vertex
+      const auto daughters = decaytrajectories::cascadeDaughterTrajectories<cascadeType>(cascade);
+      bool isCloseBachelor = mCtrBachelor.isClosePair(track, daughters[0], pairHistManager);
+      bool isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, track.sign() > 0 ? daughters[1] : daughters[2], pairHistManager);
+      return isCloseBachelor || isCloseV0Daughter;
     } else {
-      auto negDau = trackTable.rawIteratorAt(cascade.negDauId() - trackTable.offset());
-      isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, negDau, pairHistManager);
-    }
+      auto bachelor = trackTable.rawIteratorAt(cascade.bachelorId() - trackTable.offset());
+      bool isCloseBachelor = mCtrBachelor.isClosePair(track, bachelor, pairHistManager);
 
-    return isCloseBachelor || isCloseV0Daughter;
+      bool isCloseV0Daughter = false;
+      if (track.sign() > 0) {
+        auto posDau = trackTable.rawIteratorAt(cascade.posDauId() - trackTable.offset());
+        isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, posDau, pairHistManager);
+      } else {
+        auto negDau = trackTable.rawIteratorAt(cascade.negDauId() - trackTable.offset());
+        isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, negDau, pairHistManager);
+      }
+
+      return isCloseBachelor || isCloseV0Daughter;
+    }
   }
 
  private:
@@ -725,7 +794,7 @@ class ClosePairRejectionTrackCascade
   CloseTrackRejection<prefixV0Daughter> mCtrV0Daughter;
 };
 
-template <auto& prefix>
+template <auto& prefix, modes::Kink kinkType>
 class ClosePairRejectionTrackKink
 {
  public:
@@ -746,12 +815,63 @@ class ClosePairRejectionTrackKink
   template <typename T1, typename T2, typename T3, typename T4>
   [[nodiscard]] bool isClosePair(T1 const& track, T2 const& kink, T3 const& trackTable, T4 const& pairHistManager)
   {
-    auto daughter = trackTable.rawIteratorAt(kink.chaDauId() - trackTable.offset());
-    return mCtr.isClosePair(track, daughter, pairHistManager);
+    if constexpr (requires { kink.thetaStar(); }) {
+      // charged daughter from the decay table, starting at the kink vertex
+      return mCtr.isClosePair(track, decaytrajectories::kinkDaughterTrajectory<kinkType>(kink), pairHistManager);
+    } else {
+      auto daughter = trackTable.rawIteratorAt(kink.chaDauId() - trackTable.offset());
+      return mCtr.isClosePair(track, daughter, pairHistManager);
+    }
   }
 
  private:
   CloseTrackRejection<prefix> mCtr;
+};
+
+// photon legs are not in the Track table so Sigma0 pairs only need to cross-check aganist dau lambda
+template <auto& prefixV0Daughter>
+class ClosePairRejectionTrackSigma0
+{
+ public:
+  template <typename T1>
+  void init(o2::framework::HistogramRegistry* registry,
+            std::map<CprHist, std::vector<o2::framework::AxisSpec>> const& specsV0Daughter,
+            T1 const& confCprV0Daughter,
+            int absChargeTrack)
+  {
+    mCtrV0Daughter.init(registry, specsV0Daughter, confCprV0Daughter, absChargeTrack, 1);
+  }
+
+  void setMagField(float magField)
+  {
+    mCtrV0Daughter.setMagField(magField);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  [[nodiscard]] bool isClosePair(T1 const& track, T2 const& sigma0, T3 const& lambdaTable, T4 const& trackTable, T5 const& pairHistManager)
+  {
+    // the Lambda daughters are reached through the Lambda row of the Sigma0
+    auto lambda = lambdaTable.rawIteratorAt(sigma0.lambdaId() - lambdaTable.offset());
+    if constexpr (requires { lambda.thetaStar(); }) {
+      // Lambda daughters from the decay table of the Lambda, starting at the Lambda decay vertex
+      const auto daughters = decaytrajectories::v0DaughterTrajectories(lambda);
+      return mCtrV0Daughter.isClosePair(track, track.sign() > 0 ? daughters[0] : daughters[1], pairHistManager);
+    } else {
+      bool isCloseV0Daughter = false;
+      if (track.sign() > 0) {
+        auto posDau = trackTable.rawIteratorAt(lambda.posDauId() - trackTable.offset());
+        isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, posDau, pairHistManager);
+      } else {
+        auto negDau = trackTable.rawIteratorAt(lambda.negDauId() - trackTable.offset());
+        isCloseV0Daughter = mCtrV0Daughter.isClosePair(track, negDau, pairHistManager);
+      }
+
+      return isCloseV0Daughter;
+    }
+  }
+
+ private:
+  CloseTrackRejection<prefixV0Daughter> mCtrV0Daughter;
 };
 
 // PCM photon daughters are, for now, not indexed into the track table (see photonBuilder.h):
@@ -784,11 +904,17 @@ template <auto& prefix>
 class ClosePairRejectionMcParticleMcParticle
 {
  public:
-  template <typename T1>
+  /// confSelection1/2: the mc particle selections of the two particles. Their chargeSign sets the charge used for the
+  /// curvature; for chargeSign = 0 (both signs selected) the sign of the stored signed pt is used
+  template <typename T1, typename T2, typename T3>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
-            T1 const& confCpr)
+            T1 const& confCpr,
+            T2 const& confSelection1,
+            T3 const& confSelection2)
   {
+    mChargeSign1 = confSelection1.chargeSign.value;
+    mChargeSign2 = confSelection2.chargeSign.value;
     mCtr.init(registry, specs, confCpr, 1, 1);
     mCtr.setMagField(confCpr.magField.value);
   }
@@ -796,10 +922,19 @@ class ClosePairRejectionMcParticleMcParticle
   template <typename T1, typename T2, typename T3>
   [[nodiscard]] bool isClosePair(T1 const& mcParticle1, T2 const& mcParticle2, T3 const& pairHistManager)
   {
-    return mCtr.isClosePair(mcParticle1, mcParticle2, pairHistManager);
+    return mCtr.isClosePair(trajectory(mcParticle1, mChargeSign1), trajectory(mcParticle2, mChargeSign2), pairHistManager);
   }
 
  private:
+  template <typename T>
+  static decaykinematics::Trajectory trajectory(T const& mcParticle, int chargeSign)
+  {
+    const float signedPt = chargeSign == 0 ? mcParticle.signedPt() : static_cast<float>(chargeSign) * std::abs(mcParticle.signedPt());
+    return decaykinematics::Trajectory{signedPt, mcParticle.eta(), mcParticle.phi(), 0.f, 0.f, 0.f};
+  }
+
+  int mChargeSign1 = 0;
+  int mChargeSign2 = 0;
   CloseTrackRejection<prefix> mCtr;
 };
 

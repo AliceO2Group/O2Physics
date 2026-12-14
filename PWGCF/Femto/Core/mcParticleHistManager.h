@@ -192,8 +192,8 @@ class McParticleHistManager
     this->initOrigin(Specs);
   }
 
-  template <typename T1, typename T2, typename T3>
-  void fill(T1 const& mcParticle, T2 const& /*mcMothers*/, T3 const& /*mcPartonicMothers*/)
+  template <typename T1, typename T2>
+  void fill(T1 const& mcParticle, T2 const& /*mcParticles*/)
   {
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPt, HistTable)), mcParticle.pt());
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kEta, HistTable)), mcParticle.eta());
@@ -215,7 +215,7 @@ class McParticleHistManager
     }
 
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T2>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);

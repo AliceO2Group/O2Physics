@@ -40,6 +40,8 @@
 #include <TLorentzVector.h>
 #include <TRandom.h>
 
+#include <cmath>
+
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
@@ -742,7 +744,7 @@ struct K892analysis {
                       soa::Join<aod::ResoTracks, aod::ResoMCTracks> const& resoTracks,
                       soa::Join<aod::McCollisions, aod::McCentFT0Ms> const&)
   {
-    float multiplicity;
+    float multiplicity = NAN;
     if (cMCCent && cisInelGt0) {
       auto linkRow = collisionIndex.iteratorAt(resoCollision.globalIndex());
       auto collId = linkRow.collisionId(); // Take original collision global index matched with resoCollision
@@ -783,7 +785,7 @@ struct K892analysis {
 
   void processMCTrue(ResoMCCols::iterator const& resoCollision, aod::ResoCollisionColls const& collisionIndex, aod::ResoMCParents const& resoParents, aod::ResoCollisionCandidatesMC const& collisionsMC, soa::Join<aod::McCollisions, aod::McCentFT0Ms> const&)
   {
-    float multiplicity;
+    float multiplicity = NAN;
     if (cMCCent && cisInelGt0) {
       auto linkRow = collisionIndex.iteratorAt(resoCollision.globalIndex());
       auto collId = linkRow.collisionId(); // Take original collision global index matched with resoCollision

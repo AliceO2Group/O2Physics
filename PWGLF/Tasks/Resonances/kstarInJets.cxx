@@ -16,6 +16,10 @@
 #include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
 
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/DataModel/Centrality.h"
+#include "Common/DataModel/EventSelection.h"
+#include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
@@ -54,6 +58,8 @@ using namespace ROOT::Math;
 struct kstarInJets {
   SliceCache cache;
   Preslice<aod::Tracks> perCollision = aod::track::collisionId;
+  Preslice<aod::JTracks> tracksPerRecoCollision = aod::jtrack::collisionId;
+
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   //==================================
@@ -83,7 +89,7 @@ struct kstarInJets {
   // TPC
   Configurable<double> cfgTrackFindableTPCClusters{"cfgTrackFindableTPCClusters", 0, "nFindable TPC Clusters"}; // origin = 50
   Configurable<double> cfgTrackTPCCrossedRows{"cfgTrackTPCCrossedRows", 70, "nCrossed TPC Rows"};
-  Configurable<double> cfgTrackRowsOverFindable{"cfgTrackRowsOverFindable", 0, "nRowsOverFindable TPC CLusters"}; // origin = 1.2
+  Configurable<double> cfgTrackRowsOverFindable{"cfgTrackRowsOverFindable", 0.8, "nRowsOverFindable TPC CLusters"}; // origin = 1.2
   Configurable<double> cfgTrackTPCChi2{"cfgTrackTPCChi2", 4.0, "nTPC Chi2 per Cluster"};
 
   // ITS
@@ -92,21 +98,17 @@ struct kstarInJets {
   // PID
   Configurable<bool> cfgTrackTPCPID{"cfgTrackTPCPID", true, "Enables TPC PID"};
   Configurable<bool> cfgTrackTOFPID{"cfgTrackTOFPID", true, "Enables TOF PID"};
-  Configurable<bool> cfgTrackSquarePIDCut{"cfgTrackSqurePIDCut", true, "Enables PID cut shape square switch"};
-  Configurable<bool> cfgTrackCirclePIDCut{"cfgTrackCirclePIDCut", false, "Enables PID cut shape circle switch"};
-  Configurable<int> cfgTrackCircleValue{"cfgTrackCircleValue", 2, "Enables TOF TPC PID circle cut value"};
+  Configurable<bool> cfgTrackSquarePIDCut{"cfgTrackSqurePIDCut", false, "Enables PID cut shape square switch"};
+  Configurable<bool> cfgTrackCirclePIDCut{"cfgTrackCirclePIDCut", true, "Enables PID cut shape circle switch"};
+  Configurable<int> cfgTrackCircleValue{"cfgTrackCircleValue", 9, "Enables TOF TPC PID circle cut value"};
   Configurable<bool> cfgTrackTOFHard{"cfgTrackTOFHard", false, "Enables TOF Hard"};
-  Configurable<float> cfgTrackTPCPIDnSig{"cfgTrackTPCPIDnSig", 4.0, "nTPC PID sigma"};
-  Configurable<float> cfgTrackTOFPIDnSig{"cfgTrackTOFPIDnSig", 4.0, "nTOF PID sigma"};
-
-  // MCGen
-  Configurable<bool> cfgForceGenReco{"cfgForceGenReco", false, "Only consider events which are reconstructed (neglect event-loss)"};
-  Configurable<bool> cfgReqMcEffPID{"cfgReqMcEffPID", true, "Request McEfficiency PID"};
+  Configurable<float> cfgTrackTPCPIDnSig{"cfgTrackTPCPIDnSig", 2.0, "nTPC PID sigma"};
+  Configurable<float> cfgTrackTOFPIDnSig{"cfgTrackTOFPIDnSig", 3.0, "nTOF PID sigma"};
 
   // Pair
   Configurable<int> cfgMinvNBins{"cfgMinvNBins", 300, "Number of bins for Minv axis"};
-  Configurable<float> cfgMinvMin{"cfgMinvMin", 0.60, "Minimum Minv value"};
-  Configurable<float> cfgMinvMax{"cfgMinvMax", 1.20, "Maximum Minv value"};
+  Configurable<float> cfgMinvMin{"cfgMinvMin", 0.70, "Minimum Minv value"};
+  Configurable<float> cfgMinvMax{"cfgMinvMax", 1.30, "Maximum Minv value"};
 
   // Histogram
   ConfigurableAxis binsDCAz{"binsDCAz", {40, -0.2, 0.2}, ""};
@@ -114,10 +116,10 @@ struct kstarInJets {
   Configurable<bool> cfgEventCutQA{"cfgEventCutsQA", false, "Enable Event QA Hists"};
   Configurable<bool> cfgTrackCutQA{"cfgTrackCutQA", false, "Enable Track QA Hists"};
   Configurable<bool> cfgJetQAHistos{"cfgJetQAHistos", false, "Enable Jet QA Histos"};
-  Configurable<bool> cfgJetInvHistos{"cfgJetInvHistos", false, "Enable Jet Inv Histos"};
+  Configurable<bool> cfgInvHistos{"cfgInvHistos", false, "Enable Inv Histos"};
   Configurable<bool> cfgJetMCHistos{"cfgJetMCHistos", false, "Enable Jet MC Histos"};
   Configurable<bool> cfgJetdRHistos{"cfgJetdRHistos", false, "Enable Jet dR QA Histos"};
-  Configurable<bool> cfgMatchedGenHistos{"cfgMatchedGenHistos", false, "Enable Matched Gen Histos"};
+  Configurable<bool> cfgMatchedHistos{"cfgMatchedHistos", false, "Enable Matched Gen Histos"};
   Configurable<bool> cfgPriorHistos{"cfgPriorHistos", false, "Enable Prior Gen and Rec Histos"};
   Configurable<bool> cfgFullClosureTest{"cfgFullClosureTest", false, "Enable Prior Gen for full closure"};
 
@@ -217,7 +219,6 @@ struct kstarInJets {
       histos.add("mcpjet_eta", "MC particle-level Jet Eta", kTH1F, {{100, -1.0, 1.0}});
       histos.add("mcpjet_phi", "MC particle-level Jet Phi", kTH1F, {{80, -1.0, 7.0}});
 
-      histos.add("Gen_Kstar_BR", "Generated K*0 BR", kTH1F, {minvAxis});
       histos.add("Gen_KstarPt_BR", "Generated K*0 pT (GeV/c)", kTH1F, {{2000, 0., 100.}});
 
       histos.add("dR_kstar_pion", "dR between kstar and pion", {HistType::kTH2F, {{100, 0., 3.0}, {150, 0., 30.}}});
@@ -238,48 +239,61 @@ struct kstarInJets {
       histos.add("JetMigration", "bin to bin migration", {HistType::kTH2F, {{150, 0.0, 15.0, "True jet pT (GeV/c)"}, {150, 0., 15., "Recovered jet pT (GeV/c)"}}});
     }
 
-    ///////////////////////////////////
     histos.add("nEvents", "nEvents", kTH1F, {{7, 0.0, 7.0}});
-    histos.add("hUSS_KPi", "hUSS_KPi", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
-    histos.add("hLSS_KPi", "hLSS_KPi", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
-    histos.add("hUSS_PiK", "hUSS_PiK", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
-    histos.add("hLSS_PiK", "hLSS_PiK", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
+    if (cfgInvHistos) {
+      histos.add("hUSS_KPi", "hUSS_KPi", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
+      histos.add("hLSS_KPi", "hLSS_KPi", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
+      histos.add("hUSS_PiK", "hUSS_PiK", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
+      histos.add("hLSS_PiK", "hLSS_PiK", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
+      histos.add("hUSS_KPi_Truth", "hUSS_KPi_Truth", kTHnSparseF, {cfgCentAxis, ptAxis, minvAxis});
 
-    if (cfgJetInvHistos) {
       histos.add("hUSS_KPi_INSIDE", "hUSS_KPi_INSIDE", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
       histos.add("hUSS_PiK_INSIDE", "hUSS_PiK_INSIDE", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
       histos.add("hLSS_KPi_INSIDE", "hLSS_KPi_INSIDE", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
       histos.add("hLSS_PiK_INSIDE", "hLSS_PiK_INSIDE", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
+      histos.add("hUSS_KPi_Truth_Jets", "hUSS_KPi_Truth_Jets", kTHnSparseF, {cfgCentAxis, axisPt, ptAxis, minvAxis});
     }
     if (cfgJetMCHistos) {
       histos.add("nEvents_Gen", "nEvents_Gen", kTH1F, {{7, 0.0, 7.0}});
       histos.add("hKstar_VtxEvt", "Kstar pT AC Vtx only (GeV/c)", kTH1F, {{800, 0., 40.}});
       histos.add("hKstar_Gen", "Kstar pT AC good Event (GeV/c)", kTH1F, {{800, 0., 40.}});
       histos.add("hKstar_EffGen", "Gen. Kstar pT (GeV/c)", kTH1F, {{800, 0., 40.}});
-
-      histos.add("Gen_daughter", "Gen_daughter", kTH1F, {{1000, -500., 500}});
       histos.add("Gen_mother", "Gen_mother", kTH1F, {{1000, -500., 500}});
-
       histos.add("nEvents_Rec", "nEvents_Rec", kTH1F, {{7, 0.0, 7.0}});
       histos.add("hEffRec_pT", "EffRec_pT (GeV/c)", kTH1F, {{1600, 0., 80.}});
-
       histos.add("lResonance_Rec_Inv", "lResonance_Rec_Inv", kTH1F, {minvAxis});
-    }
-    if (cfgMatchedGenHistos) {
-      histos.add("nEvents_MCGen_MATCHED", "nEvents_MCGen_MATCHED", kTH1F, {{7, 0.0, 7.0}});
-      histos.add("matchedJets_pT", "#it{p}_{T,jet part}; #it{p}_{T,jet det}", {HistType::kTH2F, {{100, 0., 20.}, {400, -20., 20.0}}});
-      histos.add("matchedJets_eta", "#eta_{jet part}; #eta_{jet det}", {HistType::kTH2F, {{100, -1.0, 1.0}, {400, -20.0, 20.0}}});
-      histos.add("matchedJets_phi", "#phi_{jet part}; #phi_{jet det}", {HistType::kTH2F, {{80, -1.0, 7.}, {400, -20.0, 20.}}});
 
-      histos.add("GeneratedJets_pT", "GeneratedJets_pT", kTH1F, {axisPt});
-      histos.add("NoMatchedJets_pT", "Gen. No Matched detector-level Jet", kTH1F, {axisPt});
-      histos.add("MatchedJets_pT", "Gen. Matched detector-level Jet", kTH1F, {axisPt});
+      histos.add("hKstar_EffGen_rapidity", "Gen. Kstar pT (GeV/c)", kTH1F, {{800, 0., 40.}});
+      histos.add("hEffRec_pT_rapidity", "EffRec_pT (GeV/c)", kTH1F, {{1600, 0., 80.}});
+    }
+    if (cfgMatchedHistos) {
+      histos.add("nEvents_MCGen_MATCHED", "nEvents_MCGen_MATCHED", kTH1F, {{7, 0.0, 7.0}});
+
+      histos.add("QA_MatchedJets_pT", "#it{p}_{T,jet part}; #it{p}_{T,jet det}", {HistType::kTH2F, {{100, 0., 20.}, {400, -20., 20.0}}});
+      histos.add("QA_MatchedJets_eta", "#eta_{jet part}; #eta_{jet det}", {HistType::kTH2F, {{100, -1.0, 1.0}, {400, -20.0, 20.0}}});
+      histos.add("QA_MatchedJets_phi", "#phi_{jet part}; #phi_{jet det}", {HistType::kTH2F, {{80, -1.0, 7.}, {400, -20.0, 20.}}});
+
+      histos.add("QA_Gen_mcpjet_pT", "QA_Gen_mcpjet_pT", kTH1F, {axisPt});
+      histos.add("QA_Matched_mcpjet_pT", "QA_Matched_mcpjet_pT", kTH1F, {axisPt});
+      histos.add("QA_NoMatched_mcpjet_pT", "QA_NoMatched_mcpjet_pT", kTH1F, {axisPt});
+
+      histos.add("MatchedKstar_In_AllMCD", "MatchedKstar_In_AllMCD", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("QA_Matched_But_MCDOnly", "Matched_But_MCDOnly", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("Matched_But_MCDOnly", "Matched_But_MCDOnly", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("Matched_But_MCDOnly_dR", "Matched_But_MCDOnly_dR", kTHnSparseD, {{150, 0., 3.0}, {150, 0., 30.}});
+
+      histos.add("QA_NoMatched_But_MCD", "QA_NoMatched_But_MCD", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("NoMatched_But_MCD", "NoMatched_But_MCD", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("QA_NoMatched_But_MCDMCP", "QA_NoMatched_But_MCDMCP", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("NoMatched_But_MCDMCP", "NoMatched_But_MCDMCP", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("NoMatched_MCP", "NoMatched_MCP", kTHnSparseD, {ptAxis, axisPt});
+
+      histos.add("Matched_MCP", "Matched_MCP", kTHnSparseD, {ptAxis, axisPt});
+      histos.add("Matched_MCPMCD", "Matched_MCPMCD", kTHnSparseD, {ptAxis, axisPt, axisPt});
+      histos.add("QA_Matched_MCPMCD_FromMCD", "QA_Matched_MCPMCD_FromMCD", kTHnSparseD, {ptAxis, axisPt});
 
       histos.add("RespGen_Matched_rand0", "Gen. Response Matrix Matched 0", kTHnSparseD, {ptAxis, axisPt, ptAxis, axisPt});
       histos.add("RespGen_Matched_rand1", "Gen. Response Matrix Matched 1", kTHnSparseD, {ptAxis, axisPt, ptAxis, axisPt});
-
-      histos.add("NoMatched", "NoMatched", kTHnSparseD, {ptAxis, axisPt});
-      histos.add("Matched", "Matched", kTHnSparseD, {ptAxis, axisPt});
     }
 
     if (cfgPriorHistos) {
@@ -288,6 +302,13 @@ struct kstarInJets {
 
       histos.add("nEvents_PriorRec", "nEvents_PriorRec", kTH1F, {{7, 0.0, 7.0}});
       histos.add("Prior_Rec", "Prior_Rec", kTHnSparseD, {ptAxis, axisPt});
+
+      histos.add("QA_RawpT_mcdPt", "#it{p}_{T,jet det}", kTH1F, {axisPt});
+      histos.add("QA_RawpT_mcdEta", "#eta_{jet det}", kTH1F, {{100, -1.0, 1.0}});
+      histos.add("QA_RawpT_mcdPhi", "#phi_{jet det}", kTH1F, {{80, -1.0, 7.}});
+      histos.add("QA_RawpT_mcpPt", "#it{p}_{T,jet, part}", kTH1F, {axisPt});
+      histos.add("QA_RawpT_mcpEta", "#eta_{jet part}", kTH1F, {{100, -1.0, 1.0}});
+      histos.add("QA_RawpT_mcpPhi", "#phi_{jet part}", kTH1F, {{80, -1.0, 7.}});
     }
 
     // Jet
@@ -304,7 +325,6 @@ struct kstarInJets {
                                       aod::pidTPCFullKa, aod::pidTOFFullKa, aod::pidTPCFullPi, aod::pidTOFFullPi>;
   using JetTrackCandidatesMC = soa::Join<aod::JTracks, aod::JTrackPIs, aod::JMcTrackLbs>;
 
-  Preslice<aod::JTracks> tracksPerRecoCollision = aod::jtrack::collisionId;
   Filter JEPosZFilter = nabs(aod::jcollision::posZ) < cfgEventVtxCut;
   Filter JEMCPosZFilter = nabs(aod::jmccollision::posZ) < cfgEventVtxCut;
   Filter JetCuts = aod::jet::pt > cfgJetpT&& aod::jet::r == nround(cfgJetR.node() * 100.0f);
@@ -397,6 +417,9 @@ struct kstarInJets {
   template <typename TrackType>
   void fillMinv(objectType type, const TrackType& trk1, const TrackType& trk2, const ROOT::Math::PxPyPzMVector& lReso, double centrality, double jetpt, bool flip)
   {
+    if (!cfgInvHistos) {
+      return;
+    }
     double conjugate = trk1.sign() * trk2.sign();
     switch (type) {
       case objectType::Inclusive:
@@ -416,26 +439,22 @@ struct kstarInJets {
         break;
 
       case objectType::Jets:
-        if (cfgJetInvHistos) {
-          if (conjugate < 0) {
-            if (!flip) {
-              histos.fill(HIST("hUSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-            } else {
-              histos.fill(HIST("hUSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-            }
-          } else if (conjugate > 0) {
-            if (!flip) {
-              histos.fill(HIST("hLSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-            } else {
-              histos.fill(HIST("hLSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
-            }
+        if (conjugate < 0) {
+          if (!flip) {
+            histos.fill(HIST("hUSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
+          } else {
+            histos.fill(HIST("hUSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
+          }
+        } else if (conjugate > 0) {
+          if (!flip) {
+            histos.fill(HIST("hLSS_KPi_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
+          } else {
+            histos.fill(HIST("hLSS_PiK_INSIDE"), centrality, jetpt, lReso.Pt(), lReso.M());
           }
         }
         break;
-
     } // switch
   } // fillMinv
-  //======================================================================
 
   template <typename Table>
   bool hasINELgt0(Table const& objects)
@@ -446,6 +465,73 @@ struct kstarInJets {
       }
     }
     return false;
+  };
+
+  template <typename EventType>
+  std::pair<bool, int> eventSelection(const EventType& event, const bool QA)
+  {
+    if (cfgEventCutQA && QA) {
+      fillQA(false, event, 1);
+      histos.fill(HIST("hEvent_Cut"), 0);
+    }
+
+    if (!event.sel8()) {
+      return {false, 1};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 1);
+    }
+    if (std::abs(event.posZ()) > cfgEventVtxCut) {
+      return {false, 2};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 2);
+    }
+    if (!event.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)) {
+      return {false, 3};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 3);
+    }
+    if (!event.selection_bit(aod::evsel::kNoSameBunchPileup)) {
+      return {false, 4};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 4);
+    }
+    if (!event.selection_bit(aod::evsel::kNoTimeFrameBorder)) {
+      return {false, 5};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 5);
+    }
+    if (!event.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
+      return {false, 6};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 6);
+    }
+    if (!event.selection_bit(aod::evsel::kNoCollInTimeRangeStandard)) {
+      return {false, 7};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 7);
+    }
+    if (!event.selection_bit(aod::evsel::kIsGoodITSLayersAll)) {
+      return {false, 8};
+    }
+    if (cfgEventCutQA && QA) {
+      histos.fill(HIST("hEvent_Cut"), 8);
+    }
+    if (!event.selection_bit(aod::evsel::kIsTriggerTVX)) {
+      return {false, 9};
+    }
+
+    if (cfgEventCutQA && QA) {
+      fillQA(true, event, 1);
+      histos.fill(HIST("hEvent_Cut"), 9);
+    }
+    return {true, 10};
   };
 
   template <typename EventType>
@@ -506,7 +592,10 @@ struct kstarInJets {
     if (track.tpcNClsCrossedRows() < cfgTrackTPCCrossedRows) {
       return false;
     }
-    if (cfgTrackRowsOverFindable > 0 && track.tpcCrossedRowsOverFindableCls() > cfgTrackRowsOverFindable) {
+    // if (cfgTrackRowsOverFindable > 0 && track.tpcCrossedRowsOverFindableCls() > cfgTrackRowsOverFindable) {
+    //   return false;
+    // }
+    if (track.tpcCrossedRowsOverFindableCls() < cfgTrackRowsOverFindable) {
       return false;
     }
     if (track.tpcChi2NCl() > cfgTrackTPCChi2) {
@@ -556,8 +645,10 @@ struct kstarInJets {
     } // end of square cut
 
     if (cfgTrackCirclePIDCut) {
-      if (std::abs(candidate.tpcNSigmaKa()) < cfgTrackTPCPIDnSig) {
-        tpcpid = std::abs(candidate.tpcNSigmaKa());
+      tpcpid = std::abs(candidate.tpcNSigmaKa());
+
+      if (tpcpid >= cfgTrackTPCPIDnSig) {
+        return false;
       }
       tofpid = 0;
 
@@ -565,7 +656,7 @@ struct kstarInJets {
         tofpid = std::abs(candidate.tofNSigmaKa());
       } else {
         if (cfgTrackTOFHard) {
-          tofpid = 999;
+          return false;
         }
       }
       if (tpcpid * tpcpid + tofpid * tofpid < cfgTrackCircleValue) {
@@ -614,8 +705,10 @@ struct kstarInJets {
     } // end of square cut
 
     if (cfgTrackCirclePIDCut) {
-      if (std::abs(candidate.tpcNSigmaPi()) < cfgTrackTPCPIDnSig) {
-        tpcpid = std::abs(candidate.tpcNSigmaPi());
+      tpcpid = std::abs(candidate.tpcNSigmaPi());
+
+      if (tpcpid >= cfgTrackTPCPIDnSig) {
+        return false;
       }
       tofpid = 0;
 
@@ -623,7 +716,8 @@ struct kstarInJets {
         tofpid = std::abs(candidate.tofNSigmaPi());
       } else {
         if (cfgTrackTOFHard) {
-          tofpid = 999;
+          return false;
+          // tofpid = 999;
         }
       }
       if (tpcpid * tpcpid + tofpid * tofpid < cfgTrackCircleValue) {
@@ -839,11 +933,9 @@ struct kstarInJets {
         if (cfgJetQAHistos) {
           histos.fill(HIST("nGoodJets"), goodjets);
         }
-
         if (goodjets > 1) {
           jetpt = DistinguishJets<JetType>(chargedjets, lResonance);
         }
-
         if (jetFlag) {
           fillMinv(objectType::Jets, trk1, trk2, lResonance, centrality, jetpt, flip);
         } // jetFlag
@@ -854,9 +946,9 @@ struct kstarInJets {
   template <typename TracksType, typename JetType>
   void JetTrackSlicingMC(aod::JetCollision const& collision, TracksType const& jetTracks, const JetType& mcdjets, const bool QA)
   {
-    //============================
-    //| MB: Track Reconstruction
-    //============================
+    //===================================
+    //| Inclusive: Track Reconstruction
+    //===================================
     auto centrality = collision.centFT0C();
     for (const auto& [track1, track2] : combinations(o2::soa::CombinationsFullIndexPolicy(jetTracks, jetTracks))) {
       auto trk1 = track1.template track_as<TrackCandidatesMC>();
@@ -879,7 +971,7 @@ struct kstarInJets {
         bool jetFlag = false;
         int goodjets = 0;
         double jetpt = 0;
-        for (auto const& jet : mcdjets) {
+        for (const auto& jet : mcdjets) {
           const double dR = getdR(jet.eta(), jet.phi(), lResonance.Eta(), lResonance.Phi());
 
           if (dR < cfgJetR) {
@@ -891,16 +983,44 @@ struct kstarInJets {
         if (cfgJetQAHistos) {
           histos.fill(HIST("nGoodJets"), goodjets);
         }
-
         if (goodjets > 1) {
           jetpt = DistinguishJets<JetType>(mcdjets, lResonance);
         }
-
         if (jetFlag) {
           fillMinv(objectType::Jets, trk1, trk2, lResonance, centrality, jetpt, flip);
         }
       } // filp
     } // Tracks loop
+
+    auto TrueRecoCandidates = recoResonance(jetTracks);
+    for (auto& [motherIndex, lTrueResonance] : TrueRecoCandidates) {
+
+      // Inclusive
+      if (cfgInvHistos) {
+        histos.fill(HIST("hUSS_KPi_Truth"), centrality, lTrueResonance.Pt(), lTrueResonance.M());
+      }
+      // Jet
+      bool jetFlag = false;
+      int goodjets = 0;
+      double jetpt = 0;
+
+      for (const auto& jet : mcdjets) {
+        const double dR = getdR(jet.eta(), jet.phi(), lTrueResonance.Eta(), lTrueResonance.Phi());
+        if (dR < cfgJetR) {
+          jetFlag = true;
+          jetpt = jet.pt();
+          goodjets++;
+        }
+      } // mcdjets
+      if (goodjets > 1) {
+        jetpt = DistinguishJets<JetType>(mcdjets, lTrueResonance);
+      }
+      if (jetFlag) {
+        if (cfgInvHistos) {
+          histos.fill(HIST("hUSS_KPi_Truth_Jets"), centrality, jetpt, lTrueResonance.Pt(), lTrueResonance.M());
+        }
+      }
+    } // TrueRecoCandidates
   } // JetTrackSlicingMC
 
   //=======================================================
@@ -1020,7 +1140,6 @@ struct kstarInJets {
     } // jetTrack loop
 
     JetTrackSlicing(collision, jetTracks, chargedjets, true);
-
   } // ProcessDataJets
   PROCESS_SWITCH(kstarInJets, processDataJets, "process Data Jets", false);
 
@@ -1144,15 +1263,17 @@ struct kstarInJets {
       return;
     }
 
-    for (auto& recocoll : recocolls) { // poorly reconstructed
-      auto goodEv = jetderiveddatautilities::selectCollision(recocoll, eventSelectionBits);
-      if (std::abs(recocoll.posZ()) > cfgEventVtxCut) {
-        goodEv = false;
-      }
-      if (!goodEv) {
-        return;
-      }
-    } // reco.coll
+    if (!cfgFullClosureTest) {
+      for (auto& recocoll : recocolls) { // poorly reconstructed
+        auto goodEv = jetderiveddatautilities::selectCollision(recocoll, eventSelectionBits);
+        if (std::abs(recocoll.posZ()) > cfgEventVtxCut) {
+          goodEv = false;
+        }
+        if (!goodEv) {
+          return;
+        }
+      } // reco.coll
+    }
     histos.fill(HIST("nEvents_Gen"), 2.5); // EL: numerator
 
     //  Find Gen K*0 for SL
@@ -1369,9 +1490,11 @@ struct kstarInJets {
   using JetMCDTable = soa::Filtered<soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets>>;
   using JetMCPTable = soa::Filtered<soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents, aod::ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets>>;
 
+  Preslice<JetMCDTable> mcdJetsPerRecoCollision = aod::jet::collisionId;
+
   void processMatched(aod::JetMcCollision const& collision,
                       soa::SmallGroups<soa::Join<aod::JMcCollisionLbs, aod::JetCollisions>> const& recocolls,
-                      JetMCPTable const& mcpjets, JetMCDTable const&,
+                      JetMCPTable const& mcpjets, JetMCDTable const& mcdjets,
                       JetTrackCandidatesMC const& tracks, TrackCandidatesMC const&,
                       aod::JetParticles const& mcParticles, aod::McParticles const&)
   {
@@ -1382,7 +1505,7 @@ struct kstarInJets {
         LOG(info) << "Processed Matched: " << nProcessMatched;
       }
     }
-    if (!cfgMatchedGenHistos) {
+    if (!cfgMatchedHistos) {
       return;
     }
     histos.fill(HIST("nEvents_MCGen_MATCHED"), 0.5);
@@ -1408,150 +1531,285 @@ struct kstarInJets {
     }
     histos.fill(HIST("nEvents_MCGen_MATCHED"), 1.5);
 
-    // 1. Gen jet --> Reco jet
-    std::vector<double> mcd_pt{};
-    std::vector<double> mcd_phi{};
-    std::vector<double> mcd_eta{};
-    std::vector<double> mcp_pt{};
-    std::vector<double> mcp_phi{};
-    std::vector<double> mcp_eta{};
-    std::vector<double> NOMATCHED_mcp_pt{};
-    std::vector<double> NOMATCHED_mcp_phi{};
-    std::vector<double> NOMATCHED_mcp_eta{};
+    //====================================
+    // Distinguish Matched, NoMatched Jet
+    //====================================
 
-    bool hasJets = false;
+    std::vector<double> Matched_mcp_pt{};
+    std::vector<double> Matched_mcp_phi{};
+    std::vector<double> Matched_mcp_eta{};
+
+    std::vector<int> Matched_mcd_id{};
+    std::vector<double> Matched_mcd_pt{};
+    std::vector<double> Matched_mcd_phi{};
+    std::vector<double> Matched_mcd_eta{};
+
+    std::vector<double> NoMatched_mcp_pt{};
+    std::vector<double> NoMatched_mcp_phi{};
+    std::vector<double> NoMatched_mcp_eta{};
+
+    std::vector<int> All_mcd_id{};
+    std::vector<double> All_mcd_pt{};
+    std::vector<double> All_mcd_phi{};
+    std::vector<double> All_mcd_eta{};
+
     for (const auto& mcpjet : mcpjets) {
-      histos.fill(HIST("GeneratedJets_pT"), mcpjet.pt());
+      histos.fill(HIST("QA_Gen_mcpjet_pT"), mcpjet.pt());
 
-      int nMatches = 0;
-      if (mcpjet.has_matchedJetGeo()) {
-        for (const auto& mcdjet : mcpjet.template matchedJetGeo_as<JetMCDTable>()) {
-          if (!mcdjet.has_matchedJetGeo()) {
+      //---------
+      // Matched
+      //---------
+      int nMatched = 0;
+      if (mcpjet.has_matchedJetGeo() && mcpjet.has_matchedJetPt()) {
+        for (const auto& mcdjet : mcpjet.matchedJetGeo_as<JetMCDTable>()) {
+
+          bool isPtMatched = false;
+          for (const auto& mcdjet_pt : mcpjet.matchedJetPt_as<JetMCDTable>()) {
+            if (mcdjet.globalIndex() == mcdjet_pt.globalIndex()) {
+              isPtMatched = true;
+              break;
+            }
+          } // MCD pT Matching loop
+          if (!isPtMatched) {
             continue;
           }
-          ++nMatches;
-          hasJets = true;
+          histos.fill(HIST("QA_MatchedJets_pT"), mcpjet.pt(), mcdjet.pt() - mcpjet.pt());
+          histos.fill(HIST("QA_MatchedJets_phi"), mcpjet.phi(), mcdjet.phi() - mcpjet.phi());
+          histos.fill(HIST("QA_MatchedJets_eta"), mcpjet.eta(), mcdjet.eta() - mcpjet.eta());
 
-          histos.fill(HIST("matchedJets_pT"), mcpjet.pt(), mcdjet.pt() - mcpjet.pt());
-          histos.fill(HIST("matchedJets_phi"), mcpjet.phi(), mcdjet.phi() - mcpjet.phi());
-          histos.fill(HIST("matchedJets_eta"), mcpjet.eta(), mcdjet.eta() - mcpjet.eta());
+          ++nMatched;
 
-          mcd_pt.push_back(mcdjet.pt());
-          mcd_phi.push_back(mcdjet.phi());
-          mcd_eta.push_back(mcdjet.eta());
+          Matched_mcd_id.push_back(mcdjet.globalIndex());
+          Matched_mcd_pt.push_back(mcdjet.pt());
+          Matched_mcd_phi.push_back(mcdjet.phi());
+          Matched_mcd_eta.push_back(mcdjet.eta());
 
-          mcp_pt.push_back(mcpjet.pt());
-          mcp_phi.push_back(mcpjet.phi());
-          mcp_eta.push_back(mcpjet.eta());
-        } // mcd matching
-      } // mcp matching
+          Matched_mcp_pt.push_back(mcpjet.pt());
+          Matched_mcp_phi.push_back(mcpjet.phi());
+          Matched_mcp_eta.push_back(mcpjet.eta());
 
-      if (nMatches > 0) {
-        histos.fill(HIST("MatchedJets_pT"), mcpjet.pt());
+        } // MCD Matching loop
+      } // MCP Matching loop
+
+      if (nMatched > 0) {
+        histos.fill(HIST("QA_Matched_mcpjet_pT"), mcpjet.pt());
       } else {
-        histos.fill(HIST("NoMatchedJets_pT"), mcpjet.pt());
+        //-----------
+        // NoMatched
+        //-----------
+        histos.fill(HIST("QA_NoMatched_mcpjet_pT"), mcpjet.pt());
 
-        NOMATCHED_mcp_pt.push_back(mcpjet.pt());
-        NOMATCHED_mcp_phi.push_back(mcpjet.phi());
-        NOMATCHED_mcp_eta.push_back(mcpjet.eta());
+        NoMatched_mcp_pt.push_back(mcpjet.pt());
+        NoMatched_mcp_phi.push_back(mcpjet.phi());
+        NoMatched_mcp_eta.push_back(mcpjet.eta());
       }
-    } // mcpjets loop
+    } // mcpjets
 
-    if (hasJets) {
-      histos.fill(HIST("nEvents_MCGen_MATCHED"), 2.5);
-    }
-
-    // Filtered the meaningful tracks from recocoll
+    // Filtering all mcdjet, reco K*0 from recocoll
 
     std::vector<RecoCandidate> recoCandidates;
     for (const auto& recocoll : recocolls) {
-      const auto collisionTracks = tracks.sliceBy(tracksPerRecoCollision, recocoll.globalIndex());
-      const auto candidates = recoResonance(collisionTracks);
 
+      const auto MCDJetsCollision = mcdjets.sliceBy(mcdJetsPerRecoCollision, recocoll.globalIndex());
+      for (const auto& mcdjet : MCDJetsCollision) {
+        All_mcd_id.push_back(mcdjet.globalIndex());
+        All_mcd_pt.push_back(mcdjet.pt());
+        All_mcd_phi.push_back(mcdjet.phi());
+        All_mcd_eta.push_back(mcdjet.eta());
+      }
+
+      const auto tracksCollision = tracks.sliceBy(tracksPerRecoCollision, recocoll.globalIndex());
+      const auto candidates = recoResonance(tracksCollision);
       recoCandidates.insert(recoCandidates.end(), candidates.begin(), candidates.end());
-    }
+    } // recocoll
 
-    // Gen K*0 loop
+    //====================
+    // Gen K*0 in MCDJets
+    //====================
     for (const auto& mcParticle : mcParticles) {
       if (!KPidaughters(mcParticle)) {
         continue;
       }
 
+      const auto gen_kstar_id = mcParticle.globalIndex();
+      std::vector<RecoCandidate> matchedRecoCandidates;
+
+      for (const auto& candidate : recoCandidates) {
+        const auto& [motherIndex, lResonance] = candidate;
+
+        if (motherIndex != gen_kstar_id) {
+          continue;
+        }
+        matchedRecoCandidates.push_back(candidate);
+      }
+      if (matchedRecoCandidates.empty()) {
+        continue;
+      }
+
+      //--------------------
+      // K*0 in All MCD jet
+      //--------------------
+
+      //==================
+
+      for (const auto& [motherIndex, lResonance] : matchedRecoCandidates) {
+
+        double best_kstarMCD_dR = cfgJetdR;
+        double best_kstarMCD_pt = 0;
+        int best_kstarMCD_id = -1;
+
+        bool has_RecoInMCD = false;
+        for (std::size_t j = 0; j < All_mcd_id.size(); ++j) {
+          const double dR = getdR(All_mcd_eta[j], All_mcd_phi[j], lResonance.Eta(), lResonance.Phi());
+          if (dR < best_kstarMCD_dR) {
+            best_kstarMCD_dR = dR;
+            best_kstarMCD_pt = All_mcd_pt[j];
+            best_kstarMCD_id = All_mcd_id[j];
+          }
+        }
+        if (best_kstarMCD_id < 0) {
+          continue;
+        } else {
+          has_RecoInMCD = true;
+        }
+        histos.fill(HIST("MatchedKstar_In_AllMCD"), lResonance.Pt(), best_kstarMCD_pt);
+        //=============================================
+
+        bool has_MatchedMCP = false;
+        bool kstar_In_MatchedMCP = false;
+        double dR_mcp = 999;
+
+        for (std::size_t i = 0; i < Matched_mcd_id.size(); ++i) {
+          if (Matched_mcd_id[i] != best_kstarMCD_id) {
+            continue;
+          }
+          has_MatchedMCP = true;
+
+          const double dR_pair = getdR(Matched_mcp_eta[i], Matched_mcp_phi[i], mcParticle.eta(), mcParticle.phi());
+          if (dR_pair < dR_mcp) {
+            dR_mcp = dR_pair;
+          }
+          if (dR_pair < cfgJetdR) {
+            kstar_In_MatchedMCP = true;
+            break;
+          }
+        } // Matched MCD loop
+
+        if (has_RecoInMCD && has_MatchedMCP && kstar_In_MatchedMCP) {
+          histos.fill(HIST("QA_Matched_MCPMCD_FromMCD"), lResonance.Pt(), best_kstarMCD_pt);
+        }
+
+        //-------------------------------------
+        // A. Matched but Gen K*0 in MCD only
+        //-------------------------------------
+        if (has_MatchedMCP) {                          // Jet Matching!
+          if (!kstar_In_MatchedMCP && has_RecoInMCD) { // KstarInMCD Only
+            histos.fill(HIST("Matched_But_MCDOnly"), lResonance.Pt(), best_kstarMCD_pt);
+            histos.fill(HIST("QA_Matched_But_MCDOnly"), mcParticle.pt(), best_kstarMCD_pt);
+            histos.fill(HIST("Matched_But_MCDOnly_dR"), dR_mcp, best_kstarMCD_dR);
+          }
+        } else {
+          //--------------------------------------
+          // B. NoMatched but Gen K*0 in MCD only
+          //--------------------------------------
+          bool kstar_In_AnyMCP = false;
+          for (const auto& mcpjet : mcpjets) {
+
+            const double dR_AnyMCP = getdR(mcpjet.eta(), mcpjet.phi(), mcParticle.eta(), mcParticle.phi());
+            if (dR_AnyMCP < cfgJetdR) {
+              kstar_In_AnyMCP = true;
+              break;
+            }
+          } // mcpjet loop
+
+          if (has_RecoInMCD) {
+            if (!kstar_In_AnyMCP) {
+              histos.fill(HIST("NoMatched_But_MCD"), lResonance.Pt(), best_kstarMCD_pt);
+              histos.fill(HIST("QA_NoMatched_But_MCD"), mcParticle.pt(), best_kstarMCD_pt);
+            } else {
+              //------------------------------------
+              // C. NoMatched but Gen K*0 in MCDMCP
+              //------------------------------------
+              histos.fill(HIST("NoMatched_But_MCDMCP"), lResonance.Pt(), best_kstarMCD_pt);
+              histos.fill(HIST("QA_NoMatched_But_MCDMCP"), mcParticle.pt(), best_kstarMCD_pt);
+            }
+          } // Matched K*0 In MCDJets
+
+        } // NoMatched MCDJets
+      } // matched Rec K*0 loop
+
+      //=====================
+      // Gen K*0 in MCPJets
+      //=====================
       double best_dR = cfgJetdR;
-      //==============
-      // Matched Jet
-      //==============
-      auto bestMatched_index = mcp_pt.size();
-      for (std::vector<double>::size_type i = 0; i < mcp_pt.size(); ++i) {
-        if (mcp_pt[i] < cfgJetpT) {
-          continue;
-        }
-        const double dR = getdR(mcp_eta[i], mcp_phi[i], mcParticle.eta(), mcParticle.phi());
+
+      //---------------------------
+      // D. K*0 in Matched MCP jet
+      //---------------------------
+      auto best_Matched_id = Matched_mcp_pt.size();
+      for (size_t i = 0; i < Matched_mcp_pt.size(); ++i) {
+
+        const double dR = getdR(Matched_mcp_eta[i], Matched_mcp_phi[i], mcParticle.eta(), mcParticle.phi());
         if (dR < best_dR) {
           best_dR = dR;
-          bestMatched_index = i;
+          best_Matched_id = i;
         }
-      } // mcpjet loop
+      } // Matched_mcpjet loop
 
-      //===============
-      // NoMatched Jet
-      //===============
-      auto bestNoMatched_index = NOMATCHED_mcp_pt.size();
-      for (std::vector<double>::size_type i = 0; i < NOMATCHED_mcp_pt.size(); ++i) {
-        if (NOMATCHED_mcp_pt[i] < cfgJetpT) {
-          continue;
-        }
-        const double dR = getdR(NOMATCHED_mcp_eta[i], NOMATCHED_mcp_phi[i], mcParticle.eta(), mcParticle.phi());
+      //-----------------------------
+      // E. K*0 in NoMatched MCP jet
+      //-----------------------------
+      auto best_NoMatched_id = NoMatched_mcp_pt.size();
+      for (size_t i = 0; i < NoMatched_mcp_pt.size(); ++i) {
+
+        const double dR = getdR(NoMatched_mcp_eta[i], NoMatched_mcp_phi[i], mcParticle.eta(), mcParticle.phi());
         if (dR < best_dR) {
           best_dR = dR;
-          bestNoMatched_index = i;
+          best_NoMatched_id = i;
         }
-      } // NOMATCHED mcpjet loop
+      } // NoMatched mcpjet loop
 
-      if (bestNoMatched_index != NOMATCHED_mcp_pt.size()) {
-        histos.fill(HIST("NoMatched"), mcParticle.pt(), NOMATCHED_mcp_pt[bestNoMatched_index]);
+      // |
+      // |
+      // V
+
+      if (best_NoMatched_id != NoMatched_mcp_pt.size()) {
+        histos.fill(HIST("NoMatched_MCP"), mcParticle.pt(), NoMatched_mcp_pt[best_NoMatched_id]); // Jet Matching eff
         continue;
       }
-
-      if (bestMatched_index == mcp_pt.size()) {
+      if (best_Matched_id == Matched_mcp_pt.size()) {
         continue;
       }
+      histos.fill(HIST("Matched_MCP"), mcParticle.pt(), Matched_mcp_pt[best_Matched_id]);
 
-      const auto i_jet = bestMatched_index;
-      const double jetpt_mcp = mcp_pt[i_jet];
+      //-------------------------
+      // K*0 in Matched MCD also
+      //-------------------------
 
-      histos.fill(HIST("Matched"), mcParticle.pt(), jetpt_mcp);
+      //===================
+      for (const auto& [motherIndex, lResonance] : matchedRecoCandidates) {
+        const double dR = getdR(Matched_mcd_eta[best_Matched_id], Matched_mcd_phi[best_Matched_id], lResonance.Eta(), lResonance.Phi());
+        const bool InMCD_Flag = dR < cfgJetdR;
 
-      const auto gen_Index = mcParticle.globalIndex();
-      for (const auto& [motherIndex, lResonance] : recoCandidates) {
-        if (motherIndex != gen_Index) {
+        if (!InMCD_Flag) {
           continue;
         }
-
-        // Matched Rec. K*0 --> Matching detector-level jet
-
-        const double dR = getdR(mcd_eta[i_jet], mcd_phi[i_jet], lResonance.Eta(), lResonance.Phi());
-        const bool recoJetFlag = dR < cfgJetdR;
-
-        if (!recoJetFlag) {
-          continue;
-        }
-        const double jetpt_mcd = mcd_pt[i_jet];
+        histos.fill(HIST("Matched_MCPMCD"), mcParticle.pt(), Matched_mcp_pt[best_Matched_id], Matched_mcd_pt[best_Matched_id]);
 
         unsigned int seed = static_cast<unsigned int>(std::chrono::system_clock::now().time_since_epoch().count());
         int dice = rand_r(&seed) % 2;
 
         if (dice > 0) {
           // Train
-          histos.fill(HIST("RespGen_Matched_rand0"), lResonance.Pt(), jetpt_mcd, mcParticle.pt(), jetpt_mcp);
+          histos.fill(HIST("RespGen_Matched_rand0"), lResonance.Pt(), Matched_mcd_pt[best_Matched_id], mcParticle.pt(), Matched_mcp_pt[best_Matched_id]);
         } else {
           // Test
-          histos.fill(HIST("RespGen_Matched_rand1"), lResonance.Pt(), jetpt_mcd, mcParticle.pt(), jetpt_mcp);
+          histos.fill(HIST("RespGen_Matched_rand1"), lResonance.Pt(), Matched_mcd_pt[best_Matched_id], mcParticle.pt(), Matched_mcp_pt[best_Matched_id]);
         }
         break;
-      } // recoCandidates loop
+      } // matched K*0 loop
     } // mcParticles
-  }; // processmatchedJet
+  }; // processMatched
   PROCESS_SWITCH(kstarInJets, processMatched, "Process Matched K*0 jets", false);
 
   void processPrior(aod::JetMcCollision const& collision,
@@ -1593,6 +1851,13 @@ struct kstarInJets {
     } // Full Closure Test
     histos.fill(HIST("nEvents_Prior"), 1.5);
 
+    // MCP Jet QA
+    for (const auto& mcpjet : mcpjets) {
+      histos.fill(HIST("QA_RawpT_mcpPt"), mcpjet.pt());
+      histos.fill(HIST("QA_RawpT_mcpEta"), mcpjet.eta());
+      histos.fill(HIST("QA_RawpT_mcpPhi"), mcpjet.phi());
+    }
+
     for (const auto& mcParticle : mcParticles) {
       if (!KPidaughters(mcParticle)) {
         continue;
@@ -1602,9 +1867,6 @@ struct kstarInJets {
       ROOT::Math::PxPyPzEVector bestJet;
 
       for (const auto& mcpjet : mcpjets) {
-        if (mcpjet.pt() < cfgJetpT) {
-          continue;
-        }
 
         double dR = getdR(mcpjet.eta(), mcpjet.phi(), mcParticle.eta(), mcParticle.phi());
         if (dR < best_dR) {
@@ -1648,6 +1910,13 @@ struct kstarInJets {
     }
     histos.fill(HIST("nEvents_PriorRec"), 1.5);
 
+    // MCD Jet QA
+    for (const auto& mcdjet : mcdjets) {
+      histos.fill(HIST("QA_RawpT_mcdPt"), mcdjet.pt());
+      histos.fill(HIST("QA_RawpT_mcdEta"), mcdjet.eta());
+      histos.fill(HIST("QA_RawpT_mcdPhi"), mcdjet.phi());
+    }
+
     for (const auto& candidate : recoResonance(tracks)) {
       const auto& lResonance = candidate.second;
 
@@ -1655,9 +1924,6 @@ struct kstarInJets {
       ROOT::Math::PxPyPzEVector bestJet;
 
       for (const auto& mcdjet : mcdjets) {
-        if (mcdjet.pt() < cfgJetpT) {
-          continue;
-        }
 
         double dR = getdR(mcdjet.eta(), mcdjet.phi(), lResonance.eta(), lResonance.phi());
         if (dR < best_dR) {
@@ -1673,6 +1939,348 @@ struct kstarInJets {
     } // tracks loop
   };
   PROCESS_SWITCH(kstarInJets, processRecInJet, "Process Rec K*0 In Jets", false);
+
+  //==========================================================================================================
+  template <typename ParticleType>
+  bool KPidaughters_Test(ParticleType const& mcParticle)
+  {
+    if (std::abs(mcParticle.eta()) > cfgTrackMaxEta) {
+      return {};
+    }
+    if (std::abs(mcParticle.pdgCode()) != Kstar0PDG) {
+      return {};
+    }
+    if (!mcParticle.has_daughters()) {
+      return {};
+    }
+
+    int nKaon = 0;
+    int nPion = 0;
+
+    for (const auto& daughter : mcParticle.template daughters_as<aod::McParticles>()) {
+      if (std::abs(daughter.eta()) > cfgTrackMaxEta) {
+        continue;
+      }
+      if (std::abs(daughter.pdgCode()) == KaonPDG) {
+        ++nKaon;
+      } else if (std::abs(daughter.pdgCode()) == PionPDG) {
+        ++nPion;
+      }
+    } // daughter loop
+    return nKaon == 1 && nPion == 1;
+  };
+  template <typename ParticleType>
+  bool KPidaughters_Test_rapidity(ParticleType const& mcParticle)
+  {
+    if (std::abs(mcParticle.eta()) > 0.5) {
+      return {};
+    }
+    if (std::abs(mcParticle.pdgCode()) != Kstar0PDG) {
+      return {};
+    }
+    if (!mcParticle.has_daughters()) {
+      return {};
+    }
+
+    int nKaon = 0;
+    int nPion = 0;
+
+    for (const auto& daughter : mcParticle.template daughters_as<aod::McParticles>()) {
+      if (std::abs(daughter.eta()) > 0.5) {
+        continue;
+      }
+      if (std::abs(daughter.pdgCode()) == KaonPDG) {
+        ++nKaon;
+      } else if (std::abs(daughter.pdgCode()) == PionPDG) {
+        ++nPion;
+      }
+    } // daughter loop
+    return nKaon == 1 && nPion == 1;
+  };
+  template <typename TracksType>
+  std::vector<RecoCandidate> recoResonance_Test(TracksType const& tracks)
+  {
+    std::vector<RecoCandidate> results;
+    for (auto& [trk1, trk2] : combinations(o2::soa::CombinationsFullIndexPolicy(tracks, tracks))) {
+
+      if (!trk1.has_mcParticle() || !trk2.has_mcParticle()) {
+        continue;
+      }
+      if (!trackSelection(trk1, true) || !trackSelection(trk2, false)) {
+        continue;
+      }
+      if (!trackPIDKaon(trk1, true) || !trackPIDPion(trk2, true)) {
+        continue;
+      }
+      if (trk1.globalIndex() == trk2.globalIndex()) {
+        continue;
+      }
+
+      auto particle1 = trk1.mcParticle();
+      auto particle2 = trk2.mcParticle();
+
+      if (!particle1.has_mothers() || !particle2.has_mothers()) {
+        continue;
+      }
+      if (std::abs(particle1.pdgCode()) != KaonPDG) {
+        continue;
+      }
+      if (std::abs(particle2.pdgCode()) != PionPDG) {
+        continue;
+      }
+
+      std::vector<int> mothers1{};
+      std::vector<int> mothers1PDG{};
+      for (auto& particle1_mom : particle1.template mothers_as<aod::McParticles>()) {
+        mothers1.push_back(particle1_mom.globalIndex());
+        mothers1PDG.push_back(particle1_mom.pdgCode());
+      }
+
+      std::vector<int> mothers2{};
+      std::vector<int> mothers2PDG{};
+      for (auto& particle2_mom : particle2.template mothers_as<aod::McParticles>()) {
+        mothers2.push_back(particle2_mom.globalIndex());
+        mothers2PDG.push_back(particle2_mom.pdgCode());
+      }
+
+      if (mothers1[0] != mothers2[0]) {
+        continue; // Kaon and pion not from the same K*0
+      }
+      if (std::abs(mothers1PDG[0]) != Kstar0PDG) {
+        continue;
+      }
+      if (std::abs(mothers2PDG[0]) != Kstar0PDG) {
+        continue;
+      }
+
+      ROOT::Math::PxPyPzMVector lDaughter1, lDaughter2, lResonance;
+      lDaughter1 = ROOT::Math::PxPyPzMVector(trk1.px(), trk1.py(), trk1.pz(), massKa);
+      lDaughter2 = ROOT::Math::PxPyPzMVector(trk2.px(), trk2.py(), trk2.pz(), massPi);
+      lResonance = lDaughter1 + lDaughter2;
+
+      if (std::abs(lResonance.Eta()) > cfgTrackMaxEta) {
+        continue;
+      }
+      results.emplace_back(mothers1[0], lResonance);
+
+    } // tracks loop
+    return results;
+  };
+
+  template <typename TracksType>
+  std::vector<RecoCandidate> recoResonance_Test_rapidity(TracksType const& tracks)
+  {
+    std::vector<RecoCandidate> results;
+    for (auto& [trk1, trk2] : combinations(o2::soa::CombinationsFullIndexPolicy(tracks, tracks))) {
+
+      if (!trk1.has_mcParticle() || !trk2.has_mcParticle()) {
+        continue;
+      }
+      if (!trackSelection(trk1, true) || !trackSelection(trk2, false)) {
+        continue;
+      }
+      if (!trackPIDKaon(trk1, true) || !trackPIDPion(trk2, true)) {
+        continue;
+      }
+      if (trk1.globalIndex() == trk2.globalIndex()) {
+        continue;
+      }
+
+      auto particle1 = trk1.mcParticle();
+      auto particle2 = trk2.mcParticle();
+
+      if (!particle1.has_mothers() || !particle2.has_mothers()) {
+        continue;
+      }
+      if (std::abs(particle1.pdgCode()) != KaonPDG) {
+        continue;
+      }
+      if (std::abs(particle2.pdgCode()) != PionPDG) {
+        continue;
+      }
+
+      std::vector<int> mothers1{};
+      std::vector<int> mothers1PDG{};
+      for (auto& particle1_mom : particle1.template mothers_as<aod::McParticles>()) {
+        mothers1.push_back(particle1_mom.globalIndex());
+        mothers1PDG.push_back(particle1_mom.pdgCode());
+      }
+
+      std::vector<int> mothers2{};
+      std::vector<int> mothers2PDG{};
+      for (auto& particle2_mom : particle2.template mothers_as<aod::McParticles>()) {
+        mothers2.push_back(particle2_mom.globalIndex());
+        mothers2PDG.push_back(particle2_mom.pdgCode());
+      }
+
+      if (mothers1[0] != mothers2[0]) {
+        continue; // Kaon and pion not from the same K*0
+      }
+      if (std::abs(mothers1PDG[0]) != Kstar0PDG) {
+        continue;
+      }
+      if (std::abs(mothers2PDG[0]) != Kstar0PDG) {
+        continue;
+      }
+
+      ROOT::Math::PxPyPzMVector lDaughter1, lDaughter2, lResonance;
+      lDaughter1 = ROOT::Math::PxPyPzMVector(trk1.px(), trk1.py(), trk1.pz(), massKa);
+      lDaughter2 = ROOT::Math::PxPyPzMVector(trk2.px(), trk2.py(), trk2.pz(), massPi);
+      lResonance = lDaughter1 + lDaughter2;
+
+      if (std::abs(lDaughter1.Rapidity()) > 0.5 || std::abs(lDaughter2.Rapidity()) > 0.5) {
+        continue;
+      }
+      if (std::abs(lResonance.Eta()) > 0.5) {
+        continue;
+      }
+      results.emplace_back(mothers1[0], lResonance);
+
+    } // tracks loop
+    return results;
+  };
+
+  using EventCandidates = soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::MultZeqs, aod::CentFT0Cs>; //, aod::CentFT0Ms, aod::CentFT0As
+  using EventCandidatesTrue = aod::McCollisions;
+
+  void processGen_Test(EventCandidatesTrue::iterator const& collision,
+                       soa::SmallGroups<soa::Join<aod::McCollisionLabels, EventCandidates>> const& recocolls,
+                       aod::McParticles const& mcParticles)
+  {
+    static int nprocessGenEvents = 0;
+    if (cDebugLevel > 0) {
+      ++nprocessGenEvents;
+      if (nprocessGenEvents % 10000 == 0) {
+        LOG(info) << "Processed MC (GEN) Events: " << nprocessGenEvents;
+      }
+    }
+    if (!cfgJetMCHistos) {
+      return;
+    }
+    histos.fill(HIST("nEvents_Gen"), 0.5);
+
+    //=======================
+    //| Event & Signal loss
+    //=======================
+    if (!hasINELgt0(mcParticles)) {
+      return;
+    }
+    histos.fill(HIST("nEvents_Gen"), 1.5); // EL: denominator
+
+    if (std::abs(collision.posZ()) > cfgEventVtxCut) {
+      return;
+    }
+
+    //  Find Gen K*0
+    for (const auto& mcParticle : mcParticles) {
+
+      if (std::abs(mcParticle.pdgCode()) != Kstar0PDG) {
+        continue;
+      }
+      if (std::abs(mcParticle.eta()) > cfgTrackMaxEta) {
+        continue;
+      }
+      histos.fill(HIST("hKstar_VtxEvt"), mcParticle.pt()); // SL: denominator
+    } // mcParticles in GenEvents
+
+    if (recocolls.size() <= 0) { // not reconstructed
+      return;
+    }
+
+    if (!cfgFullClosureTest) {
+      for (auto& recocoll : recocolls) { // poorly reconstructed
+
+        auto [goodEv, code] = eventSelection(recocoll, true);
+        if (std::abs(recocoll.posZ()) > cfgEventVtxCut) {
+          goodEv = false;
+        }
+        if (!goodEv)
+          return;
+
+      } // reco.coll
+    }
+    histos.fill(HIST("nEvents_Gen"), 2.5); // EL: numerator
+
+    //  Find Gen K*0 for SL
+    for (const auto& mcParticle : mcParticles) {
+      if (std::abs(mcParticle.pdgCode()) != Kstar0PDG) {
+        continue;
+      }
+      if (std::abs(mcParticle.eta()) > cfgTrackMaxEta) {
+        continue;
+      }
+      if (mcParticle.pt() < cfgTrackMinPt) {
+        continue;
+      }
+      histos.fill(HIST("hKstar_Gen"), mcParticle.pt()); // SL: numorator
+      histos.fill(HIST("Gen_mother"), mcParticle.pdgCode());
+    }
+
+    //==============
+    //| Efficiency
+    //==============
+    //  Find Gen K*0 for eff
+    for (const auto& mcParticle : mcParticles) {
+      if (!KPidaughters_Test(mcParticle)) {
+        continue;
+      }
+      histos.fill(HIST("hKstar_EffGen"), mcParticle.pt()); // eff: denominator
+
+      if (!KPidaughters_Test_rapidity(mcParticle)) {
+        histos.fill(HIST("hKstar_EffGen_rapidity"), mcParticle.pt());
+      }
+    }
+
+  }; // end of process
+  PROCESS_SWITCH(kstarInJets, processGen_Test, "Process Gen Table Test", false);
+
+  //========================
+  //|
+  //|    Rec. STUFF
+  //|
+  //========================
+
+  void processRec_Test(EventCandidates::iterator const& collision,
+                       TrackCandidatesMC const& tracks, aod::McParticles const&)
+  {
+    static int nprocessRecEvents = 0;
+    if (cDebugLevel > 0) {
+      ++nprocessRecEvents;
+      if (nprocessRecEvents % 10000 == 0) {
+        LOG(info) << "Processed MC (REC) Events: " << nprocessRecEvents;
+      }
+    }
+    if (!cfgJetMCHistos) {
+      return;
+    }
+    histos.fill(HIST("nEvents_Rec"), 0.5);
+
+    if (!hasINELgt0(tracks)) {
+      return;
+    }
+    histos.fill(HIST("nEvents_Rec"), 1.5);
+
+    auto [goodEv, code] = eventSelection(collision, true);
+    if (!goodEv)
+      return;
+    histos.fill(HIST("nEvents_Rec"), 2.5);
+
+    for (const auto& candidate : recoResonance_Test(tracks)) {
+      const auto& lResonance = candidate.second;
+
+      histos.fill(HIST("hEffRec_pT"), lResonance.Pt());
+      histos.fill(HIST("lResonance_Rec_Inv"), lResonance.M());
+
+    } // recoResonances
+
+    for (const auto& candidate : recoResonance_Test_rapidity(tracks)) {
+      const auto& lResonance = candidate.second;
+
+      histos.fill(HIST("hEffRec_pT_rapidity"), lResonance.Pt());
+
+    } // recoResonances
+  }; // processRec
+  PROCESS_SWITCH(kstarInJets, processRec_Test, "Process Rec Table test", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)

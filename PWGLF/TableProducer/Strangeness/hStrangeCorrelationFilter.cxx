@@ -67,7 +67,7 @@ struct HStrangeCorrelationFilter {
   static constexpr float Xictau = 4.91;     // from PDG
   static constexpr float Omegactau = 2.461; // from PDG
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
