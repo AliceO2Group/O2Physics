@@ -27,10 +27,19 @@
 #include <Math/Vector4D.h> // IWYU pragma: keep
 #include <Math/Vector4Dfwd.h>
 
+#include <onnxruntime_c_api.h>
 #include <onnxruntime_cxx_api.h>
 #include <openssl/evp.h>
+#include <openssl/opensslv.h>
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#include <openssl/types.h>
+#else
+#include <openssl/ossl_typ.h>
+#endif
 #include <rapidjson/document.h>
 #include <rapidjson/istreamwrapper.h>
+#include <rapidjson/rapidjson.h>
+#include <rapidjson/reader.h>
 
 #include <algorithm>
 #include <array>
@@ -41,6 +50,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iomanip>
+#include <ios>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -582,6 +592,20 @@ inline Partition initialClusters(EdgeLogits const& edges, Settings const& settin
   return groups;
 }
 
+inline std::vector<uint16_t> clusterLabels(Partition const& groups, std::size_t nTracks)
+{
+  if (groups.size() > std::numeric_limits<uint16_t>::max()) {
+    throw std::overflow_error("Decay-chain cluster IDs exceed the AOD vertex-index range");
+  }
+  std::vector<uint16_t> labels(nTracks, 0);
+  for (std::size_t i = 0; i < groups.size(); ++i) {
+    for (auto member : groups[i]) {
+      labels[member] = i + 1;
+    }
+  }
+  return labels;
+}
+
 inline Partition splitCluster(Group const& group, EdgeLogits const& edges)
 {
   const auto merges = completeLinkage(group, edges, peakLogit(group, edges));
@@ -679,7 +703,6 @@ Result refine(EdgeLogits const& edges, JetFeatures const& jet, std::span<const f
     throw std::invalid_argument("Inconsistent DeepSets features, edge logits, or multiplicity prior");
   }
   Result result;
-  result.labels.resize(edges.size());
   auto groups = initialClusters(edges, settings);
   const float beautySum = std::accumulate(jet.beauty.begin(), jet.beauty.end(), 0.f);
   auto beauty = jet.beauty;
@@ -690,6 +713,7 @@ Result refine(EdgeLogits const& edges, JetFeatures const& jet, std::span<const f
   std::vector<double> prior(q.size());
   std::ranges::transform(q, prior.begin(), [&](float p) { return settings.multiplicityWeight * std::log(p + Epsilon); });
   if (groups.empty()) {
+    result.labels.resize(edges.size());
     result.initialScore = result.finalScore = prior.front() - beautyTotal;
     return result;
   }
@@ -772,14 +796,7 @@ Result refine(EdgeLogits const& edges, JetFeatures const& jet, std::span<const f
     std::ranges::sort(groups);
     ++result.acceptedIterations;
   }
-  if (groups.size() > std::numeric_limits<uint16_t>::max()) {
-    throw std::overflow_error("DeepSets cluster IDs exceed the AOD vertex-index range");
-  }
-  for (std::size_t i = 0; i < groups.size(); ++i) {
-    for (auto member : groups[i]) {
-      result.labels[member] = i + 1;
-    }
-  }
+  result.labels = clusterLabels(groups, edges.size());
   result.nClusters = groups.size();
   result.finalScore = sumLocal(groups) + prior[groups.size()] - beautyTotal;
   return result;

@@ -60,9 +60,9 @@ struct muonExtrap {
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
   Configurable<std::string> fConfigCcdbUrl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::parameters::GRPMagField* grpmag = nullptr; // for run 3, we access GRPMagField from GLO/Config/GRPMagField
-  int fCurrentRun;                               // needed to detect if the run changed and trigger update of magnetic field
+  int fCurrentRun{};                             // needed to detect if the run changed and trigger update of magnetic field
 
   HistogramRegistry registry{
     "registry",

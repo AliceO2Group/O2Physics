@@ -8296,7 +8296,7 @@ o2::aod::dqmlcuts::BdtScoreConfig o2::aod::dqmlcuts::getBdtScoreCutsAndConfigFro
         cutsMl.push_back(binCuts);
         labelsFlatBin.push_back(Form("%s_cent%.0f_%.0f_pt%.1f_%.1f", cent.c_str(), centMin, centMax, ptMin, ptMax));
         LOG(info) << "Added cut for " << Form("%s_cent%.0f_%.0f_pt%.1f_%.1f", cent.c_str(), centMin, centMax, ptMin, ptMax) << " with cuts: [";
-        std::string msg = "";
+        std::string msg;
         for (size_t i = 0; i < binCuts.size(); ++i) {
           msg += std::to_string(binCuts[i]);
           if (i != binCuts.size() - 1) {

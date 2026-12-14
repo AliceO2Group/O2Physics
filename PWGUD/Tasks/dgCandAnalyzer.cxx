@@ -58,13 +58,13 @@ struct DGCandAnalyzer {
   Configurable<std::string> goodRunsFile{"goodRunsFile", {}, "json with list of good runs"};
 
   // ccdb
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // a pdg object
   TDatabasePDG* pdg = nullptr;
 
   // analysis cuts
-  DGAnaparHolder anaPars = DGAnaparHolder();
+  DGAnaparHolder anaPars;
   Configurable<DGAnaparHolder> DGPars{"anaPars", {}, "Analysis parameters"};
 
   ConfigurableAxis IVMAxis{"IVMAxis", {350, 0.0, 3.5}, ""};
@@ -72,8 +72,8 @@ struct DGCandAnalyzer {
   ConfigurableAxis nsTOFAxis{"nsTOFAxis", {100, -100.0, 100.0}, ""};
 
   // PID and goodRun selector
-  DGPIDSelector pidsel = DGPIDSelector();
-  UDGoodRunSelector grsel = UDGoodRunSelector();
+  DGPIDSelector pidsel;
+  UDGoodRunSelector grsel;
 
   // filling scheme
   int lastRun = -1;                                          // last run number (needed to access ccdb only if run!=lastRun)

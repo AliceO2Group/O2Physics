@@ -20,8 +20,6 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
-#include <math.h>
-
 ClassImp(GausPdf);
 
 GausPdf::GausPdf(const char* name, const char* title,

@@ -605,14 +605,15 @@ struct UpcRhoAnalysis {
   bool cutItsLayers(uint8_t itsClusterMap) const
   {
     std::vector<std::pair<int8_t, std::array<uint8_t, 3>>> requiredITSHits{};
-    requiredITSHits.push_back(std::make_pair(1, std::array<uint8_t, 3>{0, 1, 2})); // at least one hit in the innermost layer
+    requiredITSHits.push_back(std::make_pair(1, std::array<uint8_t, 3>{0, 1, 2})); // at least one hit in the inner barrel
     constexpr uint8_t KnBit = 1;
     for (const auto& itsRequirement : requiredITSHits) {
       auto hits = std::count_if(itsRequirement.second.begin(), itsRequirement.second.end(), [&](auto&& requiredLayer) { return itsClusterMap & (KnBit << requiredLayer); });
 
       if ((itsRequirement.first == -1) && (hits > 0)) {
         return false; // no hits were required in specified layers
-      } else if (hits < itsRequirement.first) {
+      }
+      if (hits < itsRequirement.first) {
         return false; // not enough hits found in specified layers
       }
     }
@@ -625,15 +626,17 @@ struct UpcRhoAnalysis {
     // check from the most strict to the least strict
     if (sgSelector.isCBTHadronZdcOk(collision)) {
       return 4;
-    } else if (sgSelector.isCBTHadronOk(collision)) {
-      return 3;
-    } else if (sgSelector.isCBTZdcOk(collision)) {
-      return 2;
-    } else if (sgSelector.isCBTOk(collision)) {
-      return 1;
-    } else {
-      return 0;
     }
+    if (sgSelector.isCBTHadronOk(collision)) {
+      return 3;
+    }
+    if (sgSelector.isCBTZdcOk(collision)) {
+      return 2;
+    }
+    if (sgSelector.isCBTOk(collision)) {
+      return 1;
+    }
+    return 0;
   }
 
   template <typename C>
@@ -797,9 +800,8 @@ struct UpcRhoAnalysis {
     rQC.fill(HIST("QC/tracks/hPrPIDRadius"), std::sqrt(radiusPr));
     if (rejectLowerProbPairs) {
       return ((radiusPi < std::pow(tracksTpcNSigmaPiCut, 2)) && (radiusPi < radiusEl) && (radiusPi < radiusKa) && (radiusPi < radiusPr));
-    } else {
-      return radiusPi < std::pow(tracksTpcNSigmaPiCut, 2);
     }
+    return radiusPi < std::pow(tracksTpcNSigmaPiCut, 2);
   }
 
   template <typename T>
@@ -863,7 +865,8 @@ struct UpcRhoAnalysis {
     unsigned seed = std::chrono::system_clock::now().time_since_epoch().count();            // get time-based seed
     std::shuffle(std::begin(indices), std::end(indices), std::default_random_engine(seed)); // shuffle indices
     // calculate phi
-    ROOT::Math::PxPyPzMVector p1 = cutTracksLVs[indices[0]], p2 = cutTracksLVs[indices[1]];
+    const auto& p1 = cutTracksLVs[indices[0]];
+    const auto& p2 = cutTracksLVs[indices[1]];
     ROOT::Math::PxPyPzMVector pPlus = p1 + p2, pMinus = p1 - p2;
     return deltaPhi(pPlus, pMinus);
   }
@@ -871,9 +874,8 @@ struct UpcRhoAnalysis {
   template <typename T>
   float getPhiCharge(const T& cutTracks, const std::vector<ROOT::Math::PxPyPzMVector>& cutTracksLVs)
   { // two possible definitions of phi: charge-based assignment
-    ROOT::Math::PxPyPzMVector p1, p2;
-    p1 = (cutTracks[0].sign() > 0) ? cutTracksLVs[0] : cutTracksLVs[1];
-    p2 = (cutTracks[0].sign() > 0) ? cutTracksLVs[1] : cutTracksLVs[0];
+    const auto& p1 = (cutTracks[0].sign() > 0) ? cutTracksLVs[0] : cutTracksLVs[1];
+    const auto& p2 = (cutTracks[0].sign() > 0) ? cutTracksLVs[1] : cutTracksLVs[0];
     ROOT::Math::PxPyPzMVector pPlus = p1 + p2, pMinus = p1 - p2;
     return deltaPhi(pPlus, pMinus);
   }
@@ -881,9 +883,8 @@ struct UpcRhoAnalysis {
   template <typename T>
   float getPhiChargeMC(const T& cutTracks, const std::vector<ROOT::Math::PxPyPzMVector>& cutTracksLVs)
   { // the same as for data but using pdg code instead of charge
-    ROOT::Math::PxPyPzMVector p1, p2;
-    p1 = (cutTracks[0].pdgCode() > 0) ? cutTracksLVs[0] : cutTracksLVs[1];
-    p2 = (cutTracks[0].pdgCode() > 0) ? cutTracksLVs[1] : cutTracksLVs[0];
+    const auto& p1 = (cutTracks[0].pdgCode() > 0) ? cutTracksLVs[0] : cutTracksLVs[1];
+    const auto& p2 = (cutTracks[0].pdgCode() > 0) ? cutTracksLVs[1] : cutTracksLVs[0];
     ROOT::Math::PxPyPzMVector pPlus = p1 + p2, pMinus = p1 - p2;
     return deltaPhi(pPlus, pMinus);
   }
@@ -895,9 +896,8 @@ struct UpcRhoAnalysis {
     auto it = std::find(runNumberList.begin(), runNumberList.end(), runNumber);
     if (it != runNumberList.end()) {
       return std::distance(runNumberList.begin(), it) + 1; // +1 to avoid 0 bin in histogram
-    } else {
-      return 0; // return 0 if run number not found
     }
+    return 0; // return 0 if run number not found
   }
 
   template <typename C, typename T>

@@ -22,6 +22,7 @@
 #include <CommonConstants/PhysicsConstants.h>
 #include <MathUtils/Primitive2D.h>
 #include <ReconstructionDataFormats/Track.h>
+#include <ReconstructionDataFormats/TrackParametrization.h>
 
 #include <TRandom3.h>
 
@@ -158,30 +159,9 @@ class StrangenessTofPidBase
     setInnerLength(ilength);
     setOuterLength(olength);
   }
-  virtual void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f)
+  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f)
   {
-    switch (type) {
-      case TrackType::Positive:
-        mPosTrack = track;
-        mPosTrackTime = vt * NanoToPico;
-        mTruePosCandMass = mass;
-        trueTrack.getXYZGlo(mPosOrigin);
-        mPosAcceptance = getTofAcceptance(trueTrack, decayRadius);
-        break;
-      case TrackType::Negative:
-        mNegTrack = track;
-        mNegTrackTime = vt * NanoToPico;
-        mTrueNegCandMass = mass;
-        trueTrack.getXYZGlo(mNegOrigin);
-        mNegAcceptance = getTofAcceptance(trueTrack, decayRadius);
-        break;
-      case TrackType::V0:
-        mV0Track = track;
-        break;
-
-      default:
-        break;
-    }
+    setTrackImpl(type, track, vt, mass, trueTrack, decayRadius);
   }
 
   [[nodiscard]] bool isInTofAcceptance(const o2::track::TrackParCov& trueTrack, const float decayRadius, const float radius, const float length) const
@@ -367,6 +347,32 @@ class StrangenessTofPidBase
   }
 
  protected:
+  virtual void setTrackImpl(const TrackType type, const o2::track::TrackParCov& track, const float vt, const float mass, const o2::track::TrackParCov& trueTrack, const float decayRadius)
+  {
+    switch (type) {
+      case TrackType::Positive:
+        mPosTrack = track;
+        mPosTrackTime = vt * NanoToPico;
+        mTruePosCandMass = mass;
+        trueTrack.getXYZGlo(mPosOrigin);
+        mPosAcceptance = getTofAcceptance(trueTrack, decayRadius);
+        break;
+      case TrackType::Negative:
+        mNegTrack = track;
+        mNegTrackTime = vt * NanoToPico;
+        mTrueNegCandMass = mass;
+        trueTrack.getXYZGlo(mNegOrigin);
+        mNegAcceptance = getTofAcceptance(trueTrack, decayRadius);
+        break;
+      case TrackType::V0:
+        mV0Track = track;
+        break;
+
+      default:
+        break;
+    }
+  }
+
   static constexpr float NanoToPico = 1e+3;
   static constexpr float PicoToNano = 1e-3;
   static constexpr float FailedToPropagate = -1e+8;
@@ -406,25 +412,6 @@ template <>
 class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
 {
  public:
-  void setTrack(const TrackType type, const o2::track::TrackParCov& track, const float vt = -1.f, const float mass = -1.f, const o2::track::TrackParCov& trueTrack = {}, const float decayRadius = -1.f) override
-  {
-    switch (type) {
-      case TrackType::Bachelor:
-        mBachTrack = track;
-        mBachTrackTime = vt * NanoToPico;
-        mTrueBachCandMass = mass;
-        trueTrack.getXYZGlo(mBachOrigin);
-        mBachAcceptance = getTofAcceptance(trueTrack, decayRadius);
-        break;
-      case TrackType::Cascade:
-        mCascTrack = track;
-        break;
-      default:
-        StrangenessTofPidBase::setTrack(type, track, vt, mass, trueTrack, decayRadius);
-        break;
-    }
-  }
-
   template <CandidateType TCand>
   StrangenessTofResults<Topology::Cascade> findNSigmas(const std::array<float, 3> vtx, const std::array<float, 3> vtxCascade, const std::array<float, 3> vtxV0)
   {
@@ -469,6 +456,25 @@ class StrangenessTofPid<Topology::Cascade> : public StrangenessTofPidBase
   }
 
  protected:
+  void setTrackImpl(const TrackType type, const o2::track::TrackParCov& track, const float vt, const float mass, const o2::track::TrackParCov& trueTrack, const float decayRadius) override
+  {
+    switch (type) {
+      case TrackType::Bachelor:
+        mBachTrack = track;
+        mBachTrackTime = vt * NanoToPico;
+        mTrueBachCandMass = mass;
+        trueTrack.getXYZGlo(mBachOrigin);
+        mBachAcceptance = getTofAcceptance(trueTrack, decayRadius);
+        break;
+      case TrackType::Cascade:
+        mCascTrack = track;
+        break;
+      default:
+        StrangenessTofPidBase::setTrackImpl(type, track, vt, mass, trueTrack, decayRadius);
+        break;
+    }
+  }
+
   // Track properties
   bool mBachTimeSmeared = false;
   float mBachTrackTime{}, mTrueBachCandMass{};

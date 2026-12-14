@@ -52,6 +52,7 @@
 #include <MCHTracking/TrackExtrap.h>
 #include <MCHTracking/TrackParam.h>
 #include <MFTTracking/Constants.h>
+#include <MathUtils/Utils.h>
 #include <ReconstructionDataFormats/GlobalFwdTrack.h>
 #include <ReconstructionDataFormats/TrackFwd.h>
 #include <ReconstructionDataFormats/Vertex.h>
@@ -1240,6 +1241,9 @@ struct QaMatching {
       // Update Parameters
       rKKminus1 = mK - hK * globalMuonTrackParameters; // Residuals of prediction
 
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
+
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
       // return chi2 and NDF
@@ -1272,6 +1276,9 @@ struct QaMatching {
 
       // Residuals of prediction
       rKKminus1 = mK - hK * globalMuonTrackParameters;
+
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
 
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
@@ -2375,36 +2382,36 @@ struct QaMatching {
           auto matchingCandidateIterator = collisionInfo.matchingCandidates.find(mchTrackIndex);
           if (matchingCandidateIterator != collisionInfo.matchingCandidates.end()) {
             matchingCandidateIterator->second.emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           } else {
             collisionInfo.matchingCandidates[mchTrackIndex].emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           }
         }
       }
