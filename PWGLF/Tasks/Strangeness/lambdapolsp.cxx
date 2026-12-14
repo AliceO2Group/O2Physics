@@ -52,6 +52,7 @@
 #include <RtypesCore.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -98,6 +99,7 @@ struct lambdapolsp {
   Configurable<int> centestim{"centestim", 0, "flag to select centrality estimator"};
   Configurable<bool> needetaaxis{"needetaaxis", false, "flag to use last axis"};
   Configurable<bool> needxxyycorr{"needxxyycorr", false, "flag to use xxyycorr"};
+  Configurable<bool> fillSPDiagnostics{"fillSPDiagnostics", true, "Store additional SP and EP diagnostic moments"};
 
   struct : ConfigurableGroup {
     Configurable<bool> doRandomPsi{"doRandomPsi", true, "randomize psi"};
@@ -426,6 +428,55 @@ struct lambdapolsp {
       histos.add("hpSinPsiA", "hpSinPsiA", HistType::kTHnSparseF, {axisGrp.configcentAxis, thnAxisres});
       histos.add("hpSinPsiC", "hpSinPsiC", HistType::kTHnSparseF, {axisGrp.configcentAxis, thnAxisres});*/
       if (randGrp.useSP) {
+
+        if (fillSPDiagnostics) {
+          AxisSpec spMomentAxis{
+            77, -0.5, 76.5, "SP moment index"};
+
+          AxisSpec epMomentAxis{
+            120, -0.5, 119.5, "EP moment index"};
+
+          AxisSpec eventMomentAxis{
+            9, -0.5, 8.5, "Event moment index"};
+
+          AxisSpec eventEPMomentAxis{
+            18, -0.5, 17.5, "Event EP moment index"};
+
+          for (const auto* species : {"Lambda", "AntiLambda"}) {
+
+            std::string prefix = "hSparse";
+            prefix += species;
+
+            histos.add(
+              prefix + "SPDiagJoint",
+              "Exact SP joint moments",
+              HistType::kTH3D,
+              {thnAxisInvMass,
+               axisGrp.configcentAxis,
+               spMomentAxis});
+
+            histos.add(
+              prefix + "SPDiagEP",
+              "Cartesian EP moments",
+              HistType::kTH3D,
+              {thnAxisInvMass,
+               axisGrp.configcentAxis,
+               epMomentAxis});
+          }
+
+          histos.add(
+            "hSPDiagEventQ",
+            "Exact event Q-vector moments",
+            HistType::kTH2D,
+            {axisGrp.configcentAxis, eventMomentAxis});
+
+          histos.add(
+            "hSPDiagEventEP",
+            "Exact event unit Q-vector moments",
+            HistType::kTH2D,
+            {axisGrp.configcentAxis, eventEPMomentAxis});
+        }
+
         histos.add("hcentQxZDCA", "hcentQxZDCA", kTH2F, {axisGrp.configcentAxis, spAxis});
         histos.add("hcentQyZDCA", "hcentQyZDCA", kTH2F, {axisGrp.configcentAxis, spAxis});
         histos.add("hcentQxZDCC", "hcentQxZDCC", kTH2F, {axisGrp.configcentAxis, spAxis});
@@ -1025,6 +1076,273 @@ struct lambdapolsp {
   double modqxZDCC;
   double modqyZDCC;
 
+  template <typename HSP, typename HEP>
+  void fillSPDiagnosticMoments(
+    const HSP& hsp,
+    const HEP& hep,
+    double mass,
+    double cent,
+    double uxw,
+    double uyw,
+    double w,
+    double psiA,
+    double psiC)
+  {
+    const double xa = modqxZDCA;
+    const double ya = modqyZDCA;
+    const double xc = modqxZDCC;
+    const double yc = modqyZDCC;
+
+    if (!std::isfinite(uxw) ||
+        !std::isfinite(uyw) ||
+        !std::isfinite(w) ||
+        !std::isfinite(xa) ||
+        !std::isfinite(ya) ||
+        !std::isfinite(xc) ||
+        !std::isfinite(yc)) {
+      return;
+    }
+
+    const double w2 = w * w;
+
+    // Rotated daughter vector:
+    // x = sin(phi*) / A0
+    // y = -cos(phi*) / A0
+
+    const double x = uyw;
+    const double y = -uxw;
+
+    // All Cartesian SP correlations
+    const std::array<double, 10> z{
+
+      x, // 0: daughter x
+      y, // 1: daughter y
+
+      x * xa, // 2: XX A
+      y * ya, // 3: YY A
+      x * ya, // 4: XY A
+      y * xa, // 5: YX A
+
+      x * xc, // 6: XX C
+      y * yc, // 7: YY C
+      x * yc, // 8: XY C
+      y * xc  // 9: YX C
+    };
+
+    int k = 0;
+
+    auto fillMoment = [&](double value) {
+      histos.fill(
+        hsp, mass, cent,
+        static_cast<double>(k++), value);
+    };
+
+    // Sum of candidate weights
+    fillMoment(w);
+    fillMoment(w2);
+
+    // First moments
+    for (double v : z) {
+      fillMoment(w * v);
+    }
+
+    // First moments weighted by w^2
+    for (double v : z) {
+      fillMoment(w2 * v);
+    }
+
+    // Second and mixed moments
+    for (std::size_t i = 0; i < z.size(); ++i) {
+      for (std::size_t j = i; j < z.size(); ++j) {
+        fillMoment(w2 * z[i] * z[j]);
+      }
+    }
+
+    // ==========================================
+    // EP Cartesian correlations using unit Q
+    // ==========================================
+    const double magA = std::hypot(xa, ya);
+    const double magC = std::hypot(xc, yc);
+
+    if (!(magA > 0.) ||
+        !(magC > 0.) ||
+        !std::isfinite(magA) ||
+        !std::isfinite(magC) ||
+        !std::isfinite(psiA) ||
+        !std::isfinite(psiC)) {
+      return;
+    }
+
+    auto fillUnitEP = [&](int plane,
+                          double qx,
+                          double qy) {
+      const double mag = std::hypot(qx, qy);
+
+      if (!(mag > 0.) || !std::isfinite(mag)) {
+        return;
+      }
+
+      const double cosPsi = qx / mag;
+      const double sinPsi = qy / mag;
+
+      const std::array<double, 4> ep{
+
+        x * cosPsi, // XX
+        y * sinPsi, // YY
+        x * sinPsi, // XY
+        y * cosPsi  // YX
+      };
+
+      int slot = 20 * plane;
+
+      auto fillEP = [&](double value) {
+        histos.fill(
+          hep, mass, cent,
+          static_cast<double>(slot++), value);
+      };
+
+      // Weight sums
+      fillEP(w);
+      fillEP(w2);
+
+      // First moments
+      for (double v : ep) {
+        fillEP(w * v);
+      }
+
+      // First moments weighted by w^2
+      for (double v : ep) {
+        fillEP(w2 * v);
+      }
+
+      // Second and mixed moments
+      for (std::size_t i = 0; i < ep.size(); ++i) {
+        for (std::size_t j = i; j < ep.size(); ++j) {
+          fillEP(w2 * ep[i] * ep[j]);
+        }
+      }
+    };
+
+    // ZDCA
+    fillUnitEP(0, xa, ya);
+
+    // ZDCC
+    fillUnitEP(1, xc, yc);
+
+    // Combined spectator plane: C - A
+    fillUnitEP(2, xc - xa, yc - ya);
+
+    // Shift-calibrated EP components
+    const double cosPsiA = std::cos(psiA);
+    const double sinPsiA = std::sin(psiA);
+
+    const double cosPsiC = std::cos(psiC);
+    const double sinPsiC = std::sin(psiC);
+
+    // Shift-calibrated ZDCA
+    fillUnitEP(3, cosPsiA, sinPsiA);
+
+    // Shift-calibrated ZDCC
+    fillUnitEP(4, cosPsiC, sinPsiC);
+
+    // Reconstruct Q-vectors using shifted angles
+    // const double magA = std::hypot(xa, ya);
+    // const double magC = std::hypot(xc, yc);
+
+    const double qxShift =
+      magC * cosPsiC - magA * cosPsiA;
+
+    const double qyShift =
+      magC * sinPsiC - magA * sinPsiA;
+
+    // Combined shift-calibrated spectator plane
+    fillUnitEP(5, qxShift, qyShift);
+  }
+
+  void fillSPDiagnosticEvent(
+    double cent,
+    double psiA,
+    double psiC)
+  {
+    const double xa = modqxZDCA;
+    const double ya = modqyZDCA;
+    const double xc = modqxZDCC;
+    const double yc = modqyZDCC;
+
+    if (!std::isfinite(xa) ||
+        !std::isfinite(ya) ||
+        !std::isfinite(xc) ||
+        !std::isfinite(yc)) {
+      return;
+    }
+
+    auto fillEventMoments = [&](const auto& name,
+                                double a,
+                                double b,
+                                double c,
+                                double d,
+                                int offset = 0) {
+      const std::array<double, 9> values{
+
+        1.0, // Number of events
+
+        a, // XA
+        b, // YA
+        c, // XC
+        d, // YC
+
+        a * c, // XA XC
+        b * d, // YA YC
+        a * d, // XA YC
+        b * c  // YA XC
+      };
+
+      for (std::size_t i = 0;
+           i < values.size(); ++i) {
+
+        histos.fill(
+          name,
+          cent,
+          static_cast<double>(offset + i),
+          values[i]);
+      }
+    };
+
+    // SP event-level moments
+    fillEventMoments(
+      HIST("hSPDiagEventQ"),
+      xa, ya, xc, yc);
+
+    // EP event-level moments
+    const double magA = std::hypot(xa, ya);
+    const double magC = std::hypot(xc, yc);
+
+    if (magA > 0. && magC > 0. &&
+        std::isfinite(magA) &&
+        std::isfinite(magC) &&
+        std::isfinite(psiA) &&
+        std::isfinite(psiC)) {
+
+      // Unshifted EP moments: slots 0-8
+      fillEventMoments(
+        HIST("hSPDiagEventEP"),
+        xa / magA,
+        ya / magA,
+        xc / magC,
+        yc / magC,
+        0);
+
+      // Shift-calibrated EP moments: slots 9-17
+      fillEventMoments(
+        HIST("hSPDiagEventEP"),
+        std::cos(psiA),
+        std::sin(psiA),
+        std::cos(psiC),
+        std::sin(psiC),
+        9);
+    }
+  }
+
   void fillHistograms(bool tag1, bool tag2, const ROOT::Math::PxPyPzMVector& particle,
                       const ROOT::Math::PxPyPzMVector& daughter,
                       double psiZDCC, double psiZDCA, double psiZDC, double centrality,
@@ -1340,6 +1658,25 @@ struct lambdapolsp {
       // Lambda
       if (tag1) {
 
+        if (fillSPDiagnostics &&
+            analyzeLambda &&
+            candpt >= 0.5 &&
+            candpt < 5.0 &&
+            std::isfinite(acvalue) &&
+            acvalue > 0.) {
+
+          fillSPDiagnosticMoments(
+            HIST("hSparseLambdaSPDiagJoint"),
+            HIST("hSparseLambdaSPDiagEP"),
+            candmass,
+            centrality,
+            uxwgt,
+            uywgt,
+            wgtfactor,
+            psiZDCA,
+            psiZDCC);
+        }
+
         fillSPextra(HIST("hSparseLambdaSP_xXAwgt"), xXAwgt);
         fillSPextra(HIST("hSparseLambdaSP_yYAwgt"), yYAwgt);
         fillSPextra(HIST("hSparseLambdaSP_xXCwgt"), xXCwgt);
@@ -1359,6 +1696,25 @@ struct lambdapolsp {
 
       // AntiLambda
       if (tag2) {
+
+        if (fillSPDiagnostics &&
+            analyzeLambda &&
+            candpt >= 0.5 &&
+            candpt < 5.0 &&
+            std::isfinite(acvalue) &&
+            acvalue > 0.) {
+
+          fillSPDiagnosticMoments(
+            HIST("hSparseAntiLambdaSPDiagJoint"),
+            HIST("hSparseAntiLambdaSPDiagEP"),
+            candmass,
+            centrality,
+            uxwgt,
+            uywgt,
+            wgtfactor,
+            psiZDCA,
+            psiZDCC);
+        }
 
         fillSPextra(HIST("hSparseAntiLambdaSP_xXAwgt"), xXAwgt);
         fillSPextra(HIST("hSparseAntiLambdaSP_yYAwgt"), yYAwgt);
@@ -1718,6 +2074,9 @@ struct lambdapolsp {
       // histos.fill(HIST("hVtxZ"), collision.posZ());
       if (randGrp.useSP) {
         histos.fill(HIST("hpRes"), centrality, ((modqxZDCA * modqxZDCC) + (modqyZDCA * modqyZDCC)));
+        if (fillSPDiagnostics) {
+          fillSPDiagnosticEvent(centrality, psiZDCA, psiZDCC);
+        }
         histos.fill(HIST("hcentQxZDCA"), centrality, modqxZDCA);
         histos.fill(HIST("hcentQyZDCA"), centrality, modqyZDCA);
         histos.fill(HIST("hcentQxZDCC"), centrality, modqxZDCC);
@@ -2197,6 +2556,9 @@ struct lambdapolsp {
         }
         // histos.fill(HIST("hpRes"), centrality, ((modqxZDCA * modqxZDCC) + (modqyZDCA * modqyZDCC)));
         histos.fill(HIST("hpRes"), centrality, cosPsiAminusC);
+        if (fillSPDiagnostics) {
+          fillSPDiagnosticEvent(centrality, psiZDCA, psiZDCC);
+        }
         histos.fill(HIST("hcentQxZDCA"), centrality, modqxZDCA);
         histos.fill(HIST("hcentQyZDCA"), centrality, modqyZDCA);
         histos.fill(HIST("hcentQxZDCC"), centrality, modqxZDCC);
