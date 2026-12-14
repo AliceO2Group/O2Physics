@@ -608,10 +608,10 @@ struct FlowSmallSystems {
     }
     std::array<std::string, 8> etaGapsFlag = {"2-sub |#Delta#eta|>0", "2-sub |#Delta#eta|>0.2", "2-sub |#Delta#eta|>0.4", "2-sub |#Delta#eta|>0.6", "2-sub |#Delta#eta|>0.8", "2-sub |#Delta#eta|>1.0", "2-sub |#Delta#eta|>1.2", "2-sub |#Delta#eta|>1.4"};
     if (cfgGetNumberOfCorr) {
-      registryCorr.add("hTwoParticleCorrelations", "2 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
-      registryCorr.add("hFourParticleCorrelations", "4 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
-      registryCorr.add("hSixParticleCorrelations", "6 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
-      registryCorr.add("hEightParticleCorrelations", "8 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
+      registryCorr.add("hTwoParticleCorrelations", "2 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
+      registryCorr.add("hFourParticleCorrelations", "4 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
+      registryCorr.add("hSixParticleCorrelations", "6 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
+      registryCorr.add("hEightParticleCorrelations", "8 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
       for (uint iSet = 0; iSet < static_cast<uint>(EtaGapCounter); iSet++) {
         registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->GetYaxis()->SetBinLabel(iSet + 1, etaGapsFlag[iSet].c_str());
         registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->GetYaxis()->SetBinLabel(iSet + 1, etaGapsFlag[iSet].c_str());
@@ -906,30 +906,30 @@ struct FlowSmallSystems {
     }
   }
   template <typename T>
-  inline void fillCorelationCounter(const int& nchRaw, const std::array<T, EtaGapCounter>& trackCorr)
+  inline void fillCorelationCounter(const int& xBin, const std::array<T, EtaGapCounter>& trackCorr) // rename nchRaw for something more general
   {
     float binContent = 0;
     float nCorrelations = 0;
     for (uint iRegion = 0; iRegion < static_cast<int>(EtaGapCounter); iRegion++) {
       if (trackCorr[iRegion].forward > static_cast<float>(Min2PC) && trackCorr[iRegion].backward > static_cast<float>(Min2PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * trackCorr[iRegion].backward;
-        registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
       if (trackCorr[iRegion].forward > static_cast<float>(Min4PC) && trackCorr[iRegion].backward > static_cast<float>(Min4PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * (trackCorr[iRegion].forward - 1) * trackCorr[iRegion].backward * (trackCorr[iRegion].backward - 1) / 4.;
-        registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
       if (trackCorr[iRegion].forward > static_cast<float>(Min6PC) && trackCorr[iRegion].backward > static_cast<float>(Min6PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * (trackCorr[iRegion].forward - 1) * (trackCorr[iRegion].forward - 2) * trackCorr[iRegion].backward * (trackCorr[iRegion].backward - 1) * (trackCorr[iRegion].backward - 2) / 36.;
-        registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
       if (trackCorr[iRegion].forward > static_cast<float>(Min8PC) && trackCorr[iRegion].backward > static_cast<float>(Min8PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * (trackCorr[iRegion].forward - 1) * (trackCorr[iRegion].forward - 2) * (trackCorr[iRegion].forward - 3) * trackCorr[iRegion].backward * (trackCorr[iRegion].backward - 1) * (trackCorr[iRegion].backward - 2) * (trackCorr[iRegion].backward - 3) / 576;
-        registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
     }
   }
@@ -937,7 +937,7 @@ struct FlowSmallSystems {
   void fillOutputObjects(const float& cent, const int& nchRaw, const float& nchCorrected, const double& rndm, const std::array<T, EtaGapCounter>& trackCorr)
   {
     if (cfgGetNumberOfCorr && fct == Data) {
-      fillCorelationCounter(nchRaw, trackCorr);
+      fillCorelationCounter((cfgGFWSettings.cfgUseNch) ? nchRaw : cent, trackCorr); // change based on the setting - we need it for Bayesian!
     }
     if ((cfgGFWSettings.cfgUseGFW && fct == Data) || (cfgToyMC.useToyMC && fct == ToyMC)) {
       double xAxis = (cfgGFWSettings.cfgUseNch) ? nchCorrected : cent;
