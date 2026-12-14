@@ -215,6 +215,7 @@ namespace bjetpid
 DECLARE_SOA_COLUMN(HasTPC, hasTPC, bool);
 DECLARE_SOA_COLUMN(HasTOF, hasTOF, bool);
 DECLARE_SOA_COLUMN(IsEvTimeDefined, isEvTimeDefined, bool);
+DECLARE_SOA_COLUMN(MatchedPdgCode, matchedPdgCode, int32_t); //! Signed truth PDG code, or 0 for an unmatched track
 } // namespace bjetpid
 
 // One row per stored GNN track in PID mode, including tracks without a detector match.
@@ -222,7 +223,7 @@ DECLARE_SOA_TABLE(BJetTracksPID, "AOD", "BJETTRACKPID",
                   bjetpid::HasTPC, track::TPCSignal, track::TPCInnerParam,
                   bjetpid::HasTOF, track::TOFChi2, bjetpid::IsEvTimeDefined, pidtofbeta::Beta,
                   pidtpc::TPCNSigmaPi, pidtpc::TPCNSigmaKa, pidtpc::TPCNSigmaPr,
-                  pidtof::TOFNSigmaPi, pidtof::TOFNSigmaKa, pidtof::TOFNSigmaPr);
+                  pidtof::TOFNSigmaPi, pidtof::TOFNSigmaKa, pidtof::TOFNSigmaPr, bjetpid::MatchedPdgCode);
 
 namespace truthTracksInfo
 {
@@ -720,10 +721,11 @@ struct BJetTreeCreator {
       if (produceTree) {
         if constexpr (mode == GnnTrackMode::WithPID) {
           const auto track = constituent.template track_as<OriginalTracksWithPID>();
+          const int32_t matchedPdgCode = constituent.has_mcParticle() ? constituent.template mcParticle_as<aod::JetParticles>().pdgCode() : 0;
           bjetTracksPIDTable(track.hasTPC(), track.tpcSignal(), track.tpcInnerParam(),
                              track.hasTOF(), track.tofChi2(), track.isEvTimeDefined(), track.beta(),
                              track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
-                             track.tofNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPr());
+                             track.tofNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPr(), matchedPdgCode);
         }
         bjetTracksParamsTable(bjetParamsTable.lastIndex() + 1, constituent.pt(), constituent.eta(), dotProduct, dotProduct / analysisJet.p(), deltaRJetTrack, std::abs(constituent.dcaXY()) * sign, constituent.sigmadcaXY(), std::abs(constituent.dcaZ()) * sign, constituent.sigmadcaZ(), constituent.sigmadcaXYZ(), constituent.p() / analysisJet.p(), 0.);
       }
@@ -999,7 +1001,7 @@ struct BJetTreeCreator {
   }
   PROCESS_SWITCH(BJetTreeCreator, processMCJetsForGNNExtrb, "jet information in MC for GNN with original-track quality variables", false);
 
-  void processMCJetsForGNNWithPID(FilteredCollisionMCDOutlier::iterator const& collision, MCDJetTableForGNN const& MCDjets, JetTracksMCDwID const& allTracks, soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef> const&, AnalysisCollisionsMCPOutlier const&, OriginalTracksWithPID const&)
+  void processMCJetsForGNNWithPID(FilteredCollisionMCDOutlier::iterator const& collision, MCDJetTableForGNN const& MCDjets, JetTracksMCDwID const& allTracks, soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef> const&, AnalysisCollisionsMCPOutlier const&, OriginalTracksWithPID const&, aod::JetParticles const&)
   {
     fillMCJetsForGNN<GnnTrackMode::WithPID>(collision, MCDjets, allTracks);
   }
