@@ -239,10 +239,10 @@ struct ForwardCorrelations {
   OutputObj<CorrelationContainer> sameEventFt0aFt0c{"sameEvent_FT0A_FT0C"};
   OutputObj<CorrelationContainer> mixedEventFt0aFt0c{"mixedEvent_FT0A_FT0C"};
 
-  Preslice<aod::ForwardDerivedCentralTracks> perColCentralTracks = aod::fwdcorrderivedcentraltrk::forwardDerivedCollisionId;
-  Preslice<aod::ForwardDerivedMftTracks> perColMftTracks = aod::fwdcorrderivedmfttrk::forwardDerivedCollisionId;
-  Preslice<aod::ForwardDerivedFt0aPseudoTracks> perColFt0aTracks = aod::fwdcorrderivedfit::forwardDerivedCollisionId;
-  Preslice<aod::ForwardDerivedFt0cPseudoTracks> perColFt0cTracks = aod::fwdcorrderivedfit::forwardDerivedCollisionId;
+  Preslice<aod::ForwardDerivedCentralTracks> perColCentralTracks = aod::fwdcorrderivedcentraltrk::collisionId;
+  Preslice<aod::ForwardDerivedMftTracks> perColMftTracks = aod::fwdcorrderivedmfttrk::collisionId;
+  Preslice<aod::ForwardDerivedFt0aPseudoTracks> perColFt0aTracks = aod::fwdcorrderivedfit::collisionId;
+  Preslice<aod::ForwardDerivedFt0cPseudoTracks> perColFt0cTracks = aod::fwdcorrderivedfit::collisionId;
 
   template <CorrelationCase Case>
   void addHistograms()
@@ -849,7 +849,7 @@ struct ForwardCorrelations {
   {
     auto getMultiplicity = [&tracksTpc, this](aod::ForwardDerivedCollisions::iterator const& collision) {
       if (configCollision.useMultiplicityFromTracks) {
-        auto slicedTpc = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::forwardDerivedCollisionId, collision.globalIndex(), this->cache);
+        auto slicedTpc = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::collisionId, collision.globalIndex(), this->cache);
         return configCollision.useCorrectedMultiplicityFromTracks ? getCorrectedMultiplicity(slicedTpc) : static_cast<float>(slicedTpc.size());
       }
       return getMultiplicityEstimator(collision, false);
@@ -869,7 +869,7 @@ struct ForwardCorrelations {
 
       loadEfficiencyCorrection(collision1.timestamp());
 
-      auto slicedTpcTracks = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::forwardDerivedCollisionId, collision1.globalIndex(), cache);
+      auto slicedTpcTracks = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::collisionId, collision1.globalIndex(), cache);
       float multiplicity = 0.f;
       float centrality = -1.f;
       float centralityWeight = 1.f;

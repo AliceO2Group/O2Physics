@@ -679,7 +679,7 @@ struct ForwardCorrelationsTrackProducer {
 
     for (auto const& track : tracksPerCollision) {
 
-      forwardDerivedCentralTrack(it->second,
+      forwardDerivedCentralTrack(static_cast<int32_t>(it->second),
                                  track.pt(), track.eta(), track.phi(), track.dcaXY(), track.dcaZ(),
                                  track.tpcNClsFound(), track.tpcNClsCrossedRows(), track.itsNCls());
       if (!configTask.removeQa) {
@@ -718,7 +718,7 @@ struct ForwardCorrelationsTrackProducer {
       auto phiMftTrack = mftTrack.phi();
       o2::math_utils::bringTo02Pi(phiMftTrack);
 
-      forwardDerivedMftTrack(it->second,
+      forwardDerivedMftTrack(static_cast<int32_t>(it->second),
                              mftTrack.pt(), mftTrack.eta(), phiMftTrack,
                              mftTrack.nClusters(), mftTrack.chi2(), mftTrack.isCA(),
                              reassociated3dMftTrack.bestDCAXY(), reassociated3dMftTrack.bestDCAZ(),
@@ -766,7 +766,7 @@ struct ForwardCorrelationsTrackProducer {
       auto phi = getPhiFT0(channelId, isFT0A);
       auto eta = getEtaFT0(channelId, isFT0A);
 
-      forwardDerivedFt0aPseudoTrack(it->second, channelId, eta, phi, amplitude, amplitudeCorrected, isInnerOrOuter(channelId, isFT0A));
+      forwardDerivedFt0aPseudoTrack(static_cast<int32_t>(it->second), channelId, eta, phi, amplitude, amplitudeCorrected, isInnerOrOuter(channelId, isFT0A));
       if (!configTask.removeQa) {
         registry.fill(HIST("hFT0AEta"), eta);
         registry.fill(HIST("hFT0APhi"), phi);
@@ -802,7 +802,7 @@ struct ForwardCorrelationsTrackProducer {
       auto phi = getPhiFT0(channelId, isFT0C);
       auto eta = getEtaFT0(channelId, isFT0C);
 
-      forwardDerivedFt0cPseudoTrack(it->second, channelId, eta, phi, amplitude, amplitudeCorrected, isInnerOrOuter(channelId, isFT0C));
+      forwardDerivedFt0cPseudoTrack(static_cast<int32_t>(it->second), channelId, eta, phi, amplitude, amplitudeCorrected, isInnerOrOuter(channelId, isFT0C));
       if (!configTask.removeQa) {
         registry.fill(HIST("hFT0CEta"), eta);
         registry.fill(HIST("hFT0CPhi"), phi);

@@ -53,7 +53,7 @@ using ForwardDerivedCollision = ForwardDerivedCollisions::iterator;
 // =========================================================
 namespace fwdcorrderivedcentraltrk
 {
-DECLARE_SOA_INDEX_COLUMN(ForwardDerivedCollision, forwardDerivedCollision);
+DECLARE_SOA_COLUMN(CollisionId, collisionId, int32_t);
 DECLARE_SOA_COLUMN(Pt, pt, float);
 DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
@@ -66,7 +66,7 @@ DECLARE_SOA_COLUMN(ITSNCls, itsNCls, uint8_t);
 
 DECLARE_SOA_TABLE(ForwardDerivedCentralTracks, "AOD", "FWDCENTRALTRK",
                   o2::soa::Index<>,
-                  fwdcorrderivedcentraltrk::ForwardDerivedCollisionId,
+                  fwdcorrderivedcentraltrk::CollisionId,
                   fwdcorrderivedcentraltrk::Pt,
                   fwdcorrderivedcentraltrk::Eta,
                   fwdcorrderivedcentraltrk::Phi,
@@ -82,7 +82,7 @@ using ForwardDerivedCentralTrack = ForwardDerivedCentralTracks::iterator;
 // =========================================================
 namespace fwdcorrderivedmfttrk
 {
-DECLARE_SOA_INDEX_COLUMN(ForwardDerivedCollision, forwardDerivedCollision);
+DECLARE_SOA_COLUMN(CollisionId, collisionId, int32_t);
 DECLARE_SOA_COLUMN(Pt, pt, float);
 DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
@@ -96,7 +96,7 @@ DECLARE_SOA_COLUMN(AmbDegree, ambDegree, int);
 
 DECLARE_SOA_TABLE(ForwardDerivedMftTracks, "AOD", "FWDMFTTRK",
                   o2::soa::Index<>,
-                  fwdcorrderivedmfttrk::ForwardDerivedCollisionId,
+                  fwdcorrderivedmfttrk::CollisionId,
                   fwdcorrderivedmfttrk::Pt,
                   fwdcorrderivedmfttrk::Eta,
                   fwdcorrderivedmfttrk::Phi,
@@ -113,7 +113,7 @@ using ForwardDerivedMftTrack = ForwardDerivedMftTracks::iterator;
 // =========================================================
 namespace fwdcorrderivedfit
 {
-DECLARE_SOA_INDEX_COLUMN(ForwardDerivedCollision, forwardDerivedCollision);
+DECLARE_SOA_COLUMN(CollisionId, collisionId, int32_t);
 DECLARE_SOA_COLUMN(ChannelId, channelId, uint8_t);
 DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
@@ -124,7 +124,7 @@ DECLARE_SOA_COLUMN(IsInnerOrOuter, isInnerOrOuter, int);           // 1 = inner,
 
 DECLARE_SOA_TABLE(ForwardDerivedFt0aPseudoTracks, "AOD", "FWDFT0APTRK",
                   o2::soa::Index<>,
-                  fwdcorrderivedfit::ForwardDerivedCollisionId,
+                  fwdcorrderivedfit::CollisionId,
                   fwdcorrderivedfit::ChannelId,
                   fwdcorrderivedfit::Eta,
                   fwdcorrderivedfit::Phi,
@@ -135,7 +135,7 @@ using ForwardDerivedFt0aPseudoTrack = ForwardDerivedFt0aPseudoTracks::iterator;
 
 DECLARE_SOA_TABLE(ForwardDerivedFt0cPseudoTracks, "AOD", "FWDFT0CPTRK",
                   o2::soa::Index<>,
-                  fwdcorrderivedfit::ForwardDerivedCollisionId,
+                  fwdcorrderivedfit::CollisionId,
                   fwdcorrderivedfit::ChannelId,
                   fwdcorrderivedfit::Eta,
                   fwdcorrderivedfit::Phi,
