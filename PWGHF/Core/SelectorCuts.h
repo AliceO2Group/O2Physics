@@ -614,7 +614,7 @@ static const std::vector<std::string> labelsCutVar = {"mLc", "mK0s", "mLambda", 
 namespace hf_cuts_dplus_to_pi_k_pi
 {
 static constexpr int NBinsPt = 12;
-static constexpr int NCutVars = 8;
+static constexpr int NCutVars = 9;
 // default values for the pT bin edges (can be used to configure histogram axis)
 // offset by 1 from the bin numbers in cuts array
 constexpr double BinsPt[NBinsPt + 1] = {
@@ -635,18 +635,18 @@ const auto vecBinsPt = std::vector<double>{BinsPt, BinsPt + NBinsPt + 1};
 
 // default values for the cuts
 // selections from pp at 5 TeV 2017 analysis https://alice-notes.web.cern.ch/node/808
-constexpr double Cuts[NBinsPt][NCutVars] = {{0.2, 0.3, 0.3, 0.07, 6., 0.96, 0.985, 2.5},  /* 1  < pT < 2  */
-                                            {0.2, 0.3, 0.3, 0.07, 5., 0.96, 0.985, 2.5},  /* 2  < pT < 3  */
-                                            {0.2, 0.3, 0.3, 0.10, 5., 0.96, 0.980, 2.5},  /* 3  < pT < 4  */
-                                            {0.2, 0.3, 0.3, 0.10, 5., 0.96, 0.000, 2.5},  /* 4  < pT < 5  */
-                                            {0.2, 0.3, 0.3, 0.10, 5., 0.96, 0.000, 2.5},  /* 5  < pT < 6  */
-                                            {0.2, 0.3, 0.3, 0.10, 5., 0.96, 0.000, 2.5},  /* 6  < pT < 7  */
-                                            {0.2, 0.3, 0.3, 0.10, 5., 0.96, 0.000, 2.5},  /* 7  < pT < 8  */
-                                            {0.2, 0.3, 0.3, 0.12, 5., 0.96, 0.000, 2.5},  /* 8  < pT < 10 */
-                                            {0.2, 0.3, 0.3, 0.12, 5., 0.96, 0.000, 2.5},  /* 10 < pT < 12 */
-                                            {0.2, 0.3, 0.3, 0.12, 5., 0.96, 0.000, 2.5},  /* 12 < pT < 16 */
-                                            {0.2, 0.3, 0.3, 0.12, 5., 0.96, 0.000, 2.5},  /* 16 < pT < 24 */
-                                            {0.2, 0.3, 0.3, 0.20, 5., 0.94, 0.000, 2.5}}; /* 24 < pT < 36 */
+constexpr double Cuts[NBinsPt][NCutVars] = {{0.2, 0.3, 0.3, 2, 0.07, 6., 0.96, 0.985, 2.5},  /* 1  < pT < 2  */
+                                            {0.2, 0.3, 0.3, 2, 0.07, 5., 0.96, 0.985, 2.5},  /* 2  < pT < 3  */
+                                            {0.2, 0.3, 0.3, 2, 0.10, 5., 0.96, 0.980, 2.5},  /* 3  < pT < 4  */
+                                            {0.2, 0.3, 0.3, 2, 0.10, 5., 0.96, 0.000, 2.5},  /* 4  < pT < 5  */
+                                            {0.2, 0.3, 0.3, 2, 0.10, 5., 0.96, 0.000, 2.5},  /* 5  < pT < 6  */
+                                            {0.2, 0.3, 0.3, 2, 0.10, 5., 0.96, 0.000, 2.5},  /* 6  < pT < 7  */
+                                            {0.2, 0.3, 0.3, 2, 0.10, 5., 0.96, 0.000, 2.5},  /* 7  < pT < 8  */
+                                            {0.2, 0.3, 0.3, 2, 0.12, 5., 0.96, 0.000, 2.5},  /* 8  < pT < 10 */
+                                            {0.2, 0.3, 0.3, 2, 0.12, 5., 0.96, 0.000, 2.5},  /* 10 < pT < 12 */
+                                            {0.2, 0.3, 0.3, 2, 0.12, 5., 0.96, 0.000, 2.5},  /* 12 < pT < 16 */
+                                            {0.2, 0.3, 0.3, 2, 0.12, 5., 0.96, 0.000, 2.5},  /* 16 < pT < 24 */
+                                            {0.2, 0.3, 0.3, 2, 0.20, 5., 0.94, 0.000, 2.5}}; /* 24 < pT < 36 */
 
 // row labels
 static const std::vector<std::string> labelsPt = {
@@ -664,7 +664,7 @@ static const std::vector<std::string> labelsPt = {
   "pT bin 11"};
 
 // column labels
-static const std::vector<std::string> labelsCutVar = {"deltaM", "pT Pi", "pT K", "decay length", "normalized decay length XY", "cos pointing angle", "cos pointing angle XY", "max normalized deltaIP"};
+static const std::vector<std::string> labelsCutVar = {"deltaM", "pT Pi", "pT K", "min M(piKpi)-M(Kpi)", "decay length", "normalized decay length XY", "cos pointing angle", "cos pointing angle XY", "max normalized deltaIP"};
 } // namespace hf_cuts_dplus_to_pi_k_pi
 
 namespace hf_cuts_ds_to_k_k_pi

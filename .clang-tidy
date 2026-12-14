@@ -14,6 +14,7 @@ Checks:
   - -bugprone-forwarding-reference-overload
   - -bugprone-implicit-widening-of-multiplication-result # Specific cases irrelevant in this repo
   - -bugprone-lambda-function-name
+  - -bugprone-macro-parentheses
   - -bugprone-no-escape
   - -bugprone-posix-return
   - -bugprone-signal-handler
@@ -112,26 +113,6 @@ WarningsAsErrors: >-
   *,
   -readability-braces-around-statements,
   -readability-suspicious-call-argument,
-  -bugprone-assignment-in-if-condition,
-  -bugprone-branch-clone,
-  -bugprone-copy-constructor-init,
-  -bugprone-empty-catch,
-  -bugprone-exception-escape,
-  -bugprone-fold-init-type,
-  -bugprone-incorrect-roundings,
-  -bugprone-integer-division,
-  -bugprone-macro-parentheses,
-  -bugprone-narrowing-conversions,
-  -bugprone-non-zero-enum-to-bool-conversion,
-  -bugprone-redundant-branch-condition,
-  -bugprone-reserved-identifier,
-  -bugprone-suspicious-include,
-  -bugprone-suspicious-missing-comma,
-  -bugprone-switch-missing-default-case,
-  -bugprone-too-small-loop-variable,
-  -bugprone-unchecked-optional-access,
-  -bugprone-unsafe-functions,
-  -bugprone-unused-local-non-trivial-variable,
   -cppcoreguidelines-avoid-const-or-ref-data-members,
   -cppcoreguidelines-avoid-non-const-global-variables,
   -cppcoreguidelines-init-variables,
@@ -149,6 +130,22 @@ WarningsAsErrors: >-
 # Positives for the following checks are currently being fixed and should be reported as errors.
 # clang-analyzer-*
 # clang-diagnostic-*
+# bugprone-assignment-in-if-condition
+# bugprone-branch-clone
+# bugprone-copy-constructor-init
+# bugprone-empty-catch
+# bugprone-exception-escape
+# bugprone-incorrect-roundings
+# bugprone-integer-division
+# bugprone-narrowing-conversions
+# bugprone-non-zero-enum-to-bool-conversion
+# bugprone-redundant-branch-condition
+# bugprone-reserved-identifier
+# bugprone-suspicious-missing-comma
+# bugprone-switch-missing-default-case
+# bugprone-too-small-loop-variable
+# bugprone-unchecked-optional-access
+# bugprone-unused-local-non-trivial-variable
 # cppcoreguidelines-pro-type-const-cast
 # cppcoreguidelines-pro-type-cstyle-cast
 # cppcoreguidelines-pro-type-reinterpret-cast

@@ -639,7 +639,7 @@ class decay3bodyBuilderHelper
     decay3body.momDeuteron[2] = kfpDeuteron.GetPz();
 
     // candidate mass
-    float mass, massErr;
+    float mass = NAN, massErr = NAN;
     KFH3L.GetMass(mass, massErr);
     decay3body.mass = mass;
 

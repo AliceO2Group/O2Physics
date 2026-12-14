@@ -58,7 +58,8 @@ enum JCollisionSel {
 };
 
 enum JCollisionSubGeneratorId {
-  none = -1,      // for MC events in general purpose MC
+  none = -2,      // for reconstructed collisions with no corresponding MC collision
+  mbMC = -1,      // for MC events in general purpose MC
   mbGap = 0,      // for MB gap events in gap-triggered MCs (like jet-jet and gamma-jet)
   hardProcess = 1 // for hard process / signal events in jet-jet and gamma-jet MCs
 };
@@ -741,7 +742,7 @@ std::vector<int> initialiseClusterDefinitions(const std::string& clusterDefiniti
     return clusterDefinitionsVec;
   }
   size_t start = 0;
-  size_t end;
+  size_t end = 0;
   while ((end = clusterDefinitions.find(',', start)) != std::string::npos) {
     clusterDefinitionsVec.push_back(static_cast<int>(o2::aod::emcalcluster::getClusterDefinitionFromString(clusterDefinitions.substr(start, end - start))));
     start = end + 1;

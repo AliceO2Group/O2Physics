@@ -71,7 +71,7 @@ struct spvector {
   } cfgCcdbParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   Configurable<float> cfgCutVertex{"cfgCutVertex", 10.0f, "Accepted z-vertex range"};
@@ -504,11 +504,11 @@ struct spvector {
   int lastRunNumber = -999;
   TH2D* gainprofile = nullptr;
   TProfile* gainprofilevxy = nullptr;
-  std::array<THnF*, 6> hrecentereSpA;     // Array of 6 histograms
-  std::array<TH2F*, 6> hrecenterecentSpA; // Array of 5 histograms
-  std::array<TH2F*, 6> hrecenterevxSpA;   // Array of 5 histograms
-  std::array<TH2F*, 6> hrecenterevySpA;   // Array of 5 histograms
-  std::array<TH2F*, 6> hrecenterevzSpA;   // Array of 5 histograms
+  std::array<THnF*, 6> hrecentereSpA{};     // Array of 6 histograms
+  std::array<TH2F*, 6> hrecenterecentSpA{}; // Array of 5 histograms
+  std::array<TH2F*, 6> hrecenterevxSpA{};   // Array of 5 histograms
+  std::array<TH2F*, 6> hrecenterevySpA{};   // Array of 5 histograms
+  std::array<TH2F*, 6> hrecenterevzSpA{};   // Array of 5 histograms
   TProfile3D* shiftprofileA = nullptr;
   TProfile3D* shiftprofileC = nullptr;
   TH2F* hrecentereTimeSp1 = nullptr;

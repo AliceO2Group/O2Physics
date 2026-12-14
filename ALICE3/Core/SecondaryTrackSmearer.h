@@ -15,6 +15,8 @@
 #include "ALICE3/Core/FlatTrackSmearer.h"
 #include "ALICE3/Core/SecondaryLut.h"
 
+#include <CCDB/BasicCCDBManager.h>
+
 #include <memory>
 #include <unordered_map>
 
@@ -51,6 +53,17 @@ class SecondaryTrackSmearer
     mSkipUnreconstructed = value;
     mSmearer.skipUnreconstructed(value);
   }
+  void allowSmearingFailures(bool value)
+  {
+    mAllowSmearingFailures = value;
+    mSmearer.allowSmearingFailures(value);
+  }
+  /// Recover invalid cells using the nearest valid cell within maxDistance bin units.
+  void setNearestValidCellFallback(bool value, int maxDistance = 2)
+  {
+    mUseNearestValidCell = value;
+    mMaxFallbackDistance = maxDistance;
+  }
   void setWhatEfficiency(EfficiencyType value);
   void setCcdbManager(o2::ccdb::BasicCCDBManager* manager) { mCcdbManager = manager; }
 
@@ -79,6 +92,9 @@ class SecondaryTrackSmearer
   bool mUseEfficiency = true;
   bool mInterpolateEfficiency = false;
   bool mSkipUnreconstructed = true;
+  bool mAllowSmearingFailures = false; // keep MC parameters if there is no valid LUT entry or smearing gives NaN
+  bool mUseNearestValidCell = false;
+  int mMaxFallbackDistance = 2;
   EfficiencyType mWhatEfficiency = kWhatEfficiencyReco;
 };
 

@@ -21,6 +21,7 @@
 #include "PWGMM/Mult/DataModel/Index.h" // for Particles2Tracks table
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/ctpRateFetcher.h"
 #include "Common/Core/EventPlaneHelper.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/Centrality.h"
@@ -94,6 +95,7 @@ struct FlowEseTask {
     Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "Latest acceptable timestamp of creation for the object"};
   } cfgCcdbParam;
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  ctpRateFetcher rateFetcher;
   o2::ccdb::CcdbApi ccdbApi;
 
   Configurable<float> cfgCentSel{"cfgCentSel", 80., "Centrality selection"};
@@ -152,6 +154,7 @@ struct FlowEseTask {
   Configurable<std::string> cfgAccCorPath{"cfgAccCorPath", "", "path for pseudo acceptance correction"};
 
   struct : ConfigurableGroup {
+    Configurable<int> cfgGfwSelectionMode{"cfgGfwSelectionMode", 1, "Charged GFW selection: 1 original, 2 flow-task_Cent (710927)"};
     Configurable<float> cfgGfwPtMin{"cfgGfwPtMin", 0.2f, "Lower inclusive pT limit for GFW reference and POI tracks"};
     Configurable<float> cfgGfwPtMax{"cfgGfwPtMax", 3.0f, "Upper exclusive pT limit for GFW reference and POI tracks"};
     Configurable<double> cfgGfwEtaGap{"cfgGfwEtaGap", 0.3, "Full eta gap between the GFW subevents for v2 and v3"};
@@ -601,6 +604,9 @@ struct FlowEseTask {
     fMultPVCutHigh->SetParameters(2834.66, -87.0127, 0.915126, -0.00330136, 332.513, -12.3476, 0.251663, -0.00272819, 1.12242e-05);
 
     const int nPtBins = histos.get<TProfile2D>(HIST("psi2/h_PoiN03Gap22"))->GetXaxis()->GetNbins();
+    if (cfgGfwParam.cfgGfwSelectionMode != 1 && cfgGfwParam.cfgGfwSelectionMode != 2) {
+      LOGF(fatal, "cfgGfwSelectionMode must be 1 or 2");
+    }
     if (!(cfgGfwParam.cfgGfwPtMin.value >= 0.f && cfgGfwParam.cfgGfwPtMin.value < cfgGfwParam.cfgGfwPtMax.value)) {
       LOGF(fatal, "GFW requires 0 <= cfgGfwPtMin < cfgGfwPtMax");
     }
@@ -753,6 +759,47 @@ struct FlowEseTask {
       return o2::constants::math::PIHalf;
     }
     return -o2::constants::math::PIHalf;
+  }
+
+  // Input filter and Observable track cuts from flow-task_Cent, train 710927.
+  template <typename Track>
+  bool passesFlowTaskCentTrackFilter(const Track& track) const
+  {
+    return (track.isGlobalTrack() || track.isGlobalTrackSDD() == 1) &&
+           std::abs(track.eta()) < 0.8f && track.pt() > 0.2f && track.pt() < 1000.f;
+  }
+
+  template <typename Track>
+  bool passesFlowTaskCentObservableCuts(const Track& track) const
+  {
+    return passesFlowTaskCentTrackFilter(track) && track.tpcNClsFound() >= 50 && track.tpcNClsCrossedRows() >= 70 &&
+           track.itsNCls() >= 5 && track.tpcChi2NCl() < 2.5f && std::abs(track.dcaZ()) < 2.f &&
+           std::abs(track.dcaXY()) <= 7. * (0.0026 + 0.005 / std::pow(track.pt(), 1.01));
+  }
+
+  template <typename Collision, typename Tracks, typename BC>
+  bool passesFlowTaskCentEventCuts(const Collision& collision, const Tracks& tracks, const BC& bc)
+  {
+    using namespace o2::aod::evsel;
+    static constexpr std::array<int, 14> excludedRuns = {
+      544640, 544913, 545117, 545295, 545311, 544091, 544652, 544694, 545296, 545291, 544911, 544887, 544692, 545262};
+    if (!collision.sel8() || !(std::abs(collision.posZ()) < 10.f && collision.centFT0C() > 0.f && collision.centFT0C() < 100.f) ||
+        std::find(excludedRuns.begin(), excludedRuns.end(), bc.runNumber()) != excludedRuns.end()) {
+      return false;
+    }
+    if (!collision.selection_bit(kNoSameBunchPileup) || !collision.selection_bit(kNoTimeFrameBorder) ||
+        !collision.selection_bit(kIsGoodZvtxFT0vsPV) || !collision.selection_bit(kIsGoodITSLayersAll) ||
+        collision.trackOccupancyInTimeRange() < 0 || collision.trackOccupancyInTimeRange() > 2000) {
+      return false;
+    }
+    // flow-task checks the size of the filtered input slice before Observable cuts.
+    for (const auto& track : tracks) {
+      if (passesFlowTaskCentTrackFilter(track)) {
+        const double rateKHz = rateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), "ZNC hadronic") * 1.e-3;
+        return rateKHz >= 0. && rateKHz <= 20.;
+      }
+    }
+    return false;
   }
 
   template <typename TrackType>
@@ -995,21 +1042,24 @@ struct FlowEseTask {
     }
     if (fillEse || fillGfw) {
       for (const auto& trk : track) {
-        if (!selectionTrack(trk)) {
+        const bool originalTrack = selectionTrack(trk);
+        const bool useForEse = fillEse && originalTrack;
+        const bool useForGfw = fillGfw && (cfgGfwParam.cfgGfwSelectionMode == 2 ? passesFlowTaskCentObservableCuts(trk) : originalTrack);
+        if (!useForEse && !useForGfw) {
           continue;
         }
-        if (fillGfw) {
+        if (useForGfw) {
           histos.fill(HIST("QA/hCorrectionSummary"), 1.0);
         }
         double weff = 1.0;
         double wacc = 1.0;
         if (cfgGfwParam.cfgGfwEffCor && gfwState.gfwEffMap != nullptr) {
-          if (fillGfw && (trk.pt() < gfwState.gfwEffMap->GetXaxis()->GetXmin() || trk.pt() >= gfwState.gfwEffMap->GetXaxis()->GetXmax())) {
+          if (useForGfw && (trk.pt() < gfwState.gfwEffMap->GetXaxis()->GetXmin() || trk.pt() >= gfwState.gfwEffMap->GetXaxis()->GetXmax())) {
             histos.fill(HIST("QA/hCorrectionSummary"), 2.0);
           }
           const double efficiency = gfwState.gfwEffMap->GetBinContent(gfwState.gfwEffMap->FindBin(trk.pt()));
           if (efficiency <= 0.0) {
-            if (fillGfw) {
+            if (useForGfw) {
               histos.fill(HIST("QA/hCorrectionSummary"), 3.0);
             }
             continue;
@@ -1020,11 +1070,11 @@ struct FlowEseTask {
           wacc = gfwState.gfwAccWeights->getNUA(trk.phi(), trk.eta(), collision.posZ());
         }
         const double trackWeight = weff * wacc;
-        if (fillEse) {
+        if (useForEse) {
           const std::array<double, 3> values = {centrality, trk.pt(), std::cos(static_cast<float>(nmode) * (trk.phi() - esePlane))};
           histEseVn->Fill(values.data(), trackWeight);
         }
-        if (!fillGfw) {
+        if (!useForGfw) {
           continue;
         }
         if (std::isfinite(trackWeight) && trackWeight > 0.0) {
@@ -1524,12 +1574,13 @@ struct FlowEseTask {
       gfwState.lastGfwCorrectionRunNumber = bc.runNumber();
     }
 
+    const bool acceptGfw = cfgGfwParam.cfgGfwSelectionMode == 1 || passesFlowTaskCentEventCuts(collision, tracks, bc);
     fillEseEPQA(collision, eseGroupIndex);
     if (cfgShiftCorrDef && cfgEseHarmonic.value >= cfgnMods.value + 2) {
       fillShiftCorrection(collision, cfgEseHarmonic.value);
     }
     if (eseGroupIndex >= 0 && cfgEseHarmonic.value >= cfgnMods.value + 2) {
-      fillHistograms(collision, V0s, tracks, cfgEseHarmonic.value, eseGroupIndex, false, true);
+      fillHistograms(collision, V0s, tracks, cfgEseHarmonic.value, eseGroupIndex, false, acceptGfw);
     }
     for (int i = 2; i < cfgnMods + 2; i++) {
       if (cfgShiftCorrDef) {
@@ -1539,7 +1590,7 @@ struct FlowEseTask {
         fillEPQA(collision, i);
       }
       const bool fillGfw = eseGroupIndex >= 0 ? i == cfgEseHarmonic.value : i == SecondHarmonic;
-      fillHistograms(collision, V0s, tracks, i, i == cfgEseHarmonic.value ? eseGroupIndex : -1, true, fillGfw);
+      fillHistograms(collision, V0s, tracks, i, i == cfgEseHarmonic.value ? eseGroupIndex : -1, true, acceptGfw && fillGfw);
     } // FIXME: need to fill different histograms for different harmonic
   }
   PROCESS_SWITCH(FlowEseTask, processData, "Process Event for data", true);

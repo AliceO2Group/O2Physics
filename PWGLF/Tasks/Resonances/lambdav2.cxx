@@ -49,11 +49,11 @@ using namespace o2::framework::expressions;
 
 struct lambdav2 {
 
-  int mRunNumber;
-  int multEstimator;
-  float d_bz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  int mRunNumber{};
+  int multEstimator{};
+  float d_bz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   // fill output
   Configurable<bool> additionalEvSel{"additionalEvSel", false, "additionalEvSel"};
