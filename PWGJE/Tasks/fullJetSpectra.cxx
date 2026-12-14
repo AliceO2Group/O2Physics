@@ -142,8 +142,8 @@ struct FullJetSpectra {
   std::vector<int> triggerMaskBits;
   std::string particleSelection;
 
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Instantiate the Zorro processor for skimmed data and define an output object
   Zorro zorro;

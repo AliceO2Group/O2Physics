@@ -59,7 +59,7 @@ using FullTracks = soa::Join<aod::Tracks, aod::TracksIU, aod::TracksExtra, aod::
 struct TrackedCascadeProperties {
 
   // Instantiate the CCDB manager service and API interface
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   // Instantiate the main Zorro processing object and define an output to store summary information

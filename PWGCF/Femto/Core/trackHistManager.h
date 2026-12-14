@@ -188,23 +188,6 @@ struct ConfTrackBinning : o2::framework::ConfigurableGroup {
 constexpr const char PrefixTrackBinning1[] = "TrackBinning1";
 constexpr const char PrefixTrackBinning2[] = "TrackBinning2";
 constexpr const char PrefixTrackBinning3[] = "TrackBinning3";
-constexpr const char PrefixV01PosDauBinning[] = "V01PosDauBinning";
-constexpr const char PrefixV01NegDauBinning[] = "V01NegDauBinning";
-constexpr const char PrefixV02PosDauBinning[] = "V02PosDauBinning";
-constexpr const char PrefixV02NegDauBinning[] = "V02NegDauBinning";
-constexpr const char PrefixD01PosDauBinning[] = "D01PosDauBinning";
-constexpr const char PrefixD01NegDauBinning[] = "D01NegDauBinning";
-constexpr const char PrefixD02PosDauBinning[] = "D02PosDauBinning";
-constexpr const char PrefixD02NegDauBinning[] = "D02NegDauBinning";
-constexpr const char PrefixLc1ProtonDauBinning[] = "Lc1ProtonDauBinning";
-constexpr const char PrefixLc1KaonDauBinning[] = "Lc1KaonDauBinning";
-constexpr const char PrefixLc1PionDauBinning[] = "Lc1PionDauBinning";
-constexpr const char PrefixCascadePosDauBinning[] = "CascadePosDauBinning";
-constexpr const char PrefixCascadeNegDauBinning[] = "CascadeNegDauBinning";
-constexpr const char PrefixCascadeBachelorBinning[] = "CascadeBachelorBinning";
-constexpr const char PrefixSigma0PosDauBinning[] = "Sigma0PosDauBinning";
-constexpr const char PrefixSigma0NegDauBinning[] = "Sigma0NegDauBinning";
-constexpr const char PrefixKinkChaDauBinning[] = "KinkChaDauBinning";
 constexpr const char PrefixResonancePosDauBinning[] = "ResonancePosDauBinning";
 constexpr const char PrefixResonanceNegDauBinning[] = "ResonanceNegDauBinning";
 constexpr const char PrefixPionPlusBinning[] = "PionPlusBinning";
@@ -215,28 +198,11 @@ constexpr const char PrefixKaonMinusBinning[] = "KaonMinusBinning";
 using ConfTrackBinning1 = ConfTrackBinning<PrefixTrackBinning1>;
 using ConfTrackBinning2 = ConfTrackBinning<PrefixTrackBinning2>;
 using ConfTrackBinning3 = ConfTrackBinning<PrefixTrackBinning3>;
-using ConfV01PosDauBinning = ConfTrackBinning<PrefixV01PosDauBinning>;
-using ConfV01NegDauBinning = ConfTrackBinning<PrefixV01NegDauBinning>;
-using ConfV02PosDauBinning = ConfTrackBinning<PrefixV02PosDauBinning>;
-using ConfV02NegDauBinning = ConfTrackBinning<PrefixV02NegDauBinning>;
-using ConfD01PosDauBinning = ConfTrackBinning<PrefixD01PosDauBinning>;
-using ConfD01NegDauBinning = ConfTrackBinning<PrefixD01NegDauBinning>;
-using ConfD02PosDauBinning = ConfTrackBinning<PrefixD02PosDauBinning>;
-using ConfD02NegDauBinning = ConfTrackBinning<PrefixD02NegDauBinning>;
-using ConfLc1ProtonDauBinning = ConfTrackBinning<PrefixLc1ProtonDauBinning>;
-using ConfLc1KaonDauBinning = ConfTrackBinning<PrefixLc1KaonDauBinning>;
-using ConfLc1PionDauBinning = ConfTrackBinning<PrefixLc1PionDauBinning>;
-using ConfCascadePosDauBinning = ConfTrackBinning<PrefixCascadePosDauBinning>;
-using ConfCascadeNegDauBinning = ConfTrackBinning<PrefixCascadeNegDauBinning>;
-using ConfCascadeBachelorBinning = ConfTrackBinning<PrefixCascadeBachelorBinning>;
-using ConfSigma0PosDauBinning = ConfTrackBinning<PrefixSigma0PosDauBinning>;
-using ConfSigma0NegDauBinning = ConfTrackBinning<PrefixSigma0NegDauBinning>;
 // for dN/deta tracks
 constexpr const char PrefixDndetaTrackGlobalBinning[] = "DndetaTrackGlobalBinning";
 constexpr const char PrefixDndetaTrackItsOnlyBinning[] = "DndetaTrackItsOnlyBinning";
 using ConfDndetaTrackGlobalBinning = ConfTrackBinning<PrefixDndetaTrackGlobalBinning>;
 using ConfDndetaTrackItsOnlyBinning = ConfTrackBinning<PrefixDndetaTrackItsOnlyBinning>;
-using ConfKinkChaDauBinning = ConfTrackBinning<PrefixKinkChaDauBinning>;
 // for resonance daughters
 using ConfResonancePosDauBinning = ConfTrackBinning<PrefixResonancePosDauBinning>;
 using ConfResonanceNegDauBinning = ConfTrackBinning<PrefixResonanceNegDauBinning>;
@@ -317,19 +283,6 @@ constexpr const char PrefixTrackQaBinning1[] = "TrackQaBinning1";
 constexpr const char PrefixTrackQaBinning2[] = "TrackQaBinning2";
 constexpr const char PrefixResonancePosDauQaBinning[] = "ResonancePosDauQaBinning";
 constexpr const char PrefixResonanceNegDauQaBinning[] = "ResonanceNegDauQaBinning";
-constexpr const char PrefixV01PosDauQaBinning[] = "V01PosDauQaBinning";
-constexpr const char PrefixV01NegDauQaBinning[] = "V01NegDauQaBinning";
-constexpr const char PrefixV02PosDauQaBinning[] = "V02PosDauQaBinning";
-constexpr const char PrefixV02NegDauQaBinning[] = "V02NegDauQaBinning";
-constexpr const char PrefixD01PosDauQaBinning[] = "D01PosDauQaBinning";
-constexpr const char PrefixD01NegDauQaBinning[] = "D01NegDauQaBinning";
-constexpr const char PrefixLc1ProtonDauQaBinning[] = "Lc1ProtonDauQaBinning";
-constexpr const char PrefixLc1KaonDauQaBinning[] = "Lc1KaonDauQaBinning";
-constexpr const char PrefixLc1PionDauQaBinning[] = "Lc1PionDauQaBinning";
-constexpr const char PrefixCascadePosDauQaBinning[] = "CascadePosDauQaBinning";
-constexpr const char PrefixCascadeNegDauQaBinning[] = "CascadeNegDauQaBinning";
-constexpr const char PrefixCascadeBachelorQaBinning[] = "CascadeBachelorQaBinning";
-constexpr const char PrefixKinkChaDauQaBinning[] = "KinkChaDauQaBinning";
 
 using ConfTrackQaBinning1 = ConfTrackQaBinning<PrefixTrackQaBinning1>;
 using ConfTrackQaBinning2 = ConfTrackQaBinning<PrefixTrackQaBinning2>;
@@ -340,19 +293,6 @@ using ConfDndetaTrackGlobalQaBinning = ConfTrackQaBinning<PrefixDndetaTrackGloba
 using ConfDndetaTrackItsOnlyQaBinning = ConfTrackQaBinning<PrefixDndetaTrackItsOnlyQaBinning>;
 using ConfResonancePosDauQaBinning = ConfTrackQaBinning<PrefixResonancePosDauQaBinning>;
 using ConfResonanceNegDauQaBinning = ConfTrackQaBinning<PrefixResonanceNegDauQaBinning>;
-using ConfV01PosDauQaBinning = ConfTrackQaBinning<PrefixV01PosDauQaBinning>;
-using ConfV01NegDauQaBinning = ConfTrackQaBinning<PrefixV01NegDauQaBinning>;
-using ConfV02PosDauQaBinning = ConfTrackQaBinning<PrefixV02PosDauQaBinning>;
-using ConfV02NegDauQaBinning = ConfTrackQaBinning<PrefixV02NegDauQaBinning>;
-using ConfD01PosDauQaBinning = ConfTrackQaBinning<PrefixD01PosDauQaBinning>;
-using ConfD01NegDauQaBinning = ConfTrackQaBinning<PrefixD01NegDauQaBinning>;
-using ConfLc1ProtonDauQaBinning = ConfTrackQaBinning<PrefixLc1ProtonDauQaBinning>;
-using ConfLc1KaonDauQaBinning = ConfTrackQaBinning<PrefixLc1KaonDauQaBinning>;
-using ConfLc1PionDauQaBinning = ConfTrackQaBinning<PrefixLc1PionDauQaBinning>;
-using ConfCascadePosDauQaBinning = ConfTrackQaBinning<PrefixCascadePosDauQaBinning>;
-using ConfCascadeNegDauQaBinning = ConfTrackQaBinning<PrefixCascadeNegDauQaBinning>;
-using ConfCascadeBachelorQaBinning = ConfTrackQaBinning<PrefixCascadeBachelorQaBinning>;
-using ConfKinkChaDauQaBinning = ConfTrackQaBinning<PrefixKinkChaDauQaBinning>;
 
 // must be in sync with enum TrackVariables
 // the enum gives the correct index in the array
@@ -790,8 +730,8 @@ class TrackHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fill(T1 const& track, T2 const& col, T3 const& mcParticles, T4 const& mcMothers, T5 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fill(T1 const& track, T2 const& col, T3 const& mcParticles)
   {
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(track);
@@ -800,7 +740,7 @@ class TrackHistManager
       this->fillQa(track);
     }
     if constexpr (isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<mode>(track, col, mcParticles, mcMothers, mcPartonicMothers);
+      this->template fillMc<mode>(track, col, mcParticles);
     }
     if constexpr (isFlagSet(mode, modes::Mode::kFitVars)) {
       this->template fillFitVars<mode>(track);
@@ -1264,8 +1204,8 @@ class TrackHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillMc(T1 const& track, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/, T5 const& /*mcPartonicMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fillMc(T1 const& track, T2 const& col, T3 const& /*mcParticles*/)
   {
     // No MC Particle
     if (!track.has_fMcParticle()) {
@@ -1304,7 +1244,7 @@ class TrackHistManager
 
     // get mother
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T4>();
+      auto mother = mcParticle.template fMcMother_as<T3>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
@@ -1312,7 +1252,7 @@ class TrackHistManager
 
     // get partonic mother
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T5>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);
@@ -1337,7 +1277,7 @@ class TrackHistManager
               break;
             case modes::McOrigin::kFromSecondaryDecay:
               if (mcParticle.has_fMcMother()) {
-                auto mother = mcParticle.template fMcMother_as<T4>();
+                auto mother = mcParticle.template fMcMother_as<T3>();
                 int motherPdgCode = std::abs(mother.pdgCode());
                 // Switch on PDG of the mother
                 if (mPlotNSecondaries >= histmanager::kSecondaryPlotLevel1 && motherPdgCode == mPdgCodesSecondaryMother[0]) {

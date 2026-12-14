@@ -21,7 +21,7 @@ struct UDGoodRunSelector {
 
  public:
   // constructor
-  UDGoodRunSelector() {}
+  UDGoodRunSelector() = default;
   explicit UDGoodRunSelector(std::string const& goodRunsFile);
   ~UDGoodRunSelector();
 
@@ -38,7 +38,7 @@ struct UDGoodRunSelector {
   int rnumMax() { return mrnMax; }
 
  private:
-  bool misActive;
+  bool misActive{};
   std::string mgoodRunsFile;
   int mrnMin = -1, mrnMax = -1;
   std::vector<int> mgoodRuns;

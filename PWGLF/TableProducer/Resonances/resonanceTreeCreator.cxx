@@ -204,7 +204,7 @@ struct ResonanceTreeCreator {
   Preslice<aod::McParticles> perMCColl = aod::mcparticle::mcCollisionId;
 
   // Necessary to flag INEL>0 events in GenMC
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   // Cache for manual slicing
   SliceCache cache;
@@ -229,7 +229,7 @@ struct ResonanceTreeCreator {
   template <int massHypo, typename T>
   float combineNSigma(const T& track)
   {
-    float nSigmaTPC, nSigmaTOF;
+    float nSigmaTPC = NAN, nSigmaTOF = NAN;
     switch (massHypo) {
       case Pi:
         nSigmaTPC = track.tpcNSigmaPi();

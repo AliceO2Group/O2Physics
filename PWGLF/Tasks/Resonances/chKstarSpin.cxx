@@ -1849,7 +1849,7 @@ struct chKstarSpin {
 
         auto posTrack = v0.template posTrack_as<FullTrackCandidates>();
         auto negTrack = v0.template negTrack_as<FullTrackCandidates>();
-        evt.k0s.push_back(CurrentK0s{posTrack.globalIndex(), negTrack.globalIndex(), v0.px(), v0.py(), v0.pz(), pt, eta, phi});
+        evt.k0s.push_back(CurrentK0s{.posId = posTrack.globalIndex(), .negId = negTrack.globalIndex(), .px = v0.px(), .py = v0.py(), .pz = v0.pz(), .pt = pt, .eta = eta, .phi = phi});
 
         if (dataDrivenMixing.cfgDoK0sReplacement.value) {
           const int ip = findVariableBinDD(pt, k0PtEdges);
@@ -1857,7 +1857,7 @@ struct chKstarSpin {
           const int iph = findVariableBinDD(phi, k0PhiEdges);
           if (ip >= 0 && ie >= 0 && iph >= 0) {
             const uint64_t key = linearKeyDD(zBin, centBin, ip, ie, iph, nC, nK0Pt, nK0Eta, nK0Phi);
-            k0ByCell[key].push_back(StoredK0sCandidate{eventKey, currentDataFrame, runNumber, psi2, posZ, centrality, pt, eta, phi, v0.px(), v0.py(), v0.pz()});
+            k0ByCell[key].push_back(StoredK0sCandidate{.eventKey = eventKey, .dataFrameId = currentDataFrame, .runNumber = runNumber, .psi2 = psi2, .posZ = posZ, .centrality = centrality, .pt = pt, .eta = eta, .phi = phi, .px = v0.px(), .py = v0.py(), .pz = v0.pz()});
           }
         }
       }
@@ -1878,7 +1878,7 @@ struct chKstarSpin {
           continue;
         }
 
-        evt.pions.push_back(CurrentPion{track.globalIndex(), charge, track.px(), track.py(), track.pz(), pt, eta, phi});
+        evt.pions.push_back(CurrentPion{.trackId = track.globalIndex(), .charge = charge, .px = track.px(), .py = track.py(), .pz = track.pz(), .pt = pt, .eta = eta, .phi = phi});
 
         if (dataDrivenMixing.cfgDoPionReplacement.value) {
           const int ip = findVariableBinDD(pt, piPtEdges);
@@ -1887,7 +1887,7 @@ struct chKstarSpin {
           if (ip >= 0 && ie >= 0 && iph >= 0) {
             const int qBin = charge > 0 ? 1 : 0;
             const uint64_t key = linearKeyDDCharge(zBin, centBin, ip, ie, iph, qBin, nC, nPiPt, nPiEta, nPiPhi);
-            pionByCell[key].push_back(StoredPionCandidate{eventKey, currentDataFrame, runNumber, psi2, posZ, centrality, charge, track.globalIndex(), pt, eta, phi, track.px(), track.py(), track.pz()});
+            pionByCell[key].push_back(StoredPionCandidate{.eventKey = eventKey, .dataFrameId = currentDataFrame, .runNumber = runNumber, .psi2 = psi2, .posZ = posZ, .centrality = centrality, .charge = charge, .trackId = track.globalIndex(), .pt = pt, .eta = eta, .phi = phi, .px = track.px(), .py = track.py(), .pz = track.pz()});
           }
         }
       }
@@ -1999,7 +1999,7 @@ struct chKstarSpin {
                     if (!computeSA(repK0s, mixedMother, evt.psiSA, saMix)) {
                       continue;
                     }
-                    k0Matches.push_back(MixedMatch{rep.eventKey, rep.runNumber, rep.psi2, rep.posZ, rep.centrality, mass, pt, saMix, dpt, deta, dphi, rep.pt, rep.eta, rep.phi});
+                    k0Matches.push_back(MixedMatch{.eventKey = rep.eventKey, .runNumber = rep.runNumber, .replacementPsi2 = rep.psi2, .replacementVz = rep.posZ, .replacementCent = rep.centrality, .mass = mass, .pt = pt, .saVal = saMix, .dPt = dpt, .dEta = deta, .dPhi = dphi, .repPt = rep.pt, .repEta = rep.eta, .repPhi = rep.phi});
                   }
                 }
               }
@@ -2068,7 +2068,7 @@ struct chKstarSpin {
                     if (!computeSA(targetK0s, mixedMother, evt.psiSA, saMix)) {
                       continue;
                     }
-                    pionMatches.push_back(MixedMatch{rep.eventKey, rep.runNumber, rep.psi2, rep.posZ, rep.centrality, mass, pt, saMix, dpt, deta, dphi, rep.pt, rep.eta, rep.phi});
+                    pionMatches.push_back(MixedMatch{.eventKey = rep.eventKey, .runNumber = rep.runNumber, .replacementPsi2 = rep.psi2, .replacementVz = rep.posZ, .replacementCent = rep.centrality, .mass = mass, .pt = pt, .saVal = saMix, .dPt = dpt, .dEta = deta, .dPhi = dphi, .repPt = rep.pt, .repEta = rep.eta, .repPhi = rep.phi});
                   }
                 }
               }

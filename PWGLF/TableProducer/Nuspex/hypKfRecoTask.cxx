@@ -196,10 +196,10 @@ struct DaughterParticle {
   TString name;
   int pdgCode, charge;
   double mass;
-  std::array<float, nBetheParams> betheParams;
-  std::array<float, nTrkSettings> trkSettings;
-  bool active;
-  DaughterParticle(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe, const LabeledArray<double>& settings) : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), active(false)
+  std::array<float, nBetheParams> betheParams{};
+  std::array<float, nTrkSettings> trkSettings{};
+  bool active{false};
+  DaughterParticle(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe, const LabeledArray<double>& settings) : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_)
   {
     for (unsigned int i = 0; i < betheParams.size(); i++) {
       betheParams[i] = bethe.get(name, i);
@@ -261,12 +261,12 @@ struct HyperNucleus {
 struct DaughterKf {
   static int uniqueId;
   int64_t daughterTrackId;
-  int id, species, sign, hypNucId;
+  int id, species, sign, hypNucId{-1};
   KFParticle daughterKfp;
-  float dcaToPv, dcaToPvXY, dcaToPvZ, tpcNsigma, itsNsigma;
-  bool active;
+  float dcaToPv{}, dcaToPvXY{}, dcaToPvZ{}, tpcNsigma, itsNsigma;
+  bool active{};
   std::vector<float> vtx;
-  DaughterKf(int species_, int64_t daughterTrackId_, int sign_, std::vector<float> vtx_, float tpcNsigma_, float itsNsigma_) : daughterTrackId(daughterTrackId_), id(uniqueId++), species(species_), sign(sign_), hypNucId(-1), tpcNsigma(tpcNsigma_), itsNsigma(itsNsigma_), vtx(std::move(vtx_)) {}
+  DaughterKf(int species_, int64_t daughterTrackId_, int sign_, std::vector<float> vtx_, float tpcNsigma_, float itsNsigma_) : daughterTrackId(daughterTrackId_), id(uniqueId++), species(species_), sign(sign_), tpcNsigma(tpcNsigma_), itsNsigma(itsNsigma_), vtx(std::move(vtx_)) {}
   void addKfp(const KFParticle& daughterKfp_)
   {
     daughterKfp = daughterKfp_;
@@ -287,11 +287,11 @@ struct HyperNucCandidate {
   std::vector<float> recoSV;
   std::vector<std::vector<float>> daughterPosMoms;
   float mass, px, py, pz;
-  float devToPvXY, dcaToPvXY, dcaToPvZ, dcaToVtxXY, dcaToVtxZ, chi2, itsMeanClsSize;
-  bool mcTrue, isPhysPrimary, isPrimaryCandidate, isSecondaryCandidate, isUsedSecondary;
-  int64_t mcParticleId;
-  int tableId;
-  HyperNucCandidate(int species_, HyperNucCandidate* hypNucDaughter_, const std::vector<DaughterKf*>& daughters_) : species(species_), hypNucDaughter(hypNucDaughter_), devToPvXY(-999), dcaToPvXY(-999), dcaToPvZ(-999), dcaToVtxXY(-999), dcaToVtxZ(-999), chi2(-999), itsMeanClsSize(-1), mcTrue(false), isPhysPrimary(false), isPrimaryCandidate(false), isSecondaryCandidate(false), isUsedSecondary(false), mcParticleId(-1), tableId(-1)
+  float devToPvXY{-999}, dcaToPvXY{-999}, dcaToPvZ{-999}, dcaToVtxXY{-999}, dcaToVtxZ{-999}, chi2{-999}, itsMeanClsSize{-1};
+  bool mcTrue{false}, isPhysPrimary{false}, isPrimaryCandidate{false}, isSecondaryCandidate{false}, isUsedSecondary{false};
+  int64_t mcParticleId{-1};
+  int tableId{-1};
+  HyperNucCandidate(int species_, HyperNucCandidate* hypNucDaughter_, const std::vector<DaughterKf*>& daughters_) : species(species_), hypNucDaughter(hypNucDaughter_)
   {
     for (const auto& d : daughters_)
       daughters.push_back(d);
@@ -464,19 +464,18 @@ struct IndexPairsVec {
 }; // struct IndexPairsVec
 
 struct McCollInfo {
-  bool hasRecoColl;
-  bool passedEvSel;
-  bool hasRecoParticle;
-  int tableIndex;
-  McCollInfo() : hasRecoColl(false), passedEvSel(false), hasRecoParticle(false), tableIndex(-1) {}
+  bool hasRecoColl{false};
+  bool passedEvSel{false};
+  bool hasRecoParticle{false};
+  int tableIndex{-1};
 }; // struct McCollInfo
 
 struct DaughterCombinations {
   std::vector<std::vector<DaughterKf>::iterator> it, itBegin, itEnd;
-  int nVecs, nCombinations;
-  bool end;
+  int nVecs{0}, nCombinations{1};
+  bool end{false};
   std::vector<int> nonV0daughters;
-  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : nVecs(0), nCombinations(1), end(false), nonV0daughters(std::move(nonV0daughters_))
+  DaughterCombinations(std::vector<std::vector<DaughterKf>*>& vecs, std::vector<int> nonV0daughters_) : itBegin(it), nonV0daughters(std::move(nonV0daughters_))
   {
     for (const auto& vec : vecs) {
       nVecs++;
@@ -484,7 +483,6 @@ struct DaughterCombinations {
       it.push_back(vec->begin());
       itEnd.push_back(vec->end());
     }
-    itBegin = it;
   }
   void getNextCombination(std::vector<DaughterKf*>& vec)
   {
@@ -544,7 +542,7 @@ struct HypKfRecoTask {
 
   o2::aod::ITSResponse itsResponse;
   // CCDB
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<double> bField{"bField", -999, "bz field, -999 is automatic"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpPath{"grpPath", "GLO/GRP/GRP", "Path of the grp file"};
@@ -563,10 +561,10 @@ struct HypKfRecoTask {
   IndexPairsVec trackIndices;
   IndexPairs mcPartIndices;
   KFPVertex kfPrimVtx;
-  bool collHasCandidate, collHasMcTrueCandidate, collPassedEvSel, activeCascade, isMC;
-  int64_t mcCollTableIndex;
-  int mRunNumber, occupancy;
-  float dBz;
+  bool collHasCandidate{}, collHasMcTrueCandidate{}, collPassedEvSel{}, activeCascade{}, isMC{};
+  int64_t mcCollTableIndex{};
+  int mRunNumber{}, occupancy{};
+  float dBz{};
   //----------------------------------------------------------------------------------------------------------------
 
   void init(o2::framework::InitContext& context)
@@ -899,7 +897,7 @@ struct HypKfRecoTask {
             if (!daughter->isTrack())
               continue;
             const auto& daughterTrackId = daughter->daughterTrackId;
-            int trackTableId;
+            int trackTableId = 0;
             if (!trackIndices.getIndex(daughter->species, daughterTrackId, trackTableId)) {
               const auto& track = tracks.rawIteratorAt(daughterTrackId);
               outputTrackTable(
@@ -926,7 +924,7 @@ struct HypKfRecoTask {
             }
           }
           hypCand.kfp.TransportToDecayVertex();
-          int mcPartTableId;
+          int mcPartTableId = 0;
           outputHypNucTable(
             mcPartIndices.getIndex(hypCand.mcParticleId, mcPartTableId) ? mcPartTableId : -1,
             outputCollisionTable.lastIndex(), vecDaugtherTracks, vecAddons, hypCand.getDaughterTableId(), vecSubDaughters,
@@ -963,7 +961,7 @@ struct HypKfRecoTask {
           if (std::abs(mcPart.pdgCode()) != hyperNuc->pdgCode)
             continue;
           bool isDecayMode = false;
-          float svx, svy, svz;
+          float svx = NAN, svy = NAN, svz = NAN;
           int daughterPdg = vec ? singleHyperNuclei.at(hyperNuc->daughters.at(0)).pdgCode : daughterParticles.at(hyperNuc->daughters.at(0)).pdgCode;
           for (const auto& mcDaught : mcPart.daughters_as<aod::McParticles>()) {
             if (std::abs(mcDaught.pdgCode()) == daughterPdg) {
@@ -1300,8 +1298,8 @@ struct HypKfRecoTask {
   {
     constexpr int Ndim = 3;
     auto trackparCov = getTrackParCov(track);
-    std::array<float, Ndim> fP;
-    std::array<float, Ndim> fM;
+    std::array<float, Ndim> fP{};
+    std::array<float, Ndim> fM{};
     trackparCov.getXYZGlo(fP);
     trackparCov.getPxPyPzGlo(fM);
     float fPM[2 * Ndim];
@@ -1310,7 +1308,7 @@ struct HypKfRecoTask {
       fPM[i + Ndim] = fM[i] * std::abs(charge);
     }
     constexpr int NcovPars = 21;
-    std::array<float, NcovPars> fC;
+    std::array<float, NcovPars> fC{};
     trackparCov.getCovXYZPxPyPzGlo(fC);
     KFParticle part;
     part.Create(fPM, fC.data(), std::abs(charge) * track.sign(), mass);

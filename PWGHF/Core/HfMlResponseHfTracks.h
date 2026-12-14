@@ -45,6 +45,8 @@ namespace o2::analysis
 
 /// Output classes of the track-level HF model.
 /// The ordering must match the one used at training time.
+/// Models of species with a proton prong (Lc → pKπ) have a fourth output, the proton, at index
+/// NClasses: they are handled by the task, NClasses stays the class count of the π/K models.
 enum class HfTrackMlClass : uint8_t {
   Background = 0, ///< track is not a daughter of a D+ → πKπ / Ds → φπ → KKπ decay
   Pion,           ///< track is the π± of a D+ → πKπ / Ds → φπ → KKπ decay
