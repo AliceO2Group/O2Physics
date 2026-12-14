@@ -309,6 +309,7 @@ struct DoubleBJetGnn {
   using FilteredDataJets = soa::Filtered<DataJets>;
   using DataSelectionJets = soa::Filtered<soa::Join<aod::ChargedJets, aod::ChargedJetConstituents>>;
   using MCDJets = soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetDoubleBTags, aod::ChargedMCDetectorLevelJetOpenBTags>;
+  using TaggedMCDJets = soa::Join<MCDJets, aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCDetectorLevelJetTags>;
   using FilteredMCDJets = soa::Filtered<MCDJets>;
   using MCPJets = soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetFlavourDefMultipleB, aod::ChargedMCParticleLevelJetBeautyHadronIds>;
 
@@ -333,7 +334,7 @@ struct DoubleBJetGnn {
 
   using DataClusters = aod::ChargedJetDecayChainClusters;
   PresliceOptional<DataClusters> dataClustersPerJet = aod::jetdecaychain::jetId;
-  PresliceOptional<MCDJets> recoJetsPerCollision = aod::jet::collisionId;
+  PresliceOptional<TaggedMCDJets> recoJetsPerCollision = aod::jet::collisionId;
   PresliceOptional<RecoClusters> clustersPerJet = aod::jetdecaychain::mcdJetId;
   PresliceOptional<TruthClusters> truthClustersPerJet = aod::jetdecaychain::mcdJetId;
   PresliceOptional<FilteredMCDJets> truthQaJetsPerCollision = aod::jet::collisionId;
@@ -350,6 +351,8 @@ struct DoubleBJetGnn {
   using EventStages = std::array<bool, eventStageLabels.size()>;
   std::array<std::vector<int>, recoStageSelections.size()> recoStageBits;
 
+  static constexpr std::array DbFlavourNames{"lf", "c", "sb", "db", "xb"};
+  std::array<std::shared_ptr<TH2>, DbFlavourNames.size()> dbByFlavour;
   TAxis performanceJetPtAxis;
   std::vector<std::shared_ptr<TH2>> performanceByJetPt;
   std::vector<std::shared_ptr<TH2>> performanceByJetPtSub;
@@ -510,6 +513,12 @@ struct DoubleBJetGnn {
     };
     addPtHistograms("", axisProduction.jetPt, doprocessData || doprocessMCReco, doprocessMCTruth, doprocessMCReco, doprocessMCTruthSel);
     addPtHistograms("_sub", axisProduction.jetPtSub, doprocessDataSub || doprocessMCRecoSub, doprocessMCTruthSub, doprocessMCRecoSub, doprocessMCTruthSelSub);
+    if (doprocessMCReco) {
+      const AxisSpec dbAxis{300, -15., 15., "#it{D}_{b}"};
+      for (size_t i = 0; i < DbFlavourNames.size(); ++i) {
+        dbByFlavour[i] = productionRegistry.add<TH2>(fmt::format("performance/h2_jetPt_Db_{}", DbFlavourNames[i]), "Detector-level jet tagging discriminant", HistType::kTH2D, {axisProduction.jetPt, dbAxis}, true);
+      }
+    }
     if (doprocessMCReco || doprocessMCRecoSub) {
       auto addPerformance = [&](std::string const& name, std::string const& title) {
         auto hist = productionRegistry.add<TH2>(name, title.c_str(), HistType::kTH2F, {axisProduction.nOpenB, axisProduction.nOpenB}, true);
@@ -1072,7 +1081,7 @@ struct DoubleBJetGnn {
            std::abs(collision.template mcCollision_as<McCollisions>().posZ()) < eventSelection.vertexZCut.value;
   }
 
-  void fillMcdProduction(MCDJets::iterator const& jet, std::optional<MCPJets::iterator> const& match, float jetPt, float matchedPt, double weight, auto suffix, bool fillInclusivePerformance)
+  void fillMcdProduction(auto const& jet, std::optional<MCPJets::iterator> const& match, float jetPt, float matchedPt, double weight, auto suffix, bool fillInclusivePerformance)
   {
     const int prediction = jet.nOpenBML();
     const int nOpenB = std::min(jet.nOpenB(), 3);
@@ -1142,7 +1151,7 @@ struct DoubleBJetGnn {
     }
   }
 
-  void fillClusteringPerformance(MCDJets::iterator const& jet, RecoClusters const& recoRows, TruthClusters const& truthClusters, double weight)
+  void fillClusteringPerformance(TaggedMCDJets::iterator const& jet, RecoClusters const& recoRows, TruthClusters const& truthClusters, double weight)
   {
     using namespace analysis::decaychain;
     const double jetPt = jet.pt();
@@ -1230,7 +1239,7 @@ struct DoubleBJetGnn {
 
   using PairMatches = std::unordered_map<int64_t, MatchedRecoPair>;
 
-  void analyzeRecoPair(MCDJets::iterator const& jet, RecoClusters const& rows, TruthClusters const& truthClusters, std::optional<MCPJets::iterator> const& match, double weight, PairMatches& matches)
+  void analyzeRecoPair(TaggedMCDJets::iterator const& jet, RecoClusters const& rows, TruthClusters const& truthClusters, std::optional<MCPJets::iterator> const& match, double weight, PairMatches& matches)
   {
     const int count = rows.size();
     if (count < 2 && (!match || match->nOpenB() != 2)) {
@@ -1256,7 +1265,7 @@ struct DoubleBJetGnn {
     }
   }
 
-  void analyzeRecoCollision(CollisionsMCD::iterator const& collision, MCDJets const& jets, RecoClusters const& clusters, TruthClusters const& truthClusters, bool pairCollision, PairMatches& matches)
+  void analyzeRecoCollision(CollisionsMCD::iterator const& collision, TaggedMCDJets const& jets, RecoClusters const& clusters, TruthClusters const& truthClusters, bool pairCollision, PairMatches& matches)
   {
     const bool acceptedCollision = isSelectedMcdCollision(collision);
     const double weight = eventSelection.useEventWeight ? collision.weight() : 1.;
@@ -1273,6 +1282,11 @@ struct DoubleBJetGnn {
       }
       if (!acceptedCollision) {
         continue;
+      }
+      // Negative multiplicity denotes a missing truth label. Score flow bins count untagged jets in the threshold scan.
+      if (jet.nOpenB() >= 0 && std::isfinite(jet.scoreML())) {
+        const int category = jet.nOpenB() > 0 ? 1 + std::min(jet.nOpenB(), 3) : static_cast<int>(jet.origin() == JetTaggingSpecies::charm);
+        dbByFlavour[category]->Fill(jet.pt(), jet.scoreML(), weight);
       }
       const bool validPrediction = isValidOpenBPrediction(jet.nOpenBML());
       if (validPrediction && jet.tracksGnnIds().size() >= 2) {
@@ -1293,7 +1307,7 @@ struct DoubleBJetGnn {
     }
   }
 
-  void processMCReco(CollisionsMCD const& collisions, MCDJets const& jets, RecoTracks const&, RecoGnnTracks const&, RecoClusters const& clusters, TruthClusters const& truthClusters, MCPJets const& mcpJets, aod::JMcParticles const&, McCollisions const& mcCollisions)
+  void processMCReco(CollisionsMCD const& collisions, TaggedMCDJets const& jets, RecoTracks const&, RecoGnnTracks const&, RecoClusters const& clusters, TruthClusters const& truthClusters, MCPJets const& mcpJets, aod::JMcParticles const&, McCollisions const& mcCollisions)
   {
     std::unordered_set<int64_t> selectedMcCollisions;
     PairMatches matches;
