@@ -30,7 +30,9 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace o2::aod
 {
@@ -209,6 +211,22 @@ DECLARE_SOA_COLUMN(TrackScoreML, trackScoreML, float);      //! GNN track-origin
 DECLARE_SOA_COLUMN(VertexIndexML, vertexIndexML, uint16_t); //! Predicted vertex index in the jet, with 0 for no assigned vertex.
 DECLARE_SOA_COLUMN(DoubleBScore, doubleBScore, float);      //! GNN score for exactly two open-beauty hadrons, or -1 if unavailable.
 DECLARE_SOA_COLUMN(NOpenBML, nOpenBML, int8_t);             //! Argmax of the four nOpenB logits (0, 1, 2, >2), or -1 if unavailable.
+// Raw ONNX head order. Missing predictions and unused class slots are negative infinity.
+template <std::size_t N>
+constexpr std::array<float, N> missingLogits()
+{
+  std::array<float, N> logits{};
+  logits.fill(-std::numeric_limits<float>::infinity());
+  return logits;
+}
+inline constexpr auto MissingFlavourLogits = missingLogits<3>();
+inline constexpr auto MissingOpenBLogits = missingLogits<4>();
+inline constexpr auto MissingTrackOriginLogits = missingLogits<6>();
+// NOLINTBEGIN(modernize-avoid-c-arrays) -- O2 maps float[N] to a fixed-size Arrow column.
+DECLARE_SOA_COLUMN(FlavourLogits, flavourLogits, float[MissingFlavourLogits.size()]);             //! b, c, light
+DECLARE_SOA_COLUMN(OpenBLogits, openBLogits, float[MissingOpenBLogits.size()]);                   //! 0, 1, 2, >=3
+DECLARE_SOA_COLUMN(TrackOriginLogits, trackOriginLogits, float[MissingTrackOriginLogits.size()]); //! Manifest origin_names, padded at the end for five-class models
+// NOLINTEND(modernize-avoid-c-arrays)
 } // namespace jetgnnscore
 
 // GnnTracks has one row per evaluated (jet, track) pair. Its jet and track indices
@@ -283,6 +301,15 @@ DECLARE_SOA_TABLE(ChargedJetDoubleBTags, "AOD", "CJDBTAG", jetgnnscore::DoubleBS
 DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetDoubleBTags, "AOD", "CDJDBTAG", jetgnnscore::DoubleBScore);
 DECLARE_SOA_TABLE(ChargedJetOpenBTags, "AOD", "CJOBTAG", jetgnnscore::NOpenBML);
 DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetOpenBTags, "AOD", "CDJOBTAG", jetgnnscore::NOpenBML);
+
+// Optional positional extensions for raw inference. The track extension carries
+// the same vertex assignment as the legacy track-Db extension.
+DECLARE_SOA_TABLE(ChargedJetFlavourLogits, "AOD", "CJFLLOGIT", jetgnnscore::FlavourLogits);
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetFlavourLogits, "AOD", "CDJFLLOGIT", jetgnnscore::FlavourLogits);
+DECLARE_SOA_TABLE(ChargedJetOpenBLogits, "AOD", "CJOBLOGIT", jetgnnscore::OpenBLogits);
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetOpenBLogits, "AOD", "CDJOBLOGIT", jetgnnscore::OpenBLogits);
+DECLARE_SOA_TABLE(ChargedJetTrackOriginLogits, "AOD", "CJTRKLOGIT", jetgnnscore::TrackOriginLogits, jetgnnscore::VertexIndexML);
+DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetTrackOriginLogits, "AOD", "CDJTRKLOGIT", jetgnnscore::TrackOriginLogits, jetgnnscore::VertexIndexML);
 
 namespace jetdecaychain
 {
