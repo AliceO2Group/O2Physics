@@ -152,8 +152,11 @@ void EventPlaneHelper::DoRecenter(float& qx, float& qy, float x0, float y0)
 
 void EventPlaneHelper::DoTwist(float& qx, float& qy, float lp, float lm)
 {
-  qx = (qx - lm * qy) / (1.0 - lm * lp);
-  qy = (qy - lp * qx) / (1.0 - lm * lp);
+  const float qxIn = qx;
+  const float qyIn = qy;
+  const float norm = 1.f - lm * lp;
+  qx = (qxIn - lm * qyIn) / norm;
+  qy = (qyIn - lp * qxIn) / norm;
 }
 
 void EventPlaneHelper::DoRescale(float& qx, float& qy, float ap, float am)
