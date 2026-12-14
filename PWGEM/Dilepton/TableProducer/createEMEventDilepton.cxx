@@ -53,7 +53,7 @@ struct CreateEMEventDilepton {
   using MyCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::EMEvSels, aod::EMEoIs, aod::Mults>;
   using MyCollisions_Cent = soa::Join<MyCollisions, MyCents>;
   using MyCollisions_Cent_Qvec = soa::Join<MyCollisions, MyCents, MyQvectors>;
-  using MyCollisions_Cent_ZDC = soa::Join<MyCollisions, MyCents, o2::aod::ZDC2StageCalibs>;
+  using MyCollisions_Cent_ZDC = soa::Join<MyCollisions, MyCents, o2::aod::ZDC2StageCalibs>; // dummy
 
   using MyCollisionsWithSWT = soa::Join<MyCollisions, aod::EMSWTriggerBitsTMP>;
   using MyCollisionsWithSWT_Cent = soa::Join<MyCollisionsWithSWT, MyCents>;
