@@ -601,34 +601,34 @@ struct CorrReso {
         histos.add("CentralityWeighted", "Centrality (weighted)", {HistType::kTH1D, {axisCent}});
       }
 
-      if (General.cfgQABasic) {
-        histos.add("Phi", "Phi", {HistType::kTH1D, {axisPhi}});
-        histos.add("Eta", "Eta", {HistType::kTH1D, {axisEta}});
-        histos.add("EtaCorrected", "EtaCorrected", {HistType::kTH1D, {axisEta}});
-        histos.add("pTFiner", "pTFiner", {HistType::kTH1D, {axisPtFiner}});
-        histos.add("pTFinerCorrected", "pTFinerCorrected", {HistType::kTH1D, {axisPtFiner}});
-      }
-
       if (General.cfgAnalyzeTPCFT0A) {
-        histos.add("deltaEta_deltaPhi_same_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}}); // check to see the delta eta and delta phi distribution
-        histos.add("Assoc_amp_same_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_same_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}}); // check to see the delta eta and delta phi distribution
+          histos.add("Assoc_amp_same_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+        }
         histos.add("Trig_hist_TPC_FT0A", "", {HistType::kTHnSparseF, {{axisSample, axisVertex, axisEventClass, axisPtTrigger, axisInvMass}}});
       }
       if (General.cfgAnalyzeTPCFT0C) {
-        histos.add("deltaEta_deltaPhi_same_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}}); // check to see the delta eta and delta phi distribution
-        histos.add("Assoc_amp_same_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_same_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}}); // check to see the delta eta and delta phi distribution
+          histos.add("Assoc_amp_same_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+        }
         histos.add("Trig_hist_TPC_FT0C", "", {HistType::kTHnSparseF, {{axisSample, axisVertex, axisEventClass, axisPtTrigger, axisInvMass}}});
       }
     }
 
     if (doprocessMixedTpcFt0) {
       if (General.cfgAnalyzeTPCFT0A) {
-        histos.add("deltaEta_deltaPhi_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}});
-        histos.add("Assoc_amp_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}});
+          histos.add("Assoc_amp_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+        }
       }
       if (General.cfgAnalyzeTPCFT0C) {
-        histos.add("deltaEta_deltaPhi_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}});
-        histos.add("Assoc_amp_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}});
+          histos.add("Assoc_amp_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+        }
       }
     }
 
@@ -1523,22 +1523,30 @@ struct CorrReso {
         // fill the right sparse and histograms
         if (system == SameEvent) {
           if (corType == IndexFT0A) {
-            histos.fill(HIST("Assoc_amp_same_TPC_FT0A"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_same_TPC_FT0A"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             sameTpcFt0a->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           } else if (corType == IndexFT0C) {
-            histos.fill(HIST("Assoc_amp_same_TPC_FT0C"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_same_TPC_FT0C"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             sameTpcFt0c->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           }
         } else if (system == MixedEvent) {
           if (corType == IndexFT0A) {
-            histos.fill(HIST("Assoc_amp_mixed_TPC_FT0A"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_mixed_TPC_FT0A"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             mixedTpcFt0a->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           } else if (corType == IndexFT0C) {
-            histos.fill(HIST("Assoc_amp_mixed_TPC_FT0C"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_mixed_TPC_FT0C"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             mixedTpcFt0c->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           }
         }
