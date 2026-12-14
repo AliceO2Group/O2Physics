@@ -906,7 +906,7 @@ struct FlowSmallSystems {
     }
   }
   template <typename T>
-  inline void fillCorelationCounter(const int& xBin, const std::array<T, EtaGapCounter>& trackCorr) // rename nchRaw for something more general
+  inline void fillCorelationCounter(const int& xBin, const std::array<T, EtaGapCounter>& trackCorr)
   {
     float binContent = 0;
     float nCorrelations = 0;
