@@ -698,6 +698,16 @@ struct SingleTrackQCMC {
       dca3D = std::sqrt(dcaXY * dcaXY + dcaZ * dcaZ);
     }
 
+    float ptvalue = track.pt();
+    if (fillGenValuesForRec) {
+      ptvalue = mctrack.pt();
+    }
+
+    float pvalue = track.p();
+    if (fillGenValuesForRec) {
+      pvalue = mctrack.p();
+    }
+
     float weight = 1.f;
     if (cfgApplyWeightTTCA) {
       weight = map_weight[track.globalIndex()];
@@ -717,18 +727,18 @@ struct SingleTrackQCMC {
         fRegistry.fill(histFolder + HIST("positive/hQoverPt"), track.sign() / track.pt());
         fRegistry.fill(histFolder + HIST("positive/hDCAxyz"), track.dcaXY(), track.dcaZ());
         fRegistry.fill(histFolder + HIST("positive/hDCAxyzSigma"), dcaXYinSigma, dcaZinSigma);
-        fRegistry.fill(histFolder + HIST("positive/hDCAxyRes_Pt"), track.pt(), std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
-        fRegistry.fill(histFolder + HIST("positive/hDCAzRes_Pt"), track.pt(), std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
-        fRegistry.fill(histFolder + HIST("positive/hDCA3dRes_Pt"), track.pt(), o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
+        fRegistry.fill(histFolder + HIST("positive/hDCAxyRes_Pt"), ptvalue, std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
+        fRegistry.fill(histFolder + HIST("positive/hDCAzRes_Pt"), ptvalue, std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
+        fRegistry.fill(histFolder + HIST("positive/hDCA3dRes_Pt"), ptvalue, o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
         fRegistry.fill(histFolder + HIST("positive/hNclsITS"), track.itsNCls());
-        fRegistry.fill(histFolder + HIST("positive/hNclsTPC_Pt"), track.pt(), track.tpcNClsFound());
-        fRegistry.fill(histFolder + HIST("positive/hNcrTPC_Pt"), track.pt(), track.tpcNClsCrossedRows());
+        fRegistry.fill(histFolder + HIST("positive/hNclsTPC_Pt"), ptvalue, track.tpcNClsFound());
+        fRegistry.fill(histFolder + HIST("positive/hNcrTPC_Pt"), ptvalue, track.tpcNClsCrossedRows());
         fRegistry.fill(histFolder + HIST("positive/hTPCNcr2Nf"), track.tpcCrossedRowsOverFindableCls());
         fRegistry.fill(histFolder + HIST("positive/hTPCNcls2Nf"), track.tpcFoundOverFindableCls());
-        fRegistry.fill(histFolder + HIST("positive/hTPCNclsShared"), track.pt(), track.tpcFractionSharedCls());
+        fRegistry.fill(histFolder + HIST("positive/hTPCNclsShared"), ptvalue, track.tpcFractionSharedCls());
         fRegistry.fill(histFolder + HIST("positive/hChi2TPC"), track.tpcChi2NCl());
         fRegistry.fill(histFolder + HIST("positive/hChi2ITS"), track.itsChi2NCl());
-        fRegistry.fill(histFolder + HIST("positive/hChi2TOF"), track.p(), track.tofChi2());
+        fRegistry.fill(histFolder + HIST("positive/hChi2TOF"), pvalue, track.tofChi2());
         if (track.hasTPC()) {
           fRegistry.fill(histFolder + HIST("positive/hDeltaPin"), track.tpcInnerParam(), (track.p() - track.tpcInnerParam()) / track.tpcInnerParam());
         }
@@ -766,18 +776,18 @@ struct SingleTrackQCMC {
         fRegistry.fill(histFolder + HIST("negative/hQoverPt"), track.sign() / track.pt());
         fRegistry.fill(histFolder + HIST("negative/hDCAxyz"), track.dcaXY(), track.dcaZ());
         fRegistry.fill(histFolder + HIST("negative/hDCAxyzSigma"), dcaXYinSigma, dcaZinSigma);
-        fRegistry.fill(histFolder + HIST("negative/hDCAxyRes_Pt"), track.pt(), std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
-        fRegistry.fill(histFolder + HIST("negative/hDCAzRes_Pt"), track.pt(), std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
-        fRegistry.fill(histFolder + HIST("negative/hDCA3dRes_Pt"), track.pt(), o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
+        fRegistry.fill(histFolder + HIST("negative/hDCAxyRes_Pt"), ptvalue, std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
+        fRegistry.fill(histFolder + HIST("negative/hDCAzRes_Pt"), ptvalue, std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
+        fRegistry.fill(histFolder + HIST("negative/hDCA3dRes_Pt"), ptvalue, o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
         fRegistry.fill(histFolder + HIST("negative/hNclsITS"), track.itsNCls());
-        fRegistry.fill(histFolder + HIST("negative/hNclsTPC_Pt"), track.pt(), track.tpcNClsFound());
-        fRegistry.fill(histFolder + HIST("negative/hNcrTPC_Pt"), track.pt(), track.tpcNClsCrossedRows());
+        fRegistry.fill(histFolder + HIST("negative/hNclsTPC_Pt"), ptvalue, track.tpcNClsFound());
+        fRegistry.fill(histFolder + HIST("negative/hNcrTPC_Pt"), ptvalue, track.tpcNClsCrossedRows());
         fRegistry.fill(histFolder + HIST("negative/hTPCNcr2Nf"), track.tpcCrossedRowsOverFindableCls());
         fRegistry.fill(histFolder + HIST("negative/hTPCNcls2Nf"), track.tpcFoundOverFindableCls());
-        fRegistry.fill(histFolder + HIST("negative/hTPCNclsShared"), track.pt(), track.tpcFractionSharedCls());
+        fRegistry.fill(histFolder + HIST("negative/hTPCNclsShared"), ptvalue, track.tpcFractionSharedCls());
         fRegistry.fill(histFolder + HIST("negative/hChi2TPC"), track.tpcChi2NCl());
         fRegistry.fill(histFolder + HIST("negative/hChi2ITS"), track.itsChi2NCl());
-        fRegistry.fill(histFolder + HIST("negative/hChi2TOF"), track.p(), track.tofChi2());
+        fRegistry.fill(histFolder + HIST("negative/hChi2TOF"), pvalue, track.tofChi2());
         if (track.hasTPC()) {
           fRegistry.fill(histFolder + HIST("negative/hDeltaPin"), track.tpcInnerParam(), (track.p() - track.tpcInnerParam()) / track.tpcInnerParam());
         }
