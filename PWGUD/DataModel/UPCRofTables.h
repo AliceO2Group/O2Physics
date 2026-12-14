@@ -20,7 +20,7 @@
 ///   UPCRofBCs     BC-level FT0, FV0 and ZDC information in [ROF start - W, ROF end + W] of the stored ROFs (BC selection: rofBCMode;
 ///                 FDD only through the ROF maxima of UPCRofs)
 ///   UPCVtxs       reconstructed vertices of the stored ROFs
-///   UPCTracks*    tracks of the stored ROFs with ITS (TPC-only tracks only counted in UPCRofs::nTPCOnly, unless storeTPCOnlyTracks):
+///   UPCTracks*    tracks of the stored ROFs with ITS (TPC-only tracks only counted in UPCRofs::nTPCOnly, unless storeTPCOnlyTracks or storeTPCOnlyNoVtxRof):
 ///                 tracks associated to their vertices and tracks without a vertex (orphans) whose time falls in the ROF; parameters and covariance at the innermost update point, extra information, TPC PID
 ///                 (DCAs are not stored: they follow from the parameters, the covariance and the mean vertex)
 ///   UPCMc*        MC truth (generated collisions, particles) and labels
@@ -59,7 +59,7 @@ DECLARE_SOA_COLUMN(FddCMax, fddCMax, float);                //! same for FDDC
 DECLARE_SOA_COLUMN(NZNA, nZNA, uint16_t);                   //! colliding crossings of the ROF with ZNA (kIsBBZNA)
 DECLARE_SOA_COLUMN(NZNC, nZNC, uint16_t);                   //! colliding crossings of the ROF with ZNC (kIsBBZNC)
 DECLARE_SOA_COLUMN(VetoBCs, vetoBCs, std::vector<int16_t>); //! colliding BCs of the ROF (offset from rofBC) with FT0 activity above the veto thresholds
-DECLARE_SOA_COLUMN(NOrphans, nOrphans, uint16_t);           //! tracks without a vertex whose time falls in the ROF (TPC-only ones excluded unless stored)
+DECLARE_SOA_COLUMN(NOrphans, nOrphans, uint16_t);           //! tracks without a vertex whose time falls in the ROF (TPC-only ones excluded unless storeTPCOnlyTracks)
 DECLARE_SOA_COLUMN(NTPCOnly, nTPCOnly, uint16_t);           //! TPC-only tracks associated to the vertices of the ROF (not stored in UPCTracks by default)
 /// bit masks of rofFlags
 enum RofFlagBits : uint8_t {
@@ -174,8 +174,8 @@ namespace upctrk
 {
 DECLARE_SOA_INDEX_COLUMN_FULL(UpcRof, upcRof, int32_t, UPCRofs, "");
 DECLARE_SOA_INDEX_COLUMN_FULL(UpcVertex, upcVertex, int32_t, UPCVtxs, ""); //! -1: track without a vertex (orphan)
-DECLARE_SOA_COLUMN(TrkFlags, trkFlags, uint8_t);                           //! bit 0: PV contributor, bit 1: orphan, bit 2: time error is a range (not gaussian), bit 3: TPC-only asymmetric range
-DECLARE_SOA_COLUMN(TimeInRof, timeInRof, float);                           //! centre of the track time w.r.t. the start of the ROF (ns)
+DECLARE_SOA_COLUMN(TrkFlags, trkFlags, uint8_t);                           //! bit 0: PV contributor, bit 1: orphan, bit 2: time error is a range (not gaussian), bit 3: TPC-only asymmetric range, bit 4: time = TPC time0
+DECLARE_SOA_COLUMN(TimeInRof, timeInRof, float);                           //! centre of the track time (bit 4 of trkFlags: TPC time0) w.r.t. the start of the ROF (ns)
 DECLARE_SOA_COLUMN(TimeRes, timeRes, float);                               //! its error (ns): sigma, or half of the time range (bit 2); TPC-only tracks: the range
                                                                            //! [time0 - deltaBwd, time0 + deltaFwd] is stored as centre and half width
 // parameters at the innermost update point (as aod::track)
@@ -226,8 +226,9 @@ DECLARE_SOA_COLUMN(TpcNSigmaPr, tpcNSigmaPr, float);
 enum TrkFlagBits : uint8_t {
   kTrkPVContributor = 0x1,
   kTrkOrphan = 0x2,
-  kTrkTimeRange = 0x4,   // time error is a range (not gaussian)
-  kTrkTpcOnlyRange = 0x8 // TPC-only asymmetric range
+  kTrkTimeRange = 0x4,    // time error is a range (not gaussian)
+  kTrkTpcOnlyRange = 0x8, // TPC-only asymmetric range
+  kTrkTpcTime0 = 0x10     // TPC-only track, time = TPC time0 instead of the centre of the range (storeTPCOnlyNoVtxRof)
 };
 } // namespace upctrk
 
