@@ -52,6 +52,7 @@
 #include <MCHTracking/TrackExtrap.h>
 #include <MCHTracking/TrackParam.h>
 #include <MFTTracking/Constants.h>
+#include <MathUtils/Utils.h>
 #include <ReconstructionDataFormats/GlobalFwdTrack.h>
 #include <ReconstructionDataFormats/TrackFwd.h>
 #include <ReconstructionDataFormats/Vertex.h>
@@ -1240,6 +1241,9 @@ struct QaMatching {
       // Update Parameters
       rKKminus1 = mK - hK * globalMuonTrackParameters; // Residuals of prediction
 
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
+
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
       // return chi2 and NDF
@@ -1272,6 +1276,9 @@ struct QaMatching {
 
       // Residuals of prediction
       rKKminus1 = mK - hK * globalMuonTrackParameters;
+
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
 
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
