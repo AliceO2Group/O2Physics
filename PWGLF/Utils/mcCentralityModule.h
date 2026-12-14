@@ -463,7 +463,7 @@ struct BuilderModule {
           for (int j = startBinMc - 1; j >= 1; j--) {
             // Loop over MC bins
             TH1* projMC = h2dMultRecoVsMultGen_MC->ProjectionY("", j, startBinMc);
-            int nEntries = int(projMC->Integral());
+            int nEntries = static_cast<int>(projMC->Integral());
             double meanMC = projMC->GetMean();
             double ldiff = std::abs(meanMC - meanMult_Data);
             // std::cout << ldiff << std::endl;
@@ -536,7 +536,7 @@ struct BuilderModule {
           for (int j = startBinMc + 1; j <= h1dCalib->GetNbinsX(); j++) {
             // Loop over MC bins
             TH1* projMC = h2dMultRecoVsMultGen_MC->ProjectionY("", startBinMc, j);
-            int nEntries = int(projMC->Integral());
+            int nEntries = static_cast<int>(projMC->Integral());
             double meanMC = projMC->GetMean();
             double ldiff = std::abs(meanMC - meanMult_Data);
             // std::cout << ldiff << std::endl;
