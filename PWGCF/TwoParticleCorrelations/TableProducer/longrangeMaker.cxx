@@ -1420,16 +1420,21 @@ struct LongrangeMaker {
   float getTrkEffCorr(float posZ, float eta, float pt)
   {
     if (!cfgtrksel.applyEffCorr || !hTrkEff) {
-      return 1.0;
+      return 1.0f;
     }
-    int zBin = hTrkEff->GetXaxis()->FindBin(posZ);
-    int etaBin = hTrkEff->GetYaxis()->FindBin(eta);
-    int ptBin = hTrkEff->GetZaxis()->FindBin(pt);
-    float effweight = 1.0 / hTrkEff->GetBinContent(zBin, etaBin, ptBin);
-    if (!std::isfinite(effweight) || effweight <= 0) {
-      return 1.0;
+    const int zBin = hTrkEff->GetXaxis()->FindBin(posZ);
+    const int etaBin = hTrkEff->GetYaxis()->FindBin(eta);
+    const int ptBin = hTrkEff->GetZaxis()->FindBin(pt);
+    if (zBin < 1 || zBin > hTrkEff->GetNbinsX() ||
+        etaBin < 1 || etaBin > hTrkEff->GetNbinsY() ||
+        ptBin < 1 || ptBin > hTrkEff->GetNbinsZ()) {
+      return 1.0f;
     }
-    return effweight;
+    const double eff = hTrkEff->GetBinContent(zBin, etaBin, ptBin);
+    if (!std::isfinite(eff) || eff <= 0.0) {
+      return 1.0f;
+    }
+    return static_cast<float>(1.0 / eff);
   }
 
   PROCESS_SWITCH(LongrangeMaker, processData, "process All collisions", false);
