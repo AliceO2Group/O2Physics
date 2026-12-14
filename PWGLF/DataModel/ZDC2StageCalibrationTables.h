@@ -34,6 +34,11 @@ DECLARE_SOA_COLUMN(QxZDCA, qxZDCA, float);
 DECLARE_SOA_COLUMN(QxZDCC, qxZDCC, float);
 DECLARE_SOA_COLUMN(QyZDCA, qyZDCA, float);
 DECLARE_SOA_COLUMN(QyZDCC, qyZDCC, float);
+// Multiplicity-normalized TPC Q1 vectors with eta > 0.2 and eta < -0.2.
+DECLARE_SOA_COLUMN(QxTPCPosGap, qxTPCPosGap, float);
+DECLARE_SOA_COLUMN(QyTPCPosGap, qyTPCPosGap, float);
+DECLARE_SOA_COLUMN(QxTPCNegGap, qxTPCNegGap, float);
+DECLARE_SOA_COLUMN(QyTPCNegGap, qyTPCNegGap, float);
 } // namespace zdc2stagecalib
 
 DECLARE_SOA_TABLE(ZDC2StageCalibs, "AOD", "ZDC2STGCAL",
@@ -48,7 +53,11 @@ DECLARE_SOA_TABLE(ZDC2StageCalibs, "AOD", "ZDC2STGCAL",
                   zdc2stagecalib::QxZDCA,
                   zdc2stagecalib::QxZDCC,
                   zdc2stagecalib::QyZDCA,
-                  zdc2stagecalib::QyZDCC);
+                  zdc2stagecalib::QyZDCC,
+                  zdc2stagecalib::QxTPCPosGap,
+                  zdc2stagecalib::QyTPCPosGap,
+                  zdc2stagecalib::QxTPCNegGap,
+                  zdc2stagecalib::QyTPCNegGap);
 } // namespace o2::aod
 
 #endif // PWGLF_DATAMODEL_ZDC2STAGECALIBRATIONTABLES_H_

@@ -262,8 +262,7 @@ struct PhiMassShiftStudy {
     responseTrials.push_back({0.37 * a.back(), 0.37 * b.front(), 1. + 0.37 * (scales.back() - 1.)});
   }
 
-  // Use a common sign for all tracks in an event to preserve joint residuals.
-  // Independent sign/fold bits of a mixed collision index; not a truth correction.
+  // Mixed collision index for independent training and validation folds.
   static std::uint64_t responseHash(std::uint64_t id)
   {
     id += 0x9e3779b97f4a7c15ULL;
@@ -528,8 +527,7 @@ struct PhiMassShiftStudy {
     return mcKaon.mcCollisionId() == mcCollisionId && mcKaon.pdgCode() == track.sign() * PDG_t::kKPlus && selectionTrack(track) && selectionPID(track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF(), config.PIDStrategy, track.pt());
   }
 
-  // Symmetrized empirical response: zero conditional mean in expectation,
-  // with a common random sign for all tracks (joint second moments retained).
+  // Preserve the native empirical detector response without sign reversal.
   // The untouched independent MC trial is a separate validation target.
   static Momentum trialMomentum(const MatchedKaon& kaon, const ResponseTrial& trial, double sign)
   {
@@ -667,7 +665,7 @@ struct PhiMassShiftStudy {
       return;
     }
     const bool validation = (eventHash & 1ULL) != 0;
-    const double sign = (eventHash & 2ULL) != 0 ? 1. : -1.;
+    const double sign = 1.;
     if (!validation) {
       for (int trial = 0; trial < nTrainingTrials; ++trial) {
         fillCalibrationTrial(positive, negative, gen, trial, sign);
@@ -861,7 +859,7 @@ struct PhiMassShiftStudy {
            std::hypot(p1.M() - cfgResponsePhiMassCenter.value, p2.M() - cfgResponsePhiMassCenter.value) < cfgResponseDeltaMass.value;
   }
 
-  bool fillSelectedDoublePhiResponse(const GeneratedDoublePhi& gen, const ROOT::Math::PxPyPzEVector& mother, const std::map<ParticleId, ReconstructedKaon>& recoKaons, std::uint64_t eventHash)
+  bool fillSelectedDoublePhiResponse(const GeneratedDoublePhi& gen, const ROOT::Math::PxPyPzEVector& mother, const std::map<ParticleId, ReconstructedKaon>& recoKaons, std::uint64_t)
   {
     // Use the generated daughters for mass and the injected mother for pT.
     const double mg = gen.p4.M();
@@ -901,7 +899,7 @@ struct PhiMassShiftStudy {
     if (!cfgFillDoublePhiResponse.value) {
       return rawSelected;
     }
-    const double sign = (eventHash & 2ULL) != 0 ? 1. : -1.;
+    const double sign = 1.;
     // Only four matched tracks; no additional track-combination loops.
     for (int t = 0; t < nTrainingTrials; ++t) {
       const auto& params = responseTrials[t];

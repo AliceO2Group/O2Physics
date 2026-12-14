@@ -55,6 +55,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
@@ -140,7 +141,7 @@ struct FlowCumulantsUpc {
   bool correctionsLoaded = false;
 
   // Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
   // Define output
@@ -561,7 +562,7 @@ struct FlowCumulantsUpc {
 
   void fillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (!corrconf.pTDif) {
       if (dnx == 0) {
@@ -589,7 +590,7 @@ struct FlowCumulantsUpc {
 
   void fillFCMC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFWMC->Calculate(corrconf, 0, kTRUE).real();
     if (!corrconf.pTDif) {
       if (dnx == 0) {
@@ -857,7 +858,7 @@ struct FlowCumulantsUpc {
     float weff = 1, wacc = 1;
     double nTracksRaw = 0.;
     double nTracksCorrected = 0.;
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nNeg = 0, .nMid = 0, .nPos = 0, .nFull = 0};
     std::vector<float> consistentEventVector = cfgConsistentEventVector;
 
     for (const auto& track : tracks) {

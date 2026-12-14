@@ -16,6 +16,8 @@
 #ifndef PWGCF_FEMTO_CORE_PAIRHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_PAIRHISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/decayKinematics.h"
+#include "PWGCF/Femto/Core/decayTrajectories.h"
 #include "PWGCF/Femto/Core/femtoMath.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
@@ -195,12 +197,15 @@ struct ConfPairBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis betaLab{"betaLab", {{90, 0.f, o2::constants::math::PI}}, "betaLab (angle between kT and k* in lab frame)"};
   o2::framework::ConfigurableAxis kstar{"kstar", {{600, 0, 6}}, "kstar"};
   o2::framework::ConfigurableAxis cosThetaBins{"cosThetaBins", {o2::framework::VARIABLE_WIDTH, -1.0, -0.5, 0.0, 0.5, 1.0}, "cos(helicity angle) window edges (variable-width; N edges -> N-1 windows)"};
+  o2::framework::ConfigurableAxis cosThetaBinsCont{"cosThetaBinsCont", {100, -1.0, 1.0}, "cos(helicity angle) binning for continuous distributions"};
   o2::framework::ConfigurableAxis kt{"kt", {{600, 0, 6}}, "kt"};
   o2::framework::ConfigurableAxis mt{"mt", {{500, 0.8, 5.8}}, "mt"};
   o2::framework::ConfigurableAxis multiplicity{"multiplicity", {{50, 0, 200}}, "multiplicity"};
   o2::framework::ConfigurableAxis centrality{"centrality", {{10, 0, 100}}, "centrality (mult. percentile)"};
   o2::framework::ConfigurableAxis pt1{"pt1", {{100, 0, 6}}, "Pt binning for particle 1"};
   o2::framework::ConfigurableAxis pt2{"pt2", {{100, 0, 6}}, "Pt binning for particle 2"};
+  o2::framework::ConfigurableAxis p1{"p1", {{100, 0, 6}}, "Momentum binning for particle 1"};
+  o2::framework::ConfigurableAxis p2{"p2", {{100, 0, 6}}, "Momentum binning for particle 2"};
   o2::framework::ConfigurableAxis mass1{"mass1", {{100, 0, 2}}, "Mass binning for particle 1 (if particle has mass getter, otherwise PDG mass)"};
   o2::framework::ConfigurableAxis mass2{"mass2", {{100, 0, 2}}, "Mass binning for particle 2 (if particle has mass getter, otherwise PDG mass)"};
   o2::framework::ConfigurableAxis massInv{"massInv", {{100, 0, 5}}, "Invariant Mass binning"};
@@ -507,7 +512,7 @@ class PairHistManager
   }
 
   template <typename T1, typename T2, typename T3>
-  void setPairMc(T1 const& particle1, T2 const& particle2, const T3& /*mcParticles*/)
+  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& /*mcParticles*/)
   {
     if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
       mHasMcPair = false;
@@ -798,9 +803,26 @@ class PairHistManager
   {
     setPairKinematicsCommon(particle1, particle2, col);
 
+    // particle2 with a decay table (daughters at the decay vertex) or with daughters in the track table (decays at the primary vertex)
+    // two-body decay table (V0s, D0s); the three-body decay table of the Lc has no positive/negative daughter
+    constexpr bool HasDecayTable = requires(T2 p) { p.thetaStar(); p.posDaughterId(); };
+    constexpr bool HasDaughterTracks = requires(T2 p) { p.posDauId(); p.negDauId(); };
+    constexpr bool IsTrackTwoBody = modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron));
+
     if (mResonanceHistManager.plotDalitz()) {
-      if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
-                    requires(T2 p) { p.posDauId(); p.negDauId(); }) {
+      if constexpr (IsTrackTwoBody && HasDecayTable) {
+        // V0/D0 daughters from the decay table (momenta at the decay vertex)
+        const auto masses = decaytrajectories::twoBodyDaughterMasses(particle2);
+        const auto momenta = decaykinematics::reconstructDaughters(particle2.pt(), particle2.eta(), particle2.phi(), particle2.mass(), masses[0], masses[1], particle2.thetaStar(), particle2.psiStar());
+        const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
+        const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
+        ROOT::Math::PtEtaPhiMVector posDau4v(pos.pt, pos.eta, pos.phi, mPdgMassPosDau2);
+        ROOT::Math::PtEtaPhiMVector negDau4v(neg.pt, neg.eta, neg.phi, mPdgMassNegDau2);
+        mMassTot2 = (mParticle1 + posDau4v + negDau4v).M2();
+        mMass12 = (mParticle1 + posDau4v).M2();
+        mMass13 = (mParticle1 + negDau4v).M2();
+      } else if constexpr (IsTrackTwoBody && HasDaughterTracks) {
+        // particles decaying (close to) the primary vertex: the daughters are tracks
         auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
         auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
         ROOT::Math::PtEtaPhiMVector posDau4v = ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2);
@@ -812,8 +834,12 @@ class PairHistManager
     }
 
     if (mHelicityHistManager.needsCosTheta()) {
-      if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
-                    requires(T2 p) { p.posDauId(); p.negDauId(); }) {
+      if constexpr (IsTrackTwoBody && HasDecayTable) {
+        // the decay table stores the helicity angle of the positive daughter directly (polar angle in the V0 rest frame
+        // w.r.t. the V0 direction); the negative daughter is back-to-back in the rest frame
+        bool posIsHeavier = !mUseHeavierHelicityDaughter || mPdgMassPosDau2 >= mPdgMassNegDau2;
+        mCosTheta = posIsHeavier ? std::cos(particle2.thetaStar()) : -std::cos(particle2.thetaStar());
+      } else if constexpr (IsTrackTwoBody && HasDaughterTracks) {
         auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
         auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
         // use whichever daughter is heavier (e.g. the (anti)proton in a Lambda/AntiLambda decay)
@@ -847,8 +873,8 @@ class PairHistManager
     setPairKinematicsCommon(particle1, particle2, col);
   }
 
-  template <typename T1, typename T2, typename T4>
-  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T4 const& col)
+  template <typename T1, typename T2, typename T3>
+  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T3 const& col)
   {
     // if one of the particles has a mass getter (like lambda), we cache the value for the filling later
     // otherwise set it to the pdg mass
@@ -931,7 +957,7 @@ class PairHistManager
       if (!mThreeDHistManager.plotBertschPratt()) {
         std::tie(mQout, mQside, mQlong) = femtomath::computeBertschPrattLCMS(mParticle1, mParticle2);
       }
-      if constexpr (utils::HasEventShape<T4>) {
+      if constexpr (utils::HasEventShape<T3>) {
         mPairPhiFromEventPlaneAngle = femtomath::getPairPhiFromEventPlaneAngle(mParticle1, mParticle2, col);
         mQvector = col.qvec();
         if (mThreeDHistManager.plotEventShapeEpRotated()) {
@@ -954,7 +980,7 @@ class PairHistManager
     mThreeDHistManager.fill(mMt, mCent, mQout, mQside, mQlong, mQxEp, mQyEp, mQvector, mPairPhiFromEventPlaneAngle);
     mShHistManager.fill(mKstar, mKt, mMult, mCent, mShKv, mShOut, mShSide, mShLong);
     mResonanceHistManager.fill(mKstar, mMt, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mMassInv, mMass12, mMass13, mMassTot2, mPairPt, mPairEta, mPairPhi);
-    mHelicityHistManager.fill(mCosTheta, mKstar, mKt, mMt, mMassInv, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mRecoMass1, mRecoMass2);
+    mHelicityHistManager.fill(mCosTheta, mKstar, mKt, mMt, mMassInv, mParticle2.P(), mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mRecoMass1, mRecoMass2);
   }
 
   // reco-vs-truth correlation fill (kReco and kMc both set)

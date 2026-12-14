@@ -13,6 +13,7 @@
 /// \brief Analysis task for Lambda spin spin correlation
 ///
 /// \author sourav.kundu@cern.ch
+/// \author ravindra.singh@cern.ch
 
 #include "PWGLF/DataModel/LFSpincorrelationTables.h"
 
@@ -20,6 +21,7 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CCDB/CcdbApi.h>
+#include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
@@ -445,6 +447,24 @@ struct lambdaspincorrderived {
 
   ConfigurableAxis configThnAxisKStar{"configThnAxisKStar", {VARIABLE_WIDTH, 0.0, 0.1, 0.2, 1.0}, "#it{k}^{*} (GeV/#it{c})"};
 
+  // Lambda pairs inside the same V0 jet (processDataJets, input table aod::LambdaJets).
+  // Kept in one group: the task is close to the framework limit of 99 data members.
+  struct : ConfigurableGroup {
+    std::string prefix = "jetConfiguration";
+    Configurable<std::vector<float>> jetRadii{"jetRadii", std::vector<float>{}, "Accepted jet radii R (empty: all radii stored by the producer); R is also an axis of the jet sparses"};
+    Configurable<float> jetPtMin{"jetPtMin", 5.f, "Minimum jet pT (GeV/c)"};
+    Configurable<float> jetPtMax{"jetPtMax", 1000.f, "Maximum jet pT (GeV/c)"};
+    Configurable<float> jetEtaMax{"jetEtaMax", 0.9f, "Track acceptance |eta|, used for the jet eta cut"};
+    Configurable<bool> useFiducialEta{"useFiducialEta", true, "Jet axis inside |eta| < jetEtaMax - R (false: |eta| < jetEtaMax)"};
+    Configurable<float> maxDeltaRLambdaJet{"maxDeltaRLambdaJet", -1.f, "If > 0, also require DeltaR(Lambda, jet axis) < maxDeltaRLambdaJet"};
+    Configurable<float> minZLambda{"minZLambda", 0.f, "Minimum z = pT(Lambda) / pT(jet)"};
+    Configurable<bool> doMixing{"doMixing", true, "Also fill the mixed-event in-jet sparses"};
+    Configurable<bool> mixRequireInJet{"mixRequireInJet", true, "Mixed event: the replacing Lambda must be inside a selected jet with the same R (false: any selected Lambda)"};
+    ConfigurableAxis configThnAxisJetPt{"configThnAxisJetPt", {VARIABLE_WIDTH, 5.0, 10.0, 15.0, 20.0, 30.0, 50.0, 200.0}, "#it{p}_{T,jet} (GeV/#it{c})"};
+    ConfigurableAxis configThnAxisJetR{"configThnAxisJetR", {VARIABLE_WIDTH, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65}, "jet #it{R}"};
+    ConfigurableAxis configThnAxisJetPairDeltaR{"configThnAxisJetPairDeltaR", {VARIABLE_WIDTH, 0.0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.2}, "#Delta#it{R}_{#Lambda#Lambda}"};
+  } jetConfiguration;
+
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   // -------------------------
@@ -823,6 +843,24 @@ struct lambdaspincorrderived {
       histos.add("hSparsePairMassLambdaAntiLambdaMixed", "hSparsePairMassLambdaAntiLambdaMixed", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisInvMass, configThnAxisPol, configThnAxisPairMass}, true);
       histos.add("hSparsePairMassAntiLambdaLambdaMixed", "hSparsePairMassAntiLambdaLambdaMixed", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisInvMass, configThnAxisPol, configThnAxisPairMass}, true);
       histos.add("hSparsePairMassAntiLambdaAntiLambdaMixed", "hSparsePairMassAntiLambdaAntiLambdaMixed", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisInvMass, configThnAxisPol, configThnAxisPairMass}, true);
+    }
+
+    // Lambda pairs inside the same V0 jet (only booked when processDataJets is enabled)
+    if (doprocessDataJets) {
+      histos.add("hJetPtR", "Selected jets;#it{p}_{T,jet} (GeV/#it{c});jet #it{R}", kTH2F, {{200, 0.0, 200.0}, {jetConfiguration.configThnAxisJetR}});
+      histos.add("hJetEtaPhi", "Selected jets;#eta_{jet};#varphi_{jet}", kTH2F, {{40, -1.0, 1.0}, {72, 0.0, o2::constants::math::TwoPI}});
+      histos.add("hNLambdaInJet", "Selected #Lambda/#bar{#Lambda} per selected jet;#it{N}_{#Lambda} in jet;#it{p}_{T,jet} (GeV/#it{c})", kTH2F, {{10, -0.5, 9.5}, {jetConfiguration.configThnAxisJetPt}});
+      histos.add("hLambdaJetDeltaRZ", "#Lambda in selected jets;#Delta#it{R}(#Lambda, jet axis);#it{z} = #it{p}_{T,#Lambda}/#it{p}_{T,jet};jet #it{R}", kTH3F, {{100, 0.0, 1.0}, {50, 0.0, 1.0}, {jetConfiguration.configThnAxisJetR}});
+      histos.add("hNMEperSEJet", "ME replacements per in-jet SE pair;#it{N}_{replacements};counts", kTH1D, {{51, -0.5, 50.5}});
+
+      // axes: m(1), m(2), cos(Delta theta), DeltaR(Lambda, Lambda), pT(jet), R(jet)
+      const std::vector<AxisSpec> axesJetSparse = {configThnAxisInvMass, configThnAxisInvMass, configThnAxisPol, jetConfiguration.configThnAxisJetPairDeltaR, jetConfiguration.configThnAxisJetPt, jetConfiguration.configThnAxisJetR};
+      histos.add("hSparseLambdaLambdaJet", "hSparseLambdaLambdaJet", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseLambdaAntiLambdaJet", "hSparseLambdaAntiLambdaJet", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseAntiLambdaAntiLambdaJet", "hSparseAntiLambdaAntiLambdaJet", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseLambdaLambdaJetMixed", "hSparseLambdaLambdaJetMixed", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseLambdaAntiLambdaJetMixed", "hSparseLambdaAntiLambdaJetMixed", HistType::kTHnSparseF, axesJetSparse, true);
+      histos.add("hSparseAntiLambdaAntiLambdaJetMixed", "hSparseAntiLambdaAntiLambdaJetMixed", HistType::kTHnSparseF, axesJetSparse, true);
     }
     ccdb->setURL(cfgCcdbParam.cfgURL);
     ccdbApi.init("http://alice-ccdb.cern.ch");
@@ -5624,6 +5662,274 @@ struct lambdaspincorrderived {
     }
   }
   PROCESS_SWITCH(lambdaspincorrderived, processPairEfficiency, "Compute truth-matched same-event Lambda pair efficiency", false);
+
+  // =====================================================================================
+  // Lambda-Lambda spin correlation for pairs inside the same V0 jet.
+  // Input: aod::LambdaJets, produced by lambdaspincorrelation with processDataWithJets.
+  // Each stored jet points (array index) to the LambdaPairs rows that are its constituents.
+  // =====================================================================================
+  static constexpr float JetRadiusScale = 100.f; // PWGJE stores the jet radius as R x 100
+
+  template <typename T>
+  static ROOT::Math::PtEtaPhiMVector lambdaVector(T const& v0)
+  {
+    return ROOT::Math::PtEtaPhiMVector(v0.lambdaPt(), v0.lambdaEta(), v0.lambdaPhi(), v0.lambdaMass());
+  }
+
+  template <typename T>
+  static ROOT::Math::PtEtaPhiMVector protonVector(T const& v0)
+  {
+    return ROOT::Math::PtEtaPhiMVector(v0.protonPt(), v0.protonEta(), v0.protonPhi(), o2::constants::physics::MassProton);
+  }
+
+  template <typename TJet>
+  bool selectJet(TJet const& jet)
+  {
+    const float jetR = jet.jetR() / JetRadiusScale;
+    if (!jetConfiguration.jetRadii.value.empty()) {
+      bool radiusAccepted = false;
+      for (const auto& radius : jetConfiguration.jetRadii.value) {
+        if (jet.jetR() == static_cast<int>(std::lround(radius * JetRadiusScale))) {
+          radiusAccepted = true;
+          break;
+        }
+      }
+      if (!radiusAccepted) {
+        return false;
+      }
+    }
+    if (jet.jetPt() < jetConfiguration.jetPtMin || jet.jetPt() > jetConfiguration.jetPtMax) {
+      return false;
+    }
+    const float jetEtaMax = jetConfiguration.useFiducialEta ? jetConfiguration.jetEtaMax - jetR : jetConfiguration.jetEtaMax.value;
+    return std::abs(jet.jetEta()) < jetEtaMax;
+  }
+
+  // Lambda/AntiLambda constituents of the jet that pass the standard selection (selectionV0) and the in-jet cuts
+  template <typename TJet>
+  void getSelectedLambdasInJet(TJet const& jet, std::vector<AllTrackCandidates::iterator>& selected, bool fillQA)
+  {
+    selected.clear();
+    for (const auto& v0 : jet.template lambdaPairs_as<AllTrackCandidates>()) {
+      if (!selectionV0(v0)) {
+        continue;
+      }
+      const float z = v0.lambdaPt() / jet.jetPt();
+      const float deltaEta = v0.lambdaEta() - jet.jetEta();
+      const float deltaPhi = deltaPhiMinusPiToPi(v0.lambdaPhi(), jet.jetPhi());
+      const float deltaRLambdaJet = std::sqrt(deltaEta * deltaEta + deltaPhi * deltaPhi);
+      if (z < jetConfiguration.minZLambda) {
+        continue;
+      }
+      if (jetConfiguration.maxDeltaRLambdaJet > 0.f && deltaRLambdaJet > jetConfiguration.maxDeltaRLambdaJet) {
+        continue;
+      }
+      if (fillQA) {
+        histos.fill(HIST("hLambdaJetDeltaRZ"), deltaRLambdaJet, z, jet.jetR() / JetRadiusScale);
+      }
+      selected.push_back(v0);
+    }
+  }
+
+  // cos(Delta theta) between the two (anti)protons in their (anti)Lambda rest frames,
+  // same definitions as in fillHistograms (cosDef = 0: lab -> Lambda RF, otherwise lab -> pair RF -> Lambda RF)
+  double getCosThetaDiff(const ROOT::Math::PtEtaPhiMVector& particle1, const ROOT::Math::PtEtaPhiMVector& particle2,
+                         const ROOT::Math::PtEtaPhiMVector& daughpart1, const ROOT::Math::PtEtaPhiMVector& daughpart2)
+  {
+    const double lambda1Mass = usePDGM ? o2::constants::physics::MassLambda : particle1.M();
+    const double lambda2Mass = usePDGM ? o2::constants::physics::MassLambda : particle2.M();
+    const auto particle1Dummy = ROOT::Math::PtEtaPhiMVector(particle1.Pt(), particle1.Eta(), particle1.Phi(), lambda1Mass);
+    const auto particle2Dummy = ROOT::Math::PtEtaPhiMVector(particle2.Pt(), particle2.Eta(), particle2.Phi(), lambda2Mass);
+
+    double cosThetaDiff = 0.;
+    if (cosDef == 0) {
+      ROOT::Math::Boost boostL1LabToRF{particle1Dummy.BoostToCM()};
+      ROOT::Math::Boost boostL2LabToRF{particle2Dummy.BoostToCM()};
+      cosThetaDiff = boostL1LabToRF(daughpart1).Vect().Unit().Dot(boostL2LabToRF(daughpart2).Vect().Unit());
+    } else {
+      const auto pairDummy = particle1Dummy + particle2Dummy;
+      ROOT::Math::Boost boostPairToCM{pairDummy.BoostToCM()};
+      ROOT::Math::Boost boostLambda1ToCM{boostPairToCM(particle1Dummy).BoostToCM()};
+      ROOT::Math::Boost boostLambda2ToCM{boostPairToCM(particle2Dummy).BoostToCM()};
+      const auto proton1LambdaRF = boostLambda1ToCM(boostPairToCM(daughpart1));
+      const auto proton2LambdaRF = boostLambda2ToCM(boostPairToCM(daughpart2));
+      cosThetaDiff = proton1LambdaRF.Vect().Unit().Dot(proton2LambdaRF.Vect().Unit());
+    }
+    // same overflow convention as fillHistograms
+    if (cosThetaDiff > 1.0) {
+      cosThetaDiff = 111.0;
+    }
+    if (cosThetaDiff < -1.0) {
+      cosThetaDiff = -111.0;
+    }
+    return cosThetaDiff;
+  }
+
+  // tag = v0Status (0 = Lambda, 1 = AntiLambda); unlike-sign pairs are always filled as (Lambda, AntiLambda).
+  // DeltaR(Lambda, Lambda) = sqrt(Delta y^2 + Delta phi^2), Delta phi in [-pi, pi).
+  template <bool isMixed>
+  void fillJetPairHistograms(int tag1, int tag2,
+                             const ROOT::Math::PtEtaPhiMVector& particle1, const ROOT::Math::PtEtaPhiMVector& particle2,
+                             const ROOT::Math::PtEtaPhiMVector& daughpart1, const ROOT::Math::PtEtaPhiMVector& daughpart2,
+                             float jetPt, float jetR, float weight)
+  {
+    if (tag1 == 1 && tag2 == 0) {
+      fillJetPairHistograms<isMixed>(tag2, tag1, particle2, particle1, daughpart2, daughpart1, jetPt, jetR, weight);
+      return;
+    }
+    const double cosThetaDiff = getCosThetaDiff(particle1, particle2, daughpart1, daughpart2);
+    const double deltaRap = std::abs(particle1.Rapidity() - particle2.Rapidity());
+    const double deltaPhi = deltaPhiMinusPiToPi(particle1.Phi(), particle2.Phi());
+    const double deltaR = std::sqrt(deltaRap * deltaRap + deltaPhi * deltaPhi);
+    const double pairWeight = weight * getNUAWeight(tag1, particle1.Phi(), particle1.Eta()) * getNUAWeight(tag2, particle2.Phi(), particle2.Eta());
+    if (!std::isfinite(pairWeight) || pairWeight <= 0.0) {
+      return;
+    }
+    if constexpr (isMixed) {
+      if (tag1 == 0 && tag2 == 0) {
+        histos.fill(HIST("hSparseLambdaLambdaJetMixed"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 0 && tag2 == 1) {
+        histos.fill(HIST("hSparseLambdaAntiLambdaJetMixed"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 1 && tag2 == 1) {
+        histos.fill(HIST("hSparseAntiLambdaAntiLambdaJetMixed"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      }
+    } else {
+      if (tag1 == 0 && tag2 == 0) {
+        histos.fill(HIST("hSparseLambdaLambdaJet"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 0 && tag2 == 1) {
+        histos.fill(HIST("hSparseLambdaAntiLambdaJet"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      } else if (tag1 == 1 && tag2 == 1) {
+        histos.fill(HIST("hSparseAntiLambdaAntiLambdaJet"), particle1.M(), particle2.M(), cosThetaDiff, deltaR, jetPt, jetR, pairWeight);
+      }
+    }
+  }
+
+  // Lambda pairs inside the same selected V0 jet.
+  // Same event (SE): all pairs of selected Lambdas that are constituents of the same selected jet.
+  // Mixed event (ME, if jetConfiguration.doMixing): one leg of each in-jet SE pair is replaced by a
+  // kinematically matching (checkKinematics) Lambda of the same species from up to nEvtMixing earlier
+  // events of the same (vz, centrality) class; with mixRequireInJet the replacement must be inside a
+  // selected jet with the same R. Each SE pair carries a total ME weight of 1 (1 / number of
+  // replacements), as in processMEV3. SE and ME use the same event loop and selections.
+  void processDataJets(EventCandidates const& collisions, AllTrackCandidates const& V0s, aod::LambdaJets const& jets)
+  {
+    struct MixLambda {
+      int64_t rowIndex; // row of LambdaPairs
+      int jetR;         // R x 100 of the jet containing the Lambda (-1 if not required to be in a jet)
+    };
+    std::vector<std::deque<std::vector<MixLambda>>> eventPools(colBinning.getAllBinsCount());
+
+    // cfgMixLegMode as in processMEV3: 0 = replace leg 1, 1 = replace leg 2, 2 = both one-leg replacements
+    constexpr int MixLeg1 = 0;
+    constexpr int MixLeg2 = 1;
+    constexpr int MixBothLegs = 2;
+    const bool doMixing = jetConfiguration.doMixing.value;
+    const bool doMixLeg1 = (cfgMixLegMode.value == MixLeg1 || cfgMixLegMode.value == MixBothLegs);
+    const bool doMixLeg2 = (cfgMixLegMode.value == MixLeg2 || cfgMixLegMode.value == MixBothLegs);
+    const bool requireInJet = jetConfiguration.mixRequireInJet.value;
+
+    std::vector<AllTrackCandidates::iterator> lambdasInJet;
+    std::vector<int64_t> replacementsLeg1, replacementsLeg2;
+
+    // LambdaJets rows of each LambdaEvents row (grouped here rather than with a Preslice data member:
+    // the task is at the framework limit of 99 data members)
+    std::unordered_map<int64_t, std::vector<int64_t>> jetRowsPerEvent;
+    for (const auto& jet : jets) {
+      jetRowsPerEvent[jet.lambdaEventId()].push_back(jet.globalIndex());
+    }
+    const std::vector<int64_t> noJets{};
+
+    for (const auto& collision : collisions) {
+      const int bin = doMixing ? colBinning.getBin(std::make_tuple(collision.posz(), collision.cent())) : -1;
+      const bool mixThisEvent = doMixing && bin >= 0;
+      std::vector<MixLambda> currentEvent; // candidates of this event offered to later events for mixing
+
+      if (mixThisEvent && !requireInJet) {
+        for (const auto& v0 : V0s.sliceBy(tracksPerCollisionV0, collision.globalIndex())) {
+          if (selectionV0(v0)) {
+            currentEvent.push_back(MixLambda{v0.globalIndex(), -1});
+          }
+        }
+      }
+
+      const auto jetRows = jetRowsPerEvent.find(collision.globalIndex());
+      for (const auto jetRow : (jetRows != jetRowsPerEvent.end() ? jetRows->second : noJets)) {
+        const auto jet = jets.iteratorAt(jetRow);
+        if (!selectJet(jet)) {
+          continue;
+        }
+        const float jetR = jet.jetR() / JetRadiusScale;
+        histos.fill(HIST("hJetPtR"), jet.jetPt(), jetR);
+        histos.fill(HIST("hJetEtaPhi"), jet.jetEta(), phi0To2Pi(jet.jetPhi()));
+        getSelectedLambdasInJet(jet, lambdasInJet, true);
+        histos.fill(HIST("hNLambdaInJet"), lambdasInJet.size(), jet.jetPt());
+        if (mixThisEvent && requireInJet) {
+          for (const auto& v0 : lambdasInJet) {
+            currentEvent.push_back(MixLambda{v0.globalIndex(), jet.jetR()});
+          }
+        }
+
+        for (size_t i = 0; i < lambdasInJet.size(); ++i) {
+          for (size_t j = i + 1; j < lambdasInJet.size(); ++j) {
+            const auto& t1 = lambdasInJet[i];
+            const auto& t2 = lambdasInJet[j];
+            if (hasSharedDaughters(t1, t2)) {
+              continue;
+            }
+            // same event
+            fillJetPairHistograms<false>(t1.v0Status(), t2.v0Status(), lambdaVector(t1), lambdaVector(t2),
+                                         protonVector(t1), protonVector(t2), jet.jetPt(), jetR, 1.f);
+
+            // mixed event
+            if (!mixThisEvent || eventPools[bin].empty()) {
+              continue;
+            }
+            replacementsLeg1.clear();
+            replacementsLeg2.clear();
+            for (const auto& mixEvent : eventPools[bin]) {
+              for (const auto& cand : mixEvent) {
+                if (requireInJet && cand.jetR != jet.jetR()) {
+                  continue;
+                }
+                auto tX = V0s.iteratorAt(cand.rowIndex);
+                if (doMixLeg1 && checkKinematics(t1, tX) && !hasSharedDaughters(tX, t2)) {
+                  replacementsLeg1.push_back(cand.rowIndex);
+                }
+                if (doMixLeg2 && checkKinematics(t2, tX) && !hasSharedDaughters(tX, t1)) {
+                  replacementsLeg2.push_back(cand.rowIndex);
+                }
+              }
+            }
+            const size_t nReplacements = replacementsLeg1.size() + replacementsLeg2.size();
+            histos.fill(HIST("hNMEperSEJet"), nReplacements);
+            if (nReplacements == 0) {
+              continue;
+            }
+            const float mixWeight = 1.f / static_cast<float>(nReplacements);
+            for (const auto& row : replacementsLeg1) {
+              auto tX = V0s.iteratorAt(row);
+              fillJetPairHistograms<true>(tX.v0Status(), t2.v0Status(), lambdaVector(tX), lambdaVector(t2),
+                                          protonVector(tX), protonVector(t2), jet.jetPt(), jetR, mixWeight);
+            }
+            for (const auto& row : replacementsLeg2) {
+              auto tX = V0s.iteratorAt(row);
+              fillJetPairHistograms<true>(t1.v0Status(), tX.v0Status(), lambdaVector(t1), lambdaVector(tX),
+                                          protonVector(t1), protonVector(tX), jet.jetPt(), jetR, mixWeight);
+            }
+          }
+        }
+      }
+
+      // the current event becomes available for mixing only after its own pairs were processed
+      if (mixThisEvent && !currentEvent.empty()) {
+        eventPools[bin].push_back(std::move(currentEvent));
+        if (static_cast<int>(eventPools[bin].size()) > nEvtMixing) {
+          eventPools[bin].pop_front();
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(lambdaspincorrderived, processDataJets, "Process data: SE (and ME if jetConfiguration.doMixing) for Lambda pairs inside the same V0 jet (needs LambdaJets)", false);
 
   void endOfStream(EndOfStreamContext&)
   {

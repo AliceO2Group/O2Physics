@@ -370,6 +370,10 @@ struct FemtoUniverseProducerTask {
     Configurable<float> trackD0CandEtaMax{"trackD0CandEtaMax", 0.8, "max. track/D0 cand. pseudorapidity"};
     Configurable<double> yD0CandGenMax{"yD0CandGenMax", 0.5, "max. gen. D0 cand. rapidity"};
     Configurable<double> yD0CandMax{"yD0CandMax", 0.8, "max. D0 cand. rapidity"};
+    Configurable<float> confD0CandPtMin{"confD0CandPtMin", 1.0, "min. pT of D0/D0bar candidate"};
+    Configurable<float> confD0CandPtMax{"confD0CandPtMax", 24.0, "max. pT of D0/D0bar candidate"};
+    Configurable<float> confD0CandInvMassMin{"confD0CandInvMassMin", 1.6, "min. inv. mass of D0/D0bar candidate"};
+    Configurable<float> confD0CandInvMassMax{"confD0CandInvMassMax", 2.2, "max. inv. mass of D0/D0bar candidate"};
     Configurable<float> trackD0pTGenMin{"trackD0pTGenMin", 0.0, "MC Truth, min. pT for tracks and D0/D0bar cand."};
     Configurable<float> trackD0pTGenMax{"trackD0pTGenMax", 24.0, "MC Truth, max. pT for tracks and D0/D0bar cand."};
     Configurable<bool> useYCutD0Cand{"useYCutD0Cand", true, "True - apply cut on y of D0 cand./false - apply cut on eta"};
@@ -1711,11 +1715,7 @@ struct FemtoUniverseProducerTask {
   {
     std::vector<int> childIDs = {0, 0}; // these IDs are necessary to keep track of the children
     std::vector<int> tmpIDtrack;        // this vector keeps track of the matching of the primary track table row <-> aod::track table global index
-    double invMassD0 = 0.0;
-    double invMassD0bar = 0.0;
-    bool isD0D0bar = false;
-    uint8_t daughFlag = 0; // flag = 0 (daugh of D0 or D0bar), 1 (daug of D0), -1 (daugh of D0bar)
-
+    // loop over D0/D0bar candidates
     for (const auto& hfCand : hfCands) {
 
       if (!(hfCand.hfflag() & 1 << aod::hf_cand_2prong::DecayType::D0ToPiK)) {
@@ -1729,43 +1729,58 @@ struct FemtoUniverseProducerTask {
       if (!(ConfD0Selection.useYCutD0Cand) && std::abs(hfCand.eta()) > ConfD0Selection.trackD0CandEtaMax) {
         continue;
       }
+      // check the pT range
+      if (hfCand.pt() < ConfD0Selection.confD0CandPtMin || hfCand.pt() > ConfD0Selection.confD0CandPtMax) {
+        continue;
+      }
+      // reject D0/D0bar candidate if both isSelD0() and isSelD0bar() are false
+      if (hfCand.isSelD0() == 0 && hfCand.isSelD0bar() == 0) {
+        continue;
+      }
+      // check the min/max requirements for the invariant mass range of D0/D0bar candidates
+      const float massD0 = HfHelper::invMassD0ToPiK(hfCand);
+      const float massD0bar = HfHelper::invMassD0barToKPi(hfCand);
 
-      // int postrackID = hfCand.prong0().globalIndex();
-      int postrackID = hfCand.prong0Id(); // Index to first prong
-      int rowInPrimaryTrackTablePos = -1;
-      rowInPrimaryTrackTablePos = getRowDaughters(postrackID, tmpIDtrack);
-      childIDs[0] = rowInPrimaryTrackTablePos;
-      childIDs[1] = 0;
-      auto postrack = hfCand.template prong0_as<TrackType>();
-      auto negtrack = hfCand.template prong1_as<TrackType>();
+      const bool passD0 = hfCand.isSelD0() && massD0 > ConfD0Selection.confD0CandInvMassMin && massD0 < ConfD0Selection.confD0CandInvMassMax;
+      const bool passD0bar = hfCand.isSelD0bar() && massD0bar > ConfD0Selection.confD0CandInvMassMin && massD0bar < ConfD0Selection.confD0CandInvMassMax;
 
-      if (hfCand.isSelD0() == 1 && hfCand.isSelD0bar() == 0) {
-        invMassD0 = HfHelper::invMassD0ToPiK(hfCand);
-        invMassD0bar = -HfHelper::invMassD0barToKPi(hfCand);
-        isD0D0bar = true;
-        daughFlag = 1;
-      } else if (hfCand.isSelD0() == 0 && hfCand.isSelD0bar() == 1) {
-        invMassD0 = -HfHelper::invMassD0ToPiK(hfCand);
-        invMassD0bar = HfHelper::invMassD0barToKPi(hfCand);
-        isD0D0bar = true;
-        daughFlag = -1;
-      } else if (hfCand.isSelD0() == 1 && hfCand.isSelD0bar() == 1) {
-        invMassD0 = HfHelper::invMassD0ToPiK(hfCand);
-        invMassD0bar = HfHelper::invMassD0barToKPi(hfCand);
+      if (!passD0 && !passD0bar) {
+        continue;
+      }
+
+      float invMassD0 = 0.f;
+      float invMassD0bar = 0.f;
+      int8_t daughFlag = 0; // flag = 0 (daugh of D0 or D0bar), 1 (daug of D0), -1 (daugh of D0bar)
+      bool isD0D0bar = false;
+
+      if (passD0 && passD0bar) {
         if (ConfD0Selection.storeD0D0barDoubleMassHypo) {
+          invMassD0 = massD0;
+          invMassD0bar = massD0bar;
           isD0D0bar = true;
-          daughFlag = 0;
-        } else {
-          isD0D0bar = false;
-          daughFlag = 0;
         }
-      } else {
-        invMassD0 = 0.0;
-        invMassD0bar = 0.0;
-        isD0D0bar = false;
+        // If double-hypothesis storage is disabled, leave this candidate unaccepted.
+      } else if (passD0) {
+        // D0 passes and D0bar is false
+        invMassD0 = massD0;
+        invMassD0bar = -massD0bar;
+        daughFlag = 1;
+        isD0D0bar = true;
+      } else { // passD0bar
+        invMassD0 = -massD0;
+        invMassD0bar = massD0bar;
+        daughFlag = -1;
+        isD0D0bar = true;
       }
 
       if (isD0D0bar) {
+        int postrackID = hfCand.prong0Id(); // Index to first prong
+        int rowInPrimaryTrackTablePos = -1;
+        rowInPrimaryTrackTablePos = getRowDaughters(postrackID, tmpIDtrack);
+        childIDs[0] = rowInPrimaryTrackTablePos;
+        childIDs[1] = 0;
+        auto postrack = hfCand.template prong0_as<TrackType>();
+        auto negtrack = hfCand.template prong1_as<TrackType>();
         outputParts(outputCollision.lastIndex(),
                     hfCand.ptProng0(),
                     RecoDecay::eta(std::array{hfCand.pxProng0(), hfCand.pyProng0(), hfCand.pzProng0()}), // eta
@@ -1834,11 +1849,7 @@ struct FemtoUniverseProducerTask {
   {
     std::vector<int> childIDs = {0, 0}; // these IDs are necessary to keep track of the children
     std::vector<int> tmpIDtrack;        // this vector keeps track of the matching of the primary track table row <-> aod::track table global index
-    double invMassD0 = 0.0;
-    double invMassD0bar = 0.0;
-    bool isD0D0bar = false;
-    int8_t daughFlag = 0; // flag = 0 (daugh of D0 or D0bar), 1 (daug of D0), -1 (daugh of D0bar)
-
+    // loop over D0/D0bar candidates
     for (const auto& hfCand : hfCands) {
 
       if (!(hfCand.hfflag() & 1 << aod::hf_cand_2prong::DecayType::D0ToPiK)) {
@@ -1852,42 +1863,59 @@ struct FemtoUniverseProducerTask {
       if (!(ConfD0Selection.useYCutD0Cand) && std::abs(hfCand.eta()) > ConfD0Selection.trackD0CandEtaMax) {
         continue;
       }
+      // check the pT range
+      if (hfCand.pt() < ConfD0Selection.confD0CandPtMin || hfCand.pt() > ConfD0Selection.confD0CandPtMax) {
+        continue;
+      }
+      // reject D0/D0bar candidate if both isSelD0() and isSelD0bar() are false
+      if (hfCand.isSelD0() == 0 && hfCand.isSelD0bar() == 0) {
+        continue;
+      }
+      // check the min/max requirements for the invariant mass range of D0/D0bar candidates
+      const float massD0 = HfHelper::invMassD0ToPiK(hfCand);
+      const float massD0bar = HfHelper::invMassD0barToKPi(hfCand);
 
-      int postrackID = hfCand.prong0Id(); // Index to first prong
-      int rowInPrimaryTrackTablePos = -1;
-      rowInPrimaryTrackTablePos = getRowDaughters(postrackID, tmpIDtrack);
-      childIDs[0] = rowInPrimaryTrackTablePos;
-      childIDs[1] = 0;
-      auto postrack = hfCand.template prong0_as<TrackType>();
-      auto negtrack = hfCand.template prong1_as<TrackType>();
+      const bool passD0 = hfCand.isSelD0() && massD0 > ConfD0Selection.confD0CandInvMassMin && massD0 < ConfD0Selection.confD0CandInvMassMax;
+      const bool passD0bar = hfCand.isSelD0bar() && massD0bar > ConfD0Selection.confD0CandInvMassMin && massD0bar < ConfD0Selection.confD0CandInvMassMax;
 
-      if (hfCand.isSelD0() == 1 && hfCand.isSelD0bar() == 0) {
-        invMassD0 = HfHelper::invMassD0ToPiK(hfCand);
-        invMassD0bar = -HfHelper::invMassD0barToKPi(hfCand);
-        isD0D0bar = true;
-        daughFlag = 1;
-      } else if (hfCand.isSelD0() == 0 && hfCand.isSelD0bar() == 1) {
-        invMassD0 = -HfHelper::invMassD0ToPiK(hfCand);
-        invMassD0bar = HfHelper::invMassD0barToKPi(hfCand);
-        isD0D0bar = true;
-        daughFlag = -1;
-      } else if (hfCand.isSelD0() == 1 && hfCand.isSelD0bar() == 1) {
-        invMassD0 = HfHelper::invMassD0ToPiK(hfCand);
-        invMassD0bar = HfHelper::invMassD0barToKPi(hfCand);
+      if (!passD0 && !passD0bar) {
+        continue;
+      }
+
+      float invMassD0 = 0.f;
+      float invMassD0bar = 0.f;
+      int8_t daughFlag = 0; // flag = 0 (daugh of D0 or D0bar), 1 (daug of D0), -1 (daugh of D0bar)
+      bool isD0D0bar = false;
+
+      if (passD0 && passD0bar) {
         if (ConfD0Selection.storeD0D0barDoubleMassHypo) {
+          invMassD0 = massD0;
+          invMassD0bar = massD0bar;
           isD0D0bar = true;
-          daughFlag = 0;
-        } else {
-          isD0D0bar = false;
-          daughFlag = 0;
         }
-      } else {
-        invMassD0 = 0.0;
-        invMassD0bar = 0.0;
-        isD0D0bar = false;
+        // If double-hypothesis storage is disabled, the candidate is left unaccepted.
+      } else if (passD0) {
+        // D0 passes and D0bar is false
+        invMassD0 = massD0;
+        invMassD0bar = -massD0bar;
+        daughFlag = 1;
+        isD0D0bar = true;
+      } else { // D0bar passes and D0 is false
+        invMassD0 = -massD0;
+        invMassD0bar = massD0bar;
+        daughFlag = -1;
+        isD0D0bar = true;
       }
 
       if (isD0D0bar) {
+        int postrackID = hfCand.prong0Id(); // Index to first prong
+        int rowInPrimaryTrackTablePos = -1;
+        rowInPrimaryTrackTablePos = getRowDaughters(postrackID, tmpIDtrack);
+        childIDs[0] = rowInPrimaryTrackTablePos;
+        childIDs[1] = 0;
+        auto postrack = hfCand.template prong0_as<TrackType>();
+        auto negtrack = hfCand.template prong1_as<TrackType>();
+
         outputParts(outputCollision.lastIndex(),
                     hfCand.ptProng0(),
                     RecoDecay::eta(std::array{hfCand.pxProng0(), hfCand.pyProng0(), hfCand.pzProng0()}), // eta
@@ -1962,12 +1990,8 @@ struct FemtoUniverseProducerTask {
   {
     std::vector<int> childIDs = {0, 0}; // these IDs are necessary to keep track of the children
     std::vector<int> tmpIDtrack;        // this vector keeps track of the matching of the primary track table row <-> aod::track table global index
-    double invMassD0 = 0.0;
-    double invMassD0bar = 0.0;
-    bool isD0D0bar = false;
     int indexMcRec = -1;
     int8_t sign = 0;
-    int8_t daughFlag = 0; // flag = 0 (daugh of D0 or D0bar), 1 (daug of D0), -1 (daugh of D0bar)
 
     for (const auto& hfCand : hfCands) {
 
@@ -1982,6 +2006,24 @@ struct FemtoUniverseProducerTask {
       }
 
       if (!(ConfD0Selection.useYCutD0Cand) && std::abs(hfCand.eta()) > ConfD0Selection.trackD0CandEtaMax) {
+        continue;
+      }
+      // check the pT range
+      if (hfCand.pt() < ConfD0Selection.confD0CandPtMin || hfCand.pt() > ConfD0Selection.confD0CandPtMax) {
+        continue;
+      }
+      // reject D0/D0bar candidate if both isSelD0() and isSelD0bar() are false
+      if (hfCand.isSelD0() == 0 && hfCand.isSelD0bar() == 0) {
+        continue;
+      }
+      // check the min/max requirements for the invariant mass range of D0/D0bar candidates
+      const float massD0 = HfHelper::invMassD0ToPiK(hfCand);
+      const float massD0bar = HfHelper::invMassD0barToKPi(hfCand);
+
+      const bool passD0 = hfCand.isSelD0() && massD0 > ConfD0Selection.confD0CandInvMassMin && massD0 < ConfD0Selection.confD0CandInvMassMax;
+      const bool passD0bar = hfCand.isSelD0bar() && massD0bar > ConfD0Selection.confD0CandInvMassMin && massD0bar < ConfD0Selection.confD0CandInvMassMax;
+
+      if (!passD0 && !passD0bar) {
         continue;
       }
 
@@ -2002,30 +2044,29 @@ struct FemtoUniverseProducerTask {
         childIDs[0] = rowInPrimaryTrackTablePos;
         childIDs[1] = 0;
 
-        if (hfCand.isSelD0() == 1 && hfCand.isSelD0bar() == 0) {
-          invMassD0 = HfHelper::invMassD0ToPiK(hfCand);
-          invMassD0bar = -HfHelper::invMassD0barToKPi(hfCand);
-          isD0D0bar = true;
-          daughFlag = 1;
-        } else if (hfCand.isSelD0() == 0 && hfCand.isSelD0bar() == 1) {
-          invMassD0 = -HfHelper::invMassD0ToPiK(hfCand);
-          invMassD0bar = HfHelper::invMassD0barToKPi(hfCand);
-          isD0D0bar = true;
-          daughFlag = -1;
-        } else if (hfCand.isSelD0() == 1 && hfCand.isSelD0bar() == 1) {
-          invMassD0 = HfHelper::invMassD0ToPiK(hfCand);
-          invMassD0bar = HfHelper::invMassD0barToKPi(hfCand);
+        float invMassD0 = 0.f;
+        float invMassD0bar = 0.f;
+        int8_t daughFlag = 0; // flag = 0 (daugh of D0 or D0bar), 1 (daug of D0), -1 (daugh of D0bar)
+        bool isD0D0bar = false;
+
+        if (passD0 && passD0bar) {
           if (ConfD0Selection.storeD0D0barDoubleMassHypo) {
+            invMassD0 = massD0;
+            invMassD0bar = massD0bar;
             isD0D0bar = true;
-            daughFlag = 0;
-          } else {
-            isD0D0bar = false;
-            daughFlag = 0;
           }
-        } else {
-          invMassD0 = 0.0;
-          invMassD0bar = 0.0;
-          isD0D0bar = false;
+          // If double-hypothesis storage is disabled, leave this candidate unaccepted.
+        } else if (passD0) {
+          // D0 passes and D0bar is false
+          invMassD0 = massD0;
+          invMassD0bar = -massD0bar;
+          daughFlag = 1;
+          isD0D0bar = true;
+        } else { // passD0bar
+          invMassD0 = -massD0;
+          invMassD0bar = massD0bar;
+          daughFlag = -1;
+          isD0D0bar = true;
         }
 
         if (isD0D0bar) {

@@ -426,6 +426,7 @@ struct NetChargeCumulants {
   Configurable<bool> cfgEvSelkIsVertexTOFmatched{"cfgEvSelkIsVertexTOFmatched", true, "If matched with TOF, for pileup"};
   Configurable<bool> cfgEvSelkIsGoodZvtxFT0vsPV{"cfgEvSelkIsGoodZvtxFT0vsPV", false, "Apply kIsGoodZvtxFT0vsPV event selection"};
   ConfigurableAxis cfgEtaBins{"cfgEtaBins", {16, -0.8, 0.8}, "eta axis of the histograms (the pT-eta maps and the purity QA), set it together with cfgCutEtaMin/Max"};
+  ConfigurableAxis cfgPtBinings{"cfgPtBinings", {78, 0.1, 4.0}, "pT axis of the histograms (the pT-eta maps and the purity QA), set it together with cfgCutEtaMin/Max"};
   // binomial response test (processMCBinomial)
   Configurable<int> cfgBinomSplitMode{"cfgBinomSplitMode", 0, "Split MC collisions (more than one selected reco collision): 0 = use the reco collision with the most accepted tracks, 1 = reject the MC collision"};
   Configurable<std::vector<float>> cfgBinomCentEdges{"cfgBinomCentEdges", {0.f, 100.f}, "Edges of the FT0C centrality classes of the binomial test, e.g. 0, 5, 10, 20, 30, 40, 50, 60, 70, 80 (one set of histograms per class; the default is one class, integrated)"};
@@ -539,11 +540,8 @@ struct NetChargeCumulants {
     }
 
     // Define your axes
-    // Constant bin width axis
     AxisSpec vtxZAxis = {100, -20, 20};
-    // Variable bin width axis
-    std::vector<double> ptBinning = {0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 4.0};
-    AxisSpec ptAxis = {ptBinning, "#it{p}_{T} (GeV/#it{c})"};
+    AxisSpec ptAxis = {cfgPtBinings, "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec etaAxis{cfgEtaBins, "#it{#eta}"};
     const AxisSpec centAxis{cfgCentralityBins, "Multiplicity percentile from FT0C (%)"};
     const AxisSpec netChargeAxis{cfgNetChargeBins, "net-charge number"};
