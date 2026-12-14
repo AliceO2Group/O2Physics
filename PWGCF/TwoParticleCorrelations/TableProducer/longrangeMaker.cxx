@@ -87,8 +87,6 @@ auto static constexpr MinFt0cDeadChannelOuter = 176;
 auto static constexpr MinFt0cMirrorChannelOuter = 144;
 auto static constexpr MaxFt0cMirrorChannelOuter = 147;
 auto static constexpr MinFt0cOuterRing = 144;
-
-const AxisSpec axisEvent{20, 0.5, 20.5, "#Event", "EventAxis"};
 auto static constexpr KminCharge = 3.0f;
 
 enum KindOfV0 {
@@ -276,6 +274,7 @@ struct LongrangeMaker {
       LOGF(fatal, "Multiple centrality/multiplicity estimators enabled (%d); enable at most one.", nCentEst);
     }
 
+    const AxisSpec axisEvent{20, 0.5, 20.5, "#Event", "EventAxis"};
     histos.add("EventHist", "EventHist", kTH1D, {axisEvent}, false);
     auto hstat = histos.get<TH1>(HIST("EventHist"));
     auto* x = hstat->GetXaxis();
