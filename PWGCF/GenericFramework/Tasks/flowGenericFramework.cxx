@@ -220,7 +220,7 @@ struct FlowGenericFramework {
 
   struct : ConfigurableGroup {
     O2_DEFINE_CONFIGURABLE(cfgUseOnlyTPC, bool, true, "Use only TPC PID for daughter selection");
-    O2_DEFINE_CONFIGURABLE(cfgDaughterPIDRejection, bool, true, "Reject daughters if not consistent with expected K0/Lambda decay products");
+    O2_DEFINE_CONFIGURABLE(cfgDaughterPIDRejection, bool, false, "Require daughter PID for non-derived V0s (systematic variation)");
     O2_DEFINE_CONFIGURABLE(cfgUseAsymmetricPID, bool, false, "Use asymmetric PID cuts");
     O2_DEFINE_CONFIGURABLE(cfgTPCNsigmaCut, float, 3.0f, "TPC N-sigma cut for pions, kaons, protons");
     O2_DEFINE_CONFIGURABLE(cfgUseStrictPID, bool, true, "Use strict PID cuts for TPC");
@@ -242,7 +242,8 @@ struct FlowGenericFramework {
 
   struct : ConfigurableGroup {
     O2_DEFINE_CONFIGURABLE(cfgTrackSelectionMask, uint32_t, static_cast<uint32_t>(aod::gfwtrack::NominalMask), "Required GFW-derived track-selection bits");
-    O2_DEFINE_CONFIGURABLE(cfgV0SelectionMask, uint32_t, static_cast<uint32_t>(aod::gfwv0candidate::kNominal), "Required GFW-derived V0-selection bits");
+    O2_DEFINE_CONFIGURABLE(cfgK0SelectionMask, uint32_t, static_cast<uint32_t>(aod::gfwv0candidate::kNominal), "Required derived K0S bits (1 nominal, 2 daughter PID)");
+    O2_DEFINE_CONFIGURABLE(cfgLambdaSelectionMask, uint32_t, static_cast<uint32_t>(aod::gfwv0candidate::kNominal), "Required derived Lambda and anti-Lambda bits (1 nominal, 2 daughter PID)");
     O2_DEFINE_CONFIGURABLE(cfgPidWindow, int, static_cast<int>(aod::gfwtrack::PidWindowNominal), "PID window in GFW-derived track bits: 0 nominal, 1 tight, 2 loose");
   } cfgDerived;
 
@@ -2374,14 +2375,13 @@ struct FlowGenericFramework {
   template <typename TV0>
   inline void processDerivedV0(const TV0& v0, const float& centrality)
   {
-    const uint32_t requiredSelection = cfgDerived.cfgV0SelectionMask;
-    if ((v0.selectionMask() & requiredSelection) != requiredSelection) {
-      return;
-    }
-
     const bool isK0 = v0.species() == aod::gfwv0candidate::K0Short;
     const bool isLambda = v0.species() == aod::gfwv0candidate::Lambda || v0.species() == aod::gfwv0candidate::AntiLambda;
     if ((!isK0 && !isLambda) || (isK0 && resoSwitchVals[UseParticle][K0] == 0) || (isLambda && resoSwitchVals[UseParticle][Lambda] == 0)) {
+      return;
+    }
+    const uint32_t requiredSelection = isK0 ? cfgDerived.cfgK0SelectionMask.value : cfgDerived.cfgLambdaSelectionMask.value;
+    if ((v0.selectionMask() & requiredSelection) != requiredSelection) {
       return;
     }
 

@@ -25,7 +25,7 @@
 void checkSkimming(const std::string& original_path = "AnalysisResults.root", const std::string& skimmed_path = "AnalysisResults_skimmed.root", TFile* outputFile = nullptr, bool skipDownscaled = true)
 {
   gStyle->SetOptStat(0);
-  std::string runNumber = "";
+  std::string runNumber;
   std::regex re("/5[0-9]*");
   std::smatch match;
   if (std::regex_search(original_path, match, re)) {

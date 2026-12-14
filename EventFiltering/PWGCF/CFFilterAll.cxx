@@ -322,7 +322,7 @@ struct CFFilterAll {
 
   // helper object flor building lambdas
   o2::pwglf::strangenessBuilderHelper mStraHelper;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float mBz = 0.;
 
@@ -334,10 +334,10 @@ struct CFFilterAll {
   std::vector<int> idxLambdaDaughProton, idxLambdaDaughPion, idxAntiLambdaDaughProton, idxAntiLambdaDaughPion, idxPhiDaughPos, idxPhiDaughNeg, idxRhoDaughPos, idxRhoDaughNeg;
 
   // arrays to store found pairs/tripplets and trigger decisions
-  std::array<bool, cf_trigger::kNTriggers> keepEventTightLimit;
-  std::array<bool, cf_trigger::kNTriggers> keepEventLooseLimit;
-  std::array<int, cf_trigger::kNTriggers> signalTightLimit;
-  std::array<int, cf_trigger::kNTriggers> signalLooseLimit;
+  std::array<bool, cf_trigger::kNTriggers> keepEventTightLimit{};
+  std::array<bool, cf_trigger::kNTriggers> keepEventLooseLimit{};
+  std::array<int, cf_trigger::kNTriggers> signalTightLimit{};
+  std::array<int, cf_trigger::kNTriggers> signalLooseLimit{};
 
   void init(o2::framework::InitContext&)
   {
