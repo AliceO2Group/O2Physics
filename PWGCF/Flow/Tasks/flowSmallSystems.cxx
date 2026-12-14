@@ -937,7 +937,7 @@ struct FlowSmallSystems {
   void fillOutputObjects(const float& cent, const int& nchRaw, const float& nchCorrected, const double& rndm, const std::array<T, EtaGapCounter>& trackCorr)
   {
     if (cfgGetNumberOfCorr && fct == Data) {
-      fillCorelationCounter((cfgGFWSettings.cfgUseNch) ? nchRaw : cent, trackCorr); // change based on the setting - we need it for Bayesian!
+      fillCorelationCounter((cfgGFWSettings.cfgUseNch) ? nchRaw : cent, trackCorr);
     }
     if ((cfgGFWSettings.cfgUseGFW && fct == Data) || (cfgToyMC.useToyMC && fct == ToyMC)) {
       double xAxis = (cfgGFWSettings.cfgUseNch) ? nchCorrected : cent;
