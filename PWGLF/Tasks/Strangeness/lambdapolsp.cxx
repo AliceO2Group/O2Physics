@@ -446,6 +446,40 @@ struct lambdapolsp {
         histos.add("hSparseAntiLambdaPolSP_yAwgt", "hSparseAntiLambdaPolSP_yAwgt", HistType::kTHnSparseF, runaxes, true);
         histos.add("hSparseAntiLambdaPolSP_xCwgt", "hSparseAntiLambdaPolSP_xCwgt", HistType::kTHnSparseF, runaxes, true);
         histos.add("hSparseAntiLambdaPolSP_yCwgt", "hSparseAntiLambdaPolSP_yCwgt", HistType::kTHnSparseF, runaxes, true);
+
+        for (const auto* species : {"Lambda", "AntiLambda"}) {
+
+          std::string prefix = "hSparse";
+          prefix += species;
+
+          // Additional IRC correlations
+          for (const auto* suffix : {
+                 "SP_xXAwgt",
+                 "SP_yYAwgt",
+                 "SP_xXCwgt",
+                 "SP_yYCwgt",
+
+                 // Daughter residual offsets
+                 "SP_uxwgt",
+                 "SP_uywgt",
+
+                 // Candidate-weighted ZDC components
+                 "SP_QxA",
+                 "SP_QyA",
+                 "SP_QxC",
+                 "SP_QyC",
+
+                 // Off-diagonal angular acceptance
+                 "_corr2c"}) {
+
+            std::string histname = prefix + suffix;
+
+            histos.add(histname,
+                       histname.c_str(),
+                       HistType::kTHnSparseF,
+                       runaxes, true);
+          }
+        }
       }
 
       if (usesubdet) {
@@ -1069,7 +1103,26 @@ struct lambdapolsp {
       PolCwgt = PolSP_C / acvalue;
     }
 
+    //////other moments for mass dependent modulation////////////////////////////
+    // Additional Cartesian correlations for IRC cross-check
+    auto xXAwgt = ux * modqxZDCA / acvalue;
+    auto yYAwgt = uy * modqyZDCA / acvalue;
+
+    auto xXCwgt = ux * modqxZDCC / acvalue;
+    auto yYCwgt = uy * modqyZDCC / acvalue;
     //////////////////////////////
+
+    // Daughter components for residual-offset correction
+    auto uxwgt = ux / acvalue;
+    auto uywgt = uy / acvalue;
+
+    auto QxA = modqxZDCA;
+    auto QyA = modqyZDCA;
+    auto QxC = modqxZDCC;
+    auto QyC = modqyZDCC;
+
+    auto sinThetaStarsin2PhiStar = sinThetaStar * TMath::Sin(2.0 * phiangle);
+    //////////////////////////////////////////////////////////////////////////////
 
     if (QAgrp.fillnominal) {
       // Fill histograms using constructed names
@@ -1269,6 +1322,62 @@ struct lambdapolsp {
         }
       }
     }
+
+    if (!checkwithpub && randGrp.useSP && QAgrp.fillnominal) {
+
+      auto fillSPextra = [&](const auto& histname, double value) {
+        if (needetaaxis) {
+          histos.fill(histname,
+                      candmass, candpt, value,
+                      centrality, desbinvalue, wgtfactor);
+        } else {
+          histos.fill(histname,
+                      candmass, candpt, value,
+                      centrality, wgtfactor);
+        }
+      };
+
+      // Lambda
+      if (tag1) {
+
+        fillSPextra(HIST("hSparseLambdaSP_xXAwgt"), xXAwgt);
+        fillSPextra(HIST("hSparseLambdaSP_yYAwgt"), yYAwgt);
+        fillSPextra(HIST("hSparseLambdaSP_xXCwgt"), xXCwgt);
+        fillSPextra(HIST("hSparseLambdaSP_yYCwgt"), yYCwgt);
+
+        fillSPextra(HIST("hSparseLambdaSP_uxwgt"), uxwgt);
+        fillSPextra(HIST("hSparseLambdaSP_uywgt"), uywgt);
+
+        fillSPextra(HIST("hSparseLambdaSP_QxA"), QxA);
+        fillSPextra(HIST("hSparseLambdaSP_QyA"), QyA);
+        fillSPextra(HIST("hSparseLambdaSP_QxC"), QxC);
+        fillSPextra(HIST("hSparseLambdaSP_QyC"), QyC);
+
+        fillSPextra(HIST("hSparseLambda_corr2c"),
+                    sinThetaStarsin2PhiStar);
+      }
+
+      // AntiLambda
+      if (tag2) {
+
+        fillSPextra(HIST("hSparseAntiLambdaSP_xXAwgt"), xXAwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_yYAwgt"), yYAwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_xXCwgt"), xXCwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_yYCwgt"), yYCwgt);
+
+        fillSPextra(HIST("hSparseAntiLambdaSP_uxwgt"), uxwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_uywgt"), uywgt);
+
+        fillSPextra(HIST("hSparseAntiLambdaSP_QxA"), QxA);
+        fillSPextra(HIST("hSparseAntiLambdaSP_QyA"), QyA);
+        fillSPextra(HIST("hSparseAntiLambdaSP_QxC"), QxC);
+        fillSPextra(HIST("hSparseAntiLambdaSP_QyC"), QyC);
+
+        fillSPextra(HIST("hSparseAntiLambda_corr2c"),
+                    sinThetaStarsin2PhiStar);
+      }
+    }
+
     if (systGrp.doTopoSyst &&
         systIDs != nullptr &&
         !systIDs->empty()) {

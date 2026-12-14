@@ -5132,7 +5132,7 @@ struct AnalysisDileptonTrackTrack {
   std::vector<TString> fDoubletCutNames;
   std::vector<std::pair<uint32_t, uint32_t>> fDoubletCutMasks;
 
-  AnalysisCompositeCut fDileptonCut{};
+  AnalysisCompositeCut fDileptonCut{}; // NOLINT(readability-redundant-member-init) (explicit single-argument constructor)
   bool fApplyDileptonCut = false;
   std::vector<TString> fQuadrupletCutNames;
   std::vector<AnalysisCompositeCut> fQuadrupletCuts;

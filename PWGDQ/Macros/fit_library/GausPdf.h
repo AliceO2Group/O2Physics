@@ -25,14 +25,14 @@
 class GausPdf : public RooAbsPdf
 {
  public:
-  GausPdf() {}
+  GausPdf() = default;
   GausPdf(const char* name, const char* title,
           RooAbsReal& _x,
           RooAbsReal& A,
           RooAbsReal& B);
   GausPdf(const GausPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new GausPdf(*this, newname); }
-  inline virtual ~GausPdf() {}
+  inline virtual ~GausPdf() = default;
 
  protected:
   RooRealProxy x;

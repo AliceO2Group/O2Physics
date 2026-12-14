@@ -133,14 +133,14 @@ struct LambdaSpinPolarizationLooseProducer {
   Configurable<double> cTpcNsigmaCut{"cTpcNsigmaCut", 5.0, "TPC nSigma PID cut (loosest of the variations)"};
   Configurable<bool> cRemoveAmbiguousTracks{"cRemoveAmbiguousTracks", false, "Remove Ambiguous Tracks"};
 
-  Configurable<double> cMinDcaProtonToPV{"cMinDcaProtonToPV", 0.05, "Min proton DCA to PV (cm)"};
-  Configurable<double> cMinDcaPionToPV{"cMinDcaPionToPV", 0.1, "Min pion DCA to PV (cm)"};
+  Configurable<double> cMinDcaProtonToPV{"cMinDcaProtonToPV", 0.05, "Min proton DCA to PV (cm) (loosest of the variations)"};
+  Configurable<double> cMinDcaPionToPV{"cMinDcaPionToPV", 0.1, "Min pion DCA to PV (cm) (loosest of the variations)"};
   Configurable<double> cMinV0DcaDaughters{"cMinV0DcaDaughters", 0., "Min DCA between V0 daughters"};
   Configurable<double> cMaxV0DcaDaughters{"cMaxV0DcaDaughters", 1.4, "Max DCA between V0 daughters"};
   Configurable<double> cMinDcaV0ToPV{"cMinDcaV0ToPV", 0.0, "Min DCA V0 to PV"};
   Configurable<double> cMaxDcaV0ToPV{"cMaxDcaV0ToPV", 0.2, "Max DCA V0 to PV (loosest of the variations)"};
-  Configurable<double> cMinV0TransRadius{"cMinV0TransRadius", 0.5, "Min V0 decay radius (cm)"};
-  Configurable<double> cMaxV0TransRadius{"cMaxV0TransRadius", 999.0, "Max V0 decay radius (cm)"};
+  Configurable<double> cMinV0TransRadius{"cMinV0TransRadius", 0.5, "Min V0 decay radius (cm) (loosest of the variations)"};
+  Configurable<double> cMaxV0TransRadius{"cMaxV0TransRadius", 999.0, "Max V0 decay radius (cm) (loosest of the variations)"};
   Configurable<double> cMinV0CTau{"cMinV0CTau", 0.0, "Min cTau (cm)"};
   Configurable<double> cMaxV0CTau{"cMaxV0CTau", 36.0, "Max cTau (cm) (loosest of the variations)"};
   Configurable<double> cMinV0CosPA{"cMinV0CosPA", 0.98, "Min V0 cos(PA) (loosest of the variations)"};
@@ -164,7 +164,7 @@ struct LambdaSpinPolarizationLooseProducer {
     float px, py, pz, pt, eta, phi, rap, mass, massOther, prPx, prPy, prPz;
     int32_t posTrackId, negTrackId;
     int8_t v0Type;
-    float cosPA, dcaDau, dcaV0ToPV, cTau, mK0Short;
+    float cosPA, dcaDau, dcaV0ToPV, cTau, mK0Short, v0Radius, dcaPosToPV, dcaNegToPV;
     float posNSigmaPr, posNSigmaPi, negNSigmaPr, negNSigmaPi;
     int16_t posTpcCrossedRows, negTpcCrossedRows;
   };
@@ -582,6 +582,9 @@ struct LambdaSpinPolarizationLooseProducer {
                                             .dcaV0ToPV = v0.dcav0topv(),
                                             .cTau = ctau,
                                             .mK0Short = v0.mK0Short(),
+                                            .v0Radius = v0.v0radius(),
+                                            .dcaPosToPV = v0.dcapostopv(),
+                                            .dcaNegToPV = v0.dcanegtopv(),
                                             .posNSigmaPr = postrack.tpcNSigmaPr(),
                                             .posNSigmaPi = postrack.tpcNSigmaPi(),
                                             .negNSigmaPr = negtrack.tpcNSigmaPr(),
@@ -657,7 +660,7 @@ struct LambdaSpinPolarizationLooseProducer {
     lambdaLooseCollisionTable(cent, mult, nch, nchEff, collision.posX(), collision.posY(), collision.posZ(), bc.timestamp());
     for (auto const& c : candidates) {
       lambdaLooseTrackTable(lambdaLooseCollisionTable.lastIndex(), c.px, c.py, c.pz, c.pt, c.eta, c.phi, c.rap, c.mass, c.massOther, c.prPx, c.prPy, c.prPz,
-                            c.posTrackId, c.negTrackId, c.v0Type, c.cosPA, c.dcaDau, c.dcaV0ToPV, c.cTau, c.mK0Short,
+                            c.posTrackId, c.negTrackId, c.v0Type, c.cosPA, c.dcaDau, c.dcaV0ToPV, c.cTau, c.mK0Short, c.v0Radius, c.dcaPosToPV, c.dcaNegToPV,
                             c.posNSigmaPr, c.posNSigmaPi, c.negNSigmaPr, c.negNSigmaPi, c.posTpcCrossedRows, c.negTpcCrossedRows);
     }
   }

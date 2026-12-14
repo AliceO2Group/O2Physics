@@ -1266,6 +1266,18 @@ struct LambdaTableProducer {
     if (cand.posTpcCrossedRows() <= cMinTpcCrossedRows || cand.negTpcCrossedRows() <= cMinTpcCrossedRows) {
       return false;
     }
+    // daughter DCAs to the PV, as in selDaughterTracks
+    float dcaProton = 0., dcaPion = 0.;
+    if (isLambda) {
+      dcaProton = std::abs(cand.dcaPosToPV());
+      dcaPion = std::abs(cand.dcaNegToPV());
+    } else {
+      dcaPion = std::abs(cand.dcaPosToPV());
+      dcaProton = std::abs(cand.dcaNegToPV());
+    }
+    if (dcaProton < cMinDcaProtonToPV || dcaPion < cMinDcaPionToPV) {
+      return false;
+    }
     histos.fill(HIST("Tracks/h1f_tracks_info"), kPassV0DauTrackSel);
 
     float rap = cDoEtaAnalysis ? std::abs(cand.eta()) : std::abs(cand.rap());
@@ -1278,6 +1290,9 @@ struct LambdaTableProducer {
       return false;
     }
     if (cand.dcaV0ToPV() <= cMinDcaV0ToPV || cand.dcaV0ToPV() >= cMaxDcaV0ToPV) {
+      return false;
+    }
+    if (cand.v0Radius() <= cMinV0TransRadius || cand.v0Radius() >= cMaxV0TransRadius) {
       return false;
     }
     if (cand.cTau() <= cMinV0CTau || cand.cTau() >= cMaxV0CTau) {
