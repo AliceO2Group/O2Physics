@@ -83,11 +83,11 @@ static const std::vector<std::string> particleNames{"Daughter"};
 } // namespace
 
 struct KinkCandidate {
-  int mothTrackID;
-  int daugTrackID;
-  int collisionID;
+  int mothTrackID{};
+  int daugTrackID{};
+  int collisionID{};
 
-  int mothSign;
+  int mothSign{};
   std::array<float, 3> momMoth = {-999, -999, -999};
   std::array<float, 3> momDaug = {-999, -999, -999};
   std::array<float, 3> primVtx = {-999, -999, -999};
@@ -101,7 +101,7 @@ struct KinkCandidate {
 struct KinkBuilder {
   // kink analysis
   Produces<aod::KinkCands> outputDataTable;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   // Selection criteria
   Configurable<float> maxDCAMothToPV{"maxDCAMothToPV", 0.2, "Max DCA of the mother to the PV"};
   Configurable<float> minDCADaugToPV{"minDCADaugToPV", 0.1, "Min DCA of the daughter to the PV"};
@@ -142,9 +142,9 @@ struct KinkBuilder {
 
   // std vector of candidates
   std::vector<KinkCandidate> kinkCandidates;
-  int mRunNumber;
-  float mBz;
-  std::array<float, 6> mBBparamsDaug;
+  int mRunNumber{};
+  float mBz{};
+  std::array<float, 6> mBBparamsDaug{};
 
   // mother and daughter tracks' properties (absolute charge and mass)
   int charge = 1;
@@ -298,7 +298,7 @@ struct KinkBuilder {
       o2::track::TrackParCov trackParCovMoth = getTrackParCov(trackMoth);
       o2::track::TrackParCov trackParCovMothPV{trackParCovMoth};
 
-      std::array<float, 2> dcaInfoMoth;
+      std::array<float, 2> dcaInfoMoth{};
       bool okMoth = o2::base::Propagator::Instance()->propagateToDCABxByBz(
         {primaryVertex.getX(), primaryVertex.getY(), primaryVertex.getZ()},
         trackParCovMothPV, 2.f,
@@ -310,7 +310,7 @@ struct KinkBuilder {
       }
 
       o2::track::TrackParCov trackParCovDaug = getTrackParCov(trackDaug);
-      std::array<float, 2> dcaInfoDaug;
+      std::array<float, 2> dcaInfoDaug{};
 
       bool okDaug = o2::base::Propagator::Instance()->propagateToDCABxByBz(
         {primaryVertex.getX(), primaryVertex.getY(), primaryVertex.getZ()},
@@ -417,7 +417,7 @@ struct KinkBuilder {
 };
 
 struct SpectraKinkPiKa {
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   // Histograms are defined with HistogramRegistry
   HistogramRegistry rEventSelection{"eventSelection", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   HistogramRegistry rpiKkink{"rpiKkink", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};

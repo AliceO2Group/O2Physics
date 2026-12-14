@@ -41,7 +41,7 @@ using namespace o2::framework::expressions;
 struct McCentrality {
   // Input parameters
   o2::framework::Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   o2::pwglf::mccentrality::products products;
   o2::pwglf::mccentrality::coreConfigurables baseOpts;

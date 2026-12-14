@@ -713,7 +713,7 @@ struct cascadeFlow {
   {
     double masses[nParticles]{o2::constants::physics::MassXiMinus, o2::constants::physics::MassOmegaMinus};
     ROOT::Math::PxPyPzMVector cascadeVector[nParticles], lambdaVector, protonVector;
-    float cosThetaStarLambda[nParticles], cosThetaStarProton;
+    float cosThetaStarLambda[nParticles], cosThetaStarProton = NAN;
 
     double massLambda = casc.mLambda();
     if (fillingConfigs.isFillNominalMass)
@@ -1496,7 +1496,7 @@ struct cascadeFlow {
       // polarization variables
       double masses[2]{o2::constants::physics::MassXiMinus, o2::constants::physics::MassOmegaMinus};
       ROOT::Math::PxPyPzMVector cascadeVector[2], lambdaVector, protonVector;
-      double cosThetaStarLambda[2], cosThetaStarProton;
+      double cosThetaStarLambda[2], cosThetaStarProton = NAN;
 
       double massLambda = casc.mLambda();
       if (fillingConfigs.isFillNominalMass)
@@ -1827,7 +1827,7 @@ struct cascadeFlow {
       // polarization variables
       double masses[nParticles]{o2::constants::physics::MassXiMinus, o2::constants::physics::MassOmegaMinus};
       ROOT::Math::PxPyPzMVector cascadeVector[nParticles], lambdaVector, protonVector;
-      double cosThetaStarLambda[nParticles], cosThetaStarProton;
+      double cosThetaStarLambda[nParticles], cosThetaStarProton = NAN;
 
       double massLambda = casc.mLambda();
       if (fillingConfigs.isFillNominalMass)

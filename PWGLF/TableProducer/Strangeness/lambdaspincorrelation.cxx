@@ -69,7 +69,7 @@ struct lambdaspincorrelation {
   Produces<aod::LambdaPairmcs> lambdaPairmc;
   Produces<aod::LambdaJets> lambdaJet; // filled only by processDataWithJets
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // V0-jet association (processDataWithJets). The jets are taken from the PWGJE V0 jet finder
   // (o2-analysis-je-jet-finder-v0-data-charged, run with candPDG=3122); all jet radii are stored.

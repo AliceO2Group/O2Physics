@@ -88,7 +88,7 @@ struct Kstar0analysis {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  Service<framework::O2DatabasePDG> pdg;
+  Service<framework::O2DatabasePDG> pdg{};
   RCTFlagsChecker rctChecker;
 
   struct : ConfigurableGroup {

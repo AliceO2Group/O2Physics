@@ -59,7 +59,7 @@ struct f1protoncorrelation {
   double bz2 = 0.;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
   struct : ConfigurableGroup {
     Configurable<std::string> cfgURL{"cfgURL", "http://alice-ccdb.cern.ch", "Address of the CCDB to browse"};
@@ -524,7 +524,7 @@ struct f1protoncorrelation {
     return std::sqrt((kT * kT) + 0.25 * (part1.M() + part2.M()) * (part1.M() + part2.M()));
   }
 
-  float combinedTPC;
+  float combinedTPC{};
   TLorentzVector F1, Proton, F1ProtonPair, Pion, Kaon, Kshort;
   TLorentzVector F1Rot, PionRot, KaonKshortPair;
   // Process the data in same event

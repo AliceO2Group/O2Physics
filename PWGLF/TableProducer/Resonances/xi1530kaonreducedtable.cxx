@@ -88,7 +88,7 @@ struct xi1530kaonreducedtable {
   // CCDB is used only to store the nominal magnetic field in the reduced event
   // row. This keeps the downstream CPR QA self-contained without storing the
   // run number or timestamp.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> ccdbURL{"ccdbURL", "http://alice-ccdb.cern.ch", "CCDB URL for the magnetic field"};
 
   // ---------------------------------------------------------------------------
