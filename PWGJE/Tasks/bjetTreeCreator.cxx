@@ -365,7 +365,7 @@ struct BJetTreeCreator {
 
   void init(InitContext const&)
   {
-    const int nGnnModes = doprocessMCJetsForGNN.value + doprocessMCJetsForGNNExtrb.value + doprocessMCJetsForGNNWithPID.value;
+    const int nGnnModes = static_cast<int>(doprocessMCJetsForGNN.value) + static_cast<int>(doprocessMCJetsForGNNExtrb.value) + static_cast<int>(doprocessMCJetsForGNNWithPID.value);
     if (nGnnModes > 1) {
       LOGF(fatal, "Enable only one of processMCJetsForGNN, processMCJetsForGNNExtrb and processMCJetsForGNNWithPID");
     }
