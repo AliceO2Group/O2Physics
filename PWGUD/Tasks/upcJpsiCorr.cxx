@@ -1317,8 +1317,8 @@ struct UpcJpsiCorr {
     rMC.get<TH1>(HIST("MC/hNumberOfTrueCollisions"))->Fill(mcCollision.size());
     rMC.get<TH1>(HIST("MC/hNumberOfMatchedMCTracks"))->Fill(1.);
     if (collision.has_udMcCollision()) {
-      std::array<float, 3> recoTrack;
-      std::array<float, 3> truePart;
+      std::array<float, 3> recoTrack{};
+      std::array<float, 3> truePart{};
       bool mesonFound = false;
       for (const auto& track : tracks) {
         rMC.get<TH1>(HIST("MC/hNumberOfMatchedMCTracks"))->Fill(1.);

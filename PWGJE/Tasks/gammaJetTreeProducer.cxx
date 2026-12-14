@@ -73,8 +73,8 @@ using namespace o2::aod;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
 using namespace o2::constants::physics;
-using EmcClusters = o2::soa::Join<o2::aod::JClusters, o2::aod::JClusterTracks>;
-using EmcMCClusters = o2::soa::Join<o2::aod::JMcClusterLbs, o2::aod::JClusters, o2::aod::JClusterTracks>;
+using EmcClusters = o2::aod::JClusters;
+using EmcMCClusters = o2::soa::Join<o2::aod::JMcClusterLbs, o2::aod::JClusters>;
 
 struct GammaJetTreeProducer {
   // analysis tree
@@ -1331,7 +1331,7 @@ struct GammaJetTreeProducer {
   // define cluster filter. It selects only those clusters which are of the type
   // sadly passing of the string at runtime is not possible for technical region so cluster definition is
   // an integer instead
-  PresliceUnsorted<aod::JEMCTracks> emcTrackPerTrack = aod::jemctrack::trackId;
+  Preslice<aod::JEMCTracks> emcTrackPerCluster = aod::jemctrack::clusterId;
   // Process clusters
   /// \brief Processes clusters and fills cluster table
   /// \param collision The collision to process
@@ -1368,13 +1368,12 @@ struct GammaJetTreeProducer {
       double p = -1;
 
       // do track matching
-      auto tracksofcluster = cluster.matchedTracks_as<aod::JetTracks>();
-      for (const auto& track : tracksofcluster) {
+      auto tracksofcluster = emctracks.sliceBy(emcTrackPerCluster, cluster.globalIndex());
+      for (const auto& emcTrack : tracksofcluster) {
+        auto track = emcTrack.track_as<aod::JetTracks>();
         if (!isTrackSelected(track)) {
           continue;
         }
-        auto emcTracksPerTrack = emctracks.sliceBy(emcTrackPerTrack, track.globalIndex());
-        auto emcTrack = emcTracksPerTrack.iteratorAt(0);
         // find closest track that still has E/p < trackMatchingEoverP
         if (cluster.energy() / track.p() > trackMatchingEoverP) {
           continue;

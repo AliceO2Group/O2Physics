@@ -112,6 +112,13 @@ struct HfCandidateSelectorToOmegaPiQa {
   Configurable<double> invMassCharmBaryonMin{"invMassCharmBaryonMin", 2.3, "Lower limit invariant mass spectrum charm baryon"};
   Configurable<double> invMassCharmBaryonMax{"invMassCharmBaryonMax", 3.1, "Upper limit invariant mass spectrum charm baryon"};
 
+  // Common competing-cascade selection for DCAFitter and KFParticle.
+  struct : ConfigurableGroup {
+    std::string prefix = "kfSel"; // Preserve the existing configuration paths.
+    Configurable<bool> applyCompetingCascRejection{"applyCompetingCascRejection", false, "Apply competing Xi rejection for Omegac0 with either vertexer"};
+    Configurable<float> cascadeRejMassWindow{"cascadeRejMassWindow", 0.01, "Competing Xi rejection mass window (GeV/c^2)"};
+  } competingCascConfigs;
+
   // kinematic selections
   Configurable<double> etaTrackCharmBachMax{"etaTrackCharmBachMax", 0.8, "Max absolute value of eta for charm baryon bachelor"};
   Configurable<double> etaTrackLFDauMax{"etaTrackLFDauMax", 1.0, "Max absolute value of eta for V0 and cascade daughters"};
@@ -195,8 +202,6 @@ struct HfCandidateSelectorToOmegaPiQa {
     //// KF selection
     std::string prefix = "kfSel";
     Configurable<bool> applyKFpreselections{"applyKFpreselections", false, "Apply KFParticle related rejection"};
-    Configurable<bool> applyCompetingCascRejection{"applyCompetingCascRejection", false, "Apply competing Xi(for Omegac0) rejection"};
-    Configurable<float> cascadeRejMassWindow{"cascadeRejMassWindow", 0.01, "competing Xi(for Omegac0) rejection mass window"};
     Configurable<float> v0LdlMin{"v0LdlMin", 3., "Minimum value of l/dl of V0"}; // l/dl and Chi2 are to be determined
     Configurable<float> cascLdlMin{"cascLdlMin", 1., "Minimum value of l/dl of casc"};
     Configurable<float> omegacLdlMax{"omegacLdlMax", 5., "Maximum value of l/dl of Omegac"};
@@ -343,10 +348,11 @@ struct HfCandidateSelectorToOmegaPiQa {
     registry.add("hInvMassCharmBaryon", "Charm baryon invariant mass; inv. mass; entries", {HistType::kTH1F, {{500, 2.3, 3.1}}});
     registry.add("hPtCharmBaryon", "Charm baryon transverse momentum; p_{T} (GeV/#it{c}); entries", {HistType::kTH1F, {{8000, 0., 80.}}});
 
-    if (doprocessOmegac0SelectorWithKFParticle) {
-      registry.add("hSelCompetingCasc", "hSelCompetingCasc;status;entries", {HistType::kTH1F, {axisSel}});
-      registry.add("hInvMassXiMinus_rej_cut", "hInvMassXiMinus_rej_cut;m_{#Lambda#pi} under Xi hypothesis (GeV/#it{c}^{2});entries", {HistType::kTH1F, {{1000, 1.25f, 1.65f}}});
-    }
+    // Filled only for valid alternative masses when rejection is enabled, after the other LF selections, for either vertexer and charge.
+    registry.add("hSelCompetingCasc", "Competing Xi rejection after LF selections;status;entries", {HistType::kTH1F, {axisSel}});
+    registry.get<TH1>(HIST("hSelCompetingCasc"))->GetXaxis()->SetBinLabel(1, "Rejected");
+    registry.get<TH1>(HIST("hSelCompetingCasc"))->GetXaxis()->SetBinLabel(2, "Survived");
+    registry.add("hInvMassXiMinus_rej_cut", "Candidates surviving competing Xi rejection after LF selections;m_{#Lambda#pi} under Xi hypothesis (GeV/#it{c}^{2});entries", {HistType::kTH1F, {{1000, 1.25f, 1.65f}}});
 
     // HfMlResponse initialization
     if (applyMl) {
@@ -506,20 +512,6 @@ struct HfCandidateSelectorToOmegaPiQa {
           return false;
         }
         registry.fill(HIST("hSelStatusLf"), 22.0);
-
-        // TODO: cascRejectInvmass variable not available in the current table, check if needed
-        // Competing Xi rejection
-        // if (kfConfigurableGroup.applyCompetingCascRejection) {
-        //  const auto invMassXiHypothesis = candidate.cascRejectInvmass();
-        //
-        //  if (std::abs(invMassXiHypothesis - o2::constants::physics::MassXiMinus) < kfConfigurableGroup.cascadeRejMassWindow) {
-        //    registry.fill(HIST("hSelCompetingCasc"), 0.0);
-        //    return false;
-        //  }
-        //
-        //  registry.fill(HIST("hSelCompetingCasc"), 1.0);
-        //  registry.fill(HIST("hInvMassXiMinus_rej_cut"), invMassXiHypothesis);
-        //}
       }
     } else {
       // Impact parameter
@@ -538,6 +530,17 @@ struct HfCandidateSelectorToOmegaPiQa {
     }
     if (!(std::abs(candidate.massCascade() - o2::constants::physics::MassOmegaMinus) < cascadeMassWindow)) {
       return false;
+    }
+
+    // Invalid alternative masses do not veto nominal candidates or enter the rejection QA.
+    if (competingCascConfigs.applyCompetingCascRejection && std::isfinite(candidate.massCascadeXi()) && candidate.massCascadeXi() > 0.f) {
+      const auto invMassXiHypothesis = candidate.massCascadeXi();
+      if (std::abs(invMassXiHypothesis - o2::constants::physics::MassXiMinus) < competingCascConfigs.cascadeRejMassWindow) {
+        registry.fill(HIST("hSelCompetingCasc"), 0.0);
+        return false;
+      }
+      registry.fill(HIST("hSelCompetingCasc"), 1.0);
+      registry.fill(HIST("hInvMassXiMinus_rej_cut"), invMassXiHypothesis);
     }
 
     return true;

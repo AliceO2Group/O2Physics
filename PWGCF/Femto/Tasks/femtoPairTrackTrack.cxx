@@ -28,6 +28,7 @@
 #include "PWGCF/Femto/Core/trackHistManager.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
+#include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
@@ -43,7 +44,12 @@
 #include <Framework/RunningWorkflowInfo.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+
+#include <chrono>
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <vector>
 
 using namespace o2::analysis::femto;
@@ -99,7 +105,7 @@ struct FemtoPairTrackTrack {
   // produceTpcPurity/produceTofPurity/produceTrackDcas enabled whenever MC processing is used
   using FemtoTracksWithLabel = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels, o2::aod::FItsPurity, o2::aod::FTpcPurity, o2::aod::FTofPurity, o2::aod::FTrackDcas>;
 
-  using FemtoMcParticlesWithLabel = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -111,6 +117,11 @@ struct FemtoPairTrackTrack {
   // opt-in, only needed by processMixedEventWithTagging -- see processMixedEventWithTagging for
   // how it's used.
   collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackPair)> confTagging;
+
+  // opt-in, only needed if ConfPairBinning.AngularPlots.useWeight is enabled -- CCDB is only
+  // ever connected to if that is actually the case (see init()).
+  pairhistmanager::ConfAngularWeightCcdb confAngularWeightCcdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;
@@ -233,6 +244,32 @@ struct FemtoPairTrackTrack {
       pairHistSpec = pairhistmanager::makePairMcHistSpecMap(confPairBinning, confMixing);
       pairTrackTrackBuilder.init<modes::Mode::kSe_Reco_Mc_FitVars, modes::Mode::kMe_Reco_Mc_FitVars>(&hRegistry, confCollisionBinning, confTrackSelections1, confTrackSelections2, confTrackCleaner1, confTrackCleaner2, confCpr, confMixing, confPairBinning, confPairCuts, colHistSpec, trackHistSpec1, trackHistSpec2, pairHistSpec, cprHistSpec, pairCleanerHistSpec);
     }
+
+    // opt-in: only connect to CCDB if the angular-correlation weight is actually enabled
+    if (pairTrackTrackBuilder.angularUseWeight()) {
+      LOG(info) << "Setting up connection to CCDB with URL: " << confAngularWeightCcdb.ccdbUrl.value;
+      ccdb->setURL(confAngularWeightCcdb.ccdbUrl.value);
+      ccdb->setCaching(true);
+      ccdb->setLocalObjectValidityChecking();
+      int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      ccdb->setCreatedNotAfter(now);
+
+      auto* effHist1Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath1.value, now);
+      auto* effHist2Raw = ccdb->getForTimeStamp<TH1>(confAngularWeightCcdb.effHistPath2.value, now);
+      if (!effHist1Raw || !effHist2Raw) {
+        LOG(fatal) << "AngularWeightCcdb.useWeight is enabled, but the efficiency histogram(s) could not be loaded from CCDB "
+                      "(path1=\""
+                   << confAngularWeightCcdb.effHistPath1.value << "\", path2=\"" << confAngularWeightCcdb.effHistPath2.value << "\"). Breaking...";
+      }
+      // clone and detach from CCDB's own object so we own a histogram with a lifetime that
+      // outlives this init() call, independent of CCDB's internal cache
+      std::shared_ptr<TH1> effHist1(dynamic_cast<TH1*>(effHist1Raw->Clone()));
+      effHist1->SetDirectory(nullptr);
+      std::shared_ptr<TH1> effHist2(dynamic_cast<TH1*>(effHist2Raw->Clone()));
+      effHist2->SetDirectory(nullptr);
+      pairTrackTrackBuilder.setAngularEfficiencyHistograms(effHist1, effHist2);
+    }
+
     hRegistry.print();
   };
 
@@ -260,9 +297,9 @@ struct FemtoPairTrackTrack {
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processSameEventWithEventShape, "Enable processing same event processing with event shape information", false);
 
-  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processSameEventMc(FilteredFemtoCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc_FitVars>(col, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache);
+    pairTrackTrackBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc_FitVars>(col, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, cache);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processSameEventMc, "Enable processing same event processing", false);
 
@@ -317,11 +354,12 @@ struct FemtoPairTrackTrack {
 
   // Same tagging filter as processMixedEventWithTagging above, on a collision table that also
   // carries FColLabels, and the MC-aware processMixedEvent overload (same as processMixedEventMc).
-  void processMixedEventMcWithTagging(FilteredFemtoCollisionsWithLabelAndTags const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMixedEventMcWithTagging(FilteredFemtoCollisionsWithLabelAndTags const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles)
   {
     o2::framework::Partition<FilteredFemtoCollisionsWithLabelAndTags> taggedCollisions = ncheckbit(o2::aod::femtocollisions::collisionTag, confTagging.internalTagMask);
     taggedCollisions.bindTable(cols);
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(taggedCollisions, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    taggedCollisions.bindExternalIndices(&mcCols); // filtered copy loses the FMcCols binding that fMcCol_as() needs
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(taggedCollisions, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventMcWithTagging, "Enable processing mixed event processing, pre-filtered using the collision tagger, with mc information", false);
 
@@ -349,9 +387,9 @@ struct FemtoPairTrackTrack {
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventWithEventShape, "Enable processing mixed event processing with event shape information", false);
 
-  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMixedEventMc(FilteredFemtoCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoMcParticlesWithLabel const& mcParticles)
   {
-    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(cols, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, mcMothers, mcPartonicMothers, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
+    pairTrackTrackBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc_FitVars>(cols, mcCols, trackWithLabelPartition1, trackWithLabelPartition2, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent, mixBinsVtxCentEventPlaneAngle);
   }
   PROCESS_SWITCH(FemtoPairTrackTrack, processMixedEventMc, "Enable processing mixed event processing", false);
 };

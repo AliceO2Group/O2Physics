@@ -180,7 +180,7 @@ struct AnalysisEventSelection {
   AnalysisCompositeCut* fEventCut = nullptr;
   int fLastRun = -1;
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
 
   void init(o2::framework::InitContext& context)
   {
@@ -347,7 +347,7 @@ struct AnalysisTrackSelection {
   Configurable<bool> fConfigComputeTPCpostCalib{"cfgTPCpostCalib", false, "If true, compute TPC post-calibrated n-sigmas"};
   Configurable<std::string> fConfigRunPeriods{"cfgRunPeriods", "LHC22f", "run periods for used data"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
 
   HistogramManager* fHistMan = nullptr;
   std::vector<AnalysisCompositeCut> fTrackCuts;
@@ -599,7 +599,7 @@ struct AnalysisPrefilterSelection {
   Configurable<std::string> ccdburl{"ccdburl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   o2::parameters::GRPMagField* grpmag = nullptr;
   int fCurrentRun = 0; // needed to detect if the run changed and trigger update of calibrations etc.
@@ -710,7 +710,7 @@ struct AnalysisEventMixing {
   Configurable<bool> fConfigSingleMuCumulants{"cfgSingleMuCumulants", false, "Enable loading of flow resolution factors from CCDB"};
   Configurable<std::string> fConfigAddJSONHistograms{"cfgAddJSONHistograms", "", "Histograms in JSON format"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   o2::parameters::GRPMagField* grpmag = nullptr;
   TH1D* ResoFlowSP = nullptr;   // Resolution factors for flow analysis, this will be loaded from CCDB
@@ -1035,6 +1035,7 @@ struct AnalysisSameEventPairing {
   Produces<aod::DielectronsExtra> dielectronExtraList;
   Produces<aod::DielectronsInfo> dielectronInfoList;
   Produces<aod::DimuonsExtra> dimuonExtraList;
+  Produces<aod::DimuonsInfo> dimuonInfoList;
   Produces<aod::DielectronsAll> dielectronAllList;
   Produces<aod::DielectronsMls> dielectronMlList;
   Produces<aod::DimuonsAll> dimuonAllList;
@@ -1090,7 +1091,7 @@ struct AnalysisSameEventPairing {
     Configurable<float> fConfigMiniTreeMaxMass{"useMiniTree.cfgMiniTreeMaxMass", 5, "Max. mass cut for minitree"};
   } useMiniTree;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Filter filterEventSelected = aod::dqanalysisflags::isEventSelected == 1;
   // NOTE: the barrel filter map contains decisions for both electrons and hadrons used in the correlation task
   Filter filterBarrelTrackSelected = aod::dqanalysisflags::isBarrelSelected > 0;
@@ -1100,7 +1101,7 @@ struct AnalysisSameEventPairing {
   HistogramManager* fHistMan = nullptr;
 
   o2::analysis::DQMlResponse<float> fDQMlResponse;
-  std::vector<float> fOutputMlPsi2ee = {}; // TODO: check this is needed or not
+  std::vector<float> fOutputMlPsi2ee; // TODO: check this is needed or not
   o2::ccdb::CcdbApi ccdbApi;
 
   // NOTE: The track filter produced by the barrel track selection contain a number of electron cut decisions and one last cut for hadrons used in the
@@ -1392,6 +1393,7 @@ struct AnalysisSameEventPairing {
     dielectronExtraList.reserve(reserveSize);
     dielectronInfoList.reserve(reserveSize);
     dimuonExtraList.reserve(reserveSize);
+    dimuonInfoList.reserve(reserveSize);
     dileptonInfoList.reserve(reserveSize);
     dileptonFlowList.reserve(reserveSize);
     if (fConfigFlatTables.value) {
@@ -1539,6 +1541,9 @@ struct AnalysisSameEventPairing {
       }
       if constexpr (TPairType == pairTypeMuMu) {
         dimuonList(event, VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kPhi], t1.sign() + t2.sign(), dileptonFilterMap, dileptonMcDecision);
+        if constexpr ((TTrackFillMap & VarManager::ObjTypes::ReducedTrackCollInfo) > 0) {
+          dimuonInfoList(t1.collisionId(), t1.trackId(), t2.trackId());
+        }
       }
       if constexpr ((TPairType == pairTypeMuMu && ((TTrackFillMap & VarManager::ObjTypes::ReducedMuonCollInfo) > 0)) || (TPairType == pairTypeEE && ((TTrackFillMap & VarManager::ObjTypes::ReducedTrackCollInfo) > 0))) {
         dileptonInfoList(t1.collisionId(), event.posX(), event.posY(), event.posZ());
@@ -1889,7 +1894,7 @@ struct AnalysisDileptonHadron {
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
   Configurable<float> fConfigMagField{"cfgMagField", 5.0f, "Manually set magnetic field"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Produces<aod::BmesonCandidates> BmesonsTable;
 
   Filter eventFilter = aod::dqanalysisflags::isEventSelected == 1;
@@ -2117,7 +2122,7 @@ struct AnalysisDileptonTrackTrack {
   TString fTrackCutName1;
   TString fTrackCutName2;
   bool fIsSameTrackCut = false;
-  AnalysisCompositeCut fDileptonCut{};
+  AnalysisCompositeCut fDileptonCut{}; // NOLINT(readability-redundant-member-init) (explicit single-argument constructor)
   std::vector<TString> fQuadrupletCutNames;
   std::vector<AnalysisCompositeCut> fQuadrupletCuts;
 

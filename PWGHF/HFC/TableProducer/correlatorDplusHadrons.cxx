@@ -27,6 +27,7 @@
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/Core/RecoDecay.h"
+#include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/TrackSelectionTables.h"
@@ -223,7 +224,7 @@ struct HfCorrelatorDplusHadrons {
   SliceCache cache;
 
   // Event Mixing for the Data Mode
-  using SelCollisionsWithDplus = soa::Filtered<soa::Join<aod::Collisions, aod::Mults, aod::EvSels, aod::DmesonSelection>>;
+  using SelCollisionsWithDplus = soa::Filtered<soa::Join<aod::Collisions, aod::Mults, aod::CentFT0Ms, aod::EvSels, aod::DmesonSelection>>;
   using SelCollisionsWithDplusMc = soa::Filtered<soa::Join<aod::McCollisions, aod::DmesonSelection, aod::MultsExtraMC>>; // collisionFilter applied
   using CollisionsMc = soa::Join<aod::McCollisions, aod::MultsExtraMC>;
   using CandidatesDplusData = soa::Filtered<soa::Join<aod::HfCand3Prong, aod::HfSelDplusToPiKPi, aod::HfMlDplusToPiKPi>>;
@@ -448,7 +449,9 @@ struct HfCorrelatorDplusHadrons {
           particleAssoc.eta() - particle.eta(),
           particle.pt(),
           particleAssoc.pt(),
-          poolBin);
+          poolBin,
+          0,    // no PV contributors info at gen level
+          0.f); // no centrality info at gen level
 
         entryDplusHadronRecoInfo(MassDPlus, true);
         entryDplusHadronGenInfo(isDplusPrompt,
@@ -511,7 +514,7 @@ struct HfCorrelatorDplusHadrons {
         for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
           outputMl[iclass] = candidate.mlProbDplusToPiKPi()[classMl->at(iclass)];
         }
-        entryDplusCandRecoInfo(HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]); // 0: BkgBDTScore, 1:PromptBDTScore, 2: FDScore
+        entryDplusCandRecoInfo(HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], collision.numContrib(), collision.centFT0M()); // 0: BkgBDTScore, 1:PromptBDTScore, 2: FDScore
         entryDplus(candidate.phi(), candidate.eta(), candidate.pt(), HfHelper::invMassDplusToPiKPi(candidate), poolBin, gCollisionId, timeStamp);
 
         // Dplus-Hadron correlation dedicated section
@@ -530,7 +533,9 @@ struct HfCorrelatorDplusHadrons {
           entryDplusHadronPair(getDeltaPhi(track.phi(), candidate.phi()),
                                track.eta() - candidate.eta(),
                                candidate.pt(),
-                               track.pt(), poolBin);
+                               track.pt(), poolBin,
+                               collision.numContrib(),
+                               collision.centFT0M());
           entryDplusHadronRecoInfo(HfHelper::invMassDplusToPiKPi(candidate), false);
           entryDplusHadronGenInfo(false, false, 0);
           entryDplusHadronMlInfo(outputMl[0], outputMl[1], outputMl[2]);
@@ -584,7 +589,7 @@ struct HfCorrelatorDplusHadrons {
         assocTrackSelInfo(indexHfcReducedCollision, track.tpcNClsCrossedRows(), track.itsClusterMap(), track.itsNCls(), track.dcaXY(), track.dcaZ());
       }
 
-      collReduced(collision.multFT0M(), 0.f, collision.numContrib(), collision.posZ());
+      collReduced(collision.multFT0M(), collision.centFT0M(), collision.numContrib(), collision.posZ());
     }
   }
   PROCESS_SWITCH(HfCorrelatorDplusHadrons, processDerivedDataDplus, "Process derived data D+", false);
@@ -672,7 +677,7 @@ struct HfCorrelatorDplusHadrons {
             outputMl[iclass] = candidate.mlProbDplusToPiKPi()[classMl->at(iclass)];
           }
           registry.fill(HIST("hMassDplusMcRecSig"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), efficiencyWeightD);
-          entryDplusCandRecoInfo(HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]);
+          entryDplusCandRecoInfo(HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], collision.numContrib(), collision.centFT0M());
           entryDplusCandGenInfo(isDplusPrompt);
           entryDplusCandBMotherInfo(ptB, deltaPhiBtoD);
         } else {
@@ -700,7 +705,9 @@ struct HfCorrelatorDplusHadrons {
           entryDplusHadronPair(getDeltaPhi(track.phi(), candidate.phi()),
                                track.eta() - candidate.eta(),
                                candidate.pt(),
-                               track.pt(), poolBin);
+                               track.pt(), poolBin,
+                               collision.numContrib(),
+                               collision.centFT0M());
           entryDplusHadronRecoInfo(HfHelper::invMassDplusToPiKPi(candidate), isDplusSignal);
           entryDplusHadronMlInfo(outputMl[0], outputMl[1], outputMl[2]);
           entryDplusHadronBMotherInfo(ptB, deltaPhiBtoD);
@@ -806,7 +813,7 @@ struct HfCorrelatorDplusHadrons {
         if (!assocParticle.isGlobalTrackWoDCA() || std::abs(HfHelper::yDplus(trigDplus)) >= yCandMax) {
           continue;
         }
-        entryDplusHadronPair(getDeltaPhi(trigDplus.phi(), assocParticle.phi()), trigDplus.eta() - assocParticle.eta(), trigDplus.pt(), assocParticle.pt(), poolBin);
+        entryDplusHadronPair(getDeltaPhi(trigDplus.phi(), assocParticle.phi()), trigDplus.eta() - assocParticle.eta(), trigDplus.pt(), assocParticle.pt(), poolBin, c1.numContrib(), c1.centFT0M());
         entryDplusHadronRecoInfo(HfHelper::invMassDplusToPiKPi(trigDplus), 0);
       }
     }
@@ -876,7 +883,9 @@ struct HfCorrelatorDplusHadrons {
                              pAssoc.eta() - candidate.eta(),
                              candidate.pt(),
                              pAssoc.pt(),
-                             poolBin);
+                             poolBin,
+                             c1.numContrib(),
+                             c1.centFT0M());
         entryDplusHadronRecoInfo(HfHelper::invMassDplusToPiKPi(candidate), isDplusSignal);
         entryDplusHadronGenInfo(isDplusPrompt, isPhysicalPrimary, trackOrigin);
         const auto [ptB, deltaPhiBtoD] = hf_correlations::getBMotherInfoMcRec<TracksWithMc>(candidate, mcParticles, Pdg::kDPlus, DepthMaxDplusDaughters);
@@ -922,7 +931,9 @@ struct HfCorrelatorDplusHadrons {
                              particleAssoc.eta() - candidate.eta(),
                              candidate.pt(),
                              particleAssoc.pt(),
-                             poolBin);
+                             poolBin,
+                             0,    // no PV contributors info at gen level
+                             0.f); // no centrality info at gen level
         entryDplusHadronRecoInfo(MassDPlus, true);
         entryDplusHadronGenInfo(isDplusPrompt, particleAssoc.isPhysicalPrimary(), trackOrigin);
         const auto [ptB, deltaPhiBtoD] = hf_correlations::getBMotherInfoMcGen(candidate, mcParticles);

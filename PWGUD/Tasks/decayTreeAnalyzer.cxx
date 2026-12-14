@@ -42,17 +42,17 @@ using namespace o2::framework::expressions;
 struct decayTreeAnalyzer {
 
   // ccdb
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int lastRun = -1;                                          // last run number (needed to access ccdb only if run!=lastRun)
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternB; // bc pattern of colliding bunches
 
   // goodRun selector
   Configurable<std::string> goodRunsFile{"goodRunsFile", {}, "json with list of good runs"};
-  UDGoodRunSelector grsel = UDGoodRunSelector();
+  UDGoodRunSelector grsel;
 
   // decay tree object
   Configurable<std::string> parsFile{"parsFile", {}, "json with parameters"};
-  decayTree decTree = decayTree();
+  decayTree decTree;
 
   // initialize histogram registry
   HistogramRegistry registry{

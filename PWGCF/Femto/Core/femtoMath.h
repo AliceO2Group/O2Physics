@@ -10,7 +10,7 @@
 // or submit itself to any jurisdiction.
 
 /// \file femtoMath.h
-/// \brief shared kinematic math (kstar, Q3, mt, kt, spherical-harmonics kinematics, ...)
+/// \brief shared kinematic math (kstar, Q3, mt, kt, spherical-harmonics and helicity kinematics, ...)
 ///        used by the pair and triplet histogram managers
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
 
@@ -24,6 +24,7 @@
 #include <CommonConstants/MathConstants.h>
 #include <Framework/Logger.h>
 
+#include <Math/GenVector/Boost.h>
 #include <Math/Vector3D.h> // IWYU pragma: keep (do not replace with Math/Vector3Dfwd.h)
 #include <Math/Vector3Dfwd.h>
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
@@ -57,7 +58,7 @@ inline float getMt(ROOT::Math::PtEtaPhiMVector const& part1, ROOT::Math::PtEtaPh
   double mass = 0;
   switch (mtType) {
     case modes::TransverseMassType::kAveragePdgMass:
-      mass = 0.5 * (part1.M() + part2.M());
+      mass = 0.5 * (part1.M() + part2.M()); // 4v are initialized with pdg mass of their particles
       mt = std::hypot(0.5 * sum.Pt(), mass);
       break;
     case modes::TransverseMassType::kReducedPdgMass:
@@ -96,21 +97,16 @@ inline float getKstar(ROOT::Math::PtEtaPhiMVector const& part1, ROOT::Math::PtEt
   return static_cast<float>(0.5 * std::sqrt(std::max(0.0, kallen) / s));
 }
 
-// Alpha: azimuthal opening angle between the two particles' transverse momenta,
-// i.e. phi2 - phi1 wrapped to [-pi, pi). Purely a lab-frame angular variable (no
-// boosting involved) -- small |alpha| means the pair sits close together in phi,
-// which is where detector effects like track splitting/merging and two-track
-// resolution losses tend to show up.
+// Alpha: azimuthal opening angle between the two particles' transverse momenta, i.e. phi2 - phi1 wrapped
+// to [-pi, pi). Purely a lab-frame angular variable (no boosting involved)
 inline float getAlpha(ROOT::Math::PtEtaPhiMVector const& part1, ROOT::Math::PtEtaPhiMVector const& part2)
 {
   return static_cast<float>(RecoDecay::constrainAngle(part2.phi() - part1.phi(), -o2::constants::math::PI));
 }
 
-// BetaLab: lab-frame angle between the pair's relative 3-momentum (p1 - p2) and its
+// BetaLab: lab-frame angle between the pairs relative 3-momentum (p1 - p2) and its
 // total 3-momentum (p1 + p2, i.e. the kT direction). Note the (p1 - p2) here is the
-// raw 3-vector difference, not the Lorentz-invariant k* -- this is a lab-frame proxy
-// for how the pair's separation axis is oriented relative to its direction of motion,
-// without needing to boost to the pair rest frame.
+// raw 3-vector difference, not k*
 inline float getBetaLab(ROOT::Math::PtEtaPhiMVector const& part1, ROOT::Math::PtEtaPhiMVector const& part2)
 {
   ROOT::Math::XYZVector p1(part1.Px(), part1.Py(), part1.Pz());
@@ -119,6 +115,7 @@ inline float getBetaLab(ROOT::Math::PtEtaPhiMVector const& part1, ROOT::Math::Pt
   ROOT::Math::XYZVector kstar = p1 - p2;
   ROOT::Math::XYZVector kt = p1 + p2;
 
+  // cos(alpha) = v1 * v2 / (|v1|*|v2|)
   return static_cast<float>(std::acos(kstar.Dot(kt) / std::sqrt(kstar.Mag2() * kt.Mag2())));
 }
 
@@ -284,9 +281,9 @@ inline float getPairPhiFromEventPlaneAngle(const ROOT::Math::PtEtaPhiMVector& pa
 /// \return {q_x, q_y}
 inline std::tuple<float, float> rotateToEventPlane(float qOut, float qSide, float pairPhiFromEventPlaneAngle)
 {
-  const float cosPhi = std::cos(pairPhiFromEventPlaneAngle);
-  const float sinPhi = std::sin(pairPhiFromEventPlaneAngle);
-  return {qOut * cosPhi - qSide * sinPhi, qOut * sinPhi + qSide * cosPhi};
+  const double cosPhi = std::cos(pairPhiFromEventPlaneAngle);
+  const double sinPhi = std::sin(pairPhiFromEventPlaneAngle);
+  return {static_cast<float>(qOut * cosPhi - qSide * sinPhi), static_cast<float>(qOut * sinPhi + qSide * cosPhi)};
 }
 
 // triplet-only helpers
@@ -311,6 +308,15 @@ inline float getQ3(ROOT::Math::PtEtaPhiMVector const& part1, ROOT::Math::PtEtaPh
   auto q31 = getqij(p3, p1);
   double q = q12.M2() + q23.M2() + q31.M2();
   return static_cast<float>(std::sqrt(std::max(0.0, -q)));
+}
+
+/// Boosts a daughter 4-vector from the lab frame into its mother's own rest frame
+inline ROOT::Math::PxPyPzMVector boostDaughterToRestFrame(ROOT::Math::PtEtaPhiMVector const& daughter, ROOT::Math::PtEtaPhiMVector const& mother)
+{
+  ROOT::Math::PxPyPzMVector daughterRestFrame(daughter);
+  const ROOT::Math::Boost boost(mother.BoostToCM());
+  daughterRestFrame = boost(daughterRestFrame);
+  return daughterRestFrame;
 }
 
 } // namespace o2::analysis::femto::femtomath

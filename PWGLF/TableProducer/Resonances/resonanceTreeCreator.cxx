@@ -49,42 +49,58 @@ namespace resomlcandidates
 // Multiplicity class
 DECLARE_SOA_COLUMN(MultClass, multClass, float); //! Event multiplicity class
 // Daughter 1
-DECLARE_SOA_COLUMN(PtDaughter1, ptdaughter1, float);     //! Transverse momentum of daughter1 (GeV/c)
-DECLARE_SOA_COLUMN(PDaughter1, pdaughter1, float);       //! Momentum of daughter1 (GeV/c)
-DECLARE_SOA_COLUMN(PhiDaughter1, phiDaughter1, float);   //! Azimuthal angle of daughter1 (rad)
-DECLARE_SOA_COLUMN(EtaDaughter1, etaDaughter1, float);   //! Pseudorapidity of daughter1
-DECLARE_SOA_COLUMN(YDaughter1, yDaughter1, float);       //! Rapidity of daughter1
-DECLARE_SOA_COLUMN(DCAxyDaughter1, dcaDaughter1, float); //! DCA of daughter1 to primary vertex (cm)
-DECLARE_SOA_COLUMN(DCAzDaughter1, dcaZDaughter1, float); //! DCA of daughter1 to primary vertex in z (cm)
-DECLARE_SOA_COLUMN(NSigTpcPi1, nSigTpcPi1, float);       //! TPC Nsigma separation for daughter1 with pion mass hypothesis
-DECLARE_SOA_COLUMN(NSigTpcKa1, nSigTpcKa1, float);       //! TPC Nsigma separation for daughter1 with kaon mass hypothesis
-DECLARE_SOA_COLUMN(NSigTofPi1, nSigTofPi1, float);       //! TOF Nsigma separation for daughter1 with pion mass hypothesis
-DECLARE_SOA_COLUMN(NSigTofKa1, nSigTofKa1, float);       //! TOF Nsigma separation for daughter1 with kaon mass hypothesis
-DECLARE_SOA_COLUMN(NSigTpcTofPi1, nSigTpcTofPi1, float); //! TPC and TOF combined Nsigma separation for daughter1 with pion mass hypothesis
-DECLARE_SOA_COLUMN(NSigTpcTofKa1, nSigTpcTofKa1, float); //! TPC and TOF combined Nsigma separation for daughter1 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(PtDaughter1, ptDaughter1, float);                 //! Transverse momentum of daughter1 (GeV/c)
+DECLARE_SOA_COLUMN(PDaughter1, pDaughter1, float);                   //! Momentum of daughter1 (GeV/c)
+DECLARE_SOA_COLUMN(PhiDaughter1, phiDaughter1, float);               //! Azimuthal angle of daughter1 (rad)
+DECLARE_SOA_COLUMN(EtaDaughter1, etaDaughter1, float);               //! Pseudorapidity of daughter1
+DECLARE_SOA_COLUMN(YDaughter1, yDaughter1, float);                   //! Rapidity of daughter1
+DECLARE_SOA_COLUMN(DCAxyDaughter1, dCAxyDaughter1, float);           //! DCA of daughter1 to primary vertex (cm)
+DECLARE_SOA_COLUMN(ErrorDCAxyDaughter1, errorDCAxyDaughter1, float); //! Error of DCAxy of daughter1
+DECLARE_SOA_COLUMN(DCAzDaughter1, dCAzDaughter1, float);             //! DCA of daughter1 to primary vertex in z (cm)
+DECLARE_SOA_COLUMN(ErrorDCAzDaughter1, errorDCAzDaughter1, float);   //! Error of DCAz of daughter1
+DECLARE_SOA_COLUMN(NSigTpcPi1, nSigTpcPi1, float);                   //! TPC Nsigma separation for daughter1 with pion mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcKa1, nSigTpcKa1, float);                   //! TPC Nsigma separation for daughter1 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcPr1, nSigTpcPr1, float);                   //! TPC Nsigma separation for daughter1 with proton mass hypothesis
+DECLARE_SOA_COLUMN(NSigTofPi1, nSigTofPi1, float);                   //! TOF Nsigma separation for daughter1 with pion mass hypothesis
+DECLARE_SOA_COLUMN(NSigTofKa1, nSigTofKa1, float);                   //! TOF Nsigma separation for daughter1 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(NSigTofPr1, nSigTofPr1, float);                   //! TOF Nsigma separation for daughter1 with proton mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcTofPi1, nSigTpcTofPi1, float);             //! TPC and TOF combined Nsigma separation for daughter1 with pion mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcTofKa1, nSigTpcTofKa1, float);             //! TPC and TOF combined Nsigma separation for daughter1 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcTofPr1, nSigTpcTofPr1, float);             //! TPC and TOF combined Nsigma separation for daughter1 with proton mass hypothesis
+
 // Daughter 2
-DECLARE_SOA_COLUMN(PtDaughter2, ptdaughter2, float);     //! Transverse momentum of daughter2 (GeV/c)
-DECLARE_SOA_COLUMN(PDaughter2, pdaughter2, float);       //! Momentum of daughter2 (in GeV/c)
-DECLARE_SOA_COLUMN(PhiDaughter2, phiDaughter2, float);   //! Azimuthal angle of daughter2 (rad)
-DECLARE_SOA_COLUMN(EtaDaughter2, etaDaughter2, float);   //! Pseudorapidity of daughter2
-DECLARE_SOA_COLUMN(YDaughter2, yDaughter2, float);       //! Rapidity of daughter2
-DECLARE_SOA_COLUMN(DCAxyDaughter2, dcaDaughter2, float); //! DCA of daughter2 to primary vertex (cm)
-DECLARE_SOA_COLUMN(DCAzDaughter2, dcaZDaughter2, float); //! DCA of daughter2 to primary vertex in z (cm)
-DECLARE_SOA_COLUMN(NSigTpcPi2, nSigTpcPi2, float);       //! TPC Nsigma separation for daughter2 with pion mass hypothesis
-DECLARE_SOA_COLUMN(NSigTpcKa2, nSigTpcKa2, float);       //! TPC Nsigma separation for daughter2 with kaon mass hypothesis
-DECLARE_SOA_COLUMN(NSigTofPi2, nSigTofPi2, float);       //! TOF Nsigma separation for daughter2 with pion mass hypothesis
-DECLARE_SOA_COLUMN(NSigTofKa2, nSigTofKa2, float);       //! TOF Nsigma separation for daughter2 with kaon mass hypothesis
-DECLARE_SOA_COLUMN(NSigTpcTofPi2, nSigTpcTofPi2, float); //! TPC and TOF combined Nsigma separation for daughter2 with pion mass hypothesis
-DECLARE_SOA_COLUMN(NSigTpcTofKa2, nSigTpcTofKa2, float); //! TPC and TOF combined Nsigma separation for daughter2 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(PtDaughter2, ptDaughter2, float);                 //! Transverse momentum of daughter2 (GeV/c)
+DECLARE_SOA_COLUMN(PDaughter2, pDaughter2, float);                   //! Momentum of daughter2 (in GeV/c)
+DECLARE_SOA_COLUMN(PhiDaughter2, phiDaughter2, float);               //! Azimuthal angle of daughter2 (rad)
+DECLARE_SOA_COLUMN(EtaDaughter2, etaDaughter2, float);               //! Pseudorapidity of daughter2
+DECLARE_SOA_COLUMN(YDaughter2, yDaughter2, float);                   //! Rapidity of daughter2
+DECLARE_SOA_COLUMN(DCAxyDaughter2, dCAxyDaughter2, float);           //! DCA of daughter2 to primary vertex (cm)
+DECLARE_SOA_COLUMN(ErrorDCAxyDaughter2, errorDCAxyDaughter2, float); //! Error of DCAxy of daughter2
+DECLARE_SOA_COLUMN(DCAzDaughter2, dCAzDaughter2, float);             //! DCA of daughter2 to primary vertex in z (cm)
+DECLARE_SOA_COLUMN(ErrorDCAzDaughter2, errorDCAzDaughter2, float);   //! Error of DCAz of daughter2
+DECLARE_SOA_COLUMN(NSigTpcPi2, nSigTpcPi2, float);                   //! TPC Nsigma separation for daughter2 with pion mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcKa2, nSigTpcKa2, float);                   //! TPC Nsigma separation for daughter2 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcPr2, nSigTpcPr2, float);                   //! TPC Nsigma separation for daughter2 with proton mass hypothesis
+DECLARE_SOA_COLUMN(NSigTofPi2, nSigTofPi2, float);                   //! TOF Nsigma separation for daughter2 with pion mass hypothesis
+DECLARE_SOA_COLUMN(NSigTofKa2, nSigTofKa2, float);                   //! TOF Nsigma separation for daughter2 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(NSigTofPr2, nSigTofPr2, float);                   //! TOF Nsigma separation for daughter2 with proton mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcTofPi2, nSigTpcTofPi2, float);             //! TPC and TOF combined Nsigma separation for daughter2 with pion mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcTofKa2, nSigTpcTofKa2, float);             //! TPC and TOF combined Nsigma separation for daughter2 with kaon mass hypothesis
+DECLARE_SOA_COLUMN(NSigTpcTofPr2, nSigTpcTofPr2, float);             //! TPC and TOF combined Nsigma separation for daughter2 with proton mass hypothesis
+
 // Candidate
-DECLARE_SOA_COLUMN(M, m, float);                //! Invariant mass of candidate (GeV/c2)
-DECLARE_SOA_COLUMN(Pt, pt, float);              //! Transverse momentum of candidate (GeV/c)
-DECLARE_SOA_COLUMN(P, p, float);                //! Momentum of candidate (GeV/c)
-DECLARE_SOA_COLUMN(Phi, phi, float);            //! Azimuth angle of candidate
-DECLARE_SOA_COLUMN(Eta, eta, float);            //! Pseudorapidity of candidate
-DECLARE_SOA_COLUMN(Y, y, float);                //! Rapidity of candidate
-DECLARE_SOA_COLUMN(Sign, sign, int8_t);         //! Sign of the candidate
-DECLARE_SOA_COLUMN(IsTruePhi, isTruePhi, bool); //! Flag to indicate if the candidate is a phi meson
+DECLARE_SOA_COLUMN(M, m, float);                                                               //! Invariant mass of candidate (GeV/c2)
+DECLARE_SOA_COLUMN(Pt, pt, float);                                                             //! Transverse momentum of candidate (GeV/c)
+DECLARE_SOA_COLUMN(P, p, float);                                                               //! Momentum of candidate (GeV/c)
+DECLARE_SOA_COLUMN(Phi, phi, float);                                                           //! Azimuth angle of candidate
+DECLARE_SOA_COLUMN(Eta, eta, float);                                                           //! Pseudorapidity of candidate
+DECLARE_SOA_COLUMN(Y, y, float);                                                               //! Rapidity of candidate
+DECLARE_SOA_COLUMN(Sign, sign, int8_t);                                                        //! Sign of the candidate
+DECLARE_SOA_COLUMN(IsTruePhi, isTruePhi, bool);                                                //! Flag to indicate if the candidate is a phi meson
+DECLARE_SOA_COLUMN(IsTrueDelta, isTrueDelta, bool);                                            //! Flag to indicate if the candidate is a delta++ baryon
+DECLARE_SOA_COLUMN(ImpactParameterProduct, impactParameterProduct, float);                     //! Product of DCAxy of daughter1 and daughter2
+DECLARE_SOA_COLUMN(NormalisedImpactParameterProduct, normalisedImpactParameterProduct, float); //! Normalised product of DCAxy of daughter1 and daughter2
+
 } // namespace resomlcandidates
 
 DECLARE_SOA_TABLE(ResoCandidates, "AOD", "RESOCANDIDATES",
@@ -95,7 +111,8 @@ DECLARE_SOA_TABLE(ResoCandidates, "AOD", "RESOCANDIDATES",
                   resomlcandidates::Eta,
                   resomlcandidates::Y,
                   resomlcandidates::Sign,
-                  resomlcandidates::IsTruePhi);
+                  resomlcandidates::IsTruePhi,
+                  resomlcandidates::IsTrueDelta);
 
 DECLARE_SOA_TABLE(ResoMLCandidates, "AOD", "RESOMLCANDIDATES",
                   resomlcandidates::MultClass,
@@ -105,44 +122,56 @@ DECLARE_SOA_TABLE(ResoMLCandidates, "AOD", "RESOMLCANDIDATES",
                   resomlcandidates::EtaDaughter1,
                   resomlcandidates::YDaughter1,
                   resomlcandidates::DCAxyDaughter1,
+                  resomlcandidates::ErrorDCAxyDaughter1,
                   resomlcandidates::DCAzDaughter1,
+                  resomlcandidates::ErrorDCAzDaughter1,
                   resomlcandidates::NSigTpcPi1,
                   resomlcandidates::NSigTpcKa1,
+                  resomlcandidates::NSigTpcPr1,
                   resomlcandidates::NSigTofPi1,
                   resomlcandidates::NSigTofKa1,
+                  resomlcandidates::NSigTofPr1,
                   resomlcandidates::NSigTpcTofPi1,
                   resomlcandidates::NSigTpcTofKa1,
+                  resomlcandidates::NSigTpcTofPr1,
                   resomlcandidates::PtDaughter2,
                   resomlcandidates::PDaughter2,
                   resomlcandidates::PhiDaughter2,
                   resomlcandidates::EtaDaughter2,
                   resomlcandidates::YDaughter2,
                   resomlcandidates::DCAxyDaughter2,
+                  resomlcandidates::ErrorDCAxyDaughter2,
                   resomlcandidates::DCAzDaughter2,
+                  resomlcandidates::ErrorDCAzDaughter2,
                   resomlcandidates::NSigTpcPi2,
                   resomlcandidates::NSigTpcKa2,
+                  resomlcandidates::NSigTpcPr2,
                   resomlcandidates::NSigTofPi2,
                   resomlcandidates::NSigTofKa2,
+                  resomlcandidates::NSigTofPr2,
                   resomlcandidates::NSigTpcTofPi2,
                   resomlcandidates::NSigTpcTofKa2,
+                  resomlcandidates::NSigTpcTofPr2,
                   resomlcandidates::M,
                   resomlcandidates::Pt,
                   resomlcandidates::P,
                   resomlcandidates::Phi,
                   resomlcandidates::Eta,
                   resomlcandidates::Y,
-                  resomlcandidates::Sign);
+                  resomlcandidates::Sign,
+                  resomlcandidates::ImpactParameterProduct,
+                  resomlcandidates::NormalisedImpactParameterProduct);
 
 namespace resomlselection
 {
-DECLARE_SOA_COLUMN(PhiBDTScore, gammaBDTScore, float);
+DECLARE_SOA_COLUMN(PhiBDTScore, phiBDTScore, float);
 } // namespace resomlselection
 
 DECLARE_SOA_TABLE(ResoPhiMLSelection, "AOD", "RESOPHIMLSELECTION",
                   resomlselection::PhiBDTScore);
 } // namespace o2::aod
 
-struct resonanceTreeCreator {
+struct ResonanceTreeCreator {
   // Production of the TTree
   Produces<aod::ResoCandidates> resoCandidates;
   Produces<aod::ResoMLCandidates> resoMLCandidates;
@@ -161,7 +190,7 @@ struct resonanceTreeCreator {
   using SimCollisions = soa::Join<SelCollisions, aod::McCollisionLabels>;
 
   // Defining the type of the tracks for data and MC
-  using FullTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullPi,
+  using FullTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksCov, aod::TracksDCA, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi,
                                aod::pidTPCFullKa, aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTPCFullPr, aod::pidTOFFullPr>;
   using FullMCTracks = soa::Join<FullTracks, aod::McTrackLabels>;
 
@@ -189,6 +218,8 @@ struct resonanceTreeCreator {
   // Constants
   double massPi = o2::constants::physics::MassPiPlus;
   double massKa = o2::constants::physics::MassKPlus;
+  double massPr = o2::constants::physics::MassProton;
+  static constexpr int DeltaPlusPlusPdg = 2224; // o2-linter: disable=pdg/explicit-code (PDG code of Delta++, not available in o2::constants::physics::Pdg)
 
   void init(InitContext&)
   {
@@ -216,14 +247,14 @@ struct resonanceTreeCreator {
         break;
     }
 
-    static constexpr float defaultNSigmaTolerance = .1f;
-    static constexpr float defaultNSigma = -999.f + defaultNSigmaTolerance;
+    static constexpr float DefaultNSigmaTolerance = .1f;
+    static constexpr float DefaultNSigma = -999.f + DefaultNSigmaTolerance;
 
-    if (nSigmaTPC > defaultNSigma && nSigmaTOF > defaultNSigma)
+    if (nSigmaTPC > DefaultNSigma && nSigmaTOF > DefaultNSigma)
       return std::sqrt(0.5f * std::pow(nSigmaTPC, 2) + std::pow(nSigmaTOF, 2));
-    if (nSigmaTPC > defaultNSigma)
+    if (nSigmaTPC > DefaultNSigma)
       return std::abs(nSigmaTPC);
-    if (nSigmaTOF > defaultNSigma)
+    if (nSigmaTOF > DefaultNSigma)
       return std::abs(nSigmaTOF);
     return nSigmaTPC;
   }
@@ -245,8 +276,10 @@ struct resonanceTreeCreator {
   {
     auto tpctofPi1 = combineNSigma<Pi>(track1);
     auto tpctofKa1 = combineNSigma<Ka>(track1);
+    auto tpctofPr1 = combineNSigma<Pr>(track1);
     auto tpctofPi2 = combineNSigma<Pi>(track2);
     auto tpctofKa2 = combineNSigma<Ka>(track2);
+    auto tpctofPr2 = combineNSigma<Pr>(track2);
 
     ROOT::Math::PxPyPzMVector recCandidate = recMother(track1, track2, masstrack1, masstrack2);
 
@@ -256,13 +289,16 @@ struct resonanceTreeCreator {
         return;
     }
 
+    // Normalized impact parameter product for the candidate
+    float normImpactParamProduct = 1.0 / (std::sqrt(std::pow(track1.sigmaDcaXY2() / track1.dcaXY(), 2) + std::pow(track2.sigmaDcaXY2() / track2.dcaXY(), 2)));
+
     resoMLCandidates(collision.centFT0M(),
-                     track1.pt(), track1.p(), track1.phi(), track1.eta(), track1.rapidity(masstrack1), track1.dcaXY(), track1.dcaZ(),
-                     track1.tpcNSigmaPi(), track1.tpcNSigmaKa(), track1.tofNSigmaPi(), track1.tofNSigmaKa(), tpctofPi1, tpctofKa1,
-                     track2.pt(), track2.p(), track2.phi(), track2.eta(), track2.rapidity(masstrack2), track2.dcaXY(), track2.dcaZ(),
-                     track2.tpcNSigmaPi(), track2.tpcNSigmaKa(), track2.tofNSigmaPi(), track2.tofNSigmaKa(), tpctofPi2, tpctofKa2,
+                     track1.pt(), track1.p(), track1.phi(), track1.eta(), track1.rapidity(masstrack1), track1.dcaXY(), track1.sigmaDcaXY2(), track1.dcaZ(), track1.sigmaDcaZ2(),
+                     track1.tpcNSigmaPi(), track1.tpcNSigmaKa(), track1.tpcNSigmaPr(), track1.tofNSigmaPi(), track1.tofNSigmaKa(), track1.tofNSigmaPr(), tpctofPi1, tpctofKa1, tpctofPr1,
+                     track2.pt(), track2.p(), track2.phi(), track2.eta(), track2.rapidity(masstrack2), track2.dcaXY(), track2.sigmaDcaXY2(), track2.dcaZ(), track2.sigmaDcaZ2(),
+                     track2.tpcNSigmaPi(), track2.tpcNSigmaKa(), track2.tpcNSigmaPr(), track2.tofNSigmaPi(), track2.tofNSigmaKa(), track2.tofNSigmaPr(), tpctofPi2, tpctofKa2, tpctofPr2,
                      recCandidate.M(), recCandidate.Pt(), recCandidate.P(), recCandidate.Phi(),
-                     recCandidate.Eta(), recCandidate.Rapidity(), track1.sign() + track2.sign());
+                     recCandidate.Eta(), recCandidate.Rapidity(), track1.sign() + track2.sign(), track1.dcaXY() * track2.dcaXY(), normImpactParamProduct);
   }
 
   template <typename T>
@@ -295,6 +331,39 @@ struct resonanceTreeCreator {
     return false;
   }
 
+  template <typename T>
+  bool isMCDelta(const T& track1, const T& track2, const aod::McParticles& mcParticles)
+  {
+    if (!track1.has_mcParticle() || !track2.has_mcParticle())
+      return false; // Skip filling if no MC truth is available for both tracks
+
+    auto mcTrack1 = mcParticles.rawIteratorAt(track1.mcParticleId());
+    auto mcTrack2 = mcParticles.rawIteratorAt(track2.mcParticleId());
+
+    if (!mcTrack1.isPhysicalPrimary() || !mcTrack2.isPhysicalPrimary())
+      return false;
+    const bool isDelta = (mcTrack1.pdgCode() == PDG_t::kProton && mcTrack2.pdgCode() == PDG_t::kPiPlus);
+    const bool isAntiDelta = (mcTrack1.pdgCode() == PDG_t::kProtonBar && mcTrack2.pdgCode() == PDG_t::kPiMinus);
+    if (!isDelta && !isAntiDelta)
+      return false;
+
+    const auto mcTrack1MotherIndexes = mcTrack1.mothersIds();
+    const auto mcTrack2MotherIndexes = mcTrack2.mothersIds();
+    const int expectedMotherPdg = isDelta ? DeltaPlusPlusPdg : -DeltaPlusPlusPdg;
+
+    for (const auto& mcTrack1MotherIndex : mcTrack1MotherIndexes) {
+      for (const auto& mcTrack2MotherIndex : mcTrack2MotherIndexes) {
+        if (mcTrack1MotherIndex != mcTrack2MotherIndex)
+          continue;
+
+        const auto mother = mcParticles.rawIteratorAt(mcTrack1MotherIndex);
+        if (mother.pdgCode() == expectedMotherPdg)
+          return true;
+      }
+    }
+    return false;
+  }
+
   void processData4ML(SelCollisions::iterator const& collision, FullTracks const&)
   {
     auto posThisColl = posTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
@@ -308,7 +377,33 @@ struct resonanceTreeCreator {
     }
   }
 
-  PROCESS_SWITCH(resonanceTreeCreator, processData4ML, "Fill ResoMLCandidates in Data", true);
+  PROCESS_SWITCH(ResonanceTreeCreator, processData4ML, "Fill ResoMLCandidates in Data", true);
+
+  void processData4MLDelta(SelCollisions::iterator const& collision, FullTracks const&)
+  {
+    auto posThisColl = posTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
+    auto negThisColl = negTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
+
+    // Delta++ -> p pi+ (positive x positive)
+    for (const auto& track1 : posThisColl) {
+      for (const auto& track2 : posThisColl) {
+        if (track1.globalIndex() == track2.globalIndex())
+          continue;
+        fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
+      }
+    }
+
+    // anti-Delta -> pbar pi- (negative x negative)
+    for (const auto& track1 : negThisColl) {
+      for (const auto& track2 : negThisColl) {
+        if (track1.globalIndex() == track2.globalIndex())
+          continue;
+        fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
+      }
+    }
+  }
+
+  PROCESS_SWITCH(ResonanceTreeCreator, processData4MLDelta, "Fill ResoMLCandidates in Data", false);
 
   void processMC4ML(SimCollisions::iterator const& collision, FullMCTracks const&, aod::McParticles const& mcParticles)
   {
@@ -328,10 +423,45 @@ struct resonanceTreeCreator {
     }
   }
 
-  PROCESS_SWITCH(resonanceTreeCreator, processMC4ML, "Fill ResoMLCandidates in MC", false);
+  PROCESS_SWITCH(ResonanceTreeCreator, processMC4ML, "Fill ResoMLCandidates in MC", false);
+
+  void processMC4MLDelta(SimCollisions::iterator const& collision, FullMCTracks const&, aod::McParticles const& mcParticles)
+  {
+    auto posThisColl = posMCTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
+    auto negThisColl = negMCTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
+
+    // Delta++ -> p pi+ (positive x positive)
+    for (const auto& track1 : posThisColl) {
+      for (const auto& track2 : posThisColl) {
+        if (track1.globalIndex() == track2.globalIndex())
+          continue;
+        const bool isSignal = isMCDelta(track1, track2, mcParticles);
+        if (fillOnlySignal && !isSignal)
+          continue;
+        if (fillOnlyBackground && isSignal)
+          continue;
+        fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
+      }
+    }
+
+    // anti-Delta -> pbar pi- (negative x negative)
+    for (const auto& track1 : negThisColl) {
+      for (const auto& track2 : negThisColl) {
+        if (track1.globalIndex() == track2.globalIndex())
+          continue;
+        const bool isSignal = isMCDelta(track1, track2, mcParticles);
+        if (fillOnlySignal && !isSignal)
+          continue;
+        if (fillOnlyBackground && isSignal)
+          continue;
+        fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
+      }
+    }
+  }
+  PROCESS_SWITCH(ResonanceTreeCreator, processMC4MLDelta, "Fill ResoMLCandidates for Delta in MC", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
-  return WorkflowSpec{adaptAnalysisTask<resonanceTreeCreator>(cfgc)};
+  return WorkflowSpec{adaptAnalysisTask<ResonanceTreeCreator>(cfgc)};
 }

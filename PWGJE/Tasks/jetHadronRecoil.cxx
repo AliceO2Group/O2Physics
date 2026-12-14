@@ -318,7 +318,11 @@ struct JetHadronRecoil {
         registry.fill(HIST("hNtrig"), 0.5, weight);
         registry.fill(HIST("hRefEventTriggers"), nTT, weight);
         registry.fill(HIST("hRhoReference"), rhoReference, weight);
-        for (double shift = 0.0; shift <= 2.0; shift += 0.1) {
+        const double step = 0.1;
+        const double shiftMax = 2.0;
+        const int nSteps = static_cast<int>(std::round(shiftMax / step));
+        for (int i = 0; i <= nSteps; ++i) {
+          const double shift = i * step;
           registry.fill(HIST("hRhoReferenceShift"), rho + shift, shift, weight);
         }
         registry.fill(HIST("hReferenceTriggersPtHard"), ptTT / pTHat, weight);
@@ -371,11 +375,16 @@ struct JetHadronRecoil {
             registry.fill(HIST("hDeltaRReference"), dR, weight);
           }
           registry.fill(HIST("hDeltaRpTDPhiReference"), jet.pt() - (rhoReference * jet.area()), dphi, dR, weight);
-          for (double shift = 0.0; shift <= 2.0; shift += 0.1) {
+          const double step = 0.1;
+          const double shiftMax = 2.0;
+          const int nSteps = static_cast<int>(std::round(shiftMax / step));
+          for (int i = 0; i <= nSteps; ++i) {
+            const double shift = i * step;
             registry.fill(HIST("hDeltaRpTDPhiReferenceShifts"), jet.pt() - ((rho + shift) * jet.area()), dphi, dR, shift, weight);
           }
           registry.fill(HIST("hReferencePtDPhi"), dphi, jet.pt() - (rhoReference * jet.area()), weight);
-          for (double shift = 0.0; shift <= 2.0; shift += 0.1) {
+          for (int i = 0; i <= nSteps; ++i) {
+            const double shift = i * step;
             registry.fill(HIST("hReferencePtDPhiShifts"), dphi, jet.pt() - ((rho + shift) * jet.area()), shift, weight);
           }
           if (std::abs(dphi - o2::constants::math::PI) < 0.6) {
@@ -457,7 +466,11 @@ struct JetHadronRecoil {
         registry.fill(HIST("hNtrig"), 0.5, weight);
         registry.fill(HIST("hRefEventTriggers"), nTT, weight);
         registry.fill(HIST("hRhoReference"), rhoReference, weight);
-        for (double shift = 0.0; shift <= 2.0; shift += 0.1) {
+        const double step = 0.1;
+        const double shiftMax = 2.0;
+        const int nSteps = static_cast<int>(std::round(shiftMax / step));
+        for (int i = 0; i <= nSteps; ++i) {
+          const double shift = i * step;
           registry.fill(HIST("hRhoReferenceShift"), rho + shift, shift, weight);
         }
         registry.fill(HIST("hReferenceTriggersPtHard"), ptTT / pTHat, weight);
@@ -509,11 +522,16 @@ struct JetHadronRecoil {
             registry.fill(HIST("hDeltaRReference"), dR, weight);
           }
           registry.fill(HIST("hDeltaRpTDPhiReference"), jet.pt() - (rhoReference * jet.area()), dphi, dR, weight);
-          for (double shift = 0.0; shift <= 2.0; shift += 0.1) {
+          const double step = 0.1;
+          const double shiftMax = 2.0;
+          const int nSteps = static_cast<int>(std::round(shiftMax / step));
+          for (int i = 0; i <= nSteps; ++i) {
+            const double shift = i * step;
             registry.fill(HIST("hDeltaRpTDPhiReferenceShifts"), jet.pt() - ((rho + shift) * jet.area()), dphi, dR, shift, weight);
           }
           registry.fill(HIST("hReferencePtDPhi"), dphi, jet.pt() - (rhoReference * jet.area()), weight);
-          for (double shift = 0.0; shift <= 2.0; shift += 0.1) {
+          for (int i = 0; i <= nSteps; ++i) {
+            const double shift = i * step;
             registry.fill(HIST("hReferencePtDPhiShifts"), dphi, jet.pt() - ((rho + shift) * jet.area()), shift, weight);
           }
           if (std::abs(dphi - o2::constants::math::PI) < 0.6) {

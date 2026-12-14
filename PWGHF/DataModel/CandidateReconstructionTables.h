@@ -1481,6 +1481,7 @@ DECLARE_SOA_COLUMN(XV0Vertex, xV0Vertex, float);
 DECLARE_SOA_COLUMN(YV0Vertex, yV0Vertex, float);
 DECLARE_SOA_COLUMN(ZV0Vertex, zV0Vertex, float);
 DECLARE_SOA_COLUMN(MassCascade, massCascade, float);
+DECLARE_SOA_COLUMN(MassCascadeXi, massCascadeXi, float); //! Cascade mass under the Lambda-pion hypothesis, without a Xi mass constraint; -1 for an invalid alternative KF fit
 DECLARE_SOA_COLUMN(MassLambda, massLambda, float);
 DECLARE_SOA_COLUMN(EtaCascade, etaCascade, float);
 DECLARE_SOA_COLUMN(EtaV0, etaV0, float);
@@ -1582,7 +1583,7 @@ DECLARE_SOA_TABLE(HfCandCascBachBaseQa, "AOD", "HFCASCBACHBASE",
                   hf_cand_casc_bach_qa::CpaV0, hf_cand_casc_bach_qa::CpaXYV0,
                   hf_cand_casc_bach_qa::CpaCascadeToCharmHadron, hf_cand_casc_bach_qa::CpaXYCascadeToCharmHadron,
                   hf_cand_casc_bach_qa::CpaV0ToCascade, hf_cand_casc_bach_qa::CpaXYV0ToCascade,
-                  hf_cand_casc_bach_qa::MassCascade, hf_cand_casc_bach_qa::MassLambda,
+                  hf_cand_casc_bach_qa::MassCascade, hf_cand_casc_bach_qa::MassCascadeXi, hf_cand_casc_bach_qa::MassLambda,
                   hf_cand_casc_bach_qa::EtaCascade, hf_cand_casc_bach_qa::EtaV0,
                   hf_track_index::Prong1Id, cascdata::BachelorId, cascdata::PosTrackId, cascdata::NegTrackId,
                   hf_track_index::HFflag,

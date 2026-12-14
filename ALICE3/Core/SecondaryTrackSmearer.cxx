@@ -21,6 +21,7 @@
 #include <Framework/Logger.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -45,6 +46,76 @@ int particleKey(int pdg)
 float clampToAxis(const SecondaryLutAxis& axis, float value)
 {
   return std::clamp(value, axis.lowEdge(0), axis.upEdge(axis.nbins - 1));
+}
+
+// Search in bin-index space, preserving the PDG and preferring hit-count
+// changes when two valid cells are at the same Euclidean distance.
+const SecondaryLutEntry* findNearestValidEntry(const SecondaryLut& table, float nch, float radius, float eta, float pt, float hits, int maxDistance)
+{
+  if (maxDistance <= 0) {
+    return nullptr;
+  }
+  constexpr int nDims = SecondaryLut::kNDims;
+  const std::array<float, nDims> values{nch, radius, eta, pt, hits};
+  std::array<int, nDims> origin{};
+  std::array<int, nDims> nBins{};
+  std::array<int, nDims> candidate{};
+  for (int d = 0; d < nDims; ++d) {
+    const auto& axis = table.getAxis(static_cast<SecondaryLut::Dim>(d));
+    origin[d] = axis.find(values[d]);
+    nBins[d] = axis.nbins;
+  }
+
+  const SecondaryLutEntry* bestEntry = nullptr;
+  std::int64_t bestDistance2 = static_cast<std::int64_t>(maxDistance) * maxDistance;
+  std::int64_t bestKinematicDistance2 = std::numeric_limits<std::int64_t>::max();
+
+  // Visit the original bin first, then alternate towards either side.
+  // Prune branches that cannot improve the best distance found so far.
+  const auto search = [&](auto&& self, int dim, std::int64_t distance2) -> void {
+    if (distance2 > bestDistance2) {
+      return;
+    }
+    if (dim == nDims) {
+      const auto& entry = table.at(candidate[SecondaryLut::kNch], candidate[SecondaryLut::kRad],
+                                   candidate[SecondaryLut::kEta], candidate[SecondaryLut::kPt],
+                                   candidate[SecondaryLut::kNHits]);
+      if (!entry.valid) {
+        return;
+      }
+      const std::int64_t deltaHits = candidate[SecondaryLut::kNHits] - origin[SecondaryLut::kNHits];
+      const auto kinematicDistance2 = distance2 - deltaHits * deltaHits;
+      const auto candidateDistance = std::make_pair(distance2, kinematicDistance2);
+      const auto bestDistance = std::make_pair(bestDistance2, bestKinematicDistance2);
+      if (!bestEntry || candidateDistance < bestDistance) {
+        bestEntry = &entry;
+        bestDistance2 = distance2;
+        bestKinematicDistance2 = kinematicDistance2;
+      }
+      return;
+    }
+    const int lower = std::min(origin[dim], maxDistance);
+    const int upper = std::min(nBins[dim] - 1 - origin[dim], maxDistance);
+    const int extent = std::max(lower, upper);
+    candidate[dim] = origin[dim];
+    self(self, dim + 1, distance2);
+    for (std::int64_t delta = 1; delta <= extent; ++delta) {
+      const auto delta2 = delta * delta;
+      if (delta2 > bestDistance2 - distance2) {
+        break;
+      }
+      if (delta <= lower) {
+        candidate[dim] = origin[dim] - static_cast<int>(delta);
+        self(self, dim + 1, distance2 + delta2);
+      }
+      if (delta <= upper) {
+        candidate[dim] = origin[dim] + static_cast<int>(delta);
+        self(self, dim + 1, distance2 + delta2);
+      }
+    }
+  };
+  search(search, 0, 0);
+  return bestEntry;
 }
 } // namespace
 
@@ -163,6 +234,20 @@ const SecondaryLutEntry* SecondaryTrackSmearer::getLUTEntry(int pdg, float nch, 
   pt = clampToAxis(table->getAxis(SecondaryLut::kPt), pt);
   const float hits = clampToAxis(table->getAxis(SecondaryLut::kNHits), static_cast<float>(nHits));
   const auto* entry = table->lookup(nch, radius, eta, pt, hits);
+  if (!entry) {
+    return nullptr;
+  }
+  if (!entry->valid && mUseNearestValidCell) {
+    const auto* fallback = findNearestValidEntry(*table, nch, radius, eta, pt, hits, mMaxFallbackDistance);
+    if (fallback) {
+      LOG(debug) << "Using nearest valid secondary LUT cell for PDG " << pdg
+                 << ", pT = " << pt << ", eta = " << eta
+                 << ", radius = " << radius << ", nHits = " << nHits;
+      // Do not interpolate at the coordinates of the original invalid cell.
+      interpolatedEff = efficiency(*fallback);
+      return fallback;
+    }
+  }
   interpolatedEff = efficiency(*entry);
   if (!mInterpolateEfficiency || !entry->valid) {
     return entry;
