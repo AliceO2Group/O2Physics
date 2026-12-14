@@ -5110,7 +5110,7 @@ struct AnalysisDileptonTrackTrack {
   o2::framework::OutputObj<THashList> fOutputList{"output"};
 
   o2::framework::Configurable<std::string> fConfigTrackCuts{"cfgTrackCuts", "", "doublets of track cuts in the format cutName1:cutName2,cutName3:cutName4"}; // used for select the tracks from SelectedTracks
-  o2::framework::Configurable<std::string> fConfigDileptonCut{"cfgDiLeptonCut", "pairJpsi2", "Dilepton cut"};
+  o2::framework::Configurable<std::string> fConfigDileptonCut{"cfgDiLeptonCut", "pairJpsi2", "Comma separated list of dilepton cuts"};
   o2::framework::Configurable<std::string> fConfigDileptonCutsJSON{"cfgDileptonCutsJSON", "", "Dilepton cuts in JSON format"};
   o2::framework::Configurable<std::string> fConfigQuadrupletCuts{"cfgQuadrupletCuts", "pairX3872Cut1", "Comma separated list of Dilepton-Track-Track cut"};
   o2::framework::Configurable<std::string> fConfigQuadrupletCutsJSON{"cfgQuadrupletCutsJSON", "", "Quadruplet cuts in JSON format"};
@@ -5132,8 +5132,9 @@ struct AnalysisDileptonTrackTrack {
   std::vector<TString> fDoubletCutNames;
   std::vector<std::pair<uint32_t, uint32_t>> fDoubletCutMasks;
 
-  AnalysisCompositeCut fDileptonCut{};
-  bool fApplyDileptonCut = false;
+  std::vector<TString> fDileptonCutNames;
+  std::vector<AnalysisCompositeCut> fDileptonCuts;
+  uint32_t fNDileptonCuts = 0;
   std::vector<TString> fQuadrupletCutNames;
   std::vector<AnalysisCompositeCut> fQuadrupletCuts;
   uint32_t fNQuadrupletCuts = 0; // number of quadruplet track cuts
@@ -5233,37 +5234,55 @@ struct AnalysisDileptonTrackTrack {
     fHistMan->SetUseDefaultVariableNames(kTRUE);
     fHistMan->SetDefaultVarNames(dqtablereader_helpers::varNames(), dqtablereader_helpers::varUnits());
 
-    // get the dilepton cut
+    // get the dilepton cuts
     TString configDileptonCutNamesStr = fConfigDileptonCut.value;
     TString addDileptonCutsStr = fConfigDileptonCutsJSON.value;
+    std::vector<AnalysisCut*> addDileptonCuts;
     if (addDileptonCutsStr != "") {
-      std::vector<AnalysisCut*> addCuts =
-        o2::aod::dqcuts::getCutsFromJSON(addDileptonCutsStr.Data());
-      for (auto* cut : addCuts) {
-        if (configDileptonCutNamesStr.IsNull() ||
-            configDileptonCutNamesStr == cut->GetName()) {
-          auto* compositeCut = dynamic_cast<AnalysisCompositeCut*>(cut);
-          if (!compositeCut) {
-            LOGF(fatal, "JSON-defined dilepton cut %s is not a composite cut",
-                 cut->GetName());
-          }
-          fDileptonCut = *compositeCut;
-          configDileptonCutNamesStr = cut->GetName();
-          fApplyDileptonCut = true;
-          break;
+      addDileptonCuts = o2::aod::dqcuts::getCutsFromJSON(addDileptonCutsStr.Data());
+    }
+
+    if (configDileptonCutNamesStr.IsNull() ||
+        configDileptonCutNamesStr.IsWhitespace()) {
+      configDileptonCutNamesStr = "";
+      for (auto* cut : addDileptonCuts) {
+        if (!configDileptonCutNamesStr.IsNull()) {
+          configDileptonCutNamesStr += ",";
         }
+        configDileptonCutNamesStr += cut->GetName();
       }
     }
 
-    if (!fApplyDileptonCut && !configDileptonCutNamesStr.IsNull()) {
-      std::unique_ptr<AnalysisCompositeCut> libCut(
-        o2::aod::dqcuts::getCompositeCut(configDileptonCutNamesStr.Data()));
-      if (!libCut) {
-        LOGF(fatal, "Dilepton cut %s not found (neither in JSON nor in library)",
-             configDileptonCutNamesStr.Data());
+    std::unique_ptr<TObjArray> dileptonCutNames(configDileptonCutNamesStr.Tokenize(","));
+    for (Int_t icut = 0; icut < dileptonCutNames->GetEntries(); ++icut) {
+      TString cutName = dileptonCutNames->At(icut)->GetName();
+      fDileptonCutNames.push_back(cutName);
+      AnalysisCompositeCut* jsonCut = nullptr;
+      for (auto* cut : addDileptonCuts) {
+        if (cutName == cut->GetName()) {
+          jsonCut = dynamic_cast<AnalysisCompositeCut*>(cut);
+          if (!jsonCut) {
+            LOGF(fatal, "JSON-defined dilepton cut %s is not a composite cut", cutName.Data());
+          }
+          break;
+        }
       }
-      fDileptonCut = *libCut;
-      fApplyDileptonCut = true;
+      if (jsonCut) {
+        fDileptonCuts.push_back(*jsonCut);
+      } else {
+        if (!addDileptonCutsStr.IsNull()) {
+          LOGF(warning, "No JSON-defined dilepton cut matches '%s'. Searching CutsLibrary instead.",
+               cutName.Data());
+        }
+        std::unique_ptr<AnalysisCompositeCut> libCut(
+          o2::aod::dqcuts::getCompositeCut(cutName.Data()));
+        if (!libCut) {
+          LOGF(fatal, "Dilepton cut %s not found (neither in JSON nor in library)",
+               cutName.Data());
+        }
+        fDileptonCuts.push_back(*libCut);
+      }
+      fNDileptonCuts++;
     }
 
     TString addQuadrupletCutsStr = fConfigQuadrupletCutsJSON.value;
@@ -5306,8 +5325,8 @@ struct AnalysisDileptonTrackTrack {
     // One directory for the selected pairs (dileptons) if a cut was requested
     // One directory for each combination of track doublet and quadruplet cuts
     if (!context.mOptions.get<bool>("processDummy")) {
-      if (fApplyDileptonCut) {
-        DefineHistograms(fHistMan, Form("Pairs_%s", configDileptonCutNamesStr.Data()), fConfigAddDileptonHistogram.value.data());
+      for (uint32_t icut = 0; icut < fNDileptonCuts; ++icut) {
+        DefineHistograms(fHistMan, Form("Pairs_%s", fDileptonCutNames[icut].Data()), fConfigAddDileptonHistogram.value.data());
       }
       for (uint32_t idcut = 0; idcut < fNDoubletCuts; ++idcut) {
         for (uint32_t icut = 0; icut < fNQuadrupletCuts; ++icut) {
@@ -5383,13 +5402,20 @@ struct AnalysisDileptonTrackTrack {
       }
       VarManager::FillTrack<fgDileptonFillMap>(dilepton, fValuesQuadruplet);
 
-      // apply the dilepton cut
-      if (fApplyDileptonCut && !fDileptonCut.isSelected(fValuesQuadruplet)) {
+      uint32_t dileptonCutDecision = 0;
+      for (uint32_t iCut = 0; iCut < fNDileptonCuts; ++iCut) {
+        if (fDileptonCuts[iCut].isSelected(fValuesQuadruplet)) {
+          dileptonCutDecision |= (static_cast<uint32_t>(1) << iCut);
+        }
+      }
+      if (fNDileptonCuts > 0 && !dileptonCutDecision) {
         continue;
       }
 
-      if (fApplyDileptonCut) {
-        fHistMan->FillHistClass(Form("Pairs_%s", fDileptonCut.GetName()), fValuesQuadruplet);
+      for (uint32_t iCut = 0; iCut < fNDileptonCuts; ++iCut) {
+        if (dileptonCutDecision & (static_cast<uint32_t>(1) << iCut)) {
+          fHistMan->FillHistClass(Form("Pairs_%s", fDileptonCutNames[iCut].Data()), fValuesQuadruplet);
+        }
       }
 
       // loop over track pairs
