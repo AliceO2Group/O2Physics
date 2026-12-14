@@ -150,7 +150,7 @@ void PccQa::init(InitContext const&)
   const AxisSpec ptAxis{ptBinEdges, "#it{p}_{T} (GeV/#it{c})", "pt"};
 
   const int nBinsMult = maxMult;
-  const AxisSpec multAxis = {nBinsMult, 0.5, maxMult + 0.5, "#it{N}_{ch}", "mult"};
+  const AxisSpec nchAxis = {nBinsMult, 0.5, maxMult + 0.5, "#it{N}_{ch}", "mult"};
 
   // const int nBinsMult = 25;
   // const AxisSpec nchAxis = {nBinsMult, 1., static_cast<double>(maxMult), "#it{N}_{ch}", "nch"};
