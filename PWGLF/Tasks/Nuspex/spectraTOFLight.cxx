@@ -11,14 +11,15 @@
 
 ///
 /// \file   spectraTOFLight.cxx
-/// \author Nicolò Jacazio nicolo.jacazio@cern.ch, Flavio Pio Volpe
+/// \author Nicolò Jacazio nicolo.jacazio@cern.ch, Flavio Pio Volpe fvolpe@cern.ch
 ///
 /// \brief Task for the analysis of the spectra with the TPC and TOF detector.
 ///
 
+#include "PWGLF/DataModel/spectraTOFLight.h"
+
 #include "PWGLF/DataModel/LFParticleIdentification.h" // IWYU pragma: keep
 #include "PWGLF/DataModel/mcCentrality.h"
-#include "PWGLF/DataModel/spectraTOF.h"
 #include "PWGLF/Utils/inelGt.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
@@ -133,6 +134,11 @@ struct SpectraTOFLight {
   Configurable<bool> doDCAxyCut{"doDCAxyCut", false, "do DCAxy Cut"};
   Configurable<bool> doDCAzCut{"doDCAzCut", false, "do DCAz Cut"};
 
+  Configurable<bool> enableParticleHistogramsXiTrig{"enableParticleHistogramsXiTrig", true, "Flag to fill Particle Histograms XiTrig"};
+  Configurable<bool> enableRapHistoXiTrig{"enableRapHistoXiTrig", true, "Flag to fill y Histogram"};
+
+  Configurable<bool> cfgFillParticleHistogramsXiTrigEPOS{"cfgFillParticleHistogramsXiTrigEPOS", true, "Flag to fill Particle Histograms XiTrig"};
+  Configurable<bool> cfgFillyHistoEPOS{"cfgFillyHistoEPOS", true, "Flag to fill y Histogram"};
   // Histograms
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   void init(o2::framework::InitContext&)
@@ -230,7 +236,7 @@ struct SpectraTOFLight {
     h->GetXaxis()->SetBinLabel(kNoITSROFBorderCut, "kNoITSROFBorder cut");
     h->GetXaxis()->SetBinLabel(kPosZCut, "posZ cut");
     h->GetXaxis()->SetBinLabel(kINELGt0Cut, "INEL>0 cut");
-    h->GetXaxis()->SetBinLabel(kXimXimb, "With at least a #Xi^{-}-#bar{#Xi^{-}} pair");
+    h->GetXaxis()->SetBinLabel(kXimXimb, "With at least a #Xi^{-}-#bar{#Xi}^{+} pair");
 
     h = histos.add<TH1>("tracksel", "tracksel", HistType::kTH1D, {{10, 0.5, 10.5}});
     h->GetXaxis()->SetBinLabel(1, "Tracks read");
@@ -400,6 +406,17 @@ struct SpectraTOFLight {
         }
       }
     }
+    // --- EPOS ---
+    if (doprocessEPOS) {
+      histos.add("EPOS/Centrality/FT0M", "FT0M", HistType::kTH1D, {{binsOptions.binsPercentile, "Centrality FT0M"}});
+      histos.add("EPOS/Centrality/INELgt0", "INELgt0", HistType::kTH1D, {{binsOptions.binsPercentile, "Centrality FT0M"}});
+
+      for (int i = 0; i < NpCharge; i++) {
+        histos.add(RawYieldsEposMB[i].data(), pTCharge[i], HistType::kTH1D, {{binsOptions.binsPercentile, "Centrality FT0M"}});
+        histos.add(yXimXipEpos[i].data(), pTCharge[i], HistType::kTHnSparseF, {{binsOptions.binsY, "y_{#Xi^{-}}"}, {binsOptions.binsY, "y_{#bar{#Xi}^{+}}"}, {binsOptions.binsY, Form("y_{%s}", pTCharge[i])}});
+      }
+    }
+
     // Print output histograms statistics
     LOG(info) << "Size of the histograms in spectraTOFLight";
     histos.print();
@@ -1187,6 +1204,124 @@ struct SpectraTOFLight {
     }
   }
   PROCESS_SWITCH(SpectraTOFLight, processMC, "Process MC", false);
+
+  // --- EPOS ---
+  template <std::size_t i, typename ParticleType>
+  void fillParticleHistogramsEposMB(ParticleType const& mcParticle, GenMCCollisions::iterator const& mcCollision)
+  {
+    if (!isParticleEnabled<i>()) { // Check if the particle is enabled
+      return;
+    }
+    if (mcParticle.pdgCode() != PDGs[i]) {
+      return;
+    }
+
+    const float multiplicity = mcCollision.centFT0M();
+    if (mcParticle.isPhysicalPrimary()) {
+      histos.fill(HIST(RawYieldsEposMB[i]), multiplicity);
+    }
+  }
+
+  bool hasXimXipInRapRange(auto const& particlesInCollision)
+  {
+    bool hasXimRap = false;
+    bool hasXipRap = false;
+
+    for (auto prtcl : particlesInCollision) {
+      if (prtcl.pdgCode() == 3312 && std::abs(prtcl.y()) < trkselOptions.cfgCutY) {
+        hasXimRap = true;
+        idxXimInRap.push_back(prtcl.globalIndex());
+      }
+      if (prtcl.pdgCode() == -3312 && std::abs(prtcl.y()) < trkselOptions.cfgCutY) {
+        hasXipRap = true;
+        idxXipInRap.push_back(prtcl.globalIndex());
+      }
+    }
+    if (hasXimRap && hasXipRap) {
+      return true;
+    } else {
+      return false;
+    }
+  }
+  template <std::size_t i, typename ParticleType>
+  void fillParticleHistogramsEposXiTrig(ParticleType const& mcParticle, const o2::aod::McParticles& mcParticles, GenMCCollisions::iterator const& mcCollision)
+  {
+    if (!isParticleEnabled<i>()) { // Check if the particle is enabled
+      return;
+    }
+
+    if (mcParticle.pdgCode() != PDGs[i]) {
+      return;
+    }
+
+    const float multiplicity = mcCollision.centFT0M();
+    if (mcParticle.isPhysicalPrimary()) {
+
+      for (auto idxXim : idxXimInRap) {
+        auto Xim = mcParticles.rawIteratorAt(idxXim);
+        Double_t yXim = Xim.y();
+        for (auto idxXip : idxXipInRap) {
+          auto Xip = mcParticles.rawIteratorAt(idxXip);
+          Double_t yXip = Xip.y();
+
+          if (cfgFillyHistoEPOS) {
+            histos.fill(HIST(yXimXipEpos[i]), yXim, yXip, mcParticle.y());
+          }
+        }
+      }
+    }
+  }
+  // --- processEpos
+
+  void processEPOS(aod::McParticles const& mcParticles,
+                   GenMCCollisions const& mcCollisions)
+  {
+    LOG(info) << "--------- Starting ProcessMB ---------------";
+    // Loop on generated collisions
+    for (const auto& mcCollision : mcCollisions) {
+      const auto& particlesInCollision = mcParticles.sliceByCached(aod::mcparticle::mcCollisionId, mcCollision.globalIndex(), cache);
+
+      idxXimInRap.clear();
+      idxXipInRap.clear();
+
+      // INEL > 0
+      if (!o2::pwglf::isINELgt0mc(particlesInCollision, pdgDB)) {
+        continue;
+      }
+      if (std::abs(mcCollision.posZ()) > evselOptions.cfgCutVertex) {
+        continue;
+      }
+
+      histos.fill(HIST("EPOS/Centrality/FT0M"), mcCollision.centFT0M());
+      histos.fill(HIST("EPOS/Centrality/INELgt0"), mcCollision.centFT0M());
+
+      for (const auto& mcParticle : particlesInCollision) {
+        if (std::abs(mcParticle.y()) > trkselOptions.cfgCutY) {
+          continue;
+        }
+        static_for<0, 17>([&](auto i) {
+          fillParticleHistogramsEposMB<i>(mcParticle, mcCollision);
+        });
+      }
+
+      // Trigger Condition
+      if (!hasXimXipInRapRange(particlesInCollision)) {
+        continue;
+      }
+      for (const auto& mcParticle : particlesInCollision) {
+        if (std::abs(mcParticle.y()) > trkselOptions.cfgCutY) {
+          continue;
+        }
+        static_for<0, 17>([&](auto i) {
+          if (cfgFillParticleHistogramsXiTrigEPOS) {
+            fillParticleHistogramsEposXiTrig<i>(mcParticle, mcParticles, mcCollision);
+          }
+        });
+      }
+    }
+    std::cout << "--------- Ending ProcessMB ---------------" << std::endl;
+  }
+  PROCESS_SWITCH(SpectraTOFLight, processEPOS, "Epos data processor", true);
 
 }; // end of spectra task
 
