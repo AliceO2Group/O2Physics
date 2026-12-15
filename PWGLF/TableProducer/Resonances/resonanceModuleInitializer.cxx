@@ -1179,56 +1179,29 @@ struct ResonanceDaughterInitializer {
       allDaughterIds.erase(std::unique(allDaughterIds.begin(), allDaughterIds.end()), allDaughterIds.end());
     }
 
-    [[nodiscard]] bool accepts(int64_t trackId) const
+    [[nodiscard]] bool contains(int64_t trackId) const
     {
-      if (!hasSelectedCandidate) {
-        return false;
-      }
-      if (useGlobalDaughterVeto) {
-        return !std::binary_search(allDaughterIds.begin(), allDaughterIds.end(), trackId);
-      }
-      return true;
+      return std::binary_search(allDaughterIds.begin(), allDaughterIds.end(), trackId);
     }
   };
 
-  /// Producer-side track retention for the candidate types enabled by a callback.
+  /// Candidate existence is checked once per collision. Only the optional
+  /// global veto needs to test individual track IDs.
   struct PairTrackSelection {
     SelectedCandidateDaughters v0Candidates;
     SelectedCandidateDaughters cascadeCandidates;
-    bool useV0Candidates = false;
-    bool useCascadeCandidates = false;
     bool useGlobalDaughterVeto = false;
 
-    explicit PairTrackSelection(bool globalDaughterVeto = false)
-      : v0Candidates(globalDaughterVeto),
-        cascadeCandidates(globalDaughterVeto),
-        useGlobalDaughterVeto(globalDaughterVeto)
+    explicit PairTrackSelection(bool globalDaughterVeto)
+      : useGlobalDaughterVeto(globalDaughterVeto)
     {
     }
 
     template <typename TrackType>
     bool operator()(TrackType const& track) const
     {
-      if (!useGlobalDaughterVeto) {
-        return (useV0Candidates && v0Candidates.hasSelectedCandidate) ||
-               (useCascadeCandidates && cascadeCandidates.hasSelectedCandidate);
-      }
-
       const auto trackId = static_cast<int64_t>(track.globalIndex());
-      bool hasCandidate = false;
-      if (useV0Candidates && v0Candidates.hasSelectedCandidate) {
-        hasCandidate = true;
-        if (!v0Candidates.accepts(trackId)) {
-          return false;
-        }
-      }
-      if (useCascadeCandidates && cascadeCandidates.hasSelectedCandidate) {
-        hasCandidate = true;
-        if (!cascadeCandidates.accepts(trackId)) {
-          return false;
-        }
-      }
-      return hasCandidate;
+      return !v0Candidates.contains(trackId) && !cascadeCandidates.contains(trackId);
     }
   };
 
@@ -1978,33 +1951,27 @@ struct ResonanceDaughterInitializer {
                                  PairTrackSelection& selection)
   {
     const bool useEitherPairGate = FilterForDerivedTables.cfgPairGateMode.value == PairGateModeEither;
-    selection.useV0Candidates = useEitherPairGate || FilterForDerivedTables.cfgBypassNoPairV0s;
-    selection.useCascadeCandidates = useEitherPairGate || FilterForDerivedTables.cfgBypassNoPairCascades;
-
-    if (selection.useV0Candidates) {
+    if (useEitherPairGate || FilterForDerivedTables.cfgBypassNoPairV0s) {
       auto v0sThisCollision = v0s.sliceBy(v0Preslice, collision.collisionId());
       selection.v0Candidates =
         collectSelectedV0Daughters<isMC>(collision, v0sThisCollision, tracks, selection.useGlobalDaughterVeto);
+      if (!useEitherPairGate && !selection.v0Candidates.hasSelectedCandidate) {
+        return false;
+      }
+      // The veto needs both sets of IDs even when a V0 has already passed.
+      if (useEitherPairGate && selection.v0Candidates.hasSelectedCandidate && !selection.useGlobalDaughterVeto) {
+        return true;
+      }
     }
-    if (selection.useCascadeCandidates &&
-        (!useEitherPairGate || selection.useGlobalDaughterVeto || !selection.v0Candidates.hasSelectedCandidate)) {
+    if (useEitherPairGate || FilterForDerivedTables.cfgBypassNoPairCascades) {
       auto cascadesThisCollision = cascades.sliceBy(cascPreslice, collision.collisionId());
       selection.cascadeCandidates =
         collectSelectedCascadeDaughters<isMC>(collision, cascadesThisCollision, tracks, selection.useGlobalDaughterVeto);
+      if (!useEitherPairGate && !selection.cascadeCandidates.hasSelectedCandidate) {
+        return false;
+      }
     }
-
-    if (useEitherPairGate) {
-      return selection.v0Candidates.hasSelectedCandidate ||
-             selection.cascadeCandidates.hasSelectedCandidate;
-    }
-
-    if (FilterForDerivedTables.cfgBypassNoPairV0s && !selection.v0Candidates.hasSelectedCandidate) {
-      return false;
-    }
-    if (FilterForDerivedTables.cfgBypassNoPairCascades && !selection.cascadeCandidates.hasSelectedCandidate) {
-      return false;
-    }
-    return true;
+    return selection.v0Candidates.hasSelectedCandidate || selection.cascadeCandidates.hasSelectedCandidate;
   }
 
   /// @brief Round and saturate a floating-point value into a persistent integer column
@@ -2661,6 +2628,21 @@ struct ResonanceDaughterInitializer {
     fillTrackTables<isMC>(collision, tracksThisCollision);
   }
 
+  /// Slice the original tracks only after the collision has passed the pair gate.
+  template <bool isMC, typename CollisionType, typename TrackTableType, typename PresliceType>
+  void fillPairTrackTables(CollisionType const& collision, TrackTableType const& tracks,
+                           PresliceType const& perCollision, PairTrackSelection const& selection)
+  {
+    auto tracksThisCollision = tracks.sliceBy(perCollision, collision.collisionId());
+    if (selection.useGlobalDaughterVeto) {
+      if (passesTrackOutputGate<isMC>(collision, tracksThisCollision, selection)) {
+        fillTrackTables<isMC>(collision, tracksThisCollision, selection);
+      }
+    } else if (passesTrackOutputGate<isMC>(collision, tracksThisCollision, KeepAllTracks{})) {
+      fillTrackTables<isMC>(collision, tracksThisCollision);
+    }
+  }
+
   /**
    * @brief Processes data tracks
    *
@@ -2682,16 +2664,12 @@ struct ResonanceDaughterInitializer {
                                aod::ResoV0Candidates const& v0s,
                                aod::ResoCascadesCandidates const& cascades)
   {
-    auto tracksThisCollision = tracks.sliceBy(tracksPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
     if (!preparePairTrackSelection<false>(collision, tracks, v0s, cascades,
                                           v0sPerCollision, cascadesPerCollision, pairSelection)) {
       return;
     }
-    if (!passesTrackOutputGate<false>(collision, tracksThisCollision, pairSelection)) {
-      return;
-    }
-    fillTrackTables<false>(collision, tracksThisCollision, pairSelection);
+    fillPairTrackTables<false>(collision, tracks, tracksPerCollision, pairSelection);
   }
   PROCESS_SWITCH(ResonanceDaughterInitializer, processDataWithPairGate, "Process data tracks with the configured pair-gate mode", false);
 
@@ -2705,16 +2683,14 @@ struct ResonanceDaughterInitializer {
                                  soa::Filtered<aod::ResoTrackCandidates> const& tracks,
                                  aod::ResoV0Candidates const& v0s)
   {
-    auto tracksThisCollision = tracks.sliceBy(tracksPerCollision, collision.collisionId());
     auto v0sThisCollision = v0s.sliceBy(v0sPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
-    pairSelection.useV0Candidates = true;
     pairSelection.v0Candidates =
       collectSelectedV0Daughters<false>(collision, v0sThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!passesTrackOutputGate<false>(collision, tracksThisCollision, pairSelection)) {
+    if (!pairSelection.v0Candidates.hasSelectedCandidate) {
       return;
     }
-    fillTrackTables<false>(collision, tracksThisCollision, pairSelection);
+    fillPairTrackTables<false>(collision, tracks, tracksPerCollision, pairSelection);
   }
   PROCESS_SWITCH(ResonanceDaughterInitializer, processDataWithV0PairGate, "Process data tracks requiring a selected V0", false);
 
@@ -2728,16 +2704,14 @@ struct ResonanceDaughterInitializer {
                                    soa::Filtered<aod::ResoTrackCandidates> const& tracks,
                                    aod::ResoCascadesCandidates const& cascades)
   {
-    auto tracksThisCollision = tracks.sliceBy(tracksPerCollision, collision.collisionId());
     auto cascadesThisCollision = cascades.sliceBy(cascadesPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
-    pairSelection.useCascadeCandidates = true;
     pairSelection.cascadeCandidates =
       collectSelectedCascadeDaughters<false>(collision, cascadesThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!passesTrackOutputGate<false>(collision, tracksThisCollision, pairSelection)) {
+    if (!pairSelection.cascadeCandidates.hasSelectedCandidate) {
       return;
     }
-    fillTrackTables<false>(collision, tracksThisCollision, pairSelection);
+    fillPairTrackTables<false>(collision, tracks, tracksPerCollision, pairSelection);
   }
   PROCESS_SWITCH(ResonanceDaughterInitializer, processDataWithCascPairGate, "Process data tracks requiring a selected cascade", false);
 
@@ -2765,16 +2739,12 @@ struct ResonanceDaughterInitializer {
                              aod::ResoCascadesCandidatesMC const& cascades,
                              aod::McParticles const&)
   {
-    auto tracksThisCollision = tracks.sliceBy(tracksMCPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
     if (!preparePairTrackSelection<true>(collision, tracks, v0s, cascades,
                                          v0sMCPerCollision, cascadesMCPerCollision, pairSelection)) {
       return;
     }
-    if (!passesTrackOutputGate<true>(collision, tracksThisCollision, pairSelection)) {
-      return;
-    }
-    fillTrackTables<true>(collision, tracksThisCollision, pairSelection);
+    fillPairTrackTables<true>(collision, tracks, tracksMCPerCollision, pairSelection);
   }
   PROCESS_SWITCH(ResonanceDaughterInitializer, processMCWithPairGate, "Process MC tracks with the configured pair-gate mode", false);
 
@@ -2786,16 +2756,14 @@ struct ResonanceDaughterInitializer {
                                aod::ResoV0CandidatesMC const& v0s,
                                aod::McParticles const&)
   {
-    auto tracksThisCollision = tracks.sliceBy(tracksMCPerCollision, collision.collisionId());
     auto v0sThisCollision = v0s.sliceBy(v0sMCPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
-    pairSelection.useV0Candidates = true;
     pairSelection.v0Candidates =
       collectSelectedV0Daughters<true>(collision, v0sThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!passesTrackOutputGate<true>(collision, tracksThisCollision, pairSelection)) {
+    if (!pairSelection.v0Candidates.hasSelectedCandidate) {
       return;
     }
-    fillTrackTables<true>(collision, tracksThisCollision, pairSelection);
+    fillPairTrackTables<true>(collision, tracks, tracksMCPerCollision, pairSelection);
   }
   PROCESS_SWITCH(ResonanceDaughterInitializer, processMCWithV0PairGate, "Process MC tracks requiring a selected V0", false);
 
@@ -2807,16 +2775,14 @@ struct ResonanceDaughterInitializer {
                                  aod::ResoCascadesCandidatesMC const& cascades,
                                  aod::McParticles const&)
   {
-    auto tracksThisCollision = tracks.sliceBy(tracksMCPerCollision, collision.collisionId());
     auto cascadesThisCollision = cascades.sliceBy(cascadesMCPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
-    pairSelection.useCascadeCandidates = true;
     pairSelection.cascadeCandidates =
       collectSelectedCascadeDaughters<true>(collision, cascadesThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!passesTrackOutputGate<true>(collision, tracksThisCollision, pairSelection)) {
+    if (!pairSelection.cascadeCandidates.hasSelectedCandidate) {
       return;
     }
-    fillTrackTables<true>(collision, tracksThisCollision, pairSelection);
+    fillPairTrackTables<true>(collision, tracks, tracksMCPerCollision, pairSelection);
   }
   PROCESS_SWITCH(ResonanceDaughterInitializer, processMCWithCascPairGate, "Process MC tracks requiring a selected cascade", false);
 
