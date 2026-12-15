@@ -138,15 +138,15 @@ struct rhoanalysis {
     LikeSign
   };
 
-  std::array<float, 3> pvec0;
-  std::array<float, 3> pvec1;
+  std::array<float, 3> pvec0{};
+  std::array<float, 3> pvec1{};
 
   double mass{0.};
   double recMass{0.};
   double pT{0.};
-  double rapidity;
+  double rapidity{};
 
-  Service<o2::framework::O2DatabasePDG> Ipdg;
+  Service<o2::framework::O2DatabasePDG> Ipdg{};
 
   template <typename T1, typename T2>
   void FillHistogam(const T1& candidate1, const T2& candidate2, FillMode fillMode, float multiplicity = 0.0, float massd1 = 0., float massd2 = 0.)

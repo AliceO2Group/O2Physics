@@ -79,6 +79,7 @@ struct HfTaskDplus {
   Configurable<int> centEstimator{"centEstimator", 0, "Centrality estimation (None: 0, FT0C: 2, FT0M: 3)"};
   Configurable<int> occEstimator{"occEstimator", 0, "Occupancy estimation (None: 0, ITS: 1, FT0C: 2)"};
   Configurable<std::vector<int>> classMl{"classMl", {0, 1, 2}, "Indexes of ML scores to be stored. Three indexes max."};
+  Configurable<bool> storeDeltaMass{"storeDeltaMass", false, "Flag to store delta mass information in the sparses"};
   Configurable<bool> storeRecRapidity{"storeRecRapidity", false, "Flag to store rec. rapidity information in MC THnSparse"};
   Configurable<bool> storeCentrality{"storeCentrality", false, "Flag to store centrality information"};
   Configurable<bool> storeOccupancy{"storeOccupancy", false, "Flag to store occupancy information"};
@@ -129,6 +130,7 @@ struct HfTaskDplus {
 
   ConfigurableAxis thnConfigAxisPt{"thnConfigAxisPt", {50, 0, 25}, "Cand. pt bins"};
   ConfigurableAxis thnConfigAxisMass{"thnConfigAxisMass", {600, 1.67, 2.27}, "Cand. mass bins"};
+  ConfigurableAxis thnConfigAxisDeltaMass{"thnConfigAxisDeltaMass", {500, 0, 1.5}, "Cand. delta mass bins"};
   ConfigurableAxis thnConfigAxisY{"thnConfigAxisY", {40, -1, 1}, "Cand. rapidity bins"};
   ConfigurableAxis thnConfigAxisCent{"thnConfigAxisCent", {110, 0., 110.}, "axis for centrality"};
   ConfigurableAxis thnConfigAxisOccupancy{"thnConfigAxisOccupancy", {14, 0, 14000}, "axis for occupancy"};
@@ -165,6 +167,7 @@ struct HfTaskDplus {
     }
     AxisSpec const thnAxisPt{thnConfigAxisPt, "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec const thnAxisMass{thnConfigAxisMass, "inv. mass (K#pi#pi) (GeV/#it{c}^{2})"};
+    AxisSpec const thnAxisDeltaMass{thnConfigAxisDeltaMass, "inv. mass (K#pi#pi) - min(inv. mass (K#pi#pi)(01), inv. mass (K#pi#pi)(12)) (GeV/#it{c}^{2})"};
     AxisSpec const thnAxisY{thnConfigAxisY, "y"};
     AxisSpec const thnAxisMlScore0{thnConfigAxisMlScore0, "Score 0"};
     AxisSpec const thnAxisMlScore1{thnConfigAxisMlScore1, "Score 1"};
@@ -236,11 +239,14 @@ struct HfTaskDplus {
       if (storeOccupancy) {
         axes.push_back(thnAxisOccupancy);
       }
-      if (storeIR) {
-        axes.push_back(thnAxisIR);
-      }
       if (storePvContributors) {
         axes.push_back(thnAxisPvContributors);
+      }
+      if (storeDeltaMass) {
+        axes.push_back(thnAxisDeltaMass);
+      }
+      if (storeIR) {
+        axes.push_back(thnAxisIR);
       }
       if (doprocessDataWithMlWithUpc || doprocessDataWithUpc) {
         axes.push_back(thnAxisGapType);
@@ -286,6 +292,10 @@ struct HfTaskDplus {
       if (storeRecRapidity) {
         axes.push_back(thnAxisY);
         axesFD.push_back(thnAxisY);
+      }
+      if (storeDeltaMass) {
+        axes.push_back(thnAxisDeltaMass);
+        axesFD.push_back(thnAxisDeltaMass);
       }
 
       axesFD.push_back(thnAxisPtBHad);
@@ -364,6 +374,22 @@ struct HfTaskDplus {
     for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
       outputMl[iclass] = candidate.mlProbDplusToPiKPi()[classMl->at(iclass)];
     }
+
+    // selection on delta mass between the candidate and the two-body Kpi combination
+    // to suppress the D* candidates + D0 from D* decays paired with a random pion
+    float minDeltaMass{-999.};
+    if (storeDeltaMass) {
+      auto const& trackPion1 = candidate.template prong0_as<aod::Tracks>();
+      auto const& trackKaon = candidate.template prong1_as<aod::Tracks>();
+      auto const& trackPion2 = candidate.template prong2_as<aod::Tracks>();
+      std::array pion1Mom{trackPion1.px(), trackPion1.py(), trackPion1.pz()};
+      std::array kaonMom{trackKaon.px(), trackKaon.py(), trackKaon.pz()};
+      std::array pion2Mom{trackPion2.px(), trackPion2.py(), trackPion2.pz()};
+      double const massKPiProngs01 = RecoDecay::m(std::array{pion1Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
+      double const massKPiProngs12 = RecoDecay::m(std::array{pion2Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
+      minDeltaMass = std::min(HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs01, HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs12);
+    }
+
     std::vector<double> valuesToFillMcRec;
     if constexpr (IsMc) {                                               // MC
       if constexpr (IsMatched) {                                        // Matched
@@ -382,6 +408,9 @@ struct HfTaskDplus {
           if (storeRecRapidity) {
             valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
           }
+          if (storeDeltaMass) {
+            valuesToFillMcRec.push_back(minDeltaMass);
+          }
           registry.get<THnSparse>(HIST("hSparseMassPrompt"))->Fill(valuesToFillMcRec.data());
 
         } else if (candidate.originMcRec() == RecoDecay::OriginType::NonPrompt) { // FD
@@ -398,6 +427,9 @@ struct HfTaskDplus {
           }
           if (storeRecRapidity) {
             valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
+          }
+          if (storeDeltaMass) {
+            valuesToFillMcRec.push_back(minDeltaMass);
           }
           valuesToFillMcRec.push_back(ptbhad);
           valuesToFillMcRec.push_back(static_cast<float>(flagBHad));
@@ -419,6 +451,9 @@ struct HfTaskDplus {
             if (storeRecRapidity) {
               valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
             }
+            if (storeDeltaMass) {
+              valuesToFillMcRec.push_back(minDeltaMass);
+            }
             registry.get<THnSparse>(HIST("hSparseMassBkg"))->Fill(valuesToFillMcRec.data());
           }
         }
@@ -437,26 +472,28 @@ struct HfTaskDplus {
         if (storeRecRapidity) {
           valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
         }
+        if (storeDeltaMass) {
+          valuesToFillMcRec.push_back(minDeltaMass);
+        }
         registry.get<THnSparse>(HIST("hSparseMassNotMatched"))->Fill(valuesToFillMcRec.data());
       }
     } else { // Data
-      if (storeCentrality && storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy, numPvContributors);
-      } else if (storeCentrality && storeOccupancy && !storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy);
-      } else if (storeCentrality && !storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, numPvContributors);
-      } else if (storeCentrality && !storeOccupancy) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality);
-      } else if (!storeCentrality && storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy, numPvContributors);
-      } else if (!storeCentrality && storeOccupancy) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy);
-      } else if (!storeCentrality && !storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], numPvContributors);
-      } else {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]);
+      std::vector<double> valuesToFill;
+      valuesToFill.reserve(registry.get<THnSparse>(HIST("hSparseMass"))->GetNdimensions());
+      valuesToFill.insert(valuesToFill.end(), {HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]});
+      if (storeCentrality) {
+        valuesToFill.push_back(centrality);
       }
+      if (storeOccupancy) {
+        valuesToFill.push_back(occupancy);
+      }
+      if (storePvContributors) {
+        valuesToFill.push_back(numPvContributors);
+      }
+      if (storeDeltaMass) {
+        valuesToFill.push_back(minDeltaMass);
+      }
+      registry.get<THnSparse>(HIST("hSparseMass"))->Fill(valuesToFill.data());
     }
   }
 

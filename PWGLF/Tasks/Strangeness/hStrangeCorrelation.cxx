@@ -5662,14 +5662,14 @@ struct HStrangeCorrelation {
         int sign = 0;
         if (pairLossTruthTriggerRejection(mcParticle, sign) == PairLossTriggerMatchMatched &&
             (!masterConfigurations.doTriggPhysicalPrimary || mcParticle.isPhysicalPrimary())) {
-          pvTriggers.push_back(PVQualityTrigger{mcParticle.globalIndex(), mcParticle.pt(), mcParticle.phi()});
+          pvTriggers.push_back(PVQualityTrigger{.globalIndex = mcParticle.globalIndex(), .pt = mcParticle.pt(), .phi = mcParticle.phi()});
         }
         if (mcParticle.pdgCode() != PDG_t::kK0Short || std::abs(mcParticle.eta()) > etaSel ||
             mcParticle.pt() < axisRanges[2][0] || mcParticle.pt() > axisRanges[2][1] ||
             (masterConfigurations.doAssocPhysicalPrimary && !mcParticle.isPhysicalPrimary())) {
           continue;
         }
-        PVQualityK0 pvK0{mcParticle.phi(), -1, -1};
+        PVQualityK0 pvK0{.phi = mcParticle.phi(), .positiveDaughterId = -1, .negativeDaughterId = -1};
         for (auto const& daughter : mcParticle.daughters_as<aod::McParticles>()) {
           if (daughter.pdgCode() == PDG_t::kPiPlus) {
             pvK0.positiveDaughterId = daughter.globalIndex();

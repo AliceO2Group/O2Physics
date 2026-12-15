@@ -160,6 +160,8 @@ DECLARE_SOA_COLUMN(V0NegDauTpcNClsCrossedRows, v0NegDauTpcNClsCrossedRows, int16
 // from creator - MC
 DECLARE_SOA_COLUMN(FlagMcMatchRec, flagMcMatchRec, int8_t); // reconstruction level
 DECLARE_SOA_COLUMN(OriginRec, originRec, int8_t);
+DECLARE_SOA_COLUMN(FlagMcMatchGen, flagMcMatchGen, int8_t); // generated level
+DECLARE_SOA_COLUMN(OriginGen, originGen, int8_t);
 DECLARE_SOA_COLUMN(CharmBachTpcNSigma, charmBachTpcNSigma, float);
 DECLARE_SOA_COLUMN(CascBachTpcNSigma, cascBachTpcNSigma, float);
 DECLARE_SOA_COLUMN(LambdaPiTpcNSigma, lambdaPiTpcNSigma, float);
@@ -245,6 +247,10 @@ DECLARE_SOA_COLUMN(NRecoColl, nRecoColl, int);
 DECLARE_SOA_COLUMN(HasRecoCollTVX, hasRecoCollTVX, bool);
 DECLARE_SOA_COLUMN(HasRecoCollSel8, hasRecoCollSel8, bool);
 DECLARE_SOA_COLUMN(HasRecoCollSel8Zvtx, hasRecoCollSel8Zvtx, bool);
+DECLARE_SOA_COLUMN(HasBcPassedTVX, hasBcPassedTVX, bool);
+DECLARE_SOA_COLUMN(HasBcPassedTF, hasBcPassedTF, bool);
+DECLARE_SOA_COLUMN(HasBcPassedITSROF, hasBcPassedITSROF, bool);
+
 } // namespace full
 
 DECLARE_SOA_TABLE(HfToXiPiEvs, "AOD", "HFTOXIPIEV",
@@ -435,15 +441,18 @@ DECLARE_SOA_TABLE(HfCandToXiPiGen, "AOD", "HFCANDTOXIPIGEN",
                   full::CharmBaryonEta,
                   full::PhiCharmBaryon,
                   full::YCharmBaryon,
-                  full::FlagMcMatchRec,
-                  full::OriginRec,
+                  full::FlagMcMatchGen,
+                  full::OriginGen,
                   full::ParticlePdg,
                   full::PtGenB,
                   full::NContribMax,
                   full::NRecoColl,
                   full::HasRecoCollTVX,
                   full::HasRecoCollSel8,
-                  full::HasRecoCollSel8Zvtx);
+                  full::HasRecoCollSel8Zvtx,
+                  full::HasBcPassedTVX,
+                  full::HasBcPassedTF,
+                  full::HasBcPassedITSROF);
 
 } // namespace o2::aod
 
@@ -481,6 +490,8 @@ struct HfTreeCreatorToXiPiQa {
 
   using McCollisionsCentFT0Cs = soa::Join<aod::McCollisions, aod::McCentFT0Cs>;
   using McCollisionsCentFT0Ms = soa::Join<aod::McCollisions, aod::McCentFT0Ms>;
+
+  using BcInfo = soa::Join<aod::BCs, aod::Timestamps, aod::BcSels>;
 
   Filter filterSelectCandidates = aod::hf_sel_candidate_to_xi_pi_qa::isSelToXiPi >= selectionFlag;
   Filter filterRecXiPi = nabs(aod::hf_cand_mc_flag::flagMcMatchRec) == decayChannelSelection;
@@ -800,7 +811,7 @@ struct HfTreeCreatorToXiPiQa {
   }
 
   template <typename McCollType, typename CollType, typename CandType>
-  void fillParticle(const CandType& mcParticles, const CollType& collisions)
+  void fillParticle(const CandType& mcParticles, const CollType& collisions, const BcInfo&)
   {
     for (const auto& particle : mcParticles) {
 
@@ -813,7 +824,9 @@ struct HfTreeCreatorToXiPiQa {
       bool recoCollPassedSel8Zvtx = false;
 
       auto mcCollision = particle.template mcCollision_as<McCollType>();
+
       const auto& recoCollsPerMcColl = collisions.sliceBy(colPerMcCollision, mcCollision.globalIndex());
+      const auto& bc = mcCollision.template bc_as<BcInfo>();
 
       for (const auto& recoCol : recoCollsPerMcColl) {
         nContribMax = recoCol.numContrib() > nContribMax ? recoCol.numContrib() : nContribMax;
@@ -844,7 +857,10 @@ struct HfTreeCreatorToXiPiQa {
                             recoCollsPerMcColl.size(),
                             recoCollPassedTvx,
                             recoCollPassedSel8,
-                            recoCollPassedSel8Zvtx);
+                            recoCollPassedSel8Zvtx,
+                            bc.selection_bit(aod::evsel::kIsTriggerTVX),
+                            bc.selection_bit(aod::evsel::kNoTimeFrameBorder),
+                            bc.selection_bit(aod::evsel::kNoITSROFrameBorder));
     }
   }
 
@@ -1040,6 +1056,7 @@ struct HfTreeCreatorToXiPiQa {
 
   void processMcFullXic0(MyEventTableWithMcLabels const& collsWithMcLable,
                          aod::McCollisions const&,
+                         BcInfo const& bcInfo,
                          MyTrackTable const& tracks,
                          MyTrackTableLf const& lfTracks,
                          MyCandTableXic0McDca const& candidates,
@@ -1060,12 +1077,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable);
+      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processMcFullOmegac0(MyEventTableWithMcLabels const& collsWithMcLable,
                             aod::McCollisions const&,
+                            BcInfo const& bcInfo,
                             MyTrackTable const& tracks,
                             MyTrackTableLf const& lfTracks,
                             MyCandTableOmegac0McDca const& candidates,
@@ -1086,12 +1104,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable);
+      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processMcLiteXic0(MyEventTableWithMcLabels const& collsWithMcLable,
                          aod::McCollisions const&,
+                         BcInfo const& bcInfo,
                          MyTrackTable const& tracks,
                          MyTrackTableLf const& lfTracks,
                          MyCandTableXic0McDca const& candidates,
@@ -1112,12 +1131,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable);
+      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processMcLiteXic0WithFT0C(MyEventTableWithMcLabelsFT0C const& collsWithMcLable,
                                  McCollisionsCentFT0Cs const&,
+                                 BcInfo const& bcInfo,
                                  MyTrackTable const& tracks,
                                  MyTrackTableLf const& lfTracks,
                                  MyCandTableXic0McDca const& candidates,
@@ -1138,12 +1158,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<McCollisionsCentFT0Cs>(mcParticles, collsWithMcLable);
+      fillParticle<McCollisionsCentFT0Cs>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processMcLiteXic0WithFT0M(MyEventTableWithMcLabelsFT0M const& collsWithMcLable,
                                  McCollisionsCentFT0Ms const&,
+                                 BcInfo const& bcInfo,
                                  MyTrackTable const& tracks,
                                  MyTrackTableLf const& lfTracks,
                                  MyCandTableXic0McDca const& candidates,
@@ -1164,12 +1185,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<McCollisionsCentFT0Ms>(mcParticles, collsWithMcLable);
+      fillParticle<McCollisionsCentFT0Ms>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processMcLiteXic0WithNTracksPV(MyEventTableWithMcLabelsNTracksPV const& collsWithMcLable,
                                       aod::McCollisions const&,
+                                      BcInfo const& bcInfo,
                                       MyTrackTable const& tracks,
                                       MyTrackTableLf const& lfTracks,
                                       MyCandTableXic0McDca const& candidates,
@@ -1190,12 +1212,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable);
+      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processMcLiteOmegac0(MyEventTableWithMcLabels const& collsWithMcLable,
                             aod::McCollisions const&,
+                            BcInfo const& bcInfo,
                             MyTrackTable const& tracks,
                             MyTrackTableLf const& lfTracks,
                             MyCandTableOmegac0McDca const& candidates,
@@ -1216,7 +1239,7 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable);
+      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
@@ -1233,6 +1256,7 @@ struct HfTreeCreatorToXiPiQa {
   //*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*//
   void processKfMcXic0(MyEventTableWithMcLabels const& collsWithMcLable,
                        aod::McCollisions const&,
+                       BcInfo const& bcInfo,
                        MyTrackTable const& tracks,
                        MyTrackTableLf const& lfTracks,
                        MyCandTableXic0McKf const& candidates,
@@ -1253,12 +1277,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable);
+      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processKfMcXic0WithFT0C(MyEventTableWithMcLabelsFT0C const& collsWithMcLable,
                                McCollisionsCentFT0Cs const&,
+                               BcInfo const& bcInfo,
                                MyTrackTable const& tracks,
                                MyTrackTableLf const& lfTracks,
                                MyCandTableXic0McKf const& candidates,
@@ -1279,12 +1304,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<McCollisionsCentFT0Cs>(mcParticles, collsWithMcLable);
+      fillParticle<McCollisionsCentFT0Cs>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processKfMcXic0WithFT0M(MyEventTableWithMcLabelsFT0M const& collsWithMcLable,
                                McCollisionsCentFT0Ms const&,
+                               BcInfo const& bcInfo,
                                MyTrackTable const& tracks,
                                MyTrackTableLf const& lfTracks,
                                MyCandTableXic0McKf const& candidates,
@@ -1305,12 +1331,13 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<McCollisionsCentFT0Ms>(mcParticles, collsWithMcLable);
+      fillParticle<McCollisionsCentFT0Ms>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 
   void processKfMcXic0WithNTracksPV(MyEventTableWithMcLabelsNTracksPV const& collsWithMcLable,
                                     aod::McCollisions const&,
+                                    BcInfo const& bcInfo,
                                     MyTrackTable const& tracks,
                                     MyTrackTableLf const& lfTracks,
                                     MyCandTableXic0McKf const& candidates,
@@ -1331,7 +1358,7 @@ struct HfTreeCreatorToXiPiQa {
     // Filling particle properties if requested
     if (fillGenTable) {
       rowCandidateParticles.reserve(mcParticles.size());
-      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable);
+      fillParticle<aod::McCollisions>(mcParticles, collsWithMcLable, bcInfo);
     }
   }
 

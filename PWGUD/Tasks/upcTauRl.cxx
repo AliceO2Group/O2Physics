@@ -129,7 +129,7 @@ struct UpcTauRl {
   Produces<o2::aod::TauTwoTracks> tauTwoTracks;
 
   // Global varialbes
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   SGSelector sgSelector;
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -681,7 +681,7 @@ struct UpcTauRl {
 
   } // end run
 
-  std::vector<std::pair<int8_t, std::set<uint8_t>>> cutMyRequiredITSHits{};
+  std::vector<std::pair<int8_t, std::set<uint8_t>>> cutMyRequiredITSHits;
 
   void mySetRequireHitsInITSLayers(int8_t minNRequiredHits, const std::set<uint8_t>& requiredLayers)
   {

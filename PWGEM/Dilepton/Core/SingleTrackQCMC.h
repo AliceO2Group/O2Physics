@@ -105,9 +105,9 @@ struct SingleTrackQCMC {
   o2::framework::ConfigurableAxis ConfPtlBins{"ConfPtlBins", {o2::framework::VARIABLE_WIDTH, 0.00, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 1.00, 1.10, 1.20, 1.30, 1.40, 1.50, 1.60, 1.70, 1.80, 1.90, 2.00, 2.50, 3.00, 3.50, 4.00, 4.50, 5.00, 6.00, 7.00, 8.00, 9.00, 10.00}, "pTl bins for output histograms"};
   o2::framework::ConfigurableAxis ConfEtaBins{"ConfEtaBins", {20, -1, 1}, "eta bins for output histograms"};
   o2::framework::ConfigurableAxis ConfPhiBins{"ConfPhiBins", {36, 0, 2 * M_PI}, "phi bins for output histograms"};
-  o2::framework::ConfigurableAxis ConfDCA3DBins{"ConfDCA3DBins", {o2::framework::VARIABLE_WIDTH, 0.0, 10.0}, "DCA3d bins in sigma for output histograms"};
-  o2::framework::ConfigurableAxis ConfDCAXYBins{"ConfDCAXYBins", {o2::framework::VARIABLE_WIDTH, -10.0, 10.0}, "DCAxy bins in sigma for output histograms"};
-  o2::framework::ConfigurableAxis ConfDCAZBins{"ConfDCAZBins", {o2::framework::VARIABLE_WIDTH, -10.0, 10.0}, "DCAz bins in sigma for output histograms"};
+  o2::framework::ConfigurableAxis ConfDCA3DBins{"ConfDCA3DBins", {o2::framework::VARIABLE_WIDTH, 0.0, 10.0}, "DCA3d bins in sigma or #mum for output histograms"};
+  o2::framework::ConfigurableAxis ConfDCAXYBins{"ConfDCAXYBins", {o2::framework::VARIABLE_WIDTH, -10.0, 10.0}, "DCAxy bins in sigma or #mum for output histograms"};
+  o2::framework::ConfigurableAxis ConfDCAZBins{"ConfDCAZBins", {o2::framework::VARIABLE_WIDTH, -10.0, 10.0}, "DCAz bins in sigma or #mum for output histograms"};
 
   EMEventCut fEMEventCut;
   struct : o2::framework::ConfigurableGroup {
@@ -200,6 +200,7 @@ struct SingleTrackQCMC {
     o2::framework::Configurable<float> cfg_min_pin_pirejTPC{"cfg_min_pin_pirejTPC", 0.f, "min. pin for pion rejection in TPC"};
     o2::framework::Configurable<float> cfg_max_pin_pirejTPC{"cfg_max_pin_pirejTPC", 1e+10, "max. pin for pion rejection in TPC"};
     o2::framework::Configurable<bool> enableTTCA{"enableTTCA", true, "Flag to enable or disable TTCA"};
+    o2::framework::Configurable<bool> useAbsoluteDCA{"useAbsoluteDCA", false, "Flag to use DCA in microm instead of sigma"};
     o2::framework::Configurable<bool> includeITSsa{"includeITSsa", false, "Flag to include ITSsa tracks only for MC. switch ON only if needed."};
     o2::framework::Configurable<bool> acceptOnlyCorrectMatch{"acceptOnlyCorrectMatch", false, "flag to accept only correct match between ITS and TPC"}; // this is only for MC study, as we don't know correct match in data.
     o2::framework::Configurable<bool> acceptOnlyWrongMatch{"acceptOnlyWrongMatch", false, "flag to accept only wrong match between ITS and TPC"};       // this is only for MC study, as we don't know correct match in data.
@@ -281,14 +282,18 @@ struct SingleTrackQCMC {
     fRegistry.addClone("MCEvent/before/", "MCEvent/after/");
 
     if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
+      std::string axis_dca3D_title = dielectroncuts.useAbsoluteDCA ? "DCA_{e}^{3D} (#mum)" : "DCA_{e}^{3D} (#sigma)";
+      std::string axis_dcaXY_title = dielectroncuts.useAbsoluteDCA ? "DCA_{e}^{XY} (#mum)" : "DCA_{e}^{XY} (#sigma)";
+      std::string axis_dcaZ_title = dielectroncuts.useAbsoluteDCA ? "DCA_{e}^{Z} (#mum)" : "DCA_{e}^{Z} (#sigma)";
+
       const o2::framework::AxisSpec axis_pt{ConfPtlBins, "p_{T,e} (GeV/c)"};
       const o2::framework::AxisSpec axis_eta{ConfEtaBins, "#eta_{e}"};
       const o2::framework::AxisSpec axis_phi{ConfPhiBins, "#varphi_{e} (rad.)"};
       const o2::framework::AxisSpec axis_phiposition{36, 0.0, 2 * M_PI, "#varphi_{e}^{*} (rad.)"};
       const o2::framework::AxisSpec axis_charge_gen{3, -1.5, +1.5, "true charge"};
-      const o2::framework::AxisSpec axis_dca3D{ConfDCA3DBins, "DCA_{e}^{3D} (#sigma)"};
-      const o2::framework::AxisSpec axis_dcaXY{ConfDCAXYBins, "DCA_{e}^{XY} (#sigma)"};
-      const o2::framework::AxisSpec axis_dcaZ{ConfDCAZBins, "DCA_{e}^{Z} (#sigma)"};
+      const o2::framework::AxisSpec axis_dca3D{ConfDCA3DBins, axis_dca3D_title};
+      const o2::framework::AxisSpec axis_dcaXY{ConfDCAXYBins, axis_dcaXY_title};
+      const o2::framework::AxisSpec axis_dcaZ{ConfDCAZBins, axis_dcaZ_title};
       // The contamination study combines reconstructed tracks into two groups instead of cloning per source.
       const std::string trackSourceDirectory = dielectroncuts.cfg_study_contamination ? "Track/" : "Track/PromptJPsi/";
 
@@ -316,27 +321,40 @@ struct SingleTrackQCMC {
         fRegistry.add(trackSourceDirectory + "positive/hsGenRec", "rec. single electron", o2::framework::HistType::kTHnSparseD, {axis_pt, axis_eta, axis_phi, axis_dca3D, axis_dcaXY, axis_dcaZ, axis_charge_gen}, true);
       }
       if (cfgFillQA) {
-        fRegistry.add(trackSourceDirectory + "positive/hQoverPt", "q/pT;q/p_{T} (GeV/c)^{-1}", o2::framework::HistType::kTH1F, {{4000, -20, 20}}, false);
+
         fRegistry.add(trackSourceDirectory + "positive/hDCAxyz", "DCA xy vs. z;DCA_{xy} (cm);DCA_{z} (cm)", o2::framework::HistType::kTH2F, {{200, -1.0f, 1.0f}, {200, -1.f, 1.f}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hDCAxyzSigma", "DCA xy vs. z;DCA_{xy} (#sigma);DCA_{z} (#sigma)", o2::framework::HistType::kTH2F, {{400, -20.0f, 20.0f}, {400, -20.0f, 20.0f}}, false);
-        fRegistry.add(trackSourceDirectory + "positive/hDCAxyRes_Pt", "DCA_{xy} resolution vs. pT;p_{T} (GeV/c);DCA_{xy} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
-        fRegistry.add(trackSourceDirectory + "positive/hDCAzRes_Pt", "DCA_{z} resolution vs. pT;p_{T} (GeV/c);DCA_{z} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
-        fRegistry.add(trackSourceDirectory + "positive/hDCA3dRes_Pt", "DCA_{3D} resolution vs. pT;p_{T} (GeV/c);DCA_{3D} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
-        fRegistry.add(trackSourceDirectory + "positive/hNclsTPC_Pt", "number of TPC clusters;p_{T,e} (GeV/c);TPC N_{cls}", o2::framework::HistType::kTH2F, {axis_pt, {161, -0.5, 160.5}}, false);
-        fRegistry.add(trackSourceDirectory + "positive/hNcrTPC_Pt", "number of TPC crossed rows;p_{T,e} (GeV/c);TPC N_{CR}", o2::framework::HistType::kTH2F, {axis_pt, {161, -0.5, 160.5}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hChi2TPC", "chi2/number of TPC clusters;TPC #chi^{2}/N_{CR}", o2::framework::HistType::kTH1F, {{100, 0, 10}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hTPCNcr2Nf", "TPC Ncr/Nfindable;TPC N_{CR}/N_{cls}^{findable}", o2::framework::HistType::kTH1F, {{200, 0, 2}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hTPCNcls2Nf", "TPC Ncls/Nfindable;TPC N_{cls}/N_{cls}^{findable}", o2::framework::HistType::kTH1F, {{200, 0, 2}}, false);
-        fRegistry.add(trackSourceDirectory + "positive/hTPCNclsShared", "TPC Ncls shared/Ncls;p_{T} (GeV/c);N_{cls}^{shared}/N_{cls} in TPC", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, 0, 1}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hNclsITS", "number of ITS clusters;ITS N_{cls}", o2::framework::HistType::kTH1F, {{8, -0.5, 7.5}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hChi2ITS", "chi2/number of ITS clusters;ITS #chi^{2}/N_{cls}", o2::framework::HistType::kTH1F, {{400, 0, 40}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hDeltaPin", "p_{in} vs. p_{pv};p_{in} (GeV/c);(p_{pv} - p_{in})/p_{in}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {200, -1, +1}}, false);
-        fRegistry.add(trackSourceDirectory + "positive/hChi2TOF", "TOF Chi2;p_{pv} (GeV/c);TOF #chi^{2}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, 0, 10}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hITSClusterMap", "ITS cluster map", o2::framework::HistType::kTH1F, {{128, -0.5, 127.5}}, false);
         fRegistry.add(trackSourceDirectory + "positive/hPIDForTracking", "PID for tracking", o2::framework::HistType::kTH1F, {{9, -0.5, 8.5}}, false); // see numbering in O2/DataFormats/Reconstruction/include/ReconstructionDataFormats/PID.h
         fRegistry.add(trackSourceDirectory + "positive/hPtGen_DeltaPtOverPtGen", "electron p_{T} resolution;p_{T}^{gen} (GeV/c);(p_{T}^{rec} - p_{T}^{gen})/p_{T}^{gen}", o2::framework::HistType::kTH2F, {{200, 0, 10}, {200, -1.0f, 1.0f}}, true);
         fRegistry.add(trackSourceDirectory + "positive/hPtGen_DeltaEta", "electron #eta resolution;p_{T}^{gen} (GeV/c);#eta^{rec} - #eta^{gen}", o2::framework::HistType::kTH2F, {{200, 0, 10}, {100, -0.05f, 0.05f}}, true);
         fRegistry.add(trackSourceDirectory + "positive/hPtGen_DeltaPhi", "electron #varphi resolution;p_{T}^{gen} (GeV/c);#varphi^{rec} - #varphi^{gen} (rad.)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {100, -0.05f, 0.05f}}, true);
+
+        if (fillGenValuesForRec) {
+          fRegistry.add(trackSourceDirectory + "positive/hTPCNclsShared", "TPC Ncls shared/Ncls;p^{MC}_{T} (GeV/c);N_{cls}^{shared}/N_{cls} in TPC", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, 0, 1}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hQoverPt", "q/pT;q/p^{MC}_{T} (GeV/c)^{-1}", o2::framework::HistType::kTH1F, {{4000, -20, 20}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hDCAxyRes_Pt", "DCA_{xy} resolution vs. pT;p^{MC}_{T} (GeV/c);DCA_{xy} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hDCAzRes_Pt", "DCA_{z} resolution vs. pT;p^{MC}_{T} (GeV/c);DCA_{z} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hDCA3dRes_Pt", "DCA_{3D} resolution vs. pT;p^{MC}_{T} (GeV/c);DCA_{3D} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hNclsTPC_Pt", "number of TPC clusters;p^{MC}_{T,e} (GeV/c);TPC N_{cls}", o2::framework::HistType::kTH2F, {axis_pt, {161, -0.5, 160.5}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hNcrTPC_Pt", "number of TPC crossed rows;p^{MC}_{T,e} (GeV/c);TPC N_{CR}", o2::framework::HistType::kTH2F, {axis_pt, {161, -0.5, 160.5}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hChi2TOF", "TOF Chi2;p^{MC}_{pv} (GeV/c);TOF #chi^{2}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, 0, 10}}, false);
+        } else {
+          fRegistry.add(trackSourceDirectory + "positive/hTPCNclsShared", "TPC Ncls shared/Ncls;p_{T} (GeV/c);N_{cls}^{shared}/N_{cls} in TPC", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, 0, 1}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hQoverPt", "q/pT;q/p_{T} (GeV/c)^{-1}", o2::framework::HistType::kTH1F, {{4000, -20, 20}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hDCAxyRes_Pt", "DCA_{xy} resolution vs. pT;p_{T} (GeV/c);DCA_{xy} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hDCAzRes_Pt", "DCA_{z} resolution vs. pT;p_{T} (GeV/c);DCA_{z} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hDCA3dRes_Pt", "DCA_{3D} resolution vs. pT;p_{T} (GeV/c);DCA_{3D} resolution (#mum)", o2::framework::HistType::kTH2F, {{200, 0, 10}, {500, 0., 500}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hNclsTPC_Pt", "number of TPC clusters;p_{T,e} (GeV/c);TPC N_{cls}", o2::framework::HistType::kTH2F, {axis_pt, {161, -0.5, 160.5}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hNcrTPC_Pt", "number of TPC crossed rows;p_{T,e} (GeV/c);TPC N_{CR}", o2::framework::HistType::kTH2F, {axis_pt, {161, -0.5, 160.5}}, false);
+          fRegistry.add(trackSourceDirectory + "positive/hChi2TOF", "TOF Chi2;p_{pv} (GeV/c);TOF #chi^{2}", o2::framework::HistType::kTH2F, {{1000, 0, 10}, {100, 0, 10}}, false);
+        }
       }
       fRegistry.addClone(trackSourceDirectory + "positive/", trackSourceDirectory + "negative/");
       if (dielectroncuts.cfg_study_contamination) {
@@ -684,6 +702,24 @@ struct SingleTrackQCMC {
     float dca3D = o2::aod::pwgem::dilepton::utils::emtrackutil::dca3DinSigma(track);
     float dcaXY = o2::aod::pwgem::dilepton::utils::emtrackutil::dcaXYinSigma(track);
     float dcaZ = o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(track);
+    float dcaXYinSigma = dcaXY;
+    float dcaZinSigma = dcaZ;
+
+    if (dielectroncuts.useAbsoluteDCA) {
+      dcaZ = track.dcaZ() * 10000;
+      dcaXY = track.dcaXY() * 10000;
+      dca3D = std::sqrt(dcaXY * dcaXY + dcaZ * dcaZ);
+    }
+
+    float ptvalue = track.pt();
+    if (fillGenValuesForRec) {
+      ptvalue = mctrack.pt();
+    }
+
+    float pvalue = track.p();
+    if (fillGenValuesForRec) {
+      pvalue = mctrack.p();
+    }
 
     float weight = 1.f;
     if (cfgApplyWeightTTCA) {
@@ -701,21 +737,21 @@ struct SingleTrackQCMC {
         fRegistry.fill(histFolder + HIST("positive/hsGenRec"), mctrack.pt(), mctrack.eta(), mctrack.phi(), dca3D, dcaXY, dcaZ, trueCharge, weight);
       }
       if (cfgFillQA) {
-        fRegistry.fill(histFolder + HIST("positive/hQoverPt"), track.sign() / track.pt());
+        fRegistry.fill(histFolder + HIST("positive/hQoverPt"), track.sign() / ptvalue);
         fRegistry.fill(histFolder + HIST("positive/hDCAxyz"), track.dcaXY(), track.dcaZ());
-        fRegistry.fill(histFolder + HIST("positive/hDCAxyzSigma"), dcaXY, dcaZ);
-        fRegistry.fill(histFolder + HIST("positive/hDCAxyRes_Pt"), track.pt(), std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
-        fRegistry.fill(histFolder + HIST("positive/hDCAzRes_Pt"), track.pt(), std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
-        fRegistry.fill(histFolder + HIST("positive/hDCA3dRes_Pt"), track.pt(), o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
+        fRegistry.fill(histFolder + HIST("positive/hDCAxyzSigma"), dcaXYinSigma, dcaZinSigma);
+        fRegistry.fill(histFolder + HIST("positive/hDCAxyRes_Pt"), ptvalue, std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
+        fRegistry.fill(histFolder + HIST("positive/hDCAzRes_Pt"), ptvalue, std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
+        fRegistry.fill(histFolder + HIST("positive/hDCA3dRes_Pt"), ptvalue, o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
         fRegistry.fill(histFolder + HIST("positive/hNclsITS"), track.itsNCls());
-        fRegistry.fill(histFolder + HIST("positive/hNclsTPC_Pt"), track.pt(), track.tpcNClsFound());
-        fRegistry.fill(histFolder + HIST("positive/hNcrTPC_Pt"), track.pt(), track.tpcNClsCrossedRows());
+        fRegistry.fill(histFolder + HIST("positive/hNclsTPC_Pt"), ptvalue, track.tpcNClsFound());
+        fRegistry.fill(histFolder + HIST("positive/hNcrTPC_Pt"), ptvalue, track.tpcNClsCrossedRows());
         fRegistry.fill(histFolder + HIST("positive/hTPCNcr2Nf"), track.tpcCrossedRowsOverFindableCls());
         fRegistry.fill(histFolder + HIST("positive/hTPCNcls2Nf"), track.tpcFoundOverFindableCls());
-        fRegistry.fill(histFolder + HIST("positive/hTPCNclsShared"), track.pt(), track.tpcFractionSharedCls());
+        fRegistry.fill(histFolder + HIST("positive/hTPCNclsShared"), ptvalue, track.tpcFractionSharedCls());
         fRegistry.fill(histFolder + HIST("positive/hChi2TPC"), track.tpcChi2NCl());
         fRegistry.fill(histFolder + HIST("positive/hChi2ITS"), track.itsChi2NCl());
-        fRegistry.fill(histFolder + HIST("positive/hChi2TOF"), track.p(), track.tofChi2());
+        fRegistry.fill(histFolder + HIST("positive/hChi2TOF"), pvalue, track.tofChi2());
         if (track.hasTPC()) {
           fRegistry.fill(histFolder + HIST("positive/hDeltaPin"), track.tpcInnerParam(), (track.p() - track.tpcInnerParam()) / track.tpcInnerParam());
         }
@@ -750,21 +786,21 @@ struct SingleTrackQCMC {
         fRegistry.fill(histFolder + HIST("negative/hsGenRec"), mctrack.pt(), mctrack.eta(), mctrack.phi(), dca3D, dcaXY, dcaZ, trueCharge, weight);
       }
       if (cfgFillQA) {
-        fRegistry.fill(histFolder + HIST("negative/hQoverPt"), track.sign() / track.pt());
+        fRegistry.fill(histFolder + HIST("negative/hQoverPt"), track.sign() / ptvalue);
         fRegistry.fill(histFolder + HIST("negative/hDCAxyz"), track.dcaXY(), track.dcaZ());
-        fRegistry.fill(histFolder + HIST("negative/hDCAxyzSigma"), dcaXY, dcaZ);
-        fRegistry.fill(histFolder + HIST("negative/hDCAxyRes_Pt"), track.pt(), std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
-        fRegistry.fill(histFolder + HIST("negative/hDCAzRes_Pt"), track.pt(), std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
-        fRegistry.fill(histFolder + HIST("negative/hDCA3dRes_Pt"), track.pt(), o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
+        fRegistry.fill(histFolder + HIST("negative/hDCAxyzSigma"), dcaXYinSigma, dcaZinSigma);
+        fRegistry.fill(histFolder + HIST("negative/hDCAxyRes_Pt"), ptvalue, std::sqrt(track.cYY()) * 1e+4);                                          // convert cm to um
+        fRegistry.fill(histFolder + HIST("negative/hDCAzRes_Pt"), ptvalue, std::sqrt(track.cZZ()) * 1e+4);                                           // convert cm to um
+        fRegistry.fill(histFolder + HIST("negative/hDCA3dRes_Pt"), ptvalue, o2::aod::pwgem::dilepton::utils::emtrackutil::sigmaDca3D(track) * 1e+4); // convert cm to um
         fRegistry.fill(histFolder + HIST("negative/hNclsITS"), track.itsNCls());
-        fRegistry.fill(histFolder + HIST("negative/hNclsTPC_Pt"), track.pt(), track.tpcNClsFound());
-        fRegistry.fill(histFolder + HIST("negative/hNcrTPC_Pt"), track.pt(), track.tpcNClsCrossedRows());
+        fRegistry.fill(histFolder + HIST("negative/hNclsTPC_Pt"), ptvalue, track.tpcNClsFound());
+        fRegistry.fill(histFolder + HIST("negative/hNcrTPC_Pt"), ptvalue, track.tpcNClsCrossedRows());
         fRegistry.fill(histFolder + HIST("negative/hTPCNcr2Nf"), track.tpcCrossedRowsOverFindableCls());
         fRegistry.fill(histFolder + HIST("negative/hTPCNcls2Nf"), track.tpcFoundOverFindableCls());
-        fRegistry.fill(histFolder + HIST("negative/hTPCNclsShared"), track.pt(), track.tpcFractionSharedCls());
+        fRegistry.fill(histFolder + HIST("negative/hTPCNclsShared"), ptvalue, track.tpcFractionSharedCls());
         fRegistry.fill(histFolder + HIST("negative/hChi2TPC"), track.tpcChi2NCl());
         fRegistry.fill(histFolder + HIST("negative/hChi2ITS"), track.itsChi2NCl());
-        fRegistry.fill(histFolder + HIST("negative/hChi2TOF"), track.p(), track.tofChi2());
+        fRegistry.fill(histFolder + HIST("negative/hChi2TOF"), pvalue, track.tofChi2());
         if (track.hasTPC()) {
           fRegistry.fill(histFolder + HIST("negative/hDeltaPin"), track.tpcInnerParam(), (track.p() - track.tpcInnerParam()) / track.tpcInnerParam());
         }

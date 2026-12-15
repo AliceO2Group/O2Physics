@@ -64,7 +64,7 @@ struct HfTaskDeuteronFromLb {
   Configurable<float> cfgTPCNclsFound{"cfgTPCNclsFound", 100, "Minimum TPC clusters found"};
   Configurable<float> cfgTPCChi2Ncl{"cfgTPCChi2Ncl", 4.0f, "Maximum TPC chi2 per N clusters"};
   Configurable<float> cfgITSChi2Ncl{"cfgITSChi2Ncl", 36.0f, "Maximum ITS chi2 per N clusters"};
-  Configurable<float> cfgITScls{"cfgITScls", 2, "Minimum ITS clusters"};
+  Configurable<int> cfgITScls{"cfgITScls", 7, "Minimum ITS clusters"};
   Configurable<float> cfgMaxPt{"cfgMaxPt", 5.0f, "Maximum pT cut"};
   Configurable<float> cfgMinPt{"cfgMinPt", 0.5f, "Minimum pT cut"};
   Configurable<float> cfgTPCNsigma{"cfgTPCNsigma", 3.0f, "TPC n sigma for deuteron PID"};
@@ -74,21 +74,19 @@ struct HfTaskDeuteronFromLb {
   Configurable<float> cfgDCAmax{"cfgDCAmax", 1000.0f, "Maximum DCA for deuteron PID"};
   Configurable<float> rapidityCut{"rapidityCut", 0.5f, "Rapidity cut"};
   Configurable<bool> applyRapidityCut{"applyRapidityCut", true, "Apply the rapidity cut |y| < rapidityCut (reco and gen)"};
-  Configurable<float> ptThresholdforPID{"ptThresholdforPID", 1.0f, "pT threshold for PID, below TPC+ITS PID is used, above TPC+TOF PID is used and VETO on TPC for e,pi,K,p is applied"};
-  Configurable<float> ptThresholdforPID2{"ptThresholdforPID2", 2.2f, "pT threshold above which TPC+TOF PID with TOF veto on pi,K,p is applied (TPC veto below)"};
   // PDG codes
   Configurable<int> pdgCodeBeautyMeson{"pdgCodeBeautyMeson", -521, "PDG code of the beauty meson mother particle (default: B-)"};
   Configurable<int> pdgCodeBeautyBaryon{"pdgCodeBeautyBaryon", -5122, "PDG code of the beauty baryon mother particle (default: anti-Lambda_b)"};
   Configurable<int> pdgCodeDaughter{"pdgCodeDaughter", -1000010020, "PDG code of the daughter particle (default: anti-deuteron)"};
   Configurable<int> pdgCodeHypertriton{"pdgCodeHypertriton", -1010010030, "PDG code of the hypertriton mother particle (default: anti-hypertriton)"};
   // Veto switches: if true, tracks compatible with that species are rejected
-  Configurable<bool> applyVetoElTPC{"applyVetoElTPC", true, "Apply TPC veto on electrons"};
+  Configurable<bool> applyVetoElTPC{"applyVetoElTPC", false, "Apply TPC veto on electrons"};
   Configurable<bool> applyVetoPiTPC{"applyVetoPiTPC", true, "Apply TPC veto on pions"};
   Configurable<bool> applyVetoKaTPC{"applyVetoKaTPC", true, "Apply TPC veto on kaons"};
   Configurable<bool> applyVetoPrTPC{"applyVetoPrTPC", true, "Apply TPC veto on protons"};
-  Configurable<bool> applyVetoPiTOF{"applyVetoPiTOF", true, "Apply TOF veto on pions"};
-  Configurable<bool> applyVetoKaTOF{"applyVetoKaTOF", true, "Apply TOF veto on kaons"};
-  Configurable<bool> applyVetoPrTOF{"applyVetoPrTOF", true, "Apply TOF veto on protons"};
+  Configurable<bool> applyVetoPiTOF{"applyVetoPiTOF", false, "Apply TOF veto on pions"};
+  Configurable<bool> applyVetoKaTOF{"applyVetoKaTOF", false, "Apply TOF veto on kaons"};
+  Configurable<bool> applyVetoPrTOF{"applyVetoPrTOF", false, "Apply TOF veto on protons"};
 
   int mRunNumber = 0;
   int mCurrentRun = -1;
@@ -111,6 +109,10 @@ struct HfTaskDeuteronFromLb {
   ConfigurableAxis etaAxis{"etaAxis", {20, -1.f, 1.f}, "#eta"};
   ConfigurableAxis rapidityAxis{"rapidityAxis", {20, -1.f, 1.f}, "y"};
   ConfigurableAxis centFT0MAxis{"centFT0MAxis", {VARIABLE_WIDTH, 0., 1., 5., 10., 20., 30., 40., 50., 70., 100.}, "FT0M (%)"};
+  ConfigurableAxis pt3DAxis{"pt3DAxis", {90, 0.5f, 5.f}, "p_{T} (GeV/c)"};
+  ConfigurableAxis dcaXy3DAxis{"dcaXy3DAxis", {200, -0.2f, 0.2f}, "DCA_{xy} (cm)"};
+  ConfigurableAxis dcaZ3DAxis{"dcaZ3DAxis", {200, -0.2f, 0.2f}, "DCA_{z} (cm)"};
+
   HistogramRegistry qaHistos{"QAHistos", {}, OutputObjHandlingPolicy::AnalysisObject, false, true};
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
@@ -150,6 +152,7 @@ struct HfTaskDeuteronFromLb {
 
     qaHistos.add("Data/hDCAxyVsPt", "DCAxy #bar{d} vs p_{T}", {HistType::kTH2D, {ptAxis, dcaXyAxis}});
     qaHistos.add("Data/hDCAzVsPt", "DCAz #bar{d} vs p_{T}", {HistType::kTH2D, {ptAxis, dcaZAxis}});
+    qaHistos.add("Data/hPtDCAxyDCAz", "#bar{d} final selection;p_{T} (GeV/c);DCA_{xy} (cm);DCA_{z} (cm)", {HistType::kTH3F, {pt3DAxis, dcaXy3DAxis, dcaZ3DAxis}});
     qaHistos.add("Data/hnSigmaTPCVsPtFinalSel", "n#sigma TPC vs p_{T} for #bar{d} hypothesis; p_{T} (GeV/c); n#sigma TPC", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
     qaHistos.add("Data/hnSigmaTOFVsPtFinalSel", "n#sigma TOF vs p_{T} for #bar{d} hypothesis; p_{T} (GeV/c); n#sigma TOF", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
     qaHistos.add("Data/ptAntiDeuteron", "ptAntiDeuteron", {HistType::kTH1F, {ptAxis}});
@@ -157,9 +160,8 @@ struct HfTaskDeuteronFromLb {
     qaHistos.add("Data/rapidityAntiDeuteron", "rapidityAntiDeuteron;y #bar{d};Counts", {HistType::kTH1F, {rapidityAxis}});
     qaHistos.add("Data/hVtxZ", "Z-Vertex distribution after selection;Z (cm)", HistType::kTH1F, {{100, -50, 50}});
     qaHistos.add("Data/hnSigmaTOFVsPtPurityNoVeto", "n#sigma TOF vs p_{T} for #bar{d} hypothesis for Data-driven purity check; p_{T} (GeV/c); n#sigma TOF", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
-    qaHistos.add("Data/hnSigmaTOFVsPtPurityVeto", "n#sigma TOF vs p_{T} for #bar{d} hypothesis for Data-driven purity check with TPC veto for e,pi,K,p below the threshold and TOF veto for pi,K,p above the threshold; p_{T} (GeV/c); n#sigma TOF", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
-    qaHistos.add("Data/hnSigmaTPCVsPtPurity", "n#sigma TPC vs p_{T} for #bar{d} hypothesis for Data-driven purity check; p_{T} (GeV/c); n#sigma TPC", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
-    qaHistos.add("Data/hnSigmaITSVsPt", "n#sigma ITS vs p_{T} for #bar{d} hypothesis, used to clean up the TPC/TOF purity sample; p_{T} (GeV/c); n#sigma ITS", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
+    qaHistos.add("Data/hnSigmaTOFVsPtPurityVeto", "n#sigma TOF vs p_{T} for #bar{d} hypothesis for Data-driven purity check with vetoes; p_{T} (GeV/c); n#sigma TOF", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
+    qaHistos.add("Data/hnSigmaITSVsPt", "n#sigma ITS vs p_{T} for #bar{d} hypothesis; p_{T} (GeV/c); n#sigma ITS", {HistType::kTH2D, {ptAxis, nSigmaAxis}});
     // MC generated-level histograms
     qaHistos.add("MCGen/ptGeneratedBminus", "p_{T} generated B^{-};p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
     qaHistos.add("MCGen/ptGeneratedAntiLambdaB", "p_{T} generated #bar{#Lambda}_{b};p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
@@ -183,6 +185,10 @@ struct HfTaskDeuteronFromLb {
     qaHistos.add("MCGen/rapidityAntiDeuteronFromAntiHypertriton", "y #bar{d} from ^{3}_{#bar{#Lambda}}#bar{H} gen;y;Counts", HistType::kTH1F, {rapidityAxis});
     qaHistos.add("MCGen/rapidityAntiDeuteronPrimary", "y #bar{d} primary gen;y;Counts", HistType::kTH1F, {rapidityAxis});
     // MC reco/MC-anchored histograms
+    qaHistos.add("MCReco/hPtDCAxyDCAzDeFromBminus", "#bar{d} from B^{-};p_{T} (GeV/c);DCA_{xy} (cm);DCA_{z} (cm)", {HistType::kTH3F, {pt3DAxis, dcaXy3DAxis, dcaZ3DAxis}});
+    qaHistos.add("MCReco/hPtDCAxyDCAzDeFromAntiLambdaB", "#bar{d} from #bar{#Lambda}_{b};p_{T} (GeV/c);DCA_{xy} (cm);DCA_{z} (cm)", {HistType::kTH3F, {pt3DAxis, dcaXy3DAxis, dcaZ3DAxis}});
+    qaHistos.add("MCReco/hPtDCAxyDCAzDeFromAntiHypertriton", "#bar{d} from ^{3}_{#bar{#Lambda}}#bar{H};p_{T} (GeV/c);DCA_{xy} (cm);DCA_{z} (cm)", {HistType::kTH3F, {pt3DAxis, dcaXy3DAxis, dcaZ3DAxis}});
+    qaHistos.add("MCReco/hPtDCAxyDCAzDePrimary", "#bar{d} primary;p_{T} (GeV/c);DCA_{xy} (cm);DCA_{z} (cm)", {HistType::kTH3F, {pt3DAxis, dcaXy3DAxis, dcaZ3DAxis}});
     qaHistos.add("MCReco/hDCAxyVsPtDeFromBminus", "DCAxy #bar{d} from B^{-} vs p_{T};p_{T} (GeV/c);DCA_{xy} (cm)", {HistType::kTH2D, {ptAxis, dcaXyAxis}});
     qaHistos.add("MCReco/hDCAxyVsPtDeFromAntiLambdaB", "DCAxy #bar{d} from #bar{#Lambda}_{b} vs p_{T};p_{T} (GeV/c);DCA_{xy} (cm)", {HistType::kTH2D, {ptAxis, dcaXyAxis}});
     qaHistos.add("MCReco/hDCAxyVsPtDeFromAntiHypertriton", "DCAxy #bar{d} from ^{3}_{#bar{#Lambda}}#bar{H} vs p_{T};p_{T} (GeV/c);DCA_{xy} (cm)", {HistType::kTH2D, {ptAxis, dcaXyAxis}});
@@ -212,12 +218,8 @@ struct HfTaskDeuteronFromLb {
     qaHistos.add("MCReco/ctauBminus", "ctau of B^{-}, reco/MC anchored;ctau (#mu m);Counts", HistType::kTH1F, {{25, 0., 2000.f}});
     qaHistos.add("MCReco/ctauAntiLambdaB", "ctau of #bar{#Lambda}_{b}, reco/MC anchored;ctau (#mu m);Counts", HistType::kTH1F, {{25, 0., 2000.f}});
     qaHistos.add("MCReco/ctauAntiHypertriton", "ctau of ^{3}_{#bar{#Lambda}}#bar{H}, reco/MC anchored;c#tau (cm);Counts", HistType::kTH1F, {ctauHypertritonAxis});
-    qaHistos.add("MCReco/ptAntiDeuteronPIDSelected", "p_{T} #bar{d} reco/MC anchored PID selection;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
-    qaHistos.add("MCReco/ptAntiDeuteronPIDSelectedTrue", "p_{T} #bar{d} reco/MC anchored PID and PDG;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
-    qaHistos.add("MCReco/ptAntiDeuteronTPCOnlyPIDSelected", "p_{T} #bar{d} reco/MC anchored TPC only PID selection;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
-    qaHistos.add("MCReco/ptAntiDeuteronTPCOnlyPIDSelectedTrue", "p_{T} #bar{d} reco/MC anchored TPC only PID and PDG;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
-    qaHistos.add("MCReco/ptAntiDeuteronTPCorTPCTOFPIDSelected", "p_{T} #bar{d} reco/MC anchored TPC or TPC+TOF PID selection;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
-    qaHistos.add("MCReco/ptAntiDeuteronTPCorTPCTOFPIDSelectedTrue", "p_{T} #bar{d} reco/MC anchored TPC or TPC+TOF PID and PDG;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
+    qaHistos.add("MCReco/ptAntiDeuteronPIDSelected", "p_{T} #bar{d} reco/MC anchored, final selection;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
+    qaHistos.add("MCReco/ptAntiDeuteronPIDSelectedTrue", "p_{T} #bar{d} reco/MC anchored, final selection and PDG;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
     qaHistos.add("MCReco/ptAntiDeuteronGenFromBminus", "p_{T} #bar{d} from B^{-} gen in reco events;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
     qaHistos.add("MCReco/ptAntiDeuteronGenFromAntiLambdaB", "p_{T} #bar{d} from #bar{#Lambda}_{b} gen in reco events;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
     qaHistos.add("MCReco/ptAntiDeuteronGenFromAntiHypertriton", "p_{T} #bar{d} from ^{3}_{#bar{#Lambda}}#bar{H} gen in reco events;p_{T} (GeV/c);Counts", HistType::kTH1F, {ptAxis});
@@ -319,6 +321,9 @@ struct HfTaskDeuteronFromLb {
     if (!track.hasTPC()) {
       return false;
     }
+    if (!track.hasTOF()) {
+      return false;
+    }
     if (track.tpcNClsFound() < cfgTPCNclsFound) {
       return false;
     }
@@ -417,33 +422,17 @@ struct HfTaskDeuteronFromLb {
         const bool isNotKaonForTOF = !applyVetoKaTOF || !isKaonForTOF;
         const bool isNotProtonForTOF = !applyVetoPrTOF || !isProtonForTOF;
 
-        const bool isTPCandVetoTPC = isTPCDe && isNotElectronForTPC && isNotPionForTPC && isNotKaonForTPC && isNotProtonForTPC;
-        const bool isTPCandVetoTOF = isTPCDe && isNotPionForTOF && isNotKaonForTOF && isNotProtonForTOF;
-
-        const bool isLowPt = track.pt() < ptThresholdforPID;
-        const bool isMidPt = track.pt() >= ptThresholdforPID && track.pt() < ptThresholdforPID2;
-        const bool isHighPt = track.pt() >= ptThresholdforPID2;
-
-        bool passVeto = false;
-        if (isMidPt) {
-          passVeto = isTPCandVetoTPC; // veto TPC for e,pi,K,p
-        } else if (isHighPt) {
-          passVeto = isTPCandVetoTOF; // veto TOF for pi,K,p
-        }
-
-        // pT < 1.0 GeV/c: purity TPC using ITS
-        if (isLowPt && isITSDe) {
-          qaHistos.fill(HIST("Data/hnSigmaTPCVsPtPurity"), track.pt(), track.tpcNSigmaDe());
-        }
-        // pT >= 1.0 GeV/c: purity TOF with and without vetoes
-        if (!isLowPt && isTPCDe && track.hasTOF()) {
+        const bool passVeto = isNotElectronForTPC && isNotPionForTPC && isNotKaonForTPC && isNotProtonForTPC &&
+                              isNotPionForTOF && isNotKaonForTOF && isNotProtonForTOF;
+        // Data-driven purity: TOF nSigma of TPC+ITS-selected candidates, with and without vetoes
+        if (isTPCDe && isITSDe) {
           qaHistos.fill(HIST("Data/hnSigmaTOFVsPtPurityNoVeto"), track.pt(), track.tofNSigmaDe());
           if (passVeto) {
             qaHistos.fill(HIST("Data/hnSigmaTOFVsPtPurityVeto"), track.pt(), track.tofNSigmaDe());
           }
         }
 
-        const bool passFinalSel = (isLowPt && isTPCDe && isITSDe) || (!isLowPt && passVeto && isTOFDe && track.hasTOF());
+        const bool passFinalSel = isTPCDe && isTOFDe && isITSDe && passVeto;
 
         if (passFinalSel) {
           qaHistos.fill(HIST("Data/ptAntiDeuteron"), track.pt());
@@ -451,10 +440,9 @@ struct HfTaskDeuteronFromLb {
           qaHistos.fill(HIST("Data/rapidityAntiDeuteron"), track.rapidity(o2::constants::physics::MassDeuteron));
           qaHistos.fill(HIST("Data/hDCAxyVsPt"), track.pt(), dca[0]);
           qaHistos.fill(HIST("Data/hDCAzVsPt"), track.pt(), dca[1]);
+          qaHistos.fill(HIST("Data/hPtDCAxyDCAz"), track.pt(), dca[0], dca[1]);
           qaHistos.fill(HIST("Data/hnSigmaTPCVsPtFinalSel"), track.pt(), track.tpcNSigmaDe());
-          if (!isLowPt) {
-            qaHistos.fill(HIST("Data/hnSigmaTOFVsPtFinalSel"), track.pt(), track.tofNSigmaDe());
-          }
+          qaHistos.fill(HIST("Data/hnSigmaTOFVsPtFinalSel"), track.pt(), track.tofNSigmaDe());
         }
       }
     }
@@ -566,29 +554,6 @@ struct HfTaskDeuteronFromLb {
         const bool isTOFDe = std::abs(track.tofNSigmaDe()) < cfgTofNsigma;
         const bool isITSDe = track.itsNSigmaDe() > cfgITSNsigma;
 
-        const bool selTpcOrTpcTof = isTPCDe && (!track.hasTOF() || isTOFDe);
-
-        if (isTPCDe) {
-          qaHistos.fill(HIST("MCReco/ptAntiDeuteronTPCOnlyPIDSelected"), track.pt());
-          if (isTrueDeuteron) {
-            qaHistos.fill(HIST("MCReco/ptAntiDeuteronTPCOnlyPIDSelectedTrue"), track.pt());
-          }
-        }
-
-        if (selTpcOrTpcTof) {
-          qaHistos.fill(HIST("MCReco/ptAntiDeuteronTPCorTPCTOFPIDSelected"), track.pt());
-          if (isTrueDeuteron) {
-            qaHistos.fill(HIST("MCReco/ptAntiDeuteronTPCorTPCTOFPIDSelectedTrue"), track.pt());
-          }
-        }
-        // Purity study: TPC && TOF
-        if (isTPCDe && isTOFDe && track.hasTOF()) {
-          qaHistos.fill(HIST("MCReco/ptAntiDeuteronPIDSelected"), track.pt());
-          if (isTrueDeuteron) {
-            qaHistos.fill(HIST("MCReco/ptAntiDeuteronPIDSelectedTrue"), track.pt());
-          }
-        }
-
         const bool isElectronForTPC = std::abs(track.tpcNSigmaEl()) < cfgTPCNsigma;
         const bool isPionForTPC = std::abs(track.tpcNSigmaPi()) < cfgTPCNsigma;
         const bool isKaonForTPC = std::abs(track.tpcNSigmaKa()) < cfgTPCNsigma;
@@ -605,18 +570,16 @@ struct HfTaskDeuteronFromLb {
         const bool isNotKaonForTOF = !applyVetoKaTOF || !isKaonForTOF;
         const bool isNotProtonForTOF = !applyVetoPrTOF || !isProtonForTOF;
 
-        const bool isTPCandVetoTPC = isTPCDe && isNotElectronForTPC && isNotPionForTPC && isNotKaonForTPC && isNotProtonForTPC;
-        const bool isTPCandVetoTOF = isTPCDe && isNotPionForTOF && isNotKaonForTOF && isNotProtonForTOF;
+        const bool passVeto = isNotElectronForTPC && isNotPionForTPC && isNotKaonForTPC && isNotProtonForTPC &&
+                              isNotPionForTOF && isNotKaonForTOF && isNotProtonForTOF;
 
-        const bool isLowPt = track.pt() < ptThresholdforPID;
-        const bool isMidPt = track.pt() >= ptThresholdforPID && track.pt() < ptThresholdforPID2;
-        const bool isHighPt = track.pt() >= ptThresholdforPID2;
-
-        bool passVeto = false;
-        if (isMidPt) {
-          passVeto = isTPCandVetoTPC; // veto TPC for e,pi,K,p
-        } else if (isHighPt) {
-          passVeto = isTPCandVetoTOF; // veto TOF for pi,K,p
+        const bool passFinalSel = isTPCDe && isTOFDe && isITSDe && passVeto;
+        // MC purity: true anti-deuterons among candidates passing the final selection
+        if (passFinalSel) {
+          qaHistos.fill(HIST("MCReco/ptAntiDeuteronPIDSelected"), track.pt());
+          if (isTrueDeuteron) {
+            qaHistos.fill(HIST("MCReco/ptAntiDeuteronPIDSelectedTrue"), track.pt());
+          }
         }
 
         if (isTrueDeuteron) {
@@ -658,13 +621,13 @@ struct HfTaskDeuteronFromLb {
           } else {
             qaHistos.fill(HIST("MCReco/hMotherCategory"), 4.5);
           }
-          // same final selection as in data
-          const bool passFinalSel = (isLowPt && isTPCDe && isITSDe) || (!isLowPt && passVeto && isTOFDe && track.hasTOF());
+
           if (passFinalSel) {
             const float rapidity = track.rapidity(o2::constants::physics::MassDeuteron);
             if (motherPdg == pdgCodeBeautyMeson) {
               qaHistos.fill(HIST("MCReco/hDCAxyVsPtDeFromBminus"), track.pt(), dca[0]);
               qaHistos.fill(HIST("MCReco/hDCAzVsPtDeFromBminus"), track.pt(), dca[1]);
+              qaHistos.fill(HIST("MCReco/hPtDCAxyDCAzDeFromBminus"), track.pt(), dca[0], dca[1]);
               qaHistos.fill(HIST("MCReco/ptAntiDeuteronFromBminus"), track.pt());
               qaHistos.fill(HIST("MCReco/etaAntiDeuteronFromBminus"), track.eta());
               qaHistos.fill(HIST("MCReco/rapidityAntiDeuteronFromBminus"), rapidity);
@@ -687,6 +650,7 @@ struct HfTaskDeuteronFromLb {
               qaHistos.fill(HIST("MCReco/hDCAxyVsPtDeFromAntiLambdaB"), track.pt(), dca[0]);
               qaHistos.fill(HIST("MCReco/hDCAzVsPtDeFromAntiLambdaB"), track.pt(), dca[1]);
               qaHistos.fill(HIST("MCReco/ptAntiDeuteronFromAntiLambdaB"), track.pt());
+              qaHistos.fill(HIST("MCReco/hPtDCAxyDCAzDeFromAntiLambdaB"), track.pt(), dca[0], dca[1]);
               qaHistos.fill(HIST("MCReco/etaAntiDeuteronFromAntiLambdaB"), track.eta());
               qaHistos.fill(HIST("MCReco/rapidityAntiDeuteronFromAntiLambdaB"), rapidity);
               qaHistos.fill(HIST("MCReco/hPtVsCentDeFromAntiLambdaB"), track.pt(), centFT0M);
@@ -707,6 +671,7 @@ struct HfTaskDeuteronFromLb {
             } else if (motherPdg == pdgCodeHypertriton) {
               qaHistos.fill(HIST("MCReco/hDCAxyVsPtDeFromAntiHypertriton"), track.pt(), dca[0]);
               qaHistos.fill(HIST("MCReco/hDCAzVsPtDeFromAntiHypertriton"), track.pt(), dca[1]);
+              qaHistos.fill(HIST("MCReco/hPtDCAxyDCAzDeFromAntiHypertriton"), track.pt(), dca[0], dca[1]);
               qaHistos.fill(HIST("MCReco/ptAntiDeuteronFromAntiHypertriton"), track.pt());
               qaHistos.fill(HIST("MCReco/etaAntiDeuteronFromAntiHypertriton"), track.eta());
               qaHistos.fill(HIST("MCReco/rapidityAntiDeuteronFromAntiHypertriton"), rapidity);
@@ -728,6 +693,7 @@ struct HfTaskDeuteronFromLb {
             } else if (mcParticle.isPhysicalPrimary()) {
               qaHistos.fill(HIST("MCReco/hDCAxyVsPtDePrimary"), track.pt(), dca[0]);
               qaHistos.fill(HIST("MCReco/hDCAzVsPtDePrimary"), track.pt(), dca[1]);
+              qaHistos.fill(HIST("MCReco/hPtDCAxyDCAzDePrimary"), track.pt(), dca[0], dca[1]);
               qaHistos.fill(HIST("MCReco/ptAntiDeuteronPrimary"), track.pt());
               qaHistos.fill(HIST("MCReco/etaAntiDeuteronPrimary"), track.eta());
               qaHistos.fill(HIST("MCReco/rapidityAntiDeuteronPrimary"), rapidity);

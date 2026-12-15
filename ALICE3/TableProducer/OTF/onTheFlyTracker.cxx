@@ -150,7 +150,12 @@ struct OnTheFlyTracker {
   Configurable<float> minPt{"minPt", 0.1, "minimum pt to consider viable"};
   Configurable<bool> enablePrimarySmearing{"enablePrimarySmearing", false, "Enable smearing of primary particles"};
   Configurable<bool> enableSecondarySmearing{"enableSecondarySmearing", false, "Enable smearing of weak decay daughters"};
-  Configurable<bool> useSecondaryLUT{"useSecondaryLUT", false, "Use secondary ROOT LUTs instead of FastTracker for weak decay daughters"};
+  struct : ConfigurableGroup {
+    std::string prefix = "secondaryLutSettings";
+    Configurable<bool> useSecondaryLUT{"useSecondaryLUT", false, "Use secondary ROOT LUTs instead of FastTracker for weak decay daughters"};
+    Configurable<bool> useNearestValidCell{"useNearestValidCell", false, "Use the nearest valid secondary LUT cell when the requested cell is invalid"};
+    Configurable<int> maxFallbackDistance{"maxFallbackDistance", 2, "Maximum distance in bin units for the secondary LUT fallback"};
+  } secondaryLutSettings;
   Configurable<int> minFindableSiliconLayers{"minFindableSiliconLayers", 0, "Min. number of crossed tracking layers of a findable secondary: set to 0 to count all generated"};
   Configurable<bool> enableNucleiSmearing{"enableNucleiSmearing", false, "Enable smearing of nuclei"};
   Configurable<bool> enablePrimaryVertexing{"enablePrimaryVertexing", true, "Enable primary vertexing"};
@@ -488,27 +493,28 @@ struct OnTheFlyTracker {
     mGeoContainer.setCcdbManager(ccdb.operator->());
     mGeoContainer.init(initContext);
 
-    if (useSecondaryLUT && !enableSecondarySmearing) {
+    if (secondaryLutSettings.useSecondaryLUT && !enableSecondarySmearing) {
       LOG(fatal) << "useSecondaryLUT requires enableSecondarySmearing";
     }
     const int nGeometries = mGeoContainer.getNumberOfConfigurations();
     mMagneticField = mGeoContainer.getFloatValue(0, "global", "magneticfield");
     decayer.setBField(mMagneticField);
     for (int igeo = 0; igeo < nGeometries; ++igeo) {
-      if (useSecondaryLUT && mGeoContainer.getFloatValue(igeo, "global", "magneticfield") != mMagneticField) {
+      if (secondaryLutSettings.useSecondaryLUT && mGeoContainer.getFloatValue(igeo, "global", "magneticfield") != mMagneticField) {
         LOG(fatal) << "Secondary LUT tracking requires the same magnetic field for all geometries";
       }
       histPath = "Configuration_" + std::to_string(igeo) + "/";
       mSmearer.emplace_back(std::make_unique<o2::fastsim::TrackSmearer>());
       mSmearer[igeo]->setCcdbManager(ccdb.operator->());
       std::map<std::string, std::string> globalConfiguration = mGeoContainer.getConfiguration(igeo, "global");
-      if (useSecondaryLUT) {
+      if (secondaryLutSettings.useSecondaryLUT) {
         mSecondarySmearer.emplace_back(std::make_unique<o2::fastsim::SecondaryTrackSmearer>());
         auto& smearer = *mSecondarySmearer.back();
         smearer.setCcdbManager(ccdb.operator->());
         smearer.interpolateEfficiency(interpolateLutEfficiencyVsNch.value);
         smearer.skipUnreconstructed(!processUnreconstructedTracks.value);
         smearer.allowSmearingFailures(allowSmearingFailures.value);
+        smearer.setNearestValidCellFallback(secondaryLutSettings.useNearestValidCell.value, secondaryLutSettings.maxFallbackDistance.value);
         const std::map<std::string, int> species = {{"secondaryLutEl", kElectron},
                                                     {"secondaryLutMu", kMuonMinus},
                                                     {"secondaryLutPi", kPiPlus},
@@ -1185,7 +1191,7 @@ struct OnTheFlyTracker {
       nSiliconHitsCascadeProngs[i] = 0;
       nTPCHitsCascadeProngs[i] = 0;
       if (enableSecondarySmearing) {
-        if (useSecondaryLUT) {
+        if (secondaryLutSettings.useSecondaryLUT) {
           xiDaughterTrackParCovsTracked[i] = xiDaughterTrackParCovsPerfect[i];
           isReco[i] = smearSecondaryWithLUT(xiDaughterTrackParCovsPerfect[i], xiDaughterTrackParCovsTracked[i],
                                             CascadeDaughterPdgs[i], dNdEta, nSiliconHitsCascadeProngs[i], cascadeHitRadii[i]);
@@ -1204,7 +1210,7 @@ struct OnTheFlyTracker {
           getHist<TH1>("nSiliconHitsCascadeProngs")->Fill(nSiliconHitsCascadeProngs[i]);
           getHist<TH1>("nTPCHitsCascadeProngs")->Fill(nTPCHitsCascadeProngs[i]);
         }
-        if (!useSecondaryLUT) {
+        if (!secondaryLutSettings.useSecondaryLUT) {
           isReco[i] = nSiliconHitsCascadeProngs[i] >= fastTrackerSettings.minSiliconHits ||
                       (nSiliconHitsCascadeProngs[i] >= fastTrackerSettings.minSiliconHitsIfTPCUsed &&
                        nTPCHitsCascadeProngs[i] >= fastTrackerSettings.minTPCClusters);
@@ -1217,7 +1223,7 @@ struct OnTheFlyTracker {
         }
         isReco[i] = true;
 
-        for (uint32_t ih = 0; !useSecondaryLUT && ih < fastTracker[icfg]->getNHits() && cascadeDecaySettings.doXiQA; ih++) {
+        for (uint32_t ih = 0; !secondaryLutSettings.useSecondaryLUT && ih < fastTracker[icfg]->getNHits() && cascadeDecaySettings.doXiQA; ih++) {
           getHist<TH2>("hFastTrackerHits")->Fill(fastTracker[icfg]->getHitZ(ih), std::hypot(fastTracker[icfg]->getHitX(ih), fastTracker[icfg]->getHitY(ih)));
         }
       } else {
@@ -1247,7 +1253,7 @@ struct OnTheFlyTracker {
       // TODO: add flag for whether it's a ghost track or not, currently assuming all are reconstructed tracks if they pass the fast tracker requirements
       TrackType trackType = isReco[i] ? TrackType::kRecoCascDaug : TrackType::kGenCascDaug;
       tracksCascadeProngs[i] = TrackAlice3{xiDaughterTrackParCovsTracked[i], mcParticle.globalIndex(), trackTime, TimeResolutionUs, true, false, true, i + 2, nSiliconHitsCascadeProngs[i], nTPCHitsCascadeProngs[i], trackType};
-      if (enableSecondarySmearing && useSecondaryLUT) {
+      if (enableSecondarySmearing && secondaryLutSettings.useSecondaryLUT) {
         tracksCascadeProngs[i].trackIU = cascadeHitRadii[i][0];
         tracksCascadeProngs[i].trackOU = cascadeHitRadii[i][1];
       }
@@ -1685,7 +1691,7 @@ struct OnTheFlyTracker {
       nV0SiliconHits[i] = 0;
       nV0TPCHits[i] = 0;
       if (enableSecondarySmearing) {
-        if (useSecondaryLUT) {
+        if (secondaryLutSettings.useSecondaryLUT) {
           v0DaughterTrackParCovsTracked[i] = v0DaughterTrackParCovsPerfect[i];
           isV0Reco[i] = smearSecondaryWithLUT(v0DaughterTrackParCovsPerfect[i], v0DaughterTrackParCovsTracked[i],
                                               v0DaughterPdgs[i], dNdEta, nV0SiliconHits[i], v0HitRadii[i]);
@@ -1707,7 +1713,7 @@ struct OnTheFlyTracker {
           if (nV0Hits[i] < 0) {
             fillHistFullName<TH1>(Form("V0Building_Configuration_%i/hFastTrackerQA", icfg), o2::math_utils::abs(nV0Hits[i]));
           }
-          for (uint32_t ih = 0; !useSecondaryLUT && ih < fastTracker[icfg]->getNHits(); ih++) {
+          for (uint32_t ih = 0; !secondaryLutSettings.useSecondaryLUT && ih < fastTracker[icfg]->getNHits(); ih++) {
             fillHistFullName<TH2>(Form("V0Building_Configuration_%i/hFastTrackerHits", icfg), fastTracker[icfg]->getHitZ(ih), std::hypot(fastTracker[icfg]->getHitX(ih), fastTracker[icfg]->getHitY(ih)));
           }
         }
@@ -1719,7 +1725,7 @@ struct OnTheFlyTracker {
       trackTime = (eventCollisionTimeNS + gRandom->Gaus(0., TimeResolutionNs)) * NsToMus;
       // TODO: flag to separate ghost and reco tracks
       TrackType trackType = isV0Reco[i] ? TrackType::kRecoV0Daug : TrackType::kGhostV0Daug;
-      if (enableSecondarySmearing && useSecondaryLUT) {
+      if (enableSecondarySmearing && secondaryLutSettings.useSecondaryLUT) {
         tracksV0Daugs[i] = TrackAlice3{v0DaughterTrackParCovsTracked[i], mcParticle.globalIndex(), trackTime, TimeResolutionUs, true, false, true, i + 2, nV0SiliconHits[i], nV0TPCHits[i], trackType};
         tracksV0Daugs[i].trackIU = v0HitRadii[i][0];
         tracksV0Daugs[i].trackOU = v0HitRadii[i][1];
@@ -2359,7 +2365,7 @@ struct OnTheFlyTracker {
     fillTracksInfo(ghostPrimaries, primaryVertex);
 
     // do bookkeeping of fastTracker tracking
-    if (enableSecondarySmearing && !useSecondaryLUT) {
+    if (enableSecondarySmearing && !secondaryLutSettings.useSecondaryLUT) {
       histos.fill(HIST("hCovMatOK"), 0.0f, fastTracker[icfg]->getCovMatNotOK());
       histos.fill(HIST("hCovMatOK"), 1.0f, fastTracker[icfg]->getCovMatOK());
     }
@@ -2458,7 +2464,7 @@ struct OnTheFlyTracker {
         trackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
         computeBremsstrahlungLoss(mcParticle, trackParCov);
         reconstructed = mSmearer[icfg]->smearTrack(trackParCov, mcParticle.pdgCode(), dNdEta);
-      } else if (shortLivedToBeHandled && fastPrimaryTrackerSettings.fastTrackShortLivedParticles && !(useSecondaryLUT && isSecondary)) {
+      } else if (shortLivedToBeHandled && fastPrimaryTrackerSettings.fastTrackShortLivedParticles && !(secondaryLutSettings.useSecondaryLUT && isSecondary)) {
         o2::track::TrackParCov perfectTrackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
         perfectTrackParCov.setPID(pdgCodeToPID(mcParticle.pdgCode()));
         computeBremsstrahlungLoss(mcParticle, perfectTrackParCov);
@@ -2479,12 +2485,12 @@ struct OnTheFlyTracker {
         o2::track::TrackParCov perfectTrackParCov = o2::upgrade::convertMCParticleToO2Track(mcParticle, pdgDB);
         // efficiency QA (doExtraQA) denominator: findable secondaries (>= minFindableSiliconLayers crossed
         // silicon layers) of the species that are tracked (with a secondary LUT if LUTs are used)
-        const bool isTracked = !useSecondaryLUT || mSecondarySmearer[icfg]->hasTable(mcParticle.pdgCode());
+        const bool isTracked = !secondaryLutSettings.useSecondaryLUT || mSecondarySmearer[icfg]->hasTable(mcParticle.pdgCode());
         const bool isFindable = doExtraQA && isTracked && fastTracker[icfg]->countSiliconLayerHits(perfectTrackParCov).count >= minFindableSiliconLayers;
         if (isFindable) {
           fillSecondaryEffQA(mcParticle.pdgCode(), perfectTrackParCov, "Gen");
         }
-        if (useSecondaryLUT) {
+        if (secondaryLutSettings.useSecondaryLUT) {
           trackParCov = perfectTrackParCov;
           computeBremsstrahlungLoss(mcParticle, trackParCov);
           trackParCov.setPID(pdgCodeToPID(mcParticle.pdgCode()));
@@ -2576,7 +2582,7 @@ struct OnTheFlyTracker {
     }
 
     o2::vertexing::PVertex primaryVertex;
-    const auto vertexTrackCount = useSecondaryLUT ? nReconstructedPrimaries : recoPrimaries.size();
+    const auto vertexTrackCount = secondaryLutSettings.useSecondaryLUT ? nReconstructedPrimaries : recoPrimaries.size();
     if (enablePrimaryVertexing && vertexTrackCount <= MinTracksForReconstructingPV) {
       LOG(info) << "Not enough tracks (" << vertexTrackCount << ") to compute vertex, skipping vertexing and collision population.";
       return;

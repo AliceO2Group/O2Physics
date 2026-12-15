@@ -89,6 +89,7 @@ struct AssociateMCInfoPhoton {
   Produces<o2::aod::EMEMCClusterMCLabels_001> ememcclustermclabels;
 
   Produces<o2::aod::BinnedGenPts> binnedGenPt;
+  Produces<o2::aod::BinnedGenEtaPrimes> binnedGenEtaPrime;
   Produces<o2::aod::BinnedGenElectrons> binnedGenElectrons;
   Produces<o2::aod::BinnedGenDalitzs> binnedGenDalitz;
 
@@ -120,9 +121,9 @@ struct AssociateMCInfoPhoton {
     const AxisSpec axisPt{o2::aod::emmcbinnedgen::generatedPtBins(), "p_{T} (GeV/c)"};
     const AxisSpec axisRapidity{o2::aod::emmcbinnedgen::generatedAbsYBins(), "rapidity |y|"};
 
-    static constexpr uint NParticleNames = 9;
+    static constexpr uint NParticleNames = 10;
     static constexpr std::array<std::string_view, NParticleNames> ParticleNames = {
-      "Gamma", "Pi0", "Eta", "Omega", "Phi",
+      "Gamma", "Pi0", "Eta", "EtaPrime", "Omega", "Phi",
       "ChargedPion", "ChargedKaon", "K0S", "Lambda"};
 
     for (uint i = 0; i < NParticleNames; i++) {
@@ -149,6 +150,7 @@ struct AssociateMCInfoPhoton {
     genGamma.resize(hBinFinder->GetNcells(), 0);
     genPi0.resize(hBinFinder->GetNcells(), 0);
     genEta.resize(hBinFinder->GetNcells(), 0);
+    genEtaPrime.resize(hBinFinder->GetNcells(), 0);
     genPositron.resize(hBinFinder->GetNcells(), 0);
     genElectron.resize(hBinFinder->GetNcells(), 0);
 
@@ -174,6 +176,7 @@ struct AssociateMCInfoPhoton {
   std::vector<uint16_t> genGamma;     // primary, pt, y
   std::vector<uint16_t> genPi0;       // primary, pt, y
   std::vector<uint16_t> genEta;       // primary, pt, y
+  std::vector<uint16_t> genEtaPrime;  // primary, pt, y
   std::vector<uint16_t> genPositron;  // primary positrons, pT, |y|, per MC collision
   std::vector<uint16_t> genElectron;  // primary electrons, pT, |y|, per MC collision
   std::vector<uint16_t> genPi0Dalitz; // primary, pt, y, mee
@@ -480,6 +483,7 @@ struct AssociateMCInfoPhoton {
       std::fill(genGamma.begin(), genGamma.end(), 0);
       std::fill(genPi0.begin(), genPi0.end(), 0);
       std::fill(genEta.begin(), genEta.end(), 0);
+      std::fill(genEtaPrime.begin(), genEtaPrime.end(), 0);
       std::fill(genPi0Dalitz.begin(), genPi0Dalitz.end(), 0);
       std::fill(genEtaDalitz.begin(), genEtaDalitz.end(), 0);
       mcCollisionIter.setCursor(collision.mcCollisionId());
@@ -531,6 +535,16 @@ struct AssociateMCInfoPhoton {
                 registry.fill(HIST("Generated/h2PtY_Accepted_Eta"), mcParticle.pt(), std::fabs(mcParticle.y()));
               }
               break;
+            case Pdg::kEtaPrime:
+              if (requireGammaGammaDecay && !isGammaGammaDecay(mcParticle, mcParticles)) {
+                continue;
+              }
+              registry.fill(HIST("Generated/h2PtY_EtaPrime"), mcParticle.pt(), std::fabs(mcParticle.y()));
+              genEtaPrime[binNumber]++;
+              if (isMesonAccepted) {
+                registry.fill(HIST("Generated/h2PtY_Accepted_EtaPrime"), mcParticle.pt(), std::fabs(mcParticle.y()));
+              }
+              break;
             default:
               break;
           }
@@ -546,6 +560,7 @@ struct AssociateMCInfoPhoton {
         fEventLabels[mcCollisionIter.globalIndex()] = fCounter.events;
         fCounter.events++;
         binnedGenPt(genGamma, genPi0, genEta);
+        binnedGenEtaPrime(genEtaPrime);
         if (fillBinnedGenDalitz) {
           binnedGenDalitz(genPi0Dalitz, genEtaDalitz);
         }

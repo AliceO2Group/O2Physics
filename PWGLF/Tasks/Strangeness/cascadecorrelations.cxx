@@ -89,8 +89,8 @@ using MyCascades = soa::Filtered<aod::CascDataExtSelected>;
 using LabeledCascades = soa::Join<aod::CascDataExt, aod::McCascLabels>;
 
 struct CascadeSelector {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   Produces<aod::CascadeFlags> cascflags;
 
@@ -613,7 +613,7 @@ struct CascadeSelector {
 }; // struct
 
 struct CascadeCorrelations {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
   // Configurables
@@ -648,13 +648,13 @@ struct CascadeCorrelations {
   AxisSpec tpcRowsAxis{160, -0.5, 159.5, "TPC crossed rows"};
 
   // initialize efficiency maps
-  TH1D* hEffXiMin;
-  TH1D* hEffXiPlus;
-  TH1D* hEffOmegaMin;
-  TH1D* hEffOmegaPlus;
+  TH1D* hEffXiMin{};
+  TH1D* hEffXiPlus{};
+  TH1D* hEffOmegaMin{};
+  TH1D* hEffOmegaPlus{};
 
   // used in MC closure test
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   o2::pwglf::ParticleCounter<o2::framework::O2DatabasePDG> mCounter;
 
   void init(InitContext const&)
@@ -950,7 +950,7 @@ struct CascadeCorrelations {
       }
     }
 
-    double weight;
+    double weight = NAN;
     // Some QA on the cascades
     for (auto const& casc : Cascades) {
       if (casc.isSelected() <= 2) { // not exclusively an Omega --> consistent with Xi or both

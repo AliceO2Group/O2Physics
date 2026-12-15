@@ -166,7 +166,7 @@ struct Candidate {
 
 struct LfTreeCreatorClusterStudies {
 
-  Service<o2::ccdb::BasicCCDBManager> mccdb;
+  Service<o2::ccdb::BasicCCDBManager> mccdb{};
   SliceCache mcache;
   int mrunNumber = 0;
   int mcollisionCounter = 0;
