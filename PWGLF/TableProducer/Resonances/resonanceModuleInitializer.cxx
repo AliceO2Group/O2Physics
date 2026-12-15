@@ -1783,22 +1783,6 @@ struct ResonanceDaughterInitializer {
   }
 
   template <bool isMC, typename CollisionType, typename TrackType>
-  bool isMicroTrackSelected(CollisionType const&, TrackType const& track)
-  {
-    if (!std::isfinite(track.dcaXY()) || !std::isfinite(track.dcaZ())) {
-      return false;
-    }
-    if (std::fabs(track.dcaXY()) > TrackCuts.cMaxDCArToPVcut) {
-      return false;
-    }
-    if (std::fabs(track.dcaZ()) > TrackCuts.cMaxDCAzToPVcut || std::fabs(track.dcaZ()) < TrackCuts.cMinDCAzToPVcut) {
-      return false;
-    }
-
-    return true;
-  }
-
-  template <bool isMC, typename CollisionType, typename TrackType>
   bool isTrackSelected(CollisionType const&, TrackType const& track, bool fillSelectionQA = true)
   {
     if (cfgFillQA && fillSelectionQA) {
@@ -2092,7 +2076,7 @@ struct ResonanceDaughterInitializer {
                                   bool& passedPtDependentDCAxy,
                                   bool& passedPtDependentDCAz)
   {
-    return isMicroTrackSelected<isMC>(collision, track) &&
+    return isTrackSelected<isMC>(collision, track, false) &&
            filterTrack(track) &&
            evaluatePtDependentDCA(track, passedPtDependentDCAxy, passedPtDependentDCAz);
   }
