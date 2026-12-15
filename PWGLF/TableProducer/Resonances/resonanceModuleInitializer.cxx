@@ -2074,9 +2074,10 @@ struct ResonanceDaughterInitializer {
   bool isMicroTrackOutputSelected(CollisionType const& collision,
                                   TrackType const& track,
                                   bool& passedPtDependentDCAxy,
-                                  bool& passedPtDependentDCAz)
+                                  bool& passedPtDependentDCAz,
+                                  bool fillSelectionQA = false)
   {
-    return isTrackSelected<isMC>(collision, track, false) &&
+    return isTrackSelected<isMC>(collision, track, fillSelectionQA) &&
            filterTrack(track) &&
            evaluatePtDependentDCA(track, passedPtDependentDCAxy, passedPtDependentDCAz);
   }
@@ -2087,6 +2088,10 @@ struct ResonanceDaughterInitializer {
                                   TrackTableType const& tracks,
                                   TrackPredicate const& keepTrack)
   {
+    // In Micro-only QA, count all gated tracks, even if none passes the final cuts.
+    if (cfgFillQA && FilterForDerivedTables.cfgBypassTrackFill) {
+      return true;
+    }
     constexpr uint8_t FullTrackOutput = 1u << 0;
     constexpr uint8_t MicroTrackOutput = 1u << 1;
     uint8_t requiredOutputs = 0;
@@ -2155,9 +2160,11 @@ struct ResonanceDaughterInitializer {
       }
       bool passedPtDependentDCAxy = false;
       bool passedPtDependentDCAz = false;
+      // Full tracks already fill the common cut flow when both outputs are enabled.
       if (!isMicroTrackOutputSelected<isMC>(collision, track,
                                             passedPtDependentDCAxy,
-                                            passedPtDependentDCAz)) {
+                                            passedPtDependentDCAz,
+                                            FilterForDerivedTables.cfgBypassTrackFill.value)) {
         continue;
       }
       const o2::aod::resomicrodaughter001::DCAEncoding trackSelFlag(
