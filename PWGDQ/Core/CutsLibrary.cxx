@@ -4526,6 +4526,7 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     cut->addCut(VarManager::kIsVertexITSTPC, 0.5, 1.5);
     return cut;
   }
+
   if (nameStr == "eventStandardSel8multAnalysis2") { // kIsSel8 = kIsTriggerTVX && kNoITSROFrameBorder && kNoTimeFrameBorder
     cut->addCut(VarManager::kVtxZ, -10.0, 10.0);
     cut->addCut(VarManager::kIsSel8, 0.5, 1.5);
