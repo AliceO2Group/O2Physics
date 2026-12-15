@@ -118,7 +118,7 @@ struct flowJSPCAnalysis {
   Filter cftrackFilter = (nabs(aod::cftrack::eta) < cfgTrackCuts.cfgEtaMax) && (aod::cftrack::pt > cfgTrackCuts.cfgPtMin) && (aod::cftrack::pt < cfgTrackCuts.cfgPtMax) && ncheckbit(aod::track::trackType, as<uint8_t>(cfgTrackBitMask));
 
   std::unique_ptr<TFormula> multCutFormula;
-  std::array<uint, aod::cfmultset::NMultiplicityEstimators> multCutFormulaParamIndex;
+  std::array<uint, aod::cfmultset::NMultiplicityEstimators> multCutFormulaParamIndex{};
   uint32_t mNhUse = FlowJSPCAnalysis::NhFull;
   uint32_t mNkUse = FlowJSPCAnalysis::NkFull;
 

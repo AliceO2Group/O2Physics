@@ -136,7 +136,7 @@ struct FlowRunbyRun {
   bool correctionsLoaded = false;
 
   // Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
   // Define output
@@ -147,7 +147,7 @@ struct FlowRunbyRun {
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrconfigs;
   std::vector<GFW::CorrConfig> corrconfigsFC;
-  TAxis* fPtAxis;
+  TAxis* fPtAxis{};
   TRandom3* fRndm = new TRandom3(0);
   int lastRunNumer = -1;
   std::vector<int> runNumbers;                                        // vector of run numbers
@@ -197,7 +197,7 @@ struct FlowRunbyRun {
   double mMinSeconds{-1.};
   std::unordered_map<int, TH2*> gHadronicRate;
   ctpRateFetcher mRateFetcher;
-  TH2* gCurrentHadronicRate;
+  TH2* gCurrentHadronicRate{};
 
   // Additional Event selection cuts - Copy from flowGenericFramework.cxx
   TF1* fMultPVCutLow = nullptr;
@@ -287,7 +287,7 @@ struct FlowRunbyRun {
   template <char... chars>
   void fillProfile(const GFW::CorrConfig& corrconf, const std::shared_ptr<TProfile>& profile, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -302,7 +302,7 @@ struct FlowRunbyRun {
 
   void fillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;

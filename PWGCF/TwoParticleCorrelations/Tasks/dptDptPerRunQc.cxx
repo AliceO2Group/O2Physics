@@ -63,7 +63,7 @@ std::shared_ptr<TH1> gCurrentCollisionOrbitAfter;
 
 struct DptDptPerRunQc {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int mRunNumber{-1};
   double mMinSeconds{-1.};

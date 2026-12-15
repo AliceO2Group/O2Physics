@@ -153,17 +153,12 @@ template <typename TrackType>
 class FemtoPair
 {
  public:
-  FemtoPair() {}
-  FemtoPair(TrackType const& first, TrackType const& second)
+  FemtoPair() = default;
+  FemtoPair(TrackType const& first, TrackType const& second) : _first(first), _second(second)
   {
-    _first = first;
-    _second = second;
   }
-  FemtoPair(TrackType const& first, TrackType const& second, const bool& isidentical)
+  FemtoPair(TrackType const& first, TrackType const& second, const bool& isidentical) : _first(first), _second(second), _isidentical(isidentical)
   {
-    _first = first;
-    _second = second;
-    _isidentical = isidentical;
   }
 
   FemtoPair(const FemtoPair& obj)
@@ -176,7 +171,7 @@ class FemtoPair
     SetFirstParticle(obj->GetFirstParticle());
     SetSecondParticle(obj->GetSecondParticle());
   }
-  ~FemtoPair() {}
+  ~FemtoPair() = default;
   FemtoPair& operator=(const FemtoPair& obj)
   {
     if (this != &obj) {
