@@ -2027,6 +2027,21 @@ struct ResonanceDaughterInitializer {
     return passedPtDependentDCAxy && passedPtDependentDCAz;
   }
 
+  /// Full and Micro share the flag layout defined by the data model.
+  template <typename TrackType>
+  static uint8_t buildTrackFlags(TrackType const& track)
+  {
+    using Flags = aod::resodaughter::ResoTrackFlags;
+    return (track.passedITSRefit() ? Flags::kPassedITSRefit : 0) |
+           (track.passedTPCRefit() ? Flags::kPassedTPCRefit : 0) |
+           (track.isGlobalTrackWoDCA() ? Flags::kIsGlobalTrackWoDCA : 0) |
+           (track.isGlobalTrack() ? Flags::kIsGlobalTrack : 0) |
+           (track.isPrimaryTrack() ? Flags::kIsPrimaryTrack : 0) |
+           (track.isPVContributor() ? Flags::kIsPVContributor : 0) |
+           (track.hasTOF() ? Flags::kHasTOF : 0) |
+           (track.sign() > 0 ? Flags::kSign : 0);
+  }
+
   template <bool isMC, typename CollisionType, typename TrackType>
   bool isFullTrackOutputSelected(CollisionType const& collision,
                                  TrackType const& track,
@@ -2113,14 +2128,7 @@ struct ResonanceDaughterInitializer {
       }
       const o2::aod::resomicrodaughter001::DCAEncoding trackSelFlag(
         track.dcaXY(), track.dcaZ(), passedPtDependentDCAxy, passedPtDependentDCAz);
-      uint8_t trackFlags = (track.passedITSRefit() << 0) |
-                           (track.passedTPCRefit() << 1) |
-                           (track.isGlobalTrackWoDCA() << 2) |
-                           (track.isGlobalTrack() << 3) |
-                           (track.isPrimaryTrack() << 4) |
-                           (track.isPVContributor() << 5) |
-                           (track.hasTOF() << 6) |
-                           ((track.sign() > 0) << 7); // sign +1: 1, -1: 0
+      const auto trackFlags = buildTrackFlags(track);
       if (cfgFillQA && cfgDetailTrackQA) {
         qaRegistry.fill(HIST("QA/h4MicroTrackPtEtaPhi"), track.pt(), track.eta(), track.phi());
         qaRegistry.fill(HIST("QA/h2MicroTrackDCAxyVsPt"), track.pt(), track.dcaXY());
@@ -2190,14 +2198,7 @@ struct ResonanceDaughterInitializer {
       if (!isFullTrackOutputSelected<isMC>(collision, track)) {
         continue;
       }
-      uint8_t trackFlags = (track.passedITSRefit() << 0) |
-                           (track.passedTPCRefit() << 1) |
-                           (track.isGlobalTrackWoDCA() << 2) |
-                           (track.isGlobalTrack() << 3) |
-                           (track.isPrimaryTrack() << 4) |
-                           (track.isPVContributor() << 5) |
-                           (track.hasTOF() << 6) |
-                           ((track.sign() > 0) << 7); // sign +1: 1, -1: 0
+      const auto trackFlags = buildTrackFlags(track);
       if (cfgFillQA && cfgDetailTrackQA) {
         qaRegistry.fill(HIST("QA/h4TrackPtEtaPhi"), track.pt(), track.eta(), track.phi());
         qaRegistry.fill(HIST("QA/h2TrackDCAxyVsPt"), track.pt(), track.dcaXY());
