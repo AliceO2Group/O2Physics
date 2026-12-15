@@ -4527,6 +4527,15 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     return cut;
   }
 
+  if (nameStr == "eventStandardSel8multAnalysisITSLayersAll") { // kIsSel8 = kIsTriggerTVX && kNoITSROFrameBorder && kNoTimeFrameBorder
+    cut->addCut(VarManager::kVtxZ, -10.0, 10.0);
+    cut->addCut(VarManager::kIsSel8, 0.5, 1.5);
+    cut->addCut(VarManager::kIsNoSameBunch, 0.5, 1.5);
+    cut->addCut(VarManager::kIsVertexITSTPC, 0.5, 1.5);
+    cut->addCut(VarManager::kIsGoodITSLayersAll, 0.5, 1.5);
+    return cut;
+  }
+
   if (nameStr == "eventStandardSel8VtxQuality1") { // kIsSel8 = kIsTriggerTVX && kNoITSROFrameBorder && kNoTimeFrameBorder
     cut->addCut(VarManager::kVtxZ, -10.0, 10.0);
     cut->addCut(VarManager::kIsSel8, 0.5, 1.5);
