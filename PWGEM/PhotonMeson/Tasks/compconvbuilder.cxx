@@ -88,7 +88,7 @@ struct Compconvbuilder {
     LFBuilderAll = 5,
     EMBuilderAll = 6,
     NConversionBuilder = 7
-  
+
   };
 
   static constexpr std::array<std::string_view, NConversionBuilder> kConversionBuilder = {"EMBuilder/", "LFBuilder/", "EMOnly/", "LFOnly/", "Common/", "LFBuilderAll/", "EMBuilderAll/"};
@@ -793,15 +793,15 @@ struct Compconvbuilder {
         if (selStage != kNLFPhotonSels - 1) {
           continue;
         }
-        //fill before mc check for purity
-        fillRecoV0Info<LFBuilderAll>(v0); 
+        // fill before mc check for purity
+        fillRecoV0Info<LFBuilderAll>(v0);
 
         if (!isTruePrimGamma) {
           continue;
         }
-        
+
         auto v0MC = v0.v0MCCore_as<soa::Join<aod::V0MCCores, aod::V0MCCollRefs>>();
-        fillRecoV0Info<LFBuilder>(v0); 
+        fillRecoV0Info<LFBuilder>(v0);
         fillMCV0Info<LFBuilder>(v0, v0MC, posTrack);
       }
     }
@@ -874,7 +874,7 @@ struct Compconvbuilder {
   void processConvV0s(MyCollisions const& collisions,
                       MyMCCollisions const&,
                       aod::EMMCParticles const& mcparticles,
-                      MyTracksIUMC const& tracks) 
+                      MyTracksIUMC const& tracks)
   {
     for (const auto& collision : collisions) {
 
