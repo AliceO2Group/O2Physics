@@ -73,7 +73,7 @@ struct CaloClusterProducer {
   Configurable<std::string> calibPath{"calibPath", "PHS/Calib/CalibParams", "path to Calibration snapshot"};
   Configurable<std::string> l1phasePath{"l1phasePath", "PHS/Calib/L1phase", "path to L1phase snapshot"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
   std::unique_ptr<o2::phos::Clusterer> clusterizerPHOS;
@@ -306,7 +306,7 @@ struct CaloClusterProducer {
         if (e == 0) {
           continue;
         }
-        float posX, posZ;
+        float posX = NAN, posZ = NAN;
         clu.getLocalPosition(posX, posZ);
 
         // Correction for the depth of the shower starting point (TDR p 127)
@@ -622,7 +622,7 @@ struct CaloClusterProducer {
         if (e == 0) {
           continue;
         }
-        float posX, posZ;
+        float posX = NAN, posZ = NAN;
         clu.getLocalPosition(posX, posZ);
 
         // Correction for the depth of the shower starting point (TDR p 127)
@@ -969,8 +969,8 @@ struct CaloClusterProducer {
         continue;
       }
       // calculate coordinate in PHOS plane
-      int16_t module;
-      float trackX, trackZ;
+      int16_t module = 0;
+      float trackX = NAN, trackZ = NAN;
       auto trackPar = getTrackPar(track);
       if (impactOnPHOS(trackPar, track.trackEtaEmcal(), track.trackPhiEmcal(), track.collision().posZ(), module, trackX, trackZ)) {
         int index = cpvMatchIndex(module, trackX, trackZ);
@@ -1025,7 +1025,7 @@ struct CaloClusterProducer {
         if (e == 0) {
           continue;
         }
-        float posX, posZ;
+        float posX = NAN, posZ = NAN;
         clu.getLocalPosition(posX, posZ);
 
         // Correction for the depth of the shower starting point (TDR p 127)
@@ -1400,8 +1400,8 @@ struct CaloClusterProducer {
         continue;
       }
       // calculate coordinate in PHOS plane
-      int16_t module;
-      float trackX, trackZ;
+      int16_t module = 0;
+      float trackX = NAN, trackZ = NAN;
       auto trackPar = getTrackPar(track);
       if (impactOnPHOS(trackPar, track.trackEtaEmcal(), track.trackPhiEmcal(), track.collision().posZ(), module, trackX, trackZ)) {
         int index = cpvMatchIndex(module, trackX, trackZ);
@@ -1455,7 +1455,7 @@ struct CaloClusterProducer {
         if (e == 0) {
           continue;
         }
-        float posX, posZ;
+        float posX = NAN, posZ = NAN;
         clu.getLocalPosition(posX, posZ);
 
         // Correction for the depth of the shower starting point (TDR p 127)
