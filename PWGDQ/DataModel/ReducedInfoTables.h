@@ -1209,6 +1209,8 @@ DECLARE_SOA_COLUMN(DileptonPt, dileptonPt, float);                           //!
 DECLARE_SOA_COLUMN(DileptonEta, dileptonEta, float);                         //!
 DECLARE_SOA_COLUMN(DileptonPhi, dileptonPhi, float);                         //!
 DECLARE_SOA_COLUMN(DileptonSign, dileptonSign, int);                         //!
+DECLARE_SOA_COLUMN(LeptonSign1, leptonSign1, int);                           //!
+DECLARE_SOA_COLUMN(LeptonSign2, leptonSign2, int);                           //!
 DECLARE_SOA_COLUMN(DileptonTPCnSigmaEl1, dileptonTPCnSigmaEl1, float);       //!
 DECLARE_SOA_COLUMN(DileptonTPCnSigmaPi1, dileptonTPCnSigmaPi1, float);       //!
 DECLARE_SOA_COLUMN(DileptonTPCnSigmaPr1, dileptonTPCnSigmaPr1, float);       //!
@@ -1256,6 +1258,26 @@ DECLARE_SOA_COLUMN(VertexingTauzProjected, vertexingTauzProjected, float);   //!
 DECLARE_SOA_COLUMN(VertexingTauxyProjected, vertexingTauxyProjected, float); //!
 DECLARE_SOA_BITMAP_COLUMN(DileptonFilterMap, dileptonFilterMap, 32);         //!
 DECLARE_SOA_BITMAP_COLUMN(QuadFilterMap, quadFilterMap, 32);                 //!
+
+DECLARE_SOA_COLUMN(MassDefaultDilepton, massDefaultDilepton, float);                   //!
+DECLARE_SOA_COLUMN(DeltaRLeptonTrackMin, deltaRLeptonTrackMin, float);                 //!
+DECLARE_SOA_COLUMN(DeltaRLeptonTrackMax, deltaRLeptonTrackMax, float);                 //!
+DECLARE_SOA_COLUMN(DeltaPhiDileptonDitrack, deltaPhiDileptonDitrack, float);           //!
+DECLARE_SOA_COLUMN(PtBalanceDileptonDitrack, ptBalanceDileptonDitrack, float);         //!
+DECLARE_SOA_COLUMN(CosThetaDileptonQuadHelicity, cosThetaDileptonQuadHelicity, float); //!
+DECLARE_SOA_COLUMN(CosThetaTrackDitrackHelicity, cosThetaTrackDitrackHelicity, float); //!
+DECLARE_SOA_COLUMN(PhiDecayPlanes, phiDecayPlanes, float);                             //!
+DECLARE_SOA_COLUMN(CosOpenDileptonTrackMax, cosOpenDileptonTrackMax, float);           //!
+DECLARE_SOA_COLUMN(CosOpenDileptonTrackMin, cosOpenDileptonTrackMin, float);           //!
+DECLARE_SOA_COLUMN(CosOpenTracksQuadRest, cosOpenTracksQuadRest, float);               //!
+DECLARE_SOA_COLUMN(TrackTOFNSigmaPi1, trackTOFNSigmaPi1, float);                       //!
+DECLARE_SOA_COLUMN(TrackTOFNSigmaPi2, trackTOFNSigmaPi2, float);                       //!
+DECLARE_SOA_COLUMN(TrackDcaXY1, trackDcaXY1, float);                                   //!
+DECLARE_SOA_COLUMN(TrackDcaZ1, trackDcaZ1, float);                                     //!
+DECLARE_SOA_COLUMN(TrackDcaXY2, trackDcaXY2, float);                                   //!
+DECLARE_SOA_COLUMN(TrackDcaZ2, trackDcaZ2, float);                                     //!
+DECLARE_SOA_COLUMN(TrackITSClusterMap1, trackITSClusterMap1, uint8_t);                 //!
+DECLARE_SOA_COLUMN(TrackITSClusterMap2, trackITSClusterMap2, uint8_t);                 //!
 } // namespace dileptonTrackTrackCandidate
 
 DECLARE_SOA_TABLE(DileptonTrackTrackCandidates, "AOD", "RTDQUADPLET", //!
@@ -1273,6 +1295,8 @@ DECLARE_SOA_TABLE(DileptonTrackTrackCandidates, "AOD", "RTDQUADPLET", //!
                   dileptonTrackTrackCandidate::DileptonEta,
                   dileptonTrackTrackCandidate::DileptonPhi,
                   dileptonTrackTrackCandidate::DileptonSign,
+                  dileptonTrackTrackCandidate::LeptonSign1,
+                  dileptonTrackTrackCandidate::LeptonSign2,
                   dileptonTrackTrackCandidate::DileptonTPCnSigmaEl1,
                   dileptonTrackTrackCandidate::DileptonTPCnSigmaPi1,
                   dileptonTrackTrackCandidate::DileptonTPCnSigmaPr1,
@@ -1320,6 +1344,46 @@ DECLARE_SOA_TABLE(DileptonTrackTrackCandidates, "AOD", "RTDQUADPLET", //!
                   dileptonTrackTrackCandidate::VertexingTauxyProjected);
 
 using DileptonTrackTrackCandidate = DileptonTrackTrackCandidates::iterator;
+
+DECLARE_SOA_TABLE(DileptonTrackTrackCandidatesExtra, "AOD", "RTDQUADEXTRA", //!
+                  bc::RunNumber, collision::PosX, collision::PosY, collision::PosZ, collision::NumContrib, cent::CentFT0C,
+                  reducedpair::McDecision,
+                  dileptonTrackTrackCandidate::QuadFilterMap,
+                  dileptonTrackTrackCandidate::MassDefaultDilepton,
+                  dilepton_track_index::Pt1,
+                  dilepton_track_index::Pt2,
+                  dilepton_track_index::Eta1,
+                  dilepton_track_index::Eta2,
+                  dilepton_track_index::Phi1,
+                  dilepton_track_index::Phi2,
+                  dileptonTrackTrackCandidate::DeltaRLeptonTrackMin,
+                  dileptonTrackTrackCandidate::DeltaRLeptonTrackMax,
+                  dileptonTrackTrackCandidate::DeltaPhiDileptonDitrack,
+                  dileptonTrackTrackCandidate::PtBalanceDileptonDitrack,
+                  dileptonTrackTrackCandidate::CosThetaDileptonQuadHelicity,
+                  dileptonTrackTrackCandidate::CosThetaTrackDitrackHelicity,
+                  dileptonTrackTrackCandidate::PhiDecayPlanes,
+                  dileptonTrackTrackCandidate::CosOpenDileptonTrackMax,
+                  dileptonTrackTrackCandidate::CosOpenDileptonTrackMin,
+                  dileptonTrackTrackCandidate::CosOpenTracksQuadRest,
+                  dilepton_track_index::TOFNSigmaEl1,
+                  dilepton_track_index::TOFNSigmaEl2,
+                  dileptonTrackTrackCandidate::TrackTOFNSigmaPi1,
+                  dileptonTrackTrackCandidate::TrackTOFNSigmaPi2,
+                  dilepton_track_index::DcaXY1,
+                  dilepton_track_index::DcaZ1,
+                  dilepton_track_index::DcaXY2,
+                  dilepton_track_index::DcaZ2,
+                  dileptonTrackTrackCandidate::TrackDcaXY1,
+                  dileptonTrackTrackCandidate::TrackDcaZ1,
+                  dileptonTrackTrackCandidate::TrackDcaXY2,
+                  dileptonTrackTrackCandidate::TrackDcaZ2,
+                  dilepton_track_index::ITSClusterMap1,
+                  dilepton_track_index::ITSClusterMap2,
+                  dileptonTrackTrackCandidate::TrackITSClusterMap1,
+                  dileptonTrackTrackCandidate::TrackITSClusterMap2);
+
+using DileptonTrackTrackCandidateExtra = DileptonTrackTrackCandidatesExtra::iterator;
 
 namespace v0bits
 {
