@@ -2077,52 +2077,31 @@ struct ResonanceDaughterInitializer {
                                   bool& passedPtDependentDCAz,
                                   bool fillSelectionQA = false)
   {
-    return isTrackSelected<isMC>(collision, track, fillSelectionQA) &&
-           filterTrack(track) &&
+    return isFullTrackOutputSelected<isMC>(collision, track, fillSelectionQA) &&
            evaluatePtDependentDCA(track, passedPtDependentDCAxy, passedPtDependentDCAz);
   }
 
-  /// Check that every enabled track output will receive at least one row.
+  /// Keep the Full output gate, but avoid selecting Micro-only tracks twice.
   template <bool isMC, typename CollisionType, typename TrackTableType, typename TrackPredicate>
-  bool hasTracksForEnabledOutputs(CollisionType const& collision,
-                                  TrackTableType const& tracks,
-                                  TrackPredicate const& keepTrack)
+  bool passesTrackOutputGate(CollisionType const& collision,
+                             TrackTableType const& tracks,
+                             TrackPredicate const& keepTrack)
   {
-    // In Micro-only QA, count all gated tracks, even if none passes the final cuts.
-    if (cfgFillQA && FilterForDerivedTables.cfgBypassTrackFill) {
+    if (FilterForDerivedTables.cfgBypassTrackFill) {
       return true;
     }
-    constexpr uint8_t FullTrackOutput = 1u << 0;
-    constexpr uint8_t MicroTrackOutput = 1u << 1;
-    uint8_t requiredOutputs = 0;
-    if (!FilterForDerivedTables.cfgBypassTrackFill.value) {
-      requiredOutputs |= FullTrackOutput;
-    }
-    if (FilterForDerivedTables.cfgFillMicroTracks.value) {
-      requiredOutputs |= MicroTrackOutput;
-    }
-
-    uint8_t availableOutputs = 0;
     for (auto const& track : tracks) {
       if (!keepTrack(track)) {
         continue;
       }
-      if ((requiredOutputs & FullTrackOutput) != 0 &&
-          (availableOutputs & FullTrackOutput) == 0 &&
-          isFullTrackOutputSelected<isMC>(collision, track, false)) {
-        availableOutputs |= FullTrackOutput;
-      }
-      if ((requiredOutputs & MicroTrackOutput) != 0 &&
-          (availableOutputs & MicroTrackOutput) == 0) {
+      // A track passing Micro selection also passes Full selection.
+      if (FilterForDerivedTables.cfgFillMicroTracks) {
         bool passedPtDependentDCAxy = false;
         bool passedPtDependentDCAz = false;
-        if (isMicroTrackOutputSelected<isMC>(collision, track,
-                                             passedPtDependentDCAxy,
-                                             passedPtDependentDCAz)) {
-          availableOutputs |= MicroTrackOutput;
+        if (isMicroTrackOutputSelected<isMC>(collision, track, passedPtDependentDCAxy, passedPtDependentDCAz)) {
+          return true;
         }
-      }
-      if (availableOutputs == requiredOutputs) {
+      } else if (isFullTrackOutputSelected<isMC>(collision, track, false)) {
         return true;
       }
     }
@@ -2709,7 +2688,7 @@ struct ResonanceDaughterInitializer {
                                           v0sPerCollision, cascadesPerCollision, pairSelection)) {
       return;
     }
-    if (!hasTracksForEnabledOutputs<false>(collision, tracksThisCollision, pairSelection)) {
+    if (!passesTrackOutputGate<false>(collision, tracksThisCollision, pairSelection)) {
       return;
     }
     fillTrackTables<false>(collision, tracksThisCollision, pairSelection);
@@ -2732,7 +2711,7 @@ struct ResonanceDaughterInitializer {
     pairSelection.useV0Candidates = true;
     pairSelection.v0Candidates =
       collectSelectedV0Daughters<false>(collision, v0sThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!hasTracksForEnabledOutputs<false>(collision, tracksThisCollision, pairSelection)) {
+    if (!passesTrackOutputGate<false>(collision, tracksThisCollision, pairSelection)) {
       return;
     }
     fillTrackTables<false>(collision, tracksThisCollision, pairSelection);
@@ -2755,7 +2734,7 @@ struct ResonanceDaughterInitializer {
     pairSelection.useCascadeCandidates = true;
     pairSelection.cascadeCandidates =
       collectSelectedCascadeDaughters<false>(collision, cascadesThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!hasTracksForEnabledOutputs<false>(collision, tracksThisCollision, pairSelection)) {
+    if (!passesTrackOutputGate<false>(collision, tracksThisCollision, pairSelection)) {
       return;
     }
     fillTrackTables<false>(collision, tracksThisCollision, pairSelection);
@@ -2792,7 +2771,7 @@ struct ResonanceDaughterInitializer {
                                          v0sMCPerCollision, cascadesMCPerCollision, pairSelection)) {
       return;
     }
-    if (!hasTracksForEnabledOutputs<true>(collision, tracksThisCollision, pairSelection)) {
+    if (!passesTrackOutputGate<true>(collision, tracksThisCollision, pairSelection)) {
       return;
     }
     fillTrackTables<true>(collision, tracksThisCollision, pairSelection);
@@ -2813,7 +2792,7 @@ struct ResonanceDaughterInitializer {
     pairSelection.useV0Candidates = true;
     pairSelection.v0Candidates =
       collectSelectedV0Daughters<true>(collision, v0sThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!hasTracksForEnabledOutputs<true>(collision, tracksThisCollision, pairSelection)) {
+    if (!passesTrackOutputGate<true>(collision, tracksThisCollision, pairSelection)) {
       return;
     }
     fillTrackTables<true>(collision, tracksThisCollision, pairSelection);
@@ -2834,7 +2813,7 @@ struct ResonanceDaughterInitializer {
     pairSelection.useCascadeCandidates = true;
     pairSelection.cascadeCandidates =
       collectSelectedCascadeDaughters<true>(collision, cascadesThisCollision, tracks, pairSelection.useGlobalDaughterVeto);
-    if (!hasTracksForEnabledOutputs<true>(collision, tracksThisCollision, pairSelection)) {
+    if (!passesTrackOutputGate<true>(collision, tracksThisCollision, pairSelection)) {
       return;
     }
     fillTrackTables<true>(collision, tracksThisCollision, pairSelection);
