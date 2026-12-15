@@ -1698,7 +1698,7 @@ struct ResonanceDaughterInitializer {
   }
 
   template <typename CollisionType, typename V0Type, typename TrackType>
-  bool filterV0(CollisionType const& collision, V0Type const& v0, TrackType const&)
+  bool filterV0(CollisionType const& collision, V0Type const& v0, TrackType const& posTrack, TrackType const& negTrack)
   {
     if (!FilterForDerivedTables.cfgFillK0s && !FilterForDerivedTables.cfgFillLambda0) {
       return true;
@@ -1717,8 +1717,6 @@ struct ResonanceDaughterInitializer {
     }
 
     const float decayLengthOverMomentum = v0.distovertotmom(collision.posX(), collision.posY(), collision.posZ());
-    const auto posTrack = v0.template posTrack_as<TrackType>();
-    const auto negTrack = v0.template negTrack_as<TrackType>();
     const bool bypassDaughterPID = SecondaryCuts.cfgByPassDauPIDSelection;
     const float daughterPIDCut = TrackCuts.pidnSigmaPreSelectionCut.value;
     bool selected = false;
@@ -1783,15 +1781,13 @@ struct ResonanceDaughterInitializer {
     return true;
   }
 
-  template <bool isMC, typename CollisionType, typename V0Type, typename TrackType>
-  bool isV0Selected(CollisionType const&, V0Type const& v0, TrackType const&, bool fillSelectionQA = true)
+  template <bool isMC, typename V0Type, typename TrackType>
+  bool isV0Selected(V0Type const& v0, TrackType const& posTrack, TrackType const& negTrack, bool fillSelectionQA = true)
   {
     if (cfgFillQA && fillSelectionQA) {
       qaRegistry.fill(HIST("QA/hGoodV0Indices"), 0.5);
     }
 
-    auto posTrack = v0.template posTrack_as<TrackType>();
-    auto negTrack = v0.template negTrack_as<TrackType>();
     if (posTrack.tpcNClsCrossedRows() < V0Cuts.mincrossedrowsV0s || negTrack.tpcNClsCrossedRows() < V0Cuts.mincrossedrowsV0s) {
       return false;
     }
@@ -1824,13 +1820,12 @@ struct ResonanceDaughterInitializer {
   }
 
   template <bool isMC, typename CollisionType, typename CascType, typename TrackType>
-  bool isCascSelected(CollisionType const& collision, CascType const& casc, TrackType const&, bool fillSelectionQA = true)
+  bool isCascSelected(CollisionType const& collision, CascType const& casc, TrackType const& bachelor, bool fillSelectionQA = true)
   {
     if (cfgFillQA && fillSelectionQA) {
       qaRegistry.fill(HIST("QA/hGoodCascIndices"), 0.5);
     }
 
-    auto bachelor = casc.template bachelor_as<TrackType>();
     if (bachelor.tpcNClsCrossedRows() < CascadeCuts.cfgMinCrossedRowsCascBach) {
       return false;
     }
@@ -1888,13 +1883,15 @@ struct ResonanceDaughterInitializer {
   template <bool isMC, typename CollisionType, typename V0Type, typename TrackType>
   SelectedCandidateDaughters collectSelectedV0Daughters(CollisionType const& collision,
                                                         V0Type const& v0s,
-                                                        TrackType const& tracks,
+                                                        TrackType const&,
                                                         bool useGlobalDaughterVeto)
   {
     SelectedCandidateDaughters selectedCandidates{useGlobalDaughterVeto};
     for (auto const& v0 : v0s) {
-      if (!isV0Selected<isMC>(collision, v0, tracks, false) ||
-          !filterV0(collision, v0, tracks)) {
+      const auto posTrack = v0.template posTrack_as<TrackType>();
+      const auto negTrack = v0.template negTrack_as<TrackType>();
+      if (!isV0Selected<isMC>(v0, posTrack, negTrack, false) ||
+          !filterV0(collision, v0, posTrack, negTrack)) {
         continue;
       }
       if (!useGlobalDaughterVeto) {
@@ -1913,12 +1910,13 @@ struct ResonanceDaughterInitializer {
   template <bool isMC, typename CollisionType, typename CascType, typename TrackType>
   SelectedCandidateDaughters collectSelectedCascadeDaughters(CollisionType const& collision,
                                                              CascType const& cascades,
-                                                             TrackType const& tracks,
+                                                             TrackType const&,
                                                              bool useGlobalDaughterVeto)
   {
     SelectedCandidateDaughters selectedCandidates{useGlobalDaughterVeto};
     for (auto const& casc : cascades) {
-      if (!isCascSelected<isMC>(collision, casc, tracks, false)) {
+      const auto bachelor = casc.template bachelor_as<TrackType>();
+      if (!isCascSelected<isMC>(collision, casc, bachelor, false)) {
         continue;
       }
       if (!useGlobalDaughterVeto) {
@@ -2320,23 +2318,22 @@ struct ResonanceDaughterInitializer {
    * @tparam isMC Boolean indicating if it's MC
    * @tparam CollisionType Type of collision
    * @tparam V0Type Type of V0
-   * @tparam TrackType Type of track
+   * @tparam TrackType Track table for daughter lookups
    * @param collision Collision data
    * @param v0s V0 data
-   * @param tracks Track data
    */
   template <bool isMC, typename CollisionType, typename V0Type, typename TrackType>
-  void fillV0s(CollisionType const& collision, V0Type const& v0s, TrackType const& tracks)
+  void fillV0s(CollisionType const& collision, V0Type const& v0s, TrackType const&)
   {
     for (auto const& v0 : v0s) {
-      if (!isV0Selected<isMC>(collision, v0, tracks)) {
-        continue;
-      }
-      if (!filterV0(collision, v0, tracks)) {
-        continue;
-      }
       const auto posTrack = v0.template posTrack_as<TrackType>();
       const auto negTrack = v0.template negTrack_as<TrackType>();
+      if (!isV0Selected<isMC>(v0, posTrack, negTrack)) {
+        continue;
+      }
+      if (!filterV0(collision, v0, posTrack, negTrack)) {
+        continue;
+      }
       const std::array<int, 2> childIDs{v0.posTrackId(), v0.negTrackId()}; // Original track IDs for downstream pair-level shared-daughter rejection
       reso2v0s(collision.globalIndex(),
                v0.pt(),
@@ -2448,21 +2445,20 @@ struct ResonanceDaughterInitializer {
    * @tparam isMC Boolean indicating if it's MC
    * @tparam CollisionType Type of collision
    * @tparam CascType Type of cascade
-   * @tparam TrackType Type of track
+   * @tparam TrackType Track table for daughter lookups
    * @param collision Collision data
    * @param cascades Cascade data
-   * @param tracks Track data
    */
   template <bool isMC, typename CollisionType, typename CascType, typename TrackType>
-  void fillCascades(CollisionType const& collision, CascType const& cascades, TrackType const& tracks)
+  void fillCascades(CollisionType const& collision, CascType const& cascades, TrackType const&)
   {
     for (auto const& casc : cascades) {
-      if (!isCascSelected<isMC>(collision, casc, tracks)) {
+      const auto bachelor = casc.template bachelor_as<TrackType>();
+      if (!isCascSelected<isMC>(collision, casc, bachelor)) {
         continue;
       }
       const auto posTrack = casc.template posTrack_as<TrackType>();
       const auto negTrack = casc.template negTrack_as<TrackType>();
-      const auto bachelor = casc.template bachelor_as<TrackType>();
       const std::array<int, 3> childIDs{casc.posTrackId(), casc.negTrackId(), casc.bachelorId()}; // Original track IDs for downstream pair-level shared-daughter rejection
       reso2cascades(collision.globalIndex(),
                     casc.pt(),
