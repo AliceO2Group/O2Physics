@@ -122,7 +122,7 @@ struct CellMonitor {
     if (mVetoBCID->length()) {
       std::stringstream parser(mVetoBCID.value);
       std::string token;
-      int bcid;
+      int bcid = 0;
       while (std::getline(parser, token, ',')) {
         bcid = std::stoi(token);
         LOG(info) << "Veto BCID " << bcid;
@@ -132,7 +132,7 @@ struct CellMonitor {
     if (mSelectBCID.value != "all") {
       std::stringstream parser(mSelectBCID.value);
       std::string token;
-      int bcid;
+      int bcid = 0;
       while (std::getline(parser, token, ',')) {
         bcid = std::stoi(token);
         LOG(info) << "Select BCID " << bcid;

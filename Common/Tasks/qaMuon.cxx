@@ -19,6 +19,7 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/PhysicsConstants.h>
+#include <CommonUtils/ConfigurableParam.h>
 #include <DataFormatsMCH/Cluster.h>
 #include <DataFormatsParameters/GRPMagField.h>
 #include <DetectorsBase/GRPGeomHelper.h>

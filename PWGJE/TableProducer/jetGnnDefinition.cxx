@@ -20,7 +20,6 @@
 #include "PWGJE/DataModel/JetReducedData.h"
 #include "PWGJE/DataModel/JetTagging.h"
 
-#include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -56,8 +55,6 @@ struct OptionalProduces<void> {
 
 template <bool isMCD, typename JetTable, typename JetGnnDefTrackTable = void, typename JetGnnDefVertexTable = void>
 struct JetGnnDefinitionTask {
-  static constexpr float largeNegativeNumber = -98.f;
-  static constexpr float largePositiveNumber = 9999.f;
 
   Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedJetGnnTracks>> gnnTrackTable;
   Produces<std::conditional_t<isMCD, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedJetGnnTrackIds>> gnnTrackIndicesTable;
@@ -83,15 +80,16 @@ struct JetGnnDefinitionTask {
 
   Configurable<float> trackPtMin{"trackPtMin", 0.15, "minimum track pT"};
   Configurable<int> nJetConst{"nJetConst", 100, "maximum number of jet constituents to be used for ML evaluation"};
-  Configurable<float> vtxRes{"vtxRes", 0.01, "Vertex position resolution (cluster size) for GNN vertex predictions (cm)"};
+  Configurable<bool> useStableIpOrder{"useStableIpOrder", false, "When truncating GNN inputs, use the last nJetConst nodes of a stable ascending signed IP significance sort"};
+  Configurable<float> vtxRes{"vtxRes", 0.01, "MC vertex resolution in cm: light-track distance to the PV in decay-chain mode, spatial cluster size otherwise"};
   Configurable<bool> searchUpToQuark{"searchUpToQuark", false, "Flag whether to search for track origins up to the quark level"};
+  Configurable<bool> useBeautyDecayChains{"useBeautyDecayChains", false, "Use open-beauty decay chain labels and six track-origin categories for MC detector-level tracks"};
 
   using JetTracksExt = std::conditional_t<isMCD, soa::Join<aod::JetTracksMCD, aod::JTrackExtras>, soa::Join<aod::JetTracks, aod::JTrackExtras>>;
   using AnalysisJets = JetTable;
   using CollisionsData = aod::JetCollisions;
   using CollisionsMcd = soa::Join<aod::JetCollisions, aod::JMcCollisionLbs, aod::JCollisionOutliers>;
   using McCollisions = soa::Join<aod::JetMcCollisions, aod::JMcCollisionOutliers>;
-  using JetParticlesWithIds = soa::Join<aod::JetParticles, aod::JMcParticlePIs>;
 
   template <typename Collision>
   bool isAcceptedCollision(Collision const& collision)
@@ -120,29 +118,7 @@ struct JetGnnDefinitionTask {
       return false;
     }
 
-    if (jetAreaFractionMin > largeNegativeNumber &&
-        jet.area() < jetAreaFractionMin * o2::constants::math::PI * (jet.r() / 100.0) * (jet.r() / 100.0)) {
-      return false;
-    }
-
-    bool checkConstituentMinPt = leadingConstituentPtMin > largeNegativeNumber;
-    bool checkConstituentMaxPt = leadingConstituentPtMax < largePositiveNumber;
-    if (!checkConstituentMinPt && !checkConstituentMaxPt) {
-      return true;
-    }
-
-    bool isMinLeadingConstituent = !checkConstituentMinPt;
-    bool isMaxLeadingConstituent = true;
-    for (auto const& constituent : jet.template tracks_as<Tracks>()) {
-      double pt = constituent.pt();
-      if (checkConstituentMinPt && pt >= leadingConstituentPtMin) {
-        isMinLeadingConstituent = true;
-      }
-      if (checkConstituentMaxPt && pt > leadingConstituentPtMax) {
-        isMaxLeadingConstituent = false;
-      }
-    }
-    return isMinLeadingConstituent && isMaxLeadingConstituent;
+    return jettaggingutilities::jetAcceptanceWithAreaAndLeadingConstituentPt<Tracks>(jet, jetAreaFractionMin.value, leadingConstituentPtMin.value, leadingConstituentPtMax.value);
   }
 
   void init(InitContext const&)
@@ -171,17 +147,26 @@ struct JetGnnDefinitionTask {
         LOG(fatal) << "GNN definition requires jets ordered by collision with valid collision indices.";
       }
       std::vector<int32_t> gnnTrackIds;
-      if (!acceptedCollision || jet.tracksIds().size() <= 1 || !isAcceptedJet<JetTracksExt>(jet)) {
+      if (!acceptedCollision || !isAcceptedJet<JetTracksExt>(jet)) {
         gnnTrackIndicesTable(gnnTrackIds);
         continue;
       }
 
-      // Reuse the inference selection, including replacement of low-significance
-      // tracks at nJetConst. Keep the constituent position for each model node.
-      std::vector<std::vector<float>> trackFeatures;
+      auto const constituents = jet.template tracks_as<JetTracksExt>();
       std::vector<std::size_t> constituentIndices;
-      jettaggingutilities::analyzeJetTrackInfo4GNN(jet, tracks, trackFeatures, trackPtMin, trackDcaXYMax, trackDcaZMax, nJetConst, &constituentIndices);
-      if (constituentIndices.size() <= 1) {
+      if (constituents.size() <= static_cast<std::size_t>(nJetConst.value)) {
+        // With no truncation the model keeps accepted tracks in constituent order.
+        constituentIndices.reserve(constituents.size());
+        for (std::size_t i = 0; i < constituents.size(); ++i) {
+          if (jettaggingutilities::passesGnnTrackCuts(constituents[i], trackPtMin, trackDcaXYMax, trackDcaZMax)) {
+            constituentIndices.push_back(i);
+          }
+        }
+      } else {
+        std::vector<std::vector<float>> trackFeatures;
+        jettaggingutilities::analyzeJetTrackInfo4GNN(jet, tracks, trackFeatures, trackPtMin, trackDcaXYMax, trackDcaZMax, nJetConst, &constituentIndices, useStableIpOrder);
+      }
+      if (constituentIndices.empty()) {
         gnnTrackIndicesTable(gnnTrackIds);
         continue;
       }
@@ -192,7 +177,6 @@ struct JetGnnDefinitionTask {
         getTrackLabels(jet, origins, vertexIndices);
       }
 
-      auto const constituents = jet.template tracks_as<JetTracksExt>();
       gnnTrackIds.reserve(constituentIndices.size());
       for (std::size_t nodeIndex = 0; nodeIndex < constituentIndices.size(); ++nodeIndex) {
         auto const constituentIndex = constituentIndices[nodeIndex];
@@ -202,7 +186,7 @@ struct JetGnnDefinitionTask {
           // The backbone and truth table share exactly the same row order.
           gnnDefTrackTable(static_cast<uint8_t>(origins[constituentIndex]));
           if constexpr (!std::is_void_v<JetGnnDefVertexTable>) {
-            gnnDefVertexTable(static_cast<int8_t>(vertexIndices[constituentIndex]));
+            gnnDefVertexTable(vertexIndices[constituentIndex]);
           }
         }
         gnnTrackIds.push_back(gnnTrackTable.lastIndex());
@@ -222,23 +206,27 @@ struct JetGnnDefinitionTask {
   }
   PROCESS_SWITCH(JetGnnDefinitionTask, processData, "Produce GNN track indices for data jets", false);
 
-  void processMcd(CollisionsMcd::iterator const& collision, AnalysisJets const& jets, JetTracksExt const& tracks, McCollisions const&, JetParticlesWithIds const& particles)
+  void processMcd(CollisionsMcd::iterator const& collision, AnalysisJets const& jets, JetTracksExt const& tracks, McCollisions const&, aod::JetParticles const& particles)
   {
     if constexpr (isMCD) {
       bool acceptedCollision = isAcceptedCollision(collision);
       fillTrackTables(jets, tracks, acceptedCollision, [&](auto const& jet, std::vector<int>& origins, std::vector<int>& vertexIndices) {
-        // vertexClustering labels the full constituent array, as in the training
-        // tree creator. Project these labels onto the selected GNN nodes.
-        std::unordered_map<std::string, std::vector<int>> trackLabels{{"trkVtxIndex", {}}, {"trkOrigin", {}}};
-        if (collision.has_mcCollision()) {
-          jettaggingutilities::vertexClustering(collision.template mcCollision_as<McCollisions>(), jet, tracks, particles, trackLabels, searchUpToQuark, vtxRes, trackPtMin);
-          origins = std::move(trackLabels.at("trkOrigin"));
-          vertexIndices = std::move(trackLabels.at("trkVtxIndex"));
-        } else {
-          // No matched MC collision: unknown origin (0) and no vertex label (-1).
+        if (!collision.has_mcCollision()) {
           origins.assign(jet.tracksIds().size(), 0);
-          vertexIndices.assign(jet.tracksIds().size(), -1);
+          vertexIndices.assign(jet.tracksIds().size(), useBeautyDecayChains ? 0 : -1);
+          return;
         }
+        const auto mcCollision = collision.template mcCollision_as<McCollisions>();
+        if (useBeautyDecayChains) {
+          // Keep full-jet chain ranks when projecting onto GNN nodes. These
+          // tables consume per-track labels only, so no pair labels are needed.
+          jettaggingutilities::labelOpenBeautyDecayChains(mcCollision, jet.template tracks_as<JetTracksExt>(), particles, origins, vertexIndices, vtxRes, trackPtMin);
+          return;
+        }
+        std::unordered_map<std::string, std::vector<int>> trackLabels{{"trkVtxIndex", {}}, {"trkOrigin", {}}};
+        jettaggingutilities::vertexClustering(mcCollision, jet, tracks, particles, trackLabels, searchUpToQuark, vtxRes, trackPtMin);
+        origins = std::move(trackLabels.at("trkOrigin"));
+        vertexIndices = std::move(trackLabels.at("trkVtxIndex"));
       });
     }
   }

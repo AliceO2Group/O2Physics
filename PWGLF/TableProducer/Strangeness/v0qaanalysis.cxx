@@ -330,7 +330,7 @@ struct LfV0qaanalysis {
 
   SliceCache cache1;
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   void processMCReco(soa::Join<aod::Collisions, aod::EvSels, aod::McCollisionLabels, aod::PVMults> const& collisions,
                      soa::Join<aod::McCollisions, aod::McCentFT0Ms> const& /*mcCollisions*/,

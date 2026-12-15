@@ -52,7 +52,7 @@ using namespace o2::constants::physics;
 
 struct KstarFlowv1 {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   // Service<o2::framework::O2DatabasePDG> pdg;
 
   // events

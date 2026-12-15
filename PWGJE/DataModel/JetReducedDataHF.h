@@ -38,6 +38,7 @@ constexpr uint JMarkerDstar = 6;
 constexpr uint JMarkerB0 = 7;
 constexpr uint JMarkerDs = 8;
 constexpr uint JMarkerXicToXiPiPi = 9;
+constexpr uint JMarkerDimuon = 10;
 
 namespace jcandidateindices
 {

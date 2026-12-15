@@ -43,7 +43,7 @@ struct FemtoMcParticleQa {
   using FilteredFemtoMcCollisions = o2::soa::Filtered<FemtoMcCollisions>;
   using FilteredFemtoMcCollision = FilteredFemtoMcCollisions::iterator;
 
-  using FemtoMcParticles = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticles = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -85,10 +85,10 @@ struct FemtoMcParticleQa {
   // pairing an ::iterator first argument with FemtoMcParticles as a second table argument would make
   // DPL auto-register a sorted per-collision slicing cache for fMcColId, which then collides with the
   // manual sliceByCachedUnsorted() below (see the same workaround in femtoDndetaPair.cxx/femtoDndetaTriplet.cxx);
-  // FemtoMcParticles must still appear as an argument (even though it's only accessed via the partition)
-  // so DPL actually subscribes to it -- dropping it entirely leaves mcParticlesPartition1 unbound and
-  // segfaults on the first sliceByCachedUnsorted() call
-  void process(FilteredFemtoMcCollisions const& cols, FemtoMcParticles const& /*mcParticles*/, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  // FemtoMcParticles must appear as an argument so DPL actually subscribes to it -- dropping it entirely leaves
+  // mcParticlesPartition1 unbound and segfaults on the first sliceByCachedUnsorted() call; it is also needed to follow
+  // the ancestry of the particles
+  void process(FilteredFemtoMcCollisions const& cols, FemtoMcParticles const& mcParticles)
   {
     for (auto const& col : cols) {
       auto mcParticleSlice = mcParticlesPartition1->sliceByCachedUnsorted(o2::aod::femtomcparticle::fMcColId, col.globalIndex(), cache);
@@ -97,10 +97,10 @@ struct FemtoMcParticleQa {
       }
       colHistManager.fill<modes::Mode::kMc>(col);
       for (auto const& mcParticle : mcParticleSlice) {
-        if (!mcParticleCleaner.isClean(mcParticle, mcMothers, mcPartonicMothers)) {
+        if (!mcParticleCleaner.isClean(mcParticle, mcParticles)) {
           continue;
         }
-        mcParticleHistManager1.fill(mcParticle, mcMothers, mcPartonicMothers);
+        mcParticleHistManager1.fill(mcParticle, mcParticles);
       }
     }
   }

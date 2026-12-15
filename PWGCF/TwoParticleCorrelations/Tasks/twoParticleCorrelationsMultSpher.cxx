@@ -46,6 +46,7 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/Logger.h>
 #include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
@@ -126,6 +127,18 @@ struct TwoParticleCorrelationsMultSpher {
   Configurable<double> maxAssocCorr{"maxAssocCorr", 2.0, "Max pT for associated particle in correlations (GeV/c)"};
   Configurable<double> maxEta{"maxEta", 0.8, "Max |eta| for track selection"};
   Configurable<double> maxZvtx{"maxZvtx", 10.0, "Max |z_vtx| (cm)"};
+  // Tracks entering the sphericity tensor. The default reproduces the previous behaviour
+  // (all selected tracks, pT >= minAssocPt). The effective pT threshold is max(minAssocPt, minSphPt),
+  // since tracks below minAssocPt are not selected at all. Note that the multiplicity-bin counts
+  // (nch) and the "all" class both keep the selected-track definition, but events with fewer than
+  // MinTracksSphericity tracks left in the tensor get no sphericity and are dropped.
+  Configurable<double> minSphPt{"minSphPt", 0.2, "Min pT of the tracks entering the sphericity tensor (GeV/c); effective threshold is max(minAssocPt, minSphPt)"};
+  // Autocorrelation test: with the pT^2-weighted tensor the leading (trigger) track sits at the
+  // centre of the tensor; excluding it shows how much of the S_T dependence comes from it.
+  Configurable<bool> sphExcludeTrigger{"sphExcludeTrigger", false, "Exclude the leading (trigger) track from the sphericity tensor (autocorrelation test)"};
+  // Weight of each track in the sphericity tensor: false = pT^2 (S_xy = sum p_x p_y, the default),
+  // true = linearised, S_xy = sum p_x p_y / pT, i.e. each track contributes proportionally to pT.
+  Configurable<bool> useLinearizedSph{"useLinearizedSph", false, "Linearised sphericity tensor (weight 1/pT per track instead of the default pT^2 weighting)"};
   // |y| cut applied ONLY to PID-identified tracks (pion/kaon/proton) --
   // independent of maxEta, which applies to all-species tracks (hSE/hME).
   // Rapidity is well-defined only for massive/identified particles; at
@@ -170,6 +183,14 @@ struct TwoParticleCorrelationsMultSpher {
 
   Configurable<bool> applyRapidityCutPID{"applyRapidityCutPID", false, "false=skip the |y|<maxRapPID cut entirely for PID-identified tracks (the legacy methodology had no such cut); true=apply it"};
 
+  // Charge-sign treatment of the same-species PID pairs (hSePid/hMePid):
+  //   1 = all charge combinations in one TH2D (default)
+  //   2 = TH3D with the pair sign on the z axis: bin 0 = like-sign, bin 1 = unlike-sign
+  // Mode 2 books the same number of histograms as mode 1, so it fits the
+  // HistogramRegistry limit of 512 also with both the MC and the Reco channel booked.
+  // The all-species hSe/hMe histograms are not affected.
+  Configurable<int> pidSignMode{"pidSignMode", 1, "PID pair charge sign: 1=all charge combinations (TH2D), 2=like-sign/unlike-sign on the z axis (TH3D)"};
+
   // ----------------------------------------------------------------
   //  Per-track container stored in mixing pool
   //  NOTE: no PID in pool — ME does not use PID
@@ -208,6 +229,12 @@ struct TwoParticleCorrelationsMultSpher {
   // ----------------------------------------------------------------
   static constexpr int NPidCorr = 3; // pion, kaon, proton
   static constexpr std::array<const char*, NPidCorr> PidCorrNames{"pion", "kaon", "proton"};
+  // Values of pidSignMode and the pair-sign axis of the PID TH3D (pidSignMode == 2)
+  static constexpr int PidSignInclusive = 1;
+  static constexpr int PidSignSplit = 2;
+  static constexpr int NPairSigns = 2;
+  static constexpr int LikeSignBin = 0;   // z-axis value of like-sign pairs
+  static constexpr int UnlikeSignBin = 1; // z-axis value of unlike-sign pairs
   // PDG codes corresponding to pidIdx
   static int pidCorrPDG(int idx)
   {
@@ -252,6 +279,27 @@ struct TwoParticleCorrelationsMultSpher {
   std::array<std::array<std::array<std::shared_ptr<TH2>, NMultBins>, NSphClasses>, NPidCorr> hMePidMC{};
   std::array<std::array<std::array<std::shared_ptr<TH2>, NMultBins>, NSphClasses>, NPidCorr> hSePidReco{};
   std::array<std::array<std::array<std::shared_ptr<TH2>, NMultBins>, NSphClasses>, NPidCorr> hMePidReco{};
+
+  // Same, but with the pair sign on the z axis (pidSignMode == 2); only one of
+  // the TH2D / TH3D sets is booked, the other stays empty.
+  std::array<std::array<std::array<std::shared_ptr<TH3>, NMultBins>, NSphClasses>, NPidCorr> hSePidSignMC{};
+  std::array<std::array<std::array<std::shared_ptr<TH3>, NMultBins>, NSphClasses>, NPidCorr> hMePidSignMC{};
+  std::array<std::array<std::array<std::shared_ptr<TH3>, NMultBins>, NSphClasses>, NPidCorr> hSePidSignReco{};
+  std::array<std::array<std::array<std::shared_ptr<TH3>, NMultBins>, NSphClasses>, NPidCorr> hMePidSignReco{};
+
+  /// Fills one same-species PID pair: into the TH2D (pidSignMode 1) or, with the pair sign on
+  /// the z axis, into the TH3D (pidSignMode 2). The sign is the product of the signs of the
+  /// signed PDG codes of trigger and associated track (like-sign = same charge sign).
+  void fillPidPair(const std::shared_ptr<TH2>& h2, const std::shared_ptr<TH3>& h3,
+                   double dphi, double deta, int pdgTrigger, int pdgAssoc)
+  {
+    if (pidSignMode == PidSignInclusive) {
+      h2->Fill(dphi, deta);
+      return;
+    }
+    const bool likeSign = (pdgTrigger > 0) == (pdgAssoc > 0);
+    h3->Fill(dphi, deta, likeSign ? LikeSignBin : UnlikeSignBin);
+  }
 
   // Trigger counter: axes = mult bin (x) x sphClass (y) — MC and Reco separate
   std::shared_ptr<TH2> hNtrigMC;
@@ -424,18 +472,29 @@ struct TwoParticleCorrelationsMultSpher {
     return -1;
   }
 
-  static double computeSphericity(const std::vector<TrackSimple>& tracks)
+  /// Transverse sphericity of the selected tracks with pT >= minSphPt; with sphExcludeTrigger the
+  /// leading track (index leadIdx) is left out of the tensor, with useLinearizedSph each track
+  /// enters the tensor with weight 1/pT. Returns -1 if fewer than MinTracksSphericity tracks
+  /// enter the tensor.
+  double computeSphericity(const std::vector<TrackSimple>& tracks, int leadIdx)
   {
-    if (tracks.size() < MinTracksSphericity) {
-      return -1.0;
-    }
     double sxx = 0., sxy = 0., syy = 0.;
-    for (const auto& t : tracks) {
+    std::size_t nUsed = 0;
+    for (std::size_t it = 0; it < tracks.size(); ++it) {
+      const auto& t = tracks[it];
+      if (t.pt < minSphPt || (sphExcludeTrigger && static_cast<int>(it) == leadIdx)) {
+        continue;
+      }
+      const double weight = useLinearizedSph ? 1. / t.pt : 1.;
       double px = t.pt * std::cos(t.phi);
       double py = t.pt * std::sin(t.phi);
-      sxx += px * px;
-      sxy += px * py;
-      syy += py * py;
+      sxx += weight * px * px;
+      sxy += weight * px * py;
+      syy += weight * py * py;
+      ++nUsed;
+    }
+    if (nUsed < MinTracksSphericity) {
+      return -1.0;
     }
     double tr = sxx + syy;
     double disc = tr * tr - 4.0 * (sxx * syy - sxy * sxy);
@@ -470,12 +529,17 @@ struct TwoParticleCorrelationsMultSpher {
   // ----------------------------------------------------------------
   void init(InitContext const&)
   {
+    if (pidSignMode != PidSignInclusive && pidSignMode != PidSignSplit) {
+      LOGF(fatal, "pidSignMode must be %d or %d, got %d", PidSignInclusive, PidSignSplit, static_cast<int>(pidSignMode));
+    }
+
     const AxisSpec axisZvtx{100, -15., 15., "z_{vtx} (cm)"};
     const AxisSpec axisMult{100, 0., 180., "N_{ch}"};
     const AxisSpec axisEta{30, -1.5, 1.5, "#eta"};
     const AxisSpec axisPhi{60, 0., o2::constants::math::TwoPI, "#phi"};
     const AxisSpec axisDphi{30, -o2::constants::math::PIHalf, o2::constants::math::PI + o2::constants::math::PIHalf, "#Delta#phi"};
     const AxisSpec axisDeta{32, -1.6, 1.6, "#Delta#eta"};
+    const AxisSpec axisPairSign{NPairSigns, -HalfBin, static_cast<double>(NPairSigns) - HalfBin, "pair sign (0 = LS, 1 = US)"};
     // Reserved for a possible rapidity-differentiated analysis -- unused
     // while the PID correlations run pseudorapidity-only.
     [[maybe_unused]] const AxisSpec axisDy{32, -1.6, 1.6, "#Delta y"};
@@ -493,6 +557,8 @@ struct TwoParticleCorrelationsMultSpher {
                            std::array<std::array<std::shared_ptr<TH2>, NMultBins>, NSphClasses>& hME,
                            std::array<std::array<std::array<std::shared_ptr<TH2>, NMultBins>, NSphClasses>, NPidCorr>& hSEpid,
                            std::array<std::array<std::array<std::shared_ptr<TH2>, NMultBins>, NSphClasses>, NPidCorr>& hMEpid,
+                           std::array<std::array<std::array<std::shared_ptr<TH3>, NMultBins>, NSphClasses>, NPidCorr>& hSEpidSign,
+                           std::array<std::array<std::array<std::shared_ptr<TH3>, NMultBins>, NSphClasses>, NPidCorr>& hMEpidSign,
                            std::shared_ptr<TH2>& hNtrig,
                            std::array<std::shared_ptr<TH2>, NPidCorr>& hNtrigPID,
                            std::array<std::shared_ptr<TH1>, NMultBins>& hSphMult) {
@@ -562,16 +628,34 @@ struct TwoParticleCorrelationsMultSpher {
       for (int ip = 0; ip < NPidCorr; ++ip) {
         for (int ic = 0; ic < NSphClasses; ++ic) {
           for (int im = 0; im < NMultBins; ++im) {
-            hSEpid[ip][ic][im] = histos.add<TH2>(
-              Form("hSE%s_pid%d_sph%d_mult%d", suf, ip, ic, im),
-              Form("SE %s--%s [%s][%s] (%s);#Delta#varphi;#Delta#eta",
-                   PidCorrNames[ip], PidCorrNames[ip], SphLabels[ic], multLabel(im).c_str(), suf),
-              HistType::kTH2D, {axisDphi, axisDeta});
-            hMEpid[ip][ic][im] = histos.add<TH2>(
-              Form("hME%s_pid%d_sph%d_mult%d", suf, ip, ic, im),
-              Form("ME %s--%s [%s][%s] (%s);#Delta#varphi;#Delta#eta",
-                   PidCorrNames[ip], PidCorrNames[ip], SphLabels[ic], multLabel(im).c_str(), suf),
-              HistType::kTH2D, {axisDphi, axisDeta});
+            if (pidSignMode == PidSignInclusive) {
+              hSEpid[ip][ic][im] = histos.add<TH2>(
+                Form("hSE%s_pid%d_sph%d_mult%d", suf, ip, ic, im),
+                Form("SE %s--%s [%s][%s] (%s);#Delta#varphi;#Delta#eta",
+                     PidCorrNames[ip], PidCorrNames[ip], SphLabels[ic], multLabel(im).c_str(), suf),
+                HistType::kTH2D, {axisDphi, axisDeta});
+              hMEpid[ip][ic][im] = histos.add<TH2>(
+                Form("hME%s_pid%d_sph%d_mult%d", suf, ip, ic, im),
+                Form("ME %s--%s [%s][%s] (%s);#Delta#varphi;#Delta#eta",
+                     PidCorrNames[ip], PidCorrNames[ip], SphLabels[ic], multLabel(im).c_str(), suf),
+                HistType::kTH2D, {axisDphi, axisDeta});
+            } else {
+              // Same names and one histogram per cell as above, with the pair sign on the z axis
+              hSEpidSign[ip][ic][im] = histos.add<TH3>(
+                Form("hSE%s_pid%d_sph%d_mult%d", suf, ip, ic, im),
+                Form("SE %s--%s [%s][%s] (%s);#Delta#varphi;#Delta#eta;pair sign",
+                     PidCorrNames[ip], PidCorrNames[ip], SphLabels[ic], multLabel(im).c_str(), suf),
+                HistType::kTH3D, {axisDphi, axisDeta, axisPairSign});
+              hMEpidSign[ip][ic][im] = histos.add<TH3>(
+                Form("hME%s_pid%d_sph%d_mult%d", suf, ip, ic, im),
+                Form("ME %s--%s [%s][%s] (%s);#Delta#varphi;#Delta#eta;pair sign",
+                     PidCorrNames[ip], PidCorrNames[ip], SphLabels[ic], multLabel(im).c_str(), suf),
+                HistType::kTH3D, {axisDphi, axisDeta, axisPairSign});
+              for (const auto& h : {hSEpidSign[ip][ic][im], hMEpidSign[ip][ic][im]}) {
+                h->GetZaxis()->SetBinLabel(LikeSignBin + 1, "LS");
+                h->GetZaxis()->SetBinLabel(UnlikeSignBin + 1, "US");
+              }
+            }
           }
         }
         // Trigger counter per PID species
@@ -590,27 +674,35 @@ struct TwoParticleCorrelationsMultSpher {
       }
     };
 
+    // Each booked channel counts against the HistogramRegistry limit of 512
+    // histograms, so book only the channel(s) whose process function is on.
+    // processMC fills only the MC channel and processReco only the Reco one.
+
     // Book histograms for MC (generated) channel
-    bookChannel("MC",
-                hSeMC, hMeMC, hSePidMC, hMePidMC,
-                hNtrigMC, hNtrigPidMC, hSphMultMC);
+    if (doprocessMC) {
+      bookChannel("MC",
+                  hSeMC, hMeMC, hSePidMC, hMePidMC, hSePidSignMC, hMePidSignMC,
+                  hNtrigMC, hNtrigPidMC, hSphMultMC);
+    }
 
     // Book histograms for Reco (reconstructed) channel
-    bookChannel("Reco",
-                hSeReco, hMeReco, hSePidReco, hMePidReco,
-                hNtrigReco, hNtrigPidReco, hSphMultReco);
+    if (doprocessReco) {
+      bookChannel("Reco",
+                  hSeReco, hMeReco, hSePidReco, hMePidReco, hSePidSignReco, hMePidSignReco,
+                  hNtrigReco, hNtrigPidReco, hSphMultReco);
 
-    // [DEBUG, TEMPORARY] track-cut diagnostic counter for processReco
-    hTrackCutDebugReco = histos.add<TH1>(
-      "hTrackCutDebug_Reco",
-      "Track cut flow (Reco, DEBUG);cut;tracks",
-      HistType::kTH1D, {{NTrackCuts, HalfBin, static_cast<double>(NTrackCuts) + HalfBin}});
-    hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutSeen, "seen");
-    hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutGlobal, "passed isGlobalTrackWoDCA");
-    hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutDcaXY, "passed DCAxy");
-    hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutDcaZ, "passed DCAz");
-    hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutEta, "passed eta");
-    hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutPt, "passed pt (selected)");
+      // [DEBUG, TEMPORARY] track-cut diagnostic counter for processReco
+      hTrackCutDebugReco = histos.add<TH1>(
+        "hTrackCutDebug_Reco",
+        "Track cut flow (Reco, DEBUG);cut;tracks",
+        HistType::kTH1D, {{NTrackCuts, HalfBin, static_cast<double>(NTrackCuts) + HalfBin}});
+      hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutSeen, "seen");
+      hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutGlobal, "passed isGlobalTrackWoDCA");
+      hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutDcaXY, "passed DCAxy");
+      hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutDcaZ, "passed DCAz");
+      hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutEta, "passed eta");
+      hTrackCutDebugReco->GetXaxis()->SetBinLabel(TrackCutPt, "passed pt (selected)");
+    }
 
     // PID confusion matrix (contamination estimate) --
     // axes: pT, true species (PDG), tagged species (pidFromNSigma).
@@ -717,7 +809,7 @@ struct TwoParticleCorrelationsMultSpher {
     histos.fill(HIST("ptLeadHistogram_MC"), pTlead);
 
     // ---- sphericity ---------------------------------------------
-    const double sph = computeSphericity(selTracks);
+    const double sph = computeSphericity(selTracks, leadIdx);
     // Fill sphericity_beforeCuts here — no additional cuts applied yet
     if (sph >= 0.) {
       histos.fill(HIST("sphericity_beforeCuts_MC"), sph);
@@ -774,8 +866,8 @@ struct TwoParticleCorrelationsMultSpher {
       int pidLeadIdx = pidSpeciesToIdx(pidLead);
       int pidAssocIdx = pidSpeciesToIdx(pidAssoc);
       if (pidLeadIdx >= 0 && pidLeadIdx == pidAssocIdx) {
-        hSePidMC[pidLeadIdx][sphCls][mBin]->Fill(dphi, deta);
-        hSePidMC[pidLeadIdx][NSphClasses - 1][mBin]->Fill(dphi, deta);
+        fillPidPair(hSePidMC[pidLeadIdx][sphCls][mBin], hSePidSignMC[pidLeadIdx][sphCls][mBin], dphi, deta, selTracks[leadIdx].pdg, assoc.pdg);
+        fillPidPair(hSePidMC[pidLeadIdx][NSphClasses - 1][mBin], hSePidSignMC[pidLeadIdx][NSphClasses - 1][mBin], dphi, deta, selTracks[leadIdx].pdg, assoc.pdg);
       }
 
       seHasPairs = true;
@@ -885,7 +977,7 @@ struct TwoParticleCorrelationsMultSpher {
             }
             const double dphi = RecoDecay::constrainAngle(phiLead - tr.phi, -o2::constants::math::PIHalf);
             const double detaPID = etaLead - tr.eta;
-            hMePidMC[pidLeadIdx][poolIdx][mBin]->Fill(dphi, detaPID);
+            fillPidPair(hMePidMC[pidLeadIdx][poolIdx][mBin], hMePidSignMC[pidLeadIdx][poolIdx][mBin], dphi, detaPID, selTracks[leadIdx].pdg, tr.pdg);
           }
         }
       };
@@ -1016,7 +1108,7 @@ struct TwoParticleCorrelationsMultSpher {
     histos.fill(HIST("ptLeadHistogram_Reco"), pTlead);
 
     // ---- sphericity ---------------------------------------------
-    const double sph = computeSphericity(selTracks);
+    const double sph = computeSphericity(selTracks, leadIdx);
     if (sph >= 0.) {
       histos.fill(HIST("sphericity_beforeCuts_Reco"), sph);
     }
@@ -1070,8 +1162,8 @@ struct TwoParticleCorrelationsMultSpher {
       int pidLeadIdx = pidSpeciesToIdx(pidLead);
       int pidAssocIdx = pidSpeciesToIdx(pidAssoc);
       if (pidLeadIdx >= 0 && pidLeadIdx == pidAssocIdx) {
-        hSePidReco[pidLeadIdx][sphCls][mBin]->Fill(dphi, deta);
-        hSePidReco[pidLeadIdx][NSphClasses - 1][mBin]->Fill(dphi, deta);
+        fillPidPair(hSePidReco[pidLeadIdx][sphCls][mBin], hSePidSignReco[pidLeadIdx][sphCls][mBin], dphi, deta, selTracks[leadIdx].pdg, assoc.pdg);
+        fillPidPair(hSePidReco[pidLeadIdx][NSphClasses - 1][mBin], hSePidSignReco[pidLeadIdx][NSphClasses - 1][mBin], dphi, deta, selTracks[leadIdx].pdg, assoc.pdg);
       }
 
       seHasPairs = true;
@@ -1172,7 +1264,7 @@ struct TwoParticleCorrelationsMultSpher {
             }
             const double dphi = RecoDecay::constrainAngle(phiLead - tr.phi, -o2::constants::math::PIHalf);
             const double detaPID = etaLead - tr.eta;
-            hMePidReco[pidLeadIdx][poolIdx][mBin]->Fill(dphi, detaPID);
+            fillPidPair(hMePidReco[pidLeadIdx][poolIdx][mBin], hMePidSignReco[pidLeadIdx][poolIdx][mBin], dphi, detaPID, selTracks[leadIdx].pdg, tr.pdg);
           }
         }
       };

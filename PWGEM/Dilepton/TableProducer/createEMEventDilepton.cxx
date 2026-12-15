@@ -14,7 +14,7 @@
 /// \author Daiki Sekihata, daiki.sekihata@cern.ch
 
 #include "PWGEM/Dilepton/DataModel/dileptonTables.h"
-#include "PWGLF/DataModel/SPCalibrationTables.h" // for ZDC information
+#include "PWGLF/DataModel/ZDC2StageCalibrationTables.h" // for ZDC information
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/DataModel/Centrality.h"
@@ -53,7 +53,7 @@ struct CreateEMEventDilepton {
   using MyCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::EMEvSels, aod::EMEoIs, aod::Mults>;
   using MyCollisions_Cent = soa::Join<MyCollisions, MyCents>;
   using MyCollisions_Cent_Qvec = soa::Join<MyCollisions, MyCents, MyQvectors>;
-  using MyCollisions_Cent_ZDC = soa::Join<MyCollisions, MyCents, o2::aod::SPCalibrationTables>;
+  using MyCollisions_Cent_ZDC = soa::Join<MyCollisions, MyCents, o2::aod::ZDC2StageCalibs>; // dummy
 
   using MyCollisionsWithSWT = soa::Join<MyCollisions, aod::EMSWTriggerBitsTMP>;
   using MyCollisionsWithSWT_Cent = soa::Join<MyCollisionsWithSWT, MyCents>;
@@ -139,8 +139,8 @@ struct CreateEMEventDilepton {
       }
 
       if constexpr (eventtype == EMEventType::kEvent_Cent_ZDC) {
-        if (!collision.triggereventsp()) {
-          continue; // dummy comment
+        if (!collision.triggerSP()) {
+          continue;
         }
       }
 
@@ -161,8 +161,6 @@ struct CreateEMEventDilepton {
           uint8_t centNTPVuint8 = collision.centNTPV() < 1.f ? static_cast<uint8_t>(collision.centNTPV() * 100.f) : static_cast<uint8_t>(collision.centNTPV() + 110.f);
           // uint8_t centNGlobaluint8 = collision.centNGlobal() < 1.f ? static_cast<uint8_t>(collision.centNGlobal() * 100.f) : static_cast<uint8_t>(collision.centNGlobal() + 110.f);
           event_norm_info(o2::aod::emevsel::reduceSelectionBit(collision), collision.rct_raw(), posZint8, centFT0Muint8, centFT0Cuint8, centNTPVuint8 /*, centNGlobaluint8*/);
-        } else {
-          event_norm_info(o2::aod::emevsel::reduceSelectionBit(collision), collision.rct_raw(), posZint8, static_cast<uint8_t>(105.f + 110.f), static_cast<uint8_t>(105.f + 110.f), static_cast<uint8_t>(105.f + 110.f) /*, static_cast<uint8_t>(105.f + 110.f)*/);
         }
       }
 
@@ -198,9 +196,6 @@ struct CreateEMEventDilepton {
         event_cent(105.f, 105.f, 105.f, 105.f);
         event_qvec2(999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f);
         event_qvec3(999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f);
-        // event_qvec(
-        //   999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f,
-        //   999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f);
       } else if constexpr (eventtype == EMEventType::kEvent_Cent) {
         registry.fill(HIST("hCentFT0M"), collision.centFT0M());
         registry.fill(HIST("hCentFT0A"), collision.centFT0A());
@@ -243,11 +238,7 @@ struct CreateEMEventDilepton {
         event_cent(collision.centFT0M(), collision.centFT0A(), collision.centFT0C(), collision.centNTPV() /*, collision.centNGlobal()*/);
         event_qvec2(999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f);
         event_qvec3(999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f);
-        event_zdc(collision.qxZDCA(), collision.qyZDCA(), collision.qxZDCC(), collision.qyZDCC());
-      } else {
-        event_cent(105.f, 105.f, 105.f, 105.f);
-        event_qvec2(999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f);
-        event_qvec3(999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f, 999.f);
+        event_zdc(collision.qxZDCA(), collision.qyZDCA(), collision.qxZDCC(), collision.qyZDCC(), collision.qxTPCPosGap(), collision.qyTPCPosGap(), collision.qxTPCNegGap(), collision.qyTPCNegGap());
       }
     } // end of collision loop
   } // end of skimEvent

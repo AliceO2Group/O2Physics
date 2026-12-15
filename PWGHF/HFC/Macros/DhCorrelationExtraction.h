@@ -134,7 +134,7 @@ class DhCorrelationExtraction : public TObject
   /// Analysis methods
   TH2D* getCorrelHisto(Int_t sEorMe, Int_t sorSb, Int_t pool, Double_t ptCandMin, Double_t ptCandMax, Double_t ptHadMin, Double_t ptHadMax);
   TH2D* getFdTemplateHisto(Int_t promptOrFd, Double_t ptCandMin, Double_t ptCandMax, Double_t ptHadMin, Double_t ptHadMax);
-  TH1D* getCorrelHistoSecondaryPart(Int_t primaryPart, Double_t ptCandMin, Double_t ptCandMax, Double_t ptHadMin, Double_t ptHadMax);
+  TH1D* getCorrelHistoSecondaryPart(Int_t partType, Double_t ptCandMin, Double_t ptCandMax, Double_t ptHadMin, Double_t ptHadMax);
   TH1D* reflectCorrHistogram(TH1D*& histo);
   TH1D* reflectHistoRun2(TH1D* h, Double_t scale);
   TH1D* evaluateMcClosModulations(Double_t ptCandMin, Double_t ptCandMax, Double_t ptHadMin, Double_t ptHadMax);
@@ -217,7 +217,7 @@ class DhCorrelationExtraction : public TObject
   Double_t fBkgScaleFactor; // Bkg/SB factor to scale correlation plots obtained in the sideband region
   Double_t fSgnYieldNorm;   // Signal yield (used for normalize correlation plots after bkg subtraction)
   Double_t fBkgYield;       // Bkg yield under signal peak region
-  Double_t fSBYield;        // Sideband yield
+  Double_t fSBYield{};      // Sideband yield
 
   Bool_t fCorrectPoolsSeparately; // Possibility to do the ME correction pool-by-pool (kTRUE) or merging all pools (kFALSE)
   Bool_t fSubtractSoftPiME;       // Soft pion subtraction (for D0 case)

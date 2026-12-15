@@ -91,7 +91,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
       TTree* cefpTree = dynamic_cast<TTree*>(bcRangesFile->Get(Form("%s/selectedBC", key->GetName())));
       if (!cefpTree)
         continue;
-      ZorroHelper bci;
+      ZorroHelper bci{};
       cefpTree->SetBranchAddress("bcAO2D", &bci.bcAOD);
       cefpTree->SetBranchAddress("bcEvSel", &bci.bcEvSel);
       if (cefpTree->GetBranch("selMask") && cefpTree->GetBranch("triMask")) {

@@ -80,16 +80,16 @@ struct findableStudy {
                          hasTRD,
                          hasTOF };
 
-  uint64_t maskTopological;
-  uint64_t maskTrackProperties;
+  uint64_t maskTopological{};
+  uint64_t maskTrackProperties{};
 
-  uint64_t maskK0ShortSpecific;
-  uint64_t maskLambdaSpecific;
-  uint64_t maskAntiLambdaSpecific;
+  uint64_t maskK0ShortSpecific{};
+  uint64_t maskLambdaSpecific{};
+  uint64_t maskAntiLambdaSpecific{};
 
-  uint64_t maskSelectionK0Short;
-  uint64_t maskSelectionLambda;
-  uint64_t maskSelectionAntiLambda;
+  uint64_t maskSelectionK0Short{};
+  uint64_t maskSelectionLambda{};
+  uint64_t maskSelectionAntiLambda{};
 
   void init(InitContext const&)
   {
