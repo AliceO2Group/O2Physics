@@ -39,8 +39,6 @@
 #include <string>
 #include <vector>
 
-#include <math.h>
-
 struct skimmerPrimaryElectronSV {
   using MyBCs = o2::soa::Join<o2::aod::BCsWithTimestamps, o2::aod::BcSels>;
   using MyCollisions = o2::soa::Join<o2::aod::Collisions, o2::aod::EvSels, o2::aod::EMEvSels>;
@@ -68,8 +66,8 @@ struct skimmerPrimaryElectronSV {
   // o2::framework::Configurable<bool> doSCTwithV0s{"doSCTwithV0s", false, "flag to tag electrons with v0s"};
   // o2::framework::Configurable<bool> doSCTwithCascades{"doSCTwithCascades", false, "flag to tag electrons with cascades"};
 
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::framework::Service<o2::pid::tof::TOFResponse> mTOFResponse;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  o2::framework::Service<o2::pid::tof::TOFResponse> mTOFResponse{};
 
   o2::framework::SliceCache cache;
   o2::framework::Preslice<o2::aod::Tracks> perCol_track = o2::aod::track::collisionId;

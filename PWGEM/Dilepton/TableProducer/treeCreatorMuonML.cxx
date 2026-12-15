@@ -131,13 +131,13 @@ struct TreeCreatorMuonML {
   } MCHMIDCutGroup;
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::mt19937 engine;
   std::uniform_real_distribution<float> dist01;
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   ctpRateFetcher mRateFetcher;
-  std::string irSourceForCptFetcher{""};
+  std::string irSourceForCptFetcher;
 
   int mRunNumber = 0;
   float mBz = 0;
