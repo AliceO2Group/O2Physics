@@ -4527,7 +4527,7 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     return cut;
   }
 
- if (nameStr == "eventStandardSel8multAnalysis2") {  // kIsSel8 = kIsTriggerTVX && kNoITSROFrameBorder && kNoTimeFrameBorder
+ if (nameStr == "eventStandardSel8multAnalysis2") { // kIsSel8 = kIsTriggerTVX && kNoITSROFrameBorder && kNoTimeFrameBorder
     cut->addCut(VarManager::kVtxZ, -10.0, 10.0);
     cut->addCut(VarManager::kIsSel8, 0.5, 1.5);
     cut->addCut(VarManager::kIsNoSameBunch, 0.5, 1.5);
