@@ -467,6 +467,7 @@ struct ForwardCorrelationsTrackProducer {
     ConfigurableAxis axisDcaZ{"axisDcaZ", {200, -2, 2}, "dcaZ axis for QA histograms"};
     ConfigurableAxis axisTpcNCls{"axisTpcNCls", {170, 0, 170}, "TPC number-of-clusters axis for QA histograms"};
     ConfigurableAxis axisItsNCls{"axisItsNCls", {10, 0, 10}, "ITS number-of-clusters axis for QA histograms"};
+    ConfigurableAxis axisChi2NdfTpcOrIts{"axisChi2NdfTpcOrIts", {10, 0, 10}, "axis for Chi2/ndf for TPC or ITS for QA histograms"};
     ConfigurableAxis axisChi2Mft{"axisChi2Mft", {100, 0, 100}, "chi2 axis for MFT-track QA histograms"};
     ConfigurableAxis axisNClustersMft{"axisNClustersMft", {11, 0, 11}, "number-of-clusters axis for MFT-track QA histograms"};
     ConfigurableAxis axisAmbDegree{"axisAmbDegree", {21, -0.5, 20.5}, "ambiguity-degree axis for MFT-track QA histograms"};
@@ -520,6 +521,8 @@ struct ForwardCorrelationsTrackProducer {
       registry.add("hCentralTrackDcaZ", "", {HistType::kTH1D, {configAxis.axisDcaZ}});
       registry.add("hCentralTrackTPCNClsFound", "", {HistType::kTH1D, {configAxis.axisTpcNCls}});
       registry.add("hCentralTrackTPCNClsCrossedRows", "", {HistType::kTH1D, {configAxis.axisTpcNCls}});
+      registry.add("hCentralTrackTPCChi2NCl", "", {HistType::kTH1D, {configAxis.axisChi2NdfTpcOrIts}});
+      registry.add("hCentralTrackITSChi2NCl", "", {HistType::kTH1D, {configAxis.axisChi2NdfTpcOrIts}});
       registry.add("hCentralTrackITSNCls", "", {HistType::kTH1D, {configAxis.axisItsNCls}});
 
       // QA for the columns of ForwardDerivedMftTracks
@@ -774,7 +777,7 @@ struct ForwardCorrelationsTrackProducer {
 
       forwardDerivedCentralTrack(static_cast<int32_t>(it->second),
                                  track.pt(), track.eta(), track.phi(), track.dcaXY(), track.dcaZ(),
-                                 track.tpcNClsFound(), track.tpcNClsCrossedRows(), track.itsNCls());
+                                 track.tpcNClsFound(), track.tpcNClsCrossedRows(), track.tpcChi2NCl(), track.itsChi2NCl(), track.itsNCls());
       if (!configTask.removeQa) {
         registry.fill(HIST("hCentralTrackPt"), track.pt());
         registry.fill(HIST("hCentralTrackEta"), track.eta());
@@ -783,6 +786,8 @@ struct ForwardCorrelationsTrackProducer {
         registry.fill(HIST("hCentralTrackDcaZ"), track.dcaZ());
         registry.fill(HIST("hCentralTrackTPCNClsFound"), track.tpcNClsFound());
         registry.fill(HIST("hCentralTrackTPCNClsCrossedRows"), track.tpcNClsCrossedRows());
+        registry.fill(HIST("hCentralTrackTPCChi2NCl"), track.tpcChi2NCl());
+        registry.fill(HIST("hCentralTrackITSChi2NCl"), track.itsChi2NCl());
         registry.fill(HIST("hCentralTrackITSNCls"), track.itsNCls());
       }
     }

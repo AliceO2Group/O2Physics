@@ -61,6 +61,8 @@ DECLARE_SOA_COLUMN(DcaXY, dcaXY, float);
 DECLARE_SOA_COLUMN(DcaZ, dcaZ, float);
 DECLARE_SOA_COLUMN(TPCNClsFound, tpcNClsFound, uint8_t);
 DECLARE_SOA_COLUMN(TPCNClsCrossedRows, tpcNClsCrossedRows, uint8_t);
+DECLARE_SOA_COLUMN(Chi2TpcClusters, chi2TpcClusters, uint8_t);
+DECLARE_SOA_COLUMN(Chi2ItsClusters, chi2ItsClusters, uint8_t);
 DECLARE_SOA_COLUMN(ITSNCls, itsNCls, uint8_t);
 } // namespace fwdcorrderivedcentraltrk
 
@@ -74,6 +76,8 @@ DECLARE_SOA_TABLE(ForwardDerivedCentralTracks, "AOD", "FWDCENTRALTRK",
                   fwdcorrderivedcentraltrk::DcaZ,
                   fwdcorrderivedcentraltrk::TPCNClsFound,
                   fwdcorrderivedcentraltrk::TPCNClsCrossedRows,
+                  fwdcorrderivedcentraltrk::Chi2TpcClusters,
+                  fwdcorrderivedcentraltrk::Chi2ItsClusters,
                   fwdcorrderivedcentraltrk::ITSNCls);
 using ForwardDerivedCentralTrack = ForwardDerivedCentralTracks::iterator;
 

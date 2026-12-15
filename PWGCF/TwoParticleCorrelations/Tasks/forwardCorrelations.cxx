@@ -150,14 +150,16 @@ struct ForwardCorrelations {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCentral_group";
-    Configurable<float> dcaXYCentralTrackMax{"dcaXYCentralTrackMax", 2.0f, "max dcaXY of central tracks"};
-    Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 0.2f, "max dcaZ of central tracks"};
+    Configurable<float> dcaXYCentralTrackMax{"dcaXYCentralTrackMax", 0.2f, "max dcaXY of central tracks"};
+    Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 2.0f, "max dcaZ of central tracks"};
     Configurable<float> etaCentralTrackMax{"etaCentralTrackMax", 0.8f, "max. eta of central tracks"};
     Configurable<float> ptCentralTrackMin{"ptCentralTrackMin", 0.2f, "min. pT of central tracks"};
     Configurable<float> ptCentralTrackMax{"ptCentralTrackMax", 10.0f, "max. pT of central tracks"};
     Configurable<float> minTpcClusters{"minTpcClusters", 50.0f, "cut for minimum TPC clusters"};
     Configurable<float> minTpcCrossedRows{"minTpcCrossedRows", 70.0f, "cut for minimum TPC crossed rows"};
     Configurable<float> minItsClusters{"minItsClusters", 5.0f, "cut for minimum ITS clusters"};
+    Configurable<float> maxTpcChi2NCl{"maxTpcChi2NCl", 4.0f, "cut for maximum TPC chi2/ndf"};
+    Configurable<float> maxItsChi2NCl{"maxItsChi2NCl", 36.0f, "cut for maximum ITS chi2/ndf"};
     Configurable<bool> isApplyIndexOrdering{"isApplyIndexOrdering", false, "apply track1.index() <= track2.index() cut"};
     Configurable<bool> isApplyPtOrderingSameEvent{"isApplyPtOrderingSameEvent", false, "apply track1.pt() <= track2.pt() cut"};
     Configurable<bool> isApplyPtOrderingMixedEvent{"isApplyPtOrderingMixedEvent", false, "apply track1.pt() <= track2.pt() cut"};
@@ -574,6 +576,12 @@ struct ForwardCorrelations {
       return false;
     }
     if (track.tpcNClsCrossedRows() < configCentral.minTpcCrossedRows) {
+      return false;
+    }
+    if (track.chi2TpcClusters() > configCentral.maxTpcChi2NCl) {
+      return false;
+    }
+    if (track.chi2ItsClusters() > configCentral.maxItsChi2NCl) {
       return false;
     }
     if (track.itsNCls() < configCentral.minItsClusters) {
