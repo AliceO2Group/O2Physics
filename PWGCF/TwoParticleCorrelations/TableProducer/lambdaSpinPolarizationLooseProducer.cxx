@@ -173,7 +173,7 @@ struct LambdaSpinPolarizationLooseProducer {
   float cent = 0., mult = 0.;
   float nch = 0.f;
   float nchEff = -1.f;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   TH3D* hNchEffMap = nullptr;
 
   void init(InitContext const&)

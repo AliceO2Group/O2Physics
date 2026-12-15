@@ -136,7 +136,7 @@ struct FlowPtEfficiency {
   bool correctionsLoaded = false;
 
   // Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
@@ -147,7 +147,7 @@ struct FlowPtEfficiency {
   OutputObj<GFWWeights> fWeights{GFWWeights("weights")};
   GFW* fGFWTrue = new GFW();
   GFW* fGFWReco = new GFW();
-  TAxis* fPtAxis;
+  TAxis* fPtAxis{};
   std::vector<GFW::CorrConfig> corrconfigsTruth;
   std::vector<GFW::CorrConfig> corrconfigsReco;
   TRandom3* fRndm = new TRandom3(0);
@@ -275,7 +275,7 @@ struct FlowPtEfficiency {
     requires is_const_str<TName>::value
   void fillProfile(GFW* fGFW, const GFW::CorrConfig& corrconf, const TName& tarName, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -290,7 +290,7 @@ struct FlowPtEfficiency {
 
   void fillFC(GFW* fGFW, bool isMCTruth, const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;

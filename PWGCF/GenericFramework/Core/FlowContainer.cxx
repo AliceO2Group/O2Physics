@@ -522,7 +522,7 @@ TH1D* FlowContainer::GetVN2(TH1D* cn2)
 }
 TH1D* FlowContainer::GetCN2VsX(int n, bool onPt, double arg1, double arg2)
 {
-  TH1D* corrN2;
+  TH1D* corrN2 = nullptr;
   if (onPt)
     corrN2 = GetHistCorrXXVsPt(Form("%i2", n), arg1, arg2);
   else
@@ -696,7 +696,7 @@ TH1D* FlowContainer::GetCN8(TH1D* corrN8, TH1D* corrN6, TH1D* corrN4, TH1D* corr
 
 TH1D* FlowContainer::GetCN4VsX(int n, bool onPt, double arg1, double arg2)
 {
-  TH1D *corrN2, *corrN4;
+  TH1D *corrN2 = nullptr, *corrN4 = nullptr;
   if (onPt) {
     corrN2 = GetHistCorrXXVsPt(Form("%i2", n), arg1, arg2);
     corrN2->SetName(Form("Corr_%s", corrN2->GetName()));
@@ -799,7 +799,7 @@ TH1D* FlowContainer::GetVN4VsX(int n, bool onPt, double arg1, double arg2)
 }
 TH1D* FlowContainer::GetCN6VsX(int n, bool onPt, double arg1, double arg2)
 {
-  TH1D *corrN2, *corrN4, *corrN6;
+  TH1D *corrN2 = nullptr, *corrN4 = nullptr, *corrN6 = nullptr;
   if (onPt) {
     corrN2 = GetHistCorrXXVsPt(Form("%i2", n), arg1, arg2);
     corrN2->SetName(Form("Corr_%s", corrN2->GetName()));
@@ -849,7 +849,7 @@ TH1D* FlowContainer::GetVN6VsX(int n, bool onPt, double arg1, double arg2)
 }
 TH1D* FlowContainer::GetCN8VsX(int n, bool onPt, double arg1, double arg2)
 {
-  TH1D *corrN2, *corrN4, *corrN6, *corrN8;
+  TH1D *corrN2 = nullptr, *corrN4 = nullptr, *corrN6 = nullptr, *corrN8 = nullptr;
   if (onPt) {
     corrN2 = GetHistCorrXXVsPt(Form("%i2", n), arg1, arg2);
     corrN2->SetName(Form("Corr_%s", corrN2->GetName()));

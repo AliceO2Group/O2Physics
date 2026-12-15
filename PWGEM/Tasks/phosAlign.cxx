@@ -72,7 +72,7 @@ struct phosAlign {
   Configurable<float> mMaxCluTime{"mMaxCluTime", 25.e-9, "Max. cluster time"};
   Configurable<int> mEvSelTrig{"mEvSelTrig", kTVXinPHOS, "Select events with this trigger"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
   double bz{0.}; // magnetic field
@@ -194,7 +194,7 @@ struct phosAlign {
         continue;
       }
 
-      int16_t module;
+      int16_t module = 0;
       float trackX = 999., trackZ = 999.;
 
       auto trackPar = getTrackPar(track);

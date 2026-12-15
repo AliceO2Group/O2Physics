@@ -86,7 +86,9 @@ struct PidONNXModel {
                int pid, double minCertainty, const double* pLimits = &pidml_pt_cuts::defaultModelPLimits[0])
     : mPid(pid), mMinCertainty(minCertainty), mPLimits(pLimits, pLimits + kNDetectors)
   {
-    assert(mPLimits.size() == kNDetectors);
+    if (mPLimits.size() != kNDetectors) {
+      LOGF(fatal, "mPLimits.size() != kNDetectors");
+    }
 
     std::string modelFile;
     loadInputFiles(localPath, ccdbPath, useCCDB, ccdbApi, timestamp, pid, modelFile);
@@ -122,7 +124,9 @@ struct PidONNXModel {
     }
 
     // Assume model has 1 input node and 1 output node.
-    assert(mInputNames.size() == 1 && mOutputNames.size() == 1);
+    if (mInputNames.size() != 1 || mOutputNames.size() != 1) {
+      LOGF(fatal, "mInputNames.size() != 1 || mOutputNames.size() != 1");
+    }
   }
   PidONNXModel() = default;
   PidONNXModel(PidONNXModel&&) = default;
@@ -268,8 +272,9 @@ struct PidONNXModel {
     inputTensors.emplace_back(Ort::Value::CreateTensor<float>(memInfo, inputTensorValues.data(), inputTensorValues.size(), inputShape.data(), inputShape.size()));
 
     // Double-check the dimensions of the input tensor
-    assert(inputTensors[0].IsTensor() &&
-           inputTensors[0].GetTensorTypeAndShapeInfo().GetShape() == inputShape);
+    if (!inputTensors[0].IsTensor() || inputTensors[0].GetTensorTypeAndShapeInfo().GetShape() != inputShape) {
+      LOGF(fatal, "Wrong dimensions of the input tensors");
+    }
     LOG(debug) << "input tensor shape: " << printShape(inputTensors[0].GetTensorTypeAndShapeInfo().GetShape());
 
     try {
@@ -285,7 +290,9 @@ struct PidONNXModel {
 
       // Double-check the dimensions of the output tensors
       // The number of output tensors is equal to the number of output nodes specified in the Run() call
-      assert(outputTensors.size() == mOutputNames.size() && outputTensors[0].IsTensor());
+      if (outputTensors.size() != mOutputNames.size() || !outputTensors[0].IsTensor()) {
+        LOGF(fatal, "Wrong dimensions of the output tensors");
+      }
       LOG(debug) << "output tensor shape: " << printShape(outputTensors[0].GetTensorTypeAndShapeInfo().GetShape());
 
       const float* outputValue = outputTensors[0].GetTensorData<float>();

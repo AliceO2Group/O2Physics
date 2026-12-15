@@ -110,7 +110,7 @@ struct CreateEMEventDilepton {
     registry.add("hCentNGlobal", "hCentNGlobal;centrality NGlobal (%);Number of collisions", kTH1F, {{110, 0, 110}}, false);
   }
 
-  ~CreateEMEventDilepton() {}
+  ~CreateEMEventDilepton() = default;
 
   // Service<o2::ccdb::BasicCCDBManager> ccdb;
 
