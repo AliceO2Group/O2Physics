@@ -61,6 +61,7 @@
 
 #include <sys/types.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -396,6 +397,20 @@ struct ForwardCorrelationsTrackProducer {
   } configCcdb;
 
   struct : ConfigurableGroup {
+    std::string prefix = "ConfigCentral_group";
+    Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 0.2f, "max dcaZ of central tracks"};
+    Configurable<float> etaCentralTrackMax{"etaCentralTrackMax", 0.8f, "max. eta of central tracks"};
+    Configurable<float> maxChi2ItsClusters{"maxChi2ItsClusters", 36.f, "max chi2 per ITS clusters"};
+    Configurable<float> maxChi2TpcClusters{"maxChi2TpcClusters", 2.5f, "max chi2 per TPC clusters"};
+    Configurable<float> minItsClusters{"minItsClusters", 5.0f, "cut for minimum ITS clusters"};
+    Configurable<float> minTpcClusters{"minTpcClusters", 50.0f, "cut for minimum TPC clusters"};
+    Configurable<float> minTpcCrossedRows{"minTpcCrossedRows", 70.0f, "cut for minimum TOC crossed rows"};
+    Configurable<float> ptCentralTrackMin{"ptCentralTrackMin", 0.2f, "min. pT of central tracks"};
+    Configurable<float> ptCentralTrackMax{"ptCentralTrackMax", 10.0f, "max. pT of central tracks"};
+    Configurable<bool> useGlobalTrack{"useGlobalTrack", true, "if true, use global tracks for central tracks"};
+  } configCentral;
+
+  struct : ConfigurableGroup {
     std::string prefix = "ConfigTask_group";
     Configurable<bool> removeQa{"removeQa", false, "Remove all QA histograms, keep only the derived tables"};
   } configTask;
@@ -415,8 +430,21 @@ struct ForwardCorrelationsTrackProducer {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigMft_group";
-    Configurable<float> etaMftTrackMinFilter{"etaMftTrackMinFilter", -3.9f, "Minimum value for the eta of MFT tracks when used in filter"};
+    Configurable<bool> cutOnDcaXY{"cutOnDcaXY", true, "if true, cut on DCA XY"};
+    Configurable<bool> cutOnDcaZ{"cutOnDcaZ", true, "if true, cut on DCA Z"};
+    Configurable<float> etaMftTrackMax{"etaMftTrackMax", -2.4f, "Maximum value for the eta of MFT tracks when used in cut function"};
+    Configurable<float> etaMftTrackMin{"etaMftTrackMin", -3.4f, "Minimum value for the eta of MFT tracks when used in cut function"};
     Configurable<float> etaMftTrackMaxFilter{"etaMftTrackMaxFilter", -2.0f, "Maximum value for the eta of MFT tracks when used in filter"};
+    Configurable<float> etaMftTrackMinFilter{"etaMftTrackMinFilter", -3.9f, "Minimum value for the eta of MFT tracks when used in filter"};
+    Configurable<float> maxChi2OverNdf{"maxChi2OverNdf", 50.f, "maximum chi2/ndf for MFT tracks"};
+    Configurable<float> mftMaxDCAxy{"mftMaxDCAxy", 2.0f, "Cut on dcaXY for MFT tracks"};
+    Configurable<float> mftMaxDCAz{"mftMaxDCAz", 0.2f, "Cut on dcaZ for MFT tracks"};
+    Configurable<int> nClustersMftTrack{"nClustersMftTrack", 5, "Minimum number of clusters for the reconstruction of MFT tracks"};
+    Configurable<float> phiMftTrackMin{"phiMftTrackMin", 0.1, "Minimum value for the phi of MFT tracks when used in cut function"};
+    Configurable<float> ptMftTrackMax{"ptMftTrackMax", 10.0f, "max value of MFT tracks pT when used in cut function"};
+    Configurable<float> ptMftTrackMin{"ptMftTrackMin", 0.2f, "min value of MFT tracks pT when used in cut function"};
+    Configurable<bool> useMftChi2OverNdfCut{"useMftChi2OverNdfCut", true, "use mft track chi2/ndf cut"};
+    Configurable<bool> useMftPtCut{"useMftPtCut", true, "if true, use the Mft pt function cut"};
   } configMft;
 
   struct : ConfigurableGroup {
@@ -623,6 +651,67 @@ struct ForwardCorrelationsTrackProducer {
     return true;
   }
 
+  template <typename TTrack>
+  bool isAcceptedCentralTrack(TTrack const& track)
+  {
+    if (configCentral.useGlobalTrack && !track.isGlobalTrack()) {
+      return false;
+    }
+    if (std::abs(track.eta()) > configCentral.etaCentralTrackMax) {
+      return false;
+    }
+    if (track.pt() < configCentral.ptCentralTrackMin || track.pt() > configCentral.ptCentralTrackMax) {
+      return false;
+    }
+    if (track.tpcNClsFound() < configCentral.minTpcClusters) {
+      return false;
+    }
+    if (track.tpcNClsCrossedRows() < configCentral.minTpcCrossedRows) {
+      return false;
+    }
+    if (track.itsNCls() < configCentral.minItsClusters) {
+      return false;
+    }
+    return true;
+  }
+
+  template <typename TTrack>
+  bool isAcceptedMftTrack(TTrack const& mftTrack, float dcaXY, float dcaZ)
+  {
+    // cut on the eta of MFT tracks
+    if (mftTrack.eta() > configMft.etaMftTrackMax || mftTrack.eta() < configMft.etaMftTrackMin) {
+      return false;
+    }
+
+    // cut on the number of clusters of the reconstructed MFT track
+    if (mftTrack.nClusters() < configMft.nClustersMftTrack) {
+      return false;
+    }
+
+    // cut on the pT of MFT tracks (for test purposes)
+    if (configMft.useMftPtCut && (mftTrack.pt() > configMft.ptMftTrackMax || mftTrack.pt() < configMft.ptMftTrackMin)) {
+      return false;
+    }
+
+    if (configMft.cutOnDcaXY && std::abs(dcaXY) > configMft.mftMaxDCAxy) {
+      return false;
+    }
+
+    if (configMft.cutOnDcaZ && std::abs(dcaZ) > configMft.mftMaxDCAz) {
+      return false;
+    }
+
+    if (configMft.useMftChi2OverNdfCut) {
+      float ndfMftTrack = std::max(2.0f * mftTrack.nClusters() - 5.0f, 1.0f);
+      float mftChi2OverNdf = mftTrack.chi2() / ndfMftTrack;
+      if (mftChi2OverNdf > configMft.maxChi2OverNdf) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   int isInnerOrOuter(int channelId, int fitType)
   {
     if (fitType == isFT0C) {
@@ -679,6 +768,10 @@ struct ForwardCorrelationsTrackProducer {
 
     for (auto const& track : tracksPerCollision) {
 
+      if (!isAcceptedCentralTrack(track)) {
+        continue;
+      }
+
       forwardDerivedCentralTrack(static_cast<int32_t>(it->second),
                                  track.pt(), track.eta(), track.phi(), track.dcaXY(), track.dcaZ(),
                                  track.tpcNClsFound(), track.tpcNClsCrossedRows(), track.itsNCls());
@@ -717,6 +810,10 @@ struct ForwardCorrelationsTrackProducer {
       auto mftTrack = reassociated3dMftTrack.template mfttrack_as<FilteredMftTracks>();
       auto phiMftTrack = mftTrack.phi();
       o2::math_utils::bringTo02Pi(phiMftTrack);
+
+      if (!isAcceptedMftTrack(mftTrack, reassociated3dMftTrack.bestDCAXY(), reassociated3dMftTrack.bestDCAZ())) {
+        continue;
+      }
 
       forwardDerivedMftTrack(static_cast<int32_t>(it->second),
                              mftTrack.pt(), mftTrack.eta(), phiMftTrack,
