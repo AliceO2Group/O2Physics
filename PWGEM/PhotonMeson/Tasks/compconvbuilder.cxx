@@ -426,7 +426,7 @@ struct Compconvbuilder {
     // LF photon cut flow (processLFV0sMC only): LFBuilderAll = all candidates, LFBuilder = true primary photons
     for (const auto& [name, title] : {std::pair<std::string, std::string>{"LFBuilderAll/hPhotonSel", "LF photon cut flow, all candidates;;counts"},
                                       std::pair<std::string, std::string>{"LFBuilder/hPhotonSel", "LF photon cut flow, true primary #gamma;;counts"}}) {
-      auto hSel = registry.add<TH1>(name, title.c_str(), kTH1D, {{kNLFPhotonSels, -0.5, kNLFPhotonSels - 0.5}});
+      auto hSel = registry.add<TH1>(name, title.c_str(), kTH1D, {{kNLFPhotonSels, -0.5, static_cast<double>(kNLFPhotonSels) - 0.5}});
       for (int iSel = 0; iSel < kNLFPhotonSels; ++iSel) {
         hSel->GetXaxis()->SetBinLabel(iSel + 1, std::string(kLFPhotonSelNames[iSel]).c_str());
       }
@@ -891,12 +891,12 @@ struct Compconvbuilder {
       auto mcstack = mcparticles.sliceBy(perMcCollision, mccollision.globalIndex());
       auto mcTracksColl = mcparticles.sliceBy(perMcCollision, mccollision.globalIndex());
 
-      // std::unordered_map<int, int> mc2trk;
-      // for (const auto& trk : tracks) {
-      //   if (trk.mcParticleId() >= 0) {
-      //     mc2trk[trk.mcParticleId()] = trk.globalIndex();
-      //   }
-      // }
+      std::unordered_map<int, int> mc2trk;
+      for (const auto& trk : tracks) {
+        if (trk.mcParticleId() >= 0) {
+          mc2trk[trk.mcParticleId()] = trk.globalIndex();
+        }
+      }
 
       for (const auto& mc : mcTracksColl) {
         if (mc.pdgCode() != kGamma || !mc.isPhysicalPrimary()) {
@@ -925,9 +925,9 @@ struct Compconvbuilder {
 
         registry.fill(HIST("truePhotons/Sparse_Converted"), d1.vx(), d1.vy(), d1.vz(), r, mc.phi(), mc.eta(), mc.pt());
 
-        // if (!mc2trk.contains(d1.globalIndex()) || !mc2trk.contains(d2.globalIndex())) {
-        //   continue;
-        // }
+        if (!mc2trk.contains(d1.globalIndex()) || !mc2trk.contains(d2.globalIndex())) {
+          continue;
+        }
       }
     }
   }
