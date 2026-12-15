@@ -1132,12 +1132,6 @@ struct ResonanceModuleInitializer {
  * It applies daughter selection criteria and fills QA histograms for daughter properties.
  */
 struct ResonanceDaughterInitializer {
-  enum class UltraMicroPidSpecies : uint8_t {
-    Pion,
-    Kaon,
-    Proton
-  };
-
   static constexpr int TrackSelectionNone = 0;
   static constexpr int TrackSelectionGlobal = 1;
   static constexpr int TrackSelectionGlobalWoPtEta = 2;
@@ -1146,7 +1140,6 @@ struct ResonanceDaughterInitializer {
   static constexpr int TrackSelectionInAcceptance = 5;
   static constexpr int PairGateModeConfigured = 0;
   static constexpr int PairGateModeEither = 1;
-  static constexpr float MomentumQuantizationScale = 1000.f;
   static constexpr std::size_t StoredMCRelationCount = 2;
   static constexpr std::size_t MaxCandidateDaughters = 3;
   static constexpr int NumberOfITSLayers = 7;
@@ -1247,9 +1240,6 @@ struct ResonanceDaughterInitializer {
     }
   };
 
-  UltraMicroPidSpecies ultraMicroPidSpecies = UltraMicroPidSpecies::Pion;
-  bool warnedUltraMicroMomentumRange = false;
-
   Preslice<soa::Filtered<aod::ResoTrackCandidates>> tracksPerCollision = aod::track::collisionId;
   Preslice<soa::Filtered<aod::ResoTrackCandidatesMC>> tracksMCPerCollision = aod::track::collisionId;
   Preslice<aod::ResoV0Candidates> v0sPerCollision = aod::v0data::collisionId;
@@ -1261,8 +1251,6 @@ struct ResonanceDaughterInitializer {
   Produces<aod::ResoMicroTracks_001> reso2microtrks;                  ///< Output table for resonance microtracks
   Produces<aod::ResoMicroTrackTracks> resoMicroTrackTracks;           ///< Positional original-track soft links for microtracks
   Produces<aod::ResoMCMicroTracks_001> reso2mcmicrotrks;              ///< Positional MC extension for resonance microtracks
-  Produces<aod::ResoUltraMicroTracks> reso2ultramicrotrks;            ///< Output table for resonance ultra-microtracks
-  Produces<aod::ResoUltraMicroTrackTracks> resoUltraMicroTrackTracks; ///< Output table for original ultra-microtrack row IDs
   Produces<aod::ResoMCTracks> reso2mctracks;                          ///< Output table for MC resonance tracks
   Produces<aod::ResoV0s> reso2v0s;                                    ///< Output table for resonance V0s
   Produces<aod::ResoV0V0s> resoV0V0s;                                 ///< Output table for original V0 row IDs
@@ -1363,12 +1351,11 @@ struct ResonanceDaughterInitializer {
                                              "of any selected V0 or cascade; false stores all selected collision tracks "
                                              "for mandatory candidate-local rejection through trackId"};
     Configurable<bool> cfgFillMicroTracks{"cfgFillMicroTracks", false, "Fill micro tracks"};
-    Configurable<bool> cfgFillUltraMicroTracks{"cfgFillUltraMicroTracks", false, "Fill ultra micro tracks"};
     Configurable<bool> cfgBypassTrackFill{"cfgBypassTrackFill", false, "Bypass the full ResoTracks table fill"};
     Configurable<bool> cfgBypassTrackIndexFill{"cfgBypassTrackIndexFill", false,
                                                "Bypass optional source-object soft-link side tables; "
-                                               "ResoMicroTracks_001 keeps its inline scalar trackId, but Full/Ultra "
-                                               "outputs then cannot perform candidate-local daughter rejection"};
+                                               "ResoMicroTracks_001 keeps its inline scalar trackId, but Full "
+                                               "tracks then cannot perform candidate-local daughter rejection"};
   } FilterForDerivedTables;
 
   // Track selection filter based on configuration
@@ -1431,16 +1418,15 @@ struct ResonanceDaughterInitializer {
     }
     if (pairTrackProcessEnabled &&
         FilterForDerivedTables.cfgBypassTrackFill &&
-        !FilterForDerivedTables.cfgFillMicroTracks &&
-        !FilterForDerivedTables.cfgFillUltraMicroTracks) {
-      LOGF(fatal, "A pair-gate process requires at least one enabled Full, Micro, or UltraMicro track output");
+        !FilterForDerivedTables.cfgFillMicroTracks) {
+      LOGF(fatal, "A pair-gate process requires Full or Micro track output");
     }
     if (pairTrackProcessEnabled && !FilterForDerivedTables.cfgGlobalDaughterVeto &&
         FilterForDerivedTables.cfgBypassTrackIndexFill &&
-        (!FilterForDerivedTables.cfgBypassTrackFill || FilterForDerivedTables.cfgFillUltraMicroTracks)) {
+        !FilterForDerivedTables.cfgBypassTrackFill) {
       LOGF(warn,
            "Default pair-gate mode defers daughter reuse rejection to analysis trackId comparisons, "
-           "but cfgBypassTrackIndexFill removes that ID from Full/Ultra track outputs");
+           "but cfgBypassTrackIndexFill removes that ID from Full tracks");
     }
     if (useEitherPairGate &&
         (doprocessDataWithV0PairGate || doprocessDataWithCascPairGate ||
@@ -1570,30 +1556,6 @@ struct ResonanceDaughterInitializer {
         CascadeCuts.cMaxCascRadius.value <= CascadeCuts.cMinCascRadius.value) {
       LOGF(fatal, "Cascade radius limits must be finite and satisfy 0 <= cMinCascRadius < cMaxCascRadius");
     }
-    if (FilterForDerivedTables.cfgFillUltraMicroTracks) {
-      int enabledUltraMicroSpecies = 0;
-      enabledUltraMicroSpecies += FilterForDerivedTables.cfgFillPionTracks ? 1 : 0;
-      enabledUltraMicroSpecies += FilterForDerivedTables.cfgFillKaonTracks ? 1 : 0;
-      enabledUltraMicroSpecies += FilterForDerivedTables.cfgFillProtonTracks ? 1 : 0;
-      if (enabledUltraMicroSpecies != 1) {
-        LOGF(fatal, "Exactly one of cfgFillPionTracks, cfgFillKaonTracks, or cfgFillProtonTracks must be enabled when filling ultra-micro tracks");
-      }
-      if (TrackCuts.pidnSigmaPreSelectionCut.value > o2::aod::resoultramicrodaughter::PidNSigma::MaxNSigma) {
-        LOGF(fatal, "Ultra-micro TPC PID encoding requires pidnSigmaPreSelectionCut <= 5");
-      }
-      if (TrackCuts.cfgUseTOFPIDPreSelection.value &&
-          TrackCuts.pidnSigmaPreSelectionCutTOF.value > o2::aod::resoultramicrodaughter::PidNSigma::MaxNSigma) {
-        LOGF(fatal, "Ultra-micro TOF PID encoding requires pidnSigmaPreSelectionCutTOF <= 5");
-      }
-      if (FilterForDerivedTables.cfgFillKaonTracks) {
-        ultraMicroPidSpecies = UltraMicroPidSpecies::Kaon;
-      } else if (FilterForDerivedTables.cfgFillProtonTracks) {
-        ultraMicroPidSpecies = UltraMicroPidSpecies::Proton;
-      } else {
-        ultraMicroPidSpecies = UltraMicroPidSpecies::Pion;
-      }
-    }
-
     if (cfgFillQA) {
       AxisSpec idxAxis = {8, 0.0, 8.0, "Cumulative selection stage"};
       AxisSpec ptAxis = {100, 0.0f, 10.0f, "#it{p}_{T} (GeV/#it{c})"};
@@ -1644,13 +1606,6 @@ struct ResonanceDaughterInitializer {
             qaRegistry.add("QA/h2MicroTrackDCAzVsPt", "ResoMicroTracks DCAz vs pT", kTH2D, {dcaPtAxis, dcaZAxis});
             qaRegistry.add("QA/h4MicroTrackTPCnSigma", "ResoMicroTracks TPC nSigma Pi, Ka, Pr as pT", kTHnSparseD, {ptAxis, nSigmaTPCAxis, nSigmaTPCAxis, nSigmaTPCAxis});
             qaRegistry.add("QA/h4MicroTrackTOFnSigma", "ResoMicroTracks TOF nSigma Pi, Ka, Pr as pT", kTHnSparseD, {ptAxis, nSigmaTOFAxis, nSigmaTOFAxis, nSigmaTOFAxis});
-          }
-          if (FilterForDerivedTables.cfgFillUltraMicroTracks) {
-            qaRegistry.add("QA/h4UltraMicroTrackPtEtaPhi", "ResoUltraMicroTracks pT, eta, phi", kTHnSparseD, {ptAxis, etaAxis, phiAxis});
-            qaRegistry.add("QA/h2UltraMicroTrackDCAxyVsPt", "ResoUltraMicroTracks DCAxy vs pT", kTH2D, {dcaPtAxis, dcaXYAxis});
-            qaRegistry.add("QA/h2UltraMicroTrackDCAzVsPt", "ResoUltraMicroTracks DCAz vs pT", kTH2D, {dcaPtAxis, dcaZAxis});
-            qaRegistry.add("QA/h4UltraMicroTrackTPCnSigma", "ResoUltraMicroTracks TPC nSigma Pi, Ka, Pr as pT", kTHnSparseD, {ptAxis, nSigmaTPCAxis, nSigmaTPCAxis, nSigmaTPCAxis});
-            qaRegistry.add("QA/h4UltraMicroTrackTOFnSigma", "ResoUltraMicroTracks TOF nSigma Pi, Ka, Pr as pT", kTHnSparseD, {ptAxis, nSigmaTOFAxis, nSigmaTOFAxis, nSigmaTOFAxis});
           }
         }
       }
@@ -2090,20 +2045,6 @@ struct ResonanceDaughterInitializer {
     return static_cast<Integer>(rounded);
   }
 
-  static bool quantizeP(float p, int16_t& quantized)
-  {
-    if (!std::isfinite(p)) {
-      return false;
-    }
-    const double rounded = std::round(static_cast<double>(p) * MomentumQuantizationScale);
-    if (rounded < static_cast<double>(std::numeric_limits<int16_t>::min()) ||
-        rounded > static_cast<double>(std::numeric_limits<int16_t>::max())) {
-      return false;
-    }
-    quantized = static_cast<int16_t>(rounded);
-    return true;
-  }
-
   float tightDCAThreshold(float pt) const
   {
     if (!std::isfinite(pt) || pt <= 0.f) {
@@ -2156,26 +2097,6 @@ struct ResonanceDaughterInitializer {
            evaluatePtDependentDCA(track, passedPtDependentDCAxy, passedPtDependentDCAz);
   }
 
-  template <bool isMC, typename CollisionType, typename TrackType>
-  bool isUltraMicroTrackOutputSelected(CollisionType const& collision, TrackType const& track)
-  {
-    return isMicroTrackSelected<isMC>(collision, track) &&
-           filterTrack(track) &&
-           o2::aod::resoultramicrodaughter::DCAEncoding::isValid(track.dcaXY()) &&
-           o2::aod::resoultramicrodaughter::DCAEncoding::isValid(track.dcaZ());
-  }
-
-  template <typename TrackType>
-  static bool quantizeUltraMicroMomentum(TrackType const& track,
-                                         int16_t& px1000,
-                                         int16_t& py1000,
-                                         int16_t& pz1000)
-  {
-    return quantizeP(track.px(), px1000) &&
-           quantizeP(track.py(), py1000) &&
-           quantizeP(track.pz(), pz1000);
-  }
-
   /// Check that every enabled track output will receive at least one row.
   template <bool isMC, typename CollisionType, typename TrackTableType, typename TrackPredicate>
   bool hasTracksForEnabledOutputs(CollisionType const& collision,
@@ -2184,16 +2105,12 @@ struct ResonanceDaughterInitializer {
   {
     constexpr uint8_t FullTrackOutput = 1u << 0;
     constexpr uint8_t MicroTrackOutput = 1u << 1;
-    constexpr uint8_t UltraMicroTrackOutput = 1u << 2;
     uint8_t requiredOutputs = 0;
     if (!FilterForDerivedTables.cfgBypassTrackFill.value) {
       requiredOutputs |= FullTrackOutput;
     }
     if (FilterForDerivedTables.cfgFillMicroTracks.value) {
       requiredOutputs |= MicroTrackOutput;
-    }
-    if (FilterForDerivedTables.cfgFillUltraMicroTracks.value) {
-      requiredOutputs |= UltraMicroTrackOutput;
     }
 
     uint8_t availableOutputs = 0;
@@ -2216,88 +2133,11 @@ struct ResonanceDaughterInitializer {
           availableOutputs |= MicroTrackOutput;
         }
       }
-      if ((requiredOutputs & UltraMicroTrackOutput) != 0 &&
-          (availableOutputs & UltraMicroTrackOutput) == 0 &&
-          isUltraMicroTrackOutputSelected<isMC>(collision, track)) {
-        int16_t px1000 = 0;
-        int16_t py1000 = 0;
-        int16_t pz1000 = 0;
-        if (quantizeUltraMicroMomentum(track, px1000, py1000, pz1000)) {
-          availableOutputs |= UltraMicroTrackOutput;
-        }
-      }
       if (availableOutputs == requiredOutputs) {
         return true;
       }
     }
     return false;
-  }
-
-  template <bool isMC, typename TrackType, typename CollisionType, typename TrackPredicate>
-  void fillUltraMicroTracks(CollisionType const& collision, TrackType const& tracks, TrackPredicate const& keepTrack)
-  {
-    // Loop over tracks
-    for (auto const& track : tracks) {
-      if (!keepTrack(track)) {
-        continue;
-      }
-      if (!isUltraMicroTrackOutputSelected<isMC>(collision, track)) {
-        continue;
-      }
-      o2::aod::resoultramicrodaughter::DCAEncoding dcaEncoding(track.dcaXY(), track.dcaZ());
-      int16_t px1000 = 0;
-      int16_t py1000 = 0;
-      int16_t pz1000 = 0;
-      if (!quantizeUltraMicroMomentum(track, px1000, py1000, pz1000)) {
-        if (!warnedUltraMicroMomentumRange) {
-          LOGF(warn, "Skipping ultra-micro tracks with non-finite or out-of-range momentum components");
-          warnedUltraMicroMomentumRange = true;
-        }
-        continue;
-      }
-      uint8_t trackFlags = (track.passedITSRefit() << 0) |
-                           (track.passedTPCRefit() << 1) |
-                           (track.isGlobalTrackWoDCA() << 2) |
-                           (track.isGlobalTrack() << 3) |
-                           (track.isPrimaryTrack() << 4) |
-                           (track.isPVContributor() << 5) |
-                           (track.hasTOF() << 6) |
-                           ((track.sign() > 0) << 7); // sign +1: 1, -1: 0
-      uint8_t pidFlag = 0;
-      switch (ultraMicroPidSpecies) {
-        case UltraMicroPidSpecies::Pion:
-          pidFlag = static_cast<uint8_t>(o2::aod::resoultramicrodaughter::PidNSigma(
-            track.tpcNSigmaPi(), track.tofNSigmaPi(), track.hasTOF()));
-          break;
-        case UltraMicroPidSpecies::Kaon:
-          pidFlag = static_cast<uint8_t>(o2::aod::resoultramicrodaughter::PidNSigma(
-            track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF()));
-          break;
-        case UltraMicroPidSpecies::Proton:
-          pidFlag = static_cast<uint8_t>(o2::aod::resoultramicrodaughter::PidNSigma(
-            track.tpcNSigmaPr(), track.tofNSigmaPr(), track.hasTOF()));
-          break;
-      }
-      if (cfgFillQA && cfgDetailTrackQA) {
-        qaRegistry.fill(HIST("QA/h4UltraMicroTrackPtEtaPhi"), track.pt(), track.eta(), track.phi());
-        qaRegistry.fill(HIST("QA/h2UltraMicroTrackDCAxyVsPt"), track.pt(), track.dcaXY());
-        qaRegistry.fill(HIST("QA/h2UltraMicroTrackDCAzVsPt"), track.pt(), track.dcaZ());
-        qaRegistry.fill(HIST("QA/h4UltraMicroTrackTPCnSigma"), track.pt(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr());
-        if (track.hasTOF()) {
-          qaRegistry.fill(HIST("QA/h4UltraMicroTrackTOFnSigma"), track.pt(), track.tofNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPr());
-        }
-      }
-      reso2ultramicrotrks(collision.globalIndex(),
-                          px1000,
-                          py1000,
-                          pz1000,
-                          pidFlag,
-                          static_cast<uint8_t>(dcaEncoding),
-                          trackFlags);
-      if (!FilterForDerivedTables.cfgBypassTrackIndexFill) {
-        resoUltraMicroTrackTracks(track.globalIndex());
-      }
-    }
   }
 
   /**
@@ -2825,9 +2665,6 @@ struct ResonanceDaughterInitializer {
     fillTracks<isMC>(collision, tracks, keepTrack);
     if (FilterForDerivedTables.cfgFillMicroTracks) {
       fillMicroTracks<isMC>(collision, tracks, keepTrack);
-    }
-    if (FilterForDerivedTables.cfgFillUltraMicroTracks) {
-      fillUltraMicroTracks<isMC>(collision, tracks, keepTrack);
     }
   }
 
