@@ -59,6 +59,7 @@
 #include <cstdint>
 #include <numeric>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -271,6 +272,9 @@ struct HfTaskD0 {
     }
     if ((storeZdcEnergy || storeZdcTime) && !(doprocessDataWithDCAFitterNWithUpc || doprocessDataWithDCAFitterNMlWithUpc)) {
       LOGP(fatal, "Can't enable the storeZdcEnergy and storeZdcTime without UPC process");
+    }
+    if (fillEventStatus && (doprocessMcWithDCAFitterN || doprocessMcWithDCAFitterNMl || doprocessMcWithKFParticle || doprocessMcWithKFParticleMl)) {
+      LOGP(fatal, "fillEventStatus requires processMcWithDCAFitterNCent or processMcWithDCAFitterNMlCent and storeCentrality=true.");
     }
     auto vbins = std::vector<double>(binsPt);
     registry.add("hMass", "2-prong candidates;inv. mass (#pi K) (GeV/#it{c}^{2});entries", {HistType::kTH2F, {{500, 0., 5.}, {vbins, "#it{p}_{T} (GeV/#it{c})"}}});
@@ -989,12 +993,12 @@ struct HfTaskD0 {
   PROCESS_SWITCH(HfTaskD0, processDataWithKFParticleMl, "process taskD0 with KFParticle and ML selections", false);
   // TODO: add processKFParticleMlCent
 
-  template <int ReconstructionType, bool ApplyMl, typename CandType, typename CollType, typename BCsType>
+  template <int ReconstructionType, bool ApplyMl, typename CandType, typename CollType, typename McCollType, typename BCsType>
   void processMc(CandType const& candidates,
                  soa::Join<aod::McParticles, aod::HfCand2ProngMcGen> const& mcParticles,
                  TracksSelQuality const&,
                  CollType const& collisions,
-                 McCollisionsWithCentrality const&,
+                 McCollType const&,
                  BCsType const&)
   {
     // MC rec.
@@ -1339,12 +1343,14 @@ struct HfTaskD0 {
           }
         }
 
-        if (fillEventStatus) {
-          const auto mcCollision = particle.template mcCollision_as<McCollisionsWithCentrality>();
-          const auto eventEntry = recoEventStatus.find(mcCollision.globalIndex());
-          eventStatus = eventEntry == recoEventStatus.end() ? NoRecoCollision : eventEntry->second;
-          // Append generated centrality; retain the existing reco-centrality coordinate.
-          centGen = centEstimator == CentralityEstimator::FT0C ? mcCollision.centFT0C() : mcCollision.centFT0M();
+        if constexpr (std::is_same_v<McCollType, McCollisionsWithCentrality>) {
+          if (fillEventStatus) {
+            const auto mcCollision = particle.template mcCollision_as<McCollType>();
+            const auto eventEntry = recoEventStatus.find(mcCollision.globalIndex());
+            eventStatus = eventEntry == recoEventStatus.end() ? NoRecoCollision : eventEntry->second;
+            // Append generated centrality; retain the existing reco-centrality coordinate.
+            centGen = centEstimator == CentralityEstimator::FT0C ? mcCollision.centFT0C() : mcCollision.centFT0M();
+          }
         }
         const auto histSparseAcc = HIST("hSparseAcc");
         const auto fillGeneratedSparse = [&](auto... coordinates) {
@@ -1392,7 +1398,7 @@ struct HfTaskD0 {
                                soa::Join<aod::McParticles, aod::HfCand2ProngMcGen> const& mcParticles,
                                TracksSelQuality const& tracks,
                                CollisionsWithMcLabels const& collisions,
-                               McCollisionsWithCentrality const& mcCollisions,
+                               aod::McCollisions const& mcCollisions,
                                aod::BcFullInfos const& bcs)
   {
     processMc<aod::hf_cand::VertexerType::DCAFitter, false>(selectedD0CandidatesMc, mcParticles, tracks, collisions, mcCollisions, bcs);
@@ -1414,7 +1420,7 @@ struct HfTaskD0 {
                                soa::Join<aod::McParticles, aod::HfCand2ProngMcGen> const& mcParticles,
                                TracksSelQuality const& tracks,
                                CollisionsWithMcLabels const& collisions,
-                               McCollisionsWithCentrality const& mcCollisions,
+                               aod::McCollisions const& mcCollisions,
                                aod::BcFullInfos const& bcs)
   {
     processMc<aod::hf_cand::VertexerType::KfParticle, false>(selectedD0CandidatesMcKF, mcParticles, tracks, collisions, mcCollisions, bcs);
@@ -1426,7 +1432,7 @@ struct HfTaskD0 {
                                  soa::Join<aod::McParticles, aod::HfCand2ProngMcGen> const& mcParticles,
                                  TracksSelQuality const& tracks,
                                  CollisionsWithMcLabels const& collisions,
-                                 McCollisionsWithCentrality const& mcCollisions,
+                                 aod::McCollisions const& mcCollisions,
                                  aod::BcFullInfos const& bcs)
   {
     processMc<aod::hf_cand::VertexerType::DCAFitter, true>(selectedD0CandidatesMlMc, mcParticles, tracks, collisions, mcCollisions, bcs);
@@ -1448,7 +1454,7 @@ struct HfTaskD0 {
                                  soa::Join<aod::McParticles, aod::HfCand2ProngMcGen> const& mcParticles,
                                  TracksSelQuality const& tracks,
                                  CollisionsWithMcLabels const& collisions,
-                                 McCollisionsWithCentrality const& mcCollisions,
+                                 aod::McCollisions const& mcCollisions,
                                  aod::BcFullInfos const& bcs)
   {
     processMc<aod::hf_cand::VertexerType::KfParticle, true>(selectedD0CandidatesMlMcKF, mcParticles, tracks, collisions, mcCollisions, bcs);
