@@ -845,9 +845,11 @@ struct doubleOmegaTreeCreator {
                      cand.cosPADoubleOmega,
                      cand.cosPAOmegaToPV,
                      cand.cosPADirectLambdaToPV,
+                     cand.cosPALambdaKaonToPV,
                      cand.dcaXYOmegaToPV,
                      cand.dcaXYDirectLambdaToPV,
                      cand.dcaXYDirectKaonToPV,
+                     cand.dcaXYLambdaKaonToPV,
                      cand.dcaXYOmegaKaonToPV,
                      cand.dcaXYOmegaProtonToPV,
                      cand.dcaXYOmegaPionToPV,
@@ -858,7 +860,8 @@ struct doubleOmegaTreeCreator {
                      cand.daughterDetectorMap,
                      cand.mass,
                      cand.massOmega,
-                     cand.massXi);
+                     cand.massXi,
+                     cand.massDirectLambdaKaon);
   }
 
   void writeMixedCandidate(DoubleOmegaCandidate const& cand, MixingType mixingType)
@@ -877,9 +880,11 @@ struct doubleOmegaTreeCreator {
                           cand.cosPADoubleOmega,
                           cand.cosPAOmegaToPV,
                           cand.cosPADirectLambdaToPV,
+                          cand.cosPALambdaKaonToPV,
                           cand.dcaXYOmegaToPV,
                           cand.dcaXYDirectLambdaToPV,
                           cand.dcaXYDirectKaonToPV,
+                          cand.dcaXYLambdaKaonToPV,
                           cand.dcaXYOmegaKaonToPV,
                           cand.dcaXYOmegaProtonToPV,
                           cand.dcaXYOmegaPionToPV,
@@ -891,6 +896,7 @@ struct doubleOmegaTreeCreator {
                           cand.mass,
                           cand.massOmega,
                           cand.massXi,
+                          cand.massDirectLambdaKaon,
                           mixingType);
   }
 
@@ -1010,9 +1016,11 @@ struct doubleOmegaTreeCreator {
                        cand.cosPADoubleOmega,
                        cand.cosPAOmegaToPV,
                        cand.cosPADirectLambdaToPV,
+                       cand.cosPALambdaKaonToPV,
                        cand.dcaXYOmegaToPV,
                        cand.dcaXYDirectLambdaToPV,
                        cand.dcaXYDirectKaonToPV,
+                       cand.dcaXYLambdaKaonToPV,
                        cand.dcaXYOmegaKaonToPV,
                        cand.dcaXYOmegaProtonToPV,
                        cand.dcaXYOmegaPionToPV,
@@ -1024,6 +1032,7 @@ struct doubleOmegaTreeCreator {
                        cand.mass,
                        cand.massOmega,
                        cand.massXi,
+                       cand.massDirectLambdaKaon,
                        mcInfo.pt * mcInfo.sign,
                        mcInfo.eta,
                        mcInfo.phi,

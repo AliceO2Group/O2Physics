@@ -35,9 +35,11 @@ DECLARE_SOA_COLUMN(CosPADirectLambda, cosPADirectLambda, float);
 DECLARE_SOA_COLUMN(CosPADoubleOmega, cosPADoubleOmega, float);
 DECLARE_SOA_COLUMN(CosPAOmegaToPV, cosPAOmegaToPV, float);
 DECLARE_SOA_COLUMN(CosPADirectLambdaToPV, cosPADirectLambdaToPV, float);
+DECLARE_SOA_COLUMN(CosPALambdaKaonToPV, cosPALambdaKaonToPV, float);
 DECLARE_SOA_COLUMN(DCAxyOmegaToPV, dcaXYOmegaToPV, float);
 DECLARE_SOA_COLUMN(DCAxyDirectLambdaToPV, dcaXYDirectLambdaToPV, float);
 DECLARE_SOA_COLUMN(DCAxyDirectKaonToPV, dcaXYDirectKaonToPV, float);
+DECLARE_SOA_COLUMN(DCAxyLambdaKaonToPV, dcaXYLambdaKaonToPV, float);
 // Transverse DCA to the primary vertex of the final-state tracks, ordered as
 // the detector map: Omega kaon, Omega proton, Omega pion, direct proton, direct pion.
 DECLARE_SOA_COLUMN(DCAxyOmegaKaonToPV, dcaXYOmegaKaonToPV, float);
@@ -54,6 +56,7 @@ DECLARE_SOA_COLUMN(DaughterDetectorMap, daughterDetectorMap, uint32_t);
 DECLARE_SOA_COLUMN(MassDoubleOmega, massDoubleOmega, float);
 DECLARE_SOA_COLUMN(MassOmega, massOmega, float);
 DECLARE_SOA_COLUMN(MassXi, massXi, float);
+DECLARE_SOA_COLUMN(MassDirectLambdaKaon, massDirectLambdaKaon, float);
 
 DECLARE_SOA_COLUMN(GenPt, genPt, float); // Signed transverse momentum of the generated double-Omega candidate, signed by the charge of the direct kaon.
 DECLARE_SOA_COLUMN(GenEta, genEta, float);
@@ -89,9 +92,11 @@ DECLARE_SOA_COLUMN(MixingType, mixingType, uint8_t); // 1: Omega, 2: Lambda, 3: 
     DoubleOmegaTables::CosPADoubleOmega,      \
     DoubleOmegaTables::CosPAOmegaToPV,        \
     DoubleOmegaTables::CosPADirectLambdaToPV, \
+    DoubleOmegaTables::CosPALambdaKaonToPV,   \
     DoubleOmegaTables::DCAxyOmegaToPV,        \
     DoubleOmegaTables::DCAxyDirectLambdaToPV, \
     DoubleOmegaTables::DCAxyDirectKaonToPV,   \
+    DoubleOmegaTables::DCAxyLambdaKaonToPV,   \
     DoubleOmegaTables::DCAxyOmegaKaonToPV,    \
     DoubleOmegaTables::DCAxyOmegaProtonToPV,  \
     DoubleOmegaTables::DCAxyOmegaPionToPV,    \
@@ -102,7 +107,8 @@ DECLARE_SOA_COLUMN(MixingType, mixingType, uint8_t); // 1: Omega, 2: Lambda, 3: 
     DoubleOmegaTables::DaughterDetectorMap,   \
     DoubleOmegaTables::MassDoubleOmega,       \
     DoubleOmegaTables::MassOmega,             \
-    DoubleOmegaTables::MassXi
+    DoubleOmegaTables::MassXi,                \
+    DoubleOmegaTables::MassDirectLambdaKaon
 
 DECLARE_SOA_TABLE(DoubleOmegaTable, "AOD", "DOUBLEOMEGATABLE",
                   DOUBLE_OMEGA_RECO_COLUMNS);
