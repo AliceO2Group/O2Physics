@@ -370,7 +370,6 @@ struct FlowSP {
   static constexpr std::array<std::string_view, 2> Selections = {"Event", "Track"};
   static constexpr std::array<std::string_view, 2> Mode = {"Gen/", "Reco/"};
 
-
   void init(InitContext const&)
   {
 
@@ -980,11 +979,11 @@ struct FlowSP {
       conf.mEfficiency3D.push_back(dynamic_cast<TH3D*>(listCorrections->FindObject("Efficiency_pos")));
       conf.mEfficiency3D.push_back(dynamic_cast<TH3D*>(listCorrections->FindObject("Efficiency_neg")));
       int sizeEff = conf.mEfficiency3D.size();
-      if (sizeEff < nWeights){
+      if (sizeEff < nWeights) {
         LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", cfg.cCCDB_NUE.value.c_str());
-       } else {
+      } else {
         LOGF(info, "Loaded efficiency histogram from %s", cfg.cCCDB_NUE.value.c_str());
-       }
+      }
     } else {
       LOGF(info, "cfg.cCCDB_NUE2 empty! No corrections loaded");
     }
@@ -1019,7 +1018,7 @@ struct FlowSP {
     } else {
       eff = 1.0;
     }
-    if (eff == 0){
+    if (eff == 0) {
       return false;
     }
 
@@ -1462,7 +1461,7 @@ struct FlowSP {
   {
     double weight = spm.wacc[ct][pt] * spm.weff[ct][pt] * spm.centWeight;
     float scale = 1.0;
-    if (track.eta() < 0){
+    if (track.eta() < 0) {
       scale = -1.0;
     }
 
@@ -2008,7 +2007,7 @@ struct FlowSP {
       LOGF(info, "Size of mAcceptance: %i (should be 0)", (int)conf.mAcceptance.size());
     }
 
-    if (cfg.cFillQABefore){
+    if (cfg.cFillQABefore) {
       fillEventQA<kBefore>(collision, tracks);
     }
 
