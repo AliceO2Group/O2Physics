@@ -72,11 +72,13 @@ struct ConfCascadeFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<float>> dauAbsEtaMax{"dauAbsEtaMax", {0.8f}, "Maximum |eta| of all daughters"};                                                                                                                                                               \
   o2::framework::Configurable<std::vector<float>> dauAbsDcaxyMin{"dauAbsDcaxyMin", {0.05f}, "Minimum |DCAxy| of the daughters and bachelor from primary vertex (cm)"};                                                                                                                  \
   o2::framework::Configurable<std::vector<float>> dauTpcClustersMin{"dauTpcClustersMin", {80.f}, "Minimum number of TPC clusters for daughter tracks"};                                                                                                                                 \
-  o2::framework::Configurable<std::vector<float>> dauPtMin{"dauPtMin", {0.f}, "Minimum pT of the bachelor and the Lambda daughters (GeV/c)"};                                                                                                                                           \
-  o2::framework::Configurable<std::vector<float>> posDauTpc{"posDauTpc", {5.f}, "Maximum |nsigma_Pion/Proton| TPC for positive daughter tracks"};                                                                                                                                       \
-  o2::framework::Configurable<std::vector<float>> negDauTpc{"negDauTpc", {5.f}, "Maximum |nsigma_Pion/Proton| TPC for negative daughter tracks"};                                                                                                                                       \
-  o2::framework::Configurable<std::vector<float>> posDauTof{"posDauTof", {}, "Maximum |nsigma_Pion/Proton| TOF for positive daughter tracks"};                                                                                                                                          \
-  o2::framework::Configurable<std::vector<float>> negDauTof{"negDauTof", {}, "Maximum |nsigma_Pion/Proton| TOF for negative daughter tracks"};                                                                                                                                          \
+  o2::framework::Configurable<std::vector<float>> protonDauPtMin{"protonDauPtMin", {0.f}, "Minimum pT of the (anti)proton Lambda daughter (GeV/c); negative daughter for antimatter"};                                                                                                  \
+  o2::framework::Configurable<std::vector<float>> pionDauPtMin{"pionDauPtMin", {0.f}, "Minimum pT of the pion Lambda daughter (GeV/c); positive daughter for antimatter"};                                                                                                              \
+  o2::framework::Configurable<std::vector<float>> bachelorPtMin{"bachelorPtMin", {0.f}, "Minimum pT of the bachelor (GeV/c)"};                                                                                                                                                          \
+  o2::framework::Configurable<std::vector<float>> protonDauTpc{"protonDauTpc", {5.f}, "Maximum |nsigma_Proton| TPC for the (anti)proton Lambda daughter"};                                                                                                                              \
+  o2::framework::Configurable<std::vector<float>> pionDauTpc{"pionDauTpc", {5.f}, "Maximum |nsigma_Pion| TPC for the pion Lambda daughter"};                                                                                                                                            \
+  o2::framework::Configurable<std::vector<float>> protonDauTof{"protonDauTof", {}, "Maximum |nsigma_Proton| TOF for the (anti)proton Lambda daughter"};                                                                                                                                 \
+  o2::framework::Configurable<std::vector<float>> pionDauTof{"pionDauTof", {}, "Maximum |nsigma_Pion| TOF for the pion Lambda daughter"};                                                                                                                                               \
   o2::framework::Configurable<bool> requireTof{"requireTof", false, "If true, the TOF PID cut is mandatory. For daughters with a TOF signal, the candidate is rejected on failure. For daughters without a TOF signal, the candidate is rejected unless keepTracksWithoutTof is true"}; \
   o2::framework::Configurable<bool> keepTracksWithoutTof{"keepTracksWithoutTof", true, "If true, daughters without a TOF signal pass the TOF PID cut unconditionally, overriding requireTof. If false, daughters without a TOF signal fail the TOF cut (and are rejected if requireTof is true)"};
 
@@ -147,7 +149,9 @@ enum CascadeSels {
   kDauAbsEtaMax,   ///< Max. |eta| of daughter tracks
   kDauTpcClsMin,   ///< Min. number of TPC clusters of daughters/bachelor
   kDauAbsDcaxyMin, ///< Min. |DCAxy| of the daughters and bachelor from primary vertex
-  kDauPtMin,       ///< Min. pT of the bachelor and the Lambda daughters
+  kProtonDauPtMin, ///< Min. pT of the (anti)proton Lambda daughter
+  kPionDauPtMin,   ///< Min. pT of the pion Lambda daughter
+  kBachelorPtMin,  ///< Min. pT of the bachelor
 
   // PID selection for cascade bachelor
   kBachelorTpcPion, ///< TPC Pion PID for bachelor
@@ -156,10 +160,10 @@ enum CascadeSels {
   kBachelorTofKaon, ///< TOF Kaon PID for bachelor
                     ///
   // PID selection for lambda daughters
-  kPosDauTpc, ///< TPC PID for positive daughter
-  kNegDauTpc, ///< TPC PID for negative daughter
-  kPosDauTof, ///< TOF PID for positive daughter
-  kNegDauTof, ///< TOF PID for negative daughter
+  kProtonDauTpc, ///< TPC PID for the (anti)proton Lambda daughter
+  kPionDauTpc,   ///< TPC PID for the pion Lambda daughter
+  kProtonDauTof, ///< TOF PID for the (anti)proton Lambda daughter
+  kPionDauTof,   ///< TOF PID for the pion Lambda daughter
 
   kCascadeSelsMax
 };
@@ -185,16 +189,18 @@ const std::unordered_map<CascadeSels, std::string> cascadeSelectionNames = {
   {kDauAbsEtaMax, "Daughter Abs Eta Max"},
   {kDauTpcClsMin, "Daughter TPC Clusters Min"},
   {kDauAbsDcaxyMin, "Daughter |DCAxy| Min"},
-  {kDauPtMin, "Daughter pT Min"},
+  {kProtonDauPtMin, "Proton Daughter pT Min"},
+  {kPionDauPtMin, "Pion Daughter pT Min"},
+  {kBachelorPtMin, "Bachelor pT Min"},
 
   {kBachelorTpcPion, "Bachelor TPC Pion PID"},
   {kBachelorTpcKaon, "Bachelor TPC Kaon PID"},
   {kBachelorTofPion, "Bachelor TOF Pion PID"},
   {kBachelorTofKaon, "Bachelor TOF Kaon PID"},
-  {kPosDauTpc, "Positive Daughter TPC PID"},
-  {kNegDauTpc, "Negative Daughter TPC PID"},
-  {kPosDauTof, "Positive Daughter TOF PID"},
-  {kNegDauTof, "Negative Daughter TOF PID"}};
+  {kProtonDauTpc, "Proton Daughter TPC PID"},
+  {kPionDauTpc, "Pion Daughter TPC PID"},
+  {kProtonDauTof, "Proton Daughter TOF PID"},
+  {kPionDauTof, "Pion Daughter TOF PID"}};
 
 /// enum for all cascade pre-filters (evaluated in checkFilters, before the selection bitmask)
 enum CascadeFilters {
@@ -263,12 +269,12 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
       this->addComments(kBachelorTofKaon, tofComment);
     }
 
-    this->addSelection(kPosDauTpc, cascadeSelectionNames.at(kPosDauTpc), config.posDauTpc.value, limits::kAbsUpperLimit, true, true, false);
-    this->addSelection(kNegDauTpc, cascadeSelectionNames.at(kNegDauTpc), config.negDauTpc.value, limits::kAbsUpperLimit, true, true, false);
-    this->addSelection(kPosDauTof, cascadeSelectionNames.at(kPosDauTof), config.posDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-    this->addSelection(kNegDauTof, cascadeSelectionNames.at(kNegDauTof), config.negDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-    this->addComments(kPosDauTof, tofComment);
-    this->addComments(kNegDauTof, tofComment);
+    this->addSelection(kProtonDauTpc, cascadeSelectionNames.at(kProtonDauTpc), config.protonDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+    this->addSelection(kPionDauTpc, cascadeSelectionNames.at(kPionDauTpc), config.pionDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+    this->addSelection(kProtonDauTof, cascadeSelectionNames.at(kProtonDauTof), config.protonDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+    this->addSelection(kPionDauTof, cascadeSelectionNames.at(kPionDauTof), config.pionDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+    this->addComments(kProtonDauTof, tofComment);
+    this->addComments(kPionDauTof, tofComment);
 
     this->addSelection(kCascadeCpaMin, cascadeSelectionNames.at(kCascadeCpaMin), filter.ptMin.value, filter.ptMax.value, config.cascadeCpaMin.value, limits::kLowerFunctionLimit, true, true, false);
     this->addSelection(kCascadePaMax, cascadeSelectionNames.at(kCascadePaMax), filter.ptMin.value, filter.ptMax.value, config.cascadePaMax.value, limits::kUpperFunctionLimit, true, true, false);
@@ -282,7 +288,9 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
     this->addSelection(kDauAbsEtaMax, cascadeSelectionNames.at(kDauAbsEtaMax), config.dauAbsEtaMax.value, limits::kAbsUpperLimit, true, true, false);
     this->addSelection(kDauAbsDcaxyMin, cascadeSelectionNames.at(kDauAbsDcaxyMin), config.dauAbsDcaxyMin.value, limits::kAbsLowerLimit, true, true, false);
     this->addSelection(kDauTpcClsMin, cascadeSelectionNames.at(kDauTpcClsMin), config.dauTpcClustersMin.value, limits::kLowerLimit, true, true, false);
-    this->addSelection(kDauPtMin, cascadeSelectionNames.at(kDauPtMin), config.dauPtMin.value, limits::kLowerLimit, true, true, false);
+    this->addSelection(kProtonDauPtMin, cascadeSelectionNames.at(kProtonDauPtMin), config.protonDauPtMin.value, limits::kLowerLimit, true, true, false);
+    this->addSelection(kPionDauPtMin, cascadeSelectionNames.at(kPionDauPtMin), config.pionDauPtMin.value, limits::kLowerLimit, true, true, false);
+    this->addSelection(kBachelorPtMin, cascadeSelectionNames.at(kBachelorPtMin), config.bachelorPtMin.value, limits::kLowerLimit, true, true, false);
 
     this->setupSelectionHistogram<SelectionHistName>(registry);
     // signal mass window bins carry this cascadeType's own mass hypothesis only -- otherwise e.g.
@@ -334,8 +342,15 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
     std::array<float, 3> dcaDaughters = {std::fabs(cascade.dcabachtopv()), std::fabs(cascade.dcapostopv()), std::fabs(cascade.dcanegtopv())};
     this->evaluateObservable(kDauAbsDcaxyMin, *std::min_element(dcaDaughters.begin(), dcaDaughters.end()));
 
-    std::array<float, 3> ptDaughters = {cascade.bachelorpt(), cascade.positivept(), cascade.negativept()};
-    this->evaluateObservable(kDauPtMin, *std::min_element(ptDaughters.begin(), ptDaughters.end()));
+    // the charge of the cascade fixes the Lambda vs. AntiLambda hypothesis of the v0 daughters
+    // sign < 0: Xi-/Omega- -> Lambda     -> p pi-    (pos = proton, neg = pion)
+    // sign > 0: Xi+/Omega+ -> AntiLambda -> pbar pi+ (pos = pion,   neg = antiproton)
+    // the daughter cuts are defined per species, so pick the proton/pion daughter according to the charge
+    const bool isMatter = cascade.sign() < 0;
+
+    this->evaluateObservable(kProtonDauPtMin, isMatter ? cascade.positivept() : cascade.negativept());
+    this->evaluateObservable(kPionDauPtMin, isMatter ? cascade.negativept() : cascade.positivept());
+    this->evaluateObservable(kBachelorPtMin, cascade.bachelorpt());
 
     std::array<float, 3> clustersDaughters = {1.f * bachelor.tpcNClsFound(), 1.f * posDaughter.tpcNClsFound(), 1.f * negDaughter.tpcNClsFound()};
     this->evaluateObservable(kDauTpcClsMin, *std::min_element(clustersDaughters.begin(), clustersDaughters.end()));
@@ -370,30 +385,25 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
                   kBachelorTofKaon, cascade.tofNSigmaOmKa(), bachHasTof);
     }
 
-    // v0 daughters: charge of the cascade fixes the Lambda vs. AntiLambda hypothesis
-    if (cascade.sign() == 0) {
-      LOG(warn) << "Encountered Cascade candidate with 0 charge";
-    } else {
-      // sign < 0: Xi-/Omega- -> Lambda -> p pi-   (pos = proton, neg = pion)
-      // sign > 0: Xi+/Omega+ -> AntiLambda        (pos = pion,   neg = antiproton)
-      const bool isMatter = cascade.sign() < 0;
+    // v0 daughters (see isMatter above)
+    const float tpcProtonDau = isMatter ? posDaughter.tpcNSigmaPr() : negDaughter.tpcNSigmaPr();
+    const float tpcPionDau = isMatter ? negDaughter.tpcNSigmaPi() : posDaughter.tpcNSigmaPi();
+    const bool protonDauHasTof = isMatter ? posHasTof : negHasTof;
+    const bool pionDauHasTof = isMatter ? negHasTof : posHasTof;
 
-      const float tpcPosDau = isMatter ? posDaughter.tpcNSigmaPr() : posDaughter.tpcNSigmaPi();
-      const float tpcNegDau = isMatter ? negDaughter.tpcNSigmaPi() : negDaughter.tpcNSigmaPr();
-
-      float tofPosDau = 0.f;
-      float tofNegDau = 0.f;
-      if constexpr (modes::isEqual(cascadeType, modes::Cascade::kXi)) {
-        tofPosDau = isMatter ? cascade.tofNSigmaXiLaPr() : cascade.tofNSigmaXiLaPi();
-        tofNegDau = isMatter ? cascade.tofNSigmaXiLaPi() : cascade.tofNSigmaXiLaPr();
-      } else if constexpr (modes::isEqual(cascadeType, modes::Cascade::kOmega)) {
-        tofPosDau = isMatter ? cascade.tofNSigmaOmLaPr() : cascade.tofNSigmaOmLaPi();
-        tofNegDau = isMatter ? cascade.tofNSigmaOmLaPi() : cascade.tofNSigmaOmLaPr();
-      }
-
-      evaluatePid(kPosDauTpc, tpcPosDau, kPosDauTof, tofPosDau, posHasTof);
-      evaluatePid(kNegDauTpc, tpcNegDau, kNegDauTof, tofNegDau, negHasTof);
+    // the strangeness TOF columns are named by species (LaPr/LaPi), the LF builder picks the right track per charge
+    float tofProtonDau = 0.f;
+    float tofPionDau = 0.f;
+    if constexpr (modes::isEqual(cascadeType, modes::Cascade::kXi)) {
+      tofProtonDau = cascade.tofNSigmaXiLaPr();
+      tofPionDau = cascade.tofNSigmaXiLaPi();
+    } else if constexpr (modes::isEqual(cascadeType, modes::Cascade::kOmega)) {
+      tofProtonDau = cascade.tofNSigmaOmLaPr();
+      tofPionDau = cascade.tofNSigmaOmLaPi();
     }
+
+    evaluatePid(kProtonDauTpc, tpcProtonDau, kProtonDauTof, tofProtonDau, protonDauHasTof);
+    evaluatePid(kPionDauTpc, tpcPionDau, kPionDauTof, tofPionDau, pionDauHasTof);
 
     // rejection of competing mass hypotheses: bit is set if the candidate falls outside the
     // configured range(s) -- see kOutsideRange in selectionContainer.h
