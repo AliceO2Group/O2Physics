@@ -368,6 +368,8 @@ struct FlowSP {
   static constexpr std::array<std::string_view, 4> Species = {"", "pion/", "kaon/", "proton/"};
   static constexpr std::array<std::string_view, 2> Time = {"before/", "after/"};
   static constexpr std::array<std::string_view, 2> Selections = {"Event", "Track"};
+  static constexpr std::array<std::string_view, 2> Mode = {"Gen/", "Reco/"};
+
 
   void init(InitContext const&)
   {
@@ -465,13 +467,13 @@ struct FlowSP {
       registry.add<TH3>("weights2D/hPhi_Eta_vz_negative", "", kTH3D, {axisPhi, axisEta, axisVz});
 
       // define output objects
-      fWeights->setPtBins(ptbins, &cfg.cPtBinning.value[0]);
+      fWeights->setPtBins(ptbins, &cfg.cPtBinning.value.data());
       fWeights->init(true, false);
 
-      fWeightsPOS->setPtBins(ptbins, &cfg.cPtBinning.value[0]);
+      fWeightsPOS->setPtBins(ptbins, &cfg.cPtBinning.value.data());
       fWeightsPOS->init(true, false);
 
-      fWeightsNEG->setPtBins(ptbins, &cfg.cPtBinning.value[0]);
+      fWeightsNEG->setPtBins(ptbins, &cfg.cPtBinning.value.data());
       fWeightsNEG->init(true, false);
     }
 
@@ -978,10 +980,11 @@ struct FlowSP {
       conf.mEfficiency3D.push_back(dynamic_cast<TH3D*>(listCorrections->FindObject("Efficiency_pos")));
       conf.mEfficiency3D.push_back(dynamic_cast<TH3D*>(listCorrections->FindObject("Efficiency_neg")));
       int sizeEff = conf.mEfficiency3D.size();
-      if (sizeEff < nWeights)
+      if (sizeEff < nWeights){
         LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", cfg.cCCDB_NUE.value.c_str());
-      else
+       } else {
         LOGF(info, "Loaded efficiency histogram from %s", cfg.cCCDB_NUE.value.c_str());
+       }
     } else {
       LOGF(info, "cfg.cCCDB_NUE2 empty! No corrections loaded");
     }
@@ -1016,8 +1019,9 @@ struct FlowSP {
     } else {
       eff = 1.0;
     }
-    if (eff == 0)
+    if (eff == 0){
       return false;
+    }
 
     spm.weff[pID][spec] = 1. / eff;
 
@@ -1029,7 +1033,7 @@ struct FlowSP {
         spm.wacc[pID][spec] = 1;
       }
     } else if (cfg.cUseNUA2D) {
-      if (conf.mAcceptance2D.size() > 0) {
+      if (!conf.mAcceptance2D.empty()) {
         spm.wacc[pID][spec] = getNUA2D(conf.mAcceptance2D[0], eta, phi, vtxz);
       } else {
         spm.wacc[pID][spec] = 1;
@@ -1451,7 +1455,6 @@ struct FlowSP {
         histos.fill(HIST("QA/") + HIST(Time[ft]) + HIST("PsiFull_vs_Vz"), psiFull, collision.posZ(), spm.centWeight);
       }
     }
-    return;
   }
 
   template <ChargeType ct, ParticleType pt, typename TrackObject>
@@ -1459,8 +1462,9 @@ struct FlowSP {
   {
     double weight = spm.wacc[ct][pt] * spm.weff[ct][pt] * spm.centWeight;
     float scale = 1.0;
-    if (track.eta() < 0)
+    if (track.eta() < 0){
       scale = -1.0;
+    }
 
     const double invSqrtQQ = 1.0 / std::sqrt(std::fabs(spm.corrQQ));
     const double invSqrtQQx = 1.0 / std::sqrt(std::fabs(spm.corrQQx));
@@ -1585,8 +1589,6 @@ struct FlowSP {
   template <FillType ft, ModeType md, typename TrackObject>
   inline void fillMCPtHistos(const TrackObject& track, int pdgCode)
   {
-    static constexpr std::string_view Mode[] = {"Gen/", "Reco/"};
-
     registry.fill(HIST("trackMC") + HIST(Mode[md]) + HIST(Time[ft]) + HIST("incl/hPt_hadron"), track.pt(), track.eta(), spm.centrality);
     if (pdgCode > 0) {
       registry.fill(HIST("trackMC") + HIST(Mode[md]) + HIST(Time[ft]) + HIST("pos/hPt_hadron"), track.pt(), track.eta(), spm.centrality);
@@ -1634,6 +1636,9 @@ struct FlowSP {
         case kNegative: {
           fillTrackQA<ft, kNegative, par>(track);
           fillPIDQA<ft, kNegative>(track);
+          break;
+        }
+        default: {
           break;
         }
       }
@@ -1904,6 +1909,8 @@ struct FlowSP {
           case kNegative:
             fillHistograms<kNegative, kUnidentified>(track);
             break;
+          default:
+            break;
         }
       }
 
@@ -2001,8 +2008,9 @@ struct FlowSP {
       LOGF(info, "Size of mAcceptance: %i (should be 0)", (int)conf.mAcceptance.size());
     }
 
-    if (cfg.cFillQABefore)
+    if (cfg.cFillQABefore){
       fillEventQA<kBefore>(collision, tracks);
+    }
 
     loadCorrections(bc.timestamp());
 
@@ -2298,6 +2306,8 @@ struct FlowSP {
             case kProton:
               fillAllQA<kBefore, kProtons>(track);
               break;
+            default:
+              break;
           }
         }
       }
@@ -2353,6 +2363,8 @@ struct FlowSP {
             break;
           case kProtons:
             fillAllQA<kAfter, kProtons>(track);
+            break;
+          default:
             break;
         }
       }
