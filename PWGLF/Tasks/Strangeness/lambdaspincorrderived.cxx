@@ -417,7 +417,7 @@ struct lambdaspincorrderived {
 
     Configurable<bool> useK0sRejection{"useK0sRejection", false, "Apply K0s competing mass rejection"};
     Configurable<float> confK0sMassWindow{"confK0sMassWindow", 0.01f, "K0s competing mass rejection window (GeV/c^2)"};
-    
+
     Configurable<bool> useTPCPID{"useTPCPID", true, "Apply daughter TPC PID selection"};
     Configurable<float> protonTPCNSigmaMax{"protonTPCNSigmaMax", 4.f, "Maximum absolute TPC nsigma for proton-like daughter"};
     Configurable<float> pionTPCNSigmaMax{"pionTPCNSigmaMax", 4.f, "Maximum absolute TPC nsigma for pion-like daughter"};
