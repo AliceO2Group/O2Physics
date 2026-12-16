@@ -76,14 +76,13 @@ struct ConfV0Filters : o2::framework::ConfigurableGroup {
 struct ConfLambdaBits : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("LambdaBits");
   V0_DEFAULT_BITS
-  o2::framework::Configurable<std::vector<float>> posDauTpcPion{"posDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTpcProton{"posDauTpcProton", {5.f}, "Maximum |nsigma_Proton| TPC for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTpcPion{"negDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTpcProton{"negDauTpcProton", {5.f}, "Maximum |nsigma_Proton| TPC for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTofPion{"posDauTofPion", {}, "Maximum |nsigma_Pion| TOF for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTofProton{"posDauTofProton", {}, "Maximum |nsigma_Proton| TOF for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTofPion{"negDauTofPion", {}, "Maximum |nsigma_Pion| TOF for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTofProton{"negDauTofProton", {}, "Maximum |nsigma_Proton| TOF for negative daughter tracks"};
+  // daughter cuts are defined per species, since the proton is the positive daughter for Lambda but the negative one for AntiLambda
+  o2::framework::Configurable<std::vector<float>> protonDauPtMin{"protonDauPtMin", {0.f}, "Minimum pT of the (anti)proton daughter (GeV/c)"};
+  o2::framework::Configurable<std::vector<float>> pionDauPtMin{"pionDauPtMin", {0.f}, "Minimum pT of the pion daughter (GeV/c)"};
+  o2::framework::Configurable<std::vector<float>> protonDauTpc{"protonDauTpc", {5.f}, "Maximum |nsigma_Proton| TPC for the (anti)proton daughter"};
+  o2::framework::Configurable<std::vector<float>> pionDauTpc{"pionDauTpc", {5.f}, "Maximum |nsigma_Pion| TPC for the pion daughter"};
+  o2::framework::Configurable<std::vector<float>> protonDauTof{"protonDauTof", {}, "Maximum |nsigma_Proton| TOF for the (anti)proton daughter"};
+  o2::framework::Configurable<std::vector<float>> pionDauTof{"pionDauTof", {}, "Maximum |nsigma_Pion| TOF for the pion daughter"};
   o2::framework::Configurable<std::vector<std::string>> rejectK0shortMassRanges{"rejectK0shortMassRanges", {"0.475;0.515"}, "K0short mass ranges (lower;upper) to reject -- bit is set if the candidate's mK0Short falls outside the range"};
 };
 
@@ -91,10 +90,10 @@ struct ConfLambdaBits : o2::framework::ConfigurableGroup {
 struct ConfK0shortBits : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("K0shortBits");
   V0_DEFAULT_BITS
-  o2::framework::Configurable<std::vector<float>> posDauTpcPion{"posDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTpcPion{"negDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTofPion{"posDauTofPion", {}, "Maximum |nsigma_Pion| TOF for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTofPion{"negDauTofPion", {}, "Maximum |nsigma_Pion| TOF for negative daughter tracks"};
+  // both daughters are pions, so each cut is applied to both daughters and stored in a single bit
+  o2::framework::Configurable<std::vector<float>> pionDauPtMin{"pionDauPtMin", {0.f}, "Minimum pT of both pion daughters (GeV/c)"};
+  o2::framework::Configurable<std::vector<float>> pionDauTpc{"pionDauTpc", {5.f}, "Maximum |nsigma_Pion| TPC for both pion daughters"};
+  o2::framework::Configurable<std::vector<float>> pionDauTof{"pionDauTof", {}, "Maximum |nsigma_Pion| TOF for both pion daughters"};
   o2::framework::Configurable<std::vector<std::string>> rejectLambdaMassRanges{"rejectLambdaMassRanges", {"1.11;1.12"}, "Lambda/AntiLambda mass ranges (lower;upper) to reject -- bit is set if the candidate's mLambda (resp. mAntiLambda) falls outside the range; same range for both since they share the same PDG mass"};
 };
 
@@ -160,17 +159,14 @@ enum V0Sels {
   kDauAbsEtaMax,   ///< Max. absolute pseudo rapidity
   kDauAbsDcaxyMin, ///< Min. |DCAxy| of the daughters from primary vertex
   kDauTpcClsMin,   ///< Min. number of TPC clusters of daughter
+  kProtonDauPtMin, ///< Lambda/AntiLambda: Min. pT of the (anti)proton daughter
+  kPionDauPtMin,   ///< Min. pT of the pion daughter (K0short: both daughters)
 
   // pid selection for daughters
-  kPosDaughTpcPion,   ///< TPC Pion PID for positive daughter
-  kPosDaughTpcProton, ///< TPC Proton PID for positive daughter
-  kNegDaughTpcPion,   ///< TPC Pion PID for negative daughter
-  kNegDaughTpcProton, ///< TPC Proton PID for negative daughter
-
-  kPosDaughTofPion,   ///< TOF Pion PID for positive daughter
-  kPosDaughTofProton, ///< TOF Proton PID for positive daughter
-  kNegDaughTofPion,   ///< TOF Pion PID for negative daughter
-  kNegDaughTofProton, ///< TOF Proton PID for negative daughter
+  kProtonDauTpc, ///< Lambda/AntiLambda: TPC Proton PID for the (anti)proton daughter
+  kPionDauTpc,   ///< TPC Pion PID for the pion daughter (K0short: both daughters)
+  kProtonDauTof, ///< Lambda/AntiLambda: TOF Proton PID for the (anti)proton daughter
+  kPionDauTof,   ///< TOF Pion PID for the pion daughter (K0short: both daughters)
 
   // rejection of competing mass hypotheses (range-based: bit is set if the candidate is outside the range)
   kRejectK0shortMass, ///< Lambda/AntiLambda: reject K0short mass hypothesis
@@ -193,15 +189,14 @@ const std::unordered_map<V0Sels, std::string> v0SelectionNames = {
   {kDauAbsEtaMax, "Max. absolute pseudo rapidity of daughters"},
   {kDauAbsDcaxyMin, "Min. |DCAxy| of the daughters from primary vertex"},
   {kDauTpcClsMin, "Min. number of TPC clusters of daughters"},
+  {kProtonDauPtMin, "Min. pT of the (anti)proton daughter"},
+  {kPionDauPtMin, "Min. pT of the pion daughter(s)"},
 
-  {kPosDaughTpcPion, "TPC Pion PID for positive daughter"},
-  {kPosDaughTpcProton, "TPC Proton PID for positive daughter"},
-  {kNegDaughTpcPion, "TPC Pion PID for negative daughter"},
-  {kNegDaughTpcProton, "TPC Proton PID for negative daughter"},
-  {kPosDaughTofPion, "TOF Pion PID for positive daughter"},
-  {kPosDaughTofProton, "TOF Proton PID for positive daughter"},
-  {kNegDaughTofPion, "TOF Pion PID for negative daughter"},
-  {kNegDaughTofProton, "TOF Proton PID for negative daughter"},
+  {kProtonDauTpc, "TPC Proton PID for the (anti)proton daughter"},
+  {kPionDauTpc, "TPC Pion PID for the pion daughter(s)"},
+  {kProtonDauTof, "TOF Proton PID for the (anti)proton daughter"},
+  {kPionDauTof, "TOF Pion PID for the pion daughter(s)"},
+
   {kRejectK0shortMass, "Reject K0short mass hypothesis"},
   {kRejectLambdaMass, "Reject Lambda/AntiLambda mass hypothesis"}};
 
@@ -260,37 +255,26 @@ class V0Selection : public baseselection::BaseSelection<float, datatypes::V0Mask
       mMassLambdaUpperLimit = filter.massMaxLambda.value;
 
       this->addSelection(kRejectK0shortMass, v0SelectionNames.at(kRejectK0shortMass), config.rejectK0shortMassRanges.value, true, true, false, limits::kOutsideRange);
+      this->addSelection(kProtonDauPtMin, v0SelectionNames.at(kProtonDauPtMin), config.protonDauPtMin.value, limits::kLowerLimit, true, true, false);
+      this->addSelection(kPionDauPtMin, v0SelectionNames.at(kPionDauPtMin), config.pionDauPtMin.value, limits::kLowerLimit, true, true, false);
 
-      if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
-        this->addSelection(kPosDaughTpcProton, v0SelectionNames.at(kPosDaughTpcProton), config.posDauTpcProton.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kNegDaughTpcPion, v0SelectionNames.at(kNegDaughTpcPion), config.negDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kPosDaughTofProton, v0SelectionNames.at(kPosDaughTofProton), config.posDauTofProton.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addSelection(kNegDaughTofPion, v0SelectionNames.at(kNegDaughTofPion), config.negDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addComments(kPosDaughTofProton, tofComment);
-        this->addComments(kNegDaughTofPion, tofComment);
-      }
-
-      if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
-        this->addSelection(kPosDaughTpcPion, v0SelectionNames.at(kPosDaughTpcPion), config.posDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kNegDaughTpcProton, v0SelectionNames.at(kNegDaughTpcProton), config.negDauTpcProton.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kPosDaughTofPion, v0SelectionNames.at(kPosDaughTofPion), config.posDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addSelection(kNegDaughTofProton, v0SelectionNames.at(kNegDaughTofProton), config.negDauTofProton.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addComments(kPosDaughTofPion, tofComment);
-        this->addComments(kNegDaughTofProton, tofComment);
-      }
+      this->addSelection(kProtonDauTpc, v0SelectionNames.at(kProtonDauTpc), config.protonDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+      this->addSelection(kPionDauTpc, v0SelectionNames.at(kPionDauTpc), config.pionDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+      this->addSelection(kProtonDauTof, v0SelectionNames.at(kProtonDauTof), config.protonDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+      this->addSelection(kPionDauTof, v0SelectionNames.at(kPionDauTof), config.pionDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+      this->addComments(kProtonDauTof, tofComment);
+      this->addComments(kPionDauTof, tofComment);
     }
     if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
       mMassK0shortLowerLimit = filter.massMinK0short.value;
       mMassK0shortUpperLimit = filter.massMaxK0short.value;
 
       this->addSelection(kRejectLambdaMass, v0SelectionNames.at(kRejectLambdaMass), config.rejectLambdaMassRanges.value, true, true, false, limits::kOutsideRange);
+      this->addSelection(kPionDauPtMin, v0SelectionNames.at(kPionDauPtMin), config.pionDauPtMin.value, limits::kLowerLimit, true, true, false);
 
-      this->addSelection(kPosDaughTpcPion, v0SelectionNames.at(kPosDaughTpcPion), config.posDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-      this->addSelection(kNegDaughTpcPion, v0SelectionNames.at(kNegDaughTpcPion), config.negDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-      this->addSelection(kPosDaughTofPion, v0SelectionNames.at(kPosDaughTofPion), config.posDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-      this->addSelection(kNegDaughTofPion, v0SelectionNames.at(kNegDaughTofPion), config.negDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-      this->addComments(kPosDaughTofPion, tofComment);
-      this->addComments(kNegDaughTofPion, tofComment);
+      this->addSelection(kPionDauTpc, v0SelectionNames.at(kPionDauTpc), config.pionDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+      this->addSelection(kPionDauTof, v0SelectionNames.at(kPionDauTof), config.pionDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+      this->addComments(kPionDauTof, tofComment);
     }
 
     this->addSelection(kDcaDaughMax, v0SelectionNames.at(kDcaDaughMax), config.dcaDauMax.value, limits::kAbsUpperLimit, true, true, false);
@@ -350,6 +334,18 @@ class V0Selection : public baseselection::BaseSelection<float, datatypes::V0Mask
     std::array<float, 2> clustersDaughters = {1.f * posDaughter.tpcNClsFound(), 1.f * negDaughter.tpcNClsFound()};
     this->evaluateObservable(kDauTpcClsMin, *std::min_element(clustersDaughters.begin(), clustersDaughters.end()));
 
+    // daughter pT: Lambda -> p pi- (pos = proton), AntiLambda -> pbar pi+ (pos = pion), K0short -> pi+ pi-
+    if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
+      this->evaluateObservable(kProtonDauPtMin, v0candidate.positivept());
+      this->evaluateObservable(kPionDauPtMin, v0candidate.negativept());
+    } else if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
+      this->evaluateObservable(kProtonDauPtMin, v0candidate.negativept());
+      this->evaluateObservable(kPionDauPtMin, v0candidate.positivept());
+    } else if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
+      // both daughters are pions: one bit, evaluated with the smaller pT
+      this->evaluateObservable(kPionDauPtMin, std::min(v0candidate.positivept(), v0candidate.negativept()));
+    }
+
     // PID of the daughters under the mass hypothesis of this v0 type
     // TPC nSigma comes from the daughter track, TOF nSigma from the strangeness-tagged v0 candidate
     // if the daughter has no TOF signal: feed 0 so the bit passes any limit if keepTracksWithoutTof is set,
@@ -372,22 +368,27 @@ class V0Selection : public baseselection::BaseSelection<float, datatypes::V0Mask
 
     if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
       // Lambda -> p pi-
-      evaluateDaughterPid(kPosDaughTpcProton, posDaughter.tpcNSigmaPr(),
-                          kPosDaughTofProton, v0candidate.tofNSigmaLaPr(), posHasTof);
-      evaluateDaughterPid(kNegDaughTpcPion, negDaughter.tpcNSigmaPi(),
-                          kNegDaughTofPion, v0candidate.tofNSigmaLaPi(), negHasTof);
+      evaluateDaughterPid(kProtonDauTpc, posDaughter.tpcNSigmaPr(),
+                          kProtonDauTof, v0candidate.tofNSigmaLaPr(), posHasTof);
+      evaluateDaughterPid(kPionDauTpc, negDaughter.tpcNSigmaPi(),
+                          kPionDauTof, v0candidate.tofNSigmaLaPi(), negHasTof);
     } else if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
       // AntiLambda -> pbar pi+
-      evaluateDaughterPid(kPosDaughTpcPion, posDaughter.tpcNSigmaPi(),
-                          kPosDaughTofPion, v0candidate.tofNSigmaALaPi(), posHasTof);
-      evaluateDaughterPid(kNegDaughTpcProton, negDaughter.tpcNSigmaPr(),
-                          kNegDaughTofProton, v0candidate.tofNSigmaALaPr(), negHasTof);
+      evaluateDaughterPid(kProtonDauTpc, negDaughter.tpcNSigmaPr(),
+                          kProtonDauTof, v0candidate.tofNSigmaALaPr(), negHasTof);
+      evaluateDaughterPid(kPionDauTpc, posDaughter.tpcNSigmaPi(),
+                          kPionDauTof, v0candidate.tofNSigmaALaPi(), posHasTof);
     } else if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
-      // K0short -> pi+ pi-
-      evaluateDaughterPid(kPosDaughTpcPion, posDaughter.tpcNSigmaPi(),
-                          kPosDaughTofPion, v0candidate.tofNSigmaK0PiPlus(), posHasTof);
-      evaluateDaughterPid(kNegDaughTpcPion, negDaughter.tpcNSigmaPi(),
-                          kNegDaughTofPion, v0candidate.tofNSigmaK0PiMinus(), negHasTof);
+      // K0short -> pi+ pi-: both daughters share one TPC and one TOF bit, evaluated with the larger |nSigma|
+      // a daughter without TOF signal contributes 0 if keepTracksWithoutTof is set, otherwise a value that fails every limit
+      auto tofValue = [this](float tofNSigma, bool hasTof) {
+        if (hasTof) {
+          return std::fabs(tofNSigma);
+        }
+        return mKeepTracksWithoutTof ? 0.f : std::numeric_limits<float>::max();
+      };
+      this->evaluateObservable(kPionDauTpc, std::max(std::fabs(posDaughter.tpcNSigmaPi()), std::fabs(negDaughter.tpcNSigmaPi())));
+      this->evaluateObservable(kPionDauTof, std::max(tofValue(v0candidate.tofNSigmaK0PiPlus(), posHasTof), tofValue(v0candidate.tofNSigmaK0PiMinus(), negHasTof)));
     }
 
     // rejection of competing mass hypotheses: bit is set if the candidate falls outside the
