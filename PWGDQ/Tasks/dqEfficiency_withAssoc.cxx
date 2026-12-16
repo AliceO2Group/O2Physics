@@ -370,7 +370,7 @@ struct AnalysisEventSelection {
     if (isDummyEnabled && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -711,7 +711,7 @@ struct AnalysisTrackSelection {
     if (isDummyEnabled && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -1882,7 +1882,7 @@ struct AnalysisSameEventPairing {
     if (isDummyEnabled && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -3647,11 +3647,11 @@ struct AnalysisAsymmetricPairing {
     bool isMCGen = context.mOptions.get<bool>("processMCGen") || context.mOptions.get<bool>("processMCGenWithEventSelection");
     bool isAnyProcessEnabled = isAsymmetricPairingEnabled || isMCGen;
     bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
-    
+
     if (isDummyEnabled && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -4662,7 +4662,7 @@ struct AnalysisDileptonTrack {
     if (isDummy && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummy) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
