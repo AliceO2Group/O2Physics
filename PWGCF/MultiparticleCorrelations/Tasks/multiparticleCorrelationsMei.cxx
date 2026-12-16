@@ -599,14 +599,11 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
     // *) Determine from filePath if the file is on a local machine, or in home dir AliEn, or in CCDB:
     // Algorithm: If filePath begins with "/alice/cern.ch/" then it's in the home dir AliEn; If filePath begins with "/alice-ccdb.cern.ch/" then it's in CCDB. Therefore, files in AliEn and CCDB must be specified with abs path; for local files both abs and relative paths are just fine.
-    bool bFileIsInAliEn = false;
     bool bFileIsInCCDB = false;
     bool bFileIsLocal = false;
 
     std::string path(filePath);
-    if (path.starts_with("/alice/cern.ch/")) {
-      bFileIsInAliEn = true;
-    } else if (path.starts_with("/alice-ccdb.cern.ch/")) {
+    if (path.starts_with("/alice-ccdb.cern.ch/")) {
       bFileIsInCCDB = true;
     } else {
       bFileIsLocal = true;
