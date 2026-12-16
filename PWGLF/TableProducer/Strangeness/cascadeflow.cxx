@@ -258,6 +258,7 @@ struct cascadeFlow {
   Configurable<bool> isNoCollInNarrowTimeRange{"isNoCollInNarrowTimeRange", 1, "To remove collisions in +-0.25 micros time range"};
   Configurable<bool> isNoCollInStrictTimeRange{"isNoCollInStrictTimeRange", 0, "To remove collisions in +-10 micros time range"};
   Configurable<bool> isGoodITSLayersAll{"isGoodITSLayersAll", 1, "To remove collisions with dead zones in the ITS"};
+  Configurable<bool> isGoodITSLayers0123{"isGoodITSLayers0123", 0, "Require good ITS layers 0, 1, 2, 3"};
   Configurable<std::string> irSource{"irSource", "ZNC hadronic", "Estimator of the interaction rate (Recommended: pp --> T0VTX, Pb-Pb --> ZNC hadronic)"};
   Configurable<bool> isInteractionRateSelection{"isInteractionRateSelection", 0, "Enable interaction rate selection"};
   Configurable<float> MaxInteractionRate{"MaxInteractionRate", 999, "Maximum allowed interaction rate"};
@@ -425,6 +426,9 @@ struct cascadeFlow {
 
     // reject time intervals with dead zones in the ITS
     if (isGoodITSLayersAll && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
+      return false;
+    }
+    if (isGoodITSLayers0123 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayer0123)) {
       return false;
     }
     if (isFillHisto)
