@@ -229,6 +229,7 @@ struct OnTheFlyTracker {
     Configurable<bool> doXiQA{"doXiQA", false, "QA plots for when treating Xi"};
     Configurable<int> minStraTrackHits{"minStraTrackHits", 1, "if trackXi, set min strangeness tracking hits"};
     Configurable<int> doKinkReco{"doKinkReco", 0, "Flag for kink reco setting: 0 - disabled, 1 - complementary, 2 - only"};
+    Configurable<float> maxEtaDaughters{"maxEtaDaughters", 999.f, "max |eta| of Xi daughters (bachelor, pos, neg) to consider viable"};
   } cascadeDecaySettings;
 
   struct : ConfigurableGroup {
@@ -1190,6 +1191,9 @@ struct OnTheFlyTracker {
       nHitsCascadeProngs[i] = 0;
       nSiliconHitsCascadeProngs[i] = 0;
       nTPCHitsCascadeProngs[i] = 0;
+      if (std::fabs(xiDaughterTrackParCovsPerfect[i].getEta()) > cascadeDecaySettings.maxEtaDaughters) {
+        continue;
+      }
       if (enableSecondarySmearing) {
         if (secondaryLutSettings.useSecondaryLUT) {
           xiDaughterTrackParCovsTracked[i] = xiDaughterTrackParCovsPerfect[i];
@@ -2187,11 +2191,11 @@ struct OnTheFlyTracker {
         continue;
       }
 
-      if ((std::fabs(mcParticle.eta()) > maxEta) || (mcParticle.pt() < minPt)) {
+      const bool isCascadeToDecay = (mcParticle.pdgCode() == kXiMinus) && cascadeDecaySettings.decayXi;
+      if (!isCascadeToDecay && ((std::fabs(mcParticle.eta()) > maxEta) || (mcParticle.pt() < minPt))) {
         continue;
       }
 
-      const bool isCascadeToDecay = (mcParticle.pdgCode() == kXiMinus) && cascadeDecaySettings.decayXi;
       const bool isV0ToDecay = std::find(V0PDGs.begin(), V0PDGs.end(), mcParticle.pdgCode()) != V0PDGs.end() && v0DecaySettings.decayV0;
       const bool longLivedToBeHandled = std::find(LongLivedHandledPDGs.begin(), LongLivedHandledPDGs.end(), std::abs(mcParticle.pdgCode())) != LongLivedHandledPDGs.end();
       const bool shortLivedToBeHandled = std::find(ShortLivedHandledPDGs.begin(), ShortLivedHandledPDGs.end(), std::abs(mcParticle.pdgCode())) != ShortLivedHandledPDGs.end();
