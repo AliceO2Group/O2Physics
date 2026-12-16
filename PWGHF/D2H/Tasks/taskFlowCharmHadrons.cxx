@@ -232,6 +232,7 @@ struct HfTaskFlowCharmHadrons {
     ConfigurableAxis thnConfigAxisCandidateEta{"thnConfigAxisCandidateEta", {100, -5, 5}, ""};
     ConfigurableAxis thnConfigAxisSign{"thnConfigAxisSign", {6, -3.0, 3.0}, ""};
     ConfigurableAxis thnConfigAxisRedQVec{"thnConfigAxisRedQVec", {1000, 0, 100}, ""};
+    ConfigurableAxis thnConfigThnAxisInvMassD0{"thnConfigThnAxisInvMassD0", {250, 1.65f, 2.15f}, "#it{M}(D^{0}) (GeV/#it{c}^{2})"};                           // only for D*+
   } thnAxesCfgs;
 
   HistogramRegistry registry{"registry", {}};
@@ -267,6 +268,7 @@ struct HfTaskFlowCharmHadrons {
     const AxisSpec thnAxisNoCollInTimeRangeStandard{thnAxesCfgs.thnConfigAxisNoCollInTimeRangeStandard, "NoCollInTimeRangeStandard"};
     const AxisSpec thnAxisNoCollInRofStandard{thnAxesCfgs.thnConfigAxisNoCollInRofStandard, "NoCollInRofStandard"};
     const AxisSpec thnAxisRedQVec{thnAxesCfgs.thnConfigAxisRedQVec, "Reduced Q-vector"};
+    const AxisSpec thnAxisInvMassD0{thnAxesCfgs.thnConfigThnAxisInvMassD0, "#it{M}(D^{0}) (GeV/#it{c}^{2})"};
     // TODO: currently only the Q vector of FT0c FV0a and TPCtot are considered
     const AxisSpec thnAxisResoFT0cFV0a{thnAxesCfgs.thnConfigAxisResoFT0cFV0a, "Q_{FT0c} #bullet Q_{FV0a}"};
     const AxisSpec thnAxisResoFT0cTPCtot{thnAxesCfgs.thnConfigAxisResoFT0cTPCtot, "Q_{FT0c} #bullet Q_{TPCtot}"};
@@ -299,6 +301,9 @@ struct HfTaskFlowCharmHadrons {
     }
     if (storeRedQVec) {
       axes.insert(axes.end(), {thnAxisRedQVec});
+    }
+    if (doprocessDstarMl) {
+      axes.insert(axes.end(), {thnAxisInvMassD0});
     }
     registry.add("hSparseFlowCharm", "THn for SP", HistType::kTHnSparseF, axes);
     registry.add("hCentEventWithCand", "Centrality distributions with charm candidates;Cent;entries", HistType::kTH1F, {{100, 0.f, 100.f}});
@@ -492,6 +497,7 @@ struct HfTaskFlowCharmHadrons {
   /// \param occupancy is the occupancy of the collision using the track estimator
   /// \param hfevselflag flag of the collision associated to utilsEvSelHf.h
   /// \param redQVec is the reduced Q vector for EsE
+  /// \param massD0 is the invariant mass of the D0, only unsed for D*+
   void fillThn(const float mass,
                const float pt,
                const float eta,
@@ -504,7 +510,8 @@ struct HfTaskFlowCharmHadrons {
                const std::vector<float>& outputMl,
                const float occupancy,
                const o2::hf_evsel::HfCollisionRejectionMask hfevselflag,
-               const float redQVec)
+               const float redQVec,
+               const float massDauD0)
   {
     auto hSparse = registry.get<THnSparse>(HIST("hSparseFlowCharm"));
     const int ndim = hSparse->GetNdimensions();
@@ -547,6 +554,9 @@ struct HfTaskFlowCharmHadrons {
     }
     if (storeRedQVec) {
       values.push_back(redQVec);
+    }
+    if (doprocessDstarMl) {
+      values.push_back(massDauD0);
     }
 
     if (static_cast<int>(values.size()) != ndim) {
@@ -641,6 +651,7 @@ struct HfTaskFlowCharmHadrons {
     for (const auto& candidate : candidates) {
       float massCand = 0.;
       float signCand = 0.;
+      float massDauD0 = 0.;
       std::vector<float> outputMl = {-999., -999.};
       if constexpr (std::is_same_v<T1, CandDsDataWMl>) {
         switch (Channel) {
@@ -700,6 +711,7 @@ struct HfTaskFlowCharmHadrons {
         // Use the soft-pion charge to select the D0 or D0bar mass hypothesis.
         signCand = candidate.signSoftPi();
         massCand = signCand > 0 ? candidate.invMassDstar() - candidate.invMassD0() : candidate.invMassAntiDstar() - candidate.invMassD0Bar();
+        massDauD0 = signCand > 0 ? candidate.invMassD0() : candidate.invMassD0Bar();
         for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
           outputMl[iclass] = candidate.mlProbDstarToD0Pi()[classMl->at(iclass)];
         }
@@ -844,7 +856,7 @@ struct HfTaskFlowCharmHadrons {
       }
       if (fillSparse) {
         fillThn(massCand, ptCand, etaCand, signCand, cent, cosNPhi, sinNPhi,
-                cosDeltaPhi, scalprodCand, outputMl, occupancy, hfevflag, redQVec);
+                cosDeltaPhi, scalprodCand, outputMl, occupancy, hfevflag, redQVec, massDauD0);
       }
     }
     if (hasCandInMassWin) {
