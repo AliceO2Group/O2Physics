@@ -140,7 +140,7 @@ struct Compconvbuilder {
     Configurable<float> cfgMaxAlpha{"cfgMaxAlpha", 0.95f, "max. photon |alpha| (AP plot)"};
   } lfphotoncuts;
 
-  template <typename TV0>
+  template <o2::soa::is_iterator TV0>
   bool passV0TypeSel(TV0 const& v0)
   {
     return lfphotoncuts.cfgV0TypeSel < 0 || v0.v0Type() == lfphotoncuts.cfgV0TypeSel;
@@ -166,7 +166,7 @@ struct Compconvbuilder {
   static constexpr std::array<std::string_view, kNLFPhotonSels> kLFPhotonSelNames = {"NoSel", "DCADauToPV", "CosPA", "DCADau", "MinV0Radius", "DauEta", "DauPt", "DauTPCCR",
                                                                                      "TPCNSigmaEl", "MaxV0Radius", "RZCut", "APqT", "APAlpha", "V0Type"};
 
-  template <typename TV0, typename TLeg>
+  template <o2::soa::is_iterator TV0, o2::soa::is_iterator TLeg>
   int lfPhotonSelStage(TV0 const& v0, TLeg const& posLeg, TLeg const& negLeg)
   {
     // topological cuts of the LF builder
@@ -215,7 +215,7 @@ struct Compconvbuilder {
     return kSelV0Type;
   }
 
-  template <typename TV0, typename TLeg>
+  template <o2::soa::is_iterator TV0, o2::soa::is_iterator TLeg>
   bool selectPhoton(TV0 const& v0, TLeg const& posLeg, TLeg const& negLeg)
   {
     return lfPhotonSelStage(v0, posLeg, negLeg) == kNLFPhotonSels - 1;
@@ -463,7 +463,7 @@ struct Compconvbuilder {
     h3->GetXaxis()->SetBinLabel(4, "#gamma, phys. primary, other MC coll.");
   }
 
-  template <const int ev_id, int type, typename TCollision>
+  template <const int ev_id, int type, o2::soa::is_iterator TCollision>
   void fillEventInfo(TCollision const& collision, const float /*weight*/ = 1.f)
   {
     registry.fill(HIST(kConversionBuilder[type]) + HIST("Event/") + HIST(kEventTypes[ev_id]) + HIST("hCollisionCounter"), 1.0);
@@ -520,7 +520,7 @@ struct Compconvbuilder {
   }
 
   // reco-level V0 properties
-  template <int type, typename TV0>
+  template <int type, o2::soa::is_iterator TV0>
   void fillRecoV0Info(TV0 const& v0)
   {
     registry.fill(HIST(kConversionBuilder[type]) + HIST("hPt"), v0.pt());
@@ -559,7 +559,9 @@ struct Compconvbuilder {
   }
 
   template <int type>
-  void fillMCV0Info(auto& v0, auto& v0MC, auto& mcleg)
+  void fillMCV0Info(o2::soa::is_iterator auto const& v0,
+                    o2::soa::is_iterator auto const& v0MC,
+                    o2::soa::is_iterator auto const& mcleg)
   {
     if constexpr (type == EMBuilder || type == EMOnly) {
       float deltapT = v0.pt() - v0MC.pt();
