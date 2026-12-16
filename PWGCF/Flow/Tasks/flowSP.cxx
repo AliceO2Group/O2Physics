@@ -2218,6 +2218,8 @@ struct FlowSP {
             }
             break;
           }
+          default: 
+            break;
         }
       }
     } // end of track loop
