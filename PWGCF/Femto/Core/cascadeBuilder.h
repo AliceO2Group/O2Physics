@@ -149,9 +149,9 @@ enum CascadeSels {
   kDauAbsEtaMax,   ///< Max. |eta| of daughter tracks
   kDauTpcClsMin,   ///< Min. number of TPC clusters of daughters/bachelor
   kDauAbsDcaxyMin, ///< Min. |DCAxy| of the daughters and bachelor from primary vertex
-  kPosDauPtMin,     ///< Min. pT of the positive daughter
-  kNegDauPtMin,     ///< Min. pT of the negative daughter
-  kBachelorPtMin,   ///< Min. pT of the bachelor
+  kPosDauPtMin,    ///< Min. pT of the positive daughter
+  kNegDauPtMin,    ///< Min. pT of the negative daughter
+  kBachelorPtMin,  ///< Min. pT of the bachelor
 
   // PID selection for cascade bachelor
   kBachelorTpcPion, ///< TPC Pion PID for bachelor
