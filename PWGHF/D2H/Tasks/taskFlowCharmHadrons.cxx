@@ -576,15 +576,14 @@ struct HfTaskFlowCharmHadrons {
     if (storeRedQVec) {
       values.push_back(redQVec);
     }
-    if (doprocessDstarMl) {
-      values.push_back(massDauD0);
-    }
-
     if (storeNumPvContr) {
       values.push_back(numPvContributors);
     }
     if (storeMl && classMl->size() > 2) {
       values.push_back(outputMl[2]);
+    }
+    if (doprocessDstarMl) {
+      values.push_back(massDauD0);
     }
 
     if (static_cast<int>(values.size()) != ndim) {
