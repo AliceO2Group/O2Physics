@@ -2218,7 +2218,7 @@ struct FlowSP {
             }
             break;
           }
-          default: 
+          default:
             break;
         }
       }
