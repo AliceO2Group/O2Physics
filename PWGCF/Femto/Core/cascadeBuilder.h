@@ -72,7 +72,9 @@ struct ConfCascadeFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<float>> dauAbsEtaMax{"dauAbsEtaMax", {0.8f}, "Maximum |eta| of all daughters"};                                                                                                                                                               \
   o2::framework::Configurable<std::vector<float>> dauAbsDcaxyMin{"dauAbsDcaxyMin", {0.05f}, "Minimum |DCAxy| of the daughters and bachelor from primary vertex (cm)"};                                                                                                                  \
   o2::framework::Configurable<std::vector<float>> dauTpcClustersMin{"dauTpcClustersMin", {80.f}, "Minimum number of TPC clusters for daughter tracks"};                                                                                                                                 \
-  o2::framework::Configurable<std::vector<float>> dauPtMin{"dauPtMin", {0.f}, "Minimum pT of the bachelor and the Lambda daughters (GeV/c)"};                                                                                                                                           \
+  o2::framework::Configurable<std::vector<float>> posDauPtMin{"posDauPtMin", {0.f}, "Minimum pT of the positive daughter (GeV/c)"};                                                                                                                                                     \
+  o2::framework::Configurable<std::vector<float>> negDauPtMin{"negDauPtMin", {0.f}, "Minimum pT of the negative daughter (GeV/c)"};                                                                                                                                                     \
+  o2::framework::Configurable<std::vector<float>> bachelorPtMin{"bachelorPtMin", {0.f}, "Minimum pT of the bachelor (GeV/c)"};                                                                                                                                                          \
   o2::framework::Configurable<std::vector<float>> posDauTpc{"posDauTpc", {5.f}, "Maximum |nsigma_Pion/Proton| TPC for positive daughter tracks"};                                                                                                                                       \
   o2::framework::Configurable<std::vector<float>> negDauTpc{"negDauTpc", {5.f}, "Maximum |nsigma_Pion/Proton| TPC for negative daughter tracks"};                                                                                                                                       \
   o2::framework::Configurable<std::vector<float>> posDauTof{"posDauTof", {}, "Maximum |nsigma_Pion/Proton| TOF for positive daughter tracks"};                                                                                                                                          \
@@ -147,7 +149,9 @@ enum CascadeSels {
   kDauAbsEtaMax,   ///< Max. |eta| of daughter tracks
   kDauTpcClsMin,   ///< Min. number of TPC clusters of daughters/bachelor
   kDauAbsDcaxyMin, ///< Min. |DCAxy| of the daughters and bachelor from primary vertex
-  kDauPtMin,       ///< Min. pT of the bachelor and the Lambda daughters
+  kPosDauPtMin,     ///< Min. pT of the positive daughter
+  kNegDauPtMin,     ///< Min. pT of the negative daughter
+  kBachelorPtMin,   ///< Min. pT of the bachelor
 
   // PID selection for cascade bachelor
   kBachelorTpcPion, ///< TPC Pion PID for bachelor
@@ -185,7 +189,9 @@ const std::unordered_map<CascadeSels, std::string> cascadeSelectionNames = {
   {kDauAbsEtaMax, "Daughter Abs Eta Max"},
   {kDauTpcClsMin, "Daughter TPC Clusters Min"},
   {kDauAbsDcaxyMin, "Daughter |DCAxy| Min"},
-  {kDauPtMin, "Daughter pT Min"},
+  {kPosDauPtMin, "Positive Daughter pT Min"},
+  {kNegDauPtMin, "Negative Daughter pT Min"},
+  {kBachelorPtMin, "Bachelor pT Min"},
 
   {kBachelorTpcPion, "Bachelor TPC Pion PID"},
   {kBachelorTpcKaon, "Bachelor TPC Kaon PID"},
@@ -282,7 +288,9 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
     this->addSelection(kDauAbsEtaMax, cascadeSelectionNames.at(kDauAbsEtaMax), config.dauAbsEtaMax.value, limits::kAbsUpperLimit, true, true, false);
     this->addSelection(kDauAbsDcaxyMin, cascadeSelectionNames.at(kDauAbsDcaxyMin), config.dauAbsDcaxyMin.value, limits::kAbsLowerLimit, true, true, false);
     this->addSelection(kDauTpcClsMin, cascadeSelectionNames.at(kDauTpcClsMin), config.dauTpcClustersMin.value, limits::kLowerLimit, true, true, false);
-    this->addSelection(kDauPtMin, cascadeSelectionNames.at(kDauPtMin), config.dauPtMin.value, limits::kLowerLimit, true, true, false);
+    this->addSelection(kPosDauPtMin, cascadeSelectionNames.at(kPosDauPtMin), config.posDauPtMin.value, limits::kLowerLimit, true, true, false);
+    this->addSelection(kNegDauPtMin, cascadeSelectionNames.at(kNegDauPtMin), config.negDauPtMin.value, limits::kLowerLimit, true, true, false);
+    this->addSelection(kBachelorPtMin, cascadeSelectionNames.at(kBachelorPtMin), config.bachelorPtMin.value, limits::kLowerLimit, true, true, false);
 
     this->setupSelectionHistogram<SelectionHistName>(registry);
     // signal mass window bins carry this cascadeType's own mass hypothesis only -- otherwise e.g.
@@ -334,8 +342,9 @@ class CascadeSelection : public baseselection::BaseSelection<float, o2::analysis
     std::array<float, 3> dcaDaughters = {std::fabs(cascade.dcabachtopv()), std::fabs(cascade.dcapostopv()), std::fabs(cascade.dcanegtopv())};
     this->evaluateObservable(kDauAbsDcaxyMin, *std::min_element(dcaDaughters.begin(), dcaDaughters.end()));
 
-    std::array<float, 3> ptDaughters = {cascade.bachelorpt(), cascade.positivept(), cascade.negativept()};
-    this->evaluateObservable(kDauPtMin, *std::min_element(ptDaughters.begin(), ptDaughters.end()));
+    this->evaluateObservable(kPosDauPtMin, cascade.positivept());
+    this->evaluateObservable(kNegDauPtMin, cascade.negativept());
+    this->evaluateObservable(kBachelorPtMin, cascade.bachelorpt());
 
     std::array<float, 3> clustersDaughters = {1.f * bachelor.tpcNClsFound(), 1.f * posDaughter.tpcNClsFound(), 1.f * negDaughter.tpcNClsFound()};
     this->evaluateObservable(kDauTpcClsMin, *std::min_element(clustersDaughters.begin(), clustersDaughters.end()));
