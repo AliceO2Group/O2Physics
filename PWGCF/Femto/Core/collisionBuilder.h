@@ -853,6 +853,8 @@ class CollisionBuilder
   [[nodiscard]] int subGeneratorId() const { return mSubGeneratorId; }
   [[nodiscard]] bool producingCollisions() const { return mProducedCollisions; }
   [[nodiscard]] bool producingLiteCollisions() const { return mProducedLiteCollisions; }
+  [[nodiscard]] bool producingShapes() const { return mProducedShapes; }
+  [[nodiscard]] bool producingLiteShapes() const { return mProducedLiteShapes; }
 
  private:
   CollisionSelection<SelectionHistName, FilterHistName> mCollisionSelection;
