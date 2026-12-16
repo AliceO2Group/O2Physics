@@ -17,6 +17,7 @@
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/TriggerAliases.h"
+#include "Common/Core/MetadataHelper.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -59,6 +60,8 @@ using namespace o2::framework;
 using CentRun3 = soa::Join<aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0As, aod::CentFT0Cs, aod::CentFDDMs, aod::CentFT0CVariant1s, aod::CentFT0CVariant2s, aod::CentFT0MAnchorCols, aod::CentFT0MAnchorBCs, aod::CentFT0MOuterAs, aod::FITExtraMults, aod::CentNTPVs>;
 using BCsWithMatching = soa::Join<aod::BCs, aod::Run3MatchedToBCSparse>;
 
+o2::common::core::MetadataHelper metadataInfo; // Metadata helper
+
 struct CentralityQa {
   HistogramRegistry histos{"histos"};
   std::map<std::string, HistPtr> histPointers;
@@ -67,6 +70,7 @@ struct CentralityQa {
 
   int runNumber{};
   uint64_t startOfRunTimestamp{};
+  std::string generatorName;
   TList* hCentralityObjects = nullptr;
 
   ConfigurableAxis axisMultiplicity{"axisMultiplicity", {1000, 0, 1000}, "Multiplicity"};
@@ -157,7 +161,6 @@ struct CentralityQa {
     Configurable<bool> useCustomCalibration{"useCustomCalibration", false, "override the centrality from the central calibration with a different calibration provided in pathCentrality"};
     Configurable<std::string> ccdbURL{"ccdbURL", "http://alice-ccdb.cern.ch", "ccdb url"};
     Configurable<std::string> pathCentrality{"pathCentrality", "Centrality/Estimators", "path to centrality calibration if useCustomCalibration is enabled"};
-    Configurable<std::string> generator{"generator", "", "E.g. PYTHIA"};
   } centrality;
 
   enum EstimatorIndex { FV0A,
@@ -251,9 +254,9 @@ struct CentralityQa {
       }
       LOGF(info, "[%s] run %i: calibration %s loaded", estName.c_str(), outer->runNumber, calibName.c_str());
 
-      const std::string& generator = outer->centrality.generator.value;
+      const std::string& generator = outer->generatorName;
       if (generator.empty()) {
-        LOGF(info, "[%s] run %i: no generator set, MC scaling disabled", estName.c_str(), outer->runNumber);
+        LOGF(info, "[%s] run %i: no MC generator in metadata, MC scaling disabled", estName.c_str(), outer->runNumber);
         return;
       }
 
@@ -298,6 +301,11 @@ struct CentralityQa {
     ccdb->setURL(centrality.ccdbURL);
     ccdb->setCaching(true);
     ccdb->setLocalObjectValidityChecking();
+
+    if (centrality.useCustomCalibration) {
+      generatorName = metadataInfo.getGenerator();
+      LOGF(info, "Custom centrality calibration: generator from metadata is \"%s\"", generatorName.c_str());
+    }
 
     estimators.resize(NEstimators);
     estimators[FV0A] = initEstimator(studies.fv0a.value, "FV0", "FV0A");
@@ -949,6 +957,7 @@ struct CentralityQa {
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
+  metadataInfo.initMetadata(cfgc);
   return WorkflowSpec{
     adaptAnalysisTask<CentralityQa>(cfgc)};
 }
