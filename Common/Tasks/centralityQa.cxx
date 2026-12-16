@@ -186,35 +186,29 @@ struct CentralityQa {
     std::array<float, NSuperCalibPars> mcScalePars{};
     TH1* hCentrality = nullptr;
     TFormula* mcScale = nullptr;
+    int calibRunNumber = -1;
     Estimator() = default;
     explicit Estimator(CentralityQa* o, bool b, std::string s0, std::string s1) : outer(o), doStudy(b), estName(std::move(s0)), histName(std::move(s1)) {}
+
+    static float scaleMC(const float x, const std::array<float, NSuperCalibPars>& pars)
+    {
+      const float core = ((pars[0] + pars[1] * std::pow(x, pars[2])) - pars[3]) / pars[4];
+      if (core < 0.0f) {
+        return 0.0f; // this should be marked as low multiplicity and not mapped, core^pars[5] would be NaN
+      }
+      return std::pow(core, 1.0f / pars[5]);
+    }
+
     float getCentrality(const float mult, const float centTable)
     {
-      if (outer->centrality.useCustomCalibration) {
-        float lMult = mult;
-        if (outer->doprocessRun3MonteCarlo && outer->hCentralityObjects != nullptr) {
-          mcScale = dynamic_cast<TFormula*>(outer->hCentralityObjects->FindObject(TString::Format("%s-%s", outer->centrality.generator.value.c_str(), estName.c_str()).Data()));
-          if (!mcScale) {
-            return CentralityNotFound;
-          }
-
-          for (int ixpar = 0; ixpar < NSuperCalibPars; ++ixpar) {
-            mcScalePars[ixpar] = mcScale->GetParameter(ixpar);
-          }
-
-          auto scaleMC = [](float x, const std::array<float, NSuperCalibPars>& pars) {
-            float core = ((pars[0] + pars[1] * std::pow(x, pars[2])) - pars[3]) / pars[4];
-            if (core < 0.0f) {
-              return 0.0f; // this should be marked as low multiplicity and not mapped, core^pars[5] would be NaN
-            }
-            return std::pow(core, 1.0f / pars[5]);
-          };
-
-          lMult = scaleMC(mult, mcScalePars);
-        }
-        return hCentrality ? hCentrality->GetBinContent(hCentrality->FindBin(lMult)) : CentralityNotFound;
+      if (!outer->centrality.useCustomCalibration) {
+        return centTable;
       }
-      return centTable;
+      if (!hCentrality) {
+        return CentralityNotFound;
+      }
+      const float lMult = mcScale ? scaleMC(mult, mcScalePars) : mult;
+      return hCentrality->GetBinContent(hCentrality->FindBin(lMult));
     }
     template <typename TCollision>
     void configure(const TCollision& col)
@@ -237,17 +231,43 @@ struct CentralityQa {
         }
       }
 
+      if (calibRunNumber == outer->runNumber) {
+        return;
+      }
+      calibRunNumber = outer->runNumber;
+      hCentrality = nullptr;
+      mcScale = nullptr;
+
       if (!outer->hCentralityObjects) {
-        hCentrality = nullptr;
         return;
       }
 
-      hCentrality = dynamic_cast<TH1*>(outer->hCentralityObjects->FindObject(Form("hCalibZeq%s", estName.c_str())));
+      const std::string calibName = "hCalibZeq" + estName;
+      TObject* calibObject = outer->hCentralityObjects->FindObject(calibName.c_str());
+      hCentrality = dynamic_cast<TH1*>(calibObject);
       if (!hCentrality) {
-        LOGF(debug, "Calibration missing for %s", estName.c_str());
-      } else {
-        LOGF(debug, "Calibration loaded for %s", estName.c_str());
+        LOGF(info, "[%s] run %i: calibration %s %s, centrality will be %.0f", estName.c_str(), outer->runNumber, calibName.c_str(), calibObject ? TString::Format("has class %s, not TH1", calibObject->ClassName()).Data() : "not found", CentralityNotFound);
+        return;
       }
+      LOGF(info, "[%s] run %i: calibration %s loaded", estName.c_str(), outer->runNumber, calibName.c_str());
+
+      const std::string& generator = outer->centrality.generator.value;
+      if (generator.empty()) {
+        LOGF(info, "[%s] run %i: no generator set, MC scaling disabled", estName.c_str(), outer->runNumber);
+        return;
+      }
+
+      const std::string scaleName = generator + "-" + estName;
+      TObject* scaleObject = outer->hCentralityObjects->FindObject(scaleName.c_str());
+      mcScale = dynamic_cast<TFormula*>(scaleObject);
+      if (!mcScale) {
+        LOGF(warning, "[%s] run %i: MC scale %s %s, using unscaled multiplicity", estName.c_str(), outer->runNumber, scaleName.c_str(), scaleObject ? TString::Format("has class %s, not TFormula", scaleObject->ClassName()).Data() : "not found");
+        return;
+      }
+      for (int ixpar = 0; ixpar < NSuperCalibPars; ++ixpar) {
+        mcScalePars[ixpar] = mcScale->GetParameter(ixpar);
+      }
+      LOGF(info, "[%s] run %i: MC scale %s loaded, parameters %g %g %g %g %g %g", estName.c_str(), outer->runNumber, scaleName.c_str(), mcScalePars[0], mcScalePars[1], mcScalePars[2], mcScalePars[3], mcScalePars[4], mcScalePars[5]);
     }
   };
 
@@ -282,14 +302,14 @@ struct CentralityQa {
     estimators.resize(NEstimators);
     estimators[FV0A] = initEstimator(studies.fv0a.value, "FV0", "FV0A");
     estimators[FT0M] = initEstimator(studies.ft0m.value, "FT0", "FT0M");
-    estimators[FT0MAnchorCol] = initEstimator(studies.ft0mAnchorCol.value, "FT0MAnchorCol", "FT0MAnchorCol");
-    estimators[FT0MAnchorBC] = initEstimator(studies.ft0mAnchorBc.value, "FT0MAnchorBc", "FT0MAnchorBc");
+    estimators[FT0MAnchorCol] = initEstimator(studies.ft0mAnchorCol.value, "FT0AnchorCol", "FT0MAnchorCol");
+    estimators[FT0MAnchorBC] = initEstimator(studies.ft0mAnchorBc.value, "FT0AnchorBc", "FT0MAnchorBc");
     estimators[FT0MOuterA] = initEstimator(studies.ft0mOuterA.value, "FT0MOuterA", "FT0MOuterA");
     estimators[FT0A] = initEstimator(studies.ft0a.value, "FT0A", "FT0A");
     estimators[FT0C] = initEstimator(studies.ft0c.value, "FT0C", "FT0C");
-    estimators[FT0CVar1] = initEstimator(studies.ft0cVar1.value, "FT0CVariant1", "FT0CVariant1");
-    estimators[FT0CVar2] = initEstimator(studies.ft0cVar2.value, "FT0CVariant2", "FT0CVariant2");
-    estimators[FDDM] = initEstimator(studies.fddm.value, "FDDM", "FDDM");
+    estimators[FT0CVar1] = initEstimator(studies.ft0cVar1.value, "FT0Cvar1", "FT0CVariant1");
+    estimators[FT0CVar2] = initEstimator(studies.ft0cVar2.value, "FT0Cvar2", "FT0CVariant2");
+    estimators[FDDM] = initEstimator(studies.fddm.value, "FDD", "FDDM");
     estimators[NTPV] = initEstimator(studies.ntpv.value, "NTracksPV", "NTPV");
     estimators[NGlobal] = initEstimator(studies.nGlo.value, "NGlobal", "NGlobal");
     estimators[MFT] = initEstimator(studies.mft.value, "MFT", "MFT");
@@ -631,7 +651,7 @@ struct CentralityQa {
   }
 
   template <typename TCollision>
-  void fillEstimatorHistos(const TCollision& col, Estimator est, const float mult, const float refCent)
+  void fillEstimatorHistos(const TCollision& col, Estimator& est, const float mult, const float refCent)
   {
     if (!est.doStudy) {
       return;
@@ -770,7 +790,6 @@ struct CentralityQa {
         fillEstimatorMonteCarloHistos(mcCol, estimators[FT0CVar2], mcCol.multMCFT0C(), cent[FT0CVar2], col.multNTracksPVetaHalf());
         fillEstimatorMonteCarloHistos(mcCol, estimators[FDDM], mcCol.multMCFDDA() + mcCol.multMCFDDC(), cent[FDDM], col.multNTracksPVetaHalf());
         fillEstimatorMonteCarloHistos(mcCol, estimators[NTPV], mcCol.multMCNParticlesEta08(), cent[NTPV], col.multNTracksPVetaHalf());
-        fillEstimatorMonteCarloHistos(mcCol, estimators[NGlobal], mcCol.multMCNParticlesEta08(), cent[NGlobal], col.multNTracksPVetaHalf());
 
         if (nGlobals.size() > 0) {
           const auto& multCentNGlo = nGlobals.rawIteratorAt(col.globalIndex());
