@@ -235,7 +235,7 @@ struct HfTaskFlowCharmHadrons {
     ConfigurableAxis thnConfigAxisCandidateEta{"thnConfigAxisCandidateEta", {100, -5, 5}, ""};
     ConfigurableAxis thnConfigAxisSign{"thnConfigAxisSign", {6, -3.0, 3.0}, ""};
     ConfigurableAxis thnConfigAxisRedQVec{"thnConfigAxisRedQVec", {1000, 0, 100}, ""};
-    ConfigurableAxis thnConfigThnAxisInvMassD0{"thnConfigThnAxisInvMassD0", {250, 1.65f, 2.15f}, "#it{M}(D^{0}) (GeV/#it{c}^{2})"};                           // only for D*+
+    ConfigurableAxis thnConfigThnAxisInvMassD0{"thnConfigThnAxisInvMassD0", {250, 1.65f, 2.15f}, "#it{M}(D^{0}) (GeV/#it{c}^{2})"}; // only for D*+
   } thnAxesCfgs;
 
   HistogramRegistry registry{"registry", {}};
@@ -872,7 +872,6 @@ struct HfTaskFlowCharmHadrons {
       if (fillSparse) {
         fillThn(massCand, ptCand, etaCand, signCand, cent, cosNPhi, sinNPhi,
                 cosDeltaPhi, scalprodCand, outputMl, collision.numContrib(), occupancy, hfevflag, redQVec, massDauD0);
-
       }
     }
     if (hasCandInMassWin) {
