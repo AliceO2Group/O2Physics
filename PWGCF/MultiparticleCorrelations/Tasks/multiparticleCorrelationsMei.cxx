@@ -34,7 +34,6 @@
 #include <TComplex.h>
 #include <TF1.h>
 #include <TFile.h>
-#include <TGrid.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TIterator.h>
@@ -602,28 +601,22 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     // Algorithm: If filePath begins with "/alice/cern.ch/" then it's in the home dir AliEn; If filePath begins with "/alice-ccdb.cern.ch/" then it's in CCDB. Therefore, files in AliEn and CCDB must be specified with abs path; for local files both abs and relative paths are just fine.
     bool bFileIsInAliEn = false;
     bool bFileIsInCCDB = false;
+    bool bFileIsLocal = false;
 
     std::string path(filePath);
     if (path.starts_with("/alice/cern.ch/")) {
       bFileIsInAliEn = true;
     } else if (path.starts_with("/alice-ccdb.cern.ch/")) {
       bFileIsInCCDB = true;
+    } else {
+      bFileIsLocal = true;
     }
 
-    if (bFileIsInAliEn) {
-      // Open the file directly from AliEn
-      TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ");
-
-      if (!weightsFile || weightsFile->IsZombie()) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
-
-      weightsFile->GetObject("ccdb_object", baseList);
-    } else if (bFileIsInCCDB) {
+    if (bFileIsInCCDB) {
       // File you want to access is in your home dir in CCDB: Remember that here I do not access the file; instead, I directly access the object in that file.
       ccdb->setURL("https://alice-ccdb.cern.ch");
       baseList = dynamic_cast<TList*>(ccdb->get<TList>(TString(filePath).ReplaceAll("/alice-ccdb.cern.ch/", "").Data()));
-    } else {
+    } else if (bFileIsLocal) {
       // this is the local case:
       // Check if the external ROOT file exists at the specified path:
       if (gSystem->AccessPathName(filePath, kFileExists)) {
