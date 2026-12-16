@@ -1433,11 +1433,11 @@ struct sigmaanalysis {
 
         if (doLambdaStar) {
           if (sigma.isAntiLambdaStar() || sigma.isLambdaStar()) {
-            histos.fill(HIST(MainDir[mode]) + HIST("/MC/LambdaStar/h3dMCPtvsOPAngle_Sig"), sigma.mcopAngle(), sigma.mcpt(), sigma.sigma0Mass());
+            histos.fill(HIST(MainDir[mode]) + HIST("/MC/LambdaStar/h3dMCPtvsOPAngle_Sig"), sigma.opAngle(), sigma.mcpt(), sigma.sigma0Mass());
           }
 
           if (!sigma.isAntiLambdaStar() && !sigma.isLambdaStar()) {
-            histos.fill(HIST(MainDir[mode]) + HIST("/MC/LambdaStar/h3dMCPtvsOPAngle_Bkg"), sigma.mcopAngle(), sigma.mcpt(), sigma.sigma0Mass());
+            histos.fill(HIST(MainDir[mode]) + HIST("/MC/LambdaStar/h3dMCPtvsOPAngle_Bkg"), sigma.opAngle(), sigma.mcpt(), sigma.sigma0Mass());
           }
         }
         // For background studies:
