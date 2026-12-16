@@ -360,10 +360,18 @@ struct AnalysisEventSelection {
 
   void init(o2::framework::InitContext& context)
   {
-    LOG(info) << "AnalysisEventSelection::init() called";
-    if (context.mOptions.get<bool>("processDummy")) {
+    bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
+    bool isAnyProcessEnabled = context.mOptions.get<bool>("processDirect") || context.mOptions.get<bool>("processDirectGlobalMult") || context.mOptions.get<bool>("processPbPbDirect");
+
+    if (isDummyEnabled && isAnyProcessEnabled) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
+
+    if (isDummyEnabled) {
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
     }
+
     VarManager::SetDefaultVarNames();
 
     fEventCut = new AnalysisCompositeCut(true);
@@ -405,7 +413,6 @@ struct AnalysisEventSelection {
     fCCDB->setLocalObjectValidityChecking();
     fCCDB->setCreatedNotAfter(fConfigNoLaterThan.value);
     fCCDBApi.init(fConfigCcdbUrl.value);
-    LOG(info) << "AnalysisEventSelection::init() completed";
 
     if (fConfigRCT.fConfigUseRCT.value) {
       rctChecker.init(fConfigRCT.fConfigRCTLabel, fConfigRCT.fCheckZDC.value);
@@ -424,7 +431,6 @@ struct AnalysisEventSelection {
       VarManager::SetSORandEOR(sor, eor);
     }
 
-    // cout << "Filling TimeFrame statistics histograms" << endl;
     VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
     VarManager::FillTimeFrame(bcs);
     VarManager::FillTimeFrame(events);
@@ -437,14 +443,12 @@ struct AnalysisEventSelection {
     fBCCollMap.clear();
     // int iEvent = 0;
 
-    // cout << "Starting event loop for event selection" << endl;
     for (const auto& event : events) {
 
       auto bc = event.template bc_as<BCsWithTimestamps>();
       // check if there is a mismatch between the collision associated BC and the recomputed one in event selection
       // auto bcEvSel = event.template foundBC_as<BCsWithTimestamps>();
 
-      // cout << "Processing event with global index " << event.globalIndex() << " in BC " << bc.globalBC() << " (run " << bc.runNumber() << ", timestamp " << bc.timestamp() << ")" << endl;
       //  Reset the fValues array and fill event observables
       VarManager::ResetValues(VarManager::kNTFWiseVariables, VarManager::kNEventWiseVariables);
       VarManager::FillBC(bc);
@@ -453,7 +457,6 @@ struct AnalysisEventSelection {
         auto mcCollision = event.template mcCollision_as<TEventsMC>();
         VarManager::FillEvent<VarManager::ObjTypes::CollisionMC>(mcCollision);
       }
-      // cout << "Filled event observables: " << endl;
 
       bool decision = false;
       // if QA is requested fill histograms before event selections
@@ -484,14 +487,11 @@ struct AnalysisEventSelection {
         fHistMan->FillHistClass("EventsMC", static_cast<float*>(VarManager::fgValues));
       }
     }
-
-    // cout << "AnalysisEventSelection::runEventSelection() completed" << endl;
   }
 
   template <uint32_t TEventFillMap, typename TEvents>
   void publishSelections(TEvents const& events)
   {
-    // cout << "AnalysisEventSelection::publishSelections() called" << endl;
     std::map<int64_t, bool> collisionSplittingMap; // key: event global index, value: whether pileup event is a possible splitting
 
     // Reset the fValues array and fill event observables
@@ -565,15 +565,12 @@ struct AnalysisEventSelection {
       }
       eventSel(evSel);
     }
-    // cout << "AnalysisEventSelection::publishSelections() completed" << endl;
   }
 
   void processDirect(MyEvents const& events, BCsWithTimestamps const& bcs, soa::Join<aod::McCollisions, aod::McCollsExtra, aod::MultMCExtras> const& mcEvents)
   {
-    // cout << "AnalysisEventSelection::processDirect() called" << endl;
     runEventSelection<gkEventFillMapWithMults>(events, bcs, mcEvents);
     publishSelections<gkEventFillMapWithMults>(events);
-    // cout << "AnalysisEventSelection::processDirect() completed" << endl;
   }
 
   void processDirectGlobalMult(MyEventsGlobalMult const& events, BCsWithTimestamps const& bcs, soa::Join<aod::McCollisions, aod::McCollsExtra, aod::MultMCExtras, aod::McGlobalMultiplicities> const& mcEvents)
@@ -584,10 +581,8 @@ struct AnalysisEventSelection {
 
   void processPbPbDirect(MyEventsWithCentAndMults const& events, BCsWithTimestamps const& bcs, soa::Join<aod::McCollisions, aod::McCollsExtra, aod::MultMCExtras> const& mcEvents)
   {
-    // cout << "AnalysisEventSelection::processPbPbDirect() called" << endl;
     runEventSelection<gkEventFillMapWithCentAndMults>(events, bcs, mcEvents);
     publishSelections<gkEventFillMapWithCentAndMults>(events);
-    // cout << "AnalysisEventSelection::processPbPbDirect() completed" << endl;
   }
 
   void processDummy(const aod::Collisions&)
@@ -637,10 +632,18 @@ struct AnalysisTrackSelection {
 
   void init(o2::framework::InitContext& context)
   {
-    LOG(info) << "AnalysisTrackSelection::init() called";
-    if (context.mOptions.get<bool>("processDummy")) {
+    bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
+    bool isAnyProcessEnabled = context.mOptions.get<bool>("processWithCov") || context.mOptions.get<bool>("processWithCent") || context.mOptions.get<bool>("processWithCovTOFService") || context.mOptions.get<bool>("processWithDalitzBits");
+
+    if (isDummyEnabled && isAnyProcessEnabled) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
+
+    if (isDummyEnabled) {
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
     }
+
     VarManager::SetDefaultVarNames();
 
     fCurrentRun = 0;
@@ -745,7 +748,6 @@ struct AnalysisTrackSelection {
       fHistMan->FillHistClass("TimeFrameStats", static_cast<float*>(VarManager::fgValues));
     }
 
-    // cout << "After filling TimeFrame statistics" << endl;
     //  TODO: Check if postcalibration needed for MC
     if (bcs.size() > 0 && fCurrentRun != bcs.begin().runNumber()) {
       if (fConfigComputeTPCpostCalib) {
@@ -768,8 +770,6 @@ struct AnalysisTrackSelection {
       fCurrentRun = bcs.begin().runNumber();
     }
 
-    // cout << "Starting loop over track associations" << endl;
-
     trackSel.reserve(assocs.size());
     trackAmbiguities.reserve(tracks.size());
 
@@ -788,20 +788,17 @@ struct AnalysisTrackSelection {
         continue;
       }
 
-      // cout << "Processing association: event global index " << event.globalIndex() << endl;
       VarManager::ResetValues(VarManager::kNTFWiseVariables, VarManager::kNBarrelTrackVariables);
       // fill event information which might be needed in histograms/cuts that combine track and event properties
       VarManager::FillEvent<TEventFillMap>(event);
       if (event.has_mcCollision()) {
         VarManager::FillEvent<VarManager::ObjTypes::CollisionMC>(event.mcCollision());
       }
-      // cout << "Filled event observables for association" << endl;
 
       VarManager::FillTrack<TTrackFillMap>(track);
       // compute quantities which depend on the associated collision, such as DCA
       if (track.collisionId() != event.globalIndex()) {
         VarManager::FillTrackCollision<TTrackFillMap>(track, event);
-        // cout << "Filled track observables for association" << endl;
       }
 
       bool isCorrectAssoc = false;
@@ -813,12 +810,10 @@ struct AnalysisTrackSelection {
         }
         VarManager::FillTrackMC(tracksMC, trackMC);
       }
-      // cout << "Filled MC observables for association" << endl;
 
       if (fConfigQA) {
         fHistMan->FillHistClass("AssocsBarrel_BeforeCuts", static_cast<float*>(VarManager::fgValues));
       }
-      // cout << "Filled AssocsBarrel_BeforeCuts histograms" << endl;
 
       int iCut = 0;
       auto filterMap = static_cast<uint32_t>(0);
@@ -831,32 +826,22 @@ struct AnalysisTrackSelection {
         }
       } // end loop over cuts
       trackSel(filterMap);
-      // cout << "Computed track cut filter map: " << endl;
 
       // compute MC matching decisions and fill histograms for matched associations
       int isig = 0;
       if (fConfigQA) {
         if (filterMap > 0 && track.has_mcParticle()) {
-          //  cout << "Filling MC matched histograms for association" << endl;
           // loop over all MC signals
           for (auto sig = fMCSignals.begin(); sig != fMCSignals.end(); sig++, isig++) {
-            //  cout << "  Checking MC signal: " << (*sig)->GetName() << endl;
             // check if this MC signal is matched
             if ((*sig)->CheckSignal(true, track.mcParticle())) {
-              //  cout << "    Signal matched" << endl;
               //  loop over cuts and fill histograms for the cuts that are fulfilled
               for (unsigned int icut = 0; icut < fTrackCuts.size(); icut++) {
-                //  cout << "    Checking track cut: " << fTrackCuts[icut]->GetName() << endl;
                 if (filterMap & (static_cast<uint32_t>(1) << icut)) {
-                  //  cout << "      Cut matched, filling histograms" << endl;
                   if (isCorrectAssoc) {
-                    //  cout << "      Correct association" << endl;
                     fHistMan->FillHistClass(fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig].Data(), static_cast<float*>(VarManager::fgValues));
-                    // cout << "      Filled histogram dir: " << fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig].Data() << endl;
                   } else {
-                    // cout << "      Incorrect association" << endl;
                     fHistMan->FillHistClass(fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig + 1].Data(), static_cast<float*>(VarManager::fgValues));
-                    // cout << "      Filled histogram dir: " << fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig + 1].Data() << endl;
                   }
                 }
               } // end loop over cuts
@@ -864,7 +849,6 @@ struct AnalysisTrackSelection {
           } // end loop over MC signals
         } // end if (filterMap > 0)
       } // end if (fConfigQA)
-      // cout << "Completed filling MC matched histograms for association" << endl;
 
       // count the number of associations per track
       if (fConfigPublishAmbiguity && filterMap > 0) {
@@ -889,7 +873,6 @@ struct AnalysisTrackSelection {
       }
     } // end loop over associations
 
-    // cout << "Completed loop over track associations" << endl;
     //  QA the collision-track associations
     //  TODO: some tracks can be associated to both collisions that have in bunch pileup and collisions from different bunches
     //        So one could QA these tracks separately
@@ -931,31 +914,24 @@ struct AnalysisTrackSelection {
         trackAmbiguities(nInBunch, nOutOfBunch);
       }
     }
-    // cout << "AnalysisTrackSelection::runTrackSelection() completed" << endl;
   } // end runTrackSelection()
 
   void processWithCov(TrackAssoc const& assocs, BCsWithTimestamps const& bcs, MyEventsSelected const& events, MyBarrelTracksWithCov const& tracks,
                       McCollisions const& eventsMC, McParticles const& tracksMC)
   {
-    // cout << "AnalysisTrackSelection::processWithCov() called" << endl;
     runTrackSelection<gkEventFillMapWithMults, gkTrackFillMapWithCov>(assocs, bcs, events, tracks, eventsMC, tracksMC);
-    // cout << "AnalysisTrackSelection::processWithCov() completed" << endl;
   }
   void processWithCent(TrackAssoc const& assocs, BCsWithTimestamps const& bcs, MyEventsSelectedWithCentAndMults const& events, MyBarrelTracksWithCov const& tracks,
                        McCollisions const& eventsMC, McParticles const& tracksMC)
   {
-    // cout << "AnalysisTrackSelection::processWithCent() called" << endl;
     runTrackSelection<gkEventFillMapWithCentAndMults, gkTrackFillMapWithCov>(assocs, bcs, events, tracks, eventsMC, tracksMC);
-    // cout << "AnalysisTrackSelection::processWithCent() completed" << endl;
   }
   void processWithCovTOFService(TrackAssoc const& assocs, BCsWithTimestamps const& bcs, MyEventsSelected const& events, MyBarrelTracksWithCovNoTOF const& tracks,
                                 McCollisions const& eventsMC, McParticles const& tracksMC)
   {
-    // cout << "AnalysisTrackSelection::processWithCov() called" << endl;
     fTofResponse->processSetup(bcs.iteratorAt(0));
     auto tracksWithTOFservice = soa::Attach<MyBarrelTracksWithCovNoTOF, o2::aod::TOFNSigmaDynEl, o2::aod::TOFNSigmaDynPi, o2::aod::TOFNSigmaDynKa, o2::aod::TOFNSigmaDynPr>(tracks);
     runTrackSelection<gkEventFillMapWithMults, gkTrackFillMapWithCovNoTOF>(assocs, bcs, events, tracksWithTOFservice, eventsMC, tracksMC);
-    // cout << "AnalysisTrackSelection::processWithCov() completed" << endl;
   }
   void processWithDalitzBits(TrackAssoc const& assocs, BCsWithTimestamps const& bcs, MyEventsSelected const& events, MyBarrelTracksWithDalitzBits const& tracks,
                              McCollisions const& eventsMC, McParticles const& tracksMC)
@@ -1004,10 +980,18 @@ struct AnalysisPrefilterSelection {
 
   void init(o2::framework::InitContext& context)
   {
-    LOG(info) << "AnalysisPrefilterSelection::init() called";
-    if (context.mOptions.get<bool>("processDummy")) {
+    bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
+    bool isAnyProcessEnabled = context.mOptions.get<bool>("processBarrel");
+
+    if (isDummyEnabled && isAnyProcessEnabled) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
+
+    if (isDummyEnabled) {
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
     }
+
     VarManager::SetDefaultVarNames();
 
     bool runPrefilter = true;
@@ -1277,14 +1261,20 @@ struct AnalysisSameEventPairing {
 
   void init(o2::framework::InitContext& context)
   {
-    LOG(info) << "AnalysisSameEventPairing::init() called";
-    if (context.mOptions.get<bool>("processDummy")) {
+    bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
+    fEnableBarrelHistos = context.mOptions.get<bool>("processBarrelOnly") || context.mOptions.get<bool>("processBarrelPbPbOnly") || context.mOptions.get<bool>("processBarrelOnlyWithGlobalMults");
+
+    if (isDummyEnabled && fEnableBarrelHistos) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
+
+    if (isDummyEnabled) {
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
     }
+
     VarManager::SetDefaultVarNames();
 
-    fEnableBarrelHistos = context.mOptions.get<bool>("processBarrelOnly") || context.mOptions.get<bool>("processBarrelPbPbOnly") || context.mOptions.get<bool>("processBarrelOnlyWithGlobalMults");
-    ;
     // fEnableMuonHistos = context.mOptions.get<bool>("processMuonOnlySkimmed");
 
     // Keep track of all the histogram class names to avoid composing strings in the pairing loop
@@ -1728,7 +1718,6 @@ struct AnalysisSameEventPairing {
       // nMyPVContrib++;
     }
 
-    // cout << "contributors from collision: " << collision.numContrib() << " - from refitting: before -> " <<  nMyPVContribOrig << " after -> " << nMyPVContrib << endl;
     vec_useTrk_PVrefit.assign(pvContribGlobIDs.size(), true);
     // --- build VertexBase from event collision ---
     o2::dataformats::VertexBase Pvtx;
@@ -1760,7 +1749,6 @@ struct AnalysisSameEventPairing {
   template <bool TTwoProngFitter, int TPairType, uint32_t TEventFillMap, uint32_t TTrackFillMap, typename TEvents, typename TTracks, typename TEventsMC>
   void runSameEventPairing(TEvents const& events, BCsWithTimestamps const& bcs, Preslice<soa::Join<aod::TrackAssoc, aod::BarrelTrackCuts, aod::Prefilter>>& preslice, soa::Join<aod::TrackAssoc, aod::BarrelTrackCuts, aod::Prefilter> const& assocs, TTracks const& tracks, TEventsMC const& mcEvents, McParticles const& mcTracks)
   {
-    // cout << "AnalysisSameEventPairing::runSameEventPairing() called" << endl;
     if (events.size() == 0) {
       LOG(warning) << "No events in this TF, going to the next one ...";
       return;
@@ -1902,13 +1890,11 @@ struct AnalysisSameEventPairing {
               VarManager::SetPVrecalculationKF(false);
               VarManager::ResetValues(VarManager::kVertexingLxyProjectedRecalculatePV, VarManager::kVertexingLxyProjectedRecalculatePV + 1);
               VarManager::ResetValues(VarManager::kVertexingTauxyProjectedPoleJPsiMassRecalculatePV, VarManager::kVertexingTauxyProjectedPoleJPsiMassRecalculatePV + 1);
-              // cout << "primary vertex (before): x -> " << event.posX() << " y -> " << event.posY() << " z -> " << event.posZ() << endl;
               o2::dataformats::VertexBase pvRefit;
               bool ok = refitPVWithPVertexer(event, tracks, t1, t2, pvRefit);
               if (ok) {
                 VarManager::FillPairVertexingRecomputePV<TPairType, TEventFillMap, TTrackFillMap>(event, t1, t2, pvRefit);
               }
-              // cout << "primary vertex (after): ok -> " << ok << " x -> " << pvRefit.getX() << " y -> " << pvRefit.getY() << " z -> " << pvRefit.getZ() << endl;
             }
           }
           if constexpr (eventHasQvector) {
@@ -2171,8 +2157,6 @@ struct AnalysisSameEventPairing {
         } // end loop (cuts)
       } // end loop over pairs of track associations
     } // end loop over events
-
-    // cout << "AnalysisSameEventPairing::runSameEventPairing() completed" << endl;
   }
 
   PresliceUnsorted<aod::McParticles> perReducedMcEvent = aod::mcparticle::mcCollisionId;
@@ -2181,7 +2165,6 @@ struct AnalysisSameEventPairing {
   template <int TPairType, uint32_t TEventFillMap, typename TEvents, typename TEventsMC>
   void runMCGen(TEvents const& events, TEventsMC const& mcEvents, McParticles const& mcTracks)
   {
-    // cout << "AnalysisSameEventPairing::runMCGen() called" << endl;
     uint32_t mcDecision = 0;
     int isig = 0;
 
@@ -2197,7 +2180,6 @@ struct AnalysisSameEventPairing {
         }
       }
     }
-    // cout << "Filled single MC particle generator histograms." << endl;
 
     // make a vector of global indices of mc particles which fulfill the eFromJpsi signal definition (to speed up the two mc particle combinatorics)
     std::vector<uint64_t> eFromJpsiMcParticleIndices;
@@ -2236,7 +2218,6 @@ struct AnalysisSameEventPairing {
             }
             VarManager::FillTrackMC(mcTracks, track);
             // if (fUseMCGenAccCut && !fMCGenAccCut.isSelected(static_cast<float*>(VarManager::fgValues))) {
-            //   // cout << "Applying MC gen acceptance cut." << endl;
             //   continue;
             // }
             mcDecision |= (static_cast<uint32_t>(1) << isig);
@@ -2253,7 +2234,6 @@ struct AnalysisSameEventPairing {
         if (fEFromJpsiSignal->CheckSignal(true, track_raw)) {
           eFromJpsiMcParticleIndices.push_back(track.globalIndex());
         }
-        // cout << "Filled single MC particle generator histograms for reconstructed event." << endl;
       }
 
       if (fHasTwoProngGenMCsignals) {
@@ -2265,7 +2245,6 @@ struct AnalysisSameEventPairing {
               continue; // avoid double counting and self-pairing
             }
             // for (auto& [t1, t2] : combinations(groupedMCTracks, groupedMCTracks)) {
-            // cout << "Processing pair of mcTracks with globalIndices = " << t1.globalIndex() << ", " << t2.globalIndex() << endl;
             auto t2_raw = mcTracks.rawIteratorAt(t2);
 
             mcDecision = 0;
@@ -2274,12 +2253,9 @@ struct AnalysisSameEventPairing {
               if (sig->GetNProngs() != o2::dqconstants::TwoProng) { // NOTE: 2-prong signals required here
                 continue;
               }
-              // cout << "      Checking signal: " << sig->GetName() << endl;
               if (sig->CheckSignal(true, t1_raw, t2_raw)) {
-                // cout << "      Signal matched!" << endl;
                 mcDecision |= (static_cast<uint32_t>(1) << isig);
                 VarManager::FillPairMC<TPairType>(t1_raw, t2_raw);
-                // cout << "      Filled VarManager for the pair." << endl;
                 // check if t1_raw and t2_raw have same mother to compute decay length related variables
                 if (t1_raw.has_mothers() && t2_raw.has_mothers()) {
                   auto motherMCParticle_t1 = t1_raw.template mothers_first_as<McParticles>();
@@ -2370,18 +2346,14 @@ struct AnalysisSameEventPairing {
       }
 
     } // end loop over reconstructed events
-
-    // cout << "AnalysisSameEventPairing::runMCGen() completed" << endl;
   }
 
   void processBarrelOnly(MyEventsSelected const& events, BCsWithTimestamps const& bcs,
                          soa::Join<aod::TrackAssoc, aod::BarrelTrackCuts, aod::Prefilter> const& barrelAssocs,
                          MyBarrelTracksWithCovWithAmbiguities const& barrelTracks, McCollisions const& mcEvents, McParticles const& mcTracks)
   {
-    // cout << "AnalysisSameEventPairing::processBarrelOnly() called" << endl;
     runSameEventPairing<true, VarManager::kDecayToEE, gkEventFillMapWithMults, gkTrackFillMapWithCov>(events, bcs, trackAssocsPerCollision, barrelAssocs, barrelTracks, mcEvents, mcTracks);
     runMCGen<VarManager::kDecayToEE, gkEventFillMapWithMults>(events, mcEvents, mcTracks);
-    // cout << "AnalysisSameEventPairing::processBarrelOnly() completed" << endl;
   }
 
   void processBarrelOnlyWithGlobalMults(MyEventsGlobalMultSelected const& events, BCsWithTimestamps const& bcs,
@@ -2396,10 +2368,8 @@ struct AnalysisSameEventPairing {
                              soa::Join<aod::TrackAssoc, aod::BarrelTrackCuts, aod::Prefilter> const& barrelAssocs,
                              MyBarrelTracksWithCovWithAmbiguities const& barrelTracks, soa::Join<aod::McCollisions, aod::McCollsExtra, aod::MultMCExtras> const& mcEvents, McParticles const& mcTracks)
   {
-    // cout << "AnalysisSameEventPairing::processBarrelPbPbOnly() called" << endl;
     runSameEventPairing<true, VarManager::kDecayToEE, gkEventFillMapWithCentAndMults, gkTrackFillMapWithCov>(events, bcs, trackAssocsPerCollision, barrelAssocs, barrelTracks, mcEvents, mcTracks);
     runMCGen<VarManager::kDecayToEE, gkEventFillMapWithCentAndMults>(events, mcEvents, mcTracks);
-    // cout << "AnalysisSameEventPairing::processBarrelPbPbOnly() completed" << endl;
   }
 
   void processDummy(const MyEvents&)
@@ -2494,20 +2464,20 @@ struct AnalysisDileptonTrack {
 
   void init(o2::framework::InitContext& context)
   {
-    LOG(info) << "AnalysisDileptonTrack::init() called";
     bool isBarrel = context.mOptions.get<bool>("processBarrel");
     // bool isBarrelAsymmetric = context.mOptions.get<bool>("processDstarToD0Pi");
     // bool isMuon = context.mOptions.get<bool>("processMuonSkimmed");
     bool isMCGen = context.mOptions.get<bool>("processMCGen");
     bool isDummy = context.mOptions.get<bool>("processDummy");
+    bool isAnyProcessEnableed = isBarrel || isMCGen;
+
+    if (isDummy && isAnyProcessEnableed) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
 
     if (isDummy) {
-      if (isBarrel || isMCGen) {
-        LOG(fatal) << "Dummy function is enabled even if there are normal process functions running! Fix your config!";
-      } else {
-        LOG(info) << "Dummy function is enabled. Skipping the rest of the init function";
-        return;
-      }
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
+      return;
     }
 
     fCurrentRun = 0;
@@ -3119,7 +3089,6 @@ struct AnalysisDileptonTrack {
                      MyBarrelTracksWithCov const& tracks, soa::Filtered<MyDielectronCandidates> const& dileptons,
                      McCollisions const& mcEvents, McParticles const& mcTracks)
   {
-    // cout << "AnalysisDileptonTrack::processBarrel() called" << endl;
     //  set up KF or DCAfitter
     if (events.size() == 0) {
       return;
@@ -3138,7 +3107,6 @@ struct AnalysisDileptonTrack {
       // groupedDielectrons.bindInternalIndicesTo(&dileptons);
       runDileptonHadron<VarManager::kBtoJpsiEEK, gkEventFillMapWithMults, gkTrackFillMapWithCov>(event, bcs, groupedBarrelAssocs, tracks, groupedDielectrons, mcEvents, mcTracks);
     }
-    // cout << "AnalysisDileptonTrack::processBarrel() completed" << endl;
   }
 
   /* void processDstarToD0Pi(soa::Filtered<MyEventsSelected> const& events, BCsWithTimestamps const& bcs,
@@ -3193,7 +3161,6 @@ struct AnalysisDileptonTrack {
   void processMCGen(soa::Filtered<MyEventsSelected> const& events,
                     McCollisions const& /*mcEvents*/, McParticles const& mcTracks)
   {
-    // cout << "AnalysisDileptonTrack::processMCGen() called" << endl;
     //  first loop over MC particles to fill generator level histograms for one prong MC signals (e.g. the B meson)
     for (const auto& mctrack : mcTracks) {
       for (const auto& sig : fGenMCSignals) {
@@ -3276,7 +3243,6 @@ struct AnalysisDileptonTrack {
         }
       }
     } // end loop over reconstructed events
-    // cout << "AnalysisDileptonTrack::processMCGen() completed" << endl;
   }
 
   void processDummy(const MyEvents&)
@@ -3363,15 +3329,15 @@ struct AnalysisDileptonTrackTrack {
     bool isPsi2S = context.mOptions.get<bool>("processPsi2S");
     bool isMCGen = context.mOptions.get<bool>("processMCGen") || context.mOptions.get<bool>("processMCGenWithEventSelection");
     bool isDummy = context.mOptions.get<bool>("processDummy");
+    bool isAnyProcessEnabled = isX3872 || isPsi2S || isMCGen;
+
+    if (isDummy && isAnyProcessEnabled) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
 
     if (isDummy) {
-      if (isPsi2S || isX3872 || isMCGen) {
-        LOG(fatal) << "Dummy function is enabled even if there are normal process functions running! Fix your config!";
-        return;
-      } else {
-        LOG(info) << "Dummy function is enabled. Skipping the rest of the init function";
-        return;
-      }
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
+      return;
     }
 
     fCurrentRun = 0;
