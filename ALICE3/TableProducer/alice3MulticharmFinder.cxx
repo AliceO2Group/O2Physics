@@ -122,6 +122,8 @@ struct Alice3MulticharmFinder {
     Configurable<float> xiMaxDauDCA{"xiMaxDauDCA", 1, "DCA between Xi daughters (cm)"};
     Configurable<float> xiMaxNormalizedDecayLength{"xiMaxNormalizedDecayLength", 5, "Max cascade nomralized decay length (ctau/<ctau>)"};
     Configurable<float> xiMinCosPA{"xiMinCosPA", 0.980000019, "Minimum cos(PA)"};
+    Configurable<float> xiMinPt{"xiMinPt", 0.0, "Minimum pT for Xi (GeV/c)"};
+    Configurable<float> xiMaxEta{"xiMaxEta", 1.5, "Max |eta| for Xi"};
 
     Configurable<float> picMinConstDCAxy{"picMinConstDCAxy", 0.0005f, "[0] in |DCAxy| > [0]+[1]/pT"};
     Configurable<float> picMinConstDCAz{"picMinConstDCAz", 0.0005f, "[0] in |DCAxy| > [0]+[1]/pT"};
@@ -172,6 +174,8 @@ struct Alice3MulticharmFinder {
     Configurable<bool> applyXiMaxDauDCA{"applyXiMaxDauDCA", false, "Apply DCA between Xi daughters (cm)"};
     Configurable<bool> applyXiMaxNormalizedDecayLength{"applyXiMaxNormalizedDecayLength", true, "Apply Max cascade nomralized decay length (ctau/<ctau>)"};
     Configurable<bool> applyXiMinCosPA{"applyXiMinCosPA", false, "Apply Minimum cos(PA)"};
+    Configurable<bool> applyXiMinPt{"applyXiMinPt", false, "Apply Minimum pT for Xi"};
+    Configurable<bool> applyXiMaxEta{"applyXiMaxEta", false, "Apply Max |eta| for Xi"};
 
     Configurable<bool> applyPicMinDCAxy{"applyPicMinDCAxy", true, "Apply [0] in |DCAxy| > [0]+[1]/pT"};
     Configurable<bool> applyPicMinDCAz{"applyPicMinDCAz", true, "Apply [0] in |DCAxy| > [0]+[1]/pT"};
@@ -934,6 +938,14 @@ struct Alice3MulticharmFinder {
         continue;
       }
 
+      if (selFlags.applyXiMinPt && xi.pt() < selVals.xiMinPt) {
+        continue;
+      }
+
+      if (selFlags.applyXiMaxEta && std::fabs(xi.eta()) > selVals.xiMaxEta) {
+        continue;
+      }
+
       if (selFlags.applyXiMinDCAxy && std::fabs(xi.dcaXY()) < selVals.xiMinConstDCAxy) {
         continue;
       }
@@ -1015,6 +1027,14 @@ struct Alice3MulticharmFinder {
       }
 
       if (selFlags.applyXiMassWindow && std::fabs(xiCand.mXi() - o2::constants::physics::MassXiMinus) > selVals.xiMassWindow) {
+        continue;
+      }
+
+      if (selFlags.applyXiMinPt && xiCand.pt() < selVals.xiMinPt) {
+        continue;
+      }
+
+      if (selFlags.applyXiMaxEta && std::fabs(xiCand.eta()) > selVals.xiMaxEta) {
         continue;
       }
 
