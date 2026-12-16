@@ -244,11 +244,12 @@ struct PhiStrangeCorrelation {
   Configurable<std::vector<double>> binspTLambdaExt{"binspTLambdaExt", {0.0, 0.1, 0.5, 0.8, 1.2, 1.6, 2.0, 2.5, 3.0, 4.0, 6.0}, "pT bin limits for Lambda extended for MC Gen"};
 
   // Configurable on Xi pT bins
-  Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 1.2, 1.6, 2.0, 2.4, 3.0, 4.2, 6.5}, "pT bin limits for Xi"};
+  Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 1.2, 1.6, 2.0, 2.4, 3.0, 4.2, 6.4}, "pT bin limits for Xi"};
   Configurable<std::vector<double>> binspTXiExt{"binspTXiExt", {0.0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.5, 3.0, 4.0, 6.0}, "pT bin limits for Xi extended for MC Gen"};
+  Configurable<std::vector<double>> binspTXiFeedDown{"binspTXiFeedDown", {0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 9.0}, "pT bin limits of the generated Xi in the Lambda feed-down denominators, the same as binspTXi of phi-strange-correlator"};
 
   // Configurable on Omega pT bins
-  Configurable<std::vector<double>> binspTOmega{"binspTOmega", {0.8, 1.2, 1.6, 2.0, 2.4, 3.0, 4.2, 6.5}, "pT bin limits for Omega"};
+  Configurable<std::vector<double>> binspTOmega{"binspTOmega", {0.8, 1.2, 1.6, 2.0, 2.4, 3.0, 4.2, 6.4}, "pT bin limits for Omega"};
   Configurable<std::vector<double>> binspTOmegaExt{"binspTOmegaExt", {0.0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.5, 3.0, 4.0, 6.0}, "pT bin limits for Omega extended for MC Gen"};
 
   // Configurable on pion pT bins
@@ -393,6 +394,7 @@ struct PhiStrangeCorrelation {
     AxisSpec massXiAxis = {200, 1.3f, 1.4f, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
     AxisSpec binnedpTXiAxis{std::vector<double>(binspTXi), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTXiAxisExt{std::vector<double>(binspTXiExt), "#it{p}_{T} (GeV/#it{c})"};
+    AxisSpec binnedpTXiFeedDownAxis{std::vector<double>(binspTXiFeedDown), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec massOmegaAxis = {200, 1.65f, 1.7f, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
     AxisSpec binnedpTOmegaAxis{std::vector<double>(binspTOmega), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTOmegaAxisExt{std::vector<double>(binspTOmegaExt), "#it{p}_{T} (GeV/#it{c})"};
@@ -460,6 +462,12 @@ struct PhiStrangeCorrelation {
       histos.add(fmt::format("phi{}/h5Phi{}ClosureMCGen", pName, pName).c_str(), fmt::format("Deltay vs deltaphi for Phi and {} in MCGen", pTitle).c_str(), kTHnSparseF, {binnedmultAxis, binnedpTPhiAxisExt, binnedpTExtAxes[i], deltayAxis, deltaphiAxis});
       histos.add(fmt::format("phi{}/h5Phi{}ClosureMCGenME", pName, pName).c_str(), fmt::format("Deltay vs deltaphi for Phi and {} in MCGen ME", pTitle).c_str(), kTHnSparseF, {binnedmultAxis, binnedpTPhiAxisExt, binnedpTExtAxes[i], deltayAxis, deltaphiAxis});
     }
+
+    // Denominators of the Lambda feed-down matrix, whose numerators are filled by phi-strange-correlator with the same
+    // Xi binning: the primary Xi of the generated events with a reconstructed collision, as h4XiMCGenAssocReco, but
+    // without minPtXi, since Xi below the first Lambda bin feed it
+    histos.add("xi/h2XiMinusMCGenAssocRecoFeedDown", "#Xi^{-} in MC Gen Assoc Reco, feed-down binning", kTH2F, {binnedmultAxis, binnedpTXiFeedDownAxis});
+    histos.add("xi/h2XiPlusMCGenAssocRecoFeedDown", "#bar{#Xi}^{+} in MC Gen Assoc Reco, feed-down binning", kTH2F, {binnedmultAxis, binnedpTXiFeedDownAxis});
 
     histos.add("event/hRecoMCMultiplicityPercent", "RecoMC Multiplicity Percentile", kTH1F, {binnedmultAxis});
     histos.add("event/h2RecoMCVertexZvsMult", "RecoMC Vertex Z vs Multiplicity Percentile", kTH2F, {vertexZAxis, binnedmultAxis});
@@ -1085,6 +1093,13 @@ struct PhiStrangeCorrelation {
             break;
           case getPdgCode<kXi>():
             fillGenAssocSpecies.template operator()<kXi>(HIST("xi/h3XiMCGen"), HIST("xi/h4XiMCGenAssocReco"));
+            if (hasAssoc && isCorrelationTypeActive[kXi] && isGenSpeciesValid<kXi>(mcParticle, true)) { // true: no minPtXi
+              if (mcParticle.pdgCode() == getPdgCode<kXi>()) {
+                histos.fill(HIST("xi/h2XiMinusMCGenAssocRecoFeedDown"), mcCollision.centFT0M(), mcParticle.pt());
+              } else {
+                histos.fill(HIST("xi/h2XiPlusMCGenAssocRecoFeedDown"), mcCollision.centFT0M(), mcParticle.pt());
+              }
+            }
             break;
           case getPdgCode<kOmega>():
             fillGenAssocSpecies.template operator()<kOmega>(HIST("omega/h3OmegaMCGen"), HIST("omega/h4OmegaMCGenAssocReco"));

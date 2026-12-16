@@ -490,7 +490,10 @@ struct V0ReducedCandProducer {
     Configurable<std::vector<double>> binspTLambda{"binspTLambda", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0}, "pT bin limits for Lambda"};
   } v0Configs;
 
-  Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 1.2, 1.6, 2.0, 2.4, 3.0, 4.2, 6.5}, "pT bin limits of the mother Xi in the Lambda feed-down histograms: the Xi binning of phi-strange-correlation, or one whose edges include it"};
+  // The mother Xi of the Lambda feed-down: the fine Xi binning of the cascade producer, extended to the Xi that feed the
+  // Lambda bins from below and above (0.75-8.6 GeV/c for Lambda in 0.8-6.4); the denominators, binspTXiFeedDown of
+  // phi-strange-correlation, must have the same edges
+  Configurable<std::vector<double>> binspTXi{"binspTXi", {0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 9.0}, "pT bin limits of the mother Xi in the Lambda feed-down histograms, the same as binspTXiFeedDown of phi-strange-correlation"};
 
   // Constants
   static constexpr double MassK0S = o2::constants::physics::MassK0Short;
@@ -683,22 +686,28 @@ struct V0ReducedCandProducer {
         return;
       }
 
+      // Only primary Xi as mothers, as the denominators of phi-strange-correlation count: a Xi from an Omega decay is
+      // part of the Omega's feed-down, not of the measured Xi yield
       if constexpr (v0Type == kLambda) {
         if (v0.has_mcMotherParticle()) {
           auto v0McMotherParticle = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
-          if (v0McMotherParticle.pdgCode() == PDG_t::kXiMinus) {
-            histos.fill(HIST("h2LambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
-          } else if (v0McMotherParticle.pdgCode() == o2::constants::physics::Pdg::kXi0) {
-            histos.fill(HIST("h2LambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+          if (v0McMotherParticle.isPhysicalPrimary()) {
+            if (v0McMotherParticle.pdgCode() == PDG_t::kXiMinus) {
+              histos.fill(HIST("h2LambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+            } else if (v0McMotherParticle.pdgCode() == o2::constants::physics::Pdg::kXi0) {
+              histos.fill(HIST("h2LambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+            }
           }
         }
       } else if constexpr (v0Type == kAntiLambda) {
         if (v0.has_mcMotherParticle()) {
           auto v0McMotherParticle = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
-          if (v0McMotherParticle.pdgCode() == PDG_t::kXiPlusBar) {
-            histos.fill(HIST("h2AntiLambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
-          } else if (v0McMotherParticle.pdgCode() == -o2::constants::physics::Pdg::kXi0) {
-            histos.fill(HIST("h2AntiLambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+          if (v0McMotherParticle.isPhysicalPrimary()) {
+            if (v0McMotherParticle.pdgCode() == PDG_t::kXiPlusBar) {
+              histos.fill(HIST("h2AntiLambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+            } else if (v0McMotherParticle.pdgCode() == -o2::constants::physics::Pdg::kXi0) {
+              histos.fill(HIST("h2AntiLambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+            }
           }
         }
       }
@@ -816,7 +825,7 @@ struct CascadeReducedCandProducer {
     Configurable<float> ctauXi{"ctauXi", 22.6f, "Xi: maximum proper decay length L m / p (cm); the note's 4.6 c tau, with c tau = 4.91 cm (PDG)"};
 
     Configurable<float> minPtXi{"minPtXi", 0.8f, "Xi min pt"};
-    Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.5}, "pT bin limits for Xi"};
+    Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4}, "pT bin limits for Xi"};
 
     // Omega
     Configurable<float> dcaPosToPVOmega{"dcaPosToPVOmega", 0.05f, "Omega: DCA Pos To PV"};
@@ -834,7 +843,7 @@ struct CascadeReducedCandProducer {
     Configurable<float> rejMassXiInOmega{"rejMassXiInOmega", 0.01f, "Omega: reject candidates within this distance of the Xi mass (GeV/c2)"};
 
     Configurable<float> minPtOmega{"minPtOmega", 0.8f, "Omega min pt"};
-    Configurable<std::vector<double>> binspTOmega{"binspTOmega", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.5}, "pT bin limits for Omega"};
+    Configurable<std::vector<double>> binspTOmega{"binspTOmega", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4}, "pT bin limits for Omega"};
   } cascadeConfigs;
 
   // Constants
