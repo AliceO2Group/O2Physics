@@ -366,7 +366,7 @@ struct AnalysisEventSelection {
     if (isDummyEnabled && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -638,7 +638,7 @@ struct AnalysisTrackSelection {
     if (isDummyEnabled && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -794,7 +794,7 @@ struct AnalysisTrackSelection {
       if (event.has_mcCollision()) {
         VarManager::FillEvent<VarManager::ObjTypes::CollisionMC>(event.mcCollision());
       }
-      
+
       VarManager::FillTrack<TTrackFillMap>(track);
       // compute quantities which depend on the associated collision, such as DCA
       if (track.collisionId() != event.globalIndex()) {
@@ -810,11 +810,11 @@ struct AnalysisTrackSelection {
         }
         VarManager::FillTrackMC(tracksMC, trackMC);
       }
-      
+
       if (fConfigQA) {
         fHistMan->FillHistClass("AssocsBarrel_BeforeCuts", static_cast<float*>(VarManager::fgValues));
       }
-      
+
       int iCut = 0;
       auto filterMap = static_cast<uint32_t>(0);
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, iCut++) {
@@ -840,7 +840,7 @@ struct AnalysisTrackSelection {
                 if (filterMap & (static_cast<uint32_t>(1) << icut)) {
                   if (isCorrectAssoc) {
                     fHistMan->FillHistClass(fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig].Data(), static_cast<float*>(VarManager::fgValues));
-                   } else {
+                  } else {
                     fHistMan->FillHistClass(fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig + 1].Data(), static_cast<float*>(VarManager::fgValues));
                   }
                 }
@@ -849,7 +849,7 @@ struct AnalysisTrackSelection {
           } // end loop over MC signals
         } // end if (filterMap > 0)
       } // end if (fConfigQA)
-      
+
       // count the number of associations per track
       if (fConfigPublishAmbiguity && filterMap > 0) {
         if (event.isEventSelected_bit(1)) {
@@ -986,7 +986,7 @@ struct AnalysisPrefilterSelection {
     if (isDummyEnabled && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -1261,12 +1261,12 @@ struct AnalysisSameEventPairing {
   void init(o2::framework::InitContext& context)
   {
     bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
-    fEnableBarrelHistos = context.mOptions.get<bool>("processBarrelOnly") || context.mOptions.get<bool>("processBarrelPbPbOnly") || context.mOptions.get<bool>("processBarrelOnlyWithGlobalMults");    
-    
+    fEnableBarrelHistos = context.mOptions.get<bool>("processBarrelOnly") || context.mOptions.get<bool>("processBarrelPbPbOnly") || context.mOptions.get<bool>("processBarrelOnlyWithGlobalMults");
+
     if (isDummyEnabled && fEnableBarrelHistos) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummyEnabled) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -2471,7 +2471,7 @@ struct AnalysisDileptonTrack {
     if (isDummy && isAnyProcessEnableed) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummy) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
@@ -3331,7 +3331,7 @@ struct AnalysisDileptonTrackTrack {
     if (isDummy && isAnyProcessEnabled) {
       LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
     }
-    
+
     if (isDummy) {
       LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
