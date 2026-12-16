@@ -202,6 +202,8 @@ struct SingleTrackQCMC {
     o2::framework::Configurable<bool> enableTTCA{"enableTTCA", true, "Flag to enable or disable TTCA"};
     o2::framework::Configurable<bool> useAbsoluteDCA{"useAbsoluteDCA", false, "Flag to use DCA in microm instead of sigma"};
     o2::framework::Configurable<bool> includeITSsa{"includeITSsa", false, "Flag to include ITSsa tracks only for MC. switch ON only if needed."};
+    o2::framework::Configurable<bool> checkPIDForTracking{"checkPIDForTracking", false, "check PID for tracking"};
+    o2::framework::Configurable<uint32_t> PartIdentifier{"PartIdentifier", 2, "Particle identifier for selected particle; 0: electron, 1: muon, 2: pion, 3: kaon, 4: proton, 5: deuteron, 6: triton, 7: helium3, 8: alpha"};
     o2::framework::Configurable<bool> acceptOnlyCorrectMatch{"acceptOnlyCorrectMatch", false, "flag to accept only correct match between ITS and TPC"}; // this is only for MC study, as we don't know correct match in data.
     o2::framework::Configurable<bool> acceptOnlyWrongMatch{"acceptOnlyWrongMatch", false, "flag to accept only wrong match between ITS and TPC"};       // this is only for MC study, as we don't know correct match in data.
     o2::framework::Configurable<bool> cfg_separatePromptLF{"cfg_separatePromptLF", false, "flag to separate the promptLF sources. Can not be set ON together with cfgFillQA."};
@@ -962,6 +964,9 @@ struct SingleTrackQCMC {
         }
 
         if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
+          if (dielectroncuts.checkPIDForTracking && track.pidForTracking() != static_cast<uint32_t>(dielectroncuts.PartIdentifier)) {
+            continue;
+          }
           if (!cut.template IsSelectedTrack<false>(track)) {
             continue;
           }
@@ -1267,7 +1272,9 @@ struct SingleTrackQCMC {
           if (cfgRequireTrueAssociation && (mctrack.emmceventId() != collision.emmceventId())) {
             continue;
           }
-
+          if (dielectroncuts.checkPIDForTracking && track.pidForTracking() != static_cast<uint32_t>(dielectroncuts.PartIdentifier)) {
+            continue;
+          }
           if (!cut.template IsSelectedTrack<false>(track)) {
             continue;
           }
