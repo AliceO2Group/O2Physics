@@ -453,17 +453,25 @@ class DoubleOmegaBuilderHelper
     return true;
   }
 
-  // isLoose: no PID, DCA or mass-window selection (left to the caller)
+  // Bachelor selection of buildOmega (track quality, kaon TPC PID, DCA to the PV); dcaXYBachelor is set if it passes.
+  // isLoose: no PID or DCA selection
   template <bool isLoose = false, class C, class Track>
-  bool buildOmega(C const& collision, Track const& posTrack, Track const& negTrack, Track const& bachelor, BuiltOmegaCandidate& builtOmega)
+  bool selectBachelor(C const& collision, Track const& bachelor, float& dcaXYBachelor) const
   {
     if (bachelor.sign() == 0 ||
         !selectTrack(bachelor) ||
         (!isLoose && !passesTpcPid(bachelor, bachelor.tpcNSigmaKa()))) {
       return false;
     }
+    return dcaXYToPV(collision, bachelor, dcaXYBachelor) && (isLoose || std::abs(dcaXYBachelor) >= selections.dcaBachToPV);
+  }
+
+  // isLoose: no PID, DCA or mass-window selection (left to the caller)
+  template <bool isLoose = false, class C, class Track>
+  bool buildOmega(C const& collision, Track const& posTrack, Track const& negTrack, Track const& bachelor, BuiltOmegaCandidate& builtOmega)
+  {
     float dcaXYBachelor = -999.f;
-    if (!dcaXYToPV(collision, bachelor, dcaXYBachelor) || (!isLoose && std::abs(dcaXYBachelor) < selections.dcaBachToPV)) {
+    if (!selectBachelor<isLoose>(collision, bachelor, dcaXYBachelor)) {
       return false;
     }
 
@@ -471,14 +479,22 @@ class DoubleOmegaBuilderHelper
     if (!buildLambda<isLoose>(collision, posTrack, negTrack, bachelor.sign(), lambda)) {
       return false;
     }
+    return buildOmegaFromLambda<isLoose>(lambda, bachelor, dcaXYBachelor, builtOmega);
+  }
 
+  // Second step of buildOmega: the cascade fit of a Lambda built by buildLambda (with charge = bachelor sign) and a
+  // bachelor that passed selectBachelor (dcaXYBachelor). Lets the caller build each V0 and select each bachelor once
+  // when several cascades share them.
+  template <bool isLoose = false, class Track>
+  bool buildOmegaFromLambda(BuiltLambdaCandidate const& lambda, Track const& bachelor, float dcaXYBachelor, BuiltOmegaCandidate& builtOmega)
+  {
     auto v0TrackParCov = lambda.parentTrack;
     auto bachelorTrackParCov = getTrackParCov(bachelor);
     int nCandidates = 0;
     try {
       nCandidates = fitter.process(v0TrackParCov, bachelorTrackParCov);
     } catch (...) {
-      LOG(error) << "Exception while fitting Omega daughter tracks " << posTrack.globalIndex() << ", " << negTrack.globalIndex() << ", " << bachelor.globalIndex();
+      LOG(error) << "Exception while fitting Omega daughter tracks " << lambda.posTrackId << ", " << lambda.negTrackId << ", " << bachelor.globalIndex();
       return false;
     }
     if (nCandidates == 0) {
@@ -518,8 +534,8 @@ class DoubleOmegaBuilderHelper
       massOmega,
       massXi,
       static_cast<int8_t>(bachelor.sign()),
-      posTrack.globalIndex(),
-      negTrack.globalIndex(),
+      lambda.posTrackId,
+      lambda.negTrackId,
       bachelor.globalIndex(),
       fitter.createParentTrackParCov(),
       detectorMap(bachelor) | (lambda.daughterDetectorMap << 3),

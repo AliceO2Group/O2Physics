@@ -81,7 +81,7 @@ struct KaonIsospinFluctuations {
   HistogramRegistry genAnalysis{"genAnalysis", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   // PDG data base
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   // Configurables
   // Event Selection

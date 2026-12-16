@@ -202,7 +202,7 @@ struct CreateResolutionMap {
   o2::aod::rctsel::RCTFlagsChecker rctCheckerFWDGL;
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float mBzMFT = 0;
   float d_bz = 0;
@@ -212,12 +212,6 @@ struct CreateResolutionMap {
   const o2::dataformats::MeanVertexObject* mMeanVtx = nullptr;
   o2::base::MatLayerCylSet* lut = nullptr;
   // std::vector<float> phiPosition_bin_edges;
-
-  ~CreateResolutionMap()
-  {
-    // phiPosition_bin_edges.clear();
-    // phiPosition_bin_edges.shrink_to_fit();
-  }
 
   void init(o2::framework::InitContext&)
   {

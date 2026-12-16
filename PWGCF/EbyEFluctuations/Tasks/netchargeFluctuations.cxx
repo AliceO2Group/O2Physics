@@ -95,15 +95,15 @@ struct NetchargeFluctuations {
   // Track and event selection cuts
   Configurable<float> vertexZcut{"vertexZcut", 10.f, "Vertex Z"};
   Configurable<float> etaCut{"etaCut", 0.8f, "Eta cut"};
-  Configurable<float> ptMinCut{"ptMinCut", 0.2, "Pt min cut"};
-  Configurable<float> ptMaxCut{"ptMaxCut", 5.0, "Pt max cut"};
-  Configurable<float> dcaXYCut{"dcaXYCut", 0.2, "DCA XY cut"};
+  Configurable<float> ptMinCut{"ptMinCut", 0.5, "Pt min cut"};
+  Configurable<float> ptMaxCut{"ptMaxCut", 3.0, "Pt max cut"};
+  Configurable<float> dcaXYCut{"dcaXYCut", 0.5, "DCA XY cut"};
   Configurable<float> dcaZCut{"dcaZCut", 2.0, "DCA Z cut"};
   Configurable<float> tpcCrossCut{"tpcCrossCut", 70., "TPC crossrows cut"};
   Configurable<float> itsChiCut{"itsChiCut", 36., "ITS chi2 cluster cut"};
   Configurable<float> tpcChiCut{"tpcChiCut", 4., "TPC chi2 cluster cut"};
   Configurable<float> centMin{"centMin", 0.0f, "cenrality min for delta eta"};
-  Configurable<float> centMax{"centMax", 5.0f, "cenrality max for delta eta"};
+  Configurable<float> centMax{"centMax", 100.0f, "cenrality max for delta eta"};
   Configurable<int> cfgNSubsample{"cfgNSubsample", 30, "Number of subsamples for Error"};
   Configurable<int> deltaEta{"deltaEta", 8, "Delta eta bin count"};
   Configurable<double> threshold{"threshold", 1e-6, "Delta eta bin count"};
@@ -116,26 +116,26 @@ struct NetchargeFluctuations {
   Configurable<bool> cSel8Trig{"cSel8Trig", true, "Sel8 (T0A + T0C) Selection Run3"}; // sel8
   Configurable<bool> cInt7Trig{"cInt7Trig", true, "kINT7 MB Trigger"};                // kINT7
   Configurable<bool> cSel7Trig{"cSel7Trig", true, "Sel7 (V0A + V0C) Selection Run2"}; // sel7
-  Configurable<bool> cDcaXy{"cDcaXy", true, "Dca XY cut"};
-  Configurable<bool> cDcaZ{"cDcaZ", true, "Dca Z cut"};
-  Configurable<bool> cTpcCr{"cTpcCr", true, "tpc crossrows"};
-  Configurable<bool> cItsChi{"cItsChi", true, "ITS chi"};
-  Configurable<bool> cTpcChi{"cTpcChi", true, "TPC chi"};
-  Configurable<bool> cFT0C{"cFT0C", true, "cent FT0C"};
-  Configurable<bool> cFT0M{"cFT0M", false, "cent FT0M"};
+  Configurable<bool> cDcaXy{"cDcaXy", false, "Dca XY cut"};
+  Configurable<bool> cDcaZ{"cDcaZ", false, "Dca Z cut"};
+  Configurable<bool> cTpcCr{"cTpcCr", false, "tpc crossrows"};
+  Configurable<bool> cItsChi{"cItsChi", false, "ITS chi"};
+  Configurable<bool> cTpcChi{"cTpcChi", false, "TPC chi"};
+  Configurable<bool> cFT0C{"cFT0C", false, "cent FT0C"};
+  Configurable<bool> cFT0M{"cFT0M", true, "cent FT0M"};
 
   // Centrality binning configuration
   ConfigurableAxis centBining{"centBining", {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Centrality/Multiplicity percentile bining"};
-  Configurable<bool> cPileupReject{"cPileupReject", true, "Pileup rejection"};                          // pileup
-  Configurable<bool> cfgUseGoodItsLayerAllCut{"cfgUseGoodItsLayerAllCut", true, "Good ITS Layers All"}; // pileup
-  Configurable<bool> cTFBorder{"cTFBorder", false, "Timeframe Border Selection"};                       // pileup
-  Configurable<bool> cNoItsROBorder{"cNoItsROBorder", false, "No ITSRO Border Cut"};                    // pileup
-  Configurable<bool> cItsTpcVtx{"cItsTpcVtx", false, "ITS+TPC Vertex Selection"};                       // pileup
-  Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", false, "z-vtx time diff selection"};                // pileup
-  Configurable<bool> cPVcont{"cPVcont", true, "primary vertex contributor"};
+  Configurable<bool> cPileupReject{"cPileupReject", false, "Pileup rejection"};                          // pileup
+  Configurable<bool> cfgUseGoodItsLayerAllCut{"cfgUseGoodItsLayerAllCut", false, "Good ITS Layers All"}; // pileup
+  Configurable<bool> cTFBorder{"cTFBorder", false, "Timeframe Border Selection"};                        // pileup
+  Configurable<bool> cNoItsROBorder{"cNoItsROBorder", false, "No ITSRO Border Cut"};                     // pileup
+  Configurable<bool> cItsTpcVtx{"cItsTpcVtx", false, "ITS+TPC Vertex Selection"};                        // pileup
+  Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", false, "z-vtx time diff selection"};                 // pileup
+  Configurable<bool> cPVcont{"cPVcont", false, "primary vertex contributor"};
 
   // Configurable to enable multiplicity correlation cuts
-  Configurable<bool> cfgEvSelMultCorrelation{"cfgEvSelMultCorrelation", true, "Multiplicity correlation cut"};
+  Configurable<bool> cfgEvSelMultCorrelation{"cfgEvSelMultCorrelation", false, "Multiplicity correlation cut"};
 
   // Struct grouping multiplicity vs centrality/vertex cuts and related parameters
   struct : ConfigurableGroup {
@@ -216,7 +216,8 @@ struct NetchargeFluctuations {
     const AxisSpec phiAxis = {70, 0, 7, "#phi "};
     const AxisSpec ptAxis = {70, 0.0, 7.0, "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec etaAxis = {20, -1., 1., "#eta"};
-    const AxisSpec deltaEtaAxis = {9, 0, 1.8, "#eta"};
+    const AxisSpec deltaEtaAxis = {9, 0, 1.8, "#delta#eta"};
+    const AxisSpec deltaEta1Axis = {8, 0, 1.6, "#delta#eta"};
     const AxisSpec centAxis = {100, 0., 100., "centrality"};
     const AxisSpec multAxis = {100000, 0., 100000., "FT0M Amplitude"};
     const AxisSpec tpcChiAxis = {700, 0., 7., "Chi2"};
@@ -227,7 +228,7 @@ struct NetchargeFluctuations {
     const AxisSpec nchAxis = {5000, 0, 5000, "Nch"};
     const AxisSpec nch1Axis = {1500, 0, 1500, "Nch"};
     const AxisSpec nchpAxis = {50000, 0, 50000, "Nch"};
-    const AxisSpec cent1Axis{centBining, "Multiplicity percentile from FT0M (%)"};
+    const AxisSpec cent1Axis{{0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Multiplicity percentile from FT0M (%)"};
 
     // Subsample axis (used for error estimation from subsamples)
     auto noSubsample = static_cast<int>(cfgNSubsample);
@@ -240,6 +241,7 @@ struct NetchargeFluctuations {
                           "Reconstructed vs generated multiplicity;"
                           "N_{ch}^{gen};N_{ch}^{rec}",
                           kTH2F, {AxisSpec{1000, 0, 1000}, AxisSpec{1000, 0, 1000}});
+    histogramRegistry.add("event/hNITSTPCvsNITS", "ITS-TPC tracks vs ITS tracks;N_{ITS};N_{ITS+TPC}", kTH2F, {{4000, 0, 4000}, {4000, 0, 4000}});
     histogramRegistry.add("QA/hVtxZ_before", "", kTH1F, {vtxzAxis});
     histogramRegistry.add("QA/hDcaXY_before", "", kTH1F, {dcaAxis});
     histogramRegistry.add("QA/hphi", "", kTH1F, {phiAxis});
@@ -320,10 +322,11 @@ struct NetchargeFluctuations {
     histogramRegistry.add("data/cent_nchCor", "", kTProfile, {cent1Axis});
     histogramRegistry.add("data/cent_pos_cor", "", kTProfile, {cent1Axis});
     histogramRegistry.add("data/cent_neg_cor", "", kTProfile, {cent1Axis});
-    histogramRegistry.add("data/delta_eta_cent", "Centrality", kTH1F, {cent1Axis});
+    histogramRegistry.add("data/delta_eta_cent", "Centrality", kTH1F, {centAxis});
     histogramRegistry.add("data/delta_eta_eta", "eta", kTH1F, {etaAxis});
     histogramRegistry.add("data/delta_eta_nchTotal", "delta_eta vs nchTotal", kTProfile, {deltaEtaAxis});
     histogramRegistry.add("data/delta_eta_nch", "delta_eta vs nch", kTProfile, {deltaEtaAxis});
+    histogramRegistry.add("data/delta_eta_nch1", "delta_eta vs nch", kTH2F, {deltaEta1Axis, nchAxis});
     histogramRegistry.add("data/delta_eta_nchCor", "delta_eta vs nchCor", kTProfile, {deltaEtaAxis});
     histogramRegistry.add("data/delta_eta_pos", "delta_eta vs fpos", kTProfile, {deltaEtaAxis});
     histogramRegistry.add("data/delta_eta_neg", "delta_eta vs fneg", kTProfile, {deltaEtaAxis});
@@ -546,6 +549,7 @@ struct NetchargeFluctuations {
     if (cfgUseGoodItsLayerAllCut && !(coll.selection_bit(aod::evsel::kIsGoodITSLayersAll))) {
       return false;
     }
+
     return true;
   }
 
@@ -705,12 +709,23 @@ struct NetchargeFluctuations {
     double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
     int nch = 0;
     double nchCor = 0;
+    int nITS = 0;
+    int nITSTPC = 0;
     for (const auto& track : tracks) {
 
       fillBeforeQA(track);
       if (!selTrack(track)) {
         continue;
       }
+
+      if (track.hasITS()) {
+        nITS++;
+      }
+      if (track.hasITS() && track.hasTPC()) {
+        nITSTPC++;
+      }
+
+      histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
 
       double eff = getEfficiency(track.pt(), track.eta(), track.sign());
       if (eff < threshold) {
@@ -805,12 +820,24 @@ struct NetchargeFluctuations {
     double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
     int nch = 0;
     double nchCor = 0.0;
+    int nITS = 0;
+    int nITSTPC = 0;
 
     for (const auto& track : inputTracks) {
       fillBeforeQA(track);
       if (!selTrack(track)) {
         continue;
       }
+
+      if (track.hasITS()) {
+        nITS++;
+      }
+      if (track.hasITS() && track.hasTPC()) {
+        nITSTPC++;
+      }
+
+      histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
+
       nch += 1;
       fillAfterQA(track);
 
@@ -978,6 +1005,7 @@ struct NetchargeFluctuations {
 
     auto globalNch = tracks.size();
     float pvTrack = coll.multNTracksPV();
+
     if (cfgEvSelMultCorrelation && !eventSelected(globalNch, pvTrack, cent)) {
       return;
     }
@@ -985,6 +1013,7 @@ struct NetchargeFluctuations {
     if (cent < centMin || cent >= centMax) {
       return;
     }
+
     histogramRegistry.fill(HIST("data/delta_eta_cent"), cent);
 
     int fpos = 0, fneg = 0, termp = 0, termn = 0, posneg = 0;
@@ -1014,9 +1043,11 @@ struct NetchargeFluctuations {
       double weight = 1.0 / eff;
 
       nch += 1;
+
       nchCor += weight;
 
-      histogramRegistry.fill(HIST("data/delta_eta_eta"), eta);
+      if (!(nch > 4))
+        continue; // nch condition
 
       if (track.sign() == 1) {
         fpos += 1;
@@ -1037,9 +1068,10 @@ struct NetchargeFluctuations {
     termnW = fnegW * fnegW - fnegW2;
     posnegW = fposW * fnegW;
 
-    float deltaEtaWidth = deta2 - deta1 + 1e-5f;
+    float deltaEtaWidth = deta2 - deta1 - 0.1f;
 
     histogramRegistry.fill(HIST("data/delta_eta_nch"), deltaEtaWidth, nch);
+    histogramRegistry.fill(HIST("data/delta_eta_nch1"), deltaEtaWidth, nch);
     histogramRegistry.fill(HIST("data/delta_eta_nchCor"), deltaEtaWidth, nchCor);
     histogramRegistry.fill(HIST("data/delta_eta_pos_cor"), deltaEtaWidth, fposW);
     histogramRegistry.fill(HIST("data/delta_eta_neg_cor"), deltaEtaWidth, fnegW);
@@ -1110,7 +1142,7 @@ struct NetchargeFluctuations {
 
     histogramRegistry.fill(HIST("data/delta_eta_cent"), cent);
 
-    float deltaEtaWidth = deta2 - deta1 + 1e-5f;
+    float deltaEtaWidth = deta2 - deta1 - 0.1f;
 
     int fpos = 0, fneg = 0, posneg = 0, termn = 0, termp = 0;
     int nch = 0;
@@ -1410,7 +1442,7 @@ struct NetchargeFluctuations {
   {
     (void)collision;
 
-    float deltaEtaWidth = deta2 - deta1 + 1e-5f;
+    float deltaEtaWidth = deta2 - deta1 - 0.1f;
 
     int posGen = 0, negGen = 0, posNegGen = 0, termNGen = 0, termPGen = 0, nchGen = 0;
     for (const auto& mcpart : particles) {
@@ -1498,7 +1530,7 @@ struct NetchargeFluctuations {
     }
   }
 
-  PROCESS_SWITCH(NetchargeFluctuations, processDataRun3, "Process for Run3 DATA", false);
+  PROCESS_SWITCH(NetchargeFluctuations, processDataRun3, "Process for Run3 DATA", true);
 
   // process function for Data Run2
   void processDataRun2(MyCollisionRun2 const& coll, MyTracks const& tracks)
@@ -1553,7 +1585,7 @@ struct NetchargeFluctuations {
     }
   }
 
-  PROCESS_SWITCH(NetchargeFluctuations, processMcPrediction, "Process Prediction", true);
+  PROCESS_SWITCH(NetchargeFluctuations, processMcPrediction, "Process Prediction", false);
 };
 
 // struct

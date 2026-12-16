@@ -1029,7 +1029,7 @@ struct FlowEseTask {
 
     struct PairBin {
       double weight = 0.;
-      std::complex<double> q2{}, q3{};
+      std::complex<double> q2, q3;
     };
     std::vector<PairBin> negative, positive;
     const double halfGap = cfgGfwParam.cfgGfwEtaGap.value / 2.;

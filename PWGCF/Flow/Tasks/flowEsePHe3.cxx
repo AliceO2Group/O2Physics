@@ -411,14 +411,14 @@ struct FlowEsePHe3 {
   ConfigurableAxis cfgq2DenominatorTar{"cfgq2DenominatorTar", {20, 0, 2}, "q2 Denominator bin for tar particle"};
   ConfigurableAxis cfgq2DenominatorRef{"cfgq2DenominatorRef", {50, 0, 5}, "q2 Denominator bin for ref particle"};
 
-  uint8_t poiTar;
-  uint8_t poiRef;
-  int detId;
-  int refAId;
-  int refBId;
-  int detInd;
-  int refAInd;
-  int refBInd;
+  uint8_t poiTar{};
+  uint8_t poiRef{};
+  int detId{};
+  int refAId{};
+  int refBId{};
+  int detInd{};
+  int refAInd{};
+  int refBInd{};
   // Function for He3 purity cut refered from luca's slides
   TF1* fMultPVCutLow = nullptr;
   TF1* fMultPVCutHigh = nullptr;

@@ -54,7 +54,7 @@ struct UpcTestFitBitMapping {
   std::array<OffsetXYZ, 1> offsetFT0{};
   static constexpr int kRunOffsetIndex = 0;
 
-  o2::ft0::Geometry ft0Geometry{};
+  o2::ft0::Geometry ft0Geometry;
 
   HistogramRegistry registry{
     "registry",

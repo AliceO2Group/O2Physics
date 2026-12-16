@@ -25,7 +25,7 @@
 class CB2Pdf : public RooAbsPdf
 {
  public:
-  CB2Pdf() {}
+  CB2Pdf() = default;
   CB2Pdf(const char* name, const char* title,
          RooAbsReal& _x,
          RooAbsReal& A,
@@ -36,7 +36,7 @@ class CB2Pdf : public RooAbsPdf
          RooAbsReal& F);
   CB2Pdf(const CB2Pdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new CB2Pdf(*this, newname); }
-  inline virtual ~CB2Pdf() {}
+  inline virtual ~CB2Pdf() = default;
 
  protected:
   RooRealProxy x;

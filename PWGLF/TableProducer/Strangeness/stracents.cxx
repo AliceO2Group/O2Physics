@@ -51,7 +51,7 @@ struct straCents {
   Produces<aod::StraCents> strangeCents;
   Produces<aod::StraCentsRun2> strangeCentsRun2;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   Configurable<int> doVertexZeq{"doVertexZeq", 1, "if 1: do vertex Z eq mult table"};
   struct : ConfigurableGroup {
@@ -102,17 +102,14 @@ struct straCents {
     TH1* mhMultSelCalib = nullptr;
   } Run2CL1Info;
   struct CalibrationInfo {
-    std::string name = "";
+    std::string name;
     bool mCalibrationStored = false;
     TH1* mhMultSelCalib = nullptr;
     float mMCScalePars[6] = {0.0};
     TFormula* mMCScale = nullptr;
     explicit CalibrationInfo(std::string name)
-      : name(std::move(name)),
-        mCalibrationStored(false),
-        mhMultSelCalib(nullptr),
-        mMCScalePars{0.0},
-        mMCScale(nullptr)
+      : name(std::move(name))
+
     {
     }
     bool isSane(bool fatalize = false)
@@ -143,15 +140,15 @@ struct straCents {
   CalibrationInfo nGlobalInfo = CalibrationInfo("NGlobal");
   CalibrationInfo mftInfo = CalibrationInfo("MFT");
 
-  int mRunNumber;
-  bool lCalibLoaded;
-  TProfile* hVtxZFV0A;
-  TProfile* hVtxZFT0A;
-  TProfile* hVtxZFT0C;
-  TProfile* hVtxZFDDA;
+  int mRunNumber{};
+  bool lCalibLoaded{};
+  TProfile* hVtxZFV0A{};
+  TProfile* hVtxZFT0A{};
+  TProfile* hVtxZFT0C{};
+  TProfile* hVtxZFDDA{};
 
-  TProfile* hVtxZFDDC;
-  TProfile* hVtxZNTracks;
+  TProfile* hVtxZFDDC{};
+  TProfile* hVtxZNTracks{};
 
   // Debug output
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -439,7 +436,7 @@ struct straCents {
 
       // Run 2 V0M
       if (Run2V0MInfo.mCalibrationStored) {
-        float v0m;
+        float v0m = NAN;
         if (Run2V0MInfo.mMCScale != nullptr) {
           v0m = scaleMC(collision.multFV0A() + collision.multFV0C(), Run2V0MInfo.mMCScalePars);
           LOGF(debug, "Unscaled v0m: %f, scaled v0m: %f", collision.multFV0A() + collision.multFV0C(), v0m);

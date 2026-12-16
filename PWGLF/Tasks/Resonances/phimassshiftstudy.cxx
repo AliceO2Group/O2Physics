@@ -92,12 +92,12 @@ struct PhiMassShiftStudy {
 
   struct PhiDecay {
     PhiDecayChannel channel;
-    PhiDaughterIds kaons;
+    PhiDaughterIds kaons{};
     KaonVector p4;
   };
 
   struct GeneratedDoublePhi {
-    std::array<PhiDaughterIds, 2> kaons;
+    std::array<PhiDaughterIds, 2> kaons{};
     KaonVector p4;
   };
 
@@ -262,8 +262,7 @@ struct PhiMassShiftStudy {
     responseTrials.push_back({0.37 * a.back(), 0.37 * b.front(), 1. + 0.37 * (scales.back() - 1.)});
   }
 
-  // Use a common sign for all tracks in an event to preserve joint residuals.
-  // Independent sign/fold bits of a mixed collision index; not a truth correction.
+  // Mixed collision index for independent training and validation folds.
   static std::uint64_t responseHash(std::uint64_t id)
   {
     id += 0x9e3779b97f4a7c15ULL;
@@ -528,8 +527,7 @@ struct PhiMassShiftStudy {
     return mcKaon.mcCollisionId() == mcCollisionId && mcKaon.pdgCode() == track.sign() * PDG_t::kKPlus && selectionTrack(track) && selectionPID(track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF(), config.PIDStrategy, track.pt());
   }
 
-  // Symmetrized empirical response: zero conditional mean in expectation,
-  // with a common random sign for all tracks (joint second moments retained).
+  // Preserve the native empirical detector response without sign reversal.
   // The untouched independent MC trial is a separate validation target.
   static Momentum trialMomentum(const MatchedKaon& kaon, const ResponseTrial& trial, double sign)
   {
@@ -667,7 +665,7 @@ struct PhiMassShiftStudy {
       return;
     }
     const bool validation = (eventHash & 1ULL) != 0;
-    const double sign = (eventHash & 2ULL) != 0 ? 1. : -1.;
+    const double sign = 1.;
     if (!validation) {
       for (int trial = 0; trial < nTrainingTrials; ++trial) {
         fillCalibrationTrial(positive, negative, gen, trial, sign);
@@ -713,7 +711,7 @@ struct PhiMassShiftStudy {
         continue;
       }
       const auto mcKaon = track.mcParticle();
-      const MatchedKaon kaon{{track.px(), track.py(), track.pz()}, {mcKaon.px(), mcKaon.py(), mcKaon.pz()}, static_cast<int>(track.tpcNClsFound())};
+      const MatchedKaon kaon{.rec = {track.px(), track.py(), track.pz()}, .gen = {mcKaon.px(), mcKaon.py(), mcKaon.pz()}, .nTPCClusters = static_cast<int>(track.tpcNClsFound())};
       for (const auto& mother : mcKaon.mothers_as<aod::McParticles>()) {
         if (mother.pdgCode() != o2::constants::physics::kPhi) {
           continue;
@@ -745,22 +743,22 @@ struct PhiMassShiftStudy {
   {
     const auto daughters = phi.daughters_as<aod::McParticles>();
     if (daughters.size() != 2) {
-      return {kPhiWrongDaughterCount, {-1, -1}, {}};
+      return {.channel = kPhiWrongDaughterCount, .kaons = {-1, -1}, .p4 = {}};
     }
 
-    PhiDecay decay{kPhiToKaons, {-1, -1}, {}};
+    PhiDecay decay{.channel = kPhiToKaons, .kaons = {-1, -1}, .p4 = {}};
     std::array<KaonVector, 2> kaonVectors;
     for (const auto& daughter : daughters) {
       const auto pdg = daughter.pdgCode();
       if (std::abs(pdg) != PDG_t::kKPlus) {
-        return {kPhiWrongDaughters, {-1, -1}, {}};
+        return {.channel = kPhiWrongDaughters, .kaons = {-1, -1}, .p4 = {}};
       }
       const std::size_t index = pdg > 0 ? 0 : 1;
       decay.kaons[index] = daughter.globalIndex();
       kaonVectors[index] = kaonVector({daughter.px(), daughter.py(), daughter.pz()});
     }
     if (decay.kaons[0] < 0 || decay.kaons[1] < 0) {
-      return {kPhiWrongDaughters, {-1, -1}, {}};
+      return {.channel = kPhiWrongDaughters, .kaons = {-1, -1}, .p4 = {}};
     }
     decay.p4 = kaonVectors[0] + kaonVectors[1];
     return decay;
@@ -861,7 +859,7 @@ struct PhiMassShiftStudy {
            std::hypot(p1.M() - cfgResponsePhiMassCenter.value, p2.M() - cfgResponsePhiMassCenter.value) < cfgResponseDeltaMass.value;
   }
 
-  bool fillSelectedDoublePhiResponse(const GeneratedDoublePhi& gen, const ROOT::Math::PxPyPzEVector& mother, const std::map<ParticleId, ReconstructedKaon>& recoKaons, std::uint64_t eventHash)
+  bool fillSelectedDoublePhiResponse(const GeneratedDoublePhi& gen, const ROOT::Math::PxPyPzEVector& mother, const std::map<ParticleId, ReconstructedKaon>& recoKaons, std::uint64_t)
   {
     // Use the generated daughters for mass and the injected mother for pT.
     const double mg = gen.p4.M();
@@ -875,7 +873,7 @@ struct PhiMassShiftStudy {
       }
       const auto& tr = found->second;
       raw[i] = tr.p4;
-      matched[i] = {{tr.p4.Px(), tr.p4.Py(), tr.p4.Pz()}, tr.gen, tr.nTPCClusters};
+      matched[i] = {.rec = {tr.p4.Px(), tr.p4.Py(), tr.p4.Pz()}, .gen = tr.gen, .nTPCClusters = tr.nTPCClusters};
     }
     KaonVector parent{};
     bool rawSelected = false;
@@ -901,7 +899,7 @@ struct PhiMassShiftStudy {
     if (!cfgFillDoublePhiResponse.value) {
       return rawSelected;
     }
-    const double sign = (eventHash & 2ULL) != 0 ? 1. : -1.;
+    const double sign = 1.;
     // Only four matched tracks; no additional track-combination loops.
     for (int t = 0; t < nTrainingTrials; ++t) {
       const auto& params = responseTrials[t];
@@ -1014,7 +1012,7 @@ struct PhiMassShiftStudy {
         continue;
       }
 
-      const ReconstructedKaon candidate{kaonVector({track.px(), track.py(), track.pz()}), track.tpcNClsFound(), {mcParticle.px(), mcParticle.py(), mcParticle.pz()}};
+      const ReconstructedKaon candidate{.p4 = kaonVector({track.px(), track.py(), track.pz()}), .nTPCClusters = track.tpcNClsFound(), .gen = {mcParticle.px(), mcParticle.py(), mcParticle.pz()}};
       const auto [match, inserted] = recoKaons.try_emplace(particleId, candidate);
       // Resolve duplicate reconstructions by track quality, independently of the 4K mass.
       if (!inserted && candidate.nTPCClusters > match->second.nTPCClusters) {

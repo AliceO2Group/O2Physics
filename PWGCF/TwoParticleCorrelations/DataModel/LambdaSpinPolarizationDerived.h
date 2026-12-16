@@ -71,6 +71,9 @@ DECLARE_SOA_COLUMN(DcaDau, dcaDau, float);
 DECLARE_SOA_COLUMN(DcaV0ToPV, dcaV0ToPV, float);
 DECLARE_SOA_COLUMN(CTau, cTau, float);
 DECLARE_SOA_COLUMN(MK0Short, mK0Short, float);
+DECLARE_SOA_COLUMN(V0Radius, v0Radius, float);     //! V0 transverse decay radius (cm)
+DECLARE_SOA_COLUMN(DcaPosToPV, dcaPosToPV, float); //! DCA of the positive daughter to the PV (cm), as stored in V0Datas
+DECLARE_SOA_COLUMN(DcaNegToPV, dcaNegToPV, float); //! DCA of the negative daughter to the PV (cm), as stored in V0Datas
 DECLARE_SOA_COLUMN(PosNSigmaPr, posNSigmaPr, float);
 DECLARE_SOA_COLUMN(PosNSigmaPi, posNSigmaPi, float);
 DECLARE_SOA_COLUMN(NegNSigmaPr, negNSigmaPr, float);
@@ -102,6 +105,9 @@ DECLARE_SOA_TABLE(LambdaLooseTracks, "AOD", "LAMBDALOOSETRKS",
                   lambdaloosetrack::DcaV0ToPV,
                   lambdaloosetrack::CTau,
                   lambdaloosetrack::MK0Short,
+                  lambdaloosetrack::V0Radius,
+                  lambdaloosetrack::DcaPosToPV,
+                  lambdaloosetrack::DcaNegToPV,
                   lambdaloosetrack::PosNSigmaPr,
                   lambdaloosetrack::PosNSigmaPi,
                   lambdaloosetrack::NegNSigmaPr,

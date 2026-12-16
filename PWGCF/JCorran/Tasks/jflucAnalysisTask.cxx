@@ -84,7 +84,7 @@ struct jflucAnalysisTask {
   HistogramRegistry registry{"registry"};
 
   std::unique_ptr<TFormula> multCutFormula;
-  std::array<uint, 4> multCutFormulaParamIndex;
+  std::array<uint, 4> multCutFormulaParamIndex{};
 
   void init(InitContext const&)
   {
@@ -272,8 +272,8 @@ struct jflucAnalysisTask {
 
   JFFlucAnalysis::JQVectorsT qvecs;
   JFFlucAnalysis::JQVectorsT qvecsRef;
-  JFFlucAnalysisO2Hist* pcf;
-  JFFlucAnalysisO2Hist* pcf2Prong;
+  JFFlucAnalysisO2Hist* pcf{};
+  JFFlucAnalysisO2Hist* pcf2Prong{};
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)

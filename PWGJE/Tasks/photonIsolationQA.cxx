@@ -31,7 +31,6 @@
 #include <TH3.h>
 
 #include <climits>
-#include <cmath>
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -364,7 +363,7 @@ struct PhotonIsolationQA {
       float col = Cell_Info[i][1];
       float amp = Cell_Info[i][2];
 
-      bool updated;
+      bool updated = false;
       do {
         updated = false;
         for (const auto& cell : Cell_Info) {

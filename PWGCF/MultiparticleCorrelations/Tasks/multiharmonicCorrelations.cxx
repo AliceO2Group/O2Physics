@@ -89,7 +89,7 @@ enum eCut {
 
 // *) Main task:
 struct MultiharmonicCorrelations { // this name is used in lower-case format to name the TDirectoryFile in AnalysisResults.root
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   // *) Base TList to hold all output objects:
   TString sBaseListName = "Default list name";
@@ -225,7 +225,7 @@ struct MultiharmonicCorrelations { // this name is used in lower-case format to 
     }
 
     // Otherwise, search for the object recursively in the nested lists:
-    TObject* objectIter; // iterator object in the loop below
+    TObject* objectIter = nullptr; // iterator object in the loop below
     TIter next(list);
     while ((objectIter = next())) // double round braces are to silence the warnings
     {
