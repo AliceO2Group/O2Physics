@@ -195,7 +195,7 @@ struct doubleOmegaTreeCreator {
   float mBz = 0.f;
   DoubleOmegaBuilderHelper helper;
   DoubleOmegaBuilderHelper skimHelper; // processMCFromSkim: V0s and cascades of the skim, without the track selections (skimOpts)
-  std::mt19937 mRandom;
+  std::mt19937 mRandom{std::random_device{}()};
   std::uniform_real_distribution<float> mUniform{0.f, 1.f};
 
   Zorro zorro;
@@ -1241,14 +1241,14 @@ struct doubleOmegaTreeCreator {
   static void addPairJobs(std::vector<MixingJob>& jobs, int64_t collision0, int64_t collision1, FieldRelation relation)
   {
     if (relation == FieldRelation::kSame) {
-      jobs.push_back({collision0, collision1, collision0, collision0, false, kMixedOmega});
-      jobs.push_back({collision1, collision0, collision1, collision1, false, kMixedOmega});
-      jobs.push_back({collision0, collision0, collision1, collision0, false, kMixedLambda});
-      jobs.push_back({collision1, collision1, collision0, collision1, false, kMixedLambda});
+      jobs.push_back({.reference = collision0, .omegaSource = collision1, .lambdaSource = collision0, .kaonSource = collision0, .mirrorKaons = false, .type = kMixedOmega});
+      jobs.push_back({.reference = collision1, .omegaSource = collision0, .lambdaSource = collision1, .kaonSource = collision1, .mirrorKaons = false, .type = kMixedOmega});
+      jobs.push_back({.reference = collision0, .omegaSource = collision0, .lambdaSource = collision1, .kaonSource = collision0, .mirrorKaons = false, .type = kMixedLambda});
+      jobs.push_back({.reference = collision1, .omegaSource = collision1, .lambdaSource = collision0, .kaonSource = collision1, .mirrorKaons = false, .type = kMixedLambda});
     }
     const bool mirrorKaons = relation == FieldRelation::kOpposite;
-    jobs.push_back({collision0, collision0, collision0, collision1, mirrorKaons, kMixedKaon});
-    jobs.push_back({collision1, collision1, collision1, collision0, mirrorKaons, kMixedKaon});
+    jobs.push_back({.reference = collision0, .omegaSource = collision0, .lambdaSource = collision0, .kaonSource = collision1, .mirrorKaons = mirrorKaons, .type = kMixedKaon});
+    jobs.push_back({.reference = collision1, .omegaSource = collision1, .lambdaSource = collision1, .kaonSource = collision0, .mirrorKaons = mirrorKaons, .type = kMixedKaon});
   }
 
   // All the assignments of the Omega, Lambda and kaon to three different collisions, with the Omega and
@@ -1263,7 +1263,7 @@ struct doubleOmegaTreeCreator {
       if (fieldRelation(bz[omega], bz[lambda]) != FieldRelation::kSame || kaonRelation == FieldRelation::kIncompatible) {
         continue;
       }
-      jobs.push_back({collisions[omega], collisions[omega], collisions[lambda], collisions[kaon], kaonRelation == FieldRelation::kOpposite, kMixedAll});
+      jobs.push_back({.reference = collisions[omega], .omegaSource = collisions[omega], .lambdaSource = collisions[lambda], .kaonSource = collisions[kaon], .mirrorKaons = kaonRelation == FieldRelation::kOpposite, .type = kMixedAll});
     } while (std::next_permutation(roles.begin(), roles.end()));
   }
 
@@ -2089,7 +2089,7 @@ struct doubleOmegaTreeCreator {
       return;
     }
     if (std::abs(reference.bz - mBz) >= kBzTolerance) {
-      mDeferredMixes.push_back({reference.primaryVertex, reference.runNumber, reference.bz, omega, lambda, kaon, mixingType});
+      mDeferredMixes.push_back({.primaryVertex = reference.primaryVertex, .runNumber = reference.runNumber, .bz = reference.bz, .omega = omega, .lambda = lambda, .kaon = kaon, .type = mixingType});
       return;
     }
     buildMixedCandidate(reference.primaryVertex, omega, lambda, kaon, mixingType);
