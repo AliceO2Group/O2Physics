@@ -11,7 +11,7 @@
 
 o2physics_add_dpl_workflow(femto-producer
           SOURCES ./femtoProducer.cxx
-          PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::EventFilteringUtils O2Physics::PWGEMPhotonMesonCore
+          PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::EventFilteringUtils
           COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(femto-producer-collision-tagger
@@ -39,6 +39,11 @@ o2physics_add_dpl_workflow(femto-producer-mask-converter-001-to-002
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
           COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(femto-producer-mc-particle-converter-001-to-002
+          SOURCES ./femtoProducerMcParticleConverter001To002.cxx
+          PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
+          COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(femto-producer-resonances
           SOURCES ./femtoProducerResonances.cxx
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
@@ -49,7 +54,17 @@ o2physics_add_dpl_workflow(femto-producer-two-photon-resonances
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
           COMPONENT_NAME Analysis)
 
-o2physics_add_dpl_workflow(femto-producer-track-track-two-photon-resonances
-          SOURCES ./femtoProducerTrackTrackTwoPhotonResonances.cxx
+o2physics_add_dpl_workflow(femto-producer-two-track-two-photon-resonances
+          SOURCES ./femtoProducerTwoTrackTwoPhotonResonances.cxx
+          PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
+          COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(femto-producer-sigma0
+          SOURCES ./femtoProducerSigma0.cxx
+          PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
+          COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(femto-producer-strangeness-converter-001-to-002
+          SOURCES ./femtoProducerStrangenessConverter001To002.cxx
           PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
           COMPONENT_NAME Analysis)

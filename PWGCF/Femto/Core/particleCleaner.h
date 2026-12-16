@@ -16,6 +16,8 @@
 #ifndef PWGCF_FEMTO_CORE_PARTICLECLEANER_H_
 #define PWGCF_FEMTO_CORE_PARTICLECLEANER_H_
 
+#include "PWGCF/Femto/Core/femtoUtils.h"
+
 #include <CommonConstants/MathConstants.h>
 #include <Framework/Configurable.h>
 
@@ -41,10 +43,15 @@ struct ConfParticleCleaner : o2::framework::ConfigurableGroup {
   // allowed by those two lists, this same pt/eta/phi range is what its kinematics are checked
   // against -- the window does not vary per pdg code. Defaults are wide open (no-op) like every
   // other kinematic window in this codebase, so setting these has no effect unless narrowed.
+  // activateMotherKinematics gates the whole check (default off), so it has zero cost -- no
+  // mass lookup, no rapidity computation -- unless explicitly turned on.
+  o2::framework::Configurable<bool> activateMotherKinematics{"activateMotherKinematics", false, "Activate the pt/eta/phi/rapidity kinematic cut on the mother"};
   o2::framework::Configurable<float> motherPtMin{"motherPtMin", 0.f, "Minimum pT of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched"};
   o2::framework::Configurable<float> motherPtMax{"motherPtMax", 1e6f, "Maximum pT of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched"};
   o2::framework::Configurable<float> motherEtaMin{"motherEtaMin", -1e6f, "Minimum eta of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched"};
   o2::framework::Configurable<float> motherEtaMax{"motherEtaMax", 1e6f, "Maximum eta of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched"};
+  o2::framework::Configurable<float> motherRapidityMin{"motherRapidityMin", -1e6f, "Minimum rapidity of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched"};
+  o2::framework::Configurable<float> motherRapidityMax{"motherRapidityMax", 1e6f, "Maximum rapidity of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched"};
   o2::framework::Configurable<float> motherPhiMin{"motherPhiMin", 0.f, "Minimum phi of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched"};
   o2::framework::Configurable<float> motherPhiMax{"motherPhiMax", 1.f * o2::constants::math::TwoPI, "Maximum phi of the mother. One shared window applies regardless of which requiredMotherPdgCodes/rejectMotherPdgCodes entry the mother's own pdg code matched -- not one window per pdg code."};
   o2::framework::Configurable<std::vector<int>> requiredPartonicMotherPdgCodes{"requiredPartonicMotherPdgCodes", {}, "Only consider particles whose partonic mothers have one of the supplied pdg codes (including the sign!)"};
@@ -71,6 +78,15 @@ using ConfD0Cleaner2 = ConfParticleCleaner<PrefixD0Cleaner2>;
 constexpr const char PrefixLcCleaner1[] = "LcCleaner1";
 using ConfLcCleaner1 = ConfParticleCleaner<PrefixLcCleaner1>;
 
+constexpr const char PrefixPi0Cleaner1[] = "Pi0Cleaner1";
+using ConfPi0Cleaner1 = ConfParticleCleaner<PrefixPi0Cleaner1>;
+
+constexpr const char PrefixEtaCleaner1[] = "EtaCleaner1";
+using ConfEtaCleaner1 = ConfParticleCleaner<PrefixEtaCleaner1>;
+
+constexpr const char PrefixTwoTrackResonanceCleaner1[] = "TwoTrackResonanceCleaner1";
+using ConfTwoTrackResonanceCleaner1 = ConfParticleCleaner<PrefixTwoTrackResonanceCleaner1>;
+
 constexpr const char PrefixK0shortCleaner1[] = "K0shortCleaner1";
 constexpr const char PrefixK0shortCleaner2[] = "K0shortCleaner2";
 using ConfK0shortCleaner1 = ConfParticleCleaner<PrefixK0shortCleaner1>;
@@ -90,6 +106,9 @@ constexpr const char PrefixSigmaPlusPcmCleaner1[] = "SigmaPlusPcmCleaner1";
 constexpr const char PrefixSigmaPlusPcmCleaner2[] = "SigmaPlusPcmCleaner2";
 using ConfSigmaPlusPcmCleaner1 = ConfParticleCleaner<PrefixSigmaPlusPcmCleaner1>;
 using ConfSigmaPlusPcmCleaner2 = ConfParticleCleaner<PrefixSigmaPlusPcmCleaner2>;
+
+constexpr const char PrefixSigma0Cleaner[] = "Sigma0Cleaner";
+using ConfSigma0Cleaner = ConfParticleCleaner<PrefixSigma0Cleaner>;
 
 constexpr const char PrefixXiCleaner1[] = "XiCleaner1";
 constexpr const char PrefixXiCleaner2[] = "XiCleaner2";
@@ -129,45 +148,45 @@ class ParticleCleaner
     mRequiredMotherPdgCodes = confMpc.requiredMotherPdgCodes.value;
     mRejectedMotherPdgCodes = confMpc.rejectMotherPdgCodes.value;
 
+    mActivateMotherKinematics = confMpc.activateMotherKinematics.value;
     mMotherPtMin = confMpc.motherPtMin.value;
     mMotherPtMax = confMpc.motherPtMax.value;
     mMotherEtaMin = confMpc.motherEtaMin.value;
     mMotherEtaMax = confMpc.motherEtaMax.value;
     mMotherPhiMin = confMpc.motherPhiMin.value;
     mMotherPhiMax = confMpc.motherPhiMax.value;
+    mMotherRapidityMin = confMpc.motherRapidityMin.value;
+    mMotherRapidityMax = confMpc.motherRapidityMax.value;
 
     mRequiredPartonicMotherPdgCodes = confMpc.requiredPartonicMotherPdgCodes.value;
     mRejectedPartonicMotherPdgCodes = confMpc.rejectPartonicMotherPdgCodes.value;
   }
 
-  /// mc + reco
-  template <typename T1, typename T2, typename T3, typename T4>
-  bool isClean(T1 const& particle,
-               T2 const& /*mcParticles*/,
-               T3 const& mcMothers,
-               T4 const& mcPartonicMothers)
+  /// particle: a reconstructed particle labelled with an mc particle (mc + reco), or an mc particle itself (mc only)
+  /// mcParticles: FMcParticles, the mother and the partonic mother are rows of it
+  template <typename T1, typename T2>
+  bool isClean(T1 const& particle, T2 const& mcParticles)
   {
     if (!mActivate) {
       return true;
     }
-
-    // No MC particle at all → no mother/partonic-mother info is reachable either,
-    // since that lookup now goes through the mc particle row.
-    if (!particle.has_fMcParticle()) {
-      return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
-             !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
-             !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
+    if constexpr (requires { particle.has_fMcParticle(); }) {
+      // No MC particle at all → no mother/partonic-mother info is reachable either,
+      // since that lookup now goes through the mc particle row.
+      if (!particle.has_fMcParticle()) {
+        return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
+               !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() && !mActivateMotherKinematics &&
+               !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
+      }
+      return this->isCleanMcParticle(particle.template fMcParticle_as<T2>(), mcParticles);
+    } else {
+      return this->isCleanMcParticle(particle, mcParticles);
     }
-
-    auto mcParticle = particle.template fMcParticle_as<T2>();
-    return this->isClean(mcParticle, mcMothers, mcPartonicMothers);
   }
 
-  // mc only
-  template <typename T1, typename T2, typename T3>
-  bool isClean(T1 const& mcParticle,
-               T2 const& /*mcMothers*/,
-               T3 const& /*mcPartonicMothers*/)
+ private:
+  template <typename T1, typename T2>
+  bool isCleanMcParticle(T1 const& mcParticle, T2 const& /*mcParticles*/)
   {
 
     if (!mActivate) {
@@ -204,9 +223,11 @@ class ParticleCleaner
       }
     }
 
-    // MC mother — looked up via mcParticle (T2 must be Join<FMcParticles, FMcMotherLabels>)
+    // MC mother — a row of FMcParticles, looked up via mcParticle (T2 is FMcParticles)
     if (!mcParticle.has_fMcMother()) {
-      if (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty()) {
+      // a cut on the mother (required pdg codes or kinematic window) needs a mother; a list of rejected mother pdg
+      // codes alone does not
+      if (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty() || mActivateMotherKinematics) {
         return false;
       }
     } else {
@@ -231,13 +252,18 @@ class ParticleCleaner
         }
       }
 
-      // One shared pt/eta/phi window, applied to the mother regardless of which (if any)
-      // requiredMotherPdgCodes/rejectMotherPdgCodes entry it matched above -- see the comment on
-      // ConfParticleCleaner's motherPtMin et al.
-      if (!(mother.pt() > mMotherPtMin && mother.pt() < mMotherPtMax &&
-            mother.eta() > mMotherEtaMin && mother.eta() < mMotherEtaMax &&
-            mother.phi() > mMotherPhiMin && mother.phi() < mMotherPhiMax)) {
-        motherKinematicsOk = false;
+      // One shared pt/eta/phi/rapidity window, applied to the mother regardless of which (if
+      // any) requiredMotherPdgCodes/rejectMotherPdgCodes entry it matched above. Gated behind
+      // activateMotherKinematics so it costs nothing (no mass lookup, no rapidity computation)
+      // unless explicitly turned on.
+      if (mActivateMotherKinematics) {
+        double motherRapidity = mother.y(utils::getPdgMass(mother.pdgCode()));
+        if (!(mother.pt() > mMotherPtMin && mother.pt() < mMotherPtMax &&
+              mother.eta() > mMotherEtaMin && mother.eta() < mMotherEtaMax &&
+              motherRapidity > mMotherRapidityMin && motherRapidity < mMotherRapidityMax &&
+              mother.phi() > mMotherPhiMin && mother.phi() < mMotherPhiMax)) {
+          motherKinematicsOk = false;
+        }
       }
     }
 
@@ -248,7 +274,7 @@ class ParticleCleaner
         return false;
       }
     } else {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T2>();
 
       if (!mRequiredPartonicMotherPdgCodes.empty()) {
         hasPartonicMotherWithRequiredPdgCode = false;
@@ -276,7 +302,6 @@ class ParticleCleaner
            hasPartonicMotherWithRequiredPdgCode && !hasPartonicMotherWithRejectedPdgCode;
   }
 
- private:
   bool mActivate = false;
   bool mRejectParticleWithoutMcParticle = false;
   bool mRejectParticleWithoutMcMother = false;
@@ -285,12 +310,15 @@ class ParticleCleaner
   std::vector<int> mRejectedPdgCodes;
   std::vector<int> mRequiredMotherPdgCodes;
   std::vector<int> mRejectedMotherPdgCodes;
+  bool mActivateMotherKinematics = false;
   float mMotherPtMin = 0.f;
   float mMotherPtMax = 1e6f;
   float mMotherEtaMin = -1e6f;
   float mMotherEtaMax = 1e6f;
   float mMotherPhiMin = 0.f;
   float mMotherPhiMax = 1.f * o2::constants::math::TwoPI;
+  float mMotherRapidityMin = -1e6f;
+  float mMotherRapidityMax = 1e6f;
   std::vector<int> mRequiredPartonicMotherPdgCodes;
   std::vector<int> mRejectedPartonicMotherPdgCodes;
 };

@@ -558,16 +558,17 @@ struct DptDptTrackSelection {
   DptDptTrackSelection(const DptDptTrackSelection&) = delete;
   DptDptTrackSelection& operator=(const DptDptTrackSelection&) = delete;
 
-  DptDptTrackSelection(TrackSelection* stdTs, TList* outputList, const char* name) : stdTrackSelection(stdTs)
+  DptDptTrackSelection(TrackSelection* stdTs, TList* outputList, const char* name) : stdTrackSelection(stdTs), passedHistogram(new TH1F(name, name, ptbins, ptlow, ptup))
   {
-    passedHistogram = new TH1F(name, name, ptbins, ptlow, ptup);
+
     outputList->Add(passedHistogram);
   }
   DptDptTrackSelection(TrackSelection* stdTs, std::function<float(float)> ptDepCut, TList* outputList, const char* name)
     : stdTrackSelection(stdTs),
-      maxDcazPtDep(std::move(ptDepCut))
+      maxDcazPtDep(std::move(ptDepCut)),
+      passedHistogram(new TH1F(name, name, ptbins, ptlow, ptup))
   {
-    passedHistogram = new TH1F(name, name, ptbins, ptlow, ptup);
+
     outputList->Add(passedHistogram);
   }
   void setMaxDcaXY(float max)
@@ -817,7 +818,7 @@ struct DptDptTrackSelection {
   float maxDCAxy = 1e6;
   float maxDCAz = 1e6;
   TrackSelection* stdTrackSelection = nullptr;
-  std::function<float(float)> maxDcazPtDep = {};
+  std::function<float(float)> maxDcazPtDep;
   TH1* passedHistogram = nullptr;
   bool dca2Dcut = false;
   bool requirePvContributor = false;
@@ -893,7 +894,7 @@ inline std::bitset<32> getTriggerSelection(std::string_view const& triggstr)
     std::string_view token;
 
     size_t posStart = 0;
-    size_t posEnd;
+    size_t posEnd = 0;
     while ((posEnd = s.find("+", posStart)) != std::string_view::npos) {
       token = s.substr(posStart, posEnd - posStart);
       posStart = posEnd + 1;
@@ -1517,10 +1518,7 @@ inline bool isEventSelected(CollisionObject const& collision, float& centormult)
 //////////////////////////////////////////////////////////////////////////////////
 
 struct TpcExcludeTrack {
-  TpcExcludeTrack()
-  {
-    method = kNOEXCLUSION;
-  }
+  TpcExcludeTrack() = default;
   explicit TpcExcludeTrack(TpcExclusionMethod m)
   {
     static constexpr float DefaultPhiBinShift = 0.5f;
@@ -1762,7 +1760,7 @@ struct PIDSpeciesSelection {
     auto storedetectorwithcharge = [&](auto& detectorstore, auto detectorname, auto charge) {
       for (uint isp = 0; isp < spadjnames.size(); ++isp) {
         TString fullhname = TString::Format("%s%s%s_Difference", detectorname, spadjnames[isp].data(), charge);
-        detectorstore[isp] = static_cast<TH1*>(lst->FindObject(fullhname.Data()));
+        detectorstore[isp] = dynamic_cast<TH1*>(lst->FindObject(fullhname.Data()));
       }
     };
     auto reportadjdetectorwithcharge = [&](auto& detectorstore, auto detectorname, auto charge) {

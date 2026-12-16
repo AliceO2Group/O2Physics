@@ -56,7 +56,7 @@ class Parameters : public TNamed
 
   /// Parametric constructor
   /// \param params Parameters to initialize the container
-  Parameters(const TString& name, const std::vector<pidvar_t>& params) : TNamed(name, name), mPar{} { SetParameters(params); }
+  Parameters(const TString& name, const std::vector<pidvar_t>& params) : TNamed(name, name) { SetParameters(params); }
 
   /// Default destructor
   ~Parameters() override = default;
@@ -116,7 +116,7 @@ class PidParameters : public TNamed
 {
  public:
   /// Default constructor
-  explicit PidParameters(TString name = "DefaultParameters") : TNamed(name, name), mPar{} {};
+  explicit PidParameters(TString name = "DefaultParameters") : TNamed(name, name) {}
 
   /// Default destructor
   ~PidParameters() override = default;
@@ -174,7 +174,7 @@ class PidParameters : public TNamed
       LOG(fatal) << "Did not find parameters " << ParamName << " in file " << FileName;
     }
     LOG(info) << "Loading parameters " << ParamName << " from TFile " << FileName;
-    PidParameters<nPar>* p;
+    PidParameters<nPar>* p = nullptr;
     f.GetObject(ParamName, p);
     if (!p) {
       LOG(fatal) << "Could not get parameters " << ParamName << " from file";
@@ -204,7 +204,7 @@ class PidParameters : public TNamed
 
  private:
   /// Array of the parameter
-  std::array<pidvar_t, nPar> mPar;
+  std::array<pidvar_t, nPar> mPar{};
 
   ClassDefOverride(PidParameters, 1); // Container for parameter of parametrizations
 };

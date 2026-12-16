@@ -32,6 +32,7 @@
 #include <boost/property_tree/ptree_fwd.hpp>
 
 #include <bitset>
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <random>
@@ -220,7 +221,7 @@ class FemtoUniverseCutculator
               << " > ";
     std::string in;
     std::vector<float> out;
-    float input;
+    float input = NAN;
 
     if (SysChecks) {
       if (objectSelection.getSelectionHelper(selectionType) == std::string("Sign of the track")) {
@@ -260,7 +261,7 @@ class FemtoUniverseCutculator
     if (inputSane) {
       int internalIndex = 0;
       for (auto sel : selVec) {
-        double signOffset;
+        double signOffset = NAN;
         switch (sel.getSelectionType()) {
           case femto_universe_selection::SelectionType::kEqual:
             signOffset = 0.;

@@ -34,6 +34,7 @@
 #include <Math/Vector4Dfwd.h>
 #include <TPDGCode.h>
 
+#include <cstdint>
 #include <string>
 
 namespace o2::analysis::femto::twophotonresonancebuilder
@@ -92,6 +93,8 @@ struct TwoPhotonResonanceBuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FPi0Masks> producedPi0Masks;
   o2::framework::Produces<o2::aod::FEtas> producedEtas;
   o2::framework::Produces<o2::aod::FEtaMasks> producedEtaMasks;
+  o2::framework::Produces<o2::aod::FPi0Labels> producedPi0Labels;
+  o2::framework::Produces<o2::aod::FEtaLabels> producedEtaLabels;
 };
 
 struct ConfTwoPhotonResonanceTables : o2::framework::ConfigurableGroup {
@@ -100,6 +103,8 @@ struct ConfTwoPhotonResonanceTables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> producePi0Masks{"producePi0Masks", -1, "Produce Pi0Masks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceEtas{"produceEtas", -1, "Produce Etas (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceEtaMasks{"produceEtaMasks", -1, "Produce EtaMasks (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> producePi0Labels{"producePi0Labels", -1, "Produce Pi0Labels, mc only (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceEtaLabels{"produceEtaLabels", -1, "Produce EtaLabels, mc only (-1: auto; 0 off; 1 on)"};
 };
 
 /// \brief Builder for resonances reconstructed from two PCM photons (pi0, eta, ... -> gamma gamma)
@@ -131,14 +136,16 @@ class TwoPhotonResonanceBuilder
       LOG(info) << "Initialize femto Pi0 builder...";
       mProducePi0s = utils::enableTable("FPi0s_001", confTable.producePi0s.value, initContext);
       mProducePi0Masks = utils::enableTable("FPi0Masks_001", confTable.producePi0Masks.value, initContext);
+      mProduceLabels = utils::enableTable("FPi0Labels_001", confTable.producePi0Labels.value, initContext);
     }
     if constexpr (modes::isEqual(resoType, modes::TwoPhotonResonance::kEta)) {
       LOG(info) << "Initialize femto Eta builder...";
       mProduceEtas = utils::enableTable("FEtas_001", confTable.produceEtas.value, initContext);
       mProduceEtaMasks = utils::enableTable("FEtaMasks_001", confTable.produceEtaMasks.value, initContext);
+      mProduceLabels = utils::enableTable("FEtaLabels_001", confTable.produceEtaLabels.value, initContext);
     }
 
-    if (mProducePi0s || mProducePi0Masks || mProduceEtas || mProduceEtaMasks) {
+    if (mProducePi0s || mProducePi0Masks || mProduceEtas || mProduceEtaMasks || mProduceLabels) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -156,7 +163,21 @@ class TwoPhotonResonanceBuilder
     }
     auto photonSlice = photonPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     for (auto const& [dau1, dau2] : o2::soa::combinations(o2::soa::CombinationsStrictlyUpperIndexPolicy(photonSlice, photonSlice))) {
-      this->fillResonance(col, dau1, dau2, resonanceProducts);
+      this->fillResonance(col, dau1, dau2, resonanceProducts, [](auto const& /*dau1*/, auto const& /*dau2*/) { return int64_t{-1}; });
+    }
+  }
+
+  /// mc: the photons are joined with FPhotonLabels, the resonance label is the common mother of the photons
+  /// mcParticles: FMcParticles
+  template <typename T1, typename T2, typename T3, typename T4, typename T5>
+  void fillMcResonances(T1 const& col, T2& resonanceProducts, T3& photonPartition, T4 const& /*mcParticles*/, T5& cache)
+  {
+    if (!mFillAnyTable) {
+      return;
+    }
+    auto photonSlice = photonPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    for (auto const& [dau1, dau2] : o2::soa::combinations(o2::soa::CombinationsStrictlyUpperIndexPolicy(photonSlice, photonSlice))) {
+      this->fillResonance(col, dau1, dau2, resonanceProducts, [](auto const& photon1, auto const& photon2) { return utils::commonMcMother<T4>(photon1, photon2); });
     }
   }
 
@@ -182,8 +203,9 @@ class TwoPhotonResonanceBuilder
             (mPhi >= mPhiMin && mPhi < mPhiMax));
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillResonance(T1 const& col, T2 const& dau1, T3 const& dau2, T4& resonanceProducts)
+  /// label(dau1, dau2): row of the mc particle of the resonance, only evaluated if the label table is produced
+  template <typename T1, typename T2, typename T3, typename T4, typename F>
+  void fillResonance(T1 const& col, T2 const& dau1, T3 const& dau2, T4& resonanceProducts, F const& label)
   {
     reconstructResonance(dau1, dau2);
     if (!checkFilters()) {
@@ -218,6 +240,16 @@ class TwoPhotonResonanceBuilder
         resonanceProducts.producedEtaMasks(dau1.mask() & dau2.mask());
       }
     }
+    if (mProduceLabels) {
+      if constexpr (modes::isEqual(resoType, modes::TwoPhotonResonance::kPi0)) {
+        const int64_t mcLabel = label(dau1, dau2);
+        resonanceProducts.producedPi0Labels(mcLabel);
+      }
+      if constexpr (modes::isEqual(resoType, modes::TwoPhotonResonance::kEta)) {
+        const int64_t mcLabel = label(dau1, dau2);
+        resonanceProducts.producedEtaLabels(mcLabel);
+      }
+    }
   }
 
   // cached kinematics of the resonance
@@ -240,6 +272,7 @@ class TwoPhotonResonanceBuilder
   bool mProducePi0Masks = false;
   bool mProduceEtas = false;
   bool mProduceEtaMasks = false;
+  bool mProduceLabels = false;
 };
 
 } // namespace o2::analysis::femto::twophotonresonancebuilder

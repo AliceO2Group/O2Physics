@@ -90,8 +90,8 @@ class FemtoUniverseSHContainer
 
       fels[il] = el;
       fems[il] = em;
-      felsi[il] = static_cast<int>(el);
-      femsi[il] = static_cast<int>(em);
+      felsi[il] = el;
+      femsi[il] = em;
       em++;
       il++;
       if (em > el) {
@@ -177,7 +177,7 @@ class FemtoUniverseSHContainer
 
     int nqbin = fbinctn->GetXaxis()->FindFixBin(kv) - 1;
 
-    FemtoUniverseSpherHarMath kYlm;
+    FemtoUniverseSpherHarMath kYlm{};
     kYlm.doYlmUpToL(kMaxL, qout, qside, qlong, fYlmBuffer.data());
 
     if (ChosenEventType == femto_universe_sh_container::EventType::same) {
@@ -249,11 +249,11 @@ class FemtoUniverseSHContainer
   std::array<std::shared_ptr<TH1>, 10> fdensreal{};
   std::array<std::shared_ptr<TH1>, 10> fdensimag{};
 
-  std::shared_ptr<TH3> fcovnum{};
-  std::shared_ptr<TH3> fcovden{};
+  std::shared_ptr<TH3> fcovnum;
+  std::shared_ptr<TH3> fcovden;
 
-  TH1D* fbinctn;
-  TH1D* fbinctd;
+  TH1D* fbinctn{};
+  TH1D* fbinctd{};
 
   static constexpr int kMaxL = 1;
   static constexpr int kMaxJM = (kMaxL + 1) * (kMaxL + 1);

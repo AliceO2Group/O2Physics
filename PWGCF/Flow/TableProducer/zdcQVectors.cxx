@@ -43,6 +43,8 @@
 #include <TProfile3D.h>
 #include <TString.h>
 
+#include <Rtypes.h>
+
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -84,6 +86,8 @@ const std::array<TString, 2> vnames = {"hvertex_vx", "hvertex_vy"};
 const std::array<double, 4> pxZDC = {-1.75, 1.75, -1.75, 1.75};
 const std::array<double, 4> pyZDC = {-1.75, -1.75, 1.75, 1.75};
 const double alphaZDC = 0.395;
+// kBeamEne --  LHC Run 3 Pb-Pb collision energy (5.36 TeV per nucleon pair) (Common/TableProducer/zdcExtraTableProducer.cxx)
+const float kBeamEne = 5.36 * 0.5;
 
 const int totalTowers = 10;
 } // namespace o2::analysis::qvectortask
@@ -129,6 +133,7 @@ struct ZdcQVectors {
   O2_DEFINE_CONFIGURABLE(cfgNGlobal, bool, false, "Set centrality estimator to cfgNGlobal");
   O2_DEFINE_CONFIGURABLE(cfgUseSecondCent, bool, false, "Use second centrality estimator");
 
+  O2_DEFINE_CONFIGURABLE(cfgSetCZN, bool, true, "Set cZNA and cZNC for recentering (From Common/TableProducer/zdcExtraTableProducer.cxx)");
   O2_DEFINE_CONFIGURABLE(cfgVtxZ, float, 10.0f, "Accepted z-vertex range")
   O2_DEFINE_CONFIGURABLE(cfgMagField, float, 99999, "Configurable magnetic field; default CCDB will be queried")
   O2_DEFINE_CONFIGURABLE(cfgMinEntriesSparseBin, int, 1000, "Minimal number of entries allowed in 4D recentering histogram to use for recentering.")
@@ -162,7 +167,7 @@ struct ZdcQVectors {
 
   using UsedCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNGlobals>;
   using BCsRun3 = soa::Join<aod::BCs, aod::Timestamps, aod::BcSels, aod::Run3MatchedToBCSparse>;
-  Filter trackFilter = nabs(aod::track::eta) < cfgTrackSelsEta && aod::track::pt > cfgTrackSelsPtmin&& aod::track::pt < cfgTrackSelsPtmax && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true)) && nabs(aod::track::dcaXY) < cfgTrackSelsDCAxy&& nabs(aod::track::dcaZ) < cfgTrackSelsDCAz;
+  Filter trackFilter = nabs(aod::track::eta) < cfgTrackSelsEta && aod::track::pt > cfgTrackSelsPtmin&& aod::track::pt < cfgTrackSelsPtmax && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && nabs(aod::track::dcaXY) < cfgTrackSelsDCAxy&& nabs(aod::track::dcaZ) < cfgTrackSelsDCAz;
   using UnfilteredTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA>;
   using UsedTracks = soa::Filtered<UnfilteredTracks>;
 
@@ -491,7 +496,7 @@ struct ZdcQVectors {
 
     selected = std::fabs(collision.posZ()) < cfgVtxZ;
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_Zvtx);
+      SETBIT(selectionBits, evSel_Zvtx);
       fillCutAnalysis(collision, bunchCrossing, evSel_Zvtx);
     } else if (cfgSelVec.value[evSel_Zvtx]) {
       isEventSelected = false;
@@ -499,7 +504,7 @@ struct ZdcQVectors {
 
     selected = collision.sel8();
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_sel8);
+      SETBIT(selectionBits, evSel_sel8);
       fillCutAnalysis(collision, bunchCrossing, evSel_sel8);
     } else if (cfgSelVec.value[evSel_sel8]) {
       isEventSelected = false;
@@ -508,7 +513,7 @@ struct ZdcQVectors {
     auto occupancy = collision.trackOccupancyInTimeRange();
     selected = occupancy <= EvSel.cfgMaxOccupancy;
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_occupancy);
+      SETBIT(selectionBits, evSel_occupancy);
       fillCutAnalysis(collision, bunchCrossing, evSel_occupancy);
     } else if (cfgSelVec.value[evSel_occupancy]) {
       isEventSelected = false;
@@ -516,7 +521,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kNoSameBunchPileup);
+      SETBIT(selectionBits, evSel_kNoSameBunchPileup);
       fillCutAnalysis(collision, bunchCrossing, evSel_kNoSameBunchPileup);
     } else if (cfgSelVec.value[evSel_kNoSameBunchPileup]) {
       isEventSelected = false;
@@ -524,7 +529,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsGoodZvtxFT0vsPV);
+      SETBIT(selectionBits, evSel_kIsGoodZvtxFT0vsPV);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsGoodZvtxFT0vsPV);
     } else if (cfgSelVec.value[evSel_kIsGoodZvtxFT0vsPV]) {
       isEventSelected = false;
@@ -532,7 +537,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kNoCollInTimeRangeStandard);
+      SETBIT(selectionBits, evSel_kNoCollInTimeRangeStandard);
       fillCutAnalysis(collision, bunchCrossing, evSel_kNoCollInTimeRangeStandard);
     } else if (cfgSelVec.value[evSel_kNoCollInTimeRangeStandard]) {
       isEventSelected = false;
@@ -540,7 +545,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeNarrow);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kNoCollInTimeRangeNarrow);
+      SETBIT(selectionBits, evSel_kNoCollInTimeRangeNarrow);
       fillCutAnalysis(collision, bunchCrossing, evSel_kNoCollInTimeRangeNarrow);
     } else if (cfgSelVec.value[evSel_kNoCollInTimeRangeNarrow]) {
       isEventSelected = false;
@@ -548,7 +553,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsVertexITSTPC);
+      SETBIT(selectionBits, evSel_kIsVertexITSTPC);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsVertexITSTPC);
     } else if (cfgSelVec.value[evSel_kIsVertexITSTPC]) {
       isEventSelected = false;
@@ -556,7 +561,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsGoodITSLayersAll);
+      SETBIT(selectionBits, evSel_kIsGoodITSLayersAll);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsGoodITSLayersAll);
     } else if (cfgSelVec.value[evSel_kIsGoodITSLayersAll]) {
       isEventSelected = false;
@@ -564,7 +569,7 @@ struct ZdcQVectors {
 
     selected = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayer0123);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_kIsGoodITSLayer0123);
+      SETBIT(selectionBits, evSel_kIsGoodITSLayer0123);
       fillCutAnalysis(collision, bunchCrossing, evSel_kIsGoodITSLayer0123);
     } else if (cfgSelVec.value[evSel_kIsGoodITSLayer0123]) {
       isEventSelected = false;
@@ -572,7 +577,7 @@ struct ZdcQVectors {
 
     selected = rctChecker(collision);
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_RCTFlagsZDC);
+      SETBIT(selectionBits, evSel_RCTFlagsZDC);
       fillCutAnalysis(collision, bunchCrossing, evSel_RCTFlagsZDC);
     } else if (cfgSelVec.value[evSel_RCTFlagsZDC]) {
       isEventSelected = false;
@@ -609,7 +614,7 @@ struct ZdcQVectors {
     }
 
     if (selected) {
-      selectionBits |= static_cast<uint16_t>(0x1u << evSel_MultCut);
+      SETBIT(selectionBits, evSel_MultCut);
       fillCutAnalysis(collision, bunchCrossing, evSel_MultCut);
     } else if (cfgSelVec.value[evSel_MultCut]) {
       isEventSelected = false;
@@ -1071,10 +1076,20 @@ struct ZdcQVectors {
     std::array<double, 4> q = {0, 0, 0, 0};
 
     int sides = 2;
+    std::array<double, 2> cZN = {1.0, 1.0}; // cZNA, cZNC
+    if (cfgSetCZN) {
+      float nSpecC = zdcCol.energyCommonZNC() / kBeamEne;
+      float nSpecA = zdcCol.energyCommonZNA() / kBeamEne;
+      cZN[0] = 1.89358 - 0.71262 / (nSpecC + 0.71789);
+      cZN[1] = 1.89358 - 0.71262 / (nSpecA + 0.71789);
+    }
     for (int i = 0; i < sides; ++i) {
       if (sumZN[i] > 0) {
-        q[i * 2] = xEnZN[i] / sumZN[i];     // for QXA[0] and QXC[2]
-        q[i * 2 + 1] = yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
+        q[i * 2] = cZN[i] * xEnZN[i] / sumZN[i];     // for QXA[0] and QXC[2]
+        q[i * 2 + 1] = cZN[i] * yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
+      } else {
+        q[i * 2] = 999.;
+        q[i * 2 + 1] = 999.;
       }
     }
 
@@ -1122,22 +1137,52 @@ struct ZdcQVectors {
       fillCommonRegistry<kBefore>(q[0], q[1], q[2], q[3], cal.v, cent, rsTimestamp);
     }
 
-      // vector of 4
-      std::vector<double> corrQxA;
-      std::vector<double> corrQyA;
-      std::vector<double> corrQxC;
-      std::vector<double> corrQyC;
+    // vector of 4
+    std::vector<double> corrQxA;
+    std::vector<double> corrQyA;
+    std::vector<double> corrQxC;
+    std::vector<double> corrQyC;
 
-      int pb = 0;
+    int pb = 0;
 
-      int nIterations = 5;
-      int nSteps = 5;
+    int nIterations = 5;
+    int nSteps = 5;
 
-      for (int it = 1; it <= nIterations; it++) {
-        corrQxA.push_back(getCorrection<THnSparse, kRec>(names[0][0].Data(), it, 1));
-        corrQyA.push_back(getCorrection<THnSparse, kRec>(names[0][1].Data(), it, 1));
-        corrQxC.push_back(getCorrection<THnSparse, kRec>(names[0][2].Data(), it, 1));
-        corrQyC.push_back(getCorrection<THnSparse, kRec>(names[0][3].Data(), it, 1));
+    for (int it = 1; it <= nIterations; it++) {
+      corrQxA.push_back(getCorrection<THnSparse, kRec>(names[0][0].Data(), it, 1));
+      corrQyA.push_back(getCorrection<THnSparse, kRec>(names[0][1].Data(), it, 1));
+      corrQxC.push_back(getCorrection<THnSparse, kRec>(names[0][2].Data(), it, 1));
+      corrQyC.push_back(getCorrection<THnSparse, kRec>(names[0][3].Data(), it, 1));
+
+      if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
+        registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
+        registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, q[1] - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
+        registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, q[2] - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
+        registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, q[3] - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
+      }
+      pb++;
+
+      for (int step = 2; step <= nSteps; step++) {
+        corrQxA.push_back(getCorrection<TProfile, kRec>(names[step - 1][0].Data(), it, step));
+        corrQyA.push_back(getCorrection<TProfile, kRec>(names[step - 1][1].Data(), it, step));
+        corrQxC.push_back(getCorrection<TProfile, kRec>(names[step - 1][2].Data(), it, step));
+        corrQyC.push_back(getCorrection<TProfile, kRec>(names[step - 1][3].Data(), it, step));
+
+        if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
+          registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
+          registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, q[1] - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
+          registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, q[2] - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
+          registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, q[3] - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
+        }
+
+        pb++;
+      }
+
+      if (extraTS.cfgCCDBDir_RecenterForTimestamp) {
+        corrQxA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[0].Data(), it, 6));
+        corrQyA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[1].Data(), it, 6));
+        corrQxC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[2].Data(), it, 6));
+        corrQyC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[3].Data(), it, 6));
 
         if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
           registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
@@ -1146,225 +1191,195 @@ struct ZdcQVectors {
           registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, q[3] - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
         }
         pb++;
-
-        for (int step = 2; step <= nSteps; step++) {
-          corrQxA.push_back(getCorrection<TProfile, kRec>(names[step - 1][0].Data(), it, step));
-          corrQyA.push_back(getCorrection<TProfile, kRec>(names[step - 1][1].Data(), it, step));
-          corrQxC.push_back(getCorrection<TProfile, kRec>(names[step - 1][2].Data(), it, step));
-          corrQyC.push_back(getCorrection<TProfile, kRec>(names[step - 1][3].Data(), it, step));
-
-          if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
-            registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, q[1] - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, q[2] - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, q[3] - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
-          }
-
-          pb++;
-        }
-
-        if (extraTS.cfgCCDBDir_RecenterForTimestamp) {
-          corrQxA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[0].Data(), it, 6));
-          corrQyA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[1].Data(), it, 6));
-          corrQxC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[2].Data(), it, 6));
-          corrQyC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[3].Data(), it, 6));
-
-          if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
-            registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, q[1] - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, q[2] - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, q[3] - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
-          }
-          pb++;
-        }
       }
+    }
 
-      double totalCorrectionQxA = std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0);
-      double totalCorrectionQyA = std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0);
-      double totalCorrectionQxC = std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0);
-      double totalCorrectionQyC = std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0);
+    double totalCorrectionQxA = std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0);
+    double totalCorrectionQyA = std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0);
+    double totalCorrectionQxC = std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0);
+    double totalCorrectionQyC = std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0);
 
-      qRec[0] -= totalCorrectionQxA;
-      qRec[1] -= totalCorrectionQyA;
-      qRec[2] -= totalCorrectionQxC;
-      qRec[3] -= totalCorrectionQyC;
+    qRec[0] -= totalCorrectionQxA;
+    qRec[1] -= totalCorrectionQyA;
+    qRec[2] -= totalCorrectionQxC;
+    qRec[3] -= totalCorrectionQyC;
 
-      // do shift for psi.
-      double psiZDCA = 1.0 * std::atan2(qRec[1], qRec[0]);
-      double psiZDCC = 1.0 * std::atan2(qRec[3], qRec[2]);
+    // do shift for psi.
+    double psiZDCA = 1.0 * std::atan2(qRec[1], qRec[0]);
+    double psiZDCC = 1.0 * std::atan2(qRec[3], qRec[2]);
 
-      int nshift = 10; // no. of iterations
+    int nshift = 10; // no. of iterations
 
-      double psiZDCAshift = psiZDCA;
-      double psiZDCCshift = psiZDCC;
+    double psiZDCAshift = psiZDCA;
+    double psiZDCCshift = psiZDCC;
 
-      double deltaPsiZDCA = 0;
-      double deltaPsiZDCC = 0;
+    double deltaPsiZDCA = 0;
+    double deltaPsiZDCC = 0;
 
-      if (!cfgCCDBdir_Shift.value.empty() && !cal.isShiftProfileFound) {
-        LOGF(info, "Getting shift profile from CCDB for runnumber: %d", runnumber);
-        auto hcorrList = ccdb->getForTimeStamp<TList>(cfgCCDBdir_Shift.value, foundBC.timestamp());
-        auto shiftProfileC = dynamic_cast<TProfile3D*>(hcorrList->FindObject("ShiftZDCC"));
-        if (shiftProfileC) {
-          cal.shiftprofileC = shiftProfileC;
-        }
-        auto shiftProfileA = dynamic_cast<TProfile3D*>(hcorrList->FindObject("ShiftZDCA"));
-        if (shiftProfileA) {
-          cal.shiftprofileA = shiftProfileA;
-        }
-        if (!cal.shiftprofileC || !cal.shiftprofileA) {
-          LOGF(error, "Shift profile not found in CCDB for runnumber: %d", runnumber);
-          cal.isShiftProfileFound = false;
-        } else {
-          LOGF(info, "Shift profile found in CCDB for runnumber: %d", runnumber);
-          cal.isShiftProfileFound = true;
-        }
+    if (!cfgCCDBdir_Shift.value.empty() && !cal.isShiftProfileFound) {
+      LOGF(info, "Getting shift profile from CCDB for runnumber: %d", runnumber);
+      auto hcorrList = ccdb->getForTimeStamp<TList>(cfgCCDBdir_Shift.value, foundBC.timestamp());
+      auto shiftProfileC = dynamic_cast<TProfile3D*>(hcorrList->FindObject("ShiftZDCC"));
+      if (shiftProfileC) {
+        cal.shiftprofileC = shiftProfileC;
       }
+      auto shiftProfileA = dynamic_cast<TProfile3D*>(hcorrList->FindObject("ShiftZDCA"));
+      if (shiftProfileA) {
+        cal.shiftprofileA = shiftProfileA;
+      }
+      if (!cal.shiftprofileC || !cal.shiftprofileA) {
+        LOGF(error, "Shift profile not found in CCDB for runnumber: %d", runnumber);
+        cal.isShiftProfileFound = false;
+      } else {
+        LOGF(info, "Shift profile found in CCDB for runnumber: %d", runnumber);
+        cal.isShiftProfileFound = true;
+      }
+    }
 
+    for (int ishift = 1; ishift <= nshift; ishift++) {
+      if (!cfgFillNothing && isEventSelected) {
+        registry.fill(HIST("shift/ShiftZDCC"), cent, 0.5, ishift - 0.5, std::sin(ishift * 1.0 * psiZDCC));
+        registry.fill(HIST("shift/ShiftZDCC"), cent, 1.5, ishift - 0.5, std::cos(ishift * 1.0 * psiZDCC));
+        registry.fill(HIST("shift/ShiftZDCA"), cent, 0.5, ishift - 0.5, std::sin(ishift * 1.0 * psiZDCA));
+        registry.fill(HIST("shift/ShiftZDCA"), cent, 1.5, ishift - 0.5, std::cos(ishift * 1.0 * psiZDCA));
+      }
+    }
+
+    float coeffshiftxZDCC = 0.0;
+    float coeffshiftyZDCC = 0.0;
+    float coeffshiftxZDCA = 0.0;
+    float coeffshiftyZDCA = 0.0;
+
+    if (cal.isShiftProfileFound) {
       for (int ishift = 1; ishift <= nshift; ishift++) {
-        if (!cfgFillNothing && isEventSelected) {
-          registry.fill(HIST("shift/ShiftZDCC"), cent, 0.5, ishift - 0.5, std::sin(ishift * 1.0 * psiZDCC));
-          registry.fill(HIST("shift/ShiftZDCC"), cent, 1.5, ishift - 0.5, std::cos(ishift * 1.0 * psiZDCC));
-          registry.fill(HIST("shift/ShiftZDCA"), cent, 0.5, ishift - 0.5, std::sin(ishift * 1.0 * psiZDCA));
-          registry.fill(HIST("shift/ShiftZDCA"), cent, 1.5, ishift - 0.5, std::cos(ishift * 1.0 * psiZDCA));
+        int binshiftxZDCC = cal.shiftprofileC->FindBin(cent, 0.5, ishift - 0.5); // bin 0.5
+        int binshiftyZDCC = cal.shiftprofileC->FindBin(cent, 1.5, ishift - 0.5);
+        int binshiftxZDCA = cal.shiftprofileA->FindBin(cent, 0.5, ishift - 0.5);
+        int binshiftyZDCA = cal.shiftprofileA->FindBin(cent, 1.5, ishift - 0.5);
+
+        if (binshiftxZDCC > 0) {
+          coeffshiftxZDCC = cal.shiftprofileC->GetBinContent(binshiftxZDCC);
         }
-      }
-
-      float coeffshiftxZDCC = 0.0;
-      float coeffshiftyZDCC = 0.0;
-      float coeffshiftxZDCA = 0.0;
-      float coeffshiftyZDCA = 0.0;
-
-      if (cal.isShiftProfileFound) {
-        for (int ishift = 1; ishift <= nshift; ishift++) {
-          int binshiftxZDCC = cal.shiftprofileC->FindBin(cent, 0.5, ishift - 0.5); // bin 0.5
-          int binshiftyZDCC = cal.shiftprofileC->FindBin(cent, 1.5, ishift - 0.5);
-          int binshiftxZDCA = cal.shiftprofileA->FindBin(cent, 0.5, ishift - 0.5);
-          int binshiftyZDCA = cal.shiftprofileA->FindBin(cent, 1.5, ishift - 0.5);
-
-          if (binshiftxZDCC > 0) {
-            coeffshiftxZDCC = cal.shiftprofileC->GetBinContent(binshiftxZDCC);
-          }
-          if (binshiftyZDCC > 0) {
-            coeffshiftyZDCC = cal.shiftprofileC->GetBinContent(binshiftyZDCC);
-          }
-          if (binshiftxZDCA > 0) {
-            coeffshiftxZDCA = cal.shiftprofileA->GetBinContent(binshiftxZDCA);
-          }
-          if (binshiftyZDCA > 0) {
-            coeffshiftyZDCA = cal.shiftprofileA->GetBinContent(binshiftyZDCA);
-          }
-
-          deltaPsiZDCC += ((2 / (1.0 * ishift)) * (-1.0 * coeffshiftxZDCC * std::cos(ishift * 1.0 * psiZDCC) + coeffshiftyZDCC * std::sin(ishift * 1.0 * psiZDCC)));
-          deltaPsiZDCA += ((2 / (1.0 * ishift)) * (-1.0 * coeffshiftxZDCA * std::cos(ishift * 1.0 * psiZDCA) + coeffshiftyZDCA * std::sin(ishift * 1.0 * psiZDCA)));
+        if (binshiftyZDCC > 0) {
+          coeffshiftyZDCC = cal.shiftprofileC->GetBinContent(binshiftyZDCC);
         }
-      }
-
-      psiZDCCshift += deltaPsiZDCC;
-      psiZDCAshift += deltaPsiZDCA;
-
-      // Normalize angles to [-pi, pi]
-      psiZDCCshift = std::atan2(std::sin(psiZDCCshift), std::cos(psiZDCCshift));
-      psiZDCAshift = std::atan2(std::sin(psiZDCAshift), std::cos(psiZDCAshift));
-
-      if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
-        registry.fill(HIST("QA/shift/psiZDCA"), psiZDCA, cent);
-        registry.fill(HIST("QA/shift/psiZDCC"), psiZDCC, cent);
-        registry.fill(HIST("QA/shift/psiZDCAC"), psiZDCA, psiZDCC);
-        registry.fill(HIST("QA/shift/psiZDCA_shift"), psiZDCAshift, cent);
-        registry.fill(HIST("QA/shift/psiZDCC_shift"), psiZDCCshift, cent);
-        registry.fill(HIST("QA/shift/psiZDCAC_shift"), psiZDCAshift, psiZDCCshift);
-        registry.fill(HIST("QA/shift/DeltaPsiZDCA"), psiZDCAshift, psiZDCA);
-        registry.fill(HIST("QA/shift/DeltaPsiZDCC"), psiZDCCshift, psiZDCC);
-        registry.fill(HIST("QA/shift/DeltaPsiZDCAC"), psiZDCAshift - psiZDCA, psiZDCCshift - psiZDCC);
-      }
-
-      double qXaShift = std::hypot(qRec[1], qRec[0]) * std::cos(psiZDCAshift);
-      double qYaShift = std::hypot(qRec[1], qRec[0]) * std::sin(psiZDCAshift);
-      double qXcShift = std::hypot(qRec[2], qRec[3]) * std::cos(psiZDCCshift);
-      double qYcShift = std::hypot(qRec[2], qRec[3]) * std::sin(psiZDCCshift);
-
-      if (!cal.calibfilesLoaded[kRecShift]) {
-        if (cal.isSelected && cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
-          fillCommonRegistry<kAfter>(qXaShift, qYaShift, qXcShift, qYcShift, cal.v, cent, rsTimestamp);
-          registry.fill(HIST("QA/centrality_after"), cent);
-          registry.get<TProfile>(HIST("QA/after/ZNA_Qx"))->Fill(Form("%d", runnumber), qXaShift);
-          registry.get<TProfile>(HIST("QA/after/ZNA_Qy"))->Fill(Form("%d", runnumber), qYaShift);
-          registry.get<TProfile>(HIST("QA/after/ZNC_Qx"))->Fill(Form("%d", runnumber), qXcShift);
-          registry.get<TProfile>(HIST("QA/after/ZNC_Qy"))->Fill(Form("%d", runnumber), qYcShift);
+        if (binshiftxZDCA > 0) {
+          coeffshiftxZDCA = cal.shiftprofileA->GetBinContent(binshiftxZDCA);
+        }
+        if (binshiftyZDCA > 0) {
+          coeffshiftyZDCA = cal.shiftprofileA->GetBinContent(binshiftyZDCA);
         }
 
-        spTableZDC(runnumber, cents, cal.v, foundBC.timestamp(), qXaShift, qYaShift, qXcShift, qYcShift, cal.isSelected, eventSelectionFlags);
-        qRec = {0, 0, 0, 0};
-
-        cal.lastRunNumber = runnumber;
-        return;
+        deltaPsiZDCC += ((2 / (1.0 * ishift)) * (-1.0 * coeffshiftxZDCC * std::cos(ishift * 1.0 * psiZDCC) + coeffshiftyZDCC * std::sin(ishift * 1.0 * psiZDCC)));
+        deltaPsiZDCA += ((2 / (1.0 * ishift)) * (-1.0 * coeffshiftxZDCA * std::cos(ishift * 1.0 * psiZDCA) + coeffshiftyZDCA * std::sin(ishift * 1.0 * psiZDCA)));
       }
-      // vector of 4
-      corrQxA.clear();
-      corrQyA.clear();
-      corrQxC.clear();
-      corrQyC.clear();
+    }
 
+    psiZDCCshift += deltaPsiZDCC;
+    psiZDCAshift += deltaPsiZDCA;
+
+    // Normalize angles to [-pi, pi]
+    psiZDCCshift = std::atan2(std::sin(psiZDCCshift), std::cos(psiZDCCshift));
+    psiZDCAshift = std::atan2(std::sin(psiZDCAshift), std::cos(psiZDCAshift));
+
+    if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
+      registry.fill(HIST("QA/shift/psiZDCA"), psiZDCA, cent);
+      registry.fill(HIST("QA/shift/psiZDCC"), psiZDCC, cent);
+      registry.fill(HIST("QA/shift/psiZDCAC"), psiZDCA, psiZDCC);
+      registry.fill(HIST("QA/shift/psiZDCA_shift"), psiZDCAshift, cent);
+      registry.fill(HIST("QA/shift/psiZDCC_shift"), psiZDCCshift, cent);
+      registry.fill(HIST("QA/shift/psiZDCAC_shift"), psiZDCAshift, psiZDCCshift);
+      registry.fill(HIST("QA/shift/DeltaPsiZDCA"), psiZDCAshift, psiZDCA);
+      registry.fill(HIST("QA/shift/DeltaPsiZDCC"), psiZDCCshift, psiZDCC);
+      registry.fill(HIST("QA/shift/DeltaPsiZDCAC"), psiZDCAshift - psiZDCA, psiZDCCshift - psiZDCC);
+    }
+
+    double qXaShift = std::hypot(qRec[1], qRec[0]) * std::cos(psiZDCAshift);
+    double qYaShift = std::hypot(qRec[1], qRec[0]) * std::sin(psiZDCAshift);
+    double qXcShift = std::hypot(qRec[2], qRec[3]) * std::cos(psiZDCCshift);
+    double qYcShift = std::hypot(qRec[2], qRec[3]) * std::sin(psiZDCCshift);
+
+    if (!cal.calibfilesLoaded[kRecShift]) {
       if (cal.isSelected && cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
         fillCommonRegistry<kAfter>(qXaShift, qYaShift, qXcShift, qYcShift, cal.v, cent, rsTimestamp);
+        registry.fill(HIST("QA/centrality_after"), cent);
+        registry.get<TProfile>(HIST("QA/after/ZNA_Qx"))->Fill(Form("%d", runnumber), qXaShift);
+        registry.get<TProfile>(HIST("QA/after/ZNA_Qy"))->Fill(Form("%d", runnumber), qYaShift);
+        registry.get<TProfile>(HIST("QA/after/ZNC_Qx"))->Fill(Form("%d", runnumber), qXcShift);
+        registry.get<TProfile>(HIST("QA/after/ZNC_Qy"))->Fill(Form("%d", runnumber), qYcShift);
       }
 
-      for (int it = 1; it <= cfgNIterationsAfterShift; it++) {
-        corrQxA.push_back(getCorrection<THnSparse, kRecShift>(names[0][0].Data(), it, 1));
-        corrQyA.push_back(getCorrection<THnSparse, kRecShift>(names[0][1].Data(), it, 1));
-        corrQxC.push_back(getCorrection<THnSparse, kRecShift>(names[0][2].Data(), it, 1));
-        corrQyC.push_back(getCorrection<THnSparse, kRecShift>(names[0][3].Data(), it, 1));
+      spTableZDC(runnumber, cents, cal.v, foundBC.timestamp(), qXaShift, qYaShift, qXcShift, qYcShift, cal.isSelected, eventSelectionFlags);
+      qRec = {0, 0, 0, 0};
+
+      cal.lastRunNumber = runnumber;
+      return;
+    }
+    // vector of 4
+    corrQxA.clear();
+    corrQyA.clear();
+    corrQxC.clear();
+    corrQyC.clear();
+
+    if (cal.isSelected && cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
+      fillCommonRegistry<kAfter>(qXaShift, qYaShift, qXcShift, qYcShift, cal.v, cent, rsTimestamp);
+    }
+
+    for (int it = 1; it <= cfgNIterationsAfterShift; it++) {
+      corrQxA.push_back(getCorrection<THnSparse, kRecShift>(names[0][0].Data(), it, 1));
+      corrQyA.push_back(getCorrection<THnSparse, kRecShift>(names[0][1].Data(), it, 1));
+      corrQxC.push_back(getCorrection<THnSparse, kRecShift>(names[0][2].Data(), it, 1));
+      corrQyC.push_back(getCorrection<THnSparse, kRecShift>(names[0][3].Data(), it, 1));
+
+      if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
+        registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, qXaShift - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
+        registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, qYaShift - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
+        registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, qXcShift - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
+        registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, qYcShift - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
+      }
+      pb++;
+
+      for (int step = 2; step <= nSteps; step++) {
+        corrQxA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][0].Data(), it, step));
+        corrQyA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][1].Data(), it, step));
+        corrQxC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][2].Data(), it, step));
+        corrQyC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][3].Data(), it, step));
 
         if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
-          registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, qXaShift - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
-          registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, qYaShift - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
-          registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, qXcShift - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
-          registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, qYcShift - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
+          registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
+          registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, q[1] - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
+          registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, q[2] - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
+          registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, q[3] - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
         }
+
         pb++;
-
-        for (int step = 2; step <= nSteps; step++) {
-          corrQxA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][0].Data(), it, step));
-          corrQyA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][1].Data(), it, step));
-          corrQxC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][2].Data(), it, step));
-          corrQyC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][3].Data(), it, step));
-
-          if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
-            registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QYA_vs_iteration"))->Fill(pb + 1, q[1] - std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QXC_vs_iteration"))->Fill(pb + 1, q[2] - std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0));
-            registry.get<TH2>(HIST("recentering/QYC_vs_iteration"))->Fill(pb + 1, q[3] - std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0));
-          }
-
-          pb++;
-        }
-
-        double totalCorrectionQxAshift = std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0);
-        double totalCorrectionQyAshift = std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0);
-        double totalCorrectionQxCshift = std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0);
-        double totalCorrectionQyCshift = std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0);
-
-        qXaShift -= totalCorrectionQxAshift;
-        qYaShift -= totalCorrectionQyAshift;
-        qXcShift -= totalCorrectionQxCshift;
-        qYcShift -= totalCorrectionQyCshift;
-
-        if (cal.isSelected && cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
-          fillCommonRegistry<kAfterShift>(qXaShift, qYaShift, qXcShift, qYcShift, cal.v, cent, rsTimestamp);
-          registry.fill(HIST("QA/centrality_after"), cent);
-          registry.get<TProfile>(HIST("QA/after/ZNA_Qx"))->Fill(Form("%d", runnumber), qXaShift);
-          registry.get<TProfile>(HIST("QA/after/ZNA_Qy"))->Fill(Form("%d", runnumber), qYaShift);
-          registry.get<TProfile>(HIST("QA/after/ZNC_Qx"))->Fill(Form("%d", runnumber), qXcShift);
-          registry.get<TProfile>(HIST("QA/after/ZNC_Qy"))->Fill(Form("%d", runnumber), qYcShift);
-        }
-
-        spTableZDC(runnumber, cents, cal.v, foundBC.timestamp(), qXaShift, qYaShift, qXcShift, qYcShift, cal.isSelected, eventSelectionFlags);
-        qRec = {0, 0, 0, 0};
-
-        cal.lastRunNumber = runnumber;
-        return;
       }
+
+      double totalCorrectionQxAshift = std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0);
+      double totalCorrectionQyAshift = std::accumulate(corrQyA.begin(), corrQyA.end(), 0.0);
+      double totalCorrectionQxCshift = std::accumulate(corrQxC.begin(), corrQxC.end(), 0.0);
+      double totalCorrectionQyCshift = std::accumulate(corrQyC.begin(), corrQyC.end(), 0.0);
+
+      qXaShift -= totalCorrectionQxAshift;
+      qYaShift -= totalCorrectionQyAshift;
+      qXcShift -= totalCorrectionQxCshift;
+      qYcShift -= totalCorrectionQyCshift;
+
+      if (cal.isSelected && cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
+        fillCommonRegistry<kAfterShift>(qXaShift, qYaShift, qXcShift, qYcShift, cal.v, cent, rsTimestamp);
+        registry.fill(HIST("QA/centrality_after"), cent);
+        registry.get<TProfile>(HIST("QA/after/ZNA_Qx"))->Fill(Form("%d", runnumber), qXaShift);
+        registry.get<TProfile>(HIST("QA/after/ZNA_Qy"))->Fill(Form("%d", runnumber), qYaShift);
+        registry.get<TProfile>(HIST("QA/after/ZNC_Qx"))->Fill(Form("%d", runnumber), qXcShift);
+        registry.get<TProfile>(HIST("QA/after/ZNC_Qy"))->Fill(Form("%d", runnumber), qYcShift);
+      }
+
+      spTableZDC(runnumber, cents, cal.v, foundBC.timestamp(), qXaShift, qYaShift, qXcShift, qYcShift, cal.isSelected, eventSelectionFlags);
+      qRec = {0, 0, 0, 0};
+
+      cal.lastRunNumber = runnumber;
+      return;
+    }
 
     LOGF(warning, "We return without saving table... -> THis is a problem");
     cal.lastRunNumber = runnumber;

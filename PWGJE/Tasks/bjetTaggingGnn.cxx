@@ -44,6 +44,7 @@
 #include <TH1.h>
 #include <TH2.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -208,6 +209,8 @@ struct BjetTaggingGnn {
   Configurable<float> leadingConstituentPtMax{"leadingConstituentPtMax", 9999.0, "maximum pT selection on jet constituent"};
   Configurable<float> jetAreaFractionMin{"jetAreaFractionMin", -99.0, "used to make a cut on the jet areas"};
 
+  Configurable<bool> withSubMcp{"withSubMcp", false, "Flag whether to subtract UE for MCP jets"};
+
   Configurable<std::vector<double>> jetRadii{"jetRadii", std::vector<double>{0.4}, "jet resolution parameters"};
 
   Configurable<double> dbMin{"dbMin", -15., "minimum GNN Db"};
@@ -335,8 +338,9 @@ struct BjetTaggingGnn {
     const AxisSpec axisTrackpT{200, 0., 200., "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec axisTrackpTFine{1000, 0., 10., "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec axisJetpT{jetPtNbins, jetPtMin, jetPtMax, "#it{p}_{T, ch jet} (GeV/#it{c})"};
-    // Used in place of axisJetpT for every "_sub"-suffixed histogram (UE-subtracted jet pT can go negative).
     const AxisSpec axisJetpTSub{jetPtSubNbins, jetPtSubMin, jetPtSubMax, "#it{p}_{T, ch jet}^{sub} (GeV/#it{c})"};
+    // MCP pT follows withSubMcp independently of the histogram suffix selected by withSub.
+    const AxisSpec& axisMcpJetpT = withSubMcp ? axisJetpTSub : axisJetpT;
     const AxisSpec axisJetEta{200, -0.8, 0.8, "#it{#eta}_{jet}"};
     const AxisSpec axisDb{200, dbMin, dbMax, "#it{D}_{b}"};
     const AxisSpec axisDbFine{dbNbins, dbMin, dbMax, "#it{D}_{b}"};
@@ -345,6 +349,13 @@ struct BjetTaggingGnn {
     const AxisSpec axisNTracks{42, 0, 42, "#it{N}_{tracks}"};
     // Jet-flavour category axis shared by every "_flavor"-suffixed histogram below (see getJetFlavorCat()/setJetFlavorCatAxisLabels()).
     const AxisSpec axisJetFlavorCat{3, -0.5, 2.5, "flavour"};
+    const AxisSpec axisBJetMultiplicity{3, 0.5, 3.5, "open-beauty multiplicity"};
+    auto addBJetMultiplicityAxisHistogram = [&](const std::string& name, const char* title, const AxisSpec& axis, bool sumw2 = false) {
+      auto hist = registry.add<TH2>(name, title, HistType::kTH2F, {axis, axisBJetMultiplicity}, sumw2);
+      for (int i = 0; i < static_cast<int>(kBJetMultiplicityLabels.size()); ++i) {
+        hist->GetYaxis()->SetBinLabel(i + 1, kBJetMultiplicityLabels[i]);
+      }
+    };
     const AxisSpec axisLfMatchStatus{2, -0.5, 1.5, "lf match status"};
     // Event-selection-stage axis shared by every "_evtsel"-suffixed histogram below (reco and particle-level
     // alike span the full table so a given stage always lands on the same bin, see kEvtSelStages/fillEvtSelStages()).
@@ -366,6 +377,7 @@ struct BjetTaggingGnn {
     };
     if (doprocessMCDJetsSV || doprocessMCDJetsSVSub) {
       registry.add("h2_SVMass_flavor", "", {HistType::kTH2F, {axisSVMass, axisJetFlavorCat}}, callSumw2);
+      addBJetMultiplicityAxisHistogram("h2_SVMass_multb", "", axisSVMass, callSumw2);
     }
     // Flavour split into three TH2 (b/c/lf) instead of one TH3 with a flavour axis: GRID-scale hadd
     // merging of TH3 has been observed to dump all content into the flavour-axis overflow bin, while the
@@ -380,6 +392,9 @@ struct BjetTaggingGnn {
       registry.add("h2_SVDispersion_jetpT_b" + suffix, "", HistType::kTH2F, {axisJetpT, axisSVDispersion}, callSumw2);
       registry.add("h2_SVDispersion_jetpT_c" + suffix, "", HistType::kTH2F, {axisJetpT, axisSVDispersion}, callSumw2);
       registry.add("h2_SVDispersion_jetpT_lf" + suffix, "", HistType::kTH2F, {axisJetpT, axisSVDispersion}, callSumw2);
+      addBJetMultiplicityHistograms("h2_SVMass_jetpT", suffix);
+      addBJetMultiplicityHistograms("h2_SVLxyS_jetpT", suffix);
+      addBJetMultiplicityHistograms("h2_SVDispersion_jetpT", suffix);
     };
     auto addCoreJetHistograms = [&](const AxisSpec& axisJetpT, const std::string& suffix) {
       registry.add("h_jetpT" + suffix, "", HistType::kTH1F, {axisJetpT}, callSumw2);
@@ -497,6 +512,9 @@ struct BjetTaggingGnn {
       setLfMatchStatusAxisLabels(registry.get<TH2>(HIST("h2_Db_npp_lfmatch"))->GetYaxis());
       setJetFlavorCatAxisLabels(registry.get<TH2>(HIST("h2_Db_flavor"))->GetYaxis());
       setJetFlavorCatAxisLabels(registry.get<TH2>(HIST("h2_Db_npp_flavor"))->GetYaxis());
+      addBJetMultiplicityAxisHistogram("h2_Db_multb", "", axisDbFine);
+      addBJetMultiplicityAxisHistogram("h2_Db_npp_multb", "NotPhysPrim", axisDbFine);
+      addBJetMultiplicityHistograms("h2_nTracks_Db");
     }
     auto addMCDFlavorAndMatchedHistograms = [&](const AxisSpec& axisJetpT, const std::string& suffix) {
       auto hJetpTFlavor = registry.add<TH2>("h2_jetpT_flavor" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetFlavorCat}, callSumw2);
@@ -507,31 +525,38 @@ struct BjetTaggingGnn {
       setLfMatchStatusAxisLabels(hJetpTLfmatch->GetYaxis());
       registry.add("h2_jetpT_Db_lfmatched" + suffix, "lf-jet", HistType::kTH2F, {axisJetpT, axisDb}, callSumw2);
       registry.add("h2_jetpT_Db_lfnone" + suffix, "lf-jet", HistType::kTH2F, {axisJetpT, axisDb}, callSumw2);
-      auto hResponse = registry.add<TH2>("h2_Response_DetjetpT_PartjetpT" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetpT}, callSumw2);
-      registry.add("h2_Response_DetjetpT_PartjetpT_b" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetpT}, callSumw2);
-      registry.add("h2_Response_DetjetpT_PartjetpT_c" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetpT}, callSumw2);
-      registry.add("h2_Response_DetjetpT_PartjetpT_lf" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetpT}, callSumw2);
+      registry.add("h2_Response_DetjetpT_PartjetpT" + suffix, "", HistType::kTH2F, {axisJetpT, axisMcpJetpT}, callSumw2);
+      registry.add("h2_Response_DetjetpT_PartjetpT_b" + suffix, "", HistType::kTH2F, {axisJetpT, axisMcpJetpT}, callSumw2);
+      registry.add("h2_Response_DetjetpT_PartjetpT_c" + suffix, "", HistType::kTH2F, {axisJetpT, axisMcpJetpT}, callSumw2);
+      registry.add("h2_Response_DetjetpT_PartjetpT_lf" + suffix, "", HistType::kTH2F, {axisJetpT, axisMcpJetpT}, callSumw2);
       registry.add("h2_jetpT_Db_npp" + suffix, "NotPhysPrim", HistType::kTH2F, {axisJetpT, axisDb});
       registry.add("h2_jetpT_Db_npp_b" + suffix, "NotPhysPrim", HistType::kTH2F, {axisJetpT, axisDb});
       registry.add("h2_jetpT_Db_npp_c" + suffix, "NotPhysPrim", HistType::kTH2F, {axisJetpT, axisDb});
       registry.add("h2_jetpT_Db_npp_lf" + suffix, "NotPhysPrim", HistType::kTH2F, {axisJetpT, axisDb});
       setJetFlavorCatAxisLabels(hJetpTFlavor->GetYaxis());
-      (void)hResponse;
 
       registry.add("h_jetpT_matched" + suffix, "", HistType::kTH1F, {axisJetpT}, callSumw2);
-      registry.add("h_jetpT_particle_matched" + suffix, "", HistType::kTH1F, {axisJetpT}, callSumw2);
+      registry.add("h_jetpT_particle_matched" + suffix, "", HistType::kTH1F, {axisMcpJetpT}, callSumw2);
       auto hJetpTMatchedFlavor = registry.add<TH2>("h2_jetpT_matched_flavor" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetFlavorCat}, callSumw2);
-      auto hJetpTParticleMatchedFlavor = registry.add<TH2>("h2_jetpT_particle_matched_flavor" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetFlavorCat}, callSumw2);
+      auto hJetpTParticleMatchedFlavor = registry.add<TH2>("h2_jetpT_particle_matched_flavor" + suffix, "", HistType::kTH2F, {axisMcpJetpT, axisJetFlavorCat}, callSumw2);
       setJetFlavorCatAxisLabels(hJetpTMatchedFlavor->GetYaxis());
       setJetFlavorCatAxisLabels(hJetpTParticleMatchedFlavor->GetYaxis());
       // MCP jets
-      registry.add("h_jetpT_particle" + suffix, "", HistType::kTH1F, {axisJetpT}, callSumw2);
-      auto hJetpTParticleFlavor = registry.add<TH2>("h2_jetpT_particle_flavor" + suffix, "", HistType::kTH2F, {axisJetpT, axisJetFlavorCat}, callSumw2);
+      registry.add("h_jetpT_particle" + suffix, "", HistType::kTH1F, {axisMcpJetpT}, callSumw2);
+      auto hJetpTParticleFlavor = registry.add<TH2>("h2_jetpT_particle_flavor" + suffix, "", HistType::kTH2F, {axisMcpJetpT, axisJetFlavorCat}, callSumw2);
       setJetFlavorCatAxisLabels(hJetpTParticleFlavor->GetYaxis());
       // pTHat study
-      registry.add("hSparse_pthat_jetpT" + suffix, "", HistType::kTHnSparseF, {{300, 0., 300., "#hat{#it{p}}_{T} (GeV/#it{c})"}, axisJetpT, axisJetpT}, callSumw2);
-      registry.add("hSparse_pthat_jetpT_b" + suffix, "b-jet", HistType::kTHnSparseF, {{300, 0., 300., "#hat{#it{p}}_{T} (GeV/#it{c})"}, axisJetpT, axisJetpT}, callSumw2);
-      registry.add("hSparse_pthat_jetpT_c" + suffix, "c-jet", HistType::kTHnSparseF, {{300, 0., 300., "#hat{#it{p}}_{T} (GeV/#it{c})"}, axisJetpT, axisJetpT}, callSumw2);
+      registry.add("hSparse_pthat_jetpT" + suffix, "", HistType::kTHnSparseF, {{300, 0., 300., "#hat{#it{p}}_{T} (GeV/#it{c})"}, axisJetpT, axisMcpJetpT}, callSumw2);
+      registry.add("hSparse_pthat_jetpT_b" + suffix, "b-jet", HistType::kTHnSparseF, {{300, 0., 300., "#hat{#it{p}}_{T} (GeV/#it{c})"}, axisJetpT, axisMcpJetpT}, callSumw2);
+      registry.add("hSparse_pthat_jetpT_c" + suffix, "c-jet", HistType::kTHnSparseF, {{300, 0., 300., "#hat{#it{p}}_{T} (GeV/#it{c})"}, axisJetpT, axisMcpJetpT}, callSumw2);
+      addBJetMultiplicityAxisHistogram("h2_jetpT_multb" + suffix, "", axisJetpT, callSumw2);
+      addBJetMultiplicityAxisHistogram("h2_jetpT_matched_multb" + suffix, "", axisJetpT, callSumw2);
+      addBJetMultiplicityAxisHistogram("h2_jetpT_particle_matched_multb" + suffix, "", axisMcpJetpT, callSumw2);
+      addBJetMultiplicityAxisHistogram("h2_jetpT_particle_multb" + suffix, "", axisMcpJetpT, callSumw2);
+      addBJetMultiplicityHistograms("h2_jetpT_Db", suffix);
+      addBJetMultiplicityHistograms("h2_Response_DetjetpT_PartjetpT", suffix);
+      addBJetMultiplicityHistograms("h2_jetpT_Db_npp", suffix);
+      addBJetMultiplicityHistograms("hSparse_pthat_jetpT", suffix);
     };
 
     if (doprocessMCDJets || doprocessMCDJetsSV) {
@@ -546,32 +571,35 @@ struct BjetTaggingGnn {
       auto hEvtselC = registry.add<TH2>("h2_jetpT_evtsel_c", "c-jet", HistType::kTH2F, {axisJetpT, axisEvtSelStage}, callSumw2);
       setEvtSelStageAxisLabels(hEvtselB->GetYaxis(), kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       setEvtSelStageAxisLabels(hEvtselC->GetYaxis(), kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+      addBJetMultiplicityHistograms("h2_jetpT_evtsel");
     }
     if (doprocessMCDJetsSelSub) {
       auto hEvtselBSub = registry.add<TH2>("h2_jetpT_evtsel_b_sub", "b-jet", HistType::kTH2F, {axisJetpTSub, axisEvtSelStage}, callSumw2);
       auto hEvtselCSub = registry.add<TH2>("h2_jetpT_evtsel_c_sub", "c-jet", HistType::kTH2F, {axisJetpTSub, axisEvtSelStage}, callSumw2);
       setEvtSelStageAxisLabels(hEvtselBSub->GetYaxis(), kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       setEvtSelStageAxisLabels(hEvtselCSub->GetYaxis(), kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+      addBJetMultiplicityHistograms("h2_jetpT_evtsel", "_sub");
     }
 
-    // Used by both processMCPJets ("", axisJetpT) and processMCPJetsSub ("_sub", axisJetpTSub).
-    auto addMCPEvtSelHistograms = [&](const AxisSpec& axisJetpT, const std::string& suffix) {
+    auto addMCPEvtSelHistograms = [&](const std::string& suffix) {
       // All INEL/Coll/TVX/SelMC/Sel8(+Zvtx) variants collapsed onto axisEvtSelStage.
-      auto hEvtsel = registry.add<TH2>("h2_jetpT_particle_evtsel" + suffix, "", HistType::kTH2F, {axisJetpT, axisEvtSelStage}, callSumw2);
-      auto hEvtselB = registry.add<TH2>("h2_jetpT_particle_evtsel_b" + suffix, "particle b-jet", HistType::kTH2F, {axisJetpT, axisEvtSelStage}, callSumw2);
-      auto hEvtselC = registry.add<TH2>("h2_jetpT_particle_evtsel_c" + suffix, "particle c-jet", HistType::kTH2F, {axisJetpT, axisEvtSelStage}, callSumw2);
+      auto hEvtsel = registry.add<TH2>("h2_jetpT_particle_evtsel" + suffix, "", HistType::kTH2F, {axisMcpJetpT, axisEvtSelStage}, callSumw2);
+      auto hEvtselB = registry.add<TH2>("h2_jetpT_particle_evtsel_b" + suffix, "particle b-jet", HistType::kTH2F, {axisMcpJetpT, axisEvtSelStage}, callSumw2);
+      auto hEvtselC = registry.add<TH2>("h2_jetpT_particle_evtsel_c" + suffix, "particle c-jet", HistType::kTH2F, {axisMcpJetpT, axisEvtSelStage}, callSumw2);
       setEvtSelStageAxisLabels(hEvtsel->GetYaxis());
       setEvtSelStageAxisLabels(hEvtselB->GetYaxis());
       setEvtSelStageAxisLabels(hEvtselC->GetYaxis());
 
       // Same as above, but the event-selection stage is evaluated on the MC-truth BC directly
       // (see fillMcCollCounterBC()) instead of via a matched reco collision.
-      auto hEvtselbc = registry.add<TH2>("h2_jetpT_particle_evtselbc" + suffix, "", HistType::kTH2F, {axisJetpT, axisEvtSelStage}, callSumw2);
-      auto hEvtselbcB = registry.add<TH2>("h2_jetpT_particle_evtselbc_b" + suffix, "particle b-jet", HistType::kTH2F, {axisJetpT, axisEvtSelStage}, callSumw2);
-      auto hEvtselbcC = registry.add<TH2>("h2_jetpT_particle_evtselbc_c" + suffix, "particle c-jet", HistType::kTH2F, {axisJetpT, axisEvtSelStage}, callSumw2);
+      auto hEvtselbc = registry.add<TH2>("h2_jetpT_particle_evtselbc" + suffix, "", HistType::kTH2F, {axisMcpJetpT, axisEvtSelStage}, callSumw2);
+      auto hEvtselbcB = registry.add<TH2>("h2_jetpT_particle_evtselbc_b" + suffix, "particle b-jet", HistType::kTH2F, {axisMcpJetpT, axisEvtSelStage}, callSumw2);
+      auto hEvtselbcC = registry.add<TH2>("h2_jetpT_particle_evtselbc_c" + suffix, "particle c-jet", HistType::kTH2F, {axisMcpJetpT, axisEvtSelStage}, callSumw2);
       setEvtSelStageAxisLabels(hEvtselbc->GetYaxis());
       setEvtSelStageAxisLabels(hEvtselbcB->GetYaxis());
       setEvtSelStageAxisLabels(hEvtselbcC->GetYaxis());
+      addBJetMultiplicityHistograms("h2_jetpT_particle_evtsel", suffix);
+      addBJetMultiplicityHistograms("h2_jetpT_particle_evtselbc", suffix);
     };
 
     // processMCPJetsCommon() fills these unconditionally regardless of `withSub` (see fillMcCollCounterBC()/
@@ -584,10 +612,10 @@ struct BjetTaggingGnn {
       registry.add("h_vertexZ_truth_bctvx", "Vertex Z truth (BC+TVX);#it{Z} (cm)", {HistType::kTH1F, {{100, -20.0, 20.0}}}, callSumw2);
     }
     if (doprocessMCPJets) {
-      addMCPEvtSelHistograms(axisJetpT, "");
+      addMCPEvtSelHistograms("");
     }
     if (doprocessMCPJetsSub) {
-      addMCPEvtSelHistograms(axisJetpTSub, "_sub");
+      addMCPEvtSelHistograms("_sub");
     }
 
     auto addDataDrivenHistograms = [&](const AxisSpec& axisJetpT, const std::string& suffix, bool mcdJetsEnabled) {
@@ -624,6 +652,9 @@ struct BjetTaggingGnn {
           registry.add("hSparse_lfjets_none" + suffix, "", HistType::kTHnSparseF, {axisJetpT, axisDbFine, axisNTracks}, callSumw2);
           registry.add("hSparse_lfjets_matched" + suffix, "", HistType::kTHnSparseF, {axisJetpT, axisDbFine, axisNTracks}, callSumw2);
         }
+      }
+      if (mcdJetsEnabled) {
+        addBJetMultiplicityHistograms("hSparse", "jets" + suffix);
       }
     };
 
@@ -673,18 +704,20 @@ struct BjetTaggingGnn {
 
   using MCPJets = soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents, aod::ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets, aod::ChargedMCParticleLevelJetFlavourDef>;
   using FilteredMCPJets = soa::Filtered<MCPJets>;
+  using MCDJetMultiplicities = aod::ChargedMCDetectorLevelJetFlavourDefMultipleB;
+  using MCPJetMultiplicities = aod::ChargedMCParticleLevelJetFlavourDefMultipleB;
 
   template <typename AnalysisJet, typename AnyTracks>
-  int analyzeJetTrackInfo(AnalysisJet const& analysisJet, AnyTracks const& /*allTracks*/ /*, int8_t jetFlavor = 0, double weight = 1.0*/)
+  int analyzeJetTrackInfo(AnalysisJet const& jet, AnyTracks const& /*allTracks*/ /*, int8_t jetFlavor = 0, double weight = 1.0*/)
   {
     int nTracks = 0;
-    for (const auto& constituent : analysisJet.template tracks_as<AnyTracks>()) {
+    for (const auto& constituent : jet.template tracks_as<AnyTracks>()) {
 
       if (constituent.pt() < trackPtMin || !jettaggingutilities::trackAcceptanceWithDca(constituent, maxIPxy, maxIPz)) {
         continue;
       }
 
-      int sign = jettaggingutilities::getGeoSign(analysisJet, constituent);
+      int sign = jettaggingutilities::getGeoSign(jet, constituent);
       // auto origConstit = constituent.template track_as<AnyOriginalTracks>();
 
       registry.fill(HIST("h_gnnfeat_trackpT"), constituent.pt());
@@ -709,42 +742,10 @@ struct BjetTaggingGnn {
     return nTracks;
   }
 
-  static constexpr float largeNegativeNumber = -98.0f;
-  static constexpr float largePositiveNumber = 9999.0f;
-
   template <typename AnyTracks, typename AnalysisJet>
   bool isAcceptedJet(AnalysisJet const& jet)
   {
-    if (jetAreaFractionMin > largeNegativeNumber) {
-      if (jet.area() < jetAreaFractionMin * o2::constants::math::PI * (jet.r() / 100.0) * (jet.r() / 100.0)) {
-        return false;
-      }
-    }
-    bool checkConstituentPt = true;
-    bool checkConstituentMinPt = (leadingConstituentPtMin > largeNegativeNumber);
-    bool checkConstituentMaxPt = (leadingConstituentPtMax < largePositiveNumber);
-    if (!checkConstituentMinPt && !checkConstituentMaxPt) {
-      checkConstituentPt = false;
-    }
-
-    if (checkConstituentPt) {
-      bool isMinLeadingConstituent = !checkConstituentMinPt;
-      bool isMaxLeadingConstituent = true;
-
-      for (const auto& constituent : jet.template tracks_as<AnyTracks>()) {
-        double pt = constituent.pt();
-
-        if (checkConstituentMinPt && pt >= leadingConstituentPtMin) {
-          isMinLeadingConstituent = true;
-        }
-        if (checkConstituentMaxPt && pt > leadingConstituentPtMax) {
-          isMaxLeadingConstituent = false;
-        }
-      }
-      return isMinLeadingConstituent && isMaxLeadingConstituent;
-    }
-
-    return true;
+    return jettaggingutilities::jetAcceptanceWithAreaAndLeadingConstituentPt<AnyTracks>(jet, jetAreaFractionMin, leadingConstituentPtMin, leadingConstituentPtMax);
   }
 
   // Jet-flavour categories collapsed onto a single axis (instead of one histogram per category): b, c, lf.
@@ -766,6 +767,52 @@ struct BjetTaggingGnn {
     axis->SetBinLabel(3, "lf");
   }
 
+  static constexpr std::array kBJetMultiplicityLabels{"sb", "db", "xb"};
+
+  // The legacy flavour processes publish an empty multiplicity table. Read it separately so the jet rows are still available.
+  static int getNOpenB(const auto& multiplicities, int64_t jetIndex)
+  {
+    const int64_t row = jetIndex - multiplicities.offset();
+    return row >= 0 && row < multiplicities.size() ? multiplicities.rawIteratorAt(row).nOpenB() : -1;
+  }
+
+  void addBJetMultiplicityHistograms(const std::string& prefix, const std::string& suffix = "")
+  {
+    std::string source = prefix;
+    source.append("_b").append(suffix);
+    for (const auto* label : kBJetMultiplicityLabels) {
+      std::string target = prefix;
+      target.append("_").append(label).append(suffix);
+      registry.addClone(source, target);
+    }
+  }
+
+  // Only beauty jets with at least one independent open-beauty hadron enter the multiplicity histograms.
+  void withBJetMultiplicityHistogram(int nOpenB, auto prefix, auto suffix, auto fill)
+  {
+    if (nOpenB == 1) {
+      fill(prefix + HIST("_sb") + suffix);
+    } else if (nOpenB == 2) {
+      fill(prefix + HIST("_db") + suffix);
+    } else if (nOpenB > 2) {
+      fill(prefix + HIST("_xb") + suffix);
+    }
+  }
+
+  void fillBJetHistograms(int nOpenB, auto prefix, auto suffix, auto... values)
+  {
+    registry.fill(prefix + HIST("_b") + suffix, values...);
+    withBJetMultiplicityHistogram(nOpenB, prefix, suffix, [&](auto hist) { registry.fill(hist, values...); });
+  }
+
+  void fillJetFlavorHistograms(int8_t jetFlavor, int nOpenB, auto prefix, auto suffix, double value, double weight)
+  {
+    registry.fill(prefix + HIST("_flavor") + suffix, value, getJetFlavorCat(jetFlavor), weight);
+    if (jetFlavor == JetTaggingSpecies::beauty && nOpenB > 0) {
+      registry.fill(prefix + HIST("_multb") + suffix, value, std::min(nOpenB, 3), weight);
+    }
+  }
+
   // Fills one bin per satisfied event-selection stage in [first, last] (see kEvtSelStages). Bin index
   // == stage index i (not offset by `first`), since the histogram's axis always spans the full table.
   // Callers pass the "_sub"-suffixed HIST name directly for a UE-subtracted or MC-particle-context variant
@@ -777,6 +824,12 @@ struct BjetTaggingGnn {
         registry.fill(histName, xVal, static_cast<double>(i), weight);
       }
     }
+  }
+
+  void fillBJetEvtSelStages(int nOpenB, auto prefix, auto suffix, double xVal, EvtSelFlag evtselCode, double weight, int first, int last)
+  {
+    fillEvtSelStages(prefix + HIST("_b") + suffix, xVal, evtselCode, weight, first, last);
+    withBJetMultiplicityHistogram(nOpenB, prefix, suffix, [&](auto hist) { fillEvtSelStages(hist, xVal, evtselCode, weight, first, last); });
   }
 
   // lf-jets further split by MC-particle-jet match status (see h2_jetpT_Db_lfmatched/h2_jetpT_Db_lfnone).
@@ -797,9 +850,9 @@ struct BjetTaggingGnn {
   // selected SV's mass (-1 if the jet has no SV). `jetpT` is passed in already raw-or-UE-subtracted by
   // the caller (per `withSub`) rather than recomputed here, since this function doesn't otherwise need rho.
   template <bool withSub, typename AnalysisJet, typename SecondaryVertices>
-  float fillSVHistograms(AnalysisJet const& analysisJet, SecondaryVertices const& /*allSVs*/, float jetpT, double weightEvt = 1.0, int8_t jetFlavor = -1)
+  float fillSVHistograms(AnalysisJet const& jet, SecondaryVertices const& /*allSVs*/, float jetpT, double weightEvt = 1.0, int8_t jetFlavor = -1, int nOpenB = 0)
   {
-    auto svs = analysisJet.template secondaryVertices_as<SecondaryVertices>();
+    auto svs = jet.template secondaryVertices_as<SecondaryVertices>();
     if (svs.size() == 0) {
       // Not jet-pT-dependent (no-SV sentinel) - one shared histogram regardless of `withSub`.
       registry.fill(HIST("h_SVMass"), -1.f, weightEvt);
@@ -815,16 +868,16 @@ struct BjetTaggingGnn {
     // declaration).
     registry.fill(HIST("h_SVMass"), massSV, weightEvt);
     if (jetFlavor >= 0) {
-      registry.fill(HIST("h2_SVMass_flavor"), massSV, getJetFlavorCat(jetFlavor), weightEvt);
+      fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_SVMass"), HIST(""), massSV, weightEvt);
     }
     if constexpr (withSub) {
       registry.fill(HIST("h2_SVMass_jetpT_sub"), jetpT, massSV, weightEvt);
       registry.fill(HIST("h2_SVLxyS_jetpT_sub"), jetpT, lxyS, weightEvt);
       registry.fill(HIST("h2_SVDispersion_jetpT_sub"), jetpT, sv.dispersion(), weightEvt);
       if (jetFlavor == JetTaggingSpecies::beauty) {
-        registry.fill(HIST("h2_SVMass_jetpT_b_sub"), jetpT, massSV, weightEvt);
-        registry.fill(HIST("h2_SVLxyS_jetpT_b_sub"), jetpT, lxyS, weightEvt);
-        registry.fill(HIST("h2_SVDispersion_jetpT_b_sub"), jetpT, sv.dispersion(), weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_SVMass_jetpT"), HIST("_sub"), jetpT, massSV, weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_SVLxyS_jetpT"), HIST("_sub"), jetpT, lxyS, weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_SVDispersion_jetpT"), HIST("_sub"), jetpT, sv.dispersion(), weightEvt);
       } else if (jetFlavor == JetTaggingSpecies::charm) {
         registry.fill(HIST("h2_SVMass_jetpT_c_sub"), jetpT, massSV, weightEvt);
         registry.fill(HIST("h2_SVLxyS_jetpT_c_sub"), jetpT, lxyS, weightEvt);
@@ -839,9 +892,9 @@ struct BjetTaggingGnn {
       registry.fill(HIST("h2_SVLxyS_jetpT"), jetpT, lxyS, weightEvt);
       registry.fill(HIST("h2_SVDispersion_jetpT"), jetpT, sv.dispersion(), weightEvt);
       if (jetFlavor == JetTaggingSpecies::beauty) {
-        registry.fill(HIST("h2_SVMass_jetpT_b"), jetpT, massSV, weightEvt);
-        registry.fill(HIST("h2_SVLxyS_jetpT_b"), jetpT, lxyS, weightEvt);
-        registry.fill(HIST("h2_SVDispersion_jetpT_b"), jetpT, sv.dispersion(), weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_SVMass_jetpT"), HIST(""), jetpT, massSV, weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_SVLxyS_jetpT"), HIST(""), jetpT, lxyS, weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_SVDispersion_jetpT"), HIST(""), jetpT, sv.dispersion(), weightEvt);
       } else if (jetFlavor == JetTaggingSpecies::charm) {
         registry.fill(HIST("h2_SVMass_jetpT_c"), jetpT, massSV, weightEvt);
         registry.fill(HIST("h2_SVLxyS_jetpT_c"), jetpT, lxyS, weightEvt);
@@ -858,40 +911,40 @@ struct BjetTaggingGnn {
   // `withSub` selects UE(rho*area)-subtracted jet pT + the "_sub"-suffixed histogram set in the single
   // `registry` instead of raw pT + the unsuffixed names - used by processDataJets(SV)/processDataJets(SV)Sub.
   template <bool withSub, typename AnalysisJet, typename AnyTracks>
-  int fillDataJetHistograms(AnalysisJet const& analysisJet, AnyTracks const& allTracks, float rho = 0.0)
+  int fillDataJetHistograms(AnalysisJet const& jet, AnyTracks const& allTracks, float rho = 0.0)
   {
-    int nTracks = analyzeJetTrackInfo(analysisJet, allTracks);
+    int nTracks = analyzeJetTrackInfo(jet, allTracks);
 
-    float jetpT = withSub ? (analysisJet.pt() - rho * analysisJet.area()) : analysisJet.pt();
+    float jetpT = withSub ? (jet.pt() - rho * jet.area()) : jet.pt();
     // h_jetPhi/h_jetEta/h_jetMass/h_Db/h2_nTracks_Db don't use jetpT as a fill value - one shared histogram
     // regardless of `withSub` (see addCoreJetHistograms()'s init() comment). Only h_jetpT/h2_jetpT_Db/
     // hSparse_Incljets actually differ between the raw and Sub call, so only those get the "_sub" name.
-    registry.fill(HIST("h_jetPhi"), analysisJet.phi());
-    registry.fill(HIST("h_jetEta"), analysisJet.eta());
-    registry.fill(HIST("h_jetMass"), analysisJet.mass());
-    registry.fill(HIST("h_Db"), analysisJet.scoreML());
-    registry.fill(HIST("h2_nTracks_Db"), nTracks, analysisJet.scoreML());
+    registry.fill(HIST("h_jetPhi"), jet.phi());
+    registry.fill(HIST("h_jetEta"), jet.eta());
+    registry.fill(HIST("h_jetMass"), jet.mass());
+    registry.fill(HIST("h_Db"), jet.scoreML());
+    registry.fill(HIST("h2_nTracks_Db"), nTracks, jet.scoreML());
 
     if constexpr (withSub) {
       registry.fill(HIST("h_jetpT_sub"), jetpT);
-      registry.fill(HIST("h2_jetpT_Db_sub"), jetpT, analysisJet.scoreML());
+      registry.fill(HIST("h2_jetpT_Db_sub"), jetpT, jet.scoreML());
 
       if (doDataDriven && !doDataDrivenSV) {
         if (doDataDrivenExtra) {
-          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass());
+          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, jet.scoreML(), nTracks, jet.mass());
         } else {
-          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, analysisJet.scoreML(), nTracks);
+          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, jet.scoreML(), nTracks);
         }
       }
     } else {
       registry.fill(HIST("h_jetpT"), jetpT);
-      registry.fill(HIST("h2_jetpT_Db"), jetpT, analysisJet.scoreML());
+      registry.fill(HIST("h2_jetpT_Db"), jetpT, jet.scoreML());
 
       if (doDataDriven && !doDataDrivenSV) {
         if (doDataDrivenExtra) {
-          registry.fill(HIST("hSparse_Incljets"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass());
+          registry.fill(HIST("hSparse_Incljets"), jetpT, jet.scoreML(), nTracks, jet.mass());
         } else {
-          registry.fill(HIST("hSparse_Incljets"), jetpT, analysisJet.scoreML(), nTracks);
+          registry.fill(HIST("hSparse_Incljets"), jetpT, jet.scoreML(), nTracks);
         }
       }
     }
@@ -899,17 +952,17 @@ struct BjetTaggingGnn {
   }
 
   template <bool withSub, typename AnalysisJet, typename AnyTracks, typename AnySVs>
-  void fillDataJetHistogramsSV(AnalysisJet const& analysisJet, AnyTracks const& allTracks, AnySVs const& allSVs, float rho = 0.0)
+  void fillDataJetHistogramsSV(AnalysisJet const& jet, AnyTracks const& allTracks, AnySVs const& allSVs, float rho = 0.0)
   {
-    int nTracks = fillDataJetHistograms<withSub>(analysisJet, allTracks, rho);
-    float jetpT = withSub ? (analysisJet.pt() - rho * analysisJet.area()) : analysisJet.pt();
-    float massSV = fillSVHistograms<withSub>(analysisJet, allSVs, jetpT);
+    int nTracks = fillDataJetHistograms<withSub>(jet, allTracks, rho);
+    float jetpT = withSub ? (jet.pt() - rho * jet.area()) : jet.pt();
+    float massSV = fillSVHistograms<withSub>(jet, allSVs, jetpT);
 
     if (doDataDriven && doDataDrivenSV) {
       if constexpr (withSub) {
-        registry.fill(HIST("hSparse_Incljets_sub"), jetpT, analysisJet.scoreML(), nTracks, massSV);
+        registry.fill(HIST("hSparse_Incljets_sub"), jetpT, jet.scoreML(), nTracks, massSV);
       } else {
-        registry.fill(HIST("hSparse_Incljets"), jetpT, analysisJet.scoreML(), nTracks, massSV);
+        registry.fill(HIST("hSparse_Incljets"), jetpT, jet.scoreML(), nTracks, massSV);
       }
     }
   }
@@ -925,11 +978,11 @@ struct BjetTaggingGnn {
   // don't depend on the jet's own (possibly UE-subtracted) pT, so they always use the unsuffixed names
   // regardless of `withSub` - no "_sub" duplicates needed.
   template <typename AnalysisJet, typename AnyTracks>
-  std::pair<int, int> analyzeMCDJetTrackInfo(AnalysisJet const& analysisJet, AnyTracks const& /*allTracks*/, double weightEvt = 1.0)
+  std::pair<int, int> analyzeMCDJetTrackInfo(AnalysisJet const& jet, AnyTracks const& /*allTracks*/, double weightEvt = 1.0)
   {
     int nTracks = 0;
     int nNppTracks = 0;
-    for (const auto& constituent : analysisJet.template tracks_as<AnyTracks>()) {
+    for (const auto& constituent : jet.template tracks_as<AnyTracks>()) {
       if (constituent.pt() < trackPtMinGnn) {
         continue;
       }
@@ -937,7 +990,7 @@ struct BjetTaggingGnn {
         ++nNppTracks;
       }
 
-      int sign = jettaggingutilities::getGeoSign(analysisJet, constituent);
+      int sign = jettaggingutilities::getGeoSign(jet, constituent);
       // auto origConstit = constituent.template track_as<AnyOriginalTracks>();
 
       registry.fill(HIST("h_gnnfeat_trackpT"), constituent.pt(), weightEvt);
@@ -965,158 +1018,157 @@ struct BjetTaggingGnn {
   // `withSub` selects UE(rho*area)-subtracted jet pT + the "_sub"-suffixed histogram set, same convention as
   // fillDataJetHistograms(). Histograms whose value doesn't depend on jetpT are shared, unsuffixed.
   template <bool withSub, typename AnalysisJet, typename AnyTracks>
-  JetHistFillResult fillMCDJetHistograms(AnalysisJet const& analysisJet, AnyTracks const& allTracks, float rho = 0.f, double weightEvt = 1.0)
+  JetHistFillResult fillMCDJetHistograms(AnalysisJet const& jet, AnyTracks const& allTracks, int nOpenB, float rho, double weightEvt)
   {
-    int8_t jetFlavor = analysisJet.origin();
-    auto [nTracks, nNppTracks] = analyzeMCDJetTrackInfo(analysisJet, allTracks, weightEvt);
+    int8_t jetFlavor = jet.origin();
+    auto [nTracks, nNppTracks] = analyzeMCDJetTrackInfo(jet, allTracks, weightEvt);
 
-    float jetpT = withSub ? (analysisJet.pt() - rho * analysisJet.area()) : analysisJet.pt();
-    double flavorCat = getJetFlavorCat(jetFlavor);
+    float jetpT = withSub ? (jet.pt() - rho * jet.area()) : jet.pt();
 
-    registry.fill(HIST("h_jetPhi"), analysisJet.phi(), weightEvt);
-    registry.fill(HIST("h_jetEta"), analysisJet.eta(), weightEvt);
-    registry.fill(HIST("h_jetMass"), analysisJet.mass(), weightEvt);
-    registry.fill(HIST("h_Db"), analysisJet.scoreML(), weightEvt);
-    registry.fill(HIST("h2_nTracks_Db"), nTracks, analysisJet.scoreML(), weightEvt);
-    registry.fill(HIST("h2_Db_flavor"), analysisJet.scoreML(), flavorCat, weightEvt);
+    registry.fill(HIST("h_jetPhi"), jet.phi(), weightEvt);
+    registry.fill(HIST("h_jetEta"), jet.eta(), weightEvt);
+    registry.fill(HIST("h_jetMass"), jet.mass(), weightEvt);
+    registry.fill(HIST("h_Db"), jet.scoreML(), weightEvt);
+    registry.fill(HIST("h2_nTracks_Db"), nTracks, jet.scoreML(), weightEvt);
+    fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_Db"), HIST(""), jet.scoreML(), weightEvt);
     if (jetFlavor == JetTaggingSpecies::beauty) {
-      registry.fill(HIST("h2_nTracks_Db_b"), nTracks, analysisJet.scoreML(), weightEvt);
+      fillBJetHistograms(nOpenB, HIST("h2_nTracks_Db"), HIST(""), nTracks, jet.scoreML(), weightEvt);
     } else if (jetFlavor == JetTaggingSpecies::charm) {
-      registry.fill(HIST("h2_nTracks_Db_c"), nTracks, analysisJet.scoreML(), weightEvt);
+      registry.fill(HIST("h2_nTracks_Db_c"), nTracks, jet.scoreML(), weightEvt);
     } else {
-      registry.fill(HIST("h2_nTracks_Db_lf"), nTracks, analysisJet.scoreML(), weightEvt);
+      registry.fill(HIST("h2_nTracks_Db_lf"), nTracks, jet.scoreML(), weightEvt);
     }
     bool isLf = jetFlavor != JetTaggingSpecies::beauty && jetFlavor != JetTaggingSpecies::charm;
     if (isLf) {
-      registry.fill(HIST("h2_Db_lfmatch"), analysisJet.scoreML(), getLfMatchStatus(jetFlavor), weightEvt);
+      registry.fill(HIST("h2_Db_lfmatch"), jet.scoreML(), getLfMatchStatus(jetFlavor), weightEvt);
     }
     bool isNpp = static_cast<float>(nNppTracks) / nTracks > trackNppCrit;
     if (isNpp) {
-      registry.fill(HIST("h_Db_npp"), analysisJet.scoreML(), weightEvt);
-      registry.fill(HIST("h2_Db_npp_flavor"), analysisJet.scoreML(), flavorCat, weightEvt);
+      registry.fill(HIST("h_Db_npp"), jet.scoreML(), weightEvt);
+      fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_Db_npp"), HIST(""), jet.scoreML(), weightEvt);
       if (isLf) {
-        registry.fill(HIST("h2_Db_npp_lfmatch"), analysisJet.scoreML(), getLfMatchStatus(jetFlavor), weightEvt);
+        registry.fill(HIST("h2_Db_npp_lfmatch"), jet.scoreML(), getLfMatchStatus(jetFlavor), weightEvt);
       }
     }
 
     if constexpr (withSub) {
       registry.fill(HIST("h_jetpT_sub"), jetpT, weightEvt);
-      registry.fill(HIST("h2_jetpT_Db_sub"), jetpT, analysisJet.scoreML(), weightEvt);
-      registry.fill(HIST("h2_jetpT_flavor_sub"), jetpT, flavorCat, weightEvt);
+      registry.fill(HIST("h2_jetpT_Db_sub"), jetpT, jet.scoreML(), weightEvt);
+      fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT"), HIST("_sub"), jetpT, weightEvt);
       if (jetFlavor == JetTaggingSpecies::beauty) {
-        registry.fill(HIST("h2_jetpT_Db_b_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_jetpT_Db"), HIST("_sub"), jetpT, jet.scoreML(), weightEvt);
       } else if (jetFlavor == JetTaggingSpecies::charm) {
-        registry.fill(HIST("h2_jetpT_Db_c_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+        registry.fill(HIST("h2_jetpT_Db_c_sub"), jetpT, jet.scoreML(), weightEvt);
       } else {
-        registry.fill(HIST("h2_jetpT_Db_lf_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+        registry.fill(HIST("h2_jetpT_Db_lf_sub"), jetpT, jet.scoreML(), weightEvt);
       }
       if (isLf) {
         registry.fill(HIST("h2_jetpT_lfmatch_sub"), jetpT, getLfMatchStatus(jetFlavor), weightEvt);
         if (jetFlavor == JetTaggingSpecies::none) {
-          registry.fill(HIST("h2_jetpT_Db_lfnone_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_lfnone_sub"), jetpT, jet.scoreML(), weightEvt);
         } else {
-          registry.fill(HIST("h2_jetpT_Db_lfmatched_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_lfmatched_sub"), jetpT, jet.scoreML(), weightEvt);
         }
       }
       if (isNpp) {
-        registry.fill(HIST("h2_jetpT_Db_npp_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+        registry.fill(HIST("h2_jetpT_Db_npp_sub"), jetpT, jet.scoreML(), weightEvt);
         if (jetFlavor == JetTaggingSpecies::beauty) {
-          registry.fill(HIST("h2_jetpT_Db_npp_b_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+          fillBJetHistograms(nOpenB, HIST("h2_jetpT_Db_npp"), HIST("_sub"), jetpT, jet.scoreML(), weightEvt);
         } else if (jetFlavor == JetTaggingSpecies::charm) {
-          registry.fill(HIST("h2_jetpT_Db_npp_c_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_npp_c_sub"), jetpT, jet.scoreML(), weightEvt);
         } else {
-          registry.fill(HIST("h2_jetpT_Db_npp_lf_sub"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_npp_lf_sub"), jetpT, jet.scoreML(), weightEvt);
         }
       }
 
       if (doDataDriven && !doDataDrivenSV) {
         if (doDataDrivenExtra) {
-          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_bjets_sub"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+            fillBJetHistograms(nOpenB, HIST("hSparse"), HIST("jets_sub"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
-            registry.fill(HIST("hSparse_cjets_sub"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+            registry.fill(HIST("hSparse_cjets_sub"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
           } else {
-            registry.fill(HIST("hSparse_lfjets_sub"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+            registry.fill(HIST("hSparse_lfjets_sub"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
             if (jetFlavor == JetTaggingSpecies::none) {
-              registry.fill(HIST("hSparse_lfjets_none_sub"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+              registry.fill(HIST("hSparse_lfjets_none_sub"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
             } else {
-              registry.fill(HIST("hSparse_lfjets_matched_sub"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+              registry.fill(HIST("hSparse_lfjets_matched_sub"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
             }
           }
         } else {
-          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+          registry.fill(HIST("hSparse_Incljets_sub"), jetpT, jet.scoreML(), nTracks, weightEvt);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_bjets_sub"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+            fillBJetHistograms(nOpenB, HIST("hSparse"), HIST("jets_sub"), jetpT, jet.scoreML(), nTracks, weightEvt);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
-            registry.fill(HIST("hSparse_cjets_sub"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+            registry.fill(HIST("hSparse_cjets_sub"), jetpT, jet.scoreML(), nTracks, weightEvt);
           } else {
-            registry.fill(HIST("hSparse_lfjets_sub"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+            registry.fill(HIST("hSparse_lfjets_sub"), jetpT, jet.scoreML(), nTracks, weightEvt);
             if (jetFlavor == JetTaggingSpecies::none) {
-              registry.fill(HIST("hSparse_lfjets_none_sub"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+              registry.fill(HIST("hSparse_lfjets_none_sub"), jetpT, jet.scoreML(), nTracks, weightEvt);
             } else {
-              registry.fill(HIST("hSparse_lfjets_matched_sub"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+              registry.fill(HIST("hSparse_lfjets_matched_sub"), jetpT, jet.scoreML(), nTracks, weightEvt);
             }
           }
         }
       }
     } else {
       registry.fill(HIST("h_jetpT"), jetpT, weightEvt);
-      registry.fill(HIST("h2_jetpT_Db"), jetpT, analysisJet.scoreML(), weightEvt);
-      registry.fill(HIST("h2_jetpT_flavor"), jetpT, flavorCat, weightEvt);
+      registry.fill(HIST("h2_jetpT_Db"), jetpT, jet.scoreML(), weightEvt);
+      fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT"), HIST(""), jetpT, weightEvt);
       if (jetFlavor == JetTaggingSpecies::beauty) {
-        registry.fill(HIST("h2_jetpT_Db_b"), jetpT, analysisJet.scoreML(), weightEvt);
+        fillBJetHistograms(nOpenB, HIST("h2_jetpT_Db"), HIST(""), jetpT, jet.scoreML(), weightEvt);
       } else if (jetFlavor == JetTaggingSpecies::charm) {
-        registry.fill(HIST("h2_jetpT_Db_c"), jetpT, analysisJet.scoreML(), weightEvt);
+        registry.fill(HIST("h2_jetpT_Db_c"), jetpT, jet.scoreML(), weightEvt);
       } else {
-        registry.fill(HIST("h2_jetpT_Db_lf"), jetpT, analysisJet.scoreML(), weightEvt);
+        registry.fill(HIST("h2_jetpT_Db_lf"), jetpT, jet.scoreML(), weightEvt);
       }
       if (isLf) {
         registry.fill(HIST("h2_jetpT_lfmatch"), jetpT, getLfMatchStatus(jetFlavor), weightEvt);
         if (jetFlavor == JetTaggingSpecies::none) {
-          registry.fill(HIST("h2_jetpT_Db_lfnone"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_lfnone"), jetpT, jet.scoreML(), weightEvt);
         } else {
-          registry.fill(HIST("h2_jetpT_Db_lfmatched"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_lfmatched"), jetpT, jet.scoreML(), weightEvt);
         }
       }
       if (isNpp) {
-        registry.fill(HIST("h2_jetpT_Db_npp"), jetpT, analysisJet.scoreML(), weightEvt);
+        registry.fill(HIST("h2_jetpT_Db_npp"), jetpT, jet.scoreML(), weightEvt);
         if (jetFlavor == JetTaggingSpecies::beauty) {
-          registry.fill(HIST("h2_jetpT_Db_npp_b"), jetpT, analysisJet.scoreML(), weightEvt);
+          fillBJetHistograms(nOpenB, HIST("h2_jetpT_Db_npp"), HIST(""), jetpT, jet.scoreML(), weightEvt);
         } else if (jetFlavor == JetTaggingSpecies::charm) {
-          registry.fill(HIST("h2_jetpT_Db_npp_c"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_npp_c"), jetpT, jet.scoreML(), weightEvt);
         } else {
-          registry.fill(HIST("h2_jetpT_Db_npp_lf"), jetpT, analysisJet.scoreML(), weightEvt);
+          registry.fill(HIST("h2_jetpT_Db_npp_lf"), jetpT, jet.scoreML(), weightEvt);
         }
       }
 
       if (doDataDriven && !doDataDrivenSV) {
         if (doDataDrivenExtra) {
-          registry.fill(HIST("hSparse_Incljets"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+          registry.fill(HIST("hSparse_Incljets"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_bjets"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+            fillBJetHistograms(nOpenB, HIST("hSparse"), HIST("jets"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
-            registry.fill(HIST("hSparse_cjets"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+            registry.fill(HIST("hSparse_cjets"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
           } else {
-            registry.fill(HIST("hSparse_lfjets"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+            registry.fill(HIST("hSparse_lfjets"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
             if (jetFlavor == JetTaggingSpecies::none) {
-              registry.fill(HIST("hSparse_lfjets_none"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+              registry.fill(HIST("hSparse_lfjets_none"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
             } else {
-              registry.fill(HIST("hSparse_lfjets_matched"), jetpT, analysisJet.scoreML(), nTracks, analysisJet.mass(), weightEvt);
+              registry.fill(HIST("hSparse_lfjets_matched"), jetpT, jet.scoreML(), nTracks, jet.mass(), weightEvt);
             }
           }
         } else {
-          registry.fill(HIST("hSparse_Incljets"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+          registry.fill(HIST("hSparse_Incljets"), jetpT, jet.scoreML(), nTracks, weightEvt);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_bjets"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+            fillBJetHistograms(nOpenB, HIST("hSparse"), HIST("jets"), jetpT, jet.scoreML(), nTracks, weightEvt);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
-            registry.fill(HIST("hSparse_cjets"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+            registry.fill(HIST("hSparse_cjets"), jetpT, jet.scoreML(), nTracks, weightEvt);
           } else {
-            registry.fill(HIST("hSparse_lfjets"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+            registry.fill(HIST("hSparse_lfjets"), jetpT, jet.scoreML(), nTracks, weightEvt);
             if (jetFlavor == JetTaggingSpecies::none) {
-              registry.fill(HIST("hSparse_lfjets_none"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+              registry.fill(HIST("hSparse_lfjets_none"), jetpT, jet.scoreML(), nTracks, weightEvt);
             } else {
-              registry.fill(HIST("hSparse_lfjets_matched"), jetpT, analysisJet.scoreML(), nTracks, weightEvt);
+              registry.fill(HIST("hSparse_lfjets_matched"), jetpT, jet.scoreML(), nTracks, weightEvt);
             }
           }
         }
@@ -1129,39 +1181,39 @@ struct BjetTaggingGnn {
   // Same as fillMCDJetHistograms(), plus SV histograms (see fillSVHistograms()) and the SV-mass variant
   // of hSparse_Incljets (only when doDataDrivenSV is on); used by processMCDJetsSV.
   template <bool withSub, typename AnalysisJet, typename AnyTracks, typename AnySVs>
-  int8_t fillMCDJetHistogramsSV(AnalysisJet const& analysisJet, AnyTracks const& allTracks, AnySVs const& allSVs, float rho = 0.f, double weightEvt = 1.0)
+  int8_t fillMCDJetHistogramsSV(AnalysisJet const& jet, AnyTracks const& allTracks, AnySVs const& allSVs, int nOpenB, float rho, double weightEvt)
   {
-    auto [jetFlavor, nTracks] = fillMCDJetHistograms<withSub>(analysisJet, allTracks, rho, weightEvt);
-    float jetpT = withSub ? (analysisJet.pt() - rho * analysisJet.area()) : analysisJet.pt();
-    float massSV = fillSVHistograms<withSub>(analysisJet, allSVs, jetpT, weightEvt, jetFlavor);
+    auto [jetFlavor, nTracks] = fillMCDJetHistograms<withSub>(jet, allTracks, nOpenB, rho, weightEvt);
+    float jetpT = withSub ? (jet.pt() - rho * jet.area()) : jet.pt();
+    float massSV = fillSVHistograms<withSub>(jet, allSVs, jetpT, weightEvt, jetFlavor, nOpenB);
 
     if (doDataDriven && doDataDrivenSV) {
       if constexpr (withSub) {
-        registry.fill(HIST("hSparse_Incljets_sub"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+        registry.fill(HIST("hSparse_Incljets_sub"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
         if (jetFlavor == JetTaggingSpecies::beauty) {
-          registry.fill(HIST("hSparse_bjets_sub"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+          fillBJetHistograms(nOpenB, HIST("hSparse"), HIST("jets_sub"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
         } else if (jetFlavor == JetTaggingSpecies::charm) {
-          registry.fill(HIST("hSparse_cjets_sub"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+          registry.fill(HIST("hSparse_cjets_sub"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
         } else {
-          registry.fill(HIST("hSparse_lfjets_sub"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+          registry.fill(HIST("hSparse_lfjets_sub"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
           if (jetFlavor == JetTaggingSpecies::none) {
-            registry.fill(HIST("hSparse_lfjets_none_sub"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+            registry.fill(HIST("hSparse_lfjets_none_sub"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
           } else {
-            registry.fill(HIST("hSparse_lfjets_matched_sub"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+            registry.fill(HIST("hSparse_lfjets_matched_sub"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
           }
         }
       } else {
-        registry.fill(HIST("hSparse_Incljets"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+        registry.fill(HIST("hSparse_Incljets"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
         if (jetFlavor == JetTaggingSpecies::beauty) {
-          registry.fill(HIST("hSparse_bjets"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+          fillBJetHistograms(nOpenB, HIST("hSparse"), HIST("jets"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
         } else if (jetFlavor == JetTaggingSpecies::charm) {
-          registry.fill(HIST("hSparse_cjets"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+          registry.fill(HIST("hSparse_cjets"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
         } else {
-          registry.fill(HIST("hSparse_lfjets"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+          registry.fill(HIST("hSparse_lfjets"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
           if (jetFlavor == JetTaggingSpecies::none) {
-            registry.fill(HIST("hSparse_lfjets_none"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+            registry.fill(HIST("hSparse_lfjets_none"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
           } else {
-            registry.fill(HIST("hSparse_lfjets_matched"), jetpT, analysisJet.scoreML(), nTracks, massSV, weightEvt);
+            registry.fill(HIST("hSparse_lfjets_matched"), jetpT, jet.scoreML(), nTracks, massSV, weightEvt);
           }
         }
       }
@@ -1191,26 +1243,22 @@ struct BjetTaggingGnn {
     return false;
   }
 
-  // Shared entry checks for MCD collisions, used by processMCDJets(SV) and processMCDTracks:
-  // event selection, MC-outlier rejection (own and matched mcCollision's), and eval/train split.
-  template <typename AnalysisCollision>
-  bool isRejectedMCDCollision(AnalysisCollision const& collision)
+  // Physical collision selection matches the GNN definition/inference tasks.
+  // Keep dataset splitting separate in the MCD process entry checks.
+  template <bool isMCD, typename Collision>
+  bool isAcceptedCollision(Collision const& collision)
   {
-    if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits)) {
-      return true;
+    if (!(std::abs(collision.posZ()) < vertexZCut) ||
+        !jetderiveddatautilities::selectCollision(collision, eventSelectionBits)) {
+      return false;
     }
-    // Reject outlier MC collisions
-    if (collision.isOutlier()) {
-      return true;
+    if constexpr (isMCD) {
+      if (collision.isOutlier() ||
+          (collision.has_mcCollision() && collision.template mcCollision_as<AnalysisCollisionsMCP>().isOutlier())) {
+        return false;
+      }
     }
-    if (collision.has_mcCollision() && collision.template mcCollision_as<AnalysisCollisionsMCP>().isOutlier()) {
-      return true;
-    }
-    // Uses only collisionId % trainingDatasetRaioParam != 0 for evaluation dataset
-    if (trainingDatasetRatioParam && collision.collisionId() % trainingDatasetRatioParam == 0) {
-      return true;
-    }
-    return false;
+    return true;
   }
 
   template <typename AnalysisCollision>
@@ -1345,7 +1393,7 @@ struct BjetTaggingGnn {
   template <bool withSV, bool withSub, typename AnalysisJets, typename SecondaryVertices = void>
   void processDataJetsCommon(FilteredCollisions::iterator const& collision, AnalysisJets const& alljets, FilteredTracks const& allTracks, SecondaryVertices const* allSVs = nullptr)
   {
-    if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits)) {
+    if (!isAcceptedCollision<false>(collision)) {
       return;
     }
     // Keeps hCollCounter populated consistently across every process[Data,MCD]Jets(SV)(Sub) variant, not
@@ -1357,15 +1405,15 @@ struct BjetTaggingGnn {
 
     float rho = collision.rho();
 
-    for (const auto& analysisJet : alljets) {
-      if (!isAcceptedJet<FilteredTracks>(analysisJet)) {
+    for (const auto& jet : alljets) {
+      if (!isAcceptedJet<FilteredTracks>(jet)) {
         continue;
       }
 
       if constexpr (withSV) {
-        fillDataJetHistogramsSV<withSub>(analysisJet, allTracks, *allSVs, rho);
+        fillDataJetHistogramsSV<withSub>(jet, allTracks, *allSVs, rho);
       } else {
-        fillDataJetHistograms<withSub>(analysisJet, allTracks, rho);
+        fillDataJetHistograms<withSub>(jet, allTracks, rho);
       }
     }
   }
@@ -1405,7 +1453,7 @@ struct BjetTaggingGnn {
       return;
     }
 
-    if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits)) {
+    if (!isAcceptedCollision<false>(collision)) {
       return;
     }
     registry.fill(HIST("h_event_counter"), 0.0); // Coll+TVX+NoTFB+NoITSROFB+Zvtx
@@ -1414,12 +1462,12 @@ struct BjetTaggingGnn {
 
     float rho = collision.rho();
 
-    for (const auto& analysisJet : alljets) {
-      if (!isAcceptedJet<FilteredTracks>(analysisJet)) {
+    for (const auto& jet : alljets) {
+      if (!isAcceptedJet<FilteredTracks>(jet)) {
         continue;
       }
 
-      fillDataJetHistograms<false>(analysisJet, allTracks, rho);
+      fillDataJetHistograms<false>(jet, allTracks, rho);
     }
   }
   PROCESS_SWITCH(BjetTaggingGnn, processDataJetsTrig, "jet information in software triggered Data", false);
@@ -1435,7 +1483,7 @@ struct BjetTaggingGnn {
       return;
     }
 
-    if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits)) {
+    if (!isAcceptedCollision<false>(collision)) {
       return;
     }
     registry.fill(HIST("h_event_counter"), 0.0); // Coll+TVX+NoTFB+NoITSROFB+Zvtx
@@ -1444,12 +1492,12 @@ struct BjetTaggingGnn {
 
     float rho = collision.rho();
 
-    for (const auto& analysisJet : alljets) {
-      if (!isAcceptedJet<FilteredTracks>(analysisJet)) {
+    for (const auto& jet : alljets) {
+      if (!isAcceptedJet<FilteredTracks>(jet)) {
         continue;
       }
 
-      fillDataJetHistograms<true>(analysisJet, allTracks, rho);
+      fillDataJetHistograms<true>(jet, allTracks, rho);
     }
   }
   PROCESS_SWITCH(BjetTaggingGnn, processDataJetsTrigSub, "jet information in software triggered Data, UE(rho*area)-subtracted jet pT", false);
@@ -1458,12 +1506,12 @@ struct BjetTaggingGnn {
   {
     EvtSelFlag evtselCode = fillCollCounter(collision);
 
-    for (const auto& analysisJet : alljets) {
-      if (!isAcceptedJet<FilteredTracks>(analysisJet)) {
+    for (const auto& jet : alljets) {
+      if (!isAcceptedJet<FilteredTracks>(jet)) {
         continue;
       }
 
-      fillEvtSelStages(HIST("h2_jetpT_evtsel"), analysisJet.pt(), evtselCode, 1.0, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+      fillEvtSelStages(HIST("h2_jetpT_evtsel"), jet.pt(), evtselCode, 1.0, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
     }
   }
   PROCESS_SWITCH(BjetTaggingGnn, processDataJetsSel, "jet information in Data (event selection)", false);
@@ -1474,20 +1522,20 @@ struct BjetTaggingGnn {
 
     float rho = collision.rho();
 
-    for (const auto& analysisJet : alljets) {
-      if (!isAcceptedJet<FilteredTracks>(analysisJet)) {
+    for (const auto& jet : alljets) {
+      if (!isAcceptedJet<FilteredTracks>(jet)) {
         continue;
       }
 
-      float jetptSub = analysisJet.pt() - rho * analysisJet.area();
-      fillEvtSelStages(HIST("h2_jetpT_evtsel_sub"), jetptSub, evtselCode, 1.0, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+      float jetpTSub = jet.pt() - rho * jet.area();
+      fillEvtSelStages(HIST("h2_jetpT_evtsel_sub"), jetpTSub, evtselCode, 1.0, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
     }
   }
   PROCESS_SWITCH(BjetTaggingGnn, processDataJetsSelSub, "jet information in Data (event selection), UE(rho*area)-subtracted jet pT", false);
 
   void processDataTracks(FilteredCollisions::iterator const& collision, AnalysisTracks const& tracks)
   {
-    if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits)) {
+    if (!isAcceptedCollision<false>(collision)) {
       return;
     }
 
@@ -1516,9 +1564,13 @@ struct BjetTaggingGnn {
   // `withSV` selects the branch at compile time via `if constexpr` (bool-template-flag + defaulted-pointer
   // pattern, matches PWGHF/D2H/Tasks/taskCharmPolarisation.cxx's `WithEp`/`QVecs*`).
   template <bool withSV, bool withSub, typename AnalysisJets, typename SecondaryVertices = void>
-  void processMCDJetsCommon(FilteredCollisionsMCD::iterator const& collision, AnalysisJets const& MCDjets, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, SecondaryVertices const* allSVs = nullptr)
+  void processMCDJetsCommon(FilteredCollisionsMCD::iterator const& collision, AnalysisJets const& MCDjets, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, MCDJetMultiplicities const& mcdMultiplicities, MCPJetMultiplicities const& mcpMultiplicities, SecondaryVertices const* allSVs = nullptr)
   {
-    if (isRejectedMCDCollision(collision)) {
+    if (!isAcceptedCollision<true>(collision)) {
+      return;
+    }
+    // Uses only collisionId % trainingDatasetRatioParam != 0 for evaluation.
+    if (trainingDatasetRatioParam && collision.collisionId() % trainingDatasetRatioParam == 0) {
       return;
     }
     bool matchedMcColl = collision.has_mcCollision();
@@ -1540,43 +1592,44 @@ struct BjetTaggingGnn {
     // Store matched particle jet indices to avoid double-counting in mcpjets loop
     std::unordered_set<uint32_t> matchedMcpJetIndices;
 
-    for (const auto& analysisJet : MCDjets) {
-      if (!isAcceptedJet<FilteredTracksMCD>(analysisJet)) {
+    for (const auto& jet : MCDjets) {
+      if (!isAcceptedJet<FilteredTracksMCD>(jet)) {
         continue;
       }
 
+      const int nOpenB = getNOpenB(mcdMultiplicities, jet.globalIndex());
       int8_t jetFlavor = 0;
       if constexpr (withSV) {
-        jetFlavor = fillMCDJetHistogramsSV<withSub>(analysisJet, allTracks, *allSVs, rho, weightEvt);
+        jetFlavor = fillMCDJetHistogramsSV<withSub>(jet, allTracks, *allSVs, nOpenB, rho, weightEvt);
       } else {
-        jetFlavor = fillMCDJetHistograms<withSub>(analysisJet, allTracks, rho, weightEvt).jetFlavor;
+        jetFlavor = fillMCDJetHistograms<withSub>(jet, allTracks, nOpenB, rho, weightEvt).jetFlavor;
       }
 
       if (!matchedMcColl) {
         continue;
       }
-      float jetpT = withSub ? (analysisJet.pt() - rho * analysisJet.area()) : analysisJet.pt();
+      float jetpT = withSub ? (jet.pt() - rho * jet.area()) : jet.pt();
       bool matchedJet = false;
       // Everything below is jetpT/mcpJetpT-dependent, so the whole block is duplicated once per `withSub`
       // with the "_sub"-suffixed HIST names.
-      for (const auto& mcpjet : analysisJet.template matchedJetGeo_as<FilteredMCPJets>()) {
+      for (const auto& mcpjet : jet.template matchedJetGeo_as<FilteredMCPJets>()) {
         // matchedJetGeo_as is not Filtered.
         if (mcpjet.pt() < jetPtMin || mcpjet.pt() >= jetPtMax || mcpjet.eta() >= jetEtaMax - mcpjet.r() / 100.f || mcpjet.eta() <= jetEtaMin + mcpjet.r() / 100.f) {
           continue;
         }
         matchedJet = true;
         matchedMcpJetIndices.insert(mcpjet.globalIndex());
-        float mcpJetpT = withSub ? (mcpjet.pt() - rhoMc * mcpjet.area()) : mcpjet.pt();
+        float mcpJetpT = withSubMcp ? (mcpjet.pt() - rhoMc * mcpjet.area()) : mcpjet.pt();
         if constexpr (withSub) {
           registry.fill(HIST("h2_Response_DetjetpT_PartjetpT_sub"), jetpT, mcpJetpT, weightEvt);
           registry.fill(HIST("h_jetpT_matched_sub"), jetpT, weightEvt);
           registry.fill(HIST("h_jetpT_particle_matched_sub"), mcpJetpT, weightEvt);
           registry.fill(HIST("hSparse_pthat_jetpT_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched jets
-          registry.fill(HIST("h2_jetpT_matched_flavor_sub"), jetpT, getJetFlavorCat(jetFlavor), weightEvt);
-          registry.fill(HIST("h2_jetpT_particle_matched_flavor_sub"), mcpJetpT, getJetFlavorCat(jetFlavor), weightEvt);
+          fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT_matched"), HIST("_sub"), jetpT, weightEvt);
+          fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT_particle_matched"), HIST("_sub"), mcpJetpT, weightEvt);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("h2_Response_DetjetpT_PartjetpT_b_sub"), jetpT, mcpJetpT, weightEvt);
-            registry.fill(HIST("hSparse_pthat_jetpT_b_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched b-jets
+            fillBJetHistograms(nOpenB, HIST("h2_Response_DetjetpT_PartjetpT"), HIST("_sub"), jetpT, mcpJetpT, weightEvt);
+            fillBJetHistograms(nOpenB, HIST("hSparse_pthat_jetpT"), HIST("_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched b-jets
           } else if (jetFlavor == JetTaggingSpecies::charm) {
             registry.fill(HIST("h2_Response_DetjetpT_PartjetpT_c_sub"), jetpT, mcpJetpT, weightEvt);
             registry.fill(HIST("hSparse_pthat_jetpT_c_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched c-jets
@@ -1588,11 +1641,11 @@ struct BjetTaggingGnn {
           registry.fill(HIST("h_jetpT_matched"), jetpT, weightEvt);
           registry.fill(HIST("h_jetpT_particle_matched"), mcpJetpT, weightEvt);
           registry.fill(HIST("hSparse_pthat_jetpT"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched jets
-          registry.fill(HIST("h2_jetpT_matched_flavor"), jetpT, getJetFlavorCat(jetFlavor), weightEvt);
-          registry.fill(HIST("h2_jetpT_particle_matched_flavor"), mcpJetpT, getJetFlavorCat(jetFlavor), weightEvt);
+          fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT_matched"), HIST(""), jetpT, weightEvt);
+          fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT_particle_matched"), HIST(""), mcpJetpT, weightEvt);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("h2_Response_DetjetpT_PartjetpT_b"), jetpT, mcpJetpT, weightEvt);
-            registry.fill(HIST("hSparse_pthat_jetpT_b"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched b-jets
+            fillBJetHistograms(nOpenB, HIST("h2_Response_DetjetpT_PartjetpT"), HIST(""), jetpT, mcpJetpT, weightEvt);
+            fillBJetHistograms(nOpenB, HIST("hSparse_pthat_jetpT"), HIST(""), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched b-jets
           } else if (jetFlavor == JetTaggingSpecies::charm) {
             registry.fill(HIST("h2_Response_DetjetpT_PartjetpT_c"), jetpT, mcpJetpT, weightEvt);
             registry.fill(HIST("hSparse_pthat_jetpT_c"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, mcpJetpT, weightEvt); // Matched c-jets
@@ -1603,14 +1656,14 @@ struct BjetTaggingGnn {
       }
       if (!matchedJet) {
         if constexpr (withSub) {
-          registry.fill(HIST("hSparse_pthat_jetpT_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -1.f, weightEvt); // Fake jets, overflow-pTpart jets
+          registry.fill(HIST("hSparse_pthat_jetpT_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -999.f, weightEvt); // Fake jets, overflow-pTpart jets
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_pthat_jetpT_b_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -1.f, weightEvt); // Overflow-pTpart b-jets
+            fillBJetHistograms(nOpenB, HIST("hSparse_pthat_jetpT"), HIST("_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -999.f, weightEvt); // Overflow-pTpart b-jets
           }
         } else {
-          registry.fill(HIST("hSparse_pthat_jetpT"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -1.f, weightEvt); // Fake jets, overflow-pTpart jets
+          registry.fill(HIST("hSparse_pthat_jetpT"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -999.f, weightEvt); // Fake jets, overflow-pTpart jets
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_pthat_jetpT_b"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -1.f, weightEvt); // Overflow-pTpart b-jets
+            fillBJetHistograms(nOpenB, HIST("hSparse_pthat_jetpT"), HIST(""), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), jetpT, -999.f, weightEvt); // Overflow-pTpart b-jets
           }
         }
       }
@@ -1623,61 +1676,63 @@ struct BjetTaggingGnn {
     // Fill histograms for jets matched to the analysis event selection
     const auto& mcpjetspermcpcollision = MCPjets.sliceBy(mcpjetsPerMCPCollision, collision.mcCollisionId());
     for (const auto& mcpjet : mcpjetspermcpcollision) {
-      float mcpJetpT = withSub ? (mcpjet.pt() - rhoMc * mcpjet.area()) : mcpjet.pt();
+      float mcpJetpT = withSubMcp ? (mcpjet.pt() - rhoMc * mcpjet.area()) : mcpjet.pt();
       int8_t jetFlavor = mcpjet.origin();
+      const int nOpenB = getNOpenB(mcpMultiplicities, mcpjet.globalIndex());
+
       if constexpr (withSub) {
         registry.fill(HIST("h_jetpT_particle_sub"), mcpJetpT, weightEvt);
-        // Fill hSparse_pthat_jetpT only for unmatched particle jets (reco pT = -1)
+        fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT_particle"), HIST("_sub"), mcpJetpT, weightEvt);
+        // Fill hSparse_pthat_jetpT only for unmatched particle jets (reco pT = -999)
         if (!matchedMcpJetIndices.contains(mcpjet.globalIndex())) {
-          registry.fill(HIST("hSparse_pthat_jetpT_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -1.f, mcpJetpT, weightEvt); // Missing jets, overflow-pTreco jets
+          registry.fill(HIST("hSparse_pthat_jetpT_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -999.f, mcpJetpT, weightEvt); // Missing jets, overflow-pTreco jets
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_pthat_jetpT_b_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -1.f, mcpJetpT, weightEvt); // Missing b-jets, overflow-pTpart b-jets
+            fillBJetHistograms(nOpenB, HIST("hSparse_pthat_jetpT"), HIST("_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -999.f, mcpJetpT, weightEvt); // Missing b-jets, overflow-pTpart b-jets
           } else if (jetFlavor == JetTaggingSpecies::charm) {
-            registry.fill(HIST("hSparse_pthat_jetpT_c_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -1.f, mcpJetpT, weightEvt); // Missing c-jets, overflow-pTpart c-jets
+            registry.fill(HIST("hSparse_pthat_jetpT_c_sub"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -999.f, mcpJetpT, weightEvt); // Missing c-jets, overflow-pTpart c-jets
           }
         }
-        registry.fill(HIST("h2_jetpT_particle_flavor_sub"), mcpJetpT, getJetFlavorCat(jetFlavor), weightEvt);
       } else {
         registry.fill(HIST("h_jetpT_particle"), mcpJetpT, weightEvt);
-        // Fill hSparse_pthat_jetpT only for unmatched particle jets (reco pT = -1)
+        fillJetFlavorHistograms(jetFlavor, nOpenB, HIST("h2_jetpT_particle"), HIST(""), mcpJetpT, weightEvt);
+        // Fill hSparse_pthat_jetpT only for unmatched particle jets (reco pT = -999)
         if (!matchedMcpJetIndices.contains(mcpjet.globalIndex())) {
-          registry.fill(HIST("hSparse_pthat_jetpT"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -1.f, mcpJetpT, weightEvt); // Missing jets, overflow-pTreco jets
+          registry.fill(HIST("hSparse_pthat_jetpT"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -999.f, mcpJetpT, weightEvt); // Missing jets, overflow-pTreco jets
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            registry.fill(HIST("hSparse_pthat_jetpT_b"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -1.f, mcpJetpT, weightEvt); // Missing b-jets, overflow-pTpart b-jets
+            fillBJetHistograms(nOpenB, HIST("hSparse_pthat_jetpT"), HIST(""), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -999.f, mcpJetpT, weightEvt); // Missing b-jets, overflow-pTpart b-jets
           } else if (jetFlavor == JetTaggingSpecies::charm) {
-            registry.fill(HIST("hSparse_pthat_jetpT_c"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -1.f, mcpJetpT, weightEvt); // Missing c-jets, overflow-pTpart c-jets
+            registry.fill(HIST("hSparse_pthat_jetpT_c"), collision.template mcCollision_as<AnalysisCollisionsMCP>().ptHard(), -999.f, mcpJetpT, weightEvt); // Missing c-jets, overflow-pTpart c-jets
           }
         }
-        registry.fill(HIST("h2_jetpT_particle_flavor"), mcpJetpT, getJetFlavorCat(jetFlavor), weightEvt);
       }
     }
   }
 
-  void processMCDJets(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/)
+  void processMCDJets(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/, MCDJetMultiplicities const& mcdMultiplicities, MCPJetMultiplicities const& mcpMultiplicities)
   {
-    processMCDJetsCommon<false, false>(collision, MCDjets, allTracks, MCPjets);
+    processMCDJetsCommon<false, false>(collision, MCDjets, allTracks, MCPjets, mcdMultiplicities, mcpMultiplicities);
   }
   PROCESS_SWITCH(BjetTaggingGnn, processMCDJets, "jet information in MC", false);
 
-  void processMCDJetsSub(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/)
+  void processMCDJetsSub(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/, MCDJetMultiplicities const& mcdMultiplicities, MCPJetMultiplicities const& mcpMultiplicities)
   {
-    processMCDJetsCommon<false, true>(collision, MCDjets, allTracks, MCPjets);
+    processMCDJetsCommon<false, true>(collision, MCDjets, allTracks, MCPjets, mcdMultiplicities, mcpMultiplicities);
   }
   PROCESS_SWITCH(BjetTaggingGnn, processMCDJetsSub, "jet information in MC, UE(rho*area)-subtracted jet pT", false);
 
-  void processMCDJetsSV(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJetsSV const& MCDjets, aod::MCDSecondaryVertex3Prongs const& allSVs, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/)
+  void processMCDJetsSV(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJetsSV const& MCDjets, aod::MCDSecondaryVertex3Prongs const& allSVs, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/, MCDJetMultiplicities const& mcdMultiplicities, MCPJetMultiplicities const& mcpMultiplicities)
   {
-    processMCDJetsCommon<true, false>(collision, MCDjets, allTracks, MCPjets, &allSVs);
+    processMCDJetsCommon<true, false>(collision, MCDjets, allTracks, MCPjets, mcdMultiplicities, mcpMultiplicities, &allSVs);
   }
   PROCESS_SWITCH(BjetTaggingGnn, processMCDJetsSV, "jet information in MC with secondary vertex info", false);
 
-  void processMCDJetsSVSub(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJetsSV const& MCDjets, aod::MCDSecondaryVertex3Prongs const& allSVs, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/)
+  void processMCDJetsSVSub(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJetsSV const& MCDjets, aod::MCDSecondaryVertex3Prongs const& allSVs, FilteredTracksMCD const& allTracks, FilteredMCPJets const& MCPjets, aod::JetParticles const& /*mcParticles*/, AnalysisCollisionsMCP const& /*mcCollisions*/, MCDJetMultiplicities const& mcdMultiplicities, MCPJetMultiplicities const& mcpMultiplicities)
   {
-    processMCDJetsCommon<true, true>(collision, MCDjets, allTracks, MCPjets, &allSVs);
+    processMCDJetsCommon<true, true>(collision, MCDjets, allTracks, MCPjets, mcdMultiplicities, mcpMultiplicities, &allSVs);
   }
   PROCESS_SWITCH(BjetTaggingGnn, processMCDJetsSVSub, "jet information in MC with secondary vertex info, UE(rho*area)-subtracted jet pT", false);
 
-  void processMCDJetsSel(AnalysisCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& /*allTracks*/, FilteredMCPJets const& /*MCPjets*/, AnalysisCollisionsMCP const& /*mcCollisions*/)
+  void processMCDJetsSel(AnalysisCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& /*allTracks*/, FilteredMCPJets const& /*MCPjets*/, AnalysisCollisionsMCP const& /*mcCollisions*/, MCDJetMultiplicities const& mcdMultiplicities)
   {
     // Reject outlier MC collisions
     if (collision.isOutlier()) {
@@ -1690,24 +1745,24 @@ struct BjetTaggingGnn {
     float weightEvt = useEventWeight ? collision.weight() : 1.f;
     EvtSelFlag evtselCode = fillCollCounter(collision, weightEvt);
 
-    for (const auto& analysisJet : MCDjets) {
-      if (!isAcceptedJet<FilteredTracksMCD>(analysisJet)) {
+    for (const auto& jet : MCDjets) {
+      if (!isAcceptedJet<FilteredTracksMCD>(jet)) {
         continue;
       }
 
-      int8_t jetFlavor = analysisJet.origin();
+      int8_t jetFlavor = jet.origin();
 
-      fillEvtSelStages(HIST("h2_jetpT_evtsel"), analysisJet.pt(), evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+      fillEvtSelStages(HIST("h2_jetpT_evtsel"), jet.pt(), evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       if (jetFlavor == JetTaggingSpecies::beauty) {
-        fillEvtSelStages(HIST("h2_jetpT_evtsel_b"), analysisJet.pt(), evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+        fillBJetEvtSelStages(getNOpenB(mcdMultiplicities, jet.globalIndex()), HIST("h2_jetpT_evtsel"), HIST(""), jet.pt(), evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       } else if (jetFlavor == JetTaggingSpecies::charm) {
-        fillEvtSelStages(HIST("h2_jetpT_evtsel_c"), analysisJet.pt(), evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+        fillEvtSelStages(HIST("h2_jetpT_evtsel_c"), jet.pt(), evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       }
     }
   }
   PROCESS_SWITCH(BjetTaggingGnn, processMCDJetsSel, "jet information in MC (event selection)", false);
 
-  void processMCDJetsSelSub(AnalysisCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& /*allTracks*/, FilteredMCPJets const& /*MCPjets*/, AnalysisCollisionsMCP const& /*mcCollisions*/)
+  void processMCDJetsSelSub(AnalysisCollisionsMCD::iterator const& collision, FilteredMCDJets const& MCDjets, FilteredTracksMCD const& /*allTracks*/, FilteredMCPJets const& /*MCPjets*/, AnalysisCollisionsMCP const& /*mcCollisions*/, MCDJetMultiplicities const& mcdMultiplicities)
   {
     // Reject outlier MC collisions
     if (collision.isOutlier()) {
@@ -1722,19 +1777,19 @@ struct BjetTaggingGnn {
 
     float rho = collision.rho();
 
-    for (const auto& analysisJet : MCDjets) {
-      if (!isAcceptedJet<FilteredTracksMCD>(analysisJet)) {
+    for (const auto& jet : MCDjets) {
+      if (!isAcceptedJet<FilteredTracksMCD>(jet)) {
         continue;
       }
 
-      int8_t jetFlavor = analysisJet.origin();
-      float jetptSub = analysisJet.pt() - rho * analysisJet.area();
+      int8_t jetFlavor = jet.origin();
+      float jetpTSub = jet.pt() - rho * jet.area();
 
-      fillEvtSelStages(HIST("h2_jetpT_evtsel_sub"), jetptSub, evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+      fillEvtSelStages(HIST("h2_jetpT_evtsel_sub"), jetpTSub, evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       if (jetFlavor == JetTaggingSpecies::beauty) {
-        fillEvtSelStages(HIST("h2_jetpT_evtsel_b_sub"), jetptSub, evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+        fillBJetEvtSelStages(getNOpenB(mcdMultiplicities, jet.globalIndex()), HIST("h2_jetpT_evtsel"), HIST("_sub"), jetpTSub, evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       } else if (jetFlavor == JetTaggingSpecies::charm) {
-        fillEvtSelStages(HIST("h2_jetpT_evtsel_c_sub"), jetptSub, evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
+        fillEvtSelStages(HIST("h2_jetpT_evtsel_c_sub"), jetpTSub, evtselCode, weightEvt, kEvtSelStageRecoFirst, kEvtSelStageRecoLast);
       }
     }
   }
@@ -1742,11 +1797,11 @@ struct BjetTaggingGnn {
 
   PresliceUnsorted<AnalysisCollisionsMCD> collisionsPerMCPCollision = aod::jmccollisionlb::mcCollisionId;
 
-  // `withSub` selects UE(rho*area)-subtracted mcp-jet pT + the "_sub"-suffixed evtsel histogram names below
-  // instead of raw pT + the unsuffixed names. hMcCollCounter/h_vertexZ_truth*/h_event_counter_mcp aren't
-  // jet-pT-dependent and always use the plain name.
+  // `withSub` selects the "_sub"-suffixed evtsel histogram names; `withSubMcp` independently selects
+  // UE(rho*area)-subtracted MCP jet pT instead of raw pT. hMcCollCounter/h_vertexZ_truth*/h_event_counter_mcp
+  // aren't jet-pT-dependent and always use the plain name.
   template <bool withSub>
-  void processMCPJetsCommon(AnalysisCollisionsMCP const& mcCollisions, FilteredMCPJets const& mcpjets, AnalysisCollisionsMCD const& collisions, aod::JBCs const&)
+  void processMCPJetsCommon(AnalysisCollisionsMCP const& mcCollisions, FilteredMCPJets const& mcpjets, AnalysisCollisionsMCD const& collisions, aod::JBCs const&, MCPJetMultiplicities const& mcpMultiplicities)
   {
     // Subscribing AnalysisCollisionsMCP::iterator causes an issue related to unsorted JMcCollisionLbs index.
     for (const auto& mcCollision : mcCollisions) {
@@ -1763,7 +1818,7 @@ struct BjetTaggingGnn {
       // above (which can be 0, 1, or split into several matchedCollisions) - no slicing/size check needed.
       const auto& matchedBC = mcCollision.bc_as<aod::JBCs>();
 
-      float rho = mcCollision.rho();
+      float rhoMc = mcCollision.rho();
       float weightEvt = useEventWeight ? mcCollision.weight() : 1.f;
 
       EvtSelFlag evtselCode = EvtSelFlag::INEL;
@@ -1845,33 +1900,35 @@ struct BjetTaggingGnn {
       for (const auto& mcpjet : mcpjetspermcpcollision) {
 
         int8_t jetFlavor = mcpjet.origin();
-        float mcpJetpT = withSub ? (mcpjet.pt() - rho * mcpjet.area()) : mcpjet.pt();
+        const int nOpenB = getNOpenB(mcpMultiplicities, mcpjet.globalIndex());
+        float mcpJetpT = withSubMcp ? (mcpjet.pt() - rhoMc * mcpjet.area()) : mcpjet.pt();
 
+        // Histogram names follow withSub; mcpJetpT follows withSubMcp.
         if constexpr (withSub) {
           fillEvtSelStages(HIST("h2_jetpT_particle_evtsel_sub"), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            fillEvtSelStages(HIST("h2_jetpT_particle_evtsel_b_sub"), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
+            fillBJetEvtSelStages(nOpenB, HIST("h2_jetpT_particle_evtsel"), HIST("_sub"), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
             fillEvtSelStages(HIST("h2_jetpT_particle_evtsel_c_sub"), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
           }
 
           fillEvtSelStages(HIST("h2_jetpT_particle_evtselbc_sub"), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            fillEvtSelStages(HIST("h2_jetpT_particle_evtselbc_b_sub"), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
+            fillBJetEvtSelStages(nOpenB, HIST("h2_jetpT_particle_evtselbc"), HIST("_sub"), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
             fillEvtSelStages(HIST("h2_jetpT_particle_evtselbc_c_sub"), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
           }
         } else {
           fillEvtSelStages(HIST("h2_jetpT_particle_evtsel"), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            fillEvtSelStages(HIST("h2_jetpT_particle_evtsel_b"), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
+            fillBJetEvtSelStages(nOpenB, HIST("h2_jetpT_particle_evtsel"), HIST(""), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
             fillEvtSelStages(HIST("h2_jetpT_particle_evtsel_c"), mcpJetpT, evtselCode, weightEvt, 0, kEvtSelStages.size() - 1);
           }
 
           fillEvtSelStages(HIST("h2_jetpT_particle_evtselbc"), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
           if (jetFlavor == JetTaggingSpecies::beauty) {
-            fillEvtSelStages(HIST("h2_jetpT_particle_evtselbc_b"), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
+            fillBJetEvtSelStages(nOpenB, HIST("h2_jetpT_particle_evtselbc"), HIST(""), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
           } else if (jetFlavor == JetTaggingSpecies::charm) {
             fillEvtSelStages(HIST("h2_jetpT_particle_evtselbc_c"), mcpJetpT, evtselBCCode, weightEvt, 0, kEvtSelStages.size() - 1);
           }
@@ -1880,15 +1937,15 @@ struct BjetTaggingGnn {
     }
   }
 
-  void processMCPJets(AnalysisCollisionsMCP const& mcCollisions, FilteredMCPJets const& mcpjets, AnalysisCollisionsMCD const& collisions, aod::JBCs const& bcs)
+  void processMCPJets(AnalysisCollisionsMCP const& mcCollisions, FilteredMCPJets const& mcpjets, AnalysisCollisionsMCD const& collisions, aod::JBCs const& bcs, MCPJetMultiplicities const& mcpMultiplicities)
   {
-    processMCPJetsCommon<false>(mcCollisions, mcpjets, collisions, bcs);
+    processMCPJetsCommon<false>(mcCollisions, mcpjets, collisions, bcs, mcpMultiplicities);
   }
   PROCESS_SWITCH(BjetTaggingGnn, processMCPJets, "mc collision information", false);
 
-  void processMCPJetsSub(AnalysisCollisionsMCP const& mcCollisions, FilteredMCPJets const& mcpjets, AnalysisCollisionsMCD const& collisions, aod::JBCs const& bcs)
+  void processMCPJetsSub(AnalysisCollisionsMCP const& mcCollisions, FilteredMCPJets const& mcpjets, AnalysisCollisionsMCD const& collisions, aod::JBCs const& bcs, MCPJetMultiplicities const& mcpMultiplicities)
   {
-    processMCPJetsCommon<true>(mcCollisions, mcpjets, collisions, bcs);
+    processMCPJetsCommon<true>(mcCollisions, mcpjets, collisions, bcs, mcpMultiplicities);
   }
   PROCESS_SWITCH(BjetTaggingGnn, processMCPJetsSub, "mc collision information, UE(rho*area)-subtracted jet pT", false);
 
@@ -1896,7 +1953,11 @@ struct BjetTaggingGnn {
 
   void processMCDTracks(FilteredCollisionsMCD::iterator const& collision, AnalysisTracksMCD const& tracks, AnalysisCollisionsMCP const& /*mcCollisions*/, aod::JetParticles const& allParticles)
   {
-    if (isRejectedMCDCollision(collision)) {
+    if (!isAcceptedCollision<true>(collision)) {
+      return;
+    }
+    // Uses only collisionId % trainingDatasetRatioParam != 0 for evaluation.
+    if (trainingDatasetRatioParam != 0 && collision.collisionId() % trainingDatasetRatioParam == 0) {
       return;
     }
     bool matchedMcColl = collision.has_mcCollision();

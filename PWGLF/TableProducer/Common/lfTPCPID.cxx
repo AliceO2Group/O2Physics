@@ -112,8 +112,8 @@ struct bbParams {
   bool requirePostCalib = true;  // Flag to force the post calib. to be required, if not found, it will trigger a fatal error
   bool takeFromCcdb = false;     // Flag to get the parameters from the CCDB
   bool takePostFromCcdb = false; // Flag to get the post calib parameters from the CCDB
-  std::string ccdbPath = "";     // Path to the CCDB object
-  std::string ccdbPathPost = ""; // Path to the CCDB object for the post calib
+  std::string ccdbPath;          // Path to the CCDB object
+  std::string ccdbPathPost;      // Path to the CCDB object for the post calib
   int lastRunNumber = 0;         // Last processed run
   bool isSimple = false;         // Flag to use only the Bethe-Bloch parameters without the charge exponent and the MIP value
 
@@ -203,7 +203,7 @@ struct bbParams {
   void setValues(TList* l)
   {
     const char* bbname = Form("BBParameter_%s", name.c_str());
-    TH1F* h = static_cast<TH1F*>(l->FindObject(bbname));
+    TH1F* h = dynamic_cast<TH1F*>(l->FindObject(bbname));
     if (!h) {
       l->ls();
       LOG(fatal) << "bbParams `" << name << "` :: did not find BetheBloch parametrization " << bbname << " in the input list";
@@ -237,9 +237,9 @@ struct bbParams {
     } else {
       TString cn = obj->ClassName();
       if (cn.Contains("TF1")) {
-        postCorrectionFun = static_cast<TF1*>(l->FindObject(obj->GetName()));
+        postCorrectionFun = dynamic_cast<TF1*>(l->FindObject(obj->GetName()));
       } else if (cn.Contains("TGraph")) {
-        postCorrection = static_cast<TGraph*>(l->FindObject(obj->GetName()));
+        postCorrection = dynamic_cast<TGraph*>(l->FindObject(obj->GetName()));
       } else {
         LOG(fatal) << "Cannot hanlde class " << cn << " for post calib object " << objname;
       }
@@ -255,9 +255,9 @@ struct bbParams {
     } else {
       TString cn = obj->ClassName();
       if (cn.Contains("TF1")) {
-        postCorrectionFunSigma = static_cast<TF1*>(l->FindObject(obj->GetName()));
+        postCorrectionFunSigma = dynamic_cast<TF1*>(l->FindObject(obj->GetName()));
       } else if (cn.Contains("TGraph")) {
-        postCorrectionSigma = static_cast<TGraph*>(l->FindObject(obj->GetName()));
+        postCorrectionSigma = dynamic_cast<TGraph*>(l->FindObject(obj->GetName()));
       } else {
         LOG(fatal) << "Cannot hanlde class " << cn << " for post calib sigma object " << objname;
       }
@@ -349,7 +349,7 @@ struct bbParams {
         if (!f->IsOpen()) {
           LOG(fatal) << "The input file " << f->GetName() << " is not open";
         }
-        TList* l = static_cast<TList*>(f->Get("ccdb_object"));
+        TList* l = dynamic_cast<TList*>(f->Get("ccdb_object"));
         if (!l) {
           f->ls();
           LOG(fatal) << "The input file " << post << " does not contain the TList ccdb_object";
@@ -467,7 +467,7 @@ struct lfTpcPid {
   Produces<o2::aod::pidTPCLfFullAl> tablePIDFullAl;
 
   // Input parameters
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<bool> skipTPCOnly{"skipTPCOnly", true, "Flag to skip TPC only tracks (faster but affects the analyses that use TPC only tracks)"};
   Configurable<bool> fatalOnNonExisting{"fatalOnNonExisting", true, "Fatal message if calibrations not found on the CCDB"};
 

@@ -10,11 +10,15 @@
 // or submit itself to any jurisdiction.
 
 /// \file mlBasedTrackSelector.cxx
-/// \brief D± → π± K∓ π± and D_s± → K± K∓ π± skimming with track-level ML
+/// \brief D± → π± K∓ π±, D_s± → K± K∓ π±, Λc± → p± K∓ π± and Ξc± → p± K∓ π± skimming with a
+///        track-level ML model: one multi-class model, a cut on the background score and on the score of
+///        each prong role (prompt and non-prompt classes summed), then 3-prong combinatorics of the tracks
+///        whose roles match
 /// TEST ONLY, PLEASE DO NOT USE FOR ANALYSIS
 /// \author Fabrizio Chinu <fabrizio.chinu@cern.ch>, Universita and INFN Torino
 
 #include "PWGHF/Core/CentralityEstimation.h"
+#include "PWGHF/Core/DecayChannels.h"
 #include "PWGHF/Core/HfMlResponseHfTracks.h"
 #include "PWGHF/Core/SelectorCuts.h"
 #include "PWGHF/DataModel/AliasTables.h"
@@ -22,6 +26,7 @@
 #include "PWGHF/Utils/utilsAnalysis.h"
 #include "PWGHF/Utils/utilsBfieldCCDB.h"
 #include "PWGHF/Utils/utilsEvSelHf.h"
+#include "PWGHF/Utils/utilsMcMatching.h"
 
 #include "Common/CCDB/TriggerAliases.h"
 #include "Common/Core/RecoDecay.h"
@@ -68,6 +73,7 @@
 #include <cstdint>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace o2;
@@ -89,44 +95,110 @@ enum CandidateType {
   NCandidateTypes
 };
 
-/// The two 3-prong channels handled by this task.
+/// The 3-prong channels handled by this task.
 enum Channel3Prong {
   ChannelDplusToPiKPi = 0,
   ChannelDsToKKPi,
+  ChannelLcToPKPi,
+  ChannelXicToPKPi,
   NChannels3Prong
 };
 
 constexpr std::array<int, NChannels3Prong> DecayTypeOfChannel{
   hf_cand_3prong::DecayType::DplusToPiKPi,
-  hf_cand_3prong::DecayType::DsToKKPi};
+  hf_cand_3prong::DecayType::DsToKKPi,
+  hf_cand_3prong::DecayType::LcToPKPi,
+  hf_cand_3prong::DecayType::XicToPKPi};
 
 /// Bit positions of aod::HfSelTrack::isIdentifiedPid filled by this task: the decision of the
 /// track-level model, one bit per (channel, role). A track can be pion-like for one channel and
-/// kaon-like for the other, so the four bits are independent.
+/// kaon-like for another, so the bits are independent. The D+, Ds and Lc bits keep the positions they
+/// had before the Xic+ was added.
 enum TrackMlRole {
   RolePionDplus = 0,
   RoleKaonDplus,
   RolePionDs,
   RoleKaonDs,
+  RolePionLc,
+  RoleKaonLc,
+  RoleProtonLc,
+  RolePionXic,
+  RoleKaonXic,
+  RoleProtonXic,
   NTrackMlRoles
 };
 
-constexpr std::array<int, NChannels3Prong> RolePionOfChannel{RolePionDplus, RolePionDs};
-constexpr std::array<int, NChannels3Prong> RoleKaonOfChannel{RoleKaonDplus, RoleKaonDs};
+/// Name of each role in the class names of the model (models.json of the training), in TrackMlRole
+/// order. A class is named after its role, optionally followed by an origin suffix (ClassOriginSuffixes).
+constexpr std::array<std::string_view, NTrackMlRoles> RoleNames{
+  "pion_dplus", "kaon_dplus", "pion_ds", "kaon_ds", "pion_lc", "kaon_lc", "proton_lc", "pion_xic", "kaon_xic", "proton_xic"};
+constexpr std::string_view ClassNameBkg{"background"};
+constexpr std::array<std::string_view, 2> ClassOriginSuffixes{"_prompt", "_nonprompt"};
+
+/// Species a prong can be identified as by the track-level model.
+enum ProngSpecies {
+  SpeciesPion = 0,
+  SpeciesKaon,
+  SpeciesProton,
+  NProngSpecies
+};
+
+constexpr int NoRole = -1;
+/// isIdentifiedPid bit of each (channel, species), NoRole if the channel has no prong of that species.
+constexpr std::array<std::array<int, NProngSpecies>, NChannels3Prong> RoleOfChannel{{
+  {{RolePionDplus, RoleKaonDplus, NoRole}},
+  {{RolePionDs, RoleKaonDs, NoRole}},
+  {{RolePionLc, RoleKaonLc, RoleProtonLc}},
+  {{RolePionXic, RoleKaonXic, RoleProtonXic}},
+}};
 
 constexpr int NProngs = 3;    // prongs of the candidates built here
 constexpr int NMassHypos = 2; // mass hypotheses per channel, i.e. the two orderings of the same-sign pair
 
-/// Whether each prong is a kaon, per channel and mass hypothesis.
-constexpr std::array<std::array<std::array<bool, NProngs>, NMassHypos>, NChannels3Prong> IsKaonProng{{
-  {{{{false, true, false}}, {{false, true, false}}}},
-  {{{{true, true, false}}, {{false, true, true}}}},
+/// Species of each prong, per channel and mass hypothesis, in the (same-sign, opposite-sign,
+/// same-sign) prong ordering used by the combinatorics. The opposite-sign prong is the kaon in
+/// every channel; the same-sign pair is (π, π) for the D+, (K, π) for the Ds, (p, π) for the Lc and Xic+.
+constexpr std::array<std::array<std::array<int, NProngs>, NMassHypos>, NChannels3Prong> SpeciesOfProng{{
+  {{{{SpeciesPion, SpeciesKaon, SpeciesPion}}, {{SpeciesPion, SpeciesKaon, SpeciesPion}}}},
+  {{{{SpeciesKaon, SpeciesKaon, SpeciesPion}}, {{SpeciesPion, SpeciesKaon, SpeciesKaon}}}},
+  {{{{SpeciesProton, SpeciesKaon, SpeciesPion}}, {{SpeciesPion, SpeciesKaon, SpeciesProton}}}},
+  {{{{SpeciesProton, SpeciesKaon, SpeciesPion}}, {{SpeciesPion, SpeciesKaon, SpeciesProton}}}},
 }};
 
-constexpr double PtMaxModel = 1.e10;
+/// \return the isIdentifiedPid bit required on prong iProng by mass hypothesis iHypo of channel iChannel
+constexpr int roleOfProng(const int iChannel, const int iHypo, const int iProng)
+{
+  return RoleOfChannel[iChannel][SpeciesOfProng[iChannel][iHypo][iProng]];
+}
 
-constexpr uint32_t MaskSameSignAny = (1u << RolePionDplus) | (1u << RolePionDs) | (1u << RoleKaonDs);
-constexpr uint32_t MaskOppSignAny = (1u << RoleKaonDplus) | (1u << RoleKaonDs);
+/// \return the roles allowed on prong iProng by any mass hypothesis of channel iChannel
+constexpr uint32_t maskOfProng(const int iChannel, const int iProng)
+{
+  uint32_t mask{0u};
+  for (int iHypo = 0; iHypo < NMassHypos; iHypo++) {
+    mask |= (1u << roleOfProng(iChannel, iHypo, iProng)); // a species without a role does not compile here
+  }
+  return mask;
+}
+
+/// Roles allowed in the opposite-sign slot and in the first same-sign slot, per channel. The two
+/// same-sign slots are symmetric, since the second mass hypothesis swaps them.
+constexpr auto MaskOppOfChannel = [] {
+  std::array<uint32_t, NChannels3Prong> masks{};
+  for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+    masks[iChannel] = maskOfProng(iChannel, 1);
+  }
+  return masks;
+}();
+constexpr auto MaskSameOfChannel = [] {
+  std::array<uint32_t, NChannels3Prong> masks{};
+  for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+    masks[iChannel] = maskOfProng(iChannel, 0) | maskOfProng(iChannel, 2);
+  }
+  return masks;
+}();
+
+constexpr double PtMaxModel = 1.e10;
 
 /// Where the combinatorics spends its time, accumulated in seconds into hTiming.
 enum TimingStep {
@@ -153,10 +225,9 @@ enum LoopCounter {
 
 /// Where the ML track selection spends its time, accumulated in seconds into its own hTiming.
 enum TrackTimingStep {
-  TrackTimeTotal = 0,  ///< the whole per-collision loop: slicing, features, models, table filling
-  TrackTimeFeatures,   ///< building the input features, re-propagation included
-  TrackTimeModelDplus, ///< evaluating the D+ model: input vector, ONNX call, thresholds
-  TrackTimeModelDs,    ///< evaluating the Ds model
+  TrackTimeTotal = 0, ///< the whole per-collision loop: slicing, features, model, table filling
+  TrackTimeFeatures,  ///< building the input features, re-propagation included
+  TrackTimeModel,     ///< evaluating the model: input vector, ONNX call
   NTrackTimingSteps
 };
 
@@ -167,6 +238,85 @@ inline std::chrono::steady_clock::time_point tickIf(const bool enabled)
 inline double elapsedSeconds(std::chrono::steady_clock::time_point const& start)
 {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+/// Track quality required before a track association is scored by the track-level models.
+/// Shared by the selector and the training-sample producer, so that the models are trained on
+/// exactly the population they are applied to.
+/// \param track is the track
+/// \param ptMin is the min. track pT
+/// \param etaMax is the max. track |eta|
+/// \return true if the track can be scored
+template <typename TTrack>
+bool passesTrackMlQuality(TTrack const& track, const float ptMin, const float etaMax)
+{
+  return track.pt() >= ptMin && std::abs(track.eta()) <= etaMax && track.isGlobalTrackWoDCA();
+}
+
+/// Fill the container of ML input features for one (track, collision) association.
+/// The DCA and its resolution are recomputed by propagating to the collision under study
+/// whenever that is not the track's own collision.
+/// Shared by the selector and the training-sample producer, for the same reason as above.
+/// \param collision is the collision the track is associated to
+/// \param track is the track
+/// \param centrality is the centrality percentile of the collision
+/// \param features is the container to be filled
+/// \param vtx, dcaInfoCov are working variables of the re-propagation, kept by the caller
+template <typename TCollision, typename TTrack>
+void fillTrackMlFeatures(TCollision const& collision, TTrack const& track, float centrality, HfTrackMlFeatures& features,
+                         o2::dataformats::VertexBase& vtx, o2::dataformats::DCA& dcaInfoCov)
+{
+  constexpr auto NoMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
+
+  float trackPt = track.pt();
+  float trackEta = track.eta();
+  float dcaXY = track.dcaXY();
+  float dcaZ = track.dcaZ();
+  float sigmaDcaXY = std::sqrt(std::abs(track.sigmaDcaXY2()));
+  float sigmaDcaZ = std::sqrt(std::abs(track.sigmaDcaZ2()));
+
+  if (track.collisionId() != collision.globalIndex()) {
+    // not the default collision of this track: re-propagate to get DCA and its covariance
+    auto trackParCov = getTrackParCov(track);
+    dcaInfoCov.set(999.f, 999.f, 999.f, 999.f, 999.f);
+    vtx.setPos({collision.posX(), collision.posY(), collision.posZ()});
+    vtx.setCov(collision.covXX(), collision.covXY(), collision.covYY(), collision.covXZ(), collision.covYZ(), collision.covZZ());
+    if (o2::base::Propagator::Instance()->propagateToDCABxByBz(vtx, trackParCov, 2.f, NoMatCorr, &dcaInfoCov)) {
+      trackPt = trackParCov.getPt();
+      trackEta = trackParCov.getEta();
+      dcaXY = dcaInfoCov.getY();
+      dcaZ = dcaInfoCov.getZ();
+      sigmaDcaXY = std::sqrt(std::abs(dcaInfoCov.getSigmaY2()));
+      sigmaDcaZ = std::sqrt(std::abs(dcaInfoCov.getSigmaZ2()));
+    }
+  }
+
+  constexpr float MinSigmaDca = 1.e-6f; // guard against a null resolution before dividing
+
+  features.pt = trackPt;
+  features.eta = trackEta;
+  features.dcaXY = dcaXY;
+  features.dcaZ = dcaZ;
+  features.sigmaDcaXY = sigmaDcaXY;
+  features.sigmaDcaZ = sigmaDcaZ;
+  features.normDcaXY = dcaXY / std::max(sigmaDcaXY, MinSigmaDca);
+  features.normDcaZ = dcaZ / std::max(sigmaDcaZ, MinSigmaDca);
+  features.signed1Pt = track.signed1Pt();
+  features.tgl = track.tgl();
+  features.sign = static_cast<float>(track.sign());
+  features.isPvContributor = static_cast<float>(track.isPVContributor());
+  features.itsNCls = static_cast<float>(track.itsNCls());
+  features.itsNClsInnerBarrel = static_cast<float>(track.itsNClsInnerBarrel());
+  features.itsChi2NCl = track.itsChi2NCl();
+  features.tpcNClsFound = static_cast<float>(track.tpcNClsFound());
+  features.tpcNClsCrossedRows = static_cast<float>(track.tpcNClsCrossedRows());
+  features.tpcCrossedRowsOverFindableCls = track.tpcCrossedRowsOverFindableCls();
+  features.tpcChi2NCl = track.tpcChi2NCl();
+  features.tpcFractionSharedCls = track.tpcFractionSharedCls();
+  features.tpcNSigmaPi = track.tpcNSigmaPi();
+  features.tpcNSigmaKa = track.tpcNSigmaKa();
+  features.tpcNSigmaPr = track.tpcNSigmaPr();
+  features.centrality = centrality;
 }
 
 /// Event selection
@@ -313,24 +463,30 @@ struct HfTrackSelectorTagSelTracks {
     Configurable<bool> fillHistograms{"fillHistograms", true, "fill histograms"};
     Configurable<float> ptMinTrack{"ptMinTrack", 0.3f, "min. track pT entering the charm combinatorics"};
     Configurable<float> etaMaxTrack{"etaMaxTrack", 0.8f, "max. track eta entering the charm combinatorics"};
-    Configurable<bool> enableTiming{"enableTiming", false, "fill hTiming with the CPU of the feature building and of each model evaluation (adds two clock reads per call)"};
-    // D+ model
-    Configurable<bool> applyMlDplus{"applyMlDplus", true, "evaluate the D+ track model"};
-    Configurable<std::string> onnxFileNameDplus{"onnxFileNameDplus", "ModelHandler_DplusTracks.onnx", "ONNX file name of the D+ track model"};
-    Configurable<std::vector<std::string>> inputFeaturesDplus{"inputFeaturesDplus", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa"}, "input features of the D+ model, in the order it expects"};
-    Configurable<double> thresholdScorePionDplus{"thresholdScorePionDplus", 0., "min. D+ pion-class score"};
-    Configurable<double> thresholdScoreKaonDplus{"thresholdScoreKaonDplus", 0., "min. D+ kaon-class score"};
-    // Ds model
-    Configurable<bool> applyMlDs{"applyMlDs", true, "evaluate the Ds track model"};
-    Configurable<std::string> onnxFileNameDs{"onnxFileNameDs", "ModelHandler_DsTracks.onnx", "ONNX file name of the Ds track model"};
-    Configurable<std::vector<std::string>> inputFeaturesDs{"inputFeaturesDs", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa"}, "input features of the Ds model, in the order it expects"};
-    Configurable<double> thresholdScorePionDs{"thresholdScorePionDs", 0., "min. Ds pion-class score"};
-    Configurable<double> thresholdScoreKaonDs{"thresholdScoreKaonDs", 0., "min. Ds kaon-class score"};
+    Configurable<bool> enableTiming{"enableTiming", false, "fill hTiming with the CPU of the feature building and of the model evaluation (adds two clock reads per call)"};
+    // track model: one multi-class model; a track gets a role if its background score is below thresholdScoreBkgMax
+    // and the sum of the scores of that role's classes is above the role threshold
+    Configurable<std::string> onnxFileName{"onnxFileName", "ModelHandler_Tracks.onnx", "ONNX file name of the track model"};
+    Configurable<std::vector<std::string>> inputFeatures{"inputFeatures", std::vector<std::string>{"dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "isPvContributor", "itsChi2NCl", "tpcNClsCrossedRows", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa", "tpcNSigmaPr"}, "input features of the model, in the order it expects"};
+    Configurable<std::vector<std::string>> classNames{"classNames", std::vector<std::string>{"background", "pion_dplus_prompt", "pion_dplus_nonprompt", "kaon_dplus_prompt", "kaon_dplus_nonprompt", "pion_ds_prompt", "pion_ds_nonprompt", "kaon_ds_prompt", "kaon_ds_nonprompt", "pion_lc_prompt", "pion_lc_nonprompt", "kaon_lc_prompt", "kaon_lc_nonprompt", "proton_lc_prompt", "proton_lc_nonprompt", "pion_xic_prompt", "pion_xic_nonprompt", "kaon_xic_prompt", "kaon_xic_nonprompt", "proton_xic_prompt", "proton_xic_nonprompt"}, "output classes of the model in output order"};
+    // background cut: a track with a background score at or above it gets no role
+    Configurable<double> thresholdScoreBkgMax{"thresholdScoreBkgMax", 0.70, "max. background score (>= 1: no background cut)"};
+    // role thresholds, applied on top of the background cut; defaults: 85% of each role's own tracks kept with
+    // P(bkg) < 0.70 (study-16 NN test set, studies/18_nn_role_selector/wp_bkg_scan.py)
+    Configurable<double> thresholdScorePionDplus{"thresholdScorePionDplus", 0.1995, "min. score of the pion-from-D+ role"};
+    Configurable<double> thresholdScoreKaonDplus{"thresholdScoreKaonDplus", 0.1343, "min. score of the kaon-from-D+ role"};
+    Configurable<double> thresholdScorePionDs{"thresholdScorePionDs", 0.0609, "min. score of the pion-from-Ds role"};
+    Configurable<double> thresholdScoreKaonDs{"thresholdScoreKaonDs", 0.1121, "min. score of the kaon-from-Ds role"};
+    Configurable<double> thresholdScorePionLc{"thresholdScorePionLc", 0.0207, "min. score of the pion-from-Lc role"};
+    Configurable<double> thresholdScoreKaonLc{"thresholdScoreKaonLc", 0.0576, "min. score of the kaon-from-Lc role"};
+    Configurable<double> thresholdScoreProtonLc{"thresholdScoreProtonLc", 0.0989, "min. score of the proton-from-Lc role"};
+    Configurable<double> thresholdScorePionXic{"thresholdScorePionXic", 0.0021, "min. score of the pion-from-Xic+ role"};
+    Configurable<double> thresholdScoreKaonXic{"thresholdScoreKaonXic", 0.0052, "min. score of the kaon-from-Xic+ role"};
+    Configurable<double> thresholdScoreProtonXic{"thresholdScoreProtonXic", 0.0087, "min. score of the proton-from-Xic+ role"};
     // ONNX runtime
-    Configurable<bool> loadModelsFromCcdb{"loadModelsFromCcdb", false, "load the ONNX models from CCDB instead of a local path"};
-    Configurable<std::string> mlModelPathCcdbDplus{"mlModelPathCcdbDplus", "path/to/ml/models/Dplus", "CCDB path of the D+ track model"};
-    Configurable<std::string> mlModelPathCcdbDs{"mlModelPathCcdbDs", "path/to/ml/models/Ds", "CCDB path of the Ds track model"};
-    Configurable<int64_t> timestampCcdbForMlModels{"timestampCcdbForMlModels", -1, "timestamp of the ONNX files to be queried in CCDB"};
+    Configurable<bool> loadModelsFromCcdb{"loadModelsFromCcdb", false, "load the ONNX model from CCDB instead of a local path"};
+    Configurable<std::string> mlModelPathCcdb{"mlModelPathCcdb", "path/to/ml/models/Tracks", "CCDB path of the track model"};
+    Configurable<int64_t> timestampCcdbForMlModels{"timestampCcdbForMlModels", -1, "timestamp of the ONNX file to be queried in CCDB"};
     Configurable<bool> enableOnnxOptimizations{"enableOnnxOptimizations", true, "enable the ONNX graph optimisations"};
     Configurable<int> onnxThreads{"onnxThreads", 1, "number of threads used by the ONNX runtime (0 = let onnxruntime decide)"};
     // CCDB
@@ -340,26 +496,74 @@ struct HfTrackSelectorTagSelTracks {
     Configurable<std::string> ccdbPathGrpMag{"ccdbPathGrpMag", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object (Run 3)"};
   } config;
 
-  /// One track-level model: the response, its score thresholds and whether it runs.
-  struct HfTrackModel {
-    HfMlResponseHfTracks<float> response{};
-    double thresholdPion{0.};
-    double thresholdKaon{0.};
+  // ---- LEGACY, to be removed: per-species BDT models, used by processTracksBdtWithCentFT0C only ----
+  // One model per channel (bkg/pi/K, plus p for the Lc).
+  struct : ConfigurableGroup {
+    std::string prefix = "bdt"; // JSON group name
+    // D+ model
+    Configurable<bool> applyMlDplus{"applyMlDplus", true, "evaluate the D+ track model"};
+    Configurable<std::string> onnxFileNameDplus{"onnxFileNameDplus", "ModelHandler_DplusTracks.onnx", "ONNX file name of the D+ track model"};
+    Configurable<std::vector<std::string>> inputFeaturesDplus{"inputFeaturesDplus", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa"}, "input features of the D+ model, in the order it expects"};
+    Configurable<double> thresholdScorePionDplus{"thresholdScorePionDplus", 0., "min. D+ pion-class score"};
+    Configurable<double> thresholdScoreKaonDplus{"thresholdScoreKaonDplus", 0., "min. D+ kaon-class score"};
+    Configurable<std::string> mlModelPathCcdbDplus{"mlModelPathCcdbDplus", "path/to/ml/models/Dplus", "CCDB path of the D+ track model"};
+    // Ds model
+    Configurable<bool> applyMlDs{"applyMlDs", true, "evaluate the Ds track model"};
+    Configurable<std::string> onnxFileNameDs{"onnxFileNameDs", "ModelHandler_DsTracks.onnx", "ONNX file name of the Ds track model"};
+    Configurable<std::vector<std::string>> inputFeaturesDs{"inputFeaturesDs", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa"}, "input features of the Ds model, in the order it expects"};
+    Configurable<double> thresholdScorePionDs{"thresholdScorePionDs", 0., "min. Ds pion-class score"};
+    Configurable<double> thresholdScoreKaonDs{"thresholdScoreKaonDs", 0., "min. Ds kaon-class score"};
+    Configurable<std::string> mlModelPathCcdbDs{"mlModelPathCcdbDs", "path/to/ml/models/Ds", "CCDB path of the Ds track model"};
+    // Lc model: 4 classes (bkg, pion, kaon, proton)
+    Configurable<bool> applyMlLc{"applyMlLc", false, "evaluate the Lc track model"};
+    Configurable<std::string> onnxFileNameLc{"onnxFileNameLc", "ModelHandler_LcTracks.onnx", "ONNX file name of the Lc track model (4 classes: bkg, pion, kaon, proton)"};
+    Configurable<std::vector<std::string>> inputFeaturesLc{"inputFeaturesLc", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa", "tpcNSigmaPr"}, "input features of the Lc model, in the order it expects"};
+    Configurable<double> thresholdScorePionLc{"thresholdScorePionLc", 0., "min. Lc pion-class score"};
+    Configurable<double> thresholdScoreKaonLc{"thresholdScoreKaonLc", 0., "min. Lc kaon-class score"};
+    Configurable<double> thresholdScoreProtonLc{"thresholdScoreProtonLc", 0., "min. Lc proton-class score"};
+    Configurable<std::string> mlModelPathCcdbLc{"mlModelPathCcdbLc", "path/to/ml/models/Lc", "CCDB path of the Lc track model"};
+  } configBdt;
+
+  /// Output classes of the BDT of each channel: bkg/pi/K, plus the proton for the Lc (no Xic+ BDT, never enabled).
+  static constexpr std::array<std::size_t, NChannels3Prong> NClassesOfChannelBdt{
+    static_cast<std::size_t>(HfTrackMlClass::NClasses),
+    static_cast<std::size_t>(HfTrackMlClass::NClasses),
+    static_cast<std::size_t>(HfTrackMlClass::NClasses) + 1,
+    static_cast<std::size_t>(HfTrackMlClass::NClasses) + 1};
+  /// Position of the score of each species in the BDT output; the proton exists in 4-class models only.
+  static constexpr std::array<std::size_t, NProngSpecies> ScoreIndexOfSpeciesBdt{
+    static_cast<std::size_t>(HfTrackMlClass::Pion),
+    static_cast<std::size_t>(HfTrackMlClass::Kaon),
+    static_cast<std::size_t>(HfTrackMlClass::NClasses)};
+
+  /// One BDT: the response, its score threshold per species and whether it runs.
+  struct HfTrackModelBdt {
+    HfMlResponseHfTracks<float> response;
+    std::array<double, NProngSpecies> thresholds{}; ///< min. score per ProngSpecies, used only for the species of the channel
+    std::size_t nClasses{0};                        ///< number of model outputs
     bool enabled{false};
   };
-  std::array<HfTrackModel, NChannels3Prong> models;
+  std::array<HfTrackModelBdt, NChannels3Prong> modelsBdt;
+  std::array<std::vector<float>, NChannels3Prong> inputsBatchBdt;
+  std::array<std::vector<float>, NChannels3Prong> scoresBatchBdt;
+  // ---- end of LEGACY members ----
+
+  HfMlResponseHfTracks<float> mlResponse;                            ///< the track model
+  std::size_t nClassesModel{0};                                      ///< number of model outputs per track, from config.classNames
+  std::size_t classBkg{0};                                           ///< output column of the background
+  std::array<std::vector<std::size_t>, NTrackMlRoles> classesOfRole; ///< output columns summed into each role score
+  std::array<double, NTrackMlRoles> thresholdOfRole{};               ///< min. role score, per TrackMlRole
 
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
   o2::base::MatLayerCylSet* lut{};
-  o2::base::Propagator::MatCorrType noMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
   int runNumber{};
 
   // running variables for the re-propagation of tracks to a non-default collision
   o2::dataformats::DCA dcaInfoCov;
   o2::dataformats::VertexBase vtx;
 
-  using TracksWithSelAndPid = soa::Join<aod::TracksWCovDcaExtra, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullKa>;
+  using TracksWithSelAndPid = soa::Join<aod::TracksWCovDcaExtra, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr>;
   using CollisionsWithSel = soa::Join<aod::Collisions, aod::HfSelCollision>;
   using CollisionsWithCentFT0CAndSel = soa::Join<aod::Collisions, aod::CentFT0Cs, aod::HfSelCollision>;
 
@@ -368,6 +572,18 @@ struct HfTrackSelectorTagSelTracks {
   // per-data-frame accumulators for hTiming, filled into it at the end of each process call
   std::array<double, NTrackTimingSteps> timing{};
   bool doTiming{false}; ///< cached config.enableTiming: read once, used on the hot path
+
+  struct HfTrackRow {
+    float pt{};
+    float eta{};
+    bool isScored{false};
+    bool isPositive{false};
+  };
+
+  // One HfTrackRow per track association, aod::HfSelTrack has to be joinable with aod::TrackAssoc
+  std::vector<HfTrackRow> trackRows;
+  std::vector<float> inputsBatch;
+  std::vector<float> scoresBatch;
 
   HistogramRegistry registry{"registry"};
 
@@ -383,27 +599,106 @@ struct HfTrackSelectorTagSelTracks {
     timing.fill(0.);
   }
 
-  /// Configure one model from its configurables.
-  /// \param model is the model to configure
+  /// \return the role a model class belongs to, from its name: <role>, <role>_prompt or <role>_nonprompt; NoRole if none
+  static int roleOfClassName(std::string_view name)
+  {
+    for (const auto suffix : ClassOriginSuffixes) {
+      if (name.size() > suffix.size() && name.substr(name.size() - suffix.size()) == suffix) {
+        name.remove_suffix(suffix.size());
+        break;
+      }
+    }
+    for (int iRole = 0; iRole < NTrackMlRoles; iRole++) {
+      if (name == RoleNames[iRole]) {
+        return iRole;
+      }
+    }
+    return NoRole;
+  }
+
+  /// Map every output column of the model to the background or to a role, from config.classNames.
+  void mapClassesToRoles()
+  {
+    const auto& names = config.classNames.value;
+    nClassesModel = names.size();
+    for (auto& classes : classesOfRole) {
+      classes.clear();
+    }
+    for (std::size_t iClass = 0; iClass < nClassesModel; iClass++) {
+      if (names[iClass] == ClassNameBkg) {
+        classBkg = iClass;
+        LOGP(info, "track model: output {} = {} -> background", iClass, names[iClass]);
+        continue;
+      }
+      const int role = roleOfClassName(names[iClass]);
+      if (role == NoRole) {
+        LOGP(fatal, "classNames[{}] = \"{}\" is neither \"{}\" nor <role>[_prompt|_nonprompt] with a known role (pion_dplus, kaon_dplus, pion_ds, kaon_ds, pion_lc, kaon_lc, proton_lc, pion_xic, kaon_xic, proton_xic)",
+             iClass, names[iClass], ClassNameBkg);
+      }
+      classesOfRole[role].push_back(iClass);
+      LOGP(info, "track model: output {} = {} -> role {}", iClass, names[iClass], RoleNames[role]);
+    }
+    for (int iRole = 0; iRole < NTrackMlRoles; iRole++) {
+      if (classesOfRole[iRole].empty()) {
+        LOGP(warning, "track model: no output class for role {}, the role is never set", RoleNames[iRole]);
+      } else {
+        LOGP(info, "track model: role {} = sum of {} output(s), score > {}", RoleNames[iRole], classesOfRole[iRole].size(), thresholdOfRole[iRole]);
+      }
+    }
+    LOGP(info, "track model: background score < {} required for every role", config.thresholdScoreBkgMax.value);
+  }
+
+  /// Configure the track model from its configurables.
+  void configureModel()
+  {
+    thresholdOfRole = {config.thresholdScorePionDplus, config.thresholdScoreKaonDplus,
+                       config.thresholdScorePionDs, config.thresholdScoreKaonDs,
+                       config.thresholdScorePionLc, config.thresholdScoreKaonLc, config.thresholdScoreProtonLc,
+                       config.thresholdScorePionXic, config.thresholdScoreKaonXic, config.thresholdScoreProtonXic};
+    mapClassesToRoles();
+
+    const std::vector<double> binsPtSingle{0., PtMaxModel};
+    const std::vector<std::string> onnxFiles{config.onnxFileName};
+    const std::vector<int> cutDir(nClassesModel, o2::cuts_ml::CutDirection::CutNot);
+    const std::vector<double> dummyCutValues(nClassesModel, 0.);
+    const o2::framework::LabeledArray<double> dummyCuts{dummyCutValues.data(), 1u, static_cast<uint32_t>(nClassesModel), {}, {}};
+
+    mlResponse.configure(binsPtSingle, dummyCuts, cutDir, static_cast<uint8_t>(nClassesModel));
+    if (config.loadModelsFromCcdb) {
+      ccdbApi.init(config.ccdbUrl);
+      mlResponse.setModelPathsCCDB(onnxFiles, ccdbApi, std::vector<std::string>{config.mlModelPathCcdb}, config.timestampCcdbForMlModels);
+    } else {
+      mlResponse.setModelPathsLocal(onnxFiles);
+    }
+    mlResponse.cacheInputFeaturesIndices(config.inputFeatures);
+    mlResponse.init(config.enableOnnxOptimizations, config.onnxThreads);
+    LOGP(info, "track model: configured from {} with {} input features and {} output classes",
+         config.loadModelsFromCcdb ? "CCDB " + config.mlModelPathCcdb.value : config.onnxFileName.value, config.inputFeatures.value.size(), nClassesModel);
+  }
+
+  // ---- LEGACY, to be removed: functions of the per-species BDTs (processTracksBdtWithCentFT0C) ----
+
+  /// Configure the BDT of one channel.
+  /// \param iChannel is the channel of the model, which fixes its number of output classes
   /// \param onnxFile is the ONNX file name
   /// \param ccdbPath is the CCDB path of the model, used if the models are loaded from CCDB
   /// \param features are the input feature names, in the order the model expects
-  /// \param thrPion, thrKaon are the score thresholds
+  /// \param thresholds are the score thresholds per ProngSpecies (ignored for the species the channel does not have)
   /// \param name is used in the log message
-  void configureModel(HfTrackModel& model,
-                      std::string const& onnxFile,
-                      std::string const& ccdbPath,
-                      std::vector<std::string> const& features,
-                      const double thrPion,
-                      const double thrKaon,
-                      const char* name)
+  void configureModelBdt(const int iChannel,
+                         std::string const& onnxFile,
+                         std::string const& ccdbPath,
+                         std::vector<std::string> const& features,
+                         std::array<double, NProngSpecies> const& thresholds,
+                         const char* name)
   {
-    model.thresholdPion = thrPion;
-    model.thresholdKaon = thrKaon;
+    auto& model = modelsBdt[iChannel];
+    model.thresholds = thresholds;
+    model.nClasses = NClassesOfChannelBdt[iChannel];
 
     const std::vector<double> binsPtSingle{0., PtMaxModel};
     const std::vector<std::string> onnxFiles{onnxFile};
-    const auto nOut = static_cast<std::size_t>(HfTrackMlClass::NClasses);
+    const auto nOut = model.nClasses;
     const std::vector<int> cutDir(nOut, o2::cuts_ml::CutDirection::CutNot);
     const std::vector<double> dummyCutValues(nOut, 0.);
     const o2::framework::LabeledArray<double> dummyCuts{dummyCutValues.data(), 1u, static_cast<uint32_t>(nOut), {}, {}};
@@ -419,8 +714,161 @@ struct HfTrackSelectorTagSelTracks {
     model.response.init(config.enableOnnxOptimizations, config.onnxThreads);
     model.enabled = true;
     LOGP(info, "{}: configured from {} with {} input features and {} output classes (pion score > {}, kaon score > {})",
-         name, config.loadModelsFromCcdb ? "CCDB " + ccdbPath : onnxFile, features.size(), nOut, thrPion, thrKaon);
+         name, config.loadModelsFromCcdb ? "CCDB " + ccdbPath : onnxFile, features.size(), nOut, thresholds[SpeciesPion], thresholds[SpeciesKaon]);
+    if (RoleOfChannel[iChannel][SpeciesProton] != NoRole) {
+      LOGP(info, "{}: proton score > {}", name, thresholds[SpeciesProton]);
+    }
   }
+
+  /// Configure the enabled BDTs from configBdt.
+  void configureModelsBdt()
+  {
+    if (configBdt.applyMlDplus) {
+      configureModelBdt(ChannelDplusToPiKPi, configBdt.onnxFileNameDplus, configBdt.mlModelPathCcdbDplus, configBdt.inputFeaturesDplus,
+                        {configBdt.thresholdScorePionDplus, configBdt.thresholdScoreKaonDplus, 0.}, "D+ track BDT");
+    }
+    if (configBdt.applyMlDs) {
+      configureModelBdt(ChannelDsToKKPi, configBdt.onnxFileNameDs, configBdt.mlModelPathCcdbDs, configBdt.inputFeaturesDs,
+                        {configBdt.thresholdScorePionDs, configBdt.thresholdScoreKaonDs, 0.}, "Ds track BDT");
+    }
+    if (configBdt.applyMlLc) {
+      configureModelBdt(ChannelLcToPKPi, configBdt.onnxFileNameLc, configBdt.mlModelPathCcdbLc, configBdt.inputFeaturesLc,
+                        {configBdt.thresholdScorePionLc, configBdt.thresholdScoreKaonLc, configBdt.thresholdScoreProtonLc}, "Lc track BDT");
+    }
+    if (std::none_of(modelsBdt.begin(), modelsBdt.end(), [](HfTrackModelBdt const& model) { return model.enabled; })) {
+      LOGP(fatal, "processTracksBdtWithCentFT0C: at least one of bdt.applyMlDplus, bdt.applyMlDs and bdt.applyMlLc must be true!");
+    }
+  }
+
+  /// Add the score histograms of the BDTs.
+  void addHistogramsBdt(AxisSpec const& axisPtProng, AxisSpec const& axisScore)
+  {
+    registry.add("hScorePionDplus", "D^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreKaonDplus", "D^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScorePionDs", "D_{s}^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreKaonDs", "D_{s}^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScorePionLc", "#Lambda_{c}^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreKaonLc", "#Lambda_{c}^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreProtonLc", "#Lambda_{c}^{#plus} proton-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+  }
+
+  /// Append the inputs of every enabled BDT for one track association.
+  void appendInputsBdt(HfTrackMlFeatures const& features)
+  {
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      if (!modelsBdt[iChannel].enabled) {
+        continue;
+      }
+      const auto inputFeatures = modelsBdt[iChannel].response.getInputFeatures(features);
+      inputsBatchBdt[iChannel].insert(inputsBatchBdt[iChannel].end(), inputFeatures.begin(), inputFeatures.end());
+    }
+  }
+
+  /// Evaluate every enabled BDT on all the scored track associations of the data frame.
+  /// \param nTracks is the number of input tracks
+  void evaluateModelsBdt(const std::size_t nTracks)
+  {
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      scoresBatchBdt[iChannel].clear();
+      if (!modelsBdt[iChannel].enabled || nTracks == 0) {
+        continue;
+      }
+      const auto tStart = tickIf(doTiming);
+      // one model for the whole pT range, so the bin index is always 0
+      scoresBatchBdt[iChannel] = modelsBdt[iChannel].response.getModelOutputBatched(inputsBatchBdt[iChannel], 0, nTracks);
+      if (doTiming) {
+        timing[TrackTimeModel] += elapsedSeconds(tStart);
+      }
+      const auto nClasses = modelsBdt[iChannel].nClasses;
+      if (scoresBatchBdt[iChannel].size() != nTracks * nClasses) {
+        LOGP(fatal, "the batched BDT of channel {} emitted {} scores for {} rows, expected {} per row ({})",
+             iChannel, scoresBatchBdt[iChannel].size(), nTracks, nClasses, nClasses > static_cast<std::size_t>(HfTrackMlClass::NClasses) ? "bkg/pi/K/p" : "bkg/pi/K");
+      }
+    }
+  }
+
+  /// Fill the BDT score histogram of one (channel, species).
+  void fillScoreHistogramBdt(const int iChannel, const int iSpecies, const float pt, const float score)
+  {
+    if (iChannel == ChannelDplusToPiKPi) {
+      if (iSpecies == SpeciesPion) {
+        registry.fill(HIST("hScorePionDplus"), pt, score);
+      } else {
+        registry.fill(HIST("hScoreKaonDplus"), pt, score);
+      }
+    } else if (iChannel == ChannelDsToKKPi) {
+      if (iSpecies == SpeciesPion) {
+        registry.fill(HIST("hScorePionDs"), pt, score);
+      } else {
+        registry.fill(HIST("hScoreKaonDs"), pt, score);
+      }
+    } else {
+      if (iSpecies == SpeciesPion) {
+        registry.fill(HIST("hScorePionLc"), pt, score);
+      } else if (iSpecies == SpeciesKaon) {
+        registry.fill(HIST("hScoreKaonLc"), pt, score);
+      } else {
+        registry.fill(HIST("hScoreProtonLc"), pt, score);
+      }
+    }
+  }
+
+  /// Apply the BDT score thresholds of one channel to one track association and update the role bitmap.
+  /// \param iChannel is the channel of the model
+  /// \param iScored is the position of the track association among the scored ones
+  /// \param pt is the track's pT
+  /// \param isIdentifiedPid is the role bitmap to be updated
+  void applyMlSelectionsBdt(const int iChannel, const std::size_t iScored, const float pt, uint32_t& isIdentifiedPid)
+  {
+    const auto& model = modelsBdt[iChannel];
+    // the models of different channels can have a different number of outputs
+    const std::size_t offset = iScored * model.nClasses;
+    for (int iSpecies = 0; iSpecies < NProngSpecies; iSpecies++) {
+      const int role = RoleOfChannel[iChannel][iSpecies];
+      if (role == NoRole) {
+        continue;
+      }
+      const float score = scoresBatchBdt[iChannel][offset + ScoreIndexOfSpeciesBdt[iSpecies]];
+      if (score > model.thresholds[iSpecies]) {
+        SETBIT(isIdentifiedPid, role);
+      }
+      if (config.fillHistograms) {
+        fillScoreHistogramBdt(iChannel, iSpecies, pt, score);
+      }
+    }
+  }
+
+  /// Turn the batched BDT scores into the role bits and write one row per association,
+  /// in the order the associations were collected.
+  void writeTagSelTracksBdt()
+  {
+    std::size_t iScored{0};
+    for (const auto& row : trackRows) {
+      uint32_t statusProng{0};
+      uint32_t isIdentifiedPid{0};
+
+      if (row.isScored) {
+        for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+          if (modelsBdt[iChannel].enabled) {
+            applyMlSelectionsBdt(iChannel, iScored, row.pt, isIdentifiedPid);
+          }
+        }
+        ++iScored;
+
+        // the track enters the combinatorics if it can play any role in any of the channels
+        if (isIdentifiedPid != 0u) {
+          SETBIT(statusProng, CandidateType::Cand3Prong);
+          if (config.fillHistograms) {
+            registry.fill(HIST("hPtSelected"), row.pt);
+            registry.fill(HIST("hEtaSelected"), row.eta);
+          }
+        }
+      }
+
+      rowSelectedTrack(statusProng, isIdentifiedPid, row.isPositive);
+    }
+  }
+  // ---- end of LEGACY functions ----
 
   void init(InitContext const&)
   {
@@ -428,21 +876,19 @@ struct HfTrackSelectorTagSelTracks {
       LOGF(fatal, "ml-based-track-selector is for test only, please do not use for analysis. If you are aware of what you are doing, set testAcknowledgement to true in the configuration.");
     }
 
-    const std::array<bool, 2> doProcess = {doprocessTracks, doprocessTracksWithCentFT0C};
+    const std::array<bool, 4> doProcess = {doprocessTracks, doprocessTracksWithCentFT0C, doprocessTracksBdtWithCentFT0C, doprocessNoTracks};
     if (std::count(doProcess.begin(), doProcess.end(), true) != 1) {
       LOGP(fatal, "One and only one process function of HfTrackSelectorTagSelTracks can be enabled at a time!");
     }
+    if (doprocessNoTracks) {
+      LOGP(info, "processNoTracks enabled: the track models are not applied, enable processNo3Prongs in hf-ml-based-track-selector too");
+      return;
+    }
 
-    if (config.applyMlDplus) {
-      configureModel(models[ChannelDplusToPiKPi], config.onnxFileNameDplus, config.mlModelPathCcdbDplus, config.inputFeaturesDplus,
-                     config.thresholdScorePionDplus, config.thresholdScoreKaonDplus, "D+ track model");
-    }
-    if (config.applyMlDs) {
-      configureModel(models[ChannelDsToKKPi], config.onnxFileNameDs, config.mlModelPathCcdbDs, config.inputFeaturesDs,
-                     config.thresholdScorePionDs, config.thresholdScoreKaonDs, "Ds track model");
-    }
-    if (!models[ChannelDplusToPiKPi].enabled && !models[ChannelDsToKKPi].enabled) {
-      LOGP(fatal, "At least one of the D+ and Ds track models must be enabled!");
+    if (doprocessTracksBdtWithCentFT0C) {
+      configureModelsBdt(); // LEGACY
+    } else {
+      configureModel();
     }
 
     ccdb->setURL(config.ccdbUrl);
@@ -459,138 +905,118 @@ struct HfTrackSelectorTagSelTracks {
       registry.add("hPtNoCuts", "all track associations;#it{p}_{T}^{track} (GeV/#it{c});entries", {HistType::kTH1D, {axisPtProng}});
       registry.add("hPtQuality", "track associations passing the pT floor and the quality cut, scored;#it{p}_{T}^{track} (GeV/#it{c});entries", {HistType::kTH1D, {axisPtProng}});
       registry.add("hPtQualityRejColl", "track associations passing the pT floor and the quality cut, not scored: collision fails the HF event selection;#it{p}_{T}^{track} (GeV/#it{c});entries", {HistType::kTH1D, {axisPtProng}});
-      registry.add("hPtSelected", "track associations selected by at least one model;#it{p}_{T}^{track} (GeV/#it{c});entries", {HistType::kTH1D, {axisPtProng}});
-      registry.add("hEtaSelected", "track associations selected by at least one model;#it{#eta};entries", {HistType::kTH1D, {axisEta}});
-      registry.add("hScorePionDplus", "D^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
-      registry.add("hScoreKaonDplus", "D^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
-      registry.add("hScorePionDs", "D_{s}^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
-      registry.add("hScoreKaonDs", "D_{s}^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+      registry.add("hPtSelected", "track associations selected for at least one role;#it{p}_{T}^{track} (GeV/#it{c});entries", {HistType::kTH1D, {axisPtProng}});
+      registry.add("hEtaSelected", "track associations selected for at least one role;#it{#eta};entries", {HistType::kTH1D, {axisEta}});
+      registry.add("hScoreBkg", "background score of the scored track associations;#it{p}_{T}^{track} (GeV/#it{c});background score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+      if (doprocessTracksBdtWithCentFT0C) {
+        addHistogramsBdt(axisPtProng, axisScore); // LEGACY
+      }
+
       // seconds, accumulated over the run via Fill(bin, weight); per-call cost = bin / hPtQuality entries
       auto hTiming = registry.add<TH1>("hTiming", "CPU of the ML track selection;;seconds", {HistType::kTH1D, {{NTrackTimingSteps, -0.5f, static_cast<float>(NTrackTimingSteps) - 0.5f}}});
       hTiming->GetXaxis()->SetBinLabel(TrackTimeTotal + 1, "track loop total");
       hTiming->GetXaxis()->SetBinLabel(TrackTimeFeatures + 1, "features");
-      hTiming->GetXaxis()->SetBinLabel(TrackTimeModelDplus + 1, "D+ model");
-      hTiming->GetXaxis()->SetBinLabel(TrackTimeModelDs + 1, "Ds model");
+      hTiming->GetXaxis()->SetBinLabel(TrackTimeModel + 1, "model");
     }
     doTiming = config.enableTiming && config.fillHistograms;
   }
 
-  /// Fill the container of ML input features for one (track, collision) association.
-  /// The DCA and its resolution are recomputed by propagating to the collision under study
-  /// whenever that is not the track's own collision.
-  /// \param collision is the collision the track is associated to
-  /// \param track is the track
-  /// \param centrality is the centrality percentile of the collision
-  /// \param features is the container to be filled
-  template <typename TCollision, typename TTrack>
-  void fillFeatures(TCollision const& collision, TTrack const& track, float centrality, HfTrackMlFeatures& features)
+  /// Evaluate the model on all the scored track associations of the data frame.
+  /// \param nTracks is the number of input tracks
+  void evaluateModel(const std::size_t nTracks)
   {
-    float trackPt = track.pt();
-    float trackEta = track.eta();
-    float dcaXY = track.dcaXY();
-    float dcaZ = track.dcaZ();
-    float sigmaDcaXY = std::sqrt(std::abs(track.sigmaDcaXY2()));
-    float sigmaDcaZ = std::sqrt(std::abs(track.sigmaDcaZ2()));
+    scoresBatch.clear();
+    if (nTracks == 0) {
+      return;
+    }
+    const auto tStart = tickIf(doTiming);
+    // one model for the whole pT range, so the bin index is always 0; MlResponse checks that the
+    // output holds nTracks x (size of classNames) scores and is fatal otherwise
+    scoresBatch = mlResponse.getModelOutputBatched(inputsBatch, 0, nTracks);
+    if (doTiming) {
+      timing[TrackTimeModel] += elapsedSeconds(tStart);
+    }
+  }
 
-    if (track.collisionId() != collision.globalIndex()) {
-      // not the default collision of this track: re-propagate to get DCA and its covariance
-      auto trackParCov = getTrackParCov(track);
-      dcaInfoCov.set(999.f, 999.f, 999.f, 999.f, 999.f);
-      vtx.setPos({collision.posX(), collision.posY(), collision.posZ()});
-      vtx.setCov(collision.covXX(), collision.covXY(), collision.covYY(), collision.covXZ(), collision.covYZ(), collision.covZZ());
-      if (o2::base::Propagator::Instance()->propagateToDCABxByBz(vtx, trackParCov, 2.f, noMatCorr, &dcaInfoCov)) {
-        trackPt = trackParCov.getPt();
-        trackEta = trackParCov.getEta();
-        dcaXY = dcaInfoCov.getY();
-        dcaZ = dcaInfoCov.getZ();
-        sigmaDcaXY = std::sqrt(std::abs(dcaInfoCov.getSigmaY2()));
-        sigmaDcaZ = std::sqrt(std::abs(dcaInfoCov.getSigmaZ2()));
+  void writeTagSelTracks()
+  {
+    std::size_t iScored{0};
+    for (const auto& row : trackRows) {
+      uint32_t statusProng{0};
+      uint32_t isIdentifiedPid{0};
+
+      if (row.isScored) {
+        const std::size_t offset = iScored * nClassesModel;
+        ++iScored;
+        const float scoreBkg = scoresBatch[offset + classBkg];
+        if (config.fillHistograms) {
+          registry.fill(HIST("hScoreBkg"), row.pt, scoreBkg);
+        }
+        for (int iRole = 0; iRole < NTrackMlRoles && scoreBkg < config.thresholdScoreBkgMax; iRole++) {
+          if (classesOfRole[iRole].empty()) {
+            continue;
+          }
+          float scoreRole{0.f};
+          for (const auto iClass : classesOfRole[iRole]) {
+            scoreRole += scoresBatch[offset + iClass];
+          }
+          if (scoreRole > thresholdOfRole[iRole]) {
+            SETBIT(isIdentifiedPid, iRole);
+          }
+        }
+
+        // the track enters the combinatorics if it can play any role in any of the channels
+        if (isIdentifiedPid != 0u) {
+          SETBIT(statusProng, CandidateType::Cand3Prong);
+          if (config.fillHistograms) {
+            registry.fill(HIST("hPtSelected"), row.pt);
+            registry.fill(HIST("hEtaSelected"), row.eta);
+          }
+        }
       }
+
+      rowSelectedTrack(statusProng, isIdentifiedPid, row.isPositive);
     }
-
-    constexpr float MinSigmaDca = 1.e-6f; // guard against a null resolution before dividing
-
-    features.pt = trackPt;
-    features.eta = trackEta;
-    features.dcaXY = dcaXY;
-    features.dcaZ = dcaZ;
-    features.sigmaDcaXY = sigmaDcaXY;
-    features.sigmaDcaZ = sigmaDcaZ;
-    features.normDcaXY = dcaXY / std::max(sigmaDcaXY, MinSigmaDca);
-    features.normDcaZ = dcaZ / std::max(sigmaDcaZ, MinSigmaDca);
-    features.signed1Pt = track.signed1Pt();
-    features.tgl = track.tgl();
-    features.sign = static_cast<float>(track.sign());
-    features.isPvContributor = static_cast<float>(track.isPVContributor());
-    features.itsNCls = static_cast<float>(track.itsNCls());
-    features.itsNClsInnerBarrel = static_cast<float>(track.itsNClsInnerBarrel());
-    features.itsChi2NCl = track.itsChi2NCl();
-    features.tpcNClsFound = static_cast<float>(track.tpcNClsFound());
-    features.tpcNClsCrossedRows = static_cast<float>(track.tpcNClsCrossedRows());
-    features.tpcCrossedRowsOverFindableCls = track.tpcCrossedRowsOverFindableCls();
-    features.tpcChi2NCl = track.tpcChi2NCl();
-    features.tpcFractionSharedCls = track.tpcFractionSharedCls();
-    features.tpcNSigmaPi = track.tpcNSigmaPi();
-    features.tpcNSigmaKa = track.tpcNSigmaKa();
-    features.centrality = centrality;
   }
 
-  /// Evaluate one model and turn its output into the two role decisions.
-  /// \param model is the model to evaluate
-  /// \param features are the track features
-  /// \param scores is filled with (background, pion-role, kaon-role); -1 if not evaluated
-  /// \param isSelPion, isSelKaon are filled with the threshold decisions
-  /// \return true if the model was actually evaluated
-  bool evaluateModel(HfTrackModel& model, HfTrackMlFeatures const& features,
-                     std::array<float, 3>& scores, bool& isSelPion, bool& isSelKaon)
+  /// Reset the per-data-frame buffers, keeping their capacity.
+  void clearBatches(const std::size_t nAssociations)
   {
-    scores = {-1.f, -1.f, -1.f};
-    isSelPion = false;
-    isSelKaon = false;
-    if (!model.enabled) {
-      return false;
+    trackRows.clear();
+    trackRows.reserve(nAssociations);
+    inputsBatch.clear();
+    for (auto& input : inputsBatchBdt) { // LEGACY
+      input.clear();
     }
-    auto inputFeatures = model.response.getInputFeatures(features);
-    // one model for the whole pT range, so the bin index is always 0
-    const auto output = model.response.getModelOutput(inputFeatures, 0);
-    if (output.size() != scores.size()) {
-      LOGP(fatal, "the model emitted {} scores, expected {}: only 3-class (bkg/pi/K) models are supported", output.size(), scores.size());
-    }
-    std::copy(output.begin(), output.end(), scores.begin());
-
-    isSelPion = scores[1] > model.thresholdPion;
-    isSelKaon = scores[2] > model.thresholdKaon;
-    return true;
   }
 
-  /// Selection tag for tracks
+  /// First pass over the track associations of one collision: collect every track
+  /// association in table order and append the model features to the batches.
   /// \param collision is the collision iterator
   /// \param trackIndicesCollision are the track indices associated to this collision
   /// \param centrality is the centrality percentile of the collision
   /// \param isCollisionSelected is whether the collision passes the HF event selection
-  template <typename TTracks, typename TCollision, typename GroupedTrackIndices>
-  void runTagSelTracks(TCollision const& collision,
-                       TTracks const& /*tracks*/,
-                       GroupedTrackIndices const& trackIndicesCollision,
-                       float centrality,
-                       const bool isCollisionSelected)
+  /// \tparam UseBdt fills the inputs of the legacy per-species BDTs instead of those of the multi-class model
+  template <typename TTracks, bool UseBdt = false, typename TCollision, typename GroupedTrackIndices>
+  void collectTagSelTracks(TCollision const& collision,
+                           TTracks const& /*tracks*/,
+                           GroupedTrackIndices const& trackIndicesCollision,
+                           float centrality,
+                           const bool isCollisionSelected)
   {
     const bool scoreCollision = isCollisionSelected;
 
     for (const auto& trackId : trackIndicesCollision) {
       const auto track = trackId.template track_as<TTracks>();
 
-      // One row per track association, always: aod::HfSelTrack is joined with aod::TrackAssoc
-      // downstream, so the two tables have to stay index-aligned. Rejected associations are
-      // written with an empty selection mask, not skipped.
-      uint32_t statusProng{0};
-      uint32_t isIdentifiedPid{0};
+      HfTrackRow row{};
+      row.isPositive = track.sign() > 0;
 
       if (config.fillHistograms) {
         registry.fill(HIST("hPtNoCuts"), track.pt());
       }
 
-      const bool passesQuality = track.pt() >= config.ptMinTrack && std::abs(track.eta()) <= config.etaMaxTrack && track.isGlobalTrackWoDCA();
+      const bool passesQuality = passesTrackMlQuality(track, config.ptMinTrack, config.etaMaxTrack);
       if (passesQuality && !scoreCollision && config.fillHistograms) {
         registry.fill(HIST("hPtQualityRejColl"), track.pt());
       }
@@ -602,63 +1028,26 @@ struct HfTrackSelectorTagSelTracks {
 
         HfTrackMlFeatures features{};
         auto tStart = tickIf(doTiming);
-        fillFeatures(collision, track, centrality, features);
+        fillTrackMlFeatures(collision, track, centrality, features, vtx, dcaInfoCov);
         if (doTiming) {
           timing[TrackTimeFeatures] += elapsedSeconds(tStart);
         }
 
-        std::array<float, 3> scores{};
-        bool isSelPion{false};
-        bool isSelKaon{false};
-
         tStart = tickIf(doTiming);
-        const bool evaluatedDplus = evaluateModel(models[ChannelDplusToPiKPi], features, scores, isSelPion, isSelKaon);
+        if constexpr (UseBdt) {
+          appendInputsBdt(features); // LEGACY
+        } else {
+          const auto inputFeatures = mlResponse.getInputFeatures(features);
+          inputsBatch.insert(inputsBatch.end(), inputFeatures.begin(), inputFeatures.end());
+        }
         if (doTiming) {
-          timing[TrackTimeModelDplus] += elapsedSeconds(tStart);
+          timing[TrackTimeModel] += elapsedSeconds(tStart);
         }
-        if (evaluatedDplus) {
-          if (isSelPion) {
-            SETBIT(isIdentifiedPid, RolePionDplus);
-          }
-          if (isSelKaon) {
-            SETBIT(isIdentifiedPid, RoleKaonDplus);
-          }
-          if (config.fillHistograms) {
-            registry.fill(HIST("hScorePionDplus"), features.pt, scores[1]);
-            registry.fill(HIST("hScoreKaonDplus"), features.pt, scores[2]);
-          }
-        }
-
-        tStart = tickIf(doTiming);
-        const bool evaluatedDs = evaluateModel(models[ChannelDsToKKPi], features, scores, isSelPion, isSelKaon);
-        if (doTiming) {
-          timing[TrackTimeModelDs] += elapsedSeconds(tStart);
-        }
-        if (evaluatedDs) {
-          if (isSelPion) {
-            SETBIT(isIdentifiedPid, RolePionDs);
-          }
-          if (isSelKaon) {
-            SETBIT(isIdentifiedPid, RoleKaonDs);
-          }
-          if (config.fillHistograms) {
-            registry.fill(HIST("hScorePionDs"), features.pt, scores[1]);
-            registry.fill(HIST("hScoreKaonDs"), features.pt, scores[2]);
-          }
-        }
-
-        // the track enters the combinatorics if it can play any role in any of the two channels
-        if (isIdentifiedPid != 0u) {
-          SETBIT(statusProng, CandidateType::Cand3Prong);
-          if (config.fillHistograms) {
-            registry.fill(HIST("hPtSelected"), features.pt);
-            registry.fill(HIST("hEtaSelected"), features.eta);
-          }
-        }
+        row.pt = features.pt;
+        row.eta = features.eta;
+        row.isScored = true;
       }
-
-      const bool isPositive = track.sign() > 0;
-      rowSelectedTrack(statusProng, isIdentifiedPid, isPositive);
+      trackRows.push_back(row);
     }
   }
 
@@ -677,12 +1066,16 @@ struct HfTrackSelectorTagSelTracks {
                      aod::BCsWithTimestamps const&)
   {
     rowSelectedTrack.reserve(trackIndices.size());
+    clearBatches(trackIndices.size());
     const auto tStart = tickIf(doTiming);
     for (const auto& collision : collisions) {
       initMagneticField(collision);
       const auto groupedTrackIndices = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
-      runTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, -1.f, collision.whyRejectColl() == 0);
+      collectTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, -1.f, collision.whyRejectColl() == 0);
     }
+    const auto nScored = static_cast<std::size_t>(std::count_if(trackRows.begin(), trackRows.end(), [](HfTrackRow const& row) { return row.isScored; }));
+    evaluateModel(nScored);
+    writeTagSelTracks();
     if (doTiming) {
       timing[TrackTimeTotal] += elapsedSeconds(tStart);
     }
@@ -696,19 +1089,65 @@ struct HfTrackSelectorTagSelTracks {
                                  aod::BCsWithTimestamps const&)
   {
     rowSelectedTrack.reserve(trackIndices.size());
+    clearBatches(trackIndices.size());
     const auto tStart = tickIf(doTiming);
     for (const auto& collision : collisions) {
       initMagneticField(collision);
       const auto groupedTrackIndices = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
-      runTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, collision.centFT0C(), collision.whyRejectColl() == 0);
+      collectTagSelTracks<TracksWithSelAndPid>(collision, tracks, groupedTrackIndices, collision.centFT0C(), collision.whyRejectColl() == 0);
     }
+    const auto nScored = static_cast<std::size_t>(std::count_if(trackRows.begin(), trackRows.end(), [](HfTrackRow const& row) { return row.isScored; }));
+    evaluateModel(nScored);
+    writeTagSelTracks();
     if (doTiming) {
       timing[TrackTimeTotal] += elapsedSeconds(tStart);
     }
     flushTiming();
   }
   PROCESS_SWITCH(HfTrackSelectorTagSelTracks, processTracksWithCentFT0C, "Process tracks with FT0C centrality as ML input feature", false);
+
+  /// LEGACY, to be removed: as processTracksWithCentFT0C, with the per-species BDTs (bdt.* configurables)
+  /// instead of the multi-class model. Only the D+, Ds and Lc roles are set, so no Xic+ candidate is built.
+  void processTracksBdtWithCentFT0C(CollisionsWithCentFT0CAndSel const& collisions,
+                                    aod::TrackAssoc const& trackIndices,
+                                    TracksWithSelAndPid const& tracks,
+                                    aod::BCsWithTimestamps const&)
+  {
+    rowSelectedTrack.reserve(trackIndices.size());
+    clearBatches(trackIndices.size());
+    const auto tStart = tickIf(doTiming);
+    for (const auto& collision : collisions) {
+      initMagneticField(collision);
+      const auto groupedTrackIndices = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
+      collectTagSelTracks<TracksWithSelAndPid, true>(collision, tracks, groupedTrackIndices, collision.centFT0C(), collision.whyRejectColl() == 0);
+    }
+    const auto nScored = static_cast<std::size_t>(std::count_if(trackRows.begin(), trackRows.end(), [](HfTrackRow const& row) { return row.isScored; }));
+    evaluateModelsBdt(nScored);
+    writeTagSelTracksBdt();
+    if (doTiming) {
+      timing[TrackTimeTotal] += elapsedSeconds(tStart);
+    }
+    flushTiming();
+  }
+  PROCESS_SWITCH(HfTrackSelectorTagSelTracks, processTracksBdtWithCentFT0C, "LEGACY: process tracks with FT0C centrality as ML input feature, with the per-species BDTs (bdt.* configurables)", false);
+
+  void processNoTracks(CollisionsWithSel const&)
+  {
+    // dummy: the track models are not applied, e.g. to only produce the training sample
+  }
+  PROCESS_SWITCH(HfTrackSelectorTagSelTracks, processNoTracks, "Do not apply the track models (training sample only, needs processNo3Prongs in hf-ml-based-track-selector)", false);
 };
+
+/// Default preselection of the Lc, in the hf_cuts_presel_3prong layout (massMin, massMax, cosp, decL,
+/// ptProngMin). The mass window is the Lc one: the track-index skim creator defaults the Lc to the D+
+/// window, which would silently reject every Lc candidate.
+constexpr double CutsPreselLcToPKPi[hf_cuts_presel_3prong::NBinsPt][hf_cuts_presel_3prong::NCutVars] = {{2.10, 2.50, 0.96, 0.01, 0.3},  /* 1 < pt < 5 */
+                                                                                                        {2.00, 2.60, 0.94, 0.02, 0.3}}; /* 5 < pt < 1000 */
+
+/// Default preselection of the Xic+, as for the Lc with the mass window of the Xic+ (the track-index
+/// skim creator defaults it to the D+ window too).
+constexpr double CutsPreselXicToPKPi[hf_cuts_presel_3prong::NBinsPt][hf_cuts_presel_3prong::NCutVars] = {{2.10, 2.65, 0.96, 0.02, 0.3},  /* 1 < pt < 5 */
+                                                                                                         {2.00, 2.70, 0.94, 0.02, 0.3}}; /* 5 < pt < 1000 */
 
 /// Pre-selection of 3-prong secondary vertices
 struct HfMlBasedTrackSelector {
@@ -716,6 +1155,11 @@ struct HfMlBasedTrackSelector {
 
   struct : ConfigurableGroup {
     Configurable<bool> fillHistograms{"fillHistograms", true, "fill histograms"};
+    // channels built from the tracks whose ML roles match them
+    Configurable<bool> doDplusToPiKPi{"doDplusToPiKPi", true, "build D+ -> pi K pi candidates"};
+    Configurable<bool> doDsToKKPi{"doDsToKKPi", true, "build Ds+ -> K K pi candidates"};
+    Configurable<bool> doLcToPKPi{"doLcToPKPi", true, "build Lc+ -> p K pi candidates"};
+    Configurable<bool> doXicToPKPi{"doXicToPKPi", true, "build Xic+ -> p K pi candidates"};
     // preselection
     Configurable<double> ptTolerance{"ptTolerance", 0.1, "pT tolerance in GeV/c for applying preselections before vertex reconstruction"};
     // preselection of 3-prongs using the decay length computed only with the first two tracks
@@ -738,10 +1182,16 @@ struct HfMlBasedTrackSelector {
 
     // D+ cuts
     Configurable<std::vector<double>> binsPtDplusToPiKPi{"binsPtDplusToPiKPi", std::vector<double>{hf_cuts_presel_3prong::vecBinsPt}, "pT bin limits for D+->piKpi pT-dependent cuts"};
-    Configurable<LabeledArray<double>> cutsDplusToPiKPi{"cutsDplusToPiKPi", {hf_cuts_presel_3prong::Cuts[0], hf_cuts_presel_3prong::NBinsPt, hf_cuts_presel_3prong::NCutVars, hf_cuts_presel_3prong::labelsPt, hf_cuts_presel_3prong::labelsCutVar}, "D+->piKpi selections per pT bin"};
+    Configurable<LabeledArray<double>> cutsDplusToPiKPi{"cutsDplusToPiKPi", {&hf_cuts_presel_3prong::Cuts[0][0], hf_cuts_presel_3prong::NBinsPt, hf_cuts_presel_3prong::NCutVars, hf_cuts_presel_3prong::labelsPt, hf_cuts_presel_3prong::labelsCutVar}, "D+->piKpi selections per pT bin"};
     // Ds+ cuts
     Configurable<std::vector<double>> binsPtDsToKKPi{"binsPtDsToKKPi", std::vector<double>{hf_cuts_presel_ds::vecBinsPt}, "pT bin limits for Ds+->KKPi pT-dependent cuts"};
-    Configurable<LabeledArray<double>> cutsDsToKKPi{"cutsDsToKKPi", {hf_cuts_presel_ds::Cuts[0], hf_cuts_presel_ds::NBinsPt, hf_cuts_presel_ds::NCutVars, hf_cuts_presel_ds::labelsPt, hf_cuts_presel_ds::labelsCutVar}, "Ds+->KKPi selections per pT bin"};
+    Configurable<LabeledArray<double>> cutsDsToKKPi{"cutsDsToKKPi", {&hf_cuts_presel_ds::Cuts[0][0], hf_cuts_presel_ds::NBinsPt, hf_cuts_presel_ds::NCutVars, hf_cuts_presel_ds::labelsPt, hf_cuts_presel_ds::labelsCutVar}, "Ds+->KKPi selections per pT bin"};
+    // Lc+ cuts
+    Configurable<std::vector<double>> binsPtLcToPKPi{"binsPtLcToPKPi", std::vector<double>{hf_cuts_presel_3prong::vecBinsPt}, "pT bin limits for Lc+->pKpi pT-dependent cuts"};
+    Configurable<LabeledArray<double>> cutsLcToPKPi{"cutsLcToPKPi", {&CutsPreselLcToPKPi[0][0], hf_cuts_presel_3prong::NBinsPt, hf_cuts_presel_3prong::NCutVars, hf_cuts_presel_3prong::labelsPt, hf_cuts_presel_3prong::labelsCutVar}, "Lc+->pKpi selections per pT bin"};
+    // Xic+ cuts
+    Configurable<std::vector<double>> binsPtXicToPKPi{"binsPtXicToPKPi", std::vector<double>{hf_cuts_presel_3prong::vecBinsPt}, "pT bin limits for Xic+->pKpi pT-dependent cuts"};
+    Configurable<LabeledArray<double>> cutsXicToPKPi{"cutsXicToPKPi", {&CutsPreselXicToPKPi[0][0], hf_cuts_presel_3prong::NBinsPt, hf_cuts_presel_3prong::NCutVars, hf_cuts_presel_3prong::labelsPt, hf_cuts_presel_3prong::labelsCutVar}, "Xic+->pKpi selections per pT bin"};
   } config;
 
   SliceCache cache;
@@ -758,6 +1208,9 @@ struct HfMlBasedTrackSelector {
   // cuts and pT binning, one entry per channel
   std::array<LabeledArray<double>, NChannels3Prong> cut3Prong{};
   std::array<std::vector<double>, NChannels3Prong> binsPt3Prong{};
+  uint32_t enabledChannels{0u}; ///< bitmap of the enabled Channel3Prong
+  uint32_t maskSameEnabled{0u}; ///< roles that let a track sit in a same-sign slot of an enabled channel
+  uint32_t maskOppEnabled{0u};  ///< roles that let a track sit in the opposite-sign slot of an enabled channel
 
   /// One track of the collision under study, already propagated to that collision's PV.
   struct HfProngCandidate {
@@ -767,11 +1220,11 @@ struct HfMlBasedTrackSelector {
     int64_t globalIndex{}; ///< index in the track table, written to the skim
   };
 
-  /// Cache of propagated tracks for one collision, split by charge.
+  /// Cache of propagated tracks for one collision and one charge.
   struct HfProngCache {
     std::vector<HfProngCandidate> prongs;
-    std::vector<int> sameSign; ///< can sit in a same-sign slot: pi(D+), pi(Ds) or K(Ds)
-    std::vector<int> oppSign;  ///< can sit in the opposite-sign slot: K(D+) or K(Ds)
+    std::vector<int> sameSign; ///< can sit in a same-sign slot of an enabled channel
+    std::vector<int> oppSign;  ///< can sit in the opposite-sign (kaon) slot of an enabled channel
 
     void clear()
     {
@@ -816,9 +1269,43 @@ struct HfMlBasedTrackSelector {
     arrMass3Prong[ChannelDsToKKPi] = std::array{std::array{MassKPlus, MassKPlus, MassPiPlus},
                                                 std::array{MassPiPlus, MassKPlus, MassKPlus}};
 
+    arrMass3Prong[ChannelLcToPKPi] = std::array{std::array{MassProton, MassKPlus, MassPiPlus},
+                                                std::array{MassPiPlus, MassKPlus, MassProton}};
+
+    arrMass3Prong[ChannelXicToPKPi] = std::array{std::array{MassProton, MassKPlus, MassPiPlus},
+                                                 std::array{MassPiPlus, MassKPlus, MassProton}};
+
+    // the masses must follow the species of each prong in SpeciesOfProng
+    constexpr std::array<double, NProngSpecies> MassOfSpecies{MassPiPlus, MassKPlus, MassProton};
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      for (int iHypo = 0; iHypo < NMassHypos; iHypo++) {
+        for (int iProng = 0; iProng < NProngs; iProng++) {
+          if (arrMass3Prong[iChannel][iHypo][iProng] != MassOfSpecies[SpeciesOfProng[iChannel][iHypo][iProng]]) {
+            LOGP(fatal, "inconsistent mass of prong {} of mass hypothesis {} of channel {}", iProng, iHypo, iChannel);
+          }
+        }
+      }
+    }
+
     // cuts retrieved by json, in the order of Channel3Prong
-    cut3Prong = {config.cutsDplusToPiKPi, config.cutsDsToKKPi};
-    binsPt3Prong = {config.binsPtDplusToPiKPi, config.binsPtDsToKKPi};
+    cut3Prong = {config.cutsDplusToPiKPi, config.cutsDsToKKPi, config.cutsLcToPKPi, config.cutsXicToPKPi};
+    binsPt3Prong = {config.binsPtDplusToPiKPi, config.binsPtDsToKKPi, config.binsPtLcToPKPi, config.binsPtXicToPKPi};
+
+    // channels built from the selected tracks, in the order of Channel3Prong
+    const std::array<bool, NChannels3Prong> doChannel{config.doDplusToPiKPi, config.doDsToKKPi, config.doLcToPKPi, config.doXicToPKPi};
+    enabledChannels = 0u;
+    maskSameEnabled = 0u;
+    maskOppEnabled = 0u;
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      if (doChannel[iChannel]) {
+        SETBIT(enabledChannels, iChannel);
+        maskSameEnabled |= MaskSameOfChannel[iChannel];
+        maskOppEnabled |= MaskOppOfChannel[iChannel];
+      }
+    }
+    if (enabledChannels == 0u) {
+      LOGP(fatal, "At least one of the D+, Ds, Lc and Xic+ channels must be enabled!");
+    }
 
     df2.setPropagateToPCA(config.propagateToPCA);
     df2.setMaxR(config.maxR);
@@ -869,36 +1356,48 @@ struct HfMlBasedTrackSelector {
       registry.add("hNCand3ProngVsNTracks", "3-prong candidates preselected;# of selected tracks;# of candidates;entries", {HistType::kTH2D, {axisNumTracks, axisNumCands}});
       registry.add("hMassDPlusToPiKPi", "D^{#plus} candidates;inv. mass (#pi K #pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{500, 0., 5.}}});
       registry.add("hMassDsToKKPi", "D_{s}^{#plus} candidates;inv. mass (K K #pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{500, 0., 5.}}});
+      registry.add("hMassLcToPKPi", "#Lambda_{c}^{#plus} candidates;inv. mass (p K #pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{500, 0., 5.}}});
+      registry.add("hMassXicToPKPi", "#Xi_{c}^{#plus} candidates;inv. mass (p K #pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{500, 0., 5.}}});
     }
   }
 
-  /// Check whether the two prongs can satisfy any mass hypothesis of either channel, based on their ML role masks.
+  /// Check whether the two prongs can satisfy any mass hypothesis of any enabled channel, based on their ML role masks.
   /// \param maskOpp is the isIdentifiedPid mask of the opposite-sign prong
   /// \param maskSame is the isIdentifiedPid mask of the first same-sign prong
-  static bool isCandidateAllowed(const uint32_t maskOpp, const uint32_t maskSame)
+  bool isCandidateAllowed(const uint32_t maskOpp, const uint32_t maskSame) const
   {
-    const bool okDplus = TESTBIT(maskOpp, RoleKaonDplus) && TESTBIT(maskSame, RolePionDplus);
-    const bool okDs = TESTBIT(maskOpp, RoleKaonDs) && (TESTBIT(maskSame, RoleKaonDs) || TESTBIT(maskSame, RolePionDs));
-    return okDplus || okDs;
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      if (TESTBIT(enabledChannels, iChannel) && (maskOpp & MaskOppOfChannel[iChannel]) != 0u && (maskSame & MaskSameOfChannel[iChannel]) != 0u) {
+        return true;
+      }
+    }
+    return false;
   }
 
-  /// Check whether the three ML masks can satisfy any mass hypothesis of either channel
+  /// Check whether the three ML masks satisfy a mass hypothesis of a channel
+  /// \param masks are the masks of the prongs, in the (same-sign, opposite-sign, same-sign) ordering
+  static bool isHypoRoleOk(std::array<uint32_t, NProngs> const& masks, const int iChannel, const int iHypo)
+  {
+    for (int iProng = 0; iProng < NProngs; iProng++) {
+      if (!TESTBIT(masks[iProng], roleOfProng(iChannel, iHypo, iProng))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Check whether the three ML masks can satisfy any mass hypothesis of any enabled channel
   /// \param maskOpp is the mask of the opposite-sign prong (prong 1)
   /// \param mask1, mask2 are the masks of the same-sign prongs (prongs 0 and 2)
-  static bool tripletRoleOk(const uint32_t maskOpp, const uint32_t mask1, const uint32_t mask2)
+  bool tripletRoleOk(const uint32_t maskOpp, const uint32_t mask1, const uint32_t mask2) const
   {
     const std::array<uint32_t, NProngs> masks{mask1, maskOpp, mask2};
     for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      if (!TESTBIT(enabledChannels, iChannel)) {
+        continue;
+      }
       for (int iHypo = 0; iHypo < NMassHypos; iHypo++) {
-        bool isHypoAlive = true;
-        for (int iProng = 0; iProng < NProngs; iProng++) {
-          const int role = IsKaonProng[iChannel][iHypo][iProng] ? RoleKaonOfChannel[iChannel] : RolePionOfChannel[iChannel];
-          if (!TESTBIT(masks[iProng], role)) {
-            isHypoAlive = false;
-            break;
-          }
-        }
-        if (isHypoAlive) {
+        if (isHypoRoleOk(masks, iChannel, iHypo)) {
           return true;
         }
       }
@@ -906,9 +1405,10 @@ struct HfMlBasedTrackSelector {
     return false;
   }
 
-  /// Require the ML role of each prong to match the mass hypothesis under test.
-  /// The opposite-sign prong is the kaon in both channels; the same-sign pair is (pi, pi) for the
-  /// D+ and (K, pi) or (pi, K) for the Ds, which is exactly what the two mass hypotheses encode.
+  /// Require the ML role of each prong to match the mass hypothesis under test, as encoded in
+  /// SpeciesOfProng: the opposite-sign prong is the kaon in every channel, the same-sign pair is
+  /// (pi, pi) for the D+, (K, pi) or (pi, K) for the Ds and (p, pi) or (pi, p) for the Lc and Xic+,
+  /// each with the roles of its own channel.
   /// \param isIdentifiedPid0,1,2 are the aod::HfSelTrack::isIdentifiedPid masks of the prongs, in
   ///        the (same-sign, opposite-sign, same-sign) ordering
   /// \param whichHypo information of the mass hypotheses that are still alive
@@ -920,12 +1420,8 @@ struct HfMlBasedTrackSelector {
 
     for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
       for (int iHypo = 0; iHypo < NMassHypos; iHypo++) {
-        for (int iProng = 0; iProng < NProngs; iProng++) {
-          const int role = IsKaonProng[iChannel][iHypo][iProng] ? RoleKaonOfChannel[iChannel] : RolePionOfChannel[iChannel];
-          if (!TESTBIT(isIdentifiedPid[iProng], role)) {
-            CLRBIT(whichHypo[iChannel], iHypo);
-            break;
-          }
+        if (!isHypoRoleOk(isIdentifiedPid, iChannel, iHypo)) {
+          CLRBIT(whichHypo[iChannel], iHypo);
         }
       }
       if (whichHypo[iChannel] == 0) {
@@ -1094,6 +1590,20 @@ struct HfMlBasedTrackSelector {
     return hfFlag;
   }
 
+  /// Fill the invariant-mass histogram of one channel.
+  void fillMassHistogram(const int iChannel, const double mass)
+  {
+    if (iChannel == ChannelDplusToPiKPi) {
+      registry.fill(HIST("hMassDPlusToPiKPi"), mass);
+    } else if (iChannel == ChannelDsToKKPi) {
+      registry.fill(HIST("hMassDsToKKPi"), mass);
+    } else if (iChannel == ChannelLcToPKPi) {
+      registry.fill(HIST("hMassLcToPKPi"), mass);
+    } else {
+      registry.fill(HIST("hMassXicToPKPi"), mass);
+    }
+  }
+
   /// Reconstruct and preselect one 3-prong candidate, and fill its table row if it survives.
   /// \param collision is the collision the candidate belongs to
   /// \param trackParVar0,1,2 are the track parametrisations, in the (same-sign, opposite-sign,
@@ -1108,7 +1618,7 @@ struct HfMlBasedTrackSelector {
                       const uint32_t isIdentifiedPid0, const uint32_t isIdentifiedPid1, const uint32_t isIdentifiedPid2,
                       const int64_t globalIndex0, const int64_t globalIndex1, const int64_t globalIndex2)
   {
-    uint32_t isSelected3ProngCand = BIT(NChannels3Prong) - 1;
+    uint32_t isSelected3ProngCand = enabledChannels;
     std::array<int, NChannels3Prong> whichHypo3Prong{};
     whichHypo3Prong.fill(BIT(NMassHypos) - 1); // all mass hypotheses alive
 
@@ -1169,16 +1679,11 @@ struct HfMlBasedTrackSelector {
           continue;
         }
         if (TESTBIT(whichHypo3Prong[iChannel], 0)) {
-          const auto mass3Prong = RecoDecay::m(arr3Mom, arrMass3Prong[iChannel][0]);
-          if (iChannel == ChannelDplusToPiKPi) {
-            registry.fill(HIST("hMassDPlusToPiKPi"), mass3Prong);
-          } else {
-            registry.fill(HIST("hMassDsToKKPi"), mass3Prong);
-          }
+          fillMassHistogram(iChannel, RecoDecay::m(arr3Mom, arrMass3Prong[iChannel][0]));
         }
-        // the two D+ hypotheses are identical, only the Ds has a second one worth filling
-        if (iChannel == ChannelDsToKKPi && TESTBIT(whichHypo3Prong[iChannel], 1)) {
-          registry.fill(HIST("hMassDsToKKPi"), RecoDecay::m(arr3Mom, arrMass3Prong[iChannel][1]));
+        // the two D+ hypotheses are identical, only the Ds, the Lc and the Xic+ have a second one worth filling
+        if (iChannel != ChannelDplusToPiKPi && TESTBIT(whichHypo3Prong[iChannel], 1)) {
+          fillMassHistogram(iChannel, RecoDecay::m(arr3Mom, arrMass3Prong[iChannel][1]));
         }
       }
     }
@@ -1197,6 +1702,11 @@ struct HfMlBasedTrackSelector {
     for (const auto& trackIndex : trackIndices) {
       const auto track = trackIndex.template track_as<aod::TracksWCovDca>();
       HfProngCandidate prong{getTrackParCov(track), track.pVector(), trackIndex.isIdentifiedPid(), track.globalIndex()};
+      const bool canBeSameSign = (prong.mask & maskSameEnabled) != 0u;
+      const bool canBeOppSign = (prong.mask & maskOppEnabled) != 0u;
+      if (!canBeSameSign && !canBeOppSign) { // selected only for roles of disabled channels
+        continue;
+      }
       ++counters[CountTracksCached];
       if (thisCollId != track.collisionId()) { // this is not the "default" collision for this track, we have to re-propagate it
         const auto tStartPropagate = tickIf(doTiming);
@@ -1210,10 +1720,10 @@ struct HfMlBasedTrackSelector {
       }
       const int index = static_cast<int>(cacheThis.prongs.size());
       cacheThis.prongs.push_back(prong);
-      if ((prong.mask & MaskSameSignAny) != 0u) {
+      if (canBeSameSign) {
         cacheThis.sameSign.push_back(index);
       }
-      if ((prong.mask & MaskOppSignAny) != 0u) {
+      if (canBeOppSign) {
         cacheThis.oppSign.push_back(index);
       }
     }
@@ -1259,6 +1769,7 @@ struct HfMlBasedTrackSelector {
           try {
             nVtxFrom2ProngFitter = df2.process(prong1.parCov, prongOpp.parCov);
           } catch (...) {
+            nVtxFrom2ProngFitter = 0;
           }
           const bool pairOk = (nVtxFrom2ProngFitter != 0) &&
                               isTwoTrackVertexSelectedFor3Prongs(df2.getPCACandidate(), pvCoord2Prong, df2);
@@ -1320,8 +1831,8 @@ struct HfMlBasedTrackSelector {
       fillProngCache(collision, allPos, cachePos);
       fillProngCache(collision, allNeg, cacheNeg);
 
-      // D+ -> pi+ K- pi+ / Ds -> K+ K- pi+ and their charge conjugates: the same-sign pair carries
-      // the charge of the candidate, the opposite-sign prong is the kaon in both channels
+      // D+ -> pi+ K- pi+ / Ds -> K+ K- pi+ / Lc -> p K- pi+ and their charge conjugates: the same-sign
+      // pair carries the charge of the candidate, the opposite-sign prong is the kaon in every channel
       runCombinatorics(collision, cachePos, cacheNeg);
       runCombinatorics(collision, cacheNeg, cachePos);
 
@@ -1351,11 +1862,442 @@ struct HfMlBasedTrackSelector {
   PROCESS_SWITCH(HfMlBasedTrackSelector, processNo3Prongs, "Do not process 3-prongs", false);
 };
 
+namespace o2::aod
+{
+
+namespace hf_track_training
+{
+// features
+DECLARE_SOA_COLUMN(Pt, pt, float);                                                       //!
+DECLARE_SOA_COLUMN(Eta, eta, float);                                                     //!
+DECLARE_SOA_COLUMN(DcaXY, dcaXY, float);                                                 //!
+DECLARE_SOA_COLUMN(DcaZ, dcaZ, float);                                                   //!
+DECLARE_SOA_COLUMN(SigmaDcaXY, sigmaDcaXY, float);                                       //!
+DECLARE_SOA_COLUMN(SigmaDcaZ, sigmaDcaZ, float);                                         //!
+DECLARE_SOA_COLUMN(NormDcaXY, normDcaXY, float);                                         //!
+DECLARE_SOA_COLUMN(NormDcaZ, normDcaZ, float);                                           //!
+DECLARE_SOA_COLUMN(Signed1Pt, signed1Pt, float);                                         //!
+DECLARE_SOA_COLUMN(Tgl, tgl, float);                                                     //!
+DECLARE_SOA_COLUMN(Sign, sign, float);                                                   //!
+DECLARE_SOA_COLUMN(IsPvContributor, isPvContributor, float);                             //!
+DECLARE_SOA_COLUMN(ItsNCls, itsNCls, float);                                             //!
+DECLARE_SOA_COLUMN(ItsNClsInnerBarrel, itsNClsInnerBarrel, float);                       //!
+DECLARE_SOA_COLUMN(ItsChi2NCl, itsChi2NCl, float);                                       //!
+DECLARE_SOA_COLUMN(TpcNClsFound, tpcNClsFound, float);                                   //!
+DECLARE_SOA_COLUMN(TpcNClsCrossedRows, tpcNClsCrossedRows, float);                       //!
+DECLARE_SOA_COLUMN(TpcCrossedRowsOverFindableCls, tpcCrossedRowsOverFindableCls, float); //!
+DECLARE_SOA_COLUMN(TpcChi2NCl, tpcChi2NCl, float);                                       //!
+DECLARE_SOA_COLUMN(TpcFractionSharedCls, tpcFractionSharedCls, float);                   //!
+DECLARE_SOA_COLUMN(TpcNSigmaPi, tpcNSigmaPi, float);                                     //!
+DECLARE_SOA_COLUMN(TpcNSigmaKa, tpcNSigmaKa, float);                                     //!
+DECLARE_SOA_COLUMN(TpcNSigmaPr, tpcNSigmaPr, float);                                     //!
+DECLARE_SOA_COLUMN(Centrality, centrality, float);                                       //!
+// labels and auxiliary information, not meant to be used as features
+DECLARE_SOA_COLUMN(TrackIndex, trackIndex, int64_t);      //! global index of the track: the same track can be associated to several collisions, and therefore appear more than once, so the train/test split has to group by it
+DECLARE_SOA_COLUMN(Pdg, pdg, int64_t);                    //! PDG code of the MC particle of the track (0 if none, and in data)
+DECLARE_SOA_COLUMN(PdgCharm, pdgCharm, int64_t);          //! PDG code of the charm hadron the track is a prong of (0 if none)
+DECLARE_SOA_COLUMN(PtCharm, ptCharm, float);              //! pT of that charm hadron (-1 if none)
+DECLARE_SOA_COLUMN(IsCharmPrompt, isCharmPrompt, int8_t); //! 1 prompt, 0 non-prompt (-1 if none, or origin not identified)
+DECLARE_SOA_COLUMN(McMask, mcMask, uint16_t);             //! MC label quality mask (bit 15 = fake track)
+DECLARE_SOA_COLUMN(HasHfAncestor, hasHfAncestor, bool);   //! any charm or beauty hadron in the ancestry (RecoDecay::getParticleOrigin, hadron level), for the offline background veto
+} // namespace hf_track_training
+
+DECLARE_SOA_TABLE(HfTrackTrainings, "AOD", "HFTRKTRAIN", //! Track-level training sample, one row per usable association
+                  hf_track_training::Pt,
+                  hf_track_training::Eta,
+                  hf_track_training::DcaXY,
+                  hf_track_training::DcaZ,
+                  hf_track_training::SigmaDcaXY,
+                  hf_track_training::SigmaDcaZ,
+                  hf_track_training::NormDcaXY,
+                  hf_track_training::NormDcaZ,
+                  hf_track_training::Signed1Pt,
+                  hf_track_training::Tgl,
+                  hf_track_training::Sign,
+                  hf_track_training::IsPvContributor,
+                  hf_track_training::ItsNCls,
+                  hf_track_training::ItsNClsInnerBarrel,
+                  hf_track_training::ItsChi2NCl,
+                  hf_track_training::TpcNClsFound,
+                  hf_track_training::TpcNClsCrossedRows,
+                  hf_track_training::TpcCrossedRowsOverFindableCls,
+                  hf_track_training::TpcChi2NCl,
+                  hf_track_training::TpcFractionSharedCls,
+                  hf_track_training::TpcNSigmaPi,
+                  hf_track_training::TpcNSigmaKa,
+                  hf_track_training::TpcNSigmaPr,
+                  hf_track_training::Centrality,
+                  hf_track_training::TrackIndex,
+                  hf_track_training::Pdg,
+                  hf_track_training::PdgCharm,
+                  hf_track_training::PtCharm,
+                  hf_track_training::IsCharmPrompt,
+                  hf_track_training::McMask,
+                  hf_track_training::HasHfAncestor);
+} // namespace o2::aod
+
+struct HfTrackSelectorForTraining {
+  Produces<aod::HfTrackTrainings> rowTrackTrain;
+
+  // sub-channel of a signal decay (channelsResonant): the positive values are the
+  // o2::hf_decay::hf_cand_3prong::DecayChannelResonant flags
+  static constexpr int ChannelAny{-1};          ///< configuration only: any sub-channel is signal
+  static constexpr int ChannelNonResonant{0};   ///< direct three-body decay
+  static constexpr int ChannelUnidentified{-2}; ///< two-body decay through a resonance missing from PWGHF's list
+  static constexpr std::size_t NProngs{3u};
+  static constexpr std::size_t NDaughtersResonant{2u};
+
+  /// Fate of one (track, collision) association with an MC particle that passes the track quality
+  enum TrackOutcome : int {
+    OutcomeWrongCollision = 0, ///< signal-event track associated to a collision it was not generated in
+    OutcomeSigDownsampled,     ///< signal-event track discarded by sigSamplingFraction
+    OutcomeNotSignal,          ///< signal-event track that is not a prong of a signal decay
+    OutcomeSignal,             ///< written as signal
+    OutcomeBkgDownsampled,     ///< background-event track discarded by bkgSamplingFraction
+    OutcomeBkgVetoed,          ///< background-event track with a charmPdg hadron among its ancestors
+    OutcomeBackground          ///< written as background
+  };
+  struct : ConfigurableGroup {
+    Configurable<bool> testAcknowledgement{"testAcknowledgement", false, "test acknowledgement"};
+    // track preselection: keep equal to hf-track-selector-tag-sel-tracks, or the models are trained on another population
+    Configurable<float> ptMinTrack{"ptMinTrack", 0.3f, "min. track pT (keep equal to the selector's)"};
+    Configurable<float> etaMaxTrack{"etaMaxTrack", 0.8f, "max. track |eta| (keep equal to the selector's)"};
+    // collision selection on top of hf-track-selector-tag-sel-collisions, applied to the training sample only
+    Configurable<float> centralityMin{"centralityMin", -10.f, "min. FT0C centrality, interval [centralityMin, centralityMax); only with processMcWithCentFT0C"};
+    Configurable<float> centralityMax{"centralityMax", 110.f, "max. FT0C centrality (excluded); only with processMcWithCentFT0C"};
+    // signal definition: one decay per charmPdg entry, see SignalDecay (e.g. D+ -> K- pi+ pi+ non-resonant: 411 / 1 / 0; Ds+ -> phi pi+: 431 / 5 / 6; Lc+ -> p K- pi+, any sub-channel: 4122 / 17 / -1)
+    Configurable<std::vector<int>> charmPdg{"charmPdg", std::vector<int>{Pdg::kDPlus}, "PDG codes of the charm hadrons whose prongs are signal; if a track matches several, the first in the list wins"};
+    Configurable<std::vector<int>> channelsMain{"channelsMain", std::vector<int>{o2::hf_decay::hf_cand_3prong::DecayChannelMain::DplusToPiKPi}, "main decay channel of each charmPdg entry (o2::hf_decay::hf_cand_3prong::DecayChannelMain), whose final state defines the prongs; three-body final states only"};
+    Configurable<std::vector<int>> channelsResonant{"channelsResonant", std::vector<int>{ChannelNonResonant}, "sub-channel of each charmPdg entry: 0 = non-resonant, -1 = any, otherwise o2::hf_decay::hf_cand_3prong::DecayChannelResonant of that species"};
+    // downsampling
+    Configurable<float> sigSamplingFraction{"sigSamplingFraction", 1.f, "fraction of signal tracks written to the training sample"};
+    Configurable<float> bkgSamplingFraction{"bkgSamplingFraction", 0.05f, "fraction of background tracks written to the training sample"};
+    // CCDB
+    Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
+    Configurable<std::string> ccdbPathLut{"ccdbPathLut", "GLO/Param/MatLUT", "Path for LUT parametrization"};
+    Configurable<std::string> ccdbPathGrpMag{"ccdbPathGrpMag", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object (Run 3)"};
+  } config;
+
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  o2::base::MatLayerCylSet* lut{};
+  int runNumber{};
+
+  struct SignalDecay {
+    int pdg{0};                        ///< PDG code of the charm hadron (the antiparticle is matched too)
+    std::array<int, NProngs> prongs{}; ///< final state of the main channel, for the particle
+    int channelResonant{ChannelAny};   ///< required sub-channel
+  };
+  std::vector<SignalDecay> signalDecays{};
+
+  /// Whether getDecayChannelResonant has a list of resonant channels for a species, i.e. whether
+  /// a sub-channel other than ChannelAny can be required for it.
+  /// \param pdg is the PDG code of the charm hadron
+  static bool hasResonantChannels(const int pdg)
+  {
+    return pdg == Pdg::kDPlus || pdg == Pdg::kDS || pdg == Pdg::kLambdaCPlus || pdg == Pdg::kXiCPlus;
+  }
+
+  /// Whether a resonant channel flag belongs to a species, i.e. whether getDecayChannelResonant
+  /// can return it for that species.
+  /// \param pdg is the PDG code of the charm hadron
+  /// \param channel is the o2::hf_decay::hf_cand_3prong::DecayChannelResonant flag
+  static bool isResonantChannelOf(const int pdg, const int channel)
+  {
+    namespace hf3Prong = o2::hf_decay::hf_cand_3prong;
+    const auto key = static_cast<hf3Prong::DecayChannelResonant>(channel);
+    switch (pdg) {
+      case Pdg::kDPlus:
+        return hf3Prong::daughtersDplusResonant.contains(key);
+      case Pdg::kDS:
+        return hf3Prong::daughtersDsResonant.contains(key);
+      case Pdg::kLambdaCPlus:
+        return hf3Prong::daughtersLcResonant.contains(key);
+      case Pdg::kXiCPlus:
+        return hf3Prong::daughtersXicResonant.contains(key);
+      default:
+        return false;
+    }
+  }
+
+  // running variables for the re-propagation of tracks to a non-default collision
+  o2::dataformats::DCA dcaInfoCov;
+  o2::dataformats::VertexBase vtx;
+
+  using TracksWithSelAndPidMc = soa::Join<aod::TracksWCovDcaExtra, aod::TracksDCACov, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr, aod::McTrackLabels>;
+  using CollisionsWithSelLabels = soa::Join<aod::Collisions, aod::HfSelCollision, aod::McCollisionLabels>;
+  using CollisionsWithCentFT0CAndSelLabels = soa::Join<aod::Collisions, aod::CentFT0Cs, aod::HfSelCollision, aod::McCollisionLabels>;
+
+  Preslice<aod::TrackAssoc> trackIndicesPerCollision = aod::track_association::collisionId;
+
+  void init(InitContext const&)
+  {
+    const std::array<bool, 2> doProcess = {doprocessMc, doprocessMcWithCentFT0C};
+    const auto nProcesses = std::count(doProcess.begin(), doProcess.end(), true);
+    if (nProcesses > 1 || (nProcesses == 1 && doprocessNoMc)) {
+      LOGP(fatal, "At most one process function of HfTrackSelectorForTraining can be enabled at a time!");
+    }
+    if (nProcesses == 0) {
+      return;
+    }
+    if (!config.testAcknowledgement) {
+      LOGF(fatal, "hf-track-selector-for-training is for test only, please do not use for analysis. If you are aware of what you are doing, set testAcknowledgement to true in the configuration.");
+    }
+    const auto& pdgs = config.charmPdg.value;
+    if (config.channelsMain.value.size() != pdgs.size() || config.channelsResonant.value.size() != pdgs.size()) {
+      LOGP(fatal, "charmPdg ({}), channelsMain ({}) and channelsResonant ({}) must have one entry per species", pdgs.size(), config.channelsMain.value.size(), config.channelsResonant.value.size());
+    }
+    signalDecays.clear();
+    for (std::size_t iSpecies = 0; iSpecies < pdgs.size(); ++iSpecies) {
+      const int pdg = pdgs[iSpecies];
+      const int channelMain = config.channelsMain.value[iSpecies];
+      const int channelResonant = config.channelsResonant.value[iSpecies];
+      if (pdg == Pdg::kDStar) { // the sub-channel is read from the direct daughters, which for the D*+ are D0 pi+
+        LOGP(fatal, "charmPdg: the D*+ is not supported, it decays through another charm hadron");
+      }
+      const auto channelsMainSpecies = o2::hf_decay::hf_cand_3prong::getDecayChannelsMain(pdg); // fatal for a species without a list
+      const auto itChannel = channelsMainSpecies.find(static_cast<o2::hf_decay::hf_cand_3prong::DecayChannelMain>(channelMain));
+      if (itChannel == channelsMainSpecies.end()) {
+        LOGP(fatal, "channelsMain: {} is not a main decay channel of the species {}", channelMain, pdg);
+      }
+      if (channelResonant != ChannelAny) {
+        if (!hasResonantChannels(pdg)) {
+          LOGP(fatal, "channelsResonant: the sub-channel of the species {} cannot be identified, use {} (any)", pdg, ChannelAny);
+        }
+        if (channelResonant != ChannelNonResonant && !isResonantChannelOf(pdg, channelResonant)) {
+          LOGP(fatal, "channelsResonant: {} is not a resonant decay channel of the species {}", channelResonant, pdg);
+        }
+      }
+      SignalDecay decay{pdg, {}, channelResonant};
+      std::copy_n(itChannel->second.begin(), NProngs, decay.prongs.begin());
+      signalDecays.push_back(decay);
+    }
+
+    ccdb->setURL(config.ccdbUrl);
+    ccdb->setCaching(true);
+    ccdb->setLocalObjectValidityChecking();
+    lut = o2::base::MatLayerCylSet::rectifyPtrFromFile(ccdb->get<o2::base::MatLayerCylSet>(config.ccdbPathLut));
+    runNumber = 0;
+  }
+
+  /// Sub-channel of a charm hadron whose final state is already matched, read from its direct
+  /// daughters as in candidateCreator3Prong: three direct daughters is the non-resonant decay, two
+  /// a resonant one, flagged by getDecayChannelResonant.
+  /// \param mother is the charm hadron
+  /// \param pdgMother is its PDG code, as in charmPdg
+  /// \param mcParticles is the MC particle table
+  /// \return ChannelNonResonant, the DecayChannelResonant flag, or ChannelUnidentified
+  template <typename TMcParticle, typename TMcParticles>
+  int getChannelResonant(TMcParticle const& mother, const int pdgMother, TMcParticles const& mcParticles)
+  {
+    std::vector<int> arrDaughIndex{};
+    RecoDecay::getDaughters(mother, &arrDaughIndex, std::array{0}, 1);
+    if (arrDaughIndex.size() == NProngs) {
+      return ChannelNonResonant;
+    }
+    if (arrDaughIndex.size() != NDaughtersResonant) {
+      return ChannelUnidentified;
+    }
+    std::array<int, NDaughtersResonant> arrPdgDaugResonant{};
+    for (auto iProng = 0u; iProng < NDaughtersResonant; ++iProng) {
+      arrPdgDaugResonant[iProng] = mcParticles.rawIteratorAt(arrDaughIndex[iProng] - mcParticles.offset()).pdgCode();
+    }
+    const int channel = o2::hf_decay::getDecayChannelResonant(pdgMother, arrPdgDaugResonant);
+    return channel == ChannelNonResonant ? ChannelUnidentified : channel; // 0 here: resonance missing from the list
+  }
+
+  /// \param particle is the MC particle of the track
+  /// \param mcParticles is the MC particle table
+  /// \return the global index of the charm hadron, or -1 if the particle is not a prong of one of
+  ///         the signal decays
+  template <typename TMcParticle, typename TMcParticles>
+  int64_t findSignalMother(TMcParticle const& particle, TMcParticles const& mcParticles)
+  {
+    std::vector<int> daughters{};
+    for (const auto& decay : signalDecays) {
+      const int indexMother = RecoDecay::getMother(mcParticles, particle, decay.pdg, true, nullptr, 2, false);
+      if (indexMother < 0) {
+        continue;
+      }
+      const auto mother = mcParticles.rawIteratorAt(indexMother - mcParticles.offset());
+      daughters.clear();
+      if (!RecoDecay::isMatchedMCGen(mcParticles, mother, decay.pdg, decay.prongs, true, nullptr, 2, &daughters)) {
+        continue;
+      }
+      if (decay.channelResonant != ChannelAny && getChannelResonant(mother, decay.pdg, mcParticles) != decay.channelResonant) {
+        continue;
+      }
+      // the particle must be one of the prongs, not e.g. the decay product of a kaon prong
+      if (std::find(daughters.begin(), daughters.end(), particle.globalIndex()) == daughters.end()) {
+        continue;
+      }
+      return indexMother;
+    }
+    return -1;
+  }
+
+  /// Training class of a (track, collision) association: signal is a prong of a signal decay
+  /// (signalDecays) from the signal event, associated to the collision it was generated in;
+  /// background is a track from the background event with no charmPdg hadron among its ancestors;
+  /// anything else is not written.
+  /// \param collision is the collision the track is associated to, joined with the MC labels
+  /// \param mcParticle is the MC particle of the track
+  /// \param mcParticles is the MC particle table
+  /// \param keepIfSignal is the outcome of the signal downsampling, decided beforehand so that the
+  ///        decay matching is not paid for the signal candidates that are discarded anyway
+  /// \param keepIfBackground is the outcome of the background downsampling, decided beforehand so
+  ///        that the ancestry veto is not paid for the background tracks that are discarded anyway
+  /// \param indexCharm is set to the global index of the charm hadron, for signal (-1 otherwise)
+  /// \return the TrackOutcome: the association is written if OutcomeSignal or OutcomeBackground
+  template <typename TCollision, typename TMcParticle, typename TMcParticles>
+  TrackOutcome classifyTrack(TCollision const& collision, TMcParticle const& mcParticle, TMcParticles const& mcParticles,
+                             bool keepIfSignal, bool keepIfBackground, int64_t& indexCharm)
+  {
+    indexCharm = -1;
+    if (!mcParticle.fromBackgroundEvent()) {
+      // signal only from the association to the collision the particle was generated in: on a
+      // wrong collision the DCA features are those of a track not coming from that vertex
+      if (!collision.has_mcCollision() || mcParticle.mcCollisionId() != collision.mcCollisionId()) {
+        return OutcomeWrongCollision;
+      }
+      if (!keepIfSignal) { // downsampled away: skip the decay matching entirely
+        return OutcomeSigDownsampled;
+      }
+      indexCharm = findSignalMother(mcParticle, mcParticles);
+      return indexCharm >= 0 ? OutcomeSignal : OutcomeNotSignal;
+    }
+    if (!keepIfBackground) { // downsampled away: skip the ancestry walk entirely
+      return OutcomeBkgDownsampled;
+    }
+    // veto: the background track has a charm hadron of charmPdg among its ancestors. getMother with
+    // searchUpToQuark = false follows the first mother and stops at the partons, so the unbounded
+    // depth only walks the decay chain
+    for (const int pdgCharm : config.charmPdg.value) { // o2-linter: disable=const-ref-in-for-loop (int elements)
+      if (RecoDecay::getMother(mcParticles, mcParticle, pdgCharm, true, nullptr, -1, false) >= 0) {
+        return OutcomeBkgVetoed;
+      }
+    }
+    return OutcomeBackground;
+  }
+
+  /// Set the magnetic field and the material LUT for the current collision, needed by the
+  /// re-propagation of tracks associated to a collision that is not their own.
+  template <typename TCollision>
+  void initMagneticField(TCollision const& collision)
+  {
+    const auto bc = collision.template bc_as<o2::aod::BCsWithTimestamps>();
+    initCCDB(bc, runNumber, ccdb, config.ccdbPathGrpMag, lut, false);
+  }
+
+  /// Write the training rows of one data frame.
+  /// \tparam WithCent uses the FT0C centrality as a feature, as processTracksWithCentFT0C does in the selector
+  template <bool WithCent, typename TCollisions, typename TTracks, typename TMcParticles>
+  void fillTrainingSample(TCollisions const& collisions,
+                          aod::TrackAssoc const& trackIndices,
+                          TTracks const& /*tracks*/,
+                          TMcParticles const& mcParticles)
+  {
+    for (const auto& collision : collisions) {
+      if (collision.whyRejectColl() != 0) { // the selector scores only the selected collisions
+        continue;
+      }
+      float centrality{-1.f};
+      if constexpr (WithCent) {
+        centrality = collision.centFT0C();
+        if (centrality < config.centralityMin || centrality >= config.centralityMax) {
+          continue;
+        }
+      }
+      initMagneticField(collision);
+
+      const auto groupedTrackIndices = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
+      for (const auto& trackId : groupedTrackIndices) {
+        const auto track = trackId.template track_as<TTracks>();
+        if (!passesTrackMlQuality(track, config.ptMinTrack, config.etaMaxTrack)) {
+          continue;
+        }
+
+        // deterministic per track, so that all the associations of a track share the verdict
+        const double samplingValue = track.pt() * 1000. - static_cast<int64_t>(track.pt() * 1000);
+        const bool keepIfSignal = samplingValue < config.sigSamplingFraction;
+        const bool keepIfBackground = samplingValue < config.bkgSamplingFraction;
+
+        if (!track.has_mcParticle()) { // cannot be labelled
+          continue;
+        }
+        const auto mcParticle = track.template mcParticle_as<TMcParticles>();
+        int64_t indexCharm{-1};
+        const auto outcome = classifyTrack(collision, mcParticle, mcParticles, keepIfSignal, keepIfBackground, indexCharm);
+        if (outcome != OutcomeSignal && outcome != OutcomeBackground) {
+          continue;
+        }
+
+        int64_t pdgCharm{0};
+        float ptCharm{-1.f};
+        int8_t isPrompt{-1};
+        if (outcome == OutcomeSignal) { // properties of the charm hadron
+          const auto charmHadron = mcParticles.rawIteratorAt(indexCharm - mcParticles.offset());
+          pdgCharm = charmHadron.pdgCode();
+          ptCharm = charmHadron.pt();
+          const auto origin = RecoDecay::getCharmHadronOrigin(mcParticles, charmHadron);
+          if (origin == RecoDecay::OriginType::Prompt) {
+            isPrompt = 1;
+          } else if (origin == RecoDecay::OriginType::NonPrompt) {
+            isPrompt = 0;
+          } // otherwise the origin is not identified and isPrompt stays -1
+        }
+        const int64_t pdg = mcParticle.pdgCode();
+        const uint16_t mcMask = track.mcMask();
+        const bool hasHfAncestor = RecoDecay::getParticleOrigin(mcParticles, mcParticle, false) != RecoDecay::OriginType::None;
+
+        HfTrackMlFeatures features{};
+        fillTrackMlFeatures(collision, track, centrality, features, vtx, dcaInfoCov);
+
+        rowTrackTrain(features.pt, features.eta, features.dcaXY, features.dcaZ,
+                      features.sigmaDcaXY, features.sigmaDcaZ, features.normDcaXY, features.normDcaZ,
+                      features.signed1Pt, features.tgl, features.sign, features.isPvContributor,
+                      features.itsNCls, features.itsNClsInnerBarrel, features.itsChi2NCl,
+                      features.tpcNClsFound, features.tpcNClsCrossedRows, features.tpcCrossedRowsOverFindableCls,
+                      features.tpcChi2NCl, features.tpcFractionSharedCls,
+                      features.tpcNSigmaPi, features.tpcNSigmaKa, features.tpcNSigmaPr, features.centrality,
+                      track.globalIndex(),
+                      pdg, pdgCharm, ptCharm, isPrompt,
+                      mcMask, hasHfAncestor);
+      }
+    }
+  }
+
+  void processMc(CollisionsWithSelLabels const& collisions,
+                 aod::TrackAssoc const& trackIndices,
+                 TracksWithSelAndPidMc const& tracks,
+                 aod::McParticles const& mcParticles,
+                 aod::BCsWithTimestamps const&)
+  {
+    fillTrainingSample<false>(collisions, trackIndices, tracks, mcParticles);
+  }
+  PROCESS_SWITCH(HfTrackSelectorForTraining, processMc, "Produce the training sample from MC, without centrality", false);
+
+  void processMcWithCentFT0C(CollisionsWithCentFT0CAndSelLabels const& collisions,
+                             aod::TrackAssoc const& trackIndices,
+                             TracksWithSelAndPidMc const& tracks,
+                             aod::McParticles const& mcParticles,
+                             aod::BCsWithTimestamps const&)
+  {
+    fillTrainingSample<true>(collisions, trackIndices, tracks, mcParticles);
+  }
+  PROCESS_SWITCH(HfTrackSelectorForTraining, processMcWithCentFT0C, "Produce the training sample from MC, with FT0C centrality as feature", false);
+
+  void processNoMc(soa::Join<aod::Collisions, aod::HfSelCollision> const&)
+  {
+  }
+  PROCESS_SWITCH(HfTrackSelectorForTraining, processNoMc, "Do not produce the training sample", false);
+};
+
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
   WorkflowSpec workflow{};
   workflow.push_back(adaptAnalysisTask<HfTrackSelectorTagSelCollisions>(cfgc));
   workflow.push_back(adaptAnalysisTask<HfTrackSelectorTagSelTracks>(cfgc));
   workflow.push_back(adaptAnalysisTask<HfMlBasedTrackSelector>(cfgc));
+  workflow.push_back(adaptAnalysisTask<HfTrackSelectorForTraining>(cfgc));
   return workflow;
 }

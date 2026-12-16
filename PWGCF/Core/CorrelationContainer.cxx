@@ -51,8 +51,7 @@ ClassImp(CorrelationContainer);
 
 const int CorrelationContainer::fgkCFSteps = 11;
 
-CorrelationContainer::CorrelationContainer() : TNamed(),
-                                               mPairHist(nullptr),
+CorrelationContainer::CorrelationContainer() : mPairHist(nullptr),
                                                mTriggerHist(nullptr),
                                                mTrackHistEfficiency(nullptr),
                                                mEventCount(nullptr),
@@ -143,6 +142,7 @@ CorrelationContainer::CorrelationContainer(const CorrelationContainer& c) : TNam
                                                                             mPairHist(nullptr),
                                                                             mTriggerHist(nullptr),
                                                                             mTrackHistEfficiency(nullptr),
+                                                                            mEventCount(nullptr),
                                                                             mEtaMin(0),
                                                                             mEtaMax(0),
                                                                             mPtMin(0),
@@ -626,7 +626,7 @@ TH2* CorrelationContainer::getSumOfRatios(CorrelationContainer* mixed, Correlati
         double finiteBinCorrection = -1.0 / (2 * mTrackEtaCut) * binWidthEta / 2 + 1;
         LOGF(info, "Finite bin correction: %f", finiteBinCorrection);
         mixedNorm /= finiteBinCorrection;
-        mixedNormError /= finiteBinCorrection;
+        // mixedNormError /= finiteBinCorrection; // FIXME: unused
       } else {
         LOGF(error, "ERROR: mTrackEtaCut not set. Finite bin correction cannot be applied. Continuing anyway...");
       }

@@ -237,7 +237,7 @@ struct FillPIDcolums {
     if (std::abs(track.eta()) > cfgMaxEtaPID)
       return false;
     if (cfgRequireGlobalTrack) {
-      if (!(track.isGlobalTrackSDD() == (uint8_t)true))
+      if (!(track.isGlobalTrackSDD() == static_cast<uint8_t>(true)))
         return false;
     }
     if (cfgUseCostomTrackCuts) {
@@ -280,7 +280,7 @@ struct FillPIDcolums {
     std::array<float, 3> nSigmaTPC = {candidate.tpcNSigmaPi(), candidate.tpcNSigmaKa(), candidate.tpcNSigmaPr()};
     std::array<float, 3> nSigmaTOF = {candidate.tofNSigmaPi(), candidate.tofNSigmaKa(), candidate.tofNSigmaPr()};
     std::array<float, 3> nSigmaCombined = {std::hypot(candidate.tpcNSigmaPi(), candidate.tofNSigmaPi()), std::hypot(candidate.tpcNSigmaKa(), candidate.tofNSigmaKa()), std::hypot(candidate.tpcNSigmaPr(), candidate.tofNSigmaPr())};
-    std::array<float, 3> nSigmaToUse;
+    std::array<float, 3> nSigmaToUse{};
     std::vector<float> pidVectorUpper;
     std::vector<float> pidVectorLower;
     std::vector<float> pidVectorTOFPtUpper;
@@ -919,7 +919,7 @@ struct FillPIDcolums {
                                         aod::pidits::ITSNSigmaPi,
                                         aod::pidits::ITSNSigmaKa,
                                         aod::pidits::ITSNSigmaPr>(tracks);
-    int8_t pidFlag;
+    int8_t pidFlag = 0;
     for (const auto& track : tracksWithITSPid) {
       // Fill the original plots first
       if (!cfgQuietMode) {
@@ -1568,7 +1568,7 @@ struct QAProcessCent {
   std::vector<std::shared_ptr<TH3>> vhistnSigmaTOFTPCPtNegKaAfterCen;
   std::vector<std::shared_ptr<TH3>> vhistnSigmaTOFTPCPtPosPrAfterCen;
   std::vector<std::shared_ptr<TH3>> vhistnSigmaTOFTPCPtNegPrAfterCen;
-  Filter trackPIDfilter = aod::cme_track_pid_columns::nPidFlag > (int8_t)0;
+  Filter trackPIDfilter = aod::cme_track_pid_columns::nPidFlag > static_cast<int8_t>(0);
   void init(InitContext const&)
   {
     AxisSpec axisPhicme = {100, 0, 2.1 * constants::math::PI, "#phi"};
@@ -2058,14 +2058,14 @@ struct FlowPidCme {
   Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   EventPlaneHelper helperEP;
   SliceCache cache;
 
-  unsigned int mult1, mult2, mult3;
-  int detId;
-  int refAId;
-  int refBId;
+  unsigned int mult1{}, mult2{}, mult3{};
+  int detId{};
+  int refAId{};
+  int refBId{};
   // Additional Event selection cuts - Copy from flowGenericFramework.cxx
   TF1* fMultPVCutLow = nullptr;
   TF1* fMultPVCutHigh = nullptr;
@@ -2106,7 +2106,7 @@ struct FlowPidCme {
   Filter collisionFilter = (nabs(aod::collision::posZ) < cfgVtzCut) && (aod::cent::centFT0C > cfgCentMin) && (aod::cent::centFT0C < cfgCentMax);
   Filter ptfilter = aod::track::pt > cfgMinPt;
   Filter etafilter = aod::track::eta < cfgMaxEta;
-  Filter properPIDfilter = aod::cme_track_pid_columns::nPidFlag >= (int8_t)0;
+  Filter properPIDfilter = aod::cme_track_pid_columns::nPidFlag >= static_cast<int8_t>(0);
 
   Partition<soa::Filtered<soa::Join<aod::Tracks, aod::TrackSelection, aod::TrackSelectionExtension, aod::TracksExtra, aod::Flags, aod::PidInfo>>> tracksSet1 = ((aod::cme_track_pid_columns::nPidFlag == pid_flags::kPion) || (aod::cme_track_pid_columns::nPidFlag == pid_flags::kPionKaon) || (aod::cme_track_pid_columns::nPidFlag == pid_flags::kPionProton) || (aod::cme_track_pid_columns::nPidFlag == pid_flags::kPionKaonProton));
   Partition<soa::Filtered<soa::Join<aod::Tracks, aod::TrackSelection, aod::TrackSelectionExtension, aod::TracksExtra, aod::Flags, aod::PidInfo>>> tracksSet2 = ((aod::cme_track_pid_columns::nPidFlag == pid_flags::kKaon) || (aod::cme_track_pid_columns::nPidFlag == pid_flags::kPionKaon) || (aod::cme_track_pid_columns::nPidFlag == pid_flags::kKaonProton) || (aod::cme_track_pid_columns::nPidFlag == pid_flags::kPionKaonProton));

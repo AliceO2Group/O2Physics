@@ -100,7 +100,7 @@ static std::string getMotherName(int category)
 
 struct PccQa {
   HistogramRegistry histos;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   std::vector<std::shared_ptr<TH2>> motherDCA;
   std::vector<std::shared_ptr<TH2>> motherDCAWeighted;
@@ -137,13 +137,23 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 void PccQa::init(InitContext const&)
 {
 
-  // const AxisSpec dcaAxis = {1000, -1., 1., "#it{DCA}_{xy}", "dca"};
-  const AxisSpec dcaAxis = {99, -1., 1., "#it{DCA}_{xy}", "dca"};
-  std::vector<double> ptBinEdges = {0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0};
+  const AxisSpec dcaAxis = {999, -1., 1., "#it{DCA}_{xy}", "dca"};
+  // const AxisSpec dcaAxis = {99, -1., 1., "#it{DCA}_{xy}", "dca"};
+
+  // std::vector<double> ptBinEdges = {0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0};
+
+  std::vector<double> ptBinEdges = {0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75,
+                                    0.8, 0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9,
+                                    2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.5, 5.0, 5.5,
+                                    6.0, 6.5, 7.0, 8.0, 9.0, 10.0};
+
   const AxisSpec ptAxis{ptBinEdges, "#it{p}_{T} (GeV/#it{c})", "pt"};
 
-  const int nBinsMult = 25;
-  const AxisSpec nchAxis = {nBinsMult, 1., static_cast<double>(maxMult), "#it{N}_{ch}", "nch"};
+  const int nBinsMult = maxMult;
+  const AxisSpec nchAxis = {nBinsMult, 0.5, maxMult + 0.5, "#it{N}_{ch}", "mult"};
+
+  // const int nBinsMult = 25;
+  // const AxisSpec nchAxis = {nBinsMult, 1., static_cast<double>(maxMult), "#it{N}_{ch}", "nch"};
 
   histos.add("multDist", "", kTH1D, {nchAxis});
 
@@ -151,6 +161,15 @@ void PccQa::init(InitContext const&)
 
   if (doprocessMC) {
     histos.add("DCAxyVsPtVsMult_weighted", "", kTH3D, {nchAxis, ptAxis, dcaAxis});
+    histos.add("globalTracks", "", kTH1D, {ptAxis});
+    histos.add("globalTracks_weighted", "", kTH1D, {ptAxis});
+    histos.add("globalTracksSec", "", kTH1D, {ptAxis});
+    histos.add("globalTracksSec_weighted", "", kTH1D, {ptAxis});
+
+    histos.add("globalTracksVsMult", "", kTH2D, {nchAxis, ptAxis});
+    histos.add("globalTracksVsMult_weighted", "", kTH2D, {nchAxis, ptAxis});
+    histos.add("globalTracksVsMultSec", "", kTH2D, {nchAxis, ptAxis});
+    histos.add("globalTracksVsMultSec_weighted", "", kTH2D, {nchAxis, ptAxis});
 
     histos.add("prim/DCAxyVsPtVsMult", "", kTH3D, {nchAxis, ptAxis, dcaAxis});
     histos.add("prim/DCAxyVsPtVsMult_weighted", "", kTH3D, {nchAxis, ptAxis, dcaAxis});
@@ -265,6 +284,13 @@ void PccQa::processMeas(const C& collision, const T& tracks)
 
       histos.fill(HIST("DCAxyVsPtVsMult_weighted"), MultCounterMeas, track.pt(), track.dcaXY(), particle.pccWeight());
 
+      if (TrackSelectionFlags::kGlobalTrack) {
+        histos.fill(HIST("globalTracks"), track.pt());
+        histos.fill(HIST("globalTracks_weighted"), track.pt(), particle.pccWeight());
+        histos.fill(HIST("globalTracksVsMult"), MultCounterMeas, track.pt());
+        histos.fill(HIST("globalTracksVsMult_weighted"), MultCounterMeas, track.pt(), particle.pccWeight());
+      }
+
       if (particle.isPhysicalPrimary()) {
 
         histos.fill(HIST("prim/weights"), particle.pt(), particle.pccWeight());
@@ -281,6 +307,13 @@ void PccQa::processMeas(const C& collision, const T& tracks)
 
         histos.fill(HIST("sec/DCAxyVsPtVsMult"), MultCounterMeas, track.pt(), track.dcaXY());
         histos.fill(HIST("sec/DCAxyVsPtVsMult_weighted"), MultCounterMeas, track.pt(), track.dcaXY(), particle.pccWeight());
+
+        if (TrackSelectionFlags::kGlobalTrack) {
+          histos.fill(HIST("globalTracksSec"), track.pt());
+          histos.fill(HIST("globalTracksSec_weighted"), track.pt(), particle.pccWeight());
+          histos.fill(HIST("globalTracksVsMultSec"), MultCounterMeas, track.pt());
+          histos.fill(HIST("globalTracksVsMultSec_weighted"), MultCounterMeas, track.pt(), particle.pccWeight());
+        }
 
         if (particle.getProcess() == TMCProcess::kPDecay || particle.getProcess() == TMCProcess::kPPrimary) {
 

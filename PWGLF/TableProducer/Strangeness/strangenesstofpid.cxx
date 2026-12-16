@@ -99,8 +99,8 @@ struct strangenesstofpid {
   Produces<aod::V0TOFNSigmasAll> v0tofnsigmasall;     // table with nsigmas including wrong hypothesis
   Produces<aod::CascTOFNSigmasAll> casctofnsigmasall; // cascades: table with Nsigmas including wrong hypothesis
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::pid::tof::TOFResponse> mTOFResponse;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::pid::tof::TOFResponse> mTOFResponse{};
 
   // mean vertex position to be used if no collision associated
   o2::dataformats::MeanVertexObject* mVtx = nullptr;
@@ -225,7 +225,7 @@ struct strangenesstofpid {
   } axes; // aggregate axes fo simplicity of navigation in HY
 
   // for n-sigma calibration
-  bool nSigmaCalibLoaded;
+  bool nSigmaCalibLoaded{};
   TList* nSigmaCalibObjects = nullptr;
   TH1 *hMeanPosLaPi = nullptr, *hSigmaPosLaPi = nullptr;
   TH1 *hMeanPosLaPr = nullptr, *hSigmaPosLaPr = nullptr;
@@ -277,10 +277,10 @@ struct strangenesstofpid {
     float length = -104;
 
     // causality protection
-    std::array<float, 3> mom;
+    std::array<float, 3> mom{};
     track.getPxPyPzGlo(mom);
     // get start point
-    std::array<float, 3> startPoint;
+    std::array<float, 3> startPoint{};
     track.getXYZGlo(startPoint);
 
     // better replaced with scalar momentum check later
@@ -289,7 +289,7 @@ struct strangenesstofpid {
 
     // get circle X, Y please
     o2::math_utils::CircleXYf_t trcCircle;
-    float sna, csa;
+    float sna = NAN, csa = NAN;
     track.getCircleParams(magneticField, trcCircle, sna, csa);
 
     // Calculate necessary inner product
@@ -672,19 +672,19 @@ struct strangenesstofpid {
           nSigmaCalibLoaded = true; // made it thus far, mark loaded
 
           if (calculateV0s.value) {
-            hMeanPosLaPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosLaPi"));
-            hMeanPosLaPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosLaPr"));
-            hMeanNegLaPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegLaPi"));
-            hMeanNegLaPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegLaPr"));
-            hMeanPosK0Pi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosK0Pi"));
-            hMeanNegK0Pi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegK0Pi"));
+            hMeanPosLaPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosLaPi"));
+            hMeanPosLaPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosLaPr"));
+            hMeanNegLaPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegLaPi"));
+            hMeanNegLaPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegLaPr"));
+            hMeanPosK0Pi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosK0Pi"));
+            hMeanNegK0Pi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegK0Pi"));
 
-            hSigmaPosLaPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosLaPi"));
-            hSigmaPosLaPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosLaPr"));
-            hSigmaNegLaPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegLaPi"));
-            hSigmaNegLaPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegLaPr"));
-            hSigmaPosK0Pi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosK0Pi"));
-            hSigmaNegK0Pi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegK0Pi"));
+            hSigmaPosLaPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosLaPi"));
+            hSigmaPosLaPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosLaPr"));
+            hSigmaNegLaPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegLaPi"));
+            hSigmaNegLaPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegLaPr"));
+            hSigmaPosK0Pi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosK0Pi"));
+            hSigmaNegK0Pi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegK0Pi"));
 
             if (!hMeanPosLaPi)
               LOG(info) << "Problems finding mean histogram hMeanPosLaPi!";
@@ -704,27 +704,27 @@ struct strangenesstofpid {
           }
 
           if (calculateCascades.value) {
-            hMeanPosXiPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosXiPi"));
-            hMeanPosXiPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosXiPr"));
-            hMeanNegXiPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegXiPi"));
-            hMeanNegXiPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegXiPr"));
-            hMeanBachXiPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanBachXiPi"));
-            hMeanPosOmPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosOmPi"));
-            hMeanPosOmPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosOmPr"));
-            hMeanNegOmPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegOmPi"));
-            hMeanNegOmPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegOmPr"));
-            hMeanBachOmKa = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanBachOmKa"));
+            hMeanPosXiPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosXiPi"));
+            hMeanPosXiPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosXiPr"));
+            hMeanNegXiPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegXiPi"));
+            hMeanNegXiPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegXiPr"));
+            hMeanBachXiPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanBachXiPi"));
+            hMeanPosOmPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosOmPi"));
+            hMeanPosOmPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanPosOmPr"));
+            hMeanNegOmPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegOmPi"));
+            hMeanNegOmPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanNegOmPr"));
+            hMeanBachOmKa = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hMeanBachOmKa"));
 
-            hSigmaPosXiPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosXiPi"));
-            hSigmaPosXiPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosXiPr"));
-            hSigmaNegXiPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegXiPi"));
-            hSigmaNegXiPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegXiPr"));
-            hSigmaBachXiPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaBachXiPi"));
-            hSigmaPosOmPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosOmPi"));
-            hSigmaPosOmPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosOmPr"));
-            hSigmaNegOmPi = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegOmPi"));
-            hSigmaNegOmPr = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegOmPr"));
-            hSigmaBachOmKa = reinterpret_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaBachOmKa"));
+            hSigmaPosXiPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosXiPi"));
+            hSigmaPosXiPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosXiPr"));
+            hSigmaNegXiPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegXiPi"));
+            hSigmaNegXiPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegXiPr"));
+            hSigmaBachXiPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaBachXiPi"));
+            hSigmaPosOmPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosOmPi"));
+            hSigmaPosOmPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaPosOmPr"));
+            hSigmaNegOmPi = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegOmPi"));
+            hSigmaNegOmPr = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaNegOmPr"));
+            hSigmaBachOmKa = dynamic_cast<TH1*>(nSigmaCalibObjects->FindObject("hSigmaBachOmKa"));
 
             if (!hMeanPosXiPi || !hMeanPosXiPr || !hMeanNegXiPi || !hMeanNegXiPr || !hMeanBachXiPi)
               LOG(info) << "Problems finding xi mean histograms!";
@@ -941,7 +941,7 @@ struct strangenesstofpid {
 
     //_____________________________________________________________________________________________
     // Actual calculation
-    float velocityPositiveEl, velocityPositivePr, velocityPositivePi, lengthPositive;
+    float velocityPositiveEl = NAN, velocityPositivePr = NAN, velocityPositivePi = NAN, lengthPositive = NAN;
     velocityPositiveEl = velocityPositivePr = velocityPositivePi = lengthPositive = o2::aod::v0data::kNoTOFValue;
 
     if (pTof.hasTOF && pTof.tofEvTime > -1e+5 && pValidTOF) {
@@ -1058,7 +1058,7 @@ struct strangenesstofpid {
         }
       }
     }
-    float velocityNegativeEl, velocityNegativePr, velocityNegativePi, lengthNegative;
+    float velocityNegativeEl = NAN, velocityNegativePr = NAN, velocityNegativePi = NAN, lengthNegative = NAN;
     velocityNegativeEl = velocityNegativePr = velocityNegativePi = lengthNegative = o2::aod::v0data::kNoTOFValue;
     if (nTof.hasTOF && nTof.tofEvTime > -1e+5 && nValidTOF) {
       // method 0: legacy standalone without use of primary particle TOF
@@ -1242,10 +1242,10 @@ struct strangenesstofpid {
     float d = -1.0f;
     float linearToPV = std::hypot(cascade.x() - collision.posX(), cascade.y() - collision.posY(), cascade.z() - collision.posZ());
     if (successPropag) {
-      std::array<float, 3> cascCloseToPVPosition;
+      std::array<float, 3> cascCloseToPVPosition{};
       cascTrack.getXYZGlo(cascCloseToPVPosition);
       o2::math_utils::CircleXYf_t trcCircleCascade;
-      float sna, csa;
+      float sna = NAN, csa = NAN;
       cascTrack.getCircleParams(d_bz, trcCircleCascade, sna, csa);
 
       // calculate 2D distance between two points
@@ -1296,7 +1296,7 @@ struct strangenesstofpid {
     //_____________________________________________________________________________________________
     // Actual calculation
     if (pTof.hasTOF && pTof.tofEvTime > -1e+5 && pValidTOF) {
-      float velocityPositivePr, velocityPositivePi, lengthPositive;
+      float velocityPositivePr = NAN, velocityPositivePi = NAN, lengthPositive = NAN;
       velocityPositivePr = velocityPositivePi = lengthPositive = o2::aod::v0data::kNoTOFValue;
       if (calculationMethod.value == 0) {
         velocityPositivePr = velocity(posTrack.getP(), o2::constants::physics::MassProton);
@@ -1413,7 +1413,7 @@ struct strangenesstofpid {
     } // end positive
 
     if (nTof.hasTOF && nTof.tofEvTime > -1e+5 && nValidTOF) {
-      float velocityNegativePr, velocityNegativePi, lengthNegative;
+      float velocityNegativePr = NAN, velocityNegativePi = NAN, lengthNegative = NAN;
       velocityNegativePr = velocityNegativePi = lengthNegative = o2::aod::v0data::kNoTOFValue;
       // method 0: legacy standalone without use of primary particle TOF
       if (calculationMethod.value == 0) {
@@ -1531,7 +1531,7 @@ struct strangenesstofpid {
     } // end negative
 
     if (bTof.hasTOF && bTof.tofEvTime > -1e+5 && bValidTOF) {
-      float velocityBachelorKa, velocityBachelorPi, lengthBachelor;
+      float velocityBachelorKa = NAN, velocityBachelorPi = NAN, lengthBachelor = NAN;
       velocityBachelorKa = velocityBachelorPi = lengthBachelor = o2::aod::v0data::kNoTOFValue;
       // method 0: legacy standalone without use of primary particle TOF
       if (calculationMethod.value == 0) {
