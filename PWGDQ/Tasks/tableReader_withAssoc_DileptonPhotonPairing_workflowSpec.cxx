@@ -30,7 +30,7 @@
 ///   - mixed-event pairing (dilepton of one event x photons of another, both orders)
 ///   - optional candidate table for unbinned fits / ML
 ///
-/// Author: (proposal based on the 2024 prototype by I. Kantak)
+/// \author Isabel Kantak, Ana Marin a.marin@gsi.de (based on the 2024 prototype by I. Kantak)
 
 #include "PWGDQ/Core/CutsLibrary.h"
 #include "PWGDQ/Core/HistogramManager.h"
@@ -56,12 +56,14 @@
 #include <Framework/DataTypes.h>
 #include <Framework/Expressions.h>
 #include <Framework/InitContext.h>
+#include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
 
 #include <TH1.h>
 #include <TH2.h>
 #include <THashList.h>
 #include <TObjArray.h>
+#include <TPDGCode.h>
 #include <TString.h>
 
 #include <algorithm>
@@ -79,7 +81,7 @@ namespace o2::aod
 {
 namespace dileptonphoton
 {
-DECLARE_SOA_INDEX_COLUMN(ReducedEvent, reducedevent); //! event of the dilepton
+DECLARE_SOA_INDEX_COLUMN(ReducedEvent, reducedEvent); //! event of the dilepton
 DECLARE_SOA_COLUMN(Mass, mass, float);                //! m(l+l- gamma) (GeV/c2)
 DECLARE_SOA_COLUMN(DeltaMass, deltaMass, float);      //! m(l+l- gamma) - m(l+l-) (GeV/c2)
 DECLARE_SOA_COLUMN(Pt, pt, float);                    //! pT of the triplet (GeV/c)
@@ -745,9 +747,9 @@ struct AnalysisDileptonPhoton {
       if (fGenSignals3.empty()) {
         continue;
       }
-      if (std::abs(mctrack.pdgCode()) == 11) {
+      if (std::abs(mctrack.pdgCode()) == PDG_t::kElectron) {
         electrons[mctrack.reducedMCeventId()].push_back(mctrack.globalIndex());
-      } else if (mctrack.pdgCode() == 22) {
+      } else if (mctrack.pdgCode() == PDG_t::kGamma) {
         gammas[mctrack.reducedMCeventId()].push_back(mctrack.globalIndex());
       }
     }
@@ -763,7 +765,7 @@ struct AnalysisDileptonPhoton {
           if (t1.pdgCode() * t2.pdgCode() > 0) {
             continue; // e+ e- only
           }
-          for (auto const ig : itg->second) {
+          for (auto const& ig : itg->second) {
             auto const t3 = mcTracks.rawIteratorAt(ig);
             for (size_t isig = 0; isig < fGenSignals3.size(); isig++) {
               if (!fGenSignals3[isig]->CheckSignal(true, t1, t2, t3) && !fGenSignals3[isig]->CheckSignal(true, t2, t1, t3)) {

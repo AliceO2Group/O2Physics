@@ -31,6 +31,7 @@
 #include "PWGEM/PhotonMeson/DataModel/EventTables.h" // PMEvSels
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h" // V0PhotonsKF, V0Legs, V0PhotonsPhiVPsi
 
+#include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -38,9 +39,11 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
 
 #include <TH1.h>
+#include <TPDGCode.h>
 
 #include <cstdint>
 #include <unordered_map>
@@ -65,6 +68,10 @@ struct DqPhotonSkimmer {
 
   void init(InitContext&)
   {
+    // processData and processMC run on the same input and fill the same output tables: enabling both would write every photon twice
+    if (doprocessData && doprocessMC) {
+      LOG(fatal) << "processData and processMC cannot be enabled simultaneously.";
+    }
     registry.add("hCounter", "photon skimming;;counts", HistType::kTH1D, {{5, 0.5, 5.5}});
     registry.add("hMCMask", "MC matching of the written photons;;photons", HistType::kTH1D, {{7, -0.5, 6.5}});
     auto hm = registry.get<TH1>(HIST("hMCMask"));
@@ -100,7 +107,7 @@ struct DqPhotonSkimmer {
     mask |= (1 << kLegsLabelled);
     auto const posMC = mcParticles.rawIteratorAt(posLabel.mcParticleId());
     auto const eleMC = mcParticles.rawIteratorAt(eleLabel.mcParticleId());
-    if (posMC.pdgCode() == -11 && eleMC.pdgCode() == 11) {
+    if (posMC.pdgCode() == PDG_t::kPositron && eleMC.pdgCode() == PDG_t::kElectron) {
       mask |= (1 << kLegsAreElectrons);
     }
     if (!posMC.has_mothers() || !eleMC.has_mothers() || posMC.mothersIds()[0] != eleMC.mothersIds()[0]) {
@@ -109,7 +116,7 @@ struct DqPhotonSkimmer {
     mask |= (1 << kCommonMother);
     const int64_t motherId = posMC.mothersIds()[0];
     auto const mother = mcParticles.rawIteratorAt(motherId);
-    if (mother.pdgCode() != 22) {
+    if (mother.pdgCode() != PDG_t::kGamma) {
       return {-1, mask};
     }
     mask |= (1 << kMotherIsPhoton);
@@ -224,5 +231,5 @@ struct DqPhotonSkimmer {
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
-  return WorkflowSpec{adaptAnalysisTask<DqPhotonSkimmer>(cfgc, TaskName{"dq-photon-skimmer"})};
+  return WorkflowSpec{adaptAnalysisTask<DqPhotonSkimmer>(cfgc)};
 }
