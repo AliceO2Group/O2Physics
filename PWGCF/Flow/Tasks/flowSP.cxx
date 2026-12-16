@@ -466,13 +466,13 @@ struct FlowSP {
       registry.add<TH3>("weights2D/hPhi_Eta_vz_negative", "", kTH3D, {axisPhi, axisEta, axisVz});
 
       // define output objects
-      fWeights->setPtBins(ptbins, &cfg.cPtBinning.value.data());
+      fWeights->setPtBins(ptbins, cfg.cPtBinning.value.data());
       fWeights->init(true, false);
 
-      fWeightsPOS->setPtBins(ptbins, &cfg.cPtBinning.value.data());
+      fWeightsPOS->setPtBins(ptbins, cfg.cPtBinning.value.data());
       fWeightsPOS->init(true, false);
 
-      fWeightsNEG->setPtBins(ptbins, &cfg.cPtBinning.value.data());
+      fWeightsNEG->setPtBins(ptbins, cfg.cPtBinning.value.data());
       fWeightsNEG->init(true, false);
     }
 
