@@ -151,11 +151,11 @@ struct FlowSP {
     O2_DEFINE_CONFIGURABLE(cHarm, int, 1, "Flow harmonic n for ux and uy: (Cos(n*phi), Sin(n*phi))");
     O2_DEFINE_CONFIGURABLE(cHarmMixed, int, 2, "Flow harmonic n for ux and uy in mixed harmonics (MH): (Cos(n*phi), Sin(n*phi))");
     // settings for CCDB data
-    O2_DEFINE_CONFIGURABLE(cCCDBdir_QQ, std::string, "Users/c/ckoster/ZDC/LHC23_PbPb_pass5/meanQQ/noGain", "ccdb dir for average QQ values in 1% centrality bins");
+    O2_DEFINE_CONFIGURABLE(cCCDBdir_QQ, std::string, "Users/c/ckoster/ZDC/LHC23_PbPb_pass5/meanQQ/noGain/Default", "ccdb dir for average QQ values in 1% centrality bins");
     O2_DEFINE_CONFIGURABLE(cCCDBdir_SP, std::string, "", "ccdb dir for average event plane resolution in 1% centrality bins");
     O2_DEFINE_CONFIGURABLE(cCCDB_NUA, std::string, "Users/c/ckoster/flowSP/LHC23_PbPb_pass5/noGain/Default", "ccdb dir for NUA corrections");
-    O2_DEFINE_CONFIGURABLE(cCCDB_NUE, std::string, "Users/c/ckoster/flowSP/LHC23_PbPb_pass5/NUE/Default", "ccdb dir for NUE corrections (pt)");
-    O2_DEFINE_CONFIGURABLE(cCCDB_NUE2D, std::string, "Users/c/ckoster/flowSP/LHC23_PbPb_pass5/NUE/2D", "ccdb dir for NUE 2D corrections (pt, eta)");
+    O2_DEFINE_CONFIGURABLE(cCCDB_NUE, std::string, "", "ccdb dir for NUE corrections (pt)");
+    O2_DEFINE_CONFIGURABLE(cCCDB_NUE2D, std::string, "", "ccdb dir for NUE 2D corrections (pt, eta)");
     O2_DEFINE_CONFIGURABLE(cCCDB_NUE3D, std::string, "Users/c/ckoster/flowSP/LHC23_PbPb_pass5/NUE3D/Default", "ccdb dir for NUE 3D corrections (pt, eta, centrality)");
     O2_DEFINE_CONFIGURABLE(cCCDBdir_centrality, std::string, "Users/c/ckoster/flowSP/LHC23_PbPb_pass5/centWeight/Default", "ccdb dir for Centrality corrections");
     O2_DEFINE_CONFIGURABLE(cCCDBdir_meanPt, std::string, "", "ccdb dir for Mean Pt corrections");
@@ -1498,10 +1498,10 @@ struct FlowSP {
       registry.fill(HIST(Charge[ct]) + HIST(Species[pt]) + HIST("vnAyx"), track.pt(), track.eta(), spm.centrality, (spm.uy * spm.qxA) * invSqrtQQy, weight);
 
       registry.fill(HIST(Charge[ct]) + HIST(Species[pt]) + HIST("vnCx"), track.pt(), track.eta(), spm.centrality, (spm.ux * spm.qxC) * invSqrtQQx, weight);
-      registry.fill(HIST(Charge[ct]) + HIST(Species[pt]) + HIST("vnCxy"), track.pt(), track.eta(), spm.centrality, (spm.ux * spm.qyC) * invSqrtQQx, weight);
+      registry.fill(HIST(Charge[ct]) + HIST(Species[pt]) + HIST("vnCxy"), track.pt(), track.eta(), spm.centrality, (spm.ux * spm.qyC) * invSqrtQQ, weight);
 
       registry.fill(HIST(Charge[ct]) + HIST(Species[pt]) + HIST("vnCy"), track.pt(), track.eta(), spm.centrality, (spm.uy * spm.qyC) * invSqrtQQy, weight);
-      registry.fill(HIST(Charge[ct]) + HIST(Species[pt]) + HIST("vnCyx"), track.pt(), track.eta(), spm.centrality, (spm.uy * spm.qxC) * invSqrtQQy, weight);
+      registry.fill(HIST(Charge[ct]) + HIST(Species[pt]) + HIST("vnCyx"), track.pt(), track.eta(), spm.centrality, (spm.uy * spm.qxC) * invSqrtQQ, weight);
     }
 
     if (cfg.cFillEventPlane) { // only fill for inclusive!
