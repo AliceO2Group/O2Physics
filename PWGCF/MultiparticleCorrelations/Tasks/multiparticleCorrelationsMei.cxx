@@ -326,6 +326,8 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     float fPeripheralInf = 60.;
 
     std::vector<std::vector<float>> fRefMultBins;
+    std::vector<std::vector<float>> fObsSelTrackBins;
+    std::vector<std::vector<float>> fQASelTrackBins;
 
     std::vector<std::string> fEventCutSwitch;
     std::vector<int> fEventCutOrdering;
@@ -609,15 +611,13 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     }
 
     if (bFileIsInAliEn) {
-      // File you want to access is in your home dir in AliEn:
-      const TGrid* alien = TGrid::Connect("alien", gSystem->Getenv("USER"), "", ""); // do not forget to add #include <TGrid.h> to the preamble of your analysis task
-      if (!alien) {
+      // Open the file directly from AliEn
+      TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ");
+
+      if (!weightsFile || weightsFile->IsZombie()) {
         LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
       }
-      TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ"); // yes, ROOT can open a file transparently, even if it's sitting in AliEn, with this specific syntax
-      if (!weightsFile) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
+
       weightsFile->GetObject("ccdb_object", baseList);
     } else if (bFileIsInCCDB) {
       // File you want to access is in your home dir in CCDB: Remember that here I do not access the file; instead, I directly access the object in that file.
@@ -1648,9 +1648,8 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
     const std::vector<double> defaultCentBoundaries = {0., 5., 10., 20., 30., 40., 50., 60., 70., 80.};
     const int nDefaultCentBins = defaultCentBoundaries.size() - 1;
-    std::vector<std::vector<float>> fObsSelTrackBins;
     for (auto const& str : cfObsSelTrackBins.value) {
-      fObsSelTrackBins.push_back(strToVecFloat(str));
+      tc.fObsSelTrackBins.push_back(strToVecFloat(str));
     }
 
     obs.fObservablesCentList = new TList();
@@ -1695,13 +1694,13 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         obs.fObservablesCentList->Add(obs.fCentGap[i][eSim]);
       }
       for (int i = 0; i < tc.nObsHarmMult; ++i) {
-        obs.fMult[i][eSim] = new TProfile(Form("fMult[%s][eSim]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Simulated Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(fObsSelTrackBins[1][0]), fObsSelTrackBins[1][1], fObsSelTrackBins[1][2]);
+        obs.fMult[i][eSim] = new TProfile(Form("fMult[%s][eSim]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Simulated Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(tc.fObsSelTrackBins[1][0]), tc.fObsSelTrackBins[1][1], tc.fObsSelTrackBins[1][2]);
         obs.fMult[i][eSim]->GetXaxis()->SetTitle("Number of selected tracks");
         obs.fMult[i][eSim]->SetStats(false);
         obs.fMult[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()));
         obs.fObservablesMultList->Add(obs.fMult[i][eSim]);
         if (doprocessRecSim) {
-          obs.fMult[i][eRec] = new TProfile(Form("fMult[%s][eRec]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Reconstructed Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(fObsSelTrackBins[1][0]), fObsSelTrackBins[1][1], fObsSelTrackBins[1][2]);
+          obs.fMult[i][eRec] = new TProfile(Form("fMult[%s][eRec]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Reconstructed Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(tc.fObsSelTrackBins[1][0]), tc.fObsSelTrackBins[1][1], tc.fObsSelTrackBins[1][2]);
           obs.fMult[i][eRec]->GetXaxis()->SetTitle("Number of selected tracks");
           obs.fMult[i][eRec]->SetStats(false);
           obs.fMult[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()));
@@ -1725,9 +1724,10 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         const std::vector<double> qaSelTrackLowCentBoundaries = {0.f, 5.f, 10.f, 20.f, 30.f, 40.f, 50.f};
         const int nQaSelTrackHighCentBins = qaSelTrackHighCentBoundaries.size() - 1;
         const int nQaSelTrackLowCentBins = qaSelTrackLowCentBoundaries.size() - 1;
-        std::vector<std::vector<float>> lQASelTrackBins;
+
+        tc.fQASelTrackBins.reserve(cfQaSelTrackBins.value.size());
         for (auto const& str : cfQaSelTrackBins.value) {
-          lQASelTrackBins.push_back(strToVecFloat(str));
+          tc.fQASelTrackBins.push_back(strToVecFloat(str));
         }
 
         for (int i = 0; i < eBeforeAfterCuts_N; ++i) {
@@ -1743,13 +1743,13 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           qa.fHistCorrCent[i]->SetStats(false);
           qa.fQualityAssuranceList->Add(qa.fHistCorrCent[i]);
 
-          qa.fHistSelTrackHighCent[i] = new TH2F(Form("fHistSelTrackHighCent[%s]", CutsNames[i]), Form("Selected Tracks in 50-80%% %s cuts", CutsNames[i]), static_cast<int>(lQASelTrackBins[i][0]), lQASelTrackBins[i][1], lQASelTrackBins[i][2], nQaSelTrackHighCentBins, qaSelTrackHighCentBoundaries.data());
+          qa.fHistSelTrackHighCent[i] = new TH2F(Form("fHistSelTrackHighCent[%s]", CutsNames[i]), Form("Selected Tracks in 50-80%% %s cuts", CutsNames[i]), static_cast<int>(tc.fQASelTrackBins[i][0]), tc.fQASelTrackBins[i][1], tc.fQASelTrackBins[i][2], nQaSelTrackHighCentBins, qaSelTrackHighCentBoundaries.data());
           qa.fHistSelTrackHighCent[i]->GetXaxis()->SetTitle("Number of selected tracks");
           qa.fHistSelTrackHighCent[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
           qa.fHistSelTrackHighCent[i]->SetStats(false);
           qa.fQualityAssuranceList->Add(qa.fHistSelTrackHighCent[i]);
 
-          qa.fHistSelTrackLowCent[i] = new TH2F(Form("fHistSelTrackLowCent[%s]", CutsNames[i]), Form("Selected Tracks in 0-50%% %s cuts", CutsNames[i]), static_cast<int>(fObsSelTrackBins[0][0]), fObsSelTrackBins[i][1], fObsSelTrackBins[i][2], nQaSelTrackLowCentBins, qaSelTrackLowCentBoundaries.data());
+          qa.fHistSelTrackLowCent[i] = new TH2F(Form("fHistSelTrackLowCent[%s]", CutsNames[i]), Form("Selected Tracks in 0-50%% %s cuts", CutsNames[i]), static_cast<int>(tc.fObsSelTrackBins[0][0]), tc.fObsSelTrackBins[i][1], tc.fObsSelTrackBins[i][2], nQaSelTrackLowCentBins, qaSelTrackLowCentBoundaries.data());
           qa.fHistSelTrackLowCent[i]->GetXaxis()->SetTitle("Number of selected tracks");
           qa.fHistSelTrackLowCent[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
           qa.fHistSelTrackLowCent[i]->SetStats(false);
