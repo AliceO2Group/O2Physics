@@ -40,6 +40,7 @@
 #include <TFormula.h>
 #include <TH1.h>
 #include <TH2.h>
+#include <TObject.h>
 #include <TProfile.h>
 #include <TString.h>
 
@@ -60,7 +61,7 @@ using namespace o2::framework;
 using CentRun3 = soa::Join<aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0As, aod::CentFT0Cs, aod::CentFDDMs, aod::CentFT0CVariant1s, aod::CentFT0CVariant2s, aod::CentFT0MAnchorCols, aod::CentFT0MAnchorBCs, aod::CentFT0MOuterAs, aod::FITExtraMults, aod::CentNTPVs>;
 using BCsWithMatching = soa::Join<aod::BCs, aod::Run3MatchedToBCSparse>;
 
-o2::common::core::MetadataHelper metadataInfo; // Metadata helper
+o2::common::core::MetadataHelper metadataInfo; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables): filled in the workflow customisation (initMetadata)
 
 struct CentralityQa {
   HistogramRegistry histos{"histos"};
@@ -555,7 +556,7 @@ struct CentralityQa {
       return false;
     }
 
-    return true;
+    return true; // NOLINT(readability-simplify-boolean-expr): keep the uniform list of cuts
   }
 
   template <typename TBunchCrossing>
