@@ -366,8 +366,8 @@ struct ZdcQVectors {
         registry.add<TH2>("QA/ZNC_pm3_vs_Centrality", "ZNC_pm3_vs_Centrality", kTH2D, {{100, 0, 100}, {100, 0, 1}});
         registry.add<TH2>("QA/ZNC_pm4_vs_Centrality", "ZNC_pm4_vs_Centrality", kTH2D, {{100, 0, 100}, {100, 0, 1}});
 
-        registry.add<TProfile2D>("QA/ZNA_nFac_vs_Centrality", "ZNA_nFac_vs_Centrality", kTProfile2D, {{100,0,100}, {220,0,220}});
-        registry.add<TProfile2D>("QA/ZNC_nFac_vs_Centrality", "ZNA_nFac_vs_Centrality", kTProfile2D, {{100,0,100}, {220,0,220}});
+        registry.add<TProfile2D>("QA/ZNA_nFac_vs_Centrality", "ZNA_nFac_vs_Centrality", kTProfile2D, {{100, 0, 100}, {220, 0, 220}});
+        registry.add<TProfile2D>("QA/ZNC_nFac_vs_Centrality", "ZNA_nFac_vs_Centrality", kTProfile2D, {{100, 0, 100}, {220, 0, 220}});
       }
 
       // Tower mean energies vs centrality used for tower gain equalisation
@@ -497,12 +497,11 @@ struct ZdcQVectors {
     // bit 0 is for filterd events, so it will stay 0
     // uint16_t is 16 bits, so we have room for 15 selection criteria here
 
-    // Set bits for filtered events and has ZDC always 
+    // Set bits for filtered events and has ZDC always
     // Full bit already set to 0 before calling eventSelected so when called always set to 1
     SETBIT(selectionBits, evSel_FilteredEvent);
     SETBIT(selectionBits, evSel_BCHasZDC);
-    SETBIT(selectionBits, evSel_isSelectedZDC );
-
+    SETBIT(selectionBits, evSel_isSelectedZDC);
 
     selected = std::fabs(collision.posZ()) < cfgVtxZ;
     if (selected) {
@@ -1086,8 +1085,8 @@ struct ZdcQVectors {
     std::array<double, 4> q = {0, 0, 0, 0};
 
     int sides = 2;
-    std::array<double,2> cZN = {1.0, 1.0}; // cZNA [0], cZNC [1]
-    
+    std::array<double, 2> cZN = {1.0, 1.0}; // cZNA [0], cZNC [1]
+
     float nSpecC = zdcCol.energyCommonZNC() / kBeamEne;
     float nSpecA = zdcCol.energyCommonZNA() / kBeamEne;
     cZN[0] = 1.89358 - 0.71262 / (nSpecA + 0.71789);
@@ -1096,14 +1095,14 @@ struct ZdcQVectors {
     registry.fill(HIST("QA/ZNA_nFac_vs_Centrality"), cent, nSpecA, cZN[0]);
     registry.fill(HIST("QA/ZNC_nFac_vs_Centrality"), cent, nSpecC, cZN[1]);
 
-    if(!cfgSetCZN){ 
+    if (!cfgSetCZN) {
       cZN = {1.0, 1.0};
     }
 
     for (int i = 0; i < sides; ++i) {
       if (sumZN[i] > 0) {
         q[i * 2] = cZN[i] * xEnZN[i] / sumZN[i];     // for QXA[0] and QXC[2]
-        q[i * 2 + 1] = cZN[i] *  yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
+        q[i * 2 + 1] = cZN[i] * yEnZN[i] / sumZN[i]; // for QYA[1] and QYC[3]
       } else {
         q[i * 2] = 999.;
         q[i * 2 + 1] = 999.;
