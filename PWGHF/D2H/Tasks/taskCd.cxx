@@ -137,6 +137,8 @@ DECLARE_SOA_COLUMN(CtGen, ctGen, float);                            //! Generate
 DECLARE_SOA_COLUMN(CtRec, ctRec, float);                            //! Reconstructed ct from the PV (um)
 DECLARE_SOA_COLUMN(NumPvContributors, numPvContributors, uint16_t); //! Number of contributors to the primary vertex
 DECLARE_SOA_COLUMN(Cent, cent, float);                              //! Centrality
+DECLARE_SOA_COLUMN(XPrimaryVertex, xPrimaryVertex, float);          //! Collision primary vertex X (cm)
+DECLARE_SOA_COLUMN(YPrimaryVertex, yPrimaryVertex, float);          //! Collision primary vertex Y (cm)
 DECLARE_SOA_COLUMN(VtxZ, vtxZ, float);                              //! Vertex Z
 DECLARE_SOA_COLUMN(GIndexCol, gIndexCol, int);                      //! Global index for the collision
 DECLARE_SOA_COLUMN(McCollisionId, mcCollisionId, int);              //! Global index for the MC collision
@@ -232,6 +234,12 @@ DECLARE_SOA_TABLE(HfCandCdFull, "AOD", "HFCANDCDFULL",
                   full::DecayLengthXY,
                   full::ErrorDecayLengthXY,
                   full::ItsChi2NClDe,
+                  full::XPrimaryVertex,
+                  full::YPrimaryVertex,
+                  hf_cand::XSecondaryVertex,
+                  hf_cand::YSecondaryVertex,
+                  hf_cand::ZSecondaryVertex,
+                  hf_cand::BitmapProngsContributorsPV,
                   bc::RunNumber);
 
 DECLARE_SOA_TABLE(HfCandCdGen, "AOD", "HFCANDCDGEN",
@@ -650,7 +658,10 @@ struct HfTaskCd {
               deuteronProng.detectorMap(), deuteronProng.globalIndex(), deuteronProng.tpcSignal(),
               candidate.errorImpactParameter0(), candidate.errorImpactParameter1(), candidate.errorImpactParameter2(),
               deuteronProng.itsClusterSizes(), candidate.decayLengthXY(), candidate.errorDecayLengthXY(),
-              deuteronProng.itsChi2NCl(), bc.runNumber());
+              deuteronProng.itsChi2NCl(),
+              collision.posX(), collision.posY(),
+              candidate.xSecondaryVertex(), candidate.ySecondaryVertex(), candidate.zSecondaryVertex(),
+              candidate.bitmapProngsContributorsPV(), bc.runNumber());
           }
         };
 
@@ -935,7 +946,10 @@ struct HfTaskCd {
               deuteronProng.detectorMap(), deuteronProng.globalIndex(), deuteronProng.tpcSignal(),
               candidate.errorImpactParameter0(), candidate.errorImpactParameter1(), candidate.errorImpactParameter2(),
               deuteronProng.itsClusterSizes(), candidate.decayLengthXY(), candidate.errorDecayLengthXY(),
-              deuteronProng.itsChi2NCl(), bc.runNumber());
+              deuteronProng.itsChi2NCl(),
+              collision.posX(), collision.posY(),
+              candidate.xSecondaryVertex(), candidate.ySecondaryVertex(), candidate.zSecondaryVertex(),
+              candidate.bitmapProngsContributorsPV(), bc.runNumber());
           }
         };
 
