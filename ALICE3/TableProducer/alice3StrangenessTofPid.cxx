@@ -16,6 +16,7 @@
 
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
+#include "ALICE3/Core/TrackUtilities.h"
 #include "ALICE3/DataModel/OTFStrangeness.h"
 #include "ALICE3/Utils/a3StrangenessTofPidHelper.h"
 #include "Common/Core/TableHelper.h"
@@ -34,10 +35,13 @@
 #include <ReconstructionDataFormats/Track.h>
 #include <ReconstructionDataFormats/TrackParametrization.h>
 
+#include <TPDGCode.h>
+
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 
 using namespace o2;
 using namespace o2::framework;
@@ -49,6 +53,51 @@ using Alice3Tracks = soa::Join<aod::Tracks, aod::TracksCov, aod::McTrackLabels>;
 using FullV0Candidates = soa::Join<aod::V0CandidateIndices, aod::V0CandidateCores>;
 using FullCascadeCandidates = soa::Join<aod::StoredCascCores, aod::CascIndices, aod::A3CascadeMcLabels>;
 using Alice3Collision = soa::Join<aod::Collisions, aod::McCollisionLabels>::iterator;
+
+namespace daughter
+{
+enum Type : int { Pos = 0,
+                  Neg,
+                  Bach,
+                  NDaughters };
+constexpr auto Names = std::to_array<std::string_view>({"Pos", "Neg", "Bach"});
+} // namespace daughter
+
+// Candidate hypotheses, with the histogram folder, mother PDG and expected daughter PDGs (pos, neg, bach) of each
+namespace species
+{
+enum Type : int { K0S = 0,
+                  Lambda,
+                  AntiLambda,
+                  Xi,
+                  AntiXi,
+                  Omega,
+                  AntiOmega };
+constexpr auto Dirs = std::to_array<std::string_view>({"K0S/", "Lambda/", "AntiLambda/", "Xi/", "AntiXi/", "Omega/", "AntiOmega/"});
+constexpr auto MotherPdgs = std::to_array<int>({PDG_t::kK0Short, PDG_t::kLambda0, PDG_t::kLambda0Bar, PDG_t::kXiMinus, PDG_t::kXiPlusBar, PDG_t::kOmegaMinus, PDG_t::kOmegaPlusBar});
+constexpr auto DaughterPdgs = std::to_array<std::array<int, daughter::NDaughters>>({{PDG_t::kPiPlus, PDG_t::kPiMinus, 0},
+                                                                                    {PDG_t::kProton, PDG_t::kPiMinus, 0},
+                                                                                    {PDG_t::kPiPlus, PDG_t::kProtonBar, 0},
+                                                                                    {PDG_t::kProton, PDG_t::kPiMinus, PDG_t::kPiMinus},
+                                                                                    {PDG_t::kPiPlus, PDG_t::kProtonBar, PDG_t::kPiPlus},
+                                                                                    {PDG_t::kProton, PDG_t::kPiMinus, PDG_t::kKMinus},
+                                                                                    {PDG_t::kPiPlus, PDG_t::kProtonBar, PDG_t::kKPlus}});
+} // namespace species
+
+namespace category
+{
+enum Type : int { All = 0,
+                  TrueCandidate,
+                  TrueDaughter };
+constexpr auto Dirs = std::to_array<std::string_view>({"All/", "TrueCandidate/", "TrueDaughter/"});
+} // namespace category
+
+namespace layer
+{
+enum Type : int { Inner = 0,
+                  Outer };
+constexpr auto Names = std::to_array<std::string_view>({"Inner", "Outer"});
+} // namespace layer
 
 struct Alice3StrangenessTofPid {
   Produces<aod::A3K0SInnerTofPid> tableA3K0SInnerTofPid;                     // contains K0S strangeness iTOF nsigma
@@ -84,6 +133,8 @@ struct Alice3StrangenessTofPid {
     Configurable<float> innerResolution{"innerResolution", 20., "Timing resolution of iTOF (ps)"};
     Configurable<float> outerRadius{"outerRadius", 92., "Radius of oTOF (cm)"};
     Configurable<float> outerResolution{"outerResolution", 20., "Timing resolution of oTOF (ps)"};
+    Configurable<float> innerLength{"innerLength", 124., "Length of iTOF (cm)"};
+    Configurable<float> outerLength{"outerLength", 250., "Length of oTOF (cm)"};
   } cfgTof;
 
   struct : ConfigurableGroup {
@@ -108,9 +159,9 @@ struct Alice3StrangenessTofPid {
     Configurable<bool> tableOuterExpectedTimesOmega{"tableOuterExpectedTimesOmega", false, "Produce expected and measured times tables for omega candidate"};
 
     // Histograms
-    Configurable<bool> histosK0S{"histosK0S", false, "Produce histograms for xi candidates"};
-    Configurable<bool> histosLambda{"histosLambda", false, "Produce histograms for xi candidates"};
-    Configurable<bool> histosAntiLambda{"histosAntiLambda", false, "Produce histograms for xi candidates"};
+    Configurable<bool> histosK0S{"histosK0S", false, "Produce histograms for K0S candidates"};
+    Configurable<bool> histosLambda{"histosLambda", false, "Produce histograms for lambda candidates"};
+    Configurable<bool> histosAntiLambda{"histosAntiLambda", false, "Produce histograms for anti lambda candidates"};
     Configurable<bool> histosXi{"histosXi", false, "Produce histograms for xi candidates"};
     Configurable<bool> histosAntiXi{"histosAntiXi", false, "Produce histograms for anti xi candidates"};
     Configurable<bool> histosOmega{"histosOmega", false, "Produce histograms for omega candidates"};
@@ -118,7 +169,6 @@ struct Alice3StrangenessTofPid {
   } produce;
 
   Configurable<float> magneticField{"magneticField", 20.0f, "Magnetic field (in kilogauss)"};
-
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   StrangenessTofPid<Topology::Cascade> tofPidCasc;
   StrangenessTofPid<Topology::V0> tofPidV0;
@@ -127,9 +177,149 @@ struct Alice3StrangenessTofPid {
   static constexpr int ChargeV0 = 0;
   static constexpr std::array<float, o2::track::kLabCovMatSize> ParentTrackCovMatrix{};
 
+  struct TrueTrackInfo {
+    float productionTime{};
+    float mass{};
+    o2::track::TrackParCov track;
+    float decayRadius{-1.f};
+  };
+
+  // nsigma of a track in one TOF layer, or NoPidSignal if the track has no hit in that layer
+  static float nSigmaForTable(const TrackTofResult& track, const layer::Type tofLayer)
+  {
+    if (tofLayer == layer::Inner) {
+      return track.hasInnerTof ? track.nSigmaInner : o2::upgrade::pid::NoPidSignal;
+    }
+    return track.hasOuterTof ? track.nSigmaOuter : o2::upgrade::pid::NoPidSignal;
+  }
+
+  template <typename TMcParticle>
+  TrueTrackInfo getTrueTrackInfo(const TMcParticle& particle)
+  {
+    TrueTrackInfo info{particle.vt(), static_cast<float>(pdgDB->Mass(particle.pdgCode())), o2::upgrade::convertMCParticleToO2Track(particle, pdgDB)};
+    if (particle.has_daughters()) {
+      const auto daughter = particle.template daughters_as<aod::McParticles>().begin();
+      info.decayRadius = std::hypot(daughter.vx(), daughter.vy());
+    }
+    return info;
+  }
+
+  template <typename TMcParticle>
+  int getV0MotherPdg(const TMcParticle& posParticle, const TMcParticle& negParticle)
+  {
+    if (!posParticle.has_mothers() || !negParticle.has_mothers()) {
+      return 0;
+    }
+    if (posParticle.mothersIds().front() != negParticle.mothersIds().front()) {
+      return 0;
+    }
+    return posParticle.template mothers_first_as<aod::McParticles>().pdgCode();
+  }
+
+  template <typename TMcParticle>
+  int getCascadeMotherPdg(const TMcParticle& posParticle, const TMcParticle& negParticle, const TMcParticle& bachParticle)
+  {
+    if (std::abs(getV0MotherPdg(posParticle, negParticle)) != PDG_t::kLambda0 || !bachParticle.has_mothers()) {
+      return 0;
+    }
+    const auto v0Particle = posParticle.template mothers_first_as<aod::McParticles>();
+    if (!v0Particle.has_mothers() || v0Particle.mothersIds().front() != bachParticle.mothersIds().front()) {
+      return 0;
+    }
+    return bachParticle.template mothers_first_as<aod::McParticles>().pdgCode();
+  }
+
+  // Book, for every category, TOF layer and daughter: nsigma and measured - expected time vs pT,
+  // expected and measured arrival time, and measured vs expected; plus the candidate pT (not for TrueDaughter)
+  void addCategoryHistos(const species::Type speciesType, const bool hasBachelor)
+  {
+    const int nDaughters = hasBachelor ? daughter::NDaughters : daughter::Bach;
+    for (int iCategory = 0; iCategory < static_cast<int>(std::size(category::Dirs)); ++iCategory) {
+      const std::string dir = std::string(species::Dirs[speciesType]) + std::string(category::Dirs[iCategory]);
+      if (iCategory != category::TrueDaughter) {
+        histos.add((dir + "hPt").c_str(), "hPt;#it{p}_{T} (GeV/#it{c});Counts", kTH1D, {{axes.axisPt}});
+      }
+      for (const auto& layerName : layer::Names) {
+        for (int iDaughter = 0; iDaughter < nDaughters; ++iDaughter) {
+          const std::string prefix = "h" + std::string(layerName);
+          const std::string suffix = std::string(daughter::Names[iDaughter]);
+          const std::string nameNSigma = std::string(prefix).append("NSigma").append(suffix).append("VsPt");
+          const std::string nameTimeDelta = std::string(prefix).append("TimeDelta").append(suffix).append("VsPt");
+          const std::string nameExpected = std::string(prefix).append("ExpectedArrivalTime").append(suffix);
+          const std::string nameMeasured = std::string(prefix).append("MeasuredArrivalTime").append(suffix);
+          const std::string nameMeasuredVsExpected = std::string(prefix).append("MeasuredVsExpectedArrivalTime").append(suffix);
+          histos.add((dir + nameNSigma).c_str(), (nameNSigma + ";#it{p}_{T} (GeV/#it{c});n#sigma").c_str(), kTH2D, {{axes.axisPt}, {axes.axisNSigma}});
+          histos.add((dir + nameTimeDelta).c_str(), (nameTimeDelta + ";#it{p}_{T} (GeV/#it{c});t_{meas} - t_{exp} (ps)").c_str(), kTH2D, {{axes.axisPt}, {axes.axisTimeDelta}});
+          histos.add((dir + nameExpected).c_str(), (nameExpected + ";Expected time (ps);Counts").c_str(), kTH1D, {{axes.axisTime}});
+          histos.add((dir + nameMeasured).c_str(), (nameMeasured + ";Measured time (ps);Counts").c_str(), kTH1D, {{axes.axisTime}});
+          histos.add((dir + nameMeasuredVsExpected).c_str(), (nameMeasuredVsExpected + ";Measured time (ps);Expected time (ps)").c_str(), kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        }
+      }
+    }
+  }
+
+  // Fill the histograms of one daughter track in one TOF layer
+  template <species::Type S, category::Type C, layer::Type L, daughter::Type D>
+  void fillTrackHistos(const TrackTofResult& track, const float pt)
+  {
+    const bool hasTof = (L == layer::Inner) ? track.hasInnerTof : track.hasOuterTof;
+    if (!hasTof) {
+      return;
+    }
+    const float nSigma = (L == layer::Inner) ? track.nSigmaInner : track.nSigmaOuter;
+    const float measuredTime = ((L == layer::Inner) ? track.measuredTimeInner : track.measuredTimeOuter) * NanoToPico;
+    const float expectedTime = ((L == layer::Inner) ? track.expectedTimeInner : track.expectedTimeOuter) * NanoToPico;
+
+    constexpr auto Prefix = HIST(species::Dirs[S]) + HIST(category::Dirs[C]) + HIST("h") + HIST(layer::Names[L]);
+    histos.fill(Prefix + HIST("NSigma") + HIST(daughter::Names[D]) + HIST("VsPt"), pt, nSigma);
+    histos.fill(Prefix + HIST("TimeDelta") + HIST(daughter::Names[D]) + HIST("VsPt"), pt, measuredTime - expectedTime);
+    histos.fill(Prefix + HIST("ExpectedArrivalTime") + HIST(daughter::Names[D]), expectedTime);
+    histos.fill(Prefix + HIST("MeasuredArrivalTime") + HIST(daughter::Names[D]), measuredTime);
+    histos.fill(Prefix + HIST("MeasuredVsExpectedArrivalTime") + HIST(daughter::Names[D]), measuredTime, expectedTime);
+  }
+
+  // Fill one category; fillDaughter selects which daughters are filled
+  template <species::Type S, category::Type C, bool HasBachelor, typename TResults>
+  void fillCategoryHistos(const TResults& results, const float pt, const std::array<bool, daughter::NDaughters>& fillDaughter)
+  {
+    if constexpr (C != category::TrueDaughter) {
+      histos.fill(HIST(species::Dirs[S]) + HIST(category::Dirs[C]) + HIST("hPt"), pt);
+    }
+    if (fillDaughter[daughter::Pos]) {
+      fillTrackHistos<S, C, layer::Inner, daughter::Pos>(results.pos, pt);
+      fillTrackHistos<S, C, layer::Outer, daughter::Pos>(results.pos, pt);
+    }
+    if (fillDaughter[daughter::Neg]) {
+      fillTrackHistos<S, C, layer::Inner, daughter::Neg>(results.neg, pt);
+      fillTrackHistos<S, C, layer::Outer, daughter::Neg>(results.neg, pt);
+    }
+    if constexpr (HasBachelor) {
+      if (fillDaughter[daughter::Bach]) {
+        fillTrackHistos<S, C, layer::Inner, daughter::Bach>(results.bach, pt);
+        fillTrackHistos<S, C, layer::Outer, daughter::Bach>(results.bach, pt);
+      }
+    }
+  }
+
+  // Fill all categories for one hypothesis; motherPdg is the MC truth of the candidate, daughterPdgs of its tracks
+  template <species::Type S, bool HasBachelor, typename TResults>
+  void fillSpeciesHistos(const TResults& results, const float pt, const int motherPdg, const std::array<int, daughter::NDaughters>& daughterPdgs)
+  {
+    static constexpr std::array<bool, daughter::NDaughters> AllDaughters{true, true, true};
+    fillCategoryHistos<S, category::All, HasBachelor>(results, pt, AllDaughters);
+    if (motherPdg == species::MotherPdgs[S]) {
+      fillCategoryHistos<S, category::TrueCandidate, HasBachelor>(results, pt, AllDaughters);
+    }
+    const std::array<bool, daughter::NDaughters> trueDaughters{daughterPdgs[daughter::Pos] == species::DaughterPdgs[S][daughter::Pos],
+                                                               daughterPdgs[daughter::Neg] == species::DaughterPdgs[S][daughter::Neg],
+                                                               daughterPdgs[daughter::Bach] == species::DaughterPdgs[S][daughter::Bach]};
+    fillCategoryHistos<S, category::TrueDaughter, HasBachelor>(results, pt, trueDaughters);
+  }
+
   struct TimeOfFlight {
     float iTofResolution{}, iTofRadius{};
     float oTofResolution{}, oTofRadius{};
+    float iTofLength{}, oTofLength{};
   } tof;
 
   void init(InitContext& initContext)
@@ -147,242 +337,41 @@ struct Alice3StrangenessTofPid {
     tryGetCfgFromTask("innerTOFRadius", tof.iTofRadius, cfgTof.innerRadius);
     tryGetCfgFromTask("outerTOFTimeReso", tof.oTofResolution, cfgTof.outerResolution);
     tryGetCfgFromTask("outerTOFRadius", tof.oTofRadius, cfgTof.outerRadius);
+    tryGetCfgFromTask("innerTOFLength", tof.iTofLength, cfgTof.innerLength);
+    tryGetCfgFromTask("outerTOFLength", tof.oTofLength, cfgTof.outerLength);
 
     tofPidCasc.setResolution(tof.iTofResolution, tof.oTofResolution);
     tofPidCasc.setRadius(tof.iTofRadius, tof.oTofRadius);
     tofPidCasc.setMagneticField(magneticField);
+    tofPidCasc.setLength(tof.iTofLength, tof.oTofLength);
     tofPidV0.setResolution(tof.iTofResolution, tof.oTofResolution);
     tofPidV0.setRadius(tof.iTofRadius, tof.oTofRadius);
     tofPidV0.setMagneticField(magneticField);
+    tofPidV0.setLength(tof.iTofLength, tof.oTofLength);
 
     if (doprocessV0s) {
       if (produce.histosK0S) {
-        histos.add("K0S/hInnerArrivalTimeDeltaNeg", "hInnerArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("K0S/hInnerArrivalTimeDeltaPos", "hInnerArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("K0S/hOuterArrivalTimeDeltaNeg", "hOuterArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("K0S/hOuterArrivalTimeDeltaPos", "hOuterArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-
-        histos.add("K0S/hInnerNSigmaNeg", "hInnerNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("K0S/hInnerNSigmaPos", "hInnerNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("K0S/hOuterNSigmaNeg", "hOuterNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("K0S/hOuterNSigmaPos", "hOuterNSigmaPos", kTH1D, {{axes.axisNSigma}});
-
-        histos.add("K0S/hInnerExpectedArrivalTimeNeg", "hInnerExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("K0S/hInnerExpectedArrivalTimePos", "hInnerExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("K0S/hOuterExpectedArrivalTimeNeg", "hOuterExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("K0S/hOuterExpectedArrivalTimePos", "hOuterExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-
-        histos.add("K0S/hInnerMeasuredArrivalTimeNeg", "hInnerMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("K0S/hInnerMeasuredArrivalTimePos", "hInnerMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("K0S/hOuterMeasuredArrivalTimeNeg", "hOuterMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("K0S/hOuterMeasuredArrivalTimePos", "hOuterMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-
-        histos.add("K0S/hInnerMeasuredVsExpectedArrivalTimeNeg", "hInnerMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("K0S/hInnerMeasuredVsExpectedArrivalTimePos", "hInnerMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("K0S/hOuterMeasuredVsExpectedArrivalTimeNeg", "hOuterMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("K0S/hOuterMeasuredVsExpectedArrivalTimePos", "hOuterMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        addCategoryHistos(species::K0S, false);
       }
       if (produce.histosLambda) {
-        histos.add("Lambda/hInnerArrivalTimeDeltaNeg", "hInnerArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Lambda/hInnerArrivalTimeDeltaPos", "hInnerArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Lambda/hOuterArrivalTimeDeltaNeg", "hOuterArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Lambda/hOuterArrivalTimeDeltaPos", "hOuterArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-
-        histos.add("Lambda/hInnerNSigmaNeg", "hInnerNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("Lambda/hInnerNSigmaPos", "hInnerNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("Lambda/hOuterNSigmaNeg", "hOuterNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("Lambda/hOuterNSigmaPos", "hOuterNSigmaPos", kTH1D, {{axes.axisNSigma}});
-
-        histos.add("Lambda/hInnerExpectedArrivalTimeNeg", "hInnerExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Lambda/hInnerExpectedArrivalTimePos", "hInnerExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Lambda/hOuterExpectedArrivalTimeNeg", "hOuterExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Lambda/hOuterExpectedArrivalTimePos", "hOuterExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-
-        histos.add("Lambda/hInnerMeasuredArrivalTimeNeg", "hInnerMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Lambda/hInnerMeasuredArrivalTimePos", "hInnerMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Lambda/hOuterMeasuredArrivalTimeNeg", "hOuterMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Lambda/hOuterMeasuredArrivalTimePos", "hOuterMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-
-        histos.add("Lambda/hInnerMeasuredVsExpectedArrivalTimeNeg", "hInnerMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Lambda/hInnerMeasuredVsExpectedArrivalTimePos", "hInnerMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Lambda/hOuterMeasuredVsExpectedArrivalTimeNeg", "hOuterMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Lambda/hOuterMeasuredVsExpectedArrivalTimePos", "hOuterMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        addCategoryHistos(species::Lambda, false);
       }
       if (produce.histosAntiLambda) {
-        histos.add("AntiLambda/hInnerArrivalTimeDeltaNeg", "hInnerArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiLambda/hInnerArrivalTimeDeltaPos", "hInnerArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiLambda/hOuterArrivalTimeDeltaNeg", "hOuterArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiLambda/hOuterArrivalTimeDeltaPos", "hOuterArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-
-        histos.add("AntiLambda/hInnerNSigmaNeg", "hInnerNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiLambda/hInnerNSigmaPos", "hInnerNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiLambda/hOuterNSigmaNeg", "hOuterNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiLambda/hOuterNSigmaPos", "hOuterNSigmaPos", kTH1D, {{axes.axisNSigma}});
-
-        histos.add("AntiLambda/hInnerExpectedArrivalTimeNeg", "hInnerExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiLambda/hInnerExpectedArrivalTimePos", "hInnerExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiLambda/hOuterExpectedArrivalTimeNeg", "hOuterExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiLambda/hOuterExpectedArrivalTimePos", "hOuterExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-
-        histos.add("AntiLambda/hInnerMeasuredArrivalTimeNeg", "hInnerMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiLambda/hInnerMeasuredArrivalTimePos", "hInnerMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiLambda/hOuterMeasuredArrivalTimeNeg", "hOuterMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiLambda/hOuterMeasuredArrivalTimePos", "hOuterMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-
-        histos.add("AntiLambda/hInnerMeasuredVsExpectedArrivalTimeNeg", "hInnerMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiLambda/hInnerMeasuredVsExpectedArrivalTimePos", "hInnerMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiLambda/hOuterMeasuredVsExpectedArrivalTimeNeg", "hOuterMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiLambda/hOuterMeasuredVsExpectedArrivalTimePos", "hOuterMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        addCategoryHistos(species::AntiLambda, false);
       }
     }
-
     if (doprocessCascades) {
       if (produce.histosXi) {
-        histos.add("Xi/hInnerArrivalTimeDeltaNeg", "hInnerArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Xi/hInnerArrivalTimeDeltaPos", "hInnerArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Xi/hInnerArrivalTimeDeltaBach", "hInnerArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Xi/hOuterArrivalTimeDeltaNeg", "hOuterArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Xi/hOuterArrivalTimeDeltaPos", "hOuterArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Xi/hOuterArrivalTimeDeltaBach", "hOuterArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-
-        histos.add("Xi/hInnerNSigmaNeg", "hInnerNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("Xi/hInnerNSigmaPos", "hInnerNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("Xi/hInnerNSigmaBach", "hInnerNSigmaBach", kTH1D, {{axes.axisNSigma}});
-        histos.add("Xi/hOuterNSigmaNeg", "hOuterNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("Xi/hOuterNSigmaPos", "hOuterNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("Xi/hOuterNSigmaBach", "hOuterNSigmaBach", kTH1D, {{axes.axisNSigma}});
-
-        histos.add("Xi/hInnerExpectedArrivalTimeNeg", "hInnerExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hInnerExpectedArrivalTimePos", "hInnerExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hInnerExpectedArrivalTimeBach", "hInnerExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hOuterExpectedArrivalTimeNeg", "hOuterExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hOuterExpectedArrivalTimePos", "hOuterExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hOuterExpectedArrivalTimeBach", "hOuterExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("Xi/hInnerMeasuredArrivalTimeNeg", "hInnerMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hInnerMeasuredArrivalTimePos", "hInnerMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hInnerMeasuredArrivalTimeBach", "hInnerMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hOuterMeasuredArrivalTimeNeg", "hOuterMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hOuterMeasuredArrivalTimePos", "hOuterMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Xi/hOuterMeasuredArrivalTimeBach", "hOuterMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("Xi/hInnerMeasuredVsExpectedArrivalTimeNeg", "hInnerMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Xi/hInnerMeasuredVsExpectedArrivalTimePos", "hInnerMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Xi/hInnerMeasuredVsExpectedArrivalTimeBach", "hInnerMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Xi/hOuterMeasuredVsExpectedArrivalTimeNeg", "hOuterMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Xi/hOuterMeasuredVsExpectedArrivalTimePos", "hOuterMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Xi/hOuterMeasuredVsExpectedArrivalTimeBach", "hOuterMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        addCategoryHistos(species::Xi, true);
       }
-
       if (produce.histosAntiXi) {
-        histos.add("AntiXi/hInnerArrivalTimeDeltaNeg", "hInnerArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiXi/hInnerArrivalTimeDeltaPos", "hInnerArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiXi/hInnerArrivalTimeDeltaBach", "hInnerArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiXi/hOuterArrivalTimeDeltaNeg", "hOuterArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiXi/hOuterArrivalTimeDeltaPos", "hOuterArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiXi/hOuterArrivalTimeDeltaBach", "hOuterArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-
-        histos.add("AntiXi/hInnerNSigmaNeg", "hInnerNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiXi/hInnerNSigmaPos", "hInnerNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiXi/hInnerNSigmaBach", "hInnerNSigmaBach", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiXi/hOuterNSigmaNeg", "hOuterNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiXi/hOuterNSigmaPos", "hOuterNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiXi/hOuterNSigmaBach", "hOuterNSigmaBach", kTH1D, {{axes.axisNSigma}});
-
-        histos.add("AntiXi/hInnerExpectedArrivalTimeNeg", "hInnerExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hInnerExpectedArrivalTimePos", "hInnerExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hInnerExpectedArrivalTimeBach", "hInnerExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hOuterExpectedArrivalTimeNeg", "hOuterExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hOuterExpectedArrivalTimePos", "hOuterExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hOuterExpectedArrivalTimeBach", "hOuterExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("AntiXi/hInnerMeasuredArrivalTimeNeg", "hInnerMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hInnerMeasuredArrivalTimePos", "hInnerMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hInnerMeasuredArrivalTimeBach", "hInnerMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hOuterMeasuredArrivalTimeNeg", "hOuterMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hOuterMeasuredArrivalTimePos", "hOuterMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiXi/hOuterMeasuredArrivalTimeBach", "hOuterMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("AntiXi/hInnerMeasuredVsExpectedArrivalTimeNeg", "hInnerMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiXi/hInnerMeasuredVsExpectedArrivalTimePos", "hInnerMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiXi/hInnerMeasuredVsExpectedArrivalTimeBach", "hInnerMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiXi/hOuterMeasuredVsExpectedArrivalTimeNeg", "hOuterMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiXi/hOuterMeasuredVsExpectedArrivalTimePos", "hOuterMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiXi/hOuterMeasuredVsExpectedArrivalTimeBach", "hOuterMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        addCategoryHistos(species::AntiXi, true);
       }
-
       if (produce.histosOmega) {
-        histos.add("Omega/hInnerArrivalTimeDeltaNeg", "hInnerArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Omega/hInnerArrivalTimeDeltaPos", "hInnerArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Omega/hInnerArrivalTimeDeltaBach", "hInnerArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Omega/hOuterArrivalTimeDeltaNeg", "hOuterArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Omega/hOuterArrivalTimeDeltaPos", "hOuterArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("Omega/hOuterArrivalTimeDeltaBach", "hOuterArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-
-        histos.add("Omega/hInnerNSigmaNeg", "hInnerNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("Omega/hInnerNSigmaPos", "hInnerNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("Omega/hInnerNSigmaBach", "hInnerNSigmaBach", kTH1D, {{axes.axisNSigma}});
-        histos.add("Omega/hOuterNSigmaNeg", "hOuterNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("Omega/hOuterNSigmaPos", "hOuterNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("Omega/hOuterNSigmaBach", "hOuterNSigmaBach", kTH1D, {{axes.axisNSigma}});
-
-        histos.add("Omega/hInnerExpectedArrivalTimeNeg", "hInnerExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hInnerExpectedArrivalTimePos", "hInnerExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hInnerExpectedArrivalTimeBach", "hInnerExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hOuterExpectedArrivalTimeNeg", "hOuterExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hOuterExpectedArrivalTimePos", "hOuterExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hOuterExpectedArrivalTimeBach", "hOuterExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("Omega/hInnerMeasuredArrivalTimeNeg", "hInnerMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hInnerMeasuredArrivalTimePos", "hInnerMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hInnerMeasuredArrivalTimeBach", "hInnerMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hOuterMeasuredArrivalTimeNeg", "hOuterMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hOuterMeasuredArrivalTimePos", "hOuterMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("Omega/hOuterMeasuredArrivalTimeBach", "hOuterMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("Omega/hInnerMeasuredVsExpectedArrivalTimeNeg", "hInnerMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Omega/hInnerMeasuredVsExpectedArrivalTimePos", "hInnerMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Omega/hInnerMeasuredVsExpectedArrivalTimeBach", "hInnerMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Omega/hOuterMeasuredVsExpectedArrivalTimeNeg", "hOuterMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Omega/hOuterMeasuredVsExpectedArrivalTimePos", "hOuterMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("Omega/hOuterMeasuredVsExpectedArrivalTimeBach", "hOuterMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        addCategoryHistos(species::Omega, true);
       }
-
       if (produce.histosAntiOmega) {
-        histos.add("AntiOmega/hInnerArrivalTimeDeltaNeg", "hInnerArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiOmega/hInnerArrivalTimeDeltaPos", "hInnerArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiOmega/hInnerArrivalTimeDeltaBach", "hInnerArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiOmega/hOuterArrivalTimeDeltaNeg", "hOuterArrivalTimeDeltaNeg", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiOmega/hOuterArrivalTimeDeltaPos", "hOuterArrivalTimeDeltaPos", kTH1D, {{axes.axisTimeDelta}});
-        histos.add("AntiOmega/hOuterArrivalTimeDeltaBach", "hOuterArrivalTimeDeltaBach", kTH1D, {{axes.axisTimeDelta}});
-
-        histos.add("AntiOmega/hInnerNSigmaNeg", "hInnerNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiOmega/hInnerNSigmaPos", "hInnerNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiOmega/hInnerNSigmaBach", "hInnerNSigmaBach", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiOmega/hOuterNSigmaNeg", "hOuterNSigmaNeg", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiOmega/hOuterNSigmaPos", "hOuterNSigmaPos", kTH1D, {{axes.axisNSigma}});
-        histos.add("AntiOmega/hOuterNSigmaBach", "hOuterNSigmaBach", kTH1D, {{axes.axisNSigma}});
-
-        histos.add("AntiOmega/hInnerExpectedArrivalTimeNeg", "hInnerExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hInnerExpectedArrivalTimePos", "hInnerExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hInnerExpectedArrivalTimeBach", "hInnerExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hOuterExpectedArrivalTimeNeg", "hOuterExpectedArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hOuterExpectedArrivalTimePos", "hOuterExpectedArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hOuterExpectedArrivalTimeBach", "hOuterExpectedArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("AntiOmega/hInnerMeasuredArrivalTimeNeg", "hInnerMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hInnerMeasuredArrivalTimePos", "hInnerMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hInnerMeasuredArrivalTimeBach", "hInnerMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hOuterMeasuredArrivalTimeNeg", "hOuterMeasuredArrivalTimeNeg", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hOuterMeasuredArrivalTimePos", "hOuterMeasuredArrivalTimePos", kTH1D, {{axes.axisTime}});
-        histos.add("AntiOmega/hOuterMeasuredArrivalTimeBach", "hOuterMeasuredArrivalTimeBach", kTH1D, {{axes.axisTime}});
-
-        histos.add("AntiOmega/hInnerMeasuredVsExpectedArrivalTimeNeg", "hInnerMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiOmega/hInnerMeasuredVsExpectedArrivalTimePos", "hInnerMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiOmega/hInnerMeasuredVsExpectedArrivalTimeBach", "hInnerMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiOmega/hOuterMeasuredVsExpectedArrivalTimeNeg", "hOuterMeasuredVsExpectedArrivalTimeNeg;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiOmega/hOuterMeasuredVsExpectedArrivalTimePos", "hOuterMeasuredVsExpectedArrivalTimePos;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
-        histos.add("AntiOmega/hOuterMeasuredVsExpectedArrivalTimeBach", "hOuterMeasuredVsExpectedArrivalTimeBach;Measured time (ps);Expected time (ps)", kTH2D, {{axes.axisTime}, {axes.axisTime}});
+        addCategoryHistos(species::AntiOmega, true);
       }
     }
     histos.print();
@@ -391,7 +380,6 @@ struct Alice3StrangenessTofPid {
   void processV0s(Alice3Collision const& collision, FullV0Candidates const& v0Candidates, Alice3Tracks const&, aod::McParticles const&, aod::McCollisions const&)
   {
     const std::array<float, 3> vtx = {collision.posX(), collision.posY(), collision.posZ()};
-    const auto mcCollision = collision.template mcCollision_as<aod::McCollisions>();
     for (const auto& v0 : v0Candidates) {
       const std::array<float, 3> v0SV = {v0.x(), v0.y(), v0.z()};
       const std::array<float, 3> v0P = {v0.px(), v0.py(), v0.pz()};
@@ -405,9 +393,12 @@ struct Alice3StrangenessTofPid {
       const auto negParticle = negTrack.template mcParticle_as<aod::McParticles>();
       o2::track::TrackParCov negative = getTrackParCov(negTrack);
 
+      const TrueTrackInfo posTrue = getTrueTrackInfo(posParticle);
+      const TrueTrackInfo negTrue = getTrueTrackInfo(negParticle);
+
       tofPidV0.reset();
-      tofPidV0.setTrack(TrackType::Positive, positive, mcCollision.t() + posParticle.vt(), pdgDB->Mass(posParticle.pdgCode()));
-      tofPidV0.setTrack(TrackType::Negative, negative, mcCollision.t() + negParticle.vt(), pdgDB->Mass(negParticle.pdgCode()));
+      tofPidV0.setTrack(TrackType::Positive, positive, posTrue.productionTime, posTrue.mass, posTrue.track, posTrue.decayRadius);
+      tofPidV0.setTrack(TrackType::Negative, negative, negTrue.productionTime, negTrue.mass, negTrue.track, negTrue.decayRadius);
       tofPidV0.setTrack(TrackType::V0, trackParCovV0); // no track time
 
       V0TofResults straTofResultsK0S{}, straTofResultsLambda{}, straTofResultsAntiLambda{};
@@ -415,120 +406,42 @@ struct Alice3StrangenessTofPid {
       straTofResultsLambda = tofPidV0.findNSigmas<CandidateType::Lambda>(vtx, v0SV);
       straTofResultsAntiLambda = tofPidV0.findNSigmas<CandidateType::AntiLambda>(vtx, v0SV);
 
+      const int v0MotherPdg = getV0MotherPdg(posParticle, negParticle);
+      const std::array<int, daughter::NDaughters> v0DaughterPdgs{posParticle.pdgCode(), negParticle.pdgCode(), 0};
+      const float v0Pt = v0.pt();
       if (produce.histosK0S) {
-        if (straTofResultsK0S.pos.hasInnerTof) {
-          histos.fill(HIST("K0S/hInnerArrivalTimeDeltaPos"), (straTofResultsK0S.pos.measuredTimeInner - straTofResultsK0S.pos.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("K0S/hInnerNSigmaPos"), straTofResultsK0S.pos.nSigmaInner);
-          histos.fill(HIST("K0S/hInnerExpectedArrivalTimePos"), straTofResultsK0S.pos.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("K0S/hInnerMeasuredArrivalTimePos"), straTofResultsK0S.pos.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("K0S/hInnerMeasuredVsExpectedArrivalTimePos"), straTofResultsK0S.pos.measuredTimeInner * NanoToPico, straTofResultsK0S.pos.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsK0S.neg.hasInnerTof) {
-          histos.fill(HIST("K0S/hInnerArrivalTimeDeltaNeg"), (straTofResultsK0S.neg.measuredTimeInner - straTofResultsK0S.neg.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("K0S/hInnerNSigmaNeg"), straTofResultsK0S.neg.nSigmaInner);
-          histos.fill(HIST("K0S/hInnerExpectedArrivalTimeNeg"), straTofResultsK0S.neg.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("K0S/hInnerMeasuredArrivalTimeNeg"), straTofResultsK0S.neg.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("K0S/hInnerMeasuredVsExpectedArrivalTimeNeg"), straTofResultsK0S.neg.measuredTimeInner * NanoToPico, straTofResultsK0S.neg.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsK0S.pos.hasOuterTof) {
-          histos.fill(HIST("K0S/hOuterArrivalTimeDeltaPos"), (straTofResultsK0S.pos.measuredTimeOuter - straTofResultsK0S.pos.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("K0S/hOuterNSigmaPos"), straTofResultsK0S.pos.nSigmaOuter);
-          histos.fill(HIST("K0S/hOuterExpectedArrivalTimePos"), straTofResultsK0S.pos.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("K0S/hOuterMeasuredArrivalTimePos"), straTofResultsK0S.pos.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("K0S/hOuterMeasuredVsExpectedArrivalTimePos"), straTofResultsK0S.pos.measuredTimeOuter * NanoToPico, straTofResultsK0S.pos.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsK0S.neg.hasOuterTof) {
-          histos.fill(HIST("K0S/hOuterArrivalTimeDeltaNeg"), (straTofResultsK0S.neg.measuredTimeOuter - straTofResultsK0S.neg.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("K0S/hOuterNSigmaNeg"), straTofResultsK0S.neg.nSigmaOuter);
-          histos.fill(HIST("K0S/hOuterExpectedArrivalTimeNeg"), straTofResultsK0S.neg.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("K0S/hOuterMeasuredArrivalTimeNeg"), straTofResultsK0S.neg.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("K0S/hOuterMeasuredVsExpectedArrivalTimeNeg"), straTofResultsK0S.neg.measuredTimeOuter * NanoToPico, straTofResultsK0S.neg.expectedTimeOuter * NanoToPico);
-        }
+        fillSpeciesHistos<species::K0S, false>(straTofResultsK0S, v0Pt, v0MotherPdg, v0DaughterPdgs);
       }
       if (produce.histosLambda) {
-        if (straTofResultsLambda.pos.hasInnerTof) {
-          histos.fill(HIST("Lambda/hInnerArrivalTimeDeltaPos"), (straTofResultsLambda.pos.measuredTimeInner - straTofResultsLambda.pos.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Lambda/hInnerNSigmaPos"), straTofResultsLambda.pos.nSigmaInner);
-          histos.fill(HIST("Lambda/hInnerExpectedArrivalTimePos"), straTofResultsLambda.pos.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Lambda/hInnerMeasuredArrivalTimePos"), straTofResultsLambda.pos.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Lambda/hInnerMeasuredVsExpectedArrivalTimePos"), straTofResultsLambda.pos.measuredTimeInner * NanoToPico, straTofResultsLambda.pos.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsLambda.neg.hasInnerTof) {
-          histos.fill(HIST("Lambda/hInnerArrivalTimeDeltaNeg"), (straTofResultsLambda.neg.measuredTimeInner - straTofResultsLambda.neg.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Lambda/hInnerNSigmaNeg"), straTofResultsLambda.neg.nSigmaInner);
-          histos.fill(HIST("Lambda/hInnerExpectedArrivalTimeNeg"), straTofResultsLambda.neg.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Lambda/hInnerMeasuredArrivalTimeNeg"), straTofResultsLambda.neg.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Lambda/hInnerMeasuredVsExpectedArrivalTimeNeg"), straTofResultsLambda.neg.measuredTimeInner * NanoToPico, straTofResultsLambda.neg.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsLambda.pos.hasOuterTof) {
-          histos.fill(HIST("Lambda/hOuterArrivalTimeDeltaPos"), (straTofResultsLambda.pos.measuredTimeOuter - straTofResultsLambda.pos.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Lambda/hOuterNSigmaPos"), straTofResultsLambda.pos.nSigmaOuter);
-          histos.fill(HIST("Lambda/hOuterExpectedArrivalTimePos"), straTofResultsLambda.pos.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Lambda/hOuterMeasuredArrivalTimePos"), straTofResultsLambda.pos.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Lambda/hOuterMeasuredVsExpectedArrivalTimePos"), straTofResultsLambda.pos.measuredTimeOuter * NanoToPico, straTofResultsLambda.pos.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsLambda.neg.hasOuterTof) {
-          histos.fill(HIST("Lambda/hOuterArrivalTimeDeltaNeg"), (straTofResultsLambda.neg.measuredTimeOuter - straTofResultsLambda.neg.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Lambda/hOuterNSigmaNeg"), straTofResultsLambda.neg.nSigmaOuter);
-          histos.fill(HIST("Lambda/hOuterExpectedArrivalTimeNeg"), straTofResultsLambda.neg.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Lambda/hOuterMeasuredArrivalTimeNeg"), straTofResultsLambda.neg.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Lambda/hOuterMeasuredVsExpectedArrivalTimeNeg"), straTofResultsLambda.neg.measuredTimeOuter * NanoToPico, straTofResultsLambda.neg.expectedTimeOuter * NanoToPico);
-        }
+        fillSpeciesHistos<species::Lambda, false>(straTofResultsLambda, v0Pt, v0MotherPdg, v0DaughterPdgs);
       }
       if (produce.histosAntiLambda) {
-        if (straTofResultsAntiLambda.pos.hasInnerTof) {
-          histos.fill(HIST("AntiLambda/hInnerArrivalTimeDeltaPos"), (straTofResultsAntiLambda.pos.measuredTimeInner - straTofResultsAntiLambda.pos.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiLambda/hInnerNSigmaPos"), straTofResultsAntiLambda.pos.nSigmaInner);
-          histos.fill(HIST("AntiLambda/hInnerExpectedArrivalTimePos"), straTofResultsAntiLambda.pos.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiLambda/hInnerMeasuredArrivalTimePos"), straTofResultsAntiLambda.pos.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiLambda/hInnerMeasuredVsExpectedArrivalTimePos"), straTofResultsAntiLambda.pos.measuredTimeInner * NanoToPico, straTofResultsAntiLambda.pos.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiLambda.neg.hasInnerTof) {
-          histos.fill(HIST("AntiLambda/hInnerArrivalTimeDeltaNeg"), (straTofResultsAntiLambda.neg.measuredTimeInner - straTofResultsAntiLambda.neg.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiLambda/hInnerNSigmaNeg"), straTofResultsAntiLambda.neg.nSigmaInner);
-          histos.fill(HIST("AntiLambda/hInnerExpectedArrivalTimeNeg"), straTofResultsAntiLambda.neg.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiLambda/hInnerMeasuredArrivalTimeNeg"), straTofResultsAntiLambda.neg.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiLambda/hInnerMeasuredVsExpectedArrivalTimeNeg"), straTofResultsAntiLambda.neg.measuredTimeInner * NanoToPico, straTofResultsAntiLambda.neg.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiLambda.pos.hasOuterTof) {
-          histos.fill(HIST("AntiLambda/hOuterArrivalTimeDeltaPos"), (straTofResultsAntiLambda.pos.measuredTimeOuter - straTofResultsAntiLambda.pos.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiLambda/hOuterNSigmaPos"), straTofResultsAntiLambda.pos.nSigmaOuter);
-          histos.fill(HIST("AntiLambda/hOuterExpectedArrivalTimePos"), straTofResultsAntiLambda.pos.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiLambda/hOuterMeasuredArrivalTimePos"), straTofResultsAntiLambda.pos.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiLambda/hOuterMeasuredVsExpectedArrivalTimePos"), straTofResultsAntiLambda.pos.measuredTimeOuter * NanoToPico, straTofResultsAntiLambda.pos.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsAntiLambda.neg.hasOuterTof) {
-          histos.fill(HIST("AntiLambda/hOuterArrivalTimeDeltaNeg"), (straTofResultsAntiLambda.neg.measuredTimeOuter - straTofResultsAntiLambda.neg.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiLambda/hOuterNSigmaNeg"), straTofResultsAntiLambda.neg.nSigmaOuter);
-          histos.fill(HIST("AntiLambda/hOuterExpectedArrivalTimeNeg"), straTofResultsAntiLambda.neg.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiLambda/hOuterMeasuredArrivalTimeNeg"), straTofResultsAntiLambda.neg.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiLambda/hOuterMeasuredVsExpectedArrivalTimeNeg"), straTofResultsAntiLambda.neg.measuredTimeOuter * NanoToPico, straTofResultsAntiLambda.neg.expectedTimeOuter * NanoToPico);
-        }
+        fillSpeciesHistos<species::AntiLambda, false>(straTofResultsAntiLambda, v0Pt, v0MotherPdg, v0DaughterPdgs);
       }
 
       if (produce.tableInnerNSigmaK0S) {
         tableA3K0SInnerTofPid(
-          (straTofResultsK0S.pos.hasInnerTof) ? straTofResultsK0S.pos.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsK0S.neg.hasInnerTof) ? straTofResultsK0S.neg.nSigmaInner : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsK0S.pos, layer::Inner),
+          nSigmaForTable(straTofResultsK0S.neg, layer::Inner));
       }
       if (produce.tableOuterNSigmaK0S) {
         tableA3K0SOuterTofPid(
-          (straTofResultsK0S.pos.hasOuterTof) ? straTofResultsK0S.pos.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsK0S.neg.hasOuterTof) ? straTofResultsK0S.neg.nSigmaOuter : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsK0S.pos, layer::Outer),
+          nSigmaForTable(straTofResultsK0S.neg, layer::Outer));
       }
       if (produce.tableInnerNSigmaLambda) {
         tableA3LambdaInnerTofPid(
-          (straTofResultsLambda.pos.hasInnerTof) ? straTofResultsLambda.pos.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiLambda.pos.hasInnerTof) ? straTofResultsAntiLambda.pos.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiLambda.neg.hasInnerTof) ? straTofResultsAntiLambda.neg.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsLambda.neg.hasInnerTof) ? straTofResultsLambda.neg.nSigmaInner : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsLambda.pos, layer::Inner),
+          nSigmaForTable(straTofResultsAntiLambda.pos, layer::Inner),
+          nSigmaForTable(straTofResultsAntiLambda.neg, layer::Inner),
+          nSigmaForTable(straTofResultsLambda.neg, layer::Inner));
       }
       if (produce.tableOuterNSigmaLambda) {
         tableA3LambdaOuterTofPid(
-          (straTofResultsLambda.pos.hasOuterTof) ? straTofResultsLambda.pos.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiLambda.pos.hasOuterTof) ? straTofResultsAntiLambda.pos.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiLambda.neg.hasOuterTof) ? straTofResultsAntiLambda.neg.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsLambda.neg.hasOuterTof) ? straTofResultsLambda.neg.nSigmaOuter : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsLambda.pos, layer::Outer),
+          nSigmaForTable(straTofResultsAntiLambda.pos, layer::Outer),
+          nSigmaForTable(straTofResultsAntiLambda.neg, layer::Outer),
+          nSigmaForTable(straTofResultsLambda.neg, layer::Outer));
       }
       if (produce.tableInnerExpectedTimesK0S) {
         tableA3K0SExpectedInnerTimes(
@@ -572,7 +485,6 @@ struct Alice3StrangenessTofPid {
   void processCascades(Alice3Collision const& collision, FullCascadeCandidates const& cascadeCandidates, Alice3Tracks const&, aod::McParticles const&, aod::McCollisions const&)
   {
     const std::array<float, 3> vtx = {collision.posX(), collision.posY(), collision.posZ()};
-    const auto mcCollision = collision.template mcCollision_as<aod::McCollisions>();
     for (const auto& casc : cascadeCandidates) {
       const std::array<float, 3> cascSV = {casc.x(), casc.y(), casc.z()};
       const std::array<float, 3> cascP = {casc.px(), casc.py(), casc.pz()};
@@ -595,10 +507,14 @@ struct Alice3StrangenessTofPid {
       const auto negParticle = negTrack.template mcParticle_as<aod::McParticles>();
       o2::track::TrackParCov negative = getTrackParCov(negTrack);
 
+      const TrueTrackInfo posTrue = getTrueTrackInfo(posParticle);
+      const TrueTrackInfo negTrue = getTrueTrackInfo(negParticle);
+      const TrueTrackInfo bachTrue = getTrueTrackInfo(bachParticle);
+
       tofPidCasc.reset();
-      tofPidCasc.setTrack(TrackType::Positive, positive, mcCollision.t() + posParticle.vt(), pdgDB->Mass(posParticle.pdgCode()));
-      tofPidCasc.setTrack(TrackType::Negative, negative, mcCollision.t() + negParticle.vt(), pdgDB->Mass(negParticle.pdgCode()));
-      tofPidCasc.setTrack(TrackType::Bachelor, bachelor, mcCollision.t() + bachParticle.vt(), pdgDB->Mass(bachParticle.pdgCode()));
+      tofPidCasc.setTrack(TrackType::Positive, positive, posTrue.productionTime, posTrue.mass, posTrue.track, posTrue.decayRadius);
+      tofPidCasc.setTrack(TrackType::Negative, negative, negTrue.productionTime, negTrue.mass, negTrue.track, negTrue.decayRadius);
+      tofPidCasc.setTrack(TrackType::Bachelor, bachelor, bachTrue.productionTime, bachTrue.mass, bachTrue.track, bachTrue.decayRadius);
       tofPidCasc.setTrack(TrackType::V0, trackParCovV0);        // no track time
       tofPidCasc.setTrack(TrackType::Cascade, trackParCovCasc); // no track time
 
@@ -608,215 +524,53 @@ struct Alice3StrangenessTofPid {
       straTofResultsOmega = tofPidCasc.findNSigmas<CandidateType::Omega>(vtx, cascSV, v0SV);
       straTofResultsAntiOmega = tofPidCasc.findNSigmas<CandidateType::AntiOmega>(vtx, cascSV, v0SV);
 
+      const int cascMotherPdg = getCascadeMotherPdg(posParticle, negParticle, bachParticle);
+      const std::array<int, daughter::NDaughters> cascDaughterPdgs{posParticle.pdgCode(), negParticle.pdgCode(), bachParticle.pdgCode()};
+      const float cascPt = std::hypot(cascP[0], cascP[1]);
       if (produce.histosXi) {
-        if (straTofResultsXi.pos.hasInnerTof) {
-          histos.fill(HIST("Xi/hInnerArrivalTimeDeltaPos"), (straTofResultsXi.pos.measuredTimeInner - straTofResultsXi.pos.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Xi/hInnerNSigmaPos"), straTofResultsXi.pos.nSigmaInner);
-          histos.fill(HIST("Xi/hInnerExpectedArrivalTimePos"), straTofResultsXi.pos.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Xi/hInnerMeasuredArrivalTimePos"), straTofResultsXi.pos.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Xi/hInnerMeasuredVsExpectedArrivalTimePos"), straTofResultsXi.pos.measuredTimeInner * NanoToPico, straTofResultsXi.pos.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsXi.neg.hasInnerTof) {
-          histos.fill(HIST("Xi/hInnerArrivalTimeDeltaNeg"), (straTofResultsXi.neg.measuredTimeInner - straTofResultsXi.neg.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Xi/hInnerNSigmaNeg"), straTofResultsXi.neg.nSigmaInner);
-          histos.fill(HIST("Xi/hInnerExpectedArrivalTimeNeg"), straTofResultsXi.neg.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Xi/hInnerMeasuredArrivalTimeNeg"), straTofResultsXi.neg.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Xi/hInnerMeasuredVsExpectedArrivalTimeNeg"), straTofResultsXi.neg.measuredTimeInner * NanoToPico, straTofResultsXi.neg.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsXi.bach.hasInnerTof) {
-          histos.fill(HIST("Xi/hInnerArrivalTimeDeltaBach"), (straTofResultsXi.bach.measuredTimeInner - straTofResultsXi.bach.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Xi/hInnerNSigmaBach"), straTofResultsXi.bach.nSigmaInner);
-          histos.fill(HIST("Xi/hInnerExpectedArrivalTimeBach"), straTofResultsXi.bach.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Xi/hInnerMeasuredArrivalTimeBach"), straTofResultsXi.bach.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Xi/hInnerMeasuredVsExpectedArrivalTimeBach"), straTofResultsXi.bach.measuredTimeInner * NanoToPico, straTofResultsXi.bach.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsXi.pos.hasOuterTof) {
-          histos.fill(HIST("Xi/hOuterArrivalTimeDeltaPos"), (straTofResultsXi.pos.measuredTimeOuter - straTofResultsXi.pos.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Xi/hOuterNSigmaPos"), straTofResultsXi.pos.nSigmaOuter);
-          histos.fill(HIST("Xi/hOuterExpectedArrivalTimePos"), straTofResultsXi.pos.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Xi/hOuterMeasuredArrivalTimePos"), straTofResultsXi.pos.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Xi/hOuterMeasuredVsExpectedArrivalTimePos"), straTofResultsXi.pos.measuredTimeOuter * NanoToPico, straTofResultsXi.pos.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsXi.neg.hasOuterTof) {
-          histos.fill(HIST("Xi/hOuterArrivalTimeDeltaNeg"), (straTofResultsXi.neg.measuredTimeOuter - straTofResultsXi.neg.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Xi/hOuterNSigmaNeg"), straTofResultsXi.neg.nSigmaOuter);
-          histos.fill(HIST("Xi/hOuterExpectedArrivalTimeNeg"), straTofResultsXi.neg.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Xi/hOuterMeasuredArrivalTimeNeg"), straTofResultsXi.neg.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Xi/hOuterMeasuredVsExpectedArrivalTimeNeg"), straTofResultsXi.neg.measuredTimeOuter * NanoToPico, straTofResultsXi.neg.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsXi.bach.hasOuterTof) {
-          histos.fill(HIST("Xi/hOuterArrivalTimeDeltaBach"), (straTofResultsXi.bach.measuredTimeOuter - straTofResultsXi.bach.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Xi/hOuterNSigmaBach"), straTofResultsXi.bach.nSigmaOuter);
-          histos.fill(HIST("Xi/hOuterExpectedArrivalTimeBach"), straTofResultsXi.bach.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Xi/hOuterMeasuredArrivalTimeBach"), straTofResultsXi.bach.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Xi/hOuterMeasuredVsExpectedArrivalTimeBach"), straTofResultsXi.bach.measuredTimeOuter * NanoToPico, straTofResultsXi.bach.expectedTimeOuter * NanoToPico);
-        }
+        fillSpeciesHistos<species::Xi, true>(straTofResultsXi, cascPt, cascMotherPdg, cascDaughterPdgs);
       }
       if (produce.histosAntiXi) {
-        if (straTofResultsAntiXi.pos.hasInnerTof) {
-          histos.fill(HIST("AntiXi/hInnerArrivalTimeDeltaPos"), (straTofResultsAntiXi.pos.measuredTimeInner - straTofResultsAntiXi.pos.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerNSigmaPos"), straTofResultsAntiXi.pos.nSigmaInner);
-          histos.fill(HIST("AntiXi/hInnerExpectedArrivalTimePos"), straTofResultsAntiXi.pos.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerMeasuredArrivalTimePos"), straTofResultsAntiXi.pos.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerMeasuredVsExpectedArrivalTimePos"), straTofResultsAntiXi.pos.measuredTimeInner * NanoToPico, straTofResultsAntiXi.pos.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiXi.neg.hasInnerTof) {
-          histos.fill(HIST("AntiXi/hInnerArrivalTimeDeltaNeg"), (straTofResultsAntiXi.neg.measuredTimeInner - straTofResultsAntiXi.neg.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerNSigmaNeg"), straTofResultsAntiXi.neg.nSigmaInner);
-          histos.fill(HIST("AntiXi/hInnerExpectedArrivalTimeNeg"), straTofResultsAntiXi.neg.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerMeasuredArrivalTimeNeg"), straTofResultsAntiXi.neg.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerMeasuredVsExpectedArrivalTimeNeg"), straTofResultsAntiXi.neg.measuredTimeInner * NanoToPico, straTofResultsAntiXi.neg.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiXi.bach.hasInnerTof) {
-          histos.fill(HIST("AntiXi/hInnerArrivalTimeDeltaBach"), (straTofResultsAntiXi.bach.measuredTimeInner - straTofResultsAntiXi.bach.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerNSigmaBach"), straTofResultsAntiXi.bach.nSigmaInner);
-          histos.fill(HIST("AntiXi/hInnerExpectedArrivalTimeBach"), straTofResultsAntiXi.bach.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerMeasuredArrivalTimeBach"), straTofResultsAntiXi.bach.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiXi/hInnerMeasuredVsExpectedArrivalTimeBach"), straTofResultsAntiXi.bach.measuredTimeInner * NanoToPico, straTofResultsAntiXi.bach.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiXi.pos.hasOuterTof) {
-          histos.fill(HIST("AntiXi/hOuterArrivalTimeDeltaPos"), (straTofResultsAntiXi.pos.measuredTimeOuter - straTofResultsAntiXi.pos.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterNSigmaPos"), straTofResultsAntiXi.pos.nSigmaOuter);
-          histos.fill(HIST("AntiXi/hOuterExpectedArrivalTimePos"), straTofResultsAntiXi.pos.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterMeasuredArrivalTimePos"), straTofResultsAntiXi.pos.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterMeasuredVsExpectedArrivalTimePos"), straTofResultsAntiXi.pos.measuredTimeOuter * NanoToPico, straTofResultsAntiXi.pos.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsAntiXi.neg.hasOuterTof) {
-          histos.fill(HIST("AntiXi/hOuterArrivalTimeDeltaNeg"), (straTofResultsAntiXi.neg.measuredTimeOuter - straTofResultsAntiXi.neg.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterNSigmaNeg"), straTofResultsAntiXi.neg.nSigmaOuter);
-          histos.fill(HIST("AntiXi/hOuterExpectedArrivalTimeNeg"), straTofResultsAntiXi.neg.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterMeasuredArrivalTimeNeg"), straTofResultsAntiXi.neg.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterMeasuredVsExpectedArrivalTimeNeg"), straTofResultsAntiXi.neg.measuredTimeOuter * NanoToPico, straTofResultsAntiXi.neg.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsAntiXi.bach.hasOuterTof) {
-          histos.fill(HIST("AntiXi/hOuterArrivalTimeDeltaBach"), (straTofResultsAntiXi.bach.measuredTimeOuter - straTofResultsAntiXi.bach.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterNSigmaBach"), straTofResultsAntiXi.bach.nSigmaOuter);
-          histos.fill(HIST("AntiXi/hOuterExpectedArrivalTimeBach"), straTofResultsAntiXi.bach.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterMeasuredArrivalTimeBach"), straTofResultsAntiXi.bach.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiXi/hOuterMeasuredVsExpectedArrivalTimeBach"), straTofResultsAntiXi.bach.measuredTimeOuter * NanoToPico, straTofResultsAntiXi.bach.expectedTimeOuter * NanoToPico);
-        }
+        fillSpeciesHistos<species::AntiXi, true>(straTofResultsAntiXi, cascPt, cascMotherPdg, cascDaughterPdgs);
       }
       if (produce.histosOmega) {
-        if (straTofResultsOmega.pos.hasInnerTof) {
-          histos.fill(HIST("Omega/hInnerArrivalTimeDeltaPos"), (straTofResultsOmega.pos.measuredTimeInner - straTofResultsOmega.pos.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Omega/hInnerNSigmaPos"), straTofResultsOmega.pos.nSigmaInner);
-          histos.fill(HIST("Omega/hInnerExpectedArrivalTimePos"), straTofResultsOmega.pos.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Omega/hInnerMeasuredArrivalTimePos"), straTofResultsOmega.pos.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Omega/hInnerMeasuredVsExpectedArrivalTimePos"), straTofResultsOmega.pos.measuredTimeInner * NanoToPico, straTofResultsOmega.pos.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsOmega.neg.hasInnerTof) {
-          histos.fill(HIST("Omega/hInnerArrivalTimeDeltaNeg"), (straTofResultsOmega.neg.measuredTimeInner - straTofResultsOmega.neg.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Omega/hInnerNSigmaNeg"), straTofResultsOmega.neg.nSigmaInner);
-          histos.fill(HIST("Omega/hInnerExpectedArrivalTimeNeg"), straTofResultsOmega.neg.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Omega/hInnerMeasuredArrivalTimeNeg"), straTofResultsOmega.neg.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Omega/hInnerMeasuredVsExpectedArrivalTimeNeg"), straTofResultsOmega.neg.measuredTimeInner * NanoToPico, straTofResultsOmega.neg.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsOmega.bach.hasInnerTof) {
-          histos.fill(HIST("Omega/hInnerArrivalTimeDeltaBach"), (straTofResultsOmega.bach.measuredTimeInner - straTofResultsOmega.bach.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("Omega/hInnerNSigmaBach"), straTofResultsOmega.bach.nSigmaInner);
-          histos.fill(HIST("Omega/hInnerExpectedArrivalTimeBach"), straTofResultsOmega.bach.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("Omega/hInnerMeasuredArrivalTimeBach"), straTofResultsOmega.bach.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("Omega/hInnerMeasuredVsExpectedArrivalTimeBach"), straTofResultsOmega.bach.measuredTimeInner * NanoToPico, straTofResultsOmega.bach.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsOmega.pos.hasOuterTof) {
-          histos.fill(HIST("Omega/hOuterArrivalTimeDeltaPos"), (straTofResultsOmega.pos.measuredTimeOuter - straTofResultsOmega.pos.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Omega/hOuterNSigmaPos"), straTofResultsOmega.pos.nSigmaOuter);
-          histos.fill(HIST("Omega/hOuterExpectedArrivalTimePos"), straTofResultsOmega.pos.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Omega/hOuterMeasuredArrivalTimePos"), straTofResultsOmega.pos.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Omega/hOuterMeasuredVsExpectedArrivalTimePos"), straTofResultsOmega.pos.measuredTimeOuter * NanoToPico, straTofResultsOmega.pos.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsOmega.neg.hasOuterTof) {
-          histos.fill(HIST("Omega/hOuterArrivalTimeDeltaNeg"), (straTofResultsOmega.neg.measuredTimeOuter - straTofResultsOmega.neg.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Omega/hOuterNSigmaNeg"), straTofResultsOmega.neg.nSigmaOuter);
-          histos.fill(HIST("Omega/hOuterExpectedArrivalTimeNeg"), straTofResultsOmega.neg.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Omega/hOuterMeasuredArrivalTimeNeg"), straTofResultsOmega.neg.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Omega/hOuterMeasuredVsExpectedArrivalTimeNeg"), straTofResultsOmega.neg.measuredTimeOuter * NanoToPico, straTofResultsOmega.neg.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsOmega.bach.hasOuterTof) {
-          histos.fill(HIST("Omega/hOuterArrivalTimeDeltaBach"), (straTofResultsOmega.bach.measuredTimeOuter - straTofResultsOmega.bach.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("Omega/hOuterNSigmaBach"), straTofResultsOmega.bach.nSigmaOuter);
-          histos.fill(HIST("Omega/hOuterExpectedArrivalTimeBach"), straTofResultsOmega.bach.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("Omega/hOuterMeasuredArrivalTimeBach"), straTofResultsOmega.bach.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("Omega/hOuterMeasuredVsExpectedArrivalTimeBach"), straTofResultsOmega.bach.measuredTimeOuter * NanoToPico, straTofResultsOmega.bach.expectedTimeOuter * NanoToPico);
-        }
+        fillSpeciesHistos<species::Omega, true>(straTofResultsOmega, cascPt, cascMotherPdg, cascDaughterPdgs);
       }
-
       if (produce.histosAntiOmega) {
-        if (straTofResultsAntiOmega.pos.hasInnerTof) {
-          histos.fill(HIST("AntiOmega/hInnerArrivalTimeDeltaPos"), (straTofResultsAntiOmega.pos.measuredTimeInner - straTofResultsAntiOmega.pos.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerNSigmaPos"), straTofResultsAntiOmega.pos.nSigmaInner);
-          histos.fill(HIST("AntiOmega/hInnerExpectedArrivalTimePos"), straTofResultsAntiOmega.pos.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerMeasuredArrivalTimePos"), straTofResultsAntiOmega.pos.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerMeasuredVsExpectedArrivalTimePos"), straTofResultsAntiOmega.pos.measuredTimeInner * NanoToPico, straTofResultsAntiOmega.pos.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiOmega.neg.hasInnerTof) {
-          histos.fill(HIST("AntiOmega/hInnerArrivalTimeDeltaNeg"), (straTofResultsAntiOmega.neg.measuredTimeInner - straTofResultsAntiOmega.neg.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerNSigmaNeg"), straTofResultsAntiOmega.neg.nSigmaInner);
-          histos.fill(HIST("AntiOmega/hInnerExpectedArrivalTimeNeg"), straTofResultsAntiOmega.neg.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerMeasuredArrivalTimeNeg"), straTofResultsAntiOmega.neg.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerMeasuredVsExpectedArrivalTimeNeg"), straTofResultsAntiOmega.neg.measuredTimeInner * NanoToPico, straTofResultsAntiOmega.neg.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiOmega.bach.hasInnerTof) {
-          histos.fill(HIST("AntiOmega/hInnerArrivalTimeDeltaBach"), (straTofResultsAntiOmega.bach.measuredTimeInner - straTofResultsAntiOmega.bach.expectedTimeInner) * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerNSigmaBach"), straTofResultsAntiOmega.bach.nSigmaInner);
-          histos.fill(HIST("AntiOmega/hInnerExpectedArrivalTimeBach"), straTofResultsAntiOmega.bach.expectedTimeInner * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerMeasuredArrivalTimeBach"), straTofResultsAntiOmega.bach.measuredTimeInner * NanoToPico);
-          histos.fill(HIST("AntiOmega/hInnerMeasuredVsExpectedArrivalTimeBach"), straTofResultsAntiOmega.bach.measuredTimeInner * NanoToPico, straTofResultsAntiOmega.bach.expectedTimeInner * NanoToPico);
-        }
-        if (straTofResultsAntiOmega.pos.hasOuterTof) {
-          histos.fill(HIST("AntiOmega/hOuterArrivalTimeDeltaPos"), (straTofResultsAntiOmega.pos.measuredTimeOuter - straTofResultsAntiOmega.pos.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterNSigmaPos"), straTofResultsAntiOmega.pos.nSigmaOuter);
-          histos.fill(HIST("AntiOmega/hOuterExpectedArrivalTimePos"), straTofResultsAntiOmega.pos.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterMeasuredArrivalTimePos"), straTofResultsAntiOmega.pos.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterMeasuredVsExpectedArrivalTimePos"), straTofResultsAntiOmega.pos.measuredTimeOuter * NanoToPico, straTofResultsAntiOmega.pos.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsAntiOmega.neg.hasOuterTof) {
-          histos.fill(HIST("AntiOmega/hOuterArrivalTimeDeltaNeg"), (straTofResultsAntiOmega.neg.measuredTimeOuter - straTofResultsAntiOmega.neg.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterNSigmaNeg"), straTofResultsAntiOmega.neg.nSigmaOuter);
-          histos.fill(HIST("AntiOmega/hOuterExpectedArrivalTimeNeg"), straTofResultsAntiOmega.neg.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterMeasuredArrivalTimeNeg"), straTofResultsAntiOmega.neg.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterMeasuredVsExpectedArrivalTimeNeg"), straTofResultsAntiOmega.neg.measuredTimeOuter * NanoToPico, straTofResultsAntiOmega.neg.expectedTimeOuter * NanoToPico);
-        }
-        if (straTofResultsAntiOmega.bach.hasOuterTof) {
-          histos.fill(HIST("AntiOmega/hOuterArrivalTimeDeltaBach"), (straTofResultsAntiOmega.bach.measuredTimeOuter - straTofResultsAntiOmega.bach.expectedTimeOuter) * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterNSigmaBach"), straTofResultsAntiOmega.bach.nSigmaOuter);
-          histos.fill(HIST("AntiOmega/hOuterExpectedArrivalTimeBach"), straTofResultsAntiOmega.bach.expectedTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterMeasuredArrivalTimeBach"), straTofResultsAntiOmega.bach.measuredTimeOuter * NanoToPico);
-          histos.fill(HIST("AntiOmega/hOuterMeasuredVsExpectedArrivalTimeBach"), straTofResultsAntiOmega.bach.measuredTimeOuter * NanoToPico, straTofResultsAntiOmega.bach.expectedTimeOuter * NanoToPico);
-        }
+        fillSpeciesHistos<species::AntiOmega, true>(straTofResultsAntiOmega, cascPt, cascMotherPdg, cascDaughterPdgs);
       }
 
       if (produce.tableInnerNSigmaXi) {
         tableA3XiInnerTofPid(
-          (straTofResultsXi.bach.hasInnerTof) ? straTofResultsXi.bach.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsXi.pos.hasInnerTof) ? straTofResultsXi.pos.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiXi.pos.hasInnerTof) ? straTofResultsAntiXi.pos.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiXi.neg.hasInnerTof) ? straTofResultsAntiXi.neg.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsXi.neg.hasInnerTof) ? straTofResultsXi.neg.nSigmaInner : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsXi.bach, layer::Inner),
+          nSigmaForTable(straTofResultsXi.pos, layer::Inner),
+          nSigmaForTable(straTofResultsAntiXi.pos, layer::Inner),
+          nSigmaForTable(straTofResultsAntiXi.neg, layer::Inner),
+          nSigmaForTable(straTofResultsXi.neg, layer::Inner));
       }
       if (produce.tableOuterNSigmaXi) {
         tableA3XiOuterTofPid(
-          (straTofResultsXi.bach.hasOuterTof) ? straTofResultsXi.bach.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsXi.pos.hasOuterTof) ? straTofResultsXi.pos.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiXi.pos.hasOuterTof) ? straTofResultsAntiXi.pos.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiXi.neg.hasOuterTof) ? straTofResultsAntiXi.neg.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsXi.neg.hasOuterTof) ? straTofResultsXi.neg.nSigmaOuter : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsXi.bach, layer::Outer),
+          nSigmaForTable(straTofResultsXi.pos, layer::Outer),
+          nSigmaForTable(straTofResultsAntiXi.pos, layer::Outer),
+          nSigmaForTable(straTofResultsAntiXi.neg, layer::Outer),
+          nSigmaForTable(straTofResultsXi.neg, layer::Outer));
       }
       if (produce.tableInnerNSigmaOmega) {
         tableA3OmegaInnerTofPid(
-          (straTofResultsOmega.bach.hasInnerTof) ? straTofResultsOmega.bach.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsOmega.pos.hasInnerTof) ? straTofResultsOmega.pos.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiOmega.pos.hasInnerTof) ? straTofResultsAntiOmega.pos.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiOmega.neg.hasInnerTof) ? straTofResultsAntiOmega.neg.nSigmaInner : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsOmega.neg.hasInnerTof) ? straTofResultsOmega.neg.nSigmaInner : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsOmega.bach, layer::Inner),
+          nSigmaForTable(straTofResultsOmega.pos, layer::Inner),
+          nSigmaForTable(straTofResultsAntiOmega.pos, layer::Inner),
+          nSigmaForTable(straTofResultsAntiOmega.neg, layer::Inner),
+          nSigmaForTable(straTofResultsOmega.neg, layer::Inner));
       }
       if (produce.tableOuterNSigmaOmega) {
         tableA3OmegaOuterTofPid(
-          (straTofResultsOmega.bach.hasOuterTof) ? straTofResultsOmega.bach.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsOmega.pos.hasOuterTof) ? straTofResultsOmega.pos.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiOmega.pos.hasOuterTof) ? straTofResultsAntiOmega.pos.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsAntiOmega.neg.hasOuterTof) ? straTofResultsAntiOmega.neg.nSigmaOuter : o2::upgrade::pid::NoPidSignal,
-          (straTofResultsOmega.neg.hasOuterTof) ? straTofResultsOmega.neg.nSigmaOuter : o2::upgrade::pid::NoPidSignal);
+          nSigmaForTable(straTofResultsOmega.bach, layer::Outer),
+          nSigmaForTable(straTofResultsOmega.pos, layer::Outer),
+          nSigmaForTable(straTofResultsAntiOmega.pos, layer::Outer),
+          nSigmaForTable(straTofResultsAntiOmega.neg, layer::Outer),
+          nSigmaForTable(straTofResultsOmega.neg, layer::Outer));
       }
 
       if (produce.tableInnerExpectedTimesXi) {

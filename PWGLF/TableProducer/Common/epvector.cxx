@@ -68,10 +68,10 @@ struct epvector {
   } cfgCcdbParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  std::vector<o2::detectors::AlignParam>* offsetFT0;
-  std::vector<o2::detectors::AlignParam>* offsetFV0;
+  std::vector<o2::detectors::AlignParam>* offsetFT0{};
+  std::vector<o2::detectors::AlignParam>* offsetFV0{};
   std::vector<int> TrkBPosLabel;
   std::vector<int> TrkBNegLabel;
   std::vector<float> qvecRe;
@@ -267,13 +267,13 @@ struct epvector {
   }
   int currentRunNumber = -999;
   int lastRunNumber = -999;
-  TProfile* gainprofile;
-  TH2D* hrecentere;
-  TProfile3D* shiftprofile;
-  TProfile3D* shiftprofile2;
-  TProfile3D* shiftprofile3;
-  TProfile3D* shiftprofile4;
-  TProfile3D* shiftprofile5;
+  TProfile* gainprofile{};
+  TH2D* hrecentere{};
+  TProfile3D* shiftprofile{};
+  TProfile3D* shiftprofile2{};
+  TProfile3D* shiftprofile3{};
+  TProfile3D* shiftprofile4{};
+  TProfile3D* shiftprofile5{};
 
   Filter acceptanceFilter = (nabs(aod::track::eta) < cfgCutEta && nabs(aod::track::pt) > cfgCutPT);
   Filter DCAcutFilter = (nabs(aod::track::dcaXY) < cfgCutDCAxy) && (nabs(aod::track::dcaZ) < cfgCutDCAz);

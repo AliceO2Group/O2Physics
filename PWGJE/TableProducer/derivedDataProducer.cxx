@@ -66,6 +66,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <map>
 #include <string>
@@ -103,7 +104,6 @@ struct JetDerivedDataProducerTask {
     Produces<aod::JMcParticlePIs> jParticlesParentIndexTable;
     Produces<aod::JClusters> jClustersTable;
     Produces<aod::JClusterPIs> jClustersParentIndexTable;
-    Produces<aod::JClusterTracks> jClustersMatchedTracksTable;
     Produces<aod::JMcClusterLbs> jMcClustersLabelTable;
     Produces<aod::JD0CollisionIds> jD0CollisionIdsTable;
     Produces<aod::JD0McCollisionIds> jD0McCollisionIdsTable;
@@ -164,7 +164,7 @@ struct JetDerivedDataProducerTask {
     Configurable<std::string> ccdbPathGrp{"ccdbPathGrp", "GLO/GRP/GRP", "Path of the grp file (Run 2)"};
     Configurable<std::string> ccdbPathGrpMag{"ccdbPathGrpMag", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object (Run 3)"};
     Configurable<std::string> ccdbPathGrpLhcIf{"ccdbPathGrpMagLhcIf", "GLO/Config/GRPLHCIF", "CCDB path of the GRPLHCIF object"};
-    Configurable<float> dcaZMax{"dcaZMax", 0.2, "maximum DCAZ selection for tracks - only applied for reassociation"};
+    Configurable<float> dcaZMax{"dcaZMax", 0.2, "maximum absolute DCAz of the QualityTracksWDCA and globalTracksWDCA track selections"};
     Configurable<int> upcBCRangeTimeWindow{"upcBCRangeTimeWindow", 1000, "time range in ns for bunch crossing range checking in upc gap determination"};
     Configurable<int> upcMinNBCs{"upcMinNBCs", 7, "minuimum number of bunch crossing to check in upc gap determination"};
     Configurable<int> upcMinNTracks{"upcMinNTracks", 0, "minuimum number of tracks in upc event"};
@@ -186,7 +186,7 @@ struct JetDerivedDataProducerTask {
     o2::framework::Configurable<std::vector<double>> trackingEfficiencyPtBinning{"trackingEfficiencyPtBinning", {0., 10, 999.}, "pt binning of tracking efficiency array if applyTrackingEfficiency is true, or for fast detector response of on-the-fly simulations"};
     o2::framework::Configurable<std::vector<double>> trackingEfficiency{"trackingEfficiency", {1.0, 1.0}, "tracking efficiency array applied to jet finding if applyTrackingEfficiency is true"};
     Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigmaPtBinning{"mcGenOnlyFastDetectorSmearSigmaPtBinning", {0., 999.}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - pt binning of sigma"};
-    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigma{"mcGenOnlyFastDetectorSmearSigma", {0.0}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - sigma"};
+    Configurable<std::vector<float>> mcGenOnlyFastDetectorSmearSigma{"mcGenOnlyFastDetectorSmearSigma", {0.0}, "for fast detector simulation in on-the-fly MCs - gaussian smearing of pt of particles - sigma of resolution, particle pt is speared by particle.pt()*sigma(pt)"};
 
   } config;
 
@@ -198,10 +198,10 @@ struct JetDerivedDataProducerTask {
 
   std::map<std::pair<int32_t, int32_t>, int32_t> trackCollisionMapping;
   std::map<std::pair<int32_t, int32_t>, int32_t> fwdTrackCollisionMapping;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::base::MatLayerCylSet* lut;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  o2::base::MatLayerCylSet* lut{};
   o2::base::Propagator::MatCorrType noMatCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   Zorro triggerDecider;
 
   SGCutParHolder upcCuts;
@@ -220,10 +220,10 @@ struct JetDerivedDataProducerTask {
 
   ctpRateFetcher rateFetcher;
   bool autodetectHadronicRateEstimator = false;
-  std::string hadronicRateEstimator = ""; // set to empty so rate fetches crash if estimator isn't properly configured
-  int runNumber;
+  std::string hadronicRateEstimator; // set to empty so rate fetches crash if estimator isn't properly configured
+  int runNumber{};
   float hadronicRate = -1.0;
-  bool withCollisionAssociator;
+  bool withCollisionAssociator{};
   TRandom3 trackingEfficiencyRandomNumber;
 
   template <soa::is_iterator BC>
@@ -613,7 +613,7 @@ struct JetDerivedDataProducerTask {
     products.jTracksTable(track.collisionId(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()]));
     auto trackParCov = getTrackParCov(track);
     auto xyzTrack = trackParCov.getXYZGlo();
-    float sigmaDCAXYZ2;
+    float sigmaDCAXYZ2 = NAN;
     float dcaXYZ = getDcaXYZ(track, &sigmaDCAXYZ2);
     float dcaX = -99.0;
     float dcaY = -99.0;
@@ -641,7 +641,7 @@ struct JetDerivedDataProducerTask {
           products.jTracksTable(collision.globalIndex(), track.pt(), track.eta(), track.phi(), jetderiveddatautilities::setTrackSelectionBit(track, track.dcaZ(), config.dcaZMax, trackMCSelection[track.globalIndex()]));
           products.jTracksParentIndexTable(track.globalIndex());
           auto xyzTrack = trackParCov.getXYZGlo();
-          float sigmaDCAXYZ2;
+          float sigmaDCAXYZ2 = NAN;
           float dcaXYZ = getDcaXYZ(track, &sigmaDCAXYZ2);
           products.jTracksExtraTable(xyzTrack.X() - collision.posX(), xyzTrack.Y() - collision.posY(), track.dcaZ(), track.dcaXY(), dcaXYZ, std::sqrt(track.sigmaDcaZ2()), std::sqrt(track.sigmaDcaXY2()), std::sqrt(sigmaDCAXYZ2), track.sigma1Pt()); // why is this getSigmaZY
         } else {
@@ -662,7 +662,7 @@ struct JetDerivedDataProducerTask {
           float covYY = dcaCovInfo.getSigmaY2();
           float covZZ = dcaCovInfo.getSigmaZ2();
           float covYZ = dcaCovInfo.getSigmaYZ();
-          float sigmaDCAXYZ;
+          float sigmaDCAXYZ = NAN;
           if (dcaXYZ < o2::constants::math::Almost0) {
             sigmaDCAXYZ = o2::constants::math::VeryBig; // Protection against division by zero
           } else {
@@ -732,7 +732,7 @@ struct JetDerivedDataProducerTask {
       std::size_t index = std::distance(config.mcGenOnlyFastDetectorSmearSigmaPtBinning->begin(), iterSmear) - 1;
       sigmaSmear = config.mcGenOnlyFastDetectorSmearSigma->at(index);
     }
-    float smearedPt = randomNumberSmearing.Gaus(particle.pt(), sigmaSmear);
+    float smearedPt = randomNumberSmearing.Gaus(particle.pt(), sigmaSmear * particle.pt());
 
     uint8_t dummyTrackBitNoSel = 0;
     SETBIT(dummyTrackBitNoSel, jetderiveddatautilities::JTrackSel::notBadMcTrack); // necessary to not be discarded in JE track selection
@@ -828,16 +828,18 @@ struct JetDerivedDataProducerTask {
 
       products.jClustersTable(cluster.collisionId(), cluster.id(), cluster.energy(), cluster.coreEnergy(), cluster.rawEnergy(), cluster.eta(), cluster.phi(), cluster.m02(), cluster.m20(), cluster.nCells(), cluster.time(), cluster.isExotic(), cluster.distanceToBadChannel(), cluster.nlm(), cluster.definition(), leadingCellEnergy, subleadingCellEnergy, leadingCellNumber, subleadingCellNumber);
       products.jClustersParentIndexTable(cluster.globalIndex());
+      const auto jClusterIndex = products.jClustersTable.lastIndex();
 
       auto const clusterTracks = matchedTracks.sliceBy(preslices.perClusterTracks, cluster.globalIndex());
-      std::vector<int32_t> clusterTrackIDs;
       for (const auto& clusterTrack : clusterTracks) {
         auto JClusterID = trackCollisionMapping.find({clusterTrack.trackId(), cluster.collisionId()}); // does EMCal use its own associator?
-        clusterTrackIDs.push_back(JClusterID->second);
+        if (JClusterID == trackCollisionMapping.end()) {
+          LOGP(error, "EMCal-matched track {} has no JTracks entry for collision {}; dropping this cluster-track match", clusterTrack.trackId(), cluster.collisionId());
+          continue;
+        }
         auto emcTrack = clusterTrack.track_as<soa::Join<aod::Tracks, aod::TracksExtra>>();
-        products.jTracksEMCalTable(JClusterID->second, emcTrack.trackEtaEmcal(), emcTrack.trackPhiEmcal(), clusterTrack.deltaEta(), clusterTrack.deltaPhi());
+        products.jTracksEMCalTable(jClusterIndex, JClusterID->second, emcTrack.trackEtaEmcal(), emcTrack.trackPhiEmcal(), clusterTrack.deltaEta(), clusterTrack.deltaPhi());
       }
-      products.jClustersMatchedTracksTable(clusterTrackIDs);
     }
   }
   PROCESS_SWITCH(JetDerivedDataProducerTask, processClusters, "produces derived cluster tables", false);

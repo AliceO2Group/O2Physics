@@ -125,6 +125,8 @@ struct DalitzSelection {
     Configurable<std::string> fConfigTrackCutsJSON{"cfgTrackCutsJSON", "", "Additional list of barrel track cuts in JSON format"};
     Configurable<std::string> fConfigTrackCutsProbeJSON{"cfgTrackCutsProbeJSON", "", "Additional list of barrel track cuts for the probe in JSON format"};
     Configurable<std::string> fConfigPairCutsJSON{"cfgPairCutsJSON", "", "Additional list of barrel track cuts in JSON format"};
+    Configurable<float> fTableMassLow{"cfgTableMassLow", 0.0, "low mass cut in table output"};
+    Configurable<float> fTableMassHigh{"cfgTableMassHigh", 0.02, "high mass cut in table output"};
   } fConfigCuts;
 
   // histograms
@@ -593,7 +595,8 @@ struct DalitzSelection {
           } // end if isSelected
         } // end cut loop
 
-        if (pairFilterMap) {
+        if (pairFilterMap && VarManager::fgValues[VarManager::kMass] > fConfigCuts.fTableMassLow && VarManager::fgValues[VarManager::kMass] < fConfigCuts.fTableMassHigh) {
+          // cut on mass, in particular allows for different mass cuts in trees and histograms
           if constexpr (isReassoc) {
             auto const& fullTrack1 = track1.template track_as<TFullTracks>();
             auto const& fullTrack2 = track2.template track_as<TFullTracks>();

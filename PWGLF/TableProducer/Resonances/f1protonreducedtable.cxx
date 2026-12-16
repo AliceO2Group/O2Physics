@@ -69,7 +69,7 @@ struct f1protonreducedtable {
   Produces<aod::F1Tracks> f1track;
   Produces<aod::ProtonTracks> protontrack;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   Zorro zorro;

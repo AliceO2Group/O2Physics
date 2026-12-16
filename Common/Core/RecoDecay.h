@@ -972,7 +972,7 @@ struct RecoDecay {
                             bool acceptAntiParticles = false,
                             int8_t* sign = nullptr)
   {
-    std::array<int, 0> arrPdgDaughters;
+    std::array<int, 0> arrPdgDaughters{};
     return isMatchedMCGen<acceptFlavourOscillation, checkProcess>(particlesMC, candidate, pdgParticle, std::move(arrPdgDaughters), acceptAntiParticles, sign);
   }
 

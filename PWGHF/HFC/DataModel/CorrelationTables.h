@@ -462,6 +462,8 @@ DECLARE_SOA_COLUMN(IsSignal, isSignal, bool);                              //! U
 DECLARE_SOA_COLUMN(IsDecayChan, isDecayChan, bool);                        //! Used in MC-Rec, D+ decay channel check
 DECLARE_SOA_COLUMN(IsPrompt, isPrompt, bool);                              //! Used in MC-Rec, D+ Prompt or Non-Prompt
 DECLARE_SOA_COLUMN(IsPhysicalPrimary, isPhysicalPrimary, bool);            //! Used in MC-Rec, primary associated particles
+DECLARE_SOA_COLUMN(NumPvContrib, numPvContrib, uint16_t);                  //! Number of PV contributors
+DECLARE_SOA_COLUMN(Centrality, centrality, float);                         //! Centrality of the collision
 } // namespace hf_correlation_dplus_hadron
 
 DECLARE_SOA_TABLE(DplusHadronPair, "AOD", "DPLUSHPAIR", //! D+-Hadrons pairs Informations
@@ -469,7 +471,9 @@ DECLARE_SOA_TABLE(DplusHadronPair, "AOD", "DPLUSHPAIR", //! D+-Hadrons pairs Inf
                   aod::hf_correlation_dplus_hadron::DeltaEta,
                   aod::hf_correlation_dplus_hadron::PtD,
                   aod::hf_correlation_dplus_hadron::PtHadron,
-                  aod::hf_correlation_dplus_hadron::PoolBin);
+                  aod::hf_correlation_dplus_hadron::PoolBin,
+                  aod::hf_correlation_dplus_hadron::NumPvContrib,
+                  aod::hf_correlation_dplus_hadron::Centrality);
 
 DECLARE_SOA_TABLE(DplusHadronRecoInfo, "AOD", "DPLUSHRECOINFO", //! D+-Hadrons pairs Reconstructed Informations
                   aod::hf_correlation_dplus_hadron::MD,
@@ -490,7 +494,9 @@ DECLARE_SOA_TABLE(DplusRecoInfo, "AOD", "DPLUSRECOINFO", //! D+ candidates Recon
                   aod::hf_correlation_dplus_hadron::PtD,
                   aod::hf_correlation_dplus_hadron::MlScoreBkg,
                   aod::hf_correlation_dplus_hadron::MlScorePrompt,
-                  aod::hf_correlation_dplus_hadron::MlScoreNonPrompt);
+                  aod::hf_correlation_dplus_hadron::MlScoreNonPrompt,
+                  aod::hf_correlation_dplus_hadron::NumPvContrib,
+                  aod::hf_correlation_dplus_hadron::Centrality);
 
 DECLARE_SOA_TABLE(DplusGenInfo, "AOD", "DPLUSGENOINFO", //! D+ candidates Generated Information
                   aod::hf_correlation_dplus_hadron::IsPrompt);

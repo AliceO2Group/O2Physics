@@ -219,7 +219,7 @@ struct EbyeMaker {
   std::mt19937 gen32;
   std::vector<CandidateV0> candidateV0s;
   std::array<std::vector<CandidateTrack>, 2> candidateTracks;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::vertexing::DCAFitterN<2> fitter;
   std::vector<int> classIds;
 
@@ -627,7 +627,7 @@ struct EbyeMaker {
     nTracksColl = 0u;
     nTracksCollFull = 0;
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     for (const auto& track : tracks) {
       if (track.trackType() == o2::aod::track::TrackTypeEnum::Run2Tracklet && std::abs(track.eta()) < etaMax && !(doprocessRun3 || doprocessMcRun3)) { // tracklet
         nTrackletsColl++;
@@ -732,9 +732,9 @@ struct EbyeMaker {
         auto& posPropTrack = fitter.getTrack(0);
         auto& negPropTrack = fitter.getTrack(1);
 
-        std::array<float, 3> momPos;
-        std::array<float, 3> momNeg;
-        std::array<float, 3> momV0;
+        std::array<float, 3> momPos{};
+        std::array<float, 3> momNeg{};
+        std::array<float, 3> momV0{};
         posPropTrack.getPxPyPzGlo(momPos);
         negPropTrack.getPxPyPzGlo(momNeg);
         momTotXYZ(momV0, momPos, momNeg);

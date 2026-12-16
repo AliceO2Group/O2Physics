@@ -289,7 +289,7 @@ complex<double> GFW::Calculate(CorrConfig corconf, int ptbin, bool SetHarmsToZer
   if (corconf.Regs.size() == 0)
     return complex<double>(0, 0); // Check if we have any regions at all
   complex<double> retval(1, 0);
-  int ptInd;
+  int ptInd = 0;
   for (int i = 0; i < static_cast<int>(corconf.Regs.size()); i++) { // looping over all regions
     if (corconf.Regs.at(i).size() == 0)
       return complex<double>(0, 0); // again, if no regions in the current subevent, then quit immediatelly

@@ -37,7 +37,7 @@ struct mcInelGt0 {
     registry.add("ITScontributors", "ITScontributors", HistType::kTH2D, {{10, 0, 10}, {10, 0, 10}});
   }
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   SliceCache cache;
   Preslice<o2::aod::Tracks> perCollision = o2::aod::track::collisionId;
   void process(o2::aod::McCollision const& /*collisionMC*/,

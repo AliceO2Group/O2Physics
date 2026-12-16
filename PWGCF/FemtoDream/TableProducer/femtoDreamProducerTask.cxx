@@ -317,9 +317,9 @@ struct femtoDreamProducerTask {
   HistogramRegistry CascadeRegistry{"Cascade", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry FlowRegistry{"Flow", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  int mRunNumber;
-  float mMagField;
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
+  int mRunNumber{};
+  float mMagField{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
   RCTFlagsChecker rctChecker;
 
   void init(InitContext&)
@@ -826,7 +826,7 @@ struct femtoDreamProducerTask {
 
       trackCuts.fillQA<aod::femtodreamparticle::ParticleType::kTrack, aod::femtodreamparticle::TrackType::kNoChild, false, 1>(track);
       // the bit-wise container of the systematic variations is obtained
-      std::array<o2::aod::femtodreamparticle::cutContainerType, 2> cutContainer;
+      std::array<o2::aod::femtodreamparticle::cutContainerType, 2> cutContainer{};
       cutContainer = trackCuts.getCutContainer<hasItsPid, aod::femtodreamparticle::cutContainerType>(track, track.pt(), track.eta(), sqrtf(powf(track.dcaXY(), 2.f) + powf(track.dcaZ(), 2.f)));
 
       // now the table is filled

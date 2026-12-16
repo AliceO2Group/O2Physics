@@ -45,7 +45,7 @@ using namespace o2::soa;
 
 struct FemtoUniverseDebugV0 {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   SliceCache cache;
 

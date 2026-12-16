@@ -2141,7 +2141,7 @@ struct TauTau13topo {
     registry.get<TH2>(HIST("global/hZNACenergy"))->Fill(energyZNA, energyZNC);
     registry.get<TH2>(HIST("global/hZNACtime"))->Fill(dgcand.timeZNA(), dgcand.timeZNC());
 
-    uint32_t clusterSizes;
+    uint32_t clusterSizes = 0;
     //    UChar_t clustermap1;
     //    bool isInnerITS = false;
     int nTofTrk = 0;

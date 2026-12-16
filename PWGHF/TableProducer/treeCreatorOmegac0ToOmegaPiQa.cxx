@@ -94,6 +94,7 @@ DECLARE_SOA_COLUMN(ErrImpactParCascXY, errImpactParCascXY, float);
 DECLARE_SOA_COLUMN(ErrImpactParPiFromCharmBaryonXY, errImpactParPiFromCharmBaryonXY, float);
 DECLARE_SOA_COLUMN(InvMassLambda, invMassLambda, float);
 DECLARE_SOA_COLUMN(InvMassCascade, invMassCascade, float);
+DECLARE_SOA_COLUMN(InvMassCascadeXi, invMassCascadeXi, float);
 DECLARE_SOA_COLUMN(InvMassCharmBaryon, invMassCharmBaryon, float);
 DECLARE_SOA_COLUMN(CosPAV0, cosPAV0, float);
 DECLARE_SOA_COLUMN(CosPACharmBaryon, cosPACharmBaryon, float);
@@ -183,7 +184,7 @@ DECLARE_SOA_TABLE(HfOmegac0ToOmegaPi, "AOD", "HFTOOMEGAPI",
                   full::PxNegV0Dau, full::PyNegV0Dau, full::PzNegV0Dau,
                   full::ImpactParCascXY, full::ImpactParPiFromCharmBaryonXY,
                   full::ErrImpactParCascXY, full::ErrImpactParPiFromCharmBaryonXY,
-                  full::InvMassLambda, full::InvMassCascade, full::InvMassCharmBaryon,
+                  full::InvMassLambda, full::InvMassCascade, full::InvMassCascadeXi, full::InvMassCharmBaryon,
                   full::CosPAV0, full::CosPACharmBaryon, full::CosPACasc,
                   full::EtaV0PosDau, full::EtaV0NegDau, full::EtaKaFromCasc,
                   full::EtaPiFromCharmBaryon,
@@ -213,7 +214,7 @@ DECLARE_SOA_TABLE(HfKfOmegac, "AOD", "HFKFOMEGAC",
                   full::Chi2TopoV0ToCasc, full::Chi2TopoCascToOmegac,
                   full::DecayLenXYLambda, full::DecayLenXYCasc, full::DecayLenXYOmegac,
                   full::CosPaV0ToCasc, full::CosPaV0ToPv, full::CosPaCascToOmegac, full::CosPaCascToPv, full::CosPaOmegacToPv,
-                  full::InvMassLambda, full::InvMassCascade, full::InvMassCharmBaryon,
+                  full::InvMassLambda, full::InvMassCascade, full::InvMassCascadeXi, full::InvMassCharmBaryon,
                   full::KfptPiFromOmegac, full::KfptOmegac, full::CosThetaStarPiFromOmegac,
                   full::EtaOmegac,
                   full::V0Ndf, full::CascNdf, full::OmegacNdf,
@@ -321,6 +322,7 @@ struct HfTreeCreatorToOmegaPiQa {
                    candidate.errorImpactParameter1(),
                    candidate.massLambda(),
                    candidate.massCascade(),
+                   candidate.massCascadeXi(),
                    HfHelper::invMassOmegaczeroToOmegaPi(candidate),
                    candidate.cpaV0(),
                    candidate.cpa(),
@@ -397,6 +399,7 @@ struct HfTreeCreatorToOmegaPiQa {
                      candidate.cpa(),
                      candidate.massLambda(),
                      candidate.massCascade(),
+                     candidate.massCascadeXi(),
                      HfHelper::invMassOmegaczeroToOmegaPi(candidate),
                      RecoDecay::pt(candidate.pxProng1(), candidate.pyProng1()),
                      candidate.pt(),

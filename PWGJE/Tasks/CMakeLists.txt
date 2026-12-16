@@ -497,7 +497,7 @@ if(FastJet_FOUND)
     o2physics_add_dpl_workflow(double-b-jet-gnn
                         SOURCES doubleBJetGnn.cxx
                         REUSE_FROM JetSubstructureHFPCH
-                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore RapidJSON::RapidJSON OpenSSL::Crypto
                         COMPONENT_NAME Analysis)
     o2physics_add_dpl_workflow(jet-shape
                         SOURCES jetShape.cxx
