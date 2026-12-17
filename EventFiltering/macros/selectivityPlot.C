@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file selectivityPlot.C
+/// \brief Plot the asynchronous trigger selectivity of a run
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <TArrow.h>
 #include <TCanvas.h>
 #include <TFile.h>
@@ -26,24 +30,24 @@
 
 void selectivityPlot(int runNumber = 550781, const TString& inputfile = "AnalysisResults_550781.root", const TString& outputfolder = "")
 {
-  auto* Canvas_1 = new TCanvas("Canvas_1", "Canvas_1", 928, 592);
+  auto* canvas1 = new TCanvas("Canvas_1", "Canvas_1", 928, 592);
   gStyle->SetOptFit(0);
   gStyle->SetOptStat(0);
-  Canvas_1->Range(-6.079755, -8.734506, 67.09509, -2.808365);
-  Canvas_1->SetFillColor(0);
-  Canvas_1->SetBorderMode(0);
-  Canvas_1->SetBorderSize(2);
-  Canvas_1->SetLogy();
-  Canvas_1->SetGridx();
-  Canvas_1->SetGridy();
-  Canvas_1->SetTickx(1);
-  Canvas_1->SetTicky(1);
-  Canvas_1->SetLeftMargin(0.08991826);
-  Canvas_1->SetRightMargin(0.02179836);
-  Canvas_1->SetTopMargin(0.05);
-  Canvas_1->SetBottomMargin(0.2711864);
-  Canvas_1->SetFrameBorderMode(0);
-  Canvas_1->SetFrameBorderMode(0);
+  canvas1->Range(-6.079755, -8.734506, 67.09509, -2.808365);
+  canvas1->SetFillColor(0);
+  canvas1->SetBorderMode(0);
+  canvas1->SetBorderSize(2);
+  canvas1->SetLogy();
+  canvas1->SetGridx();
+  canvas1->SetGridy();
+  canvas1->SetTickx(1);
+  canvas1->SetTicky(1);
+  canvas1->SetLeftMargin(0.08991826);
+  canvas1->SetRightMargin(0.02179836);
+  canvas1->SetTopMargin(0.05);
+  canvas1->SetBottomMargin(0.2711864);
+  canvas1->SetFrameBorderMode(0);
+  canvas1->SetFrameBorderMode(0);
 
   auto* file = new TFile(inputfile.Data());
   TH1D* mFiltered = file->IsZombie() ? nullptr : dynamic_cast<TH1D*>(file->Get("central-event-filter-task/scalers/mFiltered"));
@@ -95,15 +99,15 @@ void selectivityPlot(int runNumber = 550781, const TString& inputfile = "Analysi
   ci = TColor::GetColor("#0000ff");
   arrow->SetLineColor(ci);
   arrow->Draw();
-  Canvas_1->Modified();
-  Canvas_1->SetSelected(Canvas_1);
+  canvas1->Modified();
+  canvas1->SetSelected(canvas1);
 
   if (outputfolder.IsNull()) {
     return;
   }
   gROOT->SetBatch(true);
-  TCanvas Canvas_2("Canvas_2", "Canvas_2", Canvas_1->GetWw() * 2, Canvas_1->GetWh() * 2);
-  Canvas_1->DrawClonePad();
-  Canvas_2.SaveAs(Form("%s/asyncTriggerSelectivity_%d.png", outputfolder.Data(), runNumber));
+  TCanvas canvas2("Canvas_2", "Canvas_2", canvas1->GetWw() * 2, canvas1->GetWh() * 2);
+  canvas1->DrawClonePad();
+  canvas2.SaveAs(Form("%s/asyncTriggerSelectivity_%d.png", outputfolder.Data(), runNumber));
   gROOT->SetBatch(false);
 }

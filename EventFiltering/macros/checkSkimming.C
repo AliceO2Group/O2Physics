@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file checkSkimming.C
+/// \brief Compare the trigger counters of original and skimmed data
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <TCanvas.h>
 #include <TDirectory.h>
 #include <TFile.h>
@@ -22,20 +26,20 @@
 #include <string>
 #include <vector>
 
-void checkSkimming(const std::string& original_path = "AnalysisResults.root", const std::string& skimmed_path = "AnalysisResults_skimmed.root", TFile* outputFile = nullptr, bool skipDownscaled = true)
+void checkSkimming(const std::string& originalPath = "AnalysisResults.root", const std::string& skimmedPath = "AnalysisResults_skimmed.root", TFile* outputFile = nullptr, bool skipDownscaled = true)
 {
   gStyle->SetOptStat(0);
   std::string runNumber;
   std::regex re("/5[0-9]*");
   std::smatch match;
-  if (std::regex_search(original_path, match, re)) {
+  if (std::regex_search(originalPath, match, re)) {
     // Remove the leading '/'
     runNumber = match.str().substr(1);
   }
 
   // Load the root files
-  TFile file1(original_path.c_str());
-  TFile file2(skimmed_path.c_str());
+  TFile file1(originalPath.c_str());
+  TFile file2(skimmedPath.c_str());
 
   // Extract the histograms
   TH1* hist0 = dynamic_cast<TH1*>(file1.Get("central-event-filter-task/scalers/mScalers;1"));
@@ -56,21 +60,21 @@ void checkSkimming(const std::string& original_path = "AnalysisResults.root", co
   }
 
   // Find the bins corresponding to the desired labels
-  std::vector<double> selected_bins1, selected_bins2;
+  std::vector<double> selectedBins1, selectedBins2;
   for (const auto& lab : labels) {
     int bin1 = hist1->GetXaxis()->FindBin(lab.c_str());
     if (bin1 == -1) {
       std::cerr << "Error: Label " << lab << " not found in histogram 1." << std::endl;
       return;
     }
-    selected_bins1.push_back(hist1->GetBinContent(bin1));
+    selectedBins1.push_back(hist1->GetBinContent(bin1));
 
     int bin2 = hist2->GetXaxis()->FindBin(lab.c_str());
     if (bin2 == -1) {
       std::cerr << "Error: Label " << lab << " not found in histogram 2." << std::endl;
       return;
     }
-    selected_bins2.push_back(hist2->GetBinContent(bin2));
+    selectedBins2.push_back(hist2->GetBinContent(bin2));
   }
 
   bool localFile = outputFile == nullptr;
@@ -78,7 +82,7 @@ void checkSkimming(const std::string& original_path = "AnalysisResults.root", co
     outputFile = new TFile("output.root", "RECREATE");
   }
   if (!runNumber.empty()) {
-    outputFile->mkdir(runNumber.data());
+    outputFile->mkdir(runNumber.data(), "", true); // the same run can appear more than once in a list
   }
   outputFile->cd(runNumber.data());
 
@@ -88,12 +92,12 @@ void checkSkimming(const std::string& original_path = "AnalysisResults.root", co
 
   // Fill the histograms
   for (std::size_t i = 0; i < labels.size(); i++) {
-    hOriginal.SetBinContent(i + 1, selected_bins1[i]);
-    hSkimmed.SetBinContent(i + 1, selected_bins2[i]);
+    hOriginal.SetBinContent(i + 1, selectedBins1[i]);
+    hSkimmed.SetBinContent(i + 1, selectedBins2[i]);
     hOriginal.GetXaxis()->SetBinLabel(i + 1, labels[i].c_str());
     hSkimmed.GetXaxis()->SetBinLabel(i + 1, labels[i].c_str());
     hRatio.GetXaxis()->SetBinLabel(i + 1, labels[i].c_str());
-    hRatio.SetBinContent(i + 1, selected_bins1[i] > 0 ? selected_bins2[i] / selected_bins1[i] : 0.);
+    hRatio.SetBinContent(i + 1, selectedBins1[i] > 0 ? selectedBins2[i] / selectedBins1[i] : 0.);
   }
   hOriginal.Write();
   hSkimmed.Write();
@@ -129,10 +133,10 @@ void checkSkimmingList(const std::string& listName = "period.txt", bool skipDown
       counter++;
       continue;
     }
-    std::string original_path = line.substr(0, pos);
-    std::string skimmed_path = line.substr(pos + 1);
+    std::string originalPath = line.substr(0, pos);
+    std::string skimmedPath = line.substr(pos + 1);
     outputFile->cd();
-    checkSkimming(original_path, skimmed_path, outputFile, skipDownscaled);
+    checkSkimming(originalPath, skimmedPath, outputFile, skipDownscaled);
     TH1* hRatio = dynamic_cast<TH1*>(gDirectory->Get("hRatio"));
     if (!hRatio) {
       counter++;

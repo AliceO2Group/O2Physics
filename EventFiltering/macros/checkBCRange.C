@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file checkBCRange.C
+/// \brief Check that all BCs selected by the CEFP are covered by the stored BC ranges
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <CommonDataFormat/IRFrame.h>
 #include <CommonDataFormat/InteractionRecord.h>
 
@@ -47,7 +51,7 @@ void checkBCRange(const char* filename = "AO2D.root")
 
   // Loop over the TDirectories in the input file
   int selectedEvs{0}, bcRanges{0}, totNotFound{0};
-  for (auto directoryKey : *inputFile.GetListOfKeys()) {
+  for (const auto& directoryKey : *inputFile.GetListOfKeys()) {
 
     // std::cout << "Processing directory " << directoryKey->GetName() << std::endl;
     auto dirName = directoryKey->GetName();
@@ -124,7 +128,7 @@ void checkBCRange(const char* filename, const char* rangeFileName)
   TFile rangeFile(rangeFileName);
 
   std::vector<IRFrame> frames;
-  for (auto key : *rangeFile.GetListOfKeys()) {
+  for (const auto& key : *rangeFile.GetListOfKeys()) {
     auto dir = dynamic_cast<TDirectory*>(rangeFile.Get(key->GetName()));
     if (!dir) {
       continue;
@@ -147,7 +151,7 @@ void checkBCRange(const char* filename, const char* rangeFileName)
 
   // TList* directoryList = inputFile.GetListOfKeys(); // FIXME: unused
   std::vector<InteractionRecord> bcids;
-  for (auto key : *inputFile.GetListOfKeys()) {
+  for (const auto& key : *inputFile.GetListOfKeys()) {
     auto* treeDecision = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", key->GetName())));
     if (!treeDecision) {
       continue;
@@ -178,7 +182,7 @@ void checkBCRange(const char* filename, const char* rangeFileName)
 
   std::vector<bool> found(bcids.size(), false);
   for (uint32_t i{0}; i < bcids.size(); i++) {
-    for (auto& frame : frames) {
+    for (const auto& frame : frames) {
       if (frame.isOutside(bcids[i]) == IRFrame::Inside) {
         found[i] = true;
         break;
@@ -203,7 +207,7 @@ void checkBCRangeInAO2D(const char* filename, const char* rangeFileName)
 
   std::vector<IRFrame> frames;
   std::vector<int> counts;
-  for (auto key : *rangeFile.GetListOfKeys()) {
+  for (const auto& key : *rangeFile.GetListOfKeys()) {
     auto dir = dynamic_cast<TDirectory*>(rangeFile.Get(key->GetName()));
     if (!dir) {
       continue;
@@ -225,7 +229,7 @@ void checkBCRangeInAO2D(const char* filename, const char* rangeFileName)
     }
   }
 
-  for (auto key : *inputFile.GetListOfKeys()) {
+  for (const auto& key : *inputFile.GetListOfKeys()) {
     auto dir = dynamic_cast<TDirectory*>(inputFile.Get(key->GetName()));
     if (!dir) {
       continue;

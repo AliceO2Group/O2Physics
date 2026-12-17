@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file splitFile.C
+/// \brief Extract the O2bcranges trees of a bcSelection file and merge them into one tree
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <TDirectory.h>
 #include <TDirectoryFile.h>
 #include <TFile.h>
@@ -35,7 +39,7 @@ void splitFile(const char* inputFileName = "bcSelection.root", const char* outpu
 
   TDirectory* outputDir1 = nullptr;
   TList coll;
-  for (auto key : *inputFile->GetListOfKeys()) {
+  for (const auto& key : *inputFile->GetListOfKeys()) {
 
     auto* inputDir = dynamic_cast<TDirectoryFile*>(inputFile->Get(key->GetName()));
     if (!inputDir) {

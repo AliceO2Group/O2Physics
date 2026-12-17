@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file cefpOutputChecker.C
+/// \brief Recompute the CEFP filter and scaler counters from the O2cefpdecision trees and compare them with the reference histograms
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <TFile.h>
 #include <TH1.h>
 #include <TString.h>
@@ -17,6 +21,9 @@
 #include <RtypesCore.h>
 
 // the CEFP decision is stored either in one 64-bit branch (older productions) or split into two (bits 0-63 and 64-127)
+constexpr ULong64_t NBitsPerWord = 64; // one 64-bit word per CEFP decision branch
+constexpr ULong64_t NCefpBits = 2 * NBitsPerWord;
+
 void setCefpBranches(TTree* tree, const char* name, std::array<ULong64_t, 2>& mask)
 {
   mask = {0, 0};
@@ -49,7 +56,7 @@ void cefpOutputChecker(std::string histoFile = "AnalysisResults.root", std::stri
   newScalers->Reset();
 
   TFile inputFile(treeFile.data());
-  for (auto key : *(inputFile.GetListOfKeys())) {
+  for (const auto& key : *(inputFile.GetListOfKeys())) {
     auto* cefpTree = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", key->GetName())));
     if (!cefpTree) {
       continue;
@@ -61,11 +68,11 @@ void cefpOutputChecker(std::string histoFile = "AnalysisResults.root", std::stri
       cefpTree->GetEntry(i);
       newFilters->Fill(0);
       newScalers->Fill(0);
-      for (ULong64_t j = 0; j < 128; j++) {
-        if ((fCefpSelected[j / 64] & (1ull << (j % 64))) != 0u) {
+      for (ULong64_t j = 0; j < NCefpBits; j++) {
+        if ((fCefpSelected[j / NBitsPerWord] & (1ull << (j % NBitsPerWord))) != 0u) {
           newFilters->Fill(j + 1);
         }
-        if ((fCefpTriggered[j / 64] & (1ull << (j % 64))) != 0u) {
+        if ((fCefpTriggered[j / NBitsPerWord] & (1ull << (j % NBitsPerWord))) != 0u) {
           newScalers->Fill(j + 1);
         }
       }

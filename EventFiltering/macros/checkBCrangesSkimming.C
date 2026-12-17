@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file checkBCrangesSkimming.C
+/// \brief Compare the BCs of the triggered events in original and skimmed data, trigger by trigger
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <CommonDataFormat/IRFrame.h>
 #include <CommonDataFormat/InteractionRecord.h>
 
@@ -36,30 +40,32 @@ using o2::dataformats::IRFrame;
 
 // Set the bit of trigger which need to be checked
 const ULong64_t bcDiffTolerance = 0;
+constexpr int NBitsPerMask = 64;   // triggers 0-63 are in the first mask word, 64-127 in the second
+constexpr int NTriggersDouble = 2; // a trigger with exactly one other trigger of the same type nearby
 const char* const outputFileName = "output.root";
 
-struct bcTuple {
-  bcTuple(ULong64_t bcAO2D, ULong64_t bcEvSel) : bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
+struct BcTuple {
+  BcTuple(ULong64_t bcAO2D, ULong64_t bcEvSel) : bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
   ULong64_t bcAO2D{0ull};
   ULong64_t bcEvSel{0ull};
-  bool operator==(const bcTuple& t) const
+  bool operator==(const BcTuple& t) const
   {
     return (this->bcAO2D == t.bcAO2D && this->bcEvSel == t.bcEvSel);
   }
 };
 
-struct selectedFrames : public IRFrame {
-  selectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, const IRFrame& frame) : IRFrame(frame), triMask{0, 0}, selMask{0, 0}, bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
-  selectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, std::array<ULong64_t, 2> const& triMask, std::array<ULong64_t, 2> const& selMask, const IRFrame& frame) : IRFrame(frame), triMask(triMask), selMask(selMask), bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
+struct SelectedFrames : public IRFrame {
+  SelectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, const IRFrame& frame) : IRFrame(frame), triMask{0, 0}, selMask{0, 0}, bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
+  SelectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, std::array<ULong64_t, 2> const& triMask, std::array<ULong64_t, 2> const& selMask, const IRFrame& frame) : IRFrame(frame), triMask(triMask), selMask(selMask), bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
   std::array<ULong64_t, 2> triMask{}, selMask{};
   ULong64_t bcAO2D, bcEvSel;
   int numSameTriggerInNearbyBCs = 0; // related to bcDiffTolerance
-  bool isSingle() { return numSameTriggerInNearbyBCs == 0; }
-  void SetNInNearbyBC(int n) { numSameTriggerInNearbyBCs = n; }
-  int GetNInNearbyBC() { return numSameTriggerInNearbyBCs; }
+  [[nodiscard]] bool isSingle() const { return numSameTriggerInNearbyBCs == 0; }
+  void setNInNearbyBC(int n) { numSameTriggerInNearbyBCs = n; }
+  [[nodiscard]] int getNInNearbyBC() const { return numSameTriggerInNearbyBCs; }
 };
 
-int DoBCSubraction(ULong64_t bc1, ULong64_t bc2)
+int doBCSubtraction(ULong64_t bc1, ULong64_t bc2)
 {
   if (bc1 > bc2) {
     return bc1 - bc2;
@@ -68,29 +74,29 @@ int DoBCSubraction(ULong64_t bc1, ULong64_t bc2)
   return -static_cast<int>(bcsub);
 }
 
-int DoBCSubraction(selectedFrames bc1, selectedFrames bc2)
+int doBCSubtraction(SelectedFrames bc1, SelectedFrames bc2)
 {
   if (bc1.getMin() > bc2.getMax()) {
-    return DoBCSubraction(bc1.getMin().toLong(), bc2.getMax().toLong());
+    return doBCSubtraction(bc1.getMin().toLong(), bc2.getMax().toLong());
   }
   if (bc1.getMax() < bc2.getMin()) {
-    return DoBCSubraction(bc1.getMax().toLong(), bc2.getMin().toLong());
+    return doBCSubtraction(bc1.getMax().toLong(), bc2.getMin().toLong());
   }
   return 0;
 }
 
-bool isClose(selectedFrames a, selectedFrames b, ULong64_t bcDiffTolerance)
+bool isClose(SelectedFrames a, SelectedFrames b, ULong64_t bcDiffTolerance)
 {
   return !(a.getMin() > b.getMax() + bcDiffTolerance || a.getMax() + bcDiffTolerance < b.getMin());
 }
 
-std::vector<std::vector<selectedFrames>> getFrames(std::unique_ptr<TFile>& file, int trgIDStart, int N)
+std::vector<std::vector<SelectedFrames>> getFrames(std::unique_ptr<TFile>& file, int trgIDStart, int N)
 {
   ULong64_t bcAO2D{0ull}, bcEvSel{0ull};
   std::array<ULong64_t, 2> triMask{}, selMask{};
-  std::vector<std::vector<selectedFrames>> frames;
+  std::vector<std::vector<SelectedFrames>> frames;
   frames.resize(N);
-  for (auto key : *file->GetListOfKeys()) {
+  for (const auto& key : *file->GetListOfKeys()) {
     auto dir = dynamic_cast<TDirectory*>(file->Get(key->GetName()));
     if (!dir) {
       continue;
@@ -118,10 +124,10 @@ std::vector<std::vector<selectedFrames>> getFrames(std::unique_ptr<TFile>& file,
       }
       for (int trgID = trgIDStart; trgID < trgIDStart + N; trgID++) {
         ULong64_t trigger0Bit = 0, trigger1Bit = 0;
-        if (trgID < 64) {
+        if (trgID < NBitsPerMask) {
           trigger0Bit = BIT(trgID);
         } else {
-          trigger1Bit = BIT(trgID - 64);
+          trigger1Bit = BIT(trgID - NBitsPerMask);
         }
         if (((selMask[0] & trigger0Bit) != 0u) || ((selMask[1] & trigger1Bit) != 0u)) {
           InteractionRecord irstart, irend;
@@ -138,7 +144,7 @@ std::vector<std::vector<selectedFrames>> getFrames(std::unique_ptr<TFile>& file,
   return frames;
 }
 
-std::vector<selectedFrames> getSelectedFrames(std::unique_ptr<TFile>& file, int trgID)
+std::vector<SelectedFrames> getSelectedFrames(std::unique_ptr<TFile>& file, int trgID)
 {
   auto frames = getFrames(file, trgID, 1);
   return frames[0];
@@ -147,16 +153,17 @@ std::vector<selectedFrames> getSelectedFrames(std::unique_ptr<TFile>& file, int 
 // Check how many other triggers are in a compatible BC window with the current one
 // Ideally, most of triggers are singles (num = 1)
 // which means for most triggered events, none of others is in a nearby time window
-void checkNearbyBCs(std::vector<selectedFrames>& frames, ULong64_t bcDiffTolerance)
+void checkNearbyBCs(std::vector<SelectedFrames>& frames, ULong64_t bcDiffTolerance)
 {
-  std::sort(frames.begin(), frames.end(), [](const selectedFrames& a, const selectedFrames& b) {
+  std::sort(frames.begin(), frames.end(), [](const SelectedFrames& a, const SelectedFrames& b) {
     if (a.getMin() != b.getMin()) {
       return a.getMin() < b.getMin();
     }
     return a.getMax() < b.getMax();
   });
   std::size_t firstTrg = 0;
-  for (auto& currentFrame : frames) {
+  for (std::size_t iFrame = 0; iFrame < frames.size(); iFrame++) {
+    auto& currentFrame = frames[iFrame]; // modified below, so no const reference
     int num = 0;
     bool shouldUpdate = true; // true if the maxBC of event in loop is smaller than the evaluating one ->  update firstTrg
     for (std::size_t i = firstTrg; i < frames.size(); i++) {
@@ -176,7 +183,7 @@ void checkNearbyBCs(std::vector<selectedFrames>& frames, ULong64_t bcDiffToleran
         }
       }
     }
-    currentFrame.SetNInNearbyBC(num);
+    currentFrame.setNInNearbyBC(num);
   }
 }
 
@@ -194,7 +201,7 @@ std::string getRunNumber(const std::string& fileName)
 }
 
 // Detailed checks for specific trigger, not enabled by default
-void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vector<selectedFrames>& skimmedFrames, std::string runNumber, std::string triggerLabel)
+void checkBCForSelectedTrg(std::vector<SelectedFrames>& originalFrames, std::vector<SelectedFrames>& skimmedFrames, std::string runNumber, std::string triggerLabel)
 {
 
   TH1D hTriggerCounter("hTriggerCounter", (runNumber + " " + triggerLabel + ";;Total number of trigger").data(), 2, -0.5, 1.5);
@@ -219,7 +226,7 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
   checkNearbyBCs(originalFrames, bcDiffTolerance);
   checkNearbyBCs(skimmedFrames, bcDiffTolerance);
 
-  std::vector<bcTuple> bcSet;
+  std::vector<BcTuple> bcSet;
   std::size_t firstTrg = 0;
   for (std::size_t i = 0; i < originalFrames.size(); i++) {
     auto& frame = originalFrames[i];
@@ -234,7 +241,7 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
     if (p2 != bcSet.end()) {
       hBCOriginal.Fill(2);
     }
-    bcTuple currentBC(frame.bcAO2D, frame.bcEvSel);
+    BcTuple currentBC(frame.bcAO2D, frame.bcEvSel);
     auto p3 = std::find(bcSet.begin(), bcSet.end(), currentBC);
     if (p3 == bcSet.end()) {
       bcSet.push_back(currentBC);
@@ -243,10 +250,10 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
     }
     //-------------------------------------------------------------------------------------
 
-    if (frame.GetNInNearbyBC() != 1) {
+    if (frame.getNInNearbyBC() != 1) {
       continue; // Only check singles
     }
-    std::vector<bcTuple> skimmedbcs;
+    std::vector<BcTuple> skimmedbcs;
     int n = 0;
     bool shouldUpdate = true;
     for (std::size_t j = firstTrg; j < skimmedFrames.size(); j++) {
@@ -254,7 +261,7 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
       if (skimmedFrame.getMin() > frame.getMax()) {
         break;
       }
-      if (skimmedFrame.GetNInNearbyBC() != 1) {
+      if (skimmedFrame.getNInNearbyBC() != 1) {
         continue; // Only check singles
       }
       if (isClose(frame, skimmedFrame, bcDiffTolerance)) {
@@ -280,15 +287,15 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
     if (n == 0) {
       // std::cout << "Trigger not found!!!" << std::endl;
     } else if (n == 1) {
-      hBCDiffAO2D.Fill(DoBCSubraction(frame.bcAO2D, skimmedbcs[0].bcAO2D));
-      hBCDiffEvSel.Fill(DoBCSubraction(frame.bcEvSel, skimmedbcs[0].bcEvSel));
+      hBCDiffAO2D.Fill(doBCSubtraction(frame.bcAO2D, skimmedbcs[0].bcAO2D));
+      hBCDiffEvSel.Fill(doBCSubtraction(frame.bcEvSel, skimmedbcs[0].bcEvSel));
     }
     hMatchedNumCounter.Fill(n);
   }
 
   //------------------------------ Check if there are triggers which have same BC, time-consuming! -------------------------------------------------------
   bcSet.clear();
-  for (auto& skimmedFrame : skimmedFrames) {
+  for (const auto& skimmedFrame : skimmedFrames) {
     hTriggerCounter.Fill(1);
     hBCSkimmed.Fill(0);
     auto p1 = std::find_if(bcSet.begin(), bcSet.end(), [&](const auto& val) { return val.bcAO2D == skimmedFrame.bcAO2D; });
@@ -299,7 +306,7 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
     if (p2 != bcSet.end()) {
       hBCSkimmed.Fill(2);
     }
-    bcTuple currentBC(skimmedFrame.bcAO2D, skimmedFrame.bcEvSel);
+    BcTuple currentBC(skimmedFrame.bcAO2D, skimmedFrame.bcEvSel);
     auto p3 = std::find(bcSet.begin(), bcSet.end(), currentBC);
     if (p3 == bcSet.end()) {
       bcSet.push_back(currentBC);
@@ -332,22 +339,22 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
 }
 
 // Detailed checks for specific trigger
-void checkBCForSelectedTrg(std::string AnaFileName = "AnalysisResults.root", std::string originalFileName = "bcRanges_fullrun.root", std::string skimmedFileName = "bcRanges_fullrun_skimmed.root", int triggerID = 1, bool useAlien = true)
+void checkBCForSelectedTrg(std::string anaFileName = "AnalysisResults.root", std::string originalFileName = "bcRanges_fullrun.root", std::string skimmedFileName = "bcRanges_fullrun_skimmed.root", int triggerID = 1, bool useAlien = true)
 {
 
   std::string runNumber = getRunNumber(originalFileName);
   if (useAlien) {
     TGrid::Connect("alien://");
-    AnaFileName = "alien://" + AnaFileName;
+    anaFileName = "alien://" + anaFileName;
     originalFileName = "alien://" + originalFileName;
     skimmedFileName = "alien://" + skimmedFileName;
   }
 
   // Readin labels
-  std::unique_ptr<TFile> AnaFile{TFile::Open(AnaFileName.c_str(), "READ")};
-  TH1* hist0 = AnaFile ? dynamic_cast<TH1*>(AnaFile->Get("central-event-filter-task/scalers/mFiltered;1")) : nullptr;
+  std::unique_ptr<TFile> anaFile{TFile::Open(anaFileName.c_str(), "READ")};
+  TH1* hist0 = anaFile ? dynamic_cast<TH1*>(anaFile->Get("central-event-filter-task/scalers/mFiltered;1")) : nullptr;
   if (!hist0) {
-    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered from " << AnaFileName << std::endl;
+    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered from " << anaFileName << std::endl;
     return;
   }
   std::vector<std::string> labels;
@@ -359,7 +366,7 @@ void checkBCForSelectedTrg(std::string AnaFileName = "AnalysisResults.root", std
       binNum.push_back(i);
     }
   }
-  AnaFile->Close();
+  anaFile->Close();
   if (triggerID < 0 || triggerID >= static_cast<int>(labels.size())) {
     std::cerr << "Error: trigger ID " << triggerID << " out of range, the menu has " << labels.size() << " triggers" << std::endl;
     return;
@@ -381,22 +388,22 @@ void checkBCForSelectedTrg(std::string AnaFileName = "AnalysisResults.root", std
 }
 
 // Check the BCId compatibility of triggers on original and skimmmed data
-void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std::string originalFileName = "bcRanges_fullrun.root", std::string skimmedFileName = "bcRanges_fullrun_skimmed.root", bool useAlien = true)
+void checkBCrangesSkimming(std::string anaFileName = "AnalysisResults.root", std::string originalFileName = "bcRanges_fullrun.root", std::string skimmedFileName = "bcRanges_fullrun_skimmed.root", bool useAlien = true)
 {
 
   std::string runNumber = getRunNumber(originalFileName);
   if (useAlien) {
     TGrid::Connect("alien://");
-    AnaFileName = "alien://" + AnaFileName;
+    anaFileName = "alien://" + anaFileName;
     originalFileName = "alien://" + originalFileName;
     skimmedFileName = "alien://" + skimmedFileName;
   }
 
   // Readin labels
-  std::unique_ptr<TFile> AnaFile{TFile::Open(AnaFileName.c_str(), "READ")};
-  TH1* hist0 = AnaFile ? dynamic_cast<TH1*>(AnaFile->Get("central-event-filter-task/scalers/mFiltered;1")) : nullptr;
+  std::unique_ptr<TFile> anaFile{TFile::Open(anaFileName.c_str(), "READ")};
+  TH1* hist0 = anaFile ? dynamic_cast<TH1*>(anaFile->Get("central-event-filter-task/scalers/mFiltered;1")) : nullptr;
   if (!hist0) {
-    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered from " << AnaFileName << std::endl;
+    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered from " << anaFileName << std::endl;
     return;
   }
   std::vector<std::string> labels;
@@ -409,11 +416,11 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
       // std::cout << i - 2 << ": " << label << std::endl;
     }
   }
-  AnaFile->Close();
+  anaFile->Close();
 
   // Due to potential selection on triggers, histograms should be created later
   // for example: skip triggers which have no enrties
-  std::vector<std::string> sel_labels;
+  std::vector<std::string> selLabels;
   std::vector<int> numOriginal, numSkimmed, numOriginalSingle, numSkimmedSingle, numOriginalDouble, numSkimmedDouble, numOriginalMultiple, numSkimmedMultiple, numCloseSkimmed;
   std::vector<int> numpair, numpairedBCAO2D, numpairedBCEvSel;
   std::vector<double> avgDeltaBCAO2D, avgDeltaBCEvSel, avgDeltaBC, rmsDeltaBCAO2D, rmsDeltaBCEvSel, rmsDeltaBC;
@@ -425,8 +432,8 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     std::cerr << "Error: could not open " << originalFileName << " or " << skimmedFileName << std::endl;
     return;
   }
-  std::vector<std::vector<selectedFrames>> originalAllFrames = getFrames(originalFile, 0, labels.size());
-  std::vector<std::vector<selectedFrames>> skimmedAllFrames = getFrames(skimmedFile, 0, labels.size());
+  std::vector<std::vector<SelectedFrames>> originalAllFrames = getFrames(originalFile, 0, labels.size());
+  std::vector<std::vector<SelectedFrames>> skimmedAllFrames = getFrames(skimmedFile, 0, labels.size());
   for (std::size_t trgID = 0; trgID < labels.size(); trgID++) {
     // Caculate singles, doubles, and multiples
     int noriginal{0}, nskimmed{0}, noriginalsingle{0}, nskimmedsingle{0}, noriginaldouble{0}, nskimmeddouble{0}, noriginalmultiple{0}, nskimmedmultiple{0};
@@ -439,12 +446,12 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     auto& originalFrames = originalAllFrames[trgID];
     checkNearbyBCs(originalFrames, bcDiffTolerance); // include sorting
     noriginal = originalFrames.size();
-    for (auto originalFrame : originalFrames) {
-      if (originalFrame.GetNInNearbyBC() == 0) {
+    for (const auto& originalFrame : originalFrames) {
+      if (originalFrame.getNInNearbyBC() == 0) {
         std::cerr << "Unexpected trigger!!! " << std::endl;
-      } else if (originalFrame.GetNInNearbyBC() == 1) {
+      } else if (originalFrame.getNInNearbyBC() == 1) {
         noriginalsingle++;
-      } else if (originalFrame.GetNInNearbyBC() == 2) {
+      } else if (originalFrame.getNInNearbyBC() == NTriggersDouble) {
         noriginaldouble++;
       } else {
         noriginalmultiple++;
@@ -454,12 +461,12 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     auto& skimmedFrames = skimmedAllFrames[trgID];
     checkNearbyBCs(skimmedFrames, bcDiffTolerance); // include sorting
     nskimmed = skimmedFrames.size();
-    for (auto& skimmedFrame : skimmedFrames) {
-      if (skimmedFrame.GetNInNearbyBC() == 0) {
+    for (const auto& skimmedFrame : skimmedFrames) {
+      if (skimmedFrame.getNInNearbyBC() == 0) {
         std::cerr << "Unexpected trigger!!! " << std::endl;
-      } else if (skimmedFrame.GetNInNearbyBC() == 1) {
+      } else if (skimmedFrame.getNInNearbyBC() == 1) {
         nskimmedsingle++;
-      } else if (skimmedFrame.GetNInNearbyBC() == 2) {
+      } else if (skimmedFrame.getNInNearbyBC() == NTriggersDouble) {
         nskimmeddouble++;
       } else {
         nskimmedmultiple++;
@@ -471,10 +478,10 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     std::size_t firstTrg = 0;
     for (std::size_t i = 0; i < originalFrames.size(); i++) {
       auto& frame = originalFrames[i];
-      if (frame.GetNInNearbyBC() != 1) {
+      if (frame.getNInNearbyBC() != 1) {
         continue; // Only check singles
       }
-      std::vector<selectedFrames> skimmedbcs;
+      std::vector<SelectedFrames> skimmedbcs;
       int n = 0;
       bool shouldUpdate = true;
       for (std::size_t j = firstTrg; j < skimmedFrames.size(); j++) {
@@ -482,7 +489,7 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
         if (skimmedFrame.getMin() > frame.getMax()) {
           break;
         }
-        if (skimmedFrame.GetNInNearbyBC() != 1) {
+        if (skimmedFrame.getNInNearbyBC() != 1) {
           continue; // Only check singles
         }
         if (isClose(frame, skimmedFrame, bcDiffTolerance)) {
@@ -512,11 +519,11 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
       }
       if (n == 1) {
         npair++;
-        int bcdiffAO2D = DoBCSubraction(frame.bcAO2D, skimmedbcs[0].bcAO2D);
-        int bcdiffEvSel = DoBCSubraction(frame.bcEvSel, skimmedbcs[0].bcEvSel);
+        int bcdiffAO2D = doBCSubtraction(frame.bcAO2D, skimmedbcs[0].bcAO2D);
+        int bcdiffEvSel = doBCSubtraction(frame.bcEvSel, skimmedbcs[0].bcEvSel);
         hDiffBCAO2DCount.Fill(std::abs(bcdiffAO2D));
         hDiffBCEvSelCount.Fill(std::abs(bcdiffEvSel));
-        hDiffBCCount.Fill(std::abs(DoBCSubraction(frame, skimmedbcs[0])));
+        hDiffBCCount.Fill(std::abs(doBCSubtraction(frame, skimmedbcs[0])));
         if (frame.bcAO2D == skimmedbcs[0].bcAO2D) {
           npairedBCAO2D++;
         }
@@ -532,7 +539,7 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     if (noriginal == 0) {
       // continue;
     }
-    sel_labels.push_back(labels[trgID]);
+    selLabels.push_back(labels[trgID]);
     numOriginal.push_back(noriginal);
     numOriginalSingle.push_back(noriginalsingle);
     numOriginalDouble.push_back(noriginaldouble);
@@ -558,31 +565,31 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
   originalFile->Close();
   skimmedFile->Close();
 
-  TH1D hOriginalTotal("hOriginalTotal", (runNumber + " Original;;Number of events").data(), sel_labels.size(), 0, sel_labels.size());
-  TH1D hOriginalSingles("hOriginalSingles", (runNumber + " Original;;Number of singles").data(), sel_labels.size(), 0, sel_labels.size());
-  TH1D hOriginalDoubles("hOriginalDoubles", (runNumber + " Original;;Number of doubles").data(), sel_labels.size(), 0, sel_labels.size());
-  TH1D hOriginalMultiples("hOriginalMultiples", (runNumber + " Original;;Number of multiples").data(), sel_labels.size(), 0, sel_labels.size());
+  TH1D hOriginalTotal("hOriginalTotal", (runNumber + " Original;;Number of events").data(), selLabels.size(), 0, selLabels.size());
+  TH1D hOriginalSingles("hOriginalSingles", (runNumber + " Original;;Number of singles").data(), selLabels.size(), 0, selLabels.size());
+  TH1D hOriginalDoubles("hOriginalDoubles", (runNumber + " Original;;Number of doubles").data(), selLabels.size(), 0, selLabels.size());
+  TH1D hOriginalMultiples("hOriginalMultiples", (runNumber + " Original;;Number of multiples").data(), selLabels.size(), 0, selLabels.size());
 
-  TH1D hSkimmedTotal("hSkimmedTotal", (runNumber + " Skimmed;;Number of events").data(), sel_labels.size(), 0, sel_labels.size());
-  TH1D hSkimmedSingles("hSkimmedSingles", (runNumber + " Skimmed;;Number of singles").data(), sel_labels.size(), 0, sel_labels.size());
-  TH1D hSkimmedDoubles("hSkimmedDoubles", (runNumber + " Skimmed;;Number of doubles").data(), sel_labels.size(), 0, sel_labels.size());
-  TH1D hSkimmedMultiples("hSkimmedMultiples", (runNumber + " Skimmed;;Number of multiples").data(), sel_labels.size(), 0, sel_labels.size());
+  TH1D hSkimmedTotal("hSkimmedTotal", (runNumber + " Skimmed;;Number of events").data(), selLabels.size(), 0, selLabels.size());
+  TH1D hSkimmedSingles("hSkimmedSingles", (runNumber + " Skimmed;;Number of singles").data(), selLabels.size(), 0, selLabels.size());
+  TH1D hSkimmedDoubles("hSkimmedDoubles", (runNumber + " Skimmed;;Number of doubles").data(), selLabels.size(), 0, selLabels.size());
+  TH1D hSkimmedMultiples("hSkimmedMultiples", (runNumber + " Skimmed;;Number of multiples").data(), selLabels.size(), 0, selLabels.size());
 
-  TH1D hTriggerMatchesRatio("hTriggerMatchesRatio", (runNumber + " Skimmed Efficiency;; Matched skimmed triggers / Original singles").data(), sel_labels.size(), 0, sel_labels.size());       // the ratio of triggers in skimmed dataset whose BC is compatible with original triggers to the number of original triggers, might be duplicate since we check it based on every trigger in unskimmed data
-  TH1D hTriggerSingleMatchesRatio("hTriggerSingleMatchesRatio", (runNumber + " Skimmed Efficiency;; One-to-one matches / Original singles").data(), sel_labels.size(), 0, sel_labels.size()); // the ratio of 1-1 paired triggers to the number of original triggers
-  TH1D hMatchesSameBCAO2DRatio("hMatchesSameBCAO2DRatio", (runNumber + " One-to-one matches;; Matchess with same BC_{AO2D} / Total").data(), sel_labels.size(), 0, sel_labels.size());        // In 1-1 matches, the ratio of matches who have same BCAO2D
-  TH1D hMatchesSameBCEvSelRatio("hMatchesSameBCEvSelRatio", (runNumber + " One-to-one matches;; Matches with same BC_{EvSel} / Total").data(), sel_labels.size(), 0, sel_labels.size());      // In 1-1 matches, the ratio of matches who have same BCEvSel
-  TH1D hDiffBCAO2D("hDiffBCAO2D", (runNumber + " One-to-one matches;;|#DeltaBC_{AO2D}|").data(), sel_labels.size(), 0, sel_labels.size());                                                    // difference in BCAO2D of 1-1 matches
-  TH1D hDiffBCEvSel("hDiffBCEvSel", (runNumber + " One-to-one matches;;|#DeltaBC_{EvSel}|").data(), sel_labels.size(), 0, sel_labels.size());                                                 // difference in BCEvSel of 1-1 matches
-  TH1D hDiffBC("hDiffBC", (runNumber + " One-to-one matches;;|#DeltaBC|").data(), sel_labels.size(), 0, sel_labels.size());                                                                   // difference between the BC tuple, expected to be 0 if bcDiffTolerance = 0
-  TH1D hNumMatchesInSkimmed("hNumMatchesInSkimmed", (runNumber + " number of matched triggers in skimmed data;;Matched trigger count").data(), sel_labels.size(), 0, sel_labels.size());      // number of triggers in skimmed data which are compatible in the BC ranges of singles in original selection
+  TH1D hTriggerMatchesRatio("hTriggerMatchesRatio", (runNumber + " Skimmed Efficiency;; Matched skimmed triggers / Original singles").data(), selLabels.size(), 0, selLabels.size());       // the ratio of triggers in skimmed dataset whose BC is compatible with original triggers to the number of original triggers, might be duplicate since we check it based on every trigger in unskimmed data
+  TH1D hTriggerSingleMatchesRatio("hTriggerSingleMatchesRatio", (runNumber + " Skimmed Efficiency;; One-to-one matches / Original singles").data(), selLabels.size(), 0, selLabels.size()); // the ratio of 1-1 paired triggers to the number of original triggers
+  TH1D hMatchesSameBCAO2DRatio("hMatchesSameBCAO2DRatio", (runNumber + " One-to-one matches;; Matchess with same BC_{AO2D} / Total").data(), selLabels.size(), 0, selLabels.size());        // In 1-1 matches, the ratio of matches who have same BCAO2D
+  TH1D hMatchesSameBCEvSelRatio("hMatchesSameBCEvSelRatio", (runNumber + " One-to-one matches;; Matches with same BC_{EvSel} / Total").data(), selLabels.size(), 0, selLabels.size());      // In 1-1 matches, the ratio of matches who have same BCEvSel
+  TH1D hDiffBCAO2D("hDiffBCAO2D", (runNumber + " One-to-one matches;;|#DeltaBC_{AO2D}|").data(), selLabels.size(), 0, selLabels.size());                                                    // difference in BCAO2D of 1-1 matches
+  TH1D hDiffBCEvSel("hDiffBCEvSel", (runNumber + " One-to-one matches;;|#DeltaBC_{EvSel}|").data(), selLabels.size(), 0, selLabels.size());                                                 // difference in BCEvSel of 1-1 matches
+  TH1D hDiffBC("hDiffBC", (runNumber + " One-to-one matches;;|#DeltaBC|").data(), selLabels.size(), 0, selLabels.size());                                                                   // difference between the BC tuple, expected to be 0 if bcDiffTolerance = 0
+  TH1D hNumMatchesInSkimmed("hNumMatchesInSkimmed", (runNumber + " number of matched triggers in skimmed data;;Matched trigger count").data(), selLabels.size(), 0, selLabels.size());      // number of triggers in skimmed data which are compatible in the BC ranges of singles in original selection
 
-  for (std::size_t i = 0; i < sel_labels.size(); i++) {
+  for (std::size_t i = 0; i < selLabels.size(); i++) {
     // Original data
-    hOriginalTotal.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hOriginalSingles.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hOriginalDoubles.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hOriginalMultiples.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
+    hOriginalTotal.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hOriginalSingles.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hOriginalDoubles.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hOriginalMultiples.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
 
     hOriginalTotal.SetBinContent(i + 1, numOriginal[i]);
     hOriginalTotal.SetBinError(i + 1, std::sqrt(numOriginal[i]));
@@ -594,10 +601,10 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     hOriginalMultiples.SetBinError(i + 1, std::sqrt(numOriginalMultiple[i]));
 
     // Skimmed data
-    hSkimmedTotal.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hSkimmedSingles.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hSkimmedDoubles.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hSkimmedMultiples.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
+    hSkimmedTotal.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hSkimmedSingles.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hSkimmedDoubles.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hSkimmedMultiples.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
 
     hSkimmedTotal.SetBinContent(i + 1, numSkimmed[i]);
     hSkimmedTotal.SetBinError(i + 1, std::sqrt(numSkimmed[i]));
@@ -609,14 +616,14 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     hSkimmedMultiples.SetBinError(i + 1, std::sqrt(numSkimmedMultiple[i]));
 
     // Matches QA
-    hTriggerMatchesRatio.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hTriggerSingleMatchesRatio.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hMatchesSameBCAO2DRatio.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hMatchesSameBCEvSelRatio.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hDiffBCAO2D.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hDiffBCEvSel.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hDiffBC.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
-    hNumMatchesInSkimmed.GetXaxis()->SetBinLabel(i + 1, sel_labels[i].c_str());
+    hTriggerMatchesRatio.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hTriggerSingleMatchesRatio.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hMatchesSameBCAO2DRatio.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hMatchesSameBCEvSelRatio.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hDiffBCAO2D.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hDiffBCEvSel.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hDiffBC.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
+    hNumMatchesInSkimmed.GetXaxis()->SetBinLabel(i + 1, selLabels[i].c_str());
 
     if (numpair[i] > 0) {
       hMatchesSameBCAO2DRatio.SetBinContent(i + 1, static_cast<double>(numpairedBCAO2D[i]) / numpair[i]);

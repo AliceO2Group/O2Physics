@@ -8,6 +8,10 @@
 // In applying this license CERN does not waive the privileges and immunities
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
+
+/// \file uploadOTSobjects.C
+/// \brief Upload the offline trigger selection (Zorro) objects of a list of runs to the CCDB
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
 //
 
 #include "Common/Core/ZorroHelper.h"
@@ -37,7 +41,8 @@
 #include <utility>
 #include <vector>
 
-constexpr uint32_t chunkSize = 1000000;
+constexpr uint32_t ChunkSize = 1000000;
+constexpr double MinChunkGapMUS = 2001; // minimum gap between two ZorroHelper chunks (2 ms)
 
 void uploadOTSobjects(std::string inputList, const std::string& passName, bool useAlien, bool chunkedProcessing = true)
 {
@@ -109,8 +114,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
     api.storeAsTFile(hCounterTVX, baseCCDBpath + "InspectedTVX", metadata, duration.first, duration.second + 1);
 
     std::vector<ZorroHelper> zorroHelpers;
-    int Nmax = 0;
-    for (auto key : *(bcRangesFile->GetListOfKeys())) {
+    for (const auto& key : *(bcRangesFile->GetListOfKeys())) {
       auto* cefpTree = dynamic_cast<TTree*>(bcRangesFile->Get(Form("%s/selectedBC", key->GetName())));
       if (!cefpTree) {
         continue;
@@ -128,10 +132,8 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
         cefpTree->SetBranchAddress("triMask1", &bci.trigMask[1]);
       }
       for (int i = 0; i < cefpTree->GetEntries(); i++) {
-        if ((i < Nmax) || (Nmax == 0)) {
-          cefpTree->GetEntry(i);
-          zorroHelpers.push_back(bci);
-        }
+        cefpTree->GetEntry(i);
+        zorroHelpers.push_back(bci);
       }
     }
     std::sort(zorroHelpers.begin(), zorroHelpers.end(), [](const ZorroHelper& a, const ZorroHelper& b) {
@@ -146,7 +148,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
       int64_t endTS = 0;
       while (helperIndex < zorroHelpers.size()) {
         std::vector<ZorroHelper> chunk;
-        uint32_t endIndex = helperIndex + chunkSize;
+        uint32_t endIndex = helperIndex + ChunkSize;
         while (true) {
           if (endIndex >= zorroHelpers.size() - 2) {
             endTS = duration.second;
@@ -156,7 +158,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
           auto bcEnd{zorroHelpers[endIndex].bcAOD > zorroHelpers[endIndex].bcEvSel ? zorroHelpers[endIndex].bcAOD : zorroHelpers[endIndex].bcEvSel};
           const auto& nextHelper = zorroHelpers[endIndex + 1];
           auto bcNext{nextHelper.bcAOD < nextHelper.bcEvSel ? nextHelper.bcAOD : nextHelper.bcEvSel};
-          if (bcNext > bcEnd && bcNext - bcEnd > 2001 / o2::constants::lhc::LHCBunchSpacingMUS) { /// ensure a gap of 2ms between chunks (the BCs are unsigned, overlapping entries are no gap)
+          if (bcNext > bcEnd && bcNext - bcEnd > MinChunkGapMUS / o2::constants::lhc::LHCBunchSpacingMUS) { /// ensure a gap of 2ms between chunks (the BCs are unsigned, overlapping entries are no gap)
             chunk.insert(chunk.begin(), zorroHelpers.begin() + helperIndex, zorroHelpers.begin() + endIndex + 1);
             endTS = (orbitResetTimestamp + static_cast<int64_t>(bcEnd * o2::constants::lhc::LHCBunchSpacingNS * 1e-3)) / 1000 + 1;
             break;

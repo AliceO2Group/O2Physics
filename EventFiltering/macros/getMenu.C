@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file getMenu.C
+/// \brief Print the trigger menu of a run or of a list of periods
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <CCDB/BasicCCDBManager.h>
 
 #include <TAxis.h>
