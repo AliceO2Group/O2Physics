@@ -581,7 +581,7 @@ class V0Builder
       return;
     }
     mV0Selection.configure(registry, config, filter);
-    mV0Selection.printSelections(V0SelsName);
+    mV0Selection.printSelections(static_cast<const char*>(V0SelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -786,7 +786,7 @@ class V0Builder
 
   /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter labels in mc processing)
   template <typename T1, typename T2, typename T3, typename T4, typename F>
-  void fillDaughterRows(T1 const& posDaughter, T2 const& negDaughter, T3& trackProducts, T4& trackBuilder, F&& onNewDaughter)
+  void fillDaughterRows(T1 const& posDaughter, T2 const& negDaughter, T3& trackProducts, T4& trackBuilder, F const& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;

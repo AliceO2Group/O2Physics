@@ -748,11 +748,11 @@ class KinkBuilder
       return;
     }
     mKinkSelection.configure(registry, config, filter);
-    mKinkSelection.printSelections(kinkSelsName);
+    mKinkSelection.printSelections(static_cast<const char*>(kinkSelsName));
     if (mProduceDecays || mProduceLiteDecays) {
       // the decay tables are exact only if the pt of the mother could be recalculated with the decay kinematics
       mRegistry = registry;
-      const char* name = modes::isEqual(kinkType, modes::Kink::kSigma) ? SigmaPtRecalculationHistName : SigmaPlusPtRecalculationHistName;
+      const char* name = modes::isEqual(kinkType, modes::Kink::kSigma) ? static_cast<const char*>(SigmaPtRecalculationHistName) : static_cast<const char*>(SigmaPlusPtRecalculationHistName);
       auto hist = registry->add<TH1>(name, "pT recalculation of the kink mother;;Entries", o2::framework::HistType::kTH1F, {{2, -0.5, 1.5}});
       hist->GetXaxis()->SetBinLabel(1, "recalculated");
       hist->GetXaxis()->SetBinLabel(2, "original pT kept");
@@ -958,7 +958,7 @@ class KinkBuilder
 
   /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter label in mc processing)
   template <typename T1, typename T2, typename T3, typename F>
-  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder, F&& onNewDaughter)
+  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder, F const& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;
@@ -1231,7 +1231,7 @@ class SigmaPlusPcmBuilder
       return;
     }
     mSigmaPlusPcmSelection.configure(registry, config, filter);
-    mSigmaPlusPcmSelection.printSelections(kinkSelsName);
+    mSigmaPlusPcmSelection.printSelections(static_cast<const char*>(kinkSelsName));
     LOG(info) << "Initialization done...";
   }
 

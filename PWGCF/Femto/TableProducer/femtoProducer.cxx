@@ -234,7 +234,7 @@ struct FemtoProducer {
     builders.xiBuilder.init(&hRegistry, confs.confXiBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
     builders.omegaBuilder.init(&hRegistry, confs.confOmegaBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
 
-    builders.mcBuilder.init(confs.confMc, confs.confMcTables, context);
+    builders.mcBuilder.init(confs.confMc, confs.confMcTables, context, pdgDb);
 
     // ---- guard: enabled tables vs. enabled process function ------------------
     if ((builders.xiBuilder.fillAnyTable() || builders.omegaBuilder.fillAnyTable()) &&

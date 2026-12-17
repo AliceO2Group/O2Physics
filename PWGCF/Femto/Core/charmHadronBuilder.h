@@ -473,7 +473,7 @@ class CharmHadronBuilder
       return;
     }
     mCharmHadronSelection.configure(registry, config, filter);
-    mCharmHadronSelection.printSelections(CharmHadronSelsName);
+    mCharmHadronSelection.printSelections(static_cast<const char*>(CharmHadronSelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -739,7 +739,7 @@ class CharmHadronBuilder
   /// register the prongs in the daughter table, in the order of the decay table (D0: positive, negative; Lc: proton, kaon, pion)
   /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter labels in mc processing)
   template <typename T1, typename T2, typename F, typename... Ts>
-  void fillDaughterRows(T1& trackProducts, T2& trackBuilder, F&& onNewDaughter, Ts const&... prongs)
+  void fillDaughterRows(T1& trackProducts, T2& trackBuilder, F const& onNewDaughter, Ts const&... prongs)
   {
     if (!mProduceDecays) {
       return;
