@@ -191,6 +191,8 @@ struct ResonanceModuleInitializer {
   static constexpr int Xi1820MinusCode = o2::constants::physics::Pdg::kXi1820Minus;
   static constexpr int Xi1820ZeroCode = o2::constants::physics::Pdg::kXi1820Zero;
   static constexpr int Omega2012MinusCode = o2::constants::physics::Pdg::kOmega2012Minus;
+  static constexpr int PdgXiC0 = o2::constants::physics::Pdg::kXiC0;
+  static constexpr int PdgXiCPlus = o2::constants::physics::Pdg::kXiCPlus;
 
   int mRunNumber = 0;                       ///< Run number for the current data
   int multEstimator = CentralityFT0M;       ///< Centrality estimator type
@@ -286,9 +288,8 @@ struct ResonanceModuleInitializer {
   } GenCuts;
   RCTFlagsChecker genRCTChecker;
 
-  // Keep the established ResoMCParents content compatible with the legacy
-  // initializer. The additional stable-particle species are written only for
-  // signal-loss studies and are filtered in fillMCParents.
+  // Resonances and Xi_c parents are always selected. The reference species
+  // for signal-loss studies are filtered in fillMCParents.
   Partition<aod::McParticles> selectedMCParticles = (nabs(aod::mcparticle::pdgCode) == PdgKStar0)             // K*(892)0
                                                     || (nabs(aod::mcparticle::pdgCode) == PdgKStarCharged)    // K*(892)+
                                                     || (nabs(aod::mcparticle::pdgCode) == PdgPhi)             // phi(1020)
@@ -308,6 +309,8 @@ struct ResonanceModuleInitializer {
                                                     || (nabs(aod::mcparticle::pdgCode) == Xi1820ZeroCode)     // Xi(1820)0
                                                     || (nabs(aod::mcparticle::pdgCode) == Xi1820MinusCode)    // Xi(1820)-
                                                     || (nabs(aod::mcparticle::pdgCode) == Omega2012MinusCode) // Omega(2012)-
+                                                    || (nabs(aod::mcparticle::pdgCode) == PdgXiC0)            // Xi_c0
+                                                    || (nabs(aod::mcparticle::pdgCode) == PdgXiCPlus)         // Xi_c+
                                                     || (nabs(aod::mcparticle::pdgCode) == PdgProton)          // proton
                                                     || (nabs(aod::mcparticle::pdgCode) == PdgLambda0)         // Lambda0
                                                     || (nabs(aod::mcparticle::pdgCode) == PdgXiMinus)         // Xi-
