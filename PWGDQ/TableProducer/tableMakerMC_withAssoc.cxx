@@ -155,6 +155,7 @@ void PrintBitMap(TMap map, int nbits)
 struct TableMakerMC {
 
   Produces<ReducedMCEvents> eventMC;
+  Produces<ReducedMCEventBCs> eventMCBC;
   Produces<ReducedMCTracks> trackMC;
 
   Produces<ReducedEvents> event;
@@ -526,7 +527,8 @@ struct TableMakerMC {
 
   Preslice<MyBarrelTracksWithCov> presliceBarrelTracksWithCov = aod::track_association::collisionId;
 
-  void skimMCCollisions(MyEventsMcWithMults const& mcCollisions)
+  template <typename TBCs>
+  void skimMCCollisions(MyEventsMcWithMults const& mcCollisions, TBCs const& bcs)
   {
     // skim MC collisions
     // NOTE: So far, all MC collisions are skimmed. In case there will be filtering based on MC collisions,
@@ -539,6 +541,14 @@ struct TableMakerMC {
       VarManager::FillEvent<gkEventMcFillMapWithCent>(mcCollision);
       // Fill histograms
       fHistMan->FillHistClass("Event_MCTruth", dqtablemakermc_helpers::varValues());
+      // Use the MC collision's BC even when no reconstructed collision is selected.
+      const auto bcIndex = mcCollision.bcId() - static_cast<int64_t>(bcs.offset());
+      if (bcIndex >= 0 && bcIndex < bcs.size()) {
+        const auto bc = bcs.rawIteratorAt(bcIndex);
+        eventMCBC(bc.runNumber(), bc.globalBC(), true);
+      } else {
+        eventMCBC(0, 0, false); // Preserve row alignment for a missing BC reference.
+      }
       // Create the skimmed table entry for this collision
       eventMC(mcCollision.generatorsID(), mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(),
               mcCollision.t(), mcCollision.weight(), mcCollision.impactParameter(), mcCollision.bestCollisionCentFT0C(),
@@ -1394,7 +1404,7 @@ struct TableMakerMC {
 
     // skim MC Collisions
     eventMC.reserve(mcCollisions.size());
-    skimMCCollisions(mcCollisions);
+    skimMCCollisions(mcCollisions, bcs);
 
     // skim collisions
     event.reserve(collisions.size());
