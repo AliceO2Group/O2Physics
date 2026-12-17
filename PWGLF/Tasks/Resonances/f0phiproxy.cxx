@@ -114,6 +114,8 @@ struct F0phiproxy {
 
   Configurable<bool> enablePhiProxy{"enablePhiProxy", true, "Dipion/2 as on-shell K plus bachelor K"};
   Configurable<bool> enableKstarProxy{"enableKstarProxy", false, "Dipion/2 as on-shell K plus bachelor pion; use the dedicated Kstar configuration"};
+  Configurable<bool> enableF0PiStudy{"enableF0PiStudy", false, "Store three-pion SE/ME spectra and their relation to the Kstar proxy mass"};
+  Configurable<float> f0PiYMax{"f0PiYMax", 0.5f, "Maximum absolute rapidity of the reconstructed three-pion system"};
   Configurable<bool> enablePhiControls{"enablePhiControls", true, "Standard KK SE/ME OS/LS spectra"};
   Configurable<bool> enableKstarControls{"enableKstarControls", false, "Standard K pi SE/ME OS/LS spectra"};
   Configurable<bool> enableCompactProxy{"enableCompactProxy", true, "Proxy maps retaining mass, pT, dipion mass, grouped multiplicity, charges and TOF"};
@@ -136,6 +138,10 @@ struct F0phiproxy {
   static constexpr size_t NMixClasses = 2;
   static constexpr size_t NTruthClasses = 4;
   static constexpr double ProxyMomentumScale = 0.5;
+  static constexpr double F0PiMassMin = 1.10;
+  static constexpr double F0PiMassMax = 1.90;
+  static constexpr double F0PiDipionMassMin = 0.60;
+  static constexpr double F0PiDipionMassMax = 1.60;
   static constexpr int PdgPion = static_cast<int>(PDG_t::kPiPlus);
   static constexpr int PdgKaon = static_cast<int>(PDG_t::kKPlus);
   static constexpr int PdgPhi = static_cast<int>(constants::physics::Pdg::kPhi);
@@ -289,6 +295,7 @@ struct F0phiproxy {
   std::shared_ptr<TH1> pidSelectionNonfinite;
 
   std::array<std::shared_ptr<THnSparse>, NMixClasses> dipionSpectra{};
+  std::array<std::shared_ptr<THnSparse>, NMixClasses> f0PiMassSpectra{}, f0PiProxyMassSpectra{};
   std::array<std::array<std::shared_ptr<THnSparse>, NMixClasses>, NChannels> compactProxy{}, fullProxy{};
   std::array<std::array<std::array<std::shared_ptr<THnSparse>, NCharges>, NMixClasses>, NChannels> controls{};
   std::array<std::array<std::shared_ptr<TH2>, NTruthClasses>, NChannels> recoComponents{};
@@ -411,6 +418,9 @@ struct F0phiproxy {
     if (useFT0M.value) {
       ft0mEdges = resolveFT0MEdges(ft0mAxis.value);
     }
+    if (enableF0PiStudy.value && (!std::isfinite(f0PiYMax.value) || f0PiYMax.value <= 0.f)) {
+      throw std::runtime_error("f0PiYMax must be finite and positive");
+    }
     if (doprocess || doprocessMCReco) {
       if ((enablePhiProxy.value || enableKstarProxy.value) && !enableCompactProxy.value && !enableFullProxySparse.value) {
         throw std::runtime_error("Enable compact or full proxy output when a proxy channel is enabled");
@@ -522,6 +532,21 @@ struct F0phiproxy {
         continue;
       }
       dipionSpectra[mix] = histos.add<THnSparse>(recoName(dipionNames[mix]).c_str(), "Dipion SE or raw ME", HistType::kTHnSparseF, {massPi, pt, mult, charge});
+    }
+    if (enableF0PiStudy.value) {
+      const AxisSpec massThreePions{80, F0PiMassMin, F0PiMassMax, "m_{3#pi} (GeV/c^{2})"};
+      const AxisSpec massStudyDipion{200, F0PiDipionMassMin, F0PiDipionMassMax, "m_{#pi#pi} (GeV/c^{2})"};
+      const AxisSpec ptThreePions{proxyPtAxis, "three-pion p_{T} (GeV/c), grouped"};
+      const AxisSpec massKstarProxy{60, 0.6, 1.2, "m_{(f_{0}/2)#pi} (GeV/c^{2})"};
+      const std::array<const char*, NMixClasses> f0PiNames{"hF0PiMassSE", "hF0PiMassME"};
+      const std::array<const char*, NMixClasses> f0PiProxyNames{"hF0PiVsKstarProxySE", "hF0PiVsKstarProxyME"};
+      for (size_t mix = 0; mix < NMixClasses; ++mix) {
+        if (mix != 0 && !mixingEnabled()) {
+          continue;
+        }
+        f0PiMassSpectra[mix] = histos.add<THnSparse>(recoName(f0PiNames[mix]).c_str(), "Three-pion counts by dipion assignment", HistType::kTHnSparseD, {massThreePions, massStudyDipion, ptThreePions, compactMult, charge, bachelorCharge});
+        f0PiProxyMassSpectra[mix] = histos.add<THnSparse>(recoName(f0PiProxyNames[mix]).c_str(), "Three-pion and Kstar proxy masses for unlike-sign dipions passing both selections", HistType::kTHnSparseD, {massThreePions, massStudyDipion, massKstarProxy, compactPt});
+      }
     }
     const std::array<std::array<const char*, NMixClasses>, NChannels> compactNames{{{"hProxyCompactSE", "hProxyCompactME"}, {"hKstarProxyCompactSE", "hKstarProxyCompactME"}}};
     const std::array<std::array<const char*, NMixClasses>, NChannels> fullNames{{{"hProxySE", "hProxyME"}, {"hKstarProxySE", "hKstarProxyME"}}};
@@ -841,6 +866,33 @@ struct F0phiproxy {
     }
   }
 
+  void fillF0Pi(FourVector const& dipion, double dipionMass, TrackCandidate const& first, TrackCandidate const& second,
+                std::vector<TrackCandidate> const& bachelors, float mult, bool mixed)
+  {
+    const int category = chargeCategory(first.sign, second.sign);
+    const bool matchProxySelection = category == 0 && dipionMass >= dipionMassMin.value && dipionMass < dipionMassMax.value;
+    const FourVector proxy = constituent(dipion);
+    for (auto const& bachelor : bachelors) {
+      if (!mixed && (bachelor.id == first.id || bachelor.id == second.id)) {
+        continue;
+      }
+      const FourVector pion = bachelor.vector(constants::physics::MassPionCharged);
+      const FourVector triplet = dipion + pion;
+      const double mass = triplet.M();
+      if (!(mass >= F0PiMassMin && mass < F0PiMassMax && std::abs(triplet.Rapidity()) < f0PiYMax.value)) {
+        continue;
+      }
+      // Keep every dipion assignment, including both unlike-sign pairings of a charged triplet.
+      fillSparse(f0PiMassSpectra[mixed], {mass, dipionMass, triplet.Pt(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign)});
+      if (matchProxySelection) {
+        const FourVector proxyPair = proxy + pion;
+        if (std::abs(proxyPair.Rapidity()) < proxyYMax.value) {
+          fillSparse(f0PiProxyMassSpectra[mixed], {mass, dipionMass, proxyPair.M(), proxyPair.Pt()});
+        }
+      }
+    }
+  }
+
   template <bool IsMC, typename TCollisions, typename TTracks, typename TSlice>
   void processReco(TCollisions const& collisions, TTracks const& tracks, TSlice const& slice)
   {
@@ -966,12 +1018,19 @@ struct F0phiproxy {
         if (std::abs(pair.Rapidity()) >= dipionYMax.value) {
           continue;
         }
-        fillSparse(dipionSpectra[0], {pair.M(), pair.Pt(), mult, static_cast<double>(chargeCategory(first.sign, second.sign))});
+        const double mass = pair.M();
+        fillSparse(dipionSpectra[0], {mass, pair.Pt(), mult, static_cast<double>(chargeCategory(first.sign, second.sign))});
         if (mc && trueF0(first, second)) {
-          recoTrueF0->Fill(pair.M(), pair.Pt());
-          fillSparse(recoTrueF0ByActivity, {pair.M(), pair.Pt(), mult});
+          recoTrueF0->Fill(mass, pair.Pt());
+          fillSparse(recoTrueF0ByActivity, {mass, pair.Pt(), mult});
         }
-        if (pair.M() < dipionMassMin.value || pair.M() >= dipionMassMax.value) {
+        if (enableF0PiStudy.value && mass >= F0PiDipionMassMin && mass < F0PiDipionMassMax) {
+          fillF0Pi(pair, mass, first, second, event.pions, mult, false);
+          for (auto const& previous : pool) {
+            fillF0Pi(pair, mass, first, second, previous.pions, mult, true);
+          }
+        }
+        if (mass < dipionMassMin.value || mass >= dipionMassMax.value) {
           continue;
         }
         fillProxy(pair, first, second, event.kaons, mult, false, Phi, mc);
