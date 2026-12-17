@@ -244,6 +244,8 @@ static void setMatchTypeAxisLabels(TAxis* axis)
   axis->SetBinLabel(9, "unknown");
 }
 
+// The sampling engine is seeded in init() before use, after task construction.
+// NOLINTNEXTLINE(bugprone-random-generator-seed)
 struct QaMatching {
 
   template <class T, int nr, int nc>
@@ -531,7 +533,7 @@ struct QaMatching {
 
   std::uniform_real_distribution<double> mDistribution{0.0, 1.0};
   // The default state is unused: init() seeds the engine before sampling.
-  std::mt19937 mGenerator{}; // NOLINT(bugprone-random-generator-seed)
+  std::mt19937 mGenerator; // NOLINT(bugprone-random-generator-seed)
 
   // vector of all MFT-MCH(-MID) matching candidates associated to the same MCH(-MID) track,
   // to be sorted in descending order with respect to the matching score
