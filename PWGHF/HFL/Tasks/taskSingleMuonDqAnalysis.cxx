@@ -9,6 +9,7 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file taskSingleMuonDqAnalysis.cxx
 /// \brief Produces a compact muon table and template histograms from reduced DQ data.
 /// \author Contact: cornelius.johannes.de.villiers@cern.ch
 
@@ -37,21 +38,21 @@ using namespace o2::framework;
 
 namespace o2::aod
 {
-namespace muonreader
+namespace muon_info
 {
 DECLARE_SOA_COLUMN(NAssociations, nAssociations, int);
 DECLARE_SOA_COLUMN(DcaXY, dcaXY, float);
-} // namespace muonreader
+} // namespace muon_info
 
 DECLARE_SOA_TABLE(MuonInfo, "AOD", "MUINF",
                   o2::soa::Index<>,
                   reducedmuon::FilteringFlags,
                   reducedmuon::Pt, reducedmuon::Eta,
-                  muonreader::NAssociations,
+                  muon_info::NAssociations,
                   fwdtrack::PDca, fwdtrack::RAtAbsorberEnd,
                   fwdtrack::Chi2, fwdtrack::Chi2MatchMCHMID, fwdtrack::Chi2MatchMCHMFT,
                   fwdtrack::MatchScoreMCHMFT, fwdtrack::TrackType,
-                  reducedmuon::FwdDcaX, reducedmuon::FwdDcaY, muonreader::DcaXY,
+                  reducedmuon::FwdDcaX, reducedmuon::FwdDcaY, muon_info::DcaXY,
                   fwdtrack::X, fwdtrack::Y, fwdtrack::Z, reducedmuon::RawPhi, fwdtrack::Tgl, fwdtrack::Signed1Pt,
                   fwdtrack::CXX, fwdtrack::CYY, fwdtrack::CPhiPhi,
                   fwdtrack::CTglTgl, fwdtrack::C1Pt21Pt2,
@@ -64,10 +65,10 @@ using MyMuonTracksMC = soa::Join<aod::ReducedMuons, aod::ReducedMuonsExtra,
 using MyMuonTracksRD = soa::Join<aod::ReducedMuons, aod::ReducedMuonsExtra, aod::ReducedMuonsCov>;
 using MyEventsVtxCov = soa::Join<aod::ReducedEvents, aod::ReducedEventsVtxCov>;
 
-constexpr uint32_t gkMuonFillMap = VarManager::ObjTypes::ReducedMuon |
-                                   VarManager::ObjTypes::ReducedMuonExtra;
+constexpr uint32_t MuonFillMap = VarManager::ObjTypes::ReducedMuon |
+                                 VarManager::ObjTypes::ReducedMuonExtra;
 
-struct MuonReader {
+struct HfTaskSingleMuonDqAnalysis {
   Produces<aod::MuonInfo> muonInfo;
 
   std::unique_ptr<AnalysisCut> muonQualityCut;
@@ -103,12 +104,12 @@ struct MuonReader {
   template <bool isMC, typename Muons>
   void processMuons(Muons const& muons, aod::ReducedMuonsAssoc const& associations)
   {
-    struct MuonAssociationInfo {
+    struct HfMuonAssociationInfo {
       int nAssociations = 0;
       float covXX = -1.f;
       float covYY = -1.f;
     };
-    std::unordered_map<int64_t, MuonAssociationInfo> associationInfoByMuon;
+    std::unordered_map<int64_t, HfMuonAssociationInfo> associationInfoByMuon;
     for (auto const& association : associations) {
       auto& info = associationInfoByMuon[association.reducedmuonId()];
       if (info.nAssociations == 0) {
@@ -120,7 +121,7 @@ struct MuonReader {
     }
 
     for (auto const& muon : muons) {
-      VarManager::FillTrack<gkMuonFillMap>(muon);
+      VarManager::FillTrack<MuonFillMap>(muon);
       if (!muonQualityCut->isSelected(VarManager::fgValues)) {
         continue;
       }
@@ -167,11 +168,11 @@ struct MuonReader {
     processMuons<false>(muons, associations);
   }
 
-  PROCESS_SWITCH(MuonReader, processMC, "Process MC muons", false);
-  PROCESS_SWITCH(MuonReader, processData, "Process real-data muons", false);
+  PROCESS_SWITCH(HfTaskSingleMuonDqAnalysis, processMC, "Process MC muons", false);
+  PROCESS_SWITCH(HfTaskSingleMuonDqAnalysis, processData, "Process real-data muons", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
-  return WorkflowSpec{adaptAnalysisTask<MuonReader>(cfgc)};
+  return WorkflowSpec{adaptAnalysisTask<HfTaskSingleMuonDqAnalysis>(cfgc)};
 }
