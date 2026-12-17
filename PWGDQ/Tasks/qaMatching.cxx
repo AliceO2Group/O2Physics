@@ -530,7 +530,8 @@ struct QaMatching {
   o2::aod::rctsel::RCTFlagsChecker rctChecker{"CBT_muon_glo", false, false, true};
 
   std::uniform_real_distribution<double> mDistribution{0.0, 1.0};
-  std::mt19937 mGenerator;
+  // Construct with a random-device seed in init() only when sampling is enabled.
+  std::optional<std::mt19937> mGenerator;
 
   // vector of all MFT-MCH(-MID) matching candidates associated to the same MCH(-MID) track,
   // to be sorted in descending order with respect to the matching score
@@ -1427,7 +1428,7 @@ struct QaMatching {
 
     if (configAnalysis.cfgSamplingFraction < 1.0) {
       std::random_device rd;
-      mGenerator = std::mt19937(rd());
+      mGenerator.emplace(rd());
     }
     auto hAcceptedEvents = std::get<std::shared_ptr<TH1>>(registry.add("acceptedEvents", "Accepted events", {HistType::kTH1F, {{2, 0, 2.f, ""}}}));
     hAcceptedEvents->GetXaxis()->SetBinLabel(1, "total");
@@ -2287,7 +2288,7 @@ struct QaMatching {
     registry.get<TH1>(HIST("acceptedEvents"))->Fill(0);
     // reject a randomly selected fraction of events
     if (configAnalysis.cfgSamplingFraction < 1.0) {
-      double rnd = mDistribution(mGenerator);
+      double rnd = mDistribution(*mGenerator);
       if (rnd > configAnalysis.cfgSamplingFraction) {
         return;
       }
