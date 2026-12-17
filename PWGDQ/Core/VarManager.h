@@ -2802,14 +2802,20 @@ void VarManager::FillEventMCMatch(T1 const& collision, T2 const& mcCollision, fl
     values = static_cast<float*>(fgValues);
   }
 
-  if constexpr (requires {mcCollision.mcPosX(); mcCollision.mcPosY(); mcCollision.mcPosZ(); }) {
+  if constexpr (requires { mcCollision.mcPosX(); mcCollision.mcPosY(); mcCollision.mcPosZ(); }) {
     values[kVtxDeltaX] = mcCollision.mcPosX() - collision.posX();
     values[kVtxDeltaY] = mcCollision.mcPosY() - collision.posY();
     values[kVtxDeltaZ] = mcCollision.mcPosZ() - collision.posZ();
+  } else if constexpr (requires {mcCollision.posX(); mcCollision.posY(); mcCollision.posZ(); }) {
+    values[kVtxDeltaX] = mcCollision.posX() - collision.posX();
+    values[kVtxDeltaY] = mcCollision.posY() - collision.posY();
+    values[kVtxDeltaZ] = mcCollision.posZ() - collision.posZ();
   } else {
     values[kVtxDeltaX] = o2::dqconstants::InvalidValueF;
     values[kVtxDeltaY] = o2::dqconstants::InvalidValueF;
     values[kVtxDeltaZ] = o2::dqconstants::InvalidValueF;
+    values[kVtxDeltaXYZ] = o2::dqconstants::InvalidValueF;
+    values[kVtxMatchChi2] = o2::dqconstants::InvalidValueF;
     return;
   }
 

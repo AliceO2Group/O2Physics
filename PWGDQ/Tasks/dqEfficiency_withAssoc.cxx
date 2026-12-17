@@ -502,8 +502,9 @@ struct AnalysisEventSelection {
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillEvent<TEventFillMap>(event);
       if (event.has_reducedMCevent()) {
-        VarManager::FillEvent<VarManager::ObjTypes::ReducedEventMC>(event.reducedMCevent());
-        VarManager::FillEventMCMatch(event, event.reducedMCevent());
+        auto mcEvent = event.template reducedMCevent_as<TEventsMC>();
+        VarManager::FillEvent<VarManager::ObjTypes::ReducedEventMC>(mcEvent);
+        VarManager::FillEventMCMatch(event, mcEvent);
       }
 
       bool decision = false;
