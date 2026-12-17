@@ -496,6 +496,58 @@ struct HfTrackSelectorTagSelTracks {
     Configurable<std::string> ccdbPathGrpMag{"ccdbPathGrpMag", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object (Run 3)"};
   } config;
 
+  // ---- LEGACY, to be removed: per-species BDT models, used by processTracksBdtWithCentFT0C only ----
+  // One model per channel (bkg/pi/K, plus p for the Lc).
+  struct : ConfigurableGroup {
+    std::string prefix = "bdt"; // JSON group name
+    // D+ model
+    Configurable<bool> applyMlDplus{"applyMlDplus", true, "evaluate the D+ track model"};
+    Configurable<std::string> onnxFileNameDplus{"onnxFileNameDplus", "ModelHandler_DplusTracks.onnx", "ONNX file name of the D+ track model"};
+    Configurable<std::vector<std::string>> inputFeaturesDplus{"inputFeaturesDplus", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa"}, "input features of the D+ model, in the order it expects"};
+    Configurable<double> thresholdScorePionDplus{"thresholdScorePionDplus", 0., "min. D+ pion-class score"};
+    Configurable<double> thresholdScoreKaonDplus{"thresholdScoreKaonDplus", 0., "min. D+ kaon-class score"};
+    Configurable<std::string> mlModelPathCcdbDplus{"mlModelPathCcdbDplus", "path/to/ml/models/Dplus", "CCDB path of the D+ track model"};
+    // Ds model
+    Configurable<bool> applyMlDs{"applyMlDs", true, "evaluate the Ds track model"};
+    Configurable<std::string> onnxFileNameDs{"onnxFileNameDs", "ModelHandler_DsTracks.onnx", "ONNX file name of the Ds track model"};
+    Configurable<std::vector<std::string>> inputFeaturesDs{"inputFeaturesDs", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa"}, "input features of the Ds model, in the order it expects"};
+    Configurable<double> thresholdScorePionDs{"thresholdScorePionDs", 0., "min. Ds pion-class score"};
+    Configurable<double> thresholdScoreKaonDs{"thresholdScoreKaonDs", 0., "min. Ds kaon-class score"};
+    Configurable<std::string> mlModelPathCcdbDs{"mlModelPathCcdbDs", "path/to/ml/models/Ds", "CCDB path of the Ds track model"};
+    // Lc model: 4 classes (bkg, pion, kaon, proton)
+    Configurable<bool> applyMlLc{"applyMlLc", false, "evaluate the Lc track model"};
+    Configurable<std::string> onnxFileNameLc{"onnxFileNameLc", "ModelHandler_LcTracks.onnx", "ONNX file name of the Lc track model (4 classes: bkg, pion, kaon, proton)"};
+    Configurable<std::vector<std::string>> inputFeaturesLc{"inputFeaturesLc", std::vector<std::string>{"pt", "eta", "dcaXY", "dcaZ", "sigmaDcaXY", "sigmaDcaZ", "normDcaXY", "normDcaZ", "signed1Pt", "tgl", "sign", "isPvContributor", "itsNCls", "itsNClsInnerBarrel", "itsChi2NCl", "tpcNClsFound", "tpcCrossedRowsOverFindableCls", "tpcChi2NCl", "tpcFractionSharedCls", "tpcNSigmaPi", "tpcNSigmaKa", "tpcNSigmaPr"}, "input features of the Lc model, in the order it expects"};
+    Configurable<double> thresholdScorePionLc{"thresholdScorePionLc", 0., "min. Lc pion-class score"};
+    Configurable<double> thresholdScoreKaonLc{"thresholdScoreKaonLc", 0., "min. Lc kaon-class score"};
+    Configurable<double> thresholdScoreProtonLc{"thresholdScoreProtonLc", 0., "min. Lc proton-class score"};
+    Configurable<std::string> mlModelPathCcdbLc{"mlModelPathCcdbLc", "path/to/ml/models/Lc", "CCDB path of the Lc track model"};
+  } configBdt;
+
+  /// Output classes of the BDT of each channel: bkg/pi/K, plus the proton for the Lc (no Xic+ BDT, never enabled).
+  static constexpr std::array<std::size_t, NChannels3Prong> NClassesOfChannelBdt{
+    static_cast<std::size_t>(HfTrackMlClass::NClasses),
+    static_cast<std::size_t>(HfTrackMlClass::NClasses),
+    static_cast<std::size_t>(HfTrackMlClass::NClasses) + 1,
+    static_cast<std::size_t>(HfTrackMlClass::NClasses) + 1};
+  /// Position of the score of each species in the BDT output; the proton exists in 4-class models only.
+  static constexpr std::array<std::size_t, NProngSpecies> ScoreIndexOfSpeciesBdt{
+    static_cast<std::size_t>(HfTrackMlClass::Pion),
+    static_cast<std::size_t>(HfTrackMlClass::Kaon),
+    static_cast<std::size_t>(HfTrackMlClass::NClasses)};
+
+  /// One BDT: the response, its score threshold per species and whether it runs.
+  struct HfTrackModelBdt {
+    HfMlResponseHfTracks<float> response;
+    std::array<double, NProngSpecies> thresholds{}; ///< min. score per ProngSpecies, used only for the species of the channel
+    std::size_t nClasses{0};                        ///< number of model outputs
+    bool enabled{false};
+  };
+  std::array<HfTrackModelBdt, NChannels3Prong> modelsBdt;
+  std::array<std::vector<float>, NChannels3Prong> inputsBatchBdt;
+  std::array<std::vector<float>, NChannels3Prong> scoresBatchBdt;
+  // ---- end of LEGACY members ----
+
   HfMlResponseHfTracks<float> mlResponse;                            ///< the track model
   std::size_t nClassesModel{0};                                      ///< number of model outputs per track, from config.classNames
   std::size_t classBkg{0};                                           ///< output column of the background
@@ -624,13 +676,207 @@ struct HfTrackSelectorTagSelTracks {
          config.loadModelsFromCcdb ? "CCDB " + config.mlModelPathCcdb.value : config.onnxFileName.value, config.inputFeatures.value.size(), nClassesModel);
   }
 
+  // ---- LEGACY, to be removed: functions of the per-species BDTs (processTracksBdtWithCentFT0C) ----
+
+  /// Configure the BDT of one channel.
+  /// \param iChannel is the channel of the model, which fixes its number of output classes
+  /// \param onnxFile is the ONNX file name
+  /// \param ccdbPath is the CCDB path of the model, used if the models are loaded from CCDB
+  /// \param features are the input feature names, in the order the model expects
+  /// \param thresholds are the score thresholds per ProngSpecies (ignored for the species the channel does not have)
+  /// \param name is used in the log message
+  void configureModelBdt(const int iChannel,
+                         std::string const& onnxFile,
+                         std::string const& ccdbPath,
+                         std::vector<std::string> const& features,
+                         std::array<double, NProngSpecies> const& thresholds,
+                         const char* name)
+  {
+    auto& model = modelsBdt[iChannel];
+    model.thresholds = thresholds;
+    model.nClasses = NClassesOfChannelBdt[iChannel];
+
+    const std::vector<double> binsPtSingle{0., PtMaxModel};
+    const std::vector<std::string> onnxFiles{onnxFile};
+    const auto nOut = model.nClasses;
+    const std::vector<int> cutDir(nOut, o2::cuts_ml::CutDirection::CutNot);
+    const std::vector<double> dummyCutValues(nOut, 0.);
+    const o2::framework::LabeledArray<double> dummyCuts{dummyCutValues.data(), 1u, static_cast<uint32_t>(nOut), {}, {}};
+
+    model.response.configure(binsPtSingle, dummyCuts, cutDir, static_cast<uint8_t>(nOut));
+    if (config.loadModelsFromCcdb) {
+      ccdbApi.init(config.ccdbUrl);
+      model.response.setModelPathsCCDB(onnxFiles, ccdbApi, std::vector<std::string>{ccdbPath}, config.timestampCcdbForMlModels);
+    } else {
+      model.response.setModelPathsLocal(onnxFiles);
+    }
+    model.response.cacheInputFeaturesIndices(features);
+    model.response.init(config.enableOnnxOptimizations, config.onnxThreads);
+    model.enabled = true;
+    LOGP(info, "{}: configured from {} with {} input features and {} output classes (pion score > {}, kaon score > {})",
+         name, config.loadModelsFromCcdb ? "CCDB " + ccdbPath : onnxFile, features.size(), nOut, thresholds[SpeciesPion], thresholds[SpeciesKaon]);
+    if (RoleOfChannel[iChannel][SpeciesProton] != NoRole) {
+      LOGP(info, "{}: proton score > {}", name, thresholds[SpeciesProton]);
+    }
+  }
+
+  /// Configure the enabled BDTs from configBdt.
+  void configureModelsBdt()
+  {
+    if (configBdt.applyMlDplus) {
+      configureModelBdt(ChannelDplusToPiKPi, configBdt.onnxFileNameDplus, configBdt.mlModelPathCcdbDplus, configBdt.inputFeaturesDplus,
+                        {configBdt.thresholdScorePionDplus, configBdt.thresholdScoreKaonDplus, 0.}, "D+ track BDT");
+    }
+    if (configBdt.applyMlDs) {
+      configureModelBdt(ChannelDsToKKPi, configBdt.onnxFileNameDs, configBdt.mlModelPathCcdbDs, configBdt.inputFeaturesDs,
+                        {configBdt.thresholdScorePionDs, configBdt.thresholdScoreKaonDs, 0.}, "Ds track BDT");
+    }
+    if (configBdt.applyMlLc) {
+      configureModelBdt(ChannelLcToPKPi, configBdt.onnxFileNameLc, configBdt.mlModelPathCcdbLc, configBdt.inputFeaturesLc,
+                        {configBdt.thresholdScorePionLc, configBdt.thresholdScoreKaonLc, configBdt.thresholdScoreProtonLc}, "Lc track BDT");
+    }
+    if (std::none_of(modelsBdt.begin(), modelsBdt.end(), [](HfTrackModelBdt const& model) { return model.enabled; })) {
+      LOGP(fatal, "processTracksBdtWithCentFT0C: at least one of bdt.applyMlDplus, bdt.applyMlDs and bdt.applyMlLc must be true!");
+    }
+  }
+
+  /// Add the score histograms of the BDTs.
+  void addHistogramsBdt(AxisSpec const& axisPtProng, AxisSpec const& axisScore)
+  {
+    registry.add("hScorePionDplus", "D^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreKaonDplus", "D^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScorePionDs", "D_{s}^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreKaonDs", "D_{s}^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScorePionLc", "#Lambda_{c}^{#plus} pion-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreKaonLc", "#Lambda_{c}^{#plus} kaon-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+    registry.add("hScoreProtonLc", "#Lambda_{c}^{#plus} proton-class score;#it{p}_{T}^{track} (GeV/#it{c});score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+  }
+
+  /// Append the inputs of every enabled BDT for one track association.
+  void appendInputsBdt(HfTrackMlFeatures const& features)
+  {
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      if (!modelsBdt[iChannel].enabled) {
+        continue;
+      }
+      const auto inputFeatures = modelsBdt[iChannel].response.getInputFeatures(features);
+      inputsBatchBdt[iChannel].insert(inputsBatchBdt[iChannel].end(), inputFeatures.begin(), inputFeatures.end());
+    }
+  }
+
+  /// Evaluate every enabled BDT on all the scored track associations of the data frame.
+  /// \param nTracks is the number of input tracks
+  void evaluateModelsBdt(const std::size_t nTracks)
+  {
+    for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+      scoresBatchBdt[iChannel].clear();
+      if (!modelsBdt[iChannel].enabled || nTracks == 0) {
+        continue;
+      }
+      const auto tStart = tickIf(doTiming);
+      // one model for the whole pT range, so the bin index is always 0
+      scoresBatchBdt[iChannel] = modelsBdt[iChannel].response.getModelOutputBatched(inputsBatchBdt[iChannel], 0, nTracks);
+      if (doTiming) {
+        timing[TrackTimeModel] += elapsedSeconds(tStart);
+      }
+      const auto nClasses = modelsBdt[iChannel].nClasses;
+      if (scoresBatchBdt[iChannel].size() != nTracks * nClasses) {
+        LOGP(fatal, "the batched BDT of channel {} emitted {} scores for {} rows, expected {} per row ({})",
+             iChannel, scoresBatchBdt[iChannel].size(), nTracks, nClasses, nClasses > static_cast<std::size_t>(HfTrackMlClass::NClasses) ? "bkg/pi/K/p" : "bkg/pi/K");
+      }
+    }
+  }
+
+  /// Fill the BDT score histogram of one (channel, species).
+  void fillScoreHistogramBdt(const int iChannel, const int iSpecies, const float pt, const float score)
+  {
+    if (iChannel == ChannelDplusToPiKPi) {
+      if (iSpecies == SpeciesPion) {
+        registry.fill(HIST("hScorePionDplus"), pt, score);
+      } else {
+        registry.fill(HIST("hScoreKaonDplus"), pt, score);
+      }
+    } else if (iChannel == ChannelDsToKKPi) {
+      if (iSpecies == SpeciesPion) {
+        registry.fill(HIST("hScorePionDs"), pt, score);
+      } else {
+        registry.fill(HIST("hScoreKaonDs"), pt, score);
+      }
+    } else {
+      if (iSpecies == SpeciesPion) {
+        registry.fill(HIST("hScorePionLc"), pt, score);
+      } else if (iSpecies == SpeciesKaon) {
+        registry.fill(HIST("hScoreKaonLc"), pt, score);
+      } else {
+        registry.fill(HIST("hScoreProtonLc"), pt, score);
+      }
+    }
+  }
+
+  /// Apply the BDT score thresholds of one channel to one track association and update the role bitmap.
+  /// \param iChannel is the channel of the model
+  /// \param iScored is the position of the track association among the scored ones
+  /// \param pt is the track's pT
+  /// \param isIdentifiedPid is the role bitmap to be updated
+  void applyMlSelectionsBdt(const int iChannel, const std::size_t iScored, const float pt, uint32_t& isIdentifiedPid)
+  {
+    const auto& model = modelsBdt[iChannel];
+    // the models of different channels can have a different number of outputs
+    const std::size_t offset = iScored * model.nClasses;
+    for (int iSpecies = 0; iSpecies < NProngSpecies; iSpecies++) {
+      const int role = RoleOfChannel[iChannel][iSpecies];
+      if (role == NoRole) {
+        continue;
+      }
+      const float score = scoresBatchBdt[iChannel][offset + ScoreIndexOfSpeciesBdt[iSpecies]];
+      if (score > model.thresholds[iSpecies]) {
+        SETBIT(isIdentifiedPid, role);
+      }
+      if (config.fillHistograms) {
+        fillScoreHistogramBdt(iChannel, iSpecies, pt, score);
+      }
+    }
+  }
+
+  /// Turn the batched BDT scores into the role bits and write one row per association,
+  /// in the order the associations were collected.
+  void writeTagSelTracksBdt()
+  {
+    std::size_t iScored{0};
+    for (const auto& row : trackRows) {
+      uint32_t statusProng{0};
+      uint32_t isIdentifiedPid{0};
+
+      if (row.isScored) {
+        for (int iChannel = 0; iChannel < NChannels3Prong; iChannel++) {
+          if (modelsBdt[iChannel].enabled) {
+            applyMlSelectionsBdt(iChannel, iScored, row.pt, isIdentifiedPid);
+          }
+        }
+        ++iScored;
+
+        // the track enters the combinatorics if it can play any role in any of the channels
+        if (isIdentifiedPid != 0u) {
+          SETBIT(statusProng, CandidateType::Cand3Prong);
+          if (config.fillHistograms) {
+            registry.fill(HIST("hPtSelected"), row.pt);
+            registry.fill(HIST("hEtaSelected"), row.eta);
+          }
+        }
+      }
+
+      rowSelectedTrack(statusProng, isIdentifiedPid, row.isPositive);
+    }
+  }
+  // ---- end of LEGACY functions ----
+
   void init(InitContext const&)
   {
     if (!config.testAcknowledgement) {
       LOGF(fatal, "ml-based-track-selector is for test only, please do not use for analysis. If you are aware of what you are doing, set testAcknowledgement to true in the configuration.");
     }
 
-    const std::array<bool, 3> doProcess = {doprocessTracks, doprocessTracksWithCentFT0C, doprocessNoTracks};
+    const std::array<bool, 4> doProcess = {doprocessTracks, doprocessTracksWithCentFT0C, doprocessTracksBdtWithCentFT0C, doprocessNoTracks};
     if (std::count(doProcess.begin(), doProcess.end(), true) != 1) {
       LOGP(fatal, "One and only one process function of HfTrackSelectorTagSelTracks can be enabled at a time!");
     }
@@ -639,7 +885,11 @@ struct HfTrackSelectorTagSelTracks {
       return;
     }
 
-    configureModel();
+    if (doprocessTracksBdtWithCentFT0C) {
+      configureModelsBdt(); // LEGACY
+    } else {
+      configureModel();
+    }
 
     ccdb->setURL(config.ccdbUrl);
     ccdb->setCaching(true);
@@ -658,6 +908,9 @@ struct HfTrackSelectorTagSelTracks {
       registry.add("hPtSelected", "track associations selected for at least one role;#it{p}_{T}^{track} (GeV/#it{c});entries", {HistType::kTH1D, {axisPtProng}});
       registry.add("hEtaSelected", "track associations selected for at least one role;#it{#eta};entries", {HistType::kTH1D, {axisEta}});
       registry.add("hScoreBkg", "background score of the scored track associations;#it{p}_{T}^{track} (GeV/#it{c});background score;entries", {HistType::kTH2D, {axisPtProng, axisScore}});
+      if (doprocessTracksBdtWithCentFT0C) {
+        addHistogramsBdt(axisPtProng, axisScore); // LEGACY
+      }
 
       // seconds, accumulated over the run via Fill(bin, weight); per-call cost = bin / hPtQuality entries
       auto hTiming = registry.add<TH1>("hTiming", "CPU of the ML track selection;;seconds", {HistType::kTH1D, {{NTrackTimingSteps, -0.5f, static_cast<float>(NTrackTimingSteps) - 0.5f}}});
@@ -732,6 +985,9 @@ struct HfTrackSelectorTagSelTracks {
     trackRows.clear();
     trackRows.reserve(nAssociations);
     inputsBatch.clear();
+    for (auto& input : inputsBatchBdt) { // LEGACY
+      input.clear();
+    }
   }
 
   /// First pass over the track associations of one collision: collect every track
@@ -740,7 +996,8 @@ struct HfTrackSelectorTagSelTracks {
   /// \param trackIndicesCollision are the track indices associated to this collision
   /// \param centrality is the centrality percentile of the collision
   /// \param isCollisionSelected is whether the collision passes the HF event selection
-  template <typename TTracks, typename TCollision, typename GroupedTrackIndices>
+  /// \tparam UseBdt fills the inputs of the legacy per-species BDTs instead of those of the multi-class model
+  template <typename TTracks, bool UseBdt = false, typename TCollision, typename GroupedTrackIndices>
   void collectTagSelTracks(TCollision const& collision,
                            TTracks const& /*tracks*/,
                            GroupedTrackIndices const& trackIndicesCollision,
@@ -777,8 +1034,12 @@ struct HfTrackSelectorTagSelTracks {
         }
 
         tStart = tickIf(doTiming);
-        const auto inputFeatures = mlResponse.getInputFeatures(features);
-        inputsBatch.insert(inputsBatch.end(), inputFeatures.begin(), inputFeatures.end());
+        if constexpr (UseBdt) {
+          appendInputsBdt(features); // LEGACY
+        } else {
+          const auto inputFeatures = mlResponse.getInputFeatures(features);
+          inputsBatch.insert(inputsBatch.end(), inputFeatures.begin(), inputFeatures.end());
+        }
         if (doTiming) {
           timing[TrackTimeModel] += elapsedSeconds(tStart);
         }
@@ -844,6 +1105,31 @@ struct HfTrackSelectorTagSelTracks {
     flushTiming();
   }
   PROCESS_SWITCH(HfTrackSelectorTagSelTracks, processTracksWithCentFT0C, "Process tracks with FT0C centrality as ML input feature", false);
+
+  /// LEGACY, to be removed: as processTracksWithCentFT0C, with the per-species BDTs (bdt.* configurables)
+  /// instead of the multi-class model. Only the D+, Ds and Lc roles are set, so no Xic+ candidate is built.
+  void processTracksBdtWithCentFT0C(CollisionsWithCentFT0CAndSel const& collisions,
+                                    aod::TrackAssoc const& trackIndices,
+                                    TracksWithSelAndPid const& tracks,
+                                    aod::BCsWithTimestamps const&)
+  {
+    rowSelectedTrack.reserve(trackIndices.size());
+    clearBatches(trackIndices.size());
+    const auto tStart = tickIf(doTiming);
+    for (const auto& collision : collisions) {
+      initMagneticField(collision);
+      const auto groupedTrackIndices = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
+      collectTagSelTracks<TracksWithSelAndPid, true>(collision, tracks, groupedTrackIndices, collision.centFT0C(), collision.whyRejectColl() == 0);
+    }
+    const auto nScored = static_cast<std::size_t>(std::count_if(trackRows.begin(), trackRows.end(), [](HfTrackRow const& row) { return row.isScored; }));
+    evaluateModelsBdt(nScored);
+    writeTagSelTracksBdt();
+    if (doTiming) {
+      timing[TrackTimeTotal] += elapsedSeconds(tStart);
+    }
+    flushTiming();
+  }
+  PROCESS_SWITCH(HfTrackSelectorTagSelTracks, processTracksBdtWithCentFT0C, "LEGACY: process tracks with FT0C centrality as ML input feature, with the per-species BDTs (bdt.* configurables)", false);
 
   void processNoTracks(CollisionsWithSel const&)
   {
