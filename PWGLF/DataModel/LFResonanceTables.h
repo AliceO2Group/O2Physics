@@ -1192,6 +1192,61 @@ DECLARE_SOA_TABLE_VERSIONED(ResoMCMicroTracks_001, "AOD", "RESOMCMICROTRACK", 1,
                             resodaughter::ProducedByGenerator);
 using ResoMCMicroTrack = ResoMCMicroTracks_001::iterator;
 
+namespace resomcorigin
+{
+// Describes the same direct mother as motherId(), not a transport ancestor.
+// Native status -11 is an injection tag only for productions using that convention.
+inline constexpr int InjectionTagStatus = -11;
+enum MotherOriginFlag : uint8_t {
+  kValidMotherOrigin = 1u << 0,
+  kMotherFromSameCollision = 1u << 1,
+  kMotherInjectionTag = 1u << 2
+};
+DECLARE_SOA_COLUMN(MotherOriginFlags, motherOriginFlags, uint8_t); //! Zero if the mother or either MC collision label is missing
+DECLARE_SOA_DYNAMIC_COLUMN(HasValidMotherOrigin, hasValidMotherOrigin,
+                           [](uint8_t flags) { return (flags & kValidMotherOrigin) != 0; });
+DECLARE_SOA_DYNAMIC_COLUMN(IsMotherFromSameCollision, isMotherFromSameCollision,
+                           [](uint8_t flags) { return (flags & kMotherFromSameCollision) != 0; });
+DECLARE_SOA_DYNAMIC_COLUMN(HasMotherInjectionTag, hasMotherInjectionTag,
+                           [](uint8_t flags) { return (flags & kMotherInjectionTag) != 0; });
+
+DECLARE_SOA_COLUMN(ParentId, parentId, int);         //! Matches originalMcParticleId() within this reduced collision
+DECLARE_SOA_COLUMN(DaughterPDG, daughterPDG, int);   //! Signed PDG of the direct daughter of the resonance
+DECLARE_SOA_COLUMN(DecayDepth, decayDepth, uint8_t); //! One extra transport decay between the daughter and the track
+} // namespace resomcorigin
+
+// Optional positional extensions: one byte per MC label, including unmatched
+// rows. Full and Micro001 need independent rows even when both are produced.
+DECLARE_SOA_TABLE(ResoMCTrackFlags, "AOD", "RESOMCTRKFLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+DECLARE_SOA_TABLE(ResoMCMicroTrackFlags, "AOD", "RESOMCMICFLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+DECLARE_SOA_TABLE(ResoMCV0Flags, "AOD", "RESOMCV0FLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+DECLARE_SOA_TABLE(ResoMCCascadeFlags, "AOD", "RESOMCCASFLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+
+// Sparse transport-decay links shared by Full and Micro001. The original
+// track and parent IDs are scalars; only the reduced collision is remapped.
+DECLARE_SOA_TABLE(ResoMCTrackOrigins, "AOD", "RESOMCTRKORIGIN",
+                  resodaughter::ResoCollisionId,
+                  resomicrodaughter001::TrackId,
+                  resomcorigin::ParentId,
+                  resomcorigin::DaughterPDG,
+                  resomcorigin::DecayDepth);
+
 DECLARE_SOA_TABLE(ResoMCV0s, "AOD", "RESOMCV0",
                   mcparticle::PdgCode,
                   resodaughter::MotherId,

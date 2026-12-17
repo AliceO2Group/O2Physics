@@ -43,6 +43,7 @@
 #include <Framework/InitContext.h>
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
+#include <SimulationDataFormat/MCGenProperties.h>
 
 #include <TH1.h>
 #include <THnSparse.h>
@@ -125,21 +126,38 @@ ParentKinematics getParentKinematics(aod::McParticle const& parent)
   return generated;
 }
 
+uint8_t getMotherOriginFlags(aod::McParticle const& mother, int recoMcCollisionId)
+{
+  if (recoMcCollisionId < 0 || mother.mcCollisionId() < 0) {
+    return 0;
+  }
+  uint8_t flags = aod::resomcorigin::kValidMotherOrigin;
+  if (mother.mcCollisionId() == recoMcCollisionId) {
+    flags |= aod::resomcorigin::kMotherFromSameCollision;
+  }
+  if (o2::mcgenstatus::getGenStatusCode(mother.statusCode()) == aod::resomcorigin::InjectionTagStatus) {
+    flags |= aod::resomcorigin::kMotherInjectionTag;
+  }
+  return flags;
+}
+
 struct TruthMotherInfo {
   int id = -1;
   int pdg = -1;
   float pt = -1.f;
   float rapidity = -1.f;
+  uint8_t originFlags = 0;
 };
 
 // The label tables store only the first mother, even for multi-parent records.
-TruthMotherInfo firstMotherInfo(aod::McParticle const& particle)
+TruthMotherInfo firstMotherInfo(aod::McParticle const& particle, int recoMcCollisionId)
 {
   if (!particle.has_mothers()) {
     return {};
   }
   const auto mother = particle.mothers_first_as<aod::McParticles>();
-  return {static_cast<int>(mother.globalIndex()), mother.pdgCode(), mother.pt(), getParentKinematics(mother).rapidity};
+  return {static_cast<int>(mother.globalIndex()), mother.pdgCode(), mother.pt(), getParentKinematics(mother).rapidity,
+          getMotherOriginFlags(mother, recoMcCollisionId)};
 }
 } // namespace
 
@@ -699,7 +717,8 @@ struct ResonanceModuleInitializer {
       if (std::abs(mcPart.pdgCode()) != std::abs(GenCuts.pdgTruthMother.value)) {
         continue;
       }
-      if (mcPart.y() <= GenCuts.cfgRapidityCutMinGen || mcPart.y() >= GenCuts.cfgRapidityCutMaxGen) {
+      const auto rapidity = getParentKinematics(mcPart).rapidity;
+      if (rapidity <= GenCuts.cfgRapidityCutMinGen || rapidity >= GenCuts.cfgRapidityCutMaxGen) {
         continue;
       }
 
@@ -1231,24 +1250,33 @@ struct ResonanceDaughterInitializer {
   Preslice<aod::ResoV0CandidatesMC> v0sMCPerCollision = aod::v0data::collisionId;
   Preslice<aod::ResoCascadesCandidates> cascadesPerCollision = aod::cascdata::collisionId;
   Preslice<aod::ResoCascadesCandidatesMC> cascadesMCPerCollision = aod::cascdata::collisionId;
-  Produces<aod::ResoTracks> reso2trks;                                ///< Output table for resonance tracks
-  Produces<aod::ResoTrackTracks> resoTrackTracks;                     ///< Output table for original track row IDs
-  Produces<aod::ResoMicroTracks_001> reso2microtrks;                  ///< Output table for resonance microtracks
-  Produces<aod::ResoMicroTrackTracks> resoMicroTrackTracks;           ///< Positional original-track soft links for microtracks
-  Produces<aod::ResoMCMicroTracks_001> reso2mcmicrotrks;              ///< Positional MC extension for resonance microtracks
-  Produces<aod::ResoMCTracks> reso2mctracks;                          ///< Output table for MC resonance tracks
-  Produces<aod::ResoV0s> reso2v0s;                                    ///< Output table for resonance V0s
-  Produces<aod::ResoV0V0s> resoV0V0s;                                 ///< Output table for original V0 row IDs
-  Produces<aod::ResoMCV0s> reso2mcv0s;                                ///< Output table for MC resonance V0s
-  Produces<aod::ResoCascades> reso2cascades;                          ///< Output table for resonance cascades
-  Produces<aod::ResoCascadeCascades> resoCascadeCascades;             ///< Output table for original cascade row IDs
-  Produces<aod::ResoMCCascades> reso2mccascades;                      ///< Output table for MC resonance cascades
+  Produces<aod::ResoTracks> reso2trks;                      ///< Output table for resonance tracks
+  Produces<aod::ResoTrackTracks> resoTrackTracks;           ///< Output table for original track row IDs
+  Produces<aod::ResoMicroTracks_001> reso2microtrks;        ///< Output table for resonance microtracks
+  Produces<aod::ResoMicroTrackTracks> resoMicroTrackTracks; ///< Positional original-track soft links for microtracks
+  Produces<aod::ResoMCMicroTracks_001> reso2mcmicrotrks;    ///< Positional MC extension for resonance microtracks
+  Produces<aod::ResoMCTracks> reso2mctracks;                ///< Output table for MC resonance tracks
+  Produces<aod::ResoMCTrackOrigins> resoMCTrackOrigins;     ///< Optional one-step transport decays for Full and Micro001
+  Produces<aod::ResoV0s> reso2v0s;                          ///< Output table for resonance V0s
+  Produces<aod::ResoV0V0s> resoV0V0s;                       ///< Output table for original V0 row IDs
+  Produces<aod::ResoMCV0s> reso2mcv0s;                      ///< Output table for MC resonance V0s
+  Produces<aod::ResoCascades> reso2cascades;                ///< Output table for resonance cascades
+  Produces<aod::ResoCascadeCascades> resoCascadeCascades;   ///< Output table for original cascade row IDs
+  Produces<aod::ResoMCCascades> reso2mccascades;            ///< Output table for MC resonance cascades
+
+  // Unlike the sparse decay links, each output follows its own MC label table.
+  Produces<aod::ResoMCTrackFlags> resoMCTrackFlags;
+  Produces<aod::ResoMCMicroTrackFlags> resoMCMicroTrackFlags;
+  Produces<aod::ResoMCV0Flags> resoMCV0Flags;
+  Produces<aod::ResoMCCascadeFlags> resoMCCascadeFlags;
 
   // General daughter output options
   Configurable<bool> cfgFillQA{"cfgFillQA", false, "Fill QA histograms"};
   Configurable<bool> cfgDetailTrackQA{"cfgDetailTrackQA", false, "Fill detailed QA histograms for enabled track output tables"};
   Configurable<bool> cfgQAITS{"cfgQAITS", false, "Fill Micro001 ITS quality vs pT (requires cfgFillQA and cfgFillMicroTracks)"};
   Configurable<bool> cfgQATPC{"cfgQATPC", false, "Fill Micro001 TPC crossed rows vs pT (requires cfgFillQA and cfgFillMicroTracks)"};
+  Configurable<bool> cfgFillMCTrackDecayOrigins{"cfgFillMCTrackDecayOrigins", false, "Store one-step transport decay ancestry of selected MC tracks"};
+  Configurable<bool> cfgFillMCMotherFlags{"cfgFillMCMotherFlags", false, "Write direct-mother collision and native status flags for each enabled MC daughter table"};
 
   // Track pre-selection and DCA cuts
   struct : ConfigurableGroup {
@@ -1365,6 +1393,19 @@ struct ResonanceDaughterInitializer {
   // Collision mappings are always written; cfgBypassCollIndexFill is retained
   // only so existing configuration files remain accepted.
   using ResoCollisionWithIndex = soa::Join<aod::ResoCollisions_001, aod::ResoCollisionColls>;
+
+  // Resolve the original reco PV label once per callback. The reduced row
+  // number itself is neither a reco collision ID nor an MC collision ID.
+  template <bool isMC, typename CollisionType>
+  int recoMcCollisionIdForFlags(CollisionType const& collision) const
+  {
+    if constexpr (isMC) {
+      if (cfgFillMCMotherFlags.value) {
+        return collision.template collision_as<aod::McCollisionLabels>().mcCollisionId();
+      }
+    }
+    return -1;
+  }
 
   /**
    * @brief Initializes the task
@@ -2122,7 +2163,7 @@ struct ResonanceDaughterInitializer {
    *       decision rather than retune the decoded lower-edge DCA values.
    */
   template <bool isMC, typename TrackType, typename CollisionType, typename TrackPredicate>
-  void fillMicroTracks(CollisionType const& collision, TrackType const& tracks, TrackPredicate const& keepTrack)
+  void fillMicroTracks(CollisionType const& collision, TrackType const& tracks, TrackPredicate const& keepTrack, int recoMcCollisionId)
   {
     // Loop over tracks
     for (auto const& track : tracks) {
@@ -2182,7 +2223,9 @@ struct ResonanceDaughterInitializer {
         resoMicroTrackTracks(track.globalIndex());
       }
       if constexpr (isMC) {
-        fillMCTrack(track, reso2mcmicrotrks);
+        // Micro selection is a subset of Full. Only the Micro-only path owns
+        // the sparse row when no Full row is written.
+        fillMCTrack(track, reso2mcmicrotrks, resoMCMicroTrackFlags, recoMcCollisionId, collision.globalIndex(), FilterForDerivedTables.cfgBypassTrackFill);
       }
     }
   }
@@ -2197,7 +2240,7 @@ struct ResonanceDaughterInitializer {
    * @param tracks Track data
    */
   template <bool isMC, typename TrackType, typename CollisionType, typename TrackPredicate>
-  void fillTracks(CollisionType const& collision, TrackType const& tracks, TrackPredicate const& keepTrack)
+  void fillTracks(CollisionType const& collision, TrackType const& tracks, TrackPredicate const& keepTrack, int recoMcCollisionId)
   {
     if (FilterForDerivedTables.cfgBypassTrackFill) {
       return;
@@ -2241,87 +2284,100 @@ struct ResonanceDaughterInitializer {
         resoTrackTracks(track.globalIndex());
       }
       if constexpr (isMC) {
-        fillMCTrack(track, reso2mctracks);
+        fillMCTrack(track, reso2mctracks, resoMCTrackFlags, recoMcCollisionId, collision.globalIndex(), true);
+      }
+    }
+  }
+
+  // Only retain parents that can be resolved within this reduced collision.
+  // Do not duplicate the configurable parent selection of the collision stage.
+  std::vector<int> originParentIds;
+  void prepareOriginParents(aod::ResoMCParents_001 const& parents)
+  {
+    originParentIds.clear();
+    if (!cfgFillMCTrackDecayOrigins) {
+      return;
+    }
+    for (auto const& parent : parents) {
+      if (!isSignalLossReference(parent.pdgCode())) {
+        originParentIds.push_back(parent.originalMcParticleId());
+      }
+    }
+    std::sort(originParentIds.begin(), originParentIds.end());
+  }
+
+  // E.g. resonance -> pion -> muon: keep the muon label and record the
+  // signed pion PDG and resonance ID separately.
+  void fillTrackOrigins(aod::McParticle const& particle, int64_t collisionId, int64_t trackId)
+  {
+    if (particle.producedByGenerator() || particle.getProcess() != TMCProcess::kPDecay || !particle.has_mothers()) {
+      return;
+    }
+    // Different intermediate particles can lead to the same signed channel.
+    std::vector<std::array<int, 2>> written;
+    for (auto const& mother : particle.mothers_as<aod::McParticles>()) {
+      if (!mother.producedByGenerator() && mother.getProcess() != TMCProcess::kPDecay) {
+        continue;
+      }
+      for (auto const& id : mother.mothersIds()) {
+        if (id < 0 || !std::binary_search(originParentIds.begin(), originParentIds.end(), id)) {
+          continue;
+        }
+        const std::array<int, 2> key{id, mother.pdgCode()};
+        if (std::find(written.begin(), written.end(), key) == written.end()) {
+          resoMCTrackOrigins(collisionId, trackId, id, mother.pdgCode(), 1);
+          written.push_back(key);
+        }
       }
     }
   }
 
   /**
-   * @brief Fills MC track data
-   *
-   * @tparam TrackType Type of track
-   * @tparam MCOutputTable Type of positional MC extension to fill
-   * @param track Track data
-   * @param output Positional MC extension writer
+   * @brief Write a track label and its optional, row-aligned first-mother flags.
+   * @param writeOrigins Only one track format writes the shared sparse decay links.
    */
-  template <typename TrackType, typename MCOutputTable>
-  void fillMCTrack(TrackType const& track, Produces<MCOutputTable>& output)
+  template <typename TrackType, typename MCOutputTable, typename FlagTable>
+  void fillMCTrack(TrackType const& track, Produces<MCOutputTable>& output, Produces<FlagTable>& flagOutput,
+                   int recoMcCollisionId, int64_t reducedCollisionId, bool writeOrigins)
   {
-    // ------ Temporal lambda function to prevent error in build
-    auto getMothersIndeces = [&](auto const& theMcParticle) {
-      std::vector<int> lMothersIndeces{};
-      for (auto const& lMother : theMcParticle.template mothers_as<aod::McParticles>()) {
-        LOGF(debug, "   mother index lMother: %d", lMother.globalIndex());
-        lMothersIndeces.push_back(lMother.globalIndex());
+    int motherId = -1;
+    int motherPDG = -1;
+    uint8_t flags = 0;
+    std::array<int, StoredMCRelationCount> siblings{-1, -1};
+    if (track.has_mcParticle()) {
+      const auto& particle = track.mcParticle();
+      if (writeOrigins && !originParentIds.empty()) {
+        fillTrackOrigins(particle, reducedCollisionId, track.globalIndex());
       }
-      return lMothersIndeces;
-    };
-    auto getMothersPDGCodes = [&](auto const& theMcParticle) {
-      std::vector<int> lMothersPDGs{};
-      for (auto const& lMother : theMcParticle.template mothers_as<aod::McParticles>()) {
-        LOGF(debug, "   mother pdgcode lMother: %d", lMother.pdgCode());
-        lMothersPDGs.push_back(lMother.pdgCode());
-      }
-      return lMothersPDGs;
-    };
-    auto getSiblingsIndeces = [&](auto const& theMcParticle) {
-      std::vector<int> lSiblingsIndeces{};
-      for (auto const& lMother : theMcParticle.template mothers_as<aod::McParticles>()) {
-        LOGF(debug, "   mother index lMother: %d", lMother.globalIndex());
-        for (auto const& lDaughter : lMother.template daughters_as<aod::McParticles>()) {
-          LOGF(debug, "   daughter index lDaughter: %d", lDaughter.globalIndex());
-          if (lDaughter.globalIndex() != theMcParticle.globalIndex()) {
-            lSiblingsIndeces.push_back(lDaughter.globalIndex());
+      if (particle.has_mothers()) {
+        // Keep the first mother for the label, but retain the existing sibling
+        // order across all mothers, up to the two available slots.
+        std::size_t nSiblings = 0;
+        for (auto const& mother : particle.template mothers_as<aod::McParticles>()) {
+          if (motherId < 0) {
+            motherId = mother.globalIndex();
+            motherPDG = mother.pdgCode();
+            flags = getMotherOriginFlags(mother, recoMcCollisionId);
+          }
+          for (auto const& daughter : mother.template daughters_as<aod::McParticles>()) {
+            if (daughter.globalIndex() != particle.globalIndex()) {
+              siblings[nSiblings++] = daughter.globalIndex();
+              if (nSiblings == siblings.size()) {
+                break;
+              }
+            }
+          }
+          if (nSiblings == siblings.size()) {
+            break;
           }
         }
       }
-      return lSiblingsIndeces;
-    };
-    // ------
-    std::vector<int> mothers = {-1, -1};
-    std::vector<int> motherPDGs = {-1, -1};
-    std::array<int, StoredMCRelationCount> siblings{-1, -1};
-    std::vector<int> siblingsTemp{};
-    if (track.has_mcParticle()) {
-      // Get the MC particle
-      const auto& particle = track.mcParticle();
-      if (particle.has_mothers()) {
-        mothers = getMothersIndeces(particle);
-        motherPDGs = getMothersPDGCodes(particle);
-        siblingsTemp = getSiblingsIndeces(particle);
-      }
-      mothers.resize(StoredMCRelationCount, -1);
-      motherPDGs.resize(StoredMCRelationCount, -1);
-      if (!siblingsTemp.empty()) {
-        siblings[0] = siblingsTemp[0];
-      }
-      if (siblingsTemp.size() > 1) {
-        siblings[1] = siblingsTemp[1];
-      }
-      output(particle.pdgCode(),
-             mothers[0],
-             motherPDGs[0],
-             siblings.data(),
-             particle.isPhysicalPrimary(),
-             particle.producedByGenerator());
+      output(particle.pdgCode(), motherId, motherPDG, siblings.data(), particle.isPhysicalPrimary(), particle.producedByGenerator());
     } else {
-      // No MC particle associated
-      output(0,
-             mothers[0],
-             motherPDGs[0],
-             siblings.data(),
-             0,
-             0);
+      output(0, motherId, motherPDG, siblings.data(), false, false);
+    }
+    if (cfgFillMCMotherFlags) {
+      flagOutput(flags);
     }
   }
 
@@ -2338,6 +2394,7 @@ struct ResonanceDaughterInitializer {
   template <bool isMC, typename CollisionType, typename V0Type, typename TrackType>
   void fillV0s(CollisionType const& collision, V0Type const& v0s, TrackType const&)
   {
+    const int recoMcCollisionId = recoMcCollisionIdForFlags<isMC>(collision);
     for (auto const& v0 : v0s) {
       const auto posTrack = v0.template posTrack_as<TrackType>();
       const auto negTrack = v0.template negTrack_as<TrackType>();
@@ -2382,7 +2439,7 @@ struct ResonanceDaughterInitializer {
         resoV0V0s(v0.v0Id());
       }
       if constexpr (isMC) {
-        fillMCV0(v0);
+        fillMCV0(v0, recoMcCollisionId);
       }
     }
   }
@@ -2394,7 +2451,7 @@ struct ResonanceDaughterInitializer {
    * @param v0 V0 data
    */
   template <typename V0Type>
-  void fillMCV0(V0Type const& v0)
+  void fillMCV0(V0Type const& v0, int recoMcCollisionId)
   {
     auto getDaughtersIndeces = [&](auto const& theMcParticle) {
       std::vector<int> lDaughtersIndeces{};
@@ -2414,9 +2471,10 @@ struct ResonanceDaughterInitializer {
     };
     std::vector<int> daughters = {-1, -1};
     std::vector<int> daughterPDGs = {-1, -1};
+    TruthMotherInfo mother;
     if (v0.has_mcParticle()) {
       auto v0mc = v0.mcParticle();
-      const auto mother = firstMotherInfo(v0mc);
+      mother = firstMotherInfo(v0mc, recoMcCollisionId);
       if (v0mc.has_daughters()) {
         daughters = getDaughtersIndeces(v0mc);
         daughterPDGs = getDaughtersPDGCodes(v0mc);
@@ -2450,6 +2508,9 @@ struct ResonanceDaughterInitializer {
                  0,
                  0);
     }
+    if (cfgFillMCMotherFlags) {
+      resoMCV0Flags(mother.originFlags);
+    }
   }
 
   /**
@@ -2465,6 +2526,7 @@ struct ResonanceDaughterInitializer {
   template <bool isMC, typename CollisionType, typename CascType, typename TrackType>
   void fillCascades(CollisionType const& collision, CascType const& cascades, TrackType const&)
   {
+    const int recoMcCollisionId = recoMcCollisionIdForFlags<isMC>(collision);
     for (auto const& casc : cascades) {
       const auto bachelor = casc.template bachelor_as<TrackType>();
       if (!isCascSelected<isMC>(collision, casc, bachelor)) {
@@ -2518,7 +2580,7 @@ struct ResonanceDaughterInitializer {
         resoCascadeCascades(casc.cascadeId());
       }
       if constexpr (isMC) {
-        fillMCCascade(casc);
+        fillMCCascade(casc, recoMcCollisionId);
       }
     }
   }
@@ -2530,7 +2592,7 @@ struct ResonanceDaughterInitializer {
    * @param casc Cascade data
    */
   template <typename CascType>
-  void fillMCCascade(CascType const& casc)
+  void fillMCCascade(CascType const& casc, int recoMcCollisionId)
   {
     auto getDaughtersIndeces = [&](auto const& theMcParticle) {
       std::vector<int> lDaughtersIndeces{};
@@ -2550,9 +2612,10 @@ struct ResonanceDaughterInitializer {
     };
     std::vector<int> daughters = {-1, -1};
     std::vector<int> daughterPDGs = {-1, -1};
+    TruthMotherInfo mother;
     if (casc.has_mcParticle()) {
       auto cascmc = casc.mcParticle();
-      const auto mother = firstMotherInfo(cascmc);
+      mother = firstMotherInfo(cascmc, recoMcCollisionId);
       if (cascmc.has_daughters()) {
         daughters = getDaughtersIndeces(cascmc);
         daughterPDGs = getDaughtersPDGCodes(cascmc);
@@ -2586,6 +2649,9 @@ struct ResonanceDaughterInitializer {
                       0,
                       0);
     }
+    if (cfgFillMCMotherFlags) {
+      resoMCCascadeFlags(mother.originFlags);
+    }
   }
 
   /**
@@ -2608,9 +2674,10 @@ struct ResonanceDaughterInitializer {
   template <bool isMC, typename CollisionType, typename TrackTableType, typename TrackPredicate>
   void fillTrackTables(CollisionType const& collision, TrackTableType const& tracks, TrackPredicate const& keepTrack)
   {
-    fillTracks<isMC>(collision, tracks, keepTrack);
+    const int recoMcCollisionId = recoMcCollisionIdForFlags<isMC>(collision);
+    fillTracks<isMC>(collision, tracks, keepTrack, recoMcCollisionId);
     if (FilterForDerivedTables.cfgFillMicroTracks) {
-      fillMicroTracks<isMC>(collision, tracks, keepTrack);
+      fillMicroTracks<isMC>(collision, tracks, keepTrack, recoMcCollisionId);
     }
   }
 
@@ -2733,8 +2800,9 @@ struct ResonanceDaughterInitializer {
    */
   void processMC(ResoCollisionWithIndex::iterator const& collision,
                  soa::Filtered<aod::ResoTrackCandidatesMC> const& tracks,
-                 aod::McParticles const&)
+                 aod::McCollisionLabels const&, aod::McParticles const&, aod::ResoMCParents_001 const& parents)
   {
+    prepareOriginParents(parents);
     fillTrackTablesForCollision<true>(collision, tracks, tracksMCPerCollision);
   }
   PROCESS_SWITCH(ResonanceDaughterInitializer, processMC, "Process tracks for MC", false);
@@ -2746,8 +2814,9 @@ struct ResonanceDaughterInitializer {
                              soa::Filtered<aod::ResoTrackCandidatesMC> const& tracks,
                              aod::ResoV0CandidatesMC const& v0s,
                              aod::ResoCascadesCandidatesMC const& cascades,
-                             aod::McParticles const&)
+                             aod::McCollisionLabels const&, aod::McParticles const&, aod::ResoMCParents_001 const& parents)
   {
+    prepareOriginParents(parents);
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
     if (!preparePairTrackSelection<true>(collision, tracks, v0s, cascades,
                                          v0sMCPerCollision, cascadesMCPerCollision, pairSelection)) {
@@ -2763,8 +2832,9 @@ struct ResonanceDaughterInitializer {
   void processMCWithV0PairGate(ResoCollisionWithIndex::iterator const& collision,
                                soa::Filtered<aod::ResoTrackCandidatesMC> const& tracks,
                                aod::ResoV0CandidatesMC const& v0s,
-                               aod::McParticles const&)
+                               aod::McCollisionLabels const&, aod::McParticles const&, aod::ResoMCParents_001 const& parents)
   {
+    prepareOriginParents(parents);
     auto v0sThisCollision = v0s.sliceBy(v0sMCPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
     pairSelection.v0Candidates =
@@ -2782,8 +2852,9 @@ struct ResonanceDaughterInitializer {
   void processMCWithCascPairGate(ResoCollisionWithIndex::iterator const& collision,
                                  soa::Filtered<aod::ResoTrackCandidatesMC> const& tracks,
                                  aod::ResoCascadesCandidatesMC const& cascades,
-                                 aod::McParticles const&)
+                                 aod::McCollisionLabels const&, aod::McParticles const&, aod::ResoMCParents_001 const& parents)
   {
+    prepareOriginParents(parents);
     auto cascadesThisCollision = cascades.sliceBy(cascadesMCPerCollision, collision.collisionId());
     PairTrackSelection pairSelection{FilterForDerivedTables.cfgGlobalDaughterVeto.value};
     pairSelection.cascadeCandidates =
@@ -2816,7 +2887,7 @@ struct ResonanceDaughterInitializer {
    * @param v0s V0 data
    * @param tracks Track data
    */
-  void processV0MC(ResoCollisionWithIndex::iterator const& collision, aod::ResoV0CandidatesMC const& v0s, aod::ResoTrackCandidatesMC const& tracks, aod::McParticles const&)
+  void processV0MC(ResoCollisionWithIndex::iterator const& collision, aod::ResoV0CandidatesMC const& v0s, aod::ResoTrackCandidatesMC const& tracks, aod::McCollisionLabels const&, aod::McParticles const&)
   {
     auto v0sThisCollision = v0s.sliceBy(v0sMCPerCollision, collision.collisionId());
     fillV0s<true>(collision, v0sThisCollision, tracks);
@@ -2844,7 +2915,7 @@ struct ResonanceDaughterInitializer {
    * @param cascades Cascade data
    * @param tracks Track data
    */
-  void processCascMC(ResoCollisionWithIndex::iterator const& collision, aod::ResoCascadesCandidatesMC const& cascades, aod::ResoTrackCandidatesMC const& tracks, aod::McParticles const&)
+  void processCascMC(ResoCollisionWithIndex::iterator const& collision, aod::ResoCascadesCandidatesMC const& cascades, aod::ResoTrackCandidatesMC const& tracks, aod::McCollisionLabels const&, aod::McParticles const&)
   {
     auto cascadesThisCollision = cascades.sliceBy(cascadesMCPerCollision, collision.collisionId());
     fillCascades<true>(collision, cascadesThisCollision, tracks);
