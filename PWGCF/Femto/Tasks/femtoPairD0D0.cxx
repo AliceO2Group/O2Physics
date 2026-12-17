@@ -89,7 +89,7 @@ struct FemtoPairD0D0 {
   colhistmanager::ConfCollisionBinning confCollisionBinning;
 
   // opt-in, only needed by processMixedEventWithTagging below.
-  collisiontagger::ConfTagging<collisiontagger::role::D0D0Pair> confTaggingD0D0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::D0D0Pair)> confTaggingD0D0;
 
   // setup for daughters
   // separate binning per d0 slot, so that both hypotheses can be binned independently

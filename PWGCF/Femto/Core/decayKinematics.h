@@ -13,28 +13,68 @@
 /// \brief Compact encoding of two- and three-body decay kinematics for femto derived data
 /// \author Anton Riedel, TU München, anton.riedel@tum.de
 ///
-/// A two-body decay M -> d1 d2 is fully determined by the mother momentum, the
-/// mother invariant mass (computed with the d1/d2 mass hypotheses) and the
-/// direction of d1 in the mother rest frame (two angles). Storing the two
-/// angles instead of the daughter momenta allows to reconstruct both daughter
-/// momenta at the decay vertex exactly (up to storage precision).
+/// Overview
+/// ========
+/// The femto tables store composite candidates (V0s, cascades, kinks, charm hadrons) by their own kinematics
+/// (pt, eta, phi, mass). The daughter momenta are needed only for a few things (close pair rejection, daughter
+/// kinematics in QA, ...), so instead of storing them they are encoded in a few angles in the rest frame of the
+/// mother, from which they can be reconstructed exactly (up to the float precision of the stored columns).
 ///
-/// Rest frame axes (defined from the lab mother direction n, so that they are
-/// unchanged by the boost along n):
-///   ez = n
-///   ey = (zBeam x n) / |zBeam x n|
-///   ex = ey x ez
-/// thetaStar in [0, pi]: polar angle of d1 w.r.t. ez
-/// psiStar in [0, 2pi): azimuth of d1 around ez, measured from ex
+/// Counting degrees of freedom
+/// ---------------------------
+/// The daughters of a two-body decay M -> d1 d2 have 2 x 3 = 6 momentum components (their masses are fixed by the
+/// mass hypotheses). The mother momentum (3 numbers) and the invariant mass M (1 number) are stored anyway, so two
+/// numbers are missing. In the rest frame of M the daughters are back to back with a momentum q that is fixed by
+/// the masses alone (see twoBodyMomentum), so the only freedom left is the direction of d1 in the rest frame:
+/// two angles, (thetaStar, psiStar). d2 then follows from momentum conservation.
 ///
-/// Cascades (Xi/Omega -> Lambda bachelor, Lambda -> p pi) are encoded in two steps: the bachelor angles in the cascade
-/// rest frame (cascade mass computed with the PDG Lambda mass) give the bachelor and Lambda momenta, the Lambda mass and
-/// the angles of its positive daughter in the Lambda rest frame then give the Lambda daughters.
+/// A three-body decay M -> d1 d2 d3 has 9 momentum components, i.e. five numbers in addition to the mother
+/// momentum and mass: two Dalitz variables, which fix the size of the three momenta in the rest frame and the
+/// angles between them (the shape of the momentum triangle), and three angles, which fix the orientation of
+/// this triangle in space (see computeThreeBodyDecay).
 ///
-/// Three-body decays M -> d1 d2 d3 (e.g. Lc -> p K pi) need five numbers: the Dalitz variables m^2(d1 d2) and
-/// m^2(d2 d3), which fix the rest frame momenta and the opening angles, the direction (thetaStar, psiStar) of d1
-/// in the rest frame axes above, and the azimuth chiStar of d3 around the d1 direction (measured from the direction
-/// of increasing thetaStar).
+/// Rest frame axes
+/// ---------------
+/// The angles are measured in a coordinate system built from the lab flight direction n = p(M) / |p(M)| of the
+/// mother and the beam axis zBeam:
+///   ez = n                                  (flight direction of the mother, "helicity axis")
+///   ey = (zBeam x n) / |zBeam x n|          (normal to the plane spanned by the beam and the mother)
+///   ex = ey x ez                            (in that plane, perpendicular to n)
+/// In the lab spherical coordinates (theta, phi) of n, ez, ex and ey are the unit vectors along r, increasing theta
+/// and increasing phi; this is also how they are computed (see detail::restFrameAxes), which keeps them well
+/// defined for a mother along the beam axis as well.
+///
+/// The lab and the rest frame of M are related by a pure boost along n. Such a boost only changes the momentum
+/// component (and the energy) along n and leaves the components perpendicular to n untouched, so the same three
+/// unit vectors can be used as axes in both frames. Explicitly, with beta = |p(M)| / E(M) and gamma = E(M) / M,
+/// a daughter with rest frame energy E* and momentum q at the angles (thetaStar, psiStar) has in the lab
+///   p_x = q sin(thetaStar) cos(psiStar)      (unchanged by the boost)
+///   p_y = q sin(thetaStar) sin(psiStar)      (unchanged by the boost)
+///   p_z = gamma (q cos(thetaStar) + beta E*) (along the flight direction)
+/// in the (ex, ey, ez) components.
+///
+/// The two angles are then the spherical coordinates of d1 in the rest frame:
+///   thetaStar in [0, pi]:  polar angle of d1 w.r.t. ez, i.e. the usual helicity angle of the decay
+///   psiStar in [0, 2pi):   azimuth of d1 around ez, measured from ex (towards ey)
+/// For an unpolarised mother decaying isotropically, cos(thetaStar) and psiStar are uniformly distributed.
+///
+/// Cascades
+/// --------
+/// Cascades (Xi/Omega -> Lambda bachelor, Lambda -> p pi) are two chained two-body decays and are encoded in two
+/// steps with the same scheme:
+///   1. Xi/Omega -> bachelor Lambda: the bachelor angles in the cascade rest frame, with the cascade mass and the
+///      PDG Lambda mass (the cascade invariant mass is computed with the PDG Lambda mass), give the bachelor and
+///      the Lambda momentum.
+///   2. Lambda -> pos neg: the Lambda mass (computed with the p/pi hypotheses of the daughters) and the angles of the
+///      positive daughter in the Lambda rest frame (axes built from the Lambda momentum of step 1) give the momenta
+///      of the Lambda daughters.
+/// Only the 3-momentum of the Lambda is passed from step 1 to step 2, so using different Lambda masses in the two
+/// steps is consistent: both steps conserve the 3-momentum exactly.
+///
+/// Trajectories
+/// ------------
+/// The second part of this file propagates charged daughters (helices in the solenoidal field) to fixed radii, as
+/// needed for the close pair rejection; see angularPositionsAtRadii.
 
 #ifndef PWGCF_FEMTO_CORE_DECAYKINEMATICS_H_
 #define PWGCF_FEMTO_CORE_DECAYKINEMATICS_H_
@@ -87,8 +127,13 @@ struct ThreeBodyDaughterMomenta {
 };
 
 /// three-body decay M -> d1 d2 d3: Dalitz variables and orientation of the decay plane in the rest frame of M
-/// thetaStar, psiStar: direction of d1 in the rest frame (same axes as for two-body decays)
-/// chiStar: rotation of d3 around the direction of d1
+/// m2D1D2, m2D2D3: Dalitz variables; they fix |q1|, |q2|, |q3| and the angles between the daughters in the rest
+///                 frame (the third invariant mass is not independent: m^2(d1 d2) + m^2(d2 d3) + m^2(d1 d3)
+///                 = M^2 + m1^2 + m2^2 + m3^2). They carry the dynamics of the decay (e.g. resonant
+///                 contributions such as Lc -> p K*0(-> K pi) show up as bands in the Dalitz plot)
+/// thetaStar, psiStar: direction of d1 in the rest frame (same axes and same meaning as for two-body decays)
+/// chiStar: rotation of the decay plane around the direction of d1, i.e. azimuth of d3 around d1, measured from the
+///          direction of increasing thetaStar (see detail::directionFrame)
 struct ThreeBodyDecay {
   float m2D1D2 = 0.f; // m^2(d1 d2)
   float m2D2D3 = 0.f; // m^2(d2 d3)
@@ -116,7 +161,15 @@ inline Vec3 toVec3(XYZVector const& v) { return {v.X(), v.Y(), v.Z()}; }
 /// (the rest frame axes are defined by the lab mother direction, so they are unchanged by the boost along it).
 /// With the polar angle theta and azimuth phi of the mother, ez is the mother direction, ey = zBeam x ez points
 /// along increasing phi and ex = ey x ez along increasing theta, i.e. the axes are the lab axes rotated by
-/// RotationY(theta), then RotationZ(phi)
+/// RotationY(theta), then RotationZ(phi).
+///
+/// Check by applying R = Rz(phi) Ry(theta) to the lab unit vectors:
+///   R (0, 0, 1) = (sin(theta) cos(phi), sin(theta) sin(phi),  cos(theta)) = n                   = ez
+///   R (1, 0, 0) = (cos(theta) cos(phi), cos(theta) sin(phi), -sin(theta)) = dn/dtheta           = ex
+///   R (0, 1, 0) = (-sin(phi), cos(phi), 0)                                = (zBeam x n) / sin(theta) = ey
+/// The columns of R are the rest frame axes in lab components, so R maps (ex, ey, ez) components to lab
+/// components and R^-1 maps lab components to (ex, ey, ez) components. Unlike the cross product, R stays well
+/// defined for a mother along the beam (theta = 0), where ex and ey are then fixed by the phi of the mother.
 inline ROOT::Math::Rotation3D restFrameAxes(XYZVector const& mother)
 {
   return ROOT::Math::RotationZ(mother.Phi()) * ROOT::Math::RotationY(mother.Theta());
@@ -124,12 +177,19 @@ inline ROOT::Math::Rotation3D restFrameAxes(XYZVector const& mother)
 
 /// rotation to the lab axes from the frame in which the direction (thetaStar, psiStar) of the rest frame axes is the z axis;
 /// the x (y) axis of this frame points along increasing thetaStar (psiStar)
+///
+/// This is the same construction as restFrameAxes, applied one level deeper: Rz(psiStar) Ry(thetaStar) turns the
+/// z axis into the direction (thetaStar, psiStar) in (ex, ey, ez) components, and axes turns those into lab
+/// components. In three-body decays the d1 direction is the z axis of this frame, and the azimuth of d3 around it
+/// (chiStar) is measured from its x axis.
 inline ROOT::Math::Rotation3D directionFrame(ROOT::Math::Rotation3D const& axes, double thetaStar, double psiStar)
 {
   return axes * ROOT::Math::RotationZ(psiStar) * ROOT::Math::RotationY(thetaStar);
 }
 
 /// boost from the mother rest frame to the lab
+/// BoostToCM() is the velocity -p/E that brings the mother to rest; its inverse is the boost with velocity
+/// +p/E = beta n, which takes a 4-vector at rest in M to the lab (both in lab axis components)
 inline ROOT::Math::Boost boostToLab(PxPyPzMVector const& mother)
 {
   return ROOT::Math::Boost(mother.BoostToCM()).Inverse();
@@ -145,10 +205,15 @@ inline double momentum(double e, double m)
 /// transverse momentum, pseudorapidity and azimuthal angle of a momentum vector
 inline PtEtaPhi toPtEtaPhi(Vec3 const& p)
 {
-  return {static_cast<float>(RecoDecay::pt(p)), static_cast<float>(RecoDecay::eta(p)), static_cast<float>(RecoDecay::phi(p))};
+  return {.pt = static_cast<float>(RecoDecay::pt(p)), .eta = static_cast<float>(RecoDecay::eta(p)), .phi = static_cast<float>(RecoDecay::phi(p))};
 }
 
 /// momentum of the daughters in the rest frame of a mother with mass m decaying into masses m1 and m2
+/// In the rest frame the daughters are back to back with equal |q|, and E1 + E2 = m. With E2^2 = q^2 + m2^2
+/// = E1^2 - m1^2 + m2^2 this gives E1 = (m^2 + m1^2 - m2^2) / 2m and q = sqrt(E1^2 - m1^2)
+/// (= sqrt(lambda(m^2, m1^2, m2^2)) / 2m with the Kallen function lambda). q depends on the masses only, so it is
+/// not stored. Since m is the invariant mass computed with the same m1/m2 hypotheses, q is exactly the rest
+/// frame momentum of the measured daughters (and never below threshold, up to rounding).
 inline double twoBodyMomentum(double m, double m1, double m2)
 {
   // energy of d1 in the rest frame: E1 = (m^2 + m1^2 - m2^2) / 2m
@@ -156,13 +221,19 @@ inline double twoBodyMomentum(double m, double m1, double m2)
 }
 
 /// rest frame angles of d1 (mass m1) for a two-body decay into d1 and d2, from the daughter momenta (lab frame)
+/// Steps:
+///   1. build the mother 4-vector P = p1 + p2 from the daughter 4-vectors (mass hypotheses m1, m2)
+///   2. boost d1 into the rest frame of P (still in lab axis components)
+///   3. rotate it into the rest frame axes (ex, ey, ez) with the inverse of restFrameAxes
+///   4. read off its polar angle (thetaStar) and azimuth (psiStar, mapped to [0, 2pi))
+/// Only the direction of d1 is kept: its size is q = twoBodyMomentum(M, m1, m2), and d2* = -d1*.
 inline RestFrameAngles computeRestFrameAngles(Vec3 const& p1, Vec3 const& p2, double m1, double m2)
 {
   const detail::PxPyPzMVector d1(p1[0], p1[1], p1[2], m1);
   const auto mother = d1 + detail::PxPyPzMVector(p2[0], p2[1], p2[2], m2);
   // d1 in the rest frame, expressed in the rest frame axes
   const detail::Polar3DVector d1Star(detail::restFrameAxes(mother.Vect()).Inverse()(ROOT::Math::Boost(mother.BoostToCM())(d1).Vect()));
-  return {static_cast<float>(d1Star.Theta()), static_cast<float>(RecoDecay::constrainAngle(d1Star.Phi()))};
+  return {.thetaStar = static_cast<float>(d1Star.Theta()), .psiStar = static_cast<float>(RecoDecay::constrainAngle(d1Star.Phi()))};
 }
 
 /// invariant mass of two particles
@@ -172,12 +243,21 @@ inline double invariantMass(Vec3 const& p1, Vec3 const& p2, double m1, double m2
 }
 
 /// daughter momenta (lab frame) of a two-body decay, inverse of computeRestFrameAngles
+/// Steps (the reverse of computeRestFrameAngles):
+///   1. d1 in the rest frame: size q = twoBodyMomentum(mass, m1, m2), direction (thetaStar, psiStar) in the
+///      (ex, ey, ez) axes
+///   2. rotate it to lab axis components with restFrameAxes (still in the rest frame)
+///   3. boost the 4-vector (q, E1*) to the lab with the mother velocity, see the explicit formulas in the file
+///      documentation
+///   4. d2 = p(M) - d1 from 3-momentum conservation in the lab
+/// The energy of d2 is consistent automatically: the mother 4-vector has the stored invariant mass, which was
+/// computed with the same mass hypotheses.
 inline DaughterMomenta reconstructDaughters(Vec3 const& motherMomentum, double mass, double m1, double m2, double thetaStar, double psiStar)
 {
   const detail::PxPyPzMVector mother(motherMomentum[0], motherMomentum[1], motherMomentum[2], mass);
   const detail::XYZVector d1Star(detail::restFrameAxes(mother.Vect())(detail::Polar3DVector(twoBodyMomentum(mass, m1, m2), thetaStar, psiStar)));
   const auto d1 = detail::boostToLab(mother)(detail::PxPyPzMVector(d1Star.X(), d1Star.Y(), d1Star.Z(), m1)).Vect();
-  return {detail::toVec3(d1), detail::toVec3(mother.Vect() - d1)};
+  return {.first = detail::toVec3(d1), .second = detail::toVec3(mother.Vect() - d1)};
 }
 
 inline DaughterMomenta reconstructDaughters(double pt, double eta, double phi, double mass, double m1, double m2, double thetaStar, double psiStar)
@@ -186,6 +266,14 @@ inline DaughterMomenta reconstructDaughters(double pt, double eta, double phi, d
 }
 
 /// Dalitz variables and decay plane orientation of a three-body decay, from the daughter momenta (lab frame)
+/// In the rest frame of M the three momenta add up to zero, so they lie in a plane (the decay plane) and form a
+/// closed triangle. The Dalitz variables fix the shape of the triangle (side lengths, see
+/// reconstructThreeBodyDaughters), so only its orientation in space is left, which takes three angles (like
+/// the Euler angles of a rigid body):
+///   thetaStar, psiStar: direction of d1 in the rest frame axes, exactly as for a two-body decay
+///   chiStar:            rotation of the triangle around the d1 direction, i.e. azimuth of d3 in the frame of
+///                       detail::directionFrame, whose z axis is d1
+/// d2 is not needed: it is fixed by d1 and d3 through momentum conservation.
 inline ThreeBodyDecay computeThreeBodyDecay(Vec3 const& p1, Vec3 const& p2, Vec3 const& p3, double m1, double m2, double m3)
 {
   const detail::PxPyPzMVector d1(p1[0], p1[1], p1[2], m1);
@@ -208,6 +296,18 @@ inline ThreeBodyDecay computeThreeBodyDecay(Vec3 const& p1, Vec3 const& p2, Vec3
 }
 
 /// daughter momenta (lab frame) of a three-body decay, inverse of computeThreeBodyDecay
+/// Steps:
+///   1. rest frame energies from the Dalitz variables. With P = (M, 0) in the rest frame,
+///      m^2(d2 d3) = (P - p1)^2 = M^2 + m1^2 - 2 M E1, so E1 = (M^2 + m1^2 - m^2(d2 d3)) / 2M, likewise
+///      E3 = (M^2 + m3^2 - m^2(d1 d2)) / 2M, and E2 = M - E1 - E3 from energy conservation
+///   2. momenta q_i = sqrt(E_i^2 - m_i^2)
+///   3. opening angle alpha between d1 and d3 from the closed triangle q1 + q2 + q3 = 0:
+///      q2^2 = |q1 + q3|^2 = q1^2 + q3^2 + 2 q1 q3 cos(alpha)
+///   4. place d1 along the z axis of detail::directionFrame (i.e. at (thetaStar, psiStar)) and d3 at polar angle
+///      alpha and azimuth chiStar in that frame, then rotate both to lab axis components
+///   5. boost d1 and d3 to the lab; d2 = p(M) - d1 - d3 from 3-momentum conservation
+/// If q1 or q3 vanishes (edge of the Dalitz plot), alpha is undefined and irrelevant; cos(alpha) is set to 1. The
+/// clamp only protects against rounding of the stored floats.
 inline ThreeBodyDaughterMomenta reconstructThreeBodyDaughters(double pt, double eta, double phi, double mass, double m1, double m2, double m3,
                                                               double m2D1D2, double m2D2D3, double thetaStar, double psiStar, double chiStar)
 {
@@ -230,15 +330,18 @@ inline ThreeBodyDaughterMomenta reconstructThreeBodyDaughters(double pt, double 
   const auto toLab = detail::boostToLab(mother);
   const auto d1 = toLab(detail::PxPyPzMVector(d1Star.X(), d1Star.Y(), d1Star.Z(), m1)).Vect();
   const auto d3 = toLab(detail::PxPyPzMVector(d3Star.X(), d3Star.Y(), d3Star.Z(), m3)).Vect();
-  return {detail::toVec3(d1), detail::toVec3(mother.Vect() - d1 - d3), detail::toVec3(d3)};
+  return {.first = detail::toVec3(d1), .second = detail::toVec3(mother.Vect() - d1 - d3), .third = detail::toVec3(d3)};
 }
 
+/// daughter momenta (lab frame) of a cascade, two chained two-body decays (see the file documentation):
+/// first Xi/Omega -> bachelor Lambda with the cascade mass and the PDG Lambda mass, then Lambda -> pos neg with the
+/// reconstructed Lambda 3-momentum and the measured Lambda mass v0Mass
 inline CascadeDaughterMomenta reconstructCascadeDaughters(double pt, double eta, double phi, double mass, double mBachelor, double thetaStar, double psiStar,
                                                           double v0Mass, double mPos, double mNeg, double v0ThetaStar, double v0PsiStar)
 {
   const auto first = reconstructDaughters(pt, eta, phi, mass, mBachelor, o2::constants::physics::MassLambda, thetaStar, psiStar);
   const auto second = reconstructDaughters(first.second, v0Mass, mPos, mNeg, v0ThetaStar, v0PsiStar);
-  return {first.first, second.first, second.second};
+  return {.bachelor = first.first, .pos = second.first, .neg = second.second};
 }
 
 /// trajectory of a charged particle in a uniform solenoidal field
@@ -270,7 +373,25 @@ struct AngularPositions {
 /// through the primary vertex), magField in kG. A position is invalid if the trajectory never reaches the radius after its
 /// starting point (e.g. a daughter of a decay outside the radius, or a curler).
 /// Everything that does not depend on the radius (curvature, centre of the circle, ...) is computed once for all radii.
-/// For a particle starting at the primary vertex phi is phi - asin(0.3 * B * R / (2 * signedPt)), the usual phi*.
+/// For a particle starting at the primary vertex phi is phi - asin(0.3 * B * R / (2 * signedPt)) (B in T, R in m, pt in
+/// GeV/c), the usual phi*.
+///
+/// Physics: in a uniform field B along the beam axis the Lorentz force q v x B has no z component, so pt and pz are
+/// constant and the particle moves on a helix: a circle in the transverse plane, with z rising linearly with the
+/// path length s_T in the transverse plane, dz/ds_T = pz / pt = tan(lambda) = sinh(eta).
+///   - radius of the circle: rho [m] = pt [GeV/c] / (0.2998 |q| B [T]) (|q| = 1, 0.2998 = c / 10^9 in m/s), i.e. with B
+///     in kG and rho in cm: rho [cm] = pt [GeV/c] / (2.998e-4 |B [kG]|), where 2.998e-4 = |o2::constants::math::B2C|
+///     (the exact constant matters: rounding it to 0.3 shifts phi by up to ~2e-3 rad for soft tracks at large radii)
+///   - sense of rotation: a positive particle in a field along +z turns clockwise seen from +z (its azimuth
+///     decreases); s = sign(signedPt * B) is +1 for clockwise and -1 for anticlockwise motion
+///   - eta of the position (not of the momentum!) seen from the primary vertex: a point at transverse radius R and
+///     height z has eta = asinh(z / R)
+/// Three cases are handled:
+///   - B = 0: straight line from the starting point
+///   - start at the primary vertex: the circle passes through the origin, and the closed form phi* is used
+///   - start displaced (decay daughters): general intersection of the circle with the cylinder of radius R
+/// Only the first crossing after the starting point counts; a starting point outside the radius (decay outside)
+/// gives an invalid position, even if a curling track could come back to the radius.
 template <std::size_t N>
 AngularPositions<N> angularPositionsAtRadii(Trajectory const& trajectory, std::array<float, N> const& radii, float magField)
 {
@@ -290,7 +411,8 @@ AngularPositions<N> angularPositionsAtRadii(Trajectory const& trajectory, std::a
   };
 
   if (magField == 0.f) {
-    // straight line: solve |start + t * u| = radius for t > 0
+    // straight line: solve |start + t * u| = radius for t > 0, i.e. t^2 + 2 b t + r0^2 - radius^2 = 0 with b = start . u;
+    // for r0 < radius the roots have opposite signs, the positive one is the crossing in flight direction
     const double ux = std::cos(phi0);
     const double uy = std::sin(phi0);
     const double b = trajectory.x0 * ux + trajectory.y0 * uy;
@@ -305,13 +427,15 @@ AngularPositions<N> angularPositionsAtRadii(Trajectory const& trajectory, std::a
     return positions;
   }
 
-  // radius of curvature in cm: pt (GeV) / (0.3 * B (T)) in m; the momentum turns clockwise (seen from +z) for s > 0
-  const double rho = 100. * pt / (0.3 * 0.1 * std::abs(magField));
+  // radius of curvature in cm (pt in GeV/c, magField in kG); the momentum turns clockwise (seen from +z) for s > 0
+  const double rho = pt / (std::abs(o2::constants::math::B2C) * std::abs(magField));
   const double s = (trajectory.signedPt * magField > 0.f) ? 1. : -1.;
 
   if (r0 == 0.) {
     // starting at the primary vertex: after turning by the angle a, the chord to the position has length 2 rho sin(a / 2)
-    // and points along phi0 - s * a / 2
+    // and points along phi0 - s * a / 2 (the chord bisects the turning angle, as for any circular arc). The chord is
+    // the position vector, so the radius is reached at sin(a / 2) = radius / (2 rho); no solution means the track
+    // curls up before (2 rho < radius, i.e. pt too low to reach the radius). The transverse path length is rho * a.
     for (std::size_t i = 0; i < N; i++) {
       const double sinHalfTurning = radii[i] / (2. * rho);
       if (sinHalfTurning > 1.) {
@@ -324,6 +448,9 @@ AngularPositions<N> angularPositionsAtRadii(Trajectory const& trajectory, std::a
   }
 
   // centre of the circle; the direction at turning angle a is phi0 - s * a, the position is c - rhoSigned * (sin, -cos)
+  // The centre lies at distance rho perpendicular to the momentum, to the right (left) of it for clockwise (anticlockwise)
+  // motion: c = start + rhoSigned * (sin(phi0), -cos(phi0)). A point on the circle where the momentum has azimuth phi is
+  // c - rhoSigned * (sin(phi), -cos(phi)), which gives back the start at phi = phi0.
   const double rhoSigned = s * rho;
   const double cx = trajectory.x0 + rhoSigned * std::sin(phi0);
   const double cy = trajectory.y0 - rhoSigned * std::cos(phi0);
@@ -338,11 +465,13 @@ AngularPositions<N> angularPositionsAtRadii(Trajectory const& trajectory, std::a
       continue;
     }
     // |c - rhoSigned * (sin phi, -cos phi)| = radius  <=>  sin(phi - beta) = a
+    // (square it: c^2 + rho^2 - 2 rhoSigned c (cos(beta) sin(phi) - sin(beta) cos(phi)) = radius^2, with c = |c| (cos, sin)(beta))
     const double a = (c * c + rho * rho - radius * radius) / (2. * rhoSigned * c);
     if (std::abs(a) > 1.) {
       continue; // the circle does not reach the radius
     }
     // two crossings, take the one reached first (smallest positive turning angle; the start lies inside the radius)
+    // phi = beta + asin(a) or phi = beta + pi - asin(a); the turning angle to reach phi is s * (phi0 - phi), mapped to [0, 2pi)
     const double asinA = std::asin(a);
     const double turning = std::min(RecoDecay::constrainAngle(s * (phi0 - beta - asinA)),
                                     RecoDecay::constrainAngle(s * (phi0 - beta - o2::constants::math::PI + asinA)));
@@ -359,7 +488,7 @@ inline std::optional<AngularPosition> angularPositionAtRadius(Trajectory const& 
   if (!positions.valid[0]) {
     return std::nullopt;
   }
-  return AngularPosition{positions.phi[0], positions.eta[0]};
+  return AngularPosition{.phi = positions.phi[0], .eta = positions.eta[0]};
 }
 
 } // namespace o2::analysis::femto::decaykinematics

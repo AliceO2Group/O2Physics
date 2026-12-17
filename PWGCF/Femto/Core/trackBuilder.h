@@ -764,7 +764,7 @@ class TrackBuilder
       return;
     }
     mTrackSelection.configure(registry, config, filter);
-    mTrackSelection.printSelections(TrackSelsName);
+    mTrackSelection.printSelections(static_cast<const char*>(TrackSelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -797,7 +797,7 @@ class TrackBuilder
   /// onNewTrack() is called exactly once for every new track row, e.g. to write the matching FTrackLabels row in mc
   /// processing, which keeps the label table joinable with the track table
   template <modes::Track type, typename T1, typename T2, typename T3, typename F>
-  bool fillTrack(T1 const& track, T2& trackProducts, T3& collisionBuilder, F&& onNewTrack)
+  bool fillTrack(T1 const& track, T2& trackProducts, T3& collisionBuilder, F const& onNewTrack)
   {
     if (!mProduceTracks && !mProduceLiteTracks) {
       return false;
@@ -985,7 +985,7 @@ class TrackBuilder
   }
 
   template <typename T1, typename T2, typename F>
-  int64_t getDaughterRow(T1 const& daughter, T2& trackProducts, F&& onNewDaughter)
+  int64_t getDaughterRow(T1 const& daughter, T2& trackProducts, F const& onNewDaughter)
   {
     auto result = utils::getIndex(daughter.globalIndex(), mDaughterIndexMap);
     if (result) {
@@ -1190,7 +1190,7 @@ class TrackBuilderDerivedToDerived
 
   /// onNewTrack() is called exactly once for every new track row, e.g. to copy its FTrackLabels row in mc processing
   template <typename T1, typename T2, typename T3, typename F>
-  int64_t fillTrack(T1 const& track, T2& trackProducts, T3& collisionProducts, F&& onNewTrack)
+  int64_t fillTrack(T1 const& track, T2& trackProducts, T3& collisionProducts, F const& onNewTrack)
   {
     auto index = utils::getIndex(track.globalIndex(), indexMap);
     if (index) { // protect against double filling
@@ -1274,14 +1274,14 @@ class TrackBuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename F>
-  int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& /*trackProducts*/, F&& onNewDaughter)
+  int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& /*trackProducts*/, F const& onNewDaughter)
   {
     auto result = utils::getIndex(daughterId, mDaughterIndexMap);
     if (result) {
       return result.value();
     }
     auto daughter = daughterTable.rawIteratorAt(daughterId - daughterTable.offset());
-    const int64_t row = static_cast<int64_t>(mPendingDaughterTracks.size());
+    const auto row = static_cast<int64_t>(mPendingDaughterTracks.size());
     mPendingDaughterTracks.push_back(daughter.has_track() ? daughter.trackId() : -1);
     onNewDaughter(daughter);
     mDaughterIndexMap.emplace(daughterId, row);

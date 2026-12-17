@@ -585,7 +585,7 @@ class CascadeBuilder
       return;
     }
     mCascadeSelection.configure(registry, config, filter);
-    mCascadeSelection.printSelections(CascadeSelsName);
+    mCascadeSelection.printSelections(static_cast<const char*>(CascadeSelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -794,7 +794,7 @@ class CascadeBuilder
 
   /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter labels in mc processing)
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename F>
-  void fillDaughterRows(T1 const& bachelor, T2 const& posDaughter, T3 const& negDaughter, T4& trackProducts, T5& trackBuilder, F&& onNewDaughter)
+  void fillDaughterRows(T1 const& bachelor, T2 const& posDaughter, T3 const& negDaughter, T4& trackProducts, T5& trackBuilder, F const& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;

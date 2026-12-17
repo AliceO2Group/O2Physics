@@ -413,7 +413,7 @@ class PhotonBuilder
       return;
     }
     mPhotonSelection.configure(registry, config, filter);
-    mPhotonSelection.printSelections(PhotonSelsName);
+    mPhotonSelection.printSelections(static_cast<const char*>(PhotonSelsName));
     LOG(info) << "Initialization done...";
   }
 
