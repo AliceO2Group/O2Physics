@@ -62,8 +62,8 @@ DECLARE_SOA_COLUMN(GenPt, genPt, float); // Signed transverse momentum of the ge
 DECLARE_SOA_COLUMN(GenEta, genEta, float);
 DECLARE_SOA_COLUMN(GenPhi, genPhi, float);
 DECLARE_SOA_COLUMN(GenDecayLength, genDecayLength, float);
-DECLARE_SOA_COLUMN(PdgDoubleOmega, pdgDoubleOmega, int);
-DECLARE_SOA_COLUMN(GenMotherId, genMotherId, int64_t); // MC particle index within the input dataframe.
+DECLARE_SOA_COLUMN(PdgDoubleOmega, pdgDoubleOmega, int); // +-1060020020: true double Omega, +-33343334: two primary Omegas, 0: other background.
+DECLARE_SOA_COLUMN(GenMotherId, genMotherId, int64_t);   // MC particle index within the input dataframe.
 DECLARE_SOA_COLUMN(IsReco, isReco, bool);
 // Truth of the daughter tracks of the reconstructed candidates (processMC, processMCFromSkim; 0 for the other rows):
 // four bits per daughter, in the order of the detector map (Omega kaon, Omega proton, Omega pion, direct proton,
