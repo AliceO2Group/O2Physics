@@ -18,6 +18,7 @@
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
@@ -62,6 +63,7 @@
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
+using namespace o2::aod::rctsel;
 using namespace constants::math;
 
 // define the filtered collisions and tracks
@@ -123,8 +125,10 @@ struct PidDiHadron {
     O2_DEFINE_CONFIGURABLE(cfgCentTableUnavailable, bool, false, "if a dataset does not provide centrality information")
     O2_DEFINE_CONFIGURABLE(cfgCutCentMin, float, 60.0f, "Minimum centrality for collision")
     O2_DEFINE_CONFIGURABLE(cfgCutCentMax, float, 80.0f, "Maximum centrality for collision")
-    O2_DEFINE_CONFIGURABLE(cfgUseCol2ForMixedEvSel, bool, true, "Use Mult/Cent cut on collision 2 during mixed event");
-    Configurable<LabeledArray<int>> cfgUseEventCuts{"cfgUseEventCuts", {LongArrayInt.front().data(), 14, 1, {"Filtered Events", "Sel8", "kNoTimeFrameBorder", "kNoITSROFrameBorder", "kNoSameBunchPileup", "kIsGoodZvtxFT0vsPV", "kNoCollInTimeRangeStandard", "kIsGoodITSLayersAll", "kIsGoodITSLayer0123", "kNoCollInRofStandard", "kNoHighMultCollInPrevRof", "Occupancy", "Multcorrelation", "T0AV0ACut"}, {"EvCuts"}}, "Labeled array (int) for various cuts on resonances"};
+    O2_DEFINE_CONFIGURABLE(cfgUseCol2ForMixedEvSel, bool, true, "Use Mult/Cent cut on collision 2 during mixed event")
+    O2_DEFINE_CONFIGURABLE(cfgEvSelRCTflags, std::string, "", "Keep empty to disable, usage: 'CentralBarrelTracking (CBT)', 'CBT_hadronPID' ")
+    Configurable<std::vector<int>> cfgRunRemoveList{"cfgRunRemoveList", std::vector<int>{-1}, "Excluded run numbers; To use this RunsRemoved switch should be turned on in cfgUseEventCuts"};
+    Configurable<LabeledArray<int>> cfgUseEventCuts{"cfgUseEventCuts", {LongArrayInt.front().data(), 16, 1, {"Filtered Events", "RCTflags", "RunsRemoved", "Sel8", "kNoTimeFrameBorder", "kNoITSROFrameBorder", "kNoSameBunchPileup", "kIsGoodZvtxFT0vsPV", "kNoCollInTimeRangeStandard", "kIsGoodITSLayersAll", "kIsGoodITSLayer0123", "kNoCollInRofStandard", "kNoHighMultCollInPrevRof", "Occupancy", "Multcorrelation", "T0AV0ACut"}, {"EvCuts"}}, "Labeled array (int) for various cuts on resonances"};
   } cfgEvSel;
 
   struct : ConfigurableGroup {
@@ -138,6 +142,9 @@ struct PidDiHadron {
     Configurable<LabeledArray<float>> cfgTrackCuts{"cfgTrackCuts", {LongArrayFloat.front().data(), 10, 2, {"PtMin", "PtMax", "EtaCut", "Chi2PrTpcCls", "TpcCluster", "TpcCrossedRows", "ItsCluster", "DCAz", "DCAzNsigma", "DCAxyNsigma"}, {"General", "SelNch"}}, "Labeled array for track selections"};
     O2_DEFINE_CONFIGURABLE(cfgMCTrigIsPhysPrim, bool, false, "Switch for using only physical primary trigger particles in MC correlations");
     O2_DEFINE_CONFIGURABLE(cfgMCAsscIsPhysPrim, bool, false, "Switch for using only physical primary associated particles in MC correlations");
+    O2_DEFINE_CONFIGURABLE(cfgMCNchIsPhysPrim, bool, false, "Switch for using only physical primary particles for Nch calculation");
+    O2_DEFINE_CONFIGURABLE(cfgMCIncludeLeptons, bool, false, "Switch for including electrons and muons as charged particles");
+    O2_DEFINE_CONFIGURABLE(cfgMCNchIncludeLeptons, bool, false, "Switch for including electrons and muons as charged particles");
   } cfgTrkSel;
 
   struct : ConfigurableGroup {
@@ -319,6 +326,8 @@ struct PidDiHadron {
 
   enum EventCutTypes {
     FilteredEvents = 0,
+    UseRCTflags,
+    UseRunRemoval,
     AfterSel8,
     UseNoTimeFrameBorder,
     UseNoITSROFrameBorder,
@@ -331,8 +340,7 @@ struct PidDiHadron {
     UseNoHighMultCollInPrevRof,
     UseOccupancy,
     UseMultCorrCut,
-    UseT0AV0ACut,
-    NumEventCuts
+    UseT0AV0ACut
   };
   enum TrackCuts {
     TrkCutPtMin = 0,
@@ -376,15 +384,21 @@ struct PidDiHadron {
     Before = 0,
     After
   };
+  enum InfoType {
+    IsData = 0,
+    IsMC
+  };
 
   std::array<std::array<float, 2>, 10> trackCuts{};
-  std::array<std::array<int, 1>, 14> eventCuts{};
+  std::array<std::array<int, 1>, 16> eventCuts{};
   std::array<std::array<float, 3>, 6> nSigmaVals{};
   std::array<std::array<float, 2>, 15> resoCutVals{};
   std::array<std::array<int, 2>, 7> resoSwitchVals{};
   // persistent caches
   std::vector<float> efficiencyAssociatedCache;
   std::vector<int> useAssociatedCache;
+
+  RCTFlagsChecker rctChecker{"CBT"};
 
   void init(InitContext&)
   {
@@ -436,9 +450,11 @@ struct PidDiHadron {
     }
 
     // Event Counter
-    if ((doprocessSame || doprocessSameReso || doprocessMCPID) && cfgEvSel.cfgUseAdditionalEventCut) {
-      histos.add("hEventCount", "Number of Events;; Count", {HistType::kTH1D, {{15, -0.5, 14.5}}});
+    if ((doprocessSame || doprocessSameReso) && cfgEvSel.cfgUseAdditionalEventCut) {
+      histos.add("hEventCount", "Number of Events;; Count", {HistType::kTH1D, {{16, -0.5, 15.5}}});
       histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(FilteredEvents + 1, "Filtered events");
+      histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(UseRCTflags + 1, "RCTflags");
+      histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(UseRunRemoval + 1, "RunsRemoved");
       histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(AfterSel8 + 1, "After sel8");
       histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(UseNoTimeFrameBorder + 1, "kNoTimeFrameBorder");
       histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(UseNoITSROFrameBorder + 1, "kNoITSROFrameBorder");
@@ -634,34 +650,6 @@ struct PidDiHadron {
       }
     }
 
-    if (doprocessMCPID) {
-      histos.add("hNsigmaPionTruePositives", "hNsigmaPionTruePositives", {HistType::kTH1D, {axisPtTrigger}});     // Fraction of particles that are pions and selected as pions
-      histos.add("hNsigmaKaonTruePositives", "hNsigmaKaonTruePositives", {HistType::kTH1D, {axisPtTrigger}});     // Fraction of particles that are kaons and selected as kaons
-      histos.add("hNsigmaProtonTruePositives", "hNsigmaProtonTruePositives", {HistType::kTH1D, {axisPtTrigger}}); // Fraction of particles that are protons and selected as protons
-
-      histos.add("hNsigmaPionSelected", "hNsigmaPionSelected", {HistType::kTH1D, {axisPtTrigger}});
-      histos.add("hNsigmaKaonSelected", "hNsigmaKaonSelected", {HistType::kTH1D, {axisPtTrigger}});
-      histos.add("hNsigmaProtonSelected", "hNsigmaProtonSelected", {HistType::kTH1D, {axisPtTrigger}});
-
-      histos.add("hNsigmaPionTrue", "hNsigmaPionTrue", {HistType::kTH1D, {axisPtTrigger}});     // All true pions from MC
-      histos.add("hNsigmaKaonTrue", "hNsigmaKaonTrue", {HistType::kTH1D, {axisPtTrigger}});     // All true kaons from MC
-      histos.add("hNsigmaProtonTrue", "hNsigmaProtonTrue", {HistType::kTH1D, {axisPtTrigger}}); // All true protons from MC
-
-      histos.add("TpcdEdx_ptwise_pi", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-      histos.add("TpcdEdx_ptwise_ka", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-      histos.add("TpcdEdx_ptwise_pr", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-
-      histos.add("ExpTpcdEdx_ptwise_pi", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-      histos.add("ExpTpcdEdx_ptwise_ka", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-      histos.add("ExpTpcdEdx_ptwise_pr", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-
-      histos.add("TpcdEdx_ptwise_pi_physprim", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-      histos.add("TpcdEdx_ptwise_ka_physprim", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-      histos.add("TpcdEdx_ptwise_pr_physprim", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-
-      histos.add("TpcdEdx_ptwise_all_physprim", "", {HistType::kTHnSparseD, {{axisPtTrigger, axisTpcSignal, axisNsigmaTOF}}});
-    }
-
     histos.add("eventcount", "bin", {HistType::kTH1F, {{4, 0, 4, "bin"}}}); // histogram to see how many events are in the same and mixed event
 
     LOGF(info, "Initializing correlation container");
@@ -690,6 +678,11 @@ struct PidDiHadron {
       sameReso.setObject(new DihadronContainer("sameEvent", "sameEvent", corrAxisReso));
       mixedReso.setObject(new DihadronContainer("mixedEvent", "mixedEvent", corrAxisReso));
     }
+
+    if (eventCuts[UseRCTflags][EvCut1] != 0 && !cfgEvSel.cfgEvSelRCTflags.value.empty()) {
+      rctChecker.init(cfgEvSel.cfgEvSelRCTflags.value); // override initialzation
+    }
+
     LOGF(info, "End of init");
   }
 
@@ -964,21 +957,52 @@ struct PidDiHadron {
   }
 
   template <typename TTracks>
-  void nchCounter(const TTracks& tracks, double& multiplicity) // function to count the number of tracks in the event and fill the histogram
+  void nchCounter(const TTracks& tracks, double& multiplicity, InfoType type) // function to count the number of tracks in the event and fill the histogram
   {
-    double nTracksCorrected = 0;
-    float weightNch = 1.0f;
-    for (auto const& track : tracks) {
-      if (!trackSelectedForNch(track)) {
-        continue;
+    double count = 0.0;
+
+    if (type == IsData) {
+      double nTracksCorrected = 0;
+      float weightNch = 1.0f;
+      for (auto const& track : tracks) {
+        if constexpr (requires { track.dcaXY(); track.tpcNClsFound(); }) {
+          if (!trackSelectedForNch(track)) {
+            continue;
+          }
+
+          if (!getEfficiencyCorrectionNch(weightNch, track.pt())) {
+            continue;
+          }
+          nTracksCorrected += weightNch;
+        }
+      }
+      count = nTracksCorrected;
+    } else if (type == IsMC) {
+      for (auto const& track : tracks) {
+        if constexpr (requires { track.pdgCode(); track.isPhysicalPrimary(); }) {
+          if (cfgTrkSel.cfgMCNchIsPhysPrim && !track.isPhysicalPrimary()) {
+            continue;
+          }
+
+          if (track.pt() <= trackCuts[TrkCutPtMin][UseNchSelCuts] || track.pt() >= trackCuts[TrkCutPtMax][UseNchSelCuts] || std::abs(track.eta()) >= trackCuts[TrkCutEtaCut][UseNchSelCuts]) {
+            continue;
+          }
+
+          const int pdgCode = std::abs(track.pdgCode());
+          const bool selectedHadron = pdgCode == PDG_t::kPiPlus || pdgCode == PDG_t::kKPlus || pdgCode == PDG_t::kProton;
+          const bool selectedLepton = pdgCode == PDG_t::kElectron || pdgCode == PDG_t::kMuonMinus;
+
+          if (!selectedHadron && !(cfgTrkSel.cfgMCNchIncludeLeptons && selectedLepton)) {
+            continue;
+          }
+
+          count += 1.0;
+        }
       }
 
-      if (!getEfficiencyCorrectionNch(weightNch, track.pt())) {
-        continue;
-      }
-      nTracksCorrected += weightNch;
-    }
-    multiplicity = nTracksCorrected;
+    } // end of MC condition
+
+    multiplicity = count;
   }
 
   template <typename TTrack>
@@ -1353,6 +1377,19 @@ struct PidDiHadron {
         continue;
       }
 
+      int pdgcode = std::abs(trig.pdgCode());
+
+      // Selecting charged particles for MC, Possibility to either choose all charged hadrons or just all charged particles
+      if (cfgTrkSel.cfgMCIncludeLeptons) {
+        if ((pdgcode != PDG_t::kPiPlus) && (pdgcode != PDG_t::kKPlus) && (pdgcode != PDG_t::kProton) && (pdgcode != PDG_t::kMuonMinus) && (pdgcode != PDG_t::kElectron)) {
+          continue;
+        }
+      } else {
+        if ((pdgcode != PDG_t::kPiPlus) && (pdgcode != PDG_t::kKPlus) && (pdgcode != PDG_t::kProton)) {
+          continue;
+        }
+      }
+
       auto getPIDcode = [](int x) {
         int pid = -1;
         switch (x) {
@@ -1371,7 +1408,7 @@ struct PidDiHadron {
         return pid;
       };
 
-      int pidIndex = getPIDcode(trig.pdgCode());
+      int pidIndex = getPIDcode(pdgcode);
 
       if (system == SameEvent) {
         if (cfgGeneral.cfgQABasic) {
@@ -1394,6 +1431,19 @@ struct PidDiHadron {
 
         if (cfgTrkSel.cfgMCAsscIsPhysPrim && !assc.isPhysicalPrimary()) {
           continue;
+        }
+
+        int pdgcodeAssc = std::abs(assc.pdgCode());
+
+        // Selecting charged particles for MC, Possibility to either choose all charged hadrons or just all charged particles
+        if (cfgTrkSel.cfgMCIncludeLeptons) {
+          if ((pdgcodeAssc != PDG_t::kPiPlus) && (pdgcodeAssc != PDG_t::kKPlus) && (pdgcodeAssc != PDG_t::kProton) && (pdgcodeAssc != PDG_t::kMuonMinus) && (pdgcodeAssc != PDG_t::kElectron)) {
+            continue;
+          }
+        } else {
+          if ((pdgcodeAssc != PDG_t::kPiPlus) && (pdgcodeAssc != PDG_t::kKPlus) && (pdgcodeAssc != PDG_t::kProton)) {
+            continue;
+          }
         }
 
         if (!cfgGeneral.cfgUsePtOrder && trig.globalIndex() == assc.globalIndex()) {
@@ -1432,11 +1482,33 @@ struct PidDiHadron {
   }
 
   template <typename TCollision>
-  bool selectionEvent(TCollision const& collision, const int mult, const double cent, const bool fillCounter)
+  bool selectionEvent(TCollision const& collision, const int mult, const double cent, const int& runNumber, const bool fillCounter)
   {
+    // Fill all the events after the filter on the collisions
     if (fillCounter) {
       histos.fill(HIST("hEventCount"), FilteredEvents);
     }
+
+    // RCTflag checker
+    if (eventCuts[UseRCTflags][EvCut1] != 0) {
+      if (!rctChecker(collision)) {
+        return false;
+      }
+    }
+    if (fillCounter && eventCuts[UseRCTflags][EvCut1] != 0) {
+      histos.fill(HIST("hEventCount"), UseRCTflags);
+    }
+
+    // Remove specific runs
+    if (eventCuts[UseRunRemoval][EvCut1] != 0 && (std::find(cfgEvSel.cfgRunRemoveList.value.begin(), cfgEvSel.cfgRunRemoveList.value.end(), runNumber) != cfgEvSel.cfgRunRemoveList.value.end())) {
+      return false;
+    }
+
+    if (fillCounter && eventCuts[UseRunRemoval][EvCut1] != 0) {
+      histos.fill(HIST("hEventCount"), UseRunRemoval);
+    }
+
+    // Selection bit: sel8
     if (!collision.sel8()) {
       return false;
     }
@@ -1444,92 +1516,93 @@ struct PidDiHadron {
       histos.fill(HIST("hEventCount"), AfterSel8);
     }
 
-    if (eventCuts[UseNoTimeFrameBorder][EvCut1] && !collision.selection_bit(aod::evsel::kNoTimeFrameBorder)) {
+    // NoTimeFrameBorder selection
+    if (eventCuts[UseNoTimeFrameBorder][EvCut1] != 0 && !collision.selection_bit(aod::evsel::kNoTimeFrameBorder)) {
       return false;
     }
-    if (fillCounter && eventCuts[UseNoTimeFrameBorder][EvCut1]) {
+    if (fillCounter && eventCuts[UseNoTimeFrameBorder][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseNoTimeFrameBorder);
     }
 
-    if (eventCuts[UseNoITSROFrameBorder][EvCut1] && !collision.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
+    if (eventCuts[UseNoITSROFrameBorder][EvCut1] != 0 && !collision.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
       return false;
     }
-    if (fillCounter && eventCuts[UseNoITSROFrameBorder][EvCut1]) {
+    if (fillCounter && eventCuts[UseNoITSROFrameBorder][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseNoITSROFrameBorder);
     }
 
-    if (eventCuts[UseNoSameBunchPileup][EvCut1] && !collision.selection_bit(aod::evsel::kNoSameBunchPileup)) {
+    if (eventCuts[UseNoSameBunchPileup][EvCut1] != 0 && !collision.selection_bit(aod::evsel::kNoSameBunchPileup)) {
       // rejects collisions which are associated with the same "found-by-T0" bunch crossing
       // https://indico.cern.ch/event/1396220/#1-event-selection-with-its-rof
       return false;
     }
-    if (fillCounter && eventCuts[UseNoSameBunchPileup][EvCut1]) {
+    if (fillCounter && eventCuts[UseNoSameBunchPileup][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseNoSameBunchPileup);
     }
 
-    if (eventCuts[UseGoodZvtxFT0vsPV][EvCut1] && !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
+    if (eventCuts[UseGoodZvtxFT0vsPV][EvCut1] != 0 && !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
       // removes collisions with large differences between z of PV by tracks and z of PV from FT0 A-C time difference
       // use this cut at low multiplicities with caution
       return false;
     }
-    if (fillCounter && eventCuts[UseGoodZvtxFT0vsPV][EvCut1]) {
+    if (fillCounter && eventCuts[UseGoodZvtxFT0vsPV][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseGoodZvtxFT0vsPV);
     }
 
-    if (eventCuts[UseNoCollInTimeRangeStandard][EvCut1] && !collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard)) {
+    if (eventCuts[UseNoCollInTimeRangeStandard][EvCut1] != 0 && !collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard)) {
       // no collisions in specified time range
       return false;
     }
 
-    if (fillCounter && eventCuts[UseNoCollInTimeRangeStandard][EvCut1]) {
+    if (fillCounter && eventCuts[UseNoCollInTimeRangeStandard][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseNoCollInTimeRangeStandard);
     }
 
-    if (eventCuts[UseGoodITSLayersAll][EvCut1] && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
+    if (eventCuts[UseGoodITSLayersAll][EvCut1] != 0 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
       // from Jan 9 2025 AOT meeting
       // cut time intervals with dead ITS staves
       return false;
     }
 
-    if (fillCounter && eventCuts[UseGoodITSLayersAll][EvCut1]) {
+    if (fillCounter && eventCuts[UseGoodITSLayersAll][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseGoodITSLayersAll);
     }
 
-    if (eventCuts[UseGoodITSLayer0123][EvCut1] && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayer0123)) {
+    if (eventCuts[UseGoodITSLayer0123][EvCut1] != 0 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayer0123)) {
       return false;
     }
-    if (fillCounter && eventCuts[UseGoodITSLayer0123][EvCut1]) {
+    if (fillCounter && eventCuts[UseGoodITSLayer0123][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseGoodITSLayer0123);
     }
 
-    if (eventCuts[UseNoCollInRofStandard][EvCut1] && !collision.selection_bit(o2::aod::evsel::kNoCollInRofStandard)) {
+    if (eventCuts[UseNoCollInRofStandard][EvCut1] != 0 && !collision.selection_bit(o2::aod::evsel::kNoCollInRofStandard)) {
       // no other collisions in this Readout Frame with per-collision multiplicity above threshold
       return false;
     }
 
-    if (fillCounter && eventCuts[UseNoCollInRofStandard][EvCut1]) {
+    if (fillCounter && eventCuts[UseNoCollInRofStandard][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseNoCollInRofStandard);
     }
 
-    if (eventCuts[UseNoHighMultCollInPrevRof][EvCut1] && !collision.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof)) {
+    if (eventCuts[UseNoHighMultCollInPrevRof][EvCut1] != 0 && !collision.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof)) {
       // veto an event if FT0C amplitude in previous ITS ROF is above threshold
       return false;
     }
-    if (fillCounter && eventCuts[UseNoHighMultCollInPrevRof][EvCut1]) {
+    if (fillCounter && eventCuts[UseNoHighMultCollInPrevRof][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseNoHighMultCollInPrevRof);
     }
 
     auto multNTracksPV = collision.multNTracksPV();
     auto occupancy = collision.trackOccupancyInTimeRange();
 
-    if (eventCuts[UseOccupancy][EvCut1] && (occupancy < cfgEvSel.cfgCutOccupancyMin || occupancy > cfgEvSel.cfgCutOccupancyMax)) {
+    if (eventCuts[UseOccupancy][EvCut1] != 0 && (occupancy < cfgEvSel.cfgCutOccupancyMin || occupancy > cfgEvSel.cfgCutOccupancyMax)) {
       return false;
     }
-    if (fillCounter && eventCuts[UseOccupancy][EvCut1]) {
+    if (fillCounter && eventCuts[UseOccupancy][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseOccupancy);
     }
 
-    if (eventCuts[UseMultCorrCut][EvCut1]) {
+    if (eventCuts[UseMultCorrCut][EvCut1] != 0) {
       if (cfgFuncParas.cfgMultPVT0CCutEnabled) {
         if (multNTracksPV < cfgFuncParas.fMultPVT0CCutLow->Eval(cent)) {
           return false;
@@ -1564,15 +1637,15 @@ struct PidDiHadron {
       }
     }
 
-    if (fillCounter && eventCuts[UseMultCorrCut][EvCut1]) {
+    if (fillCounter && eventCuts[UseMultCorrCut][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseMultCorrCut);
     }
 
     // V0A T0A 5 sigma cut
-    if (eventCuts[UseT0AV0ACut][EvCut1] && (std::fabs(collision.multFV0A() - cfgFuncParas.fT0AV0AMean->Eval(collision.multFT0A())) > cfgFuncParas.cfgV0AT0Acut * cfgFuncParas.fT0AV0ASigma->Eval(collision.multFT0A()))) {
+    if (eventCuts[UseT0AV0ACut][EvCut1] != 0 && (std::fabs(collision.multFV0A() - cfgFuncParas.fT0AV0AMean->Eval(collision.multFT0A())) > cfgFuncParas.cfgV0AT0Acut * cfgFuncParas.fT0AV0ASigma->Eval(collision.multFT0A()))) {
       return false;
     }
-    if (fillCounter && eventCuts[UseT0AV0ACut][EvCut1]) {
+    if (fillCounter && eventCuts[UseT0AV0ACut][EvCut1] != 0) {
       histos.fill(HIST("hEventCount"), UseT0AV0ACut);
     }
 
@@ -1582,10 +1655,11 @@ struct PidDiHadron {
   void processSame(FilteredCollisions::iterator const& collision, FilteredTracks const& tracks, aod::BCsWithTimestamps const&)
   {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
+    int runNumber = bc.runNumber();
     float weightCent = 1.0f;
     float cent = cfgEvSel.cfgCentTableUnavailable ? -1.f : getCentrality(collision);
 
-    if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision, tracks.size(), cent, true)) {
+    if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision, tracks.size(), cent, runNumber, true)) {
       return;
     }
 
@@ -1601,7 +1675,7 @@ struct PidDiHadron {
     auto multiplicity = static_cast<double>(tracks.size());
 
     if (cfgGeneral.cfgStrictTrackCounter) {
-      nchCounter(tracks, multiplicity);
+      nchCounter(tracks, multiplicity, IsData);
       histos.fill(HIST("Nch_corrected"), multiplicity);
     }
 
@@ -1645,10 +1719,13 @@ struct PidDiHadron {
       float cent1 = cfgEvSel.cfgCentTableUnavailable ? -1.f : getCentrality(collision1);
       float cent2 = cfgEvSel.cfgCentTableUnavailable ? -1.f : getCentrality(collision2);
 
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), cent1, false)) {
+      auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
+      int runNumber = bc.runNumber();
+
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), runNumber, cent1, false)) {
         continue;
       }
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), cent2, false)) {
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), runNumber, cent2, false)) {
         continue;
       }
 
@@ -1656,7 +1733,7 @@ struct PidDiHadron {
         continue;
       }
 
-      if (!cfgEvSel.cfgSelCollByNch && !cfgEvSel.cfgCentTableUnavailable && (cent2 < cfgEvSel.cfgCutCentMin || cent2 >= cfgEvSel.cfgCutCentMax)) {
+      if (!cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && !cfgEvSel.cfgCentTableUnavailable && (cent2 < cfgEvSel.cfgCutCentMin || cent2 >= cfgEvSel.cfgCutCentMax)) {
         continue;
       }
 
@@ -1664,9 +1741,9 @@ struct PidDiHadron {
       auto multiplicity2 = static_cast<double>(tracks2.size());
 
       if (cfgGeneral.cfgStrictTrackCounter) {
-        nchCounter(tracks1, multiplicity1);
+        nchCounter(tracks1, multiplicity1, IsData);
         if (cfgEvSel.cfgUseCol2ForMixedEvSel) {
-          nchCounter(tracks2, multiplicity2);
+          nchCounter(tracks2, multiplicity2, IsData);
         }
       }
 
@@ -1674,11 +1751,10 @@ struct PidDiHadron {
         continue;
       }
 
-      if (cfgEvSel.cfgSelCollByNch && (multiplicity2 < cfgEvSel.cfgCutMultMin || multiplicity2 >= cfgEvSel.cfgCutMultMax)) {
+      if (cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && (multiplicity2 < cfgEvSel.cfgCutMultMin || multiplicity2 >= cfgEvSel.cfgCutMultMax)) {
         continue;
       }
 
-      auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       loadCorrection(bc.timestamp());
       float eventWeight = 1.0f;
       if (cfgEffWeights.cfgUseEventWeights) {
@@ -1947,10 +2023,11 @@ struct PidDiHadron {
   void processSameReso(FilteredCollisions::iterator const& collision, FilteredTracks const& tracks, aod::BCsWithTimestamps const&, aod::V0Datas const& V0s)
   {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
+    int runNumber = bc.runNumber();
     float weightCent = 1.0f;
     float cent = cfgEvSel.cfgCentTableUnavailable ? -1.f : getCentrality(collision);
 
-    if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision, tracks.size(), cent, true)) {
+    if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision, tracks.size(), runNumber, cent, true)) {
       return;
     }
 
@@ -1966,7 +2043,7 @@ struct PidDiHadron {
     auto multiplicity = static_cast<double>(tracks.size());
 
     if (cfgGeneral.cfgStrictTrackCounter) {
-      nchCounter(tracks, multiplicity);
+      nchCounter(tracks, multiplicity, IsData);
       histos.fill(HIST("Nch_corrected"), multiplicity);
     }
 
@@ -2012,10 +2089,13 @@ struct PidDiHadron {
       float cent2 = cfgEvSel.cfgCentTableUnavailable ? -1.f : getCentrality(collision2);
       float cent1 = cfgEvSel.cfgCentTableUnavailable ? -1.f : getCentrality(collision1);
 
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), cent1, false)) {
+      auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
+      int runNumber = bc.runNumber();
+
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), runNumber, cent1, false)) {
         continue;
       }
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), cent2, false)) {
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), runNumber, cent2, false)) {
         continue;
       }
 
@@ -2023,7 +2103,7 @@ struct PidDiHadron {
         continue;
       }
 
-      if (!cfgEvSel.cfgSelCollByNch && !cfgEvSel.cfgCentTableUnavailable && (cent2 < cfgEvSel.cfgCutCentMin || cent2 >= cfgEvSel.cfgCutCentMax)) {
+      if (!cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && !cfgEvSel.cfgCentTableUnavailable && (cent2 < cfgEvSel.cfgCutCentMin || cent2 >= cfgEvSel.cfgCutCentMax)) {
         continue;
       }
 
@@ -2031,10 +2111,10 @@ struct PidDiHadron {
       auto multiplicity2 = static_cast<double>(tracks2.size());
 
       if (cfgGeneral.cfgStrictTrackCounter) {
-        nchCounter(tracks1, multiplicity1);
+        nchCounter(tracks1, multiplicity1, IsData);
 
         if (cfgEvSel.cfgUseCol2ForMixedEvSel) {
-          nchCounter(tracks2, multiplicity2);
+          nchCounter(tracks2, multiplicity2, IsData);
         }
       }
 
@@ -2042,11 +2122,10 @@ struct PidDiHadron {
         continue;
       }
 
-      if (cfgEvSel.cfgSelCollByNch && (multiplicity2 < cfgEvSel.cfgCutMultMin || multiplicity2 >= cfgEvSel.cfgCutMultMax)) {
+      if (cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && (multiplicity2 < cfgEvSel.cfgCutMultMin || multiplicity2 >= cfgEvSel.cfgCutMultMax)) {
         continue;
       }
 
-      auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       loadCorrection(bc.timestamp());
       float eventWeight = 1.0f;
       if (cfgEffWeights.cfgUseEventWeights) {
@@ -2077,6 +2156,11 @@ struct PidDiHadron {
       histos.fill(HIST("Centrality"), cent);
     }
     auto multiplicity = static_cast<double>(mcTracks.size());
+
+    if (cfgGeneral.cfgStrictTrackCounter) {
+      nchCounter(mcTracks, multiplicity, IsMC);
+    }
+
     histos.fill(HIST("Nch"), multiplicity);
     histos.fill(HIST("zVtx"), mcCollision.posZ());
 
@@ -2134,18 +2218,26 @@ struct PidDiHadron {
         continue;
       }
 
-      if (!cfgEvSel.cfgSelCollByNch && !cfgEvSel.cfgCentTableUnavailable && (cent2 < cfgEvSel.cfgCutCentMin || cent2 >= cfgEvSel.cfgCutCentMax)) {
+      if (!cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && !cfgEvSel.cfgCentTableUnavailable && (cent2 < cfgEvSel.cfgCutCentMin || cent2 >= cfgEvSel.cfgCutCentMax)) {
         continue;
       }
 
       auto multiplicity1 = static_cast<double>(mcTracks1.size());
       auto multiplicity2 = static_cast<double>(mcTracks2.size());
 
+      if (cfgGeneral.cfgStrictTrackCounter) {
+        nchCounter(mcTracks1, multiplicity1, IsMC);
+
+        if (cfgEvSel.cfgUseCol2ForMixedEvSel) {
+          nchCounter(mcTracks2, multiplicity2, IsMC);
+        }
+      }
+
       if (cfgEvSel.cfgSelCollByNch && (multiplicity1 < cfgEvSel.cfgCutMultMin || multiplicity1 >= cfgEvSel.cfgCutMultMax)) {
         continue;
       }
 
-      if (cfgEvSel.cfgSelCollByNch && (multiplicity2 < cfgEvSel.cfgCutMultMin || multiplicity2 >= cfgEvSel.cfgCutMultMax)) {
+      if (cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && (multiplicity2 < cfgEvSel.cfgCutMultMin || multiplicity2 >= cfgEvSel.cfgCutMultMax)) {
         continue;
       }
 
@@ -2160,104 +2252,6 @@ struct PidDiHadron {
     }
   }
   PROCESS_SWITCH(PidDiHadron, processMixedMC, "Process Monte Carlo for mixed event correlations", true);
-
-  void processMCPID(FilteredCollisions::iterator const& collision, FilteredTracksMcLabels const& tracksmc, aod::BCsWithTimestamps const&, aod::McParticles const&)
-  {
-    float cent = -1.;
-    if (!cfgEvSel.cfgCentTableUnavailable) {
-      cent = getCentrality(collision);
-    }
-    if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision, tracksmc.size(), cent, true)) {
-      return;
-    }
-
-    if (cfgEvSel.cfgSelCollByNch && (tracksmc.size() < cfgEvSel.cfgCutMultMin || tracksmc.size() >= cfgEvSel.cfgCutMultMax)) {
-      return;
-    }
-    if (!cfgEvSel.cfgSelCollByNch && !cfgEvSel.cfgCentTableUnavailable && (cent < cfgEvSel.cfgCutCentMin || cent >= cfgEvSel.cfgCutCentMax)) {
-      return;
-    }
-
-    // loop over all tracks
-    for (auto const& track : tracksmc) {
-
-      if (!trackSelected(track)) {
-        continue;
-      }
-
-      int pidIndex = getNsigmaPID(track);
-
-      // Fill Counts for selection through Nsigma cuts
-      if (pidIndex == UsePions) {
-        histos.fill(HIST("hNsigmaPionSelected"), track.pt());
-      }
-      if (pidIndex == UseKaons) {
-        histos.fill(HIST("hNsigmaKaonSelected"), track.pt());
-      }
-      if (pidIndex == UseProtons) {
-        histos.fill(HIST("hNsigmaProtonSelected"), track.pt());
-      }
-
-      if (track.mcParticle().isPhysicalPrimary()) {
-        if (cfgPIDConfigs.cfgPIDParticle == UsePions) {
-          histos.fill(HIST("TpcdEdx_ptwise_all_physprim"), track.pt(), track.tpcSignal(), track.tofNSigmaPi());
-        }
-        if (cfgPIDConfigs.cfgPIDParticle == UseKaons) {
-          histos.fill(HIST("TpcdEdx_ptwise_all_physprim"), track.pt(), track.tpcSignal(), track.tofNSigmaKa());
-        }
-        if (cfgPIDConfigs.cfgPIDParticle == UseProtons) {
-          histos.fill(HIST("TpcdEdx_ptwise_all_physprim"), track.pt(), track.tpcSignal(), track.tofNSigmaPr());
-        }
-      }
-
-      // Check the PDG code for the particles (MC truth) and match with analysed Nsigma PID
-      if (std::abs(track.mcParticle().pdgCode()) == PDG_t::kPiPlus) {
-        histos.fill(HIST("hNsigmaPionTrue"), track.pt());
-        histos.fill(HIST("TpcdEdx_ptwise_pi"), track.pt(), track.tpcSignal(), track.tofNSigmaPi());
-        if (track.mcParticle().isPhysicalPrimary()) {
-          histos.fill(HIST("TpcdEdx_ptwise_pi_physprim"), track.pt(), track.tpcSignal(), track.tofNSigmaPi());
-        }
-
-        double tpcExpSignalPi = track.tpcSignal() - (track.tpcNSigmaPi() * track.tpcExpSigmaPi());
-        histos.fill(HIST("ExpTpcdEdx_ptwise_pi"), track.pt(), tpcExpSignalPi, track.tofNSigmaPi());
-
-        if (pidIndex == UsePions) {
-          histos.fill(HIST("hNsigmaPionTruePositives"), track.pt());
-        }
-      } // Pion condition
-
-      if (std::abs(track.mcParticle().pdgCode()) == PDG_t::kKPlus) {
-        histos.fill(HIST("hNsigmaKaonTrue"), track.pt());
-        histos.fill(HIST("TpcdEdx_ptwise_ka"), track.pt(), track.tpcSignal(), track.tofNSigmaKa());
-        if (track.mcParticle().isPhysicalPrimary()) {
-          histos.fill(HIST("TpcdEdx_ptwise_ka_physprim"), track.pt(), track.tpcSignal(), track.tofNSigmaKa());
-        }
-
-        double tpcExpSignalKa = track.tpcSignal() - (track.tpcNSigmaKa() * track.tpcExpSigmaKa());
-        histos.fill(HIST("ExpTpcdEdx_ptwise_ka"), track.pt(), tpcExpSignalKa, track.tofNSigmaKa());
-
-        if (pidIndex == UseKaons) {
-          histos.fill(HIST("hNsigmaKaonTruePositives"), track.pt());
-        }
-      } // Kaon condition
-
-      if (std::abs(track.mcParticle().pdgCode()) == PDG_t::kProton) {
-        histos.fill(HIST("hNsigmaProtonTrue"), track.pt());
-        histos.fill(HIST("TpcdEdx_ptwise_pr"), track.pt(), track.tpcSignal(), track.tofNSigmaPr());
-        if (track.mcParticle().isPhysicalPrimary()) {
-          histos.fill(HIST("TpcdEdx_ptwise_pr_physprim"), track.pt(), track.tpcSignal(), track.tofNSigmaPr());
-        }
-
-        double tpcExpSignalPr = track.tpcSignal() - (track.tpcNSigmaPr() * track.tpcExpSigmaPr());
-        histos.fill(HIST("ExpTpcdEdx_ptwise_pr"), track.pt(), tpcExpSignalPr, track.tofNSigmaPr());
-
-        if (pidIndex == UseProtons) {
-          histos.fill(HIST("hNsigmaProtonTruePositives"), track.pt());
-        }
-      } // Proton condition
-    } // end of tracks MC loop
-  } // end of process MCPID
-  PROCESS_SWITCH(PidDiHadron, processMCPID, "Process Monte Carlo for PID", true);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
