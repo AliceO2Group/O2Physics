@@ -876,20 +876,6 @@ std::optional<aod::mini_mc_particle::Code::type> encode(const double pt, const d
 }
 } // namespace particle_codec
 
-template <typename T>
-  requires std::is_arithmetic_v<T>
-constexpr std::int32_t nEnabled(const Configurable<LabeledArray<T>>& cfg) noexcept
-{
-  const LabeledArray<T>& la{cfg.value};
-  return std::ranges::count_if(std::span<const T>{la[0], static_cast<std::uint64_t>(la.rows()) * static_cast<std::uint64_t>(la.cols())}, [](const T input) constexpr noexcept -> bool { return input != 0; });
-}
-template <typename T>
-  requires std::is_arithmetic_v<T>
-constexpr bool isEnabled(const Configurable<LabeledArray<T>>& cfg) noexcept
-{
-  return std::cmp_greater(nEnabled(cfg), 0);
-}
-
 double interpolate(const TH3* const h, const double x, const double y, const double z)
 {
   if (h == nullptr) {
@@ -937,6 +923,32 @@ double interpolate(const TH3* const h, const double x, const double y, const dou
 } // namespace
 
 struct PartNumFluc {
+  template <typename T>
+    requires std::is_arithmetic_v<T>
+  static constexpr std::int32_t nEnabled(const Configurable<LabeledArray<T>>& cfg) noexcept
+  {
+    const LabeledArray<T>& la{cfg.value};
+    return std::ranges::count_if(std::span<const T>{la[0], static_cast<std::uint64_t>(la.rows()) * static_cast<std::uint64_t>(la.cols())}, [](const T input) constexpr noexcept -> bool { return input != 0; });
+  }
+  template <typename T>
+    requires std::is_arithmetic_v<T>
+  static constexpr bool isEnabled(const Configurable<LabeledArray<T>>& cfg) noexcept
+  {
+    return std::cmp_greater(nEnabled(cfg), 0);
+  }
+
+  template <typename Ts>
+  static std::int64_t countTracksInCollision(const Ts& tracks, const std::int64_t globalIndexCollision)
+  {
+    std::int64_t nTracks{};
+    for (auto const& track : tracks) {
+      if (std::cmp_equal(track.collisionId(), globalIndexCollision)) {
+        ++nTracks;
+      }
+    }
+    return nTracks;
+  }
+
   struct HolderCcdb {
     static constexpr std::int32_t NDimensionsEfficiency{4};
 
@@ -1106,7 +1118,7 @@ struct PartNumFluc {
     Configurable<bool> cfgFlagRejectionRunBadMc{"cfgFlagRejectionRunBadMc", {}, "MC bad run rejection flag"};
     Configurable<std::string> cfgLabelFlagsRct{"cfgLabelFlagsRct", "CBT_hadronPID", "RCT flags label"};
     Configurable<LabeledArray<std::int32_t>> cfgFlagsRct{"cfgFlagsRct", {std::array<std::int32_t, NEs<RctFlag>>{{{}, 1, 1}}.data(), NEs<RctFlag>, getDisplayNames<RctFlag>()}, "RCT flags"};
-    Configurable<std::uint64_t> cfgBitsSelection{"cfgBitsSelection", std::uint64_t{0b10000000000001000000000000000000000000000000000000}, "Event selection bits"};
+    Configurable<std::uint64_t> cfgBitsSelection{"cfgBitsSelection", std::uint64_t{0b01000000000001000000000000000000000000000000000000}, "Event selection bits"};
     Configurable<bool> cfgFlagInel{"cfgFlagInel", true, "Flag of requiring INEL > 0"};
     Configurable<bool> cfgFlagInelMc{"cfgFlagInelMc", true, "Flag of requiring MC INEL > 0"};
     Configurable<double> cfgCutMaxAbsVz{"cfgCutMaxAbsVz", 8., "Maximum absolute z-vertex position (cm)"};
@@ -1133,9 +1145,9 @@ struct PartNumFluc {
     Configurable<double> cfgCutMinTpcChi2NCls{"cfgCutMinTpcChi2NCls", -1., "Minimum chi2 per cluster TPC"};
     Configurable<LabeledArray<double>> cfgCutsMaxTpcChi2NCls{"cfgCutsMaxTpcChi2NCls", {std::array<double, NEs<Selection>>{4., 3.5, 3.}.data(), NEs<Selection>, getDisplayNames<Selection>()}, "Maximum chi2 per cluster TPC"};
     Configurable<LabeledArray<double>> cfgCutsMaxTpcNClsSharedRatio{"cfgCutsMaxTpcNClsSharedRatio", {std::array<double, NEs<Selection>>{0.5, 0.4, 0.3}.data(), NEs<Selection>, getDisplayNames<Selection>()}, "Maximum ratios of shared clusters over clusters TPC"};
-    Configurable<double> cfgCutMinTpcNClsRatio{"cfgCutMinTpcNClsRatio", -1., "Minimum ratio of found over findable TPC clusters (negative disables the cut)"};
-    Configurable<LabeledArray<std::int32_t>> cfgCutsMinTpcNCrossedRows{"cfgCutsMinTpcNCrossedRows", {std::array<std::int32_t, NEs<Selection>>{70, 80, 90}.data(), NEs<Selection>, getDisplayNames<Selection>()}, "Minimum numbers of crossed rows TPC"};
-    Configurable<double> cfgCutMinTpcNCrossedRowsRatio{"cfgCutMinTpcNCrossedRowsRatio", -1., "Minimum ratio of TPC crossed rows over findable clusters (negative disables the cut)"};
+    Configurable<double> cfgCutMinTpcNClsRatio{"cfgCutMinTpcNClsRatio", -1., "Minimum ratio of clusters over findable clusters TPC"};
+    Configurable<LabeledArray<std::int32_t>> cfgCutsMinTpcNCrossedRows{"cfgCutsMinTpcNCrossedRows", {std::array<std::int32_t, NEs<Selection>>{80, 90, 100}.data(), NEs<Selection>, getDisplayNames<Selection>()}, "Minimum numbers of crossed rows TPC"};
+    Configurable<double> cfgCutMinTpcNCrossedRowsRatio{"cfgCutMinTpcNCrossedRowsRatio", -1., "Minimum ratio of crossed rows over findable clusters TPC"};
     Configurable<bool> cfgFlagRecalibrationDca{"cfgFlagRecalibrationDca", {}, "DCA recalibration flag"};
     Configurable<LabeledArray<double>> cfgCutsMaxAbsNSigmaDca{"cfgCutsMaxAbsNSigmaDca", {std::array<double, static_cast<std::uint64_t>(NEs<DcaAxis>) * static_cast<std::uint64_t>(NEs<Selection>)>{3., 2.5, 2., 3., 2.5, 2.}.data(), NEs<DcaAxis>, NEs<Selection>, getDisplayNames<DcaAxis>(), getDisplayNames<Selection>()}, "Maximum absolute nSigma values of DCA (cm)"};
     Configurable<LabeledArray<double>> cfgCutsRangePt{"cfgCutsRangePt", {std::array<double, static_cast<std::uint64_t>(NEs<ParticleSpecies>) * static_cast<std::uint64_t>(NEs<RangeEdge>)>{0.2, 2., 0.3, 2., 0.4, 2.}.data(), NEs<ParticleSpecies>, NEs<RangeEdge>, getDisplayNames<ParticleSpecies>(), getDisplayNames<RangeEdge>()}, "pT ranges (GeV/c)"};
@@ -2216,22 +2228,26 @@ struct PartNumFluc {
 
   template <DataMode DataModeValue, ParticleSpeciesAll ParticleSpeciesAllValue>
     requires IsValidEnumValue<DataModeValue, ParticleSpeciesAllValue> && (DataModeValue == DataMode::McMcParticle || DataModeValue == DataMode::RawTrack)
-  void fillQaAcceptanceByParticleSpeciesAll()
+  void fillQaAcceptanceByParticleSpeciesAll(const std::span<const bool, NEs<PidStrategy>>& flagsPidStrategy = std::array<bool, NEs<PidStrategy>>{true, true})
   {
     if (!cgAnalysis.cfgFlagsQaAcceptance.value.get(toI(ParticleSpeciesAllValue))) {
       return;
     }
 
     const auto fillByChargeSpecies{
-      [this]<ChargeSpecies ChargeSpeciesValue>
+      [this, &flagsPidStrategy]<ChargeSpecies ChargeSpeciesValue>
         requires IsValidEnumValue<ChargeSpeciesValue>
       () -> void {
         const auto fillByPidStrategy{
-          [this]<PidStrategy PidStrategyValue>
+          [this, &flagsPidStrategy]<PidStrategy PidStrategyValue>
             requires IsValidEnumValue<PidStrategyValue>
           () -> void {
+            if (!flagsPidStrategy[toI(PidStrategyValue)]) {
+              return;
+            }
+
             if constexpr (DataModeValue == DataMode::McMcParticle) {
-              if (!isPid<getValue<PidStrategyAll>(PidStrategyValue), ParticleSpeciesAll::All>({}) || !isPid<ParticleSpeciesAllValue, ChargeSpeciesValue>()) {
+              if (!isPid<ParticleSpeciesAllValue, ChargeSpeciesValue>()) {
                 return;
               }
 
@@ -2838,13 +2854,14 @@ struct PartNumFluc {
       }
 
       if (!cgTrack.cfgFlagMcParticlePhysicalPrimary.value || mcParticle.isPhysicalPrimary()) {
-        const auto& tracksMatched{tracksUngrouped.sliceBy(psg.tracksPerMcParticle, mcParticle.globalIndex()).sliceBy(psg.tracksPerCollision, globalIndexCollision)};
-        if (static_cast<bool>(cgTrack.cfgFlagsTrackMc.value.get(toI(TrackFlagMc::Single))) && std::cmp_not_equal(tracksMatched.size(), 1)) {
+        const auto& tracksMatched{tracksUngrouped.sliceBy(psg.tracksPerMcParticle, mcParticle.globalIndex())};
+
+        if (static_cast<bool>(cgTrack.cfgFlagsTrackMc.value.get(toI(TrackFlagMc::Single))) && std::cmp_not_equal(countTracksInCollision(tracksMatched, globalIndexCollision), 1)) {
           continue;
         }
 
         for (const auto& track : tracksMatched) {
-          if (!setTrack<true>(track) || !std::cmp_greater(track.tpcNClsFound(), cgTrack.cfgCutMinTpcNCls.value) || !(track.tpcChi2NCl() > cgTrack.cfgCutMinTpcChi2NCls.value)) {
+          if (std::cmp_not_equal(track.collisionId(), globalIndexCollision) || !setTrack<true>(track) || !std::cmp_greater(track.tpcNClsFound(), cgTrack.cfgCutMinTpcNCls.value) || !(track.tpcChi2NCl() > cgTrack.cfgCutMinTpcChi2NCls.value)) {
             continue;
           }
           if (cgTrack.cfgCutMinTpcNClsRatio.value >= 0.) {
@@ -3173,7 +3190,7 @@ struct PartNumFluc {
     }
 
     if (cgAnalysis.cfgFlagQaCentrality.value) {
-      hrQaCentrality.fill(HIST("hCentralityMultiplicity"), holderEvent.centrality, collision.multNTracksPVeta1());
+      hrQaCentrality.fill(HIST("hCentralityMultiplicity"), holderEvent.centrality, collision.multNTracksPVetaHalf());
     }
 
     return fillEventSelection(EventSelection::Good);
@@ -3190,15 +3207,16 @@ struct PartNumFluc {
         continue;
       }
 
-      const auto& tracks{tracksUngrouped.sliceBy(psg.tracksPerCollision, collision.globalIndex())};
+      const std::int64_t globalIndexCollision{collision.globalIndex()};
+      const auto& tracks{tracksUngrouped.sliceBy(psg.tracksPerCollision, globalIndexCollision)};
 
       const EventSelection eventSelection{initEvent(collision, tracks)};
       if ((eventSelection == EventSelection::Good || eventSelection == EventSelection::NPvContributors) && holderMember.doStorageMiniTable && (std::uniform_real_distribution<double>{}(holderMember.engineRandom)) * cgEvent.cfgFactorStorageMiniTable.value < 1.) {
         const bool isGoodNPvContributors{eventSelection != EventSelection::NPvContributors};
         readCcdb<false>();
-        fillMiniTableMc<ParticleNumber::Charge>(mcParticles, tracksUngrouped, collision.globalIndex(), isGoodNPvContributors);
-        fillMiniTableMc<ParticleNumber::Kaon>(mcParticles, tracksUngrouped, collision.globalIndex(), isGoodNPvContributors);
-        fillMiniTableMc<ParticleNumber::Proton>(mcParticles, tracksUngrouped, collision.globalIndex(), isGoodNPvContributors);
+        fillMiniTableMc<ParticleNumber::Charge>(mcParticles, tracksUngrouped, globalIndexCollision, isGoodNPvContributors);
+        fillMiniTableMc<ParticleNumber::Kaon>(mcParticles, tracksUngrouped, globalIndexCollision, isGoodNPvContributors);
+        fillMiniTableMc<ParticleNumber::Proton>(mcParticles, tracksUngrouped, globalIndexCollision, isGoodNPvContributors);
       }
       if (eventSelection != EventSelection::Good) {
         continue;
@@ -3224,24 +3242,29 @@ struct PartNumFluc {
             continue;
           }
 
-          const auto& tracksMatched{tracksUngrouped.sliceBy(psg.tracksPerMcParticle, mcParticle.globalIndex()).sliceBy(psg.tracksPerCollision, collision.globalIndex())};
-          const std::int64_t nTracksMatched{tracksMatched.size()};
-          if (holderMember.doQaAcceptance && mcParticle.isPhysicalPrimary() && std::cmp_equal(nTracksMatched, 1)) {
+          const auto& tracksMatched{tracksUngrouped.sliceBy(psg.tracksPerMcParticle, mcParticle.globalIndex())};
+
+          if (holderMember.doQaAcceptance && mcParticle.isPhysicalPrimary()) {
             const double vz{cgEvent.cfgFlagMcCollisionVz.value ? holderMcEvent.vz : holderEvent.vz};
             if (holderMcParticle.eta * vz > 0. && std::abs(vz) > (cgEvent.cfgFlagMcCollisionVz.value ? cgEvent.cfgCutMaxAbsVzMc.value : cgEvent.cfgCutMaxAbsVz.value) - 1.) {
-              for (const auto& track : tracksMatched) {
-                if (!setTrack<false>(track)) {
+              std::array<bool, NEs<PidStrategy>> flagsPidStrategy{};
+              for (auto const& track : tracksMatched) {
+                if (std::cmp_not_equal(track.collisionId(), globalIndexCollision) || !setTrack<false>(track)) {
                   continue;
                 }
 
-                fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::All>();
-                fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::Pion>();
-                fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::Kaon>();
-                fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::Proton>();
+                flagsPidStrategy[toI(PidStrategy::Tpc)] |= holderTrack.flagsPid[toI(Detector::Tpc)];
+                flagsPidStrategy[toI(PidStrategy::TpcTof)] |= holderTrack.flagsPid[toI(Detector::Tpc)] && holderTrack.flagsPid[toI(Detector::Tof)];
               }
+
+              fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::All>(flagsPidStrategy);
+              fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::Pion>(flagsPidStrategy);
+              fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::Kaon>(flagsPidStrategy);
+              fillQaAcceptanceByParticleSpeciesAll<DataMode::McMcParticle, ParticleSpeciesAll::Proton>(flagsPidStrategy);
             }
           }
 
+          const std::int64_t nTracksMatched{cgAnalysis.cfgFlagQaMc.value || static_cast<bool>(cgTrack.cfgFlagsTrackMc.value.get(toI(TrackFlagMc::Single))) ? countTracksInCollision(tracksMatched, globalIndexCollision) : 0};
           if (cgAnalysis.cfgFlagQaMc.value && (!cgTrack.cfgFlagMcParticlePhysicalPrimary.value || mcParticle.isPhysicalPrimary())) {
             hrQaMc.fill(HIST("hCentralityNTracksPerMcParticle"), holderEvent.centralityCalibration, nTracksMatched);
           }
@@ -3265,7 +3288,7 @@ struct PartNumFluc {
           }
 
           for (const auto& track : tracksMatched) {
-            if (!initTrack<false>(track)) {
+            if (std::cmp_not_equal(track.collisionId(), globalIndexCollision) || !initTrack<false>(track)) {
               continue;
             }
 
