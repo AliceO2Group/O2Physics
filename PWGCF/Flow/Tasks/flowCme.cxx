@@ -45,10 +45,12 @@
 
 #include <boost/property_tree/json_parser.hpp>
 #include <boost/property_tree/ptree.hpp>
+#include <boost/property_tree/ptree_fwd.hpp>
 
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <string>
 #include <utility>
@@ -518,8 +520,10 @@ struct FillPIDcolums {
           return true;
         }
         break;
+
+      default:
+        return false;
     }
-    return false;
   }
 
   HistogramRegistry histosQA{"histosQAPID", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -1265,6 +1269,9 @@ struct FillPIDcolums {
                   case 2:
                     pidFlag = 1;
                     break;
+
+                  default:
+                    break;
                 }
                 break;
               case 8:
@@ -1281,6 +1288,9 @@ struct FillPIDcolums {
                   case 2:
                     pidFlag = 1;
                     break;
+
+                  default:
+                    break;
                 }
                 break;
               case 9:
@@ -1296,6 +1306,9 @@ struct FillPIDcolums {
 
                   case 2:
                     pidFlag = 2;
+                    break;
+
+                  default:
                     break;
                 }
                 break;
@@ -1329,7 +1342,13 @@ struct FillPIDcolums {
                   case 6:
                     pidFlag = 7;
                     break;
+
+                  default:
+                    break;
                 }
+                break;
+
+              default:
                 break;
             }
           }
@@ -2099,9 +2118,7 @@ struct FlowPidCme {
     if (name.value == "BPos" || name.value == "BNeg" || name.value == "BTot") {
       LOGF(warning, "Using deprecated label: %s. Please use TPCpos, TPCneg, TPCall instead.", name.value);
     }
-    if (name.value == "FT0C") {
-      return 0;
-    } else if (name.value == "FT0A") {
+    if (name.value == "FT0A") {
       return 1;
     } else if (name.value == "FT0M") {
       return 2;
@@ -2114,7 +2131,7 @@ struct FlowPidCme {
     } else if (name.value == "TPCall" || name.value == "BTot") {
       return 6;
     } else {
-      return 0;
+      return 0; // default to FT0C
     }
   }
 
@@ -3579,9 +3596,7 @@ struct FlowHadronCme {
     if (name.value == "BPos" || name.value == "BNeg" || name.value == "BTot") {
       LOGF(warning, "Using deprecated label: %s. Please use TPCpos, TPCneg, TPCall instead.", name.value);
     }
-    if (name.value == "FT0C") {
-      return 0;
-    } else if (name.value == "FT0A") {
+    if (name.value == "FT0A") {
       return 1;
     } else if (name.value == "FT0M") {
       return 2;
@@ -3594,7 +3609,7 @@ struct FlowHadronCme {
     } else if (name.value == "TPCall" || name.value == "BTot") {
       return 6;
     } else {
-      return 0;
+      return 0; // default to FT0C
     }
   }
 
