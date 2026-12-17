@@ -112,9 +112,11 @@ struct DoubleOmegaCandidate {
   float cosPADoubleOmega = -999.f;
   float cosPAOmegaToPV = -999.f;
   float cosPADirectLambdaToPV = -999.f;
+  float cosPALambdaKaonToPV = -999.f;
   float dcaXYOmegaToPV = -999.f;
   float dcaXYDirectLambdaToPV = -999.f;
   float dcaXYDirectKaonToPV = -999.f;
+  float dcaXYLambdaKaonToPV = -999.f;
   float dcaXYOmegaKaonToPV = -999.f;
   float dcaXYOmegaProtonToPV = -999.f;
   float dcaXYOmegaPionToPV = -999.f;
@@ -126,6 +128,7 @@ struct DoubleOmegaCandidate {
   float mass = -999.f;
   float massOmega = -999.f;
   float massXi = -999.f;
+  float massDirectLambdaKaon = -999.f;
   int8_t sign = 0;
 };
 
@@ -664,6 +667,39 @@ class DoubleOmegaBuilderHelper
     }
     cand.massOmega = omega.massOmega;
     cand.massXi = omega.massXi;
+    cand.cosPALambdaKaonToPV = -999.f;
+    cand.dcaXYLambdaKaonToPV = -999.f;
+    cand.massDirectLambdaKaon = RecoDecay::m(std::array{lambdaMomentum, kaonMomentum},
+                                             std::array{o2::constants::physics::MassLambda0, o2::constants::physics::MassKaonCharged});
+    auto lkLambdaTrack = directLambda.parentTrack;
+    auto lkKaonTrack = kaon.track;
+    int nLambdaKaon = 0;
+    try {
+      nLambdaKaon = fitter.process(lkLambdaTrack, lkKaonTrack);
+    } catch (...) {
+      LOG(error) << "Exception while fitting direct Lambda + kaon";
+    }
+    if (nLambdaKaon > 0) {
+      std::array<float, 3> lkLambdaMomentum{};
+      std::array<float, 3> lkKaonMomentum{};
+      fitter.getTrack(0).getPxPyPzGlo(lkLambdaMomentum);
+      fitter.getTrack(1).getPxPyPzGlo(lkKaonMomentum);
+      const std::array<float, 3> lkMomentum{
+        lkLambdaMomentum[0] + lkKaonMomentum[0],
+        lkLambdaMomentum[1] + lkKaonMomentum[1],
+        lkLambdaMomentum[2] + lkKaonMomentum[2]};
+      const auto& lkFittedVertex = fitter.getPCACandidate();
+      const std::array<float, 3> lkDecayVertex{
+        static_cast<float>(lkFittedVertex[0]), static_cast<float>(lkFittedVertex[1]), static_cast<float>(lkFittedVertex[2])};
+      cand.cosPALambdaKaonToPV = RecoDecay::cpa(primaryVertex, lkDecayVertex, lkMomentum);
+      cand.massDirectLambdaKaon = RecoDecay::m(std::array{lkLambdaMomentum, lkKaonMomentum},
+                                               std::array{o2::constants::physics::MassLambda0, o2::constants::physics::MassKaonCharged});
+      auto lkParentTrack = fitter.createParentTrackParCov();
+      std::array<float, 2> dcaLambdaKaon{};
+      if (o2::base::Propagator::Instance()->propagateToDCABxByBz(primaryVertexPoint, lkParentTrack, 2.f, matCorr, &dcaLambdaKaon)) {
+        cand.dcaXYLambdaKaonToPV = dcaLambdaKaon[0];
+      }
+    }
     cand.sign = omega.sign;
     return true;
   }
