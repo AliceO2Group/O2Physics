@@ -187,7 +187,8 @@ struct DeltaResonanceTreeCreator {
   template <int massHypo, typename T>
   float combineNSigma(const T& track)
   {
-    float nSigmaTPC, nSigmaTOF;
+    float nSigmaTPC = -999.f;
+    float nSigmaTOF = -999.f;
     switch (massHypo) {
       case Pi:
         nSigmaTPC = track.tpcNSigmaPi();
@@ -204,12 +205,15 @@ struct DeltaResonanceTreeCreator {
     static constexpr float DefaultNSigmaTolerance = .1f;
     static constexpr float DefaultNSigma = -999.f + DefaultNSigmaTolerance;
 
-    if (nSigmaTPC > DefaultNSigma && nSigmaTOF > DefaultNSigma)
+    if (nSigmaTPC > DefaultNSigma && nSigmaTOF > DefaultNSigma) {
       return std::sqrt(0.5f * std::pow(nSigmaTPC, 2) + std::pow(nSigmaTOF, 2));
-    if (nSigmaTPC > DefaultNSigma)
+    }
+    if (nSigmaTPC > DefaultNSigma) {
       return std::abs(nSigmaTPC);
-    if (nSigmaTOF > DefaultNSigma)
+    }
+    if (nSigmaTOF > DefaultNSigma) {
       return std::abs(nSigmaTOF);
+    }
     return nSigmaTPC;
   }
 
@@ -217,7 +221,8 @@ struct DeltaResonanceTreeCreator {
   template <int massHypo, typename T>
   bool passesLoosePID(const T& track)
   {
-    float nSigmaTPC, nSigmaTOF;
+    float nSigmaTPC = -999.f;
+    float nSigmaTOF = -999.f;
     switch (massHypo) {
       case Pi:
         nSigmaTPC = track.tpcNSigmaPi();
@@ -232,19 +237,22 @@ struct DeltaResonanceTreeCreator {
     }
 
     // TPC cut always applied
-    if (std::abs(nSigmaTPC) > cfgNSigmaTpcCut)
+    if (std::abs(nSigmaTPC) > cfgNSigmaTpcCut) {
       return false;
+    }
 
     static constexpr float DefaultNSigmaTolerance = .1f;
     static constexpr float DefaultNSigma = -999.f + DefaultNSigmaTolerance;
 
     // TOF and combined cuts only when TOF info is available
     if (nSigmaTOF > DefaultNSigma) {
-      if (std::abs(nSigmaTOF) > cfgNSigmaTofCut)
+      if (std::abs(nSigmaTOF) > cfgNSigmaTofCut) {
         return false;
+      }
       float combined = std::sqrt(nSigmaTPC * nSigmaTPC + nSigmaTOF * nSigmaTOF);
-      if (combined > cfgNSigmaTpcTofCut)
+      if (combined > cfgNSigmaTpcTofCut) {
         return false;
+      }
     }
 
     return true;
@@ -273,8 +281,9 @@ struct DeltaResonanceTreeCreator {
 
     if (downSampleBkgFactor < 1.) {
       float pseudoRndm = track1.pt() * 1000. - static_cast<int64_t>(track1.pt() * 1000);
-      if (recCandidate.pt() < ptMaxForDownSample && pseudoRndm >= downSampleBkgFactor)
+      if (recCandidate.pt() < ptMaxForDownSample && pseudoRndm >= downSampleBkgFactor) {
         return;
+      }
     }
 
     // Normalized impact parameter product for the candidate
@@ -292,18 +301,21 @@ struct DeltaResonanceTreeCreator {
   template <typename T>
   bool isMCDelta(const T& track1, const T& track2, const aod::McParticles& mcParticles)
   {
-    if (!track1.has_mcParticle() || !track2.has_mcParticle())
+    if (!track1.has_mcParticle() || !track2.has_mcParticle()) {
       return false;
+    }
 
     auto mcTrack1 = mcParticles.rawIteratorAt(track1.mcParticleId());
     auto mcTrack2 = mcParticles.rawIteratorAt(track2.mcParticleId());
 
-    if (!mcTrack1.isPhysicalPrimary() || !mcTrack2.isPhysicalPrimary())
+    if (!mcTrack1.isPhysicalPrimary() || !mcTrack2.isPhysicalPrimary()) {
       return false;
+    }
     const bool isDelta = (mcTrack1.pdgCode() == PDG_t::kProton && mcTrack2.pdgCode() == PDG_t::kPiPlus);
     const bool isAntiDelta = (mcTrack1.pdgCode() == PDG_t::kProtonBar && mcTrack2.pdgCode() == PDG_t::kPiMinus);
-    if (!isDelta && !isAntiDelta)
+    if (!isDelta && !isAntiDelta) {
       return false;
+    }
 
     const auto mcTrack1MotherIndexes = mcTrack1.mothersIds();
     const auto mcTrack2MotherIndexes = mcTrack2.mothersIds();
@@ -311,12 +323,14 @@ struct DeltaResonanceTreeCreator {
 
     for (const auto& mcTrack1MotherIndex : mcTrack1MotherIndexes) {
       for (const auto& mcTrack2MotherIndex : mcTrack2MotherIndexes) {
-        if (mcTrack1MotherIndex != mcTrack2MotherIndex)
+        if (mcTrack1MotherIndex != mcTrack2MotherIndex) {
           continue;
+        }
 
         const auto mother = mcParticles.rawIteratorAt(mcTrack1MotherIndex);
-        if (mother.pdgCode() == expectedMotherPdg)
+        if (mother.pdgCode() == expectedMotherPdg) {
           return true;
+        }
       }
     }
     return false;
@@ -329,26 +343,32 @@ struct DeltaResonanceTreeCreator {
 
     // Delta++ -> p pi+ (positive x positive)
     for (const auto& track1 : posThisColl) {
-      if (!passesLoosePID<Pr>(track1))
+      if (!passesLoosePID<Pr>(track1)) {
         continue;
+      }
       for (const auto& track2 : posThisColl) {
-        if (track1.globalIndex() == track2.globalIndex())
+        if (track1.globalIndex() == track2.globalIndex()) {
           continue;
-        if (!passesLoosePID<Pi>(track2))
+        }
+        if (!passesLoosePID<Pi>(track2)) {
           continue;
+        }
         fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
       }
     }
 
     // anti-Delta-- -> pbar pi- (negative x negative)
     for (const auto& track1 : negThisColl) {
-      if (!passesLoosePID<Pr>(track1))
+      if (!passesLoosePID<Pr>(track1)) {
         continue;
+      }
       for (const auto& track2 : negThisColl) {
-        if (track1.globalIndex() == track2.globalIndex())
+        if (track1.globalIndex() == track2.globalIndex()) {
           continue;
-        if (!passesLoosePID<Pi>(track2))
+        }
+        if (!passesLoosePID<Pi>(track2)) {
           continue;
+        }
         fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
       }
     }
@@ -363,36 +383,46 @@ struct DeltaResonanceTreeCreator {
 
     // Delta++ -> p pi+ (positive x positive)
     for (const auto& track1 : posThisColl) {
-      if (!passesLoosePID<Pr>(track1))
+      if (!passesLoosePID<Pr>(track1)) {
         continue;
+      }
       for (const auto& track2 : posThisColl) {
-        if (track1.globalIndex() == track2.globalIndex())
+        if (track1.globalIndex() == track2.globalIndex()) {
           continue;
-        if (!passesLoosePID<Pi>(track2))
+        }
+        if (!passesLoosePID<Pi>(track2)) {
           continue;
+        }
         const bool isSignal = isMCDelta(track1, track2, mcParticles);
-        if (fillOnlySignal && !isSignal)
+        if (fillOnlySignal && !isSignal) {
           continue;
-        if (fillOnlyBackground && isSignal)
+        }
+        if (fillOnlyBackground && isSignal) {
           continue;
+        }
         fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
       }
     }
 
     // anti-Delta-- -> pbar pi- (negative x negative)
     for (const auto& track1 : negThisColl) {
-      if (!passesLoosePID<Pr>(track1))
+      if (!passesLoosePID<Pr>(track1)) {
         continue;
+      }
       for (const auto& track2 : negThisColl) {
-        if (track1.globalIndex() == track2.globalIndex())
+        if (track1.globalIndex() == track2.globalIndex()) {
           continue;
-        if (!passesLoosePID<Pi>(track2))
+        }
+        if (!passesLoosePID<Pi>(track2)) {
           continue;
+        }
         const bool isSignal = isMCDelta(track1, track2, mcParticles);
-        if (fillOnlySignal && !isSignal)
+        if (fillOnlySignal && !isSignal) {
           continue;
-        if (fillOnlyBackground && isSignal)
+        }
+        if (fillOnlyBackground && isSignal) {
           continue;
+        }
         fillCandidateTree4ML(collision, track1, track2, massPr, massPi);
       }
     }
@@ -400,7 +430,7 @@ struct DeltaResonanceTreeCreator {
   PROCESS_SWITCH(DeltaResonanceTreeCreator, processMC4MLDelta, "Fill ResoMLCandidates for Delta in MC", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<DeltaResonanceTreeCreator>(cfgc)};
+  return WorkflowSpec{adaptAnalysisTask<DeltaResonanceTreeCreator>(context)};
 }
