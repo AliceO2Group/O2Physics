@@ -530,8 +530,8 @@ struct QaMatching {
   o2::aod::rctsel::RCTFlagsChecker rctChecker{"CBT_muon_glo", false, false, true};
 
   std::uniform_real_distribution<double> mDistribution{0.0, 1.0};
-  // Construct with a random-device seed in init() only when sampling is enabled.
-  std::optional<std::mt19937> mGenerator;
+  // The default state is unused: init() seeds the engine before sampling.
+  std::mt19937 mGenerator{}; // NOLINT(bugprone-random-generator-seed)
 
   // vector of all MFT-MCH(-MID) matching candidates associated to the same MCH(-MID) track,
   // to be sorted in descending order with respect to the matching score
@@ -1428,7 +1428,7 @@ struct QaMatching {
 
     if (configAnalysis.cfgSamplingFraction < 1.0) {
       std::random_device rd;
-      mGenerator.emplace(rd());
+      mGenerator = std::mt19937(rd());
     }
     auto hAcceptedEvents = std::get<std::shared_ptr<TH1>>(registry.add("acceptedEvents", "Accepted events", {HistType::kTH1F, {{2, 0, 2.f, ""}}}));
     hAcceptedEvents->GetXaxis()->SetBinLabel(1, "total");
@@ -2288,11 +2288,7 @@ struct QaMatching {
     registry.get<TH1>(HIST("acceptedEvents"))->Fill(0);
     // reject a randomly selected fraction of events
     if (configAnalysis.cfgSamplingFraction < 1.0) {
-      if (!mGenerator.has_value()) {
-        LOGF(fatal, "Sampling generator has not been initialized.");
-        return;
-      }
-      double rnd = mDistribution(*mGenerator);
+      double rnd = mDistribution(mGenerator);
       if (rnd > configAnalysis.cfgSamplingFraction) {
         return;
       }
