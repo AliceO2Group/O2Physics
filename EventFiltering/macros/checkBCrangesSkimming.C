@@ -21,6 +21,7 @@
 #include <RtypesCore.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -35,7 +36,7 @@ using o2::dataformats::IRFrame;
 
 // Set the bit of trigger which need to be checked
 const ULong64_t bcDiffTolerance = 0;
-const char outputFileName[15] = "output.root";
+const char* const outputFileName = "output.root";
 
 struct bcTuple {
   bcTuple(ULong64_t bcAO2D, ULong64_t bcEvSel) : bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
@@ -49,8 +50,9 @@ struct bcTuple {
 
 struct selectedFrames : public IRFrame {
   selectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, const IRFrame& frame) : IRFrame(frame), triMask{0, 0}, selMask{0, 0}, bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
-  selectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, ULong64_t triMask[2], ULong64_t selMask[2], const IRFrame& frame) : IRFrame(frame), triMask{triMask[0], triMask[1]}, selMask{selMask[0], selMask[1]}, bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
-  ULong64_t triMask[2]{0ull}, selMask[2]{0ull}, bcAO2D, bcEvSel;
+  selectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, std::array<ULong64_t, 2> const& triMask, std::array<ULong64_t, 2> const& selMask, const IRFrame& frame) : IRFrame(frame), triMask(triMask), selMask(selMask), bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
+  std::array<ULong64_t, 2> triMask{}, selMask{};
+  ULong64_t bcAO2D, bcEvSel;
   int numSameTriggerInNearbyBCs = 0; // related to bcDiffTolerance
   bool isSingle() { return numSameTriggerInNearbyBCs == 0; }
   void SetNInNearbyBC(int n) { numSameTriggerInNearbyBCs = n; }
@@ -61,34 +63,31 @@ int DoBCSubraction(ULong64_t bc1, ULong64_t bc2)
 {
   if (bc1 > bc2) {
     return bc1 - bc2;
-  } else {
-    ULong64_t bcsub = bc2 - bc1;
-    return -static_cast<int>(bcsub);
   }
+  ULong64_t bcsub = bc2 - bc1;
+  return -static_cast<int>(bcsub);
 }
 
 int DoBCSubraction(selectedFrames bc1, selectedFrames bc2)
 {
   if (bc1.getMin() > bc2.getMax()) {
     return DoBCSubraction(bc1.getMin().toLong(), bc2.getMax().toLong());
-  } else if (bc1.getMax() < bc2.getMin()) {
-    return DoBCSubraction(bc1.getMax().toLong(), bc2.getMin().toLong());
-  } else {
-    return 0;
   }
+  if (bc1.getMax() < bc2.getMin()) {
+    return DoBCSubraction(bc1.getMax().toLong(), bc2.getMin().toLong());
+  }
+  return 0;
 }
 
 bool isClose(selectedFrames a, selectedFrames b, ULong64_t bcDiffTolerance)
 {
-  if (a.getMin() > b.getMax() + bcDiffTolerance || a.getMax() + bcDiffTolerance < b.getMin())
-    return false;
-  else
-    return true;
+  return !(a.getMin() > b.getMax() + bcDiffTolerance || a.getMax() + bcDiffTolerance < b.getMin());
 }
 
 std::vector<std::vector<selectedFrames>> getFrames(std::unique_ptr<TFile>& file, int trgIDStart, int N)
 {
-  ULong64_t bcAO2D{0ull}, bcEvSel{0ull}, triMask[2]{0ull}, selMask[2]{0ull};
+  ULong64_t bcAO2D{0ull}, bcEvSel{0ull};
+  std::array<ULong64_t, 2> triMask{}, selMask{};
   std::vector<std::vector<selectedFrames>> frames;
   frames.resize(N);
   for (auto key : *file->GetListOfKeys()) {
@@ -103,18 +102,18 @@ std::vector<std::vector<selectedFrames>> getFrames(std::unique_ptr<TFile>& file,
     tree->SetBranchAddress("bcAO2D", &bcAO2D);
     tree->SetBranchAddress("bcEvSel", &bcEvSel);
     if (tree->GetBranch("triMask")) {
-      tree->SetBranchAddress("triMask", &triMask[0]);
-      tree->SetBranchAddress("selMask", &selMask[0]);
+      tree->SetBranchAddress("triMask", triMask.data());
+      tree->SetBranchAddress("selMask", selMask.data());
     } else {
-      tree->SetBranchAddress("triMask0", &triMask[0]);
+      tree->SetBranchAddress("triMask0", triMask.data());
       tree->SetBranchAddress("triMask1", &triMask[1]);
-      tree->SetBranchAddress("selMask0", &selMask[0]);
+      tree->SetBranchAddress("selMask0", selMask.data());
       tree->SetBranchAddress("selMask1", &selMask[1]);
     }
 
     for (int i = 0; i < tree->GetEntries(); i++) {
       tree->GetEntry(i);
-      if (!selMask[0] && !selMask[1]) {
+      if ((selMask[0] == 0u) && (selMask[1] == 0u)) {
         continue;
       }
       for (int trgID = trgIDStart; trgID < trgIDStart + N; trgID++) {
@@ -124,7 +123,7 @@ std::vector<std::vector<selectedFrames>> getFrames(std::unique_ptr<TFile>& file,
         } else {
           trigger1Bit = BIT(trgID - 64);
         }
-        if (selMask[0] & trigger0Bit || selMask[1] & trigger1Bit) {
+        if (((selMask[0] & trigger0Bit) != 0u) || ((selMask[1] & trigger1Bit) != 0u)) {
           InteractionRecord irstart, irend;
           irstart.setFromLong(std::min(bcAO2D, bcEvSel));
           irend.setFromLong(std::max(bcAO2D, bcEvSel));
@@ -153,9 +152,8 @@ void checkNearbyBCs(std::vector<selectedFrames>& frames, ULong64_t bcDiffToleran
   std::sort(frames.begin(), frames.end(), [](const selectedFrames& a, const selectedFrames& b) {
     if (a.getMin() != b.getMin()) {
       return a.getMin() < b.getMin();
-    } else {
-      return a.getMax() < b.getMax();
     }
+    return a.getMax() < b.getMax();
   });
   std::size_t firstTrg = 0;
   for (auto& currentFrame : frames) {
@@ -168,7 +166,7 @@ void checkNearbyBCs(std::vector<selectedFrames>& frames, ULong64_t bcDiffToleran
       }
       if (isClose(currentFrame, frame, bcDiffTolerance)) {
         shouldUpdate = false;
-        bool found = currentFrame.selMask[0] & frame.selMask[0] || currentFrame.selMask[1] & frame.selMask[1];
+        bool found = ((currentFrame.selMask[0] & frame.selMask[0]) != 0u) || ((currentFrame.selMask[1] & frame.selMask[1]) != 0u);
         if (found) {
           num++;
         }
@@ -261,13 +259,13 @@ void checkBCForSelectedTrg(std::vector<selectedFrames>& originalFrames, std::vec
       }
       if (isClose(frame, skimmedFrame, bcDiffTolerance)) {
         shouldUpdate = false;
-        bool found = frame.selMask[0] & skimmedFrame.selMask[0] || frame.selMask[1] & skimmedFrame.selMask[1];
+        bool found = ((frame.selMask[0] & skimmedFrame.selMask[0]) != 0u) || ((frame.selMask[1] & skimmedFrame.selMask[1]) != 0u);
         if (found) {
           // Additional check to avoid match of skimmed singles and original multiplies
           if (i != 0 && isClose(originalFrames[i - 1], skimmedFrame, bcDiffTolerance)) {
             continue;
           }
-          if (i != originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, bcDiffTolerance)) {
+          if (i + 1 < originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, bcDiffTolerance)) {
             continue;
           }
           skimmedbcs.push_back({skimmedFrame.bcAO2D, skimmedFrame.bcEvSel});
@@ -347,7 +345,11 @@ void checkBCForSelectedTrg(std::string AnaFileName = "AnalysisResults.root", std
 
   // Readin labels
   std::unique_ptr<TFile> AnaFile{TFile::Open(AnaFileName.c_str(), "READ")};
-  TH1* hist0 = dynamic_cast<TH1*>(AnaFile->Get("central-event-filter-task/scalers/mFiltered;1"));
+  TH1* hist0 = AnaFile ? dynamic_cast<TH1*>(AnaFile->Get("central-event-filter-task/scalers/mFiltered;1")) : nullptr;
+  if (!hist0) {
+    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered from " << AnaFileName << std::endl;
+    return;
+  }
   std::vector<std::string> labels;
   std::vector<int> binNum;
   for (int i = 1; i <= hist0->GetNbinsX(); i++) {
@@ -358,10 +360,18 @@ void checkBCForSelectedTrg(std::string AnaFileName = "AnalysisResults.root", std
     }
   }
   AnaFile->Close();
+  if (triggerID < 0 || triggerID >= static_cast<int>(labels.size())) {
+    std::cerr << "Error: trigger ID " << triggerID << " out of range, the menu has " << labels.size() << " triggers" << std::endl;
+    return;
+  }
   std::string triggerLabel = labels[triggerID];
 
   std::unique_ptr<TFile> originalFile{TFile::Open(originalFileName.c_str(), "READ")};
   std::unique_ptr<TFile> skimmedFile{TFile::Open(skimmedFileName.c_str(), "READ")};
+  if (!originalFile || !skimmedFile) {
+    std::cerr << "Error: could not open " << originalFileName << " or " << skimmedFileName << std::endl;
+    return;
+  }
   auto originalFrames = getSelectedFrames(originalFile, triggerID);
   auto skimmedFrames = getSelectedFrames(skimmedFile, triggerID);
   originalFile->Close();
@@ -384,7 +394,11 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
 
   // Readin labels
   std::unique_ptr<TFile> AnaFile{TFile::Open(AnaFileName.c_str(), "READ")};
-  TH1* hist0 = dynamic_cast<TH1*>(AnaFile->Get("central-event-filter-task/scalers/mFiltered;1"));
+  TH1* hist0 = AnaFile ? dynamic_cast<TH1*>(AnaFile->Get("central-event-filter-task/scalers/mFiltered;1")) : nullptr;
+  if (!hist0) {
+    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered from " << AnaFileName << std::endl;
+    return;
+  }
   std::vector<std::string> labels;
   std::vector<int> binNum;
   for (int i = 1; i <= hist0->GetNbinsX(); i++) {
@@ -407,6 +421,10 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
 
   std::unique_ptr<TFile> originalFile{TFile::Open(originalFileName.c_str(), "READ")};
   std::unique_ptr<TFile> skimmedFile{TFile::Open(skimmedFileName.c_str(), "READ")};
+  if (!originalFile || !skimmedFile) {
+    std::cerr << "Error: could not open " << originalFileName << " or " << skimmedFileName << std::endl;
+    return;
+  }
   std::vector<std::vector<selectedFrames>> originalAllFrames = getFrames(originalFile, 0, labels.size());
   std::vector<std::vector<selectedFrames>> skimmedAllFrames = getFrames(skimmedFile, 0, labels.size());
   for (std::size_t trgID = 0; trgID < labels.size(); trgID++) {
@@ -469,21 +487,21 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
         }
         if (isClose(frame, skimmedFrame, bcDiffTolerance)) {
           shouldUpdate = false;
-          bool found = frame.selMask[0] & skimmedFrame.selMask[0] || frame.selMask[1] & skimmedFrame.selMask[1];
+          bool found = ((frame.selMask[0] & skimmedFrame.selMask[0]) != 0u) || ((frame.selMask[1] & skimmedFrame.selMask[1]) != 0u);
           if (found) {
             // Additional check to avoid match of skimmed singles and original multiplies
             if (i != 0 && isClose(originalFrames[i - 1], skimmedFrame, bcDiffTolerance)) {
               continue;
             }
-            if (i != originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, bcDiffTolerance)) {
+            if (i + 1 < originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, bcDiffTolerance)) {
               continue;
             }
 
             InteractionRecord irstart, irend;
             irstart.setFromLong(std::min(skimmedFrame.bcAO2D, skimmedFrame.bcEvSel));
             irend.setFromLong(std::max(skimmedFrame.bcAO2D, skimmedFrame.bcEvSel));
-            IRFrame frame(irstart, irend);
-            skimmedbcs.push_back({skimmedFrame.bcAO2D, skimmedFrame.bcEvSel, frame});
+            IRFrame skimmedIRFrame(irstart, irend);
+            skimmedbcs.push_back({skimmedFrame.bcAO2D, skimmedFrame.bcEvSel, skimmedIRFrame});
             n++;
           }
         } else {
@@ -649,7 +667,7 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
 
   TFile fout(outputFileName, "UPDATE");
   fout.cd();
-  TDirectory* dir = fout.mkdir(runNumber.data());
+  TDirectory* dir = fout.mkdir(runNumber.data(), "", true); // reuse the directory if output.root already contains this run
   dir->cd();
   hTriggerEff->Write();
   hTriggerMatchesRatio.Write();
@@ -660,7 +678,7 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
   if (bcDiffTolerance > 0) {
     hDiffBC.Write();
   }
-  TDirectory* dirextra = dir->mkdir("ExtraQA");
+  TDirectory* dirextra = dir->mkdir("ExtraQA", "", true);
   dirextra->cd();
   hOriginalTotal.Write();
   hOriginalSingles.Write();

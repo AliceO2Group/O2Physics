@@ -37,7 +37,7 @@ void splitFile(const char* inputFileName = "bcSelection.root", const char* outpu
   TList coll;
   for (auto key : *inputFile->GetListOfKeys()) {
 
-    TDirectoryFile* inputDir = dynamic_cast<TDirectoryFile*>(inputFile->Get(key->GetName()));
+    auto* inputDir = dynamic_cast<TDirectoryFile*>(inputFile->Get(key->GetName()));
     if (!inputDir) {
       continue;
     }
@@ -51,13 +51,26 @@ void splitFile(const char* inputFileName = "bcSelection.root", const char* outpu
       }
     }
     // Read the trees in the input directory and copy them to the output directories
-    TTree* tree1 = dynamic_cast<TTree*>(inputDir->Get("O2bcranges"));
-    if (tree1)
+    auto* tree1 = dynamic_cast<TTree*>(inputDir->Get("O2bcranges"));
+    if (tree1) {
       coll.Add(tree1);
+    }
   }
 
+  if (!outputDir1 || coll.GetEntries() == 0) {
+    std::cerr << "Error: no O2bcranges trees found in " << inputFileName << std::endl;
+    outputFile1->Close();
+    inputFile->Close();
+    return;
+  }
   outputDir1->cd();
   TTree* newTree1 = TTree::MergeTrees(&coll);
+  if (!newTree1) {
+    std::cerr << "Error: could not merge the O2bcranges trees" << std::endl;
+    outputFile1->Close();
+    inputFile->Close();
+    return;
+  }
   newTree1->Write();
   // Close the input and output ROOT files
   inputFile->Close();

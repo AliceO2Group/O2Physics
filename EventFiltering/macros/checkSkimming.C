@@ -73,7 +73,7 @@ void checkSkimming(const std::string& original_path = "AnalysisResults.root", co
     selected_bins2.push_back(hist2->GetBinContent(bin2));
   }
 
-  bool localFile = !outputFile;
+  bool localFile = outputFile == nullptr;
   if (!outputFile) {
     outputFile = new TFile("output.root", "RECREATE");
   }
@@ -93,7 +93,7 @@ void checkSkimming(const std::string& original_path = "AnalysisResults.root", co
     hOriginal.GetXaxis()->SetBinLabel(i + 1, labels[i].c_str());
     hSkimmed.GetXaxis()->SetBinLabel(i + 1, labels[i].c_str());
     hRatio.GetXaxis()->SetBinLabel(i + 1, labels[i].c_str());
-    hRatio.SetBinContent(i + 1, selected_bins2[i] / selected_bins1[i]);
+    hRatio.SetBinContent(i + 1, selected_bins1[i] > 0 ? selected_bins2[i] / selected_bins1[i] : 0.);
   }
   hOriginal.Write();
   hSkimmed.Write();
@@ -104,12 +104,15 @@ void checkSkimming(const std::string& original_path = "AnalysisResults.root", co
   }
 }
 
-void checkSkimming(const std::string& listName = "period.txt", bool skipDownscaled = true)
+// list of "original,skimmed" AnalysisResults paths, one run per line. Not an overload of checkSkimming: with default
+// arguments on both, checkSkimming("period.txt") was ambiguous and checkSkimming("orig.root", "skimmed.root") was
+// silently resolved to the list version (const char* -> bool beats const char* -> std::string)
+void checkSkimmingList(const std::string& listName = "period.txt", bool skipDownscaled = true)
 {
   std::string periodName = listName.substr(0, listName.find_last_of('.'));
   std::ifstream file(listName);
   std::string line;
-  TFile* outputFile = new TFile((periodName + ".root").data(), "RECREATE");
+  auto* outputFile = new TFile((periodName + ".root").data(), "RECREATE");
   TCanvas c1("c1", "c1", 800, 600);
   c1.SetGridy();
   int lineCounter = 0;
@@ -120,14 +123,27 @@ void checkSkimming(const std::string& listName = "period.txt", bool skipDownscal
   file.seekg(0, std::ios::beg);
   int counter = 0;
   while (std::getline(file, line)) {
-    size_t pos = line.find(",");
+    size_t pos = line.find(',');
+    if (pos == std::string::npos) {
+      std::cerr << "Error: expected \"original,skimmed\" in line: " << line << std::endl;
+      counter++;
+      continue;
+    }
     std::string original_path = line.substr(0, pos);
     std::string skimmed_path = line.substr(pos + 1);
+    outputFile->cd();
     checkSkimming(original_path, skimmed_path, outputFile, skipDownscaled);
     TH1* hRatio = dynamic_cast<TH1*>(gDirectory->Get("hRatio"));
+    if (!hRatio) {
+      counter++;
+      continue;
+    }
     hRatio->Draw();
     std::string suffix = counter == 0 ? "(" : (counter == lineCounter - 1 ? ")" : "");
-    c1.Print((periodName + ".pdf" + suffix).data());
+    std::string pdfName = periodName;
+    pdfName += ".pdf";
+    pdfName += suffix;
+    c1.Print(pdfName.data());
     counter++;
   }
   outputFile->Close();

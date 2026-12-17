@@ -21,11 +21,12 @@
 
 #include <RtypesCore.h>
 
+#include <iostream>
 #include <string>
 
 void selectivityPlot(int runNumber = 550781, const TString& inputfile = "AnalysisResults_550781.root", const TString& outputfolder = "")
 {
-  TCanvas* Canvas_1 = new TCanvas("Canvas_1", "Canvas_1", 928, 592);
+  auto* Canvas_1 = new TCanvas("Canvas_1", "Canvas_1", 928, 592);
   gStyle->SetOptFit(0);
   gStyle->SetOptStat(0);
   Canvas_1->Range(-6.079755, -8.734506, 67.09509, -2.808365);
@@ -44,8 +45,12 @@ void selectivityPlot(int runNumber = 550781, const TString& inputfile = "Analysi
   Canvas_1->SetFrameBorderMode(0);
   Canvas_1->SetFrameBorderMode(0);
 
-  TFile* file = new TFile(inputfile.Data());
-  TH1D* mFiltered = dynamic_cast<TH1D*>(file->Get("central-event-filter-task/scalers/mFiltered"));
+  auto* file = new TFile(inputfile.Data());
+  TH1D* mFiltered = file->IsZombie() ? nullptr : dynamic_cast<TH1D*>(file->Get("central-event-filter-task/scalers/mFiltered"));
+  if (!mFiltered || mFiltered->GetBinContent(1) <= 0) {
+    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered (or it is empty) from " << inputfile << std::endl;
+    return;
+  }
   double nEvents = mFiltered->GetBinContent(1);
   mFiltered->Scale(1. / nEvents);
   mFiltered->SetLineColor(2);
@@ -73,17 +78,17 @@ void selectivityPlot(int runNumber = 550781, const TString& inputfile = "Analysi
   mFiltered->GetZaxis()->SetTitleOffset(1);
   mFiltered->GetZaxis()->SetTitleFont(42);
   mFiltered->DrawClone("");
-  TLine* line = new TLine(mFiltered->GetXaxis()->GetBinLowEdge(2), 5.e-05, mFiltered->GetXaxis()->GetBinLowEdge(mFiltered->GetNbinsX()), 5.e-05);
+  auto* line = new TLine(mFiltered->GetXaxis()->GetBinLowEdge(2), 5.e-05, mFiltered->GetXaxis()->GetBinLowEdge(mFiltered->GetNbinsX()), 5.e-05);
   line->SetLineStyle(2);
   line->Draw();
-  TArrow* arrow = new TArrow(mFiltered->GetXaxis()->GetXmax(), 0.0005, mFiltered->GetXaxis()->GetXmax() + 1, 0.0005, 0.01, "<|");
+  auto* arrow = new TArrow(mFiltered->GetXaxis()->GetXmax(), 0.0005, mFiltered->GetXaxis()->GetXmax() + 1, 0.0005, 0.01, "<|");
 
   Int_t ci = 0; // for color index setting
   // TColor* color; // for color definition with alpha // FIXME: unused
   ci = TColor::GetColor("#0000ff");
   arrow->SetFillColor(ci);
   arrow->SetFillStyle(1001);
-  TLatex* tex = new TLatex();
+  auto* tex = new TLatex();
   tex->SetTextSize(0.035);
   tex->SetTextFont(42);
   tex->DrawLatexNDC(0.09, 0.96, Form("ALICE Internal, pp #sqrt{s} = 13.6 TeV, Run %d, #it{L}_{int} #approx %.1f nb^{-1}", runNumber, nEvents / 78.e6));

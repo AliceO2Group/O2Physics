@@ -16,6 +16,20 @@
 
 #include <RtypesCore.h>
 
+// the CEFP decision is stored either in one 64-bit branch (older productions) or split into two (bits 0-63 and 64-127)
+void setCefpBranches(TTree* tree, const char* name, std::array<ULong64_t, 2>& mask)
+{
+  mask = {0, 0};
+  if (tree->GetBranch(name)) {
+    tree->SetBranchAddress(name, mask.data());
+  } else {
+    tree->SetBranchAddress(Form("%s0", name), mask.data());
+    tree->SetBranchAddress(Form("%s1", name), &mask[1]);
+  }
+}
+
+#include <array>
+#include <iostream>
 #include <string>
 
 void cefpOutputChecker(std::string histoFile = "AnalysisResults.root", std::string treeFile = "AO2D.root")
@@ -23,6 +37,10 @@ void cefpOutputChecker(std::string histoFile = "AnalysisResults.root", std::stri
   TFile referenceFile(histoFile.data());
   TH1* refScalers = dynamic_cast<TH1*>(referenceFile.Get("central-event-filter-task/scalers/mScalers"));
   TH1* refFilters = dynamic_cast<TH1*>(referenceFile.Get("central-event-filter-task/scalers/mFiltered"));
+  if (!refScalers || !refFilters) {
+    std::cerr << "Error: could not read the CEFP scalers from " << histoFile << std::endl;
+    return;
+  }
 
   TFile outputFile("cefpOutputChecker.root", "recreate");
   TH1* newFilters = dynamic_cast<TH1*>(refFilters->Clone("newFilters"));
@@ -32,26 +50,31 @@ void cefpOutputChecker(std::string histoFile = "AnalysisResults.root", std::stri
 
   TFile inputFile(treeFile.data());
   for (auto key : *(inputFile.GetListOfKeys())) {
-    TTree* cefpTree = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", key->GetName())));
-    if (!cefpTree)
+    auto* cefpTree = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", key->GetName())));
+    if (!cefpTree) {
       continue;
-    ULong64_t fCefpSelected = 0, fCefpTriggered = 0;
-    cefpTree->SetBranchAddress("fCefpSelected", &fCefpSelected);
-    cefpTree->SetBranchAddress("fCefpTriggered", &fCefpTriggered);
+    }
+    std::array<ULong64_t, 2> fCefpSelected{}, fCefpTriggered{};
+    setCefpBranches(cefpTree, "fCefpSelected", fCefpSelected);
+    setCefpBranches(cefpTree, "fCefpTriggered", fCefpTriggered);
     for (int i = 0; i < cefpTree->GetEntries(); i++) {
       cefpTree->GetEntry(i);
       newFilters->Fill(0);
       newScalers->Fill(0);
-      for (ULong64_t j = 0; j < 64; j++) {
-        if (fCefpSelected & (1ull << j))
+      for (ULong64_t j = 0; j < 128; j++) {
+        if ((fCefpSelected[j / 64] & (1ull << (j % 64))) != 0u) {
           newFilters->Fill(j + 1);
-        if (fCefpTriggered & (1ull << j))
+        }
+        if ((fCefpTriggered[j / 64] & (1ull << (j % 64))) != 0u) {
           newScalers->Fill(j + 1);
+        }
       }
-      if (fCefpSelected)
+      if (fCefpSelected[0] != 0u || fCefpSelected[1] != 0u) {
         newFilters->Fill(newFilters->GetNbinsX() - 1);
-      if (fCefpTriggered)
+      }
+      if (fCefpTriggered[0] != 0u || fCefpTriggered[1] != 0u) {
         newScalers->Fill(newScalers->GetNbinsX() - 1);
+      }
     }
   }
 

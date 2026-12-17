@@ -19,12 +19,25 @@
 
 #include <RtypesCore.h>
 
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <vector>
 
 using o2::InteractionRecord;
 using o2::dataformats::IRFrame;
+
+// the CEFP decision is stored either in one 64-bit branch (older productions) or split into two (bits 0-63 and 64-127)
+void setCefpBranches(TTree* tree, const char* name, std::array<ULong64_t, 2>& mask)
+{
+  mask = {0, 0};
+  if (tree->GetBranch(name)) {
+    tree->SetBranchAddress(name, mask.data());
+  } else {
+    tree->SetBranchAddress(Form("%s0", name), mask.data());
+    tree->SetBranchAddress(Form("%s1", name), &mask[1]);
+  }
+}
 
 void checkBCRange(const char* filename = "AO2D.root")
 {
@@ -38,28 +51,30 @@ void checkBCRange(const char* filename = "AO2D.root")
 
     // std::cout << "Processing directory " << directoryKey->GetName() << std::endl;
     auto dirName = directoryKey->GetName();
-    TTree* treeRanges = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2bcranges", dirName)));
-    TTree* treeDecision = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", dirName)));
+    auto* treeRanges = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2bcranges", dirName)));
+    auto* treeDecision = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", dirName)));
     if (!treeRanges || !treeDecision) {
       std::cerr << "Error: could not find the required trees in directory " << dirName << std::endl;
       continue;
     }
 
     // Get the branches we need from the trees
-    ULong64_t bcstart = 0, bcend = 0, globalBCId = 0, evSelBC = 0, cefpSelected = 0;
+    ULong64_t bcstart = 0, bcend = 0, globalBCId = 0, evSelBC = 0;
+    std::array<ULong64_t, 2> cefpSelected{};
     treeRanges->SetBranchAddress("fBCstart", &bcstart);
     treeRanges->SetBranchAddress("fBCend", &bcend);
     treeDecision->SetBranchAddress("fGlobalBCId", &globalBCId);
     treeDecision->SetBranchAddress("fEvSelBC", &evSelBC);
-    treeDecision->SetBranchAddress("fCefpSelected", &cefpSelected);
+    setCefpBranches(treeDecision, "fCefpSelected", cefpSelected);
 
     std::vector<InteractionRecord> bcids;
     // Loop over the entries in the decision tree and check if the BC range is valid
     int nEntriesDecision = treeDecision->GetEntries();
     for (int iEntryDecision = 0; iEntryDecision < nEntriesDecision; ++iEntryDecision) {
       treeDecision->GetEntry(iEntryDecision);
-      if (cefpSelected == 0)
+      if (cefpSelected[0] == 0 && cefpSelected[1] == 0) {
         continue;
+      }
       selectedEvs++;
       InteractionRecord ir;
       ir.setFromLong(globalBCId);
@@ -85,20 +100,20 @@ void checkBCRange(const char* filename = "AO2D.root")
       IRFrame frame(irstart, irend);
       for (uint32_t i = 0; i < bcids.size(); i++) {
         auto& bcid = bcids[i];
-        if (!frame.isOutside(bcid)) {
+        if (frame.isOutside(bcid) == IRFrame::Inside) {
           found[i] = true;
         }
       }
     }
     int notFound = 0;
     for (uint32_t i = 0; i < bcids.size(); i++) {
-      notFound += !found[i];
+      notFound += static_cast<int>(!found[i]);
     }
     totNotFound += notFound;
     std::cout << "Found " << notFound << " BCs not in ranges out of " << bcids.size() << std::endl;
   }
-  std::cout << "Tolal selected events: " << selectedEvs << ", total number of ranges: " << bcRanges << std::endl;
-  std::cout << totNotFound << " BCs not in ranges --> " << (!totNotFound ? "OK" : "NOT OK") << std::endl;
+  std::cout << "Total selected events: " << selectedEvs << ", total number of ranges: " << bcRanges << std::endl;
+  std::cout << totNotFound << " BCs not in ranges --> " << ((totNotFound == 0) ? "OK" : "NOT OK") << std::endl;
 }
 
 void checkBCRange(const char* filename, const char* rangeFileName)
@@ -133,22 +148,24 @@ void checkBCRange(const char* filename, const char* rangeFileName)
   // TList* directoryList = inputFile.GetListOfKeys(); // FIXME: unused
   std::vector<InteractionRecord> bcids;
   for (auto key : *inputFile.GetListOfKeys()) {
-    TTree* treeDecision = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", key->GetName())));
+    auto* treeDecision = dynamic_cast<TTree*>(inputFile.Get(Form("%s/O2cefpdecision", key->GetName())));
     if (!treeDecision) {
       continue;
     }
     // Get the branches we need from the trees
-    ULong64_t globalBCId = 0, evSelBC = 0, cefpSelected = 0;
+    ULong64_t globalBCId = 0, evSelBC = 0;
+    std::array<ULong64_t, 2> cefpSelected{};
     treeDecision->SetBranchAddress("fGlobalBCId", &globalBCId);
     treeDecision->SetBranchAddress("fEvSelBC", &evSelBC);
-    treeDecision->SetBranchAddress("fCefpSelected", &cefpSelected);
+    setCefpBranches(treeDecision, "fCefpSelected", cefpSelected);
 
     // Loop over the entries in the decision tree and check if the BC range is valid
     int nEntriesDecision = treeDecision->GetEntries();
     for (int iEntryDecision = 0; iEntryDecision < nEntriesDecision; ++iEntryDecision) {
       treeDecision->GetEntry(iEntryDecision);
-      if (cefpSelected == 0)
+      if (cefpSelected[0] == 0 && cefpSelected[1] == 0) {
         continue;
+      }
       InteractionRecord ir;
       ir.setFromLong(globalBCId);
       bcids.push_back(ir);
@@ -162,7 +179,7 @@ void checkBCRange(const char* filename, const char* rangeFileName)
   std::vector<bool> found(bcids.size(), false);
   for (uint32_t i{0}; i < bcids.size(); i++) {
     for (auto& frame : frames) {
-      if (!frame.isOutside(bcids[i])) {
+      if (frame.isOutside(bcids[i]) == IRFrame::Inside) {
         found[i] = true;
         break;
       }
@@ -170,10 +187,10 @@ void checkBCRange(const char* filename, const char* rangeFileName)
   }
   int notFound = 0;
   for (uint32_t i = 0; i < bcids.size(); i++) {
-    notFound += !found[i];
+    notFound += static_cast<int>(!found[i]);
   }
   std::cout << "Found " << notFound << " BCs not in ranges out of " << bcids.size() << std::endl;
-  if (!notFound) {
+  if (notFound == 0) {
     std::cout << "All BCs found in ranges --> OK" << std::endl;
   }
 }
@@ -224,7 +241,7 @@ void checkBCRangeInAO2D(const char* filename, const char* rangeFileName)
       InteractionRecord ir;
       ir.setFromLong(bcId);
       for (uint32_t j{0}; j < frames.size(); j++) {
-        if (!frames[j].isOutside(ir)) {
+        if (frames[j].isOutside(ir) == IRFrame::Inside) {
           counts[j]++;
           break;
         }
