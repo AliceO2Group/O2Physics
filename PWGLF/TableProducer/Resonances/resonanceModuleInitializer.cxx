@@ -195,7 +195,6 @@ struct ResonanceModuleInitializer {
   int mRunNumber = 0;                       ///< Run number for the current data
   int multEstimator = CentralityFT0M;       ///< Centrality estimator type
   float dBz = 0.f;                          ///< Magnetic field value
-  float centrality = 0.f;                   ///< Centrality value for the event
   Service<o2::ccdb::BasicCCDBManager> ccdb; ///< CCDB manager service
 
   Produces<aod::ResoCollisions_001> resoCollisions;              ///< Output table for resonance collisions
@@ -223,6 +222,7 @@ struct ResonanceModuleInitializer {
     Configurable<bool> cfgFillDetailedQA{"cfgFillDetailedQA", true, "Fill the Run 3 event-selection stage vs vertex-z vs centrality vs multiplicity THnSparse"};
     Configurable<bool> cfgBypassCCDB{"cfgBypassCCDB", true, "Bypass loading CCDB part to save CPU time and memory"}; // will be affected to b_z value.
     Configurable<std::string> cfgMultName{"cfgMultName", "FT0M", "Centrality estimator: FT0M, FT0C, FT0A, or FV0A"};
+    Configurable<bool> cfgUseMCCentrality{"cfgUseMCCentrality", false, "Run 3 MC: store the matched FT0M, FT0C, or FV0A MC percentile instead of reconstructed centrality in ResoCollisions.cent()"};
     Configurable<int> cfgMultiplicityEstimator{"cfgMultiplicityEstimator", 3,
                                                "Stored multiplicity (NOT percentile): 0 -> NTracksPV, 1 -> NTracksPVeta1, 2 -> NTracksPVetaHalf, 3 -> FT0M, 4 -> FT0A, 5 -> FT0C, 6 -> FV0A"};
     ConfigurableAxis binsCent{"binsCent", {VARIABLE_WIDTH, 0., 0.01, 0.1, 1., 5., 10., 15., 20., 30., 40., 50., 60., 70., 80., 90., 100., 105.}, "Binning of the centrality axis"};
@@ -264,7 +264,7 @@ struct ResonanceModuleInitializer {
     Configurable<bool> cfgGenMultFT0M{"cfgGenMultFT0M", false, "GenEvent: generated charged-particle multiplicity in the FT0A + FT0C acceptance"};
     Configurable<bool> cfgGenMultFT0C{"cfgGenMultFT0C", false, "GenEvent: generated charged-particle multiplicity in the FT0C acceptance"};
     Configurable<bool> cfgGenMultFV0A{"cfgGenMultFV0A", false, "GenEvent: generated charged-particle multiplicity in the FV0A acceptance"};
-    Configurable<bool> cfgGenMultPercentile{"cfgGenMultPercentile", true, "Use the configured FT0M, FT0C, or FV0A percentile from the MC centrality wagon"};
+    Configurable<bool> cfgGenMultPercentile{"cfgGenMultPercentile", true, "Use the configured FT0M, FT0C, or FV0A MC percentile for generator QA only"};
     Configurable<bool> cfgFillMCCollisionSoftLink{"cfgFillMCCollisionSoftLink", false,
                                                   "Write the source MC-collision soft link; enable only with the original AO2D as linked parent"};
     Configurable<bool> isZvtxcutGen{"isZvtxcutGen", true, "Apply the generator-collision z-vertex cut"};
@@ -326,7 +326,6 @@ struct ResonanceModuleInitializer {
   {
     mRunNumber = 0;
     dBz = 0;
-    centrality = 0;
     // Determine the centrality estimator based on the configuration.
     if (EventConfig.cfgMultName.value == "FT0M") {
       multEstimator = CentralityFT0M;
@@ -373,6 +372,9 @@ struct ResonanceModuleInitializer {
     }
     if (doprocessRun3 && doprocessRun3MC) {
       LOG(fatal) << "processRun3MC writes both ResoCollisions and ResoMCCollisions_001; do not enable processRun3 with it";
+    }
+    if (doprocessRun3MC && EventConfig.cfgUseMCCentrality && multEstimator == CentralityFT0A) {
+      LOG(fatal) << "cfgUseMCCentrality requires cfgMultName=FT0M, FT0C, or FV0A; FT0A is only available for reconstructed centrality";
     }
     const int enabledGenMultiplicityEstimators = static_cast<int>(GenCuts.cfgGenMult05.value) +
                                                  static_cast<int>(GenCuts.cfgGenMult10.value) +
@@ -630,7 +632,8 @@ struct ResonanceModuleInitializer {
   using GenMCCollisionsFT0C = soa::Join<aod::McCollisions, aod::McCentFT0Cs, aod::MultsExtraMC>;
   using GenMCCollisionsFV0A = soa::Join<aod::McCollisions, aod::McCentFV0As, aod::MultsExtraMC>;
   using GenMCCollisionsNoCent = soa::Join<aod::McCollisions, aod::MultsExtraMC>;
-  using Run3MCCollisions = soa::Join<aod::McCollisions, aod::MultsExtraMC>;
+  // The fixed input subscribes to all three MC estimators even when storing reco centrality.
+  using Run3MCCollisions = GenMCCollisions;
   using Run2MCCollisions = soa::Join<aod::McCollisions, aod::MultsExtraMC>;
   using GenRecoCollisions = soa::Join<aod::ResoCollisionCandidates, aod::MultsExtra, aod::PVMults, aod::McCollisionLabels>;
   using BCsWithRCT = soa::Join<aod::BCsWithTimestamps, aod::BcSels>;
@@ -807,9 +810,6 @@ struct ResonanceModuleInitializer {
   template <typename MCCollision>
   float getMCCentrality(MCCollision const& mcCollision) const
   {
-    if (!GenCuts.cfgGenMultPercentile.value) {
-      return 100.5f;
-    }
     switch (multEstimator) {
       case CentralityFT0M:
         return mcCollision.centFT0M();
@@ -847,10 +847,9 @@ struct ResonanceModuleInitializer {
 
   /// Write the Run 3 base collision, optional soft link, and scalar grouping key.
   template <typename CollisionType>
-  void fillRun3Collision(CollisionType const& collision)
+  void fillRun3Collision(CollisionType const& collision, float centrality)
   {
     const bool isRecINELgt0 = collision.isInelGt0();
-    centrality = centEst(collision);
     resoCollisions(collisionMultiplicity(collision),
                    collision.posX(),
                    collision.posY(),
@@ -866,7 +865,7 @@ struct ResonanceModuleInitializer {
   template <typename CollisionType>
   void fillRun2Collision(CollisionType const& collision)
   {
-    centrality = collision.centRun2V0M();
+    const float centrality = collision.centRun2V0M();
     // The configured Run 3 estimators are not available in the Run 2 input
     // schema. Preserve the previous zero-filled Run 2 behaviour.
     resoCollisions(0.f,
@@ -908,7 +907,7 @@ struct ResonanceModuleInitializer {
     if (EventConfig.cfgFillQA) {
       colCuts.fillQA(collision);
     }
-    fillRun3Collision(collision);
+    fillRun3Collision(collision, centEst(collision));
   }
   PROCESS_SWITCH(ResonanceModuleInitializer, processRun3, "Default process for RUN3", false);
 
@@ -1013,7 +1012,7 @@ struct ResonanceModuleInitializer {
                     soa::SmallGroups<GenRecoCollisions> const& collisions,
                     BCsWithRCT const&)
   {
-    processMCgenQA(mcCollision, mcParticles, collisions, getMCCentrality(mcCollision));
+    processMCgenQA(mcCollision, mcParticles, collisions, GenCuts.cfgGenMultPercentile ? getMCCentrality(mcCollision) : 100.5f);
   }
   PROCESS_SWITCH(ResonanceModuleInitializer, processMCgen, "Process generator-level MC QA with all MC percentile inputs (legacy)", false);
 
@@ -1083,7 +1082,8 @@ struct ResonanceModuleInitializer {
 
     // ResoMCCollisions_001 is a positional extension of ResoCollisions. When
     // enabled, ResoMCCollisionIds is written in the same callback and is 1:1.
-    fillRun3Collision(collision);
+    const float centrality = EventConfig.cfgUseMCCentrality ? getMCCentrality(mcCollision) : centEst(collision);
+    fillRun3Collision(collision, centrality);
     const int64_t reducedCollisionId = resoCollisions.lastIndex();
     fillMCCollision001(mcCollision);
 
