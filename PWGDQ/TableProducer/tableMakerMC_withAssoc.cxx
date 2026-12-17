@@ -1395,8 +1395,8 @@ struct TableMakerMC {
       }
       std::map<std::string, std::string> metadataRCT, header;
       header = fCCDBApi.retrieveHeaders(Form("RCT/Info/RunInformation/%i", bcs.begin().runNumber()), metadataRCT, -1);
-      uint64_t sor = std::atol(header["SOR"].c_str());
-      uint64_t eor = std::atol(header["EOR"].c_str());
+      uint64_t sor = std::strtol(header["SOR"].c_str(), nullptr, 10);
+      uint64_t eor = std::strtol(header["EOR"].c_str(), nullptr, 10);
       VarManager::SetSORandEOR(sor, eor);
 
       fCurrentRun = bcs.begin().runNumber();
