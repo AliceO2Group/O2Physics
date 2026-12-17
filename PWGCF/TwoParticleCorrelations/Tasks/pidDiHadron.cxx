@@ -52,6 +52,7 @@
 #include <TPDGCode.h>
 #include <TRandom3.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -1722,10 +1723,10 @@ struct PidDiHadron {
       auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       int runNumber = bc.runNumber();
 
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), runNumber, cent1, false)) {
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), cent1, runNumber, false)) {
         continue;
       }
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), runNumber, cent2, false)) {
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), cent2, runNumber, false)) {
         continue;
       }
 
@@ -2027,7 +2028,7 @@ struct PidDiHadron {
     float weightCent = 1.0f;
     float cent = cfgEvSel.cfgCentTableUnavailable ? -1.f : getCentrality(collision);
 
-    if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision, tracks.size(), runNumber, cent, true)) {
+    if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision, tracks.size(), cent, runNumber, true)) {
       return;
     }
 
@@ -2092,10 +2093,10 @@ struct PidDiHadron {
       auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       int runNumber = bc.runNumber();
 
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), runNumber, cent1, false)) {
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision1, tracks1.size(), cent1, runNumber, false)) {
         continue;
       }
-      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), runNumber, cent2, false)) {
+      if (cfgEvSel.cfgUseAdditionalEventCut && !selectionEvent(collision2, tracks2.size(), cent2, runNumber, false)) {
         continue;
       }
 
