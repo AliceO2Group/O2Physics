@@ -71,9 +71,12 @@ struct MuonReader {
   Produces<aod::MuonInfo> muonInfo;
 
   std::unique_ptr<AnalysisCut> muonQualityCut;
+  std::unique_ptr<AnalysisCut> muonPtCut;
 
   Configurable<std::string> cfgMuonQualityCut{"cfgMuonQualityCut", "matchedQualityCutsMFTeta",
                                               "Muon quality cut"};
+  Configurable<float> cfgMuonPtMin{"cfgMuonPtMin", 0.0f, "Minimum muon p_{T} (GeV/c)"};
+  Configurable<float> cfgMuonPtMax{"cfgMuonPtMax", 1000.0f, "Maximum muon p_{T} (GeV/c)"};
   ConfigurableAxis axisPt{"axisPt", {80, 0.0, 20.0}, "p_{T} (GeV/c)"};
   ConfigurableAxis axisDCAxy{"axisDCAxy", {1000, 0.0, 5.0}, "DCA_{XY} (cm)"};
   ConfigurableAxis axisMcReducedFlags{"axisMcReducedFlags", {67, -1.5, 65.5}, "MC reduced flags (-1 for real data)"};
@@ -85,7 +88,9 @@ struct MuonReader {
   {
     // Use the shared DQ cut definition and tell VarManager which inputs it needs.
     muonQualityCut.reset(o2::aod::dqcuts::getAnalysisCut(cfgMuonQualityCut.value.c_str()));
-    // FillTrack below must populate every variable used by this CutsLibrary cut.
+    muonPtCut = std::make_unique<AnalysisCut>("muonPtRange", "Muon pT range");
+    muonPtCut->addCut(VarManager::kPt, cfgMuonPtMin.value, cfgMuonPtMax.value);
+    // FillTrack below must populate every variable used by these CutsLibrary cuts.
     VarManager::SetUseVars(AnalysisCut::fgUsedVars);
 
     histos.add("hMuonTemplate",
@@ -117,6 +122,9 @@ struct MuonReader {
     for (auto const& muon : muons) {
       VarManager::FillTrack<gkMuonFillMap>(muon);
       if (!muonQualityCut->isSelected(VarManager::fgValues)) {
+        continue;
+      }
+      if (!muonPtCut->isSelected(VarManager::fgValues)) {
         continue;
       }
       const auto association = associationInfoByMuon.find(muon.globalIndex());
