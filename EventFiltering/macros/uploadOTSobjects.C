@@ -49,7 +49,7 @@ void uploadOTSobjects(const std::string& inputList, const std::string& passName,
   const std::string kBaseCCDBPath = "EventFiltering/Zorro/";
   std::string baseCCDBpath = passName.empty() ? kBaseCCDBPath : kBaseCCDBPath + passName + "/";
   if (useAlien) {
-    TGrid::Connect("alien://");
+    TGrid::Connect("alien://"); // NOLINT(clang-diagnostic-deprecated-declarations) TGrid is still required by the JAliEn plugin to open alien:// files
   }
   o2::ccdb::CcdbApi api;
   api.init("http://alice-ccdb.cern.ch");

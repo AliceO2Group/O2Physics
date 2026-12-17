@@ -75,7 +75,7 @@ std::vector<std::string> getMenuForPeriod(const std::string& period)
     return {};
   }
 
-  TGrid::Connect("alien://");
+  TGrid::Connect("alien://"); // NOLINT(clang-diagnostic-deprecated-declarations) TGrid is still required by the JAliEn plugin to open alien:// files
   std::unique_ptr<TFile> scalersFile{TFile::Open((std::string("alien://") + firstLine).data(), "READ")};
   TH1* counters = scalersFile ? dynamic_cast<TH1*>(scalersFile->Get("central-event-filter-task/scalers/mFiltered")) : nullptr;
   if (!counters) {

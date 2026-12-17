@@ -344,7 +344,7 @@ void checkBCForSelectedTrg(std::string anaFileName = "AnalysisResults.root", std
 
   std::string runNumber = getRunNumber(originalFileName);
   if (useAlien) {
-    TGrid::Connect("alien://");
+    TGrid::Connect("alien://"); // NOLINT(clang-diagnostic-deprecated-declarations) TGrid is still required by the JAliEn plugin to open alien:// files
     anaFileName = "alien://" + anaFileName;
     originalFileName = "alien://" + originalFileName;
     skimmedFileName = "alien://" + skimmedFileName;
@@ -393,7 +393,7 @@ void checkBCrangesSkimming(std::string anaFileName = "AnalysisResults.root", std
 
   std::string runNumber = getRunNumber(originalFileName);
   if (useAlien) {
-    TGrid::Connect("alien://");
+    TGrid::Connect("alien://"); // NOLINT(clang-diagnostic-deprecated-declarations) TGrid is still required by the JAliEn plugin to open alien:// files
     anaFileName = "alien://" + anaFileName;
     originalFileName = "alien://" + originalFileName;
     skimmedFileName = "alien://" + skimmedFileName;
