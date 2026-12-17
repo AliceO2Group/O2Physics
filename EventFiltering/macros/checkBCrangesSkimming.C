@@ -39,7 +39,7 @@ using o2::InteractionRecord;
 using o2::dataformats::IRFrame;
 
 // Set the bit of trigger which need to be checked
-const ULong64_t bcDiffTolerance = 0;
+constexpr ULong64_t BcDiffTolerance = 0;
 constexpr int NBitsPerMask = 64;   // triggers 0-63 are in the first mask word, 64-127 in the second
 constexpr int NTriggersDouble = 2; // a trigger with exactly one other trigger of the same type nearby
 const char* const outputFileName = "output.root";
@@ -59,7 +59,7 @@ struct SelectedFrames : public IRFrame {
   SelectedFrames(ULong64_t bcAO2D, ULong64_t bcEvSel, std::array<ULong64_t, 2> const& triMask, std::array<ULong64_t, 2> const& selMask, const IRFrame& frame) : IRFrame(frame), triMask(triMask), selMask(selMask), bcAO2D(bcAO2D), bcEvSel(bcEvSel) {}
   std::array<ULong64_t, 2> triMask{}, selMask{};
   ULong64_t bcAO2D, bcEvSel;
-  int numSameTriggerInNearbyBCs = 0; // related to bcDiffTolerance
+  int numSameTriggerInNearbyBCs = 0; // related to BcDiffTolerance
   [[nodiscard]] bool isSingle() const { return numSameTriggerInNearbyBCs == 0; }
   void setNInNearbyBC(int n) { numSameTriggerInNearbyBCs = n; }
   [[nodiscard]] int getNInNearbyBC() const { return numSameTriggerInNearbyBCs; }
@@ -74,7 +74,7 @@ int doBCSubtraction(ULong64_t bc1, ULong64_t bc2)
   return -static_cast<int>(bcsub);
 }
 
-int doBCSubtraction(SelectedFrames bc1, SelectedFrames bc2)
+int doBCSubtraction(const SelectedFrames& bc1, const SelectedFrames& bc2)
 {
   if (bc1.getMin() > bc2.getMax()) {
     return doBCSubtraction(bc1.getMin().toLong(), bc2.getMax().toLong());
@@ -85,9 +85,9 @@ int doBCSubtraction(SelectedFrames bc1, SelectedFrames bc2)
   return 0;
 }
 
-bool isClose(SelectedFrames a, SelectedFrames b, ULong64_t bcDiffTolerance)
+bool isClose(const SelectedFrames& a, const SelectedFrames& b, ULong64_t tolerance)
 {
-  return !(a.getMin() > b.getMax() + bcDiffTolerance || a.getMax() + bcDiffTolerance < b.getMin());
+  return !(a.getMin() > b.getMax() + tolerance || a.getMax() + tolerance < b.getMin());
 }
 
 std::vector<std::vector<SelectedFrames>> getFrames(std::unique_ptr<TFile>& file, int trgIDStart, int N)
@@ -153,7 +153,7 @@ std::vector<SelectedFrames> getSelectedFrames(std::unique_ptr<TFile>& file, int 
 // Check how many other triggers are in a compatible BC window with the current one
 // Ideally, most of triggers are singles (num = 1)
 // which means for most triggered events, none of others is in a nearby time window
-void checkNearbyBCs(std::vector<SelectedFrames>& frames, ULong64_t bcDiffTolerance)
+void checkNearbyBCs(std::vector<SelectedFrames>& frames, ULong64_t tolerance)
 {
   std::sort(frames.begin(), frames.end(), [](const SelectedFrames& a, const SelectedFrames& b) {
     if (a.getMin() != b.getMin()) {
@@ -168,10 +168,10 @@ void checkNearbyBCs(std::vector<SelectedFrames>& frames, ULong64_t bcDiffToleran
     bool shouldUpdate = true; // true if the maxBC of event in loop is smaller than the evaluating one ->  update firstTrg
     for (std::size_t i = firstTrg; i < frames.size(); i++) {
       auto& frame = frames[i];
-      if (frame.getMin() > currentFrame.getMax() + bcDiffTolerance) {
+      if (frame.getMin() > currentFrame.getMax() + tolerance) {
         break;
       }
-      if (isClose(currentFrame, frame, bcDiffTolerance)) {
+      if (isClose(currentFrame, frame, tolerance)) {
         shouldUpdate = false;
         bool found = ((currentFrame.selMask[0] & frame.selMask[0]) != 0u) || ((currentFrame.selMask[1] & frame.selMask[1]) != 0u);
         if (found) {
@@ -201,7 +201,7 @@ std::string getRunNumber(const std::string& fileName)
 }
 
 // Detailed checks for specific trigger, not enabled by default
-void checkBCForSelectedTrg(std::vector<SelectedFrames>& originalFrames, std::vector<SelectedFrames>& skimmedFrames, std::string runNumber, std::string triggerLabel)
+void checkBCForSelectedTrg(std::vector<SelectedFrames>& originalFrames, std::vector<SelectedFrames>& skimmedFrames, const std::string& runNumber, const std::string& triggerLabel)
 {
 
   TH1D hTriggerCounter("hTriggerCounter", (runNumber + " " + triggerLabel + ";;Total number of trigger").data(), 2, -0.5, 1.5);
@@ -223,8 +223,8 @@ void checkBCForSelectedTrg(std::vector<SelectedFrames>& originalFrames, std::vec
 
   TH1D hMatchedNumCounter("hMatchedNumCounter", (runNumber + " " + triggerLabel + ";;Number of matched triggers in skimmed data").data(), 10, -0.5, 9.5);
 
-  checkNearbyBCs(originalFrames, bcDiffTolerance);
-  checkNearbyBCs(skimmedFrames, bcDiffTolerance);
+  checkNearbyBCs(originalFrames, BcDiffTolerance);
+  checkNearbyBCs(skimmedFrames, BcDiffTolerance);
 
   std::vector<BcTuple> bcSet;
   std::size_t firstTrg = 0;
@@ -264,15 +264,15 @@ void checkBCForSelectedTrg(std::vector<SelectedFrames>& originalFrames, std::vec
       if (skimmedFrame.getNInNearbyBC() != 1) {
         continue; // Only check singles
       }
-      if (isClose(frame, skimmedFrame, bcDiffTolerance)) {
+      if (isClose(frame, skimmedFrame, BcDiffTolerance)) {
         shouldUpdate = false;
         bool found = ((frame.selMask[0] & skimmedFrame.selMask[0]) != 0u) || ((frame.selMask[1] & skimmedFrame.selMask[1]) != 0u);
         if (found) {
           // Additional check to avoid match of skimmed singles and original multiplies
-          if (i != 0 && isClose(originalFrames[i - 1], skimmedFrame, bcDiffTolerance)) {
+          if (i != 0 && isClose(originalFrames[i - 1], skimmedFrame, BcDiffTolerance)) {
             continue;
           }
-          if (i + 1 < originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, bcDiffTolerance)) {
+          if (i + 1 < originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, BcDiffTolerance)) {
             continue;
           }
           skimmedbcs.push_back({skimmedFrame.bcAO2D, skimmedFrame.bcEvSel});
@@ -444,7 +444,7 @@ void checkBCrangesSkimming(std::string anaFileName = "AnalysisResults.root", std
     TH1D hNumPairedTriggerCount("hNumPairedTriggerCount", "hNumPairedTriggerCount", 10, -0.5, 9.5);
     // For Original dataset
     auto& originalFrames = originalAllFrames[trgID];
-    checkNearbyBCs(originalFrames, bcDiffTolerance); // include sorting
+    checkNearbyBCs(originalFrames, BcDiffTolerance); // include sorting
     noriginal = originalFrames.size();
     for (const auto& originalFrame : originalFrames) {
       if (originalFrame.getNInNearbyBC() == 0) {
@@ -459,7 +459,7 @@ void checkBCrangesSkimming(std::string anaFileName = "AnalysisResults.root", std
     }
     // For skimmed dataset
     auto& skimmedFrames = skimmedAllFrames[trgID];
-    checkNearbyBCs(skimmedFrames, bcDiffTolerance); // include sorting
+    checkNearbyBCs(skimmedFrames, BcDiffTolerance); // include sorting
     nskimmed = skimmedFrames.size();
     for (const auto& skimmedFrame : skimmedFrames) {
       if (skimmedFrame.getNInNearbyBC() == 0) {
@@ -492,15 +492,15 @@ void checkBCrangesSkimming(std::string anaFileName = "AnalysisResults.root", std
         if (skimmedFrame.getNInNearbyBC() != 1) {
           continue; // Only check singles
         }
-        if (isClose(frame, skimmedFrame, bcDiffTolerance)) {
+        if (isClose(frame, skimmedFrame, BcDiffTolerance)) {
           shouldUpdate = false;
           bool found = ((frame.selMask[0] & skimmedFrame.selMask[0]) != 0u) || ((frame.selMask[1] & skimmedFrame.selMask[1]) != 0u);
           if (found) {
             // Additional check to avoid match of skimmed singles and original multiplies
-            if (i != 0 && isClose(originalFrames[i - 1], skimmedFrame, bcDiffTolerance)) {
+            if (i != 0 && isClose(originalFrames[i - 1], skimmedFrame, BcDiffTolerance)) {
               continue;
             }
-            if (i + 1 < originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, bcDiffTolerance)) {
+            if (i + 1 < originalFrames.size() && isClose(originalFrames[i + 1], skimmedFrame, BcDiffTolerance)) {
               continue;
             }
 
@@ -581,7 +581,7 @@ void checkBCrangesSkimming(std::string anaFileName = "AnalysisResults.root", std
   TH1D hMatchesSameBCEvSelRatio("hMatchesSameBCEvSelRatio", (runNumber + " One-to-one matches;; Matches with same BC_{EvSel} / Total").data(), selLabels.size(), 0, selLabels.size());      // In 1-1 matches, the ratio of matches who have same BCEvSel
   TH1D hDiffBCAO2D("hDiffBCAO2D", (runNumber + " One-to-one matches;;|#DeltaBC_{AO2D}|").data(), selLabels.size(), 0, selLabels.size());                                                    // difference in BCAO2D of 1-1 matches
   TH1D hDiffBCEvSel("hDiffBCEvSel", (runNumber + " One-to-one matches;;|#DeltaBC_{EvSel}|").data(), selLabels.size(), 0, selLabels.size());                                                 // difference in BCEvSel of 1-1 matches
-  TH1D hDiffBC("hDiffBC", (runNumber + " One-to-one matches;;|#DeltaBC|").data(), selLabels.size(), 0, selLabels.size());                                                                   // difference between the BC tuple, expected to be 0 if bcDiffTolerance = 0
+  TH1D hDiffBC("hDiffBC", (runNumber + " One-to-one matches;;|#DeltaBC|").data(), selLabels.size(), 0, selLabels.size());                                                                   // difference between the BC tuple, expected to be 0 if BcDiffTolerance = 0
   TH1D hNumMatchesInSkimmed("hNumMatchesInSkimmed", (runNumber + " number of matched triggers in skimmed data;;Matched trigger count").data(), selLabels.size(), 0, selLabels.size());      // number of triggers in skimmed data which are compatible in the BC ranges of singles in original selection
 
   for (std::size_t i = 0; i < selLabels.size(); i++) {
@@ -682,7 +682,7 @@ void checkBCrangesSkimming(std::string anaFileName = "AnalysisResults.root", std
   hDiffBCAO2D.Write();
   hDiffBCEvSel.Write();
   hNumMatchesInSkimmed.Write();
-  if (bcDiffTolerance > 0) {
+  if (BcDiffTolerance > 0) {
     hDiffBC.Write();
   }
   TDirectory* dirextra = dir->mkdir("ExtraQA", "", true);

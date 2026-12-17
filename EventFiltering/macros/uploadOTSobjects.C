@@ -44,7 +44,7 @@
 constexpr uint32_t ChunkSize = 1000000;
 constexpr double MinChunkGapMUS = 2001; // minimum gap between two ZorroHelper chunks (2 ms)
 
-void uploadOTSobjects(std::string inputList, const std::string& passName, bool useAlien, bool chunkedProcessing = true)
+void uploadOTSobjects(const std::string& inputList, const std::string& passName, bool useAlien, bool chunkedProcessing = true)
 {
   const std::string kBaseCCDBPath = "EventFiltering/Zorro/";
   std::string baseCCDBpath = passName.empty() ? kBaseCCDBPath : kBaseCCDBPath + passName + "/";
@@ -175,7 +175,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
   }
 }
 
-void uploadOTSobjects(std::string periodName)
+void uploadOTSobjects(const std::string& periodName)
 {
   int year = 2000 + std::stoi(periodName.substr(3, 2));
   gSystem->Exec(Form("alien_find /alice/data/%i/%s/ ctf_skim_full/AnalysisResults_fullrun.root | sed 's:/AnalysisResults_fullrun\\.root::' > list_%s.txt", year, periodName.data(), periodName.data()));

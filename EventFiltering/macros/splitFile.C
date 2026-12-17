@@ -69,6 +69,9 @@ void splitFile(const char* inputFileName = "bcSelection.root", const char* outpu
   }
   outputDir1->cd();
   TTree* newTree1 = TTree::MergeTrees(&coll);
+  // the trees in the list belong to the input file and are deleted when it is closed, so empty the list without
+  // touching them, otherwise the TList destructor accesses the deleted trees
+  coll.Clear("nodelete");
   if (!newTree1) {
     std::cerr << "Error: could not merge the O2bcranges trees" << std::endl;
     outputFile1->Close();

@@ -39,7 +39,7 @@ void setCefpBranches(TTree* tree, const char* name, std::array<ULong64_t, 2>& ma
 #include <iostream>
 #include <string>
 
-void cefpOutputChecker(std::string histoFile = "AnalysisResults.root", std::string treeFile = "AO2D.root")
+void cefpOutputChecker(const std::string& histoFile = "AnalysisResults.root", const std::string& treeFile = "AO2D.root")
 {
   TFile referenceFile(histoFile.data());
   TH1* refScalers = dynamic_cast<TH1*>(referenceFile.Get("central-event-filter-task/scalers/mScalers"));

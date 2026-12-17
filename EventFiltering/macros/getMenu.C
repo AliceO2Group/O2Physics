@@ -50,7 +50,7 @@ void getMenu(int runNumber, const std::string& baseCCDBPath = "EventFiltering/Zo
   }
 }
 
-std::vector<std::string> getMenuForPeriod(std::string period)
+std::vector<std::string> getMenuForPeriod(const std::string& period)
 {
   std::regex pattern(R"(LHC(\d{2})[A-Za-z]{1,2})");
   std::smatch match;
@@ -118,11 +118,11 @@ void getMenu(const std::string& periods)
 
   // Report different menus
   int menuId = 1;
-  for (const auto& [menu, periods] : menuGroups) {
+  for (const auto& [menu, menuPeriods] : menuGroups) {
     std::cout << "\n=== Menu " << menuId++ << " (periods: ";
-    for (size_t i = 0; i < periods.size(); ++i) {
-      std::cout << periods[i];
-      if (i < periods.size() - 1) {
+    for (size_t i = 0; i < menuPeriods.size(); ++i) {
+      std::cout << menuPeriods[i];
+      if (i < menuPeriods.size() - 1) {
         std::cout << ", ";
       }
     }
