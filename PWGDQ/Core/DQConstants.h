@@ -144,7 +144,6 @@ inline constexpr const char* DummyEnabled = "processDummy is enabled, task will 
 namespace defaults
 {
 // Event selection defaults
-inline constexpr int EventTagStartBit = 56;
 inline constexpr float MaxAbsVertexZCm = 10.f;
 inline constexpr const char* DefaultRCTLabel = "CBT";
 

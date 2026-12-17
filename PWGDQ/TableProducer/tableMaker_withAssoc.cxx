@@ -48,6 +48,8 @@
 #include <CommonConstants/LHCConstants.h>
 #include <DataFormatsGlobalTracking/RecoContainer.h>
 #include <DataFormatsGlobalTracking/RecoContainerCreateTracksVariadic.h>
+#include <DataFormatsITSMFT/DPLAlpideParam.h>
+#include <DataFormatsParameters/AggregatedRunInfo.h>
 #include <DataFormatsParameters/GRPLHCIFData.h>
 #include <DataFormatsParameters/GRPMagField.h>
 #include <DataFormatsParameters/GRPObject.h>
@@ -265,18 +267,6 @@ struct TableMaker {
 
   Configurable<bool> fIsRun2{"cfgIsRun2", false, "Whether we analyze Run-2 or Run-3 data"};
 
-  // Selections to be applied as Filter on the Track and FwdTrack
-  /*struct : ConfigurableGroup {
-    Configurable<float> fConfigBarrelTrackMaxAbsEta{"cfgBarrelMaxAbsEta", 0.9f, "Eta absolute value cut for tracks in the barrel"};
-    Configurable<float> fConfigBarrelTrackMinPt{"cfgBarrelMinPt", 0.5f, "Minimum pt for tracks in the barrel"};
-    Configurable<bool> fConfigBarrelRequireTPC{"cfgBarrelRequireTPC", true, "Require TPC for tracks in the barrel"};
-    Configurable<float> fConfigBarrelMinTPCncls{"cfgBarrelMinTPCncls", 50.0f, "Minimum TPC cls for tracks in the barrel"};
-    Configurable<float> fConfigBarrelMaxTPCchi2{"cfgBarrelMaxTPCchi2", 10.0f, "Maximum TPC chi2/ndf for tracks in the barrel"};
-    Configurable<bool> fConfigBarrelRequireITS{"cfgBarrelRequireITS", true, "Require ITS for tracks in the barrel"};
-    Configurable<float> fConfigBarrelMaxITSchi2{"cfgBarrelMaxITSchi2", 36.0f, "Maximum ITS chi2/ndf for tracks in the barrel"};
-    Configurable<float> fConfigMuonPtLow{"cfgMuonLowPt", 1.0f, "Low pt cut for muons"};
-  } fConfigFilter;*/
-
   // CCDB connection configurables
   struct : ConfigurableGroup {
     Configurable<std::string> fConfigCcdbUrl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
@@ -421,6 +411,8 @@ struct TableMaker {
     std::map<int32_t, int> oContribShortC;
     std::map<int32_t, int> oContribLongA;
     std::map<int32_t, int> oContribLongC;
+    std::map<int32_t, uint64_t> oITSROFinTF;
+    int nOrbitsPerTF;
   } fOccup;
 
   // variables to store quantities needed for tagging collision merging candidates
@@ -763,8 +755,96 @@ struct TableMaker {
     fStatsList->AddAt(histEMCal, kStatsEMCal);
   }
 
+  template <typename TEvents, typename TBCs>
+  void computeITSROFTags(TEvents const& collisions, TBCs const& bcs)
+  {
+    fOccup.oITSROFinTF.clear();
+    if (bcs.size() == 0 || fIsRun2) {
+      return;
+    }
+    std::map<int64_t, size_t> nCollInITSROF;
+    std::map<int64_t, size_t> nHadCollInITSROF;
+
+    auto [itsROFbias, itsROFlength, itsROFBorderMarginLow, itsROFBorderMarginHigh] = VarManager::GetITSROFBorderselection();
+    if (itsROFlength <= 0) {
+      LOG(fatal) << "Invalid ITS ROF length";
+      return;
+    }
+    LOG(info) << "ITS-ROF bias: " << itsROFbias << ", length: " << itsROFlength << ", border margin low: " << itsROFBorderMarginLow << ", border margin high: " << itsROFBorderMarginHigh;
+    const auto rofId = [&](int64_t globalBC) -> int64_t {
+      return (globalBC + o2::constants::lhc::LHCMaxBunches - itsROFbias) / itsROFlength;
+    };
+
+    int64_t firstROF = rofId(bcs.begin().globalBC());
+    int64_t lastROF = rofId(bcs.iteratorAt(bcs.size() - 1).globalBC());
+    LOG(info) << "LHC max bunches: " << o2::constants::lhc::LHCMaxBunches;
+    LOG(info) << "orbits per TF: " << fOccup.nOrbitsPerTF << ", First ROF: " << firstROF << ", Last ROF: " << lastROF;
+
+    for (const auto& collision : collisions) {
+      auto bcEvSel = collision.template foundBC_as<TBCs>();
+      int64_t bc = bcEvSel.globalBC();
+      // find the ITS-ROF index for this collision in the time frame and increment the count for this ITS-ROF
+      int64_t idxITSROFinTF = rofId(bc);    // ITS-ROF index in the time frame
+      LOG(info) << "Processing collision with BC: " << bc << " at ITS-ROF index: " << idxITSROFinTF;
+      nCollInITSROF[idxITSROFinTF]++;
+      if (collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
+        LOG(info) << "Collision is hadronic at ITS-ROF index: " << idxITSROFinTF;
+        nHadCollInITSROF[idxITSROFinTF]++;
+      }
+    }
+
+    // loop over the map of ITSROF indices and printout the counters
+    LOG(info) << "Looping over ITS-ROF indices and printing counters, number of ITS-ROFs: " << nCollInITSROF.size();
+    for (const auto& kv : nCollInITSROF) {
+      int64_t idxITSROFinTF = kv.first;
+      int nColl = kv.second;
+      int nHadColl = nHadCollInITSROF.find(idxITSROFinTF) != nHadCollInITSROF.end() ? nHadCollInITSROF[idxITSROFinTF] : 0;
+      LOG(info) << "ITS-ROF index: " << idxITSROFinTF << " has " << nColl << " collisions, " << nHadColl << " hadronic collisions";
+    }
+
+    // loop again over collisions and calculate the ITSROF bits
+    for (const auto& collision : collisions) {
+      auto bcEvSel = collision.template foundBC_as<TBCs>();
+      int64_t bc = bcEvSel.globalBC();
+      int32_t collisionIndex = collision.globalIndex();
+      // get the ITS-ROF index in the time frame
+      int64_t idxITSROFinTF = rofId(bc);    // ITS-ROF index in the time frame
+      // check if this collision is hadronic
+      bool isHadronic = collision.selection_bit(o2::aod::evsel::kIsTriggerTVX);
+      LOG(info) << "Collision at ITS-ROF index: " << idxITSROFinTF << " and BC: " << bc << " is " << (isHadronic ? "hadronic" : "non-hadronic");
+      // check if this ITS-ROF has additional collisions
+      if (nCollInITSROF[idxITSROFinTF] > 1) {
+        fOccup.oITSROFinTF[collisionIndex] |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInITSROF);
+        LOG(info) << "ITS-ROF index: " << idxITSROFinTF << " has additional collisions";
+      }
+      if ((isHadronic && nHadCollInITSROF[idxITSROFinTF] > 1) || (!isHadronic && nHadCollInITSROF.find(idxITSROFinTF) != nHadCollInITSROF.end() && nHadCollInITSROF[idxITSROFinTF] > 0)) {
+        fOccup.oITSROFinTF[collisionIndex] |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInITSROF);
+        LOG(info) << "ITS-ROF index: " << idxITSROFinTF << " has additional hadronic collisions";
+      }
+      // check for collisions in the previous ITS ROF
+      if ((idxITSROFinTF > firstROF) && (nCollInITSROF.find(idxITSROFinTF-1) != nCollInITSROF.end()) && (nCollInITSROF[idxITSROFinTF-1] > 0)) {
+        fOccup.oITSROFinTF[collisionIndex] |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInPreviousITSROF);
+        LOG(info) << "ITS-ROF index: " << idxITSROFinTF << " has collisions in the previous ITS-ROF";
+      }
+      if ((idxITSROFinTF > firstROF) && (nHadCollInITSROF.find(idxITSROFinTF-1) != nHadCollInITSROF.end()) && (nHadCollInITSROF[idxITSROFinTF-1] > 0)) {
+        fOccup.oITSROFinTF[collisionIndex] |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInPreviousITSROF);
+        LOG(info) << "ITS-ROF index: " << idxITSROFinTF << " has hadronic collisions in the previous ITS-ROF";
+      }
+      // check for collisions in the next ITS ROF
+      if ((idxITSROFinTF < lastROF) && (nCollInITSROF.find(idxITSROFinTF+1) != nCollInITSROF.end()) && (nCollInITSROF[idxITSROFinTF+1] > 0)) {
+        fOccup.oITSROFinTF[collisionIndex] |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInNextITSROF);
+        LOG(info) << "ITS-ROF index: " << idxITSROFinTF << " has collisions in the next ITS-ROF";
+      }
+      if ((idxITSROFinTF < lastROF) && (nHadCollInITSROF.find(idxITSROFinTF+1) != nHadCollInITSROF.end()) && (nHadCollInITSROF[idxITSROFinTF+1] > 0)) {
+        fOccup.oITSROFinTF[collisionIndex] |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF);
+        LOG(info) << "ITS-ROF index: " << idxITSROFinTF << " has hadronic collisions in the next ITS-ROF";
+      }
+      LOG(info) << "Finished processing ITS-ROF index: " << idxITSROFinTF;
+    } // end loop over collisions
+  }
+
   template <typename TEvents, typename TTracks, typename TBCs>
-  void computeOccupancyEstimators(TEvents const& collisions, Partition<TTracks> const& tracksPosPart, Partition<TTracks> const& tracksNegPart, Preslice<TTracks>& presliceTracks, TBCs const&)
+  void computeOccupancyEstimators(TEvents const& collisions, Partition<TTracks> const& tracksPosPart, Partition<TTracks> const& tracksNegPart, Preslice<TTracks>& presliceTracks, TBCs const& /*bcs*/)
   {
 
     // clear the occupancy maps for this time frame
@@ -792,7 +872,7 @@ struct TableMaker {
     int32_t bcShortPast = std::lrint(fConfigVariousOptions.fTPCShortPast / bcUS);     // (close in time collisions) 8 micro-seconds in BC intervals
     int32_t bcShortFuture = std::lrint(fConfigVariousOptions.fTPCShortFuture / bcUS); // (close in time collisions) 8 micro-seconds in BC intervals
     int32_t bcLongPast = std::lrint(fConfigVariousOptions.fTPCLongPast / bcUS);       // (wide time range collisions) past 40 micro-seconds in BC intervals
-    int32_t bcLongFuture = std::lrint(fConfigVariousOptions.fTPCLongFuture / bcUS);   // // (wide time range collisions) future 100 micro-seconds in BC intervals
+    int32_t bcLongFuture = std::lrint(fConfigVariousOptions.fTPCLongFuture / bcUS);   // (wide time range collisions) future 100 micro-seconds in BC intervals
 
     // Loop over collisions and extract needed info (BC, vtxZ, multiplicity separately in A and C sides)
     for (const auto& collision : collisions) {
@@ -801,7 +881,6 @@ struct TableMaker {
       int64_t bc = bcEvSel.globalBC();
       oBC[collision.globalIndex()] = bc;
       oVtxZ[collision.globalIndex()] = collision.posZ();
-
       // if more than one collision per bunch, add that collision to the list for that bunch
       if (!oBCreversed.contains(bc)) {
         std::vector<int64_t> evs = {collision.globalIndex()};
@@ -876,7 +955,7 @@ struct TableMaker {
             oTimeMapShortC[dt - dtDrift] = collMultNeg[thisColl];
           }
         }
-      }
+      }  // end loop over BCs
       // normalize to obtain the mean time
       if (fOccup.oContribLongA[collision] > 0) {
         fOccup.oMeanTimeLongA[collision] /= fOccup.oContribLongA[collision];
@@ -1052,13 +1131,37 @@ struct TableMaker {
       // store some more information in the tag
       // if the BC found by event selection does not coincide with the collision.bc()
       auto bcEvSel = collision.template foundBC_as<TBCs>();
+      LOG(info) << "skimCollisions Found BC with global index: " << bcEvSel.globalIndex();
       if (bcEvSel.globalIndex() != bc.globalIndex()) {
-        tag |= (static_cast<uint64_t>(1) << 0);
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kDifferentBCFound);
       }
       // Put the 8 first bits of the rapidity gap filter in the last 8 bits of the tag
       if constexpr ((TEventFillMap & VarManager::ObjTypes::RapidityGapFilter) > 0) {
-        tag |= (collision.eventFilter() << 56);
+        tag |= (collision.eventFilter() << VarManager::EventTagBits::kUPCDoubleGap);
       }
+      // get the bits from the ITS ROF occupancy evaluation and store them in the tag
+      auto occIt = fOccup.oITSROFinTF.find(collision.globalIndex());
+      auto occ = occIt != fOccup.oITSROFinTF.end() ? occIt->second : uint64_t{0};
+      LOG(info) << "skimCollisions ITS-ROF occupancy for collision with global index " << collision.globalIndex() << ": " << occ;
+      if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInITSROF)) {
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInITSROF);
+      }
+      if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInPreviousITSROF)) {
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInPreviousITSROF);
+      }
+      if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInNextITSROF)) {
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInNextITSROF);
+      }
+      if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInITSROF)) {
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInITSROF);
+      }
+      if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInPreviousITSROF)) {
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInPreviousITSROF);
+      }
+      if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF)) {
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF);
+      }
+      LOG(info) << "skimCollisions Event tag for collision with global index: " << tag;
 
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillBC(bc);
@@ -1111,6 +1214,12 @@ struct TableMaker {
         VarManager::fgValues[VarManager::kNTPCmedianTimeShortA] = fOccup.oMedianTimeShortA[collision.globalIndex()];
         VarManager::fgValues[VarManager::kNTPCmedianTimeShortC] = fOccup.oMedianTimeShortC[collision.globalIndex()];
       }
+      VarManager::fgValues[VarManager::kTagHasCollisionInITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasCollisionInITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasCollisionInPreviousITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasCollisionInPreviousITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasCollisionInNextITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasCollisionInNextITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasHadronicCollisionInITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasHadronicCollisionInPreviousITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInPreviousITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasHadronicCollisionInNextITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF)) != 0);
 
       if (fDoDetailedQA) {
         fHistMan->FillHistClass("Event_BeforeCuts", dqtablemaker_helpers::varValues());
@@ -1764,16 +1873,9 @@ struct TableMaker {
     } // end loop over selected muons
   } // end skimMuons
 
-  // Produce standard barrel + muon tables with event filter (typically for pp and p-Pb) ------------------------------------------------------
-  template <uint32_t TEventFillMap, uint32_t TTrackFillMap, uint32_t TMuonFillMap, uint32_t TMFTFillMap,
-            typename TEvents, typename TBCs, typename TZdcs, typename TTracks, typename TMuons, typename TMFTTracks,
-            typename TTrackAssoc, typename TFwdTrackAssoc, typename TMFTTrackAssoc, typename TMFTCov, typename TFt0s, typename TFv0as, typename TFdds>
-  void fullSkimming(TEvents const& collisions, TBCs const& bcs, TZdcs const& zdcs,
-                    TTracks const& tracksBarrel, TMuons const& muons, TMFTTracks const& mftTracks,
-                    TTrackAssoc const& trackAssocs, TFwdTrackAssoc const& fwdTrackAssocs, TMFTTrackAssoc const& mftAssocs, TMFTCov const& mftCovs, TFt0s const& ft0s, TFv0as const& fv0as, TFdds const& fdds,
-                    aod::EMCALClusters const* emcalClusters = nullptr, aod::EMCALMatchedTracks const* emcalMatchedTracks = nullptr)
+  template <typename TBCs>
+  void updateCCDB(TBCs const& bcs)
   {
-
     if (bcs.size() > 0 && fCurrentRun != bcs.begin().runNumber()) {
       if (fConfigPostCalibTPC.fConfigComputeTPCpostCalib) {
         auto calibList = fCCDB->getForTimeStamp<TList>(fConfigCCDB.fConfigCcdbPathTPC.value, bcs.begin().timestamp());
@@ -1837,15 +1939,46 @@ struct TableMaker {
       uint64_t eor = std::atol(header["EOR"].c_str());
       VarManager::SetSORandEOR(sor, eor);
 
+      if (!fIsRun2) {
+        auto runInfo = o2::parameters::AggregatedRunInfo::buildAggregatedRunInfo(*fCCDB.service, bcs.begin().runNumber());
+        if (runInfo.orbitsPerTF <= 0) {
+          LOG(fatal) << "Invalid number of orbits per TF";
+        }
+        fOccup.nOrbitsPerTF = runInfo.orbitsPerTF;
+
+        auto alppar = fCCDB->getForTimeStamp<o2::itsmft::DPLAlpideParam<0>>("ITS/Config/AlpideParam", bcs.begin().timestamp());
+        auto par = fCCDB->getForTimeStamp<EventSelectionParams>("EventSelection/EventSelectionParams", bcs.begin().timestamp());
+        if (!alppar || !par || alppar->roFrameLengthInBC <= 0) {
+          LOG(fatal) << "Missing or invalid ITS ROF configuration in CCDB";
+          return;
+        }
+        int itsROFrameStartBorderMargin = par->fITSROFrameStartBorderMargin;
+        int itsROFrameEndBorderMargin = par->fITSROFrameEndBorderMargin;
+        VarManager::SetITSROFBorderselection(alppar->roFrameBiasInBC, alppar->roFrameLengthInBC, itsROFrameStartBorderMargin, itsROFrameEndBorderMargin);
+        LOG(info) << "From fullSkimming, ROF bias: " << alppar->roFrameBiasInBC << ", ROF length: " << alppar->roFrameLengthInBC << ", start border margin: " << itsROFrameStartBorderMargin << ", end border margin: " << itsROFrameEndBorderMargin;
+        LOG(info) << "From fullSkimming, orbits per TF: " << fOccup.nOrbitsPerTF << ", " << runInfo.orbitsPerTF;
+      }
+
       fCurrentRun = bcs.begin().runNumber();
     } // end updating the CCDB quantities at change of run
+  }
 
+  // Produce standard barrel + muon tables with event filter (typically for pp and p-Pb) ------------------------------------------------------
+  template <uint32_t TEventFillMap, uint32_t TTrackFillMap, uint32_t TMuonFillMap, uint32_t TMFTFillMap,
+            typename TEvents, typename TBCs, typename TZdcs, typename TTracks, typename TMuons, typename TMFTTracks,
+            typename TTrackAssoc, typename TFwdTrackAssoc, typename TMFTTrackAssoc, typename TMFTCov, typename TFt0s, typename TFv0as, typename TFdds>
+  void fullSkimming(TEvents const& collisions, TBCs const& bcs, TZdcs const& zdcs,
+                    TTracks const& tracksBarrel, TMuons const& muons, TMFTTracks const& mftTracks,
+                    TTrackAssoc const& trackAssocs, TFwdTrackAssoc const& fwdTrackAssocs, TMFTTrackAssoc const& mftAssocs, TMFTCov const& mftCovs, TFt0s const& ft0s, TFv0as const& fv0as, TFdds const& fdds,
+                    aod::EMCALClusters const* emcalClusters = nullptr, aod::EMCALMatchedTracks const* emcalMatchedTracks = nullptr)
+  {
     // skim collisions
     outTables.event.reserve(collisions.size());
     outTables.eventExtended.reserve(collisions.size());
     outTables.eventVtxCov.reserve(collisions.size());
 
     skimCollisions<TEventFillMap>(collisions, bcs, zdcs, ft0s, fv0as, fdds);
+    fOccup.oITSROFinTF.clear();
     if (fCollIndexMap.empty()) {
       return;
     }
@@ -1947,6 +2080,7 @@ struct TableMaker {
                            TrackAssoc const& trackAssocs, FwdTrackAssoc const& fwdTrackAssocs,
                            MFTTrackAssoc const& mftAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsAndEventFilter, gkTrackFillMapWithCov, gkMuonFillMapWithCov, gkMFTFillMap>(collisions, bcs, nullptr, tracksBarrel, muons, mftTracks, trackAssocs, fwdTrackAssocs, mftAssocs, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1957,6 +2091,7 @@ struct TableMaker {
                  MyMuonsWithCov const& muons,
                  TrackAssoc const& trackAssocs, FwdTrackAssoc const& fwdTrackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsExtra, gkTrackFillMapWithCov, gkMuonFillMapWithCov, 0u>(collisions, bcs, nullptr, tracksBarrel, muons, nullptr, trackAssocs, fwdTrackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1968,6 +2103,7 @@ struct TableMaker {
                           aod::EMCALClusters const& emcalClusters, aod::EMCALMatchedTracks const& emcalMatchedTracks,
                           TrackAssoc const& trackAssocs, FwdTrackAssoc const& fwdTrackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsExtra, gkTrackFillMapWithCovWithEMCal, gkMuonFillMapWithCov, 0u>(collisions, bcs, nullptr, tracksBarrel, muons, nullptr, trackAssocs, fwdTrackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr, &emcalClusters, &emcalMatchedTracks);
   }
 
@@ -1976,6 +2112,7 @@ struct TableMaker {
                                      MyBarrelTracksWithCov const& tracksBarrel,
                                      TrackAssoc const& trackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsEventFilterZdc, gkTrackFillMapWithCov, 0u, 0u>(collisions, bcs, zdcs, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1983,6 +2120,7 @@ struct TableMaker {
   void processPPWithFilterMuonOnly(MyEventsWithMultsAndFilter const& collisions, MyBCs const& bcs,
                                    MyMuonsWithCov const& muons, FwdTrackAssoc const& fwdTrackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsAndEventFilter, 0u, gkMuonFillMapWithCov, 0u>(collisions, bcs, nullptr, nullptr, muons, nullptr, nullptr, fwdTrackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1991,6 +2129,7 @@ struct TableMaker {
                                   MyMuonsWithCov const& muons, MFTTracks const& mftTracks,
                                   FwdTrackAssoc const& fwdTrackAssocs, MFTTrackAssoc const& mftAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsAndEventFilter, 0u, gkMuonFillMapWithCov, gkMFTFillMap>(collisions, bcs, nullptr, nullptr, muons, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1999,6 +2138,7 @@ struct TableMaker {
                            MyBarrelTracksWithCov const& tracksBarrel,
                            TrackAssoc const& trackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsZdc, gkTrackFillMapWithCov, 0u, 0u>(collisions, bcs, zdcs, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2009,6 +2149,7 @@ struct TableMaker {
                                     aod::EMCALClusters const& emcalClusters, aod::EMCALMatchedTracks const& emcalMatchedTracks,
                                     TrackAssoc const& trackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsZdc, gkTrackFillMapWithCovWithEMCal, 0u, 0u>(collisions, bcs, zdcs, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &emcalClusters, &emcalMatchedTracks);
   }
 
@@ -2017,6 +2158,7 @@ struct TableMaker {
                                   MyBarrelTracksWithV0BitsNoTOF const& tracksBarrel,
                                   TrackAssoc const& trackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, gkTrackFillMapWithV0BitsNoTOF, 0u, 0u>(collisions, bcs, nullptr, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2024,6 +2166,7 @@ struct TableMaker {
   void processPPMuonOnly(MyEventsWithMults const& collisions, MyBCs const& bcs,
                          MyMuonsWithCov const& muons, FwdTrackAssoc const& fwdTrackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, 0u, gkMuonFillMapWithCov, 0u>(collisions, bcs, nullptr, nullptr, muons, nullptr, nullptr, fwdTrackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2031,6 +2174,7 @@ struct TableMaker {
   void processPPRealignedMuonOnly(MyEventsWithMults const& collisions, MyBCs const& bcs,
                                   MyMuonsRealignWithCov const& muons, FwdTrackAssoc const& fwdTrackAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, 0u, gkMuonRealignFillMapWithCov, 0u>(collisions, bcs, nullptr, nullptr, muons, nullptr, nullptr, fwdTrackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2039,6 +2183,7 @@ struct TableMaker {
                         MyMuonsWithCov const& muons, MFTTracks const& mftTracks,
                         FwdTrackAssoc const& fwdTrackAssocs, MFTTrackAssoc const& mftAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, 0u, gkMuonFillMapWithCov, gkMFTFillMap>(collisions, bcs, nullptr, nullptr, muons, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2047,6 +2192,7 @@ struct TableMaker {
                                       MyMuonsWithCov const& muons, MFTTracks const& mftTracks,
                                       FwdTrackAssoc const& fwdTrackAssocs, MFTTrackAssoc const& mftAssocs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMultsExtra, 0u, gkMuonFillMapWithCov, gkMFTFillMap>(collisions, bcs, nullptr, nullptr, muons, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2057,6 +2203,8 @@ struct TableMaker {
                    TrackAssoc const& trackAssocs, FwdTrackAssoc const& fwdTrackAssocs,
                    MFTTrackAssoc const& mftAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     fullSkimming<gkEventFillMapWithCentAndMultsQvectZdc, gkTrackFillMapWithCov, gkMuonFillMapWithCov, gkMFTFillMap>(collisions, bcs, zdcs, tracksBarrel, muons, mftTracks, trackAssocs, fwdTrackAssocs, mftAssocs, nullptr, ft0s, fv0as, fdds);
   }
 
@@ -2065,6 +2213,8 @@ struct TableMaker {
                              MyBarrelTracksWithCov const& tracksBarrel,
                              TrackAssoc const& trackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     computeOccupancyEstimators(collisions, tracksPosWithCov, tracksNegWithCov, presliceWithCov, bcs);
     computeCollMergingTag(collisions, tracksBarrel, presliceWithCov);
     fullSkimming<gkEventFillMapWithCentAndMultsQvect, gkTrackFillMapWithCov, 0u, 0u>(collisions, bcs, nullptr, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, ft0s, fv0as, fdds);
@@ -2075,6 +2225,8 @@ struct TableMaker {
                                   MyBarrelTracksWithCovNoTOF const& tracksBarrel,
                                   TrackAssoc const& trackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     computeOccupancyEstimators(collisions, tracksPosWithCovNoTOF, tracksNegWithCovNoTOF, presliceWithCovNoTOF, bcs);
     computeCollMergingTag(collisions, tracksBarrel, presliceWithCovNoTOF);
     fullSkimming<gkEventFillMapWithCentAndMultsQvect, gkTrackFillMapNoTOF, 0u, 0u>(collisions, bcs, nullptr, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, ft0s, fv0as, fdds);
@@ -2085,6 +2237,8 @@ struct TableMaker {
                                        MyBarrelTracksWithCov const& tracksBarrel,
                                        TrackAssoc const& trackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     computeOccupancyEstimators(collisions, tracksPosWithCov, tracksNegWithCov, presliceWithCov, bcs);
     computeCollMergingTag(collisions, tracksBarrel, presliceWithCov);
     fullSkimming<gkEventFillMapWithMultsRapidityGapFilterZdcFit, gkTrackFillMapWithCov, 0u, 0u>(collisions, bcs, zdcs, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, ft0s, fv0as, fdds);
@@ -2095,6 +2249,8 @@ struct TableMaker {
                                        MyBarrelTracksWithV0Bits const& tracksBarrel,
                                        TrackAssoc const& trackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     computeOccupancyEstimators(collisions, tracksPos, tracksNeg, preslice, bcs);
     computeCollMergingTag(collisions, tracksBarrel, preslice);
     fullSkimming<gkEventFillMapWithCentAndMultsQvect, gkTrackFillMapWithV0Bits, 0u, 0u>(collisions, bcs, nullptr, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, ft0s, fv0as, fdds);
@@ -2105,6 +2261,8 @@ struct TableMaker {
                                             MyBarrelTracksWithV0BitsNoTOF const& tracksBarrel,
                                             TrackAssoc const& trackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     computeOccupancyEstimators(collisions, tracksPosNoTOF, tracksNegNoTOF, presliceNoTOF, bcs);
     computeCollMergingTag(collisions, tracksBarrel, presliceNoTOF);
     fullSkimming<gkEventFillMapWithCentAndMultsQvect, gkTrackFillMapWithV0BitsNoTOF, 0u, 0u>(collisions, bcs, nullptr, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, nullptr, ft0s, fv0as, fdds);
@@ -2114,6 +2272,8 @@ struct TableMaker {
   void processPbPbMuonOnly(MyEventsWithCentAndMults const& collisions, MyBCs const& bcs, aod::Zdcs const& zdcs,
                            MyMuonsWithCov const& muons, FwdTrackAssoc const& fwdTrackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     fullSkimming<gkEventFillMapWithCentAndMultsZdc, 0u, gkMuonFillMapWithCov, 0u>(collisions, bcs, zdcs, nullptr, muons, nullptr, nullptr, fwdTrackAssocs, nullptr, nullptr, ft0s, fv0as, fdds);
   }
 
@@ -2121,6 +2281,8 @@ struct TableMaker {
   void processPbPbWithFilterMuonOnly(MyEventsWithMultsAndRapidityGapFilter const& collisions, MyBCs const& bcs, aod::Zdcs const& zdcs,
                                      MyMuonsWithCov const& muons, FwdTrackAssoc const& fwdTrackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     fullSkimming<gkEventFillMapWithMultsRapidityGapFilterZdcFit, 0u, gkMuonFillMapWithCov, 0u>(collisions, bcs, zdcs, nullptr, muons, nullptr, nullptr, fwdTrackAssocs, nullptr, nullptr, ft0s, fv0as, fdds);
   }
 
@@ -2129,6 +2291,8 @@ struct TableMaker {
   void processPbPbStreamMuonOnly(MyEventsWithCentAndMultsQvect const& collisions, MyBCs const& bcs, aod::Zdcs const& zdcs,
                                  MyMuonsNoDca const& muons, FwdTrackAssoc const& fwdTrackAssocs, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     fullSkimming<gkEventFillMapWithCentAndMultsQvectZdc, 0u, gkMuonFillMap, 0u>(collisions, bcs, zdcs, nullptr, muons, nullptr, nullptr, fwdTrackAssocs, nullptr, nullptr, ft0s, fv0as, fdds);
   }
 
@@ -2136,6 +2300,8 @@ struct TableMaker {
   void processPbPbRealignedMuonOnly(MyEventsWithCentAndMults const& collisions, MyBCs const& bcs,
                                     MyMuonsRealignWithCov const& muons, FwdTrackAssoc const& fwdTrackAssocs)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     fullSkimming<gkEventFillMapWithCentAndMults, 0u, gkMuonRealignFillMapWithCov, 0u>(collisions, bcs, nullptr, nullptr, muons, nullptr, nullptr, fwdTrackAssocs, nullptr, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2144,6 +2310,8 @@ struct TableMaker {
                           MyMuonsWithCov const& muons, MFTTracks const& mftTracks,
                           FwdTrackAssoc const& fwdTrackAssocs, MFTTrackAssoc const& mftAssocs)
   {
+    updateCCDB(bcs);
+    computeITSROFTags(collisions, bcs);
     fullSkimming<gkEventFillMapWithCentAndMults, 0u, gkMuonFillMapWithCov, gkMFTFillMap>(collisions, bcs, nullptr, nullptr, muons, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -2153,6 +2321,7 @@ struct TableMaker {
                           FwdTrackAssoc const& fwdTrackAssocs, MFTTrackAssoc const& mftAssocs,
                           aod::MFTTracksCov const& mftCovs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, 0u, gkMuonFillMapWithCov, gkMFTCovFillMap>(collisions, bcs, nullptr, nullptr, muons, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, mftCovs, nullptr, nullptr, nullptr);
   }
 

@@ -318,6 +318,12 @@ class VarManager : public TObject
     kNTPCmeanTimeShortC,
     kNTPCmedianTimeShortA,
     kNTPCmedianTimeShortC,
+    kTagHasCollisionInITSROF,
+    kTagHasCollisionInPreviousITSROF,
+    kTagHasCollisionInNextITSROF,
+    kTagHasHadronicCollisionInITSROF,
+    kTagHasHadronicCollisionInPreviousITSROF,
+    kTagHasHadronicCollisionInNextITSROF,
     kDCAzBimodalityCoefficient,
     kDCAzMean,
     kDCAzRMS,
@@ -1323,6 +1329,21 @@ class VarManager : public TObject
     kToMatching
   };
 
+  enum EventTagBits {
+    kDifferentBCFound = 0,
+    kHasCollisionInITSROF,
+    kHasCollisionInPreviousITSROF,
+    kHasCollisionInNextITSROF,
+    kHasHadronicCollisionInITSROF,
+    kHasHadronicCollisionInPreviousITSROF,
+    kHasHadronicCollisionInNextITSROF,
+    kUPCDoubleGap = 56,
+    kUPCSingleGapA,
+    kUPCSingleGapC,
+    kUPCITSUPCMode,
+    kNEventTagBits
+  };
+
   static TString fgVariableNames[kNVars];      // variable names
   static TString fgVariableUnits[kNVars];      // variable units
   static std::map<TString, int> fgVarNamesMap; // key: variables short name, value: order in the Variables enum
@@ -1733,6 +1754,11 @@ class VarManager : public TObject
     fgITSROFlength = length;
     fgITSROFBorderMarginLow = marginLow;
     fgITSROFBorderMarginHigh = marginHigh;
+  }
+
+  static std::tuple<int, int, int, int> GetITSROFBorderselection()
+  {
+    return std::make_tuple(fgITSROFbias, fgITSROFlength, fgITSROFBorderMarginLow, fgITSROFBorderMarginHigh);
   }
 
   static void SetSORandEOR(uint64_t sor, uint64_t eor)
@@ -2309,14 +2335,22 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kVtxZ] = event.posZ();
     values[kVtxNcontrib] = event.numContrib();
     if (fgUsedVars[kIsDoubleGap] || fgUsedVars[kIsSingleGap] || fgUsedVars[kIsSingleGapA] || fgUsedVars[kIsSingleGapC] || fgUsedVars[kIsNoGap]) {
-      values[kIsDoubleGap] = static_cast<float>(event.tag_bit(o2::dqconstants::defaults::EventTagStartBit + kDoubleGap) > 0);
-      values[kIsSingleGapA] = static_cast<float>(event.tag_bit(o2::dqconstants::defaults::EventTagStartBit + kSingleGapA) > 0);
-      values[kIsSingleGapC] = static_cast<float>(event.tag_bit(o2::dqconstants::defaults::EventTagStartBit + kSingleGapC) > 0);
+      values[kIsDoubleGap] = static_cast<float>(event.tag_bit(EventTagBits::kUPCDoubleGap) > 0);
+      values[kIsSingleGapA] = static_cast<float>(event.tag_bit(EventTagBits::kUPCSingleGapA) > 0);
+      values[kIsSingleGapC] = static_cast<float>(event.tag_bit(EventTagBits::kUPCSingleGapC) > 0);
       values[kIsSingleGap] = static_cast<float>(values[kIsSingleGapA] != 0.0 || values[kIsSingleGapC] != 0.0);
       values[kIsNoGap] = static_cast<float>(values[kIsDoubleGap] == 0.0 && values[kIsSingleGap] == 0.0);
     }
     if (fgUsedVars[kIsITSUPCMode]) {
-      values[kIsITSUPCMode] = static_cast<float>(event.tag_bit(o2::dqconstants::defaults::EventTagStartBit + kITSUPCMode) > 0);
+      values[kIsITSUPCMode] = static_cast<float>(event.tag_bit(EventTagBits::kUPCITSUPCMode) > 0);
+    }
+    if (fgUsedVars[kTagHasCollisionInITSROF] || fgUsedVars[kTagHasCollisionInPreviousITSROF] || fgUsedVars[kTagHasCollisionInNextITSROF] || fgUsedVars[kTagHasHadronicCollisionInITSROF] || fgUsedVars[kTagHasHadronicCollisionInPreviousITSROF] || fgUsedVars[kTagHasHadronicCollisionInNextITSROF]) {
+      values[kTagHasCollisionInITSROF] = static_cast<float>(event.tag_bit(EventTagBits::kHasCollisionInITSROF) > 0);
+      values[kTagHasCollisionInPreviousITSROF] = static_cast<float>(event.tag_bit(EventTagBits::kHasCollisionInPreviousITSROF) > 0);
+      values[kTagHasCollisionInNextITSROF] = static_cast<float>(event.tag_bit(EventTagBits::kHasCollisionInNextITSROF) > 0);
+      values[kTagHasHadronicCollisionInITSROF] = static_cast<float>(event.tag_bit(EventTagBits::kHasHadronicCollisionInITSROF) > 0);
+      values[kTagHasHadronicCollisionInPreviousITSROF] = static_cast<float>(event.tag_bit(EventTagBits::kHasHadronicCollisionInPreviousITSROF) > 0);
+      values[kTagHasHadronicCollisionInNextITSROF] = static_cast<float>(event.tag_bit(EventTagBits::kHasHadronicCollisionInNextITSROF) > 0);
     }
     values[kCollisionTime] = event.collisionTime();
     values[kCollisionTimeRes] = event.collisionTimeRes();
