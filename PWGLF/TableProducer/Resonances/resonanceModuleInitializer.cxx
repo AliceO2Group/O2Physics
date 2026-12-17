@@ -205,6 +205,7 @@ struct ResonanceModuleInitializer {
   Produces<aod::ResoMCCollisions_001> resoMCCollisions001;       ///< Generator-only MC collision extension
   Produces<aod::ResoMCCollisionIds> resoMCCollisionIds;          ///< Optional source generator-collision soft links
   Produces<aod::ResoMCParents_001> reso2mcparents;               ///< Generated parents with scalar source-particle IDs
+  Produces<aod::ResoMCParentOrigins> resoMCParentOrigins;        ///< One charm-origin tag per generated parent
 
   // CCDB options
   struct : ConfigurableGroup {
@@ -765,7 +766,14 @@ struct ResonanceModuleInitializer {
         const auto last = daughterIds.back() - mcParticles.offset();
         daughterPDGs = {mcParticles.rawIteratorAt(first).pdgCode(), mcParticles.rawIteratorAt(last).pdgCode()};
       }
-      const auto kinematics = getParentKinematics(mcParticles.rawIteratorAt(mcPart.globalIndex() - mcParticles.offset()));
+      // Beauty ancestors need not be part of the selected parent partition.
+      const auto parent = mcParticles.rawIteratorAt(mcPart.globalIndex() - mcParticles.offset());
+      const auto kinematics = getParentKinematics(parent);
+      const auto absPdg = std::abs(parent.pdgCode());
+      int8_t charmOrigin = RecoDecay::OriginType::None;
+      if (absPdg == PdgXiC0 || absPdg == PdgXiCPlus) {
+        charmOrigin = static_cast<int8_t>(RecoDecay::getCharmHadronOrigin(mcParticles, parent, false));
+      }
       reso2mcparents(reducedCollisionId,
                      mcPart.globalIndex(),
                      mcPart.pdgCode(),
@@ -780,6 +788,7 @@ struct ResonanceModuleInitializer {
                      kinematics.rapidity,
                      kinematics.energy,
                      mcPart.statusCode());
+      resoMCParentOrigins(charmOrigin);
     }
   }
 

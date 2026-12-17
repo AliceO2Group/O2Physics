@@ -1247,6 +1247,7 @@ using ResoMCParent = ResoMCParents::iterator;
 namespace resomcparent001
 {
 DECLARE_SOA_COLUMN(OriginalMcParticleId, originalMcParticleId, int); //! Original aod::McParticle row number
+DECLARE_SOA_COLUMN(CharmOrigin, charmOrigin, int8_t);                //! RecoDecay::OriginType: 0 untagged, 1 prompt, 2 non-prompt
 } // namespace resomcparent001
 
 DECLARE_SOA_TABLE_VERSIONED(ResoMCParents_001, "AOD", "RESOMCPARENT", 1,
@@ -1268,6 +1269,10 @@ DECLARE_SOA_TABLE_VERSIONED(ResoMCParents_001, "AOD", "RESOMCPARENT", 1,
                             resodaughter::Eta<resodaughter::Px, resodaughter::Py, resodaughter::Pz>,
                             resodaughter::Phi<resodaughter::Px, resodaughter::Py>);
 using ResoMCParent_001 = ResoMCParents_001::iterator;
+
+// Optional row-aligned extension of ResoMCParents_001. Only Xi_c parents are tagged.
+DECLARE_SOA_TABLE(ResoMCParentOrigins, "AOD", "RESOMCPARORIGIN",
+                  resomcparent001::CharmOrigin);
 
 using Reso2TracksExt = soa::Join<aod::FullTracks, aod::TracksDCA>; // without Extra
 using Reso2TracksMC = soa::Join<aod::FullTracks, McTrackLabels>;
