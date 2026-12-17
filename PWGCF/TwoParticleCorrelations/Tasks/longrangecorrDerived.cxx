@@ -67,6 +67,7 @@ using namespace o2::aod::evsel;
 using namespace o2::constants::math;
 
 auto static constexpr KminCharge = 3.0f;
+auto static constexpr KminFt0cCell = 96;
 auto static constexpr KPidMaskPion = 2;
 auto static constexpr KPidMaskKaon = 4;
 auto static constexpr KPidMaskProton = 8;
@@ -133,6 +134,7 @@ struct LongrangecorrDerived {
     Configurable<float> cfgCleanV0MinRadius{"cfgCleanV0MinRadius", 1.2f, "Min V0 2D decay radius (cm)"};
     Configurable<float> cfgCleanV0MaxRadius{"cfgCleanV0MaxRadius", 30.0f, "Max V0 2D decay radius (cm)"};
     Configurable<float> cfgCleanK0sMassWin{"cfgCleanK0sMassWin", 0.008f, "Tight K0s mass window around PDG mass (GeV/c^2)"};
+    Configurable<float> cfgCleanK0sRejLambdaWin{"cfgCleanK0sRejLambdaWin", 0.005f, "Competing Lambda/Anti-Lambda mass rejection window for clean K0s (GeV/c^2)"};
     Configurable<float> cfgCleanK0sMinArmQt{"cfgCleanK0sMinArmQt", 0.2f, "Min Armenteros qT/|alpha| for clean K0s"};
     Configurable<float> cfgCleanK0sMaxCtau{"cfgCleanK0sMaxCtau", 20.0f, "Max proper lifetime c*tau for clean K0s (cm)"};
     Configurable<float> cfgCleanK0sMinDcaToPv{"cfgCleanK0sMinDcaToPv", 0.1f, "Min pion DCA to PV for clean K0s (cm)"};
@@ -198,7 +200,7 @@ struct LongrangecorrDerived {
   // corrections
   TH3D* hTrkEff = nullptr;
   TH3D* hTrkAcc = nullptr;
-  bool fLoadTrkEffCorr = false;
+  int lastEffRun = -1;
 
   using CollsTable = aod::LRCollisions;
   using TrksTable = aod::LRMidTracks;
@@ -233,6 +235,9 @@ struct LongrangecorrDerived {
 
   void init(InitContext const&)
   {
+    ccdb->setCaching(true);
+    ccdb->setLocalObjectValidityChecking();
+
     std::vector<AxisSpec> corrAxis = {{cfgAxis.axisSample, "Sample"},
                                       {cfgAxis.axisVtxZ, "z-vtx (cm)"},
                                       {cfgAxis.axisMultiplicity, "multiplicity"},
@@ -375,56 +380,72 @@ struct LongrangecorrDerived {
     }
   }
 
-  void loadEffCorrection(uint64_t timestamp)
+  void loadEffCorrection(int runNumber, uint64_t timestamp)
   {
-    if (fLoadTrkEffCorr) {
+    if ((!cfgSel.applyEffCorr && !cfgSel.applyAccCorr) || runNumber == lastEffRun) {
       return;
     }
-    if (!cfgSel.cfgEffccdbPath.value.empty()) {
+    if (cfgSel.applyEffCorr) {
+      if (cfgSel.cfgEffccdbPath.value.empty()) {
+        LOGF(fatal, "Efficiency correction is enabled but cfgEffccdbPath is empty");
+      }
       hTrkEff = ccdb->getForTimeStamp<TH3D>(cfgSel.cfgEffccdbPath, timestamp);
       if (hTrkEff == nullptr) {
-        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", cfgSel.cfgEffccdbPath.value.c_str());
+        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s (run %d)", cfgSel.cfgEffccdbPath.value.c_str(), runNumber);
       }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgSel.cfgEffccdbPath.value.c_str(), static_cast<void*>(hTrkEff));
+      LOGF(info, "Loaded efficiency histogram from %s for run %d (%p)", cfgSel.cfgEffccdbPath.value.c_str(), runNumber, static_cast<void*>(hTrkEff));
     }
 
-    if (!cfgSel.cfgAccccdbPath.value.empty()) {
+    if (cfgSel.applyAccCorr) {
+      if (cfgSel.cfgAccccdbPath.value.empty()) {
+        LOGF(fatal, "NUA correction is enabled but cfgAccccdbPath is empty");
+      }
       hTrkAcc = ccdb->getForTimeStamp<TH3D>(cfgSel.cfgAccccdbPath, timestamp);
       if (hTrkAcc == nullptr) {
-        LOGF(fatal, "Could not load NUA histogram for trigger particles from %s", cfgSel.cfgAccccdbPath.value.c_str());
+        LOGF(fatal, "Could not load NUA histogram for trigger particles from %s (run %d)", cfgSel.cfgAccccdbPath.value.c_str(), runNumber);
       }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgSel.cfgAccccdbPath.value.c_str(), static_cast<void*>(hTrkAcc));
+      LOGF(info, "Loaded NUA histogram from %s for run %d (%p)", cfgSel.cfgAccccdbPath.value.c_str(), runNumber, static_cast<void*>(hTrkAcc));
     }
 
-    fLoadTrkEffCorr = true;
+    lastEffRun = runNumber;
   }
 
   float getTrkEffCorr(float posZ, float eta, float pt)
   {
     if (!cfgSel.applyEffCorr || !hTrkEff) {
-      return 1.0;
+      return 1.0f;
     }
-    int zBin = hTrkEff->GetXaxis()->FindBin(posZ);
-    int etaBin = hTrkEff->GetYaxis()->FindBin(eta);
-    int ptBin = hTrkEff->GetZaxis()->FindBin(pt);
-    float effweight = 1.0 / hTrkEff->GetBinContent(zBin, etaBin, ptBin);
-    if (!std::isfinite(effweight) || effweight <= 0) {
-      return 1.0;
+    const int zBin = hTrkEff->GetXaxis()->FindBin(posZ);
+    const int etaBin = hTrkEff->GetYaxis()->FindBin(eta);
+    const int ptBin = hTrkEff->GetZaxis()->FindBin(pt);
+    if (zBin < 1 || zBin > hTrkEff->GetNbinsX() ||
+        etaBin < 1 || etaBin > hTrkEff->GetNbinsY() ||
+        ptBin < 1 || ptBin > hTrkEff->GetNbinsZ()) {
+      return 1.0f;
     }
-    return effweight;
+    const double eff = hTrkEff->GetBinContent(zBin, etaBin, ptBin);
+    if (!std::isfinite(eff) || eff <= 0.0) {
+      return 1.0f;
+    }
+    return static_cast<float>(1.0 / eff);
   }
 
   float getTrkAccCorr(float posZ, float eta, float phi)
   {
     if (!cfgSel.applyAccCorr || !hTrkAcc) {
-      return 1.0;
+      return 1.0f;
     }
-    int zBin = hTrkAcc->GetXaxis()->FindBin(posZ);
-    int etaBin = hTrkAcc->GetYaxis()->FindBin(eta);
-    int phiBin = hTrkAcc->GetZaxis()->FindBin(phi);
-    float nua = hTrkAcc->GetBinContent(zBin, etaBin, phiBin);
-    if (!std::isfinite(nua) || nua <= 0) {
-      return 1.0;
+    const int zBin = hTrkAcc->GetXaxis()->FindBin(posZ);
+    const int etaBin = hTrkAcc->GetYaxis()->FindBin(eta);
+    const int phiBin = hTrkAcc->GetZaxis()->FindBin(phi);
+    if (zBin < 1 || zBin > hTrkAcc->GetNbinsX() ||
+        etaBin < 1 || etaBin > hTrkAcc->GetNbinsY() ||
+        phiBin < 1 || phiBin > hTrkAcc->GetNbinsZ()) {
+      return 1.0f;
+    }
+    const float nua = hTrkAcc->GetBinContent(zBin, etaBin, phiBin);
+    if (!std::isfinite(nua) || nua <= 0.0f) {
+      return 1.0f;
     }
     return nua;
   }
@@ -522,6 +543,45 @@ struct LongrangecorrDerived {
   void fillCorrHist(TTarget target, TTriggers const& triggers, TAssocs const& assocs, bool mixing, float vz, float multiplicity, float eventWeight)
   {
     int fSampleIndex = static_cast<int>(gRandom->Uniform(0, cfgSel.cfgSampleSize));
+    auto passFt0Ring = [&](auto const& trk) {
+      if (trk.channelID() < KminFt0cCell) {
+        if (cfgSel.cfgRequireFt0aOuterRing && !trk.isTrackFT0Outer()) {
+          return false;
+        }
+        if (cfgSel.cfgRequireFt0aInnerRing && trk.isTrackFT0Outer()) {
+          return false;
+        }
+      } else {
+        if (cfgSel.cfgRequireFt0cOuterRing && !trk.isTrackFT0Outer()) {
+          return false;
+        }
+        if (cfgSel.cfgRequireFt0cInnerRing && trk.isTrackFT0Outer()) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    if (!mixing) {
+      for (auto const& assoTrack : assocs) {
+        if (!isTrackSelected(assoTrack)) {
+          continue;
+        }
+        if constexpr (requires { assoTrack.trackType(); }) {
+          if (assoTrack.trackType() != aod::lrcorrtrktable::kSpCharge) {
+            continue;
+          }
+        }
+        auto assoAmpl = 1.0f;
+        if constexpr (requires { assoTrack.channelID(); }) {
+          if (!passFt0Ring(assoTrack)) {
+            continue;
+          }
+          assoAmpl = assoTrack.amplitude();
+        }
+        fillAssocTrackQA(assoTrack, assoAmpl);
+      }
+    }
     for (auto const& triggerTrack : triggers) {
       auto trigAmpl = 1.0f;
       auto trkeff = 1.0f;
@@ -532,7 +592,12 @@ struct LongrangecorrDerived {
       }
 
       if constexpr (requires { triggerTrack.trackType(); }) {
-        if (cfgSel.cfgPidMask != 0 && (cfgSel.cfgPidMask & (1u << static_cast<uint32_t>(triggerTrack.trackType()))) == 0u) {
+        const auto trackType = static_cast<uint32_t>(triggerTrack.trackType());
+        if (cfgSel.cfgPidMask == 0) {
+          if (trackType != static_cast<uint32_t>(aod::lrcorrtrktable::kSpCharge)) {
+            continue;
+          }
+        } else if ((static_cast<uint32_t>(cfgSel.cfgPidMask) & (1u << trackType)) == 0u) {
           continue;
         }
       } else if constexpr (requires { triggerTrack.v0Type(); }) {
@@ -542,10 +607,7 @@ struct LongrangecorrDerived {
       }
 
       if constexpr (requires { triggerTrack.channelID(); }) {
-        if (cfgSel.cfgRequireFt0aOuterRing && !triggerTrack.isTrackFT0Outer()) {
-          continue;
-        }
-        if (cfgSel.cfgRequireFt0aInnerRing && triggerTrack.isTrackFT0Outer()) {
+        if (!passFt0Ring(triggerTrack)) {
           continue;
         }
         trigAmpl = triggerTrack.amplitude();
@@ -579,16 +641,24 @@ struct LongrangecorrDerived {
       }
       for (auto const& assoTrack : assocs) {
         auto assoAmpl = 1.0f;
+        auto assoEff = 1.0f;
+        auto assoAcc = 1.0f;
 
         if (!isTrackSelected(assoTrack)) {
           continue;
         }
-
-        if constexpr (requires { assoTrack.channelID(); }) {
-          if (cfgSel.cfgRequireFt0cOuterRing && !assoTrack.isTrackFT0Outer()) {
+        if constexpr (requires { assoTrack.trackType(); }) {
+          if (assoTrack.trackType() != aod::lrcorrtrktable::kSpCharge) {
             continue;
           }
-          if (cfgSel.cfgRequireFt0cInnerRing && assoTrack.isTrackFT0Outer()) {
+          if constexpr (step == CorrelationContainer::kCFStepCorrected) {
+            assoEff = getTrkEffCorr(vz, assoTrack.eta(), assoTrack.pt());
+            assoAcc = getTrkAccCorr(vz, assoTrack.eta(), assoTrack.phi());
+          }
+        }
+
+        if constexpr (requires { assoTrack.channelID(); }) {
+          if (!passFt0Ring(assoTrack)) {
             continue;
           }
           assoAmpl = assoTrack.amplitude();
@@ -596,20 +666,20 @@ struct LongrangecorrDerived {
           assoAmpl = 1.0f;
         }
 
+        const float pairWeight = eventWeight * trigAmpl * assoAmpl * trkeff * trkAcc * assoEff * assoAcc;
         float deltaPhi = RecoDecay::constrainAngle(triggerTrack.phi() - assoTrack.phi(), -PIHalf);
         float deltaEta = triggerTrack.eta() - assoTrack.eta();
         if (!mixing) {
-          fillAssocTrackQA(assoTrack, assoAmpl);
-          histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, eventWeight * trigAmpl * assoAmpl * trkeff * trkAcc);
+          histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, pairWeight);
         } else {
-          histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, eventWeight * trigAmpl * assoAmpl * trkeff * trkAcc);
+          histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, pairWeight);
         }
         if constexpr (requires { triggerTrack.channelID(); }) {
-          target->getPairHist()->Fill(step, fSampleIndex, vz, multiplicity, 1.0, deltaPhi, deltaEta, 1.0, eventWeight * trigAmpl * assoAmpl * trkeff * trkAcc);
+          target->getPairHist()->Fill(step, fSampleIndex, vz, multiplicity, 1.0, deltaPhi, deltaEta, 1.0, pairWeight);
         } else if constexpr (requires { triggerTrack.invMass(); }) {
-          target->getPairHist()->Fill(step, fSampleIndex, vz, multiplicity, triggerTrack.pt(), deltaPhi, deltaEta, triggerTrack.invMass(), eventWeight * trigAmpl * assoAmpl * trkeff * trkAcc);
+          target->getPairHist()->Fill(step, fSampleIndex, vz, multiplicity, triggerTrack.pt(), deltaPhi, deltaEta, triggerTrack.invMass(), pairWeight);
         } else {
-          target->getPairHist()->Fill(step, fSampleIndex, vz, multiplicity, triggerTrack.pt(), deltaPhi, deltaEta, 1.0, eventWeight * trigAmpl * assoAmpl * trkeff * trkAcc);
+          target->getPairHist()->Fill(step, fSampleIndex, vz, multiplicity, triggerTrack.pt(), deltaPhi, deltaEta, 1.0, pairWeight);
         }
       } // associated tracks
     } // trigger tracks
@@ -621,7 +691,7 @@ struct LongrangecorrDerived {
     if (std::abs(col.posZ()) >= cfgSel.cfgVtxCut) {
       return;
     }
-    loadEffCorrection(col.timestamp());
+    loadEffCorrection(col.runNumber(), col.timestamp());
     fillCollQA(col);
     auto multiplicity = 1.0f;
     if constexpr (requires { col.centrality(); }) {
@@ -633,7 +703,7 @@ struct LongrangecorrDerived {
     } else {
       multiplicity = col.multiplicity();
     }
-    if (cfgSel.applyEffCorr) {
+    if (cfgSel.applyEffCorr || cfgSel.applyAccCorr) {
       fillCorrHist<CorrelationContainer::kCFStepCorrected>(same, triggers, assocs, false, col.posZ(), multiplicity, 1.0);
     } else {
       fillCorrHist<CorrelationContainer::kCFStepReconstructed>(same, triggers, assocs, false, col.posZ(), multiplicity, 1.0);
@@ -679,16 +749,19 @@ struct LongrangecorrDerived {
       if (std::abs(col1.posZ()) >= cfgSel.cfgVtxCut || std::abs(col2.posZ()) >= cfgSel.cfgVtxCut) {
         continue;
       }
+      if (col1.runNumber() != col2.runNumber()) {
+        continue;
+      }
       float eventweight = 1.0f / it.currentWindowNeighbours();
       auto multiplicity = getMultiplicity(col1);
-      int bin = binningOnVtxAndMult.getBin(std::tuple(col1.posZ(), multiplicity));
-      loadEffCorrection(col1.timestamp());
+      loadEffCorrection(col1.runNumber(), col1.timestamp());
 
       if (cfgSel.cfgVerbosity > 0) {
+        int bin = binningOnVtxAndMult.getBin(std::tuple(col1.posZ(), multiplicity));
         LOGF(info, "processMixed: Mixed collisions bin: %d pair: [%d, %d] %d (%.3f, %.3f), %d (%.3f, %.3f)", bin, it.isNewWindow(), it.currentWindowNeighbours(), col1.globalIndex(), col1.posZ(), col1.multiplicity(), col2.globalIndex(), col2.posZ(), col2.multiplicity());
       }
 
-      if (cfgSel.applyEffCorr) {
+      if (cfgSel.applyEffCorr || cfgSel.applyAccCorr) {
         fillCorrHist<CorrelationContainer::kCFStepCorrected>(mixed, tracks1, tracks2, true, col1.posZ(), multiplicity, eventweight);
       } else {
         fillCorrHist<CorrelationContainer::kCFStepReconstructed>(mixed, tracks1, tracks2, true, col1.posZ(), multiplicity, eventweight);
@@ -702,9 +775,11 @@ struct LongrangecorrDerived {
     if (std::abs(mccollision.posZ()) >= cfgSel.cfgVtxCut) {
       return;
     }
-    fillCollQA(mccollision);
     auto multiplicity = mccollision.multiplicity();
     if (cfgSel.isUseDataLikeMult > 0) {
+      if (collisions.size() == 0) {
+        return;
+      }
       for (const auto& collision : collisions) {
         if (cfgSel.isUseCentEst) {
           multiplicity = collision.centrality();
@@ -713,6 +788,7 @@ struct LongrangecorrDerived {
         }
       }
     }
+    fillCollQA(mccollision);
     fillCorrHist<CorrelationContainer::kCFStepAll>(same, triggers, assocs, false, mccollision.posZ(), multiplicity, 1.0);
   } // process MC same
 
@@ -743,8 +819,14 @@ struct LongrangecorrDerived {
     Pair<McCollsTable, TupleAtrack, TupleBtrack, MixedBinning> pairs{binningOnVtxAndMult, cfgSel.cfgNmixedevent, -1, mccollisions, tracksTuple, &cache};
     for (auto it = pairs.begin(); it != pairs.end(); it++) {
       auto& [col1, tracks1, col2, tracks2] = *it;
-      float eventweight = 1.0f / it.currentWindowNeighbours();
+      if (std::abs(col1.posZ()) >= cfgSel.cfgVtxCut || std::abs(col2.posZ()) >= cfgSel.cfgVtxCut) {
+        continue;
+      }
       auto multiplicity = getMultiplicity(col1);
+      if (multiplicity < 0.f || getMultiplicity(col2) < 0.f) {
+        continue;
+      }
+      float eventweight = 1.0f / it.currentWindowNeighbours();
       fillCorrHist<CorrelationContainer::kCFStepAll>(mixed, tracks1, tracks2, true, col1.posZ(), multiplicity, eventweight);
     } // pair loop
   } // process MC mixed
@@ -775,8 +857,14 @@ struct LongrangecorrDerived {
     Pair<McCollsTable, TupleAtrack, TupleBtrack, MixedBinning> pairs{binningOnVtxAndMult, cfgSel.cfgNmixedevent, -1, mccollisions, tracksTuple, &cache};
     for (auto it = pairs.begin(); it != pairs.end(); it++) {
       auto& [col1, tracks1, col2, tracks2] = *it;
-      float eventweight = 1.0f / it.currentWindowNeighbours();
+      if (std::abs(col1.posZ()) >= cfgSel.cfgVtxCut || std::abs(col2.posZ()) >= cfgSel.cfgVtxCut) {
+        continue;
+      }
       auto multiplicity = getMultiplicity(col1);
+      if (multiplicity < 0.f || getMultiplicity(col2) < 0.f) {
+        continue;
+      }
+      float eventweight = 1.0f / it.currentWindowNeighbours();
       fillCorrHist<CorrelationContainer::kCFStepAll>(mixed, tracks1, tracks2, true, col1.posZ(), multiplicity, eventweight);
     } // pair loop
   } // process MC gen mixed
@@ -867,6 +955,9 @@ struct LongrangecorrDerived {
 
   void processUpcV0ft0cSE(UpcCollsTable::iterator const& col, V0TrksUpcTable const& tracks, Ft0cTrksUpcTable const& ft0cs)
   {
+    if (!isUpcEventSelected<true>(col)) {
+      return;
+    }
     processSame(col, tracks, ft0cs);
   }
 
@@ -1226,8 +1317,8 @@ struct LongrangecorrDerived {
       if (cfgSel.cfgFillAfterCutWithV0 && cfgSel.cfgGetNsigmaQA) {
         const bool passTofForAfterCut = !cfgSel.cfgRequireTofForV0AfterCut ||
                                         (probeTrack.hasTOF() && tofNsigReal > cfgSel.cfgCleanNsigmaTofMin && tofNsigReal < cfgSel.cfgCleanNsigmaTofMax);
-        const bool matchWagon = (((cfgSel.cfgPidMask & KPidMaskPion) != 0) && isPionProbe) ||
-                                (((cfgSel.cfgPidMask & KPidMaskProton) != 0) && isProtonProbe);
+        const bool matchWagon = ((cfgSel.cfgPidMask == KPidMaskPion) && isPionProbe) ||
+                                ((cfgSel.cfgPidMask == KPidMaskProton) && isProtonProbe);
         if (matchWagon && passTofForAfterCut) {
           histos.fill(HIST("TofTpcNsigma_after"), multiplicity, probeTrack.pt(), tpcNsig, tofVal);
           if (cfgSel.cfgGetdEdx) {
@@ -1238,7 +1329,11 @@ struct LongrangecorrDerived {
     };
 
     float ctauK0s = distOverP * o2::constants::physics::MassK0;
+    bool passLambdaRej = cfgSel.cfgCleanK0sRejLambdaWin <= 0.f ||
+                         (std::abs(v0.mLambda() - o2::constants::physics::MassLambda) >= cfgSel.cfgCleanK0sRejLambdaWin &&
+                          std::abs(v0.mAntiLambda() - o2::constants::physics::MassLambda) >= cfgSel.cfgCleanK0sRejLambdaWin);
     bool isK0sTopo = (std::abs(v0.mK0Short() - o2::constants::physics::MassK0) < cfgSel.cfgCleanK0sMassWin) &&
+                     passLambdaRej &&
                      (v0.qtarm() >= cfgSel.cfgCleanK0sMinArmQt * std::abs(v0.alpha())) &&
                      (std::abs(ctauK0s) <= cfgSel.cfgCleanK0sMaxCtau) &&
                      (std::abs(v0.dcapostopv()) >= cfgSel.cfgCleanK0sMinDcaToPv) &&
@@ -1265,6 +1360,12 @@ struct LongrangecorrDerived {
       bool isLambdaTopo = (std::abs(v0.mLambda() - o2::constants::physics::MassLambda) < cfgSel.cfgCleanLambdaMassWin) &&
                           (std::abs(v0.dcapostopv()) >= cfgSel.cfgCleanLambdaMinDcaPr) &&
                           (std::abs(v0.dcanegtopv()) >= cfgSel.cfgCleanLambdaMinDcaPi);
+      bool isAntiLambdaTopo = (std::abs(v0.mAntiLambda() - o2::constants::physics::MassLambda) < cfgSel.cfgCleanLambdaMassWin) &&
+                              (std::abs(v0.dcapostopv()) >= cfgSel.cfgCleanLambdaMinDcaPi) &&
+                              (std::abs(v0.dcanegtopv()) >= cfgSel.cfgCleanLambdaMinDcaPr);
+      if (isLambdaTopo && isAntiLambdaTopo) {
+        return;
+      }
       if (isLambdaTopo) {
         if (cfgSel.cfgGetV0CleanSample && cfgSel.cfgGetdEdx) {
           histos.fill(HIST("hCleanLambda_MassVsPt"), v0.pt(), v0.mLambda());
@@ -1277,9 +1378,6 @@ struct LongrangecorrDerived {
         }
       }
 
-      bool isAntiLambdaTopo = (std::abs(v0.mAntiLambda() - o2::constants::physics::MassLambda) < cfgSel.cfgCleanLambdaMassWin) &&
-                              (std::abs(v0.dcapostopv()) >= cfgSel.cfgCleanLambdaMinDcaPi) &&
-                              (std::abs(v0.dcanegtopv()) >= cfgSel.cfgCleanLambdaMinDcaPr);
       if (isAntiLambdaTopo) {
         if (cfgSel.cfgGetV0CleanSample && cfgSel.cfgGetdEdx) {
           histos.fill(HIST("hCleanLambda_MassVsPt"), v0.pt(), v0.mAntiLambda());
@@ -1295,7 +1393,8 @@ struct LongrangecorrDerived {
   }
 
   void processPIDQA(CollStandardTable const& rawCollisions, CollsTable const& lrCollisions,
-                    TrksStandardTable const& standardTracks, aod::V0Datas const& V0s)
+                    TrksStandardTable const& standardTracks, aod::V0Datas const& V0s,
+                    aod::BCsWithTimestamps const&)
   {
     int64_t lrIdx = 0;
     const int64_t nLrCols = lrCollisions.size();
@@ -1303,11 +1402,12 @@ struct LongrangecorrDerived {
     for (auto const& rawCol : rawCollisions) {
       histos.fill(HIST("hPIDQA_EventCount"), 1.0);
 
+      auto bc = rawCol.bc_as<aod::BCsWithTimestamps>();
       bool matched = false;
       float multiplicity = -1.0f;
       if (nLrCols > 0 && lrIdx < nLrCols) {
-        if (std::abs(lrCollisions.iteratorAt(lrIdx).posZ() - rawCol.posZ()) <= 1e-5f) {
-          auto const& lrCol = lrCollisions.iteratorAt(lrIdx);
+        auto const& lrCol = lrCollisions.iteratorAt(lrIdx);
+        if (lrCol.timestamp() == bc.timestamp() && std::abs(lrCol.posZ() - rawCol.posZ()) <= 1e-5f) {
           multiplicity = cfgSel.isUseCentEst ? lrCol.centrality() : lrCol.multiplicity();
           lrIdx++;
           matched = true;
@@ -1322,6 +1422,7 @@ struct LongrangecorrDerived {
       if (matched) {
         histos.fill(HIST("hPIDQA_EventCount"), 3.0);
       } else if (nLrCols == 0 && cfgSel.cfgAllowFallbackMultInPIDQA) {
+        loadEffCorrection(bc.runNumber(), bc.timestamp());
         auto tracksForMult = standardTracks.sliceByCached(aod::track::collisionId, rawCol.globalIndex(), this->cache);
         multiplicity = countFallbackMultiplicity(tracksForMult, rawCol.posZ());
         histos.fill(HIST("hPIDQA_EventCount"), 3.0);
@@ -1425,7 +1526,7 @@ struct LongrangecorrDerived {
         }
       }
 
-      if ((cfgSel.cfgGetV0CleanSample || cfgSel.cfgFillAfterCutWithV0) && cfgSel.cfgGetdEdx) {
+      if ((cfgSel.cfgGetV0CleanSample && cfgSel.cfgGetdEdx) || (cfgSel.cfgFillAfterCutWithV0 && cfgSel.cfgGetNsigmaQA)) {
         auto v0sThisCol = V0s.sliceBy(perColV0Data, rawCol.globalIndex());
         for (auto const& v0 : v0sThisCol) {
           auto const& posTrack = v0.template posTrack_as<TrksStandardTable>();

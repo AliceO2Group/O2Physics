@@ -87,8 +87,8 @@ struct FemtoPairTrackCharmHadron {
 
   // opt-in, only needed by processD0MixedEventWithTagging/processLcMixedEventWithTagging -- two
   // separate instances since D0 and Lc are tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackD0Pair> confTaggingD0;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackLcPair> confTaggingLc;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackD0Pair)> confTaggingD0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackLcPair)> confTaggingLc;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelection;

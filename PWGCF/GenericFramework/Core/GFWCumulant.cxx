@@ -28,7 +28,7 @@ GFWCumulant::GFWCumulant() : fQvector(0),
                              fFilledPts(0),
                              fInitialized(false) {}
 
-GFWCumulant::~GFWCumulant() {}
+GFWCumulant::~GFWCumulant() = default;
 void GFWCumulant::FillArray(int ptin, double phi, double weight, double SecondWeight)
 {
   if (!fInitialized)

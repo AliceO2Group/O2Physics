@@ -87,8 +87,8 @@ struct FemtoPairTrackTwoPhotonResonance {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- two separate
   // instances since Pi0/Eta are mutually exclusive on one instance, but tagged independently
   // (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackPi0Pair> confTaggingPi0;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackEtaPair> confTaggingEta;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackPi0Pair)> confTaggingPi0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackEtaPair)> confTaggingEta;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 trackSelection;

@@ -103,9 +103,9 @@ struct FemtoPairV0V0 {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- three separate
   // instances since lambda-lambda/k0short-k0short/lambda-k0short are mutually exclusive on one
   // instance, but tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::LambdaLambdaPair> confTaggingLambdaLambda;
-  collisiontagger::ConfTagging<collisiontagger::role::K0shortK0shortPair> confTaggingK0shortK0short;
-  collisiontagger::ConfTagging<collisiontagger::role::LambdaK0shortPair> confTaggingLambdaK0short;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::LambdaLambdaPair)> confTaggingLambdaLambda;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::K0shortK0shortPair)> confTaggingK0shortK0short;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::LambdaK0shortPair)> confTaggingLambdaK0short;
 
   // setup for daughters
   // separate binning per v0 slot, so that e.g. lambda (proton/pion daughters) and

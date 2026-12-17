@@ -66,8 +66,8 @@ using namespace o2::track;
 
 struct FemtoUniversePairTaskTrackV0Helicity {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
-  Service<o2::framework::O2DatabasePDG> pdgMC;
+  Service<o2::framework::O2DatabasePDG> pdg{};
+  Service<o2::framework::O2DatabasePDG> pdgMC{};
 
   SliceCache cache;
 

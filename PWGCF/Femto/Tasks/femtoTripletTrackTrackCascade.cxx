@@ -86,8 +86,8 @@ struct FemtoTripletTrackTrackCascade {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- two separate
   // instances since Xi and Omega are mutually exclusive on one instance, but tagged independently
   // (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackTrackXiTriplet> confTaggingXi;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackTrackOmegaTriplet> confTaggingOmega;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackXiTriplet)> confTaggingXi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackOmegaTriplet)> confTaggingOmega;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;

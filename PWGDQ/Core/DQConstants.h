@@ -110,6 +110,12 @@ inline constexpr char DileptonTrack[] = "analysis-dilepton-track";
 inline constexpr char DileptonTrackTrack[] = "analysis-dilepton-track-track";
 } // namespace devices
 
+namespace messages
+{
+inline constexpr char DummyAndProcessError[] = "Invalid configuration: processDummy cannot be enabled together with other process functions.";
+inline constexpr char DummyEnabled[] = "processDummy is enabled, task will not be initialized.";
+} // namespace messages
+
 // Defaults
 namespace defaults
 {

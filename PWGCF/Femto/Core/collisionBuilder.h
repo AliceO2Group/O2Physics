@@ -82,6 +82,7 @@ struct ConfCollisionBits : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> isGoodItsLayer3{"isGoodItsLayer3", 0, "number of inactive chips on ITS layer 3 is below maximum allowed value (-1: stored in bitmask; 0 off; 1 on)"};
   o2::framework::Configurable<int> isGoodItsLayer0123{"isGoodItsLayer0123", 0, "numbers of inactive chips on ITS layers 0-3 are below maximum allowed values (-1: stored in bitmask; 0 off; 1 on)"};
   o2::framework::Configurable<int> isGoodItsLayerAll{"isGoodItsLayerAll", 0, "numbers of inactive chips on all ITS layers are below maximum allowed values (-1: stored in bitmask; 0 off; 1 on)"};
+  o2::framework::Configurable<int> qvecCalibrated{"qvecCalibrated", 0, "Q-vector calibrated and FT0 amplitude > 0. Usually redundant with a calibration and centrality 0-100% (-1: stored in bitmask; 0 off; 1 on)"};
   o2::framework::Configurable<std::vector<float>> occupancyMin{"occupancyMin", {}, "Minimum occupancy"};
   o2::framework::Configurable<std::vector<float>> occupancyMax{"occupancyMax", {}, "Maximum occupancy"};
   o2::framework::Configurable<std::vector<float>> sphericityMin{"sphericityMin", {}, "Minimum sphericity"};
@@ -143,6 +144,7 @@ enum CollisionSels {
   kOccupancyMax,              ///< Max. occupancy
   kSphericityMin,             ///< Min. sphericity
   kSphericityMax,             ///< Max. sphericity
+  kQvecCalibrated,            ///< Q-vector calibrated and with non-zero amplitude in the detectors used for q and Psi
 
   kTriggers,
 
@@ -171,6 +173,7 @@ const std::unordered_map<CollisionSels, std::string> collisionSelectionNames = {
   {kOccupancyMax, "Maximum Occupancy"},
   {kSphericityMin, "Minimum Sphericity"},
   {kSphericityMax, "Maximum Sphericity"},
+  {kQvecCalibrated, "Q-vector calibrated"},
   {kTriggers, "Triggers"}};
 
 /// enum for all collision pre-filters (evaluated in checkFilters, before the selection bitmask)
@@ -287,6 +290,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     this->addSelection(kOccupancyMax, collisionSelectionNames.at(kOccupancyMax), config.occupancyMax.value, limits::kUpperLimit, true, true, false);
     this->addSelection(kSphericityMin, collisionSelectionNames.at(kSphericityMin), config.sphericityMin.value, limits::kLowerLimit, true, true, false);
     this->addSelection(kSphericityMax, collisionSelectionNames.at(kSphericityMax), config.sphericityMax.value, limits::kUpperLimit, true, true, false);
+    this->addSelection(kQvecCalibrated, collisionSelectionNames.at(kQvecCalibrated), config.qvecCalibrated.value);
 
     std::vector<float> triggerValues(config.triggers.value.size(), 1.f);
     this->addSelection(kTriggers, collisionSelectionNames.at(kTriggers), triggerValues, limits::kEqualArray, false, false, true);
@@ -378,6 +382,14 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
   template <modes::System system, typename T>
   void setQvector(T const& col)
   {
+    // the Q-vector producer stores raw Q-vectors without any correction for collisions outside its calibrated centrality
+    // range (isCalibrated = false) and -999 for the components if the amplitude of a detector is (almost) zero. Such
+    // collisions can still contain good particles, so they are only flagged by kQvecCalibrated, which is either stored as a
+    // bit (-1) or used as a filter (1)
+    auto hasAmplitude = [&col](modes::EventShapeDetector detector) {
+      return (detector == modes::EventShapeDetector::kFT0C ? col.sumAmplFT0C() : col.sumAmplFT0A()) > QvecMinAmplitude;
+    };
+    mQvecCalibrated = col.isCalibrated() && hasAmplitude(mQvecDetector) && hasAmplitude(mEventPlaneAngleDetector);
     const auto index = static_cast<std::size_t>(static_cast<int>(mQvecHarmonic) - 2); // n=2 -> 0, n=3 -> 1
     switch (mQvecDetector) {
       case modes::EventShapeDetector::kFT0C:
@@ -392,6 +404,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     }
   }
   [[nodiscard]] float getQvector() const { return mQvec; }
+  void resetQvecCalibrated() { mQvecCalibrated = false; }
 
   /// \brief Event plane angle Psi_n in [0, 2pi/n) for the configured detector and harmonic
   template <modes::System system, typename T>
@@ -495,6 +508,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     this->evaluateObservable(kOccupancyMax, col.trackOccupancyInTimeRange());
     this->evaluateObservable(kSphericityMin, mSphericity);
     this->evaluateObservable(kSphericityMax, mSphericity);
+    this->evaluateObservable(kQvecCalibrated, static_cast<float>(mQvecCalibrated));
 
     // for the trigger we need to pass an vector of 0 (false) and 1 (true) for all configured trigger selections
     if (!triggerDecisions.empty()) {
@@ -580,6 +594,9 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
   float mSphericity = 0.f;
   float mCentrality = 0.f;
   float mMultiplicity = 0.f;
+  // minimum detector amplitude for a valid Q-vector, the same as in the Q-vector producer (Common/TableProducer/qVectorsTable.cxx)
+  static constexpr float QvecMinAmplitude = 1.0e-8f;
+  bool mQvecCalibrated = false;
   float mQvec = 0.f;
   float mEventPlane = 0.f;
 
@@ -688,7 +705,7 @@ class CollisionBuilder
     }
 
     mCollisionSelection.configure(registry, confFilter, confBits, confRct, confCcdb);
-    mCollisionSelection.printSelections(colSelsName);
+    mCollisionSelection.printSelections(static_cast<const char*>(colSelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -720,6 +737,7 @@ class CollisionBuilder
     mCollisionSelection.template setMultiplicity<system>(col);
     mCollisionSelection.template setCentrality<system>(col);
 
+    mCollisionSelection.resetQvecCalibrated();
     if constexpr (utils::HasQvectors<T2>) {
       mCollisionSelection.template setQvector<system>(col);
       mCollisionSelection.template setEventPlane<system>(col);
@@ -853,6 +871,8 @@ class CollisionBuilder
   [[nodiscard]] int subGeneratorId() const { return mSubGeneratorId; }
   [[nodiscard]] bool producingCollisions() const { return mProducedCollisions; }
   [[nodiscard]] bool producingLiteCollisions() const { return mProducedLiteCollisions; }
+  [[nodiscard]] bool producingShapes() const { return mProducedShapes; }
+  [[nodiscard]] bool producingLiteShapes() const { return mProducedLiteShapes; }
 
  private:
   CollisionSelection<SelectionHistName, FilterHistName> mCollisionSelection;

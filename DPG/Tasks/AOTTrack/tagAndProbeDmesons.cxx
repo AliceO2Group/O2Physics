@@ -1300,7 +1300,7 @@ struct ProbeThirdTrack {
         axesGen.push_back(axisPtMinTagdaught);
         axesGen.push_back(axisAbsEtaMaxTagdaught);
         axesGen.push_back(axisRadiusTag);
-        axisTitlesGen.append(";#it{p}_{T}(D_{parent}) (GeV/#it{c}); #it{y}(D_{parent});#it{p}_{T}(tag) (GeV/#it{c}); #it{y}(tag);#it{p}_{T}(probe) (GeV/#it{c}); #it{#eta}(probe);#it{p}_{T}^{min}(tag daughters);#it{#eta}_{max}(tag daughters); radius(tag) (cm)");
+        axisTitlesGen.append(";#it{p}_{T}(D_{parent}) (GeV/#it{c}); #it{y}(D_{parent}); #it{y}(tag); #it{#eta}(probe);#it{p}_{T}^{min}(tag daughters);#it{#eta}_{max}(tag daughters); radius(tag) (cm)");
       }
       histosGen[iChannel] = registry.add<THnSparse>(Form("hGen%s", tagChannels[iChannel].data()), axisTitlesGen.data(), HistType::kTHnSparseF, axesGen);
     }
@@ -1394,7 +1394,7 @@ struct ProbeThirdTrack {
         }
         if (trackSelector[iTrackType].IsSelected(trackThird)) {
           if (activateLiteSparse) {
-            histos[channel][iTrackType]->Fill(ptTrackThird, invMass);
+            histos[channel][iTrackType]->Fill(invMass, ptTrackThird);
           } else {
             histos[channel][iTrackType]->Fill(invMass, ptTrackThird, invMassTag, ptD, ptTag, ptTpcInnerTrackThird, etaTrackThird, numTpcCrossRowTrackThird, numTpcChi2NumCluTrackThird, numItsCluTrackThird, radius);
           }
@@ -1622,13 +1622,13 @@ struct ProbeThirdTrack {
           if (activateLiteSparse) {
             histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(ptDzero, ptSoftPion);
           } else {
-            histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(mcPart.pt(), mcPart.y(), ptDzero, yDzero, ptSoftPion, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
+            histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(ptDzero, ptSoftPion, mcPart.pt(), mcPart.y(), yDzero, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
           }
         } else {
           if (activateLiteSparse) {
             histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(ptDzero, ptSoftPion);
           } else {
-            histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(mcPart.pt(), mcPart.y(), ptDzero, yDzero, ptSoftPion, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
+            histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(ptDzero, ptSoftPion, mcPart.pt(), mcPart.y(), yDzero, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
           }
         }
       }

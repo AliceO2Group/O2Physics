@@ -96,12 +96,12 @@ struct FemtoPairV0TwoTrackResonance {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- six separate
   // instances since all six v0-resonance combinations are mutually exclusive on one instance, but
   // tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::LambdaPhiPair> confTaggingLambdaPhi;
-  collisiontagger::ConfTagging<collisiontagger::role::LambdaKstar0Pair> confTaggingLambdaKstar0;
-  collisiontagger::ConfTagging<collisiontagger::role::LambdaRho0Pair> confTaggingLambdaRho0;
-  collisiontagger::ConfTagging<collisiontagger::role::K0shortPhiPair> confTaggingK0shortPhi;
-  collisiontagger::ConfTagging<collisiontagger::role::K0shortKstar0Pair> confTaggingK0shortKstar0;
-  collisiontagger::ConfTagging<collisiontagger::role::K0shortRho0Pair> confTaggingK0shortRho0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::LambdaPhiPair)> confTaggingLambdaPhi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::LambdaKstar0Pair)> confTaggingLambdaKstar0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::LambdaRho0Pair)> confTaggingLambdaRho0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::K0shortPhiPair)> confTaggingK0shortPhi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::K0shortKstar0Pair)> confTaggingK0shortKstar0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::K0shortRho0Pair)> confTaggingK0shortRho0;
 
   // setup for daughters for v0s
   daughterhistmanager::ConfV01PosDauBinning confV0PosDauBinning;

@@ -196,6 +196,8 @@ struct SingleTrackQC {
     o2::framework::Configurable<float> cfg_max_pin_pirejTPC{"cfg_max_pin_pirejTPC", 1e+10, "max. pin for pion rejection in TPC"};
     o2::framework::Configurable<bool> enableTTCA{"enableTTCA", true, "Flag to enable or disable TTCA"};
     o2::framework::Configurable<bool> useAbsoluteDCA{"useAbsoluteDCA", false, "Flag to use DCA in microm instead of sigma"};
+    o2::framework::Configurable<bool> checkPIDForTracking{"checkPIDForTracking", false, "check PID for tracking"};
+    o2::framework::Configurable<uint32_t> PartIdentifier{"PartIdentifier", 2, "Particle identifier for selected particle; 0: electron, 1: muon, 2: pion, 3: kaon, 4: proton, 5: deuteron, 6: triton, 7: helium3, 8: alpha"};
 
     // configuration for PID ML
     // o2::framework::Configurable<std::vector<std::string>> onnxFileNames{"onnxFileNames", std::vector<std::string>{"filename"}, "ONNX file names for each bin (if not from CCDB full path)"};
@@ -256,14 +258,14 @@ struct SingleTrackQC {
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   // o2::ccdb::CcdbApi ccdbApi;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float d_bz = 0;
 
   o2::framework::HistogramRegistry fRegistry{"output", {}, o2::framework::OutputObjHandlingPolicy::AnalysisObject, false, false}; // 1 o2::framework::HistogramRegistry can keep up to 512 histograms
   static constexpr std::string_view event_cut_types[2] = {"before/", "after/"};
 
-  ~SingleTrackQC() {}
+  ~SingleTrackQC() = default;
 
   void addhistograms()
   {
@@ -784,6 +786,9 @@ struct SingleTrackQC {
 
       if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
         for (const auto& track : tracks_per_coll) {
+          if (dielectroncuts.checkPIDForTracking && track.pidForTracking() != static_cast<uint32_t>(dielectroncuts.PartIdentifier)) {
+            continue;
+          }
           if (dielectroncuts.cfg_pid_scheme == static_cast<int>(DielectronCut::PIDSchemes::kPIDML)) {
             if (!cut.template IsSelectedTrack<false>(track)) {
               continue;
@@ -843,6 +848,9 @@ struct SingleTrackQC {
 
       if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
         for (const auto& track : tracks_per_coll) {
+          if (dielectroncuts.checkPIDForTracking && track.pidForTracking() != static_cast<uint32_t>(dielectroncuts.PartIdentifier)) {
+            continue;
+          }
           if (dielectroncuts.cfg_pid_scheme == static_cast<int>(DielectronCut::PIDSchemes::kPIDML)) {
             if (!cut.template IsSelectedTrack<false>(track)) {
               continue;

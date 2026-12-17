@@ -57,6 +57,7 @@
 #include <deque>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <random>
 #include <ratio>
 #include <set>
@@ -117,6 +118,7 @@ struct doubleOmegaTreeCreator {
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   static constexpr int kDoubleOmegaPdg = 1060020020;
+  static constexpr int kTwoOmegasPdg = 33343334;
   enum FindabilityStep : uint8_t {
     kAllGenerated,
     kOmegaLambdaKaon,
@@ -166,8 +168,11 @@ struct doubleOmegaTreeCreator {
     kCountKaons,
     kCountDoubleOmegas,
     kCountTrue,
+    kCountTwoOmegas,
+    kCountTwoOmegasStored,
     kCountBackground,
     kCountBackgroundStored,
+    kCountBackgroundSeveralDoubleOmegas, // daughters from two or more double Omegas: removed from the background
     kNCandidateCounts
   };
   enum MixingType : uint8_t {
@@ -193,7 +198,7 @@ struct doubleOmegaTreeCreator {
   float mBz = 0.f;
   DoubleOmegaBuilderHelper helper;
   DoubleOmegaBuilderHelper skimHelper; // processMCFromSkim: V0s and cascades of the skim, without the track selections (skimOpts)
-  std::mt19937 mRandom;
+  std::mt19937 mRandom{std::random_device{}()};
   std::uniform_real_distribution<float> mUniform{0.f, 1.f};
 
   Zorro zorro;
@@ -258,10 +263,17 @@ struct doubleOmegaTreeCreator {
   // processMC and processMCFromSkim
   struct : ConfigurableGroup {
     std::string prefix = "mcOpts";
-    Configurable<bool> storeBackground{"storeBackground", false, "Also write the reconstructed candidates not matched to a double Omega to the MC table (motherId -1, pdgCode 0), for S/B"};
-    Configurable<float> fractionBackground{"fractionBackground", 1.f, "Fraction of the background candidates written with storeBackground (MC/hDoubleOmegaCandidates and MC/hMassDoubleOmega count all of them)"};
+    Configurable<bool> storeSignal{"storeSignal", true, "Write the true double-Omega candidates (reconstructed and generated) to the MC table (pdgCode +-1060020020)"};
+    Configurable<bool> storeTwoOmegas{"storeTwoOmegas", false, "Write the reconstructed candidates from two distinct primary Omegas to the MC table (motherId -1, pdgCode +-33343334)"};
+    Configurable<bool> storeBackground{"storeBackground", false, "Also write the other reconstructed candidates not matched to a double Omega or two primary Omegas to the MC table (motherId -1, pdgCode 0), for S/B"};
+    Configurable<float> fractionBackground{"fractionBackground", 1.f, "Fraction of the background candidates written with storeBackground"};
     Configurable<int> randomSeed{"randomSeed", 0, "Seed of the background downsampling (0: random)"};
   } mcOpts;
+
+  // buildSkimCollisionCandidates: Lambda of each skim V0 (per charge hypothesis) and DCA of each selected bachelor,
+  // built once per collision and shared by the cascades (std::nullopt: rejected)
+  std::array<std::unordered_map<int64_t, std::optional<BuiltLambdaCandidate>>, 2> skimLambdaCache;
+  std::unordered_map<int64_t, std::optional<float>> skimBachelorCache;
 
   // processMCFromSkim: V0s and cascades of doubleOmegaTrackIndexSkimCreator
   struct : ConfigurableGroup {
@@ -403,6 +415,8 @@ struct doubleOmegaTreeCreator {
     printAxis(mixingOpts.binsRadius);
     printAxis(mixingOpts.binsPhi);
     printAxis(massDoubleOmegaAxis);
+    printValue(mcOpts.storeSignal);
+    printValue(mcOpts.storeTwoOmegas);
     printValue(mcOpts.storeBackground);
     printValue(mcOpts.fractionBackground);
     printValue(mcOpts.randomSeed);
@@ -541,7 +555,7 @@ struct doubleOmegaTreeCreator {
     }
 
     if (doprocessMC || doprocessMCFromSkim) {
-      // Candidates and S/B: all the reconstructed candidates, also those not written (storeBackground, fractionBackground)
+      // Candidates and S/B: all the reconstructed candidates, also those not written (storeBackground, fractionBackground).
       histos.add("MC/hDoubleOmegaCandidates", ";;Entries", HistType::kTH1D, {{kNCandidateCounts, -0.5f, static_cast<float>(kNCandidateCounts) - 0.5f}});
       auto candidateCounts = histos.get<TH1>(HIST("MC/hDoubleOmegaCandidates"));
       candidateCounts->GetXaxis()->SetBinLabel(kCountInputV0s + 1, "Input V0s");
@@ -551,9 +565,12 @@ struct doubleOmegaTreeCreator {
       candidateCounts->GetXaxis()->SetBinLabel(kCountKaons + 1, "K");
       candidateCounts->GetXaxis()->SetBinLabel(kCountDoubleOmegas + 1, "#Omega#Omega candidates");
       candidateCounts->GetXaxis()->SetBinLabel(kCountTrue + 1, "#Omega#Omega true");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountTwoOmegas + 1, "#Omega + #Omega");
+      candidateCounts->GetXaxis()->SetBinLabel(kCountTwoOmegasStored + 1, "#Omega + #Omega, stored");
       candidateCounts->GetXaxis()->SetBinLabel(kCountBackground + 1, "#Omega#Omega background");
       candidateCounts->GetXaxis()->SetBinLabel(kCountBackgroundStored + 1, "#Omega#Omega background, stored");
-      histos.add("MC/hMassDoubleOmega", ";#it{M}(#Omega + #Lambda + K) (GeV/#it{c}^{2});Truth (0: background, 1: true #Omega#Omega)", HistType::kTH2F, {massDoubleOmegaAxis, {2, -0.5f, 1.5f}});
+      candidateCounts->GetXaxis()->SetBinLabel(kCountBackgroundSeveralDoubleOmegas + 1, "#Omega#Omega background, from #geq 2 #Omega#Omega");
+      histos.add("MC/hMassDoubleOmega", ";#it{M}(#Omega + #Lambda + K) (GeV/#it{c}^{2});Truth (0: background, 1: true #Omega#Omega, 2: #Omega + #Omega)", HistType::kTH2F, {massDoubleOmegaAxis, {3, -0.5f, 2.5f}});
       // CPU cost, one entry per dataframe (wall-clock time of the process function)
       const auto timeAxis = logAxis(160, 1., 1.e8, "Processing time per dataframe (ms)");
       histos.add("Timing/hProcessingTime", ";;Dataframes", HistType::kTH1D, {timeAxis});
@@ -648,52 +665,143 @@ struct doubleOmegaTreeCreator {
     return -1;
   }
 
-  template <class Track, class McParticles>
-  bool getMCInfo(DoubleOmegaMCInfo& mcInfo,
-                 Track const& omegaPosTrack, Track const& omegaNegTrack, Track const& omegaBachelorTrack,
-                 Track const& lambdaPosTrack, Track const& lambdaNegTrack, Track const& directKaonTrack,
-                 int8_t sign, McParticles const& mcParticles)
+  template <class McParticle, class Predicate>
+  static int64_t findMotherId(McParticle const& particle, Predicate const& accept)
   {
-    const int64_t omegaLabel = getOmegaMCLabel(omegaPosTrack, omegaNegTrack, omegaBachelorTrack, sign, mcParticles);
-    const int64_t lambdaLabel = getLambdaMCLabel(lambdaPosTrack, lambdaNegTrack, sign);
-    if (omegaLabel < 0 || lambdaLabel < 0 || !directKaonTrack.has_mcParticle()) {
-      return false;
-    }
-
-    auto mcOmega = mcParticles.rawIteratorAt(omegaLabel);
-    auto mcLambda = mcParticles.rawIteratorAt(lambdaLabel);
-    auto mcKaon = directKaonTrack.template mcParticle_as<aod::McParticles>();
-    const int expectedKaonPdg = sign < 0 ? PDG_t::kKMinus : PDG_t::kKPlus;
-    const int expectedDoubleOmegaPdg = sign < 0 ? kDoubleOmegaPdg : -kDoubleOmegaPdg;
-    if (mcKaon.pdgCode() != expectedKaonPdg) {
-      return false;
-    }
-
-    for (const auto& omegaMother : mcOmega.template mothers_as<aod::McParticles>()) {
-      if (omegaMother.pdgCode() != expectedDoubleOmegaPdg) {
-        continue;
-      }
-      for (const auto& lambdaMother : mcLambda.template mothers_as<aod::McParticles>()) {
-        if (omegaMother.globalIndex() != lambdaMother.globalIndex()) {
-          continue;
-        }
-        for (const auto& kaonMother : mcKaon.template mothers_as<aod::McParticles>()) {
-          if (omegaMother.globalIndex() == kaonMother.globalIndex()) {
-            mcInfo.motherId = omegaMother.globalIndex();
-            mcInfo.pt = omegaMother.pt();
-            mcInfo.eta = omegaMother.eta();
-            mcInfo.phi = omegaMother.phi();
-            mcInfo.decayLength = std::hypot(mcOmega.vx() - omegaMother.vx(),
-                                            mcOmega.vy() - omegaMother.vy(),
-                                            mcOmega.vz() - omegaMother.vz());
-            mcInfo.pdgCode = omegaMother.pdgCode();
-            mcInfo.sign = sign;
-            return true;
-          }
-        }
+    for (const auto& mother : particle.template mothers_as<aod::McParticles>()) {
+      if (accept(mother)) {
+        return mother.globalIndex();
       }
     }
-    return false;
+    return -1;
+  }
+
+  template <class McParticle>
+  static int64_t getDoubleOmegaMotherId(McParticle const& particle, int8_t sign)
+  {
+    const int expectedPdg = sign < 0 ? kDoubleOmegaPdg : -kDoubleOmegaPdg;
+    return findMotherId(particle, [expectedPdg](auto const& mother) { return mother.pdgCode() == expectedPdg; });
+  }
+
+  template <class Tracks, class McParticles>
+  int64_t getDoubleOmegaMotherId(BuiltOmegaCandidate const& omega, Tracks const& tracks, McParticles const& mcParticles)
+  {
+    const int64_t omegaLabel = getOmegaMCLabel(tracks.rawIteratorAt(omega.posTrackId), tracks.rawIteratorAt(omega.negTrackId),
+                                               tracks.rawIteratorAt(omega.bachelorId), omega.sign, mcParticles);
+    return omegaLabel < 0 ? -1 : getDoubleOmegaMotherId(mcParticles.rawIteratorAt(omegaLabel), omega.sign);
+  }
+
+  template <class Tracks, class McParticles>
+  int64_t getDoubleOmegaMotherId(BuiltLambdaCandidate const& lambda, int8_t sign, Tracks const& tracks, McParticles const& mcParticles)
+  {
+    const int64_t lambdaLabel = getLambdaMCLabel(tracks.rawIteratorAt(lambda.posTrackId), tracks.rawIteratorAt(lambda.negTrackId), sign);
+    return lambdaLabel < 0 ? -1 : getDoubleOmegaMotherId(mcParticles.rawIteratorAt(lambdaLabel), sign);
+  }
+
+  template <class Tracks>
+  int64_t getDoubleOmegaMotherId(BuiltKaonCandidate const& kaon, int8_t sign, Tracks const& tracks)
+  {
+    const auto track = tracks.rawIteratorAt(kaon.trackId);
+    if (!track.has_mcParticle()) {
+      return -1;
+    }
+    const auto mcKaon = track.template mcParticle_as<aod::McParticles>();
+    return mcKaon.pdgCode() != (sign < 0 ? PDG_t::kKMinus : PDG_t::kKPlus) ? -1 : getDoubleOmegaMotherId(mcKaon, sign);
+  }
+
+  template <class McParticle>
+  static bool isPrimaryOmega(McParticle const& particle, int8_t sign)
+  {
+    const int expectedOmegaPdg = sign < 0 ? PDG_t::kOmegaMinus : PDG_t::kOmegaPlusBar;
+    return particle.pdgCode() == expectedOmegaPdg && particle.isPhysicalPrimary();
+  }
+
+  template <class McParticle>
+  static int64_t getPrimaryOmegaMotherId(McParticle const& particle, int8_t sign)
+  {
+    return findMotherId(particle, [sign](auto const& mother) { return isPrimaryOmega(mother, sign); });
+  }
+
+  template <class Tracks, class McParticles>
+  int64_t getPrimaryOmegaId(BuiltOmegaCandidate const& omega, Tracks const& tracks, McParticles const& mcParticles)
+  {
+    const int64_t omegaLabel = getOmegaMCLabel(tracks.rawIteratorAt(omega.posTrackId), tracks.rawIteratorAt(omega.negTrackId),
+                                               tracks.rawIteratorAt(omega.bachelorId), omega.sign, mcParticles);
+    return (omegaLabel >= 0 && isPrimaryOmega(mcParticles.rawIteratorAt(omegaLabel), omega.sign)) ? omegaLabel : -1;
+  }
+
+  template <class Tracks, class McParticles>
+  int64_t getPrimaryOmegaMotherId(BuiltLambdaCandidate const& lambda, int8_t sign, Tracks const& tracks, McParticles const& mcParticles)
+  {
+    const int64_t lambdaLabel = getLambdaMCLabel(tracks.rawIteratorAt(lambda.posTrackId), tracks.rawIteratorAt(lambda.negTrackId), sign);
+    return lambdaLabel < 0 ? -1 : getPrimaryOmegaMotherId(mcParticles.rawIteratorAt(lambdaLabel), sign);
+  }
+
+  template <class Tracks>
+  int64_t getPrimaryOmegaMotherId(BuiltKaonCandidate const& kaon, int8_t sign, Tracks const& tracks)
+  {
+    const auto track = tracks.rawIteratorAt(kaon.trackId);
+    if (!track.has_mcParticle()) {
+      return -1;
+    }
+    const auto mcKaon = track.template mcParticle_as<aod::McParticles>();
+    return mcKaon.pdgCode() != (sign < 0 ? PDG_t::kKMinus : PDG_t::kKPlus) ? -1 : getPrimaryOmegaMotherId(mcKaon, sign);
+  }
+
+  template <class Tracks, class McParticles>
+  bool getMCInfo(DoubleOmegaMCInfo& mcInfo, BuiltOmegaCandidate const& omega,
+                 BuiltLambdaCandidate const& lambda, BuiltKaonCandidate const& kaon,
+                 Tracks const& tracks, McParticles const& mcParticles)
+  {
+    const int64_t omegaLabel = getOmegaMCLabel(tracks.rawIteratorAt(omega.posTrackId), tracks.rawIteratorAt(omega.negTrackId),
+                                               tracks.rawIteratorAt(omega.bachelorId), omega.sign, mcParticles);
+    if (omegaLabel < 0) {
+      return false;
+    }
+    const auto mcOmega = mcParticles.rawIteratorAt(omegaLabel);
+    const int64_t motherId = getDoubleOmegaMotherId(mcOmega, omega.sign);
+    if (motherId < 0 ||
+        motherId != getDoubleOmegaMotherId(lambda, omega.sign, tracks, mcParticles) ||
+        motherId != getDoubleOmegaMotherId(kaon, omega.sign, tracks)) {
+      return false;
+    }
+    const auto omegaMother = mcParticles.rawIteratorAt(motherId);
+    mcInfo.motherId = motherId;
+    mcInfo.pt = omegaMother.pt();
+    mcInfo.eta = omegaMother.eta();
+    mcInfo.phi = omegaMother.phi();
+    mcInfo.decayLength = std::hypot(mcOmega.vx() - omegaMother.vx(),
+                                    mcOmega.vy() - omegaMother.vy(),
+                                    mcOmega.vz() - omegaMother.vz());
+    mcInfo.pdgCode = omegaMother.pdgCode();
+    mcInfo.sign = omega.sign;
+    return true;
+  }
+
+  template <class Tracks, class McParticles>
+  bool getTwoOmegasMCInfo(DoubleOmegaMCInfo& mcInfo, BuiltOmegaCandidate const& omega,
+                          BuiltLambdaCandidate const& lambda, BuiltKaonCandidate const& kaon,
+                          Tracks const& tracks, McParticles const& mcParticles)
+  {
+    const int64_t omega1Id = getPrimaryOmegaId(omega, tracks, mcParticles);
+    const int64_t omega2Id = getPrimaryOmegaMotherId(lambda, omega.sign, tracks, mcParticles);
+    if (omega1Id < 0 || omega2Id < 0 || omega1Id == omega2Id ||
+        omega2Id != getPrimaryOmegaMotherId(kaon, omega.sign, tracks)) {
+      return false;
+    }
+    const auto mcOmega1 = mcParticles.rawIteratorAt(omega1Id);
+    const auto mcOmega2 = mcParticles.rawIteratorAt(omega2Id);
+    const std::array<float, 3> pairMomentum{mcOmega1.px() + mcOmega2.px(),
+                                            mcOmega1.py() + mcOmega2.py(),
+                                            mcOmega1.pz() + mcOmega2.pz()};
+    mcInfo.motherId = -1;
+    mcInfo.pt = std::hypot(pairMomentum[0], pairMomentum[1]);
+    mcInfo.eta = RecoDecay::eta(pairMomentum);
+    mcInfo.phi = std::atan2(pairMomentum[1], pairMomentum[0]);
+    mcInfo.decayLength = 0.f;
+    mcInfo.pdgCode = omega.sign < 0 ? kTwoOmegasPdg : -kTwoOmegasPdg;
+    mcInfo.sign = omega.sign;
+    return true;
   }
 
   template <class McParticle>
@@ -780,9 +888,11 @@ struct doubleOmegaTreeCreator {
                      cand.cosPADoubleOmega,
                      cand.cosPAOmegaToPV,
                      cand.cosPADirectLambdaToPV,
+                     cand.cosPALambdaKaonToPV,
                      cand.dcaXYOmegaToPV,
                      cand.dcaXYDirectLambdaToPV,
                      cand.dcaXYDirectKaonToPV,
+                     cand.dcaXYLambdaKaonToPV,
                      cand.dcaXYOmegaKaonToPV,
                      cand.dcaXYOmegaProtonToPV,
                      cand.dcaXYOmegaPionToPV,
@@ -793,7 +903,8 @@ struct doubleOmegaTreeCreator {
                      cand.daughterDetectorMap,
                      cand.mass,
                      cand.massOmega,
-                     cand.massXi);
+                     cand.massXi,
+                     cand.massDirectLambdaKaon);
   }
 
   void writeMixedCandidate(DoubleOmegaCandidate const& cand, MixingType mixingType)
@@ -812,9 +923,11 @@ struct doubleOmegaTreeCreator {
                           cand.cosPADoubleOmega,
                           cand.cosPAOmegaToPV,
                           cand.cosPADirectLambdaToPV,
+                          cand.cosPALambdaKaonToPV,
                           cand.dcaXYOmegaToPV,
                           cand.dcaXYDirectLambdaToPV,
                           cand.dcaXYDirectKaonToPV,
+                          cand.dcaXYLambdaKaonToPV,
                           cand.dcaXYOmegaKaonToPV,
                           cand.dcaXYOmegaProtonToPV,
                           cand.dcaXYOmegaPionToPV,
@@ -826,6 +939,7 @@ struct doubleOmegaTreeCreator {
                           cand.mass,
                           cand.massOmega,
                           cand.massXi,
+                          cand.massDirectLambdaKaon,
                           mixingType);
   }
 
@@ -918,6 +1032,16 @@ struct doubleOmegaTreeCreator {
     return {origins, doubleOmegas};
   }
 
+  // Number of different double Omegas the daughters of a candidate come from (the largest DaughterDoubleOmega index)
+  static int nDaughterDoubleOmegas(uint32_t daughterDoubleOmegas)
+  {
+    int nDoubleOmegas = 0;
+    for (int slot = 0; slot < kNDaughters; ++slot) {
+      nDoubleOmegas = std::max(nDoubleOmegas, static_cast<int>((daughterDoubleOmegas >> (4 * slot)) & 0xFu));
+    }
+    return nDoubleOmegas;
+  }
+
   void writeMCCandidate(DoubleOmegaCandidate const& cand, DoubleOmegaMCInfo const& mcInfo, bool isReco,
                         std::pair<uint32_t, uint32_t> daughterOrigins = {0, 0})
   {
@@ -935,9 +1059,11 @@ struct doubleOmegaTreeCreator {
                        cand.cosPADoubleOmega,
                        cand.cosPAOmegaToPV,
                        cand.cosPADirectLambdaToPV,
+                       cand.cosPALambdaKaonToPV,
                        cand.dcaXYOmegaToPV,
                        cand.dcaXYDirectLambdaToPV,
                        cand.dcaXYDirectKaonToPV,
+                       cand.dcaXYLambdaKaonToPV,
                        cand.dcaXYOmegaKaonToPV,
                        cand.dcaXYOmegaProtonToPV,
                        cand.dcaXYOmegaPionToPV,
@@ -949,6 +1075,7 @@ struct doubleOmegaTreeCreator {
                        cand.mass,
                        cand.massOmega,
                        cand.massXi,
+                       cand.massDirectLambdaKaon,
                        mcInfo.pt * mcInfo.sign,
                        mcInfo.eta,
                        mcInfo.phi,
@@ -1157,14 +1284,14 @@ struct doubleOmegaTreeCreator {
   static void addPairJobs(std::vector<MixingJob>& jobs, int64_t collision0, int64_t collision1, FieldRelation relation)
   {
     if (relation == FieldRelation::kSame) {
-      jobs.push_back({collision0, collision1, collision0, collision0, false, kMixedOmega});
-      jobs.push_back({collision1, collision0, collision1, collision1, false, kMixedOmega});
-      jobs.push_back({collision0, collision0, collision1, collision0, false, kMixedLambda});
-      jobs.push_back({collision1, collision1, collision0, collision1, false, kMixedLambda});
+      jobs.push_back({.reference = collision0, .omegaSource = collision1, .lambdaSource = collision0, .kaonSource = collision0, .mirrorKaons = false, .type = kMixedOmega});
+      jobs.push_back({.reference = collision1, .omegaSource = collision0, .lambdaSource = collision1, .kaonSource = collision1, .mirrorKaons = false, .type = kMixedOmega});
+      jobs.push_back({.reference = collision0, .omegaSource = collision0, .lambdaSource = collision1, .kaonSource = collision0, .mirrorKaons = false, .type = kMixedLambda});
+      jobs.push_back({.reference = collision1, .omegaSource = collision1, .lambdaSource = collision0, .kaonSource = collision1, .mirrorKaons = false, .type = kMixedLambda});
     }
     const bool mirrorKaons = relation == FieldRelation::kOpposite;
-    jobs.push_back({collision0, collision0, collision0, collision1, mirrorKaons, kMixedKaon});
-    jobs.push_back({collision1, collision1, collision1, collision0, mirrorKaons, kMixedKaon});
+    jobs.push_back({.reference = collision0, .omegaSource = collision0, .lambdaSource = collision0, .kaonSource = collision1, .mirrorKaons = mirrorKaons, .type = kMixedKaon});
+    jobs.push_back({.reference = collision1, .omegaSource = collision1, .lambdaSource = collision1, .kaonSource = collision0, .mirrorKaons = mirrorKaons, .type = kMixedKaon});
   }
 
   // All the assignments of the Omega, Lambda and kaon to three different collisions, with the Omega and
@@ -1179,7 +1306,7 @@ struct doubleOmegaTreeCreator {
       if (fieldRelation(bz[omega], bz[lambda]) != FieldRelation::kSame || kaonRelation == FieldRelation::kIncompatible) {
         continue;
       }
-      jobs.push_back({collisions[omega], collisions[omega], collisions[lambda], collisions[kaon], kaonRelation == FieldRelation::kOpposite, kMixedAll});
+      jobs.push_back({.reference = collisions[omega], .omegaSource = collisions[omega], .lambdaSource = collisions[lambda], .kaonSource = collisions[kaon], .mirrorKaons = kaonRelation == FieldRelation::kOpposite, .type = kMixedAll});
     } while (std::next_permutation(roles.begin(), roles.end()));
   }
 
@@ -1236,15 +1363,46 @@ struct doubleOmegaTreeCreator {
   // Omega and Lambda candidates of a collision from the V0s and cascades of doubleOmegaTrackIndexSkimCreator, with
   // skimHelper (no track selections, see skimOpts); the direct kaons with helper, as in buildCollisionCandidates.
   // A skim V0 has one mass hypothesis (sign), so it gives a Lambda or an anti-Lambda, not both.
+  // Many cascades share a V0 or a bachelor: each V0 is fitted and each bachelor selected once per collision
+  // (skimLambdaCache, skimBachelorCache), with the same result as skimHelper.buildOmega on every cascade.
   template <class C, class T, class Cascades, class V0s>
   CollisionCandidates buildSkimCollisionCandidates(C const& collision, T const& tracks, Cascades const& cascades, V0s const& v0s)
   {
     CollisionCandidates candidates;
     candidates.primaryVertex = {collision.posX(), collision.posY(), collision.posZ()};
+    for (auto& cache : skimLambdaCache) {
+      cache.clear();
+    }
+    skimBachelorCache.clear();
+    auto cachedLambda = [&](auto const& v0, int8_t charge) -> BuiltLambdaCandidate const* {
+      auto [entry, isNew] = skimLambdaCache[DoubleOmegaBuilderHelper::chargeIndex(charge)].try_emplace(v0.globalIndex());
+      if (isNew) {
+        BuiltLambdaCandidate lambda;
+        if (skimHelper.buildLambda(collision, v0.template posTrack_as<T>(), v0.template negTrack_as<T>(), charge, lambda)) {
+          entry->second = lambda;
+        }
+      }
+      return entry->second ? &*entry->second : nullptr;
+    };
+
     for (const auto& cascade : cascades) {
-      const auto v0 = cascade.template v0_as<aod::DOmegaV0s>();
+      const auto bachelor = cascade.template bachelor_as<T>();
+      auto [bachelorEntry, isNewBachelor] = skimBachelorCache.try_emplace(bachelor.globalIndex());
+      if (isNewBachelor) {
+        float dcaXYBachelor = -999.f;
+        if (skimHelper.selectBachelor(collision, bachelor, dcaXYBachelor)) {
+          bachelorEntry->second = dcaXYBachelor;
+        }
+      }
+      if (!bachelorEntry->second) {
+        continue;
+      }
+      const auto* lambda = cachedLambda(cascade.template v0_as<aod::DOmegaV0s>(), static_cast<int8_t>(bachelor.sign()));
+      if (lambda == nullptr) {
+        continue;
+      }
       BuiltOmegaCandidate omega;
-      if (skimHelper.buildOmega(collision, v0.template posTrack_as<T>(), v0.template negTrack_as<T>(), cascade.template bachelor_as<T>(), omega)) {
+      if (skimHelper.buildOmegaFromLambda(*lambda, bachelor, *bachelorEntry->second, omega)) {
         candidates.omegas.push_back(omega);
       }
     }
@@ -1253,9 +1411,8 @@ struct doubleOmegaTreeCreator {
     }
     for (const auto& v0 : v0s) {
       const auto charge = static_cast<int8_t>(-v0.sign()); // Lambda (sign +1): charge -1, as the Omega- it is paired with
-      BuiltLambdaCandidate lambda;
-      if (skimHelper.buildLambda(collision, v0.template posTrack_as<T>(), v0.template negTrack_as<T>(), charge, lambda)) {
-        candidates.lambdas[DoubleOmegaBuilderHelper::chargeIndex(charge)].push_back(lambda);
+      if (const auto* lambda = cachedLambda(v0, charge)) {
+        candidates.lambdas[DoubleOmegaBuilderHelper::chargeIndex(charge)].push_back(*lambda);
       }
     }
     for (const int8_t charge : {int8_t{-1}, int8_t{1}}) {
@@ -1267,6 +1424,147 @@ struct doubleOmegaTreeCreator {
     }
     fillCandidateQA(candidates);
     return candidates;
+  }
+
+  // Fits only the Omega + Lambda + kaon combinations that can be written, with the same
+  // result as helper.combine followed by the selection of onCandidate:
+  //  - the true ones, from the Omegas, Lambdas and kaons with a double-Omega mother (one pass over each list instead
+  //    of one over all the combinations, whose number grows as the product of the three in central collisions);
+  //  - with storeBackground, each of the other combinations with probability fractionBackground, drawn before the
+  //    fit (independent of it, so the stored background is distributed as when sampling after the fit): the sampled
+  //    combinations are reached directly, with geometric gaps, without visiting the others.
+  template <class OnCandidate>
+  void combineTrueAndSampled(CollisionCandidates const& candidates, TracksFullMC const& tracks, aod::McParticles const& mcParticles,
+                             OnCandidate const& onCandidate)
+  {
+    if (!mcOpts.storeSignal && !mcOpts.storeTwoOmegas && (!mcOpts.storeBackground || mcOpts.fractionBackground <= 0.f)) {
+      return;
+    }
+    auto fitCandidate = [&](BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda, BuiltKaonCandidate const& kaon) {
+      if (DoubleOmegaBuilderHelper::sharesTracks(omega, lambda, kaon)) {
+        return;
+      }
+      DoubleOmegaCandidate cand;
+      if (helper.buildDoubleOmega(candidates.primaryVertex, omega, lambda, kaon, cand)) {
+        onCandidate(cand, omega, lambda, kaon);
+      }
+    };
+
+    for (const int8_t sign : {int8_t{-1}, int8_t{1}}) {
+      std::vector<const BuiltOmegaCandidate*> omegas;
+      std::vector<int64_t> omegaMothers;
+      std::vector<int64_t> primaryOmegaIds;
+      for (const auto& omega : candidates.omegas) {
+        if (omega.sign == sign) {
+          omegas.push_back(&omega);
+          omegaMothers.push_back(getDoubleOmegaMotherId(omega, tracks, mcParticles));
+          primaryOmegaIds.push_back(getPrimaryOmegaId(omega, tracks, mcParticles));
+        }
+      }
+      const auto& lambdas = candidates.lambdas[DoubleOmegaBuilderHelper::chargeIndex(sign)];
+      const auto& kaons = candidates.kaons[DoubleOmegaBuilderHelper::chargeIndex(sign)];
+      if (omegas.empty() || lambdas.empty() || kaons.empty()) {
+        continue;
+      }
+      std::vector<int64_t> lambdaMothers;
+      std::vector<int64_t> kaonMothers;
+      std::vector<int64_t> lambdaPrimaryOmegaMothers;
+      std::vector<int64_t> kaonPrimaryOmegaMothers;
+      for (const auto& lambda : lambdas) {
+        lambdaMothers.push_back(getDoubleOmegaMotherId(lambda, sign, tracks, mcParticles));
+        lambdaPrimaryOmegaMothers.push_back(getPrimaryOmegaMotherId(lambda, sign, tracks, mcParticles));
+      }
+      for (const auto& kaon : kaons) {
+        kaonMothers.push_back(getDoubleOmegaMotherId(kaon, sign, tracks));
+        kaonPrimaryOmegaMothers.push_back(getPrimaryOmegaMotherId(kaon, sign, tracks));
+      }
+      auto isTrueDoubleOmega = [&](std::size_t iOmega, std::size_t iLambda, std::size_t iKaon) {
+        const int64_t motherId = omegaMothers[iOmega];
+        return motherId >= 0 && motherId == lambdaMothers[iLambda] && motherId == kaonMothers[iKaon];
+      };
+      auto isTrueTwoOmegas = [&](std::size_t iOmega, std::size_t iLambda, std::size_t iKaon) {
+        const int64_t omega1Id = primaryOmegaIds[iOmega];
+        const int64_t omega2Id = lambdaPrimaryOmegaMothers[iLambda];
+        return omega1Id >= 0 && omega2Id >= 0 && omega1Id != omega2Id && omega2Id == kaonPrimaryOmegaMothers[iKaon];
+      };
+
+      // True double-Omega combinations
+      if (mcOpts.storeSignal) {
+        std::vector<std::size_t> trueLambdas;
+        std::vector<std::size_t> trueKaons;
+        for (std::size_t iLambda = 0; iLambda < lambdas.size(); ++iLambda) {
+          if (lambdaMothers[iLambda] != -1) {
+            trueLambdas.push_back(iLambda);
+          }
+        }
+        for (std::size_t iKaon = 0; iKaon < kaons.size(); ++iKaon) {
+          if (kaonMothers[iKaon] != -1) {
+            trueKaons.push_back(iKaon);
+          }
+        }
+        for (std::size_t iOmega = 0; iOmega < omegas.size(); ++iOmega) {
+          if (omegaMothers[iOmega] == -1) {
+            continue;
+          }
+          for (const auto iLambda : trueLambdas) {
+            for (const auto iKaon : trueKaons) {
+              if (isTrueDoubleOmega(iOmega, iLambda, iKaon)) {
+                fitCandidate(*omegas[iOmega], lambdas[iLambda], kaons[iKaon]);
+              }
+            }
+          }
+        }
+      }
+
+      // True two-primary-Omega (Omega1 + Omega2) combinations
+      if (mcOpts.storeTwoOmegas) {
+        std::vector<std::size_t> primaryOmegaLambdas;
+        std::vector<std::size_t> primaryOmegaKaons;
+        for (std::size_t iLambda = 0; iLambda < lambdas.size(); ++iLambda) {
+          if (lambdaPrimaryOmegaMothers[iLambda] != -1) {
+            primaryOmegaLambdas.push_back(iLambda);
+          }
+        }
+        for (std::size_t iKaon = 0; iKaon < kaons.size(); ++iKaon) {
+          if (kaonPrimaryOmegaMothers[iKaon] != -1) {
+            primaryOmegaKaons.push_back(iKaon);
+          }
+        }
+        for (std::size_t iOmega = 0; iOmega < omegas.size(); ++iOmega) {
+          if (primaryOmegaIds[iOmega] == -1) {
+            continue;
+          }
+          for (const auto iLambda : primaryOmegaLambdas) {
+            for (const auto iKaon : primaryOmegaKaons) {
+              if (isTrueTwoOmegas(iOmega, iLambda, iKaon)) {
+                fitCandidate(*omegas[iOmega], lambdas[iLambda], kaons[iKaon]);
+              }
+            }
+          }
+        }
+      }
+
+      // Sampled background: combination index i = (iOmega * nLambdas + iLambda) * nKaons + iKaon
+      const double fraction = mcOpts.fractionBackground;
+      if (!mcOpts.storeBackground || fraction <= 0.) {
+        continue;
+      }
+      const uint64_t nLambdas = lambdas.size();
+      const uint64_t nKaons = kaons.size();
+      const uint64_t nCombinations = static_cast<uint64_t>(omegas.size()) * nLambdas * nKaons;
+      std::geometric_distribution<uint64_t> gap(std::clamp(fraction, 1.e-12, 0.999999));
+      auto nextGap = [&]() -> uint64_t { return fraction >= 1. ? 0 : gap(mRandom); };
+      for (uint64_t index = nextGap(); index < nCombinations; index += 1 + nextGap()) {
+        const std::size_t iOmega = index / (nLambdas * nKaons);
+        const std::size_t iLambda = (index / nKaons) % nLambdas;
+        const std::size_t iKaon = index % nKaons;
+        if ((mcOpts.storeSignal && isTrueDoubleOmega(iOmega, iLambda, iKaon)) ||
+            (mcOpts.storeTwoOmegas && isTrueTwoOmegas(iOmega, iLambda, iKaon))) {
+          continue; // already fitted above
+        }
+        fitCandidate(*omegas[iOmega], lambdas[iLambda], kaons[iKaon]);
+      }
+    }
   }
 
   // MC candidates of a dataframe: buildCandidates(collision) gives the Omegas, Lambdas and kaons of a selected
@@ -1292,39 +1590,55 @@ struct doubleOmegaTreeCreator {
         histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountLambdas, candidates.lambdas[iCharge].size());
         histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountKaons, candidates.kaons[iCharge].size());
       }
-      helper.combine(candidates, candidates, candidates, candidates,
-                     [&](DoubleOmegaCandidate const& cand, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda, BuiltKaonCandidate const& kaon) {
-                       histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountDoubleOmegas);
-                       DoubleOmegaMCInfo mcInfo;
-                       const auto daughterOrigins = getDaughterOrigins(tracks, mcParticles, omega, lambda, kaon);
-                       if (getMCInfo(mcInfo,
-                                     tracks.rawIteratorAt(omega.posTrackId), tracks.rawIteratorAt(omega.negTrackId), tracks.rawIteratorAt(omega.bachelorId),
-                                     tracks.rawIteratorAt(lambda.posTrackId), tracks.rawIteratorAt(lambda.negTrackId), tracks.rawIteratorAt(kaon.trackId),
-                                     omega.sign, mcParticles)) {
-                         histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountTrue);
-                         histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 1);
-                         reconstructedDoubleOmegaIds.push_back(mcInfo.motherId);
-                         writeMCCandidate(cand, mcInfo, true, daughterOrigins);
-                         return;
-                       }
-                       histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackground);
-                       histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 0);
-                       if (mcOpts.storeBackground && (mcOpts.fractionBackground >= 1.f || mUniform(mRandom) < mcOpts.fractionBackground)) {
-                         histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackgroundStored);
-                         writeMCCandidate(cand, DoubleOmegaMCInfo{}, true, daughterOrigins);
-                       }
-                     });
+      auto onCandidate =
+        [&](DoubleOmegaCandidate const& cand, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda, BuiltKaonCandidate const& kaon) {
+          histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountDoubleOmegas);
+          DoubleOmegaMCInfo mcInfo;
+          const auto daughterOrigins = getDaughterOrigins(tracks, mcParticles, omega, lambda, kaon);
+          if (getMCInfo(mcInfo, omega, lambda, kaon, tracks, mcParticles)) {
+            histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountTrue);
+            histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 1);
+            if (mcOpts.storeSignal) {
+              reconstructedDoubleOmegaIds.push_back(mcInfo.motherId);
+              writeMCCandidate(cand, mcInfo, true, daughterOrigins);
+            }
+            return;
+          }
+          // Daughters from two or more double Omegas: only in the MC (several injected per collision), not background
+          if (nDaughterDoubleOmegas(daughterOrigins.second) > 1) {
+            histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackgroundSeveralDoubleOmegas);
+            return;
+          }
+          if (getTwoOmegasMCInfo(mcInfo, omega, lambda, kaon, tracks, mcParticles)) {
+            histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountTwoOmegas);
+            histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 2);
+            if (mcOpts.storeTwoOmegas) {
+              histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountTwoOmegasStored);
+              writeMCCandidate(cand, mcInfo, true, daughterOrigins);
+            }
+            return;
+          }
+          histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackground);
+          histos.fill(HIST("MC/hMassDoubleOmega"), cand.mass, 0);
+          if (mcOpts.storeBackground) {
+            histos.fill(HIST("MC/hDoubleOmegaCandidates"), kCountBackgroundStored);
+            writeMCCandidate(cand, DoubleOmegaMCInfo{}, true, daughterOrigins);
+          }
+        };
+      combineTrueAndSampled(candidates, tracks, mcParticles, onCandidate);
     }
-    for (const auto& mcParticle : mcParticles) {
-      DoubleOmegaMCInfo mcInfo;
-      if (!getGeneratedMCInfo(mcInfo, mcParticle)) {
-        continue;
-      }
+    if (mcOpts.storeSignal) {
+      for (const auto& mcParticle : mcParticles) {
+        DoubleOmegaMCInfo mcInfo;
+        if (!getGeneratedMCInfo(mcInfo, mcParticle)) {
+          continue;
+        }
 
-      if (std::find(reconstructedDoubleOmegaIds.begin(), reconstructedDoubleOmegaIds.end(), mcInfo.motherId) != reconstructedDoubleOmegaIds.end()) {
-        continue;
+        if (std::find(reconstructedDoubleOmegaIds.begin(), reconstructedDoubleOmegaIds.end(), mcInfo.motherId) != reconstructedDoubleOmegaIds.end()) {
+          continue;
+        }
+        writeMCCandidate(DoubleOmegaCandidate{}, mcInfo, false);
       }
-      writeMCCandidate(DoubleOmegaCandidate{}, mcInfo, false);
     }
 
     const double processingTime = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -1867,7 +2181,7 @@ struct doubleOmegaTreeCreator {
       return;
     }
     if (std::abs(reference.bz - mBz) >= kBzTolerance) {
-      mDeferredMixes.push_back({reference.primaryVertex, reference.runNumber, reference.bz, omega, lambda, kaon, mixingType});
+      mDeferredMixes.push_back({.primaryVertex = reference.primaryVertex, .runNumber = reference.runNumber, .bz = reference.bz, .omega = omega, .lambda = lambda, .kaon = kaon, .type = mixingType});
       return;
     }
     buildMixedCandidate(reference.primaryVertex, omega, lambda, kaon, mixingType);

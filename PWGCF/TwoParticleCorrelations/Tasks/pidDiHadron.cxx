@@ -562,11 +562,17 @@ struct PidDiHadron {
     // Make histograms to check the distributions after cuts
     if (doprocessSame || doprocessSameReso) {
       histos.add("Nch", "N_{ch}", {HistType::kTH1D, {axisMultiplicity}});
-      histos.add("Nch_corrected", "N_{ch}", {HistType::kTH1D, {axisMultiplicity}});
       histos.add("Centrality", hCentTitle.c_str(), {HistType::kTH1D, {axisCentrality}});
       histos.add("CentralityWeighted", hCentTitle.c_str(), {HistType::kTH1D, {{100, 0, 100}}});
       histos.add("zVtx", "zVtx", {HistType::kTH1D, {axisVertex}});
-      histos.add("deltaEta_deltaPhi_same", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEta}}); // check to see the delta eta and delta phi distribution
+
+      if (cfgGeneral.cfgStrictTrackCounter) {
+        histos.add("Nch_corrected", "N_{ch}", {HistType::kTH1D, {axisMultiplicity}});
+      }
+
+      if (cfgGeneral.cfgQABasic) {
+        histos.add("deltaEta_deltaPhi_same", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEta}}); // check to see the delta eta and delta phi distribution
+      }
     }
 
     if (doprocessSame) {
@@ -606,12 +612,12 @@ struct PidDiHadron {
       histos.add("Nch", "N_{ch}", {HistType::kTH1D, {axisMultiplicity}});
       histos.add("Centrality", hCentTitle.c_str(), {HistType::kTH1D, {axisCentrality}});
       histos.add("zVtx", "zVtx", {HistType::kTH1D, {axisVertex}});
-      histos.add("deltaEta_deltaPhi_same", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEta}}); // check to see the delta eta and delta phi distribution
 
       if (cfgGeneral.cfgQABasic) {
         histos.add("Phi", "Phi", {HistType::kTH2D, {axisPhi, axisParticle}});
         histos.add("Eta", "Eta", {HistType::kTH2D, {axisEta, axisParticle}});
         histos.add("pTFiner", "pTFiner", {HistType::kTHnSparseF, {axisPt, axisParticle, axisEventClass}});
+        histos.add("deltaEta_deltaPhi_same", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEta}}); // check to see the delta eta and delta phi distribution
       }
       histos.add("Trig_hist", "", {HistType::kTHnSparseF, {{axisSample, axisVertex, axisEventClass, axisPtTrigger, axisParticle}}});
     }
@@ -623,7 +629,9 @@ struct PidDiHadron {
     }
 
     if (doprocessMixed || doprocessMixedReso || doprocessMixedMC) {
-      histos.add("deltaEta_deltaPhi_mixed", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEta}});
+      if (cfgGeneral.cfgQABasic) {
+        histos.add("deltaEta_deltaPhi_mixed", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEta}});
+      }
     }
 
     if (doprocessMCPID) {
@@ -1195,13 +1203,17 @@ struct PidDiHadron {
           if (pidIndex > UseCharged) {
             same->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), pidIndex, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
           }
-          histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          if (cfgGeneral.cfgQABasic) {
+            histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          }
         } else if (system == MixedEvent) {
           mixed->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), UseCharged, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
           if (pidIndex > UseCharged) {
             mixed->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), pidIndex, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
           }
-          histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          if (cfgGeneral.cfgQABasic) {
+            histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          }
         }
       }
     }
@@ -1313,10 +1325,14 @@ struct PidDiHadron {
         // fill the right sparse and histograms
         if (system == SameEvent) {
           sameReso->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), resoMass, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
-          histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          if (cfgGeneral.cfgQABasic) {
+            histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          }
         } else if (system == MixedEvent) {
           mixedReso->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), resoMass, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
-          histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          if (cfgGeneral.cfgQABasic) {
+            histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          }
         }
       }
     }
@@ -1358,14 +1374,18 @@ struct PidDiHadron {
       int pidIndex = getPIDcode(trig.pdgCode());
 
       if (system == SameEvent) {
-        histos.fill(HIST("Phi"), RecoDecay::constrainAngle(trig.phi(), 0.0), UseCharged);
-        histos.fill(HIST("Eta"), trig.eta(), UseCharged);
-        histos.fill(HIST("pTFiner"), trig.pt(), UseCharged, eventClass);
+        if (cfgGeneral.cfgQABasic) {
+          histos.fill(HIST("Phi"), RecoDecay::constrainAngle(trig.phi(), 0.0), UseCharged);
+          histos.fill(HIST("Eta"), trig.eta(), UseCharged);
+          histos.fill(HIST("pTFiner"), trig.pt(), UseCharged, eventClass);
+        }
         histos.fill(HIST("Trig_hist"), fSampleIndex, posZ, eventClass, trig.pt(), UseCharged, eventWeight * triggerWeight);
         if (pidIndex > UseCharged) {
-          histos.fill(HIST("Phi"), RecoDecay::constrainAngle(trig.phi(), 0.0), pidIndex);
-          histos.fill(HIST("Eta"), trig.eta(), pidIndex);
-          histos.fill(HIST("pTFiner"), trig.pt(), pidIndex, eventClass);
+          if (cfgGeneral.cfgQABasic) {
+            histos.fill(HIST("Phi"), RecoDecay::constrainAngle(trig.phi(), 0.0), pidIndex);
+            histos.fill(HIST("Eta"), trig.eta(), pidIndex);
+            histos.fill(HIST("pTFiner"), trig.pt(), pidIndex, eventClass);
+          }
           histos.fill(HIST("Trig_hist"), fSampleIndex, posZ, eventClass, trig.pt(), pidIndex, eventWeight * triggerWeight);
         }
       }
@@ -1395,13 +1415,17 @@ struct PidDiHadron {
           if (pidIndex > UseCharged) {
             same->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), pidIndex, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
           }
-          histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          if (cfgGeneral.cfgQABasic) {
+            histos.fill(HIST("deltaEta_deltaPhi_same"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          }
         } else if (system == MixedEvent) {
           mixed->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), UseCharged, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
           if (pidIndex > UseCharged) {
             mixed->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, trig.pt(), pidIndex, deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
           }
-          histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          if (cfgGeneral.cfgQABasic) {
+            histos.fill(HIST("deltaEta_deltaPhi_mixed"), deltaPhi, deltaEta, eventWeight * triggerWeight * associatedWeight);
+          }
         }
       }
     }
@@ -1578,8 +1602,8 @@ struct PidDiHadron {
 
     if (cfgGeneral.cfgStrictTrackCounter) {
       nchCounter(tracks, multiplicity);
+      histos.fill(HIST("Nch_corrected"), multiplicity);
     }
-    histos.fill(HIST("Nch_corrected"), multiplicity);
 
     if (cfgEvSel.cfgSelCollByNch && (multiplicity < cfgEvSel.cfgCutMultMin || multiplicity >= cfgEvSel.cfgCutMultMax)) {
       return;
@@ -1943,9 +1967,8 @@ struct PidDiHadron {
 
     if (cfgGeneral.cfgStrictTrackCounter) {
       nchCounter(tracks, multiplicity);
+      histos.fill(HIST("Nch_corrected"), multiplicity);
     }
-
-    histos.fill(HIST("Nch_corrected"), multiplicity);
 
     if (cfgEvSel.cfgSelCollByNch && (multiplicity < cfgEvSel.cfgCutMultMin || multiplicity >= cfgEvSel.cfgCutMultMax)) {
       return;

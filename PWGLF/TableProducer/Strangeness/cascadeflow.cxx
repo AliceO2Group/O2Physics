@@ -94,17 +94,17 @@ constexpr double massSigmaParameters[nParameters][nParticles]{
   {1.03468e-1, 0.1898}};
 static const std::vector<std::string> massSigmaParameterNames{"p0", "p1", "p2", "p3"};
 static const std::vector<std::string> speciesNames{"Xi", "Omega"};
-const double AlphaXi[2] = {-0.390, 0.371};     // decay parameter of XiMinus and XiPlus
-const double AlphaOmega[2] = {0.0154, -0.018}; // decay parameter of OmegaMinus and OmegaPlus
-const double AlphaLambda[2] = {0.747, -0.757}; // decay parameter of Lambda and AntiLambda
+static constexpr std::array<double, 2> AlphaXi = {-0.390, 0.371};     // decay parameter of XiMinus and XiPlus
+static constexpr std::array<double, 2> AlphaOmega = {0.0154, -0.018}; // decay parameter of OmegaMinus and OmegaPlus
+static constexpr std::array<double, 2> AlphaLambda = {0.747, -0.757}; // decay parameter of Lambda and AntiLambda
 
-std::shared_ptr<TH2> hMassBeforeSelVsPt[nParticles];
-std::shared_ptr<TH2> hMassAfterSelVsPt[nParticles];
-std::shared_ptr<TH1> hSignalScoreBeforeSel[nParticles];
-std::shared_ptr<TH1> hBkgScoreBeforeSel[nParticles];
-std::shared_ptr<TH1> hSignalScoreAfterSel[nParticles];
-std::shared_ptr<TH1> hBkgScoreAfterSel[nParticles];
-std::shared_ptr<THn> hSparseV2C[nParticles];
+std::array<std::shared_ptr<TH2>, nParticles> hMassBeforeSelVsPt;
+std::array<std::shared_ptr<TH2>, nParticles> hMassAfterSelVsPt;
+std::array<std::shared_ptr<TH1>, nParticles> hSignalScoreBeforeSel;
+std::array<std::shared_ptr<TH1>, nParticles> hBkgScoreBeforeSel;
+std::array<std::shared_ptr<TH1>, nParticles> hSignalScoreAfterSel;
+std::array<std::shared_ptr<TH1>, nParticles> hBkgScoreAfterSel;
+std::array<std::shared_ptr<THn>, nParticles> hSparseV2C;
 } // namespace cascadev2
 
 namespace lambdav2
@@ -112,11 +112,11 @@ namespace lambdav2
 enum species { Lambda = 0,
                AntiLambda = 1 };
 static const std::vector<std::string> speciesNames{"Lambda", "AntiLambda"};
-const double AlphaLambda[2] = {0.747, -0.757}; // decay parameter of Lambda and AntiLambda
+static constexpr std::array<double, 2> AlphaLambda = {0.747, -0.757}; // decay parameter of Lambda and AntiLambda
 
-std::shared_ptr<TH2> hMassBeforeSelVsPt[nCharges];
-std::shared_ptr<TH2> hMassAfterSelVsPt[nCharges];
-std::shared_ptr<TH2> hMassAfterSelVsPtTrue[nCharges];
+std::array<std::shared_ptr<TH2>, nCharges> hMassBeforeSelVsPt;
+std::array<std::shared_ptr<TH2>, nCharges> hMassAfterSelVsPt;
+std::array<std::shared_ptr<TH2>, nCharges> hMassAfterSelVsPtTrue;
 } // namespace lambdav2
 
 namespace cascade_flow_cuts_ml
@@ -131,7 +131,7 @@ enum CutDirection {
 static constexpr int nBinsPt = 8;
 static constexpr int nCutScores = 2;
 // default values for the pT bin edges, offset by 1 from the bin numbers in cuts array
-constexpr double binsPt[nBinsPt + 1] = {
+static constexpr std::array<double, nBinsPt + 1> binsPt = {
   0.6,
   1.,
   2.,
@@ -141,14 +141,14 @@ constexpr double binsPt[nBinsPt + 1] = {
   6.,
   8.,
   10.};
-auto vecBinsPt = std::vector<double>{binsPt, binsPt + nBinsPt + 1};
+const auto vecBinsPt = std::vector<double>(binsPt.begin(), binsPt.end());
 
 // default values for the ML model paths, one model per pT bin
 static const std::vector<std::string> modelPaths = {""};
 
 // default values for the cut directions
-constexpr int cutDir[nCutScores] = {CutSmaller, CutNot}; // CutSmaller selects values > fixed value to signal BDT score, CutNot does not apply any selection to the background BDT score
-auto vecCutDir = std::vector<int>{cutDir, cutDir + nCutScores};
+static constexpr std::array<int, nCutScores> cutDir = {CutSmaller, CutNot}; // CutSmaller selects values > fixed value to signal BDT score, CutNot does not apply any selection to the background BDT score
+const auto vecCutDir = std::vector<int>(cutDir.begin(), cutDir.end());
 
 // default values for the cuts
 constexpr double cuts[nBinsPt][nCutScores] = { // background, signal
@@ -258,6 +258,7 @@ struct cascadeFlow {
   Configurable<bool> isNoCollInNarrowTimeRange{"isNoCollInNarrowTimeRange", 1, "To remove collisions in +-0.25 micros time range"};
   Configurable<bool> isNoCollInStrictTimeRange{"isNoCollInStrictTimeRange", 0, "To remove collisions in +-10 micros time range"};
   Configurable<bool> isGoodITSLayersAll{"isGoodITSLayersAll", 1, "To remove collisions with dead zones in the ITS"};
+  Configurable<bool> isGoodITSLayers0123{"isGoodITSLayers0123", 0, "Require good ITS layers 0, 1, 2, 3"};
   Configurable<std::string> irSource{"irSource", "ZNC hadronic", "Estimator of the interaction rate (Recommended: pp --> T0VTX, Pb-Pb --> ZNC hadronic)"};
   Configurable<bool> isInteractionRateSelection{"isInteractionRateSelection", 0, "Enable interaction rate selection"};
   Configurable<float> MaxInteractionRate{"MaxInteractionRate", 999, "Maximum allowed interaction rate"};
@@ -425,6 +426,9 @@ struct cascadeFlow {
 
     // reject time intervals with dead zones in the ITS
     if (isGoodITSLayersAll && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
+      return false;
+    }
+    if (isGoodITSLayers0123 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayer0123)) {
       return false;
     }
     if (isFillHisto)
@@ -810,13 +814,9 @@ struct cascadeFlow {
   template <class collision_t, class v0_t>
   void fillAnalysedLambdaTable(const collision_t& coll, bool hasEventPlane, bool hasSpectatorPlane, int chargeIndex, const v0_t& v0, float v2CEP, float psiT0C, double pzs2Lambda, double cos2ThetaLambda, double cosThetaLambda)
   {
-    double invMassLambda = 0;
-    if (chargeIndex == 0)
-      invMassLambda = v0.mLambda();
-    else if (chargeIndex == 1)
+    double invMassLambda = v0.mLambda();
+    if (chargeIndex == 1)
       invMassLambda = v0.mAntiLambda();
-    else
-      invMassLambda = v0.mLambda();
     double ctauLambda = v0.distovertotmom(coll.posX(), coll.posY(), coll.posZ()) * o2::constants::physics::MassLambda0;
     analysisLambdaSample(coll.centFT0C(),
                          coll.centFT0M(),
@@ -2255,32 +2255,19 @@ struct cascadeFlow {
       double pzs2Lambda = 0;
       double cos2ThetaLambda = 0;
       double cosThetaLambda = 0;
-      if (chargeIndex == 0) {
-        pzs2Lambda = cosThetaStarProton[0] * std::sin(2 * (v0.phi() - psiT0CCorr)) / lambdav2::AlphaLambda[0] / meanCos2ThetaProtonFromLambda / EPresolution;
-        cos2ThetaLambda = cosThetaStarProton[0] * cosThetaStarProton[0];
-        cosThetaLambda = cosThetaStarProton[0] / cascadev2::AlphaLambda[0] / meanCos2ThetaProtonFromLambda / EPresolution;
-      } else if (chargeIndex == 1) {
-        pzs2Lambda = cosThetaStarProton[1] * std::sin(2 * (v0.phi() - psiT0CCorr)) / lambdav2::AlphaLambda[1] / meanCos2ThetaProtonFromLambda / EPresolution;
-        cos2ThetaLambda = cosThetaStarProton[1] * cosThetaStarProton[1];
-        cosThetaLambda = cosThetaStarProton[1] / cascadev2::AlphaLambda[1] / meanCos2ThetaProtonFromLambda / EPresolution;
-      } else { // I treat these bkg candidates as Lambdas for the purpose of calculating Pz
-        pzs2Lambda = cosThetaStarProton[0] * std::sin(2 * (v0.phi() - psiT0CCorr)) / lambdav2::AlphaLambda[0] / meanCos2ThetaProtonFromLambda / EPresolution;
-        cos2ThetaLambda = cosThetaStarProton[0] * cosThetaStarProton[0];
-        cosThetaLambda = cosThetaStarProton[0] / cascadev2::AlphaLambda[0] / meanCos2ThetaProtonFromLambda / EPresolution;
-      }
+      const int lambdaIndex = (chargeIndex == 1) ? 1 : 0;
+      pzs2Lambda = cosThetaStarProton[lambdaIndex] * std::sin(2 * (v0.phi() - psiT0CCorr)) / lambdav2::AlphaLambda[lambdaIndex] / meanCos2ThetaProtonFromLambda / EPresolution;
+      cos2ThetaLambda = cosThetaStarProton[lambdaIndex] * cosThetaStarProton[lambdaIndex];
+      cosThetaLambda = cosThetaStarProton[lambdaIndex] / cascadev2::AlphaLambda[lambdaIndex] / meanCos2ThetaProtonFromLambda / EPresolution;
 
       histos.fill(HIST("hv2CEPvsFT0C"), collisionCentrality, v2CEP);
       histos.fill(HIST("hv2CEPvsv2CSP"), v2CSP, v2CEP);
       histos.fill(HIST("hLambdaPhi"), v0.phi());
       histos.fill(HIST("hlambdaminuspsiT0C"), lambdaminuspsiT0C);
 
-      double invMassLambda = 0;
-      if (chargeIndex == 0)
-        invMassLambda = v0.mLambda();
-      else if (chargeIndex == 1)
+      double invMassLambda = v0.mLambda();
+      if (chargeIndex == 1)
         invMassLambda = v0.mAntiLambda();
-      else
-        invMassLambda = v0.mLambda();
 
       if (fillingConfigs.isFillTHNLambda) {
         if (fillingConfigs.isFillTHN_V2)
