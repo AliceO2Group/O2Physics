@@ -514,6 +514,45 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                             -999., -999., -999.);
   }
 
+  // Ds1(2536) and Ds2*(2573) are injected excited charm-strange mesons in the
+  // resonance-enhanced MC; check whether a particle comes from their decay chain.
+  template <typename T>
+  static bool hasDsResonanceAncestor(T const& particles, typename T::iterator const& particle)
+  {
+    constexpr int MaxElementaryPdg{100};
+    std::vector<int64_t> pending;
+    std::vector<int64_t> visited{particle.globalIndex()};
+    if (particle.has_mothers()) {
+      for (const auto& id : particle.mothersIds()) {
+        pending.push_back(id);
+      }
+    }
+    while (!pending.empty()) {
+      const auto id = pending.back();
+      pending.pop_back();
+      if (id < static_cast<int64_t>(particles.offset()) ||
+          id - static_cast<int64_t>(particles.offset()) >= static_cast<int64_t>(particles.size()) ||
+          std::find(visited.begin(), visited.end(), id) != visited.end()) {
+        continue;
+      }
+      visited.push_back(id);
+      const auto mother = particles.rawIteratorAt(id - particles.offset());
+      const int absPdg = std::abs(mother.pdgCode());
+      if (absPdg == o2::constants::physics::Pdg::kDS1 || absPdg == o2::constants::physics::Pdg::kDS2Star) {
+        return true;
+      }
+      if (absPdg <= MaxElementaryPdg || RecoDecay::isDiquark(absPdg)) {
+        continue;
+      }
+      if (mother.has_mothers()) {
+        for (const auto& parentId : mother.mothersIds()) {
+          pending.push_back(parentId);
+        }
+      }
+    }
+    return false;
+  }
+
   // Strong-decay kaons may be physical primaries, so inspect phi ancestry first.
   template <typename T>
   static bool hasPhiAncestor(T const& particles, typename T::iterator const& particle)
@@ -893,7 +932,9 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                 origin = 0;
               }
             }
-            tables.rowCandMcCharmHad(flag, origin);
+            const bool fromDsResonance = (trackPos1.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackPos1.mcParticle())) ||
+                                         (trackNeg.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackNeg.mcParticle()));
+            tables.rowCandMcCharmHad(flag, origin, fromDsResonance);
           }
         }
       };
@@ -1204,7 +1245,8 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       if constexpr (IsMc) {
         tables.rowCandMcCharmHad(
           candidate.flagMcMatchRec(),
-          candidate.originMcRec());
+          candidate.originMcRec(),
+          0); // Ds1(2536) and Ds2*(2573) do not decay into Xi_c
       }
     }
 
@@ -1736,7 +1778,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
             flag = 0;
             origin = 0;
           }
-          tables.rowCandMcCharmHad(flag, origin);
+          tables.rowCandMcCharmHad(flag, origin, 0); // Ds1(2536) and Ds2*(2573) do not decay into Sigma_c
         }
         ++nSelectedSc;
         qaRegistry.fill(HIST("Sigmac/hPtVsDeltaMass"), sc.pt(), deltaMass);

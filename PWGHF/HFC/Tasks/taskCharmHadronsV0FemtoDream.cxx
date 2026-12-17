@@ -508,9 +508,11 @@ struct HfTaskCharmHadronsV0FemtoDream {
 
       int charmHadMc = 0;
       int originType = 0;
+      int flagMcResonance = 0;
       if constexpr (IsMc) {
         charmHadMc = p2.flagMc();
         originType = p2.originMcRec();
+        flagMcResonance = p2.flagMcResonance();
       }
 
       rowFemtoResultPairs(
@@ -530,7 +532,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
         invMassV0, // For the moment, use the delta-mass column to represent the V0 invariant mass
         processType,
         charmHadMc,
-        originType);
+        originType, flagMcResonance);
 
       sameEventCont.setPair<IsMc, true>(p1, p2, col.multNtr(), col.multV0M(), use4D, extendedPlots, smearingByOrigin);
     }
@@ -599,9 +601,11 @@ struct HfTaskCharmHadronsV0FemtoDream {
 
         int charmHadMc = 0;
         int originType = 0;
+        int flagMcResonance = 0;
         if constexpr (IsMc) {
           charmHadMc = p2.flagMc();
           originType = p2.originMcRec();
+          flagMcResonance = p2.flagMcResonance();
         }
 
         rowFemtoResultPairs(
@@ -621,7 +625,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
           invMassV0, // For the moment, use the delta-mass column to represent the V0 invariant mass
           processType,
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
 
         mixedEventCont.setPair<IsMc, true>(p1, p2, collision1.multNtr(), collision1.multV0M(), use4D, extendedPlots, smearingByOrigin);
       }
@@ -644,9 +648,11 @@ struct HfTaskCharmHadronsV0FemtoDream {
 
       int charmHadMc = 0;
       int originType = 0;
+      int flagMcResonance = 0;
       if constexpr (IsMc) {
         charmHadMc = part.flagMc();
         originType = part.originMcRec();
+        flagMcResonance = part.flagMcResonance();
       }
 
       if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi) {
@@ -666,7 +672,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::D0ToPiK) {
         rowFemtoResultCharm2Prong(
           col.globalIndex(),
@@ -682,7 +688,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::DstarToD0Pi) {
         float invMassD0 = getCharmHadronMass<Channel>(part, true);
         rowFemtoResultCharmDstar(
@@ -701,7 +707,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       }
     }
 
