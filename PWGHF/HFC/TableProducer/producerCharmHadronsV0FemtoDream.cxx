@@ -62,6 +62,7 @@
 #include <TMCProcess.h>
 #include <TPDGCode.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -496,7 +497,52 @@ struct HfProducerCharmHadronsV0FemtoDream {
     }
   }
 
+  /// Check whether the particle originates from a Ds1(2536) or Ds2*(2573) decay.
+  /// The mother chain is followed over several generations, since the K0S from these
+  /// resonances comes from a K0 (K0S <- K0 <- Ds).
+  /// \param particles table of the MC particles
+  /// \param particle MC particle to check
+  /// \return true if a Ds1(2536) or Ds2*(2573) is found in the mother chain
+  template <typename T>
+  static bool hasDsResonanceAncestor(T const& particles, typename T::iterator const& particle)
+  {
+    constexpr int MaxElementaryPdg{100};
+    std::vector<int64_t> pending;
+    std::vector<int64_t> visited{particle.globalIndex()};
+    if (particle.has_mothers()) {
+      for (const auto& id : particle.mothersIds()) {
+        pending.push_back(id);
+      }
+    }
+    while (!pending.empty()) {
+      const auto id = pending.back();
+      pending.pop_back();
+      if (id < static_cast<int64_t>(particles.offset()) ||
+          id - static_cast<int64_t>(particles.offset()) >= static_cast<int64_t>(particles.size()) ||
+          std::find(visited.begin(), visited.end(), id) != visited.end()) {
+        continue;
+      }
+      visited.push_back(id);
+      const auto mother = particles.rawIteratorAt(id - particles.offset());
+      const int absPdg = std::abs(mother.pdgCode());
+      if (absPdg == o2::constants::physics::Pdg::kDS1 || absPdg == o2::constants::physics::Pdg::kDS2Star) {
+        return true;
+      }
+      // Stop at the partonic boundary of the hadron decay chain.
+      if (absPdg <= MaxElementaryPdg || RecoDecay::isDiquark(absPdg)) {
+        continue;
+      }
+      if (mother.has_mothers()) {
+        for (const auto& parentId : mother.mothersIds()) {
+          pending.push_back(parentId);
+        }
+      }
+    }
+    return false;
+  }
+
   /// Classify the MC origin of a V0 candidate.
+  /// The feed-down from Ds1(2536) and Ds2*(2573) is identified first with hasDsResonanceAncestor.
   /// The heavy-flavour feed-down is identified with RecoDecay::getParticleOrigin, which also
   /// covers charm- and beauty-hadron decays flagged as physical primaries. The feed-down from
   /// a phi decay is light-flavour and kept as a separate class, since the relatively long phi
@@ -505,7 +551,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
   /// \param particleMc MC particle matched to the V0 candidate
   /// \param isFromPhi true if the K0S comes from a phi decay chain
   /// \return the origin according to ParticleOriginMCTruth (kPrimary, kMaterial,
-  /// kSecondaryFromHF, kSecondaryFromLF or kSecondaryFromPhi)
+  /// kSecondaryFromDsResonance, kSecondaryFromHF, kSecondaryFromLF or kSecondaryFromPhi)
   template <typename T>
   static aod::femtodreamMCparticle::ParticleOriginMCTruth getK0sOrigin(T const& mcParticles, typename T::iterator const& particleMc, const bool isFromPhi)
   {
@@ -515,6 +561,11 @@ struct HfProducerCharmHadronsV0FemtoDream {
     // hadronic interaction in the detector material
     if (process == TMCProcess::kPHInhelastic && particleMc.getGenStatusCode() == GenFromTransport) {
       return kMaterial;
+    }
+    // Ds1(2536) and Ds2*(2573) feed-down (the K0S comes from a K0); checked before the
+    // heavy-flavour feed-down, since these resonances are charm hadrons as well
+    if (hasDsResonanceAncestor(mcParticles, particleMc)) {
+      return kSecondaryFromDsResonance;
     }
     // charm- or beauty-hadron anywhere in the mother chain (feed-down can be a physical primary)
     if (RecoDecay::getParticleOrigin(mcParticles, particleMc, false) != RecoDecay::OriginType::None) {
@@ -942,9 +993,12 @@ struct HfProducerCharmHadronsV0FemtoDream {
           }
 
           if constexpr (IsMc) {
+            const bool fromDsResonance = (trackPos1.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackPos1.mcParticle())) ||
+                                         (trackNeg.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackNeg.mcParticle()));
             rowCandMcCharmHad(
               candidate.flagMcMatchRec(),
-              candidate.originMcRec());
+              candidate.originMcRec(),
+              fromDsResonance);
           }
         }
       };
