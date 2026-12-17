@@ -5323,28 +5323,43 @@ struct AnalysisDileptonTrackTrack {
 
     // define histogram directories
     // One directory for the selected pairs (dileptons) if a cut was requested
-    // One directory for each combination of track doublet and quadruplet cuts
+    // One directory for each combination of dilepton, track doublet and quadruplet cuts
     if (!context.mOptions.get<bool>("processDummy")) {
       for (uint32_t icut = 0; icut < fNDileptonCuts; ++icut) {
         DefineHistograms(fHistMan, Form("Pairs_%s", fDileptonCutNames[icut].Data()), fConfigAddDileptonHistogram.value.data());
       }
-      for (uint32_t idcut = 0; idcut < fNDoubletCuts; ++idcut) {
-        for (uint32_t icut = 0; icut < fNQuadrupletCuts; ++icut) {
-          DefineHistograms(fHistMan, Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
-          // if the doublet cut is asymmetric, add also the opposite ordering of the doublet cut
-          if (fDoubletCutMasks[idcut].first != fDoubletCutMasks[idcut].second) {
-            DefineHistograms(fHistMan, Form("QuadrupletSEMP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
-          }
-          DefineHistograms(fHistMan, Form("QuadrupletSEPP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
-          DefineHistograms(fHistMan, Form("QuadrupletSEMM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+
+      auto defineQuadrupletHistograms = [&](const TString& classSuffix, bool isAsymmetric) {
+        DefineHistograms(fHistMan, Form("QuadrupletSEPM_%s", classSuffix.Data()), fConfigAddQuadrupletHistogram.value.data());
+        if (isAsymmetric) {
+          DefineHistograms(fHistMan, Form("QuadrupletSEMP_%s", classSuffix.Data()), fConfigAddQuadrupletHistogram.value.data());
         }
-        if (fNQuadrupletCuts == 0) {
-          DefineHistograms(fHistMan, Form("QuadrupletSEPM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
-          if (fDoubletCutMasks[idcut].first != fDoubletCutMasks[idcut].second) {
-            DefineHistograms(fHistMan, Form("QuadrupletSEMP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+        DefineHistograms(fHistMan, Form("QuadrupletSEPP_%s", classSuffix.Data()), fConfigAddQuadrupletHistogram.value.data());
+        DefineHistograms(fHistMan, Form("QuadrupletSEMM_%s", classSuffix.Data()), fConfigAddQuadrupletHistogram.value.data());
+      };
+
+      for (uint32_t idcut = 0; idcut < fNDoubletCuts; ++idcut) {
+        bool isAsymmetric = fDoubletCutMasks[idcut].first != fDoubletCutMasks[idcut].second;
+
+        if (fNDileptonCuts == 0) {
+          for (uint32_t icut = 0; icut < fNQuadrupletCuts; ++icut) {
+            TString classSuffix = Form("%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data());
+            defineQuadrupletHistograms(classSuffix, isAsymmetric);
           }
-          DefineHistograms(fHistMan, Form("QuadrupletSEPP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
-          DefineHistograms(fHistMan, Form("QuadrupletSEMM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          if (fNQuadrupletCuts == 0) {
+            defineQuadrupletHistograms(fDoubletCutNames[idcut], isAsymmetric);
+          }
+        } else {
+          for (uint32_t idileptonCut = 0; idileptonCut < fNDileptonCuts; ++idileptonCut) {
+            for (uint32_t icut = 0; icut < fNQuadrupletCuts; ++icut) {
+              TString classSuffix = Form("%s_%s_%s", fDoubletCutNames[idcut].Data(), fDileptonCutNames[idileptonCut].Data(), fQuadrupletCutNames[icut].Data());
+              defineQuadrupletHistograms(classSuffix, isAsymmetric);
+            }
+            if (fNQuadrupletCuts == 0) {
+              TString classSuffix = Form("%s_%s", fDoubletCutNames[idcut].Data(), fDileptonCutNames[idileptonCut].Data());
+              defineQuadrupletHistograms(classSuffix, isAsymmetric);
+            }
+          }
         }
       }
     }
@@ -5443,6 +5458,25 @@ struct AnalysisDileptonTrackTrack {
           VarManager::FillDileptonTrackTrackVertexing<TCandidateType, TEventFillMap, TTrackFillMap>(event, lepton1, lepton2, track1, track2, fValuesQuadruplet);
         }
 
+        auto fillQuadrupletHistograms = [&](const TString& classSuffix, bool isSameTrackCut) {
+          if (isSameTrackCut) {
+            if (track1.sign() * track2.sign() < 0) {
+              fHistMan->FillHistClass(Form("QuadrupletSEPM_%s", classSuffix.Data()), fValuesQuadruplet);
+            }
+          } else {
+            if ((track1.sign() < 0) && (track2.sign() > 0)) {
+              fHistMan->FillHistClass(Form("QuadrupletSEMP_%s", classSuffix.Data()), fValuesQuadruplet);
+            } else if ((track1.sign() > 0) && (track2.sign() < 0)) {
+              fHistMan->FillHistClass(Form("QuadrupletSEPM_%s", classSuffix.Data()), fValuesQuadruplet);
+            }
+          }
+          if ((track1.sign() > 0) && (track2.sign() > 0)) {
+            fHistMan->FillHistClass(Form("QuadrupletSEPP_%s", classSuffix.Data()), fValuesQuadruplet);
+          } else if ((track1.sign() < 0) && (track2.sign() < 0)) {
+            fHistMan->FillHistClass(Form("QuadrupletSEMM_%s", classSuffix.Data()), fValuesQuadruplet);
+          }
+        };
+
         // first loop over the doublet track cuts and make a decision map
         int idCut = 0;
         uint32_t idDoubletCutDecision = 0;
@@ -5468,49 +5502,40 @@ struct AnalysisDileptonTrackTrack {
           continue;
         }
 
-        // now make a double loop over doublet and quadruplet cuts and fill histograms
+        // now make loops over dilepton, doublet and quadruplet cuts and fill histograms
         for (uint32_t iDoubletCut = 0; iDoubletCut < fNDoubletCuts; iDoubletCut++) {
           if (!(idDoubletCutDecision & (static_cast<uint32_t>(1) << iDoubletCut))) {
             continue;
           }
           // check if the prong1 and prong2 cuts are the same
           bool isSameTrackCut = fDoubletCutMasks[iDoubletCut].first == fDoubletCutMasks[iDoubletCut].second;
-          for (uint32_t iQuadrupletCut = 0; iQuadrupletCut < fNQuadrupletCuts; iQuadrupletCut++) {
-            if (CutDecision & (static_cast<uint32_t>(1) << iQuadrupletCut)) {
-              if (isSameTrackCut) {
-                if (track1.sign() * track2.sign() < 0) {
-                  fHistMan->FillHistClass(Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
-                }
-              } else {
-                if ((track1.sign() < 0) && (track2.sign() > 0)) {
-                  fHistMan->FillHistClass(Form("QuadrupletSEMP_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
-                } else if ((track1.sign() > 0) && (track2.sign() < 0)) {
-                  fHistMan->FillHistClass(Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
-                }
-              }
-              if ((track1.sign() > 0) && (track2.sign() > 0)) {
-                fHistMan->FillHistClass(Form("QuadrupletSEPP_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
-              } else if ((track1.sign() < 0) && (track2.sign() < 0)) {
-                fHistMan->FillHistClass(Form("QuadrupletSEMM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
+
+          if (fNDileptonCuts == 0) {
+            for (uint32_t iQuadrupletCut = 0; iQuadrupletCut < fNQuadrupletCuts; iQuadrupletCut++) {
+              if (CutDecision & (static_cast<uint32_t>(1) << iQuadrupletCut)) {
+                TString classSuffix = Form("%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data());
+                fillQuadrupletHistograms(classSuffix, isSameTrackCut);
               }
             }
-          } // end of loop over quadruplet cuts
-          // in case there are no quadruplet cuts specified by the user
-          if (isSameTrackCut) {
-            if (track1.sign() * track2.sign() < 0) {
-              fHistMan->FillHistClass(Form("QuadrupletSEPM_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
+            if (fNQuadrupletCuts == 0) {
+              fillQuadrupletHistograms(fDoubletCutNames[iDoubletCut], isSameTrackCut);
             }
           } else {
-            if ((track1.sign() < 0) && (track2.sign() > 0)) {
-              fHistMan->FillHistClass(Form("QuadrupletSEMP_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
-            } else if ((track1.sign() > 0) && (track2.sign() < 0)) {
-              fHistMan->FillHistClass(Form("QuadrupletSEPM_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
+            for (uint32_t iDileptonCut = 0; iDileptonCut < fNDileptonCuts; ++iDileptonCut) {
+              if (!(dileptonCutDecision & (static_cast<uint32_t>(1) << iDileptonCut))) {
+                continue;
+              }
+              for (uint32_t iQuadrupletCut = 0; iQuadrupletCut < fNQuadrupletCuts; iQuadrupletCut++) {
+                if (CutDecision & (static_cast<uint32_t>(1) << iQuadrupletCut)) {
+                  TString classSuffix = Form("%s_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fDileptonCutNames[iDileptonCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data());
+                  fillQuadrupletHistograms(classSuffix, isSameTrackCut);
+                }
+              }
+              if (fNQuadrupletCuts == 0) {
+                TString classSuffix = Form("%s_%s", fDoubletCutNames[iDoubletCut].Data(), fDileptonCutNames[iDileptonCut].Data());
+                fillQuadrupletHistograms(classSuffix, isSameTrackCut);
+              }
             }
-          }
-          if ((track1.sign() > 0) && (track2.sign() > 0)) {
-            fHistMan->FillHistClass(Form("QuadrupletSEPP_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
-          } else if ((track1.sign() < 0) && (track2.sign() < 0)) {
-            fHistMan->FillHistClass(Form("QuadrupletSEMM_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
           }
         } // end of loop over doublet cuts
 
