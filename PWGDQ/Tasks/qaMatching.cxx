@@ -2288,6 +2288,10 @@ struct QaMatching {
     registry.get<TH1>(HIST("acceptedEvents"))->Fill(0);
     // reject a randomly selected fraction of events
     if (configAnalysis.cfgSamplingFraction < 1.0) {
+      if (!mGenerator.has_value()) {
+        LOGF(fatal, "Sampling generator has not been initialized.");
+        return;
+      }
       double rnd = mDistribution(*mGenerator);
       if (rnd > configAnalysis.cfgSamplingFraction) {
         return;
