@@ -1,0 +1,30 @@
+---
+name: MegaLinter cleanup PR
+
+'on':
+  workflow_run:
+    workflows: ["MegaLinter"]   # name of the unprivileged workflow
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  cleanup:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    permissions:
+      actions: read
+      pull-requests: read
+    uses: alisw/ali-bot/.github/workflows/cleanup-pr.yml@master
+    with:
+      artifact-name: megalinter-handoff
+      branch-prefix: alibot-cleanup-megalinter-
+      commit-message: MegaLinter fixes
+      pr-title: '[MegaLinter] Apply linters automatic fixes to'
+      tool: MegaLinter
+      pr-body-footer: >-
+        You can find how to run MegaLinter locally at
+        <https://megalinter.io/latest/mega-linter-runner/>.
+    secrets:
+      alibuild_github_token: ${{ secrets.ALIBUILD_GITHUB_TOKEN }}
