@@ -89,6 +89,48 @@ auto projectMatrix(Array2D<T> const& mat, std::array<float, 6>& array1, std::arr
   }
 }
 
+namespace
+{
+enum DerivedSelectionRow : int {
+  DerivedDCAxy = 0,
+  DerivedDCAz,
+  DerivedTPCXrows,
+  DerivedTPCCls,
+  DerivedChi2TPC,
+  DerivedChi2ITS,
+  DerivedITSCls,
+  DerivedPID,
+  DerivedVtxZ,
+  DerivedSelectionRows
+};
+constexpr int DerivedSelectionCols = 3; 
+constexpr int DerivedTrackRows = DerivedPID;
+constexpr uint64_t NoDerivedBit = 0; 
+constexpr std::array<const char*, DerivedSelectionRows> DerivedRowName = {"DCAxy", "DCAz", "TPCXrows", "TPCCls", "Chi2TPC", "Chi2ITS", "ITSCls", "PID", "VtxZ"};
+constexpr std::array<const char*, DerivedSelectionCols> DerivedColName = {"loose", "medium", "tight"};
+// Zero means that level is not stored. Medium is the producer nominal bit.
+constexpr std::array<std::array<uint64_t, DerivedSelectionCols>, DerivedTrackRows> DerivedTrackBits = {{{{NoDerivedBit, o2::aod::gfwtrack::kDCAxy, o2::aod::gfwtrack::kDCAxyTight}},
+                                                                                                       {{NoDerivedBit, o2::aod::gfwtrack::kDCAz, o2::aod::gfwtrack::kDCAzTight}},
+                                                                                                       {{o2::aod::gfwtrack::kTPCXrowsLoose, o2::aod::gfwtrack::kTPCXrows, o2::aod::gfwtrack::kTPCXrowsTight}},
+                                                                                                       {{o2::aod::gfwtrack::kTPCClsLoose, o2::aod::gfwtrack::kTPCCls, o2::aod::gfwtrack::kTPCClsTight}},
+                                                                                                       {{o2::aod::gfwtrack::kChi2TPCLoose, o2::aod::gfwtrack::kChi2TPC, NoDerivedBit}},
+                                                                                                       {{NoDerivedBit, o2::aod::gfwtrack::kChi2ITS, o2::aod::gfwtrack::kChi2ITSTight}},
+                                                                                                       {{o2::aod::gfwtrack::kITSClsLoose, o2::aod::gfwtrack::kITSCls, NoDerivedBit}}}};
+constexpr std::array<const char*, DerivedTrackRows> DerivedTrackAvailable = {"medium, tight", "medium, tight", "loose, medium, tight", "loose, medium, tight", "loose, medium", "medium, tight", "loose, medium"};
+constexpr std::array<int, DerivedSelectionCols> DerivedPidWindow = {o2::aod::gfwtrack::PidWindowLoose, o2::aod::gfwtrack::PidWindowNominal, o2::aod::gfwtrack::PidWindowTight};
+constexpr std::array<uint16_t, DerivedSelectionCols> DerivedVertexBit = {o2::aod::gfwcollision::kVtxZ, o2::aod::gfwcollision::kVtxZTight, o2::aod::gfwcollision::kVtxZTighter};
+// Rows follow DerivedSelectionRow. Columns are loose, medium, tight. VtxZ defaults to loose, the 10 cm window.
+constexpr std::array<std::array<int, DerivedSelectionCols>, DerivedSelectionRows> DerivedSelDefault = {{{{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{1, 0, 0}}}};
+} // namespace
+
 struct FlowGfwV02 {
 
   struct GFWMemberCache {
@@ -213,13 +255,8 @@ struct FlowGfwV02 {
     Configurable<int> cfgMultMin{"cfgMultMin", 10, "Minimum number of particles required for the event to have."};
   } cfgEventCuts;
 
-  // // Filters to be applied to the received data.
-  // // The analysis assumes the data has been subjected to a QA of its selection,
-  // // and thus only the final distributions of the data for analysis are saved.
-  // Derived-data track mask. Every listed track bit is required; see gfwtrack::TrackSelection.
-  // The event mask is built from cfgEventCutFlags when a GFW derived process is enabled.
-  Configurable<std::vector<int>> cfgBitmaskSelections{"cfgBitmaskSelections", {0, 3, 6, 9, 12}, "Enabled TrackSelection bit indices for GFW derived data. DCA 0-5, TPC track 6-13, TPC PID 14-22, TOF PID 23-31. The default is the nominal quality selection"};
-  O2_DEFINE_CONFIGURABLE(cfgPidWindow, int, static_cast<int>(o2::aod::gfwtrack::PidWindowNominal), "PID nSigma window for GFW derived data: 0 nominal, 1 tight, 2 loose");
+  // Derived-data selections. One 1 per row chooses loose, medium, or tight. All zeros skips a track or vertex cut.
+  Configurable<LabeledArray<int>> cfgDerivedSelections{"cfgDerivedSelections", {DerivedSelDefault.front().data(), DerivedSelectionRows, DerivedSelectionCols, {"DCAxy", "DCAz", "TPCXrows", "TPCCls", "Chi2TPC", "Chi2ITS", "ITSCls", "PID", "VtxZ"}, {"loose", "medium", "tight"}}, "Derived-data selection level. Set exactly one 1 per row. All zeros skips that track or vertex cut. The PID row must select one level."};
 
   o2::framework::expressions::Filter collFilter = (nabs(aod::collision::posZ) < cfgEventCuts.cfgZvtxMax);
   o2::framework::expressions::Filter trackFilter = (aod::track::pt > cfgTrackCuts.cfgPtMin) && (aod::track::pt < cfgTrackCuts.cfgPtMax) && nabs(aod::track::eta) < cfgTrackCuts.cfgEtaMax && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (aod::track::itsChi2NCl < cfgTrackCuts.cfgChi2PrITSCls) && (aod::track::tpcChi2NCl < cfgTrackCuts.cfgChi2PrTPCCls) && nabs(aod::track::dcaZ) < cfgTrackCuts.cfgDCAz;
@@ -301,8 +338,10 @@ struct FlowGfwV02 {
   std::unique_ptr<TF1> fMultPVGlobalCutHigh;
 
   std::unique_ptr<TF1> fPtDepDCAxy;
-  uint32_t trackBitMask = o2::aod::gfwtrack::NominalMask;
+  uint64_t trackBitMask = o2::aod::gfwtrack::NominalMask;
   uint16_t eventBitMask = o2::aod::gfwcollision::DefaultEventMask;
+  uint16_t derivedVertexBit = 0;
+  int derivedPidWindow = o2::aod::gfwtrack::PidWindowNominal;
 
   using GFWTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr, aod::pidTOFbeta, aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>>;
 
@@ -368,17 +407,76 @@ struct FlowGfwV02 {
     return mask;
   }
 
+  // cfgZvtxMax still applies the exact |z| cut. The VtxZ row adds the producer bit on top of it.
+  void applyDerivedSelections()
+  {
+    const auto matrix = cfgDerivedSelections->getData();
+    if (static_cast<int>(matrix.rows) != DerivedSelectionRows || static_cast<int>(matrix.cols) != DerivedSelectionCols) {
+      LOGF(fatal, "cfgDerivedSelections must have %d rows and %d columns", static_cast<int>(DerivedSelectionRows), DerivedSelectionCols);
+    }
+    trackBitMask = 0;
+    derivedVertexBit = 0;
+    derivedPidWindow = aod::gfwtrack::PidWindowNominal;
+    for (int row = 0; row < DerivedSelectionRows; ++row) {
+      int chosen = -1;
+      int nChosen = 0;
+      for (int col = 0; col < DerivedSelectionCols; ++col) {
+        const int value = matrix(row, col);
+        if (value != 0 && value != 1) {
+          LOGF(fatal, "cfgDerivedSelections %s/%s must be 0 or 1", DerivedRowName[row], DerivedColName[col]);
+        }
+        if (value == 1) {
+          chosen = col;
+          ++nChosen;
+        }
+      }
+      if (nChosen > 1) {
+        LOGF(fatal, "cfgDerivedSelections row %s has more than one selection", DerivedRowName[row]);
+      }
+      if (row == DerivedPID) {
+        if (nChosen != 1) {
+          LOGF(fatal, "cfgDerivedSelections row PID must select exactly one of loose, medium, tight");
+        }
+        derivedPidWindow = DerivedPidWindow[chosen];
+        continue;
+      }
+      if (nChosen == 0) {
+        continue;
+      }
+      if (row == DerivedVtxZ) {
+        derivedVertexBit = DerivedVertexBit[chosen];
+        continue;
+      }
+      const uint64_t bit = DerivedTrackBits[row][chosen];
+      if (bit == NoDerivedBit) {
+        LOGF(fatal, "cfgDerivedSelections row %s has no %s selection; available columns: %s", DerivedRowName[row], DerivedColName[chosen], DerivedTrackAvailable[row]);
+      }
+      trackBitMask |= bit;
+    }
+  }
+
   void init(InitContext const&)
   {
-    trackBitMask = 0;
-    for (const int bit : cfgBitmaskSelections.value) {
-      if (bit >= 0 && bit < 32) {
-        trackBitMask |= static_cast<uint32_t>(1u << bit);
+    applyDerivedSelections();
+    if (doprocessDerived || doprocessDerivedCorrected || doprocessNUADerived) {
+      eventBitMask = static_cast<uint16_t>(eventSelectionMask() | derivedVertexBit);
+      LOGF(info, "GFW derived track-selection mask: %llu", static_cast<unsigned long long>(trackBitMask));
+      LOGF(info, "GFW derived event-selection mask: %u", static_cast<unsigned>(eventBitMask));
+      LOGF(info, "GFW derived PID window: %d", derivedPidWindow);
+      if (trackBitMask == 0ULL) {
+        LOGF(warning, "GFW derived track mask is empty; every derived track is accepted");
       }
     }
     if (doprocessDerived || doprocessDerivedCorrected) {
-      eventBitMask = eventSelectionMask();
-      LOGF(info, "GFW derived event-selection mask: %u", static_cast<unsigned>(eventBitMask));
+      if (cfgUseItsPID) {
+        LOGF(warning, "cfgUseItsPID has no effect on GFW derived data; PID bits are TPC and TOF only");
+      }
+      if (cfgUseHighPurityPID) {
+        LOGF(warning, "cfgUseHighPurityPID has no effect on GFW derived data; only the nominal, tight, and loose windows are stored");
+      }
+      if (cfgUsePVContributor) {
+        LOGF(warning, "cfgUsePVContributor has no effect on GFW derived data; the producer does not store a PV-contributor bit");
+      }
     }
 
     projectMatrix(nSigmas->getData(), pidStates.tpcNsigmaCut, pidStates.tofNsigmaCut, pidStates.itsNsigmaCut);
@@ -680,15 +778,15 @@ struct FlowGfwV02 {
     bool isTofKaon = false;
     bool isTofProton = false;
     if constexpr (requires { track.trackSel(); }) {
-      const int window = cfgPidWindow;
-      const int shift = (window == aod::gfwtrack::PidWindowTight || window == aod::gfwtrack::PidWindowLoose) ? window * aod::gfwtrack::PidWindowBits : aod::gfwtrack::PidWindowNominal;
-      const uint32_t trackSel = track.trackSel();
-      isDetectedPion = (trackSel & (static_cast<uint32_t>(aod::gfwtrack::kTpcPi) << shift)) != 0;
-      isDetectedKaon = (trackSel & (static_cast<uint32_t>(aod::gfwtrack::kTpcKa) << shift)) != 0;
-      isDetectedProton = (trackSel & (static_cast<uint32_t>(aod::gfwtrack::kTpcPr) << shift)) != 0;
-      isTofPion = (trackSel & (static_cast<uint32_t>(aod::gfwtrack::kTofPi) << shift)) != 0;
-      isTofKaon = (trackSel & (static_cast<uint32_t>(aod::gfwtrack::kTofKa) << shift)) != 0;
-      isTofProton = (trackSel & (static_cast<uint32_t>(aod::gfwtrack::kTofPr) << shift)) != 0;
+      // Nominal TPC bits start at kTpcPi and nominal TOF bits at kTofPi. One window is PidWindowBits wide.
+      const int shift = derivedPidWindow * aod::gfwtrack::PidWindowBits;
+      const uint64_t trackSel = track.trackSel();
+      isDetectedPion = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcPi) << shift)) != 0;
+      isDetectedKaon = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcKa) << shift)) != 0;
+      isDetectedProton = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcPr) << shift)) != 0;
+      isTofPion = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTofPi) << shift)) != 0;
+      isTofKaon = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTofKa) << shift)) != 0;
+      isTofProton = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTofPr) << shift)) != 0;
     } else if constexpr (requires { track.tpcNSigmaPi(); track.tofNSigmaPi(); }) {
       const std::array<float, 3> nSigmaTPC = {track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr()};
       const std::array<float, 3> nSigmaTOF = {track.tofNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPr()};
@@ -1301,7 +1399,7 @@ struct FlowGfwV02 {
   bool trackSelected(TTrack const& track)
   {
     if constexpr (requires { track.trackSel(); }) {
-      const uint32_t mask = trackBitMask;
+      const uint64_t mask = trackBitMask;
       return (track.trackSel() & mask) == mask;
     } else if constexpr (requires { track.dcaXY(); track.tpcNClsCrossedRows(); track.tpcNClsFound(); track.itsNCls(); }) {
       if (cfgUsePVContributor && !track.isPVContributor()) {
@@ -1581,12 +1679,43 @@ struct FlowGfwV02 {
       return;
     }
 
+    // The producer stores the number of kept tracks in multiplicity, not multNTracksGlobal.
     const XAxis xaxis{.centrality = static_cast<float>(cfgCentralityFactor * collision.centrality()), .multiplicity = static_cast<int64_t>(collision.multiplicity())};
     registry.fill(HIST("eventQA/after/centrality"), xaxis.centrality);
     registry.fill(HIST("eventQA/after/multiplicity"), xaxis.multiplicity);
     processCollision<kReco>(collision, tracks, xaxis);
   }
   PROCESS_SWITCH(FlowGfwV02, processDerived, "Process analysis for GFW derived data", false);
+
+  void processNUADerived(aod::GfwCollision const& collision, soa::Filtered<aod::GfwTracks> const& tracks)
+  {
+    if ((collision.eventSel() & eventBitMask) != eventBitMask) {
+      return;
+    }
+    if (std::abs(collision.posZ()) > cfgEventCuts.cfgZvtxMax) {
+      return;
+    }
+    if (tracks.size() < 1) {
+      return;
+    }
+    const float centrality = static_cast<float>(cfgCentralityFactor * collision.centrality());
+    const auto multiplicity = static_cast<int64_t>(collision.multiplicity());
+    if (centrality >= 0.f && (centrality < gfwMemberCache.centbinning.front() || centrality > gfwMemberCache.centbinning.back())) {
+      return;
+    }
+    if (multiplicity < cfgFixedMultMin || multiplicity > cfgFixedMultMax) {
+      return;
+    }
+
+    const float vtxz = collision.posZ();
+    for (const auto& track : tracks) {
+      if (!trackSelected(track)) {
+        continue;
+      }
+      registry.fill(HIST("trackQA/after/phi_eta_vtxZ"), track.phi(), track.eta(), vtxz);
+    }
+  }
+  PROCESS_SWITCH(FlowGfwV02, processNUADerived, "Fill phi-eta-vtxZ for selected GFW derived tracks", false);
 
   void processDerivedCorrected(aod::GfwCollision const& collision, soa::Filtered<soa::Join<aod::GfwTracks, aod::JWeights>> const& tracks)
   {
@@ -1603,6 +1732,7 @@ struct FlowGfwV02 {
       return;
     }
 
+    // The producer stores the number of kept tracks in multiplicity, not multNTracksGlobal.
     const XAxis xaxis{.centrality = static_cast<float>(cfgCentralityFactor * collision.centrality()), .multiplicity = static_cast<int64_t>(collision.multiplicity())};
     registry.fill(HIST("eventQA/after/centrality"), xaxis.centrality);
     registry.fill(HIST("eventQA/after/multiplicity"), xaxis.multiplicity);
