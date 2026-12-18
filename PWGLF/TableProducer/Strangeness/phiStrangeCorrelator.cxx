@@ -19,6 +19,7 @@
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 #include "PWGLF/DataModel/mcCentrality.h"
 #include "PWGLF/Utils/inelGt.h"
+#include "PWGLF/Utils/phiStrangeSelectionModule.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/RCTSelectionFlags.h"
@@ -425,9 +426,9 @@ struct PhiMesonCandProducer {
 };
 
 struct V0ReducedCandProducer {
-  enum V0Type { kK0S = 0,
-                kLambda,
-                kAntiLambda };
+  using V0Type = o2::pwglf::phistrangeselection::V0Type;
+  using enum o2::pwglf::phistrangeselection::V0Type;
+  static constexpr std::array<std::string_view, 3> V0TypeLabels{"K0S", "Lambda", "AntiLambda"};
 
   // Produce the table with the V0 candidates information
   Produces<aod::K0sReducedCandidatesData> k0sReducedCandidatesData;
@@ -444,49 +445,15 @@ struct V0ReducedCandProducer {
   // Configurable on multiplicity bins
   Configurable<std::vector<double>> binsMult{"binsMult", {0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Multiplicity bin limits"};
 
-  // Configurables for tracks selection
+  // The cuts, shared with phi-strange-correlation, which can apply them itself instead of reading the reduced tables
+  o2::pwglf::phistrangeselection::V0SelectionConfigurables v0SelectionOpts;
+
+  // The species written to the reduced tables: those phi-strange-correlation reads from them, not those it selects itself
+  Configurable<std::vector<std::string>> activeV0Types{"activeV0Types", {"K0S", "Lambda", "AntiLambda"}, "V0 species written to the reduced tables, any of: K0S, Lambda, AntiLambda"};
+  std::array<bool, V0TypeLabels.size()> isV0TypeActive{}; // from activeV0Types, in init
+
   struct : ConfigurableGroup {
-    Configurable<float> etaMax{"etaMax", 0.8f, "eta max"};
-    Configurable<float> nSigmaCutTPCSecPion{"nSigmaCutTPCSecPion", 4.0f, "Value of the TPC Nsigma cut for secondary Pions"};
-    Configurable<float> nSigmaCutTPCSecProton{"nSigmaCutTPCSecProton", 4.0f, "Value of the TPC Nsigma cut for secondary Protons"};
-
-    Configurable<int> minTPCnClsFound{"minTPCnClsFound", 70, "min number of found TPC clusters"};
-    Configurable<int> minNCrossedRowsTPC{"minNCrossedRowsTPC", 70, "min number of TPC crossed rows"};
-    Configurable<float> maxChi2TPC{"maxChi2TPC", 4.0f, "max chi2 per cluster TPC"};
-  } trackConfigs;
-
-  // Configurables for V0 selection. The defaults of the topological cuts, the proper lifetime, the competing-mass
-  // rejection in the Lambda and the Armenteros cut are those of the K0S and Lambda analysis in pp at 13.6 TeV (V0
-  // production vs multiplicity, analysis note of June 2026, Table 1)
-  struct : ConfigurableGroup {
-    Configurable<float> decayRadius{"decayRadius", 0.9f, "V0 decay radius"};
-    Configurable<float> dcaV0Dau{"dcaV0Dau", 0.5f, "DCA V0 Daughters"};
-    Configurable<float> dcaPosToPV{"dcaPosToPV", 0.06f, "DCA Pos To PV"};
-    Configurable<float> dcaNegToPV{"dcaNegToPV", 0.06f, "DCA Neg To PV"};
-
-    Configurable<bool> applyCtauCut{"applyCtauCut", true, "Apply the ctau cuts (ctauK0S, ctauLambda)"};
-
-    Configurable<float> yAcceptance{"yAcceptance", 0.5f, "Rapidity acceptance"};
-
-    // K0S
-    Configurable<float> cosPAK0S{"cosPAK0S", 0.98f, "K0S CosPA"};
-    Configurable<float> ctauK0S{"ctauK0S", 20.0f, "C tau K0s(cm)"};
-    Configurable<float> rejMassK0S{"rejMassK0S", 0.005f, "K0S: half-width of the window around the Lambda mass in which vetoLambdaInK0S rejects (GeV/c2)"};
-
-    Configurable<float> paramArmenterosCutK0S{"paramArmenterosCutK0S", 0.2f, "Parameter for Armenteros Cut for K0S"};
-    Configurable<bool> applyArmenterosCutK0S{"applyArmenterosCutK0S", true, "Apply the Armenteros cut to the K0S (qT > paramArmenterosCutK0S |alpha|)"};
-    Configurable<bool> vetoLambdaInK0S{"vetoLambdaInK0S", false, "Reject K0S candidates whose mass under the Lambda or AntiLambda hypothesis is within rejMassK0S of the Lambda mass"};
-
-    Configurable<float> minPtK0S{"minPtK0S", 0.0f, "K0S min pt"};
     Configurable<std::vector<double>> binspTK0S{"binspTK0S", {0.0, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0}, "pT bin limits for K0S"};
-
-    // Lambda and AntiLambda
-    Configurable<float> cosPALambda{"cosPALambda", 0.995f, "Lambda CosPA"};
-    Configurable<float> ctauLambda{"ctauLambda", 30.0f, "C tau Lambda(cm)"};
-    Configurable<float> rejMassLambda{"rejMassLambda", 0.01f, "Lambda: half-width of the window around the K0S mass in which vetoK0SInLambda rejects (GeV/c2)"};
-    Configurable<bool> vetoK0SInLambda{"vetoK0SInLambda", true, "Reject Lambda and AntiLambda candidates whose mass under the K0S hypothesis is within rejMassLambda of the K0S mass"};
-
-    Configurable<float> minPtLambda{"minPtLambda", 0.8f, "Lambda min pt"};
     Configurable<std::vector<double>> binspTLambda{"binspTLambda", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0}, "pT bin limits for Lambda"};
   } v0Configs;
 
@@ -495,17 +462,11 @@ struct V0ReducedCandProducer {
   // phi-strange-correlation, must have the same edges
   Configurable<std::vector<double>> binspTXi{"binspTXi", {0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 9.0}, "pT bin limits of the mother Xi in the Lambda feed-down histograms, the same as binspTXiFeedDown of phi-strange-correlation"};
 
-  // Constants
-  static constexpr double MassK0S = o2::constants::physics::MassK0Short;
-  static constexpr double MassLambda = o2::constants::physics::MassLambda0;
-
   // Filter on default selected collisions
   Filter collisionFilter = aod::lf_selection_event::selectionLevel >= static_cast<uint8_t>(aod::lf_selection_event::kDefault);
 
   // Defining filters on V0s (cannot filter on dynamic columns)
-  Filter v0PreFilter = (nabs(aod::v0data::dcapostopv) > v0Configs.dcaPosToPV &&
-                        nabs(aod::v0data::dcanegtopv) > v0Configs.dcaNegToPV &&
-                        aod::v0data::dcaV0daughters < v0Configs.dcaV0Dau);
+  Filter v0PreFilter = o2::pwglf::phistrangeselection::makeV0PreFilter(v0SelectionOpts);
 
   // Defining the type of the collisions for data and MC
   using SelCollisions = soa::Join<aod::Collisions, aod::CentFT0Ms, aod::PVMults, aod::PhiStrangeEvtSelDataLike>;
@@ -515,14 +476,16 @@ struct V0ReducedCandProducer {
   using FilteredSimCollisions = soa::Filtered<SimCollisions>;
 
   // Defining the type of the V0s and corresponding daughter tracks for data and MC
-  using FullV0s = soa::Filtered<aod::V0Datas>;
-  using FullMCV0s = soa::Filtered<soa::Join<aod::V0Datas, aod::McV0Labels>>;
+  using FilteredV0s = o2::pwglf::phistrangeselection::FilteredV0s;
+  using FilteredMCV0s = o2::pwglf::phistrangeselection::FilteredMCV0s;
 
-  using V0DauTracks = soa::Join<aod::TracksIU, aod::TracksExtra, aod::pidTPCFullPi, aod::pidTPCFullPr>;
-  using V0DauMCTracks = soa::Join<V0DauTracks, aod::McTrackLabels>;
+  using V0DauTracks = o2::pwglf::phistrangeselection::V0DauTracks;
+  using V0DauMCTracks = o2::pwglf::phistrangeselection::V0DauMCTracks;
 
   void init(InitContext&)
   {
+    isV0TypeActive = o2::pwglf::phistrangeselection::activeByName(activeV0Types.value, V0TypeLabels, "activeV0Types");
+
     AxisSpec binnedmultAxis{std::vector<double>(binsMult), "centFT0M"};
     AxisSpec binnedpTK0SAxis{std::vector<double>(v0Configs.binspTK0S), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTLambdaAxis{std::vector<double>(v0Configs.binspTLambda), "#it{p}_{T} (GeV/#it{c})"};
@@ -542,133 +505,15 @@ struct V0ReducedCandProducer {
     histos.add("h2AntiLambdaFromNeutralXi", "#bar{#Lambda} from #bar{#Xi}^{0}", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
   }
 
-  template <V0Type v0Type>
-  constexpr int getPdgCode()
-  {
-    if constexpr (v0Type == kK0S) {
-      return PDG_t::kK0Short;
-    } else if constexpr (v0Type == kLambda) {
-      return PDG_t::kLambda0;
-    } else if constexpr (v0Type == kAntiLambda) {
-      return PDG_t::kLambda0Bar;
-    } else {
-      static_assert(v0Type == kK0S || v0Type == kLambda || v0Type == kAntiLambda, "Unsupported particle type in getPdgCode");
-      return 0;
-    }
-  }
-
-  // Single track selection for strangeness sector
-  template <typename T>
-  bool selectionTrackStrangeness(const T& track)
-  {
-    if (!track.hasTPC()) {
-      return false;
-    }
-    if (track.tpcNClsFound() < trackConfigs.minTPCnClsFound) {
-      return false;
-    }
-    if (track.tpcNClsCrossedRows() < trackConfigs.minNCrossedRowsTPC) {
-      return false;
-    }
-    if (track.tpcChi2NCl() > trackConfigs.maxChi2TPC) {
-      return false;
-    }
-
-    if (std::abs(track.eta()) > trackConfigs.etaMax) {
-      return false;
-    }
-    return true;
-  }
-
-  // V0 selection
-  template <bool isMC, V0Type v0Type, typename T1, typename T2>
-  bool selectionV0(const T1& v0, const T2& collision)
-  {
-    using V0DauTrackType = std::conditional_t<isMC, V0DauMCTracks, V0DauTracks>;
-
-    const auto& posDaughterTrack = v0.template posTrack_as<V0DauTrackType>();
-    const auto& negDaughterTrack = v0.template negTrack_as<V0DauTrackType>();
-
-    if (!selectionTrackStrangeness(posDaughterTrack) || !selectionTrackStrangeness(negDaughterTrack)) {
-      return false;
-    }
-
-    if constexpr (!isMC) {
-      if constexpr (v0Type == kK0S) {
-        if (std::abs(posDaughterTrack.tpcNSigmaPi()) > trackConfigs.nSigmaCutTPCSecPion) {
-          return false;
-        }
-        if (std::abs(negDaughterTrack.tpcNSigmaPi()) > trackConfigs.nSigmaCutTPCSecPion) {
-          return false;
-        }
-      } else if constexpr (v0Type == kLambda) {
-        if (std::abs(posDaughterTrack.tpcNSigmaPr()) > trackConfigs.nSigmaCutTPCSecProton) {
-          return false;
-        }
-        if (std::abs(negDaughterTrack.tpcNSigmaPi()) > trackConfigs.nSigmaCutTPCSecPion) {
-          return false;
-        }
-      } else if constexpr (v0Type == kAntiLambda) {
-        if (std::abs(posDaughterTrack.tpcNSigmaPi()) > trackConfigs.nSigmaCutTPCSecPion) {
-          return false;
-        }
-        if (std::abs(negDaughterTrack.tpcNSigmaPr()) > trackConfigs.nSigmaCutTPCSecProton) {
-          return false;
-        }
-      }
-    }
-
-    if (v0.v0radius() < v0Configs.decayRadius) {
-      return false;
-    }
-    if (std::abs(v0.rapidity(v0Type)) > v0Configs.yAcceptance) {
-      return false;
-    }
-
-    constexpr bool IsK0S = v0Type == kK0S;
-    const float cutCosPA = IsK0S ? v0Configs.cosPAK0S : v0Configs.cosPALambda;
-    const float cutMinPt = IsK0S ? v0Configs.minPtK0S : v0Configs.minPtLambda;
-    const float cutCtau = IsK0S ? v0Configs.ctauK0S : v0Configs.ctauLambda;
-
-    if (v0.v0cosPA() < cutCosPA) {
-      return false;
-    }
-    if (v0.pt() < cutMinPt) {
-      return false;
-    }
-
-    // Separate switches: the competing-mass rejection of one species must be possible without changing the selection
-    // of the other (a K0S whose pi+ passes the proton PID enters the Lambda mass spectrum with a kinematic edge
-    // that falls under the Lambda peak at low pT)
-    if (v0Configs.applyCtauCut) {
-      constexpr float AssumedMass = IsK0S ? MassK0S : MassLambda;
-      if (v0.distovertotmom(collision.posX(), collision.posY(), collision.posZ()) * AssumedMass > cutCtau) {
-        return false;
-      }
-    }
-
-    if constexpr (IsK0S) {
-      if (v0Configs.vetoLambdaInK0S &&
-          (std::abs(v0.mLambda() - MassLambda) < v0Configs.rejMassK0S || std::abs(v0.mAntiLambda() - MassLambda) < v0Configs.rejMassK0S)) {
-        return false;
-      }
-      if (v0Configs.applyArmenterosCutK0S && v0.qtarm() < v0Configs.paramArmenterosCutK0S * std::abs(v0.alpha())) {
-        return false;
-      }
-    } else {
-      if (v0Configs.vetoK0SInLambda && std::abs(v0.mK0Short() - MassK0S) < v0Configs.rejMassLambda) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   template <bool isMC, V0Type v0Type, typename TV0, typename TColl>
   void processV0Type(TColl const& collision, TV0 const& v0, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
   {
-    // Cut on V0 dynamic columns
-    if (!selectionV0<isMC, v0Type>(v0, collision)) {
+    if (!isV0TypeActive[v0Type]) {
+      return;
+    }
+
+    using V0DauTrackType = std::conditional_t<isMC, V0DauMCTracks, V0DauTracks>;
+    if (!o2::pwglf::phistrangeselection::selectV0<isMC, v0Type, V0DauTrackType>(v0, collision, v0SelectionOpts)) {
       return;
     }
 
@@ -682,7 +527,7 @@ struct V0ReducedCandProducer {
       // if (v0McParticle.pdgCode() != getPdgCode<v0Type>() || !v0McParticle.isPhysicalPrimary()) {
       // return;
       //}
-      if (v0McParticle.pdgCode() != getPdgCode<v0Type>()) {
+      if (v0McParticle.pdgCode() != o2::pwglf::phistrangeselection::getV0PdgCode<v0Type>()) {
         return;
       }
 
@@ -745,8 +590,8 @@ struct V0ReducedCandProducer {
     (processV0Type<isMC, Types>(collision, v0, mcParticlesOpt), ...);
   }
 
-  // void processData(SelCollisions::iterator const& collision, FullV0s const& V0s, V0DauTracks const&)
-  void processData(FilteredSelCollisions::iterator const& collision, FullV0s const& V0s, V0DauTracks const&)
+  // void processData(SelCollisions::iterator const& collision, FilteredV0s const& V0s, V0DauTracks const&)
+  void processData(FilteredSelCollisions::iterator const& collision, FilteredV0s const& V0s, V0DauTracks const&)
   {
     for (const auto& v0 : V0s) {
       evaluateAllHypotheses<false, kK0S, kLambda, kAntiLambda>(collision, v0);
@@ -755,8 +600,8 @@ struct V0ReducedCandProducer {
 
   PROCESS_SWITCH(V0ReducedCandProducer, processData, "Process function to select reduced K0S candidates in Data or in McReco (w/o McTruth) analysis", true);
 
-  // void processMCReco(SimCollisions::iterator const& collision, FullMCV0s const& V0s, V0DauMCTracks const&, aod::McParticles const& mcParticles)
-  void processMCReco(FilteredSimCollisions::iterator const& collision, FullMCV0s const& V0s, V0DauMCTracks const&, aod::McParticles const& mcParticles)
+  // void processMCReco(SimCollisions::iterator const& collision, FilteredMCV0s const& V0s, V0DauMCTracks const&, aod::McParticles const& mcParticles)
+  void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCV0s const& V0s, V0DauMCTracks const&, aod::McParticles const& mcParticles)
   {
     for (const auto& v0 : V0s) {
       evaluateAllHypotheses<true, kK0S, kLambda, kAntiLambda>(collision, v0, mcParticles);
