@@ -820,24 +820,12 @@ struct NetchargeFluctuations {
     double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
     int nch = 0;
     double nchCor = 0.0;
-    int nITS = 0;
-    int nITSTPC = 0;
 
     for (const auto& track : inputTracks) {
       fillBeforeQA(track);
       if (!selTrack(track)) {
         continue;
       }
-
-      if (track.hasITS()) {
-        nITS++;
-      }
-      if (track.hasITS() && track.hasTPC()) {
-        nITSTPC++;
-      }
-
-      histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
-
       nch += 1;
       fillAfterQA(track);
 
@@ -1211,6 +1199,27 @@ struct NetchargeFluctuations {
       histogramRegistry.fill(HIST("data/delta_eta_posneg"), deltaEtaWidth, posneg);
     }
 
+    float lRandom = fRndm->Rndm();
+    int sampleIndex = static_cast<int>(cfgNSubsample * lRandom);
+
+    if (cfgEffNue) {
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos"), deltaEtaWidth, sampleIndex, fposW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg"), deltaEtaWidth, sampleIndex, fnegW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termp"), deltaEtaWidth, sampleIndex, termpW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termn"), deltaEtaWidth, sampleIndex, termnW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos_sq"), deltaEtaWidth, sampleIndex, fposW * fposW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg_sq"), deltaEtaWidth, sampleIndex, fnegW * fnegW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/posneg"), deltaEtaWidth, sampleIndex, posnegW);
+    } else {
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos"), deltaEtaWidth, sampleIndex, fpos);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg"), deltaEtaWidth, sampleIndex, fneg);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termp"), deltaEtaWidth, sampleIndex, termp);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termn"), deltaEtaWidth, sampleIndex, termn);
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos_sq"), deltaEtaWidth, sampleIndex, fpos * fpos);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg_sq"), deltaEtaWidth, sampleIndex, fneg * fneg);
+      histogramRegistry.fill(HIST("subsample/delta_eta/posneg"), deltaEtaWidth, sampleIndex, posneg);
+    }
+
     const auto& mccolgen = coll.template mcCollision_as<aod::McCollisions>();
 
     if (std::abs(mccolgen.posZ()) >= vertexZcut) {
@@ -1277,9 +1286,6 @@ struct NetchargeFluctuations {
     histogramRegistry.fill(HIST("gen/delta_eta_neg_sq"), deltaEtaWidth, negGen * negGen);
     histogramRegistry.fill(HIST("gen/delta_eta_posneg"), deltaEtaWidth, posNegGen);
     histogramRegistry.fill(HIST("gen/delta_eta_nch"), deltaEtaWidth, nchGen);
-
-    float lRandom = fRndm->Rndm();
-    int sampleIndex = static_cast<int>(cfgNSubsample * lRandom);
 
     histogramRegistry.fill(HIST("subsample/delta_eta/gen/pos"), deltaEtaWidth, sampleIndex, posGen);
     histogramRegistry.fill(HIST("subsample/delta_eta/gen/neg"), deltaEtaWidth, sampleIndex, negGen);
