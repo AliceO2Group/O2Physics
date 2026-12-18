@@ -35,8 +35,8 @@
 #include <Framework/runDataProcessing.h> // IWYU pragma: export
 
 #include <THn.h>
-#include <TParticlePDG.h>
 #include <TMathBase.h>
+#include <TParticlePDG.h>
 
 #include <fastjet/JetDefinition.hh>
 #include <fastjet/PseudoJet.hh>
