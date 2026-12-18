@@ -1300,8 +1300,6 @@ struct SpectraTOFLight {
           fillParticleHistogram<FillMode::XiTrig, i>(pdg, y, multiplicity);
         });
       }
-
-      std::cout << "--------- Ending ProcessMC prediction ---------------" << std::endl;
     }
   }
   PROCESS_SWITCH(SpectraTOFLight, processMCPrediction, "MCPrediction data processor", true);
