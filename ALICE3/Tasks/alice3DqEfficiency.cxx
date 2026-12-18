@@ -158,7 +158,7 @@ inline bool configureCandidatePreselection(AnalysisCompositeCut& preselection, c
   if (!cutsJSON.empty()) {
     auto cuts = dqcuts::getCutsFromJSON(cutsJSON.c_str());
 
-    for (auto* cut : cuts) {
+    for (const auto* cut : cuts) {
       std::unique_ptr<AnalysisCut> ownedCut(cut);
       preselection.addCut(ownedCut.get());
     }
