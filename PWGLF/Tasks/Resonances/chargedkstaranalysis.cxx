@@ -313,6 +313,8 @@ struct Chargedkstaranalysis {
   struct : ConfigurableGroup {
     Configurable<float> cKstarMaxRap{"cKstarMaxRap", 0.5, "Kstar maximum rapidity"};
     Configurable<float> cKstarMinRap{"cKstarMinRap", -0.5, "Kstar minimum rapidity"};
+    Configurable<bool> cGenPrim{"cGenPrim", true, "Kstar generated primary"};
+    Configurable<bool> cRecoPrim{"cRecoPrim", false, "Kstar reconstructed primary"};
   } kstarCutCfgs;
 
   Configurable<bool> isQaRequired{"isQaRequired", false, "Fill QA plots"};
@@ -1640,13 +1642,14 @@ struct Chargedkstaranalysis {
       const float lCentrality = iter->second;
 
       histos.fill(HIST("EffKstar/genKstar"), part.pt(), lCentrality);
-      if (part.vt() == 0) {
-        histos.fill(HIST("EffKstar/genKstar_pri"), part.pt(), lCentrality); // To check the primary particle
-        if (helicityCfgs.cCosWithKShot) {
-          fillInvMass(lResoKstar, lCentrality, lResoSecondary, lDecayDaughter_bach, eventCutCfgs.confIsMix);
-        } else {
-          fillInvMass(lResoKstar, lCentrality, lDecayDaughter_bach, lResoSecondary, eventCutCfgs.confIsMix);
-        }
+      if (kstarCutCfgs.cGenPrim && part.vt() != 0) {
+        continue;
+      }
+      histos.fill(HIST("EffKstar/genKstar_pri"), part.pt(), lCentrality); // To check the primary particle
+      if (helicityCfgs.cCosWithKShot) {
+        fillInvMass(lResoKstar, lCentrality, lResoSecondary, lDecayDaughter_bach, eventCutCfgs.confIsMix);
+      } else {
+        fillInvMass(lResoKstar, lCentrality, lDecayDaughter_bach, lResoSecondary, eventCutCfgs.confIsMix);
       }
     }
     sigLossDen = true;
@@ -1675,9 +1678,10 @@ struct Chargedkstaranalysis {
       const float lCentrality = iter->second;
 
       histos.fill(HIST("Correction/sigLoss_den"), part.pt(), lCentrality);
-      if (part.vt() == 0) {
-        histos.fill(HIST("Correction/sigLoss_den_pri"), part.pt(), lCentrality);
+      if (kstarCutCfgs.cGenPrim && part.vt() != 0) {
+        continue;
       }
+      histos.fill(HIST("Correction/sigLoss_den_pri"), part.pt(), lCentrality);
       LorentzVectorSetXYZM lResoSecondary, lDecayDaughter_bach, lResoKstar, lDaughterRot;
       lResoKstar = LorentzVectorSetXYZM(part.px(), part.py(), part.pz(), MassKPlusStar892);
       const int pionWanted = (part.pdgCode() > 0) ? +kPiPlus : -kPiPlus;
@@ -1919,6 +1923,10 @@ struct Chargedkstaranalysis {
         if (!shareSameKstar) {
           continue;
         }
+        // primary (vt == 0) reconstructed K* only, same definition as genKstar_pri
+        if (kstarCutCfgs.cRecoPrim && kstarFromPi.vt() != 0) {
+          continue;
+        }
         // QA after selection + PDG check: bachelor pi and K0s from the same chK*(892)
         if (isQaRequired) {
           // bachelor pion
@@ -2001,9 +2009,10 @@ struct Chargedkstaranalysis {
       const float lCentrality = iter->second;
 
       histos.fill(HIST("Correction/sigLoss_num"), part.pt(), lCentrality);
-      if (part.vt() == 0) {
-        histos.fill(HIST("Correction/sigLoss_num_pri"), part.pt(), lCentrality);
+      if (kstarCutCfgs.cGenPrim && part.vt() != 0) {
+        continue;
       }
+      histos.fill(HIST("Correction/sigLoss_num_pri"), part.pt(), lCentrality);
     }
     // To calculate the event fraction correction
     for (const auto& mcid : refClassIds) {
