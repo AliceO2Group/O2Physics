@@ -48,8 +48,8 @@ using namespace o2::track;
 
 /// Task to produce the TOF QA plots with dynamic columns
 struct tofPidQaDynamic {
-  Service<o2::pid::tof::TOFResponse> tofResponse;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::pid::tof::TOFResponse> tofResponse{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   static constexpr int Np = 9;
   static constexpr const char* pT[Np] = {"e", "#mu", "#pi", "K", "p", "d", "t", "^{3}He", "#alpha"};
   static constexpr std::string_view hexpected[Np] = {"expected/El", "expected/Mu", "expected/Pi",
