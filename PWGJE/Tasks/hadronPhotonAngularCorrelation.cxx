@@ -710,7 +710,7 @@ struct HadronPhotonAngularCorrelation {
         auto const addMainHist = [&](HistFillMode const histFillMode, std::vector<AxisSpec> const& axes) {
           std::string const name = std::format("{}/{}{}_{}", nameHistMainRecoOrMc(truthLevel), nameHistMainMode(histFillMode),
                                                nameHistMainTruth(truthLevel), nameHistMainAssoc(assocType, truthLevel));
-          histos.add(name, name.substr(name.rfind('/') + 1).data(), kTHnSparseD, axes, true);
+          histos.add(name, name.substr(name.rfind('/') + 1).data(), kCompactTHnSparseD, axes, true);
         };
         if (resolvedInfo) {
           addMainHist(HistFillMode::PlainPhiEta, {axisPtTrig, axisPtAssoc, axisPhi, axisEta});
@@ -729,10 +729,10 @@ struct HadronPhotonAngularCorrelation {
 
     // reco info
     histos.add("reco/info/h1_nEvents", "h1_nEvents", kTH1D, {axisCategories}, true);
-    histos.add("reco/info/h3_nEv_ptTrigZPvMult_reco", "h3_nEv_ptTrigZPvMult_reco", kTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
+    histos.add("reco/info/h3_nEv_ptTrigZPvMult_reco", "h3_nEv_ptTrigZPvMult_reco", kCompactTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
 
     // reco (correlation) analysis
-    histos.add("reco/corr/h3_ptPhiEta_trig_reco", "h3_ptPhiEta_trig_reco", kTHnSparseD, {axisPtAssoc, axisPhi, axisEta}, true);
+    histos.add("reco/corr/h3_ptPhiEta_trig_reco", "h3_ptPhiEta_trig_reco", kCompactTHnSparseD, {axisPtAssoc, axisPhi, axisEta}, true);
     for (AssocType const& assocType : {AssocType::Hadron, AssocType::Pipm, AssocType::PhotonPcm}) {
       addMainAssocHists(TruthLevel::Reco, assocType, true, false);
     }
@@ -743,32 +743,32 @@ struct HadronPhotonAngularCorrelation {
     // photonPcm pairs
     // mgg
     histos.add("reco/plain/h5_ptTrigPtAssocMggZPvMult_reco_photonPcmPair", "h5_ptTrigPtAssocMggZPvMult_reco_photonPcmPair",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
     histos.add("reco/corr/h5_ptTrigPtAssocMggZPvMult_reco_photonPcmPair", "h5_ptTrigPtAssocMggZPvMult_reco_photonPcmPair",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
     // event mixing for photon pairs
     histos.add("reco/plain/h4_ptMggZPvMult_reco_photonPcmPair_evMix", "h4_ptMggZPvMult_reco_photonPcmPair_evMix",
-               kTHnSparseD, {axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
     // pseudo mgg
     // pi0Pcm
     histos.add("mc/plain/h5_ptTrigPtAssocMggZPvMult_pseudoReco_pi0Pcm", "h5_ptTrigPtAssocMggZPvMult_pseudoReco_pi0Pcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
     histos.add("mc/corr/h5_ptTrigPtAssocMggZPvMult_pseudoReco_pi0Pcm", "h5_ptTrigPtAssocMggZPvMult_pseudoReco_pi0Pcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
     histos.add("mc/plain/h5_ptTrigPtAssocMggZPvMult_pseudoReco_etaPcm", "h5_ptTrigPtAssocMggZPvMult_pseudoReco_etaPcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
     histos.add("mc/corr/h5_ptTrigPtAssocMggZPvMult_pseudoReco_etaPcm", "h5_ptTrigPtAssocMggZPvMult_pseudoReco_etaPcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisMgg, axisZPvBinning, axisMultBinning}, true);
 
     // mc info
-    histos.add("mc/info/h3_nEv_ptTrigZPvMult_true", "h3_nEv_ptTrigZPvMult_true", kTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
-    histos.add("mc/info/h3_nEv_ptTrigZPvMult_trueRecoEv", "h3_nEv_ptTrigZPvMult_trueRecoEv", kTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
-    histos.add("mc/info/h3_nEv_ptTrigZPvMult_trueRecoEvRecoPtTrig", "h3_nEv_ptTrigZPvMult_trueRecoEvRecoPtTrig", kTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
+    histos.add("mc/info/h3_nEv_ptTrigZPvMult_true", "h3_nEv_ptTrigZPvMult_true", kCompactTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
+    histos.add("mc/info/h3_nEv_ptTrigZPvMult_trueRecoEv", "h3_nEv_ptTrigZPvMult_trueRecoEv", kCompactTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
+    histos.add("mc/info/h3_nEv_ptTrigZPvMult_trueRecoEvRecoPtTrig", "h3_nEv_ptTrigZPvMult_trueRecoEvRecoPtTrig", kCompactTHnSparseD, {axisPtTrig, axisZPv, axisMult}, true);
 
     // true++ (event selection)
     for (TruthLevel const& truthLevel : {TruthLevel::True, TruthLevel::TrueRecoEv, TruthLevel::TrueRecoEvRecoPtTrig}) {
       histos.add(std::format("mc/corr/h3_ptPhiEta_trig_{}", nameHistMainTruth(truthLevel)).data(), std::format("h3_ptPhiEta_trig_{}", nameHistMainTruth(truthLevel)).data(),
-                 kTHnSparseD, {axisPtAssoc, axisPhi, axisEta}, true);
+                 kCompactTHnSparseD, {axisPtAssoc, axisPhi, axisEta}, true);
       for (AssocType const& assocType : {AssocType::Hadron, AssocType::Pipm, AssocType::PhotonPcm}) {
         addMainAssocHists(truthLevel, assocType, true, true);
       }
@@ -803,9 +803,9 @@ struct HadronPhotonAngularCorrelation {
     }
     // impurity details
     histos.add("mc/plain/h3_ptTrigPtAssocCategory_recoImpurities_photonPcm", "h3_ptTrigPtAssocCategory_recoImpurities_photonPcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisCategories}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisCategories}, true);
     histos.add("mc/plain/h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm", "h3_ptTrigPtAssocCategory_pseudoRecoImpurities_pi0Pcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisCategories}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisCategories}, true);
 
     // check count histograms - should not be filled, unless something is off / changed
     histos.add("mc/info/h1_noMatch_event", "h1_noMatch_event", kTH1D, {axisN}, true);
@@ -814,9 +814,9 @@ struct HadronPhotonAngularCorrelation {
 
     // pcm dcaZ
     histos.add("reco/plain/h5_ptTrigPtAssocDcaZZPvMult_photonPcm", "h5_ptTrigPtAssocDcaZZPvMult_photonPcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisDcaZ, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisDcaZ, axisZPvBinning, axisMultBinning}, true);
     histos.add("mc/plain/h5_ptTrigPtAssocDcaZZPvMult_photonPcm", "h5_ptTrigPtAssocDcaZZPvMult_photonPcm",
-               kTHnSparseD, {axisPtTrig, axisPtAssoc, axisDcaZ, axisZPvBinning, axisMultBinning}, true);
+               kCompactTHnSparseD, {axisPtTrig, axisPtAssoc, axisDcaZ, axisZPvBinning, axisMultBinning}, true);
   }
 
   // selections ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2061,18 +2061,11 @@ struct HadronPhotonAngularCorrelation {
   // other ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  void processPcmDcaZTrue(soa::Filtered<HpcCollisionsMcD>::iterator const& collision, soa::Filtered<soa::Join<PhotonPcmsWithV0, aod::HpcPhotonPcmTrackIds>> const& photonPcms,
-                          aod::V0PhotonsKF const&, aod::V0Legs const&, aod::JetTracksMCD const&, soa::Filtered<HpcMcCollisions> const&, aod::JetParticles const&)
+  void processMcPcmDcaZ(soa::Filtered<aod::HpcCollisions>::iterator const& collision, soa::Filtered<PhotonPcmsWithV0> const& photonPcms,
+                        aod::V0PhotonsKF const&, aod::V0Legs const&)
   {
     for (auto const& photonPcm : photonPcms) {
-      if (!checkTruthLevelReco<TruthLevel::RecoMcMatched, AssocType::PhotonPcm>(photonPcm)) {
-        continue;
-      }
-      // check mc
-      auto const& posTrack = photonPcm.posJetTrack_as<aod::JetTracksMCD>();
-      auto const& negTrack = photonPcm.negJetTrack_as<aod::JetTracksMCD>();
-      // collision association
-      if (posTrack.mcParticle().mcCollisionId() != collision.jetMcCollisionId() || negTrack.mcParticle().mcCollisionId() != collision.jetMcCollisionId()) {
+      if (!checkTruthLevelReco<TruthLevel::RecoAssocEv, AssocType::PhotonPcm>(photonPcm)) {
         continue;
       }
 
@@ -2083,7 +2076,7 @@ struct HadronPhotonAngularCorrelation {
                   weight);
     }
   }
-  PROCESS_SWITCH(HadronPhotonAngularCorrelation, processPcmDcaZTrue, "process to test true dcaZ distribution of photons in trigger collisions", false);
+  PROCESS_SWITCH(HadronPhotonAngularCorrelation, processMcPcmDcaZ, "process to test dcaZ distribution of photons with mc information", false);
 
   // last /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
