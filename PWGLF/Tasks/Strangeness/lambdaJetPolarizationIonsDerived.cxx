@@ -306,10 +306,13 @@ struct lambdajetpolarizationionsderived {
     // ConfigurableAxis axisEtaFine{"axisEtaFine", {100, -0.9f, 0.9f}, "#eta fine axis"};
     ConfigurableAxis axisV0Eta{"axisV0Eta", {75, -1.5f, 1.5f}, "V0 #eta"}; // An axis for V0 eta, which can go up to 1.5 given standard producer selections
     ConfigurableAxis axisV0EtaCoarse{"axisV0EtaCoarse", {30, -1.5f, 1.5f}, "V0 #eta coarse"};
-    ConfigurableAxis axisDeltaEtaCoarse{"axisDeltaEtaCoarse", {40, -1.8f, 1.8f}, "#Delta#eta coarse axis"};
+    ConfigurableAxis axisDeltaEta{"axisDeltaEta", {40, -1.8f, 1.8f}, "#Delta#eta"};
     ConfigurableAxis axisDeltaTheta{"axisDeltaTheta", {40, 0, constants::math::PI}, "#Delta #theta_{jet}"};
     ConfigurableAxis axisCosTheta{"axisCosTheta", {50, -1, 1}, "cos(#theta)"};
     ConfigurableAxis axisCosThetaCoarse{"axisCosThetaCoarse", {10, -1, 1}, "cos(#theta)"};
+    // ConfigurableAxis axisDeltaR{"axisDeltaR", {40, 0, 4.0f}, "#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}}"}; // 4 is a sensible max for DeltaPhi=Pi and DeltaEtaMax~2.5
+    ConfigurableAxis axisDeltaR{"axisDeltaR", {VARIABLE_WIDTH, 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3, 4}, "#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}}"}; // 4 is a sensible max for DeltaPhi=Pi and DeltaEtaMax~2.5
+
     // Direction cosines. t_z = cos(theta) = tanh(eta), so these are the z components of the
     // corresponding unit vectors. Ranges follow each proxy's fiducial acceptance:
     // jets are capped at |eta| < 0.9 - R = 0.5, leading particles at |eta| < 0.9.
@@ -723,6 +726,17 @@ struct lambdajetpolarizationionsderived {
     histosRing.add("Ring/LeadP/AngularDependence/pRingObservableDeltaTheta", "<#it{R}> vs #Delta#theta_{LeadP};#Delta#theta_{LeadP};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaTheta});
     histosRing.add("Ring/SubJet/AngularDependence/pRingObservableDeltaPhi", "<#it{R}> vs #Delta#varphi_{SubJet};#Delta#varphi_{SubJet};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaPhi});
     histosRing.add("Ring/SubJet/AngularDependence/pRingObservableDeltaTheta", "<#it{R}> vs #Delta#theta_{SubJet};#Delta#theta_{SubJet};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaTheta});
+    // Full 2D angular dependency, in units of #Delta R (angle in phi and eta) -- Variation for "global polarization"-like correction under p3dRingObservableDeltaRVsPhiAEEVsProxyEta:
+    histosRing.add("Ring/LeadJet/AngularDependence/pRingObservableDeltaR", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaR});
+    histosRing.add("Ring/LeadJet/AngularDependence/p2dRingObservableDeltaRDeltaPhi", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #phi_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhi});
+    histosRing.add("Ring/LeadJet/AngularDependence/p2dRingObservableDeltaRDeltaEta", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #eta_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaEta});
+      // Same, for the two other proxies:
+    histosRing.add("Ring/LeadP/AngularDependence/pRingObservableDeltaR", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaR});
+    histosRing.add("Ring/LeadP/AngularDependence/p2dRingObservableDeltaRDeltaPhi", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #phi_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhi});
+    histosRing.add("Ring/LeadP/AngularDependence/p2dRingObservableDeltaRDeltaEta", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #eta_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaEta});
+    histosRing.add("Ring/SubJet/AngularDependence/pRingObservableDeltaR", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaR});
+    histosRing.add("Ring/SubJet/AngularDependence/p2dRingObservableDeltaRDeltaPhi", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #phi_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhi});
+    histosRing.add("Ring/SubJet/AngularDependence/p2dRingObservableDeltaRDeltaEta", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #eta_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaEta});
 
     // ===============================
     // PtDependence/ (Lambda pT and proxy pT)
@@ -782,8 +796,8 @@ struct lambdajetpolarizationionsderived {
     histosRing.add("Ring/LeadJet/EtaDependence/p2dRingObservableProxyEtaHighEtaResVsMassRegion", "<#it{R}> vs #eta_{Jet} vs mass region;#eta_{Jet};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile2D, {axisConfigurations.axisEta, {2, 0., 2.}});
     histosRing.add("Ring/LeadP/EtaDependence/p2dRingObservableProxyEtaHighEtaResVsMassRegion", "<#it{R}> vs #eta_{LeadP} vs mass region;#eta_{LeadP};mass region (1 sideband, 2 peak);<#it{R}>", kTProfile2D, {axisConfigurations.axisEta, {2, 0., 2.}});
     // TProfile2D: <R> vs Eta Lambda vs Eta Jet (Understanding eta dependence seen in pRingEtaCuts)
-    histosRing.add("Ring/LeadJet/EtaDependence/hCounterEtaLambdaMinusProxyEta", "N_{V0s} vs #eta_{#Lambda} - #eta_{Jet};#eta_{#Lambda} - #eta_{Jet}; N_{V0s}", kTH1D, {axisConfigurations.axisDeltaEtaCoarse});
-    histosRing.add("Ring/LeadJet/EtaDependence/pRingObservableEtaLambdaMinusProxyEta", "<#it{R}> vs #eta_{#Lambda} - #eta_{Jet};#eta_{#Lambda} - #eta_{Jet};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaEtaCoarse});
+    histosRing.add("Ring/LeadJet/EtaDependence/hCounterEtaLambdaMinusProxyEta", "N_{V0s} vs #eta_{#Lambda} - #eta_{Jet};#eta_{#Lambda} - #eta_{Jet}; N_{V0s}", kTH1D, {axisConfigurations.axisDeltaEta});
+    histosRing.add("Ring/LeadJet/EtaDependence/pRingObservableEtaLambdaMinusProxyEta", "<#it{R}> vs #eta_{#Lambda} - #eta_{Jet};#eta_{#Lambda} - #eta_{Jet};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaEta});
     histosRing.add("Ring/LeadJet/EtaDependence/p2dRingObservableEtaLambdaVsProxyEta", "<#it{R}> vs #eta_{#Lambda} vs #eta_{Jet};#eta_{#Lambda};#eta_{Jet};<#it{R}>", kTProfile2D, {axisConfigurations.axisV0EtaCoarse, axisConfigurations.axisEtaCoarse});
     histosRing.add("Ring/LeadJet/EtaDependence/p2dRingObservableEtaLambdaVsProxyEta_FineBins", "<#it{R}> vs #eta_{#Lambda} vs #eta_{Jet} (fine bins);#eta_{#Lambda};#eta_{Jet};<#it{R}>", kTProfile2D, {axisConfigurations.axisV0Eta, axisConfigurations.axisEta});
     histosRing.add("Ring/LeadP/EtaDependence/p2dRingObservableEtaLambdaVsProxyEta", "<#it{R}> vs #eta_{#Lambda} vs #eta_{LeadP};#eta_{#Lambda};#eta_{LeadP};<#it{R}>", kTProfile2D, {axisConfigurations.axisV0EtaCoarse, axisConfigurations.axisEtaCoarse});
@@ -908,7 +922,7 @@ struct lambdajetpolarizationionsderived {
     // (Not the KinematicsQA/ population: here we look into the V0s of events that also have a proxy -- thus we are "pairing" V0s and proxies)
     // ===============================
     histosRing.add("Ring/LeadJet/V0ProxyPairQA/hDeltaPhi", "#Delta#varphi_{jet};#Delta#varphi_{jet};Counts", kTH1D, {axisConfigurations.axisDeltaPhi});
-    histosRing.add("Ring/LeadJet/V0ProxyPairQA/h2dDeltaPhiVsDeltaEta", "#Delta#varphi_{jet};#Delta#varphi_{jet}; #eta_{#Lambda}-#eta_{Jet};Counts", kTH2D, {axisConfigurations.axisDeltaPhi, axisConfigurations.axisDeltaEtaCoarse});
+    histosRing.add("Ring/LeadJet/V0ProxyPairQA/h2dDeltaPhiVsDeltaEta", "#Delta#varphi_{jet};#Delta#varphi_{jet}; #eta_{#Lambda}-#eta_{Jet};Counts", kTH2D, {axisConfigurations.axisDeltaPhi, axisConfigurations.axisDeltaEta});
     histosRing.add("Ring/LeadJet/V0ProxyPairQA/h2dDeltaPhiVsProxyPhi", "#Delta#varphi_{jet} vs #varphi_{Jet};#Delta#varphi_{jet};#varphi_{Jet};Counts", kTH2D, {axisConfigurations.axisDeltaPhi, axisConfigurations.axisPhi});
     histosRing.add("Ring/LeadJet/V0ProxyPairQA/hDeltaTheta", "#Delta#theta_{jet};#Delta#theta_{jet};Counts", kTH1D, {axisConfigurations.axisDeltaTheta});
     histosRing.add("Ring/LeadJet/V0ProxyPairQA/hCosDeltaTheta", "cos(#Delta#theta_{jet});cos(#Delta#theta_{jet});Counts", kTH1D, {axisConfigurations.axisCosTheta}); // Should actually be flat due to the geometry
@@ -926,6 +940,10 @@ struct lambdajetpolarizationionsderived {
     histosRing.add("Ring/LeadJet/V0ProxyPairQA/hPairedV0Pt", "#Lambda #it{p}_{T};#it{p}_{T}^{#Lambda} (GeV/c);Counts", kTH1D, {axisConfigurations.axisPt});
     // Simple invariant mass plot for QA:
     histosRing.add("Ring/LeadJet/V0ProxyPairQA/hPairedV0Mass", "#Lambda Mass;m_{p#pi} (GeV/c^{2});Counts", kTH1D, {axisConfigurations.axisLambdaMass});
+    // Event-level checks for jet-Lambda correlation:
+    histosRing.add("Ring/LeadJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet", "hUnambiguousV0sPerEventWithJet;N_{V0s} per event with jet;Counts", kTH1D, {{15, 0, 15}});
+    histosRing.add("Ring/LeadP/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet", "hUnambiguousV0sPerEventWithJet;N_{V0s} per event with jet;Counts", kTH1D, {{15, 0, 15}});
+    histosRing.add("Ring/SubJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet", "hUnambiguousV0sPerEventWithJet;N_{V0s} per event with jet;Counts", kTH1D, {{15, 0, 15}});
 
     // ===============================
     // SigExtract3DInput/: multi-dimensional histograms for signal extraction, not meant to be viewed by hand
@@ -1192,10 +1210,15 @@ struct lambdajetpolarizationionsderived {
     // Kinematic QA histograms for diagnosing detector defficiencies (V0s and daughters here. The proxies are under KinematicsQA/<Proxy>/, booked further below):
     histos.add("KinematicsQA/V0/hV0Phi", "hV0Phi; #phi_{V0}; Counts", kTH1D, {axisConfigurations.axisPhi});
     histos.add("KinematicsQA/V0/hV0Eta", "hV0Eta; #eta_{V0}; Counts", kTH1D, {axisConfigurations.axisV0Eta});
-    histos.add("KinematicsQA/V0/hV0Pt", "hV0Pt; p_{T, V0}; Counts", kTH1D, {axisConfigurations.axisPt});
+    histos.add("KinematicsQA/V0/hV0Pt", "hV0Pt; p_{T}^{V0}; Counts", kTH1D, {axisConfigurations.axisPt});
     histos.add("KinematicsQA/V0/h2dV0PhiVsEta", "h2dV0PhiVsEta; #phi_{V0}; #eta_{V0}; Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisV0Eta});
     histos.add("KinematicsQA/V0/h2dV0PhiVsLeadJetPhi", "h2dV0PhiVsLeadJetPhi; #phi_{V0}; #phi_{Jet}; Counts", kTH2D, {axisConfigurations.axisPhi, axisConfigurations.axisPhi});
     histos.add("KinematicsQA/V0/h2dV0EtaVsLeadJetEta", "h2dV0EtaVsLeadJetEta; #eta_{V0}; #eta_{Jet}; Counts", kTH2D, {axisConfigurations.axisV0Eta, axisConfigurations.axisV0Eta});
+    histos.add("KinematicsQA/V0/h2dV0PtVsLeadJetPt", "h2dV0PtVsLeadJetPt; p_{T}^{V0}; p_{T}^{Jet}; Counts", kTH2D, {axisConfigurations.axisPt, axisConfigurations.axisJetPt});
+    // V0 vs Leading Jet -- Angular openings:
+    histos.add("KinematicsQA/V0/h2dV0DeltaRVsLeadJetPt", "h2dV0DeltaRVsLeadJetPt; #Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}}; p_{T}^{Jet}; Counts", kTH2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisJetPt});
+    histos.add("KinematicsQA/V0/h2dV0DeltaPhiVsLeadJetPt", "h2dV0DeltaPhiVsLeadJetPt; #Delta #phi = #phi_{V0}-#phi_{Jet}; p_{T}^{Jet}; Counts", kTH2D, {axisConfigurations.axisDeltaPhi, axisConfigurations.axisJetPt});
+    histos.add("KinematicsQA/V0/h2dV0DeltaEtaVsLeadJetPt", "h2dV0DeltaEtaVsLeadJetPt; #Delta #eta = #eta_{V0}-#eta_{Jet}; p_{T}^{Jet}; Counts", kTH2D, {axisConfigurations.axisDeltaEta, axisConfigurations.axisJetPt});
     // Pion or proton tracks:
     histos.add("KinematicsQA/V0dau/hPrPhi", "hPrPhi; #phi_{Pr}; Counts", kTH1D, {axisConfigurations.axisPhi});
     histos.add("KinematicsQA/V0dau/hPrEta", "hPrEta; #eta_{Pr}; Counts", kTH1D, {axisConfigurations.axisV0Eta});
@@ -1437,6 +1460,17 @@ struct lambdajetpolarizationionsderived {
       histos.add("FakePolDrivers/PhiAEE/LeadJet/p2dRingObservableVsPhiAEEVsProxyEta", "<#it{R}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/LeadP/p2dRingObservableVsPhiAEEVsProxyEta", "<#it{R}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/SubJet/p2dRingObservableVsPhiAEEVsProxyEta", "<#it{R}>_{SubJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+        // DeltaR dependency of signal to split PFF and Vorticity - A variation for the "global polarization"-like correction procedure with sine fits:
+      histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEta", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy});#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+      histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableDeltaRVsPhiAEEVsProxyEta", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy});#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+      histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEta", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy});#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+        // Same, but with a particle mass region split:
+      histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaInPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 InMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+      histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaInPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 InMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+      histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaInPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 InMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+      histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaOutOfPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 OutOfMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+      histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaOutOfPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 OutOfMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
+      histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaOutOfPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 OutOfMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       // A 3D split that allows for a proper signal extraction after separating the main drivers of fake polarization signal:
       histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableVsPhiAEEVsProxyEtaVsMass", "<#it{R}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy}; m_{p#pi};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEtaSigExtract, axisConfigurations.axisLambdaMassSigExtract});
       histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableVsPhiAEEVsProxyEtaVsMass", "<#it{R}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy}; m_{p#pi};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEtaSigExtract, axisConfigurations.axisLambdaMassSigExtract});
@@ -1612,7 +1646,7 @@ struct lambdajetpolarizationionsderived {
       histos.add("RzDiagnostics/LeadJet/p2dRingVsChiVsMass", ("<" + ringZSymbol + "> vs #chi vs Mass (LeadJet) (#hat{n} = cos(#chi)#hat{#phi} + sin(#chi)#hat{#theta});#chi_{LeadJet};m_{p#pi} (GeV/c^{2});<" + ringZSymbol + ">").c_str(), kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisLambdaMassSigExtract});
       histos.add("RzDiagnostics/LeadP/p2dRingVsChiVsMass", ("<" + ringZSymbol + "> vs #chi vs Mass (LeadP) (#hat{n} = cos(#chi)#hat{#phi} + sin(#chi)#hat{#theta});#chi_{LeadP};m_{p#pi} (GeV/c^{2});<" + ringZSymbol + ">").c_str(), kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisLambdaMassSigExtract});
       histos.add("RzDiagnostics/SubJet/p2dRingVsChiVsMass", ("<" + ringZSymbol + "> vs #chi vs Mass (SubJet) (#hat{n} = cos(#chi)#hat{#phi} + sin(#chi)#hat{#theta});#chi_{SubJet};m_{p#pi} (GeV/c^{2});<" + ringZSymbol + ">").c_str(), kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisLambdaMassSigExtract});
-      histos.add("RzDiagnostics/LeadJet/p2dRingVsDeltaPhiVsDeltaEta", ("<" + ringZSymbol + "> vs (#Delta#varphi_{jet}, #Delta#eta_{jet});#Delta#varphi_{jet}=#phi_{#Lambda} - #phi_{Jet};#eta_{#Lambda}-#eta_{Jet};<" + ringZSymbol + ">").c_str(), kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisDeltaEtaCoarse});
+      histos.add("RzDiagnostics/LeadJet/p2dRingVsDeltaPhiVsDeltaEta", ("<" + ringZSymbol + "> vs (#Delta#varphi_{jet}, #Delta#eta_{jet});#Delta#varphi_{jet}=#phi_{#Lambda} - #phi_{Jet};#eta_{#Lambda}-#eta_{Jet};<" + ringZSymbol + ">").c_str(), kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisDeltaEta});
       // R_perp = R - R_z, filled directly to store the proper error propagation (R and R_z share every candidate, thus are correlated):
       histos.add("RzDiagnostics/pRingPerpIntegrated", ("<#it{R}_{#perp}> per proxy; ;<#it{R}_{#perp}> = <#it{R}> - <" + ringZSymbol + ">").c_str(), kTProfile, {{3, 0, 3}});
       histos.get<TProfile>(HIST("RzDiagnostics/pRingPerpIntegrated"))->GetXaxis()->SetBinLabel(1, "LeadJet");
@@ -3094,6 +3128,7 @@ struct lambdajetpolarizationionsderived {
           if (leadJet.isValid) { // Using post-distortion/mixing variables for the jets
             histos.fill(HIST("KinematicsQA/V0/h2dV0PhiVsLeadJetPhi"), v0phi, leadJet.phi);
             histos.fill(HIST("KinematicsQA/V0/h2dV0EtaVsLeadJetEta"), v0eta, leadJet.eta);
+            histos.fill(HIST("KinematicsQA/V0/h2dV0PtVsLeadJetPt"), v0pt, leadJet.pt);
           }
           // Proton-like daughter:
           histos.fill(HIST("KinematicsQA/V0dau/hPrPhi"), protonLikePhi);
@@ -3337,6 +3372,11 @@ struct lambdajetpolarizationionsderived {
               ringObservableOverLeadJetZ = ringCacheLeadJet.ringObservable / leadJetZ;
             else
               ringObservableOverLeadJetZ = 0.0; // A simple guard. May not be the best, but works
+
+            const float deltaR = std::sqrt(deltaEtaLeadJet * deltaEtaLeadJet + ringCacheLeadJet.deltaPhi * ringCacheLeadJet.deltaPhi); // TODO: This information is already in cosTheta stored in ringCache. Reuse?
+            histos.fill(HIST("KinematicsQA/V0/h2dV0DeltaRVsLeadJetPt"), deltaR, leadJet.pt);
+            histos.fill(HIST("KinematicsQA/V0/h2dV0DeltaPhiVsLeadJetPt"), ringCacheLeadJet.deltaPhi, leadJet.pt);
+            histos.fill(HIST("KinematicsQA/V0/h2dV0DeltaEtaVsLeadJetPt"), deltaEtaLeadJet, leadJet.pt);
           }
 
           float v0phiToFillHists = wrapToPiFast(v0phi); // A short wrap to reuse some predefined axes
@@ -3368,6 +3408,13 @@ struct lambdajetpolarizationionsderived {
             histosRing.fill(folderPath + HIST("/hRingObservableCounts"), ringCache.ringObservable);
             histosRing.fill(folderPath + HIST("/AngularDependence/pRingObservableDeltaPhi"), ringCache.deltaPhi, ringCache.ringObservable);
             histosRing.fill(folderPath + HIST("/AngularDependence/pRingObservableDeltaTheta"), ringCache.deltaTheta, ringCache.ringObservable);
+            // Dependencies on 2D angular aperture, in units of R (aperture in phi and eta units):
+            const float deltaEta = v0eta - proxy.eta;
+            const float deltaR = std::sqrt(deltaEta * deltaEta + ringCache.deltaPhi * ringCache.deltaPhi); // TODO: this is being calculated in a lot of different places. It is probably best to centralize it under ringCache or some struct like that!
+            histosRing.fill(folderPath + HIST("/AngularDependence/pRingObservableDeltaR"), deltaR, ringCache.ringObservable);
+            histosRing.fill(folderPath + HIST("/AngularDependence/p2dRingObservableDeltaRDeltaPhi"), deltaR, ringCache.deltaPhi, ringCache.ringObservable);
+            histosRing.fill(folderPath + HIST("/AngularDependence/p2dRingObservableDeltaRDeltaEta"), deltaR, deltaEta, ringCache.ringObservable);
+
             histosRing.fill(folderPath + HIST("/EtaDependence/pRingObservableEtaLambda"), v0eta, ringCache.ringObservable);
             histosRing.fill(folderPath + HIST("/EtaDependence/pRingObservableProxyEta"), proxy.eta, ringCache.ringObservable);
             histosRing.fill(folderPath + HIST("/pRingObservableIntegrated"), 0., ringCache.ringObservable);
@@ -3684,6 +3731,18 @@ struct lambdajetpolarizationionsderived {
             histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsMass"), deltaPhiLambdaProtonStar, v0LambdaLikeMass, ringCache.ringObservable);
             histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsProxyEta"), deltaPhiLambdaProtonStar, proxy.eta, ringCache.ringObservable);
             histos.fill(phiAeeFolderPath + HIST("/p3dRingObservableVsPhiAEEVsProxyEtaVsMass"), deltaPhiLambdaProtonStar, proxy.eta, v0LambdaLikeMass, ringCache.ringObservable);
+
+            // Trying to split PFF polarization and vorticity polarization dependencies via DeltaR (+ bins to do the "global polarization"-like correction procedure):
+            const float deltaEta = v0eta - proxy.eta;
+            const float deltaPhi = wrapToPiFast(v0phi - proxy.phi);
+            const float deltaR = std::sqrt(deltaEta * deltaEta + deltaPhi * deltaPhi);
+            histos.fill(phiAeeFolderPath + HIST("/p3dRingObservableDeltaRVsPhiAEEVsProxyEta"), deltaR, deltaPhiLambdaProtonStar, proxy.eta, ringCache.ringObservable);
+            // Splitting in mass to have a first-order estimate of signal extraction, without a full THnSparse as a TProfile4D stand-in:
+            if (v0InMassPeak)
+              histos.fill(phiAeeFolderPath + HIST("/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaInPeak"), deltaR, deltaPhiLambdaProtonStar, proxy.eta, ringCache.ringObservable);
+            else
+              histos.fill(phiAeeFolderPath + HIST("/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaOutOfPeak"), deltaR, deltaPhiLambdaProtonStar, proxy.eta, ringCache.ringObservable);
+
             if (proxyEtaPos) {
               histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsMassPosProxyEta"), deltaPhiLambdaProtonStar, v0LambdaLikeMass, ringCache.ringObservable);
               histos.fill(phiAeeFolderPath + HIST("/p2dRingObservableVsPhiAEEVsProxyEtaSign"), deltaPhiLambdaProtonStar, 0.5, ringCache.ringObservable);
@@ -3885,6 +3944,7 @@ struct lambdajetpolarizationionsderived {
               fillPerV0Subtraction(ProxyTypeTag<kLeadP>, leadP, ringCacheLeadP, ownRingCacheLeadP);
             if (doResamplingPassQA)
               histos.fill(HIST("IntegratedCuts/LeadP/pRingVsResamplingPass"), idxResampling, ringCacheLeadP.ringObservable);
+            histos.fill(HIST("Ring/LeadP/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
           }
 
           // Polarization profiles (no proxy needed):
@@ -3937,6 +3997,7 @@ struct lambdajetpolarizationionsderived {
             if (doResamplingPassQA)
               histos.fill(HIST("IntegratedCuts/LeadJet/pRingVsResamplingPass"), idxResampling, ringCacheLeadJet.ringObservable);
             histos.fill(HIST("IntegratedCuts/LeadJet/pRingVsNV0s"), nLambdaLikeV0s, ringCacheLeadJet.ringObservable);
+            histos.fill(HIST("Ring/LeadJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
 
             // Binary search using the pre-fetched axes for delta method of error bar estimation:
             const int binPt = mAxisPt->FindBin(v0pt);
@@ -3997,6 +4058,7 @@ struct lambdajetpolarizationionsderived {
               fillPerV0Subtraction(ProxyTypeTag<kSubJet>, subJet, ringCacheSubJet, ownRingCacheSubJet);
             if (doResamplingPassQA)
               histos.fill(HIST("IntegratedCuts/SubJet/pRingVsResamplingPass"), idxResampling, ringCacheSubJet.ringObservable);
+            histos.fill(HIST("Ring/SubJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
           }
 
           // Distorted-reference contamination check -- How much true signal leaks into this fake-signal estimator?
