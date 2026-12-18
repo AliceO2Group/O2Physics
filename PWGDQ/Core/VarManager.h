@@ -1115,6 +1115,16 @@ class VarManager : public TObject
     kDeltaR2,
     kDeltaR,
     kVertexingQuadProcCode,
+    kDeltaRLeptonTrackMin,
+    kDeltaRLeptonTrackMax,
+    kDeltaPhiDileptonDitrack,
+    kPtBalanceDileptonDitrack,
+    kCosThetaDileptonQuadHelicity,
+    kCosThetaTrackDitrackHelicity,
+    kPhiDecayPlanes,
+    kCosOpenDileptonTrackMax,
+    kCosOpenDileptonTrackMin,
+    kCosOpenTracksQuadRest,
 
     // DQ-HF correlation variables
     kMassCharmHadron,
@@ -1641,6 +1651,8 @@ class VarManager : public TObject
   static void FillPairVn(T1 const& t1, T2 const& t2, float* values = nullptr);
   template <int candidateType, typename T1, typename T2, typename T3>
   static void FillDileptonTrackTrack(T1 const& dilepton, T2 const& hadron1, T3 const& hadron2, float* values = nullptr);
+  template <int candidateType, typename T1>
+  static void FillDileptonTrackTrackTopology(T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values = nullptr);
   template <int candidateType, uint32_t collFillMap, uint32_t fillMap, typename C, typename T1>
   static void FillDileptonTrackTrackVertexing(C const& collision, T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values);
   template <typename T>
@@ -7148,6 +7160,71 @@ void VarManager::FillDileptonTrackTrack(T1 const& dilepton, T2 const& hadron1, T
 }
 
 //__________________________________________________________________
+template <int candidateType, typename T1>
+void VarManager::FillDileptonTrackTrackTopology(T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values)
+{
+  if (!values) {
+    values = static_cast<float*>(fgValues);
+  }
+
+  if (fgUsedVars[kDeltaRLeptonTrackMin] || fgUsedVars[kDeltaRLeptonTrackMax] || fgUsedVars[kDeltaPhiDileptonDitrack] || fgUsedVars[kPtBalanceDileptonDitrack] || fgUsedVars[kCosThetaDileptonQuadHelicity] || fgUsedVars[kCosThetaTrackDitrackHelicity] || fgUsedVars[kPhiDecayPlanes] || fgUsedVars[kCosOpenDileptonTrackMax] || fgUsedVars[kCosOpenDileptonTrackMin] || fgUsedVars[kCosOpenTracksQuadRest]) {
+    double leptonMass = o2::constants::physics::MassElectron;
+    double hadronMass = o2::constants::physics::MassPionCharged;
+    if (candidateType == kChictoJpsiEE) {
+      hadronMass = o2::constants::physics::MassElectron;
+    }
+    if (candidateType == kNonResonantToKpKmPiPi) {
+      leptonMass = o2::constants::physics::MassKaonCharged;
+    }
+
+    ROOT::Math::PtEtaPhiMVector v1(lepton1.pt(), lepton1.eta(), lepton1.phi(), leptonMass);
+    ROOT::Math::PtEtaPhiMVector v2(lepton2.pt(), lepton2.eta(), lepton2.phi(), leptonMass);
+    ROOT::Math::PtEtaPhiMVector v3(track1.pt(), track1.eta(), track1.phi(), hadronMass);
+    ROOT::Math::PtEtaPhiMVector v4(track2.pt(), track2.eta(), track2.phi(), hadronMass);
+    // using negative sign convention for the first track
+    if (lepton1.sign() > 0 && lepton2.sign() < 0) {
+      std::swap(v1, v2);
+    }
+    if (track1.sign() > 0 && track2.sign() < 0) {
+      std::swap(v3, v4);
+    }
+    ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
+    ROOT::Math::PtEtaPhiMVector v34 = v3 + v4;
+    ROOT::Math::PtEtaPhiMVector v1234 = v12 + v34;
+
+    float deltaR13 = ROOT::Math::VectorUtil::DeltaR(v1, v3);
+    float deltaR14 = ROOT::Math::VectorUtil::DeltaR(v1, v4);
+    float deltaR23 = ROOT::Math::VectorUtil::DeltaR(v2, v3);
+    float deltaR24 = ROOT::Math::VectorUtil::DeltaR(v2, v4);
+    values[kDeltaRLeptonTrackMin] = std::min(std::min(deltaR13, deltaR14), std::min(deltaR23, deltaR24));
+    values[kDeltaRLeptonTrackMax] = std::max(std::max(deltaR13, deltaR14), std::max(deltaR23, deltaR24));
+    values[kDeltaPhiDileptonDitrack] = std::abs(ROOT::Math::VectorUtil::DeltaPhi(v12, v34));
+    values[kPtBalanceDileptonDitrack] = (v12.Pt() - v34.Pt()) / (v12.Pt() + v34.Pt());
+
+    // quadruplet rest frame
+    ROOT::Math::Boost boostv1234{v1234.BoostToCM()};
+    ROOT::Math::XYZVector v1_CM{boostv1234(v1).Vect()};
+    ROOT::Math::XYZVector v2_CM{boostv1234(v2).Vect()};
+    ROOT::Math::XYZVector v3_CM{boostv1234(v3).Vect()};
+    ROOT::Math::XYZVector v4_CM{boostv1234(v4).Vect()};
+    ROOT::Math::XYZVector v12_CM{boostv1234(v12).Vect()};
+    float cosOpen3 = ROOT::Math::VectorUtil::CosTheta(v12_CM, v3_CM);
+    float cosOpen4 = ROOT::Math::VectorUtil::CosTheta(v12_CM, v4_CM);
+    values[kCosOpenDileptonTrackMax] = std::max(cosOpen3, cosOpen4);
+    values[kCosOpenDileptonTrackMin] = std::min(cosOpen3, cosOpen4);
+    values[kCosOpenTracksQuadRest] = ROOT::Math::VectorUtil::CosTheta(v3_CM, v4_CM);
+    values[kCosThetaDileptonQuadHelicity] = ROOT::Math::VectorUtil::CosTheta(v12_CM, v1234.Vect());
+    values[kPhiDecayPlanes] = ROOT::Math::VectorUtil::Angle(v1_CM.Cross(v2_CM), v3_CM.Cross(v4_CM));
+
+    // ditrack rest frame, positive track
+    ROOT::Math::Boost boostv34{v34.BoostToCM()};
+    ROOT::Math::XYZVector v4_CM34{boostv34(v4).Vect()};
+    ROOT::Math::XYZVector v1234_CM34{boostv34(v1234).Vect()};
+    values[kCosThetaTrackDitrackHelicity] = ROOT::Math::VectorUtil::CosTheta(v4_CM34, -v1234_CM34);
+  }
+}
+
+//__________________________________________________________________
 template <int candidateType, uint32_t collFillMap, uint32_t fillMap, typename C, typename T1>
 void VarManager::FillDileptonTrackTrackVertexing(C const& collision, T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values)
 {
@@ -7236,6 +7313,8 @@ void VarManager::FillDileptonTrackTrackVertexing(C const& collision, T1 const& l
       values[kVertexingTauzProjected] = o2::dqconstants::InvalidValueF;
       values[kVertexingTauxyProjected] = o2::dqconstants::InvalidValueF;
       values[kVertexingTauxyzProjected] = o2::dqconstants::InvalidValueF;
+      values[kVertexingChi2PCA] = o2::dqconstants::InvalidValueF;
+      values[kCosPointingAngle] = o2::dqconstants::InvalidValueF;
       return;
     }
 
@@ -7399,10 +7478,10 @@ void VarManager::FillDileptonTrackTrackVertexing(C const& collision, T1 const& l
     values[kVertexingTauxyErr] = values[kVertexingLxyErr] * KFGeoFourProng.GetMass() / (KFGeoFourProng.GetPt() * o2::constants::physics::LightSpeedCm2NS);
     values[kVertexingTauzErr] = values[kVertexingLzErr] * KFGeoFourProng.GetMass() / (std::abs(KFGeoFourProng.GetPz()) * o2::constants::physics::LightSpeedCm2NS);
     values[kVertexingChi2PCA] = KFGeoFourProng.GetChi2();
-    values[kCosPointingAngle] = (std::sqrt(dxQuadlet2PV * dxQuadlet2PV) * v1234.Px() +
-                                 std::sqrt(dyQuadlet2PV * dyQuadlet2PV) * v1234.Py() +
-                                 std::sqrt(dzQuadlet2PV * dzQuadlet2PV) * v1234.Pz()) /
-                                (v1234.P() * values[VarManager::kVertexingLxyz]);
+    values[kCosPointingAngle] = (dxQuadlet2PV * KFGeoFourProng.GetPx() +
+                                 dyQuadlet2PV * KFGeoFourProng.GetPy() +
+                                 dzQuadlet2PV * KFGeoFourProng.GetPz()) /
+                                (KFGeoFourProng.GetP() * values[VarManager::kVertexingLxyz]);
     // // run 2 definitions: Decay length projected onto the momentum vector of the candidate
     values[kVertexingLzProjected] = (dzQuadlet2PV * KFGeoFourProng.GetPz()) / std::sqrt(KFGeoFourProng.GetPz() * KFGeoFourProng.GetPz());
     values[kVertexingLxyProjected] = (dxQuadlet2PV * KFGeoFourProng.GetPx()) + (dyQuadlet2PV * KFGeoFourProng.GetPy());
