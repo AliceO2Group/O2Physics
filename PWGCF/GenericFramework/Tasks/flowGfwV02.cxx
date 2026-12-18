@@ -103,19 +103,19 @@ enum DerivedSelectionRow : int {
   DerivedVtxZ,
   DerivedSelectionRows
 };
-constexpr int DerivedSelectionCols = 3; 
+constexpr int DerivedSelectionCols = 3;
 constexpr int DerivedTrackRows = DerivedPID;
-constexpr uint64_t NoDerivedBit = 0; 
+constexpr uint64_t NoDerivedBit = 0;
 constexpr std::array<const char*, DerivedSelectionRows> DerivedRowName = {"DCAxy", "DCAz", "TPCXrows", "TPCCls", "Chi2TPC", "Chi2ITS", "ITSCls", "PID", "VtxZ"};
 constexpr std::array<const char*, DerivedSelectionCols> DerivedColName = {"loose", "medium", "tight"};
 // Zero means that level is not stored. Medium is the producer nominal bit.
 constexpr std::array<std::array<uint64_t, DerivedSelectionCols>, DerivedTrackRows> DerivedTrackBits = {{{{NoDerivedBit, o2::aod::gfwtrack::kDCAxy, o2::aod::gfwtrack::kDCAxyTight}},
-                                                                                                       {{NoDerivedBit, o2::aod::gfwtrack::kDCAz, o2::aod::gfwtrack::kDCAzTight}},
-                                                                                                       {{o2::aod::gfwtrack::kTPCXrowsLoose, o2::aod::gfwtrack::kTPCXrows, o2::aod::gfwtrack::kTPCXrowsTight}},
-                                                                                                       {{o2::aod::gfwtrack::kTPCClsLoose, o2::aod::gfwtrack::kTPCCls, o2::aod::gfwtrack::kTPCClsTight}},
-                                                                                                       {{o2::aod::gfwtrack::kChi2TPCLoose, o2::aod::gfwtrack::kChi2TPC, NoDerivedBit}},
-                                                                                                       {{NoDerivedBit, o2::aod::gfwtrack::kChi2ITS, o2::aod::gfwtrack::kChi2ITSTight}},
-                                                                                                       {{o2::aod::gfwtrack::kITSClsLoose, o2::aod::gfwtrack::kITSCls, NoDerivedBit}}}};
+                                                                                                        {{NoDerivedBit, o2::aod::gfwtrack::kDCAz, o2::aod::gfwtrack::kDCAzTight}},
+                                                                                                        {{o2::aod::gfwtrack::kTPCXrowsLoose, o2::aod::gfwtrack::kTPCXrows, o2::aod::gfwtrack::kTPCXrowsTight}},
+                                                                                                        {{o2::aod::gfwtrack::kTPCClsLoose, o2::aod::gfwtrack::kTPCCls, o2::aod::gfwtrack::kTPCClsTight}},
+                                                                                                        {{o2::aod::gfwtrack::kChi2TPCLoose, o2::aod::gfwtrack::kChi2TPC, NoDerivedBit}},
+                                                                                                        {{NoDerivedBit, o2::aod::gfwtrack::kChi2ITS, o2::aod::gfwtrack::kChi2ITSTight}},
+                                                                                                        {{o2::aod::gfwtrack::kITSClsLoose, o2::aod::gfwtrack::kITSCls, NoDerivedBit}}}};
 constexpr std::array<const char*, DerivedTrackRows> DerivedTrackAvailable = {"medium, tight", "medium, tight", "loose, medium, tight", "loose, medium, tight", "loose, medium", "medium, tight", "loose, medium"};
 constexpr std::array<int, DerivedSelectionCols> DerivedPidWindow = {o2::aod::gfwtrack::PidWindowLoose, o2::aod::gfwtrack::PidWindowNominal, o2::aod::gfwtrack::PidWindowTight};
 constexpr std::array<uint16_t, DerivedSelectionCols> DerivedVertexBit = {o2::aod::gfwcollision::kVtxZ, o2::aod::gfwcollision::kVtxZTight, o2::aod::gfwcollision::kVtxZTighter};
