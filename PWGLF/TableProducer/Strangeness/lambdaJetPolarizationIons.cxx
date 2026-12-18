@@ -214,8 +214,8 @@ struct lambdajetpolarizationions {
     Configurable<int> v0TypeSelection{"v0TypeSelection", 1, "select on a certain V0 type (leave negative if no selection desired)"};
 
     Configurable<float> rapidityCut{"rapidityCut", 1.0f, "rapidity"}; // This is actually a physics cut, not a proper acceptance cut
-    // Selection criteria: acceptance
-    // Configurable<float> daughterEtaCut{"daughterEtaCut", 0.9f, "max eta for daughters"}; // Default is 0.8. Changed to 0.9 to agree with jet selection. TODO: test the impact/biasing of this!
+    // Selection criteria: acceptance of daughters
+    Configurable<float> daughterEtaCut{"daughterEtaCut", 999.f, "max eta for daughters (in abs value)"}; // Default is 0.8f in LF analyses. Set configurable to a null-cut value
 
     // Standard 5 topological criteria -- Closed a bit more for the Lambda analysis
     Configurable<float> v0cospa{"v0cospa", 0.995, "min V0 CosPA"};              // Default is 0.97
@@ -608,6 +608,8 @@ struct lambdajetpolarizationions {
       {"V0 cosPA", true},
       {"DCA_{V0 daughters}", true},
       {"|y_{#Lambda}|", v0Selections.rapidityCut > 0.f},
+      {"|#eta_{Dau}| (pos)", v0Selections.daughterEtaCut < 999.f},
+      {"|#eta_{Dau}| (neg)", v0Selections.daughterEtaCut < 999.f},
       {"K^{0}_{S} mass rejection", v0Selections.compMassRejection >= 0.f},
       {"ITS clusters (pos)", v0Selections.minITSclusters > 0},
       {"ITS #chi^{2}/N_{cls} (pos)", v0Selections.maxITSchi2PerNcls < 1e8},
@@ -1339,6 +1341,14 @@ struct lambdajetpolarizationions {
 
     // rapidity cuts (this is actually a physics cut, moreso than being an acceptance cut):
     if (std::fabs(v0.yLambda()) > v0Selections.rapidityCut)
+      return false;
+    v0SelCounter.fill();
+
+    // Actual acceptance cut on daughters:
+    if (std::fabs(posTrackExtra.eta()) > v0Selections.daughterEtaCut)
+      return false;
+    v0SelCounter.fill();
+    if (std::fabs(negTrackExtra.eta()) > v0Selections.daughterEtaCut)
       return false;
     v0SelCounter.fill();
 
