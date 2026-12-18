@@ -173,22 +173,22 @@ constexpr std::array<histmanager::HistInfo<DndetaHist>, kDndetaHistLast> HistTab
     {kCent, o2::framework::HistType::kTH1F, "hCent", "Centrality; Centrality (%); Entries"},
     {kPosZVsCent, o2::framework::HistType::kTH2F, "hPosZVsCent", "Vertex z vs centrality; V_{Z} (cm); Centrality (%)"},
     // data
-    {kDataDndeta, o2::framework::HistType::kTHnSparseF, "hDndeta", "Tracks; V_{Z} (cm); Centrality (%); #eta; #varphi; Track type; k*/Q_{3} (GeV/#it{c});"},
-    {kDataDndetaMb, o2::framework::HistType::kTHnSparseF, "hDndetaMb", "Tracks (MB); V_{Z} (cm); #eta; #varphi; k*/Q_{3} (GeV/#it{c});"},
+    {kDataDndeta, o2::framework::HistType::kCompactTHnSparseF, "hDndeta", "Tracks; V_{Z} (cm); Centrality (%); #eta; #varphi; Track type; k*/Q_{3} (GeV/#it{c});"},
+    {kDataDndetaMb, o2::framework::HistType::kCompactTHnSparseF, "hDndetaMb", "Tracks (MB); V_{Z} (cm); #eta; #varphi; k*/Q_{3} (GeV/#it{c});"},
     // mc: generated
     {kGenPosZ, o2::framework::HistType::kTH1F, "hPosZ", "Generated vertex z; V_{Z,gen} (cm); Entries"},
     {kGenPosZVsCent, o2::framework::HistType::kTH2F, "hPosZVsCent", "Generated vertex z vs centrality; V_{Z,gen} (cm); Centrality_{gen} (%)"},
     {kGenAssocRecoPosZ, o2::framework::HistType::kTH1F, "hAssocRecoPosZ", "Generated vertex z (with selected reco); V_{Z,gen} (cm); Entries"},
     {kGenAssocRecoPosZVsCent, o2::framework::HistType::kTH2F, "hAssocRecoPosZVsCent", "Generated vertex z vs centrality (with selected reco); V_{Z,gen} (cm); Centrality_{gen} (%)"},
-    {kGenDndeta, o2::framework::HistType::kTHnSparseF, "hDndeta", "Generated primaries; V_{Z,gen} (cm); Centrality_{gen} (%); #eta; #varphi; k*/Q_{3} (GeV/#it{c});"},
-    {kGenAssocRecoDndeta, o2::framework::HistType::kTHnSparseF, "hAssocRecoDndeta", "Generated primaries (with selected reco); V_{Z,gen} (cm); Centrality_{gen} (%); #eta; #varphi; Species; p_{T} variation; k*/Q_{3} (GeV/#it{c});"},
-    {kGenAssocRecoDndetaMb, o2::framework::HistType::kTHnSparseF, "hAssocRecoDndetaMb", "Generated primaries (with selected reco, MB); V_{Z,gen} (cm); #eta; #varphi; Species; k*/Q_{3} (GeV/#it{c});"},
+    {kGenDndeta, o2::framework::HistType::kCompactTHnSparseF, "hDndeta", "Generated primaries; V_{Z,gen} (cm); Centrality_{gen} (%); #eta; #varphi; k*/Q_{3} (GeV/#it{c});"},
+    {kGenAssocRecoDndeta, o2::framework::HistType::kCompactTHnSparseF, "hAssocRecoDndeta", "Generated primaries (with selected reco); V_{Z,gen} (cm); Centrality_{gen} (%); #eta; #varphi; Species; p_{T} variation; k*/Q_{3} (GeV/#it{c});"},
+    {kGenAssocRecoDndetaMb, o2::framework::HistType::kCompactTHnSparseF, "hAssocRecoDndetaMb", "Generated primaries (with selected reco, MB); V_{Z,gen} (cm); #eta; #varphi; Species; k*/Q_{3} (GeV/#it{c});"},
     // mc: reconstructed
     {kRecoPosZ, o2::framework::HistType::kTH1F, "hPosZ", "Reconstructed vertex z; V_{Z} (cm); Entries"},
     {kRecoCent, o2::framework::HistType::kTH1F, "hCent", "Reconstructed centrality; Centrality (%); Entries"},
     {kRecoPosZVsCent, o2::framework::HistType::kTH2F, "hPosZVsCent", "Reconstructed vertex z vs centrality; V_{Z} (cm); Centrality (%)"},
-    {kRecoDndeta, o2::framework::HistType::kTHnSparseF, "hDndeta", "Reconstructed tracks; V_{Z} (cm); Centrality (%); #eta; #varphi; Track class; k*/Q_{3} (GeV/#it{c});"},
-    {kRecoDndetaMb, o2::framework::HistType::kTHnSparseF, "hDndetaMb", "Reconstructed tracks (MB); V_{Z} (cm); #eta; #varphi; Track class; k*/Q_{3} (GeV/#it{c});"},
+    {kRecoDndeta, o2::framework::HistType::kCompactTHnSparseF, "hDndeta", "Reconstructed tracks; V_{Z} (cm); Centrality (%); #eta; #varphi; Track class; k*/Q_{3} (GeV/#it{c});"},
+    {kRecoDndetaMb, o2::framework::HistType::kCompactTHnSparseF, "hDndetaMb", "Reconstructed tracks (MB); V_{Z} (cm); #eta; #varphi; Track class; k*/Q_{3} (GeV/#it{c});"},
     // mc: event and signal loss
     {kLossEvents, o2::framework::HistType::kTH1F, "hEvents", "Generated events; ; Entries"},
     {kLossCentGen, o2::framework::HistType::kTH1F, "hCentGen", "Generated events; Centrality_{gen} (%); Entries"},
@@ -208,9 +208,9 @@ constexpr std::array<histmanager::HistInfo<DndetaHist>, kDndetaHistLast> HistTab
     {kCorrNpvVsFt0c, o2::framework::HistType::kTH2F, "hNpvVsFt0c", "N_{PV} vs FT0C; N_{PV contributors}; FT0C amplitude"},
     // strangeness
     {kStrangePosZVsCent, o2::framework::HistType::kTH2F, "hPosZVsCent", "Vertex z vs centrality; V_{Z} (cm); Centrality (%)"},
-    {kK0shortCentEtaMass, o2::framework::HistType::kTH3F, "hK0shortCentEtaMass", "K^{0}_{S}; Centrality (%); #eta; m_{#pi#pi} (GeV/#it{c}^{2})"},
-    {kLambdaCentEtaMass, o2::framework::HistType::kTH3F, "hLambdaCentEtaMass", "#Lambda; Centrality (%); #eta; m_{p#pi} (GeV/#it{c}^{2})"},
-    {kAntiLambdaCentEtaMass, o2::framework::HistType::kTH3F, "hAntiLambdaCentEtaMass", "#bar{#Lambda}; Centrality (%); #eta; m_{p#pi} (GeV/#it{c}^{2})"},
+    {kK0shortCentEtaMass, o2::framework::HistType::kCompactTHnSparseF, "hK0shortCentEtaMass", "K^{0}_{S}; Centrality (%); #eta; m_{#pi#pi} (GeV/#it{c}^{2})"},
+    {kLambdaCentEtaMass, o2::framework::HistType::kCompactTHnSparseF, "hLambdaCentEtaMass", "#Lambda; Centrality (%); #eta; m_{p#pi} (GeV/#it{c}^{2})"},
+    {kAntiLambdaCentEtaMass, o2::framework::HistType::kCompactTHnSparseF, "hAntiLambdaCentEtaMass", "#bar{#Lambda}; Centrality (%); #eta; m_{p#pi} (GeV/#it{c}^{2})"},
   }};
 
 // ---------------------------------------------------------------------------

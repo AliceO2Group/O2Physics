@@ -119,15 +119,15 @@ struct resonanceqa {
   double massPi = o2::constants::physics::MassPiPlus;
   double massKa = o2::constants::physics::MassKPlus;
   double massPr = 0.938272088f;
-  double rapidity;
-  double genMass, recMass, resolution;
+  double rapidity{};
+  double genMass{}, recMass{}, resolution{};
   double mass{0.};
   double mass_roat{0.};
   double pT{0.};
   double pT_roat{0.};
-  array<float, 3> pvec0;
-  array<float, 3> pvec1;
-  array<float, 3> pvec1_roat;
+  array<float, 3> pvec0{};
+  array<float, 3> pvec1{};
+  array<float, 3> pvec1_roat{};
   template <typename T>
   bool selectionTrack(const T& candidate)
   {

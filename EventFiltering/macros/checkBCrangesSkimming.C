@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <regex>
@@ -183,7 +184,7 @@ void checkNearbyBCs(std::vector<selectedFrames>& frames, ULong64_t bcDiffToleran
 // Get RunNumber
 std::string getRunNumber(const std::string& fileName)
 {
-  std::string runNumber = "";
+  std::string runNumber;
   std::regex re("/5[0-9]*");
   std::smatch match;
   if (std::regex_search(fileName, match, re)) {
@@ -616,9 +617,9 @@ void checkBCrangesSkimming(std::string AnaFileName = "AnalysisResults.root", std
     hNumMatchesInSkimmed.SetBinError(i + 1, rmsNumPairedTrigger[i]);
   }
 
-  TH1D* hTriggerEff; // Ratio of the total number of triggers in skimmed data to that in original data (not the real efficiency since the downscalings are removed in skimmed for this QA)
-  TH1D *hOriginalSinglesRatio, *hOriginalDoublesRatio, *hOriginalMultiplesRatio;
-  TH1D *hSkimmedSinglesRatio, *hSkimmedDoublesRatio, *hSkimmedMultiplesRatio;
+  TH1D* hTriggerEff = nullptr; // Ratio of the total number of triggers in skimmed data to that in original data (not the real efficiency since the downscalings are removed in skimmed for this QA)
+  TH1D *hOriginalSinglesRatio = nullptr, *hOriginalDoublesRatio = nullptr, *hOriginalMultiplesRatio = nullptr;
+  TH1D *hSkimmedSinglesRatio = nullptr, *hSkimmedDoublesRatio = nullptr, *hSkimmedMultiplesRatio = nullptr;
 
   hTriggerEff = dynamic_cast<TH1D*>(hSkimmedTotal.Clone("hTriggerEff"));
   hTriggerEff->SetTitle((runNumber + " skimmed efficiency;; Skimmed / Original").data());

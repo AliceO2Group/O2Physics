@@ -16,7 +16,6 @@
 #include <TCollection.h>
 #include <TDirectoryFile.h>
 #include <TFile.h>
-#include <TList.h>
 #include <TString.h>
 #include <TTree.h>
 
