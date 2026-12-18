@@ -318,15 +318,15 @@ struct PhiStrangeCorrelation {
     DEFINE_PRESLICE(phiCand, Phimeson, lf_selection_phi_candidate)
 
     // Associated Strangeness
-    DEFINE_PRESLICE(k0s, K0sReduced, v0)
-    DEFINE_PRESLICE(lambda, LambdaReduced, v0)
-    DEFINE_PRESLICE(antiLambda, AntiLambdaReduced, v0)
-    DEFINE_PRESLICE(xi, XiReduced, cascade)
-    DEFINE_PRESLICE(omega, OmegaReduced, cascade)
+    DEFINE_PRESLICE(k0s, K0sReduced, lf_selection_strange_reduced)
+    DEFINE_PRESLICE(lambda, LambdaReduced, lf_selection_strange_reduced)
+    DEFINE_PRESLICE(antiLambda, AntiLambdaReduced, lf_selection_strange_reduced)
+    DEFINE_PRESLICE(xi, XiReduced, lf_selection_strange_reduced)
+    DEFINE_PRESLICE(omega, OmegaReduced, lf_selection_strange_reduced)
 #undef DEFINE_PRESLICE
 
-    Preslice<aod::PionTracksData> pionTrackDataPerCollision = aod::track::collisionId;
-    Preslice<aod::PionTracksMcReco> pionTrackMcRecoPerCollision = aod::track::collisionId;
+    Preslice<aod::PionTracksData> pionTrackDataPerCollision = aod::lf_selection_pion_track::collisionId;
+    Preslice<aod::PionTracksMcReco> pionTrackMcRecoPerCollision = aod::lf_selection_pion_track::collisionId;
 
     Preslice<aod::McParticles> mcPartPerMcCollision = aod::mcparticle::mcCollisionId;
   } preslices;
