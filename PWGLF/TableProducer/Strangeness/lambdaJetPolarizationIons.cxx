@@ -214,8 +214,8 @@ struct lambdajetpolarizationions {
     Configurable<int> v0TypeSelection{"v0TypeSelection", 1, "select on a certain V0 type (leave negative if no selection desired)"};
 
     Configurable<float> rapidityCut{"rapidityCut", 1.0f, "rapidity"}; // This is actually a physics cut, not a proper acceptance cut
-    // Selection criteria: acceptance
-    // Configurable<float> daughterEtaCut{"daughterEtaCut", 0.9f, "max eta for daughters"}; // Default is 0.8. Changed to 0.9 to agree with jet selection. TODO: test the impact/biasing of this!
+    // Selection criteria: acceptance of daughters
+    Configurable<float> daughterEtaCut{"daughterEtaCut", 999.f, "max eta for daughters (in abs value)"}; // Default is 0.8f in LF analyses. Set configurable to a null-cut value
 
     // Standard 5 topological criteria -- Closed a bit more for the Lambda analysis
     Configurable<float> v0cospa{"v0cospa", 0.995, "min V0 CosPA"};              // Default is 0.97
@@ -230,7 +230,7 @@ struct lambdajetpolarizationions {
     Configurable<float> lambdaLifetimeCut{"lambdaLifetimeCut", 30., "lifetime cut (c*tau) for Lambda (cm)"}; // For soft Lambdas, expect V0Radius < 30 cm. For hard ones, it can be > 30 cm.
 
     // invariant mass selection
-    Configurable<float> compMassRejection{"compMassRejection", -1, "Competing mass rejection (GeV/#it{c}^{2})"}; // This was creating bumps in the pp analysis code's invariant mass. Turned off for now.
+    Configurable<float> compMassRejection{"compMassRejection", -1, "Competing mass rejection (GeV/c^2)"}; // This was creating bumps in the pp analysis code's invariant mass. Turned off for now.
 
     // Track quality
     Configurable<int> minTPCrows{"minTPCrows", 70, "minimum TPC crossed rows"};
@@ -608,6 +608,8 @@ struct lambdajetpolarizationions {
       {.label = "V0 cosPA", .enabled = true},
       {.label = "DCA_{V0 daughters}", .enabled = true},
       {.label = "|y_{#Lambda}|", .enabled = v0Selections.rapidityCut > 0.f},
+      {.label = "|#eta_{Dau}| (pos)", .enabled = v0Selections.daughterEtaCut < 999.f},
+      {.label = "|#eta_{Dau}| (neg)", .enabled = v0Selections.daughterEtaCut < 999.f},
       {.label = "K^{0}_{S} mass rejection", .enabled = v0Selections.compMassRejection >= 0.f},
       {.label = "ITS clusters (pos)", .enabled = v0Selections.minITSclusters > 0},
       {.label = "ITS #chi^{2}/N_{cls} (pos)", .enabled = v0Selections.maxITSchi2PerNcls < 1e8},
@@ -661,7 +663,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");           // String built in place to avoid temporary strings
       hSelectionV0s->GetXaxis()->SetBinLabel(i + 1, lbl.c_str()); // First non-underflow bin is bin 1
     }
 
@@ -672,7 +674,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       h2dSelectionLambdaMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
 
@@ -683,7 +685,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       h2dSelectionAntiLambdaMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
     ////////////////////////////////////////////////
@@ -707,7 +709,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < jetTrackSelectionLabels.size(); ++i) {
       auto lbl = jetTrackSelectionLabels[i].label;
       if (!jetTrackSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       hSelectionJetTracks->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
     ////////////////////////////////////////////////
@@ -1339,6 +1341,14 @@ struct lambdajetpolarizationions {
 
     // rapidity cuts (this is actually a physics cut, moreso than being an acceptance cut):
     if (std::fabs(v0.yLambda()) > v0Selections.rapidityCut)
+      return false;
+    v0SelCounter.fill();
+
+    // Actual acceptance cut on daughters:
+    if (std::fabs(posTrackExtra.eta()) > v0Selections.daughterEtaCut)
+      return false;
+    v0SelCounter.fill();
+    if (std::fabs(negTrackExtra.eta()) > v0Selections.daughterEtaCut)
       return false;
     v0SelCounter.fill();
 
