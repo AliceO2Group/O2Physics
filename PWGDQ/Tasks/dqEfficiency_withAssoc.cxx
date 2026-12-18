@@ -5855,34 +5855,34 @@ struct AnalysisDileptonTrackTrack {
     // One directory for each combination of track doublet and quadruplet cuts
     if (!context.mOptions.get<bool>("processDummy")) {
       for (auto const& cutName : fDileptonCutNames) {
-        DefineHistograms(fHistMan, Form("Pairs_%s", cutName.Data()), fConfigAddDileptonHistogram.value.data());
+        defineHistograms(fHistMan, Form("Pairs_%s", cutName.Data()), fConfigAddDileptonHistogram.value.data());
       }
       for (uint32_t idcut = 0; idcut < fNDoubletCuts; ++idcut) {
         for (uint32_t icut = 0; icut < fNQuadrupletCuts; ++icut) {
-          DefineHistograms(fHistMan, Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          defineHistograms(fHistMan, Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
           // if the doublet cut is asymmetric, add also the opposite ordering of the doublet cut
           if (fDoubletCutMasks[idcut].first != fDoubletCutMasks[idcut].second) {
-            DefineHistograms(fHistMan, Form("QuadrupletSEMP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+            defineHistograms(fHistMan, Form("QuadrupletSEMP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
           }
-          DefineHistograms(fHistMan, Form("QuadrupletSEPP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
-          DefineHistograms(fHistMan, Form("QuadrupletSEMM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          defineHistograms(fHistMan, Form("QuadrupletSEPP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          defineHistograms(fHistMan, Form("QuadrupletSEMM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
           for (auto const& sig : fRecMCSignals) {
-            DefineHistograms(fHistMan, Form("QuadrupletMCMatched_%s_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data(), sig->GetName()), fConfigAddQuadrupletHistogram.value.data());
+            defineHistograms(fHistMan, Form("QuadrupletMCMatched_%s_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data(), sig->GetName()), fConfigAddQuadrupletHistogram.value.data());
           }
         }
         if (fNQuadrupletCuts == 0) {
-          DefineHistograms(fHistMan, Form("QuadrupletSEPM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          defineHistograms(fHistMan, Form("QuadrupletSEPM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
           if (fDoubletCutMasks[idcut].first != fDoubletCutMasks[idcut].second) {
-            DefineHistograms(fHistMan, Form("QuadrupletSEMP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+            defineHistograms(fHistMan, Form("QuadrupletSEMP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
           }
-          DefineHistograms(fHistMan, Form("QuadrupletSEPP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
-          DefineHistograms(fHistMan, Form("QuadrupletSEMM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          defineHistograms(fHistMan, Form("QuadrupletSEPP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          defineHistograms(fHistMan, Form("QuadrupletSEMM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
         }
       }
       for (auto const& sig : fGenMCSignals) {
-        DefineHistograms(fHistMan, Form("MCTruthGenQuad_%s", sig->GetName()), "");
-        DefineHistograms(fHistMan, Form("MCTruthGenQuadSel_%s", sig->GetName()), "");
-        DefineHistograms(fHistMan, Form("MCTruthGenQuadAccepted_%s", sig->GetName()), "");
+        defineHistograms(fHistMan, Form("MCTruthGenQuad_%s", sig->GetName()), "");
+        defineHistograms(fHistMan, Form("MCTruthGenQuadSel_%s", sig->GetName()), "");
+        defineHistograms(fHistMan, Form("MCTruthGenQuadAccepted_%s", sig->GetName()), "");
       }
     }
 
