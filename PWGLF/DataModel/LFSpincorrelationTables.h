@@ -54,6 +54,12 @@ DECLARE_SOA_COLUMN(ProtonPhi, protonPhi, float);                   //! Proton Ph
 DECLARE_SOA_COLUMN(ProtonIndex, protonIndex, int);                 //! Proton index
 DECLARE_SOA_COLUMN(PionIndex, pionIndex, int);                     //! Pion index
 DECLARE_SOA_COLUMN(DcaV0ToPV, dcaV0ToPV, float);                   //! DCA of V0 to primary vertex
+DECLARE_SOA_COLUMN(K0sCompetingMass, k0sCompetingMass, float);     //! Invariant mass under the pi+pi- hypothesis
+DECLARE_SOA_COLUMN(ProtonTPCNSigma, protonTPCNSigma, float);
+DECLARE_SOA_COLUMN(PionTPCNSigma, pionTPCNSigma, float);
+DECLARE_SOA_COLUMN(TpcPosNClsCrossedRows, tpcPosNClsCrossedRows, int);
+DECLARE_SOA_COLUMN(TpcNegNClsCrossedRows, tpcNegNClsCrossedRows, int);
+DECLARE_SOA_COLUMN(Ctau, ctau, float);
 
 } // namespace lambdapair
 DECLARE_SOA_TABLE(LambdaPairs, "AOD", "LAMBDAPAIR",
@@ -75,7 +81,13 @@ DECLARE_SOA_TABLE(LambdaPairs, "AOD", "LAMBDAPAIR",
                   lambdapair::ProtonPhi,
                   lambdapair::ProtonIndex,
                   lambdapair::PionIndex,
-                  lambdapair::DcaV0ToPV);
+                  lambdapair::DcaV0ToPV,
+                  lambdapair::K0sCompetingMass,
+                  lambdapair::ProtonTPCNSigma,
+                  lambdapair::PionTPCNSigma,
+                  lambdapair::TpcPosNClsCrossedRows,
+                  lambdapair::TpcNegNClsCrossedRows,
+                  lambdapair::Ctau);
 
 using LambdaPair = LambdaPairs::iterator;
 

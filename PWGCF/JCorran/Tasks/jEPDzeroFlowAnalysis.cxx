@@ -45,7 +45,7 @@ using namespace o2::constants::physics;
 struct jEPDzeroFlowAnalysis {
   enum {
     kFT0C = 0,
-    kFT0A = 1,
+    kFT0A,
     kFT0M,
     kFV0A,
     kTPCpos,
@@ -87,11 +87,11 @@ struct jEPDzeroFlowAnalysis {
 
   EventPlaneHelper helperEP;
 
-  int DetId;
-  int RefAId;
-  int RefBId;
+  int DetId{};
+  int RefAId{};
+  int RefBId{};
 
-  float centrality;
+  float centrality{};
 
   template <class T>
   using hasInvMass = decltype(std::declval<T&>().invMass());

@@ -198,7 +198,7 @@ struct tofEventTime {
   bool enableTableTOFOnly = false;
   // Detector response and input parameters
   o2::pid::tof::TOFResoParamsV2 mRespParamsV2;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<bool> inheritFromBaseTask{"inheritFromBaseTask", true, "Flag to iherit all common configurables from the TOF base task"};
   // CCDB configuration (inherited from TOF signal task)
   Configurable<std::string> url{"ccdb-url", "", "url of the ccdb repository"};

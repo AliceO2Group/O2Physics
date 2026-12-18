@@ -52,6 +52,7 @@
 #include <MCHTracking/TrackExtrap.h>
 #include <MCHTracking/TrackParam.h>
 #include <MFTTracking/Constants.h>
+#include <MathUtils/Utils.h>
 #include <ReconstructionDataFormats/GlobalFwdTrack.h>
 #include <ReconstructionDataFormats/TrackFwd.h>
 #include <ReconstructionDataFormats/Vertex.h>
@@ -243,6 +244,8 @@ static void setMatchTypeAxisLabels(TAxis* axis)
   axis->SetBinLabel(9, "unknown");
 }
 
+// The sampling engine is seeded in init() before use, after task construction.
+// NOLINTNEXTLINE(bugprone-random-generator-seed)
 struct QaMatching {
 
   template <class T, int nr, int nc>
@@ -271,6 +274,9 @@ struct QaMatching {
   static constexpr std::array<int, 7> sPdgCodes{kOmega, o2::constants::physics::kPhi, o2::constants::physics::kJPsi, kPsi2S, kUpsilon1S, kUpsilon2S, kUpsilon3S};
 
   static constexpr int GlobalTrackTypeMax = 2;
+  static constexpr int UpcMchInclusive = 0;
+  static constexpr int UpcMchSingle = 1;
+  static constexpr int UpcMchOppositeSignPair = 2;
   static constexpr int MchMidTrackType = 3;
   static constexpr int MftTrackTypeStandard = 0;
   static constexpr int MftTrackTypeCA = 1;
@@ -384,7 +390,17 @@ struct QaMatching {
   Configurable<int> cfgMftTrackMultiplicityMax{"cfgMftTrackMultiplicityMax", 1000, "Maximum number of MFT tracks per collision"};
 
   Configurable<int> cfgQaMatchingAodDebug{"cfgQaMatchingAodDebug", 0, "If >0, print AO2D filling debug (0=off, N=max collisions)"};
-  Configurable<int> cfgUPCMode{"cfgUPCMode", -1, "UPC mode for AO2D output (-1=all, 0=non-UPC, 1=UPC)"};
+  Configurable<int> cfgUPCMode{"cfgUPCMode", -1, "UPC event selection (-1=all, 0=non-UPC, 1=UPC with cfgUPCMchSelection)"};
+
+  // MCH selection applied only when cfgUPCMode=1. Change cfgUPCMchSelection in
+  // the task configuration (or its default below) to choose:
+  //   0 = inclusive: at least one MCH track, with no charge requirement;
+  //   1 = single muon: exactly one MCH track, with either charge;
+  //   2 = opposite-sign pair (default): exactly two MCH tracks, one of each sign.
+  // Count collision-associated standalone MCH/MCH-MID rows before quality cuts,
+  // not global matching candidates. Every mode also requires at least one MFT
+  // track. For cfgUPCMode=0 or -1, this additional MCH selection is not applied.
+  Configurable<int> cfgUPCMchSelection{"cfgUPCMchSelection", int{UpcMchOppositeSignPair}, "MCH selection for cfgUPCMode=1, before quality cuts (0=at least one MCH, 1=exactly one MCH, 2=exactly two opposite-sign MCH; default=2)"};
 
   double mBzAtMftCenter{0};
 
@@ -516,7 +532,8 @@ struct QaMatching {
   o2::aod::rctsel::RCTFlagsChecker rctChecker{"CBT_muon_glo", false, false, true};
 
   std::uniform_real_distribution<double> mDistribution{0.0, 1.0};
-  std::mt19937 mGenerator;
+  // The default state is unused: init() seeds the engine before sampling.
+  std::mt19937 mGenerator; // NOLINT(bugprone-random-generator-seed)
 
   // vector of all MFT-MCH(-MID) matching candidates associated to the same MCH(-MID) track,
   // to be sorted in descending order with respect to the matching score
@@ -1240,6 +1257,9 @@ struct QaMatching {
       // Update Parameters
       rKKminus1 = mK - hK * globalMuonTrackParameters; // Residuals of prediction
 
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
+
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
       // return chi2 and NDF
@@ -1272,6 +1292,9 @@ struct QaMatching {
 
       // Residuals of prediction
       rKKminus1 = mK - hK * globalMuonTrackParameters;
+
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
 
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
@@ -1309,7 +1332,11 @@ struct QaMatching {
   void init(o2::framework::InitContext&)
   {
     if (cfgUPCMode < -1 || cfgUPCMode > 1) {
-      LOGF(warning, "Invalid cfgUPCMode=%d. Treating it as -1 and writing AO2D output for all UPC modes.", static_cast<int>(cfgUPCMode));
+      LOGF(warning, "Invalid cfgUPCMode=%d. Treating it as -1 and selecting all UPC modes.", static_cast<int>(cfgUPCMode));
+    }
+
+    if (cfgUPCMchSelection < UpcMchInclusive || cfgUPCMchSelection > UpcMchOppositeSignPair) {
+      LOGF(fatal, "Invalid cfgUPCMchSelection=%d: use 0 (inclusive), 1 (exactly one MCH), or 2 (exactly two opposite-sign MCH).", static_cast<int>(cfgUPCMchSelection));
     }
 
     // Load geometry
@@ -2313,6 +2340,25 @@ struct QaMatching {
         timeInfo.timeRes = mftTrack.trackTimeRes();
       }
 
+      // Keep the original time-compatibility pool, including rejected collisions.
+      // Reject events before propagation, MC pairing and candidate construction.
+      auto collisionInfoIt = collisionInfos.find(collisionIndex);
+      if (collisionInfoIt == collisionInfos.end() || !acceptsUPCMode(collision)) {
+        collisionInfos.erase(collisionIndex);
+        continue;
+      }
+      auto& selectedCollisionInfo = collisionInfoIt->second;
+      for (const auto& muonTrack : muonTracks) {
+        if (muonTrack.has_collision() && muonTrack.collisionId() == collisionIndex &&
+            static_cast<int>(muonTrack.trackType()) > GlobalTrackTypeMax) {
+          selectedCollisionInfo.mchTracks.push_back(muonTrack.globalIndex());
+        }
+      }
+      if (!shouldProcessCollision(selectedCollisionInfo, collision, muonTracks)) {
+        collisionInfos.erase(collisionInfoIt);
+        continue;
+      }
+
       // fill collision information for global muon tracks (MFT-MCH-MID matches)
       for (const auto& muonTrack : muonTracks) {
         if (!muonTrack.has_collision()) {
@@ -2338,8 +2384,6 @@ struct QaMatching {
           mchTrackInfo.time = muonTrack.trackTime();
           mchTrackInfo.timeRes = muonTrack.trackTimeRes();
           getMftMchMatchAttempts(mchTrackInfo, mMftTimeInfos);
-
-          collisionInfo.mchTracks.push_back(mchTrackIndex);
 
           if constexpr (isMC) {
             fillMatchablePairsForMuon(collisionInfo, muonTrack, mftTracks);
@@ -2375,36 +2419,36 @@ struct QaMatching {
           auto matchingCandidateIterator = collisionInfo.matchingCandidates.find(mchTrackIndex);
           if (matchingCandidateIterator != collisionInfo.matchingCandidates.end()) {
             matchingCandidateIterator->second.emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           } else {
             collisionInfo.matchingCandidates[mchTrackIndex].emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           }
         }
       }
@@ -3487,7 +3531,7 @@ struct QaMatching {
     std::vector<int64_t> taggedMuons;
     getTaggedMuons(collisionInfo, collisions, muonTracks, taggedMuons);
 
-    const bool writeQaMatchingAod = shouldWriteQaMatchingAod(collisionInfo, collision);
+    const bool writeQaMatchingAod = shouldProcessCollision(collisionInfo, collision, muonTracks);
     int64_t savedEventId{-1};
     std::map<int64_t, int64_t> savedMchTrackIds;
     int debugCounter{0};
@@ -3636,19 +3680,38 @@ struct QaMatching {
   }
 
   template <class TCOLLISION>
-  bool shouldWriteQaMatchingAod(const CollisionInfo& collisionInfo, TCOLLISION const& collision) const
+  bool acceptsUPCMode(TCOLLISION const& collision) const
   {
-    if (collisionInfo.mchTracks.empty() || collisionInfo.mftTracks.empty()) {
-      return false;
-    }
-
     const int upcModeFilter = cfgUPCMode.value;
     if (upcModeFilter != 0 && upcModeFilter != 1) {
       return true;
     }
-
     const bool upcMode = (collision.flags() & o2::dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) != 0;
     return static_cast<int>(upcMode) == upcModeFilter;
+  }
+
+  template <class TCOLLISION, class TMUON>
+  bool shouldProcessCollision(const CollisionInfo& collisionInfo, TCOLLISION const& collision, TMUON const& muonTracks) const
+  {
+    if (collisionInfo.mchTracks.empty() || collisionInfo.mftTracks.empty() || !acceptsUPCMode(collision)) {
+      return false;
+    }
+    if (cfgUPCMode.value == 1) {
+      // The collection includes all associated MCH/MCH-MID rows before quality cuts.
+      if (cfgUPCMchSelection.value == UpcMchInclusive) {
+        return true; // Nonempty MCH and MFT collections were required above.
+      }
+      if (cfgUPCMchSelection.value == UpcMchSingle) {
+        return collisionInfo.mchTracks.size() == 1;
+      }
+      if (cfgUPCMchSelection.value != UpcMchOppositeSignPair || collisionInfo.mchTracks.size() != 2) {
+        return false;
+      }
+      const auto& first = muonTracks.rawIteratorAt(collisionInfo.mchTracks[0]);
+      const auto& second = muonTracks.rawIteratorAt(collisionInfo.mchTracks[1]);
+      return first.sign() * second.sign() < 0;
+    }
+    return true;
   }
 
   template <class TCOLLISION, class TMUON, class TMFT, class CMFT>

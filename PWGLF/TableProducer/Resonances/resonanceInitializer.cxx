@@ -65,11 +65,11 @@ using namespace o2::aod::rctsel;
 /// Initializer for the resonance candidate producers
 struct ResonanceInitializer {
   SliceCache cache;
-  int mRunNumber;
-  int multEstimator;
-  float dBz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  int mRunNumber{};
+  int multEstimator{};
+  float dBz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Produces<aod::ResoCollisions> resoCollisions;
   Produces<aod::ResoCollisionColls> resoCollisionColls;

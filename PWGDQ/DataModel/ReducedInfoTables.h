@@ -57,6 +57,7 @@ DECLARE_SOA_BITMAP_COLUMN(Tag, tag, 64);                                        
 DECLARE_SOA_COLUMN(MCPosX, mcPosX, float);                                                                   //!  MC event position X
 DECLARE_SOA_COLUMN(MCPosY, mcPosY, float);                                                                   //!  MC event position Y
 DECLARE_SOA_COLUMN(MCPosZ, mcPosZ, float);                                                                   //!  MC event position Z
+DECLARE_SOA_COLUMN(HasMCEventBC, hasMCEventBC, bool);                                                        //!  Valid BC reference for this generated collision
 DECLARE_SOA_COLUMN(NTPCoccupContribLongA, nTPCoccupContribLongA, int);                                       //!  TPC pileup occupancy on A side (long time range)
 DECLARE_SOA_COLUMN(NTPCoccupContribLongC, nTPCoccupContribLongC, int);                                       //!  TPC pileup occupancy on C side (long time range)
 DECLARE_SOA_COLUMN(NTPCoccupMeanTimeLongA, nTPCoccupMeanTimeLongA, float);                                   //!  TPC pileup mean time on A side (long time range)
@@ -280,6 +281,9 @@ DECLARE_SOA_TABLE_VERSIONED(ReducedMCEvents_001, "AOD", "REDUCEDMCEVENT", 1, //!
                             mult::MultMCNParticlesEta05, mult::MultMCNParticlesEta08, mult::MultMCNParticlesEta10);
 
 using ReducedMCEvents = ReducedMCEvents_001;
+
+DECLARE_SOA_TABLE(ReducedMCEventBCs, "AOD", "REDUCEDMCEVBC", //! MC truth bunch crossing, row-aligned with ReducedMCEvents
+                  bc::RunNumber, bc::GlobalBC, reducedevent::HasMCEventBC);
 
 using ReducedEvent = ReducedEvents::iterator;
 using StoredReducedEvent = StoredReducedEvents::iterator;
@@ -546,9 +550,8 @@ DECLARE_SOA_DYNAMIC_COLUMN(Y, y, //! Particle rapidity
                              float pz = pt * std::sinh(eta);
                              if ((e - pz) > static_cast<float>(1e-7)) {
                                return 0.5f * std::log((e + pz) / (e - pz));
-                             } else {
-                               return -999.0f;
                              }
+                             return -999.0f;
                            });
 } // namespace reducedtrackMC
 // NOTE: This table is nearly identical to the one from Framework (except that it points to the event ID, not the BC id)

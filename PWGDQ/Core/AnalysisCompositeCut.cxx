@@ -20,10 +20,8 @@
 #include <vector>
 
 //____________________________________________________________________________
-AnalysisCompositeCut::AnalysisCompositeCut(bool useAND) : AnalysisCut(),
-                                                          fOptionUseAND(useAND),
-                                                          fCutList(),
-                                                          fCompositeCutList()
+AnalysisCompositeCut::AnalysisCompositeCut(bool useAND) : fOptionUseAND(useAND)
+
 {
   //
   // default constructor
@@ -32,9 +30,8 @@ AnalysisCompositeCut::AnalysisCompositeCut(bool useAND) : AnalysisCut(),
 
 //____________________________________________________________________________
 AnalysisCompositeCut::AnalysisCompositeCut(const char* name, const char* title, bool useAND) : AnalysisCut(name, title),
-                                                                                               fOptionUseAND(useAND),
-                                                                                               fCutList(),
-                                                                                               fCompositeCutList()
+                                                                                               fOptionUseAND(useAND)
+
 {
   //
   // named constructor

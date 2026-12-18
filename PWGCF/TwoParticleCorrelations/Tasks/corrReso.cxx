@@ -89,6 +89,7 @@ struct CorrReso {
   Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct : ConfigurableGroup {
+    std::string prefix = "General";
     O2_DEFINE_CONFIGURABLE(cfgQABasic, bool, true, "Enable QA histograms for event and track selection")
     O2_DEFINE_CONFIGURABLE(cfgStrictTrackCounter, bool, false, "Strict track counter for multiplicity correlation cut, counts only tracks that pass all cuts and are used in the correlation")
     O2_DEFINE_CONFIGURABLE(cfgSampleSize, int, 10, "Sample size for mixed event")
@@ -98,17 +99,20 @@ struct CorrReso {
     Configurable<std::vector<int>> cfgRunRemoveList{"cfgRunRemoveList", std::vector<int>{-1}, "excluded run numbers"};
     Configurable<std::string> cfgGainEqPath{"cfgGainEqPath", "Analysis/EventPlane/GainEq", "CCDB path for gain equalization constants"};
     Configurable<int> cfgCorrLevel{"cfgCorrLevel", 0, "calibration step: 0 = no corr, 1 = gain corr"};
-  } cfgGeneral;
-
-  struct : ConfigurableGroup{
-             O2_DEFINE_CONFIGURABLE(cfgEfficiency, std::string, "", "CCDB path to efficiency object")
-               O2_DEFINE_CONFIGURABLE(cfgEfficiencyNch, std::string, "", "CCDB path to multiplicity dependent efficiency object")
-                 O2_DEFINE_CONFIGURABLE(cfgUseEventWeights, bool, false, "Use event weights for mixed event")
-                   O2_DEFINE_CONFIGURABLE(cfgCentralityWeight, std::string, "", "CCDB path to centrality weight object")
-                     O2_DEFINE_CONFIGURABLE(cfgLocalEfficiency, bool, false, "Use local efficiency object")
-                       O2_DEFINE_CONFIGURABLE(cfgLocalEfficiencyNch, bool, false, "Use local multiplicity dependent efficiency object")} cfgEffWeights;
+  } General;
 
   struct : ConfigurableGroup {
+    std::string prefix = "Weights";
+    O2_DEFINE_CONFIGURABLE(cfgEfficiency, std::string, "", "CCDB path to efficiency object")
+    O2_DEFINE_CONFIGURABLE(cfgEfficiencyNch, std::string, "", "CCDB path to multiplicity dependent efficiency object")
+    O2_DEFINE_CONFIGURABLE(cfgUseEventWeights, bool, false, "Use event weights for mixed event")
+    O2_DEFINE_CONFIGURABLE(cfgCentralityWeight, std::string, "", "CCDB path to centrality weight object")
+    O2_DEFINE_CONFIGURABLE(cfgLocalEfficiency, bool, false, "Use local efficiency object")
+    O2_DEFINE_CONFIGURABLE(cfgLocalEfficiencyNch, bool, false, "Use local multiplicity dependent efficiency object")
+  } Weights;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "TrkSel";
     O2_DEFINE_CONFIGURABLE(cfgGlobalPtMin, float, 0.2f, "minimum accepted track pT")
     O2_DEFINE_CONFIGURABLE(cfgGlobalPtMax, float, 10.0f, "maximum accepted track pT")
     O2_DEFINE_CONFIGURABLE(cfgGlobalEta, float, 0.8f, "Eta cut")
@@ -117,9 +121,10 @@ struct CorrReso {
     Configurable<std::vector<std::string>> cfgTrackCutsDCAxy{"cfgTrackCutsDCAxy", std::vector<std::string>{"[0]*(0.0026+0.005/(x^1.01))", "[0]*(0.0026+0.005/(x^1.01))"}, "Functional form of pt-dependent DCAxy cut"};
     Configurable<std::vector<std::string>> cfgTrackCutsDCAz{"cfgTrackCutsDCAz", std::vector<std::string>{"", ""}, "Functional form of pt-dependent DCAz cut"};
     Configurable<LabeledArray<float>> cfgTrackCuts{"cfgTrackCuts", {LongArrayFloat.front().data(), 10, 2, {"PtMin", "PtMax", "EtaCut", "Chi2PrTpcCls", "TpcCluster", "TpcCrossedRows", "ItsCluster", "DCAz", "DCAzNsigma", "DCAxyNsigma"}, {"General", "SelNch"}}, "Labeled array for track selections"};
-  } cfgTrkSel;
+  } TrkSel;
 
   struct : ConfigurableGroup {
+    std::string prefix = "EvSel";
     O2_DEFINE_CONFIGURABLE(cfgGlobalCutVertex, float, 10.0f, "Accepted z-vertex range")
     O2_DEFINE_CONFIGURABLE(cfgCutOccupancyHigh, int, 2000, "High cut on TPC occupancy")
     O2_DEFINE_CONFIGURABLE(cfgCutOccupancyLow, int, 0, "Low cut on TPC occupancy")
@@ -133,9 +138,10 @@ struct CorrReso {
     O2_DEFINE_CONFIGURABLE(cfgUseCol2ForMixedEvSel, bool, true, "Use Mult/Cent cut on collision 2 during mixed event")
     O2_DEFINE_CONFIGURABLE(cfgEvSelRCTflags, std::string, "", "keep empty to disable, usage: 'CentralBarrelTracking (CBT)', 'CBT_hadronPID' ")
     Configurable<LabeledArray<int>> cfgUseEventCuts{"cfgUseEventCuts", {LongArrayInt.front().data(), 14, 1, {"Filtered Events", "Sel8", "kNoTimeFrameBorder", "kNoITSROFrameBorder", "kNoSameBunchPileup", "kIsGoodZvtxFT0vsPV", "kNoCollInTimeRangeStandard", "kIsGoodITSLayersAll", "kIsGoodITSLayer0123", "kNoCollInRofStandard", "kNoHighMultCollInPrevRof", "Occupancy", "Multcorrelation", "T0AV0ACut"}, {"EvCuts"}}, "Labeled array (int) for various cuts on resonances"};
-  } cfgEvSel;
+  } EvSel;
 
   struct : ConfigurableGroup {
+    std::string prefix = "FuncParas";
     O2_DEFINE_CONFIGURABLE(cfgMultCentHighCutFunction, std::string, "[0] + [1]*x + [2]*x*x + [3]*x*x*x + [4]*x*x*x*x + 10.*([5] + [6]*x + [7]*x*x + [8]*x*x*x + [9]*x*x*x*x)", "Functional for multiplicity correlation cut")
     O2_DEFINE_CONFIGURABLE(cfgMultCentLowCutFunction, std::string, "[0] + [1]*x + [2]*x*x + [3]*x*x*x + [4]*x*x*x*x - 3.*([5] + [6]*x + [7]*x*x + [8]*x*x*x + [9]*x*x*x*x)", "Functional for multiplicity correlation cut")
     O2_DEFINE_CONFIGURABLE(cfgMultT0CCutEnabled, bool, false, "Enable Global multiplicity vs T0C centrality cut")
@@ -169,19 +175,19 @@ struct CorrReso {
     std::unique_ptr<TF1> fPtDepDCAz = nullptr;
     std::unique_ptr<TF1> fPtDepDCAzForNch = nullptr;
     O2_DEFINE_CONFIGURABLE(cfgV0AT0Acut, int, 5, "V0AT0A cut")
-  } cfgFuncParas;
+  } FuncParas;
 
   struct : ConfigurableGroup {
+    std::string prefix = "PIDConfigs";
     O2_DEFINE_CONFIGURABLE(cfgTofPtCut, float, 0.4f, "Minimum pt to use TOF N-sigma")
     O2_DEFINE_CONFIGURABLE(cfgUseItsPID, bool, false, "Use ITS PID for particle identification")
     O2_DEFINE_CONFIGURABLE(cfgPIDUseRejection, bool, true, "True: use exclusion exclusion criteria for PID determination, false: don't use exclusion")
     Configurable<LabeledArray<float>> nSigmas{"nSigmas", {LongArrayFloat.front().data(), 6, 3, {"UpCut_pi", "UpCut_ka", "UpCut_pr", "LowCut_pi", "LowCut_ka", "LowCut_pr"}, {"TPC", "TOF", "ITS"}}, "Labeled array for n-sigma values for TPC, TOF, ITS for pions, kaons, protons (positive and negative)"};
     O2_DEFINE_CONFIGURABLE(cfgUseOnlyTPC, bool, true, "Use only TPC PID for daughter selection")
-    O2_DEFINE_CONFIGURABLE(cfgTpcCut, float, 3.0f, "TPC N-sigma cut for pions, kaons, protons")
     O2_DEFINE_CONFIGURABLE(cfgPIDParticle, int, 0, "4 = kshort, 5 = lambda, 0 for no PID")
-    Configurable<LabeledArray<float>> cfgResoCuts{"cfgResoCuts", {LongArrayFloat.front().data(), 15, 2, {"cos_PAs", "massMin", "massMax", "PosTrackPt", "NegTrackPt", "DCAPosToPVMin", "DCANegToPVMin", "Lifetime", "RadiusMin", "RadiusMax", "RapidityMin", "RapidityMax", "ArmPodMinVal", "DCABetDaug", "CompMassRej"}, {"K0", "Lambda"}}, "Labeled array (float) for various cuts on resonances"};
-    Configurable<LabeledArray<int>> cfgResoSwitches{"cfgResoSwitches", {LongArrayInt.front().data(), 7, 2, {"UseCosPA", "NMassBins", "UseDCABetDaug", "UseProperLifetime", "UseV0Radius", "UseArmPodCut", "UseCompMassRej"}, {"K0", "Lambda"}}, "Labeled array (int) for various cuts on resonances"};
-  } cfgPIDConfigs;
+    Configurable<LabeledArray<float>> cfgResoCuts{"cfgResoCuts", {LongArrayFloat.front().data(), 16, 2, {"cos_PAs", "massMin", "massMax", "PosTrackPt", "NegTrackPt", "DCAPosToPVMin", "DCANegToPVMin", "Lifetime", "RadiusMin", "RadiusMax", "RapidityMin", "RapidityMax", "ArmPodMinVal", "DCABetDaug", "CompMassRej", "onlyTPCcut"}, {"K0", "Lambda"}}, "Labeled array (float) for various cuts on resonances"};
+    Configurable<LabeledArray<int>> cfgResoSwitches{"cfgResoSwitches", {LongArrayInt.front().data(), 10, 2, {"NMassBins", "UseRapidity", "UseDCAtoPV", "UseDCABetDaug", "UseV0Radius", "UseCosPA", "UseProperLifetime", "UseArmPodCut", "UseCompMassRej", "UsePIDdaughters"}, {"K0", "Lambda"}}, "Labeled array (int) for various cuts on resonances"};
+  } PIDConfigs;
 
   SliceCache cache;
 
@@ -211,8 +217,8 @@ struct CorrReso {
   // Axes for PID QA
   ConfigurableAxis axisNsigmaTPC{"axisNsigmaTPC", {80, -5, 5}, "nsigmaTPC axis"};
   ConfigurableAxis axisNsigmaTOF{"axisNsigmaTOF", {80, -5, 5}, "nsigmaTOF axis"};
-  Filter collisionFilter = (nabs(aod::collision::posZ) < cfgEvSel.cfgGlobalCutVertex);
-  Filter trackFilter = (nabs(aod::track::eta) < cfgTrkSel.cfgGlobalEta) && (aod::track::pt > cfgTrkSel.cfgGlobalPtMin) && (aod::track::pt < cfgTrkSel.cfgGlobalPtMax) && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (nabs(aod::track::dcaZ) < cfgTrkSel.cfgGlobalDCAz) && (aod::track::tpcChi2NCl < cfgTrkSel.cfgGlobalChi2prTPCcls);
+  Filter collisionFilter = (nabs(aod::collision::posZ) < EvSel.cfgGlobalCutVertex);
+  Filter trackFilter = (nabs(aod::track::eta) < TrkSel.cfgGlobalEta) && (aod::track::pt > TrkSel.cfgGlobalPtMin) && (aod::track::pt < TrkSel.cfgGlobalPtMax) && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (nabs(aod::track::dcaZ) < TrkSel.cfgGlobalDCAz) && (aod::track::tpcChi2NCl < TrkSel.cfgGlobalChi2prTPCcls);
 
   using FilteredCollisions = soa::Filtered<soa::Join<aod::Collisions, aod::EvSel, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::Mults>>;
   using FilteredTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr, aod::pidTOFbeta, aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>>;
@@ -242,8 +248,8 @@ struct CorrReso {
   std::array<std::array<float, 2>, 10> trackCuts{};
   std::array<std::array<int, 1>, 14> eventCuts{};
   std::array<std::array<float, 3>, 6> nSigmaVals{};
-  std::array<std::array<float, 2>, 15> resoCutVals{};
-  std::array<std::array<int, 2>, 7> resoSwitchVals{};
+  std::array<std::array<float, 2>, 16> resoCutVals{};
+  std::array<std::array<int, 2>, 10> resoSwitchVals{};
 
   // define global variables
   TRandom3 fRandom{0};
@@ -325,9 +331,7 @@ struct CorrReso {
   };
   enum ResoArrayIndex {
     IndexK0 = 0,
-    IndexLambda = 1,
-    IndexPhi = 2,
-    NumResoParticles = 3
+    IndexLambda = 1
   };
   enum ResoParticleCuts {
     CutCosPA = 0,
@@ -345,17 +349,20 @@ struct CorrReso {
     CutArmPodMinVal,
     CutDCABetDaug,
     CutCompMassRej,
+    CutOnlyTPC,
     NumParticleCuts
   };
   enum ResoParticleSwitches {
-    UseCosPA = 0,
-    UseMassBins,
+    UseMassBins = 0,
+    UseRapidity,
+    UseDCAtoPV,
     UseDCABetDaug,
-    UseProperLifetime,
     UseV0Radius,
+    UseCosPA,
+    UseProperLifetime,
     UseArmPodCut,
     UseCompMassRej,
-    NumParticleSwitches
+    UsePIDselectionOnDaughters
   };
 
   enum ResoSelectionFlags {
@@ -364,13 +371,13 @@ struct CorrReso {
     FillMassCut,
     FillRapidityCut,
     FillDCAtoPV,
-    FillDCAxDaughters,
+    FillDCABetDaug,
     FillV0Radius,
     FillCosPA,
     FillProperLifetime,
     FillArmPodCut,
     FillCompetingMass,
-    FillDaughterTrackSelected,
+    FillPIDDaughterTrackSelected
   };
 
   enum CentEstimators {
@@ -397,27 +404,27 @@ struct CorrReso {
 
     LOGF(info, "Starting init");
 
-    readMatrix(cfgTrkSel.cfgTrackCuts->getData(), trackCuts);
-    readMatrix(cfgEvSel.cfgUseEventCuts->getData(), eventCuts);
-    readMatrix(cfgPIDConfigs.nSigmas->getData(), nSigmaVals);
-    readMatrix(cfgPIDConfigs.cfgResoCuts->getData(), resoCutVals);
-    readMatrix(cfgPIDConfigs.cfgResoSwitches->getData(), resoSwitchVals);
+    readMatrix(TrkSel.cfgTrackCuts->getData(), trackCuts);
+    readMatrix(EvSel.cfgUseEventCuts->getData(), eventCuts);
+    readMatrix(PIDConfigs.nSigmas->getData(), nSigmaVals);
+    readMatrix(PIDConfigs.cfgResoCuts->getData(), resoCutVals);
+    readMatrix(PIDConfigs.cfgResoSwitches->getData(), resoSwitchVals);
 
-    if (cfgPIDConfigs.cfgPIDParticle < UseK0) {
+    if (PIDConfigs.cfgPIDParticle < UseK0) {
       LOGF(fatal, "The input number does not correspond to any particle");
       return;
     }
 
     // Creating mass axis depending on particle - 4 = kshort, 5 = lambda, 6 = phi
     AxisSpec axisInvMass = {10, 0, 1, "mass"};
-    if (cfgPIDConfigs.cfgPIDParticle == UseK0) {
+    if (PIDConfigs.cfgPIDParticle == UseK0) {
       const auto bins = resoSwitchVals[UseMassBins][IndexK0];
       const auto min = resoCutVals[CutMassMin][IndexK0];
       const auto max = resoCutVals[CutMassMax][IndexK0];
 
       axisInvMass = {bins, min, max, "M_{#pi^{+}#pi^{-}} (GeV/c^{2})"};
     }
-    if (cfgPIDConfigs.cfgPIDParticle == UseLambda) {
+    if (PIDConfigs.cfgPIDParticle == UseLambda) {
       const auto bins = resoSwitchVals[UseMassBins][IndexLambda];
       const auto min = resoCutVals[CutMassMin][IndexLambda];
       const auto max = resoCutVals[CutMassMax][IndexLambda];
@@ -426,17 +433,17 @@ struct CorrReso {
     }
 
     // Set the sample axis
-    auto maxSample = static_cast<double>(cfgGeneral.cfgSampleSize);
-    AxisSpec axisSample{cfgGeneral.cfgSampleSize, 0, maxSample, "Sample"};
+    auto maxSample = static_cast<double>(General.cfgSampleSize);
+    AxisSpec axisSample{General.cfgSampleSize, 0, maxSample, "Sample"};
 
     // Choose if it is Nch selection or Centrality selection
     AxisSpec axisEventClass = {axisMultForCorr, "N_{ch}"};
 
-    if (!cfgEvSel.cfgSelCollByNch) {
+    if (!EvSel.cfgSelCollByNch) {
       axisEventClass = {axisCentForCorr, "Centrality"};
     }
 
-    if (cfgPIDConfigs.cfgPIDParticle == UseK0) { // For K0
+    if (PIDConfigs.cfgPIDParticle == UseK0) { // For K0
       histos.add("PiPlusTPC_K0", "", {HistType::kTH2D, {{axisPtFiner, axisNsigmaTPC}}});
       histos.add("PiMinusTPC_K0", "", {HistType::kTH2D, {{axisPtFiner, axisNsigmaTPC}}});
       histos.add("PiPlusTOF_K0", "", {HistType::kTH2D, {{axisPtFiner, axisNsigmaTOF}}});
@@ -451,16 +458,16 @@ struct CorrReso {
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillMassCut + 1, "Mass cut");
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillRapidityCut + 1, "Rapidity cut");
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillDCAtoPV + 1, "DCA to PV");
-      histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillDCAxDaughters + 1, "DCA between daughters");
+      histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillDCABetDaug + 1, "DCA between daughters");
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillV0Radius + 1, "V0radius");
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillCosPA + 1, "CosPA");
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillProperLifetime + 1, "Proper lifetime");
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillArmPodCut + 1, "ArmenterosPod");
       histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillCompetingMass + 1, "CompetingMassRejection");
-      histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillDaughterTrackSelected + 1, "Daughter track selection");
+      histos.get<TH1>(HIST("hK0Count"))->GetXaxis()->SetBinLabel(FillPIDDaughterTrackSelected + 1, "Daughter track selection");
     }
 
-    if (cfgPIDConfigs.cfgPIDParticle == UseLambda) { // For Lambda
+    if (PIDConfigs.cfgPIDParticle == UseLambda) { // For Lambda
       histos.add("PrPlusTPC_La", "", {HistType::kTH2D, {{axisPtFiner, axisNsigmaTPC}}});
       histos.add("PiMinusTPC_La", "", {HistType::kTH2D, {{axisPtFiner, axisNsigmaTPC}}});
       histos.add("PrPlusTOF_La", "", {HistType::kTH2D, {{axisPtFiner, axisNsigmaTOF}}});
@@ -481,13 +488,13 @@ struct CorrReso {
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillMassCut + 1, "Mass cut");
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillRapidityCut + 1, "Rapidity cut");
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillDCAtoPV + 1, "DCA to PV");
-      histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillDCAxDaughters + 1, "DCA between daughters");
+      histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillDCABetDaug + 1, "DCA between daughters");
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillV0Radius + 1, "V0radius");
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillCosPA + 1, "CosPA");
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillProperLifetime + 1, "Proper lifetime");
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillArmPodCut + 1, "ArmenterosPod");
       histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillCompetingMass + 1, "CompetingMassRejection");
-      histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillDaughterTrackSelected + 1, "Daughter track selection");
+      histos.get<TH1>(HIST("hLambdaCount"))->GetXaxis()->SetBinLabel(FillPIDDaughterTrackSelected + 1, "Daughter track selection");
     }
 
     histos.add("hEventCountRct", "Number of Event;; Count", {HistType::kTH1D, {{2, 0, 2}}});
@@ -510,7 +517,7 @@ struct CorrReso {
     histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(UseT0AV0ACut + 1, "T0AV0A cut");
     histos.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(HaveFT0Cut + 1, "Event has FT0 cut");
 
-    if (cfgGeneral.cfgQABasic) {
+    if (General.cfgQABasic) {
       histos.add("hPassedEventSelection", "Number of Event;; Count", {HistType::kTH1D, {{12, -0.5, 11.5}}});
       histos.get<TH1>(HIST("hPassedEventSelection"))->GetXaxis()->SetBinLabel(FilteredEvents + 1, "Filtered events");
       histos.get<TH1>(HIST("hPassedEventSelection"))->GetXaxis()->SetBinLabel(AfterSel8 + 1, "After sel8");
@@ -528,58 +535,58 @@ struct CorrReso {
 
     // Multiplicity correlation cuts
     if (eventCuts[UseMultCorrCut][EvCut1] != 0) {
-      cfgFuncParas.multT0CCutPars = cfgFuncParas.cfgMultT0CCutPars;
-      cfgFuncParas.multPVT0CCutPars = cfgFuncParas.cfgMultPVT0CCutPars;
-      cfgFuncParas.multGlobalPVCutPars = cfgFuncParas.cfgMultGlobalPVCutPars;
-      cfgFuncParas.multMultV0ACutPars = cfgFuncParas.cfgMultMultV0ACutPars;
+      FuncParas.multT0CCutPars = FuncParas.cfgMultT0CCutPars;
+      FuncParas.multPVT0CCutPars = FuncParas.cfgMultPVT0CCutPars;
+      FuncParas.multGlobalPVCutPars = FuncParas.cfgMultGlobalPVCutPars;
+      FuncParas.multMultV0ACutPars = FuncParas.cfgMultMultV0ACutPars;
 
-      cfgFuncParas.fMultPVT0CCutLow = std::make_unique<TF1>("fMultPVT0CCutLow", cfgFuncParas.cfgMultCentLowCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultPVT0CCutLow->SetParameters(cfgFuncParas.multPVT0CCutPars.data());
-      cfgFuncParas.fMultPVT0CCutHigh = std::make_unique<TF1>("fMultPVT0CCutHigh", cfgFuncParas.cfgMultCentHighCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultPVT0CCutHigh->SetParameters(cfgFuncParas.multPVT0CCutPars.data());
+      FuncParas.fMultPVT0CCutLow = std::make_unique<TF1>("fMultPVT0CCutLow", FuncParas.cfgMultCentLowCutFunction->c_str(), 0, 100);
+      FuncParas.fMultPVT0CCutLow->SetParameters(FuncParas.multPVT0CCutPars.data());
+      FuncParas.fMultPVT0CCutHigh = std::make_unique<TF1>("fMultPVT0CCutHigh", FuncParas.cfgMultCentHighCutFunction->c_str(), 0, 100);
+      FuncParas.fMultPVT0CCutHigh->SetParameters(FuncParas.multPVT0CCutPars.data());
 
-      cfgFuncParas.fMultT0CCutLow = std::make_unique<TF1>("fMultT0CCutLow", cfgFuncParas.cfgMultCentLowCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultT0CCutLow->SetParameters(cfgFuncParas.multT0CCutPars.data());
-      cfgFuncParas.fMultT0CCutHigh = std::make_unique<TF1>("fMultT0CCutHigh", cfgFuncParas.cfgMultCentHighCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultT0CCutHigh->SetParameters(cfgFuncParas.multT0CCutPars.data());
+      FuncParas.fMultT0CCutLow = std::make_unique<TF1>("fMultT0CCutLow", FuncParas.cfgMultCentLowCutFunction->c_str(), 0, 100);
+      FuncParas.fMultT0CCutLow->SetParameters(FuncParas.multT0CCutPars.data());
+      FuncParas.fMultT0CCutHigh = std::make_unique<TF1>("fMultT0CCutHigh", FuncParas.cfgMultCentHighCutFunction->c_str(), 0, 100);
+      FuncParas.fMultT0CCutHigh->SetParameters(FuncParas.multT0CCutPars.data());
 
-      cfgFuncParas.fMultGlobalPVCutLow = std::make_unique<TF1>("fMultGlobalPVCutLow", cfgFuncParas.cfgMultMultPVLowCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultGlobalPVCutLow->SetParameters(cfgFuncParas.multGlobalPVCutPars.data());
-      cfgFuncParas.fMultGlobalPVCutHigh = std::make_unique<TF1>("fMultGlobalPVCutHigh", cfgFuncParas.cfgMultMultPVHighCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultGlobalPVCutHigh->SetParameters(cfgFuncParas.multGlobalPVCutPars.data());
+      FuncParas.fMultGlobalPVCutLow = std::make_unique<TF1>("fMultGlobalPVCutLow", FuncParas.cfgMultMultPVLowCutFunction->c_str(), 0, 4000);
+      FuncParas.fMultGlobalPVCutLow->SetParameters(FuncParas.multGlobalPVCutPars.data());
+      FuncParas.fMultGlobalPVCutHigh = std::make_unique<TF1>("fMultGlobalPVCutHigh", FuncParas.cfgMultMultPVHighCutFunction->c_str(), 0, 4000);
+      FuncParas.fMultGlobalPVCutHigh->SetParameters(FuncParas.multGlobalPVCutPars.data());
 
-      cfgFuncParas.fMultMultV0ACutLow = std::make_unique<TF1>("fMultMultV0ACutLow", cfgFuncParas.cfgMultMultV0ALowCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultMultV0ACutLow->SetParameters(cfgFuncParas.multMultV0ACutPars.data());
-      cfgFuncParas.fMultMultV0ACutHigh = std::make_unique<TF1>("fMultMultV0ACutHigh", cfgFuncParas.cfgMultMultV0AHighCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultMultV0ACutHigh->SetParameters(cfgFuncParas.multMultV0ACutPars.data());
+      FuncParas.fMultMultV0ACutLow = std::make_unique<TF1>("fMultMultV0ACutLow", FuncParas.cfgMultMultV0ALowCutFunction->c_str(), 0, 4000);
+      FuncParas.fMultMultV0ACutLow->SetParameters(FuncParas.multMultV0ACutPars.data());
+      FuncParas.fMultMultV0ACutHigh = std::make_unique<TF1>("fMultMultV0ACutHigh", FuncParas.cfgMultMultV0AHighCutFunction->c_str(), 0, 4000);
+      FuncParas.fMultMultV0ACutHigh->SetParameters(FuncParas.multMultV0ACutPars.data());
     }
     if (eventCuts[UseT0AV0ACut][EvCut1] != 0) {
-      cfgFuncParas.fT0AV0AMean = std::make_unique<TF1>("fT0AV0AMean", "[0]+[1]*x", 0, 200000);
-      cfgFuncParas.fT0AV0AMean->SetParameters(-1601.0581, 9.417652e-01);
-      cfgFuncParas.fT0AV0ASigma = std::make_unique<TF1>("fT0AV0ASigma", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x", 0, 200000);
-      cfgFuncParas.fT0AV0ASigma->SetParameters(463.4144, 6.796509e-02, -9.097136e-07, 7.971088e-12, -2.600581e-17);
+      FuncParas.fT0AV0AMean = std::make_unique<TF1>("fT0AV0AMean", "[0]+[1]*x", 0, 200000);
+      FuncParas.fT0AV0AMean->SetParameters(-1601.0581, 9.417652e-01);
+      FuncParas.fT0AV0ASigma = std::make_unique<TF1>("fT0AV0ASigma", "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x", 0, 200000);
+      FuncParas.fT0AV0ASigma->SetParameters(463.4144, 6.796509e-02, -9.097136e-07, 7.971088e-12, -2.600581e-17);
     }
 
-    if (!cfgTrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].empty()) {
-      cfgFuncParas.fPtDepDCAxy = std::make_unique<TF1>("ptDepDCAxy", cfgTrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].c_str(), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAxy->SetParameter(0, trackCuts[TrkCutDCAxyNsigma][UseGenTrkCuts]);
-      LOGF(info, "DCAxy pt-dependence function: %0.1f * %s", trackCuts[TrkCutDCAxyNsigma][UseGenTrkCuts], cfgTrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].c_str());
+    if (!TrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].empty()) {
+      FuncParas.fPtDepDCAxy = std::make_unique<TF1>("ptDepDCAxy", TrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].c_str(), 0.001, 1000);
+      FuncParas.fPtDepDCAxy->SetParameter(0, trackCuts[TrkCutDCAxyNsigma][UseGenTrkCuts]);
+      LOGF(info, "DCAxy pt-dependence function: %0.1f * %s", trackCuts[TrkCutDCAxyNsigma][UseGenTrkCuts], TrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].c_str());
     }
-    if (!cfgTrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].empty()) {
-      cfgFuncParas.fPtDepDCAxyForNch = std::make_unique<TF1>("ptDepDCAxyForNch", cfgTrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].c_str(), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAxyForNch->SetParameter(0, trackCuts[TrkCutDCAxyNsigma][UseNchSelCuts]);
-      LOGF(info, "DCAxy pt-dependence function for Nch: %0.1f * %s", trackCuts[TrkCutDCAxyNsigma][UseNchSelCuts], cfgTrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].c_str());
+    if (!TrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].empty()) {
+      FuncParas.fPtDepDCAxyForNch = std::make_unique<TF1>("ptDepDCAxyForNch", TrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].c_str(), 0.001, 1000);
+      FuncParas.fPtDepDCAxyForNch->SetParameter(0, trackCuts[TrkCutDCAxyNsigma][UseNchSelCuts]);
+      LOGF(info, "DCAxy pt-dependence function for Nch: %0.1f * %s", trackCuts[TrkCutDCAxyNsigma][UseNchSelCuts], TrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].c_str());
     }
 
-    if (!cfgTrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].empty()) {
-      cfgFuncParas.fPtDepDCAz = std::make_unique<TF1>("ptDepDCAz", cfgTrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].c_str(), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAz->SetParameter(0, trackCuts[TrkCutDCAzNsigma][UseGenTrkCuts]);
-      LOGF(info, "DCAz pt-dependence function: %0.1f * %s", trackCuts[TrkCutDCAzNsigma][UseGenTrkCuts], cfgTrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].c_str());
+    if (!TrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].empty()) {
+      FuncParas.fPtDepDCAz = std::make_unique<TF1>("ptDepDCAz", TrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].c_str(), 0.001, 1000);
+      FuncParas.fPtDepDCAz->SetParameter(0, trackCuts[TrkCutDCAzNsigma][UseGenTrkCuts]);
+      LOGF(info, "DCAz pt-dependence function: %0.1f * %s", trackCuts[TrkCutDCAzNsigma][UseGenTrkCuts], TrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].c_str());
     }
-    if (!cfgTrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].empty()) {
-      cfgFuncParas.fPtDepDCAzForNch = std::make_unique<TF1>("ptDepDCAzForNch", cfgTrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].c_str(), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAzForNch->SetParameter(0, trackCuts[TrkCutDCAzNsigma][UseNchSelCuts]);
-      LOGF(info, "DCAz pt-dependence function for Nch: %0.1f * %s", trackCuts[TrkCutDCAzNsigma][UseNchSelCuts], cfgTrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].c_str());
+    if (!TrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].empty()) {
+      FuncParas.fPtDepDCAzForNch = std::make_unique<TF1>("ptDepDCAzForNch", TrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].c_str(), 0.001, 1000);
+      FuncParas.fPtDepDCAzForNch->SetParameter(0, trackCuts[TrkCutDCAzNsigma][UseNchSelCuts]);
+      LOGF(info, "DCAz pt-dependence function for Nch: %0.1f * %s", trackCuts[TrkCutDCAzNsigma][UseNchSelCuts], TrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].c_str());
     }
 
     if (doprocessSameTpcFt0) {
@@ -587,41 +594,41 @@ struct CorrReso {
       histos.add("Nch", "N_{ch}", {HistType::kTH1D, {axisMult}});
       histos.add("Centrality", "Centrality", {HistType::kTH1D, {axisCent}});
 
-      if (cfgGeneral.cfgStrictTrackCounter) {
+      if (General.cfgStrictTrackCounter) {
         histos.add("Nch_corrected", "N_{ch} corrected", {HistType::kTH1D, {axisMult}});
       }
-      if (!cfgEvSel.cfgSelCollByNch) {
+      if (!EvSel.cfgSelCollByNch) {
         histos.add("CentralityWeighted", "Centrality (weighted)", {HistType::kTH1D, {axisCent}});
       }
 
-      if (cfgGeneral.cfgQABasic) {
-        histos.add("Phi", "Phi", {HistType::kTH1D, {axisPhi}});
-        histos.add("Eta", "Eta", {HistType::kTH1D, {axisEta}});
-        histos.add("EtaCorrected", "EtaCorrected", {HistType::kTH1D, {axisEta}});
-        histos.add("pTFiner", "pTFiner", {HistType::kTH1D, {axisPtFiner}});
-        histos.add("pTFinerCorrected", "pTFinerCorrected", {HistType::kTH1D, {axisPtFiner}});
-      }
-
-      if (cfgGeneral.cfgAnalyzeTPCFT0A) {
-        histos.add("deltaEta_deltaPhi_same_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}}); // check to see the delta eta and delta phi distribution
-        histos.add("Assoc_amp_same_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+      if (General.cfgAnalyzeTPCFT0A) {
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_same_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}}); // check to see the delta eta and delta phi distribution
+          histos.add("Assoc_amp_same_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+        }
         histos.add("Trig_hist_TPC_FT0A", "", {HistType::kTHnSparseF, {{axisSample, axisVertex, axisEventClass, axisPtTrigger, axisInvMass}}});
       }
-      if (cfgGeneral.cfgAnalyzeTPCFT0C) {
-        histos.add("deltaEta_deltaPhi_same_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}}); // check to see the delta eta and delta phi distribution
-        histos.add("Assoc_amp_same_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+      if (General.cfgAnalyzeTPCFT0C) {
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_same_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}}); // check to see the delta eta and delta phi distribution
+          histos.add("Assoc_amp_same_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+        }
         histos.add("Trig_hist_TPC_FT0C", "", {HistType::kTHnSparseF, {{axisSample, axisVertex, axisEventClass, axisPtTrigger, axisInvMass}}});
       }
     }
 
     if (doprocessMixedTpcFt0) {
-      if (cfgGeneral.cfgAnalyzeTPCFT0A) {
-        histos.add("deltaEta_deltaPhi_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}});
-        histos.add("Assoc_amp_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+      if (General.cfgAnalyzeTPCFT0A) {
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0a}});
+          histos.add("Assoc_amp_mixed_TPC_FT0A", "", {HistType::kTH2D, {axisChannelFt0aAxis, axisAmplitudeFt0}});
+        }
       }
-      if (cfgGeneral.cfgAnalyzeTPCFT0C) {
-        histos.add("deltaEta_deltaPhi_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}});
-        histos.add("Assoc_amp_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+      if (General.cfgAnalyzeTPCFT0C) {
+        if (General.cfgQABasic) {
+          histos.add("deltaEta_deltaPhi_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisDeltaPhi, axisDeltaEtaTpcFt0c}});
+          histos.add("Assoc_amp_mixed_TPC_FT0C", "", {HistType::kTH2D, {axisChannelFt0cAxis, axisAmplitudeFt0}});
+        }
       }
     }
 
@@ -646,17 +653,17 @@ struct CorrReso {
                                              {axisDeltaPhi, "#Delta#varphi (rad)"},
                                              {axisDeltaEtaTpcFt0c, "#Delta#eta"}};
 
-    if (cfgGeneral.cfgAnalyzeTPCFT0A) {
+    if (General.cfgAnalyzeTPCFT0A) {
       sameTpcFt0a.setObject(new DihadronContainer("sameEvent_TPC_FT0A", "sameEvent_TPC_FT0A", corrAxisTpcFt0a));
       mixedTpcFt0a.setObject(new DihadronContainer("mixedEvent_TPC_FT0A", "mixedEvent_TPC_FT0A", corrAxisTpcFt0a));
     }
-    if (cfgGeneral.cfgAnalyzeTPCFT0C) {
+    if (General.cfgAnalyzeTPCFT0C) {
       sameTpcFt0c.setObject(new DihadronContainer("sameEvent_TPC_FT0C", "sameEvent_TPC_FT0C", corrAxisTpcFt0c));
       mixedTpcFt0c.setObject(new DihadronContainer("mixedEvent_TPC_FT0C", "mixedEvent_TPC_FT0C", corrAxisTpcFt0c));
     }
 
-    if (!cfgEvSel.cfgEvSelRCTflags.value.empty()) {
-      rctChecker.init(cfgEvSel.cfgEvSelRCTflags.value); // override initialzation
+    if (!EvSel.cfgEvSelRCTflags.value.empty()) {
+      rctChecker.init(EvSel.cfgEvSelRCTflags.value); // override initialzation
     }
 
     LOGF(info, "End of init");
@@ -666,7 +673,7 @@ struct CorrReso {
   double getCentrality(TCollision const& collision)
   {
     double cent = 0.0;
-    switch (cfgEvSel.cfgCentEstimator) {
+    switch (EvSel.cfgCentEstimator) {
       case UseCentFT0C:
         cent = collision.centFT0C();
         break;
@@ -688,7 +695,7 @@ struct CorrReso {
   template <typename TCollision>
   bool eventRct(TCollision const& collision, const bool fillCounter)
   {
-    if (cfgEvSel.cfgEvSelRCTflags.value.empty()) {
+    if (EvSel.cfgEvSelRCTflags.value.empty()) {
       return true;
     }
     if (!rctChecker(collision)) {
@@ -796,7 +803,7 @@ struct CorrReso {
     auto multNTracksPV = collision.multNTracksPV();
     auto occupancy = collision.trackOccupancyInTimeRange();
 
-    if (eventCuts[UseOccupancy][EvCut1] && (occupancy < cfgEvSel.cfgCutOccupancyLow || occupancy > cfgEvSel.cfgCutOccupancyHigh)) {
+    if (eventCuts[UseOccupancy][EvCut1] && (occupancy < EvSel.cfgCutOccupancyLow || occupancy > EvSel.cfgCutOccupancyHigh)) {
       return false;
     }
     if (fillCounter && eventCuts[UseOccupancy][EvCut1]) {
@@ -804,35 +811,35 @@ struct CorrReso {
     }
 
     if (eventCuts[UseMultCorrCut][EvCut1]) {
-      if (cfgFuncParas.cfgMultPVT0CCutEnabled) {
-        if (multNTracksPV < cfgFuncParas.fMultPVT0CCutLow->Eval(cent)) {
+      if (FuncParas.cfgMultPVT0CCutEnabled) {
+        if (multNTracksPV < FuncParas.fMultPVT0CCutLow->Eval(cent)) {
           return false;
         }
-        if (multNTracksPV > cfgFuncParas.fMultPVT0CCutHigh->Eval(cent)) {
-          return false;
-        }
-      }
-      if (cfgFuncParas.cfgMultT0CCutEnabled) {
-        if (mult < cfgFuncParas.fMultT0CCutLow->Eval(cent)) {
-          return false;
-        }
-        if (mult > cfgFuncParas.fMultT0CCutHigh->Eval(cent)) {
+        if (multNTracksPV > FuncParas.fMultPVT0CCutHigh->Eval(cent)) {
           return false;
         }
       }
-      if (cfgFuncParas.cfgMultGlobalPVCutEnabled) {
-        if (mult < cfgFuncParas.fMultGlobalPVCutLow->Eval(multNTracksPV)) {
+      if (FuncParas.cfgMultT0CCutEnabled) {
+        if (mult < FuncParas.fMultT0CCutLow->Eval(cent)) {
           return false;
         }
-        if (mult > cfgFuncParas.fMultGlobalPVCutHigh->Eval(multNTracksPV)) {
+        if (mult > FuncParas.fMultT0CCutHigh->Eval(cent)) {
           return false;
         }
       }
-      if (cfgFuncParas.cfgMultMultV0ACutEnabled) {
-        if (collision.multFV0A() < cfgFuncParas.fMultMultV0ACutLow->Eval(mult)) {
+      if (FuncParas.cfgMultGlobalPVCutEnabled) {
+        if (mult < FuncParas.fMultGlobalPVCutLow->Eval(multNTracksPV)) {
           return false;
         }
-        if (collision.multFV0A() > cfgFuncParas.fMultMultV0ACutHigh->Eval(mult)) {
+        if (mult > FuncParas.fMultGlobalPVCutHigh->Eval(multNTracksPV)) {
+          return false;
+        }
+      }
+      if (FuncParas.cfgMultMultV0ACutEnabled) {
+        if (collision.multFV0A() < FuncParas.fMultMultV0ACutLow->Eval(mult)) {
+          return false;
+        }
+        if (collision.multFV0A() > FuncParas.fMultMultV0ACutHigh->Eval(mult)) {
           return false;
         }
       }
@@ -842,7 +849,7 @@ struct CorrReso {
       histos.fill(HIST("hEventCount"), UseMultCorrCut);
     }
     // V0A T0A 5 sigma cut
-    if (eventCuts[UseT0AV0ACut][EvCut1] && (std::fabs(collision.multFV0A() - cfgFuncParas.fT0AV0AMean->Eval(collision.multFT0A())) > cfgFuncParas.cfgV0AT0Acut * cfgFuncParas.fT0AV0ASigma->Eval(collision.multFT0A()))) {
+    if (eventCuts[UseT0AV0ACut][EvCut1] && (std::fabs(collision.multFV0A() - FuncParas.fT0AV0AMean->Eval(collision.multFT0A())) > FuncParas.cfgV0AT0Acut * FuncParas.fT0AV0ASigma->Eval(collision.multFT0A()))) {
       return false;
     }
     if (fillCounter && eventCuts[UseT0AV0ACut][EvCut1]) {
@@ -897,7 +904,7 @@ struct CorrReso {
     }
 
     auto occupancy = collision.trackOccupancyInTimeRange();
-    if (eventCuts[UseOccupancy][EvCut1] && (occupancy > cfgEvSel.cfgCutOccupancyLow && occupancy < cfgEvSel.cfgCutOccupancyHigh)) {
+    if (eventCuts[UseOccupancy][EvCut1] && (occupancy > EvSel.cfgCutOccupancyLow && occupancy < EvSel.cfgCutOccupancyHigh)) {
       histos.fill(HIST("hPassedEventSelection"), UseOccupancy);
     }
   }
@@ -944,12 +951,12 @@ struct CorrReso {
   template <typename TTrack>
   bool trackSelected(TTrack const& track)
   {
-    if (!cfgTrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].empty() && std::fabs(track.dcaXY()) > cfgFuncParas.fPtDepDCAxy->Eval(track.pt())) {
+    if (!TrkSel.cfgTrackCutsDCAxy.value[UseGenTrkCuts].empty() && std::fabs(track.dcaXY()) > FuncParas.fPtDepDCAxy->Eval(track.pt())) {
       return false;
     }
 
-    if (!cfgTrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].empty()) {
-      if (std::fabs(track.dcaZ()) > cfgFuncParas.fPtDepDCAz->Eval(track.pt())) {
+    if (!TrkSel.cfgTrackCutsDCAz.value[UseGenTrkCuts].empty()) {
+      if (std::fabs(track.dcaZ()) > FuncParas.fPtDepDCAz->Eval(track.pt())) {
         return false;
       }
     } else {
@@ -964,11 +971,11 @@ struct CorrReso {
   template <typename TTrack>
   bool trackSelectedForNch(TTrack const& track)
   {
-    if (!cfgTrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].empty() && (std::fabs(track.dcaXY()) > cfgFuncParas.fPtDepDCAxyForNch->Eval(track.pt()))) {
+    if (!TrkSel.cfgTrackCutsDCAxy.value[UseNchSelCuts].empty() && (std::fabs(track.dcaXY()) > FuncParas.fPtDepDCAxyForNch->Eval(track.pt()))) {
       return false;
     }
-    if (!cfgTrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].empty()) {
-      if (std::fabs(track.dcaZ()) > cfgFuncParas.fPtDepDCAzForNch->Eval(track.pt())) {
+    if (!TrkSel.cfgTrackCutsDCAz.value[UseNchSelCuts].empty()) {
+      if (std::fabs(track.dcaZ()) > FuncParas.fPtDepDCAzForNch->Eval(track.pt())) {
         return false;
       }
     } else {
@@ -986,12 +993,12 @@ struct CorrReso {
 
     auto timestamp = bc.timestamp();
     constexpr int ChannelsFT0 = 208;
-    if (cfgGeneral.cfgCorrLevel == 0) {
+    if (General.cfgCorrLevel == 0) {
       for (auto i{0u}; i < ChannelsFT0; i++) {
         cstFT0RelGain.push_back(1.);
       }
     } else {
-      fullPath = cfgGeneral.cfgGainEqPath;
+      fullPath = General.cfgGainEqPath;
       fullPath += "/FT0";
       const auto objft0Gain = ccdb->getForTimeStamp<std::vector<float>>(fullPath, timestamp);
       if (!objft0Gain) {
@@ -1030,9 +1037,9 @@ struct CorrReso {
     std::array<float, 3> nSigmaITS = {itsResponse.nSigmaITS<o2::track::PID::Pion>(track), itsResponse.nSigmaITS<o2::track::PID::Kaon>(track), itsResponse.nSigmaITS<o2::track::PID::Proton>(track)};
     int pid = -1; // -1 = not identified, 1 = pion, 2 = kaon, 3 = proton
 
-    std::array<float, 3> nSigmaToUse = cfgPIDConfigs.cfgUseItsPID ? nSigmaITS : nSigmaTPC; // Choose which nSigma to use: TPC or ITS
+    std::array<float, 3> nSigmaToUse = PIDConfigs.cfgUseItsPID ? nSigmaITS : nSigmaTPC; // Choose which nSigma to use: TPC or ITS
     int useIndexDetector = UseTPC;
-    useIndexDetector = cfgPIDConfigs.cfgUseItsPID ? UseITS : UseTPC; // Choose which nSigma to use: TPC or ITS
+    useIndexDetector = PIDConfigs.cfgUseItsPID ? UseITS : UseTPC; // Choose which nSigma to use: TPC or ITS
 
     bool isPion = false;
     bool isKaon = false;
@@ -1052,10 +1059,10 @@ struct CorrReso {
     isTofKaon = nSigmaTOF[IndexKaonUp] < nSigmaVals[IndexKaonUp][UseTOF] && nSigmaTOF[IndexKaonUp] > nSigmaVals[IndexKaonLow][UseTOF];
     isTofProton = nSigmaTOF[IndexProtonUp] < nSigmaVals[IndexProtonUp][UseTOF] && nSigmaTOF[IndexProtonUp] > nSigmaVals[IndexProtonLow][UseTOF];
 
-    if (track.pt() > cfgPIDConfigs.cfgTofPtCut && !track.hasTOF()) {
+    if (track.pt() > PIDConfigs.cfgTofPtCut && !track.hasTOF()) {
       return -1;
     }
-    if (track.pt() > cfgPIDConfigs.cfgTofPtCut && track.hasTOF()) {
+    if (track.pt() > PIDConfigs.cfgTofPtCut && track.hasTOF()) {
       isPion = isTofPion && isDetectedPion;
       isKaon = isTofKaon && isDetectedKaon;
       isProton = isTofProton && isDetectedProton;
@@ -1065,7 +1072,7 @@ struct CorrReso {
       isProton = isDetectedProton;
     }
 
-    if (cfgPIDConfigs.cfgPIDUseRejection && ((isPion && isKaon) || (isPion && isProton) || (isKaon && isProton))) {
+    if (PIDConfigs.cfgPIDUseRejection && ((isPion && isKaon) || (isPion && isProton) || (isKaon && isProton))) {
       return -1; // more than one particle satisfy the criteria
     }
 
@@ -1083,7 +1090,7 @@ struct CorrReso {
   }
 
   template <typename TTrack>
-  bool selectionV0Daughter(TTrack const& track, int pid)
+  bool isSelectedV0Daughter(TTrack const& track, int pid, int v0tag)
   {
     if (!(track.itsNCls() >= trackCuts[TrkCutItsCluster][UseGenTrkCuts])) {
       return false;
@@ -1098,14 +1105,14 @@ struct CorrReso {
       return false;
     }
 
-    if (cfgPIDConfigs.cfgUseOnlyTPC) {
-      if (pid == UsePions && std::abs(track.tpcNSigmaPi()) > cfgPIDConfigs.cfgTpcCut) {
+    if (PIDConfigs.cfgUseOnlyTPC) {
+      if (pid == UsePions && std::abs(track.tpcNSigmaPi()) > resoCutVals[CutOnlyTPC][v0tag]) {
         return false;
       }
-      if (pid == UseKaons && std::abs(track.tpcNSigmaKa()) > cfgPIDConfigs.cfgTpcCut) {
+      if (pid == UseKaons && std::abs(track.tpcNSigmaKa()) > resoCutVals[CutOnlyTPC][v0tag]) {
         return false;
       }
-      if (pid == UseProtons && std::abs(track.tpcNSigmaPr()) > cfgPIDConfigs.cfgTpcCut) {
+      if (pid == UseProtons && std::abs(track.tpcNSigmaPr()) > resoCutVals[CutOnlyTPC][v0tag]) {
         return false;
       }
     } else {
@@ -1124,40 +1131,39 @@ struct CorrReso {
     if (correctionsLoaded) {
       return;
     }
-    if (!cfgEffWeights.cfgEfficiency.value.empty()) {
-      if (cfgEffWeights.cfgLocalEfficiency) {
+    if (!Weights.cfgEfficiency.value.empty()) {
+      if (Weights.cfgLocalEfficiency) {
         TFile* fEfficiencyTrigger = nullptr;
-        fEfficiencyTrigger = TFile::Open(cfgEffWeights.cfgEfficiency.value.c_str(), "READ");
+        fEfficiencyTrigger = TFile::Open(Weights.cfgEfficiency.value.c_str(), "READ");
         mEfficiency = dynamic_cast<TH3D*>(fEfficiencyTrigger->Get("ccdb_object"));
-
       } else {
-        mEfficiency = ccdb->getForTimeStamp<TH3D>(cfgEffWeights.cfgEfficiency, timestamp);
+        mEfficiency = ccdb->getForTimeStamp<TH3D>(Weights.cfgEfficiency, timestamp);
       }
       if (mEfficiency == nullptr) {
-        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", cfgEffWeights.cfgEfficiency.value.c_str());
+        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", Weights.cfgEfficiency.value.c_str());
       }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEffWeights.cfgEfficiency.value.c_str(), static_cast<void*>(mEfficiency));
+      LOGF(info, "Loaded efficiency histogram from %s (%p)", Weights.cfgEfficiency.value.c_str(), static_cast<void*>(mEfficiency));
     }
-    if (!cfgEffWeights.cfgEfficiencyNch.value.empty()) {
-      if (cfgEffWeights.cfgLocalEfficiencyNch) {
+    if (!Weights.cfgEfficiencyNch.value.empty()) {
+      if (Weights.cfgLocalEfficiencyNch) {
         TFile* fEfficiencyTrigger = nullptr;
-        fEfficiencyTrigger = TFile::Open(cfgEffWeights.cfgEfficiencyNch.value.c_str(), "READ");
+        fEfficiencyTrigger = TFile::Open(Weights.cfgEfficiencyNch.value.c_str(), "READ");
         mEfficiencyNch = dynamic_cast<TH1D*>(fEfficiencyTrigger->Get("ccdb_object"));
 
       } else {
-        mEfficiencyNch = ccdb->getForTimeStamp<TH1D>(cfgEffWeights.cfgEfficiencyNch, timestamp);
+        mEfficiencyNch = ccdb->getForTimeStamp<TH1D>(Weights.cfgEfficiencyNch, timestamp);
       }
       if (!mEfficiencyNch) {
-        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", cfgEffWeights.cfgEfficiencyNch.value.c_str());
+        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", Weights.cfgEfficiencyNch.value.c_str());
       }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEffWeights.cfgEfficiencyNch.value.c_str(), static_cast<void*>(mEfficiencyNch));
+      LOGF(info, "Loaded efficiency histogram from %s (%p)", Weights.cfgEfficiencyNch.value.c_str(), static_cast<void*>(mEfficiencyNch));
     }
-    if (!cfgEffWeights.cfgCentralityWeight.value.empty()) {
-      mCentralityWeight = ccdb->getForTimeStamp<TH1D>(cfgEffWeights.cfgCentralityWeight, timestamp);
+    if (!Weights.cfgCentralityWeight.value.empty()) {
+      mCentralityWeight = ccdb->getForTimeStamp<TH1D>(Weights.cfgCentralityWeight, timestamp);
       if (mCentralityWeight == nullptr) {
-        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", cfgEffWeights.cfgCentralityWeight.value.c_str());
+        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", Weights.cfgCentralityWeight.value.c_str());
       }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEffWeights.cfgCentralityWeight.value.c_str(), static_cast<void*>(mCentralityWeight));
+      LOGF(info, "Loaded efficiency histogram from %s (%p)", Weights.cfgCentralityWeight.value.c_str(), static_cast<void*>(mCentralityWeight));
     }
     correctionsLoaded = true;
   }
@@ -1175,24 +1181,6 @@ struct CorrReso {
       return false;
     }
     weightNch = 1. / effNch;
-    return true;
-  }
-
-  bool getEfficiencyCorrection(float& weight, float pt, float eta, float vertex)
-  {
-    float eff = 1.;
-    if (mEfficiency) {
-      int etaBin = mEfficiency->GetXaxis()->FindBin(eta); // use the eta bin corresponding to eta=0 for the trigger particle efficiency
-      int ptBin = mEfficiency->GetYaxis()->FindBin(pt);
-      int vertexBin = mEfficiency->GetZaxis()->FindBin(vertex); // use the vertex bin corresponding to z=0 for the trigger particle efficiency
-      eff = mEfficiency->GetBinContent(etaBin, ptBin, vertexBin);
-    } else {
-      eff = 1.0;
-    }
-    if (eff == 0) {
-      return false;
-    }
-    weight = 1. / eff;
     return true;
   }
 
@@ -1229,31 +1217,6 @@ struct CorrReso {
     multiplicity = nTracksCorrected;
   }
 
-  template <typename TCollision, typename TTracks>
-  void fillYield(const TCollision& collision, const TTracks& tracks) // function to fill the yield and etaphi histograms.
-  {
-
-    float weff1 = 1.0;
-    float zvtx = collision.posZ();
-
-    for (auto const& track1 : tracks) {
-
-      if (!trackSelected(track1)) {
-        continue;
-      }
-
-      if (!getEfficiencyCorrection(weff1, track1.pt(), track1.eta(), zvtx)) {
-        continue;
-      }
-
-      histos.fill(HIST("Phi"), RecoDecay::constrainAngle(track1.phi(), 0.0));
-      histos.fill(HIST("Eta"), track1.eta());
-      histos.fill(HIST("EtaCorrected"), track1.eta(), weff1);
-      histos.fill(HIST("pTFiner"), track1.pt());
-      histos.fill(HIST("pTFinerCorrected"), track1.pt(), weff1);
-    }
-  }
-
   template <typename V0>
   bool isSelectedK0(V0 const& candidate, float posZ, float posY, float posX, int system, int corType)
   {
@@ -1263,53 +1226,57 @@ struct CorrReso {
     auto postrack = candidate.template posTrack_as<FilteredTracks>();
     auto negtrack = candidate.template negTrack_as<FilteredTracks>();
 
+    // All candidates
     if (system == SameEvent && corType == IndexFT0A) {
       histos.fill(HIST("hK0Count"), FillCandidate);
     }
+    // pT cut for daughters
     if (postrack.pt() < resoCutVals[CutPosTrackPt][IndexK0] || negtrack.pt() < resoCutVals[CutNegTrackPt][IndexK0]) {
       return false;
     }
     if (system == SameEvent && corType == IndexFT0A) {
       histos.fill(HIST("hK0Count"), FillDaughterPt);
     }
+    // Mass cut for K0
     if (mk0 < resoCutVals[CutMassMin][IndexK0] || mk0 > resoCutVals[CutMassMax][IndexK0]) {
       return false;
     }
     if (system == SameEvent && corType == IndexFT0A) {
       histos.fill(HIST("hK0Count"), FillMassCut);
     }
-    // Rapidity correction
-    if (candidate.yK0Short() > resoCutVals[CutRapidityMax][IndexK0] || candidate.yK0Short() < resoCutVals[CutRapidityMin][IndexK0]) {
+    // Rapidity cut
+    if (resoSwitchVals[UseRapidity][IndexK0] && (candidate.yK0Short() > resoCutVals[CutRapidityMax][IndexK0] || candidate.yK0Short() < resoCutVals[CutRapidityMin][IndexK0])) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseRapidity][IndexK0]) {
       histos.fill(HIST("hK0Count"), FillRapidityCut);
     }
     // DCA cuts for K0short
-    if (std::abs(candidate.dcapostopv()) < resoCutVals[CutDCAPosToPVMin][IndexK0] || std::abs(candidate.dcanegtopv()) < resoCutVals[CutDCANegToPVMin][IndexK0]) {
+    if (resoSwitchVals[UseDCAtoPV][IndexK0] && (std::abs(candidate.dcapostopv()) < resoCutVals[CutDCAPosToPVMin][IndexK0] || std::abs(candidate.dcanegtopv()) < resoCutVals[CutDCANegToPVMin][IndexK0])) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseDCAtoPV][IndexK0]) {
       histos.fill(HIST("hK0Count"), FillDCAtoPV);
     }
+    // DCA between daughters cut
     if (resoSwitchVals[UseDCABetDaug][IndexK0] && std::abs(candidate.dcaV0daughters()) > resoCutVals[CutDCABetDaug][IndexK0]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
-      histos.fill(HIST("hK0Count"), FillDCAxDaughters);
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseDCABetDaug][IndexK0]) {
+      histos.fill(HIST("hK0Count"), FillDCABetDaug);
     }
     // v0 radius cuts
     if (resoSwitchVals[UseV0Radius][IndexK0] && (candidate.v0radius() < resoCutVals[CutRadiusMin][IndexK0] || candidate.v0radius() > resoCutVals[CutRadiusMax][IndexK0])) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseV0Radius][IndexK0]) {
       histos.fill(HIST("hK0Count"), FillV0Radius);
     }
     // cosine pointing angle cuts
     if (resoSwitchVals[UseCosPA][IndexK0] && candidate.v0cosPA() < resoCutVals[CutCosPA][IndexK0]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseCosPA][IndexK0]) {
       histos.fill(HIST("hK0Count"), FillCosPA);
     }
     // Proper lifetime
@@ -1317,17 +1284,17 @@ struct CorrReso {
     if (resoSwitchVals[UseProperLifetime][IndexK0] && cTauK0 > resoCutVals[CutLifeTime][IndexK0]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseProperLifetime][IndexK0]) {
       histos.fill(HIST("hK0Count"), FillProperLifetime);
     }
     // ArmenterosPodolanskiCut
     if (resoSwitchVals[UseArmPodCut][IndexK0] && (candidate.qtarm() / std::abs(candidate.alpha())) < resoCutVals[CutArmPodMinVal][IndexK0]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseArmPodCut][IndexK0]) {
       histos.fill(HIST("hK0Count"), FillArmPodCut);
     }
-
+    // Competing mass rejection cut
     if (resoSwitchVals[UseCompMassRej][IndexK0]) {
       if (std::abs(candidate.mLambda() - o2::constants::physics::MassLambda) < resoCutVals[CutCompMassRej][IndexK0]) {
         return false;
@@ -1336,16 +1303,18 @@ struct CorrReso {
         return false;
       }
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseCompMassRej][IndexK0]) {
       histos.fill(HIST("hK0Count"), FillCompetingMass);
     }
 
     // Selection on V0 daughters
-    if (!selectionV0Daughter(postrack, UsePions) || !selectionV0Daughter(negtrack, UsePions)) {
+    if (resoSwitchVals[UsePIDselectionOnDaughters][IndexK0] && (!isSelectedV0Daughter(postrack, UsePions, IndexK0) || !isSelectedV0Daughter(negtrack, UsePions, IndexK0))) {
       return false;
     }
     if (system == SameEvent && corType == IndexFT0A) {
-      histos.fill(HIST("hK0Count"), FillDaughterTrackSelected);
+      if (resoSwitchVals[UsePIDselectionOnDaughters][IndexK0]) {
+        histos.fill(HIST("hK0Count"), FillPIDDaughterTrackSelected);
+      }
       histos.fill(HIST("hK0Phi"), candidate.phi());
       histos.fill(HIST("hK0Rap"), candidate.yK0Short());
       histos.fill(HIST("hK0Eta"), candidate.eta());
@@ -1371,68 +1340,69 @@ struct CorrReso {
     auto postrack = candidate.template posTrack_as<FilteredTracks>();
     auto negtrack = candidate.template negTrack_as<FilteredTracks>();
 
+    // All candidates
     if (system == SameEvent && corType == IndexFT0A) {
       histos.fill(HIST("hLambdaCount"), FillCandidate);
     }
+    // pT cut for daughters
     if (postrack.pt() < resoCutVals[CutPosTrackPt][IndexLambda] || negtrack.pt() < resoCutVals[CutNegTrackPt][IndexLambda]) {
       return false;
     }
     if (system == SameEvent && corType == IndexFT0A) {
       histos.fill(HIST("hLambdaCount"), FillDaughterPt);
     }
+    // Mass cut for Lambda and Anti-lambda
     if (mlambda > resoCutVals[CutMassMin][IndexLambda] && mlambda < resoCutVals[CutMassMax][IndexLambda]) {
       isL = true;
     }
     if (mantilambda > resoCutVals[CutMassMin][IndexLambda] && mantilambda < resoCutVals[CutMassMax][IndexLambda]) {
       isAL = true;
     }
-
     if (!isL && !isAL) {
       return false;
     }
     if (system == SameEvent && corType == IndexFT0A) {
       histos.fill(HIST("hLambdaCount"), FillMassCut);
     }
-
-    // Rapidity correction
-    if (candidate.yLambda() > resoCutVals[CutRapidityMax][IndexLambda] || candidate.yLambda() < resoCutVals[CutRapidityMin][IndexLambda]) {
+    // Rapidity cut
+    if (resoSwitchVals[UseRapidity][IndexLambda] && (candidate.yLambda() > resoCutVals[CutRapidityMax][IndexLambda] || candidate.yLambda() < resoCutVals[CutRapidityMin][IndexLambda])) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseRapidity][IndexLambda]) {
       histos.fill(HIST("hLambdaCount"), FillRapidityCut);
     }
-
     // DCA cuts for lambda and antilambda
-    if (isL && (std::abs(candidate.dcapostopv()) < resoCutVals[CutDCAPosToPVMin][IndexLambda] || std::abs(candidate.dcanegtopv()) < resoCutVals[CutDCANegToPVMin][IndexLambda])) {
+    if (resoSwitchVals[UseDCAtoPV][IndexLambda] && isL && (std::abs(candidate.dcapostopv()) < resoCutVals[CutDCAPosToPVMin][IndexLambda] || std::abs(candidate.dcanegtopv()) < resoCutVals[CutDCANegToPVMin][IndexLambda])) {
       isL = false;
     }
-    if (isAL && (std::abs(candidate.dcapostopv()) < resoCutVals[CutDCANegToPVMin][IndexLambda] || std::abs(candidate.dcanegtopv()) < resoCutVals[CutDCAPosToPVMin][IndexLambda])) {
+    if (resoSwitchVals[UseDCAtoPV][IndexLambda] && isAL && (std::abs(candidate.dcapostopv()) < resoCutVals[CutDCANegToPVMin][IndexLambda] || std::abs(candidate.dcanegtopv()) < resoCutVals[CutDCAPosToPVMin][IndexLambda])) {
       isAL = false;
     }
     if (!isL && !isAL) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseDCAtoPV][IndexLambda]) {
       histos.fill(HIST("hLambdaCount"), FillDCAtoPV);
     }
+    // DCA between daughter cut
     if (resoSwitchVals[UseDCABetDaug][IndexLambda] && std::abs(candidate.dcaV0daughters()) > resoCutVals[CutDCABetDaug][IndexLambda]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
-      histos.fill(HIST("hLambdaCount"), FillDCAxDaughters);
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseDCABetDaug][IndexLambda]) {
+      histos.fill(HIST("hLambdaCount"), FillDCABetDaug);
     }
     // v0 radius cuts
     if (resoSwitchVals[UseV0Radius][IndexLambda] && (candidate.v0radius() < resoCutVals[CutRadiusMin][IndexLambda] || candidate.v0radius() > resoCutVals[CutRadiusMax][IndexLambda])) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseV0Radius][IndexLambda]) {
       histos.fill(HIST("hLambdaCount"), FillV0Radius);
     }
     // cosine pointing angle cuts
     if (resoSwitchVals[UseCosPA][IndexLambda] && candidate.v0cosPA() < resoCutVals[CutCosPA][IndexLambda]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseCosPA][IndexLambda]) {
       histos.fill(HIST("hLambdaCount"), FillCosPA);
     }
     // Proper lifetime
@@ -1440,34 +1410,33 @@ struct CorrReso {
     if (resoSwitchVals[UseProperLifetime][IndexLambda] && cTauLambda > resoCutVals[CutLifeTime][IndexLambda]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseProperLifetime][IndexLambda]) {
       histos.fill(HIST("hLambdaCount"), FillProperLifetime);
     }
-
     // ArmenterosPodolanskiCut
     if (resoSwitchVals[UseArmPodCut][IndexLambda] && (candidate.qtarm() / std::abs(candidate.alpha())) < resoCutVals[CutArmPodMinVal][IndexLambda]) {
       return false;
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseArmPodCut][IndexLambda]) {
       histos.fill(HIST("hLambdaCount"), FillArmPodCut);
     }
-
+    // Competing mass rejection cut
     if (resoSwitchVals[UseCompMassRej][IndexLambda]) {
       if (std::abs(candidate.mK0Short() - o2::constants::physics::MassK0Short) < resoCutVals[CutCompMassRej][IndexLambda]) {
         return false;
       }
     }
-    if (system == SameEvent && corType == IndexFT0A) {
+    if (system == SameEvent && corType == IndexFT0A && resoSwitchVals[UseCompMassRej][IndexLambda]) {
       histos.fill(HIST("hLambdaCount"), FillCompetingMass);
     }
-
+    // Selection on V0 daughters
     if (isL) {
-      if (!selectionV0Daughter(postrack, UseProtons) || !selectionV0Daughter(negtrack, UsePions)) {
+      if (resoSwitchVals[UsePIDselectionOnDaughters][IndexLambda] && (!isSelectedV0Daughter(postrack, UseProtons, IndexLambda) || !isSelectedV0Daughter(negtrack, UsePions, IndexLambda))) {
         isL = false;
       }
     }
     if (isAL) {
-      if (!selectionV0Daughter(postrack, UsePions) || !selectionV0Daughter(negtrack, UseProtons)) {
+      if (resoSwitchVals[UsePIDselectionOnDaughters][IndexLambda] && (!isSelectedV0Daughter(postrack, UsePions, IndexLambda) || !isSelectedV0Daughter(negtrack, UseProtons, IndexLambda))) {
         isAL = false;
       }
     }
@@ -1475,7 +1444,9 @@ struct CorrReso {
       return false;
     }
     if (system == SameEvent && corType == IndexFT0A) {
-      histos.fill(HIST("hLambdaCount"), FillDaughterTrackSelected);
+      if (resoSwitchVals[UsePIDselectionOnDaughters][IndexLambda]) {
+        histos.fill(HIST("hLambdaCount"), FillPIDDaughterTrackSelected);
+      }
       histos.fill(HIST("hLambdaPhi"), candidate.phi());
       histos.fill(HIST("hLambdaEta"), candidate.eta());
       histos.fill(HIST("hLambdaRap"), candidate.yLambda());
@@ -1499,7 +1470,7 @@ struct CorrReso {
   template <typename TV0Tracks, typename TFT0s>
   void fillCorrelationsTPCFT0(const TV0Tracks& tracks1, TFT0s const& ft0, float posZ, float posY, float posX, int system, double eventClass, int corType, float eventWeight) // function to fill the Output functions (sparse) and the delta eta and delta phi histograms
   {
-    int fSampleIndex = static_cast<int>(fRandom.Uniform(0.0, cfgGeneral.cfgSampleSize));
+    int fSampleIndex = static_cast<int>(fRandom.Uniform(0.0, General.cfgSampleSize));
 
     float triggerWeight = 1.0f;
     // loop over all tracks
@@ -1507,7 +1478,7 @@ struct CorrReso {
       double resoMass = -1;
 
       // 4 = kshort, 5 = lambda, 6 = phi
-      if (cfgPIDConfigs.cfgPIDParticle == UseK0) {
+      if (PIDConfigs.cfgPIDParticle == UseK0) {
         if (!isSelectedK0(track1, posZ, posY, posX, system, corType)) {
           continue; // Reject if called for K0 but V0 is not K0
         }
@@ -1515,7 +1486,7 @@ struct CorrReso {
         resoMass = track1.mK0Short();
       }
 
-      if (cfgPIDConfigs.cfgPIDParticle == UseLambda) {
+      if (PIDConfigs.cfgPIDParticle == UseLambda) {
         if (!isSelectedLambda(track1, posZ, posY, posX, system, corType)) {
           continue; // Reject if called for Lambda but V0 is not lambda
         }
@@ -1552,22 +1523,30 @@ struct CorrReso {
         // fill the right sparse and histograms
         if (system == SameEvent) {
           if (corType == IndexFT0A) {
-            histos.fill(HIST("Assoc_amp_same_TPC_FT0A"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_same_TPC_FT0A"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             sameTpcFt0a->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           } else if (corType == IndexFT0C) {
-            histos.fill(HIST("Assoc_amp_same_TPC_FT0C"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_same_TPC_FT0C"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_same_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             sameTpcFt0c->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           }
         } else if (system == MixedEvent) {
           if (corType == IndexFT0A) {
-            histos.fill(HIST("Assoc_amp_mixed_TPC_FT0A"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_mixed_TPC_FT0A"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0A"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             mixedTpcFt0a->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           } else if (corType == IndexFT0C) {
-            histos.fill(HIST("Assoc_amp_mixed_TPC_FT0C"), chanelid, ampl);
-            histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            if (General.cfgQABasic) {
+              histos.fill(HIST("Assoc_amp_mixed_TPC_FT0C"), chanelid, ampl);
+              histos.fill(HIST("deltaEta_deltaPhi_mixed_TPC_FT0C"), deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
+            }
             mixedTpcFt0c->getCorrHist()->Fill(0, fSampleIndex, posZ, eventClass, track1.pt(), resoMass, deltaPhi, deltaEta, ampl * eventWeight * triggerWeight);
           }
         }
@@ -1577,7 +1556,7 @@ struct CorrReso {
 
   bool isGoodRun(int runNumber)
   {
-    for (const auto& excludedRun : cfgGeneral.cfgRunRemoveList.value) {
+    for (const auto& excludedRun : General.cfgRunRemoveList.value) {
       if (runNumber == excludedRun) {
         return false;
       }
@@ -1591,7 +1570,7 @@ struct CorrReso {
 
   void processSameTpcFt0(FilteredCollisions::iterator const& collision, FilteredTracks const& tracks, aod::FT0s const&, aod::BCsWithTimestamps const&, V0TrackCandidate const& V0s)
   {
-    if (cfgGeneral.cfgQABasic) {
+    if (General.cfgQABasic) {
       eventSelectedIndividually(collision);
     }
 
@@ -1602,14 +1581,14 @@ struct CorrReso {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
 
     int currentRunNumber = bc.runNumber();
-    if (!cfgGeneral.cfgRunRemoveList.value.empty()) {
+    if (!General.cfgRunRemoveList.value.empty()) {
       if (!isGoodRun(currentRunNumber)) { // Rejects runs if bad run number
         return;
       }
     }
 
     auto cent = getCentrality(collision);
-    if (cfgEvSel.cfgUseAdditionalEventCut && !eventSelected(collision, tracks.size(), cent, true)) {
+    if (EvSel.cfgUseAdditionalEventCut && !eventSelected(collision, tracks.size(), cent, true)) {
       return;
     }
 
@@ -1625,7 +1604,7 @@ struct CorrReso {
     float weightCent = 1.0f;
 
     histos.fill(HIST("Centrality"), cent);
-    if (!cfgEvSel.cfgSelCollByNch) {
+    if (!EvSel.cfgSelCollByNch) {
       if (!getCentralityWeight(weightCent, cent)) {
         return; // or continue in a loop
       }
@@ -1634,33 +1613,29 @@ struct CorrReso {
 
     histos.fill(HIST("zVtx"), collision.posZ());
 
-    if (cfgGeneral.cfgQABasic) {
-      fillYield(collision, tracks);
-    }
-
     auto multiplicity = static_cast<double>(tracks.size());
     histos.fill(HIST("Nch"), multiplicity);
 
-    if (cfgGeneral.cfgStrictTrackCounter) {
+    if (General.cfgStrictTrackCounter) {
       nchCounter(tracks, multiplicity);
       histos.fill(HIST("Nch_corrected"), multiplicity);
     }
 
-    if (cfgEvSel.cfgSelCollByNch && (multiplicity > cfgEvSel.cfgMaxMultForCorrelations || multiplicity < cfgEvSel.cfgMinMultForCorrelations)) {
+    if (EvSel.cfgSelCollByNch && (multiplicity > EvSel.cfgMaxMultForCorrelations || multiplicity < EvSel.cfgMinMultForCorrelations)) {
       return;
     }
-    if (!cfgEvSel.cfgSelCollByNch && (cent > cfgEvSel.cfgMaxCentForCorrelations || cent < cfgEvSel.cfgMinCentForCorrelations)) {
+    if (!EvSel.cfgSelCollByNch && (cent > EvSel.cfgMaxCentForCorrelations || cent < EvSel.cfgMinCentForCorrelations)) {
       return;
     }
 
     histos.fill(HIST("eventcount"), SameEvent);
-    auto eventClass = (cfgEvSel.cfgSelCollByNch) ? multiplicity : cent;
+    auto eventClass = (EvSel.cfgSelCollByNch) ? multiplicity : cent;
 
     const auto& ft0 = collision.foundFT0();
-    if (cfgGeneral.cfgAnalyzeTPCFT0A) {
+    if (General.cfgAnalyzeTPCFT0A) {
       fillCorrelationsTPCFT0(V0s, ft0, collision.posZ(), collision.posY(), collision.posX(), SameEvent, eventClass, IndexFT0A, weightCent);
     }
-    if (cfgGeneral.cfgAnalyzeTPCFT0C) {
+    if (General.cfgAnalyzeTPCFT0C) {
       fillCorrelationsTPCFT0(V0s, ft0, collision.posZ(), collision.posY(), collision.posX(), SameEvent, eventClass, IndexFT0C, weightCent);
     }
   }
@@ -1679,7 +1654,7 @@ struct CorrReso {
     MixedBinning binningOnVtxAndMult{{getTracksSize}, {axisVtxMix, axisMultMix}, true};
 
     auto tracksTuple = std::make_tuple(V0s, tracks);
-    Pair<FilteredCollisions, V0TrackCandidate, FilteredTracks, MixedBinning> pairs{binningOnVtxAndMult, cfgGeneral.cfgMinMixEventNum, -1, collisions, tracksTuple, &cache}; // -1 is the number of the bin to skip
+    Pair<FilteredCollisions, V0TrackCandidate, FilteredTracks, MixedBinning> pairs{binningOnVtxAndMult, General.cfgMinMixEventNum, -1, collisions, tracksTuple, &cache}; // -1 is the number of the bin to skip
     for (auto it = pairs.begin(); it != pairs.end(); it++) {
       auto& [collision1, v0s1, collision2, tracks2] = *it;
 
@@ -1696,10 +1671,10 @@ struct CorrReso {
       auto cent1 = getCentrality(collision1);
       auto cent2 = getCentrality(collision2);
 
-      if (cfgEvSel.cfgUseAdditionalEventCut && !eventSelected(collision1, tracks1.size(), cent1, false)) {
+      if (EvSel.cfgUseAdditionalEventCut && !eventSelected(collision1, tracks1.size(), cent1, false)) {
         continue;
       }
-      if (cfgEvSel.cfgUseAdditionalEventCut && !eventSelected(collision2, tracks2.size(), cent2, false)) {
+      if (EvSel.cfgUseAdditionalEventCut && !eventSelected(collision2, tracks2.size(), cent2, false)) {
         continue;
       }
 
@@ -1709,7 +1684,7 @@ struct CorrReso {
 
       auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       int currentRunNumber = bc.runNumber();
-      if (!cfgGeneral.cfgRunRemoveList.value.empty()) {
+      if (!General.cfgRunRemoveList.value.empty()) {
         if (!isGoodRun(currentRunNumber)) { // Rejects runs if bad run number
           continue;
         }
@@ -1721,46 +1696,46 @@ struct CorrReso {
       auto multiplicity1 = static_cast<double>(tracks1.size());
       auto multiplicity2 = static_cast<double>(tracks2.size());
 
-      if (cfgEvSel.cfgSelCollByNch && cfgGeneral.cfgStrictTrackCounter) {
+      if (EvSel.cfgSelCollByNch && General.cfgStrictTrackCounter) {
         nchCounter(tracks1, multiplicity1);
-        if (cfgEvSel.cfgUseCol2ForMixedEvSel) {
+        if (EvSel.cfgUseCol2ForMixedEvSel) {
           nchCounter(tracks2, multiplicity2);
         }
       }
 
-      if (cfgEvSel.cfgSelCollByNch && (multiplicity1 > cfgEvSel.cfgMaxMultForCorrelations || multiplicity1 < cfgEvSel.cfgMinMultForCorrelations)) {
+      if (EvSel.cfgSelCollByNch && (multiplicity1 > EvSel.cfgMaxMultForCorrelations || multiplicity1 < EvSel.cfgMinMultForCorrelations)) {
         continue;
       }
-      if (cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && (multiplicity2 > cfgEvSel.cfgMaxMultForCorrelations || multiplicity2 < cfgEvSel.cfgMinMultForCorrelations)) {
+      if (EvSel.cfgSelCollByNch && EvSel.cfgUseCol2ForMixedEvSel && (multiplicity2 > EvSel.cfgMaxMultForCorrelations || multiplicity2 < EvSel.cfgMinMultForCorrelations)) {
         continue;
       }
-      if (!cfgEvSel.cfgSelCollByNch && (cent1 > cfgEvSel.cfgMaxCentForCorrelations || cent1 < cfgEvSel.cfgMinCentForCorrelations)) {
+      if (!EvSel.cfgSelCollByNch && (cent1 > EvSel.cfgMaxCentForCorrelations || cent1 < EvSel.cfgMinCentForCorrelations)) {
         continue;
       }
-      if (!cfgEvSel.cfgSelCollByNch && cfgEvSel.cfgUseCol2ForMixedEvSel && (cent2 > cfgEvSel.cfgMaxCentForCorrelations || cent2 < cfgEvSel.cfgMinCentForCorrelations)) {
+      if (!EvSel.cfgSelCollByNch && EvSel.cfgUseCol2ForMixedEvSel && (cent2 > EvSel.cfgMaxCentForCorrelations || cent2 < EvSel.cfgMinCentForCorrelations)) {
         continue;
       }
 
       histos.fill(HIST("eventcount"), MixedEvent);
-      auto eventClass = (cfgEvSel.cfgSelCollByNch) ? multiplicity1 : cent1;
+      auto eventClass = (EvSel.cfgSelCollByNch) ? multiplicity1 : cent1;
 
       float eventWeight = 1.0f;
 
-      if (cfgEffWeights.cfgUseEventWeights) {
+      if (Weights.cfgUseEventWeights) {
         eventWeight = 1.0f / it.currentWindowNeighbours();
       }
       float weightCent = 1.0f;
-      if (!cfgEvSel.cfgSelCollByNch) {
+      if (!EvSel.cfgSelCollByNch) {
         if (!getCentralityWeight(weightCent, cent1)) {
           continue; // or continue in a loop
         }
       }
 
       const auto& ft0 = collision2.foundFT0();
-      if (cfgGeneral.cfgAnalyzeTPCFT0A) {
+      if (General.cfgAnalyzeTPCFT0A) {
         fillCorrelationsTPCFT0(v0s1, ft0, collision1.posZ(), collision1.posY(), collision1.posX(), MixedEvent, eventClass, IndexFT0A, eventWeight * weightCent);
       }
-      if (cfgGeneral.cfgAnalyzeTPCFT0C) {
+      if (General.cfgAnalyzeTPCFT0C) {
         fillCorrelationsTPCFT0(v0s1, ft0, collision1.posZ(), collision1.posY(), collision1.posX(), MixedEvent, eventClass, IndexFT0C, eventWeight * weightCent);
       }
     }

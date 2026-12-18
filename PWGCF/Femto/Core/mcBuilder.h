@@ -28,9 +28,11 @@
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
 #include <Framework/Logger.h>
+#include <Framework/O2DatabasePDGPlugin.h>
 
 #include <TMCProcess.h>
 #include <TPDGCode.h>
+#include <TParticlePDG.h>
 
 #include <array>
 #include <cmath>
@@ -115,8 +117,8 @@ struct ConfMcParticleSelection : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> phiMin{"phiMin", 0.f, "Minimum phi"};
   o2::framework::Configurable<float> phiMax{"phiMax", 1.f * o2::constants::math::TwoPI, "Maximum phi"};
   // pdg code and charge
-  o2::framework::Configurable<int> pdgCodeAbs{"pdgCodeAbs", 2212, "Absolute value of PDG code. Set sign of charge to -1 for antiparticle."};
-  o2::framework::Configurable<int> chargeSign{"chargeSign", 1, "Particle charge sign: +1 for positive, -1 for negative, 0 for both"};
+  o2::framework::Configurable<int> pdgCodeAbs{"pdgCodeAbs", 2212, "PDG code, only its absolute value is used (0: all). Select particle or antiparticle with chargeSign"};
+  o2::framework::Configurable<int> chargeSign{"chargeSign", 1, "Sign of the electric charge: +1 positive, -1 negative, 0 both (e.g. -1 with 3312 selects Xi-). For neutral particles +1 (-1) selects particles (antiparticles), i.e. the sign of the pdg code"};
   // origin
   o2::framework::Configurable<bool> requireOrigin{"requireOrigin", false, "If true, only particles with the origin given in 'origin' are selected"};
   o2::framework::Configurable<int> origin{"origin", static_cast<int>(modes::McOrigin::kPhysicalPrimary), "Required mc origin, only used if requireOrigin is true (see modes::McOrigin; 2: physical primary)"};
@@ -136,10 +138,13 @@ class McBuilder
   McBuilder() = default;
   ~McBuilder() = default;
 
-  template <typename T1, typename T2, typename T3>
-  void init(T1& config, T2& table, T3& initContext)
+  template <typename T1, typename T2, typename T3, typename T4>
+  void init(T1& config, T2& table, T3& initContext, T4& pdgDb)
   {
     LOG(info) << "Initialize monte carlo builder...";
+
+    // needed for the charge of the mc particles (sign of the stored signed pt)
+    mPdgDb = pdgDb.operator->();
 
     mPassThrough = config.passThrough.value;
     mEtaAcceptanceMcOnly = config.etaAcceptanceMcOnly.value;
@@ -190,7 +195,6 @@ class McBuilder
   void fillMcCollisionWithLabel(T1 const& col, T2 const& /*mcCols*/, T3& mcProducts)
   {
     if (!mProduceCollisionLabels) {
-      mcProducts.producedCollisionLabels(-1);
       return;
     }
     // Case: This reconstructed collision has an MC collision
@@ -329,7 +333,6 @@ class McBuilder
   void fillMcTrackWithLabel(T1 const& track, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceTrackLabels) {
-      mcProducts.producedTrackLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(track, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedTrackLabels(p); });
@@ -381,7 +384,6 @@ class McBuilder
   void fillMcLambdaWithLabel(T1 const& lambda, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceLambdaLabels) {
-      mcProducts.producedLambdaLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(lambda, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedLambdaLabels(p); });
@@ -391,7 +393,6 @@ class McBuilder
   void fillMcK0shortWithLabel(T1 const& k0short, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceK0shortLabels) {
-      mcProducts.producedK0shortLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(k0short, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedK0shortLabels(p); });
@@ -405,7 +406,6 @@ class McBuilder
   void fillMcD0WithLabel(T1 const& d0candidate, T2 const& /*tracks*/, T3 const& mcParticles, T4 const& /*mcCols*/, T5& mcProducts)
   {
     if (!mProduceD0Labels) {
-      mcProducts.producedD0Labels(-1);
       return;
     }
 
@@ -420,7 +420,7 @@ class McBuilder
       return;
     }
 
-    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec);
+    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec - mcParticles.offset());
     auto mcCol = mcParticle.template mcCollision_as<T4>();
     int64_t mcParticleRow = this->getOrCreateMcParticleRow<system>(mcParticle, mcParticles, mcCol, mcProducts);
 
@@ -433,7 +433,6 @@ class McBuilder
   void fillMcLcWithLabel(T1 const& lcCandidate, T2 const& /*tracks*/, T3 const& mcParticles, T4 const& /*mcCols*/, T5& mcProducts)
   {
     if (!mProduceLcLabels) {
-      mcProducts.producedLcLabels(-1);
       return;
     }
 
@@ -449,7 +448,7 @@ class McBuilder
       return;
     }
 
-    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec);
+    auto mcParticle = mcParticles.rawIteratorAt(indexMcRec - mcParticles.offset());
     auto mcCol = mcParticle.template mcCollision_as<T4>();
     int64_t mcParticleRow = this->getOrCreateMcParticleRow<system>(mcParticle, mcParticles, mcCol, mcProducts);
 
@@ -460,7 +459,6 @@ class McBuilder
   void fillMcSigmaWithLabel(T1 const& sigmaDaughter, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceSigmaLabels) {
-      mcProducts.producedSigmaLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(sigmaDaughter, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedSigmaLabels(p); }, true);
@@ -470,7 +468,6 @@ class McBuilder
   void fillMcSigmaPlusWithLabel(T1 const& sigmaPlusDaughter, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceSigmaPlusLabels) {
-      mcProducts.producedSigmaPlusLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(sigmaPlusDaughter, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedSigmaPlusLabels(p); }, true);
@@ -480,7 +477,6 @@ class McBuilder
   void fillMcSigmaPlusPcmWithLabel(T1 const& sigmaPlusPcm, T2 const& chaDaughter, T3 const& mcParticles, T4 const& mcCols, T5& mcProducts)
   {
     if (!mProduceSigmaPlusPcmLabels) {
-      mcProducts.producedSigmaPlusPcmLabels(-1);
       return;
     }
     // true sigma plus (proton and photon from it): label of the sigma plus, otherwise label of the proton, its mother gives the origin of the background
@@ -495,7 +491,6 @@ class McBuilder
   void fillMcXiWithLabel(T1 const& xi, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceXiLabels) {
-      mcProducts.producedXiLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(xi, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedXiLabels(p); });
@@ -505,7 +500,6 @@ class McBuilder
   void fillMcOmegaWithLabel(T1 const& omega, T2 const& mcParticles, T3 const& mcCols, T4& mcProducts)
   {
     if (!mProduceOmegaLabels) {
-      mcProducts.producedOmegaLabels(-1);
       return;
     }
     fillMcLabelGeneric<system>(omega, mcParticles, mcCols, mcProducts, [](auto& prod, int64_t p) { prod.producedOmegaLabels(p); });
@@ -709,7 +703,7 @@ class McBuilder
     PendingMcParticle particle;
     particle.mcColRow = this->getMcColId<system>(mcCol, mcProducts);
     particle.pdgCode = mcParticle.pdgCode();
-    particle.signedPt = mcParticle.pt() * utils::signum(mcParticle.pdgCode());
+    particle.signedPt = mcParticle.pt() * this->chargeSign(mcParticle.pdgCode());
     particle.eta = mcParticle.eta();
     particle.phi = mcParticle.phi();
     if (isPartonicMother) {
@@ -848,6 +842,20 @@ class McBuilder
     return lastPartonIndex;
   }
 
+  /// sign stored with the pt of an mc particle: the sign of its electric charge, like for reconstructed particles
+  /// (not the sign of the pdg code, which differs e.g. for Xi-, Omega-, Sigma-, e- and mu-, whose pdg codes are positive).
+  /// Neutral particles (and pdg codes unknown to the database) get the sign of the pdg code, so that particles and
+  /// antiparticles (e.g. Lambda and anti-Lambda) can still be told apart
+  [[nodiscard]] float chargeSign(int pdgCode) const
+  {
+    const auto* pdgParticle = mPdgDb->GetParticle(pdgCode);
+    if (pdgParticle != nullptr && std::fabs(pdgParticle->Charge()) > o2::constants::math::Almost0) {
+      return pdgParticle->Charge() > 0. ? 1.f : -1.f;
+    }
+    return static_cast<float>(utils::signum(pdgCode));
+  }
+
+  o2::framework::O2DatabasePDGImpl* mPdgDb = nullptr;
   bool mPassThrough = false;
   bool mFindLastPartonicMother = false;
   bool mWarnedPartonicMotherDepth = false;

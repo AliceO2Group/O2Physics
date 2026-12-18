@@ -584,8 +584,8 @@ struct DptDptCorrelations {
     void processCollision(TrackOneListObject const& Tracks1, TrackTwoListObject const& Tracks2, float zvtx, float centmult, int bfield)
     {
       using namespace correlationstask;
-      std::vector<float>* corrs1;
-      std::vector<float>* corrs2;
+      std::vector<float>* corrs1 = nullptr;
+      std::vector<float>* corrs2 = nullptr;
       corrs1 = getTrackCorrections(Tracks1, zvtx);
       if constexpr (mixed) {
         corrs2 = getTrackCorrections(Tracks2, zvtx);
@@ -600,8 +600,8 @@ struct DptDptCorrelations {
         }
       } else {
         /* process track magnitudes */
-        std::vector<float>* ptavgs1;
-        std::vector<float>* ptavgs2;
+        std::vector<float>* ptavgs1 = nullptr;
+        std::vector<float>* ptavgs2 = nullptr;
         ptavgs1 = getPtAvg(Tracks1);
         if constexpr (mixed) {
           ptavgs2 = getPtAvg(Tracks2);
@@ -896,7 +896,7 @@ struct DptDptCorrelations {
     }
   }; // DataCollectingEngine
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   /* the data memebers for this task */
   /* the centrality / multiplicity limits for collecting data in this task instance */
@@ -913,9 +913,9 @@ struct DptDptCorrelations {
   TList* ccdblst = nullptr;
   bool loadfromccdb = false;
   std::string cfgCCDBUrl{"http://ccdb-test.cern.ch:8080"};
-  std::string cfgCCDBPathNameCorrections{""};
+  std::string cfgCCDBPathNameCorrections;
   std::string cfgCCDBDateCorrections{"20220307"};
-  std::string cfgCCDBSuffix{""};
+  std::string cfgCCDBSuffix;
 
   /* pair conversion suppression defaults */
   static constexpr float KCfgPairCutDefaults[1][5] = {{-1, -1, -1, -1, -1}};
@@ -1299,7 +1299,7 @@ struct DptDptCorrelations {
         }
       }
 
-      std::string generated = "";
+      std::string generated;
       if constexpr (gen) {
         generated = "generated ";
       }
@@ -1374,7 +1374,7 @@ struct DptDptCorrelations {
         }
       }
 
-      std::string generated = "";
+      std::string generated;
       if constexpr (gen) {
         generated = "generated ";
       }

@@ -80,7 +80,7 @@ static const std::vector<std::string> DirList2 = {"EMCalPhotonBeforeSel", "EMCal
 struct sigma0builder {
   o2::common::StandardCCDBLoaderConfigurables standardCCDBLoaderConfigurables;
   o2::common::StandardCCDBLoader ccdbLoader;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   ctpRateFetcher rateFetcher;
 
@@ -1076,8 +1076,8 @@ struct sigma0builder {
     info.daughterDCA = (cross.Mag2() > 0) ? std::abs(posdiff.Dot(cross)) / cross.R() : 999.f;
     info.cosPA = v01momentumNorm.Dot(v02momentumNorm);
 
-    float Min_threshold = 1e-5f;      // Threshold to consider lines as parallel, can be tuned
-    if (d < Min_threshold) {          // Parallel or nearly parallel lines
+    float Min_threshold = 1e-5f;                                    // Threshold to consider lines as parallel, can be tuned
+    if (d < Min_threshold) {                                        // Parallel or nearly parallel lines
       info.position[0] = info.position[1] = info.position[2] = 0.f; // should we use another dummy value? Perhaps 999.f?
       return info;
     }

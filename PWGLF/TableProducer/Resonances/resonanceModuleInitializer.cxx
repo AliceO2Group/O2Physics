@@ -90,7 +90,7 @@ struct ParentKinematics {
 ParentKinematics getParentKinematics(aod::McParticle const& parent)
 {
   constexpr int MinDirectDaughters = 2;
-  const ParentKinematics generated{parent.y(), parent.e()};
+  const ParentKinematics generated{.rapidity = parent.y(), .energy = parent.e()};
   if (isSignalLossReference(parent.pdgCode()) || !parent.has_daughters()) {
     return generated;
   }
@@ -120,7 +120,7 @@ ParentKinematics getParentKinematics(aod::McParticle const& parent)
       massSquared >= 0. && decayEnergy > std::abs(decayMomentum[2])) {
     const double y = RecoDecay::y(decayMomentum, std::sqrt(massSquared));
     if (std::isfinite(y)) {
-      return {static_cast<float>(y), static_cast<float>(decayEnergy)};
+      return {.rapidity = static_cast<float>(y), .energy = static_cast<float>(decayEnergy)};
     }
   }
   return generated;
@@ -156,8 +156,11 @@ TruthMotherInfo firstMotherInfo(aod::McParticle const& particle, int recoMcColli
     return {};
   }
   const auto mother = particle.mothers_first_as<aod::McParticles>();
-  return {static_cast<int>(mother.globalIndex()), mother.pdgCode(), mother.pt(), getParentKinematics(mother).rapidity,
-          getMotherOriginFlags(mother, recoMcCollisionId)};
+  return {.id = static_cast<int>(mother.globalIndex()),
+          .pdg = mother.pdgCode(),
+          .pt = mother.pt(),
+          .rapidity = getParentKinematics(mother).rapidity,
+          .originFlags = getMotherOriginFlags(mother, recoMcCollisionId)};
 }
 } // namespace
 

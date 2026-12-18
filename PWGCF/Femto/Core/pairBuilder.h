@@ -2772,11 +2772,11 @@ class PairMcParticleMcParticleBuilder
 
       mPairHistManagerSe.setMass(confMcParticleSelection1.pdgCodeAbs.value, confMcParticleSelection1.pdgCodeAbs.value);
       mPairHistManagerSe.setCharge(1, 1);
-      mCprSe.init(registry, cprHistSpec, confCpr);
+      mCprSe.init(registry, cprHistSpec, confCpr, confMcParticleSelection1, confMcParticleSelection1);
 
       mPairHistManagerMe.setMass(confMcParticleSelection1.pdgCodeAbs.value, confMcParticleSelection1.pdgCodeAbs.value);
       mPairHistManagerMe.setCharge(1, 1);
-      mCprMe.init(registry, cprHistSpec, confCpr);
+      mCprMe.init(registry, cprHistSpec, confCpr, confMcParticleSelection1, confMcParticleSelection1);
     } else {
       mMcParticleCleaner1.init(confMcParticleCleaner1);
       mMcParticleCleaner2.init(confMcParticleCleaner2);
@@ -2787,11 +2787,11 @@ class PairMcParticleMcParticleBuilder
 
       mPairHistManagerSe.setMass(confMcParticleSelection1.pdgCodeAbs.value, confMcParticleSelection2.pdgCodeAbs.value);
       mPairHistManagerSe.setCharge(1, 1);
-      mCprSe.init(registry, cprHistSpec, confCpr);
+      mCprSe.init(registry, cprHistSpec, confCpr, confMcParticleSelection1, confMcParticleSelection2);
 
       mPairHistManagerMe.setMass(confMcParticleSelection1.pdgCodeAbs.value, confMcParticleSelection2.pdgCodeAbs.value);
       mPairHistManagerMe.setCharge(1, 1);
-      mCprMe.init(registry, cprHistSpec, confCpr);
+      mCprMe.init(registry, cprHistSpec, confCpr, confMcParticleSelection1, confMcParticleSelection2);
     }
 
     // setup mixing

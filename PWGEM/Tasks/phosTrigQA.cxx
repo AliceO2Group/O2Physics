@@ -64,7 +64,7 @@ struct phosTrigQA {
 
   HistogramRegistry mHistManager{"phosCluQAHistograms"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   bool fillBCmap = true;
 

@@ -122,9 +122,9 @@ struct skimmerDalitzEE {
     },
   };
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  int mRunNumber;
-  float d_bz;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  int mRunNumber{};
+  float d_bz{};
   void init(InitContext const&)
   {
     mRunNumber = 0;

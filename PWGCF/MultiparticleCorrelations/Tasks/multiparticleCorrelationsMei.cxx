@@ -34,7 +34,6 @@
 #include <TComplex.h>
 #include <TF1.h>
 #include <TFile.h>
-#include <TGrid.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TIterator.h>
@@ -48,6 +47,7 @@
 
 #include <Rtypes.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -249,8 +249,8 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
   // *) Binnings
   Configurable<std::vector<float>> cfCentBins{"cfCentBins", {100, 0., 100.}, "Centrality bins: nCentBins, centMin, centMax"};
-  Configurable<std::vector<float>> cfMultBins{"cfMultBins", {300, 0., 20000.}, "Multiplicity bins: nMultBins, multMin, multMax"};
-  Configurable<std::vector<float>> cfRefMultBins{"cfRefMultBins", {300, 0., 60000., 400, 0., 180000., 400, 0., 60000., 400, 0., 60000., 400, 0., 60000.}, "Reference mult bins: nMultBins, multMin, multMax for [multTPC, multFV0A, multFT0C, multFT0M, multNTracksPV]"};
+  Configurable<std::vector<float>> cfMultBins{"cfMultBins", {300, 0., 60000.}, "Multiplicity bins: nMultBins, multMin, multMax"};
+  Configurable<std::vector<std::string>> cfRefMultBins{"cfRefMultBins", {"300,0.,60000.", "400,0.,180000.", "400,0.,60000.", "400,0.,60000.", "400,0.,60000."}, "Reference mult bins: nMultBins, multMin, multMax for [multTPC, multFV0A, multFT0C, multFT0M, multNTracksPV]"};
   Configurable<std::vector<float>> cfNumContribBins{"cfNumContribBins", {400, 0., 8000.}, "Number of contributors bins: nBinsContrib, contribMin, contribMax"};
   Configurable<std::vector<float>> cfVxBins{"cfVxBins", {500, -0.04, 0.04}, "Vertex X hist: nVxBins, vxMin, vxMax"};
   Configurable<std::vector<float>> cfVyBins{"cfVyBins", {500, -0.015, 0.015}, "Vertex Y hist: nVyBins, vyMin, vyMax"};
@@ -269,14 +269,14 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   Configurable<std::vector<float>> cfTpcChi2NClBins{"cfTpcChi2NClBins", {300, 0., 80.}, "nTpcChi2NClBins, TpcChi2NClMin, TpcChi2NClMax"};
   Configurable<std::vector<float>> cfTpcNClsCrossedRowsBins{"cfTpcNClsCrossedRowsBins", {160, 0., 160.}, "nTpcNClsCrossedRowsBins, TpcNClsCrossedRowsMin, TpcNClsCrossedRowsMax"};
 
-  Configurable<std::vector<float>> cfQaSelTrackBins{"cfQaSelTrackBins", {500, 0., 20000., 500, 0., 1000.}, "bins for hist of selected tracks of QA: {nQASelTrackBinsBefore, minBefore, MaxBefore, nQASelTrackBinsAfter, minAfter, MaxAfter}"};
-  Configurable<std::vector<float>> cfObsSelTrackBins{"cfObsSelTrackBins", {300, 0., 20000., 20, 0., 3000.}, "Seleted track bins for obs prof: nObsSelTrackBinsBefore, ObsSelTrackMinBefore, ObsSelTrackMaxBefore, nObsSelTrackBinsAfter, ObsSelTrackMinAfter, ObsSelTrackMaxAfter, before is only used for QA, and after is used for obs and QA"};
+  Configurable<std::vector<std::string>> cfQaSelTrackBins{"cfQaSelTrackBins", {"500,0.,20000.", "500,0.,1000."}, "bins for hist of selected tracks of QA: {nQASelTrackBinsBefore, minBefore, MaxBefore, nQASelTrackBinsAfter, minAfter, MaxAfter}"};
+  Configurable<std::vector<std::string>> cfObsSelTrackBins{"cfObsSelTrackBins", {"500,0.,20000.", "20,0.,3000."}, "Seleted track bins for obs prof: nObsSelTrackBinsBefore, ObsSelTrackMinBefore, ObsSelTrackMaxBefore, nObsSelTrackBinsAfter, ObsSelTrackMinAfter, ObsSelTrackMaxAfter, before is only used for QA, and after is used for obs and QA"};
 
   // *) Cuts
   Configurable<bool> cfMasterCutSwitch{"cfMasterCutSwitch", true, "switch on or off all cuts"};
 
   // event level cuts
-  Configurable<std::vector<std::string>> cfEventCutSwitch{"cfEventCutSwitch", {"1Sel8", "1IsGoodITSLayersAll", "1NoCollInTimeRangeStandard", "1NoCollInRofStandard", "1IsGoodZvtxFT0vsPV", "1NoHighMultCollInPrevRof", "1Centrality", "1VertexZ", "1Occupancy", "1CorrCent", "1MultNContrib", "1NoSameBunchPileUp", "1IsVertexITSTPC", "1NumContrib", "1CorrRefMult", "1CentRefMult"}, "event cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
+  Configurable<std::vector<std::string>> cfEventCutSwitch{"cfEventCutSwitch", {"1Sel8", "1IsGoodITSLayersAll", "1NoCollInTimeRangeStandard", "1NoCollInRofStandard", "1NoHighMultCollInPrevRof", "1Centrality", "1VertexZ", "1Occupancy", "1CorrCent", "1MultNContrib", "1IsGoodZvtxFT0vsPV", "1NoSameBunchPileUp", "1IsVertexITSTPC", "1NumContrib", "1CorrRefMult", "1CentRefMult"}, "event cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
   Configurable<std::vector<float>> cfVertexZCutRange{"cfVertexZCutRange", {-10., 10.}, "vertex z position range: {min, max}[cm], with convention: min <= Vz <= max"};
   Configurable<std::vector<float>> cfCentCutRange{"cfCentCutRange", {0., 80.}, "centrality range: {min, max}, with convention: min <= cent <= max"};
   Configurable<int> cfNContribCutInf{"cfNContribCutInf", 2, "cuts on number of tracks used for the vertex, only numContrib > cfNContribCutInf survives"};
@@ -284,13 +284,13 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   Configurable<std::vector<int>> cfCorrCent{"cfCorrCent", {0, 2}, "choose the pair of centrality estimators for cut: 0=FT0C, 1=FT0M, 2=FV0A, 3=NTPV"};
   Configurable<std::vector<int>> cfCorrRefMult{"cfCorrRefMult", {1, 2}, "choose the pair of multiplicity tables for cut: 0=multTPC (broken for pass5), 1=multFV0A, 2=multFT0C, 3=multFT0M, 4=multNTracksPV"};
   Configurable<float> cfCorrCentCutPercentage{"cfCorrCentCutPercentage", 25., "correlation cut on centrality, only |cent1 - cent2| <= cfCorrCentCutPercentage survives"};
-  Configurable<std::vector<std::string>> cfMultNContribBound{"cfMultNContribBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of mult vs. nContrib switch, convention {upper bound, lower bound}"};
+  Configurable<std::vector<std::string>> cfMultNContribBound{"cfMultNContribBound", {"0.18*x + 253", "0.07*x - 258"}, "geometric cuts on correlation of mult vs. nContrib switch, convention {upper bound, lower bound}. Default is 8 sigma"};
   Configurable<std::vector<std::string>> cfCorrRefMultBound{"cfCorrRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. ref mult switch, convention {upper bound, lower bound}"};
   Configurable<std::vector<std::string>> cfCentRefMultBound{"cfCentRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. centrality switch, convention {upper bound, lower bound}"};
   Configurable<float> cfPeripheralInf{"cfPeripheralInf", 60., "the limit where cent > cfPeripheralInf is considered peripheral"};
 
   // particle level cuts
-  Configurable<std::vector<std::string>> cfParticleCutSwitch{"cfParticleCutSwitch", {"1Pt", "1Eta", "1TpcNClsFound", "1DcaXy", "1DcaZ", "1ItsNCls", "1Charge", "1TpcNClsCrossedRows", "1TpcChi2NCl", "1ItsChi2NCl"}, "particle cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
+  Configurable<std::vector<std::string>> cfParticleCutSwitch{"cfParticleCutSwitch", {"1Pt", "1Eta", "1TpcNClsFound", "1DcaXy", "1DcaZ", "1TpcChi2NCl", "1TpcNClsCrossedRows", "1ItsChi2NCl", "1ItsNCls", "1Charge"}, "particle cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
   Configurable<std::vector<float>> cfPtCutRange{"cfPtCutRange", {0.2, 5.}, "pt cut range: {min, max}[GeV/c], with convention: min <= pt <= max"};
   Configurable<std::vector<float>> cfEtaCutRange{"cfEtaCutRange", {-0.8, 0.8}, "eta cut range: {min, max}, with convention: min < eta < max"};
   Configurable<int> cfTpcNClsFoundInf{"cfTpcNClsFoundInf", 60, "inf of cut on the number of found TPC clusters associated with a reconstructed track, with convention: cfTpcNClsFoundInf <= TpcNClsFound"};
@@ -323,6 +323,10 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     float fTpcChi2NClSup = 4.;
     float fItsChi2NClSup = 36.;
     float fPeripheralInf = 60.;
+
+    std::vector<std::vector<float>> fRefMultBins;
+    std::vector<std::vector<float>> fObsSelTrackBins;
+    std::vector<std::vector<float>> fQASelTrackBins;
 
     std::vector<std::string> fEventCutSwitch;
     std::vector<int> fEventCutOrdering;
@@ -359,12 +363,14 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     int fOccupancyCutSup = 6000;
     int fTpcNClsFoundInf = 70;
     int fTpcNClsCrossedRowsInf = 70;
-    int fItsNClsInf = 5;
+    int fItsNClsInf = 4;
     int fRngSeed = 0;
     int fChooseCharge = 0;
     int nObsHarmCent = 0;
     int nObsHarmGapCent = 0;
     int nObsHarmMult = 0;
+    int maxCorrelator = 0;
+    int maxHarmSum = 0;
 
     bool fDryRun = false; // book all histos and run without filling and calculating anything
     bool fExternalFileSwitch = false;
@@ -441,7 +447,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   } rti;
 
   // *) functions and templates
-  std::vector<int> strToVec(const std::string& input)
+  std::vector<int> strToVecInt(const std::string& input)
   {
     std::vector<int> result;
     std::stringstream ss(input);
@@ -452,14 +458,21 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     return result;
   }
 
-  std::vector<std::vector<TComplex>> initQVectorsTable(int maxCorrelator, const std::vector<int>& harmonic)
+  std::vector<float> strToVecFloat(const std::string& input)
   {
-    int sum = 0;
-    for (const int& x : harmonic) {
-      sum += std::abs(x);
+    std::vector<float> result;
+    std::stringstream ss(input);
+    std::string token;
+    while (std::getline(ss, token, ',')) {
+      result.push_back(std::stof(token));
     }
-    const int maxHarmonic = sum + 1;        // rows
-    const int maxPower = maxCorrelator + 1; // cols
+    return result;
+  }
+
+  std::vector<std::vector<TComplex>> initQVectorsTable(const int maxCorrelator, const int maxHarmonicSum)
+  {
+    const int maxHarmonic = maxHarmonicSum + 1; // rows
+    const int maxPower = maxCorrelator + 1;     // cols
     return std::vector<std::vector<TComplex>>(maxHarmonic, std::vector<TComplex>(maxPower, TComplex(0., 0.)));
   }
 
@@ -586,32 +599,21 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
     // *) Determine from filePath if the file is on a local machine, or in home dir AliEn, or in CCDB:
     // Algorithm: If filePath begins with "/alice/cern.ch/" then it's in the home dir AliEn; If filePath begins with "/alice-ccdb.cern.ch/" then it's in CCDB. Therefore, files in AliEn and CCDB must be specified with abs path; for local files both abs and relative paths are just fine.
-    bool bFileIsInAliEn = false;
     bool bFileIsInCCDB = false;
+    bool bFileIsLocal = false;
 
     std::string path(filePath);
-    if (path.starts_with("/alice/cern.ch/")) {
-      bFileIsInAliEn = true;
-    } else if (path.starts_with("/alice-ccdb.cern.ch/")) {
+    if (path.starts_with("/alice-ccdb.cern.ch/")) {
       bFileIsInCCDB = true;
+    } else {
+      bFileIsLocal = true;
     }
 
-    if (bFileIsInAliEn) {
-      // File you want to access is in your home dir in AliEn:
-      const TGrid* alien = TGrid::Connect("alien", gSystem->Getenv("USER"), "", ""); // do not forget to add #include <TGrid.h> to the preamble of your analysis task
-      if (!alien) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
-      TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ"); // yes, ROOT can open a file transparently, even if it's sitting in AliEn, with this specific syntax
-      if (!weightsFile) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
-      weightsFile->GetObject("ccdb_object", baseList);
-    } else if (bFileIsInCCDB) {
+    if (bFileIsInCCDB) {
       // File you want to access is in your home dir in CCDB: Remember that here I do not access the file; instead, I directly access the object in that file.
       ccdb->setURL("https://alice-ccdb.cern.ch");
       baseList = dynamic_cast<TList*>(ccdb->get<TList>(TString(filePath).ReplaceAll("/alice-ccdb.cern.ch/", "").Data()));
-    } else {
+    } else if (bFileIsLocal) {
       // this is the local case:
       // Check if the external ROOT file exists at the specified path:
       if (gSystem->AccessPathName(filePath, kFileExists)) {
@@ -1158,10 +1160,9 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
       }
     }
 
-    std::vector<int> harmonic46 = {-4, -4, -4, -4, 4, 4, 4, 4};
-    auto qVecTableReal = initQVectorsTable(8, harmonic46);
-    auto qVecTableMC = initQVectorsTable(8, harmonic46);
-    auto qVecTableIV = initQVectorsTable(8, harmonic46);
+    auto qVecTableReal = initQVectorsTable(tc.maxCorrelator, tc.maxHarmSum);
+    auto qVecTableMC = initQVectorsTable(tc.maxCorrelator, tc.maxHarmSum);
+    auto qVecTableIV = initQVectorsTable(tc.maxCorrelator, tc.maxHarmSum);
 
     std::vector<std::vector<TComplex>> qVecABReal(tc.nObsHarmGapCent, std::vector<TComplex>(2, TComplex(0., 0.)));
     std::vector<std::vector<TComplex>> qVecABMC(tc.nObsHarmGapCent, std::vector<TComplex>(2, TComplex(0., 0.)));
@@ -1545,10 +1546,14 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     ec.fEventHistList->SetOwner(true);
     fBaseList->Add(ec.fEventHistList);
 
+    for (auto const& str : cfRefMultBins.value) {
+      tc.fRefMultBins.push_back(strToVecFloat(str));
+    }
+
     std::vector<std::vector<float>> lEventHistBins(eEventHistograms_N);
     lEventHistBins[eHistCentrality] = cfCentBins.value;
     lEventHistBins[eHistMult] = cfMultBins.value;
-    lEventHistBins[eHistRefMult] = {cfRefMultBins.value[tc.fMultiplicityTables * 3], cfRefMultBins.value[tc.fMultiplicityTables * 3 + 1], cfRefMultBins.value[tc.fMultiplicityTables * 3 + 2]};
+    lEventHistBins[eHistRefMult] = tc.fRefMultBins[tc.fMultiplicityTables];
     lEventHistBins[eHistVertexX] = cfVxBins.value;
     lEventHistBins[eHistVertexY] = cfVyBins.value;
     lEventHistBins[eHistVertexZ] = cfVzBins.value;
@@ -1602,13 +1607,13 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
     // *) Book observales TLists:
     for (auto const& str : tc.fObsHarmCentStr) {
-      tc.fObsHarmCentVec.push_back(strToVec(str));
+      tc.fObsHarmCentVec.push_back(strToVecInt(str));
     }
     for (auto const& str : tc.fObsHarmGapCentStr) {
-      tc.fObsHarmGapCentVec.push_back(strToVec(str));
+      tc.fObsHarmGapCentVec.push_back(strToVecInt(str));
     }
     for (auto const& str : tc.fObsHarmMultStr) {
-      tc.fObsHarmMultVec.push_back(strToVec(str));
+      tc.fObsHarmMultVec.push_back(strToVecInt(str));
     }
     tc.nObsHarmCent = static_cast<int>(tc.fObsHarmCentStr.size());
     tc.nObsHarmGapCent = static_cast<int>(tc.fObsHarmGapCentStr.size());
@@ -1618,9 +1623,24 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     obs.fCentGap.resize(tc.nObsHarmGapCent, {nullptr, nullptr});
     obs.fMult.resize(tc.nObsHarmMult, {nullptr, nullptr});
 
+    const std::vector<int> allNCorrelator = {tc.nObsHarmCent, tc.nObsHarmGapCent, tc.nObsHarmMult};
+    const std::vector<std::vector<std::vector<int>>> allHarm = {tc.fObsHarmCentVec, tc.fObsHarmGapCentVec, tc.fObsHarmMultVec};
+    for (std::size_t i = 0; i < allNCorrelator.size(); ++i) {
+      tc.maxCorrelator = std::max(tc.maxCorrelator, allNCorrelator[i]);
+      for (std::size_t j = 0; j < allHarm[i].size(); ++j) {
+        int sum = 0;
+        for (int const& harmonic : allHarm[i][j]) {
+          sum += std::abs(harmonic);
+        }
+        tc.maxHarmSum = std::max(tc.maxHarmSum, sum);
+      }
+    }
+
     const std::vector<double> defaultCentBoundaries = {0., 5., 10., 20., 30., 40., 50., 60., 70., 80.};
     const int nDefaultCentBins = defaultCentBoundaries.size() - 1;
-    const std::vector<float> fObsSelTrackBins = cfObsSelTrackBins.value;
+    for (auto const& str : cfObsSelTrackBins.value) {
+      tc.fObsSelTrackBins.push_back(strToVecFloat(str));
+    }
 
     obs.fObservablesCentList = new TList();
     obs.fObservablesCentList->SetName("ObservablesCent");
@@ -1636,7 +1656,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         obs.fObservablesCentList->Add(obs.fCent[i][eRec]);
       }
       for (int i = 0; i < tc.nObsHarmGapCent; ++i) {
-        obs.fCentGap[i][eRec] = new TProfile(Form("fCentGap[%s][eRec]", tc.fObsHarmGapCentStr[i].c_str()), Form("#LT#LT2#GT#GT_{%s} |#Delta #eta > %.2f| for Reconstructed Data after Cuts", tc.fObsHarmGapCentStr[i].c_str(), tc.fEtaGap), nDefaultCentBins, defaultCentBoundaries.data());
+        obs.fCentGap[i][eRec] = new TProfile(Form("fCentGap[%s][eRec]", tc.fObsHarmGapCentStr[i].c_str()), Form("#LT#LT2#GT#GT_{%s} |#Delta #eta| > %.2f for Reconstructed Data after Cuts", tc.fObsHarmGapCentStr[i].c_str(), tc.fEtaGap), nDefaultCentBins, defaultCentBoundaries.data());
         obs.fCentGap[i][eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
         obs.fCentGap[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT2#GT#GT_{%s}", tc.fObsHarmGapCentStr[i].c_str()));
         obs.fCentGap[i][eRec]->SetStats(false);
@@ -1657,20 +1677,20 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         obs.fObservablesCentList->Add(obs.fCent[i][eSim]);
       }
       for (int i = 0; i < tc.nObsHarmGapCent; ++i) {
-        obs.fCentGap[i][eSim] = new TProfile(Form("fCentGap[%s][eSim]", tc.fObsHarmGapCentStr[i].c_str()), Form("#LT#LT2#GT#GT_{%s} |#Delta #eta > %.2f| for Simulated Data after Cuts", tc.fObsHarmGapCentStr[i].c_str(), tc.fEtaGap), nDefaultCentBins, defaultCentBoundaries.data());
+        obs.fCentGap[i][eSim] = new TProfile(Form("fCentGap[%s][eSim]", tc.fObsHarmGapCentStr[i].c_str()), Form("#LT#LT2#GT#GT_{%s} |#Delta #eta| > %.2f for Simulated Data after Cuts", tc.fObsHarmGapCentStr[i].c_str(), tc.fEtaGap), nDefaultCentBins, defaultCentBoundaries.data());
         obs.fCentGap[i][eSim]->GetXaxis()->SetTitle("Centrality (calculated from I.P.)");
         obs.fCentGap[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT2#GT#GT_{%s}", tc.fObsHarmGapCentStr[i].c_str()));
         obs.fCentGap[i][eSim]->SetStats(false);
         obs.fObservablesCentList->Add(obs.fCentGap[i][eSim]);
       }
       for (int i = 0; i < tc.nObsHarmMult; ++i) {
-        obs.fMult[i][eSim] = new TProfile(Form("fMult[%s][eSim]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Simulated Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(fObsSelTrackBins[3]), fObsSelTrackBins[4], fObsSelTrackBins[5]);
+        obs.fMult[i][eSim] = new TProfile(Form("fMult[%s][eSim]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Simulated Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(tc.fObsSelTrackBins[1][0]), tc.fObsSelTrackBins[1][1], tc.fObsSelTrackBins[1][2]);
         obs.fMult[i][eSim]->GetXaxis()->SetTitle("Number of selected tracks");
         obs.fMult[i][eSim]->SetStats(false);
         obs.fMult[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()));
         obs.fObservablesMultList->Add(obs.fMult[i][eSim]);
         if (doprocessRecSim) {
-          obs.fMult[i][eRec] = new TProfile(Form("fMult[%s][eRec]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Reconstructed Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(fObsSelTrackBins[3]), fObsSelTrackBins[4], fObsSelTrackBins[5]);
+          obs.fMult[i][eRec] = new TProfile(Form("fMult[%s][eRec]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Reconstructed Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(tc.fObsSelTrackBins[1][0]), tc.fObsSelTrackBins[1][1], tc.fObsSelTrackBins[1][2]);
           obs.fMult[i][eRec]->GetXaxis()->SetTitle("Number of selected tracks");
           obs.fMult[i][eRec]->SetStats(false);
           obs.fMult[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()));
@@ -1689,13 +1709,16 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
       if (doprocessRec || doprocessRecSim) {
         const auto& nContribBins = lEventHistBins[eHistNumContrib];
         const auto& refMultBins = lEventHistBins[eHistRefMult];
-        const auto allRefMultBins = cfRefMultBins.value;
         const auto& centBins = lEventHistBins[eHistCentrality];
         const std::vector<double> qaSelTrackHighCentBoundaries = {50.f, 60.f, 70.f, 80.f};
         const std::vector<double> qaSelTrackLowCentBoundaries = {0.f, 5.f, 10.f, 20.f, 30.f, 40.f, 50.f};
         const int nQaSelTrackHighCentBins = qaSelTrackHighCentBoundaries.size() - 1;
         const int nQaSelTrackLowCentBins = qaSelTrackLowCentBoundaries.size() - 1;
-        std::vector<float> lQASelTrackBins = cfQaSelTrackBins.value;
+
+        tc.fQASelTrackBins.reserve(cfQaSelTrackBins.value.size());
+        for (auto const& str : cfQaSelTrackBins.value) {
+          tc.fQASelTrackBins.push_back(strToVecFloat(str));
+        }
 
         for (int i = 0; i < eBeforeAfterCuts_N; ++i) {
           qa.fHistMultNContrib[i] = new TH2F(Form("fHistMultNContrib[%s]", CutsNames[i]), Form("refMult vs. nContributors %s Cuts", CutsNames[i]), static_cast<int>(refMultBins[0]), refMultBins[1], refMultBins[2], static_cast<int>(nContribBins[0]), nContribBins[1], nContribBins[2]);
@@ -1710,13 +1733,13 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           qa.fHistCorrCent[i]->SetStats(false);
           qa.fQualityAssuranceList->Add(qa.fHistCorrCent[i]);
 
-          qa.fHistSelTrackHighCent[i] = new TH2F(Form("fHistSelTrackHighCent[%s]", CutsNames[i]), Form("Selected Tracks in 50-80%% %s cuts", CutsNames[i]), static_cast<int>(lQASelTrackBins[0 + i * 3]), lQASelTrackBins[1 + i * 3], lQASelTrackBins[2 + i * 3], nQaSelTrackHighCentBins, qaSelTrackHighCentBoundaries.data());
+          qa.fHistSelTrackHighCent[i] = new TH2F(Form("fHistSelTrackHighCent[%s]", CutsNames[i]), Form("Selected Tracks in 50-80%% %s cuts", CutsNames[i]), static_cast<int>(tc.fQASelTrackBins[i][0]), tc.fQASelTrackBins[i][1], tc.fQASelTrackBins[i][2], nQaSelTrackHighCentBins, qaSelTrackHighCentBoundaries.data());
           qa.fHistSelTrackHighCent[i]->GetXaxis()->SetTitle("Number of selected tracks");
           qa.fHistSelTrackHighCent[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
           qa.fHistSelTrackHighCent[i]->SetStats(false);
           qa.fQualityAssuranceList->Add(qa.fHistSelTrackHighCent[i]);
 
-          qa.fHistSelTrackLowCent[i] = new TH2F(Form("fHistSelTrackLowCent[%s]", CutsNames[i]), Form("Selected Tracks in 0-50%% %s cuts", CutsNames[i]), static_cast<int>(fObsSelTrackBins[0]), fObsSelTrackBins[1 + i * 3], fObsSelTrackBins[2 + i * 3], nQaSelTrackLowCentBins, qaSelTrackLowCentBoundaries.data());
+          qa.fHistSelTrackLowCent[i] = new TH2F(Form("fHistSelTrackLowCent[%s]", CutsNames[i]), Form("Selected Tracks in 0-50%% %s cuts", CutsNames[i]), static_cast<int>(tc.fObsSelTrackBins[0][0]), tc.fObsSelTrackBins[i][1], tc.fObsSelTrackBins[i][2], nQaSelTrackLowCentBins, qaSelTrackLowCentBoundaries.data());
           qa.fHistSelTrackLowCent[i]->GetXaxis()->SetTitle("Number of selected tracks");
           qa.fHistSelTrackLowCent[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
           qa.fHistSelTrackLowCent[i]->SetStats(false);
@@ -1728,7 +1751,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           qa.fHistCentRefMult[i]->SetStats(false);
           qa.fQualityAssuranceList->Add(qa.fHistCentRefMult[i]);
 
-          qa.fHistCorrRefMult[i] = new TH2F(Form("fHistCorrRefMult[%s]", CutsNames[i]), Form("Reference Multiplicity (%s) vs. Reference Multiplicity (%s) %s cuts", MultiplicityTablesNames[tc.fCorrRefMult[0]], MultiplicityTablesNames[tc.fCorrRefMult[1]], CutsNames[i]), static_cast<int>(allRefMultBins[tc.fCorrRefMult[0] * 3]), allRefMultBins[tc.fCorrRefMult[0] * 3 + 1], allRefMultBins[tc.fCorrRefMult[0] * 3 + 2], static_cast<int>(allRefMultBins[tc.fCorrRefMult[1] * 3]), allRefMultBins[tc.fCorrRefMult[1] * 3 + 1], allRefMultBins[tc.fCorrRefMult[1] * 3 + 2]);
+          qa.fHistCorrRefMult[i] = new TH2F(Form("fHistCorrRefMult[%s]", CutsNames[i]), Form("Reference Multiplicity (%s) vs. Reference Multiplicity (%s) %s cuts", MultiplicityTablesNames[tc.fCorrRefMult[0]], MultiplicityTablesNames[tc.fCorrRefMult[1]], CutsNames[i]), static_cast<int>(tc.fRefMultBins[tc.fCorrRefMult[0]][0]), tc.fRefMultBins[tc.fCorrRefMult[0]][1], tc.fRefMultBins[tc.fCorrRefMult[0]][2], static_cast<int>(tc.fRefMultBins[tc.fCorrRefMult[1]][0]), tc.fRefMultBins[tc.fCorrRefMult[1]][1], tc.fRefMultBins[tc.fCorrRefMult[1]][2]);
           qa.fHistCorrRefMult[i]->GetXaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fCorrRefMult[0]]));
           qa.fHistCorrRefMult[i]->GetYaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fCorrRefMult[1]]));
           qa.fHistCorrRefMult[i]->SetStats(false);

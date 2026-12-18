@@ -642,7 +642,8 @@ enum JTrackSel {
   qualityTrackWDCA = 3,
   hybridTrack = 4,
   notBadMcTrack = 5,
-  embeddedTrack = 6 // this is for the future when embedding comes. Hopefully it will mean we dont have to remake the derived data. mcd tracks embedded need to have this bit set
+  embeddedTrack = 6,  // this is for the future when embedding comes. Hopefully it will mean we dont have to remake the derived data. mcd tracks embedded need to have this bit set
+  globalTrackWDCA = 7 // global tracks which also pass the DCAz selection of the derived data producer (dcaZMax)
 };
 
 template <typename T>
@@ -673,6 +674,8 @@ int initialiseTrackSelection(const std::string& trackSelection)
 {
   if (trackSelection == "globalTracks") {
     return JTrackSel::globalTrack;
+  } else if (trackSelection == "globalTracksWDCA") {
+    return JTrackSel::globalTrackWDCA;
   } else if (trackSelection == "QualityTracks") {
     return JTrackSel::qualityTrack;
   } else if (trackSelection == "QualityTracksWDCA") {
@@ -694,6 +697,9 @@ uint8_t setTrackSelectionBit(T const& track, float trackDCAZ, float maxDCAZ, boo
   }
   if (track.isGlobalTrackWoPtEta()) {
     SETBIT(bit, JTrackSel::globalTrack);
+    if (std::abs(trackDCAZ) < maxDCAZ) {
+      SETBIT(bit, JTrackSel::globalTrackWDCA);
+    }
   }
   if (track.isQualityTrack()) {
     SETBIT(bit, JTrackSel::qualityTrack);
@@ -742,7 +748,7 @@ std::vector<int> initialiseClusterDefinitions(const std::string& clusterDefiniti
     return clusterDefinitionsVec;
   }
   size_t start = 0;
-  size_t end;
+  size_t end = 0;
   while ((end = clusterDefinitions.find(',', start)) != std::string::npos) {
     clusterDefinitionsVec.push_back(static_cast<int>(o2::aod::emcalcluster::getClusterDefinitionFromString(clusterDefinitions.substr(start, end - start))));
     start = end + 1;

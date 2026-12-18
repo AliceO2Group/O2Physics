@@ -27,6 +27,7 @@
 #include <TDatabasePDG.h>
 #include <TLorentzVector.h>
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -127,7 +128,7 @@ class FemtoWorldPionContainer
   template <typename T>
   void setPair(T const& part1, T const& part2, const int mult)
   {
-    float femtoObs;
+    float femtoObs = NAN;
     if constexpr (mFemtoObs == femtoWorldPionContainer::Observable::kstar) {
       femtoObs = FemtoWorldMath::getkstar(part1, mMassOne, part2, mMassTwo);
     }
@@ -174,8 +175,8 @@ class FemtoWorldPionContainer
   static constexpr int mEventType = eventType;                                                                                                                                                        ///< Type of the event (same/mixed, according to femtoWorldPionContainer::EventType)
   float mMassOne = 0.f;                                                                                                                                                                               ///< PDG mass of particle 1
   float mMassTwo = 0.f;                                                                                                                                                                               ///< PDG mass of particle 2
-  double mPhiLow;
-  double mPhiHigh;
+  double mPhiLow{};
+  double mPhiHigh{};
 };
 
 } // namespace o2::analysis::femtoWorld

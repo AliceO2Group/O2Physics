@@ -89,9 +89,9 @@ struct FemtoPairTrackKink {
 
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- three separate
   // instances since Sigma/SigmaPlus/SigmaPlusPcm are tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackSigmaPair> confTaggingSigma;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackSigmaPlusPair> confTaggingSigmaPlus;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackSigmaPlusPcmPair> confTaggingSigmaPlusPcm;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackSigmaPair)> confTaggingSigma;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackSigmaPlusPair)> confTaggingSigmaPlus;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackSigmaPlusPcmPair)> confTaggingSigmaPlusPcm;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelection;

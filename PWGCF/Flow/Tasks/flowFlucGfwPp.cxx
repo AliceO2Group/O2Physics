@@ -240,11 +240,11 @@ struct FlowFlucGfwPp {
                                              "Configurations for pp ESE v2 cumulants"};
 
   //  Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1* mEfficiency = nullptr;
-    GFWWeights* mAcceptance;
+    GFWWeights* mAcceptance{};
     bool correctionsLoaded = false;
   } cfg;
 
@@ -303,7 +303,7 @@ struct FlowFlucGfwPp {
   std::vector<GFW::CorrConfig> corrconfigs;
 
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fSecondAxis;
+  TAxis* fSecondAxis{};
   int lastRun = -1;
   std::vector<int>::iterator firstRunOfCurrentFill;
   std::vector<int> runNumbers;
@@ -975,9 +975,9 @@ struct FlowFlucGfwPp {
     int nTrkTPCNeg = 0;
     int nTrkTPCAll = 0;
 
-    std::vector<int> trkTPCPosLabel{};
-    std::vector<int> trkTPCNegLabel{};
-    std::vector<int> trkTPCAllLabel{};
+    std::vector<int> trkTPCPosLabel;
+    std::vector<int> trkTPCNegLabel;
+    std::vector<int> trkTPCAllLabel;
   };
 
   template <typename TrackType>
@@ -1159,7 +1159,7 @@ struct FlowFlucGfwPp {
     fGFW->Clear();
     float lRandom = fRndm->Rndm();
 
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
 
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, run, acceptedTracks);
@@ -1200,7 +1200,7 @@ struct FlowFlucGfwPp {
     float lRandom = fRndm->Rndm();
     float vtxz = collision.posZ();
 
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& particle : particles) {
       if (particle.mcCollisionId() != mcCollisionId)
         continue;
@@ -1507,9 +1507,9 @@ struct FlowFlucGfwPp {
       th1sList[run][hEventSel]->Fill(kOccupancy);
 
     const XAxis xaxis{
-      getCentrality(collision),
-      collision.multNTracksPV(),
-      (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+      .centrality = getCentrality(collision),
+      .multiplicity = collision.multNTracksPV(),
+      .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
 
     if (cfgTimeDependent && run == *firstRunOfCurrentFill &&
         firstRunOfCurrentFill != o2::analysis::gfwflowflucpp::firstRunsOfFill.end() - 1)
@@ -1560,7 +1560,7 @@ struct FlowFlucGfwPp {
     }
     fillQnEventCounter(count++);
 
-    const XAxis xaxis{getCentrality(collision), collision.multNTracksPV(), -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = collision.multNTracksPV(), .time = -1.0};
     if (!eventSelected(collision, xaxis.multiplicity, xaxis.centrality, -1))
       return;
 
@@ -1625,9 +1625,9 @@ struct FlowFlucGfwPp {
       th1sList[run][hEventSel]->Fill(kOccupancy);
 
     const XAxis xaxis{
-      getCentrality(collision),
-      collision.multNTracksPV(),
-      (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+      .centrality = getCentrality(collision),
+      .multiplicity = collision.multNTracksPV(),
+      .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
 
     if (cfgTimeDependent && run == *firstRunOfCurrentFill &&
         firstRunOfCurrentFill != o2::analysis::gfwflowflucpp::firstRunsOfFill.end() - 1)

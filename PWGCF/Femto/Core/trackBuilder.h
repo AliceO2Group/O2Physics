@@ -764,7 +764,7 @@ class TrackBuilder
       return;
     }
     mTrackSelection.configure(registry, config, filter);
-    mTrackSelection.printSelections(TrackSelsName);
+    mTrackSelection.printSelections(static_cast<const char*>(TrackSelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -791,6 +791,14 @@ class TrackBuilder
   template <modes::Track type, typename T1, typename T2, typename T3>
   bool fillTrack(T1 const& track, T2& trackProducts, T3& collisionBuilder)
   {
+    return this->template fillTrack<type>(track, trackProducts, collisionBuilder, [] {});
+  }
+
+  /// onNewTrack() is called exactly once for every new track row, e.g. to write the matching FTrackLabels row in mc
+  /// processing, which keeps the label table joinable with the track table
+  template <modes::Track type, typename T1, typename T2, typename T3, typename F>
+  bool fillTrack(T1 const& track, T2& trackProducts, T3& collisionBuilder, F const& onNewTrack)
+  {
     if (!mProduceTracks && !mProduceLiteTracks) {
       return false;
     }
@@ -800,7 +808,7 @@ class TrackBuilder
     if (utils::getIndex(track.globalIndex(), indexMap)) {
       LOG(warn) << "Track " << track.globalIndex() << " was already filled under another collision it is associated with; "
                 << "skipping the duplicate fill. Its mask reflects whichever fill happened first, not necessarily this collision's selection.";
-      return true;
+      return false;
     }
     int64_t lastIndex = 0;
     if (mProduceTracks) {
@@ -819,6 +827,7 @@ class TrackBuilder
       lastIndex = trackProducts.producedLiteTracks.lastIndex();
     }
     indexMap.emplace(track.globalIndex(), lastIndex);
+    onNewTrack();
 
     if (mProduceTrackMasks) {
       trackProducts.producedTrackMasks(mTrackSelection.getBitmask());
@@ -958,12 +967,9 @@ class TrackBuilder
   template <modes::System system, modes::Track trackType, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8>
   bool fillMcTrack(T1 const& track, T2 const& trackWithItsPid, T3& trackProducts, T4 const& mcCols, T5& collisionBuilder, T6 const& mcParticles, T7& mcBuilder, T8& mcProducts)
   {
-    if (!mProduceTracks && !mProduceLiteTracks) {
-      return false;
-    }
-    this->template fillTrack<trackType>(trackWithItsPid, trackProducts, collisionBuilder);
-    mcBuilder.template fillMcTrackWithLabel<system>(track, mcParticles, mcCols, mcProducts);
-    return true;
+    // the label is written together with the track row, so FTrackLabels stays joinable with the track table
+    return this->template fillTrack<trackType>(trackWithItsPid, trackProducts, collisionBuilder,
+                                               [&] { mcBuilder.template fillMcTrackWithLabel<system>(track, mcParticles, mcCols, mcProducts); });
   }
 
   /// register a daughter of a composite particle in the daughter table and return its row
@@ -979,7 +985,7 @@ class TrackBuilder
   }
 
   template <typename T1, typename T2, typename F>
-  int64_t getDaughterRow(T1 const& daughter, T2& trackProducts, F&& onNewDaughter)
+  int64_t getDaughterRow(T1 const& daughter, T2& trackProducts, F const& onNewDaughter)
   {
     auto result = utils::getIndex(daughter.globalIndex(), mDaughterIndexMap);
     if (result) {
@@ -1179,6 +1185,13 @@ class TrackBuilderDerivedToDerived
   template <typename T1, typename T2, typename T3>
   int64_t fillTrack(T1 const& track, T2& trackProducts, T3& collisionProducts)
   {
+    return this->fillTrack(track, trackProducts, collisionProducts, [] {});
+  }
+
+  /// onNewTrack() is called exactly once for every new track row, e.g. to copy its FTrackLabels row in mc processing
+  template <typename T1, typename T2, typename T3, typename F>
+  int64_t fillTrack(T1 const& track, T2& trackProducts, T3& collisionProducts, F const& onNewTrack)
+  {
     auto index = utils::getIndex(track.globalIndex(), indexMap);
     if (index) { // protect against double filling
       return index.value();
@@ -1203,6 +1216,7 @@ class TrackBuilderDerivedToDerived
 
     const int64_t idx = trackProducts.producedTracks.lastIndex();
     indexMap.emplace(track.globalIndex(), idx);
+    onNewTrack();
     return idx;
   }
 
@@ -1225,20 +1239,13 @@ class TrackBuilderDerivedToDerived
     }
   }
 
-  /// Same as fillTrack, but writes the matching FTrackLabels row. The indexMap
-  /// lookup happens first, so a track selected by both partitions produces
-  /// exactly one track row and exactly one label row.
+  /// Same as fillTrack, but writes the matching FTrackLabels row together with every new track row, so a track
+  /// selected by both partitions produces exactly one track row and exactly one label row.
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
   int64_t fillTrackWithMcLabel(T1 const& track, T2& trackProducts, T3& collisionProducts,
                                T4& mcBuilder, T5 const& mcCols, T6 const& mcParticles, T7& mcProducts)
   {
-    auto index = utils::getIndex(track.globalIndex(), indexMap);
-    if (index) {
-      return index.value();
-    }
-    const int64_t idx = this->fillTrack(track, trackProducts, collisionProducts);
-    mcBuilder.fillTrackWithLabel(track, mcCols, mcParticles, mcProducts);
-    return idx;
+    return this->fillTrack(track, trackProducts, collisionProducts, [&] { mcBuilder.fillTrackWithLabel(track, mcCols, mcParticles, mcProducts); });
   }
 
   template <typename T1, typename T2, typename T3>
@@ -1255,10 +1262,11 @@ class TrackBuilderDerivedToDerived
   }
 
   /// copy a daughter of a composite particle to the new daughter table, once per daughter row.
-  /// The index into the track table is translated to the new track table (-1 if the track is not copied as a track),
-  /// so the tracks of the collision have to be processed before its composite particles
+  /// The index into the track table is translated to the new track table (-1 if the track is not copied as a track).
+  /// The track can be copied in a collision processed after the one of the candidate, so the row is only reserved here
+  /// and written in flushDaughters(), once all tracks of the dataframe are copied.
   /// onNewDaughter(daughter) is called exactly once for every new daughter row with the old daughter row,
-  /// e.g. to copy its FDaughterLabels row in mc processing
+  /// e.g. to copy its FDaughterLabels row in mc processing (in the order of the daughter rows)
   template <typename T1, typename T2>
   int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& trackProducts)
   {
@@ -1266,24 +1274,38 @@ class TrackBuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename F>
-  int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& trackProducts, F&& onNewDaughter)
+  int64_t getDaughterRow(int64_t daughterId, T1 const& daughterTable, T2& /*trackProducts*/, F const& onNewDaughter)
   {
     auto result = utils::getIndex(daughterId, mDaughterIndexMap);
     if (result) {
       return result.value();
     }
     auto daughter = daughterTable.rawIteratorAt(daughterId - daughterTable.offset());
-    const int64_t trackIndex = daughter.has_track() ? utils::getIndex(daughter.trackId(), indexMap).value_or(-1) : -1;
-    trackProducts.producedDaughters(trackIndex);
-    const int64_t row = trackProducts.producedDaughters.lastIndex();
+    const auto row = static_cast<int64_t>(mPendingDaughterTracks.size());
+    mPendingDaughterTracks.push_back(daughter.has_track() ? daughter.trackId() : -1);
     onNewDaughter(daughter);
     mDaughterIndexMap.emplace(daughterId, row);
     return row;
   }
 
+  /// write the daughter rows of the dataframe, call once at the end of every process function (after all tracks are
+  /// copied). The rows are written in the order they were reserved in getDaughterRow()
+  template <typename T>
+  void flushDaughters(T& trackProducts)
+  {
+    for (auto const& oldTrackIndex : mPendingDaughterTracks) {
+      const int64_t trackIndex = oldTrackIndex >= 0 ? utils::getIndex(oldTrackIndex, indexMap).value_or(-1) : -1;
+      trackProducts.producedDaughters(trackIndex);
+    }
+    mPendingDaughterTracks.clear();
+  }
+
   template <typename T>
   void reset(T const& tracks)
   {
+    if (!mPendingDaughterTracks.empty()) {
+      LOG(fatal) << "The daughters of the previous dataframe were not written, flushDaughters() has to be called at the end of every process function. Breaking...";
+    }
     indexMap.clear();
     indexMap.reserve(tracks.size());
     mDaughterIndexMap.clear();
@@ -1295,6 +1317,7 @@ class TrackBuilderDerivedToDerived
   {
     this->reset(tracks);
     mDaughterIndexMap.reserve(daughters.size());
+    mPendingDaughterTracks.reserve(daughters.size()); // emptied by flushDaughters(), keeps its capacity
   }
 
  private:
@@ -1303,6 +1326,7 @@ class TrackBuilderDerivedToDerived
 
   std::unordered_map<int64_t, int64_t> indexMap;          // old track index -> new track index (tracks and resonance daughters)
   std::unordered_map<int64_t, int64_t> mDaughterIndexMap; // old daughter row -> new daughter row
+  std::vector<int64_t> mPendingDaughterTracks;            // old track index of every reserved daughter row (-1: none), see flushDaughters()
 };
 } // namespace o2::analysis::femto::trackbuilder
 

@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -605,8 +606,16 @@ int16_t getSJetFlavor(AnyJet const& jet, AllMCParticles const& mcparticles)
   return JetTaggingSpecies::udg; // Up, Down or Gluon jet
 }
 
+namespace detail
+{
+inline bool isBottomonium(int pdgCode)
+{
+  return (std::abs(pdgCode) / 10) % 1000 == 55;
+}
+} // namespace detail
+
 /**
- * return the jet flavor if it finds a HF hadron inside the jet: 0 for lf-jet, 1 for c-jet, 2 for b-jet
+ * Classify by open beauty, then charm, within the jet cone.
  *
  * @param AnyJet the jet that we need to study its flavor
  * @param AllMCParticles a vector of all the mc particles stack
@@ -617,8 +626,9 @@ int16_t getJetFlavorHadron(AnyJet const& jet, AllMCParticles const& mcparticles)
   bool charmHadron = false;
 
   for (auto const& mcpart : mcparticles) {
-    const auto flavour = getHadronFlavour(mcpart.pdgCode());
-    if (flavour != JetTaggingSpecies::none && jetutilities::deltaR(jet, mcpart) < jet.r() / 100.f) {
+    const int pdgCode = mcpart.pdgCode();
+    const auto flavour = getHadronFlavour(pdgCode);
+    if (flavour != JetTaggingSpecies::none && !detail::isBottomonium(pdgCode) && jetutilities::deltaR(jet, mcpart) < jet.r() / 100.f) {
       if (flavour == JetTaggingSpecies::beauty) {
         return JetTaggingSpecies::beauty;
       }
@@ -656,11 +666,6 @@ int64_t beautyQuarkOrigin(Particle const& particle, std::unordered_map<int64_t, 
   }
   origins.at(id) = origin;
   return origin;
-}
-
-inline bool isBottomonium(int pdgCode)
-{
-  return (std::abs(pdgCode) / 10) % 1000 == 55;
 }
 
 template <typename AllMCParticles, typename Particle>
@@ -889,7 +894,7 @@ JetFlavourMultipleB getJetFlavorHadronMultipleB(AnyJet const& jet, AllMCParticle
   }
   std::sort(result.beautyHadronIds.begin(), result.beautyHadronIds.end());
   result.nOpenB = static_cast<int>(result.beautyHadronIds.size());
-  if (!openBeautyCandidates.empty() || result.hasClosedB) {
+  if (result.nOpenB > 0) {
     result.origin = JetTaggingSpecies::beauty;
   } else if (charmHadron) {
     result.origin = JetTaggingSpecies::charm;
@@ -997,7 +1002,7 @@ void orderForIPJetTracks(T const& jet, U const& /*tracks*/, float trackDcaXYMax,
     if (!trackAcceptanceWithDca(track, trackDcaXYMax, trackDcaZMax))
       continue;
     auto geoSign = getGeoSign(jet, track);
-    float varSignImpSig;
+    float varSignImpSig = NAN;
     if (!useIPxyz) {
       varSignImpSig = geoSign * std::abs(track.dcaXY()) / track.sigmadcaXY();
     } else {
@@ -1409,7 +1414,7 @@ int vertexClustering(AnyCollision const& collision, AnalysisJet const& jet, AnyT
 
   for (int ti = 0; ti < nPos - 1; ti++)
     for (int tj = ti + 1; tj < nPos; tj++) {
-      std::array<float, 3> posi, posj;
+      std::array<float, 3> posi{}, posj{};
 
       if (tj < nTrks) {
         if (tracks[tj].has_mcParticle()) {

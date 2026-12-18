@@ -86,9 +86,9 @@ struct FemtoPairTrackTwoTrackResonance {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- three separate
   // instances since Phi/Kstar0/Rho0 are mutually exclusive on one instance, but tagged
   // independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackPhiPair> confTaggingPhi;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackKstar0Pair> confTaggingKstar0;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackRho0Pair> confTaggingRho0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackPhiPair)> confTaggingPhi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackKstar0Pair)> confTaggingKstar0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackRho0Pair)> confTaggingRho0;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 trackSelection;
