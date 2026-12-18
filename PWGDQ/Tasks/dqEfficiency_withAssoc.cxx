@@ -49,13 +49,9 @@
 
 #include <THashList.h>
 #include <TList.h>
-#include <TMath.h>
-#include <TMathBase.h>
 #include <TObjString.h>
 #include <TPDGCode.h>
 #include <TString.h>
-
-#include <RtypesCore.h>
 
 #include <algorithm>
 #include <array>
