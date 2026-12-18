@@ -500,8 +500,9 @@ struct AnalysisEventSelection {
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillEvent<TEventFillMap>(event);
       if (event.has_reducedMCevent()) {
-        VarManager::FillEvent<VarManager::ObjTypes::ReducedEventMC>(event.reducedMCevent());
-        VarManager::FillEventMCMatch(event, event.reducedMCevent());
+        auto mcEvent = event.template reducedMCevent_as<TEventsMC>();
+        VarManager::FillEvent<VarManager::ObjTypes::ReducedEventMC>(mcEvent);
+        VarManager::FillEventMCMatch(event, mcEvent);
       }
 
       bool decision = false;
@@ -5623,6 +5624,642 @@ struct AnalysisDileptonTrack {
   PROCESS_SWITCH(AnalysisDileptonTrack, processDummy, "Dummy function", true);
 };
 
+struct AnalysisDileptonTrackTrack {
+  OutputObj<THashList> fOutputList{"output"};
+
+  Configurable<std::string> fConfigTrackCuts{"cfgTrackCuts", "", "doublets of track cuts in the format cutName1:cutName2,cutName3:cutName4"}; // used for select the tracks from SelectedTracks
+  Configurable<std::string> fConfigDileptonCut{"cfgDiLeptonCut", "pairJpsi2", "Comma separated list of dilepton cuts"};
+  Configurable<std::string> fConfigDileptonCutsJSON{"cfgDileptonCutsJSON", "", "Dilepton cuts in JSON format"};
+  Configurable<std::string> fConfigQuadrupletCuts{"cfgQuadrupletCuts", "pairX3872Cut1", "Comma separated list of Dilepton-Track-Track cut"};
+  Configurable<std::string> fConfigQuadrupletCutsJSON{"cfgQuadrupletCutsJSON", "", "Quadruplet cuts in JSON format"};
+  Configurable<std::string> fConfigMCRecSignals{"cfgBarrelMCRecSignals", "", "Comma separated list of MC signals (reconstructed)"};
+  Configurable<std::string> fConfigMCRecSignalsJSON{"cfgMCRecSignalsJSON", "", "Additional list of MC signals (reconstructed) via JSON"};
+  Configurable<std::string> fConfigMCGenSignals{"cfgBarrelMCGenSignals", "", "Comma separated list of MC signals (generated)"};
+  Configurable<std::string> fConfigMCGenSignalsJSON{"cfgMCGenSignalsJSON", "", "Additional list of MC signals (generated) via JSON"};
+  Configurable<bool> fConfigSkimSignalOnly{"cfgSkimSignalOnly", false, "Configurable to select only matched candidates"};
+  Configurable<float> fConfigTrackPtMin{"cfgTrackPtMin", 0.15f, "Minimum pt of tracks to be used in the quadruplet"};
+  Configurable<float> fConfigTrackEtaAbs{"cfgTrackEtaAbs", 0.9f, "Maximum absolute eta of tracks to be used in the quadruplet"};
+  Configurable<float> fConfigDileptonPtMin{"cfgDileptonPtMin", 1.0f, "Minimum pt of dileptons to be used in the quadruplet"};
+  Configurable<float> fConfigDileptonEtaAbs{"cfgDileptonEtaAbs", 0.9f, "Maximum absolute eta of dileptons to be used in the quadruplet"};
+  Configurable<std::string> fConfigAddDileptonHistogram{"cfgAddDileptonHistogram", "barrel", "Comma separated list of histograms"};
+  Configurable<std::string> fConfigAddJSONHistograms{"cfgAddJSONHistograms", "", "Histograms in JSON format"};
+  Configurable<std::string> fConfigAddQuadrupletHistogram{"cfgAddQuadrupletHistogram", "xtojpsipipi", "Comma separated list of histograms"};
+  Configurable<std::string> fConfigAddQuadrupletJSONHistograms{"cfgAddQuadrupletJSONHistograms", "", "Histograms in JSON format"};
+  Configurable<bool> fConfigExtraTables{"cfgExtraTables", false, "Produce the extra table with additional information of the quadruplets and their legs"};
+
+  Configurable<bool> fConfigSetupFourProngFitter{"cfgSetupFourProngFitter", false, "Use DCA for secondary vertex reconstruction (DCAFitter is used by default)"};
+  Configurable<bool> fConfigUseKFVertexing{"cfgUseKFVertexing", false, "Use KF Particle for secondary vertex reconstruction (DCAFitter is used by default)"};
+  Configurable<std::string> fConfigGRPmagPath{"cfgGrpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
+
+  Produces<aod::DileptonTrackTrackCandidates> DileptonTrackTrackTable;
+  Produces<aod::DileptonTrackTrackCandidatesExtra> DileptonTrackTrackExtraTable;
+
+  int fCurrentRun = -1;        // needed to detect if the run changed and trigger update of calibrations etc.
+  uint32_t fTrackCutMask1 = 0; // track cut bit mask to be used in the selection of tracks
+  uint32_t fTrackCutMask2 = 0; // track cut bit mask to be used in the selection of tracks
+  uint32_t fNDoubletCuts = 0;  // number of doublet track cuts
+  std::vector<TString> fDoubletCutNames;
+  std::vector<std::pair<uint32_t, uint32_t>> fDoubletCutMasks;
+
+  std::vector<TString> fDileptonCutNames;
+  std::vector<AnalysisCompositeCut> fDileptonCuts;
+  std::vector<TString> fQuadrupletCutNames;
+  std::vector<AnalysisCompositeCut> fQuadrupletCuts;
+  uint32_t fNQuadrupletCuts = 0; // number of quadruplet track cuts
+
+  std::vector<MCSignal*> fRecMCSignals;
+  std::vector<MCSignal*> fGenMCSignals;
+
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
+
+  Filter eventFilter = aod::dqanalysisflags::isEventSelected > static_cast<uint32_t>(0);
+  Filter dileptonFilter = aod::reducedpair::sign == 0;
+  Filter filterBarrelTrackSelected = aod::dqanalysisflags::isBarrelSelected > static_cast<uint32_t>(0);
+
+  constexpr static uint32_t fgDileptonFillMap = VarManager::ObjTypes::ReducedTrack | VarManager::ObjTypes::Pair; // fill map
+
+  // use some values array to avoid mixing up the quantities
+  float* fValuesQuadruplet = nullptr;
+  HistogramManager* fHistMan = nullptr;
+
+  void init(o2::framework::InitContext& context)
+  {
+    bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
+    bool isAnyProcessEnabled = context.mOptions.get<bool>("processJpsiPiPi") || context.mOptions.get<bool>("processMCGen") || context.mOptions.get<bool>("processMCGenWithEventSelection");
+
+    if (isDummyEnabled && isAnyProcessEnabled) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
+
+    if (isDummyEnabled) {
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
+      return;
+    }
+
+    // check that there are track cuts defined otherwise throw a FATAL error
+    TString tempCutsStr = fConfigTrackCuts.value;
+    if (tempCutsStr.IsNull() || tempCutsStr.IsWhitespace()) {
+      LOGF(fatal, "No track cuts defined in analysis-track-selection task");
+    }
+    VarManager::SetDefaultVarNames();
+
+    // get the list of track cuts computed in the AnalysisTrackSelection task
+    std::string tempCuts;
+    getTaskOptionValue<std::string>(context, "analysis-track-selection", "cfgTrackCuts", tempCuts, false);
+    tempCutsStr = tempCuts;
+    // check also the cuts added via JSON and add them to the string of cuts
+    getTaskOptionValue<std::string>(context, "analysis-track-selection", "cfgBarrelTrackCutsJSON", tempCuts, false);
+    TString addTrackCutsStr = tempCuts;
+    if (addTrackCutsStr != "") {
+      std::vector<AnalysisCut*> addTrackCuts = dqcuts::getCutsFromJSON(addTrackCutsStr.Data());
+      for (auto const& t : addTrackCuts) {
+        tempCutsStr += Form(",%s", t->GetName());
+      }
+    }
+    std::unique_ptr<TObjArray> trackSelectionsUpstream(tempCutsStr.Tokenize(","));
+
+    // interpret the list of track cuts and build the filter mask for each of the two prongs
+    TString trackCutsStr = fConfigTrackCuts.value;
+    std::unique_ptr<TObjArray> doubletTrackSelections(trackCutsStr.Tokenize(","));
+    for (int icut = 0; icut < doubletTrackSelections->GetEntries(); ++icut) {
+      TString cutName = doubletTrackSelections->At(icut)->GetName();
+      std::unique_ptr<TObjArray> doubletCuts(cutName.Tokenize(":"));
+      if (doubletCuts->GetEntries() != 2) {
+        LOGF(fatal, "Doublet cut %s does not have exactly 2 prongs", cutName.Data());
+      }
+      TObject* obj = trackSelectionsUpstream->FindObject(doubletCuts->At(0)->GetName());
+      if (!obj) {
+        LOGF(fatal, "Track cut %s not found in upstream track selections", doubletCuts->At(0)->GetName());
+      }
+      uint32_t mask1 = (static_cast<uint32_t>(1) << trackSelectionsUpstream->IndexOf(obj));
+      obj = trackSelectionsUpstream->FindObject(doubletCuts->At(1)->GetName());
+      if (!obj) {
+        LOGF(fatal, "Track cut %s not found in upstream track selections", doubletCuts->At(1)->GetName());
+      }
+      uint32_t mask2 = (static_cast<uint32_t>(1) << trackSelectionsUpstream->IndexOf(obj));
+
+      fTrackCutMask1 |= mask1;
+      fTrackCutMask2 |= mask2;
+      fDoubletCutMasks.push_back(std::make_pair(mask1, mask2));
+      fDoubletCutNames.push_back(cutName);
+      fNDoubletCuts++;
+    }
+
+    fCurrentRun = 0;
+
+    fValuesQuadruplet = new float[VarManager::kNVars];
+    fHistMan = new HistogramManager("analysisHistos", "aa", VarManager::kNVars);
+    fHistMan->SetUseDefaultVariableNames(kTRUE);
+    fHistMan->SetDefaultVarNames(dqefficiency_helpers::varNames(), dqefficiency_helpers::varUnits());
+
+    // get the dilepton cut
+    TString addDileptonCutsStr = fConfigDileptonCutsJSON.value;
+    std::vector<AnalysisCut*> addDileptonCuts;
+    if (addDileptonCutsStr != "") {
+      addDileptonCuts = dqcuts::getCutsFromJSON(addDileptonCutsStr.Data());
+    }
+
+    TString configDileptonCutNamesStr = fConfigDileptonCut.value;
+    std::unique_ptr<TObjArray> objArrayDilepton(configDileptonCutNamesStr.Tokenize(","));
+    for (int icut = 0; icut < objArrayDilepton->GetEntries(); ++icut) {
+      TString cutName = objArrayDilepton->At(icut)->GetName();
+      fDileptonCutNames.push_back(cutName);
+      AnalysisCompositeCut* jsonCut = nullptr;
+      for (auto* cut : addDileptonCuts) {
+        if (cutName == cut->GetName()) {
+          jsonCut = dynamic_cast<AnalysisCompositeCut*>(cut);
+          if (!jsonCut) {
+            LOGF(fatal, "JSON-defined dilepton cut %s is not a composite cut", cutName.Data());
+          }
+          break;
+        }
+      }
+      fDileptonCuts.push_back(jsonCut ? *jsonCut : *dqcuts::getCompositeCut(cutName.Data()));
+    }
+
+    TString addQuadrupletCutsStr = fConfigQuadrupletCutsJSON.value;
+    std::vector<AnalysisCut*> addQuadrupletCuts;
+    if (addQuadrupletCutsStr != "") {
+      addQuadrupletCuts = dqcuts::getCutsFromJSON(addQuadrupletCutsStr.Data());
+    }
+
+    TString configQuadruletCutNamesStr = fConfigQuadrupletCuts.value;
+    std::unique_ptr<TObjArray> objArray(configQuadruletCutNamesStr.Tokenize(","));
+    for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
+      TString cutName = objArray->At(icut)->GetName();
+      fQuadrupletCutNames.push_back(cutName);
+      AnalysisCompositeCut* jsonCut = nullptr;
+      for (auto* cut : addQuadrupletCuts) {
+        if (cutName == cut->GetName()) {
+          jsonCut = dynamic_cast<AnalysisCompositeCut*>(cut);
+          if (!jsonCut) {
+            LOGF(fatal, "JSON-defined quadruplet cut %s is not a composite cut", cutName.Data());
+          }
+          break;
+        }
+      }
+      fQuadrupletCuts.push_back(jsonCut ? *jsonCut : *dqcuts::getCompositeCut(cutName.Data()));
+      fNQuadrupletCuts++;
+    }
+
+    // get the MC signals
+    TString sigNamesStr = fConfigMCRecSignals.value;
+    std::unique_ptr<TObjArray> objRecSigArray(sigNamesStr.Tokenize(","));
+    for (int isig = 0; isig < objRecSigArray->GetEntries(); ++isig) {
+      MCSignal* sig = o2::aod::dqmcsignals::GetMCSignal(objRecSigArray->At(isig)->GetName());
+      if (sig) {
+        if (sig->GetNProngs() != o2::dqconstants::FourProng) {
+          LOG(fatal) << "Signal at reconstructed level requested (" << sig->GetName() << ") " << "does not have 4 prongs! Fix it";
+        }
+        fRecMCSignals.push_back(sig);
+      } else {
+        LOG(fatal) << "Signal at reconstructed level requested (" << objRecSigArray->At(isig)->GetName() << ") " << "could not be retrieved from the library! -> skipped";
+      }
+    }
+    // Add the MCSignals from the JSON config
+    TString addMCSignalsStr = fConfigMCRecSignalsJSON.value;
+    if (addMCSignalsStr != "") {
+      std::vector<MCSignal*> addMCSignals = dqmcsignals::GetMCSignalsFromJSON(addMCSignalsStr.Data());
+      for (auto const& mcIt : addMCSignals) {
+        if (mcIt->GetNProngs() != o2::dqconstants::FourProng) {
+          LOG(fatal) << "Signal at reconstructed level requested (" << mcIt->GetName() << ") " << "does not have 4 prongs! Fix it";
+        }
+        fRecMCSignals.push_back(mcIt);
+      }
+    }
+
+    TString sigGenNamesStr = fConfigMCGenSignals.value;
+    std::unique_ptr<TObjArray> objGenSigArray(sigGenNamesStr.Tokenize(","));
+    for (int isig = 0; isig < objGenSigArray->GetEntries(); ++isig) {
+      MCSignal* sig = o2::aod::dqmcsignals::GetMCSignal(objGenSigArray->At(isig)->GetName());
+      if (sig) {
+        if (sig->GetNProngs() == 1) { // NOTE: 1-prong signals required
+          fGenMCSignals.push_back(sig);
+        }
+      }
+    }
+    // Add the MCSignals from the JSON config
+    TString addMCSignalsGenStr = fConfigMCGenSignalsJSON.value;
+    if (addMCSignalsGenStr != "") {
+      std::vector<MCSignal*> addMCSignals = dqmcsignals::GetMCSignalsFromJSON(addMCSignalsGenStr.Data());
+      for (auto const& mcIt : addMCSignals) {
+        if (mcIt->GetNProngs() != 1) { // NOTE: only 1 prong signals
+          continue;
+        }
+        fGenMCSignals.push_back(mcIt);
+      }
+    }
+
+    // define histogram directories
+    // One directory for the selected pairs (dileptons) if a cut was requested
+    // One directory for each combination of track doublet and quadruplet cuts
+    if (!context.mOptions.get<bool>("processDummy")) {
+      for (auto const& cutName : fDileptonCutNames) {
+        DefineHistograms(fHistMan, Form("Pairs_%s", cutName.Data()), fConfigAddDileptonHistogram.value.data());
+      }
+      for (uint32_t idcut = 0; idcut < fNDoubletCuts; ++idcut) {
+        for (uint32_t icut = 0; icut < fNQuadrupletCuts; ++icut) {
+          DefineHistograms(fHistMan, Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          // if the doublet cut is asymmetric, add also the opposite ordering of the doublet cut
+          if (fDoubletCutMasks[idcut].first != fDoubletCutMasks[idcut].second) {
+            DefineHistograms(fHistMan, Form("QuadrupletSEMP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          }
+          DefineHistograms(fHistMan, Form("QuadrupletSEPP_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          DefineHistograms(fHistMan, Form("QuadrupletSEMM_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          for (auto const& sig : fRecMCSignals) {
+            DefineHistograms(fHistMan, Form("QuadrupletMCMatched_%s_%s_%s", fDoubletCutNames[idcut].Data(), fQuadrupletCutNames[icut].Data(), sig->GetName()), fConfigAddQuadrupletHistogram.value.data());
+          }
+        }
+        if (fNQuadrupletCuts == 0) {
+          DefineHistograms(fHistMan, Form("QuadrupletSEPM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          if (fDoubletCutMasks[idcut].first != fDoubletCutMasks[idcut].second) {
+            DefineHistograms(fHistMan, Form("QuadrupletSEMP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          }
+          DefineHistograms(fHistMan, Form("QuadrupletSEPP_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+          DefineHistograms(fHistMan, Form("QuadrupletSEMM_%s", fDoubletCutNames[idcut].Data()), fConfigAddQuadrupletHistogram.value.data());
+        }
+      }
+      for (auto const& sig : fGenMCSignals) {
+        DefineHistograms(fHistMan, Form("MCTruthGenQuad_%s", sig->GetName()), "");
+        DefineHistograms(fHistMan, Form("MCTruthGenQuadSel_%s", sig->GetName()), "");
+        DefineHistograms(fHistMan, Form("MCTruthGenQuadAccepted_%s", sig->GetName()), "");
+      }
+    }
+
+    TString addHistsStr = fConfigAddJSONHistograms.value;
+    if (addHistsStr != "") {
+      dqhistograms::AddHistogramsFromJSON(fHistMan, addHistsStr.Data());
+    }
+
+    TString addQuadrupletHistsStr = fConfigAddQuadrupletJSONHistograms.value;
+    if (addQuadrupletHistsStr != "") {
+      dqhistograms::AddHistogramsFromJSON(fHistMan, addQuadrupletHistsStr.Data());
+    }
+
+    VarManager::SetUseVars(AnalysisCut::fgUsedVars);
+    VarManager::SetUseVars(fHistMan->GetUsedVars());
+    VarManager::SetUseVars({VarManager::kDitrackMass, VarManager::kKFMass}); // needed for the table
+    if (fConfigExtraTables.value) {
+      VarManager::SetUseVars({VarManager::kDeltaRLeptonTrackMin}); // needed for the extra table
+    }
+    fOutputList.setObject(fHistMan->GetMainHistogramList());
+  }
+
+  // init parameters from CCDB
+  void initParamsFromCCDB(uint64_t timestamp)
+  {
+    auto grpmag = fCCDB->getForTimeStamp<o2::parameters::GRPMagField>(fConfigGRPmagPath.value, timestamp);
+    float magField = 0.0;
+    if (grpmag != nullptr) {
+      magField = grpmag->getNominalL3Field();
+    } else {
+      LOGF(fatal, "GRP object is not available in CCDB at timestamp=%llu", timestamp);
+    }
+    if (fConfigUseKFVertexing.value) {
+      VarManager::SetupTwoProngKFParticle(magField);
+      VarManager::SetupFourProngKFParticle(magField);
+    } else if (fConfigSetupFourProngFitter.value) {
+      VarManager::SetupTwoProngDCAFitter(magField, true, 200.0f, 4.0f, 1.0e-3f, 0.9f, false);  // TODO: get these parameters from Configurables
+      VarManager::SetupFourProngDCAFitter(magField, true, 200.0f, 4.0f, 1.0e-3f, 0.9f, false); // TODO: get these parameters from Configurables
+    }
+  }
+
+  // Template function to run pair - hadron combinations
+  template <int TCandidateType, uint32_t TEventFillMap, uint32_t TTrackFillMap, typename TEvent, typename TTracks, typename TTrackAssocs, typename TDileptons>
+  void runDileptonTrackTrack(TEvent const& event, TTrackAssocs const& assocs, TTracks const& tracks, TDileptons const& dileptons)
+  {
+    VarManager::ResetValues(0, VarManager::kNVars, fValuesQuadruplet);
+    VarManager::FillEvent<TEventFillMap>(event, fValuesQuadruplet);
+    VarManager::FillEvent<VarManager::ObjTypes::ReducedEventMC>(event.reducedMCevent(), fValuesQuadruplet);
+
+    for (auto const& dilepton : dileptons) {
+      // get full track info of tracks based on the index
+      int indexLepton1 = dilepton.index0Id();
+      int indexLepton2 = dilepton.index1Id();
+      auto lepton1 = tracks.rawIteratorAt(dilepton.index0Id());
+      auto lepton2 = tracks.rawIteratorAt(dilepton.index1Id());
+      // Check that the dilepton has zero charge
+      if (dilepton.sign() != 0) {
+        continue;
+      }
+      VarManager::FillTrack<fgDileptonFillMap>(dilepton, fValuesQuadruplet);
+
+      // apply the dilepton cuts
+      bool isDileptonSelected = false;
+      for (uint32_t iCut = 0; iCut < fDileptonCuts.size(); iCut++) {
+        if (fDileptonCuts[iCut].isSelected(fValuesQuadruplet)) {
+          isDileptonSelected = true;
+          fHistMan->FillHistClass(Form("Pairs_%s", fDileptonCutNames[iCut].Data()), fValuesQuadruplet);
+        }
+      }
+      if (!fDileptonCuts.empty() && !isDileptonSelected) {
+        continue;
+      }
+
+      // loop over track pairs
+      for (auto const& [a1, a2] : o2::soa::combinations(assocs, assocs)) {
+        uint32_t trackSelection1 = 0;
+        uint32_t trackSelection2 = 0;
+        trackSelection1 = a1.isBarrelSelected_raw() & (fTrackCutMask1 | fTrackCutMask2);
+        trackSelection2 = a2.isBarrelSelected_raw() & (fTrackCutMask1 | fTrackCutMask2);
+        // skip if no tracks were selected
+        if (trackSelection1 == 0 || trackSelection2 == 0) {
+          continue;
+        }
+
+        // get the track from this association
+        auto track1 = a1.template reducedtrack_as<TTracks>();
+        auto track2 = a2.template reducedtrack_as<TTracks>();
+        // avoid self combinations
+        if (track1.globalIndex() == indexLepton1 || track1.globalIndex() == indexLepton2 || track2.globalIndex() == indexLepton1 || track2.globalIndex() == indexLepton2) {
+          continue;
+        }
+
+        // fill variables
+        VarManager::FillDileptonTrackTrack<TCandidateType>(dilepton, track1, track2, fValuesQuadruplet);
+        if (fConfigSetupFourProngFitter || fConfigUseKFVertexing) {
+          VarManager::FillDileptonTrackTrackVertexing<TCandidateType, TEventFillMap, TTrackFillMap>(event, lepton1, lepton2, track1, track2, fValuesQuadruplet);
+        }
+        VarManager::FillDileptonTrackTrackTopology<TCandidateType>(lepton1, lepton2, track1, track2, fValuesQuadruplet);
+
+        // first loop over the doublet track cuts and make a decision map
+        int idCut = 0;
+        uint32_t idDoubletCutDecision = 0;
+        for (auto cutmask = fDoubletCutMasks.begin(); cutmask != fDoubletCutMasks.end(); cutmask++, idCut++) {
+          // check the doublet cuts
+          if ((trackSelection1 & cutmask->first) && (trackSelection2 & cutmask->second)) {
+            idDoubletCutDecision |= (static_cast<uint32_t>(1) << idCut);
+          }
+          // check the reverse double cuts
+          if ((trackSelection2 & cutmask->first) && (trackSelection1 & cutmask->second)) {
+            idDoubletCutDecision |= (static_cast<uint32_t>(1) << idCut);
+          }
+        }
+        // skip if no doublet cut is fulfilled
+        if (idDoubletCutDecision == 0) {
+          continue;
+        }
+
+        // check the MC signals
+        uint32_t mcDecision = 0;
+        for (size_t iSignal = 0; iSignal < fRecMCSignals.size(); ++iSignal) {
+          if (lepton1.has_reducedMCTrack() && lepton2.has_reducedMCTrack() && track1.has_reducedMCTrack() && track2.has_reducedMCTrack() && track1.reducedMCTrackId() != track2.reducedMCTrackId()) {
+            if (fRecMCSignals[iSignal]->CheckSignal(true, lepton1.reducedMCTrack(), lepton2.reducedMCTrack(), track1.reducedMCTrack(), track2.reducedMCTrack())) {
+              mcDecision |= (static_cast<uint32_t>(1) << iSignal);
+            }
+          }
+        } // end loop over MC signals
+
+        uint32_t CutDecision = 0;
+        for (uint32_t iCut = 0; iCut < fNQuadrupletCuts; iCut++) {
+          // apply dilepton-track-track cut
+          if (fQuadrupletCuts[iCut].isSelected(fValuesQuadruplet)) {
+            CutDecision |= (static_cast<uint32_t>(1) << iCut);
+          }
+        }
+        if (fNQuadrupletCuts > 0 && !CutDecision) {
+          continue;
+        }
+
+        // now make a double loop over doublet and quadruplet cuts and fill histograms
+        for (uint32_t iDoubletCut = 0; iDoubletCut < fNDoubletCuts; iDoubletCut++) {
+          if (!(idDoubletCutDecision & (static_cast<uint32_t>(1) << iDoubletCut))) {
+            continue;
+          }
+          // check if the prong1 and prong2 cuts are the same
+          bool isSameTrackCut = fDoubletCutMasks[iDoubletCut].first == fDoubletCutMasks[iDoubletCut].second;
+          for (uint32_t iQuadrupletCut = 0; iQuadrupletCut < fNQuadrupletCuts; iQuadrupletCut++) {
+            if (CutDecision & (static_cast<uint32_t>(1) << iQuadrupletCut)) {
+              if (isSameTrackCut) {
+                if (track1.sign() * track2.sign() < 0) {
+                  fHistMan->FillHistClass(Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
+                }
+              } else {
+                if ((track1.sign() < 0) && (track2.sign() > 0)) {
+                  fHistMan->FillHistClass(Form("QuadrupletSEMP_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
+                } else if ((track1.sign() > 0) && (track2.sign() < 0)) {
+                  fHistMan->FillHistClass(Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
+                }
+              }
+              if (track1.sign() * track2.sign() < 0) {
+                for (uint32_t isig = 0; isig < fRecMCSignals.size(); isig++) {
+                  if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
+                    fHistMan->FillHistClass(Form("QuadrupletMCMatched_%s_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data(), fRecMCSignals[isig]->GetName()), fValuesQuadruplet);
+                  }
+                }
+              }
+              if ((track1.sign() > 0) && (track2.sign() > 0)) {
+                fHistMan->FillHistClass(Form("QuadrupletSEPP_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
+              } else if ((track1.sign() < 0) && (track2.sign() < 0)) {
+                fHistMan->FillHistClass(Form("QuadrupletSEMM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
+              }
+            }
+          } // end of loop over quadruplet cuts
+          // in case there are no quadruplet cuts specified by the user
+          if (isSameTrackCut) {
+            if (track1.sign() * track2.sign() < 0) {
+              fHistMan->FillHistClass(Form("QuadrupletSEPM_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
+            }
+          } else {
+            if ((track1.sign() < 0) && (track2.sign() > 0)) {
+              fHistMan->FillHistClass(Form("QuadrupletSEMP_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
+            } else if ((track1.sign() > 0) && (track2.sign() < 0)) {
+              fHistMan->FillHistClass(Form("QuadrupletSEPM_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
+            }
+          }
+          if ((track1.sign() > 0) && (track2.sign() > 0)) {
+            fHistMan->FillHistClass(Form("QuadrupletSEPP_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
+          } else if ((track1.sign() < 0) && (track2.sign() < 0)) {
+            fHistMan->FillHistClass(Form("QuadrupletSEMM_%s", fDoubletCutNames[iDoubletCut].Data()), fValuesQuadruplet);
+          }
+        } // end of loop over doublet cuts
+
+        // fill table
+        if (!fConfigSkimSignalOnly || mcDecision > 0) {
+          DileptonTrackTrackTable(fValuesQuadruplet[VarManager::kQuadMass], fValuesQuadruplet[VarManager::kQuadPt], fValuesQuadruplet[VarManager::kQuadEta], fValuesQuadruplet[VarManager::kQuadPhi], fValuesQuadruplet[VarManager::kRap],
+                                  fValuesQuadruplet[VarManager::kQ], fValuesQuadruplet[VarManager::kDeltaR1], fValuesQuadruplet[VarManager::kDeltaR2], fValuesQuadruplet[VarManager::kDeltaR],
+                                  dilepton.mass(), dilepton.pt(), dilepton.eta(), dilepton.phi(), dilepton.sign(), lepton1.sign(), lepton2.sign(),
+                                  lepton1.tpcNSigmaEl(), lepton1.tpcNSigmaPi(), lepton1.tpcNSigmaPr(), lepton1.tpcNClsFound(),
+                                  lepton2.tpcNSigmaEl(), lepton2.tpcNSigmaPi(), lepton2.tpcNSigmaPr(), lepton2.tpcNClsFound(),
+                                  fValuesQuadruplet[VarManager::kDitrackMass], fValuesQuadruplet[VarManager::kDitrackPt], track1.pt(), track2.pt(), track1.eta(), track2.eta(), track1.phi(), track2.phi(), track1.sign(), track2.sign(), track1.tpcNSigmaPi(), track2.tpcNSigmaPi(), track1.tpcNSigmaKa(), track2.tpcNSigmaKa(), track1.tpcNSigmaPr(), track2.tpcNSigmaPr(), track1.tpcNClsFound(), track2.tpcNClsFound(),
+                                  fValuesQuadruplet[VarManager::kKFMass], fValuesQuadruplet[VarManager::kVertexingProcCode], fValuesQuadruplet[VarManager::kVertexingChi2PCA], fValuesQuadruplet[VarManager::kCosPointingAngle], fValuesQuadruplet[VarManager::kKFDCAxyzBetweenProngs], fValuesQuadruplet[VarManager::kKFChi2OverNDFGeo],
+                                  fValuesQuadruplet[VarManager::kVertexingLz], fValuesQuadruplet[VarManager::kVertexingLxy], fValuesQuadruplet[VarManager::kVertexingLxyz], fValuesQuadruplet[VarManager::kVertexingTauz], fValuesQuadruplet[VarManager::kVertexingTauxy], fValuesQuadruplet[VarManager::kVertexingLzErr], fValuesQuadruplet[VarManager::kVertexingLxyzErr],
+                                  fValuesQuadruplet[VarManager::kVertexingTauzErr], fValuesQuadruplet[VarManager::kVertexingLzProjected], fValuesQuadruplet[VarManager::kVertexingLxyProjected], fValuesQuadruplet[VarManager::kVertexingLxyzProjected], fValuesQuadruplet[VarManager::kVertexingTauzProjected], fValuesQuadruplet[VarManager::kVertexingTauxyProjected]);
+          if (fConfigExtraTables.value) {
+            DileptonTrackTrackExtraTable(event.runNumber(), event.posX(), event.posY(), event.posZ(), event.numContrib(), fValuesQuadruplet[VarManager::kCentFT0C], mcDecision, CutDecision, fValuesQuadruplet[VarManager::kQuadDefaultDileptonMass],
+                                         lepton1.pt(), lepton2.pt(), lepton1.eta(), lepton2.eta(), lepton1.phi(), lepton2.phi(),
+                                         fValuesQuadruplet[VarManager::kDeltaRLeptonTrackMin], fValuesQuadruplet[VarManager::kDeltaRLeptonTrackMax], fValuesQuadruplet[VarManager::kDeltaPhiDileptonDitrack], fValuesQuadruplet[VarManager::kPtBalanceDileptonDitrack],
+                                         fValuesQuadruplet[VarManager::kCosThetaDileptonQuadHelicity], fValuesQuadruplet[VarManager::kCosThetaTrackDitrackHelicity], fValuesQuadruplet[VarManager::kPhiDecayPlanes],
+                                         fValuesQuadruplet[VarManager::kCosOpenDileptonTrackMax], fValuesQuadruplet[VarManager::kCosOpenDileptonTrackMin], fValuesQuadruplet[VarManager::kCosOpenTracksQuadRest],
+                                         lepton1.tofNSigmaEl(), lepton2.tofNSigmaEl(), track1.tofNSigmaPi(), track2.tofNSigmaPi(),
+                                         lepton1.dcaXY(), lepton1.dcaZ(), lepton2.dcaXY(), lepton2.dcaZ(), track1.dcaXY(), track1.dcaZ(), track2.dcaXY(), track2.dcaZ(),
+                                         lepton1.itsClusterMap(), lepton2.itsClusterMap(), track1.itsClusterMap(), track2.itsClusterMap());
+          }
+        }
+      }
+    }
+  }
+
+  Preslice<aod::ReducedTracksAssoc> trackAssocsPerCollision = aod::reducedtrack_association::reducedeventId;
+  Preslice<MyDielectronCandidates> dielectronsPerCollision = aod::reducedpair::reducedeventId;
+
+  void processJpsiPiPi(soa::Filtered<MyEventsVtxCovSelected> const& events,
+                       soa::Filtered<soa::Join<aod::ReducedTracksAssoc, aod::BarrelTrackCuts>> const& assocs,
+                       MyBarrelTracksWithCov const& tracks, soa::Filtered<MyDielectronCandidates> const& dileptons,
+                       ReducedMCEvents const& /*mcEvents*/, ReducedMCTracks const& /*mcTracks*/)
+  {
+    if (events.size() == 0) {
+      return;
+    }
+    if (fCurrentRun != events.begin().runNumber()) { // start: runNumber
+      initParamsFromCCDB(events.begin().timestamp());
+      fCurrentRun = events.begin().runNumber();
+    } // end: runNumber
+    for (auto const& event : events) {
+      if (!event.has_reducedMCevent() || !event.isEventSelected_bit(0)) { // condition on reducedMCevent to avoid rec. events with no generated event
+        continue;
+      }
+      auto groupedBarrelAssocs = assocs.sliceBy(trackAssocsPerCollision, event.globalIndex());
+      auto groupedDielectrons = dileptons.sliceBy(dielectronsPerCollision, event.globalIndex());
+      runDileptonTrackTrack<VarManager::kXtoJpsiPiPi, gkEventFillMapWithCov, gkTrackFillMapWithCov>(event, groupedBarrelAssocs, tracks, groupedDielectrons);
+    }
+  }
+
+  void processMCGen(ReducedMCTracks const& mcTracks)
+  {
+    // loop over mc stack and fill histograms for pure MC truth signals
+    for (auto const& mctrack : mcTracks) {
+      VarManager::FillTrackMC(mcTracks, mctrack);
+      // NOTE: Signals are checked here mostly based on the skimmed MC stack, so depending on the requested signal, the stack could be incomplete.
+      for (auto const& sig : fGenMCSignals) {
+        if (sig->CheckSignal(true, mctrack)) {
+          int dileptonId = -1;
+          int track1Id = -1;
+          int track2Id = -1;
+          int nTracks = 0;
+          if (mctrack.has_daughters()) {
+            for (int d = mctrack.daughtersIds()[0]; d <= mctrack.daughtersIds()[1]; ++d) {
+              auto daughter = mcTracks.rawIteratorAt(d);
+              if (std::abs(daughter.pdgCode()) == o2::constants::physics::Pdg::kJPsi) {
+                dileptonId = d;
+              }
+              if (std::abs(daughter.pdgCode()) == PDG_t::kPiPlus) {
+                if (nTracks == 0) {
+                  track1Id = d;
+                } else {
+                  track2Id = d;
+                }
+                nTracks++;
+              }
+            }
+          }
+          if (dileptonId >= 0 && nTracks == o2::dqconstants::TwoProng) {
+            auto dilepton = mcTracks.rawIteratorAt(dileptonId);
+            auto track1 = mcTracks.rawIteratorAt(track1Id);
+            auto track2 = mcTracks.rawIteratorAt(track2Id);
+            VarManager::FillQuadMC<VarManager::kXtoJpsiPiPi>(dilepton, track1, track2);
+            int lepton1Id = -1;
+            int lepton2Id = -1;
+            int nLeptons = 0;
+            if (dilepton.has_daughters()) {
+              for (int d = dilepton.daughtersIds()[0]; d <= dilepton.daughtersIds()[1]; ++d) {
+                auto daughter = mcTracks.rawIteratorAt(d);
+                if (std::abs(daughter.pdgCode()) == PDG_t::kElectron) {
+                  if (nLeptons == 0) {
+                    lepton1Id = d;
+                  } else {
+                    lepton2Id = d;
+                  }
+                  nLeptons++;
+                }
+              }
+            }
+            if (nLeptons == o2::dqconstants::TwoProng) {
+              auto lepton1 = mcTracks.rawIteratorAt(lepton1Id);
+              auto lepton2 = mcTracks.rawIteratorAt(lepton2Id);
+              if (lepton1.pt() > fConfigDileptonPtMin && lepton2.pt() > fConfigDileptonPtMin) {
+                if (std::abs(lepton1.eta()) < fConfigDileptonEtaAbs && std::abs(lepton2.eta()) < fConfigDileptonEtaAbs) {
+                  if (track1.pt() > fConfigTrackPtMin && track2.pt() > fConfigTrackPtMin) {
+                    if (std::abs(track1.eta()) < fConfigTrackEtaAbs && std::abs(track2.eta()) < fConfigTrackEtaAbs) {
+                      fHistMan->FillHistClass(Form("MCTruthGenQuadAccepted_%s", sig->GetName()), dqefficiency_helpers::varValues());
+                    }
+                  }
+                }
+              }
+            }
+            fHistMan->FillHistClass(Form("MCTruthGenQuad_%s", sig->GetName()), dqefficiency_helpers::varValues());
+          }
+        }
+      }
+    }
+  }
+
+  PresliceUnsorted<ReducedMCTracks> perReducedMcEvent = aod::reducedtrackMC::reducedMCeventId;
+
+  void processMCGenWithEventSelection(soa::Filtered<MyEventsVtxCovSelected> const& events,
+                                      ReducedMCEvents const& /*mcEvents*/, ReducedMCTracks const& mcTracks)
+  {
+    for (auto const& event : events) {
+      if (!event.isEventSelected_bit(0)) {
+        continue;
+      }
+      if (!event.has_reducedMCevent()) {
+        continue;
+      }
+
+      auto groupedMCTracks = mcTracks.sliceBy(perReducedMcEvent, event.reducedMCeventId());
+      groupedMCTracks.bindInternalIndicesTo(&mcTracks);
+      for (auto const& track : groupedMCTracks) {
+
+        VarManager::FillTrackMC(mcTracks, track);
+
+        auto track_raw = mcTracks.rawIteratorAt(track.globalIndex());
+        for (auto const& sig : fGenMCSignals) {
+          if (sig->CheckSignal(true, track_raw)) {
+            int dileptonId = -1;
+            int track1Id = -1;
+            int track2Id = -1;
+            int nTracks = 0;
+            if (track_raw.has_daughters()) {
+              for (int d = track_raw.daughtersIds()[0]; d <= track_raw.daughtersIds()[1]; ++d) {
+                auto daughter = mcTracks.rawIteratorAt(d);
+                if (std::abs(daughter.pdgCode()) == o2::constants::physics::Pdg::kJPsi) {
+                  dileptonId = d;
+                }
+                if (std::abs(daughter.pdgCode()) == PDG_t::kPiPlus) {
+                  if (nTracks == 0) {
+                    track1Id = d;
+                  } else {
+                    track2Id = d;
+                  }
+                  nTracks++;
+                }
+              }
+            }
+            if (dileptonId >= 0 && nTracks == o2::dqconstants::TwoProng) {
+              auto dilepton = mcTracks.rawIteratorAt(dileptonId);
+              auto track1 = mcTracks.rawIteratorAt(track1Id);
+              auto track2 = mcTracks.rawIteratorAt(track2Id);
+              VarManager::FillQuadMC<VarManager::kXtoJpsiPiPi>(dilepton, track1, track2);
+              fHistMan->FillHistClass(Form("MCTruthGenQuadSel_%s", sig->GetName()), dqefficiency_helpers::varValues());
+            }
+          }
+        }
+      }
+    } // end loop over events
+  }
+
+  void processDummy(MyEvents const&)
+  {
+    // do nothing
+  }
+
+  PROCESS_SWITCH(AnalysisDileptonTrackTrack, processJpsiPiPi, "Run barrel pairing of J/psi with pion candidate", false);
+  PROCESS_SWITCH(AnalysisDileptonTrackTrack, processMCGen, "Loop over MC particle stack and fill generator level histograms", false);
+  PROCESS_SWITCH(AnalysisDileptonTrackTrack, processMCGenWithEventSelection, "Loop over MC particle stack and fill generator level histograms with event selection", false);
+  PROCESS_SWITCH(AnalysisDileptonTrackTrack, processDummy, "Dummy function", true);
+};
+
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
   return WorkflowSpec{
@@ -5633,7 +6270,8 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
     adaptAnalysisTask<AnalysisPostPrefilterTrackSelection>(cfgc),
     adaptAnalysisTask<AnalysisSameEventPairing>(cfgc),
     adaptAnalysisTask<AnalysisAsymmetricPairing>(cfgc),
-    adaptAnalysisTask<AnalysisDileptonTrack>(cfgc)};
+    adaptAnalysisTask<AnalysisDileptonTrack>(cfgc),
+    adaptAnalysisTask<AnalysisDileptonTrackTrack>(cfgc)};
 }
 
 void defineHistograms(HistogramManager* histMan, const TString& histClasses, const char* histGroups)
@@ -5707,6 +6345,10 @@ void defineHistograms(HistogramManager* histMan, const TString& histClasses, con
     //   dqhistograms::defineHistograms(histMan, objArray->At(iclass)->GetName(), "mctruth_track");
     // }
 
+    if (classStr.Contains("MCTruthGenQuad")) {
+      dqhistograms::DefineHistograms(histMan, objArray->At(iclass)->GetName(), "mctruth_quad", histName);
+    }
+
     if (classStr.Contains("DileptonsSelected")) {
       dqhistograms::DefineHistograms(histMan, objArray->At(iclass)->GetName(), "pair", "barrel,vertexing");
     }
@@ -5733,6 +6375,10 @@ void defineHistograms(HistogramManager* histMan, const TString& histClasses, con
 
     if (classStr.Contains("MCTruthEenergyCorrelators")) {
       dqhistograms::DefineHistograms(histMan, objArray->At(iclass)->GetName(), "energy-correlator-gen");
+    }
+
+    if (classStr.Contains("Quadruplet")) {
+      dqhistograms::DefineHistograms(histMan, objArray->At(iclass)->GetName(), "dilepton-dihadron", histName);
     }
 
   } // end loop over histogram classes

@@ -8,6 +8,10 @@
 // In applying this license CERN does not waive the privileges and immunities
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
+
+/// \file uploadOTSobjects.C
+/// \brief Upload the offline trigger selection (Zorro) objects of a list of runs to the CCDB
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
 //
 
 #include "Common/Core/ZorroHelper.h"
@@ -37,14 +41,15 @@
 #include <utility>
 #include <vector>
 
-constexpr uint32_t chunkSize = 1000000;
+constexpr uint32_t ChunkSize = 1000000;
+constexpr double MinChunkGapMUS = 2001; // minimum gap between two ZorroHelper chunks (2 ms)
 
-void uploadOTSobjects(std::string inputList, const std::string& passName, bool useAlien, bool chunkedProcessing = true)
+void uploadOTSobjects(const std::string& inputList, const std::string& passName, bool useAlien, bool chunkedProcessing = true)
 {
   const std::string kBaseCCDBPath = "EventFiltering/Zorro/";
   std::string baseCCDBpath = passName.empty() ? kBaseCCDBPath : kBaseCCDBPath + passName + "/";
   if (useAlien) {
-    TGrid::Connect("alien://");
+    TGrid::Connect("alien://"); // NOLINT(clang-diagnostic-deprecated-declarations) TGrid is still required by the JAliEn plugin to open alien:// files
   }
   o2::ccdb::CcdbApi api;
   api.init("http://alice-ccdb.cern.ch");
@@ -54,8 +59,12 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
   std::string path;
   std::map<std::string, std::string> metadata;
   while (std::getline(file, path)) {
-    auto pos = path.find("/5") + 1; /// in the path at some point there is the run number
-    const std::string runString = path.substr(pos, 6);
+    auto pos = path.find("/5"); /// in the path at some point there is the run number
+    if (pos == std::string::npos) {
+      std::cout << "No run number found in " << path << ", skipping it" << std::endl;
+      continue;
+    }
+    const std::string runString = path.substr(pos + 1, 6);
     std::cout << "Processing run " << runString << std::endl;
     const int runNumber = std::stoi(runString);
     metadata["runNumber"] = runString;
@@ -64,13 +73,25 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
     duration.second += 60000; // add 1 minutes to the run duration
     std::cout << ">>> Begin - end timestamps for the upload: " << duration.first << " - " << duration.second << std::endl;
     auto ctp = ccdb.getForTimeStamp<std::vector<Long64_t>>("CTP/Calib/OrbitReset", duration.first / 2 + duration.second / 2);
+    if (!ctp || ctp->empty()) {
+      std::cout << "No CTP orbit reset found, skipping upload for run " << runString << std::endl;
+      continue;
+    }
     auto orbitResetTimestamp = (*ctp)[0];
-    path = useAlien ? "alien://" + path : path;
+    if (useAlien) {
+      path.insert(0, "alien://");
+    }
     std::unique_ptr<TFile> scalersFile{TFile::Open((path + "/AnalysisResults_fullrun.root").data(), "READ")};
+    if (!scalersFile) {
+      std::cout << "Could not open " << path << "/AnalysisResults_fullrun.root, skipping upload for run " << runString << std::endl;
+      continue;
+    }
     TH1* scalers = dynamic_cast<TH1*>(scalersFile->Get("central-event-filter-task/scalers/mScalers"));
     TH1* filters = dynamic_cast<TH1*>(scalersFile->Get("central-event-filter-task/scalers/mFiltered"));
-    api.storeAsTFile(scalers, baseCCDBpath + "FilterCounters", metadata, duration.first, duration.second + 1);
-    api.storeAsTFile(filters, baseCCDBpath + "SelectionCounters", metadata, duration.first, duration.second + 1);
+    if (!scalers || !filters) {
+      std::cout << "No CEFP scalers found in the file, skipping upload for run " << runString << std::endl;
+      continue;
+    }
     TH1* hCounterTVX = dynamic_cast<TH1*>(scalersFile->Get("bc-selection-task/hCounterTVX"));
     if (!hCounterTVX) {
       hCounterTVX = dynamic_cast<TH1*>(scalersFile->Get("lumi-task/hCounterTVX"));
@@ -82,15 +103,22 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
         }
       }
     }
+    std::unique_ptr<TFile> bcRangesFile{TFile::Open((path + "/bcRanges_fullrun.root").data(), "READ")};
+    if (!bcRangesFile) {
+      std::cout << "Could not open " << path << "/bcRanges_fullrun.root, skipping upload for run " << runString << std::endl;
+      continue;
+    }
+    // all inputs are available, only now upload anything for this run (no partial uploads)
+    api.storeAsTFile(scalers, baseCCDBpath + "FilterCounters", metadata, duration.first, duration.second + 1);
+    api.storeAsTFile(filters, baseCCDBpath + "SelectionCounters", metadata, duration.first, duration.second + 1);
     api.storeAsTFile(hCounterTVX, baseCCDBpath + "InspectedTVX", metadata, duration.first, duration.second + 1);
 
     std::vector<ZorroHelper> zorroHelpers;
-    std::unique_ptr<TFile> bcRangesFile{TFile::Open((path + "/bcRanges_fullrun.root").data(), "READ")};
-    int Nmax = 0;
-    for (auto key : *(bcRangesFile->GetListOfKeys())) {
-      TTree* cefpTree = dynamic_cast<TTree*>(bcRangesFile->Get(Form("%s/selectedBC", key->GetName())));
-      if (!cefpTree)
+    for (const auto& key : *(bcRangesFile->GetListOfKeys())) {
+      auto* cefpTree = dynamic_cast<TTree*>(bcRangesFile->Get(Form("%s/selectedBC", key->GetName())));
+      if (!cefpTree) {
         continue;
+      }
       ZorroHelper bci{};
       cefpTree->SetBranchAddress("bcAO2D", &bci.bcAOD);
       cefpTree->SetBranchAddress("bcEvSel", &bci.bcEvSel);
@@ -104,10 +132,8 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
         cefpTree->SetBranchAddress("triMask1", &bci.trigMask[1]);
       }
       for (int i = 0; i < cefpTree->GetEntries(); i++) {
-        if ((i < Nmax) || (Nmax == 0)) {
-          cefpTree->GetEntry(i);
-          zorroHelpers.push_back(bci);
-        }
+        cefpTree->GetEntry(i);
+        zorroHelpers.push_back(bci);
       }
     }
     std::sort(zorroHelpers.begin(), zorroHelpers.end(), [](const ZorroHelper& a, const ZorroHelper& b) {
@@ -122,7 +148,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
       int64_t endTS = 0;
       while (helperIndex < zorroHelpers.size()) {
         std::vector<ZorroHelper> chunk;
-        uint32_t endIndex = helperIndex + chunkSize;
+        uint32_t endIndex = helperIndex + ChunkSize;
         while (true) {
           if (endIndex >= zorroHelpers.size() - 2) {
             endTS = duration.second;
@@ -132,7 +158,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
           auto bcEnd{zorroHelpers[endIndex].bcAOD > zorroHelpers[endIndex].bcEvSel ? zorroHelpers[endIndex].bcAOD : zorroHelpers[endIndex].bcEvSel};
           const auto& nextHelper = zorroHelpers[endIndex + 1];
           auto bcNext{nextHelper.bcAOD < nextHelper.bcEvSel ? nextHelper.bcAOD : nextHelper.bcEvSel};
-          if (bcNext - bcEnd > 2001 / o2::constants::lhc::LHCBunchSpacingMUS) { /// ensure a gap of 2ms between chunks
+          if (bcNext > bcEnd && bcNext - bcEnd > MinChunkGapMUS / o2::constants::lhc::LHCBunchSpacingMUS) { /// ensure a gap of 2ms between chunks (the BCs are unsigned, overlapping entries are no gap)
             chunk.insert(chunk.begin(), zorroHelpers.begin() + helperIndex, zorroHelpers.begin() + endIndex + 1);
             endTS = (orbitResetTimestamp + static_cast<int64_t>(bcEnd * o2::constants::lhc::LHCBunchSpacingNS * 1e-3)) / 1000 + 1;
             break;
@@ -149,7 +175,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
   }
 }
 
-void uploadOTSobjects(std::string periodName)
+void uploadOTSobjects(const std::string& periodName)
 {
   int year = 2000 + std::stoi(periodName.substr(3, 2));
   gSystem->Exec(Form("alien_find /alice/data/%i/%s/ ctf_skim_full/AnalysisResults_fullrun.root | sed 's:/AnalysisResults_fullrun\\.root::' > list_%s.txt", year, periodName.data(), periodName.data()));

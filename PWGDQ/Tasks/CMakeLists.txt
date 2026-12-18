@@ -72,6 +72,12 @@ o2physics_add_dpl_workflow(table-reader-with-assoc-dilepton-track-pairing
                     REUSE_FROM TableReaderWithAssocPCH
                     COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(table-reader-with-assoc-dilepton-photon-pairing
+                    SOURCES tableReader_withAssoc_DileptonPhotonPairing_workflowSpec.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2::DetectorsBase O2Physics::AnalysisCore O2Physics::AnalysisCCDB O2Physics::PWGDQCore O2Physics::MLCore
+                    REUSE_FROM TableReaderWithAssocPCH
+                    COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(table-reader-with-assoc-dilepton-track-track-pairing
                     SOURCES tableReader_withAssoc_DileptonTrackTrackPairing_workflowSpec.cxx
                     PUBLIC_LINK_LIBRARIES O2::Framework O2::DetectorsBase O2Physics::AnalysisCore O2Physics::AnalysisCCDB O2Physics::PWGDQCore O2Physics::MLCore
