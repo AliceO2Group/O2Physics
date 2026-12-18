@@ -43,9 +43,12 @@ struct HeavyFlavourDefinitionTask {
   Produces<JetFlavourDefMCP> flavourTableMCP;
   Produces<JetFlavourDefMultipleBMCD> flavourTableMultipleBMCD;
   Produces<JetFlavourDefMultipleBMCP> flavourTableMultipleBMCP;
+  Produces<aod::ChargedMCDetectorLevelJetBeautyHadronIds> beautyHadronIdsTableMCD;
   Produces<JetBeautyHadronIdsMCP> beautyHadronIdsTableMCP;
 
   Configurable<float> maxDeltaR{"maxDeltaR", 0.25, "maximum distance of jet axis from flavour initiating parton"};
+  Configurable<float> hfHadronMatchRadius{"hfHadronMatchRadius", -1.f, "Maximum hadron-jet delta R in MultipleB modes (-1 uses each jet radius)"};
+  Configurable<bool> nOpenBFromConstituents{"nOpenBFromConstituents", false, "Count independent open-beauty chains represented by MCP constituents instead of matching B hadrons by distance"};
   Configurable<bool> searchUpToQuark{"searchUpToQuark", true, "Finding first mother in particles to quark"};
 
   using JetTracksMCD = soa::Join<aod::JetTracksMCD, aod::JTrackPIs>;
@@ -55,6 +58,9 @@ struct HeavyFlavourDefinitionTask {
 
   void init(InitContext const&)
   {
+    if (hfHadronMatchRadius.value != -1.f && (!std::isfinite(hfHadronMatchRadius.value) || hfHadronMatchRadius.value <= 0.f)) {
+      LOGF(fatal, "hfHadronMatchRadius must be -1 (jet radius) or a finite positive delta R");
+    }
     if (doprocessMCDByDistanceMultipleB && (doprocessMCDByConstituents || doprocessMCDByDistance)) {
       LOGF(fatal, "processMCDByDistanceMultipleB requires disabling the other MCD flavour processes");
     }
@@ -98,6 +104,11 @@ struct HeavyFlavourDefinitionTask {
   }
   PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCDByDistance, "Fill definition of flavour for mcd jets using distance of jet with particles", false);
 
+  auto multipleBFlavour(auto const& jet, aod::JetParticles const& particles) const
+  {
+    return jettaggingutilities::getJetFlavorHadronMultipleB(jet, particles, hfHadronMatchRadius.value, nOpenBFromConstituents.value);
+  }
+
   void processMCDByDistanceMultipleB(soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs>::iterator const& collision, soa::Join<JetTableMCD, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets> const& mcdjets, MatchedMCPJets const& /*mcpjets*/, aod::JetParticles const& particles) // it used only for charged jets now
   {
     for (auto const& mcdjet : mcdjets) {
@@ -120,14 +131,15 @@ struct HeavyFlavourDefinitionTask {
       if (match) {
         // Use the same particle-level definition as processMCPByDistanceMultipleB.
         const auto particlesPerColl = particles.sliceBy(particlesPerCollision, match->mcCollisionId());
-        flavour = jettaggingutilities::getJetFlavorHadronMultipleB(*match, particlesPerColl);
+        flavour = multipleBFlavour(*match, particlesPerColl);
         origin = searchUpToQuark ? jettaggingutilities::getJetFlavor(*match, particlesPerColl) : flavour.origin;
       }
       flavourTableMCD(origin);
-      flavourTableMultipleBMCD(flavour.nOpenB, flavour.hasClosedB, flavour.hasOpenBFromClosedB);
+      beautyHadronIdsTableMCD(match ? match->globalIndex() : -1, flavour.beautyHadronIds);
+      flavourTableMultipleBMCD(flavour.nOpenB, flavour.hasClosedB, flavour.hasOpenBFromClosedB, static_cast<int8_t>(flavour.leadingBPairOrigin), nOpenBFromConstituents.value);
     }
   }
-  PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCDByDistanceMultipleB, "Fill definition of flavour for mcd jets using distance of jet with particles, considering multiple-b jets", false);
+  PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCDByDistanceMultipleB, "Assign the matched particle jet flavour and open-beauty multiplicity", false);
 
   void processMCPByConstituents(JetTableMCP const& mcpjets, aod::JetParticles const& particles)
   {
@@ -155,14 +167,14 @@ struct HeavyFlavourDefinitionTask {
   void processMCPByDistanceMultipleB(aod::JetMcCollision const& /*mcCollision*/, JetTableMCP const& mcpjets, aod::JetParticles const& particles)
   {
     for (auto const& mcpjet : mcpjets) {
-      const auto flavour = jettaggingutilities::getJetFlavorHadronMultipleB(mcpjet, particles);
+      const auto flavour = multipleBFlavour(mcpjet, particles);
       const int8_t origin = searchUpToQuark ? jettaggingutilities::getJetFlavor(mcpjet, particles) : flavour.origin;
       flavourTableMCP(origin);
-      flavourTableMultipleBMCP(flavour.nOpenB, flavour.hasClosedB, flavour.hasOpenBFromClosedB);
+      flavourTableMultipleBMCP(flavour.nOpenB, flavour.hasClosedB, flavour.hasOpenBFromClosedB, static_cast<int8_t>(flavour.leadingBPairOrigin), nOpenBFromConstituents.value);
       beautyHadronIdsTableMCP(flavour.beautyHadronIds);
     }
   }
-  PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCPByDistanceMultipleB, "Fill definition of flavour for mcp jets using distance of jet with particles, considering multiple-b jets", false);
+  PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCPByDistanceMultipleB, "Assign particle jet flavour and open-beauty multiplicity", false);
 };
 
 using JetHfDefinitionCharged = HeavyFlavourDefinitionTask<

@@ -18,6 +18,7 @@
 #include "PWGJE/Core/JetTaggingUtilities.h"
 #include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
+#include "PWGJE/DataModel/JetSubtraction.h"
 #include "PWGJE/DataModel/JetTagging.h"
 
 #include <Framework/ASoA.h>
@@ -41,6 +42,39 @@
 
 using namespace o2;
 using namespace o2::framework;
+
+#ifdef PWGJE_BJET_EWCS
+// Expand the compact, rapidity-sorted EWCS lists once per dataframe. This
+// lets all consumers share the original index space without copying DCA,
+// labels or PID. Only survivors can appear in the EWCS jet constituents.
+struct BJetEwcsInputs {
+  Produces<aod::BJetEwcsTracks> tracks;
+
+  void process(aod::JTracks const& sources, aod::JTrackSubs const& subs)
+  {
+    std::vector<int32_t> ids(sources.size(), -1);
+    for (auto const& row : subs) {
+      const auto id = row.sourceTrackId();
+      if (id < 0 || id >= sources.size() || ids[id] != -1) {
+        LOG(fatal) << "Invalid or duplicate EWCS source row " << id;
+      }
+      ids[id] = row.globalIndex();
+    }
+    for (auto const& source : sources) {
+      const auto id = ids[source.globalIndex()];
+      if (id < 0) {
+        tracks(source.collisionId(), 0.f, source.eta(), source.phi(), source.trackSel());
+        continue;
+      }
+      const auto sub = subs.rawIteratorAt(id);
+      if (sub.collisionId() != source.collisionId()) {
+        LOG(fatal) << "EWCS track and source have different collisions";
+      }
+      tracks(source.collisionId(), sub.pt(), sub.eta(), sub.phi(), source.trackSel());
+    }
+  }
+};
+#endif
 
 namespace jet_gnn_definition
 {
@@ -85,7 +119,7 @@ struct JetGnnDefinitionTask {
   Configurable<bool> searchUpToQuark{"searchUpToQuark", false, "Flag whether to search for track origins up to the quark level"};
   Configurable<bool> useBeautyDecayChains{"useBeautyDecayChains", false, "Use open-beauty decay chain labels and six track-origin categories for MC detector-level tracks"};
 
-  using JetTracksExt = std::conditional_t<isMCD, soa::Join<aod::JetTracksMCD, aod::JTrackExtras>, soa::Join<aod::JetTracks, aod::JTrackExtras>>;
+  using JetTracksExt = std::conditional_t<isMCD, soa::Join<aod::BJetInputTracksMCD, aod::JTrackExtras>, soa::Join<aod::BJetInputTracks, aod::JTrackExtras>>;
   using AnalysisJets = JetTable;
   using CollisionsData = aod::JetCollisions;
   using CollisionsMcd = soa::Join<aod::JetCollisions, aod::JMcCollisionLbs, aod::JCollisionOutliers>;
@@ -173,8 +207,9 @@ struct JetGnnDefinitionTask {
 
       std::vector<int> origins;
       std::vector<int> vertexIndices;
+      std::vector<int32_t> rankedHadronIds;
       if constexpr (isMCD) {
-        getTrackLabels(jet, origins, vertexIndices);
+        getTrackLabels(jet, origins, vertexIndices, rankedHadronIds);
       }
 
       gnnTrackIds.reserve(constituentIndices.size());
@@ -186,7 +221,8 @@ struct JetGnnDefinitionTask {
           // The backbone and truth table share exactly the same row order.
           gnnDefTrackTable(static_cast<uint8_t>(origins[constituentIndex]));
           if constexpr (!std::is_void_v<JetGnnDefVertexTable>) {
-            gnnDefVertexTable(vertexIndices[constituentIndex]);
+            const int rank = vertexIndices[constituentIndex];
+            gnnDefVertexTable(rank, useBeautyDecayChains && rank > 0 ? rankedHadronIds.at(rank - 1) : -1);
           }
         }
         gnnTrackIds.push_back(gnnTrackTable.lastIndex());
@@ -201,7 +237,7 @@ struct JetGnnDefinitionTask {
   {
     if constexpr (!isMCD) {
       bool acceptedCollision = isAcceptedCollision(collision);
-      fillTrackTables(jets, tracks, acceptedCollision, [](auto const&, std::vector<int>&, std::vector<int>&) {});
+      fillTrackTables(jets, tracks, acceptedCollision, [](auto const&, std::vector<int>&, std::vector<int>&, std::vector<int32_t>&) {});
     }
   }
   PROCESS_SWITCH(JetGnnDefinitionTask, processData, "Produce GNN track indices for data jets", false);
@@ -210,7 +246,7 @@ struct JetGnnDefinitionTask {
   {
     if constexpr (isMCD) {
       bool acceptedCollision = isAcceptedCollision(collision);
-      fillTrackTables(jets, tracks, acceptedCollision, [&](auto const& jet, std::vector<int>& origins, std::vector<int>& vertexIndices) {
+      fillTrackTables(jets, tracks, acceptedCollision, [&](auto const& jet, std::vector<int>& origins, std::vector<int>& vertexIndices, std::vector<int32_t>& rankedHadronIds) {
         if (!collision.has_mcCollision()) {
           origins.assign(jet.tracksIds().size(), 0);
           vertexIndices.assign(jet.tracksIds().size(), useBeautyDecayChains ? 0 : -1);
@@ -220,7 +256,7 @@ struct JetGnnDefinitionTask {
         if (useBeautyDecayChains) {
           // Keep full-jet chain ranks when projecting onto GNN nodes. These
           // tables consume per-track labels only, so no pair labels are needed.
-          jettaggingutilities::labelOpenBeautyDecayChains(mcCollision, jet.template tracks_as<JetTracksExt>(), particles, origins, vertexIndices, vtxRes, trackPtMin);
+          jettaggingutilities::labelOpenBeautyDecayChains(mcCollision, jet.template tracks_as<JetTracksExt>(), particles, origins, vertexIndices, vtxRes, trackPtMin, &rankedHadronIds);
           return;
         }
         std::unordered_map<std::string, std::vector<int>> trackLabels{{"trkVtxIndex", {}}, {"trkOrigin", {}}};
@@ -239,6 +275,9 @@ using JetGnnDefinitionMcd = JetGnnDefinitionTask<true, soa::Join<aod::ChargedMCD
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
   return WorkflowSpec{
+#ifdef PWGJE_BJET_EWCS
+    adaptAnalysisTask<BJetEwcsInputs>(cfgc, TaskName{"bjet-ewcs-inputs"}),
+#endif
     adaptAnalysisTask<JetGnnDefinitionData>(
       cfgc, SetDefaultProcesses{}, TaskName{"jet-gnn-definition-data"}), // o2-linter: disable=name/o2-task (custom device name for templated task alias)
     adaptAnalysisTask<JetGnnDefinitionMcd>(

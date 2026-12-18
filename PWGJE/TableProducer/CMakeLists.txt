@@ -86,21 +86,36 @@ o2physics_add_dpl_workflow(jet-taggerhf
                     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore
                     COMPONENT_NAME Analysis)
 
-o2physics_add_dpl_workflow(jet-gnn-definition
-                    SOURCES jetGnnDefinition.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
-                    COMPONENT_NAME Analysis)
+foreach(variant IN ITEMS "" "-ewcs")
+  o2physics_add_dpl_workflow(jet-gnn-definition${variant}
+                      SOURCES jetGnnDefinition.cxx
+                      PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                      COMPONENT_NAME Analysis TARGETVARNAME bjetWorkflow)
+  if(variant)
+    target_compile_definitions(${bjetWorkflow} PRIVATE PWGJE_BJET_EWCS)
+  endif()
+endforeach()
 
-o2physics_add_dpl_workflow(jet-gnn-inference
-                    SOURCES jetGnnInference.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore RapidJSON::RapidJSON OpenSSL::Crypto
-                    COMPONENT_NAME Analysis)
+foreach(variant IN ITEMS "" "-ewcs")
+  o2physics_add_dpl_workflow(jet-gnn-inference${variant}
+                      SOURCES jetGnnInference.cxx
+                      PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore RapidJSON::RapidJSON OpenSSL::Crypto
+                      COMPONENT_NAME Analysis TARGETVARNAME bjetWorkflow)
+  if(variant)
+    target_compile_definitions(${bjetWorkflow} PRIVATE PWGJE_BJET_EWCS)
+  endif()
+endforeach()
 
-o2physics_add_dpl_workflow(double-b-jet-table-producer
-                    SOURCES doubleBJetTableProducer.cxx
-                    REUSE_FROM JetDataModelPCH
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
-                    COMPONENT_NAME Analysis)
+foreach(variant IN ITEMS "" "-ewcs")
+  o2physics_add_dpl_workflow(double-b-jet-table-producer${variant}
+                      SOURCES doubleBJetTableProducer.cxx
+                      REUSE_FROM JetDataModelPCH
+                      PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                      COMPONENT_NAME Analysis TARGETVARNAME bjetWorkflow)
+  if(variant)
+    target_compile_definitions(${bjetWorkflow} PRIVATE PWGJE_BJET_EWCS)
+  endif()
+endforeach()
 
 o2physics_add_dpl_workflow(estimator-rho
                     SOURCES rhoEstimator.cxx

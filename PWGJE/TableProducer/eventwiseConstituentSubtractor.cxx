@@ -13,6 +13,7 @@
 //
 /// \author Nima Zardoshti <nima.zardoshti@cern.ch>
 
+#include "PWGJE/Core/FastJetUtilities.h"
 #include "PWGJE/Core/JetBkgSubUtils.h"
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/Core/JetFindingUtilities.h"
@@ -33,6 +34,7 @@
 #include <fastjet/PseudoJet.hh>
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -78,6 +80,7 @@ struct eventWiseConstituentSubtractorTask {
   Configurable<float> trackPhiMax{"trackPhiMax", 999, "maximum track phi"};
   Configurable<std::string> trackSelections{"trackSelections", "globalTracks", "set track selections"};
 
+  Configurable<float> particlePtMax{"particlePtMax", -1.f, "Upper particle pT cut before subtraction. Negative uses trackPtMax"};
   Configurable<std::string> particleSelections{"particleSelections", "PhysicalPrimary", "set particle selections"};
 
   Configurable<float> alpha{"alpha", 1.0, "exponent of transverse momentum in calculating the distance measure between pairs"};
@@ -116,7 +119,9 @@ struct eventWiseConstituentSubtractorTask {
   }
 
   Filter trackCuts = (aod::jtrack::pt >= trackPtMin && aod::jtrack::pt < trackPtMax && aod::jtrack::eta > trackEtaMin && aod::jtrack::eta < trackEtaMax && aod::jtrack::phi >= trackPhiMin && aod::jtrack::phi <= trackPhiMax);
-  Filter partCuts = (aod::jmcparticle::pt >= trackPtMin && aod::jmcparticle::pt < trackPtMax && aod::jmcparticle::eta >= trackEtaMin && aod::jmcparticle::eta <= trackEtaMax && aod::jmcparticle::phi >= trackPhiMin && aod::jmcparticle::phi <= trackPhiMax);
+  Filter partCuts = (aod::jmcparticle::pt >= trackPtMin &&
+                     ifnode(particlePtMax.node() < 0.f, aod::jmcparticle::pt < trackPtMax, aod::jmcparticle::pt < particlePtMax) &&
+                     aod::jmcparticle::eta >= trackEtaMin && aod::jmcparticle::eta <= trackEtaMax && aod::jmcparticle::phi >= trackPhiMin && aod::jmcparticle::phi <= trackPhiMax);
 
   template <typename T, typename U, typename V, typename M>
   void analyseHF(T const& collision, U const& tracks, V const& candidates, M& trackSubTable)
@@ -160,6 +165,18 @@ struct eventWiseConstituentSubtractorTask {
     }
   }
 
+  // FastJet-contrib's ConstituentSubtractor sorts inputs by rapidity and can
+  // remove particles. It copies user_info from each surviving input to its
+  // corrected constituent, so we can recover the source index despite reordering.
+  static int sourceIndex(fastjet::PseudoJet const& constituent)
+  {
+    const auto& info = constituent.user_info<fastjetutilities::fastjet_user_info>();
+    if (info.getStatus() != JetConstituentStatus::track || info.getIndex() < 0) {
+      throw std::runtime_error("Invalid source index after constituent subtraction");
+    }
+    return info.getIndex();
+  }
+
   void processCollisions(soa::Join<aod::JetCollisions, aod::BkgChargedRhos>::iterator const& collision, soa::Filtered<aod::JetTracks> const& tracks)
   {
     if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, applyRCTSelections) || collision.centFT0M() < centralityMin || collision.centFT0M() >= centralityMax || collision.trackOccupancyInTimeRange() > trackOccupancyInTimeRangeMax || std::abs(collision.posZ()) > vertexZCut) {
@@ -172,7 +189,7 @@ struct eventWiseConstituentSubtractorTask {
     tracksSubtracted = eventWiseConstituentSubtractor.JetBkgSubUtils::doEventConstSub(inputParticles, collision.rho(), collision.rhoM());
 
     for (auto const& trackSubtracted : tracksSubtracted) {
-      trackSubtractedTable(collision.globalIndex(), trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), jetderiveddatautilities::setSingleTrackSelectionBit(trackSelection));
+      trackSubtractedTable(collision.globalIndex(), sourceIndex(trackSubtracted), trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), jetderiveddatautilities::setSingleTrackSelectionBit(trackSelection));
     }
   }
   PROCESS_SWITCH(eventWiseConstituentSubtractorTask, processCollisions, "Fill table of subtracted tracks for collisions", true);
@@ -189,7 +206,9 @@ struct eventWiseConstituentSubtractorTask {
     tracksSubtracted = eventWiseConstituentSubtractor.JetBkgSubUtils::doEventConstSub(inputParticles, mcCollision.rho(), mcCollision.rhoM());
 
     for (auto const& trackSubtracted : tracksSubtracted) {
-      particleSubtractedTable(mcCollision.globalIndex(), trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), trackSubtracted.rap(), trackSubtracted.e(), 211, 0, static_cast<uint8_t>(o2::aod::mcparticle::enums::PhysicalPrimary)); // everything after phi is artificial and should not be used for analyses
+      const auto id = sourceIndex(trackSubtracted);
+      const auto source = particles.rawIteratorAt(id - particles.offset());
+      particleSubtractedTable(mcCollision.globalIndex(), id, trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), trackSubtracted.rap(), trackSubtracted.e(), source.pdgCode(), source.statusCode(), source.flags());
     }
   }
   PROCESS_SWITCH(eventWiseConstituentSubtractorTask, processMcCollisions, "Fill table of subtracted tracks for Mc collisions", false);

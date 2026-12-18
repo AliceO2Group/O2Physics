@@ -18,6 +18,7 @@
 #ifndef PWGJE_JETFINDERS_JETFINDER_H_
 #define PWGJE_JETFINDERS_JETFINDER_H_
 
+#include "PWGJE/Core/FastJetUtilities.h"
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/Core/JetFinder.h"
 #include "PWGJE/Core/JetFindingUtilities.h"
@@ -34,6 +35,7 @@
 #include <Framework/runDataProcessing.h> // IWYU pragma: export
 
 #include <THn.h>
+#include <TParticlePDG.h>
 #include <TMathBase.h>
 
 #include <fastjet/JetDefinition.hh>
@@ -92,6 +94,10 @@ struct JetFinderTask {
   o2::framework::Configurable<bool> doEMCALEventSelection{"doEMCALEventSelection", true, "apply the selection to the event alias_bit for full and neutral jets"};
   o2::framework::Configurable<bool> doEMCALEventSelectionChargedJets{"doEMCALEventSelectionChargedJets", false, "apply the selection to the event alias_bit for charged jets"};
 
+  // Use a single jet collection throughout matching, flavour and tagging.
+  // Its constituent indices address the source-aligned EWCS views.
+  o2::framework::Configurable<bool> ewcsAsPrimary{"ewcsAsPrimary", false, "Publish EWCS charged jets with source indices as the primary jet collection"};
+
   // jet level configurables
   o2::framework::Configurable<std::vector<double>> jetRadius{"jetRadius", {0.4}, "jet resolution parameters"};
   o2::framework::Configurable<float> jetPtMin{"jetPtMin", 0.0, "minimum jet pT"};
@@ -127,6 +133,11 @@ struct JetFinderTask {
 
   void init(o2::framework::InitContext const&)
   {
+    if (ewcsAsPrimary && (doprocessChargedJets || doprocessParticleLevelChargedJets || doprocessFullJets || doprocessNeutralJets ||
+                          doprocessParticleLevelFullJets || doprocessParticleLevelNeutralJets ||
+                          (doprocessChargedEvtWiseSubJets.value == doprocessParticleLevelChargedEvtWiseSubJets.value))) {
+      throw std::runtime_error("ewcsAsPrimary requires exactly one charged EWCS process and no unsubtracted jet processes");
+    }
     hadronicCorrectionTypesVec = hadronicCorrectionTypes;
     eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
     triggerMaskBits = jetderiveddatautilities::initialiseTriggerMaskBits(triggerMasks);
@@ -221,6 +232,15 @@ struct JetFinderTask {
       return;
     }
     inputParticles.clear();
+    if (ewcsAsPrimary) {
+      for (auto const& track : tracks) {
+        if (jetderiveddatautilities::selectTrack(track, trackSelection, isEmbedding)) {
+          fastjetutilities::fillTracks(track, inputParticles, track.sourceTrackId());
+        }
+      }
+      jetfindingutilities::findJets(jetFinder, inputParticles, jetEWSPtMin, jetEWSPtMax, jetRadius, jetAreaFractionMin, collision, jetsTable, constituentsTable, fillTHnSparse ? registry.get<THn>(HIST("hJetEWS")) : std::shared_ptr<THn>(nullptr), fillTHnSparse);
+      return;
+    }
     jetfindingutilities::analyseTracks<o2::soa::Filtered<o2::aod::JetTracksSub>, o2::soa::Filtered<o2::aod::JetTracksSub>::iterator>(inputParticles, tracks, trackSelection, isEmbedding);
     jetfindingutilities::findJets(jetFinder, inputParticles, jetEWSPtMin, jetEWSPtMax, jetRadius, jetAreaFractionMin, collision, jetsEvtWiseSubTable, constituentsEvtWiseSubTable, fillTHnSparse ? registry.get<THn>(HIST("hJetEWS")) : std::shared_ptr<THn>(nullptr), fillTHnSparse);
   }
@@ -278,6 +298,16 @@ struct JetFinderTask {
       return;
     }
     inputParticles.clear();
+    if (ewcsAsPrimary) {
+      for (auto const& particle : particles) {
+        TParticlePDG const* pdg = nullptr;
+        if (jetfindingutilities::isParticleSelected(particle, particleSelection, 1, pdgDatabase, pdg)) {
+          fastjetutilities::fillTracks(particle, inputParticles, particle.sourceParticleId(), JetConstituentStatus::track, pdg->Mass());
+        }
+      }
+      jetfindingutilities::findJets(jetFinder, inputParticles, jetEWSPtMin, jetEWSPtMax, jetRadius, jetAreaFractionMin, mcCollision, jetsTable, constituentsTable, fillTHnSparse ? registry.get<THn>(HIST("hJetEWSMCP")) : std::shared_ptr<THn>(nullptr), fillTHnSparse);
+      return;
+    }
     jetfindingutilities::analyseParticles<false, o2::soa::Filtered<o2::aod::JetParticlesSub>, o2::soa::Filtered<o2::aod::JetParticlesSub>::iterator>(inputParticles, particleSelection, 1, particles, pdgDatabase);
     jetfindingutilities::findJets(jetFinder, inputParticles, jetEWSPtMin, jetEWSPtMax, jetRadius, jetAreaFractionMin, mcCollision, jetsEvtWiseSubTable, constituentsEvtWiseSubTable, fillTHnSparse ? registry.get<THn>(HIST("hJetEWSMCP")) : std::shared_ptr<THn>(nullptr), fillTHnSparse);
   }
