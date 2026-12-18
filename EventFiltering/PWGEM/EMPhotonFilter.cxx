@@ -60,11 +60,11 @@ struct EMPhotonFilter {
 
   enum trigs {
     kPHOS_Photon = 0,
-    kPHOS_El = 1,
-    kPHOS_Pair = 2,
-    kPHOS_Nbar = 3,
-    kPCM_HighPtPhoton = 4,
-    kPCM_EE = 5,
+    kPHOS_El,
+    kPHOS_Pair,
+    kPHOS_Nbar,
+    kPCM_HighPtPhoton,
+    kPCM_EE,
     kNtrg
   };
 

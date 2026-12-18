@@ -74,9 +74,9 @@ struct OnTheFlyMidPid {
   Produces<aod::UpgradeMidExpected> upgradeMidExpected;
 
   // necessary for particle charges
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   // Necessary for LUTs
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // these are the settings governing the MID layer to be used
   // in the evolution of this effort
@@ -294,11 +294,11 @@ struct OnTheFlyMidPid {
     MIDEfficiency& operator=(const MIDEfficiency&) = delete;
 
     MIDEfficiency(float r, float l, std::array<float, 2> pDimensions, float fIA, float m)
-      : layerRadius(r), layerLength(l), cellDimensionZ(pDimensions[0]), cellDimensionRPhi(pDimensions[1]), fractionInactive(fIA), magField(m)
+      : layerRadius(r), layerLength(l), cellDimensionZ(pDimensions[0]), cellDimensionRPhi(pDimensions[1]), fractionInactive(fIA), magField(m), axisZ(new TAxis(static_cast<int>(layerLength / cellDimensionZ), -layerLength / 2, layerLength))
     {
       // Assuming square cells for simplicity
       const float circumference = 2.0f * M_PI * layerRadius;
-      axisZ = new TAxis(static_cast<int>(layerLength / cellDimensionZ), -layerLength / 2, layerLength);
+
       axisRPhi = new TAxis(static_cast<int>(circumference / cellDimensionRPhi), 0.f, circumference);
 
       const float inactiveBorderRPhi = cellDimensionRPhi * std::sqrt(fractionInactive) / 2;
@@ -389,12 +389,12 @@ struct OnTheFlyMidPid {
       if (fractionInactive <= 0.f) {
         return true;
       }
-      float x, y, z;
+      float x = NAN, y = NAN, z = NAN;
       if (!track.getXatLabR(layerRadius, x, magField)) {
         LOG(debug) << "Could not propagate track to TOF layer at radius " << layerRadius << " cm";
         return false;
       }
-      bool b;
+      bool b = false;
       ROOT::Math::PositionVector3D hit = track.getXYZGloAt(x, magField, b);
       if (!b) {
         LOG(debug) << "Could not get hit position at radius " << layerRadius << " cm";

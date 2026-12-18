@@ -127,7 +127,7 @@ struct FillFlagsTable {
   Produces<aod::Flags> ftable;
   void processData(soa::Join<aod::Tracks, aod::pidTPCPi, aod::pidTOFPi, aod::pidTPCPr, aod::pidTOFPr, aod::pidTPCKa, aod::pidTOFKa, aod::pidTPCEl, aod::TracksExtra, aod::TracksDCA> const& tracks)
   {
-    int8_t etabin, phibin, binNpid;
+    int8_t etabin = 0, phibin = 0, binNpid = 0;
     for (const auto& track : tracks) {
       etabin = (track.eta() + 0.8) * 15; // 15= 24/1.6
       phibin = 36 * track.phi() / (2 * constants::math::PI);
@@ -180,7 +180,7 @@ struct FillFlagsTable {
 
   void processMC(soa::Join<aod::Tracks, aod::pidTPCPi, aod::pidTOFPi, aod::pidTPCPr, aod::pidTOFPr, aod::pidTPCKa, aod::pidTOFKa, aod::pidTPCEl, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels> const& recotracks, aod::McParticles const& gentracks)
   {
-    int8_t etabin, phibin, binNpid;
+    int8_t etabin = 0, phibin = 0, binNpid = 0;
     for (const auto& track : recotracks) {
       if (track.has_mcParticle()) {
         etabin = (track.eta() + 0.8) * 15; // 15= 24/1.6
@@ -291,10 +291,10 @@ struct r2p24id {
     std::shared_ptr<TH1> h1d_1p[2][2];
   } hist;
 
-  unsigned int mult1, mult2;
-  uint8_t etabin1, phibin1, etabin2, phibin2;
-  int8_t sign1, sign2;
-  bool iftrack2;
+  unsigned int mult1{}, mult2{};
+  uint8_t etabin1{}, phibin1{}, etabin2{}, phibin2{};
+  int8_t sign1{}, sign2{};
+  bool iftrack2{};
 
   HistogramRegistry histos{"R2P2", {}, OutputObjHandlingPolicy::AnalysisObject};
 
@@ -313,7 +313,7 @@ struct r2p24id {
 
   void init(InitContext const&)
   {
-    iftrack2 = (((int8_t)pid_particle1 != (int8_t)pid_particle2) && (static_cast<bool>(ifpid))) || (static_cast<bool>(iftrackpartition)); // denotes whether the partiton1 is different from partition2
+    iftrack2 = ((static_cast<int8_t>(pid_particle1) != static_cast<int8_t>(pid_particle2)) && (static_cast<bool>(ifpid))) || (static_cast<bool>(iftrackpartition)); // denotes whether the partiton1 is different from partition2
     //-----Defining Histograms---------------------------------------------------
     const AxisSpec phi{36, 0, 2.0 * constants::math::PI, "phi"}, eta{24, -0.8, 0.8, "eta"}, etaphi1{864, 0, 864, "etaphi1"}, etaphi2{864, 0, 864, "etaphi2"};
     histos.add("h1d_n1_phi", "#phi distribution Particle", kTH1D, {phi});

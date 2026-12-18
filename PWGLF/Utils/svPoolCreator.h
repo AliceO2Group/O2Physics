@@ -39,21 +39,21 @@ constexpr uint64_t bOffsetMax = 241; // track compatibility can never go beyond 
 constexpr int NChargeSigns = 2;
 
 struct TrackCand {
-  int Idxtr;
-  CollBracket collBracket{};
+  int Idxtr{};
+  CollBracket collBracket;
 };
 
 struct SVCand {
   int tr0Idx;
   int tr1Idx;
-  CollBracket collBracket{};
+  CollBracket collBracket;
 };
 
 struct SVCand3 {
   int tr0Idx;
   int tr1Idx;
   int tr2Idx;
-  CollBracket collBracket{};
+  CollBracket collBracket;
 };
 
 class svPoolCreator
@@ -194,13 +194,13 @@ class svPoolCreator
       const auto& tref = tmap.find(trackCand.globalIndex());
       if (tref != tmap.end()) {
         LOG(debug) << "Track: " << trackCand.globalIndex() << " already processed with other vertex";
-        trackCandPool[tref->second.second][tref->second.first].collBracket.setMax(static_cast<int>(collIdx)); // this track was already processed with other vertex, account the latter
+        trackCandPool[tref->second.second][tref->second.first].collBracket.setMax(collIdx); // this track was already processed with other vertex, account the latter
         continue;
       }
 
       int poolIndex = (1 - isDau0) * 2 + (trackCand.sign() < 0);
       trForpool.Idxtr = trackCand.globalIndex();
-      trForpool.collBracket = {static_cast<int>(collIdx), static_cast<int>(collIdx)};
+      trForpool.collBracket = {collIdx, collIdx};
       // LOG(info) << "Adding track to pool: " << trForpool.Idxtr << " with bracket: " << trForpool.collBracket.getMin() << " " << trForpool.collBracket.getMax() << " and pool index: " << poolIndex;
       trackCandPool[poolIndex].emplace_back(trForpool);
       tmap[trackCand.globalIndex()] = {trackCandPool[poolIndex].size() - 1, poolIndex};
@@ -259,7 +259,7 @@ class svPoolCreator
           }
           auto overlapBracket = track0Seed.collBracket.getOverlap(track1Seed.collBracket);
 
-          svCandPool.emplace_back(SVCand{track0Seed.Idxtr, track1Seed.Idxtr, overlapBracket});
+          svCandPool.emplace_back(SVCand{.tr0Idx = track0Seed.Idxtr, .tr1Idx = track1Seed.Idxtr, .collBracket = overlapBracket});
         }
       }
     }
@@ -271,8 +271,8 @@ class svPoolCreator
 
  private:
   o2::vertexing::DCAFitterN<2> fitter;
-  int track0Pdg;
-  int track1Pdg;
+  int track0Pdg{};
+  int track1Pdg{};
   float timeMarginNS = 600.;
   bool skipAmbiTracks = false;
   std::unordered_map<int, std::pair<int, int>> tmap;

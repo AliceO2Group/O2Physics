@@ -21,7 +21,6 @@
 #include "PWGHF/Core/CentralityEstimation.h"
 #include "PWGHF/Core/DecayChannels.h"
 #include "PWGHF/Core/HfHelper.h"
-#include "PWGHF/Core/SelectorCuts.h"
 #include "PWGHF/DataModel/AliasTables.h"
 #include "PWGHF/DataModel/CandidateReconstructionTables.h"
 #include "PWGHF/DataModel/CandidateSelectionTables.h"
@@ -79,8 +78,9 @@ struct HfTaskDplus {
   Configurable<double> yGenNBins{"yGenNBins", 100, "number of bins for y axis in sparse for gen candidates"};
   Configurable<int> centEstimator{"centEstimator", 0, "Centrality estimation (None: 0, FT0C: 2, FT0M: 3)"};
   Configurable<int> occEstimator{"occEstimator", 0, "Occupancy estimation (None: 0, ITS: 1, FT0C: 2)"};
-  Configurable<std::vector<double>> binsPt{"binsPt", std::vector<double>{hf_cuts_dplus_to_pi_k_pi::vecBinsPt}, "pT bin limits"};
   Configurable<std::vector<int>> classMl{"classMl", {0, 1, 2}, "Indexes of ML scores to be stored. Three indexes max."};
+  Configurable<bool> storeDeltaMass{"storeDeltaMass", false, "Flag to store delta mass information in the sparses"};
+  Configurable<bool> storeRecRapidity{"storeRecRapidity", false, "Flag to store rec. rapidity information in MC THnSparse"};
   Configurable<bool> storeCentrality{"storeCentrality", false, "Flag to store centrality information"};
   Configurable<bool> storeOccupancy{"storeOccupancy", false, "Flag to store occupancy information"};
   Configurable<bool> storeIR{"storeIR", false, "Flag to store interaction rate information"};
@@ -88,6 +88,12 @@ struct HfTaskDplus {
   Configurable<bool> fillMcBkgHistos{"fillMcBkgHistos", false, "Flag to fill and store histograms for MC background"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> irSource{"irSource", "ZNC hadronic", "Estimator of the interaction rate (Recommended: pp --> T0VTX, Pb-Pb --> ZNC hadronic)"};
+
+  // Track selection systematics
+  Configurable<bool> applyTrackSelSyst{"applyTrackSelSyst", false, "Flag to apply track selection systematics"};
+  Configurable<int> minItsClusters{"minItsClusters", 4, "Minimum number of ITS clusters for prong selection"};
+  Configurable<int> minTpcCrossedRows{"minTpcCrossedRows", 70, "Minimum number of TPC crossed rows for prong selection"};
+  Configurable<double> maxChi2PerCluster{"maxChi2PerCluster", 4., "Maximum chi2 per cluster for prong selection"};
 
   HfEventSelection hfEvSel;         // event selection and monitoring
   HfUpcGapThresholds upcThresholds; // UPC gap determination thresholds
@@ -124,6 +130,7 @@ struct HfTaskDplus {
 
   ConfigurableAxis thnConfigAxisPt{"thnConfigAxisPt", {50, 0, 25}, "Cand. pt bins"};
   ConfigurableAxis thnConfigAxisMass{"thnConfigAxisMass", {600, 1.67, 2.27}, "Cand. mass bins"};
+  ConfigurableAxis thnConfigAxisDeltaMass{"thnConfigAxisDeltaMass", {500, 0, 1.5}, "Cand. delta mass bins"};
   ConfigurableAxis thnConfigAxisY{"thnConfigAxisY", {40, -1, 1}, "Cand. rapidity bins"};
   ConfigurableAxis thnConfigAxisCent{"thnConfigAxisCent", {110, 0., 110.}, "axis for centrality"};
   ConfigurableAxis thnConfigAxisOccupancy{"thnConfigAxisOccupancy", {14, 0, 14000}, "axis for occupancy"};
@@ -160,6 +167,7 @@ struct HfTaskDplus {
     }
     AxisSpec const thnAxisPt{thnConfigAxisPt, "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec const thnAxisMass{thnConfigAxisMass, "inv. mass (K#pi#pi) (GeV/#it{c}^{2})"};
+    AxisSpec const thnAxisDeltaMass{thnConfigAxisDeltaMass, "inv. mass (K#pi#pi) - min(inv. mass (K#pi#pi)(01), inv. mass (K#pi#pi)(12)) (GeV/#it{c}^{2})"};
     AxisSpec const thnAxisY{thnConfigAxisY, "y"};
     AxisSpec const thnAxisMlScore0{thnConfigAxisMlScore0, "Score 0"};
     AxisSpec const thnAxisMlScore1{thnConfigAxisMlScore1, "Score 1"};
@@ -231,11 +239,14 @@ struct HfTaskDplus {
       if (storeOccupancy) {
         axes.push_back(thnAxisOccupancy);
       }
-      if (storeIR) {
-        axes.push_back(thnAxisIR);
-      }
       if (storePvContributors) {
         axes.push_back(thnAxisPvContributors);
+      }
+      if (storeDeltaMass) {
+        axes.push_back(thnAxisDeltaMass);
+      }
+      if (storeIR) {
+        axes.push_back(thnAxisIR);
       }
       if (doprocessDataWithMlWithUpc || doprocessDataWithUpc) {
         axes.push_back(thnAxisGapType);
@@ -277,6 +288,14 @@ struct HfTaskDplus {
         axesFD.push_back(thnAxisPvContributors);
         axesGenPrompt.push_back(thnAxisPvContributors);
         axesGenFD.push_back(thnAxisPvContributors);
+      }
+      if (storeRecRapidity) {
+        axes.push_back(thnAxisY);
+        axesFD.push_back(thnAxisY);
+      }
+      if (storeDeltaMass) {
+        axes.push_back(thnAxisDeltaMass);
+        axesFD.push_back(thnAxisDeltaMass);
       }
 
       axesFD.push_back(thnAxisPtBHad);
@@ -355,82 +374,126 @@ struct HfTaskDplus {
     for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
       outputMl[iclass] = candidate.mlProbDplusToPiKPi()[classMl->at(iclass)];
     }
+
+    // selection on delta mass between the candidate and the two-body Kpi combination
+    // to suppress the D* candidates + D0 from D* decays paired with a random pion
+    float minDeltaMass{-999.};
+    if (storeDeltaMass) {
+      auto const& trackPion1 = candidate.template prong0_as<aod::Tracks>();
+      auto const& trackKaon = candidate.template prong1_as<aod::Tracks>();
+      auto const& trackPion2 = candidate.template prong2_as<aod::Tracks>();
+      std::array pion1Mom{trackPion1.px(), trackPion1.py(), trackPion1.pz()};
+      std::array kaonMom{trackKaon.px(), trackKaon.py(), trackKaon.pz()};
+      std::array pion2Mom{trackPion2.px(), trackPion2.py(), trackPion2.pz()};
+      double const massKPiProngs01 = RecoDecay::m(std::array{pion1Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
+      double const massKPiProngs12 = RecoDecay::m(std::array{pion2Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
+      minDeltaMass = std::min(HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs01, HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs12);
+    }
+
+    std::vector<double> valuesToFillMcRec;
     if constexpr (IsMc) {                                               // MC
       if constexpr (IsMatched) {                                        // Matched
         if (candidate.originMcRec() == RecoDecay::OriginType::Prompt) { // Prompt
-
-          if (storeCentrality && storeOccupancy) {
-            registry.fill(HIST("hSparseMassPrompt"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy);
-          } else if (storeCentrality && !storeOccupancy) {
-            registry.fill(HIST("hSparseMassPrompt"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality);
-          } else if (!storeCentrality && storeOccupancy) {
-            registry.fill(HIST("hSparseMassPrompt"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy);
-          } else if (!storeCentrality && !storeOccupancy && storePvContributors) {
-            registry.fill(HIST("hSparseMassPrompt"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], numPvContributors);
-          } else {
-            registry.fill(HIST("hSparseMassPrompt"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]);
+          valuesToFillMcRec.reserve(registry.get<THnSparse>(HIST("hSparseMassPrompt"))->GetNdimensions());
+          valuesToFillMcRec.insert(valuesToFillMcRec.end(), {HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]});
+          if (storeCentrality) {
+            valuesToFillMcRec.push_back(centrality);
           }
+          if (storeOccupancy) {
+            valuesToFillMcRec.push_back(occupancy);
+          }
+          if (storePvContributors) {
+            valuesToFillMcRec.push_back(numPvContributors);
+          }
+          if (storeRecRapidity) {
+            valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
+          }
+          if (storeDeltaMass) {
+            valuesToFillMcRec.push_back(minDeltaMass);
+          }
+          registry.get<THnSparse>(HIST("hSparseMassPrompt"))->Fill(valuesToFillMcRec.data());
 
         } else if (candidate.originMcRec() == RecoDecay::OriginType::NonPrompt) { // FD
-
-          if (storeCentrality && storeOccupancy) {
-            registry.fill(HIST("hSparseMassFD"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy, ptbhad, flagBHad);
-          } else if (storeCentrality && !storeOccupancy) {
-            registry.fill(HIST("hSparseMassFD"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, ptbhad, flagBHad);
-          } else if (!storeCentrality && storeOccupancy) {
-            registry.fill(HIST("hSparseMassFD"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy, ptbhad, flagBHad);
-          } else if (!storeCentrality && !storeOccupancy && storePvContributors) {
-            registry.fill(HIST("hSparseMassFD"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], numPvContributors, ptbhad, flagBHad);
-          } else {
-            registry.fill(HIST("hSparseMassFD"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], ptbhad, flagBHad);
+          valuesToFillMcRec.reserve(registry.get<THnSparse>(HIST("hSparseMassFD"))->GetNdimensions());
+          valuesToFillMcRec.insert(valuesToFillMcRec.end(), {HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]});
+          if (storeCentrality) {
+            valuesToFillMcRec.push_back(centrality);
           }
+          if (storeOccupancy) {
+            valuesToFillMcRec.push_back(occupancy);
+          }
+          if (storePvContributors) {
+            valuesToFillMcRec.push_back(numPvContributors);
+          }
+          if (storeRecRapidity) {
+            valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
+          }
+          if (storeDeltaMass) {
+            valuesToFillMcRec.push_back(minDeltaMass);
+          }
+          valuesToFillMcRec.push_back(ptbhad);
+          valuesToFillMcRec.push_back(static_cast<float>(flagBHad));
+          registry.get<THnSparse>(HIST("hSparseMassFD"))->Fill(valuesToFillMcRec.data());
 
         } else { // Bkg
           if (fillMcBkgHistos) {
-            if (storeCentrality && storeOccupancy) {
-              registry.fill(HIST("hSparseMassBkg"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy);
-            } else if (storeCentrality && !storeOccupancy) {
-              registry.fill(HIST("hSparseMassBkg"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality);
-            } else if (!storeCentrality && storeOccupancy) {
-              registry.fill(HIST("hSparseMassBkg"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy);
-            } else if (!storeCentrality && !storeOccupancy && storePvContributors) {
-              registry.fill(HIST("hSparseMassBkg"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], numPvContributors);
-            } else {
-              registry.fill(HIST("hSparseMassBkg"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]);
+            valuesToFillMcRec.reserve(registry.get<THnSparse>(HIST("hSparseMassBkg"))->GetNdimensions());
+            valuesToFillMcRec.insert(valuesToFillMcRec.end(), {HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]});
+            if (storeCentrality) {
+              valuesToFillMcRec.push_back(centrality);
             }
+            if (storeOccupancy) {
+              valuesToFillMcRec.push_back(occupancy);
+            }
+            if (storePvContributors) {
+              valuesToFillMcRec.push_back(numPvContributors);
+            }
+            if (storeRecRapidity) {
+              valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
+            }
+            if (storeDeltaMass) {
+              valuesToFillMcRec.push_back(minDeltaMass);
+            }
+            registry.get<THnSparse>(HIST("hSparseMassBkg"))->Fill(valuesToFillMcRec.data());
           }
         }
       } else {
-        if (storeCentrality && storeOccupancy) {
-          registry.fill(HIST("hSparseMassNotMatched"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy);
-        } else if (storeCentrality && !storeOccupancy) {
-          registry.fill(HIST("hSparseMassNotMatched"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality);
-        } else if (!storeCentrality && storeOccupancy) {
-          registry.fill(HIST("hSparseMassNotMatched"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy);
-        } else if (!storeCentrality && !storeOccupancy && storePvContributors) {
-          registry.fill(HIST("hSparseMassNotMatched"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], numPvContributors);
-        } else {
-          registry.fill(HIST("hSparseMassNotMatched"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]);
+        valuesToFillMcRec.reserve(registry.get<THnSparse>(HIST("hSparseMassNotMatched"))->GetNdimensions());
+        valuesToFillMcRec.insert(valuesToFillMcRec.end(), {HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]});
+        if (storeCentrality) {
+          valuesToFillMcRec.push_back(centrality);
         }
+        if (storeOccupancy) {
+          valuesToFillMcRec.push_back(occupancy);
+        }
+        if (storePvContributors) {
+          valuesToFillMcRec.push_back(numPvContributors);
+        }
+        if (storeRecRapidity) {
+          valuesToFillMcRec.push_back(HfHelper::yDplus(candidate));
+        }
+        if (storeDeltaMass) {
+          valuesToFillMcRec.push_back(minDeltaMass);
+        }
+        registry.get<THnSparse>(HIST("hSparseMassNotMatched"))->Fill(valuesToFillMcRec.data());
       }
     } else { // Data
-      if (storeCentrality && storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy, numPvContributors);
-      } else if (storeCentrality && storeOccupancy && !storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, occupancy);
-      } else if (storeCentrality && !storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality, numPvContributors);
-      } else if (storeCentrality && !storeOccupancy) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], centrality);
-      } else if (!storeCentrality && storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy, numPvContributors);
-      } else if (!storeCentrality && storeOccupancy) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], occupancy);
-      } else if (!storeCentrality && !storeOccupancy && storePvContributors) {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2], numPvContributors);
-      } else {
-        registry.fill(HIST("hSparseMass"), HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]);
+      std::vector<double> valuesToFill;
+      valuesToFill.reserve(registry.get<THnSparse>(HIST("hSparseMass"))->GetNdimensions());
+      valuesToFill.insert(valuesToFill.end(), {HfHelper::invMassDplusToPiKPi(candidate), candidate.pt(), outputMl[0], outputMl[1], outputMl[2]});
+      if (storeCentrality) {
+        valuesToFill.push_back(centrality);
       }
+      if (storeOccupancy) {
+        valuesToFill.push_back(occupancy);
+      }
+      if (storePvContributors) {
+        valuesToFill.push_back(numPvContributors);
+      }
+      if (storeDeltaMass) {
+        valuesToFill.push_back(minDeltaMass);
+      }
+      registry.get<THnSparse>(HIST("hSparseMass"))->Fill(valuesToFill.data());
     }
   }
 
@@ -546,6 +609,44 @@ struct HfTaskDplus {
     }
   }
 
+  // Apply prong track selections for systematic studies
+  /// \param candidate is a particle candidate
+  template <typename T1>
+  bool applyProngTrackSels(const T1& candidate)
+  {
+    auto prong0 = candidate.template prong0_as<aod::TracksWExtra>();
+    auto prong1 = candidate.template prong1_as<aod::TracksWExtra>();
+    auto prong2 = candidate.template prong2_as<aod::TracksWExtra>();
+
+    int const minProngItsCls = std::min({prong0.itsNCls(), prong1.itsNCls(), prong2.itsNCls()});
+    if (minProngItsCls < minItsClusters) {
+      return false;
+    }
+
+    int const minProngTpcCrossedRows = std::min({prong0.tpcNClsCrossedRows(), prong1.tpcNClsCrossedRows(), prong2.tpcNClsCrossedRows()});
+    if (minProngTpcCrossedRows < minTpcCrossedRows) {
+      return false;
+    }
+
+    double const maxProngChi2PerCls = std::max({prong0.tpcChi2NCl(), prong1.tpcChi2NCl(), prong2.tpcChi2NCl()});
+    if (maxProngChi2PerCls > maxChi2PerCluster) {
+      return false;
+    }
+
+    return true;
+  }
+
+  // Select a candidate based on rapidity and prong track selections for systematic studies
+  /// \param candidate is a particle candidate
+  template <typename T1>
+  bool isCandSelected(const T1& candidate)
+  {
+    if (yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax) {
+      return false;
+    }
+    return !applyTrackSelSyst || applyProngTrackSels(candidate);
+  }
+
   // Run analysis for the reconstructed Dplus candidates from data
   /// \param candidates are reconstructed candidates
   template <bool FillMl, typename T1>
@@ -558,14 +659,14 @@ struct HfTaskDplus {
     int const flagBHad{-1};
     if constexpr (!FillMl) {
       for (const auto& candidate : selectedDPlusCandidates) {
-        if ((yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax)) {
+        if (!isCandSelected(candidate)) {
           continue;
         }
         fillHisto(candidate);
       }
     } else {
       for (const auto& candidate : selectedDPlusCandidatesWithMl) {
-        if ((yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax)) {
+        if (!isCandSelected(candidate)) {
           continue;
         }
 
@@ -603,7 +704,7 @@ struct HfTaskDplus {
     // MC rec. w/o Ml
     if constexpr (!FillMl) {
       for (const auto& candidate : recoDPlusCandidates) {
-        if ((yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax)) {
+        if (!isCandSelected(candidate)) {
           continue;
         }
         fillHisto(candidate);
@@ -612,7 +713,7 @@ struct HfTaskDplus {
       // Bkg
       if (fillMcBkgHistos) {
         for (const auto& candidate : recoBkgCandidates) {
-          if ((yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax)) {
+          if (!isCandSelected(candidate)) {
             continue;
           }
           fillHistoMCRec<false>(candidate);
@@ -620,9 +721,10 @@ struct HfTaskDplus {
       }
     } else {
       for (const auto& candidate : recoDPlusCandidatesWithMl) {
-        if ((yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax)) {
+        if (!isCandSelected(candidate)) {
           continue;
         }
+
         ptBhad = candidate.ptBhadMotherPart();
         flagBHad = getBHadMotherFlag(candidate.pdgBhadMotherPart());
         auto collision = candidate.template collision_as<McRecoCollisionsCent>();
@@ -646,7 +748,7 @@ struct HfTaskDplus {
       flagBHad = -1;
       if (fillMcBkgHistos) {
         for (const auto& candidate : recoBkgCandidatesWithMl) {
-          if ((yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax)) {
+          if (!isCandSelected(candidate)) {
             continue;
           }
           auto collision = candidate.template collision_as<McRecoCollisionsCent>();
@@ -823,7 +925,7 @@ struct HfTaskDplus {
       };
 
       for (const auto& candidate : groupedDplusCandidates) {
-        if ((yCandRecoMax >= 0. && std::abs(HfHelper::yDplus(candidate)) > yCandRecoMax)) {
+        if (!isCandSelected(candidate)) {
           continue;
         }
         fillHisto(candidate);
@@ -833,13 +935,13 @@ struct HfTaskDplus {
   }
 
   // process functions
-  void processData(CandDplusData const& candidates, CollisionsCent const& collisions)
+  void processData(CandDplusData const& candidates, CollisionsCent const& collisions, aod::TracksWExtra const&)
   {
     runDataAnalysis<false>(candidates, collisions);
   }
   PROCESS_SWITCH(HfTaskDplus, processData, "Process data w/o ML", true);
 
-  void processDataWithMl(CandDplusDataWithMl const& candidates, CollisionsCent const& collisions)
+  void processDataWithMl(CandDplusDataWithMl const& candidates, CollisionsCent const& collisions, aod::TracksWExtra const&)
   {
     runDataAnalysis<true>(candidates, collisions);
   }
@@ -848,7 +950,8 @@ struct HfTaskDplus {
   void processMc(CandDplusMcReco const&,
                  CandDplusMcGen const& mcGenParticles,
                  McRecoCollisionsCent const& mcRecoCollisions,
-                 aod::McCollisions const& mcGenCollisions)
+                 aod::McCollisions const& mcGenCollisions,
+                 aod::TracksWExtra const&)
   {
     runAnalysisMcRec<false>(mcRecoCollisions);
     runAnalysisMcGen<false>(mcGenCollisions, mcRecoCollisions, mcGenParticles);
@@ -858,7 +961,8 @@ struct HfTaskDplus {
   void processMcWithMl(CandDplusMcRecoWithMl const&,
                        CandDplusMcGen const& mcGenParticles,
                        McRecoCollisionsCent const& mcRecoCollisions,
-                       aod::McCollisions const& mcGenCollisions)
+                       aod::McCollisions const& mcGenCollisions,
+                       aod::TracksWExtra const&)
   {
     runAnalysisMcRec<true>(mcRecoCollisions);
     runAnalysisMcGen<true>(mcGenCollisions, mcRecoCollisions, mcGenParticles);
@@ -868,7 +972,7 @@ struct HfTaskDplus {
   void processDataWithUpc(soa::Join<aod::Collisions, aod::EvSels, aod::PVMults> const& collisions,
                           aod::BcFullInfos const& bcs,
                           CandDplusData const& selectedDplusCandidates,
-                          aod::Tracks const&,
+                          aod::TracksWExtra const&,
                           aod::FT0s const& ft0s,
                           aod::FV0As const& fv0as,
                           aod::FDDs const& fdds,
@@ -881,7 +985,7 @@ struct HfTaskDplus {
   void processDataWithMlWithUpc(soa::Join<aod::Collisions, aod::EvSels, aod::PVMults> const& collisions,
                                 aod::BcFullInfos const& bcs,
                                 CandDplusDataWithMl const& selectedDplusCandidatesMl,
-                                aod::Tracks const&,
+                                aod::TracksWExtra const&,
                                 aod::FT0s const& ft0s,
                                 aod::FV0As const& fv0as,
                                 aod::FDDs const& fdds,

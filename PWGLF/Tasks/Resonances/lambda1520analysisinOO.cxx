@@ -88,7 +88,7 @@ struct Lstaranalysis {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  Service<framework::O2DatabasePDG> pdg;
+  Service<framework::O2DatabasePDG> pdg{};
 
   /// Event cuts
   o2::analysis::CollisonCuts colCuts;
@@ -225,7 +225,7 @@ struct Lstaranalysis {
   ConfigurableAxis binsnTPCSignal{"binsnTPCSignal", {1000, 0, 1000}, ""};
   ConfigurableAxis binsEtaPhi{"binsEtaPhi", {350, -3.5, 3.5}, ""};
 
-  float centrality;
+  float centrality{};
 
   void init(framework::InitContext&)
   {
@@ -422,14 +422,14 @@ struct Lstaranalysis {
   float massKa = MassKaonCharged;
   float massPr = MassProton;
 
-  int kLambda1520PDG = static_cast<int>(102134); // PDG code for Lambda(1520)
+  int kLambda1520PDG = 102134; // PDG code for Lambda(1520)
 
   template <typename CollisionType>
   float getCentrality(CollisionType const& collision)
   {
-    if (cfgCentEst == static_cast<int>(1)) {
+    if (cfgCentEst == 1) {
       return collision.multFT0C();
-    } else if (cfgCentEst == static_cast<int>(2)) {
+    } else if (cfgCentEst == 2) {
       return collision.multFT0M();
     } else {
       return -999;

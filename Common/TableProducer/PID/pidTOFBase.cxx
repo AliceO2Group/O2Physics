@@ -198,7 +198,7 @@ struct tofEventTime {
   bool enableTableTOFOnly = false;
   // Detector response and input parameters
   o2::pid::tof::TOFResoParamsV2 mRespParamsV2;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<bool> inheritFromBaseTask{"inheritFromBaseTask", true, "Flag to iherit all common configurables from the TOF base task"};
   // CCDB configuration (inherited from TOF signal task)
   Configurable<std::string> url{"ccdb-url", "", "url of the ccdb repository"};
@@ -469,7 +469,7 @@ struct tofEventTime {
         // Reset the event time
         eventTime = 0.f;
         sumOfWeights = 0.f;
-        weight = 0.f;
+        // weight = 0.f; // FIXME: unused
         // Remove the bias on TOF ev. time
         if constexpr (removeTOFEvTimeBias) {
           evTimeTOF.removeBias<TrksEvTime::iterator, filterForTOFEventTime>(trk, nGoodTracksForTOF, t0TOF[0], t0TOF[1], 2);

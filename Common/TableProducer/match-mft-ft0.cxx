@@ -224,7 +224,7 @@ struct matchmftft0 {
     std::vector<int> BCids;
   } filler;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int runNumber = -1;
   float Bz = 0;                                         // Magnetic field for MFT
@@ -312,8 +312,8 @@ struct matchmftft0 {
     int i = 0; // counts the number of channels having non-zero amplitude
     // for a particular BC
     double D = 0.0; // distance between (xe,ye,ze) and (xc,yc,zc)
-    double minD;
-    double globalMinD;
+    double minD = NAN;
+    double globalMinD = NAN;
 
     for (auto& track : mfttracks) {
       filler.BCids.clear();
@@ -367,7 +367,7 @@ struct matchmftft0 {
 
         auto ft0s = bc.ft0s();
         i = 0; // reinitialise
-        D = 0.0;
+        // D = 0.0; // FIXME: unused
         minD = 999.9;
         for (auto const& ft0 : ft0s) {
           // printf("---------ft0.bcId %d\n", ft0.bcId());

@@ -57,12 +57,12 @@ const char* ccdburl = "http://alice-ccdb.cern.ch"; /* test  "http://alice-ccdb.c
 
 struct TrackExtension {
   Produces<aod::TracksDCA> extendedTrackQuantities;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<bool> compatibilityIU{"compatibilityIU", false, "compatibility option to allow the processing of tracks before the introduction of IU tracks"};
 
-  o2::base::MatLayerCylSet* lut;
-  int mRunNumber;
-  float mMagField;
+  o2::base::MatLayerCylSet* lut{};
+  int mRunNumber{};
+  float mMagField{};
 
   void init(InitContext&)
   {
@@ -139,7 +139,7 @@ struct TrackExtension {
           }
           auto trackPar = getTrackPar(track);
           auto const& collision = track.collision();
-          std::array<float, 2> dcaInfo;
+          std::array<float, 2> dcaInfo{};
           if (o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackPar, 2.f, matCorr, &dcaInfo)) {
             dca[0] = dcaInfo[0];
             dca[1] = dcaInfo[1];

@@ -37,6 +37,7 @@
 #include <TPDGCode.h>
 #include <TRandom.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -876,7 +877,7 @@ struct V0QA {
   void fillV0DaughterSharingInclusive(V const& trigger, V const& associate)
   {
     double weight = 0.5; // To correct for double-counting
-    double pthard, etahard, ptsoft;
+    double pthard = NAN, etahard = NAN, ptsoft = NAN;
     if (trigger.pt() > associate.pt()) {
       pthard = trigger.pt();
       etahard = trigger.eta();
@@ -893,7 +894,7 @@ struct V0QA {
     auto trigPos = trigger.template posTrack_as<T>().template track_as<U>();
     auto assocNeg = associate.template negTrack_as<T>().template track_as<U>();
     auto assocPos = associate.template posTrack_as<T>().template track_as<U>();
-    double sharedDaughterPt;
+    double sharedDaughterPt = NAN;
     if (trigNeg == assocNeg || trigNeg == assocPos)
       sharedDaughterPt = trigNeg.pt();
     else
@@ -963,7 +964,7 @@ struct V0QA {
   void fillV0DaughterSharingJet(V const& jet, W const& trigger, W const& associate)
   {
     double weight = 0.5; // To correct for double-counting
-    double pthard, ptsoft;
+    double pthard = NAN, ptsoft = NAN;
     if (trigger.pt() > associate.pt()) {
       pthard = trigger.pt();
       ptsoft = associate.pt();
@@ -981,7 +982,7 @@ struct V0QA {
     auto trigPos = trigger.template posTrack_as<T>().template track_as<U>();
     auto assocNeg = associate.template negTrack_as<T>().template track_as<U>();
     auto assocPos = associate.template posTrack_as<T>().template track_as<U>();
-    double sharedDaughterPt;
+    double sharedDaughterPt = NAN;
     if (trigNeg == assocNeg || trigNeg == assocPos)
       sharedDaughterPt = trigNeg.pt();
     else
@@ -1601,7 +1602,7 @@ struct V0QA {
       if (!v0.has_mcParticle())
         continue;
 
-      int pdg = v0.mcParticle().pdgCode();
+      // int pdg = v0.mcParticle().pdgCode(); // FIXME: unused
 
       // Check V0 decay kinematics
       if (v0.isRejectedCandidate())
@@ -1612,7 +1613,7 @@ struct V0QA {
 
       auto pv0 = v0.mcParticle();
       auto mother = v0.mcMotherParticle();
-      pdg = mother.pdgCode();
+      auto pdg = mother.pdgCode();
 
       if (pdg == PDG_t::kXiMinus) {
         registry.fill(HIST("feeddown/XiMinusPtYLambdaPt"), mother.pt(), mother.y(), pv0.pt(), weight);
@@ -1638,7 +1639,7 @@ struct V0QA {
         if (!v0.has_mcParticle())
           continue;
 
-        int pdg = v0.mcParticle().pdgCode();
+        // int pdg = v0.mcParticle().pdgCode(); // FIXME: unused
 
         // Check V0 decay kinematics
         if (v0.isRejectedCandidate())
@@ -1649,7 +1650,7 @@ struct V0QA {
 
         auto pv0 = v0.mcParticle();
         auto mother = v0.mcMotherParticle();
-        pdg = mother.pdgCode();
+        auto pdg = mother.pdgCode();
 
         if (pdg == PDG_t::kXiMinus) {
           registry.fill(HIST("feeddown/JetPtXiMinusPtLambdaPt"), mcdjet.pt(), mother.pt(), pv0.pt(), weight);
@@ -1683,14 +1684,14 @@ struct V0QA {
             if (!v0sAreMatched(v0, pv0, jTracks))
               continue;
 
-            int pdg = v0.mcParticle().pdgCode();
+            // int pdg = v0.mcParticle().pdgCode(); // FIXME: unused
 
             // Check V0 decay kinematics
             if (v0.isRejectedCandidate())
               continue;
 
             auto mother = v0.mcMotherParticle();
-            pdg = mother.pdgCode();
+            auto pdg = mother.pdgCode();
             if (pdg == PDG_t::kXiMinus) {
               registry.fill(HIST("feeddown/JetsPtXiMinusPtLambdaPt"), mcpjet.pt(), mcdjet.pt(), mother.pt(), pv0.pt(), weight);
             }

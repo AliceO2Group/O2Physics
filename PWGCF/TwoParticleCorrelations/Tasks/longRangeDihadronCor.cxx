@@ -82,7 +82,7 @@ using namespace constants::math;
 static constexpr float LongArrayFloat[3][6] = {{1.1, 1.2, 1.3, -1.1, -1.2, -1.3}, {2.1, 2.2, 2.3, -2.1, -2.2, -2.3}, {3.1, 3.2, 3.3, -3.1, -3.2, -3.3}};
 
 struct LongRangeDihadronCor {
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   o2::aod::ITSResponse itsResponse;
   struct : ConfigurableGroup {
     O2_DEFINE_CONFIGURABLE(cfgCutVtxZ, float, 10.0f, "Accepted z-vertex range")
@@ -185,7 +185,7 @@ struct LongRangeDihadronCor {
     Configurable<std::vector<std::string>> gfwName{"gfwName", std::vector<std::string>{"TpcFt0A22"}, "User defined GFW Name"};
     GFW* fGFW = new GFW();
     std::vector<GFW::CorrConfig> corrconfigs;
-    TAxis* fPtAxis;
+    TAxis* fPtAxis{};
     TRandom3* fRndm = new TRandom3(0);
   } cfgCumulantConfig;
 
@@ -237,8 +237,8 @@ struct LongRangeDihadronCor {
   // FT0 geometry
   o2::ft0::Geometry ft0Det;
   static constexpr uint64_t Ft0IndexA = 96;
-  std::vector<o2::detectors::AlignParam>* offsetFT0;
-  std::vector<float> cstFT0RelGain{};
+  std::vector<o2::detectors::AlignParam>* offsetFT0{};
+  std::vector<float> cstFT0RelGain;
 
   // Corrections
   TH3D* mEfficiency = nullptr;
@@ -318,9 +318,9 @@ struct LongRangeDihadronCor {
     kReco,
     kGen
   };
-  std::array<float, 6> tofNsigmaCut;
-  std::array<float, 6> itsNsigmaCut;
-  std::array<float, 6> tpcNsigmaCut;
+  std::array<float, 6> tofNsigmaCut{};
+  std::array<float, 6> itsNsigmaCut{};
+  std::array<float, 6> tpcNsigmaCut{};
 
   struct Ft0cCConstants {
     double zFt0cDistance = -83.44;
@@ -363,26 +363,26 @@ struct LongRangeDihadronCor {
     LOGF(info, "Starting init");
 
     // filling tpc nSigmas array
-    tpcNsigmaCut[kPionUp] = cfgPIDConfig.nSigmas->getData()[kTPC][kPionUp];
-    tpcNsigmaCut[kKaonUp] = cfgPIDConfig.nSigmas->getData()[kTPC][kKaonUp];
-    tpcNsigmaCut[kProtonUp] = cfgPIDConfig.nSigmas->getData()[kTPC][kProtonUp];
-    tpcNsigmaCut[kPionLow] = cfgPIDConfig.nSigmas->getData()[kTPC][kPionLow];
-    tpcNsigmaCut[kKaonLow] = cfgPIDConfig.nSigmas->getData()[kTPC][kKaonLow];
-    tpcNsigmaCut[kProtonLow] = cfgPIDConfig.nSigmas->getData()[kTPC][kProtonLow];
+    tpcNsigmaCut[kPionUp] = cfgPIDConfig.nSigmas.value[kTPC][kPionUp];
+    tpcNsigmaCut[kKaonUp] = cfgPIDConfig.nSigmas.value[kTPC][kKaonUp];
+    tpcNsigmaCut[kProtonUp] = cfgPIDConfig.nSigmas.value[kTPC][kProtonUp];
+    tpcNsigmaCut[kPionLow] = cfgPIDConfig.nSigmas.value[kTPC][kPionLow];
+    tpcNsigmaCut[kKaonLow] = cfgPIDConfig.nSigmas.value[kTPC][kKaonLow];
+    tpcNsigmaCut[kProtonLow] = cfgPIDConfig.nSigmas.value[kTPC][kProtonLow];
     // filling tof nSigmas array
-    tofNsigmaCut[kPionUp] = cfgPIDConfig.nSigmas->getData()[kTOF][kPionUp];
-    tofNsigmaCut[kKaonUp] = cfgPIDConfig.nSigmas->getData()[kTOF][kKaonUp];
-    tofNsigmaCut[kProtonUp] = cfgPIDConfig.nSigmas->getData()[kTOF][kProtonUp];
-    tofNsigmaCut[kPionLow] = cfgPIDConfig.nSigmas->getData()[kTOF][kPionLow];
-    tofNsigmaCut[kKaonLow] = cfgPIDConfig.nSigmas->getData()[kTOF][kKaonLow];
-    tofNsigmaCut[kProtonLow] = cfgPIDConfig.nSigmas->getData()[kTOF][kProtonLow];
+    tofNsigmaCut[kPionUp] = cfgPIDConfig.nSigmas.value[kTOF][kPionUp];
+    tofNsigmaCut[kKaonUp] = cfgPIDConfig.nSigmas.value[kTOF][kKaonUp];
+    tofNsigmaCut[kProtonUp] = cfgPIDConfig.nSigmas.value[kTOF][kProtonUp];
+    tofNsigmaCut[kPionLow] = cfgPIDConfig.nSigmas.value[kTOF][kPionLow];
+    tofNsigmaCut[kKaonLow] = cfgPIDConfig.nSigmas.value[kTOF][kKaonLow];
+    tofNsigmaCut[kProtonLow] = cfgPIDConfig.nSigmas.value[kTOF][kProtonLow];
     // filling its nSigmas array
-    itsNsigmaCut[kPionUp] = cfgPIDConfig.nSigmas->getData()[kITS][kPionUp];
-    itsNsigmaCut[kKaonUp] = cfgPIDConfig.nSigmas->getData()[kITS][kKaonUp];
-    itsNsigmaCut[kProtonUp] = cfgPIDConfig.nSigmas->getData()[kITS][kProtonUp];
-    itsNsigmaCut[kPionLow] = cfgPIDConfig.nSigmas->getData()[kITS][kPionLow];
-    itsNsigmaCut[kKaonLow] = cfgPIDConfig.nSigmas->getData()[kITS][kKaonLow];
-    itsNsigmaCut[kProtonLow] = cfgPIDConfig.nSigmas->getData()[kITS][kProtonLow];
+    itsNsigmaCut[kPionUp] = cfgPIDConfig.nSigmas.value[kITS][kPionUp];
+    itsNsigmaCut[kKaonUp] = cfgPIDConfig.nSigmas.value[kITS][kKaonUp];
+    itsNsigmaCut[kProtonUp] = cfgPIDConfig.nSigmas.value[kITS][kProtonUp];
+    itsNsigmaCut[kPionLow] = cfgPIDConfig.nSigmas.value[kITS][kPionLow];
+    itsNsigmaCut[kKaonLow] = cfgPIDConfig.nSigmas.value[kITS][kKaonLow];
+    itsNsigmaCut[kProtonLow] = cfgPIDConfig.nSigmas.value[kITS][kProtonLow];
 
     // Event Counter
     if ((doprocessSameTpcFt0a || doprocessSameTpcFt0c || doprocessSameFt0aFt0c || doprocessSemiMcSameTpcFt0c || doprocessSemiMcSameTpcFt0a) && cfgGeneral.cfgUseAdditionalEventCut) {
@@ -650,7 +650,7 @@ struct LongRangeDihadronCor {
   template <typename TCollision>
   float getCentrality(TCollision const& collision)
   {
-    float cent;
+    float cent = NAN;
     switch (cfgGeneral.cfgCentEstimator) {
       case kCentFT0C:
         cent = collision.centFT0C();
@@ -770,7 +770,7 @@ struct LongRangeDihadronCor {
     if (cfgGeneral.cfgEfficiency.value.empty() == false) {
       if (cfgGeneral.cfgLocalEfficiency > 0) {
         TFile* fEfficiencyTrigger = TFile::Open(cfgGeneral.cfgEfficiency.value.c_str(), "READ");
-        mEfficiency = reinterpret_cast<TH3D*>(fEfficiencyTrigger->Get("ccdb_object"));
+        mEfficiency = dynamic_cast<TH3D*>(fEfficiencyTrigger->Get("ccdb_object"));
       } else {
         mEfficiency = ccdb->getForTimeStamp<TH3D>(cfgGeneral.cfgEfficiency, timestamp);
       }
@@ -835,10 +835,11 @@ struct LongRangeDihadronCor {
     return true;
   }
 
-  template <char... chars>
-  void fillProfile(const GFW::CorrConfig& corrconf, const ConstStr<chars...>& tarName, const double& cent)
+  template <typename TName>
+    requires is_const_str<TName>::value
+  void fillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = cfgCumulantConfig.fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -854,7 +855,7 @@ struct LongRangeDihadronCor {
   template <DataType dt>
   void fillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = cfgCumulantConfig.fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (!corrconf.pTDif) {
       if (dnx == 0)
@@ -894,7 +895,7 @@ struct LongRangeDihadronCor {
       getChannel(ft0, iCh, chanelid, ampl, corType, MixedEvent + 1);
       auto phi = getPhiFT0(chanelid, corType);
       auto eta = getEtaFT0(chanelid, corType);
-      for (float ihit = 0; ihit < ampl; ihit++) {
+      for (int ihit = 0; ihit < ampl; ihit++) {
         cfgCumulantConfig.fGFW->Fill(eta, 1, phi, 1., 1);
       }
     }

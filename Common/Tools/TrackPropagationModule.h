@@ -86,10 +86,7 @@ struct TrackPropagationConfigurables : o2::framework::ConfigurableGroup {
 class TrackPropagationModule
 {
  public:
-  TrackPropagationModule()
-  {
-    // constructor
-  }
+  TrackPropagationModule() = default;
 
   // controls behaviour
   bool fillTracks = false;
@@ -161,7 +158,7 @@ class TrackPropagationModule
     }
 
     /// TrackTuner initialization
-    std::string outputStringParams = "";
+    std::string outputStringParams;
     if (cGroup.useTrackTuner.value) {
       switch (cGroup.trackTunerConfigSource.value) {
         case o2::aod::track_tuner::InputString:
@@ -340,7 +337,7 @@ class TrackPropagationModule
         bool isPropagationOK = true;
         registry.fill(HIST("hPropagation"), 1.5);
 
-        if (track.has_collision()) {
+        if (track.has_collision() && collisions.size() > 0) {
           auto const& collision = collisions.rawIteratorAt(track.collisionId());
           if (fillTracksCov) {
             mVtx.setPos({collision.posX(), collision.posY(), collision.posZ()});

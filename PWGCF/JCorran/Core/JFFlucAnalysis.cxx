@@ -21,8 +21,7 @@
 
 #include <algorithm>
 
-JFFlucAnalysis::JFFlucAnalysis() : TNamed(),
-                                   fVertex(0),
+JFFlucAnalysis::JFFlucAnalysis() : fVertex(0),
                                    fAvgInvariantMass(0.0f),
                                    fCent(0),
                                    fImpactParameter(-1),
@@ -35,8 +34,7 @@ JFFlucAnalysis::JFFlucAnalysis() : TNamed(),
 }
 
 //________________________________________________________________________
-JFFlucAnalysis::JFFlucAnalysis(const char* /*name*/) : TNamed(),
-                                                       fVertex(0),
+JFFlucAnalysis::JFFlucAnalysis(const char* /*name*/) : fVertex(0),
                                                        fAvgInvariantMass(0.0f),
                                                        fCent(0),
                                                        fImpactParameter(-1),

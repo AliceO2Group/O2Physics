@@ -84,7 +84,7 @@ enum PairType {
 
 struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   /// Particle selection part
 
@@ -194,7 +194,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
   } trackonefilter;
 
   /// Partition for particle 1
-  Partition<FilteredFemtoFullParticles> partsOne = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && aod::femtouniverseparticle::sign == as<int8_t>(trackonefilter.confChargePart1) && aod::femtouniverseparticle::pt < trackonefilter.confPtHighPart1 && aod::femtouniverseparticle::pt > trackonefilter.confPtLowPart1;
+  Partition<FilteredFemtoFullParticles> partsOne = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && aod::femtouniverseparticle::sign == as<int8_t>(trackonefilter.confChargePart1) && aod::femtouniverseparticle::pt < trackonefilter.confPtHighPart1 && aod::femtouniverseparticle::pt > trackonefilter.confPtLowPart1;
 
   /// Histogramming for particle 1
   FemtoUniverseParticleHisto<aod::femtouniverseparticle::ParticleType::kTrack, 1> trackHistoPartOne;
@@ -211,7 +211,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
   } tracktwofilter;
 
   /// Partition for particle 2
-  Partition<FilteredFemtoFullParticles> partsTwo = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && (aod::femtouniverseparticle::sign == as<int8_t>(tracktwofilter.confChargePart2)) && aod::femtouniverseparticle::pt < tracktwofilter.confPtHighPart2 && aod::femtouniverseparticle::pt > tracktwofilter.confPtLowPart2;
+  Partition<FilteredFemtoFullParticles> partsTwo = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && (aod::femtouniverseparticle::sign == as<int8_t>(tracktwofilter.confChargePart2)) && aod::femtouniverseparticle::pt < tracktwofilter.confPtHighPart2 && aod::femtouniverseparticle::pt > tracktwofilter.confPtLowPart2;
 
   /// Histogramming for particle 2
   FemtoUniverseParticleHisto<aod::femtouniverseparticle::ParticleType::kTrack, 2> trackHistoPartTwo;
@@ -220,7 +220,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
   FemtoUniverseEventHisto eventHisto;
 
   /// The Configurables need to be passed to an std::vector
-  int vPIDPartOne, vPIDPartTwo;
+  int vPIDPartOne{}, vPIDPartTwo{};
   std::vector<float> kNsigma;
 
   /// Event part
@@ -321,7 +321,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
   HistogramRegistry sameMultRegistryMM{"sameMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   HistogramRegistry mixedMultRegistryMM{"mixedMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
-  TRandom2* randgen;
+  TRandom2* randgen{};
 
   // PID for protons
   bool isProtonNSigma(float mom, float nsigmaTPCPr, float nsigmaTOFPr) // previous version from: https://github.com/alisw/AliPhysics/blob/master/PWGCF/FEMTOSCOPY/AliFemtoUser/AliFemtoMJTrackCut.cxx
@@ -678,7 +678,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
           continue;
         }
 
-        double rand;
+        double rand = NAN;
         rand = randgen->Rndm();
 
         auto part1 = p1;
@@ -718,7 +718,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
         }
 
         std::vector<double> f3d;
-        double kv;
+        double kv = NAN;
         float outsideref = 0.0;
         switch (contType) {
           case PairType::PlusPlus: {
@@ -858,7 +858,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
         continue;
       }
 
-      double rand;
+      double rand = NAN;
       rand = randgen->Rndm();
       auto part1 = p1;
       auto part2 = p2;
@@ -892,7 +892,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtendedItsPid {
       }
 
       std::vector<double> f3d;
-      double kv;
+      double kv = NAN;
       float outsideref = 0.0;
 
       switch (contType) {

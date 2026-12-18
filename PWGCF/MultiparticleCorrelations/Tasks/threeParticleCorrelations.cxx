@@ -65,7 +65,7 @@ using namespace o2::framework::expressions;
 using namespace constants::physics;
 
 struct ThreeParticleCorrelations {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Analysis parameters
   float centMin = 0.0, centMax = 90.0;
@@ -208,12 +208,12 @@ struct ThreeParticleCorrelations {
   TH2D** hCorrectionProtons = new TH2D*[2];
 
   // Correlation variables
-  int triggSign, assocSign;
-  double v0Efficiency;
-  double candMass;
-  double* assocPID;
+  int triggSign{}, assocSign{};
+  double v0Efficiency{};
+  double candMass{};
+  double* assocPID{};
 
-  double deltaPhi, deltaEta;
+  double deltaPhi{}, deltaEta{};
 
   //==========================================================================================================================================================================================================================================================================
 
@@ -403,22 +403,22 @@ struct ThreeParticleCorrelations {
     ccdb->setCaching(true);
     TList* effListChargedParticles = ccdb->getForTimeStamp<TList>("Users/j/jstaa/Efficiency/ChargedParticles", 1);
     TList* effListLambdas = ccdb->getForTimeStamp<TList>("Users/j/jstaa/Efficiency/Lambdas", 1);
-    hEffPions[0] = static_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyPionP"));
-    hEffPions[1] = static_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyPionN"));
-    hEffKaons[0] = static_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyKaonP"));
-    hEffKaons[1] = static_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyKaonN"));
-    hEffProtons[0] = static_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyProtonP"));
-    hEffProtons[1] = static_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyProtonN"));
-    hEffLambdas[0] = static_cast<TH3D*>(effListLambdas->FindObject("hEfficiencyLambdaP"));
-    hEffLambdas[1] = static_cast<TH3D*>(effListLambdas->FindObject("hEfficiencyLambdaN"));
+    hEffPions[0] = dynamic_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyPionP"));
+    hEffPions[1] = dynamic_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyPionN"));
+    hEffKaons[0] = dynamic_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyKaonP"));
+    hEffKaons[1] = dynamic_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyKaonN"));
+    hEffProtons[0] = dynamic_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyProtonP"));
+    hEffProtons[1] = dynamic_cast<TH3D*>(effListChargedParticles->FindObject("hEfficiencyProtonN"));
+    hEffLambdas[0] = dynamic_cast<TH3D*>(effListLambdas->FindObject("hEfficiencyLambdaP"));
+    hEffLambdas[1] = dynamic_cast<TH3D*>(effListLambdas->FindObject("hEfficiencyLambdaN"));
 
     TList* correctionListChargedParticles = ccdb->getForTimeStamp<TList>("Users/j/jstaa/SpectraRatios/ChargedParticles", 1);
-    hCorrectionPions[0] = static_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioPionP"));
-    hCorrectionPions[1] = static_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioPionN"));
-    hCorrectionKaons[0] = static_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioKaonP"));
-    hCorrectionKaons[1] = static_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioKaonN"));
-    hCorrectionProtons[0] = static_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioProtonP"));
-    hCorrectionProtons[1] = static_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioProtonN"));
+    hCorrectionPions[0] = dynamic_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioPionP"));
+    hCorrectionPions[1] = dynamic_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioPionN"));
+    hCorrectionKaons[0] = dynamic_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioKaonP"));
+    hCorrectionKaons[1] = dynamic_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioKaonN"));
+    hCorrectionProtons[0] = dynamic_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioProtonP"));
+    hCorrectionProtons[1] = dynamic_cast<TH2D*>(correctionListChargedParticles->FindObject("h2DRatioProtonN"));
   }
 
   //==========================================================================================================================================================================================================================================================================
@@ -1233,8 +1233,8 @@ struct ThreeParticleCorrelations {
         return true;
       }
 
-      std::array<float, 2> massArray;
-      std::array<float, 3> dMomArray;
+      std::array<float, 2> massArray{};
+      std::array<float, 3> dMomArray{};
       std::array<float, 3> aMomArray = track.pVector();
       if (trackPID(track)[0] == pionID) {
         massArray = {MassProton, MassPionCharged};
@@ -1284,7 +1284,7 @@ struct ThreeParticleCorrelations {
         return pass;
       }
 
-      double dPhiStar;
+      double dPhiStar = NAN;
       double dPhi = proton.phi() - track.phi();
       double phaseProton = (-0.3 * B * proton.sign()) / (2 * proton.pt());
       double phaseTrack = (-0.3 * B * track.sign()) / (2 * track.pt());
@@ -1292,7 +1292,10 @@ struct ThreeParticleCorrelations {
       double dPhiStarMean = 0;
 
       // Start of the TPC radius loop
-      for (double r = rMin; r <= rMax; r += 0.01) {
+      const double step = 0.01;
+      const int nSteps = static_cast<int>(std::round((rMax - rMin) / step));
+      for (int i = 0; i <= nSteps; ++i) {
+        const double r = rMin + i * step;
         dPhiStar = RecoDecay::constrainAngle(dPhi + std::asin(phaseProton * r) - std::asin(phaseTrack * r), -constants::math::PIHalf);
 
         if (r == rMin) {                              // TPC inner radius

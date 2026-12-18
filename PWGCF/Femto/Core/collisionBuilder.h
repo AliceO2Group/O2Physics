@@ -32,12 +32,17 @@
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
 
+#include <TH1.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -77,11 +82,13 @@ struct ConfCollisionBits : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> isGoodItsLayer3{"isGoodItsLayer3", 0, "number of inactive chips on ITS layer 3 is below maximum allowed value (-1: stored in bitmask; 0 off; 1 on)"};
   o2::framework::Configurable<int> isGoodItsLayer0123{"isGoodItsLayer0123", 0, "numbers of inactive chips on ITS layers 0-3 are below maximum allowed values (-1: stored in bitmask; 0 off; 1 on)"};
   o2::framework::Configurable<int> isGoodItsLayerAll{"isGoodItsLayerAll", 0, "numbers of inactive chips on all ITS layers are below maximum allowed values (-1: stored in bitmask; 0 off; 1 on)"};
+  o2::framework::Configurable<int> qvecCalibrated{"qvecCalibrated", 0, "Q-vector calibrated and FT0 amplitude > 0. Usually redundant with a calibration and centrality 0-100% (-1: stored in bitmask; 0 off; 1 on)"};
   o2::framework::Configurable<std::vector<float>> occupancyMin{"occupancyMin", {}, "Minimum occupancy"};
   o2::framework::Configurable<std::vector<float>> occupancyMax{"occupancyMax", {}, "Maximum occupancy"};
   o2::framework::Configurable<std::vector<float>> sphericityMin{"sphericityMin", {}, "Minimum sphericity"};
   o2::framework::Configurable<std::vector<float>> sphericityMax{"sphericityMax", {}, "Maximum sphericity"};
   o2::framework::Configurable<std::vector<std::string>> triggers{"triggers", {}, "List of all triggers to be used"};
+  o2::framework::Configurable<int> triggerBcTolerance{"triggerBcTolerance", 100, "Tolerance for +-(bc range) around triggered collisions"};
   o2::framework::Configurable<int> eventPlaneAngleDetector{"eventPlaneAngleDetector", 0, "Detector used to estimate the event plane angle: 0 -> FT0C, 1 -> FT0A"};
   o2::framework::Configurable<int> qvecDetector{"qvecDetector", 0, "Detector used to estimate the Q-vector: 0 -> FT0C, 1 -> FT0A"};
   o2::framework::Configurable<int> qvecHarmonic{"qvecHarmonic", 2, "Harmonic n of the Q-vector and event plane angle Psi_n: 2 -> elliptic, 3 -> triangular"};
@@ -137,6 +144,7 @@ enum CollisionSels {
   kOccupancyMax,              ///< Max. occupancy
   kSphericityMin,             ///< Min. sphericity
   kSphericityMax,             ///< Max. sphericity
+  kQvecCalibrated,            ///< Q-vector calibrated and with non-zero amplitude in the detectors used for q and Psi
 
   kTriggers,
 
@@ -144,6 +152,7 @@ enum CollisionSels {
 };
 
 constexpr char ColSelHistName[] = "hCollisionSelection";
+constexpr char GenCollisionSelHistName[] = "hGenCollisionSelection";
 const char colSelsName[] = "Collision Selection Object";
 const std::unordered_map<CollisionSels, std::string> collisionSelectionNames = {
   {kSel8, "Sel8"},
@@ -164,6 +173,7 @@ const std::unordered_map<CollisionSels, std::string> collisionSelectionNames = {
   {kOccupancyMax, "Maximum Occupancy"},
   {kSphericityMin, "Minimum Sphericity"},
   {kSphericityMax, "Maximum Sphericity"},
+  {kQvecCalibrated, "Q-vector calibrated"},
   {kTriggers, "Triggers"}};
 
 /// enum for all collision pre-filters (evaluated in checkFilters, before the selection bitmask)
@@ -235,6 +245,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     // trigger (Zorro) setup
     if (!config.triggers.value.empty()) {
       mUseTrigger = true;
+      mTriggerBcTolerance = config.triggerBcTolerance.value;
       for (size_t i = 0; i < config.triggers.value.size(); ++i) {
         mTriggerNames += config.triggers.value[i];
         if (i != config.triggers.value.size() - 1) {
@@ -279,6 +290,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     this->addSelection(kOccupancyMax, collisionSelectionNames.at(kOccupancyMax), config.occupancyMax.value, limits::kUpperLimit, true, true, false);
     this->addSelection(kSphericityMin, collisionSelectionNames.at(kSphericityMin), config.sphericityMin.value, limits::kLowerLimit, true, true, false);
     this->addSelection(kSphericityMax, collisionSelectionNames.at(kSphericityMax), config.sphericityMax.value, limits::kUpperLimit, true, true, false);
+    this->addSelection(kQvecCalibrated, collisionSelectionNames.at(kQvecCalibrated), config.qvecCalibrated.value);
 
     std::vector<float> triggerValues(config.triggers.value.size(), 1.f);
     this->addSelection(kTriggers, collisionSelectionNames.at(kTriggers), triggerValues, limits::kEqualArray, false, false, true);
@@ -309,7 +321,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
       return;
     }
     LOG(info) << "Init Zorro with Run Number: " << runNumber << "; timestamp: " << timestamp << "; Trigger Names: " << mTriggerNames;
-    mZorro.initCCDB(ccdb.service, runNumber, timestamp, mTriggerNames);
+    mZorro.initCCDB(ccdb.service, runNumber, timestamp, mTriggerNames, mTriggerBcTolerance);
     mZorro.populateHistRegistry(histRegistry, runNumber);
   }
 
@@ -320,7 +332,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     if (!mUseTrigger) {
       return {};
     }
-    return mZorro.getTriggerOfInterestResults(globalBC);
+    return mZorro.getTriggerOfInterestResults(globalBC, mTriggerBcTolerance);
   }
 
   void setMagneticField(int MagField)
@@ -370,6 +382,14 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
   template <modes::System system, typename T>
   void setQvector(T const& col)
   {
+    // the Q-vector producer stores raw Q-vectors without any correction for collisions outside its calibrated centrality
+    // range (isCalibrated = false) and -999 for the components if the amplitude of a detector is (almost) zero. Such
+    // collisions can still contain good particles, so they are only flagged by kQvecCalibrated, which is either stored as a
+    // bit (-1) or used as a filter (1)
+    auto hasAmplitude = [&col](modes::EventShapeDetector detector) {
+      return (detector == modes::EventShapeDetector::kFT0C ? col.sumAmplFT0C() : col.sumAmplFT0A()) > QvecMinAmplitude;
+    };
+    mQvecCalibrated = col.isCalibrated() && hasAmplitude(mQvecDetector) && hasAmplitude(mEventPlaneAngleDetector);
     const auto index = static_cast<std::size_t>(static_cast<int>(mQvecHarmonic) - 2); // n=2 -> 0, n=3 -> 1
     switch (mQvecDetector) {
       case modes::EventShapeDetector::kFT0C:
@@ -384,6 +404,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     }
   }
   [[nodiscard]] float getQvector() const { return mQvec; }
+  void resetQvecCalibrated() { mQvecCalibrated = false; }
 
   /// \brief Event plane angle Psi_n in [0, 2pi/n) for the configured detector and harmonic
   template <modes::System system, typename T>
@@ -487,6 +508,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
     this->evaluateObservable(kOccupancyMax, col.trackOccupancyInTimeRange());
     this->evaluateObservable(kSphericityMin, mSphericity);
     this->evaluateObservable(kSphericityMax, mSphericity);
+    this->evaluateObservable(kQvecCalibrated, static_cast<float>(mQvecCalibrated));
 
     // for the trigger we need to pass an vector of 0 (false) and 1 (true) for all configured trigger selections
     if (!triggerDecisions.empty()) {
@@ -572,6 +594,9 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
   float mSphericity = 0.f;
   float mCentrality = 0.f;
   float mMultiplicity = 0.f;
+  // minimum detector amplitude for a valid Q-vector, the same as in the Q-vector producer (Common/TableProducer/qVectorsTable.cxx)
+  static constexpr float QvecMinAmplitude = 1.0e-8f;
+  bool mQvecCalibrated = false;
   float mQvec = 0.f;
   float mEventPlane = 0.f;
 
@@ -587,6 +612,7 @@ class CollisionSelection : public baseselection::BaseSelection<float, o2::analys
   // trigger (Zorro)
   Zorro mZorro;
   bool mUseTrigger = false;
+  int mTriggerBcTolerance = 100;
   std::string mTriggerNames = std::string("");
 };
 
@@ -631,6 +657,22 @@ class CollisionBuilder
     mGrpPath = confCcdb.grpPath.value;
     mSubGeneratorId = confFilter.subGeneratorId.value;
 
+    if (mSubGeneratorId >= 0) {
+      LOG(warn) << "CollisionFilter.subGeneratorId = " << mSubGeneratorId << " is active: only collisions "
+                << "whose generated collision has this exact sub-generator ID (0 = MB, >0 = injected signal) "
+                << "are kept. This only makes sense for productions with an injected signal, where "
+                << "sub-generator IDs distinguish the injected signal from the underlying event. General-"
+                << "purpose MC never sets a sub-generator ID, so this filter silently discards the entire "
+                << "sample -- with no trace in hCollisionSelection, since that histogram is filled earlier, "
+                << "independent of this check. Check hGenCollisionSelection, and only use this filter on "
+                << "injected-signal productions.";
+
+      mHistRegistry = registry;
+      mHistRegistry->add(static_cast<char const*>(GenCollisionSelHistName), "; ; Entries", o2::framework::HistType::kTH1F, {{2, -0.5, 1.5}});
+      mHistRegistry->get<TH1>(HIST(GenCollisionSelHistName))->GetXaxis()->SetBinLabel(1, "All analyzed");
+      mHistRegistry->get<TH1>(HIST(GenCollisionSelHistName))->GetXaxis()->SetBinLabel(2, "Passed sub-generator ID filter");
+    }
+
     mProducedCollisions = utils::enableTable("FCols_001", confTable.produceCollisions.value, initContext);
     mProducedLiteCollisions = utils::enableTable("FLiteCols_001", confTable.produceLiteCollisions.value, initContext);
     mProducedCollisionMasks = utils::enableTable("FColMasks_001", confTable.produceCollisionMasks.value, initContext);
@@ -663,7 +705,7 @@ class CollisionBuilder
     }
 
     mCollisionSelection.configure(registry, confFilter, confBits, confRct, confCcdb);
-    mCollisionSelection.printSelections(colSelsName);
+    mCollisionSelection.printSelections(static_cast<const char*>(colSelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -695,6 +737,7 @@ class CollisionBuilder
     mCollisionSelection.template setMultiplicity<system>(col);
     mCollisionSelection.template setCentrality<system>(col);
 
+    mCollisionSelection.resetQvecCalibrated();
     if constexpr (utils::HasQvectors<T2>) {
       mCollisionSelection.template setQvector<system>(col);
       mCollisionSelection.template setEventPlane<system>(col);
@@ -725,9 +768,11 @@ class CollisionBuilder
     if (mSubGeneratorId >= 0) {
       if (col.has_mcCollision()) {
         auto mcCol = col.template mcCollision_as<T2>();
+        mHistRegistry->fill(HIST(GenCollisionSelHistName), 0);
         if (mcCol.getSubGeneratorId() != mSubGeneratorId) {
           return false;
         }
+        mHistRegistry->fill(HIST(GenCollisionSelHistName), 1);
       }
     }
 
@@ -814,6 +859,7 @@ class CollisionBuilder
   }
 
   [[nodiscard]] int64_t collisionIndex() const { return mCurrentCollisionIndex; }
+  [[nodiscard]] float magneticField() const { return mMagField; } // nominal L3 field of the current run (kG)
   void reset()
   {
     mCollisionAlreadyFilled = false;
@@ -825,9 +871,12 @@ class CollisionBuilder
   [[nodiscard]] int subGeneratorId() const { return mSubGeneratorId; }
   [[nodiscard]] bool producingCollisions() const { return mProducedCollisions; }
   [[nodiscard]] bool producingLiteCollisions() const { return mProducedLiteCollisions; }
+  [[nodiscard]] bool producingShapes() const { return mProducedShapes; }
+  [[nodiscard]] bool producingLiteShapes() const { return mProducedLiteShapes; }
 
  private:
   CollisionSelection<SelectionHistName, FilterHistName> mCollisionSelection;
+  o2::framework::HistogramRegistry* mHistRegistry = nullptr;
   bool mCollisionAlreadyFilled = false;
   int64_t mCurrentCollisionIndex = -1;
   int mRunNumber = -1;
@@ -850,6 +899,16 @@ class CollisionBuilder
 struct CollisionBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::StoredFCols> producedCollision;
   o2::framework::Produces<o2::aod::StoredFColMasks> producedCollisionMask;
+  // event shape (Qvec/EventPlaneAngle), copied through if the input collision type has it joined
+  // (same compile-time-detected, opt-in-by-type pattern as trackBuilder's producedTrackMass)
+  o2::framework::Produces<o2::aod::StoredFColShapes> producedShapes;
+};
+
+// configurable for uniform collision downsampling
+struct ConfCollisionDownsampling : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("CollisionDownsampling");
+  o2::framework::Configurable<float> fraction{"fraction", 1.f, "Fraction of collisions (that already passed all other selections) to keep via uniform random downsampling. 1 = keep all (default, no-op), 0 = keep none."};
+  o2::framework::Configurable<int64_t> seed{"seed", 0, "Seed for the downsampling RNG. Set to 0 to generate a unique seed from the current time, or to a fixed positive value for reproducible downsampling."};
 };
 
 class CollisionBuilderDerivedToDerived
@@ -857,6 +916,24 @@ class CollisionBuilderDerivedToDerived
  public:
   CollisionBuilderDerivedToDerived() = default;
   ~CollisionBuilderDerivedToDerived() = default;
+
+  void init(ConfCollisionDownsampling const& confDownsampling)
+  {
+    mFraction = confDownsampling.fraction.value;
+    uint64_t randomSeed = confDownsampling.seed.value == 0
+                            ? static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count())
+                            : static_cast<uint64_t>(confDownsampling.seed.value);
+    mRng = std::mt19937(randomSeed);
+  }
+
+  /// \return true if this collision is randomly rejected by the configured downsampling fraction
+  bool collisionFailsDownsampling()
+  {
+    if (mFraction >= 1.f) {
+      return false;
+    }
+    return mDist(mRng) >= mFraction;
+  }
 
   template <typename T1, typename T2>
   void processCollision(T1& col, T2& newCollisionTable)
@@ -866,7 +943,15 @@ class CollisionBuilderDerivedToDerived
                                         col.cent(),
                                         col.magField());
     newCollisionTable.producedCollisionMask(col.mask());
+    if constexpr (utils::HasEventShape<T1>) {
+      newCollisionTable.producedShapes(col.qvec(), col.eventPlaneAngle());
+    }
   }
+
+ private:
+  float mFraction = 1.f;
+  std::mt19937 mRng;
+  std::uniform_real_distribution<float> mDist{0.f, 1.f};
 };
 
 } // namespace o2::analysis::femto::collisionbuilder

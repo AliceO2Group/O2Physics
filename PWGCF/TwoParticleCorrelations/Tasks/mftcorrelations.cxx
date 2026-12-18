@@ -185,8 +185,8 @@ struct Mftcorrelations {
 
   HistogramRegistry registry{"registry"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   struct Config {
     THn* mEfficiencyTrigger = nullptr;

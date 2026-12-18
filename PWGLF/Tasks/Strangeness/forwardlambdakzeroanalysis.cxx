@@ -1296,7 +1296,7 @@ struct forwardlambdakzeroanalysis {
     if (v0Selections.armPodBandUseBeta && pTot > 1e-3f) {
       alphaHalfWidth *= std::hypot(pTot, massMother) / pTot; // 1 / beta of the candidate
     }
-    return ArmenterosEllipse{2.f * energyPositive / massMother - 1.f, alphaHalfWidth, qStar};
+    return ArmenterosEllipse{.alphaCenter = 2.f * energyPositive / massMother - 1.f, .alphaHalfWidth = alphaHalfWidth, .qStar = qStar};
   }
 
   // Normalised distance to the centre of the ideal ellipse, measured with its two half-axes scaled

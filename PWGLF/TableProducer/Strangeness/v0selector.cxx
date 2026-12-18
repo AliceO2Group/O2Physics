@@ -251,7 +251,7 @@ struct V0SelectorTask {
     std::vector<float> mincuts = {rmin, ctaumin, cospamin, dcadmin, dcapmin, dcanmin};
     std::vector<float> maxcuts = {rmax, ctaumax, cospamax, dcadmax, dcapmax, dcanmax};
 
-    if (competingMassCuts) {
+    if (massCuts) {
       vals.push_back(v0.mAntiLambda());
       mincuts.push_back(AntiLambdaMassLowVals->at(ptBin));
       maxcuts.push_back(AntiLambdaMassHighVals->at(ptBin));

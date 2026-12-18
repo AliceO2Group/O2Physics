@@ -32,7 +32,7 @@ using namespace o2::framework;
 
 struct HmpidAbsCrossSection {
 
-  HistogramRegistry registryDA{"registryDA", {}, OutputObjHandlingPolicy::AnalysisObject};
+  HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   Configurable<float> minReqClusterITS{"minReqClusterITS", 4.0, "min number of clusters required in ITS"};
   Configurable<float> minTPCnClsFound{"minTPCnClsFound", 50.0f, "minTPCnClsFound"};
@@ -51,6 +51,9 @@ struct HmpidAbsCrossSection {
   Configurable<float> nsigmaTPCMax{"nsigmaTPCMax", +3.0, "nsigmaTPCMax"};
   Configurable<float> nsigmaTOFMin{"nsigmaTOFMin", -3.0, "nsigmaTOFMin"};
   Configurable<float> nsigmaTOFMax{"nsigmaTOFMax", +3.0, "nsigmaTOFMax"};
+
+  Configurable<bool> circularCut{"circularCut", false, "Use circular PID cut"};
+  Configurable<float> nsigmaRadius{"nsigmaRadius", 3.0f, "Radius of circular PID cut"};
 
   // Particle species selection
   Configurable<std::string> particleSpecies{"particleSpecies", "de", "Particle species: de (deuteron), pr (proton), pi (pion), ka (kaon)"};
@@ -79,6 +82,11 @@ struct HmpidAbsCrossSection {
 
   Configurable<LabeledArray<float>> residualOffsets{"residualOffsets", LabeledArray<float>{Array2D<float>{std::vector<float>(MaxOffsetBins * OffsetColumns, UnsetOffset), MaxOffsetBins, OffsetColumns}, makeOffsetRowLabels(), {"xPosR2", "yPosR2", "xNegR2", "yNegR2", "xPosR4", "yPosR4", "xNegR4", "yNegR4"}}, "Residual offsets by momentum bin, chamber and charge"};
 
+  // Configurables for QA selection
+  Configurable<float> qMipMin{"qMipMin", 200.0f, "minimum MIP charge for QA selection"};
+  Configurable<float> qMipMax{"qMipMax", 2500.0f, "maximum MIP charge for QA selection"};
+  Configurable<float> cutDistanceMipTrack{"cutDistanceMipTrack", 30.0f, "maximum raw MIP-track distance for QA selection"};
+
   // Configurables for plotting
   Configurable<int> momNBins{"momNBins", 450, "Momentum bins"};
   Configurable<float> momMin{"momMin", 0.5f, "Momentum min"};
@@ -97,11 +105,20 @@ struct HmpidAbsCrossSection {
   Configurable<float> nSigmaTOFMaxPlot{"nSigmaTOFMaxPlot", 5.0f, "nSigmaTOF max"};
 
   static constexpr int Rich2 = 2, Rich4 = 4;
-  // static constexpr Rich0 = 0, Rich1 = 1, Rich3 = 3, Rich5 = 5, Rich6 = 6;
-  // static constexpr int Nch = 7;
 
   void init(o2::framework::InitContext const&)
   {
+    // Validate the active PID configuration
+    if (circularCut) {
+      if (!std::isfinite(nsigmaRadius.value) || nsigmaRadius.value <= 0.f) {
+        LOGF(fatal, "nsigmaRadius must be finite and positive");
+      }
+    } else {
+      if (!std::isfinite(nsigmaTPCMin.value) || !std::isfinite(nsigmaTPCMax.value) || nsigmaTPCMin.value > nsigmaTPCMax.value || !std::isfinite(nsigmaTOFMin.value) || !std::isfinite(nsigmaTOFMax.value) || nsigmaTOFMin.value > nsigmaTOFMax.value) {
+        LOGF(fatal, "Invalid rectangular PID limits");
+      }
+    }
+
     // Axes for histograms
     AxisSpec axisMom{momNBins, momMin, momMax, "#it{p} (GeV/#it{c})", "axisMom"};
     AxisSpec axisDeltaR{deltaRNBins, deltaRMin, deltaRMax, "#Delta R (cm)", "axisDeltaR"};
@@ -109,68 +126,69 @@ struct HmpidAbsCrossSection {
     AxisSpec axisNsigmaTPC{nSigmaTPCNBins, nSigmaTPCMinPlot, nSigmaTPCMaxPlot, "n#sigma_{TPC}", "axisNsigmaTPC"};
     AxisSpec axisChamber{10, -1.5, 8.5, "Chamber number", "axisChamber"};
 
-    // 1D integrated histograms (quick view)
-    registryDA.add("incoming_Pos_8cm", "incoming_Pos_8cm", HistType::kTH1F, {axisMom});
-    registryDA.add("incoming_Pos_4cm", "incoming_Pos_4cm", HistType::kTH1F, {axisMom});
+    // Incoming particle momentum distributions
+    registry.add("incoming_Pos_4cm", "incoming_Pos_4cm", HistType::kTH1F, {axisMom});
+    registry.add("incoming_Pos_8cm", "incoming_Pos_8cm", HistType::kTH1F, {axisMom});
+    registry.add("incoming_Neg_4cm", "incoming_Neg_4cm", HistType::kTH1F, {axisMom});
+    registry.add("incoming_Neg_8cm", "incoming_Neg_8cm", HistType::kTH1F, {axisMom});
 
-    registryDA.add("DeltaR_Pos_8cm", "DeltaR_Pos_8cm", HistType::kTH1F, {axisDeltaR});
-    registryDA.add("DeltaR_Pos_4cm", "DeltaR_Pos_4cm", HistType::kTH1F, {axisDeltaR});
+    // Integrated DeltaR distributions
+    registry.add("DeltaR_Pos_4cm", "DeltaR_Pos_4cm", HistType::kTH1F, {axisDeltaR});
+    registry.add("DeltaR_Pos_8cm", "DeltaR_Pos_8cm", HistType::kTH1F, {axisDeltaR});
+    registry.add("DeltaR_Neg_4cm", "DeltaR_Neg_4cm", HistType::kTH1F, {axisDeltaR});
+    registry.add("DeltaR_Neg_8cm", "DeltaR_Neg_8cm", HistType::kTH1F, {axisDeltaR});
 
-    registryDA.add("incoming_Neg_8cm", "incoming_Neg_8cm", HistType::kTH1F, {axisMom});
-    registryDA.add("incoming_Neg_4cm", "incoming_Neg_4cm", HistType::kTH1F, {axisMom});
+    // Chamber efficiency
+    registry.add("hMomentumDistributionAllRich2Pos", "hMomentumDistributionAllRich2Pos", HistType::kTH1F, {axisMom});
+    registry.add("hMomentumDistributionAllRich2Neg", "hMomentumDistributionAllRich2Neg", HistType::kTH1F, {axisMom});
+    registry.add("hMomentumDistributionCutRich2Pos", "hMomentumDistributionCutRich2Pos", HistType::kTH1F, {axisMom});
+    registry.add("hMomentumDistributionCutRich2Neg", "hMomentumDistributionCutRich2Neg", HistType::kTH1F, {axisMom});
 
-    registryDA.add("DeltaR_Neg_8cm", "DeltaR_Neg_8cm", HistType::kTH1F, {axisDeltaR});
-    registryDA.add("DeltaR_Neg_4cm", "DeltaR_Neg_4cm", HistType::kTH1F, {axisDeltaR});
+    registry.add("hMomentumDistributionAllRich4Pos", "hMomentumDistributionAllRich4Pos", HistType::kTH1F, {axisMom});
+    registry.add("hMomentumDistributionAllRich4Neg", "hMomentumDistributionAllRich4Neg", HistType::kTH1F, {axisMom});
+    registry.add("hMomentumDistributionCutRich4Pos", "hMomentumDistributionCutRich4Pos", HistType::kTH1F, {axisMom});
+    registry.add("hMomentumDistributionCutRich4Neg", "hMomentumDistributionCutRich4Neg", HistType::kTH1F, {axisMom});
 
-    // Positive candidates histograms
-    registryDA.add("nSigmaTPC_vs_momHMPID_PreCut_Pos_8cm", "nSigmaTPC_vs_momHMPID_PreCut_Pos_8cm", HistType::kTH2F, {axisMom, axisNsigmaTPC});
-    registryDA.add("nSigmaTOF_vs_momHMPID_PreCut_Pos_8cm", "nSigmaTOF_vs_momHMPID_PreCut_Pos_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
-    registryDA.add("nSigmaTPC_vs_momHMPID_PreCut_Pos_4cm", "nSigmaTPC_vs_momHMPID_PreCut_Pos_4cm", HistType::kTH2F, {axisMom, axisNsigmaTPC});
-    registryDA.add("nSigmaTOF_vs_momHMPID_PreCut_Pos_4cm", "nSigmaTOF_vs_momHMPID_PreCut_Pos_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    // PID PreCut: nSigmaTPC, nSigmaTOF, p, chamber
+    registry.add("pidTPC_TOF_p_ch_PreCut_Pos", "pidTPC_TOF_p_ch_PreCut_Pos", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber});
+    registry.add("pidTPC_TOF_p_ch_PreCut_Neg", "pidTPC_TOF_p_ch_PreCut_Neg", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber});
 
-    // TPC only candidates histograms
-    registryDA.add("nSigmaTOF_vs_momHMPID_TPCOnly_Pos_8cm", "nSigmaTOF_vs_momHMPID_TPCOnly_Pos_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
-    registryDA.add("nSigmaTOF_vs_momHMPID_TPCOnly_Pos_4cm", "nSigmaTOF_vs_momHMPID_TPCOnly_Pos_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    // PID TPCOnly (rectangular selection only)
+    if (!circularCut) {
+      registry.add("pidTPC_TOF_p_ch_TPCOnly_Pos", "pidTPC_TOF_p_ch_TPCOnly_Pos", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber});
+      registry.add("pidTPC_TOF_p_ch_TPCOnly_Neg", "pidTPC_TOF_p_ch_TPCOnly_Neg", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber});
+    }
 
-    // after TPC+TOF cuts candidates histograms
-    registryDA.add("nSigmaTOF_vs_momHMPID_Pos_8cm", "nSigmaTOF_vs_momHMPID_Pos_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
-    registryDA.add("nSigmaTOF_vs_momHMPID_Pos_4cm", "nSigmaTOF_vs_momHMPID_Pos_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    // PID PostCut
+    registry.add("pidTPC_TOF_p_ch_PostCut_Pos", "pidTPC_TOF_p_ch_PostCut_Pos", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber});
+    registry.add("pidTPC_TOF_p_ch_PostCut_Neg", "pidTPC_TOF_p_ch_PostCut_Neg", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber});
 
-    registryDA.add("DeltaR_vs_momHMPID_Pos_8cm", "DeltaR_vs_momHMPID_Pos_8cm", HistType::kTH2F, {axisMom, axisDeltaR});
-    registryDA.add("DeltaR_vs_momHMPID_Pos_4cm", "DeltaR_vs_momHMPID_Pos_4cm", HistType::kTH2F, {axisMom, axisDeltaR});
+    // Selected nSigmaTOF vs HMPID momentum (after PID and Q cut)
+    registry.add("nSigmaTOF_vs_momHMPID_Pos_4cm", "nSigmaTOF_vs_momHMPID_Pos_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    registry.add("nSigmaTOF_vs_momHMPID_Pos_8cm", "nSigmaTOF_vs_momHMPID_Pos_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    registry.add("nSigmaTOF_vs_momHMPID_Neg_4cm", "nSigmaTOF_vs_momHMPID_Neg_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    registry.add("nSigmaTOF_vs_momHMPID_Neg_8cm", "nSigmaTOF_vs_momHMPID_Neg_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
 
-    // corrected residuals distributions
-    registryDA.add("residualsX_Vs_momentum_Pos_8cm", "residualsX_Vs_momentum_Pos_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
-    registryDA.add("residualsY_Vs_momentum_Pos_8cm", "residualsY_Vs_momentum_Pos_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
-    registryDA.add("residualsX_Vs_momentum_Pos_4cm", "residualsX_Vs_momentum_Pos_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
-    registryDA.add("residualsY_Vs_momentum_Pos_4cm", "residualsY_Vs_momentum_Pos_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
+    // DeltaR vs HMPID momentum
+    registry.add("DeltaR_vs_momHMPID_Pos_4cm", "DeltaR_vs_momHMPID_Pos_4cm", HistType::kTH2F, {axisMom, axisDeltaR});
+    registry.add("DeltaR_vs_momHMPID_Pos_8cm", "DeltaR_vs_momHMPID_Pos_8cm", HistType::kTH2F, {axisMom, axisDeltaR});
+    registry.add("DeltaR_vs_momHMPID_Neg_4cm", "DeltaR_vs_momHMPID_Neg_4cm", HistType::kTH2F, {axisMom, axisDeltaR});
+    registry.add("DeltaR_vs_momHMPID_Neg_8cm", "DeltaR_vs_momHMPID_Neg_8cm", HistType::kTH2F, {axisMom, axisDeltaR});
 
-    // Negative candidates histograms
-    registryDA.add("nSigmaTPC_vs_momHMPID_PreCut_Neg_8cm", "nSigmaTPC_vs_momHMPID_PreCut_Neg_8cm", HistType::kTH2F, {axisMom, axisNsigmaTPC});
-    registryDA.add("nSigmaTOF_vs_momHMPID_PreCut_Neg_8cm", "nSigmaTOF_vs_momHMPID_PreCut_Neg_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
-    registryDA.add("nSigmaTPC_vs_momHMPID_PreCut_Neg_4cm", "nSigmaTPC_vs_momHMPID_PreCut_Neg_4cm", HistType::kTH2F, {axisMom, axisNsigmaTPC});
-    registryDA.add("nSigmaTOF_vs_momHMPID_PreCut_Neg_4cm", "nSigmaTOF_vs_momHMPID_PreCut_Neg_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    // Corrected residuals vs momentum
+    registry.add("residualsX_Vs_momentum_Pos_4cm", "residualsX_Vs_momentum_Pos_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
+    registry.add("residualsY_Vs_momentum_Pos_4cm", "residualsY_Vs_momentum_Pos_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
+    registry.add("residualsX_Vs_momentum_Pos_8cm", "residualsX_Vs_momentum_Pos_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
+    registry.add("residualsY_Vs_momentum_Pos_8cm", "residualsY_Vs_momentum_Pos_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
 
-    // TPC only candidates histograms
-    registryDA.add("nSigmaTOF_vs_momHMPID_TPCOnly_Neg_8cm", "nSigmaTOF_vs_momHMPID_TPCOnly_Neg_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
-    registryDA.add("nSigmaTOF_vs_momHMPID_TPCOnly_Neg_4cm", "nSigmaTOF_vs_momHMPID_TPCOnly_Neg_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
+    registry.add("residualsX_Vs_momentum_Neg_4cm", "residualsX_Vs_momentum_Neg_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
+    registry.add("residualsY_Vs_momentum_Neg_4cm", "residualsY_Vs_momentum_Neg_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
+    registry.add("residualsX_Vs_momentum_Neg_8cm", "residualsX_Vs_momentum_Neg_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
+    registry.add("residualsY_Vs_momentum_Neg_8cm", "residualsY_Vs_momentum_Neg_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
 
-    // after TPC+TOF cuts candidates histograms
-    registryDA.add("nSigmaTOF_vs_momHMPID_Neg_8cm", "nSigmaTOF_vs_momHMPID_Neg_8cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
-    registryDA.add("nSigmaTOF_vs_momHMPID_Neg_4cm", "nSigmaTOF_vs_momHMPID_Neg_4cm", HistType::kTH2F, {axisMom, axisNsigmaTOF});
-
-    registryDA.add("DeltaR_vs_momHMPID_Neg_8cm", "DeltaR_vs_momHMPID_Neg_8cm", HistType::kTH2F, {axisMom, axisDeltaR});
-    registryDA.add("DeltaR_vs_momHMPID_Neg_4cm", "DeltaR_vs_momHMPID_Neg_4cm", HistType::kTH2F, {axisMom, axisDeltaR});
-
-    // corrected residuals distributions
-    registryDA.add("residualsX_Vs_momentum_Neg_8cm", "residualsX_Vs_momentum_Neg_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
-    registryDA.add("residualsY_Vs_momentum_Neg_8cm", "residualsY_Vs_momentum_Neg_8cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
-    registryDA.add("residualsX_Vs_momentum_Neg_4cm", "residualsX_Vs_momentum_Neg_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "x_{mip} - x_{track} (cm)"}});
-    registryDA.add("residualsY_Vs_momentum_Neg_4cm", "residualsY_Vs_momentum_Neg_4cm", HistType::kTH2F, {axisMom, {400, -20.0f, 20.0f, "y_{mip} - y_{track} (cm)"}});
-
-    // nsigma TPC vs nsigma TOF for candidates
-    registryDA.add("pidTPC_TOF_p_ch_Pos", "pidTPC_TOF_p_ch_Pos", HistType::kTHnSparseF, {axisMom, axisNsigmaTPC, axisNsigmaTOF, axisChamber});
-    registryDA.add("pidTPC_TOF_p_ch_Neg", "pidTPC_TOF_p_ch_Neg", HistType::kTHnSparseF, {axisMom, axisNsigmaTPC, axisNsigmaTOF, axisChamber});
+    // Final sparse: nSigmaTPC, nSigmaTOF, p, chamber, DeltaR (after Q cut)
+    registry.add("nSigmaTPC_TOF_p_ch_deltaR_Pos", "nSigmaTPC_TOF_p_ch_deltaR_Pos", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber, axisDeltaR});
+    registry.add("nSigmaTPC_TOF_p_ch_deltaR_Neg", "nSigmaTPC_TOF_p_ch_deltaR_Neg", HistType::kTHnSparseF, {axisNsigmaTPC, axisNsigmaTOF, axisMom, axisChamber, axisDeltaR});
   } // end init
 
   void process(aod::HmpidAnalysis const& hmpidTable)
@@ -207,6 +225,7 @@ struct HmpidAbsCrossSection {
       // -------------------------
       const float momHmpid = hmpid.momentumHmpid();
       const float momAbs = std::abs(momHmpid);
+      const float momTrackAbs = hmpid.momentumTrack();
 
       const int chamber = static_cast<int>(hmpid.chamber());
       const bool isPos = momHmpid > 0;
@@ -242,18 +261,50 @@ struct HmpidAbsCrossSection {
       const float dxCorr = (hmpid.xMip() - hmpid.xTrack()) - usedOffsetX;
       const float dyCorr = (hmpid.yMip() - hmpid.yTrack()) - usedOffsetY;
       const float drCorr = std::hypot(dxCorr, dyCorr);
+      const bool passQ = hmpid.chargeMip() > qMipMin && hmpid.chargeMip() < qMipMax;
+      const bool passDistance = drCorr < cutDistanceMipTrack;
 
-      // check only HMPID chamber with an absorber (only RICH 2 (4cm abs) and RICH4 (8cm abs))
-      if (chamber != Rich2 && chamber != Rich4) {
-        continue;
+      // Chamber efficiency
+      if (isPos) {
+        if (chamber == Rich2) {
+          registry.fill(HIST("hMomentumDistributionAllRich2Pos"), momTrackAbs);
+          if (passQ && passDistance) {
+            registry.fill(HIST("hMomentumDistributionCutRich2Pos"), momTrackAbs);
+          }
+        }
+        if (chamber == Rich4) {
+          registry.fill(HIST("hMomentumDistributionAllRich4Pos"), momTrackAbs);
+          if (passQ && passDistance) {
+            registry.fill(HIST("hMomentumDistributionCutRich4Pos"), momTrackAbs);
+          }
+        }
+      }
+      if (isNeg) {
+        if (chamber == Rich2) {
+          registry.fill(HIST("hMomentumDistributionAllRich2Neg"), momTrackAbs);
+          if (passQ && passDistance) {
+            registry.fill(HIST("hMomentumDistributionCutRich2Neg"), momTrackAbs);
+          }
+        }
+        if (chamber == Rich4) {
+          registry.fill(HIST("hMomentumDistributionAllRich4Neg"), momTrackAbs);
+          if (passQ && passDistance) {
+            registry.fill(HIST("hMomentumDistributionCutRich4Neg"), momTrackAbs);
+          }
+        }
       }
 
-      // select particle species
+      // Pb-Pb collisions centrality requirement
+      if (collisionsPbPb) {
+        if (hmpid.centrality() < centralityCut) {
+          continue;
+        }
+      }
 
+      // Select particle species
       float nSigmaTPC = 0.f;
       float nSigmaTOF = 0.f;
 
-      // Select particle species
       if (particleSpecies.value == "de") {
         nSigmaTPC = hmpid.tpcNSigmaDe();
         nSigmaTOF = hmpid.tofNSigmaDe();
@@ -267,123 +318,114 @@ struct HmpidAbsCrossSection {
         nSigmaTPC = hmpid.tpcNSigmaKa();
         nSigmaTOF = hmpid.tofNSigmaKa();
       } else {
-        LOGF(fatal, "Invalid particle species: %s",
-             particleSpecies.value.c_str());
+        LOGF(fatal, "Invalid particle species: %s", particleSpecies.value.c_str());
       }
 
-      // -------------------------
-      // nsigma distributions pre-cuts
-      // -------------------------
-      if (isPos) {
-        registryDA.fill(HIST("pidTPC_TOF_p_ch_Pos"), momAbs, nSigmaTPC, nSigmaTOF, chamber);
-        if (chamber == Rich2) {
-          registryDA.fill(HIST("nSigmaTPC_vs_momHMPID_PreCut_Pos_4cm"), momAbs, nSigmaTPC);
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_PreCut_Pos_4cm"), momAbs, nSigmaTOF);
-        }
-        if (chamber == Rich4) {
-          registryDA.fill(HIST("nSigmaTPC_vs_momHMPID_PreCut_Pos_8cm"), momAbs, nSigmaTPC);
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_PreCut_Pos_8cm"), momAbs, nSigmaTOF);
-        }
-      }
-      if (isNeg) {
-        registryDA.fill(HIST("pidTPC_TOF_p_ch_Neg"), momAbs, nSigmaTPC, nSigmaTOF, chamber);
-        if (chamber == Rich2) {
-          registryDA.fill(HIST("nSigmaTPC_vs_momHMPID_PreCut_Neg_4cm"), momAbs, nSigmaTPC);
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_PreCut_Neg_4cm"), momAbs, nSigmaTOF);
-        }
-        if (chamber == Rich4) {
-          registryDA.fill(HIST("nSigmaTPC_vs_momHMPID_PreCut_Neg_8cm"), momAbs, nSigmaTPC);
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_PreCut_Neg_8cm"), momAbs, nSigmaTOF);
-        }
-      }
-
-      // -------------------------
-      // deuteron candidate cuts - TPC
-      // -------------------------
-      if (nSigmaTPC < nsigmaTPCMin || nSigmaTPC > nsigmaTPCMax) {
+      // Reject non-finite PID values; finite out-of-range values are retained in PreCut.
+      if (!std::isfinite(nSigmaTPC) || !std::isfinite(nSigmaTOF)) {
         continue;
       }
 
-      // -------------------------
-      // post TPC cut
-      // -------------------------
+      // PID PreCut (before either PID selection)
       if (isPos) {
-        if (chamber == Rich2) {
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_TPCOnly_Pos_8cm"), momAbs, nSigmaTOF);
-        }
-        if (chamber == Rich4) {
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_TPCOnly_Pos_4cm"), momAbs, nSigmaTOF);
-        }
+        registry.fill(HIST("pidTPC_TOF_p_ch_PreCut_Pos"), nSigmaTPC, nSigmaTOF, momAbs, chamber);
       }
       if (isNeg) {
-        if (chamber == Rich2) {
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_TPCOnly_Neg_8cm"), momAbs, nSigmaTOF);
-        }
-        if (chamber == Rich4) {
-          registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_TPCOnly_Neg_4cm"), momAbs, nSigmaTOF);
-        }
+        registry.fill(HIST("pidTPC_TOF_p_ch_PreCut_Neg"), nSigmaTPC, nSigmaTOF, momAbs, chamber);
       }
 
-      // -------------------------
-      // deuteron candidate cuts - TOF
-      // -------------------------
-      if (nSigmaTOF < nsigmaTOFMin || nSigmaTOF > nsigmaTOFMax) {
-        continue;
-      }
+      // PID selection
+      if (!circularCut) {
+        // Rectangular selection: TPC first, then TOF
+        if (nSigmaTPC < nsigmaTPCMin || nSigmaTPC > nsigmaTPCMax) {
+          continue;
+        }
 
-      // Pb-Pb collisions centrality requirement
-      if (collisionsPbPb) {
-        if (hmpid.centrality() < centralityCut) {
+        // TPCOnly: filled exclusively for rectangular selection
+        if (isPos) {
+          registry.fill(HIST("pidTPC_TOF_p_ch_TPCOnly_Pos"), nSigmaTPC, nSigmaTOF, momAbs, chamber);
+        }
+        if (isNeg) {
+          registry.fill(HIST("pidTPC_TOF_p_ch_TPCOnly_Neg"), nSigmaTPC, nSigmaTOF, momAbs, chamber);
+        }
+
+        if (nSigmaTOF < nsigmaTOFMin || nSigmaTOF > nsigmaTOFMax) {
+          continue;
+        }
+      } else {
+        // Circular selection: one combined cut, without an independent TPC cut
+        if (std::hypot(nSigmaTPC, nSigmaTOF) > nsigmaRadius) {
           continue;
         }
       }
 
+      // PID PostCut (same reference selection as PreCut, before the MIP charge cut)
+      if (isPos) {
+        registry.fill(HIST("pidTPC_TOF_p_ch_PostCut_Pos"), nSigmaTPC, nSigmaTOF, momAbs, chamber);
+      }
+      if (isNeg) {
+        registry.fill(HIST("pidTPC_TOF_p_ch_PostCut_Neg"), nSigmaTPC, nSigmaTOF, momAbs, chamber);
+      }
+
+      // MIP charge requirement for consistency with chamber efficiency estimation
+      if (!passQ) {
+        continue;
+      }
+
+      // Final PID and DeltaR sparse: nSigmaTPC, nSigmaTOF, p, chamber, DeltaR
+      if (isPos) {
+        registry.fill(HIST("nSigmaTPC_TOF_p_ch_deltaR_Pos"), nSigmaTPC, nSigmaTOF, momAbs, chamber, drCorr);
+      }
+      if (isNeg) {
+        registry.fill(HIST("nSigmaTPC_TOF_p_ch_deltaR_Neg"), nSigmaTPC, nSigmaTOF, momAbs, chamber, drCorr);
+      }
+
       // Fill distributions for absorption cross section measurement
       if (isPos && chamber == Rich4) {
-        registryDA.fill(HIST("incoming_Pos_8cm"), momAbs);
-        registryDA.fill(HIST("DeltaR_Pos_8cm"), drCorr);
-        registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_Pos_8cm"), momAbs, nSigmaTOF);
-        registryDA.fill(HIST("DeltaR_vs_momHMPID_Pos_8cm"), momAbs, drCorr);
-        registryDA.fill(HIST("residualsX_Vs_momentum_Pos_8cm"), momAbs, dxCorr);
-        registryDA.fill(HIST("residualsY_Vs_momentum_Pos_8cm"), momAbs, dyCorr);
+        registry.fill(HIST("incoming_Pos_8cm"), momAbs);
+        registry.fill(HIST("nSigmaTOF_vs_momHMPID_Pos_8cm"), momAbs, nSigmaTOF);
+        registry.fill(HIST("DeltaR_Pos_8cm"), drCorr);
+        registry.fill(HIST("DeltaR_vs_momHMPID_Pos_8cm"), momAbs, drCorr);
+        registry.fill(HIST("residualsX_Vs_momentum_Pos_8cm"), momAbs, dxCorr);
+        registry.fill(HIST("residualsY_Vs_momentum_Pos_8cm"), momAbs, dyCorr);
       }
 
       if (isNeg && chamber == Rich4) {
-        registryDA.fill(HIST("incoming_Neg_8cm"), momAbs);
-        registryDA.fill(HIST("DeltaR_Neg_8cm"), drCorr);
-        registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_Neg_8cm"), momAbs, nSigmaTOF);
-        registryDA.fill(HIST("DeltaR_vs_momHMPID_Neg_8cm"), momAbs, drCorr);
+        registry.fill(HIST("incoming_Neg_8cm"), momAbs);
+        registry.fill(HIST("nSigmaTOF_vs_momHMPID_Neg_8cm"), momAbs, nSigmaTOF);
+        registry.fill(HIST("DeltaR_Neg_8cm"), drCorr);
+        registry.fill(HIST("DeltaR_vs_momHMPID_Neg_8cm"), momAbs, drCorr);
 
-        registryDA.fill(HIST("residualsX_Vs_momentum_Neg_8cm"), momAbs, dxCorr);
-        registryDA.fill(HIST("residualsY_Vs_momentum_Neg_8cm"), momAbs, dyCorr);
+        registry.fill(HIST("residualsX_Vs_momentum_Neg_8cm"), momAbs, dxCorr);
+        registry.fill(HIST("residualsY_Vs_momentum_Neg_8cm"), momAbs, dyCorr);
       }
 
       if (isPos && chamber == Rich2) {
-        registryDA.fill(HIST("incoming_Pos_4cm"), momAbs);
-        registryDA.fill(HIST("DeltaR_Pos_4cm"), drCorr);
-        registryDA.fill(HIST("DeltaR_vs_momHMPID_Pos_4cm"), momAbs, drCorr);
-        registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_Pos_4cm"), momAbs, nSigmaTOF);
+        registry.fill(HIST("incoming_Pos_4cm"), momAbs);
+        registry.fill(HIST("nSigmaTOF_vs_momHMPID_Pos_4cm"), momAbs, nSigmaTOF);
+        registry.fill(HIST("DeltaR_Pos_4cm"), drCorr);
+        registry.fill(HIST("DeltaR_vs_momHMPID_Pos_4cm"), momAbs, drCorr);
 
-        registryDA.fill(HIST("residualsX_Vs_momentum_Pos_4cm"), momAbs, dxCorr);
-        registryDA.fill(HIST("residualsY_Vs_momentum_Pos_4cm"), momAbs, dyCorr);
+        registry.fill(HIST("residualsX_Vs_momentum_Pos_4cm"), momAbs, dxCorr);
+        registry.fill(HIST("residualsY_Vs_momentum_Pos_4cm"), momAbs, dyCorr);
       }
 
       if (isNeg && chamber == Rich2) {
-        registryDA.fill(HIST("incoming_Neg_4cm"), momAbs);
-        registryDA.fill(HIST("DeltaR_Neg_4cm"), drCorr);
-        registryDA.fill(HIST("DeltaR_vs_momHMPID_Neg_4cm"), momAbs, drCorr);
-        registryDA.fill(HIST("nSigmaTOF_vs_momHMPID_Neg_4cm"), momAbs, nSigmaTOF);
+        registry.fill(HIST("incoming_Neg_4cm"), momAbs);
+        registry.fill(HIST("nSigmaTOF_vs_momHMPID_Neg_4cm"), momAbs, nSigmaTOF);
+        registry.fill(HIST("DeltaR_Neg_4cm"), drCorr);
+        registry.fill(HIST("DeltaR_vs_momHMPID_Neg_4cm"), momAbs, drCorr);
 
-        registryDA.fill(HIST("residualsX_Vs_momentum_Neg_4cm"), momAbs, dxCorr);
-        registryDA.fill(HIST("residualsY_Vs_momentum_Neg_4cm"), momAbs, dyCorr);
+        registry.fill(HIST("residualsX_Vs_momentum_Neg_4cm"), momAbs, dxCorr);
+        registry.fill(HIST("residualsY_Vs_momentum_Neg_4cm"), momAbs, dyCorr);
       }
     } // end of loop over hmpidTable
   } // end of process
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
   return WorkflowSpec{
-    adaptAnalysisTask<HmpidAbsCrossSection>(cfgc),
+    adaptAnalysisTask<HmpidAbsCrossSection>(context),
   };
 }

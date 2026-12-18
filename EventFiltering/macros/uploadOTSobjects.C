@@ -91,7 +91,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
       TTree* cefpTree = dynamic_cast<TTree*>(bcRangesFile->Get(Form("%s/selectedBC", key->GetName())));
       if (!cefpTree)
         continue;
-      ZorroHelper bci;
+      ZorroHelper bci{};
       cefpTree->SetBranchAddress("bcAO2D", &bci.bcAOD);
       cefpTree->SetBranchAddress("bcEvSel", &bci.bcEvSel);
       if (cefpTree->GetBranch("selMask") && cefpTree->GetBranch("triMask")) {
@@ -137,7 +137,7 @@ void uploadOTSobjects(std::string inputList, const std::string& passName, bool u
             endTS = (orbitResetTimestamp + static_cast<int64_t>(bcEnd * o2::constants::lhc::LHCBunchSpacingNS * 1e-3)) / 1000 + 1;
             break;
           }
-          bcEnd = nextHelper.bcAOD > nextHelper.bcEvSel ? nextHelper.bcAOD : nextHelper.bcEvSel;
+          // bcEnd = nextHelper.bcAOD > nextHelper.bcEvSel ? nextHelper.bcAOD : nextHelper.bcEvSel; // FIXME: unused
           endIndex++;
         }
         std::cout << ">>> Chunk " << helperIndex << " - " << helperIndex + chunk.size() << " : " << startTS << " - " << endTS << " \t" << (endTS - startTS) * 1.e-3 << std::endl;

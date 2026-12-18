@@ -172,11 +172,11 @@ struct FlowGfwEse {
   // Configurable<int> cfgESEbinning{"cfgESEbinning", 100, "Number of ESE bins"};
 
   //  Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1D* mEfficiency = nullptr;
-    GFWWeights* mAcceptance;
+    GFWWeights* mAcceptance{};
     bool correctionsLoaded = false;
   } cfg;
 
@@ -238,26 +238,25 @@ struct FlowGfwEse {
   std::vector<GFW::CorrConfig> corrconfigs;
 
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fSecondAxis;
+  TAxis* fSecondAxis{};
   int lastRun = -1;
   std::vector<int>::iterator firstRunOfCurrentFill;
   std::vector<int> runNumbers;
 
   // Density dependent eff correction
   std::vector<TF1*> funcEff;
-  TH1D* hFindPtBin;
-  TF1* funcV2;
-  TF1* funcV3;
-  TF1* funcV4;
+  TH1D* hFindPtBin{};
+  TF1* funcV2{};
+  TF1* funcV3{};
+  TF1* funcV4{};
   struct DensityCorr {
-    double psi2Est;
-    double psi3Est;
-    double psi4Est;
-    double v2;
-    double v3;
-    double v4;
-    int density;
-    DensityCorr() : psi2Est(0.), psi3Est(0.), psi4Est(0.), v2(0.), v3(0.), v4(0.), density(0) {}
+    double psi2Est{0.};
+    double psi3Est{0.};
+    double psi4Est{0.};
+    double v2{0.};
+    double v3{0.};
+    double v4{0.};
+    int density{0};
   };
 
   O2_DEFINE_CONFIGURABLE(cfgAnalysisType, bool, true, "true for ese, false for mean-pT");
@@ -911,7 +910,7 @@ struct FlowGfwEse {
       densitycorrections.v4 = v4;
       densitycorrections.density = tracks.size();
     }
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, run, densitycorrections, acceptedTracks);
       if (cfgConsistentEventFlag & 1)
@@ -1204,7 +1203,7 @@ struct FlowGfwEse {
     if (cfgRunByRun)
       th1sList[run][hEventSel]->Fill(kOccupancy);
 
-    const XAxis xaxis{getCentrality(collision), tracks.size(), (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
     if (cfgTimeDependent && run == *firstRunOfCurrentFill && firstRunOfCurrentFill != o2::analysis::gfwflowese::firstRunsOfFill.end() - 1)
       ++firstRunOfCurrentFill;
 
@@ -1244,7 +1243,7 @@ struct FlowGfwEse {
       return;
     if (mPtv[0] < MeanPtThr)
       return;
-    const XAxis xaxis{getCentrality(collision), tracks.size(), -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = -1.0};
     if (cfgUseAdditionalEventCut && !eventSelected(collision, xaxis.multiplicity, xaxis.centrality, -1))
       return;
 
