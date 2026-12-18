@@ -456,7 +456,7 @@ struct AnalysisEventSelection {
       if (event.has_mcCollision()) {
         auto mcCollision = event.template mcCollision_as<TEventsMC>();
         VarManager::FillEvent<VarManager::ObjTypes::CollisionMC>(mcCollision);
-        VarManager::FillEventMCMatch(event, event.mcCollision());
+        VarManager::FillEventMCMatch(event, mcCollision);
       }
 
       bool decision = false;
