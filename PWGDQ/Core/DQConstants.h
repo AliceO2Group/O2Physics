@@ -68,52 +68,53 @@ inline constexpr auto GetNumDegreesOfFreedom = [](int Ntrk) constexpr -> int {
 namespace histograms
 {
 // Event histograms names
-inline constexpr char EventBeforeCuts[] = "Event_BeforeCuts";
-inline constexpr char EventAfterCuts[] = "Event_AfterCuts";
-inline constexpr char EventMCTruth[] = "Event_MCTruth";
+inline constexpr const char* EventBeforeCuts = "Event_BeforeCuts";
+inline constexpr const char* EventAfterCuts = "Event_AfterCuts";
+inline constexpr const char* EventsMC = "EventsMC";
+inline constexpr const char* EventMCTruth = "Event_MCTruth";
 
 // Track histogram names
-inline constexpr char TrackBarrelBeforeCuts[] = "TrackBarrel_BeforeCuts";
-inline constexpr char TrackBarrelAfterCuts[] = "TrackBarrel_";
+inline constexpr const char* TrackBarrelBeforeCuts = "TrackBarrel_BeforeCuts";
+inline constexpr const char* TrackBarrelAfterCuts = "TrackBarrel_";
 
-inline constexpr char PairsBarrelSEPM[] = "PairsBarrelSEPM";
-inline constexpr char PairsBarrelSEPP[] = "PairsBarrelSEPP";
-inline constexpr char PairsBarrelSEMM[] = "PairsBarrelSEMM";
+inline constexpr const char* PairsBarrelSEPM = "PairsBarrelSEPM";
+inline constexpr const char* PairsBarrelSEPP = "PairsBarrelSEPP";
+inline constexpr const char* PairsBarrelSEMM = "PairsBarrelSEMM";
 
-inline constexpr char PairsBarrelMEPM[] = "PairsBarrelMEPM";
-inline constexpr char PairsBarrelMEPP[] = "PairsBarrelMEPP";
-inline constexpr char PairsBarrelMEMM[] = "PairsBarrelMEMM";
+inline constexpr const char* PairsBarrelMEPM = "PairsBarrelMEPM";
+inline constexpr const char* PairsBarrelMEPP = "PairsBarrelMEPP";
+inline constexpr const char* PairsBarrelMEMM = "PairsBarrelMEMM";
 
 // Muon histogram names
-inline constexpr char MuonBeforeCuts[] = "Muons_BeforeCuts";
-inline constexpr char TrackMuonBeforeCuts[] = "TrackMuon_BeforeCuts";
-inline constexpr char TrackMuonAfterCuts[] = "TrackMuon_";
+inline constexpr const char* MuonBeforeCuts = "Muons_BeforeCuts";
+inline constexpr const char* TrackMuonBeforeCuts = "TrackMuon_BeforeCuts";
+inline constexpr const char* TrackMuonAfterCuts = "TrackMuon_";
 
-inline constexpr char PairsMuonSEPM[] = "PairsMuonSEPM";
-inline constexpr char PairsMuonSEPP[] = "PairsMuonSEPP";
-inline constexpr char PairsMuonSEMM[] = "PairsMuonSEMM";
+inline constexpr const char* PairsMuonSEPM = "PairsMuonSEPM";
+inline constexpr const char* PairsMuonSEPP = "PairsMuonSEPP";
+inline constexpr const char* PairsMuonSEMM = "PairsMuonSEMM";
 
-inline constexpr char PairsMuonMEPM[] = "PairsMuonMEPM";
-inline constexpr char PairsMuonMEPP[] = "PairsMuonMEPP";
-inline constexpr char PairsMuonMEMM[] = "PairsMuonMEMM";
+inline constexpr const char* PairsMuonMEPM = "PairsMuonMEPM";
+inline constexpr const char* PairsMuonMEPP = "PairsMuonMEPP";
+inline constexpr const char* PairsMuonMEMM = "PairsMuonMEMM";
 } // namespace histograms
 
 namespace devices
 {
-inline constexpr char EventSelection[] = "analysis-event-selection";
-inline constexpr char TrackSelection[] = "analysis-track-selection";
-inline constexpr char MuonSelection[] = "analysis-muon-selection";
-inline constexpr char PrefilterSelection[] = "analysis-prefilter-selection";
-inline constexpr char SameEventPairing[] = "analysis-same-event-pairing";
-inline constexpr char AsymmetricPairing[] = "analysis-asymmetric-pairing";
-inline constexpr char DileptonTrack[] = "analysis-dilepton-track";
-inline constexpr char DileptonTrackTrack[] = "analysis-dilepton-track-track";
+inline constexpr const char* EventSelection = "analysis-event-selection";
+inline constexpr const char* TrackSelection = "analysis-track-selection";
+inline constexpr const char* MuonSelection = "analysis-muon-selection";
+inline constexpr const char* PrefilterSelection = "analysis-prefilter-selection";
+inline constexpr const char* SameEventPairing = "analysis-same-event-pairing";
+inline constexpr const char* AsymmetricPairing = "analysis-asymmetric-pairing";
+inline constexpr const char* DileptonTrack = "analysis-dilepton-track";
+inline constexpr const char* DileptonTrackTrack = "analysis-dilepton-track-track";
 } // namespace devices
 
 namespace messages
 {
-inline constexpr char DummyAndProcessError[] = "Invalid configuration: processDummy cannot be enabled together with other process functions.";
-inline constexpr char DummyEnabled[] = "processDummy is enabled, task will not be initialized.";
+inline constexpr const char* DummyAndProcessError = "Invalid configuration: processDummy cannot be enabled together with other process functions.";
+inline constexpr const char* DummyEnabled = "processDummy is enabled, task will not be initialized.";
 } // namespace messages
 
 // Defaults
@@ -122,7 +123,7 @@ namespace defaults
 // Event selection defaults
 inline constexpr int EventTagStartBit = 56;
 inline constexpr float MaxAbsVertexZCm = 10.f;
-inline constexpr char DefaultRCTLabel[] = "CBT";
+inline constexpr const char* DefaultRCTLabel = "CBT";
 
 inline constexpr int NumDalitzSelections = 8;
 
