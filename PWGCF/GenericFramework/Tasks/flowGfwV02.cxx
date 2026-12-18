@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cinttypes>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -460,7 +461,7 @@ struct FlowGfwV02 {
     applyDerivedSelections();
     if (doprocessDerived || doprocessDerivedCorrected || doprocessNUADerived) {
       eventBitMask = static_cast<uint16_t>(eventSelectionMask() | derivedVertexBit);
-      LOGF(info, "GFW derived track-selection mask: %llu", static_cast<unsigned long long>(trackBitMask));
+      LOGF(info, "GFW derived track-selection mask: %" PRIu64, trackBitMask);
       LOGF(info, "GFW derived event-selection mask: %u", static_cast<unsigned>(eventBitMask));
       LOGF(info, "GFW derived PID window: %d", derivedPidWindow);
       if (trackBitMask == 0ULL) {
