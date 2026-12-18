@@ -3944,7 +3944,7 @@ struct lambdajetpolarizationionsderived {
               fillPerV0Subtraction(ProxyTypeTag<kLeadP>, leadP, ringCacheLeadP, ownRingCacheLeadP);
             if (doResamplingPassQA)
               histos.fill(HIST("IntegratedCuts/LeadP/pRingVsResamplingPass"), idxResampling, ringCacheLeadP.ringObservable);
-            histos.fill(HIST("Ring/LeadP/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
+            histosRing.fill(HIST("Ring/LeadP/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
           }
 
           // Polarization profiles (no proxy needed):
@@ -3997,7 +3997,7 @@ struct lambdajetpolarizationionsderived {
             if (doResamplingPassQA)
               histos.fill(HIST("IntegratedCuts/LeadJet/pRingVsResamplingPass"), idxResampling, ringCacheLeadJet.ringObservable);
             histos.fill(HIST("IntegratedCuts/LeadJet/pRingVsNV0s"), nLambdaLikeV0s, ringCacheLeadJet.ringObservable);
-            histos.fill(HIST("Ring/LeadJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
+            histosRing.fill(HIST("Ring/LeadJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
 
             // Binary search using the pre-fetched axes for delta method of error bar estimation:
             const int binPt = mAxisPt->FindBin(v0pt);
@@ -4058,7 +4058,7 @@ struct lambdajetpolarizationionsderived {
               fillPerV0Subtraction(ProxyTypeTag<kSubJet>, subJet, ringCacheSubJet, ownRingCacheSubJet);
             if (doResamplingPassQA)
               histos.fill(HIST("IntegratedCuts/SubJet/pRingVsResamplingPass"), idxResampling, ringCacheSubJet.ringObservable);
-            histos.fill(HIST("Ring/SubJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
+            histosRing.fill(HIST("Ring/SubJet/V0ProxyPairQA/hUnambiguousV0sPerEventWithJet"), nLambdaLikeV0s);
           }
 
           // Distorted-reference contamination check -- How much true signal leaks into this fake-signal estimator?
