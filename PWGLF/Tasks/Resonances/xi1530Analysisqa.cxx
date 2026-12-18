@@ -102,8 +102,8 @@ struct Xi1530Analysisqa {
   };
   struct LambdaCandidate {
     ROOT::Math::PxPyPzMVector momentum;
-    std::array<int, 2> daughters;
-    int sign;
+    std::array<int, 2> daughters{};
+    int sign = 0;
   };
   struct MixingPion {
     float pt, eta, phi;
@@ -112,7 +112,7 @@ struct Xi1530Analysisqa {
   struct MixingEvent {
     MixingCollision collision{};
     std::vector<MixingPion> pions;
-    std::size_t rawCount; // Mixed-event QA counts tracks before cuts.
+    std::size_t rawCount = 0; // Mixed-event QA counts tracks before cuts.
   };
   std::map<int, std::deque<MixingEvent>> mixingPools;
   float mixingBField = 0.f;
@@ -406,7 +406,7 @@ struct Xi1530Analysisqa {
     if (histoConfig.multQA) {
       // multiplicity histograms
       histos.add("multQA/h2MultCent", "Same-event multiplicity vs centrality (one entry per event)", HistType::kTH2F, {centAxis, histoConfig.multNTracksAxis});
-      if (mixingProcesses) {
+      if (mixingProcesses > 0) {
         histos.add("multQA/h2MultCentME", "Mixed-event anchor multiplicity vs centrality (one entry per event pair)", HistType::kTH2F, {centAxis, histoConfig.multNTracksAxis});
       }
       histos.add("multQA/h2MultCentMC", "Multiplicity vs Centrality MC", HistType::kTH2F, {centAxis, histoConfig.multNTracksAxis});
@@ -558,7 +558,7 @@ struct Xi1530Analysisqa {
       }
     }
 
-    if (mixingProcesses) {
+    if (mixingProcesses > 0) {
       histos.add("h3Xi1530invmassME_DS", "Invariant mass of Xi(1530)0 mixed event DS", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
       histos.add("h3Xi1530invmassME_DSAnti", "Invariant mass of Xi(1530)0 mixed event DSAnti", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
     }
@@ -1027,7 +1027,7 @@ struct Xi1530Analysisqa {
       for (const auto& isLambda : {true, false}) {
         const auto mass = isLambda ? v0.mLambda() : v0.mAntiLambda();
         if (std::abs(mass - MassLambda) < v0sConfig.cMasswindowV0cut && selectionPIDLambda(v0, isLambda)) {
-          selected.push_back({{v0.px(), v0.py(), v0.pz(), mass}, {ids[0], ids[1]}, isLambda ? 1 : -1});
+          selected.push_back({.momentum = {v0.px(), v0.py(), v0.pz(), mass}, .daughters = {ids[0], ids[1]}, .sign = isLambda ? 1 : -1});
         }
       }
     }
@@ -1761,7 +1761,7 @@ struct Xi1530Analysisqa {
       histos.fill(HIST("multQA/h2MultCent"), inCent, multiplicity);
     }
     std::vector<LambdaCandidate> lambdas;
-    if (v0s && resomicrotracks.size() && cascTracks.size()) {
+    if (v0s && resomicrotracks.size() > 0 && cascTracks.size() > 0) {
       lambdas = selectLambdas(*v0s);
     }
     fillHistograms<true, false, false>(resoCollision, inCent, resomicrotracks, cascTracks, nullptr, {}, nullptr, v0s ? &lambdas : nullptr);
@@ -1815,7 +1815,7 @@ struct Xi1530Analysisqa {
     pions.reserve(tracks.size());
     for (const auto& track : tracks) {
       if (acceptPion<true>(track)) {
-        pions.push_back({track.pt(), track.eta(), track.phi(), track.sign()});
+        pions.push_back({.pt = track.pt(), .eta = track.eta(), .phi = track.phi(), .charge = track.sign()});
       }
     }
     return pions;
@@ -1824,8 +1824,8 @@ struct Xi1530Analysisqa {
   // Local to this collision: the Lambda pointer never enters the mixing pool.
   struct MixingCascade {
     LorentzVectorPtEtaPhiMass momentum;
-    int charge;
-    const LambdaCandidate* lambda;
+    int charge = 0;
+    const LambdaCandidate* lambda = nullptr;
   };
 
   std::vector<MixingCascade> selectMixingCascades(const MixingCollision& current, const aod::ResoCascades& cascades,
@@ -1836,7 +1836,7 @@ struct Xi1530Analysisqa {
     for (const auto& cascade : cascades) {
       if (acceptCascade(cascade, properLifetime(current, cascade))) {
         const auto* lambda = lambdas.empty() ? nullptr : findInternalLambda(cascade, lambdas);
-        selected.push_back({{cascade.pt(), cascade.eta(), cascade.phi(), xiMass(cascade)}, cascade.sign(), lambda});
+        selected.push_back({.momentum = {cascade.pt(), cascade.eta(), cascade.phi(), xiMass(cascade)}, .charge = cascade.sign(), .lambda = lambda});
       }
     }
     return selected;
@@ -1880,7 +1880,7 @@ struct Xi1530Analysisqa {
     const MixingCollision current{.x = collision.posX(), .y = collision.posY(), .z = collision.posZ(), .centrality = collision.cent(), .multiplicity = collision.multiplicity(), .index = collision.globalIndex(), .recINELgt0 = collision.isRecINELgt0()};
     // Only the current cascade side needs V0s. Reuse them across mixing partners.
     std::vector<LambdaCandidate> lambdas;
-    if (v0s && cascades.size()) {
+    if (v0s && cascades.size() > 0) {
       lambdas = selectLambdas(*v0s);
     }
     // The Xi cuts and lifetime use only the current collision and its own PV.
@@ -1902,7 +1902,7 @@ struct Xi1530Analysisqa {
       }
     }
     // Insert after mixing: DF-local row IDs may repeat, but no event mixes with itself.
-    pool.push_back({current, prepareMixingPions(tracks), static_cast<std::size_t>(tracks.size())});
+    pool.push_back({.collision = current, .pions = prepareMixingPions(tracks), .rawCount = static_cast<std::size_t>(tracks.size())});
     while (pool.size() > static_cast<std::size_t>(mixingConfig.nEvtMixing.value)) {
       pool.pop_front();
     }
