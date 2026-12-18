@@ -5686,7 +5686,15 @@ struct AnalysisDileptonTrackTrack {
 
   void init(o2::framework::InitContext& context)
   {
-    if (context.mOptions.get<bool>("processDummy")) {
+    bool isDummyEnabled = context.mOptions.get<bool>("processDummy");
+    bool isAnyProcessEnabled = context.mOptions.get<bool>("processJpsiPiPi") || context.mOptions.get<bool>("processMCGen") || context.mOptions.get<bool>("processMCGenWithEventSelection");
+
+    if (isDummyEnabled && isAnyProcessEnabled) {
+      LOG(fatal) << o2::dqconstants::messages::DummyAndProcessError;
+    }
+
+    if (isDummyEnabled) {
+      LOG(info) << o2::dqconstants::messages::DummyEnabled;
       return;
     }
 
@@ -5715,7 +5723,7 @@ struct AnalysisDileptonTrackTrack {
     // interpret the list of track cuts and build the filter mask for each of the two prongs
     TString trackCutsStr = fConfigTrackCuts.value;
     std::unique_ptr<TObjArray> doubletTrackSelections(trackCutsStr.Tokenize(","));
-    for (Int_t icut = 0; icut < doubletTrackSelections->GetEntries(); ++icut) {
+    for (int icut = 0; icut < doubletTrackSelections->GetEntries(); ++icut) {
       TString cutName = doubletTrackSelections->At(icut)->GetName();
       std::unique_ptr<TObjArray> doubletCuts(cutName.Tokenize(":"));
       if (doubletCuts->GetEntries() != 2) {
@@ -5755,7 +5763,7 @@ struct AnalysisDileptonTrackTrack {
 
     TString configDileptonCutNamesStr = fConfigDileptonCut.value;
     std::unique_ptr<TObjArray> objArrayDilepton(configDileptonCutNamesStr.Tokenize(","));
-    for (Int_t icut = 0; icut < objArrayDilepton->GetEntries(); ++icut) {
+    for (int icut = 0; icut < objArrayDilepton->GetEntries(); ++icut) {
       TString cutName = objArrayDilepton->At(icut)->GetName();
       fDileptonCutNames.push_back(cutName);
       AnalysisCompositeCut* jsonCut = nullptr;
@@ -5779,7 +5787,7 @@ struct AnalysisDileptonTrackTrack {
 
     TString configQuadruletCutNamesStr = fConfigQuadrupletCuts.value;
     std::unique_ptr<TObjArray> objArray(configQuadruletCutNamesStr.Tokenize(","));
-    for (Int_t icut = 0; icut < objArray->GetEntries(); ++icut) {
+    for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
       TString cutName = objArray->At(icut)->GetName();
       fQuadrupletCutNames.push_back(cutName);
       AnalysisCompositeCut* jsonCut = nullptr;
@@ -6027,17 +6035,19 @@ struct AnalysisDileptonTrackTrack {
               if (isSameTrackCut) {
                 if (track1.sign() * track2.sign() < 0) {
                   fHistMan->FillHistClass(Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
-                  for (uint32_t isig = 0; isig < fRecMCSignals.size(); isig++) {
-                    if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
-                      fHistMan->FillHistClass(Form("QuadrupletMCMatched_%s_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data(), fRecMCSignals[isig]->GetName()), fValuesQuadruplet);
-                    }
-                  }
                 }
               } else {
                 if ((track1.sign() < 0) && (track2.sign() > 0)) {
                   fHistMan->FillHistClass(Form("QuadrupletSEMP_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
                 } else if ((track1.sign() > 0) && (track2.sign() < 0)) {
                   fHistMan->FillHistClass(Form("QuadrupletSEPM_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data()), fValuesQuadruplet);
+                }
+              }
+              if (track1.sign() * track2.sign() < 0) {
+                for (uint32_t isig = 0; isig < fRecMCSignals.size(); isig++) {
+                  if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
+                    fHistMan->FillHistClass(Form("QuadrupletMCMatched_%s_%s_%s", fDoubletCutNames[iDoubletCut].Data(), fQuadrupletCutNames[iQuadrupletCut].Data(), fRecMCSignals[isig]->GetName()), fValuesQuadruplet);
+                  }
                 }
               }
               if ((track1.sign() > 0) && (track2.sign() > 0)) {

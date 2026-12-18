@@ -5307,7 +5307,7 @@ struct AnalysisDileptonTrackTrack {
 
     TString configDileptonCutNamesStr = fConfigDileptonCut.value;
     std::unique_ptr<TObjArray> objArrayDilepton(configDileptonCutNamesStr.Tokenize(","));
-    for (Int_t icut = 0; icut < objArrayDilepton->GetEntries(); ++icut) {
+    for (int icut = 0; icut < objArrayDilepton->GetEntries(); ++icut) {
       TString cutName = objArrayDilepton->At(icut)->GetName();
       fDileptonCutNames.push_back(cutName);
       AnalysisCompositeCut* jsonCut = nullptr;
