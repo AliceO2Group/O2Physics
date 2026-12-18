@@ -319,6 +319,13 @@ struct DgCandProducer {
     int sbp = collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup) ? 1 : 0;
     int zVtxFT0vPv = collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV) ? 1 : 0;
     int vtxITSTPC = collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC) ? 1 : 0;
+
+    int noCollRofStrict = collision.selection_bit(o2::aod::evsel::kNoCollInRofStrict) ? 1 : 0;
+    int goodITSLayersAll = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll) ? 1 : 0;
+    int isVertexTOFmatched = collision.selection_bit(o2::aod::evsel::kIsVertexTOFmatched) ? 1 : 0;
+
+    uint8_t newFlags = 0; // variable to store additional reconstruction flags
+
     double ir = 0.;
     if (bc.has_zdc()) {
       ir = mRateFetcher.fetch(ccdb.service, ts, runnumber, "ZNC hadronic") * 1.e-3;
@@ -370,6 +377,13 @@ struct DgCandProducer {
       // update DG candidates tables
       auto rtrwTOF = udhelpers::rPVtrwTOF<true>(tracks, collision.numContrib());
       int upc_flag = (collision.flags() & dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) ? 1 : 0;
+
+      newFlags = 0;
+      newFlags |= (bool)upc_flag << 0;
+      newFlags |= (bool)noCollRofStrict << 1;
+      newFlags |= (bool)goodITSLayersAll << 2;
+      newFlags |= (bool)isVertexTOFmatched << 3;
+
       outputCollisions(bc.globalBC(), bc.runNumber(),
                        collision.posX(), collision.posY(), collision.posZ(), upc_flag,
                        collision.numContrib(), udhelpers::netCharge<true>(tracks),
@@ -382,7 +396,7 @@ struct DgCandProducer {
                            fitInfo.BBFT0Apf, fitInfo.BBFT0Cpf, fitInfo.BGFT0Apf, fitInfo.BGFT0Cpf,
                            fitInfo.BBFV0Apf, fitInfo.BGFV0Apf,
                            fitInfo.BBFDDApf, fitInfo.BBFDDCpf, fitInfo.BGFDDApf, fitInfo.BGFDDCpf);
-      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw());
+      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw(), newFlags);
       outputCollsLabels(collision.globalIndex());
 
       // update DGTracks tables
