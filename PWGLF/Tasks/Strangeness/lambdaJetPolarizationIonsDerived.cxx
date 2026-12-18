@@ -40,7 +40,6 @@
 #include <Framework/AnalysisTask.h>
 #include <Framework/BinningPolicy.h>
 #include <Framework/Configurable.h>
-#include <Framework/GroupedCombinations.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
@@ -62,8 +61,8 @@
 
 #include <algorithm> // std::fill, for resetting the Delta Method accumulators. std::upper_bound, for the mass regions
 #include <array>
-#include <cmath>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -83,10 +82,9 @@ using ROOT::Math::XYZVector;
 // Declaring constants:
 constexpr double ProtonMass = o2::constants::physics::MassProton; // Assumes particle identification for daughter is perfect
 constexpr double LambdaMass = o2::constants::physics::MassLambda;
-constexpr double PionMass = o2::constants::physics::MassPionCharged;
 constexpr double K0ShortMass = o2::constants::physics::MassK0Short; // Used as center of the competing mass rejection window
-constexpr double LambdaWeakDecayConstant = 0.749;                 // DPG 2025 update
-constexpr double AntiLambdaWeakDecayConstant = -0.758;            // DPG 2025 update
+constexpr double LambdaWeakDecayConstant = 0.749;                   // DPG 2025 update
+constexpr double AntiLambdaWeakDecayConstant = -0.758;              // DPG 2025 update
 constexpr double PolPrefactorLambda = 3.0 / LambdaWeakDecayConstant;
 constexpr double PolPrefactorAntiLambda = 3.0 / AntiLambdaWeakDecayConstant;
 // Signal-extraction estimates for InMassPeak Vs OutOfMassPeak's cheap signal vs bacgkround study:
@@ -146,7 +144,7 @@ struct lambdajetpolarizationionsderived {
   Configurable<bool> analyseAntiLambda{"analyseAntiLambda", false, "Process AntiLambda-like candidates"};
   Configurable<bool> analyseMagField{"analyseMagField", true, "Analyse efficiency effects wrt magnetic field"}; // DerivedData lacks actual magField, so this is only useful for runs with only one field polarity
   // Configurable<bool> doPPAnalysis{"doPPAnalysis", false, "if in pp, set to true. Default is HI"};
-  
+
   struct : ConfigurableGroup {
     std::string prefix = "ringDefinitionSwitches"; // JSON group name
     Configurable<bool> useRingZ{"useRingZ", false, "Redefine the ring as the projection R_z = P_z cdot n_z for every proxy"};
@@ -160,7 +158,7 @@ struct lambdajetpolarizationionsderived {
 
   // A very inexpensive "signal extraction" imitation based on v0InMassPeak bool:
   // (Uses a mass interval to remove or include V0s from the final AnalysisResults to take advantage of existing post-processing codes)
-  Configurable<bool> excludeOutOfPeakQA{"excludeOutOfPeakQA", false, "Removes all V0s outside an approximate +/- PeakWindowNSigma*sigma window from the mass peak"}; // A naive estimator of signal
+  Configurable<bool> excludeOutOfPeakQA{"excludeOutOfPeakQA", false, "Removes all V0s outside an approximate +/- PeakWindowNSigma*sigma window from the mass peak"};                        // A naive estimator of signal
   Configurable<bool> excludeInPeakQA{"excludeInPeakQA", false, "Uses only the V0s outside an approximate +/- (SidebandInnerNSigma, SidebandOuterNSigma)*sigma window from the mass peak."}; // A naive estimator of background
   Configurable<float> PeakWindowNSigma{"PeakWindowNSigma", 2.0f, "Size for peak window, centered in LambdaMass from the PDG."};
   Configurable<float> SidebandInnerNSigma{"SidebandInnerNSigma", 4.5f, "Absolute value for lower end of sideband window."};
@@ -191,10 +189,10 @@ struct lambdajetpolarizationionsderived {
     Configurable<bool> forcePreviousJet{"forcePreviousJet", false, "Uses previous event's jet direction instead of a random sample. A baseline for fake signal removal"};
     Configurable<bool> forceDatalikeJet{"forceDatalikeJet", false, "A compromise between forceRandJet and forcePreviousJet. Parameterized distribution from data"};
     Configurable<bool> doMixedEventProxies{"doMixedEventProxies", false, "Mix leadP/leadJet/subJet directions between events using (proxy pt, Zvtx, centrality) bins -- three independent mixings, one per proxy"};
-    Configurable<int> mixedEventWindowSize{"mixedEventWindowSize", 20, "Number of neighbours for doMixedEventProxies: how many similar collisions stay eligible as mixing partners at once."}; // Should not be much higher than 30 for pp jets
-    Configurable<int32_t> mixingIdxGapSize{"mixingIdxGapSize", 0, "Reject a mixing partner with collision index within +/- mixingIdxGapSize rows of the current collision. 0 disables the cut."}; // Continuous-readout cannibalization test.
+    Configurable<int> mixedEventWindowSize{"mixedEventWindowSize", 20, "Number of neighbours for doMixedEventProxies: how many similar collisions stay eligible as mixing partners at once."};                              // Should not be much higher than 30 for pp jets
+    Configurable<int32_t> mixingIdxGapSize{"mixingIdxGapSize", 0, "Reject a mixing partner with collision index within +/- mixingIdxGapSize rows of the current collision. 0 disables the cut."};                           // Continuous-readout cannibalization test.
     Configurable<bool> gatePtOnArtificialProxies{"gatePtOnArtificialProxies", false, "Apply the minimum-pT selection to artificial proxies (PerpToJet/DirectionSmudge/RandJet/DatalikeJet) after their pT is recomputed."}; //  Off by default, but the Pt cut's biasing can be measured on demand. Borrowed physical proxies always pass it by construction.
-    Configurable<bool> gateEtaOnArtificialProxies{"gateEtaOnArtificialProxies", true, "Apply an |eta| acceptance cut to artificial proxies (PerpToJet/DirectionSmudge/RandJet/DatalikeJet)"}; // forceRandJet samples the full 4pi, so without this it produces proxies far outside acceptance.
+    Configurable<bool> gateEtaOnArtificialProxies{"gateEtaOnArtificialProxies", true, "Apply an |eta| acceptance cut to artificial proxies (PerpToJet/DirectionSmudge/RandJet/DatalikeJet)"};                               // forceRandJet samples the full 4pi, so without this it produces proxies far outside acceptance.
     Configurable<float> maxLeadPProxyEta{"maxLeadPProxyEta", 0.9f, "|eta| ceiling for artificial leading-particle proxies."};
     Configurable<float> maxJetProxyEta{"maxJetProxyEta", 0.5f, "|eta| ceiling for artificial leading and subleading jet proxies."};
     Configurable<int> nProxyResamples{"nProxyResamples", 1, "The amount of resamplings of jet direction per event. Use ONLY for forceRandJet, forceRotatedJet, forceDatalikeJet and doMixedEventProxies"};
@@ -209,7 +207,7 @@ struct lambdajetpolarizationionsderived {
     Configurable<float> maxCentralityCut{"maxCentralityCut", 100.f, "Max. collision centrality (%)"};
 
     // IR selection (TODO):
-    // 
+    //
   } eventSelections;
 
   struct : ConfigurableGroup {
@@ -291,13 +289,13 @@ struct lambdajetpolarizationionsderived {
     ConfigurableAxis axisJetPt{
       "axisJetPt",
       {VARIABLE_WIDTH,
-      //  0, 2, 4, 6, 8, 10, // 2 GeV bins
-      //  15, 20,            // 5 GeV bins
-      //  30, 40,            // 10 GeV bins
-      //  60, 80,            // 20 GeV bins
-      //  120, 160, 200},    // 40 GeV bins
-      0, 2, 4, 6, 8, 10, // 2 GeV bins
-      20, 40, 100, 200},
+       //  0, 2, 4, 6, 8, 10, // 2 GeV bins
+       //  15, 20,            // 5 GeV bins
+       //  30, 40,            // 10 GeV bins
+       //  60, 80,            // 20 GeV bins
+       //  120, 160, 200},    // 40 GeV bins
+       0, 2, 4, 6, 8, 10, // 2 GeV bins
+       20, 40, 100, 200},
       "Jet p_{T} (GeV)"};
     ConfigurableAxis axisJetPtSigExtract{"axisJetPtSigExtract", {VARIABLE_WIDTH, 0, 5, 10, 12, 16, 20, 25, 30, 35, 40, 60, 100, 200}, "Jet p_{t} (GeV)"};
     ConfigurableAxis axisEta{"axisEta", {40, -1.0f, 1.0f}, "#eta"}; // Axis made so that TemplateInputs has exact edges at eta = 0.5 and 0.9 (Leading jet and LeadP maximum values)
@@ -324,7 +322,7 @@ struct lambdajetpolarizationionsderived {
     ConfigurableAxis axisDeltaPhi{"axisDeltaPhi", {40, -constants::math::PI, constants::math::PI}, "#Delta #phi_{jet}"};
     ConfigurableAxis axisDeltaPhiCoarse{"axisDeltaPhiCoarse", {32, -constants::math::PI, constants::math::PI}, "#Delta #phi coarse"}; // (signal extraction)
     ConfigurableAxis axisRingCounts{"axisRingCounts", {90, -4.5, 4.5}, "<#it{R}>"};
-    ConfigurableAxis axisDeltaCollisionIndex{"axisDeltaCollisionIndex", {2000, -0.5f, 1999.5f}, "#Delta collision index"}; // Always positive: SameKindPair pairs strictly upper. 2000 should cover the whole dataframe extension.
+    ConfigurableAxis axisDeltaCollisionIndex{"axisDeltaCollisionIndex", {2000, -0.5f, 1999.5f}, "#Delta collision index"};                        // Always positive: SameKindPair pairs strictly upper. 2000 should cover the whole dataframe extension.
     ConfigurableAxis axisDeltaCollisionIndexNonAbs{"axisDeltaCollisionIndexNonAbs", {4000, -2000.5f, 1999.5f}, "#Delta collision index non abs"}; // Can be negative: the symmetric pairing calls of ReservoirInsert allow for preceding indices to be selected
     // AP plot axes:
     ConfigurableAxis axisAPAlpha{"axisAPAlpha", {220, -1.1f, 1.1f}, "V0 AP alpha"};
@@ -345,7 +343,7 @@ struct lambdajetpolarizationionsderived {
     // Coarse axes for some index Vs "Delta mixed variable" TH2s:
     ConfigurableAxis axisMixDeltaIndexCoarse{"axisMixDeltaIndexCoarse", {401, -200.5f, 200.5f}, "#Delta collision index (target - source)"}; // Unit-wide bins; wider separations land in over/underflow
     ConfigurableAxis axisMixDeltaPtCoarse{"axisMixDeltaPtCoarse", {400, -40.f, 40.f}, "#Delta p_{T} (source - target) (GeV/c)"};
-    ConfigurableAxis axisMixDeltaZvtxCoarse{"axisMixDeltaZvtxCoarse", {200, -1.f, 1.f}, "#Delta Z_{Vtx} (source - target) (cm)"};       // Support is one axisPVz bin, so +-0.5 cm
+    ConfigurableAxis axisMixDeltaZvtxCoarse{"axisMixDeltaZvtxCoarse", {200, -1.f, 1.f}, "#Delta Z_{Vtx} (source - target) (cm)"}; // Support is one axisPVz bin, so +-0.5 cm
     ConfigurableAxis axisMixDeltaCentCoarse{"axisMixDeltaCentCoarse", {200, -100.f, 100.f}, "#Delta Centrality (source - target) (%)"};
 
     ConfigurableAxis axisDCAdau{"axisDCAdau", {10, 0., 2.0}, "DCA V0 daughters (cm)"};
@@ -358,19 +356,19 @@ struct lambdajetpolarizationionsderived {
     ConfigurableAxis axisLambdaMassSigExtract{
       "axisLambdaMassSigExtract",
       {VARIABLE_WIDTH,
-      // Left sideband: 2 bins -- QA and sideband lever arm
-      1.07800, 1.08682,
-      // Fine region: 45 bins of 0.5 sigma, covering mu +/- 11.25 sigma (mu ~ 1.11537, sigma ~ 0.001745)
-      1.09577, 1.09664, 1.09751, 1.09838, 1.09925, 1.10012,
-      1.10099, 1.10186, 1.10273, 1.10360, 1.10447, 1.10534,
-      1.10621, 1.10708, 1.10796, 1.10883, 1.10970, 1.11057,
-      1.11145, 1.11232, 1.11319, 1.11406, 1.11494, 1.11581,
-      1.11668, 1.11755, 1.11843, 1.11930, 1.12017, 1.12104,
-      1.12192, 1.12279, 1.12366, 1.12453, 1.12541, 1.12628,
-      1.12715, 1.12802, 1.12889, 1.12976, 1.13063, 1.13150,
-      1.13237, 1.13324, 1.13411, 1.13498,
-      // Right sideband: 2 bins
-      1.14343, 1.15200},
+       // Left sideband: 2 bins -- QA and sideband lever arm
+       1.07800, 1.08682,
+       // Fine region: 45 bins of 0.5 sigma, covering mu +/- 11.25 sigma (mu ~ 1.11537, sigma ~ 0.001745)
+       1.09577, 1.09664, 1.09751, 1.09838, 1.09925, 1.10012,
+       1.10099, 1.10186, 1.10273, 1.10360, 1.10447, 1.10534,
+       1.10621, 1.10708, 1.10796, 1.10883, 1.10970, 1.11057,
+       1.11145, 1.11232, 1.11319, 1.11406, 1.11494, 1.11581,
+       1.11668, 1.11755, 1.11843, 1.11930, 1.12017, 1.12104,
+       1.12192, 1.12279, 1.12366, 1.12453, 1.12541, 1.12628,
+       1.12715, 1.12802, 1.12889, 1.12976, 1.13063, 1.13150,
+       1.13237, 1.13324, 1.13411, 1.13498,
+       // Right sideband: 2 bins
+       1.14343, 1.15200},
       "Lambda mass in GeV/c"};
     // ConfigurableAxis axisLeadingParticlePtSigExtract{"axisLeadingParticlePtSigExtract", {VARIABLE_WIDTH, 0, 4, 8, 12, 16, 20, 25, 30, 35, 40, 60, 100, 200}, "Leading particle p_{T} (GeV/c)"}; // Simpler version!
 
@@ -384,11 +382,11 @@ struct lambdajetpolarizationionsderived {
 
     // Template correction cells (eta_Lambda reuses axisV0EtaCoarse, phi_AEE axisDeltaPhiCoarse and eta_Proxy axisEta, as the AEE profile):
     ConfigurableAxis axisTemplatePtLambda{"axisTemplatePtLambda", {VARIABLE_WIDTH, 0.0f, 0.3f, 0.6f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 10.0f, 100.0f}, "p_{T}^{#Lambda} (GeV/#it{c})"}; // Must start at 0 (or cover [v0MinPt, v0MaxPt] with doAnalysisLevelCuts), and end in a catch-all, otherwise template misses V0s!
-    ConfigurableAxis axisTemplatePhiLambda{"axisTemplatePhiLambda", {4, 0.f, 1.f}, "(n_{folds}#phi_{#Lambda})/2#pi"}; // The Lambda's phase in a TPC sector (0 and 1 are the sector edges) -- in our many-axes
-                                                                                                                      // THnSparses, this type of compression is mandatory to manage the memory footprint!
-    Configurable<int> templatePhiLambdaFolds{"templatePhiLambdaFolds", static_cast<int>(constants::math::NSectors), "Folds of phi_Lambda for the template cells: the TPC sectors by default, 1 for the absolute azimuth"}; // (choosing 1 here and 36 bins axisTemplatePhiLambda would be an important refinement test)
+    ConfigurableAxis axisTemplatePhiLambda{"axisTemplatePhiLambda", {4, 0.f, 1.f}, "(n_{folds}#phi_{#Lambda})/2#pi"};                                                                     // The Lambda's phase in a TPC sector (0 and 1 are the sector edges) -- in our many-axes
+                                                                                                                                                                                          // THnSparses, this type of compression is mandatory to manage the memory footprint!
     ConfigurableAxis axisTemplateDeltaROverR{"axisTemplateDeltaROverR", {VARIABLE_WIDTH, 0.f, 0.5f, 1.f, 2.5f, 4.f, 25.f}, "#Delta R_{Jet-#Lambda}/R_{Jet} (bins: core, edge, near, mid, far)"};
-    Configurable<int> templateZVtxBins{"templateZVtxBins", 1, "PVz cells of the template, uniform over [-maxZVtxPosition, maxZVtxPosition]"}; // 1 by default, 4 for the PVz refinement test
+    Configurable<int> templatePhiLambdaFolds{"templatePhiLambdaFolds", static_cast<int>(constants::math::NSectors), "Folds of phi_Lambda for the template cells: the TPC sectors by default, 1 for the absolute azimuth"}; // (choosing 1 here and 36 bins axisTemplatePhiLambda would be an important refinement test)
+    Configurable<int> templateZVtxBins{"templateZVtxBins", 1, "PVz cells of the template, uniform over [-maxZVtxPosition, maxZVtxPosition]"};                                                                              // 1 by default, 4 for the PVz refinement test
 
     // Residual of the two-channel identity R = cos(chi) C + sin(chi) S, which should stay at float precision:
     // (just a debug axis)
@@ -472,15 +470,15 @@ struct lambdajetpolarizationionsderived {
   ///        scattered allocations and lookup ended up with a costly DRAM access).
   struct ProxyByCollision {
     std::vector<ProxyKinematics> proxyKinematicsVec; //! the collision's own proxy, before any distortion
-    std::vector<int32_t> mixedSourcesVec;           //! doMixedEventProxies LUT: nProxyResamples source slots per target (-1 = empty entry)
-    std::vector<int32_t> candidateCountVec;         //! mixing candidates offered to each target (read back for QA)
+    std::vector<int32_t> mixedSourcesVec;            //! doMixedEventProxies LUT: nProxyResamples source slots per target (-1 = empty entry)
+    std::vector<int32_t> candidateCountVec;          //! mixing candidates offered to each target (read back for QA)
   };
 
   // A simple struct for doMixedEventProxies. Stores the borrowed proxy and the event it came from.
   // (rebuilt on read from the source collision's caches -- the mixing LUTs only store the source slot to avoid cluttering memory with large nProxyResamples)
   struct MixedProxyInfo {
-    ProxyKinematics proxy;     //! isValid stays false on an empty LUT entry
-    float zvtx = -999.f;       //! Knowingly repeated for the LeadP, LeadJet and SubJet, so memory is occupied 3x for this same value.
+    ProxyKinematics proxy; //! isValid stays false on an empty LUT entry
+    float zvtx = -999.f;   //! Knowingly repeated for the LeadP, LeadJet and SubJet, so memory is occupied 3x for this same value.
     float centrality = -999.f;
     int64_t sourceCollisionId = -1;
   };
@@ -490,17 +488,14 @@ struct lambdajetpolarizationionsderived {
     XYZVector lambdaLike3Vec;
     XYZVector lambdaLikeUnit3Vec;
     XYZVector protonLikeStarUnit3Vec;
-    float v0phi;
-    float v0p; //! |p_Lambda|, for the bearing chi
-    float v0pt;
-    float v0px;
-    float v0py;
-    float ringPrefactor;
-    float protonStarRingBeamComponent;     //! p_D^* on the beam axis (R_z) or on the beam axis made transverse to the Lambda (R_z^T)
-    float protonStarHelicityBeamComponent; //! the helicity part that R_z^T removes
-    // Two-channel decomposition R = cos(chi) C + sin(chi) S, with C and S depending on the V0 alone:
-    float ringCosChannel; //! C: (3/alpha) p_D_hat^* \cdot phi_hat for the full ring, 0 for R_z and R_z^T
-    float ringSinChannel; //! S: (3/alpha) p_D_hat^* \cdot theta_hat for the full ring, -(3/alpha) protonStarRingBeamComponent sech(eta_Lambda) for R_z and R_z^T
+    float v0phi = -999.f;
+    float v0p = -999.f; //! |p_Lambda|, for the bearing chi
+    float v0pt = -999.f;
+    float v0px = -999.f;
+    float v0py = -999.f;
+    float ringPrefactor = -999.f;
+    float protonStarRingBeamComponent = -999.f;     //! p_D^* on the beam axis (R_z) or on the beam axis made transverse to the Lambda (R_z^T)
+    float protonStarHelicityBeamComponent = -999.f; //! the helicity part that R_z^T removes
   };
 
   /// \brief The ring observable and its companions, for one proxy and one V0. The defaults are the values of a missing proxy.
@@ -557,14 +552,14 @@ struct lambdajetpolarizationionsderived {
   bool fillK0ShortTaggedQA = false;
 
   // QA guards, set once in init and shared by the bookings and the fills:
-  bool doMixingQA = false;         // doMixedEventProxies && doEventMixingQA
-  bool doResamplingPassQA = false; // Bool for nProxyResamples > 1
-  bool doPerV0Subtraction = false; // doPerV0SubtractionQA && a proxy distortion is on
-  bool doDistortionQA = false;     // doProxyDistortionQA && a proxy distortion is on
-  bool doTemplateChecks = false;   // doTemplateChecksQA && the jet-proxy ring reference
-  bool doSelfProxyChecks = false;  // doSelfProxyQA && the jet-proxy ring reference
-  bool doTemplateInputs = false;   // doTemplateInputsQA && the jet-proxy ring reference && one species per lane
-  bool doAEEProfile = false;      // doFakePolDiagnosticsQA || doTemplateInputs: the AEE profile serves both
+  bool doMixingQA = false;           // doMixedEventProxies && doEventMixingQA
+  bool doResamplingPassQA = false;   // Bool for nProxyResamples > 1
+  bool doPerV0Subtraction = false;   // doPerV0SubtractionQA && a proxy distortion is on
+  bool doDistortionQA = false;       // doProxyDistortionQA && a proxy distortion is on
+  bool doTemplateChecks = false;     // doTemplateChecksQA && the jet-proxy ring reference
+  bool doSelfProxyChecks = false;    // doSelfProxyQA && the jet-proxy ring reference
+  bool doTemplateInputs = false;     // doTemplateInputsQA && the jet-proxy ring reference && one species per lane
+  bool doAEEProfile = false;         // doFakePolDiagnosticsQA || doTemplateInputs: the AEE profile serves both
   bool hasCollisionLevelRef = false; // ringRefDirection != kJetProxy: one ring reference per collision, shared by every proxy
 
   // CheapSigExtract mass-region edges, based on the NSigma configurables, and calculated with a small helper:
@@ -598,7 +593,7 @@ struct lambdajetpolarizationionsderived {
                                static_cast<int>(fakePolSwitches.forceRandJet) + static_cast<int>(fakePolSwitches.forceRotatedJet) +
                                static_cast<int>(fakePolSwitches.forcePreviousJet) + static_cast<int>(fakePolSwitches.forceDatalikeJet) +
                                static_cast<int>(fakePolSwitches.doMixedEventProxies);
-    
+
     hasCollisionLevelRef = ringDefSwitches.ringRefDirection != kJetProxy; // i.e., event plane or fixed direction as ring reference
     if (hasCollisionLevelRef && nDistortionsOn > 0)
       LOG(fatal) << "fakePolSwitches: " << nDistortionsOn << " proxy distortions enabled with a collision-level ring reference (ringRefDirection = " << ringDefSwitches.ringRefDirection << "). This is currently unsupported behavior.";
@@ -697,7 +692,7 @@ struct lambdajetpolarizationionsderived {
     smearSigma = 0.05 * jetR;
 
     // V0 phi selection:
-    v0PhiLimitsVec = (std::vector<float>)analysisLevelCuts.v0PhiLimits;
+    v0PhiLimitsVec = analysisLevelCuts.v0PhiLimits.value; // Now using .value instead of "(std::vector<float>)analysisLevelCuts.v0PhiLimits"
 
     // Ring observable histograms:
     // (one folder per proxy, Ring/<Proxy>/<Subfolder>/)
@@ -730,7 +725,7 @@ struct lambdajetpolarizationionsderived {
     histosRing.add("Ring/LeadJet/AngularDependence/pRingObservableDeltaR", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaR});
     histosRing.add("Ring/LeadJet/AngularDependence/p2dRingObservableDeltaRDeltaPhi", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #phi_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhi});
     histosRing.add("Ring/LeadJet/AngularDependence/p2dRingObservableDeltaRDeltaEta", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #eta_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaEta});
-      // Same, for the two other proxies:
+    // Same, for the two other proxies:
     histosRing.add("Ring/LeadP/AngularDependence/pRingObservableDeltaR", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}};<#it{R}>", kTProfile, {axisConfigurations.axisDeltaR});
     histosRing.add("Ring/LeadP/AngularDependence/p2dRingObservableDeltaRDeltaPhi", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #phi_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhi});
     histosRing.add("Ring/LeadP/AngularDependence/p2dRingObservableDeltaRDeltaEta", "<#it{R}> vs #Delta R;#Delta R = #sqrt{#Delta #eta_{V0-Proxy}^{2} + #Delta #phi_{V0-Proxy}^{2}}; #Delta #eta_{V0-Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaEta});
@@ -903,10 +898,15 @@ struct lambdajetpolarizationionsderived {
       // Axes are kept the same as the event mixing axes. Otherwise, a borrowed proxy could land in another bin than its target,
       // so Data and MixedEv would no longer share their Lambdas bin by bin, and the subtraction of the mixed-event fake from Data would be off in post-processing.
       // (the pT is the proxy the event mixing source's, which sits in the target's own pT bin by construction)
-      struct DiffMoment { std::string name, title; };
-      struct DiffVariable { std::string name, title; AxisSpec axis; };
-      const std::vector<DiffMoment> diffMoments = {{"Ring", "<#it{R}>"}, {"KappaNum", "<u v>"}, {"KappaDen", "<w>"}, {"KappaNumTimesDen", "<u v w>"}, {"RingTimesDen", "<#it{R} w>"}};
-      const std::vector<DiffVariable> diffVariables = {{"ProxyPt", "#it{p}_{T}^{" + proxy + "} (GeV/c)", axisConfigurations.axisJetPt}, {"Centrality", "Centrality (%)", axisConfigurations.axisCentrality}};
+      struct DiffMoment {
+        std::string name, title;
+      };
+      struct DiffVariable {
+        std::string name, title;
+        AxisSpec axis;
+      };
+      const std::vector<DiffMoment> diffMoments = {{.name = "Ring", .title = "<#it{R}>"}, {.name = "KappaNum", .title = "<u v>"}, {.name = "KappaDen", .title = "<w>"}, {.name = "KappaNumTimesDen", .title = "<u v w>"}, {.name = "RingTimesDen", .title = "<#it{R} w>"}};
+      const std::vector<DiffVariable> diffVariables = {{.name = "ProxyPt", .title = "#it{p}_{T}^{" + proxy + "} (GeV/c)", .axis = axisConfigurations.axisJetPt}, {.name = "Centrality", .title = "Centrality (%)", .axis = axisConfigurations.axisCentrality}};
       for (const auto& mom : diffMoments) {
         for (const auto& var : diffVariables) {
           histosRing.add(("Ring/" + proxy + "/KappaEff/Differential/p2d" + mom.name + "Vs" + var.name + "VsMassRegion").c_str(),
@@ -1129,42 +1129,42 @@ struct lambdajetpolarizationionsderived {
         bool enabled; // Same trick as in the TableProducer: selections that are not in use are greyed out
       };
       // The labels follow the two blocks of isV0Accepted. A skipped block fills no bin, so its labels are not booked either:
-      std::vector<CutLabel> v0AnalysisCutLabels = {{"All consumer V0s", true}};
+      std::vector<CutLabel> v0AnalysisCutLabels = {{.label = "All consumer V0s", .enabled = true}};
       if (analysisLevelCuts.doAnalysisLevelCuts) {
         const std::vector<CutLabel> analysisLevelCutLabels = {
-          {"p_{T} (min)", analysisLevelCuts.v0MinPt > 0.f},
-          {"p_{T} (max)", analysisLevelCuts.v0MaxPt < 999.f},
-          {"|y_{#Lambda}|", analysisLevelCuts.v0MaxRap < 999.f},
-          {"|#eta_{#Lambda}|", analysisLevelCuts.v0MaxEta < 999.f},
-          {"AP |#alpha| (min)", analysisLevelCuts.apAlphaMin > 0.f},
-          {"AP |#alpha| (max)", analysisLevelCuts.apAlphaMax < 1.f},
-          {"AP q_{T} (min)", analysisLevelCuts.apQtMin > 0.f},
-          {"AP q_{T} (max)", analysisLevelCuts.apQtMax < 999.f},
-          {"TPC n#sigma (p-like)", analysisLevelCuts.nSigmaTPCPrLike < 999.f},
-          {"TPC n#sigma (#pi-like)", analysisLevelCuts.nSigmaTPCPiLike < 999.f},
-          {"DCA_{V0 daughters}", analysisLevelCuts.v0MaxDcaDau < 999.f},
-          {"V0 cosPA", analysisLevelCuts.v0MinCosPA > -1.f},
-          {"V0 radius (min)", analysisLevelCuts.v0MinRadius > 0.f},
-          {"V0 radius (max)", analysisLevelCuts.v0MaxRadius < 999.f},
-          {"DCA_{p-like} to PV", analysisLevelCuts.v0MinDcaPrLikeToPV > 0.f},
-          {"DCA_{#pi-like} to PV", analysisLevelCuts.v0MinDcaPiLikeToPV > 0.f},
-          {"#phi_{V0}", (v0PhiLimitsVec[0] > 0.f || v0PhiLimitsVec[1] < constants::math::TwoPI)},
-          {"V0 Mass (min)", analysisLevelCuts.v0MassMin > 0.f},
-          {"V0 Mass (max)", analysisLevelCuts.v0MassMax < 999.f},
+          {.label = "p_{T} (min)", .enabled = analysisLevelCuts.v0MinPt > 0.f},
+          {.label = "p_{T} (max)", .enabled = analysisLevelCuts.v0MaxPt < 999.f},
+          {.label = "|y_{#Lambda}|", .enabled = analysisLevelCuts.v0MaxRap < 999.f},
+          {.label = "|#eta_{#Lambda}|", .enabled = analysisLevelCuts.v0MaxEta < 999.f},
+          {.label = "AP |#alpha| (min)", .enabled = analysisLevelCuts.apAlphaMin > 0.f},
+          {.label = "AP |#alpha| (max)", .enabled = analysisLevelCuts.apAlphaMax < 1.f},
+          {.label = "AP q_{T} (min)", .enabled = analysisLevelCuts.apQtMin > 0.f},
+          {.label = "AP q_{T} (max)", .enabled = analysisLevelCuts.apQtMax < 999.f},
+          {.label = "TPC n#sigma (p-like)", .enabled = analysisLevelCuts.nSigmaTPCPrLike < 999.f},
+          {.label = "TPC n#sigma (#pi-like)", .enabled = analysisLevelCuts.nSigmaTPCPiLike < 999.f},
+          {.label = "DCA_{V0 daughters}", .enabled = analysisLevelCuts.v0MaxDcaDau < 999.f},
+          {.label = "V0 cosPA", .enabled = analysisLevelCuts.v0MinCosPA > -1.f},
+          {.label = "V0 radius (min)", .enabled = analysisLevelCuts.v0MinRadius > 0.f},
+          {.label = "V0 radius (max)", .enabled = analysisLevelCuts.v0MaxRadius < 999.f},
+          {.label = "DCA_{p-like} to PV", .enabled = analysisLevelCuts.v0MinDcaPrLikeToPV > 0.f},
+          {.label = "DCA_{#pi-like} to PV", .enabled = analysisLevelCuts.v0MinDcaPiLikeToPV > 0.f},
+          {.label = "#phi_{V0}", .enabled = (v0PhiLimitsVec[0] > 0.f || v0PhiLimitsVec[1] < constants::math::TwoPI)},
+          {.label = "V0 Mass (min)", .enabled = analysisLevelCuts.v0MassMin > 0.f},
+          {.label = "V0 Mass (max)", .enabled = analysisLevelCuts.v0MassMax < 999.f},
         };
         v0AnalysisCutLabels.insert(v0AnalysisCutLabels.end(), analysisLevelCutLabels.begin(), analysisLevelCutLabels.end());
       }
-      v0AnalysisCutLabels.push_back({"K^{0}_{S} competing mass", applyK0ShortRejection}); // Always evaluated (greyed out in doCompetingMassCalibration runs)
-      v0AnalysisCutLabels.push_back({"Final accepted", true});
+      v0AnalysisCutLabels.push_back({.label = "K^{0}_{S} competing mass", .enabled = applyK0ShortRejection}); // Always evaluated (greyed out in doCompetingMassCalibration runs)
+      v0AnalysisCutLabels.push_back({.label = "Final accepted", .enabled = true});
       const int nAnalysisCutBins = static_cast<int>(v0AnalysisCutLabels.size());
- 
+
       auto hAnalysisLevelSelectionV0s = histos.add<TH1>("SelectionFlow/hAnalysisLevelSelectionV0s", "Analysis-level V0 selection flow", kTH1D, {{nAnalysisCutBins, -0.5, static_cast<double>(nAnalysisCutBins) - 0.5}});
       // Same flow against the Lambda-like mass, to tell background rejection apart from plain V0 candidate loss (same GeneralQA/h2dSelectionLambdaMass):
       auto h2dAnalysisLevelSelectionV0sVsMass = histos.add<TH2>("SelectionFlow/h2dAnalysisLevelSelectionV0sVsMass", "Analysis-level V0 selection flow vs M_{#Lambda-like}; ;m_{p#pi} (GeV/c^{2})", kTH2D, {{nAnalysisCutBins, -0.5, static_cast<double>(nAnalysisCutBins) - 0.5}, axisConfigurations.axisLambdaMassSigExtract});
       for (int i = 0; i < nAnalysisCutBins; ++i) {
         auto lbl = v0AnalysisCutLabels[i].label;
         if (!v0AnalysisCutLabels[i].enabled)
-          lbl = "#color[16]{(off) " + lbl + "}";
+          lbl.insert(0, "#color[16]{(off) ").append("}");                        // Built in place to avoid building temporary strings
         hAnalysisLevelSelectionV0s->GetXaxis()->SetBinLabel(i + 1, lbl.c_str()); // First non-underflow bin is bin 1
         h2dAnalysisLevelSelectionV0sVsMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
       }
@@ -1460,11 +1460,11 @@ struct lambdajetpolarizationionsderived {
       histos.add("FakePolDrivers/PhiAEE/LeadJet/p2dRingObservableVsPhiAEEVsProxyEta", "<#it{R}>_{LeadJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/LeadP/p2dRingObservableVsPhiAEEVsProxyEta", "<#it{R}>_{LeadP} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/SubJet/p2dRingObservableVsPhiAEEVsProxyEta", "<#it{R}>_{SubJet} vs #phi_{#Lambda-like}-#phi_{p-like}^{*} Vs #eta_{Proxy};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile2D, {axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
-        // DeltaR dependency of signal to split PFF and Vorticity - A variation for the "global polarization"-like correction procedure with sine fits:
+      // DeltaR dependency of signal to split PFF and Vorticity - A variation for the "global polarization"-like correction procedure with sine fits:
       histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEta", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy});#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableDeltaRVsPhiAEEVsProxyEta", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy});#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEta", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy});#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
-        // Same, but with a particle mass region split:
+      // Same, but with a particle mass region split:
       histos.add("FakePolDrivers/PhiAEE/LeadJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaInPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 InMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/LeadP/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaInPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 InMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
       histos.add("FakePolDrivers/PhiAEE/SubJet/p3dRingObservableDeltaRVsPhiAEEVsProxyEtaInPeak", "<#it{R}> (#Delta R, #phi_{AEE}, #eta_{Proxy}), V0 InMassPeak;#Delta R = #sqrt{#Delta #eta_{V0-Jet}^{2} + #Delta #phi_{V0-Jet}^{2}};#phi_{#Lambda-like}-#phi_{p-like}^{*}; #eta_{Proxy};<#it{R}>", kTProfile3D, {axisConfigurations.axisDeltaR, axisConfigurations.axisDeltaPhiCoarse, axisConfigurations.axisEta});
@@ -1915,7 +1915,7 @@ struct lambdajetpolarizationionsderived {
       histos.add("EventMixingQA/CollLoopOutcome/LeadP/hMixedEventOutcome", "hMixedEventOutcome;Outcome (0=skipped, 1=found);Counts", kTH1D, {{2, -0.5f, 1.5f}});
       histos.add("EventMixingQA/CollLoopOutcome/LeadJet/hMixedEventOutcome", "hMixedEventOutcome;Outcome (0=skipped, 1=found);Counts", kTH1D, {{2, -0.5f, 1.5f}});
       histos.add("EventMixingQA/CollLoopOutcome/SubJet/hMixedEventOutcome", "hMixedEventOutcome;Outcome (0=skipped, 1=found);Counts", kTH1D, {{2, -0.5f, 1.5f}});
-        // 2D histograms on every mixing variable:
+      // 2D histograms on every mixing variable:
       histos.add("EventMixingQA/CollLoopOutcome/LeadP/h2dMixedEventOutcomeVsTargetZVtx", "h2dMixedEventOutcomeVsTargetZVtx;Outcome (0=skipped, 1=found);Target primary Vertex Z [cm];Counts", kTH2D, {{2, -0.5f, 1.5f}, axisConfigurations.axisPVz});
       histos.add("EventMixingQA/CollLoopOutcome/LeadJet/h2dMixedEventOutcomeVsTargetZVtx", "h2dMixedEventOutcomeVsTargetZVtx;Outcome (0=skipped, 1=found);Target primary Vertex Z [cm];Counts", kTH2D, {{2, -0.5f, 1.5f}, axisConfigurations.axisPVz});
       histos.add("EventMixingQA/CollLoopOutcome/SubJet/h2dMixedEventOutcomeVsTargetZVtx", "h2dMixedEventOutcomeVsTargetZVtx;Outcome (0=skipped, 1=found);Target primary Vertex Z [cm];Counts", kTH2D, {{2, -0.5f, 1.5f}, axisConfigurations.axisPVz});
@@ -1974,11 +1974,11 @@ struct lambdajetpolarizationionsderived {
       histos.add("EventMixingQA/SourceTargetDeltas/LeadP/hMixedEventDeltaCent", "hMixedEventDeltaCent;Centrality(%);Counts", kTH1D, {axisConfigurations.axisMixDeltaCentrality});
       histos.add("EventMixingQA/SourceTargetDeltas/LeadJet/hMixedEventDeltaCent", "hMixedEventDeltaCent;Centrality(%);Counts", kTH1D, {axisConfigurations.axisMixDeltaCentrality});
       histos.add("EventMixingQA/SourceTargetDeltas/SubJet/hMixedEventDeltaCent", "hMixedEventDeltaCent;Centrality(%);Counts", kTH1D, {axisConfigurations.axisMixDeltaCentrality});
-      
+
       histos.add("EventMixingQA/SourceTargetDeltas/LeadP/hMixedEventDeltaEta", "hMixedEventDeltaEta;#Delta#eta;Counts", kTH1D, {axisConfigurations.axisMixDeltaEta});
       histos.add("EventMixingQA/SourceTargetDeltas/LeadJet/hMixedEventDeltaEta", "hMixedEventDeltaEta;#Delta#eta;Counts", kTH1D, {axisConfigurations.axisMixDeltaEta});
       histos.add("EventMixingQA/SourceTargetDeltas/SubJet/hMixedEventDeltaEta", "hMixedEventDeltaEta;#Delta#eta;Counts", kTH1D, {axisConfigurations.axisMixDeltaEta});
-      
+
       histos.add("EventMixingQA/SourceTargetDeltas/LeadP/hMixedEventDeltaPhi", "hMixedEventDeltaPhi;#Delta#varphi;Counts", kTH1D, {axisConfigurations.axisMixDeltaPhi});
       histos.add("EventMixingQA/SourceTargetDeltas/LeadJet/hMixedEventDeltaPhi", "hMixedEventDeltaPhi;#Delta#varphi;Counts", kTH1D, {axisConfigurations.axisMixDeltaPhi});
       histos.add("EventMixingQA/SourceTargetDeltas/SubJet/hMixedEventDeltaPhi", "hMixedEventDeltaPhi;#Delta#varphi;Counts", kTH1D, {axisConfigurations.axisMixDeltaPhi});
@@ -2047,18 +2047,20 @@ struct lambdajetpolarizationionsderived {
     int binValue = -1; // Starts at x=-1: fill() pre-increments, so the first filled bin is always x=0
     HistogramRegistry* histos = nullptr;
     float massV0 = -1.f; // Lambda-like mass of the current V0
-    void resetForNewV0(float mass) {
+    void resetForNewV0(float mass)
+    {
       binValue = -1;
       massV0 = mass;
     }
-    void fill() {
+    void fill()
+    {
       histos->fill(HIST("SelectionFlow/hAnalysisLevelSelectionV0s"), ++binValue); // Hardcoded names, as they will not change. Increments before filling, by default
       histos->fill(HIST("SelectionFlow/h2dAnalysisLevelSelectionV0sVsMass"), binValue, massV0);
     }
   };
 
-  AnalysisCutFlowCounter v0AnalysisCutCounter{-1, &histos}; // Any index works here (resetForNewV0 is always called for a new V0 anyways)
- 
+  AnalysisCutFlowCounter v0AnalysisCutCounter{.binValue = -1, .histos = &histos}; // Any index works here (resetForNewV0 is always called for a new V0 anyways)
+
   /// \brief Applies the V0 selection in two blocks: the analysisLevelCuts (only with doAnalysisLevelCuts), then the K0S competing mass rejection (always).
   /// \note  A skipped block fills no bin, so the cut flow booked in init() follows the same two blocks.
   template <typename TV0>
@@ -2096,11 +2098,11 @@ struct lambdajetpolarizationionsderived {
           return false;
         v0AnalysisCutCounter.fill();
       } else {
-        if (v0.alpha() > -1*analysisLevelCuts.apAlphaMin)
+        if (v0.alpha() > -1 * analysisLevelCuts.apAlphaMin)
           return false;
         v0AnalysisCutCounter.fill();
 
-        if (v0.alpha() < -1*analysisLevelCuts.apAlphaMax)
+        if (v0.alpha() < -1 * analysisLevelCuts.apAlphaMax)
           return false;
         v0AnalysisCutCounter.fill();
       }
@@ -2163,7 +2165,7 @@ struct lambdajetpolarizationionsderived {
       return false;
     v0AnalysisCutCounter.fill();
 
-    v0AnalysisCutCounter.fill(); // Final accepted V0s. Redundant with the last cut's bin by construction, kept as a stable reference bin
+    v0AnalysisCutCounter.fill();               // Final accepted V0s. Redundant with the last cut's bin by construction, kept as a stable reference bin
     if (analysisLevelCuts.doAnalysisLevelCuts) // Booked only with the cuts on
       histos.fill(HIST("SelectionFlow/h2dArmenterosAnalysisCuts"), v0.alpha(), v0.qtArm());
     return true;
@@ -2209,6 +2211,7 @@ struct lambdajetpolarizationionsderived {
   /// \note  A missing source proxy invalidates this collision's proxy (the fallback skips the event).
   // Helper to modify the jet direction for QA and for spurious signal baseline removal tests:
   inline void applyProxyDistortion(ProxyKinematics& proxy, XYZVector& unitVec, float minPtThreshold, float maxAbsEta, ProxyKinematics const& source,
+                                   // cppcheck-suppress constParameterReference -- This is a false-positive when running local checks: discrete_distribution is non-const.
                                    std::discrete_distribution<int>& etaDist, std::discrete_distribution<int>& phiDist)
   {
     if (!fakePolSwitches.forcePerpToJet && !fakePolSwitches.forceJetDirectionSmudge && !fakePolSwitches.forceRandJet && !fakePolSwitches.forceRotatedJet && !fakePolSwitches.forcePreviousJet && !fakePolSwitches.forceDatalikeJet && !fakePolSwitches.doMixedEventProxies) [[likely]] {
@@ -2373,7 +2376,7 @@ struct lambdajetpolarizationionsderived {
   {
     ProxyRingCache ringCache;
     XYZVector cross = proxyUnitVec.Cross(v0RingInputs.lambdaLike3Vec);
-    const float invCrossNorm = 1.f / cross.R(); // Caching the .R() result
+    const float invCrossNorm = 1.f / cross.R();                                               // Caching the .R() result
     const float ringFullUnit = v0RingInputs.protonLikeStarUnit3Vec.Dot(cross) * invCrossNorm; // v: the unitless full ring
     const float invCrossNormPt = invCrossNorm / v0RingInputs.v0pt;
     ringCache.cosChi = (cross.Y() * v0RingInputs.v0px - cross.X() * v0RingInputs.v0py) * invCrossNormPt;
@@ -2414,10 +2417,10 @@ struct lambdajetpolarizationionsderived {
     const double sinDistorted = crossDistorted.R();
     const double sinProduct = sinOwn * sinDistorted;
     if (sinProduct < 1e-12) // A stability margin for checking colinearity
-      return RingOverlap{0., 0., true};
+      return RingOverlap{.cosZeta = 0., .sinZeta = 0., .isDegenerate = true};
     const double cosThetaOwn = ownUnitVec.Dot(lambdaUnitVec);
     const double cosThetaDistorted = distortedUnitVec.Dot(lambdaUnitVec);
-    return RingOverlap{(ownUnitVec.Dot(distortedUnitVec) - cosThetaOwn * cosThetaDistorted) / sinProduct, ownUnitVec.Dot(crossDistorted) / sinProduct, false, crossOwn.Z() / sinOwn, crossDistorted.Z() / sinDistorted};
+    return RingOverlap{.cosZeta = (ownUnitVec.Dot(distortedUnitVec) - cosThetaOwn * cosThetaDistorted) / sinProduct, .sinZeta = ownUnitVec.Dot(crossDistorted) / sinProduct, .isDegenerate = false, .nzOwn = crossOwn.Z() / sinOwn, .nzDistorted = crossDistorted.Z() / sinDistorted};
   }
 
   /// \brief Uniform random pick of nProxyResamples DISTINCT sources among each target's candidate window, via reservoir sampling
@@ -2459,14 +2462,14 @@ struct lambdajetpolarizationionsderived {
   /// \return An empty MixedProxyInfo (proxy.isValid = false, sourceCollisionId = -1) on an empty LUT entry.
   /// \note  Only valid proxies are pooled, so a stored source always carries proxy.isValid = true.
   MixedProxyInfo rebuildBorrowedProxyFromCache(ProxyByCollision const& proxyByCollision, std::vector<MixingAxes> const& mixingAxesByCollision,
-                               int64_t collisionIndexBase, size_t targetSlot, size_t pass)
+                                               int64_t collisionIndexBase, size_t targetSlot, size_t pass)
   {
     const size_t nResamples = static_cast<size_t>(fakePolSwitches.nProxyResamples);
     const int32_t sourceSlot = proxyByCollision.mixedSourcesVec[targetSlot * nResamples + pass];
     if (sourceSlot < 0)
       return MixedProxyInfo{};
     auto const& axes = mixingAxesByCollision[sourceSlot];
-    return MixedProxyInfo{proxyByCollision.proxyKinematicsVec[sourceSlot], axes.zvtx, axes.centrality, collisionIndexBase + sourceSlot};
+    return MixedProxyInfo{.proxy = proxyByCollision.proxyKinematicsVec[sourceSlot], .zvtx = axes.zvtx, .centrality = axes.centrality, .sourceCollisionId = collisionIndexBase + sourceSlot};
   }
 
   /// \brief Distinct sources a target stored, i.e. how many of its resampling passes borrow (entries fill contiguously from the first).
@@ -2539,7 +2542,8 @@ struct lambdajetpolarizationionsderived {
     const size_t nResamples = static_cast<size_t>(fakePolSwitches.nProxyResamples);
     for (size_t entry = 0; entry < proxyByCollision.mixedSourcesVec.size(); ++entry) {
       const int32_t sourceSlot = proxyByCollision.mixedSourcesVec[entry];
-      if (sourceSlot < 0) continue;
+      if (sourceSlot < 0)
+        continue;
       histos.fill(HIST("EventMixingQA/IndexQA/") + HIST(ProxyNames[idxProxy]) + HIST("/hMixedEventDeltaIndexSelected"), static_cast<int64_t>(entry / nResamples) - sourceSlot);
     }
 
@@ -2637,7 +2641,7 @@ struct lambdajetpolarizationionsderived {
       ProxyKinematics subJet;
 
       // Cached here so the pooling below never needs a collision iterator:
-      mixingAxesByCollision[slot] = {collision.zvtx(), getCentrality(collision)};
+      mixingAxesByCollision[slot] = {.zvtx = collision.zvtx(), .centrality = getCentrality(collision)};
       // Checking centrality limits at cache building time:
       if (mixingAxesByCollision[slot].centrality > eventSelections.maxCentralityCut || mixingAxesByCollision[slot].centrality < eventSelections.minCentralityCut) // Checks the most used cut first
         continue;
@@ -2673,7 +2677,7 @@ struct lambdajetpolarizationionsderived {
       leadJet.isValid = leadJet.pt > analysisLevelCutsJets.minLeadJetPt && isProxyAccepted(leadJet.eta, analysisLevelCutsJets.maxLeadJetEta);
       subJet.isValid = subJet.pt > analysisLevelCutsJets.minSubJetPt && isProxyAccepted(subJet.eta, analysisLevelCutsJets.maxSubJetEta);
       // (TODO: move minPt checks into the isProxyAccepted function)
-      
+
       // Saving proxies in vectors:
       leadJetByCollision.proxyKinematicsVec[slot] = leadJet;
       subJetByCollision.proxyKinematicsVec[slot] = subJet;
@@ -2682,7 +2686,7 @@ struct lambdajetpolarizationionsderived {
       // A collision with no leadP simply keeps isValid = false, and its mixing axes are stored regardless
       for (auto const& lp : leadPs.sliceBy(perColLeadPs, collId)) {
         const bool isValidLeadP = lp.leadParticlePt() > analysisLevelCutsJets.minLeadPPt && isProxyAccepted(lp.leadParticleEta(), analysisLevelCutsJets.maxLeadPEta); // Minimum pT (not necessarily the same as in derived data builder. Can be a stricter cut!) and acceptance
-        leadPByCollision.proxyKinematicsVec[slot] = {isValidLeadP, lp.leadParticlePt(), lp.leadParticleEta(), lp.leadParticlePhi()};
+        leadPByCollision.proxyKinematicsVec[slot] = {.isValid = isValidLeadP, .pt = lp.leadParticlePt(), .eta = lp.leadParticleEta(), .phi = lp.leadParticlePhi()};
         break; // Table has at most one LeadP per collision, but we break nonetheless
       }
     }
@@ -2923,9 +2927,9 @@ struct lambdajetpolarizationionsderived {
         const ProxyKinematics ownLeadP = leadP;
 
         // Build leading particle unit vector, outside the V0 loop for performance.
-        XYZVector leadPUnitVec(1., 0., 0.); // dummy (overwritten below when leadP.isValid)
+        XYZVector leadPUnitVec(1., 0., 0.);    // dummy (overwritten below when leadP.isValid)
         XYZVector ownLeadPUnitVec(1., 0., 0.); // The collision's own direction, stored before applyProxyDistortion overwrites leadPUnitVec
-        float leadPZ = 0.;                  // \hat t_z of the leading-particle proxy actually used (see axisLeadPZ)
+        float leadPZ = 0.;                     // \hat t_z of the leading-particle proxy actually used (see axisLeadPZ)
         if (leadP.isValid) {
           // Rebuild the direction from the cached eta/phi, as for the jets and the borrowed proxies (cheaper than going through px/py/pz and normalizing with .Unit()):
           const double inverseCoshEta = 1.0 / std::cosh(leadP.eta);
@@ -2977,7 +2981,7 @@ struct lambdajetpolarizationionsderived {
         // Useful scalars for PrimeJet coordinates:
         float leadJetZ = 0.;
         float inverseJetTransverse = 0.;
-        XYZVector leadJetUnitVec(1., 0., 0.); // dummy (overwritten below)
+        XYZVector leadJetUnitVec(1., 0., 0.);    // dummy (overwritten below)
         XYZVector ownLeadJetUnitVec(1., 0., 0.); // The collision's own direction, stored before applyProxyDistortion overwrites leadJetUnitVec
         if (leadJet.isValid) {
           // Rebuild the direction from the cached eta/phi (cheaper than calling jetPx() internal getters and then normalizing with .Unit()):
@@ -3005,8 +3009,8 @@ struct lambdajetpolarizationionsderived {
             // PrimeJet coordinate system variables:
             // (Calculated once per collision, after applyProxyDistortion, using a Gram-Schmidt-like orthonormalisation)
             // \hat x_Jet = (\hat z - t_z \hat t)/t_T, \hat y_Jet = (\hat t \times \hat z)/t_T
-            leadJetZ = leadJetUnitVec.Z(); // \hat z_Jet = \hat t
-            const float jetFrameTt = std::sqrt(1.0f - leadJetZ * leadJetZ); // t_T = sqrt(1 - t_z^2) = 1/cosh(eta_jet)
+            leadJetZ = leadJetUnitVec.Z();                                            // \hat z_Jet = \hat t
+            const float jetFrameTt = std::sqrt(1.0f - leadJetZ * leadJetZ);           // t_T = sqrt(1 - t_z^2) = 1/cosh(eta_jet)
             inverseJetTransverse = (jetFrameTt > 1e-4f) ? (1.0f / jetFrameTt) : 0.0f; // Paranoid guard with the pseudorapidity cuts, but safer nonetheless
           }
         }
@@ -3038,7 +3042,7 @@ struct lambdajetpolarizationionsderived {
 
         // forcePreviousJet: hand this collision's own proxies to the next collision.
         if (fakePolSwitches.forcePreviousJet) {
-          prevJetCache = SetOfProxies{ownLeadP, ownLeadJet, ownSubJet};
+          prevJetCache = SetOfProxies{.leadP = ownLeadP, .leadJet = ownLeadJet, .subJet = ownSubJet};
         }
 
         // Hardcoded proxy |eta| cuts for bins 2 and 3 of IntegratedCuts/ (the old kinematic-cut families), independent from the analysisLevelCutsJets acceptance:
@@ -3077,14 +3081,14 @@ struct lambdajetpolarizationionsderived {
           //  ambiguous candidates in the analysis)
           // const bool isAntiLambda = v0.isAntiLambda(); // No longer used!
           // if (isLambda && isAntiLambda) continue;
- 
+
           // Species gate:
           if ((isLambda && !analyseLambda) || (!isLambda && !analyseAntiLambda))
             continue;
           // V0 selection before caching variables (K0S competing mass rejection always, analysis-level cuts with doAnalysisLevelCuts):
           if (!isV0Accepted(v0))
             continue;
- 
+
           const float v0pt = v0.v0Pt();
           const float v0eta = v0.v0Eta();
           const float v0phi = v0.v0Phi();
@@ -3152,7 +3156,7 @@ struct lambdajetpolarizationionsderived {
 
           PtEtaPhiMVector lambdaLike4Vec(v0pt, v0eta, v0phi, v0LambdaLikeMass);
           PtEtaPhiMVector protonLike4Vec(protonLikePt, protonLikeEta, protonLikePhi, ProtonMass);
-          const float lambdaRapidity = lambdaLike4Vec.Rapidity();                                // For further kinematic selections
+          const float lambdaRapidity = lambdaLike4Vec.Rapidity(); // For further kinematic selections
           // const int v0InMassPeak = (v0LambdaLikeMass >= 1.11014 && v0LambdaLikeMass <= 1.12061); // Very naive estimator, \pm 3\sigma. Based on signal extractions from outside this code
           // Naive estimator based on signal extractions from outside this code (the regions come from the NSigma configurables, as defined in massRegionOf()):
           const MassRegion v0MassRegion = massRegionOf(v0LambdaLikeMass);
@@ -3162,9 +3166,7 @@ struct lambdajetpolarizationionsderived {
           const float massRegion = v0InMassPeak ? 1.5f : (v0InMassWindow ? 0.5f : -1.f);
 
           // Inexpensive estimates of signal extraction effects on the observable:
-          if (excludeOutOfPeakQA && !v0InMassPeak)
-            continue;
-          else if (excludeInPeakQA && !v0InMassWindow)
+          if ((excludeOutOfPeakQA && !v0InMassPeak) || (excludeInPeakQA && !v0InMassWindow))
             continue;
 
           // Boosting proton into lambda frame:
@@ -3235,7 +3237,9 @@ struct lambdajetpolarizationionsderived {
           const float protonStarRhoUnitVec = (protonLikeStarUnit3Vec.X() * v0px + protonLikeStarUnit3Vec.Y() * v0py) * invV0pt;
           const float protonStarPhiUnitVec = (protonLikeStarUnit3Vec.Y() * v0px - protonLikeStarUnit3Vec.X() * v0py) * invV0pt;
           const float protonStarThetaUnitVec = (v0pz * protonStarRhoUnitVec - v0pt * protonLikeStarUnit3Vec.Z()) / v0p; // theta_hat = tanh(eta) rho_hat - sech(eta) z_hat
-          // The two channels of the ring:
+          // Two-channel decomposition of the ring, R = cos(chi) C + sin(chi) S, with C and S depending on the V0 alone:
+          // C: (3/alpha) p_D_hat^* \cdot phi_hat for the full ring, 0 for R_z and R_z^T
+          // S: (3/alpha) p_D_hat^* \cdot theta_hat for the full ring, -(3/alpha) protonStarRingBeamComponent sech(eta_Lambda) for R_z and R_z^T
           const float ringCosChannel = longitudinalRingMode ? 0.f : ringPrefactor * protonStarPhiUnitVec; // (n_z = -sin(chi) sech(eta) makes the longitudinal rings pure sin(chi))
           const float ringSinChannel = longitudinalRingMode ? -ringPrefactor * protonStarRingBeamComponent * v0pt / v0p : ringPrefactor * protonStarThetaUnitVec;
 
@@ -3248,7 +3252,7 @@ struct lambdajetpolarizationionsderived {
           // (By construction (|P*_T|, 0, P*_z), and only the magnitude varies)
           const float polStarTAee = polPrefactor * protonStarPt;
 
-          // PrimeV0 frame: -- polStarYPrimeV0 is the ring observable computed with the beam as the jet proxy 
+          // PrimeV0 frame: -- polStarYPrimeV0 is the ring observable computed with the beam as the jet proxy
           // (a control that carries no jet-correlated ring signal, but the full AEE bias and possible \hat z vortices)
           const float polStarXPrimeV0 = polPrefactor * protonStarRhoUnitVec;
           const float polStarYPrimeV0 = polPrefactor * protonStarPhiUnitVec;
@@ -3281,7 +3285,7 @@ struct lambdajetpolarizationionsderived {
             histos.fill(HIST("CompetingMassQA/p2dSinThetaStarVsPhiAEEVsMass"), deltaPhiLambdaProtonStar, v0LambdaLikeMass, protonStarPt);
 
             // // Quick closure check:
-            // PtEtaPhiMVector pionLike4Vec(pionLikePt, pionLikeEta, pionLikePhi, PionMass);
+            // PtEtaPhiMVector pionLike4Vec(pionLikePt, pionLikeEta, pionLikePhi, o2::constants::physics::MassPionCharged);
             // histos.fill(HIST("CompetingMassQA/hMassRecomputedMinusStored"), (protonLike4Vec + pionLike4Vec).M() - v0LambdaLikeMass);
 
             const float protonLikeP = protonLikePt * std::cosh(protonLikeEta); // Lab momentum, the variable the TPC dE/dx bands are a function of
@@ -3310,8 +3314,7 @@ struct lambdajetpolarizationionsderived {
           histos.fill(HIST("KinematicsQA/ProtonStar/h2dV0EtaVsPrStarEta"), v0eta, protonLikeStarUnit3Vec.Eta());
 
           // Per-V0 inputs of the ring, shared by every proxy:
-          const V0RingInputs v0RingInputs{lambdaLike3Vec, lambdaLikeUnit3Vec, protonLikeStarUnit3Vec, v0phi, v0p, v0pt, v0px, v0py,
-                                          ringPrefactor, protonStarRingBeamComponent, protonStarHelicityBeamComponent, ringCosChannel, ringSinChannel};
+          const V0RingInputs v0RingInputs{.lambdaLike3Vec = lambdaLike3Vec, .lambdaLikeUnit3Vec = lambdaLikeUnit3Vec, .protonLikeStarUnit3Vec = protonLikeStarUnit3Vec, .v0phi = v0phi, .v0p = v0p, .v0pt = v0pt, .v0px = v0px, .v0py = v0py, .ringPrefactor = ringPrefactor, .protonStarRingBeamComponent = protonStarRingBeamComponent, .protonStarHelicityBeamComponent = protonStarHelicityBeamComponent};
 
           ////////////////////////////////////////////
           // Ring observable: one computeProxyRing() call per proxy
@@ -3358,8 +3361,8 @@ struct lambdajetpolarizationionsderived {
 
             // PrimeJet-frame components, using the per-collision basis scalars:
             const float protonStarDotLeadJet = protonLikeStarUnit3Vec.Dot(leadJetUnitVec);
-            polStarZPrimeJet = polPrefactor * protonStarDotLeadJet; // P_{z'Jet} = p* \cdot \hat t (polarization on jet direction)
-            polStarXPrimeJet = polPrefactor * (protonLikeStarUnit3Vec.Z() - leadJetZ * protonStarDotLeadJet) * inverseJetTransverse; // P_{x'Jet} = (p*_z - t_z (p* \cdot \hat t)) / t_T
+            polStarZPrimeJet = polPrefactor * protonStarDotLeadJet;                                                                                                       // P_{z'Jet} = p* \cdot \hat t (polarization on jet direction)
+            polStarXPrimeJet = polPrefactor * (protonLikeStarUnit3Vec.Z() - leadJetZ * protonStarDotLeadJet) * inverseJetTransverse;                                      // P_{x'Jet} = (p*_z - t_z (p* \cdot \hat t)) / t_T
             polStarYPrimeJet = polPrefactor * (protonLikeStarUnit3Vec.X() * leadJetUnitVec.Y() - protonLikeStarUnit3Vec.Y() * leadJetUnitVec.X()) * inverseJetTransverse; // P_{y'Jet} = (p*_x t_y - p*_y t_x) / t_T
 
             // The same rotation is applied to the Lambda momentum to plot it in this new system:

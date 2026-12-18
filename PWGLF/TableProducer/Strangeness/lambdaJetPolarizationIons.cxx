@@ -663,7 +663,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");           // String built in place to avoid temporary strings
       hSelectionV0s->GetXaxis()->SetBinLabel(i + 1, lbl.c_str()); // First non-underflow bin is bin 1
     }
 
@@ -674,7 +674,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       h2dSelectionLambdaMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
 
@@ -685,7 +685,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       h2dSelectionAntiLambdaMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
     ////////////////////////////////////////////////
@@ -709,7 +709,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < jetTrackSelectionLabels.size(); ++i) {
       auto lbl = jetTrackSelectionLabels[i].label;
       if (!jetTrackSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       hSelectionJetTracks->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
     ////////////////////////////////////////////////
