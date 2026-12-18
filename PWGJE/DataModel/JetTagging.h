@@ -54,9 +54,39 @@ DECLARE_SOA_TABLE(BJetEwcsTracks, "AOD", "BJEWCSTRACK",
                   jtrack::Sign<jtrack::TrackSel>);
 
 #ifdef PWGJE_BJET_EWCS
+// Keep the native EWCS jets. Only their constituent references need translation
+// from compact subtraction rows to the original track and MC particle tables.
+using BJetDataJets = ChargedEventWiseSubtractedJets;
+DECLARE_SOA_TABLE(BJetDataConstituents, "AOD", "BJEWCCONSTS", Chargedjetconstituents::JTrackIds);
+using BJetMCDJets = ChargedMCDetectorLevelEventWiseSubtractedJets;
+DECLARE_SOA_TABLE(BJetMCDConstituents, "AOD", "BJEWDCONSTS", ChargedMCDetectorLeveljetconstituents::JTrackIds);
+using BJetMCPJets = ChargedMCParticleLevelEventWiseSubtractedJets;
+DECLARE_SOA_TABLE(BJetMCPConstituents, "AOD", "BJEWPCONSTS", ChargedMCParticleLeveljetconstituents::JMcParticleIds);
+
+DECLARE_SOA_TABLE(BJetMCDMatches, "AOD", "BJEWD2P",
+                  ChargedMCParticleLevelEventWiseSubtractedjetmatchingGeo::ChargedMCParticleLevelEventWiseSubtractedJetIds,
+                  ChargedMCParticleLevelEventWiseSubtractedjetmatchingPt::ChargedMCParticleLevelEventWiseSubtractedJetIds,
+                  ChargedMCParticleLevelEventWiseSubtractedjetmatchingCand::ChargedMCParticleLevelEventWiseSubtractedJetIds);
+DECLARE_SOA_TABLE(BJetMCPMatches, "AOD", "BJEWP2D",
+                  ChargedMCDetectorLevelEventWiseSubtractedjetmatchingGeo::ChargedMCDetectorLevelEventWiseSubtractedJetIds,
+                  ChargedMCDetectorLevelEventWiseSubtractedjetmatchingPt::ChargedMCDetectorLevelEventWiseSubtractedJetIds,
+                  ChargedMCDetectorLevelEventWiseSubtractedjetmatchingCand::ChargedMCDetectorLevelEventWiseSubtractedJetIds);
+// EWCS outlier decisions belong to the b-jet workflow, independently of raw jets.
+DECLARE_SOA_TABLE(BJetCollisionOutliers, "AOD", "BJEWCOLLOUT", jcollision::IsOutlier);
+DECLARE_SOA_TABLE(BJetMcCollisionOutliers, "AOD", "BJEWMCCOLLOUT", jmccollision::IsOutlier);
 using BJetInputTracks = BJetEwcsTracks;
 inline constexpr bool BJetUsesEwcs = true;
 #else
+using BJetDataJets = ChargedJets;
+using BJetDataConstituents = ChargedJetConstituents;
+using BJetMCDJets = ChargedMCDetectorLevelJets;
+using BJetMCDConstituents = ChargedMCDetectorLevelJetConstituents;
+using BJetMCPJets = ChargedMCParticleLevelJets;
+using BJetMCPConstituents = ChargedMCParticleLevelJetConstituents;
+using BJetMCDMatches = ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets;
+using BJetMCPMatches = ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets;
+using BJetCollisionOutliers = JCollisionOutliers;
+using BJetMcCollisionOutliers = JMcCollisionOutliers;
 using BJetInputTracks = JTracks;
 inline constexpr bool BJetUsesEwcs = false;
 #endif
@@ -281,14 +311,14 @@ DECLARE_SOA_COLUMN(TrackOriginLogits, trackOriginLogits, float[MissingTrackOrigi
 // GnnTrackIds is a positional jet extension: write one row for every jet in
 // Jets order, including an empty array for jets without evaluated tracks. Store
 // GnnTracks row indices (e.g. the backbone producer's lastIndex()), not JTrackIds.
-#define DECLARE_JET_GNNTRACKINDEX_TABLE(_jet_type_, _description_)                                            \
+#define DECLARE_JET_GNNTRACKINDEX_TABLE(_jet_type_, _input_jet_, _description_)                               \
   namespace _jet_type_##gnntrackindextable                                                                    \
   {                                                                                                           \
-    DECLARE_SOA_INDEX_COLUMN(_jet_type_, jet);                                                                \
+    DECLARE_SOA_INDEX_COLUMN(_input_jet_, jet);                                                               \
   }                                                                                                           \
   DECLARE_SOA_TABLE(_jet_type_##GnnTracks, "AOD", _description_,                                              \
                     o2::soa::Index<>,                                                                         \
-                    _jet_type_##gnntrackindextable::_jet_type_##Id,                                           \
+                    _jet_type_##gnntrackindextable::_input_jet_##Id,                                          \
                     jetgnnindex::JTrackId,                                                                    \
                     jetgnnindex::TrackIndex);                                                                 \
   namespace _jet_type_##gnntrackindices                                                                       \
@@ -318,8 +348,13 @@ DECLARE_SOA_COLUMN(TrackOriginLogits, trackOriginLogits, float[MissingTrackOrigi
 */
 
 // In-jet track/edge index backbone tables (own the in-jet ordering + the back-reference to the original track)
-DECLARE_JET_GNNTRACKINDEX_TABLE(ChargedJet, "CJGNT");
-DECLARE_JET_GNNTRACKINDEX_TABLE(ChargedMCDetectorLevelJet, "CDJGNT");
+#ifdef PWGJE_BJET_EWCS
+DECLARE_JET_GNNTRACKINDEX_TABLE(ChargedJet, ChargedEventWiseSubtractedJet, "CJGNT");
+DECLARE_JET_GNNTRACKINDEX_TABLE(ChargedMCDetectorLevelJet, ChargedMCDetectorLevelEventWiseSubtractedJet, "CDJGNT");
+#else
+DECLARE_JET_GNNTRACKINDEX_TABLE(ChargedJet, ChargedJet, "CJGNT");
+DECLARE_JET_GNNTRACKINDEX_TABLE(ChargedMCDetectorLevelJet, ChargedMCDetectorLevelJet, "CDJGNT");
+#endif
 // DECLARE_JET_GNNEDGEINDEX_TABLE(ChargedJet, "CJGNE");
 // DECLARE_JET_GNNEDGEINDEX_TABLE(ChargedMCDetectorLevelJet, "CDJGNE");
 
@@ -365,8 +400,15 @@ DECLARE_SOA_TABLE(ChargedMCDetectorLevelJetTrackOriginLogits, "AOD", "CDJTRKLOGI
 
 namespace jetdecaychain
 {
+#ifdef PWGJE_BJET_EWCS
+DECLARE_SOA_INDEX_COLUMN(ChargedEventWiseSubtractedJet, jet);
+DECLARE_SOA_INDEX_COLUMN(ChargedMCDetectorLevelEventWiseSubtractedJet, mcdJet);
+using ChargedJetId = ChargedEventWiseSubtractedJetId;
+using ChargedMCDetectorLevelJetId = ChargedMCDetectorLevelEventWiseSubtractedJetId;
+#else
 DECLARE_SOA_INDEX_COLUMN(ChargedJet, jet);
 DECLARE_SOA_INDEX_COLUMN(ChargedMCDetectorLevelJet, mcdJet);
+#endif
 DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(ChargedJetGnnTrack, tracksGnn, int32_t, ChargedJetGnnTracks, "");
 DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(ChargedMCDetectorLevelJetGnnTrack, tracksGnn, int32_t, ChargedMCDetectorLevelJetGnnTracks, "");
 DECLARE_SOA_COLUMN(ClusterId, clusterId, uint16_t);       //! Positive jet-local ID from vertexIndexML or vertexIndex.

@@ -28,6 +28,7 @@
 #include <CCDB/CCDBTimeStampUtils.h>
 #include <CCDB/CcdbApi.h>
 #include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
@@ -43,6 +44,7 @@
 
 #include <onnxruntime_cxx_api.h>
 #include <rapidjson/document.h>
+#include <rapidjson/rapidjson.h>
 
 #include <algorithm>
 #include <array>
@@ -408,8 +410,8 @@ struct JetGnnInferenceTask {
   using OriginalTracksWithPid = soa::Join<aod::Tracks, aod::TracksExtra, aod::pidEvTimeFlags, aod::pidTOFbeta>;
   using JetTracksExt = soa::Join<aod::BJetInputTracks, aod::JTrackExtras, aod::JTrackPIs>;
   using AnalysisJets = std::conditional_t<isMCD, soa::Join<JetTable, aod::ChargedMCDetectorLevelJetFlavourDef>, JetTable>;
-  using Collisions = std::conditional_t<isMCD, soa::Join<aod::JetCollisions, aod::JMcCollisionLbs, aod::JCollisionOutliers>, aod::JetCollisions>;
-  using McCollisions = soa::Join<aod::JetMcCollisions, aod::JMcCollisionOutliers>;
+  using Collisions = std::conditional_t<isMCD, soa::Join<aod::JetCollisions, aod::JMcCollisionLbs, aod::BJetCollisionOutliers>, aod::JetCollisions>;
+  using McCollisions = soa::Join<aod::JetMcCollisions, aod::BJetMcCollisionOutliers>;
   // Data reuses the already subscribed JCollisions table; only MCD requires
   // a separate context to dereference the matched MC collision's outlier flag.
   using CollisionContext = std::conditional_t<isMCD, McCollisions, aod::JCollisions>;
@@ -874,7 +876,7 @@ struct JetGnnInferenceTask {
       }
       for (std::size_t i = 0; i < trkFeat.size(); ++i) {
         const auto row = logits.subspan(i * width, width);
-        int8_t pid = static_cast<int8_t>(aod::jetgnnscore::TrackPid::Missing);
+        auto pid = static_cast<int8_t>(aod::jetgnnscore::TrackPid::Missing);
         if (analysis::decaychain::allFinite(row)) {
           pid = gnnManifest.pidClasses[std::ranges::max_element(row) - row.begin()];
           registry.fill(HIST("h_trackPid"), pid);
@@ -1102,11 +1104,11 @@ struct JetGnnInferenceTask {
 
 // One task per jet type owns the tag-only and full-inference outputs.
 using JetGnnInferenceData = JetGnnInferenceTask<false,
-                                                soa::Join<aod::ChargedJets, aod::ChargedJetConstituents>,
+                                                soa::Join<aod::BJetDataJets, aod::BJetDataConstituents>,
                                                 aod::ChargedJetTags, aod::ChargedJetDoubleBTags,
                                                 aod::ChargedJetGnnTrackIds, aod::ChargedJetGnnTracks, aod::ChargedJetGnnTrackOriginTags>;
 using JetGnnInferenceMcd = JetGnnInferenceTask<true,
-                                               soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents>,
+                                               soa::Join<aod::BJetMCDJets, aod::BJetMCDConstituents>,
                                                aod::ChargedMCDetectorLevelJetTags, aod::ChargedMCDetectorLevelJetDoubleBTags,
                                                aod::ChargedMCDetectorLevelJetGnnTrackIds,
                                                soa::Join<aod::ChargedMCDetectorLevelJetGnnTracks, aod::ChargedMCDetectorLevelJetTrackOriginDef, aod::ChargedMCDetectorLevelJetVertexIndexDef>,

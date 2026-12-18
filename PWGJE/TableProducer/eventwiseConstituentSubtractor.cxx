@@ -80,7 +80,6 @@ struct eventWiseConstituentSubtractorTask {
   Configurable<float> trackPhiMax{"trackPhiMax", 999, "maximum track phi"};
   Configurable<std::string> trackSelections{"trackSelections", "globalTracks", "set track selections"};
 
-  Configurable<float> particlePtMax{"particlePtMax", -1.f, "Upper particle pT cut before subtraction. Negative uses trackPtMax"};
   Configurable<std::string> particleSelections{"particleSelections", "PhysicalPrimary", "set particle selections"};
 
   Configurable<float> alpha{"alpha", 1.0, "exponent of transverse momentum in calculating the distance measure between pairs"};
@@ -96,6 +95,7 @@ struct eventWiseConstituentSubtractorTask {
   JetBkgSubUtils eventWiseConstituentSubtractor;
   std::vector<fastjet::PseudoJet> inputParticles;
   std::vector<fastjet::PseudoJet> tracksSubtracted;
+  std::vector<bool> inputMask;
   int trackSelection = -1;
 
   std::string particleSelection;
@@ -119,9 +119,7 @@ struct eventWiseConstituentSubtractorTask {
   }
 
   Filter trackCuts = (aod::jtrack::pt >= trackPtMin && aod::jtrack::pt < trackPtMax && aod::jtrack::eta > trackEtaMin && aod::jtrack::eta < trackEtaMax && aod::jtrack::phi >= trackPhiMin && aod::jtrack::phi <= trackPhiMax);
-  Filter partCuts = (aod::jmcparticle::pt >= trackPtMin &&
-                     ifnode(particlePtMax.node() < 0.f, aod::jmcparticle::pt < trackPtMax, aod::jmcparticle::pt < particlePtMax) &&
-                     aod::jmcparticle::eta >= trackEtaMin && aod::jmcparticle::eta <= trackEtaMax && aod::jmcparticle::phi >= trackPhiMin && aod::jmcparticle::phi <= trackPhiMax);
+  Filter partCuts = (aod::jmcparticle::pt >= trackPtMin && aod::jmcparticle::pt < trackPtMax && aod::jmcparticle::eta >= trackEtaMin && aod::jmcparticle::eta <= trackEtaMax && aod::jmcparticle::phi >= trackPhiMin && aod::jmcparticle::phi <= trackPhiMax);
 
   template <typename T, typename U, typename V, typename M>
   void analyseHF(T const& collision, U const& tracks, V const& candidates, M& trackSubTable)
@@ -165,16 +163,38 @@ struct eventWiseConstituentSubtractorTask {
     }
   }
 
-  // FastJet-contrib's ConstituentSubtractor sorts inputs by rapidity and can
-  // remove particles. It copies user_info from each surviving input to its
-  // corrected constituent, so we can recover the source index despite reordering.
-  static int sourceIndex(fastjet::PseudoJet const& constituent)
+  // FastJet copies user_info to surviving constituents, which may be reordered.
+  // Accept only IDs supplied for this collision and consume each ID once.
+  void markInputs(auto const& slice)
   {
-    const auto& info = constituent.user_info<fastjetutilities::fastjet_user_info>();
-    if (info.getStatus() != JetConstituentStatus::track || info.getIndex() < 0) {
-      throw std::runtime_error("Invalid source index after constituent subtraction");
+    inputMask.assign(slice.tableSize(), false);
+    for (auto const& input : inputParticles) {
+      const auto id = input.user_info<fastjetutilities::fastjet_user_info>().getIndex();
+      const int64_t local = static_cast<int64_t>(id) - static_cast<int64_t>(slice.offset());
+      if (local < 0 || static_cast<uint64_t>(local) >= inputMask.size()) {
+        throw std::runtime_error("Constituent input outside the collision slice");
+      }
+      inputMask[local] = true;
     }
-    return info.getIndex();
+  }
+
+  int sourceIndex(fastjet::PseudoJet const& constituent, int64_t offset)
+  {
+    // Ghosts have no input track or particle. Check the type before reading user_info.
+    if (!constituent.has_user_info<fastjetutilities::fastjet_user_info>()) {
+      return -1;
+    }
+    const auto& info = constituent.user_info<fastjetutilities::fastjet_user_info>();
+    const auto id = info.getIndex();
+    if (info.getStatus() != JetConstituentStatus::track || id < 0) {
+      return -1;
+    }
+    const auto local = id - offset;
+    if (local < 0 || static_cast<uint64_t>(local) >= inputMask.size() || !inputMask[local]) {
+      throw std::runtime_error("Unknown or duplicate constituent source after subtraction");
+    }
+    inputMask[local] = false;
+    return id;
   }
 
   void processCollisions(soa::Join<aod::JetCollisions, aod::BkgChargedRhos>::iterator const& collision, soa::Filtered<aod::JetTracks> const& tracks)
@@ -185,11 +205,16 @@ struct eventWiseConstituentSubtractorTask {
     inputParticles.clear();
     tracksSubtracted.clear();
     jetfindingutilities::analyseTracks<soa::Filtered<aod::JetTracks>, soa::Filtered<aod::JetTracks>::iterator>(inputParticles, tracks, trackSelection);
+    markInputs(tracks);
 
     tracksSubtracted = eventWiseConstituentSubtractor.JetBkgSubUtils::doEventConstSub(inputParticles, collision.rho(), collision.rhoM());
 
     for (auto const& trackSubtracted : tracksSubtracted) {
-      trackSubtractedTable(collision.globalIndex(), sourceIndex(trackSubtracted), trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), jetderiveddatautilities::setSingleTrackSelectionBit(trackSelection));
+      const auto id = sourceIndex(trackSubtracted, tracks.offset());
+      if (id < 0) {
+        continue;
+      }
+      trackSubtractedTable(collision.globalIndex(), id, trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), jetderiveddatautilities::setSingleTrackSelectionBit(trackSelection));
     }
   }
   PROCESS_SWITCH(eventWiseConstituentSubtractorTask, processCollisions, "Fill table of subtracted tracks for collisions", true);
@@ -202,11 +227,16 @@ struct eventWiseConstituentSubtractorTask {
     inputParticles.clear();
     tracksSubtracted.clear();
     jetfindingutilities::analyseParticles<false, soa::Filtered<aod::JetParticles>, soa::Filtered<aod::JetParticles>::iterator>(inputParticles, particleSelection, 1, particles, pdgDatabase);
+    markInputs(particles);
 
     tracksSubtracted = eventWiseConstituentSubtractor.JetBkgSubUtils::doEventConstSub(inputParticles, mcCollision.rho(), mcCollision.rhoM());
 
     for (auto const& trackSubtracted : tracksSubtracted) {
-      const auto id = sourceIndex(trackSubtracted);
+      const auto id = sourceIndex(trackSubtracted, particles.offset());
+      if (id < 0) {
+        continue;
+      }
+      // FastJet stores the global ID. rawIteratorAt addresses the unfiltered collision slice.
       const auto source = particles.rawIteratorAt(id - particles.offset());
       particleSubtractedTable(mcCollision.globalIndex(), id, trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), trackSubtracted.rap(), trackSubtracted.e(), source.pdgCode(), source.statusCode(), source.flags());
     }

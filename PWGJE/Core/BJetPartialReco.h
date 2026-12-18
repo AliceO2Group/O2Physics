@@ -363,7 +363,7 @@ inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const s
 {
   const auto n = tracks.size();
   // PID occupies the tail of each GNN node. The DeepSets encoder still uses only the four IP columns at offset 8.
-  const auto stride = n ? 4 + tracks.front().size() : 12;
+  const auto stride = tracks.empty() ? 12 : 4 + tracks.front().size();
   if ((stride != 12 && stride != 17) || edges.size() != n || transformed.size() != stride * n || origins.size() != 6 * n || !allFinite(transformed) || !allFinite(origins)) {
     throw std::invalid_argument("Expected finite track-major GNN features and six origin logits per track");
   }
@@ -1178,8 +1178,8 @@ struct BundleManifest {
   struct Transform {
     std::vector<float> jetMean, jetStdev, trackMean, trackStdev;
     std::string function;
-    int64_t nodeWidth() const { return jetMean.size() + trackMean.size(); }
-    bool hasPid() const { return trackMean.size() == 13; }
+    [[nodiscard]] int64_t nodeWidth() const { return jetMean.size() + trackMean.size(); }
+    [[nodiscard]] bool hasPid() const { return trackMean.size() == 13; }
     bool operator==(Transform const&) const = default;
   };
 

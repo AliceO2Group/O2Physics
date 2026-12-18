@@ -244,10 +244,10 @@ struct DoubleBJetTableProducer {
   using DataCollisions = soa::Join<aod::JetCollisions, aod::BkgChargedRhos>;
   using MCDCollisions = soa::Join<aod::JetCollisionsMCD, aod::BkgChargedRhos>;
   using McCollisions = soa::Join<aod::JetMcCollisions, aod::BkgChargedMcRhos>;
-  using DataJets = soa::Join<aod::ChargedJets, aod::ChargedJetConstituents, aod::ChargedJetGnnTrackIds, aod::ChargedJetTags, aod::ChargedJetOpenBTags, aod::ChargedJetDoubleBTags>;
+  using DataJets = soa::Join<aod::BJetDataJets, aod::BJetDataConstituents, aod::ChargedJetGnnTrackIds, aod::ChargedJetTags, aod::ChargedJetOpenBTags, aod::ChargedJetDoubleBTags>;
   using DataRawJetLogits = soa::Join<aod::ChargedJetFlavourLogits, aod::ChargedJetOpenBLogits>;
-  using MCDJets = soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetBeautyHadronIds, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetTags, aod::ChargedMCDetectorLevelJetOpenBTags, aod::ChargedMCDetectorLevelJetDoubleBTags>;
-  using MCPJets = soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents, aod::ChargedMCParticleLevelJetFlavourDef, aod::ChargedMCParticleLevelJetFlavourDefMultipleB>;
+  using MCDJets = soa::Join<aod::BJetMCDJets, aod::BJetMCDConstituents, aod::BJetMCDMatches, aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetBeautyHadronIds, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetTags, aod::ChargedMCDetectorLevelJetOpenBTags, aod::ChargedMCDetectorLevelJetDoubleBTags>;
+  using MCPJets = soa::Join<aod::BJetMCPJets, aod::BJetMCPConstituents, aod::ChargedMCParticleLevelJetFlavourDef, aod::ChargedMCParticleLevelJetFlavourDefMultipleB>;
   // This positional extension and MCP constituents both call their physical index column fIndexArrayJMcParticles.
   using BeautyHadronIds = aod::ChargedMCParticleLevelJetBeautyHadronIds;
   using RecoClusters = aod::ChargedMCDetectorLevelJetDecayChainClusters;

@@ -40,8 +40,8 @@ namespace bkgcharged
 {
 DECLARE_SOA_INDEX_COLUMN(JCollision, collision);
 DECLARE_SOA_INDEX_COLUMN(JMcCollision, mcCollision);
-DECLARE_SOA_INDEX_COLUMN(JTrack, sourceTrack);
-DECLARE_SOA_INDEX_COLUMN(JMcParticle, sourceParticle);
+DECLARE_SOA_INDEX_COLUMN(JTrack, track);
+DECLARE_SOA_INDEX_COLUMN(JMcParticle, particle);
 } // namespace bkgcharged
 
 namespace bkgd0
@@ -253,7 +253,7 @@ DECLARE_SOA_TABLE(BkgDielectronMcRhos, "AOD", "BkgDIELMcRho",
                   bkgrho::RhoM,
                   o2::soa::Marker<19>);
 
-// sourceTrackId() identifies the input track for each surviving constituent.
+// trackId() identifies the input track for each surviving constituent.
 // This row stores subtracted kinematics. DCA and PID retrieved through the
 // source link refer to the original track measured before subtraction.
 DECLARE_SOA_TABLE(JTrackSubs, "AOD", "JTrackSubs",
@@ -272,7 +272,7 @@ DECLARE_SOA_TABLE(JTrackSubs, "AOD", "JTrackSubs",
 
 using JTrackSub = JTrackSubs::iterator;
 
-// sourceParticleId() identifies the input MC particle for each surviving constituent.
+// particleId() identifies the input MC particle for each surviving constituent.
 // This row stores the subtracted four-momentum and the original PDG code,
 // status and flags. Use the source link to trace the original MC ancestry.
 DECLARE_SOA_TABLE(JMcParticleSubs, "AOD", "JMcPartSubs",

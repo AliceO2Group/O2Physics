@@ -34,7 +34,8 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
-#include <Math/Vector4D.h>
+#include <Math/Vector4D.h> // IWYU pragma: keep (Lorentz vector and coordinate definitions)
+#include <Math/Vector4Dfwd.h>
 #include <TAxis.h>
 #include <TH1.h>
 #include <TH2.h>
@@ -286,18 +287,18 @@ struct DoubleBJetGnn {
 
   using CollisionsData = aod::JetCollisions;
   using FilteredCollisionsData = soa::Filtered<CollisionsData>;
-  using CollisionsMCD = soa::Join<aod::JetCollisionsMCD, aod::JCollisionPIs, aod::JCollisionOutliers>;
+  using CollisionsMCD = soa::Join<aod::JetCollisionsMCD, aod::JCollisionPIs, aod::BJetCollisionOutliers>;
   using FilteredCollisionsMCD = soa::Filtered<CollisionsMCD>;
 
-  using DataJets = soa::Join<aod::ChargedJets, aod::ChargedJetConstituents, aod::ChargedJetDoubleBTags, aod::ChargedJetOpenBTags>;
+  using DataJets = soa::Join<aod::BJetDataJets, aod::BJetDataConstituents, aod::ChargedJetDoubleBTags, aod::ChargedJetOpenBTags>;
   using FilteredDataJets = soa::Filtered<DataJets>;
-  using DataSelectionJets = soa::Filtered<soa::Join<aod::ChargedJets, aod::ChargedJetConstituents>>;
-  using MCDJets = soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetDoubleBTags, aod::ChargedMCDetectorLevelJetOpenBTags>;
+  using DataSelectionJets = soa::Filtered<soa::Join<aod::BJetDataJets, aod::BJetDataConstituents>>;
+  using MCDJets = soa::Join<aod::BJetMCDJets, aod::BJetMCDConstituents, aod::BJetMCDMatches, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetDoubleBTags, aod::ChargedMCDetectorLevelJetOpenBTags>;
   using TaggedMCDJets = soa::Join<MCDJets, aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCDetectorLevelJetTags>;
   using FilteredMCDJets = soa::Filtered<MCDJets>;
-  using MCPJets = soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetFlavourDefMultipleB, aod::ChargedMCParticleLevelJetBeautyHadronIds>;
+  using MCPJets = soa::Join<aod::BJetMCPJets, aod::ChargedMCParticleLevelJetFlavourDefMultipleB, aod::ChargedMCParticleLevelJetBeautyHadronIds>;
 
-  using McCollisions = soa::Join<aod::JetMcCollisions, aod::JMcCollisionPIs, aod::JMcCollisionOutliers>;
+  using McCollisions = soa::Join<aod::JetMcCollisions, aod::JMcCollisionPIs, aod::BJetMcCollisionOutliers>;
 
   using CollisionsDataSub = soa::Join<CollisionsData, aod::BkgChargedRhos>;
   using CollisionsMCDSub = soa::Join<CollisionsMCD, aod::BkgChargedRhos>;

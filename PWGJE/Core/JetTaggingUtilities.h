@@ -83,9 +83,9 @@ class JetParticleMomenta
   struct Momentum {
     float transverse, pseudorapidity, azimuth;
     int32_t collision;
-    float pt() const { return transverse; }
-    float eta() const { return pseudorapidity; }
-    float phi() const { return azimuth; }
+    [[nodiscard]] float pt() const { return transverse; }
+    [[nodiscard]] float eta() const { return pseudorapidity; }
+    [[nodiscard]] float phi() const { return azimuth; }
   };
   std::unordered_map<int32_t, Momentum> momenta;
 
@@ -95,8 +95,8 @@ class JetParticleMomenta
     momenta.clear();
     momenta.reserve(subs.size());
     for (auto const& sub : subs) {
-      if (sub.sourceParticleId() < 0 || !momenta.emplace(sub.sourceParticleId(), Momentum{sub.pt(), sub.eta(), sub.phi(), sub.mcCollisionId()}).second) {
-        LOG(fatal) << "Invalid or duplicate EWCS particle source " << sub.sourceParticleId();
+      if (sub.particleId() < 0 || !momenta.emplace(sub.particleId(), Momentum{sub.pt(), sub.eta(), sub.phi(), sub.mcCollisionId()}).second) {
+        LOG(fatal) << "Invalid or duplicate EWCS particle source " << sub.particleId();
       }
     }
   }

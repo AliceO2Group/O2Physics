@@ -20,8 +20,11 @@
 #include "PWGJE/Core/JetUtilities.h"
 #include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
-#include "PWGJE/DataModel/JetSubtraction.h"
 #include "PWGJE/DataModel/JetTagging.h"
+
+#ifdef PWGJE_BJET_EWCS
+#include "PWGJE/DataModel/JetSubtraction.h"
+#endif
 
 #include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/PIDResponseTOF.h"
@@ -51,7 +54,6 @@
 #include <cstdlib>
 #include <ctime>
 #include <string>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -505,7 +507,7 @@ struct BJetTreeCreator {
   using JetTrackswID = soa::Filtered<soa::Join<aod::BJetInputTracks, aod::JTrackExtras, aod::JTrackPIs>>;
   using JetTracksMCDwID = soa::Filtered<soa::Join<aod::BJetInputTracksMCD, aod::JTrackExtras, aod::JTrackPIs>>;
   using JetTracksGNN = soa::Filtered<soa::Join<aod::BJetInputTracks, aod::JTrackExtras, aod::JMcTrackLbs>>;
-  using DataJets = soa::Filtered<soa::Join<aod::ChargedJets, aod::ChargedJetConstituents, aod::DataSecondaryVertex3ProngIndices>>;
+  using DataJets = soa::Filtered<soa::Join<aod::BJetDataJets, aod::BJetDataConstituents, aod::DataSecondaryVertex3ProngIndices>>;
 
   using OriginalTracks = soa::Join<aod::Tracks, aod::TracksCov, aod::TrackSelection, aod::TracksDCA, aod::TracksDCACov, aod::TracksExtra>;
 
@@ -834,8 +836,8 @@ struct BJetTreeCreator {
   }
   PROCESS_SWITCH(BJetTreeCreator, processDataJets, "jet information in Data", false);
 
-  using MCDJetTable = soa::Filtered<soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::MCDSecondaryVertex3ProngIndices>>;
-  using MCPJetTable = soa::Filtered<soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents, aod::ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets>>;
+  using MCDJetTable = soa::Filtered<soa::Join<aod::BJetMCDJets, aod::BJetMCDConstituents, aod::BJetMCDMatches, aod::MCDSecondaryVertex3ProngIndices>>;
+  using MCPJetTable = soa::Filtered<soa::Join<aod::BJetMCPJets, aod::BJetMCPConstituents, aod::BJetMCPMatches>>;
   using FilteredCollisionMCD = soa::Filtered<soa::Join<aod::JetCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs>>;
 
   Preslice<aod::JMcParticles> mcParticlesPerCollision = aod::jmcparticle::mcCollisionId;
@@ -942,8 +944,8 @@ struct BJetTreeCreator {
   }
   PROCESS_SWITCH(BJetTreeCreator, processMCJets, "jet information in MC", false);
 
-  using FilteredCollisionMCDOutlier = soa::Filtered<soa::Join<aod::JetCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs, aod::JCollisionOutliers>>;
-  using AnalysisCollisionsMCPOutlier = soa::Join<aod::JetMcCollisions, aod::JMcCollisionPIs, aod::JMcCollisionOutliers>;
+  using FilteredCollisionMCDOutlier = soa::Filtered<soa::Join<aod::JetCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs, aod::BJetCollisionOutliers>>;
+  using AnalysisCollisionsMCPOutlier = soa::Join<aod::JetMcCollisions, aod::JMcCollisionPIs, aod::BJetMcCollisionOutliers>;
 
   template <bool isMCD, typename Collision>
   bool isAcceptedCollision(Collision const& collision)
@@ -961,7 +963,7 @@ struct BJetTreeCreator {
     return true;
   }
 
-  using MCDJetTableForGNN = soa::Filtered<soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetBeautyHadronIds>>;
+  using MCDJetTableForGNN = soa::Filtered<soa::Join<aod::BJetMCDJets, aod::BJetMCDConstituents, aod::BJetMCDMatches, aod::ChargedMCDetectorLevelJetGnnTrackIds, aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCDetectorLevelJetBeautyHadronIds>>;
   template <GnnTrackMode mode, typename AnyTracks>
   void fillMCJetsForGNN(FilteredCollisionMCDOutlier::iterator const& collision, MCDJetTableForGNN const& MCDjets, AnyTracks const& allTracks, aod::JetParticles const& particles)
   {
@@ -1105,9 +1107,9 @@ struct BJetTreeCreator {
   }
   PROCESS_SWITCH(BJetTreeCreator, processMCTruthJets, "truth jet information", false);
 
-  using FilteredCollisionMCPOutlier = soa::Filtered<soa::Join<aod::JetMcCollisions, aod::JMcCollisionOutliers>>;
-  using RecoCollisionsPerMCP = soa::SmallGroups<soa::Join<aod::JetCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs, aod::JCollisionOutliers>>;
-  using MCPJetTableTruth = soa::Filtered<soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents, aod::ChargedMCParticleLevelJetFlavourDef>>;
+  using FilteredCollisionMCPOutlier = soa::Filtered<soa::Join<aod::JetMcCollisions, aod::BJetMcCollisionOutliers>>;
+  using RecoCollisionsPerMCP = soa::SmallGroups<soa::Join<aod::JetCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs, aod::BJetCollisionOutliers>>;
+  using MCPJetTableTruth = soa::Filtered<soa::Join<aod::BJetMCPJets, aod::BJetMCPConstituents, aod::ChargedMCParticleLevelJetFlavourDef>>;
 
   void processMCTruthJetsForEEC(FilteredCollisionMCPOutlier::iterator const& mcCollision, RecoCollisionsPerMCP const& recoCollisions, MCPJetTableTruth const& MCPjets, aod::JetParticles const&)
   {

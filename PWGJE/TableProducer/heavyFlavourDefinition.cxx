@@ -19,6 +19,10 @@
 #include "PWGJE/DataModel/JetReducedData.h"
 #include "PWGJE/DataModel/JetTagging.h"
 
+#ifdef PWGJE_BJET_EWCS
+#include "PWGJE/TableProducer/Matching/jetMatchingMC.h"
+#endif
+
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -52,7 +56,7 @@ struct HeavyFlavourDefinitionTask {
   Configurable<bool> searchUpToQuark{"searchUpToQuark", true, "Finding first mother in particles to quark"};
 
   using JetTracksMCD = soa::Join<aod::JetTracksMCD, aod::JTrackPIs>;
-  using MatchedMCPJets = soa::Join<JetTableMCP, aod::ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets>;
+  using MatchedMCPJets = soa::Join<JetTableMCP, aod::BJetMCPMatches>;
   Preslice<aod::JetParticles> particlesPerCollision = aod::jmcparticle::mcCollisionId;
   Preslice<soa::Join<aod::JMcParticles, aod::JMcParticlePIs>> particlesPerMcCollision = aod::jmcparticle::mcCollisionId;
 
@@ -83,13 +87,13 @@ struct HeavyFlavourDefinitionTask {
   }
   PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCDByConstituents, "Fill definition of flavour for mcd jets using constituents", false);
 
-  void processMCDByDistance(soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs>::iterator const& collision, soa::Join<JetTableMCD, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets> const& mcdjets, soa::Join<JetTableMCP, aod::ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets> const& /*mcpjets*/, aod::JetParticles const& particles) // it used only for charged jets now
+  void processMCDByDistance(soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs>::iterator const& collision, soa::Join<JetTableMCD, aod::BJetMCDMatches> const& mcdjets, soa::Join<JetTableMCP, aod::BJetMCPMatches> const& /*mcpjets*/, aod::JetParticles const& particles) // it used only for charged jets now
   {
     for (auto const& mcdjet : mcdjets) {
       auto const particlesPerColl = particles.sliceBy(particlesPerCollision, collision.mcCollisionId());
       int8_t origin = -1;
       if (mcdjet.has_matchedJetGeo()) {
-        for (auto const& mcpjet : mcdjet.template matchedJetGeo_as<soa::Join<JetTableMCP, aod::ChargedMCParticleLevelJetsMatchedToChargedMCDetectorLevelJets>>()) {
+        for (auto const& mcpjet : mcdjet.template matchedJetGeo_as<soa::Join<JetTableMCP, aod::BJetMCPMatches>>()) {
           if (searchUpToQuark) {
             origin = jettaggingutilities::getJetFlavor(mcpjet, particlesPerColl);
           } else {
@@ -109,7 +113,7 @@ struct HeavyFlavourDefinitionTask {
     return jettaggingutilities::getJetFlavorHadronMultipleB(jet, particles, hfHadronMatchRadius.value, nOpenBFromConstituents.value);
   }
 
-  void processMCDByDistanceMultipleB(soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs>::iterator const& collision, soa::Join<JetTableMCD, aod::ChargedMCDetectorLevelJetsMatchedToChargedMCParticleLevelJets> const& mcdjets, MatchedMCPJets const& /*mcpjets*/, aod::JetParticles const& particles) // it used only for charged jets now
+  void processMCDByDistanceMultipleB(soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::JMcCollisionLbs>::iterator const& collision, soa::Join<JetTableMCD, aod::BJetMCDMatches> const& mcdjets, MatchedMCPJets const& /*mcpjets*/, aod::JetParticles const& particles) // it used only for charged jets now
   {
     for (auto const& mcdjet : mcdjets) {
       jettaggingutilities::JetFlavourMultipleB flavour{.origin = JetTaggingSpecies::none, .nOpenB = -1, .beautyHadronIds = {}};
@@ -177,9 +181,17 @@ struct HeavyFlavourDefinitionTask {
   PROCESS_SWITCH(HeavyFlavourDefinitionTask, processMCPByDistanceMultipleB, "Assign particle jet flavour and open-beauty multiplicity", false);
 };
 
+#ifdef PWGJE_BJET_EWCS
+// Run the standard matching algorithm on the two native EWCS collections.
+using EwcsJetMatching = JetMatchingMc<soa::Join<aod::BJetMCDJets, aod::BJetMCDConstituents>,
+                                      soa::Join<aod::BJetMCPJets, aod::BJetMCPConstituents>,
+                                      aod::BJetMCDMatches, aod::BJetMCPMatches,
+                                      aod::JCollisions, aod::JMcCollisions, aod::JDummys>;
+#endif
+
 using JetHfDefinitionCharged = HeavyFlavourDefinitionTask<
-  soa::Join<aod::ChargedMCDetectorLevelJets, aod::ChargedMCDetectorLevelJetConstituents>,
-  soa::Join<aod::ChargedMCParticleLevelJets, aod::ChargedMCParticleLevelJetConstituents>,
+  soa::Join<aod::BJetMCDJets, aod::BJetMCDConstituents>,
+  soa::Join<aod::BJetMCPJets, aod::BJetMCPConstituents>,
   aod::ChargedMCDetectorLevelJetFlavourDef, aod::ChargedMCParticleLevelJetFlavourDef,
   aod::ChargedMCDetectorLevelJetFlavourDefMultipleB, aod::ChargedMCParticleLevelJetFlavourDefMultipleB,
   aod::ChargedMCParticleLevelJetBeautyHadronIds>;
@@ -187,5 +199,8 @@ using JetHfDefinitionCharged = HeavyFlavourDefinitionTask<
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
   return WorkflowSpec{
+#ifdef PWGJE_BJET_EWCS
+    adaptAnalysisTask<EwcsJetMatching>(cfgc, TaskName{"jet-matching-mc-ch-ewcs"}),
+#endif
     adaptAnalysisTask<JetHfDefinitionCharged>(cfgc, TaskName{"jet-hf-definition-charged"})}; // o2-linter: disable=name/o2-task
 }

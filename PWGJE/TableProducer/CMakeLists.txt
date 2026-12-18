@@ -74,11 +74,16 @@ o2physics_add_dpl_workflow(jet-track-derived
                     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
                     COMPONENT_NAME Analysis)
 
-o2physics_add_dpl_workflow(jet-hf-definition
-                    SOURCES heavyFlavourDefinition.cxx
-                    REUSE_FROM JetDataModelPCH
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
-                    COMPONENT_NAME Analysis)
+foreach(variant IN ITEMS "" "-ewcs")
+  o2physics_add_dpl_workflow(jet-hf-definition${variant}
+                      SOURCES heavyFlavourDefinition.cxx
+                      REUSE_FROM JetDataModelPCH
+                      PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                      COMPONENT_NAME Analysis TARGETVARNAME bjetWorkflow)
+  if(variant)
+    target_compile_definitions(${bjetWorkflow} PRIVATE PWGJE_BJET_EWCS)
+  endif()
+endforeach()
 
 o2physics_add_dpl_workflow(jet-taggerhf
                     SOURCES jetTaggerHF.cxx
