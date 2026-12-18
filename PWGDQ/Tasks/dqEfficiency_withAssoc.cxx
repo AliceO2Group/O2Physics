@@ -5749,7 +5749,7 @@ struct AnalysisDileptonTrackTrack {
 
     fValuesQuadruplet = new float[VarManager::kNVars];
     fHistMan = new HistogramManager("analysisHistos", "aa", VarManager::kNVars);
-    fHistMan->SetUseDefaultVariableNames(kTRUE);
+    fHistMan->SetUseDefaultVariableNames(true);
     fHistMan->SetDefaultVarNames(dqefficiency_helpers::varNames(), dqefficiency_helpers::varUnits());
 
     // get the dilepton cut
