@@ -304,7 +304,7 @@ struct UpcCandProducer {
     return true;
   }
 
-  auto findClosestBC(uint64_t globalBC, std::map<uint64_t, int32_t>& bcs)
+  auto findClosestBC(uint64_t globalBC, const std::map<uint64_t, int32_t>& bcs)
   {
     auto it = bcs.lower_bound(globalBC);
     auto bc1 = it->first;
@@ -392,7 +392,7 @@ struct UpcCandProducer {
       int32_t mcPartID = item.first;
       const auto& mcPart = mcParticles.iteratorAt(mcPartID);
       int32_t mcEventID = mcPart.mcCollisionId();
-      int32_t newEventID = newEventIDs[mcEventID];
+      newEventID = newEventIDs[mcEventID];
       // collecting new mother IDs
       if (mcPart.has_mothers()) {
         const auto& motherIDs = mcPart.mothersIds();

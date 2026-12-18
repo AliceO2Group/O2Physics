@@ -327,10 +327,10 @@ struct SGCandProducer {
       const int upc_flag = (collision.flags() & dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) ? 1 : 0;
 
       flags = 0;
-      flags |= (bool)upc_flag << 0;
-      flags |= (bool)noCollRofStrict << 1;
-      flags |= (bool)goodITSLayersAll << 2;
-      flags |= (bool)isVertexTOFmatched << 3;
+      flags |= static_cast<bool>(upc_flag) << 0;
+      flags |= static_cast<bool>(noCollRofStrict) << 1;
+      flags |= static_cast<bool>(goodITSLayersAll) << 2;
+      flags |= static_cast<bool>(isVertexTOFmatched) << 3;
 
       // update SG candidates tables
       outputCollisions(bc.globalBC(), bc.runNumber(),
