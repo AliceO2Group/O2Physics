@@ -150,14 +150,16 @@ struct ForwardCorrelations {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCentral_group";
-    Configurable<float> dcaXYCentralTrackMax{"dcaXYCentralTrackMax", 2.0f, "max dcaXY of central tracks"};
-    Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 0.2f, "max dcaZ of central tracks"};
+    Configurable<float> dcaXYCentralTrackMax{"dcaXYCentralTrackMax", 0.2f, "max dcaXY of central tracks"};
+    Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 2.0f, "max dcaZ of central tracks"};
     Configurable<float> etaCentralTrackMax{"etaCentralTrackMax", 0.8f, "max. eta of central tracks"};
     Configurable<float> ptCentralTrackMin{"ptCentralTrackMin", 0.2f, "min. pT of central tracks"};
     Configurable<float> ptCentralTrackMax{"ptCentralTrackMax", 10.0f, "max. pT of central tracks"};
     Configurable<float> minTpcClusters{"minTpcClusters", 50.0f, "cut for minimum TPC clusters"};
     Configurable<float> minTpcCrossedRows{"minTpcCrossedRows", 70.0f, "cut for minimum TPC crossed rows"};
     Configurable<float> minItsClusters{"minItsClusters", 5.0f, "cut for minimum ITS clusters"};
+    Configurable<float> maxTpcChi2NCl{"maxTpcChi2NCl", 4.0f, "cut for maximum TPC chi2/ndf"};
+    Configurable<float> maxItsChi2NCl{"maxItsChi2NCl", 36.0f, "cut for maximum ITS chi2/ndf"};
     Configurable<bool> isApplyIndexOrdering{"isApplyIndexOrdering", false, "apply track1.index() <= track2.index() cut"};
     Configurable<bool> isApplyPtOrderingSameEvent{"isApplyPtOrderingSameEvent", false, "apply track1.pt() <= track2.pt() cut"};
     Configurable<bool> isApplyPtOrderingMixedEvent{"isApplyPtOrderingMixedEvent", false, "apply track1.pt() <= track2.pt() cut"};
@@ -239,10 +241,10 @@ struct ForwardCorrelations {
   OutputObj<CorrelationContainer> sameEventFt0aFt0c{"sameEvent_FT0A_FT0C"};
   OutputObj<CorrelationContainer> mixedEventFt0aFt0c{"mixedEvent_FT0A_FT0C"};
 
-  Preslice<aod::ForwardDerivedCentralTracks> perColCentralTracks = aod::fwdcorrderivedcentraltrk::forwardDerivedCollisionId;
-  Preslice<aod::ForwardDerivedMftTracks> perColMftTracks = aod::fwdcorrderivedmfttrk::forwardDerivedCollisionId;
-  Preslice<aod::ForwardDerivedFt0aPseudoTracks> perColFt0aTracks = aod::fwdcorrderivedfit::forwardDerivedCollisionId;
-  Preslice<aod::ForwardDerivedFt0cPseudoTracks> perColFt0cTracks = aod::fwdcorrderivedfit::forwardDerivedCollisionId;
+  Preslice<aod::ForwardDerivedCentralTracks> perColCentralTracks = aod::fwdcorrderivedcentraltrk::collisionId;
+  Preslice<aod::ForwardDerivedMftTracks> perColMftTracks = aod::fwdcorrderivedmfttrk::collisionId;
+  Preslice<aod::ForwardDerivedFt0aPseudoTracks> perColFt0aTracks = aod::fwdcorrderivedfit::collisionId;
+  Preslice<aod::ForwardDerivedFt0cPseudoTracks> perColFt0cTracks = aod::fwdcorrderivedfit::collisionId;
 
   template <CorrelationCase Case>
   void addHistograms()
@@ -576,6 +578,12 @@ struct ForwardCorrelations {
     if (track.tpcNClsCrossedRows() < configCentral.minTpcCrossedRows) {
       return false;
     }
+    if (track.chi2TpcClusters() > configCentral.maxTpcChi2NCl) {
+      return false;
+    }
+    if (track.chi2ItsClusters() > configCentral.maxItsChi2NCl) {
+      return false;
+    }
     if (track.itsNCls() < configCentral.minItsClusters) {
       return false;
     }
@@ -849,7 +857,7 @@ struct ForwardCorrelations {
   {
     auto getMultiplicity = [&tracksTpc, this](aod::ForwardDerivedCollisions::iterator const& collision) {
       if (configCollision.useMultiplicityFromTracks) {
-        auto slicedTpc = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::forwardDerivedCollisionId, collision.globalIndex(), this->cache);
+        auto slicedTpc = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::collisionId, collision.globalIndex(), this->cache);
         return configCollision.useCorrectedMultiplicityFromTracks ? getCorrectedMultiplicity(slicedTpc) : static_cast<float>(slicedTpc.size());
       }
       return getMultiplicityEstimator(collision, false);
@@ -869,7 +877,7 @@ struct ForwardCorrelations {
 
       loadEfficiencyCorrection(collision1.timestamp());
 
-      auto slicedTpcTracks = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::forwardDerivedCollisionId, collision1.globalIndex(), cache);
+      auto slicedTpcTracks = tracksTpc.sliceByCached(aod::fwdcorrderivedcentraltrk::collisionId, collision1.globalIndex(), cache);
       float multiplicity = 0.f;
       float centrality = -1.f;
       float centralityWeight = 1.f;
