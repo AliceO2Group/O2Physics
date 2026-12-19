@@ -196,6 +196,29 @@ DECLARE_SOA_TABLE(GfwTracks, "AOD", "GFWTRACK", //!
                   gfwtrack::HasTOF, gfwtrack::TrackSel);
 using GfwTrack = GfwTracks::iterator;
 
+namespace gfwft0channel
+{
+DECLARE_SOA_INDEX_COLUMN(GfwCollision, gfwCollision); //! Parent derived collision
+DECLARE_SOA_COLUMN(Side, side, uint8_t);              //! FT0 side: FT0C or FT0A
+DECLARE_SOA_COLUMN(Channel, channel, uint16_t);       //! FT0 channel identifier
+DECLARE_SOA_COLUMN(Amplitude, amplitude, float);      //! Channel amplitude used for correlations
+DECLARE_SOA_COLUMN(Eta, eta, float);                  //! Channel pseudorapidity
+DECLARE_SOA_COLUMN(Phi, phi, float);                  //! Channel azimuthal angle
+
+enum DetectorSide : uint8_t {
+  FT0C = 0,
+  FT0A = 1
+};
+} // namespace gfwft0channel
+
+DECLARE_SOA_TABLE(GfwFT0Channels, "AOD", "GFWFT0CH", //!
+                  o2::soa::Index<>,
+                  gfwft0channel::GfwCollisionId,
+                  gfwft0channel::Side, gfwft0channel::Channel,
+                  gfwft0channel::Amplitude, gfwft0channel::Eta,
+                  gfwft0channel::Phi);
+using GfwFT0Channel = GfwFT0Channels::iterator;
+
 } // namespace o2::aod
 
 #endif // PWGCF_GENERICFRAMEWORK_DATAMODEL_GFWDERIVED_H_
