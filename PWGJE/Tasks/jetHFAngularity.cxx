@@ -58,7 +58,7 @@ namespace
 {
 constexpr int OriginMcPrompt = 1;    // RecoDecay::OriginType::Prompt
 constexpr int OriginMcNonPrompt = 2; // RecoDecay::OriginType::NonPrompt
-constexpr int NOrigins = 2;          
+constexpr int NOrigins = 2;
 
 constexpr int CandSelBitD0 = 0;
 constexpr int CandSelBitD0bar = 1;
@@ -94,7 +94,7 @@ McCandClass classifyMcCandidate(CAND const& cand)
     } else if ((sel & BIT(CandSelBitD0bar)) != 0) {
       hypothesis = -1;
     }
-    
+
     c.isReflection = (hypothesis != 0) && ((flag > 0) != (hypothesis > 0));
     c.isTrueSignal = !c.isReflection;
   } else if (isCorrBkgChannel(c.channel)) {
@@ -263,7 +263,7 @@ struct JetHFAngularityTask {
   Configurable<std::vector<float>> mlCutPtEdges{"mlCutPtEdges", std::vector<float>{1., 2., 3., 4., 5., 6., 7., 8., 10., 12., 16., 24., 36., 50.}, "pT_D0 bin edges of the ML cut"};
   Configurable<std::vector<float>> mlCutBkgMax{"mlCutBkgMax", std::vector<float>{0.02, 0.02, 0.02, 0.05, 0.06, 0.08, 0.08, 0.1, 0.1, 0.2, 0.25, 0.3, 0.4}, "Max ML background score per pT_D0 bin (n_edges - 1 values)"};
   Configurable<std::vector<float>> mlCutNonPromptMax{"mlCutNonPromptMax", std::vector<float>{}, "Max ML non-prompt score per pT_D0 bin (n_edges - 1 values, same edges); empty = no non-prompt cut"};
-  
+
   Configurable<bool> fillBdtScan{"fillBdtScan", true, "Fill the bdt/ objects with the ML scores as axes (working-point scan, non-prompt study)"};
   ConfigurableAxis binsMlScore{"binsMlScore", {VARIABLE_WIDTH, 0., 0.001, 0.0015, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.01, 0.012, 0.014, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.05, 0.06, 0.07, 0.08, 0.1, 0.12, 0.14, 0.16, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0001}, "ML score (scan thresholds = bin edges)"};
 
@@ -303,8 +303,8 @@ struct JetHFAngularityTask {
   std::array<std::shared_ptr<THnSparse>, NOrigins> hGenMatched;
   std::array<std::shared_ptr<THnSparse>, NOrigins> hDetTrue;
   std::array<std::shared_ptr<THnSparse>, NOrigins> hDetMatched;
-  std::shared_ptr<THnSparse> hGenD0Jet; 
-  std::shared_ptr<THnSparse> hBdtData;  
+  std::shared_ptr<THnSparse> hGenD0Jet;
+  std::shared_ptr<THnSparse> hBdtData;
   std::shared_ptr<THnSparse> hBdtCalib, hBdtRefl, hBdtCorr;
   std::array<std::shared_ptr<THnSparse>, NOrigins> hBdtEff; // (pT_D0, pT_jet, lambda, bkg score, non-prompt score)
 
@@ -421,7 +421,7 @@ struct JetHFAngularityTask {
         return true;
       }
     }
-    return false; 
+    return false;
   }
 
   template <typename CAND>
@@ -430,7 +430,7 @@ struct JetHFAngularityTask {
     const float bkg = mlScore(cand, 0);
     const float np = mlScore(cand, 2);
     const double origin = cand.originMcRec();
-    const double lam1 = 0.5 * lambdaMax.value; 
+    const double lam1 = 0.5 * lambdaMax.value;
     const auto mcClass = classifyMcCandidate(cand);
     if (mcClass.isReflection) {
       hBdtRefl->Fill(std::array<double, 7>{cand.m(), cand.pt(), jetPt, 0.5, origin, lam1, bkg}.data(), w);
@@ -491,7 +491,7 @@ struct JetHFAngularityTask {
     const int sel = cand.candidateSelFlag();
     registry.fill(HIST("h_d0_flag_mcd"), static_cast<float>(flag));
     registry.fill(HIST("h_d0_selflag"), static_cast<float>(sel));
-   
+
     if (std::abs(flag) == ChanD0ToPiK) {
       const bool bit0 = (sel & BIT(CandSelBitD0)) != 0;
       const bool bit1 = (sel & BIT(CandSelBitD0bar)) != 0;
@@ -533,12 +533,12 @@ struct JetHFAngularityTask {
     const AxisSpec axPtD0{binsPtD0, "#it{p}_{T,D^{0}} (GeV/#it{c})"};
     const AxisSpec axZ{binsZParallel, "z_{||}"};
     const AxisSpec axDR{binsDeltaR, "#DeltaR"};
-    
+
     const std::string alphaStr = fmt::format("{:g}", static_cast<float>(alpha));
     const std::string kappaStr = fmt::format("{:g}", static_cast<float>(kappa));
     const std::string lamLabel = fmt::format("#lambda_{{{}}}^{{{}}}", alphaStr, kappaStr);
-    const AxisSpec axLam{nBinsLambda.value, 0.f, lambdaMax.value, lamLabel};      
-    const AxisSpec axLamT{nBinsLambdaResp.value, 0.f, lambdaMax.value, lamLabel}; 
+    const AxisSpec axLam{nBinsLambda.value, 0.f, lambdaMax.value, lamLabel};
+    const AxisSpec axLamT{nBinsLambdaResp.value, 0.f, lambdaMax.value, lamLabel};
     const AxisSpec axPtJetData{binsPtJetData, "#it{p}_{T,jet} (GeV/#it{c})"};
     const AxisSpec axPtJetDet{binsPtJetMC, "#it{p}_{T,jet}^{det} (GeV/#it{c})"};
     const AxisSpec axPtJetPart{binsPtJetMC, "#it{p}_{T,jet}^{part} (GeV/#it{c})"};
@@ -617,7 +617,7 @@ struct JetHFAngularityTask {
                                           {axPtD0Part, axPtJetRespPart, axLamPart, axOrigin});
     }
 
-    // ---------------- BDT working-point optimisation 
+    // ---------------- BDT working-point optimisation
     if (fillBdtScan) {
       const AxisSpec axBkg{binsMlScore, "ML score 0 (bkg)"};
       const AxisSpec axNp{binsMlScore, "ML score 2 (non-prompt)"};
@@ -889,7 +889,7 @@ struct JetHFAngularityTask {
           registry.fill(HIST("hSparse_d0_mcp_channel"), d0.pt(), jet.pt(), kin.zParallel, static_cast<float>(absFlag),
                         static_cast<float>(origin), obs.lambda, w);
         }
-        
+
         if (isCorrBkgChannel(absFlag)) {
           continue;
         }
@@ -962,7 +962,7 @@ struct JetHFAngularityTask {
       if (cands.size() > 0) {
         m.d0Pt = mcpjet.template candidates_first_as<D0CandidatesMCP>().pt();
       }
-      break; 
+      break;
     }
     return m;
   }
@@ -1019,7 +1019,7 @@ struct JetHFAngularityTask {
           }
 
           for (const auto& cand : jetCandidates) {
-            if (hBdtCalib) { 
+            if (hBdtCalib) {
               fillBdtMc(cand, mcdjet.pt(), obs.lambda, w);
             }
             if (!passMlCut(cand)) {
@@ -1029,7 +1029,7 @@ struct JetHFAngularityTask {
             const int origin = cand.originMcRec();
             const auto mcClass = classifyMcCandidate(cand);
             fillMcQa(cand);
-            registry.fill(HIST("h_d0_y"), cand.y()); 
+            registry.fill(HIST("h_d0_y"), cand.y());
             registry.fill(HIST("h_d0_mass_mcd"), cand.m(), w);
             registry.fill(HIST("h_d0_origin_mcd"), static_cast<float>(origin), w);
 
@@ -1126,7 +1126,7 @@ struct JetHFAngularityTask {
                         static_cast<float>(origin), obs.lambda, w);
         }
         if (absFlag != ChanD0ToPiK) {
-          continue; 
+          continue;
         }
 
         bool cleanMatched = false;
