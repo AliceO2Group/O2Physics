@@ -61,9 +61,9 @@ struct phispectrapbpbqa {
   double bz = 0.;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   struct : ConfigurableGroup {
     Configurable<std::string> cfgURL{"cfgURL", "http://alice-ccdb.cern.ch", "Address of the CCDB to browse"};
     Configurable<int64_t> nolaterthan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "Latest acceptable timestamp of creation for the object"};
@@ -75,8 +75,8 @@ struct phispectrapbpbqa {
     Configurable<bool> cfgEvtRCTFlagCheckerLimitAcceptAsBad{"cfgEvtRCTFlagCheckerLimitAcceptAsBad", true, "Evt sel: RCT flag checker treat Limited Acceptance As Bad"};
   } rctCut;
 
-  TH3D* hTPCCallib;
-  TH3D* hTOFCallib;
+  TH3D* hTPCCallib{};
+  TH3D* hTOFCallib{};
 
   Configurable<std::string> ConfPathTPC{"ConfPathTPC", "Users/s/skundu/My/Object/PIDcallib/TPC", "Weight path TPC"};
   Configurable<std::string> ConfPathTOF{"ConfPathTOF", "Users/s/skundu/My/Object/PIDcallib/TOF", "Weight path TOF"};
@@ -289,7 +289,7 @@ struct phispectrapbpbqa {
   template <typename T1, typename T2>
   bool selectionPair(const T1& candidate1, const T2& candidate2)
   {
-    double pt1, pt2, pz1, pz2, p1, p2, angle;
+    double pt1 = NAN, pt2 = NAN, pz1 = NAN, pz2 = NAN, p1 = NAN, p2 = NAN, angle = NAN;
     pt1 = candidate1.pt();
     pt2 = candidate2.pt();
     pz1 = candidate1.pz();
@@ -362,7 +362,7 @@ struct phispectrapbpbqa {
 
     int Npostrack = 0;
     histos.fill(HIST("hOccupancy"), occupancy, centrality);
-    for (auto track1 : posThisColl) {
+    for (const auto& track1 : posThisColl) {
       if (!selectionTrack(track1)) {
         continue;
       }
@@ -409,7 +409,7 @@ struct phispectrapbpbqa {
       // 1) φ at a chosen radius (e.g., outer pad rows ~247 cm)
       histos.fill(HIST("hPhiMommentum"), track1.phi(), track1.p(), occupancy);
 
-      for (auto track2 : negThisColl) {
+      for (const auto& track2 : negThisColl) {
         if (track1.sign() * track2.sign() > 0.0) {
           continue;
         }
@@ -494,7 +494,7 @@ struct phispectrapbpbqa {
   void processMixedEventOpti(EventCandidates const& collisions, TrackCandidates const& tracks)
   {
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeVertexContributor binningOnPositions{{axisVertex, cnfgaxis.configThnAxisCentrality, axisOccupancy}, true};
+    BinningTypeVertexContributor binningOnPositions{{axisVertex, cnfgaxis.configThnAxisCentrality, axisOccupancy}};
     SameKindPair<EventCandidates, TrackCandidates, BinningTypeVertexContributor> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!collision1.sel8() || !collision1.selection_bit(aod::evsel::kNoTimeFrameBorder) || !collision1.selection_bit(aod::evsel::kNoITSROFrameBorder) || !collision1.selection_bit(aod::evsel::kNoSameBunchPileup) || !collision1.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV) || !collision1.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard)) {
@@ -643,7 +643,7 @@ struct phispectrapbpbqa {
       auto Rectrackspart = RecTracks.sliceBy(perCollision, RecCollision.globalIndex());
       // loop over reconstructed particle
       int ntrack1 = 0;
-      for (auto track1 : Rectrackspart) {
+      for (const auto& track1 : Rectrackspart) {
         if (!selectionTrack(track1)) {
           continue;
         }
@@ -677,7 +677,7 @@ struct phispectrapbpbqa {
           histos.fill(HIST("hNsigmaTOFAfterCut"), nSigmaTOF, track1.p(), occupancy);
         }
         ntrack1 = ntrack1 + 1;
-        for (auto track2 : Rectrackspart) {
+        for (const auto& track2 : Rectrackspart) {
           auto track2ID = track2.index();
           if (track2ID <= track1ID) {
             continue;
@@ -785,7 +785,7 @@ struct phispectrapbpbqa {
         }
         auto daughtp = false;
         auto daughtm = false;
-        for (auto kCurrentDaughter : kDaughters) {
+        for (const auto& kCurrentDaughter : kDaughters) {
           if (!kCurrentDaughter.isPhysicalPrimary()) {
             continue;
           }

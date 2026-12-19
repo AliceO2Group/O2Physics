@@ -89,6 +89,12 @@ std::array<std::shared_ptr<TH2>, KnEtaHists> dEdxPrV0{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> dEdxElV0{};
 std::array<std::shared_ptr<TH3>, KnEtaHists> dEdx{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> pTVsP{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> pPiPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> pKaPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> pPrPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> ptPiPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> ptKaPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> ptPrPrimaries{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> nClVsP{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> nClVsPElV0{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> nClVsPPiV0{};
@@ -115,11 +121,14 @@ struct PiKpRAA {
 
   static constexpr int KzeroInt{0};
   static constexpr int KsevenInt{7};
-
   static constexpr float Kzero{0.0f};
   static constexpr float Kone{1.0f};
   static constexpr float KtwoPtGeVSel{2.0f};
   static constexpr float Kthree{3.0f};
+  static constexpr float KNeg0p1{-0.1f};
+  static constexpr float KNeg0p8{-0.8f};
+  static constexpr float KPos0p1{0.1f};
+  static constexpr float KPos0p8{0.8f};
   static constexpr float KtEnToMinusNine{1e-9};
   static constexpr float KminCharge{3.f};
   static constexpr float KminPMIP{0.4f};
@@ -128,6 +137,8 @@ struct PiKpRAA {
   static constexpr float KmaxdEdxMIP{60.0f};
   static constexpr float KmindEdxMIPPlateau{70.0f};
   static constexpr float KmaxdEdxMIPPlateau{90.0f};
+  static constexpr float KminFV0A{2.2f};
+  static constexpr float KmaxFV0A{5.1f};
   static constexpr float KminFT0A{3.5f};
   static constexpr float KmaxFT0A{4.9f};
   static constexpr float KminFT0C{-3.3f};
@@ -257,6 +268,7 @@ struct PiKpRAA {
   ConfigurableAxis axisPtFineFixedWidth{"axisPtFineFixedWidth", {250, 0.1f, 20.1f}, "DCAxy axis"};
   ConfigurableAxis axisNPV{"axisNPV", {600, 0.0f, 600.0f}, "Number of Primary Vertex Contributors"};
   ConfigurableAxis axisNch{"axisNch", {400, 0.0f, 400.0f}, "N_{ch} Multiplicity"};
+  ConfigurableAxis axisFineCent{"axisFineCent", {100, 0.0, 100.0}, "Fine centrality bins"};
 
   Configurable<std::vector<double>> vecLowEta{"vecLowEta", {-0.8, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6}, "lower eta cuts"};
   Configurable<std::vector<double>> vecUpEta{"vecUpEta", {-0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8}, "upper eta cuts"};
@@ -390,6 +402,10 @@ struct PiKpRAA {
     registry.add("dcaVsPtPi", "Primary pions;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
     registry.add("dcaVsPtPr", "Primary protons;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
 
+    for (int i = 0; i < KnEtaHists; ++i) {
+      pTVsP[i] = registry.add<TH2>(Form("pTVsP_%s", endingEta[i].c_str()), Form("%s;Momentum;#it{p}_{T} (GeV/#it{c});", latexEta[i].c_str()), kTH2F, {axisPt, axisPt});
+    }
+
     auto hPvsPTPC = registry.get<TH2>(HIST("MomentumTPCVsP"));
     hPvsPTPC->GetXaxis()->SetTitle("p (GeV/#it{c})");
     hPvsPTPC->GetYaxis()->SetTitle("p at TPC inner wall (GeV/#it{c})");
@@ -481,7 +497,6 @@ struct PiKpRAA {
 
       for (int i = 0; i < KnEtaHists; ++i) {
         dEdx[i] = registry.add<TH3>(Form("dEdx_%s", endingEta[i].c_str()), Form("%s;Momentum;dE/dx;", latexEta[i].c_str()), kTH3F, {axisPt, axisdEdx, axisCent});
-        pTVsP[i] = registry.add<TH2>(Form("pTVsP_%s", endingEta[i].c_str()), Form("%s;Momentum;#it{p}_{T} (GeV/#it{c});", latexEta[i].c_str()), kTH2F, {axisPt, axisPt});
         dEdxPiTOF[i] = registry.add<TH2>(Form("dEdxPiTOF_%s", endingEta[i].c_str()), Form("#pi^{+} + #pi^{-}, %s;Momentum;dE/dx;", latexEta[i].c_str()), kTH2F, {axisPtV0s, axisdEdx});
         dEdxPiTOF2[i] = registry.add<TH2>(Form("dEdxPiTOF2_%s", endingEta[i].c_str()), Form("#pi^{+} + #pi^{-}, %s;Momentum;dE/dx;", latexEta[i].c_str()), kTH2F, {axisPtV0s, axisdEdx});
         dEdxPiV0[i] = registry.add<TH2>(Form("dEdxPiV0_%s", endingEta[i].c_str()), Form("#pi^{+} + #pi^{-}, %s;Momentum;dE/dx;", latexEta[i].c_str()), kTH2F, {axisPtV0s, axisdEdx});
@@ -499,15 +514,22 @@ struct PiKpRAA {
       }
     }
 
-    if (doprocessSim) {
-      registry.add("EventCounterMC", ";;Events", kTH1F, {{5, 0, 5}});
-      registry.add("zPosMC", "From the association between the MC event & the Rec. Coll with largest number of PV contributors & NO Evy. Sel.;;Entries;", kTH1F, {axisZpos});
+    if (doprocessSignalLoss) {
+      registry.add("EventCounterMC", "From 2nd bin, corresponds to number of MC Coll with associated Rec Coll.;;Events", kTH1F, {{7, 0, 7}});
+      registry.add("zPosMC", "From the association between the MC event & the Rec. Coll with largest number of PV contributors & NO Evt. Sel.;;Entries;", kTH1F, {axisZpos});
       registry.add("zPosMCAll", "All MC Events;;Entries;", kTH1F, {axisZpos});
-      registry.add("EtaMCParAllMCColl", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Pion", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Kaon", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Proton", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Electron", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
+      registry.add("EtaMCParAllMCColl", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Pion", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Kaon", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Proton", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Electron", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("PtPiToPosRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtPiToNegRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtKaToPosRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtKaToNegRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtPrToPosRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtPrToNegRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+
       registry.add("EtaMCParAllMCColl_Rest", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
       registry.add("dcaVsPtPiDec", "Secondary pions from decays;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
       registry.add("dcaVsPtPrDec", "Secondary protons from decays;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
@@ -516,66 +538,142 @@ struct PiKpRAA {
       registry.add("DCAxyVsPtWithSelection", ";#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);", kTH2F, {{axisPtFineFixedWidth}, {axisDCAxy}});
       registry.add("DCAzVsPtWithSelection", ";#it{p}_{T} (GeV/#it{c});DCA_{z} (cm);", kTH2F, {{axisPtFineFixedWidth}, {axisDCAxy}});
 
-      registry.add("CentralityVsBCVsFT0VsTVXVsEvSel", "All=1 | BC=2 | FT0=3 | TVX=4 | EvSel=5;;Status;", kTH2F, {{axisCent}, {5, 0.5, 5.5}});
       registry.add("NumOfRecColl", "Num. of times a MC evt. is reconstructed;N;Entries", kTH1F, {{5, -0.5, 4.5}});
-      registry.add("NumOfRecCollVsNContri", "Num. of times a MC evt. is reconstructed VS Num. of PV contributors;Number of times a MC event is reconstructed;Number of tracks used for the PV", kTH2F, {{5, -0.5, 4.5}, axisNch});
-      registry.add("NumOfRecCollVsNContriWithEvtSel", "Num. of times a MC evt. is reconstructed VS Num. of PV contributors WITH EVT SEL;Number of times a MC event is reconstructed;Number of tracks used for the PV", kTH2F, {{5, -0.5, 4.5}, axisNch});
+      registry.add("NumOfRecCollVsNContri", "Num. of times a MC evt. is reconstructed VS Num. of PV contributors;Number of times a MC event is reconstructed;Number of tracks used for the PV", kTH2F, {{8, -0.5, 7.5}, axisNch});
+      registry.add("NumOfRecCollVsCentrality", "Num. of times a MC evt. is reconstructed VS Centrality WITH EVT SEL;Number of times a MC event is reconstructed;Number of tracks used for the PV", kTH2F, {axisCent, {8, -0.5, 7.5}});
 
-      // Pt resolution
+      // PT RESOLUTION
       registry.add("PtResolution", "p_{T} resolution;;(pt_{rec} - pt_{gen})/pt_{gen};", kTH2F, {axisPt, {100, -1.0, 1.0}});
 
-      // Needed to calculate the numerator of the Acceptance X Efficiency
+      // NUMERATOR OF THE ACCEPTANCE X EFFICIENCY
       registry.add("PtPiVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtKaVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtPrVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
 
+      // DISTRIBUTIONS TO CORRECT
+      registry.add("PtPi_WithRecoEvt", "Pions from Gen. Evts W/At least One Rec. Coll + Sel. criteria;;;", kTH1F, {axisPt});
+      registry.add("PtKa_WithRecoEvt", "Kaons from Gen. Evts W/t least One Rec. Coll + Sel. criteria;;;", kTH1F, {axisPt});
+      registry.add("PtPr_WithRecoEvt", "Protons from Gen. Evts W/At least One Rec. Coll + Sel. criteria;;;", kTH1F, {axisPt});
+
+      // DENOMINATOR OF THE ACCEPTANCE X EFFICIENCY (TRUE PT)
       registry.add("PtGenPiVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtGenKaVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtGenPrVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
 
-      // Needed to calculate the denominator of the Acceptance X Efficiency
+      // DENOMINATOR OF THE ACCEPTANCE X EFFICIENCY
       registry.add("PtPiVsCentMC_WithRecoEvt", "Generated Events With at least One Rec. Collision;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtKaVsCentMC_WithRecoEvt", "Generated Events With at least One Rec. Collision;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtPrVsCentMC_WithRecoEvt", "Generated Events With at least One Rec. Collision;;;", kTH2F, {axisPt, axisCent});
 
-      // Needed for the Gen. Nch to Centrality conversion
-      registry.add("NchMCVsCent", "Generated Nch v.s. Centrality (At least Once Rec. Coll. + Sel. criteria);;Gen. Nch MC", kTH2F, {axisCent, axisNch});
+      // FOR MAPPING BETWEN MC NCH AND CENTRALITY. BASED ONLY ON THE COLLISION WITH THE LARGEST NUMBER OF CONTRIBUTORS TO PV
+      registry.add("NchMCVsCent_WithRecoEvt_BestCollIdx", "Gen Nch vs Cent (Evt. Sel. + W/Largest N PV Contributors);;Gen. Nch MC", kTH2F, {axisCent, axisNch});
+      // FOR MAPPING BETWEN MC NCH AND CENTRALITY. ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES
+      registry.add("NchMCVsCent_WithRecoEvt", "Gen Nch vs Cent (All Rec. Coll. + Evt. Sel.);;Gen. Nch MC", kTH2F, {axisCent, axisNch});
 
-      // Needed to measure Event Loss
-      registry.add("NchMC_WithRecoEvt", "Gen Nch from MC event associated with the Rec. Coll (with largest Num. of contributors) + Evt. Sel.;Gen Nch MC;Entries", kTH1F, {axisNch});
-      registry.add("NchMC_AllGen", "Gen Nch of ALL MC events;Gen. Nch;Entries", kTH1F, {axisNch});
-      registry.add("NchMC_WithRecColl", "Gen Nch from MC event associated with a Rec. Coll (at least once);Gen. Nch;Entries", kTH1F, {axisNch});
-      registry.add("NchMC_WithOnlyRecColl", "Gen Nch from MC event associated with a ONLY ONE Rec. Coll from last Num. of Contributors;Gen. Nch;Entries", kTH1F, {axisNch});
+      // DENOMINATOR OF THE EVENT LOSS. ALL GEN EVENTS
+      registry.add("NchMC_AllGen", "MC Nch of ALL events;Gen. Nch;Entries", kTH1F, {axisNch});
+      // NUMERATOR OF THE EVENT LOOS. BASED ONLY ON THE COLLISION WITH THE LARGEST NUMBER OF CONTRIBUTORS TO PV
+      registry.add("NchMC_WithRecoEvt_BestCollIdx", "Gen Evts W/best Coll Idx + Evt. Sel.;Gen Nch;Entries", kTH1F, {axisNch});
+      // NUMERATOR OF THE EVENT LOOS. ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES
+      registry.add("NchMC_WithRecoEvt", "Gen Evts W/at leas One Rec. Coll + Evt. Sel.;Gen. Nch;Entries", kTH1F, {axisNch});
+      // DENOMINATOR OF THE EVENT LOOS. ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES WITH FT0 INFO + TVX-TRIGGERED
+      registry.add("NchMC_WithRecoEvt_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll With FT0 Info + TVX;Gen. Nch;Entries", kTH1F, {axisNch});
+      // NUMERATOR OF THE EVENT LOOS. BASED ONLY ON THE COLLISION WITH THE LARGEST NUMBER OF CONTRIBUTORS TO PV
+      registry.add("NchMC_WithRecoEvt_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx With FT0 Info + TVX;Gen Nch;Entries", kTH1F, {axisNch});
 
-      // Needed to measure Event Splitting
-      registry.add("Centrality_WRecoEvt", "From the association between the MC event & the Rec. Coll with largest number of PV contributors & NO Evt. Sel.;;Entries", kTH1F, {axisCent});
+      // NUMERATOR OF THE EVENT SPLITTING.
       registry.add("Centrality_WRecoEvtWSelCri", "From the association between the MC event & the Rec. Coll with largest number of PV contributors + Evt. Sel.;;Entries", kTH1F, {axisCent});
+      // DENOMINATOR OF THE EVENT SPLITTING.
       registry.add("Centrality_AllRecoEvt", "All Rec. Coll. Irrespective of the times it was reconstructed + Evt. Sel.;;Entries", kTH1F, {axisCent});
 
-      // Needed to calculate the numerator of the Signal Loss correction
-      registry.add("PtPiVsNchMC_WithRecoEvt", "Generated Events With at least One Rec. Collision;;Gen. Nch;", kTH2F, {axisPt, axisNch});
-      registry.add("PtKaVsNchMC_WithRecoEvt", "Generated Events With at least One Rec. Collision;;Gen. Nch;", kTH2F, {axisPt, axisNch});
-      registry.add("PtPrVsNchMC_WithRecoEvt", "Generated Events With at least One Rec. Collision;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      // =======================================
 
-      // Needed to calculate the denominator of the Signal Loss correction
+      // USED FOR CALCULATING EVENT LOSS AND SIGNAL LOSS AS IN THE DN/DETA ANALYSIS
+      registry.add("Centrality_FineBins_WithRecoEvt", "Rec. Coll. Irrespective of the times it was reconstructed + Evt. Sel.;Centrality;Entries", kTH1F, {axisFineCent});
+      registry.add("Centrality_FineBins_WithRecoEvt_BestCollIdx", "Rec. Coll. W/best Coll Indx + Evt. Sel.;Centrality;Entries", kTH1F, {axisFineCent});
+      registry.add("NchMC_Fwd_AllGen", "MC Nch of ALL events;Gen. Nch (Forward);Entries", kTH1F, {axisNch});
+      registry.add("NchMC_Fwd_WithRecoEvt", "True Nch from MC events W/at leas One Rec. Coll + Evt. Sel.;Gen. Nch (Forward);Entries", kTH1F, {axisNch});
+      registry.add("NchMC_Fwd_WithRecoEvt_BestCollIdx", "True Nch from MC events W/best Coll Idx + Evt. Sel.;Gen. Nch (Forward);Entries", kTH1F, {axisNch});
+      registry.add("NchMC_Fwd_WithRecoEvt_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll With FT0 Info + TVX;Gen. Nch;Entries", kTH1F, {axisNch});
+      registry.add("NchMC_Fwd_WithRecoEvt_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx With FT0 Info + TVX;Gen Nch;Entries", kTH1F, {axisNch});
+
+      // NUMERATOR OF THE SIGNAL LOSS. BASED ONLY ON THE COLLISION WITH THE LARGEST NUMBER OF CONTRIBUTORS TO PV
+      registry.add("PtPiVsNchMCFwd_WithRecoEvt_BestCollIdx", "Gen Evts W/best Coll Idx + Evt. Sel.;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_WithRecoEvt_BestCollIdx", "Gen Evts W/best Coll Idx + Evt. Sel.;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_WithRecoEvt_BestCollIdx", "Gen Evts W/best Coll Idx + Evt. Sel.;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      // NUMERATOR OF THE SIGNAL LOSS. USES ALL THE RECONSTRUCTED COLLISIONS EVEN IF RECONSTRUCTED MULTIPLE TIMES
+      registry.add("PtPiVsNchMCFwd_WithRecoEvt", "Gen Evts W/at leas One Rec. Coll + Evt. Sel.;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_WithRecoEvt", "Gen Evts W/at leas One Rec. Coll + Evt. Sel.;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_WithRecoEvt", "Gen Evts W/at leas One Rec. Coll + Evt. Sel.;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      // DENOMINATOR OF THE SIGNAL LOSS
+      registry.add("PtPiVsNchMCFwd_AllGen", "All Generated Events;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_AllGen", "All Generated Events;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_AllGen", "All Generated Events;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      // NUMERATOR OF THE SIGNAL LOSS. USES ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES (A LA PI0)
+      registry.add("PtPiVsNchMCFwd_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      registry.add("PtPiVsNchMCFwd_HasFT0", "Gen Evts W/at leas One Rec. Coll + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_HasFT0", "Gen Evts W/at leas One Rec. Coll + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_HasFT0", "Gen Evts W/at leas One Rec. Coll + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      // DENOMITOR OF THE SIGNAL LOSS. USES ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES (A LA PI0)
+      registry.add("PtPiVsNchMCFwd_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      registry.add("PtPiVsNchMCFwd_HasFT0_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMCFwd_HasFT0_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMCFwd_HasFT0_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info;;Gen. Nch Forward;", kTH2F, {axisPt, axisNch});
+
+      // =======================================
+
+      // NUMERATOR OF THE SIGNAL LOSS. BASED ONLY ON THE COLLISION WITH THE LARGEST NUMBER OF CONTRIBUTORS TO PV
+      registry.add("PtPiVsNchMC_WithRecoEvt_BestCollIdx", "Gen Evts W/best Coll Idx + Evt. Sel.;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMC_WithRecoEvt_BestCollIdx", "Gen Evts W/best Coll Idx + Evt. Sel.;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMC_WithRecoEvt_BestCollIdx", "Gen Evts W/best Coll Idx + Evt. Sel.;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+
+      // NUMERATOR OF THE SIGNAL LOSS. USES ALL THE RECONSTRUCTED COLLISIONS EVEN IF RECONSTRUCTED MULTIPLE TIMES
+      registry.add("PtPiVsNchMC_WithRecoEvt", "Gen Evts W/at leas One Rec. Coll + Evt. Sel.;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMC_WithRecoEvt", "Gen Evts W/at leas One Rec. Coll + Evt. Sel.;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMC_WithRecoEvt", "Gen Evts W/at leas One Rec. Coll + Evt. Sel.;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+
+      // DENOMINATOR OF THE SIGNAL LOSS
       registry.add("PtPiVsNchMC_AllGen", "All Generated Events;;Gen. Nch;", kTH2F, {axisPt, axisNch});
       registry.add("PtKaVsNchMC_AllGen", "All Generated Events;;Gen. Nch;", kTH2F, {axisPt, axisNch});
       registry.add("PtPrVsNchMC_AllGen", "All Generated Events;;Gen. Nch;", kTH2F, {axisPt, axisNch});
 
-      registry.add("MCclosure_PtMCPiVsNchMC", "All Generated Events 4 MC closure;;Gen. Nch;", kTH2F, {axisPt, axisNch});
-      registry.add("MCclosure_PtMCKaVsNchMC", "All Generated Events 4 MC closure;;Gen. Nch;", kTH2F, {axisPt, axisNch});
-      registry.add("MCclosure_PtMCPrVsNchMC", "All Generated Events 4 MC closure;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      // NUMERATOR OF THE SIGNAL LOSS. USES ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES (A LA PI0)
+      registry.add("PtPiVsNchMC_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMC_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMC_HasFT0AndTVX", "Gen Evts W/at leas One Rec. Coll + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
 
-      registry.add("MCclosure_PtPiVsNchMC", "Gen Evts With at least one Rec. Coll. + Sel. criteria 4 MC closure;;Gen. Nch (|#eta|<0.8);", kTH2F, {axisPt, axisNch});
-      registry.add("MCclosure_PtKaVsNchMC", "Gen Evts With at least one Rec. Coll. + Sel. criteria 4 MC closure;;Gen. Nch (|#eta|<0.8);", kTH2F, {axisPt, axisNch});
-      registry.add("MCclosure_PtPrVsNchMC", "Gen Evts With at least one Rec. Coll. + Sel. criteria 4 MC closure;;Gen. Nch (|#eta|<0.8);", kTH2F, {axisPt, axisNch});
+      // DENOMITOR OF THE SIGNAL LOSS. USES ALL THE RECONSTRUCTED COLLISIONS EVENT IF RECONSTRUCTED MULTIPLE TIMES (A LA PI0)
+      registry.add("PtPiVsNchMC_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtKaVsNchMC_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+      registry.add("PtPrVsNchMC_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+
+      for (int i = 0; i < KnEtaHists; ++i) {
+        pPiPrimaries[i] = registry.add<TH1>(Form("pPiPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        pKaPrimaries[i] = registry.add<TH1>(Form("pKaPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        pPrPrimaries[i] = registry.add<TH1>(Form("pPrPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        ptPiPrimaries[i] = registry.add<TH1>(Form("ptPiPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p}_{T} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        ptKaPrimaries[i] = registry.add<TH1>(Form("ptKaPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p}_{T} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        ptPrPrimaries[i] = registry.add<TH1>(Form("ptPrPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p}_{T} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+      }
 
       auto hMcCouter = registry.get<TH1>(HIST("EventCounterMC"));
       auto* xMcCounter = hMcCouter->GetXaxis();
       xMcCounter->SetBinLabel(1, "All MC Coll");
-      xMcCounter->SetBinLabel(2, "Rec Coll with nContributors > 0");
-      xMcCounter->SetBinLabel(3, "Rec Coll With largest nContributors");
-      xMcCounter->SetBinLabel(4, "Rec TVX-triggered Coll");
+      xMcCounter->SetBinLabel(2, "nContributors > 0");
+      xMcCounter->SetBinLabel(3, "nContributors > 0 + HasFT0");
+      xMcCounter->SetBinLabel(4, "nContributors > 0 + HasFT0 & HasTVX");
+      xMcCounter->SetBinLabel(5, "nContributors > 0 + HasFT0 & HasTVX & Only largest Contributors");
+      xMcCounter->SetBinLabel(6, "W/Asso Rec. Coll + Evt. Sel + bestCollIdx");
     }
 
     LOG(info) << "\trequireGoodRct=" << requireGoodRct.value;
@@ -1237,9 +1335,9 @@ struct PiKpRAA {
   PROCESS_SWITCH(PiKpRAA, processCalibrationAndV0s, "Process QA", true);
 
   Preslice<TracksMC> perCollision = aod::track::collisionId;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
-  void processSim(aod::McCollisions::iterator const& mccollision, soa::SmallGroups<ColEvSelsMC> const& collisions, BCsRun3 const& /*bcs*/, aod::FT0s const& /*ft0s*/, aod::McParticles const& mcParticles, TracksMC const& tracksMC)
+  void processSignalLoss(aod::McCollisions::iterator const& mccollision, soa::SmallGroups<ColEvSelsMC> const& collisions, BCsRun3 const& /*bcs*/, aod::FT0s const& /*ft0s*/, aod::McParticles const& mcParticles, TracksMC const& tracksMC)
   {
 
     const auto& kLowEta = (std::vector<double>)vecLowEta;
@@ -1247,13 +1345,14 @@ struct PiKpRAA {
     registry.fill(HIST("EventCounterMC"), 0.5);
 
     //---------------------------
-    // Nch counters in different pseudorapidity intervals
+    // Nch COUNTER IN THE TPC ACCEPTANCE
+    // ONLY ETA SELECTION IS IMPOSED
     //---------------------------
-    int nChMC{0};
     int nChMCTPCAcc{0};
-    int nChFT0A{0};
-    int nChFT0C{0};
-
+    int nChMCFV0A{0};
+    int nChMCFT0C{0};
+    int nChMCFT0M{0};
+    int nChMCForward{0};
     for (const auto& particle : mcParticles) {
 
       auto charge{0.};
@@ -1292,79 +1391,81 @@ struct PiKpRAA {
       }
 
       const float eta{particle.eta()};
+      const float pt{particle.pt()};
+      const bool toPosY{eta > KNeg0p1 && eta < KPos0p8 ? true : false};
+      const bool toNegY{eta > KNeg0p8 && eta < KPos0p1 ? true : false};
+
       registry.fill(HIST("EtaMCParAllMCColl"), eta);
 
       if (particle.pdgCode() == PDG_t::kPiPlus || particle.pdgCode() == PDG_t::kPiMinus) {
         registry.fill(HIST("EtaMCParAllMCColl_Pion"), eta);
+        if (toPosY) {
+          registry.fill(HIST("PtPiToPosRapidity"), pt);
+        }
+        if (toNegY) {
+          registry.fill(HIST("PtPiToNegRapidity"), pt);
+        }
       } else if (particle.pdgCode() == PDG_t::kKPlus || particle.pdgCode() == PDG_t::kKMinus) {
         registry.fill(HIST("EtaMCParAllMCColl_Kaon"), eta);
+        if (toPosY) {
+          registry.fill(HIST("PtKaToPosRapidity"), pt);
+        }
+        if (toNegY) {
+          registry.fill(HIST("PtKaToNegRapidity"), pt);
+        }
       } else if (particle.pdgCode() == PDG_t::kProton || particle.pdgCode() == PDG_t::kProtonBar) {
         registry.fill(HIST("EtaMCParAllMCColl_Proton"), eta);
+        if (toPosY) {
+          registry.fill(HIST("PtPrToPosRapidity"), pt);
+        }
+        if (toNegY) {
+          registry.fill(HIST("PtPrToNegRapidity"), pt);
+        }
       } else if (particle.pdgCode() == PDG_t::kElectron || particle.pdgCode() == PDG_t::kPositron) {
         registry.fill(HIST("EtaMCParAllMCColl_Electron"), eta);
       } else {
         registry.fill(HIST("EtaMCParAllMCColl_Rest"), eta);
       }
 
-      // TVX requirement
-      if (eta > KminFT0A && eta < KmaxFT0A) {
-        nChFT0A++;
-      }
-
-      if (eta > KminFT0C && eta < KmaxFT0C) {
-        nChFT0C++;
-      }
-
       if (std::abs(eta) < tpcNchAcceptance) {
         nChMCTPCAcc++;
       }
-
-      // INEL > 0
-      if (std::abs(eta) > Kone) {
-        continue;
+      if (eta > KminFV0A && eta < KmaxFV0A) {
+        nChMCFV0A++;
       }
-
-      nChMC++;
-    }
-
-    //---------------------------
-    // Selects MC events with at least one charged particle in the FT0A & FT0C
-    //---------------------------
-    if (selTVXMC) {
-      if (!(nChFT0A > KzeroInt && nChFT0C > KzeroInt)) {
-        return;
+      if (eta > KminFT0C && eta < KmaxFT0C) {
+        nChMCFT0C++;
+      }
+      if ((eta > KminFT0A && eta < KmaxFT0A) || (eta > KminFT0C && eta < KmaxFT0C)) {
+        nChMCFT0M++;
       }
     }
 
+    // DEFINE THE MC NCH MULTIPLICITY BASED ON THE CENTRALITY ESTIMATOR
+    if (centralitySelector.value == "FT0C") {
+      nChMCForward = nChMCFT0C;
+    } else if (centralitySelector.value == "FT0M") {
+      nChMCForward = nChMCFT0M;
+    } else if (centralitySelector.value == "FV0A") {
+      nChMCForward = nChMCFV0A;
+    } else {
+      nChMCForward = -999;
+    }
+
     //---------------------------
-    // Selects MC events with |Zvtx| < zVtx_Cut
+    // SELECTS MC EVENTS WITH |ZVTX| < ZVTX_CUT
     //---------------------------
     if (isZvtxPosSelMC && (std::fabs(mccollision.posZ()) > posZcut)) {
       return;
     }
 
     //---------------------------
-    // Selects INEL > 0 MC evets
-    //---------------------------
-    if (selINELgt0) {
-      if (!(nChMC > KzeroInt)) {
-        return;
-      }
-    }
-
-    //---------------------------
-    // All Generated events irrespective of whether there is an associated reconstructed collision
-    // Consequently, the centrality being a reconstructed quantity, is not always be available
-    // Therefore it is expressed as a function of the generated pT and the generated Nch in ∣eta∣ < 0.8
-    // This is used for the denominator of the SIGNAL LOSS correction
-    // Also for MC closure: True Pt vs Generated Nch
+    // DENOMINATOR OF THE SIGNAL LOSS: ALL MC EVENTS
     //---------------------------
     for (const auto& particle : mcParticles) {
-      if (particle.eta() < trackSelections.minEta || particle.eta() > trackSelections.maxEta) {
-        continue;
-      }
 
-      if (particle.pt() < trackSelections.minPt || particle.pt() > trackSelections.maxPt) {
+      // Eta selection
+      if (particle.eta() < trackSelections.minEta || particle.eta() > trackSelections.maxEta) {
         continue;
       }
 
@@ -1404,127 +1505,229 @@ struct PiKpRAA {
       }
 
       if (particle.pdgCode() == PDG_t::kPiPlus || particle.pdgCode() == PDG_t::kPiMinus) {
-        registry.fill(HIST("PtPiVsNchMC_AllGen"), particle.pt(), nChMCTPCAcc);
-        registry.fill(HIST("MCclosure_PtMCPiVsNchMC"), particle.pt(), nChMCTPCAcc);
+        registry.fill(HIST("PtPiVsNchMC_AllGen"), particle.pt(), nChMCTPCAcc);     // DENOMINATOR OF SIGNAL LOSS
+        registry.fill(HIST("PtPiVsNchMCFwd_AllGen"), particle.pt(), nChMCForward); // DENOMINATOR OF SIGNAL LOSS
       } else if (particle.pdgCode() == PDG_t::kKPlus || particle.pdgCode() == PDG_t::kKMinus) {
-        registry.fill(HIST("PtKaVsNchMC_AllGen"), particle.pt(), nChMCTPCAcc);
-        registry.fill(HIST("MCclosure_PtMCKaVsNchMC"), particle.pt(), nChMCTPCAcc);
+        registry.fill(HIST("PtKaVsNchMC_AllGen"), particle.pt(), nChMCTPCAcc);     // DENOMINATOR OF SIGNAL LOSS
+        registry.fill(HIST("PtKaVsNchMCFwd_AllGen"), particle.pt(), nChMCForward); // DENOMINATOR OF SIGNAL LOSS
       } else if (particle.pdgCode() == PDG_t::kProton || particle.pdgCode() == PDG_t::kProtonBar) {
-        registry.fill(HIST("PtPrVsNchMC_AllGen"), particle.pt(), nChMCTPCAcc);
-        registry.fill(HIST("MCclosure_PtMCPrVsNchMC"), particle.pt(), nChMCTPCAcc);
+        registry.fill(HIST("PtPrVsNchMC_AllGen"), particle.pt(), nChMCTPCAcc);     // DENOMINATOR OF SIGNAL LOSS
+        registry.fill(HIST("PtPrVsNchMCFwd_AllGen"), particle.pt(), nChMCForward); // DENOMINATOR OF SIGNAL LOSS
       } else {
         continue;
       }
     } // Loop over Generated Particles
 
     //---------------------------
-    //  This is used for the denominator of the EVENT LOSS correction
-    //  Only charge particles within tpcNchAcceptance and without pT selection
+    //  nChMCTPCAc = CHARGEd PARTICLES WITHIN THE TPC ACCEPTANCE AND WITHOUT PT SELECTION
     //---------------------------
+
+    // DENOMINATOR OF THE EVENT LOSS: ALL THE GENERATED EVENTS
+    registry.fill(HIST("NchMC_Fwd_AllGen"), nChMCForward);
     registry.fill(HIST("NchMC_AllGen"), nChMCTPCAcc);
     registry.fill(HIST("zPosMCAll"), mccollision.posZ());
 
     //---------------------------
-    // How many times was the MC event reconstrued?
+    // HOW MANY TIMES WAS THE MC EVENT RECONSTRUED?
     //---------------------------
     const auto& nRecColls{collisions.size()};
     registry.fill(HIST("NumOfRecColl"), nRecColls);
 
     //---------------------------
-    // Only Generated evets with at least one reconstrued collision
+    // MC EVENTS WITH AT LEAST ONE ASSOCIATED RECONSTRUCTED COLLISION
     //---------------------------
     if (nRecColls > KzeroInt) {
 
       //---------------------------
-      // Looks for the collision with the largest number of tracks contributing to the PV reconstruction
-      // The selected collision is identified by its global index (bestCollisionIndex)
+      // THIS COLLISIONS-LOOP GETS THE INDEX (bestCollisionIndex) OF THE RECONSTRUCTED COLLISION WITH THE LARGEST NUMBER OF PV CONTRIBUTORS
+      // NO EVENT SELECTIONS APPLIED
       //---------------------------
       int biggestNContribs{-1};
       int bestCollisionIndex{-1};
-
       for (const auto& collision : collisions) {
+        float centrality{-999.0};
+        if (centralitySelector.value == "FT0C") {
+          centrality = collision.centFT0C();
+        } else if (centralitySelector.value == "FT0M") {
+          centrality = collision.centFT0M();
+        } else if (centralitySelector.value == "FV0A") {
+          centrality = collision.centFV0A();
+        } else {
+          centrality = -999.0;
+        }
 
         registry.fill(HIST("NumOfRecCollVsNContri"), nRecColls, collision.numContrib());
+        // CENTRALITY FROM THE MULTIPLE TIMES THE MC EVENT WAS RECONSTRUCTED
+        registry.fill(HIST("NumOfRecCollVsCentrality"), centrality, nRecColls);
 
         //---------------------------
-        // Gets the index of the collision with the largest number of contributors
+        // GETS THE BESTCOLLISION INDEX
         //---------------------------
         if (biggestNContribs < collision.numContrib()) {
           biggestNContribs = collision.numContrib();
           bestCollisionIndex = collision.globalIndex();
         }
 
+        const bool hasft0{collision.has_foundFT0()};
+        const bool hastvx{collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)};
+
         //---------------------------
-        // This is only for QA
+        // ALL COLLISIONS WITH N CONTRIBUTORS > 0
         //---------------------------
-        int mcNchInTPCAcc{0};
+        registry.fill(HIST("EventCounterMC"), 1.5);
+
+        //---------------------------
+        // COLLISIONS WITH FT0 INFO
+        //---------------------------
+        if (hasft0) {
+          registry.fill(HIST("EventCounterMC"), 2.5);
+        }
+
+        //---------------------------
+        // TVX-triggered collision
+        //---------------------------
+        if (hasft0 && hastvx) {
+          registry.fill(HIST("EventCounterMC"), 3.5);
+        }
+      }
+
+      //---------------------------
+      // EVENT SELECTIONS APPLIED: ONLY FT0-INFO AND TVX-TRIGGERED REQUIRED
+      //---------------------------
+      for (const auto& collision : collisions) {
+
+        bool isBestCollIndex{false};
+        if (bestCollisionIndex == collision.globalIndex()) {
+          isBestCollIndex = true;
+        }
+
+        bool hasbc{false};
+        bool hasft0{false};
+        bool hastvx{false};
+        bool hasBcFT0TVX{false};
+        bool hasBcFT0{false};
+
+        hasbc = collision.has_foundBC();
+        hasft0 = collision.has_foundFT0();
+        hastvx = collision.selection_bit(o2::aod::evsel::kIsTriggerTVX);
+        hasBcFT0TVX = (hasbc && hasft0 && hastvx);
+        hasBcFT0 = (hasbc && hasft0);
+
+        if (hasBcFT0TVX) {
+          // NUMERATOR/DENOMINATOR OF THE EVENT LOSS
+          registry.fill(HIST("NchMC_WithRecoEvt_HasFT0AndTVX"), nChMCTPCAcc);
+          registry.fill(HIST("NchMC_Fwd_WithRecoEvt_HasFT0AndTVX"), nChMCForward);
+
+          // TVX-triggered + bestCollisionIndex
+          if (isBestCollIndex) {
+            registry.fill(HIST("EventCounterMC"), 4.5);
+            // NUMERATOR/DENOMINATOR OF THE EVENT LOSS
+            registry.fill(HIST("NchMC_WithRecoEvt_HasFT0AndTVX_BestCollIdx"), nChMCTPCAcc);
+            registry.fill(HIST("NchMC_Fwd_WithRecoEvt_HasFT0AndTVX_BestCollIdx"), nChMCForward);
+          }
+        }
+
+        //---------------------------
+        // LOOPING OVER THE MC EVENT
+        //---------------------------
         for (const auto& particle : mcParticles) {
+          if (particle.eta() < trackSelections.minEta || particle.eta() > trackSelections.maxEta) {
+            continue;
+          }
 
           auto charge{0.};
-          // Get the MC particle
-          const auto* pdgParticle = pdg->GetParticle(particle.pdgCode());
+          // GET THE MC PARTICLE
+          auto* pdgParticle = pdg->GetParticle(particle.pdgCode());
           if (pdgParticle != nullptr) {
             charge = pdgParticle->Charge();
           } else {
             continue;
           }
 
-          // Is it a charged particle?
+          // IS IT A CHARGED PARTICLE?
           if (std::abs(charge) < KminCharge) {
             continue;
           }
 
-          // Is it a primary particle?
+          // SELECTS PARTICLE BASED ON ITS CHARGE
+          if (trackSelections.signCharge.value == "Positive" && charge < Kzero) {
+            continue;
+          }
+          if (trackSelections.signCharge.value == "Negative" && charge > Kzero) {
+            continue;
+          }
+
+          // SELECTS ONLY PRIMARY PARTICLES
           if (!particle.isPhysicalPrimary()) {
             continue;
           }
 
-          // Selects particles based on their vertex creation
-          // This is added to reject loopers
+          // SELECTS PARTICLES BASED ON THEIR VERTEX CREATION
+          // THIS IS ADDED TO REJECT LOOPERS
           const float vX{particle.vx()};
           const float vY{particle.vy()};
           if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
             continue;
           }
 
-          const float eta{particle.eta()};
-          if (std::abs(eta) < tpcNchAcceptance) {
-            mcNchInTPCAcc++;
+          // TO COMPUTE SIGNAL LOSS RELATIVE TO THE MC SIGNAL OF EVENTS WITH FT0 INFO + TVX-TRIGGERED
+          if (particle.pdgCode() == PDG_t::kPiPlus || particle.pdgCode() == PDG_t::kPiMinus) {
+            if (hasBcFT0) {
+              registry.fill(HIST("PtPiVsNchMCFwd_HasFT0"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtPiVsNchMCFwd_HasFT0_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
+            if (hasBcFT0TVX) {
+              registry.fill(HIST("PtPiVsNchMC_HasFT0AndTVX"), particle.pt(), nChMCTPCAcc);
+              registry.fill(HIST("PtPiVsNchMCFwd_HasFT0AndTVX"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtPiVsNchMC_HasFT0AndTVX_BestCollIdx"), particle.pt(), nChMCTPCAcc);
+                registry.fill(HIST("PtPiVsNchMCFwd_HasFT0AndTVX_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
+          } else if (particle.pdgCode() == PDG_t::kKPlus || particle.pdgCode() == PDG_t::kKMinus) {
+            if (hasBcFT0) {
+              registry.fill(HIST("PtKaVsNchMCFwd_HasFT0"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtKaVsNchMCFwd_HasFT0_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
+            if (hasBcFT0TVX) {
+              registry.fill(HIST("PtKaVsNchMC_HasFT0AndTVX"), particle.pt(), nChMCTPCAcc);
+              registry.fill(HIST("PtKaVsNchMCFwd_HasFT0AndTVX"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtKaVsNchMC_HasFT0AndTVX_BestCollIdx"), particle.pt(), nChMCTPCAcc);
+                registry.fill(HIST("PtKaVsNchMCFwd_HasFT0AndTVX_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
+          } else if (particle.pdgCode() == PDG_t::kProton || particle.pdgCode() == PDG_t::kProtonBar) {
+            if (hasBcFT0) {
+              registry.fill(HIST("PtPrVsNchMCFwd_HasFT0"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtPrVsNchMCFwd_HasFT0_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
+            if (hasBcFT0TVX) {
+              registry.fill(HIST("PtPrVsNchMC_HasFT0AndTVX"), particle.pt(), nChMCTPCAcc);
+              registry.fill(HIST("PtPrVsNchMCFwd_HasFT0AndTVX"), particle.pt(), nChMCForward);
+              if (isBestCollIndex) {
+                registry.fill(HIST("PtPrVsNchMC_HasFT0AndTVX_BestCollIdx"), particle.pt(), nChMCTPCAcc);
+                registry.fill(HIST("PtPrVsNchMCFwd_HasFT0AndTVX_BestCollIdx"), particle.pt(), nChMCForward);
+              }
+            }
+          } else {
+            continue;
           }
-        }
-
-        //---------------------------
-        // All collisions with N contributors > 0
-        //---------------------------
-        if (collision.numContrib() > KzeroInt) {
-          registry.fill(HIST("EventCounterMC"), 1.5);
-          // To calculate the amount of charged-primary MC particles (|eta|<0.5)
-          // that belongs to a MC event that was reconstructed at least once
-          registry.fill(HIST("NchMC_WithRecColl"), mcNchInTPCAcc);
-        }
-
-        //---------------------------
-        // Records only one collision with the largest number of contributors
-        //---------------------------
-        if (bestCollisionIndex == collision.globalIndex()) {
-          registry.fill(HIST("EventCounterMC"), 2.5);
-          // To calculate the amount of charged-primary MC particles (|eta|<0.5)
-          // that belongs to a MC event that was reconstructed
-          // and only from the with the largest number of contributors
-          registry.fill(HIST("NchMC_WithOnlyRecColl"), mcNchInTPCAcc);
-        }
-
-        //---------------------------
-        // TVX-triggered collision
-        //---------------------------
-        if (collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
-          registry.fill(HIST("EventCounterMC"), 3.5);
-        }
+        } // LOOP OVER TRUE MC EVENTS
       }
 
       //---------------------------
-      // Needed to calculate denominator of the EVENT SPLITTING correction
-      // MC Collisions that are reconstructed more than one will be stored here
+      // MC EVENTS RECONSTRUCTED MULTIPLE TIMES
+      // EVENT SELECTION APPLIED MANUALLY TO AVOID DOUBLE FILLING IN THE EVENT COUNTER
+      // *) DENOMINATOR OF THE EVENT SPLITTING
+      // *) NUMERATOR OF THE EVENT LOSS
+      // *) NUMERATOR OF SIGNAL LOSS
       //---------------------------
       for (const auto& collision : collisions) {
 
@@ -1539,33 +1742,28 @@ struct PiKpRAA {
           centrality = -999.0;
         }
 
-        //---------------------------
-        // Event Selection
-        // Applied manually to avoid double filling the EventCounter
-        //---------------------------
-
-        // Has BC?
+        // HAS BC?
         if (selHasBC) {
           if (!collision.has_foundBC()) {
             continue;
           }
         }
 
-        // Has FT0 information?
+        // HAS FT0 INFORMATION?
         if (selHasFT0) {
           if (!collision.has_foundFT0()) {
             continue;
           }
         }
 
-        // Use sel8?
+        // USE SEL8?
         if (useSel8) {
           if (!collision.sel8()) {
             continue;
           }
         }
 
-        // kIsTriggerTVX
+        // KISTRIGGERTVX
         if (selTriggerTVX) {
           if (!collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
             continue;
@@ -1618,19 +1816,84 @@ struct PiKpRAA {
           }
         }
 
-        //---------------------------
-        // Needed to calculate denominator of the EVENT SPLITTING correction
-        // MC Collisions that are reconstructed more than one will be stored here
-        //---------------------------
-        registry.fill(HIST("Centrality_AllRecoEvt"), centrality);
-        registry.fill(HIST("NumOfRecCollVsNContriWithEvtSel"), nRecColls, collision.numContrib());
+        registry.fill(HIST("NchMCVsCent_WithRecoEvt"), centrality, nChMCTPCAcc); // FOR MAPPING BETWEEN MC NCH AND CENTRALITY
+        registry.fill(HIST("Centrality_AllRecoEvt"), centrality);                // DENOMINATOR OF EVENT SPLITTING
+        registry.fill(HIST("NchMC_WithRecoEvt"), nChMCTPCAcc);                   // NUMERATOR OF EVENT LOSS CORRECTION
+        registry.fill(HIST("Centrality_FineBins_WithRecoEvt"), centrality);      // CENTRALITY OF RECONSTRUED COLLISIONS + EVENT SELECTION + BESTCOLLISIONINDEX
+        registry.fill(HIST("NchMC_Fwd_WithRecoEvt"), nChMCForward);              // Nch MC Forward
+
+        for (const auto& particle : mcParticles) {
+          if (particle.eta() < trackSelections.minEta || particle.eta() > trackSelections.maxEta) {
+            continue;
+          }
+
+          auto charge{0.};
+          // Get the MC particle
+          auto* pdgParticle = pdg->GetParticle(particle.pdgCode());
+          if (pdgParticle != nullptr) {
+            charge = pdgParticle->Charge();
+          } else {
+            continue;
+          }
+
+          // Is it a charged particle?
+          if (std::abs(charge) < KminCharge) {
+            continue;
+          }
+
+          // Select particle based on its charge
+          if (trackSelections.signCharge.value == "Positive" && charge < Kzero) {
+            continue;
+          }
+          if (trackSelections.signCharge.value == "Negative" && charge > Kzero) {
+            continue;
+          }
+
+          // IS IT A PRIMARY PARTICLE?
+          if (!particle.isPhysicalPrimary()) {
+            continue;
+          }
+
+          // SELECTS PARTICLES BASED ON THEIR VERTEX CREATION
+          // THIS IS ADDED TO REJECT LOOPERS
+          const float vX{particle.vx()};
+          const float vY{particle.vy()};
+          if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
+            continue;
+          }
+
+          if (particle.pdgCode() == PDG_t::kPiPlus || particle.pdgCode() == PDG_t::kPiMinus) {
+            registry.fill(HIST("PtPiVsNchMC_WithRecoEvt"), particle.pt(), nChMCTPCAcc);     // NUMERATOR OF SIGNAL LOSS
+            registry.fill(HIST("PtPiVsNchMCFwd_WithRecoEvt"), particle.pt(), nChMCForward); // NUMERATOR OF SIGNAL LOSS
+          } else if (particle.pdgCode() == PDG_t::kKPlus || particle.pdgCode() == PDG_t::kKMinus) {
+            registry.fill(HIST("PtKaVsNchMC_WithRecoEvt"), particle.pt(), nChMCTPCAcc);     // NUMERATOR OF SIGNAL LOSS
+            registry.fill(HIST("PtKaVsNchMCFwd_WithRecoEvt"), particle.pt(), nChMCForward); // NUMERATOR OF SIGNAL LOSS
+          } else if (particle.pdgCode() == PDG_t::kProton || particle.pdgCode() == PDG_t::kProtonBar) {
+            registry.fill(HIST("PtPrVsNchMC_WithRecoEvt"), particle.pt(), nChMCTPCAcc);     // NUMERATOR OF SIGNAL LOSS
+            registry.fill(HIST("PtPrVsNchMCFwd_WithRecoEvt"), particle.pt(), nChMCForward); // NUMERATOR OF SIGNAL LOSS
+          } else {
+            continue;
+          }
+        } // Loop over generated particles per generated collision
       }
 
       //---------------------------
-      // Loop over the reconstructed collisions
-      // Only that one with the largest number of contributors is considered
+      // ANALYZE ONLY THE COLLISION WITH THE LARGEST NUMBER OF CONTRIBUTORS
+      // EVENT SELECTIONS APPLIED
+      // *) NUMERATOR OF THE EVENT SPLITTING
+      // *) NUMERATOR OF THE EVENT LOSS
+      // *) NUMERATOR OF SIGNAL LOSS
+      // *) DENOMINATOR OF TRACKING EFFICIENCY
+      // *) NUMERATOR OF TRACKING EFFICIENCY
       //---------------------------
       for (const auto& collision : collisions) {
+
+        //---------------------------
+        // SELECTS THE COLLISIONS WITH THE LARGEST NUMBER OF CONTRIBUTORS
+        //---------------------------
+        if (bestCollisionIndex != collision.globalIndex()) {
+          continue;
+        }
 
         float centrality{-999.0};
         if (centralitySelector.value == "FT0C") {
@@ -1643,58 +1906,14 @@ struct PiKpRAA {
           centrality = -999.0;
         }
 
-        //---------------------------
-        // Pick the collisions with the largest number of contributors
-        //---------------------------
-        if (bestCollisionIndex != collision.globalIndex()) {
-          continue;
-        }
-
-        // Needed to load the Phi selection from the CCDB
         const auto& foundBC = collision.foundBC_as<BCsRun3>();
-        uint64_t timeStamp{foundBC.timestamp()};
-        // const int magField{getMagneticField(timeStamp)};
-
-        if (trackSelections.applyPhiCut) {
-          const int nextRunNumber{foundBC.runNumber()};
-          if (currentRunNumberPhiSel != nextRunNumber) {
-            loadPhiCutSelections(timeStamp);
-            currentRunNumberPhiSel = nextRunNumber;
-            LOG(info) << "\tcurrentRunNumberPhiSel= " << currentRunNumberPhiSel << " timeStamp = " << timeStamp;
-          }
-
-          // return if phi cut objects are nullptr
-          if (!(phiCut.hPhiCutHigh && phiCut.hPhiCutLow)) {
-            return;
-          }
-        }
-
-        registry.fill(HIST("Centrality_WRecoEvt"), centrality);
         registry.fill(HIST("zPosMC"), mccollision.posZ());
 
-        registry.fill(HIST("CentralityVsBCVsFT0VsTVXVsEvSel"), centrality, 1.0);
-        registry.fill(HIST("HasBCVsFT0VsTVXVsEvSel"), 1.0);
-
-        if (collision.has_foundBC()) {
-          registry.fill(HIST("CentralityVsBCVsFT0VsTVXVsEvSel"), centrality, 2.0);
-          registry.fill(HIST("HasBCVsFT0VsTVXVsEvSel"), 2.0);
-        }
-
-        if (collision.has_foundBC() && collision.has_foundFT0()) {
-          registry.fill(HIST("CentralityVsBCVsFT0VsTVXVsEvSel"), centrality, 3.0);
-          registry.fill(HIST("HasBCVsFT0VsTVXVsEvSel"), 3.0);
-        }
-
-        if (collision.has_foundBC() && collision.has_foundFT0() && collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
-          registry.fill(HIST("CentralityVsBCVsFT0VsTVXVsEvSel"), centrality, 4.0);
-          registry.fill(HIST("HasBCVsFT0VsTVXVsEvSel"), 4.0);
-        }
-
         //---------------------------
-        // RCT Selection
+        // RCT SELECTION?
         //---------------------------
         if (requireGoodRct) {
-          // Checks if collisions passes RCT selection
+          // CHECKS IF COLLISIONS PASSES RCT SELECTION
           const bool isFT0Bad{requireBCRct ? foundBC.rct_bit(kFT0Bad) : collision.rct_bit(kFT0Bad)};
           const bool isITSBad{requireBCRct ? foundBC.rct_bit(kITSBad) : collision.rct_bit(kITSBad)};
           const bool isITSLimAcc{requireBCRct ? foundBC.rct_bit(kITSLimAccMCRepr) : collision.rct_bit(kITSLimAccMCRepr)};
@@ -1739,48 +1958,31 @@ struct PiKpRAA {
         }
 
         //---------------------------
-        // Event Selection
+        // **** EVENT SELECTION ****
         //---------------------------
         if (!isEventSelected(collision)) {
           return;
         }
 
         //---------------------------
-        // Needed to construct the correlation between MC Nch v.s. centrality
+        // NEEDED TO CONSTRUCT THE CORRELATION BETWEEN MC NCH V.S. CENTRALITY
         //---------------------------
-        registry.fill(HIST("Centrality_WRecoEvtWSelCri"), centrality); // To calculate numerator of EVENT SPLITTING
-        registry.fill(HIST("NchMCVsCent"), centrality, nChMCTPCAcc);   // Needed for the mapping betwee MC Nch and centrality
-        registry.fill(HIST("NchMC_WithRecoEvt"), nChMCTPCAcc);         // Numerator of EVENT LOSS correction
-        registry.fill(HIST("zPos"), collision.posZ());
-        registry.fill(HIST("Centrality"), centrality);
+        registry.fill(HIST("Centrality_WRecoEvtWSelCri"), centrality);                       // NUMERATOR OF EVENT SPLITTING
+        registry.fill(HIST("NchMC_WithRecoEvt_BestCollIdx"), nChMCTPCAcc);                   // NUMERATOR OF EVENT LOSS CORRECTION
+        registry.fill(HIST("NchMCVsCent_WithRecoEvt_BestCollIdx"), centrality, nChMCTPCAcc); // FOR MAPPING BETWEEN MC NCH AND CENTRALITY
+        registry.fill(HIST("zPos"), collision.posZ());                                       // VTX-Z OF RECONSTRUED COLLISIONS + EVENT SELECTION
+        registry.fill(HIST("Centrality"), centrality);                                       // CENTRALITY OF RECONSTRUED COLLISIONS + EVENT SELECTION
+        registry.fill(HIST("Centrality_FineBins_WithRecoEvt_BestCollIdx"), centrality);      // CENTRALITY OF RECONSTRUED COLLISIONS + EVENT SELECTION + BESTCOLLISIONINDEX
+        registry.fill(HIST("EventCounterMC"), 5.5);                                          // COUNTER: ASSOC. REC. COLL + EVT SEL + BESTCOLLISIONINDEX
+        registry.fill(HIST("NchMC_Fwd_WithRecoEvt_BestCollIdx"), nChMCForward);              // Nch MC Forward
 
         //---------------------------
-        // has_foundFT0() ?
-        //---------------------------
-
-        if (collision.has_foundBC() && collision.has_foundFT0() && collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
-          registry.fill(HIST("CentralityVsBCVsFT0VsTVXVsEvSel"), centrality, 5.0);
-          registry.fill(HIST("HasBCVsFT0VsTVXVsEvSel"), 5.0);
-        }
-
-        if (collision.has_foundFT0()) {
-          registry.fill(HIST("CentralityVsFoundFT0"), centrality, 1.5);
-        } else {
-          registry.fill(HIST("CentralityVsFoundFT0"), centrality, 0.5);
-        }
-
-        //---------------------------
-        // All Generated events with at least one associated reconstructed collision
-        // The Generated events are not subjected to any selection criteria
-        // However, the associated reconstructed collisions pass the selection criteria
-        // This histograms are used for the denominator of the tracking efficiency
+        // THE GENERATED EVENTS ARE NOT SUBJECTED TO ANY SELECTION CRITERIA
+        // HOWEVER, THE ASSOCIATED RECONSTRUCTED COLLISIONS HAD TO PASS THE SELECTION CRITERIA
+        // *) DENOMINATOR OF THE TRACKING EFFICIENCY
         //---------------------------
         for (const auto& particle : mcParticles) {
           if (particle.eta() < trackSelections.minEta || particle.eta() > trackSelections.maxEta) {
-            continue;
-          }
-
-          if (particle.pt() < trackSelections.minPt || particle.pt() > trackSelections.maxPt) {
             continue;
           }
 
@@ -1806,13 +2008,13 @@ struct PiKpRAA {
             continue;
           }
 
-          // Is it a primary particle?
+          // IS IT A PRIMARY PARTICLE?
           if (!particle.isPhysicalPrimary()) {
             continue;
           }
 
-          // Selects particles based on their vertex creation
-          // This is added to reject loopers
+          // SELECTS PARTICLES BASED ON THEIR VERTEX CREATION
+          // THIS IS ADDED TO REJECT LOOPERS
           const float vX{particle.vx()};
           const float vY{particle.vy()};
           if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
@@ -1820,14 +2022,17 @@ struct PiKpRAA {
           }
 
           if (particle.pdgCode() == PDG_t::kPiPlus || particle.pdgCode() == PDG_t::kPiMinus) {
-            registry.fill(HIST("PtPiVsCentMC_WithRecoEvt"), particle.pt(), centrality); // Denominator of tracking efficiency
-            registry.fill(HIST("PtPiVsNchMC_WithRecoEvt"), particle.pt(), nChMCTPCAcc); // Numerator of signal loss
+            registry.fill(HIST("PtPiVsCentMC_WithRecoEvt"), particle.pt(), centrality);                 // DENOMINATOR OF TRACKING EFFICIENCY
+            registry.fill(HIST("PtPiVsNchMC_WithRecoEvt_BestCollIdx"), particle.pt(), nChMCTPCAcc);     // NUMERATOR OF SIGNAL LOSS
+            registry.fill(HIST("PtPiVsNchMCFwd_WithRecoEvt_BestCollIdx"), particle.pt(), nChMCForward); // NUMERATOR OF SIGNAL LOSS
           } else if (particle.pdgCode() == PDG_t::kKPlus || particle.pdgCode() == PDG_t::kKMinus) {
             registry.fill(HIST("PtKaVsCentMC_WithRecoEvt"), particle.pt(), centrality);
-            registry.fill(HIST("PtKaVsNchMC_WithRecoEvt"), particle.pt(), nChMCTPCAcc);
+            registry.fill(HIST("PtKaVsNchMC_WithRecoEvt_BestCollIdx"), particle.pt(), nChMCTPCAcc);
+            registry.fill(HIST("PtKaVsNchMCFwd_WithRecoEvt_BestCollIdx"), particle.pt(), nChMCForward); // NUMERATOR OF SIGNAL LOSS
           } else if (particle.pdgCode() == PDG_t::kProton || particle.pdgCode() == PDG_t::kProtonBar) {
             registry.fill(HIST("PtPrVsCentMC_WithRecoEvt"), particle.pt(), centrality);
-            registry.fill(HIST("PtPrVsNchMC_WithRecoEvt"), particle.pt(), nChMCTPCAcc);
+            registry.fill(HIST("PtPrVsNchMC_WithRecoEvt_BestCollIdx"), particle.pt(), nChMCTPCAcc);
+            registry.fill(HIST("PtPrVsNchMCFwd_WithRecoEvt_BestCollIdx"), particle.pt(), nChMCForward); // NUMERATOR OF SIGNAL LOSS
           } else {
             continue;
           }
@@ -1836,8 +2041,8 @@ struct PiKpRAA {
         const auto& groupedTracks{tracksMC.sliceBy(perCollision, collision.globalIndex())};
 
         // ================
-        // Track selection WITHOUT DCAxy and DCAz selections
-        // Needed for the Secondary Particle Correction
+        // TRACK SELECTION *** WITHOUT DCAXY AND DCAZ SELECTIONS ***
+        // *) SECONDARY PARTICLE CORRECTION
         // ================
         for (const auto& track : groupedTracks) {
 
@@ -1876,9 +2081,6 @@ struct PiKpRAA {
           registry.fill(HIST("DCAxyVsPt"), track.pt(), track.dcaXY());
           registry.fill(HIST("DCAzVsPt"), track.pt(), track.dcaZ());
 
-          // float phiPrime{track.phi()};
-          // phiPrimeFunc(phiPrime, magField, charge);
-
           bool isPrimary{false};
           bool isDecay{false};
           bool isMaterial{false};
@@ -1902,8 +2104,7 @@ struct PiKpRAA {
 
           if (isPrimary && !isDecay && !isMaterial) {
 
-            // Selects particles based on their vertex creation
-            // This is added to reject loopers
+            // SELECTS PARTICLES BASED ON THEIR VERTEX CREATION; ADDED TO REJECT LOOPERS
             const float vX{particle.vx()};
             const float vY{particle.vy()};
             if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
@@ -1938,8 +2139,8 @@ struct PiKpRAA {
         }
 
         // ================
-        // Track selection WITH DCAxy and DCAz selections
-        // Needed for the numerator in the tracking efficiency
+        // TRACK SELECTION WITH *** DCAXY AND DCAZ SELECTIONS ***
+        // *) NUMERATOR OF THE TRACKING EFFICIENCY
         // ================
         int nCh{0};
         for (const auto& track : groupedTracks) {
@@ -1977,9 +2178,6 @@ struct PiKpRAA {
             continue;
           }
 
-          // float phiPrime{track.phi()};
-          // phiPrimeFunc(phiPrime, magField, charge);
-
           int indexEta{-999};
           const float eta{track.eta()};
           for (int i = 0; i < KnEtaHists; ++i) {
@@ -2005,19 +2203,7 @@ struct PiKpRAA {
           registry.fill(HIST("NclVsEtap"), track.eta(), track.tpcNClsFound());
           registry.fill(HIST("NclVsEtaPID"), track.eta(), track.tpcNClsPID());
           registry.fill(HIST("NclVsEtaPIDp"), track.eta(), track.tpcNClsPID());
-
-          // Rejects non-physical primary particle
-          if (!particle.isPhysicalPrimary()) {
-            continue;
-          }
-
-          // Selects particles based on their vertex creation
-          // This is added to reject loopers
-          const float vX{particle.vx()};
-          const float vY{particle.vy()};
-          if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
-            continue;
-          }
+          pTVsP[indexEta]->Fill(track.p(), track.pt());
 
           bool isPi{false};
           bool isKa{false};
@@ -2033,20 +2219,47 @@ struct PiKpRAA {
             continue;
           }
 
+          // DISTRIBUTIONS TO CORRECT
           if (isPi && !isKa && !isPr) {
-            registry.fill(HIST("PtPiVsCent_WithRecoEvt"), track.pt(), centrality);       // Numerator of tracking efficiency
-            registry.fill(HIST("PtGenPiVsCent_WithRecoEvt"), particle.pt(), centrality); // Numerator of tracking efficiency
-            registry.fill(HIST("MCclosure_PtPiVsNchMC"), track.pt(), nChMCTPCAcc);
+            registry.fill(HIST("PtPi_WithRecoEvt"), track.pt());
+          }
+          if (isKa && !isPi && !isPr) {
+            registry.fill(HIST("PtKa_WithRecoEvt"), track.pt());
+          }
+          if (isPr && !isPi && !isKa) {
+            registry.fill(HIST("PtPr_WithRecoEvt"), track.pt());
+          }
+
+          // Rejects non-physical primary particle
+          if (!particle.isPhysicalPrimary()) {
+            continue;
+          }
+
+          // Selects particles based on their vertex creation
+          // This is added to reject loopers
+          const float vX{particle.vx()};
+          const float vY{particle.vy()};
+          if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
+            continue;
+          }
+
+          if (isPi && !isKa && !isPr) {
+            registry.fill(HIST("PtPiVsCent_WithRecoEvt"), track.pt(), centrality);       // NUMERATOR OF TRACKING EFFICIENCY
+            registry.fill(HIST("PtGenPiVsCent_WithRecoEvt"), particle.pt(), centrality); // NUMERATOR OF TRACKING EFFICIENCY
+            pPiPrimaries[indexEta]->Fill(track.p());
+            ptPiPrimaries[indexEta]->Fill(track.pt());
           }
           if (isKa && !isPi && !isPr) {
             registry.fill(HIST("PtKaVsCent_WithRecoEvt"), track.pt(), centrality);
             registry.fill(HIST("PtGenKaVsCent_WithRecoEvt"), particle.pt(), centrality);
-            registry.fill(HIST("MCclosure_PtKaVsNchMC"), track.pt(), nChMCTPCAcc);
+            pKaPrimaries[indexEta]->Fill(track.p());
+            ptKaPrimaries[indexEta]->Fill(track.pt());
           }
           if (isPr && !isPi && !isKa) {
             registry.fill(HIST("PtPrVsCent_WithRecoEvt"), track.pt(), centrality);
             registry.fill(HIST("PtGenPrVsCent_WithRecoEvt"), particle.pt(), centrality);
-            registry.fill(HIST("MCclosure_PtPrVsNchMC"), track.pt(), nChMCTPCAcc);
+            pPrPrimaries[indexEta]->Fill(track.p());
+            ptPrPrimaries[indexEta]->Fill(track.pt());
           }
           registry.fill(HIST("PtResolution"), particle.pt(), (track.pt() - particle.pt()) / particle.pt());
         } // Loop over reconstructed tracks
@@ -2054,7 +2267,7 @@ struct PiKpRAA {
       } // Loop over Reco. Collisions: Only the collisions with the largest number of contributors
     } // If condition: Only simulated evets with at least one reconstrued collision
   }
-  PROCESS_SWITCH(PiKpRAA, processSim, "Process Sim", false);
+  PROCESS_SWITCH(PiKpRAA, processSignalLoss, "Process Signal loss", false);
 
   template <typename T, typename U>
   void getArmeterosVariables(const T& ppos, const T& pneg, U& alpha, U& qT)

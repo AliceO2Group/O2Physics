@@ -87,6 +87,10 @@ struct Chargedkstaranalysis {
     kAssocReco,
     kNSteps
   };
+  enum CollisionSystem : int {
+    OO = 1,
+    pp = 2
+  };
 
   const int nSteps = static_cast<int>(EvtStep::kNSteps);
 
@@ -95,6 +99,7 @@ struct Chargedkstaranalysis {
   Preslice<aod::McParticles> perMCCollision = o2::aod::mcparticle::mcCollisionId;
   bool currentIsGen = false;
   bool mcClosure = false;
+  bool sigLossDen = false;
   struct : ConfigurableGroup {
     ConfigurableAxis cfgvtxbins{"cfgvtxbins", {VARIABLE_WIDTH, -10.0f, -8.f, -6.f, -4.f, -2.f, 0.f, 2.f, 4.f, 6.f, 8.f, 10.f}, "Mixing bins - z-vertex"};
     ConfigurableAxis cfgmultbins{"cfgmultbins", {VARIABLE_WIDTH, 0., 1., 5., 10., 30., 50., 70., 100., 110.}, "Mixing bins - multiplicity"};
@@ -122,10 +127,13 @@ struct Chargedkstaranalysis {
     // Other cuts on Ks
     Configurable<int> rotationalCut{"rotationalCut", 6, "Cut value (Rotation angle pi - pi/cut and pi + pi/cut)"};
 
+    // for Kinematics checks
+    Configurable<bool> genKinematicsChecks{"genKinematicsChecks", false, "Activate the Kinematics cuts on the gen MC"};
+
     // fixed variables
-    float rapidityMotherData = 0.5;
+    float rapidityMotherData = 0.5; // Rapidity Cut
     float beamEnergy = 13600.0;
-    double beamMomentum = std::sqrt(beamEnergy * beamEnergy / 4 - o2::constants::physics::MassProton * o2::constants::physics::MassProton); // GeV
+    float beamEnergyOo = 5360.0;
     int noOfDaughters = 2;
   } helicityCfgs;
 
@@ -222,6 +230,8 @@ struct Chargedkstaranalysis {
     Configurable<float> cfgEventCentralityMin{"cfgEventCentralityMin", 0.0f, "Event sel: minimum centrality"};
     Configurable<float> cfgEventCentralityMax{"cfgEventCentralityMax", 100.0f, "Event sel: maximum centrality"};
     Configurable<int> cfgCentEst{"cfgCentEst", static_cast<int>(CentralityEstimator::FT0C), "Centrality estimator: 1=FT0C, 2=FT0M"};
+    Configurable<int> cfgColSyst{"cfgColSyst", static_cast<int>(CollisionSystem::pp), "Collision system: 1=OO, 2=pp"};
+
   } eventCutCfgs;
 
   // MC configurables
@@ -271,6 +281,10 @@ struct Chargedkstaranalysis {
     Configurable<float> cfgNsigmaCutCombinedPion{"cfgNsigmaCutCombinedPion", -999, "Combined nSigma cut for Pion"}; // Combined
     Configurable<bool> cfgTOFVeto{"cfgTOFVeto", false, "TOF Veto, if false, TOF is nessessary for PID selection"};  // TOF Veto
     Configurable<float> cfgTOFMinPt{"cfgTOFMinPt", 0.6, "Minimum TOF pT cut for Pion"};                             // TOF pT cut
+    Configurable<float> shiftInNsigmaTOFKa{"shiftInNsigmaTOFKa", 0.0, "Shift in Nsigma for kaons in TOF"};
+    Configurable<float> shiftInNsigmaTOFPi{"shiftInNsigmaTOFPi", 0.0, "Shift in Nsigma for pions in TOF"};
+    Configurable<bool> cfgApplyTOFShiftMC{"cfgApplyTOFShiftMC", false, "Apply shiftInNsigmaTOFPi to TOF nSigma(pi) in MC (run-period specific)"};
+    Configurable<float> cfgMaxTPCnSigmaK0sDau{"cfgMaxTPCnSigmaK0sDau", 5.0, "TPC nSigma cut for K0s daughter pions (loose, TPC only)"};
   } pidCutCfgs;
 
   struct : ConfigurableGroup {
@@ -299,6 +313,8 @@ struct Chargedkstaranalysis {
   struct : ConfigurableGroup {
     Configurable<float> cKstarMaxRap{"cKstarMaxRap", 0.5, "Kstar maximum rapidity"};
     Configurable<float> cKstarMinRap{"cKstarMinRap", -0.5, "Kstar minimum rapidity"};
+    Configurable<bool> cGenPrim{"cGenPrim", true, "Kstar generated primary"};
+    Configurable<bool> cRecoPrim{"cRecoPrim", false, "Kstar reconstructed primary"};
   } kstarCutCfgs;
 
   Configurable<bool> isQaRequired{"isQaRequired", false, "Fill QA plots"};
@@ -310,8 +326,9 @@ struct Chargedkstaranalysis {
   // int kPiPlus = kPiPlus;
   int kPDGK0 = kK0;
   // Variable declaration
-  ROOT::Math::PxPyPzEVector beam1{0., 0., -helicityCfgs.beamMomentum, 13600. / 2.};
-  ROOT::Math::PxPyPzEVector beam2{0., 0., helicityCfgs.beamMomentum, 13600. / 2.};
+
+  ROOT::Math::PxPyPzEVector beam1{0.0, 0.0, 0.0, 0.0};
+  ROOT::Math::PxPyPzEVector beam2{0.0, 0.0, 0.0, 0.0};
   double fMaxPosPV = 1e-2;
   void init(o2::framework::InitContext&)
   {
@@ -428,7 +445,8 @@ struct Chargedkstaranalysis {
         histos.add("QA/before/trkbpionTPCPID", "TPC PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
         histos.add("QA/before/trkbpionTOFPID", "TOF PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
         histos.add("QA/before/trkbpionTPCTOFPID", "TPC-TOF PID map of bachelor pion candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
-
+        histos.add("QA/after/trkbpionTPCPIDCent", "TPC PID of bachelor pion candidates vs centrality", HistType::kTH3F, {centAxis, ptAxisQA, pidQAAxis});
+        histos.add("QA/after/trkbpionTOFPIDCent", "TOF PID of bachelor pion candidates vs centrality", HistType::kTH3F, {centAxis, ptAxisQA, pidQAAxis});
         histos.add("QA/after/trkbpionDCAxy", "DCAxy distribution of bachelor pion candidates", HistType::kTH1D, {dcaxyAxis});
         histos.add("QA/after/trkbpionDCAz", "DCAz distribution of bachelor pion candidates", HistType::kTH1D, {dcazAxis});
         histos.add("QA/after/trkbpionpT", "pT distribution of bachelor pion candidates", HistType::kTH1D, {ptAxisQA});
@@ -509,6 +527,15 @@ struct Chargedkstaranalysis {
     }
     // MC
     if (doprocessMC) {
+      histos.add("hEvtSelInfoMc", "hEvtSelInfoMc", kTH1F, {{5, 0, 5.0}});
+      auto hCutFlowMc = histos.get<TH1>(HIST("hEvtSelInfoMc"));
+      if (hCutFlowMc) {
+        hCutFlowMc->GetXaxis()->SetBinLabel(1, "All Events");
+        hCutFlowMc->GetXaxis()->SetBinLabel(2, "coll cuts");
+        hCutFlowMc->GetXaxis()->SetBinLabel(3, "rctChecker");
+        hCutFlowMc->GetXaxis()->SetBinLabel(4, "Multiplicity");
+        hCutFlowMc->GetXaxis()->SetBinLabel(5, "IsINELgt0");
+      }
       if (isQaRequired) {
         histos.add("QA/MC/QACent_woCut", "Centrality without cut", HistType::kTH1F, {centAxis});
         histos.add("QA/MC/QACent_woCentCut", "Centrality without cent cut", HistType::kTH1F, {centAxis});
@@ -516,58 +543,96 @@ struct Chargedkstaranalysis {
         histos.add("QA/MC/QAvtxz_woCut", "z-vertex without cut", HistType::kTH1F, {vtxzAxis});
         histos.add("QA/MC/QAvtxz_wVtxzCut", "z-vertex with vtxz cut", HistType::kTH1F, {vtxzAxis});
 
-        histos.add("QAMC/hEvent", "Number of Events", HistType::kTH1F, {{1, 0.5, 1.5}});
-        // Bachelor pion
-        histos.add("QAMC/trkbpionDCAxy", "DCAxy distribution of bachelor pion candidates", HistType::kTH1D, {dcaxyAxis});
-        histos.add("QAMC/trkbpionDCAz", "DCAz distribution of bachelor pion candidates", HistType::kTH1D, {dcazAxis});
-        histos.add("QAMC/trkbpionpT", "pT distribution of bachelor pion candidates", HistType::kTH1D, {ptAxis});
-        histos.add("QAMC/trkbpionTPCPID", "TPC PID of bachelor pion candidates", HistType::kTH2D, {ptAxis, pidQAAxis});
-        histos.add("QAMC/trkbpionTOFPID", "TOF PID of bachelor pion candidates", HistType::kTH2D, {ptAxis, pidQAAxis});
-        histos.add("QAMC/trkbpionTPCTOFPID", "TPC-TOF PID map of bachelor pion candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        // MC QA with the same before/after structure as in data
+        histos.add("QAMC/before/trkbpionDCAxy", "DCAxy distribution of bachelor pion candidates", HistType::kTH1D, {dcaxyAxis});
+        histos.add("QAMC/before/trkbpionDCAz", "DCAz distribution of bachelor pion candidates", HistType::kTH1D, {dcazAxis});
+        histos.add("QAMC/before/trkbpionpT", "pT distribution of bachelor pion candidates", HistType::kTH1D, {ptAxisQA});
+        histos.add("QAMC/before/trkbpionTPCPID", "TPC PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/before/trkbpionTOFPID", "TOF PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/before/trkbpionTPCTOFPID", "TPC-TOF PID map of bachelor pion candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/after/trkbpionDCAxy", "DCAxy distribution of bachelor pion candidates", HistType::kTH1D, {dcaxyAxis});
+        histos.add("QAMC/after/trkbpionDCAz", "DCAz distribution of bachelor pion candidates", HistType::kTH1D, {dcazAxis});
+        histos.add("QAMC/after/trkbpionpT", "pT distribution of bachelor pion candidates", HistType::kTH1D, {ptAxisQA});
+        histos.add("QAMC/after/trkbpionTPCPID", "TPC PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/after/trkbpionTOFPID", "TOF PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/after/trkbpionTPCTOFPID", "TPC-TOF PID map of bachelor pion candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/after/trkbpionTPCPIDCent", "TPC PID of bachelor pion candidates vs centrality", HistType::kTH3F, {centAxis, ptAxisQA, pidQAAxis});
+        histos.add("QAMC/after/trkbpionTOFPIDCent", "TOF PID of bachelor pion candidates vs centrality", HistType::kTH3F, {centAxis, ptAxisQA, pidQAAxis});
+        histos.add("QAMC/before/trkppionTPCPID", "TPC PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/before/trkppionTOFPID", "TOF PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/before/trkppionTPCTOFPID", "TPC-TOF PID map of secondary pion 1 (positive) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/after/trkppionTPCPID", "TPC PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/after/trkppionTOFPID", "TOF PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/after/trkppionTPCTOFPID", "TPC-TOF PID map of secondary pion 1 (positive) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/before/trknpionTPCPID", "TPC PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/before/trknpionTOFPID", "TOF PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/before/trknpionTPCTOFPID", "TPC-TOF PID map of secondary pion 2 (negative) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/after/trknpionTPCPID", "TPC PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/after/trknpionTOFPID", "TOF PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/after/trknpionTPCTOFPID", "TPC-TOF PID map of secondary pion 2 (negative) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/before/hDauDCASecondary", "DCA of daughters of secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/before/hDauPosDCAtoPVSecondary", "Pos DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/before/hDauNegDCAtoPVSecondary", "Neg DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/before/hpT_Secondary", "pT distribution of secondary resonance", HistType::kTH1D, {ptAxisQA});
+        histos.add("QAMC/before/hy_Secondary", "Rapidity distribution of secondary resonance", HistType::kTH1D, {yAxis});
+        histos.add("QAMC/before/hRadiusSecondary", "Radius distribution of secondary resonance", HistType::kTH1D, {radiusAxis});
+        histos.add("QAMC/before/hCPASecondary", "Cosine pointing angle distribution of secondary resonance", HistType::kTH1D, {cpaAxis});
+        histos.add("QAMC/before/hDCAtoPVSecondary", "DCA to PV distribution of secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/before/hPropTauSecondary", "Proper Lifetime distribution of secondary resonance", HistType::kTH1D, {tauAxis});
+        histos.add("QAMC/before/hInvmassSecondary", "Invariant mass of unlike-sign secondary resonance", HistType::kTH1D, {invMassAxisK0s});
+        histos.add("QAMC/before/hArmSecondary", "Armenteros distribution of secondary resonance", HistType::kTH2D, {AxisSpec{100, -1, 1, "alpha"}, {200, 0, 0.5, "qtArm"}});
+        histos.add("QAMC/after/hDauDCASecondary", "DCA of daughters of secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/after/hDauPosDCAtoPVSecondary", "Pos DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/after/hDauNegDCAtoPVSecondary", "Neg DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/after/hpT_Secondary", "pT distribution of secondary resonance", HistType::kTH1D, {ptAxisQA});
+        histos.add("QAMC/after/hy_Secondary", "Rapidity distribution of secondary resonance", HistType::kTH1D, {yAxis});
+        histos.add("QAMC/after/hRadiusSecondary", "Radius distribution of secondary resonance", HistType::kTH1D, {radiusAxis});
+        histos.add("QAMC/after/hCPASecondary", "Cosine pointing angle distribution of secondary resonance", HistType::kTH1D, {cpaAxis});
+        histos.add("QAMC/after/hDCAtoPVSecondary", "DCA to PV distribution of secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/after/hPropTauSecondary", "Proper Lifetime distribution of secondary resonance", HistType::kTH1D, {tauAxis});
+        histos.add("QAMC/after/hInvmassSecondary", "Invariant mass of unlike-sign secondary resonance", HistType::kTH1D, {invMassAxisK0s});
+        histos.add("QAMC/after/hArmSecondary", "Armenteros distribution of secondary resonance", HistType::kTH2D, {AxisSpec{100, -1, 1, "alpha"}, {200, 0, 0.5, "qtArm"}});
+        histos.add("QAMC/before/KstarRapidity", "Rapidity distribution of chK(892)", HistType::kTH1D, {yAxis});
+        histos.add("QAMC/before/kstarinvmass", "Invariant mass of unlike-sign chK(892)", HistType::kTH1D, {invMassAxisReso});
+        histos.add("QAMC/after/KstarRapidity", "Rapidity distribution of chK(892)", HistType::kTH1D, {yAxis});
+        histos.add("QAMC/after/kstarinvmass", "Invariant mass of unlike-sign chK(892)", HistType::kTH1D, {invMassAxisReso});
 
-        // Secondary pion 1
-        histos.add("QAMC/trkppionDCAxy", "DCAxy distribution of secondary pion 1 (positive) candidates", HistType::kTH1D, {dcaxyAxis});
-        histos.add("QAMC/trkppionDCAz", "DCAz distribution of secondary pion 1 (positive) candidates", HistType::kTH1D, {dcazAxis});
-        histos.add("QAMC/trkppionpT", "pT distribution of secondary pion 1 (positive) candidates", HistType::kTH1D, {ptAxis});
-        histos.add("QAMC/trkppionTPCPID", "TPC PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxis, pidQAAxis});
-        histos.add("QAMC/trkppionTOFPID", "TOF PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxis, pidQAAxis});
-        histos.add("QAMC/trkppionTPCTOFPID", "TPC-TOF PID map of secondary pion 1 (positive) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
-
-        // Secondary pion 2
-        histos.add("QAMC/trknpionTPCPID", "TPC PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxis, pidQAAxis});
-        histos.add("QAMC/trknpionTOFPID", "TOF PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxis, pidQAAxis});
-        histos.add("QAMC/trknpionTPCTOFPID", "TPC-TOF PID map of secondary pion 2 (negative) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
-        histos.add("QAMC/trknpionpT", "pT distribution of secondary pion 2 (negative) candidates", HistType::kTH1D, {ptAxis});
-        histos.add("QAMC/trknpionDCAxy", "DCAxy distribution of secondary pion 2 (negative) candidates", HistType::kTH1D, {dcaxyAxis});
-        histos.add("QAMC/trknpionDCAz", "DCAz distribution of secondary pion 2 (negative) candidates", HistType::kTH1D, {dcazAxis});
-
-        // Secondary Resonance (K0s cand)
-        histos.add("QAMC/hDauDCASecondary", "DCA of daughters of secondary resonance", HistType::kTH1D, {dcaAxis});
-        histos.add("QAMC/hDauPosDCAtoPVSecondary", "Pos DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
-        histos.add("QAMC/hDauNegDCAtoPVSecondary", "Neg DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
-
-        histos.add("QAMC/hpT_Secondary", "pT distribution of secondary resonance", HistType::kTH1D, {ptAxis});
-        histos.add("QAMC/hy_Secondary", "Rapidity distribution of secondary resonance", HistType::kTH1D, {yAxis});
-        histos.add("QAMC/hRadiusSecondary", "Radius distribution of secondary resonance", HistType::kTH1D, {radiusAxis});
-        histos.add("QAMC/hCPASecondary", "Cosine pointing angle distribution of secondary resonance", HistType::kTH1D, {cpaAxis});
-        histos.add("QAMC/hDCAtoPVSecondary", "DCA to PV distribution of secondary resonance", HistType::kTH1D, {dcaAxis});
-        histos.add("QAMC/hPropTauSecondary", "Proper Lifetime distribution of secondary resonance", HistType::kTH1D, {tauAxis});
-        histos.add("QAMC/hInvmassSecondary", "Invariant mass of unlike-sign secondary resonance", HistType::kTH1D, {invMassAxisK0s});
-
-        // K892
-        histos.add("QAMC/KstarOA", "Opening angle of chK(892)", HistType::kTH1D, {AxisSpec{100, 0, 3.14, "Opening angle"}});
-        histos.add("QAMC/KstarRapidity", "Rapidity distribution of chK(892)", HistType::kTH1D, {yAxis});
-
-        histos.add("QAMC/kstarinvmass", "Invariant mass of unlike-sign chK(892)", HistType::kTH1D, {invMassAxisReso});
-        histos.add("QAMC/kstarinvmass_noKstar", "Invariant mass of unlike-sign no chK(892)", HistType::kTH1D, {invMassAxisReso});
+        // QAMC/afterPDG: after selection + PDG check (true pi / true K0s / true K*)
+        histos.add("QAMC/afterPDG/trkbpionDCAxy", "[after PID + PDG check] DCAxy distribution of bachelor pion candidates", HistType::kTH1D, {dcaxyAxis});
+        histos.add("QAMC/afterPDG/trkbpionDCAz", "[after PID + PDG check] DCAz distribution of bachelor pion candidates", HistType::kTH1D, {dcazAxis});
+        histos.add("QAMC/afterPDG/trkbpionpT", "[after PID + PDG check] pT distribution of bachelor pion candidates", HistType::kTH1D, {ptAxisQA});
+        histos.add("QAMC/afterPDG/trkbpionTPCPID", "[after PID + PDG check] TPC PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trkbpionTOFPID", "[after PID + PDG check] TOF PID of bachelor pion candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trkbpionTPCTOFPID", "[after PID + PDG check] TPC-TOF PID map of bachelor pion candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/afterPDG/trkbpionTPCPIDCent", "[after PID + PDG check] TPC PID of bachelor pion candidates vs centrality", HistType::kTH3F, {centAxis, ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trkbpionTOFPIDCent", "[after PID + PDG check] TOF PID of bachelor pion candidates vs centrality", HistType::kTH3F, {centAxis, ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trkppionTPCPID", "[after PID + PDG check] TPC PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trkppionTOFPID", "[after PID + PDG check] TOF PID of secondary pion 1 (positive) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trkppionTPCTOFPID", "[after PID + PDG check] TPC-TOF PID map of secondary pion 1 (positive) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/afterPDG/trknpionTPCPID", "[after PID + PDG check] TPC PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trknpionTOFPID", "[after PID + PDG check] TOF PID of secondary pion 2 (negative) candidates", HistType::kTH2D, {ptAxisQA, pidQAAxis});
+        histos.add("QAMC/afterPDG/trknpionTPCTOFPID", "[after PID + PDG check] TPC-TOF PID map of secondary pion 2 (negative) candidates", HistType::kTH2D, {pidQAAxis, pidQAAxis});
+        histos.add("QAMC/afterPDG/hDauDCASecondary", "[after PID + PDG check] DCA of daughters of secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/afterPDG/hDauPosDCAtoPVSecondary", "[after PID + PDG check] Pos DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/afterPDG/hDauNegDCAtoPVSecondary", "[after PID + PDG check] Neg DCA to PV of daughters secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/afterPDG/hpT_Secondary", "[after PID + PDG check] pT distribution of secondary resonance", HistType::kTH1D, {ptAxisQA});
+        histos.add("QAMC/afterPDG/hy_Secondary", "[after PID + PDG check] Rapidity distribution of secondary resonance", HistType::kTH1D, {yAxis});
+        histos.add("QAMC/afterPDG/hRadiusSecondary", "[after PID + PDG check] Radius distribution of secondary resonance", HistType::kTH1D, {radiusAxis});
+        histos.add("QAMC/afterPDG/hCPASecondary", "[after PID + PDG check] Cosine pointing angle distribution of secondary resonance", HistType::kTH1D, {cpaAxis});
+        histos.add("QAMC/afterPDG/hDCAtoPVSecondary", "[after PID + PDG check] DCA to PV distribution of secondary resonance", HistType::kTH1D, {dcaAxis});
+        histos.add("QAMC/afterPDG/hPropTauSecondary", "[after PID + PDG check] Proper Lifetime distribution of secondary resonance", HistType::kTH1D, {tauAxis});
+        histos.add("QAMC/afterPDG/hInvmassSecondary", "[after PID + PDG check] Invariant mass of unlike-sign secondary resonance", HistType::kTH1D, {invMassAxisK0s});
+        histos.add("QAMC/afterPDG/hArmSecondary", "[after PID + PDG check] Armenteros distribution of secondary resonance", HistType::kTH2D, {AxisSpec{100, -1, 1, "alpha"}, {200, 0, 0.5, "qtArm"}});
+        histos.add("QAMC/afterPDG/KstarRapidity", "[after PID + PDG check] Rapidity distribution of chK(892)", HistType::kTH1D, {yAxis});
+        histos.add("QAMC/afterPDG/kstarinvmass", "[after PID + PDG check] Invariant mass of unlike-sign chK(892)", HistType::kTH1D, {invMassAxisReso});
       }
       if (!helicityCfgs.qAOptimisation) {
         histosMc.add("h3ChaKstarInvMassDSMcGen", "h3ChaKstarInvMassDSMcGen", kTHnSparseF, {centAxis, ptAxis, invMassAxisReso, thnAxisPOL}, true);
         histosMc.add("h3ChaKstarInvMassDSMcRec", "h3ChaKstarInvMassDSMcRec", kTHnSparseF, {centAxis, ptAxis, invMassAxisReso, thnAxisPOL}, true);
         histosMc.add("h3ChaKstarInvMassDSMcRecClosure", "h3ChaKstarInvMassDSMcRecClosure", kTHnSparseF, {centAxis, ptAxis, invMassAxisReso, thnAxisPOL}, true);
+        histosMc.add("sigLoss_den_pri_threeD", "sigLoss_den_pri_threeD", kTHnSparseF, {centAxis, ptAxis, thnAxisPOL}, true);
 
         if (mcCfgs.doBkgMc) {
-          histosMc.add("h3ChaKstarInvMassRotMcGen", "h3ChaKstarInvMassRotMcGen", kTHnSparseF, {centAxis, ptAxis, invMassAxisReso, thnAxisPOL}, true);
           histosMc.add("h3ChaKstarInvMassRotMcRec", "h3ChaKstarInvMassRotMcRec", kTHnSparseF, {centAxis, ptAxis, invMassAxisReso, thnAxisPOL}, true);
           histosMc.add("h3ChaKstarInvMassRotMcRecClosure", "h3ChaKstarInvMassRotMcRecClosure", kTHnSparseF, {centAxis, ptAxis, invMassAxisReso, thnAxisPOL}, true);
         }
@@ -591,7 +656,15 @@ struct Chargedkstaranalysis {
       hstep->GetXaxis()->SetBinLabel(3, "INEL>0");
       hstep->GetXaxis()->SetBinLabel(4, "Assoc with reco coll");
     }
-
+    if (eventCutCfgs.cfgColSyst == static_cast<int>(CollisionSystem::OO)) {
+      double selectedBeamMomentum = std::sqrt((helicityCfgs.beamEnergyOo * helicityCfgs.beamEnergyOo / 4.0) - (o2::constants::physics::MassProton * o2::constants::physics::MassProton));
+      beam1.SetPxPyPzE(0., 0., -selectedBeamMomentum, helicityCfgs.beamEnergyOo / 2.);
+      beam2.SetPxPyPzE(0., 0., selectedBeamMomentum, helicityCfgs.beamEnergyOo / 2.);
+    } else {
+      double selectedBeamMomentum = std::sqrt((helicityCfgs.beamEnergy * helicityCfgs.beamEnergy / 4.0) - (o2::constants::physics::MassProton * o2::constants::physics::MassProton));
+      beam1.SetPxPyPzE(0., 0., -selectedBeamMomentum, helicityCfgs.beamEnergy / 2.);
+      beam2.SetPxPyPzE(0., 0., selectedBeamMomentum, helicityCfgs.beamEnergy / 2.);
+    }
     ccdb->setURL(cfgURL);
     ccdbApi.init("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
@@ -728,10 +801,24 @@ struct Chargedkstaranalysis {
     return true;
   }
   // PID selection tools
-  template <typename TrackType>
+  // TOF nSigma(pi), shifted in MC only when enabled for the run period
+  template <bool IsMC, typename TrackType>
+  float tofNSigmaPiCorr(TrackType const& track)
+  {
+    float nSigma = track.tofNSigmaPi();
+    if constexpr (IsMC) {
+      if (pidCutCfgs.cfgApplyTOFShiftMC) {
+        nSigma -= pidCutCfgs.shiftInNsigmaTOFPi;
+      }
+    }
+    return nSigma;
+  }
+
+  template <bool IsMC, typename TrackType>
   bool selectionPIDPion(TrackType const& candidate)
   {
-    if (std::abs(candidate.tpcNSigmaPi()) >= pidCutCfgs.cfgMaxTPCnSigmaPion) {
+    const float tpcNSigma = candidate.tpcNSigmaPi();
+    if (std::abs(tpcNSigma) >= pidCutCfgs.cfgMaxTPCnSigmaPion) {
       return false;
     }
     if (pidCutCfgs.cfgTPConly) {
@@ -741,14 +828,21 @@ struct Chargedkstaranalysis {
       return true;
     }
     if (candidate.hasTOF()) {
-      const bool tofPIDPassed = std::abs(candidate.tofNSigmaPi()) < pidCutCfgs.cfgMaxTOFnSigmaPion;
-      const bool combo = (pidCutCfgs.cfgNsigmaCutCombinedPion > 0) &&
-                         (candidate.tpcNSigmaPi() * candidate.tpcNSigmaPi() +
-                            candidate.tofNSigmaPi() * candidate.tofNSigmaPi() <
-                          pidCutCfgs.cfgNsigmaCutCombinedPion * pidCutCfgs.cfgNsigmaCutCombinedPion);
+      const float tofNSigma = tofNSigmaPiCorr<IsMC>(candidate);
+      const float cutComb = pidCutCfgs.cfgNsigmaCutCombinedPion;
+      const bool tofPIDPassed = std::abs(tofNSigma) < pidCutCfgs.cfgMaxTOFnSigmaPion;
+      const bool combo = (cutComb > 0) &&
+                         (tpcNSigma * tpcNSigma + tofNSigma * tofNSigma < cutComb * cutComb);
       return tofPIDPassed || combo;
     }
     return pidCutCfgs.cfgTOFVeto;
+  }
+
+  // K0s daughter pions: loose TPC-only cut (K0s already cleaned by topological cuts)
+  template <typename TrackType>
+  bool selectionPIDK0sDau(TrackType const& candidate)
+  {
+    return std::abs(candidate.tpcNSigmaPi()) < pidCutCfgs.cfgMaxTPCnSigmaK0sDau;
   }
 
   template <typename CollisionType, typename K0sType>
@@ -817,9 +911,11 @@ struct Chargedkstaranalysis {
 
     // 2. MC Generated Path
     if (currentIsGen) {
-      if (isRot) {
-        histosMc.fill(HIST("h3ChaKstarInvMassRotMcGen"), multiplicity, mother.Pt(), mother.M(), cosTheta);
+      if (sigLossDen) {
+        // Fill ONLY the Signal Loss Denominator 3D Histograms
+        histosMc.fill(HIST("sigLoss_den_pri_threeD"), multiplicity, mother.Pt(), cosTheta);
       } else {
+        // Fill standard 4D MC Gen Histograms
         histosMc.fill(HIST("h3ChaKstarInvMassDSMcGen"), multiplicity, mother.Pt(), mother.M(), cosTheta);
       }
       return;
@@ -840,7 +936,6 @@ struct Chargedkstaranalysis {
       }
     }
   }
-
   template <typename T>
   void fillInvMass(const T& mother, float multiplicity, const T& daughter1, const T& daughter2, bool isMix)
   {
@@ -887,7 +982,7 @@ struct Chargedkstaranalysis {
     auto phiCS = std::atan2(yAxisCS.Dot(v1CM), xAxisCS.Dot(v1CM));
     phiCS = RecoDecay::constrainAngle(phiCS, 0.0);
 
-    bool doRotation = !doprocessMC || mcCfgs.doBkgMc;
+    bool doRotation = !doprocessMC || (!currentIsGen && mcCfgs.doBkgMc);
     // if (std::abs(mother.Rapidity()) < config.rapidityMotherData) {
     if (helicityCfgs.activateHelicityFrame) {
       // helicityVec = mother.Vect(); // 3 vector of mother in COM frame
@@ -1067,8 +1162,8 @@ struct Chargedkstaranalysis {
   void fillHistograms(const CollisionType& collision, const TracksType& dTracks1, const TracksTypeK0s& dTracks2)
   {
     if (!doprocessMC && isQaRequired) {
-      histos.fill(HIST("QA/before/CentDist"), collision.centFT0M());
-      histos.fill(HIST("QA/before/CentDist1"), collision.centFT0M());
+      histos.fill(HIST("QA/before/CentDist"), getCentrality(collision));
+      histos.fill(HIST("QA/before/CentDist1"), getCentrality(collision));
     }
 
     ROOT::Math::PxPyPzMVector lResoSecondary, lDecayDaughter_bach, lResoKstar, chargeKstarrot;
@@ -1089,8 +1184,10 @@ struct Chargedkstaranalysis {
       if constexpr (!IsMix) {
         if (!doprocessMC && isQaRequired) {
           histos.fill(HIST("QA/before/trkbpionTPCPID"), trkbpt, trkbNSigmaPiTPC);
+          histos.fill(HIST("QA/after/trkbpionTPCPIDCent"), getCentrality(collision), trkbpt, trkbNSigmaPiTPC);
           if (istrkbhasTOF) {
             histos.fill(HIST("QA/before/trkbpionTOFPID"), trkbpt, trkbNSigmaPiTOF);
+            histos.fill(HIST("QA/after/trkbpionTOFPIDCent"), getCentrality(collision), trkbpt, trkbNSigmaPiTOF);
             histos.fill(HIST("QA/before/trkbpionTPCTOFPID"), trkbNSigmaPiTPC, trkbNSigmaPiTOF);
           }
           histos.fill(HIST("QA/before/trkbpionpT"), trkbpt);
@@ -1103,7 +1200,7 @@ struct Chargedkstaranalysis {
         }
       }
 
-      if (!trackCut(bTrack) || !selectionPIDPion(bTrack)) {
+      if (!trackCut(bTrack) || !selectionPIDPion<IsMC>(bTrack)) {
         continue;
       }
 
@@ -1186,7 +1283,7 @@ struct Chargedkstaranalysis {
       }
 
       if ((!secondaryCutsCfgs.cfgByPassDauPIDSelection &&
-           (!selectionPIDPion(pos) || !selectionPIDPion(neg))) ||
+           (!selectionPIDK0sDau(pos) || !selectionPIDK0sDau(neg))) ||
           !selectionK0s(collision, K0scand)) {
         continue;
       }
@@ -1299,7 +1396,7 @@ struct Chargedkstaranalysis {
   PROCESS_SWITCH(Chargedkstaranalysis, processDataSE, "Process Event for data without Partitioning", true);
 
   using BinningTypeVertexContributor = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0M>;
-  BinningTypeVertexContributor binningOnPositions{{axisCfgs.cfgvtxbins, axisCfgs.cfgmultbins}, true};
+  BinningTypeVertexContributor binningOnPositions{{axisCfgs.cfgvtxbins, axisCfgs.cfgmultbins}};
   Pair<EventCandidates, TrackCandidates, V0Candidates, BinningTypeVertexContributor> pair{binningOnPositions, nEvtMixing, -1, &cache};
 
   void processDataME(EventCandidates const& /*collisions*/, TrackCandidates const& /*tracks*/, V0Candidates const& /*V0s*/)
@@ -1319,16 +1416,16 @@ struct Chargedkstaranalysis {
         if (!trackCut(t1)) {
           continue;
         }
-        if (!selectionPIDPion(t1)) {
+        if (!selectionPIDPion<false>(t1)) {
           continue;
         }
 
         auto posDauTrack = t2.template posTrack_as<TrackCandidates>();
         auto negDauTrack = t2.template negTrack_as<TrackCandidates>();
-        if (!secondaryCutsCfgs.cfgByPassDauPIDSelection && !selectionPIDPion(posDauTrack)) { // Perhaps it's already applied in trackCut (need to check QA plots)
+        if (!secondaryCutsCfgs.cfgByPassDauPIDSelection && !selectionPIDK0sDau(posDauTrack)) {
           continue;
         }
-        if (!secondaryCutsCfgs.cfgByPassDauPIDSelection && !selectionPIDPion(negDauTrack)) {
+        if (!secondaryCutsCfgs.cfgByPassDauPIDSelection && !selectionPIDK0sDau(negDauTrack)) {
           continue;
         }
         if (!selectionK0s(c2, t2)) {
@@ -1349,7 +1446,7 @@ struct Chargedkstaranalysis {
   }
   PROCESS_SWITCH(Chargedkstaranalysis, processDataME, "Process Event for data without Partitioning", true);
 
-  void processMC(soa::Join<aod::McCollisions, aod::McCentFT0Ms> const& mccolls, aod::McParticles const& mcParticles, soa::Join<EventCandidates, aod::McCollisionLabels> const& events, MCV0Candidates const& v0s, MCTrackCandidates const& tracks)
+  void processMC(soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs> const& mccolls, aod::McParticles const& mcParticles, soa::Join<EventCandidates, aod::McCollisionLabels> const& events, MCV0Candidates const& v0s, MCTrackCandidates const& tracks)
   {
     allowedMcIds.clear();
     centTruthByAllowed.clear();
@@ -1361,11 +1458,11 @@ struct Chargedkstaranalysis {
       if (!coll.has_mcCollision()) {
         continue;
       }
-
+      histos.fill(HIST("hEvtSelInfoMc"), 0.5);
       const auto mcid = coll.mcCollisionId();
 
-      const auto mccoll = coll.template mcCollision_as<soa::Join<aod::McCollisions, aod::McCentFT0Ms>>();
-      const float lCentrality = mccoll.centFT0M();
+      const auto mccoll = coll.template mcCollision_as<soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs>>();
+      const float lCentrality = getCentrality(mccoll);
 
       if (doprocessMC && isQaRequired) {
         histos.fill(HIST("QA/MC/QACent_woCut"), lCentrality);
@@ -1374,12 +1471,19 @@ struct Chargedkstaranalysis {
       if (!colCuts.isSelected(coll)) {
         continue;
       }
+      histos.fill(HIST("hEvtSelInfoMc"), 1.5);
       if (rctCut.requireRCTFlagChecker && !rctCut.rctChecker(coll)) {
         continue;
       }
+      histos.fill(HIST("hEvtSelInfoMc"), 2.5);
+      if (lCentrality < eventCutCfgs.cfgEventCentralityMin || lCentrality > eventCutCfgs.cfgEventCentralityMax) {
+        continue;
+      }
+      histos.fill(HIST("hEvtSelInfoMc"), 3.5);
       if (!coll.isInelGt0()) {
         continue;
       }
+      histos.fill(HIST("hEvtSelInfoMc"), 4.5);
       colCuts.fillQA(coll);
 
       if (doprocessMC && isQaRequired) {
@@ -1387,15 +1491,45 @@ struct Chargedkstaranalysis {
         histos.fill(HIST("QA/MC/QAvtxz_wVtxzCut"), coll.posZ());
       }
 
-      if (lCentrality < eventCutCfgs.cfgEventCentralityMin || lCentrality > eventCutCfgs.cfgEventCentralityMax) {
-        continue;
-      }
-
       if (doprocessMC && isQaRequired) {
         histos.fill(HIST("QA/MC/QACent_wCentCut"), lCentrality);
       }
       allowedMcIds.insert(mcid);
       centTruthByAllowed.emplace(mcid, lCentrality);
+      // Bachelor pion QA (MC): each track of a selected event filled once, as in data
+      if (isQaRequired) {
+        auto trksQA = tracks.sliceBy(perCollision, coll.globalIndex());
+        for (const auto& bTrack : trksQA) {
+          auto trkbpt = bTrack.pt();
+          auto istrkbhasTOF = bTrack.hasTOF();
+          auto trkbNSigmaPiTPC = bTrack.tpcNSigmaPi();
+          auto trkbNSigmaPiTOF = istrkbhasTOF ? tofNSigmaPiCorr<true>(bTrack) : -999.f;
+
+          histos.fill(HIST("QAMC/before/trkbpionTPCPID"), trkbpt, trkbNSigmaPiTPC);
+          if (istrkbhasTOF) {
+            histos.fill(HIST("QAMC/before/trkbpionTOFPID"), trkbpt, trkbNSigmaPiTOF);
+            histos.fill(HIST("QAMC/before/trkbpionTPCTOFPID"), trkbNSigmaPiTPC, trkbNSigmaPiTOF);
+          }
+          histos.fill(HIST("QAMC/before/trkbpionpT"), trkbpt);
+          histos.fill(HIST("QAMC/before/trkbpionDCAxy"), bTrack.dcaXY());
+          histos.fill(HIST("QAMC/before/trkbpionDCAz"), bTrack.dcaZ());
+
+          if (!trackCut(bTrack) || !selectionPIDPion<true>(bTrack)) {
+            continue;
+          }
+
+          histos.fill(HIST("QAMC/after/trkbpionTPCPID"), trkbpt, trkbNSigmaPiTPC);
+          histos.fill(HIST("QAMC/after/trkbpionTPCPIDCent"), lCentrality, trkbpt, trkbNSigmaPiTPC);
+          if (istrkbhasTOF) {
+            histos.fill(HIST("QAMC/after/trkbpionTOFPID"), trkbpt, trkbNSigmaPiTOF);
+            histos.fill(HIST("QAMC/after/trkbpionTOFPIDCent"), lCentrality, trkbpt, trkbNSigmaPiTOF);
+            histos.fill(HIST("QAMC/after/trkbpionTPCTOFPID"), trkbNSigmaPiTPC, trkbNSigmaPiTOF);
+          }
+          histos.fill(HIST("QAMC/after/trkbpionpT"), trkbpt);
+          histos.fill(HIST("QAMC/after/trkbpionDCAxy"), bTrack.dcaXY());
+          histos.fill(HIST("QAMC/after/trkbpionDCAz"), bTrack.dcaZ());
+        }
+      }
     }
 
     // To builds a list of accepted MC collisions ID's for the truth candidates: i.e. the total number of generated events
@@ -1420,13 +1554,13 @@ struct Chargedkstaranalysis {
 
       const auto mcid = coll.globalIndex();
       refClassIds.insert(mcid);
-      const float lCentrality = coll.centFT0M();
+      const float lCentrality = getCentrality(coll);
       refCentByMcId.emplace(mcid, lCentrality);
     }
-
+    currentIsGen = true;
+    sigLossDen = false;
     // Calculating the generated Kstar
     for (const auto& part : mcParticles) {
-      currentIsGen = true;
       if (!part.has_mcCollision()) {
         continue;
       }
@@ -1446,15 +1580,35 @@ struct Chargedkstaranalysis {
         const int pdg1 = d1.pdgCode();
         if (pdg1 == pionWanted) {
           lDecayDaughter_bach = LorentzVectorSetXYZM(d1.px(), d1.py(), d1.pz(), MassPionCharged);
+          if (helicityCfgs.genKinematicsChecks) {
+            if (lDecayDaughter_bach.pt() <= trackCutCfgs.cMinPtcut || std::abs(lDecayDaughter_bach.eta()) >= trackCutCfgs.cMaxEtacut) {
+              continue;
+            }
+          }
           hasRightPion = true;
         } else if (std::abs(pdg1) == kPDGK0) {
           for (const auto& d2 : d1.template daughters_as<aod::McParticles>()) {
             if (std::abs(d2.pdgCode()) == kPDGK0s) {
+              if (helicityCfgs.genKinematicsChecks) {
+                if (d2.pt() <= secondaryCutsCfgs.cSecondaryPtMin || std::abs(d2.y()) >= secondaryCutsCfgs.cSecondaryRapidityMax) {
+                  continue;
+                }
+              }
               bool seenPip = false, seenPim = false;
               for (const auto& d3 : d2.template daughters_as<aod::McParticles>()) {
                 if (d3.pdgCode() == +kPiPlus) {
+                  if (helicityCfgs.genKinematicsChecks) {
+                    if (d3.pt() <= trackCutCfgs.cMinPtcut || std::abs(d3.eta()) >= trackCutCfgs.cMaxEtacut) {
+                      continue;
+                    }
+                  }
                   seenPip = true;
                 } else if (d3.pdgCode() == -kPiPlus) {
+                  if (helicityCfgs.genKinematicsChecks) {
+                    if (d3.pt() <= trackCutCfgs.cMinPtcut || std::abs(d3.eta()) >= trackCutCfgs.cMaxEtacut) {
+                      continue;
+                    }
+                  }
                   seenPim = true;
                 }
               }
@@ -1488,18 +1642,113 @@ struct Chargedkstaranalysis {
       const float lCentrality = iter->second;
 
       histos.fill(HIST("EffKstar/genKstar"), part.pt(), lCentrality);
+      if (kstarCutCfgs.cGenPrim && part.vt() != 0) {
+        continue;
+      }
+      histos.fill(HIST("EffKstar/genKstar_pri"), part.pt(), lCentrality); // To check the primary particle
       if (helicityCfgs.cCosWithKShot) {
         fillInvMass(lResoKstar, lCentrality, lResoSecondary, lDecayDaughter_bach, eventCutCfgs.confIsMix);
       } else {
         fillInvMass(lResoKstar, lCentrality, lDecayDaughter_bach, lResoSecondary, eventCutCfgs.confIsMix);
       }
-      if (part.vt() == 0) {
-        histos.fill(HIST("EffKstar/genKstar_pri"), part.pt(), lCentrality); // To check the primary particle
+    }
+    sigLossDen = true;
+    // To calculate the denominator -> To check the all the events have chk892
+    for (auto const& part : mcParticles) {
+      if (!part.has_mcCollision()) {
+        continue;
+      }
+      if (std::abs(part.pdgCode()) != kKstarPlus) {
+        continue;
+      }
+      if (std::abs(part.y()) > kstarCutCfgs.cKstarMaxRap) {
+        continue;
+      }
+
+      const auto mcid = part.mcCollisionId();
+      if (!refClassIds.contains(mcid)) {
+        continue;
+      }
+
+      auto iter = refCentByMcId.find(mcid);
+      if (iter == refCentByMcId.end()) {
+        continue;
+      }
+
+      const float lCentrality = iter->second;
+
+      histos.fill(HIST("Correction/sigLoss_den"), part.pt(), lCentrality);
+      if (kstarCutCfgs.cGenPrim && part.vt() != 0) {
+        continue;
+      }
+      histos.fill(HIST("Correction/sigLoss_den_pri"), part.pt(), lCentrality);
+      LorentzVectorSetXYZM lResoSecondary, lDecayDaughter_bach, lResoKstar, lDaughterRot;
+      lResoKstar = LorentzVectorSetXYZM(part.px(), part.py(), part.pz(), MassKPlusStar892);
+      const int pionWanted = (part.pdgCode() > 0) ? +kPiPlus : -kPiPlus;
+      bool hasRightPion = false;
+      bool hasK0sToPipi = false;
+      for (const auto& d1 : part.template daughters_as<aod::McParticles>()) {
+        const int pdg1 = d1.pdgCode();
+        if (pdg1 == pionWanted) {
+          lDecayDaughter_bach = LorentzVectorSetXYZM(d1.px(), d1.py(), d1.pz(), MassPionCharged);
+          if (helicityCfgs.genKinematicsChecks) {
+            if (lDecayDaughter_bach.pt() <= trackCutCfgs.cMinPtcut || std::abs(lDecayDaughter_bach.eta()) >= trackCutCfgs.cMaxEtacut) {
+              continue;
+            }
+          }
+          hasRightPion = true;
+        } else if (std::abs(pdg1) == kPDGK0) {
+          for (const auto& d2 : d1.template daughters_as<aod::McParticles>()) {
+            if (std::abs(d2.pdgCode()) == kPDGK0s) {
+              if (helicityCfgs.genKinematicsChecks) {
+                if (d2.pt() <= secondaryCutsCfgs.cSecondaryPtMin || std::abs(d2.eta()) >= secondaryCutsCfgs.cSecondaryRapidityMax) {
+                  continue;
+                }
+              }
+              bool seenPip = false, seenPim = false;
+              for (const auto& d3 : d2.template daughters_as<aod::McParticles>()) {
+                if (d3.pdgCode() == +kPiPlus) {
+                  if (helicityCfgs.genKinematicsChecks) {
+                    if (d3.pt() <= trackCutCfgs.cMinPtcut || std::abs(d3.eta()) >= trackCutCfgs.cMaxEtacut) {
+                      continue;
+                    }
+                  }
+                  seenPip = true;
+                } else if (d3.pdgCode() == -kPiPlus) {
+                  if (helicityCfgs.genKinematicsChecks) {
+                    if (d3.pt() <= trackCutCfgs.cMinPtcut || std::abs(d3.eta()) >= trackCutCfgs.cMaxEtacut) {
+                      continue;
+                    }
+                  }
+                  seenPim = true;
+                }
+              }
+              if (seenPip && seenPim) {
+                lResoSecondary = LorentzVectorSetXYZM(d2.px(), d2.py(), d2.pz(), MassK0Short);
+                hasK0sToPipi = true;
+                break;
+              }
+            }
+          }
+        }
+        if (hasRightPion && hasK0sToPipi) {
+          break;
+        }
+      }
+
+      if (!(hasRightPion && hasK0sToPipi)) {
+        continue;
+      }
+      if (helicityCfgs.cCosWithKShot) {
+        fillInvMass(lResoKstar, lCentrality, lResoSecondary, lDecayDaughter_bach, eventCutCfgs.confIsMix);
+      } else {
+        fillInvMass(lResoKstar, lCentrality, lDecayDaughter_bach, lResoSecondary, eventCutCfgs.confIsMix);
       }
     }
+
+    currentIsGen = false;
     // To store the recoKstar
     for (const auto& v0 : v0s) {
-      currentIsGen = false;
       auto coll = v0.template collision_as<MCEventCandidates>();
 
       if (!coll.has_mcCollision()) {
@@ -1510,22 +1759,86 @@ struct Chargedkstaranalysis {
         continue; // To check the event is allowed or not
       }
 
-      const auto mccoll = coll.template mcCollision_as<soa::Join<aod::McCollisions, aod::McCentFT0Ms>>();
-      const float lCentrality = mccoll.centFT0M();
+      const auto mccoll = coll.template mcCollision_as<soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs>>();
+      const float lCentrality = getCentrality(mccoll);
+      auto posDauTrack = v0.template posTrack_as<MCTrackCandidates>();
+      auto negDauTrack = v0.template negTrack_as<MCTrackCandidates>();
+
+      auto trkppt = posDauTrack.pt();
+      auto trknpt = negDauTrack.pt();
+      auto istrkphasTOF = posDauTrack.hasTOF();
+      auto istrknhasTOF = negDauTrack.hasTOF();
+      auto trkpNSigmaPiTPC = posDauTrack.tpcNSigmaPi();
+      auto trknNSigmaPiTPC = negDauTrack.tpcNSigmaPi();
+      auto trkpNSigmaPiTOF = istrkphasTOF ? posDauTrack.tofNSigmaPi() : -999.;
+      auto trknNSigmaPiTOF = istrknhasTOF ? negDauTrack.tofNSigmaPi() : -999.;
+
+      if (isQaRequired) {
+        // positive pion
+        histos.fill(HIST("QAMC/before/trkppionTPCPID"), trkppt, trkpNSigmaPiTPC);
+        if (istrkphasTOF) {
+          histos.fill(HIST("QAMC/before/trkppionTOFPID"), trkppt, trkpNSigmaPiTOF);
+          histos.fill(HIST("QAMC/before/trkppionTPCTOFPID"), trkpNSigmaPiTPC, trkpNSigmaPiTOF);
+        }
+        // negative pion
+        histos.fill(HIST("QAMC/before/trknpionTPCPID"), trknpt, trknNSigmaPiTPC);
+        if (istrknhasTOF) {
+          histos.fill(HIST("QAMC/before/trknpionTOFPID"), trknpt, trknNSigmaPiTOF);
+          histos.fill(HIST("QAMC/before/trknpionTPCTOFPID"), trknNSigmaPiTPC, trknNSigmaPiTOF);
+        }
+        // K0s
+        histos.fill(HIST("QAMC/before/hDauDCASecondary"), v0.dcaV0daughters());
+        histos.fill(HIST("QAMC/before/hDauPosDCAtoPVSecondary"), v0.dcapostopv());
+        histos.fill(HIST("QAMC/before/hDauNegDCAtoPVSecondary"), v0.dcanegtopv());
+        histos.fill(HIST("QAMC/before/hpT_Secondary"), v0.pt());
+        histos.fill(HIST("QAMC/before/hy_Secondary"), v0.yK0Short());
+        histos.fill(HIST("QAMC/before/hRadiusSecondary"), v0.v0radius());
+        histos.fill(HIST("QAMC/before/hDCAtoPVSecondary"), v0.dcav0topv());
+        histos.fill(HIST("QAMC/before/hCPASecondary"), v0.v0cosPA());
+        histos.fill(HIST("QAMC/before/hInvmassSecondary"), v0.mK0Short());
+        histos.fill(HIST("QAMC/before/hArmSecondary"), v0.alpha(), v0.qtarm());
+        histos.fill(HIST("QAMC/before/hPropTauSecondary"), v0.distovertotmom(coll.posX(), coll.posY(), coll.posZ()) * MassK0Short);
+      }
 
       if (!secondaryCutsCfgs.cfgByPassDauPIDSelection) {
-        auto posDauTrack = v0.template posTrack_as<MCTrackCandidates>();
-        auto negDauTrack = v0.template negTrack_as<MCTrackCandidates>();
-        if (!selectionPIDPion(posDauTrack)) {
+        if (!selectionPIDK0sDau(posDauTrack)) {
           continue;
         }
-        if (!selectionPIDPion(negDauTrack)) {
+        if (!selectionPIDK0sDau(negDauTrack)) {
           continue;
         }
       }
       if (!selectionK0s(coll, v0)) {
         continue;
       }
+
+      if (isQaRequired) {
+        // positive pion
+        histos.fill(HIST("QAMC/after/trkppionTPCPID"), trkppt, trkpNSigmaPiTPC);
+        if (istrkphasTOF) {
+          histos.fill(HIST("QAMC/after/trkppionTOFPID"), trkppt, trkpNSigmaPiTOF);
+          histos.fill(HIST("QAMC/after/trkppionTPCTOFPID"), trkpNSigmaPiTPC, trkpNSigmaPiTOF);
+        }
+        // negative pion
+        histos.fill(HIST("QAMC/after/trknpionTPCPID"), trknpt, trknNSigmaPiTPC);
+        if (istrknhasTOF) {
+          histos.fill(HIST("QAMC/after/trknpionTOFPID"), trknpt, trknNSigmaPiTOF);
+          histos.fill(HIST("QAMC/after/trknpionTPCTOFPID"), trknNSigmaPiTPC, trknNSigmaPiTOF);
+        }
+        // K0s
+        histos.fill(HIST("QAMC/after/hDauDCASecondary"), v0.dcaV0daughters());
+        histos.fill(HIST("QAMC/after/hDauPosDCAtoPVSecondary"), v0.dcapostopv());
+        histos.fill(HIST("QAMC/after/hDauNegDCAtoPVSecondary"), v0.dcanegtopv());
+        histos.fill(HIST("QAMC/after/hpT_Secondary"), v0.pt());
+        histos.fill(HIST("QAMC/after/hy_Secondary"), v0.yK0Short());
+        histos.fill(HIST("QAMC/after/hRadiusSecondary"), v0.v0radius());
+        histos.fill(HIST("QAMC/after/hDCAtoPVSecondary"), v0.dcav0topv());
+        histos.fill(HIST("QAMC/after/hCPASecondary"), v0.v0cosPA());
+        histos.fill(HIST("QAMC/after/hInvmassSecondary"), v0.mK0Short());
+        histos.fill(HIST("QAMC/after/hArmSecondary"), v0.alpha(), v0.qtarm());
+        histos.fill(HIST("QAMC/after/hPropTauSecondary"), v0.distovertotmom(coll.posX(), coll.posY(), coll.posZ()) * MassK0Short);
+      }
+
       auto trks = tracks.sliceBy(perCollision, v0.collisionId()); // Grouping the tracks with the v0s, means only those tracks that belong to the same collision as v0
       for (const auto& bTrack : trks) {
         if (bTrack.collisionId() != v0.collisionId()) {
@@ -1534,7 +1847,7 @@ struct Chargedkstaranalysis {
         if (!trackCut(bTrack)) {
           continue;
         }
-        if (!selectionPIDPion(bTrack)) {
+        if (!selectionPIDPion<true>(bTrack)) {
           continue;
         }
         LorentzVectorSetXYZM lResoSecondary, lDecayDaughter_bach, lResoKstar, lDaughterRot;
@@ -1545,10 +1858,18 @@ struct Chargedkstaranalysis {
 
         const double ptreco = lResoKstar.Pt();
         const double yreco = lResoKstar.Rapidity();
+        if (isQaRequired) {
+          histos.fill(HIST("QAMC/before/KstarRapidity"), yreco);
+          histos.fill(HIST("QAMC/before/kstarinvmass"), lResoKstar.M());
+        }
+
         if (std::abs(yreco) > kstarCutCfgs.cKstarMaxRap) {
           continue;
         }
-
+        if (isQaRequired) {
+          histos.fill(HIST("QAMC/after/KstarRapidity"), yreco);
+          histos.fill(HIST("QAMC/after/kstarinvmass"), lResoKstar.M());
+        }
         if (mcCfgs.doMcClosure) {
           // For MC clousre test
           mcClosure = true;
@@ -1602,6 +1923,57 @@ struct Chargedkstaranalysis {
         if (!shareSameKstar) {
           continue;
         }
+        // primary (vt == 0) reconstructed K* only, same definition as genKstar_pri
+        if (kstarCutCfgs.cRecoPrim && kstarFromPi.vt() != 0) {
+          continue;
+        }
+        // QA after selection + PDG check: bachelor pi and K0s from the same chK*(892)
+        if (isQaRequired) {
+          // bachelor pion
+          auto trkbpt = bTrack.pt();
+          auto istrkbhasTOF = bTrack.hasTOF();
+          auto trkbNSigmaPiTPC = bTrack.tpcNSigmaPi();
+          auto trkbNSigmaPiTOF = istrkbhasTOF ? tofNSigmaPiCorr<true>(bTrack) : -999.f;
+          histos.fill(HIST("QAMC/afterPDG/trkbpionTPCPID"), trkbpt, trkbNSigmaPiTPC);
+          histos.fill(HIST("QAMC/afterPDG/trkbpionTPCPIDCent"), lCentrality, trkbpt, trkbNSigmaPiTPC);
+          if (istrkbhasTOF) {
+            histos.fill(HIST("QAMC/afterPDG/trkbpionTOFPID"), trkbpt, trkbNSigmaPiTOF);
+            histos.fill(HIST("QAMC/afterPDG/trkbpionTOFPIDCent"), lCentrality, trkbpt, trkbNSigmaPiTOF);
+            histos.fill(HIST("QAMC/afterPDG/trkbpionTPCTOFPID"), trkbNSigmaPiTPC, trkbNSigmaPiTOF);
+          }
+          histos.fill(HIST("QAMC/afterPDG/trkbpionpT"), trkbpt);
+          histos.fill(HIST("QAMC/afterPDG/trkbpionDCAxy"), bTrack.dcaXY());
+          histos.fill(HIST("QAMC/afterPDG/trkbpionDCAz"), bTrack.dcaZ());
+
+          // K0s daughters
+          histos.fill(HIST("QAMC/afterPDG/trkppionTPCPID"), trkppt, trkpNSigmaPiTPC);
+          if (istrkphasTOF) {
+            histos.fill(HIST("QAMC/afterPDG/trkppionTOFPID"), trkppt, trkpNSigmaPiTOF);
+            histos.fill(HIST("QAMC/afterPDG/trkppionTPCTOFPID"), trkpNSigmaPiTPC, trkpNSigmaPiTOF);
+          }
+          histos.fill(HIST("QAMC/afterPDG/trknpionTPCPID"), trknpt, trknNSigmaPiTPC);
+          if (istrknhasTOF) {
+            histos.fill(HIST("QAMC/afterPDG/trknpionTOFPID"), trknpt, trknNSigmaPiTOF);
+            histos.fill(HIST("QAMC/afterPDG/trknpionTPCTOFPID"), trknNSigmaPiTPC, trknNSigmaPiTOF);
+          }
+
+          // K0s
+          histos.fill(HIST("QAMC/afterPDG/hDauDCASecondary"), v0.dcaV0daughters());
+          histos.fill(HIST("QAMC/afterPDG/hDauPosDCAtoPVSecondary"), v0.dcapostopv());
+          histos.fill(HIST("QAMC/afterPDG/hDauNegDCAtoPVSecondary"), v0.dcanegtopv());
+          histos.fill(HIST("QAMC/afterPDG/hpT_Secondary"), v0.pt());
+          histos.fill(HIST("QAMC/afterPDG/hy_Secondary"), v0.yK0Short());
+          histos.fill(HIST("QAMC/afterPDG/hRadiusSecondary"), v0.v0radius());
+          histos.fill(HIST("QAMC/afterPDG/hDCAtoPVSecondary"), v0.dcav0topv());
+          histos.fill(HIST("QAMC/afterPDG/hCPASecondary"), v0.v0cosPA());
+          histos.fill(HIST("QAMC/afterPDG/hInvmassSecondary"), v0.mK0Short());
+          histos.fill(HIST("QAMC/afterPDG/hArmSecondary"), v0.alpha(), v0.qtarm());
+          histos.fill(HIST("QAMC/afterPDG/hPropTauSecondary"), v0.distovertotmom(coll.posX(), coll.posY(), coll.posZ()) * MassK0Short);
+
+          // chK*(892)
+          histos.fill(HIST("QAMC/afterPDG/KstarRapidity"), yreco);
+          histos.fill(HIST("QAMC/afterPDG/kstarinvmass"), lResoKstar.M());
+        }
 
         histos.fill(HIST("EffKstar/recoKstar"), ptreco, lCentrality);
         if (helicityCfgs.cCosWithKShot) {
@@ -1637,38 +2009,10 @@ struct Chargedkstaranalysis {
       const float lCentrality = iter->second;
 
       histos.fill(HIST("Correction/sigLoss_num"), part.pt(), lCentrality);
-      if (part.vt() == 0) {
-        histos.fill(HIST("Correction/sigLoss_num_pri"), part.pt(), lCentrality);
-      }
-    }
-    // To calculate the denominator -> To check the all the events have chk892
-    for (auto const& part : mcParticles) {
-      if (!part.has_mcCollision()) {
+      if (kstarCutCfgs.cGenPrim && part.vt() != 0) {
         continue;
       }
-      if (std::abs(part.pdgCode()) != kKstarPlus) {
-        continue;
-      }
-      if (std::abs(part.y()) > kstarCutCfgs.cKstarMaxRap) {
-        continue;
-      }
-
-      const auto mcid = part.mcCollisionId();
-      if (!refClassIds.contains(mcid)) {
-        continue;
-      }
-
-      auto iter = refCentByMcId.find(mcid);
-      if (iter == refCentByMcId.end()) {
-        continue;
-      }
-
-      const float lCentrality = iter->second;
-
-      histos.fill(HIST("Correction/sigLoss_den"), part.pt(), lCentrality);
-      if (part.vt() == 0) {
-        histos.fill(HIST("Correction/sigLoss_den_pri"), part.pt(), lCentrality);
-      }
+      histos.fill(HIST("Correction/sigLoss_num_pri"), part.pt(), lCentrality);
     }
     // To calculate the event fraction correction
     for (const auto& mcid : refClassIds) {

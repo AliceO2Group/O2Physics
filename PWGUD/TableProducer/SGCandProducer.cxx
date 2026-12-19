@@ -67,7 +67,7 @@ using namespace o2::aod::rctsel;
 #define getHist(type, name) std::get<std::shared_ptr<type>>(histPointers[name])
 
 struct SGCandProducer {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   // data inputs
   using CCs = soa::Join<aod::Collisions, aod::EvSels>;
   using CC = CCs::iterator;
@@ -85,9 +85,9 @@ struct SGCandProducer {
   using MCCC = MCCCs::iterator;
 
   // get an SGCutparHolder
-  SGCutParHolder sameCuts = SGCutParHolder(); // SGCutparHolder
+  SGCutParHolder sameCuts; // SGCutparHolder
   Configurable<SGCutParHolder> SGCuts{"SGCuts", {}, "SG event cuts"};
-  FITCutParHolder fitCuts = FITCutParHolder();
+  FITCutParHolder fitCuts;
   Configurable<FITCutParHolder> FITCuts{"FITCuts", {}, "FIT bitset cuts"};
   Configurable<bool> verboseInfo{"verboseInfo", false, "Print general info to terminal; default it false."};
   Configurable<bool> saveAllTracks{"saveAllTracks", true, "save only PV contributors or all tracks associated to a collision"};
@@ -224,7 +224,7 @@ struct SGCandProducer {
 
   // function to process reconstructed data
   template <typename TCol>
-  void processReco(std::string histdir, TCol const& collision, BCs const& bcs,
+  void processReco(const std::string& histdir, TCol const& collision, BCs const& bcs,
                    TCs const& tracks, FWs const& fwdtracks,
                    aod::FV0As const& fv0as, aod::FT0s const& ft0s, aod::FDDs const& fdds)
   {
@@ -351,7 +351,8 @@ struct SGCandProducer {
                                     fitCuts.thr2_FV0A());
       }
 
-      outputFITBits(w1[0], w1[1], w1[2], w1[3],
+      outputFITBits(outputCollisions.lastIndex(),
+                    w1[0], w1[1], w1[2], w1[3],
                     w2[0], w2[1], w2[2], w2[3]);
 
       if (newbc.has_zdc()) {
@@ -391,8 +392,8 @@ struct SGCandProducer {
     ccdb->setURL("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
     ccdb->setFatalWhenNull(false);
-    sameCuts = (SGCutParHolder)SGCuts;
-    fitCuts = (FITCutParHolder)FITCuts;
+    sameCuts = SGCutParHolder(SGCuts);
+    fitCuts = FITCutParHolder(FITCuts);
 
     // add histograms for the different process functions
     histPointers.clear();

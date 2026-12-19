@@ -33,6 +33,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -65,7 +66,7 @@ DECLARE_SOA_TABLE(Excl_fs, "AOD", "EXCL_FS",
 }
 struct SGSpectraAnalyzer {
   SGSelector sgSelector;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Configurable<float> FV0_cut{"FV0", 100., "FV0A threshold"};
   Configurable<float> FT0A_cut{"FT0A", 100., "FT0A threshold"};
   Configurable<float> FT0C_cut{"FT0C", 50., "FT0C threshold"};
@@ -233,7 +234,7 @@ struct SGSpectraAnalyzer {
     int goodtracks = 0;
     int alltracks = 0;
     sum.SetXYZM(0, 0, 0, 0);
-    int gapSide = collision.gapSide();
+    int gapSide{}; // = collision.gapSide(); // FIXME: unused
     float FIT_cut[5] = {FV0_cut, FT0A_cut, FT0C_cut, FDDA_cut, FDDC_cut};
     std::vector<float> parameters = {PV_cut, dcaZ_cut, dcaXY_cut, tpcChi2_cut, tpcNClsFindable_cut, itsChi2_cut, eta_cut, pt_cut};
     int truegapSide = sgSelector.trueGap(collision, FIT_cut[0], FIT_cut[1], FIT_cut[2], ZDC_cut);

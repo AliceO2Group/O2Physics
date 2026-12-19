@@ -111,7 +111,7 @@ struct Initializereventqa {
   Configurable<int> pdgTruthDaughter2{"pdgTruthDaughter2", 211, "pdgcode for the second daughter particle, e.g. Xi-3312"};
 
   // Necessary for particle charges
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   SliceCache cache;
 
@@ -169,7 +169,7 @@ struct Initializereventqa {
   Partition<DauTracks> globalTracksIUEta05 = (nabs(aod::track::eta) < globalEta05) && (requireGlobalTrackInFilter());
 
   template <typename TMcParticles>
-  uint16_t getGenNchInFT0Mregion(TMcParticles particles)
+  uint16_t getGenNchInFT0Mregion(const TMcParticles& particles)
   {
     float region1FT0 = -3.3f;
     float region2FT0 = -2.1f;

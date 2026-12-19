@@ -54,15 +54,18 @@ enum JCollisionSel {
   selUPCSingleGapA = 10,
   selUPCSingleGapC = 11,
   selUPCDoubleGap = 12,
+  selTriggerTrackSignal = 13 // special bit for derived data. not used like other selection bits
 };
 
 enum JCollisionSubGeneratorId {
-  none = -1,
-  mbGap = 0
+  none = -2,      // for reconstructed collisions with no corresponding MC collision
+  mbMC = -1,      // for MC events in general purpose MC
+  mbGap = 0,      // for MB gap events in gap-triggered MCs (like jet-jet and gamma-jet)
+  hardProcess = 1 // for hard process / signal events in jet-jet and gamma-jet MCs
 };
 
 template <typename T>
-bool selectCollision(T const& collision, const std::vector<int>& eventSelectionMaskBits, bool skipMBGapEvents = true, bool rctSelection = true, std::string rctLabel = "CBT_hadronPID", bool rejectLimitedAcceptanceRct = false, bool requireZDCRct = false)
+bool selectCollision(T const& collision, const std::vector<int>& eventSelectionMaskBits, bool skipMBGapEvents = true, bool rctSelection = true, const std::string& rctLabel = "CBT_hadronPID", bool rejectLimitedAcceptanceRct = false, bool requireZDCRct = false)
 {
 
   if (skipMBGapEvents && collision.getSubGeneratorId() == JCollisionSubGeneratorId::mbGap) {
@@ -95,7 +98,7 @@ bool selectCollision(T const& collision, const std::vector<int>& eventSelectionM
   return !isOrCondition;
 }
 
-bool eventSelectionMasksContainSelection(const std::string& eventSelectionMasks, std::string selection)
+bool eventSelectionMasksContainSelection(const std::string& eventSelectionMasks, const std::string& selection)
 {
   size_t position = 0;
   while ((position = eventSelectionMasks.find(selection, position)) != std::string::npos) {
@@ -324,7 +327,7 @@ bool selectTrigger(T const& collision, int triggerMaskBit)
   return collision.triggerSel() & (1ULL << triggerMaskBit);
 }
 
-bool triggerMasksContainTrigger(const std::string& triggerMasks, std::string trigger)
+bool triggerMasksContainTrigger(const std::string& triggerMasks, const std::string& trigger)
 {
   size_t position = 0;
   while ((position = triggerMasks.find(trigger, position)) != std::string::npos) {
@@ -639,7 +642,8 @@ enum JTrackSel {
   qualityTrackWDCA = 3,
   hybridTrack = 4,
   notBadMcTrack = 5,
-  embeddedTrack = 6 // this is for the future when embedding comes. Hopefully it will mean we dont have to remake the derived data. mcd tracks embedded need to have this bit set
+  embeddedTrack = 6,  // this is for the future when embedding comes. Hopefully it will mean we dont have to remake the derived data. mcd tracks embedded need to have this bit set
+  globalTrackWDCA = 7 // global tracks which also pass the DCAz selection of the derived data producer (dcaZMax)
 };
 
 template <typename T>
@@ -652,12 +656,12 @@ bool applyTrackKinematics(T const& track, float pTMin = 0.15, float pTMax = 100.
 }
 
 template <typename T>
-bool selectTrack(T const& track, int trackSelection, bool isEmbedded = false)
+bool selectTrack(T const& track, int trackSelection, bool rejectNonEmbedded = false)
 {
   if (!(track.trackSel() & (1ULL << JTrackSel::notBadMcTrack))) {
     return false;
   }
-  if (isEmbedded && !(track.trackSel() & (1ULL << JTrackSel::embeddedTrack))) { // will get rid of non embedded tracks
+  if (rejectNonEmbedded && !(track.trackSel() & (1ULL << JTrackSel::embeddedTrack))) { // will get rid of non embedded tracks
     return false;
   }
   if (trackSelection == -1) {
@@ -670,6 +674,8 @@ int initialiseTrackSelection(const std::string& trackSelection)
 {
   if (trackSelection == "globalTracks") {
     return JTrackSel::globalTrack;
+  } else if (trackSelection == "globalTracksWDCA") {
+    return JTrackSel::globalTrackWDCA;
   } else if (trackSelection == "QualityTracks") {
     return JTrackSel::qualityTrack;
   } else if (trackSelection == "QualityTracksWDCA") {
@@ -691,6 +697,9 @@ uint8_t setTrackSelectionBit(T const& track, float trackDCAZ, float maxDCAZ, boo
   }
   if (track.isGlobalTrackWoPtEta()) {
     SETBIT(bit, JTrackSel::globalTrack);
+    if (std::abs(trackDCAZ) < maxDCAZ) {
+      SETBIT(bit, JTrackSel::globalTrackWDCA);
+    }
   }
   if (track.isQualityTrack()) {
     SETBIT(bit, JTrackSel::qualityTrack);
@@ -732,14 +741,14 @@ bool selectTrackDcaZ(T const& track, double dcaZmax = 99.)
   return std::abs(track.dcaZ()) < dcaZmax;
 }
 
-std::vector<int> initialiseClusterDefinitions(const std::string clusterDefinitions)
+std::vector<int> initialiseClusterDefinitions(const std::string& clusterDefinitions)
 {
   std::vector<int> clusterDefinitionsVec;
   if (clusterDefinitions.empty()) {
     return clusterDefinitionsVec;
   }
   size_t start = 0;
-  size_t end;
+  size_t end = 0;
   while ((end = clusterDefinitions.find(',', start)) != std::string::npos) {
     clusterDefinitionsVec.push_back(static_cast<int>(o2::aod::emcalcluster::getClusterDefinitionFromString(clusterDefinitions.substr(start, end - start))));
     start = end + 1;

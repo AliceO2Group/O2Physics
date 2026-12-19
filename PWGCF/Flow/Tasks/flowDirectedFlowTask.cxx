@@ -123,7 +123,7 @@ struct flowDirectedFlowTask {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   TProfile2D* accprofileL = nullptr;
   TProfile2D* accprofileAL = nullptr;
 
@@ -218,7 +218,7 @@ struct flowDirectedFlowTask {
   }
 
   template <typename TCollision>
-  bool eventSelected(TCollision collision)
+  bool eventSelected(const TCollision& collision)
   {
     if (!collision.sel8()) {
       return 0;

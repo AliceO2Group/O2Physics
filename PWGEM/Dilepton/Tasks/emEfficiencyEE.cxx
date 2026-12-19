@@ -118,7 +118,7 @@ constexpr static uint32_t gkMCEventFillMap = VarManager::ObjTypes::ReducedEventM
 constexpr static uint32_t gkTrackFillMap = VarManager::ObjTypes::ReducedTrack | VarManager::ObjTypes::ReducedTrackBarrel | VarManager::ObjTypes::ReducedTrackBarrelCov | VarManager::ObjTypes::ReducedTrackBarrelPID;
 constexpr static uint32_t gkParticleMCFillMap = VarManager::ObjTypes::ParticleMC;
 
-void DefineHistograms(HistogramManager* histMan, TString histClasses, Configurable<std::string> configVar); // defines histograms for all tasks
+void DefineHistograms(HistogramManager* histMan, const TString& histClasses, const Configurable<std::string>& configVar); // defines histograms for all tasks
 void SetBinsLinear(std::vector<double>& fBins, const double min, const double max, const unsigned int steps);
 
 struct AnalysisEventSelection {
@@ -131,15 +131,15 @@ struct AnalysisEventSelection {
   Configurable<bool> fConfigOnlyInjectedEvents{"cfgOnlyInjectedEvents", false, "Use only on Non-skimmed data! If true, select only injected events"};
   Configurable<std::vector<int>> fSubGenIDs{"cfgSubGenIDs", {0, 1, 2, 3}, "Use only on Non-skimmed data! Provide a comma separated list of subGenIDs to select, e.g. 0,1,2,3"};
 
-  HistogramManager* fHistMan;
-  AnalysisCompositeCut* fEventCut;
+  HistogramManager* fHistMan{};
+  AnalysisCompositeCut* fEventCut{};
   HistogramRegistry registry{"HistoAnalysisEvent", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   void init(o2::framework::InitContext&)
   {
     fEventCut = new AnalysisCompositeCut(true);
     TString eventCutStr = fConfigEventCuts.value;
-    fEventCut->AddCut(dqcuts::GetAnalysisCut(eventCutStr.Data()));
+    fEventCut->addCut(dqcuts::getAnalysisCut(eventCutStr.Data()));
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
 
     VarManager::SetDefaultVarNames();
@@ -195,7 +195,7 @@ struct AnalysisEventSelection {
       fHistMan->FillHistClass("Event_BeforeCuts", VarManager::fgValues); // automatically fill all the histograms in the class Event
       registry.fill(HIST("Generator/SubGenerator_SelectedInjected"), subGeneratorID);
     }
-    if (fEventCut->IsSelected(VarManager::fgValues) && pass) {
+    if (fEventCut->isSelected(VarManager::fgValues) && pass) {
       if (fConfigQA) {
         fHistMan->FillHistClass("Event_AfterCuts", VarManager::fgValues);
         registry.fill(HIST("Generator/SubGenerator_AfterCuts"), subGeneratorID);
@@ -269,7 +269,7 @@ struct AnalysisEventQa {
     for (auto& event : events) {
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillEvent<TEventFillMap>(event);
-      eventFilter = uint32_t(event.isEventSelected());
+      eventFilter = static_cast<uint32_t>(event.isEventSelected());
       if (!eventFilter)
         continue;
       // fEvCounters++;
@@ -324,7 +324,7 @@ struct AnalysisEventQa {
   {
 
     Int_t midrap = 0;
-    for (auto mctrack : groupedMCTracks) {
+    for (const auto& mctrack : groupedMCTracks) {
       if (TMath::Abs(mctrack.eta()) < 0.5 && mctrack.isPhysicalPrimary() && (TMath::Abs(mctrack.pdgCode()) == 211 || mctrack.pdgCode() == 111)) {
         midrap++;
       }
@@ -382,7 +382,7 @@ struct AnalysisMCEvent {
 
       for (auto& event : events) {
         Int_t globalindexmc = -1;
-        eventFilter = uint32_t(event.isEventSelected());
+        eventFilter = static_cast<uint32_t>(event.isEventSelected());
         if (!eventFilter)
           continue;
 
@@ -471,14 +471,14 @@ struct AnalysisTrackSelection {
   // output lists
   OutputObj<THashList> fOutputQA{"SingleElectronQA"};
   HistogramRegistry registry{"HistoAnalysisTrackSelection", {}, OutputObjHandlingPolicy::AnalysisObject};
-  THashList* fQASingleElectronList; // QA in case on with histo from manager outputs
+  THashList* fQASingleElectronList{}; // QA in case on with histo from manager outputs
 
   // Cuts and signals
   // AnalysisCompositeCut* fEventCut; // Taken from event selection part
   std::vector<AnalysisCompositeCut> fTrackCuts; // list of track cuts
-  AnalysisCompositeCut* fTrackCutsRes;          // track cut for resolution map
+  AnalysisCompositeCut* fTrackCutsRes{};        // track cut for resolution map
   std::vector<MCSignal> fMCSignals;             // list of signals to be checked
-  MCSignal* fMCSignalRes;                       // signal for res
+  MCSignal* fMCSignalRes{};                     // signal for res
 
   // 3D histos
   std::vector<std::shared_ptr<TH3>> fHistGenPosPart;
@@ -501,7 +501,7 @@ struct AnalysisTrackSelection {
   std::vector<std::shared_ptr<TH2>> fHistRes;
 
   // QA
-  HistogramManager* fHistManQA;                            // histo manager
+  HistogramManager* fHistManQA{};                          // histo manager
   std::vector<TString> fHistNamesRecoQA;                   // list of histo names for all reconstructed tracks in histo manager
   std::vector<std::vector<TString>> fHistNamesMCMatchedQA; // list of histo names for reconstructed signals in histo manager
   std::vector<TString> fHistNamesMCQA;                     // list of histo names for generated signals in histo manager
@@ -527,7 +527,7 @@ struct AnalysisTrackSelection {
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fTrackCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fTrackCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -714,8 +714,8 @@ struct AnalysisTrackSelection {
       VarManager::ResetValues(0, VarManager::kNMCParticleVariables);
       // fill event information which might be needed in histograms that combine track and event properties
       VarManager::FillEvent<TEventFillMap>(event);
-      // if(!fEventCut->IsSelected(VarManager::fgValues)) continue;
-      eventFilter = uint32_t(event.isEventSelected());
+      // if(!fEventCut->isSelected(VarManager::fgValues)) continue;
+      eventFilter = static_cast<uint32_t>(event.isEventSelected());
       if (!eventFilter) {
         pass = false;
       }
@@ -779,7 +779,7 @@ struct AnalysisTrackSelection {
   }
 
   template <uint32_t TEventFillMap, uint32_t TTrackFillMap, uint32_t TTrackMCFillMap, typename TEvents, typename TEventsMC, typename TTracks, typename TTracksMC, typename TAmbigTracks>
-  void runDataFillMore(TEvents const& events, TEventsMC eventsMC, TTracks const& tracks, TTracksMC const& tracksMC, TAmbigTracks const& ambiTracksMid)
+  void runDataFillMore(TEvents const& events, const TEventsMC& eventsMC, TTracks const& tracks, TTracksMC const& tracksMC, TAmbigTracks const& ambiTracksMid)
   {
 
     VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
@@ -922,8 +922,8 @@ struct AnalysisTrackSelection {
       // compute track selection and publish the bit map
       int i = 0;
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, i++) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
-          filterMap |= (uint32_t(1) << i);
+        if ((*cut).isSelected(VarManager::fgValues)) {
+          filterMap |= (static_cast<uint32_t>(1) << i);
           if (fConfigQA && pass) {
             fHistManQA->FillHistClass(fHistNamesRecoQA[i].Data(), VarManager::fgValues);
           }
@@ -942,14 +942,14 @@ struct AnalysisTrackSelection {
 
         if constexpr ((TTrackFillMap & VarManager::ObjTypes::ReducedTrack) > 0) {
           if ((*sig).CheckSignal(true, track.reducedMCTrack())) {
-            mcDecision |= (uint32_t(1) << isig);
+            mcDecision |= (static_cast<uint32_t>(1) << isig);
           }
         }
         if constexpr ((TTrackFillMap & VarManager::ObjTypes::Track) > 0) {
           if (track.has_mcParticle()) {
             auto mctrack = track.template mcParticle_as<aod::McParticles>();
             if ((*sig).CheckSignal(true, mctrack)) {
-              mcDecision |= (uint32_t(1) << isig);
+              mcDecision |= (static_cast<uint32_t>(1) << isig);
             }
           }
         }
@@ -957,11 +957,11 @@ struct AnalysisTrackSelection {
 
       // fill histograms
       for (unsigned int i = 0; i < fMCSignals.size(); i++) {
-        if (!(mcDecision & (uint32_t(1) << i))) {
+        if (!(mcDecision & (static_cast<uint32_t>(1) << i))) {
           continue;
         }
         for (unsigned int j = 0; j < fTrackCuts.size(); j++) {
-          if (filterMap & (uint8_t(1) << j)) {
+          if (filterMap & (static_cast<uint8_t>(1) << j)) {
             if (track.sign() < 0) {
               fHistRecNegPart[j * fMCSignals.size() + i]->Fill(track.pt(), track.eta(), track.phi());
             } else {
@@ -1043,8 +1043,7 @@ struct AnalysisTrackSelection {
   template <uint32_t TEventFillMap, uint32_t TTrackFillMap, typename TEvents, typename TEventsMC, typename TTracks, typename TTracksMC, typename TAmbigTracks>
   void runRecTrackMore(TEvents const& events, TEventsMC const& /*eventsMC*/, TTracks const& groupedTracks, TTracksMC const& tracksMC, TAmbigTracks const& ambiTracksMid)
   {
-
-    std::map<uint64_t, int> fRecTrackLabels[fTrackCuts.size() + 1];
+    std::vector<std::map<uint64_t, int>> fRecTrackLabels(fTrackCuts.size() + 1);
 
     uint32_t filterMap = 0;
     trackSel.reserve(groupedTracks.size());
@@ -1052,10 +1051,7 @@ struct AnalysisTrackSelection {
     for (auto& track : groupedTracks) {
 
       // How many time the associated MC track was seen for this cut
-      Int_t fRecCounters[fTrackCuts.size() + 1];
-      for (unsigned int k = 0; k < fTrackCuts.size() + 1; k++) {
-        fRecCounters[k] = 0;
-      }
+      std::vector<Int_t> fRecCounters(fTrackCuts.size() + 1, 0);
 
       filterMap = 0;
       Int_t ambiguousinfo = 0;
@@ -1145,8 +1141,8 @@ struct AnalysisTrackSelection {
       // compute track selection and publish the bit map
       int i = 0;
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, i++) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
-          filterMap |= (uint32_t(1) << i);
+        if ((*cut).isSelected(VarManager::fgValues)) {
+          filterMap |= (static_cast<uint32_t>(1) << i);
           if (fConfigQA) {
             fHistManQA->FillHistClass(fHistNamesRecoQA[i].Data(), VarManager::fgValues);
           }
@@ -1157,16 +1153,13 @@ struct AnalysisTrackSelection {
       uint32_t mcDecision = 0;
       int isig = 0;
       Int_t mctrackindex = -999;
-      Int_t doublereconstructedtrack[fTrackCuts.size() + 1];
-      for (unsigned int k = 0; k < fTrackCuts.size() + 1; k++) {
-        doublereconstructedtrack[k] = 0;
-      }
+      std::vector<Int_t> doublereconstructedtrack(fTrackCuts.size() + 1, 0);
       for (auto sig = fMCSignals.begin(); sig != fMCSignals.end(); sig++, isig++) {
         if constexpr ((TTrackFillMap & VarManager::ObjTypes::Track) > 0) {
           if (track.has_mcParticle()) {
             auto mctrack = track.template mcParticle_as<aod::McParticles>();
             if ((*sig).CheckSignal(true, mctrack)) {
-              mcDecision |= (uint32_t(1) << isig);
+              mcDecision |= (static_cast<uint32_t>(1) << isig);
               mctrackindex = mctrack.globalIndex();
             }
           }
@@ -1175,7 +1168,7 @@ struct AnalysisTrackSelection {
 
       // // Double reconstructed track only for the signal (they should not be redundant or crossing!!)
       // for (unsigned int i = 0; i < fMCSignals.size(); i++) {
-      //   if (!(mcDecision & (uint32_t(1) << i))) {
+      //   if (!(mcDecision & (static_cast<uint32_t>(1) << i))) {
       //     continue;
       //   }
 
@@ -1190,7 +1183,7 @@ struct AnalysisTrackSelection {
       }
       // track cuts
       for (unsigned int j = 0; j < fTrackCuts.size(); j++) {
-        if (filterMap & (uint8_t(1) << j)) {
+        if (filterMap & (static_cast<uint8_t>(1) << j)) {
 
           if (!(fRecTrackLabels[j].find(mctrackindex) != fRecTrackLabels[j].end())) {
             fRecTrackLabels[j][mctrackindex] = fRecCounters[j];
@@ -1206,7 +1199,7 @@ struct AnalysisTrackSelection {
 
       // fill histograms
       for (unsigned int i = 0; i < fMCSignals.size(); i++) {
-        if (!(mcDecision & (uint32_t(1) << i))) {
+        if (!(mcDecision & (static_cast<uint32_t>(1) << i))) {
           continue;
         }
         Double_t mmcpt = -10000.;
@@ -1251,7 +1244,7 @@ struct AnalysisTrackSelection {
         }
         // track cuts
         for (unsigned int j = 0; j < fTrackCuts.size(); j++) {
-          if (filterMap & (uint8_t(1) << j)) {
+          if (filterMap & (static_cast<uint8_t>(1) << j)) {
             if (track.sign() < 0) {
               fHistRecNegPart[j * fMCSignals.size() + i]->Fill(track.pt(), track.eta(), track.phi());
             } else {
@@ -1391,7 +1384,7 @@ struct AnalysisSameEventPairing {
 
   float mMagField = 0.0;
   o2::parameters::GRPMagField* grpmag = nullptr;
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
   Configurable<std::string> fConfigTrackCuts{"cfgTrackCuts", "", "Comma separated list of barrel track cuts"};
   Configurable<std::string> fConfigMCSignals{"cfgBarrelMCSignals", "", "Comma separated list of MC signals"};
@@ -1409,7 +1402,7 @@ struct AnalysisSameEventPairing {
   Configurable<float> fConfigMagField{"cfgMagField", 5.0f, "Manually set magnetic field"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // 2D histos: mee and ptee
   ConfigurableAxis pteeBins{"pteeBins", {100, 0.f, 10.f}, "Ptee binning"};
@@ -1418,7 +1411,7 @@ struct AnalysisSameEventPairing {
   // output lists
   OutputObj<THashList> fOutputQA{"DielectronQA"};
   HistogramRegistry registry{"HistoSameEventSelection", {}, OutputObjHandlingPolicy::AnalysisObject};
-  THashList* fQADielectronList; // QA in case on with histo from manager outputs
+  THashList* fQADielectronList{}; // QA in case on with histo from manager outputs
 
   // Cuts and signals
   std::vector<AnalysisCompositeCut> fTrackCuts; // list of track cuts to init properly the histos
@@ -1431,7 +1424,7 @@ struct AnalysisSameEventPairing {
   std::vector<std::shared_ptr<TH2>> fHistRecPairMC;
 
   // QA
-  HistogramManager* fHistManQA; // histo manager
+  HistogramManager* fHistManQA{}; // histo manager
 
   void init(o2::framework::InitContext&)
   {
@@ -1455,7 +1448,7 @@ struct AnalysisSameEventPairing {
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fTrackCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fTrackCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -1740,7 +1733,7 @@ struct AnalysisSameEventPairing {
     for (auto& [t1, t2] : combinations(soa::CombinationsStrictlyUpperIndexPolicy(tracks, tracks))) {
       // for (auto& [t1, t2] : combinations(tracks, tracks)) {
 
-      twoTrackFilter = uint32_t(t1.isBarrelSelected()) & uint32_t(t2.isBarrelSelected());
+      twoTrackFilter = static_cast<uint32_t>(t1.isBarrelSelected()) & static_cast<uint32_t>(t2.isBarrelSelected());
 
       if (!twoTrackFilter) { // the tracks must have at least one filter bit in common to continue
         continue;
@@ -1766,7 +1759,7 @@ struct AnalysisSameEventPairing {
       // Fill the QA for all passing tracks
       if (fConfigQA) {
         for (unsigned int j = 0; j < fTrackCuts.size(); j++) {
-          if (twoTrackFilter & (uint8_t(1) << j)) {
+          if (twoTrackFilter & (static_cast<uint8_t>(1) << j)) {
             if (!fConfigFillLS) {
               fHistManQA->FillHistClass(Form("PairsBarrelSEPM_%s", fTrackCuts.at(j).GetName()), VarManager::fgValues);
             } else {
@@ -1795,7 +1788,7 @@ struct AnalysisSameEventPairing {
               continue;
           }
           if ((*sig).CheckSignal(true, t1.reducedMCTrack(), t2.reducedMCTrack())) {
-            mcDecision |= (uint32_t(1) << isig);
+            mcDecision |= (static_cast<uint32_t>(1) << isig);
           }
         }
 
@@ -1808,7 +1801,7 @@ struct AnalysisSameEventPairing {
                 continue;
             }
             if ((*sig).CheckSignal(true, mct1, mct2)) {
-              mcDecision |= (uint32_t(1) << isig);
+              mcDecision |= (static_cast<uint32_t>(1) << isig);
             }
           }
         }
@@ -1816,12 +1809,12 @@ struct AnalysisSameEventPairing {
       } // end of loop MC signals
 
       for (unsigned int i = 0; i < fMCSignals.size(); i++) {
-        if (!(mcDecision & (uint32_t(1) << i))) {
+        if (!(mcDecision & (static_cast<uint32_t>(1) << i))) {
           continue;
         }
         if (recfidcut) {
           for (unsigned int j = 0; j < fTrackCuts.size(); j++) {
-            if (twoTrackFilter & (uint8_t(1) << j)) {
+            if (twoTrackFilter & (static_cast<uint8_t>(1) << j)) {
               if (!fConfigFillLS) {
                 fHistRecPair[j * fMCSignals.size() + i]->Fill(VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt]);
                 if (fConfigQA)
@@ -1881,7 +1874,7 @@ struct AnalysisSameEventPairing {
           }
           if (genfidcut) {
             for (unsigned int j = 0; j < fTrackCuts.size(); j++) {
-              if (twoTrackFilter & (uint8_t(1) << j)) {
+              if (twoTrackFilter & (static_cast<uint8_t>(1) << j)) {
                 if (!fConfigFillLS) {
                   fHistRecPairMC[j * fMCSignals.size() + i]->Fill(mass, pairpt);
                 } else {
@@ -2012,7 +2005,7 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
     adaptAnalysisTask<AnalysisSameEventPairing>(cfgc)};
 }
 
-void DefineHistograms(HistogramManager* histMan, TString histClasses, Configurable<std::string> configVar)
+void DefineHistograms(HistogramManager* histMan, const TString& histClasses, const Configurable<std::string>& configVar)
 {
   //
   // Define here the histograms for all the classes required in analysis.

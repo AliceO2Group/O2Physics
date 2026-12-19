@@ -38,7 +38,7 @@ constexpr bool isCandidate()
     return true;
   } else if constexpr (jetv0utilities::isV0Candidate<T>()) {
     return true;
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>()) {
+  } else if constexpr (jetdqutilities::isDQCandidate<T>()) {
     return true;
   } else {
     return false;
@@ -56,7 +56,7 @@ constexpr bool isMcCandidate()
     return true;
   } else if constexpr (jetv0utilities::isV0McCandidate<T>()) {
     return true;
-  } else if constexpr (jetdqutilities::isDielectronMcCandidate<T>()) {
+  } else if constexpr (jetdqutilities::isDQMcCandidate<T>()) {
     return true;
   } else {
     return false;
@@ -73,7 +73,7 @@ constexpr bool isCandidateTable()
     return true;
   } else if constexpr (jetv0utilities::isV0Table<T>()) {
     return true;
-  } else if constexpr (jetdqutilities::isDielectronTable<T>()) {
+  } else if constexpr (jetdqutilities::isDQTable<T>()) {
     return true;
   } else {
     return false;
@@ -90,7 +90,7 @@ constexpr bool isCandidateMcTable()
     return true;
   } else if constexpr (jetv0utilities::isV0McTable<T>()) {
     return true;
-  } else if constexpr (jetdqutilities::isDielectronMcTable<T>()) {
+  } else if constexpr (jetdqutilities::isDQMcTable<T>()) {
     return true;
   } else {
     return false;
@@ -106,8 +106,8 @@ constexpr bool isMatchedCandidate(T const& candidate)
 {
   if constexpr (jethfutilities::isHFCandidate<T>() || jethfutilities::isHFMcCandidate<T>()) {
     return jethfutilities::isMatchedHFCandidate(candidate);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>() || jetdqutilities::isDielectronMcCandidate<T>()) {
-    return jetdqutilities::isMatchedDielectronCandidate(candidate);
+  } else if constexpr (jetdqutilities::isDQCandidate<T>() || jetdqutilities::isDQMcCandidate<T>()) {
+    return jetdqutilities::isMatchedDQCandidate(candidate);
   } else {
     return false;
   }
@@ -126,8 +126,8 @@ bool isDaughterTrack(T& track, U& candidate)
     return jethfutilities::isHFDaughterTrack(track, candidate);
   } else if constexpr (jetv0utilities::isV0Candidate<U>()) {
     return jetv0utilities::isV0DaughterTrack(track, candidate);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<U>()) {
-    return jetdqutilities::isDielectronDaughterTrack(track, candidate);
+  } else if constexpr (jetdqutilities::isDQCandidate<U>()) {
+    return jetdqutilities::isDQDaughterTrack(track, candidate);
   } else {
     return false;
   }
@@ -170,8 +170,8 @@ auto matchedParticleId(const T& candidate, const U& tracks, const V& particles)
     return jethfutilities::matchedHFParticleId(candidate, tracks, particles);
   } else if constexpr (jetv0utilities::isV0Candidate<T>()) {
     return jetv0utilities::matchedV0ParticleId(candidate, tracks, particles);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>()) {
-    return jetdqutilities::matchedDielectronParticleId(candidate, tracks, particles);
+  } else if constexpr (jetdqutilities::isDQCandidate<T>()) {
+    return jetdqutilities::matchedDQParticleId(candidate, tracks, particles);
   } else {
     return -1;
   }
@@ -188,15 +188,13 @@ template <typename T, typename U, typename V>
 auto matchedParticle(const T& candidate, const U& tracks, const V& particles)
 {
   if constexpr (jethfutilities::isHFCandidate<T>()) {
-    bool isMatched = false;
-    return jethfutilities::matchedHFParticle(candidate, tracks, particles, isMatched);
+    return jethfutilities::matchedHFParticle(candidate, tracks, particles);
   } else if constexpr (jetv0utilities::isV0Candidate<T>()) {
     return jetv0utilities::matchedV0Particle(candidate, tracks, particles);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>()) {
-    return jetdqutilities::matchedDielectronParticle(candidate, tracks, particles);
+  } else if constexpr (jetdqutilities::isDQCandidate<T>()) {
+    return jetdqutilities::matchedDQParticle(candidate, tracks, particles);
   } else {
-    bool isMatched = false;
-    return jethfutilities::matchedHFParticle(candidate, tracks, particles, isMatched); // this is a dummy output which should never be triggered
+    return jethfutilities::matchedHFParticle(candidate, tracks, particles); // this is a dummy output which should never be triggered
   }
 }
 
@@ -211,7 +209,7 @@ auto slicedPerCandidate(T const& table, U const& candidate, V const& perD0Candid
 {
   if constexpr (jethfutilities::isHFCandidate<U>()) {
     return jethfutilities::slicedPerHFCandidate(table, candidate, perD0Candidate, perDplusCandidate, perDsCandidate, perDstarCandidate, perLcCandidate, perB0Candidate, perBplusCandidate, perXicToXiPiPiCandidate);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<U>()) {
+  } else if constexpr (jetdqutilities::isDQCandidate<U>()) {
     return jetdqutilities::slicedPerDielectronCandidate(table, candidate, perDielectronCandidate);
   } else {
     return table;
@@ -229,7 +227,7 @@ auto slicedPerJet(T const& table, U const& jet, V const& perD0Jet, M const& perD
 {
   if constexpr (jethfutilities::isHFTable<CandidateTable>() || jethfutilities::isHFMcTable<CandidateTable>()) {
     return jethfutilities::slicedPerHFJet<CandidateTable>(table, jet, perD0Jet, perDplusJet, perDsJet, perDstarJet, perLcJet, perB0Jet, perBplusJet, perXicToXiPiPiJet);
-  } else if constexpr (jetdqutilities::isDielectronTable<CandidateTable>() || jetdqutilities::isDielectronMcTable<CandidateTable>()) {
+  } else if constexpr (jetdqutilities::isDQTable<CandidateTable>() || jetdqutilities::isDQMcTable<CandidateTable>()) {
     return jetdqutilities::slicedPerDielectronJet<CandidateTable>(table, jet, perDielectronJet);
   } else {
     return table;
@@ -246,8 +244,8 @@ int getCandidateCollisionId(T const& candidate)
 {
   if constexpr (jethfutilities::isHFCandidate<T>()) {
     return jethfutilities::getHFCandidateCollisionId(candidate);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>()) {
-    return jetdqutilities::getDielectronCandidateCollisionId(candidate);
+  } else if constexpr (jetdqutilities::isDQCandidate<T>()) {
+    return jetdqutilities::getDQCandidateCollisionId(candidate);
   } else {
     return -1;
   }
@@ -263,8 +261,8 @@ int getMcCandidateCollisionId(T const& candidate)
 {
   if constexpr (jethfutilities::isHFMcCandidate<T>()) {
     return jethfutilities::getHFMcCandidateCollisionId(candidate);
-  } else if constexpr (jetdqutilities::isDielectronMcCandidate<T>()) {
-    return jetdqutilities::getDielectronMcCandidateCollisionId(candidate);
+  } else if constexpr (jetdqutilities::isDQMcCandidate<T>()) {
+    return jetdqutilities::getDQMcCandidateCollisionId(candidate);
   } else {
     return -1;
   }
@@ -281,8 +279,8 @@ int getCandidatePDG(T const& candidate)
 {
   if constexpr (jethfutilities::isHFCandidate<T>() || jethfutilities::isHFMcCandidate<T>()) {
     return jethfutilities::getHFCandidatePDG(candidate);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>() || jetdqutilities::isDielectronMcCandidate<T>()) {
-    return jetdqutilities::getDielectronCandidatePDG(candidate);
+  } else if constexpr (jetdqutilities::isDQCandidate<T>() || jetdqutilities::isDQMcCandidate<T>()) {
+    return jetdqutilities::getDQCandidatePDG(candidate);
   } else {
     return 0;
   }
@@ -296,8 +294,8 @@ int getTablePDG()
 {
   if constexpr (jethfutilities::isHFTable<T>() || jethfutilities::isHFMcTable<T>()) {
     return jethfutilities::getHFTablePDG<T>();
-  } else if constexpr (jetdqutilities::isDielectronTable<T>() || jetdqutilities::isDielectronMcTable<T>()) {
-    return jetdqutilities::getDielectronTablePDG<T>();
+  } else if constexpr (jetdqutilities::isDQTable<T>() || jetdqutilities::isDQMcTable<T>()) {
+    return jetdqutilities::getDQTablePDG<T>();
   } else {
     return 0;
   }
@@ -313,8 +311,8 @@ float getCandidatePDGMass(T const& candidate)
 {
   if constexpr (jethfutilities::isHFCandidate<T>() || jethfutilities::isHFMcCandidate<T>()) {
     return jethfutilities::getHFCandidatePDGMass(candidate);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>() || jetdqutilities::isDielectronMcCandidate<T>()) {
-    return jetdqutilities::getDielectronCandidatePDGMass(candidate);
+  } else if constexpr (jetdqutilities::isDQCandidate<T>() || jetdqutilities::isDQMcCandidate<T>()) {
+    return jetdqutilities::getDQCandidatePDGMass(candidate);
   } else {
     return -1.0;
   }
@@ -329,8 +327,8 @@ float getTablePDGMass()
 {
   if constexpr (jethfutilities::isHFTable<T>() || jethfutilities::isHFMcTable<T>()) {
     return jethfutilities::getHFTablePDGMass<T>();
-  } else if constexpr (jetdqutilities::isDielectronTable<T>() || jetdqutilities::isDielectronMcTable<T>()) {
-    return jetdqutilities::getDielectronTablePDGMass<T>();
+  } else if constexpr (jetdqutilities::isDQTable<T>() || jetdqutilities::isDQMcTable<T>()) {
+    return jetdqutilities::getDQTablePDGMass<T>();
   } else {
     return -1.0;
   }
@@ -346,8 +344,8 @@ float getCandidateInvariantMass(T const& candidate)
 {
   if constexpr (jethfutilities::isHFCandidate<T>()) {
     return jethfutilities::getHFCandidateInvariantMass(candidate);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>()) {
-    return jetdqutilities::getDielectronCandidateInvariantMass(candidate);
+  } else if constexpr (jetdqutilities::isDQCandidate<T>()) {
+    return jetdqutilities::getDQCandidateInvariantMass(candidate);
   } else {
     return -1.0;
   }
@@ -358,8 +356,8 @@ void fillCandidateCollisionTable(T const& collision, U const& /*candidates*/, V&
 {
   if constexpr (jethfutilities::isHFTable<U>()) {
     jethfutilities::fillHFCollisionTable(collision, CandiateCollisionTable);
-  } else if constexpr (jetdqutilities::isDielectronTable<U>()) {
-    jetdqutilities::fillDielectronCollisionTable(collision, CandiateCollisionTable); // if more dilepton tables are added we would need a fillDQCollisionTable
+  } else if constexpr (jetdqutilities::isDQTable<U>()) {
+    jetdqutilities::fillDQCollisionTable(collision, CandiateCollisionTable); // if more dilepton tables are added we would need a fillDQCollisionTable
   }
 }
 
@@ -368,8 +366,8 @@ void fillCandidateMcCollisionTable(T const& mcCollision, U const& /*candidates*/
 {
   if constexpr (jethfutilities::isHFMcTable<U>()) {
     jethfutilities::fillHFMcCollisionTable(mcCollision, CandiateMcCollisionTable);
-  } else if constexpr (jetdqutilities::isDielectronMcTable<U>()) {
-    jetdqutilities::fillDielectronMcCollisionTable(mcCollision, CandiateMcCollisionTable);
+  } else if constexpr (jetdqutilities::isDQMcTable<U>()) {
+    jetdqutilities::fillDQMcCollisionTable(mcCollision, CandiateMcCollisionTable);
   }
 }
 
@@ -378,7 +376,7 @@ void fillCandidateTable(T const& candidate, int32_t collisionIndex, U& BaseTable
 {
   if constexpr (jethfutilities::isHFCandidate<T>()) {
     jethfutilities::fillHFCandidateTable<isMc>(candidate, collisionIndex, BaseTable, HFParTable, HFParETable, HFParDaughterTable, HFSelectionFlagTable, HFMlTable, HFMlDaughterTable, HFMCDTable);
-  } else if constexpr (jetdqutilities::isDielectronCandidate<T>()) {
+  } else if constexpr (jetdqutilities::isDQCandidate<T>()) {
     jetdqutilities::fillDielectronCandidateTable(candidate, collisionIndex, BaseTable, HFParTable);
   }
 }
@@ -388,8 +386,8 @@ void fillCandidateMcTable(T const& candidate, int32_t mcCollisionIndex, U& BaseM
 {
   if constexpr (jethfutilities::isHFMcCandidate<T>()) {
     jethfutilities::fillHFCandidateMcTable(candidate, mcCollisionIndex, BaseMcTable);
-  } else if constexpr (jetdqutilities::isDielectronMcCandidate<T>()) {
-    jetdqutilities::fillDielectronCandidateMcTable(candidate, mcCollisionIndex, BaseMcTable);
+  } else if constexpr (jetdqutilities::isDQMcCandidate<T>()) {
+    jetdqutilities::fillDQCandidateMcTable(candidate, mcCollisionIndex, BaseMcTable);
   }
 }
 

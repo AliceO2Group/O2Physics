@@ -311,11 +311,11 @@ struct QuarkoniaToHyperons {
     Configurable<int> customRunNumber{"ccdbConfigurations.customRunNumber", 544122, "Manually set the run number "};
   } ccdbConfigurations;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  int mRunNumber;
+  int mRunNumber{};
   std::map<std::string, std::string> metadata;
-  float magField;
+  float magField{};
 
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
@@ -368,14 +368,14 @@ struct QuarkoniaToHyperons {
     ConfigurableAxis axisHypPairPhi{"axisHypPairPhi", {180, 0.0f, constants::math::TwoPI}, "Hyperon pair azimuthal angle (rad)"};
   } axes;
 
-  o2::base::MatLayerCylSet* lut; // material LUT for DCA fitter
+  o2::base::MatLayerCylSet* lut{}; // material LUT for DCA fitter
   o2::vertexing::DCAFitterN<2> fitter;
 
   // helper object
   o2::pwglf::strangenessBuilderHelper straHelper;
 
   // PDG database
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   // For manual sliceBy
   PresliceUnsorted<soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraCollLabels>> perMcCollision = aod::v0data::straMCCollisionId;
@@ -429,25 +429,25 @@ struct QuarkoniaToHyperons {
                               selPhysPrimAntiLambda, // for mc tagging
   };
 
-  uint64_t maskTopological;
-  uint64_t maskTopoNoV0Radius;
-  uint64_t maskTopoNoDCANegToPV;
-  uint64_t maskTopoNoDCAPosToPV;
-  uint64_t maskTopoNoCosPA;
-  uint64_t maskTopoNoDCAV0Dau;
-  uint64_t maskTopoNoDCAV0ToPV;
-  uint64_t maskTrackProperties;
+  uint64_t maskTopological{};
+  uint64_t maskTopoNoV0Radius{};
+  uint64_t maskTopoNoDCANegToPV{};
+  uint64_t maskTopoNoDCAPosToPV{};
+  uint64_t maskTopoNoCosPA{};
+  uint64_t maskTopoNoDCAV0Dau{};
+  uint64_t maskTopoNoDCAV0ToPV{};
+  uint64_t maskTrackProperties{};
 
-  uint64_t maskK0ShortSpecific;
-  uint64_t maskLambdaSpecific;
-  uint64_t maskAntiLambdaSpecific;
+  uint64_t maskK0ShortSpecific{};
+  uint64_t maskLambdaSpecific{};
+  uint64_t maskAntiLambdaSpecific{};
 
-  uint64_t maskSelectionK0Short;
-  uint64_t maskSelectionLambda;
-  uint64_t maskSelectionAntiLambda;
+  uint64_t maskSelectionK0Short{};
+  uint64_t maskSelectionLambda{};
+  uint64_t maskSelectionAntiLambda{};
 
-  uint64_t secondaryMaskSelectionLambda;
-  uint64_t secondaryMaskSelectionAntiLambda;
+  uint64_t secondaryMaskSelectionLambda{};
+  uint64_t secondaryMaskSelectionAntiLambda{};
 
   void init(InitContext const&)
   {
@@ -1203,7 +1203,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TCollision>
-  bool isEventAccepted(TCollision collision, bool fillHists)
+  bool isEventAccepted(const TCollision& collision, bool fillHists)
   // check whether the collision passes our collision selections
   {
     if (fillHists)
@@ -1295,7 +1295,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TCollision>
-  void fillEventHistograms(TCollision collision, float& centrality, int& selGapSide)
+  void fillEventHistograms(const TCollision& collision, float& centrality, int& selGapSide)
   {
     if (isPP) { //
       centrality = collision.centFT0M();
@@ -1337,7 +1337,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TV0, typename TCollision>
-  uint64_t computeReconstructionBitmap(TV0 v0, TCollision collision, float rapidityLambda, float rapidityK0Short, float /*pT*/)
+  uint64_t computeReconstructionBitmap(const TV0& v0, const TCollision& collision, float rapidityLambda, float rapidityK0Short, float /*pT*/)
   // precalculate this information so that a check is one mask operation, not many
   {
     uint64_t bitMap = 0;
@@ -1492,7 +1492,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TCascade, typename TCollision>
-  bool isCascadeSelected(TCascade casc, TCollision collision, float rapidity, bool isXi)
+  bool isCascadeSelected(const TCascade& casc, const TCollision& collision, float rapidity, bool isXi)
   // precalculate this information so that a check is one mask operation, not many
   {
     //
@@ -1728,7 +1728,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TV0>
-  uint64_t computeMCAssociation(TV0 v0)
+  uint64_t computeMCAssociation(const TV0& v0)
   // precalculate this information so that a check is one mask operation, not many
   {
     uint64_t bitMap = 0;
@@ -1758,7 +1758,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TV0>
-  void analyseV0Candidate(TV0 v0, float pt, uint64_t selMap, std::vector<int>& selK0ShortIndices, std::vector<int>& selLambdaIndices, std::vector<int>& selAntiLambdaIndices /*, int v0TableOffset*/)
+  void analyseV0Candidate(const TV0& v0, float pt, uint64_t selMap, std::vector<int>& selK0ShortIndices, std::vector<int>& selLambdaIndices, std::vector<int>& selAntiLambdaIndices /*, int v0TableOffset*/)
   // precalculate this information so that a check is one mask operation, not many
   {
     bool passK0ShortSelections = false;
@@ -1773,7 +1773,7 @@ struct QuarkoniaToHyperons {
       float k0shortScore = -1;
       if (mlConfigurations.calculateK0ShortScores) {
         // evaluate machine-learning scores
-        float* k0shortProbability = mlCustomModelK0Short.evalModel(inputFeatures);
+        const std::vector<float> k0shortProbability = mlCustomModelK0Short.evalModel(inputFeatures);
         k0shortScore = k0shortProbability[1];
       } else {
         k0shortScore = v0.k0ShortBDTScore();
@@ -1788,7 +1788,7 @@ struct QuarkoniaToHyperons {
       float lambdaScore = -1;
       if (mlConfigurations.calculateLambdaScores) {
         // evaluate machine-learning scores
-        float* lambdaProbability = mlCustomModelLambda.evalModel(inputFeatures);
+        const std::vector<float> lambdaProbability = mlCustomModelLambda.evalModel(inputFeatures);
         lambdaScore = lambdaProbability[1];
       } else {
         lambdaScore = v0.lambdaBDTScore();
@@ -1803,7 +1803,7 @@ struct QuarkoniaToHyperons {
       float antiLambdaScore = -1;
       if (mlConfigurations.calculateAntiLambdaScores) {
         // evaluate machine-learning scores
-        float* antilambdaProbability = mlCustomModelAntiLambda.evalModel(inputFeatures);
+        const std::vector<float> antilambdaProbability = mlCustomModelAntiLambda.evalModel(inputFeatures);
         antiLambdaScore = antilambdaProbability[1];
       } else {
         antiLambdaScore = v0.antiLambdaBDTScore();
@@ -1825,7 +1825,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TCollision, typename THyperon>
-  void fillQAplot(TCollision collision, PairTopoInfo pair, THyperon hyperon, THyperon antiHyperon, float pt, float invmass, int type)
+  void fillQAplot(const TCollision& collision, PairTopoInfo pair, const THyperon& hyperon, const THyperon& antiHyperon, float pt, float invmass, int type)
   { // fill QA information about hyperon - antihyperon pair
     if (type == 0) {
       if constexpr (requires { hyperon.mK0Short(); antiHyperon.mK0Short(); }) { // check if v0 information is available
@@ -2152,7 +2152,7 @@ struct QuarkoniaToHyperons {
   }
 
   template <typename TCollision, typename THyperon>
-  void analyseHyperonPairCandidate(TCollision collision, THyperon hyperon, THyperon antiHyperon, float centrality, uint8_t gapSide, int type)
+  void analyseHyperonPairCandidate(const TCollision& collision, const THyperon& hyperon, const THyperon& antiHyperon, float centrality, uint8_t gapSide, int type)
   // fill information related to the quarkonium mother
   // type = 0 (Lambda), 1 (Xi), 2 (Omega)
   {
@@ -2408,7 +2408,7 @@ struct QuarkoniaToHyperons {
 
   // function to check that the hyperon and antihyperon have different daughter tracks
   template <typename THyperon>
-  bool checkTrackIndices(THyperon hyperon, THyperon antiHyperon)
+  bool checkTrackIndices(const THyperon& hyperon, const THyperon& antiHyperon)
   {
     if constexpr (requires { hyperon.template bachTrackExtra_as<DauTracks>(); }) { // cascade case: check if bachelor information is available
       // check that bachelor track from hyperon is different from daughter tracks of antiHyperon

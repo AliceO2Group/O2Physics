@@ -17,11 +17,14 @@
 #ifndef PWGCF_FEMTO_CORE_KINKHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_KINKHISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/daughterHistManager.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
+#include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
-#include "PWGCF/Femto/Core/trackHistManager.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -93,7 +96,7 @@ constexpr std::size_t MaxSecondary = 3;
   o2::framework::ConfigurableAxis phi{"phi", {{720, 0, 1.f * o2::constants::math::TwoPI}}, "Phi"};   \
   o2::framework::ConfigurableAxis mass{"mass", {{200, (defaultMassMin), (defaultMassMax)}}, "Mass"}; \
   o2::framework::ConfigurableAxis sign{"sign", {{3, -1.5, 1.5}}, "Sign"};                            \
-  o2::framework::ConfigurableAxis pdgCodes{"pdgCodes", {{8001, -4000.5, 4000.5}}, "PDG codes of selected V0s"};
+  o2::framework::ConfigurableAxis pdgCodes{"pdgCodes", {{8001, -4000.5, 4000.5}}, "PDG codes of selected kinks"};
 
 template <auto& Prefix>
 struct ConfSigmaBinning : o2::framework::ConfigurableGroup {
@@ -102,6 +105,11 @@ struct ConfSigmaBinning : o2::framework::ConfigurableGroup {
 };
 template <auto& Prefix>
 struct ConfSigmaPlusBinning : o2::framework::ConfigurableGroup {
+  std::string prefix = Prefix;
+  KINK_DEFAULT_BINNING(1.1, 1.3)
+};
+template <auto& Prefix>
+struct ConfSigmaPlusPcmBinning : o2::framework::ConfigurableGroup {
   std::string prefix = Prefix;
   KINK_DEFAULT_BINNING(1.1, 1.3)
 };
@@ -114,6 +122,9 @@ using ConfSigmaBinning1 = ConfSigmaBinning<PrefixSigmaBinning1>;
 constexpr const char PrefixSigmaPlusBinning1[] = "SigmaPlusBinning1";
 using ConfSigmaPlusBinning1 = ConfSigmaPlusBinning<PrefixSigmaPlusBinning1>;
 
+constexpr const char PrefixSigmaPlusPcmBinning1[] = "SigmaPlusPcmBinning1";
+using ConfSigmaPlusPcmBinning1 = ConfSigmaPlusPcmBinning<PrefixSigmaPlusPcmBinning1>;
+
 template <auto& Prefix>
 struct ConfKinkQaBinning : o2::framework::ConfigurableGroup {
   std::string prefix = Prefix;
@@ -122,6 +133,7 @@ struct ConfKinkQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis dcaMothToPV{"dcaMothToPV", {{150, 0, 1.5}}, "Mother DCA to PV (cm)"};
   o2::framework::ConfigurableAxis dcaDaugToPV{"dcaDaugToPV", {{1000, 0, 100}}, "Daughter DCA to PV (cm)"};
   o2::framework::ConfigurableAxis decayVertex{"decayVertex", {{100, 0, 100}}, "Decay vertex position (cm)"};
+  o2::framework::ConfigurableAxis decayVertexXyz{"decayVertexXyz", {{200, -100, 100}}, "X/Y/Z coordinate of the decay vertex (cm)"};
   o2::framework::ConfigurableAxis transRadius{"transRadius", {{100, 0, 100}}, "Transverse radius (cm)"};
   o2::framework::Configurable<bool> plotOrigins{"plotOrigins", true, "MC ONLY: Plot pt vs cosPa for different particle origins"};
   o2::framework::Configurable<std::vector<int>> pdgCodesForMothersOfSecondary{"pdgCodesForMothersOfSecondary", {3312, 3334}, "MC ONLY: PDG codes of mothers of secondaries (Max 3 will be considered)"};
@@ -157,7 +169,7 @@ constexpr std::array<histmanager::HistInfo<KinkHist>, kKinkHistLast> HistTable =
    {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
    {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of reconstructed kinks; PDG Code; Entries"},
    {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of mother of reconstructed kink; PDG Code; Entries"},
-   {kPdgPartonicMother, o2::framework::HistType::kTH1F, "hPdgPartonicMother", "PDG Codes of partonic mother reconstructed knik; PDG Code; Entries"},
+   {kPdgPartonicMother, o2::framework::HistType::kTH1F, "hPdgPartonicMother", "PDG Codes of partonic mother of reconstructed kink; PDG Code; Entries"},
    {kTruePt, o2::framework::HistType::kTH1F, "hTruePt", "True transverse momentum; p_{T} (GeV/#it{c}); Entries"},
    {kTrueEta, o2::framework::HistType::kTH1F, "hTrueEta", "True pseudorapdity; #eta; Entries"},
    {kTruePhi, o2::framework::HistType::kTH1F, "hTruePhi", "True azimuthal angle; #varphi; Entries"},
@@ -167,9 +179,9 @@ constexpr std::array<histmanager::HistInfo<KinkHist>, kKinkHistLast> HistTable =
    {kFromMaterial, o2::framework::HistType::kTH2F, "hFromMaterial", "Particles from material; p_{T} (GeV/#it{c}); kink angle"},
    {kMissidentified, o2::framework::HistType::kTH2F, "hMissidentified", "Missidentified particles (fake/wrong PDG code); p_{T} (GeV/#it{c}); kink angle"},
    {kSecondary1, o2::framework::HistType::kTH2F, "hFromSecondary1", "Particles from secondary decay; p_{T} (GeV/#it{c}); kink angle"},
-   {kSecondary2, o2::framework::HistType::kTH2F, "hFromSecondary2", "Particles from seconary decay; p_{T} (GeV/#it{c}); kink angle"},
-   {kSecondary3, o2::framework::HistType::kTH2F, "hFromSecondary3", "Particles from seconary decay; p_{T} (GeV/#it{c}); kink angle"},
-   {kSecondaryOther, o2::framework::HistType::kTH2F, "hFromSecondaryOther", "Particles from every other seconary decay; p_{T} (GeV/#it{c}); kink angle"}}};
+   {kSecondary2, o2::framework::HistType::kTH2F, "hFromSecondary2", "Particles from secondary decay; p_{T} (GeV/#it{c}); kink angle"},
+   {kSecondary3, o2::framework::HistType::kTH2F, "hFromSecondary3", "Particles from secondary decay; p_{T} (GeV/#it{c}); kink angle"},
+   {kSecondaryOther, o2::framework::HistType::kTH2F, "hFromSecondaryOther", "Particles from every other secondary decay; p_{T} (GeV/#it{c}); kink angle"}}};
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define KINK_HIST_ANALYSIS_MAP(conf) \
@@ -193,9 +205,9 @@ constexpr std::array<histmanager::HistInfo<KinkHist>, kKinkHistLast> HistTable =
   {kKinkAngle, {(confQa).kinkAngle}},                          \
     {kDcaMothToPV, {(confQa).dcaMothToPV}},                    \
     {kDcaDaugToPV, {(confQa).dcaDaugToPV}},                    \
-    {kDecayVtxX, {(confQa).decayVertex}},                      \
-    {kDecayVtxY, {(confQa).decayVertex}},                      \
-    {kDecayVtxZ, {(confQa).decayVertex}},                      \
+    {kDecayVtxX, {(confQa).decayVertexXyz}},                   \
+    {kDecayVtxY, {(confQa).decayVertexXyz}},                   \
+    {kDecayVtxZ, {(confQa).decayVertexXyz}},                   \
     {kDecayVtx, {(confQa).decayVertex}},                       \
     {kTransRadius, {(confQa).transRadius}},                    \
     {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},       \
@@ -255,11 +267,15 @@ std::map<KinkHist, std::vector<o2::framework::AxisSpec>> makeKinkMcQaHistSpecMap
 #undef KINK_HIST_MC_QA_MAP
 
 constexpr char PrefixSigmaQa[] = "SigmaQA/";
-constexpr char PrefixSigma1[] = "Sigma1/";
+constexpr char PrefixSigma1Se[] = "Sigma1/SE/";
+constexpr char PrefixSigma1Me[] = "Sigma1/ME/";
 constexpr char PrefixSigma2[] = "Sigma2/";
 constexpr char PrefixSigmaPlusQa[] = "SigmaPlusQA/";
-constexpr char PrefixSigmaPlus1[] = "SigmaPlus1/";
+constexpr char PrefixSigmaPlus1Se[] = "SigmaPlus1/SE/";
+constexpr char PrefixSigmaPlus1Me[] = "SigmaPlus1/ME/";
 constexpr char PrefixSigmaPlus2[] = "SigmaPlus2/";
+constexpr char PrefixSigmaPlusPcm1Se[] = "SigmaPlusPcm1/SE/";
+constexpr char PrefixSigmaPlusPcm1Me[] = "SigmaPlusPcm1/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
@@ -276,41 +292,17 @@ class KinkHistManager
   KinkHistManager() = default;
   ~KinkHistManager() = default;
 
-  // init for analysis and mc
+  // init for analysis and mc (no qa), e.g. for pair tasks
+  // the charged daughter is taken from the decay tables (FSigmaDecays/FSigmaPlusDecays/FSigmaPlusPcmDecays + FDaughters)
   template <modes::Mode mode, typename T>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<KinkHist, std::vector<o2::framework::AxisSpec>> const& KinkSpecs,
             T const& ConfKinkSelection,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfKinkSelection.pdgCodeAbs.value) * ConfKinkSelection.sign.value;
-
-    int chaDauPdgCodeAbs = 0;
-    int chaDauCharge = 0;
-    const int absCharge = 1;
-
-    if (std::abs(mPdgCode) == PDG_t::kSigmaMinus) {
-      if (ConfKinkSelection.sign.value < 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-        chaDauCharge = -1;
-      } else {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        chaDauCharge = 1;
-      }
-    } else if (std::abs(mPdgCode) == PDG_t::kSigmaPlus) {
-      if (ConfKinkSelection.sign.value > 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        chaDauCharge = 1;
-      } else {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-        chaDauCharge = -1;
-      }
-    } else {
-      LOG(fatal) << "PDG code for Kink has to be either SigmaMinus or SigmaPlus";
-    }
-
-    mChaDauManager.template init<mode>(registry, ChaDauSpecs, absCharge, chaDauCharge, chaDauPdgCodeAbs);
+    this->setPdgCode(ConfKinkSelection);
+    mChaDauManager.template init<mode>(registry, ChaDauSpecs);
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->initAnalysis(KinkSpecs);
     }
@@ -322,44 +314,19 @@ class KinkHistManager
     }
   }
 
-  // init for analysis and qa and and mc
+  // init for analysis, qa and mc
   template <modes::Mode mode, typename T1, typename T2, typename T3>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<KinkHist, std::vector<o2::framework::AxisSpec>> const& KinkSpecs,
             T1 const& ConfKinkSelection,
             T2 const& ConfKinkBinningQa,
-            std::map<trackhistmanager::TrackHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs,
-            T3 const& ConfChaDauBinningQa)
+            std::map<daughterhistmanager::DaughterHist, std::vector<o2::framework::AxisSpec>> const& ChaDauSpecs,
+            T3 const& ConfChaDauBinning)
   {
     mHistogramRegistry = registry;
-    mPdgCode = std::abs(ConfKinkSelection.pdgCodeAbs.value) * ConfKinkSelection.sign.value;
+    this->setPdgCode(ConfKinkSelection);
     this->enableOptionalHistograms(ConfKinkBinningQa);
-
-    int chaDauPdgCodeAbs = 0;
-    int chaDauCharge = 0;
-    const int absCharge = 1;
-
-    if (std::abs(mPdgCode) == PDG_t::kSigmaMinus) {
-      if (ConfKinkSelection.sign.value < 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiMinus);
-        chaDauCharge = -1;
-      } else {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kPiPlus);
-        chaDauCharge = 1;
-      }
-    } else if (std::abs(mPdgCode) == PDG_t::kSigmaPlus) {
-      if (ConfKinkSelection.sign.value > 0) {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProton);
-        chaDauCharge = 1;
-      } else {
-        chaDauPdgCodeAbs = std::abs(PDG_t::kProtonBar);
-        chaDauCharge = -1;
-      }
-    } else {
-      LOG(fatal) << "PDG code for Kink has to be either SigmaMinus or SigmaPlus";
-    }
-
-    mChaDauManager.template init<mode>(registry, ChaDauSpecs, absCharge, chaDauCharge, chaDauPdgCodeAbs, ConfChaDauBinningQa);
+    mChaDauManager.template init<mode>(registry, ChaDauSpecs, ConfChaDauBinning);
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->initAnalysis(KinkSpecs);
     }
@@ -371,13 +338,12 @@ class KinkHistManager
     }
   }
 
+  /// kinkCandidate: kink table joined with its decay table
+  /// daughters: FDaughters (joined with FDaughterExtras and FDaughterPion/Kaon/ProtonPids for QA)
   template <modes::Mode mode, typename T1, typename T2>
-  void fill(T1 const& kinkCandidate, T2 const& tracks)
+  void fill(T1 const& kinkCandidate, T2 const& daughters)
   {
-    // this used to work, still under investigation
-    // auto chaDaughter = kinkcandidate.template chaDau_as<T2>();
-    auto chaDaughter = tracks.rawIteratorAt(kinkCandidate.chaDauId() - tracks.offset());
-    mChaDauManager.template fill<mode>(chaDaughter, tracks);
+    this->template fillChargedDaughter<mode>(kinkCandidate, daughters);
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -386,11 +352,10 @@ class KinkHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
-  void fill(T1 const& kinkCandidate, T2 const& tracks, T3 const& col, T4 const& mcParticles, T5 const& mcMothers, T6 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4>
+  void fill(T1 const& kinkCandidate, T2 const& daughters, T3 const& col, T4 const& mcParticles)
   {
-    auto chaDaughter = tracks.rawIteratorAt(kinkCandidate.chaDauId() - tracks.offset());
-    mChaDauManager.template fill<mode>(chaDaughter, tracks, col, mcParticles, mcMothers, mcPartonicMothers);
+    this->template fillChargedDaughter<mode>(kinkCandidate, daughters, col, mcParticles);
     if constexpr (modes::isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(kinkCandidate);
     }
@@ -398,11 +363,69 @@ class KinkHistManager
       this->fillQa(kinkCandidate);
     }
     if constexpr (modes::isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<mode>(kinkCandidate, col, mcParticles, mcMothers, mcPartonicMothers);
+      this->template fillMc<mode>(kinkCandidate, col, mcParticles);
     }
   }
 
  private:
+  template <typename T>
+  void setPdgCode(T const& ConfKinkSelection)
+  {
+    mPdgCode = std::abs(ConfKinkSelection.pdgCodeAbs.value);
+    if (mPdgCode == PDG_t::kSigmaMinus) {
+      if (ConfKinkSelection.sign.value > 0) {
+        mPdgCode = -1 * mPdgCode; // anti-Sigma- is positively charged and has negative pdg code
+      }
+    } else if (mPdgCode == PDG_t::kSigmaPlus) {
+      if (ConfKinkSelection.sign.value < 0) {
+        mPdgCode = -1 * mPdgCode; // anti-Sigma+ is negatively charged and has negative pdg code
+      }
+    } else {
+      LOG(fatal) << "PDG code for Kink has to be either SigmaMinus or SigmaPlus";
+    }
+  }
+
+  /// reconstruct the charged daughter at the decay vertex from the Sigma kinematics and the decay table
+  template <modes::Mode mode, typename T1, typename T2, typename... Ts>
+  void fillChargedDaughter(T1 const& kinkCandidate, T2 const& daughters, Ts const&... mc)
+  {
+    // the decay mass: the recalculated pt of the kinks fixes the invariant mass of charged and neutral daughter to the
+    // PDG mass of the Sigma, the (flight-direction corrected) momentum of the PCM sigma plus needs the stored decay mass
+    double massMother = 0.;
+    double massCharged = 0.;
+    double massNeutral = 0.;
+    if constexpr (modes::isEqual(kink, modes::Kink::kSigma)) {
+      massMother = o2::constants::physics::MassSigmaMinus;
+      massCharged = o2::constants::physics::MassPionCharged;
+      massNeutral = o2::constants::physics::MassNeutron;
+    } else if constexpr (modes::isEqual(kink, modes::Kink::kSigmaPlus)) {
+      massMother = o2::constants::physics::MassSigmaPlus;
+      massCharged = o2::constants::physics::MassProton;
+      massNeutral = o2::constants::physics::MassPionNeutral;
+    } else {
+      massMother = kinkCandidate.decayMass();
+      massCharged = o2::constants::physics::MassProton;
+      massNeutral = o2::constants::physics::MassPionNeutral;
+    }
+    // the kink tables store phi at the primary vertex, the charged daughter starts at the decay vertex
+    const float phiAtDecayVertex = utils::phiAtDecayVertex(kinkCandidate.phi(), kinkCandidate.vtxX(), kinkCandidate.vtxY());
+    const auto momenta = decaykinematics::reconstructDaughters(kinkCandidate.pt(), kinkCandidate.eta(), phiAtDecayVertex, massMother,
+                                                               massCharged, massNeutral, kinkCandidate.thetaStar(), kinkCandidate.psiStar());
+    const auto charged = decaykinematics::toPtEtaPhi(momenta.first);
+    auto daughter = daughters.rawIteratorAt(kinkCandidate.chaDaughterId() - daughters.offset());
+    if constexpr (sizeof...(Ts) == 0) {
+      mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughter);
+    } else {
+      // in mc processing (mc = col, mcParticles) the daughter is also compared to its expected pdg code:
+      // Sigma- -> pi- n, the others decay into a proton with the charge of the kink
+      int expectedPdgCode = kinkCandidate.sign() > 0 ? PDG_t::kProton : PDG_t::kProtonBar;
+      if constexpr (modes::isEqual(kink, modes::Kink::kSigma)) {
+        expectedPdgCode = kinkCandidate.sign() > 0 ? PDG_t::kPiPlus : PDG_t::kPiMinus;
+      }
+      mChaDauManager.template fill<mode>(charged.pt, charged.eta, charged.phi, daughter, expectedPdgCode, mc...);
+    }
+  }
+
   template <typename T1>
   void enableOptionalHistograms(T1 const& ConfKinkBinningQa)
   {
@@ -502,7 +525,7 @@ class KinkHistManager
     mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(AnalysisDir) + HIST(getHistName(kPhi, HistTable)), kinkcandidate.phi());
     mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(AnalysisDir) + HIST(getHistName(kMass, HistTable)), kinkcandidate.mass());
 
-    if constexpr (isEqual(kink, modes::Kink::kSigma) || isEqual(kink, modes::Kink::kSigmaPlus)) {
+    if constexpr (isEqual(kink, modes::Kink::kSigma) || isEqual(kink, modes::Kink::kSigmaPlus) || isEqual(kink, modes::Kink::kSigmaPlusPcm)) {
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(AnalysisDir) + HIST(getHistName(kSign, HistTable)), kinkcandidate.sign());
     }
   }
@@ -530,8 +553,8 @@ class KinkHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillMc(T1 const& kinkCandidate, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/, T5 const& /*mcPartonicMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fillMc(T1 const& kinkCandidate, T2 const& col, T3 const& /*mcParticles*/)
   {
     // No MC Particle
     if (!kinkCandidate.has_fMcParticle()) {
@@ -568,7 +591,7 @@ class KinkHistManager
 
     // get mother
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T4>();
+      auto mother = mcParticle.template fMcMother_as<T3>();
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
@@ -576,7 +599,7 @@ class KinkHistManager
 
     // get partonic mother
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T5>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);
@@ -595,15 +618,12 @@ class KinkHistManager
             case modes::McOrigin::kPhysicalPrimary:
               mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kPrimary, HistTable)), kinkCandidate.pt(), kinkCandidate.kinkAngle());
               break;
-            case modes::McOrigin::kFromWrongCollision:
-              mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kFromWrongCollision, HistTable)), kinkCandidate.pt(), kinkCandidate.kinkAngle());
-              break;
             case modes::McOrigin::kFromMaterial:
               mHistogramRegistry->fill(HIST(kinkPrefix) + HIST(McDir) + HIST(getHistName(kFromMaterial, HistTable)), kinkCandidate.pt(), kinkCandidate.kinkAngle());
               break;
             case modes::McOrigin::kFromSecondaryDecay:
               if (mcParticle.has_fMcMother()) {
-                auto mother = mcParticle.template fMcMother_as<T4>();
+                auto mother = mcParticle.template fMcMother_as<T3>();
                 int motherPdgCode = std::abs(mother.pdgCode());
                 // Switch on PDG of the mother
                 if (mPlotNSecondaries >= histmanager::kSecondaryPlotLevel1 && motherPdgCode == mPdgCodesSecondaryMother[0]) {
@@ -618,7 +638,7 @@ class KinkHistManager
               }
               break;
             default:
-              LOG(warn) << "Encounted partilce with unknown origin!";
+              LOG(warn) << "Encountered particle with unknown origin!";
               break;
           }
         }
@@ -627,7 +647,7 @@ class KinkHistManager
   }
 
   o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;
-  trackhistmanager::TrackHistManager<chaDauPrefix> mChaDauManager;
+  daughterhistmanager::DaughterHistManager<chaDauPrefix> mChaDauManager;
   int mPdgCode = 0;
   bool mPlot2d = true;
   bool mPlotOrigins = false;

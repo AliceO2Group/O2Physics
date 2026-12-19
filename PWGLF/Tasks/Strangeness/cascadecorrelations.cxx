@@ -89,8 +89,8 @@ using MyCascades = soa::Filtered<aod::CascDataExtSelected>;
 using LabeledCascades = soa::Join<aod::CascDataExt, aod::McCascLabels>;
 
 struct CascadeSelector {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   Produces<aod::CascadeFlags> cascflags;
 
@@ -300,7 +300,7 @@ struct CascadeSelector {
   }
 
   template <typename TCollision>
-  void fillMatchedHistos(LabeledCascades::iterator rec, int flag, TCollision collision)
+  void fillMatchedHistos(const LabeledCascades::iterator& rec, int flag, const TCollision& collision)
   {
     if (flag == 0)
       return;
@@ -613,7 +613,7 @@ struct CascadeSelector {
 }; // struct
 
 struct CascadeCorrelations {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
   // Configurables
@@ -648,13 +648,13 @@ struct CascadeCorrelations {
   AxisSpec tpcRowsAxis{160, -0.5, 159.5, "TPC crossed rows"};
 
   // initialize efficiency maps
-  TH1D* hEffXiMin;
-  TH1D* hEffXiPlus;
-  TH1D* hEffOmegaMin;
-  TH1D* hEffOmegaPlus;
+  TH1D* hEffXiMin{};
+  TH1D* hEffXiPlus{};
+  TH1D* hEffOmegaMin{};
+  TH1D* hEffOmegaPlus{};
 
   // used in MC closure test
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   o2::pwglf::ParticleCounter<o2::framework::O2DatabasePDG> mCounter;
 
   void init(InitContext const&)
@@ -666,10 +666,10 @@ struct CascadeCorrelations {
       if (!effList) {
         LOGF(fatal, "null ptr in efficiency list!");
       }
-      hEffXiMin = static_cast<TH1D*>(effList->FindObject("hXiMinEff"));
-      hEffXiPlus = static_cast<TH1D*>(effList->FindObject("hXiPlusEff"));
-      hEffOmegaMin = static_cast<TH1D*>(effList->FindObject("hOmegaMinEff"));
-      hEffOmegaPlus = static_cast<TH1D*>(effList->FindObject("hOmegaPlusEff"));
+      hEffXiMin = dynamic_cast<TH1D*>(effList->FindObject("hXiMinEff"));
+      hEffXiPlus = dynamic_cast<TH1D*>(effList->FindObject("hXiPlusEff"));
+      hEffOmegaMin = dynamic_cast<TH1D*>(effList->FindObject("hOmegaMinEff"));
+      hEffOmegaPlus = dynamic_cast<TH1D*>(effList->FindObject("hOmegaPlusEff"));
     }
 
     zorroSummary.setObject(zorro.getZorroSummary());
@@ -932,9 +932,9 @@ struct CascadeCorrelations {
   ConfigurableAxis axisVtxZ{"axisVtxZ", {VARIABLE_WIDTH, -10.0f, -8.f, -6.f, -4.f, -2.f, 0.f, 2.f, 4.f, 6.f, 8.f, 10.f}, "Mixing bins - z-vertex"};
   // ConfigurableAxis axisMult{"axisMult", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100, 1000}, "Mixing bins - multiplicity"};
   // using BinningType = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::centFT0M>;
-  // BinningType colBinning{{axisVtxZ, axisMult}, true}; // true is for 'ignore overflows' (true by default). Underflows and overflows will have bin -1.
+  // BinningType colBinning{{axisVtxZ, axisMult}};
   using BinningType = ColumnBinningPolicy<aod::collision::PosZ>;
-  BinningType colBinning{{axisVtxZ}, true}; // true is for 'ignore overflows' (true by default). Underflows and overflows will have bin -1.
+  BinningType colBinning{{axisVtxZ}};
 
   void processSameEvent(MyCollisionsMult::iterator const& collision, MyCascades const& Cascades, FullTracksExtIU const&, aod::BCsWithTimestamps const&)
   {
@@ -950,7 +950,7 @@ struct CascadeCorrelations {
       }
     }
 
-    double weight;
+    double weight = NAN;
     // Some QA on the cascades
     for (auto const& casc : Cascades) {
       if (casc.isSelected() <= 2) { // not exclusively an Omega --> consistent with Xi or both

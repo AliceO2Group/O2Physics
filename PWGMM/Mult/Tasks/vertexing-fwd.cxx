@@ -148,7 +148,7 @@ struct vertexingfwd {
 
     for (auto& atrack : atracks) {
 
-      dcaXY = 999; // DCAxy
+      // dcaXY = 999; // DCAxy // FIXME: unused
       bestDCA = 999;
 
       auto track = atrack.mfttrack_as<MFTTracksLabeled>();
@@ -271,7 +271,7 @@ struct vertexingfwd {
       return;
     }
     registry.fill(HIST("AmbiguousTrackStatus"), 1, tracks.size());
-    float dcaXY;
+    float dcaXY = NAN;
     o2::track::TrackParCovFwd bestTrackPar;
 
     for (auto& track : tracks) {

@@ -16,6 +16,7 @@
 #include "PWGUD/Core/SGCutParHolder.h"
 #include "PWGUD/Core/SGSelector.h"
 
+#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -66,6 +67,7 @@ DECLARE_SOA_COLUMN(TimeZNC, timeZNC, float);
 DECLARE_SOA_COLUMN(NeutronClass, neutronClass, int);
 DECLARE_SOA_COLUMN(IsGapTagged, isGapTagged, bool);
 DECLARE_SOA_COLUMN(IsZDCTagged, isZDCTagged, bool);
+DECLARE_SOA_COLUMN(CollisionIndex, collisionIndex, int64_t);
 } // namespace upcjetevent
 
 DECLARE_SOA_TABLE(UpcJetEvents, "AOD", "UPCJETEVENT",
@@ -78,8 +80,49 @@ DECLARE_SOA_TABLE(UpcJetEvents, "AOD", "UPCJETEVENT",
                   upcjetevent::TimeZNC,
                   upcjetevent::NeutronClass,
                   upcjetevent::IsGapTagged,
-                  upcjetevent::IsZDCTagged);
+                  upcjetevent::IsZDCTagged,
+                  upcjetevent::CollisionIndex);
 using UpcJetEvent = UpcJetEvents::iterator;
+
+// Optional provenance output. It records the existing selection decision and
+// BC lookup without modifying event, neutron, or track selection.
+namespace upczdcbcaudit
+{
+DECLARE_SOA_COLUMN(IsMC, isMC, bool);
+DECLARE_SOA_COLUMN(OriginalGlobalBC, originalGlobalBC, int64_t);
+DECLARE_SOA_COLUMN(FoundGlobalBC, foundGlobalBC, int64_t);
+DECLARE_SOA_COLUMN(SelectedGlobalBC, selectedGlobalBC, int64_t);
+DECLARE_SOA_COLUMN(HasSelectedBC, hasSelectedBC, bool);
+DECLARE_SOA_COLUMN(HasZDCRecord, hasZDCRecord, bool);
+DECLARE_SOA_COLUMN(EnergyPresentA, energyPresentA, bool);
+DECLARE_SOA_COLUMN(EnergyPresentC, energyPresentC, bool);
+DECLARE_SOA_COLUMN(TimePresentA, timePresentA, bool);
+DECLARE_SOA_COLUMN(TimePresentC, timePresentC, bool);
+DECLARE_SOA_COLUMN(IsAccepted, isAccepted, bool);
+} // namespace upczdcbcaudit
+DECLARE_SOA_TABLE(UpcZdcBCAudits, "AOD", "UPCZDCBCAUDIT",
+                  upcjetevent::CollisionIndex, upczdcbcaudit::IsMC,
+                  upczdcbcaudit::OriginalGlobalBC, upczdcbcaudit::FoundGlobalBC,
+                  upczdcbcaudit::SelectedGlobalBC, upczdcbcaudit::HasSelectedBC,
+                  upczdcbcaudit::HasZDCRecord, upczdcbcaudit::EnergyPresentA,
+                  upczdcbcaudit::EnergyPresentC, upczdcbcaudit::TimePresentA,
+                  upczdcbcaudit::TimePresentC, upcjetevent::GapSide,
+                  upcjetevent::PosZ, upcjetevent::EnergyCommonZNA,
+                  upcjetevent::EnergyCommonZNC, upcjetevent::TimeZNA,
+                  upcjetevent::TimeZNC, upczdcbcaudit::IsAccepted);
+
+namespace upcpvtofqa
+{
+DECLARE_SOA_COLUMN(NumPVContributors, numPVContributors, int);
+DECLARE_SOA_COLUMN(NumPVTOF, numPVTOF, int);
+DECLARE_SOA_COLUMN(CollisionTimeRes, collisionTimeRes, float);
+DECLARE_SOA_COLUMN(VertexTOFMatched, vertexTOFMatched, bool);
+} // namespace upcpvtofqa
+DECLARE_SOA_TABLE(UpcPVTOFQAs, "AOD", "UPCPVTOFQA",
+                  upcjetevent::CollisionIndex, upczdcbcaudit::IsMC,
+                  upcpvtofqa::NumPVContributors, upcpvtofqa::NumPVTOF,
+                  upcpvtofqa::CollisionTimeRes, upcpvtofqa::VertexTOFMatched,
+                  upczdcbcaudit::IsAccepted);
 
 namespace upcjet
 {
@@ -106,13 +149,23 @@ DECLARE_SOA_INDEX_COLUMN_FULL(UpcJetEvent, upcJetEvent, int32_t, UpcJetEvents, "
 DECLARE_SOA_COLUMN(Pt, pt, float);
 DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
+DECLARE_SOA_COLUMN(TrackCutFlag, trackCutFlag, uint16_t);
+DECLARE_SOA_COLUMN(TrackCutFlagFb5, trackCutFlagFb5, bool);
+DECLARE_SOA_COLUMN(DcaXY, dcaXY, float);
+DECLARE_SOA_COLUMN(DcaZ, dcaZ, float);
+DECLARE_SOA_COLUMN(PassesConfiguredSelection, passesConfiguredSelection, bool);
 } // namespace upctrack
 
 DECLARE_SOA_TABLE(UpcTracks, "AOD", "UPCTRACK",
                   upctrack::UpcJetEventId,
                   upctrack::Pt,
                   upctrack::Eta,
-                  upctrack::Phi);
+                  upctrack::Phi,
+                  upctrack::TrackCutFlag,
+                  upctrack::TrackCutFlagFb5,
+                  upctrack::DcaXY,
+                  upctrack::DcaZ,
+                  upctrack::PassesConfiguredSelection);
 using UpcTrack = UpcTracks::iterator;
 
 namespace upcjettrack
@@ -147,6 +200,7 @@ DECLARE_SOA_COLUMN(TimeZNC, timeZNC, float);
 DECLARE_SOA_COLUMN(NeutronClass, neutronClass, int);
 DECLARE_SOA_COLUMN(IsGapTagged, isGapTagged, bool);
 DECLARE_SOA_COLUMN(IsZDCTagged, isZDCTagged, bool);
+DECLARE_SOA_COLUMN(CollisionIndex, collisionIndex, int64_t);
 } // namespace upcjeteventmcd
 
 DECLARE_SOA_TABLE(UpcJetEventsMCD, "AOD", "UPCJETEVENTMCD",
@@ -159,7 +213,8 @@ DECLARE_SOA_TABLE(UpcJetEventsMCD, "AOD", "UPCJETEVENTMCD",
                   upcjeteventmcd::TimeZNC,
                   upcjeteventmcd::NeutronClass,
                   upcjeteventmcd::IsGapTagged,
-                  upcjeteventmcd::IsZDCTagged);
+                  upcjeteventmcd::IsZDCTagged,
+                  upcjeteventmcd::CollisionIndex);
 using UpcJetEventMCD = UpcJetEventsMCD::iterator;
 
 namespace upctrackmcd
@@ -168,13 +223,23 @@ DECLARE_SOA_INDEX_COLUMN_FULL(UpcJetEventMCD, upcJetEventMCD, int32_t, UpcJetEve
 DECLARE_SOA_COLUMN(Pt, pt, float);
 DECLARE_SOA_COLUMN(Eta, eta, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
+DECLARE_SOA_COLUMN(TrackCutFlag, trackCutFlag, uint16_t);
+DECLARE_SOA_COLUMN(TrackCutFlagFb5, trackCutFlagFb5, bool);
+DECLARE_SOA_COLUMN(DcaXY, dcaXY, float);
+DECLARE_SOA_COLUMN(DcaZ, dcaZ, float);
+DECLARE_SOA_COLUMN(PassesConfiguredSelection, passesConfiguredSelection, bool);
 } // namespace upctrackmcd
 
 DECLARE_SOA_TABLE(UpcTracksMCD, "AOD", "UPCTRACKMCD",
                   upctrackmcd::UpcJetEventMCDId,
                   upctrackmcd::Pt,
                   upctrackmcd::Eta,
-                  upctrackmcd::Phi);
+                  upctrackmcd::Phi,
+                  upctrackmcd::TrackCutFlag,
+                  upctrackmcd::TrackCutFlagFb5,
+                  upctrackmcd::DcaXY,
+                  upctrackmcd::DcaZ,
+                  upctrackmcd::PassesConfiguredSelection);
 using UpcTrackMCD = UpcTracksMCD::iterator;
 
 namespace upcjetmcd
@@ -298,6 +363,8 @@ struct JetUpcQa {
   Produces<aod::UpcTracks> upcTrackTable;
   Produces<aod::UpcTracksMCD> upcTrackTableMCD;
   Produces<aod::UpcTracksMCP> upcTrackTableMCP;
+  Produces<aod::UpcZdcBCAudits> upcZdcBCAuditTable;
+  Produces<aod::UpcPVTOFQAs> upcPVTOFQATable;
 
   // Type aliases
   using BCsWithSel = soa::Join<aod::BCsWithTimestamps, aod::BcSels, aod::Run3MatchedToBCSparse>;
@@ -332,8 +399,11 @@ struct JetUpcQa {
   Configurable<int> cfgMaxNTracks{"cfgMaxNTracks", 100, "Max tracks"};
 
   Configurable<float> cfgTrackPtMin{"cfgTrackPtMin", 0.15f, "Min track pT (GeV/c)"};
+  Configurable<float> cfgTrackPtMax{"cfgTrackPtMax", 100.f, "Max track pT (GeV/c), matching derived-data kinematics"};
   Configurable<float> cfgTrackEtaMax{"cfgTrackEtaMax", 0.9f, "Max track |eta|"};
-  Configurable<std::string> cfgTrackSelection{"cfgTrackSelection", "kinematicsOnly", "Reconstructed-track selection: kinematicsOnly, globalTracks, or udDefault"};
+  Configurable<std::string> cfgTrackSelection{"cfgTrackSelection", "derivedDataSelection", "Reconstructed-track selection: derivedDataSelection, derivedQualityTracksWDCA, kinematicsOnly, globalTracks, or udDefault"};
+  Configurable<float> cfgDerivedTrackDCAZMax{"cfgDerivedTrackDCAZMax", 0.2f, "Maximum |DCAz| for the derived-data QualityTracksWDCA selection (cm)"};
+  Configurable<float> cfgVertexZCut{"cfgVertexZCut", 10.f, "Maximum absolute collision vertex z (cm)"};
   Configurable<float> cfgTrackDCAZMax{"cfgTrackDCAZMax", 2.f, "Maximum |DCAz| for udDefault track selection (cm)"};
   Configurable<float> cfgTrackDCAXYMax{"cfgTrackDCAXYMax", 0.f, "Maximum |DCAxy| for udDefault (cm); 0 uses the pT-dependent UD cut"};
   Configurable<float> cfgTrackTPCChi2NClMax{"cfgTrackTPCChi2NClMax", 4.f, "Maximum TPC chi2 per cluster for udDefault"};
@@ -344,8 +414,11 @@ struct JetUpcQa {
   Configurable<float> cfgJetEtaMax{"cfgJetEtaMax", 0.5f, "Max jet |eta|"};
   Configurable<float> cfgZDCEnergyCut{"cfgZDCEnergyCut", 10.f, "ZDC common energy threshold for Xn tagging"};
   Configurable<float> cfgZDCTimeCut{"cfgZDCTimeCut", 2.f, "ZDC time window for Xn tagging (ns)"};
+  Configurable<bool> cfgWriteZDCBCAudit{"cfgWriteZDCBCAudit", false, "Write existing selected-BC lookup and acceptance provenance"};
+  Configurable<bool> cfgWritePVTOFQA{"cfgWritePVTOFQA", false, "Record timing and jet QA for both PV TOF match groups"};
   Configurable<bool> cfgUseGapTagging{"cfgUseGapTagging", true, "Require SGSelector gap tag for event selection"};
   Configurable<bool> cfgUseZDCTagging{"cfgUseZDCTagging", false, "Require ZDC neutron tag for event selection"};
+  Configurable<bool> cfgRequireVertexTOFMatched{"cfgRequireVertexTOFMatched", false, "Require at least one PV contributor matched to TOF"};
   Configurable<int> cfgRequiredGapSide{"cfgRequiredGapSide", 0, "Required gap side when gap tagging is enabled (0 = any selected gap, 1 = SingleGapA, 2 = SingleGapC, 3 = DoubleGap)"};
   Configurable<int> cfgRequiredNeutronClass{"cfgRequiredNeutronClass", 0, "Required neutron class when ZDC tagging is enabled (0 = any valid class, 1 = XnXn, 2 = Xn0n, 3 = 0nXn, 4 = 0n0n)"};
 
@@ -355,11 +428,20 @@ struct JetUpcQa {
     float timeZNA = -999.f;
     float timeZNC = -999.f;
     int neutronClass = 0;
+    bool hasRecord = false;
+    bool energyPresentA = false;
+    bool energyPresentC = false;
+    bool timePresentA = false;
+    bool timePresentC = false;
   };
 
   struct GapSelectionInfo {
     int gapSide = o2::aod::sgselector::NoGap;
     ZDCTagInfo zdc;
+    int64_t originalGlobalBC = -1;
+    int64_t foundGlobalBC = -1;
+    int64_t selectedGlobalBC = -1;
+    bool hasSelectedBC = false;
   };
 
   SGSelector sgSelector;
@@ -367,23 +449,29 @@ struct JetUpcQa {
 
   HistogramRegistry registry{"registry"};
   enum class TrackSelectionMode {
+    DerivedDataSelection,
+    DerivedQualityTracksWDCA,
     KinematicsOnly,
     GlobalTracks,
     UDDefault
   };
-  TrackSelectionMode trackSelectionMode = TrackSelectionMode::KinematicsOnly;
+  TrackSelectionMode trackSelectionMode = TrackSelectionMode::DerivedDataSelection;
 
   // Init
   void init(InitContext&)
   {
-    if (cfgTrackSelection.value == "kinematicsOnly") {
+    if (cfgTrackSelection.value == "derivedDataSelection") {
+      trackSelectionMode = TrackSelectionMode::DerivedDataSelection;
+    } else if (cfgTrackSelection.value == "derivedQualityTracksWDCA") {
+      trackSelectionMode = TrackSelectionMode::DerivedQualityTracksWDCA;
+    } else if (cfgTrackSelection.value == "kinematicsOnly") {
       trackSelectionMode = TrackSelectionMode::KinematicsOnly;
     } else if (cfgTrackSelection.value == "globalTracks") {
       trackSelectionMode = TrackSelectionMode::GlobalTracks;
     } else if (cfgTrackSelection.value == "udDefault") {
       trackSelectionMode = TrackSelectionMode::UDDefault;
     } else {
-      LOGP(fatal, "Unknown cfgTrackSelection '{}'. Choose kinematicsOnly, globalTracks, or udDefault.", cfgTrackSelection.value);
+      LOGP(fatal, "Unknown cfgTrackSelection '{}'. Choose derivedDataSelection, derivedQualityTracksWDCA, kinematicsOnly, globalTracks, or udDefault.", cfgTrackSelection.value);
     }
 
     sgCuts.SetNDtcoll(cfgNDtcoll);
@@ -418,13 +506,42 @@ struct JetUpcQa {
     registry.add("hNeutronClassMCD", "Neutron class (MCD);class;Counts", {HistType::kTH1F, {{5, -0.5, 4.5}}});
     registry.add("hSelectionBits", "Selection bits (Data);0 all 1 gap 2 zdc 3 accepted;Counts", {HistType::kTH1F, {{4, -0.5, 3.5}}});
     registry.add("hSelectionBitsMCD", "Selection bits (MCD);0 all 1 gap 2 zdc 3 accepted;Counts", {HistType::kTH1F, {{4, -0.5, 3.5}}});
+
+    if (cfgWritePVTOFQA) {
+      const AxisSpec tofGroups{2, -0.5, 1.5, "TOF-matched PV tracks (0: none, 1: at least one)"};
+      const AxisSpec timeResolution{1000, 0., 1000., "Collision time resolution (ns)"};
+      const AxisSpec jetPt{200, 0., 200., "Jet pT (GeV/c)"};
+      registry.add("hCollisionTimeResByPVTOF", "Reconstructed collision time resolution (Data)", HistType::kTH2F, {timeResolution, tofGroups});
+      registry.add("hCollisionTimeResByPVTOFMCD", "Reconstructed collision time resolution (MCD)", HistType::kTH2F, {timeResolution, tofGroups});
+      registry.add("hAcceptedCollisionsByPVTOF", "Accepted collisions (Data)", HistType::kTH1F, {tofGroups});
+      registry.add("hAcceptedCollisionsByPVTOFMCD", "Accepted collisions (MCD)", HistType::kTH1F, {tofGroups});
+      registry.add("hJetPtByPVTOF", "Charged jets by collision PV TOF group (Data)", HistType::kTH2F, {jetPt, tofGroups});
+      registry.add("hJetPtByPVTOFMCD", "Charged jets by collision PV TOF group (MCD)", HistType::kTH2F, {jetPt, tofGroups});
+    }
+  }
+
+  template <typename TTrack>
+  bool passesTrackKinematics(TTrack const& track) const
+  {
+    return std::abs(track.eta()) <= cfgTrackEtaMax.value &&
+           track.pt() >= cfgTrackPtMin.value &&
+           track.pt() <= cfgTrackPtMax.value;
   }
 
   template <typename TTrack>
   bool isSelectedTrack(TTrack const& track) const
   {
-    if (std::abs(track.eta()) > cfgTrackEtaMax.value || track.pt() < cfgTrackPtMin.value) {
+    if (!passesTrackKinematics(track)) {
       return false;
+    }
+    if (trackSelectionMode == TrackSelectionMode::DerivedQualityTracksWDCA) {
+      // Mirror JetDerivedDataUtilities::setTrackSelectionBit(...): QualityTracksWDCA.
+      return track.isQualityTrack() && std::abs(track.dcaZ()) < cfgDerivedTrackDCAZMax.value;
+    }
+    if (trackSelectionMode == TrackSelectionMode::DerivedDataSelection) {
+      // Match the derived-data writer: retain tracks passing any stored selection bit
+      // (global, quality, or hybrid). QualityTracksWDCA is a subset of QualityTracks.
+      return track.isGlobalTrackWoPtEta() || track.isQualityTrack() || track.trackCutFlagFb5();
     }
     if (trackSelectionMode == TrackSelectionMode::KinematicsOnly) {
       return true;
@@ -505,10 +622,13 @@ struct JetUpcQa {
     return zdc.neutronClass > 0;
   }
 
-  bool isAcceptedEvent(bool isGapTagged, bool isZDCTagged) const
+  template <typename TCollision>
+  bool isAcceptedEvent(TCollision const& collision, bool isGapTagged, bool isZDCTagged) const
   {
-    return (!cfgUseGapTagging.value || isGapTagged) &&
-           (!cfgUseZDCTagging.value || isZDCTagged);
+    return std::abs(collision.posZ()) <= cfgVertexZCut.value &&
+           (!cfgUseGapTagging.value || isGapTagged) &&
+           (!cfgUseZDCTagging.value || isZDCTagged) &&
+           (!cfgRequireVertexTOFMatched.value || collision.selection_bit(aod::evsel::kIsVertexTOFmatched));
   }
 
   void fillSelectionBits(bool isMCD, bool isGapTagged, bool isZDCTagged, bool isAccepted)
@@ -552,6 +672,11 @@ struct JetUpcQa {
     zdcInfo.energyCommonZNC = zdc.energyCommonZNC();
     zdcInfo.timeZNA = zdc.timeZNA();
     zdcInfo.timeZNC = zdc.timeZNC();
+    zdcInfo.hasRecord = true;
+    zdcInfo.energyPresentA = std::isfinite(zdcInfo.energyCommonZNA);
+    zdcInfo.energyPresentC = std::isfinite(zdcInfo.energyCommonZNC);
+    zdcInfo.timePresentA = std::isfinite(zdcInfo.timeZNA);
+    zdcInfo.timePresentC = std::isfinite(zdcInfo.timeZNC);
     zdcInfo.neutronClass = getNeutronClass(zdcInfo);
     return zdcInfo;
   }
@@ -567,11 +692,18 @@ struct JetUpcQa {
 
     GapSelectionInfo selection;
 
+    if (cfgWriteZDCBCAudit && collision.bcId() >= 0) {
+      selection.originalGlobalBC = collision.template bc_as<BCsWithSel>().globalBC();
+    }
+
     if (!collision.has_foundBC()) {
       return selection;
     }
 
     auto const bc = collision.template foundBC_as<BCsWithSel>();
+    if (cfgWriteZDCBCAudit) {
+      selection.foundGlobalBC = bc.globalBC();
+    }
     auto const bcRange = udhelpers::compatibleBCs(collision, sgCuts.NDtcoll(), bcs, sgCuts.minNBCs());
 
     auto const result = sgSelector.IsSelected(sgCuts, collision, bcRange, bc,
@@ -581,6 +713,10 @@ struct JetUpcQa {
     selection.gapSide = result.value;
     if (result.bc) {
       selection.zdc = getZDCTagInfo(*result.bc);
+      if (cfgWriteZDCBCAudit) {
+        selection.selectedGlobalBC = result.bc->globalBC();
+        selection.hasSelectedBC = true;
+      }
     }
 
     if (!isSelectedGap(selection.gapSide)) {
@@ -592,6 +728,60 @@ struct JetUpcQa {
     }
 
     return selection;
+  }
+
+  template <typename TCollision>
+  void writeZDCBCAudit(TCollision const& collision, GapSelectionInfo const& selection, bool isMC, bool accepted)
+  {
+    if (!cfgWriteZDCBCAudit) {
+      return;
+    }
+    auto const& zdc = selection.zdc;
+    upcZdcBCAuditTable(collision.globalIndex(), isMC,
+                       selection.originalGlobalBC, selection.foundGlobalBC,
+                       selection.selectedGlobalBC, selection.hasSelectedBC,
+                       zdc.hasRecord, zdc.energyPresentA, zdc.energyPresentC,
+                       zdc.timePresentA, zdc.timePresentC, selection.gapSide,
+                       collision.posZ(), zdc.energyCommonZNA, zdc.energyCommonZNC,
+                       zdc.timeZNA, zdc.timeZNC, accepted);
+  }
+
+  template <bool IsMC, typename TCollision, typename TTracks>
+  int fillPVTOFQA(TCollision const& collision, TTracks const& tracks, bool accepted)
+  {
+    if (!cfgWritePVTOFQA) {
+      return 0;
+    }
+
+    int numPVTOF = 0;
+    for (auto const& track : tracks) {
+      if (track.collisionId() == collision.globalIndex() && track.isPVContributor() && track.hasTOF()) {
+        ++numPVTOF;
+      }
+    }
+    const int group = numPVTOF > 0;
+    const auto timeRes = collision.collisionTimeRes();
+    const bool vertexTOFMatched = collision.selection_bit(aod::evsel::kIsVertexTOFmatched);
+    upcPVTOFQATable(collision.globalIndex(), IsMC, collision.numContrib(), numPVTOF,
+                    timeRes, vertexTOFMatched, accepted);
+
+    const bool hasValidTimeRes = std::isfinite(timeRes) && timeRes >= 0.f;
+    if constexpr (IsMC) {
+      if (hasValidTimeRes) {
+        registry.fill(HIST("hCollisionTimeResByPVTOFMCD"), timeRes, group);
+      }
+      if (accepted) {
+        registry.fill(HIST("hAcceptedCollisionsByPVTOFMCD"), group);
+      }
+    } else {
+      if (hasValidTimeRes) {
+        registry.fill(HIST("hCollisionTimeResByPVTOF"), timeRes, group);
+      }
+      if (accepted) {
+        registry.fill(HIST("hAcceptedCollisionsByPVTOF"), group);
+      }
+    }
+    return group;
   }
 
   // Helper: jet finding for detector-level tracks
@@ -748,7 +938,9 @@ struct JetUpcQa {
     int gapSide = gapInfo.gapSide;
     bool isGapTagged = isSelectedGap(gapSide);
     bool isZDCTagged = isSelectedZDC(gapInfo.zdc);
-    bool isAccepted = isAcceptedEvent(isGapTagged, isZDCTagged);
+    bool isAccepted = isAcceptedEvent(collision, isGapTagged, isZDCTagged);
+    writeZDCBCAudit(collision, gapInfo, false, isAccepted);
+    const int pvTOFGroup = fillPVTOFQA<false>(collision, tracks, isAccepted);
     registry.fill(HIST("hGapSide"), gapSide);
     registry.fill(HIST("hZNAEnergy"), gapInfo.zdc.energyCommonZNA);
     registry.fill(HIST("hZNCEnergy"), gapInfo.zdc.energyCommonZNC);
@@ -773,7 +965,9 @@ struct JetUpcQa {
                      gapInfo.zdc.timeZNC,
                      gapInfo.zdc.neutronClass,
                      isGapTagged,
-                     isZDCTagged);
+                     isZDCTagged,
+                     collision.globalIndex());
+    // This is the row index in our output event table, not the input collision index.
     int evtIdx = upcJetEventTable.lastIndex();
 
     std::vector<fastjet::PseudoJet> fjInput;
@@ -783,12 +977,17 @@ struct JetUpcQa {
       if (t.collisionId() != collision.globalIndex()) {
         continue;
       }
-      if (!isSelectedTrack(t)) {
+      if (!passesTrackKinematics(t)) {
         continue;
       }
+      bool passesConfiguredSelection = isSelectedTrack(t);
 
-      // event-level track table
-      upcTrackTable(evtIdx, t.pt(), t.eta(), t.phi());
+      // Store all kinematically accepted candidates and the current decision so
+      // alternate track selections can be reproduced from the output table.
+      upcTrackTable(evtIdx, t.pt(), t.eta(), t.phi(), t.trackCutFlag(), t.trackCutFlagFb5(), t.dcaXY(), t.dcaZ(), passesConfiguredSelection);
+      if (!passesConfiguredSelection) {
+        continue;
+      }
 
       // jet finding input
       fastjet::PseudoJet p;
@@ -822,6 +1021,9 @@ struct JetUpcQa {
                   jet.area(),
                   static_cast<int>(constituents.size()));
 
+      if (cfgWritePVTOFQA) {
+        registry.fill(HIST("hJetPtByPVTOF"), jet.pt(), pvTOFGroup);
+      }
       int jetIdx = upcJetTable.lastIndex();
 
       for (auto const& c : constituents) {
@@ -843,7 +1045,9 @@ struct JetUpcQa {
     int gapSide = gapInfo.gapSide;
     bool isGapTagged = isSelectedGap(gapSide);
     bool isZDCTagged = isSelectedZDC(gapInfo.zdc);
-    bool isAccepted = isAcceptedEvent(isGapTagged, isZDCTagged);
+    bool isAccepted = isAcceptedEvent(collision, isGapTagged, isZDCTagged);
+    writeZDCBCAudit(collision, gapInfo, true, isAccepted);
+    const int pvTOFGroup = fillPVTOFQA<true>(collision, tracks, isAccepted);
     registry.fill(HIST("hGapSideMCD"), gapSide);
     registry.fill(HIST("hZNAEnergyMCD"), gapInfo.zdc.energyCommonZNA);
     registry.fill(HIST("hZNCEnergyMCD"), gapInfo.zdc.energyCommonZNC);
@@ -868,7 +1072,8 @@ struct JetUpcQa {
                         gapInfo.zdc.timeZNC,
                         gapInfo.zdc.neutronClass,
                         isGapTagged,
-                        isZDCTagged);
+                        isZDCTagged,
+                        collision.globalIndex());
     int evtIdx = upcJetEventTableMCD.lastIndex();
 
     std::vector<fastjet::PseudoJet> fjInput;
@@ -878,11 +1083,15 @@ struct JetUpcQa {
       if (t.collisionId() != collision.globalIndex()) {
         continue;
       }
-      if (!isSelectedTrack(t)) {
+      if (!passesTrackKinematics(t)) {
         continue;
       }
+      bool passesConfiguredSelection = isSelectedTrack(t);
 
-      upcTrackTableMCD(evtIdx, t.pt(), t.eta(), t.phi());
+      upcTrackTableMCD(evtIdx, t.pt(), t.eta(), t.phi(), t.trackCutFlag(), t.trackCutFlagFb5(), t.dcaXY(), t.dcaZ(), passesConfiguredSelection);
+      if (!passesConfiguredSelection) {
+        continue;
+      }
 
       fastjet::PseudoJet p;
       p.reset_PtYPhiM(t.pt(), t.eta(), t.phi(), o2::constants::physics::MassPiPlus);
@@ -915,6 +1124,9 @@ struct JetUpcQa {
                      jet.area(),
                      static_cast<int>(constituents.size()));
 
+      if (cfgWritePVTOFQA) {
+        registry.fill(HIST("hJetPtByPVTOFMCD"), jet.pt(), pvTOFGroup);
+      }
       int jetIdx = upcJetTableMCD.lastIndex();
 
       for (auto const& c : constituents) {

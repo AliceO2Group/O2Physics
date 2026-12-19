@@ -16,6 +16,7 @@
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -35,7 +36,8 @@ using namespace o2::analysis::femto;
 
 struct FemtoProducerKinkPtConverter {
 
-  o2::framework::Produces<o2::aod::FSigmas> producedSigmas;
+  // converts version 1 to version 2 (recalculated pt); version 3 needs the decay tables, which can not be recovered here
+  o2::framework::Produces<o2::aod::FSigmas_002> producedSigmas;
 
   o2::framework::Configurable<bool> confUseRecalculatedPt{"confUseRecalculatedPt", true, "Use recalculated pT from kinematic constraints"};
   o2::framework::Configurable<bool> confFill1DHistos{"confFill1DHistos", true, "Fill 1D histograms"};
@@ -73,7 +75,9 @@ struct FemtoProducerKinkPtConverter {
         float pyMoth = sigma.pt() * std::sin(sigma.phi());
         float pzMoth = sigma.pt() * std::sinh(sigma.eta());
 
-        float ptRecalc = utils::calcPtnew(pxMoth, pyMoth, pzMoth, pxDaug, pyDaug, pzDaug);
+        // Sigma- -> pi- n
+        float ptRecalc = utils::calcPtnew(pxMoth, pyMoth, pzMoth, pxDaug, pyDaug, pzDaug,
+                                          o2::constants::physics::MassSigmaMinus, o2::constants::physics::MassPionCharged, o2::constants::physics::MassNeutron);
 
         ROOT::Math::PtEtaPhiMVector recalcVec(ptRecalc, sigma.eta(), sigma.phi(), sigma.mass());
         float ptFrom4Vec = recalcVec.Pt();

@@ -73,16 +73,195 @@ constexpr bool isDielectronMcTable()
 }
 
 /**
+ * returns true if the candidate is from a Dimuon table
+ */
+template <typename T>
+constexpr bool isDimuonCandidate()
+{
+  return std::is_same_v<std::decay_t<T>, o2::aod::CandidatesDimuonData::iterator> || std::is_same_v<std::decay_t<T>, o2::aod::CandidatesDimuonData::filtered_iterator> || std::is_same_v<std::decay_t<T>, o2::aod::CandidatesDimuonMCD::iterator> || std::is_same_v<std::decay_t<T>, o2::aod::CandidatesDimuonMCD::filtered_iterator>;
+}
+
+/**
+ * returns true if the candidate is from a MC Dimuon table
+ */
+template <typename T>
+constexpr bool isDimuonMcCandidate()
+{
+  return std::is_same_v<std::decay_t<T>, o2::aod::CandidatesDimuonMCP::iterator> || std::is_same_v<std::decay_t<T>, o2::aod::CandidatesDimuonMCP::filtered_iterator>;
+}
+
+/**
+ * returns true if the table is a Dimuon table
+ */
+template <typename T>
+constexpr bool isDimuonTable()
+{
+  return isDimuonCandidate<typename T::iterator>() || isDimuonCandidate<typename T::filtered_iterator>();
+}
+
+/**
+ * returns true if the table is a Dimuon MC table
+ */
+template <typename T>
+constexpr bool isDimuonMcTable()
+{
+  return isDimuonMcCandidate<typename T::iterator>() || isDimuonMcCandidate<typename T::filtered_iterator>();
+}
+
+/**
+ * returns true if the candidate is from a DQ table
+ * * @param candidate candidate that is being checked
+ */
+template <typename T>
+constexpr bool isDQCandidate()
+{
+  if constexpr (isDielectronCandidate<T>()) {
+    return true;
+  } else if constexpr (isDimuonCandidate<T>()) {
+    return true;
+  } else {
+    return false;
+  }
+}
+
+/**
+ * returns true if the candidate is from a DQ MC candidate table
+ * * @param candidate candidate that is being checked
+ */
+template <typename T>
+constexpr bool isDQMcCandidate()
+{
+  if constexpr (isDielectronMcCandidate<T>()) {
+    return true;
+  } else if constexpr (isDimuonMcCandidate<T>()) {
+    return true;
+  } else {
+    return false;
+  }
+}
+
+/**
+ * returns true if the table type is a DQ table
+ */
+template <typename T>
+constexpr bool isDQTable()
+{
+  if constexpr (isDielectronCandidate<typename T::iterator>() || isDielectronCandidate<typename T::filtered_iterator>()) {
+    return true;
+  } else if constexpr (isDimuonCandidate<typename T::iterator>() || isDimuonCandidate<typename T::filtered_iterator>()) {
+    return true;
+  } else {
+    return false;
+  }
+}
+
+/**
+ * returns true if the table type is a DQ MC table
+ */
+template <typename T>
+constexpr bool isDQMcTable()
+{
+  if constexpr (isDielectronMcCandidate<typename T::iterator>() || isDielectronMcCandidate<typename T::filtered_iterator>()) {
+    return true;
+  } else if constexpr (isDimuonMcCandidate<typename T::iterator>() || isDimuonMcCandidate<typename T::filtered_iterator>()) {
+    return true;
+  } else {
+    return false;
+  }
+}
+
+/**
+ * returns the PDG of the candidate based on Dielectron Table
+ *
+ * @param candidate dielectron candidate that is being checked
+ */
+template <typename T>
+int getDQCandidatePDG(T const& /*candidate*/)
+{
+  if constexpr (isDielectronCandidate<T>() || isDielectronMcCandidate<T>()) {
+    return static_cast<int>(o2::constants::physics::Pdg::kJPsi);
+  } else if constexpr (isDimuonCandidate<T>() || isDimuonMcCandidate<T>()) {
+    return static_cast<int>(o2::constants::physics::Pdg::kJPsi);
+  } else {
+    return 0;
+  }
+}
+
+/**
+ * returns the PDG of the candidates in the table type
+ */
+template <typename T>
+int getDQTablePDG()
+{
+  if constexpr (isDielectronTable<T>() || isDielectronMcTable<T>()) {
+    return static_cast<int>(o2::constants::physics::Pdg::kJPsi);
+  } else if constexpr (isDimuonTable<T>() || isDimuonMcTable<T>()) {
+    return static_cast<int>(o2::constants::physics::Pdg::kJPsi);
+  } else {
+    return 0;
+  }
+}
+
+/**
+ * returns the mass of the candidate based on DQ Table
+ *
+ * @param candidate DQ candidate that is being checked
+ */
+template <typename T>
+float getDQCandidatePDGMass(T const& /*candidate*/)
+{
+  if constexpr (isDielectronCandidate<T>() || isDielectronMcCandidate<T>()) {
+    return static_cast<float>(o2::constants::physics::MassJPsi);
+  } else if constexpr (isDimuonCandidate<T>() || isDimuonMcCandidate<T>()) {
+    return static_cast<float>(o2::constants::physics::MassJPsi);
+  } else {
+    return -1.0;
+  }
+}
+
+/**
+ * returns the mass of the candidates in the table type
+ *
+ */
+template <typename T>
+float getDQTablePDGMass()
+{
+  if constexpr (isDielectronTable<T>() || isDielectronMcTable<T>()) {
+    return static_cast<float>(o2::constants::physics::MassJPsi);
+  } else if constexpr (isDimuonTable<T>() || isDimuonMcTable<T>()) {
+    return static_cast<float>(o2::constants::physics::MassJPsi);
+  } else {
+    return -1.0;
+  }
+}
+
+/**
+ * returns the mass of the candidate based on DQ Table
+ *
+ * @param candidate DQ candidate that is being checked
+ */
+template <typename T>
+float getDQCandidateInvariantMass(T const& candidate)
+{
+  return candidate.mass();
+}
+
+/**
  * returns true if the candidate is matched to a reconstructed level candidate with the correct decay
  * * @param candidate candidate that is being checked
  */
 template <typename T>
-constexpr bool isMatchedDielectronCandidate(T const& /*candidate*/)
+constexpr bool isMatchedDQCandidate(T const& /*candidate*/)
 {
   if constexpr (isDielectronCandidate<T>()) {
     // For now the decision to select signals is done in the DQ framework
     return true;
   } else if constexpr (isDielectronMcCandidate<T>()) {
+    return true; // this is true because we always only select Jpsi in our decay channel. If more channels are added this needs to be expanded
+  } else if constexpr (isDimuonCandidate<T>()) {
+    // For now the decision to select signals is done in the DQ framework
+    return true;
+  } else if constexpr (isDimuonMcCandidate<T>()) {
     return true; // this is true because we always only select Jpsi in our decay channel. If more channels are added this needs to be expanded
   } else {
     return false;
@@ -96,9 +275,9 @@ constexpr bool isMatchedDielectronCandidate(T const& /*candidate*/)
  * @param candidate Dielectron candidate that is being checked
  */
 template <typename T, typename U>
-bool isDielectronDaughterTrack(T& track, U& candidate)
+bool isDQDaughterTrack(T& track, U& candidate)
 {
-  if constexpr (isDielectronCandidate<U>()) {
+  if constexpr (isDielectronCandidate<U>() || isDimuonCandidate<U>()) {
     if (candidate.prong0Id() == track.globalIndex() || candidate.prong1Id() == track.globalIndex()) {
       return true;
     } else {
@@ -110,31 +289,29 @@ bool isDielectronDaughterTrack(T& track, U& candidate)
 }
 
 /**
- * returns the index of the JMcParticle matched to the Dielectron candidate
+ * returns the index of the JMcParticle matched to the DQ candidate
  *
- * @param candidate dielectron candidate that is being checked
+ * @param candidate dq candidate that is being checked
  * @param tracks track table
  * @param particles particle table
  */
 template <typename T, typename U, typename V>
-auto matchedDielectronParticleId(const T& candidate, const U& /*tracks*/, const V& /*particles*/)
+auto matchedDQParticleId(const T& candidate, const U& /*tracks*/, const V& particles)
 {
-  const auto candidateDaughterParticle = candidate.template prong1_as<U>().template mcParticle_as<V>();
-  return candidateDaughterParticle.template mothers_first_as<V>().globalIndex(); // can we get the Id directly?
+  return RecoDecay::getMother(particles, candidate.template prong0_as<U>().template mcParticle_as<V>(), getDQCandidatePDG(candidate), true);
 }
 
 /**
- * returns the JMcParticle matched to the Dielectron candidate
+ * returns the JMcParticle matched to the DQ candidate
  *
- * @param candidate dielectron candidate that is being checked
+ * @param candidate d1 candidate that is being checked
  * @param tracks track table
  * @param particles particle table
  */
 template <typename T, typename U, typename V>
-auto matchedDielectronParticle(const T& candidate, const U& /*tracks*/, const V& /*particles*/)
+auto matchedDQParticle(const T& candidate, const U& /*tracks*/, const V& particles)
 {
-  const auto candidateDaughterParticle = candidate.template prong1_as<U>().template mcParticle_as<V>();
-  return candidateDaughterParticle.template mothers_first_as<V>();
+  return particles.iteratorAt(RecoDecay::getMother(particles, candidate.template prong0_as<U>().template mcParticle_as<V>(), getDQCandidatePDG(candidate), true));
 }
 
 /**
@@ -175,7 +352,7 @@ auto slicedPerDielectronJet(T const& table, U const& jet, V const& perDielectron
  * @param candidate dielectron candidate that is being checked
  */
 template <typename T>
-int getDielectronCandidateCollisionId(T const& candidate)
+int getDQCandidateCollisionId(T const& candidate)
 {
   return candidate.reducedeventId();
 }
@@ -186,81 +363,15 @@ int getDielectronCandidateCollisionId(T const& candidate)
  * @param candidate dielectron candidate that is being checked
  */
 template <typename T>
-int getDielectronMcCandidateCollisionId(T const& candidate)
+int getDQMcCandidateCollisionId(T const& candidate)
 {
   if constexpr (isDielectronMcCandidate<T>()) {
     return candidate.dielectronmccollisionId();
+  } else if constexpr (isDimuonMcCandidate<T>()) {
+    return candidate.dimuonmccollisionId();
   } else {
     return -1;
   }
-}
-
-/**
- * returns the PDG of the candidate based on Dielectron Table
- *
- * @param candidate dielectron candidate that is being checked
- */
-template <typename T>
-int getDielectronCandidatePDG(T const& /*candidate*/)
-{
-  if constexpr (isDielectronCandidate<T>() || isDielectronMcCandidate<T>()) {
-    return static_cast<int>(o2::constants::physics::Pdg::kJPsi);
-  } else {
-    return 0;
-  }
-}
-
-/**
- * returns the PDG of the candidates in the table type
- */
-template <typename T>
-int getDielectronTablePDG()
-{
-  if constexpr (isDielectronTable<T>() || isDielectronMcTable<T>()) {
-    return static_cast<int>(o2::constants::physics::Pdg::kJPsi);
-  } else {
-    return 0;
-  }
-}
-
-/**
- * returns the mass of the candidate based on Dielectron Table
- *
- * @param candidate dielectron candidate that is being checked
- */
-template <typename T>
-float getDielectronCandidatePDGMass(T const& /*candidate*/)
-{
-  if constexpr (isDielectronCandidate<T>() || isDielectronMcCandidate<T>()) {
-    return static_cast<float>(o2::constants::physics::MassJPsi);
-  } else {
-    return -1.0;
-  }
-}
-
-/**
- * returns the mass of the candidates in the table type
- *
- */
-template <typename T>
-float getDielectronTablePDGMass()
-{
-  if constexpr (isDielectronTable<T>() || isDielectronMcTable<T>()) {
-    return static_cast<float>(o2::constants::physics::MassJPsi);
-  } else {
-    return -1.0;
-  }
-}
-
-/**
- * returns the mass of the candidate based on Dielectron Table
- *
- * @param candidate dielectron candidate that is being checked
- */
-template <typename T>
-float getDielectronCandidateInvariantMass(T const& candidate)
-{
-  return candidate.mass();
 }
 
 template <typename T, typename U>
@@ -269,10 +380,17 @@ bool isDielectronParticle(T const& particles, U const& particle)
   return RecoDecay::isMatchedMCGen(particles, particle, o2::constants::physics::Pdg::kJPsi, std::array{+kElectron, -kElectron}, true);
 }
 
-enum JDielectronParticleDecays {
-  JPsiToEE = 0,
-};
+template <typename T, typename U>
+bool isDimuonParticle(T const& particles, U const& particle)
+{
+  return RecoDecay::isMatchedMCGen(particles, particle, o2::constants::physics::Pdg::kJPsi, std::array{+kMuonPlus, +kMuonMinus}, true);
+}
 
+enum JQParticleDecays {
+  JPsiToEE = 0,
+  JPsiToMuMu = 1
+};
+/*
 template <typename T>
 bool selectDielectronParticleDecay(T const& dielectronParticle, int dielectronParticleDecaySelection = -1)
 {
@@ -285,31 +403,34 @@ bool selectDielectronParticleDecay(T const& dielectronParticle, int dielectronPa
 int initialiseDielectronParticleDecaySelection(const std::string& dielectronParticleDecaySelection)
 {
   if (dielectronParticleDecaySelection == "JPsiToEE") {
-    return JDielectronParticleDecays::JPsiToEE;
+    return JQParticleDecays::JPsiToEE;
   }
   return -1;
 }
-
+*/
 template <typename T, typename U>
-uint8_t setDielectronParticleDecayBit(T const& particles, U const& particle)
+uint8_t setDQParticleDecayBit(T const& particles, U const& particle)
 {
   uint8_t bit = 0;
   if (RecoDecay::isMatchedMCGen(particles, particle, o2::constants::physics::Pdg::kJPsi, std::array{+kElectron, -kElectron}, true)) {
-    SETBIT(bit, JDielectronParticleDecays::JPsiToEE);
+    SETBIT(bit, JQParticleDecays::JPsiToEE);
+  }
+  if (RecoDecay::isMatchedMCGen(particles, particle, o2::constants::physics::Pdg::kJPsi, std::array{+kMuonPlus, +kMuonMinus}, true)) {
+    SETBIT(bit, JQParticleDecays::JPsiToMuMu);
   }
   return bit;
 }
 
 template <typename T, typename U>
-void fillDielectronCollisionTable(T const& collision, U& DielectronCollisionTable)
+void fillDQCollisionTable(T const& collision, U& DQCollisionTable)
 {
-  DielectronCollisionTable(collision.tag_raw(), collision.runNumber(), collision.posX(), collision.posY(), collision.posZ(), collision.numContrib(), collision.collisionTime(), collision.collisionTimeRes());
+  DQCollisionTable(collision.tag_raw(), collision.runNumber(), collision.posX(), collision.posY(), collision.posZ(), collision.numContrib(), collision.collisionTime(), collision.collisionTimeRes());
 }
 
 template <typename T, typename U>
-void fillDielectronMcCollisionTable(T const& mcCollision, U& DielectronMcCollisionTable)
+void fillDQMcCollisionTable(T const& mcCollision, U& DQMcCollisionTable)
 {
-  DielectronMcCollisionTable(mcCollision.posX(), mcCollision.posY(), mcCollision.posZ());
+  DQMcCollisionTable(mcCollision.posX(), mcCollision.posY(), mcCollision.posZ());
 }
 
 template <typename T, typename U, typename V>
@@ -349,10 +470,54 @@ void fillDielectronCandidateTable(T const& candidate, int32_t collisionIndex, U&
     candidate.tauz(), candidate.tauxy(), candidate.lz(), candidate.lxy());
 }
 
-template <typename T, typename U>
-void fillDielectronCandidateMcTable(T const& candidate, int32_t mcCollisionIndex, U& DielectronMcTable)
+template <typename T, typename U, typename V>
+void fillDimuonCandidateTable(T const& candidate, int32_t collisionIndex, U& DimuonTable, V& DimuonAllTable)
 {
-  DielectronMcTable(mcCollisionIndex, candidate.pt(), candidate.eta(), candidate.phi(), candidate.y(), candidate.e(), candidate.m(), candidate.vx(), candidate.vy(), candidate.vz(), candidate.vt(), candidate.pdgCode(), candidate.statusCode(), candidate.flags(), candidate.decayFlag(), candidate.origin());
+  DimuonTable(collisionIndex, candidate.mass(), candidate.pt(), candidate.eta(), candidate.phi(), candidate.sign(), candidate.filterMap_raw(), candidate.mcDecision());
+
+  DimuonAllTable(
+    candidate.posX(), candidate.posY(), candidate.posZ(), candidate.numContrib(),
+    candidate.selection_raw(), candidate.evSelection_raw(),
+    candidate.mcPosX(), candidate.mcPosY(), candidate.mcPosZ(),
+    candidate.mass(),
+    candidate.mcDecision(),
+    candidate.pt(), candidate.eta(), candidate.phi(), candidate.sign(), candidate.chi2pca(),
+    candidate.tauz(), candidate.tauzErr(),
+    candidate.tauxy(), candidate.tauxyErr(),
+    candidate.cosPointingAngle(),
+    candidate.pt1(), candidate.eta1(), candidate.phi1(), candidate.sign1(),
+    candidate.pt2(), candidate.eta2(), candidate.phi2(), candidate.sign2(),
+    candidate.fwdDcaX1(), candidate.fwdDcaY1(), candidate.fwdDcaX2(), candidate.fwdDcaY2(),
+    candidate.mcMask1(), candidate.mcMask2(),
+    candidate.chi2MatchMCHMID1(), candidate.chi2MatchMCHMID2(),
+    candidate.chi2MatchMCHMFT1(), candidate.chi2MatchMCHMFT2(),
+    candidate.chi21(), candidate.chi22(),
+    candidate.ptMC1(), candidate.etaMC1(), candidate.phiMC1(), candidate.eMC1(),
+    candidate.ptMC2(), candidate.etaMC2(), candidate.phiMC2(), candidate.eMC2(),
+    candidate.vx1(), candidate.vy1(), candidate.vz1(), candidate.vt1(),
+    candidate.vx2(), candidate.vy2(), candidate.vz2(), candidate.vt2(),
+    candidate.isAmbig1(), candidate.isAmbig2(),
+    candidate.isCorrectAssoc1(), candidate.isCorrectAssoc2(),
+    candidate.u2q2(),
+    candidate.u3q3(),
+    candidate.r2epab(),
+    candidate.r2spab(),
+    candidate.centft0c(),
+    candidate.cos2deltaphi(),
+    candidate.cos3deltaphi(),
+    candidate.corr2poi(),
+    candidate.corr4poi(),
+    candidate.m01poi(),
+    candidate.m0111poi(),
+    candidate.multdimuons(),
+    candidate.vertexPz(),
+    candidate.sVertex());
+}
+
+template <typename T, typename U>
+void fillDQCandidateMcTable(T const& candidate, int32_t mcCollisionIndex, U& DQMcTable)
+{
+  DQMcTable(mcCollisionIndex, candidate.pt(), candidate.eta(), candidate.phi(), candidate.y(), candidate.e(), candidate.m(), candidate.vx(), candidate.vy(), candidate.vz(), candidate.vt(), candidate.pdgCode(), candidate.statusCode(), candidate.flags(), candidate.decayFlag(), candidate.origin());
 }
 
 }; // namespace jetdqutilities

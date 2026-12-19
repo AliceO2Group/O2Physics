@@ -58,14 +58,14 @@ std::vector<std::vector<int64_t>> mclabelneg[2];
 
 /// \brief Checks the correspondence generator level <=> detector level
 struct MatchRecoGen {
-  Configurable<o2::analysis::CheckRangeCfg> cfgTraceDCAOutliers{"cfgTraceDCAOutliers", {false, 0.0, 0.0}, "Track the generator level DCAxy outliers: false/true, low dcaxy, up dcaxy. Default {false,0.0,0.0}"};
+  Configurable<o2::analysis::CheckRangeCfg> cfgTraceDCAOutliers{"cfgTraceDCAOutliers", {.mDoIt = false, .mLowValue = 0.0, .mUpValue = 0.0}, "Track the generator level DCAxy outliers: false/true, low dcaxy, up dcaxy. Default {false,0.0,0.0}"};
   Configurable<float> cfgTraceOutOfSpeciesParticles{"cfgTraceOutOfSpeciesParticles", false, "Track the particles which are not e,mu,pi,K,p: false/true. Default false"};
   Configurable<bool> cfgTraceCollId0{"cfgTraceCollId0", false, "Trace particles in collisions id 0. Default false"};
   Configurable<bool> cfgTrackMultiRec{"cfgTrackMultiRec", false, "Track muli-reconstructed particles: true, false. Default false"};
   Configurable<bool> cfgTrackCollAssoc{"cfgTrackCollAssoc", false, "Track collision id association, track-mcparticle-mccollision vs. track-collision-mccollision: true, false. Default false"};
 
   HistogramRegistry histos{"RecoGenHistograms", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
-  Service<o2::framework::O2DatabasePDG> fPDG;
+  Service<o2::framework::O2DatabasePDG> fPDG{};
   typedef enum { kBEFORE = 0,
                  kAFTER } beforeafterselection;
   typedef enum { kPOSITIVE = 0,
@@ -374,7 +374,7 @@ struct MatchRecoGen {
       if (!(label < 0)) {
         if (!(track.collisionId() < 0)) {
           typename CollisionsObject::iterator coll = collisions.iteratorAt(track.collisionId());
-          if (coll.collisionaccepted() == uint8_t(true)) {
+          if (coll.collisionaccepted() == static_cast<uint8_t>(true)) {
             /* TODO: AcceptTrack does not consider PID */
             if (!(track.trackacceptedid() < 0)) {
               /* the track has been accepted */

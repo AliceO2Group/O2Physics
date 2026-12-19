@@ -68,7 +68,7 @@ struct AmbiguousTrackPropagation {
   Produces<aod::BestCollisionsFwd3dExtra> fwdtracksBestCollisions3dExtra;
   Produces<aod::ReassignedTracksCore> tracksReassignedCore;
   Produces<aod::ReassignedTracksExtra> tracksReassignedExtra;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int runNumber = -1;
   float bZ = 0;                                          // Magnetic field for MFT
@@ -161,7 +161,7 @@ struct AmbiguousTrackPropagation {
     runNumber = bc.runNumber();
 
     if (doprocessMFT || doprocessMFTReassoc || doprocessMFTReassoc3D) {
-      o2::field::MagneticField* field = static_cast<o2::field::MagneticField*>(TGeoGlobalMagField::Instance()->GetField());
+      o2::field::MagneticField* field = dynamic_cast<o2::field::MagneticField*>(TGeoGlobalMagField::Instance()->GetField());
       bZ = field->getBz(CcenterMFT);
       LOG(info) << "The field at the center of the MFT is bZ = " << bZ;
     }
@@ -202,7 +202,7 @@ struct AmbiguousTrackPropagation {
     auto bc = bcs.begin();
     initCCDB(bc);
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     float bestDCA[2];
     o2::track::TrackParametrization<float> bestTrackPar;
     for (auto const& track : tracks) {
@@ -215,7 +215,7 @@ struct AmbiguousTrackPropagation {
       if ((track.trackCutFlag() & CtrackSelectionITS) != CtrackSelectionITS) {
         continue;
       }
-      if ((track.detectorMap() & (uint8_t)o2::aod::track::TPC) == (uint8_t)o2::aod::track::TPC) {
+      if ((track.detectorMap() & static_cast<uint8_t>(o2::aod::track::TPC)) == static_cast<uint8_t>(o2::aod::track::TPC)) {
         if ((track.trackCutFlag() & CtrackSelectionTPC) != CtrackSelectionTPC) {
           continue;
         }
@@ -292,7 +292,7 @@ struct AmbiguousTrackPropagation {
     o2::track::TrackParCovFwd bestTrackPar;
 
     for (auto const& atrack : atracks) {
-      dcaInfo = 999; // DCAxy
+      // dcaInfo = 999; // DCAxy // FIXME: unused
       bestDCA = 999;
 
       auto track = atrack.mfttrack();
@@ -375,7 +375,7 @@ struct AmbiguousTrackPropagation {
     o2::track::TrackParCovFwd bestTrackPar;
 
     for (auto const& track : tracks) {
-      dcaInfo = 999; // DCAxy
+      // dcaInfo = 999; // DCAxy // FIXME: unused
       bestDCA = 999;
 
       auto bestCol = track.has_collision() ? track.collisionId() : -1;
@@ -451,8 +451,8 @@ struct AmbiguousTrackPropagation {
     auto bc = bcs.begin();
     initCCDB(bc);
 
-    std::array<double, 3> dcaInfOrig;
-    std::array<double, 2> dcaInfo;
+    std::array<double, 3> dcaInfOrig{};
+    std::array<double, 2> dcaInfo{};
     double bestDCA[2];
     o2::track::TrackParCovFwd bestTrackPar;
 

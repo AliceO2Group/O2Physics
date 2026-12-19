@@ -15,6 +15,8 @@
 /// \since Jul 2024
 
 #include "PWGCF/JCorran/Core/FlowJHistManager.h"
+#include "PWGJE/DataModel/Jet.h"
+#include "PWGJE/DataModel/JetReducedData.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/RCTSelectionFlags.h"
@@ -52,6 +54,7 @@
 #include <RtypesCore.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -69,6 +72,9 @@ using namespace std;
 
 using MyCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::Qvectors, aod::FT0sCorrected>;
 using MyTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection>;
+using MyJetCollisions = soa::Join<aod::JCollisions, aod::JCollisionPIs>;
+using MyJets = aod::ChargedJets;
+
 using MyCollisionsMC = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::McCollisionLabels>;
 using MyTracksMC = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::McTrackLabels>;
 
@@ -79,7 +85,7 @@ struct JEPFlowAnalysis {
     kHistsel
   };
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   HistogramRegistry epFlowHistograms{"EPFlow", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   EventPlaneHelper helperEP;
@@ -87,7 +93,7 @@ struct JEPFlowAnalysis {
   o2::fv0::Geometry* fv0geom = nullptr;
   FlowJHistManager histManager;
   bool debug = kFALSE;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   struct : ConfigurableGroup {
@@ -123,15 +129,17 @@ struct JEPFlowAnalysis {
   Configurable<bool> cfgGainEq{"cfgGainEq", false, "flag for gain equalization"};
   Configurable<std::string> cfgGainEqPath{"cfgGainEqPath", "Users/j/junlee/Qvector/GainEq", "CCDB path for gain equalization constants"};
 
-  Configurable<bool> cfgTrkSelFlag{"cfgTrkSelFlag", true, "flag for track selection"};
-  Configurable<bool> cfgSystStudy{"cfgSystStudy", false, "flag for syst study"};
-  Configurable<int> cfgITSNCls{"cfgITSNCls", 5, "minimum number of its clusters"};
-  Configurable<int> cfgTPCNclsCR{"cfgTPCNclsCR", 70, "minimum number of tpc cluster crossed rows"};
-  Configurable<float> cfgTPCChi2{"cfgTPCChi2", 4.0, "maximum TPC chi2"};
-  Configurable<float> cfgITSChi2{"cfgITSChi2", 36.0, "maximum ITS chi2"};
-  Configurable<float> cfgdcaZ{"cfgdcaZ", 2.0, "maximum dca z"};
-  Configurable<float> cfgdcaXY0{"cfgdcaXY0", 0.0105, "maximum constant dca xy"};
-  Configurable<float> cfgdcaXY1{"cfgdcaXY1", 0.035, "maximum pt deepdent dca xy"};
+  struct : ConfigurableGroup {
+    Configurable<bool> cfgTrkSelFlag{"cfgTrkSelFlag", true, "flag for track selection"};
+    Configurable<bool> cfgSystStudy{"cfgSystStudy", false, "flag for syst study"};
+    Configurable<int> cfgITSNCls{"cfgITSNCls", 5, "minimum number of its clusters"};
+    Configurable<int> cfgTPCNclsCR{"cfgTPCNclsCR", 70, "minimum number of tpc cluster crossed rows"};
+    Configurable<float> cfgTPCChi2{"cfgTPCChi2", 4.0, "maximum TPC chi2"};
+    Configurable<float> cfgITSChi2{"cfgITSChi2", 36.0, "maximum ITS chi2"};
+    Configurable<float> cfgdcaZ{"cfgdcaZ", 2.0, "maximum dca z"};
+    Configurable<float> cfgdcaXY0{"cfgdcaXY0", 0.0105, "maximum constant dca xy"};
+    Configurable<float> cfgdcaXY1{"cfgdcaXY1", 0.035, "maximum pt deepdent dca xy"};
+  } cfgTrackQualityCuts;
 
   Configurable<int> cfgnTotalSystem{"cfgnTotalSystem", 7, "Total number of detectors in qVectorsTable"};
   Configurable<int> cfgnMode{"cfgnMode", 1, "the number of modulations"};
@@ -157,6 +165,12 @@ struct JEPFlowAnalysis {
   Configurable<float> cfgTwoLPAngle{"cfgTwoLPAngle", 0.5, "azimuthal difference between two LP"};
   Configurable<float> cfgEtaBalancing{"cfgEtaBalancing", 0.5, "pseudorapidity difference between two LP"};
 
+  struct : ConfigurableGroup {
+    Configurable<float> cfgJetR{"cfgJetR", 0.4, "Jet radius"};
+    Configurable<float> cfgJetEtaMax{"cfgJetEtaMax", 0.4, "Jet eta acceptance"};
+    Configurable<float> cfgJetPtMin{"cfgJetPtMin", 10.0, "Jet pt threshold"};
+  } cfgJetCuts;
+
   Configurable<std::string> cfgDetName{"cfgDetName", "FT0C", "The name of detector to be analyzed"};
   Configurable<std::string> cfgRefAName{"cfgRefAName", "TPCPos", "The name of detector for reference A"};
   Configurable<std::string> cfgRefBName{"cfgRefBName", "TPCNeg", "The name of detector for reference B"};
@@ -178,6 +192,7 @@ struct JEPFlowAnalysis {
   ConfigurableAxis cfgAxisPtMC{"cfgAxisPtMC", {VARIABLE_WIDTH, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0, 30.0, 50.0, 70.0, 100.0}, ""};
 
   Filter trackFilter = (aod::track::pt > cfgTrackCuts.cfgPtMin) && (nabs(aod::track::eta) < cfgTrackCuts.cfgEtaMax);
+  Preslice<MyJets> jetsPerCollision = aod::jet::collisionId;
 
   int detId = 0;
   int refAId = 4;
@@ -204,7 +219,7 @@ struct JEPFlowAnalysis {
   float subleadingPhi = -999.;
   float subleadingEta = -999.;
 
-  std::vector<TProfile3D*> shiftprofile{};
+  std::vector<TProfile3D*> shiftprofile;
   std::string fullCCDBShiftCorrPath;
 
   THn* effMap = nullptr;
@@ -215,8 +230,8 @@ struct JEPFlowAnalysis {
   int nHighPt = 0;
   int minnHighPt = 2;
 
-  std::vector<float> ft0RelGainConst{};
-  std::vector<float> fv0RelGainConst{};
+  std::vector<float> ft0RelGainConst;
+  std::vector<float> fv0RelGainConst;
 
   bool q2sel(float q2, bool isHigh)
   {
@@ -226,19 +241,20 @@ struct JEPFlowAnalysis {
     if (idx < 0) {
       idx = 0;
     }
+
     if (isHigh) {
       if (idx >= static_cast<int>(cfgMultq2high->size())) {
         idx = cfgMultq2high->size() - 1;
       }
       float sel = cfgMultq2high->at(idx);
       return q2 > sel;
-    } else {
-      if (idx >= static_cast<int>(cfgMultq2low->size())) {
-        idx = cfgMultq2low->size() - 1;
-      }
-      float sel = cfgMultq2low->at(idx);
-      return q2 < sel;
     }
+
+    if (idx >= static_cast<int>(cfgMultq2low->size())) {
+      idx = cfgMultq2low->size() - 1;
+    }
+    float sel = cfgMultq2low->at(idx);
+    return q2 < sel;
   }
 
   template <typename T>
@@ -246,54 +262,68 @@ struct JEPFlowAnalysis {
   {
     if (name.value == "FT0C") {
       return 0;
-    } else if (name.value == "FT0A") {
-      return 1;
-    } else if (name.value == "FT0M") {
-      return 2;
-    } else if (name.value == "FV0A") {
-      return 3;
-    } else if (name.value == "TPCPos") {
-      return 4;
-    } else if (name.value == "TPCNeg") {
-      return 5;
-    } else if (name.value == "TPCTot") {
-      return 6;
-    } else {
-      return 0;
     }
+    if (name.value == "FT0A") {
+      return 1;
+    }
+    if (name.value == "FT0M") {
+      return 2;
+    }
+    if (name.value == "FV0A") {
+      return 3;
+    }
+    if (name.value == "TPCPos") {
+      return 4;
+    }
+    if (name.value == "TPCNeg") {
+      return 5;
+    }
+    if (name.value == "TPCTot") {
+      return 6;
+    }
+    return 0;
   }
 
   template <typename Col>
   bool eventSel(const Col& coll)
   {
-    if (std::abs(coll.posZ()) > cfgVertexZ)
+    if (std::abs(coll.posZ()) > cfgVertexZ) {
       return false;
+    }
+
     switch (cfgEvtSel) {
       case 0: // Sel8
-        if (!coll.sel8())
+        if (!coll.sel8()) {
           return false;
+        }
         break;
       case 1: // PbPb standard
-        if (!coll.sel8() || !coll.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV) || !coll.selection_bit(aod::evsel::kNoSameBunchPileup))
+        if (!coll.sel8() || !coll.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV) || !coll.selection_bit(aod::evsel::kNoSameBunchPileup)) {
           return false;
+        }
         break;
       case 2: // PbPb with pileup
         if (!coll.sel8() || !coll.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard) ||
-            !coll.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV) || !coll.selection_bit(aod::evsel::kNoSameBunchPileup))
+            !coll.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV) || !coll.selection_bit(aod::evsel::kNoSameBunchPileup)) {
           return false;
+        }
         break;
       case 3: // Small systems (OO, NeNe, pp)
-        if (!coll.sel8() || !coll.selection_bit(aod::evsel::kNoSameBunchPileup))
+        if (!coll.sel8() || !coll.selection_bit(aod::evsel::kNoSameBunchPileup)) {
           return false;
+        }
         break;
+
+      default:
+        return false;
     }
     // Check occupancy
-    if (coll.trackOccupancyInTimeRange() > cfgMaxOccupancy || coll.trackOccupancyInTimeRange() < cfgMinOccupancy)
+    if (coll.trackOccupancyInTimeRange() > cfgMaxOccupancy || coll.trackOccupancyInTimeRange() < cfgMinOccupancy) {
       return false;
-
-    if (rctCut.requireRCTFlagChecker && !rctChecker(coll))
+    }
+    if (rctCut.requireRCTFlagChecker && !rctChecker(coll)) {
       return false;
-
+    }
     return true;
   }
 
@@ -346,22 +376,22 @@ struct JEPFlowAnalysis {
     if (!track.isGlobalTrack()) {
       tracksel += 1;
     }
-    if (track.itsNCls() <= cfgITSNCls && cfgSystStudy) {
+    if (track.itsNCls() <= cfgTrackQualityCuts.cfgITSNCls && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 2;
     }
-    if (track.tpcNClsCrossedRows() <= cfgTPCNclsCR && cfgSystStudy) {
+    if (track.tpcNClsCrossedRows() <= cfgTrackQualityCuts.cfgTPCNclsCR && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 4;
     }
-    if (track.tpcChi2NCl() >= cfgTPCChi2 && cfgSystStudy) {
+    if (track.tpcChi2NCl() >= cfgTrackQualityCuts.cfgTPCChi2 && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 8;
     }
-    if (track.itsChi2NCl() >= cfgITSChi2 && cfgSystStudy) {
+    if (track.itsChi2NCl() >= cfgTrackQualityCuts.cfgITSChi2 && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 16;
     }
-    if (std::abs(track.dcaZ()) >= cfgdcaZ && cfgSystStudy) {
+    if (std::abs(track.dcaZ()) >= cfgTrackQualityCuts.cfgdcaZ && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 32;
     }
-    if (std::abs(track.dcaXY()) >= cfgdcaXY0 + cfgdcaXY1 / std::pow(track.pt(), 1.1) && cfgSystStudy) {
+    if (std::abs(track.dcaXY()) >= cfgTrackQualityCuts.cfgdcaXY0 + cfgTrackQualityCuts.cfgdcaXY1 / std::pow(track.pt(), 1.1) && cfgTrackQualityCuts.cfgSystStudy) {
       tracksel += 64;
     }
 
@@ -371,9 +401,9 @@ struct JEPFlowAnalysis {
   template <typename Col, typename Trk>
   void fillvn(const Col& coll, const Trk& tracks)
   {
-    float eps[3] = {0.};
-    float qx_shifted[3] = {0.};
-    float qy_shifted[3] = {0.};
+    std::array<float, 3> eps{};
+    std::array<float, 3> qx_shifted{};
+    std::array<float, 3> qy_shifted{};
 
     for (int i = 0; i < cfgnMode; i++) {       // loop over different harmonic orders
       harmInd = cfgnTotalSystem * 4 * (i) + 3; // harmonic index to access corresponding Q-vector as all Q-vectors are in same vector
@@ -431,7 +461,7 @@ struct JEPFlowAnalysis {
         q2selLow = q2Map->GetBinContent(q2Map->GetXaxis()->FindBin(i + 2), q2Map->GetYaxis()->FindBin(cent), q2Map->GetZaxis()->FindBin(1. - cfgQ2SelFrac));
       }
 
-      if (cfgSelEvtTwoHP && i == 0) {
+      if (i == 0) {
         leadingPt = 0.0;
         leadingPhi = 0.0;
         leadingEta = 0.0;
@@ -441,9 +471,13 @@ struct JEPFlowAnalysis {
         subleadingEta = 0.0;
 
         nHighPt = 0;
+      }
+
+      if (cfgSelEvtTwoHP && i == 0) {
         for (const auto& track : tracks) {
-          if (cfgTrkSelFlag && trackSel(track))
+          if (cfgTrackQualityCuts.cfgTrkSelFlag && trackSel(track) != 0) {
             continue;
+          }
 
           if (leadingPt < track.pt()) {
             subleadingPt = leadingPt;
@@ -459,19 +493,23 @@ struct JEPFlowAnalysis {
             subleadingEta = track.eta();
           }
 
-          if (track.pt() > cfgHighPtSel)
+          if (track.pt() > cfgHighPtSel) {
             nHighPt++;
+          }
         }
       }
 
-      if (cfgSelEvtTwoHP && nHighPt < minnHighPt)
+      if (cfgSelEvtTwoHP && nHighPt < minnHighPt) {
         continue;
+      }
 
-      if (std::abs(RecoDecay::constrainAngle(leadingPhi - subleadingPhi, 0) - constants::math::PI) > cfgTwoLPAngle)
+      if (cfgSelEvtTwoHP && std::abs(RecoDecay::constrainAngle(leadingPhi - subleadingPhi, 0) - constants::math::PI) > cfgTwoLPAngle) {
         continue;
+      }
 
-      if (std::abs(leadingEta + subleadingEta) > cfgEtaBalancing)
+      if (cfgSelEvtTwoHP && std::abs(leadingEta + subleadingEta) > cfgEtaBalancing) {
         continue;
+      }
 
       epFlowHistograms.fill(HIST("EpDet"), i + 2, cent, eps[0]);
       epFlowHistograms.fill(HIST("EpRefA"), i + 2, cent, eps[1]);
@@ -526,8 +564,9 @@ struct JEPFlowAnalysis {
       leadingPhi = 0.0;
       leadingEta = 0.0;
       for (const auto& track : tracks) {
-        if (cfgTrkSelFlag && trackSel(track))
+        if (cfgTrackQualityCuts.cfgTrkSelFlag && trackSel(track) != 0) {
           continue;
+        }
 
         if (cfgEffCor) {
           weight = getEfficiencyCorrection(effMap, track.eta(), track.pt(), cent, coll.posZ());
@@ -569,15 +608,162 @@ struct JEPFlowAnalysis {
     }
   }
 
+  template <typename Col, typename Trk, typename Jet>
+  void fillvnWithJet(const Col& coll, const Trk& tracks, const Jet& jets)
+  {
+    leadingPt = -1.f;
+    leadingPhi = 0.f;
+    leadingEta = 0.f;
+
+    subleadingPt = -1.f;
+    subleadingPhi = 0.f;
+    subleadingEta = 0.f;
+
+    for (const auto& jet : jets) {
+      if (jet.r() != std::round(cfgJetCuts.cfgJetR.value * 100.f)) {
+        continue;
+      }
+      if (jet.pt() < cfgJetCuts.cfgJetPtMin) {
+        continue;
+      }
+      if (std::abs(jet.eta()) > cfgJetCuts.cfgJetEtaMax) {
+        continue;
+      }
+      if (jet.pt() > leadingPt) {
+        subleadingPt = leadingPt;
+        subleadingPhi = leadingPhi;
+        subleadingEta = leadingEta;
+
+        leadingPt = jet.pt();
+        leadingPhi = jet.phi();
+        leadingEta = jet.eta();
+      } else if (jet.pt() > subleadingPt) {
+        subleadingPt = jet.pt();
+        subleadingPhi = jet.phi();
+        subleadingEta = jet.eta();
+      }
+    }
+
+    if (leadingPt < cfgJetCuts.cfgJetPtMin || subleadingPt < cfgJetCuts.cfgJetPtMin) {
+      return;
+    }
+
+    if (std::abs(RecoDecay::constrainAngle(leadingPhi - subleadingPhi, 0) - constants::math::PI) > cfgTwoLPAngle) {
+      return;
+    }
+
+    if (std::abs(leadingEta + subleadingEta) > cfgEtaBalancing) {
+      return;
+    }
+
+    std::array<float, 3> eps{};
+    std::array<float, 3> qx_shifted{};
+    std::array<float, 3> qy_shifted{};
+
+    for (int i = 0; i < cfgnMode; i++) {       // loop over different harmonic orders
+      harmInd = cfgnTotalSystem * 4 * (i) + 3; // harmonic index to access corresponding Q-vector as all Q-vectors are in same vector
+      eps[0] = helperEP.GetEventPlane(coll.qvecRe()[4 * detId + harmInd], coll.qvecIm()[4 * detId + harmInd], i + 2);
+      eps[1] = helperEP.GetEventPlane(coll.qvecRe()[4 * refAId + harmInd], coll.qvecIm()[4 * refAId + harmInd], i + 2);
+      eps[2] = helperEP.GetEventPlane(coll.qvecRe()[4 * refBId + harmInd], coll.qvecIm()[4 * refBId + harmInd], i + 2);
+
+      float weight = 1.0;
+
+      qx_shifted[0] = coll.qvecRe()[4 * detId + harmInd];
+      qy_shifted[0] = coll.qvecIm()[4 * detId + harmInd];
+      qx_shifted[1] = coll.qvecRe()[4 * refAId + harmInd];
+      qy_shifted[1] = coll.qvecIm()[4 * refAId + harmInd];
+      qx_shifted[2] = coll.qvecRe()[4 * refBId + harmInd];
+      qy_shifted[2] = coll.qvecIm()[4 * refBId + harmInd];
+
+      float resNumA = helperEP.GetResolution(eps[0], eps[1], i + 2);
+      float resNumB = helperEP.GetResolution(eps[0], eps[2], i + 2);
+      float resDenom = helperEP.GetResolution(eps[1], eps[2], i + 2);
+
+      epFlowHistograms.fill(HIST("EpDet"), i + 2, cent, eps[0]);
+      epFlowHistograms.fill(HIST("EpRefA"), i + 2, cent, eps[1]);
+      epFlowHistograms.fill(HIST("EpRefB"), i + 2, cent, eps[2]);
+
+      epFlowHistograms.fill(HIST("EpResDetRefA"), i + 2, cent, resNumA);
+      epFlowHistograms.fill(HIST("EpResDetRefB"), i + 2, cent, resNumB);
+      epFlowHistograms.fill(HIST("EpResRefARefB"), i + 2, cent, resDenom);
+
+      epFlowHistograms.fill(HIST("EpResQvecDetRefAxx"), i + 2, cent, qx_shifted[0] * qx_shifted[1] + qy_shifted[0] * qy_shifted[1]);
+      epFlowHistograms.fill(HIST("EpResQvecDetRefAxy"), i + 2, cent, qx_shifted[1] * qy_shifted[0] - qx_shifted[0] * qy_shifted[1]);
+      epFlowHistograms.fill(HIST("EpResQvecDetRefBxx"), i + 2, cent, qx_shifted[0] * qx_shifted[2] + qy_shifted[0] * qy_shifted[2]);
+      epFlowHistograms.fill(HIST("EpResQvecDetRefBxy"), i + 2, cent, qx_shifted[2] * qy_shifted[0] - qx_shifted[0] * qy_shifted[2]);
+      epFlowHistograms.fill(HIST("EpResQvecRefARefBxx"), i + 2, cent, qx_shifted[1] * qx_shifted[2] + qy_shifted[1] * qy_shifted[2]);
+      epFlowHistograms.fill(HIST("EpResQvecRefARefBxy"), i + 2, cent, qx_shifted[2] * qy_shifted[1] - qx_shifted[1] * qy_shifted[2]);
+
+      for (const auto& track : tracks) {
+        if (cfgTrackQualityCuts.cfgTrkSelFlag && trackSel(track) != 0) {
+          continue;
+        }
+
+        if (cfgEffCor) {
+          weight = getEfficiencyCorrection(effMap, track.eta(), track.pt(), cent, coll.posZ());
+        }
+
+        float vn = std::cos((i + 2) * (track.phi() - eps[0]));
+        float vnSin = std::sin((i + 2) * (track.phi() - eps[0]));
+
+        epFlowHistograms.fill(HIST("vncos"), i + 2, cent, track.pt(), vn, weight);
+        epFlowHistograms.fill(HIST("vnsin"), i + 2, cent, track.pt(), vnSin, weight);
+
+        epFlowHistograms.fill(HIST("SPvnxx"), i + 2, cent, track.pt(), track.eta(), (std::cos(track.phi() * static_cast<float>(i + 2)) * qx_shifted[0] + std::sin(track.phi() * static_cast<float>(i + 2)) * qy_shifted[0]), weight);
+        epFlowHistograms.fill(HIST("SPvnxy"), i + 2, cent, track.pt(), track.eta(), (std::sin(track.phi() * static_cast<float>(i + 2)) * qx_shifted[0] - std::cos(track.phi() * static_cast<float>(i + 2)) * qy_shifted[0]), weight);
+      }
+    }
+  }
+
   double getEfficiencyCorrection(THn* eff, float eta, float pt, float multiplicity, float posZ)
   {
-    int effVars[4];
+    std::array<int, 4> effVars{};
     effVars[0] = eff->GetAxis(0)->FindBin(eta);
     effVars[1] = eff->GetAxis(1)->FindBin(pt);
     effVars[2] = eff->GetAxis(2)->FindBin(multiplicity);
     effVars[3] = eff->GetAxis(3)->FindBin(posZ);
 
-    return eff->GetBinContent(effVars);
+    return eff->GetBinContent(effVars.data());
+  }
+
+  template <typename Col>
+  bool prepareEvent(const Col& coll)
+  {
+    if (cfgAddEvtSel && !eventSel(coll)) {
+      return false;
+    }
+
+    if (cfgEffCor || cfgGainEq) {
+      auto bc = coll.template bc_as<aod::BCsWithTimestamps>();
+      currentRunNumber = bc.runNumber();
+      auto timestamp = bc.timestamp();
+
+      if (currentRunNumber != lastRunNumber) {
+        if (cfgEffCor) {
+          effMap = ccdb->getForTimeStamp<THnT<float>>(cfgEffCorDir, timestamp);
+        }
+
+        if (cfgGainEq) {
+          const auto objft0Gain = ccdb->getForTimeStamp<std::vector<float>>(cfgGainEqPath.value + "/FT0", timestamp);
+          const auto objfv0Gain = ccdb->getForTimeStamp<std::vector<float>>(cfgGainEqPath.value + "/FV0", timestamp);
+
+          if (objft0Gain) {
+            ft0RelGainConst = *objft0Gain;
+          } else {
+            ft0RelGainConst.assign(208, 1.f);
+          }
+
+          if (objfv0Gain) {
+            fv0RelGainConst = *objfv0Gain;
+          } else {
+            fv0RelGainConst.assign(48, 1.f);
+          }
+        }
+
+        lastRunNumber = currentRunNumber;
+      }
+    }
+    return true;
   }
 
   void init(InitContext const&)
@@ -652,7 +838,7 @@ struct JEPFlowAnalysis {
     epFlowHistograms.add("EpResQvecEvslDetRefBxx", "", {HistType::kTH3F, {axisMod, axisCent, axisQvec}});
     epFlowHistograms.add("EpResQvecEvslRefARefBxx", "", {HistType::kTH3F, {axisMod, axisCent, axisQvec}});
 
-    if (cfgq2analysis) {
+    if (cfgq2analysis != 0) {
       epFlowHistograms.add("EpResQvecDetRefAxx_q2high", "", {HistType::kTH3F, {axisMod, axisCent, axisQvec}});
       epFlowHistograms.add("EpResQvecDetRefBxx_q2high", "", {HistType::kTH3F, {axisMod, axisCent, axisQvec}});
       epFlowHistograms.add("EpResQvecRefARefBxx_q2high", "", {HistType::kTH3F, {axisMod, axisCent, axisQvec}});
@@ -663,7 +849,7 @@ struct JEPFlowAnalysis {
 
     epFlowHistograms.add("SPvnxx", "", {HistType::kTHnSparseF, {axisMod, axisCent, axisPt, axisEta, axisQvec}});
     epFlowHistograms.add("SPvnxy", "", {HistType::kTHnSparseF, {axisMod, axisCent, axisPt, axisEta, axisQvec}});
-    if (cfgq2analysis) {
+    if (cfgq2analysis != 0) {
       epFlowHistograms.add("SPvnxx_q2high", "", {HistType::kTHnSparseF, {axisMod, axisCent, axisPt, axisEta, axisQvec}});
       epFlowHistograms.add("SPvnxx_q2low", "", {HistType::kTHnSparseF, {axisMod, axisCent, axisPt, axisEta, axisQvec}});
     }
@@ -676,60 +862,54 @@ struct JEPFlowAnalysis {
     epFlowHistograms.add("MC/hPartRec", "", {kTHnSparseF, {cfgAxisCentMC, cfgAxisVtxZMC, cfgAxisEtaMC, cfgAxisPhiMC, cfgAxisPtMC}});
   }
 
+  void processWithJet(MyCollisions::iterator const& coll, soa::Filtered<MyTracks> const& tracks, aod::BCsWithTimestamps const&, aod::FT0s const&, MyJetCollisions const& jetCollisions, MyJets const& jets)
+  {
+    if (jetCollisions.size() == 0) {
+      return;
+    }
+
+    auto jetColl = jetCollisions.begin();
+    auto jetsInCollision = jets.sliceBy(jetsPerCollision, jetColl.globalIndex());
+    if (jetsInCollision.size() < 2) {
+      return;
+    }
+
+    if (!prepareEvent(coll)) {
+      return;
+    }
+
+    cent = coll.cent();
+    epFlowHistograms.fill(HIST("hCentrality"), cent);
+    epFlowHistograms.fill(HIST("hVertex"), coll.posZ());
+
+    if (coll.qvecAmp()[detId] < minQvecAmp || coll.qvecAmp()[refAId] < minQvecAmp || coll.qvecAmp()[refBId] < minQvecAmp) {
+      return;
+    }
+
+    qOvecM = calcFT0CRawQVecMag(coll, 2) / coll.qvecAmp()[detId]; // second order
+    activity = calcFT0CLocalActivity(coll);
+
+    epFlowHistograms.fill(HIST("hQoverMCnt"), cent, qOvecM);
+    epFlowHistograms.fill(HIST("hActivityCnt"), cent, activity);
+
+    if ((cfgJetSubEvtSel & 1) != 0) {
+      if (cfgJetSubEvlSelVar->at(0) < qOvecM) {
+        return;
+      }
+    }
+    if ((cfgJetSubEvtSel & 2) != 0) {
+      if (cfgJetSubEvlSelVar->at(1) < activity) {
+        return;
+      }
+    }
+    fillvnWithJet(coll, tracks, jetsInCollision);
+  }
+  PROCESS_SWITCH(JEPFlowAnalysis, processWithJet, "default process", false);
+
   void processDefault(MyCollisions::iterator const& coll, soa::Filtered<MyTracks> const& tracks, aod::BCsWithTimestamps const&, aod::FT0s const&)
   {
-    if (cfgAddEvtSel) {
-      if (!eventSel(coll))
-        return;
-    }
-
-    if (cfgEffCor) {
-      auto bc = coll.bc_as<aod::BCsWithTimestamps>();
-      currentRunNumber = bc.runNumber();
-      if (currentRunNumber != lastRunNumber) {
-        effMap = ccdb->getForTimeStamp<THnT<float>>(cfgEffCorDir, bc.timestamp());
-        lastRunNumber = currentRunNumber;
-      }
-    }
-
-    if (cfgGainEq) {
-      auto bc = coll.bc_as<aod::BCsWithTimestamps>();
-      currentRunNumber = bc.runNumber();
-      auto timestamp = bc.timestamp();
-
-      std::string fullPath;
-      if (currentRunNumber != lastRunNumber) {
-        ft0RelGainConst.clear();
-        fv0RelGainConst.clear();
-        ft0RelGainConst = {};
-        fv0RelGainConst = {};
-
-        fullPath = cfgGainEqPath;
-        fullPath += "/FT0";
-        const int nPixelsFT0 = 208;
-        const auto objft0Gain = ccdb->getForTimeStamp<std::vector<float>>(fullPath, timestamp);
-        if (!objft0Gain) {
-          for (auto i{0u}; i < nPixelsFT0; i++) {
-            ft0RelGainConst.push_back(1.);
-          }
-        } else {
-          ft0RelGainConst = *(objft0Gain);
-        }
-
-        fullPath = cfgGainEqPath;
-        fullPath += "/FV0";
-        const int nChannelsFV0 = 48;
-        const auto objfv0Gain = ccdb->getForTimeStamp<std::vector<float>>(fullPath, timestamp);
-        if (!objfv0Gain) {
-          for (auto i{0u}; i < nChannelsFV0; i++) {
-            fv0RelGainConst.push_back(1.);
-          }
-        } else {
-          fv0RelGainConst = *(objfv0Gain);
-        }
-
-        lastRunNumber = currentRunNumber;
-      }
+    if (!prepareEvent(coll)) {
+      return;
     }
 
     if (cfgq2analysis == kHistsel) {
@@ -762,8 +942,9 @@ struct JEPFlowAnalysis {
       }
     }
 
-    if (coll.qvecAmp()[detId] < minQvecAmp || coll.qvecAmp()[refAId] < minQvecAmp || coll.qvecAmp()[refBId] < minQvecAmp)
+    if (coll.qvecAmp()[detId] < minQvecAmp || coll.qvecAmp()[refAId] < minQvecAmp || coll.qvecAmp()[refBId] < minQvecAmp) {
       return;
+    }
 
     qOvecM = calcFT0CRawQVecMag(coll, 2) / coll.qvecAmp()[detId]; // second order
     activity = calcFT0CLocalActivity(coll);
@@ -771,12 +952,12 @@ struct JEPFlowAnalysis {
     epFlowHistograms.fill(HIST("hQoverMCnt"), cent, qOvecM);
     epFlowHistograms.fill(HIST("hActivityCnt"), cent, activity);
 
-    if (cfgJetSubEvtSel & 1) {
+    if ((cfgJetSubEvtSel & 1) != 0) {
       if (cfgJetSubEvlSelVar->at(0) < qOvecM) {
         return;
       }
     }
-    if (cfgJetSubEvtSel & 2) {
+    if ((cfgJetSubEvtSel & 2) != 0) {
       if (cfgJetSubEvlSelVar->at(1) < activity) {
         return;
       }
@@ -792,8 +973,9 @@ struct JEPFlowAnalysis {
     }
 
     if (cfgAddEvtSel) {
-      if (!eventSel(coll))
+      if (!eventSel(coll)) {
         return;
+      }
     }
 
     cent = coll.centFT0C();
@@ -812,7 +994,7 @@ struct JEPFlowAnalysis {
         continue;
       }
 
-      if (trackSel(trk)) {
+      if (trackSel(trk) != 0) {
         continue;
       }
 
@@ -827,8 +1009,9 @@ struct JEPFlowAnalysis {
 
   void processMCGen(MyCollisionsMC::iterator const& coll, aod::McParticles const& mcParticles, aod::McCollisions const&)
   {
-    if (!coll.has_mcCollision())
+    if (!coll.has_mcCollision()) {
       return;
+    }
     const auto mcColl = coll.mcCollision();
 
     if (cfgAddEvtSel) {
@@ -840,8 +1023,9 @@ struct JEPFlowAnalysis {
     cent = coll.centFT0C();
 
     for (const auto& mcParticle : mcParticles) {
-      if (std::abs(mcParticle.eta()) > cfgTrackCuts.cfgEtaMax)
+      if (std::abs(mcParticle.eta()) > cfgTrackCuts.cfgEtaMax) {
         continue;
+      }
 
       auto p = pdg->GetParticle(mcParticle.pdgCode());
       if (p != nullptr) {
@@ -850,8 +1034,9 @@ struct JEPFlowAnalysis {
         }
       }
 
-      if (!mcParticle.isPhysicalPrimary())
+      if (!mcParticle.isPhysicalPrimary()) {
         continue;
+      }
 
       epFlowHistograms.fill(HIST("MC/hPartGen"), cent, mcColl.posZ(), mcParticle.eta(), mcParticle.phi(), mcParticle.pt());
     }

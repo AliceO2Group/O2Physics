@@ -33,6 +33,9 @@ class MixingHandler : public TNamed
 {
 
  public:
+  // number of track cuts which fit in the 32-bit filtering masks
+  static constexpr int NMaxCuts = 32;
+
   // Struct to define track properties relevant for mixing and few utility functions
   struct MixingTrack {
     float pt;
@@ -51,8 +54,11 @@ class MixingHandler : public TNamed
   // An event is defined as two vectors of tracks (typically the legs of a two-body
   // decay or the two-particles in a correlation analysis)
   struct MixingEvent {
+    // vectors of tracks for each of the two track types
     std::vector<MixingTrack> tracks1;
     std::vector<MixingTrack> tracks2;
+    // event Q-vector (flow vector)
+    std::array<float, 2> qVector = {0.0f, 0.0f};
     // bit map for active filtering bits of all the tracks
     uint32_t filteringMask = 0;
     // counters to keep track of how many times the event was used for mixing (for each track cut separately)
@@ -157,6 +163,17 @@ class MixingHandler : public TNamed
       CleanPool();
       events.push_back(event);
     }
+    // Same, but the stored events are aged only for the cuts in agingMask. Passing the filtering mask of the
+    // incoming event ages an event only for the cuts for which a mixed pair was actually produced, so that the
+    // pool depth is a number of mixed partners and not a number of arrivals.
+    void UpdatePool(const MixingEvent& event, int16_t poolDepth, uint32_t agingMask)
+    {
+      for (auto& poolEvent : events) {
+        poolEvent.IncrementCounters(agingMask, poolDepth);
+      }
+      CleanPool();
+      events.push_back(event);
+    }
     // getter for the events in the pool
     const std::vector<MixingEvent>& GetEvents() const { return events; }
 
@@ -169,13 +186,15 @@ class MixingHandler : public TNamed
     }
   };
 
-  MixingHandler();
+  MixingHandler() = default;
   MixingHandler(const char* name, const char* title);
-  virtual ~MixingHandler();
+  virtual ~MixingHandler() = default;
 
   // setters
-  void AddMixingVariable(int var, std::vector<float> binLims);
+  void AddMixingVariable(int var, const std::vector<float>& binLims);
   void SetPoolDepth(int16_t depth) { fPoolDepth = depth; }
+  // remove all pools (e.g. at a run change)
+  void ClearPools() { fPools.clear(); }
 
   // getters
   // int GetNMixingVariables() const { return fVariables.size(); }
@@ -193,13 +212,13 @@ class MixingHandler : public TNamed
   MixingHandler& operator=(const MixingHandler& handler);
 
   // User options
-  bool fIsInitialized; // check if the mixing handler is initialized
+  bool fIsInitialized{false}; // check if the mixing handler is initialized
 
   // bin limits for the variables used for mixing, the number of vectors corresponds to the number of variables and the content of each vector corresponds to the bin limits for that variable
   std::vector<std::vector<float>> fVariableLimits;
   std::map<int, int> fVariables; // key: variable, value: position in the internal variable list of the handler (used to map the variables to the values passed to FindEventCategory)
 
-  int16_t fPoolDepth;               // number of events to be kept in each pool
+  int16_t fPoolDepth{0};            // number of events to be kept in each pool
   std::map<int, MixingPool> fPools; // key: category, value: pool of events corresponding to that category
 };
 

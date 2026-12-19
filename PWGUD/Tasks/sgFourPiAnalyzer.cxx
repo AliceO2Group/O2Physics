@@ -40,7 +40,7 @@ using namespace o2::framework::expressions;
 
 struct SGFourPiAnalyzer {
   SGSelector sgSelector;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   // Adjusted Gap thresholds
   Configurable<float> FV0_cut{"FV0", 50., "FV0A threshold"};
   Configurable<float> FT0A_cut{"FT0A", 150., "FT0A threshold"};
@@ -114,7 +114,7 @@ struct SGFourPiAnalyzer {
     gapSide = truegapSide;
     std::vector<TLorentzVector> goodTracks;
     float sign = 0;
-    for (auto t : tracks) {
+    for (const auto& t : tracks) {
       int itsNCls = t.itsNCls();
       // if (itsNCls) {
       registry.fill(HIST("ITSNCls"), itsNCls);
@@ -128,7 +128,7 @@ struct SGFourPiAnalyzer {
     }
     //    std::cout << goodTracks.size()<<std::endl;
     if (goodTracks.size() == 4) {
-      for (auto pion : goodTracks) {
+      for (const auto& pion : goodTracks) {
         v01 += pion;
       }
       // Apply pion hypothesis and create pairs

@@ -252,11 +252,11 @@ struct strangenessFilter {
   o2::vertexing::DCAFitterN<2> mDCAFitter;
 
   /// CCDB and info/objects to be fetched from it
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float mBz = 0.;
-  std::vector<double>* mMeanMultT0C;
-  std::vector<double>* mMeanMultT0A;
+  std::vector<double>* mMeanMultT0C{};
+  std::vector<double>* mMeanMultT0A{};
 
   bool selectTrack(const auto& track)
   {
@@ -266,23 +266,23 @@ struct strangenessFilter {
   {
     return track.pt() > cfgHMOmegaCuts.hMinPtHM && std::abs(track.eta()) < cfgHMOmegaCuts.hEtaHM && track.tpcNClsCrossedRows() >= tpcmincrossedrows && track.tpcChi2NCl() <= 4.f && track.itsChi2NCl() <= 36.f && (track.itsClusterMap() & 0x7) != 0;
   }
-  float getV0V0DCA(TVector3 v01pos, TVector3 v01mom, TVector3 v02pos, TVector3 v02mom)
+  float getV0V0DCA(const TVector3& v01pos, const TVector3& v01mom, const TVector3& v02pos, const TVector3& v02mom)
   {
     TVector3 posdiff = v02pos - v01pos;
     TVector3 cross = v01mom.Cross(v02mom);
     TVector3 dcaVec = (posdiff.Dot(cross) / cross.Mag2()) * cross;
     return dcaVec.Mag();
   }
-  float getV0V0CPA(TVector3 v01mom, TVector3 v02mom)
+  float getV0V0CPA(const TVector3& v01mom, const TVector3& v02mom)
   {
     return v01mom.Dot(v02mom) / (v01mom.Mag() * v02mom.Mag());
   }
-  float getV0V0Distance(TVector3 v01pos, TVector3 v02pos)
+  float getV0V0Distance(const TVector3& v01pos, const TVector3& v02pos)
   {
     TVector3 posdiff = v02pos - v01pos;
     return posdiff.Mag();
   }
-  float getV0V0Radius(TVector3 v01pos, TVector3 v01mom, TVector3 v02pos, TVector3 v02mom)
+  float getV0V0Radius(const TVector3& v01pos, TVector3 v01mom, const TVector3& v02pos, TVector3 v02mom)
   {
     TVector3 posdiff = v02pos - v01pos;
     v01mom *= 1. / v01mom.Mag();
@@ -296,7 +296,7 @@ struct strangenessFilter {
     radVec *= 0.5;
     return radVec.Mag();
   }
-  bool isSelectedV0V0(TVector3 v01pos, TVector3 v01mom, TVector3 v02pos, TVector3 v02mom)
+  bool isSelectedV0V0(const TVector3& v01pos, const TVector3& v01mom, const TVector3& v02pos, const TVector3& v02mom)
   {
     if (getV0V0DCA(v01pos, v01mom, v02pos, v02mom) > cfgLLCuts.cfgMaxDCAV0V0)
       return false;
@@ -1210,14 +1210,14 @@ struct strangenessFilter {
     keepEvent[0] = omegacounter > 0;
 
     std::array<bool, 11> EvtwhMinPt{false};
-    std::array<float, 11> ThrdPt;
+    std::array<float, 11> ThrdPt{};
     for (int i = 0; i < 11; i++) {
       ThrdPt[i] = static_cast<float>(i);
     }
 
     // QA tracks
     int triggcounterAllEv = 0;
-    for (auto track : tracks) { // start loop over tracks
+    for (const auto& track : tracks) { // start loop over tracks
       if (cfgTrackCuts.isTrackFilter && !selectTrack(track)) {
         continue;
       }
@@ -1369,8 +1369,8 @@ struct strangenessFilter {
       }
 
       std::array<double, 2> masses{o2::constants::physics::MassProton, o2::constants::physics::MassPiMinus};
-      std::array<std::array<float, 3>, 2> momenta;
-      std::array<double, 2> nsigma;
+      std::array<std::array<float, 3>, 2> momenta{};
+      std::array<double, 2> nsigma{};
       if (trackCasc.sign() < 0) {
         // Omega-, Xi-
         momenta[0] = {posTrack.px(), posTrack.py(), posTrack.pz()};
@@ -1404,7 +1404,7 @@ struct strangenessFilter {
           trackParBachelor = mDCAFitter.getTrackParamAtPCA(1);
           trackParV0.getPxPyPzGlo(momenta[0]);
           trackParBachelor.getPxPyPzGlo(momenta[1]);
-          std::array<float, 3> pVec;
+          std::array<float, 3> pVec{};
           mDCAFitter.createParentTrackParCov().getPxPyPzGlo(pVec);
           cpa = RecoDecay::cpa(pvPos, mDCAFitter.getPCACandidate(), pVec);
           QAHistosStrangenessTracking.fill(HIST("hCpa"), cpa);
@@ -1524,7 +1524,7 @@ struct strangenessFilter {
       QAHistosSigma.fill(HIST("hDecayRadiusSigma"), decRad);
       // pair a proton
       bool isProtonPaired = false;
-      for (auto track : tracks) {
+      for (const auto& track : tracks) {
         if (track.globalIndex() == dauTrack.globalIndex()) {
           continue;
         }

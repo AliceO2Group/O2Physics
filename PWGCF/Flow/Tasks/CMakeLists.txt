@@ -91,7 +91,7 @@ o2physics_add_dpl_workflow(flow-ese-p-he3
 
 o2physics_add_dpl_workflow(flow-ese-task
                     SOURCES flowEseTask.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::GFWCore
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::AnalysisCCDB O2Physics::GFWCore
                     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(flow-gfw-ese
@@ -119,3 +119,7 @@ o2physics_add_dpl_workflow(flow-directed-flow-task
                     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
                     COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(flow-small-systems
+                    SOURCES flowSmallSystems.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::AnalysisCCDB O2Physics::GFWCore O2Physics::EventFilteringUtils
+                    COMPONENT_NAME Analysis)

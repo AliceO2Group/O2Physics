@@ -35,6 +35,7 @@
 #include <TMath.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -68,14 +69,14 @@ struct TOFCalibConfig {
   }
 
   template <typename VType>
-  void getCfg(o2::framework::InitContext& initContext, const std::string name, VType& v, const std::string task)
+  void getCfg(o2::framework::InitContext& initContext, const std::string& name, VType& v, const std::string& task)
   {
     if (!o2::common::core::getTaskOptionValue(initContext, task, name, v, false)) {
       LOG(fatal) << "Could not get " << name << " from " << task << " task";
     }
   }
 
-  void inheritFromBaseTask(o2::framework::InitContext& initContext, const std::string task = "tof-signal")
+  void inheritFromBaseTask(o2::framework::InitContext& initContext, const std::string& task = "tof-signal")
   {
     mInitMode = 2;
     getCfg(initContext, "ccdb-url", mUrl, task);
@@ -341,7 +342,7 @@ class TofPidNewCollision
   ~TofPidNewCollision() = default;
 
   o2::pid::tof::TOFResoParamsV3 mRespParamsV3;
-  o2::track::PID::ID pidType;
+  o2::track::PID::ID pidType{};
 
   template <o2::track::PID::ID pid>
   using ResponseImplementation = o2::pid::tof::ExpTimes<TTrack, pid>;
@@ -380,7 +381,7 @@ class TofPidNewCollision
   float CalculateTOFNSigma(o2::track::PID::ID pidId, const ParamType& parameters, TTrack const& track, double tofsignal, double evTime, double evTimeErr)
   {
 
-    float expSigma, tofNsigma = -999;
+    float expSigma = NAN, tofNsigma = -999;
 
     switch (pidId) {
       case 0:

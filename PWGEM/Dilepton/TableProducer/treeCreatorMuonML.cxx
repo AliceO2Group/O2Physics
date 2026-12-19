@@ -131,13 +131,13 @@ struct TreeCreatorMuonML {
   } MCHMIDCutGroup;
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::mt19937 engine;
   std::uniform_real_distribution<float> dist01;
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   ctpRateFetcher mRateFetcher;
-  std::string irSourceForCptFetcher{""};
+  std::string irSourceForCptFetcher;
 
   int mRunNumber = 0;
   float mBz = 0;
@@ -183,7 +183,7 @@ struct TreeCreatorMuonML {
     }
     o2::mch::TrackExtrap::setField();
     const double centerMFT[3] = {0, 0, -61.4};
-    o2::field::MagneticField* field = static_cast<o2::field::MagneticField*>(TGeoGlobalMagField::Instance()->GetField());
+    o2::field::MagneticField* field = dynamic_cast<o2::field::MagneticField*>(TGeoGlobalMagField::Instance()->GetField());
     mBz = field->getBz(centerMFT); // Get field at centre of MFT
     LOGF(info, "Bz at center of MFT = %f kZG", mBz);
 

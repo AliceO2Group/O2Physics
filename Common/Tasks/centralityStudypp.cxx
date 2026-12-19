@@ -48,7 +48,7 @@ struct centralityStudypp {
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   std::map<std::string, HistPtr> histPointers;
   std::string histPath;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = -1;
 
   // vertex Z equalization
@@ -221,7 +221,7 @@ struct centralityStudypp {
       hCentralityMFT = dynamic_cast<TH1*>(hCentralityObjects->FindObject("hCalibZeqMFT"));
 
       // won't capture null pointers -> explicitly check for those when attempting to evaluate
-      auto reportSuccess = [](TH1* a, std::string name) {
+      auto reportSuccess = [](TH1* a, const std::string& name) {
         if (!a) {
           LOGF(info, "Calibration missing for %s", name);
         } else {

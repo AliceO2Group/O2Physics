@@ -26,6 +26,7 @@
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/LHCConstants.h>
 #include <CommonConstants/MathConstants.h>
+#include <CommonUtils/ConfigurableParam.h>
 #include <DataFormatsParameters/GRPMagField.h>
 #include <DetectorsBase/GeometryManager.h>
 #include <DetectorsBase/Propagator.h>
@@ -49,6 +50,7 @@
 #include <MCHTracking/TrackParam.h>
 #include <MFTTracking/Constants.h>
 #include <MathUtils/Cartesian.h>
+#include <MathUtils/Utils.h>
 #include <ReconstructionDataFormats/TrackFwd.h>
 
 #include <Math/MatrixFunctions.h>
@@ -226,7 +228,7 @@ struct GlobalMuonMatching {
   struct : ConfigurableGroup {
     Configurable<int> cfgMixingDepth{"cfgMixingDepth", -1, "Maximum number of mixed candidate groups per MCH track (-1: no limit)"};
     Configurable<int64_t> cfgMinDeltaBc{"cfgMinDeltaBc", 3564, "Minimum DeltaBc between mixed collisions"};
-    Configurable<float> cfgMaxDeltaPhi{"cfgMaxDeltaPhi", static_cast<float>(o2::constants::math::PI / 10), "Maximum DelptaPhi between mixed MCH tracks (rad)"};
+    Configurable<float> cfgMaxDeltaPhi{"cfgMaxDeltaPhi", o2::constants::math::PI / 10.f, "Maximum DelptaPhi between mixed MCH tracks (rad)"};
     Configurable<float> cfgMaxDeltaR{"cfgMaxDeltaR", 10.f, "Maximum DeltaR between mixed MCH tracks"};
     Configurable<float> cfgMaxDeltaAttempts{"cfgMaxDeltaAttempts", 0.1f, "Maximum relative difference in match attempts"};
     Configurable<float> cfgMaxDeltaZ{"cfgMaxDeltaZ", 1.f, "Maximum deltaZ between mixed collisions"};
@@ -683,6 +685,9 @@ struct GlobalMuonMatching {
       // Update Parameters
       rKKminus1 = mK - hK * globalMuonTrackParameters; // Residuals of prediction
 
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
+
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
       // return chi2 and NDF
@@ -715,6 +720,9 @@ struct GlobalMuonMatching {
 
       // Residuals of prediction
       rKKminus1 = mK - hK * globalMuonTrackParameters;
+
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
 
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 

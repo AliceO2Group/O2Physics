@@ -41,6 +41,7 @@
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TH2.h>
 #include <THnSparse.h>
 #include <TList.h>
@@ -76,7 +77,7 @@ DECLARE_SOA_COLUMN(ZncEnergyCommon, zncEnergyCommon, float);
 DECLARE_SOA_COLUMN(ZnaEnergy, znaEnergy, std::vector<float>);
 DECLARE_SOA_COLUMN(ZncEnergy, zncEnergy, std::vector<float>);
 } // namespace colspcalib
-DECLARE_SOA_TABLE(ColSpCalib, "AOD", "COLSPCALIB", o2::soa::Index<>,
+DECLARE_SOA_TABLE(ColSpCalibs, "AOD", "COLSPCALIB", o2::soa::Index<>,
                   colspcalib::RunNumber,
                   colspcalib::Timestamp,
                   colspcalib::Cent,
@@ -87,6 +88,18 @@ DECLARE_SOA_TABLE(ColSpCalib, "AOD", "COLSPCALIB", o2::soa::Index<>,
                   colspcalib::ZncEnergyCommon,
                   colspcalib::ZnaEnergy,
                   colspcalib::ZncEnergy);
+
+using ColSpCalib = ColSpCalibs::iterator;
+
+namespace trackspcalib
+{
+DECLARE_SOA_INDEX_COLUMN(ColSpCalib, colSpCalib);
+} // namespace trackspcalib
+DECLARE_SOA_TABLE(TrackSpCalib, "AOD", "TRACKSPCALIB", o2::soa::Index<>,
+                  trackspcalib::ColSpCalibId,
+                  aod::track::Pt,
+                  aod::track::Eta,
+                  aod::track::Phi);
 
 namespace colspext
 {
@@ -159,7 +172,8 @@ enum V0Type {
 
 struct SpCalibTableProducer {
   // Table producer
-  Produces<aod::ColSpCalib> colSpCalibTable;
+  Produces<aod::ColSpCalibs> colSpCalibTable;
+  Produces<aod::TrackSpCalib> trackSPCalibTable;
 
   // Configurables
   // Collisions
@@ -167,12 +181,26 @@ struct SpCalibTableProducer {
   Configurable<float> cMaxZVtx{"cMaxZVtx", 10.0, "Max VtxZ cut"};
   Configurable<float> cMinCent{"cMinCent", 0., "Minumum Centrality"};
   Configurable<float> cMaxCent{"cMaxCent", 100.0, "Maximum Centrality"};
+  Configurable<int> cCentBins{"cCentBins", 100, "Number of bins in centrality axis"};
   Configurable<bool> cSel8Trig{"cSel8Trig", true, "Sel8 (T0A + T0C) Selection Run3"};
   Configurable<bool> cPileupReject{"cPileupReject", true, "Pileup rejection"};
   Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", true, "z-vtx time diff selection"};
+  Configurable<bool> cNoCollInTimeRangeStd{"cNoCollInTimeRangeStd", true, "No of collision in time range standard"};
+  Configurable<bool> cIsITSTPCVtx{"cIsITSTPCVtx", true, "ITS-TPC Vertex"};
   Configurable<bool> cIsGoodITSLayers{"cIsGoodITSLayers", true, "Good ITS Layers All"};
   Configurable<float> cMinOccupancy{"cMinOccupancy", 0, "Minimum FT0C Occupancy"};
-  Configurable<float> cMaxOccupancy{"cMaxOccupancy", 1e6, "Maximum FT0C Occupancy"};
+  Configurable<float> cMaxOccupancy{"cMaxOccupancy", 1e4, "Maximum FT0C Occupancy"};
+  Configurable<bool> capplyTdcCut{"capplyTdcCut", false, "Flag for TDC cut"};
+  Configurable<float> ctdcZnMin{"ctdcZnMin", -2.5, "Min ZN TDC cut"};
+  Configurable<float> ctdcZnMax{"ctdcZnMax", 2.5, "Max ZN TDC cut"};
+
+  // Tracks
+  Configurable<float> cTrackMinPt{"cTrackMinPt", 0.1, "p_{T} minimum"};
+  Configurable<float> cTrackMaxPt{"cTrackMaxPt", 10.0, "p_{T} maximum"};
+  Configurable<float> cTrackEtaCut{"cTrackEtaCut", 0.8, "Pseudorapidity cut"};
+  Configurable<bool> cTrackGlobal{"cTrackGlobal", true, "Global Track"};
+  Configurable<float> cTrackDcaXYCut{"cTrackDcaXYCut", 0.1, "DcaXY Cut"};
+  Configurable<float> cTrackDcaZCut{"cTrackDcaZCut", 1., "DcaXY Cut"};
 
   // Histogram Registry.
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -183,9 +211,10 @@ struct SpCalibTableProducer {
 
   void init(InitContext const&)
   {
-    // Histogram collision
-    histos.add("hCent", "Centrality", kTH1F, {{100, 0., 100., "FT0C%"}});
+    // Histogram collisions and tracks
+    histos.add("hCent", "Centrality", kTH1F, {{cCentBins, 0., 100., "FT0C%"}});
     histos.add("hVz", "V_{z}", kTH1F, {{100, -10., 10., "V_{z}(cm)"}});
+    histos.add("hPt", "pT", kTH1F, {{200, 0, 20, "p_{T}(GeV/#it{c})"}});
   }
 
   template <typename C>
@@ -204,7 +233,7 @@ struct SpCalibTableProducer {
       return false;
     }
 
-    if (col.ft0cOccupancyInTimeRange() < cMinOccupancy || col.ft0cOccupancyInTimeRange() > cMaxOccupancy) { // Occupancy cut
+    if (col.trackOccupancyInTimeRange() < cMinOccupancy || col.trackOccupancyInTimeRange() > cMaxOccupancy) { // Occupancy cut
       return false;
     }
 
@@ -213,6 +242,14 @@ struct SpCalibTableProducer {
     }
 
     if (cZVtxTimeDiff && !col.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)) { // ZvtxFT0 vs PV
+      return false;
+    }
+
+    if (cNoCollInTimeRangeStd && !col.selection_bit(aod::evsel::kNoCollInTimeRangeStandard)) { // No collision in standard time range
+      return false;
+    }
+
+    if (cIsITSTPCVtx && !col.selection_bit(aod::evsel::kIsVertexITSTPC)) { // ITS+TPC vertex
       return false;
     }
 
@@ -226,8 +263,41 @@ struct SpCalibTableProducer {
     return true;
   }
 
-  template <typename B, typename C>
-  void analyzeCollision(B const& bc, C const& collision)
+  template <typename C>
+  bool selZdcHit(C const& zdc)
+  {
+    if (capplyTdcCut) { // a narrow TDC window is set
+      if ((zdc.timeZNC() <= ctdcZnMin) || (zdc.timeZNC() >= ctdcZnMax)) {
+        return false;
+      }
+      if ((zdc.timeZNA() <= ctdcZnMin) || (zdc.timeZNA() >= ctdcZnMax)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Track Selection
+  template <typename T>
+  bool selectTrack(T const& track)
+  {
+    if (track.pt() <= cTrackMinPt || track.pt() >= cTrackMaxPt || std::abs(track.eta()) >= cTrackEtaCut) {
+      return false;
+    }
+
+    if (cTrackGlobal && !track.isGlobalTrackWoDCA()) {
+      return false;
+    }
+
+    if (std::abs(track.dcaXY()) >= cTrackDcaXYCut || std::abs(track.dcaZ()) >= cTrackDcaZCut) {
+      return false;
+    }
+
+    return true;
+  }
+
+  template <typename B, typename C, typename T>
+  void analyzeCollision(B const& bc, C const& collision, T const& tracks)
   {
     // Check zdc
     if (!bc.has_zdc()) {
@@ -243,6 +313,10 @@ struct SpCalibTableProducer {
     posZ = collision.posZ();
 
     auto zdc = bc.zdc();
+    if (!selZdcHit(zdc)) {
+      return;
+    }
+
     std::vector<float> znaEnergy, zncEnergy;
     for (int i = 0; i < kXYAC; ++i) {
       znaEnergy.push_back(zdc.energySectorZNA()[i]);
@@ -260,22 +334,31 @@ struct SpCalibTableProducer {
     histos.fill(HIST("hCent"), cent);
     histos.fill(HIST("hVz"), posZ);
     colSpCalibTable(runNum, timestamp, cent, posX, posY, posZ, znaEnergyCommon, zncEnergyCommon, znaEnergy, zncEnergy);
+
+    for (auto const& track : tracks) {
+      if (!selectTrack(track)) {
+        continue;
+      }
+      histos.fill(HIST("hPt"), track.pt());
+      trackSPCalibTable(colSpCalibTable.lastIndex(), track.pt(), track.eta(), track.phi());
+    }
   }
 
   using BCsRun3 = soa::Join<aod::BCsWithTimestamps, aod::Run3MatchedToBCSparse>;
   using CollisionsRun3 = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::CentFT0Ms, aod::CentFV0As, aod::TPCMults, aod::PVMults, aod::MultsGlobal, aod::MultsExtra>;
+  using Tracks = soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA, aod::TOFSignal, aod::pidTPCEl, aod::pidTPCPi, aod::pidTOFPi, aod::pidTPCKa, aod::pidTOFKa, aod::pidTPCPr, aod::pidTOFPr>;
 
   void processDummy(CollisionsRun3::iterator const&) {}
 
   PROCESS_SWITCH(SpCalibTableProducer, processDummy, "Dummy process", true);
 
-  void processFEP(CollisionsRun3::iterator const& collision, BCsRun3 const&, aod::Zdcs const&)
+  void processFEP(CollisionsRun3::iterator const& collision, BCsRun3 const&, aod::Zdcs const&, Tracks const& tracks)
   {
     // Get bunch crossing
     auto bc = collision.template foundBC_as<BCsRun3>();
     runNum = collision.template foundBC_as<BCsRun3>().runNumber();
     timestamp = collision.template foundBC_as<BCsRun3>().timestamp();
-    analyzeCollision(bc, collision);
+    analyzeCollision(bc, collision, tracks);
   }
 
   PROCESS_SWITCH(SpCalibTableProducer, processFEP, "Flow Event Plane Table Producer", false);
@@ -292,12 +375,20 @@ struct SpectatorPlaneTableProducer {
   Configurable<float> cMaxZVtx{"cMaxZVtx", 10.0, "Max VtxZ cut"};
   Configurable<float> cMinCent{"cMinCent", 0., "Minumum Centrality"};
   Configurable<float> cMaxCent{"cMaxCent", 100.0, "Maximum Centrality"};
+  Configurable<int> cCentBins{"cCentBins", 100, "Number of bins in centrality axis"};
   Configurable<bool> cSel8Trig{"cSel8Trig", true, "Sel8 (T0A + T0C) Selection Run3"};
   Configurable<bool> cPileupReject{"cPileupReject", true, "Pileup rejection"};
   Configurable<bool> cZVtxTimeDiff{"cZVtxTimeDiff", true, "z-vtx time diff selection"};
+  Configurable<bool> cNoCollInTimeRangeStd{"cNoCollInTimeRangeStd", true, "No of collision in time range standard"};
+  Configurable<bool> cIsITSTPCVtx{"cIsITSTPCVtx", true, "ITS-TPC Vertex"};
   Configurable<bool> cIsGoodITSLayers{"cIsGoodITSLayers", true, "Good ITS Layers All"};
   Configurable<float> cMinOccupancy{"cMinOccupancy", 0, "Minimum FT0C Occupancy"};
-  Configurable<float> cMaxOccupancy{"cMaxOccupancy", 1e6, "Maximum FT0C Occupancy"};
+  Configurable<float> cMaxOccupancy{"cMaxOccupancy", 1e4, "Maximum FT0C Occupancy"};
+  Configurable<bool> capplyTdcCut{"capplyTdcCut", false, "Flag for TDC cut"};
+  Configurable<float> ctdcZnMin{"ctdcZnMin", -2.5, "Min ZN TDC cut"};
+  Configurable<float> ctdcZnMax{"ctdcZnMax", 2.5, "Max ZN TDC cut"};
+
+  ConfigurableAxis axisVarCent{"axisVarCent", {VARIABLE_WIDTH, 0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 100}, "Variable width centrality bins"};
 
   // Coarse binning factor
   Configurable<int> cAxisCBF{"cAxisCBF", 10, "Coarse Bin Factor"};
@@ -313,6 +404,7 @@ struct SpectatorPlaneTableProducer {
   Configurable<bool> cRecentVxVy{"cRecentVxVy", true, "Vx / Vy recentering"};
 
   // Corrections
+
   Configurable<bool> cLoadCorrection{"cLoadCorrection", true, "Load corrections"};
   Configurable<bool> cDoGainCalib{"cDoGainCalib", true, "Gain Calib Flag"};
   Configurable<bool> cUseAlphaZDC{"cUseAlphaZDC", true, "Use Alpha ZDC"};
@@ -327,7 +419,6 @@ struct SpectatorPlaneTableProducer {
   // Tracks
   Configurable<float> cTrackMinPt{"cTrackMinPt", 0.1, "p_{T} minimum"};
   Configurable<float> cTrackMaxPt{"cTrackMaxPt", 10.0, "p_{T} maximum"};
-  Configurable<int> cNEtaBins{"cNEtaBins", 7, "# of eta bins"};
   Configurable<float> cTrackEtaCut{"cTrackEtaCut", 0.8, "Pseudorapidity cut"};
   Configurable<bool> cTrackGlobal{"cTrackGlobal", true, "Global Track"};
   Configurable<float> cTrackDcaXYCut{"cTrackDcaXYCut", 0.1, "DcaXY Cut"};
@@ -340,9 +431,15 @@ struct SpectatorPlaneTableProducer {
   Configurable<float> cTpcRejCut{"cTpcRejCut", 3, "TPC Rej Cut"};
   Configurable<float> cTofNSigmaCut{"cTofNSigmaCut", 2, "TOF NSigma Cut"};
   Configurable<float> cTofRejCut{"cTofRejCut", 3, "TOF Rej Cut"};
-  Configurable<float> cPionPtCut{"cPionPtCut", 0.6, "Pion TPC pT cutoff"};
-  Configurable<float> cKaonPtCut{"cKaonPtCut", 0.6, "Kaon TPC pT cutoff"};
-  Configurable<float> cProtonPtCut{"cProtonPtCut", 1.1, "Proton TPC pT cutoff"};
+  Configurable<float> cPionpTpcMin{"cPionpTpcMin", 0.1, "Pion Minimum momentum"};
+  Configurable<float> cPionpTpcMax{"cPionpTpcMax", 0.6, "Pion pTpc cutoff"};
+  Configurable<float> cPionPtofMax{"cPionPtofMax", 2.5, "Pion Maximum momentum"};
+  Configurable<float> cKaonpTpcMin{"cKaonpTpcMin", 0.25, "Kaon Minimum momentum"};
+  Configurable<float> cKaonpTpcMax{"cKaonpTpcMax", 0.6, "Kaon pTpc cutoff"};
+  Configurable<float> cKaonPtofMax{"cKaonPtofMax", 2.5, "Kaon Maximum momentum"};
+  Configurable<float> cProtonpTpcMin{"cProtonpTpcMin", 0.6, "Proton Minimum momentum"};
+  Configurable<float> cProtonpTpcMax{"cProtonpTpcMax", 1.0, "Proton pTpc cutoff"};
+  Configurable<float> cProtonPtofMax{"cProtonPtofMax", 5.0, "Proton Maximum momentum"};
 
   // Initialize CCDB Service
   Service<o2::ccdb::BasicCCDBManager> ccdbService{};
@@ -389,7 +486,7 @@ struct SpectatorPlaneTableProducer {
     // Define axes
     const AxisSpec axisZDCEnergy{500, 0, 500, "ZD[AC] Signal"};
 
-    const AxisSpec axisCent{100, 0., 100, "FT0C%"};
+    const AxisSpec axisCent{cCentBins, 0., 100, "FT0C%"};
     const AxisSpec axisVx{cAxisVxyBins, cAxisVxMin, cAxisVxMax, "V_{X}(cm)"};
     const AxisSpec axisVy{cAxisVxyBins, cAxisVyMin, cAxisVyMax, "V_{Y}(cm)"};
     const AxisSpec axisVz{cAxisVzBins, cMinZVtx, cMaxZVtx, "V_{Z}(cm)"};
@@ -468,6 +565,7 @@ struct SpectatorPlaneTableProducer {
 
     // Directed flow QXY vector
     histos.add("DF/hQaQc", "X^{A}_{1}X^{C}_{1} + Y^{A}_{1}Y^{C}_{1}", kTProfile, {axisCent});
+    histos.add("DF/hQaQcVarCent", "X^{A}_{1}X^{C}_{1} + Y^{A}_{1}Y^{C}_{1}", kTProfile, {axisVarCent});
   }
 
   // Select collsion
@@ -487,7 +585,7 @@ struct SpectatorPlaneTableProducer {
       return false;
     }
 
-    if (col.ft0cOccupancyInTimeRange() < cMinOccupancy || col.ft0cOccupancyInTimeRange() > cMaxOccupancy) { // Occupancy cut
+    if (col.trackOccupancyInTimeRange() < cMinOccupancy || col.trackOccupancyInTimeRange() > cMaxOccupancy) { // Occupancy cut
       return false;
     }
 
@@ -499,6 +597,14 @@ struct SpectatorPlaneTableProducer {
       return false;
     }
 
+    if (cNoCollInTimeRangeStd && !col.selection_bit(aod::evsel::kNoCollInTimeRangeStandard)) { // No collision in standard time range
+      return false;
+    }
+
+    if (cIsITSTPCVtx && !col.selection_bit(aod::evsel::kIsVertexITSTPC)) { // ITS+TPC vertex
+      return false;
+    }
+
     if (cIsGoodITSLayers && !col.selection_bit(aod::evsel::kIsGoodITSLayersAll)) { // All ITS layer active
       return false;
     }
@@ -506,6 +612,20 @@ struct SpectatorPlaneTableProducer {
     // Set Multiplicity
     mult = col.multTPC();
 
+    return true;
+  }
+
+  template <typename C>
+  bool selZdcHit(C const& zdc)
+  {
+    if (capplyTdcCut) { // a narrow TDC window is set
+      if ((zdc.timeZNC() <= ctdcZnMin) || (zdc.timeZNC() >= ctdcZnMax)) {
+        return false;
+      }
+      if ((zdc.timeZNA() <= ctdcZnMin) || (zdc.timeZNA() >= ctdcZnMax)) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -699,10 +819,17 @@ struct SpectatorPlaneTableProducer {
 
     // Zdc information
     auto zdc = bc.zdc();
+
+    if (!selZdcHit(zdc)) {
+      return false;
+    }
     auto znaEnergy = zdc.energySectorZNA();
     auto zncEnergy = zdc.energySectorZNC();
     auto znaEnergyCommon = zdc.energyCommonZNA();
     auto zncEnergyCommon = zdc.energyCommonZNC();
+
+    // Change in 3rd tower energy due to spurious peaks
+    zncEnergy[2] = zncEnergyCommon - zncEnergy[0] - zncEnergy[1] - zncEnergy[3];
 
     // Check energy deposits
     if (znaEnergyCommon <= 0 || zncEnergyCommon <= 0 || znaEnergy[0] <= 0 || znaEnergy[1] <= 0 || znaEnergy[2] <= 0 || znaEnergy[3] <= 0 || zncEnergy[0] <= 0 || zncEnergy[1] <= 0 || zncEnergy[2] <= 0 || zncEnergy[3] <= 0) {
@@ -816,15 +943,16 @@ struct SpectatorPlaneTableProducer {
   }
 
   template <ParticleType part1, ParticleType part2, ParticleType part3>
-  bool checkTrackPid(float const& ptCut, float const& trackPt, std::vector<float> const& vTpcNsig, std::vector<float> const& vTofNsig, bool const& tofFlag)
+  bool checkTrackPid(float const& pTpcMinCut, float const& pTpcMaxCut, float const& PtofMaxCut, float const& pTpc, float const& Ptof, std::vector<float> const& vTpcNsig, std::vector<float> const& vTofNsig, bool const& tofFlag)
   {
+
     bool retFlag = false;
-    if (tofFlag) {
+    if (tofFlag && pTpc > pTpcMinCut && Ptof < PtofMaxCut) {
       if (vTofNsig[part1] < cTofNSigmaCut && vTofNsig[part2] > cTofRejCut && vTofNsig[part3] > cTofRejCut && vTpcNsig[part1] < cTpcNSigmaCut) {
         retFlag = true;
       }
     } else {
-      if (trackPt < ptCut && vTpcNsig[part1] < cTpcNSigmaCut && vTpcNsig[part2] > cTpcRejCut && vTpcNsig[part3] > cTpcRejCut) {
+      if (pTpc > pTpcMinCut && pTpc < pTpcMaxCut && vTpcNsig[part1] < cTpcNSigmaCut && vTpcNsig[part2] > cTpcRejCut && vTpcNsig[part3] > cTpcRejCut) {
         retFlag = true;
       }
     }
@@ -840,20 +968,22 @@ struct SpectatorPlaneTableProducer {
     }
 
     // Pion, Kaon, Proton Identification
-    std::vector<float> vPtCut = {cPionPtCut, cKaonPtCut, cProtonPtCut};
+    std::vector<float> vpTpcMinCut = {cPionpTpcMin, cKaonpTpcMin, cProtonpTpcMin};
+    std::vector<float> vpTpcMaxCut = {cPionpTpcMax, cKaonpTpcMax, cProtonpTpcMax};
+    std::vector<float> vPtofMaxCut = {cPionPtofMax, cKaonPtofMax, cProtonPtofMax};
     std::vector<float> vTpcNsig = {std::abs(track.tpcNSigmaPi()), std::abs(track.tpcNSigmaKa()), std::abs(track.tpcNSigmaPr())};
     std::vector<float> vTofNsig = {std::abs(track.tofNSigmaPi()), std::abs(track.tofNSigmaKa()), std::abs(track.tofNSigmaPr())};
 
     if (partType == kPi) {
-      return checkTrackPid<kPi, kKa, kPr>(vPtCut[kPi], track.pt(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kPi, kKa, kPr>(vpTpcMinCut[kPi], vpTpcMaxCut[kPi], vPtofMaxCut[kPi], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     if (partType == kKa) {
-      return checkTrackPid<kKa, kPi, kPr>(vPtCut[kKa], track.pt(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kKa, kPi, kPr>(vpTpcMinCut[kKa], vpTpcMaxCut[kKa], vPtofMaxCut[kKa], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     if (partType == kPr) {
-      return checkTrackPid<kPr, kPi, kKa>(vPtCut[kPr], track.pt(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kPr, kPi, kKa>(vpTpcMinCut[kPr], vpTpcMaxCut[kPr], vPtofMaxCut[kPr], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     return false;
@@ -901,6 +1031,7 @@ struct SpectatorPlaneTableProducer {
       // Directed flow QXY vector
       float qac = (vSP[kXa] * vSP[kXc]) + (vSP[kYa] * vSP[kYc]);
       histos.fill(HIST("DF/hQaQc"), cent, qac);
+      histos.fill(HIST("DF/hQaQcVarCent"), cent, qac);
     }
 
     // Fill table
@@ -925,7 +1056,9 @@ struct SpectatorPlaneTableProducer {
 
 struct FlowEventPlane {
   // Tracks
-  Configurable<int> cEtaBins{"cEtaBins", 5, "# of eta bins"};
+  Configurable<int> cEtaBinsCharged{"cEtaBinsCharged", 5, "# of eta bins"};
+  Configurable<int> cEtaBinsHadrons{"cEtaBinsHadrons", 5, "# of eta bins"};
+  Configurable<int> cEtaBinsStrange{"cEtaBinsStrange", 5, "# of eta bins"};
   Configurable<float> cEtaCut{"cEtaCut", 0.8, "Rapidity cut"};
 
   // Pi,Ka,Pr
@@ -960,6 +1093,14 @@ struct FlowEventPlane {
   Configurable<float> cLambdaMinPt{"cLambdaMinPt", 0.6, "Lambda Min pT"};
   Configurable<float> cLambdaMaxPt{"cLambdaMaxPt", 6.0, "Lambda Max pT"};
 
+  // Resolution correction [sqrt(|Qa.Qc|) from CCDB]
+  Configurable<bool> cDoResCorr{"cDoResCorr", true, "Divide u.Q by sqrt(|Qa.Qc|)"};
+  Configurable<std::string> cCcdbUrl{"cCcdbUrl", "http://ccdb-test.cern.ch:8080", "url of ccdb"};
+  Configurable<std::string> cCcdbPath{"cCcdbPath", "Users/y/ypatley/DFOO", "Path for ccdb-object"};
+  Configurable<int64_t> nolaterthan{"nolaterthan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
+
+  ConfigurableAxis axisVarCent{"axisVarCent", {VARIABLE_WIDTH, 0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 100}, "Variable width centrality bins"};
+
   // Histogram registry: an object to hold your histograms
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
@@ -967,16 +1108,32 @@ struct FlowEventPlane {
   float cent = 0.;
   std::array<float, 4> vSP = {0., 0., 0., 0.};
 
+  // CCDB service and resolution histogram
+  Service<o2::ccdb::BasicCCDBManager> ccdbService{};
+  TH1F* hSqrtQaQc = nullptr;
+  int cRunNum = 0, lRunNum = 0;
+
   void init(InitContext const&)
   {
+
+    // Set CCDB url
+    ccdbService->setURL(cCcdbUrl.value);
+    ccdbService->setCaching(true);
+    ccdbService->setLocalObjectValidityChecking();
+    ccdbService->setCreatedNotAfter(nolaterthan.value);
+
     // Define axes
-    const AxisSpec axisCent{100, 0., 100, "FT0C%"};
+    // const AxisSpec axisCent{100, 0., 100, "FT0C%"};
 
     const AxisSpec axisXYac{600, -6, 6, "Q^{t}Q^{p}"};
     const AxisSpec axisV1{400, -4, 4, "v_{1}"};
 
     const AxisSpec axisTrackPt{100, 0., 10., "p_{T} (GeV/#it{c})"};
-    const AxisSpec axisTrackEta{cEtaBins, -0.8, 0.8, "#eta"};
+    const AxisSpec axisTrackpTOF(100, 0, 5, "p_{TOF} (GeV/#it{c})");
+    const AxisSpec axisTrackpTpc(80, 0, 4, "p_{TPC} (GeV/#it{c})");
+    const AxisSpec axisTrackEtaCharged{cEtaBinsCharged, -0.8, 0.8, "#etaCharged"};
+    const AxisSpec axisTrackEtaHadrons{cEtaBinsHadrons, -0.8, 0.8, "#etaHadrons"};
+    const AxisSpec axisTrackEtaStrange{cEtaBinsStrange, -0.8, 0.8, "#etaStrange"};
     const AxisSpec axisTrackDcaXY{60, -0.15, 0.15, "DCA_{XY}"};
     const AxisSpec axisTrackDcaZ{230, -1.15, 1.15, "DCA_{XY}"};
     const AxisSpec axisTrackdEdx{360, 20, 200, "#frac{dE}{dx}"};
@@ -1004,36 +1161,44 @@ struct FlowEventPlane {
       histos.add("TrackQA/hPtDcaXY", "DCA_{XY} vs p_{T}", kTH2F, {axisTrackPt, axisTrackDcaXY});
       histos.add("TrackQA/hPtDcaZ", "DCA_{Z} vs p_{T}", kTH2F, {axisTrackPt, axisTrackDcaZ});
       histos.add("TrackQA/hTrackTPCdEdX", "hTrackTPCdEdX", kTH2F, {axisMomPID, axisdEdx});
-      histos.add("DF/hAQu", "u_{x}X^{A}_{1} + u_{y}Y^{A}_{1}", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("DF/hCQu", "u_{x}X^{C}_{1} + u_{y}Y^{C}_{1}", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("DF/hAQuPos", "u_{x}X^{A}_{1} + u_{y}Y^{A}_{1}", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("DF/hCQuPos", "u_{x}X^{C}_{1} + u_{y}Y^{C}_{1}", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("DF/hAQuNeg", "u_{x}X^{A}_{1} + u_{y}Y^{A}_{1}", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("DF/hCQuNeg", "u_{x}X^{C}_{1} + u_{y}Y^{C}_{1}", kTProfile2D, {axisCent, axisTrackEta});
+      histos.add("DF/hAQu", "u_{x}X^{A}_{1} + u_{y}Y^{A}_{1}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hCQu", "u_{x}X^{C}_{1} + u_{y}Y^{C}_{1}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hAQuPos", "u_{x}X^{A}_{1} + u_{y}Y^{A}_{1}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hCQuPos", "u_{x}X^{C}_{1} + u_{y}Y^{C}_{1}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hAQuNeg", "u_{x}X^{A}_{1} + u_{y}Y^{A}_{1}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hCQuNeg", "u_{x}X^{C}_{1} + u_{y}Y^{C}_{1}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+
+      histos.add("DF/hResVsCent", "#sqrt{|#LTQ_{A}Q_{C}#GT|} used", kTProfile, {{100, 0., 100., "FT0C%"}});
+      histos.add("DF/hV1A", "(u_{x}X^{A}_{1} + u_{y}Y^{A}_{1}) / #sqrt{|#LTQ_{A}Q_{C}#GT|}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hV1C", "(u_{x}X^{C}_{1} + u_{y}Y^{C}_{1}) / #sqrt{|#LTQ_{A}Q_{C}#GT|}", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hV1APos", "v_{1}^{A} (+)", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hV1CPos", "v_{1}^{C} (+)", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hV1ANeg", "v_{1}^{A} (-)", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
+      histos.add("DF/hV1CNeg", "v_{1}^{C} (-)", kTProfile2D, {axisVarCent, axisTrackEtaCharged});
     }
 
     // Identified hadrons
     if (doprocessIdFlow) {
-      histos.add("PartId/Pion/hdEdX", "dE/dx vs pT", kTH2F, {axisMomPID, axisTrackdEdx});
-      histos.add("PartId/Pion/hTOFSignal", "#beta_{TOF} vs p_{T}", kTH2F, {axisMomPID, axisTrackTofSignal});
-      histos.add("PartId/Pion/hTPCNSigma", "n#sigma_{TPC} vs p_{T}", kTH2F, {axisMomPID, axisTrackNSigma});
-      histos.add("PartId/Pion/hTOFNSigma", "n#sigma_{TOF} vs p_{T}", kTH2F, {axisMomPID, axisTrackNSigma});
-      histos.add("PartId/Pion/hAQuPos", "PartId/Pion/hAQuPos", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("PartId/Pion/hAQuNeg", "PartId/Pion/hAQuNeg", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("PartId/Pion/hCQuPos", "PartId/Pion/hCQuPos", kTProfile2D, {axisCent, axisTrackEta});
-      histos.add("PartId/Pion/hCQuNeg", "PartId/Pion/hCQuNeg", kTProfile2D, {axisCent, axisTrackEta});
+      histos.add("PartId/Pion/hdEdX", "dE/dx vs pT", kTH2F, {axisTrackpTpc, axisTrackdEdx});
+      histos.add("PartId/Pion/hTOFSignal", "#beta_{TOF} vs p_{T}", kTH2F, {axisTrackpTOF, axisTrackTofSignal});
+      histos.add("PartId/Pion/hTPCNSigma", "n#sigma_{TPC} vs p_{T}", kTH2F, {axisTrackpTpc, axisTrackNSigma});
+      histos.add("PartId/Pion/hTOFNSigma", "n#sigma_{TOF} vs p_{T}", kTH2F, {axisTrackpTOF, axisTrackNSigma});
+      histos.add("PartId/Pion/hAQuPos", "PartId/Pion/hAQuPos", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
+      histos.add("PartId/Pion/hAQuNeg", "PartId/Pion/hAQuNeg", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
+      histos.add("PartId/Pion/hCQuPos", "PartId/Pion/hCQuPos", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
+      histos.add("PartId/Pion/hCQuNeg", "PartId/Pion/hCQuNeg", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
       histos.addClone("PartId/Pion/", "PartId/Kaon/");
       histos.addClone("PartId/Pion/", "PartId/Proton/");
     }
 
     // Resonance
     if (doprocessResoFlow) {
-      histos.add("Reso/Phi/hSigCentEtaInvMass", "hUSCentEtaInvMass", kTH3F, {axisCent, axisTrackEta, axisPhiInvMass});
-      histos.add("Reso/Phi/hBkgCentEtaInvMass", "hLSCentEtaInvMass", kTH3F, {axisCent, axisTrackEta, axisPhiInvMass});
-      histos.add("Reso/Phi/Sig/hQuA", "hPhiQuA", kTProfile3D, {axisCent, axisTrackEta, axisPhiInvMass});
-      histos.add("Reso/Phi/Sig/hQuC", "hPhiQuC", kTProfile3D, {axisCent, axisTrackEta, axisPhiInvMass});
-      histos.add("Reso/Phi/Bkg/hQuA", "hPhiQuA", kTProfile3D, {axisCent, axisTrackEta, axisPhiInvMass});
-      histos.add("Reso/Phi/Bkg/hQuC", "hPhiQuC", kTProfile3D, {axisCent, axisTrackEta, axisPhiInvMass});
+      histos.add("Reso/Phi/hBkgCentEtaInvMass", "hLSCentEtaInvMass", kTH3F, {axisVarCent, axisTrackEtaStrange, axisPhiInvMass});
+      histos.add("Reso/Phi/hSigCentEtaInvMass", "hUSCentEtaInvMass", kTH3F, {axisVarCent, axisTrackEtaStrange, axisPhiInvMass});
+      histos.add("Reso/Phi/Sig/hQuA", "hPhiQuA", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisPhiInvMass});
+      histos.add("Reso/Phi/Sig/hQuC", "hPhiQuC", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisPhiInvMass});
+      histos.add("Reso/Phi/Bkg/hQuA", "hPhiQuA", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisPhiInvMass});
+      histos.add("Reso/Phi/Bkg/hQuC", "hPhiQuC", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisPhiInvMass});
     }
 
     // Lambda
@@ -1053,14 +1218,14 @@ struct FlowEventPlane {
       histos.add("V0/Lambda/QA/hPosNsigPiVsP", "TPC n#sigma Pos Prong", kTH2F, {axisMomPID, axisNsigma});
       histos.add("V0/Lambda/QA/hNegNsigPiVsP", "TPC n#sigma Neg Prong", kTH2F, {axisMomPID, axisNsigma});
       histos.addClone("V0/Lambda/", "V0/K0Short/");
-      histos.add("V0/Lambda/hMassVsRap", "hMassVsRap", kTH3F, {axisCent, axisTrackEta, axisLambdaInvMass});
-      histos.add("V0/Lambda/Flow/hQuA", "hQuA", kTProfile3D, {axisCent, axisTrackEta, axisLambdaInvMass});
-      histos.add("V0/Lambda/Flow/hQuC", "hQuC", kTProfile3D, {axisCent, axisTrackEta, axisLambdaInvMass});
+      histos.add("V0/Lambda/hMassVsRap", "hMassVsRap", kTH3F, {axisVarCent, axisTrackEtaStrange, axisLambdaInvMass});
+      histos.add("V0/Lambda/Flow/hQuA", "hQuA", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisLambdaInvMass});
+      histos.add("V0/Lambda/Flow/hQuC", "hQuC", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisLambdaInvMass});
       histos.addClone("V0/Lambda/", "V0/AntiLambda/");
       histos.addClone("V0/Lambda/", "V0/LambdaAntiLambda/");
-      histos.add("V0/K0Short/hMassVsRap", "hMassVsRap", kTH3F, {axisCent, axisTrackEta, axisK0ShortInvMass});
-      histos.add("V0/K0Short/Flow/hQuA", "hQuA", kTProfile3D, {axisCent, axisTrackEta, axisK0ShortInvMass});
-      histos.add("V0/K0Short/Flow/hQuC", "hQuC", kTProfile3D, {axisCent, axisTrackEta, axisK0ShortInvMass});
+      histos.add("V0/K0Short/hMassVsRap", "hMassVsRap", kTH3F, {axisVarCent, axisTrackEtaStrange, axisK0ShortInvMass});
+      histos.add("V0/K0Short/Flow/hQuA", "hQuA", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisK0ShortInvMass});
+      histos.add("V0/K0Short/Flow/hQuC", "hQuC", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisK0ShortInvMass});
     }
   }
 
@@ -1084,6 +1249,22 @@ struct FlowEventPlane {
     return true;
   }
 
+  // Load sqrt(|Qa.Qc|) vs centrality from CCDB
+  void loadResolution()
+  {
+    hSqrtQaQc = nullptr;
+    std::string ccdbPath = static_cast<std::string>(cCcdbPath) + "/QaQc" + "/Run" + std::to_string(cRunNum);
+    auto ccdbObj = ccdbService->getForTimeStamp<TList>(ccdbPath, nolaterthan.value);
+    if (!ccdbObj) {
+      LOGF(warning, "QaQc CCDB OBJECT NOT FOUND: %s", ccdbPath.c_str());
+      return;
+    }
+    hSqrtQaQc = dynamic_cast<TH1F*>(ccdbObj->FindObject("hSqrtQaQc"));
+    if (!hSqrtQaQc) {
+      LOGF(warning, "hSqrtQaQc not found in %s", ccdbPath.c_str());
+    }
+  }
+
   template <ParticleType part, typename T>
   void getIdFlow(T const& tracks)
   {
@@ -1103,11 +1284,11 @@ struct FlowEventPlane {
       } else {
         return;
       }
-      histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hdEdX"), track.pt(), track.tpcSignal());
-      histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hTPCNSigma"), track.pt(), tpcNsigma);
+      histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hdEdX"), track.tpcInnerParam(), track.tpcSignal());
+      histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hTPCNSigma"), track.tpcInnerParam(), tpcNsigma);
       if (track.hasTOF()) {
-        histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hTOFSignal"), track.pt(), track.beta());
-        histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hTOFNSigma"), track.pt(), tofNsigma);
+        histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hTOFSignal"), track.tofExpMom(), track.beta());
+        histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hTOFNSigma"), track.tofExpMom(), tofNsigma);
       }
 
       // Directed flow
@@ -1263,12 +1444,35 @@ struct FlowEventPlane {
 
   PROCESS_SWITCH(FlowEventPlane, processDummy, "Dummy process", true);
 
-  void processChargedFlow(CollisionsRun3::iterator const& collision, Tracks const&)
+  void processChargedFlow(CollisionsRun3::iterator const& collision, aod::BCsWithTimestamps const&, Tracks const&)
   {
+    // Load resolution on run change
+    if (cDoResCorr) {
+      cRunNum = collision.template bc_as<aod::BCsWithTimestamps>().runNumber();
+      if (lRunNum != cRunNum) {
+        loadResolution();
+        lRunNum = cRunNum;
+      }
+    }
+
     // Check collision
     if (!selCollision(collision, vSP)) {
       return;
     }
+
+    // Resolution for this event: sqrt(|Qa.Qc|) in its 1% centrality bin
+    float res = 1.;
+    if (cDoResCorr) {
+      if (!hSqrtQaQc) {
+        return;
+      }
+      res = hSqrtQaQc->GetBinContent(hSqrtQaQc->FindBin(cent));
+      if (res <= 0.) {
+        return;
+      }
+      histos.fill(HIST("DF/hResVsCent"), cent, res);
+    }
+
     // Loop over tracks
     auto chargedTracks = chargedTrackPartition->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
     float ux = 0., uy = 0., v1a = 0., v1c = 0.;
@@ -1284,15 +1488,24 @@ struct FlowEventPlane {
       v1a = ux * vSP[kXa] + uy * vSP[kYa];
       v1c = ux * vSP[kXc] + uy * vSP[kYc];
 
-      // Charged particle directed flow
+      // Charged particle u.Q (unchanged)
       histos.fill(HIST("DF/hAQu"), cent, track.eta(), v1a);
       histos.fill(HIST("DF/hCQu"), cent, track.eta(), v1c);
+
+      // Resolution corrected v1
+      histos.fill(HIST("DF/hV1A"), cent, track.eta(), v1a / res);
+      histos.fill(HIST("DF/hV1C"), cent, track.eta(), v1c / res);
+
       if (track.sign() > 0) {
         histos.fill(HIST("DF/hAQuPos"), cent, track.eta(), v1a);
         histos.fill(HIST("DF/hCQuPos"), cent, track.eta(), v1c);
+        histos.fill(HIST("DF/hV1APos"), cent, track.eta(), v1a / res);
+        histos.fill(HIST("DF/hV1CPos"), cent, track.eta(), v1c / res);
       } else {
         histos.fill(HIST("DF/hAQuNeg"), cent, track.eta(), v1a);
         histos.fill(HIST("DF/hCQuNeg"), cent, track.eta(), v1c);
+        histos.fill(HIST("DF/hV1ANeg"), cent, track.eta(), v1a / res);
+        histos.fill(HIST("DF/hV1CNeg"), cent, track.eta(), v1c / res);
       }
     }
   }

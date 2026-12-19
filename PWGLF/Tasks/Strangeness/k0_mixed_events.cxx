@@ -78,34 +78,37 @@ using RecoTracks = soa::Join<aod::Tracks, aod::TracksExtra,
                              aod::pidTOFFullDe, aod::pidTOFFullTr, aod::pidTOFFullHe,
                              aod::TrackSelection>;
 
-typedef std::shared_ptr<FilteredTracks::iterator> trkType;
-typedef std::shared_ptr<RecoTracks::iterator> trkTypeData;
+using TrackType = const FilteredTracks::iterator;
+using TrackTypePtr = std::shared_ptr<TrackType>;
+using TrackTypeData = const RecoTracks::iterator;
+using TrackTypeDataPtr = std::shared_ptr<TrackTypeData>;
 
-typedef std::shared_ptr<FilteredCollisions::iterator> colType;
+using ColType = const FilteredCollisions::iterator;
+using ColTypePtr = std::shared_ptr<ColType>;
 
-using MyFemtoPair = o2::aod::singletrackselector::FemtoPair<trkType>;
+using MyFemtoPair = o2::aod::singletrackselector::FemtoPair<TrackTypePtr>;
 
 class ResoPair : public MyFemtoPair
 {
  public:
-  ResoPair() {}
-  ResoPair(trkType const& first, trkType const& second) : MyFemtoPair(first, second)
+  ResoPair() = default;
+  ResoPair(TrackTypePtr const& first, TrackTypePtr const& second) : MyFemtoPair(first, second)
   {
     setPair(first, second);
   }
-  ResoPair(trkType const& first, trkType const& second, const bool& isidentical) : MyFemtoPair(first, second, isidentical) {}
+  ResoPair(TrackTypePtr const& first, TrackTypePtr const& second, const bool& isidentical) : MyFemtoPair(first, second, isidentical) {}
   bool isClosePair() const { return MyFemtoPair::IsClosePair(mDeltaEta, mDeltaPhi, mRadius); }
   void setEtaDiff(const float deta) { mDeltaEta = deta; }
   void setPhiStarDiff(const float dphi) { mDeltaPhi = dphi; }
   void setRadius(const float r) { mRadius = r; }
-  void setPair(trkType const& first, trkType const& second)
+  void setPair(TrackTypePtr const& first, TrackTypePtr const& second)
   {
     MyFemtoPair::SetPair(first, second);
     lDecayDaughter1.SetPtEtaPhiM(first->pt(), first->eta(), first->phi(), particle_mass(GetPDG1()));
     lDecayDaughter2.SetPtEtaPhiM(second->pt(), second->eta(), second->phi(), particle_mass(GetPDG2()));
     lResonance = lDecayDaughter1 + lDecayDaughter2;
   }
-  void setPair(trkTypeData const& first, trkTypeData const& second)
+  void setPair(TrackTypeDataPtr const& first, TrackTypeDataPtr const& second)
   {
     // MyFemtoPair::SetPair(first, second);
     lDecayDaughter1.SetPtEtaPhiM(first->pt(), first->eta(), first->phi(), particle_mass(GetPDG1()));
@@ -150,13 +153,13 @@ struct K0MixedEvents {
   Configurable<int> _sign_1{"sign_1", 1, "sign of the first particle in a pair"};
   Configurable<int> _particlePDG_1{"particlePDG_1", 2212, "PDG code of the first particle in a pair to perform PID for (only proton and deurton are supported now)"};
   Configurable<std::vector<float>> _tpcNSigma_1{"tpcNSigma_1", std::vector<float>{-3.0f, 3.0f}, "first particle PID: Nsigma range in TPC before the TOF is used"};
-  Configurable<float> _PIDtrshld_1{"PIDtrshld_1", 10.0, "first particle PID: value of momentum from which the PID is done with TOF (before that only TPC is used)"};
+  Configurable<float> PIDtrshld_1{"PIDtrshld_1", 10.0, "first particle PID: value of momentum from which the PID is done with TOF (before that only TPC is used)"};
   Configurable<std::vector<float>> _tofNSigma_1{"tofNSigma_1", std::vector<float>{-3.0f, 3.0f}, "first particle PID: Nsigma range in TOF"};
 
   Configurable<int> _sign_2{"sign_2", 1, "sign of the second particle in a pair"};
   Configurable<int> _particlePDG_2{"particlePDG_2", 2212, "PDG code of the second particle in a pair to perform PID for (only proton and deurton are supported now)"};
   Configurable<std::vector<float>> _tpcNSigma_2{"tpcNSigma_2", std::vector<float>{-3.0f, 3.0f}, "second particle PID: Nsigma range in TPC before the TOF is used"};
-  Configurable<float> _PIDtrshld_2{"PIDtrshld_2", 10.0, "second particle PID: value of momentum from which the PID is done with TOF (before that only TPC is used)"};
+  Configurable<float> PIDtrshld_2{"PIDtrshld_2", 10.0, "second particle PID: value of momentum from which the PID is done with TOF (before that only TPC is used)"};
   Configurable<std::vector<float>> _tofNSigma_2{"tofNSigma_2", std::vector<float>{-3.0f, 3.0f}, "second particle PID: Nsigma range in TOF"};
 
   Configurable<int> _particlePDGtoReject{"particlePDGtoRejectFromSecond", 0, "applied only if the particles are non-identical and only to the second particle in the pair!!!"};
@@ -191,7 +194,7 @@ struct K0MixedEvents {
   ConfigurableAxis dcaXyBinning{"dcaXyBinning", {100, -1.f, 1.f}, "dcaXY binning (Nbins, lowlimit, uplimit)"};
   ConfigurableAxis multPercentileBinning{"multPercentileBinning", {VARIABLE_WIDTH, 0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Binning in multiplicity percentile"};
 
-  bool IsIdentical;
+  bool IsIdentical{};
 
   std::pair<int, std::vector<float>> TPCcuts_1;
   std::pair<int, std::vector<float>> TOFcuts_1;
@@ -203,7 +206,7 @@ struct K0MixedEvents {
 
   Filter pFilter = o2::aod::singletrackselector::p > momentumCut.value.first&& o2::aod::singletrackselector::p < momentumCut.value.second;
   Filter etaFilter = nabs(o2::aod::singletrackselector::eta) < _eta;
-  Filter tpcTrkFilter = o2::aod::singletrackselector::tpcNClsFound >= _tpcNClsFound && o2::aod::singletrackselector::tpcNClsShared <= (uint8_t)_tpcNClsShared;
+  Filter tpcTrkFilter = o2::aod::singletrackselector::tpcNClsFound >= _tpcNClsFound && o2::aod::singletrackselector::tpcNClsShared <= static_cast<uint8_t>(_tpcNClsShared);
 
   // Filter itsNClsFilter = o2::aod::singletrackselector::itsNCls >= (uint8_t)_itsNCls;
 
@@ -311,7 +314,7 @@ struct K0MixedEvents {
 
   int mRunNumber = 0;
   float d_bz = 0.f;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   void initCCDB(aod::BCsWithTimestamps::iterator const& bc) // inspired by PWGLF/TableProducer/lambdakzerobuilder.cxx
   {
     if (mRunNumber == bc.runNumber()) {
@@ -369,8 +372,8 @@ struct K0MixedEvents {
   void mixTracks(Type const& tracks1, Type const& tracks2, const float centrality)
   {
     LOG(debug) << "Mixing tracks of two different events";
-    for (auto trk1 : tracks1) {
-      for (auto trk2 : tracks2) {
+    for (const auto& trk1 : tracks1) {
+      for (const auto& trk2 : tracks2) {
 
         Pair->setPair(trk1, trk2);
 
@@ -529,9 +532,9 @@ struct K0MixedEvents {
   void processDerived(FilteredTracks const& tracks, FilteredCollisions const& collisions)
   {
     LOG(debug) << "Processing " << collisions.size() << " collisions and " << tracks.size() << " tracks";
-    std::map<int64_t, std::vector<trkType>> selectedtracks_1;
-    std::map<int64_t, std::vector<trkType>> selectedtracks_2;
-    std::map<std::pair<int, int>, std::vector<colType>> mixbins;
+    std::map<int64_t, std::vector<TrackTypePtr>> selectedtracks_1;
+    std::map<int64_t, std::vector<TrackTypePtr>> selectedtracks_2;
+    std::map<std::pair<int, int>, std::vector<ColTypePtr>> mixbins;
     if (_particlePDG_1 == 0 || _particlePDG_2 == 0) {
       LOGF(fatal, "One of passed PDG is 0!!!");
     }
@@ -542,7 +545,7 @@ struct K0MixedEvents {
       registry.fill(HIST("multPerc"), collision.multPerc());
     }
 
-    for (auto track : tracks) {
+    for (const auto& track : tracks) {
       LOG(debug) << "Track index " << track.singleCollSelId();
       if (!isTrackSelected(track)) {
         continue;
@@ -558,8 +561,8 @@ struct K0MixedEvents {
       registry.fill(HIST("rapidity_first"), track.pt(), track.rapidity(particle_mass(_particlePDG_1)));
 
       if ((track.sign() == _sign_1) &&
-          (track.p() < _PIDtrshld_1 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_1) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_1))) { // filling the map: eventID <-> selected particles1
-        selectedtracks_1[track.singleCollSelId()].push_back(std::make_shared<decltype(track)>(track));
+          (track.p() < PIDtrshld_1 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_1) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_1))) { // filling the map: eventID <-> selected particles1
+        selectedtracks_1[track.singleCollSelId()].push_back(std::make_shared<TrackType>(track));
 
         registry.fill(HIST("p_first"), track.p());
         registry.fill(HIST("dcaXY_first"), track.pt(), track.dcaXY());
@@ -590,8 +593,8 @@ struct K0MixedEvents {
         continue;
       } else if ((track.sign() == _sign_2) &&
                  (_particlePDGtoReject != 0 || !o2::aod::singletrackselector::TOFselection(track, std::make_pair(_particlePDGtoReject, _rejectWithinNsigmaTOF))) &&
-                 (track.p() < _PIDtrshld_2 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_2) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_2))) { // filling the map: eventID <-> selected particles2 if (see condition above ^)
-        selectedtracks_2[track.singleCollSelId()].push_back(std::make_shared<decltype(track)>(track));
+                 (track.p() < PIDtrshld_2 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_2) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_2))) { // filling the map: eventID <-> selected particles2 if (see condition above ^)
+        selectedtracks_2[track.singleCollSelId()].push_back(std::make_shared<TrackType>(track));
 
         registry.fill(HIST("p_second"), track.p());
         registry.fill(HIST("dcaXY_second"), track.pt(), track.dcaXY());
@@ -619,7 +622,7 @@ struct K0MixedEvents {
       }
     }
 
-    for (auto collision : collisions) {
+    for (const auto& collision : collisions) {
       if (selectedtracks_1.find(collision.globalIndex()) == selectedtracks_1.end()) {
         if (IsIdentical)
           continue;
@@ -627,7 +630,7 @@ struct K0MixedEvents {
           continue;
       }
 
-      mixbins[std::pair<int, int>{round(collision.posZ() / _vertexbinwidth), floor(collision.mult() / _multbinwidth)}].push_back(std::make_shared<decltype(collision)>(collision));
+      mixbins[std::pair<int, int>{round(collision.posZ() / _vertexbinwidth), floor(collision.mult() / _multbinwidth)}].push_back(std::make_shared<ColType>(collision));
     }
 
     //====================================== mixing starts here ======================================
@@ -711,15 +714,15 @@ struct K0MixedEvents {
   {
     initCCDB(bcs.iteratorAt(0));
     LOG(debug) << "Processing " << collisions.size() << " collisions and " << tracks.size() << " tracks";
-    std::map<int64_t, std::vector<trkTypeData>> selectedtracks_1;
-    std::map<int64_t, std::vector<trkTypeData>> selectedtracks_2;
-    std::map<std::pair<int, int>, std::vector<std::shared_ptr<RecoCollisions::iterator>>> mixbins;
+    std::map<int64_t, std::vector<TrackTypeDataPtr>> selectedtracks_1;
+    std::map<int64_t, std::vector<TrackTypeDataPtr>> selectedtracks_2;
+    std::map<std::pair<int, int>, std::vector<std::shared_ptr<const RecoCollisions::iterator>>> mixbins;
     if (_particlePDG_1 == 0 || _particlePDG_2 == 0) {
       LOGF(fatal, "One of passed PDG is 0!!!");
     }
 
     registry.fill(HIST("Trks"), 2.f, tracks.size());
-    for (auto collision : collisions) {
+    for (const auto& collision : collisions) {
       if (!acceptEvent(collision))
         continue;
       LOG(debug) << "Collision index " << collision.globalIndex();
@@ -727,7 +730,7 @@ struct K0MixedEvents {
       registry.fill(HIST("multPerc"), collision.centFT0M());
     }
 
-    for (auto track : tracks) {
+    for (const auto& track : tracks) {
       if (!isTrackSelected(track)) {
         continue;
       }
@@ -756,8 +759,8 @@ struct K0MixedEvents {
       registry.fill(HIST("rapidity_first"), track.pt(), track.rapidity(particle_mass(_particlePDG_1)));
 
       if ((track.sign() == _sign_1) &&
-          (track.p() < _PIDtrshld_1 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_1) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_1))) { // filling the map: eventID <-> selected particles1
-        selectedtracks_1[track.collisionId()].push_back(std::make_shared<decltype(track)>(track));
+          (track.p() < PIDtrshld_1 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_1) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_1))) { // filling the map: eventID <-> selected particles1
+        selectedtracks_1[track.collisionId()].push_back(std::make_shared<TrackTypeData>(track));
 
         registry.fill(HIST("p_first"), track.p());
         registry.fill(HIST("dcaXY_first"), track.pt(), track.dcaXY());
@@ -788,8 +791,8 @@ struct K0MixedEvents {
         continue;
       } else if ((track.sign() == _sign_2) &&
                  (_particlePDGtoReject != 0 || !o2::aod::singletrackselector::TOFselection(track, std::make_pair(_particlePDGtoReject, _rejectWithinNsigmaTOF))) &&
-                 (track.p() < _PIDtrshld_2 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_2) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_2))) { // filling the map: eventID <-> selected particles2 if (see condition above ^)
-        selectedtracks_2[track.collisionId()].push_back(std::make_shared<decltype(track)>(track));
+                 (track.p() < PIDtrshld_2 ? o2::aod::singletrackselector::TPCselection<false>(track, TPCcuts_2) : o2::aod::singletrackselector::TOFselection(track, TOFcuts_2))) { // filling the map: eventID <-> selected particles2 if (see condition above ^)
+        selectedtracks_2[track.collisionId()].push_back(std::make_shared<TrackTypeData>(track));
 
         registry.fill(HIST("p_second"), track.p());
         registry.fill(HIST("dcaXY_second"), track.pt(), track.dcaXY());
@@ -817,7 +820,7 @@ struct K0MixedEvents {
       }
     }
 
-    for (auto collision : collisions) {
+    for (const auto& collision : collisions) {
       if (selectedtracks_1.find(collision.globalIndex()) == selectedtracks_1.end()) {
         if (IsIdentical)
           continue;
@@ -825,7 +828,7 @@ struct K0MixedEvents {
           continue;
       }
 
-      mixbins[std::pair<int, int>{round(collision.posZ() / _vertexbinwidth), floor(collision.multNTracksPVeta1() / _multbinwidth)}].push_back(std::make_shared<decltype(collision)>(collision));
+      mixbins[std::pair<int, int>{round(collision.posZ() / _vertexbinwidth), floor(collision.multNTracksPVeta1() / _multbinwidth)}].push_back(std::make_shared<const RecoCollisions::iterator>(collision));
     }
 
     //====================================== mixing starts here ======================================
@@ -907,7 +910,7 @@ struct K0MixedEvents {
   using RecoMCTracks = soa::Join<RecoTracks, aod::McTrackLabels>;
   using GenMCCollisions = soa::Join<aod::McCollisions, aod::McCentFT0Ms>;
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   Preslice<aod::McParticles> perMCCol = aod::mcparticle::mcCollisionId;
   Preslice<RecoMCTracks> perCollision = aod::track::collisionId;
   SliceCache cache;

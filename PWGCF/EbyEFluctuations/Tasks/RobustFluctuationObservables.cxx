@@ -110,7 +110,7 @@ struct RobustFluctuationObservables {
   float prev_mult = -1;
   float prev_globTrkContrib = -1;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int64_t bcSOR = -1; // global bc of the start of the first orbit
   int64_t orbitSOR = -1;
@@ -121,10 +121,10 @@ struct RobustFluctuationObservables {
   uint32_t nOrbitsPerTF = 0;
 
   // functions for parametrized cuts on pT vs phi plots
-  TF1* fPhiCutExpPosHigh;
-  TF1* fPhiCutExpPosLow;
-  TF1* fPhiCutExpNegHigh;
-  TF1* fPhiCutExpNegLow;
+  TF1* fPhiCutExpPosHigh{};
+  TF1* fPhiCutExpPosLow{};
+  TF1* fPhiCutExpNegHigh{};
+  TF1* fPhiCutExpNegLow{};
   double constPhiShift = 0.175;
   double ptTPCsectorCut = 0.4;
 
@@ -201,10 +201,10 @@ struct RobustFluctuationObservables {
   vector<std::shared_ptr<TH1>> pHistPtStudy1D;
 
   //
-  TF1* funcCutEventsByMultPVvsV0A;
-  TF1* funcCutEventsByMultPVvsT0C;
+  TF1* funcCutEventsByMultPVvsV0A{};
+  TF1* funcCutEventsByMultPVvsT0C{};
 
-  TF1* funcCutEventsByMultPVvsV0A_anotherTrend; // Pb-Pb
+  TF1* funcCutEventsByMultPVvsV0A_anotherTrend{}; // Pb-Pb
 
   void init(InitContext const&)
   {
@@ -1157,7 +1157,7 @@ struct RobustFluctuationObservables {
       orbitSOR = orbitSOR / nOrbitsPerTF * nOrbitsPerTF; // - 1;
       bcSOR = orbitSOR * nBCsPerOrbit;
 
-      magneticField = 1;
+      // magneticField = 1; // FIXME: unused
       static o2::parameters::GRPMagField* grpo = nullptr;
       grpo = ccdb->getForTimeStamp<o2::parameters::GRPMagField>("GLO/Config/GRPMagField", ts);
       if (grpo == nullptr) {
@@ -1699,7 +1699,7 @@ struct RobustFluctuationObservables {
     histosEvent.fill(HIST("h2D_diffFoundBC_vs_BC"), collBC, diffFoundBC_vs_BC);
 
     if (collision.has_foundBC())
-      histosEvent.fill(HIST("h2D_diffFoundBC_vs_BC_inTF"), collBC, static_cast<int64_t>(foundBcInTF) - static_cast<int64_t>(bcInTF));
+      histosEvent.fill(HIST("h2D_diffFoundBC_vs_BC_inTF"), collBC, foundBcInTF - bcInTF);
 
     // with FT0 conditions
     if (isFT0) {
@@ -2309,7 +2309,7 @@ struct RobustFluctuationObservables {
   } // end of processRobustFluctuationObservables()
 
   // shortcut function to fill 2D histograms
-  void fillHistForThisCut(string cutName, int multNTracksPV, int multTrk, int nTracksGlobalAccepted, double multT0A, double multT0C, double multV0A, double /*t0cCentr*/, int bc)
+  void fillHistForThisCut(const string& cutName, int multNTracksPV, int multTrk, int nTracksGlobalAccepted, double multT0A, double multT0C, double multV0A, double /*t0cCentr*/, int bc)
   {
     // registry.get<TH1>(HIST("eta"))->Fill(track.eta());
     // arrPointers[histId][cutId]->Fill(xval, yval, weight);
@@ -2348,7 +2348,7 @@ struct RobustFluctuationObservables {
     // }
   }
 
-  void fillPtHistos(string strTrackType, float pt, int charge, float w, bool noTF, bool noROF)
+  void fillPtHistos(const string& strTrackType, float pt, int charge, float w, bool noTF, bool noROF)
   {
     fillPtHistosThisCut(strTrackType, "allBC", pt, charge, w);
 
@@ -2369,7 +2369,7 @@ struct RobustFluctuationObservables {
       fillPtHistosThisCut(strTrackType, "noTFandROFborder", pt, charge, w);
   }
 
-  void fillPtHistosThisCut(string strTrackType, string strEvSelType, float pt, int charge, float w)
+  void fillPtHistosThisCut(const string& strTrackType, const string& strEvSelType, float pt, int charge, float w)
   {
     string strPre = strTrackType + "/" + strEvSelType;
 

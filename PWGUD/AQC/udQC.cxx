@@ -41,6 +41,7 @@
 #include <TLorentzVector.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -62,11 +63,11 @@ struct UDQC {
   static constexpr std::string_view hcRelBCs[5] = {"CleanFIT2/BCFV0A", "CleanFIT2/BCFT0A", "CleanFIT2/BCFT0C", "CleanFIT2/BCFDDA", "CleanFIT2/BCFDDC"};
 
   // global variables
-  float maxdEdxTPC;
-  float maxdEdxTOF;
+  float maxdEdxTPC{};
+  float maxdEdxTOF{};
 
   // get a DGCutparHolder
-  DGCutparHolder diffCuts = DGCutparHolder();
+  DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> DGCuts{"DGCuts", {}, "DG event cuts"};
   Configurable<bool> withAmbTrackAnalysis{"ambiguousTracks", false, "with ambiguous tracks analysis"};
   Configurable<bool> withAmbFwdTrackAnalysis{"ambiguousFwdTracks", false, "with ambiguous forward tracks analysis"};
@@ -97,7 +98,7 @@ struct UDQC {
     // initialize global variables
     maxdEdxTPC = 0.;
     maxdEdxTOF = 0.;
-    diffCuts = (DGCutparHolder)DGCuts;
+    diffCuts = DGCutparHolder(DGCuts);
 
     // add histograms for the different process functions
     if (context.mOptions.get<bool>("processMain")) {
@@ -594,7 +595,7 @@ struct UDQC {
     // LOGF(debug, "<CleanFit. Collision %d", collision.globalIndex());
 
     // test influence of BCrange width using a series of NDtcoll
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto FITlims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     for (int NDtcoll = 0; NDtcoll < 20; NDtcoll++) {
@@ -654,7 +655,7 @@ struct UDQC {
       bcnum = collbc.globalBC() % o2::constants::lhc::LHCMaxBunches;
     }
     // test influence of BCrange width using a series of nMinBC
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto FITlims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     for (int nMinBC = 0; nMinBC < 20; nMinBC++) {
@@ -711,7 +712,7 @@ struct UDQC {
       return;
     }
 
-    for (auto fv0 : fv0s) {
+    for (const auto& fv0 : fv0s) {
       registry.get<TH1>(HIST("FV0/hV0A"))->Fill(fv0.time());
       // side A
       for (size_t ind = 0; ind < fv0.channel().size(); ind++) {
@@ -738,7 +739,7 @@ struct UDQC {
         registry.get<TH1>(HIST("FT0/hT0AC"))->Fill(collision.t0AC());
       }
     }
-    for (auto ft0 : ft0s) {
+    for (const auto& ft0 : ft0s) {
       registry.get<TH1>(HIST("FT0/hT0A"))->Fill(ft0.timeA());
       registry.get<TH1>(HIST("FT0/hT0C"))->Fill(ft0.timeC());
 
@@ -760,7 +761,7 @@ struct UDQC {
   {
     // LOGF(debug, "<FDDSignals> %d", fdds.size());
 
-    for (auto fdd : fdds) {
+    for (const auto& fdd : fdds) {
 
       registry.get<TH1>(HIST("FDD/hFDDA"))->Fill(fdd.timeA());
       registry.get<TH1>(HIST("FDD/hFDDC"))->Fill(fdd.timeC());

@@ -80,7 +80,7 @@ struct jetFilter {
 
   std::vector<double> jetRFidVolume; // pseudorapidity limit for given a jet with given R
   std::vector<int> jetIntR;          // jet radius * 100
-  int triggerJetR;
+  int triggerJetR{};
 
   OutputObj<TH1D> hProcessedEvents{TH1D("hProcessedEvents", ";; Number of events", kBins, 0.0f, static_cast<float>(kBins))};
 
@@ -98,7 +98,7 @@ struct jetFilter {
   void init(o2::framework::InitContext&)
   {
     triggerJetR = TMath::Nint(cfgJetR * 100.0f);
-    trackSelection = jetderiveddatautilities::initialiseTrackSelection(static_cast<std::string>(trackSelections));
+    trackSelection = jetderiveddatautilities::initialiseTrackSelection(trackSelections);
     eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(static_cast<std::string>(evSel));
 
     spectra.add("fCollZpos", "collision z position", HistType::kTH1F,

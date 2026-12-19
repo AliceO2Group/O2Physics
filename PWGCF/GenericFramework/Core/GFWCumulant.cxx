@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <complex>
+#include <utility>
 #include <vector>
 
 using std::complex;
@@ -27,7 +28,7 @@ GFWCumulant::GFWCumulant() : fQvector(0),
                              fFilledPts(0),
                              fInitialized(false) {}
 
-GFWCumulant::~GFWCumulant() {}
+GFWCumulant::~GFWCumulant() = default;
 void GFWCumulant::FillArray(int ptin, double phi, double weight, double SecondWeight)
 {
   if (!fInitialized)
@@ -103,7 +104,7 @@ void GFWCumulant::CreateComplexVectorArrayVarPower(int N, vector<int> PowVec, in
   fPow = 0;
   fPt = Pt;
   fFilledPts = new bool[Pt];
-  fPowVec = PowVec;
+  fPowVec = std::move(PowVec);
   fQvector = new complex<double>**[fPt];
   for (int i = 0; i < fPt; i++) {
     fQvector[i] = new complex<double>*[fN];

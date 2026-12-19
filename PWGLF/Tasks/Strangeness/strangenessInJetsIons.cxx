@@ -69,6 +69,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <ostream>
 #include <string>
@@ -101,7 +103,7 @@ using DaughterTracksMB = soa::Join<DaughterTracks, aod::TrackSelection>;
 struct StrangenessInJetsIons {
 
   // Instantiate the CCDB service and API interface
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   // Instantiate the Zorro processor for skimmed data and define an output object
@@ -112,7 +114,7 @@ struct StrangenessInJetsIons {
   HistogramRegistry registryData{"registryData", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   HistogramRegistry registryDataMB{"registryDataMB", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   HistogramRegistry registryMC{"registryMC", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
-  // HistogramRegistry registryQC{"registryQC", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
+  HistogramRegistry registryQA{"registryQA", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
   // Global analysis parameters
   // List of Particles
@@ -156,6 +158,7 @@ struct StrangenessInJetsIons {
   Configurable<bool> doPlotRho{"doPlotRho", false, "Plot rho distributions computed with perpendicular cone and area median method."};
   Configurable<bool> doRandomConeSys{"doRandomConeSys", false, "Study particle contribution outside jets using random cones with same pseudorapidity and phi generated in [pi/3, 2*pi/3]."};
   Configurable<bool> saveChargedParticleMB{"saveChargedParticleMB", false, "Store charged particle information to build inclusive spectra."};
+  Configurable<bool> enableQA{"enableQA", false, "Enable QA plots."};
 
   // Event selection
   Configurable<bool> requireNoSameBunchPileup{"requireNoSameBunchPileup", true, "Require kNoSameBunchPileup selection"};
@@ -214,17 +217,26 @@ struct StrangenessInJetsIons {
   // Cascade analysis parameters
   struct : ConfigurableGroup {
     // std::string prefix = "configCasc"; // name in JSON
-    Configurable<float> minimumCascRadius{"minimumCascRadius", 0.1f, "Minimum cascade radius"};
+    Configurable<float> minimumV0RadiusCasc{"minimumV0RadiusCasc", 1.5f, "Minimum V0 radius (cm) for cascade analysis"};
+    Configurable<float> minimumCascRadius{"minimumCascRadius", 1.5f, "Minimum cascade radius (cm)"};
     // Configurable<float> maximumCascRadius{"maximumCascRadius", 40.0f, "Maximum cascade radius"};
+    Configurable<float> dcabachtopvMin{"dcabachtopvMin", 0.07f, "Minimum DCA of bachelor to primary vertex (cm)"};
+    Configurable<float> dcaV0topvMin{"dcaV0topvMin", 0.02f, "Minimum DCA of V0 to primary vertex (cm)"};
+    Configurable<double> dcaV0DaughtersMaxCasc{"dcaV0DaughtersMaxCasc", 0.7f, "Maximum DCA between V0 daughters (cm) for cascade analysis"};
+    Configurable<float> dcaCascDaughtersMax{"dcaCascDaughtersMax", 0.8f, "Maximum DCA between daughters (cm)"};
+    Configurable<double> dcaPosToPVminV0{"dcaPosToPVminV0", 0.1f, "Minimum DCA of V0 positive track to primary vertex in cascades (cm)"};
+    Configurable<double> dcaNegToPVminV0{"dcaNegToPVminV0", 0.1f, "Minimum DCA of V0 negative track to primary vertex in cascades (cm)"};
+    Configurable<double> v0cospaMinCasc{"v0cospaMinCasc", 0.99f, "Minimum V0 cosine of pointing angle for cascade analysis"};
     Configurable<float> casccospaMin{"casccospaMin", 0.99f, "Minimum cascade cosine of pointing angle"};
-    Configurable<float> dcabachtopvMin{"dcabachtopvMin", 0.1f, "Minimum DCA of bachelor to primary vertex"};
-    Configurable<float> dcaV0topvMin{"dcaV0topvMin", 0.1f, "Minimum DCA of V0 to primary vertex"};
-    Configurable<float> dcaCascDaughtersMax{"dcaCascDaughtersMax", 0.5f, "Maximum DCA between daughters"};
-    Configurable<double> dcaNegToPVminV0{"dcaNegToPVminV0", 0.1f, "Minimum DCA of V0 negative track to primary vertex in cascades"};
-    Configurable<double> dcaPosToPVminV0{"dcaPosToPVminV0", 0.1f, "Minimum DCA of V0 positive track to primary vertex in cascades"};
-    Configurable<float> deltaMassXi{"deltaMassXi", 0.02f, "Mass window for Xi rejection"};
-    Configurable<float> deltaMassOmega{"deltaMassOmega", 0.02f, "Mass window for Omega rejection"};
-    Configurable<float> deltaMassLambda{"deltaMassLambda", 0.02f, "Mass window for Lambda inclusion"};
+    Configurable<float> bachBaryonCosPA{"bachBaryonCosPA", 0.9999f, "Maximum cosine of pointing angle of the bachelor-baryon pair: candidates above are rejected (Lambda contamination). Values <=0 disable this cut"};
+    Configurable<float> bachBaryonDCAxyToPV{"bachBaryonDCAxyToPV", 0.04f, "Minimum DCAxy to PV of the bachelor-baryon pair (cm): candidates below are rejected (Lambda contamination). Values <=0 disable this cut"};
+    Configurable<float> ctauXi{"ctauXi", 25.0f, "C tau Xi (cm). Values <=0 disable this cut"};
+    Configurable<float> ctauOmega{"ctauOmega", 15.0f, "C tau Omega (cm). Values <=0 disable this cut"};
+    Configurable<float> ctauLambdaCasc{"ctauLambdaCasc", 30.0f, "C tau Lambda from cascade decay (cm). Values <=0 disable this cut"};
+
+    Configurable<float> deltaMassXi{"deltaMassXi", 0.008f, "[Omega] Mass window for Xi rejection"};
+    Configurable<float> deltaMassOmega{"deltaMassOmega", 0.008f, "[Xi] Mass window for Omega rejection"};
+    Configurable<float> deltaMassLambda{"deltaMassLambda", 0.005f, "[Xi, Omega] Mass window for Lambda inclusion"};
   } configCasc;
 
   // Axes
@@ -310,7 +322,15 @@ struct StrangenessInJetsIons {
     // ---
 
     // Histograms for checks
-    // registryQC.add("V0_type", "V0_type", HistType::kTH1F, {{10, -0.5, 9.5, "V0 type"}});
+    if (enableQA && doprocessData) {
+      // registryQA.add("V0_type", "V0_type", HistType::kTH1F, {{10, -0.5, 9.5, "V0 type"}});
+      const AxisSpec ctauXiAxis{500, 0.0, 100.0, "c#tau_{#Xi} (cm)"};
+      const AxisSpec ctauOmegaAxis{500, 0.0, 100.0, "c#tau_{#Omega} (cm)"};
+      registryQA.add("Xi_ctau_jet", "Xi_ctau_jet", HistType::kTH2F, {ctauXiAxis, invMassXiAxis});
+      registryQA.add("Xi_ctau_ue", "Xi_ctau_ue", HistType::kTH2F, {ctauXiAxis, invMassXiAxis});
+      registryQA.add("Omega_ctau_jet", "Omega_ctau_jet", HistType::kTH2F, {ctauOmegaAxis, invMassOmegaAxis});
+      registryQA.add("Omega_ctau_ue", "Omega_ctau_ue", HistType::kTH2F, {ctauOmegaAxis, invMassOmegaAxis});
+    }
 
     // Histograms for real data
     if (doprocessData) {
@@ -344,7 +364,7 @@ struct StrangenessInJetsIons {
         registryData.add("rho_median", "rho_median", HistType::kTH2F, {multAxis, rhoAxis});
       }
       // Armenteros-Podolanski plot
-      // registryQC.add("ArmenterosPreSel_DATA", "ArmenterosPreSel_DATA", HistType::kTH2F, {alphaArmAxis, qtarmAxis});
+      // registryQA.add("ArmenterosPreSel_DATA", "ArmenterosPreSel_DATA", HistType::kTH2F, {alphaArmAxis, qtarmAxis});
 
       // Histograms for analysis of strange hadrons
       if (particleOfInterestDict[ParticleOfInterest::kV0Particles]) {
@@ -369,6 +389,12 @@ struct StrangenessInJetsIons {
         registryData.add("OmegaPos_in_ue", "OmegaPos_in_ue", HistType::kTH3F, {multAxis, ptAxis, invMassOmegaAxis});
         registryData.add("OmegaNeg_in_jet", "OmegaNeg_in_jet", HistType::kTH3F, {multAxis, ptAxis, invMassOmegaAxis});
         registryData.add("OmegaNeg_in_ue", "OmegaNeg_in_ue", HistType::kTH3F, {multAxis, ptAxis, invMassOmegaAxis});
+        if (doRandomConeSys) {
+          registryData.add("XiPos_in_rc", "XiPos_in_rc", HistType::kTH3F, {multAxis, ptAxis, invMassXiAxis});
+          registryData.add("XiNeg_in_rc", "XiNeg_in_rc", HistType::kTH3F, {multAxis, ptAxis, invMassXiAxis});
+          registryData.add("OmegaPos_in_rc", "OmegaPos_in_rc", HistType::kTH3F, {multAxis, ptAxis, invMassOmegaAxis});
+          registryData.add("OmegaNeg_in_rc", "OmegaNeg_in_rc", HistType::kTH3F, {multAxis, ptAxis, invMassOmegaAxis});
+        }
       }
       if (particleOfInterestDict[ParticleOfInterest::kPions]) {
         registryData.add("Pion_in_jet", "Pion_in_jet", HistType::kTHnSparseF, {multAxis, ptAxisLongLived, nsigmaTPCAxis, nsigmaTOFAxis, dcaAxis});
@@ -448,7 +474,6 @@ struct StrangenessInJetsIons {
         registryMC.add("XiPos_generated_MB", "XiPos_generated_MB", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("XiNeg_generated_MB", "XiNeg_generated_MB", HistType::kTH2F, {multAxis, ptAxis});
       }
-
       if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
         registryMC.add("XiPos_generated_jet", "XiPos_generated_jet", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("XiPos_generated_ue", "XiPos_generated_ue", HistType::kTH2F, {multAxis, ptAxis});
@@ -458,11 +483,24 @@ struct StrangenessInJetsIons {
         registryMC.add("OmegaPos_generated_ue", "OmegaPos_generated_ue", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("OmegaNeg_generated_jet", "OmegaNeg_generated_jet", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("OmegaNeg_generated_ue", "OmegaNeg_generated_ue", HistType::kTH2F, {multAxis, ptAxis});
+        if (doRandomConeSys) {
+          registryMC.add("XiPos_generated_rc", "XiPos_generated_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("XiNeg_generated_rc", "XiNeg_generated_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaPos_generated_rc", "OmegaPos_generated_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaNeg_generated_rc", "OmegaNeg_generated_rc", HistType::kTH2F, {multAxis, ptAxis});
+        }
 
         // Histograms for the full event (without jets)
         registryMC.add("OmegaPos_generated_MB", "OmegaPos_generated_MB", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("OmegaNeg_generated_MB", "OmegaNeg_generated_MB", HistType::kTH2F, {multAxis, ptAxis});
+
+        // In generated events with at least one reco collision
+        registryMC.add("XiPos_generated_w_reco_MB", "XiPos_generated_w_reco_MB", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiNeg_generated_w_reco_MB", "XiNeg_generated_w_reco_MB", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaPos_generated_w_reco_MB", "OmegaPos_generated_w_reco_MB", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaNeg_generated_w_reco_MB", "OmegaNeg_generated_w_reco_MB", HistType::kTH2F, {multAxis, ptAxis});
       }
+
       if (particleOfInterestDict[ParticleOfInterest::kPions]) {
         registryMC.add("PionPos_generated_jet", "PionPos_generated_jet", HistType::kTH2F, {multAxis, ptAxisLongLived});
         registryMC.add("PionNeg_generated_jet", "PionNeg_generated_jet", HistType::kTH2F, {multAxis, ptAxisLongLived});
@@ -532,7 +570,7 @@ struct StrangenessInJetsIons {
       registryMC.add("h2_centrality_rhoPerp_rec", "h2_centrality_rhoPerp_rec", HistType::kTH2F, {multAxis, rhoAxis});
 
       // Armenteros-Podolanski plot
-      // registryQC.add("ArmenterosPreSel_REC", "ArmenterosPreSel_REC", HistType::kTH2F, {alphaArmAxis, qtarmAxis});
+      // registryQA.add("ArmenterosPreSel_REC", "ArmenterosPreSel_REC", HistType::kTH2F, {alphaArmAxis, qtarmAxis});
 
       // Histograms for analysis
       if (particleOfInterestDict[ParticleOfInterest::kV0Particles]) {
@@ -597,13 +635,62 @@ struct StrangenessInJetsIons {
         registryMC.add("OmegaPos_reconstructed_ue", "OmegaPos_reconstructed_ue", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("OmegaNeg_reconstructed_jet", "OmegaNeg_reconstructed_jet", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("OmegaNeg_reconstructed_ue", "OmegaNeg_reconstructed_ue", HistType::kTH2F, {multAxis, ptAxis});
+        if (doRandomConeSys) {
+          registryMC.add("XiPos_reconstructed_rc", "XiPos_reconstructed_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("XiNeg_reconstructed_rc", "XiNeg_reconstructed_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaPos_reconstructed_rc", "OmegaPos_reconstructed_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaNeg_reconstructed_rc", "OmegaNeg_reconstructed_rc", HistType::kTH2F, {multAxis, ptAxis});
+        }
+
+        // Histograms for secondary hadrons
+        registryMC.add("XiPos_reconstructed_jet_incl", "XiPos_reconstructed_jet_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiPos_reconstructed_ue_incl", "XiPos_reconstructed_ue_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiNeg_reconstructed_jet_incl", "XiNeg_reconstructed_jet_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiNeg_reconstructed_ue_incl", "XiNeg_reconstructed_ue_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaPos_reconstructed_jet_incl", "OmegaPos_reconstructed_jet_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaPos_reconstructed_ue_incl", "OmegaPos_reconstructed_ue_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaNeg_reconstructed_jet_incl", "OmegaNeg_reconstructed_jet_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaNeg_reconstructed_ue_incl", "OmegaNeg_reconstructed_ue_incl", HistType::kTH2F, {multAxis, ptAxis});
+        if (doRandomConeSys) {
+          registryMC.add("XiPos_reconstructed_rc_incl", "XiPos_reconstructed_rc_incl", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("XiNeg_reconstructed_rc_incl", "XiNeg_reconstructed_rc_incl", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaPos_reconstructed_rc_incl", "OmegaPos_reconstructed_rc_incl", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaNeg_reconstructed_rc_incl", "OmegaNeg_reconstructed_rc_incl", HistType::kTH2F, {multAxis, ptAxis});
+        }
+
+        // Histograms for generated particles in reconstructed events
+        registryMC.add("XiPos_gen_recoEvent_jet", "XiPos_gen_recoEvent_jet", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiPos_gen_recoEvent_ue", "XiPos_gen_recoEvent_ue", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiNeg_gen_recoEvent_jet", "XiNeg_gen_recoEvent_jet", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiNeg_gen_recoEvent_ue", "XiNeg_gen_recoEvent_ue", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaPos_gen_recoEvent_jet", "OmegaPos_gen_recoEvent_jet", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaPos_gen_recoEvent_ue", "OmegaPos_gen_recoEvent_ue", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaNeg_gen_recoEvent_jet", "OmegaNeg_gen_recoEvent_jet", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaNeg_gen_recoEvent_ue", "OmegaNeg_gen_recoEvent_ue", HistType::kTH2F, {multAxis, ptAxis});
+        if (doRandomConeSys) {
+          registryMC.add("XiPos_gen_recoEvent_rc", "XiPos_gen_recoEvent_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("XiNeg_gen_recoEvent_rc", "XiNeg_gen_recoEvent_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaPos_gen_recoEvent_rc", "OmegaPos_gen_recoEvent_rc", HistType::kTH2F, {multAxis, ptAxis});
+          registryMC.add("OmegaNeg_gen_recoEvent_rc", "OmegaNeg_gen_recoEvent_rc", HistType::kTH2F, {multAxis, ptAxis});
+        }
 
         // Histograms for the full event (without jets)
         registryMC.add("XiPos_reconstructed_MB", "XiPos_reconstructed_MB", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("XiNeg_reconstructed_MB", "XiNeg_reconstructed_MB", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("OmegaPos_reconstructed_MB", "OmegaPos_reconstructed_MB", HistType::kTH2F, {multAxis, ptAxis});
         registryMC.add("OmegaNeg_reconstructed_MB", "OmegaNeg_reconstructed_MB", HistType::kTH2F, {multAxis, ptAxis});
+
+        registryMC.add("XiPos_reconstructed_MB_incl", "XiPos_reconstructed_MB_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiNeg_reconstructed_MB_incl", "XiNeg_reconstructed_MB_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaPos_reconstructed_MB_incl", "OmegaPos_reconstructed_MB_incl", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaNeg_reconstructed_MB_incl", "OmegaNeg_reconstructed_MB_incl", HistType::kTH2F, {multAxis, ptAxis});
+
+        registryMC.add("XiPos_gen_recoEvent_MB", "XiPos_gen_recoEvent_MB", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("XiNeg_gen_recoEvent_MB", "XiNeg_gen_recoEvent_MB", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaPos_gen_recoEvent_MB", "OmegaPos_gen_recoEvent_MB", HistType::kTH2F, {multAxis, ptAxis});
+        registryMC.add("OmegaNeg_gen_recoEvent_MB", "OmegaNeg_gen_recoEvent_MB", HistType::kTH2F, {multAxis, ptAxis});
       }
+
       if (particleOfInterestDict[ParticleOfInterest::kPions]) {
         registryMC.add("Pion_reconstructed_jet", "Pion_reconstructed_jet", HistType::kTH2F, {multAxis, ptAxisLongLived});
         registryMC.add("Pion_reconstructed_ue", "Pion_reconstructed_ue", HistType::kTH2F, {multAxis, ptAxisLongLived});
@@ -716,6 +803,23 @@ struct StrangenessInJetsIons {
   double GetEnergy(double px, double py, double pz, double mass)
   {
     return std::sqrt(px * px + py * py + pz * pz + mass * mass);
+  }
+
+  // Proper decay length m*L/p of a cascade (cm), with L = distance between PV and cascade decay vertex
+  template <typename Casc, typename Coll>
+  float cascadeProperDecayLength(const Casc& casc, const Coll& coll, float mass)
+  {
+    const float decayLength = std::hypot(casc.x() - coll.posX(), casc.y() - coll.posY(), casc.z() - coll.posZ());
+    return mass * decayLength / (casc.p() + 1e-10f);
+  }
+
+  // Proper decay length m*L/p of the Lambda from a cascade (cm), with L = distance between cascade and Lambda decay vertices
+  template <typename Casc>
+  float lambdaFromCascadeProperDecayLength(const Casc& casc)
+  {
+    const float decayLength = std::hypot(casc.xlambda() - casc.x(), casc.ylambda() - casc.y(), casc.zlambda() - casc.z());
+    const float lambdaMomentum = std::hypot(casc.pxlambda(), casc.pylambda(), casc.pzlambda());
+    return o2::constants::physics::MassLambda0 * decayLength / (lambdaMomentum + 1e-10f);
   }
 
   // Check if particle is a physical primary or a decay product of a heavy-flavor hadron
@@ -874,7 +978,6 @@ struct StrangenessInJetsIons {
       registryData.fill(HIST("h2_centrality_deltaPt_RandomCone"), multiplicity, deltaPtRandomCone);
       registryData.fill(HIST("h2_centrality_rhoPerp"), multiplicity, rhoPerp);
     } else if (selProcess == 1) {
-      // Ricordati di definire questi istogrammi nel tuo book/registry MC!
       registryMC.fill(HIST("h2_centrality_deltaPt_RandomCone_gen"), multiplicity, deltaPtRandomCone);
       registryMC.fill(HIST("h2_centrality_rhoPerp_gen"), multiplicity, rhoPerp);
     } else if (selProcess == 2) {
@@ -961,7 +1064,7 @@ struct StrangenessInJetsIons {
     if (std::fabs(v0.dcanegtopv()) < configV0.dcaPionToPVmin)
       return false;
     // if (v0.v0Type() != configV0.v0type && configV0.requireV0type) {
-    //   registryQC.fill(HIST("V0_type"), v0.v0Type());
+    //   registryQA.fill(HIST("V0_type"), v0.v0Type());
     //   return false;
     // }
 
@@ -1022,7 +1125,7 @@ struct StrangenessInJetsIons {
     if (std::fabs(v0.dcanegtopv()) < configV0.dcaProtonToPVmin)
       return false;
     // if (v0.v0Type() != configV0.v0type && configV0.requireV0type) {
-    //   registryQC.fill(HIST("V0_type"), v0.v0Type());
+    //   registryQA.fill(HIST("V0_type"), v0.v0Type());
     //   return false;
     // }
 
@@ -1088,7 +1191,7 @@ struct StrangenessInJetsIons {
       return false;
 
     // if (v0.v0Type() != configV0.v0type && configV0.requireV0type) {
-    //   registryQC.fill(HIST("V0_type"), v0.v0Type());
+    //   registryQA.fill(HIST("V0_type"), v0.v0Type());
     //   return false;
     // }
 
@@ -1192,16 +1295,19 @@ struct StrangenessInJetsIons {
     }
 
     // V0 selections
-    if (casc.v0cosPA(coll.posX(), coll.posY(), coll.posZ()) < configV0.v0cospaMin)
+    if (casc.v0cosPA(coll.posX(), coll.posY(), coll.posZ()) < configCasc.v0cospaMinCasc)
       return false;
     // if (casc.v0radius() < configV0.minimumV0Radius || casc.v0radius() > configV0.maximumV0Radius)
-    if (casc.v0radius() < configV0.minimumV0Radius)
+    if (casc.v0radius() < configCasc.minimumV0RadiusCasc)
       return false;
-    if (std::fabs(casc.dcaV0daughters()) > configV0.dcaV0DaughtersMax)
+    if (std::fabs(casc.dcaV0daughters()) > configCasc.dcaV0DaughtersMaxCasc)
       return false;
     if (std::fabs(casc.dcapostopv()) < configCasc.dcaPosToPVminV0)
       return false;
     if (std::fabs(casc.dcanegtopv()) < configCasc.dcaNegToPVminV0)
+      return false;
+    // ctau selection of the Lambda from the cascade decay
+    if (configCasc.ctauLambdaCasc > 0 && lambdaFromCascadeProperDecayLength(casc) > configCasc.ctauLambdaCasc)
       return false;
 
     // Cascade selections
@@ -1215,6 +1321,17 @@ struct StrangenessInJetsIons {
     if (std::fabs(casc.dcav0topv(coll.posX(), coll.posY(), coll.posZ())) < configCasc.dcaV0topvMin)
       return false;
     if (std::fabs(casc.dcacascdaughters()) > configCasc.dcaCascDaughtersMax)
+      return false;
+    // ctau selection
+    if (configCasc.ctauXi > 0) {
+      if (cascadeProperDecayLength(casc, coll, o2::constants::physics::MassXiMinus) > configCasc.ctauXi)
+        return false;
+    }
+
+    // Bachelor-baryon pair compatible with a primary Lambda: reject
+    if (configCasc.bachBaryonCosPA > 0 && casc.bachBaryonCosPA() > configCasc.bachBaryonCosPA)
+      return false;
+    if (configCasc.bachBaryonDCAxyToPV > 0 && std::fabs(casc.bachBaryonDCAxyToPV()) < configCasc.bachBaryonDCAxyToPV)
       return false;
 
     // PID selection on bachelor
@@ -1308,16 +1425,19 @@ struct StrangenessInJetsIons {
     }
 
     // V0 selections
-    if (casc.v0cosPA(coll.posX(), coll.posY(), coll.posZ()) < configV0.v0cospaMin)
+    if (casc.v0cosPA(coll.posX(), coll.posY(), coll.posZ()) < configCasc.v0cospaMinCasc)
       return false;
     // if (casc.v0radius() < configV0.minimumV0Radius || casc.v0radius() > configV0.maximumV0Radius)
-    if (casc.v0radius() < configV0.minimumV0Radius)
+    if (casc.v0radius() < configCasc.minimumV0RadiusCasc)
       return false;
-    if (std::fabs(casc.dcaV0daughters()) > configV0.dcaV0DaughtersMax)
+    if (std::fabs(casc.dcaV0daughters()) > configCasc.dcaV0DaughtersMaxCasc)
       return false;
     if (std::fabs(casc.dcapostopv()) < configCasc.dcaPosToPVminV0)
       return false;
     if (std::fabs(casc.dcanegtopv()) < configCasc.dcaNegToPVminV0)
+      return false;
+    // ctau selection of the Lambda from the cascade decay
+    if (configCasc.ctauLambdaCasc > 0 && lambdaFromCascadeProperDecayLength(casc) > configCasc.ctauLambdaCasc)
       return false;
 
     // Cascade selections
@@ -1331,6 +1451,17 @@ struct StrangenessInJetsIons {
     if (std::fabs(casc.dcav0topv(coll.posX(), coll.posY(), coll.posZ())) < configCasc.dcaV0topvMin)
       return false;
     if (std::fabs(casc.dcacascdaughters()) > configCasc.dcaCascDaughtersMax)
+      return false;
+    // ctau selection
+    if (configCasc.ctauOmega > 0) {
+      if (cascadeProperDecayLength(casc, coll, o2::constants::physics::MassOmegaMinus) > configCasc.ctauOmega)
+        return false;
+    }
+
+    // Bachelor-baryon pair compatible with a primary Lambda: reject
+    if (configCasc.bachBaryonCosPA > 0 && casc.bachBaryonCosPA() > configCasc.bachBaryonCosPA)
+      return false;
+    if (configCasc.bachBaryonDCAxyToPV > 0 && std::fabs(casc.bachBaryonDCAxyToPV()) < configCasc.bachBaryonDCAxyToPV)
       return false;
 
     // PID selection on bachelor
@@ -1449,7 +1580,7 @@ struct StrangenessInJetsIons {
 
   // Return true if McCollisions has at least 1 RECO collisions that passed event selections
   template <typename RecoColls>
-  bool HasRecoEvent(int mcCollIndex, RecoColls recoCollisions)
+  bool HasRecoEvent(int mcCollIndex, const RecoColls& recoCollisions)
   {
     for (const auto& recoColl : recoCollisions) {
       if (mcCollIndex == recoColl.mcCollisionId()) {
@@ -1515,20 +1646,32 @@ struct StrangenessInJetsIons {
           if (particleOfInterestDict[ParticleOfInterest::kCascades] || calculateFeeddownMatrix) {
             registryMC.fill(HIST("XiNeg_generated_MB"), genMultiplicity, particle.pt());
           }
+          if (particleOfInterestDict[ParticleOfInterest::kCascades] && hasReco) {
+            registryMC.fill(HIST("XiNeg_generated_w_reco_MB"), genMultiplicity, particle.pt());
+          }
           break;
         case kXiPlusBar:
           if (particleOfInterestDict[ParticleOfInterest::kCascades] || calculateFeeddownMatrix) {
             registryMC.fill(HIST("XiPos_generated_MB"), genMultiplicity, particle.pt());
           }
+          if (particleOfInterestDict[ParticleOfInterest::kCascades] && hasReco) {
+            registryMC.fill(HIST("XiPos_generated_w_reco_MB"), genMultiplicity, particle.pt());
+          }
           break;
         case kOmegaMinus:
           if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
             registryMC.fill(HIST("OmegaNeg_generated_MB"), genMultiplicity, particle.pt());
+            if (hasReco) {
+              registryMC.fill(HIST("OmegaNeg_generated_w_reco_MB"), genMultiplicity, particle.pt());
+            }
           }
           break;
         case kOmegaPlusBar:
           if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
             registryMC.fill(HIST("OmegaPos_generated_MB"), genMultiplicity, particle.pt());
+            if (hasReco) {
+              registryMC.fill(HIST("OmegaPos_generated_w_reco_MB"), genMultiplicity, particle.pt());
+            }
           }
           break;
         case kPiPlus:
@@ -1569,7 +1712,7 @@ struct StrangenessInJetsIons {
 
   // Fill Minimum Bias histograms
   template <typename MCRecoCollision, typename V0PerColl, typename CascPerColl, typename TracksPerColl>
-  void FillMBEventHistoMCREC(MCRecoCollision collision,
+  void FillMBEventHistoMCREC(const MCRecoCollision& collision,
                              aod::McParticles const& mcParticles,
                              V0PerColl const& v0sPerColl,
                              CascPerColl const& cascPerColl,
@@ -1693,27 +1836,80 @@ struct StrangenessInJetsIons {
           continue;
         if (std::abs(motherPos.pdgCode()) != kLambda0)
           continue;
-        if (!motherBach.isPhysicalPrimary())
-          continue;
-
-        if (std::abs(motherPos.eta()) > 0.8)
+        if (std::abs(motherBach.eta()) > 0.8)
           continue;
 
         // Xi+
-        if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && motherBach.pdgCode() == kXiPlusBar) {
-          registryMC.fill(HIST("XiPos_reconstructed_MB"), multiplicity, casc.pt());
+        if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 &&
+            motherBach.pdgCode() == kXiPlusBar &&
+            passedRapidityCut(casc.yXi(), configV0.rapidityMax)) {
+          registryMC.fill(HIST("XiPos_reconstructed_MB_incl"), multiplicity, casc.pt());
         }
         // Xi-
-        if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && motherBach.pdgCode() == kXiMinus) {
-          registryMC.fill(HIST("XiNeg_reconstructed_MB"), multiplicity, casc.pt());
+        if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 &&
+            motherBach.pdgCode() == kXiMinus &&
+            passedRapidityCut(casc.yXi(), configV0.rapidityMax)) {
+          registryMC.fill(HIST("XiNeg_reconstructed_MB_incl"), multiplicity, casc.pt());
         }
         // Omega+
-        if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && motherBach.pdgCode() == kOmegaPlusBar) {
-          registryMC.fill(HIST("OmegaPos_reconstructed_MB"), multiplicity, casc.pt());
+        if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 &&
+            motherBach.pdgCode() == kOmegaPlusBar &&
+            passedRapidityCut(casc.yOmega(), configV0.rapidityMax)) {
+          registryMC.fill(HIST("OmegaPos_reconstructed_MB_incl"), multiplicity, casc.pt());
         }
         // Omega-
-        if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && motherBach.pdgCode() == kOmegaMinus) {
-          registryMC.fill(HIST("OmegaNeg_reconstructed_MB"), multiplicity, casc.pt());
+        if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 &&
+            motherBach.pdgCode() == kOmegaMinus &&
+            passedRapidityCut(casc.yOmega(), configV0.rapidityMax)) {
+          registryMC.fill(HIST("OmegaNeg_reconstructed_MB_incl"), multiplicity, casc.pt());
+        }
+
+        if (!motherBach.isPhysicalPrimary())
+          continue;
+
+        // Rapidity generated particle
+        double yGen = motherBach.y();
+
+        // Histograms below are filled only for PhysicalPrimary particles
+        // Xi+ (primary)
+        if (motherBach.pdgCode() == kXiPlusBar) {
+          if (passedRapidityCut(yGen, configV0.rapidityMax)) {
+            registryMC.fill(HIST("XiPos_gen_recoEvent_MB"), multiplicity, casc.pt());
+          }
+          if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 &&
+              passedRapidityCut(casc.yXi(), configV0.rapidityMax)) {
+            registryMC.fill(HIST("XiPos_reconstructed_MB"), multiplicity, casc.pt());
+          }
+        }
+        // Xi- (primary)
+        if (motherBach.pdgCode() == kXiMinus) {
+          if (passedRapidityCut(yGen, configV0.rapidityMax)) {
+            registryMC.fill(HIST("XiNeg_gen_recoEvent_MB"), multiplicity, casc.pt());
+          }
+          if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 &&
+              passedRapidityCut(casc.yXi(), configV0.rapidityMax)) {
+            registryMC.fill(HIST("XiNeg_reconstructed_MB"), multiplicity, casc.pt());
+          }
+        }
+        // Omega+ (primary)
+        if (motherBach.pdgCode() == kOmegaPlusBar) {
+          if (passedRapidityCut(yGen, configV0.rapidityMax)) {
+            registryMC.fill(HIST("OmegaPos_gen_recoEvent_MB"), multiplicity, casc.pt());
+          }
+          if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 &&
+              passedRapidityCut(casc.yOmega(), configV0.rapidityMax)) {
+            registryMC.fill(HIST("OmegaPos_reconstructed_MB"), multiplicity, casc.pt());
+          }
+        }
+        // Omega- (primary)
+        if (motherBach.pdgCode() == kOmegaMinus) {
+          if (passedRapidityCut(yGen, configV0.rapidityMax)) {
+            registryMC.fill(HIST("OmegaNeg_gen_recoEvent_MB"), multiplicity, casc.pt());
+          }
+          if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 &&
+              passedRapidityCut(casc.yOmega(), configV0.rapidityMax)) {
+            registryMC.fill(HIST("OmegaNeg_reconstructed_MB"), multiplicity, casc.pt());
+          }
         }
       }
     }
@@ -1777,7 +1973,7 @@ struct StrangenessInJetsIons {
   }
 
   template <typename TV0>
-  void fillFeeddownMatrix(TV0 v0, float pt, float centrality, bool passedLambda, bool passedAntiLambda)
+  void fillFeeddownMatrix(const TV0& v0, float pt, float centrality, bool passedLambda, bool passedAntiLambda)
   // Fill feeddown matrix for Lambdas or AntiLambdas
   // Adapted from: PWGLF/Tasks/Strangeness/derivedlambdakzeroanalysis.cxx
   {
@@ -1914,7 +2110,7 @@ struct StrangenessInJetsIons {
       bool isV0 = isK0S || isLambda || isAntiLambda;
       if (!isV0)
         continue;
-      for (long unsigned int i = 0; i < fjTracks.size(); ++i) {
+      for (uint64_t i = 0; i < fjTracks.size(); ++i) {
         if (isV0DaughterTrack(fjTracks[i], v0)) {
           // LOG(info) << "[AddV0sForJetReconstructionData] V0 daughter track found in fjTracks.";
           isTrackReplaced[i] = true;
@@ -1924,7 +2120,7 @@ struct StrangenessInJetsIons {
 
     std::vector<fastjet::PseudoJet> cleanFjInput;
     cleanFjInput.reserve(fjInput.size());
-    for (long unsigned int i = 0; i < fjInput.size(); ++i) {
+    for (uint64_t i = 0; i < fjInput.size(); ++i) {
       if (!isTrackReplaced[i])
         cleanFjInput.push_back(fjInput[i]);
     }
@@ -2012,7 +2208,7 @@ struct StrangenessInJetsIons {
       bool isV0 = isK0S || isLambda || isAntiLambda;
       if (!isV0)
         continue;
-      for (long unsigned int i = 0; i < fjTracks.size(); ++i) {
+      for (uint64_t i = 0; i < fjTracks.size(); ++i) {
         if (isV0DaughterTrack(fjTracks[i], v0)) {
           // LOG(info) << "[AddV0sForJetReconstructionMCD] V0 daughter track found in fjTracks.";
           isTrackReplaced[i] = true;
@@ -2022,7 +2218,7 @@ struct StrangenessInJetsIons {
 
     std::vector<fastjet::PseudoJet> cleanFjInput;
     cleanFjInput.reserve(fjInput.size());
-    for (long unsigned int i = 0; i < fjInput.size(); ++i) {
+    for (uint64_t i = 0; i < fjInput.size(); ++i) {
       if (!isTrackReplaced[i])
         cleanFjInput.push_back(fjInput[i]);
     }
@@ -2070,7 +2266,7 @@ struct StrangenessInJetsIons {
     }
 
     // Remove V0 daughter particles if already in the input list for the jet finder
-    for (long unsigned int i = 0; i < fjParticleObj.size(); ++i) {
+    for (uint64_t i = 0; i < fjParticleObj.size(); ++i) {
       const auto& mcPart = fjParticleObj[i];
       if (!mcPart.has_mothers())
         continue;
@@ -2085,7 +2281,7 @@ struct StrangenessInJetsIons {
 
     std::vector<fastjet::PseudoJet> cleanFjInput;
     cleanFjInput.reserve(fjInput.size());
-    for (long unsigned int i = 0; i < fjInput.size(); ++i) {
+    for (uint64_t i = 0; i < fjInput.size(); ++i) {
       if (!isTrackReplaced[i])
         cleanFjInput.push_back(fjInput[i]);
     }
@@ -2128,12 +2324,12 @@ struct StrangenessInJetsIons {
     // Fit results of charged-particle spectra in MB OO data using Levy-Tsallis
     static const std::vector<BkgFitParams> bkgTable = {
       // centMin, centMax, mass, n, C, dNch_deta
-      {0.0, 5.0, 0.50369, 6.496, 0.1778, 126.764},
-      {5.0, 10.0, 0.51298, 6.346, 0.1724, 105.196},
-      {10.0, 20.0, 0.51757, 6.221, 0.1685, 86.0196},
-      {20.0, 30.0, 0.52036, 6.089, 0.1646, 66.2334},
-      {30.0, 50.0, 0.52361, 5.927, 0.1594, 44.3346},
-      {50.0, 100.0, 0.56123, 5.570, 0.1432, 24.30225}};
+      {.centMin = 0.0, .centMax = 5.0, .mass = 0.50369, .n = 6.496, .C = 0.1778, .dNch_deta = 126.764},
+      {.centMin = 5.0, .centMax = 10.0, .mass = 0.51298, .n = 6.346, .C = 0.1724, .dNch_deta = 105.196},
+      {.centMin = 10.0, .centMax = 20.0, .mass = 0.51757, .n = 6.221, .C = 0.1685, .dNch_deta = 86.0196},
+      {.centMin = 20.0, .centMax = 30.0, .mass = 0.52036, .n = 6.089, .C = 0.1646, .dNch_deta = 66.2334},
+      {.centMin = 30.0, .centMax = 50.0, .mass = 0.52361, .n = 5.927, .C = 0.1594, .dNch_deta = 44.3346},
+      {.centMin = 50.0, .centMax = 100.0, .mass = 0.56123, .n = 5.570, .C = 0.1432, .dNch_deta = 24.30225}};
     // {0.0, 100.0, 0.52145, 6.072, 0.1635, 37.8073}
 
     // Extract parameters for this centrality value
@@ -2206,7 +2402,7 @@ struct StrangenessInJetsIons {
       double minDeltaR = maxDeltaR;
 
       // Search closest jet RECO in (eta,phi) space
-      for (long unsigned int iReco = 0; iReco < jetsReco.size(); ++iReco) {
+      for (uint64_t iReco = 0; iReco < jetsReco.size(); ++iReco) {
         if (isRecoJetMatched[iReco])
           continue;
 
@@ -2323,7 +2519,7 @@ struct StrangenessInJetsIons {
     auto [rhoPerp, rhoMPerp] = jetutilities::estimateRhoPerpCone(fjParticles, jets[0], rJet);
 
     // Event multiplicity
-    float multiplicity;
+    float multiplicity = NAN;
     if (centrEstimator == 0) {
       multiplicity = collision.centFT0C();
     } else {
@@ -2426,7 +2622,7 @@ struct StrangenessInJetsIons {
           }
 
           // Fill Armenteros-Podolanski TH2
-          // registryQC.fill(HIST("ArmenterosPreSel_DATA"), v0.alpha(), v0.qtarm());
+          // registryQA.fill(HIST("ArmenterosPreSel_DATA"), v0.alpha(), v0.qtarm());
 
           // K0s
           if (passedK0ShortSelection(v0, pos, neg, vtxPos)) {
@@ -2485,40 +2681,79 @@ struct StrangenessInJetsIons {
           const double deltaPhiUe2 = getDeltaPhi(cascadeDir.Phi(), ue2[i].Phi());
           const double deltaRue2 = std::sqrt(deltaEtaUe2 * deltaEtaUe2 + deltaPhiUe2 * deltaPhiUe2);
 
+          bool isInRC = false;
+          if (doRandomConeSys) {
+            const float deltaRrc1 = getDeltaR(cascadeDir.Eta(), cascadeDir.Phi(), rcSys1[i].Eta(), rcSys1[i].Phi());
+            const float deltaRrc2 = getDeltaR(cascadeDir.Eta(), cascadeDir.Phi(), rcSys2[i].Eta(), rcSys2[i].Phi());
+            isInRC = (deltaRrc1 < rJet) || (deltaRrc2 < rJet);
+          }
+
           // Xi+
           if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0) {
+            const float ctauXi = enableQA ? cascadeProperDecayLength(casc, collision, o2::constants::physics::MassXiMinus) : 0.f;
             if (deltaRjet < rJet) {
               registryData.fill(HIST("XiPos_in_jet"), multiplicity, casc.pt(), casc.mXi());
+              if (enableQA)
+                registryQA.fill(HIST("Xi_ctau_jet"), ctauXi, casc.mXi());
             }
             if (deltaRue1 < rJet || deltaRue2 < rJet) {
               registryData.fill(HIST("XiPos_in_ue"), multiplicity, casc.pt(), casc.mXi());
+              if (enableQA)
+                registryQA.fill(HIST("Xi_ctau_ue"), ctauXi, casc.mXi());
+            }
+            if (doRandomConeSys && isInRC) {
+              registryData.fill(HIST("XiPos_in_rc"), multiplicity, casc.pt(), casc.mXi());
             }
           }
           // Xi-
           if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0) {
+            const float ctauXi = enableQA ? cascadeProperDecayLength(casc, collision, o2::constants::physics::MassXiMinus) : 0.f;
             if (deltaRjet < rJet) {
               registryData.fill(HIST("XiNeg_in_jet"), multiplicity, casc.pt(), casc.mXi());
+              if (enableQA)
+                registryQA.fill(HIST("Xi_ctau_jet"), ctauXi, casc.mXi());
             }
             if (deltaRue1 < rJet || deltaRue2 < rJet) {
               registryData.fill(HIST("XiNeg_in_ue"), multiplicity, casc.pt(), casc.mXi());
+              if (enableQA)
+                registryQA.fill(HIST("Xi_ctau_ue"), ctauXi, casc.mXi());
+            }
+            if (doRandomConeSys && isInRC) {
+              registryData.fill(HIST("XiNeg_in_rc"), multiplicity, casc.pt(), casc.mXi());
             }
           }
           // Omega+
           if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0) {
+            const float ctauOmega = enableQA ? cascadeProperDecayLength(casc, collision, o2::constants::physics::MassOmegaMinus) : 0.f;
             if (deltaRjet < rJet) {
               registryData.fill(HIST("OmegaPos_in_jet"), multiplicity, casc.pt(), casc.mOmega());
+              if (enableQA)
+                registryQA.fill(HIST("Omega_ctau_jet"), ctauOmega, casc.mOmega());
             }
             if (deltaRue1 < rJet || deltaRue2 < rJet) {
               registryData.fill(HIST("OmegaPos_in_ue"), multiplicity, casc.pt(), casc.mOmega());
+              if (enableQA)
+                registryQA.fill(HIST("Omega_ctau_ue"), ctauOmega, casc.mOmega());
+            }
+            if (doRandomConeSys && isInRC) {
+              registryData.fill(HIST("OmegaPos_in_rc"), multiplicity, casc.pt(), casc.mOmega());
             }
           }
           // Omega-
           if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0) {
+            const float ctauOmega = enableQA ? cascadeProperDecayLength(casc, collision, o2::constants::physics::MassOmegaMinus) : 0.f;
             if (deltaRjet < rJet) {
               registryData.fill(HIST("OmegaNeg_in_jet"), multiplicity, casc.pt(), casc.mOmega());
+              if (enableQA)
+                registryQA.fill(HIST("Omega_ctau_jet"), ctauOmega, casc.mOmega());
             }
             if (deltaRue1 < rJet || deltaRue2 < rJet) {
               registryData.fill(HIST("OmegaNeg_in_ue"), multiplicity, casc.pt(), casc.mOmega());
+              if (enableQA)
+                registryQA.fill(HIST("Omega_ctau_ue"), ctauOmega, casc.mOmega());
+            }
+            if (doRandomConeSys && isInRC) {
+              registryData.fill(HIST("OmegaNeg_in_rc"), multiplicity, casc.pt(), casc.mOmega());
             }
           }
         }
@@ -2653,7 +2888,7 @@ struct StrangenessInJetsIons {
       // float genMultiplicity = multiplicity;
 
       // Multiplicity of generated event
-      float genMultiplicity;
+      float genMultiplicity = NAN;
       if (centrEstimator == 0) {
         genMultiplicity = collision.centFT0C();
       } else {
@@ -2943,6 +3178,26 @@ struct StrangenessInJetsIons {
                   registryMC.fill(HIST("AntiLambda_generated_rc"), genMultiplicity, hadron.Pt());
                 }
                 break;
+              case kXiMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiNeg_generated_rc"), genMultiplicity, hadron.Pt());
+                }
+                break;
+              case kXiPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiPos_generated_rc"), genMultiplicity, hadron.Pt());
+                }
+                break;
+              case kOmegaMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaNeg_generated_rc"), genMultiplicity, hadron.Pt());
+                }
+                break;
+              case kOmegaPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaPos_generated_rc"), genMultiplicity, hadron.Pt());
+                }
+                break;
               default:
                 break;
             }
@@ -3022,7 +3277,7 @@ struct StrangenessInJetsIons {
       registryMC.fill(HIST("number_of_events_mc_rec"), 4.5);
 
       // Event multiplicity
-      float multiplicity;
+      float multiplicity = NAN;
       if (centrEstimator == 0) {
         multiplicity = mcCollision.centFT0C();
       } else {
@@ -3133,7 +3388,9 @@ struct StrangenessInJetsIons {
             continue;
 
           int absPdg = std::abs(particle.pdgCode());
-          if (absPdg != kK0Short && absPdg != kLambda0)
+          const bool isSelectedV0 = (absPdg == kK0Short || absPdg == kLambda0) && particleOfInterestDict[ParticleOfInterest::kV0Particles];
+          const bool isSelectedCascade = (absPdg == kXiMinus || absPdg == kOmegaMinus) && particleOfInterestDict[ParticleOfInterest::kCascades];
+          if (!isSelectedV0 && !isSelectedCascade)
             continue;
 
           TVector3 momVec(particle.px(), particle.py(), particle.pz());
@@ -3174,6 +3431,26 @@ struct StrangenessInJetsIons {
                   registryMC.fill(HIST("AntiLambda_gen_recoEvent_jet"), multiplicity, momVec.Pt());
                 }
                 break;
+              case kXiMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiNeg_gen_recoEvent_jet"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kXiPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiPos_gen_recoEvent_jet"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kOmegaMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaNeg_gen_recoEvent_jet"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kOmegaPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaPos_gen_recoEvent_jet"), multiplicity, momVec.Pt());
+                }
+                break;
               default:
                 break;
             }
@@ -3195,6 +3472,26 @@ struct StrangenessInJetsIons {
                   registryMC.fill(HIST("AntiLambda_gen_recoEvent_ue"), multiplicity, momVec.Pt());
                 }
                 break;
+              case kXiMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiNeg_gen_recoEvent_ue"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kXiPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiPos_gen_recoEvent_ue"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kOmegaMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaNeg_gen_recoEvent_ue"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kOmegaPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaPos_gen_recoEvent_ue"), multiplicity, momVec.Pt());
+                }
+                break;
               default:
                 break;
             }
@@ -3214,6 +3511,26 @@ struct StrangenessInJetsIons {
               case kLambda0Bar:
                 if (particleOfInterestDict[ParticleOfInterest::kV0Particles]) {
                   registryMC.fill(HIST("AntiLambda_gen_recoEvent_rc"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kXiMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiNeg_gen_recoEvent_rc"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kXiPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("XiPos_gen_recoEvent_rc"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kOmegaMinus:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaNeg_gen_recoEvent_rc"), multiplicity, momVec.Pt());
+                }
+                break;
+              case kOmegaPlusBar:
+                if (particleOfInterestDict[ParticleOfInterest::kCascades]) {
+                  registryMC.fill(HIST("OmegaPos_gen_recoEvent_rc"), multiplicity, momVec.Pt());
                 }
                 break;
               default:
@@ -3282,7 +3599,7 @@ struct StrangenessInJetsIons {
             }
 
             // Fill Armenteros-Podolanski TH2
-            // registryQC.fill(HIST("ArmenterosPreSel_REC"), v0.alpha(), v0.qtarm());
+            // registryQA.fill(HIST("ArmenterosPreSel_REC"), v0.alpha(), v0.qtarm());
 
             // K0s
             if (passedK0ShortSelection(v0, pos, neg, vtxPos) && pdgParent == kK0Short && isPhysPrim) {
@@ -3394,8 +3711,8 @@ struct StrangenessInJetsIons {
             }
             if (pdgParent == 0)
               continue;
-            if (!isPhysPrim)
-              continue;
+            // if (!isPhysPrim)
+            //   continue;
 
             // Compute distances from jet and UE axes
             TVector3 cascadeDir(casc.px(), casc.py(), casc.pz());
@@ -3409,40 +3726,109 @@ struct StrangenessInJetsIons {
             double deltaPhiUe2 = getDeltaPhi(cascadeDir.Phi(), ue2[i].Phi());
             double deltaRue2 = std::sqrt(deltaEtaUe2 * deltaEtaUe2 + deltaPhiUe2 * deltaPhiUe2);
 
+            bool isInRC = false;
+            if (doRandomConeSys) {
+              const float deltaRrc1 = getDeltaR(cascadeDir.Eta(), cascadeDir.Phi(), rcSys1[i].Eta(), rcSys1[i].Phi());
+              const float deltaRrc2 = getDeltaR(cascadeDir.Eta(), cascadeDir.Phi(), rcSys2[i].Eta(), rcSys2[i].Phi());
+              isInRC = (deltaRrc1 < rJet) || (deltaRrc2 < rJet);
+            }
+
             // Xi+
-            if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && pdgParent == kXiPlusBar) {
+            if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && pdgParent == kXiPlusBar && isPhysPrim) {
               if (deltaRjet < rJet) {
                 registryMC.fill(HIST("XiPos_reconstructed_jet"), multiplicity, casc.pt());
               }
               if (deltaRue1 < rJet || deltaRue2 < rJet) {
                 registryMC.fill(HIST("XiPos_reconstructed_ue"), multiplicity, casc.pt());
               }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("XiPos_reconstructed_rc"), multiplicity, casc.pt());
+              }
             }
             // Xi-
-            if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && pdgParent == kXiMinus) {
+            if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && pdgParent == kXiMinus && isPhysPrim) {
               if (deltaRjet < rJet) {
                 registryMC.fill(HIST("XiNeg_reconstructed_jet"), multiplicity, casc.pt());
               }
               if (deltaRue1 < rJet || deltaRue2 < rJet) {
                 registryMC.fill(HIST("XiNeg_reconstructed_ue"), multiplicity, casc.pt());
               }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("XiNeg_reconstructed_rc"), multiplicity, casc.pt());
+              }
             }
             // Omega+
-            if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && pdgParent == kOmegaPlusBar) {
+            if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && pdgParent == kOmegaPlusBar && isPhysPrim) {
               if (deltaRjet < rJet) {
                 registryMC.fill(HIST("OmegaPos_reconstructed_jet"), multiplicity, casc.pt());
               }
               if (deltaRue1 < rJet || deltaRue2 < rJet) {
                 registryMC.fill(HIST("OmegaPos_reconstructed_ue"), multiplicity, casc.pt());
               }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("OmegaPos_reconstructed_rc"), multiplicity, casc.pt());
+              }
             }
             // Omega-
-            if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && pdgParent == kOmegaMinus) {
+            if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && pdgParent == kOmegaMinus && isPhysPrim) {
               if (deltaRjet < rJet) {
                 registryMC.fill(HIST("OmegaNeg_reconstructed_jet"), multiplicity, casc.pt());
               }
               if (deltaRue1 < rJet || deltaRue2 < rJet) {
                 registryMC.fill(HIST("OmegaNeg_reconstructed_ue"), multiplicity, casc.pt());
+              }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("OmegaNeg_reconstructed_rc"), multiplicity, casc.pt());
+              }
+            }
+
+            // Fill inclusive histograms
+            // Xi+
+            if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && pdgParent == kXiPlusBar) {
+              if (deltaRjet < rJet) {
+                registryMC.fill(HIST("XiPos_reconstructed_jet_incl"), multiplicity, casc.pt());
+              }
+              if (deltaRue1 < rJet || deltaRue2 < rJet) {
+                registryMC.fill(HIST("XiPos_reconstructed_ue_incl"), multiplicity, casc.pt());
+              }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("XiPos_reconstructed_rc_incl"), multiplicity, casc.pt());
+              }
+            }
+            // Xi-
+            if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && pdgParent == kXiMinus) {
+              if (deltaRjet < rJet) {
+                registryMC.fill(HIST("XiNeg_reconstructed_jet_incl"), multiplicity, casc.pt());
+              }
+              if (deltaRue1 < rJet || deltaRue2 < rJet) {
+                registryMC.fill(HIST("XiNeg_reconstructed_ue_incl"), multiplicity, casc.pt());
+              }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("XiNeg_reconstructed_rc_incl"), multiplicity, casc.pt());
+              }
+            }
+            // Omega+
+            if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 && pdgParent == kOmegaPlusBar) {
+              if (deltaRjet < rJet) {
+                registryMC.fill(HIST("OmegaPos_reconstructed_jet_incl"), multiplicity, casc.pt());
+              }
+              if (deltaRue1 < rJet || deltaRue2 < rJet) {
+                registryMC.fill(HIST("OmegaPos_reconstructed_ue_incl"), multiplicity, casc.pt());
+              }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("OmegaPos_reconstructed_rc_incl"), multiplicity, casc.pt());
+              }
+            }
+            // Omega-
+            if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 && pdgParent == kOmegaMinus) {
+              if (deltaRjet < rJet) {
+                registryMC.fill(HIST("OmegaNeg_reconstructed_jet_incl"), multiplicity, casc.pt());
+              }
+              if (deltaRue1 < rJet || deltaRue2 < rJet) {
+                registryMC.fill(HIST("OmegaNeg_reconstructed_ue_incl"), multiplicity, casc.pt());
+              }
+              if (doRandomConeSys && isInRC) {
+                registryMC.fill(HIST("OmegaNeg_reconstructed_rc_incl"), multiplicity, casc.pt());
               }
             }
           }
@@ -3542,7 +3928,7 @@ struct StrangenessInJetsIons {
       registryMC.fill(HIST("number_of_events_mc_gen"), 1.5);
 
       // Multiplicity of generated event
-      float genMultiplicity;
+      float genMultiplicity = NAN;
       if (centrEstimator == 0) {
         genMultiplicity = collision.centFT0C();
       } else {
@@ -3855,7 +4241,7 @@ struct StrangenessInJetsIons {
     registryDataMB.fill(HIST("number_of_events_data_MB"), 5.5);
 
     // Event multiplicity
-    float centrality;
+    float centrality = NAN;
     if (centrEstimator == 0) {
       centrality = collision.centFT0C();
     } else {
@@ -3898,9 +4284,9 @@ struct StrangenessInJetsIons {
     if (particleOfInterestDict[ParticleOfInterest::kCascades]) { // Cascades
       for (const auto& casc : Cascades) {
         // Get cascade daughters
-        const auto& bach = casc.bachelor_as<DaughterTracks>();
-        const auto& pos = casc.posTrack_as<DaughterTracks>();
-        const auto& neg = casc.negTrack_as<DaughterTracks>();
+        const auto& bach = casc.bachelor_as<DaughterTracksMB>();
+        const auto& pos = casc.posTrack_as<DaughterTracksMB>();
+        const auto& neg = casc.negTrack_as<DaughterTracksMB>();
         TVector3 cascadeDir(casc.px(), casc.py(), casc.pz());
 
         // Xi+
@@ -3979,7 +4365,7 @@ struct StrangenessInJetsIons {
 
       // Centrality
       const auto& mcCollision = recoColl.mcCollision_as<soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs>>();
-      float centrality;
+      float centrality = NAN;
       if (centrEstimator == 0) {
         centrality = mcCollision.centFT0C();
       } else {

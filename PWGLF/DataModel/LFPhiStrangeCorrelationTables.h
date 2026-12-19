@@ -19,55 +19,34 @@
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 
+#include <cstdint>
 #include <cstdlib>
 
 namespace o2::aod
 {
 namespace lf_selection_event
 {
-DECLARE_SOA_COLUMN(DefaultSel, defaultSel, bool);
-DECLARE_SOA_COLUMN(PhimesonSel, phimesonSel, bool);
+// The selection an event passes, each level containing the next: an event with a phi is a selected event
+enum Level : uint8_t {
+  kRejected = 0,
+  kDefault,        // the default event selection
+  kDefaultWithPhi, // the default event selection and a phi
+};
+DECLARE_SOA_COLUMN(SelectionLevel, selectionLevel, uint8_t);
 } // namespace lf_selection_event
 
-/*DECLARE_SOA_TABLE(PhiStrangeDefEvtSelDataLike, "AOD", "DEFEVTSELDATA",
-                  lf_selection_event::DefaultSel);
-
-DECLARE_SOA_TABLE(PhiStrangeDefEvtSelMcGen, "AOD", "DEFEVTSELMCGEN",
-                  lf_selection_event::DefaultSel);*/
-
 DECLARE_SOA_TABLE(PhiStrangeEvtSelDataLike, "AOD", "EVTSELDATA",
-                  lf_selection_event::DefaultSel,
-                  lf_selection_event::PhimesonSel);
+                  lf_selection_event::SelectionLevel);
 
 DECLARE_SOA_TABLE(PhiStrangeEvtSelMcGen, "AOD", "EVTSELMCGEN",
-                  lf_selection_event::DefaultSel,
-                  lf_selection_event::PhimesonSel);
-
-/*namespace lf_selection_default_collision
-{
-DECLARE_SOA_COLUMN(DefaultSel, defaultSel, bool);
-} // namespace lf_selection_default_collision
-
-DECLARE_SOA_TABLE(DefaultSelectionData, "AOD", "DEFSELDATA",
-                  lf_selection_default_collision::DefaultSel);
-
-DECLARE_SOA_TABLE(DefaultSelectionMcGen, "AOD", "DEFSELMCGEN",
-                  lf_selection_default_collision::DefaultSel);
-
-namespace lf_selection_phi_collision
-{
-DECLARE_SOA_COLUMN(PhimesonSel, phimesonSel, bool);
-} // namespace lf_selection_phi_collision
-
-DECLARE_SOA_TABLE(PhimesonSelectionData, "AOD", "PHIINCOLLDATA",
-                  lf_selection_phi_collision::PhimesonSel);
-
-DECLARE_SOA_TABLE(PhimesonSelectionMcGen, "AOD", "PHIINCOLLMCGEN",
-                  lf_selection_phi_collision::PhimesonSel);*/
+                  lf_selection_event::SelectionLevel);
 
 namespace lf_selection_phi_candidate
 {
 DECLARE_SOA_INDEX_COLUMN(Collision, collision);
+// A generated candidate belongs to a generated collision: with an index to Collisions, a process over McCollisions
+// would receive the candidates of the whole DF instead of those of its collision
+DECLARE_SOA_INDEX_COLUMN(McCollision, mcCollision);
 
 DECLARE_SOA_COLUMN(M, m, float);
 DECLARE_SOA_COLUMN(Pt, pt, float);
@@ -89,7 +68,7 @@ DECLARE_SOA_TABLE(PhimesonCandidatesData, "AOD", "PHICANDDATA",
                   lf_selection_phi_candidate::Phi,
                   lf_selection_phi_candidate::InMassRegion<lf_selection_phi_candidate::M>);
 
-DECLARE_SOA_TABLE(PhimesonCandidatesMcReco, "AOD", "PHICANDMCRECO",
+DECLARE_SOA_TABLE(PhimesonCandidatesMcReco, "AOD", "PHICANDMCREC",
                   soa::Index<>,
                   lf_selection_phi_candidate::CollisionId,
                   lf_selection_phi_candidate::M,
@@ -100,14 +79,14 @@ DECLARE_SOA_TABLE(PhimesonCandidatesMcReco, "AOD", "PHICANDMCRECO",
 
 DECLARE_SOA_TABLE(PhimesonCandidatesMcGen, "AOD", "PHICANDMCGEN",
                   soa::Index<>,
-                  lf_selection_phi_candidate::CollisionId,
+                  lf_selection_phi_candidate::McCollisionId,
                   lf_selection_phi_candidate::M,
                   lf_selection_phi_candidate::Pt,
                   lf_selection_phi_candidate::Y,
                   lf_selection_phi_candidate::Phi,
                   lf_selection_phi_candidate::InMassRegion<lf_selection_phi_candidate::M>);
 
-namespace lf_selection_k0s_reduced
+namespace lf_selection_strange_reduced
 {
 DECLARE_SOA_INDEX_COLUMN(Collision, collision);
 
@@ -120,58 +99,97 @@ DECLARE_SOA_DYNAMIC_COLUMN(InMassRegion, inMassRegion,
                            [](float m, float minM, float maxM) -> bool {
                              return (m >= minM && m <= maxM);
                            });
-} // namespace lf_selection_k0s_reduced
+} // namespace lf_selection_strange_reduced
 
 DECLARE_SOA_TABLE(K0sReducedCandidatesData, "AOD", "K0SCANDDATA",
                   soa::Index<>,
-                  lf_selection_k0s_reduced::CollisionId,
-                  lf_selection_k0s_reduced::M,
-                  lf_selection_k0s_reduced::Pt,
-                  lf_selection_k0s_reduced::Y,
-                  lf_selection_k0s_reduced::Phi,
-                  lf_selection_k0s_reduced::InMassRegion<lf_selection_k0s_reduced::M>);
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
 
-DECLARE_SOA_TABLE(K0sReducedCandidatesMcReco, "AOD", "K0SCANDMCRECO",
+DECLARE_SOA_TABLE(K0sReducedCandidatesMcReco, "AOD", "K0SCANDMCREC",
                   soa::Index<>,
-                  lf_selection_k0s_reduced::CollisionId,
-                  lf_selection_k0s_reduced::M,
-                  lf_selection_k0s_reduced::Pt,
-                  lf_selection_k0s_reduced::Y,
-                  lf_selection_k0s_reduced::Phi,
-                  lf_selection_k0s_reduced::InMassRegion<lf_selection_k0s_reduced::M>);
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
 
-namespace lf_selection_xi_reduced
-{
-DECLARE_SOA_INDEX_COLUMN(Collision, collision);
+DECLARE_SOA_TABLE(LambdaReducedCandidatesData, "AOD", "LAMBDACANDDATA",
+                  soa::Index<>,
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
 
-DECLARE_SOA_COLUMN(M, m, float);
-DECLARE_SOA_COLUMN(Pt, pt, float);
-DECLARE_SOA_COLUMN(Y, y, float);
-DECLARE_SOA_COLUMN(Phi, phi, float);
+DECLARE_SOA_TABLE(LambdaReducedCandidatesMcReco, "AOD", "LAMBDACANDMCREC",
+                  soa::Index<>,
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
 
-DECLARE_SOA_DYNAMIC_COLUMN(InMassRegion, inMassRegion,
-                           [](float m, float minM, float maxM) -> bool {
-                             return (m >= minM && m <= maxM);
-                           });
-} // namespace lf_selection_xi_reduced
+DECLARE_SOA_TABLE(AntiLambdaReducedCandidatesData, "AOD", "ALAMBCANDDATA",
+                  soa::Index<>,
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
+
+DECLARE_SOA_TABLE(AntiLambdaReducedCandidatesMcReco, "AOD", "ALAMBCANDMCREC",
+                  soa::Index<>,
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
 
 DECLARE_SOA_TABLE(XiReducedCandidatesData, "AOD", "XICANDDATA",
                   soa::Index<>,
-                  lf_selection_xi_reduced::CollisionId,
-                  lf_selection_xi_reduced::M,
-                  lf_selection_xi_reduced::Pt,
-                  lf_selection_xi_reduced::Y,
-                  lf_selection_xi_reduced::Phi,
-                  lf_selection_xi_reduced::InMassRegion<lf_selection_xi_reduced::M>);
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
 
-DECLARE_SOA_TABLE(XiReducedCandidatesMcReco, "AOD", "XICANDMCRECO",
+DECLARE_SOA_TABLE(XiReducedCandidatesMcReco, "AOD", "XICANDMCREC",
                   soa::Index<>,
-                  lf_selection_xi_reduced::CollisionId,
-                  lf_selection_xi_reduced::M,
-                  lf_selection_xi_reduced::Pt,
-                  lf_selection_xi_reduced::Y,
-                  lf_selection_xi_reduced::Phi,
-                  lf_selection_xi_reduced::InMassRegion<lf_selection_xi_reduced::M>);
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
+
+DECLARE_SOA_TABLE(OmegaReducedCandidatesData, "AOD", "OMEGACANDDATA",
+                  soa::Index<>,
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
+
+DECLARE_SOA_TABLE(OmegaReducedCandidatesMcReco, "AOD", "OMEGACANDMCREC",
+                  soa::Index<>,
+                  lf_selection_strange_reduced::CollisionId,
+                  lf_selection_strange_reduced::M,
+                  lf_selection_strange_reduced::Pt,
+                  lf_selection_strange_reduced::Y,
+                  lf_selection_strange_reduced::Phi,
+                  lf_selection_strange_reduced::InMassRegion<lf_selection_strange_reduced::M>);
 
 namespace lf_selection_pion_track
 {
@@ -182,14 +200,17 @@ DECLARE_SOA_COLUMN(NSigmaTOF, nSigmaTOF, float);
 DECLARE_SOA_COLUMN(Pt, pt, float);
 DECLARE_SOA_COLUMN(Y, y, float);
 DECLARE_SOA_COLUMN(Phi, phi, float);
-DECLARE_SOA_COLUMN(HasTOF, hasTOF, bool);
+// Whether the TOF enters the PID of this track: it has a TOF signal and pT >= minPtTOFInPID of the producer, the
+// threshold above which the producer also requires the TOF. Below it the pion is identified with the TPC alone, track
+// with TOF or not, so that one threshold, in one place, decides where the TOF is used.
+DECLARE_SOA_COLUMN(UseTOFInPID, useTOFInPID, bool);
 
 DECLARE_SOA_DYNAMIC_COLUMN(InNSigmaRegion, inNSigmaRegion,
-                           [](float nSigmaTPC, bool hasTOF, float nSigmaTOF, float pidTPCMax, float pidTOFMax) -> bool {
+                           [](float nSigmaTPC, bool useTOFInPID, float nSigmaTOF, float pidTPCMax, float pidTOFMax) -> bool {
                              if (std::abs(nSigmaTPC) >= pidTPCMax) {
                                return false; // TPC check failed
                              }
-                             if (hasTOF && std::abs(nSigmaTOF) >= pidTOFMax) {
+                             if (useTOFInPID && std::abs(nSigmaTOF) >= pidTOFMax) {
                                return false; // TOF check failed
                              }
                              return true;
@@ -204,12 +225,12 @@ DECLARE_SOA_TABLE(PionTracksData, "AOD", "PITRACKSDATA",
                   lf_selection_pion_track::Pt,
                   lf_selection_pion_track::Y,
                   lf_selection_pion_track::Phi,
-                  lf_selection_pion_track::HasTOF,
+                  lf_selection_pion_track::UseTOFInPID,
                   lf_selection_pion_track::InNSigmaRegion<lf_selection_pion_track::NSigmaTPC,
-                                                          lf_selection_pion_track::HasTOF,
+                                                          lf_selection_pion_track::UseTOFInPID,
                                                           lf_selection_pion_track::NSigmaTOF>);
 
-DECLARE_SOA_TABLE(PionTracksMcReco, "AOD", "PITRACKSMCRECO",
+DECLARE_SOA_TABLE(PionTracksMcReco, "AOD", "PITRACKSMCREC",
                   soa::Index<>,
                   lf_selection_pion_track::CollisionId,
                   lf_selection_pion_track::NSigmaTPC,
@@ -217,9 +238,9 @@ DECLARE_SOA_TABLE(PionTracksMcReco, "AOD", "PITRACKSMCRECO",
                   lf_selection_pion_track::Pt,
                   lf_selection_pion_track::Y,
                   lf_selection_pion_track::Phi,
-                  lf_selection_pion_track::HasTOF,
+                  lf_selection_pion_track::UseTOFInPID,
                   lf_selection_pion_track::InNSigmaRegion<lf_selection_pion_track::NSigmaTPC,
-                                                          lf_selection_pion_track::HasTOF,
+                                                          lf_selection_pion_track::UseTOFInPID,
                                                           lf_selection_pion_track::NSigmaTOF>);
 } // namespace o2::aod
 

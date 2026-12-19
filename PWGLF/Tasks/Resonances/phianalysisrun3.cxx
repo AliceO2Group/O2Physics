@@ -112,14 +112,14 @@ struct phianalysisrun3 {
   }
 
   double massKa = o2::constants::physics::MassKPlus;
-  double rapidity;
-  double genMass, recMass, resolution;
+  double rapidity{};
+  double genMass{}, recMass{}, resolution{};
   double mass{0.};
   double massrotation{0.};
   double pT{0.};
-  array<float, 3> pvec0;
-  array<float, 3> pvec1;
-  array<float, 3> pvec1rotation;
+  array<float, 3> pvec0{};
+  array<float, 3> pvec1{};
+  array<float, 3> pvec1rotation{};
   template <typename T>
   bool selectionTrack(const T& candidate)
   {
@@ -152,7 +152,7 @@ struct phianalysisrun3 {
   template <typename T1, typename T2>
   bool selectionPair(const T1& candidate1, const T2& candidate2)
   {
-    double pt1, pt2, pz1, pz2, p1, p2, angle;
+    double pt1 = NAN, pt2 = NAN, pz1 = NAN, pz2 = NAN, p1 = NAN, p2 = NAN, angle = NAN;
     pt1 = candidate1.pt();
     pt2 = candidate2.pt();
     pz1 = candidate1.pz();
@@ -241,14 +241,14 @@ struct phianalysisrun3 {
   ConfigurableAxis axisMultiplicity{"axisMultiplicity", {2000, 0, 10000}, "TPC multiplicity  for bin"};
 
   // using BinningType = BinningPolicy<aod::collision::PosZ, aod::mult::MultFT0M<aod::mult::MultFT0A, aod::mult::MultFT0C>>;
-  // BinningType binningOnPositions{{axisVertex, axisMultiplicityClass}, true};
+  // BinningType binningOnPositions{{axisVertex, axisMultiplicityClass}};
 
   // using BinningTypeTPCMultiplicity =  ColumnBinningPolicy<aod::collision::PosZ, aod::mult::MultTPC>;
   using BinningTypeVertexContributor = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C>;
   // using BinningTypeCentrality = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0M>;
 
   // using BinningType = ColumnBinningPolicy<aod::collision::PosZ, aod::mult::MultTPC>;
-  // BinningType binningOnPositions{{axisVertex, axisMultiplicity}, true};
+  // BinningType binningOnPositions{{axisVertex, axisMultiplicity}};
 
   void processSameEvent(EventCandidates::iterator const& collision, TrackCandidates const& tracks, aod::BCs const&)
   {
@@ -258,7 +258,7 @@ struct phianalysisrun3 {
     if (timFrameEvsel && (!collision.selection_bit(aod::evsel::kNoTimeFrameBorder) || !collision.selection_bit(aod::evsel::kNoITSROFrameBorder))) {
       return;
     }
-    float multiplicity;
+    float multiplicity = NAN;
     if (cfgMultFT0)
       multiplicity = collision.centFT0C();
     if (!cfgMultFT0)
@@ -266,7 +266,7 @@ struct phianalysisrun3 {
     histos.fill(HIST("hCentrality"), multiplicity);
     histos.fill(HIST("hNcontributor"), collision.numContrib());
     histos.fill(HIST("hVtxZ"), collision.posZ());
-    for (auto track1 : tracks) {
+    for (const auto& track1 : tracks) {
       if (!selectionTrack(track1)) {
         continue;
       }
@@ -276,7 +276,7 @@ struct phianalysisrun3 {
       histos.fill(HIST("hNsigmaKaonTPC"), track1.tpcNSigmaKa());
       histos.fill(HIST("hNsigmaKaonTOF"), track1.tofNSigmaKa());
       auto track1ID = track1.index();
-      for (auto track2 : tracks) {
+      for (const auto& track2 : tracks) {
         if (!selectionTrack(track2)) {
           continue;
         }
@@ -306,7 +306,7 @@ struct phianalysisrun3 {
   {
     auto tracksTuple = std::make_tuple(tracks);
     //////// currently mixing the event with similar TPC multiplicity ////////
-    BinningTypeVertexContributor binningOnPositions{{axisVertex, axisMultiplicity}, true};
+    BinningTypeVertexContributor binningOnPositions{{axisVertex, axisMultiplicity}};
     SameKindPair<EventCandidates, TrackCandidates, BinningTypeVertexContributor> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (auto& [c1, tracks1, c2, tracks2] : pair) {
       if (applyEvsel && !c1.sel8()) {
@@ -318,7 +318,7 @@ struct phianalysisrun3 {
       if (timFrameEvsel && (!c1.selection_bit(aod::evsel::kNoTimeFrameBorder) || !c2.selection_bit(aod::evsel::kNoTimeFrameBorder) || !c1.selection_bit(aod::evsel::kNoITSROFrameBorder) || !c2.selection_bit(aod::evsel::kNoITSROFrameBorder))) {
         continue;
       }
-      float multiplicity;
+      float multiplicity = NAN;
       if (cfgMultFT0)
         multiplicity = c1.centFT0C();
       if (!cfgMultFT0)
@@ -394,7 +394,7 @@ struct phianalysisrun3 {
       }
       auto daughtp = false;
       auto daughtm = false;
-      for (auto kCurrentDaughter : kDaughters) {
+      for (const auto& kCurrentDaughter : kDaughters) {
         if (!kCurrentDaughter.isPhysicalPrimary()) {
           continue;
         }
@@ -421,7 +421,7 @@ struct phianalysisrun3 {
     }
     histos.fill(HIST("hMC"), 5.5);
     auto oldindex = -999;
-    for (auto track1 : tracks) {
+    for (const auto& track1 : tracks) {
       if (!selectionTrack(track1)) {
         continue;
       }
@@ -429,7 +429,7 @@ struct phianalysisrun3 {
         continue;
       }
       auto track1ID = track1.index();
-      for (auto track2 : tracks) {
+      for (const auto& track2 : tracks) {
         if (!track2.has_mcParticle()) {
           continue;
         }

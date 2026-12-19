@@ -32,6 +32,7 @@
 #include <boost/property_tree/ptree_fwd.hpp>
 
 #include <bitset>
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <random>
@@ -78,7 +79,7 @@ class FemtoUniverseCutculator
   /// returns an std::vector in the proper format \param name Name of the
   /// selection in the dpl-config.json \return std::vector that can be directly
   /// passed to the FemtoUniverseTrack/V0/../Selection
-  std::vector<float> setSelection(std::string name)
+  std::vector<float> setSelection(const std::string& name)
   {
     try {
       boost::property_tree::ptree& selections = mConfigTree.get_child(name);
@@ -220,7 +221,7 @@ class FemtoUniverseCutculator
               << " > ";
     std::string in;
     std::vector<float> out;
-    float input;
+    float input = NAN;
 
     if (SysChecks) {
       if (objectSelection.getSelectionHelper(selectionType) == std::string("Sign of the track")) {
@@ -260,7 +261,7 @@ class FemtoUniverseCutculator
     if (inputSane) {
       int internalIndex = 0;
       for (auto sel : selVec) {
-        double signOffset;
+        double signOffset = NAN;
         switch (sel.getSelectionType()) {
           case femto_universe_selection::SelectionType::kEqual:
             signOffset = 0.;
@@ -313,7 +314,7 @@ class FemtoUniverseCutculator
 
   /// This is the function called by the executable that then outputs the full
   /// selection bit-wise container incorporating the user choice of selections
-  void analyseCuts(std::string choice, bool SysChecks = false, float sign = 1)
+  void analyseCuts(const std::string& choice, bool SysChecks = false, float sign = 1)
   {
     aod::femtouniverseparticle::CutContainerType output = -1;
     if (choice == std::string("T")) {

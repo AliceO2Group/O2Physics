@@ -33,11 +33,11 @@ class DGSelector
 {
  public:
   // constructor/destructor
-  DGSelector() { fPDG = TDatabasePDG::Instance(); }
+  DGSelector() : fPDG(TDatabasePDG::Instance()) {}
   ~DGSelector() { delete fPDG; }
 
   template <typename CC, typename BCs, typename TCs, typename FWs>
-  int Print(DGCutparHolder /*diffCuts*/, CC& collision, BCs& /*bcRange*/, TCs& /*tracks*/, FWs& /*fwdtracks*/)
+  int Print(const DGCutparHolder& /*diffCuts*/, CC& collision, BCs& /*bcRange*/, TCs& /*tracks*/, FWs& /*fwdtracks*/)
   {
     LOGF(info, "Size of array %i", collision.size());
     return 1;

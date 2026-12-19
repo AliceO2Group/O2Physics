@@ -63,14 +63,14 @@ using namespace o2::framework::expressions;
 using std::array;
 struct highmasslambdasvx {
 
-  int mRunNumber;
-  int multEstimator;
-  float d_bz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  int mRunNumber{};
+  int multEstimator{};
+  float d_bz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   o2::vertexing::DCAFitterN<2> df; // 2-prong vertex fitter
-  o2::base::MatLayerCylSet* lut;
+  o2::base::MatLayerCylSet* lut{};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
   int runNumber{0};
   double bz = 0.;
@@ -518,7 +518,7 @@ struct highmasslambdasvx {
   // ROOT::Math::XYZVector threeVecDauCM, threeVecDauCMXY, eventplaneVec, eventplaneVecNorm, beamvector;
   double massPr = TDatabasePDG::Instance()->GetParticle(kProton)->Mass();   // FIXME: Get from the common header
   double massK0s = TDatabasePDG::Instance()->GetParticle(kK0Short)->Mass(); // FIXME: Get from the common header
-  double v2, v2Rot;
+  double v2{}, v2Rot{};
   void processSameEvent(EventCandidates::iterator const& collision, TrackCandidates const& tracks, AllTrackCandidates const&, ResoV0s const& V0s, aod::BCsWithTimestamps const&)
   {
     if (!collision.sel8()) {
@@ -573,7 +573,7 @@ struct highmasslambdasvx {
     histos.fill(HIST("hVtxZ"), collision.posZ());
     histos.fill(HIST("hOccupancy"), occupancy);
     auto firstprimarytrack = 0;
-    for (auto track1 : tracks) {
+    for (const auto& track1 : tracks) {
       if (!selectionTrack(track1)) {
         continue;
       }
@@ -611,7 +611,7 @@ struct highmasslambdasvx {
       histos.fill(HIST("hNsigmaProtonTOF"), track1.tofNSigmaPr(), track1.pt());
       auto track1ID = track1.globalIndex();
       auto trackParCovBach = getTrackParCov(track1);
-      for (auto v0 : V0s) {
+      for (const auto& v0 : V0s) {
         if (!SelectionV0(collision, v0)) {
           continue;
         }
@@ -633,10 +633,10 @@ struct highmasslambdasvx {
         if (firstprimarytrack == 0) {
           histos.fill(HIST("hV0decaylength"), v0decaylength);
         }
-        float v0x, v0y, v0z, v0px, v0py, v0pz;
+        float v0x = NAN, v0y = NAN, v0z = NAN, v0px = NAN, v0py = NAN, v0pz = NAN;
         // float v0PosPx, v0PosPy, v0PosPz, v0NegPx, v0NegPy, v0NegPz;
         // float dcaV0dau, dcaPosToPV, dcaNegToPV, v0cosPA;
-        float posTrackX, negTrackX;
+        float posTrackX = NAN, negTrackX = NAN;
         o2::track::TrackParCov trackParCovV0DaughPos;
         o2::track::TrackParCov trackParCovV0DaughNeg;
 
@@ -715,7 +715,7 @@ struct highmasslambdasvx {
         trackParCovBach.propagateToDCA(primaryVertex, bz, &impactParameter1);
 
         // get uncertainty of the decay length
-        double phi, theta;
+        double phi = NAN, theta = NAN;
         getPointDirection(std::array{collision.posX(), collision.posY(), collision.posZ()}, secondaryVertex, phi, theta);
         // auto errorDecayLength = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixPCA, phi, theta));
         // auto errorDecayLengthXY = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, 0.) + getRotatedCovMatrixXX(covMatrixPCA, phi, 0.));
@@ -808,7 +808,7 @@ struct highmasslambdasvx {
   /* void processMixedEventOpti(EventCandidates const& collisions, TrackCandidates const& tracks, AllTrackCandidates const&, ResoV0s const& V0s)
   {
     auto tracksV0sTuple = std::make_tuple(tracks, V0s);
-    BinningTypeVertexContributor binningOnPositions{{axisVertex, axisMultiplicityClass, axisEPAngle}, true};
+    BinningTypeVertexContributor binningOnPositions{{axisVertex, axisMultiplicityClass, axisEPAngle}};
     Pair<EventCandidates, TrackCandidates, ResoV0s, BinningTypeVertexContributor> pairs{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksV0sTuple, &cache}; // -1 is the number of the bin to skip
     for (auto& [collision1, tracks1, collision2, tracks2] : pairs) {
       if (!collision1.sel8() || !collision2.sel8()) {

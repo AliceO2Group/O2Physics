@@ -72,14 +72,14 @@ struct phosCluQA {
   Configurable<double> mCpvMinE{"cpvMinE", 200, "Min CPV amplitude"};
 
   o2::framework::HistogramRegistry mHistManager{"phosCluQAHistograms"};
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
 
   bool fillBCmap = true;
-  std::array<TH2*, 25> hRe, hMi, hReAmb, hMiAmb;
-  std::array<TH2*, 4> hCluMul, hCluMulAmb, hCluETime, hCluETimeAmb;
-  std::array<TH1*, 4> hCluSp, hCluSpAmb;
+  std::array<TH2*, 25> hRe{}, hMi{}, hReAmb{}, hMiAmb{};
+  std::array<TH2*, 4> hCluMul{}, hCluMulAmb{}, hCluETime{}, hCluETimeAmb{};
+  std::array<TH1*, 4> hCluSp{}, hCluSpAmb{};
 
   /// \brief Create output histograms
   void init(o2::framework::InitContext const&)
@@ -614,8 +614,8 @@ struct phosCluQA {
             // calculate impact position on PHOS
             TVector3 vtx(mcParticles.iteratorAt(mcList[0]).vx(), mcParticles.iteratorAt(mcList[0]).vy(), mcParticles.iteratorAt(mcList[0]).vz());
             TVector3 p(mcParticles.iteratorAt(mcList[0]).px(), mcParticles.iteratorAt(mcList[0]).py(), mcParticles.iteratorAt(mcList[0]).pz());
-            int16_t mod;
-            float x, z;
+            int16_t mod = 0;
+            float x = NAN, z = NAN;
             if (geomPHOS->impactOnPHOS(vtx, p, mod, z, x)) { // photon should hit PHOS
               if (mod == clu.mod()) {
                 mHistManager.fill(HIST("cluDxe"), clu.e(), clu.x() - x);
@@ -730,7 +730,7 @@ struct phosCluQA {
 
     // If several collisions appear in BC, choose one with largers number of contributors
     std::map<int64_t, int> colMap;
-    for (auto cl : colls) {
+    for (const auto& cl : colls) {
       auto colbc = colMap.find(cl.bc_as<BCsWithBcSels>().globalBC());
       if (colbc == colMap.end()) { // single collision per BC
         colMap[cl.bc_as<BCsWithBcSels>().globalBC()] = 1;

@@ -69,7 +69,7 @@ bool UDGoodRunSelector::isGoodRun(int runNumber)
   }
 }
 
-std::vector<int> UDGoodRunSelector::goodRuns(std::string runPeriod)
+std::vector<int> UDGoodRunSelector::goodRuns(const std::string& runPeriod)
 {
   auto it = mrunMap.find(runPeriod.c_str());
   if (it != mrunMap.end()) {
@@ -118,13 +118,14 @@ bool UDGoodRunSelector::init(std::string const& goodRunsFile)
 
   // is it a proper json document?
   if (jsonDocument.HasParseError()) {
+    fclose(fjson);
     LOGF(error, "Check the goodRuns file! There is a problem with the format!");
     return false;
   }
 
   // goodRuns
-  std::string runPeriod{""};
-  int runNumber;
+  std::string runPeriod;
+  int runNumber = 0;
 
   const char* itemName = "goodRuns";
   if (!jsonDocument.HasMember(itemName)) {

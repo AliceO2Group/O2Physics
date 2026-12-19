@@ -24,6 +24,7 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/Qvectors.h"
 
+#include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/DataTypes.h>
@@ -57,6 +58,7 @@ DECLARE_SOA_BITMAP_COLUMN(Tag, tag, 64);                                        
 DECLARE_SOA_COLUMN(MCPosX, mcPosX, float);                                                                   //!  MC event position X
 DECLARE_SOA_COLUMN(MCPosY, mcPosY, float);                                                                   //!  MC event position Y
 DECLARE_SOA_COLUMN(MCPosZ, mcPosZ, float);                                                                   //!  MC event position Z
+DECLARE_SOA_COLUMN(HasMCEventBC, hasMCEventBC, bool);                                                        //!  Valid BC reference for this generated collision
 DECLARE_SOA_COLUMN(NTPCoccupContribLongA, nTPCoccupContribLongA, int);                                       //!  TPC pileup occupancy on A side (long time range)
 DECLARE_SOA_COLUMN(NTPCoccupContribLongC, nTPCoccupContribLongC, int);                                       //!  TPC pileup occupancy on C side (long time range)
 DECLARE_SOA_COLUMN(NTPCoccupMeanTimeLongA, nTPCoccupMeanTimeLongA, float);                                   //!  TPC pileup mean time on A side (long time range)
@@ -200,6 +202,28 @@ DECLARE_SOA_TABLE(ReducedEventsMultAll, "AOD", "REMULTALL", //!  Multiplicity in
                   reducedevent::NTPCoccupMeanTimeShortA, reducedevent::NTPCoccupMeanTimeShortC,
                   reducedevent::NTPCoccupMedianTimeShortA, reducedevent::NTPCoccupMedianTimeShortC);
 
+namespace globalmult
+{
+DECLARE_SOA_COLUMN(MultNtrkGlobal, multNtrkGlobal, int);
+} // namespace globalmult
+
+DECLARE_SOA_TABLE(GlobalTrackMultiplicity, "AOD", "GLOBALTRKMULT",
+                  globalmult::MultNtrkGlobal);
+
+DECLARE_SOA_TABLE(ReducedEventsGlobalTrk, "AOD", "REGLOBALTRK",
+                  globalmult::MultNtrkGlobal);
+
+namespace mcglobalmult
+{
+DECLARE_SOA_COLUMN(MultMCGlobalParticles, multMCGlobalParticles, int);
+} // namespace mcglobalmult
+
+DECLARE_SOA_TABLE(McGlobalMultiplicities, "AOD", "MCGLOBALMULT",
+                  mcglobalmult::MultMCGlobalParticles);
+
+DECLARE_SOA_TABLE(ReducedMCGlobalMultiplicities, "AOD", "REMCGLOBALMULT",
+                  mcglobalmult::MultMCGlobalParticles);
+
 DECLARE_SOA_TABLE(ReducedEventsVtxCov, "AOD", "REVTXCOV", //!    Event vertex covariance matrix
                   collision::CovXX, collision::CovXY, collision::CovXZ,
                   collision::CovYY, collision::CovYZ, collision::CovZZ, collision::Chi2);
@@ -258,6 +282,9 @@ DECLARE_SOA_TABLE_VERSIONED(ReducedMCEvents_001, "AOD", "REDUCEDMCEVENT", 1, //!
                             mult::MultMCNParticlesEta05, mult::MultMCNParticlesEta08, mult::MultMCNParticlesEta10);
 
 using ReducedMCEvents = ReducedMCEvents_001;
+
+DECLARE_SOA_TABLE(ReducedMCEventBCs, "AOD", "REDUCEDMCEVBC", //! MC truth bunch crossing, row-aligned with ReducedMCEvents
+                  bc::RunNumber, bc::GlobalBC, reducedevent::HasMCEventBC);
 
 using ReducedEvent = ReducedEvents::iterator;
 using StoredReducedEvent = StoredReducedEvents::iterator;
@@ -460,6 +487,7 @@ DECLARE_SOA_TABLE(ReducedTracksBarrel, "AOD", "RTBARREL", //!
                   track::IsPVContributor<track::Flags>,
                   track::TPCNClsFound<track::TPCNClsFindable, track::TPCNClsFindableMinusFound>,
                   track::TPCNClsCrossedRows<track::TPCNClsFindable, track::TPCNClsFindableMinusCrossedRows>,
+                  track::TPCFractionSharedCls<track::TPCNClsShared, track::TPCNClsFindable, track::TPCNClsFindableMinusFound>,
                   reducedtrack::HasITS<reducedtrack::DetectorMap>, reducedtrack::HasTRD<reducedtrack::DetectorMap>,
                   reducedtrack::HasTOF<reducedtrack::DetectorMap>, reducedtrack::HasTPC<reducedtrack::DetectorMap>);
 
@@ -523,9 +551,8 @@ DECLARE_SOA_DYNAMIC_COLUMN(Y, y, //! Particle rapidity
                              float pz = pt * std::sinh(eta);
                              if ((e - pz) > static_cast<float>(1e-7)) {
                                return 0.5f * std::log((e + pz) / (e - pz));
-                             } else {
-                               return -999.0f;
                              }
+                             return -999.0f;
                            });
 } // namespace reducedtrackMC
 // NOTE: This table is nearly identical to the one from Framework (except that it points to the event ID, not the BC id)
@@ -616,6 +643,7 @@ DECLARE_SOA_COLUMN(FwdDcaX, fwdDcaX, float);       //!  Impact parameter in X of
 DECLARE_SOA_COLUMN(FwdDcaY, fwdDcaY, float);       //!  Impact parameter in Y of forward track to the primary vertex
 DECLARE_SOA_COLUMN(IsAmbiguous, isAmbiguous, int); //!
 DECLARE_SOA_INDEX_COLUMN(Collision, collision);    //!
+DECLARE_SOA_INDEX_COLUMN(FwdTrack, track);         //!
 DECLARE_SOA_DYNAMIC_COLUMN(Px, px,                 //!
                            [](float pt, float phi) -> float { return pt * std::cos(phi); });
 DECLARE_SOA_DYNAMIC_COLUMN(Py, py, //!
@@ -666,7 +694,7 @@ DECLARE_SOA_TABLE(ReducedMuonsCov, "AOD", "RTMUONCOV",
 
 // Muon collision information (joined with ReducedMuons) allowing to connect different tables (cross PWGs)
 DECLARE_SOA_TABLE(ReducedMuonsInfo, "AOD", "RTMUONINFO",
-                  reducedmuon::CollisionId, collision::PosX, collision::PosY, collision::PosZ);
+                  reducedmuon::CollisionId, reducedmuon::FwdTrackId, collision::PosX, collision::PosY, collision::PosZ);
 
 // iterators
 using ReducedMuon = ReducedMuons::iterator;
@@ -873,20 +901,31 @@ DECLARE_SOA_COLUMN(BdtBackground, bdtBackground, float);                        
 DECLARE_SOA_COLUMN(BdtPrompt, bdtPrompt, float);                                         //! BDT output score for the prompt class
 DECLARE_SOA_COLUMN(BdtNonprompt, bdtNonprompt, float);                                   //! BDT output score for the nonprompt class
 // DECLARE_SOA_INDEX_COLUMN(ReducedMuon, reducedmuon2); //!
-DECLARE_SOA_COLUMN(CosThetaHE, costhetaHE, float);             //! Cosine in the helicity frame
-DECLARE_SOA_COLUMN(PhiHE, phiHe, float);                       //! Phi in the helicity frame
-DECLARE_SOA_COLUMN(PhiTildeHE, phiTildeHe, float);             //! Tilde Phi in the helicity frame
-DECLARE_SOA_COLUMN(CosThetaCS, costhetaCS, float);             //! Cosine in the Collins-Soper frame
-DECLARE_SOA_COLUMN(PhiCS, phiCS, float);                       //! Phi in the Collins-Soper frame
-DECLARE_SOA_COLUMN(PhiTildeCS, phiTildeCS, float);             //! Tilde Phi in the Collins-Soper frame
-DECLARE_SOA_COLUMN(CosThetaPP, costhetaPP, float);             //! Cosine in the Production Plane frame
-DECLARE_SOA_COLUMN(PhiPP, phiPP, float);                       //! Phi in the Production Plane frame
-DECLARE_SOA_COLUMN(PhiTildePP, phiTildePP, float);             //! Tilde Phi in the Production Plane frame
-DECLARE_SOA_COLUMN(CosThetaRM, costhetaRM, float);             //! Cosine in the Random frame
-DECLARE_SOA_COLUMN(CosThetaStarTPC, costhetaStarTPC, float);   //! global polarization, event plane reconstructed from TPC tracks
-DECLARE_SOA_COLUMN(CosThetaStarFT0A, costhetaStarFT0A, float); //! global polarization, event plane reconstructed from FT0A tracks
-DECLARE_SOA_COLUMN(CosThetaStarFT0C, costhetaStarFT0C, float); //! global polarization, event plane reconstructed from FT0C tracks
-DECLARE_SOA_DYNAMIC_COLUMN(Px, px,                             //!
+DECLARE_SOA_COLUMN(CosThetaHE, costhetaHE, float);                 //! Cosine in the helicity frame
+DECLARE_SOA_COLUMN(PhiHE, phiHe, float);                           //! Phi in the helicity frame
+DECLARE_SOA_COLUMN(PhiTildeHE, phiTildeHe, float);                 //! Tilde Phi in the helicity frame
+DECLARE_SOA_COLUMN(CosThetaCS, costhetaCS, float);                 //! Cosine in the Collins-Soper frame
+DECLARE_SOA_COLUMN(PhiCS, phiCS, float);                           //! Phi in the Collins-Soper frame
+DECLARE_SOA_COLUMN(PhiTildeCS, phiTildeCS, float);                 //! Tilde Phi in the Collins-Soper frame
+DECLARE_SOA_COLUMN(CosThetaPP, costhetaPP, float);                 //! Cosine in the Production Plane frame
+DECLARE_SOA_COLUMN(PhiPP, phiPP, float);                           //! Phi in the Production Plane frame
+DECLARE_SOA_COLUMN(PhiTildePP, phiTildePP, float);                 //! Tilde Phi in the Production Plane frame
+DECLARE_SOA_COLUMN(CosThetaRM, costhetaRM, float);                 //! Cosine in the Random frame
+DECLARE_SOA_COLUMN(CosThetaStarTPC, costhetaStarTPC, float);       //! global polarization, event plane reconstructed from TPC tracks
+DECLARE_SOA_COLUMN(CosThetaStarFT0A, costhetaStarFT0A, float);     //! global polarization, event plane reconstructed from FT0A tracks
+DECLARE_SOA_COLUMN(CosThetaStarFT0C, costhetaStarFT0C, float);     //! global polarization, event plane reconstructed from FT0C tracks
+DECLARE_SOA_COLUMN(CosThetaStarRandom, costhetaStarRandom, float); //! global polarization, event plane reconstructed from random tracks
+DECLARE_SOA_COLUMN(PhiDaughter, phiDaughter, float);               //! azimuthal angle of the daughter particle in the pair rest frame
+DECLARE_SOA_COLUMN(DeltaPhiTPC, deltaPhiTPC, float);               //! azimuthal angle difference between the daughter and TPC event plane
+DECLARE_SOA_COLUMN(DeltaPhiFT0A, deltaPhiFT0A, float);             //! azimuthal angle difference between the daughter and FT0A event plane
+DECLARE_SOA_COLUMN(DeltaPhiFT0C, deltaPhiFT0C, float);             //! azimuthal angle difference between the daughter and FT0C event plane
+DECLARE_SOA_COLUMN(Cos2DeltaPhiTPC, cos2DeltaPhiTPC, float);       //! cos(2*deltaPhi) between the daughter and TPC event plane
+DECLARE_SOA_COLUMN(Cos2DeltaPhiFT0A, cos2DeltaPhiFT0A, float);     //! cos(2*deltaPhi) between the daughter and FT0A event plane
+DECLARE_SOA_COLUMN(Cos2DeltaPhiFT0C, cos2DeltaPhiFT0C, float);     //! cos(2*deltaPhi) between the daughter and FT0C
+DECLARE_SOA_COLUMN(A2TPC, a2TPC, float);                           //! cos(2*deltaPhi)/R2SP_TPC
+DECLARE_SOA_COLUMN(A2FT0A, a2FT0A, float);                         //! cos(2*deltaPhi)/R2SP_FT0A
+DECLARE_SOA_COLUMN(A2FT0C, a2FT0C, float);                         //! cos(2*deltaPhi)/R2SP_FT0C
+DECLARE_SOA_DYNAMIC_COLUMN(Px, px,                                 //!
                            [](float pt, float phi) -> float { return pt * std::cos(phi); });
 DECLARE_SOA_DYNAMIC_COLUMN(Py, py, //!
                            [](float pt, float phi) -> float { return pt * std::sin(phi); });
@@ -900,6 +939,13 @@ DECLARE_SOA_DYNAMIC_COLUMN(Y, y, //!
                            [](float pt, float eta, float m) -> float { return std::log((std::sqrt(m * m + pt * pt * std::cosh(eta) * std::cosh(eta)) + pt * std::sinh(eta)) / std::sqrt(m * m + pt * pt)); });
 } // namespace reducedpair
 
+// pair information
+namespace reducedpairinfo
+{
+DECLARE_SOA_INDEX_COLUMN_FULL(Prong0, prong0, int, FwdTracks, "_0"); //! Index of first prong in Tracks table
+DECLARE_SOA_INDEX_COLUMN_FULL(Prong1, prong1, int, FwdTracks, "_1"); //! Index of second prong in Tracks table
+} // namespace reducedpairinfo
+
 DECLARE_SOA_TABLE_STAGED(Dielectrons, "RTDIELECTRON", //!
                          o2::soa::Index<>, reducedpair::ReducedEventId,
                          reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign,
@@ -911,16 +957,16 @@ DECLARE_SOA_TABLE_STAGED(Dielectrons, "RTDIELECTRON", //!
                          reducedpair::Pz<reducedpair::Pt, reducedpair::Eta>,
                          reducedpair::P<reducedpair::Pt, reducedpair::Eta>);
 
-DECLARE_SOA_TABLE(Dimuons, "AOD", "RTDIMUON", //!
-                  o2::soa::Index<>, reducedpair::ReducedEventId,
-                  reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign,
-                  reducedpair::FilterMap, reducedpair::McDecision,
-                  reducedpair::Px<reducedpair::Pt, reducedpair::Phi>,
-                  reducedpair::Py<reducedpair::Pt, reducedpair::Phi>,
-                  reducedpair::Pz<reducedpair::Pt, reducedpair::Eta>,
-                  reducedpair::P<reducedpair::Pt, reducedpair::Eta>,
-                  reducedpair::Rap<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>,
-                  reducedpair::Y<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>);
+DECLARE_SOA_TABLE_STAGED(Dimuons, "RTDIMUON", //!
+                         o2::soa::Index<>, reducedpair::ReducedEventId,
+                         reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign,
+                         reducedpair::FilterMap, reducedpair::McDecision,
+                         reducedpair::Px<reducedpair::Pt, reducedpair::Phi>,
+                         reducedpair::Py<reducedpair::Pt, reducedpair::Phi>,
+                         reducedpair::Pz<reducedpair::Pt, reducedpair::Eta>,
+                         reducedpair::P<reducedpair::Pt, reducedpair::Eta>,
+                         reducedpair::Rap<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>,
+                         reducedpair::Y<reducedpair::Pt, reducedpair::Eta, reducedpair::Mass>);
 
 DECLARE_SOA_TABLE(ElectronMuons, "AOD", "RTELECTRONMUON", //!
                   o2::soa::Index<>, reducedpair::ReducedEventId,
@@ -941,6 +987,9 @@ DECLARE_SOA_TABLE(DielectronsExtra, "AOD", "RTDIELEEXTRA", //!
 
 DECLARE_SOA_TABLE(DielectronsInfo, "AOD", "RTDIELINFO",
                   reducedpair::CollisionId, reducedpair::Prong0Id, reducedpair::Prong1Id);
+
+DECLARE_SOA_TABLE(DimuonsInfo, "AOD", "RTDIMUONINFO",
+                  reducedpair::CollisionId, reducedpairinfo::Prong0Id, reducedpairinfo::Prong1Id);
 
 DECLARE_SOA_TABLE(DimuonsExtra, "AOD", "RTDIMUEXTRA", //!
                   dilepton_track_index::Index0Id, dilepton_track_index::Index1Id,
@@ -988,43 +1037,43 @@ DECLARE_SOA_TABLE_STAGED(DielectronsMls, "RTDIELECTRONML", //!
                          reducedpair::BdtPrompt,
                          reducedpair::BdtNonprompt);
 
-DECLARE_SOA_TABLE(DimuonsAll, "AOD", "RTDIMUONALL", //!
-                  collision::PosX, collision::PosY, collision::PosZ, collision::NumContrib,
-                  evsel::Selection, reducedpair::EventSelection,
-                  reducedevent::MCPosX, reducedevent::MCPosY, reducedevent::MCPosZ,
-                  reducedpair::Mass,
-                  reducedpair::McDecision,
-                  reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign, reducedpair::Chi2pca,
-                  reducedpair::Tauz, reducedpair::TauzErr,
-                  reducedpair::Tauxy, reducedpair::TauxyErr,
-                  reducedpair::CosPointingAngle,
-                  dilepton_track_index::Pt1, dilepton_track_index::Eta1, dilepton_track_index::Phi1, dilepton_track_index::Sign1,
-                  dilepton_track_index::Pt2, dilepton_track_index::Eta2, dilepton_track_index::Phi2, dilepton_track_index::Sign2,
-                  dilepton_track_index::FwdDcaX1, dilepton_track_index::FwdDcaY1, dilepton_track_index::FwdDcaX2, dilepton_track_index::FwdDcaY2,
-                  dilepton_track_index::McMask1, dilepton_track_index::McMask2,
-                  dilepton_track_index::Chi2MatchMCHMID1, dilepton_track_index::Chi2MatchMCHMID2,
-                  dilepton_track_index::Chi2MatchMCHMFT1, dilepton_track_index::Chi2MatchMCHMFT2,
-                  dilepton_track_index::Chi21, dilepton_track_index::Chi22,
-                  dilepton_track_index::PtMC1, dilepton_track_index::EtaMC1, dilepton_track_index::PhiMC1, dilepton_track_index::EMC1,
-                  dilepton_track_index::PtMC2, dilepton_track_index::EtaMC2, dilepton_track_index::PhiMC2, dilepton_track_index::EMC2,
-                  dilepton_track_index::Vx1, dilepton_track_index::Vy1, dilepton_track_index::Vz1, dilepton_track_index::Vt1,
-                  dilepton_track_index::Vx2, dilepton_track_index::Vy2, dilepton_track_index::Vz2, dilepton_track_index::Vt2,
-                  dilepton_track_index::IsAmbig1, dilepton_track_index::IsAmbig2,
-                  dilepton_track_index::IsCorrectAssoc1, dilepton_track_index::IsCorrectAssoc2,
-                  reducedpair::U2Q2,
-                  reducedpair::U3Q3,
-                  reducedpair::R2EP_AB,
-                  reducedpair::R2SP_AB,
-                  reducedpair::CentFT0C,
-                  reducedpair::Cos2DeltaPhi,
-                  reducedpair::Cos3DeltaPhi,
-                  reducedpair::CORR2POI,
-                  reducedpair::CORR4POI,
-                  reducedpair::M01POI,
-                  reducedpair::M0111POI,
-                  reducedpair::MultDimuons,
-                  reducedpair::VertexPz,
-                  reducedpair::SVertex);
+DECLARE_SOA_TABLE_STAGED(DimuonsAll, "RTDIMUONALL", //!
+                         collision::PosX, collision::PosY, collision::PosZ, collision::NumContrib,
+                         evsel::Selection, reducedpair::EventSelection,
+                         reducedevent::MCPosX, reducedevent::MCPosY, reducedevent::MCPosZ,
+                         reducedpair::Mass,
+                         reducedpair::McDecision,
+                         reducedpair::Pt, reducedpair::Eta, reducedpair::Phi, reducedpair::Sign, reducedpair::Chi2pca,
+                         reducedpair::Tauz, reducedpair::TauzErr,
+                         reducedpair::Tauxy, reducedpair::TauxyErr,
+                         reducedpair::CosPointingAngle,
+                         dilepton_track_index::Pt1, dilepton_track_index::Eta1, dilepton_track_index::Phi1, dilepton_track_index::Sign1,
+                         dilepton_track_index::Pt2, dilepton_track_index::Eta2, dilepton_track_index::Phi2, dilepton_track_index::Sign2,
+                         dilepton_track_index::FwdDcaX1, dilepton_track_index::FwdDcaY1, dilepton_track_index::FwdDcaX2, dilepton_track_index::FwdDcaY2,
+                         dilepton_track_index::McMask1, dilepton_track_index::McMask2,
+                         dilepton_track_index::Chi2MatchMCHMID1, dilepton_track_index::Chi2MatchMCHMID2,
+                         dilepton_track_index::Chi2MatchMCHMFT1, dilepton_track_index::Chi2MatchMCHMFT2,
+                         dilepton_track_index::Chi21, dilepton_track_index::Chi22,
+                         dilepton_track_index::PtMC1, dilepton_track_index::EtaMC1, dilepton_track_index::PhiMC1, dilepton_track_index::EMC1,
+                         dilepton_track_index::PtMC2, dilepton_track_index::EtaMC2, dilepton_track_index::PhiMC2, dilepton_track_index::EMC2,
+                         dilepton_track_index::Vx1, dilepton_track_index::Vy1, dilepton_track_index::Vz1, dilepton_track_index::Vt1,
+                         dilepton_track_index::Vx2, dilepton_track_index::Vy2, dilepton_track_index::Vz2, dilepton_track_index::Vt2,
+                         dilepton_track_index::IsAmbig1, dilepton_track_index::IsAmbig2,
+                         dilepton_track_index::IsCorrectAssoc1, dilepton_track_index::IsCorrectAssoc2,
+                         reducedpair::U2Q2,
+                         reducedpair::U3Q3,
+                         reducedpair::R2EP_AB,
+                         reducedpair::R2SP_AB,
+                         reducedpair::CentFT0C,
+                         reducedpair::Cos2DeltaPhi,
+                         reducedpair::Cos3DeltaPhi,
+                         reducedpair::CORR2POI,
+                         reducedpair::CORR4POI,
+                         reducedpair::M01POI,
+                         reducedpair::M0111POI,
+                         reducedpair::MultDimuons,
+                         reducedpair::VertexPz,
+                         reducedpair::SVertex);
 
 DECLARE_SOA_TABLE(DileptonsMiniTree, "AOD", "RTDILEPTMTREE", //!
                   reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::CentFT0C, reducedpair::Cos2DeltaPhi,
@@ -1044,11 +1093,18 @@ DECLARE_SOA_TABLE(DileptonsMiniTreeRec, "AOD", "RTDILMTREEREC", //!
                   dilepton_track_index::Pt2, dilepton_track_index::Eta2, dilepton_track_index::Phi2);
 
 DECLARE_SOA_TABLE(DileptonsPolarization, "AOD", "RTDILPOLAR", //!
+                  reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Sign, reducedpair::FilterMap,
                   reducedpair::CosThetaHE, reducedpair::PhiHE, reducedpair::PhiTildeHE,
                   reducedpair::CosThetaCS, reducedpair::PhiCS, reducedpair::PhiTildeCS,
                   reducedpair::CosThetaPP, reducedpair::PhiPP, reducedpair::PhiTildePP,
                   reducedpair::CosThetaRM,
-                  reducedpair::CosThetaStarTPC, reducedpair::CosThetaStarFT0A, reducedpair::CosThetaStarFT0C);
+                  reducedpair::CosThetaStarTPC, reducedpair::CosThetaStarFT0A, reducedpair::CosThetaStarFT0C, reducedpair::CosThetaStarRandom);
+DECLARE_SOA_TABLE(DileptonsA2, "AOD", "RTDILEPTONA2", //!
+                  reducedpair::Mass, reducedpair::Pt, reducedpair::Eta, reducedpair::Sign, reducedpair::FilterMap,
+                  reducedpair::A2TPC, reducedpair::A2FT0A, reducedpair::A2FT0C,
+                  reducedpair::Cos2DeltaPhiTPC, reducedpair::Cos2DeltaPhiFT0A, reducedpair::Cos2DeltaPhiFT0C,
+                  reducedpair::DeltaPhiTPC, reducedpair::DeltaPhiFT0A, reducedpair::DeltaPhiFT0C,
+                  reducedpair::PhiDaughter);
 
 DECLARE_SOA_TABLE(DileptonsEventInfo, "AOD", "RTDILEVENTINFO", //!
                   cent::CentFT0C, collision::PosZ, collision::NumContrib, reducedevent::Psi2Random, reducedevent::Psi2A, reducedevent::Psi2B, reducedevent::Psi2C);
@@ -1058,6 +1114,7 @@ using StoredDielectron = StoredDielectrons::iterator;
 using Dimuon = Dimuons::iterator;
 using DielectronExtra = DielectronsExtra::iterator;
 using DielectronInfo = DielectronsInfo::iterator;
+using DimuonInfo = DimuonsInfo::iterator;
 using DimuonExtra = DimuonsExtra::iterator;
 using DileptonFlow = DileptonsFlow::iterator;
 using DileptonInfo = DileptonsInfo::iterator;
@@ -1068,6 +1125,7 @@ using DileptonMiniTree = DileptonsMiniTree::iterator;
 using DileptonMiniTreeGen = DileptonsMiniTreeGen::iterator;
 using DileptonMiniTreeRec = DileptonsMiniTreeRec::iterator;
 using DileptonPolarization = DileptonsPolarization::iterator;
+using DileptonA2 = DileptonsA2::iterator;
 using DileptonEventInfo = DileptonsEventInfo::iterator;
 
 // Tables for using analysis-dilepton-track with analysis-asymmetric-pairing
@@ -1151,6 +1209,8 @@ DECLARE_SOA_COLUMN(DileptonPt, dileptonPt, float);                           //!
 DECLARE_SOA_COLUMN(DileptonEta, dileptonEta, float);                         //!
 DECLARE_SOA_COLUMN(DileptonPhi, dileptonPhi, float);                         //!
 DECLARE_SOA_COLUMN(DileptonSign, dileptonSign, int);                         //!
+DECLARE_SOA_COLUMN(LeptonSign1, leptonSign1, int);                           //!
+DECLARE_SOA_COLUMN(LeptonSign2, leptonSign2, int);                           //!
 DECLARE_SOA_COLUMN(DileptonTPCnSigmaEl1, dileptonTPCnSigmaEl1, float);       //!
 DECLARE_SOA_COLUMN(DileptonTPCnSigmaPi1, dileptonTPCnSigmaPi1, float);       //!
 DECLARE_SOA_COLUMN(DileptonTPCnSigmaPr1, dileptonTPCnSigmaPr1, float);       //!
@@ -1196,6 +1256,28 @@ DECLARE_SOA_COLUMN(VertexingLxyProjected, vertexingLxyProjected, float);     //!
 DECLARE_SOA_COLUMN(VertexingLxyzProjected, vertexingLxyzProjected, float);   //!
 DECLARE_SOA_COLUMN(VertexingTauzProjected, vertexingTauzProjected, float);   //!
 DECLARE_SOA_COLUMN(VertexingTauxyProjected, vertexingTauxyProjected, float); //!
+DECLARE_SOA_BITMAP_COLUMN(DileptonFilterMap, dileptonFilterMap, 32);         //!
+DECLARE_SOA_BITMAP_COLUMN(QuadFilterMap, quadFilterMap, 32);                 //!
+
+DECLARE_SOA_COLUMN(MassDefaultDilepton, massDefaultDilepton, float);                   //!
+DECLARE_SOA_COLUMN(DeltaRLeptonTrackMin, deltaRLeptonTrackMin, float);                 //!
+DECLARE_SOA_COLUMN(DeltaRLeptonTrackMax, deltaRLeptonTrackMax, float);                 //!
+DECLARE_SOA_COLUMN(DeltaPhiDileptonDitrack, deltaPhiDileptonDitrack, float);           //!
+DECLARE_SOA_COLUMN(PtBalanceDileptonDitrack, ptBalanceDileptonDitrack, float);         //!
+DECLARE_SOA_COLUMN(CosThetaDileptonQuadHelicity, cosThetaDileptonQuadHelicity, float); //!
+DECLARE_SOA_COLUMN(CosThetaTrackDitrackHelicity, cosThetaTrackDitrackHelicity, float); //!
+DECLARE_SOA_COLUMN(PhiDecayPlanes, phiDecayPlanes, float);                             //!
+DECLARE_SOA_COLUMN(CosOpenDileptonTrackMax, cosOpenDileptonTrackMax, float);           //!
+DECLARE_SOA_COLUMN(CosOpenDileptonTrackMin, cosOpenDileptonTrackMin, float);           //!
+DECLARE_SOA_COLUMN(CosOpenTracksQuadRest, cosOpenTracksQuadRest, float);               //!
+DECLARE_SOA_COLUMN(TrackTOFNSigmaPi1, trackTOFNSigmaPi1, float);                       //!
+DECLARE_SOA_COLUMN(TrackTOFNSigmaPi2, trackTOFNSigmaPi2, float);                       //!
+DECLARE_SOA_COLUMN(TrackDcaXY1, trackDcaXY1, float);                                   //!
+DECLARE_SOA_COLUMN(TrackDcaZ1, trackDcaZ1, float);                                     //!
+DECLARE_SOA_COLUMN(TrackDcaXY2, trackDcaXY2, float);                                   //!
+DECLARE_SOA_COLUMN(TrackDcaZ2, trackDcaZ2, float);                                     //!
+DECLARE_SOA_COLUMN(TrackITSClusterMap1, trackITSClusterMap1, uint8_t);                 //!
+DECLARE_SOA_COLUMN(TrackITSClusterMap2, trackITSClusterMap2, uint8_t);                 //!
 } // namespace dileptonTrackTrackCandidate
 
 DECLARE_SOA_TABLE(DileptonTrackTrackCandidates, "AOD", "RTDQUADPLET", //!
@@ -1213,6 +1295,8 @@ DECLARE_SOA_TABLE(DileptonTrackTrackCandidates, "AOD", "RTDQUADPLET", //!
                   dileptonTrackTrackCandidate::DileptonEta,
                   dileptonTrackTrackCandidate::DileptonPhi,
                   dileptonTrackTrackCandidate::DileptonSign,
+                  dileptonTrackTrackCandidate::LeptonSign1,
+                  dileptonTrackTrackCandidate::LeptonSign2,
                   dileptonTrackTrackCandidate::DileptonTPCnSigmaEl1,
                   dileptonTrackTrackCandidate::DileptonTPCnSigmaPi1,
                   dileptonTrackTrackCandidate::DileptonTPCnSigmaPr1,
@@ -1260,6 +1344,46 @@ DECLARE_SOA_TABLE(DileptonTrackTrackCandidates, "AOD", "RTDQUADPLET", //!
                   dileptonTrackTrackCandidate::VertexingTauxyProjected);
 
 using DileptonTrackTrackCandidate = DileptonTrackTrackCandidates::iterator;
+
+DECLARE_SOA_TABLE(DileptonTrackTrackCandidatesExtra, "AOD", "RTDQUADEXTRA", //!
+                  bc::RunNumber, collision::PosX, collision::PosY, collision::PosZ, collision::NumContrib, cent::CentFT0C,
+                  reducedpair::McDecision,
+                  dileptonTrackTrackCandidate::QuadFilterMap,
+                  dileptonTrackTrackCandidate::MassDefaultDilepton,
+                  dilepton_track_index::Pt1,
+                  dilepton_track_index::Pt2,
+                  dilepton_track_index::Eta1,
+                  dilepton_track_index::Eta2,
+                  dilepton_track_index::Phi1,
+                  dilepton_track_index::Phi2,
+                  dileptonTrackTrackCandidate::DeltaRLeptonTrackMin,
+                  dileptonTrackTrackCandidate::DeltaRLeptonTrackMax,
+                  dileptonTrackTrackCandidate::DeltaPhiDileptonDitrack,
+                  dileptonTrackTrackCandidate::PtBalanceDileptonDitrack,
+                  dileptonTrackTrackCandidate::CosThetaDileptonQuadHelicity,
+                  dileptonTrackTrackCandidate::CosThetaTrackDitrackHelicity,
+                  dileptonTrackTrackCandidate::PhiDecayPlanes,
+                  dileptonTrackTrackCandidate::CosOpenDileptonTrackMax,
+                  dileptonTrackTrackCandidate::CosOpenDileptonTrackMin,
+                  dileptonTrackTrackCandidate::CosOpenTracksQuadRest,
+                  dilepton_track_index::TOFNSigmaEl1,
+                  dilepton_track_index::TOFNSigmaEl2,
+                  dileptonTrackTrackCandidate::TrackTOFNSigmaPi1,
+                  dileptonTrackTrackCandidate::TrackTOFNSigmaPi2,
+                  dilepton_track_index::DcaXY1,
+                  dilepton_track_index::DcaZ1,
+                  dilepton_track_index::DcaXY2,
+                  dilepton_track_index::DcaZ2,
+                  dileptonTrackTrackCandidate::TrackDcaXY1,
+                  dileptonTrackTrackCandidate::TrackDcaZ1,
+                  dileptonTrackTrackCandidate::TrackDcaXY2,
+                  dileptonTrackTrackCandidate::TrackDcaZ2,
+                  dilepton_track_index::ITSClusterMap1,
+                  dilepton_track_index::ITSClusterMap2,
+                  dileptonTrackTrackCandidate::TrackITSClusterMap1,
+                  dileptonTrackTrackCandidate::TrackITSClusterMap2);
+
+using DileptonTrackTrackCandidateExtra = DileptonTrackTrackCandidatesExtra::iterator;
 
 namespace v0bits
 {
@@ -1336,32 +1460,44 @@ DECLARE_SOA_COLUMN(DeltaY, deltaY, float);                                      
 DECLARE_SOA_COLUMN(DeltaPhi, deltaPhi, float);                                         //!
 DECLARE_SOA_COLUMN(NumItsClsDmesProng0, numItsClsDmesProng0, int);                     //!
 DECLARE_SOA_COLUMN(NumItsClsDmesProng1, numItsClsDmesProng1, int);                     //!
+DECLARE_SOA_COLUMN(NumItsClsDmesProng2, numItsClsDmesProng2, int);                     //!
 DECLARE_SOA_COLUMN(NumTpcCrossedRowsDmesProng0, numTpcCrossedRowsDmesProng0, int);     //!
 DECLARE_SOA_COLUMN(NumTpcCrossedRowsDmesProng1, numTpcCrossedRowsDmesProng1, int);     //!
+DECLARE_SOA_COLUMN(NumTpcCrossedRowsDmesProng2, numTpcCrossedRowsDmesProng2, int);     //!
 DECLARE_SOA_COLUMN(EtaDmesProng0, etaDmesProng0, float);                               //!
 DECLARE_SOA_COLUMN(EtaDmesProng1, etaDmesProng1, float);                               //!
+DECLARE_SOA_COLUMN(EtaDmesProng2, etaDmesProng2, float);                               //!
 DECLARE_SOA_COLUMN(PtDmesProng0, ptDmesProng0, float);                                 //!
 DECLARE_SOA_COLUMN(PtDmesProng1, ptDmesProng1, float);                                 //!
+DECLARE_SOA_COLUMN(PtDmesProng2, ptDmesProng2, float);                                 //!
 DECLARE_SOA_COLUMN(MinNumItsClsDmesProng, minNumItsClsDmesProng, int);                 //!
 DECLARE_SOA_COLUMN(MinNumTpcCrossedRowsDmesProng, minNumTpcCrossedRowsDmesProng, int); //!
 DECLARE_SOA_COLUMN(MinAbsEtaDmesProng, minAbsEtaDmesProng, float);                     //!
 DECLARE_SOA_COLUMN(MinPtDmesProng, minPtDmesProng, float);                             //!
 DECLARE_SOA_COLUMN(NumSigmaTpcPiProng0, numSigmaTpcPiProng0, float);                   //!
 DECLARE_SOA_COLUMN(NumSigmaTpcPiProng1, numSigmaTpcPiProng1, float);                   //!
+DECLARE_SOA_COLUMN(NumSigmaTpcPiProng2, numSigmaTpcPiProng2, float);                   //!
 DECLARE_SOA_COLUMN(NumSigmaTofPiProng0, numSigmaTofPiProng0, float);                   //!
 DECLARE_SOA_COLUMN(NumSigmaTofPiProng1, numSigmaTofPiProng1, float);                   //!
+DECLARE_SOA_COLUMN(NumSigmaTofPiProng2, numSigmaTofPiProng2, float);                   //!
 DECLARE_SOA_COLUMN(NumSigmaTpcKaProng0, numSigmaTpcKaProng0, float);                   //!
 DECLARE_SOA_COLUMN(NumSigmaTpcKaProng1, numSigmaTpcKaProng1, float);                   //!
+DECLARE_SOA_COLUMN(NumSigmaTpcKaProng2, numSigmaTpcKaProng2, float);                   //!
 DECLARE_SOA_COLUMN(NumSigmaTofKaProng0, numSigmaTofKaProng0, float);                   //!
 DECLARE_SOA_COLUMN(NumSigmaTofKaProng1, numSigmaTofKaProng1, float);                   //!
+DECLARE_SOA_COLUMN(NumSigmaTofKaProng2, numSigmaTofKaProng2, float);                   //!
 DECLARE_SOA_DYNAMIC_COLUMN(NumSigmaTpcTofPiProng0, numSigmaTpcTofPiProng0,             //!
                            [](float tpcNSigmaPi0, float tofNSigmaPi0) -> float { return pid_tpc_tof_utils::combineNSigma<false /*tiny*/>(tpcNSigmaPi0, tofNSigmaPi0); });
 DECLARE_SOA_DYNAMIC_COLUMN(NumSigmaTpcTofPiProng1, numSigmaTpcTofPiProng1, //!
                            [](float tpcNSigmaPi1, float tofNSigmaPi1) -> float { return pid_tpc_tof_utils::combineNSigma<false /*tiny*/>(tpcNSigmaPi1, tofNSigmaPi1); });
+DECLARE_SOA_DYNAMIC_COLUMN(NumSigmaTpcTofPiProng2, numSigmaTpcTofPiProng2, //!
+                           [](float tpcNSigmaPi2, float tofNSigmaPi2) -> float { return pid_tpc_tof_utils::combineNSigma<false /*tiny*/>(tpcNSigmaPi2, tofNSigmaPi2); });
 DECLARE_SOA_DYNAMIC_COLUMN(NumSigmaTpcTofKaProng0, numSigmaTpcTofKaProng0, //!
                            [](float tpcNSigmaKa0, float tofNSigmaKa0) -> float { return pid_tpc_tof_utils::combineNSigma<false /*tiny*/>(tpcNSigmaKa0, tofNSigmaKa0); });
 DECLARE_SOA_DYNAMIC_COLUMN(NumSigmaTpcTofKaProng1, numSigmaTpcTofKaProng1, //!
                            [](float tpcNSigmaKa1, float tofNSigmaKa1) -> float { return pid_tpc_tof_utils::combineNSigma<false /*tiny*/>(tpcNSigmaKa1, tofNSigmaKa1); });
+DECLARE_SOA_DYNAMIC_COLUMN(NumSigmaTpcTofKaProng2, numSigmaTpcTofKaProng2, //!
+                           [](float tpcNSigmaKa2, float tofNSigmaKa2) -> float { return pid_tpc_tof_utils::combineNSigma<false /*tiny*/>(tpcNSigmaKa2, tofNSigmaKa2); });
 } // namespace jpsidmescorr
 
 DECLARE_SOA_TABLE(RedJpDmDileptons, "AOD", "REDJPDMDILEPTON", //!
@@ -1416,6 +1552,23 @@ DECLARE_SOA_TABLE(RedJpDmDmDau1s, "AOD", "REDJPDMDMDAU1", //!
                   jpsidmescorr::NumSigmaTpcTofPiProng1<jpsidmescorr::NumSigmaTpcPiProng1, jpsidmescorr::NumSigmaTofPiProng1>,
                   jpsidmescorr::NumSigmaTpcTofKaProng1<jpsidmescorr::NumSigmaTpcKaProng1, jpsidmescorr::NumSigmaTofKaProng1>);
 
+DECLARE_SOA_TABLE(RedJpDmDmDau2s, "AOD", "REDJPDMDMDAU2", //!
+                  jpsidmescorr::PtDmesProng2,
+                  jpsidmescorr::EtaDmesProng2,
+                  jpsidmescorr::NumItsClsDmesProng2,
+                  jpsidmescorr::NumTpcCrossedRowsDmesProng2,
+                  jpsidmescorr::NumSigmaTpcPiProng2,
+                  jpsidmescorr::NumSigmaTofPiProng2,
+                  jpsidmescorr::NumSigmaTpcKaProng2,
+                  jpsidmescorr::NumSigmaTofKaProng2,
+                  jpsidmescorr::NumSigmaTpcTofPiProng2<jpsidmescorr::NumSigmaTpcPiProng2, jpsidmescorr::NumSigmaTofPiProng2>,
+                  jpsidmescorr::NumSigmaTpcTofKaProng2<jpsidmescorr::NumSigmaTpcKaProng2, jpsidmescorr::NumSigmaTofKaProng2>);
+
+// General table for Dmeson mass
+DECLARE_SOA_TABLE(RedJpDmDmesMasss, "AOD", "REDJPDMDMESMASS", //???
+                  jpsidmescorr::MassDmes);
+
+// Special table for D0 mass: particle and antiparticle separated
 DECLARE_SOA_TABLE(RedJpDmD0Masss, "AOD", "REDJPDMD0MASS", //!
                   jpsidmescorr::MassD0,
                   jpsidmescorr::MassD0bar);
@@ -1427,6 +1580,11 @@ DECLARE_SOA_TABLE(RedJpDmDmesBdts, "AOD", "REDJPDMDMESBDT", //!
                   jpsidmescorr::BdtBkgMassHypo1,
                   jpsidmescorr::BdtPromptMassHypo1,
                   jpsidmescorr::BdtNonpromptMassHypo1);
+
+DECLARE_SOA_TABLE(RedJpDmDplusBdts, "AOD", "REDJPDMDPLUSBDT",
+                  jpsidmescorr::BdtBkgMassHypo0,
+                  jpsidmescorr::BdtPromptMassHypo0,
+                  jpsidmescorr::BdtNonpromptMassHypo0);
 
 DECLARE_SOA_TABLE(RedDleptDmesAll, "AOD", "RTDILPTDMESALL", //!
                   reducedpair::Mass,
@@ -1497,6 +1655,189 @@ DECLARE_SOA_TABLE(GeHC, "AOD", "GEHC", generatedquarkoniamc::GeneratedHC);
 DECLARE_SOA_TABLE(GeChiC2, "AOD", "GECHIC2", generatedquarkoniamc::GeneratedChiC2);
 DECLARE_SOA_TABLE(GeEtaC2S, "AOD", "GEETAC2S", generatedquarkoniamc::GeneratedEtaC2S);
 DECLARE_SOA_TABLE(GePsi2S, "AOD", "GEPSI2S", generatedquarkoniamc::GeneratedPsi2S);
+//______________________________________________________
+// PCM photons (photon conversions) skimmed from the PWG-EM photon-conversion-builder (V0PhotonsKF).
+// Photons are written by dq-photon-skimmer (PWGDQ/TableProducer/dqPhotonSkimmer.cxx), which maps them to
+// ReducedEvents via ReducedEventsInfo, so they share the DQ event selection and normalisation.
+namespace reducedphoton
+{
+DECLARE_SOA_INDEX_COLUMN(ReducedEvent, reducedevent);      //!
+DECLARE_SOA_COLUMN(Px, px, float);                         //! KF photon momentum with PV constraint (GeV/c)
+DECLARE_SOA_COLUMN(Py, py, float);                         //!
+DECLARE_SOA_COLUMN(Pz, pz, float);                         //!
+DECLARE_SOA_COLUMN(Vx, vx, float);                         //! conversion point (cm)
+DECLARE_SOA_COLUMN(Vy, vy, float);                         //!
+DECLARE_SOA_COLUMN(Vz, vz, float);                         //!
+DECLARE_SOA_COLUMN(MGamma, mGamma, float);                 //! e+e- invariant mass at the conversion point (GeV/c2)
+DECLARE_SOA_COLUMN(DCAxyToPV, dcaXYtopv, float);           //! photon DCAxy to PV (cm)
+DECLARE_SOA_COLUMN(DCAzToPV, dcaZtopv, float);             //! photon DCAz to PV (cm)
+DECLARE_SOA_COLUMN(CosPA, cospa, float);                   //! 3D cosine of pointing angle
+DECLARE_SOA_COLUMN(CosPAXY, cospaXY, float);               //! xy cosine of pointing angle
+DECLARE_SOA_COLUMN(PCA, pca, float);                       //! leg distance at the conversion point (cm)
+DECLARE_SOA_COLUMN(Alpha, alpha, float);                   //! Armenteros alpha
+DECLARE_SOA_COLUMN(QtArm, qtarm, float);                   //! Armenteros qT (GeV/c)
+DECLARE_SOA_COLUMN(ChiSquareNDF, chiSquareNDF, float);     //! KF chi2/ndf
+DECLARE_SOA_COLUMN(PhiV, phiv, float);                     //! phi_V of the e+e- pair
+DECLARE_SOA_COLUMN(PsiPair, psipair, float);               //! psi_pair of the e+e- pair
+DECLARE_SOA_COLUMN(PosPx, posPx, float);                   //! e+ momentum at the conversion point
+DECLARE_SOA_COLUMN(PosPy, posPy, float);                   //!
+DECLARE_SOA_COLUMN(PosPz, posPz, float);                   //!
+DECLARE_SOA_COLUMN(NegPx, negPx, float);                   //! e- momentum at the conversion point
+DECLARE_SOA_COLUMN(NegPy, negPy, float);                   //!
+DECLARE_SOA_COLUMN(NegPz, negPz, float);                   //!
+DECLARE_SOA_COLUMN(PosTPCNSigmaEl, posTPCNSigmaEl, float); //!
+DECLARE_SOA_COLUMN(NegTPCNSigmaEl, negTPCNSigmaEl, float); //!
+DECLARE_SOA_COLUMN(PosDetMap, posDetMap, uint8_t);         //! track::DetectorMap of the e+ leg
+DECLARE_SOA_COLUMN(NegDetMap, negDetMap, uint8_t);         //! track::DetectorMap of the e- leg
+DECLARE_SOA_COLUMN(PosTrackId, posTrackId, int);           //! AO2D track index of the e+ leg
+DECLARE_SOA_COLUMN(NegTrackId, negTrackId, int);           //! AO2D track index of the e- leg
+// additional variables of the PWG-EM V0PhotonsKF / V0Legs tables (inputs of the PCM BDT, EmMlResponsePCM)
+DECLARE_SOA_COLUMN(CosPARZ, cospaRZ, float);                                                        //! cosine of pointing angle in the rz plane
+DECLARE_SOA_COLUMN(PosDcaXY, posDcaXY, float);                                                      //! e+ leg DCAxy to PV (cm)
+DECLARE_SOA_COLUMN(PosDcaZ, posDcaZ, float);                                                        //! e+ leg DCAz to PV (cm)
+DECLARE_SOA_COLUMN(PosTPCNClsFindable, posTPCNClsFindable, uint8_t);                                //!
+DECLARE_SOA_COLUMN(PosTPCNClsFindableMinusFound, posTPCNClsFindableMinusFound, int8_t);             //!
+DECLARE_SOA_COLUMN(PosTPCNClsFindableMinusCrossedRows, posTPCNClsFindableMinusCrossedRows, int8_t); //!
+DECLARE_SOA_COLUMN(PosTPCNClsShared, posTPCNClsShared, uint8_t);                                    //!
+DECLARE_SOA_COLUMN(PosTPCChi2NCl, posTPCChi2NCl, float);                                            //!
+DECLARE_SOA_COLUMN(PosTPCInnerParam, posTPCInnerParam, float);                                      //! momentum at the TPC inner wall (GeV/c)
+DECLARE_SOA_COLUMN(PosTPCSignal, posTPCSignal, float);                                              //! TPC dE/dx
+DECLARE_SOA_COLUMN(PosTPCNSigmaPi, posTPCNSigmaPi, float);                                          //!
+DECLARE_SOA_COLUMN(PosITSClusterSizes, posITSClusterSizes, uint32_t);                               //! 4 bits per ITS layer
+DECLARE_SOA_COLUMN(PosITSChi2NCl, posITSChi2NCl, float);                                            //!
+DECLARE_SOA_COLUMN(NegDcaXY, negDcaXY, float);                                                      //! e- leg DCAxy to PV (cm)
+DECLARE_SOA_COLUMN(NegDcaZ, negDcaZ, float);                                                        //! e- leg DCAz to PV (cm)
+DECLARE_SOA_COLUMN(NegTPCNClsFindable, negTPCNClsFindable, uint8_t);                                //!
+DECLARE_SOA_COLUMN(NegTPCNClsFindableMinusFound, negTPCNClsFindableMinusFound, int8_t);             //!
+DECLARE_SOA_COLUMN(NegTPCNClsFindableMinusCrossedRows, negTPCNClsFindableMinusCrossedRows, int8_t); //!
+DECLARE_SOA_COLUMN(NegTPCNClsShared, negTPCNClsShared, uint8_t);                                    //!
+DECLARE_SOA_COLUMN(NegTPCChi2NCl, negTPCChi2NCl, float);                                            //!
+DECLARE_SOA_COLUMN(NegTPCInnerParam, negTPCInnerParam, float);                                      //! momentum at the TPC inner wall (GeV/c)
+DECLARE_SOA_COLUMN(NegTPCSignal, negTPCSignal, float);                                              //! TPC dE/dx
+DECLARE_SOA_COLUMN(NegTPCNSigmaPi, negTPCNSigmaPi, float);                                          //!
+DECLARE_SOA_COLUMN(NegITSClusterSizes, negITSClusterSizes, uint32_t);                               //! 4 bits per ITS layer
+DECLARE_SOA_COLUMN(NegITSChi2NCl, negITSChi2NCl, float);                                            //!
+// derived quantities, as the dynamic columns of the EM V0Legs
+DECLARE_SOA_DYNAMIC_COLUMN(PosTPCNClsFound, posTPCNClsFound, [](uint8_t findable, int8_t findableMinusFound) -> int16_t { return static_cast<int16_t>(findable) - findableMinusFound; });
+DECLARE_SOA_DYNAMIC_COLUMN(NegTPCNClsFound, negTPCNClsFound, [](uint8_t findable, int8_t findableMinusFound) -> int16_t { return static_cast<int16_t>(findable) - findableMinusFound; });
+DECLARE_SOA_DYNAMIC_COLUMN(PosTPCNClsCrossedRows, posTPCNClsCrossedRows, [](uint8_t findable, int8_t findableMinusCrossedRows) -> int16_t { return static_cast<int16_t>(findable) - findableMinusCrossedRows; });
+DECLARE_SOA_DYNAMIC_COLUMN(NegTPCNClsCrossedRows, negTPCNClsCrossedRows, [](uint8_t findable, int8_t findableMinusCrossedRows) -> int16_t { return static_cast<int16_t>(findable) - findableMinusCrossedRows; });
+DECLARE_SOA_DYNAMIC_COLUMN(PosITSNCls, posITSNCls, [](uint32_t sizes) -> uint8_t {
+  uint8_t n = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    n += ((sizes >> (layer * 4)) & 0xf) > 0;
+  }
+  return n;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(NegITSNCls, negITSNCls, [](uint32_t sizes) -> uint8_t {
+  uint8_t n = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    n += ((sizes >> (layer * 4)) & 0xf) > 0;
+  }
+  return n;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(PosMeanITSClusterSize, posMeanITSClusterSize, [](uint32_t sizes) -> float {
+  int n = 0;
+  int sum = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    int s = (sizes >> (layer * 4)) & 0xf;
+    if (s > 0) {
+      n++;
+      sum += s;
+    }
+  }
+  return n > 0 ? static_cast<float>(sum) / n : 0.f;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(NegMeanITSClusterSize, negMeanITSClusterSize, [](uint32_t sizes) -> float {
+  int n = 0;
+  int sum = 0;
+  for (int layer = 0; layer < 7; layer++) {
+    int s = (sizes >> (layer * 4)) & 0xf;
+    if (s > 0) {
+      n++;
+      sum += s;
+    }
+  }
+  return n > 0 ? static_cast<float>(sum) / n : 0.f;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(Pt, pt, [](float px, float py) -> float { return std::sqrt(px * px + py * py); });
+DECLARE_SOA_DYNAMIC_COLUMN(P, p, [](float px, float py, float pz) -> float { return std::sqrt(px * px + py * py + pz * pz); });
+DECLARE_SOA_DYNAMIC_COLUMN(Eta, eta, [](float px, float py, float pz) -> float { return std::asinh(pz / std::sqrt(px * px + py * py)); });
+DECLARE_SOA_DYNAMIC_COLUMN(Phi, phi, [](float px, float py) -> float {
+  float phi = std::atan2(py, px);
+  return phi < 0.f ? phi + o2::constants::math::TwoPI : phi;
+});
+DECLARE_SOA_DYNAMIC_COLUMN(V0Radius, v0radius, [](float vx, float vy) -> float { return std::sqrt(vx * vx + vy * vy); });
+} // namespace reducedphoton
+
+DECLARE_SOA_TABLE(ReducedPhotons, "AOD", "REDUCEDPHOTON", //! PCM photons, indexed to ReducedEvents
+                  o2::soa::Index<>, reducedphoton::ReducedEventId,
+                  reducedphoton::Px, reducedphoton::Py, reducedphoton::Pz,
+                  reducedphoton::Vx, reducedphoton::Vy, reducedphoton::Vz,
+                  reducedphoton::MGamma, reducedphoton::DCAxyToPV, reducedphoton::DCAzToPV,
+                  reducedphoton::CosPA, reducedphoton::CosPAXY, reducedphoton::CosPARZ, reducedphoton::PCA,
+                  reducedphoton::Alpha, reducedphoton::QtArm, reducedphoton::ChiSquareNDF,
+                  reducedphoton::PhiV, reducedphoton::PsiPair,
+                  reducedphoton::Pt<reducedphoton::Px, reducedphoton::Py>,
+                  reducedphoton::P<reducedphoton::Px, reducedphoton::Py, reducedphoton::Pz>,
+                  reducedphoton::Eta<reducedphoton::Px, reducedphoton::Py, reducedphoton::Pz>,
+                  reducedphoton::Phi<reducedphoton::Px, reducedphoton::Py>,
+                  reducedphoton::V0Radius<reducedphoton::Vx, reducedphoton::Vy>);
+using ReducedPhoton = ReducedPhotons::iterator;
+
+DECLARE_SOA_TABLE(ReducedPhotonLegs, "AOD", "REDPHOTONLEG", //! leg information (one row per photon, both legs), joinable with ReducedPhotons
+                  reducedphoton::PosPx, reducedphoton::PosPy, reducedphoton::PosPz,
+                  reducedphoton::NegPx, reducedphoton::NegPy, reducedphoton::NegPz,
+                  reducedphoton::PosTPCNSigmaEl, reducedphoton::NegTPCNSigmaEl,
+                  reducedphoton::PosDetMap, reducedphoton::NegDetMap,
+                  reducedphoton::PosTrackId, reducedphoton::NegTrackId,
+                  reducedphoton::PosDcaXY, reducedphoton::PosDcaZ,
+                  reducedphoton::PosTPCNClsFindable, reducedphoton::PosTPCNClsFindableMinusFound, reducedphoton::PosTPCNClsFindableMinusCrossedRows, reducedphoton::PosTPCNClsShared,
+                  reducedphoton::PosTPCChi2NCl, reducedphoton::PosTPCInnerParam, reducedphoton::PosTPCSignal, reducedphoton::PosTPCNSigmaPi,
+                  reducedphoton::PosITSClusterSizes, reducedphoton::PosITSChi2NCl,
+                  reducedphoton::NegDcaXY, reducedphoton::NegDcaZ,
+                  reducedphoton::NegTPCNClsFindable, reducedphoton::NegTPCNClsFindableMinusFound, reducedphoton::NegTPCNClsFindableMinusCrossedRows, reducedphoton::NegTPCNClsShared,
+                  reducedphoton::NegTPCChi2NCl, reducedphoton::NegTPCInnerParam, reducedphoton::NegTPCSignal, reducedphoton::NegTPCNSigmaPi,
+                  reducedphoton::NegITSClusterSizes, reducedphoton::NegITSChi2NCl,
+                  // dynamic columns
+                  reducedphoton::PosTPCNClsFound<reducedphoton::PosTPCNClsFindable, reducedphoton::PosTPCNClsFindableMinusFound>,
+                  reducedphoton::NegTPCNClsFound<reducedphoton::NegTPCNClsFindable, reducedphoton::NegTPCNClsFindableMinusFound>,
+                  reducedphoton::PosTPCNClsCrossedRows<reducedphoton::PosTPCNClsFindable, reducedphoton::PosTPCNClsFindableMinusCrossedRows>,
+                  reducedphoton::NegTPCNClsCrossedRows<reducedphoton::NegTPCNClsFindable, reducedphoton::NegTPCNClsFindableMinusCrossedRows>,
+                  reducedphoton::PosITSNCls<reducedphoton::PosITSClusterSizes>,
+                  reducedphoton::NegITSNCls<reducedphoton::NegITSClusterSizes>,
+                  reducedphoton::PosMeanITSClusterSize<reducedphoton::PosITSClusterSizes>,
+                  reducedphoton::NegMeanITSClusterSize<reducedphoton::NegITSClusterSizes>);
+using ReducedPhotonLeg = ReducedPhotonLegs::iterator;
+
+// MC: original McParticles index of each ReducedMCTracks row (joinable with ReducedMCTracks), written by table-maker-mc.
+// It is used inside the skimming workflow to translate AO2D MC labels into ReducedMCTracks indices
+// (the MC equivalent of ReducedEventsInfo); it does not need to be written to the output.
+namespace reducedmctrackinfo
+{
+DECLARE_SOA_COLUMN(McParticleId, mcParticleId, int); //! index in the AO2D McParticles table
+} // namespace reducedmctrackinfo
+DECLARE_SOA_TABLE(ReducedMCTracksInfo, "AOD", "REDMCTRACKINFO", //! joinable with ReducedMCTracks
+                  reducedmctrackinfo::McParticleId);
+using ReducedMCTrackInfo = ReducedMCTracksInfo::iterator;
+
+// MC labels of the PCM photons (one row per photon, joinable with ReducedPhotons), written by dq-photon-skimmer (processMC)
+namespace reducedphotonmclabel
+{
+DECLARE_SOA_INDEX_COLUMN(ReducedMCTrack, reducedMCTrack); //! converted photon in ReducedMCTracks (-1 if not stored in the skim)
+DECLARE_SOA_COLUMN(McMask, mcMask, uint16_t);             //! bits: see McMaskBits
+enum McMaskBits : uint16_t {
+  kLegsLabelled = 0, // both legs have an MC label
+  kLegsAreElectrons, // e+ leg is a positron and e- leg is an electron
+  kCommonMother,     // both legs have the same (first) mother
+  kMotherIsPhoton,   // the common mother is a photon (PDG 22): true conversion
+  kPhotonPrimary,    // the converted photon is a physical primary
+  kPhotonInSkim      // the converted photon is stored in ReducedMCTracks (needed for MC-signal matching)
+};
+} // namespace reducedphotonmclabel
+DECLARE_SOA_TABLE(ReducedPhotonsMCLabels, "AOD", "REDPHOTONMCLBL", //! joinable with ReducedPhotons
+                  reducedphotonmclabel::ReducedMCTrackId, reducedphotonmclabel::McMask);
+using ReducedPhotonMCLabel = ReducedPhotonsMCLabels::iterator;
 } // namespace o2::aod
 
 #endif // PWGDQ_DATAMODEL_REDUCEDINFOTABLES_H_

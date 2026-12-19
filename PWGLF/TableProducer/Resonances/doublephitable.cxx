@@ -70,7 +70,7 @@ struct doublephitable {
   Produces<aod::PhiTracks> phiTrack;
   Produces<aod::PhiPhiPairs> phiPhiPair;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   Zorro zorro;
@@ -119,6 +119,13 @@ struct doublephitable {
   Configurable<float> maxChi2Fit{"maxChi2Fit", 1.e9f, "Maximum four-track fit chi2"};
   Configurable<float> minParamChangeFit{"minParamChangeFit", 1.e-3f, "Fitter convergence threshold"};
   Configurable<float> minRelChi2ChangeFit{"minRelChi2ChangeFit", 0.9f, "Relative chi2 convergence threshold"};
+
+  // Selection on the phi-phi pairs
+  Configurable<bool> isApplyPairMassCut{"isApplyPairMassCut", false, "Apply pair mass cut"};
+  Configurable<float> cfgPairMassCutMin{"cfgPairMassCutMin", 2.2, "Minimum pair mass cut"};
+  Configurable<float> cfgPairMassCutMax{"cfgPairMassCutMax", 3.4, "Maximum pair mass cut"};
+  Configurable<bool> isApplyPairPtCut{"isApplyPairPtCut", false, "Apply pair pt cut"};
+  Configurable<float> cfgPairPtCutMin{"cfgPairPtCutMin", 6.0, "Minimum pair pt cut"};
 
   Filter collisionFilter = nabs(aod::collision::posZ) < cfgCutVertex;
   // Filter centralityFilter = (nabs(aod::cent::centFT0C) < cfgCutCentralityMax && nabs(aod::cent::centFT0C) > cfgCutCentralityMin);
@@ -264,7 +271,7 @@ struct doublephitable {
       hProcessedEvents->Fill(2.5);
       auto posThisColl = posTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
       auto negThisColl = negTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
-      for (auto track1 : posThisColl) {
+      for (const auto& track1 : posThisColl) {
         // track selection
         if (!selectionTrack(track1)) {
           continue;
@@ -283,7 +290,7 @@ struct doublephitable {
           qaRegistry.fill(HIST("hNsigmaPtkaonTOF"), track1.tofNSigmaKa(), track1.pt());
         }
         auto track1ID = track1.globalIndex();
-        for (auto track2 : negThisColl) {
+        for (const auto& track2 : negThisColl) {
           auto track2ID = track2.globalIndex();
           if (track2ID == track1ID) {
             continue;
@@ -459,7 +466,7 @@ struct doublephitable {
 
     auto* grpmag = ccdb->getForTimeStamp<o2::parameters::GRPMagField>(ccdbPathGrpMag.value, bc.timestamp());
     if (grpmag == nullptr) {
-      LOGF(fatal, "GRPMagField unavailable for run %d, timestamp %llu", bc.runNumber(), static_cast<unsigned long long>(bc.timestamp()));
+      LOGF(fatal, "GRPMagField unavailable for run %d, timestamp %llu", bc.runNumber(), bc.timestamp());
     }
 
     o2::base::Propagator::initFieldFromGRP(grpmag);
@@ -600,7 +607,7 @@ struct doublephitable {
     selectedNeg.reserve(negThisColl.size());
     selectedPosITS.reserve(posThisColl.size());
     selectedNegITS.reserve(negThisColl.size());
-    for (auto track : posThisColl) {
+    for (const auto& track : posThisColl) {
       if (!selectionTrack(track)) {
         continue;
       }
@@ -622,7 +629,7 @@ struct doublephitable {
       }
     }
 
-    for (auto track : negThisColl) {
+    for (const auto& track : negThisColl) {
       if (!selectionTrack(track)) {
         continue;
       }
@@ -721,10 +728,10 @@ struct doublephitable {
         const auto phi2Fit = k3Fit + k4Fit;
         const auto pairFit = phi1Fit + phi2Fit;
 
-        if (pairFit.Pt() < 6.0) {
+        if (isApplyPairPtCut && pairFit.Pt() < cfgPairPtCutMin) {
           continue;
         }
-        if (pairFit.M() < 2.5 || pairFit.M() > 3.2) {
+        if (isApplyPairMassCut && (pairFit.M() < cfgPairMassCutMin || pairFit.M() > cfgPairMassCutMax)) {
           continue;
         }
         // No pair-pT or pair-mass cut here.

@@ -9,6 +9,10 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
+/// \file getMenu.C
+/// \brief Print the trigger menu of a run or of a list of periods
+/// \author Maximiliano Puccio <maximiliano.puccio@cern.ch>
+
 #include <CCDB/BasicCCDBManager.h>
 
 #include <TAxis.h>
@@ -22,26 +26,31 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <regex>
 #include <sstream>
 #include <string>
 #include <vector>
 
-void getMenu(int runNumber, std::string baseCCDBPath = "Users/m/mpuccio/EventFiltering/OTS/Chunked/")
+void getMenu(int runNumber, const std::string& baseCCDBPath = "EventFiltering/Zorro/")
 {
   auto& ccdb = o2::ccdb::BasicCCDBManager::instance();
   TH1* counters = ccdb.getForRun<TH1>(baseCCDBPath + "FilterCounters", runNumber);
+  if (!counters) {
+    std::cerr << "Error: no " << baseCCDBPath << "FilterCounters found for run " << runNumber << std::endl;
+    return;
+  }
   TAxis* axis = counters->GetXaxis();
 
   std::vector<std::string> binLabels(axis->GetNbins() - 2); // skip first and last bins
   std::cout << "Menu for run " << runNumber << ":\n";
   for (int i = 2; i < axis->GetNbins(); ++i) {
-    binLabels[i - 1] = axis->GetBinLabel(i);
+    binLabels[i - 2] = axis->GetBinLabel(i);
     std::cout << "Id " << i - 2 << ": " << axis->GetBinLabel(i) << "\n";
   }
 }
 
-std::vector<std::string> getMenuForPeriod(std::string period)
+std::vector<std::string> getMenuForPeriod(const std::string& period)
 {
   std::regex pattern(R"(LHC(\d{2})[A-Za-z]{1,2})");
   std::smatch match;
@@ -55,21 +64,24 @@ std::vector<std::string> getMenuForPeriod(std::string period)
   year += std::stoi(match[1]);
   gSystem->Exec(Form("alien_find /alice/data/%i/%s/ ctf_skim_full/AnalysisResults_fullrun.root > list_tmp_%s.txt", year, period.data(), period.data()));
 
-  std::ifstream file(Form("list_tmp_%s.txt", period.data()));
-  if (!file) {
-    std::cerr << "Error: could not open file for period " << period << "\n";
-    return {};
-  }
-
+  const std::string listName = Form("list_tmp_%s.txt", period.data());
+  std::ifstream file(listName);
   std::string firstLine;
-  if (!std::getline(file, firstLine)) {
-    std::cerr << "Error: file is empty or read failed for period " << period << "\n";
+  const bool hasFile = file && std::getline(file, firstLine);
+  file.close();
+  gSystem->Exec(Form("rm -f %s", listName.data()));
+  if (!hasFile) {
+    std::cerr << "Error: no ctf_skim_full/AnalysisResults_fullrun.root found for period " << period << "\n";
     return {};
   }
 
-  TGrid::Connect("alien://");
-  TFile* scalersFile = TFile::Open((std::string("alien://") + firstLine).data(), "READ");
-  TH1D* counters = (TH1D*)scalersFile->Get("central-event-filter-task/scalers/mFiltered");
+  TGrid::Connect("alien://"); // NOLINT(clang-diagnostic-deprecated-declarations) TGrid is still required by the JAliEn plugin to open alien:// files
+  std::unique_ptr<TFile> scalersFile{TFile::Open((std::string("alien://") + firstLine).data(), "READ")};
+  TH1* counters = scalersFile ? dynamic_cast<TH1*>(scalersFile->Get("central-event-filter-task/scalers/mFiltered")) : nullptr;
+  if (!counters) {
+    std::cerr << "Error: could not read central-event-filter-task/scalers/mFiltered from " << firstLine << "\n";
+    return {};
+  }
   TAxis* axis = counters->GetXaxis();
 
   std::vector<std::string> binLabels(axis->GetNbins() - 2);
@@ -77,14 +89,10 @@ std::vector<std::string> getMenuForPeriod(std::string period)
     binLabels[i - 2] = axis->GetBinLabel(i);
   }
 
-  scalersFile->Close();
-  delete scalersFile;
-  gSystem->Exec(Form("rm list_tmp_%s.txt", period.data()));
-
   return binLabels;
 }
 
-void getMenu(std::string periods)
+void getMenu(const std::string& periods)
 {
   std::stringstream ss(periods);
   std::string period;
@@ -110,12 +118,13 @@ void getMenu(std::string periods)
 
   // Report different menus
   int menuId = 1;
-  for (const auto& [menu, periods] : menuGroups) {
+  for (const auto& [menu, menuPeriods] : menuGroups) {
     std::cout << "\n=== Menu " << menuId++ << " (periods: ";
-    for (size_t i = 0; i < periods.size(); ++i) {
-      std::cout << periods[i];
-      if (i < periods.size() - 1)
+    for (size_t i = 0; i < menuPeriods.size(); ++i) {
+      std::cout << menuPeriods[i];
+      if (i < menuPeriods.size() - 1) {
         std::cout << ", ";
+      }
     }
     std::cout << ") ===\n";
 

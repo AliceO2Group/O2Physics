@@ -22,7 +22,6 @@
 #include <TFile.h>
 #include <TString.h>
 
-#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <map>
@@ -32,7 +31,7 @@
 using namespace o2;
 using namespace std;
 
-void dqFlowAccWeights(int64_t tmin = 1546300800000, int64_t tmax = 1577833200000, std::string Period = "LHC23zzh_pass2", std::string SubDir = "d-q-event-qvector", std::string FileName = "AnalysisResults.root")
+void dqFlowAccWeights(int64_t tmin = 1546300800000, int64_t tmax = 1577833200000, const std::string& Period = "LHC23zzh_pass2", const std::string& SubDir = "d-q-event-qvector", const std::string& FileName = "AnalysisResults.root")
 {
   if (tmax < tmin) {
     LOG(fatal) << "Wrong validity syntax!";
@@ -46,14 +45,14 @@ void dqFlowAccWeights(int64_t tmin = 1546300800000, int64_t tmax = 1577833200000
   const std::string& objectPath = Form("Users/c/chizh/Acceptance/%s", Period.c_str());
 
   // Load weights
-  TFile* file;
+  TFile* file = nullptr;
   try {
     file = TFile::Open(FileName.c_str());
   } catch (std::exception const& e) {
     LOG(fatal) << "Cannot open input file!";
   }
 
-  GFWWeights* weights;
+  GFWWeights* weights = nullptr;
   try {
     file->GetObject(Form("%s/%s", SubDir.c_str(), "weights"), weights);
   } catch (std::exception const& e) {
@@ -64,7 +63,7 @@ void dqFlowAccWeights(int64_t tmin = 1546300800000, int64_t tmax = 1577833200000
   if (!ccdbHost.empty()) {
     LOGP(info, "Storing alignment object on {}/{}", ccdbHost, objectPath);
     o2::ccdb::CcdbApi api;
-    map<string, string> metadata; // can be empty
+    std::map<std::string, std::string> metadata; // can be empty
     metadata.insert(std::pair{"comment", Form("Acceptance weights for %s", Period.c_str())});
     api.init(ccdbHost.c_str());
     try {

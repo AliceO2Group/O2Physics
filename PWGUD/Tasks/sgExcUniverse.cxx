@@ -140,14 +140,14 @@ struct SGExcUniverse {
     std::vector<int> iskaon;
     std::vector<int> ismuon;
     std::vector<int> iselec;
-    for (auto t : tracks) {
+    for (const auto& t : tracks) {
       TLorentzVector a;
       if (trackselector(t, parameters)) {
         px.push_back(t.px());
         py.push_back(t.py());
         pz.push_back(t.pz());
         sign.push_back(t.sign());
-        int hypothesis;
+        int hypothesis = 0;
         hypothesis = selectionPIDElec(t, use_tof, nsigmatpc_cut, nsigmatof_cut);
         iselec.push_back(hypothesis);
         hypothesis = selectionPIDMuon(t, use_tof, nsigmatpc_cut, nsigmatof_cut);

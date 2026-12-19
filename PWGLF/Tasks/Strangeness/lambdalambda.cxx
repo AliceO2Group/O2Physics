@@ -80,7 +80,7 @@ struct lambdalambda {
                                       std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
                                       "Latest acceptable timestamp of creation for the object"};
   } cfgCcdbParam;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   Configurable<float> cfgCentSel{"cfgCentSel", 100., "Centrality selection"};
@@ -154,13 +154,13 @@ struct lambdalambda {
   TF1* fMultPVCutLow = nullptr;
   TF1* fMultPVCutHigh = nullptr;
 
-  float centrality;
+  float centrality{};
   TProfile2D* EffMap = nullptr;
 
   TRandom* rn = new TRandom();
 
-  bool IsTriggered;
-  bool IsSelected;
+  bool IsTriggered{};
+  bool IsSelected{};
 
   void initCCDB(aod::BCsWithTimestamps::iterator const& bc)
   {
@@ -224,7 +224,7 @@ struct lambdalambda {
   ROOT::Math::PxPyPzMVector RecoV02Rot, RecoV0V0Rot;
 
   template <typename TCollision>
-  bool eventSelected(TCollision collision)
+  bool eventSelected(const TCollision& collision)
   {
     if (!collision.sel8()) {
       return 0;
@@ -585,7 +585,7 @@ struct lambdalambda {
 
   SliceCache cache;
   using BinningType = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0M>;
-  BinningType colBinning{{vertexAxis, centAxis}, true};
+  BinningType colBinning{{vertexAxis, centAxis}};
 
   Preslice<aod::V0Datas> tracksPerCollisionV0 = aod::v0data::collisionId;
   void processDataMixed(EventCandidates const& collisions,

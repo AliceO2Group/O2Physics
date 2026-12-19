@@ -17,8 +17,9 @@
 ///        These are the basic storage elements to be kept in the CCDB
 ///
 
+#include "ParamBase.h"
+
 #include <Framework/Logger.h>
-#include <PID/ParamBase.h>
 
 #include <TFile.h>
 #include <TString.h>
@@ -53,7 +54,7 @@ void Parameters::LoadParamFromFile(const TString& FileName, const TString& Param
     LOG(fatal) << "Did not find parameters " << ParamName << " in file " << FileName;
   }
   LOG(info) << "Loading parameters " << ParamName << " from TFile " << FileName;
-  Parameters* p;
+  Parameters* p = nullptr;
   f.GetObject(ParamName, p);
   f.Close();
   SetParameters(p);
@@ -79,7 +80,7 @@ void Parametrization::LoadParamFromFile(const TString& FileName, const TString& 
     LOG(fatal) << "Did not find parameters " << ParamName << " in file " << FileName;
   }
   LOG(info) << "Loading parameters " << ParamName << " from TFile " << FileName;
-  Parametrization* p;
+  Parametrization* p = nullptr;
   f.GetObject(ParamName, p);
   f.Close();
   SetParameters(p->mParameters);

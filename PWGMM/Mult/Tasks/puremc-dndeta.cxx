@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace o2;
@@ -45,7 +46,7 @@ struct PureMcMultiplicityCounter {
   SliceCache cache;
   Preslice<aod::Tracks> perCol = aod::track::collisionId;
   Preslice<aod::McParticles> perMcCol = aod::mcparticle::mcCollisionId;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Configurable<float> etaRange{"eta-range", 1.0f, "Eta range to consider for multiplicity definition"};
   ConfigurableAxis multBinning{"multiplicity-binning", {301, -0.5, 300.5}, ""};
 

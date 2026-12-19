@@ -793,7 +793,7 @@ struct UpcJpsiCorr {
   }
 
   template <typename C, typename Ts>
-  void fillHistograms(C collision, Ts tracks)
+  void fillHistograms(const C& collision, const Ts& tracks)
   {
     rStatistics.get<TH1>(HIST("Statistics/hCutCounterCollisions"))->Fill(0); // number of collisions without any cuts
 
@@ -1317,8 +1317,8 @@ struct UpcJpsiCorr {
     rMC.get<TH1>(HIST("MC/hNumberOfTrueCollisions"))->Fill(mcCollision.size());
     rMC.get<TH1>(HIST("MC/hNumberOfMatchedMCTracks"))->Fill(1.);
     if (collision.has_udMcCollision()) {
-      std::array<float, 3> recoTrack;
-      std::array<float, 3> truePart;
+      std::array<float, 3> recoTrack{};
+      std::array<float, 3> truePart{};
       bool mesonFound = false;
       for (const auto& track : tracks) {
         rMC.get<TH1>(HIST("MC/hNumberOfMatchedMCTracks"))->Fill(1.);

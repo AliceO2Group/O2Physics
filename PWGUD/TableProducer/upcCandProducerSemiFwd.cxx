@@ -86,7 +86,7 @@ struct UpcCandProducerSemiFwd {
 
   Configurable<int> fSignalGenID{"fSignalGenID", 1, "Signal generator ID"};
 
-  UPCCutparHolder fUpcCuts = UPCCutparHolder();
+  UPCCutparHolder fUpcCuts;
   MutableConfigurable<UPCCutparHolder> fUpcCutsConf{"fUpcCutsConf", {}, "UPC event cuts"};
   Configurable<uint64_t> fBcWindowFITAmps{"fBcWindowFITAmps", 20, "BC range for T0A/V0A amplitudes array [-range, +(range-1)]"};
   Configurable<int> fBcWindowBarrel{"fBcWindowBarrel", 20, "Time window for barrel-track to MCH-MID anchor matching"};
@@ -102,13 +102,13 @@ struct UpcCandProducerSemiFwd {
   HistogramRegistry histRegistry{"HistRegistry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   int fRun{0};
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
   o2::globaltracking::MatchGlobalFwd fMatching;
 
   void init(InitContext&)
   {
-    fUpcCuts = (UPCCutparHolder)fUpcCutsConf;
+    fUpcCuts = UPCCutparHolder(fUpcCutsConf);
     if (fUpcCuts.getUseFwdCuts()) {
       fCCDB->setURL("http://alice-ccdb.cern.ch");
       fCCDB->setCaching(true);
@@ -409,10 +409,10 @@ struct UpcCandProducerSemiFwd {
   {
     constexpr float NoMchMftMatch = -1.f;
     const auto& track = fwdTracks.iteratorAt(trackId);
-    float px;
-    float py;
-    float pz;
-    int sign;
+    float px = NAN;
+    float py = NAN;
+    float pz = NAN;
+    int sign = 0;
     if (fUpcCuts.getUseFwdCuts()) {
       auto pft = propagateToZero(track);
       bool pass = fwdCut(pft, track);
@@ -653,7 +653,7 @@ struct UpcCandProducerSemiFwd {
   {
     fDoMC = false;
     createCandidates(fwdTracks, ambFwdTracks, barrelTracks, ambBarrelTracks, bcs, collisions, fv0s, zdcs,
-                     (o2::aod::McFwdTrackLabels*)nullptr, (o2::aod::McTrackLabels*)nullptr);
+                     nullptr, nullptr);
   }
 
   void processSemiFwdMC(ForwardTracks const& fwdTracks,

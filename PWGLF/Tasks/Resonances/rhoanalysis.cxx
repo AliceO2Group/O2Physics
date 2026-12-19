@@ -138,15 +138,15 @@ struct rhoanalysis {
     LikeSign
   };
 
-  std::array<float, 3> pvec0;
-  std::array<float, 3> pvec1;
+  std::array<float, 3> pvec0{};
+  std::array<float, 3> pvec1{};
 
   double mass{0.};
   double recMass{0.};
   double pT{0.};
-  double rapidity;
+  double rapidity{};
 
-  Service<o2::framework::O2DatabasePDG> Ipdg;
+  Service<o2::framework::O2DatabasePDG> Ipdg{};
 
   template <typename T1, typename T2>
   void FillHistogam(const T1& candidate1, const T2& candidate2, FillMode fillMode, float multiplicity = 0.0, float massd1 = 0., float massd2 = 0.)
@@ -267,7 +267,7 @@ struct rhoanalysis {
   void processMixedEvent(Event const& events, TrackPi const& tracks)
   {
     auto tracksTuple = std::make_tuple(tracks);
-    BinningType binningOnPositions{{axisVertex, axisMultiplicity}, true}; // true is for 'ignore overflows' (true by default)
+    BinningType binningOnPositions{{axisVertex, axisMultiplicity}};
     SameKindPair<Event, TrackPi, BinningType> pair{binningOnPositions, cfgNoMixedEvents, -1, events, tracksTuple, &cache};
     float massPiplus = Ipdg->Mass(kPiPlus);
     float massPiminus = Ipdg->Mass(kPiMinus);
@@ -305,11 +305,11 @@ struct rhoanalysis {
     if (std::abs(events.mcCollision().posZ()) > cfgCutVertex) {
       return;
     }
-    for (auto track1 : tracks) {
+    for (const auto& track1 : tracks) {
       histos.fill(HIST("hNsigmaPionTPCvspT"), track1.pt(), track1.tpcNSigmaPi());
       if (abs(track1.tpcNSigmaPi()) > nsigmaCutCombined)
         continue;
-      for (auto track2 : tracks) {
+      for (const auto& track2 : tracks) {
 
         if (abs(track2.tpcNSigmaPi()) > nsigmaCutCombined)
           continue;
@@ -367,7 +367,7 @@ struct rhoanalysis {
       if (kDaughters.size() != 2)
         continue;
 
-      for (auto kCurrentDaughter : kDaughters) {
+      for (const auto& kCurrentDaughter : kDaughters) {
 
         if (!kCurrentDaughter.isPhysicalPrimary())
           continue;

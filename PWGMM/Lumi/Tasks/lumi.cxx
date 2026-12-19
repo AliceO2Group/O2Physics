@@ -70,10 +70,10 @@ using namespace o2::framework::expressions;
 
 struct lumiTask {
   Produces<o2::aod::EventInfo> rowEventInfo;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   const char* ccdbpath_grp = "GLO/Config/GRPMagField";
   const char* ccdburl = "http://alice-ccdb.cern.ch";
-  int mRunNumber;
+  int mRunNumber{};
 
   Configurable<uint64_t> ftts{"ftts", 1530319778000,
                               "First time of time stamp"};
@@ -179,7 +179,7 @@ struct lumiTask {
                 collision.covXZ(), collision.covYZ(), collision.covZZ());
     // configure PVertexer
 
-    o2::dataformats::VertexBase PVbase_recalculated;
+    // o2::dataformats::VertexBase PVbase_recalculated; // FIXME: unused
 
     o2::vertexing::PVertexer vertexer;
     o2::conf::ConfigurableParam::updateFromString(

@@ -49,11 +49,11 @@ struct UDTutorial02b {
   ConfigurableAxis nsTOFAxis{"nsTOFAxis", {100, -100.0, 100.0}, "nSigma TOF axis"};
 
   // analysis cuts
-  DGAnaparHolder anaPars = DGAnaparHolder();
+  DGAnaparHolder anaPars;
   Configurable<DGAnaparHolder> DGPars{"anaPars", {}, "Analysis parameters"};
 
   // PID selector
-  DGPIDSelector pidsel = DGPIDSelector();
+  DGPIDSelector pidsel;
 
   // initialize histogram registry
   HistogramRegistry registry{
@@ -62,7 +62,7 @@ struct UDTutorial02b {
 
   void init(InitContext&)
   {
-    anaPars = (DGAnaparHolder)DGPars;
+    anaPars = DGAnaparHolder(DGPars);
     pidsel.init(anaPars);
     if (verbose) {
       LOGF(info, "<UDTutorial02>");

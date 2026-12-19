@@ -420,7 +420,7 @@ struct JetTriggerQA {
   }
 
   template <typename T, typename U>
-  void check_maxJetPt(T const jet, U& vecMaxJet)
+  void check_maxJetPt(T const& jet, U& vecMaxJet)
   {
     for (unsigned int i = 0; i < vecMaxJet.size(); i++) {
       auto maxJet = vecMaxJet[i];
@@ -819,7 +819,7 @@ struct JetTriggerQA {
     auto [maxClusterObservableEMCAL, maxClusterObservableDCAL] = fillGammaQA(clusters, hardwaretriggers, triggerstatus);
     auto [vecMaxJet, vecMaxJetNoFiducial] = fillJetQA(jets, tracks, clusters, hardwaretriggers, triggerstatus);
 
-    std::array<bool, 5> foundMaxJet;
+    std::array<bool, 5> foundMaxJet{};
     std::fill(foundMaxJet.begin(), foundMaxJet.end(), false);
     if (!b_doLightOutput) {
       for (const auto& maxJet : vecMaxJet) {

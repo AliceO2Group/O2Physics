@@ -99,9 +99,9 @@ struct qVectorsCorrection {
   // Helper variables.
   EventPlaneHelper helperEP;
 
-  int DetId;
-  int RefAId;
-  int RefBId;
+  int DetId{};
+  int RefAId{};
+  int RefBId{};
 
   template <typename TColl>
   float getQVecRe(TColl const& collision, int detId)
@@ -149,7 +149,7 @@ struct qVectorsCorrection {
   }
 
   template <typename TrackType>
-  bool SelTrack(const TrackType track)
+  bool SelTrack(const TrackType& track)
   {
     if (track.pt() < 0.15)
       return false;
