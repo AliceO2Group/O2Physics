@@ -296,6 +296,8 @@ struct LongrangecorrDerived {
       if (cfgSel.cfgPidMask == KPidMaskPion || cfgSel.cfgPidMask == KPidMaskKaon || cfgSel.cfgPidMask == KPidMaskProton) {
         histos.add("hMCGen_PidPtEtaPhi", "MC Gen Target", kTH3D, {cfgAxis.axisMcPt, cfgAxis.axisMcEta, cfgAxis.axisMcPhi});
         histos.add("hMCRec_PidPtEtaPhi", "MC Rec Target", kTH3D, {cfgAxis.axisMcPt, cfgAxis.axisMcEta, cfgAxis.axisMcPhi});
+        histos.add("hMCGen_PidVzEtaPt", "MC Gen Target (Vz, eta, pT)", kTH3D, {cfgAxis.axisVtxZ, cfgAxis.axisMcEta, cfgAxis.axisMcPt});
+        histos.add("hMCRec_PidVzEtaPt", "MC Rec Target (Vz, eta, pT)", kTH3D, {cfgAxis.axisVtxZ, cfgAxis.axisMcEta, cfgAxis.axisMcPt});
       }
 
       if (cfgSel.cfgGetdEdx) {
@@ -1138,6 +1140,7 @@ struct LongrangecorrDerived {
 
           if (isTargetGen) {
             histos.fill(HIST("hMCGen_PidPtEtaPhi"), particle.pt(), particle.eta(), particle.phi());
+            histos.fill(HIST("hMCGen_PidVzEtaPt"), mcCollision.posZ(), particle.eta(), particle.pt());
           }
         }
       }
@@ -1240,6 +1243,7 @@ struct LongrangecorrDerived {
 
             if (isTargetRec) {
               histos.fill(HIST("hMCRec_PidPtEtaPhi"), particle.pt(), particle.eta(), particle.phi());
+              histos.fill(HIST("hMCRec_PidVzEtaPt"), mcCollision.posZ(), particle.eta(), particle.pt());
             }
           }
         }
