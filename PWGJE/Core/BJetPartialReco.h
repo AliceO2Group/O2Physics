@@ -10,7 +10,7 @@
 // or submit itself to any jurisdiction.
 
 /// \file BJetPartialReco.h
-/// \brief Partial reconstruction and DeepSets refinement of open-beauty decay chains in jets.
+/// \brief Open-beauty pair kinematics, partial reconstruction and DeepSets refinement in jets.
 ///
 /// \author Changhwan Choi <changhwan.choi@cern.ch>, Yonsei University
 
@@ -20,12 +20,14 @@
 #include "PWGJE/Core/JetUtilities.h"
 #include "PWGJE/DataModel/JetReducedData.h"
 
-#include "Tools/ML/model.h"
-
 #include <CommonConstants/PhysicsConstants.h>
 
 #include <Math/Vector4D.h> // IWYU pragma: keep
 #include <Math/Vector4Dfwd.h>
+
+// Table production uses the kinematic helpers without running a model.
+#ifndef PWGJE_BJET_NO_ML
+#include "Tools/ML/model.h"
 
 #include <onnxruntime_c_api.h>
 #include <onnxruntime_cxx_api.h>
@@ -40,6 +42,7 @@
 #include <rapidjson/istreamwrapper.h>
 #include <rapidjson/rapidjson.h>
 #include <rapidjson/reader.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -71,6 +74,66 @@ namespace o2::analysis::bjet
 {
 using FourVector = ROOT::Math::PxPyPzEVector;
 
+struct BPairObservables {
+  double deltaR;
+  double radius;
+  double kt;
+  double mass;
+  double asymmetry;
+};
+
+inline BPairObservables getBPairObservables(FourVector const& first, FourVector const& second, double jetEta, double jetPhi)
+{
+  const auto pair = first + second;
+  const double pt1 = first.Pt();
+  const double pt2 = second.Pt();
+  const double ptSum = pt1 + pt2;
+  constexpr double Undefined = std::numeric_limits<double>::quiet_NaN();
+  const double deltaR = pt1 > 0. && pt2 > 0. ? jetutilities::deltaR(first.Eta(), first.Phi(), second.Eta(), second.Phi()) : Undefined;
+  const double radius = pair.Pt() > 0. && std::isfinite(jetPhi) ? jetutilities::deltaR(pair.Eta(), pair.Phi(), jetEta, jetPhi) : Undefined;
+  const double kt = std::min(pt1, pt2) * std::sin(std::min(deltaR, std::numbers::pi / 2.));
+  return {.deltaR = deltaR, .radius = radius, .kt = kt, .mass = pair.M(), .asymmetry = ptSum > 0. ? std::abs(pt1 - pt2) / ptSum : Undefined};
+}
+
+namespace pair
+{
+// All physical pair axes start at zero. Keep weighted ROOT coordinate moments finite.
+constexpr double Underflow = -999.;
+
+struct Values {
+  double pt = Underflow;
+  double separation = Underflow;
+  double radius = Underflow;
+  double asymmetry = Underflow;
+  double z = Underflow;
+  double kt = Underflow;
+  double mass = Underflow;
+  double leadingMass = Underflow;
+  double subleadingMass = Underflow;
+};
+
+inline Values observables(auto const& jet, FourVector first, FourVector second)
+{
+  if (first.Pt() < second.Pt()) {
+    std::swap(first, second);
+  }
+  const auto pair = first + second;
+  const double p = jet.p();
+  const double z = p > 0. ? (pair.Px() * jet.px() + pair.Py() * jet.py() + pair.Pz() * jet.pz()) / (p * p) : Underflow;
+  const auto obs = getBPairObservables(first, second, jet.eta(), jet.phi());
+  auto finite = [](double value) { return std::isfinite(value) ? value : Underflow; };
+  return {jet.pt(), finite(obs.deltaR), finite(obs.radius), finite(obs.asymmetry), finite(z), finite(obs.kt), finite(obs.mass), finite(first.M()), finite(second.M())};
+}
+
+// Eq. (13) of arXiv:2006.10480. The caller selects the emission probes.
+inline double colourRing(FourVector const& first, FourVector const& second, double separationSquared, auto const& probe)
+{
+  const double firstDistance = jetutilities::deltaR(first.Eta(), first.Phi(), probe.eta(), probe.phi());
+  const double secondDistance = jetutilities::deltaR(second.Eta(), second.Phi(), probe.eta(), probe.phi());
+  return (firstDistance * firstDistance + secondDistance * secondDistance) / separationSquared;
+}
+} // namespace pair
+
 enum class BJetCategory {
   NonB,
   SingleB,
@@ -79,6 +142,7 @@ enum class BJetCategory {
 };
 
 struct PartialDecayChain {
+  int32_t beautyHadronId = -1;
   FourVector matchedParticleMomentum;
   FourVector pionTrackMomentum;
   std::unordered_set<int64_t> matchedParticleIds;
@@ -98,27 +162,6 @@ struct BeautyHadronMatch {
   std::size_t chainIndex;
   std::size_t hadronIndex;
 };
-
-struct BPairObservables {
-  double deltaR;
-  double radius;
-  double kt;
-  double mass;
-  double asymmetry;
-};
-
-inline BPairObservables getBPairObservables(FourVector const& first, FourVector const& second, double jetEta, double jetPhi)
-{
-  const auto pair = first + second;
-  const double pt1 = first.Pt();
-  const double pt2 = second.Pt();
-  const double ptSum = pt1 + pt2;
-  constexpr double undefined = std::numeric_limits<double>::quiet_NaN();
-  const double deltaR = pt1 > 0. && pt2 > 0. ? jetutilities::deltaR(first.Eta(), first.Phi(), second.Eta(), second.Phi()) : undefined;
-  const double radius = pair.Pt() > 0. && std::isfinite(jetPhi) ? jetutilities::deltaR(pair.Eta(), pair.Phi(), jetEta, jetPhi) : undefined;
-  const double kt = std::min(pt1, pt2) * std::sin(std::min(deltaR, std::numbers::pi / 2.));
-  return {.deltaR = deltaR, .radius = radius, .kt = kt, .mass = pair.M(), .asymmetry = ptSum > 0. ? std::abs(pt1 - pt2) / ptSum : undefined};
-}
 
 /// Classify a jet with at least one open-beauty hadron.
 inline BJetCategory getBJetCategory(int nOpenB)
@@ -202,6 +245,7 @@ PartialDecayChains reconstructDecayChains(Jet const& jet, int64_t mcCollisionId,
       continue;
     }
     auto& chain = decayChains[chainIndex];
+    chain.beautyHadronId = node.chainBeautyHadronId();
     chain.pionTrackMomentum += pionTrackMomentum(track);
     if (usedTrackIds) {
       usedTrackIds->insert(track.globalIndex());
@@ -211,27 +255,6 @@ PartialDecayChains reconstructDecayChains(Jet const& jet, int64_t mcCollisionId,
       const auto particle = track.template mcParticle_as<aod::JMcParticles>();
       if (particle.mcCollisionId() == mcCollisionId && chain.matchedParticleIds.insert(particle.globalIndex()).second) {
         chain.matchedParticleMomentum += particleMomentum(particle);
-      }
-    }
-  }
-  return decayChains;
-}
-
-/// Sum pion-mass track momenta by the predicted GNN decay-chain index and optionally collect the contributing track IDs.
-template <typename Tracks, typename GnnTracks, typename Jet, typename TrackSelection>
-std::map<uint16_t, FourVector> reconstructPredictedDecayChains(Jet const& jet, TrackSelection isAcceptedTrack, std::unordered_set<int64_t>* usedTrackIds = nullptr)
-{
-  std::map<uint16_t, FourVector> decayChains;
-  for (auto const& node : jet.template tracksGnn_as<GnnTracks>()) {
-    const auto chainIndex = node.vertexIndexML();
-    if (chainIndex == 0) {
-      continue;
-    }
-    const auto track = node.template track_as<Tracks>();
-    if (isAcceptedTrack(track)) {
-      decayChains[chainIndex] += pionTrackMomentum(track);
-      if (usedTrackIds) {
-        usedTrackIds->insert(track.globalIndex());
       }
     }
   }
@@ -250,6 +273,7 @@ std::vector<TruthBeautyHadron> collectTruthBeautyHadrons(Jet const& jet)
 }
 } // namespace o2::analysis::bjet
 
+#ifndef PWGJE_BJET_NO_ML
 namespace o2::analysis::decaychain
 {
 using Group = std::vector<std::size_t>;
@@ -338,14 +362,16 @@ inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const s
                                 std::span<const float> transformed, std::span<const float> origins, EdgeLogits const& edges)
 {
   const auto n = tracks.size();
-  if (edges.size() != n || transformed.size() != 12 * n || origins.size() != 6 * n || !allFinite(transformed) || !allFinite(origins)) {
+  // PID occupies the tail of each GNN node. The DeepSets encoder still uses only the four IP columns at offset 8.
+  const auto stride = tracks.empty() ? 12 : 4 + tracks.front().size();
+  if ((stride != 12 && stride != 17) || edges.size() != n || transformed.size() != stride * n || origins.size() != 6 * n || !allFinite(transformed) || !allFinite(origins)) {
     throw std::invalid_argument("Expected finite track-major GNN features and six origin logits per track");
   }
   JetFeatures result{std::vector<TrackFeatures>(n), std::vector<std::array<double, 4>>(n), std::vector<float>(n),
                      std::max(0.f, finiteOrZero(jet[0])), finiteOrZero(jet[2]), finiteOrZero(jet[1])};
   for (std::size_t i = 0; i < n; ++i) {
-    if (tracks[i].size() != 8) {
-      throw std::invalid_argument("Expected eight raw features per track");
+    if (4 + tracks[i].size() != stride) {
+      throw std::invalid_argument("Inconsistent GNN track feature widths");
     }
     const double pt = std::max(0.f, finiteOrZero(tracks[i][0]));
     const double phi = finiteOrZero(tracks[i][1]);
@@ -354,7 +380,7 @@ inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const s
     auto& input = result.tracks[i];
     input = {static_cast<float>(std::log1p(pt)), static_cast<float>(eta - result.eta),
              static_cast<float>(std::sin(dphi)), static_cast<float>(std::cos(dphi)), finiteOrZero(tracks[i][3])};
-    std::copy_n(transformed.begin() + 12 * i + 8, 4, input.begin() + 5);
+    std::copy_n(transformed.begin() + stride * i + 8, 4, input.begin() + 5);
     const auto logits = origins.subspan(6 * i, 6);
     const float peak = *std::ranges::max_element(logits);
     float sum = 0.f;
@@ -806,6 +832,7 @@ struct TrackCluster {
   bjet::FourVector momentum;
   std::vector<int32_t> members;
   int32_t row = -1;
+  int32_t beautyHadronId = -1;
 };
 
 using Clusters = std::map<uint16_t, TrackCluster>;
@@ -1151,6 +1178,8 @@ struct BundleManifest {
   struct Transform {
     std::vector<float> jetMean, jetStdev, trackMean, trackStdev;
     std::string function;
+    [[nodiscard]] int64_t nodeWidth() const { return jetMean.size() + trackMean.size(); }
+    [[nodiscard]] bool hasPid() const { return trackMean.size() == 13; }
     bool operator==(Transform const&) const = default;
   };
 
@@ -1158,7 +1187,12 @@ struct BundleManifest {
   {
     const auto& columns = field(doc, "gnn_feature_columns");
     checkStrings(field(columns, "jet_variables"), {"fJetpT", "fJetPhi", "fJetEta", "fJetMass"}, "jet columns");
-    checkStrings(field(columns, "track_variables"), {"fTrackpT", "fTrackPhi", "fTrackEta", "fTrackCharge", "fSignedIP2D", "fSignedIP2DSign", "fSignedIPz", "fSignedIPzSign"}, "track columns");
+    const auto& tracks = field(columns, "track_variables");
+    if (tracks.IsArray() && tracks.Size() == 13) {
+      checkStrings(tracks, {"fTrackpT", "fTrackPhi", "fTrackEta", "fTrackCharge", "fSignedIP2D", "fSignedIP2DSign", "fSignedIPz", "fSignedIPzSign", "fTPCSignal", "fBeta", "fHasTPC", "fHasTOF", "fIsEvTimeDefined"}, "PID track columns");
+    } else {
+      checkStrings(tracks, {"fTrackpT", "fTrackPhi", "fTrackEta", "fTrackCharge", "fSignedIP2D", "fSignedIP2DSign", "fSignedIPz", "fSignedIPzSign"}, "track columns");
+    }
 
     const auto& transforms = field(doc, "gnn_feature_transform");
     Transform result;
@@ -1167,15 +1201,15 @@ struct BundleManifest {
       throw std::runtime_error("Unsupported GNN feature transform " + result.function);
     }
     loadTransform(field(transforms, "jet_feature"), 4, result.jetMean, result.jetStdev);
-    loadTransform(field(transforms, "track_feature"), 8, result.trackMean, result.trackStdev);
+    loadTransform(field(transforms, "track_feature"), tracks.Size(), result.trackMean, result.trackStdev);
     return result;
   }
 
-  static void checkGnnInputs(Json const& doc)
+  static void checkGnnInputs(Json const& doc, int64_t nodeWidth)
   {
     const auto& inputs = field(doc, "gnn_inputs");
     checkManifestTensor(inputs, {"edges", Int64, {2, -1}}, "T*T");
-    checkManifestTensor(inputs, {"node_features", Float, {-1, 12}}, "T");
+    checkManifestTensor(inputs, {"node_features", Float, {-1, nodeWidth}}, "T");
   }
 
   static rapidjson::Document read(std::filesystem::path const& manifest)
@@ -1285,7 +1319,7 @@ class DeepSets : private BundleManifest
     }
 
     mTransform = readTransform(doc);
-    checkGnnInputs(doc);
+    checkGnnInputs(doc, mTransform.nodeWidth());
     const auto& gnnOutputs = field(doc, "gnn_outputs");
     gnnEdge = string(field(gnnOutputs, "packed_edge_logits"));
     gnnOrigin = string(field(gnnOutputs, "track_origin_logits"));
@@ -1338,7 +1372,7 @@ class DeepSets : private BundleManifest
       throw std::runtime_error("Expected two inputs in the packed GNN model");
     }
     checkTensor(model, 0, true, {"edges", Int64, {2, -1}});
-    checkTensor(model, 1, true, {"node_features", Float, {-1, 12}});
+    checkTensor(model, 1, true, {"node_features", Float, {-1, mTransform.nodeWidth()}});
     checkTensor(model, edge, false, {gnnEdge, Float, {-1}});
     checkTensor(model, origin, false, {gnnOrigin, Float, {-1, 6}});
     checkTensor(model, openB, false, {gnnOpenB, Float, {4}});
@@ -1435,5 +1469,6 @@ class DeepSets : private BundleManifest
   o2::ml::OnnxModel mScorer;
 };
 } // namespace o2::analysis::decaychain
+#endif // PWGJE_BJET_NO_ML
 
 #endif // PWGJE_CORE_BJETPARTIALRECO_H_
