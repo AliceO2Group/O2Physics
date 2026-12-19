@@ -91,7 +91,7 @@ struct PhiMassShiftStudy {
   };
 
   struct PhiDecay {
-    PhiDecayChannel channel;
+    PhiDecayChannel channel{kPhiWrongDaughters};
     PhiDaughterIds kaons{};
     KaonVector p4;
   };
@@ -280,9 +280,9 @@ struct PhiMassShiftStudy {
   static std::uint64_t responseHash(std::uint64_t id)
   {
     id += 0x9e3779b97f4a7c15ULL;
-    id = (id ^ (id >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    id = (id ^ (id >> 27)) * 0x94d049bb133111ebULL;
-    return id ^ (id >> 31);
+    id = (id ^ (id >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    id = (id ^ (id >> 27U)) * 0x94d049bb133111ebULL;
+    return id ^ (id >> 31U);
   }
 
   AxisSpec responseTrialAxis() const
@@ -435,51 +435,49 @@ struct PhiMassShiftStudy {
         // TPC-only branch
         if (ptcand < 0.5f) {
           return std::abs(nsigmaTPC) < config.cutNsigmaTPC.value;
-        } else {
-          return nsigmaTPC > -2.0f && nsigmaTPC < config.cutNsigmaTPC.value;
         }
-
-      } else {
-        // TPC+TOF branch
-        const float radius2 =
-          nsigmaTPC * nsigmaTPC +
-          nsigmaTOF * nsigmaTOF;
-
-        if (radius2 >= radius2Max) {
-          return false;
-        }
-
-        // Circle only below 2 GeV/c
-        if (ptcand < 2.0f) {
-          return true;
-        }
-
-        float slope = 0.0f;
-        float intercept = 0.0f;
-
-        if (ptcand < 2.5f) {
-          slope = 1.29f;
-          intercept = 3.34f;
-        } else if (ptcand < 3.0f) {
-          slope = 0.94f;
-          intercept = 2.45f;
-        } else if (ptcand < 4.0f) {
-          slope = 0.62f;
-          intercept = 1.55f;
-        } else if (ptcand < 5.0f) {
-          slope = 0.32f;
-          intercept = 1.45f;
-        } else if (ptcand < 7.0f) {
-          slope = 0.22f;
-          intercept = 1.35f;
-        } else {
-          slope = 0.10f;
-          intercept = 1.25f;
-        }
-
-        return nsigmaTPC <
-               slope * nsigmaTOF + intercept;
+        return nsigmaTPC > -2.0f && nsigmaTPC < config.cutNsigmaTPC.value;
       }
+
+      // TPC+TOF branch
+      const float radius2 =
+        nsigmaTPC * nsigmaTPC +
+        nsigmaTOF * nsigmaTOF;
+
+      if (radius2 >= radius2Max) {
+        return false;
+      }
+
+      // Circle only below 2 GeV/c
+      if (ptcand < 2.0f) {
+        return true;
+      }
+
+      float slope = 0.0f;
+      float intercept = 0.0f;
+
+      if (ptcand < 2.5f) {
+        slope = 1.29f;
+        intercept = 3.34f;
+      } else if (ptcand < 3.0f) {
+        slope = 0.94f;
+        intercept = 2.45f;
+      } else if (ptcand < 4.0f) {
+        slope = 0.62f;
+        intercept = 1.55f;
+      } else if (ptcand < 5.0f) {
+        slope = 0.32f;
+        intercept = 1.45f;
+      } else if (ptcand < 7.0f) {
+        slope = 0.22f;
+        intercept = 1.35f;
+      } else {
+        slope = 0.10f;
+        intercept = 1.25f;
+      }
+
+      return nsigmaTPC <
+             slope * nsigmaTOF + intercept;
     }
 
     return false;
@@ -553,7 +551,8 @@ struct PhiMassShiftStudy {
   {
     const double pg = std::hypot(kaon.gen[0], kaon.gen[1]);
     const double pr = std::hypot(kaon.rec[0], kaon.rec[1]);
-    if (!(pg > 0. && pr > 0.)) {
+    const bool validMomenta = pg > 0. && pr > 0.;
+    if (!validMomenta) {
       return {};
     }
     const double kg = 1. / pg;
@@ -621,7 +620,8 @@ struct PhiMassShiftStudy {
   bool passesCalibrationTrack(const Momentum& p) const
   {
     const double pt = std::hypot(p[0], p[1]);
-    if (!(pt >= config.minKaonPt.value && pt <= config.maxKaonPt.value && pt > 0.) || !std::isfinite(p[2])) {
+    const bool validPt = pt >= config.minKaonPt.value && pt <= config.maxKaonPt.value && pt > 0.;
+    if (!validPt || !std::isfinite(p[2])) {
       return false;
     }
     return std::abs(std::asinh(p[2] / pt)) < config.trackEtaCut.value;
@@ -1101,7 +1101,7 @@ struct PhiMassShiftStudy {
 
       const int nKaonsFirstPhi = countMatchedKaons(candidate.kaons[0], recoKaons);
       const int nKaonsSecondPhi = countMatchedKaons(candidate.kaons[1], recoKaons);
-      const int nMatchedPhis = (nKaonsFirstPhi == 2) + (nKaonsSecondPhi == 2);
+      const int nMatchedPhis = static_cast<int>(nKaonsFirstPhi == 2) + static_cast<int>(nKaonsSecondPhi == 2);
       registry.fill(HIST("DecayQA/Rec/hMatchedPhisVsKaons"), nMatchedPhis, nKaonsFirstPhi + nKaonsSecondPhi);
       const auto mother = generatedMothers.find(particle.globalIndex());
       if (mother == generatedMothers.end()) {
@@ -1124,7 +1124,7 @@ struct PhiMassShiftStudy {
   PROCESS_SWITCH(PhiMassShiftStudy, processDoublePhiEfficiency, "Measure injected double-phi acceptance times efficiency and resolution", true);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<PhiMassShiftStudy>(cfgc, TaskName{"phimassshiftstudy"})};
+  return WorkflowSpec{adaptAnalysisTask<PhiMassShiftStudy>(context, TaskName{"phimassshiftstudy"})};
 }
