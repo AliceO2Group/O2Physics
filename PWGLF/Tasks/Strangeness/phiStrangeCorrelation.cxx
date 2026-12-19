@@ -869,32 +869,6 @@ struct PhiStrangeCorrelation {
     return o2::pwglf::phistrangeselection::selectStrangeAssocs<IsMC, PartType>(collision, cands, selectionOptsOf<PartType>(), mcParticlesOpt, onMcMatched);
   }
 
-  // The numerators of the Lambda (AntiLambda) feed-down matrix, filled on every V0 selected as a Lambda (AntiLambda)
-  // before the primary check, as v0-reduced-cand-producer fills its own: the onMcMatched of selectInTask
-  template <AssocPartType PartType>
-  auto fillFeedDown(aod::McParticles const& mcParticles)
-  {
-    return [this, &mcParticles](auto const& v0, auto const& v0McParticle) {
-      const auto mother = o2::pwglf::phistrangeselection::feedDownXiMother<PartType>(v0, mcParticles);
-      if (!mother) {
-        return;
-      }
-
-      const auto fillMother = [&](auto histChargedXi, auto histNeutralXi) {
-        if (mother->isCharged) {
-          histos.fill(histChargedXi, v0McParticle.pt(), mother->pt);
-        } else {
-          histos.fill(histNeutralXi, v0McParticle.pt(), mother->pt);
-        }
-      };
-      if constexpr (PartType == kLambda) {
-        fillMother(HIST("lambda/h2LambdaFromChargedXi"), HIST("lambda/h2LambdaFromNeutralXi"));
-      } else {
-        fillMother(HIST("antilambda/h2AntiLambdaFromChargedXi"), HIST("antilambda/h2AntiLambdaFromNeutralXi"));
-      }
-    };
-  }
-
   // The associated candidates of one reconstructed collision, for the efficiency: a slice of the producer's table, or
   // the candidates selected in the task from the V0s or cascades of that collision
   template <AssocPartType PartType, typename TCands, typename TCollision>
@@ -1074,8 +1048,10 @@ struct PhiStrangeCorrelation {
                                         aod::BCs const&)
   {
     const auto k0s = selectInTask<true, kK0S>(collision, v0s, mcParticles);
-    const auto lambdas = selectInTask<true, kLambda>(collision, v0s, mcParticles, fillFeedDown<kLambda>(mcParticles));
-    const auto antilambdas = selectInTask<true, kAntiLambda>(collision, v0s, mcParticles, fillFeedDown<kAntiLambda>(mcParticles));
+    const auto lambdas = selectInTask<true, kLambda>(collision, v0s, mcParticles,
+                                                     o2::pwglf::phistrangeselection::fillFeedDownXi<kLambda>(histos, mcParticles, HIST("lambda/h2LambdaFromChargedXi"), HIST("lambda/h2LambdaFromNeutralXi")));
+    const auto antilambdas = selectInTask<true, kAntiLambda>(collision, v0s, mcParticles,
+                                                             o2::pwglf::phistrangeselection::fillFeedDownXi<kAntiLambda>(histos, mcParticles, HIST("antilambda/h2AntiLambdaFromChargedXi"), HIST("antilambda/h2AntiLambdaFromNeutralXi")));
     const auto xis = selectInTask<true, kXi>(collision, cascades, mcParticles);
     const auto omegas = selectInTask<true, kOmega>(collision, cascades, mcParticles);
 

@@ -486,36 +486,33 @@ int expectedPdgCode(TCand const& cand)
   }
 }
 
-// The mother of a Lambda (AntiLambda) for the numerators of the feed-down matrix, if it is a primary Xi- or Xi0 (their
-// antiparticles, whose PDG codes are the opposite): only primary Xi as mothers, as the denominators of
-// phi-strange-correlation count, since a Xi from an Omega decay is part of the Omega's feed-down, not of the measured Xi
-// yield
-struct FeedDownXiMother {
-  bool isCharged;
-  float pt;
-};
-
-template <AssocPartType assocPartType, typename TV0>
-std::optional<FeedDownXiMother> feedDownXiMother(TV0 const& v0, o2::aod::McParticles const& mcParticles)
+// The onMcMatched of the Lambda (AntiLambda) feed-down, for forEachSelectedStrangeAssoc: (Lambda pT, mother Xi pT) of
+// every candidate matched to a Lambda whose mother is a primary Xi- (histChargedXi of histos) or Xi0 (histNeutralXi),
+// their antiparticles for the AntiLambda, whose PDG codes are the opposite. Only primary Xi as mothers, as the
+// denominators of phi-strange-correlation count, since a Xi from an Omega decay is part of the Omega's feed-down, not
+// of the measured Xi yield. The device chooses the registry and the histograms, this function how they are filled, the
+// same in the producer and in phi-strange-correlation
+template <AssocPartType assocPartType, typename TRegistry, typename THistCharged, typename THistNeutral>
+auto fillFeedDownXi(TRegistry& histos, o2::aod::McParticles const& mcParticles, THistCharged histChargedXi, THistNeutral histNeutralXi)
 {
   static_assert(assocPartType == kLambda || assocPartType == kAntiLambda, "the Xi feed-down is of the Lambda and AntiLambda");
-  if (!v0.has_mcMotherParticle()) {
-    return std::nullopt;
-  }
+  return [&histos, &mcParticles, histChargedXi, histNeutralXi](auto const& v0, auto const& v0McParticle) {
+    if (!v0.has_mcMotherParticle()) {
+      return;
+    }
 
-  const auto mother = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
-  if (!mother.isPhysicalPrimary()) {
-    return std::nullopt;
-  }
+    const auto mother = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
+    if (!mother.isPhysicalPrimary()) {
+      return;
+    }
 
-  constexpr int PdgSign = assocPartType == kLambda ? 1 : -1;
-  if (mother.pdgCode() == PdgSign * PDG_t::kXiMinus) {
-    return FeedDownXiMother{true, mother.pt()};
-  }
-  if (mother.pdgCode() == PdgSign * o2::constants::physics::Pdg::kXi0) {
-    return FeedDownXiMother{false, mother.pt()};
-  }
-  return std::nullopt;
+    constexpr int PdgSign = assocPartType == kLambda ? 1 : -1;
+    if (mother.pdgCode() == PdgSign * PDG_t::kXiMinus) {
+      histos.fill(histChargedXi, v0McParticle.pt(), mother.pt());
+    } else if (mother.pdgCode() == PdgSign * o2::constants::physics::Pdg::kXi0) {
+      histos.fill(histNeutralXi, v0McParticle.pt(), mother.pt());
+    }
+  };
 }
 
 // A V0 or cascade selected in a task, with what the pairs and the efficiency read from a row of the producer's
@@ -543,15 +540,15 @@ struct IgnoreMcMatched {
 };
 
 // The candidates of species assocPartType of one collision, V0s or cascades, that pass the cuts of opts (the group of
-// their family), as the producers select them. In MC only the physical primaries of that species are kept, and
+// their family), as the producers select them: onSelected(selected) is called on each, with the values a row of the
+// producer's tables holds. In MC only the physical primaries of that species are passed on, and
 // onMcMatched(cand, mcParticle) is called on every selected candidate matched to a particle of that species, before the
-// primary check: the Lambda feed-down counts the secondaries, which the returned candidates leave out
-template <bool IsMC, AssocPartType assocPartType, typename TCollision, typename TCands, typename TSelectionOpts, typename TOnMcMatched = IgnoreMcMatched>
-std::vector<SelectedStrangeAssoc> selectStrangeAssocs(TCollision const& collision, TCands const& cands, TSelectionOpts const& opts,
-                                                      std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
-                                                      TOnMcMatched onMcMatched = {})
+// primary check: the Lambda feed-down counts the secondaries, which onSelected does not see
+template <bool IsMC, AssocPartType assocPartType, typename TCollision, typename TCands, typename TSelectionOpts, typename TOnSelected, typename TOnMcMatched = IgnoreMcMatched>
+void forEachSelectedStrangeAssoc(TCollision const& collision, TCands const& cands, TSelectionOpts const& opts, TOnSelected onSelected,
+                                 std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
+                                 TOnMcMatched onMcMatched = {})
 {
-  std::vector<SelectedStrangeAssoc> selected;
   for (const auto& cand : cands) {
     if constexpr (assocPartType == kXi || assocPartType == kOmega) {
       if (!selectCascade<IsMC, assocPartType>(cand, collision, opts)) {
@@ -577,11 +574,22 @@ std::vector<SelectedStrangeAssoc> selectStrangeAssocs(TCollision const& collisio
       if (!mcParticle.isPhysicalPrimary()) {
         continue;
       }
-      selected.push_back({mass, mcParticle.pt(), mcParticle.y(), mcParticle.phi()});
+      onSelected(SelectedStrangeAssoc{mass, mcParticle.pt(), mcParticle.y(), mcParticle.phi()});
     } else {
-      selected.push_back({mass, cand.pt(), candidateRapidity<assocPartType>(cand), cand.phi()});
+      onSelected(SelectedStrangeAssoc{mass, cand.pt(), candidateRapidity<assocPartType>(cand), cand.phi()});
     }
   }
+}
+
+// The same candidates collected, for a task that pairs them
+template <bool IsMC, AssocPartType assocPartType, typename TCollision, typename TCands, typename TSelectionOpts, typename TOnMcMatched = IgnoreMcMatched>
+std::vector<SelectedStrangeAssoc> selectStrangeAssocs(TCollision const& collision, TCands const& cands, TSelectionOpts const& opts,
+                                                      std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
+                                                      TOnMcMatched onMcMatched = {})
+{
+  std::vector<SelectedStrangeAssoc> selected;
+  forEachSelectedStrangeAssoc<IsMC, assocPartType>(
+    collision, cands, opts, [&selected](SelectedStrangeAssoc const& cand) { selected.push_back(cand); }, mcParticlesOpt, onMcMatched);
   return selected;
 }
 

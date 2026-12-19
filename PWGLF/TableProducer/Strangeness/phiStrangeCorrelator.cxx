@@ -83,6 +83,7 @@ float multPercentile(const TCollision& collision)
     return collision.template mcCollision_as<TMcCollisions>().centFT0M();
   }
 }
+
 } // namespace phi_strange_utils
 
 struct PhiMesonCandProducer {
@@ -505,85 +506,31 @@ struct V0ReducedCandProducer {
     histos.add("h2AntiLambdaFromNeutralXi", "#bar{#Lambda} from #bar{#Xi}^{0}", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
   }
 
-  template <bool isMC, AssocPartType v0Type, typename TV0, typename TColl>
-  void processV0Type(TColl const& collision, TV0 const& v0, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
+  // The candidates of species v0Type of one collision that pass the cuts, written to its table by writeRow; nothing if
+  // the species is not written. onMcMatched as in forEachSelectedStrangeAssoc, in MC
+  template <bool IsMC, AssocPartType v0Type, typename TColl, typename TV0s, typename TWriteRow, typename TOnMcMatched = o2::pwglf::phistrangeselection::IgnoreMcMatched>
+  void writeV0Type(TColl const& collision, TV0s const& v0s, TWriteRow writeRow,
+                   std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt, TOnMcMatched onMcMatched = {})
   {
     if (!isV0TypeActive[v0Type]) {
       return;
     }
-
-    if (!o2::pwglf::phistrangeselection::selectV0<isMC, v0Type>(v0, collision, v0SelectionOpts)) {
-      return;
-    }
-
-    if constexpr (isMC) {
-      if (!v0.has_mcParticle() || !mcParticlesOpt) {
-        return;
-      }
-
-      const auto& mcParticles = mcParticlesOpt->get();
-      const auto& v0McParticle = mcParticles.rawIteratorAt(v0.mcParticleId());
-      if (v0McParticle.pdgCode() != o2::pwglf::phistrangeselection::getPdgCode<v0Type>()) {
-        return;
-      }
-
-      // Before the primary check: the Lambda from a Xi is a secondary
-      if constexpr (v0Type == kLambda || v0Type == kAntiLambda) {
-        if (const auto mother = o2::pwglf::phistrangeselection::feedDownXiMother<v0Type>(v0, mcParticles)) {
-          const auto fillFeedDown = [&](auto histChargedXi, auto histNeutralXi) {
-            if (mother->isCharged) {
-              histos.fill(histChargedXi, v0McParticle.pt(), mother->pt);
-            } else {
-              histos.fill(histNeutralXi, v0McParticle.pt(), mother->pt);
-            }
-          };
-          if constexpr (v0Type == kLambda) {
-            fillFeedDown(HIST("h2LambdaFromChargedXi"), HIST("h2LambdaFromNeutralXi"));
-          } else {
-            fillFeedDown(HIST("h2AntiLambdaFromChargedXi"), HIST("h2AntiLambdaFromNeutralXi"));
-          }
-        }
-      }
-
-      if (!v0McParticle.isPhysicalPrimary()) {
-        return;
-      }
-
-      if constexpr (v0Type == kK0S) {
-        k0sReducedCandidatesMcReco(collision.globalIndex(), v0.mK0Short(), v0McParticle.pt(), v0McParticle.y(), v0McParticle.phi());
-      } else if constexpr (v0Type == kLambda) {
-        lambdaReducedCandidatesMcReco(collision.globalIndex(), v0.mLambda(), v0McParticle.pt(), v0McParticle.y(), v0McParticle.phi());
-      } else if constexpr (v0Type == kAntiLambda) {
-        antilambdaReducedCandidatesMcReco(collision.globalIndex(), v0.mAntiLambda(), v0McParticle.pt(), v0McParticle.y(), v0McParticle.phi());
-      }
-    } else {
-      if constexpr (v0Type == kK0S) {
-        histos.fill(HIST("h3K0sCandidatesMass"), collision.centFT0M(), v0.pt(), v0.mK0Short());
-        k0sReducedCandidatesData(collision.globalIndex(), v0.mK0Short(), v0.pt(), v0.yK0Short(), v0.phi());
-      } else if constexpr (v0Type == kLambda) {
-        histos.fill(HIST("h3LambdaCandidatesMass"), collision.centFT0M(), v0.pt(), v0.mLambda());
-        lambdaReducedCandidatesData(collision.globalIndex(), v0.mLambda(), v0.pt(), v0.yLambda(), v0.phi());
-      } else if constexpr (v0Type == kAntiLambda) {
-        histos.fill(HIST("h3AntiLambdaCandidatesMass"), collision.centFT0M(), v0.pt(), v0.mAntiLambda());
-        antilambdaReducedCandidatesData(collision.globalIndex(), v0.mAntiLambda(), v0.pt(), v0.yLambda(), v0.phi());
-        // histos.fill(HIST("h3LambdaCandidatesMass"), collision.centFT0M(), v0.pt(), v0.mAntiLambda());
-        // lambdaReducedCandidatesData(collision.globalIndex(), v0.mAntiLambda(), v0.pt(), v0.yLambda(), v0.phi());
-      }
-    }
-  }
-
-  template <bool isMC, AssocPartType... Types, typename TColl, typename TV0>
-  void evaluateAllHypotheses(TColl const& collision, TV0 const& v0, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
-  {
-    (processV0Type<isMC, Types>(collision, v0, mcParticlesOpt), ...);
+    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, v0Type>(collision, v0s, v0SelectionOpts, writeRow, mcParticlesOpt, onMcMatched);
   }
 
   // void processData(SelCollisions::iterator const& collision, FilteredV0s const& V0s, DauTracks const&)
   void processData(FilteredSelCollisions::iterator const& collision, FilteredV0s const& V0s, DauTracks const&)
   {
-    for (const auto& v0 : V0s) {
-      evaluateAllHypotheses<false, kK0S, kLambda, kAntiLambda>(collision, v0);
-    }
+    // A row of the reduced table and an entry of the mass spectrum, the purity input
+    const auto writeData = [&](auto histKey, auto& table) {
+      return [&, histKey](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+        histos.fill(histKey, collision.centFT0M(), cand.pt(), cand.m());
+        table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
+      };
+    };
+    writeV0Type<false, kK0S>(collision, V0s, writeData(HIST("h3K0sCandidatesMass"), k0sReducedCandidatesData));
+    writeV0Type<false, kLambda>(collision, V0s, writeData(HIST("h3LambdaCandidatesMass"), lambdaReducedCandidatesData));
+    writeV0Type<false, kAntiLambda>(collision, V0s, writeData(HIST("h3AntiLambdaCandidatesMass"), antilambdaReducedCandidatesData));
   }
 
   PROCESS_SWITCH(V0ReducedCandProducer, processData, "Process function to select reduced K0S candidates in Data or in McReco (w/o McTruth) analysis", true);
@@ -591,9 +538,16 @@ struct V0ReducedCandProducer {
   // void processMCReco(SimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
-    for (const auto& v0 : V0s) {
-      evaluateAllHypotheses<true, kK0S, kLambda, kAntiLambda>(collision, v0, mcParticles);
-    }
+    const auto writeMcReco = [&](auto& table) {
+      return [&](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+        table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
+      };
+    };
+    writeV0Type<true, kK0S>(collision, V0s, writeMcReco(k0sReducedCandidatesMcReco), mcParticles);
+    writeV0Type<true, kLambda>(collision, V0s, writeMcReco(lambdaReducedCandidatesMcReco), mcParticles,
+                               o2::pwglf::phistrangeselection::fillFeedDownXi<kLambda>(histos, mcParticles, HIST("h2LambdaFromChargedXi"), HIST("h2LambdaFromNeutralXi")));
+    writeV0Type<true, kAntiLambda>(collision, V0s, writeMcReco(antilambdaReducedCandidatesMcReco), mcParticles,
+                                   o2::pwglf::phistrangeselection::fillFeedDownXi<kAntiLambda>(histos, mcParticles, HIST("h2AntiLambdaFromChargedXi"), HIST("h2AntiLambdaFromNeutralXi")));
   }
 
   PROCESS_SWITCH(V0ReducedCandProducer, processMCReco, "Process function to select reduced K0s candidates in MCReco w MC truth", false);
@@ -663,65 +617,42 @@ struct CascadeReducedCandProducer {
     histos.add("h3OmegaCandidatesMass", "#Omega candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTOmegaAxis, massOmegaAxis});
   }
 
-  template <bool isMC, AssocPartType cascadeType, typename TCascade, typename TColl>
-  void processCascadeType(TColl const& collision, TCascade const& cascade, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
+  // The candidates of species cascadeType of one collision that pass the cuts, written to its table by writeRow; nothing
+  // if the species is not written
+  template <bool IsMC, AssocPartType cascadeType, typename TColl, typename TCascades, typename TWriteRow>
+  void writeCascadeType(TColl const& collision, TCascades const& cascades, TWriteRow writeRow,
+                        std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
   {
     if (!isCascadeTypeActive[cascadeType - kXi]) { // CascadeTypeLabels starts at kXi, the first cascade of AssocPartType
       return;
     }
-
-    if (!o2::pwglf::phistrangeselection::selectCascade<isMC, cascadeType>(cascade, collision, cascadeSelectionOpts)) {
-      return;
-    }
-
-    if constexpr (isMC) {
-      if (!cascade.has_mcParticle() || !mcParticlesOpt) {
-        return;
-      }
-
-      const auto& mcParticles = mcParticlesOpt->get();
-      const auto& cascadeMcParticle = mcParticles.rawIteratorAt(cascade.mcParticleId());
-      if (cascadeMcParticle.pdgCode() != o2::pwglf::phistrangeselection::expectedPdgCode<cascadeType>(cascade) || !cascadeMcParticle.isPhysicalPrimary()) {
-        return;
-      }
-
-      if constexpr (cascadeType == kXi) {
-        xiReducedCandidatesMcReco(collision.globalIndex(), cascade.mXi(), cascadeMcParticle.pt(), cascadeMcParticle.y(), cascadeMcParticle.phi());
-      } else if constexpr (cascadeType == kOmega) {
-        omegaReducedCandidatesMcReco(collision.globalIndex(), cascade.mOmega(), cascadeMcParticle.pt(), cascadeMcParticle.y(), cascadeMcParticle.phi());
-      }
-    } else {
-      if constexpr (cascadeType == kXi) {
-        histos.fill(HIST("h3XiCandidatesMass"), collision.centFT0M(), cascade.pt(), cascade.mXi());
-        xiReducedCandidatesData(collision.globalIndex(), cascade.mXi(), cascade.pt(), cascade.yXi(), cascade.phi());
-      } else if constexpr (cascadeType == kOmega) {
-        histos.fill(HIST("h3OmegaCandidatesMass"), collision.centFT0M(), cascade.pt(), cascade.mOmega());
-        omegaReducedCandidatesData(collision.globalIndex(), cascade.mOmega(), cascade.pt(), cascade.yOmega(), cascade.phi());
-      }
-    }
+    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, cascadeType>(collision, cascades, cascadeSelectionOpts, writeRow, mcParticlesOpt);
   }
 
-  template <bool isMC, AssocPartType... cascadeTypes, typename TColl, typename TCascade>
-  void evaluateAllHypotheses(TColl const& collision, TCascade const& cascade, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
+  void processData(FilteredSelCollisions::iterator const& collision, FilteredCascades const& cascades, DauTracks const&)
   {
-    (processCascadeType<isMC, cascadeTypes>(collision, cascade, mcParticlesOpt), ...);
-  }
-
-  void
-    processData(FilteredSelCollisions::iterator const& collision, FilteredCascades const& cascades, DauTracks const&)
-  {
-    for (const auto& cascade : cascades) {
-      evaluateAllHypotheses<false, kXi, kOmega>(collision, cascade);
-    }
+    // A row of the reduced table and an entry of the mass spectrum, the purity input
+    const auto writeData = [&](auto histKey, auto& table) {
+      return [&, histKey](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+        histos.fill(histKey, collision.centFT0M(), cand.pt(), cand.m());
+        table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
+      };
+    };
+    writeCascadeType<false, kXi>(collision, cascades, writeData(HIST("h3XiCandidatesMass"), xiReducedCandidatesData));
+    writeCascadeType<false, kOmega>(collision, cascades, writeData(HIST("h3OmegaCandidatesMass"), omegaReducedCandidatesData));
   }
 
   PROCESS_SWITCH(CascadeReducedCandProducer, processData, "Process function to select reduced Xi candidates in Data or in McReco (w/o McTruth) analysis", true);
 
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCCascades const& cascades, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
-    for (const auto& cascade : cascades) {
-      evaluateAllHypotheses<true, kXi, kOmega>(collision, cascade, mcParticles);
-    }
+    const auto writeMcReco = [&](auto& table) {
+      return [&](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+        table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
+      };
+    };
+    writeCascadeType<true, kXi>(collision, cascades, writeMcReco(xiReducedCandidatesMcReco), mcParticles);
+    writeCascadeType<true, kOmega>(collision, cascades, writeMcReco(omegaReducedCandidatesMcReco), mcParticles);
   }
 
   PROCESS_SWITCH(CascadeReducedCandProducer, processMCReco, "Process function to select reduced Xi candidates in MCReco w MC truth", false);
