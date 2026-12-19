@@ -14,6 +14,8 @@
 // This code produces event selection table for PWG-EM.
 //    Please write to: daiki.sekihata@cern.ch
 
+#include "Common/DataModel/EventSelection.h"
+
 #include "PWGEM/Dilepton/DataModel/dileptonTables.h"
 #include "PWGLF/DataModel/ZDC2StageCalibrationTables.h" // for ZDC information
 
@@ -21,7 +23,6 @@
 #include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/CCDB/TriggerAliases.h"
 #include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 
 #include <Framework/AnalysisDataModel.h>
