@@ -281,6 +281,13 @@ struct SGCandProducer {
     const int sbp = collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup) ? 1 : 0;
     const int zVtxFT0vPv = collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV) ? 1 : 0;
     const int vtxITSTPC = collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC) ? 1 : 0;
+
+    const int noCollRofStrict = collision.selection_bit(o2::aod::evsel::kNoCollInRofStrict) ? 1 : 0;
+    const int goodITSLayersAll = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll) ? 1 : 0;
+    const int isVertexTOFmatched = collision.selection_bit(o2::aod::evsel::kIsVertexTOFmatched) ? 1 : 0;
+
+    uint8_t flags = 0; // variable to store additional reconstruction flags
+
     auto bc = collision.template foundBC_as<BCs>();
     double ir = 0.;
     const uint64_t ts = bc.timestamp();
@@ -318,6 +325,13 @@ struct SGCandProducer {
       const int occ = collision.trackOccupancyInTimeRange();
       udhelpers::getFITinfo(fitInfo, newbc, bcs, ft0s, fv0as, fdds);
       const int upc_flag = (collision.flags() & dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) ? 1 : 0;
+
+      flags = 0;
+      flags |= static_cast<bool>(upc_flag) << 0;
+      flags |= static_cast<bool>(noCollRofStrict) << 1;
+      flags |= static_cast<bool>(goodITSLayersAll) << 2;
+      flags |= static_cast<bool>(isVertexTOFmatched) << 3;
+
       // update SG candidates tables
       outputCollisions(bc.globalBC(), bc.runNumber(),
                        collision.posX(), collision.posY(), collision.posZ(), upc_flag,
@@ -333,7 +347,7 @@ struct SGCandProducer {
                            fitInfo.BBFT0Apf, fitInfo.BBFT0Cpf, fitInfo.BGFT0Apf, fitInfo.BGFT0Cpf,
                            fitInfo.BBFV0Apf, fitInfo.BGFV0Apf,
                            fitInfo.BBFDDApf, fitInfo.BBFDDCpf, fitInfo.BGFDDApf, fitInfo.BGFDDCpf);
-      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw());
+      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw(), flags);
       if (verboseInfo)
         LOGF(info, "%s Coll GID %d", histdir, collision.globalIndex());
       outputCollsLabels(collision.globalIndex());
