@@ -342,12 +342,15 @@ struct F0phiproxy {
   std::array<std::shared_ptr<THnSparse>, NMixClasses> f0PiMassSpectra{}, f0PiProxyMassSpectra{};
   std::array<std::array<std::shared_ptr<THnSparse>, NMixClasses>, NChannels> compactProxy{}, fullProxy{};
   std::array<std::array<std::array<std::shared_ptr<THnSparse>, NCharges>, NMixClasses>, NChannels> controls{};
-  std::array<std::array<std::shared_ptr<TH2>, NTruthClasses>, NChannels> recoComponents{};
-  std::array<std::shared_ptr<TH2>, NChannels> recoTrueParent{}, recoPtResponse{}, proxyPtResponse{};
-  std::shared_ptr<TH2> recoTrueF0;
-  std::array<std::array<std::shared_ptr<THnSparse>, NTruthClasses>, NChannels> recoComponentsByActivity{};
-  std::array<std::shared_ptr<THnSparse>, NChannels> recoTrueParentByActivity{}, recoPtResponseByActivity{}, proxyPtResponseByActivity{};
-  std::shared_ptr<THnSparse> recoTrueF0ByActivity;
+  // Group plain histogram handles so the C++20 DPL visitor stays below its 100-member limit.
+  struct MCRecoOutput {
+    std::array<std::array<std::shared_ptr<TH2>, NTruthClasses>, NChannels> components{};
+    std::array<std::shared_ptr<TH2>, NChannels> trueParent{}, ptResponse{}, proxyPtResponse{};
+    std::shared_ptr<TH2> trueF0;
+    std::array<std::array<std::shared_ptr<THnSparse>, NTruthClasses>, NChannels> componentsByActivity{};
+    std::array<std::shared_ptr<THnSparse>, NChannels> trueParentByActivity{}, ptResponseByActivity{}, proxyPtResponseByActivity{};
+    std::shared_ptr<THnSparse> trueF0ByActivity;
+  } mcReco;
   enum class TripletTruth : int {
     OtherPions,
     TruePair,
@@ -870,9 +873,9 @@ struct F0phiproxy {
       }
     }
     if (doprocessMCReco) {
-      recoTrueF0 = histos.add<TH2>(recoName("hMCRecoTrueF0").c_str(), "Selected common-parent f0 -> pi pi", HistType::kTH2D, {pionMass, pt}, true);
+      mcReco.trueF0 = histos.add<TH2>(recoName("hMCRecoTrueF0").c_str(), "Selected common-parent f0 -> pi pi", HistType::kTH2D, {pionMass, pt}, true);
       if (useFT0M.value) {
-        recoTrueF0ByActivity = histos.add<THnSparse>("FT0M/hMCRecoTrueF0ByMultiplicity", "Selected common-parent f0;dipion mass;pair pT;FT0M percentile", HistType::kTHnSparseD, {pionMass, pt, activityAxis(true)}, true);
+        mcReco.trueF0ByActivity = histos.add<THnSparse>("FT0M/hMCRecoTrueF0ByMultiplicity", "Selected common-parent f0;dipion mass;pair pT;FT0M percentile", HistType::kTHnSparseD, {pionMass, pt, activityAxis(true)}, true);
       }
       const std::array<const char*, NChannels> channelNames{"Phi", "Kstar"};
       const std::array<const char*, NTruthClasses> classNames{"TrueF0", "Combinatorial", "MisID", "Unmatched"};
@@ -880,25 +883,25 @@ struct F0phiproxy {
         if (channelEnabled(channel)) {
           for (size_t category = 0; category < classNames.size(); ++category) {
             const std::string name = std::string("hMCRecoProxy").append(channelNames[channel]).append(classNames[category]);
-            recoComponents[channel][category] = histos.add<TH2>(recoName(name).c_str(), "Exclusive proxy truth component; not a coalescence ancestry tag", HistType::kTH2D, {mass[channel], pt}, true);
+            mcReco.components[channel][category] = histos.add<TH2>(recoName(name).c_str(), "Exclusive proxy truth component; not a coalescence ancestry tag", HistType::kTH2D, {mass[channel], pt}, true);
             if (useFT0M.value) {
-              recoComponentsByActivity[channel][category] = histos.add<THnSparse>(recoName(std::string(name).append("ByMultiplicity")).c_str(), "Exclusive proxy truth component; not coalescence ancestry", HistType::kTHnSparseD, {mass[channel], pt, activityAxis(true)}, true);
+              mcReco.componentsByActivity[channel][category] = histos.add<THnSparse>(recoName(std::string(name).append("ByMultiplicity")).c_str(), "Exclusive proxy truth component; not coalescence ancestry", HistType::kTHnSparseD, {mass[channel], pt, activityAxis(true)}, true);
             }
           }
           const std::string name = std::string("hMCRecoProxy").append(channelNames[channel]).append("PtResponse");
-          proxyPtResponse[channel] = histos.add<TH2>(recoName(name).c_str(), "Primary true f0 daughters and true bachelor;generated proxy pair pT;reconstructed proxy pair pT", HistType::kTH2D, {pt, pt}, true);
+          mcReco.proxyPtResponse[channel] = histos.add<TH2>(recoName(name).c_str(), "Primary true f0 daughters and true bachelor;generated proxy pair pT;reconstructed proxy pair pT", HistType::kTH2D, {pt, pt}, true);
           if (useFT0M.value) {
-            proxyPtResponseByActivity[channel] = histos.add<THnSparse>(recoName(std::string(name).append("ByMultiplicity")).c_str(), "Selected true-f0 proxy response;generated pair pT;reconstructed pair pT;FT0M percentile", HistType::kTHnSparseD, {pt, pt, activityAxis(true)}, true);
+            mcReco.proxyPtResponseByActivity[channel] = histos.add<THnSparse>(recoName(std::string(name).append("ByMultiplicity")).c_str(), "Selected true-f0 proxy response;generated pair pT;reconstructed pair pT;FT0M percentile", HistType::kTHnSparseD, {pt, pt, activityAxis(true)}, true);
           }
         }
         if (controlEnabled(channel)) {
           const std::string truthName = std::string("hMCRecoTrue").append(channelNames[channel]);
           const std::string responseName = std::string("hMCReco").append(channelNames[channel]).append("PtResponse");
-          recoTrueParent[channel] = histos.add<TH2>(recoName(truthName).c_str(), "Selected exact common-parent standard control", HistType::kTH2D, {mass[channel], pt}, true);
-          recoPtResponse[channel] = histos.add<TH2>(recoName(responseName).c_str(), "Selected standard control;generated pair pT;reconstructed pair pT", HistType::kTH2D, {pt, pt}, true);
+          mcReco.trueParent[channel] = histos.add<TH2>(recoName(truthName).c_str(), "Selected exact common-parent standard control", HistType::kTH2D, {mass[channel], pt}, true);
+          mcReco.ptResponse[channel] = histos.add<TH2>(recoName(responseName).c_str(), "Selected standard control;generated pair pT;reconstructed pair pT", HistType::kTH2D, {pt, pt}, true);
           if (useFT0M.value) {
-            recoTrueParentByActivity[channel] = histos.add<THnSparse>(recoName(std::string(truthName).append("ByMultiplicity")).c_str(), "Selected exact common-parent standard control", HistType::kTHnSparseD, {mass[channel], pt, activityAxis(true)}, true);
-            recoPtResponseByActivity[channel] = histos.add<THnSparse>(recoName(std::string(responseName).append("ByMultiplicity")).c_str(), "Selected standard response;generated pair pT;reconstructed pair pT;FT0M percentile", HistType::kTHnSparseD, {pt, pt, activityAxis(true)}, true);
+            mcReco.trueParentByActivity[channel] = histos.add<THnSparse>(recoName(std::string(truthName).append("ByMultiplicity")).c_str(), "Selected exact common-parent standard control", HistType::kTHnSparseD, {mass[channel], pt, activityAxis(true)}, true);
+            mcReco.ptResponseByActivity[channel] = histos.add<THnSparse>(recoName(std::string(responseName).append("ByMultiplicity")).c_str(), "Selected standard response;generated pair pT;reconstructed pair pT;FT0M percentile", HistType::kTHnSparseD, {pt, pt, activityAxis(true)}, true);
           }
         }
       }
@@ -1021,14 +1024,14 @@ struct F0phiproxy {
       fillSparse(fullProxy[channel][mixed], {pair.M(), pair.Pt(), dipion.M(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign), static_cast<double>(bachelor.hasTOF)});
       if (mc && !mixed) {
         const size_t truthClass = proxyTruthClass(first, second, bachelor, channel);
-        recoComponents[channel][truthClass]->Fill(pair.M(), pair.Pt());
-        fillSparse(recoComponentsByActivity[channel][truthClass], {pair.M(), pair.Pt(), mult});
+        mcReco.components[channel][truthClass]->Fill(pair.M(), pair.Pt());
+        fillSparse(mcReco.componentsByActivity[channel][truthClass], {pair.M(), pair.Pt(), mult});
         if (truthClass == 0 && first.truth.primary && second.truth.primary && bachelor.truth.primary &&
             bachelor.truth.id != first.truth.id && bachelor.truth.id != second.truth.id) {
           const double px = ProxyMomentumScale * (first.truth.px + second.truth.px) + bachelor.truth.px;
           const double py = ProxyMomentumScale * (first.truth.py + second.truth.py) + bachelor.truth.py;
-          proxyPtResponse[channel]->Fill(std::hypot(px, py), pair.Pt());
-          fillSparse(proxyPtResponseByActivity[channel], {std::hypot(px, py), pair.Pt(), mult});
+          mcReco.proxyPtResponse[channel]->Fill(std::hypot(px, py), pair.Pt());
+          fillSparse(mcReco.proxyPtResponseByActivity[channel], {std::hypot(px, py), pair.Pt(), mult});
         }
       }
     }
@@ -1046,10 +1049,10 @@ struct F0phiproxy {
     fillSparse(controls[channel][mixed][chargeCategory(first.sign, second.sign)], {pair.M(), pair.Pt(), mult});
     const int parent = channel == Phi ? PdgPhi : PdgKstar;
     if (mc && !mixed && first.sign != second.sign && identified(first, PdgKaon) && identified(second, bachelorPdg(channel)) && commonParent(first.truth, second.truth, parent)) {
-      recoTrueParent[channel]->Fill(pair.M(), pair.Pt());
-      recoPtResponse[channel]->Fill(truthPairPt(first.truth, second.truth), pair.Pt());
-      fillSparse(recoTrueParentByActivity[channel], {pair.M(), pair.Pt(), mult});
-      fillSparse(recoPtResponseByActivity[channel], {truthPairPt(first.truth, second.truth), pair.Pt(), mult});
+      mcReco.trueParent[channel]->Fill(pair.M(), pair.Pt());
+      mcReco.ptResponse[channel]->Fill(truthPairPt(first.truth, second.truth), pair.Pt());
+      fillSparse(mcReco.trueParentByActivity[channel], {pair.M(), pair.Pt(), mult});
+      fillSparse(mcReco.ptResponseByActivity[channel], {truthPairPt(first.truth, second.truth), pair.Pt(), mult});
     }
   }
   void fillControls(Event const& event, std::deque<Event> const& pool, float mult, bool mc)
@@ -1525,8 +1528,8 @@ struct F0phiproxy {
         const double mass = pair.M();
         fillSparse(dipionSpectra[0], {mass, pair.Pt(), mult, static_cast<double>(chargeCategory(first.sign, second.sign))});
         if (mc && trueF0(first, second)) {
-          recoTrueF0->Fill(mass, pair.Pt());
-          fillSparse(recoTrueF0ByActivity, {mass, pair.Pt(), mult});
+          mcReco.trueF0->Fill(mass, pair.Pt());
+          fillSparse(mcReco.trueF0ByActivity, {mass, pair.Pt(), mult});
         }
         if (studiesEnabled() && hasStudyPartners(pool)) {
           studyDipion(studyOutput.reco, first, second, pair, event, pool, mult, mc);
