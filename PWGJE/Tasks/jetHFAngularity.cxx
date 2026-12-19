@@ -60,9 +60,12 @@ constexpr int OriginMcPrompt = 1;    // RecoDecay::OriginType::Prompt
 constexpr int OriginMcNonPrompt = 2; // RecoDecay::OriginType::NonPrompt
 constexpr int NOrigins = 2;          // prompt, non-prompt (index 0, 1 of the per-origin objects)
 
+// The PWGHF derived-data producer (derivedDataCreatorD0ToKPi.cxx) writes one row per accepted
+// mass hypothesis with candidateSelFlag = BIT(candFlag): BIT(0) = D0 hypothesis, BIT(1) = D0bar.
 constexpr int CandSelBitD0 = 0;
 constexpr int CandSelBitD0bar = 1;
 
+// |flagMcMatchRec/Gen| of the D0 decay channels (PWGHF/Core/DecayChannels.h)
 constexpr int ChanD0ToPiK = static_cast<int>(o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToPiK);
 constexpr int ChanD0ToPiKPi0 = static_cast<int>(o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToPiKPi0);
 constexpr int ChanD0ToKK = static_cast<int>(o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToKK);
@@ -103,7 +106,8 @@ McCandClass classifyMcCandidate(CAND const& cand)
   return c;
 }
 
-/// Returns 1 (input = pseudo-data sample) for a fraction 'fraction` of MC collisions, else 0 ("correction" sample).
+/// Deterministic pseudo-random split of MC collisions for the closure test.
+/// Returns 1 ("input" = pseudo-data sample) for a fraction `fraction` of MC collisions, else 0 ("correction" sample).
 inline int closureSample(int64_t mcCollisionIndex, float fraction)
 {
   if (fraction <= 0.f) {
@@ -125,7 +129,7 @@ DECLARE_SOA_COLUMN(JetPt, jetPt, float);
 DECLARE_SOA_COLUMN(JetEta, jetEta, float);
 DECLARE_SOA_COLUMN(JetPhi, jetPhi, float);
 DECLARE_SOA_COLUMN(JetNConst, jetNConst, int);
-DECLARE_SOA_COLUMN(JetLambda, jetLambda, float);
+DECLARE_SOA_COLUMN(JetLambda, jetLambda, float); // lambda_alpha^kappa of the "alpha"/"kappa" configurables
 DECLARE_SOA_COLUMN(JetMass, jetMass, float);
 
 // D0-candidate columns
@@ -154,7 +158,7 @@ DECLARE_SOA_COLUMN(JetMatchedEta, jetMatchedEta, float);
 DECLARE_SOA_COLUMN(JetMatchedPhi, jetMatchedPhi, float);
 DECLARE_SOA_COLUMN(JetMatchedDR, jetMatchedDR, float);
 DECLARE_SOA_COLUMN(JetMatchedD0Pt, jetMatchedD0Pt, float);
-DECLARE_SOA_COLUMN(JetMatchedLambda, jetMatchedLambda, float);
+DECLARE_SOA_COLUMN(JetMatchedLambda, jetMatchedLambda, float); // lambda_alpha^kappa of the matched particle-level jet
 DECLARE_SOA_COLUMN(ClosureSample, closureSample, int8_t);
 
 DECLARE_SOA_TABLE(D0JetObjTable, "AOD", "D0JETOBJTABLE",
@@ -241,7 +245,7 @@ struct JetHFAngularityTask {
                                      aod::D0ChargedMCParticleLevelJetsMatchedToD0ChargedMCDetectorLevelJets>;
 
   // ---------------------------------------------------------------- configurables
-  // Event selection
+  // Event selection: must mirror the jet-finder wagon, otherwise N_ev and the jets disagree
   Configurable<float> vertexZCut{"vertexZCut", 10.0f, "Accepted z-vertex range (cm), same as jet finder"};
   Configurable<std::string> eventSelections{"eventSelections", "sel8", "Event selection string, same as jet finder"};
   Configurable<bool> skipMBGapEvents{"skipMBGapEvents", false, "Skip MB-gap events (same as jet finder skipMBGapEvents)"};
@@ -263,18 +267,23 @@ struct JetHFAngularityTask {
   Configurable<bool> applyMlCut{"applyMlCut", false, "Apply an additional pT-dependent cut on ML score 0 (background)"};
   Configurable<std::vector<float>> mlCutPtEdges{"mlCutPtEdges", std::vector<float>{1., 2., 3., 4., 5., 6., 7., 8., 10., 12., 16., 24., 36., 50.}, "pT_D0 bin edges of the ML cut"};
   Configurable<std::vector<float>> mlCutBkgMax{"mlCutBkgMax", std::vector<float>{0.02, 0.02, 0.02, 0.05, 0.06, 0.08, 0.08, 0.1, 0.1, 0.2, 0.25, 0.3, 0.4}, "Max ML background score per pT_D0 bin (n_edges - 1 values)"};
+  Configurable<std::vector<float>> mlCutNonPromptMax{"mlCutNonPromptMax", std::vector<float>{}, "Max ML non-prompt score per pT_D0 bin (n_edges - 1 values, same edges); empty = no non-prompt cut"};
+  // BDT working-point optimisation: score axes on small extra objects (bdt/), see the file header
+  Configurable<bool> fillBdtScan{"fillBdtScan", true, "Fill the bdt/ objects with the ML scores as axes (working-point scan, non-prompt study)"};
+  ConfigurableAxis binsMlScore{"binsMlScore", {VARIABLE_WIDTH, 0., 0.001, 0.0015, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.01, 0.012, 0.014, 0.016, 0.02, 0.025, 0.03, 0.035, 0.04, 0.05, 0.06, 0.07, 0.08, 0.1, 0.12, 0.14, 0.16, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0001}, "ML score (scan thresholds = bin edges)"};
 
   // MC
   Configurable<bool> rejectReflections{"rejectReflections", true, "Exclude reflections from response matrices and efficiency numerators"};
   Configurable<bool> useMcWeights{"useMcWeights", false, "Weight MC entries with mcCollision.weight() (pT-hard weighted productions)"};
   Configurable<float> closureInputFraction{"closureInputFraction", 0.2f, "Fraction of MC collisions flagged as closure 'input' (sample axis = 1)"};
-  Configurable<int> matchingMode{"matchingMode", 0, "MCD-MCP jet matching for response/efficiency: 0 = clean (geo AND HF point to the same MCP jet, analysis note), 1 = HF (candidate) matching only"};
+  Configurable<int> matchingMode{"matchingMode", 1, "MCD-MCP jet matching for response/efficiency: 1 = HF (candidate) matching only (nominal), 0 = clean (geo AND HF point to the same MCP jet)"};
 
+  // Legacy outputs of the corrbkg version (hSparse_d0, h_response_*, h_eff_num/den_*, ...)
   Configurable<bool> fillLegacyOutputs{"fillLegacyOutputs", true, "Also fill the histograms of the previous task version"};
   Configurable<bool> fillTables{"fillTables", true, "Fill the per-candidate output tables"};
 
   // Axes
-  ConfigurableAxis binsMassD0{"binsMassD0", {200, 1.6f, 2.2f}, "m_{K#pi} (GeV/#it{c}^{2})"};
+  ConfigurableAxis binsMassD0{"binsMassD0", {200, 1.6f, 2.1f}, "m_{K#pi} (GeV/#it{c}^{2})"};
   ConfigurableAxis binsPtD0{"binsPtD0", {100, 0.f, 50.f}, "#it{p}_{T,D^{0}} (GeV/#it{c})"};
   ConfigurableAxis binsZParallel{"binsZParallel", {100, 0.f, 1.f}, "z_{||}"};
   ConfigurableAxis binsDeltaR{"binsDeltaR", {50, 0.f, 0.5f}, "#DeltaR"};
@@ -293,6 +302,7 @@ struct JetHFAngularityTask {
   float massD0Pdg = -1.f;
   int jetRBin = 40;
 
+  // Analysis objects in ang/ (booked in init, filled through pointers; index = origin: 0 prompt, 1 non-prompt)
   std::shared_ptr<THnSparse> hMassPtLambda;   // data
   std::shared_ptr<THnSparse> hMassPtLambdaMC; // MC pseudo-data (closure)
   std::array<std::shared_ptr<THnSparse>, NOrigins> hResponse;
@@ -300,7 +310,10 @@ struct JetHFAngularityTask {
   std::array<std::shared_ptr<THnSparse>, NOrigins> hGenMatched;
   std::array<std::shared_ptr<THnSparse>, NOrigins> hDetTrue;
   std::array<std::shared_ptr<THnSparse>, NOrigins> hDetMatched;
-  std::shared_ptr<THnSparse> hGenD0Jet; // MCP  particle level
+  std::shared_ptr<THnSparse> hGenD0Jet; // MCP / POWHEG particle level
+  std::shared_ptr<THnSparse> hBdtData;  // bdt/: data (m, pT_D0, pT_jet, lambda[1], bkg score)
+  std::shared_ptr<THnSparse> hBdtCalib, hBdtRefl, hBdtCorr;
+  std::array<std::shared_ptr<THnSparse>, NOrigins> hBdtEff; // (pT_D0, pT_jet, lambda, bkg score, non-prompt score)
 
   PresliceUnsorted<aod::JetCollisionsMCD> collisionsPerMCCollisionPreslice = aod::jmccollisionlb::mcCollisionId;
   Preslice<D0MCDJetsMatched> d0MCDJetsPerCollisionPreslice = aod::jet::collisionId;
@@ -314,7 +327,7 @@ struct JetHFAngularityTask {
   // ================================================================ helpers
 
   struct JetObservables {
-    float lambda = -1.f;
+    float lambda = -1.f; // lambda_alpha^kappa of the "alpha"/"kappa" configurables
     float mass = 0.f;
     int nConst = 0;
   };
@@ -324,6 +337,7 @@ struct JetHFAngularityTask {
     float deltaR = -1.f;
   };
 
+  /// lambda_alpha^kappa for one jet: sum over tracks and HF candidates (the D0 replaces its daughters)
   template <typename JET, typename TRACKS, typename CANDIDATES>
   static float computeLambda(JET const& jet, TRACKS const& tracks, CANDIDATES const& candidates, float expAlpha, float expKappa)
   {
@@ -342,6 +356,7 @@ struct JetHFAngularityTask {
     return denom > 0. ? static_cast<float>(sum / denom) : -1.f;
   }
 
+  /// jet mass: tracks massless, HF candidate with the PDG mass at every level (same hypothesis at det and gen level)
   template <typename TRACKS, typename CANDIDATES>
   float computeJetMass(TRACKS const& tracks, CANDIDATES const& candidates) const
   {
@@ -384,6 +399,7 @@ struct JetHFAngularityTask {
     return k;
   }
 
+  /// ML score i, or -1 if the model provides fewer classes
   template <typename CAND>
   static float mlScore(CAND const& cand, size_t i)
   {
@@ -391,7 +407,7 @@ struct JetHFAngularityTask {
     return (scores.size() > i) ? scores[i] : -1.f;
   }
 
-  /// optional pT-dependent cut on the background score (BDT systematic)
+  /// optional pT-dependent cut on the background score (and, if mlCutNonPromptMax is set, the non-prompt score)
   template <typename CAND>
   bool passMlCut(CAND const& cand) const
   {
@@ -404,10 +420,43 @@ struct JetHFAngularityTask {
     for (size_t i = 0; i + 1 < edges.size() && i < cuts.size(); ++i) {
       if (pt >= edges[i] && pt < edges[i + 1]) {
         const float bkg = mlScore(cand, 0);
-        return bkg >= 0.f && bkg < cuts[i];
+        if (!(bkg >= 0.f && bkg < cuts[i])) {
+          return false;
+        }
+        const auto& npCuts = mlCutNonPromptMax.value;
+        if (i < npCuts.size()) {
+          const float np = mlScore(cand, 2);
+          return np >= 0.f && np < npCuts[i];
+        }
+        return true;
       }
     }
-    return false;
+    return false; // outside the configured pT range
+  }
+
+  /// bdt/ MC objects (fillBdtScan): mass templates and the true-D0 efficiency numerators with the ML scores as axes.
+  /// Same classification as the nominal templates (signal / reflection / correlated background) and the same
+  /// true-D0 selection as hDetTrue (reflections excluded if rejectReflections).
+  template <typename CAND>
+  void fillBdtMc(CAND const& cand, float jetPt, float lambda, float w)
+  {
+    const float bkg = mlScore(cand, 0);
+    const float np = mlScore(cand, 2);
+    const double origin = cand.originMcRec();
+    const double lam1 = 0.5 * lambdaMax.value; // one-bin lambda / z axes of the mass objects
+    const auto mcClass = classifyMcCandidate(cand);
+    if (mcClass.isReflection) {
+      hBdtRefl->Fill(std::array<double, 7>{cand.m(), cand.pt(), jetPt, 0.5, origin, lam1, bkg}.data(), w);
+    } else if (mcClass.isTrueSignal) {
+      hBdtCalib->Fill(std::array<double, 7>{cand.m(), cand.pt(), jetPt, 0.5, origin, lam1, bkg}.data(), w);
+    } else if (mcClass.isCorrBkg) {
+      hBdtCorr->Fill(std::array<double, 8>{cand.m(), cand.pt(), jetPt, 0.5, static_cast<double>(mcClass.channel), origin, lam1, bkg}.data(), w);
+    }
+    const bool skip = !(mcClass.isTrueSignal || mcClass.isReflection) || (rejectReflections && mcClass.isReflection);
+    const int o = originIndex(cand.originMcRec());
+    if (!skip && o >= 0) {
+      hBdtEff[o]->Fill(std::array<double, 5>{cand.pt(), jetPt, lambda, bkg, np}.data(), w);
+    }
   }
 
   template <typename COLL>
@@ -492,17 +541,20 @@ struct JetHFAngularityTask {
     if (applyMlCut && mlCutBkgMax.value.size() + 1 != mlCutPtEdges.value.size()) {
       LOGF(fatal, "mlCutBkgMax needs exactly (mlCutPtEdges - 1) entries");
     }
+    if (applyMlCut && !mlCutNonPromptMax.value.empty() && mlCutNonPromptMax.value.size() + 1 != mlCutPtEdges.value.size()) {
+      LOGF(fatal, "mlCutNonPromptMax must be empty or have exactly (mlCutPtEdges - 1) entries");
+    }
 
     const AxisSpec axMass{binsMassD0, "m_{K#pi} (GeV/#it{c}^{2})"};
     const AxisSpec axPtD0{binsPtD0, "#it{p}_{T,D^{0}} (GeV/#it{c})"};
     const AxisSpec axZ{binsZParallel, "z_{||}"};
     const AxisSpec axDR{binsDeltaR, "#DeltaR"};
-
+    // lambda_alpha^kappa axis of the mass-template, legacy and QA objects (same alpha, kappa as the ang/ objects)
     const std::string alphaStr = fmt::format("{:g}", static_cast<float>(alpha));
     const std::string kappaStr = fmt::format("{:g}", static_cast<float>(kappa));
     const std::string lamLabel = fmt::format("#lambda_{{{}}}^{{{}}}", alphaStr, kappaStr);
-    const AxisSpec axLam{nBinsLambda.value, 0.f, lambdaMax.value, lamLabel}; // data / pseudo-data sparses
-    const AxisSpec axLamT{nBinsLambdaResp.value, 0.f, lambdaMax.value, lamLabel};
+    const AxisSpec axLam{nBinsLambda.value, 0.f, lambdaMax.value, lamLabel};      // data / pseudo-data sparses
+    const AxisSpec axLamT{nBinsLambdaResp.value, 0.f, lambdaMax.value, lamLabel}; // templates, legacy
     const AxisSpec axPtJetData{binsPtJetData, "#it{p}_{T,jet} (GeV/#it{c})"};
     const AxisSpec axPtJetDet{binsPtJetMC, "#it{p}_{T,jet}^{det} (GeV/#it{c})"};
     const AxisSpec axPtJetPart{binsPtJetMC, "#it{p}_{T,jet}^{part} (GeV/#it{c})"};
@@ -552,6 +604,7 @@ struct JetHFAngularityTask {
     hJet->GetXaxis()->SetBinLabel(D0JetsInFiducialRange, "D0 jets (pT, R)");
     hJet->GetXaxis()->SetBinLabel(D0JetsWithSelectedCandidate, "D0 jets with selected cand.");
 
+    // ---------------- analysis objects (ang/, suffix a0 = the configured lambda_alpha^kappa)
     const std::string title = fmt::format("alpha = {}, kappa = {}", alphaStr, kappaStr);
     if (doprocessDataChargedSubstructure) {
       hMassPtLambda = registry.add<THnSparse>("ang/hMassPtLambda_a0", title.c_str(), HistType::kTHnSparseF,
@@ -563,7 +616,7 @@ struct JetHFAngularityTask {
       const std::array<std::string, NOrigins> originTag{"pr", "np"};
       for (int o = 0; o < NOrigins; ++o) {
         const std::string sfx = "a0_" + originTag[o];
-
+        // 6D response: det (pT_jet, lambda, pT_D0) x part (pT_jet, lambda, pT_D0) + sample
         hResponse[o] = registry.add<THnSparse>(("ang/hResponse_" + sfx).c_str(), title.c_str(), HistType::kTHnSparseF,
                                                {axPtJetRespDet, axLamDet, axPtD0Det, axPtJetRespPart, axLamPart, axPtD0Part, axSample});
         hGen[o] = registry.add<THnSparse>(("ang/hGen_" + sfx).c_str(), title.c_str(), HistType::kTHnSparseF,
@@ -581,6 +634,33 @@ struct JetHFAngularityTask {
                                           {axPtD0Part, axPtJetRespPart, axLamPart, axOrigin});
     }
 
+    // ---------------- BDT working-point optimisation (bdt/): score axes, coarse pT axes, one-bin z / lambda axes
+    if (fillBdtScan) {
+      const AxisSpec axBkg{binsMlScore, "ML score 0 (bkg)"};
+      const AxisSpec axNp{binsMlScore, "ML score 2 (non-prompt)"};
+      const AxisSpec axZ1{1, 0.f, 1.f, "z_{||} (integrated)"};
+      const AxisSpec axLam1{1, 0.f, lambdaMax.value, lamLabel + " (integrated)"};
+      const std::string tb = title + ", all candidates before the optional ML cut";
+      if (doprocessDataChargedSubstructure) {
+        hBdtData = registry.add<THnSparse>("bdt/hMassPtLambda_a0", tb.c_str(), HistType::kTHnSparseF,
+                                           {axMass, axPtD0Det, axPtJetRespDet, axLam1, axBkg});
+      }
+      if (doprocessMCDChargedSubstructureMatched) {
+        hBdtCalib = registry.add<THnSparse>("bdt/hSparse_d0_mcd_calib", tb.c_str(), HistType::kTHnSparseF,
+                                            {axMass, axPtD0Det, axPtJetRespDet, axZ1, axOrigin, axLam1, axBkg});
+        hBdtRefl = registry.add<THnSparse>("bdt/hSparse_d0_mcd_reflection", tb.c_str(), HistType::kTHnSparseF,
+                                           {axMass, axPtD0Det, axPtJetRespDet, axZ1, axOrigin, axLam1, axBkg});
+        hBdtCorr = registry.add<THnSparse>("bdt/hSparse_d0_mcd_corrbkg", tb.c_str(), HistType::kTHnSparseF,
+                                           {axMass, axPtD0Det, axPtJetRespDet, axZ1, axChannelCorr, axOrigin, axLam1, axBkg});
+        const std::array<std::string, NOrigins> originTag{"pr", "np"};
+        for (int o = 0; o < NOrigins; ++o) {
+          hBdtEff[o] = registry.add<THnSparse>(("bdt/hEffScore_" + originTag[o]).c_str(), (tb + ", true D0 #rightarrow K#pi").c_str(),
+                                               HistType::kTHnSparseF, {axPtD0Det, axPtJetRespDet, axLamDet, axBkg, axNp});
+        }
+      }
+    }
+
+    // ---------------- legacy data sparse
     if (doprocessDataChargedSubstructure && fillLegacyOutputs) {
       registry.add("hSparse_d0", "hSparse_d0", HistType::kTHnSparseF, {axMass, axPtD0, axPtJetData, axZ, axDR, axLamT});
     }
@@ -639,6 +719,7 @@ struct JetHFAngularityTask {
       registry.add("h_jet_matching_ncand_mcd", ";number of cand-matched jets;entries", {HistType::kTH1F, {{6, 0., 6.}}});
       registry.add("h_closure_sample", ";closure sample;MC collisions", {HistType::kTH1F, {{2, -0.5, 1.5}}});
 
+      // Run-2-style efficiency (reference only); filled ONLY here
       registry.add("h_eff_run2_num_pr", ";#it{p}_{T,D^{0}}^{det} (GeV/#it{c});entries", {HistType::kTH1F, {{200, 0., 50.}}});
       registry.add("h_eff_run2_num_np", ";#it{p}_{T,D^{0}}^{det} (GeV/#it{c});entries", {HistType::kTH1F, {{200, 0., 50.}}});
       registry.add("h_eff_run2_den_pr", ";#it{p}_{T,D^{0}}^{part} (GeV/#it{c});entries", {HistType::kTH1F, {{200, 0., 50.}}});
@@ -708,6 +789,9 @@ struct JetHFAngularityTask {
 
       bool hasSelectedD0 = false;
       for (const auto& cand : jetCandidates) {
+        if (hBdtData) { // all candidates: the offline scan applies the score threshold itself
+          hBdtData->Fill(cand.m(), cand.pt(), jet.pt(), 0.5 * lambdaMax.value, mlScore(cand, 0));
+        }
         if (!passMlCut(cand)) {
           continue;
         }
@@ -787,7 +871,7 @@ struct JetHFAngularityTask {
   }
   PROCESS_SWITCH(JetHFAngularityTask, processMCDChargedSubstructure, "MC DET LEVEL QA (no efficiency objects)", false);
 
-  // ================================================================ MC particle level
+  // ================================================================ MC particle level (POWHEG feed-down input)
 
   void processMCPChargedSubstructure(aod::JetMcCollision const& mcCollision,
                                      soa::Filtered<D0MCPJets> const& mcpjets,
@@ -823,7 +907,7 @@ struct JetHFAngularityTask {
           registry.fill(HIST("hSparse_d0_mcp_channel"), d0.pt(), jet.pt(), kin.zParallel, static_cast<float>(absFlag),
                         static_cast<float>(origin), obs.lambda, w);
         }
-
+        // POWHEG D0 do not decay: flagMcMatchGen is 0 there, so do not require the K pi channel for the feed-down input.
         if (isCorrBkgChannel(absFlag)) {
           continue;
         }
@@ -846,7 +930,7 @@ struct JetHFAngularityTask {
     bool geo = false;
     bool cand = false;
     bool clean = false;
-    bool used = false;
+    bool used = false; // the match used for response/efficiency: clean (matchingMode 0) or cand (matchingMode 1)
     int nGeo = 0;
     int nCand = 0;
     float pt = -1.f;
@@ -854,9 +938,16 @@ struct JetHFAngularityTask {
     float phi = -999.f;
     float dR = -1.f;
     float d0Pt = -1.f;
-    float lambda = -1.f;
+    float lambda = -1.f; // lambda_alpha^kappa of the matched particle-level jet
   };
 
+  /// Clean match = the first geometric match and the first HF-candidate match point to the same MCP jet.
+  /// HF match = the candidate of the MCD jet comes from the generated D0 of the MCP jet.
+  /// matchingMode selects which one is used (m.used). Geometric matching is one-to-one, so with several
+  /// candidate jets on one axis (reflection row of the same D0, combinatorial candidates sharing its
+  /// tracks) a true D0 jet can lose the geo match: clean ~80%, HF ~97% of true D0 jets (LHC25e4).
+  /// In both modes the MCP jet is the first HF-candidate match: since the D0 jet finder builds one jet
+  /// per D0, it contains exactly the generated D0 the candidate came from, so its D0 pT is the matched D0 pT.
   template <typename MCDJET>
   MatchInfo findMatch(MCDJET const& mcdjet)
   {
@@ -935,7 +1026,7 @@ struct JetHFAngularityTask {
             continue;
           }
           registry.fill(HIST("MC_JetCounter"), getValFromBin(DetectorLevelJetInMCCollision));
-          registry.fill(HIST("h_jet_eta"), mcdjet.eta());
+          registry.fill(HIST("h_jet_eta"), mcdjet.eta()); // acceptance QA: |eta_jet| < 0.5 from the MCD jet-finder wagon
 
           auto jetTracks = mcdjet.template tracks_as<aod::JetTracks>();
           auto jetCandidates = mcdjet.template candidates_as<D0CandidatesMCD>();
@@ -953,6 +1044,9 @@ struct JetHFAngularityTask {
           }
 
           for (const auto& cand : jetCandidates) {
+            if (hBdtCalib) { // bdt/ objects: all candidates, the offline scan applies the score thresholds
+              fillBdtMc(cand, mcdjet.pt(), obs.lambda, w);
+            }
             if (!passMlCut(cand)) {
               continue;
             }
@@ -960,7 +1054,7 @@ struct JetHFAngularityTask {
             const int origin = cand.originMcRec();
             const auto mcClass = classifyMcCandidate(cand);
             fillMcQa(cand);
-            registry.fill(HIST("h_d0_y"), cand.y());
+            registry.fill(HIST("h_d0_y"), cand.y()); // acceptance QA: |y_D0| < 0.8 from the MCD jet-finder wagon
             registry.fill(HIST("h_d0_mass_mcd"), cand.m(), w);
             registry.fill(HIST("h_d0_origin_mcd"), static_cast<float>(origin), w);
 
@@ -1034,7 +1128,7 @@ struct JetHFAngularityTask {
         } // MCD jets
       } // reco collisions
 
-      // ------------------------------------------------------------ particle level
+      // ------------------------------------------------------------ particle level (denominators)
       const auto mcpJetsThisColl = mcpjets.sliceBy(d0MCPJetsPerMCCollisionPreslice, mccollision.globalIndex());
       for (const auto& mcpjet : mcpJetsThisColl) {
         if (mcpjet.pt() <= jetPtMin || mcpjet.r() != jetRBin) {
