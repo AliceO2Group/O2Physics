@@ -102,6 +102,9 @@ struct doublephimeson {
     Configurable<bool> cfgFillPDGResponse{"cfgFillPDGResponse", false, "Fill separate PDG-calibrated phi and double-phi spectra in opti5"};
     Configurable<double> cfgPDGA{"cfgPDGA", 0., "Total relative curvature bias"};
     Configurable<double> cfgPDGB{"cfgPDGB", 0., "Total curvature offset (c/GeV)"};
+    Configurable<double> cfgPDGC{"cfgPDGC", 0., "Total low momentum relative curvature bias"};
+    Configurable<double> cfgPDGD{"cfgPDGD", 0., "Total curvature turnover (c/GeV)^2"};
+    Configurable<double> cfgLowPtScale{"cfgLowPtScale", 0.6, "Low momentum transition scale (GeV/c)"};
     Configurable<float> cfgResponseMassLow{"cfgResponseMassLow", 2.42f, "Minimum reconstructed parent mass (GeV/c^2)"};
     Configurable<float> cfgResponseMassHigh{"cfgResponseMassHigh", 2.90f, "Maximum reconstructed parent mass (GeV/c^2)"};
     Configurable<float> cfgResponsePtMin{"cfgResponsePtMin", 9.f, "Minimum reconstructed parent pT (GeV/c)"};
@@ -304,6 +307,9 @@ struct doublephimeson {
   {
     if (pdg.cfgFillPDGResponse.value) {
       if (!std::isfinite(pdg.cfgPDGA.value) || !std::isfinite(pdg.cfgPDGB.value) ||
+          !std::isfinite(pdg.cfgPDGC.value) || !std::isfinite(pdg.cfgPDGD.value) || pdg.cfgPDGD.value < 0. ||
+          !std::isfinite(pdg.cfgLowPtScale.value) || !(pdg.cfgLowPtScale.value > 0.) ||
+          !(1. + pdg.cfgPDGA.value > 0.) || !(1. + pdg.cfgPDGA.value + pdg.cfgPDGC.value > 0.) ||
           !(pdg.cfgResponseMassLow.value < pdg.cfgResponseMassHigh.value) ||
           !(pdg.cfgResponsePtMin.value < pdg.cfgResponsePtMax.value) ||
           !(pdg.cfgResponseDeltaMass.value > 0.) ||
@@ -1850,15 +1856,45 @@ struct doublephimeson {
   PROCESS_SWITCH(doublephimeson, processopti4, "Process Optimized same event", true);
   double dMNominal = 100.0;
 
+  static double inverseCurvatureFactor(double pt, double a, double b, double c, double d, double lowPtScale)
+  {
+    if (!(pt > 0.) || !std::isfinite(pt)) {
+      return 0.;
+    }
+    if (c == 0. && d == 0.) {
+      const double denom = 1. - b * pt;
+      return denom > 0. ? (1. + a) / denom : 0.;
+    }
+    // Solve the deterministic response in generated pT, without smearing.
+    const double k = 1. / pt;
+    const auto residual = [=](double p) {
+      const double u = p / lowPtScale;
+      return k * p - (1. + a + c / (1. + u * u)) - b * p / (1. + d * p * p);
+    };
+    double lo = 0.;
+    double hi = pt;
+    for (int i = 0; i < 32 && residual(hi) < 0.; ++i) {
+      hi *= 2.;
+    }
+    if (!(residual(hi) >= 0.)) {
+      return 0.;
+    }
+    for (int i = 0; i < 40; ++i) {
+      const double mid = 0.5 * (lo + hi);
+      if (residual(mid) < 0.) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return 0.5 * (lo + hi) / pt;
+  }
+
   // Invert the calibrated mean curvature response, without smearing.
   bool correctedMomentum(double px, double py, double pz, double& cx, double& cy, double& cz) const
   {
     const double pt = std::hypot(px, py);
-    const double denom = 1. - pdg.cfgPDGB.value * pt;
-    if (!(pt > 0.) || !(denom > 0.)) {
-      return false;
-    }
-    const double factor = (1. + pdg.cfgPDGA.value) / denom;
+    const double factor = inverseCurvatureFactor(pt, pdg.cfgPDGA.value, pdg.cfgPDGB.value, pdg.cfgPDGC.value, pdg.cfgPDGD.value, pdg.cfgLowPtScale.value);
     cx = factor * px;
     cy = factor * py;
     cz = factor * pz;
