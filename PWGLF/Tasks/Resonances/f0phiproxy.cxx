@@ -32,6 +32,7 @@
 #include <Framework/InitContext.h>
 #include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/OutputObjHeader.h>
+#include <Framework/ProcessingContext.h>
 #include <Framework/runDataProcessing.h>
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
@@ -39,6 +40,7 @@
 #include <TH1.h>
 #include <TH2.h>
 #include <TH3.h>
+#include <THn.h>
 #include <THnSparse.h>
 #include <TPDGCode.h>
 #include <TParticlePDG.h>
@@ -131,6 +133,26 @@ struct F0phiproxy {
   Configurable<bool> mcPrimaryOnly{"mcPrimaryOnly", true, "Generated daughters must be physical primaries; strong-decay daughters are included"};
   Configurable<int> mcF0PdgCode{"mcF0PdgCode", 0, "0 resolves f0_980 from the O2 PDG service; override only for a verified generator convention"};
 
+  // Independent of the legacy QA and proxy maps. Only event resampling acts on the entire task.
+  struct : ConfigurableGroup {
+    Configurable<bool> enableF0PiControls{"enableF0PiControls", false, "Three-pion charge, qinv, pairing and MC controls, independent of enableF0PiStudy"};
+    Configurable<bool> enableKstarMassSplit{"enableKstarMassSplit", false, "Partition the full Kstar proxy selection by three-pion mass and rapidity, including LS"};
+    Configurable<bool> enableF0PiDetails{"enableF0PiDetails", true, "Book inclusive qinv, pairing and alternative mass maps when the corresponding study is enabled"};
+    Configurable<int> f0PiMinPartners{"f0PiMinPartners", 0, "Require this many previous events for study SE and ME, retain all events in the pools"};
+    Configurable<double> f0PiMinDeltaR{"f0PiMinDeltaR", 0., "Minimum bachelor-daughter separation in eta and wrapped phi at the vertex for both daughters"};
+    Configurable<float> f0PiMaxTPCSharedFraction{"f0PiMaxTPCSharedFraction", -1.f, "Maximum TPC shared-cluster fraction per selected reco pion, negative disables"};
+    Configurable<int> f0PiNFolds{"f0PiNFolds", 0, "Number of run plus bunch-crossing groups for delete-one-group resampling, zero disables"};
+    Configurable<int> f0PiOmitFold{"f0PiOmitFold", -1, "Omit this zero-based fold BEFORE all counters and mixing in this task, -1 keeps all"};
+    Configurable<double> f0PiGateMin{"f0PiGateMin", 1.38, "Lower inclusive three-pion mass for Kstar proxy split (GeV/c^2)"};
+    Configurable<double> f0PiGateMax{"f0PiGateMax", 1.46, "Upper exclusive three-pion mass for Kstar proxy split (GeV/c^2)"};
+    Configurable<double> f0PiControlPtMax{"f0PiControlPtMax", 3., "Upper pT for detailed qinv/pairing maps only, using the plotted system (GeV/c)"};
+    Configurable<double> f0PiQMinSame{"f0PiQMinSame", 0., "Minimum qinv of bachelor with each like-charge daughter (GeV/c), new maps only"};
+    Configurable<double> f0PiQMinOpposite{"f0PiQMinOpposite", 0., "Minimum qinv of bachelor with each opposite-charge daughter (GeV/c), new maps only"};
+    Configurable<int> f0PiPairingMode{"f0PiPairingMode", 0, "0 all, 1 closest eligible OS assignment (LS unchanged), 2 veto any other eligible OS pair in W"};
+    Configurable<double> f0PiPairMass{"f0PiPairMass", 0.980, "Reference dipion mass for assignment tests (GeV/c^2)"};
+    Configurable<double> f0PiPairHalfWidth{"f0PiPairHalfWidth", 0.020, "Half width of W for alternative-pair veto and Dalitz map (GeV/c^2)"};
+  } study;
+
   static constexpr size_t Phi = 0;
   static constexpr size_t Kstar = 1;
   static constexpr size_t NChannels = 2;
@@ -142,6 +164,19 @@ struct F0phiproxy {
   static constexpr double F0PiMassMax = 1.90;
   static constexpr double F0PiDipionMassMin = 0.60;
   static constexpr double F0PiDipionMassMax = 1.60;
+  static constexpr double ControlDipionMin = 0.8;
+  static constexpr double ControlDipionMax = 1.2;
+  static constexpr int ControlDipionBins = 80;
+  static constexpr int ControlMassBins = 40;
+  static constexpr int ControlCharges = 6;
+  static constexpr int GateRegions = 3;
+  static constexpr int PairingClasses = 6;
+  static constexpr int MaxStudyFolds = 10000;
+  static constexpr int MaxAlternativePairs = 2;
+  static constexpr size_t PIDDetectorsPerSpecies = 2;
+  static constexpr int VetoOtherPair = 2;
+  static constexpr int ClosestPair = 1;
+  static constexpr double NoPartner = -0.5;
   static constexpr int PdgPion = static_cast<int>(PDG_t::kPiPlus);
   static constexpr int PdgKaon = static_cast<int>(PDG_t::kKPlus);
   static constexpr int PdgPhi = static_cast<int>(constants::physics::Pdg::kPhi);
@@ -262,6 +297,14 @@ struct F0phiproxy {
     double px = 0., py = 0., pz = 0.;
     bool primary = false;
     std::vector<std::pair<int64_t, int>> parents;
+    // Keep parent links only for the optional same-event three-pion study.
+    struct DecayLink {
+      int64_t f0Id;
+      int64_t parentId;
+      int parentPdg;
+    };
+    std::vector<DecayLink> f0Ancestors{};
+    std::vector<std::pair<int64_t, int>> pionParents{};
   };
   struct TrackCandidate {
     int64_t id = -1;
@@ -269,6 +312,7 @@ struct F0phiproxy {
     double px = 0., py = 0., pz = 0.;
     bool hasTOF = false;
     TruthInfo truth{};
+    bool sharedClustersOK = true;
     [[nodiscard]] FourVector vector(double mass) const { return {px, py, pz, mass}; }
   };
   struct Event {
@@ -304,6 +348,31 @@ struct F0phiproxy {
   std::array<std::array<std::shared_ptr<THnSparse>, NTruthClasses>, NChannels> recoComponentsByActivity{};
   std::array<std::shared_ptr<THnSparse>, NChannels> recoTrueParentByActivity{}, recoPtResponseByActivity{}, proxyPtResponseByActivity{};
   std::shared_ptr<THnSparse> recoTrueF0ByActivity;
+  enum class TripletTruth : int {
+    OtherPions,
+    TruePair,
+    CommonParent,
+    OtherPair,
+    Misidentified,
+    RepeatedLabel,
+    Unmatched,
+    Count
+  };
+  struct StudyMaps {
+    std::array<std::shared_ptr<THnSparse>, NMixClasses> mass{}, gate{};
+    std::array<std::shared_ptr<THn>, NMixClasses> q{}, pairing{}, dalitz{}, proxyQ{}, proxyPairing{};
+    std::shared_ptr<THnSparse> massTruth, gateTruth, chainPdg;
+    std::array<std::shared_ptr<THnSparse>, NMixClasses> massTruePair{}, gateTruePair{};
+    std::shared_ptr<TH3> massResponse, ptResponse, gateResponse, proxyMassResponse, proxyPtResponse;
+  };
+  struct StudyOutput {
+    StudyMaps reco, gen;
+    std::shared_ptr<TH1> genPartners, genEvents, recoEvents, genFolds, recoFolds;
+    std::map<MixingKey, std::deque<Event>> genPools;
+  } studyOutput;
+
+  bool studiesEnabled() const { return study.enableF0PiControls.value || study.enableKstarMassSplit.value; }
+
   enum GenSpectrum : size_t { GenDipion,
                               GenF0,
                               GenPhi,
@@ -380,13 +449,14 @@ struct F0phiproxy {
     return static_cast<int>(std::upper_bound(ft0mEdges.begin(), ft0mEdges.end(), percentile) - ft0mEdges.begin()) - 1;
   }
 
-  MixingKey mixingKey(int run, float vertex, float mult) const
+  MixingKey mixingKey(int run, float vertex, float mult, bool generatedLevel = false) const
   {
-    const int activityClass = useFT0M.value ? ft0mClass(mult) : 0;
-    if (useFT0M.value && activityClass < 0) {
+    const bool percentile = useFT0M.value && !generatedLevel;
+    const int activityClass = percentile ? ft0mClass(mult) : 0;
+    if (percentile && activityClass < 0) {
       throw std::runtime_error("Invalid FT0M event cannot enter a mixing pool");
     }
-    const float width = useFT0M.value ? mixFT0MWidth.value : mixMultWidth.value;
+    const float width = percentile ? mixFT0MWidth.value : mixMultWidth.value;
     auto bin = [](float value, float binWidth) {
       const double index = std::floor(value / binWidth);
       if (!std::isfinite(index) || index < std::numeric_limits<int>::min() || index > std::numeric_limits<int>::max()) {
@@ -418,7 +488,8 @@ struct F0phiproxy {
     if (useFT0M.value) {
       ft0mEdges = resolveFT0MEdges(ft0mAxis.value);
     }
-    if (enableF0PiStudy.value && (!std::isfinite(f0PiYMax.value) || f0PiYMax.value <= 0.f)) {
+    validateStudies();
+    if ((enableF0PiStudy.value || studiesEnabled()) && (!std::isfinite(f0PiYMax.value) || f0PiYMax.value <= 0.f)) {
       throw std::runtime_error("f0PiYMax must be finite and positive");
     }
     if (doprocess || doprocessMCReco) {
@@ -437,6 +508,141 @@ struct F0phiproxy {
         resolvedF0Code = particle->PdgCode();
       }
       bookMC();
+    }
+  }
+
+  // Use only stable event identifiers. Keep split collisions from the same BC
+  // together. The fold is removed before filling any histogram or mixing pool.
+  int eventFold(int run, uint64_t globalBC) const
+  {
+    if (study.f0PiNFolds.value == 0) {
+      return -1;
+    }
+    const auto key = globalBC ^ (static_cast<uint64_t>(run) << 32);
+    constexpr uint64_t Multiplier = 11400714819323198485ULL;
+    const auto spread = (key * Multiplier) >> 32;
+    return static_cast<int>((spread * static_cast<uint64_t>(study.f0PiNFolds.value)) >> 32);
+  }
+
+  void validateStudies() const
+  {
+    const auto& s = study;
+    if (s.f0PiNFolds.value < 0 || s.f0PiNFolds.value == 1 || s.f0PiNFolds.value > MaxStudyFolds ||
+        s.f0PiOmitFold.value < -1 || s.f0PiOmitFold.value >= s.f0PiNFolds.value ||
+        (s.f0PiNFolds.value && !studiesEnabled())) {
+      throw std::runtime_error("Fold resampling needs an enabled study, 2 to 10000 groups and a valid omitted group");
+    }
+    if (!studiesEnabled()) {
+      return;
+    }
+    if (s.f0PiMinPartners.value < 0 || s.f0PiMinPartners.value > mixDepth.value ||
+        !std::isfinite(s.f0PiMinDeltaR.value) || s.f0PiMinDeltaR.value < 0. ||
+        !std::isfinite(s.f0PiMaxTPCSharedFraction.value) || s.f0PiMaxTPCSharedFraction.value > 1.) {
+      throw std::runtime_error("Invalid study mixing requirement, angular separation or shared-cluster fraction");
+    }
+    if (!std::isfinite(s.f0PiGateMin.value) || !std::isfinite(s.f0PiGateMax.value) ||
+        s.f0PiGateMin.value < F0PiMassMin || s.f0PiGateMin.value >= s.f0PiGateMax.value || s.f0PiGateMax.value > F0PiMassMax ||
+        !std::isfinite(s.f0PiControlPtMax.value) || s.f0PiControlPtMax.value <= 0. ||
+        !std::isfinite(s.f0PiQMinSame.value) || !std::isfinite(s.f0PiQMinOpposite.value) ||
+        s.f0PiQMinSame.value < 0. || s.f0PiQMinOpposite.value < 0. ||
+        s.f0PiPairingMode.value < 0 || s.f0PiPairingMode.value > VetoOtherPair ||
+        !std::isfinite(s.f0PiPairMass.value) || !std::isfinite(s.f0PiPairHalfWidth.value) || s.f0PiPairHalfWidth.value <= 0. ||
+        s.f0PiPairMass.value - s.f0PiPairHalfWidth.value < ControlDipionMin ||
+        s.f0PiPairMass.value + s.f0PiPairHalfWidth.value > ControlDipionMax) {
+      throw std::runtime_error("Invalid f0pi control gate, pT, qinv, pairing mode or dipion window");
+    }
+  }
+
+  void bookStudies(StudyMaps& maps, bool gen, bool mc)
+  {
+    const auto name = [&](std::string const& key) { return gen ? "hMCGen" + key : recoName("h" + key); };
+    const AxisSpec m3{80, F0PiMassMin, F0PiMassMax, "m_{3#pi} (GeV/c^{2})"};
+    const AxisSpec m2{200, F0PiDipionMassMin, F0PiDipionMassMax, "m_{#pi#pi} (GeV/c^{2})"};
+    const AxisSpec mProxy{kstarMassBins.value, 0.6, 1.4, "M_{proxy} (GeV/c^{2})"};
+    const AxisSpec mProxyDipion{proxyDipionMassBins.value, 0.2, 1.7, "m_{#pi#pi} (GeV/c^{2})"};
+    const AxisSpec pt3{proxyPtAxis, "p_{T}^{3#pi} (GeV/c)"};
+    const AxisSpec ptProxy{proxyPtAxis, "p_{T}^{proxy} (GeV/c)"};
+    const AxisSpec activity = gen ? AxisSpec{proxyMultiplicityAxis, "Generated primary N_{ch} (|#eta|<1)"} : activityAxis(true);
+    const AxisSpec charge{3, -0.5, 2.5, "dipion: 0=unlike, 1=++, 2=--"};
+    const AxisSpec bachelorSign{2, -1.5, 1.5, "bachelor charge"};
+    const AxisSpec assignment{ControlCharges, -0.5, ControlCharges - 0.5, "2*dipion category + (positive bachelor)"};
+    const AxisSpec region{GateRegions, -0.5, GateRegions - 0.5, "0=outside mass, 1=inside mass and y, 2=inside mass outside y"};
+    const AxisSpec tag{static_cast<int>(TripletTruth::Count), -0.5, static_cast<int>(TripletTruth::Count) - 0.5, "0=other pions, 1=true f0, 2=chain, 3=alternative f0, 4=PID, 5=clone, 6=unmatched"};
+    // Keep the high-occupancy QA maps small. Never put two continuous q axes on the full FT0M map.
+    const AxisSpec studyMass{ControlMassBins, F0PiMassMin, F0PiMassMax, "m_{3#pi} (GeV/c^{2})"};
+    const AxisSpec studyProxy{ControlMassBins, 0.6, 1.4, "M_{proxy} (GeV/c^{2})"};
+    const AxisSpec studyPair{ControlDipionBins, ControlDipionMin, ControlDipionMax, "m_{#pi#pi} (GeV/c^{2})"};
+    const std::vector<double> qEdges{-1., 0., 0.02, 0.04, 0.06, 0.10, 0.15, 0.20, 0.30, 0.50, 10.};
+    const AxisSpec qSame{qEdges, "min q_{inv} of bachelor and like charge (GeV/c), negative=absent"};
+    const AxisSpec qOpposite{qEdges, "min q_{inv} of bachelor and opposite charge (GeV/c), negative=absent"};
+    const AxisSpec pairing{PairingClasses, -0.5, PairingClasses - 0.5, "0=no alt, 1/2=prefer/lose, 3/4=prefer/lose alt in W, 5=two alt in W"};
+    const AxisSpec pairA{80, 0.2, 1.8, "m_{b,#pi} (opposite for ULS, lower for LS)"};
+    const AxisSpec pairB{80, 0.2, 1.8, "m_{b,#pi} (like for ULS, higher for LS)"};
+    auto& events = gen ? studyOutput.genEvents : studyOutput.recoEvents;
+    events = histos.add<TH1>(name("StudyEvents").c_str(), "Study events after partner requirement, including empty candidates", HistType::kTH1D, {activity});
+    if (study.f0PiNFolds.value > 0) {
+      auto& folds = gen ? studyOutput.genFolds : studyOutput.recoFolds;
+      folds = histos.add<TH1>(name("StudyFolds").c_str(), "Retained study events by run and BC fold", HistType::kTH1D, {{study.f0PiNFolds.value, -0.5, study.f0PiNFolds.value - 0.5}});
+    }
+    if (gen && mixingEnabled()) {
+      studyOutput.genPartners = histos.add<TH1>("hMCGenStudyMixPartners", "Available generated mixing partners", HistType::kTH1D, {{101, -0.5, 100.5}});
+    }
+    for (size_t mix = 0; mix < NMixClasses; ++mix) {
+      if (mix != 0 && !mixingEnabled()) {
+        continue;
+      }
+      const std::string suffix = mix == 0 ? "SE" : "ME";
+      auto sparse = [&](std::string const& key, std::vector<AxisSpec> const& axes) {
+        return histos.add<THnSparse>(name(key + suffix).c_str(), "Raw assignments before background subtraction", HistType::kTHnSparseD, axes);
+      };
+      auto detail = [&](std::string const& key, std::vector<AxisSpec> const& axes) {
+        if (!study.enableF0PiDetails.value) {
+          return std::shared_ptr<THn>{};
+        }
+        return histos.add<THn>(name(key + suffix).c_str(), "Assignments below f0PiControlPtMax, inclusive in activity", HistType::kTHnD, axes);
+      };
+      if (study.enableF0PiControls.value) {
+        maps.mass[mix] = sparse("F0PiControl", {m3, m2, pt3, activity, charge, bachelorSign});
+        maps.q[mix] = detail("F0PiQ", {studyMass, studyPair, assignment, qSame, qOpposite});
+        maps.pairing[mix] = detail("F0PiPairing", {studyMass, studyPair, assignment, pairing});
+        maps.dalitz[mix] = detail("F0PiOtherMass", {studyMass, pairA, pairB, assignment});
+      }
+      if (study.enableKstarMassSplit.value) {
+        maps.gate[mix] = sparse("KstarProxyMassSplit", {mProxy, ptProxy, mProxyDipion, activity, charge, region});
+        maps.proxyQ[mix] = detail("KstarProxyQ", {studyProxy, studyPair, assignment, qSame, qOpposite});
+        maps.proxyPairing[mix] = detail("KstarProxyPairing", {studyProxy, studyPair, assignment, pairing});
+      }
+    }
+    if (!mc) {
+      return;
+    }
+    auto truth = [&](std::string const& key, std::vector<AxisSpec> const& axes) {
+      const auto fullName = gen ? "hMCGen" + key : recoName("hMCReco" + key);
+      return histos.add<THnSparse>(fullName.c_str(), "Unweighted assignment counts, inclusive in activity", HistType::kTHnSparseD, axes);
+    };
+    if (study.enableF0PiControls.value) {
+      maps.massTruth = truth("F0PiTruthSE", {m3, m2, pt3, charge, tag});
+      maps.massTruePair[0] = truth("F0PiTruePairSE", {m3, m2, pt3});
+      if (mixingEnabled()) {
+        maps.massTruePair[1] = truth("F0PiTruePairME", {m3, m2, pt3});
+      }
+      maps.chainPdg = truth("F0PiParentSE", {m3, {10000000, -0.5, 9999999.5, "Absolute direct parent PDG"}, {2, -1.5, 1.5, "PDG sign"}});
+      if (!gen) {
+        maps.massResponse = histos.add<TH3>(recoName("hMCRecoF0PiMassResponse").c_str(), "Matched pions, true mass vs selected mass", HistType::kTH3D, {m3, m3, tag});
+        maps.ptResponse = histos.add<TH3>(recoName("hMCRecoF0PiPtResponse").c_str(), "Matched pions, true pT vs selected pT", HistType::kTH3D, {pt3, pt3, tag});
+      }
+    }
+    if (study.enableKstarMassSplit.value) {
+      maps.gateTruth = truth("KstarProxySplitTruthSE", {mProxy, ptProxy, mProxyDipion, charge, region, tag});
+      maps.gateTruePair[0] = truth("KstarProxySplitTruePairSE", {mProxy, ptProxy, mProxyDipion, region});
+      if (mixingEnabled()) {
+        maps.gateTruePair[1] = truth("KstarProxySplitTruePairME", {mProxy, ptProxy, mProxyDipion, region});
+      }
+      if (!gen) {
+        maps.proxyMassResponse = histos.add<TH3>(recoName("hMCRecoKstarSplitMassResponse").c_str(), "Matched pions, true proxy mass vs selected proxy mass", HistType::kTH3D, {mProxy, mProxy, tag});
+        maps.proxyPtResponse = histos.add<TH3>(recoName("hMCRecoKstarSplitPtResponse").c_str(), "Matched pions, true proxy pT vs selected proxy pT", HistType::kTH3D, {ptProxy, ptProxy, tag});
+        maps.gateResponse = histos.add<TH3>(recoName("hMCRecoKstarGateResponse").c_str(), "Matched pions, true vs selected gate category", HistType::kTH3D, {region, region, tag});
+      }
     }
   }
 
@@ -503,7 +709,7 @@ struct F0phiproxy {
       }
       const std::array<const char*, 4> afterNames{"hPionTPCAfterPID", "hPionTOFAfterPID", "hKaonTPCAfterPID", "hKaonTOFAfterPID"};
       for (size_t index = 0; index < afterNames.size(); ++index) {
-        const AxisSpec& response = index % 2 == 0 ? pidNSigmaTPC : pidNSigmaTOF;
+        const AxisSpec& response = index % PIDDetectorsPerSpecies == 0 ? pidNSigmaTPC : pidNSigmaTOF;
         pidSelectionAfter[index] = histos.add<TH2>(recoName(afterNames[index]).c_str(), "After final species PID; TPC all accepted, TOF matched accepted;track pT;nSigma", HistType::kTH2F, {pidPt, response});
         pidSelectionAfter[index]->Sumw2();
         if (useFT0M.value) {
@@ -547,6 +753,9 @@ struct F0phiproxy {
         f0PiMassSpectra[mix] = histos.add<THnSparse>(recoName(f0PiNames[mix]).c_str(), "Three-pion counts by dipion assignment", HistType::kTHnSparseD, {massThreePions, massStudyDipion, ptThreePions, compactMult, charge, bachelorCharge});
         f0PiProxyMassSpectra[mix] = histos.add<THnSparse>(recoName(f0PiProxyNames[mix]).c_str(), "Three-pion and Kstar proxy masses for unlike-sign dipions passing both selections", HistType::kTHnSparseD, {massThreePions, massStudyDipion, massKstarProxy, compactPt});
       }
+    }
+    if (studiesEnabled()) {
+      bookStudies(studyOutput.reco, false, doprocessMCReco);
     }
     const std::array<std::array<const char*, NMixClasses>, NChannels> compactNames{{{"hProxyCompactSE", "hProxyCompactME"}, {"hKstarProxyCompactSE", "hKstarProxyCompactME"}}};
     const std::array<std::array<const char*, NMixClasses>, NChannels> fullNames{{{"hProxySE", "hProxyME"}, {"hKstarProxySE", "hKstarProxyME"}}};
@@ -650,6 +859,9 @@ struct F0phiproxy {
     const AxisSpec pionMass{300, 0.2, 1.7, "dipion mass (GeV/c2)"};
     const std::array<AxisSpec, NChannels> mass{AxisSpec{phiMassBins.value, 0.9, 1.5, "KK mass (GeV/c2)"}, AxisSpec{kstarMassBins.value, 0.6, 1.4, "K pi mass (GeV/c2)"}};
     if (doprocessMCGen) {
+      if (studiesEnabled()) {
+        bookStudies(studyOutput.gen, true, true);
+      }
       histos.add("hMCGenEventSelection", "Generated events;1=all,2=vertex,3=truth INEL>0", HistType::kTH1D, {{3, 0.5, 3.5}});
       const std::array<const char*, NGenSpectra> names{"hMCGenDipion", "hMCGenTrueF0", "hMCGenPhiKK", "hMCGenTruePhi", "hMCGenKstarKPi", "hMCGenTrueKstar", "hMCGenProxyPhi", "hMCGenProxyPhiTrueF0", "hMCGenProxyKstar", "hMCGenProxyKstarTrueF0"};
       for (size_t i = 0; i < names.size(); ++i) {
@@ -723,10 +935,23 @@ struct F0phiproxy {
     TruthInfo truth{.id = particle.globalIndex(), .collisionId = particle.mcCollisionId(), .pdg = particle.pdgCode(), .px = particle.px(), .py = particle.py(), .pz = particle.pz(), .primary = particle.isPhysicalPrimary(), .parents = {}};
     for (auto const& mother : particle.template mothers_as<aod::McParticles>()) {
       const int code = std::abs(mother.pdgCode());
-      if (mother.mcCollisionId() == truth.collisionId && (code == resolvedF0Code || code == PdgPhi || code == PdgKstar)) {
-        // The complementary-channel study uses exact two-body parent tags.
-        if (mother.template daughters_as<aod::McParticles>().size() == TwoBodyDaughters) {
-          truth.parents.emplace_back(mother.globalIndex(), code);
+      const bool trackParent = code == resolvedF0Code || code == PdgPhi || code == PdgKstar;
+      const bool studyPion = studiesEnabled() && std::abs(truth.pdg) == PdgPion;
+      if (mother.mcCollisionId() != truth.collisionId || (!trackParent && !studyPion) ||
+          mother.template daughters_as<aod::McParticles>().size() != TwoBodyDaughters) {
+        continue;
+      }
+      if (trackParent) {
+        truth.parents.emplace_back(mother.globalIndex(), code);
+      }
+      if (studyPion) {
+        truth.pionParents.emplace_back(mother.globalIndex(), mother.pdgCode());
+        if (code == resolvedF0Code) {
+          for (auto const& parent : mother.template mothers_as<aod::McParticles>()) {
+            if (parent.mcCollisionId() == truth.collisionId && parent.template daughters_as<aod::McParticles>().size() == TwoBodyDaughters) {
+              truth.f0Ancestors.push_back({mother.globalIndex(), parent.globalIndex(), parent.pdgCode()});
+            }
+          }
         }
       }
     }
@@ -866,6 +1091,262 @@ struct F0phiproxy {
     }
   }
 
+  struct PairTests {
+    double qSame = NoPartner, qOpposite = NoPartner;
+    double massA = 0., massB = 0.;
+    int pairing = 0;
+    bool preferred = true;
+    int alternativesInWindow = 0;
+  };
+
+  bool separated(TrackCandidate const& daughter, TrackCandidate const& bachelor) const
+  {
+    if (study.f0PiMinDeltaR.value == 0.) {
+      return true;
+    }
+    const auto d = daughter.vector(constants::physics::MassPionCharged);
+    const auto b = bachelor.vector(constants::physics::MassPionCharged);
+    const double dPhi = std::atan2(d.Px() * b.Py() - d.Py() * b.Px(), d.Px() * b.Px() + d.Py() * b.Py());
+    return std::hypot(d.Eta() - b.Eta(), dPhi) >= study.f0PiMinDeltaR.value;
+  }
+
+  static double relativeMomentum(FourVector const& pair)
+  {
+    // Equal pion mass hypotheses: -(p1-p2)^2 = (p1+p2)^2 - 4*m_pi^2.
+    constexpr double PionMass = constants::physics::MassPionCharged;
+    return std::sqrt(std::max(0., pair.M2() - 4. * PionMass * PionMass));
+  }
+
+  bool inPairWindow(double mass) const
+  {
+    return mass >= study.f0PiPairMass.value - study.f0PiPairHalfWidth.value &&
+           mass < study.f0PiPairMass.value + study.f0PiPairHalfWidth.value;
+  }
+
+  int gateRegion(FourVector const& triplet) const
+  {
+    if (triplet.M() < study.f0PiGateMin.value || triplet.M() >= study.f0PiGateMax.value) {
+      return 0;
+    }
+    return std::abs(triplet.Rapidity()) < f0PiYMax.value ? 1 : 2;
+  }
+
+  // The competing assignment must pass the same pair and system requirements.
+  // For a mixed candidate it is a kinematic comparison only. Never promote a
+  // mixed pair into a seed or compare the bachelor id to a track from another event.
+  PairTests pairTests(TrackCandidate const& first, TrackCandidate const& second, TrackCandidate const& bachelor,
+                      FourVector const& pion, double seedMass, bool proxyStudy, bool mixed) const
+  {
+    PairTests tests;
+    const auto a = first.vector(constants::physics::MassPionCharged) + pion;
+    const auto b = second.vector(constants::physics::MassPionCharged) + pion;
+    const bool unlike = first.sign != second.sign;
+    const bool firstOpposite = first.sign != bachelor.sign;
+    const bool reverse = unlike ? !firstOpposite : a.M() > b.M();
+    tests.massA = reverse ? b.M() : a.M();
+    tests.massB = reverse ? a.M() : b.M();
+    int eligible = 0;
+    auto inspect = [&](FourVector const& other, TrackCandidate const& daughter, TrackCandidate const& remaining) {
+      const auto q = relativeMomentum(other);
+      const bool same = daughter.sign == bachelor.sign;
+      auto& minQ = same ? tests.qSame : tests.qOpposite;
+      if (minQ < 0. || q < minQ) {
+        minQ = q;
+      }
+      if (same || std::abs(other.Rapidity()) >= dipionYMax.value) {
+        return;
+      }
+      const double m = other.M();
+      if (proxyStudy) {
+        if (m < dipionMassMin.value || m >= dipionMassMax.value ||
+            std::abs((constituent(other) + remaining.vector(constants::physics::MassPionCharged)).Rapidity()) >= proxyYMax.value) {
+          return;
+        }
+      } else if (m < F0PiDipionMassMin || m >= F0PiDipionMassMax) {
+        return;
+      }
+      ++eligible;
+      if (inPairWindow(m)) {
+        ++tests.alternativesInWindow;
+      }
+      const auto delta = std::abs(m - study.f0PiPairMass.value);
+      const auto seedDelta = std::abs(seedMass - study.f0PiPairMass.value);
+      // Break exact SE ties consistently under interchange of the two assignments.
+      if (unlike && (delta < seedDelta || (!mixed && delta == seedDelta && remaining.id < bachelor.id))) {
+        tests.preferred = false;
+      }
+    };
+    inspect(a, first, second);
+    inspect(b, second, first);
+    if (eligible > 0) {
+      tests.pairing = (tests.alternativesInWindow > 0 ? 3 : 1) + static_cast<int>(!tests.preferred);
+      if (tests.alternativesInWindow == MaxAlternativePairs) {
+        tests.pairing = PairingClasses - 1;
+      }
+    }
+    return tests;
+  }
+
+  bool acceptsStudy(PairTests const& tests) const
+  {
+    if ((tests.qSame >= 0. && tests.qSame < study.f0PiQMinSame.value) ||
+        (tests.qOpposite >= 0. && tests.qOpposite < study.f0PiQMinOpposite.value)) {
+      return false;
+    }
+    if (study.f0PiPairingMode.value == ClosestPair) {
+      return tests.preferred;
+    }
+    return study.f0PiPairingMode.value != VetoOtherPair || tests.alternativesInWindow == 0;
+  }
+
+  struct TripletMatch {
+    TripletTruth tag = TripletTruth::Unmatched;
+    int parentPdg = 0;
+  };
+
+  TripletMatch matchTriplet(TrackCandidate const& first, TrackCandidate const& second, TrackCandidate const& bachelor) const
+  {
+    auto const& one = first.truth;
+    auto const& two = second.truth;
+    auto const& third = bachelor.truth;
+    if (one.id < 0 || two.id < 0 || third.id < 0 || one.collisionId < 0 ||
+        one.collisionId != two.collisionId || one.collisionId != third.collisionId) {
+      return {};
+    }
+    if (one.id == two.id || one.id == third.id || two.id == third.id) {
+      return {TripletTruth::RepeatedLabel};
+    }
+    if (!identified(first, PdgPion) || !identified(second, PdgPion) || !identified(bachelor, PdgPion)) {
+      return {TripletTruth::Misidentified};
+    }
+    if (trueF0(first, second)) {
+      for (auto const& link : one.f0Ancestors) {
+        if (std::find(two.parents.begin(), two.parents.end(), std::make_pair(link.f0Id, resolvedF0Code)) != two.parents.end() &&
+            std::find(third.pionParents.begin(), third.pionParents.end(), std::make_pair(link.parentId, link.parentPdg)) != third.pionParents.end()) {
+          return {TripletTruth::CommonParent, link.parentPdg};
+        }
+      }
+      return {TripletTruth::TruePair};
+    }
+    return {trueF0(first, bachelor) || trueF0(second, bachelor) ? TripletTruth::OtherPair : TripletTruth::OtherPions};
+  }
+
+  static void fillDetail(std::shared_ptr<THn> const& map, std::initializer_list<double> coordinates)
+  {
+    map->Fill(coordinates.begin());
+  }
+
+  void studyDipion(StudyMaps& maps, TrackCandidate const& first, TrackCandidate const& second,
+                   FourVector const& dipion, Event const& event, std::deque<Event> const& pool, float mult, bool mc)
+  {
+    const auto mass = dipion.M();
+    const bool massSeed = study.enableF0PiControls.value && mass >= F0PiDipionMassMin && mass < F0PiDipionMassMax;
+    const bool proxySeed = study.enableKstarMassSplit.value && mass >= dipionMassMin.value && mass < dipionMassMax.value;
+    if ((!massSeed && !proxySeed) || !first.sharedClustersOK || !second.sharedClustersOK) {
+      return;
+    }
+    const auto proxy = constituent(dipion);
+    const int category = chargeCategory(first.sign, second.sign);
+    const bool applyTests = study.f0PiQMinSame.value > 0. || study.f0PiQMinOpposite.value > 0. || study.f0PiPairingMode.value != 0;
+    const bool detailMass = study.enableF0PiDetails.value && mass >= ControlDipionMin && mass < ControlDipionMax;
+    const bool tagged = mc && trueF0(first, second);
+    auto fill = [&](TrackCandidate const& bachelor, bool mixed) {
+      if ((!mixed && (first.id == bachelor.id || second.id == bachelor.id)) || !bachelor.sharedClustersOK ||
+          !separated(first, bachelor) || !separated(second, bachelor)) {
+        return;
+      }
+      const auto pion = bachelor.vector(constants::physics::MassPionCharged);
+      const auto triplet = dipion + pion;
+      const auto candidate = proxy + pion;
+      bool useMass = massSeed && triplet.M() >= F0PiMassMin && triplet.M() < F0PiMassMax && std::abs(triplet.Rapidity()) < f0PiYMax.value;
+      // Do not impose a three-pion mass or rapidity preselection on the proxy.
+      bool useProxy = proxySeed && std::abs(candidate.Rapidity()) < proxyYMax.value;
+      if (!useMass && !useProxy) {
+        return;
+      }
+      const double assignment = 2 * category + (bachelor.sign > 0 ? 1 : 0);
+      const double charge = category;
+      const bool massDetail = useMass && detailMass && triplet.Pt() < study.f0PiControlPtMax.value;
+      const bool proxyDetail = useProxy && detailMass && candidate.Pt() < study.f0PiControlPtMax.value;
+      PairTests massCuts, proxyCuts;
+      if (massDetail || (useMass && applyTests)) {
+        massCuts = pairTests(first, second, bachelor, pion, mass, false, mixed);
+        useMass = acceptsStudy(massCuts);
+      }
+      if (proxyDetail || (useProxy && applyTests)) {
+        proxyCuts = pairTests(first, second, bachelor, pion, mass, true, mixed);
+        useProxy = acceptsStudy(proxyCuts);
+      }
+      const double region = gateRegion(triplet);
+      if (useMass) {
+        fillSparse(maps.mass[mixed], {triplet.M(), mass, triplet.Pt(), mult, charge, static_cast<double>(bachelor.sign)});
+        if (massDetail) {
+          fillDetail(maps.q[mixed], {triplet.M(), mass, assignment, massCuts.qSame, massCuts.qOpposite});
+          fillDetail(maps.pairing[mixed], {triplet.M(), mass, assignment, static_cast<double>(massCuts.pairing)});
+          if (inPairWindow(mass)) {
+            fillDetail(maps.dalitz[mixed], {triplet.M(), massCuts.massA, massCuts.massB, assignment});
+          }
+        }
+      }
+      if (useProxy) {
+        fillSparse(maps.gate[mixed], {candidate.M(), candidate.Pt(), mass, mult, charge, region});
+        if (proxyDetail) {
+          fillDetail(maps.proxyQ[mixed], {candidate.M(), mass, assignment, proxyCuts.qSame, proxyCuts.qOpposite});
+          fillDetail(maps.proxyPairing[mixed], {candidate.M(), mass, assignment, static_cast<double>(proxyCuts.pairing)});
+        }
+      }
+      if (!mc || (!useMass && !useProxy)) {
+        return;
+      }
+      if (tagged && useMass) {
+        fillSparse(maps.massTruePair[mixed], {triplet.M(), mass, triplet.Pt()});
+      }
+      if (tagged && useProxy) {
+        fillSparse(maps.gateTruePair[mixed], {candidate.M(), candidate.Pt(), mass, region});
+      }
+      if (mixed) {
+        return;
+      }
+      const auto match = matchTriplet(first, second, bachelor);
+      const double tag = static_cast<double>(match.tag);
+      if (useMass) {
+        fillSparse(maps.massTruth, {triplet.M(), mass, triplet.Pt(), charge, tag});
+        if (match.tag == TripletTruth::CommonParent) {
+          fillSparse(maps.chainPdg, {triplet.M(), static_cast<double>(std::abs(match.parentPdg)), match.parentPdg > 0 ? 1. : -1.});
+        }
+      }
+      if (useProxy) {
+        fillSparse(maps.gateTruth, {candidate.M(), candidate.Pt(), mass, charge, region, tag});
+      }
+      if ((maps.massResponse || maps.gateResponse) && match.tag < TripletTruth::Misidentified) {
+        const auto truthPion = [](TruthInfo const& p) {
+          return FourVector{p.px, p.py, p.pz, constants::physics::MassPionCharged};
+        };
+        const auto genDipion = truthPion(first.truth) + truthPion(second.truth);
+        const auto genBachelor = truthPion(bachelor.truth);
+        const auto genTriplet = genDipion + genBachelor;
+        if (useMass) {
+          maps.massResponse->Fill(genTriplet.M(), triplet.M(), tag);
+          maps.ptResponse->Fill(genTriplet.Pt(), triplet.Pt(), tag);
+        }
+        if (useProxy) {
+          const auto genProxy = constituent(genDipion) + genBachelor;
+          maps.proxyMassResponse->Fill(genProxy.M(), candidate.M(), tag);
+          maps.proxyPtResponse->Fill(genProxy.Pt(), candidate.Pt(), tag);
+          maps.gateResponse->Fill(gateRegion(genTriplet), region, tag);
+        }
+      }
+    };
+    for (auto const& bachelor : event.pions) {
+      fill(bachelor, false);
+    }
+    for (auto const& previous : pool) {
+      for (auto const& bachelor : previous.pions) {
+        fill(bachelor, true);
+      }
+    }
+  }
+
   void fillF0Pi(FourVector const& dipion, double dipionMass, TrackCandidate const& first, TrackCandidate const& second,
                 std::vector<TrackCandidate> const& bachelors, float mult, bool mixed)
   {
@@ -900,6 +1381,14 @@ struct F0phiproxy {
     std::map<MixingKey, std::deque<Event>> pools;
     const std::deque<Event> emptyPool;
     for (auto const& collision : collisions) {
+      int fold = -1;
+      if (study.f0PiNFolds.value > 0) {
+        const auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
+        fold = eventFold(bc.runNumber(), bc.globalBC());
+        if (fold == study.f0PiOmitFold.value) {
+          continue;
+        }
+      }
       const float npv = collision.multNTracksPVeta1();
       const float mult = useFT0M.value ? collision.centFT0M() : npv;
       const bool validActivity = useFT0M.value ? ft0mStatus(mult) == 0 : std::isfinite(mult) && mult >= 0.f;
@@ -949,6 +1438,12 @@ struct F0phiproxy {
         mixPartnersByActivity->Fill(mult, activePool->size());
       }
       auto const& pool = activePool ? *activePool : emptyPool;
+      if (studiesEnabled() && hasStudyPartners(pool)) {
+        studyOutput.recoEvents->Fill(mult);
+        if (studyOutput.recoFolds) {
+          studyOutput.recoFolds->Fill(fold);
+        }
+      }
       Event event;
       auto selected = tracks.sliceBy(slice, collision.globalIndex());
       for (auto const& track : selected) {
@@ -983,6 +1478,10 @@ struct F0phiproxy {
         const bool kaonAccepted = accepted.second;
         fillPIDSelectionQA(track.pt(), mult, tof, track.tpcNSigmaPi(), track.tofNSigmaPi(), track.tpcNSigmaKa(), track.tofNSigmaKa(), pionPIDAccepted, kaonPIDAccepted, pionAccepted, kaonAccepted);
         if (pionAccepted) {
+          if (studiesEnabled() && study.f0PiMaxTPCSharedFraction.value >= 0.) {
+            const double fraction = track.tpcFractionSharedCls();
+            candidate.sharedClustersOK = std::isfinite(fraction) && fraction >= 0. && fraction <= study.f0PiMaxTPCSharedFraction.value;
+          }
           event.pions.push_back(candidate);
         }
         if (kaonAccepted) {
@@ -1008,6 +1507,11 @@ struct F0phiproxy {
     }
   }
 
+  bool hasStudyPartners(std::deque<Event> const& pool) const
+  {
+    return pool.size() >= static_cast<size_t>(study.f0PiMinPartners.value);
+  }
+
   void fillDipions(Event const& event, std::deque<Event> const& pool, float mult, bool mc)
   {
     for (size_t i = 0; i < event.pions.size(); ++i) {
@@ -1023,6 +1527,9 @@ struct F0phiproxy {
         if (mc && trueF0(first, second)) {
           recoTrueF0->Fill(mass, pair.Pt());
           fillSparse(recoTrueF0ByActivity, {mass, pair.Pt(), mult});
+        }
+        if (studiesEnabled() && hasStudyPartners(pool)) {
+          studyDipion(studyOutput.reco, first, second, pair, event, pool, mult, mc);
         }
         if (enableF0PiStudy.value && mass >= F0PiDipionMassMin && mass < F0PiDipionMassMax) {
           fillF0Pi(pair, mass, first, second, event.pions, mult, false);
@@ -1051,17 +1558,23 @@ struct F0phiproxy {
     }
   }
 
-  void fillGenerated(Event const& event)
+  void fillGenerated(Event const& event, std::deque<Event> const& pool = {}, float nch = 0.f)
   {
     for (size_t i = 0; i < event.pions.size(); ++i) {
       auto const& first = event.pions[i];
       for (size_t j = i + 1; j < event.pions.size(); ++j) {
         auto const& second = event.pions[j];
-        if (first.sign == second.sign) {
+        if (!studiesEnabled() && first.sign == second.sign) {
           continue;
         }
         const auto pair = first.vector(constants::physics::MassPionCharged) + second.vector(constants::physics::MassPionCharged);
         if (std::abs(pair.Rapidity()) >= dipionYMax.value) {
+          continue;
+        }
+        if (studiesEnabled() && hasStudyPartners(pool)) {
+          studyDipion(studyOutput.gen, first, second, pair, event, pool, nch, true);
+        }
+        if (first.sign == second.sign) {
           continue;
         }
         const bool tagged = trueF0(first, second);
@@ -1133,23 +1646,42 @@ struct F0phiproxy {
   }
   PROCESS_SWITCH(F0phiproxy, processMCReco, "Data-identical reconstruction with truth components and responses", false);
 
-  void processMCGen(aod::McCollision const& collision, aod::McParticles const& particles)
+  // DPL invokes run once per dataframe before the per-collision generator callback.
+  void run(ProcessingContext&)
   {
+    studyOutput.genPools.clear();
+  }
+
+  void processMCGen(aod::McCollision const& collision, aod::McParticles const& particles, aod::BCs const&)
+  {
+    int fold = -1;
+    if (study.f0PiNFolds.value > 0) {
+      if (!collision.has_bc()) {
+        throw std::runtime_error("MC collision without a BC cannot enter a run/BC resampling group");
+      }
+      const auto bc = collision.bc();
+      fold = eventFold(bc.runNumber(), bc.globalBC());
+      if (fold == study.f0PiOmitFold.value) {
+        return;
+      }
+    }
     histos.fill(HIST("hMCGenEventSelection"), 1.);
     if (std::abs(collision.posZ()) >= vertexMax.value) {
       return;
     }
     histos.fill(HIST("hMCGenEventSelection"), 2.);
-    bool inel = false;
+    int nch = 0;
     for (auto const& particle : particles) {
       // O2 ASoA row iterators and their end sentinel are not STL input iterators.
       // cppcheck-suppress useStlAlgorithm
       if (particle.isPhysicalPrimary() && std::abs(particle.eta()) < 1.f && chargeFromPdg(particle.pdgCode()) != 0) {
-        inel = true;
-        break;
+        ++nch;
+        if (!studiesEnabled()) {
+          break;
+        }
       }
     }
-    if (requireINELgt0.value && !inel) {
+    if (requireINELgt0.value && nch == 0) {
       return;
     }
     histos.fill(HIST("hMCGenEventSelection"), 3.);
@@ -1165,7 +1697,40 @@ struct F0phiproxy {
     }
     // Unweighted primary-daughter fiducial spectra, with no detector selection.
     // Native f0 truth is not a resonance-fed coalescence ancestry tag.
-    fillGenerated(event);
+    if (!studiesEnabled()) {
+      fillGenerated(event);
+      return;
+    }
+    auto countStudyEvent = [&]() {
+      studyOutput.genEvents->Fill(nch);
+      if (studyOutput.genFolds) {
+        studyOutput.genFolds->Fill(fold);
+      }
+    };
+    if (!mixingEnabled() || !collision.has_bc()) {
+      if (studyOutput.genPartners) {
+        studyOutput.genPartners->Fill(0.);
+      }
+      if (study.f0PiMinPartners.value == 0) {
+        countStudyEvent();
+      }
+      fillGenerated(event, {}, nch);
+      return;
+    }
+    auto& pool = studyOutput.genPools[mixingKey(collision.bc().runNumber(), collision.posZ(), nch, true)];
+    studyOutput.genPartners->Fill(pool.size());
+    if (hasStudyPartners(pool)) {
+      countStudyEvent();
+    }
+    fillGenerated(event, pool, nch);
+    // Only bachelor momenta and charge are needed for mixing. Never compare labels across events.
+    for (size_t i = 0; i < event.pions.size(); ++i) {
+      event.pions[i].truth = {};
+    }
+    pool.push_back({std::move(event.pions), {}});
+    if (pool.size() > static_cast<size_t>(mixDepth.value)) {
+      pool.pop_front();
+    }
   }
   PROCESS_SWITCH(F0phiproxy, processMCGen, "Independent generated fiducial spectra and exact common-parent tags", false);
 };
