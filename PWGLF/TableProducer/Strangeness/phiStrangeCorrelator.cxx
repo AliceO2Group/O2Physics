@@ -426,8 +426,8 @@ struct PhiMesonCandProducer {
 };
 
 struct V0ReducedCandProducer {
-  using V0Type = o2::pwglf::phistrangeselection::V0Type;
-  using enum o2::pwglf::phistrangeselection::V0Type;
+  using AssocPartType = o2::pwglf::phistrangeselection::AssocPartType;
+  using enum o2::pwglf::phistrangeselection::AssocPartType;
   static constexpr std::array<std::string_view, 3> V0TypeLabels{"K0S", "Lambda", "AntiLambda"};
 
   // Produce the table with the V0 candidates information
@@ -479,8 +479,8 @@ struct V0ReducedCandProducer {
   using FilteredV0s = o2::pwglf::phistrangeselection::FilteredV0s;
   using FilteredMCV0s = o2::pwglf::phistrangeselection::FilteredMCV0s;
 
-  using V0DauTracks = o2::pwglf::phistrangeselection::V0DauTracks;
-  using V0DauMCTracks = o2::pwglf::phistrangeselection::V0DauMCTracks;
+  using DauTracks = o2::pwglf::phistrangeselection::DauTracks;
+  using DauMCTracks = o2::pwglf::phistrangeselection::DauMCTracks;
 
   void init(InitContext&)
   {
@@ -505,15 +505,14 @@ struct V0ReducedCandProducer {
     histos.add("h2AntiLambdaFromNeutralXi", "#bar{#Lambda} from #bar{#Xi}^{0}", kTH2F, {binnedpTLambdaAxis, binnedpTXiAxis});
   }
 
-  template <bool isMC, V0Type v0Type, typename TV0, typename TColl>
+  template <bool isMC, AssocPartType v0Type, typename TV0, typename TColl>
   void processV0Type(TColl const& collision, TV0 const& v0, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
   {
     if (!isV0TypeActive[v0Type]) {
       return;
     }
 
-    using V0DauTrackType = std::conditional_t<isMC, V0DauMCTracks, V0DauTracks>;
-    if (!o2::pwglf::phistrangeselection::selectV0<isMC, v0Type, V0DauTrackType>(v0, collision, v0SelectionOpts)) {
+    if (!o2::pwglf::phistrangeselection::selectV0<isMC, v0Type>(v0, collision, v0SelectionOpts)) {
       return;
     }
 
@@ -524,35 +523,24 @@ struct V0ReducedCandProducer {
 
       const auto& mcParticles = mcParticlesOpt->get();
       const auto& v0McParticle = mcParticles.rawIteratorAt(v0.mcParticleId());
-      // if (v0McParticle.pdgCode() != getPdgCode<v0Type>() || !v0McParticle.isPhysicalPrimary()) {
-      // return;
-      //}
-      if (v0McParticle.pdgCode() != o2::pwglf::phistrangeselection::getV0PdgCode<v0Type>()) {
+      if (v0McParticle.pdgCode() != o2::pwglf::phistrangeselection::getPdgCode<v0Type>()) {
         return;
       }
 
-      // Only primary Xi as mothers, as the denominators of phi-strange-correlation count: a Xi from an Omega decay is
-      // part of the Omega's feed-down, not of the measured Xi yield
-      if constexpr (v0Type == kLambda) {
-        if (v0.has_mcMotherParticle()) {
-          auto v0McMotherParticle = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
-          if (v0McMotherParticle.isPhysicalPrimary()) {
-            if (v0McMotherParticle.pdgCode() == PDG_t::kXiMinus) {
-              histos.fill(HIST("h2LambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
-            } else if (v0McMotherParticle.pdgCode() == o2::constants::physics::Pdg::kXi0) {
-              histos.fill(HIST("h2LambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
+      // Before the primary check: the Lambda from a Xi is a secondary
+      if constexpr (v0Type == kLambda || v0Type == kAntiLambda) {
+        if (const auto mother = o2::pwglf::phistrangeselection::feedDownXiMother<v0Type>(v0, mcParticles)) {
+          const auto fillFeedDown = [&](auto histChargedXi, auto histNeutralXi) {
+            if (mother->isCharged) {
+              histos.fill(histChargedXi, v0McParticle.pt(), mother->pt);
+            } else {
+              histos.fill(histNeutralXi, v0McParticle.pt(), mother->pt);
             }
-          }
-        }
-      } else if constexpr (v0Type == kAntiLambda) {
-        if (v0.has_mcMotherParticle()) {
-          auto v0McMotherParticle = mcParticles.rawIteratorAt(v0.mcMotherParticleId());
-          if (v0McMotherParticle.isPhysicalPrimary()) {
-            if (v0McMotherParticle.pdgCode() == PDG_t::kXiPlusBar) {
-              histos.fill(HIST("h2AntiLambdaFromChargedXi"), v0McParticle.pt(), v0McMotherParticle.pt());
-            } else if (v0McMotherParticle.pdgCode() == -o2::constants::physics::Pdg::kXi0) {
-              histos.fill(HIST("h2AntiLambdaFromNeutralXi"), v0McParticle.pt(), v0McMotherParticle.pt());
-            }
+          };
+          if constexpr (v0Type == kLambda) {
+            fillFeedDown(HIST("h2LambdaFromChargedXi"), HIST("h2LambdaFromNeutralXi"));
+          } else {
+            fillFeedDown(HIST("h2AntiLambdaFromChargedXi"), HIST("h2AntiLambdaFromNeutralXi"));
           }
         }
       }
@@ -584,14 +572,14 @@ struct V0ReducedCandProducer {
     }
   }
 
-  template <bool isMC, V0Type... Types, typename TColl, typename TV0>
+  template <bool isMC, AssocPartType... Types, typename TColl, typename TV0>
   void evaluateAllHypotheses(TColl const& collision, TV0 const& v0, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
   {
     (processV0Type<isMC, Types>(collision, v0, mcParticlesOpt), ...);
   }
 
-  // void processData(SelCollisions::iterator const& collision, FilteredV0s const& V0s, V0DauTracks const&)
-  void processData(FilteredSelCollisions::iterator const& collision, FilteredV0s const& V0s, V0DauTracks const&)
+  // void processData(SelCollisions::iterator const& collision, FilteredV0s const& V0s, DauTracks const&)
+  void processData(FilteredSelCollisions::iterator const& collision, FilteredV0s const& V0s, DauTracks const&)
   {
     for (const auto& v0 : V0s) {
       evaluateAllHypotheses<false, kK0S, kLambda, kAntiLambda>(collision, v0);
@@ -600,8 +588,8 @@ struct V0ReducedCandProducer {
 
   PROCESS_SWITCH(V0ReducedCandProducer, processData, "Process function to select reduced K0S candidates in Data or in McReco (w/o McTruth) analysis", true);
 
-  // void processMCReco(SimCollisions::iterator const& collision, FilteredMCV0s const& V0s, V0DauMCTracks const&, aod::McParticles const& mcParticles)
-  void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCV0s const& V0s, V0DauMCTracks const&, aod::McParticles const& mcParticles)
+  // void processMCReco(SimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
+  void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
     for (const auto& v0 : V0s) {
       evaluateAllHypotheses<true, kK0S, kLambda, kAntiLambda>(collision, v0, mcParticles);
@@ -612,12 +600,11 @@ struct V0ReducedCandProducer {
 };
 
 struct CascadeReducedCandProducer {
-  enum CascadeType { kXi = 0,
-                     kAntiXi,
-                     kOmega,
-                     kAntiOmega };
+  using AssocPartType = o2::pwglf::phistrangeselection::AssocPartType;
+  using enum o2::pwglf::phistrangeselection::AssocPartType;
+  static constexpr std::array<std::string_view, 2> CascadeTypeLabels{"Xi", "Omega"};
 
-  // Produce the table with the Xi candidates information
+  // Produce the table with the cascade candidates information
   Produces<aod::XiReducedCandidatesData> xiReducedCandidatesData;
   Produces<aod::XiReducedCandidatesMcReco> xiReducedCandidatesMcReco;
 
@@ -629,79 +616,24 @@ struct CascadeReducedCandProducer {
   // Configurable on multiplicity bins
   Configurable<std::vector<double>> binsMult{"binsMult", {0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Multiplicity bin limits"};
 
-  // Configurables for tracks selection
+  // The cuts, shared with phi-strange-correlation, which can apply them itself instead of reading the reduced tables
+  o2::pwglf::phistrangeselection::CascadeSelectionConfigurables cascadeSelectionOpts;
+
+  // The species written to the reduced tables: those phi-strange-correlation reads from them, not those it selects itself
+  Configurable<std::vector<std::string>> activeCascadeTypes{"activeCascadeTypes", {"Xi", "Omega"}, "Cascade species written to the reduced tables, any of: Xi, Omega"};
+  std::array<bool, CascadeTypeLabels.size()> isCascadeTypeActive{}; // from activeCascadeTypes, in init
+
   struct : ConfigurableGroup {
-    Configurable<float> etaMax{"etaMax", 0.8f, "eta max"};
-    Configurable<float> nSigmaCutTPCSecPion{"nSigmaCutTPCSecPion", 4.0f, "Value of the TPC Nsigma cut for secondary Pions"};
-    Configurable<float> nSigmaCutTPCSecKaon{"nSigmaCutTPCSecKaon", 4.0f, "Value of the TPC Nsigma cut for secondary Kaons"};
-    Configurable<float> nSigmaCutTPCSecProton{"nSigmaCutTPCSecProton", 4.0f, "Value of the TPC Nsigma cut for secondary Protons"};
-
-    Configurable<int> minTPCnClsFound{"minTPCnClsFound", 70, "min number of found TPC clusters"};
-    Configurable<int> minNCrossedRowsTPC{"minNCrossedRowsTPC", 70, "min number of TPC crossed rows"};
-    Configurable<float> maxChi2TPC{"maxChi2TPC", 4.0f, "max chi2 per cluster TPC"};
-  } trackConfigs;
-
-  // Configurables for Cascade selection. The defaults are those of the Xi and Omega analysis in pp at 13.6 TeV
-  // (ALICE-ANA-2026-1446, Table 3)
-  struct : ConfigurableGroup {
-    Configurable<float> dcaBachToPV{"dcaBachToPV", 0.05f, "DCA Bach To PV"};
-
-    // The cuts of the note that the trains have not applied so far, each with its own switch, off by default
-    Configurable<bool> applyDcaV0ToPVCut{"applyDcaV0ToPVCut", false, "Apply the minimum DCA of the V0 to the PV (dcaV0ToPVXi, dcaV0ToPVOmega)"};
-    Configurable<bool> applyBachBaryonCut{"applyBachBaryonCut", false, "Apply the minimum DCAxy to the PV of the bachelor-baryon pair (dcaBachBaryonXi, dcaBachBaryonOmega)"};
-    Configurable<bool> applyLambdaMassWindow{"applyLambdaMassWindow", false, "Apply the Lambda mass window to the V0 (massWindowLambdaXi, massWindowLambdaOmega)"};
-    Configurable<bool> applyCtauCut{"applyCtauCut", false, "Apply the proper decay length cuts (ctauXi, ctauOmega)"};
-    Configurable<bool> vetoXiInOmega{"vetoXiInOmega", false, "Reject Omega candidates within rejMassXiInOmega of the Xi mass"};
-
-    Configurable<float> yAcceptance{"yAcceptance", 0.5f, "Rapidity acceptance"};
-
-    // Xi
-    Configurable<float> dcaPosToPVXi{"dcaPosToPVXi", 0.06f, "Xi: DCA Pos To PV"};
-    Configurable<float> dcaNegToPVXi{"dcaNegToPVXi", 0.06f, "Xi: DCA Neg To PV"};
-    Configurable<float> dcaV0DauXi{"dcaV0DauXi", 0.5f, "Xi: DCA V0 Daughters"};
-    Configurable<float> dcaCascDauXi{"dcaCascDauXi", 0.25f, "Xi: DCA Cascade Daughters (bachelor and V0)"};
-    Configurable<float> dcaV0ToPVXi{"dcaV0ToPVXi", 0.03f, "Xi: DCA V0 To PV"};
-    Configurable<float> dcaBachBaryonXi{"dcaBachBaryonXi", 0.02f, "Xi: minimum DCAxy to PV of the bachelor-baryon pair"};
-    Configurable<float> v0CosPAXi{"v0CosPAXi", 0.9876f, "Xi V0 CosPA"};
-    Configurable<float> cosPAXi{"cosPAXi", 0.9947f, "Xi CosPA"};
-    Configurable<float> v0RadiusXi{"v0RadiusXi", 1.2f, "V0 decay radius"};
-    Configurable<float> radiusXi{"radiusXi", 1.0f, "Xi decay radius"};
-    Configurable<float> massWindowLambdaXi{"massWindowLambdaXi", 0.0116f, "Xi: maximum |m(V0) - m(Lambda)| (GeV/c2)"};
-    Configurable<float> ctauXi{"ctauXi", 22.6f, "Xi: maximum proper decay length L m / p (cm); the note's 4.6 c tau, with c tau = 4.91 cm (PDG)"};
-
-    Configurable<float> minPtXi{"minPtXi", 0.8f, "Xi min pt"};
     Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4}, "pT bin limits for Xi"};
-
-    // Omega
-    Configurable<float> dcaPosToPVOmega{"dcaPosToPVOmega", 0.05f, "Omega: DCA Pos To PV"};
-    Configurable<float> dcaNegToPVOmega{"dcaNegToPVOmega", 0.05f, "Omega: DCA Neg To PV"};
-    Configurable<float> dcaV0DauOmega{"dcaV0DauOmega", 0.4f, "Omega: DCA V0 Daughters"};
-    Configurable<float> dcaCascDauOmega{"dcaCascDauOmega", 0.8f, "Omega: DCA Cascade Daughters (bachelor and V0)"};
-    Configurable<float> dcaV0ToPVOmega{"dcaV0ToPVOmega", 0.04f, "Omega: DCA V0 To PV"};
-    Configurable<float> dcaBachBaryonOmega{"dcaBachBaryonOmega", 0.015f, "Omega: minimum DCAxy to PV of the bachelor-baryon pair"};
-    Configurable<float> v0CosPAOmega{"v0CosPAOmega", 0.985f, "Omega V0 CosPA"};
-    Configurable<float> cosPAOmega{"cosPAOmega", 0.99f, "Omega CosPA"};
-    Configurable<float> v0RadiusOmega{"v0RadiusOmega", 1.2f, "V0 decay radius"};
-    Configurable<float> radiusOmega{"radiusOmega", 0.8f, "Omega decay radius"};
-    Configurable<float> massWindowLambdaOmega{"massWindowLambdaOmega", 0.0075f, "Omega: maximum |m(V0) - m(Lambda)| (GeV/c2)"};
-    Configurable<float> ctauOmega{"ctauOmega", 17.2f, "Omega: maximum proper decay length L m / p (cm); the note's 7 c tau, with c tau = 2.461 cm (PDG)"};
-    Configurable<float> rejMassXiInOmega{"rejMassXiInOmega", 0.01f, "Omega: reject candidates within this distance of the Xi mass (GeV/c2)"};
-
-    Configurable<float> minPtOmega{"minPtOmega", 0.8f, "Omega min pt"};
     Configurable<std::vector<double>> binspTOmega{"binspTOmega", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4}, "pT bin limits for Omega"};
   } cascadeConfigs;
-
-  // Constants
-  static constexpr double MassXi = o2::constants::physics::MassXiMinus;
-  static constexpr double MassOmega = o2::constants::physics::MassOmegaMinus;
-  static constexpr double MassLambda = o2::constants::physics::MassLambda0;
 
   // Filter on default selected collisions
   Filter collisionFilter = aod::lf_selection_event::selectionLevel >= static_cast<uint8_t>(aod::lf_selection_event::kDefault);
 
   // Defining filters on Cascades (cannot filter on dynamic columns); the cuts that differ between Xi and Omega are
-  // applied in selectionCascade
-  Filter cascadePreFilter = nabs(aod::cascdata::dcabachtopv) > cascadeConfigs.dcaBachToPV;
+  // applied in selectCascade
+  Filter cascadePreFilter = o2::pwglf::phistrangeselection::makeCascadePreFilter(cascadeSelectionOpts);
 
   // Defining the type of the collisions for data and MC
   using SelCollisions = soa::Join<aod::Collisions, aod::CentFT0Ms, aod::PVMults, aod::PhiStrangeEvtSelDataLike>;
@@ -711,14 +643,16 @@ struct CascadeReducedCandProducer {
   using FilteredSimCollisions = soa::Filtered<SimCollisions>;
 
   // Defining the type of the Cascades and corresponding daughter and bachelor tracks for data and MC
-  using FullCascades = soa::Filtered<aod::CascDatas>;
-  using FullMCCascades = soa::Filtered<soa::Join<aod::CascDatas, aod::McCascLabels>>;
+  using FilteredCascades = o2::pwglf::phistrangeselection::FilteredCascades;
+  using FilteredMCCascades = o2::pwglf::phistrangeselection::FilteredMCCascades;
 
-  using DauTracks = soa::Join<aod::TracksIU, aod::TracksExtra, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr>;
-  using DauMCTracks = soa::Join<DauTracks, aod::McTrackLabels>;
+  using DauTracks = o2::pwglf::phistrangeselection::DauTracks;
+  using DauMCTracks = o2::pwglf::phistrangeselection::DauMCTracks;
 
   void init(InitContext&)
   {
+    isCascadeTypeActive = o2::pwglf::phistrangeselection::activeByName(activeCascadeTypes.value, CascadeTypeLabels, "activeCascadeTypes");
+
     AxisSpec binnedmultAxis{std::vector<double>(binsMult), "centFT0M"};
     AxisSpec binnedpTXiAxis{std::vector<double>(cascadeConfigs.binspTXi), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTOmegaAxis{std::vector<double>(cascadeConfigs.binspTOmega), "#it{p}_{T} (GeV/#it{c})"};
@@ -729,178 +663,14 @@ struct CascadeReducedCandProducer {
     histos.add("h3OmegaCandidatesMass", "#Omega candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTOmegaAxis, massOmegaAxis});
   }
 
-  template <CascadeType cascadeType>
-  constexpr int getPdgCode()
-  {
-    if constexpr (cascadeType == kXi) {
-      return PDG_t::kXiMinus;
-    } else if constexpr (cascadeType == kAntiXi) {
-      return PDG_t::kXiPlusBar;
-    } else if constexpr (cascadeType == kOmega) {
-      return PDG_t::kOmegaMinus;
-    } else if constexpr (cascadeType == kAntiOmega) {
-      return PDG_t::kOmegaPlusBar;
-    } else {
-      static_assert(cascadeType == kXi || cascadeType == kAntiXi || cascadeType == kOmega || cascadeType == kAntiOmega, "Unsupported particle type in getPdgCode");
-      return 0;
-    }
-  }
-
-  // Single track selection for strangeness sector
-  template <typename T>
-  bool selectionTrackStrangeness(const T& track)
-  {
-    if (!track.hasTPC()) {
-      return false;
-    }
-    if (track.tpcNClsFound() < trackConfigs.minTPCnClsFound) {
-      return false;
-    }
-    if (track.tpcNClsCrossedRows() < trackConfigs.minNCrossedRowsTPC) {
-      return false;
-    }
-    if (track.tpcChi2NCl() > trackConfigs.maxChi2TPC) {
-      return false;
-    }
-
-    if (std::abs(track.eta()) > trackConfigs.etaMax) {
-      return false;
-    }
-    return true;
-  }
-
-  // Cascade selection
-  template <bool isMC, CascadeType cascadeType, typename T1, typename T2>
-  bool selectionCascade(const T1& cascade, const T2& collision)
-  {
-    if constexpr (cascadeType == kXi || cascadeType == kOmega) {
-      if (cascade.sign() > 0) {
-        return false; // Matter must have negative charge
-      }
-    } else {
-      if (cascade.sign() < 0) {
-        return false; // Anti-matter must have positive charge
-      }
-    }
-
-    using DauTrackType = std::conditional_t<isMC, DauMCTracks, DauTracks>;
-
-    const auto& posDaughterTrack = cascade.template posTrack_as<DauTrackType>();
-    const auto& negDaughterTrack = cascade.template negTrack_as<DauTrackType>();
-    const auto& bachDaughterTrack = cascade.template bachelor_as<DauTrackType>();
-
-    if (!selectionTrackStrangeness(posDaughterTrack) || !selectionTrackStrangeness(negDaughterTrack) || !selectionTrackStrangeness(bachDaughterTrack)) {
-      return false;
-    }
-
-    if constexpr (!isMC) {
-      if constexpr (cascadeType == kXi || cascadeType == kOmega) {
-        if (std::abs(posDaughterTrack.tpcNSigmaPr()) > trackConfigs.nSigmaCutTPCSecProton) {
-          return false;
-        }
-        if (std::abs(negDaughterTrack.tpcNSigmaPi()) > trackConfigs.nSigmaCutTPCSecPion) {
-          return false;
-        }
-      } else {
-        if (std::abs(posDaughterTrack.tpcNSigmaPi()) > trackConfigs.nSigmaCutTPCSecPion) {
-          return false;
-        }
-        if (std::abs(negDaughterTrack.tpcNSigmaPr()) > trackConfigs.nSigmaCutTPCSecProton) {
-          return false;
-        }
-      }
-
-      if constexpr (cascadeType == kXi || cascadeType == kAntiXi) {
-        if (std::abs(bachDaughterTrack.tpcNSigmaPi()) > trackConfigs.nSigmaCutTPCSecPion) {
-          return false;
-        }
-      } else if constexpr (cascadeType == kOmega || cascadeType == kAntiOmega) {
-        if (std::abs(bachDaughterTrack.tpcNSigmaKa()) > trackConfigs.nSigmaCutTPCSecKaon) {
-          return false;
-        }
-      }
-    }
-
-    if (std::abs(cascade.rapidity(cascadeType)) > cascadeConfigs.yAcceptance) {
-      return false;
-    }
-
-    constexpr bool IsXi = cascadeType == kXi || cascadeType == kAntiXi;
-    const float cutDcaPosToPV = IsXi ? cascadeConfigs.dcaPosToPVXi : cascadeConfigs.dcaPosToPVOmega;
-    const float cutDcaNegToPV = IsXi ? cascadeConfigs.dcaNegToPVXi : cascadeConfigs.dcaNegToPVOmega;
-    const float cutDcaV0Dau = IsXi ? cascadeConfigs.dcaV0DauXi : cascadeConfigs.dcaV0DauOmega;
-    const float cutDcaCascDau = IsXi ? cascadeConfigs.dcaCascDauXi : cascadeConfigs.dcaCascDauOmega;
-    const float cutDcaV0ToPV = IsXi ? cascadeConfigs.dcaV0ToPVXi : cascadeConfigs.dcaV0ToPVOmega;
-    const float cutDcaBachBaryon = IsXi ? cascadeConfigs.dcaBachBaryonXi : cascadeConfigs.dcaBachBaryonOmega;
-    const float cutV0CosPA = IsXi ? cascadeConfigs.v0CosPAXi : cascadeConfigs.v0CosPAOmega;
-    const float cutCosPA = IsXi ? cascadeConfigs.cosPAXi : cascadeConfigs.cosPAOmega;
-    const float cutV0Radius = IsXi ? cascadeConfigs.v0RadiusXi : cascadeConfigs.v0RadiusOmega;
-    const float cutRadius = IsXi ? cascadeConfigs.radiusXi : cascadeConfigs.radiusOmega;
-    const float cutMassWindowLambda = IsXi ? cascadeConfigs.massWindowLambdaXi : cascadeConfigs.massWindowLambdaOmega;
-    const float cutCtau = IsXi ? cascadeConfigs.ctauXi : cascadeConfigs.ctauOmega;
-    const float cutMinPt = IsXi ? cascadeConfigs.minPtXi : cascadeConfigs.minPtOmega;
-
-    const auto& pvx = collision.posX();
-    const auto& pvy = collision.posY();
-    const auto& pvz = collision.posZ();
-
-    if (std::abs(cascade.dcapostopv()) < cutDcaPosToPV || std::abs(cascade.dcanegtopv()) < cutDcaNegToPV) {
-      return false;
-    }
-    if (cascade.dcaV0daughters() > cutDcaV0Dau || cascade.dcacascdaughters() > cutDcaCascDau) {
-      return false;
-    }
-    if (cascadeConfigs.applyDcaV0ToPVCut && cascade.dcav0topv(pvx, pvy, pvz) < cutDcaV0ToPV) {
-      return false;
-    }
-    // The bachelor and the baryon of the V0, fitted by the builder as a pair (bachBaryonDCAxyToPV): in a true cascade
-    // they come from two decay vertices and the pair does not point to the PV; when it does, the two are likely the
-    // pion and proton of a primary Lambda, joined by an unrelated track into a fake cascade, and such candidates pile
-    // up in a structure in the invariant mass
-    if (cascadeConfigs.applyBachBaryonCut && std::abs(cascade.bachBaryonDCAxyToPV()) < cutDcaBachBaryon) {
-      return false;
-    }
-    if (cascade.v0cosPA(pvx, pvy, pvz) < cutV0CosPA) {
-      return false;
-    }
-    if (cascade.casccosPA(pvx, pvy, pvz) < cutCosPA) {
-      return false;
-    }
-    if (cascade.v0radius() < cutV0Radius) {
-      return false;
-    }
-    if (cascade.cascradius() < cutRadius) {
-      return false;
-    }
-    if (cascadeConfigs.applyLambdaMassWindow && std::abs(cascade.mLambda() - MassLambda) > cutMassWindowLambda) {
-      return false;
-    }
-    if constexpr (!IsXi) {
-      if (cascadeConfigs.vetoXiInOmega && std::abs(cascade.mXi() - MassXi) < cascadeConfigs.rejMassXiInOmega) {
-        return false;
-      }
-    }
-    // Proper decay length L m / p in cm, as for the V0s (ctauK0S, ctauLambda); computed here, since the cascade tables
-    // have no distovertotmom (only the V0 tables do)
-    if (cascadeConfigs.applyCtauCut) {
-      const float decayLength = std::hypot(cascade.x() - pvx, cascade.y() - pvy, cascade.z() - pvz);
-      const float properLength = decayLength * (IsXi ? MassXi : MassOmega) / std::hypot(cascade.px(), cascade.py(), cascade.pz());
-      if (properLength > cutCtau) {
-        return false;
-      }
-    }
-    if (cascade.pt() < cutMinPt) {
-      return false;
-    }
-
-    return true;
-  }
-
-  template <bool isMC, CascadeType cascadeType, typename TCascade, typename TColl>
+  template <bool isMC, AssocPartType cascadeType, typename TCascade, typename TColl>
   void processCascadeType(TColl const& collision, TCascade const& cascade, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
   {
-    // Cut on Cascade dynamic columns
-    if (!selectionCascade<isMC, cascadeType>(cascade, collision)) {
+    if (!isCascadeTypeActive[cascadeType - kXi]) { // CascadeTypeLabels starts at kXi, the first cascade of AssocPartType
+      return;
+    }
+
+    if (!o2::pwglf::phistrangeselection::selectCascade<isMC, cascadeType>(cascade, collision, cascadeSelectionOpts)) {
       return;
     }
 
@@ -911,46 +681,46 @@ struct CascadeReducedCandProducer {
 
       const auto& mcParticles = mcParticlesOpt->get();
       const auto& cascadeMcParticle = mcParticles.rawIteratorAt(cascade.mcParticleId());
-      if (cascadeMcParticle.pdgCode() != getPdgCode<cascadeType>() || !cascadeMcParticle.isPhysicalPrimary()) {
+      if (cascadeMcParticle.pdgCode() != o2::pwglf::phistrangeselection::expectedPdgCode<cascadeType>(cascade) || !cascadeMcParticle.isPhysicalPrimary()) {
         return;
       }
 
-      if constexpr (cascadeType == kXi || cascadeType == kAntiXi) {
+      if constexpr (cascadeType == kXi) {
         xiReducedCandidatesMcReco(collision.globalIndex(), cascade.mXi(), cascadeMcParticle.pt(), cascadeMcParticle.y(), cascadeMcParticle.phi());
-      } else if constexpr (cascadeType == kOmega || cascadeType == kAntiOmega) {
+      } else if constexpr (cascadeType == kOmega) {
         omegaReducedCandidatesMcReco(collision.globalIndex(), cascade.mOmega(), cascadeMcParticle.pt(), cascadeMcParticle.y(), cascadeMcParticle.phi());
       }
     } else {
-      if constexpr (cascadeType == kXi || cascadeType == kAntiXi) {
+      if constexpr (cascadeType == kXi) {
         histos.fill(HIST("h3XiCandidatesMass"), collision.centFT0M(), cascade.pt(), cascade.mXi());
         xiReducedCandidatesData(collision.globalIndex(), cascade.mXi(), cascade.pt(), cascade.yXi(), cascade.phi());
-      } else if constexpr (cascadeType == kOmega || cascadeType == kAntiOmega) {
+      } else if constexpr (cascadeType == kOmega) {
         histos.fill(HIST("h3OmegaCandidatesMass"), collision.centFT0M(), cascade.pt(), cascade.mOmega());
         omegaReducedCandidatesData(collision.globalIndex(), cascade.mOmega(), cascade.pt(), cascade.yOmega(), cascade.phi());
       }
     }
   }
 
-  template <bool isMC, CascadeType... cascadeTypes, typename TColl, typename TCascade>
+  template <bool isMC, AssocPartType... cascadeTypes, typename TColl, typename TCascade>
   void evaluateAllHypotheses(TColl const& collision, TCascade const& cascade, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
   {
     (processCascadeType<isMC, cascadeTypes>(collision, cascade, mcParticlesOpt), ...);
   }
 
   void
-    processData(FilteredSelCollisions::iterator const& collision, FullCascades const& cascades, DauTracks const&)
+    processData(FilteredSelCollisions::iterator const& collision, FilteredCascades const& cascades, DauTracks const&)
   {
     for (const auto& cascade : cascades) {
-      evaluateAllHypotheses<false, kXi, kAntiXi, kOmega, kAntiOmega>(collision, cascade);
+      evaluateAllHypotheses<false, kXi, kOmega>(collision, cascade);
     }
   }
 
   PROCESS_SWITCH(CascadeReducedCandProducer, processData, "Process function to select reduced Xi candidates in Data or in McReco (w/o McTruth) analysis", true);
 
-  void processMCReco(FilteredSimCollisions::iterator const& collision, FullMCCascades const& cascades, DauMCTracks const&, aod::McParticles const& mcParticles)
+  void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCCascades const& cascades, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
     for (const auto& cascade : cascades) {
-      evaluateAllHypotheses<true, kXi, kAntiXi, kOmega, kAntiOmega>(collision, cascade, mcParticles);
+      evaluateAllHypotheses<true, kXi, kOmega>(collision, cascade, mcParticles);
     }
   }
 
