@@ -303,8 +303,8 @@ struct F0phiproxy {
       int64_t parentId;
       int parentPdg;
     };
-    std::vector<DecayLink> f0Ancestors{};
-    std::vector<std::pair<int64_t, int>> pionParents{};
+    std::vector<DecayLink> f0Ancestors;
+    std::vector<std::pair<int64_t, int>> pionParents;
   };
   struct TrackCandidate {
     int64_t id = -1;
@@ -521,10 +521,10 @@ struct F0phiproxy {
     if (study.f0PiNFolds.value == 0) {
       return -1;
     }
-    const auto key = globalBC ^ (static_cast<uint64_t>(run) << 32);
+    const auto key = globalBC ^ (static_cast<uint64_t>(run) << 32U);
     constexpr uint64_t Multiplier = 11400714819323198485ULL;
-    const auto spread = (key * Multiplier) >> 32;
-    return static_cast<int>((spread * static_cast<uint64_t>(study.f0PiNFolds.value)) >> 32);
+    const auto spread = (key * Multiplier) >> 32U;
+    return static_cast<int>((spread * static_cast<uint64_t>(study.f0PiNFolds.value)) >> 32U);
   }
 
   void validateStudies() const
@@ -532,7 +532,7 @@ struct F0phiproxy {
     const auto& s = study;
     if (s.f0PiNFolds.value < 0 || s.f0PiNFolds.value == 1 || s.f0PiNFolds.value > MaxStudyFolds ||
         s.f0PiOmitFold.value < -1 || s.f0PiOmitFold.value >= s.f0PiNFolds.value ||
-        (s.f0PiNFolds.value && !studiesEnabled())) {
+        (s.f0PiNFolds.value != 0 && !studiesEnabled())) {
       throw std::runtime_error("Fold resampling needs an enabled study, 2 to 10000 groups and a valid omitted group");
     }
     if (!studiesEnabled()) {
@@ -935,7 +935,7 @@ struct F0phiproxy {
   template <typename TParticle>
   TruthInfo particleTruth(TParticle const& particle) const
   {
-    TruthInfo truth{.id = particle.globalIndex(), .collisionId = particle.mcCollisionId(), .pdg = particle.pdgCode(), .px = particle.px(), .py = particle.py(), .pz = particle.pz(), .primary = particle.isPhysicalPrimary(), .parents = {}};
+    TruthInfo truth{.id = particle.globalIndex(), .collisionId = particle.mcCollisionId(), .pdg = particle.pdgCode(), .px = particle.px(), .py = particle.py(), .pz = particle.pz(), .primary = particle.isPhysicalPrimary(), .parents = {}, .f0Ancestors = {}, .pionParents = {}};
     for (auto const& mother : particle.template mothers_as<aod::McParticles>()) {
       const int code = std::abs(mother.pdgCode());
       const bool trackParent = code == resolvedF0Code || code == PdgPhi || code == PdgKstar;
@@ -952,7 +952,7 @@ struct F0phiproxy {
         if (code == resolvedF0Code) {
           for (auto const& parent : mother.template mothers_as<aod::McParticles>()) {
             if (parent.mcCollisionId() == truth.collisionId && parent.template daughters_as<aod::McParticles>().size() == TwoBodyDaughters) {
-              truth.f0Ancestors.push_back({mother.globalIndex(), parent.globalIndex(), parent.pdgCode()});
+              truth.f0Ancestors.push_back({.f0Id = mother.globalIndex(), .parentId = parent.globalIndex(), .parentPdg = parent.pdgCode()});
             }
           }
         }
@@ -982,9 +982,9 @@ struct F0phiproxy {
   {
     return candidate.truth.id >= 0 && candidate.truth.pdg == candidate.sign * positiveCode;
   }
-  bool trueF0(TrackCandidate const& first, TrackCandidate const& second) const
+  bool trueF0(TrackCandidate const& daughterA, TrackCandidate const& daughterB) const
   {
-    return first.sign != second.sign && identified(first, PdgPion) && identified(second, PdgPion) && commonParent(first.truth, second.truth, resolvedF0Code);
+    return daughterA.sign != daughterB.sign && identified(daughterA, PdgPion) && identified(daughterB, PdgPion) && commonParent(daughterA.truth, daughterB.truth, resolvedF0Code);
   }
   static double truthPairPt(TruthInfo const& first, TruthInfo const& second)
   {
@@ -1011,6 +1011,7 @@ struct F0phiproxy {
     }
     const FourVector proxy = constituent(dipion);
     const int category = chargeCategory(first.sign, second.sign);
+    const auto mix = static_cast<size_t>(mixed);
     for (auto const& bachelor : bachelors) {
       if (!mixed && (bachelor.id == first.id || bachelor.id == second.id)) {
         continue;
@@ -1020,8 +1021,8 @@ struct F0phiproxy {
         continue;
       }
       // Neutral dipion: one entry per bachelor. There is no measured proxy-kaon charge.
-      fillSparse(compactProxy[channel][mixed], {pair.M(), pair.Pt(), dipion.M(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign), static_cast<double>(bachelor.hasTOF)});
-      fillSparse(fullProxy[channel][mixed], {pair.M(), pair.Pt(), dipion.M(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign), static_cast<double>(bachelor.hasTOF)});
+      fillSparse(compactProxy[channel][mix], {pair.M(), pair.Pt(), dipion.M(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign), static_cast<double>(bachelor.hasTOF)});
+      fillSparse(fullProxy[channel][mix], {pair.M(), pair.Pt(), dipion.M(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign), static_cast<double>(bachelor.hasTOF)});
       if (mc && !mixed) {
         const size_t truthClass = proxyTruthClass(first, second, bachelor, channel);
         mcReco.components[channel][truthClass]->Fill(pair.M(), pair.Pt());
@@ -1046,7 +1047,8 @@ struct F0phiproxy {
     if (std::abs(pair.Rapidity()) >= proxyYMax.value) {
       return;
     }
-    fillSparse(controls[channel][mixed][chargeCategory(first.sign, second.sign)], {pair.M(), pair.Pt(), mult});
+    const auto mix = static_cast<size_t>(mixed);
+    fillSparse(controls[channel][mix][chargeCategory(first.sign, second.sign)], {pair.M(), pair.Pt(), mult});
     const int parent = channel == Phi ? PdgPhi : PdgKstar;
     if (mc && !mixed && first.sign != second.sign && identified(first, PdgKaon) && identified(second, bachelorPdg(channel)) && commonParent(first.truth, second.truth, parent)) {
       mcReco.trueParent[channel]->Fill(pair.M(), pair.Pt());
@@ -1217,21 +1219,22 @@ struct F0phiproxy {
       return {};
     }
     if (one.id == two.id || one.id == third.id || two.id == third.id) {
-      return {TripletTruth::RepeatedLabel};
+      return {.tag = TripletTruth::RepeatedLabel};
     }
     if (!identified(first, PdgPion) || !identified(second, PdgPion) || !identified(bachelor, PdgPion)) {
-      return {TripletTruth::Misidentified};
+      return {.tag = TripletTruth::Misidentified};
     }
     if (trueF0(first, second)) {
       for (auto const& link : one.f0Ancestors) {
         if (std::find(two.parents.begin(), two.parents.end(), std::make_pair(link.f0Id, resolvedF0Code)) != two.parents.end() &&
             std::find(third.pionParents.begin(), third.pionParents.end(), std::make_pair(link.parentId, link.parentPdg)) != third.pionParents.end()) {
-          return {TripletTruth::CommonParent, link.parentPdg};
+          return {.tag = TripletTruth::CommonParent, .parentPdg = link.parentPdg};
         }
       }
-      return {TripletTruth::TruePair};
+      return {.tag = TripletTruth::TruePair};
     }
-    return {trueF0(first, bachelor) || trueF0(second, bachelor) ? TripletTruth::OtherPair : TripletTruth::OtherPions};
+    const bool alternativeF0 = trueF0(first, bachelor) || trueF0(second, bachelor);
+    return {.tag = alternativeF0 ? TripletTruth::OtherPair : TripletTruth::OtherPions};
   }
 
   static void fillDetail(std::shared_ptr<THn> const& map, std::initializer_list<double> coordinates)
@@ -1267,6 +1270,7 @@ struct F0phiproxy {
       if (!useMass && !useProxy) {
         return;
       }
+      const auto mix = static_cast<size_t>(mixed);
       const double assignment = 2 * category + (bachelor.sign > 0 ? 1 : 0);
       const double charge = category;
       const bool massDetail = useMass && detailMass && triplet.Pt() < study.f0PiControlPtMax.value;
@@ -1282,36 +1286,36 @@ struct F0phiproxy {
       }
       const double region = gateRegion(triplet);
       if (useMass) {
-        fillSparse(maps.mass[mixed], {triplet.M(), mass, triplet.Pt(), mult, charge, static_cast<double>(bachelor.sign)});
+        fillSparse(maps.mass[mix], {triplet.M(), mass, triplet.Pt(), mult, charge, static_cast<double>(bachelor.sign)});
         if (massDetail) {
-          fillDetail(maps.q[mixed], {triplet.M(), mass, assignment, massCuts.qSame, massCuts.qOpposite});
-          fillDetail(maps.pairing[mixed], {triplet.M(), mass, assignment, static_cast<double>(massCuts.pairing)});
+          fillDetail(maps.q[mix], {triplet.M(), mass, assignment, massCuts.qSame, massCuts.qOpposite});
+          fillDetail(maps.pairing[mix], {triplet.M(), mass, assignment, static_cast<double>(massCuts.pairing)});
           if (inPairWindow(mass)) {
-            fillDetail(maps.dalitz[mixed], {triplet.M(), massCuts.massA, massCuts.massB, assignment});
+            fillDetail(maps.dalitz[mix], {triplet.M(), massCuts.massA, massCuts.massB, assignment});
           }
         }
       }
       if (useProxy) {
-        fillSparse(maps.gate[mixed], {candidate.M(), candidate.Pt(), mass, mult, charge, region});
+        fillSparse(maps.gate[mix], {candidate.M(), candidate.Pt(), mass, mult, charge, region});
         if (proxyDetail) {
-          fillDetail(maps.proxyQ[mixed], {candidate.M(), mass, assignment, proxyCuts.qSame, proxyCuts.qOpposite});
-          fillDetail(maps.proxyPairing[mixed], {candidate.M(), mass, assignment, static_cast<double>(proxyCuts.pairing)});
+          fillDetail(maps.proxyQ[mix], {candidate.M(), mass, assignment, proxyCuts.qSame, proxyCuts.qOpposite});
+          fillDetail(maps.proxyPairing[mix], {candidate.M(), mass, assignment, static_cast<double>(proxyCuts.pairing)});
         }
       }
       if (!mc || (!useMass && !useProxy)) {
         return;
       }
       if (tagged && useMass) {
-        fillSparse(maps.massTruePair[mixed], {triplet.M(), mass, triplet.Pt()});
+        fillSparse(maps.massTruePair[mix], {triplet.M(), mass, triplet.Pt()});
       }
       if (tagged && useProxy) {
-        fillSparse(maps.gateTruePair[mixed], {candidate.M(), candidate.Pt(), mass, region});
+        fillSparse(maps.gateTruePair[mix], {candidate.M(), candidate.Pt(), mass, region});
       }
       if (mixed) {
         return;
       }
       const auto match = matchTriplet(first, second, bachelor);
-      const double tag = static_cast<double>(match.tag);
+      const auto tag = static_cast<double>(match.tag);
       if (useMass) {
         fillSparse(maps.massTruth, {triplet.M(), mass, triplet.Pt(), charge, tag});
         if (match.tag == TripletTruth::CommonParent) {
@@ -1354,6 +1358,7 @@ struct F0phiproxy {
                 std::vector<TrackCandidate> const& bachelors, float mult, bool mixed)
   {
     const int category = chargeCategory(first.sign, second.sign);
+    const auto mix = static_cast<size_t>(mixed);
     const bool matchProxySelection = category == 0 && dipionMass >= dipionMassMin.value && dipionMass < dipionMassMax.value;
     const FourVector proxy = constituent(dipion);
     for (auto const& bachelor : bachelors) {
@@ -1363,15 +1368,16 @@ struct F0phiproxy {
       const FourVector pion = bachelor.vector(constants::physics::MassPionCharged);
       const FourVector triplet = dipion + pion;
       const double mass = triplet.M();
-      if (!(mass >= F0PiMassMin && mass < F0PiMassMax && std::abs(triplet.Rapidity()) < f0PiYMax.value)) {
+      const bool accepted = mass >= F0PiMassMin && mass < F0PiMassMax && std::abs(triplet.Rapidity()) < f0PiYMax.value;
+      if (!accepted) {
         continue;
       }
       // Keep every dipion assignment, including both unlike-sign pairings of a charged triplet.
-      fillSparse(f0PiMassSpectra[mixed], {mass, dipionMass, triplet.Pt(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign)});
+      fillSparse(f0PiMassSpectra[mix], {mass, dipionMass, triplet.Pt(), mult, static_cast<double>(category), static_cast<double>(bachelor.sign)});
       if (matchProxySelection) {
         const FourVector proxyPair = proxy + pion;
         if (std::abs(proxyPair.Rapidity()) < proxyYMax.value) {
-          fillSparse(f0PiProxyMassSpectra[mixed], {mass, dipionMass, proxyPair.M(), proxyPair.Pt()});
+          fillSparse(f0PiProxyMassSpectra[mix], {mass, dipionMass, proxyPair.M(), proxyPair.Pt()});
         }
       }
     }
@@ -1730,7 +1736,7 @@ struct F0phiproxy {
     for (size_t i = 0; i < event.pions.size(); ++i) {
       event.pions[i].truth = {};
     }
-    pool.push_back({std::move(event.pions), {}});
+    pool.push_back({.pions = std::move(event.pions), .kaons = {}});
     if (pool.size() > static_cast<size_t>(mixDepth.value)) {
       pool.pop_front();
     }
