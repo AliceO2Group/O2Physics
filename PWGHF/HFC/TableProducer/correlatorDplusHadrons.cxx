@@ -948,10 +948,14 @@ struct HfCorrelatorDplusHadrons {
     Pair<SelCollisionsWithDplusMc, CandDplusMcGen, CandDplusMcGen, BinningTypeMcGen> const pairMcGen{corrBinningMcGen, numberEventsMixed, -1, collisions, tracksTuple, &cache};
     for (const auto& [c1, tracks1, c2, tracks2] : pairMcGen) {
       int poolBin = corrBinningMcGen.getBin(std::make_tuple(c1.posZ(), c1.multMCFT0A()));
-      for (const auto& [candidate, particleAssoc] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
+      for (const auto& [candidateMixed, particleAssocMixed] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
+        // the iterators of the mixed-event slices are not bound to the full McParticles table:
+        // retrieve the same particles from the full table before following daughter/mother indices
+        const auto candidate = mcParticles.rawIteratorAt(candidateMixed.globalIndex());
+        const auto particleAssoc = mcParticles.rawIteratorAt(particleAssocMixed.globalIndex());
         // same trigger selection as in the same-event analysis (runMcGenDplusHadronAnalysis)
         std::array<int, NDaughters> prongsId{};
-        if (!isSelectedDplusMcGen(candidate, tracks1, prongsId)) {
+        if (!isSelectedDplusMcGen(candidate, mcParticles, prongsId)) {
           continue;
         }
         if (std::abs(particleAssoc.eta()) > etaTrackMax || particleAssoc.pt() < ptTrackMin || particleAssoc.pt() > ptTrackMax) {
