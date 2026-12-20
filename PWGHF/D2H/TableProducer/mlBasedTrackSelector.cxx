@@ -483,6 +483,8 @@ struct HfTrackSelectorTagSelTracks {
     Configurable<double> thresholdScorePionXic{"thresholdScorePionXic", 0.0021, "min. score of the pion-from-Xic+ role"};
     Configurable<double> thresholdScoreKaonXic{"thresholdScoreKaonXic", 0.0052, "min. score of the kaon-from-Xic+ role"};
     Configurable<double> thresholdScoreProtonXic{"thresholdScoreProtonXic", 0.0087, "min. score of the proton-from-Xic+ role"};
+    // Above this track pT the role thresholds are not applied.
+    Configurable<float> ptMinBkgCutOnly{"ptMinBkgCutOnly", 1.e10f, "min. track pT above which the roles need only the background cut"};
     // ONNX runtime
     Configurable<bool> loadModelsFromCcdb{"loadModelsFromCcdb", false, "load the ONNX model from CCDB instead of a local path"};
     Configurable<std::string> mlModelPathCcdb{"mlModelPathCcdb", "path/to/ml/models/Tracks", "CCDB path of the track model"};
@@ -952,8 +954,13 @@ struct HfTrackSelectorTagSelTracks {
         if (config.fillHistograms) {
           registry.fill(HIST("hScoreBkg"), row.pt, scoreBkg);
         }
+        const bool bkgCutOnly = row.pt > config.ptMinBkgCutOnly;
         for (int iRole = 0; iRole < NTrackMlRoles && scoreBkg < config.thresholdScoreBkgMax; iRole++) {
           if (classesOfRole[iRole].empty()) {
+            continue;
+          }
+          if (bkgCutOnly) { // background cut only, passed already
+            SETBIT(isIdentifiedPid, iRole);
             continue;
           }
           float scoreRole{0.f};
