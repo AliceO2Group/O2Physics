@@ -782,7 +782,7 @@ struct FlowGfwV02 {
     bool isTofProton = false;
     if constexpr (requires { track.trackSel(); }) {
       // Nominal TPC bits start at kTpcPi and nominal TOF bits at kTofPi. One window is PidWindowBits wide.
-      const int shift = derivedPidWindow * aod::gfwtrack::PidWindowBits;
+      const auto shift = static_cast<unsigned int>(derivedPidWindow * aod::gfwtrack::PidWindowBits);
       const uint64_t trackSel = track.trackSel();
       isDetectedPion = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcPi) << shift)) != 0;
       isDetectedKaon = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcKa) << shift)) != 0;
@@ -1357,22 +1357,23 @@ struct FlowGfwV02 {
         }
       }
     }
-    if (cfgConsistentEventFlag & 1) {
+    const auto consistentEventFlag = static_cast<unsigned int>(cfgConsistentEventFlag);
+    if ((consistentEventFlag & 1u) != 0u) {
       if (!acceptedTracks.nPos || !acceptedTracks.nNeg) {
         return;
       }
     }
-    if (cfgConsistentEventFlag & 2) {
+    if ((consistentEventFlag & 2u) != 0u) {
       if (acceptedTracks.nFull < 4) { // o2-linter: disable=magic-number (at least four tracks in full acceptance)
         return;
       }
     }
-    if (cfgConsistentEventFlag & 4) {
+    if ((consistentEventFlag & 4u) != 0u) {
       if (acceptedTracks.nPos < 2 || acceptedTracks.nNeg < 2) { // o2-linter: disable=magic-number (at least two tracks in each subevent)
         return;
       }
     }
-    if (cfgConsistentEventFlag & 8) {
+    if ((consistentEventFlag & 8u) != 0u) {
       if (acceptedTracks.nPos < 2 || acceptedTracks.nMid < 2 || acceptedTracks.nNeg < 2) { // o2-linter: disable=magic-number (at least two tracks in all three subevents)
         return;
       }
