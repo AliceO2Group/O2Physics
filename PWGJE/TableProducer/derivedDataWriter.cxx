@@ -603,7 +603,7 @@ struct JetDerivedDataWriter {
       }
     }
   }
-  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", true);
+  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", false);
 
   void processClusters(soa::Join<aod::JCollisions, aod::JEMCCollisionLbs, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::JEMCTracks const& emcTracks, soa::Join<aod::JClusters, aod::JClusterPIs> const& clusters)
   {
