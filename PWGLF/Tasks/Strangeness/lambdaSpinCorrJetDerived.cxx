@@ -14,6 +14,7 @@
 ///
 /// Input: LambdaEvents, LambdaPairs and LambdaJets, produced by lambdaSpinCorrJetUpcProducer.cxx (processDataWithJets).
 /// Each stored jet points (array index) to the LambdaPairs rows that are its constituents.
+/// The jet pT is background subtracted, pT - rho * area (jetConfiguration.subtractRho).
 /// The Lambda selection and the pair observables are those of lambdaspincorrderived.cxx.
 ///
 /// \author Ravindra Singh <ravindra.singh@cern.ch>
@@ -98,8 +99,9 @@ struct LambdaSpinCorrJetDerived {
   struct : ConfigurableGroup {
     std::string prefix = "jetConfiguration";
     Configurable<std::vector<float>> jetRadii{"jetRadii", std::vector<float>{}, "Accepted jet radii R (empty: all radii stored by the producer); R is also an axis of the jet sparses"};
-    Configurable<float> jetPtMin{"jetPtMin", 5.f, "Minimum jet pT (GeV/c)"};
-    Configurable<float> jetPtMax{"jetPtMax", 1000.f, "Maximum jet pT (GeV/c)"};
+    Configurable<bool> subtractRho{"subtractRho", true, "Jet pT = pT - rho * area for the jet pT cut and axis (false: raw jet pT)"};
+    Configurable<float> jetPtMin{"jetPtMin", 5.f, "Minimum jet pT (GeV/c), background subtracted if subtractRho"};
+    Configurable<float> jetPtMax{"jetPtMax", 1000.f, "Maximum jet pT (GeV/c), background subtracted if subtractRho"};
     Configurable<float> jetEtaMax{"jetEtaMax", 0.9f, "Track acceptance |eta|, used for the jet eta cut"};
     Configurable<bool> useFiducialEta{"useFiducialEta", true, "Jet axis inside |eta| < jetEtaMax - R (false: |eta| < jetEtaMax)"};
     Configurable<float> maxDeltaRLambdaJet{"maxDeltaRLambdaJet", -1.f, "If > 0, also require DeltaR(Lambda, jet axis) < maxDeltaRLambdaJet"};
@@ -148,7 +150,9 @@ struct LambdaSpinCorrJetDerived {
 
   void init(InitContext&)
   {
-    histos.add("hJetPtR", "Selected jets;#it{p}_{T,jet} (GeV/#it{c});jet #it{R}", kTH2F, {{200, 0.0, 200.0}, {jetConfiguration.configThnAxisJetR}});
+    histos.add("hRhoCent", "Events with jets;centrality (%);#rho (GeV/#it{c} per unit area)", kTH2F, {{110, -5.0, 105.0}, {300, 0.0, 300.0}});
+    histos.add("hJetPtRawSub", "Jets in the R and #eta acceptance;#it{p}_{T,jet}^{raw} (GeV/#it{c});#it{p}_{T,jet}^{raw} - #rho#it{A} (GeV/#it{c});jet #it{R}", kTH3F, {{100, 0.0, 250.0}, {125, -50.0, 200.0}, {jetConfiguration.configThnAxisJetR}});
+    histos.add("hJetPtR", "Selected jets;#it{p}_{T,jet} (GeV/#it{c}, background subtracted if subtractRho);jet #it{R}", kTH2F, {{200, 0.0, 200.0}, {jetConfiguration.configThnAxisJetR}});
     histos.add("hJetEtaPhi", "Selected jets;#eta_{jet};#varphi_{jet}", kTH2F, {{40, -1.0, 1.0}, {72, 0.0, o2::constants::math::TwoPI}});
     histos.add("hNLambdaInJet", "Selected #Lambda/#bar{#Lambda} per selected jet;#it{N}_{#Lambda} in jet;#it{p}_{T,jet} (GeV/#it{c})", kTH2F, {{10, -0.5, 9.5}, {jetConfiguration.configThnAxisJetPt}});
     histos.add("hLambdaJetDeltaRZ", "#Lambda in selected jets;#Delta#it{R}(#Lambda, jet axis);#it{z} = #it{p}_{T,#Lambda}/#it{p}_{T,jet};jet #it{R}", kTH3F, {{100, 0.0, 1.0}, {50, 0.0, 1.0}, {jetConfiguration.configThnAxisJetR}});
@@ -287,8 +291,16 @@ struct LambdaSpinCorrJetDerived {
     return std::abs(c1.lambdaEta() - c2.lambdaEta()) <= etaMix;
   }
 
+  // jet pT used in the analysis: background subtracted (pT - rho * area) if jetConfiguration.subtractRho
   template <typename TJet>
-  bool selectJet(TJet const& jet)
+  float getJetPt(TJet const& jet)
+  {
+    return jetConfiguration.subtractRho ? jet.jetPtSub() : jet.jetPt();
+  }
+
+  // jet radius and eta acceptance
+  template <typename TJet>
+  bool isJetInAcceptance(TJet const& jet)
   {
     if (!jetConfiguration.jetRadii.value.empty()) {
       bool radiusAccepted = false;
@@ -302,11 +314,19 @@ struct LambdaSpinCorrJetDerived {
         return false;
       }
     }
-    if (jet.jetPt() < jetConfiguration.jetPtMin || jet.jetPt() > jetConfiguration.jetPtMax) {
-      return false;
-    }
     const float jetEtaMax = jetConfiguration.useFiducialEta ? jetConfiguration.jetEtaMax - jet.jetR() / JetRadiusScale : jetConfiguration.jetEtaMax.value;
     return std::abs(jet.jetEta()) < jetEtaMax;
+  }
+
+  template <typename TJet>
+  bool selectJet(TJet const& jet)
+  {
+    if (!isJetInAcceptance(jet)) {
+      return false;
+    }
+    histos.fill(HIST("hJetPtRawSub"), jet.jetPt(), jet.jetPtSub(), jet.jetR() / JetRadiusScale);
+    const float jetPt = getJetPt(jet);
+    return jetPt >= jetConfiguration.jetPtMin && jetPt <= jetConfiguration.jetPtMax;
   }
 
   // Lambda/AntiLambda constituents of the jet that pass the Lambda selection and the in-jet cuts
@@ -318,7 +338,7 @@ struct LambdaSpinCorrJetDerived {
       if (!selectionV0(v0)) {
         continue;
       }
-      const float z = v0.lambdaPt() / jet.jetPt();
+      const float z = v0.lambdaPt() / jet.jetPt(); // raw jet pT: the Lambda momentum is part of it
       const float deltaEta = v0.lambdaEta() - jet.jetEta();
       const float deltaPhi = deltaPhiMinusPiToPi(v0.lambdaPhi(), jet.jetPhi());
       const float deltaRLambdaJet = std::sqrt(deltaEta * deltaEta + deltaPhi * deltaPhi);
@@ -396,6 +416,8 @@ struct LambdaSpinCorrJetDerived {
   // kinematically matching (checkKinematics) Lambda of the same species from up to nEvtMixing earlier
   // events of the same (vz, centrality) class; with mixRequireInJet the replacement must be inside a
   // selected jet with the same R. Each SE pair carries a total ME weight of 1 (1 / number of replacements).
+  // The mixing pools live within one call, i.e. one data frame: in the same workflow as the producer they hold
+  // few events, on saved and merged derived data many more.
   void processDataJets(EventCandidates const& collisions, LambdaCandidates const& V0s, aod::LambdaJets const& jets)
   {
     struct MixLambda {
@@ -425,15 +447,20 @@ struct LambdaSpinCorrJetDerived {
         }
       }
 
-      for (const auto& jet : jets.sliceBy(jetsPerEvent, collision.globalIndex())) {
+      const auto jetsThisEvent = jets.sliceBy(jetsPerEvent, collision.globalIndex());
+      if (jetsThisEvent.size() > 0) {
+        histos.fill(HIST("hRhoCent"), collision.cent(), jetsThisEvent.begin().jetRho());
+      }
+      for (const auto& jet : jetsThisEvent) {
         if (!selectJet(jet)) {
           continue;
         }
         const float jetR = jet.jetR() / JetRadiusScale;
-        histos.fill(HIST("hJetPtR"), jet.jetPt(), jetR);
+        const float jetPt = getJetPt(jet);
+        histos.fill(HIST("hJetPtR"), jetPt, jetR);
         histos.fill(HIST("hJetEtaPhi"), jet.jetEta(), phi0To2Pi(jet.jetPhi()));
         getSelectedLambdasInJet(jet, lambdasInJet);
-        histos.fill(HIST("hNLambdaInJet"), lambdasInJet.size(), jet.jetPt());
+        histos.fill(HIST("hNLambdaInJet"), lambdasInJet.size(), jetPt);
         if (mixThisEvent && requireInJet) {
           for (const auto& v0 : lambdasInJet) {
             currentEvent.push_back(MixLambda{.rowIndex = v0.globalIndex(), .jetR = jet.jetR()});
@@ -448,7 +475,7 @@ struct LambdaSpinCorrJetDerived {
               continue;
             }
             // same event
-            fillJetPairHistograms<false>(lambda1, lambda2, jet.jetPt(), jetR, 1.f);
+            fillJetPairHistograms<false>(lambda1, lambda2, jetPt, jetR, 1.f);
 
             // mixed event
             if (!mixThisEvent || eventPools[bin].empty()) {
@@ -477,10 +504,10 @@ struct LambdaSpinCorrJetDerived {
             }
             const float mixWeight = 1.f / static_cast<float>(nReplacements);
             for (const auto& row : replacements1) {
-              fillJetPairHistograms<true>(V0s.iteratorAt(row), lambda2, jet.jetPt(), jetR, mixWeight);
+              fillJetPairHistograms<true>(V0s.iteratorAt(row), lambda2, jetPt, jetR, mixWeight);
             }
             for (const auto& row : replacements2) {
-              fillJetPairHistograms<true>(lambda1, V0s.iteratorAt(row), jet.jetPt(), jetR, mixWeight);
+              fillJetPairHistograms<true>(lambda1, V0s.iteratorAt(row), jetPt, jetR, mixWeight);
             }
           }
         }
