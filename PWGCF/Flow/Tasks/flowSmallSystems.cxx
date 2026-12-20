@@ -160,11 +160,14 @@ struct FlowSmallSystems {
   O2_DEFINE_CONFIGURABLE(cfgCutEta, float, 0.8f, "Eta range for tracks")
   O2_DEFINE_CONFIGURABLE(cfgCutDCAxy, std::string, "(0.0026+0.005/(x^1.01))", "function for pT dependent DCAxy cut, keep empty for const. cut based on DCAxy (Nsigma)")
   O2_DEFINE_CONFIGURABLE(cfgCutDCAz, std::string, "(0.0026+0.005/(x^1.01))", "function for pT dependent DCAz cut, keep empty for const. cut based on DCAz (Nsigma)")
+  O2_DEFINE_CONFIGURABLE(cfgCutClustInBarrelITS, int, 3, "Cut on number of hits in ITS inner barrel");
   Configurable<std::vector<int>> cfgRemovedRunList{"cfgRemovedRunList", std::vector<int>{-1}, "excluded run numbers"};
   Configurable<LabeledArray<float>> cfgTrackCuts{"cfgTrackCuts", {LongArrayFloat.front().data(), 7, 2, {"chi2 per TPCcls", "TPC cluster", "TPC crossed rows", "ITS cluster", "DCAxy (Nsigma)", "DCAz (Nsigma)", "DCAz (cm) override"}, {"Nch", "Observable"}}, "separate Nch and observable track selections"};
   ConfigurableAxis binningNch{"binningNch", {VARIABLE_WIDTH, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270, 280, 290, 300, 310, 320, 330, 340, 350, 360, 370, 380, 390, 400, 410, 420, 430, 440, 460, 470, 480, 490, 500}, "binning for N_{ch} histograms"};
   ConfigurableAxis binningTime{"binningTime", {12, 0, 12}, "binning for time-dependent histograms QA"};
   ConfigurableAxis binningPt{"binningPt", {VARIABLE_WIDTH, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.5, 4, 5, 6, 8, 10}, "binning for pT histograms"};
+  ConfigurableAxis binningQ{"binningQ", {1000, 0., 100.}, "binning for Q-value histograms"};
+  ConfigurableAxis binningInvQ{"binningInvQ", {1000, 0., 100.}, "binning for InvQ-value histograms"};
   HistogramRegistry registryQA{"registryQA"};
   HistogramRegistry registryCorr{"registryCorr"};
   HistogramRegistry registryTrigger{"registryTrigger"};
@@ -303,6 +306,8 @@ struct FlowSmallSystems {
   std::map<int, std::shared_ptr<TH2>> th2sPerRun;
 
   int firstRunOfFill = -1;
+  const int nFT0Achannels = 96;
+  const int nFT0Cchannels = 112;
 
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrConfigs;
@@ -424,6 +429,7 @@ struct FlowSmallSystems {
       registryQA.add("cutNch/hChi2prITScls", "#chi^{2}/cluster for the ITS track;#chi^{2}/cluster;Counts", {HistType::kTH1D, {{100, 0., 50.}}});
       registryQA.add("cutNch/hnTPCClu", "Number of found TPC clusters", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("cutNch/hnITSClu", "Number of found ITS clusters", {HistType::kTH1D, {{100, 0, 20}}});
+      registryQA.add("cutNch/hITSCluInBar", "Number of found ITS clusters in Inner Barrel", {HistType::kTH1D, {{5, -0.5, 4.5}}});
       registryQA.add("cutNch/hnTPCCrossedRow", "Number of crossed TPC Rows", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("cutNch/hDCAz", "DCAz after cuts; DCAz (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
       registryQA.add("cutNch/hDCAxy", "DCAxy after cuts; DCAxy (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
@@ -445,6 +451,7 @@ struct FlowSmallSystems {
       registryQA.add("Reco/hChi2prITScls", "#chi^{2}/cluster for the ITS track;#chi^{2}/cluster;Counts", {HistType::kTH1D, {{100, 0., 50.}}});
       registryQA.add("Reco/hnTPCClu", "Number of found TPC clusters", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("Reco/hnITSClu", "Number of found ITS clusters", {HistType::kTH1D, {{100, 0, 20}}});
+      registryQA.add("Reco/hITSCluInBar", "Number of found ITS clusters in Inner Barrel", {HistType::kTH1D, {{5, -0.5, 4.5}}});
       registryQA.add("Reco/hnTPCCrossedRow", "Number of crossed TPC Rows", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("Reco/hDCAz", "DCAz after cuts; DCAz (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
       registryQA.add("Reco/hDCAxy", "DCAxy after cuts; DCAxy (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
@@ -624,12 +631,14 @@ struct FlowSmallSystems {
     auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     ccdb->setCreatedNotAfter(now);
     if (!cfgFirstFillRunsList.value.empty()) {
-      registryQA.add("hFT0channelGain", "Singal in FT0 channels - no equalisation; ChannelID; Aplitude", {HistType::kTH2D, {{210, -0.1, 209.5}, {450, 0., 5000.}}});
-      registryQA.add("hFT0channelGainEq", "Singal in FT0 channels - equalised; ChannelID; Aplitude", {HistType::kTH2D, {{210, -0.1, 209.5}, {450, 0., 5000.}}});
-      registryQA.add("hEqualisedMeanSignal", "Equalised mean signal in FT0 channels; ChannelID; Aplitude", {HistType::kTProfile, {{210, -0.1, 209.5}}});
+      registryQA.add("hFT0channelGain", "Singal in FT0 channels - no equalisation; ChannelID; Aplitude", {HistType::kTH2D, {{210, -0.5, 209.5}, {450, 0., 5000.}}});
+      registryQA.add("hFT0channelGainEq", "Singal in FT0 channels - equalised; ChannelID; Aplitude", {HistType::kTH2D, {{210, -0.5, 209.5}, {450, 0., 5000.}}});
+      registryQA.add("hEqualisedMeanSignal", "Equalised mean signal in FT0 channels; ChannelID; Aplitude", {HistType::kTProfile, {{210, -0.5, 209.5}}});
       registryQA.add("afterEventSelQA/multV0A_multT0A_equalised", "after event selection - gain equalised; mulplicity T0A; mulplicity V0A", {HistType::kTH2D, {axisT0A, axisT0A}});
-      registryQA.add("hQcorr", "FT0A-C correlation;Q;counts", {HistType::kTH1D, {{1000, 0., 10.}}});
-      registryQA.add("hQcorrEqual", "FT0A-C correlation;Q;t[h];counts", {HistType::kTH2D, {{1000, 0., 10.}, binningTime}});
+      registryQA.add("hQcorr", "FT0A-C correlation;Q;counts", {HistType::kTH1D, {binningQ}});
+      registryQA.add("hInvQcorr", "FT0A-C correlation;Q;counts", {HistType::kTH1D, {binningInvQ}});
+      registryQA.add("hQcorrEqual", "FT0A-C correlation;Q;t[h];counts", {HistType::kTH2D, {binningQ, binningTime}});
+      registryQA.add("hInvQcorrEqual", "FT0A-C correlation;Q;t[h];counts", {HistType::kTH2D, {binningInvQ, binningTime}});
       registryQA.add("multT0A_multT0C", "FT0A-C multiplicity correlation;N_{ch}(FT0A);N_{ch}(FT0C);t[h]", {HistType::kTH3D, {axisT0A, axisT0C, binningTime}});
       firstRunOfFill = *std::min_element(cfgFirstFillRunsList.value.begin(), cfgFirstFillRunsList.value.end());
     }
@@ -809,7 +818,7 @@ struct FlowSmallSystems {
     if (trackSel[DCAz][sg] != 0 && std::fabs(track.dcaZ()) > trackSel[DCAz][sg]) {
       return false;
     }
-    return ((track.tpcChi2NCl() < trackSel[Chi2prTPCcls][sg]) && (track.tpcNClsFound() >= trackSel[TPCclu][sg]) && (track.itsNCls() >= trackSel[ITSclu][sg]) && (track.tpcNClsCrossedRows() >= trackSel[TPCCrossedRows][sg]) && (std::fabs(track.dcaXY()) < fDCAxyCut[sg]->Eval(track.pt())));
+    return ((track.itsNClsInnerBarrel() >= cfgCutClustInBarrelITS) && (track.tpcChi2NCl() < trackSel[Chi2prTPCcls][sg]) && (track.tpcNClsFound() >= trackSel[TPCclu][sg]) && (track.itsNCls() >= trackSel[ITSclu][sg]) && (track.tpcNClsCrossedRows() >= trackSel[TPCCrossedRows][sg]) && (std::fabs(track.dcaXY()) < fDCAxyCut[sg]->Eval(track.pt())));
   }
   template <QAFillTime ft, typename TCollision, typename TTracks>
   inline void fillEventQA(const TCollision& collision, const TTracks& tracks)
@@ -844,6 +853,7 @@ struct FlowSmallSystems {
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hChi2prITScls"), track.itsChi2NCl());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hnTPCClu"), track.tpcNClsFound());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hnITSClu"), track.itsNCls());
+    registryQA.fill(HIST(FillTrackName[sg]) + HIST("hITSCluInBar"), track.itsNClsInnerBarrel());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hnTPCCrossedRow"), track.tpcNClsCrossedRows());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hDCAz"), track.dcaZ(), track.pt());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hDCAxy"), track.dcaXY(), track.pt());
@@ -1021,15 +1031,13 @@ struct FlowSmallSystems {
       }
       const auto& ft0 = collision.foundFT0();
       registryQA.fill(HIST("multT0A_multT0C"), collision.multFT0A(), collision.multFT0C(), getTimeSinceStartOfFill(bc.timestamp(), firstRunOfFill));
-      registryQA.fill(HIST("hQcorr"), collision.multFT0A() * ft0.channelC().size() / collision.multFT0C() / ft0.channelA().size());
-      int itChannel = 0;
-      for (const auto& sigChannel : ft0.amplitudeA()) {
-        registryQA.fill(HIST("hFT0channelGain"), itChannel, sigChannel);
-        itChannel++;
+      registryQA.fill(HIST("hQcorr"), collision.multFT0A() * nFT0Cchannels / collision.multFT0C() / nFT0Achannels);
+      registryQA.fill(HIST("hInvQcorr"), collision.multFT0C() * nFT0Achannels / collision.multFT0A() / nFT0Cchannels);
+      for (uint64_t i = 0; i < ft0.channelA().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGain"), ft0.channelA()[i], ft0.amplitudeA()[i]);
       }
-      for (const auto& sigChannel : ft0.amplitudeC()) {
-        registryQA.fill(HIST("hFT0channelGain"), itChannel, sigChannel);
-        itChannel++;
+      for (uint64_t i = 0; i < ft0.channelC().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGain"), nFT0Achannels + ft0.channelC()[i], ft0.amplitudeC()[i]);
       }
     }
     registryQA.fill(HIST("hVtxZ"), vtxz);
@@ -1056,24 +1064,22 @@ struct FlowSmallSystems {
       runNumbers.push_back(run);
     }
     if (!cfgFirstFillRunsList.value.empty() && collision.multNTracksPV() < cfgMultiplicityCutQA) {
-      int itChannel = 0;
       const auto& ft0 = collision.foundFT0();
       float corrAmpA = 0;
       float corrAmpC = 0;
-      for (const auto& sigChannel : ft0.amplitudeA()) {
-        registryQA.fill(HIST("hFT0channelGainEq"), itChannel, sigChannel / chGainFT0[itChannel]);
-        registryQA.fill(HIST("hEqualisedMeanSignal"), itChannel, sigChannel / chGainFT0[itChannel]);
-        corrAmpA += sigChannel / chGainFT0[itChannel];
-        itChannel++;
+      for (uint64_t i = 0; i < ft0.channelA().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGainEq"), ft0.channelA()[i], ft0.amplitudeA()[i] / chGainFT0[ft0.channelA()[i]]);
+        registryQA.fill(HIST("hEqualisedMeanSignal"), ft0.channelA()[i], ft0.amplitudeA()[i] / chGainFT0[ft0.channelA()[i]]);
+        corrAmpA += ft0.amplitudeA()[i] / chGainFT0[ft0.channelA()[i]];
       }
       registryQA.fill(HIST("afterEventSelQA/multV0A_multT0A_equalised"), corrAmpA, collision.multFV0A());
-      for (const auto& sigChannel : ft0.amplitudeC()) {
-        registryQA.fill(HIST("hFT0channelGainEq"), itChannel, sigChannel / chGainFT0[itChannel]);
-        registryQA.fill(HIST("hEqualisedMeanSignal"), itChannel, sigChannel / chGainFT0[itChannel]);
-        corrAmpC += sigChannel / chGainFT0[itChannel];
-        itChannel++;
+      for (uint64_t i = 0; i < ft0.channelC().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGainEq"), nFT0Achannels + ft0.channelC()[i], ft0.amplitudeC()[i] / chGainFT0[nFT0Achannels + ft0.channelC()[i]]);
+        registryQA.fill(HIST("hEqualisedMeanSignal"), nFT0Achannels + ft0.channelC()[i], ft0.amplitudeC()[i] / chGainFT0[nFT0Achannels + ft0.channelC()[i]]);
+        corrAmpC += ft0.amplitudeC()[i] / chGainFT0[nFT0Achannels + ft0.channelC()[i]];
       }
-      registryQA.fill(HIST("hQcorrEqual"), corrAmpA * ft0.channelC().size() / corrAmpC / ft0.channelA().size(), getTimeSinceStartOfFill(bc.timestamp(), firstRunOfFill));
+      registryQA.fill(HIST("hQcorrEqual"), corrAmpA * nFT0Cchannels / corrAmpC / nFT0Achannels, getTimeSinceStartOfFill(bc.timestamp(), firstRunOfFill));
+      registryQA.fill(HIST("hInvQcorrEqual"), corrAmpC * nFT0Achannels / corrAmpA / nFT0Cchannels, getTimeSinceStartOfFill(bc.timestamp(), firstRunOfFill));
     }
     if (cfgGFWSettings.cfgUseGFW) {
       fGFW->Clear();

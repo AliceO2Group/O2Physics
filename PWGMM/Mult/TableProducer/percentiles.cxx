@@ -46,7 +46,7 @@ constexpr float FT0Clo = 3.5;
 constexpr float FT0Chi = 4.9;
 
 struct Binner {
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Produces<aod::GenCents> gencents;
   HistogramRegistry h{"histograms", {}};
 
@@ -58,7 +58,7 @@ struct Binner {
   ConfigurableAxis centBinning{"centBinning", {VARIABLE_WIDTH, 0, 1, 5, 10, 15, 20, 30, 40, 50, 70, 100}, ""};
 
   // The objects are uploaded with https://alimonitor.cern.ch/ccdb/upload.jsp
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> path{"ccdb-path", "Users/a/aalkin/gencentralities", "base path to the ccdb object"};
   Configurable<std::string> url{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 

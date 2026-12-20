@@ -810,167 +810,6 @@ DECLARE_SOA_DYNAMIC_COLUMN(HasITSHitInLayer, hasITSHitInLayer,
                            });
 } // namespace resomicrodaughter001
 
-// Ultra-micro track representation.  The momentum components are quantised
-// to 1 MeV/c and only one (pion/kaon/proton) PID flag is retained.
-namespace resoultramicrodaughter
-{
-/// @brief Compact absolute TPC/TOF n-sigma values for one configured species.
-/// Code 0 represents |n-sigma| < 1.5. Codes 1..14 represent lower-inclusive
-/// 0.25-sigma-wide bins [1.5, 1.75), ..., [4.75, 5.0) and decode to their
-/// lower edges. Code 15 represents |n-sigma| >= 5. Missing TOF information
-/// is carried independently by resodaughter::TrackFlags::kHasTOF.
-struct PidNSigma {
-  static constexpr float MinFineNSigma = 1.5f;
-  static constexpr float Step = 0.25f;
-  static constexpr float MaxNSigma = 5.f;
-  static constexpr uint8_t MaxRegularCode = 14;
-  static constexpr uint8_t AboveRangeCode = 15;
-
-  uint8_t flag;
-
-  PidNSigma(float tpcNSigma, float tofNSigma, bool hasTOF)
-  {
-    const uint8_t tpcEncoded = encodeNSigma(tpcNSigma);
-    const uint8_t tofEncoded = hasTOF && std::isfinite(tofNSigma) ? encodeNSigma(tofNSigma) : AboveRangeCode;
-    flag = (tpcEncoded << 4) | tofEncoded;
-  }
-
-  static uint8_t encodeNSigma(float nSigma)
-  {
-    const float value = std::abs(nSigma);
-    if (!std::isfinite(value)) {
-      return AboveRangeCode;
-    }
-    if (value < MinFineNSigma) {
-      return 0;
-    }
-    if (value >= MaxNSigma) {
-      return AboveRangeCode;
-    }
-    const int encoded = 1 + static_cast<int>(std::floor((value - MinFineNSigma) / Step));
-    return static_cast<uint8_t>(std::clamp(encoded, 1, static_cast<int>(MaxRegularCode)));
-  }
-
-  static float decodeNSigma(uint8_t encoded)
-  {
-    const uint8_t code = encoded & 0x0F;
-    if (code == 0) {
-      return 0.f;
-    }
-    return code == AboveRangeCode ? MaxNSigma : MinFineNSigma + static_cast<float>(code - 1) * Step;
-  }
-
-  static float getTPCNSigma(uint8_t encoded)
-  {
-    return decodeNSigma((encoded >> 4) & 0x0F);
-  }
-
-  static float getTOFNSigma(uint8_t encoded, bool hasTOF)
-  {
-    return hasTOF ? decodeNSigma(encoded & 0x0F) : NAN;
-  }
-
-  operator uint8_t() const { return flag; }
-};
-
-/// @brief Compact absolute DCAxy/DCAz values into two four-bit fields.
-/// Codes 0..14 represent lower-inclusive 0.01 cm-wide bins [0.00, 0.01),
-/// ..., [0.14, 0.15) cm and decode to their lower edges. Code 15 directly
-/// represents |DCA| >= 0.15 cm and decodes to the 0.15 cm marker; no additional
-/// tight-DCA or overflow flag is stored.
-struct DCAEncoding {
-  static constexpr float MaxDCA = 0.15f;
-  static constexpr float Step = 0.01f;
-  static constexpr uint8_t MaxRegularCode = 14;
-  static constexpr uint8_t AboveRangeCode = 15;
-
-  uint8_t flag = 0;
-
-  DCAEncoding() = default;
-  DCAEncoding(float dcaXY, float dcaZ)
-    : flag(static_cast<uint8_t>((encodeDCA(dcaXY) << 4) | encodeDCA(dcaZ)))
-  {
-  }
-
-  static bool isValid(float dca)
-  {
-    return std::isfinite(dca);
-  }
-
-  static uint8_t encodeDCA(float dca)
-  {
-    const float value = std::abs(dca);
-    if (!std::isfinite(value)) {
-      return AboveRangeCode;
-    }
-    if (value >= MaxDCA) {
-      return AboveRangeCode;
-    }
-    const int encoded = static_cast<int>(std::floor(value / Step));
-    return static_cast<uint8_t>(std::clamp(encoded, 0, static_cast<int>(MaxRegularCode)));
-  }
-
-  static float decodeDCA(uint8_t encoded)
-  {
-    const uint8_t code = encoded & 0x0F;
-    return code == AboveRangeCode ? MaxDCA : static_cast<float>(code) * Step;
-  }
-
-  static float decodeDCAxy(uint8_t encoded)
-  {
-    return decodeDCA((encoded >> 4) & 0x0F);
-  }
-
-  static float decodeDCAz(uint8_t encoded)
-  {
-    return decodeDCA(encoded & 0x0F);
-  }
-
-  operator uint8_t() const { return flag; }
-};
-
-DECLARE_SOA_COLUMN(PidNSigmaFlag, pidNSigmaFlag, uint8_t);             //! TPC/TOF PID flag for the configured species
-DECLARE_SOA_COLUMN(TrackSelectionFlags, trackSelectionFlags, uint8_t); //! Packed absolute DCAxy/DCAz values
-DECLARE_SOA_COLUMN(Px1000, px1000, int16_t);                           //! p_x x 1000 (GeV/c)
-DECLARE_SOA_COLUMN(Py1000, py1000, int16_t);                           //! p_y x 1000 (GeV/c)
-DECLARE_SOA_COLUMN(Pz1000, pz1000, int16_t);                           //! p_z x 1000 (GeV/c)
-
-DECLARE_SOA_DYNAMIC_COLUMN(Px, px,
-                           [](int16_t px1000) { return static_cast<float>(px1000) / 1000.f; });
-DECLARE_SOA_DYNAMIC_COLUMN(Py, py,
-                           [](int16_t py1000) { return static_cast<float>(py1000) / 1000.f; });
-DECLARE_SOA_DYNAMIC_COLUMN(Pz, pz,
-                           [](int16_t pz1000) { return static_cast<float>(pz1000) / 1000.f; });
-DECLARE_SOA_DYNAMIC_COLUMN(Pt, pt,
-                           [](int16_t px1000, int16_t py1000) {
-                             const float px = static_cast<float>(px1000) / 1000.f;
-                             const float py = static_cast<float>(py1000) / 1000.f;
-                             return RecoDecay::sqrtSumOfSquares(px, py);
-                           });
-DECLARE_SOA_DYNAMIC_COLUMN(Eta, eta,
-                           [](int16_t px1000, int16_t py1000, int16_t pz1000) {
-                             return RecoDecay::eta(std::array{static_cast<float>(px1000) / 1000.f,
-                                                              static_cast<float>(py1000) / 1000.f,
-                                                              static_cast<float>(pz1000) / 1000.f});
-                           });
-DECLARE_SOA_DYNAMIC_COLUMN(Phi, phi,
-                           [](int16_t px1000, int16_t py1000) {
-                             return RecoDecay::phi(static_cast<float>(px1000) / 1000.f,
-                                                   static_cast<float>(py1000) / 1000.f);
-                           });
-DECLARE_SOA_DYNAMIC_COLUMN(TpcNSigma, tpcNSigma,
-                           [](uint8_t pidNSigmaFlag) { return PidNSigma::getTPCNSigma(pidNSigmaFlag); });
-DECLARE_SOA_DYNAMIC_COLUMN(TofNSigma, tofNSigma,
-                           [](uint8_t pidNSigmaFlag, uint8_t trackFlags) -> float {
-                             const bool hasTOF = resodaughter::ResoTrackFlags::checkFlag(trackFlags, resodaughter::ResoTrackFlags::kHasTOF);
-                             return PidNSigma::getTOFNSigma(pidNSigmaFlag, hasTOF);
-                           });
-DECLARE_SOA_DYNAMIC_COLUMN(DcaXY, dcaXY,
-                           [](uint8_t trackSelectionFlags) { return DCAEncoding::decodeDCAxy(trackSelectionFlags); });
-DECLARE_SOA_DYNAMIC_COLUMN(DcaZ, dcaZ,
-                           [](uint8_t trackSelectionFlags) { return DCAEncoding::decodeDCAz(trackSelectionFlags); });
-} // namespace resoultramicrodaughter
-
 DECLARE_SOA_TABLE(ResoTracks, "AOD", "RESOTRACK",
                   o2::soa::Index<>,
                   resodaughter::ResoCollisionId,
@@ -1091,40 +930,6 @@ DECLARE_SOA_TABLE_VERSIONED(ResoMicroTracks_001, "AOD", "RESOMICROTRACK", 1,
 DECLARE_SOA_TABLE(ResoMicroTrackTracks, "AOD", "RESOMICROTRACKTRACK",
                   resodaughter::TrackId);
 using ResoMicroTrackTrack = ResoMicroTrackTracks::iterator;
-
-DECLARE_SOA_TABLE(ResoUltraMicroTracks, "AOD", "RESOULTRAMTRK",
-                  o2::soa::Index<>,
-                  resodaughter::ResoCollisionId,
-                  resoultramicrodaughter::Px1000,
-                  resoultramicrodaughter::Py1000,
-                  resoultramicrodaughter::Pz1000,
-                  resoultramicrodaughter::PidNSigmaFlag,
-                  resoultramicrodaughter::TrackSelectionFlags,
-                  resodaughter::TrackFlags,
-                  // Dynamic columns
-                  resoultramicrodaughter::Px<resoultramicrodaughter::Px1000>,
-                  resoultramicrodaughter::Py<resoultramicrodaughter::Py1000>,
-                  resoultramicrodaughter::Pz<resoultramicrodaughter::Pz1000>,
-                  resoultramicrodaughter::Pt<resoultramicrodaughter::Px1000, resoultramicrodaughter::Py1000>,
-                  resoultramicrodaughter::Eta<resoultramicrodaughter::Px1000, resoultramicrodaughter::Py1000, resoultramicrodaughter::Pz1000>,
-                  resoultramicrodaughter::Phi<resoultramicrodaughter::Px1000, resoultramicrodaughter::Py1000>,
-                  resoultramicrodaughter::TpcNSigma<resoultramicrodaughter::PidNSigmaFlag>,
-                  resoultramicrodaughter::TofNSigma<resoultramicrodaughter::PidNSigmaFlag, resodaughter::TrackFlags>,
-                  resoultramicrodaughter::DcaXY<resoultramicrodaughter::TrackSelectionFlags>,
-                  resoultramicrodaughter::DcaZ<resoultramicrodaughter::TrackSelectionFlags>,
-                  resodaughter::PassedITSRefit<resodaughter::TrackFlags>,
-                  resodaughter::PassedTPCRefit<resodaughter::TrackFlags>,
-                  resodaughter::IsGlobalTrackWoDCA<resodaughter::TrackFlags>,
-                  resodaughter::IsGlobalTrack<resodaughter::TrackFlags>,
-                  resodaughter::IsPrimaryTrack<resodaughter::TrackFlags>,
-                  resodaughter::IsPVContributor<resodaughter::TrackFlags>,
-                  resodaughter::HasTOF<resodaughter::TrackFlags>,
-                  resodaughter::Sign<resodaughter::TrackFlags>);
-using ResoUltraMicroTrack = ResoUltraMicroTracks::iterator;
-
-DECLARE_SOA_TABLE(ResoUltraMicroTrackTracks, "AOD", "RESOULTRAMTRKID",
-                  resodaughter::TrackId);
-using ResoUltraMicroTrackTrack = ResoUltraMicroTrackTracks::iterator;
 
 // For DF mixing study
 DECLARE_SOA_TABLE(ResoTrackDFs, "AOD", "RESOTRACKDF",
@@ -1387,6 +1192,61 @@ DECLARE_SOA_TABLE_VERSIONED(ResoMCMicroTracks_001, "AOD", "RESOMCMICROTRACK", 1,
                             resodaughter::ProducedByGenerator);
 using ResoMCMicroTrack = ResoMCMicroTracks_001::iterator;
 
+namespace resomcorigin
+{
+// Describes the same direct mother as motherId(), not a transport ancestor.
+// Native status -11 is an injection tag only for productions using that convention.
+inline constexpr int InjectionTagStatus = -11;
+enum MotherOriginFlag : uint8_t {
+  kValidMotherOrigin = 1u << 0,
+  kMotherFromSameCollision = 1u << 1,
+  kMotherInjectionTag = 1u << 2
+};
+DECLARE_SOA_COLUMN(MotherOriginFlags, motherOriginFlags, uint8_t); //! Zero if the mother or either MC collision label is missing
+DECLARE_SOA_DYNAMIC_COLUMN(HasValidMotherOrigin, hasValidMotherOrigin,
+                           [](uint8_t flags) { return (flags & kValidMotherOrigin) != 0; });
+DECLARE_SOA_DYNAMIC_COLUMN(IsMotherFromSameCollision, isMotherFromSameCollision,
+                           [](uint8_t flags) { return (flags & kMotherFromSameCollision) != 0; });
+DECLARE_SOA_DYNAMIC_COLUMN(HasMotherInjectionTag, hasMotherInjectionTag,
+                           [](uint8_t flags) { return (flags & kMotherInjectionTag) != 0; });
+
+DECLARE_SOA_COLUMN(ParentId, parentId, int);         //! Matches originalMcParticleId() within this reduced collision
+DECLARE_SOA_COLUMN(DaughterPDG, daughterPDG, int);   //! Signed PDG of the direct daughter of the resonance
+DECLARE_SOA_COLUMN(DecayDepth, decayDepth, uint8_t); //! One extra transport decay between the daughter and the track
+} // namespace resomcorigin
+
+// Optional positional extensions: one byte per MC label, including unmatched
+// rows. Full and Micro001 need independent rows even when both are produced.
+DECLARE_SOA_TABLE(ResoMCTrackFlags, "AOD", "RESOMCTRKFLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+DECLARE_SOA_TABLE(ResoMCMicroTrackFlags, "AOD", "RESOMCMICFLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+DECLARE_SOA_TABLE(ResoMCV0Flags, "AOD", "RESOMCV0FLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+DECLARE_SOA_TABLE(ResoMCCascadeFlags, "AOD", "RESOMCCASFLAGS",
+                  resomcorigin::MotherOriginFlags,
+                  resomcorigin::HasValidMotherOrigin<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::IsMotherFromSameCollision<resomcorigin::MotherOriginFlags>,
+                  resomcorigin::HasMotherInjectionTag<resomcorigin::MotherOriginFlags>);
+
+// Sparse transport-decay links shared by Full and Micro001. The original
+// track and parent IDs are scalars; only the reduced collision is remapped.
+DECLARE_SOA_TABLE(ResoMCTrackOrigins, "AOD", "RESOMCTRKORIGIN",
+                  resodaughter::ResoCollisionId,
+                  resomicrodaughter001::TrackId,
+                  resomcorigin::ParentId,
+                  resomcorigin::DaughterPDG,
+                  resomcorigin::DecayDepth);
+
 DECLARE_SOA_TABLE(ResoMCV0s, "AOD", "RESOMCV0",
                   mcparticle::PdgCode,
                   resodaughter::MotherId,
@@ -1442,6 +1302,7 @@ using ResoMCParent = ResoMCParents::iterator;
 namespace resomcparent001
 {
 DECLARE_SOA_COLUMN(OriginalMcParticleId, originalMcParticleId, int); //! Original aod::McParticle row number
+DECLARE_SOA_COLUMN(CharmOrigin, charmOrigin, int8_t);                //! RecoDecay::OriginType: 0 untagged, 1 prompt, 2 non-prompt
 } // namespace resomcparent001
 
 DECLARE_SOA_TABLE_VERSIONED(ResoMCParents_001, "AOD", "RESOMCPARENT", 1,
@@ -1463,6 +1324,10 @@ DECLARE_SOA_TABLE_VERSIONED(ResoMCParents_001, "AOD", "RESOMCPARENT", 1,
                             resodaughter::Eta<resodaughter::Px, resodaughter::Py, resodaughter::Pz>,
                             resodaughter::Phi<resodaughter::Px, resodaughter::Py>);
 using ResoMCParent_001 = ResoMCParents_001::iterator;
+
+// Optional row-aligned extension of ResoMCParents_001. Only Xi_c parents are tagged.
+DECLARE_SOA_TABLE(ResoMCParentOrigins, "AOD", "RESOMCPARORIGIN",
+                  resomcparent001::CharmOrigin);
 
 using Reso2TracksExt = soa::Join<aod::FullTracks, aod::TracksDCA>; // without Extra
 using Reso2TracksMC = soa::Join<aod::FullTracks, McTrackLabels>;

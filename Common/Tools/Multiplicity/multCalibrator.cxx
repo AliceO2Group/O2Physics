@@ -348,7 +348,7 @@ TH1F* multCalibrator::GetCalibrationHistogram(TH1* histoRaw, const TString& lHis
   }
 
   // Aux vars
-  Double_t lMiddleOfBins[1000];
+  std::vector<Double_t> lMiddleOfBins(lNDesiredBoundaries);
   for (Long_t lB = 1; lB < lNDesiredBoundaries; lB++) {
     // place squarely at the middle to ensure it's all fine
     lMiddleOfBins[lB - 1] = 0.5 * (lDesiredBoundaries[lB] + lDesiredBoundaries[lB - 1]);
@@ -402,10 +402,10 @@ void multCalibrator::ResetPrecisionHistogram()
   }
   if (lNDesiredBoundaries > 0) { // only if initialized
     // invert boundaries, please
-    Double_t lInverseDesiredBoundaries[1100];
+    std::vector<Double_t> lInverseDesiredBoundaries(lNDesiredBoundaries);
     for (Int_t ii = 0; ii < lNDesiredBoundaries; ii++) {
       lInverseDesiredBoundaries[ii] = lDesiredBoundaries[lNDesiredBoundaries - (ii + 1)];
     }
-    fPrecisionHistogram = new TH1D("hPrecisionHistogram", "", lNDesiredBoundaries - 1, lInverseDesiredBoundaries);
+    fPrecisionHistogram = new TH1D("hPrecisionHistogram", "", lNDesiredBoundaries - 1, lInverseDesiredBoundaries.data());
   }
 }

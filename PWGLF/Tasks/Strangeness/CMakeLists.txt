@@ -137,6 +137,12 @@ o2physics_add_dpl_workflow(task-lambda-spin-corr
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(task-lambda-spin-corr-jet
+    SOURCES taskLambdaSpinCorrJet.cxx
+    REUSE_FROM LfStrangenessPCH
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(cascpolsp
     SOURCES cascpolsp.cxx
     REUSE_FROM LfStrangenessPCH
@@ -205,6 +211,12 @@ o2physics_add_dpl_workflow(lambdajetpolarizationionsderived
 
 o2physics_add_dpl_workflow(lambdaspincorrderived
     SOURCES lambdaspincorrderived.cxx
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(lambda-spin-corr-jet-derived
+    SOURCES lambdaSpinCorrJetDerived.cxx
+    REUSE_FROM LfStrangenessPCH
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
 

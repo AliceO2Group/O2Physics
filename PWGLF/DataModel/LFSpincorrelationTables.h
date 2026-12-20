@@ -91,6 +91,36 @@ DECLARE_SOA_TABLE(LambdaPairs, "AOD", "LAMBDAPAIR",
 
 using LambdaPair = LambdaPairs::iterator;
 
+// V0 jets (PWGJE jet-finder-v0-data-charged) containing selected Lambda/AntiLambda candidates.
+// One row per jet; the jet is linked to its event (LambdaEvents) and, through an array index
+// column, to the rows of LambdaPairs that are constituents of the jet. All jet radii found by the
+// jet finder are stored, so the jet selection (R, pT, eta) is done in the analysis task.
+namespace lambdajet
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaEvent, lambdaEvent);                                      //! Event to which the jet belongs
+DECLARE_SOA_COLUMN(JetPt, jetPt, float);                                                 //! Jet pT
+DECLARE_SOA_COLUMN(JetEta, jetEta, float);                                               //! Jet eta
+DECLARE_SOA_COLUMN(JetPhi, jetPhi, float);                                               //! Jet phi
+DECLARE_SOA_COLUMN(JetR, jetR, int);                                                     //! Jet resolution parameter x 100 (PWGJE convention)
+DECLARE_SOA_COLUMN(JetArea, jetArea, float);                                             //! Jet area
+DECLARE_SOA_COLUMN(JetNTracks, jetNTracks, int);                                         //! Number of charged-track constituents
+DECLARE_SOA_COLUMN(JetNV0s, jetNV0s, int);                                               //! Number of V0 constituents (all V0 candidates clustered in the jet)
+DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(LambdaPairs, lambdaPairs, int32_t, LambdaPairs, ""); //! Rows of LambdaPairs (selected Lambda/AntiLambda) that are constituents of the jet
+} // namespace lambdajet
+DECLARE_SOA_TABLE(LambdaJets, "AOD", "LAMBDAJET",
+                  o2::soa::Index<>,
+                  lambdajet::LambdaEventId,
+                  lambdajet::JetPt,
+                  lambdajet::JetEta,
+                  lambdajet::JetPhi,
+                  lambdajet::JetR,
+                  lambdajet::JetArea,
+                  lambdajet::JetNTracks,
+                  lambdajet::JetNV0s,
+                  lambdajet::LambdaPairsIds);
+
+using LambdaJet = LambdaJets::iterator;
+
 namespace lambdaeventmc
 {
 DECLARE_SOA_COLUMN(Centmc, centmc, float);

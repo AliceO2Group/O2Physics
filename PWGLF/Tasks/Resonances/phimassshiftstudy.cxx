@@ -91,7 +91,7 @@ struct PhiMassShiftStudy {
   };
 
   struct PhiDecay {
-    PhiDecayChannel channel;
+    PhiDecayChannel channel{kPhiWrongDaughters};
     PhiDaughterIds kaons{};
     KaonVector p4;
   };
@@ -205,6 +205,9 @@ struct PhiMassShiftStudy {
   Configurable<std::vector<double>> cfgTrialScaleValues{"cfgTrialScaleValues", {-0.02, -0.01, 0., 0.01, 0.02}, "Relative curvature bias grid"};
   Configurable<std::vector<double>> cfgTrialCurvatureValues{"cfgTrialCurvatureValues", {-0.002, 0., 0.002}, "Curvature offset grid (c/GeV)"};
   Configurable<std::vector<double>> cfgTrialResolutionValues{"cfgTrialResolutionValues", {0.75, 1., 1.2, 1.45}, "Residual resolution scale grid"};
+  Configurable<std::vector<double>> cfgTrialLowPtValues{"cfgTrialLowPtValues", {-0.02, 0., 0.02}, "Low momentum relative curvature bias grid"};
+  Configurable<std::vector<double>> cfgTrialTurnoverValues{"cfgTrialTurnoverValues", {0., 0.01, 0.1}, "Curvature turnover grid (c/GeV)^2"};
+  Configurable<double> cfgLowPtScale{"cfgLowPtScale", 0.6, "Low momentum transition scale (GeV/c)"};
   Configurable<bool> cfgFillCalibrationTrials{"cfgFillCalibrationTrials", true, "Fill single-phi response and independent validation trials"};
   Configurable<bool> cfgFillDoublePhiResponse{"cfgFillDoublePhiResponse", true, "Fill selected four-kaon response for each trial"};
   Configurable<bool> cfgFillCorrectedPhiTrials{"cfgFillCorrectedPhiTrials", true, "Store matched generated and corrected single-phi spectra for each trial"};
@@ -224,15 +227,17 @@ struct PhiMassShiftStudy {
     double a;
     double b;
     double scale;
+    double c;
+    double d;
   };
   std::vector<ResponseTrial> responseTrials;
   int nTrainingTrials = 0;
 
   void initTrialGrid()
   {
-    const auto valid = [](const auto& values, double nominal) {
+    const auto valid = [](const auto& values, double nominal, bool nonnegative = false, bool allowSingleton = false) {
       bool found = false;
-      if (values.size() < 3 || values.size() > 10) {
+      if (values.empty() || values.size() > 10 || (!nonnegative && values.size() < 3 && !(allowSingleton && values.size() == 1))) {
         return false;
       }
       for (std::size_t i = 0; i < values.size(); ++i) {
@@ -241,34 +246,43 @@ struct PhiMassShiftStudy {
         }
         found = found || values[i] == nominal;
       }
-      return found && values.front() < nominal && values.back() > nominal;
+      return found && (values.size() == 1 || (nonnegative ? values.front() == nominal : values.front() < nominal && values.back() > nominal));
     };
     responseTrials.clear();
     const auto& a = cfgTrialScaleValues.value;
     const auto& b = cfgTrialCurvatureValues.value;
     const auto& scales = cfgTrialResolutionValues.value;
-    if (!valid(a, 0.) || !valid(b, 0.) || !valid(scales, 1.) || a.front() <= -1. || scales.front() <= 0. || a.size() * b.size() * scales.size() > 250) {
-      throw std::invalid_argument("Invalid trial grid: require ordered axes with nominal point and at most 250 trials");
+    const auto& c = cfgTrialLowPtValues.value;
+    const auto& d = cfgTrialTurnoverValues.value;
+    if (!valid(a, 0.) || !valid(b, 0.) || !valid(scales, 1.) || !valid(c, 0., false, true) || !valid(d, 0., true) ||
+        a.front() <= -1. || scales.front() <= 0. || 1. + a.front() + c.front() <= 0. ||
+        !std::isfinite(cfgLowPtScale.value) || !(cfgLowPtScale.value > 0.) || a.size() * b.size() * scales.size() * c.size() * d.size() > 600) {
+      throw std::invalid_argument("Invalid trial grid: require ordered axes with nominal point and at most 600 trials");
     }
-    for (const double av : a) {
-      for (const double bv : b) {
-        for (const double sv : scales) {
-          responseTrials.push_back({av, bv, sv});
+    for (std::size_t ic = 0; ic < c.size(); ++ic) {
+      const double cv = c[ic];
+      for (const double dv : d) {
+        for (const double av : a) {
+          for (const double bv : b) {
+            for (const double sv : scales) {
+              responseTrials.push_back({.a = av, .b = bv, .scale = sv, .c = cv, .d = dv});
+            }
+          }
         }
       }
     }
     nTrainingTrials = static_cast<int>(responseTrials.size());
-    responseTrials.push_back({0., 0., 1.}); // untouched independent MC
-    responseTrials.push_back({0.37 * a.back(), 0.37 * b.front(), 1. + 0.37 * (scales.back() - 1.)});
+    responseTrials.push_back({.a = 0., .b = 0., .scale = 1., .c = 0., .d = 0.}); // untouched independent MC
+    responseTrials.push_back({.a = 0.37 * a.back(), .b = 0.37 * b.front(), .scale = 1. + 0.37 * (scales.back() - 1.), .c = 0.37 * c.back(), .d = 0.37 * d.back()});
   }
 
   // Mixed collision index for independent training and validation folds.
   static std::uint64_t responseHash(std::uint64_t id)
   {
     id += 0x9e3779b97f4a7c15ULL;
-    id = (id ^ (id >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    id = (id ^ (id >> 27)) * 0x94d049bb133111ebULL;
-    return id ^ (id >> 31);
+    id = (id ^ (id >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    id = (id ^ (id >> 27U)) * 0x94d049bb133111ebULL;
+    return id ^ (id >> 31U);
   }
 
   AxisSpec responseTrialAxis() const
@@ -304,10 +318,16 @@ struct PhiMassShiftStudy {
       const auto pa = registry.add<TProfile>("Calibration/pTrialA", "Trial relative curvature bias", kTProfile, {trialAxis});
       const auto pb = registry.add<TProfile>("Calibration/pTrialB", "Trial curvature offset", kTProfile, {trialAxis});
       const auto ps = registry.add<TProfile>("Calibration/pTrialS", "Trial resolution scale", kTProfile, {trialAxis});
+      const auto pc = registry.add<TProfile>("Calibration/pTrialC", "Trial low momentum curvature bias", kTProfile, {trialAxis});
+      const auto pd = registry.add<TProfile>("Calibration/pTrialD", "Trial curvature turnover", kTProfile, {trialAxis});
+      const auto pl = registry.add<TProfile>("Calibration/pTrialPL", "Low momentum transition scale", kTProfile, {trialAxis});
       for (std::size_t i = 0; i < responseTrials.size(); ++i) {
         pa->Fill(static_cast<double>(i), responseTrials[i].a);
         pb->Fill(static_cast<double>(i), responseTrials[i].b);
         ps->Fill(static_cast<double>(i), responseTrials[i].scale);
+        pc->Fill(static_cast<double>(i), responseTrials[i].c);
+        pd->Fill(static_cast<double>(i), responseTrials[i].d);
+        pl->Fill(static_cast<double>(i), cfgLowPtScale.value);
       }
       if (cfgFillCorrectedPhiTrials.value) {
         registry.add("Calibration/hCorrectedMassTemplates", "Corrected mass, corrected pT, gen pT, trial", kTHnSparseF, {calibMass, calibPt, calibPt, trialAxis});
@@ -415,51 +435,49 @@ struct PhiMassShiftStudy {
         // TPC-only branch
         if (ptcand < 0.5f) {
           return std::abs(nsigmaTPC) < config.cutNsigmaTPC.value;
-        } else {
-          return nsigmaTPC > -2.0f && nsigmaTPC < config.cutNsigmaTPC.value;
         }
-
-      } else {
-        // TPC+TOF branch
-        const float radius2 =
-          nsigmaTPC * nsigmaTPC +
-          nsigmaTOF * nsigmaTOF;
-
-        if (radius2 >= radius2Max) {
-          return false;
-        }
-
-        // Circle only below 2 GeV/c
-        if (ptcand < 2.0f) {
-          return true;
-        }
-
-        float slope = 0.0f;
-        float intercept = 0.0f;
-
-        if (ptcand < 2.5f) {
-          slope = 1.29f;
-          intercept = 3.34f;
-        } else if (ptcand < 3.0f) {
-          slope = 0.94f;
-          intercept = 2.45f;
-        } else if (ptcand < 4.0f) {
-          slope = 0.62f;
-          intercept = 1.55f;
-        } else if (ptcand < 5.0f) {
-          slope = 0.32f;
-          intercept = 1.45f;
-        } else if (ptcand < 7.0f) {
-          slope = 0.22f;
-          intercept = 1.35f;
-        } else {
-          slope = 0.10f;
-          intercept = 1.25f;
-        }
-
-        return nsigmaTPC <
-               slope * nsigmaTOF + intercept;
+        return nsigmaTPC > -2.0f && nsigmaTPC < config.cutNsigmaTPC.value;
       }
+
+      // TPC+TOF branch
+      const float radius2 =
+        nsigmaTPC * nsigmaTPC +
+        nsigmaTOF * nsigmaTOF;
+
+      if (radius2 >= radius2Max) {
+        return false;
+      }
+
+      // Circle only below 2 GeV/c
+      if (ptcand < 2.0f) {
+        return true;
+      }
+
+      float slope = 0.0f;
+      float intercept = 0.0f;
+
+      if (ptcand < 2.5f) {
+        slope = 1.29f;
+        intercept = 3.34f;
+      } else if (ptcand < 3.0f) {
+        slope = 0.94f;
+        intercept = 2.45f;
+      } else if (ptcand < 4.0f) {
+        slope = 0.62f;
+        intercept = 1.55f;
+      } else if (ptcand < 5.0f) {
+        slope = 0.32f;
+        intercept = 1.45f;
+      } else if (ptcand < 7.0f) {
+        slope = 0.22f;
+        intercept = 1.35f;
+      } else {
+        slope = 0.10f;
+        intercept = 1.25f;
+      }
+
+      return nsigmaTPC <
+             slope * nsigmaTOF + intercept;
     }
 
     return false;
@@ -529,16 +547,18 @@ struct PhiMassShiftStudy {
 
   // Preserve the native empirical detector response without sign reversal.
   // The untouched independent MC trial is a separate validation target.
-  static Momentum trialMomentum(const MatchedKaon& kaon, const ResponseTrial& trial, double sign)
+  Momentum trialMomentum(const MatchedKaon& kaon, const ResponseTrial& trial, double sign) const
   {
     const double pg = std::hypot(kaon.gen[0], kaon.gen[1]);
     const double pr = std::hypot(kaon.rec[0], kaon.rec[1]);
-    if (!(pg > 0. && pr > 0.)) {
+    const bool validMomenta = pg > 0. && pr > 0.;
+    if (!validMomenta) {
       return {};
     }
     const double kg = 1. / pg;
     const double kr = 1. / pr;
-    const double k = (1. + trial.a) * kg + trial.b + sign * trial.scale * (kr - kg);
+    const double u = pg / cfgLowPtScale.value;
+    const double k = (1. + trial.a + trial.c / (1. + u * u)) * kg + trial.b / (1. + trial.d * pg * pg) + sign * trial.scale * (kr - kg);
     if (!(k > 0.) || !std::isfinite(k)) {
       return {};
     }
@@ -552,15 +572,45 @@ struct PhiMassShiftStudy {
     return {pt * std::cos(phi), pt * std::sin(phi), pt * slope};
   }
 
+  static double inverseCurvatureFactor(double pt, double a, double b, double c, double d, double lowPtScale)
+  {
+    if (!(pt > 0.) || !std::isfinite(pt)) {
+      return 0.;
+    }
+    if (c == 0. && d == 0.) {
+      const double denom = 1. - b * pt;
+      return denom > 0. ? (1. + a) / denom : 0.;
+    }
+    // Solve the deterministic response in generated pT, without smearing.
+    const double k = 1. / pt;
+    const auto residual = [=](double p) {
+      const double u = p / lowPtScale;
+      return k * p - (1. + a + c / (1. + u * u)) - b * p / (1. + d * p * p);
+    };
+    double lo = 0.;
+    double hi = pt;
+    for (int i = 0; i < 32 && residual(hi) < 0.; ++i) {
+      hi *= 2.;
+    }
+    if (!(residual(hi) >= 0.)) {
+      return 0.;
+    }
+    for (int i = 0; i < 40; ++i) {
+      const double mid = 0.5 * (lo + hi);
+      if (residual(mid) < 0.) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return 0.5 * (lo + hi) / pt;
+  }
+
   // Inverse of the deterministic mean response only. No smearing.
-  static Momentum correctedMomentum(const Momentum& p, const ResponseTrial& trial)
+  Momentum correctedMomentum(const Momentum& p, const ResponseTrial& trial) const
   {
     const double pt = std::hypot(p[0], p[1]);
-    const double denom = 1. - trial.b * pt;
-    if (!(pt > 0.) || !(denom > 0.)) {
-      return {};
-    }
-    const double factor = (1. + trial.a) / denom;
+    const double factor = inverseCurvatureFactor(pt, trial.a, trial.b, trial.c, trial.d, cfgLowPtScale.value);
     if (!std::isfinite(factor) || !(factor > 0.)) {
       return {};
     }
@@ -570,7 +620,8 @@ struct PhiMassShiftStudy {
   bool passesCalibrationTrack(const Momentum& p) const
   {
     const double pt = std::hypot(p[0], p[1]);
-    if (!(pt >= config.minKaonPt.value && pt <= config.maxKaonPt.value && pt > 0.) || !std::isfinite(p[2])) {
+    const bool validPt = pt >= config.minKaonPt.value && pt <= config.maxKaonPt.value && pt > 0.;
+    if (!validPt || !std::isfinite(p[2])) {
       return false;
     }
     return std::abs(std::asinh(p[2] / pt)) < config.trackEtaCut.value;
@@ -1050,7 +1101,7 @@ struct PhiMassShiftStudy {
 
       const int nKaonsFirstPhi = countMatchedKaons(candidate.kaons[0], recoKaons);
       const int nKaonsSecondPhi = countMatchedKaons(candidate.kaons[1], recoKaons);
-      const int nMatchedPhis = (nKaonsFirstPhi == 2) + (nKaonsSecondPhi == 2);
+      const int nMatchedPhis = static_cast<int>(nKaonsFirstPhi == 2) + static_cast<int>(nKaonsSecondPhi == 2);
       registry.fill(HIST("DecayQA/Rec/hMatchedPhisVsKaons"), nMatchedPhis, nKaonsFirstPhi + nKaonsSecondPhi);
       const auto mother = generatedMothers.find(particle.globalIndex());
       if (mother == generatedMothers.end()) {
@@ -1073,7 +1124,7 @@ struct PhiMassShiftStudy {
   PROCESS_SWITCH(PhiMassShiftStudy, processDoublePhiEfficiency, "Measure injected double-phi acceptance times efficiency and resolution", true);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  return WorkflowSpec{adaptAnalysisTask<PhiMassShiftStudy>(cfgc, TaskName{"phimassshiftstudy"})};
+  return WorkflowSpec{adaptAnalysisTask<PhiMassShiftStudy>(context, TaskName{"phimassshiftstudy"})};
 }
