@@ -54,7 +54,6 @@
 #include <KFParticle.h>
 
 #include <chrono>
-#include <cmath>
 #include <string>
 
 using namespace o2;
