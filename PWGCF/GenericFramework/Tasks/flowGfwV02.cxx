@@ -109,19 +109,21 @@ constexpr int DerivedTrackRows = DerivedPID;
 constexpr uint64_t NoDerivedBit = 0;
 constexpr std::array<const char*, DerivedSelectionRows> DerivedRowName = {"DCAxy", "DCAz", "TPCXrows", "TPCCls", "Chi2TPC", "Chi2ITS", "ITSCls", "PID", "VtxZ"};
 constexpr std::array<const char*, DerivedSelectionCols> DerivedColName = {"loose", "medium", "tight"};
-// Zero means that level is not stored. Medium is the producer nominal bit.
-constexpr std::array<std::array<uint64_t, DerivedSelectionCols>, DerivedTrackRows> DerivedTrackBits = {{{{NoDerivedBit, o2::aod::gfwtrack::kDCAxy, o2::aod::gfwtrack::kDCAxyTight}},
-                                                                                                        {{NoDerivedBit, o2::aod::gfwtrack::kDCAz, o2::aod::gfwtrack::kDCAzTight}},
+// Zero means that level is not stored. Medium is the producer nominal bit, except DCAxy:
+// loose is the producer nominal 7 nSigma bit, medium is 6 nSigma, and tight is 5 nSigma.
+// DCAz loose is the pT-dependent bit; medium and tight are the constant 0.5 cm and 0.1 cm bits.
+constexpr std::array<std::array<uint64_t, DerivedSelectionCols>, DerivedTrackRows> DerivedTrackBits = {{{{o2::aod::gfwtrack::kDCAxy, o2::aod::gfwtrack::kDCAxyTight, o2::aod::gfwtrack::kDCAxyTighter}},
+                                                                                                        {{o2::aod::gfwtrack::kDCAzPtDep, o2::aod::gfwtrack::kDCAz, o2::aod::gfwtrack::kDCAzTight}},
                                                                                                         {{o2::aod::gfwtrack::kTPCXrowsLoose, o2::aod::gfwtrack::kTPCXrows, o2::aod::gfwtrack::kTPCXrowsTight}},
                                                                                                         {{o2::aod::gfwtrack::kTPCClsLoose, o2::aod::gfwtrack::kTPCCls, o2::aod::gfwtrack::kTPCClsTight}},
                                                                                                         {{o2::aod::gfwtrack::kChi2TPCLoose, o2::aod::gfwtrack::kChi2TPC, NoDerivedBit}},
                                                                                                         {{NoDerivedBit, o2::aod::gfwtrack::kChi2ITS, o2::aod::gfwtrack::kChi2ITSTight}},
                                                                                                         {{o2::aod::gfwtrack::kITSClsLoose, o2::aod::gfwtrack::kITSCls, NoDerivedBit}}}};
-constexpr std::array<const char*, DerivedTrackRows> DerivedTrackAvailable = {"medium, tight", "medium, tight", "loose, medium, tight", "loose, medium, tight", "loose, medium", "medium, tight", "loose, medium"};
+constexpr std::array<const char*, DerivedTrackRows> DerivedTrackAvailable = {"loose, medium, tight", "loose, medium, tight", "loose, medium, tight", "loose, medium, tight", "loose, medium", "medium, tight", "loose, medium"};
 constexpr std::array<int, DerivedSelectionCols> DerivedPidWindow = {o2::aod::gfwtrack::PidWindowLoose, o2::aod::gfwtrack::PidWindowNominal, o2::aod::gfwtrack::PidWindowTight};
 constexpr std::array<uint16_t, DerivedSelectionCols> DerivedVertexBit = {o2::aod::gfwcollision::kVtxZ, o2::aod::gfwcollision::kVtxZTight, o2::aod::gfwcollision::kVtxZTighter};
-// Rows follow DerivedSelectionRow. Columns are loose, medium, tight. VtxZ defaults to loose, the 10 cm window.
-constexpr std::array<std::array<int, DerivedSelectionCols>, DerivedSelectionRows> DerivedSelDefault = {{{{0, 1, 0}},
+// Rows follow DerivedSelectionRow. Columns are loose, medium, tight. DCAxy defaults to loose, the 7 nSigma window. VtxZ defaults to loose, the 10 cm window.
+constexpr std::array<std::array<int, DerivedSelectionCols>, DerivedSelectionRows> DerivedSelDefault = {{{{1, 0, 0}},
                                                                                                         {{0, 1, 0}},
                                                                                                         {{0, 1, 0}},
                                                                                                         {{0, 1, 0}},
@@ -780,7 +782,7 @@ struct FlowGfwV02 {
     bool isTofProton = false;
     if constexpr (requires { track.trackSel(); }) {
       // Nominal TPC bits start at kTpcPi and nominal TOF bits at kTofPi. One window is PidWindowBits wide.
-      const int shift = derivedPidWindow * aod::gfwtrack::PidWindowBits;
+      const auto shift = static_cast<unsigned int>(derivedPidWindow * aod::gfwtrack::PidWindowBits);
       const uint64_t trackSel = track.trackSel();
       isDetectedPion = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcPi) << shift)) != 0;
       isDetectedKaon = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcKa) << shift)) != 0;
@@ -1355,22 +1357,23 @@ struct FlowGfwV02 {
         }
       }
     }
-    if (cfgConsistentEventFlag & 1) {
+    const auto consistentEventFlag = static_cast<unsigned int>(cfgConsistentEventFlag);
+    if ((consistentEventFlag & 1u) != 0u) {
       if (!acceptedTracks.nPos || !acceptedTracks.nNeg) {
         return;
       }
     }
-    if (cfgConsistentEventFlag & 2) {
+    if ((consistentEventFlag & 2u) != 0u) {
       if (acceptedTracks.nFull < 4) { // o2-linter: disable=magic-number (at least four tracks in full acceptance)
         return;
       }
     }
-    if (cfgConsistentEventFlag & 4) {
+    if ((consistentEventFlag & 4u) != 0u) {
       if (acceptedTracks.nPos < 2 || acceptedTracks.nNeg < 2) { // o2-linter: disable=magic-number (at least two tracks in each subevent)
         return;
       }
     }
-    if (cfgConsistentEventFlag & 8) {
+    if ((consistentEventFlag & 8u) != 0u) {
       if (acceptedTracks.nPos < 2 || acceptedTracks.nMid < 2 || acceptedTracks.nNeg < 2) { // o2-linter: disable=magic-number (at least two tracks in all three subevents)
         return;
       }
@@ -1707,6 +1710,8 @@ struct FlowGfwV02 {
     if (multiplicity < cfgFixedMultMin || multiplicity > cfgFixedMultMax) {
       return;
     }
+
+    registry.fill(HIST("eventQA/after/centrality"), centrality);
 
     const float vtxz = collision.posZ();
     for (const auto& track : tracks) {
