@@ -13,11 +13,15 @@
 /// \brief Lambda-Lambda spin correlation for pairs inside the same V0 jet, directly from AO2Ds
 ///
 /// Jets: PWGJE V0 jet finder (o2-analysis-je-jet-finder-v0-data-charged, run with candPDG = 3122).
+/// The jet pT is background subtracted, pT - rho * area (jetConfiguration.subtractRho), with rho from the
+/// PWGJE rho estimator (o2-analysis-je-estimator-rho, processChargedCollisions), which must be in the workflow.
 /// The event and Lambda selections are those of processData in taskLambdaSpinCorr.cxx.
 ///
 /// \author Ravindra Singh <ravindra.singh@cern.ch>
 
 #include "PWGJE/DataModel/Jet.h"
+#include "PWGJE/DataModel/JetReducedData.h"
+#include "PWGJE/DataModel/JetSubtraction.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
@@ -38,6 +42,7 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/Logger.h>
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
@@ -111,8 +116,9 @@ struct TaskLambdaSpinCorrJet {
   struct : ConfigurableGroup {
     std::string prefix = "jetConfiguration";
     Configurable<std::vector<float>> jetRadii{"jetRadii", std::vector<float>{}, "Accepted jet radii R (empty: all radii of the jet finder)"};
-    Configurable<float> jetPtMin{"jetPtMin", 5.f, "Minimum jet pT (GeV/c)"};
-    Configurable<float> jetPtMax{"jetPtMax", 1000.f, "Maximum jet pT (GeV/c)"};
+    Configurable<bool> subtractRho{"subtractRho", true, "Jet pT = pT - rho * area for the jet pT cut and axis (false: raw jet pT)"};
+    Configurable<float> jetPtMin{"jetPtMin", 5.f, "Minimum jet pT (GeV/c), background subtracted if subtractRho"};
+    Configurable<float> jetPtMax{"jetPtMax", 1000.f, "Maximum jet pT (GeV/c), background subtracted if subtractRho"};
     Configurable<float> jetEtaMax{"jetEtaMax", 0.9f, "Track acceptance |eta|, used for the jet eta cut"};
     Configurable<bool> useFiducialEta{"useFiducialEta", true, "Jet axis inside |eta| < jetEtaMax - R (false: |eta| < jetEtaMax)"};
     Configurable<bool> doMixing{"doMixing", true, "Also fill the mixed-event in-jet sparses"};
@@ -140,6 +146,8 @@ struct TaskLambdaSpinCorrJet {
   using AllTrackCandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullPr>;
   using ResoV0s = aod::V0Datas;
   using V0JetsWithConstituents = soa::Join<aod::V0ChargedJets, aod::V0ChargedJetConstituents>;
+  // rho of each JCollision (rows of BkgChargedRhos are 1:1 with JCollisions, which are 1:1 with aod::Collisions)
+  using JetCollisionRhos = soa::Join<aod::JCollisionPIs, aod::BkgChargedRhos>;
   using BinningType = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C>;
   BinningType colBinning{{axisVertex, axisMultiplicityClass}};
   Preslice<aod::V0Datas> v0sPerCollision = aod::v0data::collisionId;
@@ -168,7 +176,9 @@ struct TaskLambdaSpinCorrJet {
   {
     rctChecker.init(rctCut.cfgEvtRCTFlagCheckerLabel, rctCut.cfgEvtRCTFlagCheckerZDCCheck, rctCut.cfgEvtRCTFlagCheckerLimitAcceptAsBad);
 
-    histos.add("hJetPtR", "Selected jets;#it{p}_{T,jet} (GeV/#it{c});jet #it{R}", kTH2F, {{200, 0.0, 200.0}, {jetConfiguration.configthnAxisJetR}});
+    histos.add("hRhoCent", "Selected events;centrality FT0C (%);#rho (GeV/#it{c} per unit area)", kTH2F, {{110, -5.0, 105.0}, {300, 0.0, 300.0}});
+    histos.add("hJetPtRawSub", "Jets in the R and #eta acceptance;#it{p}_{T,jet}^{raw} (GeV/#it{c});#it{p}_{T,jet}^{raw} - #rho#it{A} (GeV/#it{c});jet #it{R}", kTH3F, {{100, 0.0, 250.0}, {125, -50.0, 200.0}, {jetConfiguration.configthnAxisJetR}});
+    histos.add("hJetPtR", "Selected jets;#it{p}_{T,jet} (GeV/#it{c}, background subtracted if subtractRho);jet #it{R}", kTH2F, {{200, 0.0, 200.0}, {jetConfiguration.configthnAxisJetR}});
     histos.add("hNLambdaInJet", "Selected #Lambda/#bar{#Lambda} per selected jet;#it{N}_{#Lambda} in jet;#it{p}_{T,jet} (GeV/#it{c})", kTH2F, {{10, -0.5, 9.5}, {jetConfiguration.configthnAxisJetPt}});
 
     // axes: m(1), m(2), cos(Delta theta), centrality, DeltaR(Lambda, Lambda), pT(jet).
@@ -210,8 +220,31 @@ struct TaskLambdaSpinCorrJet {
     return collision.trackOccupancyInTimeRange() <= cfgCutOccupancy;
   }
 
+  // rho of the collision from the PWGJE rho estimator
+  template <typename TCollision>
+  static float getRho(TCollision const& collision, JetCollisionRhos const& rhos)
+  {
+    const int64_t index = collision.globalIndex();
+    if (index >= static_cast<int64_t>(rhos.size())) {
+      LOGF(fatal, "No BkgChargedRhos row for collision %ld (%ld rows): add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", index, static_cast<int64_t>(rhos.size()));
+    }
+    const auto row = rhos.iteratorAt(index);
+    if (row.collisionId() != index) {
+      LOGF(fatal, "BkgChargedRhos row %ld belongs to collision %d: the jet collisions are not 1:1 with aod::Collisions", index, row.collisionId());
+    }
+    return row.rho();
+  }
+
+  // jet pT used in the analysis: background subtracted (pT - rho * area) if jetConfiguration.subtractRho
   template <typename TJet>
-  bool selectJet(TJet const& jet)
+  float getJetPt(TJet const& jet, float rho)
+  {
+    return jetConfiguration.subtractRho ? jet.pt() - rho * jet.area() : jet.pt();
+  }
+
+  // fillQA: fill hJetPtRawSub for jets in the R and eta acceptance (only once per jet, in the same-event loop)
+  template <typename TJet>
+  bool selectJet(TJet const& jet, float rho, bool fillQA = false)
   {
     if (!jetConfiguration.jetRadii.value.empty()) {
       bool radiusAccepted = false;
@@ -225,11 +258,15 @@ struct TaskLambdaSpinCorrJet {
         return false;
       }
     }
-    if (jet.pt() < jetConfiguration.jetPtMin || jet.pt() > jetConfiguration.jetPtMax) {
+    const float jetEtaMax = jetConfiguration.useFiducialEta ? jetConfiguration.jetEtaMax - jet.r() / JetRadiusScale : jetConfiguration.jetEtaMax.value;
+    if (std::abs(jet.eta()) >= jetEtaMax) {
       return false;
     }
-    const float jetEtaMax = jetConfiguration.useFiducialEta ? jetConfiguration.jetEtaMax - jet.r() / JetRadiusScale : jetConfiguration.jetEtaMax.value;
-    return std::abs(jet.eta()) < jetEtaMax;
+    if (fillQA) {
+      histos.fill(HIST("hJetPtRawSub"), jet.pt(), jet.pt() - rho * jet.area(), jet.r() / JetRadiusScale);
+    }
+    const float jetPt = getJetPt(jet, rho);
+    return jetPt >= jetConfiguration.jetPtMin && jetPt <= jetConfiguration.jetPtMax;
   }
 
   template <typename TCollision, typename TV0>
@@ -426,7 +463,7 @@ struct TaskLambdaSpinCorrJet {
   // each in-jet pair of collision1 is replaced by the first matching Lambda of the same species of collision2
   // (|Delta pT| < ptMix, |Delta eta| < etaMix, |Delta phi| < phiMix); with mixRequireInJet the replacement
   // must be inside a selected jet of collision2 with the same R.
-  void processDataJets(EventCandidates const& collisions, AllTrackCandidates const&, ResoV0s const& V0s, V0JetsWithConstituents const& jets)
+  void processDataJets(EventCandidates const& collisions, AllTrackCandidates const&, ResoV0s const& V0s, V0JetsWithConstituents const& jets, JetCollisionRhos const& rhos)
   {
     std::vector<JetLambda> lambdasInJet;
     std::vector<JetLambda> mixCandidates;
@@ -436,17 +473,20 @@ struct TaskLambdaSpinCorrJet {
       if (!isSelectedCollision(collision)) {
         continue;
       }
+      const float rho = getRho(collision, rhos);
+      histos.fill(HIST("hRhoCent"), collision.centFT0C(), rho);
       for (const auto& jet : jets.sliceBy(jetsPerCollision, collision.globalIndex())) {
-        if (!selectJet(jet)) {
+        if (!selectJet(jet, rho, true)) {
           continue;
         }
-        histos.fill(HIST("hJetPtR"), jet.pt(), jet.r() / JetRadiusScale);
+        const float jetPt = getJetPt(jet, rho);
+        histos.fill(HIST("hJetPtR"), jetPt, jet.r() / JetRadiusScale);
         getSelectedLambdasInJet(jet, collision, lambdasInJet);
-        histos.fill(HIST("hNLambdaInJet"), lambdasInJet.size(), jet.pt());
+        histos.fill(HIST("hNLambdaInJet"), lambdasInJet.size(), jetPt);
         for (std::size_t i = 0; i < lambdasInJet.size(); ++i) {
           for (std::size_t j = i + 1; j < lambdasInJet.size(); ++j) {
             if (!hasSharedDaughters(lambdasInJet[i], lambdasInJet[j])) {
-              fillJetPairHistograms<false>(lambdasInJet[i], lambdasInJet[j], collision.centFT0C(), jet.pt(), jet.r());
+              fillJetPairHistograms<false>(lambdasInJet[i], lambdasInJet[j], collision.centFT0C(), jetPt, jet.r());
             }
           }
         }
@@ -469,12 +509,14 @@ struct TaskLambdaSpinCorrJet {
       if (jets1.size() == 0) {
         continue;
       }
+      const float rho1 = getRho(collision1, rhos);
 
       // replacement candidates from collision2
       mixCandidates.clear();
       if (jetConfiguration.mixRequireInJet) {
+        const float rho2 = getRho(collision2, rhos);
         for (const auto& jet2 : jets.sliceBy(jetsPerCollision, collision2.globalIndex())) {
-          if (!selectJet(jet2)) {
+          if (!selectJet(jet2, rho2)) {
             continue;
           }
           getSelectedLambdasInJet(jet2, collision2, lambdasInJet);
@@ -493,9 +535,10 @@ struct TaskLambdaSpinCorrJet {
       }
 
       for (const auto& jet : jets1) {
-        if (!selectJet(jet)) {
+        if (!selectJet(jet, rho1)) {
           continue;
         }
+        const float jetPt = getJetPt(jet, rho1);
         getSelectedLambdasInJet(jet, collision1, lambdasInJet);
         const std::size_t nLambda = lambdasInJet.size();
         std::vector<bool> usedPair(mixCandidates.size() * nLambda, false); // (replacement, kept Lambda) already used
@@ -514,7 +557,7 @@ struct TaskLambdaSpinCorrJet {
               if (jetConfiguration.mixRequireInJet && replacement.jetR != jet.r()) {
                 continue;
               }
-              fillJetPairHistograms<true>(kept, replacement, collision1.centFT0C(), jet.pt(), jet.r());
+              fillJetPairHistograms<true>(kept, replacement, collision1.centFT0C(), jetPt, jet.r());
               usedPair[k * nLambda + j] = true;
               break;
             }
@@ -523,7 +566,7 @@ struct TaskLambdaSpinCorrJet {
       }
     }
   }
-  PROCESS_SWITCH(TaskLambdaSpinCorrJet, processDataJets, "Process data: SE (and ME if jetConfiguration.doMixing) for Lambda pairs inside the same V0 jet", true);
+  PROCESS_SWITCH(TaskLambdaSpinCorrJet, processDataJets, "Process data: SE (and ME if jetConfiguration.doMixing) for Lambda pairs inside the same V0 jet (needs o2-analysis-je-estimator-rho)", true);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
