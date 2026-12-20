@@ -587,7 +587,7 @@ struct JetDerivedDataWriter {
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processTracks, "write out output tables for tracks", true);
 
-  void processFwdTracks(soa::Join<aod::JCollisions, aod::JCollisionSelections> const& collisions, soa::Join<aod::JFwdTracks, aod::JTrackPIs> const& tracks)
+  void processFwdTracks(soa::Join<aod::JCollisions, aod::JCollisionSelections> const& collisions, soa::Join<aod::JFwdTracks, aod::JFwdTrackPIs> const& tracks)
   {
     fwdTrackMapping.clear();
     fwdTrackMapping.resize(tracks.size(), -1);
