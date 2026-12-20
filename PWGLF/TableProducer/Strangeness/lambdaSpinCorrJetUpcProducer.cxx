@@ -12,8 +12,9 @@
 /// \file lambdaSpinCorrJetUpcProducer.cxx
 /// \brief Table producer for the Lambda-Lambda spin correlation in jets and in UPC (single-gap) events
 ///
-/// processDataWithJets: LambdaEvents, LambdaPairs and LambdaJets (V0 jets with their Lambda constituents),
-///                      to be analysed with lambdaSpinCorrJetDerived.cxx
+/// processDataWithJets: LambdaEvents, LambdaPairs and LambdaJets (V0 jets with their Lambda constituents and the
+///                      event rho), to be analysed with lambdaSpinCorrJetDerived.cxx; the stored events can be
+///                      downscaled (downscaleConfig), e.g. for a train that saves the tables for the event mixing
 /// processDataUPC:      LambdaEvents and LambdaPairs of UPC events (inclusive Lambdas),
 ///                      to be analysed with lambdaspincorrderived.cxx
 /// The tables and the Lambda selection are those of lambdaspincorrelation.cxx.
@@ -21,6 +22,8 @@
 /// \author Ravindra Singh <ravindra.singh@cern.ch>
 
 #include "PWGJE/DataModel/Jet.h"
+#include "PWGJE/DataModel/JetReducedData.h"
+#include "PWGJE/DataModel/JetSubtraction.h"
 #include "PWGLF/DataModel/LFSpincorrelationTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 #include "PWGUD/Core/SGCutParHolder.h"
@@ -73,11 +76,25 @@ struct LambdaSpinCorrJetUpcProducer {
 
   // V0-jet association (processDataWithJets). The jets are taken from the PWGJE V0 jet finder
   // (o2-analysis-je-jet-finder-v0-data-charged, run with candPDG=3122); all jet radii are stored.
+  // The underlying-event density rho is taken from the PWGJE rho estimator (o2-analysis-je-estimator-rho,
+  // processChargedCollisions) and stored with each jet, so that pT,sub = pT - rho * area can be used.
   struct : ConfigurableGroup {
     std::string prefix = "jetConfig";
-    Configurable<float> cfgJetPtMin{"cfgJetPtMin", 0.f, "Minimum jet pT for a jet to be stored in LambdaJets"};
+    Configurable<float> cfgJetPtMin{"cfgJetPtMin", 0.f, "Minimum jet pT (raw, not background subtracted) for a jet to be stored in LambdaJets"};
     Configurable<int> cfgMinLambdaInJet{"cfgMinLambdaInJet", 1, "Minimum number of stored Lambda/AntiLambda candidates (LambdaPairs rows) inside a jet for the jet to be stored"};
   } jetConfig;
+
+  // Downscaling of the events stored by processDataWithJets, e.g. for a separate train that saves the tables for the
+  // event mixing. An event (selected, with at least two Lambdas) inside the centrality window is stored with probability
+  // cfgEventFraction (>= 1: all). The choice is a hash of the global BC and cfgSeed: it does not depend on the event
+  // content and is the same when the same data are processed again.
+  struct : ConfigurableGroup {
+    std::string prefix = "downscaleConfig";
+    Configurable<float> cfgEventFraction{"cfgEventFraction", 1.f, "Fraction of the events stored in LambdaEvents/LambdaPairs/LambdaJets (>= 1: all, e.g. 0.1: 10% at random)"};
+    Configurable<float> cfgCentMin{"cfgCentMin", -1.f, "Minimum centrality of the stored events"};
+    Configurable<float> cfgCentMax{"cfgCentMax", 101.f, "Maximum centrality of the stored events"};
+    Configurable<int> cfgSeed{"cfgSeed", 12345, "Seed of the random event choice"};
+  } downscaleConfig;
 
   // UPC event selection (processDataUPC). sel8 is not required, since most single-gap events do not
   // fire the FT0 TVX trigger. The gap is found with the PWGUD SGSelector from the FIT activity in the BCs
@@ -165,6 +182,8 @@ struct LambdaSpinCorrJetUpcProducer {
   // o2-analysis-je-jet-deriveddata-producer, hence jet.collisionId() == collision.globalIndex(),
   // and the jet V0 constituents (candidatesIds) are rows of V0Cores == rows of aod::V0Datas.
   using V0JetsWithConstituents = soa::Join<aod::V0ChargedJets, aod::V0ChargedJetConstituents>;
+  // rho of each JCollision (rows of BkgChargedRhos are 1:1 with JCollisions, which are 1:1 with aod::Collisions)
+  using JetCollisionRhos = soa::Join<aod::JCollisionPIs, aod::BkgChargedRhos>;
   Preslice<V0JetsWithConstituents> jetsPerCollision = aod::jet::collisionId;
 
   static constexpr float JetRadiusScale = 100.f; // PWGJE stores the jet radius as R x 100
@@ -210,6 +229,9 @@ struct LambdaSpinCorrJetUpcProducer {
     if (doprocessDataWithJets) {
       histos.add("hJetInfo", "V0 jets: 0.5 = all jets in stored events, 1.5 = pass pT cut, 2.5 = stored;;counts", kTH1F, {{3, 0, 3.0}});
       histos.add("hNLambdaInJet", "Stored Lambda/AntiLambda per jet;#it{N}_{#Lambda} in jet;jet #it{R}", kTH2F, {{10, -0.5, 9.5}, {10, 0.05, 1.05}});
+      histos.add("hRhoCent", "Stored events;centrality (%);#rho (GeV/#it{c} per unit area)", kTH2F, {{110, -5.0, 105.0}, {300, 0.0, 300.0}});
+      histos.add("hJetPtRawSub", "Stored jets;#it{p}_{T,jet}^{raw} (GeV/#it{c});#it{p}_{T,jet}^{raw} - #rho#it{A} (GeV/#it{c});jet #it{R}", kTH3F, {{100, 0.0, 250.0}, {125, -50.0, 200.0}, {10, 0.05, 1.05}});
+      histos.add("hDownscaleInfo", "Events with >= 2 #Lambda: 0.5 = all, 1.5 = in centrality window, 2.5 = kept by the downscaling;;counts", kTH1F, {{3, 0, 3.0}});
     }
 
     if (doprocessDataUPC) {
@@ -352,34 +374,95 @@ struct LambdaSpinCorrJetUpcProducer {
     }
   }
 
-  // Store the V0 jets of this collision that contain at least jetConfig.cfgMinLambdaInJet of the
-  // candidates just written to LambdaPairs, which are its last selected.size() rows
-  void fillJetTable(EventCandidates::iterator const& collision, V0JetsWithConstituents const& jets, std::vector<SelectedLambda> const& selected)
+  // Positions in selected of the candidates that are V0 constituents of the jet
+  template <typename TJet>
+  static void getLambdaPositionsInJet(TJet const& jet, std::vector<SelectedLambda> const& selected, std::vector<int64_t>& positions)
+  {
+    positions.clear();
+    for (const auto& candidateId : jet.candidatesIds()) {
+      const auto found = std::find_if(selected.begin(), selected.end(), [candidateId](SelectedLambda const& cand) { return cand.v0Index == static_cast<int64_t>(candidateId); });
+      if (found != selected.end()) {
+        positions.push_back(std::distance(selected.begin(), found));
+      }
+    }
+  }
+
+  // Store the V0 jets of this collision that contain at least jetConfig.cfgMinLambdaInJet of the selected candidates.
+  // The candidates were just written to LambdaPairs as its last selected.size() rows. rho: underlying-event density of the event.
+  void fillJetTable(EventCandidates::iterator const& collision, V0JetsWithConstituents const& jets, std::vector<SelectedLambda> const& selected, float rho)
   {
     const int64_t firstPairRow = lambdaPair.lastIndex() - static_cast<int64_t>(selected.size()) + 1;
-    const auto jetsThisCollision = jets.sliceBy(jetsPerCollision, collision.globalIndex());
-    std::vector<int32_t> lambdaRowsInJet;
-    for (const auto& jet : jetsThisCollision) {
+    std::vector<int64_t> positions;
+    std::vector<int32_t> rows;
+    for (const auto& jet : jets.sliceBy(jetsPerCollision, collision.globalIndex())) {
       histos.fill(HIST("hJetInfo"), 0.5);
       if (jet.pt() < jetConfig.cfgJetPtMin) {
         continue;
       }
       histos.fill(HIST("hJetInfo"), 1.5);
-      lambdaRowsInJet.clear();
-      for (const auto& candidateId : jet.candidatesIds()) {
-        const auto found = std::find_if(selected.begin(), selected.end(), [candidateId](SelectedLambda const& cand) { return cand.v0Index == static_cast<int64_t>(candidateId); });
-        if (found != selected.end()) {
-          lambdaRowsInJet.push_back(static_cast<int32_t>(firstPairRow + std::distance(selected.begin(), found)));
-        }
-      }
-      histos.fill(HIST("hNLambdaInJet"), lambdaRowsInJet.size(), jet.r() / JetRadiusScale);
-      if (static_cast<int>(lambdaRowsInJet.size()) < jetConfig.cfgMinLambdaInJet) {
+      getLambdaPositionsInJet(jet, selected, positions);
+      histos.fill(HIST("hNLambdaInJet"), positions.size(), jet.r() / JetRadiusScale);
+      if (static_cast<int>(positions.size()) < jetConfig.cfgMinLambdaInJet) {
         continue;
       }
       histos.fill(HIST("hJetInfo"), 2.5);
-      lambdaJet(lambdaEvent.lastIndex(), jet.pt(), jet.eta(), jet.phi(), jet.r(), jet.area(),
-                static_cast<int>(jet.tracksIds().size()), static_cast<int>(jet.candidatesIds().size()), lambdaRowsInJet);
+      histos.fill(HIST("hJetPtRawSub"), jet.pt(), jet.pt() - rho * jet.area(), jet.r() / JetRadiusScale);
+      const int nTracks = static_cast<int>(jet.tracksIds().size());
+      const int nV0s = static_cast<int>(jet.candidatesIds().size());
+      rows.clear();
+      for (const auto& position : positions) {
+        rows.push_back(static_cast<int32_t>(firstPairRow + position));
+      }
+      lambdaJet(lambdaEvent.lastIndex(), jet.pt(), jet.eta(), jet.phi(), jet.r(), jet.area(), rho, nTracks, nV0s, rows);
     }
+  }
+
+  // Uniform number in [0, 1) from a 64-bit key (splitmix64 finaliser)
+  static double uniformFromKey(uint64_t key)
+  {
+    constexpr uint64_t Increment = 0x9E3779B97F4A7C15ULL;
+    constexpr uint64_t Multiplier1 = 0xBF58476D1CE4E5B9ULL;
+    constexpr uint64_t Multiplier2 = 0x94D049BB133111EBULL;
+    constexpr int Shift1 = 30;
+    constexpr int Shift2 = 27;
+    constexpr int Shift3 = 31;
+    constexpr int MantissaShift = 11;                        // keep the 53 highest bits
+    constexpr double InvTwoPow53 = 1.0 / 9007199254740992.0; // 2^-53
+    key += Increment;
+    key = (key ^ (key >> Shift1)) * Multiplier1;
+    key = (key ^ (key >> Shift2)) * Multiplier2;
+    key ^= key >> Shift3;
+    return static_cast<double>(key >> MantissaShift) * InvTwoPow53;
+  }
+
+  // Is the event stored? Centrality window and random downscaling (see downscaleConfig)
+  bool keepEvent(uint64_t globalBC, float cent)
+  {
+    constexpr uint64_t SeedMultiplier = 0xD6E8FEB86659FD93ULL;
+    histos.fill(HIST("hDownscaleInfo"), 0.5);
+    if (cent < downscaleConfig.cfgCentMin || cent >= downscaleConfig.cfgCentMax) {
+      return false;
+    }
+    histos.fill(HIST("hDownscaleInfo"), 1.5);
+    if (downscaleConfig.cfgEventFraction < 1.f && uniformFromKey(globalBC ^ (static_cast<uint64_t>(downscaleConfig.cfgSeed) * SeedMultiplier)) >= downscaleConfig.cfgEventFraction) {
+      return false;
+    }
+    histos.fill(HIST("hDownscaleInfo"), 2.5);
+    return true;
+  }
+
+  // rho of the collision from the PWGJE rho estimator (one BkgChargedRhos row per JCollision, 1:1 with aod::Collisions)
+  static float getRho(EventCandidates::iterator const& collision, JetCollisionRhos const& rhos)
+  {
+    const int64_t index = collision.globalIndex();
+    if (index >= static_cast<int64_t>(rhos.size())) {
+      LOGF(fatal, "No BkgChargedRhos row for collision %ld (%ld rows): add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", index, static_cast<int64_t>(rhos.size()));
+    }
+    const auto row = rhos.iteratorAt(index);
+    if (row.collisionId() != index) {
+      LOGF(fatal, "BkgChargedRhos row %ld belongs to collision %d: the jet collisions are not 1:1 with aod::Collisions", index, row.collisionId());
+    }
+    return row.rho();
   }
 
   // ---------------------------------------------------------------- jets
@@ -405,8 +488,10 @@ struct LambdaSpinCorrJetUpcProducer {
     return collision.sel8() && collision.trackOccupancyInTimeRange() < cfgCutOccupancy;
   }
 
-  // Events with at least two selected Lambdas, plus the V0 jets of the event with their Lambda constituents
-  void processDataWithJets(EventCandidates::iterator const& collision, AllTrackCandidates const&, ResoV0s const& V0s, V0JetsWithConstituents const& jets)
+  // Events with at least two selected Lambdas, plus the V0 jets of the event with their Lambda constituents and the
+  // event rho. The stored events can be downscaled (downscaleConfig).
+  void processDataWithJets(EventCandidates::iterator const& collision, aod::BCs const&, AllTrackCandidates const&, ResoV0s const& V0s,
+                           V0JetsWithConstituents const& jets, JetCollisionRhos const& rhos)
   {
     histos.fill(HIST("hEvtSelInfo"), 0.5);
     if (!isSelectedCollision(collision)) {
@@ -417,10 +502,16 @@ struct LambdaSpinCorrJetUpcProducer {
     if (selected.size() < NLambdaMin) {
       return;
     }
-    fillEventAndPairTables(cfgCentTypepp ? collision.centFT0M() : collision.centFT0C(), collision.posZ(), selected);
-    fillJetTable(collision, jets, selected);
+    const float cent = cfgCentTypepp ? collision.centFT0M() : collision.centFT0C();
+    if (!keepEvent(collision.bc_as<aod::BCs>().globalBC(), cent)) {
+      return;
+    }
+    const float rho = getRho(collision, rhos);
+    histos.fill(HIST("hRhoCent"), cent, rho);
+    fillEventAndPairTables(cent, collision.posZ(), selected);
+    fillJetTable(collision, jets, selected, rho);
   }
-  PROCESS_SWITCH(LambdaSpinCorrJetUpcProducer, processDataWithJets, "Process data: Lambdas and the V0 jets (PWGJE) containing them", true);
+  PROCESS_SWITCH(LambdaSpinCorrJetUpcProducer, processDataWithJets, "Process data: Lambdas, the V0 jets (PWGJE) containing them and rho (needs o2-analysis-je-estimator-rho)", true);
 
   // ---------------------------------------------------------------- UPC
 
