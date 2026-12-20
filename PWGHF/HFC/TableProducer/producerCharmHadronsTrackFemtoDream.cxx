@@ -807,6 +807,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                            float bdtScorePrompt,
                            float bdtScoreFd) {
         if (functionSelection >= 1) {
+          const auto candMask = 1u << static_cast<uint32_t>(candFlag);
           if constexpr (IsThreeProng) {
             hasCharm = true;
             auto trackPos2 = candidate.template prong2_as<TrackType>();
@@ -826,7 +827,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
               trackPos1.phi(),
               trackNeg.phi(),
               trackPos2.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -854,7 +855,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
               trackNeg.eta(),
               trackPos1.phi(),
               trackNeg.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -876,7 +877,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
               trackPos1.phi(),
               trackNeg.phi(),
               trackPos2.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -1065,13 +1066,13 @@ struct HfProducerCharmHadronsTrackFemtoDream {
 
     aod::femtodreamcollision::BitMaskType bitTrack = 0;
     if (isTrackFilled) {
-      bitTrack |= 1 << 0;
+      bitTrack |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::TrackSelected);
     }
 
     aod::femtodreamcollision::BitMaskType bitCand = 0;
     if (hasCharm) {
-      bitCand |= 1 << 0;
+      bitCand |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::CharmSelected);
     }
 
@@ -1183,7 +1184,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
         phi0,
         phi1,
         phi2,
-        1 << 0,
+        1u,
         outputMlXic.at(0),
         outputMlXic.at(1),
         outputMlXic.at(2));
@@ -1211,13 +1212,13 @@ struct HfProducerCharmHadronsTrackFemtoDream {
 
     aod::femtodreamcollision::BitMaskType bitTrack = 0;
     if (isTrackFilled) {
-      bitTrack |= 1 << 0;
+      bitTrack |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::TrackSelected);
     }
 
     aod::femtodreamcollision::BitMaskType bitCand = 0;
     if (nSelectedXic > 0) {
-      bitCand |= 1 << 0;
+      bitCand |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::CharmSelected);
     }
 
@@ -1342,9 +1343,9 @@ struct HfProducerCharmHadronsTrackFemtoDream {
   {
     tables.rowCandCharmHadGen.reserve(particles.size() + 1);
     for (const auto& particle : particles) {
-      const int absFlag = std::abs(static_cast<int>(particle.flagMcMatchGen()));
-      if (absFlag == (1 << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi) ||
-          absFlag == (1 << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi)) {
+      const auto absFlag = static_cast<uint32_t>(std::abs(particle.flagMcMatchGen()));
+      if (absFlag == (1u << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi) ||
+          absFlag == (1u << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi)) {
         tables.rowCandCharmHadGen(
           particle.mcCollisionId(),
           particle.flagMcMatchGen(),
@@ -1671,7 +1672,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
 
     int nSelectedSc = 0;
     constexpr std::size_t NumMlScores = 3;
-    constexpr int NumHypotheses = 2;
+    constexpr std::size_t NumHypotheses = 2;
     auto bc = col.template bc_as<aod::BCsWithTimestamps>();
     for (auto const& sc : candidates) {
       auto const rapidity = sc.charge() == 0 ? HfHelper::ySc0(sc) : HfHelper::yScPlusPlus(sc);
@@ -1685,12 +1686,12 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       auto softPi = sc.template prong1_as<DaughterTracks>();
       std::array<double, NumHypotheses> const lcMass{HfHelper::invMassLcToPKPi(lc), HfHelper::invMassLcToPiKP(lc)};
       std::array<double, NumHypotheses> const scMass{HfHelper::invMassScRecoLcToPKPi(sc, lc), HfHelper::invMassScRecoLcToPiKP(sc, lc)};
-      auto const decayMask = o2::hf_sigmac_utils::isDecayToPKPiToPiKP(lc, sc);
+      auto const decayMask = static_cast<uint32_t>(o2::hf_sigmac_utils::isDecayToPKPiToPiKP(lc, sc));
       std::array<bool, NumHypotheses> accepted{};
       std::array<std::vector<float>, NumHypotheses> scores{std::vector<float>(NumMlScores, -1.f), std::vector<float>(NumMlScores, -1.f)};
-      for (int h = 0; h < NumHypotheses; ++h) {
+      for (std::size_t h = 0; h < NumHypotheses; ++h) {
         int const selected = h == 0 ? lc.isSelLcToPKPi() : lc.isSelLcToPiKP();
-        accepted[h] = (decayMask & (1 << h)) && selected >= generalCfg.selectionFlagHadron.value &&
+        accepted[h] = (decayMask & (1u << h)) && selected >= generalCfg.selectionFlagHadron.value &&
                       std::isfinite(lcMass[h]) && std::abs(lcMass[h] - o2::constants::physics::MassLambdaCPlus) <= sigmacCfg.lcMassWindow.value;
         if (!accepted[h]) {
           continue;
@@ -1714,7 +1715,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       if (sigmacCfg.rejectAmbiguousHypothesis.value && accepted[0] && accepted[1]) {
         continue;
       }
-      for (int h = 0; h < NumHypotheses; ++h) {
+      for (std::size_t h = 0; h < NumHypotheses; ++h) {
         double const deltaMass = scMass[h] - lcMass[h];
         if (!accepted[h] || !std::isfinite(deltaMass) || deltaMass < SigmacDeltaMassMin || deltaMass > sigmacCfg.deltaMassMax.value) {
           continue;
@@ -1722,7 +1723,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
         tables.rowCandCharmSc(tables.outputCollision.lastIndex(), bc.timestamp(), sc.charge(),
                               p0.globalIndex(), p1.globalIndex(), p2.globalIndex(), p0.pt(), p1.pt(), p2.pt(),
                               p0.eta(), p1.eta(), p2.eta(), p0.phi(), p1.phi(), p2.phi(),
-                              1 << h, scores[h][0], scores[h][1], scores[h][2],
+                              1u << h, scores[h][0], scores[h][1], scores[h][2],
                               sc.pt(), sc.eta(), sc.phi(), softPi.globalIndex(), softPi.pt(), softPi.eta(), softPi.phi(),
                               p0.sign(), lcMass[h], deltaMass, sc.globalIndex(), sc.softPiDcaXY(), sc.softPiDcaZ());
         if constexpr (IsMc) {

@@ -102,7 +102,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
   constexpr static int OriginRecPrompt = 1;
   constexpr static int OriginRecFD = 2;
-  constexpr static int CutBitChargePositive = 2;
+  constexpr static uint32_t CutBitChargePositive = 2u;
   constexpr static uint32_t PidTrackPass = 1u;
   static constexpr int ChargeDoublyCharged = 2;
 
@@ -314,7 +314,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   FemtoDreamDetaDphiStar<aod::femtodreamparticle::ParticleType::kTrack, aod::femtodreamparticle::ParticleType::kCharmHadronDstar> pairCloseRejectionSEDstar;
   FemtoDreamDetaDphiStar<aod::femtodreamparticle::ParticleType::kTrack, aod::femtodreamparticle::ParticleType::kCharmHadronDstar> pairCloseRejectionMEDstar;
 
-  static constexpr femtodreamcollision::BitMaskType BitMask = 1 << 0;
+  static constexpr femtodreamcollision::BitMaskType BitMask = 1u;
 
   /// Histogramming for particle 1
   FemtoDreamParticleHisto<aod::femtodreamparticle::ParticleType::kTrack, 1> allTrackHisto;
