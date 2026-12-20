@@ -176,7 +176,7 @@ constexpr uint32_t maskOfProng(const int iChannel, const int iProng)
 {
   uint32_t mask{0u};
   for (int iHypo = 0; iHypo < NMassHypos; iHypo++) {
-    mask |= (1u << roleOfProng(iChannel, iHypo, iProng)); // a species without a role does not compile here
+    mask |= (1u << static_cast<uint32_t>(roleOfProng(iChannel, iHypo, iProng))); // a species without a role does not compile here
   }
   return mask;
 }
@@ -483,6 +483,8 @@ struct HfTrackSelectorTagSelTracks {
     Configurable<double> thresholdScorePionXic{"thresholdScorePionXic", 0.0021, "min. score of the pion-from-Xic+ role"};
     Configurable<double> thresholdScoreKaonXic{"thresholdScoreKaonXic", 0.0052, "min. score of the kaon-from-Xic+ role"};
     Configurable<double> thresholdScoreProtonXic{"thresholdScoreProtonXic", 0.0087, "min. score of the proton-from-Xic+ role"};
+    // Above this track pT the role thresholds are not applied.
+    Configurable<float> ptMinBkgCutOnly{"ptMinBkgCutOnly", 1.e10f, "min. track pT above which the roles need only the background cut"};
     // ONNX runtime
     Configurable<bool> loadModelsFromCcdb{"loadModelsFromCcdb", false, "load the ONNX model from CCDB instead of a local path"};
     Configurable<std::string> mlModelPathCcdb{"mlModelPathCcdb", "path/to/ml/models/Tracks", "CCDB path of the track model"};
@@ -952,8 +954,13 @@ struct HfTrackSelectorTagSelTracks {
         if (config.fillHistograms) {
           registry.fill(HIST("hScoreBkg"), row.pt, scoreBkg);
         }
+        const bool bkgCutOnly = row.pt > config.ptMinBkgCutOnly;
         for (int iRole = 0; iRole < NTrackMlRoles && scoreBkg < config.thresholdScoreBkgMax; iRole++) {
           if (classesOfRole[iRole].empty()) {
+            continue;
+          }
+          if (bkgCutOnly) { // background cut only, passed already
+            SETBIT(isIdentifiedPid, iRole);
             continue;
           }
           float scoreRole{0.f};
@@ -1987,7 +1994,7 @@ struct HfTrackSelectorForTraining {
     std::array<int, NProngs> prongs{}; ///< final state of the main channel, for the particle
     int channelResonant{ChannelAny};   ///< required sub-channel
   };
-  std::vector<SignalDecay> signalDecays{};
+  std::vector<SignalDecay> signalDecays;
 
   /// Whether getDecayChannelResonant has a list of resonant channels for a species, i.e. whether
   /// a sub-channel other than ChannelAny can be required for it.
@@ -2067,7 +2074,7 @@ struct HfTrackSelectorForTraining {
           LOGP(fatal, "channelsResonant: {} is not a resonant decay channel of the species {}", channelResonant, pdg);
         }
       }
-      SignalDecay decay{pdg, {}, channelResonant};
+      SignalDecay decay{.pdg = pdg, .prongs = {}, .channelResonant = channelResonant};
       std::copy_n(itChannel->second.begin(), NProngs, decay.prongs.begin());
       signalDecays.push_back(decay);
     }
