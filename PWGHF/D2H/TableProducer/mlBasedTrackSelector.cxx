@@ -176,7 +176,7 @@ constexpr uint32_t maskOfProng(const int iChannel, const int iProng)
 {
   uint32_t mask{0u};
   for (int iHypo = 0; iHypo < NMassHypos; iHypo++) {
-    mask |= (1u << roleOfProng(iChannel, iHypo, iProng)); // a species without a role does not compile here
+    mask |= (1u << static_cast<uint32_t>(roleOfProng(iChannel, iHypo, iProng))); // a species without a role does not compile here
   }
   return mask;
 }
@@ -1994,7 +1994,7 @@ struct HfTrackSelectorForTraining {
     std::array<int, NProngs> prongs{}; ///< final state of the main channel, for the particle
     int channelResonant{ChannelAny};   ///< required sub-channel
   };
-  std::vector<SignalDecay> signalDecays{};
+  std::vector<SignalDecay> signalDecays;
 
   /// Whether getDecayChannelResonant has a list of resonant channels for a species, i.e. whether
   /// a sub-channel other than ChannelAny can be required for it.
@@ -2074,7 +2074,7 @@ struct HfTrackSelectorForTraining {
           LOGP(fatal, "channelsResonant: {} is not a resonant decay channel of the species {}", channelResonant, pdg);
         }
       }
-      SignalDecay decay{pdg, {}, channelResonant};
+      SignalDecay decay{.pdg = pdg, .prongs = {}, .channelResonant = channelResonant};
       std::copy_n(itChannel->second.begin(), NProngs, decay.prongs.begin());
       signalDecays.push_back(decay);
     }
