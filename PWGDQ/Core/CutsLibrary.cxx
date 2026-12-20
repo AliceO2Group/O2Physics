@@ -3358,6 +3358,11 @@ AnalysisCompositeCut* o2::aod::dqcuts::getCompositeCut(const char* cutName)
     return cut;
   }
 
+  if (nameStr == "quadNoCut") {
+    cut->addCut(getAnalysisCut("quadNoCut"));
+    return cut;
+  }
+
   if (nameStr == "pairMassLow1") {
     cut->addCut(getAnalysisCut("pairMassLow1"));
     return cut;
@@ -7116,6 +7121,11 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
 
   if (nameStr == "pairNoCut") {
     cut->addCut(VarManager::kMass, 0.0, 1000.0);
+    return cut;
+  }
+
+  if (nameStr == "quadNoCut") {
+    cut->addCut(VarManager::kQuadMass, 0.0, 1000.0);
     return cut;
   }
 
