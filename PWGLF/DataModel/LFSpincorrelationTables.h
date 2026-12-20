@@ -103,9 +103,12 @@ DECLARE_SOA_COLUMN(JetEta, jetEta, float);                                      
 DECLARE_SOA_COLUMN(JetPhi, jetPhi, float);                                               //! Jet phi
 DECLARE_SOA_COLUMN(JetR, jetR, int);                                                     //! Jet resolution parameter x 100 (PWGJE convention)
 DECLARE_SOA_COLUMN(JetArea, jetArea, float);                                             //! Jet area
+DECLARE_SOA_COLUMN(JetRho, jetRho, float);                                               //! Underlying-event pT density rho of the event (PWGJE BkgChargedRhos)
 DECLARE_SOA_COLUMN(JetNTracks, jetNTracks, int);                                         //! Number of charged-track constituents
 DECLARE_SOA_COLUMN(JetNV0s, jetNV0s, int);                                               //! Number of V0 constituents (all V0 candidates clustered in the jet)
 DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(LambdaPairs, lambdaPairs, int32_t, LambdaPairs, ""); //! Rows of LambdaPairs (selected Lambda/AntiLambda) that are constituents of the jet
+DECLARE_SOA_DYNAMIC_COLUMN(JetPtSub, jetPtSub,                                           //! Background-subtracted jet pT = pT - rho * area
+                           [](float pt, float rho, float area) -> float { return pt - rho * area; });
 } // namespace lambdajet
 DECLARE_SOA_TABLE(LambdaJets, "AOD", "LAMBDAJET",
                   o2::soa::Index<>,
@@ -115,9 +118,11 @@ DECLARE_SOA_TABLE(LambdaJets, "AOD", "LAMBDAJET",
                   lambdajet::JetPhi,
                   lambdajet::JetR,
                   lambdajet::JetArea,
+                  lambdajet::JetRho,
                   lambdajet::JetNTracks,
                   lambdajet::JetNV0s,
-                  lambdajet::LambdaPairsIds);
+                  lambdajet::LambdaPairsIds,
+                  lambdajet::JetPtSub<lambdajet::JetPt, lambdajet::JetRho, lambdajet::JetArea>);
 
 using LambdaJet = LambdaJets::iterator;
 
