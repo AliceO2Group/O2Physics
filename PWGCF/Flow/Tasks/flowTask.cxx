@@ -1147,6 +1147,7 @@ struct FlowTask {
       registry.fill(HIST("hEventCountSpecific"), 9.5);
 
     if (cfgEvSelMultCorrelation) {
+      // mult-cent correlations cut requires specifically FT0C centrality
       if (cfgFuncParas.cfgMultPVT0CCutEnabled) {
         if (multNTracksPV < cfgFuncParas.fMultPVT0CCutLow->Eval(centrality))
           return 0;
@@ -1347,7 +1348,8 @@ struct FlowTask {
       registry.fill(HIST("BeforeCut_multT0C_centNGlobal"), collision.centNGlobal(), collision.multFT0C());
     }
 
-    if (cfgUseAdditionalEventCut && !eventSelected(collision, tracks.size(), cent))
+    // mult-cent correlation cut requires FT0C centrality specifically
+    if (cfgUseAdditionalEventCut && !eventSelected(collision, tracks.size(), collision.centFT0C()))
       return;
     registry.fill(HIST("hEventCount"), 3.5);
     float lRandom = fRndm->Rndm();
@@ -1685,7 +1687,7 @@ struct FlowTask {
       for (auto const& collision : collisions) {
         if (!collision.sel8())
           return;
-        if (!eventSelected(collision, mcParticles.size(), cent))
+        if (!eventSelected(collision, mcParticles.size(), collision.centFT0C()))
           return;
       }
     }
