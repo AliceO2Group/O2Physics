@@ -119,6 +119,11 @@ enum class D0CandFlag : uint8_t {
   Reflected = 2
 };
 
+enum class FinalState : uint8_t {
+  KKPi = 0,
+  PiKK = 1
+};
+
 struct HfProducerCharmHadronsTrackFemtoDream {
 
   static constexpr float SigmacDeltaMassMin = 0.135f; // Broad retention threshold below the physical DeltaM limit.
@@ -918,13 +923,13 @@ struct HfProducerCharmHadronsTrackFemtoDream {
         fillTable(2, candidate.isSelDplusToPiKPi(), outputMlDplus.at(0), outputMlDplus.at(1), outputMlDplus.at(2));
 
       } else if constexpr (Channel == DecayChannel::DsToKKPi) {
-        // The candidate filter accepts either hypothesis. Apply all cuts independently to each.
-        auto fillDs = [&](bool isKKPi) {
+        auto fillDs = [&](FinalState finalState) {
+          const bool isKKPi = finalState == FinalState::KKPi;
           const int selection = isKKPi ? candidate.isSelDsToKKPi() : candidate.isSelDsToPiKK();
-          if (selection < generalCfg.selectionFlagHadron || selection == 0) {
+          if (selection == 0) {
             return;
           }
-          const int candFlag = isKKPi ? 0 : 1; // stored as 1 (KKpi) or 2 (piKK)
+          const int candFlag = static_cast<int>(finalState);
           if constexpr (UseCharmMl) {
             constexpr std::size_t NumMlScores = 3;
             const auto& scores = isKKPi ? candidate.mlProbDsToKKPi() : candidate.mlProbDsToPiKK();
@@ -946,8 +951,12 @@ struct HfProducerCharmHadronsTrackFemtoDream {
             fillTable(candFlag, selection, -1.f, -1.f, -1.f);
           }
         };
-        fillDs(true);
-        fillDs(false);
+        if (candidate.isSelDsToKKPi() >= generalCfg.selectionFlagHadron) {
+          fillDs(FinalState::KKPi);
+        }
+        if (candidate.isSelDsToPiKK() >= generalCfg.selectionFlagHadron) {
+          fillDs(FinalState::PiKK);
+        }
       } else if constexpr (Channel == DecayChannel::LcToPKPi) {
         if constexpr (UseCharmMl) {
           /// fill with ML information
