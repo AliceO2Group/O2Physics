@@ -669,6 +669,7 @@ void ChargedParticles::init(InitContext& ic)
         histos.add((dir + "QA/events/multTrueBits").c_str(), "", kTH2D, {multTrueAxis, bitAxis});
         histos.add((dir + "QA/events/eventSelectionMC").c_str(), "", kTH1D, {{NStagesMC, -0.5, NStagesMC - 0.5}});
         histos.add((dir + "QA/tracks/deltaPt").c_str(), "", kTH2D, {ptMeasAxis, {relResEdges, "#Delta(#it{p}_{T}) / #it{p}^{ meas}_{T}"}});
+        histos.add((dir + "QA/tracks/deltaPtSigned").c_str(), "", kTH2D, {ptMeasAxis, {400, -0.2, 0.2, "(#it{p}^{ meas}_{T} #minus #it{p}_{T}) / #it{p}^{ meas}_{T}"}});
         // event and tracking efficiency per run, as in the unfolding (run axis labelled as runStatistics)
         histos.add((dir + "QA/events/evtGenRun").c_str(), "", kTH2D, {{512, 0., 512.}, runMultTrueAxis});
         histos.add((dir + "QA/events/evtRecoRun").c_str(), "", kTH2D, {{512, 0., 512.}, runMultTrueAxis});
@@ -1604,12 +1605,13 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
       }
       if constexpr (IS_MC) {
         if (isValidParticle && vars.isChargedPrimary) {
-          const float relDeltaPt = std::abs(track.pt() - track.template mcParticle_as<P>().pt()) / track.pt();
+          const float relDeltaPt = (track.pt() - track.template mcParticle_as<P>().pt()) / track.pt();
           forEachDir([&](auto dir) {
             constexpr int Dir = decltype(dir)::value;
             if (isTrueEvent(Dir)) {
               for (auto i = 0u; i < nRepetitions; ++i) {
-                histos.fill(HIST(ClassDir[Dir]) + HIST("QA/tracks/deltaPt"), track.pt(), relDeltaPt);
+                histos.fill(HIST(ClassDir[Dir]) + HIST("QA/tracks/deltaPt"), track.pt(), std::abs(relDeltaPt));
+                histos.fill(HIST(ClassDir[Dir]) + HIST("QA/tracks/deltaPtSigned"), track.pt(), relDeltaPt);
               }
             }
           });
