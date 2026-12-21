@@ -94,39 +94,10 @@ struct PhiMesonCandProducer {
 
   HistogramRegistry histos{"phimesonCandidates", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
-  // Configurable on multiplicity bins
-  Configurable<std::vector<double>> binsMult{"binsMult", {0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Multiplicity bin limits"};
-
-  // Configurables for phi's daughter tracks selection
-  struct : ConfigurableGroup {
-    Configurable<float> cfgCutCharge{"cfgCutCharge", 0.0f, "Cut on charge"};
-    Configurable<bool> cfgGlobalWoDCATrack{"cfgGlobalWoDCATrack", true, "Global track selection without DCA"};
-    Configurable<bool> cfgPVContributor{"cfgPVContributor", true, "PV contributor track selection"};
-    Configurable<float> cMinKaonPtcut{"cMinKaonPtcut", 0.15f, "Track minimum pt cut"};
-    Configurable<float> etaMax{"etaMax", 0.8f, "Maximum |eta| of the kaons, reconstructed and generated"};
-    Configurable<float> pTToUseTOF{"pTToUseTOF", 0.5f, "pT above which use TOF"};
-    Configurable<float> cMaxDCAzToPVcut{"cMaxDCAzToPVcut", 2.0f, "Track DCAz cut to PV Maximum"};
-    Configurable<std::vector<float>> cMaxDCArToPVPhi{"cMaxDCArToPVPhi", {0.004f, 0.013f, 1.0f}, "Track DCAr cut to PV for Phi"};
-
-    Configurable<bool> cfgIsDCAzParameterized{"cfgIsDCAzParameterized", false, "IsDCAzParameterized"};
-
-    Configurable<float> nSigmaCutTPCKa{"nSigmaCutTPCKa", 3.0f, "Value of the TPC Nsigma cut for Kaons"};
-    Configurable<float> nSigmaCutCombinedKa{"nSigmaCutCombinedKa", 3.0f, "Value of the TPC and TOF Nsigma cut for Kaons"};
-
-    Configurable<int> minTPCnClsFound{"minTPCnClsFound", 70, "min number of found TPC clusters"};
-  } trackConfigs;
-
-  // Configurables on phi selection
-  struct : ConfigurableGroup {
-    Configurable<float> maxMPhi{"maxMPhi", 1.5f, "Maximum mass for Phi candidates"};
-    Configurable<float> minPhiPt{"minPhiPt", 0.4f, "Minimum pT for Phi candidates"};
-    Configurable<float> cfgYAcceptance{"cfgYAcceptance", 0.5f, "Rapidity acceptance"};
-  } phiConfigs;
+  // The cuts of the kaons and of the K+K- pairs, the group of phiStrangeCorrelation too
+  o2::pwglf::phistrangeselection::PhiSelectionConfigurables phiSelectionOpts;
 
   Configurable<bool> trueGenPhi{"trueGenPhi", false, "Phi trigger in MC Collisions: false - gen K+K- pair, true - gen phi meson decaying to K+K-"};
-
-  // Configurables on phi pT bins
-  Configurable<std::vector<double>> binspTPhi{"binspTPhi", {0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0, 20.0}, "pT bin limits for Phi"};
 
   // Filter on default selected collisions
   // Filter collisionFilter = aod::lf_selection_event::selectionLevel >= static_cast<uint8_t>(aod::lf_selection_event::kDefault);
@@ -135,83 +106,21 @@ struct PhiMesonCandProducer {
   using SelCollisions = soa::Join<aod::Collisions, aod::CentFT0Ms, aod::PVMults>;
   using SimCollisions = soa::Join<SelCollisions, aod::McCollisionLabels>;
 
-  // Defining the type of the phi's daughter tracks for data and MC
-  using FullTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullKa, aod::pidTOFFullKa>;
-  using FullMCTracks = soa::Join<FullTracks, aod::McTrackLabels>;
-
-  Partition<FullTracks> posTracks = aod::track::signed1Pt > trackConfigs.cfgCutCharge;
-  Partition<FullTracks> negTracks = aod::track::signed1Pt < trackConfigs.cfgCutCharge;
-
-  Partition<FullMCTracks> posMCTracks = aod::track::signed1Pt > trackConfigs.cfgCutCharge;
-  Partition<FullMCTracks> negMCTracks = aod::track::signed1Pt < trackConfigs.cfgCutCharge;
-
-  // Manual slicing
-  Preslice<aod::Tracks> trackPerCollision = aod::track::collisionId;
-  SliceCache cache;
+  // The tracks of the kaons, those of the pions of pion-track-producer
+  using FullTracks = o2::pwglf::phistrangeselection::PidTracks;
+  using FullMCTracks = o2::pwglf::phistrangeselection::PidMCTracks;
 
   // Constants
   double massKa = o2::constants::physics::MassKPlus;
 
   void init(InitContext&)
   {
-    AxisSpec binnedmultAxis{std::vector<double>(binsMult), "centFT0M"};
-    AxisSpec binnedpTPhiAxis{std::vector<double>(binspTPhi), "#it{p}_{T} (GeV/#it{c})"};
-    AxisSpec massPhiAxis = {200, 0.9f, 1.2f, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
-
-    histos.add("h3PhiCandidatesMass", "Phi candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTPhiAxis, massPhiAxis});
-
     // Phi's daughter tracks information
     /*histos.add("hEta", "Eta of Kaon candidates", kTH1F, {{100, -1.0f, 1.0f}});
     histos.add("hNsigmaKaonTPC", "NsigmaKaon TPC distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p} (GeV/#it{c})"}, {100, -10.0f, 10.0f}});
     histos.add("hNsigmaKaonTOF", "NsigmaKaon TOF distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p} (GeV/#it{c})"}, {100, -10.0f, 10.0f}});
     histos.add("h2DauTracksPhiDCAxy", "DCAxy distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p}_{T} (GeV/#it{c})"}, {2000, -0.05, 0.05, "DCA_{xy} (cm)"}});
     histos.add("h2DauTracksPhiDCAz", "DCAz distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p}_{T} (GeV/#it{c})"}, {2000, -0.05, 0.05, "DCA_{xy} (cm)"}});*/
-  }
-
-  // Topological track selection
-  template <typename T>
-  bool selectionTrackResonance(const T& track)
-  {
-    if (trackConfigs.cfgGlobalWoDCATrack && !track.isGlobalTrackWoDCA()) {
-      return false;
-    }
-    if (trackConfigs.cfgPVContributor && !track.isPVContributor()) {
-      return false;
-    }
-
-    if (track.tpcNClsFound() < trackConfigs.minTPCnClsFound) {
-      return false;
-    }
-
-    if (track.pt() < trackConfigs.cMinKaonPtcut) {
-      return false;
-    }
-    if (std::abs(track.eta()) > trackConfigs.etaMax) {
-      return false;
-    }
-
-    if (std::abs(track.dcaXY()) > trackConfigs.cMaxDCArToPVPhi->at(0) + (trackConfigs.cMaxDCArToPVPhi->at(1) / std::pow(track.pt(), trackConfigs.cMaxDCArToPVPhi->at(2)))) {
-      return false;
-    }
-    if (std::abs(track.dcaZ()) > trackConfigs.cMaxDCAzToPVcut) {
-      return false;
-    }
-
-    return true;
-  }
-
-  // PIDKaon track selection
-  template <typename T>
-  bool selectionPIDKaonpTdependent(const T& track)
-  {
-    if (track.pt() < trackConfigs.pTToUseTOF && std::abs(track.tpcNSigmaKa()) < trackConfigs.nSigmaCutTPCKa) {
-      return true;
-    }
-    if (track.pt() >= trackConfigs.pTToUseTOF && track.hasTOF() && (std::pow(track.tofNSigmaKa(), 2) + std::pow(track.tpcNSigmaKa(), 2)) < std::pow(trackConfigs.nSigmaCutCombinedKa, 2)) {
-      return true;
-    }
-
-    return false;
   }
 
   // Reconstruct the Phi candidate
@@ -225,134 +134,21 @@ struct PhiMesonCandProducer {
     return mother;
   }
 
-  template <bool isMC, typename T>
-  void processPhiCandidates(const T& collision, std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
+  void processData(SelCollisions::iterator const& collision, FullTracks const& tracks)
   {
-    // Compile-time selection of the track partition to use based on the type of the analysis (Data or MCReco)
-    auto posThisColl = [&]() {
-      if constexpr (isMC) {
-        return posMCTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
-      } else {
-        return posTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
-      }
-    }();
-
-    auto negThisColl = [&]() {
-      if constexpr (isMC) {
-        return negMCTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
-      } else {
-        return negTracks->sliceByCached(aod::track::collisionId, collision.globalIndex(), cache);
-      }
-    }();
-
-    // Loop over positive tracks
-    for (const auto& track1 : posThisColl) {
-      if (!selectionTrackResonance(track1) || !selectionPIDKaonpTdependent(track1)) {
-        continue;
-      }
-
-      if constexpr (isMC) {
-        if (!track1.has_mcParticle()) {
-          continue;
-        }
-        if (!mcParticlesOpt) {
-          continue;
-        }
-
-        const auto& mcParticles = mcParticlesOpt->get();
-        const auto track1McParticle = mcParticles.rawIteratorAt(track1.mcParticleId());
-        if (track1McParticle.pdgCode() != PDG_t::kKPlus || !track1McParticle.isPhysicalPrimary()) {
-          continue;
-        }
-      }
-
-      // Loop over negative tracks
-      for (const auto& track2 : negThisColl) {
-        if (!selectionTrackResonance(track2) || !selectionPIDKaonpTdependent(track2)) {
-          continue;
-        }
-
-        if constexpr (isMC) {
-          if (!track2.has_mcParticle()) {
-            continue;
-          }
-          if (!mcParticlesOpt) {
-            continue;
-          }
-
-          const auto& mcParticles = mcParticlesOpt->get();
-          const auto track2McParticle = mcParticles.rawIteratorAt(track2.mcParticleId());
-          if (track2McParticle.pdgCode() != PDG_t::kKMinus || !track2McParticle.isPhysicalPrimary()) {
-            continue;
-          }
-        }
-
-        // Kinematic reconstruction (common for data and MC)
-        ROOT::Math::PxPyPzMVector recPhi = recMother(track1, track2, massKa, massKa);
-
-        if (recPhi.Pt() < phiConfigs.minPhiPt) {
-          continue;
-        }
-        if (recPhi.M() > phiConfigs.maxMPhi) {
-          continue;
-        }
-        if (std::abs(recPhi.Rapidity()) > phiConfigs.cfgYAcceptance) {
-          continue;
-        }
-
-        // PDG check and MC truth association for MCReco analysis
-        if constexpr (isMC) {
-          if (!mcParticlesOpt) {
-            continue;
-          }
-
-          const auto& mcParticles = mcParticlesOpt->get();
-
-          const auto track1McParticle = mcParticles.rawIteratorAt(track1.mcParticleId());
-          const auto track2McParticle = mcParticles.rawIteratorAt(track2.mcParticleId());
-
-          const auto track1mcPartMotherIndexes = track1McParticle.mothersIds();
-          const auto track2mcPartMotherIndexes = track2McParticle.mothersIds();
-
-          auto genPhiMaybe = [&]() -> std::optional<aod::McParticles::iterator> {
-            for (const auto& mother1Index : track1mcPartMotherIndexes) {
-              for (const auto& mother2Index : track2mcPartMotherIndexes) {
-                if (mother1Index != mother2Index) {
-                  continue;
-                }
-                auto motherMcParticle = mcParticles.rawIteratorAt(mother1Index);
-                if (std::abs(motherMcParticle.pdgCode()) == o2::constants::physics::Pdg::kPhi) {
-                  return motherMcParticle;
-                }
-              }
-            }
-            return std::nullopt;
-          }();
-
-          if (!genPhiMaybe) {
-            continue;
-          }
-          const auto& genPhi = *genPhiMaybe;
-
-          phimesonCandidatesMcReco(collision.globalIndex(), recPhi.M(), genPhi.pt(), genPhi.y(), genPhi.phi());
-        } else {
-          histos.fill(HIST("h3PhiCandidatesMass"), collision.centFT0M(), recPhi.Pt(), recPhi.M());
-          phimesonCandidatesData(collision.globalIndex(), recPhi.M(), recPhi.Pt(), recPhi.Rapidity(), recPhi.Phi());
-        }
-      }
-    }
-  }
-
-  void processData(SelCollisions::iterator const& collision, FullTracks const&)
-  {
-    processPhiCandidates<false>(collision);
+    o2::pwglf::phistrangeselection::forEachSelectedPhi<false>(
+      collision, tracks, phiSelectionOpts,
+      [&](o2::pwglf::phistrangeselection::SelectedCandidate const& phi) { phimesonCandidatesData(collision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi()); });
   }
 
   PROCESS_SWITCH(PhiMesonCandProducer, processData, "Process function to select Phi meson candidates in Data or in McReco (w/o McTruth) analysis", true);
 
-  void processMCReco(SimCollisions::iterator const& collision, FullMCTracks const&, aod::McParticles const& mcParticles)
+  void processMCReco(SimCollisions::iterator const& collision, FullMCTracks const& tracks, aod::McParticles const& mcParticles)
   {
-    processPhiCandidates<true>(collision, mcParticles);
+    o2::pwglf::phistrangeselection::forEachSelectedPhi<true>(
+      collision, tracks, phiSelectionOpts,
+      [&](o2::pwglf::phistrangeselection::SelectedCandidate const& phi) { phimesonCandidatesMcReco(collision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi()); },
+      mcParticles);
   }
 
   PROCESS_SWITCH(PhiMesonCandProducer, processMCReco, "Process function to select Phi meson candidates in MCReco w MC truth", false);
@@ -382,10 +178,10 @@ struct PhiMesonCandProducer {
         if (!RecoDecay::isMatchedMCGen(mcParticles, mcParticle, o2::constants::physics::Pdg::kPhi, std::array{-PDG_t::kKPlus, +PDG_t::kKPlus})) {
           continue;
         }
-        if (mcParticle.pt() < phiConfigs.minPhiPt) {
+        if (mcParticle.pt() < phiSelectionOpts.minPhiPt) {
           continue;
         }
-        if (std::abs(mcParticle.y()) > phiConfigs.cfgYAcceptance) {
+        if (std::abs(mcParticle.y()) > phiSelectionOpts.cfgYAcceptance) {
           continue;
         }
 
@@ -396,24 +192,24 @@ struct PhiMesonCandProducer {
     } else {
       // K+ outside, K- inside: every pair once
       for (const auto& mcParticle1 : mcParticles) {
-        if (mcParticle1.pdgCode() != PDG_t::kKPlus || !mcParticle1.isPhysicalPrimary() || std::abs(mcParticle1.eta()) > trackConfigs.etaMax) {
+        if (mcParticle1.pdgCode() != PDG_t::kKPlus || !mcParticle1.isPhysicalPrimary() || std::abs(mcParticle1.eta()) > phiSelectionOpts.etaMax) {
           continue;
         }
 
         for (const auto& mcParticle2 : mcParticles) {
-          if (mcParticle2.pdgCode() != PDG_t::kKMinus || !mcParticle2.isPhysicalPrimary() || std::abs(mcParticle2.eta()) > trackConfigs.etaMax) {
+          if (mcParticle2.pdgCode() != PDG_t::kKMinus || !mcParticle2.isPhysicalPrimary() || std::abs(mcParticle2.eta()) > phiSelectionOpts.etaMax) {
             continue;
           }
 
           ROOT::Math::PxPyPzMVector genKPair = recMother(mcParticle1, mcParticle2, massKa, massKa);
 
-          if (genKPair.Pt() < phiConfigs.minPhiPt) {
+          if (genKPair.Pt() < phiSelectionOpts.minPhiPt) {
             continue;
           }
-          if (genKPair.M() > phiConfigs.maxMPhi) {
+          if (genKPair.M() > phiSelectionOpts.maxMPhi) {
             continue;
           }
-          if (std::abs(genKPair.Rapidity()) > phiConfigs.cfgYAcceptance) {
+          if (std::abs(genKPair.Rapidity()) > phiSelectionOpts.cfgYAcceptance) {
             continue;
           }
 
@@ -520,7 +316,7 @@ struct V0ReducedCandProducer {
   {
     // A row of the reduced table and an entry of the mass spectrum, the purity input
     const auto writeData = [&](auto histKey, auto& table) {
-      return [&, histKey](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+      return [&, histKey](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
         histos.fill(histKey, collision.centFT0M(), cand.pt(), cand.m());
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
@@ -536,7 +332,7 @@ struct V0ReducedCandProducer {
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
     const auto writeMcReco = [&](auto& table) {
-      return [&](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+      return [&](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
     };
@@ -630,7 +426,7 @@ struct CascadeReducedCandProducer {
   {
     // A row of the reduced table and an entry of the mass spectrum, the purity input
     const auto writeData = [&](auto histKey, auto& table) {
-      return [&, histKey](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+      return [&, histKey](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
         histos.fill(histKey, collision.centFT0M(), cand.pt(), cand.m());
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
@@ -644,7 +440,7 @@ struct CascadeReducedCandProducer {
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCCascades const& cascades, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
     const auto writeMcReco = [&](auto& table) {
-      return [&](o2::pwglf::phistrangeselection::SelectedStrangeAssoc const& cand) {
+      return [&](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
     };
@@ -686,8 +482,8 @@ struct PionTrackProducer {
   using MCCollisions = soa::Join<aod::McCollisions, aod::McCentFT0Ms>;
 
   // Defining the type of the tracks for data and MC
-  using FullTracks = o2::pwglf::phistrangeselection::PionTracks;
-  using FullMCTracks = o2::pwglf::phistrangeselection::PionMCTracks;
+  using FullTracks = o2::pwglf::phistrangeselection::PidTracks;
+  using FullMCTracks = o2::pwglf::phistrangeselection::PidMCTracks;
 
   void init(InitContext&)
   {
