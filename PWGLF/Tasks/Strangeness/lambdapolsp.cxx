@@ -1151,9 +1151,9 @@ struct lambdapolsp {
   {
     uint64_t h = ++spVzEventCounter;
 
-    h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    h = (h ^ (h >> 27)) * 0x94d049bb133111ebULL;
-    h ^= h >> 31;
+    h = (h ^ (h >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    h = (h ^ (h >> 27U)) * 0x94d049bb133111ebULL;
+    h ^= h >> 31U;
 
     return static_cast<int>(h & 1ULL);
   }
