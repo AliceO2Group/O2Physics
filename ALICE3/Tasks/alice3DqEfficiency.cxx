@@ -34,6 +34,7 @@
 #include <Framework/Configurable.h>
 #include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
+#include <Math/Vector4D.h>
 
 #include <THashList.h>
 #include <TString.h>
@@ -1556,6 +1557,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
   };
 
   Configurable<uint32_t> cfgRequiredTrackCutMask{"cfgRequiredTrackCutMask", 0, "Bitmap of mandatory track cuts required for all legs"};
+  Configurable<float> cfgLambdaCMassMax{"cfgLambdaCMassMax", -1.f, "Upper pre-vertexing pKpi mass limit (GeV/c^2), also used for early pK rejection; <=0 disables"};
 
   Configurable<std::string> cfgAsymmetricPairingHistogramsSubgroups{"cfgAsymmetricPairingHistogramsSubgroups", "barrel,vertexing", "Comma separated list of asymmetric-pairing histogram subgroups"};
   Configurable<bool> cfgSameSignHistograms{"cfgSameSignHistograms", false, "Include same sign pair histograms for 2-prong decays"};
@@ -2264,8 +2266,13 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
         const auto [kaonsNegative, kaonsPositive] = partitionByCharge(groupedLegBAssocs);
         const auto [pionsNegative, pionsPositive] = partitionByCharge(groupedLegCAssocs);
 
+        const bool applyMassPreselection = cfgLambdaCMassMax.value > 0.f;
+        const double pairMassMax = static_cast<double>(cfgLambdaCMassMax.value) - o2::constants::physics::MassPionCharged + 1.e-3;
+        const double pairMassMaxSquared = pairMassMax * pairMassMax;
+
         for (const auto& a1 : groupedLegAAssocs) {
-          const auto sign = a1.template reA3Track_as<TTracks>().sign();
+          const auto t1 = a1.template reA3Track_as<TTracks>();
+          const auto sign = t1.sign();
 
           if (sign != 1 && sign != -1) {
             continue;
@@ -2274,7 +2281,28 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
           const auto& kaons = sign == 1 ? kaonsNegative : kaonsPositive;
           const auto& pions = sign == 1 ? pionsPositive : pionsNegative;
 
+          if (kaons.empty() || pions.empty()) {
+            continue;
+          }
+
+          ROOT::Math::PtEtaPhiMVector protonVector;
+
+          if (applyMassPreselection) {
+            protonVector = ROOT::Math::PtEtaPhiMVector(t1.pt(), t1.eta(), t1.phi(), o2::constants::physics::MassProton);
+          }
+
           for (const auto& a2 : kaons) {
+            if (applyMassPreselection) {
+              const auto t2 = a2.template reA3Track_as<TTracks>();
+
+              const ROOT::Math::PtEtaPhiMVector kaonVector(t2.pt(), t2.eta(), t2.phi(), o2::constants::physics::MassKaonCharged);
+              const auto pairMassSquared = (protonVector + kaonVector).M2();
+
+              if (std::isfinite(pairMassSquared) && pairMassSquared > pairMassMaxSquared) {
+                continue;
+              }
+            }
+
             for (const auto& a3 : pions) {
               readTriplet<TThreeProngFitter>(a1, a2, a3, tracks, event, tripletType);
             }
