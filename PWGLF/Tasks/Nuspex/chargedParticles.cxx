@@ -63,6 +63,7 @@
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -200,6 +201,16 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   uint32_t tpcCutMask{0};        // qa: tpc cuts of the selection mask (its-tpc matching)
   uint32_t itsCutMask{0};        // qa: its cuts of the selection mask (its-tpc matching)
   bool isNominal{true};          // qa only for the nominal setting
+  enum TrackOrigin : int { kOriginPrimary = 0,
+                           kOriginPrimaryWrongMatch, // its and tpc part from different particles
+                           kOriginPrimaryFakeIts,    // its clusters from other particles
+                           kOriginSecondary,
+                           kOriginOtherCollision,
+                           kOriginOutsideAcceptance,
+                           kOriginDuplicate,
+                           kOriginNoLabel,
+                           NOrigins };
+  static constexpr std::array<const char*, NOrigins> OriginLabels{"primary", "primary, wrong match", "primary, fake its clusters", "secondary", "other collision", "outside acceptance", "duplicate", "no label"};
   Configurable<uint32_t> seedOffset{"seedOffset", 0, "offset for the (deterministic) random numbers of the particle composition correction"};
 
   // systematic variations, numbering as in run 2 where the cut exists (unfolding framework expects these ids);
@@ -283,6 +294,8 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   void fillMatchQA(const T& tracks);
   template <bool IS_MC, typename P, typename T>
   void fillItsOnlyQA(const T& tracks);
+  template <typename P, typename T>
+  void fillOriginQA(const T& tracks);
   template <typename T>
   bool isItsOnlyCandidate(const T& track, bool applyDcaCuts = true);
   template <typename T>
@@ -642,6 +655,19 @@ void ChargedParticles::init(InitContext& ic)
       histos.add("QA/tracks/collisionsPerParticle", "", kTH2D, {ptTrueAxis, {4, 0.5, 4.5, "reco collisions per particle"}});
       if (isRun3) {
         histos.add("QA/itsOnly/deltaPt", "", kTH2D, {ptMeasAxis, {200, -1., 1., "(#it{p}^{ meas}_{T} #minus #it{p}_{T}) / #it{p}^{ meas}_{T}"}}); // primaries
+        // mc origin of the tracks counted as measured multiplicity, its-tpc and its-only separately
+        constexpr int NCountedTypes = 2; // its-tpc, its-only
+        constexpr int NTrackTypes = 3;   // in addition: its-only tracks failing only the dca cuts (pt only)
+        auto multOrigin = histos.add<TH2>("QA/tracks/multMeasOrigin", "", kTH2D, {multMeasAxis, {NCountedTypes * NOrigins, -0.5, NCountedTypes * NOrigins - 0.5}});
+        auto ptOrigin = histos.add<TH2>("QA/tracks/ptOrigin", "", kTH2D, {ptMeasAxis, {NTrackTypes * NOrigins, -0.5, NTrackTypes * NOrigins - 0.5}});
+        const std::array<const char*, NTrackTypes> trackTypes{"its-tpc ", "its-only ", "its-only fails dca "};
+        for (int i = 0; i < NTrackTypes * NOrigins; ++i) {
+          const std::string label = std::string(trackTypes[i / NOrigins]) + OriginLabels[i % NOrigins];
+          if (i < NCountedTypes * NOrigins) {
+            multOrigin->GetYaxis()->SetBinLabel(i + 1, label.c_str());
+          }
+          ptOrigin->GetYaxis()->SetBinLabel(i + 1, label.c_str());
+        }
       }
     }
     // class-dependent histograms: one subfolder per class
@@ -1544,6 +1570,68 @@ void ChargedParticles::fillItsOnlyQA(const T& tracks)
 
 //**************************************************************************************************
 /**
+ * Mc origin of the tracks counted as measured multiplicity (its-tpc, its-only), vs measured multiplicity and vs pt, and of the its-only tracks failing
+ * only the dca cuts, vs pt (run 3, nominal setting only).
+ */
+//**************************************************************************************************
+template <typename P, typename T>
+void ChargedParticles::fillOriginQA(const T& tracks)
+{
+  std::unordered_set<int64_t> countedParticles;
+  // origin of a track; a counted track marks its particle as counted, a track that is not counted is a duplicate if its particle is counted
+  auto getOrigin = [&](const auto& track, uint32_t& nRepetitions, bool isCounted) -> int {
+    bool isValidParticle{false};
+    nRepetitions = getTrackRepetitions<true, P>(track, isValidParticle);
+    if (!track.has_mcParticle()) {
+      return kOriginNoLabel;
+    }
+    const auto& particle = track.template mcParticle_as<P>();
+    const bool isFirstTrack = isCounted ? countedParticles.insert(track.mcParticleId()).second : !countedParticles.contains(track.mcParticleId());
+    if (particle.mcCollisionId() != vars.mcCollisionIndex) {
+      return kOriginOtherCollision;
+    }
+    if (!isFirstTrack) {
+      return kOriginDuplicate;
+    }
+    if (!isValidParticle || !isInMultWindow(particle.pt())) {
+      return kOriginOutsideAcceptance;
+    }
+    if (!vars.isChargedPrimary) {
+      return kOriginSecondary;
+    }
+    constexpr uint16_t ItsTpcMismatch = 1u << 13; // bits of mcMask
+    constexpr uint16_t ItsLayerMismatch = 0x7Fu;  // bits 0-6: cluster of another particle in its layer 0-6
+    constexpr uint16_t FakeLabel = 1u << 15;      // fake label of the outermost detector: its for its-only tracks (tof if matched)
+    if ((track.mcMask() & ItsTpcMismatch) != 0) {
+      return kOriginPrimaryWrongMatch;
+    }
+    const uint16_t fakeIts = track.hasTPC() ? ItsLayerMismatch : (ItsLayerMismatch | FakeLabel);
+    return (track.mcMask() & fakeIts) != 0 ? kOriginPrimaryFakeIts : kOriginPrimary;
+  };
+  // tracks counted as measured multiplicity
+  for (const auto& track : tracks) {
+    const bool isItsTpc = initTrack(track) && isInMultWindow(track.pt());
+    if (!isItsTpc && !isItsOnlyCandidate(track)) {
+      continue;
+    }
+    uint32_t nRepetitions{1u};
+    const int bin = (isItsTpc ? 0 : static_cast<int>(NOrigins)) + getOrigin(track, nRepetitions, true);
+    histos.fill(HIST("QA/tracks/multMeasOrigin"), vars.multMeas, bin, nRepetitions);
+    histos.fill(HIST("QA/tracks/ptOrigin"), track.pt(), bin, nRepetitions);
+  }
+  // its-only tracks that fail only the dca cuts (not counted)
+  for (const auto& track : tracks) {
+    if (!isItsOnlyCandidate(track, false) || isItsOnlyCandidate(track)) {
+      continue;
+    }
+    uint32_t nRepetitions{1u};
+    const int bin = 2 * static_cast<int>(NOrigins) + getOrigin(track, nRepetitions, false);
+    histos.fill(HIST("QA/tracks/ptOrigin"), track.pt(), bin, nRepetitions);
+  }
+}
+
+//**************************************************************************************************
+/**
  * Function to process reconstructed data and MC. Assumes initEvent (and initEventMC in case of MC) have been called previously.
  */
 //**************************************************************************************************
@@ -1556,6 +1644,9 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
   if (isNominal && isRun3) { // its-only = no tpc: run 3 tracking
     fillMatchQA(tracks);
     fillItsOnlyQA<IS_MC, P>(tracks);
+    if constexpr (IS_MC) {
+      fillOriginQA<P>(tracks);
+    }
   }
   // mc: only the representative collision corresponds to the true event (per event class)
   [[maybe_unused]] auto isTrueEvent = [&](int dir) { return isRepresentative && isInDir(dir); };
