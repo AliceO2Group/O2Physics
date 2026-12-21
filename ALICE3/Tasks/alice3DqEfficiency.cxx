@@ -34,8 +34,8 @@
 #include <Framework/Configurable.h>
 #include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
-#include <Math/Vector4D.h>
 
+#include <Math/Vector4D.h>
 #include <THashList.h>
 #include <TString.h>
 
@@ -1919,6 +1919,12 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
           } // end loop over MC signals
         } // end if (MC signals)
       }
+
+      constexpr float lambdaCThreshold = o2::constants::physics::MassProton + o2::constants::physics::MassKaonCharged + o2::constants::physics::MassPionCharged;
+
+      if (!std::isfinite(cfgLambdaCMassMax.value) || (cfgLambdaCMassMax.value > 0.f && cfgLambdaCMassMax.value < lambdaCThreshold)) {
+        LOGF(fatal, "Invalid cfgLambdaCMassMax: %g", cfgLambdaCMassMax.value);
+      }
     }
 
     // Add histogram classes for each specified MCsignal at the generator level
@@ -2388,6 +2394,9 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     }
 
     VarManager::FillTriple(t1, t2, t3, dqefficiency_helpers::varValues(), tripletType);
+    if (tripletType == VarManager::kTripleCandidateToPKPi && cfgLambdaCMassMax.value > 0.f && !(dqefficiency_helpers::varValues()[VarManager::kMass] <= cfgLambdaCMassMax.value)) {
+      return;
+    }
 
     // Apply kinematic preselection
     if (fApplyCandidatePreselection && !fCandidatePreCut.isSelected(dqefficiency_helpers::varValues())) {
