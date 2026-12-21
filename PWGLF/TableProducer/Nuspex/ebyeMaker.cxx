@@ -263,6 +263,8 @@ struct EbyeMaker {
   Configurable<bool> kUseEstimatorsCorrelationCut{"kUseEstimatorsCorrelationCut", false, "toggle cut on the correlation between centrality estimators (2018 Pb-Pb)"};
   Configurable<bool> kUsePID{"kUsePID", true, "use PID information in the analysis"};
 
+  Configurable<int> kFeedDownV0{"kFeedDownV0", 0, "keep feed-down V0 in MC: 0 -> all, 1 -> primary, 2 -> fd"};
+
   Configurable<float> kCentCutMax{"kCentCutMax", 100, "maximum accepted centrality"};
 
   Configurable<float> antidPtMin{"antidPtMin", 0.6f, "minimum antideuteron pT (GeV/c)"};
@@ -892,7 +894,7 @@ struct EbyeMaker {
               if (std::abs(posMother.pdgCode()) != PDG_t::kLambda0) {
                 continue;
               }
-              if (!posMother.isPhysicalPrimary() && !posMother.has_mothers())
+              if ((!posMother.isPhysicalPrimary() && !posMother.has_mothers() && kFeedDownV0 == 0) || (!posMother.isPhysicalPrimary() && kFeedDownV0 == 1) || (!posMother.has_mothers() && kFeedDownV0 == 2))
                 continue;
               if (((posMother.flags() & 0x8) || (posMother.flags() & 0x2) || (posMother.flags() & 0x1)) && (doprocessMcRun2 || doprocessMiniMcRun2))
                 continue;
@@ -929,7 +931,7 @@ struct EbyeMaker {
           nChPartGen++;
       }
       if (std::abs(pdgCode) == PDG_t::kLambda0) {
-        if (!mcPart.isPhysicalPrimary() && !mcPart.has_mothers())
+        if ((!mcPart.isPhysicalPrimary() && !mcPart.has_mothers() && kFeedDownV0 == 0) || (!mcPart.isPhysicalPrimary() && kFeedDownV0 == 1) || (!mcPart.has_mothers() && kFeedDownV0 == 2))
           continue;
         bool foundPr = false;
         for (const auto& mcDaught : mcPart.daughters_as<aod::McParticles>()) {
