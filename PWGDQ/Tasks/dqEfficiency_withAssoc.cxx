@@ -424,6 +424,10 @@ struct AnalysisEventSelection {
         defineHistograms(fHistMan, "OutOfBunchCorrelations;SameBunchCorrelations;", "");
       }
       defineHistograms(fHistMan, "EventsMC;EventsMC_AfterCuts", fConfigAddEventMCHistogram.value.data());
+
+      fHistMan->AddHistClass("EventMC_BeforeCuts");
+      fHistMan->AddHistClass("EventMC_AfterCuts");
+
       dqhistograms::AddHistogramsFromJSON(fHistMan, fConfigAddJSONHistograms.value.c_str()); // aditional histograms via JSON
       VarManager::SetUseVars(fHistMan->GetUsedVars());
       fOutputList.setObject(fHistMan->GetMainHistogramList());
@@ -519,20 +523,34 @@ struct AnalysisEventSelection {
       // Reset the fValues array and fill event observables
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillEvent<TEventFillMap>(event);
+
+      bool mcDecision = false;
+
       if (event.has_reducedMCevent()) {
         auto mcEvent = event.template reducedMCevent_as<TEventsMC>();
         VarManager::FillEvent<VarManager::ObjTypes::ReducedEventMC>(mcEvent);
         VarManager::FillEventMCMatch(event, mcEvent);
+
+        if (fConfigQA) {
+          mcDecision = fMCEventCut->isSelected(dqefficiency_helpers::varValues());
+        }
       }
 
       bool decision = false;
       // if QA is requested fill histograms before event selections
       if (fConfigQA) {
         fHistMan->FillHistClass("Event_BeforeCuts", dqefficiency_helpers::varValues()); // automatically fill all the histograms in the class Event
+
+        if (mcDecision) {
+          fHistMan->FillHistClass("EventMC_BeforeCuts", dqefficiency_helpers::varValues());
+        }
       }
       if (fEventCut->isSelected(dqefficiency_helpers::varValues()) && passesRCT(event.runNumber(), event.timestamp())) {
         if (fConfigQA) {
           fHistMan->FillHistClass("Event_AfterCuts", dqefficiency_helpers::varValues());
+          if (mcDecision) {
+            fHistMan->FillHistClass("EventMC_AfterCuts", dqefficiency_helpers::varValues());
+          }
         }
         decision = true;
       }

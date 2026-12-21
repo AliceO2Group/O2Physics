@@ -2691,6 +2691,7 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kMCEventPlaneAngle] = event.eventPlaneAngle();
 
     if constexpr (requires { event.bestCollisionCentFT0C(); }) {
+      // WARNING: temporary solution, ongoing work to provide proper MC gen. centrality
       values[kMCEventCentrFT0C] = event.bestCollisionCentFT0C();
     }
 
