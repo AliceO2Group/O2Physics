@@ -85,7 +85,7 @@ struct OptionalProduces<void> {
 
 using o2::analysis::decaychain::BundleManifest;
 
-inline constexpr std::array PidClasses{"background", "pion", "kaon", "proton", "electron", "muon", "other"};
+using o2::analysis::decaychain::PidClasses;
 static_assert(PidClasses.size() == aod::jetgnnscore::MissingTrackPidLogits.size());
 
 struct GnnManifest : private BundleManifest {
@@ -399,6 +399,7 @@ struct JetGnnInferenceTask {
   Configurable<std::string> gnnBundleDir{"gnnBundleDir", "", "Local GNN bundle directory, shared CCDB object path, or CCDB prefix with one key per file"};
   Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "Retrieve the GNN bundle's files from CCDB"};
   Configurable<std::string> clusteringAlgorithm{"clusteringAlgorithm", "auto", "Full inference clustering: auto (DeepSets for packed edges, connected components for directed edges), deepsets or complete (packed edges)"};
+  Configurable<std::string> deepSetsMassMode{"deepSetsMassMode", "auto", "DeepSets candidate masses: auto follows the bundle, pid uses predicted PID, pion uses charged pions"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "URL of the CCDB repository"};
   Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "CCDB timestamp used for all files in the GNN bundle"};
   Configurable<float> dbMin{"dbMin", -15., "minimum GNN Db for QA"};
@@ -641,11 +642,12 @@ struct JetGnnInferenceTask {
           fetch(BundleManifest::fileName(BundleManifest::field(graph, "file")));
         }
       }
-      deepSets = std::make_unique<o2::analysis::decaychain::DeepSets>(manifestPath);
+      deepSets = std::make_unique<o2::analysis::decaychain::DeepSets>(manifestPath, deepSetsMassMode.value);
       if (features != deepSets->gnnTransform()) {
         throw std::runtime_error("GNN and DeepSets manifests disagree on the GNN feature transform");
       }
-      deepSets->validateGnn(*session, gnnSlots.edge, gnnSlots.track, gnnSlots.openB, gnnSlots.flavour);
+      deepSets->validateGnn(*session, gnnSlots.edge, gnnSlots.track, gnnSlots.openB, gnnSlots.flavour, gnnSlots.pid);
+      LOG(info) << "DeepSets candidate masses: " << (deepSets->usesPidMass() ? "predicted PID" : "charged pion");
     }
 
     tensorAlloc = o2::analysis::GNNBjetAllocator(features.jetMean.size(), features.trackMean.size(), nFlavourClasses, gnnManifest.nTrackOrigins,
@@ -895,6 +897,10 @@ struct JetGnnInferenceTask {
         scores.nodeLogits.assign(nodeLogits.begin(), nodeLogits.end());
       }
       if (gnnManifest.packed) {
+        if (deepSets && deepSets->usesPidMass() && std::ranges::find(scores.pid, static_cast<int8_t>(aod::jetgnnscore::TrackPid::Missing)) != scores.pid.end()) {
+          LOGF(debug, "Invalid PID prediction for jet %d; skipping DeepSets refinement", jet.globalIndex());
+          return scores;
+        }
         if (deepSets && scores.nOpenB < 0) {
           LOGF(debug, "Invalid Open-B prediction for jet %d; skipping DeepSets refinement", jet.globalIndex());
           return scores;
@@ -902,7 +908,7 @@ struct JetGnnInferenceTask {
         try {
           if (deepSets) {
             const auto openB = getOutput(gnnSlots.openB, nOpenBClasses, "open_b_logits");
-            *vertexIndices = deepSets->run(std::span<const float, 4>{jetFeat}, trkFeat, feat, edgeLogits, nodeLogits, std::span<const float, nOpenBClasses>{openB}).labels;
+            *vertexIndices = deepSets->run(std::span<const float, 4>{jetFeat}, trkFeat, feat, edgeLogits, nodeLogits, std::span<const float, nOpenBClasses>{openB}, scores.pid).labels;
           } else {
             using namespace o2::analysis::decaychain;
             const EdgeLogits edges(trkFeat.size(), edgeLogits);
@@ -1066,7 +1072,8 @@ struct JetGnnInferenceTask {
             continue;
           }
           const auto track = node.template track_as<JetTracksExt>();
-          const auto [energy, px, py, pz] = pionMomentum(std::max(0.f, finiteOrZero(track.pt())), finiteOrZero(track.eta()), finiteOrZero(track.phi()));
+          // Store the pion baseline. doubleBJetGnn computes the PID hypothesis alongside it.
+          const auto [energy, px, py, pz] = trackMomentum(std::max(0.f, finiteOrZero(track.pt())), finiteOrZero(track.eta()), finiteOrZero(track.phi()), PionMass);
           const analysis::bjet::FourVector momentum(px, py, pz, energy);
           if (recoId != 0) {
             addTrack(reco[recoId], node.globalIndex(), momentum);

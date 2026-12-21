@@ -282,6 +282,10 @@ using TrackFeatures = std::array<float, 16>;
 using Embedding = std::array<float, 32>;
 
 inline constexpr double PionMass = 0.13957039;
+// Canonical TrackPid order, independent of the order of the model output columns.
+inline constexpr std::array PidClasses{"background", "pion", "kaon", "proton", "electron", "muon", "other"};
+using MassTable = std::array<double, PidClasses.size()>;
+inline constexpr MassTable DefaultTrackMasses{PionMass, PionMass, 0.493677, 0.93827208816, 0.00051099895, 0.1056583755, PionMass};
 inline constexpr double Epsilon = 1.e-8;
 inline constexpr std::size_t BatchLimit = 8192;
 
@@ -318,10 +322,10 @@ inline bool allFinite(std::span<const float> values)
   return std::ranges::all_of(values, [](float x) { return std::isfinite(x); });
 }
 
-inline std::array<double, 4> pionMomentum(double pt, double eta, double phi)
+inline std::array<double, 4> trackMomentum(double pt, double eta, double phi, double mass)
 {
   const double pz = pt * std::sinh(eta);
-  return {std::sqrt(PionMass * PionMass + pt * pt + pz * pz), pt * std::cos(phi), pt * std::sin(phi), pz};
+  return {std::sqrt(mass * mass + pt * pt + pz * pz), pt * std::cos(phi), pt * std::sin(phi), pz};
 }
 
 class EdgeLogits
@@ -351,7 +355,7 @@ class EdgeLogits
 
 struct JetFeatures {
   std::vector<TrackFeatures> tracks;
-  std::vector<std::array<double, 4>> pionVectors;
+  std::vector<std::array<double, 4>> trackVectors;
   std::vector<float> beauty;
   double pt{};
   double eta{};
@@ -359,8 +363,12 @@ struct JetFeatures {
 };
 
 inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const std::vector<float>> tracks,
-                                std::span<const float> transformed, std::span<const float> origins, EdgeLogits const& edges)
+                                std::span<const float> transformed, std::span<const float> origins, EdgeLogits const& edges,
+                                std::span<const int8_t> pid = {}, MassTable const& masses = DefaultTrackMasses)
 {
+  if (!pid.empty() && pid.size() != tracks.size()) {
+    throw std::invalid_argument("Expected one PID prediction per DeepSets track");
+  }
   const auto n = tracks.size();
   // PID occupies the tail of each GNN node. The DeepSets encoder still uses only the four IP columns at offset 8.
   const auto stride = tracks.empty() ? 12 : 4 + tracks.front().size();
@@ -402,7 +410,10 @@ inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const s
       input[9 + c] -= mean / 6.f;
     }
     input[15] = edges(i, i);
-    result.pionVectors[i] = pionMomentum(pt, eta, phi);
+    if (!pid.empty() && (pid[i] < 0 || pid[i] >= std::ssize(masses))) {
+      throw std::invalid_argument("Invalid DeepSets track PID");
+    }
+    result.trackVectors[i] = trackMomentum(pt, eta, phi, pid.empty() ? PionMass : masses[pid[i]]);
   }
   return result;
 }
@@ -415,7 +426,7 @@ inline Candidate makeCandidate(Group const& members, JetFeatures const& jet, Edg
   float pairMean = 0.f;
   for (auto i : members) {
     for (std::size_t f = 0; f < p4.size(); ++f) {
-      p4[f] += jet.pionVectors[i][f];
+      p4[f] += jet.trackVectors[i][f];
     }
     for (std::size_t f = 0; f < result.embeddingSum.size(); ++f) {
       result.embeddingSum[f] += embeddings[i][f];
@@ -477,7 +488,7 @@ struct Merge {
   double height;
 };
 
-// SciPy 1.14 complete linkage, including the previous-neighbour tie rule
+// SciPy complete linkage, including the previous-neighbour tie rule
 // and stable relabelling of the chain's slot merges by increasing height.
 inline std::vector<Merge> completeLinkage(Group const& members, EdgeLogits const& edges, double peak)
 {
@@ -725,7 +736,7 @@ Result refine(EdgeLogits const& edges, JetFeatures const& jet, std::span<const f
               Settings const& settings, Encoder&& encode, Scorer&& score)
 {
   if (q.size() != edges.size() + 1 || jet.beauty.size() != edges.size() ||
-      jet.tracks.size() != edges.size() || jet.pionVectors.size() != edges.size()) {
+      jet.tracks.size() != edges.size() || jet.trackVectors.size() != edges.size()) {
     throw std::invalid_argument("Inconsistent DeepSets features, edge logits, or multiplicity prior");
   }
   Result result;
@@ -1288,12 +1299,15 @@ class DeepSets : private BundleManifest
   }
 
  public:
-  explicit DeepSets(std::filesystem::path const& manifest)
+  explicit DeepSets(std::filesystem::path const& manifest, std::string_view massMode = "auto")
   {
     const auto doc = read(manifest);
+    const auto scipy = string(field(doc, "scipy_reference_version"));
+    if (scipy != "1.14.0" && scipy != "1.18.1") {
+      throw std::runtime_error("Unsupported DeepSets SciPy clustering reference: " + scipy);
+    }
     if (number(field(doc, "schema_version")) != 1 || number(field(doc, "opset")) != 17 ||
-        string(field(doc, "gnn_edge_layout")) != "symmetric_upper_triangle_row_major_including_diagonal" ||
-        string(field(doc, "scipy_reference_version")) != "1.14.0") {
+        string(field(doc, "gnn_edge_layout")) != "symmetric_upper_triangle_row_major_including_diagonal") {
       throw std::runtime_error("Unsupported DeepSets bundle schema, opset, or clustering contract");
     }
     checkStrings(field(doc, "origin_names"), {"p_trk_bkg", "p_trk_pri", "p_trk_sec", "p_trk_c", "p_trk_bc", "p_trk_b"}, "origin columns");
@@ -1326,6 +1340,32 @@ class DeepSets : private BundleManifest
     gnnOpenB = string(field(gnnOutputs, "open_b_logits"));
     gnnFlavour = string(field(gnnOutputs, "flavour_logits"));
 
+    const auto policy = doc.HasMember("track_mass_policy") ? string(field(doc, "track_mass_policy")) : "pion";
+    if (policy != "pion" && policy != "predicted_pid_argmax") {
+      throw std::runtime_error("Unsupported DeepSets track_mass_policy: " + policy);
+    }
+    if (massMode != "auto" && massMode != "pid" && massMode != "pion") {
+      throw std::runtime_error("deepSetsMassMode must be auto, pid or pion");
+    }
+    mUsePidMass = massMode == "pid" || (massMode == "auto" && policy == "predicted_pid_argmax");
+    if (policy == "predicted_pid_argmax") {
+      const auto& labels = field(doc, "track_pid_classes");
+      const auto& masses = field(constants, "track_masses_gev");
+      if (!labels.IsArray() || !masses.IsArray() || labels.Size() != PidClasses.size() || masses.Size() != labels.Size()) {
+        throw std::runtime_error("Expected one DeepSets mass per PID class");
+      }
+      mTrackMasses.fill(0.);
+      for (rapidjson::SizeType i = 0; i < labels.Size(); ++i) {
+        const auto label = string(labels[i]);
+        const auto index = std::ranges::find(PidClasses, label) - PidClasses.begin();
+        const double mass = number(masses[i]);
+        if (index == std::ssize(PidClasses) || mTrackMasses[index] != 0. || mass <= 0.) {
+          throw std::runtime_error("Invalid DeepSets PID class or mass: " + label);
+        }
+        mTrackMasses[index] = mass;
+      }
+      gnnPid = string(field(gnnOutputs, "track_pid_logits"));
+    }
     const auto& matrix = field(doc, "multiplicity_response");
     if (!matrix.IsArray() || matrix.Size() != mResponse.size() || !matrix[0].IsArray() || matrix[0].Empty()) {
       throw std::runtime_error("Expected four nonempty DeepSets multiplicity response rows");
@@ -1366,10 +1406,18 @@ class DeepSets : private BundleManifest
               {{"candidate_logits", Float, {-1, 3}}, {"candidate_quality", Float, {-1}}}, "C");
   }
 
-  void validateGnn(Ort::Session const& model, int edge, int origin, int openB, int flavour) const
+  void validateGnn(Ort::Session const& model, int edge, int origin, int openB, int flavour, int pid = -1) const
   {
     if (model.GetInputCount() != 2) {
       throw std::runtime_error("Expected two inputs in the packed GNN model");
+    }
+    if (mUsePidMass) {
+      if (pid < 0 || !mTransform.hasPid()) {
+        throw std::runtime_error("DeepSets PID masses require full inference with a PID head");
+      }
+      if (!gnnPid.empty()) {
+        checkTensor(model, pid, false, {gnnPid, Float, {-1, static_cast<int64_t>(PidClasses.size())}});
+      }
     }
     checkTensor(model, 0, true, {"edges", Int64, {2, -1}});
     checkTensor(model, 1, true, {"node_features", Float, {-1, mTransform.nodeWidth()}});
@@ -1448,11 +1496,22 @@ class DeepSets : private BundleManifest
   }
 
  public:
+  [[nodiscard]] bool usesPidMass() const { return mUsePidMass; }
+
+  JetFeatures jetFeatures(std::span<const float, 4> jet, std::span<const std::vector<float>> tracks, std::span<const float> transformed,
+                          std::span<const float> origins, EdgeLogits const& edges, std::span<const int8_t> pid) const
+  {
+    if (mUsePidMass && pid.size() != tracks.size()) {
+      throw std::invalid_argument("Expected one PID prediction per DeepSets track");
+    }
+    return makeFeatures(jet, tracks, transformed, origins, edges, mUsePidMass ? pid : std::span<const int8_t>{}, mTrackMasses);
+  }
+
   Result run(std::span<const float, 4> jet, std::span<const std::vector<float>> tracks, std::span<const float> transformed,
-             std::span<const float> packed, std::span<const float> origins, std::span<const float, 4> openB)
+             std::span<const float> packed, std::span<const float> origins, std::span<const float, 4> openB, std::span<const int8_t> pid = {})
   {
     const EdgeLogits edges(tracks.size(), packed);
-    const auto features = makeFeatures(jet, tracks, transformed, origins, edges);
+    const auto features = jetFeatures(jet, tracks, transformed, origins, edges, pid);
     const auto q = chainPrior(openB, mResponse, tracks.size());
     return refine(edges, features, q, mSettings, [this](auto const& input) { return encode(input); }, [this](auto const& candidates) { return score(candidates); });
   }
@@ -1461,7 +1520,9 @@ class DeepSets : private BundleManifest
 
  private:
   Transform mTransform;
-  std::string gnnEdge, gnnOrigin, gnnOpenB, gnnFlavour;
+  std::string gnnEdge, gnnOrigin, gnnOpenB, gnnFlavour, gnnPid;
+  bool mUsePidMass = false;
+  MassTable mTrackMasses = DefaultTrackMasses;
   Settings mSettings;
   Response mResponse;
   Ort::MemoryInfo mMemory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);

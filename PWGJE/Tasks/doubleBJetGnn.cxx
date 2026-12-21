@@ -263,7 +263,7 @@ struct DoubleBJetGnn {
   struct : ConfigurableGroup {
     std::string prefix = "gnnConfig";
     Configurable<float> doubleBScoreMin{"doubleBScoreMin", 0.5f, "Minimum double-b GNN probability for reconstructed candidates"};
-    Configurable<bool> useLeptonMass{"useLeptonMass", false, "Use electron and muon masses for predicted leptons in GNN PID clusters (otherwise use the charged pion mass)"};
+    Configurable<bool> useLeptonMass{"useLeptonMass", true, "Use electron and muon masses for predicted leptons in GNN PID clusters (otherwise use the charged pion mass)"};
   } gnnConfig;
 
   struct : ConfigurableGroup {
