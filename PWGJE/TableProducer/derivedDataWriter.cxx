@@ -587,7 +587,7 @@ struct JetDerivedDataWriter {
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processTracks, "write out output tables for tracks", true);
 
-  void processFwdTracks(soa::Join<aod::JCollisions, aod::JCollisionSelections> const& collisions, soa::Join<aod::JFwdTracks, aod::JTrackPIs> const& tracks)
+  void processFwdTracks(soa::Join<aod::JCollisions, aod::JCollisionSelections> const& collisions, soa::Join<aod::JFwdTracks, aod::JFwdTrackPIs> const& tracks)
   {
     fwdTrackMapping.clear();
     fwdTrackMapping.resize(tracks.size(), -1);
@@ -603,7 +603,7 @@ struct JetDerivedDataWriter {
       }
     }
   }
-  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", true);
+  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", false);
 
   void processClusters(soa::Join<aod::JCollisions, aod::JEMCCollisionLbs, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::JEMCTracks const& emcTracks, soa::Join<aod::JClusters, aod::JClusterPIs> const& clusters)
   {
