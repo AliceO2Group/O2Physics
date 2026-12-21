@@ -1061,8 +1061,11 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   template <typename T>
   void obsSafeFill(TProfile* profile, T const& xValue, std::vector<TComplex> const& result)
   {
-    if (result[1].Re() != 0) {
-      profile->Fill(xValue, (result[0] / result[1].Re()).Re());
+    if (result[1].Re() != 0.) {
+      const auto fillValue = (result[0] / result[1].Re()).Re();
+      if (fillValue <= 1.) {
+        profile->Fill(xValue, fillValue);
+      }
     }
   }
 
@@ -1118,7 +1121,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     if (tc.fDryRun) {
       return;
     }
-    auto thisCollCentReal = chooseCent(collision, tc.fCentralityEstimator);
+    const auto thisCollCentReal = chooseCent(collision, tc.fCentralityEstimator);
 
     if (rti.isFirstCollision) {
       rti.thisRunNumber = collision.bc().runNumber();
@@ -1178,16 +1181,16 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     int nPassedTrackReal = 0;
     int nPassedTrackMC = 0;
     for (auto const& track : tracks) {
-      float thisPhiRec = track.phi();
-      float thisPt = track.pt();
+      const float thisPhiRec = track.phi();
+      const float thisPt = track.pt();
 
       if (tc.fInternalValidationSwitch && passEventCutsReal) {
         const float thisPhiIV = intval.fIntValFun->GetRandom();
         updateQVectorsTable(qVecTableIV, thisPhiIV, 1.f);
       }
 
-      std::array<float, 3> thisPhiAndPt = {thisPhiRec, 0.f, thisPt};         // {thisPhiRec, thisPhiSim, thisPt}
-      std::array<float, eWeightsHistograms_N> thisWeights = {1.f, 1.f, 1.f}; // {wPhiRec, wPhiSim, wPt}
+      std::array<float, eWeightsHistograms_N> thisPhiAndPt = {thisPhiRec, 0.f, thisPt}; // {thisPhiRec, thisPhiSim, thisPt}
+      std::array<float, eWeightsHistograms_N> thisWeights = {1.f, 1.f, 1.f};            // {wPhiRec, wPhiSim, wPt}
 
       bool passesParticleCutsReal = particleCuts<rs, eReal>(track);
       particleHistFill<rs, eReal, eBefore>(track);
@@ -1208,9 +1211,9 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           }
         }
 
-        float thisWeightReal = thisWeights[eWPhiRec] * thisWeights[eWPt];
+        const float thisWeightReal = thisWeights[eWPhiRec] * thisWeights[eWPt];
         updateQVectorsTable(qVecTableReal, thisPhiRec, thisWeightReal);
-        auto thisEtaRec = track.eta();
+        const auto thisEtaRec = track.eta();
         for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
           updateVecForGap(tc.fObsHarmGapCentVec[iCentGap], qVecABReal[iCentGap], weightABReal[iCentGap], thisPhiRec, thisEtaRec, thisWeightReal);
         }
@@ -1223,14 +1226,14 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           particleHistFill<rs, eMC, eAfter>(track);
           ++nPassedTrackMC;
 
-          auto thisPhiSim = track.mcParticle().phi();
-          auto thisEtaSim = track.mcParticle().eta();
+          const auto thisPhiSim = track.mcParticle().phi();
+          const auto thisEtaSim = track.mcParticle().eta();
           thisPhiAndPt[eWPhiSim] = thisPhiSim;
           if (tc.fExternalFileSwitch && ex.fWeights[eWPhiSim]) {
             thisWeights[eWPhiSim] = ex.fWeights[eWPhiSim]->GetBinContent(ex.fWeights[eWPhiSim]->FindBin(thisPhiSim));
           }
 
-          float thisWeightSim = thisWeights[eWPhiSim] * thisWeights[eWPt];
+          const float thisWeightSim = thisWeights[eWPhiSim] * thisWeights[eWPt];
           updateQVectorsTable(qVecTableMC, thisPhiSim, thisWeightSim);
           for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
             updateVecForGap(tc.fObsHarmGapCentVec[iCentGap], qVecABMC[iCentGap], weightABMC[iCentGap], thisPhiSim, thisEtaSim, thisWeightSim);
@@ -1271,8 +1274,8 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
       }
 
       if constexpr (rs == eSim || rs == eRecAndSim) {
-        auto impactParam = collision.mcCollision().impactParameter();
-        auto thisCollCentMC = math::PI * impactParam * impactParam / tc.fSigmaInel;
+        const auto impactParam = collision.mcCollision().impactParameter();
+        const auto thisCollCentMC = math::PI * impactParam * impactParam / tc.fSigmaInel;
 
         for (int i = 0; i < tc.nObsHarmCent; ++i) {
           result = recursion(static_cast<int>(tc.fObsHarmCentVec[i].size()), qVecTableMC, tc.fObsHarmCentVec[i]);
