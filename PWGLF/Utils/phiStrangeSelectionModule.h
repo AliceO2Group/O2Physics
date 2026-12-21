@@ -877,14 +877,13 @@ struct SelectedPion {
 template <typename TRegistry>
 void addPionSelectionHistos(TRegistry& histos, std::string const& dir, o2::framework::AxisSpec const& multAxis, o2::framework::AxisSpec const& ptAxis)
 {
-  using o2::framework::kTH2F;
   using o2::framework::kTH3F;
   using o2::framework::kTHnSparseF;
   o2::framework::AxisSpec nSigmaTPCPiAxis = {100, -10.0f, 10.0f, "N#sigma_{TPC} #pi"};
   o2::framework::AxisSpec nSigmaTOFPiAxis = {100, -10.0f, 10.0f, "N#sigma_{TOF} #pi"};
   // Wide enough for the DCAxy cut at the lowest pT (0.004 + 0.013 / 0.2 = 0.069 cm with the defaults), so that the
-  // templates are not truncated where the secondaries weigh most
-  o2::framework::AxisSpec dcaXYPiAxis = {4000, -0.1f, 0.1f, "DCA_{xy} (cm)"};
+  // templates are not truncated where the secondaries weigh most.
+  o2::framework::AxisSpec dcaXYPiAxis = {800, -0.1f, 0.1f, "DCA_{xy} (cm)"};
 
   // The selected pions split by TOF: with TOF, the TPC and TOF nSigma together; without TOF, the TPC one alone.
   // phiStrangeCorrelation counts in the TPC window alone below minPtTOFInPID and in both windows above it
@@ -899,11 +898,14 @@ void addPionSelectionHistos(TRegistry& histos, std::string const& dir, o2::frame
   histos.add((dir + "h4RecMCPionTPCTOFnSigma").c_str(), "True primary pion TPC and TOF nSigma, tracks with TOF", kTHnSparseF, {multAxis, ptAxis, nSigmaTPCPiAxis, nSigmaTOFPiAxis});
   histos.add((dir + "h3RecMCPionTPCnSigmaNoTOF").c_str(), "True primary pion TPC nSigma, tracks without TOF", kTH3F, {multAxis, ptAxis, nSigmaTPCPiAxis});
 
-  // The data to fit with the templates below: every selected track, so with whatever is not a pion among them
-  histos.add((dir + "h2PionDCAxy").c_str(), "Dcaxy distribution vs pt for selected Pion tracks", kTH2F, {ptAxis, dcaXYPiAxis});
-  histos.add((dir + "h2RecMCDCAxyPrimPi").c_str(), "Dcaxy distribution vs pt for Primary Pions", kTH2F, {ptAxis, dcaXYPiAxis});
-  histos.add((dir + "h2RecMCDCAxySecWeakDecayPi").c_str(), "Dcaxy distribution vs pt for Secondary Pions from Weak Decay", kTH2F, {ptAxis, dcaXYPiAxis});
-  histos.add((dir + "h2RecMCDCAxySecMaterialPi").c_str(), "Dcaxy distribution vs pt for Secondary Pions from Material", kTH2F, {ptAxis, dcaXYPiAxis});
+  // The data to fit with the templates below: every selected track, so with whatever is not a pion among them. In
+  // multiplicity too, as the nSigma ones: the fraction of secondaries from weak decays follows the K0S/pi and
+  // Lambda/pi ratios, which rise with multiplicity, so the primary fraction is looked at per class before it is
+  // integrated
+  histos.add((dir + "h3PionDCAxy").c_str(), "Dcaxy distribution vs pt for selected Pion tracks", kTH3F, {multAxis, ptAxis, dcaXYPiAxis});
+  histos.add((dir + "h3RecMCDCAxyPrimPi").c_str(), "Dcaxy distribution vs pt for Primary Pions", kTH3F, {multAxis, ptAxis, dcaXYPiAxis});
+  histos.add((dir + "h3RecMCDCAxySecWeakDecayPi").c_str(), "Dcaxy distribution vs pt for Secondary Pions from Weak Decay", kTH3F, {multAxis, ptAxis, dcaXYPiAxis});
+  histos.add((dir + "h3RecMCDCAxySecMaterialPi").c_str(), "Dcaxy distribution vs pt for Secondary Pions from Material", kTH3F, {multAxis, ptAxis, dcaXYPiAxis});
 }
 
 // Fills the histograms of addPionSelectionHistos, in the registry and directory (a HIST) of a device, at the
@@ -926,7 +928,7 @@ struct PionSelectionHistos {
     } else {
       histos.fill(dir + HIST("h3PionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
     }
-    histos.fill(dir + HIST("h2PionDCAxy"), track.pt(), track.dcaXY());
+    histos.fill(dir + HIST("h3PionDCAxy"), multiplicity, track.pt(), track.dcaXY());
   }
 
   // Every selected track matched to a pion in MC: the DCA templates by origin, and the nSigma of the primaries
@@ -935,14 +937,14 @@ struct PionSelectionHistos {
   {
     if (!mcParticle.isPhysicalPrimary()) {
       if (mcParticle.getProcess() == TMCProcess::kPDecay) { // Selection of secondary pions from weak decay
-        histos.fill(dir + HIST("h2RecMCDCAxySecWeakDecayPi"), track.pt(), track.dcaXY());
+        histos.fill(dir + HIST("h3RecMCDCAxySecWeakDecayPi"), multiplicity, track.pt(), track.dcaXY());
       } else { // Selection of secondary pions from material interactions
-        histos.fill(dir + HIST("h2RecMCDCAxySecMaterialPi"), track.pt(), track.dcaXY());
+        histos.fill(dir + HIST("h3RecMCDCAxySecMaterialPi"), multiplicity, track.pt(), track.dcaXY());
       }
       return;
     }
 
-    histos.fill(dir + HIST("h2RecMCDCAxyPrimPi"), track.pt(), track.dcaXY());
+    histos.fill(dir + HIST("h3RecMCDCAxyPrimPi"), multiplicity, track.pt(), track.dcaXY());
     if (track.hasTOF()) {
       histos.fill(dir + HIST("h4RecMCPionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
     } else {
