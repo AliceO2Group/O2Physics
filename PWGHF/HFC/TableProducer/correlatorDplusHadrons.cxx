@@ -49,6 +49,8 @@
 
 #include <TPDGCode.h>
 
+#include <Rtypes.h>
+
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -95,7 +97,7 @@ struct HfCorrelatorDplusHadronsDplusSelection {
   using CandDplusMcGen = soa::Join<aod::McParticles, aod::HfCand3ProngMcGen>;
 
   // filter on selection of Dplus meson and decay channel Dplus->KPiPi
-  Filter dplusFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(1 << aod::hf_cand_3prong::DecayType::DplusToPiKPi)) != static_cast<uint8_t>(0)) && aod::hf_sel_candidate_dplus::isSelDplusToPiKPi >= selectionFlagDplus;
+  Filter dplusFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(BIT(aod::hf_cand_3prong::DecayType::DplusToPiKPi))) != static_cast<uint8_t>(0)) && aod::hf_sel_candidate_dplus::isSelDplusToPiKPi >= selectionFlagDplus;
 
   void processDplusSelectionData(SelCollisions::iterator const& collision,
                                  CandidatesDplusData const& candidates)
@@ -240,7 +242,7 @@ struct HfCorrelatorDplusHadrons {
 
   Filter collisionFilter = aod::hf_selection_dmeson_collision::dmesonSel == true;
   // filter on selection of Dplus meson and decay channel Dplus->KPiPi
-  Filter dplusFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(1 << aod::hf_cand_3prong::DecayType::DplusToPiKPi)) != static_cast<uint8_t>(0)) && aod::hf_sel_candidate_dplus::isSelDplusToPiKPi >= selectionFlagDplus;
+  Filter dplusFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(BIT(aod::hf_cand_3prong::DecayType::DplusToPiKPi))) != static_cast<uint8_t>(0)) && aod::hf_sel_candidate_dplus::isSelDplusToPiKPi >= selectionFlagDplus;
   Filter trackFilter = (nabs(aod::track::eta) < etaTrackMax) && (nabs(aod::track::pt) > ptTrackMin) && (nabs(aod::track::dcaXY) < dcaXYTrackMax) && (nabs(aod::track::dcaZ) < dcaZTrackMax);
   // Filter particlesFilter = nabs(aod::mcparticle::pdgCode) == 411 || ((aod::mcparticle::flags & (uint8_t)o2::aod::mcparticle::enums::PhysicalPrimary) == (uint8_t)o2::aod::mcparticle::enums::PhysicalPrimary);
   Preslice<aod::McParticles> presliceMc{aod::mcparticle::mcCollisionId};
@@ -948,10 +950,18 @@ struct HfCorrelatorDplusHadrons {
     Pair<SelCollisionsWithDplusMc, CandDplusMcGen, CandDplusMcGen, BinningTypeMcGen> const pairMcGen{corrBinningMcGen, numberEventsMixed, -1, collisions, tracksTuple, &cache};
     for (const auto& [c1, tracks1, c2, tracks2] : pairMcGen) {
       int poolBin = corrBinningMcGen.getBin(std::make_tuple(c1.posZ(), c1.multMCFT0A()));
-      for (const auto& [candidate, particleAssoc] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
+      for (const auto& [candidateMixed, particleAssocMixed] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
+        // fast rejection of the non-D+ triggers, before retrieving the particles from the full table (plain column, no index binding needed)
+        if (std::abs(candidateMixed.pdgCode()) != Pdg::kDPlus) {
+          continue;
+        }
+        // the iterators of the mixed-event slices are not bound to the full McParticles table:
+        // retrieve the same particles from the full table before following daughter/mother indices
+        const auto candidate = mcParticles.rawIteratorAt(candidateMixed.globalIndex());
+        const auto particleAssoc = mcParticles.rawIteratorAt(particleAssocMixed.globalIndex());
         // same trigger selection as in the same-event analysis (runMcGenDplusHadronAnalysis)
         std::array<int, NDaughters> prongsId{};
-        if (!isSelectedDplusMcGen(candidate, tracks1, prongsId)) {
+        if (!isSelectedDplusMcGen(candidate, mcParticles, prongsId)) {
           continue;
         }
         if (std::abs(particleAssoc.eta()) > etaTrackMax || particleAssoc.pt() < ptTrackMin || particleAssoc.pt() > ptTrackMax) {
