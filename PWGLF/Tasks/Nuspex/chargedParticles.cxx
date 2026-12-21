@@ -256,6 +256,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     uint32_t nRepetitions{1u};
     int64_t mcCollisionIndex{-1}; // current mc collision
     float zVtx{0.f};              // qa: reco vertex z (its-tpc matching)
+    float evtWeightMC{1.f};       // generator weight of the mc collision (e.g. angantyr: impact parameter sampling)
   };
   VarContainer vars;
 
@@ -640,6 +641,8 @@ void ChargedParticles::init(InitContext& ic)
       const std::string dir(ClassDir[d]);
       histos.add((dir + "multDist_evt_gen").c_str(), "", kTH1D, {multTrueAxis});                        // generated event distribution  (from events within specified class and with proper vertex position)
       histos.add((dir + "multDist_evt_gen_trig").c_str(), "", kTH1D, {multTrueAxis});                   // generated event distribution (from events within specified class and with proper vertex position) that in addition fulfils the trigger condition [to disentangle trigger eff from reco eff ]
+      histos.add((dir + "multDist_evt_gen_weighted").c_str(), "", kTH1D, {multTrueAxis}, true);         // same as multDist_evt_gen, filled with the generator weight of the event
+      histos.add((dir + "multDist_evt_gen_trig_weighted").c_str(), "", kTH1D, {multTrueAxis}, true);    // same as multDist_evt_gen_trig, filled with the generator weight of the event
       histos.add((dir + "multCorrel_evt").c_str(), "", kTHnSparseD, {multMeasAxis, multTrueAxis});      // multiplicity correlation of measured events (excluding background events)
       histos.add((dir + "multCorrel_prim").c_str(), "", kTHnSparseD, {multMeasAxis, multTrueAxis});     // multiplicity correlation of measured primary charged particles (excluding particles from background events)
       histos.add((dir + "ptCorrel_prim").c_str(), "", kTH2D, {ptMeasAxis, ptTrueAxis});                 // pT correlation of measured primary charged particles  (excluding particles from background events)
@@ -1116,6 +1119,7 @@ void ChargedParticles::initEventMC(const C& collision, const P& particles)
 {
   vars.isINELGT0EventMC = false;
   vars.mcCollisionIndex = collision.globalIndex();
+  vars.evtWeightMC = collision.weight();
   vars.multTrue = 0;
   for (const auto& particle : particles) {
     const bool isInAcceptance = initParticle(particle);
@@ -1416,6 +1420,7 @@ void ChargedParticles::processTrue(const P& particles)
     constexpr int Dir = decltype(dir)::value;
     if (isInDir(Dir)) {
       histos.fill(HIST(ClassDir[Dir]) + HIST("multDist_evt_gen"), vars.multTrue);
+      histos.fill(HIST(ClassDir[Dir]) + HIST("multDist_evt_gen_weighted"), vars.multTrue, vars.evtWeightMC);
       if (isNominal) { // per-run efficiencies
         histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/events/evtGenRun"))->Fill(mcRunLabel.c_str(), vars.multTrue, 1.);
         auto* axis = histos.get<TH2>(HIST(ClassDir[Dir]) + HIST("QA/tracks/primGenRun"))->GetXaxis();
@@ -1423,6 +1428,7 @@ void ChargedParticles::processTrue(const P& particles)
       }
       if (vars.isTriggeredMC) {
         histos.fill(HIST(ClassDir[Dir]) + HIST("multDist_evt_gen_trig"), vars.multTrue);
+        histos.fill(HIST(ClassDir[Dir]) + HIST("multDist_evt_gen_trig_weighted"), vars.multTrue, vars.evtWeightMC);
       }
     }
   });
