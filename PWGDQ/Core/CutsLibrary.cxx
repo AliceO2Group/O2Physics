@@ -4225,6 +4225,30 @@ AnalysisCompositeCut* o2::aod::dqcuts::getCompositeCut(const char* cutName)
     return cut;
   }
 
+  if (nameStr == "alice3LambdaCProton") {
+    cut->addCut(getAnalysisCut("alice3TOFEta"));
+    cut->addCut(getAnalysisCut("lcKine"));
+    cut->addCut(getAnalysisCut("alice3TrackQualityHF"));
+    cut->addCut(getAnalysisCut("alice3ProtonTOFRICH"));
+    return cut;
+  }
+
+  if (nameStr == "alice3LambdaCKaon") {
+    cut->addCut(getAnalysisCut("alice3TOFEta"));
+    cut->addCut(getAnalysisCut("lcKine"));
+    cut->addCut(getAnalysisCut("alice3TrackQualityHF"));
+    cut->addCut(getAnalysisCut("alice3KaonTOFRICH"));
+    return cut;
+  }
+
+  if (nameStr == "alice3LambdaCPion") {
+    cut->addCut(getAnalysisCut("alice3TOFEta"));
+    cut->addCut(getAnalysisCut("lcKine"));
+    cut->addCut(getAnalysisCut("alice3TrackQualityHF"));
+    cut->addCut(getAnalysisCut("alice3PionTOFRICH"));
+    return cut;
+  }
+
   delete cut;
   LOGF(fatal, Form("Did not find cut %s. Returning nullptr", cutName));
   return nullptr;
@@ -4790,6 +4814,11 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
 
   if (nameStr == "pionQuality") {
     cut->addCut(VarManager::kTPCncls, 50.0, 1000.);
+    return cut;
+  }
+
+  if (nameStr == "lcKine") {
+    cut->addCut(VarManager::kPt, 0.15, 1000.0);
     return cut;
   }
 
@@ -7678,6 +7707,8 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
   }
 
   if (nameStr == "alice3KaonTOFRICH") {
+    cut->addCut(VarManager::kEta, -2.0, 2.0);
+
     cut->addCut(VarManager::kInnerTOFnSigmaKa, -3.0, 3.0, false, VarManager::kP, 0.0, 2.2, false, VarManager::kPt, 0.057, 2.2);
     cut->addCut(VarManager::kOuterTOFnSigmaKa, -3.0, 3.0, false, VarManager::kP, 0.0, 2.2, false, VarManager::kPt, 0.3, 2.2);
     cut->addCut(VarManager::kTOFEventTimeErr, 0.0, 30.0, false, VarManager::kP, 0.0, 2.2);
@@ -7687,6 +7718,7 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     cut->addCut(VarManager::kOuterTOFnSigmaEl, -3.0, 3.0, true, VarManager::kOuterTOFSeparationKEl, 3.0, 100.0);
 
     cut->addCut(VarManager::kEta, -0.8, 0.8, false, VarManager::kP, 2.2, 1000.0);
+    cut->addCut(VarManager::kHasRICHSigKa, 0.5, 1.5, false, VarManager::kP, 2.2, 1000.0);
     cut->addCut(VarManager::kRICHnSigmaKa, -3.0, 3.0, false, VarManager::kHasRICHSigKa, 0.5, 1.5, false, VarManager::kEta, -0.8, 0.8);
 
     cut->addCut(VarManager::kRICHnSigmaPi, -3.0, 3.0, true, VarManager::kRICHSeparationKPi, 3.0, 100.0, false, VarManager::kHasRICHSigPi, 0.5, 1.5);
@@ -7696,6 +7728,8 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
   }
 
   if (nameStr == "alice3PionTOFRICH") {
+    cut->addCut(VarManager::kEta, -2.0, 2.0);
+
     cut->addCut(VarManager::kInnerTOFnSigmaPi, -3.0, 3.0, false, VarManager::kP, 0.0, 2.2, false, VarManager::kPt, 0.057, 2.2);
     cut->addCut(VarManager::kOuterTOFnSigmaPi, -3.0, 3.0, false, VarManager::kP, 0.0, 2.2, false, VarManager::kPt, 0.3, 2.2);
     cut->addCut(VarManager::kTOFEventTimeErr, 0.0, 30.0, false, VarManager::kP, 0.0, 2.2);
@@ -7705,6 +7739,7 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     cut->addCut(VarManager::kOuterTOFnSigmaEl, -3.0, 3.0, true, VarManager::kOuterTOFSeparationPiEl, 3.0, 100.0);
 
     cut->addCut(VarManager::kEta, -0.8, 0.8, false, VarManager::kP, 2.2, 1000.0);
+    cut->addCut(VarManager::kHasRICHSigPi, 0.5, 1.5, false, VarManager::kP, 2.2, 1000.0);
     cut->addCut(VarManager::kRICHnSigmaPi, -3.0, 3.0, false, VarManager::kHasRICHSigPi, 0.5, 1.5, false, VarManager::kEta, -0.8, 0.8);
 
     cut->addCut(VarManager::kRICHnSigmaKa, -3.0, 3.0, true, VarManager::kRICHSeparationKPi, 3.0, 100.0, false, VarManager::kHasRICHSigKa, 0.5, 1.5);
@@ -7714,20 +7749,23 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
   }
 
   if (nameStr == "alice3ProtonTOFRICH") {
-    cut->addCut(VarManager::kInnerTOFnSigmaPr, -3.0, 3.0, false, VarManager::kP, 0.0, 2.2, false, VarManager::kPt, 0.057, 2.2);
-    cut->addCut(VarManager::kOuterTOFnSigmaPr, -3.0, 3.0, false, VarManager::kP, 0.0, 2.2, false, VarManager::kPt, 0.3, 2.2);
-    cut->addCut(VarManager::kTOFEventTimeErr, 0.0, 30.0, false, VarManager::kP, 0.0, 2.2);
+    cut->addCut(VarManager::kEta, -2.0, 2.0);
 
-    cut->addCut(VarManager::kOuterTOFnSigmaKa, -3.0, 3.0, true, VarManager::kOuterTOFSeparationKPi, 3.0, 100.0);
-    cut->addCut(VarManager::kOuterTOFnSigmaPr, -3.0, 3.0, true, VarManager::kOuterTOFSeparationPiPr, 3.0, 100.0);
-    cut->addCut(VarManager::kOuterTOFnSigmaEl, -3.0, 3.0, true, VarManager::kOuterTOFSeparationPiEl, 3.0, 100.0);
+    cut->addCut(VarManager::kInnerTOFnSigmaPr, -3.0, 3.0, false, VarManager::kP, 0.0, 4.0, false, VarManager::kPt, 0.057, 4.0);
+    cut->addCut(VarManager::kOuterTOFnSigmaPr, -3.0, 3.0, false, VarManager::kP, 0.0, 4.0, false, VarManager::kPt, 0.3, 4.0);
+    cut->addCut(VarManager::kTOFEventTimeErr, 0.0, 30.0, false, VarManager::kP, 0.0, 4.0);
 
-    cut->addCut(VarManager::kEta, -0.8, 0.8, false, VarManager::kP, 2.2, 1000.0);
-    cut->addCut(VarManager::kRICHnSigmaPi, -3.0, 3.0, false, VarManager::kHasRICHSigPi, 0.5, 1.5, false, VarManager::kEta, -0.8, 0.8);
+    cut->addCut(VarManager::kOuterTOFnSigmaKa, -3.0, 3.0, true, VarManager::kOuterTOFSeparationKPr, 3.0, 100.0);
+    cut->addCut(VarManager::kOuterTOFnSigmaPi, -3.0, 3.0, true, VarManager::kOuterTOFSeparationPiPr, 3.0, 100.0);
+    cut->addCut(VarManager::kOuterTOFnSigmaEl, -3.0, 3.0, true, VarManager::kOuterTOFSeparationPrEl, 3.0, 100.0);
 
-    cut->addCut(VarManager::kRICHnSigmaKa, -3.0, 3.0, true, VarManager::kRICHSeparationKPi, 3.0, 100.0, false, VarManager::kHasRICHSigKa, 0.5, 1.5);
-    cut->addCut(VarManager::kRICHnSigmaPr, -3.0, 3.0, true, VarManager::kRICHSeparationPiPr, 3.0, 100.0, false, VarManager::kHasRICHSigPr, 0.5, 1.5);
-    cut->addCut(VarManager::kRICHnSigmaEl, -3.0, 3.0, true, VarManager::kRICHSeparationPiEl, 3.0, 100.0, false, VarManager::kHasRICHSigEl, 0.5, 1.5);
+    cut->addCut(VarManager::kEta, -0.8, 0.8, false, VarManager::kP, 4.0, 1000.0);
+    cut->addCut(VarManager::kHasRICHSigPr, 0.5, 1.5, false, VarManager::kP, 4.0, 1000.0);
+    cut->addCut(VarManager::kRICHnSigmaPr, -3.0, 3.0, false, VarManager::kHasRICHSigPr, 0.5, 1.5, false, VarManager::kEta, -0.8, 0.8);
+
+    cut->addCut(VarManager::kRICHnSigmaKa, -3.0, 3.0, true, VarManager::kRICHSeparationKPr, 3.0, 100.0, false, VarManager::kHasRICHSigKa, 0.5, 1.5);
+    cut->addCut(VarManager::kRICHnSigmaPi, -3.0, 3.0, true, VarManager::kRICHSeparationPiPr, 3.0, 100.0, false, VarManager::kHasRICHSigPi, 0.5, 1.5);
+    cut->addCut(VarManager::kRICHnSigmaEl, -3.0, 3.0, true, VarManager::kRICHSeparationPrEl, 3.0, 100.0, false, VarManager::kHasRICHSigEl, 0.5, 1.5);
 
     return cut;
   }
