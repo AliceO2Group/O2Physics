@@ -72,12 +72,12 @@ constexpr int McBitDE = 4;
 
 constexpr void BITSET(int& mask, int ithBit)
 {
-  mask |= (1 << ithBit);
+  mask = static_cast<int>(static_cast<unsigned int>(mask) | (1u << static_cast<unsigned int>(ithBit)));
 }
 
 constexpr bool BITCHECK(int mask, int ithBit)
 {
-  return (mask & (1 << ithBit)) != 0;
+  return (static_cast<unsigned int>(mask) & (1u << static_cast<unsigned int>(ithBit))) != 0u;
 }
 
 enum PidEnum {
