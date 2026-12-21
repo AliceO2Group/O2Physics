@@ -379,8 +379,8 @@ struct Xi1530Analysisqa {
     const bool withMotherFlags = doprocessMCWithMotherFlags || doprocessMCMicroWithMotherFlags;
     rejectInjectedCollisionMismatch = withMotherFlags && additionalConfig.cMCInjection && additionalConfig.cRejectInjectedCollisionMismatch;
     const bool processRecoMC = doprocessMC || doprocessMCMicro || withMotherFlags;
-    if (doprocessMCPromptXic0 && !processRecoMC && !doprocessMCTrue) {
-      LOGF(fatal, "processMCPromptXic0 requires a reconstructed MC process or processMCTrue");
+    if (doprocessMCXic0Origin && !processRecoMC && !doprocessMCTrue) {
+      LOGF(fatal, "processMCXic0Origin requires a reconstructed MC process or processMCTrue");
     }
     if (doprocessMassCorrelation && (doprocessData || doprocessDataMicro || processRecoMC)) {
       LOGF(fatal, "processMassCorrelation already fills Micro001 same-event histograms; disable other same-event processes");
@@ -633,7 +633,7 @@ struct Xi1530Analysisqa {
       histos.add("Xi1530Rec", "pT distribution of Reconstructed MC Xi(1530)0", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
       histos.add("Xi1530RecAnti", "pT distribution of Reconstructed MC Anti-Xi(1530)0", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
       histos.add("Xi1530Recinvmass", "Inv mass distribution of Reconstructed MC Xi(1530)0", kTH1F, {invMassAxis});
-      if (doprocessMCPromptXic0) {
+      if (doprocessMCXic0Origin) {
         histos.add("PromptXic0/Rec", "Reconstructed prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
         histos.add("PromptXic0/RecAnti", "Reconstructed prompt #bar{#Xi}_{c}^{0} #rightarrow #bar{#Xi}^{+}#pi^{-}", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
         histos.add("NonPromptXic0/Rec", "Reconstructed non-prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
@@ -649,7 +649,7 @@ struct Xi1530Analysisqa {
       histos.add("h3Xi1530Gen", "pT distribution of True MC Xi(1530)0", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
       histos.add("h3Xi1530GenAnti", "pT distribution of True MC Anti-Xi(1530)0", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
     }
-    if (doprocessMCPromptXic0 && doprocessMCTrue) {
+    if (doprocessMCXic0Origin && doprocessMCTrue) {
       histos.add("PromptXic0/Gen", "Generated prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
       histos.add("PromptXic0/GenAnti", "Generated prompt #bar{#Xi}_{c}^{0} #rightarrow #bar{#Xi}^{+}#pi^{-}", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
       histos.add("NonPromptXic0/Gen", "Generated non-prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
@@ -1674,7 +1674,7 @@ struct Xi1530Analysisqa {
   }
 
   // Only this optional input needs the row-aligned charm-origin extension.
-  void processMCPromptXic0(TaggedParents const& parents)
+  void processMCXic0Origin(TaggedParents const& parents)
   {
     xic0Origins.clear();
     for (const auto& parent : parents) {
@@ -1999,7 +1999,7 @@ struct Xi1530Analysisqa {
 
   PROCESS_SWITCH(Xi1530Analysisqa, processData, "Process Event for Data", false);
   // Keep the original switch name. Prepare both origin tags before the reco and generated callbacks.
-  PROCESS_SWITCH(Xi1530Analysisqa, processMCPromptXic0, "Separate prompt and non-prompt Xi_c0 and anti-Xi_c0 -> Xi pi in the enabled MC processes (requires RESOMCPARORIGIN)", false);
+  PROCESS_SWITCH(Xi1530Analysisqa, processMCXic0Origin, "Separate prompt and non-prompt Xi_c0 and anti-Xi_c0 -> Xi pi in the enabled MC processes (requires RESOMCPARORIGIN)", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMC, "Process Event for MC (Reconstructed)", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMCMicro, "Process Event for MC (Reconstructed MicroTrack 001)", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMCWithMotherFlags, "Full MC with cascade flags for optional rejection of injected collision mismatches", false);

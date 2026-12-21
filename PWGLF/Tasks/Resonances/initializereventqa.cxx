@@ -41,11 +41,11 @@
 #include <TH1.h>
 #include <TMCProcess.h>
 #include <TPDGCode.h>
-#include <TString.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -66,7 +66,7 @@ constexpr float DefaultRapidityLimit = 0.5f;
 constexpr float HalfEta = 0.5f;
 constexpr int SignalLossPiKP = 1;
 constexpr int SignalLossStrangeBaryons = 2;
-constexpr int SignalLossAll = SignalLossPiKP | SignalLossStrangeBaryons;
+constexpr int SignalLossAll = 3;
 constexpr int Xi1530Code = 3324;
 constexpr int PdgProton = PDG_t::kProton;
 constexpr int PdgLambda0 = PDG_t::kLambda0;
@@ -162,15 +162,16 @@ struct GenConfig : framework::ConfigurableGroup {
 
   void validateMultiplicity() const
   {
-    const int count = cfgGenMult05.value + cfgGenMult10.value + cfgGenMultFT0M.value + cfgGenMultFT0C.value + cfgGenMultFV0A.value;
-    if (count != 1) {
+    const std::array estimators{cfgGenMult05.value, cfgGenMult10.value, cfgGenMultFT0M.value, cfgGenMultFT0C.value, cfgGenMultFV0A.value};
+    if (std::count(estimators.begin(), estimators.end(), true) != 1) {
       LOGF(fatal, "Enable exactly one of cfgGenMult05, cfgGenMult10, cfgGenMultFT0M, cfgGenMultFT0C or cfgGenMultFV0A");
     }
   }
 
   void validate(bool all, bool ft0m, bool ft0c, bool fv0a, bool noCent, std::string const& estimator) const
   {
-    if (all + ft0m + ft0c + fv0a + noCent > 1) {
+    const std::array processes{all, ft0m, ft0c, fv0a, noCent};
+    if (std::count(processes.begin(), processes.end(), true) > 1) {
       LOGF(fatal, "Enable only one generator process: processMCgen, processMCgenFT0M, processMCgenFT0C, processMCgenFV0A or processMCgenNoCent");
     }
     if (noCent && cfgGenMultPercentile.value) {
@@ -191,7 +192,7 @@ struct GenConfig : framework::ConfigurableGroup {
     }
   }
 
-  std::vector<AxisSpec> spectrumAxes(ConfigurableAxis const& multAxis, bool includeCentrality = true) const
+  [[nodiscard]] std::vector<AxisSpec> spectrumAxes(ConfigurableAxis const& multAxis, bool includeCentrality = true) const
   {
     if (!includeCentrality) {
       return {{2, 0.f, 2.f, "Event type"}, ptAxisGen, multAxis, impactParameterAxis};
@@ -222,7 +223,7 @@ struct GenConfig : framework::ConfigurableGroup {
   }
 
   template <typename MCCollision>
-  float getMCMultiplicity(MCCollision const& mcCollision) const
+  [[nodiscard]] float getMCMultiplicity(MCCollision const& mcCollision) const
   {
     if (cfgGenMult05.value) {
       return mcCollision.multMCNParticlesEta05();
@@ -242,7 +243,7 @@ struct GenConfig : framework::ConfigurableGroup {
     return -1.f;
   }
 
-  bool passesRapidity(float y) const
+  [[nodiscard]] bool passesRapidity(float y) const
   {
     return y > cfgRapidityCutMinGen.value && y < cfgRapidityCutMaxGen.value;
   }
@@ -352,6 +353,11 @@ struct Initializereventqa {
     return doprocessMCgen.value || doprocessMCgenFT0M.value || doprocessMCgenFT0C.value || doprocessMCgenFV0A.value || doprocessMCgenNoCent.value;
   }
 
+  [[nodiscard]] bool includesSignalLossGroup(int group) const
+  {
+    return cfgSignalLossMode.value == group || cfgSignalLossMode.value == SignalLossAll;
+  }
+
   void addEstimatorQA(std::string const& detector, ConfigurableAxis const& centAxis, ConfigurableAxis const& nchAxis, ConfigurableAxis const& signalAxis, bool hasGenPercentile)
   {
     const AxisSpec genNch{nchAxis, "Generated N_{ch} (" + detector + ")"};
@@ -434,12 +440,12 @@ struct Initializereventqa {
         // Reco percentiles are undefined for lost events. Never condition a loss measurement on a reco PV.
         const std::string prefix = genCuts.cfgGenMultPercentile ? "SignalLoss/" : "SignalLoss/ByMultiplicity/";
         const auto lossAxes = genCuts.spectrumAxes(genMultNTracksAxis, genCuts.cfgGenMultPercentile);
-        if (cfgSignalLossMode.value & SignalLossPiKP) {
+        if (includesSignalLossGroup(SignalLossPiKP)) {
           for (auto const& name : {"KPlus", "KMinus", "Proton", "AntiProton", "PiPlus", "PiMinus"}) {
             registry.add(prefix + "Denominator/" + name, name, kTHnSparseD, lossAxes);
           }
         }
-        if (cfgSignalLossMode.value & SignalLossStrangeBaryons) {
+        if (includesSignalLossGroup(SignalLossStrangeBaryons)) {
           for (auto const& name : {"Lambda", "AntiLambda", "XiMinus", "AntiXiPlus", "OmegaMinus", "AntiOmegaPlus"}) {
             registry.add(prefix + "Denominator/" + name, name, kTHnSparseD, lossAxes);
           }
@@ -448,13 +454,13 @@ struct Initializereventqa {
       }
     }
 
-    constexpr std::array<char const*, 6> hNEventsMCLabels{"All", "z vrtx", "INEL", "INEL>0", "At least one selected reco PV", "At least one selected INEL>0 reco PV"};
-    TString hNEventsLabels[12] = {"All", "kIsTriggerTVX", "kNoTimeFrameBorder", "kNoITSROFrameBorder", "kIsVertexITSTPC", "kNoSameBunchPileup", "kIsGoodZvtxFT0vsPV", "isVertexTOFmatched", "kNoCollInTimeRangeNarrow", "z vrtx", "INEL", "INEL>0"};
+    constexpr std::array<char const*, 6> MCEventLabels{"All", "z vrtx", "INEL", "INEL>0", "At least one selected reco PV", "At least one selected INEL>0 reco PV"};
+    constexpr std::array<char const*, 12> RecoEventLabels{"All", "kIsTriggerTVX", "kNoTimeFrameBorder", "kNoITSROFrameBorder", "kIsVertexITSTPC", "kNoSameBunchPileup", "kIsGoodZvtxFT0vsPV", "isVertexTOFmatched", "kNoCollInTimeRangeNarrow", "z vrtx", "INEL", "INEL>0"};
 
     registry.add("hNEvents", "hNEvents", {HistType::kTH1D, {{12, 0.f, 12.f}}});
 
     for (int n = 1; n <= registry.get<TH1>(HIST("hNEvents"))->GetNbinsX(); n++) {
-      registry.get<TH1>(HIST("hNEvents"))->GetXaxis()->SetBinLabel(n, hNEventsLabels[n - 1]);
+      registry.get<TH1>(HIST("hNEvents"))->GetXaxis()->SetBinLabel(n, RecoEventLabels[n - 1]);
     }
     registry.add("hZCollision", "hZCollision", {HistType::kTH1D, {{200, -20.f, 20.f}}});
 
@@ -462,7 +468,7 @@ struct Initializereventqa {
 
     registry.add("hNEventsMC", "hNEventsMC", {HistType::kTH1D, {{6, 0.f, 6.f}}});
     for (int n = 1; n <= registry.get<TH1>(HIST("hNEventsMC"))->GetNbinsX(); n++) {
-      registry.get<TH1>(HIST("hNEventsMC"))->GetXaxis()->SetBinLabel(n, hNEventsMCLabels[n - 1]);
+      registry.get<TH1>(HIST("hNEventsMC"))->GetXaxis()->SetBinLabel(n, MCEventLabels[n - 1]);
     }
     registry.add("hNContributorsCorrelation", "hNContributorsCorrelation", {HistType::kTHnSparseD, {{250, -0.5f, 249.5f, "Secondary Contributor"}, {250, -0.5f, 249.5f, "Main Contributor"}}});
     if (cfgQAFT0M) {
@@ -657,7 +663,7 @@ struct Initializereventqa {
     if (!particle.isPhysicalPrimary() || !genCuts.passesRapidity(particle.y())) {
       return;
     }
-    if (cfgSignalLossMode.value & SignalLossPiKP) {
+    if (includesSignalLossGroup(SignalLossPiKP)) {
       switch (particle.pdgCode()) {
         case PDG_t::kKPlus:
           fillSignalLoss(event, HIST("KPlus"), particle.pt());
@@ -681,7 +687,7 @@ struct Initializereventqa {
           break;
       }
     }
-    if (cfgSignalLossMode.value & SignalLossStrangeBaryons) {
+    if (includesSignalLossGroup(SignalLossStrangeBaryons)) {
       switch (particle.pdgCode()) {
         case PDG_t::kLambda0:
           fillSignalLoss(event, HIST("Lambda"), particle.pt());
@@ -957,9 +963,9 @@ struct Initializereventqa {
   PROCESS_SWITCH(Initializereventqa, processMCgenNoCent, "Process generator-level MC QA using reconstructed centrality without MC percentile inputs", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
   return WorkflowSpec{
-    adaptAnalysisTask<Initializereventqa>(cfgc),
+    adaptAnalysisTask<Initializereventqa>(context),
   };
 }
