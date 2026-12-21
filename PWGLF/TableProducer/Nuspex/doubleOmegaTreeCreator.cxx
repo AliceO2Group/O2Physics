@@ -192,6 +192,8 @@ struct doubleOmegaTreeCreator {
   Preslice<aod::V0s> rawV0sPerCollision = aod::v0::collisionId;
   Preslice<aod::DOmegaCascades> skimCascadesPerCollision = aod::domegacascade::collisionId;
   Preslice<aod::DOmegaV0s> skimV0sPerCollision = aod::domegav0::collisionId;
+  Preslice<aod::DOmegaCascadesWithMl> skimCascadesMlPerCollision = aod::domegacascade::collisionId;
+  Preslice<aod::DOmegaV0sWithMl> skimV0sMlPerCollision = aod::domegav0::collisionId;
   Preslice<aod::DOmegaTracks> derivedTracksPerCollision = aod::domega::dOmegaCollId;
   Preslice<aod::DOmegaOmegas> derivedOmegasPerCollision = aod::domega::dOmegaCollId;
   Preslice<aod::DOmegaLambdas> derivedLambdasPerCollision = aod::domega::dOmegaCollId;
@@ -281,6 +283,8 @@ struct doubleOmegaTreeCreator {
   struct : ConfigurableGroup {
     std::string prefix = "skimOpts";
     Configurable<bool> applyTrackSelections{"applyTrackSelections", false, "Also apply the track selections (track quality, TPC PID and DCA to the PV of the V0 and cascade daughters), mimicked by the track BDT of the skim; the topological selections are always applied"};
+    Configurable<float> minV0BdtScore{"minV0BdtScore", -1.e3f, "Minimum Lambda BDT score (raw, DOmegaV0Mls) of the V0s used as direct Lambdas; the Lambdas of the cascades are not selected. Use the candMlOpts.lambdaThreshold of the skim: a V0 below it is stored if a selected cascade uses it. -999: score not evaluated"};
+    Configurable<float> minCascadeBdtScore{"minCascadeBdtScore", -1.e3f, "Minimum Omega BDT score (raw, DOmegaCascadeMls) of the cascades (the skim already applies candMlOpts.omegaThreshold). -999: score not evaluated"};
   } skimOpts;
 
   // processPrefilterMassMC
@@ -423,6 +427,8 @@ struct doubleOmegaTreeCreator {
     printValue(mcOpts.fractionBackground);
     printValue(mcOpts.randomSeed);
     printValue(skimOpts.applyTrackSelections);
+    printValue(skimOpts.minV0BdtScore);
+    printValue(skimOpts.minCascadeBdtScore);
     printValue(doprocessData);
     printValue(doprocessDataFromCascades);
     printValue(doprocessMC);
@@ -1378,6 +1384,8 @@ struct doubleOmegaTreeCreator {
   // Omega and Lambda candidates of a collision from the V0s and cascades of doubleOmegaTrackIndexSkimCreator, with
   // skimHelper (no track selections, see skimOpts); the direct kaons with helper, as in buildCollisionCandidates.
   // A skim V0 has one mass hypothesis (sign), so it gives a Lambda or an anti-Lambda, not both.
+  // BDT scores of the skim (DOmegaV0Mls, DOmegaCascadeMls): skimOpts.minCascadeBdtScore on the cascades,
+  // skimOpts.minV0BdtScore on the direct Lambdas only (the Lambda of a selected cascade is kept).
   // Many cascades share a V0 or a bachelor: each V0 is fitted and each bachelor selected once per collision
   // (skimLambdaCache, skimBachelorCache), with the same result as skimHelper.buildOmega on every cascade.
   template <class C, class T, class Cascades, class V0s>
@@ -1401,6 +1409,9 @@ struct doubleOmegaTreeCreator {
     };
 
     for (const auto& cascade : cascades) {
+      if (cascade.bdtScore() < skimOpts.minCascadeBdtScore) {
+        continue;
+      }
       const auto bachelor = cascade.template bachelor_as<T>();
       auto [bachelorEntry, isNewBachelor] = skimBachelorCache.try_emplace(bachelor.globalIndex());
       if (isNewBachelor) {
@@ -1412,7 +1423,7 @@ struct doubleOmegaTreeCreator {
       if (!bachelorEntry->second) {
         continue;
       }
-      const auto* lambda = cachedLambda(cascade.template v0_as<aod::DOmegaV0s>(), static_cast<int8_t>(bachelor.sign()));
+      const auto* lambda = cachedLambda(cascade.template v0_as<aod::DOmegaV0sWithMl>(), static_cast<int8_t>(bachelor.sign()));
       if (lambda == nullptr) {
         continue;
       }
@@ -1425,6 +1436,9 @@ struct doubleOmegaTreeCreator {
       return candidates;
     }
     for (const auto& v0 : v0s) {
+      if (v0.bdtScore() < skimOpts.minV0BdtScore) { // V0 stored only for a cascade (candMlOpts of the skim)
+        continue;
+      }
       const auto charge = static_cast<int8_t>(-v0.sign()); // Lambda (sign +1): charge -1, as the Omega- it is paired with
       if (const auto* lambda = cachedLambda(v0, charge)) {
         candidates.lambdas[DoubleOmegaBuilderHelper::chargeIndex(charge)].push_back(*lambda);
@@ -1702,20 +1716,20 @@ struct doubleOmegaTreeCreator {
   // workflow) instead of aod::V0s and aod::Cascades
   void processMCFromSkim(CollisionsMC const& collisions,
                          TracksFullMC const& tracks,
-                         aod::DOmegaV0s const& v0s,
-                         aod::DOmegaCascades const& cascades,
+                         aod::DOmegaV0sWithMl const& v0s,
+                         aod::DOmegaCascadesWithMl const& cascades,
                          aod::McParticles const& mcParticles,
                          aod::BCsWithTimestamps const& bcs)
   {
     runMC(collisions, tracks, mcParticles, bcs, v0s.size(), cascades.size(), [&](auto const& collision) {
       const auto tracksThisCollision = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
-      return withCollisionV0sAndCascades(collision.globalIndex(), tracks, v0s, cascades, skimV0sPerCollision, skimCascadesPerCollision,
+      return withCollisionV0sAndCascades(collision.globalIndex(), tracks, v0s, cascades, skimV0sMlPerCollision, skimCascadesMlPerCollision,
                                          [&](auto const& v0sThisCollision, auto const& cascadesThisCollision) {
                                            return buildSkimCollisionCandidates(collision, tracksThisCollision, cascadesThisCollision, v0sThisCollision);
                                          });
     });
   }
-  PROCESS_SWITCH(doubleOmegaTreeCreator, processMCFromSkim, "processMC with the V0s and cascades of doubleOmegaTrackIndexSkimCreator (DOmegaV0s, DOmegaCascades)", false);
+  PROCESS_SWITCH(doubleOmegaTreeCreator, processMCFromSkim, "processMC with the V0s and cascades of doubleOmegaTrackIndexSkimCreator (DOmegaV0s, DOmegaCascades, with the BDT scores of DOmegaV0Mls, DOmegaCascadeMls)", false);
 
   // Check of the mass pre-selection of doubleOmegaTrackIndexSkimCreator: for each skim V0 and cascade, the mass from
   // the momenta at the innermost update (as in the skim) and after the loose fit at the decay vertex (skimHelper,

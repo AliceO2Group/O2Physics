@@ -166,6 +166,7 @@ struct BuiltLambdaCandidate {
   float dcaXYProtonToPV = -999.f;
   float dcaXYPionToPV = -999.f;
   float dcaDaughters = -999.f;
+  float massK0s = -999.f; // pi+ pi- hypothesis (K0s, the main background of the Lambda), as massXi of the Omega.
 };
 
 struct BuiltOmegaCandidate {
@@ -446,6 +447,8 @@ class DoubleOmegaBuilderHelper
                                                std::array{o2::constants::physics::MassProton, o2::constants::physics::MassPionCharged})
                                 : RecoDecay::m(std::array{posMomentum, negMomentum},
                                                std::array{o2::constants::physics::MassPionCharged, o2::constants::physics::MassProton});
+    const float massK0s = RecoDecay::m(std::array{posMomentum, negMomentum},
+                                       std::array{o2::constants::physics::MassPionCharged, o2::constants::physics::MassPionCharged});
     const float dcaDaughters = std::sqrt(std::abs(fitter.getChi2AtPCACandidate()));
     const float eta = RecoDecay::eta(lambdaMomentum);
     if (std::abs(eta) > selections.etaMax ||
@@ -469,6 +472,7 @@ class DoubleOmegaBuilderHelper
     builtLambda.dcaXYProtonToPV = isMatter ? dcaXYPos : dcaXYNeg;
     builtLambda.dcaXYPionToPV = isMatter ? dcaXYNeg : dcaXYPos;
     builtLambda.dcaDaughters = dcaDaughters;
+    builtLambda.massK0s = massK0s;
     return true;
   }
 
