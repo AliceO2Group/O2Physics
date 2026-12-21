@@ -242,6 +242,7 @@ struct HadronPhotonAngularCorrelation {
 
     Configurable<bool> doTrigEvMixing{"doTrigEvMixing", false, "whether to use trigger events for trigger mixing"};
 
+    Configurable<int> seedTriggerMixing{"seedTriggerMixing", 3141, "seed for the random trigger start in mixing (0 = random per job)"};
     Configurable<int> nTriggerSavedForMixing{"nTriggerSavedForMixing", 8192, "number of triggers that are saved for mixing with other events"};
     Configurable<int> nTriggerBinMinThreshold{"nTriggerBinMinThreshold", 4, "threshold minimum number of triggers in mixing bin required"};
     Configurable<double> iTriggerStartFraction{"iTriggerStartFraction", 0.5, "ratio of bin size for randomised iTrigger start"};
@@ -346,7 +347,7 @@ struct HadronPhotonAngularCorrelation {
     double weight = 1;
   };
 
-  std::mt19937 randomMt{3141u};
+  std::mt19937 randomMt{std::random_device{}()};
   int randomIntInInterval(int const lowEdgeInclusive, int const upEdgeInclusive)
   {
     return lowEdgeInclusive + (randomMt() % (upEdgeInclusive - lowEdgeInclusive + 1)); // speeds up task by factor > 2; modulo bias should not be relevant here
@@ -1400,6 +1401,10 @@ struct HadronPhotonAngularCorrelation {
     // create analysis histograms
     initHistograms();
 
+    // mixing
+    if (config.seedTriggerMixing.value != 0) {
+      randomMt.seed(config.seedTriggerMixing.value);
+    }
     // mixing trigger memory
     triggerMemoryReco = std::make_unique<MixingTriggerMemory>(configHist.binsZPvBinning.value, configHist.binsMultBinning.value,
                                                               config.nTriggerSavedForMixing.value);
