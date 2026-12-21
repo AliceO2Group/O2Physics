@@ -281,8 +281,10 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   void processMeas(const T& tracks, bool isRepresentative = true);
   template <typename T>
   void fillMatchQA(const T& tracks);
+  template <bool IS_MC, typename P, typename T>
+  void fillItsOnlyQA(const T& tracks);
   template <typename T>
-  bool isItsOnlyCandidate(const T& track);
+  bool isItsOnlyCandidate(const T& track, bool applyDcaCuts = true);
   template <typename T>
   bool passesDcaXY(const T& track) const;
   template <typename T>
@@ -602,6 +604,12 @@ void ChargedParticles::init(InitContext& ic)
       }
     }
     histos.add("QA/tracks/itsTpcMatch", "", kTH2D, {ptMeasAxis, {5, -0.5, 4.5}});
+    if (isRun3) { // its-only tracks of the multiplicity estimator
+      histos.add("QA/itsOnly/pt", "", kTH1D, {ptMeasAxis});
+      histos.add("QA/itsOnly/etaPhi", "", kTH2D, {{16, -0.8, 0.8, "#eta"}, {180, 0., o2::constants::math::TwoPI, "#phi (rad)"}});
+      histos.add("QA/itsOnly/dcaXYnm1", "", kTH2D, {ptMeasAxis, dcaXYAxis}); // no dca cuts
+      histos.add("QA/itsOnly/dcaZnm1", "", kTH2D, {ptMeasAxis, dcaZAxis});   // no dca cuts
+    }
   }
 
   if (doprocessMC || doprocessMCnoPCC) {
@@ -632,6 +640,9 @@ void ChargedParticles::init(InitContext& ic)
       histos.add("QA/events/zVtxGen", "", kTH1D, {{61, -30.5, 30.5, "#it{V}_{z} (cm)"}});
       histos.add("QA/tracks/tracksPerParticle", "", kTH2D, {ptTrueAxis, {6, 0.5, 6.5, "selected tracks per particle"}});
       histos.add("QA/tracks/collisionsPerParticle", "", kTH2D, {ptTrueAxis, {4, 0.5, 4.5, "reco collisions per particle"}});
+      if (isRun3) {
+        histos.add("QA/itsOnly/deltaPt", "", kTH2D, {ptMeasAxis, {200, -1., 1., "(#it{p}^{ meas}_{T} #minus #it{p}_{T}) / #it{p}^{ meas}_{T}"}}); // primaries
+      }
     }
     // class-dependent histograms: one subfolder per class
     for (int d = 0; d < kNClasses; ++d) {
@@ -977,11 +988,11 @@ uint32_t ChargedParticles::getTrackRepetitions(const T& track, bool& isValidPart
 //**************************************************************************************************
 /**
  * ITS-only track (run 3): no TPC, passes every selection that does not concern the TPC (with the varied cut of a
- * systematic variant, if not a TPC cut) and the optional dca_z cut, in the eta/pt and multiplicity window.
+ * systematic variant, if not a TPC cut) and (unless switched off) the dca cuts, in the eta/pt and multiplicity window.
  */
 //**************************************************************************************************
 template <typename T>
-bool ChargedParticles::isItsOnlyCandidate(const T& track)
+bool ChargedParticles::isItsOnlyCandidate(const T& track, bool applyDcaCuts)
 {
   if (track.hasTPC() || std::abs(track.eta()) >= etaCut || track.pt() <= ptMin || track.pt() >= ptMax || !isInMultWindow(track.pt())) {
     return false;
@@ -990,7 +1001,7 @@ bool ChargedParticles::isItsOnlyCandidate(const T& track)
   if (((~static_cast<uint32_t>(track.trackCutFlag())) & trackSelMask & ~TpcBits) != 0) {
     return false;
   }
-  if (!passesDcaXY(track) || !passesDcaZ(track)) {
+  if (applyDcaCuts && (!passesDcaXY(track) || !passesDcaZ(track))) {
     return false;
   }
   return !(isCutVar && !isTpcCut(trackSelFlag) && !trackSel.IsSelected(track, trackSelFlag));
@@ -1500,6 +1511,38 @@ void ChargedParticles::fillMatchQA(const T& tracks)
 
 //**************************************************************************************************
 /**
+ * Qa of the its-only tracks that the multiplicity estimator counts (run 3, nominal setting only); dca without the dca cuts.
+ */
+//**************************************************************************************************
+template <bool IS_MC, typename P, typename T>
+void ChargedParticles::fillItsOnlyQA(const T& tracks)
+{
+  for (const auto& track : tracks) {
+    if (!isItsOnlyCandidate(track, false)) {
+      continue;
+    }
+    const bool passesDca = passesDcaXY(track) && passesDcaZ(track);
+    bool isValidParticle{false};
+    const uint32_t nRepetitions = getTrackRepetitions<IS_MC, P>(track, isValidParticle);
+    for (auto i = 0u; i < nRepetitions; ++i) {
+      histos.fill(HIST("QA/itsOnly/dcaXYnm1"), track.pt(), track.dcaXY());
+      histos.fill(HIST("QA/itsOnly/dcaZnm1"), track.pt(), track.dcaZ());
+      if (!passesDca) {
+        continue;
+      }
+      histos.fill(HIST("QA/itsOnly/pt"), track.pt());
+      histos.fill(HIST("QA/itsOnly/etaPhi"), track.eta(), track.phi());
+      if constexpr (IS_MC) {
+        if (isValidParticle && vars.isChargedPrimary) {
+          histos.fill(HIST("QA/itsOnly/deltaPt"), track.pt(), (track.pt() - track.template mcParticle_as<P>().pt()) / track.pt());
+        }
+      }
+    }
+  }
+}
+
+//**************************************************************************************************
+/**
  * Function to process reconstructed data and MC. Assumes initEvent (and initEventMC in case of MC) have been called previously.
  */
 //**************************************************************************************************
@@ -1511,6 +1554,7 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
   }
   if (isNominal && isRun3) { // its-only = no tpc: run 3 tracking
     fillMatchQA(tracks);
+    fillItsOnlyQA<IS_MC, P>(tracks);
   }
   // mc: only the representative collision corresponds to the true event (per event class)
   [[maybe_unused]] auto isTrueEvent = [&](int dir) { return isRepresentative && isInDir(dir); };
