@@ -169,7 +169,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   };
   std::unordered_map<int64_t, ParticleTracks> tracksPerParticle; // qa: selected tracks per mc particle in the current mc event
   std::string lastRunLabel;
-  int phiRunBin{0};           // qa: run bin of qa/tracks/phiRun (0 = no run label yet)
+  int phiRunBin{0};           // qa: run bin of phiRun and ptRun (0 = no run label yet)
   int lastEvSelRunNumber{-1}; // qa: run label of the per-run cut flow (all candidates, not only accepted events)
   std::string evSelRunLabel;
   std::string mcRunLabel;                       // qa: run of the current mc collision (per-run efficiencies)
@@ -564,6 +564,7 @@ void ChargedParticles::init(InitContext& ic)
       histos.add("QA/tracks/matchOthersItsOnly", "", kTH3D, {matchPtAxis, matchCandAxis, matchOtherAxis});  // same, other candidate its-only
     }
     histos.add("QA/tracks/phiRun", "", kTH2D, {{180, 0., o2::constants::math::TwoPI, "#phi (rad)"}, {512, 0., 512.}}); // run axis labelled as runStatistics
+    histos.add("QA/tracks/ptRun", "", kTH2D, {ptMeasAxis, {512, 0., 512.}});                                           // run axis labelled as runStatistics
     histos.add("QA/tracks/itsNCls", "", kTH1D, {{8, -0.5, 7.5, "# clusters ITS"}});
     histos.add("QA/tracks/itsHits", "", kTH1D, {{7, -0.5, 6.5, "layer ITS"}});
     histos.add("QA/tracks/itsChi2NCl", "", kTH1D, {{100, 0., 40., "chi2 per cluster ITS"}});
@@ -619,6 +620,7 @@ void ChargedParticles::init(InitContext& ic)
     histos.add("QA/tracks/itsTpcMatch", "", kTH2D, {ptMeasAxis, {5, -0.5, 4.5}});
     if (isRun3) { // its-only tracks of the multiplicity estimator
       histos.add("QA/itsOnly/pt", "", kTH1D, {ptMeasAxis});
+      histos.add("QA/itsOnly/ptRun", "", kTH2D, {ptMeasAxis, {512, 0., 512.}}); // run axis labelled as runStatistics
       histos.add("QA/itsOnly/etaPhi", "", kTH2D, {{16, -0.8, 0.8, "#eta"}, {180, 0., o2::constants::math::TwoPI, "#phi (rad)"}});
       histos.add("QA/itsOnly/dcaXYnm1", "", kTH2D, {ptMeasAxis, dcaXYAxis}); // no dca cuts
       histos.add("QA/itsOnly/dcaZnm1", "", kTH2D, {ptMeasAxis, dcaZAxis});   // no dca cuts
@@ -1284,6 +1286,7 @@ void ChargedParticles::fillTrackQA(const T& track)
   histos.fill(HIST("QA/tracks/etaPhi"), track.eta(), track.phi());
   if (phiRunBin > 0) {
     histos.fill(HIST("QA/tracks/phiRun"), track.phi(), phiRunBin - 0.5);
+    histos.fill(HIST("QA/tracks/ptRun"), track.pt(), phiRunBin - 0.5);
   }
   histos.fill(HIST("QA/tracks/itsNCls"), track.itsNCls());
   for (int i = 0; i < NLayersITS; ++i) {
@@ -1394,6 +1397,10 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
       lastRunNumber = runNumber;
       lastRunLabel = std::to_string(runNumber);
       phiRunBin = histos.get<TH2>(HIST("QA/tracks/phiRun"))->GetYaxis()->FindBin(lastRunLabel.c_str()); // adds the label once per run
+      histos.get<TH2>(HIST("QA/tracks/ptRun"))->GetYaxis()->FindBin(lastRunLabel.c_str());              // same label order, hence same bin
+      if (isRun3) {
+        histos.get<TH2>(HIST("QA/itsOnly/ptRun"))->GetYaxis()->FindBin(lastRunLabel.c_str());
+      }
       hasRateInfo = (rateRun != nullptr) && hasCtpRateInfo(timestamp, runNumber);
     }
     histos.get<TH1>(HIST("QA/events/runStatistics"))->Fill(lastRunLabel.c_str(), 1.);
@@ -1558,6 +1565,9 @@ void ChargedParticles::fillItsOnlyQA(const T& tracks)
         continue;
       }
       histos.fill(HIST("QA/itsOnly/pt"), track.pt());
+      if (phiRunBin > 0) {
+        histos.fill(HIST("QA/itsOnly/ptRun"), track.pt(), phiRunBin - 0.5);
+      }
       histos.fill(HIST("QA/itsOnly/etaPhi"), track.eta(), track.phi());
       if constexpr (IS_MC) {
         if (isValidParticle && vars.isChargedPrimary) {
