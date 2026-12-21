@@ -66,7 +66,7 @@ struct electronConverter7 {
                 track.isAssociatedToMPC(),
                 track.isAmbiguous(),
                 track.probElBDT(),
-                0,
+                track.flags(),
                 track.mcTunedTPCSignal());
     } // end of track loop
   }
