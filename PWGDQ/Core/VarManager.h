@@ -2689,8 +2689,8 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kMCEventWeight] = event.weight();
     values[kMCEventImpParam] = event.impactParameter();
     values[kMCEventPlaneAngle] = event.eventPlaneAngle();
-    
-    if constexpr (requires {event.bestCollisionCentFT0C();}) {
+
+    if constexpr (requires { event.bestCollisionCentFT0C(); }) {
       values[kMCEventCentrFT0C] = event.bestCollisionCentFT0C();
     }
 
