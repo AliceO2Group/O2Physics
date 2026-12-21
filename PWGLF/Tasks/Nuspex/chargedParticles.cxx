@@ -566,14 +566,20 @@ void ChargedParticles::init(InitContext& ic)
     histos.add("QA/tracks/phiRun", "", kTH2D, {{180, 0., o2::constants::math::TwoPI, "#phi (rad)"}, {512, 0., 512.}}); // run axis labelled as runStatistics
     histos.add("QA/tracks/ptRun", "", kTH2D, {ptMeasAxis, {512, 0., 512.}});                                           // run axis labelled as runStatistics
     histos.add("QA/tracks/itsNCls", "", kTH1D, {{8, -0.5, 7.5, "# clusters ITS"}});
+    histos.add("QA/tracks/itsNClsVsPt", "", kTH2D, {ptMeasAxis, {8, -0.5, 7.5, "# clusters ITS"}});
     histos.add("QA/tracks/itsHits", "", kTH1D, {{7, -0.5, 6.5, "layer ITS"}});
     histos.add("QA/tracks/itsChi2NCl", "", kTH1D, {{100, 0., 40., "chi2 per cluster ITS"}});
+    histos.add("QA/tracks/itsChi2NClVsPt", "", kTH2D, {ptMeasAxis, {100, 0., 40., "chi2 per cluster ITS"}});
     histos.add("QA/tracks/tpcNClsFindable", "", kTH1D, {{165, -0.5, 164.5, "# findable clusters TPC"}});
     histos.add("QA/tracks/tpcNClsFound", "", kTH1D, {{165, -0.5, 164.5, "# clusters TPC"}});
+    histos.add("QA/tracks/tpcNClsFoundVsPt", "", kTH2D, {ptMeasAxis, {165, -0.5, 164.5, "# clusters TPC"}});
     histos.add("QA/tracks/tpcCrossedRows", "", kTH1D, {{165, -0.5, 164.5, "# crossed rows TPC"}});
+    histos.add("QA/tracks/tpcCrossedRowsVsPt", "", kTH2D, {ptMeasAxis, {165, -0.5, 164.5, "# crossed rows TPC"}});
     histos.add("QA/tracks/tpcCrossedRowsOverFindableCls", "", kTH1D, {{90, 0.7, 1.6, "crossed rows / findable clusters TPC"}});
+    histos.add("QA/tracks/tpcCrossedRowsOverFindableClsVsPt", "", kTH2D, {ptMeasAxis, {90, 0.7, 1.6, "crossed rows / findable clusters TPC"}});
     histos.add("QA/tracks/tpcFractionSharedCls", "", kTH2D, {ptMeasAxis, {51, 0., 1.02, "fraction of shared clusters TPC"}});
     histos.add("QA/tracks/tpcChi2NCl", "", kTH1D, {{100, 0., 10., "chi2 / cluster TPC"}});
+    histos.add("QA/tracks/tpcChi2NClVsPt", "", kTH2D, {ptMeasAxis, {100, 0., 10., "chi2 / cluster TPC"}});
     histos.add("QA/tracks/sigmaPt", "", kTH2D, {ptMeasAxis, {relResEdges, "#sigma(#it{p}^{ meas}_{T}) / #it{p}^{ meas}_{T}"}});
     // one dca axis for all dca qa: a bin centred at 0, fine in the core (resolution down to ~10 um at high pt), coarse
     // in the tails; segments of {bin width (cm), bins per side}, each width 5x the previous and every boundary on the
@@ -1289,18 +1295,24 @@ void ChargedParticles::fillTrackQA(const T& track)
     histos.fill(HIST("QA/tracks/ptRun"), track.pt(), phiRunBin - 0.5);
   }
   histos.fill(HIST("QA/tracks/itsNCls"), track.itsNCls());
+  histos.fill(HIST("QA/tracks/itsNClsVsPt"), track.pt(), track.itsNCls());
   for (int i = 0; i < NLayersITS; ++i) {
     if (track.itsClusterMap() & (1 << i)) {
       histos.fill(HIST("QA/tracks/itsHits"), i);
     }
   }
   histos.fill(HIST("QA/tracks/itsChi2NCl"), track.itsChi2NCl());
+  histos.fill(HIST("QA/tracks/itsChi2NClVsPt"), track.pt(), track.itsChi2NCl());
   histos.fill(HIST("QA/tracks/tpcNClsFindable"), track.tpcNClsFindable());
   histos.fill(HIST("QA/tracks/tpcNClsFound"), track.tpcNClsFound());
+  histos.fill(HIST("QA/tracks/tpcNClsFoundVsPt"), track.pt(), track.tpcNClsFound());
   histos.fill(HIST("QA/tracks/tpcCrossedRows"), track.tpcNClsCrossedRows());
+  histos.fill(HIST("QA/tracks/tpcCrossedRowsVsPt"), track.pt(), track.tpcNClsCrossedRows());
   histos.fill(HIST("QA/tracks/tpcCrossedRowsOverFindableCls"), track.tpcCrossedRowsOverFindableCls());
+  histos.fill(HIST("QA/tracks/tpcCrossedRowsOverFindableClsVsPt"), track.pt(), track.tpcCrossedRowsOverFindableCls());
   histos.fill(HIST("QA/tracks/tpcFractionSharedCls"), track.pt(), track.tpcFractionSharedCls());
   histos.fill(HIST("QA/tracks/tpcChi2NCl"), track.tpcChi2NCl());
+  histos.fill(HIST("QA/tracks/tpcChi2NClVsPt"), track.pt(), track.tpcChi2NCl());
   histos.fill(HIST("QA/tracks/sigmaPt"), track.pt(), track.sigma1Pt() * track.pt());
   histos.fill(HIST("QA/tracks/dcaXY"), track.pt(), track.dcaXY());
   histos.fill(HIST("QA/tracks/dcaZ"), track.pt(), track.dcaZ());
