@@ -23,7 +23,6 @@
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/RCTSelectionFlags.h"
-#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -31,7 +30,6 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -44,8 +42,6 @@
 #include <Framework/runDataProcessing.h>
 #include <ReconstructionDataFormats/PID.h>
 
-#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
-#include <Math/Vector4Dfwd.h>
 #include <THn.h>
 #include <TMCProcess.h>
 #include <TPDGCode.h>
@@ -97,8 +93,6 @@ struct PhiMesonCandProducer {
   // The cuts of the kaons and of the K+K- pairs, the group of phiStrangeCorrelation too
   o2::pwglf::phistrangeselection::PhiSelectionConfigurables phiSelectionOpts;
 
-  Configurable<bool> trueGenPhi{"trueGenPhi", false, "Phi trigger in MC Collisions: false - gen K+K- pair, true - gen phi meson decaying to K+K-"};
-
   // Filter on default selected collisions
   // Filter collisionFilter = aod::lf_selection_event::selectionLevel >= static_cast<uint8_t>(aod::lf_selection_event::kDefault);
 
@@ -110,9 +104,6 @@ struct PhiMesonCandProducer {
   using FullTracks = o2::pwglf::phistrangeselection::PidTracks;
   using FullMCTracks = o2::pwglf::phistrangeselection::PidMCTracks;
 
-  // Constants
-  double massKa = o2::constants::physics::MassKPlus;
-
   void init(InitContext&)
   {
     // Phi's daughter tracks information
@@ -121,17 +112,6 @@ struct PhiMesonCandProducer {
     histos.add("hNsigmaKaonTOF", "NsigmaKaon TOF distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p} (GeV/#it{c})"}, {100, -10.0f, 10.0f}});
     histos.add("h2DauTracksPhiDCAxy", "DCAxy distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p}_{T} (GeV/#it{c})"}, {2000, -0.05, 0.05, "DCA_{xy} (cm)"}});
     histos.add("h2DauTracksPhiDCAz", "DCAz distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p}_{T} (GeV/#it{c})"}, {2000, -0.05, 0.05, "DCA_{xy} (cm)"}});*/
-  }
-
-  // Reconstruct the Phi candidate
-  template <typename T>
-  ROOT::Math::PxPyPzMVector recMother(const T& track1, const T& track2, float massdaughter1, float massdaughter2)
-  {
-    ROOT::Math::PxPyPzMVector daughter1(track1.px(), track1.py(), track1.pz(), massdaughter1); // set the daughter1 4-momentum
-    ROOT::Math::PxPyPzMVector daughter2(track2.px(), track2.py(), track2.pz(), massdaughter2); // set the daughter2 4-momentum
-    ROOT::Math::PxPyPzMVector mother = daughter1 + daughter2;                                  // calculate the mother 4-momentum
-
-    return mother;
   }
 
   void processData(SelCollisions::iterator const& collision, FullTracks const& tracks)
@@ -169,54 +149,9 @@ struct PhiMesonCandProducer {
 
   void processMCGen(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles)
   {
-    if (trueGenPhi) {
-      for (const auto& mcParticle : mcParticles) {
-        if (std::abs(mcParticle.pdgCode()) != o2::constants::physics::Pdg::kPhi) {
-          continue;
-        }
-        // Only phi -> K+K-, as the events with a phi of data and of trueGenPhi false
-        if (!RecoDecay::isMatchedMCGen(mcParticles, mcParticle, o2::constants::physics::Pdg::kPhi, std::array{-PDG_t::kKPlus, +PDG_t::kKPlus})) {
-          continue;
-        }
-        if (mcParticle.pt() < phiSelectionOpts.minPhiPt) {
-          continue;
-        }
-        if (std::abs(mcParticle.y()) > phiSelectionOpts.cfgYAcceptance) {
-          continue;
-        }
-
-        // Its own mass, not a placeholder: the event selection keeps the candidates in the phi signal window, the
-        // generated phi as the K+K- pairs of trueGenPhi false (a mass of 0 made every event fail it)
-        phimesonCandidatesMcGen(mcCollision.globalIndex(), RecoDecay::m(mcParticle.p(), mcParticle.e()), mcParticle.pt(), mcParticle.y(), mcParticle.phi());
-      }
-    } else {
-      // K+ outside, K- inside: every pair once
-      for (const auto& mcParticle1 : mcParticles) {
-        if (mcParticle1.pdgCode() != PDG_t::kKPlus || !mcParticle1.isPhysicalPrimary() || std::abs(mcParticle1.eta()) > phiSelectionOpts.etaMax) {
-          continue;
-        }
-
-        for (const auto& mcParticle2 : mcParticles) {
-          if (mcParticle2.pdgCode() != PDG_t::kKMinus || !mcParticle2.isPhysicalPrimary() || std::abs(mcParticle2.eta()) > phiSelectionOpts.etaMax) {
-            continue;
-          }
-
-          ROOT::Math::PxPyPzMVector genKPair = recMother(mcParticle1, mcParticle2, massKa, massKa);
-
-          if (genKPair.Pt() < phiSelectionOpts.minPhiPt) {
-            continue;
-          }
-          if (genKPair.M() > phiSelectionOpts.maxMPhi) {
-            continue;
-          }
-          if (std::abs(genKPair.Rapidity()) > phiSelectionOpts.cfgYAcceptance) {
-            continue;
-          }
-
-          phimesonCandidatesMcGen(mcCollision.globalIndex(), genKPair.M(), genKPair.Pt(), genKPair.Rapidity(), genKPair.Phi());
-        }
-      }
-    }
+    o2::pwglf::phistrangeselection::forEachGenPhi(mcParticles, phiSelectionOpts, [&](o2::pwglf::phistrangeselection::SelectedCandidate const& phi) {
+      phimesonCandidatesMcGen(mcCollision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi());
+    });
   }
 
   PROCESS_SWITCH(PhiMesonCandProducer, processMCGen, "Process function to select Phi meson candidates in MCGen", false);
@@ -538,10 +473,8 @@ struct EventSelectionProducer {
   // Configurable for MC
   Configurable<bool> cfgiskNoITSROFrameBorder{"cfgiskNoITSROFrameBorder", false, "kNoITSROFrameBorder request on MC collisions"};
 
-  // Configurable on phi selection
-  Configurable<std::pair<float, float>> rangeMPhiSignal{"rangeMPhiSignal", {1.0f, 1.05f}, "Phi mass range for signal extraction"};
-
-  Configurable<bool> withTrueGenPhi{"withTrueGenPhi", false, "Require the presence of a true generated phi meson in the event"};
+  // What makes an event an event with a phi, the group of phiStrangeCorrelation too
+  o2::pwglf::phistrangeselection::EventWithPhiConfigurables eventWithPhiOpts;
 
   // Configurable for RCTFlagChecker
   Configurable<std::string> cfgRCTLabel{"cfgRCTLabel", "", "Which detector condition requirements? (CBT, CBT_hadronPID, CBT_electronPID, CBT_calo, CBT_muon, CBT_muon_glo)"};
@@ -676,29 +609,8 @@ struct EventSelectionProducer {
   template <bool isMC, typename MC_T = void, typename T1, typename T2>
   bool eventHasPhi(const T1& collision, const T2& phiCandidates)
   {
-    if (withTrueGenPhi) {
-      if (phiCandidates.size() < 1) {
-        return false;
-      }
-    } else {
-      uint16_t nPhi{0};
-      const auto& [minMass, maxMass] = rangeMPhiSignal.value;
-
-      for (const auto& phiCand : phiCandidates) {
-        if (phiCand.inMassRegion(minMass, maxMass)) {
-          nPhi++;
-        }
-
-        // histos.fill(HIST("hEta"), track1.eta());
-        // histos.fill(HIST("hNsigmaKaonTPC"), track1.tpcInnerParam(), track1.tpcNSigmaKa());
-        // histos.fill(HIST("hNsigmaKaonTOF"), track1.tpcInnerParam(), track1.tofNSigmaKa());
-        // histos.fill(HIST("h2DauTracksPhiDCAxy"), track1.pt(), track1.dcaXY());
-        // histos.fill(HIST("h2DauTracksPhiDCAz"), track1.pt(), track1.dcaZ());
-      }
-
-      if (nPhi == 0) {
-        return false;
-      }
+    if (!o2::pwglf::phistrangeselection::isEventWithPhi(phiCandidates, eventWithPhiOpts)) {
+      return false;
     }
 
     if constexpr (!isMC) {

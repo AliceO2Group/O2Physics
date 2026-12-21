@@ -23,6 +23,7 @@
 #include "PWGLF/DataModel/LFPhiStrangeCorrelationTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
+#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
@@ -1028,8 +1029,8 @@ auto selectPionsOncePerCollision(PionSelectionConfigurables const& opts,
 
 // ---- Phi mesons ----
 
-// The cuts of the phi candidates, those of phi-meson-cand-producer: its kaon tracks, then the K+K- pairs.
-// cfgIsDCAzParameterized is read by no selection
+// The cuts of the phi candidates, those of phi-meson-cand-producer: its kaon tracks, then the K+K- pairs, and which
+// generated phi make an event with a phi. cfgIsDCAzParameterized is read by no selection
 struct PhiSelectionConfigurables : o2::framework::ConfigurableGroup {
   std::string prefix = "phiSelectionOpts";
 
@@ -1049,6 +1050,8 @@ struct PhiSelectionConfigurables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> maxMPhi{"maxMPhi", 1.5f, "Maximum mass for Phi candidates"};
   o2::framework::Configurable<float> minPhiPt{"minPhiPt", 0.4f, "Minimum pT for Phi candidates"};
   o2::framework::Configurable<float> cfgYAcceptance{"cfgYAcceptance", 0.5f, "Rapidity acceptance"};
+
+  o2::framework::Configurable<bool> trueGenPhi{"trueGenPhi", false, "Phi trigger in MC Collisions: false - gen K+K- pair, true - gen phi meson decaying to K+K-"};
 };
 
 // A kaon track of a phi candidate: track quality, then the TPC nSigma below pTToUseTOF and the combined TPC and TOF one
@@ -1180,6 +1183,86 @@ auto selectPhisOncePerCollision(PhiSelectionConfigurables const& opts,
     }
     return it->second;
   };
+}
+
+// The generated phi of one MC collision, those phi-meson-cand-producer writes for the events with a phi: with
+// trueGenPhi the phi -> K+K-, otherwise every pair of a primary K+ and a primary K- in |eta| < etaMax, K+ outside and K-
+// inside; both with the pT, y and mass cuts of opts. onSelected(selected) is called on each
+template <typename TMcParticles, typename TOnSelected>
+void forEachGenPhi(TMcParticles const& mcParticles, PhiSelectionConfigurables const& opts, TOnSelected onSelected)
+{
+  if (opts.trueGenPhi.value) {
+    for (const auto& mcParticle : mcParticles) {
+      if (std::abs(mcParticle.pdgCode()) != o2::constants::physics::Pdg::kPhi) {
+        continue;
+      }
+      // Only phi -> K+K-, as the events with a phi of data and of trueGenPhi false
+      if (!RecoDecay::isMatchedMCGen(mcParticles, mcParticle, o2::constants::physics::Pdg::kPhi, std::array{-PDG_t::kKPlus, +PDG_t::kKPlus})) {
+        continue;
+      }
+      if (mcParticle.pt() < opts.minPhiPt.value || std::abs(mcParticle.y()) > opts.cfgYAcceptance.value) {
+        continue;
+      }
+      // Its own mass, not a placeholder: the events with a phi keep the candidates in the phi signal window, the
+      // generated phi as the K+K- pairs of trueGenPhi false (a mass of 0 made every event fail it)
+      onSelected(SelectedCandidate{.mass = static_cast<float>(RecoDecay::m(mcParticle.p(), mcParticle.e())), .ptValue = static_cast<float>(mcParticle.pt()), .yValue = static_cast<float>(mcParticle.y()), .phiValue = static_cast<float>(mcParticle.phi())});
+    }
+    return;
+  }
+
+  for (const auto& kPlus : mcParticles) {
+    if (kPlus.pdgCode() != PDG_t::kKPlus || !kPlus.isPhysicalPrimary() || std::abs(kPlus.eta()) > opts.etaMax.value) {
+      continue;
+    }
+    for (const auto& kMinus : mcParticles) {
+      if (kMinus.pdgCode() != PDG_t::kKMinus || !kMinus.isPhysicalPrimary() || std::abs(kMinus.eta()) > opts.etaMax.value) {
+        continue;
+      }
+      const ROOT::Math::PxPyPzMVector pair = ROOT::Math::PxPyPzMVector(kPlus.px(), kPlus.py(), kPlus.pz(), o2::constants::physics::MassKPlus) +
+                                             ROOT::Math::PxPyPzMVector(kMinus.px(), kMinus.py(), kMinus.pz(), o2::constants::physics::MassKPlus);
+      if (pair.Pt() < opts.minPhiPt.value || pair.M() > opts.maxMPhi.value || std::abs(pair.Rapidity()) > opts.cfgYAcceptance.value) {
+        continue;
+      }
+      onSelected(SelectedCandidate{.mass = static_cast<float>(pair.M()), .ptValue = static_cast<float>(pair.Pt()), .yValue = static_cast<float>(pair.Rapidity()), .phiValue = static_cast<float>(pair.Phi())});
+    }
+  }
+}
+
+// The generated phi of one MC collision collected, for an event selection
+template <typename TMcParticles>
+std::vector<SelectedCandidate> selectGenPhis(TMcParticles const& mcParticles, PhiSelectionConfigurables const& opts)
+{
+  std::vector<SelectedCandidate> selected;
+  forEachGenPhi(mcParticles, opts, [&selected](SelectedCandidate const& phi) { selected.push_back(phi); });
+  return selected;
+}
+
+// ---- Events with a phi ----
+
+// What makes an event an event with a phi (eventSelectionType 1 of phiStrangeCorrelation), the group of
+// event-selection-producer and of phiStrangeCorrelation, which decides it from its own phi when it selects them
+struct EventWithPhiConfigurables : o2::framework::ConfigurableGroup {
+  std::string prefix = "eventWithPhiOpts";
+
+  o2::framework::Configurable<std::pair<float, float>> rangeMPhiSignal{"rangeMPhiSignal", {1.0f, 1.05f}, "Phi mass range for signal extraction"};
+  o2::framework::Configurable<bool> withTrueGenPhi{"withTrueGenPhi", false, "Require the presence of a true generated phi meson in the event"};
+};
+
+// Whether the phi candidates of an event, a slice of a producer's table or the candidates a task selected, make it an
+// event with a phi: one in the signal window, or any with withTrueGenPhi
+template <typename TPhis>
+bool isEventWithPhi(TPhis const& phiCandidates, EventWithPhiConfigurables const& opts)
+{
+  if (opts.withTrueGenPhi.value) {
+    return phiCandidates.size() > 0;
+  }
+  const auto& [minMass, maxMass] = opts.rangeMPhiSignal.value;
+  for (const auto& phi : phiCandidates) {
+    if (phi.inMassRegion(minMass, maxMass)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 } // namespace o2::pwglf::phistrangeselection
