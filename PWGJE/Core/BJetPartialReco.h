@@ -375,8 +375,12 @@ inline JetFeatures makeFeatures(std::span<const float, 4> jet, std::span<const s
   if ((stride != 12 && stride != 17) || edges.size() != n || transformed.size() != stride * n || origins.size() != 6 * n || !allFinite(transformed) || !allFinite(origins)) {
     throw std::invalid_argument("Expected finite track-major GNN features and six origin logits per track");
   }
-  JetFeatures result{std::vector<TrackFeatures>(n), std::vector<std::array<double, 4>>(n), std::vector<float>(n),
-                     std::max(0.f, finiteOrZero(jet[0])), finiteOrZero(jet[2]), finiteOrZero(jet[1])};
+  JetFeatures result{.tracks = std::vector<TrackFeatures>(n),
+                     .trackVectors = std::vector<std::array<double, 4>>(n),
+                     .beauty = std::vector<float>(n),
+                     .pt = std::max(0.f, finiteOrZero(jet[0])),
+                     .eta = finiteOrZero(jet[2]),
+                     .phi = finiteOrZero(jet[1])};
   for (std::size_t i = 0; i < n; ++i) {
     if (4 + tracks[i].size() != stride) {
       throw std::invalid_argument("Inconsistent GNN track feature widths");
@@ -469,7 +473,7 @@ inline std::vector<float> chainPrior(std::span<const float, 4> logits, Response 
     throw std::invalid_argument("Expected four finite nOpenB logits");
   }
   const float peak = *std::ranges::max_element(logits);
-  std::array<float, 4> probabilities;
+  std::array<float, 4> probabilities{};
   std::ranges::transform(logits, probabilities.begin(), [peak](float x) { return std::exp(x - peak); });
   const float sum = std::accumulate(probabilities.begin(), probabilities.end(), 0.f);
   std::vector<float> q(n + 1, 0.f);
@@ -507,8 +511,8 @@ inline std::vector<Merge> completeLinkage(Group const& members, EdgeLogits const
     if (chain.empty()) {
       chain.push_back(std::find(active.begin(), active.end(), true) - active.begin());
     }
-    std::size_t x, y;
-    double d;
+    std::size_t x{}, y{};
+    double d{};
     while (true) {
       x = chain.back();
       const auto previous = chain.size() > 1 ? chain[chain.size() - 2] : n;
@@ -529,7 +533,7 @@ inline std::vector<Merge> completeLinkage(Group const& members, EdgeLogits const
     if (x > y) {
       std::swap(x, y);
     }
-    merges.push_back({x, y, d});
+    merges.push_back({.left = x, .right = y, .height = d});
     active[x] = false;
     for (std::size_t i = 0; i < n; ++i) {
       if (active[i] && i != y) {
@@ -676,14 +680,14 @@ inline std::vector<Edit> partitionEdits(Partition const& groups, EdgeLogits cons
     if (!assigned[i]) {
       unassigned.push_back(i);
       if (edges(i, i) > settings.singletonCut) {
-        edits.push_back({{}, {{i}}});
+        edits.push_back({.removed = {}, .added = {{i}}});
       }
     }
   }
   for (auto a = unassigned.begin(); a != unassigned.end(); ++a) {
     for (auto b = std::next(a); b != unassigned.end(); ++b) {
       if (edges(*a, *b) >= settings.edgeCut) {
-        edits.push_back({{}, {{*a, *b}}});
+        edits.push_back({.removed = {}, .added = {{*a, *b}}});
       }
     }
   }
@@ -691,16 +695,16 @@ inline std::vector<Edit> partitionEdits(Partition const& groups, EdgeLogits cons
     for (auto b = std::next(a); b != groups.end(); ++b) {
       Group merged;
       std::ranges::merge(*a, *b, std::back_inserter(merged));
-      edits.push_back({{*a, *b}, {std::move(merged)}});
+      edits.push_back({.removed = {*a, *b}, .added = {std::move(merged)}});
     }
   }
   auto eligible = [&](Group const& group) {
     return group.size() > 1 || edges(group.front(), group.front()) > settings.singletonCut;
   };
   for (auto const& group : groups) {
-    edits.push_back({{group}, {}});
+    edits.push_back({.removed = {group}, .added = {}});
     for (auto track : unassigned) {
-      edits.push_back({{group}, {attach(group, track)}});
+      edits.push_back({.removed = {group}, .added = {attach(group, track)}});
     }
     if (group.size() == 1) {
       continue;
@@ -710,7 +714,7 @@ inline std::vector<Edit> partitionEdits(Partition const& groups, EdgeLogits cons
       split->second = splitCluster(group, edges);
     }
     if (std::ranges::all_of(split->second, eligible)) {
-      edits.push_back({{group}, split->second});
+      edits.push_back({.removed = {group}, .added = split->second});
     }
     for (std::size_t i = 0; i < group.size(); ++i) {
       Group remainder = group;
@@ -718,10 +722,10 @@ inline std::vector<Edit> partitionEdits(Partition const& groups, EdgeLogits cons
       if (!eligible(remainder)) {
         continue;
       }
-      edits.push_back({{group}, {remainder}});
+      edits.push_back({.removed = {group}, .added = {remainder}});
       for (auto const& other : groups) {
         if (other != group) {
-          edits.push_back({{group, other}, {remainder, attach(other, group[i])}});
+          edits.push_back({.removed = {group, other}, .added = {remainder, attach(other, group[i])}});
         }
       }
     }
@@ -957,7 +961,7 @@ inline std::map<uint16_t, ClusterMatch> matchClusters(Clusters const& reco, Clus
       const auto [r, t] = pairAt(row, column);
       const auto shared = overlaps.at({r->first, t->first});
       const double iou = static_cast<double>(shared) / (r->second.members.size() + t->second.members.size() - shared);
-      matches.emplace(r->first, ClusterMatch{t->second.row, shared, iou, t->first});
+      matches.emplace(r->first, ClusterMatch{.truthRow = t->second.row, .shared = shared, .iou = iou, .truthId = t->first});
     }
   }
   return matches;
@@ -1149,13 +1153,13 @@ struct BundleManifest {
     if (!stream || !context || EVP_DigestInit_ex(context.get(), EVP_sha256(), nullptr) != 1) {
       throw std::runtime_error("Cannot hash model " + path.string());
     }
-    std::array<char, 8192> buffer;
+    std::array<char, 8192> buffer{};
     while (stream.read(buffer.data(), buffer.size()) || stream.gcount() > 0) {
       if (EVP_DigestUpdate(context.get(), buffer.data(), stream.gcount()) != 1) {
         throw std::runtime_error("Cannot hash model " + path.string());
       }
     }
-    std::array<unsigned char, 32> bytes;
+    std::array<unsigned char, 32> bytes{};
     if (!stream.eof() || stream.bad() || EVP_DigestFinal_ex(context.get(), bytes.data(), nullptr) != 1) {
       throw std::runtime_error("Cannot hash model " + path.string());
     }
@@ -1219,8 +1223,8 @@ struct BundleManifest {
   static void checkGnnInputs(Json const& doc, int64_t nodeWidth)
   {
     const auto& inputs = field(doc, "gnn_inputs");
-    checkManifestTensor(inputs, {"edges", Int64, {2, -1}}, "T*T");
-    checkManifestTensor(inputs, {"node_features", Float, {-1, nodeWidth}}, "T");
+    checkManifestTensor(inputs, {.name = "edges", .type = Int64, .shape = {2, -1}}, "T*T");
+    checkManifestTensor(inputs, {.name = "node_features", .type = Float, .shape = {-1, nodeWidth}}, "T");
   }
 
   static rapidjson::Document read(std::filesystem::path const& manifest)
@@ -1391,19 +1395,27 @@ class DeepSets : private BundleManifest
     if (!iterations.IsUint()) {
       throw std::runtime_error("Expected nonnegative DeepSets max_iterations");
     }
-    mSettings = {number(field(settings, "edge_logit_threshold")), number(field(settings, "singleton_logit_threshold")),
-                 number(field(settings, "cluster_cost")), number(field(settings, "multiplicity_weight")),
-                 number(field(settings, "beauty_weight")), iterations.GetUint()};
+    mSettings = {.edgeCut = number(field(settings, "edge_logit_threshold")),
+                 .singletonCut = number(field(settings, "singleton_logit_threshold")),
+                 .clusterCost = number(field(settings, "cluster_cost")),
+                 .multiplicityWeight = number(field(settings, "multiplicity_weight")),
+                 .beautyWeight = number(field(settings, "beauty_weight")),
+                 .maxIterations = iterations.GetUint()};
     if (mSettings.clusterCost < 0. || mSettings.multiplicityWeight < 0. || mSettings.beautyWeight < 0.) {
       throw std::runtime_error("Expected nonnegative DeepSets score weights");
     }
 
     const auto& graphs = field(doc, "graphs");
     loadGraph(mEncoder, manifest.parent_path(), field(graphs, "track_encoder"),
-              {{"track_features", Float, {-1, 16}}}, {{"track_embeddings", Float, {-1, 32}}}, "T");
+              {{.name = "track_features", .type = Float, .shape = {-1, 16}}},
+              {{.name = "track_embeddings", .type = Float, .shape = {-1, 32}}}, "T");
     loadGraph(mScorer, manifest.parent_path(), field(graphs, "cluster_scorer"),
-              {{"embedding_sums", Float, {-1, 32}}, {"cluster_sizes", Int64, {-1}}, {"cluster_context", Float, {-1, 9}}},
-              {{"candidate_logits", Float, {-1, 3}}, {"candidate_quality", Float, {-1}}}, "C");
+              {{.name = "embedding_sums", .type = Float, .shape = {-1, 32}},
+               {.name = "cluster_sizes", .type = Int64, .shape = {-1}},
+               {.name = "cluster_context", .type = Float, .shape = {-1, 9}}},
+              {{.name = "candidate_logits", .type = Float, .shape = {-1, 3}},
+               {.name = "candidate_quality", .type = Float, .shape = {-1}}},
+              "C");
   }
 
   void validateGnn(Ort::Session const& model, int edge, int origin, int openB, int flavour, int pid = -1) const
@@ -1416,15 +1428,15 @@ class DeepSets : private BundleManifest
         throw std::runtime_error("DeepSets PID masses require full inference with a PID head");
       }
       if (!gnnPid.empty()) {
-        checkTensor(model, pid, false, {gnnPid, Float, {-1, static_cast<int64_t>(PidClasses.size())}});
+        checkTensor(model, pid, false, {.name = gnnPid, .type = Float, .shape = {-1, static_cast<int64_t>(PidClasses.size())}});
       }
     }
-    checkTensor(model, 0, true, {"edges", Int64, {2, -1}});
-    checkTensor(model, 1, true, {"node_features", Float, {-1, mTransform.nodeWidth()}});
-    checkTensor(model, edge, false, {gnnEdge, Float, {-1}});
-    checkTensor(model, origin, false, {gnnOrigin, Float, {-1, 6}});
-    checkTensor(model, openB, false, {gnnOpenB, Float, {4}});
-    checkTensor(model, flavour == -1 ? model.GetOutputCount() - 1 : static_cast<std::size_t>(flavour), false, {gnnFlavour, Float, {3}});
+    checkTensor(model, 0, true, {.name = "edges", .type = Int64, .shape = {2, -1}});
+    checkTensor(model, 1, true, {.name = "node_features", .type = Float, .shape = {-1, mTransform.nodeWidth()}});
+    checkTensor(model, edge, false, {.name = gnnEdge, .type = Float, .shape = {-1}});
+    checkTensor(model, origin, false, {.name = gnnOrigin, .type = Float, .shape = {-1, 6}});
+    checkTensor(model, openB, false, {.name = gnnOpenB, .type = Float, .shape = {4}});
+    checkTensor(model, flavour == -1 ? model.GetOutputCount() - 1 : static_cast<std::size_t>(flavour), false, {.name = gnnFlavour, .type = Float, .shape = {3}});
   }
 
  private:

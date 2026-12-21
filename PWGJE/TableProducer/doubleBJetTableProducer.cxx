@@ -142,9 +142,9 @@ namespace
 uint64_t splitMix64(uint64_t x)
 {
   x += 0x9e3779b97f4a7c15ULL;
-  x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-  x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-  return x ^ (x >> 31);
+  x = (x ^ (x >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+  x = (x ^ (x >> 27U)) * 0x94d049bb133111ebULL;
+  return x ^ (x >> 31U);
 }
 
 // Reject out-of-range values instead of wrapping multiplicities or references.
@@ -300,8 +300,8 @@ struct DoubleBJetTableProducer {
     // Split reco collisions share their MC key. Reserve odd keys for data and unlabelled reco collisions.
     const bool hasMC = mcCollisionId >= 0;
     const uint64_t id = hasMC ? mcCollisionId : collision.globalIndex();
-    const uint64_t key = (id << 1) | static_cast<uint64_t>(!hasMC);
-    const double draw = static_cast<double>(splitMix64(dataframeSeed ^ key) >> 11) * 0x1.0p-53;
+    const uint64_t key = (id << 1U) | static_cast<uint64_t>(!hasMC);
+    const double draw = static_cast<double>(splitMix64(dataframeSeed ^ key) >> 11U) * 0x1.0p-53;
     return draw < reductionFactor.value;
   }
 
@@ -314,8 +314,8 @@ struct DoubleBJetTableProducer {
   // its split-collision copies use the MCP jet row. Unmatched MCD rows use odd keys.
   bool keepLightJet(uint64_t index, bool unmatched = false) const
   {
-    const uint64_t key = (index << 1) | static_cast<uint64_t>(unmatched);
-    const double draw = static_cast<double>(splitMix64(splitMix64(dataframeSeed) ^ key) >> 11) * 0x1.0p-53;
+    const uint64_t key = (index << 1U) | static_cast<uint64_t>(unmatched);
+    const double draw = static_cast<double>(splitMix64(splitMix64(dataframeSeed) ^ key) >> 11U) * 0x1.0p-53;
     return draw < lfReductionFactor.value;
   }
 
@@ -422,7 +422,7 @@ struct DoubleBJetTableProducer {
     const auto associated = beautyIds.rawIteratorAt(jet.globalIndex() - beautyIds.offset());
     std::vector<BeautyObject> beautyHadrons;
     for (auto const& hadron : associated.beautyHadrons_as<aod::JMcParticles>()) {
-      beautyHadrons.push_back({{hadron.px(), hadron.py(), hadron.pz(), hadron.e()}, hadron.pdgCode()});
+      beautyHadrons.push_back({.momentum = {hadron.px(), hadron.py(), hadron.pz(), hadron.e()}, .pdgCode = hadron.pdgCode()});
     }
     // jet-hf-definition already orders these by pT for the leading-pair label.
     const auto radius = checkedInteger<uint8_t>(jet.r());
@@ -501,7 +501,7 @@ struct DoubleBJetTableProducer {
         momentum += ROOT::Math::PtEtaPhiMVector(track.pt(), track.eta(), track.phi(), constants::physics::MassPionCharged);
       }
       if (momentum.E() > 0.) {
-        BeautyObject chain{momentum};
+        BeautyObject chain{.momentum = momentum};
         if constexpr (isMCD) {
           const auto id = cluster.chainBeautyHadronId();
           if (id >= 0) {

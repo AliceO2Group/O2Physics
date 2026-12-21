@@ -52,7 +52,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <ctime>
+#include <random>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -395,8 +395,7 @@ struct BJetTreeCreator {
       LOGF(fatal, "processMCJetsForGNNWithPID requires exclusive access to the reconstructed track output for PID row alignment");
     }
 
-    // Seed the random number generator using current time
-    std::srand(static_cast<unsigned int>(std::time(nullptr)));
+    std::srand(std::random_device{}());
 
     jetRadiiValues = jetRadii;
     jetPtBinsReduction = jetPtBins;

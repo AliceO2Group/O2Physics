@@ -23,8 +23,12 @@
 #include "PWGJE/DataModel/JetSubtraction.h"
 #include "PWGJE/DataModel/JetTagging.h"
 
+#include "Common/DataModel/PIDResponseTOF.h"
+#include "Common/DataModel/PIDResponseTPC.h"
+
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
@@ -134,8 +138,9 @@ struct Axes {
   framework::AxisSpec pt, separation, radius, asymmetry, z, kt, mass, singleMass;
 };
 
-struct Spectra {
-  std::shared_ptr<TH1> separation, radius, asymmetry, z, kt, mass, singleMass;
+// Reassigning track masses changes energy only. Both sparse spectra include a mass axis.
+struct MassSpectra {
+  std::shared_ptr<TH1> mass, singleMass;
   std::shared_ptr<TH2> masses;
   std::shared_ptr<THnSparse> pairSparse, chainSparse;
 
@@ -145,11 +150,6 @@ struct Spectra {
     auto add = [&](char const* name, framework::AxisSpec const& axis) {
       return registry.add<TH1>(path + name + suffix, "", HistType::kTH1F, {axis}, true);
     };
-    separation = add("h_RBB", axes.separation);
-    radius = add("h_rBB", axes.radius);
-    asymmetry = add("h_AT", axes.asymmetry);
-    z = add("h_zBB", axes.z);
-    kt = add("h_kTBB", axes.kt);
     mass = add("h_mBB", axes.mass);
     singleMass = add("h_mB", axes.singleMass);
     auto leadingMass = axes.singleMass;
@@ -167,11 +167,6 @@ struct Spectra {
 
   void fill(Values const& v, double weight) const
   {
-    separation->Fill(v.separation, weight);
-    radius->Fill(v.radius, weight);
-    asymmetry->Fill(v.asymmetry, weight);
-    z->Fill(v.z, weight);
-    kt->Fill(v.kt, weight);
     mass->Fill(v.mass, weight);
     singleMass->Fill(v.leadingMass, weight);
     singleMass->Fill(v.subleadingMass, weight);
@@ -180,6 +175,34 @@ struct Spectra {
     const std::array b{v.pt, v.separation, v.asymmetry, v.leadingMass, v.subleadingMass};
     pairSparse->Fill(bb.data(), weight);
     chainSparse->Fill(b.data(), weight);
+  }
+};
+
+struct Spectra {
+  MassSpectra massSpectra;
+  std::shared_ptr<TH1> separation, radius, asymmetry, z, kt;
+
+  void book(framework::HistogramRegistry& registry, std::string const& path, std::string const& suffix, Axes const& axes)
+  {
+    massSpectra.book(registry, path, suffix, axes);
+    auto add = [&](char const* name, framework::AxisSpec const& axis) {
+      return registry.add<TH1>(path + name + suffix, "", framework::HistType::kTH1F, {axis}, true);
+    };
+    separation = add("h_RBB", axes.separation);
+    radius = add("h_rBB", axes.radius);
+    asymmetry = add("h_AT", axes.asymmetry);
+    z = add("h_zBB", axes.z);
+    kt = add("h_kTBB", axes.kt);
+  }
+
+  void fill(Values const& v, double weight) const
+  {
+    massSpectra.fill(v, weight);
+    separation->Fill(v.separation, weight);
+    radius->Fill(v.radius, weight);
+    asymmetry->Fill(v.asymmetry, weight);
+    z->Fill(v.z, weight);
+    kt->Fill(v.kt, weight);
   }
 };
 
@@ -215,9 +238,11 @@ struct DoubleBJetGnn {
   } axisBB;
 
   struct RecoPairSpectra {
-    bbpair::Spectra gnnchain, gnnPid, chain;
+    bbpair::Spectra gnnchain, chain;
+    bbpair::MassSpectra gnnPid, nsigmaPid;
   };
-  std::array<std::array<bbpair::Spectra, bbpair::DataCategories>, bbpair::RecoFamilies.size()> dataPairs, dataPidPairs;
+  std::array<std::array<bbpair::Spectra, bbpair::DataCategories>, bbpair::RecoFamilies.size()> dataPairs;
+  std::array<std::array<bbpair::MassSpectra, bbpair::DataCategories>, bbpair::RecoFamilies.size()> dataPidPairs, dataNSigmaPairs;
   std::array<std::array<RecoPairSpectra, bbpair::recoSelections(0, 0).size()>, bbpair::RecoFamilies.size()> recoPairs;
   std::array<bbpair::Spectra, bbpair::truthSelections(0, 0, false).size()> truthPairs;
   std::shared_ptr<TH2> dataJetPtCategory, mcdJetPtCategory, mcpJetPtCategory;
@@ -263,6 +288,7 @@ struct DoubleBJetGnn {
   struct : ConfigurableGroup {
     std::string prefix = "gnnConfig";
     Configurable<float> doubleBScoreMin{"doubleBScoreMin", 0.5f, "Minimum double-b GNN probability for reconstructed candidates"};
+    Configurable<float> nSigmaMax{"nSigmaMax", 3.f, "Maximum TPC or combined TPC/TOF distance for pion, kaon and proton identification"};
     Configurable<bool> useLeptonMass{"useLeptonMass", true, "Use electron and muon masses for predicted leptons in GNN PID clusters (otherwise use the charged pion mass)"};
   } gnnConfig;
 
@@ -425,35 +451,47 @@ struct DoubleBJetGnn {
 
   // Read PID only on request. GNN node IDs, unlike JTrack IDs, identify a track in a particular jet.
   bbpair::PidClusters dataPidClusters, mcdPidClusters;
+  bbpair::PidClusters dataNSigmaClusters, mcdNSigmaClusters;
+  bool useNSigma() const { return dowithNSigmaData.value || dowithNSigmaMcd.value; }
   bool usePid() const { return dowithPidData.value || dowithPidMcd.value; }
 
-  void loadPidClusters(auto const& clusters, auto const& nodes, auto const& tags, bbpair::PidClusters& result)
+  using NSigmaTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::pidEvTimeFlags,
+                                 aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr,
+                                 aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>;
+
+  // Same pi/K/p minimum-distance prescription as BeautyAliGN compare_nsigma.py.
+  // Keep untagged tracks in the cluster with their baseline pion mass.
+  double nSigmaMass(NSigmaTracks::iterator const& track) const
   {
-    using Pid = aod::jetgnnscore::TrackPid;
-    if (nodes.size() != tags.size()) {
-      LOG(fatal) << "Expected one PID flag per GNN node. Enable full inference with a track_pid_logits head.";
+    constexpr std::array Masses{constants::physics::MassPionCharged, constants::physics::MassKaonCharged, constants::physics::MassProton};
+    const auto valid = [](float value) { return std::isfinite(value) && value != -999.f; };
+    const std::array tpc{track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr()};
+    if (!track.hasTPC() || !std::ranges::all_of(tpc, valid)) {
+      return Masses.front();
     }
+    const std::array tof{track.tofNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPr()};
+    const bool useTof = track.hasTOF() && track.isEvTimeDefined() && std::ranges::all_of(tof, valid);
+    double best = gnnConfig.nSigmaMax.value;
+    std::size_t species = 0;
+    for (std::size_t i = 0; i < tpc.size(); ++i) {
+      const double distance = useTof ? std::hypot(tpc[i], tof[i]) : std::abs(tpc[i]);
+      if (distance < best) {
+        species = i;
+        best = distance;
+      }
+    }
+    return Masses[species];
+  }
+
+  void sumClusters(auto const& clusters, bbpair::PidClusters& result, auto massFor)
+  {
     result.clear();
     result.reserve(clusters.size());
     for (auto const& cluster : clusters) {
       auto& sums = result.emplace_back();
       for (auto const& member : cluster.tracksGnn()) {
-        const auto pid = static_cast<Pid>(tags.rawIteratorAt(member.globalIndex()).trackPidML());
-        if (pid < Pid::Background || pid > Pid::Other) {
-          LOG(fatal) << "Missing or invalid PID for clustered GNN node " << member.globalIndex();
-        }
-        // Background and other retain the pion hypothesis and stay in the cluster.
-        double mass = constants::physics::MassPionCharged;
-        if (pid == Pid::Kaon) {
-          mass = constants::physics::MassKaonCharged;
-        } else if (pid == Pid::Proton) {
-          mass = constants::physics::MassProton;
-        } else if (gnnConfig.useLeptonMass && pid == Pid::Electron) {
-          mass = constants::physics::MassElectron;
-        } else if (gnnConfig.useLeptonMass && pid == Pid::Muon) {
-          mass = constants::physics::MassMuon;
-        }
         const auto track = member.template track_as<RecoTracks>();
+        const double mass = massFor(member, track);
         const ROOT::Math::PxPyPzMVector p{track.px(), track.py(), track.pz(), mass};
         sums.full += p;
         if (isAcceptedTrack(track)) {
@@ -466,17 +504,67 @@ struct DoubleBJetGnn {
     }
   }
 
+  void loadPidClusters(auto const& clusters, auto const& nodes, auto const& tags, bbpair::PidClusters& result)
+  {
+    using Pid = aod::jetgnnscore::TrackPid;
+    if (nodes.size() != tags.size()) {
+      LOG(fatal) << "Expected one PID flag per GNN node. Enable full inference with a track_pid_logits head.";
+    }
+    sumClusters(clusters, result, [&](auto const& member, auto const&) {
+      const auto pid = static_cast<Pid>(tags.rawIteratorAt(member.globalIndex()).trackPidML());
+      if (pid < Pid::Background || pid > Pid::Other) {
+        LOG(fatal) << "Missing or invalid PID for clustered GNN node " << member.globalIndex();
+      }
+      // Background and other retain the pion hypothesis and stay in the cluster.
+      double mass = constants::physics::MassPionCharged;
+      if (pid == Pid::Kaon) {
+        mass = constants::physics::MassKaonCharged;
+      } else if (pid == Pid::Proton) {
+        mass = constants::physics::MassProton;
+      } else if (gnnConfig.useLeptonMass && pid == Pid::Electron) {
+        mass = constants::physics::MassElectron;
+      } else if (gnnConfig.useLeptonMass && pid == Pid::Muon) {
+        mass = constants::physics::MassMuon;
+      }
+      return mass;
+    });
+  }
+
+  void loadNSigmaClusters(auto const& clusters, aod::JTrackPIs const& indices, NSigmaTracks const& original, bbpair::PidClusters& result)
+  {
+    // EWCS tracks preserve JTrack row order. Use the original track only for PID.
+    sumClusters(clusters, result, [&](auto const&, auto const& track) {
+      const auto id = indices.rawIteratorAt(track.globalIndex()).trackId();
+      if (id < 0 || id >= original.size()) {
+        LOG(fatal) << "Invalid original track index for nSigma PID: " << id;
+      }
+      return nSigmaMass(original.rawIteratorAt(id));
+    });
+  }
+
+  void loadDataNSigma(DataClusters const& clusters, DataGnnTracks const&, RecoTracks const&, aod::JTrackPIs const& indices, NSigmaTracks const& original)
+  {
+    loadNSigmaClusters(clusters, indices, original, dataNSigmaClusters);
+  }
+  PROCESS_SWITCH_FULL(DoubleBJetGnn, loadDataNSigma, withNSigmaData, "Add TPC/TOF nSigma masses to data clusters", false);
+
+  void loadMcdNSigma(RecoClusters const& clusters, RecoGnnTracks const&, RecoTracks const&, aod::JTrackPIs const& indices, NSigmaTracks const& original)
+  {
+    loadNSigmaClusters(clusters, indices, original, mcdNSigmaClusters);
+  }
+  PROCESS_SWITCH_FULL(DoubleBJetGnn, loadMcdNSigma, withNSigmaMcd, "Add TPC/TOF nSigma masses to detector-level MC clusters", false);
+
   void loadDataPid(DataClusters const& clusters, DataGnnTracks const& nodes, aod::ChargedJetGnnTrackPidTags const& tags, RecoTracks const&)
   {
     loadPidClusters(clusters, nodes, tags, dataPidClusters);
   }
-  PROCESS_SWITCH_FULL(DoubleBJetGnn, loadDataPid, withPidData, "Add PID-mass cluster and radiation histograms to processData", false);
+  PROCESS_SWITCH_FULL(DoubleBJetGnn, loadDataPid, withPidData, "Add PID-mass cluster histograms to processData", false);
 
   void loadMcdPid(RecoClusters const& clusters, RecoGnnTracks const& nodes, aod::ChargedMCDetectorLevelJetGnnTrackPidTags const& tags, RecoTracks const&)
   {
     loadPidClusters(clusters, nodes, tags, mcdPidClusters);
   }
-  PROCESS_SWITCH_FULL(DoubleBJetGnn, loadMcdPid, withPidMcd, "Add PID-mass cluster and radiation histograms to processMCReco", false);
+  PROCESS_SWITCH_FULL(DoubleBJetGnn, loadMcdPid, withPidMcd, "Add PID-mass cluster histograms to processMCReco", false);
 
   // Optional processes run in declaration order for each dataframe. Load the
   // row-aligned MC densities before any production process consumes them.
@@ -638,6 +726,9 @@ struct DoubleBJetGnn {
             const auto pidSuffix = std::string(bbpair::RecoFamilies[family]) + "_pid" + reco[i].suffix;
             dataPidPairs[family][i].book(pairGnnRegistry, "double_b_pair/data/", pidSuffix, axes);
           }
+          if (useNSigma()) {
+            dataNSigmaPairs[family][i].book(pairGnnRegistry, "double_b_pair/data/nsigma_pid/", suffix, axes);
+          }
           dataJetPtCategory->GetYaxis()->SetBinLabel(1 + family * bbpair::DataCategories + i, suffix.c_str());
         }
         if (doprocessMCReco) {
@@ -646,6 +737,9 @@ struct DoubleBJetGnn {
           spectra.gnnchain.book(pairGnnRegistry, path + "gnnchain/", suffix, axes);
           if (dowithPidMcd) {
             spectra.gnnPid.book(pairGnnRegistry, path + "gnn_pid/", suffix, axes);
+          }
+          if (dowithNSigmaMcd) {
+            spectra.nsigmaPid.book(pairGnnRegistry, path + "nsigma_pid/", suffix, axes);
           }
           spectra.chain.book(pairChainRegistry, path + "chain/", suffix, axes);
         }
@@ -657,22 +751,30 @@ struct DoubleBJetGnn {
         truthPairs[i].book(pairHadronRegistry, path + "hadron/", truth[i].suffix, axes);
         mcpJetPtCategory->GetYaxis()->SetBinLabel(1 + i, truth[i].suffix);
       }
-      auto addResponse = [&](char const* suffix) {
+      auto addPositionResponse = [&](char const* suffix) {
         pairGnnRegistry.add(fmt::format("{}hSparse_response_positionBB{}", path, suffix), "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
                             {axes.pt, axes.separation, axes.radius, axes.pt, axes.separation, axes.radius}, true);
+      };
+      auto addMassResponse = [&](char const* suffix) {
         pairGnnRegistry.add(fmt::format("{}hSparse_response_mBB{}", path, suffix), "Detector GNN pair to particle hadron pair", HistType::kTHnSparseF,
                             {axes.pt, axes.kt, axes.mass, axes.pt, axes.kt, axes.mass}, true);
       };
-      addResponse("_gnn-truth");
-      addResponse("_gnn-g-truth");
+      addPositionResponse("_gnn-truth");
+      addPositionResponse("_gnn-g-truth");
+      addMassResponse("_gnn-truth");
+      addMassResponse("_gnn-g-truth");
       if (dowithPidMcd) {
-        addResponse("_gnn_pid-truth");
-        addResponse("_gnn_pid-g-truth");
+        addMassResponse("_gnn_pid-truth");
+        addMassResponse("_gnn_pid-g-truth");
+      }
+      if (dowithNSigmaMcd) {
+        addMassResponse("_nsigma_pid-truth");
+        addMassResponse("_nsigma_pid-g-truth");
       }
     }
   }
 
-  void fillRecoPairs(int count, int prediction, int nOpenB, bbpair::Values const& gnn, bbpair::Values const* pid, double weight, bbpair::Values const* truthChain = nullptr)
+  void fillRecoPairs(int count, int prediction, int nOpenB, bbpair::Values const& gnn, bbpair::Values const* pid, bbpair::Values const* nsigma, double weight, bbpair::Values const* truthChain = nullptr)
   {
     const auto selections = bbpair::recoSelections(prediction, nOpenB);
     for (size_t family = 0; family < bbpair::RecoFamilies.size(); ++family) {
@@ -687,6 +789,9 @@ struct DoubleBJetGnn {
             if (pid) {
               dataPidPairs[family][i].fill(*pid, weight);
             }
+            if (nsigma) {
+              dataNSigmaPairs[family][i].fill(*nsigma, weight);
+            }
             dataJetPtCategory->Fill(gnn.pt, family * bbpair::DataCategories + i, weight);
           }
           if (truthChain) {
@@ -695,6 +800,9 @@ struct DoubleBJetGnn {
             spectra.gnnchain.fill(gnn, weight);
             if (pid) {
               spectra.gnnPid.fill(*pid, weight);
+            }
+            if (nsigma) {
+              spectra.nsigmaPid.fill(*nsigma, weight);
             }
             spectra.chain.fill(*truthChain, weight);
           }
@@ -709,7 +817,7 @@ struct DoubleBJetGnn {
     int count = 0;
     int prediction = -1;
     int nOpenB = 0;
-    bbpair::Values gnn, gnnPid;
+    bbpair::Values gnn, gnnPid, nsigmaPid;
     double weight = 1.;
   };
 
@@ -724,18 +832,30 @@ struct DoubleBJetGnn {
       }
     }
     if (match && match->count == 2 && match->nOpenB == 2 && hadron.mass != bbpair::Underflow) {
-      auto fill = [&](auto suffix, bbpair::Values const& gnn) {
+      auto fillPosition = [&](auto suffix) {
+        const auto& gnn = match->gnn;
         pairGnnRegistry.fill(HIST("double_b_pair/unfolding/hSparse_response_positionBB") + suffix, gnn.pt, gnn.separation, gnn.radius, hadron.pt, hadron.separation, hadron.radius, match->weight);
-        pairGnnRegistry.fill(HIST("double_b_pair/unfolding/hSparse_response_mBB") + suffix, gnn.pt, gnn.kt, gnn.mass, hadron.pt, hadron.kt, hadron.mass, match->weight);
       };
-      fill(HIST("_gnn-truth"), match->gnn);
+      // Use the same reconstructed pair and generated hadrons for every mass hypothesis.
+      auto fillMass = [&](auto suffix, double mass) {
+        pairGnnRegistry.fill(HIST("double_b_pair/unfolding/hSparse_response_mBB") + suffix, match->gnn.pt, match->gnn.kt, mass, hadron.pt, hadron.kt, hadron.mass, match->weight);
+      };
+      fillPosition(HIST("_gnn-truth"));
+      fillMass(HIST("_gnn-truth"), match->gnn.mass);
       if (dowithPidMcd) {
-        fill(HIST("_gnn_pid-truth"), match->gnnPid);
+        fillMass(HIST("_gnn_pid-truth"), match->gnnPid.mass);
+      }
+      if (dowithNSigmaMcd) {
+        fillMass(HIST("_nsigma_pid-truth"), match->nsigmaPid.mass);
       }
       if (match->prediction == 2) {
-        fill(HIST("_gnn-g-truth"), match->gnn);
+        fillPosition(HIST("_gnn-g-truth"));
+        fillMass(HIST("_gnn-g-truth"), match->gnn.mass);
         if (dowithPidMcd) {
-          fill(HIST("_gnn_pid-g-truth"), match->gnnPid);
+          fillMass(HIST("_gnn_pid-g-truth"), match->gnnPid.mass);
+        }
+        if (dowithNSigmaMcd) {
+          fillMass(HIST("_nsigma_pid-g-truth"), match->nsigmaPid.mass);
         }
       }
     }
@@ -800,6 +920,12 @@ struct DoubleBJetGnn {
     if (aod::BJetUsesEwcs && (dowithSubMcp || doprocessMCRecoSub || doprocessMCTruthSub || doprocessMCTruthSelSub || doprocessDataSub || doprocessDataSelSub)) {
       LOGF(fatal, "EWCS jets are already corrected. Disable all rho-area subtraction processes.");
     }
+    if ((dowithNSigmaData && !doprocessData) || (dowithNSigmaMcd && !doprocessMCReco)) {
+      LOG(fatal) << "withNSigmaData requires processData and withNSigmaMcd requires processMCReco";
+    }
+    if (useNSigma() && (!std::isfinite(gnnConfig.nSigmaMax.value) || gnnConfig.nSigmaMax.value <= 0.f)) {
+      LOG(fatal) << "gnnConfig.nSigmaMax must be finite and positive";
+    }
     if ((dowithPidData && !doprocessData) || (dowithPidMcd && !doprocessMCReco)) {
       LOG(fatal) << "withPidData requires processData and withPidMcd requires processMCReco";
     }
@@ -810,10 +936,13 @@ struct DoubleBJetGnn {
     initEventSelectionHistograms();
     if (doprocessMCReco) {
       initPerformanceHistograms();
-      if (dowithPidMcd) {
-        for (const std::string observable : {"PtCorrelation", "MassCorrelation", "DeltaR", "PtResidual", "MassResidual", "RelativeMassResidual"}) {
-          const auto name = "performance/hSparse_chain" + observable;
+      for (const std::string observable : {"MassCorrelation", "MassResidual", "RelativeMassResidual"}) {
+        const auto name = "performance/hSparse_chain" + observable;
+        if (dowithPidMcd) {
           registry.addClone(name, name + "_gnn_pid");
+        }
+        if (dowithNSigmaMcd) {
+          registry.addClone(name, name + "_nsigma_pid");
         }
       }
     }
@@ -830,7 +959,7 @@ struct DoubleBJetGnn {
     }
     const bool enableRecoHistograms = doprocessMCReco || doprocessData;
     if (enableRecoHistograms || doprocessMCRecoSub || doprocessDataSub) {
-      registry.add("h_vertexZ", "Vertex Z;#it{Z} (cm)", HistType::kTH1F, {{100, -20., 20.}}, true);
+      registry.add("event_count/h_vertexZ", "Vertex Z;#it{Z} (cm)", HistType::kTH1F, {{100, -20., 20.}}, true);
     }
     if (enableRecoHistograms) {
       registry.add("hadron/h_partialMass", "Pion-mass partial reconstruction in GNN-selected double-b candidates", HistType::kTH1F, {axisChainMass}, true);
@@ -839,6 +968,9 @@ struct DoubleBJetGnn {
       addMatchedMassHistograms("_reco");
       if (dowithPidMcd) {
         addMatchedMassHistograms("_reco_gnn_pid", "PID");
+      }
+      if (dowithNSigmaMcd) {
+        addMatchedMassHistograms("_reco_nsigma_pid", "TPC/TOF nSigma");
       }
     }
 
@@ -863,7 +995,9 @@ struct DoubleBJetGnn {
       addColourRing("", "GNN-selected double-b candidates");
       if (usePid()) {
         registry.add("hadron/h_partialMass_gnn_pid", "PID-mass partial reconstruction in GNN-selected double-b candidates", HistType::kTH1F, {axisChainMass}, true);
-        addColourRing("_gnn_pid", "GNN-selected double-b candidates with PID masses");
+      }
+      if (useNSigma()) {
+        registry.add("hadron/h_partialMass_nsigma_pid", "TPC/TOF nSigma-mass partial reconstruction in GNN-selected double-b candidates", HistType::kTH1F, {axisChainMass}, true);
       }
     }
   }
@@ -1070,26 +1204,14 @@ struct DoubleBJetGnn {
     }
   }
 
-  template <typename Tracks>
-  void fillRecoHistograms(auto const& jet, auto const& decayChains, std::unordered_set<int64_t> const& usedTrackIds, double weight, auto suffix)
+  void fillPartialMass(auto const& decayChains, double weight, auto suffix)
   {
-    auto fillFinite = [&](auto name, double value) {
-      if (std::isfinite(value)) {
-        registry.fill(name, value, weight);
-      }
-    };
     for (auto const& [chainIndex, momentum] : decayChains) {
-      fillFinite(HIST("hadron/h_partialMass") + suffix, momentum.M());
+      const double mass = momentum.M();
+      if (std::isfinite(mass)) {
+        registry.fill(HIST("hadron/h_partialMass") + suffix, mass, weight);
+      }
     }
-    if (decayChains.size() != 2) {
-      return;
-    }
-
-    const auto& first = decayChains.begin()->second;
-    const auto& second = std::next(decayChains.begin())->second;
-    fillJetColourRing<Tracks>(jet, first, second, usedTrackIds, [&](double ring, double separation, double asymmetry, double leadingBPt) {
-      fillColourRingHistograms(suffix, ring, jet.pt(), separation, asymmetry, leadingBPt, weight);
-    });
   }
 
   void fillTruthQa(FilteredCollisionsMCD::iterator const& collision, FilteredMCDJets const& jets, aod::JMcParticles const& particles)
@@ -1249,6 +1371,7 @@ struct DoubleBJetGnn {
     }
   }
 
+  template <bool MassOnly = false>
   void fillMatchedChainPerformance(FourVector const& reco, FourVector const& truth, double iou, double jetPt, BPairObservables const& pair, int prediction, double weight, auto suffix)
   {
     const bool partial = iou < 1.;
@@ -1263,22 +1386,24 @@ struct DoubleBJetGnn {
       }
     };
 
-    const double recoPt = reco.Pt();
-    const double truthPt = truth.Pt();
     const double recoMass = reco.M();
     const double truthMass = truth.M();
-    fillCorrelation(HIST("performance/hSparse_chainPtCorrelation"), truthPt, recoPt);
     fillCorrelation(HIST("performance/hSparse_chainMassCorrelation"), truthMass, recoMass);
-    if (recoPt > 0. && truthPt > 0.) {
-      const double deltaR = jetutilities::deltaR(truth.Eta(), truth.Phi(), reco.Eta(), reco.Phi());
-      if (std::isfinite(deltaR)) {
-        registry.fill(HIST("performance/hSparse_chainDeltaR") + suffix, jetPt, pair.deltaR, pair.asymmetry, prediction, static_cast<int>(partial), deltaR, weight);
+    if constexpr (!MassOnly) {
+      const double recoPt = reco.Pt();
+      const double truthPt = truth.Pt();
+      fillCorrelation(HIST("performance/hSparse_chainPtCorrelation"), truthPt, recoPt);
+      if (recoPt > 0. && truthPt > 0.) {
+        const double deltaR = jetutilities::deltaR(truth.Eta(), truth.Phi(), reco.Eta(), reco.Phi());
+        if (std::isfinite(deltaR)) {
+          registry.fill(HIST("performance/hSparse_chainDeltaR") + suffix, jetPt, pair.deltaR, pair.asymmetry, prediction, static_cast<int>(partial), deltaR, weight);
+        }
+      }
+      if (partial && truthPt > 0.) {
+        fillResidual(HIST("performance/hSparse_chainPtResidual"), (recoPt - truthPt) / truthPt);
       }
     }
     if (partial) {
-      if (truthPt > 0.) {
-        fillResidual(HIST("performance/hSparse_chainPtResidual"), (recoPt - truthPt) / truthPt);
-      }
       fillResidual(HIST("performance/hSparse_chainMassResidual"), recoMass - truthMass);
       if (truthMass > 0.) {
         fillResidual(HIST("performance/hSparse_chainRelativeMassResidual"), (recoMass - truthMass) / truthMass);
@@ -1341,18 +1466,21 @@ struct DoubleBJetGnn {
       const auto& reference = truth.at(match.truthId).momentum;
       fillMatchedChainPerformance(cluster.momentum, reference, match.iou, jetPt, pair, prediction, weight, HIST(""));
       if (dowithPidMcd) {
-        fillMatchedChainPerformance(mcdPidClusters.at(cluster.row).full, reference, match.iou, jetPt, pair, prediction, weight, HIST("_gnn_pid"));
+        fillMatchedChainPerformance<true>(mcdPidClusters.at(cluster.row).full, reference, match.iou, jetPt, pair, prediction, weight, HIST("_gnn_pid"));
+      }
+      if (dowithNSigmaMcd) {
+        fillMatchedChainPerformance<true>(mcdNSigmaClusters.at(cluster.row).full, reference, match.iou, jetPt, pair, prediction, weight, HIST("_nsigma_pid"));
       }
     }
   }
 
   struct CandidateChains {
-    std::map<uint16_t, FourVector> pion, pid;
+    std::map<uint16_t, FourVector> pion, pid, nsigma;
     std::map<uint16_t, int32_t> hadronIds;
   };
 
   template <typename Clusters>
-  CandidateChains fillRecoCandidates(auto const& jet, Clusters const& clusters, double weight, bbpair::PidClusters const* pid)
+  CandidateChains fillRecoCandidates(auto const& jet, Clusters const& clusters, double weight, bbpair::PidClusters const* pid, bbpair::PidClusters const* nsigma)
   {
     CandidateChains chains;
     std::unordered_set<int64_t> usedTrackIds;
@@ -1384,11 +1512,25 @@ struct DoubleBJetGnn {
           const auto& sums = pid->at(cluster.globalIndex());
           chains.pid.emplace(cluster.clusterId(), useStoredMomentum ? sums.full : sums.accepted);
         }
+        if (nsigma) {
+          const auto& sums = nsigma->at(cluster.globalIndex());
+          chains.nsigma.emplace(cluster.clusterId(), useStoredMomentum ? sums.full : sums.accepted);
+        }
       }
     }
-    fillRecoHistograms<RecoTracks>(jet, chains.pion, usedTrackIds, weight, HIST(""));
+    if (chains.pion.size() == 2) {
+      const auto& first = chains.pion.begin()->second;
+      const auto& second = std::next(chains.pion.begin())->second;
+      fillJetColourRing<RecoTracks>(jet, first, second, usedTrackIds, [&](double ring, double separation, double asymmetry, double leadingBPt) {
+        fillColourRingHistograms(HIST(""), ring, jet.pt(), separation, asymmetry, leadingBPt, weight);
+      });
+    }
+    fillPartialMass(chains.pion, weight, HIST(""));
     if (pid) {
-      fillRecoHistograms<RecoTracks>(jet, chains.pid, usedTrackIds, weight, HIST("_gnn_pid"));
+      fillPartialMass(chains.pid, weight, HIST("_gnn_pid"));
+    }
+    if (nsigma) {
+      fillPartialMass(chains.nsigma, weight, HIST("_nsigma_pid"));
     }
     return chains;
   }
@@ -1409,9 +1551,10 @@ struct DoubleBJetGnn {
     }
     const auto gnn = bbpair::clusterPair(jet, rows, false);
     const auto pid = dowithPidMcd ? bbpair::clusterPair(jet, rows, false, &mcdPidClusters) : bbpair::Values{};
+    const auto nsigma = dowithNSigmaMcd ? bbpair::clusterPair(jet, rows, false, &mcdNSigmaClusters) : bbpair::Values{};
     if (count >= 2) {
       const auto chain = bbpair::clusterPair(jet, truthClusters.sliceBy(truthClustersPerJet, jet.globalIndex()), true);
-      fillRecoPairs(count, jet.nOpenBML(), jet.nOpenB(), gnn, dowithPidMcd ? &pid : nullptr, weight, &chain);
+      fillRecoPairs(count, jet.nOpenBML(), jet.nOpenB(), gnn, dowithPidMcd ? &pid : nullptr, dowithNSigmaMcd ? &nsigma : nullptr, weight, &chain);
     }
     if (match && match->nOpenB() == 2) {
       const double distance = jetutilities::deltaR(jet, *match);
@@ -1424,6 +1567,7 @@ struct DoubleBJetGnn {
                                                                        .nOpenB = jet.nOpenB(),
                                                                        .gnn = gnn,
                                                                        .gnnPid = pid,
+                                                                       .nsigmaPid = nsigma,
                                                                        .weight = weight});
       }
     }
@@ -1434,7 +1578,7 @@ struct DoubleBJetGnn {
     const bool acceptedCollision = isSelectedMcdCollision(collision);
     const double weight = eventSelection.useEventWeight ? collision.weight() : 1.;
     if (acceptedCollision) {
-      registry.fill(HIST("h_vertexZ"), collision.posZ(), weight);
+      registry.fill(HIST("event_count/h_vertexZ"), collision.posZ(), weight);
     }
     for (auto const& jet : jets) {
       // Include jets with no truth label or no cluster rows, including jets rejected by GNN selection.
@@ -1464,7 +1608,7 @@ struct DoubleBJetGnn {
       if (!fillCandidateQa) {
         continue;
       }
-      const auto [decayChains, pidChains, hadronIds] = fillRecoCandidates(jet, recoRows, weight, dowithPidMcd ? &mcdPidClusters : nullptr);
+      const auto [decayChains, pidChains, nsigmaChains, hadronIds] = fillRecoCandidates(jet, recoRows, weight, dowithPidMcd ? &mcdPidClusters : nullptr, dowithNSigmaMcd ? &mcdNSigmaClusters : nullptr);
       if (match && !decayChains.empty() && passesMatchedMcpVertexSelection(collision)) {
         const auto hadrons = analysis::bjet::collectTruthBeautyHadrons(*match);
         auto momentum = [](auto const& chain) -> auto const& { return chain; };
@@ -1472,6 +1616,9 @@ struct DoubleBJetGnn {
         fillMatchedPartialMassHistograms(decayChains, momentum, hadronId, *match, particles, hadrons, HIST("_reco"), weight);
         if (dowithPidMcd) {
           fillMatchedPartialMassHistograms(pidChains, momentum, hadronId, *match, particles, hadrons, HIST("_reco_gnn_pid"), weight);
+        }
+        if (dowithNSigmaMcd) {
+          fillMatchedPartialMassHistograms(nsigmaChains, momentum, hadronId, *match, particles, hadrons, HIST("_reco_nsigma_pid"), weight);
         }
       }
     }
@@ -1510,7 +1657,7 @@ struct DoubleBJetGnn {
     }
     const double weight = eventSelection.useEventWeight ? collision.weight() : 1.;
     if (!doprocessMCReco) {
-      registry.fill(HIST("h_vertexZ"), collision.posZ(), weight);
+      registry.fill(HIST("event_count/h_vertexZ"), collision.posZ(), weight);
     }
     for (auto const& jet : jets) {
       if (!isAcceptedJetKinematics(jet) || !isAcceptedRecoJetShape<RecoTracks>(jet)) {
@@ -1652,7 +1799,7 @@ struct DoubleBJetGnn {
       return;
     }
     if (!doprocessData && !doprocessMCReco) {
-      registry.fill(HIST("h_vertexZ"), collision.posZ());
+      registry.fill(HIST("event_count/h_vertexZ"), collision.posZ());
     }
     for (auto const& jet : jets) {
       if (isValidOpenBPrediction(jet.nOpenBML()) && isAcceptedRecoJetShape<RecoTracks>(jet)) {
@@ -1667,7 +1814,7 @@ struct DoubleBJetGnn {
     const bool pairCollision = !doprocessMCReco && isPairCollision(collision);
     const bool acceptedCollision = passesRecoEventSelection(collision);
     if (acceptedCollision && !doprocessMCReco && !doprocessMCRecoSub) {
-      registry.fill(HIST("h_vertexZ"), collision.posZ());
+      registry.fill(HIST("event_count/h_vertexZ"), collision.posZ());
     }
     if (!pairCollision && !acceptedCollision) {
       return;
@@ -1680,7 +1827,8 @@ struct DoubleBJetGnn {
       const auto rows = clusters.sliceBy(dataClustersPerJet, jet.globalIndex());
       if (pairCollision && rows.size() >= 2) {
         const auto pid = dowithPidData ? bbpair::clusterPair(jet, rows, false, &dataPidClusters) : bbpair::Values{};
-        fillRecoPairs(rows.size(), jet.nOpenBML(), -1, bbpair::clusterPair(jet, rows, false), dowithPidData ? &pid : nullptr, 1.);
+        const auto nsigma = dowithNSigmaData ? bbpair::clusterPair(jet, rows, false, &dataNSigmaClusters) : bbpair::Values{};
+        fillRecoPairs(rows.size(), jet.nOpenBML(), -1, bbpair::clusterPair(jet, rows, false), dowithPidData ? &pid : nullptr, dowithNSigmaData ? &nsigma : nullptr, 1.);
       }
       if (!acceptedCollision) {
         continue;
@@ -1691,7 +1839,7 @@ struct DoubleBJetGnn {
       if (!isDoubleBTagged(jet)) {
         continue;
       }
-      fillRecoCandidates(jet, rows, 1., dowithPidData ? &dataPidClusters : nullptr);
+      fillRecoCandidates(jet, rows, 1., dowithPidData ? &dataPidClusters : nullptr, dowithNSigmaData ? &dataNSigmaClusters : nullptr);
     }
   }
   PROCESS_SWITCH(DoubleBJetGnn, processData, "Analyze GNN-selected data double-b candidates using predicted decay chains", false);
