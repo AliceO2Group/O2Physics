@@ -49,6 +49,8 @@
 
 #include <TPDGCode.h>
 
+#include <Rtypes.h>
+
 #include <array>
 #include <cstdint>
 #include <cstdlib>
