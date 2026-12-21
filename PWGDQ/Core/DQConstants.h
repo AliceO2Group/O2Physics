@@ -79,6 +79,7 @@ inline constexpr bool IsValidMCEventCutVariable(int var)
     case TVarManager::kMultMCNParticlesEta05:
     case TVarManager::kMultMCNParticlesEta08:
     case TVarManager::kMultMCNParticlesEta10:
+    case TVarManager::kMultMCGlobalParticles:
       return true;
 
     default:
