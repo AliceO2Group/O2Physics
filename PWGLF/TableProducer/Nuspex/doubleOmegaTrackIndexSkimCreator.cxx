@@ -81,7 +81,7 @@ using namespace o2::pwglf::doubleomega;
 
 using Collisions = soa::Join<aod::Collisions, aod::EvSels>;
 using CollisionsMC = soa::Join<aod::Collisions, aod::EvSels, aod::McCollisionLabels>;
-using TracksData = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU,
+using TracksData = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::TracksDCA,
                              aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFPi, aod::pidTOFPr, aod::pidTOFKa>;
 using TracksMC = soa::Join<TracksData, aod::McTrackLabels>;
 
@@ -108,12 +108,15 @@ struct doubleOmegaTrackIndexSkimCreator {
     kOtherLambdaProton,
     kOtherLambdaPion,
     kOtherOmegaKaon,
+    kOtherOmegaLambdaProton,
+    kOtherOmegaLambdaPion,
     kNRoles
   };
   static constexpr std::array<const char*, kNRoles> RoleLabels{
     "Background", "p #leftarrow #Lambda #leftarrow #Omega #leftarrow #Omega#Omega", "#pi #leftarrow #Lambda #leftarrow #Omega #leftarrow #Omega#Omega",
     "K #leftarrow #Omega #leftarrow #Omega#Omega", "p #leftarrow #Lambda #leftarrow #Omega#Omega", "#pi #leftarrow #Lambda #leftarrow #Omega#Omega",
-    "K #leftarrow #Omega#Omega", "p #leftarrow other #Lambda", "#pi #leftarrow other #Lambda", "K #leftarrow other #Omega"};
+    "K #leftarrow #Omega#Omega", "p #leftarrow other #Lambda", "#pi #leftarrow other #Lambda", "K #leftarrow other #Omega",
+    "p #leftarrow #Lambda #leftarrow other #Omega", "#pi #leftarrow #Lambda #leftarrow other #Omega"};
 
   // Species of the chain starts in hGeneratedAncestors (charge conjugates included)
   enum Species : int8_t {
@@ -158,7 +161,7 @@ struct doubleOmegaTrackIndexSkimCreator {
 
   // Downsampling (roles 1-6 are always stored)
   Configurable<float> fractionBackground{"fractionBackground", 0.01f, "Fraction of the background tracks (role 0) stored"};
-  Configurable<float> fractionOtherDaughters{"fractionOtherDaughters", 0.1f, "Fraction of the daughters of other Lambdas and Omegas (roles 7-9) stored"};
+  Configurable<float> fractionOtherDaughters{"fractionOtherDaughters", 0.1f, "Fraction of the daughters of other Lambdas and Omegas (roles 7-11) stored"};
   Configurable<int> randomSeed{"randomSeed", 0, "Seed of the downsampling (0: random)"};
 
   // V0 and cascade candidates (processCandidates), from the preselected tracks above selected by the track BDT
@@ -485,6 +488,8 @@ struct doubleOmegaTrackIndexSkimCreator {
       case kOtherLambdaProton:
       case kOtherLambdaPion:
       case kOtherOmegaKaon:
+      case kOtherOmegaLambdaProton:
+      case kOtherOmegaLambdaPion:
         return mUniform(mRandom) < fractionOtherDaughters;
       default:
         return true;
@@ -546,7 +551,7 @@ struct doubleOmegaTrackIndexSkimCreator {
       case PDG_t::kOmegaMinus:
         return kSpeciesOmega;
       case PDG_t::kXiMinus:
-      case 3322: // Xi0
+      case o2::constants::physics::Pdg::kXi0: // Xi0
         return kSpeciesXi;
       case PDG_t::kLambda0:
         return kSpeciesLambda;
@@ -577,7 +582,8 @@ struct doubleOmegaTrackIndexSkimCreator {
   }
 
   // Roles of the MC particles of the dataframe. The double-Omega chains are assigned first, so that their
-  // Lambdas and Omega are not counted again as "other" ones (emplace does not overwrite).
+  // Lambdas and Omega are not counted again as "other" ones, then the Lambdas of the other Omegas, so that
+  // they are not counted as generic "other" Lambdas (emplace does not overwrite).
   void assignRoles(aod::McParticles const& mcParticles)
   {
     mRoles.clear();
@@ -601,6 +607,13 @@ struct doubleOmegaTrackIndexSkimCreator {
       }
     }
     for (const auto& particle : mcParticles) {
+      if (std::abs(particle.pdgCode()) != PDG_t::kOmegaMinus) {
+        continue;
+      }
+      const int sign = particle.pdgCode() > 0 ? 1 : -1;
+      assignLambdaDaughters(mcParticles, findDaughter(particle, sign * PDG_t::kLambda0), sign, kOtherOmegaLambdaProton, kOtherOmegaLambdaPion);
+    }
+    for (const auto& particle : mcParticles) {
       const int pdgCode = particle.pdgCode();
       const int sign = pdgCode > 0 ? 1 : -1;
       if (std::abs(pdgCode) == PDG_t::kLambda0) {
@@ -622,20 +635,31 @@ struct doubleOmegaTrackIndexSkimCreator {
   {
     // DCA to the primary vertex with the uncertainties of the track and of the vertex
     auto trackParCov = getTrackParCov(track);
-    const o2::dataformats::VertexBase primaryVertex{o2::math_utils::Point3D<float>{collision.posX(), collision.posY(), collision.posZ()},
-                                                    std::array<float, 6>{collision.covXX(), collision.covXY(), collision.covYY(),
-                                                                         collision.covXZ(), collision.covYZ(), collision.covZZ()}};
     o2::dataformats::DCA dca;
-    float dcaXY = -999.f, dcaZ = -999.f, sigmaDcaXY = -999.f, sigmaDcaZ = -999.f;
-    if (o2::base::Propagator::Instance()->propagateToDCABxByBz(primaryVertex, trackParCov, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dca)) {
-      dcaXY = dca.getY();
-      dcaZ = dca.getZ();
-      sigmaDcaXY = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaY2())));
-      sigmaDcaZ = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaZ2())));
+    float pt = track.pt();
+    float eta = track.eta();
+    float dcaXY = track.dcaXY();
+    float dcaZ = track.dcaZ();
+    float sigmaDcaXY = std::sqrt(std::abs(track.sigmaDcaXY()));
+    float sigmaDcaZ = std::sqrt(std::abs(track.sigmaDcaZ()));
+    
+    if (track.collisionId() != collision.globalIndex()) {
+      const o2::dataformats::VertexBase primaryVertex{o2::math_utils::Point3D<float>{collision.posX(), collision.posY(), collision.posZ()},
+                                                      std::array<float, 6>{collision.covXX(), collision.covXY(), collision.covYY(),
+                                                                           collision.covXZ(), collision.covYZ(), collision.covZZ()}};
+      if (o2::base::Propagator::Instance()->propagateToDCABxByBz(primaryVertex, trackParCov, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dca)) {
+        pt = trackParCov.getPt();
+        eta = trackParCov.getEta();
+        dcaXY = dca.getY();
+        dcaZ = dca.getZ();
+        sigmaDcaXY = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaY2())));
+        sigmaDcaZ = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaZ2())));
+      }
     }
+
     const uint8_t detectorMap = static_cast<uint8_t>(track.hasITS()) | (static_cast<uint8_t>(track.hasTPC()) << 1) |
                                 (static_cast<uint8_t>(track.hasTRD()) << 2) | (static_cast<uint8_t>(track.hasTOF()) << 3);
-    trackTable(track.pt(), track.eta(), track.phi(), static_cast<int8_t>(track.sign()),
+    trackTable(pt, eta, track.phi(), static_cast<int8_t>(track.sign()),
                track.tpcInnerParam(), track.tpcSignal(),
                track.hasTPC() ? track.tpcNSigmaPr() : -999.f, track.hasTPC() ? track.tpcNSigmaPi() : -999.f, track.hasTPC() ? track.tpcNSigmaKa() : -999.f,
                track.hasTOF() ? track.tofNSigmaPr() : -999.f, track.hasTOF() ? track.tofNSigmaPi() : -999.f, track.hasTOF() ? track.tofNSigmaKa() : -999.f,
@@ -649,7 +673,9 @@ struct doubleOmegaTrackIndexSkimCreator {
                ancestorPdgCode, ancestorPtMC);
   }
 
-  void processMC(CollisionsMC const& collisions, TracksMC const& tracks, aod::McParticles const& mcParticles,
+  void processMC(CollisionsMC const& collisions, TracksMC const& /*tracks*/,  
+                 aod::TrackAssoc const& trackIndices,
+                 aod::McParticles const& mcParticles,
                  aod::McCollisions const&, aod::BCsWithTimestamps const&)
   {
     ++mDataframe;
@@ -662,7 +688,11 @@ struct doubleOmegaTrackIndexSkimCreator {
       if (collision.has_mcCollision()) {
         mAcceptedMcCollisions.insert(collision.mcCollisionId());
       }
-      for (const auto& track : tracks.sliceBy(tracksMCPerCollision, collision.globalIndex())) {
+
+      const auto trackIndicesPerCollision = trackIndices.sliceBy(trackIndicesMCPerCollision, collision.globalIndex());
+      for (const auto& trackIndex : trackIndicesPerCollision) {
+        const auto track = trackIndex.track_as<TracksMC>();
+
         Role role = kBackground;
         int pdgCode = 0, motherPdgCode = 0;
         bool isPhysicalPrimary = false;
@@ -755,13 +785,16 @@ struct doubleOmegaTrackIndexSkimCreator {
     std::array<float, 3> momentum{};
   };
 
-  template <class C, class T>
-  Pools fillPools(C const& collision, T const& collisionTracks)
+  template <class TCollision, class TTracks>
+  Pools fillPools(TCollision const& collision, TTracks const& /*tracks*/, aod::TrackAssoc const& trackIndices)
   {
     Pools pools;
     std::array<float, kNTrackFeatures> features{};
     std::vector<float> inputs(mlFeatureIndices.size());
-    for (const auto& track : collisionTracks) {
+
+    const auto trackIndicesPerCollision = trackIndices.sliceBy(trackIndicesMCPerCollision, collision.globalIndex());
+    for (const auto& trackIndex : trackIndicesPerCollision) {
+      const auto track = trackIndex.track_as<TTracks>();
       if (!preselectTrack(track)) {
         continue;
       }
@@ -1095,7 +1128,7 @@ struct doubleOmegaTrackIndexSkimCreator {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
   }
 
-  void processCandidates(Collisions const& collisions, TracksData const& tracks, aod::BCsWithTimestamps const&)
+  void processCandidates(Collisions const& collisions, TracksData const& tracks, aod::TrackAssoc const& trackIndices, aod::BCsWithTimestamps const&)
   {
     const auto start = std::chrono::steady_clock::now();
     mStageTime.fill(0.);
@@ -1105,7 +1138,7 @@ struct doubleOmegaTrackIndexSkimCreator {
         continue;
       }
       const auto startBdt = std::chrono::steady_clock::now();
-      const auto pools = fillPools(collision, tracks.sliceBy(tracksDataPerCollision, collision.globalIndex()));
+      const auto pools = fillPools(collision, tracks, trackIndices);
       mStageTime[kStageBdt] += elapsedMs(startBdt);
       const auto startPairing = std::chrono::steady_clock::now();
       buildCandidates(collision, tracks, pools);
@@ -1305,7 +1338,7 @@ struct doubleOmegaTrackIndexSkimCreator {
   }
 
   // Same pairing as processCandidates; the V0s and cascades are fitted (no selection) and stored with the MC truth
-  void processCandidatesTrainingMC(CollisionsMC const& collisions, TracksMC const& tracks, aod::McParticles const& mcParticles, aod::BCsWithTimestamps const&)
+  void processCandidatesTrainingMC(CollisionsMC const& collisions, TracksMC const& tracks, aod::TrackAssoc const& trackIndices, aod::McParticles const& mcParticles, aod::BCsWithTimestamps const&)
   {
     ++mDataframe;
     mNCandidates = 0;
@@ -1326,7 +1359,7 @@ struct doubleOmegaTrackIndexSkimCreator {
       if (collision.has_mcCollision()) {
         mAcceptedMcCollisions.insert(collision.mcCollisionId());
       }
-      const auto pools = fillPools(collision, tracks.sliceBy(tracksMCPerCollision, collision.globalIndex()));
+      const auto pools = fillPools(collision, tracks, trackIndices);
       v0s.clear();
       pairPools(
         pools,

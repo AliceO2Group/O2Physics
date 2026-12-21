@@ -80,8 +80,8 @@ using CollisionsMC = soa::Join<aod::Collisions, aod::EvSels, aod::MultZeqs, aod:
 using FullCascades = aod::CascDataExt;
 // Innermost-update tracks: DCAs to the PV are recomputed in this task by propagation,
 // so neither the propagated tracks nor TracksDCA are needed.
-using TracksFull = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa>;
-using TracksFullMC = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa, aod::McTrackLabels>;
+using TracksFull = soa::Join<aod::TracksIU, aod::TracksCovIU, aod::TracksDCA, aod::TracksExtra, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa>;
+using TracksFullMC = soa::Join<aod::TracksIU, aod::Tracks, aod::TracksCovIU, aod::TracksDCA, aod::TracksExtra, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa, aod::McTrackLabels>;
 
 struct DoubleOmegaMCInfo {
   int64_t motherId = -1;
