@@ -225,8 +225,8 @@ struct TaskLambdaSpinCorrJet {
   static float getRho(TCollision const& collision, JetCollisionRhos const& rhos)
   {
     const int64_t index = collision.globalIndex();
-    if (index >= static_cast<int64_t>(rhos.size())) {
-      LOGF(fatal, "No BkgChargedRhos row for collision %ld (%ld rows): add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", index, static_cast<int64_t>(rhos.size()));
+    if (index >= rhos.size()) {
+      LOGF(fatal, "No BkgChargedRhos row for collision %ld (%ld rows): add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", index, rhos.size());
     }
     const auto row = rhos.iteratorAt(index);
     if (row.collisionId() != index) {
