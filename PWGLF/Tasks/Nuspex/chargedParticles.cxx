@@ -21,6 +21,7 @@
 #include "Common/Core/MetadataHelper.h"
 #include "Common/Core/TrackSelection.h"
 #include "Common/Core/TrackSelectionDefaults.h"
+#include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
@@ -267,6 +268,8 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     uint32_t nRepetitions{1u};
     int64_t mcCollisionIndex{-1}; // current mc collision
     float zVtx{0.f};              // qa: reco vertex z (its-tpc matching)
+    float centFT0C{-1.f};         // ft0c centrality (%), only with processData
+    float centFT0M{-1.f};         // ft0m centrality (%), only with processData
     float evtWeightMC{1.f};       // generator weight of the mc collision (e.g. angantyr: impact parameter sampling)
   };
   VarContainer vars;
@@ -331,8 +334,13 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
 
   using CollisionTableData = soa::Join<aod::Collisions, aod::EvSels>;
   using TrackTableData = soa::Join<aod::FullTracks, aod::TracksCov, aod::TracksDCA, aod::TrackSelection>;
-  void processData(CollisionTableData::iterator const& collision, TrackTableData const& tracks, aod::FT0s const& ft0s, aod::BCsWithTimestamps const&);
-  PROCESS_SWITCH(ChargedParticles, processData, "process data", false);
+  void processDatanoCent(CollisionTableData::iterator const& collision, TrackTableData const& tracks, aod::FT0s const& ft0s, aod::BCsWithTimestamps const&);
+  PROCESS_SWITCH(ChargedParticles, processDatanoCent, "process data without centrality (run 2, or without the centrality producer)", false);
+
+  // data with the centrality tables (run 3, needs the centrality producer)
+  using CollisionTableDataCent = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::CentFT0Ms>;
+  void processData(CollisionTableDataCent::iterator const& collision, TrackTableData const& tracks, aod::FT0s const& ft0s, aod::BCsWithTimestamps const&);
+  PROCESS_SWITCH(ChargedParticles, processData, "process data with ft0c and ft0m centrality (run 3, needs the centrality producer)", false);
 
   using CollisionTableMCTrue = aod::McCollisions;
   using CollisionTableMC = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels>>;
@@ -370,8 +378,8 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 //**************************************************************************************************
 void ChargedParticles::init(InitContext& ic)
 {
-  if (static_cast<int>(doprocessData.value) + static_cast<int>(doprocessMC.value) + static_cast<int>(doprocessMCnoPCC.value) != 1) {
-    LOGP(fatal, "enable exactly one of processData, processMC, processMCnoPCC");
+  if (static_cast<int>(doprocessDatanoCent.value) + static_cast<int>(doprocessData.value) + static_cast<int>(doprocessMC.value) + static_cast<int>(doprocessMCnoPCC.value) != 1) {
+    LOGP(fatal, "enable exactly one of processDatanoCent, processData, processMC, processMCnoPCC");
   }
 
   // lhc run: from the ao2d metadata unless set explicitly; a contradiction stops the task
@@ -533,6 +541,35 @@ void ChargedParticles::init(InitContext& ic)
 
   histos.add("multDist_evt_meas", "", kTH1D, {multMeasAxis});               // measured event distribution (contains contamination from events not in specified class or with wrong vertex position)
   histos.add("multPtSpec_trk_meas", "", kTH2D, {multMeasAxis, ptMeasAxis}); // measured tracks (contains contamination from secondary particles, particles smeared into acceptance and tracks originating from background events as defined above )
+
+  if (doprocessData) {
+    if (!isRun3) {
+      LOGP(fatal, "processData uses the run 3 ft0 centrality: use processDatanoCent for run 2 data");
+    }
+    // centrality bins: 0.01 % up to 0.1 %, 0.1 % up to 1 %, then 1 % (narrow top classes can be merged offline, not split)
+    constexpr int NSteps = 10;         // steps per segment below 1 %
+    constexpr double FineStep = 0.01;  // %, up to 0.1 %
+    constexpr double MediumStep = 0.1; // %, up to 1 %
+    constexpr int MaxCentrality = 100; // %, 1 % steps above 1 %
+    std::vector<double> centEdges;
+    centEdges.reserve(2 * NSteps - 1 + MaxCentrality);
+    for (int i = 0; i < NSteps; ++i) {
+      centEdges.push_back(FineStep * i);
+    }
+    for (int i = 1; i < NSteps; ++i) {
+      centEdges.push_back(MediumStep * i);
+    }
+    for (int i = 1; i <= MaxCentrality; ++i) {
+      centEdges.push_back(i);
+    }
+    const AxisSpec centFT0CAxis{centEdges, "FT0C centrality (%)", "cent_ft0c"};
+    const AxisSpec centFT0MAxis{centEdges, "FT0M centrality (%)", "cent_ft0m"};
+    histos.add("centFT0CMult_evt_meas", "", kTH2D, {centFT0CAxis, multMeasAxis}); // measured events; overflow: no centrality calibration
+    histos.add("centFT0MMult_evt_meas", "", kTH2D, {centFT0MAxis, multMeasAxis});
+    histos.add("centFT0CFT0M_evt_meas", "", kTH2D, {centFT0CAxis, centFT0MAxis}); // measured events: the two estimators against each other
+    histos.add("centFT0CPtSpec_trk_meas", "", kTH2D, {centFT0CAxis, ptMeasAxis}); // measured tracks
+    histos.add("centFT0MPtSpec_trk_meas", "", kTH2D, {centFT0MAxis, ptMeasAxis});
+  }
 
   // event selection qa: each evsel bit separately on top of sel8 (run 2: kINT7 and sel7) (data vs mc rejection vs multiplicity)
   isNominal = (systMode == kSystNominal);
@@ -874,8 +911,22 @@ void ChargedParticles::init(InitContext& ic)
  * Entrypoint to processes data.
  */
 //**************************************************************************************************
-void ChargedParticles::processData(CollisionTableData::iterator const& collision, TrackTableData const& tracks, aod::FT0s const& ft0s, aod::BCsWithTimestamps const&)
+void ChargedParticles::processDatanoCent(CollisionTableData::iterator const& collision, TrackTableData const& tracks, aod::FT0s const& ft0s, aod::BCsWithTimestamps const&)
 {
+  initEvent<false>(collision, tracks);
+  fillEvSelQA<false>(collision, ft0s);
+  processMeas<false>(tracks);
+}
+
+//**************************************************************************************************
+/**
+ * Entrypoint to processes data with centrality.
+ */
+//**************************************************************************************************
+void ChargedParticles::processData(CollisionTableDataCent::iterator const& collision, TrackTableData const& tracks, aod::FT0s const& ft0s, aod::BCsWithTimestamps const&)
+{
+  vars.centFT0C = collision.centFT0C();
+  vars.centFT0M = collision.centFT0M();
   initEvent<false>(collision, tracks);
   fillEvSelQA<false>(collision, ft0s);
   processMeas<false>(tracks);
@@ -1676,6 +1727,13 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
   [[maybe_unused]] auto isTrueEvent = [&](int dir) { return isRepresentative && isInDir(dir); };
 
   histos.fill(HIST("multDist_evt_meas"), vars.multMeas);
+  if constexpr (!IS_MC) {
+    if (doprocessData) {
+      histos.fill(HIST("centFT0CMult_evt_meas"), vars.centFT0C, vars.multMeas);
+      histos.fill(HIST("centFT0MMult_evt_meas"), vars.centFT0M, vars.multMeas);
+      histos.fill(HIST("centFT0CFT0M_evt_meas"), vars.centFT0C, vars.centFT0M);
+    }
+  }
 
   if constexpr (IS_MC) {
     forEachDir([&](auto dir) {
@@ -1752,6 +1810,12 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
 
     for (auto i = 0u; i < nRepetitions; ++i) {
       histos.fill(HIST("multPtSpec_trk_meas"), vars.multMeas, track.pt());
+      if constexpr (!IS_MC) {
+        if (doprocessData) {
+          histos.fill(HIST("centFT0CPtSpec_trk_meas"), vars.centFT0C, track.pt());
+          histos.fill(HIST("centFT0MPtSpec_trk_meas"), vars.centFT0M, track.pt());
+        }
+      }
 
       if constexpr (IS_MC) {
         forEachDir([&](auto dir) {
