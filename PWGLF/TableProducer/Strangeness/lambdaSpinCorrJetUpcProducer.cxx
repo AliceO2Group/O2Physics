@@ -423,10 +423,10 @@ struct LambdaSpinCorrJetUpcProducer {
     constexpr uint64_t Increment = 0x9E3779B97F4A7C15ULL;
     constexpr uint64_t Multiplier1 = 0xBF58476D1CE4E5B9ULL;
     constexpr uint64_t Multiplier2 = 0x94D049BB133111EBULL;
-    constexpr int Shift1 = 30;
-    constexpr int Shift2 = 27;
-    constexpr int Shift3 = 31;
-    constexpr int MantissaShift = 11;                        // keep the 53 highest bits
+    constexpr uint64_t Shift1 = 30;
+    constexpr uint64_t Shift2 = 27;
+    constexpr uint64_t Shift3 = 31;
+    constexpr uint64_t MantissaShift = 11;                   // keep the 53 highest bits
     constexpr double InvTwoPow53 = 1.0 / 9007199254740992.0; // 2^-53
     key += Increment;
     key = (key ^ (key >> Shift1)) * Multiplier1;
@@ -455,8 +455,8 @@ struct LambdaSpinCorrJetUpcProducer {
   static float getRho(EventCandidates::iterator const& collision, JetCollisionRhos const& rhos)
   {
     const int64_t index = collision.globalIndex();
-    if (index >= static_cast<int64_t>(rhos.size())) {
-      LOGF(fatal, "No BkgChargedRhos row for collision %ld (%ld rows): add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", index, static_cast<int64_t>(rhos.size()));
+    if (index >= rhos.size()) {
+      LOGF(fatal, "No BkgChargedRhos row for collision %ld (%ld rows): add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", index, rhos.size());
     }
     const auto row = rhos.iteratorAt(index);
     if (row.collisionId() != index) {
