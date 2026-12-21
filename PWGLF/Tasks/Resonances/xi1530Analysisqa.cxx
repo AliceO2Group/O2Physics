@@ -283,6 +283,8 @@ struct Xi1530Analysisqa {
     Configurable<float> nsigmaCutCombinedPionFirst{"nsigmaCutCombinedPionFirst", -4.0, "Combined nSigma cut for Pion First"};
 
     Configurable<bool> cByPassTOFPionFirst{"cByPassTOFPionFirst", true, "By pass TOF Pion First PID selection"};
+    Configurable<bool> cKaonVetoPionFirst{"cKaonVetoPionFirst", false, "Reject primary pion candidates compatible with a kaon in TPC and, if available, TOF"};
+    Configurable<float> cKaonVetoNSigma{"cKaonVetoNSigma", 2.f, "Strict upper bound on |nSigmaKa| for each detector in the veto (Micro001: 2 to 3.5 in steps of 0.25)"};
 
     // PID Selections for Pion Bachelor
     Configurable<float> cMintpcnSigmaPionBachelor{"cMintpcnSigmaPionBachelor", -4.0, "Strict lower TPC (nSigma - mean) bound for Pion Bachelor"};
@@ -897,6 +899,12 @@ struct Xi1530Analysisqa {
   template <typename T>
   bool selectionPIDPionFirst(const T& candidate)
   {
+    // Use TPC alone without TOF. The pion TOF bypass does not affect the kaon veto.
+    if (pidConfig.cKaonVetoPionFirst &&
+        std::abs(candidate.tpcNSigmaKa()) < pidConfig.cKaonVetoNSigma &&
+        (!candidate.hasTOF() || std::abs(candidate.tofNSigmaKa()) < pidConfig.cKaonVetoNSigma)) {
+      return false;
+    }
 
     const float tpcNsigmaPionFirst = candidate.tpcNSigmaPi();
     const float tofNsigmaPionFirst = candidate.tofNSigmaPi();
