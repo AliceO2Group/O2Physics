@@ -199,8 +199,6 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   uint64_t evSelMaskDataOnly{0}; // bits required in data only (detector not simulated): run 3 pb-pb kIsBBZAC
   std::vector<int> evSelBitList; // configured bits in the given order (cut-flow)
   std::vector<int> trackCutBits; // single cuts of the track selection mask (track qa)
-  uint32_t tpcCutMask{0};        // qa: tpc cuts of the selection mask (its-tpc matching)
-  uint32_t itsCutMask{0};        // qa: its cuts of the selection mask (its-tpc matching)
   bool isNominal{true};          // qa only for the nominal setting
   enum TrackOrigin : int { kOriginPrimary = 0,
                            kOriginPrimaryWrongMatch, // its and tpc part from different particles
@@ -267,7 +265,6 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
     bool isChargedPrimary{false};
     uint32_t nRepetitions{1u};
     int64_t mcCollisionIndex{-1}; // current mc collision
-    float zVtx{0.f};              // qa: reco vertex z (its-tpc matching)
     float centFT0C{-1.f};         // ft0c centrality (%), only with processData
     float centFT0M{-1.f};         // ft0m centrality (%), only with processData
     float evtWeightMC{1.f};       // generator weight of the mc collision (e.g. angantyr: impact parameter sampling)
@@ -293,8 +290,6 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
 
   template <bool IS_MC, typename P = aod::McParticles, typename T>
   void processMeas(const T& tracks, bool isRepresentative = true);
-  template <typename T>
-  void fillMatchQA(const T& tracks);
   template <bool IS_MC, typename P, typename T>
   void fillItsOnlyQA(const T& tracks);
   template <typename P, typename T>
@@ -594,15 +589,8 @@ void ChargedParticles::init(InitContext& ic)
     histos.add("QA/tracks/eta", "", kTH1D, {{180, -0.9, 0.9, "#eta"}});
     histos.add("QA/tracks/phi", "", kTH1D, {{180, 0., o2::constants::math::TwoPI, "#phi (rad)"}});
     histos.add("QA/tracks/etaPhi", "", kTH2D, {{16, -0.8, 0.8, "#eta"}, {180, 0., o2::constants::math::TwoPI, "#phi (rad)"}}); // acceptance holes: tpc (phi stripes) vs its (eta-phi patches)
-    const AxisSpec matchPtAxis{std::vector<double>{0.15, 0.5, 1., 2., 5., 10.}, "#it{p}_{T} of a selected track (GeV/#it{c})"};
-    const AxisSpec matchCandAxis{3, 1.5, 4.5, "candidates (selected + ITS-only)"};
-    const AxisSpec matchOtherAxis{std::vector<double>{0.15, 0.5, 10.}, "#it{p}_{T} of another candidate (GeV/#it{c})"};
-    if (isRun3) {
-      histos.add("QA/tracks/matchOthersSelected", "", kTH3D, {matchPtAxis, matchCandAxis, matchOtherAxis}); // its-tpc matching of the other tracks vs a selected track, collisions with 2-4 candidates: other candidate selected
-      histos.add("QA/tracks/matchOthersItsOnly", "", kTH3D, {matchPtAxis, matchCandAxis, matchOtherAxis});  // same, other candidate its-only
-    }
-    histos.add("QA/tracks/phiRun", "", kTH2D, {{180, 0., o2::constants::math::TwoPI, "#phi (rad)"}, {512, 0., 512.}}); // run axis labelled as runStatistics
-    histos.add("QA/tracks/ptRun", "", kTH2D, {ptMeasAxis, {512, 0., 512.}});                                           // run axis labelled as runStatistics
+    histos.add("QA/tracks/phiRun", "", kTH2D, {{180, 0., o2::constants::math::TwoPI, "#phi (rad)"}, {512, 0., 512.}});         // run axis labelled as runStatistics
+    histos.add("QA/tracks/ptRun", "", kTH2D, {ptMeasAxis, {512, 0., 512.}});                                                   // run axis labelled as runStatistics
     histos.add("QA/tracks/itsNCls", "", kTH1D, {{8, -0.5, 7.5, "# clusters ITS"}});
     histos.add("QA/tracks/itsNClsVsPt", "", kTH2D, {ptMeasAxis, {8, -0.5, 7.5, "# clusters ITS"}});
     histos.add("QA/tracks/itsHits", "", kTH1D, {{7, -0.5, 6.5, "layer ITS"}});
@@ -652,16 +640,6 @@ void ChargedParticles::init(InitContext& ic)
     histos.add("QA/tracks/trackCuts", "", kTH2D, {ptMeasAxis, {nCutBins, -0.5, nCutBins - 0.5}});
     histos.add("QA/tracks/dcaXYnm1", "", kTH2D, {ptMeasAxis, dcaXYAxis});
     histos.add("QA/tracks/dcaZnm1", "", kTH2D, {ptMeasAxis, dcaZAxis});
-    // its-tpc matching: tracks passing the tpc cuts of the mask (no track type, its or dca cut), with an its track, and passing the its cuts
-    for (const auto& bit : trackCutBits) {
-      const auto cut = static_cast<TrackSelection::TrackCuts>(bit);
-      if (cut == TrackSelection::TrackCuts::kTPCNCls || cut == TrackSelection::TrackCuts::kTPCCrossedRows || cut == TrackSelection::TrackCuts::kTPCCrossedRowsOverNCls || cut == TrackSelection::TrackCuts::kTPCChi2NDF || cut == TrackSelection::TrackCuts::kTPCRefit) {
-        tpcCutMask |= (1u << bit);
-      } else if (cut == TrackSelection::TrackCuts::kITSNCls || cut == TrackSelection::TrackCuts::kITSChi2NDF || cut == TrackSelection::TrackCuts::kITSRefit || cut == TrackSelection::TrackCuts::kITSHits) {
-        itsCutMask |= (1u << bit);
-      }
-    }
-    histos.add("QA/tracks/itsTpcMatch", "", kTH2D, {ptMeasAxis, {5, -0.5, 4.5}});
     if (isRun3) { // its-only tracks of the multiplicity estimator
       histos.add("QA/itsOnly/pt", "", kTH1D, {ptMeasAxis});
       histos.add("QA/itsOnly/ptRun", "", kTH2D, {ptMeasAxis, {512, 0., 512.}}); // run axis labelled as runStatistics
@@ -789,12 +767,6 @@ void ChargedParticles::init(InitContext& ic)
     for (int i = 0; i < NLayersITS; ++i) {
       axisHits->SetBinLabel(i + 1, ("L" + std::to_string(i)).c_str());
     }
-    auto* axisMatch = histos.get<TH2>(HIST("QA/tracks/itsTpcMatch"))->GetYaxis();
-    axisMatch->SetBinLabel(1, "tpc cuts");
-    axisMatch->SetBinLabel(2, "matchable (its or x < 90 cm)");
-    axisMatch->SetBinLabel(3, "pointing in z");
-    axisMatch->SetBinLabel(4, "with its track");
-    axisMatch->SetBinLabel(5, "its cuts");
     metaLabel = metadataInfo.isInitialized() ? metadataInfo.makeMetadataLabel() : std::string("no ao2d metadata");
     const char* o2PhysicsRoot = std::getenv("O2PHYSICS_ROOT"); // grid: .../Packages/O2Physics/<tag>
     metaLabel += ", O2Physics " + (o2PhysicsRoot ? std::filesystem::path(o2PhysicsRoot).filename().string() : std::string("unknown"));
@@ -1157,7 +1129,6 @@ void ChargedParticles::initEvent(const C& collision, const T& tracks)
   }
 
   vars.isAcceptedEvent = false;
-  vars.zVtx = collision.posZ();
   if (std::abs(collision.posZ()) < vtxZCut()) {
     if (isRun3) {
       const uint64_t required = IS_MC ? evSelMask : (evSelMask | evSelMaskDataOnly);
@@ -1308,25 +1279,6 @@ void ChargedParticles::fillTrackCutQA(const T& track)
       break;
     }
     histos.fill(HIST("QA/tracks/trackCuts"), pt, nCuts + 3 + k);
-  }
-  // its-tpc matching; tpc-only tracks starting deep in the tpc (second arcs, loopers) are not matchable;
-  // pointing in z: straight-line extrapolation in r-z to the beam line (= dca_z for propagated tracks) vs the vertex
-  constexpr float MaxTpcStartX = 90.f; // cm, tpc inner wall at about 83 cm
-  constexpr float MaxDzPointing = 3.f; // cm
-  if ((flags & tpcCutMask) == tpcCutMask) {
-    histos.fill(HIST("QA/tracks/itsTpcMatch"), pt, 0);
-    if (track.hasITS() || track.x() < MaxTpcStartX) {
-      histos.fill(HIST("QA/tracks/itsTpcMatch"), pt, 1);
-      if (std::abs(track.z() - track.tgl() * track.x() - vars.zVtx) < MaxDzPointing) {
-        histos.fill(HIST("QA/tracks/itsTpcMatch"), pt, 2);
-        if (track.hasITS()) {
-          histos.fill(HIST("QA/tracks/itsTpcMatch"), pt, 3);
-          if ((flags & itsCutMask) == itsCutMask) {
-            histos.fill(HIST("QA/tracks/itsTpcMatch"), pt, 4);
-          }
-        }
-      }
-    }
   }
 }
 
@@ -1567,49 +1519,6 @@ void ChargedParticles::processTrue(const P& particles)
 
 //**************************************************************************************************
 /**
- * ITS-TPC matching QA: in collisions with 2-4 candidates (selected tracks and ITS-only tracks), for every selected
- * track the other candidates, matched or not.
- */
-//**************************************************************************************************
-template <typename T>
-void ChargedParticles::fillMatchQA(const T& tracks)
-{
-  constexpr size_t MinCandidates = 2;
-  constexpr size_t MaxCandidates = 4;
-  std::array<float, MaxCandidates> selectedPt{}, itsOnlyPt{};
-  size_t nSelected = 0, nItsOnly = 0;
-  for (const auto& track : tracks) {
-    const bool isSelected = initTrack(track) && isInMultWindow(track.pt());
-    if (!isSelected && !isItsOnlyCandidate(track)) {
-      continue;
-    }
-    if (nSelected + nItsOnly == MaxCandidates) {
-      return; // more than 4 candidates
-    }
-    if (isSelected) {
-      selectedPt[nSelected++] = track.pt();
-    } else {
-      itsOnlyPt[nItsOnly++] = track.pt();
-    }
-  }
-  const size_t nCandidates = nSelected + nItsOnly;
-  if (nCandidates < MinCandidates) {
-    return;
-  }
-  for (size_t i = 0; i < nSelected; ++i) {
-    for (size_t j = 0; j < nSelected; ++j) {
-      if (j != i) {
-        histos.fill(HIST("QA/tracks/matchOthersSelected"), selectedPt[i], nCandidates, selectedPt[j]);
-      }
-    }
-    for (size_t j = 0; j < nItsOnly; ++j) {
-      histos.fill(HIST("QA/tracks/matchOthersItsOnly"), selectedPt[i], nCandidates, itsOnlyPt[j]);
-    }
-  }
-}
-
-//**************************************************************************************************
-/**
  * Qa of the its-only tracks that the multiplicity estimator counts (run 3, nominal setting only); dca without the dca cuts.
  */
 //**************************************************************************************************
@@ -1717,7 +1626,6 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
     return;
   }
   if (isNominal && isRun3) { // its-only = no tpc: run 3 tracking
-    fillMatchQA(tracks);
     fillItsOnlyQA<IS_MC, P>(tracks);
     if constexpr (IS_MC) {
       fillOriginQA<P>(tracks);
