@@ -143,7 +143,7 @@ DECLARE_SOA_COLUMN(PtMax, ptMax, float);
 DECLARE_SOA_COLUMN(PosZ, posZ, float);
 DECLARE_SOA_COLUMN(NGlobalTracks, nGlobalTracks, int);
 } // namespace hpc_collision
-DECLARE_SOA_TABLE(HpcCollisions, "AOD", "HPCCOL",
+DECLARE_SOA_TABLE(HpcCollisions, "AOD", "HPCCOLLISION",
                   o2::soa::Index<>,
                   hpc_common::SelEv, hpc_common::NSelectSplitMcEv, hpc_collision::TrigEv, hpc_collision::PtMax, hpc_collision::PosZ, hpc_collision::NGlobalTracks);
 DECLARE_SOA_TABLE(HpcCollisionIds, "AOD", "HPCCOLID",
@@ -160,9 +160,9 @@ DECLARE_SOA_INDEX_COLUMN_FULL(CorrCollision, corrCollision, int, HpcCollisions, 
 // trigger
 namespace hpc_trigger
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(JetTrack, jetTrack, int, JetTracks, "");
+DECLARE_SOA_INDEX_COLUMN_FULL(JetTrack, jetTrack, int, JTracks, "");
 } // namespace hpc_trigger
-DECLARE_SOA_TABLE(HpcTriggers, "AOD", "HPCTRIG",
+DECLARE_SOA_TABLE(HpcTriggers, "AOD", "HPCTRIGGER",
                   o2::soa::Index<>, hpc_common::CorrCollisionId,
                   hpc_common::Pt, hpc_common::Phi, hpc_common::Eta);
 DECLARE_SOA_TABLE(HpcTriggerTrackIds, "AOD", "HPCTRIGTRID",
@@ -177,7 +177,7 @@ DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(IntersectTrigger, intersectTrigger, int, Hpc
 // hadron (global tracks)
 namespace hpc_hadron
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(JetTrack, jetTrack, int, JetTracks, "");
+DECLARE_SOA_INDEX_COLUMN_FULL(JetTrack, jetTrack, int, JTracks, "");
 DECLARE_SOA_COLUMN(TruthLevelRecoHadron, truthLevelRecoHadron, int);
 } // namespace hpc_hadron
 DECLARE_SOA_TABLE(HpcHadrons, "AOD", "HPCHAD",
@@ -190,7 +190,7 @@ DECLARE_SOA_TABLE(HpcHadronTrackIds, "AOD", "HPCHADTRID",
 // pipm
 namespace hpc_pipm
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(JetTrack, jetTrack, int, JetTracks, "");
+DECLARE_SOA_INDEX_COLUMN_FULL(JetTrack, jetTrack, int, JTracks, "");
 DECLARE_SOA_COLUMN(TruthLevelRecoPipm, truthLevelRecoPipm, int);
 } // namespace hpc_pipm
 DECLARE_SOA_TABLE(HpcPipms, "AOD", "HPCPIPM",
@@ -203,9 +203,9 @@ DECLARE_SOA_TABLE(HpcPipmTrackIds, "AOD", "HPCPIPMTRID",
 // photonPcm
 namespace hpc_photon_pcm
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(V0PhotonKF, v0PhotonKF, int, V0PhotonsKF, "");
-DECLARE_SOA_INDEX_COLUMN_FULL(PosJetTrack, posJetTrack, int, JetTracks, "_pos");
-DECLARE_SOA_INDEX_COLUMN_FULL(NegJetTrack, negJetTrack, int, JetTracks, "_neg");
+DECLARE_SOA_INDEX_COLUMN_FULL_CUSTOM(V0PhotonKF, v0PhotonKF, int, V0PhotonsKF, "V0PhotonKFs", "");
+DECLARE_SOA_INDEX_COLUMN_FULL(PosJetTrack, posJetTrack, int, JTracks, "_pos");
+DECLARE_SOA_INDEX_COLUMN_FULL(NegJetTrack, negJetTrack, int, JTracks, "_neg");
 DECLARE_SOA_COLUMN(TruthLevelRecoPhotonPcm, truthLevelRecoPhotonPcm, int);
 DECLARE_SOA_COLUMN(ImpurityPhotonPcm, impurityPhotonPcm, int);
 } // namespace hpc_photon_pcm
@@ -222,12 +222,12 @@ DECLARE_SOA_TABLE(HpcPhotonPcmV0PhotonIds, "AOD", "HPCPHPCMV0ID",
 // photonPcm pairs
 namespace hpc_photon_pcm_pair
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(V0PhotonKF1, v0PhotonKF1, int, V0PhotonsKF, "_1");
-DECLARE_SOA_INDEX_COLUMN_FULL(V0PhotonKF2, v0PhotonKF2, int, V0PhotonsKF, "_2");
-DECLARE_SOA_INDEX_COLUMN_FULL(PosJetTrack1, posJetTrack1, int, JetTracks, "_pos1");
-DECLARE_SOA_INDEX_COLUMN_FULL(NegJetTrack1, negJetTrack1, int, JetTracks, "_neg1");
-DECLARE_SOA_INDEX_COLUMN_FULL(PosJetTrack2, posJetTrack2, int, JetTracks, "_pos2");
-DECLARE_SOA_INDEX_COLUMN_FULL(NegJetTrack2, negJetTrack2, int, JetTracks, "_neg2");
+DECLARE_SOA_INDEX_COLUMN_FULL_CUSTOM(V0PhotonKF1, v0PhotonKF1, int, V0PhotonsKF, "V0PhotonKFs", "_1");
+DECLARE_SOA_INDEX_COLUMN_FULL_CUSTOM(V0PhotonKF2, v0PhotonKF2, int, V0PhotonsKF, "V0PhotonKFs", "_2");
+DECLARE_SOA_INDEX_COLUMN_FULL(PosJetTrack1, posJetTrack1, int, JTracks, "_pos1");
+DECLARE_SOA_INDEX_COLUMN_FULL(NegJetTrack1, negJetTrack1, int, JTracks, "_neg1");
+DECLARE_SOA_INDEX_COLUMN_FULL(PosJetTrack2, posJetTrack2, int, JTracks, "_pos2");
+DECLARE_SOA_INDEX_COLUMN_FULL(NegJetTrack2, negJetTrack2, int, JTracks, "_neg2");
 DECLARE_SOA_COLUMN(Mgg, mgg, float);
 DECLARE_SOA_COLUMN(TruthLevelRecoPi0Pcm, truthLevelRecoPi0Pcm, int);
 DECLARE_SOA_COLUMN(TruthLevelRecoEtaPcm, truthLevelRecoEtaPcm, int);
@@ -273,9 +273,9 @@ DECLARE_SOA_TABLE(HpcMcCollisionsExtra, "AOD", "HPCMCCOLEXTRA",
 // trigger
 namespace hpc_true_trigger
 {
-DECLARE_SOA_INDEX_COLUMN_FULL(JetMcParticle, jetMcParticle, int, JetParticles, "");
+DECLARE_SOA_INDEX_COLUMN_FULL(JetMcParticle, jetMcParticle, int, JMcParticles, "");
 } // namespace hpc_true_trigger
-DECLARE_SOA_TABLE(HpcTrueTriggers, "AOD", "HPCTRUETRIG",
+DECLARE_SOA_TABLE(HpcTrueTriggers, "AOD", "HPCTRUETRIGGER",
                   o2::soa::Index<>, hpc_common::JetMcCollisionId, hpc_true_trigger::JetMcParticleId,
                   hpc_common::Pt, hpc_common::Phi, hpc_common::Eta);
 
