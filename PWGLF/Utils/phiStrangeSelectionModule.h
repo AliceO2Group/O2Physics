@@ -20,17 +20,24 @@
 #ifndef PWGLF_UTILS_PHISTRANGESELECTIONMODULE_H_
 #define PWGLF_UTILS_PHISTRANGESELECTIONMODULE_H_
 
+#include "PWGLF/DataModel/LFPhiStrangeCorrelationTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
+#include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/Configurable.h>
 #include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
+#include <ReconstructionDataFormats/PID.h>
 
+#include <TMCProcess.h>
 #include <TPDGCode.h>
 
 #include <fmt/format.h>
@@ -48,6 +55,7 @@
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace o2::pwglf::phistrangeselection
@@ -486,17 +494,35 @@ int expectedPdgCode(TCand const& cand)
   }
 }
 
-// The onMcMatched of the Lambda (AntiLambda) feed-down, for forEachSelectedStrangeAssoc: (Lambda pT, mother Xi pT) of
-// every candidate matched to a Lambda whose mother is a primary Xi- (histChargedXi of histos) or Xi0 (histNeutralXi),
-// their antiparticles for the AntiLambda, whose PDG codes are the opposite. Only primary Xi as mothers, as the
-// denominators of phi-strange-correlation count, since a Xi from an Omega decay is part of the Omega's feed-down, not
-// of the measured Xi yield. The device chooses the registry and the histograms, this function how they are filled, the
-// same in the producer and in phi-strange-correlation
-template <AssocPartType assocPartType, typename TRegistry, typename THistCharged, typename THistNeutral>
-auto fillFeedDownXi(TRegistry& histos, o2::aod::McParticles const& mcParticles, THistCharged histChargedXi, THistNeutral histNeutralXi)
+// The numerators of the Lambda (AntiLambda) feed-down matrix, (Lambda pT, mother Xi pT), the charged and the neutral
+// mother apart: their sum subtracts the Xi0 with the generator's Xi-/Xi0 ratio, twice the charged one is the
+// alternative. Booked in directory dir ("" for the root, otherwise ending in '/'), with the Lambda and Xi pT axes of
+// the device. The names and axes of the histograms this header fills are written here, once for the producers and the
+// task; the device chooses the directory, HIST("") for the root (HIST("") + HIST(name) is HIST(name))
+template <AssocPartType assocPartType, typename TRegistry>
+void addFeedDownXiHistos(TRegistry& histos, std::string const& dir, o2::framework::AxisSpec const& ptLambdaAxis, o2::framework::AxisSpec const& ptXiAxis)
 {
   static_assert(assocPartType == kLambda || assocPartType == kAntiLambda, "the Xi feed-down is of the Lambda and AntiLambda");
-  return [&histos, &mcParticles, histChargedXi, histNeutralXi](auto const& v0, auto const& v0McParticle) {
+  using o2::framework::kTH2F;
+  if constexpr (assocPartType == kLambda) {
+    histos.add((dir + "h2LambdaFromChargedXi").c_str(), "#Lambda from #Xi^{-}", kTH2F, {ptLambdaAxis, ptXiAxis});
+    histos.add((dir + "h2LambdaFromNeutralXi").c_str(), "#Lambda from #Xi^{0}", kTH2F, {ptLambdaAxis, ptXiAxis});
+  } else {
+    histos.add((dir + "h2AntiLambdaFromChargedXi").c_str(), "#bar{#Lambda} from #bar{#Xi}^{+}", kTH2F, {ptLambdaAxis, ptXiAxis});
+    histos.add((dir + "h2AntiLambdaFromNeutralXi").c_str(), "#bar{#Lambda} from #bar{#Xi}^{0}", kTH2F, {ptLambdaAxis, ptXiAxis});
+  }
+}
+
+// The onMcMatched of the Lambda (AntiLambda) feed-down, for forEachSelectedStrangeAssoc: (Lambda pT, mother Xi pT) of
+// every candidate matched to a Lambda whose mother is a primary Xi- or Xi0, in the histograms of addFeedDownXiHistos in
+// directory dir (a HIST); their antiparticles for the AntiLambda, whose PDG codes are the opposite. Only primary Xi as
+// mothers, as the denominators of phi-strange-correlation count, since a Xi from an Omega decay is part of the Omega's
+// feed-down, not of the measured Xi yield
+template <AssocPartType assocPartType, typename TRegistry, typename TDir>
+auto fillFeedDownXi(TRegistry& histos, TDir dir, o2::aod::McParticles const& mcParticles)
+{
+  static_assert(assocPartType == kLambda || assocPartType == kAntiLambda, "the Xi feed-down is of the Lambda and AntiLambda");
+  return [&histos, dir, &mcParticles](auto const& v0, auto const& v0McParticle) {
     if (!v0.has_mcMotherParticle()) {
       return;
     }
@@ -508,9 +534,17 @@ auto fillFeedDownXi(TRegistry& histos, o2::aod::McParticles const& mcParticles, 
 
     constexpr int PdgSign = assocPartType == kLambda ? 1 : -1;
     if (mother.pdgCode() == PdgSign * PDG_t::kXiMinus) {
-      histos.fill(histChargedXi, v0McParticle.pt(), mother.pt());
+      if constexpr (assocPartType == kLambda) {
+        histos.fill(dir + HIST("h2LambdaFromChargedXi"), v0McParticle.pt(), mother.pt());
+      } else {
+        histos.fill(dir + HIST("h2AntiLambdaFromChargedXi"), v0McParticle.pt(), mother.pt());
+      }
     } else if (mother.pdgCode() == PdgSign * o2::constants::physics::Pdg::kXi0) {
-      histos.fill(histNeutralXi, v0McParticle.pt(), mother.pt());
+      if constexpr (assocPartType == kLambda) {
+        histos.fill(dir + HIST("h2LambdaFromNeutralXi"), v0McParticle.pt(), mother.pt());
+      } else {
+        histos.fill(dir + HIST("h2AntiLambdaFromNeutralXi"), v0McParticle.pt(), mother.pt());
+      }
     }
   };
 }
@@ -603,6 +637,385 @@ auto selectStrangeAssocsOncePerCollision(TSelectionOpts const& opts,
     auto [it, isNew] = selected.try_emplace(collision.globalIndex());
     if (isNew) {
       it->second = selectStrangeAssocs<IsMC, assocPartType>(collision, cands, opts, mcParticlesOpt);
+    }
+    return it->second;
+  };
+}
+
+// ---- Pions ----
+
+// The cuts of the pion tracks, those of pion-track-producer. nSigmaCutTPCPrimPion, nSigmaCutCombinedPi,
+// trkPIDspecies, pidTPCMax and pidTOFMax are read only by the commented-out selections below
+struct PionSelectionConfigurables : o2::framework::ConfigurableGroup {
+  std::string prefix = "pionSelectionOpts";
+
+  o2::framework::Configurable<float> cMinPionPtcut{"cMinPionPtcut", 0.2f, "Track minimum pt cut"};
+  // As the etaMax of the phi kaons. With |y| < cfgYAcceptance = 0.5 and pT >= 0.2 GeV/c a pion has |eta| < 0.6, so 0.8
+  // removes no track: it is written for the two selections to read alike
+  o2::framework::Configurable<float> etaMax{"etaMax", 0.8f, "Maximum |eta| of the pion tracks"};
+  o2::framework::Configurable<float> nSigmaCutTPCPrimPion{"nSigmaCutTPCPrimPion", 2.0f, "Value of the TPC Nsigma cut for primary Pions"};
+  o2::framework::Configurable<float> nSigmaCutCombinedPi{"nSigmaCutCombinedPi", 2.0f, "Value of the TPC and TOF Nsigma cut for Pions"};
+
+  o2::framework::Configurable<bool> cfgIsTOFChecked{"cfgIsTOFChecked", true, "Is TOF checked in PID for pions"};
+  o2::framework::Configurable<std::vector<float>> cMaxDCArToPVPion{"cMaxDCArToPVPion", {0.004f, 0.013f, 1.0f}, "Track DCAr cut to PV for Pions"};
+  o2::framework::Configurable<float> cMaxDCAzToPVcut{"cMaxDCAzToPVcut", 2.0f, "Track DCAz cut to PV Maximum"};
+  o2::framework::Configurable<bool> cfgIsDCAzParameterized{"cfgIsDCAzParameterized", false, "IsDCAzParameterized"};
+  o2::framework::Configurable<std::vector<float>> cMaxDCAzToPVPion{"cMaxDCAzToPVPion", {0.004f, 0.013f, 1.0f}, "Track DCAz cut to PV for Pions"};
+
+  o2::framework::Configurable<int> minTPCnClsFound{"minTPCnClsFound", 70, "min number of found TPC clusters"};
+  o2::framework::Configurable<int> minITSnCls{"minITSnCls", 4, "min number of ITS clusters"};
+
+  // o2::framework::Configurable<bool> forceTOF{"forceTOF", false, "force the TOF signal for the PID"};
+  // Was tofPIDThreshold, which bounded only this producer's TOF requirement: renamed with its meaning, now that it
+  // also decides where the TOF enters the PID (useTOFInPID), so that a train configuration says which rule it ran
+  o2::framework::Configurable<float> minPtTOFInPID{"minPtTOFInPID", 0.5, "pT from which the TOF is required (cfgIsTOFChecked) and enters the pion PID, here and in the nSigma window of phiStrangeCorrelation"};
+  o2::framework::Configurable<std::vector<int>> trkPIDspecies{"trkPIDspecies", std::vector<int>{o2::track::PID::Kaon, o2::track::PID::Proton}, "Trk sel: Particles species for PID rejection, kaon, proton"};
+  o2::framework::Configurable<bool> applyElRejection{"applyElRejection", false, "Apply or not the electron rejection"};
+  o2::framework::Configurable<std::pair<float, float>> pidRangeTPCEl{"pidRangeTPCEl", {-3.0f, 5.0f}, "nSigma TPC range for electrons"};
+  o2::framework::Configurable<float> pidTPCMaxHadrons{"pidTPCMaxHadrons", 3.0f, "maximum nSigma TPC for hadrons"};
+  o2::framework::Configurable<float> pidTOFMaxHadrons{"pidTOFMaxHadrons", 3.0f, "maximum nSigma TOF for hadrons"};
+  o2::framework::Configurable<std::vector<float>> pidTPCMax{"pidTPCMax", std::vector<float>{3.0f, 3.0f}, "maximum nSigma TPC"};
+  o2::framework::Configurable<std::vector<float>> pidTOFMax{"pidTOFMax", std::vector<float>{3.0f, 3.0f}, "maximum nSigma TOF"};
+
+  o2::framework::Configurable<float> cfgYAcceptance{"cfgYAcceptance", 0.5f, "Rapidity acceptance"};
+};
+
+// The tracks the pion selection reads
+using PionTracks = o2::soa::Join<o2::aod::Tracks, o2::aod::TracksExtra, o2::aod::TracksDCA, o2::aod::TrackSelection,
+                                 o2::aod::pidTPCFullEl, o2::aod::pidTPCFullPi, o2::aod::pidTPCFullKa, o2::aod::pidTPCFullPr,
+                                 o2::aod::pidTOFFullPi, o2::aod::pidTOFFullKa, o2::aod::pidTOFFullPr>;
+using PionMCTracks = o2::soa::Join<PionTracks, o2::aod::McTrackLabels>;
+
+/*// PID selection for Pions
+template <typename T>
+bool pidSelectionPion(const T& track, PionSelectionConfigurables const& opts)
+{
+  for (size_t speciesIndex = 0; speciesIndex < opts.trkPIDspecies.value.size(); ++speciesIndex) {
+    auto const& pid = opts.trkPIDspecies.value.at(speciesIndex);
+    auto nSigmaTPC = o2::aod::pidutils::tpcNSigma(pid, track);
+
+    if (opts.forceTOF.value && !track.hasTOF()) {
+      return false;
+    }
+
+    if (speciesIndex == 0) { // First species logic
+      if (std::abs(nSigmaTPC) >= opts.pidTPCMax.value.at(speciesIndex)) {
+        return false; // TPC check failed
+      }
+      if (opts.forceTOF.value || (track.pt() >= opts.minPtTOFInPID.value && track.hasTOF())) {
+        auto nSigmaTOF = o2::aod::pidutils::tofNSigma(pid, track);
+        if (std::abs(nSigmaTOF) >= opts.pidTOFMax.value.at(speciesIndex)) {
+          return false; // TOF check failed
+        }
+      }
+    } else {                                                          // Other species logic
+      if (std::abs(nSigmaTPC) < opts.pidTPCMax.value.at(speciesIndex)) { // Check TPC nSigma  first
+        if (track.hasTOF()) {
+          auto nSigmaTOF = o2::aod::pidutils::tofNSigma(pid, track);
+          if (std::abs(nSigmaTOF) < opts.pidTOFMax.value.at(speciesIndex)) {
+            return false; // Reject if both TPC and TOF are within thresholds
+          }
+        } else {
+          return false; // Reject if only TPC is within threshold and TOF is unavailable
+        }
+      }
+    }
+  }
+
+  return true;
+}*/
+
+// The TOF enters the pion PID from minPtTOFInPID up and never below, in the K/p rejection and in the nSigma window of
+// phiStrangeCorrelation (the UseTOFInPID column). Below the threshold the TPC separates the pion alone; a TOF cut on
+// the tracks that happen to have a TOF signal only adds the matching and the mismatch to the efficiency, on a fraction
+// of the tracks that changes with pT, and the old fit-based analysis did not use the TOF there either
+template <typename TTrack>
+bool useTOFInPID(TTrack const& track, PionSelectionConfigurables const& opts)
+{
+  return track.pt() >= opts.minPtTOFInPID.value && track.hasTOF();
+}
+
+// PID Hypotheses rejection for Pions
+template <typename TTrack>
+bool pidHypothesesRejection(TTrack const& track, PionSelectionConfigurables const& opts)
+{
+  // Electron rejection (if enabled)
+  if (opts.applyElRejection.value) {
+    auto nSigmaTPCEl = o2::aod::pidutils::tpcNSigma(o2::track::PID::Electron, track);
+
+    if (nSigmaTPCEl > opts.pidRangeTPCEl.value.first && nSigmaTPCEl < opts.pidRangeTPCEl.value.second) {
+      auto nSigmaTPCPi = o2::aod::pidutils::tpcNSigma(o2::track::PID::Pion, track);
+      auto nSigmaTPCKa = o2::aod::pidutils::tpcNSigma(o2::track::PID::Kaon, track);
+      auto nSigmaTPCPr = o2::aod::pidutils::tpcNSigma(o2::track::PID::Proton, track);
+
+      if (std::abs(nSigmaTPCPi) > opts.pidTPCMaxHadrons.value &&
+          std::abs(nSigmaTPCKa) > opts.pidTPCMaxHadrons.value &&
+          std::abs(nSigmaTPCPr) > opts.pidTPCMaxHadrons.value) {
+        return false;
+      }
+    }
+  }
+
+  // Other hadron species rejection
+  for (const auto& pid : {o2::track::PID::Kaon, o2::track::PID::Proton}) {
+    auto nSigmaTPC = o2::aod::pidutils::tpcNSigma(pid, track);
+
+    if (std::abs(nSigmaTPC) < opts.pidTPCMaxHadrons.value) {
+      // Reject if only TPC is within threshold and TOF is not used or if both TPC and TOF are within thresholds
+      if (!useTOFInPID(track, opts) || std::abs(o2::aod::pidutils::tofNSigma(pid, track)) < opts.pidTOFMaxHadrons.value) {
+        return false;
+      }
+    }
+  }
+
+  // Other hadron species rejection
+  /*for (size_t speciesIndex = 0; speciesIndex < opts.trkPIDspecies.value.size(); ++speciesIndex) {
+    auto const& pid = opts.trkPIDspecies.value.at(speciesIndex);
+    auto nSigmaTPC = o2::aod::pidutils::tpcNSigma(pid, track);
+
+    if (std::abs(nSigmaTPC) < opts.pidTPCMax.value.at(speciesIndex)) { // Check TPC nSigma first
+      if (track.hasTOF()) {
+        auto nSigmaTOF = o2::aod::pidutils::tofNSigma(pid, track);
+        if (std::abs(nSigmaTOF) < opts.pidTOFMax.value.at(speciesIndex)) {
+          return false; // Reject if both TPC and TOF are within thresholds
+        }
+      } else {
+        return false; // Reject if only TPC is within threshold and TOF is unavailable
+      }
+    }
+  }*/
+
+  return true;
+}
+
+// Track selection for Pions
+template <typename TTrack>
+bool selectPionTrack(TTrack const& track, PionSelectionConfigurables const& opts)
+{
+  if (!track.isGlobalTrackWoDCA()) {
+    return false;
+  }
+
+  if (track.itsNCls() < opts.minITSnCls.value) {
+    return false;
+  }
+  if (track.tpcNClsFound() < opts.minTPCnClsFound.value) {
+    return false;
+  }
+
+  if (track.pt() < opts.cMinPionPtcut.value) {
+    return false;
+  }
+  if (std::abs(track.eta()) > opts.etaMax.value) {
+    return false;
+  }
+
+  if (std::abs(track.dcaXY()) > opts.cMaxDCArToPVPion.value.at(0) + (opts.cMaxDCArToPVPion.value.at(1) / std::pow(track.pt(), opts.cMaxDCArToPVPion.value.at(2)))) {
+    return false;
+  }
+  if (opts.cfgIsDCAzParameterized.value) {
+    if (std::abs(track.dcaZ()) > opts.cMaxDCAzToPVPion.value.at(0) + (opts.cMaxDCAzToPVPion.value.at(1) / std::pow(track.pt(), opts.cMaxDCAzToPVPion.value.at(2)))) {
+      return false;
+    }
+  } else {
+    if (std::abs(track.dcaZ()) > opts.cMaxDCAzToPVcut.value) {
+      return false;
+    }
+  }
+
+  if (opts.cfgIsTOFChecked.value && track.pt() >= opts.minPtTOFInPID.value && !track.hasTOF()) {
+    return false;
+  }
+
+  /*if (analysisMode == 1 && !pidSelectionPion(track, opts))
+    return false;*/
+
+  if (!pidHypothesesRejection(track, opts)) {
+    return false;
+  }
+
+  /*
+  if (analysisMode == 1) {
+    if (track.pt() < opts.minPtTOFInPID.value && std::abs(track.tpcNSigmaPi()) >= opts.nSigmaCutTPCPrimPion.value)
+      return false;
+    if (opts.cfgIsTOFChecked.value && track.pt() >= opts.minPtTOFInPID.value && (std::pow(track.tofNSigmaPi(), 2) + std::pow(track.tpcNSigmaPi(), 2)) >= std::pow(opts.nSigmaCutCombinedPi.value, 2))
+      return false;
+  }
+  */
+
+  if (std::abs(track.rapidity(o2::constants::physics::MassPiPlus)) > opts.cfgYAcceptance.value) {
+    return false;
+  }
+
+  return true;
+}
+
+// A pion selected in a task, with what the pairs and the efficiency read from a row of pion-track-producer's tables:
+// the reconstructed values, in MC as in data
+struct SelectedPion {
+  float nSigmaTPCValue;
+  float nSigmaTOFValue;
+  float ptValue;
+  float yValue;
+  float phiValue;
+  bool useTOFInPIDValue;
+
+  [[nodiscard]] float nSigmaTPC() const { return nSigmaTPCValue; }
+  [[nodiscard]] float nSigmaTOF() const { return nSigmaTOFValue; }
+  [[nodiscard]] float pt() const { return ptValue; }
+  [[nodiscard]] float y() const { return yValue; }
+  [[nodiscard]] float phi() const { return phiValue; }
+  [[nodiscard]] bool useTOFInPID() const { return useTOFInPIDValue; }
+  [[nodiscard]] bool inNSigmaRegion(float pidTPCMax, float pidTOFMax) const
+  {
+    return o2::aod::lf_selection_pion_track::isInNSigmaRegion(nSigmaTPCValue, useTOFInPIDValue, nSigmaTOFValue, pidTPCMax, pidTOFMax);
+  }
+};
+
+// The histograms of the selected pions, the inputs of the pion purity, of the nSigma-window efficiency and of the
+// fraction of primaries, booked in directory dir ("" for the root, otherwise ending in '/')
+template <typename TRegistry>
+void addPionSelectionHistos(TRegistry& histos, std::string const& dir, o2::framework::AxisSpec const& multAxis, o2::framework::AxisSpec const& ptAxis)
+{
+  using o2::framework::kTH2F;
+  using o2::framework::kTH3F;
+  using o2::framework::kTHnSparseF;
+  o2::framework::AxisSpec nSigmaTPCPiAxis = {100, -10.0f, 10.0f, "N#sigma_{TPC} #pi"};
+  o2::framework::AxisSpec nSigmaTOFPiAxis = {100, -10.0f, 10.0f, "N#sigma_{TOF} #pi"};
+  // Wide enough for the DCAxy cut at the lowest pT (0.004 + 0.013 / 0.2 = 0.069 cm with the defaults), so that the
+  // templates are not truncated where the secondaries weigh most
+  o2::framework::AxisSpec dcaXYPiAxis = {4000, -0.1f, 0.1f, "DCA_{xy} (cm)"};
+
+  // The selected pions split by TOF: with TOF, the TPC and TOF nSigma together; without TOF, the TPC one alone.
+  // phiStrangeCorrelation counts in the TPC window alone below minPtTOFInPID and in both windows above it
+  // (useTOFInPID), so fits of these give the purity and the nSigma-window efficiency of the counted sample, which
+  // separate TPC and TOF distributions over every track cannot. Those are projections of these two: the TPC one is the
+  // sparse projected on its TPC axis plus the tracks without TOF; the TOF one is the sparse projected on its TOF axis,
+  // the tracks without TOF being in its underflow. Below the threshold, the tracks with TOF also show what a TOF cut
+  // would remove there
+  histos.add((dir + "h4PionTPCTOFnSigma").c_str(), "Pion TPC and TOF nSigma, tracks with TOF", kTHnSparseF, {multAxis, ptAxis, nSigmaTPCPiAxis, nSigmaTOFPiAxis});
+  histos.add((dir + "h3PionTPCnSigmaNoTOF").c_str(), "Pion TPC nSigma, tracks without TOF", kTH3F, {multAxis, ptAxis, nSigmaTPCPiAxis});
+  // The same for the true primary pions, to compare the nSigma shapes of data and MC
+  histos.add((dir + "h4RecMCPionTPCTOFnSigma").c_str(), "True primary pion TPC and TOF nSigma, tracks with TOF", kTHnSparseF, {multAxis, ptAxis, nSigmaTPCPiAxis, nSigmaTOFPiAxis});
+  histos.add((dir + "h3RecMCPionTPCnSigmaNoTOF").c_str(), "True primary pion TPC nSigma, tracks without TOF", kTH3F, {multAxis, ptAxis, nSigmaTPCPiAxis});
+
+  // The data to fit with the templates below: every selected track, so with whatever is not a pion among them
+  histos.add((dir + "h2PionDCAxy").c_str(), "Dcaxy distribution vs pt for selected Pion tracks", kTH2F, {ptAxis, dcaXYPiAxis});
+  histos.add((dir + "h2RecMCDCAxyPrimPi").c_str(), "Dcaxy distribution vs pt for Primary Pions", kTH2F, {ptAxis, dcaXYPiAxis});
+  histos.add((dir + "h2RecMCDCAxySecWeakDecayPi").c_str(), "Dcaxy distribution vs pt for Secondary Pions from Weak Decay", kTH2F, {ptAxis, dcaXYPiAxis});
+  histos.add((dir + "h2RecMCDCAxySecMaterialPi").c_str(), "Dcaxy distribution vs pt for Secondary Pions from Material", kTH2F, {ptAxis, dcaXYPiAxis});
+}
+
+// Fills the histograms of addPionSelectionHistos, in the registry and directory (a HIST) of a device, at the
+// multiplicity of the collision (the generated one in MC, as for the efficiencies)
+template <typename TRegistry, typename TDir>
+struct PionSelectionHistos {
+  TRegistry& histos;
+  TDir dir;
+  float multiplicity;
+
+  // Every selected track, whatever it is: the distributions that are fitted in data. In MC too, before any truth
+  // requirement (muons, electrons, kaons, protons, secondary and fake tracks included): against the true primary pions,
+  // the difference is what is not a primary pion, inside the nSigma windows as well, where no fit of the data can
+  // separate it
+  template <typename TTrack>
+  void selectedTrack(TTrack const& track) const
+  {
+    if (track.hasTOF()) {
+      histos.fill(dir + HIST("h4PionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
+    } else {
+      histos.fill(dir + HIST("h3PionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
+    }
+    histos.fill(dir + HIST("h2PionDCAxy"), track.pt(), track.dcaXY());
+  }
+
+  // Every selected track matched to a pion in MC: the DCA templates by origin, and the nSigma of the primaries
+  template <typename TTrack, typename TMcParticle>
+  void matchedPion(TTrack const& track, TMcParticle const& mcParticle) const
+  {
+    if (!mcParticle.isPhysicalPrimary()) {
+      if (mcParticle.getProcess() == TMCProcess::kPDecay) { // Selection of secondary pions from weak decay
+        histos.fill(dir + HIST("h2RecMCDCAxySecWeakDecayPi"), track.pt(), track.dcaXY());
+      } else { // Selection of secondary pions from material interactions
+        histos.fill(dir + HIST("h2RecMCDCAxySecMaterialPi"), track.pt(), track.dcaXY());
+      }
+      return;
+    }
+
+    histos.fill(dir + HIST("h2RecMCDCAxyPrimPi"), track.pt(), track.dcaXY());
+    if (track.hasTOF()) {
+      histos.fill(dir + HIST("h4RecMCPionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
+    } else {
+      histos.fill(dir + HIST("h3RecMCPionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
+    }
+  }
+};
+
+// The histograms of the selected pions not filled, where a device selects pions only to pair them
+struct NoPionSelectionHistos {
+  template <typename TTrack>
+  void selectedTrack(TTrack const& /*track*/) const
+  {
+  }
+  template <typename TTrack, typename TMcParticle>
+  void matchedPion(TTrack const& /*track*/, TMcParticle const& /*mcParticle*/) const
+  {
+  }
+};
+
+// The pions of one collision that pass the cuts of opts, as pion-track-producer selects them: onSelected(selected) is
+// called on each, with the values a row of its tables holds. In MC only the physical primary pions are passed on.
+// pionHistos fills the histograms of the selected pions (PionSelectionHistos) or nothing (NoPionSelectionHistos)
+template <bool IsMC, typename TCollision, typename TTracks, typename TOnSelected, typename TPionHistos = NoPionSelectionHistos>
+void forEachSelectedPion(TCollision const& /*collision*/, TTracks const& tracks, PionSelectionConfigurables const& opts, TOnSelected onSelected,
+                         std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
+                         TPionHistos const& pionHistos = {})
+{
+  for (const auto& track : tracks) {
+    if (!selectPionTrack(track, opts)) {
+      continue;
+    }
+
+    pionHistos.selectedTrack(track);
+
+    if constexpr (IsMC) {
+      if (!track.has_mcParticle() || !mcParticlesOpt) {
+        continue;
+      }
+      const auto mcParticle = mcParticlesOpt->get().rawIteratorAt(track.mcParticleId());
+      if (std::abs(mcParticle.pdgCode()) != PDG_t::kPiPlus) {
+        continue;
+      }
+      pionHistos.matchedPion(track, mcParticle);
+      if (!mcParticle.isPhysicalPrimary()) {
+        continue;
+      }
+    }
+    onSelected(SelectedPion{track.tpcNSigmaPi(), track.tofNSigmaPi(), track.pt(), track.rapidity(o2::constants::physics::MassPiPlus), track.phi(), useTOFInPID(track, opts)});
+  }
+}
+
+// The same pions collected, for a task that pairs them
+template <bool IsMC, typename TCollision, typename TTracks, typename TPionHistos = NoPionSelectionHistos>
+std::vector<SelectedPion> selectPions(TCollision const& collision, TTracks const& tracks, PionSelectionConfigurables const& opts,
+                                      std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
+                                      TPionHistos const& pionHistos = {})
+{
+  std::vector<SelectedPion> selected;
+  forEachSelectedPion<IsMC>(
+    collision, tracks, opts, [&selected](SelectedPion const& pion) { selected.push_back(pion); }, mcParticlesOpt, pionHistos);
+  return selected;
+}
+
+// For the mixed event, as selectStrangeAssocsOncePerCollision
+template <bool IsMC>
+auto selectPionsOncePerCollision(PionSelectionConfigurables const& opts,
+                                 std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt)
+{
+  return [&opts, mcParticlesOpt, selected = std::unordered_map<int64_t, std::vector<SelectedPion>>{}](auto const& collision, auto const& tracks) mutable -> std::vector<SelectedPion> const& {
+    auto [it, isNew] = selected.try_emplace(collision.globalIndex());
+    if (isNew) {
+      it->second = selectPions<IsMC>(collision, tracks, opts, mcParticlesOpt);
     }
     return it->second;
   };
