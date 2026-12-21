@@ -97,6 +97,23 @@ inline bool areAcceptedTrackTypes(uint8_t trackTypes, uint32_t daughterDetectorM
   return true;
 }
 
+// Detector maps of the candidates (NDetectorBits per track): Lambda (proton, pion), Omega (kaon, then the Lambda)
+// and double Omega (Omega, direct Lambda, direct kaon)
+inline uint32_t lambdaDetectorMap(uint32_t protonMap, uint32_t pionMap)
+{
+  return protonMap | (pionMap << NDetectorBits);
+}
+
+inline uint32_t omegaDetectorMap(uint32_t kaonMap, uint32_t lambdaMap)
+{
+  return kaonMap | (lambdaMap << NDetectorBits);
+}
+
+inline uint32_t doubleOmegaDetectorMap(uint32_t omegaMap, uint32_t lambdaMap, uint32_t kaonMap)
+{
+  return omegaMap | (lambdaMap << (3 * NDetectorBits)) | (kaonMap << (5 * NDetectorBits));
+}
+
 struct DoubleOmegaCandidate {
   float pt = -999.f;
   float eta = -999.f;
@@ -149,6 +166,7 @@ struct BuiltLambdaCandidate {
   float dcaXYProtonToPV = -999.f;
   float dcaXYPionToPV = -999.f;
   float dcaDaughters = -999.f;
+  float massK0s = -999.f; // pi+ pi- hypothesis (K0s, the main background of the Lambda), as massXi of the Omega.
 };
 
 struct BuiltOmegaCandidate {
@@ -429,6 +447,8 @@ class DoubleOmegaBuilderHelper
                                                std::array{o2::constants::physics::MassProton, o2::constants::physics::MassPionCharged})
                                 : RecoDecay::m(std::array{posMomentum, negMomentum},
                                                std::array{o2::constants::physics::MassPionCharged, o2::constants::physics::MassProton});
+    const float massK0s = RecoDecay::m(std::array{posMomentum, negMomentum},
+                                       std::array{o2::constants::physics::MassPionCharged, o2::constants::physics::MassPionCharged});
     const float dcaDaughters = std::sqrt(std::abs(fitter.getChi2AtPCACandidate()));
     const float eta = RecoDecay::eta(lambdaMomentum);
     if (std::abs(eta) > selections.etaMax ||
@@ -448,11 +468,11 @@ class DoubleOmegaBuilderHelper
     builtLambda.posTrackId = posTrack.globalIndex();
     builtLambda.negTrackId = negTrack.globalIndex();
     // Keep particle-role ordering for matter and antimatter alike.
-    builtLambda.daughterDetectorMap = isMatter ? detectorMap(posTrack) | (detectorMap(negTrack) << 3)
-                                               : detectorMap(negTrack) | (detectorMap(posTrack) << 3);
+    builtLambda.daughterDetectorMap = lambdaDetectorMap(detectorMap(protonTrack), detectorMap(pionTrack));
     builtLambda.dcaXYProtonToPV = isMatter ? dcaXYPos : dcaXYNeg;
     builtLambda.dcaXYPionToPV = isMatter ? dcaXYNeg : dcaXYPos;
     builtLambda.dcaDaughters = dcaDaughters;
+    builtLambda.massK0s = massK0s;
     return true;
   }
 
@@ -541,7 +561,7 @@ class DoubleOmegaBuilderHelper
       lambda.negTrackId,
       bachelor.globalIndex(),
       fitter.createParentTrackParCov(),
-      detectorMap(bachelor) | (lambda.daughterDetectorMap << 3),
+      omegaDetectorMap(detectorMap(bachelor), lambda.daughterDetectorMap),
       dcaXYBachelor,
       lambda.dcaXYProtonToPV,
       lambda.dcaXYPionToPV,
@@ -651,9 +671,7 @@ class DoubleOmegaBuilderHelper
     cand.dcaXYDirectPionToPV = directLambda.dcaXYPionToPV;
     cand.tpcNSigmaDirectKaon = kaon.tpcNSigma;
     cand.tofNSigmaDirectKaon = kaon.tofNSigma;
-    cand.daughterDetectorMap = omega.daughterDetectorMap |
-                               (directLambda.daughterDetectorMap << 9) |
-                               (kaon.detectorMap << 15);
+    cand.daughterDetectorMap = doubleOmegaDetectorMap(omega.daughterDetectorMap, directLambda.daughterDetectorMap, kaon.detectorMap);
     cand.mass = std::sqrt(std::max(0.f, massSquared));
     if (cand.cosPAOmega < selections.minCosPAOmega ||
         cand.cosPADirectLambda < selections.minCosPADirectLambda ||
