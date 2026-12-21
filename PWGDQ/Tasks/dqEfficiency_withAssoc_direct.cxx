@@ -333,6 +333,8 @@ struct AnalysisEventSelection {
   OutputObj<THashList> fOutputList{"output"};
   Configurable<std::string> fConfigEventCuts{"cfgEventCuts", "eventStandard", "Event selection"};
   Configurable<std::string> fConfigEventCutsJSON{"cfgEventCutsJSON", "", "Additional event cuts specified in JSON format"};
+  Configurable<std::string> fConfigEventMCCuts{"cfgEventMCCuts", "", "Event selection for MC Truth"};
+  Configurable<std::string> fConfigEventMCCutsJSON{"cfgEventMCCutsJSON", "", "Additional MC event cuts specified in JSON format"};
   Configurable<bool> fConfigQA{"cfgQA", false, "If true, fill QA histograms"};
   Configurable<std::string> fConfigAddEventHistogram{"cfgAddEventHistogram", "", "Comma separated list of histograms"};
   Configurable<std::string> fConfigAddEventMCHistogram{"cfgAddEventMCHistogram", "generator", "Comma separated list of histograms"};
@@ -355,6 +357,7 @@ struct AnalysisEventSelection {
   HistogramManager* fHistMan = nullptr;
 
   AnalysisCompositeCut* fEventCut = nullptr;
+  AnalysisCompositeCut* fMCEventCut = nullptr;
 
   Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
@@ -398,6 +401,23 @@ struct AnalysisEventSelection {
       }
     }
 
+    fMCEventCut = new AnalysisCompositeCut(true);
+    TString eventMCCutStr = fConfigEventMCCuts.value;
+    if (eventMCCutStr != "") {
+      AnalysisCut* cut = dqcuts::getAnalysisCut(eventMCCutStr.Data());
+      if (cut != nullptr) {
+        fMCEventCut->addCut(cut);
+      }
+    }
+
+    TString eventMCCutJSONStr = fConfigEventMCCutsJSON.value;
+    if (eventMCCutJSONStr != "") {
+      std::vector<AnalysisCut*> jsonCuts = dqcuts::getCutsFromJSON(eventMCCutJSONStr.Data());
+      for (const auto& cutIt : jsonCuts) {
+        fMCEventCut->addCut(cutIt);
+      }
+    }
+
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
 
     if (fConfigQA) {
@@ -408,7 +428,7 @@ struct AnalysisEventSelection {
       if (fConfigCheckSplitCollisions) {
         DefineHistograms(fHistMan, "OutOfBunchCorrelations;SameBunchCorrelations;", "");
       }
-      DefineHistograms(fHistMan, "EventsMC", fConfigAddEventMCHistogram.value.data());
+      DefineHistograms(fHistMan, "EventsMC;EventsMC_AfterCuts", fConfigAddEventMCHistogram.value.data());
       dqhistograms::AddHistogramsFromJSON(fHistMan, fConfigAddJSONHistograms.value.c_str()); // aditional histograms via JSON
       VarManager::SetUseVars(fHistMan->GetUsedVars());
       fOutputList.setObject(fHistMan->GetMainHistogramList());
@@ -493,6 +513,9 @@ struct AnalysisEventSelection {
       VarManager::FillEvent<VarManager::ObjTypes::CollisionMC>(event);
       if (fConfigQA) {
         fHistMan->FillHistClass("EventsMC", dqefficiency_helpers::varValues());
+        if (fMCEventCut->isSelected(dqefficiency_helpers::varValues())) {
+          fHistMan->FillHistClass("EventsMC_AfterCuts", dqefficiency_helpers::varValues());
+        }
       }
     }
   }
