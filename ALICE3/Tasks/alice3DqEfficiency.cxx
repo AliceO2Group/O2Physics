@@ -1555,6 +1555,8 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     Configurable<std::string> cfgCandidatePreCutsJSON{"cfgCandidatePreCutsJSON", "", "Candidate preselection cuts in JSON format"};
   };
 
+  Configurable<uint32_t> cfgRequiredTrackCutMask{"cfgRequiredTrackCutMask", 0, "Bitmap of mandatory track cuts required for all legs"};
+
   Configurable<std::string> cfgAsymmetricPairingHistogramsSubgroups{"cfgAsymmetricPairingHistogramsSubgroups", "barrel,vertexing", "Comma separated list of asymmetric-pairing histogram subgroups"};
   Configurable<bool> cfgSameSignHistograms{"cfgSameSignHistograms", false, "Include same sign pair histograms for 2-prong decays"};
   Configurable<bool> cfgReflectedHistograms{"cfgReflectedHistograms", false, "Include separate histograms for pairs which are reflections of previously counted pairs"};
@@ -1602,9 +1604,9 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
   // PresliceUnsorted<aod::ReducedA3TracksAssoc> trackAssocsPerCollision = aod::reduceda3trackassociation::reA3EventId;
 
   // Partitions for triplets and asymmetric pairs
-  Partition<MyBarrelAssocs> legACandidateAssocs = (o2::aod::dqanalysisflags::isBarrelSelected & cfgLegAFilterMask) > static_cast<uint32_t>(0);
-  Partition<MyBarrelAssocs> legBCandidateAssocs = (o2::aod::dqanalysisflags::isBarrelSelected & cfgLegBFilterMask) > static_cast<uint32_t>(0);
-  Partition<MyBarrelAssocs> legCCandidateAssocs = (o2::aod::dqanalysisflags::isBarrelSelected & cfgLegCFilterMask) > static_cast<uint32_t>(0);
+  Partition<MyBarrelAssocs> legACandidateAssocs = ((o2::aod::dqanalysisflags::isBarrelSelected & cfgLegAFilterMask) > static_cast<uint32_t>(0)) && ((o2::aod::dqanalysisflags::isBarrelSelected & cfgRequiredTrackCutMask) == cfgRequiredTrackCutMask);
+  Partition<MyBarrelAssocs> legBCandidateAssocs = ((o2::aod::dqanalysisflags::isBarrelSelected & cfgLegBFilterMask) > static_cast<uint32_t>(0)) && ((o2::aod::dqanalysisflags::isBarrelSelected & cfgRequiredTrackCutMask) == cfgRequiredTrackCutMask);
+  Partition<MyBarrelAssocs> legCCandidateAssocs = ((o2::aod::dqanalysisflags::isBarrelSelected & cfgLegCFilterMask) > static_cast<uint32_t>(0)) && ((o2::aod::dqanalysisflags::isBarrelSelected & cfgRequiredTrackCutMask) == cfgRequiredTrackCutMask);
 
   // Map to track how many times a pair of tracks has been encountered
   std::map<std::pair<int32_t, int32_t>, int8_t> fPairCount;
@@ -1653,6 +1655,13 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     fNPairCuts = objArrayPairCuts->GetEntries();
     for (int j = 0; j < fNPairCuts; j++) {
       fPairCutNames.push_back(objArrayPairCuts->At(j)->GetName());
+    }
+
+    const auto requiredMask = cfgRequiredTrackCutMask.value;
+    const auto nTrackCuts = objArray->GetEntries();
+
+    if (nTrackCuts < 32 && (requiredMask >> nTrackCuts) != 0u) {
+      LOGF(fatal, "cfgRequiredTrackCutMask (%u) contains bits " "which are not defined by the track selection!", requiredMask);
     }
 
     // Setting the MC rec signal names
