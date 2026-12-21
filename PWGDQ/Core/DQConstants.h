@@ -64,6 +64,28 @@ inline constexpr auto GetNumDegreesOfFreedom = [](int Ntrk) constexpr -> int {
   return 2 * Ntrk - 3;
 };
 
+template <typename TVarManager>
+inline constexpr bool IsValidMCEventCutVariable(int var)
+{
+  // Check for the following variables as possible MC event variables to
+  // avoid confusion with regular vars in MC event cuts
+  switch (var) {
+    case TVarManager::kMCVtxX:
+    case TVarManager::kMCVtxY:
+    case TVarManager::kMCVtxZ:
+    case TVarManager::kMCEventTime:
+    case TVarManager::kMCEventWeight:
+    case TVarManager::kMCEventImpParam:
+    case TVarManager::kMultMCNParticlesEta05:
+    case TVarManager::kMultMCNParticlesEta08:
+    case TVarManager::kMultMCNParticlesEta10:
+      return true;
+
+    default:
+      return false;
+  }
+}
+
 // Shared histogram class names
 namespace histograms
 {

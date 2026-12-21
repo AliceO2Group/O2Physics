@@ -396,6 +396,8 @@ struct AnalysisEventSelection {
       }
     }
 
+    const auto firstMCVariable = AnalysisCut::fgUsedVars.size();
+
     fMCEventCut = new AnalysisCompositeCut(true);
     TString eventMCCutStr = fConfigEventMCCuts.value;
     if (eventMCCutStr != "") {
@@ -410,6 +412,14 @@ struct AnalysisEventSelection {
       std::vector<AnalysisCut*> jsonCuts = dqcuts::getCutsFromJSON(eventMCCutJSONStr.Data());
       for (const auto& cutIt : jsonCuts) {
         fMCEventCut->addCut(cutIt);
+      }
+    }
+
+    for (auto i = firstMCVariable; i < AnalysisCut::fgUsedVars.size(); ++i) {
+      const auto var = AnalysisCut::fgUsedVars[i];
+
+      if (!o2::dqconstants::IsValidMCEventCutVariable<VarManager>(var)) {
+        LOGF(fatal, "Variable %d is not supported in MC event cuts", var);
       }
     }
 
@@ -441,6 +451,10 @@ struct AnalysisEventSelection {
       for (int iVar = 0; iVar < objArray->GetEntries(); ++iVar) {
         dqmixing::SetUpMixing(fMixHandler, objArray->At(iVar)->GetName());
       }
+    }
+
+    if (!fConfigQA && (!fConfigEventMCCuts.value.empty() || !fConfigEventMCCutsJSON.value.empty())) {
+      LOG(warn) << "MC event cuts are configured, but QA histogram filling is disabled. The MC event cuts will have no effect.";
     }
 
     fCurrentRun = -1;
