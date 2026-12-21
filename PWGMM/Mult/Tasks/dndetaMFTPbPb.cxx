@@ -50,7 +50,6 @@
 #include <TGeoGlobalMagField.h>
 #include <TH1.h>
 #include <TH2.h>
-#include <THnSparse.h>
 #include <TMCProcess.h>
 #include <TPDGCode.h>
 #include <TString.h>
@@ -260,10 +259,10 @@ struct MultE {
 };
 
 static constexpr TrackSelectionFlags::flagtype TrackSelectionITS =
-  TrackSelectionFlags::kITSNCls | TrackSelectionFlags::kITSChi2NDF |
+  static_cast<uint32_t>(TrackSelectionFlags::kITSNCls) | TrackSelectionFlags::kITSChi2NDF |
   TrackSelectionFlags::kITSHits;
 static constexpr TrackSelectionFlags::flagtype TrackSelectionTPC =
-  TrackSelectionFlags::kTPCNCls |
+  static_cast<uint32_t>(TrackSelectionFlags::kTPCNCls) |
   TrackSelectionFlags::kTPCCrossedRowsOverNCls |
   TrackSelectionFlags::kTPCChi2NDF;
 static constexpr TrackSelectionFlags::flagtype TrackSelectionDCA =
