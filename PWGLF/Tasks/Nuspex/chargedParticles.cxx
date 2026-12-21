@@ -80,14 +80,25 @@ o2::common::core::MetadataHelper metadataInfo; // ao2d metadata (production, pas
 //--------------------------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------------------------
 struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): one task instance, member order kept readable
+  // bit tests and masks with unsigned operands
+  template <typename T>
+  static constexpr bool hasBit(T mask, int bit)
+  {
+    return ((static_cast<uint64_t>(mask) >> static_cast<unsigned>(bit)) & 1u) != 0;
+  }
+  template <typename T = uint64_t>
+  static constexpr T bitOf(int bit)
+  {
+    return static_cast<T>(uint64_t{1} << static_cast<unsigned>(bit));
+  }
   // pcc repetitions: floor(weight) + 1 with probability frac(weight)
   // random number = hash of the particle -> same for all loops, reproducible, independent of processing order
   static uint64_t splitMix64(uint64_t x)
   {
     x += 0x9e3779b97f4a7c15ULL;
-    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-    return x ^ (x >> 31);
+    x = (x ^ (x >> 30u)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27u)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31u);
   }
   template <typename P>
   double getParticleUniform(const P& particle) const
@@ -97,7 +108,7 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
       hash = splitMix64(hash ^ std::bit_cast<uint32_t>(val));
     }
     hash = splitMix64(hash ^ static_cast<uint32_t>(particle.pdgCode()));
-    return std::ldexp(static_cast<double>(hash >> 11), -53); // uniform in [0, 1)
+    return std::ldexp(static_cast<double>(hash >> 11u), -53); // uniform in [0, 1)
   }
   template <typename P>
   uint32_t getNRepetitons(float scalingFactor, const P& particle) const
@@ -149,13 +160,13 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   {
     static_for<0, kNClasses - 1>([&](auto i) {
       constexpr int Dir = i.value;
-      if (((enabledDirs >> Dir) & 1) != 0) {
+      if (hasBit(enabledDirs, Dir)) {
         f(std::integral_constant<int, Dir>{});
       }
     });
   }
   // is the current mc event in the class of output directory dir
-  bool isInDir(int dir) const { return ((vars.classMask >> dir) & 1) != 0; }
+  bool isInDir(int dir) const { return hasBit(vars.classMask, dir); }
   static constexpr int NStagesMC = 9;
   static constexpr int NLayersITS = 7;
   std::string metaLabel;      // qa: ao2d metadata label
@@ -442,10 +453,10 @@ void ChargedParticles::init(InitContext& ic)
         cls = c;
       }
     }
-    if (cls < 0 || ((classes >> cls) & 1) != 0) {
+    if (cls < 0 || hasBit(classes, cls)) {
       LOGP(fatal, "unknown or duplicate event class '{}' in eventClasses (fiducial, inelgt0, triggered, inel)", name);
     }
-    classes |= (1 << cls);
+    classes |= bitOf<uint8_t>(cls);
     ++nClasses;
   }
   if (nClasses == 0) {
@@ -479,17 +490,17 @@ void ChargedParticles::init(InitContext& ic)
     if (bit < 0) {
       LOGP(fatal, "unknown event selection bit '{}' in evSelBits", name);
     }
-    evSelMask |= (1ULL << bit);
+    evSelMask |= bitOf(bit);
     evSelBitList.push_back(bit);
   }
   // run 3 pb-pb: both zn in time, as zdctime in the run 2 physics selection (part of kINT7): removes electromagnetic
   // and other non-hadronic events; data only, the mc has no zdc (efficiency taken as 1, as in run 2)
   if (isRun3 && collisionSystem.value == "PbPb") {
     const int bit = aod::evsel::kIsBBZAC;
-    if (((evSelMask >> bit) & 1ULL) != 0) {
+    if (hasBit(evSelMask, bit)) {
       LOGP(fatal, "evSelBits: {} is applied to pb-pb data by default (data only); in evSelBits it would reject every mc event", aod::evsel::selectionLabels[bit]);
     }
-    evSelMaskDataOnly |= (1ULL << bit);
+    evSelMaskDataOnly |= bitOf(bit);
     evSelBitList.push_back(bit);
   }
   // event selection variations: one more bit on top of the configured ones
@@ -498,10 +509,10 @@ void ChargedParticles::init(InitContext& ic)
     if (!isRun3) {
       LOGP(fatal, "systMode {} (event selection variation) exists only for run 3", systMode.value);
     }
-    if (((evSelMask >> bit) & 1ULL) != 0) {
+    if (hasBit(evSelMask, bit)) {
       LOGP(fatal, "systMode {}: {} is already in evSelBits (variation would equal nominal)", systMode.value, aod::evsel::selectionLabels[bit]);
     }
-    evSelMask |= (1ULL << bit);
+    evSelMask |= bitOf(bit);
     evSelBitList.push_back(bit);
   }
 
@@ -637,7 +648,7 @@ void ChargedParticles::init(InitContext& ic)
     // track cut qa: n-1 and cumulative per single cut of the selection mask, n-1 dca distributions (no dca cut)
     // (nominal only, so the mask does not contain a varied cut yet)
     for (int i = 0; i < static_cast<int>(TrackSelection::TrackCuts::kNCuts); ++i) {
-      if ((trackSelMask & (1 << i)) != 0) {
+      if (hasBit(trackSelMask, i)) {
         trackCutBits.push_back(i);
       }
     }
@@ -701,7 +712,7 @@ void ChargedParticles::init(InitContext& ic)
     }
     // class-dependent histograms: one subfolder per class
     for (int d = 0; d < kNClasses; ++d) {
-      if (((enabledDirs >> d) & 1) == 0) {
+      if (!hasBit(enabledDirs, d)) {
         continue;
       }
       const std::string dir(ClassDir[d]);
@@ -853,10 +864,10 @@ void ChargedParticles::init(InitContext& ic)
     LOGP(fatal, "undefined systMode {} (valid: 100-107, 111-117, 120-121, 130-133)", systMode.value);
   }
   isCutVar = (cutVarFlag != 0) || (systMode == kSystDownTPCFracSharedCls);
-  trackSelMask &= (~cutVarFlag);
+  trackSelMask &= static_cast<uint16_t>(~static_cast<uint32_t>(cutVarFlag));
 
   // own dca cuts replace the dca bits of the central track selection
-  trackSelMask &= ~(TrackSelectionFlags::kDCAxy | TrackSelectionFlags::kDCAz);
+  trackSelMask &= static_cast<uint16_t>(~static_cast<uint32_t>(TrackSelectionFlags::kDCAxy | TrackSelectionFlags::kDCAz));
   float nSigmaXY = NSigmaDcaXY;
   float nSigmaZ = NSigmaDcaZ;
   if (systMode == kSystDownDCAxy) {
@@ -1064,7 +1075,7 @@ bool ChargedParticles::isItsOnlyCandidate(const T& track, bool applyDcaCuts)
   if (track.hasTPC() || std::abs(track.eta()) >= etaCut || track.pt() <= ptMin || track.pt() >= ptMax || !isInMultWindow(track.pt())) {
     return false;
   }
-  constexpr uint32_t TpcBits = TrackSelectionFlags::kTPCNCls | TrackSelectionFlags::kTPCCrossedRows | TrackSelectionFlags::kTPCCrossedRowsOverNCls | TrackSelectionFlags::kTPCChi2NDF | TrackSelectionFlags::kTPCRefit;
+  constexpr uint32_t TpcBits = static_cast<uint32_t>(TrackSelectionFlags::kTPCNCls) | TrackSelectionFlags::kTPCCrossedRows | TrackSelectionFlags::kTPCCrossedRowsOverNCls | TrackSelectionFlags::kTPCChi2NDF | TrackSelectionFlags::kTPCRefit;
   if (((~static_cast<uint32_t>(track.trackCutFlag())) & trackSelMask & ~TpcBits) != 0) {
     return false;
   }
@@ -1181,7 +1192,7 @@ bool ChargedParticles::isRun2PhysicsSelected(const C& collision, int runNumber)
     // int1 selection of the event selection (sel1, not stored there)
     const uint64_t sel = collision.selection_raw();
     return std::ranges::all_of(std::array{aod::evsel::kIsINT1, aod::evsel::kNoBGV0A, aod::evsel::kNoBGV0C, aod::evsel::kNoTPCLaserWarmUp, aod::evsel::kNoTPCHVdip},
-                               [sel](int bit) { return ((sel >> bit) & 1ULL) != 0; });
+                               [sel](int bit) { return hasBit(sel, bit); });
   }
   return collision.sel7();
 }
@@ -1224,10 +1235,10 @@ void ChargedParticles::initEventMC(const C& collision, const P& particles)
   vars.isReadOutMC = !isRun3 || bc.selection_bit(aod::evsel::kNoTimeFrameBorder);
   vars.classMask = 0;
   if (vars.isGoodZPosMC && vars.isReadOutMC) {
-    vars.classMask |= (vars.multTrue > 0) ? (1 << kFiducial) : 0;
-    vars.classMask |= vars.isINELGT0EventMC ? (1 << kINELGT0) : 0;
-    vars.classMask |= vars.isTriggeredMC ? (1 << kTriggered) : 0;
-    vars.classMask |= (1 << kINEL); // all generated events
+    vars.classMask |= (vars.multTrue > 0) ? bitOf<uint8_t>(kFiducial) : uint8_t{0};
+    vars.classMask |= vars.isINELGT0EventMC ? bitOf<uint8_t>(kINELGT0) : uint8_t{0};
+    vars.classMask |= vars.isTriggeredMC ? bitOf<uint8_t>(kTriggered) : uint8_t{0};
+    vars.classMask |= bitOf<uint8_t>(kINEL); // all generated events
   }
 }
 
@@ -1250,7 +1261,7 @@ void ChargedParticles::fillTrackCutQA(const T& track)
   const bool ownDcaXY = passesDcaXY(track);
   const bool ownDcaZ = passesDcaZ(track);
   const auto passes = [&](int bit) { // dca bits: own cuts
-    return bit == dcaXYBit ? ownDcaXY : (bit == dcaZBit ? ownDcaZ : (flags & (1 << bit)) != 0);
+    return bit == dcaXYBit ? ownDcaXY : (bit == dcaZBit ? ownDcaZ : hasBit(flags, bit));
   };
   int nFailed = 0;
   int failedBit = -1;
@@ -1267,10 +1278,10 @@ void ChargedParticles::fillTrackCutQA(const T& track)
       histos.fill(HIST("QA/tracks/trackCuts"), pt, k + 1); // passes all other cuts
     }
   }
-  const auto dcaMask = (1 << static_cast<int>(TrackSelection::TrackCuts::kDCAxy)) | (1 << static_cast<int>(TrackSelection::TrackCuts::kDCAz));
+  const auto dcaMask = bitOf(dcaXYBit) | bitOf(dcaZBit);
   bool passesWoDca = true;
   for (const auto& bit : trackCutBits) {
-    if (!((1 << bit) & dcaMask) && !passes(bit)) {
+    if (!hasBit(dcaMask, bit) && !passes(bit)) {
       passesWoDca = false;
     }
   }
@@ -1310,7 +1321,7 @@ void ChargedParticles::fillTrackQA(const T& track)
   histos.fill(HIST("QA/tracks/itsNCls"), track.itsNCls());
   histos.fill(HIST("QA/tracks/itsNClsVsPt"), track.pt(), track.itsNCls());
   for (int i = 0; i < NLayersITS; ++i) {
-    if (track.itsClusterMap() & (1 << i)) {
+    if (hasBit(track.itsClusterMap(), i)) {
       histos.fill(HIST("QA/tracks/itsHits"), i);
     }
   }
@@ -1402,8 +1413,8 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
   evSelRun->Fill(evSelRunLabel.c_str(), stage, 1.);
   bool passes = true;
   for (const auto& bit : evSelBitList) {
-    const bool isDataOnlyInMC = IS_MC && ((evSelMaskDataOnly >> bit) & 1ULL);
-    passes = passes && (isDataOnlyInMC || ((collision.selection_raw() >> bit) & 1ULL));
+    const bool isDataOnlyInMC = IS_MC && hasBit(evSelMaskDataOnly, bit);
+    passes = passes && (isDataOnlyInMC || hasBit(collision.selection_raw(), bit));
     ++stage;
     if (passes) {
       histos.fill(HIST("QA/events/eventSelection"), stage);
@@ -1464,7 +1475,7 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
   };
   fillBit(aod::evsel::kNsel); // sel8 (run 2: kINT7 and sel7)
   for (int i = 0; i < aod::evsel::kNsel; ++i) {
-    if ((selection >> i) & 1ULL) {
+    if (hasBit(selection, i)) {
       fillBit(i);
     }
   }
@@ -1600,9 +1611,9 @@ void ChargedParticles::fillOriginQA(const T& tracks)
     if (!vars.isChargedPrimary) {
       return kOriginSecondary;
     }
-    constexpr uint16_t ItsTpcMismatch = 1u << 13; // bits of mcMask
-    constexpr uint16_t ItsLayerMismatch = 0x7Fu;  // bits 0-6: cluster of another particle in its layer 0-6
-    constexpr uint16_t FakeLabel = 1u << 15;      // fake label of the outermost detector: its for its-only tracks (tof if matched)
+    constexpr uint16_t ItsTpcMismatch = 1u << 13u; // bits of mcMask
+    constexpr uint16_t ItsLayerMismatch = 0x7Fu;   // bits 0-6: cluster of another particle in its layer 0-6
+    constexpr uint16_t FakeLabel = 1u << 15u;      // fake label of the outermost detector: its for its-only tracks (tof if matched)
     if ((track.mcMask() & ItsTpcMismatch) != 0) {
       return kOriginPrimaryWrongMatch;
     }
