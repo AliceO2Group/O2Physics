@@ -159,7 +159,7 @@ inline bool configureCandidatePreselection(AnalysisCompositeCut& preselection, c
   if (!cutsJSON.empty()) {
     auto cuts = dqcuts::getCutsFromJSON(cutsJSON.c_str());
 
-    for (auto* cut : cuts) {
+    for (const auto& cut : cuts) {
       std::unique_ptr<AnalysisCut> ownedCut(cut);
       preselection.addCut(ownedCut.get());
     }
@@ -1703,12 +1703,10 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
 
     const auto requiredMask = cfgRequiredTrackCutMask.value;
     const auto nTrackCuts = objArray->GetEntries();
+    constexpr int MaxNCuts = 32;
 
-    if (nTrackCuts < 32 && (requiredMask >> nTrackCuts) != 0u) {
-      LOGF(fatal,
-           "cfgRequiredTrackCutMask (%u) contains bits "
-           "which are not defined by the track selection!",
-           requiredMask);
+    if (nTrackCuts < MaxNCuts && (requiredMask >> nTrackCuts) != 0u) {
+      LOGF(fatal, "cfgRequiredTrackCutMask (%u) contains bits " "which are not defined by the track selection!", requiredMask);
     }
 
     // Get the common leg cuts
@@ -1920,9 +1918,9 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
         } // end if (MC signals)
       }
 
-      constexpr float lambdaCThreshold = o2::constants::physics::MassProton + o2::constants::physics::MassKaonCharged + o2::constants::physics::MassPionCharged;
+      constexpr float LambdaCThreshold = o2::constants::physics::MassProton + o2::constants::physics::MassKaonCharged + o2::constants::physics::MassPionCharged;
 
-      if (!std::isfinite(cfgLambdaCMassMax.value) || (cfgLambdaCMassMax.value > 0.f && cfgLambdaCMassMax.value < lambdaCThreshold)) {
+      if (!std::isfinite(cfgLambdaCMassMax.value) || (cfgLambdaCMassMax.value > 0.f && cfgLambdaCMassMax.value < LambdaCThreshold)) {
         LOGF(fatal, "Invalid cfgLambdaCMassMax: %g", cfgLambdaCMassMax.value);
       }
     }
