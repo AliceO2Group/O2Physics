@@ -218,7 +218,7 @@ struct doubleOmegaTrackIndexSkimCreator {
   std::array<float, kNTrackClasses> mlThreshold{};
 
   int mRunNumber = 0;
-  std::mt19937 mRandom;
+  std::mt19937 mRandom{std::random_device{}()}; // reseeded in init (randomSeed)
   std::uniform_real_distribution<float> mUniform{0.f, 1.f};
   std::unordered_map<int64_t, Role> mRoles; // MC particle index -> role, per dataframe
   std::unordered_set<int64_t> mAcceptedMcCollisions;

@@ -1676,7 +1676,7 @@ struct doubleOmegaTreeCreator {
     if (mcOpts.storeSignal) {
       for (const auto& mcParticle : mcParticles) {
         DoubleOmegaMCInfo mcInfo;
-        if (!getGeneratedMCInfo(mcInfo, mcParticle)) {
+        if (!getGeneratedMCInfo(mcInfo, mcParticle, mcParticles)) {
           continue;
         }
 
