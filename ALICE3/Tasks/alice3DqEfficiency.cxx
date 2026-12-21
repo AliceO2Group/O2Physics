@@ -1657,13 +1657,6 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
       fPairCutNames.push_back(objArrayPairCuts->At(j)->GetName());
     }
 
-    const auto requiredMask = cfgRequiredTrackCutMask.value;
-    const auto nTrackCuts = objArray->GetEntries();
-
-    if (nTrackCuts < 32 && (requiredMask >> nTrackCuts) != 0u) {
-      LOGF(fatal, "cfgRequiredTrackCutMask (%u) contains bits " "which are not defined by the track selection!", requiredMask);
-    }
-
     // Setting the MC rec signal names
     TString sigNamesStr = cfgBarrelMCRecSignals.value;
     std::unique_ptr<TObjArray> objRecSigArray(sigNamesStr.Tokenize(","));
@@ -1705,6 +1698,17 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
       }
     }
     std::unique_ptr<TObjArray> objArray(tempCutsStr.Tokenize(","));
+
+    const auto requiredMask = cfgRequiredTrackCutMask.value;
+    const auto nTrackCuts = objArray->GetEntries();
+
+    if (nTrackCuts < 32 && (requiredMask >> nTrackCuts) != 0u) {
+      LOGF(fatal,
+           "cfgRequiredTrackCutMask (%u) contains bits "
+           "which are not defined by the track selection!",
+           requiredMask);
+    }
+
     // Get the common leg cuts
     int commonCutIdx = -1;
     TString commonNamesStr = cfgCommonTrackCuts.value;
@@ -2237,8 +2241,44 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
 
       // Based on triplet type, make suitable combinations of the partitions
       if (tripletType == VarManager::kTripleCandidateToPKPi) {
-        for (const auto& [a1, a2, a3] : combinations(soa::CombinationsFullIndexPolicy(groupedLegAAssocs, groupedLegBAssocs, groupedLegCAssocs))) {
-          readTriplet<TThreeProngFitter>(a1, a2, a3, tracks, event, tripletType);
+        // Partition associations by the charge of their linked tracks.
+        auto partitionByCharge = [](auto const& groupedAssocs) {
+          std::array<std::vector<decltype(groupedAssocs.begin())>, 2> partitions;
+
+          partitions[0].reserve(groupedAssocs.size() / 2);
+          partitions[1].reserve(groupedAssocs.size() / 2);
+
+          for (const auto& assoc : groupedAssocs) {
+            const auto sign = assoc.template reA3Track_as<TTracks>().sign();
+
+            if (sign == -1) {
+              partitions[0].push_back(assoc);
+            } else if (sign == 1) {
+              partitions[1].push_back(assoc);
+            }
+          }
+
+          return partitions;
+        };
+
+        const auto [kaonsNegative, kaonsPositive] = partitionByCharge(groupedLegBAssocs);
+        const auto [pionsNegative, pionsPositive] = partitionByCharge(groupedLegCAssocs);
+
+        for (const auto& a1 : groupedLegAAssocs) {
+          const auto sign = a1.template reA3Track_as<TTracks>().sign();
+
+          if (sign != 1 && sign != -1) {
+            continue;
+          }
+
+          const auto& kaons = sign == 1 ? kaonsNegative : kaonsPositive;
+          const auto& pions = sign == 1 ? pionsPositive : pionsNegative;
+
+          for (const auto& a2 : kaons) {
+            for (const auto& a3 : pions) {
+              readTriplet<TThreeProngFitter>(a1, a2, a3, tracks, event, tripletType);
+            }
+          }
         }
       } else if (tripletType == VarManager::kTripleCandidateToKPiPi) {
         for (const auto& a1 : groupedLegAAssocs) {
