@@ -4735,6 +4735,28 @@ AnalysisCut* o2::aod::dqcuts::getAnalysisCut(const char* cutName)
     return cut;
   }
 
+  // Standard MC event cuts
+  if (nameStr == "eventMCINELGt0") {
+    cut->addCut(VarManager::kMultMCNParticlesEta10, 0.5f, 1.e6f);
+    return cut;
+  }
+
+  if (nameStr == "eventMCINELGt1") {
+    cut->addCut(VarManager::kMultMCNParticlesEta10, 1.5f, 1.e6f);
+    return cut;
+  }
+
+  if (nameStr == "eventMCVtxZ") {
+    cut->addCut(VarManager::kMCVtxZ, -10.f, 10.f);
+    return cut;
+  }
+
+  if (nameStr == "eventMCINELGt0VtxZ") {
+    cut->addCut(VarManager::kMultMCNParticlesEta10, 0.5f, 1.e6f);
+    cut->addCut(VarManager::kMCVtxZ, -10.f, 10.f);
+    return cut;
+  }
+
   // ---------------------------------------------------
   // Barrel track kine cuts
   if (nameStr == "negTrack") {
