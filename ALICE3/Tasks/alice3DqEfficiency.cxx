@@ -483,13 +483,13 @@ struct Alice3DqEfficiencyAnalysisTrackSelection {
         fHistMan->FillHistClass("AssocsBarrel_BeforeCuts", dqefficiency_helpers::varValues());
       }
 
-      uint32_t iCut = 0;
+      int icut = 0;
       auto filterMap = static_cast<uint32_t>(0);
-      for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, iCut++) {
+      for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, icut++) {
         if ((*cut)->isSelected(dqefficiency_helpers::varValues())) {
-          filterMap |= (static_cast<uint32_t>(1) << iCut);
+          filterMap |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
           if (cfgQA) {
-            fHistMan->FillHistClass(fHistNamesReco[iCut], dqefficiency_helpers::varValues());
+            fHistMan->FillHistClass(fHistNamesReco[icut], dqefficiency_helpers::varValues());
           }
         }
       } // end loop over cuts
@@ -505,7 +505,7 @@ struct Alice3DqEfficiencyAnalysisTrackSelection {
             // mcDecision |= (static_cast<uint32_t>(1) << isig);
             //  loop over cuts and fill histograms for the cuts that are fulfilled
             for (unsigned int icut = 0; icut < fTrackCuts.size(); icut++) {
-              if ((filterMap & (static_cast<uint32_t>(1) << icut)) != 0u) {
+              if ((filterMap & (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut))) != 0u) {
                 if (isCorrectAssoc) {
                   fHistMan->FillHistClass(fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig].Data(), dqefficiency_helpers::varValues());
                 } else {
@@ -665,10 +665,10 @@ struct Alice3DqEfficiencyAnalysisPrefilterSelection {
       if (objArray->FindObject(prefilterTrackCutStr.Data()) == nullptr) {
         LOG(fatal) << " Prefilter track cut not among the cuts calculated by the track-selection task! ";
       }
-      for (uint32_t icut = 0; icut < objArray->GetEntries(); ++icut) {
+      for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
         TString tempStr = objArray->At(icut)->GetName();
         if (objArrayTrackCuts->FindObject(tempStr.Data()) != nullptr) {
-          fPrefilterMask |= (static_cast<uint32_t>(1) << icut);
+          fPrefilterMask |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
         }
         if (tempStr.CompareTo(cfgPrefilterTrackCut.value) == 0) {
           fPrefilterCutBit = icut;
@@ -931,12 +931,12 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
       // tokenize and loop over the barrel cuts produced by the barrel track selection task
       std::unique_ptr<TObjArray> objArray(tempCutsStr.Tokenize(","));
       fNCutsBarrel = objArray->GetEntries();
-      for (uint32_t icut = 0; icut < objArray->GetEntries(); ++icut) {
+      for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
         TString tempStr = objArray->At(icut)->GetName();
         // if the current barrel selection cut is required in this task, then switch on the corresponding bit in the mask
         // and assign histogram directories
         if (objArrayTrackCuts->FindObject(tempStr.Data()) != nullptr) {
-          fTrackFilterMask |= (static_cast<uint32_t>(1) << icut);
+          fTrackFilterMask |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
 
           if (fEnableBarrelHistos) {
             // assign the pair hist directories for the current cut
@@ -1145,8 +1145,8 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
         bool isAmbiInBunch = false;
         bool isAmbiOutOfBunch = false;
 
-        for (uint32_t icut = 0; icut < ncuts; icut++) {
-          if ((twoTrackFilter & (static_cast<uint32_t>(1) << icut)) != 0u) {
+        for (int icut = 0; icut < ncuts; icut++) {
+          if ((twoTrackFilter & (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut))) != 0u) {
             isAmbiInBunch = ((twoTrackFilter & (static_cast<uint32_t>(1) << 28u)) != 0u) || ((twoTrackFilter & (static_cast<uint32_t>(1) << 29u)) != 0u);
             isAmbiOutOfBunch = ((twoTrackFilter & (static_cast<uint32_t>(1) << 30u)) != 0u) || ((twoTrackFilter & (static_cast<uint32_t>(1) << 31u)) != 0u);
             if (sign1 * sign2 < 0) {                                                                 // +- pairs
@@ -1720,7 +1720,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     if (!commonNamesStr.IsNull()) { // if common track cuts
       std::unique_ptr<TObjArray> objArrayCommon(commonNamesStr.Tokenize(","));
       fNCommonTrackCuts = objArrayCommon->GetEntries();
-      for (uint32_t icut = 0; icut < fNCommonTrackCuts; ++icut) {
+      for (int icut = 0; icut < fNCommonTrackCuts; ++icut) {
         commonCutIdx = objArray->IndexOf(objArrayCommon->At(icut));
         if (commonCutIdx >= 0) {
           const uint32_t commonCutBit = 1u << static_cast<uint32_t>(commonCutIdx);
@@ -2019,10 +2019,10 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
         uint32_t twoTrackCommonFilter = 0;
         bool isPairIdWrong = false;
 
-        for (uint32_t icut = 0; icut < fNLegCuts; ++icut) {
+        for (int icut = 0; icut < fNLegCuts; ++icut) {
           // Find leg pair definitions both candidates participate in
           if (((a1.isBarrelSelected_raw() & fConstructedLegAFilterMasksMap[icut]) != 0u) && ((a2.isBarrelSelected_raw() & fConstructedLegBFilterMasksMap[icut]) != 0u)) {
-            twoTrackFilter |= static_cast<uint32_t>(1) << icut;
+            twoTrackFilter |= static_cast<uint32_t>(1) << static_cast<uint32_t>(icut);
             // If the supposed pion passes a kaon cut, this is a K+K-. Skip it.
             if (cfgSkipAmbiguousIdCombinations.value) {
               if ((a2.isBarrelSelected_raw() & fLegAFilterMask) != 0u) {
@@ -2093,8 +2093,8 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
 
         // Fill histograms
         bool isAmbi = false;
-        for (uint32_t icut = 0; icut < fNLegCuts; icut++) {
-          if ((twoTrackFilter & (static_cast<uint32_t>(1) << icut)) != 0u) {
+        for (int icut = 0; icut < fNLegCuts; icut++) {
+          if ((twoTrackFilter & (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut))) != 0u) {
             isAmbi = ((twoTrackFilter & (static_cast<uint32_t>(1) << 30u)) != 0u) || ((twoTrackFilter & (static_cast<uint32_t>(1) << 31u)) != 0u);
             if (sign1 * sign2 < 0) {                                                                                             // +- pairs
               fHistMan->FillHistClass(Form("PairsBarrelSEPM_%s", fLegCutNames[icut].Data()), dqefficiency_helpers::varValues()); // reconstructed, unmatched
@@ -2344,10 +2344,10 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
 
     uint32_t threeTrackFilter = 0;
     uint32_t threeTrackCommonFilter = 0;
-    for (uint32_t icut = 0; icut < fNLegCuts; ++icut) {
+    for (int icut = 0; icut < fNLegCuts; ++icut) {
       // Find out which leg cut combinations the triplet passes
       if ((a1.isBarrelSelected_raw() & fConstructedLegAFilterMasksMap[icut]) && (a2.isBarrelSelected_raw() & fConstructedLegBFilterMasksMap[icut]) && (a3.isBarrelSelected_raw() & fConstructedLegCFilterMasksMap[icut])) {
-        threeTrackFilter |= (static_cast<uint32_t>(1) << icut);
+        threeTrackFilter |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
         if (tripletType == VarManager::kTripleCandidateToPKPi && cfgSkipAmbiguousIdCombinations.value) {
           // Check if the supposed pion passes as a proton or kaon, if so, skip this triplet. It is pKp or pKK.
           if ((a3.isBarrelSelected_raw() & fLegAFilterMask) || (a3.isBarrelSelected_raw() & fLegBFilterMask)) {
@@ -2433,7 +2433,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     bool isAmbi = false;
     for (int icut = 0; icut < fNLegCuts; icut++) {
       isAmbi = (threeTrackFilter & (static_cast<uint32_t>(1) << 29)) || (threeTrackFilter & (static_cast<uint32_t>(1) << 30)) || (threeTrackFilter & (static_cast<uint32_t>(1) << 31));
-      if (threeTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+      if (threeTrackFilter & (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut))) {
         fHistMan->FillHistClass(Form("TripletsBarrelSE_%s", fLegCutNames[icut].Data()), dqefficiency_helpers::varValues());
         for (unsigned int isig = 0; isig < fRecMCSignals.size(); isig++) { // loop over MC signals
           if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
