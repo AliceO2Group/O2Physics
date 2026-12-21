@@ -37,6 +37,7 @@
 #include <Framework/runDataProcessing.h>
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
+#include <Math/Vector4Dfwd.h>
 #include <THashList.h>
 #include <TString.h>
 
@@ -483,13 +484,13 @@ struct Alice3DqEfficiencyAnalysisTrackSelection {
         fHistMan->FillHistClass("AssocsBarrel_BeforeCuts", dqefficiency_helpers::varValues());
       }
 
-      int icut = 0;
+      int iCut = 0;
       auto filterMap = static_cast<uint32_t>(0);
-      for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, icut++) {
+      for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, iCut++) {
         if ((*cut)->isSelected(dqefficiency_helpers::varValues())) {
-          filterMap |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
+          filterMap |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(iCut));
           if (cfgQA) {
-            fHistMan->FillHistClass(fHistNamesReco[icut], dqefficiency_helpers::varValues());
+            fHistMan->FillHistClass(fHistNamesReco[iCut], dqefficiency_helpers::varValues());
           }
         }
       } // end loop over cuts
@@ -2395,13 +2396,13 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
 
     // store the ambiguity of the three legs in the last 3 digits of the two-track filter
     if (t1.barrelAmbiguityInBunch() > 1 || t1.barrelAmbiguityOutOfBunch() > 1) {
-      threeTrackFilter |= (static_cast<uint32_t>(1) << 29);
+      threeTrackFilter |= (static_cast<uint32_t>(1) << 29u);
     }
     if (t2.barrelAmbiguityInBunch() > 1 || t2.barrelAmbiguityOutOfBunch() > 1) {
-      threeTrackFilter |= (static_cast<uint32_t>(1) << 30);
+      threeTrackFilter |= (static_cast<uint32_t>(1) << 30u);
     }
     if (t3.barrelAmbiguityInBunch() > 1 || t3.barrelAmbiguityOutOfBunch() > 1) {
-      threeTrackFilter |= (static_cast<uint32_t>(1) << 31);
+      threeTrackFilter |= (static_cast<uint32_t>(1) << 31u);
     }
 
     VarManager::FillTriple(t1, t2, t3, dqefficiency_helpers::varValues(), tripletType);
@@ -2415,7 +2416,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     }
 
     // run MC matching for this triplet
-    int iSigMc = 0;
+    uint32_t iSigMc = 0;
     mcDecision = 0;
     for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, iSigMc++) {
       if (t1.has_reA3MCTrack() && t2.has_reA3MCTrack() && t3.has_reA3MCTrack()) {
@@ -2432,7 +2433,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     // Fill histograms
     bool isAmbi = false;
     for (int icut = 0; icut < fNLegCuts; icut++) {
-      isAmbi = (threeTrackFilter & (static_cast<uint32_t>(1) << 29)) || (threeTrackFilter & (static_cast<uint32_t>(1) << 30)) || (threeTrackFilter & (static_cast<uint32_t>(1) << 31));
+      isAmbi = (threeTrackFilter & (static_cast<uint32_t>(1) << 29u)) || (threeTrackFilter & (static_cast<uint32_t>(1) << 30u)) || (threeTrackFilter & (static_cast<uint32_t>(1) << 31u));
       if (threeTrackFilter & (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut))) {
         fHistMan->FillHistClass(Form("TripletsBarrelSE_%s", fLegCutNames[icut].Data()), dqefficiency_helpers::varValues());
         for (unsigned int isig = 0; isig < fRecMCSignals.size(); isig++) { // loop over MC signals
