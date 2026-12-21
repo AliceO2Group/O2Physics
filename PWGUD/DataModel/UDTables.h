@@ -21,6 +21,7 @@
 #ifndef PWGUD_DATAMODEL_UDTABLES_H_
 #define PWGUD_DATAMODEL_UDTABLES_H_
 
+#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
@@ -33,8 +34,6 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
-
-// using namespace o2::aod::evsel;
 
 namespace o2::aod
 {
@@ -130,12 +129,12 @@ DECLARE_SOA_COLUMN(VtxITSTPC, vtxITSTPC, int);
 DECLARE_SOA_BITMAP_COLUMN(Rct, rct, 32);             //! run condition table mask
 DECLARE_SOA_BITMAP_COLUMN(RecoFlags, recoFlags, 64); //! all selection flags
 
-// DECLARE_SOA_DYNAMIC_COLUMN(IsNoCollRofStrict, isNoCollRofStrict,
-//                            [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, evsel::kNoCollInRofStrict); });
-// DECLARE_SOA_DYNAMIC_COLUMN(IsGoodITSLayersAll, isGoodITSLayersAll,
-//                            [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, evsel::kIsGoodITSLayersAll); });
-// DECLARE_SOA_DYNAMIC_COLUMN(IsVertexTOFmatched, isVertexTOFmatched,
-//                            [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, evsel::kIsVertexTOFmatched); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsNoCollRofStrict, isNoCollRofStrict,
+                           [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, o2::aod::evsel::kNoCollInRofStrict); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsGoodITSLayersAll, isGoodITSLayersAll,
+                           [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, o2::aod::evsel::kIsGoodITSLayersAll); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsVertexTOFmatched, isVertexTOFmatched,
+                           [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, o2::aod::evsel::kIsVertexTOFmatched); });
 
 // Gap Side Information
 DECLARE_SOA_COLUMN(GapSide, gapSide, uint8_t); // 0 for side A, 1 for side C, 2 for both sides (or use an enum for better readability)
