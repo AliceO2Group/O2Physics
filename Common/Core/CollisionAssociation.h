@@ -153,7 +153,7 @@ class CollisionAssociation
     auto track = trackBegin;
     for (; track != tracks.end(); ++track) {
       int64_t trackBC = -1;
-      if (track.has_collision()) {
+      if (track.has_collision() && collisions.size() > 0) {
         trackBC = track.collision().bc().globalBC();
       } else if (mIncludeUnassigned) {
         for (const auto& ambTrack : ambiguousTracks) {

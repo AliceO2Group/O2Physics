@@ -82,7 +82,7 @@ struct testPV {
   }
 
   int mRunNumber{0};
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   template <bool isTriggerAnalysis, typename TBC>
   void initCCDB(TBC const& bc)

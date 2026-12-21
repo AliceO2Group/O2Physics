@@ -118,14 +118,14 @@ struct AnalysisEventSelection {
   Configurable<std::string> fConfigAddEventHistogram{"cfgAddEventHistogram", "", "Comma separated list of histograms"};
   Configurable<bool> fConfigQA{"cfgQA", false, "If true, fill QA histograms"};
 
-  HistogramManager* fHistMan;
-  AnalysisCompositeCut* fEventCut;
+  HistogramManager* fHistMan{};
+  AnalysisCompositeCut* fEventCut{};
 
   void init(o2::framework::InitContext&)
   {
     fEventCut = new AnalysisCompositeCut(true);
     TString eventCutStr = fConfigEventCuts.value;
-    fEventCut->AddCut(dqcuts::GetAnalysisCut(eventCutStr.Data()));
+    fEventCut->addCut(dqcuts::getAnalysisCut(eventCutStr.Data()));
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
 
     VarManager::SetDefaultVarNames();
@@ -155,7 +155,7 @@ struct AnalysisEventSelection {
     if (fConfigQA) {
       fHistMan->FillHistClass("Event_BeforeCuts", VarManager::fgValues); // automatically fill all the histograms in the class Event
     }
-    if (fEventCut->IsSelected(VarManager::fgValues)) {
+    if (fEventCut->isSelected(VarManager::fgValues)) {
       if (fConfigQA) {
         fHistMan->FillHistClass("Event_AfterCuts", VarManager::fgValues);
       }
@@ -201,7 +201,7 @@ struct AnalysisTrackSelection {
   Configurable<bool> fConfigQA{"cfgQA", false, "If true, fill QA histograms"};
   Configurable<bool> fConfigMCTruthGen{"cfgMCTruthGen", false, "If true, fill MCTruthGen histograms"};
 
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
   std::vector<AnalysisCompositeCut> fTrackCuts;
   std::vector<MCSignal> fMCSignals; // list of signals to be checked
   std::vector<TString> fHistNamesReco;
@@ -214,7 +214,7 @@ struct AnalysisTrackSelection {
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fTrackCuts.emplace_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fTrackCuts.emplace_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -300,7 +300,7 @@ struct AnalysisTrackSelection {
       // compute track selection and publish the bit map
       int i = 0;
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, i++) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           filterMap |= (static_cast<uint32_t>(1) << i);
           if (fConfigQA && passEvFilter) {
             fHistMan->FillHistClass(fHistNamesReco[i].Data(), VarManager::fgValues);
@@ -432,7 +432,7 @@ struct AnalysisSameEventPairing {
   // TODO:   special AnalysisCuts to be prepared in this direction
   // TODO: cuts on the MC truth information to be added if needed
 
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
   std::vector<std::vector<TString>> fBarrelHistNames;
   std::vector<std::vector<std::vector<TString>>> fBarrelHistNamesMCmatched;
   std::vector<MCSignal> fRecMCSignals;

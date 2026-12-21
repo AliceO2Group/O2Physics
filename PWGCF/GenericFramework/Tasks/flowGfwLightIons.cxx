@@ -186,11 +186,11 @@ struct FlowGfwLightIons {
   Configurable<GFWCorrConfigs> cfgCorrConfig{"cfgCorrConfig", {{"refP {2} refN {-2}", "refP {3} refN {-3}", "refP {4} refN {-4}", "refFull {2 -2}", "refFull {2 2 -2 -2}"}, {"ChGap22", "ChGap32", "ChGap42", "ChFull22", "ChFull24"}, {0, 0, 0, 0, 0}, {15, 1, 1, 0, 0}}, "Configurations for each correlation to calculate"};
 
   //  Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1D* mEfficiency = nullptr;
-    GFWWeights* mAcceptance;
+    GFWWeights* mAcceptance{};
     bool correctionsLoaded = false;
   } cfg;
 
@@ -260,26 +260,25 @@ struct FlowGfwLightIons {
   std::vector<GFW::CorrConfig> corrconfigs;
 
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fSecondAxis;
+  TAxis* fSecondAxis{};
   int lastRun = -1;
   std::vector<int>::iterator firstRunOfCurrentFill;
   std::vector<int> runNumbers;
 
   // Density dependent eff correction
   std::vector<TF1*> funcEff;
-  TH1D* hFindPtBin;
-  TF1* funcV2;
-  TF1* funcV3;
-  TF1* funcV4;
+  TH1D* hFindPtBin{};
+  TF1* funcV2{};
+  TF1* funcV3{};
+  TF1* funcV4{};
   struct DensityCorr {
-    double psi2Est;
-    double psi3Est;
-    double psi4Est;
-    double v2;
-    double v3;
-    double v4;
-    int density;
-    DensityCorr() : psi2Est(0.), psi3Est(0.), psi4Est(0.), v2(0.), v3(0.), v4(0.), density(0) {}
+    double psi2Est{0.};
+    double psi3Est{0.};
+    double psi4Est{0.};
+    double v2{0.};
+    double v3{0.};
+    double v4{0.};
+    int density{0};
   };
 
   // region indices for consistency flag
@@ -302,7 +301,7 @@ struct FlowGfwLightIons {
   TF1* fPtDepDCAxy = nullptr;
 
   o2::framework::expressions::Filter collisionFilter = nabs(aod::collision::posZ) < cfgVtxZ;
-  o2::framework::expressions::Filter trackFilter = nabs(aod::track::eta) < cfgEta && aod::track::pt > cfgPtmin&& aod::track::pt < cfgPtmax && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true)) && (aod::track::itsChi2NCl < cfgChi2PrITSCls) && (aod::track::tpcChi2NCl < cfgChi2PrTPCCls) && nabs(aod::track::dcaZ) < cfgDCAz;
+  o2::framework::expressions::Filter trackFilter = nabs(aod::track::eta) < cfgEta && aod::track::pt > cfgPtmin&& aod::track::pt < cfgPtmax && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (aod::track::itsChi2NCl < cfgChi2PrITSCls) && (aod::track::tpcChi2NCl < cfgChi2PrTPCCls) && nabs(aod::track::dcaZ) < cfgDCAz;
 
   Preslice<aod::Tracks> perCollision = aod::track::collisionId;
   o2::framework::expressions::Filter mcCollFilter = nabs(aod::mccollision::posZ) < cfgVtxZ;
@@ -353,9 +352,10 @@ struct FlowGfwLightIons {
     firstRunOfCurrentFill = o2::analysis::gfw::firstRunsOfFill.begin();
 
     for (int i = 0; i < 4; ++i) { // o2-linter: disable=magic-number (maximum of 4 subevents)
-      if (cfgPtPtGaps->getData()[i][0] < -1. || cfgPtPtGaps->getData()[i][1] < -1.)
+      if (cfgPtPtGaps.value[i][0] < -1. || cfgPtPtGaps.value[i][1] < -1.) {
         continue;
-      o2::analysis::gfw::etagapsPtPt.push_back(std::make_pair(cfgPtPtGaps->getData()[i][0], cfgPtPtGaps->getData()[i][1]));
+      }
+      o2::analysis::gfw::etagapsPtPt.push_back(std::make_pair(cfgPtPtGaps.value[i][0], cfgPtPtGaps.value[i][1]));
     }
 
     for (const auto& [etamin, etamax] : o2::analysis::gfw::etagapsPtPt) {
@@ -369,7 +369,7 @@ struct FlowGfwLightIons {
     std::string sCentralityEstimator = centNamesMap[cfgCentEstimator] + " centrality (%)";
     AxisSpec centAxis = {o2::analysis::gfw::centbinning, sCentralityEstimator.c_str()};
     std::vector<double> nchbinning;
-    int nchskip = (o2::analysis::gfw::nchup - o2::analysis::gfw::nchlow) / o2::analysis::gfw::nchbins;
+    int nchskip = static_cast<int>((o2::analysis::gfw::nchup - o2::analysis::gfw::nchlow) / o2::analysis::gfw::nchbins);
     for (int i = 0; i <= o2::analysis::gfw::nchbins; ++i) {
       nchbinning.push_back(nchskip * i + o2::analysis::gfw::nchlow + 0.5);
     }
@@ -1033,7 +1033,7 @@ struct FlowGfwLightIons {
       densitycorrections.v4 = v4;
       densitycorrections.density = tracks.size();
     }
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, run, densitycorrections, acceptedTracks);
       if (cfgConsistentEventFlag & 1)
@@ -1345,7 +1345,7 @@ struct FlowGfwLightIons {
     if (cfgRunByRun)
       th1sList[run][hEventSel]->Fill(kOccupancy);
 
-    const XAxis xaxis{getCentrality(collision), tracks.size(), (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
     if (cfgTimeDependent && run == *firstRunOfCurrentFill && firstRunOfCurrentFill != o2::analysis::gfw::firstRunsOfFill.end() - 1)
       ++firstRunOfCurrentFill;
 
@@ -1373,7 +1373,7 @@ struct FlowGfwLightIons {
     if (!collision.sel8())
       return;
 
-    const XAxis xaxis{getCentrality(collision), tracks.size(), (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
     if (cfgTimeDependent && run == *firstRunOfCurrentFill && firstRunOfCurrentFill != o2::analysis::gfw::firstRunsOfFill.end() - 1)
       ++firstRunOfCurrentFill;
 
@@ -1406,7 +1406,7 @@ struct FlowGfwLightIons {
       numberOfTracks.emplace_back(groupedTracks.size());
     }
 
-    const XAxis xaxis{centrality, numberOfTracks[0], -1.0};
+    const XAxis xaxis{.centrality = centrality, .multiplicity = numberOfTracks[0], .time = -1.0};
     int run = 0;
     processCollision<kGen>(mcCollision, particles, xaxis, run);
   }
@@ -1416,7 +1416,7 @@ struct FlowGfwLightIons {
   {
     int run = 0;
     registry.fill(HIST("MCGen/impactParameter"), mcCollision.impactParameter(), mcParticles.size());
-    const XAxis xaxis{mcCollision.impactParameter(), mcParticles.size(), -1.0};
+    const XAxis xaxis{.centrality = mcCollision.impactParameter(), .multiplicity = mcParticles.size(), .time = -1.0};
     processCollision<kGen>(mcCollision, mcParticles, xaxis, run);
   }
   PROCESS_SWITCH(FlowGfwLightIons, processOnTheFly, "Process analysis for MC on-the-fly generated events", false);

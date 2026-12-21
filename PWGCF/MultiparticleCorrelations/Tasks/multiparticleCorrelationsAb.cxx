@@ -113,7 +113,7 @@ struct MultiparticleCorrelationsAb // this name is used in lower-case format to 
 {
 
   // *) CCDB:
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   ctpRateFetcher mRateFetcher; // see email from MP on 20240508 and example usage in O2Physics/PWGLF/TableProducer/Common/zdcSP.cxx
 
   // *) O2DatabsePDG service shared service between different tasks (do not use TDatabasePDG directly, because it's not shared)

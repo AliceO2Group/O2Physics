@@ -95,7 +95,7 @@ void PrintBitMap(TMap map, int nbits)
 struct AnalysisTagAndProbe {
 
   o2::base::MatLayerCylSet* fLUT = nullptr;
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
   OutputObj<THashList> fOutputList{"output"};
 
@@ -128,18 +128,18 @@ struct AnalysisTagAndProbe {
     Configurable<bool> propTrack{"cfgPropTrack", true, "Propgate tracks to associated collision to recalculate DCA and momentum vector"};
   } fConfigOptions;
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
 
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   // keep histogram class names in maps, so we don't have to buld their names in the pair loops
   std::map<int, std::vector<TString>> fMuonHistNames;
 
-  uint32_t fMuonFilterMask; // mask for the muon cuts required in this task to be applied on the muon cuts produced upstream
-  int fNCutsMuon;
+  uint32_t fMuonFilterMask{}; // mask for the muon cuts required in this task to be applied on the muon cuts produced upstream
+  int fNCutsMuon{};
 
-  bool fEnableMuonHistos;
+  bool fEnableMuonHistos{};
 
   Preslice<aod::ReducedMuonsAssoc> muonAssocsPerCollision = aod::reducedtrack_association::reducedeventId;
 

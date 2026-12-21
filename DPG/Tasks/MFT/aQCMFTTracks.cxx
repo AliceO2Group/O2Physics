@@ -100,7 +100,7 @@ struct CheckMFT {
       }
       if (avClsPlots) {
         static constexpr int kNcls = 10;
-        std::array<float, kNcls> clsSize;
+        std::array<float, kNcls> clsSize{};
         for (unsigned int layer = 0; layer < kNcls; layer++) {
           clsSize[layer] = (track.mftClusterSizesAndTrackFlags() >> (layer * 6)) & 0x3f;
           // LOG(info) << "Layer " << layer << ": " << clsSize[layer];
@@ -143,7 +143,7 @@ struct CheckMFT {
     static constexpr int kNcls = 10;
     for (const auto& track : mfttracks) {
       if (avClsPlots) {
-        std::array<float, kNcls> clsSize;
+        std::array<float, kNcls> clsSize{};
         for (unsigned int layer = 0; layer < kNcls; layer++) {
           clsSize[layer] = (track.mftClusterSizesAndTrackFlags() >> (layer * 6)) & 0x3f;
           // LOG(info) << "Layer " << layer << ": " << clsSize[layer];

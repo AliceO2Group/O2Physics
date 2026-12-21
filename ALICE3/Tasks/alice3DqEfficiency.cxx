@@ -138,6 +138,56 @@ namespace dqefficiency_helpers
 inline float* varValues() { return static_cast<float*>(VarManager::fgValues); }
 inline TString* varNames() { return static_cast<TString*>(VarManager::fgVariableNames); }
 inline TString* varUnits() { return static_cast<TString*>(VarManager::fgVariableUnits); }
+
+inline bool configureCandidatePreselection(AnalysisCompositeCut& preselection, const std::string& cutNames, const std::string& cutsJSON)
+{
+  const auto firstUsedVar = AnalysisCut::fgUsedVars.size();
+
+  // Load predefined cuts from CutsLibrary
+  TString cutNamesStr = cutNames.c_str();
+
+  if (!cutNamesStr.IsNull()) {
+    std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
+
+    for (int i = 0; i < objArray->GetEntries(); ++i) {
+      std::unique_ptr<AnalysisCompositeCut> cut(dqcuts::getCompositeCut(objArray->At(i)->GetName()));
+      preselection.addCut(cut.get());
+    }
+  }
+
+  if (!cutsJSON.empty()) {
+    auto cuts = dqcuts::getCutsFromJSON(cutsJSON.c_str());
+
+    for (auto* cut : cuts) {
+      std::unique_ptr<AnalysisCut> ownedCut(cut);
+      preselection.addCut(ownedCut.get());
+    }
+  }
+
+  if (preselection.getNCuts() == 0) {
+    return false;
+  }
+
+  for (size_t i = firstUsedVar; i < AnalysisCut::fgUsedVars.size(); ++i) {
+    const auto var = AnalysisCut::fgUsedVars[i];
+
+    switch (var) {
+      case VarManager::kMass:
+      case VarManager::kPt:
+      case VarManager::kRap:
+      case VarManager::kEta:
+      case VarManager::kPhi:
+        break;
+
+      default:
+        LOGF(fatal, "Variable %d is not supported in candidate preselection", var);
+    }
+  }
+
+  LOGF(info, "Configured %d candidate preselection cuts", preselection.getNCuts());
+
+  return true;
+}
 } // namespace dqefficiency_helpers
 
 // Global function used to define needed histogram classes
@@ -176,17 +226,17 @@ struct Alice3DqEfficiencyAnalysisEventSelection {
     fEventCut = new AnalysisCompositeCut(true);
     TString eventCutStr = cfgEventCuts.value;
     if (eventCutStr != "") {
-      AnalysisCut* cut = dqcuts::GetAnalysisCut(eventCutStr.Data());
+      AnalysisCut* cut = dqcuts::getAnalysisCut(eventCutStr.Data());
       if (cut != nullptr) {
-        fEventCut->AddCut(cut);
+        fEventCut->addCut(cut);
       }
     }
     // Additional cuts via JSON
     TString eventCutJSONStr = cfgEventCutsJSON.value;
     if (eventCutJSONStr != "") {
-      std::vector<AnalysisCut*> jsonCuts = dqcuts::GetCutsFromJSON(eventCutJSONStr.Data());
+      std::vector<AnalysisCut*> jsonCuts = dqcuts::getCutsFromJSON(eventCutJSONStr.Data());
       for (const auto& cutIt : jsonCuts) {
-        fEventCut->AddCut(cutIt);
+        fEventCut->addCut(cutIt);
       }
     }
 
@@ -231,7 +281,7 @@ struct Alice3DqEfficiencyAnalysisEventSelection {
       if (cfgQA) {
         fHistMan->FillHistClass("Event_BeforeCuts", dqefficiency_helpers::varValues()); // automatically fill all the histograms in the class Event
       }
-      if (fEventCut->IsSelected(dqefficiency_helpers::varValues())) {
+      if (fEventCut->isSelected(dqefficiency_helpers::varValues())) {
         if (cfgQA) {
           fHistMan->FillHistClass("Event_AfterCuts", dqefficiency_helpers::varValues());
         }
@@ -319,13 +369,13 @@ struct Alice3DqEfficiencyAnalysisTrackSelection {
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fTrackCuts.push_back(dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fTrackCuts.push_back(dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     // add extra cuts from JSON
     TString addTrackCutsStr = cfgBarrelTrackCutsJSON.value;
     if (addTrackCutsStr != "") {
-      std::vector<AnalysisCut*> addTrackCuts = dqcuts::GetCutsFromJSON(addTrackCutsStr.Data());
+      std::vector<AnalysisCut*> addTrackCuts = dqcuts::getCutsFromJSON(addTrackCutsStr.Data());
       for (const auto& t : addTrackCuts) {
         fTrackCuts.push_back(t);
       }
@@ -434,7 +484,7 @@ struct Alice3DqEfficiencyAnalysisTrackSelection {
       int iCut = 0;
       auto filterMap = static_cast<uint32_t>(0);
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, iCut++) {
-        if ((*cut)->IsSelected(dqefficiency_helpers::varValues())) {
+        if ((*cut)->isSelected(dqefficiency_helpers::varValues())) {
           filterMap |= (static_cast<uint32_t>(1) << iCut);
           if (cfgQA) {
             fHistMan->FillHistClass(fHistNamesReco[iCut], dqefficiency_helpers::varValues());
@@ -600,7 +650,7 @@ struct Alice3DqEfficiencyAnalysisPrefilterSelection {
       getTaskOptionValue<string>(context, "alice3-dq-efficiency-analysis-track-selection", "cfgBarrelTrackCutsJSON", trackCuts, false);
       TString addTrackCutsStr = trackCuts;
       if (addTrackCutsStr != "") {
-        std::vector<AnalysisCut*> addTrackCuts = dqcuts::GetCutsFromJSON(addTrackCutsStr.Data());
+        std::vector<AnalysisCut*> addTrackCuts = dqcuts::getCutsFromJSON(addTrackCutsStr.Data());
         for (const auto& t : addTrackCuts) {
           allTrackCutsStr += Form(",%s", t->GetName());
         }
@@ -626,7 +676,7 @@ struct Alice3DqEfficiencyAnalysisPrefilterSelection {
       fPairCut = new AnalysisCompositeCut(true);
       TString pairCutStr = cfgPrefilterPairCut.value;
       if (!pairCutStr.IsNull()) {
-        fPairCut = dqcuts::GetCompositeCut(pairCutStr.Data());
+        fPairCut = dqcuts::getCompositeCut(pairCutStr.Data());
       }
     }
     if (fPrefilterMask == static_cast<uint32_t>(0) || fPrefilterCutBit < 0) {
@@ -672,7 +722,7 @@ struct Alice3DqEfficiencyAnalysisPrefilterSelection {
         VarManager::FillPairCollision<VarManager::kDecayToEE, GkTrackFillMap>(event, track1, track2);
       }
       // if the pair fullfils the criteria, add an entry into the prefilter map for the two tracks
-      if (fPairCut->IsSelected(dqefficiency_helpers::varValues())) {
+      if (fPairCut->isSelected(dqefficiency_helpers::varValues())) {
         if (!fPrefilterMap.contains(track1.globalIndex()) && track1Candidate > 0) {
           fPrefilterMap[track1.globalIndex()] = track1Candidate;
         }
@@ -760,6 +810,11 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
     Configurable<bool> cfgSkimSignalOnly{"cfgSkimSignalOnly", false, "Configurable to select only matched candidates"};
   } fConfigMC;
 
+  struct CandidatePreselectionConfigurables : ConfigurableGroup {
+    Configurable<std::string> cfgCandidatePreCuts{"cfgCandidatePreCuts", "", "Comma separated list of candidate preselection cuts"};
+    Configurable<std::string> cfgCandidatePreCutsJSON{"cfgCandidatePreCutsJSON", "", "Candidate preselection cuts in JSON format"};
+  };
+
   // Track related options
   Configurable<bool> cfgPropTrack{"cfgPropTrack", true, "Propgate tracks to associated collision to recalculate DCA and momentum vector"};
 
@@ -775,7 +830,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
   std::vector<MCSignal*> fGenMCSignals;
 
   std::vector<AnalysisCompositeCut> fPairCuts;
-  AnalysisCompositeCut fMCGenAccCut{};
+  AnalysisCompositeCut fMCGenAccCut{}; // NOLINT(readability-redundant-member-init) (explicit single-argument constructor)
   bool fUseMCGenAccCut = false;
 
   uint32_t fTrackFilterMask = 0; // mask for the track cuts required in this task to be applied on the barrel cuts produced upstream
@@ -787,6 +842,10 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
 
   PresliceUnsorted<MyBarrelAssocsPrefilter> trackAssocsPerCollision = aod::reduceda3trackassociation::reA3EventId;
 
+  CandidatePreselectionConfigurables cfgCandidatePreselection;
+  AnalysisCompositeCut fCandidatePreCut{true};
+  bool fApplyCandidatePreselection = false;
+
   void init(o2::framework::InitContext& context)
   {
     if (context.mOptions.get<bool>("processDummy")) {
@@ -796,6 +855,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
     VarManager::SetDefaultVarNames();
 
     fEnableBarrelHistos = context.mOptions.get<bool>("processBarrelOnlySkimmed");
+    fApplyCandidatePreselection = dqefficiency_helpers::configureCandidatePreselection(fCandidatePreCut, cfgCandidatePreselection.cfgCandidatePreCuts.value, cfgCandidatePreselection.cfgCandidatePreCutsJSON.value);
 
     // Keep track of all the histogram class names to avoid composing strings in the pairing loop
     TString histNames = "";
@@ -803,7 +863,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
     if (!pairCutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(pairCutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fPairCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fPairCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
 
@@ -848,7 +908,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
     getTaskOptionValue<string>(context, "alice3-dq-efficiency-analysis-track-selection", "cfgBarrelTrackCutsJSON", tempCuts, false);
     TString addTrackCutsStr = tempCuts;
     if (addTrackCutsStr != "") {
-      std::vector<AnalysisCut*> addTrackCuts = dqcuts::GetCutsFromJSON(addTrackCutsStr.Data());
+      std::vector<AnalysisCut*> addTrackCuts = dqcuts::getCutsFromJSON(addTrackCutsStr.Data());
       for (const auto& t : addTrackCuts) {
         tempCutsStr += Form(",%s", t->GetName());
       }
@@ -857,9 +917,9 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
     // get the mc generated acceptance cut
     TString mcGenAccCutStr = cfgTrackCuts.cfgMCGenAccCut.value;
     if (mcGenAccCutStr != "") {
-      AnalysisCut* cut = dqcuts::GetAnalysisCut(mcGenAccCutStr.Data());
+      AnalysisCut* cut = dqcuts::getAnalysisCut(mcGenAccCutStr.Data());
       if (cut != nullptr) {
-        fMCGenAccCut.AddCut(cut);
+        fMCGenAccCut.addCut(cut);
       }
       fUseMCGenAccCut = true;
     }
@@ -987,7 +1047,8 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
 
     defineHistograms(fHistMan, histNames.Data(), cfgAddSEPHistogram.value.data());     // define all histograms
     dqhistograms::AddHistogramsFromJSON(fHistMan, cfgAddJSONHistograms.value.c_str()); // ad-hoc histograms via JSON
-    VarManager::SetUseVars(fHistMan->GetUsedVars());                                   // provide the list of required variables so that VarManager knows what to fill
+    VarManager::SetUseVars(AnalysisCut::fgUsedVars);
+    VarManager::SetUseVars(fHistMan->GetUsedVars());
     fOutputList.setObject(fHistMan->GetMainHistogramList());
   }
 
@@ -1051,6 +1112,12 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
           twoTrackFilter |= (static_cast<uint32_t>(1) << 31);
         }
 
+        VarManager::FillPairAlice3<VarManager::kDecayToEE, GkTrackFillMap>(t1, t2);
+
+        if (fApplyCandidatePreselection && !fCandidatePreCut.isSelected(dqefficiency_helpers::varValues())) {
+          continue;
+        }
+
         // run MC matching for this pair
         int iSigMc = 0;
         mcDecision = 0;
@@ -1066,7 +1133,6 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
           isCorrectAssocLeg2 = (t2.reA3MCTrack().reA3MCEvent() == event.reA3MCEvent());
         }
 
-        VarManager::FillPairAlice3<VarManager::kDecayToEE, GkTrackFillMap>(t1, t2);
         if (cfgPropTrack) {
           VarManager::FillPairCollision<VarManager::kDecayToEE, GkTrackFillMap>(event, t1, t2);
         }
@@ -1154,7 +1220,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
             }
             for (unsigned int iPairCut = 0; iPairCut < fPairCuts.size(); iPairCut++) {
               AnalysisCompositeCut cut = fPairCuts.at(iPairCut);
-              if (!(cut.IsSelected(dqefficiency_helpers::varValues()))) { // apply pair cuts
+              if (!(cut.isSelected(dqefficiency_helpers::varValues()))) { // apply pair cuts
                 continue;
               }
               if (sign1 * sign2 < 0) {
@@ -1181,7 +1247,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
       VarManager::FillTrackMC(mcTracks, mctrack);
       // if we have a mc generated acceptance cut, apply it here
       if (fUseMCGenAccCut) {
-        if (!fMCGenAccCut.IsSelected(dqefficiency_helpers::varValues())) {
+        if (!fMCGenAccCut.isSelected(dqefficiency_helpers::varValues())) {
           continue;
         }
       }
@@ -1210,7 +1276,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
         VarManager::FillTrackMC(mcTracks, track);
         // if we have a mc generated acceptance cut, apply it here
         if (fUseMCGenAccCut) {
-          if (!fMCGenAccCut.IsSelected(dqefficiency_helpers::varValues())) {
+          if (!fMCGenAccCut.isSelected(dqefficiency_helpers::varValues())) {
             continue;
           }
         }
@@ -1235,7 +1301,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
             if (sig->CheckSignal(true, t1Raw, t2Raw)) {
               VarManager::FillPairMC<VarManager::kDecayToEE>(t1, t2);
               if (fUseMCGenAccCut) {
-                if (!fMCGenAccCut.IsSelected(dqefficiency_helpers::varValues())) {
+                if (!fMCGenAccCut.isSelected(dqefficiency_helpers::varValues())) {
                   continue;
                 }
               }
@@ -1267,7 +1333,7 @@ struct Alice3DqEfficiencyAnalysisSameEventPairing {
               if (sig->CheckSignal(true, t1Raw, t2Raw)) {
                 VarManager::FillPairMC<VarManager::kDecayToEE>(t1, t2);
                 if (fUseMCGenAccCut) {
-                  if (!fMCGenAccCut.IsSelected(dqefficiency_helpers::varValues())) {
+                  if (!fMCGenAccCut.isSelected(dqefficiency_helpers::varValues())) {
                     continue;
                   }
                 }
@@ -1484,6 +1550,11 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
   Configurable<std::string> cfgPairCutsJSON{"cfgPairCutsJSON", "", "Additional list of pair cuts in JSON format"};
   Configurable<bool> cfgSkipAmbiguousIdCombinations{"cfgSkipAmbiguousIdCombinations", true, "Choose whether to skip pairs/triples which pass a stricter combination of cuts, e.g. KKPi triplets for D+ -> KPiPi"};
 
+  struct CandidatePreselectionConfigurables : ConfigurableGroup {
+    Configurable<std::string> cfgCandidatePreCuts{"cfgCandidatePreCuts", "", "Comma separated list of candidate preselection cuts"};
+    Configurable<std::string> cfgCandidatePreCutsJSON{"cfgCandidatePreCutsJSON", "", "Candidate preselection cuts in JSON format"};
+  };
+
   Configurable<std::string> cfgAsymmetricPairingHistogramsSubgroups{"cfgAsymmetricPairingHistogramsSubgroups", "barrel,vertexing", "Comma separated list of asymmetric-pairing histogram subgroups"};
   Configurable<bool> cfgSameSignHistograms{"cfgSameSignHistograms", false, "Include same sign pair histograms for 2-prong decays"};
   Configurable<bool> cfgReflectedHistograms{"cfgReflectedHistograms", false, "Include separate histograms for pairs which are reflections of previously counted pairs"};
@@ -1538,6 +1609,10 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
   // Map to track how many times a pair of tracks has been encountered
   std::map<std::pair<int32_t, int32_t>, int8_t> fPairCount;
 
+  CandidatePreselectionConfigurables cfgCandidatePreselection;
+  AnalysisCompositeCut fCandidatePreCut{true};
+  bool fApplyCandidatePreselection = false;
+
   void init(o2::framework::InitContext& context)
   {
     bool isMCGen = context.mOptions.get<bool>("processMCGen") || context.mOptions.get<bool>("processMCGenWithEventSelection");
@@ -1550,6 +1625,8 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     fHistMan->SetUseDefaultVariableNames(true);
     fHistMan->SetDefaultVarNames(dqefficiency_helpers::varNames(), dqefficiency_helpers::varUnits());
 
+    fApplyCandidatePreselection = dqefficiency_helpers::configureCandidatePreselection(fCandidatePreCut, cfgCandidatePreselection.cfgCandidatePreCuts.value, cfgCandidatePreselection.cfgCandidatePreCutsJSON.value);
+
     // Get the leg cut filter masks
     fLegAFilterMask = cfgLegAFilterMask.value;
     fLegBFilterMask = cfgLegBFilterMask.value;
@@ -1560,13 +1637,13 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     if (!pairCutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(pairCutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fPairCuts.push_back(dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fPairCuts.push_back(dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     // Extra pair cuts via JSON
     TString addPairCutsStr = cfgPairCutsJSON.value;
     if (addPairCutsStr != "") {
-      std::vector<AnalysisCut*> addPairCuts = dqcuts::GetCutsFromJSON(addPairCutsStr.Data());
+      std::vector<AnalysisCut*> addPairCuts = dqcuts::getCutsFromJSON(addPairCutsStr.Data());
       for (const auto& t : addPairCuts) {
         fPairCuts.push_back(t);
         pairCutNamesStr += Form(",%s", t->GetName());
@@ -1613,7 +1690,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     getTaskOptionValue<string>(context, "alice3-dq-efficiency-analysis-track-selection", "cfgBarrelTrackCutsJSON", tempCuts, false);
     TString addTrackCutsStr = tempCuts;
     if (addTrackCutsStr != "") {
-      std::vector<AnalysisCut*> addTrackCuts = dqcuts::GetCutsFromJSON(addTrackCutsStr.Data());
+      std::vector<AnalysisCut*> addTrackCuts = dqcuts::getCutsFromJSON(addTrackCutsStr.Data());
       for (const auto& t : addTrackCuts) {
         tempCutsStr += Form(",%s", t->GetName());
       }
@@ -1874,7 +1951,8 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
     }
 
     dqhistograms::AddHistogramsFromJSON(fHistMan, cfgAddJSONHistograms.value.c_str()); // ad-hoc histograms via JSON
-    VarManager::SetUseVars(fHistMan->GetUsedVars());                                   // provide the list of required variables so that VarManager knows what to fill
+    VarManager::SetUseVars(AnalysisCut::fgUsedVars);
+    VarManager::SetUseVars(fHistMan->GetUsedVars());
     fOutputList.setObject(fHistMan->GetMainHistogramList());
   }
 
@@ -1949,6 +2027,14 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
         }
         fPairCount[trackIds] += 1;
 
+        // Compute pair quantities
+        VarManager::FillPairAlice3<VarManager::kDecayToKPi, GkTrackFillMapWithCov>(t1, t2);
+
+        // Apply kinematic preselection
+        if (fApplyCandidatePreselection && !fCandidatePreCut.isSelected(dqefficiency_helpers::varValues())) {
+          continue;
+        }
+
         sign1 = t1.sign();
         sign2 = t2.sign();
         // store the ambiguity number of the two dilepton legs in the last 4 digits of the two-track filter
@@ -1971,7 +2057,6 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
           }
         } // end loop over MC signals
 
-        VarManager::FillPairAlice3<VarManager::kDecayToKPi, GkTrackFillMapWithCov>(t1, t2);
         VarManager::FillPairVertexingAlice3<VarManager::kDecayToKPi, GkEventFillMapWithCov, GkTrackFillMapWithCov>(event, t1, t2, true);
 
         // Fill histograms
@@ -2056,7 +2141,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
             } // end loop (common cuts)
             int iPairCut = 0;
             for (auto cut = fPairCuts.begin(); cut != fPairCuts.end(); cut++, iPairCut++) {
-              if (!((*cut)->IsSelected(dqefficiency_helpers::varValues()))) { // apply pair cuts
+              if (!((*cut)->isSelected(dqefficiency_helpers::varValues()))) { // apply pair cuts
                 continue;
               }
               // Histograms with pair cuts
@@ -2225,6 +2310,13 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
       threeTrackFilter |= (static_cast<uint32_t>(1) << 31);
     }
 
+    VarManager::FillTriple(t1, t2, t3, dqefficiency_helpers::varValues(), tripletType);
+
+    // Apply kinematic preselection
+    if (fApplyCandidatePreselection && !fCandidatePreCut.isSelected(dqefficiency_helpers::varValues())) {
+      return;
+    }
+
     // run MC matching for this triplet
     int iSigMc = 0;
     mcDecision = 0;
@@ -2236,7 +2328,6 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
       }
     } // end loop over MC signals
 
-    VarManager::FillTriple(t1, t2, t3, dqefficiency_helpers::varValues(), tripletType);
     if constexpr (TThreeProngFitter) {
       VarManager::FillTripletVertexingALICE3<GkEventFillMapWithCov, GkTrackFillMapWithCov>(event, t1, t2, t3, tripletType);
     }
@@ -2267,7 +2358,7 @@ struct Alice3DqEfficiencyAnalysisAsymmetricPairing {
         } // end loop (common cuts)
         int iPairCut = 0;
         for (auto cut = fPairCuts.begin(); cut != fPairCuts.end(); cut++, iPairCut++) {
-          if (!((*cut)->IsSelected(dqefficiency_helpers::varValues()))) { // apply pair cuts
+          if (!((*cut)->isSelected(dqefficiency_helpers::varValues()))) { // apply pair cuts
             continue;
           }
           // Histograms with pair cuts

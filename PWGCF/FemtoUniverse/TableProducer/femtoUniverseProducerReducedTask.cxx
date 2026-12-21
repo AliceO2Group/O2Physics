@@ -122,9 +122,9 @@ struct femtoUniverseProducerReducedTask {
 
   HistogramRegistry qaRegistry{"QAHistos", {}, OutputObjHandlingPolicy::QAObject};
 
-  int mRunNumber;
-  float mMagField;
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
+  int mRunNumber{};
+  float mMagField{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
 
   void init(InitContext&)
   {
@@ -296,9 +296,9 @@ struct femtoUniverseProducerReducedTask {
 
       if (ConfDebugOutput) {
         outputDebugParts(track.sign(),
-                         (uint8_t)track.tpcNClsFound(),
+                         static_cast<uint8_t>(track.tpcNClsFound()),
                          track.tpcNClsFindable(),
-                         (uint8_t)track.tpcNClsCrossedRows(),
+                         static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                          track.tpcNClsShared(),
                          track.tpcFractionSharedCls(),
                          track.tpcInnerParam(),

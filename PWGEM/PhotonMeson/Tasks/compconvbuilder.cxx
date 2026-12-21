@@ -39,6 +39,7 @@
 #include <TPDGCode.h>
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <ranges>
@@ -46,6 +47,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 
 using namespace std;
 using namespace o2;
@@ -84,11 +86,17 @@ struct Compconvbuilder {
     EMOnly = 2,
     LFOnly = 3,
     Common = 4,
-    NConversionBuilder = 5
+    LFBuilderAll = 5,
+    EMBuilderAll = 6,
+    NConversionBuilder = 7
+
   };
 
-  static constexpr std::array<std::string_view, NConversionBuilder> kConversionBuilder = {"EMBuilder/", "LFBuilder/", "EMOnly/", "LFOnly/", "Common/"};
+  static constexpr std::array<std::string_view, NConversionBuilder> kConversionBuilder = {"EMBuilder/", "LFBuilder/", "EMOnly/", "LFOnly/", "Common/", "LFBuilderAll/", "EMBuilderAll/"};
   static constexpr std::array<std::string_view, 2> kEventTypes = {"before/", "after/"};
+
+  Configurable<float> cfgMaxEtaGen{"cfgMaxEtaGen", 0.8f, "max |eta_gen| of the photon for the gen-level efficiency histograms hPtR_Gen / hPtR_Converted"};
+  Configurable<bool> cfgRequireSameMCCollision{"cfgRequireSameMCCollision", true, "true photon (EMBuilder/LFBuilder: efficiency and purity numerator) only if its MC collision is the MC collision of the reco collision"};
 
   EMPhotonEventCut fEMEventCut;
   struct : ConfigurableGroup {
@@ -111,6 +119,107 @@ struct Compconvbuilder {
     Configurable<bool> cfgRequireNoCollInITSROFStrict{"cfgRequireNoCollInITSROFStrict", false, "require no collision in time range strict"};
     Configurable<bool> cfgRequireNoHighMultCollInPrevRof{"cfgRequireNoHighMultCollInPrevRof", false, "require no HM collision in previous ITS ROF"};
   } eventcuts;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "lfphotoncut_group";
+    Configurable<int> cfgV0TypeSel{"cfgV0TypeSel", 7, "select on a certain V0 type (leave negative if no selection desired)"};
+    Configurable<float> cfgMinDCAPosToPV{"cfgMinDCAPosToPV", 0.1f, "min. |DCAxy| of the positive daughter to the PV (cm); LF builder: dcapostopv"};
+    Configurable<float> cfgMinDCANegToPV{"cfgMinDCANegToPV", 0.1f, "min. |DCAxy| of the negative daughter to the PV (cm); LF builder: dcanegtopv"};
+    Configurable<double> cfgMinV0CosPA{"cfgMinV0CosPA", 0.999, "min. V0 cos(pointing angle); LF builder: v0cospa"};
+    Configurable<float> cfgMaxDCAV0Dau{"cfgMaxDCAV0Dau", 1.5f, "max. DCA between the daughters (sqrt(chi2) of the DCAFitter, = d/2 for two prongs); LF builder: dcav0dau"};
+    Configurable<float> cfgMinV0Radius{"cfgMinV0Radius", 4.f, "min. conversion radius (cm); LF builder: v0radius"};
+    Configurable<float> cfgMaxDaughterEta{"cfgMaxDaughterEta", 0.8f, "max. |eta| of the daughters (momentum at the V0 vertex); LF builder: maxDaughterEta (track eta)"};
+    Configurable<float> cfgMinDaughterPt{"cfgMinDaughterPt", 0.05f, "min. pT of each daughter at the V0 vertex (GeV/c); EM builder: min_pt_trackiu (applied at the IU there); <= 0 disables"};
+    Configurable<int> cfgMinTPCCrossedRows{"cfgMinTPCCrossedRows", 40, "min. TPC crossed rows of the daughters (ITS-only legs have 0); use with minCrossedRows = -1 in the LF builder"};
+    Configurable<float> cfgMinTPCNSigmaEl{"cfgMinTPCNSigmaEl", -3.f, "min. TPC n sigma_e of the daughters"};
+    Configurable<float> cfgMaxTPCNSigmaEl{"cfgMaxTPCNSigmaEl", 3.f, "max. TPC n sigma_e of the daughters"};
+    Configurable<float> cfgMaxV0Radius{"cfgMaxV0Radius", 90.f, "max. conversion radius (cm)"};
+    Configurable<float> cfgLineCutMaxDauEta{"cfgLineCutMaxDauEta", 0.8f, "eta of the R-z line cut; keep equal to cfgMaxDaughterEta"};
+    Configurable<float> cfgLineCutZ0{"cfgLineCutZ0", 7.f, "offset of the R-z line cut (cm)"};
+    Configurable<float> cfgMaxQt{"cfgMaxQt", 0.01f, "max. photon qT (AP plot) (GeV/c)"};
+    Configurable<float> cfgMaxAlpha{"cfgMaxAlpha", 0.95f, "max. photon |alpha| (AP plot)"};
+  } lfphotoncuts;
+
+  template <o2::soa::is_iterator TV0>
+  bool passV0TypeSel(TV0 const& v0)
+  {
+    return lfphotoncuts.cfgV0TypeSel < 0 || v0.v0Type() == lfphotoncuts.cfgV0TypeSel;
+  }
+
+  enum LFPhotonSel {
+    kSelNoSel = 0,
+    kSelDCADauToPV,
+    kSelCosPA,
+    kSelDCADau,
+    kSelMinV0Radius,
+    kSelDauEta,
+    kSelDauPt,
+    kSelDauTPCCR,
+    kSelTPCNSigmaEl,
+    kSelMaxV0Radius,
+    kSelRZCut,
+    kSelAPQt,
+    kSelAPAlpha,
+    kSelV0Type,
+    kNLFPhotonSels
+  };
+  static constexpr std::array<std::string_view, kNLFPhotonSels> kLFPhotonSelNames = {"NoSel", "DCADauToPV", "CosPA", "DCADau", "MinV0Radius", "DauEta", "DauPt", "DauTPCCR",
+                                                                                     "TPCNSigmaEl", "MaxV0Radius", "RZCut", "APqT", "APAlpha", "V0Type"};
+
+  template <o2::soa::is_iterator TV0, o2::soa::is_iterator TLeg>
+  int lfPhotonSelStage(TV0 const& v0, TLeg const& posLeg, TLeg const& negLeg)
+  {
+    // topological cuts of the LF builder
+    if (std::fabs(v0.dcapostopv()) < lfphotoncuts.cfgMinDCAPosToPV || std::fabs(v0.dcanegtopv()) < lfphotoncuts.cfgMinDCANegToPV) {
+      return kSelNoSel;
+    }
+    if (v0.v0cosPA() < lfphotoncuts.cfgMinV0CosPA) {
+      return kSelDCADauToPV;
+    }
+    if (v0.dcaV0daughters() > lfphotoncuts.cfgMaxDCAV0Dau) {
+      return kSelCosPA;
+    }
+    if (v0.v0radius() < lfphotoncuts.cfgMinV0Radius) {
+      return kSelDCADau;
+    }
+    if (std::fabs(v0.positiveeta()) > lfphotoncuts.cfgMaxDaughterEta || std::fabs(v0.negativeeta()) > lfphotoncuts.cfgMaxDaughterEta) {
+      return kSelMinV0Radius;
+    }
+    if (lfphotoncuts.cfgMinDaughterPt > 0.f && (v0.positivept() < lfphotoncuts.cfgMinDaughterPt || v0.negativept() < lfphotoncuts.cfgMinDaughterPt)) {
+      return kSelDauEta;
+    }
+    // daughter track quality and PID
+    if (posLeg.tpcCrossedRows() < lfphotoncuts.cfgMinTPCCrossedRows || negLeg.tpcCrossedRows() < lfphotoncuts.cfgMinTPCCrossedRows) {
+      return kSelDauPt;
+    }
+    if (posLeg.tpcNSigmaEl() < lfphotoncuts.cfgMinTPCNSigmaEl || posLeg.tpcNSigmaEl() > lfphotoncuts.cfgMaxTPCNSigmaEl ||
+        negLeg.tpcNSigmaEl() < lfphotoncuts.cfgMinTPCNSigmaEl || negLeg.tpcNSigmaEl() > lfphotoncuts.cfgMaxTPCNSigmaEl) {
+      return kSelDauTPCCR;
+    }
+    if (v0.v0radius() > lfphotoncuts.cfgMaxV0Radius) {
+      return kSelTPCNSigmaEl;
+    }
+    const float photonRZLineCut = std::fabs(v0.z()) * std::tan(2.f * std::atan(std::exp(-lfphotoncuts.cfgLineCutMaxDauEta))) - lfphotoncuts.cfgLineCutZ0;
+    if (v0.v0radius() < photonRZLineCut) {
+      return kSelMaxV0Radius;
+    }
+    if (v0.qtarm() > lfphotoncuts.cfgMaxQt) {
+      return kSelRZCut;
+    }
+    if (std::fabs(v0.alpha()) > lfphotoncuts.cfgMaxAlpha) {
+      return kSelAPQt;
+    }
+    if (!passV0TypeSel(v0)) {
+      return kSelAPAlpha;
+    }
+    return kSelV0Type;
+  }
+
+  template <o2::soa::is_iterator TV0, o2::soa::is_iterator TLeg>
+  bool selectPhoton(TV0 const& v0, TLeg const& posLeg, TLeg const& negLeg)
+  {
+    return lfPhotonSelStage(v0, posLeg, negLeg) == kNLFPhotonSels - 1;
+  }
 
   void defineEMEventCut()
   {
@@ -314,6 +423,15 @@ struct Compconvbuilder {
       registry.addClone(string(kConversionBuilder[i]) + "Event/before/", string(kConversionBuilder[i]) + "Event/after/");
     }
 
+    // LF photon cut flow (processLFV0sMC only): LFBuilderAll = all candidates, LFBuilder = true primary photons
+    for (const auto& [name, title] : {std::pair<std::string, std::string>{"LFBuilderAll/hPhotonSel", "LF photon cut flow, all candidates;;counts"},
+                                      std::pair<std::string, std::string>{"LFBuilder/hPhotonSel", "LF photon cut flow, true primary #gamma;;counts"}}) {
+      auto hSel = registry.add<TH1>(name, title.c_str(), kTH1D, {{kNLFPhotonSels, -0.5, static_cast<double>(kNLFPhotonSels) - 0.5}});
+      for (int iSel = 0; iSel < kNLFPhotonSels; ++iSel) {
+        hSel->GetXaxis()->SetBinLabel(iSel + 1, std::string(kLFPhotonSelNames[iSel]).c_str());
+      }
+    }
+
     registry.add<TH1>("truePhotons/hPt_Converted", "Converted Photons; p_{T} (GeV/c); Counts", kTH1F, {{100, 0., 10.}});
     registry.add<TH1>("truePhotons/hR_Converted", "Converted Photons; R (cm); Counts", kTH1F, {{100, 0., 100.}});
 
@@ -328,7 +446,7 @@ struct Compconvbuilder {
                              {500, 0, 10}},
                             false);
 
-    auto h = registry.add<TH1>("EMBuilder/hV0SignType", "Crosscheck", kTH1F, {{3, 0.5, 4.5}}, false);
+    auto h = registry.add<TH1>("EMBuilder/hV0SignType", "Crosscheck", kTH1F, {{3, 0.5, 3.5}}, false);
     h->GetXaxis()->SetBinLabel(1, "Same-sign");
     h->GetXaxis()->SetBinLabel(2, "Opposite-sign");
     h->GetXaxis()->SetBinLabel(3, "Zero-sign");
@@ -336,9 +454,16 @@ struct Compconvbuilder {
     auto h2 = registry.add<TH1>("EMBuilder/hV0ElectronPositronTrue", "pair in MC truth;;counts", kTH1F, {{2, -0.5, 1.5}});
     h2->GetXaxis()->SetBinLabel(1, "Mismatch");
     h2->GetXaxis()->SetBinLabel(2, "Good");
+
+    // MC photon match of each EM V0: no common photon mother (photonid < 0) vs true conversion (primary / not primary / primary from another MC collision)
+    auto h3 = registry.add<TH1>("EMBuilder/hV0MCPhotonMatch", "MC photon match;;counts", kTH1F, {{4, 0.5, 4.5}});
+    h3->GetXaxis()->SetBinLabel(1, "No common #gamma mother");
+    h3->GetXaxis()->SetBinLabel(2, "#gamma, phys. primary");
+    h3->GetXaxis()->SetBinLabel(3, "#gamma, not phys. primary");
+    h3->GetXaxis()->SetBinLabel(4, "#gamma, phys. primary, other MC coll.");
   }
 
-  template <const int ev_id, int type, typename TCollision>
+  template <const int ev_id, int type, o2::soa::is_iterator TCollision>
   void fillEventInfo(TCollision const& collision, const float /*weight*/ = 1.f)
   {
     registry.fill(HIST(kConversionBuilder[type]) + HIST("Event/") + HIST(kEventTypes[ev_id]) + HIST("hCollisionCounter"), 1.0);
@@ -394,18 +519,51 @@ struct Compconvbuilder {
     }
   }
 
-  template <int type>
-  void fillV0Info(auto& v0, auto& v0MC, auto& mcleg)
+  // reco-level V0 properties
+  template <int type, o2::soa::is_iterator TV0>
+  void fillRecoV0Info(TV0 const& v0)
   {
     registry.fill(HIST(kConversionBuilder[type]) + HIST("hPt"), v0.pt());
     registry.fill(HIST(kConversionBuilder[type]) + HIST("hEta"), v0.eta());
     registry.fill(HIST(kConversionBuilder[type]) + HIST("hAP"), v0.alpha(), v0.qtarm());
+    registry.fill(HIST(kConversionBuilder[type]) + HIST("hR"), v0.v0radius());
 
-    if constexpr (type == EMBuilder || type == EMOnly) {
+    if constexpr (type == EMBuilder || type == EMOnly || type == EMBuilderAll) {
       registry.fill(HIST(kConversionBuilder[type]) + HIST("hZ"), v0.vz());
       registry.fill(HIST(kConversionBuilder[type]) + HIST("hcosPA"), v0.cospa());
       registry.fill(HIST(kConversionBuilder[type]) + HIST("hZR"), v0.vz(), v0.v0radius());
+      registry.fill(HIST(kConversionBuilder[type]) + HIST("ConvInfo"),
+                    v0.vx(),       // 0
+                    v0.vy(),       // 1
+                    v0.vz(),       // 2
+                    v0.v0radius(), // 3
+                    v0.phi(),      // 4
+                    v0.eta(),      // 5
+                    v0.pt());      // 6
+    } else {
+      float phiRec = v0.phi();
+      RecoDecay::constrainAngle(phiRec);
 
+      registry.fill(HIST(kConversionBuilder[type]) + HIST("hZ"), v0.z());
+      registry.fill(HIST(kConversionBuilder[type]) + HIST("hcosPA"), v0.v0cosPA());
+      registry.fill(HIST(kConversionBuilder[type]) + HIST("hZR"), v0.z(), v0.v0radius());
+      registry.fill(HIST(kConversionBuilder[type]) + HIST("ConvInfo"),
+                    v0.x(),
+                    v0.y(),
+                    v0.z(),
+                    v0.v0radius(),
+                    phiRec,
+                    v0.eta(),
+                    v0.pt());
+    }
+  }
+
+  template <int type>
+  void fillMCV0Info(o2::soa::is_iterator auto const& v0,
+                    o2::soa::is_iterator auto const& v0MC,
+                    o2::soa::is_iterator auto const& mcleg)
+  {
+    if constexpr (type == EMBuilder || type == EMOnly) {
       float deltapT = v0.pt() - v0MC.pt();
       float deltaZ = v0.vz() - mcleg.vz();
       float deltaPhi = v0.phi() - v0MC.phi();
@@ -491,21 +649,7 @@ struct Compconvbuilder {
                     v0.eta(),
                     v0.pt(),
                     deltaEta);
-
-      registry.fill(HIST(kConversionBuilder[type]) + HIST("ConvInfo"),
-                    v0.vx(),       // 0
-                    v0.vy(),       // 1
-                    v0.vz(),       // 2
-                    v0.v0radius(), // 3
-                    v0.phi(),      // 4
-                    v0.eta(),      // 5
-                    v0.pt());      // 6
-
     } else {
-      registry.fill(HIST(kConversionBuilder[type]) + HIST("hZ"), v0.z());
-      registry.fill(HIST(kConversionBuilder[type]) + HIST("hcosPA"), v0.v0cosPA());
-      registry.fill(HIST(kConversionBuilder[type]) + HIST("hZR"), v0.z(), v0.v0radius());
-
       float deltaR = v0.v0radius() - std::hypot(v0MC.xMC(), v0MC.yMC());
 
       float phiRec = v0.phi();
@@ -604,18 +748,7 @@ struct Compconvbuilder {
                     v0.eta(),
                     v0.pt(),
                     deltapT);
-
-      registry.fill(HIST(kConversionBuilder[type]) + HIST("ConvInfo"),
-                    v0.x(),
-                    v0.y(),
-                    v0.z(),
-                    v0.v0radius(),
-                    phiRec,
-                    v0.eta(),
-                    v0.pt());
     }
-
-    registry.fill(HIST(kConversionBuilder[type]) + HIST("hR"), v0.v0radius());
   }
 
   Preslice<V0DerivedMCDatas> perCollisionMCDerived = o2::aod::v0data::straCollisionId;
@@ -642,19 +775,37 @@ struct Compconvbuilder {
       auto myV0s = strangeV0s.sliceBy(perCollisionMCDerived, collision.globalIndex());
 
       for (auto const& v0 : myV0s) {
-        if (!v0.has_v0MCCore()) {
+        auto posTrack = v0.template posTrackExtra_as<DauTracks>();
+        auto negTrack = v0.template negTrackExtra_as<DauTracks>();
+
+        bool isTruePrimGamma = false;
+        if (v0.has_v0MCCore()) {
+          auto v0MC = v0.v0MCCore_as<soa::Join<aod::V0MCCores, aod::V0MCCollRefs>>();
+          isTruePrimGamma = v0MC.pdgCode() == kGamma && v0MC.isPhysicalPrimary() && v0MC.pdgCodePositive() == kPositron && v0MC.pdgCodeNegative() == kElectron;
+          isTruePrimGamma = isTruePrimGamma && (!cfgRequireSameMCCollision || v0MC.straMCCollisionId() == collision.straMCCollisionId());
+        }
+
+        // cut flow
+        const int selStage = lfPhotonSelStage(v0, posTrack, negTrack);
+        for (int iSel = 0; iSel <= selStage; ++iSel) {
+          registry.fill(HIST("LFBuilderAll/hPhotonSel"), iSel);
+          if (isTruePrimGamma) {
+            registry.fill(HIST("LFBuilder/hPhotonSel"), iSel);
+          }
+        }
+        if (selStage != kNLFPhotonSels - 1) {
+          continue;
+        }
+        // fill before mc check for purity
+        fillRecoV0Info<LFBuilderAll>(v0);
+
+        if (!isTruePrimGamma) {
           continue;
         }
 
         auto v0MC = v0.v0MCCore_as<soa::Join<aod::V0MCCores, aod::V0MCCollRefs>>();
-
-        if (v0MC.pdgCode() != kGamma || !v0MC.isPhysicalPrimary()) {
-          continue;
-        }
-
-        auto posTrack = v0.template posTrackExtra_as<DauTracks>();
-
-        fillV0Info<LFBuilder>(v0, v0MC, posTrack);
+        fillRecoV0Info<LFBuilder>(v0);
+        fillMCV0Info<LFBuilder>(v0, v0MC, posTrack);
       }
     }
   }
@@ -679,19 +830,29 @@ struct Compconvbuilder {
       auto v0PhotonsColl = v0s.sliceBy(perCollision, collision.globalIndex());
 
       for (auto const& v0 : v0PhotonsColl) {
-
         auto pos = v0.posTrack_as<MyMCV0Legs>();
         auto ele = v0.negTrack_as<MyMCV0Legs>();
         auto posmc = pos.template emmcparticle_as<aod::EMMCParticles>();
         auto elemc = ele.template emmcparticle_as<aod::EMMCParticles>();
 
+        // fill before mc check for purity
+        fillRecoV0Info<EMBuilderAll>(v0);
+
         int photonid = FindCommonMotherFrom2Prongs(posmc, elemc, kPositron, kElectron, kGamma, mcparticles);
 
-        auto mcphoton = mcparticles.iteratorAt(photonid);
-
-        if (mcphoton.isPhysicalPrimary()) {
-
-          fillV0Info<EMBuilder>(v0, mcphoton, elemc);
+        if (photonid < 0) {
+          registry.fill(HIST("EMBuilder/hV0MCPhotonMatch"), 1);
+        } else {
+          auto mcphoton = mcparticles.iteratorAt(photonid);
+          if (!mcphoton.isPhysicalPrimary()) {
+            registry.fill(HIST("EMBuilder/hV0MCPhotonMatch"), 3);
+          } else if (cfgRequireSameMCCollision && mcphoton.emmceventId() != collision.emmceventId()) {
+            registry.fill(HIST("EMBuilder/hV0MCPhotonMatch"), 4); // primary photon from another MC collision
+          } else {
+            registry.fill(HIST("EMBuilder/hV0MCPhotonMatch"), 2);
+            fillRecoV0Info<EMBuilder>(v0);
+            fillMCV0Info<EMBuilder>(v0, mcphoton, elemc);
+          }
         }
 
         if (pos.sign() * ele.sign() > 0) {
@@ -720,7 +881,7 @@ struct Compconvbuilder {
   {
     for (const auto& collision : collisions) {
 
-      const float minR = 5.0f;
+      const float minR = 1.0f;
       const float maxR = 90.f;
 
       if (!fEMEventCut.IsSelected(collision)) {
@@ -764,7 +925,7 @@ struct Compconvbuilder {
         registry.fill(HIST("truePhotons/hPt_Converted"), mc.pt());
         registry.fill(HIST("truePhotons/hR_Converted"), r);
 
-        registry.fill(HIST("truePhotons/Sparse_Converted"), d1.vx(), mc.y(), d1.vz(), r, mc.phi(), mc.eta(), mc.pt());
+        registry.fill(HIST("truePhotons/Sparse_Converted"), d1.vx(), d1.vy(), d1.vz(), r, mc.phi(), mc.eta(), mc.pt());
 
         if (!mc2trk.contains(d1.globalIndex()) || !mc2trk.contains(d2.globalIndex())) {
           continue;
@@ -824,6 +985,9 @@ struct Compconvbuilder {
       }
 
       for (LFIt it = lfSlice.begin(); it != lfSlice.end(); ++it) {
+        if (!selectPhoton(it, it.posTrackExtra_as<DauTracks>(), it.negTrackExtra_as<DauTracks>())) {
+          continue;
+        }
         int posTrackIndex = it.posTrackId();
         auto negTrackIndex = it.negTrackId();
 
@@ -848,14 +1012,16 @@ struct Compconvbuilder {
           auto v0MC = lfV0.template v0MCCore_as<
             soa::Join<aod::V0MCCores, aod::V0MCCollRefs>>();
           auto posTrack = lfV0.template posTrackExtra_as<DauTracks>();
-          fillV0Info<Common>(lfV0, v0MC, posTrack);
+          fillRecoV0Info<Common>(lfV0);
+          fillMCV0Info<Common>(lfV0, v0MC, posTrack);
 
         } else if (entry.emIt.has_value()) {
           // --- EM-only V0 ---
           auto& emV0 = *entry.emIt.value();
           auto negmc = emV0.negTrack_as<MyMCV0Legs>()
                          .emmcparticle_as<aod::EMMCParticles>();
-          fillV0Info<EMOnly>(emV0, mcphoton, negmc);
+          fillRecoV0Info<EMOnly>(emV0);
+          fillMCV0Info<EMOnly>(emV0, mcphoton, negmc);
 
         } else if (entry.lfIt.has_value()) {
           // --- LF-only V0 ---
@@ -863,7 +1029,8 @@ struct Compconvbuilder {
           auto v0MC = lfV0.template v0MCCore_as<
             soa::Join<aod::V0MCCores, aod::V0MCCollRefs>>();
           auto posTrack = lfV0.template posTrackExtra_as<DauTracks>();
-          fillV0Info<LFOnly>(lfV0, v0MC, posTrack);
+          fillRecoV0Info<LFOnly>(lfV0);
+          fillMCV0Info<LFOnly>(lfV0, v0MC, posTrack);
         }
       }
     }

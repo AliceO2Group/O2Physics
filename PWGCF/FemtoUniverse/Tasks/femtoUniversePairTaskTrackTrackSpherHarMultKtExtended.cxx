@@ -83,7 +83,7 @@ enum PairType {
 
 struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   /// Particle selection part
 
@@ -199,9 +199,9 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
   } trackonefilter;
 
   /// Partition for particle 1
-  Partition<FilteredFemtoFullParticles> partsOne = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && aod::femtouniverseparticle::sign == as<int8_t>(trackonefilter.confChargePart1) && aod::femtouniverseparticle::pt < trackonefilter.confPtHighPart1 && aod::femtouniverseparticle::pt > trackonefilter.confPtLowPart1;
-  Partition<FilteredFemtoRecoParticles> partsOneMC = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && aod::femtouniverseparticle::sign == as<int8_t>(trackonefilter.confChargePart1) && aod::femtouniverseparticle::pt < trackonefilter.confPtHighPart1 && aod::femtouniverseparticle::pt > trackonefilter.confPtLowPart1;
-  Partition<FemtoTruthParticles> partsOneMCTruth = aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kMCTruthTrack);
+  Partition<FilteredFemtoFullParticles> partsOne = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && aod::femtouniverseparticle::sign == as<int8_t>(trackonefilter.confChargePart1) && aod::femtouniverseparticle::pt < trackonefilter.confPtHighPart1 && aod::femtouniverseparticle::pt > trackonefilter.confPtLowPart1;
+  Partition<FilteredFemtoRecoParticles> partsOneMC = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && aod::femtouniverseparticle::sign == as<int8_t>(trackonefilter.confChargePart1) && aod::femtouniverseparticle::pt < trackonefilter.confPtHighPart1 && aod::femtouniverseparticle::pt > trackonefilter.confPtLowPart1;
+  Partition<FemtoTruthParticles> partsOneMCTruth = aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack);
 
   //
 
@@ -220,9 +220,9 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
   } tracktwofilter;
 
   /// Partition for particle 2
-  Partition<FilteredFemtoFullParticles> partsTwo = (aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack)) && (aod::femtouniverseparticle::sign == as<int8_t>(tracktwofilter.confChargePart2)) && aod::femtouniverseparticle::pt < tracktwofilter.confPtHighPart2 && aod::femtouniverseparticle::pt > tracktwofilter.confPtLowPart2;
-  Partition<FilteredFemtoRecoParticles> partsTwoMC = aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kTrack) && (aod::femtouniverseparticle::sign == as<int8_t>(tracktwofilter.confChargePart2)) && aod::femtouniverseparticle::pt < tracktwofilter.confPtHighPart2 && aod::femtouniverseparticle::pt > tracktwofilter.confPtLowPart2;
-  Partition<FemtoTruthParticles> partsTwoMCTruth = aod::femtouniverseparticle::partType == uint8_t(aod::femtouniverseparticle::ParticleType::kMCTruthTrack);
+  Partition<FilteredFemtoFullParticles> partsTwo = (aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack)) && (aod::femtouniverseparticle::sign == as<int8_t>(tracktwofilter.confChargePart2)) && aod::femtouniverseparticle::pt < tracktwofilter.confPtHighPart2 && aod::femtouniverseparticle::pt > tracktwofilter.confPtLowPart2;
+  Partition<FilteredFemtoRecoParticles> partsTwoMC = aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kTrack) && (aod::femtouniverseparticle::sign == as<int8_t>(tracktwofilter.confChargePart2)) && aod::femtouniverseparticle::pt < tracktwofilter.confPtHighPart2 && aod::femtouniverseparticle::pt > tracktwofilter.confPtLowPart2;
+  Partition<FemtoTruthParticles> partsTwoMCTruth = aod::femtouniverseparticle::partType == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack);
 
   /// Histogramming for particle 2
   FemtoUniverseParticleHisto<aod::femtouniverseparticle::ParticleType::kTrack, 2> trackHistoPartTwo;
@@ -231,7 +231,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
   FemtoUniverseEventHisto eventHisto;
 
   /// The Configurables need to be passed to an std::vector
-  int vPIDPartOne, vPIDPartTwo;
+  int vPIDPartOne{}, vPIDPartTwo{};
   std::vector<float> kNsigma;
 
   /// Event part
@@ -332,7 +332,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
   HistogramRegistry sameMultRegistryMM{"sameMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   HistogramRegistry mixedMultRegistryMM{"mixedMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
-  TRandom2* randgen;
+  TRandom2* randgen{};
 
   // PID for protons
   bool isProtonNSigma(float mom, float nsigmaTPCPr, float nsigmaTOFPr) // previous version from: https://github.com/alisw/AliPhysics/blob/master/PWGCF/FEMTOSCOPY/AliFemtoUser/AliFemtoMJTrackCut.cxx
@@ -644,7 +644,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         auto part2 = p2;
 
         if (twotracksconfigs.confRandomizeCPR) {
-          double rand;
+          double rand = NAN;
           rand = randgen->Rndm();
 
           if (rand > twotracksconfigs.confRandValue) {
@@ -701,7 +701,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
           continue;
         }
 
-        double rand;
+        double rand = NAN;
         rand = randgen->Rndm();
 
         auto part1 = p1;
@@ -741,7 +741,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         }
 
         std::vector<double> f3d;
-        double kv;
+        double kv = NAN;
         float outsideref = 0.0;
         switch (contType) {
           case PairType::PlusPlus: {
@@ -899,7 +899,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
     /// Histogramming same event
     if ((cfgProcessPM || cfgProcessPP) && fillQA) {
       for (const auto& part : groupPartsOne) {
-        if (part.partType() == uint8_t(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) {
+        if (part.partType() == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) {
           int pdgCode = static_cast<int>(part.tempFitVar());
           const auto& pdgParticle = pdg->GetParticle(pdgCode);
           if (pdgParticle) {
@@ -911,7 +911,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
 
     if ((cfgProcessPM || cfgProcessMM) && fillQA) {
       for (const auto& part : groupPartsTwo) {
-        if (part.partType() == uint8_t(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) {
+        if (part.partType() == static_cast<uint8_t>(aod::femtouniverseparticle::ParticleType::kMCTruthTrack)) {
           int pdgCode = static_cast<int>(part.tempFitVar());
           const auto& pdgParticle = pdg->GetParticle(pdgCode);
           if (pdgParticle) {
@@ -944,7 +944,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         const auto& pdgParticleTwo = pdg->GetParticle(pdgCodePartTwo);
 
         float kT = FemtoUniverseMath::getkT(p1, mass1, p2, mass2);
-        double rand;
+        double rand = NAN;
         rand = randgen->Rndm();
         std::vector<double> f3d;
         if (pdgParticleOne && pdgParticleTwo && (pdgCodePartOne == trackonefilter.confPDGCodePartOne) && (pdgCodePartTwo == tracktwofilter.confPDGCodePartTwo)) {
@@ -1074,7 +1074,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
         continue;
       }
 
-      double rand;
+      double rand = NAN;
       rand = randgen->Rndm();
       auto part1 = p1;
       auto part2 = p2;
@@ -1110,7 +1110,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
       }
 
       std::vector<double> f3d;
-      double kv;
+      double kv = NAN;
       float outsideref = 0.0;
 
       switch (contType) {
@@ -1400,7 +1400,7 @@ struct FemtoUniversePairTaskTrackTrackSpherHarMultKtExtended {
       const auto& pdgParticleTwo = pdg->GetParticle(pdgCodePartTwo);
 
       float kT = FemtoUniverseMath::getkT(p1, mass1, p2, mass2);
-      double rand;
+      double rand = NAN;
       rand = randgen->Rndm();
       std::vector<double> f3d;
 

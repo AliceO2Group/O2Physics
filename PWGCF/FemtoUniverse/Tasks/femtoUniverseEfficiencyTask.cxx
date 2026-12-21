@@ -57,7 +57,7 @@ using CollisionsEvSel = soa::Join<aod::Collisions, aod::EvSels, aod::Mults>;
 // Femto World Efficiency task
 struct femtoUniverseEficiencyTask {
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   // histogram registries produced
   HistogramRegistry registryQAevent{"QAHistosEvent", {}, OutputObjHandlingPolicy::AnalysisObject, false, true};

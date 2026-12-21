@@ -150,12 +150,12 @@ auto makeMcParticleHistSpecMap(const T& confBinning)
 
 inline constexpr char PrefixMcParticle1[] = "McParticle1/";
 inline constexpr char PrefixMcParticle2[] = "McParticle2/";
-inline constexpr char PrefixMcParticle1Se[] = "McParticle1Se/";
-inline constexpr char PrefixMcParticle2Se[] = "McParticle2Se/";
-inline constexpr char PrefixMcParticle3Se[] = "McParticle3Se/";
-inline constexpr char PrefixMcParticle1Me[] = "McParticle1Me/";
-inline constexpr char PrefixMcParticle2Me[] = "McParticle2Me/";
-inline constexpr char PrefixMcParticle3Me[] = "McParticle3Me/";
+inline constexpr char PrefixMcParticle1Se[] = "McParticle1/SE/";
+inline constexpr char PrefixMcParticle2Se[] = "McParticle2/SE/";
+inline constexpr char PrefixMcParticle3Se[] = "McParticle3/SE/";
+inline constexpr char PrefixMcParticle1Me[] = "McParticle1/ME/";
+inline constexpr char PrefixMcParticle2Me[] = "McParticle2/ME/";
+inline constexpr char PrefixMcParticle3Me[] = "McParticle3/ME/";
 
 constexpr std::string_view McDir = "MC/";
 
@@ -192,8 +192,8 @@ class McParticleHistManager
     this->initOrigin(Specs);
   }
 
-  template <typename T1, typename T2, typename T3>
-  void fill(T1 const& mcParticle, T2 const& /*mcMothers*/, T3 const& /*mcPartonicMothers*/)
+  template <typename T1, typename T2>
+  void fill(T1 const& mcParticle, T2 const& /*mcParticles*/)
   {
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPt, HistTable)), mcParticle.pt());
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kEta, HistTable)), mcParticle.eta());
@@ -215,7 +215,7 @@ class McParticleHistManager
     }
 
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T2>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);

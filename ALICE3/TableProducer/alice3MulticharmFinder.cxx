@@ -98,7 +98,8 @@ struct Alice3MulticharmFinder {
   } cfgFitter;
 
   Configurable<float> cfgMagneticField{"cfgMagneticField", 20.0f, "Magnetic field (in kilogauss) if value not found from geo provider"};
-  Configurable<bool> doDCAplots{"doDCAplots", true, "do daughter prong DCA plots for D mesons"};
+  Configurable<bool> doDCAplots{"doDCAplots", true, "do daughter prong DCA plots for hf daughters"};
+  Configurable<bool> do3dHistQa{"do3dHistQa", true, "Book and fill the 3D QA histograms (h3dMassXiCC)"};
   Configurable<bool> mcSameMotherCheck{"mcSameMotherCheck", true, "check if tracks come from the same MC mother"};
 
   struct : ConfigurableGroup {
@@ -121,6 +122,8 @@ struct Alice3MulticharmFinder {
     Configurable<float> xiMaxDauDCA{"xiMaxDauDCA", 1, "DCA between Xi daughters (cm)"};
     Configurable<float> xiMaxNormalizedDecayLength{"xiMaxNormalizedDecayLength", 5, "Max cascade nomralized decay length (ctau/<ctau>)"};
     Configurable<float> xiMinCosPA{"xiMinCosPA", 0.980000019, "Minimum cos(PA)"};
+    Configurable<float> xiMinPt{"xiMinPt", 0.0, "Minimum pT for Xi (GeV/c)"};
+    Configurable<float> xiMaxEta{"xiMaxEta", 1.5, "Max |eta| for Xi"};
 
     Configurable<float> picMinConstDCAxy{"picMinConstDCAxy", 0.0005f, "[0] in |DCAxy| > [0]+[1]/pT"};
     Configurable<float> picMinConstDCAz{"picMinConstDCAz", 0.0005f, "[0] in |DCAxy| > [0]+[1]/pT"};
@@ -171,6 +174,8 @@ struct Alice3MulticharmFinder {
     Configurable<bool> applyXiMaxDauDCA{"applyXiMaxDauDCA", false, "Apply DCA between Xi daughters (cm)"};
     Configurable<bool> applyXiMaxNormalizedDecayLength{"applyXiMaxNormalizedDecayLength", true, "Apply Max cascade nomralized decay length (ctau/<ctau>)"};
     Configurable<bool> applyXiMinCosPA{"applyXiMinCosPA", false, "Apply Minimum cos(PA)"};
+    Configurable<bool> applyXiMinPt{"applyXiMinPt", false, "Apply Minimum pT for Xi"};
+    Configurable<bool> applyXiMaxEta{"applyXiMaxEta", false, "Apply Max |eta| for Xi"};
 
     Configurable<bool> applyPicMinDCAxy{"applyPicMinDCAxy", true, "Apply [0] in |DCAxy| > [0]+[1]/pT"};
     Configurable<bool> applyPicMinDCAz{"applyPicMinDCAz", true, "Apply [0] in |DCAxy| > [0]+[1]/pT"};
@@ -207,15 +212,11 @@ struct Alice3MulticharmFinder {
   ConfigurableAxis axisRadius2D{"axisRadius2D", {1000, 0, 100000}, "Decay radius (#mum)"};
   ConfigurableAxis axisRadius2DXi{"axisRadius2DXi", {1000, 0, 20}, "Decay radius (cm)"};
   ConfigurableAxis axisDecayLength{"axisDecayLength", {2000, 0, 2000}, "Decay lenght (#mum)"};
-  ConfigurableAxis axisTOFTrack{"axisTOFTrack", {1000, 0, 5000}, "TOF track time"};
-
   ConfigurableAxis axisXiMass{"axisXiMass", {200, 1.221f, 1.421f}, "Xi Inv Mass (GeV/c^{2})"};
   ConfigurableAxis axisXiCMass{"axisXiCMass", {200, 2.368f, 2.568f}, "XiC Inv Mass (GeV/c^{2})"};
   ConfigurableAxis axisXiCCMass{"axisXiCCMass", {200, 3.521f, 3.721f}, "XiCC Inv Mass (GeV/c^{2})"};
-
   ConfigurableAxis axisDCAXiCDaughters{"axisDCAXiCDaughters", {200, 0, 100}, "DCA (mum)"};
   ConfigurableAxis axisDCAXiCCDaughters{"axisDCAXiCCDaughters", {200, 0, 100}, "DCA (mum)"};
-
   ConfigurableAxis axisNConsidered{"axisNConsidered", {200, -0.5f, 199.5f}, "Number of considered track combinations"};
 
   o2::vertexing::DCAFitterN<2> fitter;
@@ -239,20 +240,15 @@ struct Alice3MulticharmFinder {
   Partition<aod::McParticles> trueXiC = aod::mcparticle::pdgCode == static_cast<int>(o2::constants::physics::kXiCPlus);
   Partition<aod::McParticles> trueXiCC = aod::mcparticle::pdgCode == static_cast<int>(o2::constants::physics::kXiCCPlusPlus);
 
-  const float picMinConstDCAxy = selFlags.applyPicMinDCAxy ? selVals.picMinConstDCAxy : 0;
-  const float picMinPtDepDCAxy = selFlags.applyPicMinDCAxy ? selVals.picMinPtDepDCAxy : 0;
-  const float picMinConstDCAz = selFlags.applyPicMinDCAz ? selVals.picMinConstDCAz : 0;
-  const float picMinPtDepDCAz = selFlags.applyPicMinDCAz ? selVals.picMinPtDepDCAz : 0;
-  const float piccMinConstDCAxy = selFlags.applyPiccMinDCAxy ? selVals.piccMinConstDCAxy : 0;
-  const float piccMinPtDepDCAxy = selFlags.applyPiccMinDCAxy ? selVals.piccMinPtDepDCAxy : 0;
-  const float piccMinConstDCAz = selFlags.applyPiccMinDCAz ? selVals.piccMinConstDCAz : 0;
-  const float piccMinPtDepDCAz = selFlags.applyPiccMinDCAz ? selVals.piccMinPtDepDCAz : 0;
-
   Partition<Alice3Tracks> picTracks =
-    ((aod::a3DecayMap::decayMap & TrackSelectionPic) == TrackSelectionPic) && aod::track::signed1Pt > 0.0f && nabs(aod::track::dcaXY) > picMinConstDCAxy + picMinPtDepDCAxy* nabs(aod::track::signed1Pt) && nabs(aod::track::dcaZ) > picMinConstDCAz + picMinPtDepDCAz* nabs(aod::track::signed1Pt);
+    ((aod::a3DecayMap::decayMap & TrackSelectionPic) == TrackSelectionPic) && aod::track::signed1Pt > 0.0f &&
+    ifnode(selFlags.applyPicMinDCAxy.node() == true, nabs(aod::track::dcaXY) > selVals.picMinConstDCAxy + selVals.picMinPtDepDCAxy * nabs(aod::track::signed1Pt), true) &&
+    ifnode(selFlags.applyPicMinDCAz.node() == true, nabs(aod::track::dcaZ) > selVals.picMinConstDCAz + selVals.picMinPtDepDCAz * nabs(aod::track::signed1Pt), true);
 
   Partition<Alice3Tracks> piccTracks =
-    ((aod::a3DecayMap::decayMap & TrackSelectionPicc) == TrackSelectionPicc) && aod::track::signed1Pt > 0.0f && nabs(aod::track::dcaXY) > piccMinConstDCAxy + piccMinPtDepDCAxy* nabs(aod::track::signed1Pt) && nabs(aod::track::dcaZ) > piccMinConstDCAz + piccMinPtDepDCAz* nabs(aod::track::signed1Pt);
+    ((aod::a3DecayMap::decayMap & TrackSelectionPicc) == TrackSelectionPicc) && aod::track::signed1Pt > 0.0f &&
+    ifnode(selFlags.applyPiccMinDCAxy.node() == true, nabs(aod::track::dcaXY) > selVals.piccMinConstDCAxy + selVals.piccMinPtDepDCAxy * nabs(aod::track::signed1Pt), true) &&
+    ifnode(selFlags.applyPiccMinDCAz.node() == true, nabs(aod::track::dcaZ) > selVals.piccMinConstDCAz + selVals.piccMinPtDepDCAz * nabs(aod::track::signed1Pt), true);
 
   // Helper structs to pass candidate information
   struct {
@@ -591,7 +587,9 @@ struct Alice3MulticharmFinder {
 
     insertHist("hEtaXiCC", "hEtaXiCC", kTH1D, {{axisEta}});
     insertHist("hPtXiCC", "hPtXiCC", kTH1D, {{axisPt}});
-    insertHist("h3dMassXiCC", "h3dMassXiCC", kTH3D, {{axisPt, axisEta, axisXiCCMass}});
+    if (do3dHistQa) {
+      insertHist("h3dMassXiCC", "h3dMassXiCC", kTH3D, {{axisPt, axisEta, axisXiCCMass}});
+    }
 
     insertHist("hDCAXiCDaughters", "hDCAXiCDaughters", kTH1D, {{axisDCAXiCDaughters}});
     insertHist("hDCAXiCCDaughters", "hDCAXiCCDaughters", kTH1D, {{axisDCAXiCCDaughters}});
@@ -622,14 +620,6 @@ struct Alice3MulticharmFinder {
     insertHist("hMinXicDecayDistanceFromPV", "hMinXicDecayDistanceFromPV", kTH1D, {{axisDecayLength}});
     insertHist("hProperLengthXiC", "hProperLengthXiC", kTH1D, {{axisDecayLength}});
     insertHist("hProperLengthXiCC", "hProperLengthXiCC", kTH1D, {{axisDecayLength}});
-
-    insertHist("hInnerTOFTrackTimeRecoPi1c", "hInnerTOFTrackTimeRecoPi1c", kTH1D, {{axisTOFTrack}});
-    insertHist("hInnerTOFTrackTimeRecoPi2c", "hInnerTOFTrackTimeRecoPi2c", kTH1D, {{axisTOFTrack}});
-    insertHist("hInnerTOFTrackTimeRecoPicc", "hInnerTOFTrackTimeRecoPicc", kTH1D, {{axisTOFTrack}});
-
-    insertHist("hOuterTOFTrackTimeRecoPi1c", "hOuterTOFTrackTimeRecoPi1c", kTH1D, {{axisTOFTrack}});
-    insertHist("hOuterTOFTrackTimeRecoPi2c", "hOuterTOFTrackTimeRecoPi2c", kTH1D, {{axisTOFTrack}});
-    insertHist("hOuterTOFTrackTimeRecoPicc", "hOuterTOFTrackTimeRecoPicc", kTH1D, {{axisTOFTrack}});
 
     insertHist("hXiRadiusVsXicRadius", "hXiRadiusVsXicRadius", kTH2D, {{axisRadius2D, axisRadius2D}});
     insertHist("hXicRadiusVsXiccRadius", "hXicRadiusVsXiccRadius", kTH2D, {{axisRadius2D, axisRadius2D}});
@@ -796,6 +786,7 @@ struct Alice3MulticharmFinder {
           }
 
           hist<TH1>("hMultiCharmBuilding")->Fill(2.0f);
+          hist<TH1>("hMinXiCCDecayRadius")->Fill(xiccDecayRadius2D * ToMicrons);
           float totalMomentumC = std::hypot(momentumC[0], momentumC[1], momentumC[2]);
           float decayLengthXiC = std::hypot(thisXicCandidate.xyz[0] - thisXiccCandidate.xyz[0],
                                             thisXicCandidate.xyz[1] - thisXiccCandidate.xyz[1],
@@ -864,7 +855,9 @@ struct Alice3MulticharmFinder {
           hist<TH1>("hMassXiCC")->Fill(thisXiccCandidate.mass);
           hist<TH1>("hPtXiCC")->Fill(thisXiccCandidate.pt);
           hist<TH1>("hEtaXiCC")->Fill(thisXiccCandidate.eta);
-          hist<TH3>("h3dMassXiCC")->Fill(thisXiccCandidate.pt, thisXiccCandidate.eta, thisXiccCandidate.mass);
+          if (do3dHistQa) {
+            hist<TH3>("h3dMassXiCC")->Fill(thisXiccCandidate.pt, thisXiccCandidate.eta, thisXiccCandidate.mass);
+          }
 
           hist<TH1>("hPi1cDCAxy")->Fill(std::abs(pi1c.dcaXY() * ToMicrons));
           hist<TH1>("hPi1cDCAz")->Fill(std::abs(pi1c.dcaZ() * ToMicrons));
@@ -942,6 +935,14 @@ struct Alice3MulticharmFinder {
       }
 
       if (!bitCheck(xi.decayMap(), kTrueXiFromXiC)) {
+        continue;
+      }
+
+      if (selFlags.applyXiMinPt && xi.pt() < selVals.xiMinPt) {
+        continue;
+      }
+
+      if (selFlags.applyXiMaxEta && std::fabs(xi.eta()) > selVals.xiMaxEta) {
         continue;
       }
 
@@ -1026,6 +1027,14 @@ struct Alice3MulticharmFinder {
       }
 
       if (selFlags.applyXiMassWindow && std::fabs(xiCand.mXi() - o2::constants::physics::MassXiMinus) > selVals.xiMassWindow) {
+        continue;
+      }
+
+      if (selFlags.applyXiMinPt && xiCand.pt() < selVals.xiMinPt) {
+        continue;
+      }
+
+      if (selFlags.applyXiMaxEta && std::fabs(xiCand.eta()) > selVals.xiMaxEta) {
         continue;
       }
 

@@ -77,7 +77,7 @@ struct PseudorapidityDensityMFT {
   Preslice<aod::McParticles> perMcCol = aod::mcparticle::mcCollisionId;
   Preslice<aod::Tracks> perColCentral = aod::track::collisionId;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> estimatorEta{"estimatorEta", 1.0,
                                    "eta range for INEL>0 sample definition"};
@@ -362,8 +362,8 @@ struct PseudorapidityDensityMFT {
 
   expressions::Filter trackSelectionCentral =
     ((aod::track::trackCutFlag & trackSelectionITS) == trackSelectionITS) &&
-    ifnode((aod::track::v001::detectorMap & (uint8_t)o2::aod::track::TPC) ==
-             (uint8_t)o2::aod::track::TPC,
+    ifnode((aod::track::v001::detectorMap & static_cast<uint8_t>(o2::aod::track::TPC)) ==
+             static_cast<uint8_t>(o2::aod::track::TPC),
            (aod::track::trackCutFlag & trackSelectionTPC) ==
              trackSelectionTPC,
            true) &&
@@ -552,8 +552,8 @@ struct PseudorapidityDensityMFT {
   using Particles = soa::Filtered<aod::McParticles>;
   expressions::Filter primaries =
     (aod::mcparticle::flags &
-     (uint8_t)o2::aod::mcparticle::enums::PhysicalPrimary) ==
-    (uint8_t)o2::aod::mcparticle::enums::PhysicalPrimary;
+     static_cast<uint8_t>(o2::aod::mcparticle::enums::PhysicalPrimary)) ==
+    static_cast<uint8_t>(o2::aod::mcparticle::enums::PhysicalPrimary);
   Partition<Particles> mcSample = nabs(aod::mcparticle::eta) < 1.1f;
   Partition<Particles> mcSampleCentral =
     nabs(aod::mcparticle::eta) < estimatorEta;
