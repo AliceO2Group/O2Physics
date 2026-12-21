@@ -153,10 +153,6 @@ constexpr auto makeAssocInput(TCands const& cands)
   return AssocInput<PartType, TCands>{&cands};
 }
 
-// The phi or associated candidates of a collision of the mixed event as the pairing gives them: a slice of the
-// producer's table
-constexpr auto sliceAsIs = [](auto const&, auto const& slice) -> auto const& { return slice; };
-
 // The candidates of species PartType selected in the task, from the V0s, the cascades or the tracks, where AssocInput
 // holds the producer's table: the reconstruction efficiency slices the candidates of each collision and selects them
 template <AssocPartType PartType, typename TCands>
@@ -419,11 +415,9 @@ struct PhiStrangeCorrelation {
                               doprocessPhiAntiLambdaMEDataLike || doprocessPhiAntiLambdaMEMCWithPDG || doprocessPhiXiMEDataLike || doprocessPhiXiMEMCWithPDG ||
                               doprocessPhiOmegaMEDataLike || doprocessPhiOmegaMEMCWithPDG || doprocessPhiPionMEDataLike || doprocessPhiPionMEMCWithPDG;
     const bool anyInTask = doprocessPhiAssocSEDataLikeInTask || doprocessPhiAssocSEMCWithPDGInTask || doprocessParticleEfficiencyInTask ||
-                           doprocessPhiK0SMEDataLikeInTask || doprocessPhiK0SMEMCWithPDGInTask || doprocessPhiLambdaMEDataLikeInTask || doprocessPhiLambdaMEMCWithPDGInTask ||
-                           doprocessPhiAntiLambdaMEDataLikeInTask || doprocessPhiAntiLambdaMEMCWithPDGInTask || doprocessPhiXiMEDataLikeInTask || doprocessPhiXiMEMCWithPDGInTask ||
-                           doprocessPhiOmegaMEDataLikeInTask || doprocessPhiOmegaMEMCWithPDGInTask || doprocessPhiPionMEDataLikeInTask || doprocessPhiPionMEMCWithPDGInTask;
+                           doprocessPhiAssocMEDataLikeInTask || doprocessPhiAssocMEMCWithPDGInTask;
     if (anyFromTable && anyInTask) {
-      LOG(fatal) << "Processes reading the producers' tables (processPhiAssocSEDataLike, processPhiAssocSEMCWithPDG, processParticleEfficiency, processPhi<X>MEDataLike, processPhi<X>MEMCWithPDG) and processes selecting phi and associated particles here (the same processes ...InTask) both on: switch one set off";
+      LOG(fatal) << "Processes reading the producers' tables (processPhiAssocSEDataLike, processPhiAssocSEMCWithPDG, processParticleEfficiency, processPhi<X>MEDataLike, processPhi<X>MEMCWithPDG) and processes selecting phi and associated particles here (processPhiAssocSEDataLikeInTask, processPhiAssocSEMCWithPDGInTask, processParticleEfficiencyInTask, processPhiAssocMEDataLikeInTask, processPhiAssocMEMCWithPDGInTask) both on: switch one set off";
     }
     phiSelectedInTask = anyInTask;
 
@@ -933,18 +927,6 @@ struct PhiStrangeCorrelation {
     return isEventKeptWithPhis(o2::pwglf::phistrangeselection::selectGenPhis(mcParticlesOfCollision, phiSelectionOpts));
   }
 
-  // The same, as the callables the mixed event takes
-  auto keptByLevel() const
-  {
-    return [this](auto const& collision) { return isEventKept(collision); };
-  }
-
-  template <typename TTracks>
-  auto keptInTask(TTracks const& tracks) const
-  {
-    return [this, &tracks](auto const& collision) { return isEventKeptInTask(collision, tracks.sliceBy(preslices.trackPerCollision, collision.globalIndex())); };
-  }
-
   // The same in the efficiency, from its phi input
   template <typename TCollision>
   bool isRecoEventKept(aod::PhimesonCandidatesMcReco const&, TCollision const& collision) const
@@ -1035,20 +1017,26 @@ struct PhiStrangeCorrelation {
     fillPhiAssocCorrelation<PartType, IsME>(phiCand, assoc, multiplicity, *weight);
   }
 
-  template <AssocPartType PartType, typename TPhiCand, typename TAssocCands>
-  void processOneAssocSpeciesSE(TPhiCand const& phiCand, TAssocCands const& assocCands, float multiplicity)
+  // A species left out of activeCorrelationTypes has no pairs, and no efficiency map loaded, whose absence would read
+  // as an efficiency of 1
+  template <AssocPartType PartType, bool IsME, typename TPhiCand, typename TAssocCands>
+  void processOneAssocSpecies(TPhiCand const& phiCand, TAssocCands const& assocCands, float multiplicity)
   {
     if (!isCorrelationTypeActive[PartType]) {
       return;
     }
 
     for (const auto& assoc : assocCands) {
-      processOneAssocPair<PartType, false>(phiCand, assoc, multiplicity);
+      processOneAssocPair<PartType, IsME>(phiCand, assoc, multiplicity);
     }
   }
 
-  template <typename TCollision, typename TPhiCands, typename... TAssocInputs>
-  void processPhiAssocSE(TCollision const& collision, TPhiCands const& phiCandidates, TAssocInputs const&... assocInputs)
+  // The pairs of the phi of collision with the associated candidates of each input: those of the same collision (same
+  // event), or of the other collision of a mixed pair (mixed event, where collision is the one of the phi). The phi are
+  // counted, as triggers and as out of the map or without efficiency, in the same event only: in the mixed event they
+  // are the phi of a same event, already counted there once each
+  template <bool IsME, typename TCollision, typename TPhiCands, typename... TAssocInputs>
+  void processPhiAssocPairs(TCollision const& collision, TPhiCands const& phiCandidates, TAssocInputs const&... assocInputs)
   {
     float multiplicity = collision.centFT0M();
 
@@ -1059,21 +1047,27 @@ struct PhiStrangeCorrelation {
 
     for (const auto& phiCand : phiCandidates) {
       if (isPhiBeyondMap(phiCand.pt())) {
-        histos.fill(HIST("outOfMap/SE/h3Phi"), multiplicity, phiCand.pt(), phiCand.y());
+        if constexpr (!IsME) {
+          histos.fill(HIST("outOfMap/SE/h3Phi"), multiplicity, phiCand.pt(), phiCand.y());
+        }
         continue;
       }
 
       // Checked once per candidate, before the trigger count and the pairs, so that both see the same phi candidates
       const auto weightPhi = computeWeight(BoundEfficiencyMap(effMapPhi, multiplicity, phiCand.pt(), phiCand.y()));
       if (!weightPhi) {
-        histos.fill(HIST("zeroEfficiency/SE/h3Phi"), multiplicity, phiCand.pt(), phiCand.y());
+        if constexpr (!IsME) {
+          histos.fill(HIST("zeroEfficiency/SE/h3Phi"), multiplicity, phiCand.pt(), phiCand.y());
+        }
         continue;
       }
 
-      histos.fill(HIST("phi/h3PhiData"), multiplicity, phiCand.pt(), phiCand.m(), *weightPhi);
+      if constexpr (!IsME) {
+        histos.fill(HIST("phi/h3PhiData"), multiplicity, phiCand.pt(), phiCand.m(), *weightPhi);
+      }
 
       // Fold expression: elaborate the correlation for each associated particle type in the parameter pack
-      (processOneAssocSpeciesSE<TAssocInputs::Type>(phiCand, *assocInputs.candidates, multiplicity), ...);
+      (processOneAssocSpecies<TAssocInputs::Type, IsME>(phiCand, *assocInputs.candidates, multiplicity), ...);
     }
   }
 
@@ -1090,13 +1084,13 @@ struct PhiStrangeCorrelation {
     if (!isEventKept(collision)) {
       return;
     }
-    processPhiAssocSE(collision, phiCandidates,
-                      makeAssocInput<kK0S>(k0sReduced),
-                      makeAssocInput<kLambda>(lambdaReduced),
-                      makeAssocInput<kAntiLambda>(antilambdaReduced),
-                      makeAssocInput<kXi>(xiReduced),
-                      makeAssocInput<kOmega>(omegaReduced),
-                      makeAssocInput<kPion>(pionTracks));
+    processPhiAssocPairs<false>(collision, phiCandidates,
+                                makeAssocInput<kK0S>(k0sReduced),
+                                makeAssocInput<kLambda>(lambdaReduced),
+                                makeAssocInput<kAntiLambda>(antilambdaReduced),
+                                makeAssocInput<kXi>(xiReduced),
+                                makeAssocInput<kOmega>(omegaReduced),
+                                makeAssocInput<kPion>(pionTracks));
   }
 
   PROCESS_SWITCH(PhiStrangeCorrelation, processPhiAssocSEDataLike, "Process function for Phi-Associated 2D Correlations in Data or MC w/o PDG SE", true);
@@ -1114,13 +1108,13 @@ struct PhiStrangeCorrelation {
     if (!isEventKept(collision)) {
       return;
     }
-    processPhiAssocSE(collision, phiCandidates,
-                      makeAssocInput<kK0S>(k0sReduced),
-                      makeAssocInput<kLambda>(lambdaReduced),
-                      makeAssocInput<kAntiLambda>(antilambdaReduced),
-                      makeAssocInput<kXi>(xiReduced),
-                      makeAssocInput<kOmega>(omegaReduced),
-                      makeAssocInput<kPion>(pionTracks));
+    processPhiAssocPairs<false>(collision, phiCandidates,
+                                makeAssocInput<kK0S>(k0sReduced),
+                                makeAssocInput<kLambda>(lambdaReduced),
+                                makeAssocInput<kAntiLambda>(antilambdaReduced),
+                                makeAssocInput<kXi>(xiReduced),
+                                makeAssocInput<kOmega>(omegaReduced),
+                                makeAssocInput<kPion>(pionTracks));
   }
 
   PROCESS_SWITCH(PhiStrangeCorrelation, processPhiAssocSEMCWithPDG, "Process function for Phi-Associated 2D Correlations in MC with PDG SE", true);
@@ -1155,13 +1149,13 @@ struct PhiStrangeCorrelation {
     fillCandidatesMass(xis, HIST("xi/h3XiCandidatesMass"));
     fillCandidatesMass(omegas, HIST("omega/h3OmegaCandidatesMass"));
 
-    processPhiAssocSE(collision, phiCandidates,
-                      makeAssocInput<kK0S>(k0s),
-                      makeAssocInput<kLambda>(lambdas),
-                      makeAssocInput<kAntiLambda>(antilambdas),
-                      makeAssocInput<kXi>(xis),
-                      makeAssocInput<kOmega>(omegas),
-                      makeAssocInput<kPion>(pions));
+    processPhiAssocPairs<false>(collision, phiCandidates,
+                                makeAssocInput<kK0S>(k0s),
+                                makeAssocInput<kLambda>(lambdas),
+                                makeAssocInput<kAntiLambda>(antilambdas),
+                                makeAssocInput<kXi>(xis),
+                                makeAssocInput<kOmega>(omegas),
+                                makeAssocInput<kPion>(pions));
   }
 
   PROCESS_SWITCH(PhiStrangeCorrelation, processPhiAssocSEDataLikeInTask, "As processPhiAssocSEDataLike, with the phi and associated particles selected in the task", false);
@@ -1190,32 +1184,23 @@ struct PhiStrangeCorrelation {
     const auto pions = selectPionsInTask<true>(collision, tracks, mcParticles,
                                                o2::pwglf::phistrangeselection::PionSelectionHistos{.histos = histos, .dir = HIST("pi/"), .multiplicity = collision.template mcCollision_as<McCollisionsWithCent>().centFT0M()});
 
-    processPhiAssocSE(collision, phiCandidates,
-                      makeAssocInput<kK0S>(k0s),
-                      makeAssocInput<kLambda>(lambdas),
-                      makeAssocInput<kAntiLambda>(antilambdas),
-                      makeAssocInput<kXi>(xis),
-                      makeAssocInput<kOmega>(omegas),
-                      makeAssocInput<kPion>(pions));
+    processPhiAssocPairs<false>(collision, phiCandidates,
+                                makeAssocInput<kK0S>(k0s),
+                                makeAssocInput<kLambda>(lambdas),
+                                makeAssocInput<kAntiLambda>(antilambdas),
+                                makeAssocInput<kXi>(xis),
+                                makeAssocInput<kOmega>(omegas),
+                                makeAssocInput<kPion>(pions));
   }
 
   PROCESS_SWITCH(PhiStrangeCorrelation, processPhiAssocSEMCWithPDGInTask, "As processPhiAssocSEMCWithPDG, with the phi and associated particles selected in the task", false);
 
-  // isKept(c) tells the collisions the events are mixed among (keptByLevel or keptInTask). phiOf(c1, slice) gives the
-  // phi candidates of c1 and assocOf(c2, slice) the associated candidates of c2: their slices of the producers' tables,
-  // or the candidates selected in the task from their tracks, V0s or cascades
-  template <AssocPartType PartType, typename TCollisions, typename TPhiCands, typename TAssocCands, typename TIsKept, typename TPhiOf, typename TAssocOf>
-  void processPhiAssocME(TCollisions const& collisions, TPhiCands const& phiCandidates, TAssocCands const& assocCands, TIsKept isKept, TPhiOf phiOf, TAssocOf assocOf)
+  // The pool of the kept collisions as a table of the same type, so that each finds its partners among them, as with a
+  // filter: skipping the pairs of a collision without a phi would leave it fewer partners. Built from the rows of the
+  // filtered table, a subset of its selection
+  template <typename TCollisions, typename TIsKept>
+  TCollisions keptCollisionsOf(TCollisions const& collisions, TIsKept isKept)
   {
-    // As in the same event: a species left out of activeCorrelationTypes has no pairs, and no efficiency map loaded,
-    // whose absence would read as an efficiency of 1
-    if (!isCorrelationTypeActive[PartType]) {
-      return;
-    }
-
-    // The pool of the kept collisions as a table of the same type, so that each finds its partners among them, as with a
-    // filter: skipping the pairs of a collision without a phi would leave it fewer partners. Built from the rows of the
-    // filtered table, a subset of its selection (Pair<> copies its table with this constructor too)
     soa::SelectionVector keptRows;
     keptRows.reserve(collisions.size());
     for (const auto& collision : collisions) {
@@ -1223,33 +1208,23 @@ struct PhiStrangeCorrelation {
         keptRows.push_back(collision.index());
       }
     }
-    const TCollisions keptCollisions{std::vector{collisions.asArrowTableRef()}, std::move(keptRows)};
+    return TCollisions{std::vector{collisions.asArrowTableRef()}, std::move(keptRows)};
+  }
 
+  // Mixed event from the producers' tables, one species per process
+  template <AssocPartType PartType, typename TCollisions, typename TPhiCands, typename TAssocCands>
+  void processPhiAssocME(TCollisions const& collisions, TPhiCands const& phiCandidates, TAssocCands const& assocCands)
+  {
+    if (!isCorrelationTypeActive[PartType]) {
+      return;
+    }
+
+    const auto keptCollisions = keptCollisionsOf(collisions, [&](auto const& collision) { return isEventKept(collision); });
     auto tuplePhiAssoc = std::make_tuple(phiCandidates, assocCands);
     Pair<TCollisions, TPhiCands, TAssocCands, BinningTypeVertexCent> pairPhiAssoc{binningOnVertexAndCent, cfgNoMixedEvents, -1, keptCollisions, tuplePhiAssoc, &cache};
 
-    for (const auto& [c1, phiSlice, c2, assocRed] : pairPhiAssoc) {
-      float multiplicity = c1.centFT0M();
-
-      if (efficiencyConfigs.applyEfficiency && efficiencyConfigs.perPeriodEfficiency) {
-        auto bc = c1.template bc_as<aod::BCs>();
-        loadEfficiencyMaps(bc.runNumber());
-      }
-
-      const auto& phiCands = phiOf(c1, phiSlice);
-      const auto& assocs = assocOf(c2, assocRed);
-
-      // phi outside, associated inside: the order of CombinationsFullIndexPolicy, which the pairs were filled in before
-      for (const auto& phiCand : phiCands) {
-        // Not counted: the phi of c1 are those of the same event, already counted there once each
-        if (isPhiBeyondMap(phiCand.pt()) || !computeWeight(BoundEfficiencyMap(effMapPhi, multiplicity, phiCand.pt(), phiCand.y()))) {
-          continue;
-        }
-
-        for (const auto& assoc : assocs) {
-          processOneAssocPair<PartType, true>(phiCand, assoc, multiplicity);
-        }
-      }
+    for (const auto& [c1, phiSlice, c2, assocSlice] : pairPhiAssoc) {
+      processPhiAssocPairs<true>(c1, phiSlice, makeAssocInput<PartType>(assocSlice));
     }
   }
 
@@ -1259,7 +1234,7 @@ struct PhiStrangeCorrelation {
                                          TABLE_DATA const& assocReduced,                                                       \
                                          aod::BCs const&)                                                                      \
   {                                                                                                                            \
-    processPhiAssocME<PART_ENUM>(collisions, phiCandidates, assocReduced, keptByLevel(), sliceAsIs, sliceAsIs);                \
+    processPhiAssocME<PART_ENUM>(collisions, phiCandidates, assocReduced);                                                     \
   }                                                                                                                            \
                                                                                                                                \
   PROCESS_SWITCH(PhiStrangeCorrelation, processPhi##PART_NAME##MEDataLike, "Phi-" #PART_NAME " ME Data  or MC w/o PDG", true); \
@@ -1269,7 +1244,7 @@ struct PhiStrangeCorrelation {
                                           TABLE_MC const& assocReduced,                                                        \
                                           aod::BCs const&)                                                                     \
   {                                                                                                                            \
-    processPhiAssocME<PART_ENUM>(collisions, phiCandidates, assocReduced, keptByLevel(), sliceAsIs, sliceAsIs);                \
+    processPhiAssocME<PART_ENUM>(collisions, phiCandidates, assocReduced);                                                     \
   }                                                                                                                            \
                                                                                                                                \
   PROCESS_SWITCH(PhiStrangeCorrelation, processPhi##PART_NAME##MEMCWithPDG, "Phi-" #PART_NAME " ME MC w/ PDG", true);
@@ -1282,50 +1257,75 @@ struct PhiStrangeCorrelation {
   DEFINE_ME_PROCESSES(Pion, kPion, aod::PionTracksData, aod::PionTracksMcReco)
 #undef DEFINE_ME_PROCESSES
 
-#define DEFINE_ME_INTASK_PROCESSES(PART_NAME, PART_ENUM, CANDS_DATA, CANDS_MC)                                                                                                          \
-  void processPhi##PART_NAME##MEDataLikeInTask(SelCollisions const& collisions, PidTracks const& tracks, CANDS_DATA const& cands, DauTracks const&, aod::BCs const&)                    \
-  {                                                                                                                                                                                     \
-    processPhiAssocME<PART_ENUM>(collisions, tracks, cands, keptInTask(tracks),                                                                                                         \
-                                 o2::pwglf::phistrangeselection::selectPhisOncePerCollision<false>(phiSelectionOpts),                                                                   \
-                                 o2::pwglf::phistrangeselection::selectStrangeAssocsOncePerCollision<false, PART_ENUM>(selectionOptsOf<PART_ENUM>()));                                  \
-  }                                                                                                                                                                                     \
-                                                                                                                                                                                        \
-  PROCESS_SWITCH(PhiStrangeCorrelation, processPhi##PART_NAME##MEDataLikeInTask, "As processPhi" #PART_NAME "MEDataLike, with the phi and " #PART_NAME " selected in the task", false); \
-                                                                                                                                                                                        \
-  void processPhi##PART_NAME##MEMCWithPDGInTask(SimCollisions const& collisions, PidMCTracks const& tracks, CANDS_MC const& cands, DauMCTracks const&,                                  \
-                                                aod::McParticles const& mcParticles, aod::BCs const&)                                                                                   \
-  {                                                                                                                                                                                     \
-    processPhiAssocME<PART_ENUM>(collisions, tracks, cands, keptInTask(tracks),                                                                                                         \
-                                 o2::pwglf::phistrangeselection::selectPhisOncePerCollision<true>(phiSelectionOpts, mcParticles),                                                       \
-                                 o2::pwglf::phistrangeselection::selectStrangeAssocsOncePerCollision<true, PART_ENUM>(selectionOptsOf<PART_ENUM>(), mcParticles));                      \
-  }                                                                                                                                                                                     \
-                                                                                                                                                                                        \
-  PROCESS_SWITCH(PhiStrangeCorrelation, processPhi##PART_NAME##MEMCWithPDGInTask, "As processPhi" #PART_NAME "MEMCWithPDG, with the phi and " #PART_NAME " selected in the task", false);
+  // The candidates of one collision for the mixed event selected in the task: its phi, used as c1, and its associated
+  // candidates of every species, used as c2
+  struct MixingCandidates {
+    std::vector<o2::pwglf::phistrangeselection::SelectedCandidate> phis;
+    std::array<std::vector<o2::pwglf::phistrangeselection::SelectedCandidate>, kPion> strange; // indexed by kK0S ... kOmega
+    std::vector<o2::pwglf::phistrangeselection::SelectedPion> pions;
+  };
 
-  DEFINE_ME_INTASK_PROCESSES(K0S, kK0S, FilteredV0s, FilteredMCV0s)
-  DEFINE_ME_INTASK_PROCESSES(Lambda, kLambda, FilteredV0s, FilteredMCV0s)
-  DEFINE_ME_INTASK_PROCESSES(AntiLambda, kAntiLambda, FilteredV0s, FilteredMCV0s)
-  DEFINE_ME_INTASK_PROCESSES(Xi, kXi, FilteredCascades, FilteredMCCascades)
-  DEFINE_ME_INTASK_PROCESSES(Omega, kOmega, FilteredCascades, FilteredMCCascades)
-#undef DEFINE_ME_INTASK_PROCESSES
-
-  // The pions apart: their selection reads the tracks alone, with no daughters. The tracks of each collision give both
-  // its phi (c1) and its pions (c2)
-  void processPhiPionMEDataLikeInTask(SelCollisions const& collisions, PidTracks const& tracks, aod::BCs const&)
+  // Mixed event with the phi and the associated candidates selected in the task, every species in one process. The
+  // collisions are paired as Pair<> pairs them, with its policy on the kept collisions, but without slicing the tables
+  // at every pair: Pair<> builds the slices of both collisions for each pair, and on the wide tables of tracks, V0s and
+  // cascades that took ~75% of the task's time (profile of 21 December), the selection ~5%. Here each collision is
+  // sliced and its candidates selected once per DF. Per species the pairs are filled in the order of processPhiAssocME
+  template <bool IsMC, typename TCollisions, typename TTracks, typename TV0s, typename TCascades>
+  void processPhiAssocMEInTask(TCollisions const& collisions, TTracks const& tracks, TV0s const& v0s, TCascades const& cascades,
+                               std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
   {
-    processPhiAssocME<kPion>(collisions, tracks, tracks, keptInTask(tracks), o2::pwglf::phistrangeselection::selectPhisOncePerCollision<false>(phiSelectionOpts),
-                             o2::pwglf::phistrangeselection::selectPionsOncePerCollision<false>(pionSelectionOpts));
+    std::unordered_map<int64_t, MixingCandidates> candidatesOf;
+    const auto keptCollisions = keptCollisionsOf(collisions, [&](auto const& collision) {
+      const auto tracksThisColl = tracks.sliceBy(preslices.trackPerCollision, collision.globalIndex());
+      // The reconstructed pairs decide the event, in MC too, as in the same event
+      const auto recoPhis = o2::pwglf::phistrangeselection::selectPhis<false>(collision, tracksThisColl, phiSelectionOpts);
+      if (!isEventKeptWithPhis(recoPhis)) {
+        return false;
+      }
+      const auto v0sThisColl = v0s.sliceBy(preslices.v0PerCollision, collision.globalIndex());
+      const auto cascadesThisColl = cascades.sliceBy(preslices.cascadePerCollision, collision.globalIndex());
+      auto& cands = candidatesOf[collision.globalIndex()];
+      if constexpr (IsMC) {
+        cands.phis = o2::pwglf::phistrangeselection::selectPhis<true>(collision, tracksThisColl, phiSelectionOpts, mcParticlesOpt);
+      } else {
+        cands.phis = recoPhis;
+      }
+      cands.strange[kK0S] = selectInTask<IsMC, kK0S>(collision, v0sThisColl, mcParticlesOpt);
+      cands.strange[kLambda] = selectInTask<IsMC, kLambda>(collision, v0sThisColl, mcParticlesOpt);
+      cands.strange[kAntiLambda] = selectInTask<IsMC, kAntiLambda>(collision, v0sThisColl, mcParticlesOpt);
+      cands.strange[kXi] = selectInTask<IsMC, kXi>(collision, cascadesThisColl, mcParticlesOpt);
+      cands.strange[kOmega] = selectInTask<IsMC, kOmega>(collision, cascadesThisColl, mcParticlesOpt);
+      cands.pions = selectPionsInTask<IsMC>(collision, tracksThisColl, mcParticlesOpt);
+      return true;
+    });
+
+    for (const auto& [c1, c2] : soa::selfCombinations(binningOnVertexAndCent, cfgNoMixedEvents.value, -1, keptCollisions, keptCollisions)) {
+      const auto& assocs = candidatesOf.at(c2.globalIndex());
+      processPhiAssocPairs<true>(c1, candidatesOf.at(c1.globalIndex()).phis,
+                                 makeAssocInput<kK0S>(assocs.strange[kK0S]),
+                                 makeAssocInput<kLambda>(assocs.strange[kLambda]),
+                                 makeAssocInput<kAntiLambda>(assocs.strange[kAntiLambda]),
+                                 makeAssocInput<kXi>(assocs.strange[kXi]),
+                                 makeAssocInput<kOmega>(assocs.strange[kOmega]),
+                                 makeAssocInput<kPion>(assocs.pions));
+    }
   }
 
-  PROCESS_SWITCH(PhiStrangeCorrelation, processPhiPionMEDataLikeInTask, "As processPhiPionMEDataLike, with the phi and Pion selected in the task", false);
-
-  void processPhiPionMEMCWithPDGInTask(SimCollisions const& collisions, PidMCTracks const& tracks, aod::McParticles const& mcParticles, aod::BCs const&)
+  void processPhiAssocMEDataLikeInTask(SelCollisions const& collisions, PidTracks const& tracks, FilteredV0s const& v0s, FilteredCascades const& cascades,
+                                       DauTracks const&, aod::BCs const&)
   {
-    processPhiAssocME<kPion>(collisions, tracks, tracks, keptInTask(tracks), o2::pwglf::phistrangeselection::selectPhisOncePerCollision<true>(phiSelectionOpts, mcParticles),
-                             o2::pwglf::phistrangeselection::selectPionsOncePerCollision<true>(pionSelectionOpts, mcParticles));
+    processPhiAssocMEInTask<false>(collisions, tracks, v0s, cascades);
   }
 
-  PROCESS_SWITCH(PhiStrangeCorrelation, processPhiPionMEMCWithPDGInTask, "As processPhiPionMEMCWithPDG, with the phi and Pion selected in the task", false);
+  PROCESS_SWITCH(PhiStrangeCorrelation, processPhiAssocMEDataLikeInTask, "As processPhi<X>MEDataLike for every species, with the phi and associated particles selected in the task", false);
+
+  void processPhiAssocMEMCWithPDGInTask(SimCollisions const& collisions, PidMCTracks const& tracks, FilteredMCV0s const& v0s, FilteredMCCascades const& cascades,
+                                        DauMCTracks const&, aod::McParticles const& mcParticles, aod::BCs const&)
+  {
+    processPhiAssocMEInTask<true>(collisions, tracks, v0s, cascades, mcParticles);
+  }
+
+  PROCESS_SWITCH(PhiStrangeCorrelation, processPhiAssocMEMCWithPDGInTask, "As processPhi<X>MEMCWithPDG for every species, with the phi and associated particles selected in the task", false);
 
   // The phi input is the producer's table or PhisInTaskInput, those of the associated species AssocInput (the
   // producers' tables) or AssocsInTaskInput (selected here)

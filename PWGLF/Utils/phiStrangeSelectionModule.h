@@ -57,7 +57,6 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -630,21 +629,6 @@ std::vector<SelectedCandidate> selectStrangeAssocs(TCollision const& collision, 
   return selected;
 }
 
-// For the mixed event: a function of (collision, its candidates) that selects the candidates of each collision once
-// per DF, not at every mixing the collision enters. It keeps a reference to opts, the device's member
-template <bool IsMC, AssocPartType assocPartType, typename TSelectionOpts>
-auto selectStrangeAssocsOncePerCollision(TSelectionOpts const& opts,
-                                         std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt)
-{
-  return [&opts, mcParticlesOpt, selected = std::unordered_map<int64_t, std::vector<SelectedCandidate>>{}](auto const& collision, auto const& cands) mutable -> std::vector<SelectedCandidate> const& {
-    auto [it, isNew] = selected.try_emplace(collision.globalIndex());
-    if (isNew) {
-      it->second = selectStrangeAssocs<IsMC, assocPartType>(collision, cands, opts, mcParticlesOpt);
-    }
-    return it->second;
-  };
-}
-
 // ---- Pions ----
 
 // The cuts of the pion tracks, those of pion-track-producer. nSigmaCutTPCPrimPion, nSigmaCutCombinedPi,
@@ -1013,20 +997,6 @@ std::vector<SelectedPion> selectPions(TCollision const& collision, TTracks const
   return selected;
 }
 
-// For the mixed event, as selectStrangeAssocsOncePerCollision
-template <bool IsMC>
-auto selectPionsOncePerCollision(PionSelectionConfigurables const& opts,
-                                 std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt)
-{
-  return [&opts, mcParticlesOpt, selected = std::unordered_map<int64_t, std::vector<SelectedPion>>{}](auto const& collision, auto const& tracks) mutable -> std::vector<SelectedPion> const& {
-    auto [it, isNew] = selected.try_emplace(collision.globalIndex());
-    if (isNew) {
-      it->second = selectPions<IsMC>(collision, tracks, opts, mcParticlesOpt);
-    }
-    return it->second;
-  };
-}
-
 // ---- Phi mesons ----
 
 // The cuts of the phi candidates, those of phi-meson-cand-producer: its kaon tracks, then the K+K- pairs, and which
@@ -1169,20 +1139,6 @@ std::vector<SelectedCandidate> selectPhis(TCollision const& collision, TTracks c
   forEachSelectedPhi<IsMC>(
     collision, tracks, opts, [&selected](SelectedCandidate const& phi) { selected.push_back(phi); }, mcParticlesOpt);
   return selected;
-}
-
-// For the mixed event, as selectStrangeAssocsOncePerCollision
-template <bool IsMC>
-auto selectPhisOncePerCollision(PhiSelectionConfigurables const& opts,
-                                std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt)
-{
-  return [&opts, mcParticlesOpt, selected = std::unordered_map<int64_t, std::vector<SelectedCandidate>>{}](auto const& collision, auto const& tracks) mutable -> std::vector<SelectedCandidate> const& {
-    auto [it, isNew] = selected.try_emplace(collision.globalIndex());
-    if (isNew) {
-      it->second = selectPhis<IsMC>(collision, tracks, opts, mcParticlesOpt);
-    }
-    return it->second;
-  };
 }
 
 // The generated phi of one MC collision, those phi-meson-cand-producer writes for the events with a phi: with
