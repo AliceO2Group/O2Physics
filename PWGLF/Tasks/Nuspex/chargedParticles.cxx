@@ -573,6 +573,11 @@ void ChargedParticles::init(InitContext& ic)
   if (isNominal) {
     histos.add("QA/events/multMeasBits", "", kTH2D, {multMeasAxis, bitAxis});
     if (isRun3) {
+      // tvx share of all reconstructed collisions vs multiplicity, before sel8 (data vs mc trigger efficiency)
+      auto multMeasTVX = histos.add<TH2>("QA/events/multMeasTVX", "", kTH2D, {multMeasAxis, {3, -0.5, 2.5}});
+      multMeasTVX->GetYaxis()->SetBinLabel(1, "|z| < maxVtxZ");
+      multMeasTVX->GetYaxis()->SetBinLabel(2, "no tf/its-rof border");
+      multMeasTVX->GetYaxis()->SetBinLabel(3, "tvx");
       histos.add("QA/events/dzFT0PV", "", kTH2D, {multMeasAxis, {100, -5., 5., "#it{z}_{FT0} #minus #it{z}_{PV} (cm)"}});
     }
     histos.add("QA/events/zVtxMeas", "", kTH1D, {{61, -30.5, 30.5, "#it{V}^{ meas}_{z} (cm)"}});
@@ -1366,6 +1371,15 @@ void ChargedParticles::fillEvSelQA(const C& collision, aod::FT0s const& ft0s, bo
   auto* evSelRun = histos.get<TH2>(HIST("QA/events/eventSelectionRun")).get(); // filled by run label, as runStatistics
   histos.fill(HIST("QA/events/eventSelection"), 0);
   evSelRun->Fill(evSelRunLabel.c_str(), 0., 1.);
+  if (isRun3 && std::abs(collision.posZ()) < vtxZCut()) {
+    histos.fill(HIST("QA/events/multMeasTVX"), vars.multMeas, 0);
+    if (collision.selection_bit(aod::evsel::kNoTimeFrameBorder) && collision.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
+      histos.fill(HIST("QA/events/multMeasTVX"), vars.multMeas, 1);
+      if (collision.selection_bit(aod::evsel::kIsTriggerTVX)) {
+        histos.fill(HIST("QA/events/multMeasTVX"), vars.multMeas, 2);
+      }
+    }
+  }
   // cumulative cut-flow of the applied selection
   int stage = 1;
   if (!isRun3) { // run 2: trigger class (data only), then physics selection
