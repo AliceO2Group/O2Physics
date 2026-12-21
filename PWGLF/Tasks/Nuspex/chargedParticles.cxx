@@ -761,13 +761,16 @@ void ChargedParticles::init(InitContext& ic)
     axis->SetBinLabel(nStages, "|z| < maxVtxZ");
     auto* axisCuts = histos.get<TH2>(HIST("QA/tracks/trackCuts"))->GetYaxis();
     const int nCuts = trackCutBits.size();
+    // labels in bin order: root projections take the labels in the order they were set
     axisCuts->SetBinLabel(1, "candidates");
     for (int k = 0; k < nCuts; ++k) {
       axisCuts->SetBinLabel(k + 2, ("w/o " + TrackSelection::mCutNames[trackCutBits[k]]).c_str());
-      axisCuts->SetBinLabel(nCuts + k + 4, ("after " + TrackSelection::mCutNames[trackCutBits[k]]).c_str());
     }
     axisCuts->SetBinLabel(nCuts + 2, "w/o dca");
     axisCuts->SetBinLabel(nCuts + 3, "all cuts");
+    for (int k = 0; k < nCuts; ++k) {
+      axisCuts->SetBinLabel(nCuts + k + 4, ("after " + TrackSelection::mCutNames[trackCutBits[k]]).c_str());
+    }
     auto* axisHits = histos.get<TH1>(HIST("QA/tracks/itsHits"))->GetXaxis();
     for (int i = 0; i < NLayersITS; ++i) {
       axisHits->SetBinLabel(i + 1, ("L" + std::to_string(i)).c_str());
