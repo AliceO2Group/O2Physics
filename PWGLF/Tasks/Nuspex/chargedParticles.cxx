@@ -552,7 +552,8 @@ void ChargedParticles::init(InitContext& ic)
     }
     histos.add("QA/events/metaInfo", "", kTH1D, {{4, 0., 4.}});
     // track qa (selected tracks in selected events), run 2 names and binning (7 its layers, run 3 dca cut ranges)
-    histos.add("QA/tracks/signed1Pt", "", kTH1D, {{200, -8., 8., "q/#it{p}_{T}"}});
+    histos.add("QA/tracks/signed1Pt", "", kTH1D, {{4000, -8., 8., "q/#it{p}_{T}"}});
+    histos.add("QA/tracks/signed1PtPhi", "", kTH2D, {{200, -0.25, 0.25, "q/#it{p}_{T}"}, {72, 0., o2::constants::math::TwoPI, "#phi (rad)"}}); // pt > 4 gev/c, 4 bins per tpc sector
     histos.add("QA/tracks/eta", "", kTH1D, {{180, -0.9, 0.9, "#eta"}});
     histos.add("QA/tracks/phi", "", kTH1D, {{180, 0., o2::constants::math::TwoPI, "#phi (rad)"}});
     histos.add("QA/tracks/etaPhi", "", kTH2D, {{16, -0.8, 0.8, "#eta"}, {180, 0., o2::constants::math::TwoPI, "#phi (rad)"}}); // acceptance holes: tpc (phi stripes) vs its (eta-phi patches)
@@ -1287,6 +1288,7 @@ template <typename T>
 void ChargedParticles::fillTrackQA(const T& track)
 {
   histos.fill(HIST("QA/tracks/signed1Pt"), track.signed1Pt());
+  histos.fill(HIST("QA/tracks/signed1PtPhi"), track.signed1Pt(), track.phi());
   histos.fill(HIST("QA/tracks/eta"), track.eta());
   histos.fill(HIST("QA/tracks/phi"), track.phi());
   histos.fill(HIST("QA/tracks/etaPhi"), track.eta(), track.phi());
