@@ -646,6 +646,12 @@ struct NchCumulantsId {
     Configurable<bool> cfgEvSel01doNoSameBunchPileup{"cfgEvSel01doNoSameBunchPileup", true, "apply kNoSameBunchPileup"};
     Configurable<bool> cfgEvSel02doIsGoodZvtxFT0vsPV{"cfgEvSel02doIsGoodZvtxFT0vsPV", true, "apply kIsGoodZvtxFT0vsPV"};
     Configurable<bool> cfgEvSel03doIsGoodITSLayersAll{"cfgEvSel03doIsGoodITSLayersAll", true, "apply kIsGoodITSLayersAll"};
+    Configurable<bool> cfgEvSel04doNoCollInTimeRangeStandard{"cfgEvSel04doNoCollInTimeRangeStandard", false, "apply kNoCollInTimeRangeStandard (out-of-bunch pileup rejection)"};
+    Configurable<bool> cfgEvSel05doNoCollInRofStandard{"cfgEvSel05doNoCollInRofStandard", false, "apply kNoCollInRofStandard (same ITS ROF pileup rejection)"};
+    Configurable<bool> cfgEvSel06doIsVertexITSTPC{"cfgEvSel06doIsVertexITSTPC", false, "apply kIsVertexITSTPC (reject vertices built from ITS-only tracks)"};
+    Configurable<float> cfgMaxOccupancy{"cfgMaxOccupancy", -1.f, "max trackOccupancyInTimeRange, negative = no cut"};
+    Configurable<bool> cfgTruthMatchId{"cfgTruthMatchId", false, "closure diagnostic (MC only): count a reco track as pi/K/p only if its MC pdg matches; the map must be rebuilt with this flag on"};
+    Configurable<bool> cfgFillEffDiagnostics{"cfgFillEffDiagnostics", false, "MC only: fill Nrec-vs-Ngen and efficiency-vs-vz/occupancy diagnostics under CountCheck/Pos"};
     Configurable<bool> cfgDoSubsampling{"cfgDoSubsampling", true, "do subsampling for error estimation"};
     ConfigurableAxis subSampleAxis{"subSampleAxis", {10, 0., 10.}, "Subsample"};
     TRandom3* fRandom = new TRandom3(0); // Random number generator for subsampling
@@ -654,7 +660,7 @@ struct NchCumulantsId {
     Configurable<float> cfgCutPtMaxKa{"cfgCutPtMaxKa", 1.20, "max pT for kaon eff-correction inclusion (purity cutoff)"};
     Configurable<float> cfgCutPtMinPr{"cfgCutPtMinPr", 0.40, "min pT for proton eff-correction inclusion"};
     Configurable<float> cfgCutPtMaxPr{"cfgCutPtMaxPr", 1.50, "max pT for proton eff-correction inclusion (purity cutoff)"};
-    Configurable<float> cfgMaxWeight{"cfgMaxWeight", 20.0f, "max reco weights, use high values to disable the cap"};
+    Configurable<float> cfgMaxWeight{"cfgMaxWeight", 10000.0f, "max reco weights, use high values to disable the cap"};
     Configurable<bool> cfgGateGenByWeight{"cfgGateGenByWeight", true, "count a gen particle iff that is counted by reco looking at pt eta"};
     Configurable<bool> cfgRequireSameMcColl{"cfgRequireSameMcColl", true, "ignore reco track that belongs to a diff collision"};
   } cfgEventSelection;
@@ -1274,6 +1280,15 @@ struct NchCumulantsId {
     addCountCheckProfiles<FCPrefixEnum::Pos>();
     addCountCheckProfiles<FCPrefixEnum::Neg>();
 
+    // MC-only diagnostics of the event-to-event efficiency spread (off by default)
+    if (cfgEventSelection.cfgFillEffDiagnostics) {
+      registry.add("CountCheck/Pos/hNrecVsNgen_c0", "N_{rec} (used, raw) vs N_{gen} (gated), cent 0-10;N_{gen};N_{rec}", kTH2D, {{250, 0, 250}, {250, 0, 250}});
+      registry.add("CountCheck/Pos/hNrecVsNgen_c4", "N_{rec} (used, raw) vs N_{gen} (gated), cent 40-50;N_{gen};N_{rec}", kTH2D, {{150, 0, 150}, {150, 0, 150}});
+      registry.add("CountCheck/Pos/pRatioVsVz", "Q1/N_{gen} vs vz;vz (cm);<Q1/N_{gen}>", kTProfile, {{28, -7, 7}});
+      registry.add("CountCheck/Pos/pRatioVsNgen", "Q1/N_{gen} vs N_{gen};N_{gen};<Q1/N_{gen}>", kTProfile, {{125, 0, 250}});
+      registry.add("CountCheck/Pos/pRatioVsOcc", "Q1/N_{gen} vs track occupancy;occupancy;<Q1/N_{gen}>", kTProfile, {{50, 0, 10000}});
+      registry.add("CountCheck/Pos/pRatioVsOcc_c0", "Q1/N_{gen} vs track occupancy, cent 0-10;occupancy;<Q1/N_{gen}>", kTProfile, {{50, 0, 10000}});
+    }
   } // init ends
 
   static constexpr std::array<std::string_view, 11> HistRegDire2 = {
@@ -1884,6 +1899,25 @@ struct NchCumulantsId {
         !coll.selection_bit(aod::evsel::kIsGoodITSLayersAll)) {
       return false;
     }
+    if (cfgEventSelection.cfgEvSel04doNoCollInTimeRangeStandard &&
+        !coll.selection_bit(aod::evsel::kNoCollInTimeRangeStandard)) {
+      return false;
+    }
+    if (cfgEventSelection.cfgEvSel05doNoCollInRofStandard &&
+        !coll.selection_bit(aod::evsel::kNoCollInRofStandard)) {
+      return false;
+    }
+    if (cfgEventSelection.cfgEvSel06doIsVertexITSTPC &&
+        !coll.selection_bit(aod::evsel::kIsVertexITSTPC)) {
+      return false;
+    }
+    if (cfgEventSelection.cfgMaxOccupancy >= 0.f) {
+      const auto occupancy = coll.trackOccupancyInTimeRange();
+      // negative occupancy means "not available": reject, as partNumFluc.cxx does
+      if (occupancy < 0 || occupancy >= cfgEventSelection.cfgMaxOccupancy) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -1934,6 +1968,9 @@ struct NchCumulantsId {
     int ptEtaBin = -1;
 
     if constexpr (analysisType == doDataProcessing) {
+      // Data: same logic as the Reco side of processSim (PID priority pi > K > p, K/p pT windows,
+      // usable-weight check through fillEffPower), but with no MC truth: efficiency-corrected
+      // Q power sums per species -> Reco/<species>/Q* profiles and net-species profiles.
       for (const auto& col : collisions) {
         if (!isEventSelected(col)) {
           continue;
@@ -1949,6 +1986,18 @@ struct NchCumulantsId {
         nPi = 0;
         nAPi = 0;
 
+        EffPowerSums prPow;
+        EffPowerSums aprPow;
+        EffPowerSums pipPow;
+        EffPowerSums pimPow;
+        EffPowerSums kapPow;
+        EffPowerSums kamPow;
+        EffPowerSums posPow;
+        EffPowerSums negPow;
+
+        const float cent = col.centFT0M();
+        cfgEventSelection.currentSubsample = static_cast<int>(cfgEventSelection.fRandom->Uniform(0, cfgEventSelection.subSampleAxis.value[0]));
+
         // group tracks manually with corresponding collision using col id;
         const uint64_t collIdx = col.globalIndex();
         const auto tracksTablePerColl = tracks.sliceBy(tracksPerCollisionPreslice, collIdx);
@@ -1959,65 +2008,106 @@ struct NchCumulantsId {
 
           fillTrackQA<qaTracksPostSel>(track);
 
-          if (track.sign() == 1) {
-            // nP++;
-            nP += hPtEtaForEffCorrection[kCh][kPos]->GetBinContent(ptEtaBin);
-          }
-          if (track.sign() == -1) {
-            nM += hPtEtaForEffCorrection[kCh][kNeg]->GetBinContent(ptEtaBin);
-          }
+          trackIsPion = false;
+          trackIsKaon = false;
+          trackIsProton = false;
+          idMethodPi = kUnidentified;
+          idMethodKa = kUnidentified;
+          idMethodPr = kUnidentified;
 
-          // Reject electrons first
+          // Reject electrons first (same order as in processSim)
           if (cfgEventSelection.cfgDoRejectionForId && !selTrackForId(track)) {
             continue;
           }
 
-          int idMethod = -1;
-          // pion
-          if (selPion(track, idMethod)) {
-            if (track.sign() == 1) {
-              nPi += hPtEtaForEffCorrection[kPi][kPos]->GetBinContent(ptEtaBin);
-            }
-            if (track.sign() == -1) {
-              nAPi += hPtEtaForEffCorrection[kPi][kNeg]->GetBinContent(ptEtaBin);
-            }
+          if (selPion(track, idMethodPi)) {
+            trackIsPion = true;
+          }
+          if (selKaon(track, idMethodKa)) {
+            trackIsKaon = true;
+          }
+          if (selProton(track, idMethodPr)) {
+            trackIsProton = true;
+          }
 
-            if (idMethod == kTPCidentified) {
+          // all charged
+          if (track.sign() > 0) {
+            const float w = hPtEtaForEffCorrection[kCh][kPos]->GetBinContent(ptEtaBin);
+            fillEffPower(posPow, w);
+            if (usableWeight(w)) {
+              nP += w;
+            }
+          } else if (track.sign() < 0) {
+            const float w = hPtEtaForEffCorrection[kCh][kNeg]->GetBinContent(ptEtaBin);
+            fillEffPower(negPow, w);
+            if (usableWeight(w)) {
+              nM += w;
+            }
+          }
+
+          // identified species: pion > kaon > proton priority, as in processSim
+          if (trackIsPion) {
+            if (track.sign() > 0) {
+              const float w = hPtEtaForEffCorrection[kPi][kPos]->GetBinContent(ptEtaBin);
+              fillEffPower(pipPow, w);
+              if (usableWeight(w)) {
+                nPi += w;
+              }
+            } else if (track.sign() < 0) {
+              const float w = hPtEtaForEffCorrection[kPi][kNeg]->GetBinContent(ptEtaBin);
+              fillEffPower(pimPow, w);
+              if (usableWeight(w)) {
+                nAPi += w;
+              }
+            }
+            if (idMethodPi == kTPCidentified) {
               fillIdentificationQA<qaTracksIdfd, kPi, tpcId>(hist, track);
             }
-            if (idMethod == kTPCTOFidentified) {
+            if (idMethodPi == kTPCTOFidentified) {
               fillIdentificationQA<qaTracksIdfd, kPi, tpctofId>(hist, track);
             }
-          }
-          // kaon
-          if (selKaon(track, idMethod)) {
-            if (track.sign() == 1) {
-              nKa += hPtEtaForEffCorrection[kKa][kPos]->GetBinContent(ptEtaBin);
+          } else if (trackIsKaon) {
+            if (track.pt() >= cfgEventSelection.cfgCutPtMinKa && track.pt() <= cfgEventSelection.cfgCutPtMaxKa) {
+              if (track.sign() > 0) {
+                const float w = hPtEtaForEffCorrection[kKa][kPos]->GetBinContent(ptEtaBin);
+                fillEffPower(kapPow, w);
+                if (usableWeight(w)) {
+                  nKa += w;
+                }
+              } else if (track.sign() < 0) {
+                const float w = hPtEtaForEffCorrection[kKa][kNeg]->GetBinContent(ptEtaBin);
+                fillEffPower(kamPow, w);
+                if (usableWeight(w)) {
+                  nAKa += w;
+                }
+              }
             }
-            if (track.sign() == -1) {
-              nAKa += hPtEtaForEffCorrection[kKa][kNeg]->GetBinContent(ptEtaBin);
-            }
-
-            if (idMethod == kTPCidentified) {
+            if (idMethodKa == kTPCidentified) {
               fillIdentificationQA<qaTracksIdfd, kKa, tpcId>(hist, track);
             }
-            if (idMethod == kTPCTOFidentified) {
+            if (idMethodKa == kTPCTOFidentified) {
               fillIdentificationQA<qaTracksIdfd, kKa, tpctofId>(hist, track);
             }
-          }
-          // proton
-          if (selProton(track, idMethod)) {
-            if (track.sign() == 1) {
-              nPr += hPtEtaForEffCorrection[kPr][kPos]->GetBinContent(ptEtaBin);
+          } else if (trackIsProton) {
+            if (track.pt() >= cfgEventSelection.cfgCutPtMinPr && track.pt() <= cfgEventSelection.cfgCutPtMaxPr) {
+              if (track.sign() > 0) {
+                const float w = hPtEtaForEffCorrection[kPr][kPos]->GetBinContent(ptEtaBin);
+                fillEffPower(prPow, w);
+                if (usableWeight(w)) {
+                  nPr += w;
+                }
+              } else if (track.sign() < 0) {
+                const float w = hPtEtaForEffCorrection[kPr][kNeg]->GetBinContent(ptEtaBin);
+                fillEffPower(aprPow, w);
+                if (usableWeight(w)) {
+                  nAPr += w;
+                }
+              }
             }
-            if (track.sign() == -1) {
-              nAPr += hPtEtaForEffCorrection[kPr][kNeg]->GetBinContent(ptEtaBin);
-            }
-
-            if (idMethod == kTPCidentified) {
+            if (idMethodPr == kTPCidentified) {
               fillIdentificationQA<qaTracksIdfd, kPr, tpcId>(hist, track);
             }
-            if (idMethod == kTPCTOFidentified) {
+            if (idMethodPr == kTPCTOFidentified) {
               fillIdentificationQA<qaTracksIdfd, kPr, tpctofId>(hist, track);
             }
           }
@@ -2027,9 +2117,23 @@ struct NchCumulantsId {
 
         fillCollQA<qaEventPostSel>(col, nCh, nT);
 
-        hist.fill(HIST("sparse1"), nCh, nP, nM, nPr, nAPr, nKa, nAKa, nT, col.centFT0M());
-        hist.fill(HIST("sparse2"), nCh, nP, nM, nPi, nAPi, nKa, nAKa, nT, col.centFT0M());
+        hist.fill(HIST("sparse1"), nCh, nP, nM, nPr, nAPr, nKa, nAKa, nT, cent);
+        hist.fill(HIST("sparse2"), nCh, nP, nM, nPi, nAPi, nKa, nAKa, nT, cent);
 
+        // efficiency-corrected Q power sums -> FC building blocks (same functions as processSim)
+        fillFCBasis<FCPrefixEnum::Pr>(prPow, cent, registry);
+        fillFCBasis<FCPrefixEnum::APr>(aprPow, cent, registry);
+        fillFCBasis<FCPrefixEnum::PiPos>(pipPow, cent, registry);
+        fillFCBasis<FCPrefixEnum::PiNeg>(pimPow, cent, registry);
+        fillFCBasis<FCPrefixEnum::KaPos>(kapPow, cent, registry);
+        fillFCBasis<FCPrefixEnum::KaNeg>(kamPow, cent, registry);
+        fillFCBasis<FCPrefixEnum::Pos>(posPow, cent, registry);
+        fillFCBasis<FCPrefixEnum::Neg>(negPow, cent, registry);
+
+        fillNetQVectorProfileHistograms<FCPrefixEnum::NetCh>(posPow, negPow, cent, registry);
+        fillNetQVectorProfileHistograms<FCPrefixEnum::NetPr>(prPow, aprPow, cent, registry);
+        fillNetQVectorProfileHistograms<FCPrefixEnum::NetPi>(pipPow, pimPow, cent, registry);
+        fillNetQVectorProfileHistograms<FCPrefixEnum::NetKa>(kapPow, kamPow, cent, registry);
       } // collision loop ends
     } else if constexpr (analysisType == doRecoProcessing || analysisType == doPurityProcessing) {
 
@@ -2571,6 +2675,13 @@ struct NchCumulantsId {
           fillEffPower(negPow, weight);
         }
 
+        // closure diagnostic: keep only tracks whose MC pdg matches the assigned species (the map must be rebuilt with this on)
+        if (cfgEventSelection.cfgTruthMatchId) {
+          trackIsPion = trackIsPion && std::abs(pdg) == kPiPlus;
+          trackIsKaon = trackIsKaon && std::abs(pdg) == kKPlus;
+          trackIsProton = trackIsProton && std::abs(pdg) == kProton;
+        }
+
         // species reco — sel passes, PDG not checked (raw reco)
         if (trackIsPion) {
           if (track.sign() > 0) {
@@ -2749,6 +2860,32 @@ struct NchCumulantsId {
       fillCountCheck<FCPrefixEnum::KaNeg>(genAll[5], nAKaGen, kamPow, cent, registry);
       fillCountCheck<FCPrefixEnum::Pos>(genAll[6], nPGen, posPow, cent, registry);
       fillCountCheck<FCPrefixEnum::Neg>(genAll[7], nMGen, negPow, cent, registry);
+
+      constexpr float CentClass0Max = 10.f;
+      constexpr float CentClass4Min = 40.f;
+      constexpr float CentClass4Max = 50.f;
+
+      if (cfgEventSelection.cfgFillEffDiagnostics) {
+        const float nRecUsed = posPow.n - posPow.nDrop;
+
+        if (cent < CentClass0Max) {
+          registry.fill(HIST("CountCheck/Pos/hNrecVsNgen_c0"), nPGen, nRecUsed);
+        } else if (cent >= CentClass4Min && cent < CentClass4Max) {
+          registry.fill(HIST("CountCheck/Pos/hNrecVsNgen_c4"), nPGen, nRecUsed);
+        }
+
+        if (nPGen > 0) {
+          const float ratio = posPow.q1 / nPGen;
+
+          registry.fill(HIST("CountCheck/Pos/pRatioVsVz"), col.posZ(), ratio);
+          registry.fill(HIST("CountCheck/Pos/pRatioVsNgen"), nPGen, ratio);
+          registry.fill(HIST("CountCheck/Pos/pRatioVsOcc"), col.trackOccupancyInTimeRange(), ratio);
+
+          if (cent < CentClass0Max) {
+            registry.fill(HIST("CountCheck/Pos/pRatioVsOcc_c0"), col.trackOccupancyInTimeRange(), ratio);
+          }
+        }
+      }
 
       fillFCBasis<FCPrefixEnum::Pr>(prPow, cent, registry);
       fillFCBasis<FCPrefixEnum::APr>(aprPow, cent, registry);
