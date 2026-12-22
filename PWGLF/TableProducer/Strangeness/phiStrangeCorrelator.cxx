@@ -16,7 +16,6 @@
 // o2-linter: disable=name/workflow-file (File contains multiple necessary structs)
 
 #include "PWGLF/DataModel/LFPhiStrangeCorrelationTables.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
 #include "PWGLF/DataModel/mcCentrality.h"
 #include "PWGLF/Utils/inelGt.h"
 #include "PWGLF/Utils/phiStrangeSelectionModule.h"
@@ -50,11 +49,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <functional>
-#include <optional>
 #include <string>
 #include <type_traits>
-#include <utility>
 #include <vector>
 
 using namespace o2;
