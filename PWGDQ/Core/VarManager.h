@@ -1292,6 +1292,8 @@ class VarManager : public TObject
     kNone = 0,
     kPairPtCentFT0cCosThetaStarFT0c,
     kPairPtCentFT0cCosThetaStarRandom,
+    // A2 efficiency types
+    kLegEtaCentFT0C,
     // Add more efficiency types as needed
     kNEfficiencyTypes
   };
@@ -2139,7 +2141,7 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kCollisionRandom] = gRandom->Rndm();
   }
 
-  if (fgUsedVars[kRandomPsi2]) {
+  if (fgUsedVars[kRandomPsi2] || fgUsedVars[kDeltaPhi_Random] || fgUsedVars[kCos2DeltaPhi_Random]) {
     values[kRandomPsi2] = gRandom->Uniform(-o2::constants::math::PIHalf, o2::constants::math::PIHalf);
   }
 
@@ -6691,7 +6693,8 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
   bool useA2TPC = fgUsedVars[kDeltaPhi_TPC] || fgUsedVars[kCos2DeltaPhi_TPC] || fgUsedVars[kA2EP_TPC];
   bool useA2FT0C = fgUsedVars[kDeltaPhi_FT0C] || fgUsedVars[kCos2DeltaPhi_FT0C] || fgUsedVars[kA2EP_FT0C];
   bool useA2FT0A = fgUsedVars[kDeltaPhi_FT0A] || fgUsedVars[kCos2DeltaPhi_FT0A] || fgUsedVars[kA2EP_FT0A];
-  bool useCoherentJpsiA2 = useA2TPC || useA2FT0C || useA2FT0A;
+  bool useA2RM = fgUsedVars[kDeltaPhi_Random] || fgUsedVars[kCos2DeltaPhi_Random];
+  bool useCoherentJpsiA2 = useA2TPC || useA2FT0C || useA2FT0A || useA2RM;
   if (useCoherentJpsiA2) {
     // remove daughter from TPC Q-vector
     // TODO: remove based on track cut in qVectorTable
@@ -6743,13 +6746,17 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
     values[kDeltaPhi_FT0A] = values[kDeltaPhi_FT0A] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_FT0A] : values[kDeltaPhi_FT0A];
     values[kDeltaPhi_FT0C] = phi > Psi2C ? phi - Psi2C : Psi2C - phi;
     values[kDeltaPhi_FT0C] = values[kDeltaPhi_FT0C] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_FT0C] : values[kDeltaPhi_FT0C];
+    values[kDeltaPhi_Random] = phi > values[kRandomPsi2] ? phi - values[kRandomPsi2] : values[kRandomPsi2] - phi;
+    values[kDeltaPhi_Random] = values[kDeltaPhi_Random] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_Random] : values[kDeltaPhi_Random];
     // fold delta phi to [0, pi/2]
     values[kDeltaPhi_TPC] = values[kDeltaPhi_TPC] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_TPC] : values[kDeltaPhi_TPC];
     values[kDeltaPhi_FT0A] = values[kDeltaPhi_FT0A] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_FT0A] : values[kDeltaPhi_FT0A];
     values[kDeltaPhi_FT0C] = values[kDeltaPhi_FT0C] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_FT0C] : values[kDeltaPhi_FT0C];
+    values[kDeltaPhi_Random] = values[kDeltaPhi_Random] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_Random] : values[kDeltaPhi_Random];
     values[kCos2DeltaPhi_TPC] = std::cos(2. * (phi - Psi2ATPC));
     values[kCos2DeltaPhi_FT0A] = std::cos(2. * (phi - Psi2B));
     values[kCos2DeltaPhi_FT0C] = std::cos(2. * (phi - Psi2C));
+    values[kCos2DeltaPhi_Random] = std::cos(2. * (phi - values[kRandomPsi2]));
 
     float A2RP_TPC = values[kCos2DeltaPhi_TPC] / values[kR2EP];
     float A2RP_FT0A = values[kCos2DeltaPhi_FT0A] / values[kR2EP];
