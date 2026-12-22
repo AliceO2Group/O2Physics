@@ -80,7 +80,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
 
   constexpr static int OriginRecPrompt = 1;
   constexpr static int OriginRecFD = 2;
-  constexpr static int CutBitChargePositive = 2;
+  constexpr static uint32_t CutBitChargePositive = 2u;
 
   Produces<o2::aod::FDHfCharmTrkPairs> rowFemtoResultPairs;
   Produces<o2::aod::FDHfCharm3Prong> rowFemtoResultCharm3Prong;
@@ -297,7 +297,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
   FemtoDreamDetaDphiStar<aod::femtodreamparticle::ParticleType::kV0, aod::femtodreamparticle::ParticleType::kCharmHadronDstar> pairCloseRejectionSEDstar;
   FemtoDreamDetaDphiStar<aod::femtodreamparticle::ParticleType::kV0, aod::femtodreamparticle::ParticleType::kCharmHadronDstar> pairCloseRejectionMEDstar;
 
-  femtodreamcollision::BitMaskType bitMask = 1 << 0;
+  femtodreamcollision::BitMaskType bitMask = 1u;
 
   /// Histogramming for particle 1
   FemtoDreamParticleHisto<aod::femtodreamparticle::ParticleType::kV0, 1> v0HistoPartOne;
@@ -492,7 +492,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
       }
 
       float chargeV0 = 0.;
-      if ((p1.cut() & p1.sign()) == CutBitChargePositive) {
+      if ((p1.cut() & static_cast<aod::femtodreamparticle::cutContainerType>(p1.sign())) == CutBitChargePositive) {
         chargeV0 = PositiveCharge;
       } else {
         chargeV0 = NegativeCharge;
@@ -585,7 +585,7 @@ struct HfTaskCharmHadronsV0FemtoDream {
         }
 
         float chargeV0 = 0.;
-        if ((p1.cut() & p1.sign()) == CutBitChargePositive) {
+        if ((p1.cut() & static_cast<aod::femtodreamparticle::cutContainerType>(p1.sign())) == CutBitChargePositive) {
           chargeV0 = PositiveCharge;
         } else {
           chargeV0 = NegativeCharge;

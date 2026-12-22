@@ -116,7 +116,7 @@ struct HfTaskCharmHadronsCharmFemtoDream {
   ColumnBinningPolicy<aod::collision::PosZ, aod::femtodreamcollision::MultNtr> colBinningMult{{mixingBinVztx, mixingBinMult}};
   ColumnBinningPolicy<aod::collision::PosZ, aod::femtodreamcollision::MultV0M> colBinningMultPercentile{{mixingBinVztx, mixingBinMultPercentile}};
   ColumnBinningPolicy<aod::collision::PosZ, aod::femtodreamcollision::MultNtr, aod::femtodreamcollision::MultV0M> colBinningMultMultPercentile{{mixingBinVztx, mixingBinMult, mixingBinMultPercentile}};
-  aod::femtodreamcollision::BitMaskType bitMask = 1 << 0;
+  aod::femtodreamcollision::BitMaskType bitMask = 1u;
   HistogramRegistry registry{"registry"};
 
   void init(InitContext const&)

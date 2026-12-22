@@ -918,6 +918,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
                            float bdtScorePrompt,
                            float bdtScoreFd) {
         if (functionSelection >= 1) {
+          const auto candMask = 1u << static_cast<uint32_t>(candFlag);
           if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi) {
             auto trackPos2 = candidate.template prong2_as<TrackType>();
             rowCandCharm3Prong(
@@ -936,7 +937,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
               trackPos1.phi(),
               trackNeg.phi(),
               trackPos2.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -964,7 +965,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
               trackNeg.eta(),
               trackPos1.phi(),
               trackNeg.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -986,7 +987,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
               trackPos1.phi(),
               trackNeg.phi(),
               trackPos2.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -1135,13 +1136,13 @@ struct HfProducerCharmHadronsV0FemtoDream {
     isV0Filled = fillV0sForCharmHadron<IsMc>(col, fullV0s, tracks, mcParticles);
     aod::femtodreamcollision::BitMaskType bitV0 = 0;
     if (isV0Filled) {
-      bitV0 |= 1 << 0;
+      bitV0 |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::V0Selected);
     }
 
     aod::femtodreamcollision::BitMaskType bitCand = 0;
     if (sizeCand > 0) {
-      bitCand |= 1 << 0;
+      bitCand |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::CharmSelected);
     }
 
