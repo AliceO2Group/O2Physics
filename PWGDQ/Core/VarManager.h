@@ -3360,7 +3360,7 @@ void VarManager::FillTrack(T const& track, float* values)
         uint32_t clsizeflag = track.itsClusterSizes();
         float mcls = 0.;
         for (unsigned int layer = 0; layer < o2::dqconstants::defaults::NumITSLayers; layer++) {
-          mcls += (clsizeflag >> static_cast<uint32_t>(layer * 4)) & 0xF;
+          mcls += (clsizeflag >> (layer * 4u)) & 0xFu;
         }
         if (track.itsNCls() > 0) {
           values[kITSmeanClsSize] = mcls / track.itsNCls();
@@ -3371,7 +3371,7 @@ void VarManager::FillTrack(T const& track, float* values)
       if (fgUsedVars[kITSncls]) {
         values[kITSncls] = 0.0;
         for (int i = 0; i < o2::dqconstants::defaults::NumITSLayers; ++i) {
-          values[kITSncls] += ((track.itsClusterMap() & static_cast<uint32_t>((1 << i))) ? 1 : 0);
+          values[kITSncls] += ((track.itsClusterMap() & (1u << i)) ? 1 : 0);
         }
       }
       if (fgUsedVars[kTPCnCRoverFindCls]) {
