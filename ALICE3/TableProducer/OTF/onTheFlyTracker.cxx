@@ -472,16 +472,22 @@ struct OnTheFlyTracker {
     if (!smearer->hasTable(pdg)) {
       return false;
     }
+    std::array<float, 3> productionPosition{};
+    productionTrack.getXYZGlo(productionPosition);
+    const float productionRadius = std::hypot(productionPosition[0], productionPosition[1]);
+    nHits = smearer->sampleNHits(track, pdg, dNdEta, productionRadius);
+
+    // The LUT supplies multiplicities only. Keep the geometric radii and use
+    // the crossing count for legacy tables and bins without hit statistics.
     const auto hits = fastTracker[icfg]->countSiliconLayerHits(productionTrack);
     if (hits.count < 0) {
       LOG(error) << "Failed to count secondary silicon hits for PDG " << pdg;
       return false;
     }
-    nHits = hits.count;
-    hitRadii = {hits.innerRadius, hits.outerRadius};
-    std::array<float, 3> productionPosition{};
-    productionTrack.getXYZGlo(productionPosition);
-    const float productionRadius = std::hypot(productionPosition[0], productionPosition[1]);
+    if (nHits < 0) {
+      nHits = hits.count;
+    }
+    hitRadii = nHits == 0 ? std::array{-1.f, -1.f} : std::array{hits.innerRadius, hits.outerRadius};
     return smearer->smearTrack(track, pdg, dNdEta, productionRadius, nHits, wasSmeared);
   }
 

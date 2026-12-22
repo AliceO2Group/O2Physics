@@ -20,6 +20,8 @@
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/Logger.h>
 
+#include <TRandom.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -41,6 +43,12 @@ int particleKey(int pdg)
 {
   const auto magnitude = std::abs(static_cast<std::int64_t>(pdg));
   return magnitude <= std::numeric_limits<int>::max() ? static_cast<int>(magnitude) : 0;
+}
+
+float lookupPt(const O2Track& track, int pdg)
+{
+  const auto key = particleKey(pdg);
+  return (key == o2::constants::physics::kHelium3 || key == o2::constants::physics::kAlpha) ? 2.f * track.getPt() : track.getPt();
 }
 
 float clampToAxis(const SecondaryLutAxis& axis, float value)
@@ -187,7 +195,8 @@ bool SecondaryTrackSmearer::installTable(int pdg, std::unique_ptr<SecondaryLut> 
     return false;
   }
   mTables[key] = std::move(table);
-  LOGF(info, "Loaded secondary LUT for PDG %d", pdg);
+  LOGF(info, "Loaded secondary LUT for PDG %d, hit count from %s", pdg,
+       mTables.at(key)->hasHitStats() ? "LUT mean and sigma (geometry for empty bins)" : "geometry (legacy LUT)");
   return true;
 }
 
@@ -243,8 +252,9 @@ const SecondaryLutEntry* SecondaryTrackSmearer::getLUTEntry(int pdg, float nch, 
       LOG(debug) << "Using nearest valid secondary LUT cell for PDG " << pdg
                  << ", pT = " << pt << ", eta = " << eta
                  << ", radius = " << radius << ", nHits = " << nHits;
-      // Do not interpolate at the coordinates of the original invalid cell.
-      interpolatedEff = efficiency(*fallback);
+      // A populated truth bin can have a measured efficiency (including zero)
+      // but too few fits for a covariance. Only borrow the covariance then.
+      interpolatedEff = efficiency(entry->hasTruth ? *entry : *fallback);
       return fallback;
     }
   }
@@ -278,17 +288,23 @@ bool SecondaryTrackSmearer::smearTrack(O2Track& track, const SecondaryLutEntry* 
   if (wasSmeared) {
     *wasSmeared = false;
   }
-  if (!entry || !entry->valid) {
-    LOG(debug) << "Cannot smear a track with a missing or invalid secondary LUT entry";
-    if (mAllowSmearingFailures && wasSmeared) {
-      *wasSmeared = true; // track is kept with MC parameters
-    }
-    return mAllowSmearingFailures;
-  }
-  const float selectedEfficiency = mInterpolateEfficiency ? interpolatedEff : efficiency(*entry);
-  if (mUseEfficiency && (!std::isfinite(selectedEfficiency) || selectedEfficiency < 0.f || selectedEfficiency > 1.f)) {
+  const float selectedEfficiency = entry && !mInterpolateEfficiency && !mUseNearestValidCell ? efficiency(*entry) : interpolatedEff;
+  if (mUseEfficiency && entry && (entry->valid || entry->hasTruth) &&
+      (!std::isfinite(selectedEfficiency) || selectedEfficiency < 0.f || selectedEfficiency > 1.f)) {
     LOG(error) << "Cannot smear a track with an invalid efficiency";
     return false;
+  }
+  if (!entry || !entry->valid) {
+    LOG(debug) << "Cannot smear a track with a missing or invalid secondary LUT entry";
+    if (!mAllowSmearingFailures) {
+      return false;
+    }
+    // Keep MC parameters, but apply the measured efficiency if the bin has truth statistics.
+    const bool reconstructed = !entry || !entry->hasTruth || !mUseEfficiency || gRandom->Uniform() < selectedEfficiency;
+    if (wasSmeared) {
+      *wasSmeared = reconstructed || !mSkipUnreconstructed;
+    }
+    return reconstructed;
   }
   const auto finite = [](float value) { return std::isfinite(value); };
   if (!std::all_of(entry->covm.begin(), entry->covm.end(), finite) ||
@@ -303,8 +319,8 @@ bool SecondaryTrackSmearer::smearTrack(O2Track& track, const SecondaryLutEntry* 
   }
   lutEntry_t flatEntry;
   flatEntry.valid = entry->valid;
-  flatEntry.eff = entry->eff;
-  flatEntry.eff2 = entry->eff2;
+  flatEntry.eff = selectedEfficiency;
+  flatEntry.eff2 = selectedEfficiency;
   flatEntry.covm = entry->covm;
   flatEntry.eigval = entry->eigval;
   for (int i = 0; i < kNumEigenModes; ++i) {
@@ -313,20 +329,28 @@ bool SecondaryTrackSmearer::smearTrack(O2Track& track, const SecondaryLutEntry* 
       flatEntry.eiginv[i][j] = entry->eiginv[i * kNumEigenModes + j];
     }
   }
-  const bool reconstructed = mSmearer.smearTrack(track, &flatEntry, interpolatedEff);
+  const bool reconstructed = mSmearer.smearTrack(track, &flatEntry, selectedEfficiency);
   if (wasSmeared) {
     *wasSmeared = reconstructed || !mSkipUnreconstructed;
   }
   return reconstructed;
 }
 
+int SecondaryTrackSmearer::sampleNHits(const O2Track& track, int pdg, float nch, float radius) const
+{
+  const auto* table = getLUT(pdg);
+  const auto* stats = table ? table->getHitStats(nch, radius, track.getEta(), lookupPt(track, pdg)) : nullptr;
+  if (!stats || !std::isfinite(stats->mean) || stats->mean < 0. || !std::isfinite(stats->sigma) || stats->sigma < 0.) {
+    return -1;
+  }
+  const double draw = stats->sigma > 0. ? gRandom->Gaus(stats->mean, stats->sigma) : stats->mean;
+  // The last efficiency bin may include many distinct hit counts.
+  return static_cast<int>(std::clamp(std::round(draw), 0., static_cast<double>(std::numeric_limits<int>::max())));
+}
+
 bool SecondaryTrackSmearer::smearTrack(O2Track& track, int pdg, float nch, float radius, int nHits, bool* wasSmeared)
 {
-  float pt = track.getPt();
-  const auto key = particleKey(pdg);
-  if (key == o2::constants::physics::kHelium3 || key == o2::constants::physics::kAlpha) {
-    pt *= 2.f;
-  }
+  const float pt = lookupPt(track, pdg);
   float interpolatedEff = std::numeric_limits<float>::quiet_NaN();
   const auto* entry = getLUTEntry(pdg, nch, radius, track.getEta(), pt, nHits, interpolatedEff);
   return smearTrack(track, entry, interpolatedEff, wasSmeared);
