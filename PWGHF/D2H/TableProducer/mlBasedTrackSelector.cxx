@@ -1168,6 +1168,8 @@ struct HfMlBasedTrackSelector {
     Configurable<bool> doLcToPKPi{"doLcToPKPi", true, "build Lc+ -> p K pi candidates"};
     Configurable<bool> doXicToPKPi{"doXicToPKPi", true, "build Xic+ -> p K pi candidates"};
     // preselection
+    Configurable<float> ptMinPionLc{"ptMinPionLc", 0.f, "min. pT of the pion from Lc+ -> p K pi"};
+    Configurable<float> ptMinPionXic{"ptMinPionXic", 0.f, "min. pT of the pion from Xic+ -> p K pi"};
     Configurable<double> ptTolerance{"ptTolerance", 0.1, "pT tolerance in GeV/c for applying preselections before vertex reconstruction"};
     // preselection of 3-prongs using the decay length computed only with the first two tracks
     Configurable<double> minTwoTrackDecayLengthFor3Prongs{"minTwoTrackDecayLengthFor3Prongs", 0., "Minimum decay length computed with 2 tracks for 3-prongs to speedup combinatorial"};
@@ -1437,6 +1439,29 @@ struct HfMlBasedTrackSelector {
     }
   }
 
+  /// Drop the mass hypotheses of a channel whose pion prong (from SpeciesOfProng) is below ptMinPion.
+  /// \param iChannel is the channel (ChannelLcToPKPi or ChannelXicToPKPi)
+  /// \param ptMinPion is the min. pT of the pion prong
+  /// \param pVecTrack0,1,2 are the prong momenta, in the (same-sign, opposite-sign, same-sign) ordering
+  /// \param whichHypo information of the mass hypotheses that are still alive
+  /// \param isSelected is a bitmap with selection outcome
+  void applyPtMinPion(const int iChannel, const float ptMinPion,
+                      std::array<float, 3> const& pVecTrack0, std::array<float, 3> const& pVecTrack1, std::array<float, 3> const& pVecTrack2,
+                      std::array<int, NChannels3Prong>& whichHypo, auto& isSelected)
+  {
+    const std::array<float, NProngs> ptProngs{static_cast<float>(RecoDecay::pt(pVecTrack0)), static_cast<float>(RecoDecay::pt(pVecTrack1)), static_cast<float>(RecoDecay::pt(pVecTrack2))};
+    for (int iHypo = 0; iHypo < NMassHypos; iHypo++) {
+      for (int iProng = 0; iProng < NProngs; iProng++) {
+        if (SpeciesOfProng[iChannel][iHypo][iProng] == SpeciesPion && ptProngs[iProng] < ptMinPion) {
+          CLRBIT(whichHypo[iChannel], iHypo);
+        }
+      }
+    }
+    if (whichHypo[iChannel] == 0) {
+      CLRBIT(isSelected, iChannel);
+    }
+  }
+
   /// Method to perform selections on difference from nominal mass for phi decay
   /// \param binPt pt bin for the cuts
   /// \param pVecTrack0 is the momentum array of the first daughter track
@@ -1630,6 +1655,12 @@ struct HfMlBasedTrackSelector {
     whichHypo3Prong.fill(BIT(NMassHypos) - 1); // all mass hypotheses alive
 
     applyMlRoleSelection(isIdentifiedPid0, isIdentifiedPid1, isIdentifiedPid2, whichHypo3Prong, isSelected3ProngCand);
+    if (config.ptMinPionLc > 0.f && TESTBIT(isSelected3ProngCand, ChannelLcToPKPi)) {
+      applyPtMinPion(ChannelLcToPKPi, config.ptMinPionLc, pVecTrack0, pVecTrack1, pVecTrack2, whichHypo3Prong, isSelected3ProngCand);
+    }
+    if (config.ptMinPionXic > 0.f && TESTBIT(isSelected3ProngCand, ChannelXicToPKPi)) {
+      applyPtMinPion(ChannelXicToPKPi, config.ptMinPionXic, pVecTrack0, pVecTrack1, pVecTrack2, whichHypo3Prong, isSelected3ProngCand);
+    }
     if (isSelected3ProngCand == 0) {
       return;
     }
