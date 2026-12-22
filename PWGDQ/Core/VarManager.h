@@ -2691,9 +2691,13 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kMCEventWeight] = event.weight();
     values[kMCEventImpParam] = event.impactParameter();
     values[kMCEventPlaneAngle] = event.eventPlaneAngle();
+
     if constexpr (requires { event.bestCollisionCentFT0C(); }) {
       // WARNING: temporary solution, ongoing work to provide proper MC gen. centrality
       values[kMCEventCentrFT0C] = event.bestCollisionCentFT0C();
+    }
+
+    if constexpr (requires { event.multMCNParticlesEta05(); event.multMCNParticlesEta08(); event.multMCNParticlesEta10(); }) {
       values[kMultMCNParticlesEta05] = event.multMCNParticlesEta05();
       values[kMultMCNParticlesEta08] = event.multMCNParticlesEta08();
       values[kMultMCNParticlesEta10] = event.multMCNParticlesEta10();
@@ -3184,8 +3188,8 @@ void VarManager::FillTrack(T const& track, float* values)
     uint64_t mftClsAndFlgs = track.mftClusterSizesAndTrackFlags();
     double meanClusterSize = 0;
     for (int i = 0; i < o2::dqconstants::defaults::NumMFTLayers; ++i) {
-      double size = (mftClsAndFlgs >> (i * 6)) & 0x3fULL;
-      values[kMftClusterSize + i] = (mftClsAndFlgs >> (i * 6)) & 0x3fULL;
+      double size = (mftClsAndFlgs >> static_cast<uint32_t>(i * 6)) & 0x3fULL;
+      values[kMftClusterSize + i] = (mftClsAndFlgs >> static_cast<uint32_t>(i * 6)) & 0x3fULL;
       if (size > 0) {
         meanClusterSize += size;
       }
@@ -3319,10 +3323,10 @@ void VarManager::FillTrack(T const& track, float* values)
       values[kIsITSibFirst] = static_cast<float>((track.itsClusterMap() & static_cast<uint8_t>(1)) > 0);
     }
     if (fgUsedVars[kIsITSibAny]) {
-      values[kIsITSibAny] = static_cast<float>((track.itsClusterMap() & (1 << static_cast<uint8_t>(0))) > 0 || (track.itsClusterMap() & (1 << static_cast<uint8_t>(1))) > 0 || (track.itsClusterMap() & (1 << static_cast<uint8_t>(2))) > 0);
+      values[kIsITSibAny] = static_cast<float>((track.itsClusterMap() & (1u << static_cast<uint8_t>(0))) > 0 || (track.itsClusterMap() & (1u << static_cast<uint8_t>(1))) > 0 || (track.itsClusterMap() & (1u << static_cast<uint8_t>(2))) > 0);
     }
     if (fgUsedVars[kIsITSibAll]) {
-      values[kIsITSibAll] = static_cast<float>((track.itsClusterMap() & (1 << static_cast<uint8_t>(0))) > 0 && (track.itsClusterMap() & (1 << static_cast<uint8_t>(1))) > 0 && (track.itsClusterMap() & (1 << static_cast<uint8_t>(2))) > 0);
+      values[kIsITSibAll] = static_cast<float>((track.itsClusterMap() & (1u << static_cast<uint8_t>(0))) > 0 && (track.itsClusterMap() & (1u << static_cast<uint8_t>(1))) > 0 && (track.itsClusterMap() & (1u << static_cast<uint8_t>(2))) > 0);
     }
 
     values[kTrackTime] = track.trackTime();
@@ -3358,7 +3362,7 @@ void VarManager::FillTrack(T const& track, float* values)
         uint32_t clsizeflag = track.itsClusterSizes();
         float mcls = 0.;
         for (unsigned int layer = 0; layer < o2::dqconstants::defaults::NumITSLayers; layer++) {
-          mcls += (clsizeflag >> (layer * 4)) & 0xF;
+          mcls += (clsizeflag >> (layer * 4u)) & 0xFu;
         }
         if (track.itsNCls() > 0) {
           values[kITSmeanClsSize] = mcls / track.itsNCls();
@@ -3369,7 +3373,7 @@ void VarManager::FillTrack(T const& track, float* values)
       if (fgUsedVars[kITSncls]) {
         values[kITSncls] = 0.0;
         for (int i = 0; i < o2::dqconstants::defaults::NumITSLayers; ++i) {
-          values[kITSncls] += ((track.itsClusterMap() & (1 << i)) ? 1 : 0);
+          values[kITSncls] += ((track.itsClusterMap() & (1u << static_cast<uint32_t>(i))) ? 1 : 0);
         }
       }
       if (fgUsedVars[kTPCnCRoverFindCls]) {
@@ -3432,7 +3436,7 @@ void VarManager::FillTrack(T const& track, float* values)
   // Quantities based on the dalitz selections
   if constexpr ((fillMap & DalitzBits) > 0) {
     for (int i = 0; i < o2::dqconstants::defaults::NumDalitzSelections; i++) {
-      values[kIsDalitzLeg + i] = static_cast<float>(track.dalitzBits() & (static_cast<uint8_t>(1) << i));
+      values[kIsDalitzLeg + i] = static_cast<float>(track.dalitzBits() & (static_cast<uint8_t>(1) << static_cast<uint32_t>(i)));
     }
   }
 

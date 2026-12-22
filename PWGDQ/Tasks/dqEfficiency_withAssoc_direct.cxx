@@ -333,6 +333,8 @@ struct AnalysisEventSelection {
   OutputObj<THashList> fOutputList{"output"};
   Configurable<std::string> fConfigEventCuts{"cfgEventCuts", "eventStandard", "Event selection"};
   Configurable<std::string> fConfigEventCutsJSON{"cfgEventCutsJSON", "", "Additional event cuts specified in JSON format"};
+  Configurable<std::string> fConfigEventMCCuts{"cfgEventMCCuts", "", "Event selection for MC Truth"};
+  Configurable<std::string> fConfigEventMCCutsJSON{"cfgEventMCCutsJSON", "", "Additional MC event cuts specified in JSON format"};
   Configurable<bool> fConfigQA{"cfgQA", false, "If true, fill QA histograms"};
   Configurable<std::string> fConfigAddEventHistogram{"cfgAddEventHistogram", "", "Comma separated list of histograms"};
   Configurable<std::string> fConfigAddEventMCHistogram{"cfgAddEventMCHistogram", "generator", "Comma separated list of histograms"};
@@ -355,6 +357,7 @@ struct AnalysisEventSelection {
   HistogramManager* fHistMan = nullptr;
 
   AnalysisCompositeCut* fEventCut = nullptr;
+  AnalysisCompositeCut* fMCEventCut = nullptr;
 
   Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
@@ -398,6 +401,33 @@ struct AnalysisEventSelection {
       }
     }
 
+    const auto firstMCVariable = AnalysisCut::fgUsedVars.size();
+
+    fMCEventCut = new AnalysisCompositeCut(true);
+    TString eventMCCutStr = fConfigEventMCCuts.value;
+    if (eventMCCutStr != "") {
+      AnalysisCut* cut = dqcuts::getAnalysisCut(eventMCCutStr.Data());
+      if (cut != nullptr) {
+        fMCEventCut->addCut(cut);
+      }
+    }
+
+    TString eventMCCutJSONStr = fConfigEventMCCutsJSON.value;
+    if (eventMCCutJSONStr != "") {
+      std::vector<AnalysisCut*> jsonCuts = dqcuts::getCutsFromJSON(eventMCCutJSONStr.Data());
+      for (const auto& cutIt : jsonCuts) {
+        fMCEventCut->addCut(cutIt);
+      }
+    }
+
+    for (auto i = firstMCVariable; i < AnalysisCut::fgUsedVars.size(); ++i) {
+      const auto var = AnalysisCut::fgUsedVars[i];
+
+      if (!o2::dqconstants::IsValidMCEventCutVariable<VarManager>(var)) {
+        LOGF(fatal, "Variable %d is not supported in MC event cuts", var);
+      }
+    }
+
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
 
     if (fConfigQA) {
@@ -408,10 +438,18 @@ struct AnalysisEventSelection {
       if (fConfigCheckSplitCollisions) {
         DefineHistograms(fHistMan, "OutOfBunchCorrelations;SameBunchCorrelations;", "");
       }
-      DefineHistograms(fHistMan, "EventsMC", fConfigAddEventMCHistogram.value.data());
+      DefineHistograms(fHistMan, "EventsMC;EventsMC_AfterCuts", fConfigAddEventMCHistogram.value.data());
+
+      fHistMan->AddHistClass("EventMC_BeforeCuts");
+      fHistMan->AddHistClass("EventMC_AfterCuts");
+
       dqhistograms::AddHistogramsFromJSON(fHistMan, fConfigAddJSONHistograms.value.c_str()); // aditional histograms via JSON
       VarManager::SetUseVars(fHistMan->GetUsedVars());
       fOutputList.setObject(fHistMan->GetMainHistogramList());
+    }
+
+    if (!fConfigQA && (!fConfigEventMCCuts.value.empty() || !fConfigEventMCCutsJSON.value.empty())) {
+      LOG(warn) << "MC event cuts are configured, but QA histogram filling is disabled. The MC event cuts will have no effect.";
     }
 
     fCurrentRun = -1;
@@ -460,20 +498,35 @@ struct AnalysisEventSelection {
       VarManager::ResetValues(VarManager::kNTFWiseVariables, VarManager::kNEventWiseVariables);
       VarManager::FillBC(bc);
       VarManager::FillEvent<TEventFillMap>(event);
+
+      bool mcDecision = false;
+
       if (event.has_mcCollision()) {
         auto mcCollision = event.template mcCollision_as<TEventsMC>();
         VarManager::FillEvent<VarManager::ObjTypes::CollisionMC>(mcCollision);
         VarManager::FillEventMCMatch(event, mcCollision);
+
+        if (fConfigQA) {
+          mcDecision = fMCEventCut->isSelected(dqefficiency_helpers::varValues());
+        }
       }
 
       bool decision = false;
       // if QA is requested fill histograms before event selections
       if (fConfigQA) {
         fHistMan->FillHistClass("Event_BeforeCuts", dqefficiency_helpers::varValues()); // automatically fill all the histograms in the class Event
+
+        if (mcDecision) {
+          fHistMan->FillHistClass("EventMC_BeforeCuts", dqefficiency_helpers::varValues());
+        }
       }
       if (fEventCut->isSelected(dqefficiency_helpers::varValues()) && (!fConfigRCT.fConfigUseRCT.value || rctChecker(event))) {
         if (fConfigQA) {
           fHistMan->FillHistClass("Event_AfterCuts", dqefficiency_helpers::varValues());
+
+          if (mcDecision) {
+            fHistMan->FillHistClass("EventMC_AfterCuts", dqefficiency_helpers::varValues());
+          }
         }
         decision = true;
       }
@@ -493,6 +546,9 @@ struct AnalysisEventSelection {
       VarManager::FillEvent<VarManager::ObjTypes::CollisionMC>(event);
       if (fConfigQA) {
         fHistMan->FillHistClass("EventsMC", dqefficiency_helpers::varValues());
+        if (fMCEventCut->isSelected(dqefficiency_helpers::varValues())) {
+          fHistMan->FillHistClass("EventsMC_AfterCuts", dqefficiency_helpers::varValues());
+        }
       }
     }
   }
@@ -561,15 +617,15 @@ struct AnalysisEventSelection {
     for (const auto& event : events) {
       evSel = 0;
       if (fSelMap[event.globalIndex()]) { // event passed the user cuts
-        evSel |= (static_cast<uint32_t>(1) << 0);
+        evSel |= (1u << 0u);
       }
       auto bc = event.template bc_as<BCsWithTimestamps>();
       std::vector<int64_t> sameBunchEvents = fBCCollMap[bc.globalBC()];
       if (sameBunchEvents.size() > 1) { // event with in-bunch pileup
-        evSel |= (static_cast<uint32_t>(1) << 1);
+        evSel |= (1u << 1u);
       }
       if (collisionSplittingMap.find(event.globalIndex()) != collisionSplittingMap.end()) { // event with possible fake in-bunch pileup (collision splitting)
-        evSel |= (static_cast<uint32_t>(1) << 2);
+        evSel |= (1u << 2u);
       }
       eventSel(evSel);
     }
@@ -828,7 +884,7 @@ struct AnalysisTrackSelection {
       auto filterMap = static_cast<uint32_t>(0);
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, iCut++) {
         if ((*cut)->isSelected(dqefficiency_helpers::varValues())) {
-          filterMap |= (static_cast<uint32_t>(1) << iCut);
+          filterMap |= (1u << static_cast<uint32_t>(iCut));
           if (fConfigQA) {
             fHistMan->FillHistClass(fHistNamesReco[iCut], dqefficiency_helpers::varValues());
           }
@@ -846,7 +902,7 @@ struct AnalysisTrackSelection {
             if ((*sig)->CheckSignal(true, track.mcParticle())) {
               //  loop over cuts and fill histograms for the cuts that are fulfilled
               for (unsigned int icut = 0; icut < fTrackCuts.size(); icut++) {
-                if (filterMap & (static_cast<uint32_t>(1) << icut)) {
+                if (filterMap & (1u << icut)) {
                   if (isCorrectAssoc) {
                     fHistMan->FillHistClass(fHistNamesMCMatched[icut * 2 * fMCSignals.size() + 2 * isig].Data(), dqefficiency_helpers::varValues());
                   } else {
@@ -1051,7 +1107,7 @@ struct AnalysisPrefilterSelection {
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
         TString tempStr = objArray->At(icut)->GetName();
         if (objArrayTrackCuts->FindObject(tempStr.Data()) != nullptr) {
-          fPrefilterMask |= (static_cast<uint32_t>(1) << icut);
+          fPrefilterMask |= (1u << static_cast<uint32_t>(icut));
         }
         if (tempStr.CompareTo(fConfigPrefilterTrackCut.value) == 0) {
           fPrefilterCutBit = icut;
@@ -1373,7 +1429,7 @@ struct AnalysisSameEventPairing {
         // if the current barrel selection cut is required in this task, then switch on the corresponding bit in the mask
         // and assign histogram directories
         if (objArrayTrackCuts->FindObject(tempStr.Data()) != nullptr) {
-          fTrackFilterMask |= (static_cast<uint32_t>(1) << icut);
+          fTrackFilterMask |= (1u << static_cast<uint32_t>(icut));
 
           if (fEnableBarrelHistos) {
             // assign the pair hist directories for the current cut
@@ -1465,7 +1521,7 @@ struct AnalysisSameEventPairing {
         TString tempStr = objArray->At(icut)->GetName();
         if (objArrayMuonCuts->FindObject(tempStr.Data()) != nullptr) {
           // update the filter mask
-          fMuonFilterMask |= (static_cast<uint32_t>(1) << icut);
+          fMuonFilterMask |= (1u << icut);
 
           if (fEnableMuonHistos) {
             // assign pair hist directories for each required muon cut
@@ -1860,16 +1916,16 @@ struct AnalysisSameEventPairing {
           sign2 = t2.sign();
           // store the ambiguity number of the two dilepton legs in the last 4 digits of the two-track filter
           if (t1.barrelAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 28);
+            twoTrackFilter |= (1u << 28u);
           }
           if (t2.barrelAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 29);
+            twoTrackFilter |= (1u << 29u);
           }
           if (t1.barrelAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 30);
+            twoTrackFilter |= (1u << 30u);
           }
           if (t2.barrelAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 31);
+            twoTrackFilter |= (1u << 31u);
           }
 
           // run MC matching for this pair
@@ -1878,7 +1934,7 @@ struct AnalysisSameEventPairing {
           for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, isig++) {
             if (t1.has_mcParticle() && t2.has_mcParticle()) {
               if ((*sig)->CheckSignal(true, t1.mcParticle(), t2.mcParticle())) {
-                mcDecision |= (static_cast<uint32_t>(1) << isig);
+                mcDecision |= (1u << static_cast<uint32_t>(isig));
               }
             }
           } // end loop over MC signals
@@ -1953,16 +2009,16 @@ struct AnalysisSameEventPairing {
           sign2 = t2.sign();
           // store the ambiguity number of the two dilepton legs in the last 4 digits of the two-track filter
           if (t1.muonAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 28);
+            twoTrackFilter |= (1u << 28u);
           }
           if (t2.muonAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 29);
+            twoTrackFilter |= (1u << 29u);
           }
           if (t1.muonAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 30);
+            twoTrackFilter |= (1u << 30);
           }
           if (t2.muonAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 31);
+            twoTrackFilter |= (1u << 31);
           }
 
           // run MC matching for this pair
@@ -1971,7 +2027,7 @@ struct AnalysisSameEventPairing {
           for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, isig++) {
             if (t1.has_reducedMCTrack() && t2.has_reducedMCTrack()) {
               if ((*sig)->CheckSignal(true, t1.reducedMCTrack(), t2.reducedMCTrack())) {
-                mcDecision |= (static_cast<uint32_t>(1) << isig);
+                mcDecision |= (1u << isig);
               }
             }
           } // end loop over MC signals
@@ -2015,7 +2071,7 @@ struct AnalysisSameEventPairing {
                             t2.reducedMCTrack().pt(), t2.reducedMCTrack().eta(), t2.reducedMCTrack().phi(), t2.reducedMCTrack().e(),
                             t1.reducedMCTrack().vx(), t1.reducedMCTrack().vy(), t1.reducedMCTrack().vz(), t1.reducedMCTrack().vt(),
                             t2.reducedMCTrack().vx(), t2.reducedMCTrack().vy(), t2.reducedMCTrack().vz(), t2.reducedMCTrack().vt(),
-                            (twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29)), (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31)),
+                            (twoTrackFilter & (1u << 28u)) || (twoTrackFilter & (1u << 29u)), (twoTrackFilter & (1u << 30)) || (twoTrackFilter & (1u << 31)),
                             -999.0, -999.0, -999.0, -999.0, -999.0,
                             -999.0, -999.0, -999.0, -999.0, -999.0,
                             -999.0, VarManager::fgValues[VarManager::kMultDimuons],
@@ -2038,13 +2094,13 @@ struct AnalysisSameEventPairing {
         }
 
         for (int icut = 0; icut < ncuts; icut++) {
-          if (twoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
-            isAmbiInBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29));
-            isAmbiOutOfBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31));
+          if (twoTrackFilter & (1u << static_cast<uint32_t>(icut))) {
+            isAmbiInBunch = (twoTrackFilter & (1u << 28u)) || (twoTrackFilter & (1u << 29u));
+            isAmbiOutOfBunch = (twoTrackFilter & (1u << 30u)) || (twoTrackFilter & (1u << 31u));
             if (sign1 * sign2 < 0) {                                                                 // +- pairs
               fHistMan->FillHistClass(histNames[icut][0].Data(), dqefficiency_helpers::varValues()); // reconstructed, unmatched
               for (unsigned int isig = 0; isig < fRecMCSignals.size(); isig++) {                     // loop over MC signals
-                if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
+                if (mcDecision & (1u << isig)) {
                   PromptNonPromptSepTable(VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kRap], VarManager::fgValues[VarManager::kPhi],
                                           VarManager::fgValues[VarManager::kVertexingTauxyProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMass], VarManager::fgValues[VarManager::kVertexingTauzProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMassRecalculatePV],
                                           VarManager::fgValues[VarManager::kVtxX], VarManager::fgValues[VarManager::kVtxY], VarManager::fgValues[VarManager::kVtxZ], VarManager::fgValues[VarManager::kDCAxy1], VarManager::fgValues[VarManager::kDCAz1], VarManager::fgValues[VarManager::kITSclusterMap1], VarManager::fgValues[VarManager::kTPCnSigmaEl1], VarManager::fgValues[VarManager::kDCAxy2], VarManager::fgValues[VarManager::kDCAz2], VarManager::fgValues[VarManager::kITSclusterMap2], VarManager::fgValues[VarManager::kTPCnSigmaEl2],
@@ -2119,7 +2175,7 @@ struct AnalysisSameEventPairing {
               if (sign1 > 0) { // ++ pairs
                 fHistMan->FillHistClass(histNames[icut][1].Data(), dqefficiency_helpers::varValues());
                 for (unsigned int isig = 0; isig < fRecMCSignals.size(); isig++) { // loop over MC signals
-                  if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
+                  if (mcDecision & (1u << isig)) {
                     fHistMan->FillHistClass(histNamesMC[icut * fRecMCSignals.size() + isig][1].Data(), dqefficiency_helpers::varValues());
                   }
                 }
@@ -2134,7 +2190,7 @@ struct AnalysisSameEventPairing {
               } else { // -- pairs
                 fHistMan->FillHistClass(histNames[icut][2].Data(), dqefficiency_helpers::varValues());
                 for (unsigned int isig = 0; isig < fRecMCSignals.size(); isig++) { // loop over MC signals
-                  if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
+                  if (mcDecision & (1u << isig)) {
                     fHistMan->FillHistClass(histNamesMC[icut * fRecMCSignals.size() + isig][2].Data(), dqefficiency_helpers::varValues());
                   }
                 }
@@ -2231,7 +2287,7 @@ struct AnalysisSameEventPairing {
             // if (fUseMCGenAccCut && !fMCGenAccCut.isSelected(dqefficiency_helpers::varValues())) {
             //   continue;
             // }
-            mcDecision |= (static_cast<uint32_t>(1) << isig);
+            mcDecision |= (1u << static_cast<uint32_t>(isig));
             fHistMan->FillHistClass(Form("MCTruthGenSel_%s", sig->GetName()), dqefficiency_helpers::varValues());
             MCTruthTableEffi(VarManager::fgValues[VarManager::kMCPt], VarManager::fgValues[VarManager::kMCEta], VarManager::fgValues[VarManager::kMCY], VarManager::fgValues[VarManager::kMCPhi], VarManager::fgValues[VarManager::kMCVz], VarManager::fgValues[VarManager::kMCVtxZ], VarManager::fgValues[VarManager::kMultFT0A], VarManager::fgValues[VarManager::kMultFT0C], VarManager::fgValues[VarManager::kCentFT0M], VarManager::fgValues[VarManager::kVtxNcontribReal]);
 
@@ -2265,7 +2321,7 @@ struct AnalysisSameEventPairing {
                 continue;
               }
               if (sig->CheckSignal(true, t1_raw, t2_raw)) {
-                mcDecision |= (static_cast<uint32_t>(1) << isig);
+                mcDecision |= (1u << static_cast<uint32_t>(isig));
                 VarManager::FillPairMC<TPairType>(t1_raw, t2_raw);
                 // check if t1_raw and t2_raw have same mother to compute decay length related variables
                 if (t1_raw.has_mothers() && t2_raw.has_mothers()) {
@@ -2632,7 +2688,7 @@ struct AnalysisDileptonTrack {
     // loop over all the upstream cuts and make a bit mask for the track cuts specified in this task
     for (int icut = 0; icut < cfgTrackSelection_objArrayTrackCuts->GetEntries(); icut++) {
       if (cfgDileptonTrack_objArrayTrackCuts->FindObject(cfgTrackSelection_objArrayTrackCuts->At(icut)->GetName())) {
-        fTrackCutBitMap |= (static_cast<uint32_t>(1) << icut);
+        fTrackCutBitMap |= (1u << static_cast<uint32_t>(icut));
       }
     }
     // finally, store the total number of upstream tasks, for easy access
@@ -2731,7 +2787,7 @@ struct AnalysisDileptonTrack {
         for (int iCutTrack = 0; iCutTrack < fNCuts; iCutTrack++) {
 
           // here we check that this track cut is one of those required to associate with the dileptons
-          if ((fTrackCutBitMap & (static_cast<uint32_t>(1) << iCutTrack)) == 0) {
+          if ((fTrackCutBitMap & (1u << static_cast<uint32_t>(iCutTrack))) == 0) {
             continue;
           }
 
@@ -2920,7 +2976,7 @@ struct AnalysisDileptonTrack {
           isig = 0;
           for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, isig++) {
             if ((*sig)->CheckSignal(true, lepton1MC, lepton2MC, trackMC)) {
-              mcDecision |= (static_cast<uint32_t>(1) << isig);
+              mcDecision |= (1u << isig);
             }
           }
 
@@ -2998,7 +3054,7 @@ struct AnalysisDileptonTrack {
           isig = 0;
           for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, isig++) {
             if ((*sig)->CheckSignal(true, lepton1MC, lepton2MC, trackMC)) {
-              mcDecision |= (static_cast<uint32_t>(1) << isig);
+              mcDecision |= (1u << isig);
             }
           }
         }
@@ -3025,7 +3081,7 @@ struct AnalysisDileptonTrack {
           isig = 0;
           for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, isig++) {
             if ((*sig)->CheckSignal(true, lepton1MC, lepton2MC, trackMC)) {
-              mcDecision |= (static_cast<uint32_t>(1) << isig);
+              mcDecision |= (1u << isig);
             }
           }
           // Fill table for correlation analysis
@@ -3046,13 +3102,13 @@ struct AnalysisDileptonTrack {
           // loop over specified track cuts (the tracks to be combined with the dileptons)
           for (int iTrackCut = 0; iTrackCut < fNCuts; iTrackCut++) {
 
-            if (!(trackSelection & (static_cast<uint32_t>(1) << iTrackCut))) {
+            if (!(trackSelection & (1u << static_cast<uint32_t>(iTrackCut)))) {
               continue;
             }
 
             fHistMan->FillHistClass(Form("DileptonTrack_%s_%s", fLegCutNames[icut].Data(), fTrackCutNames[iTrackCut].Data()), fValuesHadron);
             for (uint32_t isignal = 0; isignal < fRecMCSignals.size(); isignal++) {
-              if (mcDecision & (static_cast<uint32_t>(1) << isignal)) {
+              if (mcDecision & (1u << isignal)) {
                 fHistMan->FillHistClass(Form("DileptonTrackMCMatched_%s_%s_%s", fLegCutNames[icut].Data(), fTrackCutNames[iTrackCut].Data(), fRecMCSignals[isignal]->GetName()), fValuesHadron);
               }
             }
@@ -3062,7 +3118,7 @@ struct AnalysisDileptonTrack {
                 if (dilepton.commonFilterMap_bit(fCommonTrackCutMap[iCommonCut])) {
                   fHistMan->FillHistClass(Form("DileptonTrack_%s_%s_%s", fLegCutNames[icut].Data(), fCommonPairCutNames[iCommonCut].Data(), fTrackCutNames[iTrackCut].Data()), fValuesHadron);
                   for (uint32_t isignal = 0; isignal < fRecMCSignals.size(); isignal++) {
-                    if (mcDecision & (static_cast<uint32_t>(1) << isignal)) {
+                    if (mcDecision & (1u << isignal)) {
                       fHistMan->FillHistClass(Form("DileptonTrackMCMatched_%s_%s_%s_%s", fLegCutNames[icut].Data(), fCommonPairCutNames[iCommonCut].Data(), fTrackCutNames[iTrackCut].Data(), fRecMCSignals[isignal]->GetName()), fValuesHadron);
                     }
                   }
@@ -3072,7 +3128,7 @@ struct AnalysisDileptonTrack {
                 if (dilepton.pairFilterMap_bit(iPairCut)) {
                   fHistMan->FillHistClass(Form("DileptonTrack_%s_%s_%s", fLegCutNames[icut].Data(), fPairCutNames[iPairCut].Data(), fTrackCutNames[iTrackCut].Data()), fValuesHadron);
                   for (uint32_t isignal = 0; isignal < fRecMCSignals.size(); isignal++) {
-                    if (mcDecision & (static_cast<uint32_t>(1) << isignal)) {
+                    if (mcDecision & (1u << isignal)) {
                       fHistMan->FillHistClass(Form("DileptonTrackMCMatched_%s_%s_%s_%s", fLegCutNames[icut].Data(), fPairCutNames[iPairCut].Data(), fTrackCutNames[iTrackCut].Data(), fRecMCSignals[isignal]->GetName()), fValuesHadron);
                     }
                   }
@@ -3080,7 +3136,7 @@ struct AnalysisDileptonTrack {
                     if (dilepton.commonFilterMap_bit(fCommonTrackCutMap[iCommonCut])) {
                       fHistMan->FillHistClass(Form("DileptonTrack_%s_%s_%s_%s", fLegCutNames[icut].Data(), fCommonPairCutNames[iCommonCut].Data(), fPairCutNames[iPairCut].Data(), fTrackCutNames[iTrackCut].Data()), fValuesHadron);
                       for (uint32_t isignal = 0; isignal < fRecMCSignals.size(); isignal++) {
-                        if (mcDecision & (static_cast<uint32_t>(1) << isignal)) {
+                        if (mcDecision & (1u << isignal)) {
                           fHistMan->FillHistClass(Form("DileptonTrackMCMatched_%s_%s_%s_%s_%s", fLegCutNames[icut].Data(), fCommonPairCutNames[iCommonCut].Data(), fPairCutNames[iPairCut].Data(), fTrackCutNames[iTrackCut].Data(), fRecMCSignals[isignal]->GetName()), fValuesHadron);
                         }
                       }
@@ -3437,11 +3493,11 @@ struct AnalysisDileptonTrackTrack {
       TString fTrackSelectionCutName = cfgTrackSelection_objArrayTrackCuts->At(icut)->GetName();
       if (fTrackSelectionCutName.CompareTo(fTrackCutName1) == 0) {
         LOGP(info, "Found track cut: {}", fTrackCutName1.Data());
-        fTrackCutBitMap1 |= (static_cast<uint32_t>(1) << icut);
+        fTrackCutBitMap1 |= (1u << static_cast<uint32_t>(icut));
       }
       if (fTrackSelectionCutName.CompareTo(fTrackCutName2) == 0) {
         LOGP(info, "Found track cut: {}", fTrackCutName2.Data());
-        fTrackCutBitMap2 |= (static_cast<uint32_t>(1) << icut);
+        fTrackCutBitMap2 |= (1u << static_cast<uint32_t>(icut));
       }
     }
     LOGP(info, "Track cut bitmap 1: {}", fTrackCutBitMap1);
@@ -3548,10 +3604,10 @@ struct AnalysisDileptonTrackTrack {
       }
       VarManager::FillTrack<fgDileptonFillMap>(dilepton, fValuesQuadruplet);
 
-      // bool isAmbiguousLepton = (dilepton.filterMap_raw() & (static_cast<uint32_t>(1) << 28)) ||
-      //                          (dilepton.filterMap_raw() & (static_cast<uint32_t>(1) << 29)) ||
-      //                          (dilepton.filterMap_raw() & (static_cast<uint32_t>(1) << 30)) ||
-      //                          (dilepton.filterMap_raw() & (static_cast<uint32_t>(1) << 31));
+      // bool isAmbiguousLepton = (dilepton.filterMap_raw() & (1u << 28u)) ||
+      //                          (dilepton.filterMap_raw() & (1u << 29u)) ||
+      //                          (dilepton.filterMap_raw() & (1u << 30)) ||
+      //                          (dilepton.filterMap_raw() & (1u << 31));
       // // if (isAmbi && isAmbiguousLepton)
       // //   continue; // skip ambiguous dileptons
       // if constexpr ((TTrackFillMap & VarManager::ObjTypes::AmbiTrack) > 0) {
@@ -3616,7 +3672,7 @@ struct AnalysisDileptonTrackTrack {
         // size_t isig = 0;
         for (size_t iSignal = 0; iSignal < fRecMCSignals.size(); ++iSignal) {
           if (fRecMCSignals[iSignal]->CheckSignal(true, lepton1MC, lepton2MC, track1MC, track2MC)) {
-            mcDecision |= (static_cast<uint32_t>(1) << iSignal);
+            mcDecision |= (1u << iSignal);
           }
         }
         int iCut = 0;
@@ -3624,12 +3680,12 @@ struct AnalysisDileptonTrackTrack {
         for (auto cutname = fQuadrupletCutNames.begin(); cutname != fQuadrupletCutNames.end(); cutname++, iCut++) {
           // apply dilepton-track-track cut
           if (fQuadrupletCuts[iCut].isSelected(fValuesQuadruplet)) {
-            CutDecision |= (1 << iCut);
+            CutDecision |= (1u << static_cast<uint32_t>(iCut));
             if (fIsSameTrackCut) {
               if (track1.sign() * track2.sign() < 0) {
                 fHistMan->FillHistClass(Form("QuadrupletSEPM_%s", fQuadrupletCutNames[iCut].Data()), fValuesQuadruplet);
                 for (uint32_t isig = 0; isig < fRecMCSignals.size(); isig++) {
-                  if (mcDecision & (static_cast<uint32_t>(1) << isig)) {
+                  if (mcDecision & (1u << isig)) {
                     fHistMan->FillHistClass(Form("QuadrupletMCMatched_%s_%s", fQuadrupletCutNames[iCut].Data(), fRecMCSignals[isig]->GetName()), fValuesQuadruplet);
                     // if (isAmbiguousLepton || (track1.barrelAmbiguityInBunch() > 1) || (track2.barrelAmbiguityInBunch() > 1) ||
                     //     (track1.barrelAmbiguityOutOfBunch() > 1) || (track2.barrelAmbiguityOutOfBunch() > 1)) {
