@@ -567,6 +567,15 @@ struct SelectedCandidate {
   [[nodiscard]] bool inMassRegion(float minM, float maxM) const { return mass >= minM && mass <= maxM; }
 };
 
+// The McParticles argument of the selections in the data, which have none. In MC the selections need the McParticles,
+// without them no candidate would pass: each loop asks for them in MC and only there (McParticlesMatch), so that
+// forgetting them, or passing them to a selection of the data, does not compile
+struct NoMcParticles {
+};
+
+template <bool IsMC, typename TMcParticles>
+inline constexpr bool McParticlesMatch = IsMC != std::is_same_v<TMcParticles, NoMcParticles>;
+
 // What selectStrangeAssocs does by default with each selected candidate matched in MC to its species: nothing
 struct IgnoreMcMatched {
   template <typename TCand, typename TMcParticle>
@@ -580,11 +589,11 @@ struct IgnoreMcMatched {
 // producer's tables holds. In MC only the physical primaries of that species are passed on, and
 // onMcMatched(cand, mcParticle) is called on every selected candidate matched to a particle of that species, before the
 // primary check: the Lambda feed-down counts the secondaries, which onSelected does not see
-template <bool IsMC, AssocPartType assocPartType, typename TCollision, typename TCands, typename TSelectionOpts, typename TOnSelected, typename TOnMcMatched = IgnoreMcMatched>
+template <bool IsMC, AssocPartType assocPartType, typename TCollision, typename TCands, typename TSelectionOpts, typename TOnSelected, typename TMcParticles = NoMcParticles, typename TOnMcMatched = IgnoreMcMatched>
 void forEachSelectedStrangeAssoc(TCollision const& collision, TCands const& cands, TSelectionOpts const& opts, TOnSelected onSelected,
-                                 std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
-                                 TOnMcMatched onMcMatched = {})
+                                 TMcParticles const& mcParticles = {}, TOnMcMatched onMcMatched = {})
 {
+  static_assert(McParticlesMatch<IsMC, TMcParticles>, "the McParticles are passed in MC, and only there");
   for (const auto& cand : cands) {
     if constexpr (assocPartType == kXi || assocPartType == kOmega) {
       if (!selectCascade<IsMC, assocPartType>(cand, collision, opts)) {
@@ -598,10 +607,9 @@ void forEachSelectedStrangeAssoc(TCollision const& collision, TCands const& cand
 
     const float mass = candidateMass<assocPartType>(cand);
     if constexpr (IsMC) {
-      if (!cand.has_mcParticle() || !mcParticlesOpt) {
+      if (!cand.has_mcParticle()) {
         continue;
       }
-      const auto& mcParticles = mcParticlesOpt->get();
       const auto mcParticle = mcParticles.rawIteratorAt(cand.mcParticleId());
       if (mcParticle.pdgCode() != expectedPdgCode<assocPartType>(cand)) {
         continue;
@@ -618,14 +626,13 @@ void forEachSelectedStrangeAssoc(TCollision const& collision, TCands const& cand
 }
 
 // The same candidates collected, for a task that pairs them
-template <bool IsMC, AssocPartType assocPartType, typename TCollision, typename TCands, typename TSelectionOpts, typename TOnMcMatched = IgnoreMcMatched>
+template <bool IsMC, AssocPartType assocPartType, typename TCollision, typename TCands, typename TSelectionOpts, typename TMcParticles = NoMcParticles, typename TOnMcMatched = IgnoreMcMatched>
 std::vector<SelectedCandidate> selectStrangeAssocs(TCollision const& collision, TCands const& cands, TSelectionOpts const& opts,
-                                                   std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
-                                                   TOnMcMatched onMcMatched = {})
+                                                   TMcParticles const& mcParticles = {}, TOnMcMatched onMcMatched = {})
 {
   std::vector<SelectedCandidate> selected;
   forEachSelectedStrangeAssoc<IsMC, assocPartType>(
-    collision, cands, opts, [&selected](SelectedCandidate const& cand) { selected.push_back(cand); }, mcParticlesOpt, onMcMatched);
+    collision, cands, opts, [&selected](SelectedCandidate const& cand) { selected.push_back(cand); }, mcParticles, onMcMatched);
   return selected;
 }
 
@@ -956,11 +963,11 @@ struct NoPionSelectionHistos {
 // The pions of one collision that pass the cuts of opts, as pion-track-producer selects them: onSelected(selected) is
 // called on each, with the values a row of its tables holds. In MC only the physical primary pions are passed on.
 // pionHistos fills the histograms of the selected pions (PionSelectionHistos) or nothing (NoPionSelectionHistos)
-template <bool IsMC, typename TCollision, typename TTracks, typename TOnSelected, typename TPionHistos = NoPionSelectionHistos>
+template <bool IsMC, typename TCollision, typename TTracks, typename TOnSelected, typename TMcParticles = NoMcParticles, typename TPionHistos = NoPionSelectionHistos>
 void forEachSelectedPion(TCollision const& /*collision*/, TTracks const& tracks, PionSelectionConfigurables const& opts, TOnSelected onSelected,
-                         std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
-                         TPionHistos const& pionHistos = {})
+                         TMcParticles const& mcParticles = {}, TPionHistos const& pionHistos = {})
 {
+  static_assert(McParticlesMatch<IsMC, TMcParticles>, "the McParticles are passed in MC, and only there");
   for (const auto& track : tracks) {
     if (!selectPionTrack(track, opts)) {
       continue;
@@ -969,10 +976,10 @@ void forEachSelectedPion(TCollision const& /*collision*/, TTracks const& tracks,
     pionHistos.selectedTrack(track);
 
     if constexpr (IsMC) {
-      if (!track.has_mcParticle() || !mcParticlesOpt) {
+      if (!track.has_mcParticle()) {
         continue;
       }
-      const auto mcParticle = mcParticlesOpt->get().rawIteratorAt(track.mcParticleId());
+      const auto mcParticle = mcParticles.rawIteratorAt(track.mcParticleId());
       if (std::abs(mcParticle.pdgCode()) != PDG_t::kPiPlus) {
         continue;
       }
@@ -986,14 +993,13 @@ void forEachSelectedPion(TCollision const& /*collision*/, TTracks const& tracks,
 }
 
 // The same pions collected, for a task that pairs them
-template <bool IsMC, typename TCollision, typename TTracks, typename TPionHistos = NoPionSelectionHistos>
+template <bool IsMC, typename TCollision, typename TTracks, typename TMcParticles = NoMcParticles, typename TPionHistos = NoPionSelectionHistos>
 std::vector<SelectedPion> selectPions(TCollision const& collision, TTracks const& tracks, PionSelectionConfigurables const& opts,
-                                      std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt,
-                                      TPionHistos const& pionHistos = {})
+                                      TMcParticles const& mcParticles = {}, TPionHistos const& pionHistos = {})
 {
   std::vector<SelectedPion> selected;
   forEachSelectedPion<IsMC>(
-    collision, tracks, opts, [&selected](SelectedPion const& pion) { selected.push_back(pion); }, mcParticlesOpt, pionHistos);
+    collision, tracks, opts, [&selected](SelectedPion const& pion) { selected.push_back(pion); }, mcParticles, pionHistos);
   return selected;
 }
 
@@ -1061,15 +1067,11 @@ bool selectKaonTrack(TTrack const& track, PhiSelectionConfigurables const& opts)
 // selects them: onSelected(selected) is called on each, with the values a row of its tables holds. K+ outside, K-
 // inside, both in the order of the tracks. In MC both kaons must be true primary kaons with a common phi mother, whose
 // pT, y and phi are passed on with the reconstructed mass
-template <bool IsMC, typename TCollision, typename TTracks, typename TOnSelected>
+template <bool IsMC, typename TCollision, typename TTracks, typename TOnSelected, typename TMcParticles = NoMcParticles>
 void forEachSelectedPhi(TCollision const& /*collision*/, TTracks const& tracks, PhiSelectionConfigurables const& opts, TOnSelected onSelected,
-                        std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt)
+                        TMcParticles const& mcParticles = {})
 {
-  if constexpr (IsMC) {
-    if (!mcParticlesOpt) {
-      return;
-    }
-  }
+  static_assert(McParticlesMatch<IsMC, TMcParticles>, "the McParticles are passed in MC, and only there");
 
   // Each kaon selected once, not once per pair it enters
   using TTrack = std::decay_t<decltype(*tracks.begin())>;
@@ -1085,7 +1087,7 @@ void forEachSelectedPhi(TCollision const& /*collision*/, TTracks const& tracks, 
       if (!track.has_mcParticle()) {
         continue;
       }
-      const auto mcParticle = mcParticlesOpt->get().rawIteratorAt(track.mcParticleId());
+      const auto mcParticle = mcParticles.rawIteratorAt(track.mcParticleId());
       if (mcParticle.pdgCode() != (isPositive ? PDG_t::kKPlus : PDG_t::kKMinus) || !mcParticle.isPhysicalPrimary()) {
         continue;
       }
@@ -1102,7 +1104,6 @@ void forEachSelectedPhi(TCollision const& /*collision*/, TTracks const& tracks, 
       }
 
       if constexpr (IsMC) {
-        const auto& mcParticles = mcParticlesOpt->get();
         const auto mothers1 = mcParticles.rawIteratorAt(track1.mcParticleId()).mothersIds();
         const auto mothers2 = mcParticles.rawIteratorAt(track2.mcParticleId()).mothersIds();
         const auto genPhi = [&]() -> std::optional<o2::aod::McParticles::iterator> {
@@ -1131,13 +1132,13 @@ void forEachSelectedPhi(TCollision const& /*collision*/, TTracks const& tracks, 
 }
 
 // The same phi candidates collected, for a task that pairs them
-template <bool IsMC, typename TCollision, typename TTracks>
+template <bool IsMC, typename TCollision, typename TTracks, typename TMcParticles = NoMcParticles>
 std::vector<SelectedCandidate> selectPhis(TCollision const& collision, TTracks const& tracks, PhiSelectionConfigurables const& opts,
-                                          std::optional<std::reference_wrapper<const o2::aod::McParticles>> mcParticlesOpt = std::nullopt)
+                                          TMcParticles const& mcParticles = {})
 {
   std::vector<SelectedCandidate> selected;
   forEachSelectedPhi<IsMC>(
-    collision, tracks, opts, [&selected](SelectedCandidate const& phi) { selected.push_back(phi); }, mcParticlesOpt);
+    collision, tracks, opts, [&selected](SelectedCandidate const& phi) { selected.push_back(phi); }, mcParticles);
   return selected;
 }
 

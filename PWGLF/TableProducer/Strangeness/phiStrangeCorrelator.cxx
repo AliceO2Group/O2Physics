@@ -236,14 +236,13 @@ struct V0ReducedCandProducer {
 
   // The candidates of species v0Type of one collision that pass the cuts, written to its table by writeRow; nothing if
   // the species is not written. onMcMatched as in forEachSelectedStrangeAssoc, in MC
-  template <bool IsMC, AssocPartType v0Type, typename TColl, typename TV0s, typename TWriteRow, typename TOnMcMatched = o2::pwglf::phistrangeselection::IgnoreMcMatched>
-  void writeV0Type(TColl const& collision, TV0s const& v0s, TWriteRow writeRow,
-                   std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt, TOnMcMatched onMcMatched = {})
+  template <bool IsMC, AssocPartType v0Type, typename TColl, typename TV0s, typename TWriteRow, typename TMcParticles = o2::pwglf::phistrangeselection::NoMcParticles, typename TOnMcMatched = o2::pwglf::phistrangeselection::IgnoreMcMatched>
+  void writeV0Type(TColl const& collision, TV0s const& v0s, TWriteRow writeRow, TMcParticles const& mcParticles = {}, TOnMcMatched onMcMatched = {})
   {
     if (!isV0TypeActive[v0Type]) {
       return;
     }
-    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, v0Type>(collision, v0s, v0SelectionOpts, writeRow, mcParticlesOpt, onMcMatched);
+    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, v0Type>(collision, v0s, v0SelectionOpts, writeRow, mcParticles, onMcMatched);
   }
 
   // void processData(SelCollisions::iterator const& collision, FilteredV0s const& V0s, DauTracks const&)
@@ -347,14 +346,13 @@ struct CascadeReducedCandProducer {
 
   // The candidates of species cascadeType of one collision that pass the cuts, written to its table by writeRow; nothing
   // if the species is not written
-  template <bool IsMC, AssocPartType cascadeType, typename TColl, typename TCascades, typename TWriteRow>
-  void writeCascadeType(TColl const& collision, TCascades const& cascades, TWriteRow writeRow,
-                        std::optional<std::reference_wrapper<const aod::McParticles>> mcParticlesOpt = std::nullopt)
+  template <bool IsMC, AssocPartType cascadeType, typename TColl, typename TCascades, typename TWriteRow, typename TMcParticles = o2::pwglf::phistrangeselection::NoMcParticles>
+  void writeCascadeType(TColl const& collision, TCascades const& cascades, TWriteRow writeRow, TMcParticles const& mcParticles = {})
   {
     if (!isCascadeTypeActive[cascadeType - kXi]) { // CascadeTypeLabels starts at kXi, the first cascade of AssocPartType
       return;
     }
-    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, cascadeType>(collision, cascades, cascadeSelectionOpts, writeRow, mcParticlesOpt);
+    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, cascadeType>(collision, cascades, cascadeSelectionOpts, writeRow, mcParticles);
   }
 
   void processData(FilteredSelCollisions::iterator const& collision, FilteredCascades const& cascades, DauTracks const&)
@@ -435,7 +433,7 @@ struct PionTrackProducer {
       [&](o2::pwglf::phistrangeselection::SelectedPion const& pion) {
         pionTracksData(collision.globalIndex(), pion.nSigmaTPC(), pion.nSigmaTOF(), pion.pt(), pion.y(), pion.phi(), pion.useTOFInPID());
       },
-      std::nullopt, o2::pwglf::phistrangeselection::PionSelectionHistos{.histos = histos, .dir = HIST(""), .multiplicity = collision.centFT0M()});
+      o2::pwglf::phistrangeselection::NoMcParticles{}, o2::pwglf::phistrangeselection::PionSelectionHistos{.histos = histos, .dir = HIST(""), .multiplicity = collision.centFT0M()});
   }
 
   PROCESS_SWITCH(PionTrackProducer, processData, "Process function to select pion tracks in Data or in McReco (w/o MC truth) analysis", true);
