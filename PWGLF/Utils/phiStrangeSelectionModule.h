@@ -38,7 +38,7 @@
 #include <Framework/Logger.h>
 #include <ReconstructionDataFormats/PID.h>
 
-#include <Math/Vector4D.h>
+#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
 #include <TMCProcess.h>
 #include <TPDGCode.h>
@@ -81,12 +81,13 @@ std::array<bool, kAssocPartSize> activeByName(std::vector<std::string> const& na
   std::array<bool, kAssocPartSize> active{};
   for (const auto& name : names) {
     const auto species = std::ranges::find(allowed, name, [](AssocPartType assocPartType) { return AssocParticleLabels[assocPartType]; });
-    if (species == allowed.end()) {
-      std::vector<std::string_view> allowedNames;
-      std::ranges::transform(allowed, std::back_inserter(allowedNames), [](AssocPartType assocPartType) { return AssocParticleLabels[assocPartType]; });
-      LOG(fatal) << key << ": unknown species '" << name << "', expected any of " << fmt::format("{}", fmt::join(allowedNames, ", "));
+    if (species != allowed.end()) {
+      active[*species] = true;
+      continue;
     }
-    active[*species] = true;
+    std::vector<std::string_view> allowedNames;
+    std::ranges::transform(allowed, std::back_inserter(allowedNames), [](AssocPartType assocPartType) { return AssocParticleLabels[assocPartType]; });
+    LOG(fatal) << key << ": unknown species '" << name << "', expected any of " << fmt::format("{}", fmt::join(allowedNames, ", "));
   }
   return active;
 }
@@ -865,9 +866,9 @@ void addPionSelectionHistos(TRegistry& histos, std::string const& dir, o2::frame
 // multiplicity of the collision (the generated one in MC, as for the efficiencies)
 template <typename TRegistry, typename TDir>
 struct PionSelectionHistos {
-  TRegistry* histos;
+  TRegistry* histos = nullptr;
   TDir dir;
-  float multiplicity;
+  float multiplicity = 0.f;
 
   // Every selected track, whatever it is: the distributions that are fitted in data. In MC too, before any truth
   // requirement (muons, electrons, kaons, protons, secondary and fake tracks included): against the true primary pions,
@@ -905,6 +906,13 @@ struct PionSelectionHistos {
     }
   }
 };
+
+// Both types are deduced here: inside a template, clang does not deduce them from PionSelectionHistos{.histos = ...}
+template <typename TRegistry, typename TDir>
+constexpr auto makePionSelectionHistos(TRegistry& histos, TDir dir, float multiplicity)
+{
+  return PionSelectionHistos<TRegistry, TDir>{.histos = &histos, .dir = dir, .multiplicity = multiplicity};
+}
 
 // The histograms of the selected pions not filled, where a device selects pions only to pair them
 struct NoPionSelectionHistos {

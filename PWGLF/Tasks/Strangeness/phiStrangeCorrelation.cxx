@@ -47,7 +47,6 @@
 #include <TPDGCode.h>
 
 #include <fmt/format.h>
-#include <fmt/ranges.h>
 
 #include <algorithm>
 #include <array>
@@ -140,7 +139,7 @@ struct BoundEfficiencyMap {
 template <AssocPartType PartType, typename TCands>
 struct AssocInput {
   static constexpr AssocPartType Type = PartType;
-  TCands const* candidates;
+  TCands const* candidates = nullptr;
 };
 
 template <AssocPartType PartType, typename TCands>
@@ -904,7 +903,7 @@ struct PhiStrangeCorrelation {
       } else {
         multiplicity = collision.centFT0M();
       }
-      assocs.pions = selectPionsInTask<IsMC>(tracks, mcParticles, PionSelectionHistos{.histos = &histos, .dir = HIST("pi/"), .multiplicity = multiplicity});
+      assocs.pions = selectPionsInTask<IsMC>(tracks, mcParticles, makePionSelectionHistos(histos, HIST("pi/"), multiplicity));
     } else {
       assocs.pions = selectPionsInTask<IsMC>(tracks, mcParticles);
     }

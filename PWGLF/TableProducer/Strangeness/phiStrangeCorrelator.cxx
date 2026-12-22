@@ -37,6 +37,8 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -225,7 +227,7 @@ struct V0ReducedCandProducer {
         fillCandidatesMass<assocPartType>(histos, HIST(""), collision.centFT0M(), cand);
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
-    };
+    }; // NOLINT(readability/braces)
     writeV0Type<false, kK0S>(collision, V0s, writeData.template operator()<kK0S>(k0sReducedCandidatesData));
     writeV0Type<false, kLambda>(collision, V0s, writeData.template operator()<kLambda>(lambdaReducedCandidatesData));
     writeV0Type<false, kAntiLambda>(collision, V0s, writeData.template operator()<kAntiLambda>(antilambdaReducedCandidatesData));
@@ -236,6 +238,7 @@ struct V0ReducedCandProducer {
   // void processMCReco(SimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
+    // cppcheck-suppress constParameterReference -- false positive: filling a table is non-const
     const auto writeMcReco = [&](auto& table) {
       return [&](SelectedCandidate const& cand) {
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
@@ -321,7 +324,7 @@ struct CascadeReducedCandProducer {
         fillCandidatesMass<assocPartType>(histos, HIST(""), collision.centFT0M(), cand);
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
-    };
+    }; // NOLINT(readability/braces)
     writeCascadeType<false, kXi>(collision, cascades, writeData.template operator()<kXi>(xiReducedCandidatesData));
     writeCascadeType<false, kOmega>(collision, cascades, writeData.template operator()<kOmega>(omegaReducedCandidatesData));
   }
@@ -330,6 +333,7 @@ struct CascadeReducedCandProducer {
 
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCCascades const& cascades, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
+    // cppcheck-suppress constParameterReference -- false positive: filling a table is non-const
     const auto writeMcReco = [&](auto& table) {
       return [&](SelectedCandidate const& cand) {
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
@@ -384,7 +388,7 @@ struct PionTrackProducer {
       [&](SelectedPion const& pion) {
         pionTracksData(collision.globalIndex(), pion.nSigmaTPC(), pion.nSigmaTOF(), pion.pt(), pion.y(), pion.phi(), pion.useTOFInPID());
       },
-      NoMcParticles{}, PionSelectionHistos{.histos = &histos, .dir = HIST(""), .multiplicity = collision.centFT0M()});
+      NoMcParticles{}, makePionSelectionHistos(histos, HIST(""), collision.centFT0M()));
   }
 
   PROCESS_SWITCH(PionTrackProducer, processData, "Process function to select pion tracks in Data or in McReco (w/o MC truth) analysis", true);
@@ -400,7 +404,7 @@ struct PionTrackProducer {
       [&](SelectedPion const& pion) {
         pionTracksMcReco(collision.globalIndex(), pion.nSigmaTPC(), pion.nSigmaTOF(), pion.pt(), pion.y(), pion.phi(), pion.useTOFInPID());
       },
-      mcParticles, PionSelectionHistos{.histos = &histos, .dir = HIST(""), .multiplicity = multiplicity});
+      mcParticles, makePionSelectionHistos(histos, HIST(""), multiplicity));
   }
 
   PROCESS_SWITCH(PionTrackProducer, processMCReco, "Process function to select pion tracks in MCReco w MC truth", false);
