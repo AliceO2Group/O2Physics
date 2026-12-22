@@ -452,6 +452,7 @@ struct LambdaSpinCorrJetUpcProducer {
   }
 
   // rho of the collision from the PWGJE rho estimator (one BkgChargedRhos row per JCollision, 1:1 with aod::Collisions)
+
   static float getRho(EventCandidates::iterator const& collision, JetCollisionRhos const& rhos)
   {
     if (rhos.size() != 1) {
