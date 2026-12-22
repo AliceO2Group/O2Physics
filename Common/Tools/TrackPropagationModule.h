@@ -273,7 +273,10 @@ class TrackPropagationModule
       double q2OverPtNew = -9999.;
       bool isPropagationOK = true;
       // Only propagate tracks which have passed the innermost wall of the TPC (e.g. skipping loopers etc). Others fill unpropagated.
-      if (track.x() < cGroup.minPropagationRadius.value) {
+      // Strangeness-tracking tracks (StrangeTrack) are stored at their innermost update, not at the PV: they must not be treated as pre-propagated tracks and are also filled as they are.
+      const bool isTrackIU = trackType == o2::aod::track::TrackIU;
+      const bool isTrackPrepropagated = trackType == o2::aod::track::Track;
+      if ((isTrackIU || isTrackPrepropagated) && track.x() < cGroup.minPropagationRadius.value) {
         if (fillTracksCov) {
           if constexpr (isMc) { // checking MC and fillCovMat block begins
             // bool hasMcParticle = track.has_mcParticle();
@@ -289,7 +292,7 @@ class TrackPropagationModule
           } // MC and fillCovMat block ends
         }
 
-        if (track.trackType() == o2::aod::track::TrackIU) {
+        if (isTrackIU) {
           if (track.has_collision()) {
             auto const& collision = collisions.rawIteratorAt(track.collisionId());
             if (fillTracksCov) {
@@ -336,7 +339,7 @@ class TrackPropagationModule
               } // MC and fillCovMat block ends
             }
 
-            if (fillTracksDCACov) {
+            if (fillTracksCov) {
               calculateDCA(mTrackParCov, mVtx, o2::base::Propagator::Instance()->getNominalBz(), &mDcaInfoCov, 999.f);
             } else {
               calculateDCA(mTrackPar, mVtx, o2::base::Propagator::Instance()->getNominalBz(), &mDcaInfo, 999.f);
