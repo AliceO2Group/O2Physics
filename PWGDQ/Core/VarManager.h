@@ -3371,7 +3371,7 @@ void VarManager::FillTrack(T const& track, float* values)
       if (fgUsedVars[kITSncls]) {
         values[kITSncls] = 0.0;
         for (int i = 0; i < o2::dqconstants::defaults::NumITSLayers; ++i) {
-          values[kITSncls] += ((track.itsClusterMap() & (1u << i)) ? 1 : 0);
+          values[kITSncls] += ((track.itsClusterMap() & (1u << static_cast<uint32_t>(i))) ? 1 : 0);
         }
       }
       if (fgUsedVars[kTPCnCRoverFindCls]) {

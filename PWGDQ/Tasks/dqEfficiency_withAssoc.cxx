@@ -3032,7 +3032,7 @@ struct AnalysisSameEventPairing {
         int minCuts = std::min(fNCutsBarrel, fNCutsMuon);
         for (int i = 0; i < minCuts; ++i) {
           if ((a1.isBarrelSelected_raw() & (1u << static_cast<uint32_t>(i))) && (a2.isMuonSelected_raw() & (1u << static_cast<uint32_t>(i)))) {
-            twoTrackFilter |= (1u << i);
+            twoTrackFilter |= (1u << static_cast<uint32_t>(i));
           }
         }
         // ambiguity bits in the upper 4 slots, matching the convention used by dilepton MC histograms
@@ -4844,7 +4844,7 @@ struct AnalysisDileptonTrack {
     // loop over all the upstream cuts and make a bit mask for the track cuts specified in this task
     for (int icut = 0; icut < cfgTrackSelection_objArrayTrackCuts->GetEntries(); icut++) {
       if (cfgDileptonTrack_objArrayTrackCuts->FindObject(cfgTrackSelection_objArrayTrackCuts->At(icut)->GetName())) {
-        fTrackCutBitMap |= (1u << icut);
+        fTrackCutBitMap |= (1u << static_cast<uint32_t>(icut));
       }
     }
     // finally, store the total number of upstream tasks, for easy access
@@ -5262,7 +5262,7 @@ struct AnalysisDileptonTrack {
 
             fHistMan->FillHistClass(Form("DileptonTrack_%s_%s", fLegCutNames[icut].Data(), fTrackCutNames[iTrackCut].Data()), fValuesHadron);
             for (uint32_t isig = 0; isig < fRecMCSignals.size(); isig++) {
-              if (mcDecision & (1u << static_cast<uint32_t>(isig))) {
+              if (mcDecision & (1u << isig)) {
                 fHistMan->FillHistClass(Form("DileptonTrackMCMatched_%s_%s_%s", fLegCutNames[icut].Data(), fTrackCutNames[iTrackCut].Data(), fRecMCSignals[isig]->GetName()), fValuesHadron);
               }
             }
