@@ -19,7 +19,6 @@
 #define PWGJE_DATAMODEL_HADRONPHOTONCORRELATION_H_
 
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h"
-#include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
 
 #include <Framework/AnalysisDataModel.h>
