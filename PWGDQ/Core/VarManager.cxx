@@ -468,6 +468,26 @@ void VarManager::FillEfficiency(float* values)
     // get the efficiency value from the histogram
     values[kPairEfficiency] = efficiencyHist->GetBinContent(binPt, binCent, binCosThetaStarRandom);
     values[kPairWeight] = 1.0 / (values[kPairEfficiency] > 0 ? values[kPairEfficiency] : 1.0); // set the weight as the inverse of the efficiency, but avoid division by zero
+  } else if (fgEfficiencyType == kLegEtaCentFT0C) {
+    if (!fgEfficiencyHist) {
+      LOG(fatal) << "efficiency histogram not set";
+      return;
+    }
+    TH2F* efficiencyHist = dynamic_cast<TH2F*>(fgEfficiencyHist);
+    // Get the bin indices for the efficiency histogram
+    int binLegEta1 = efficiencyHist->GetXaxis()->FindBin(values[kEta1]);
+    binLegEta1 = (binLegEta1 == 0 ? 1 : binLegEta1);
+    binLegEta1 = (binLegEta1 > efficiencyHist->GetXaxis()->GetNbins() ? efficiencyHist->GetXaxis()->GetNbins() : binLegEta1);
+    int binLegEta2 = efficiencyHist->GetXaxis()->FindBin(values[kEta2]);
+    binLegEta2 = (binLegEta2 == 0 ? 1 : binLegEta2);
+    binLegEta2 = (binLegEta2 > efficiencyHist->GetXaxis()->GetNbins() ? efficiencyHist->GetXaxis()->GetNbins() : binLegEta2);
+    int binCent = efficiencyHist->GetYaxis()->FindBin(values[kCentFT0C]);
+    binCent = (binCent == 0 ? 1 : binCent);
+    binCent = (binCent > efficiencyHist->GetYaxis()->GetNbins() ? efficiencyHist->GetYaxis()->GetNbins() : binCent);
+
+    // get the efficiency value from the histogram
+    values[kPairEfficiency] = efficiencyHist->GetBinContent(binLegEta1, binCent) * efficiencyHist->GetBinContent(binLegEta2, binCent);
+    values[kPairWeight] = 1.0 / (values[kPairEfficiency] > 0 ? values[kPairEfficiency] : 1.0); // set the weight as the inverse of the efficiency, but avoid division by zero
   } else {
     LOG(warning) << "FillEfficiency: unknown efficiency type " << fgEfficiencyType << ", using default efficiency = 1";
     values[kPairEfficiency] = 1;
