@@ -238,7 +238,7 @@ struct EmcalCorrectionTask {
     LOG(debug) << "After load geometry!";
     geometry = o2::emcal::Geometry::GetInstanceFromRunNumber(223409);
     if (!geometry) {
-      LOG(error) << "Failure accessing geometry";
+      LOG(fatal) << "Failure accessing geometry";
     }
     if (useCCDBAlignment.value) {
       geometry->SetMisalMatrixFromCcdb();
@@ -815,15 +815,16 @@ struct EmcalCorrectionTask {
       for (const auto& cell : cellsInBC) {
         mHistManager.fill(HIST("hContributors"), cell.mcParticle_as<aod::StoredMcParticles_001>().size());
         auto cellParticles = cell.mcParticle_as<aod::StoredMcParticles_001>();
-        for (const auto& cellparticle : cellParticles) {
-          const auto& ids = cell.mcParticleIds();
-          const auto& amps = cell.amplitudeA();
-
-          if (ids.empty() || amps.empty()) {
-            LOGF(warning, "Skipping cell with empty MC info: absId=%d", cell.cellNumber());
-            continue;
+        const auto& ids = cell.mcParticleIds();
+        const auto& amps = cell.amplitudeA();
+        if (ids.empty() || amps.empty()) {
+          LOGF(warning, "Skipping cell with empty MC info: absId=%d", cell.cellNumber());
+        } else {
+          for (const auto& cellparticle : cellParticles) {
+            if (cellparticle.globalIndex() < 0)
+              continue; // avoid calling .e() on no index
+            mHistManager.fill(HIST("hMCParticleEnergy"), cellparticle.e());
           }
-          mHistManager.fill(HIST("hMCParticleEnergy"), cellparticle.e());
         }
         cellsBC.emplace_back(cell.cellNumber(),
                              cell.amplitude(),
@@ -1009,15 +1010,16 @@ struct EmcalCorrectionTask {
       for (const auto& cell : cellsInBC) {
         mHistManager.fill(HIST("hContributors"), cell.mcParticle_as<aod::StoredMcParticles_001>().size());
         auto cellParticles = cell.mcParticle_as<aod::StoredMcParticles_001>();
-        for (const auto& cellparticle : cellParticles) {
-          const auto& ids = cell.mcParticleIds();
-          const auto& amps = cell.amplitudeA();
-
-          if (ids.empty() || amps.empty()) {
-            LOGF(warning, "Skipping cell with empty MC info: absId=%d", cell.cellNumber());
-            continue;
+        const auto& ids = cell.mcParticleIds();
+        const auto& amps = cell.amplitudeA();
+        if (ids.empty() || amps.empty()) {
+          LOGF(warning, "Skipping cell with empty MC info: absId=%d", cell.cellNumber());
+        } else {
+          for (const auto& cellparticle : cellParticles) {
+            if (cellparticle.globalIndex() < 0)
+              continue; // avoid calling .e() on no index
+            mHistManager.fill(HIST("hMCParticleEnergy"), cellparticle.e());
           }
-          mHistManager.fill(HIST("hMCParticleEnergy"), cellparticle.e());
         }
         cellsBC.emplace_back(cell.cellNumber(),
                              cell.amplitude(),
@@ -1448,8 +1450,10 @@ struct EmcalCorrectionTask {
       }
       for (int ncell = 0; ncell < cluster.getNCells(); ncell++) {
         cellindex = cluster.getCellIndex(ncell);
-        clustercellsambiguous(clustersAmbiguous.lastIndex(),
-                              cellIndicesBC[cellindex]);
+        if (cellIndicesBC[cellindex] >= 0) {
+          // cells added by xtalk emulation have BC index -1
+          clustercellsambiguous(clustersAmbiguous.lastIndex(), cellIndicesBC[cellindex]);
+        }
       } // end of cells of cluster loop
       iCluster++;
     } // end of cluster loop
@@ -1486,7 +1490,7 @@ struct EmcalCorrectionTask {
     float trackEtaEmcal = 0.f;
     float trackPhiEmcal = 0.f;
     for (const auto& leg : groupedV0Legs) {
-      if (leg.trackId() < 0 || leg.trackId() > tracks.size()) {
+      if (leg.trackId() < 0 || leg.trackId() >= tracks.size()) {
         continue;
       }
       auto track = tracks.iteratorAt(leg.trackId());
@@ -1651,6 +1655,9 @@ struct EmcalCorrectionTask {
     auto* paramsOld = ccdbMgr.getForTimeStamp<o2::emcal::GainCalibrationFactors>("EMC/Calib/GainCalibFactors", tsOld);
     uint64_t tsNew = 1734853602000; // timestamp corresponding to new gain calib object (new cell compression)
     auto* paramsNew = ccdbMgr.getForTimeStamp<o2::emcal::GainCalibrationFactors>("EMC/Calib/GainCalibFactors", tsNew);
+    if (paramsOld == nullptr || paramsNew == nullptr) {
+      LOG(fatal) << "Could not load EMC/Calib/GainCalibFactors from CCDB, needed for applyGainCalibShift";
+    }
     for (uint32_t i = 0; i < mArrGainCalibDiff.size(); ++i) {
       mArrGainCalibDiff[i] = paramsNew->getGainCalibFactors(i) == 0 ? 1. : paramsOld->getGainCalibFactors(i) / paramsNew->getGainCalibFactors(i);
     }

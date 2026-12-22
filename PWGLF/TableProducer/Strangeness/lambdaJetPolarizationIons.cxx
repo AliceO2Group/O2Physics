@@ -214,8 +214,8 @@ struct lambdajetpolarizationions {
     Configurable<int> v0TypeSelection{"v0TypeSelection", 1, "select on a certain V0 type (leave negative if no selection desired)"};
 
     Configurable<float> rapidityCut{"rapidityCut", 1.0f, "rapidity"}; // This is actually a physics cut, not a proper acceptance cut
-    // Selection criteria: acceptance
-    // Configurable<float> daughterEtaCut{"daughterEtaCut", 0.9f, "max eta for daughters"}; // Default is 0.8. Changed to 0.9 to agree with jet selection. TODO: test the impact/biasing of this!
+    // Selection criteria: acceptance of daughters
+    Configurable<float> daughterEtaCut{"daughterEtaCut", 999.f, "max eta for daughters (in abs value)"}; // Default is 0.8f in LF analyses. Set configurable to a null-cut value
 
     // Standard 5 topological criteria -- Closed a bit more for the Lambda analysis
     Configurable<float> v0cospa{"v0cospa", 0.995, "min V0 CosPA"};              // Default is 0.97
@@ -230,7 +230,7 @@ struct lambdajetpolarizationions {
     Configurable<float> lambdaLifetimeCut{"lambdaLifetimeCut", 30., "lifetime cut (c*tau) for Lambda (cm)"}; // For soft Lambdas, expect V0Radius < 30 cm. For hard ones, it can be > 30 cm.
 
     // invariant mass selection
-    Configurable<float> compMassRejection{"compMassRejection", -1, "Competing mass rejection (GeV/#it{c}^{2})"}; // This was creating bumps in the pp analysis code's invariant mass. Turned off for now.
+    Configurable<float> compMassRejection{"compMassRejection", -1, "Competing mass rejection (GeV/c^2)"}; // This was creating bumps in the pp analysis code's invariant mass. Turned off for now.
 
     // Track quality
     Configurable<int> minTPCrows{"minTPCrows", 70, "minimum TPC crossed rows"};
@@ -293,15 +293,15 @@ struct lambdajetpolarizationions {
 
   // Instantiating CCDB:
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Other useful variables:
   ctpRateFetcher rateFetcher;
-  int mRunNumber;
-  float magField;
+  int mRunNumber{};
+  float magField{};
   // For some binning variables:
-  int mBinHasRingJet;
-  int mBinHasRingV0;
+  int mBinHasRingJet{};
+  int mBinHasRingV0{};
   o2::parameters::GRPMagField* grpmag = nullptr;
 
   // Histogram axes configuration:
@@ -602,54 +602,56 @@ struct lambdajetpolarizationions {
       bool enabled;
     }; // A method of hiding labels of selections which were not used!
     std::vector<CutLabel> v0LambdaSelectionLabels = {
-      {"All V0 candidates", true},
-      {"V0 radius (min)", true},
-      {"V0 radius (max)", true},
-      {"V0 cosPA", true},
-      {"DCA_{V0 daughters}", true},
-      {"|y_{#Lambda}|", v0Selections.rapidityCut > 0.f},
-      {"K^{0}_{S} mass rejection", v0Selections.compMassRejection >= 0.f},
-      {"ITS clusters (pos)", v0Selections.minITSclusters > 0},
-      {"ITS #chi^{2}/N_{cls} (pos)", v0Selections.maxITSchi2PerNcls < 1e8},
-      {"Reject ITS afterburner (pos)", v0Selections.rejectPosITSafterburner},
-      {"Require ITS afterburner (pos)", v0Selections.requirePosITSafterburnerOnly},
-      {"ITS clusters (neg)", v0Selections.minITSclusters > 0},
-      {"ITS #chi^{2}/N_{cls} (neg)", v0Selections.maxITSchi2PerNcls < 1e8},
-      {"Reject ITS afterburner (neg)", v0Selections.rejectNegITSafterburner},
-      {"Require ITS afterburner (neg)", v0Selections.requireNegITSafterburnerOnly},
-      {"TPC crossed rows (pos)", v0Selections.minTPCrows > 0},
-      {"TPC #chi^{2}/N_{cls} (pos)", v0Selections.maxTPCchi2PerNcls < 1e8},
-      {"TPC rows / findable (pos)", v0Selections.minTPCrowsOverFindableClusters >= 0},
-      {"TPC found / findable (pos)", v0Selections.minTPCfoundOverFindableClusters >= 0},
-      {"TPC shared clusters (pos)", v0Selections.maxFractionTPCSharedClusters < 1e8},
-      {"TPC sector boundary (pos)", v0Selections.rejectTPCsectorBoundary},
-      {"TPC crossed rows (neg)", v0Selections.minTPCrows > 0},
-      {"TPC #chi^{2}/N_{cls} (neg)", v0Selections.maxTPCchi2PerNcls < 1e8},
-      {"TPC rows / findable (neg)", v0Selections.minTPCrowsOverFindableClusters >= 0},
-      {"TPC found / findable (neg)", v0Selections.minTPCfoundOverFindableClusters >= 0},
-      {"TPC shared clusters (neg)", v0Selections.maxFractionTPCSharedClusters < 1e8},
-      {"TPC sector boundary (neg)", v0Selections.rejectTPCsectorBoundary},
-      {"Require ITS-only (pos)", v0Selections.requirePosITSonly},
-      {"Require ITS-only (neg)", v0Selections.requireNegITSonly},
-      {"Reject TPC-only (pos)", v0Selections.skipTPConly},
-      {"Reject TPC-only (neg)", v0Selections.skipTPConly},
+      {.label = "All V0 candidates", .enabled = true},
+      {.label = "V0 radius (min)", .enabled = true},
+      {.label = "V0 radius (max)", .enabled = true},
+      {.label = "V0 cosPA", .enabled = true},
+      {.label = "DCA_{V0 daughters}", .enabled = true},
+      {.label = "|y_{#Lambda}|", .enabled = v0Selections.rapidityCut > 0.f},
+      {.label = "|#eta_{Dau}| (pos)", .enabled = v0Selections.daughterEtaCut < 999.f},
+      {.label = "|#eta_{Dau}| (neg)", .enabled = v0Selections.daughterEtaCut < 999.f},
+      {.label = "K^{0}_{S} mass rejection", .enabled = v0Selections.compMassRejection >= 0.f},
+      {.label = "ITS clusters (pos)", .enabled = v0Selections.minITSclusters > 0},
+      {.label = "ITS #chi^{2}/N_{cls} (pos)", .enabled = v0Selections.maxITSchi2PerNcls < 1e8},
+      {.label = "Reject ITS afterburner (pos)", .enabled = v0Selections.rejectPosITSafterburner},
+      {.label = "Require ITS afterburner (pos)", .enabled = v0Selections.requirePosITSafterburnerOnly},
+      {.label = "ITS clusters (neg)", .enabled = v0Selections.minITSclusters > 0},
+      {.label = "ITS #chi^{2}/N_{cls} (neg)", .enabled = v0Selections.maxITSchi2PerNcls < 1e8},
+      {.label = "Reject ITS afterburner (neg)", .enabled = v0Selections.rejectNegITSafterburner},
+      {.label = "Require ITS afterburner (neg)", .enabled = v0Selections.requireNegITSafterburnerOnly},
+      {.label = "TPC crossed rows (pos)", .enabled = v0Selections.minTPCrows > 0},
+      {.label = "TPC #chi^{2}/N_{cls} (pos)", .enabled = v0Selections.maxTPCchi2PerNcls < 1e8},
+      {.label = "TPC rows / findable (pos)", .enabled = v0Selections.minTPCrowsOverFindableClusters >= 0},
+      {.label = "TPC found / findable (pos)", .enabled = v0Selections.minTPCfoundOverFindableClusters >= 0},
+      {.label = "TPC shared clusters (pos)", .enabled = v0Selections.maxFractionTPCSharedClusters < 1e8},
+      {.label = "TPC sector boundary (pos)", .enabled = v0Selections.rejectTPCsectorBoundary},
+      {.label = "TPC crossed rows (neg)", .enabled = v0Selections.minTPCrows > 0},
+      {.label = "TPC #chi^{2}/N_{cls} (neg)", .enabled = v0Selections.maxTPCchi2PerNcls < 1e8},
+      {.label = "TPC rows / findable (neg)", .enabled = v0Selections.minTPCrowsOverFindableClusters >= 0},
+      {.label = "TPC found / findable (neg)", .enabled = v0Selections.minTPCfoundOverFindableClusters >= 0},
+      {.label = "TPC shared clusters (neg)", .enabled = v0Selections.maxFractionTPCSharedClusters < 1e8},
+      {.label = "TPC sector boundary (neg)", .enabled = v0Selections.rejectTPCsectorBoundary},
+      {.label = "Require ITS-only (pos)", .enabled = v0Selections.requirePosITSonly},
+      {.label = "Require ITS-only (neg)", .enabled = v0Selections.requireNegITSonly},
+      {.label = "Reject TPC-only (pos)", .enabled = v0Selections.skipTPConly},
+      {.label = "Reject TPC-only (neg)", .enabled = v0Selections.skipTPConly},
     }; // First, the labels that are hypothesis-agnostic
     // Adding the Lambda or AntiLambda hypothesis labels as needed:
     auto addHypothesis = [&](bool isLambda, bool analysisEnabled) {
       if (!analysisEnabled)
         return; // i.e., don't add these labels if not analyzing said particle type
       std::string p = isLambda ? "#Lambda: " : "#bar{#Lambda}: ";
-      v0LambdaSelectionLabels.insert(v0LambdaSelectionLabels.end(), {{p + "DCA_{p} to PV", true},
-                                                                     {p + "DCA_{#pi} to PV", true},
-                                                                     {p + "TPC PID p", v0Selections.tpcPidNsigmaCut > 0},
-                                                                     {p + "TPC PID #pi", v0Selections.tpcPidNsigmaCut > 0},
-                                                                     {p + "TOF #Delta t p", v0Selections.maxDeltaTimeProton < 1e+9},
-                                                                     {p + "TOF #Delta t #pi", v0Selections.maxDeltaTimePion < 1e+9},
-                                                                     {p + "TOF PID p", v0Selections.tofPidNsigmaCutLaPr < 1e+6},
-                                                                     {p + "TOF PID #pi", v0Selections.tofPidNsigmaCutLaPi < 1e+6},
-                                                                     {p + "c#tau", v0Selections.lambdaLifetimeCut > 0},
-                                                                     {p + "Ambiguous rejection", true},
-                                                                     {p + "Final accepted", true}});
+      v0LambdaSelectionLabels.insert(v0LambdaSelectionLabels.end(), {{.label = p + "DCA_{p} to PV", .enabled = true},
+                                                                     {.label = p + "DCA_{#pi} to PV", .enabled = true},
+                                                                     {.label = p + "TPC PID p", .enabled = v0Selections.tpcPidNsigmaCut > 0},
+                                                                     {.label = p + "TPC PID #pi", .enabled = v0Selections.tpcPidNsigmaCut > 0},
+                                                                     {.label = p + "TOF #Delta t p", .enabled = v0Selections.maxDeltaTimeProton < 1e+9},
+                                                                     {.label = p + "TOF #Delta t #pi", .enabled = v0Selections.maxDeltaTimePion < 1e+9},
+                                                                     {.label = p + "TOF PID p", .enabled = v0Selections.tofPidNsigmaCutLaPr < 1e+6},
+                                                                     {.label = p + "TOF PID #pi", .enabled = v0Selections.tofPidNsigmaCutLaPi < 1e+6},
+                                                                     {.label = p + "c#tau", .enabled = v0Selections.lambdaLifetimeCut > 0},
+                                                                     {.label = p + "Ambiguous rejection", .enabled = true},
+                                                                     {.label = p + "Final accepted", .enabled = true}});
     };
     constexpr bool Lambda = true;      // Some constexpr to make it more readable (works at compile level)
     constexpr bool AntiLambda = false; // "false" is just a flag for this addHypothesis function! It just means fill "AntiLambda" labels
@@ -661,7 +663,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");           // String built in place to avoid temporary strings
       hSelectionV0s->GetXaxis()->SetBinLabel(i + 1, lbl.c_str()); // First non-underflow bin is bin 1
     }
 
@@ -672,7 +674,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       h2dSelectionLambdaMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
 
@@ -683,7 +685,7 @@ struct lambdajetpolarizationions {
     for (size_t i = 0; i < v0LambdaSelectionLabels.size(); ++i) {
       auto lbl = v0LambdaSelectionLabels[i].label;
       if (!v0LambdaSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       h2dSelectionAntiLambdaMass->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
     ////////////////////////////////////////////////
@@ -691,23 +693,23 @@ struct lambdajetpolarizationions {
     // Each label's "enabled" flag reflects whether the corresponding configurable
     // makes that cut active, so disabled stages are shown in grey in the output.
     std::vector<CutLabel> jetTrackSelectionLabels = {
-      {"All track candidates", true},
-      {"forceNoITS", pseudoJetCandidateTrackSelections.forceNoITS},
-      {"ITS clusters (min)", pseudoJetCandidateTrackSelections.minITSnCls >= 0},
-      {"TPC crossed rows (min)", pseudoJetCandidateTrackSelections.minNCrossedRowsTPC > 0},
-      {"TPC #chi^{2}/N_{cls} (max)", pseudoJetCandidateTrackSelections.maxChi2TPC < 1.e8f},
-      {"ITS #chi^{2}/N_{cls} (max)", pseudoJetCandidateTrackSelections.maxChi2ITS < 1.e8f},
-      {"p_{T} min", pseudoJetCandidateTrackSelections.minCandidatePt > 0.f},
-      {"|#eta| cut", pseudoJetCandidateTrackSelections.etaCut < 1.5f},
-      {"DCA_{z} to PV", pseudoJetCandidateTrackSelections.doDCAcuts.value},
-      {"DCA_{xy} to PV (parametric)", pseudoJetCandidateTrackSelections.doDCAcuts.value},
+      {.label = "All track candidates", .enabled = true},
+      {.label = "forceNoITS", .enabled = pseudoJetCandidateTrackSelections.forceNoITS},
+      {.label = "ITS clusters (min)", .enabled = pseudoJetCandidateTrackSelections.minITSnCls >= 0},
+      {.label = "TPC crossed rows (min)", .enabled = pseudoJetCandidateTrackSelections.minNCrossedRowsTPC > 0},
+      {.label = "TPC #chi^{2}/N_{cls} (max)", .enabled = pseudoJetCandidateTrackSelections.maxChi2TPC < 1.e8f},
+      {.label = "ITS #chi^{2}/N_{cls} (max)", .enabled = pseudoJetCandidateTrackSelections.maxChi2ITS < 1.e8f},
+      {.label = "p_{T} min", .enabled = pseudoJetCandidateTrackSelections.minCandidatePt > 0.f},
+      {.label = "|#eta| cut", .enabled = pseudoJetCandidateTrackSelections.etaCut < 1.5f},
+      {.label = "DCA_{z} to PV", .enabled = pseudoJetCandidateTrackSelections.doDCAcuts.value},
+      {.label = "DCA_{xy} to PV (parametric)", .enabled = pseudoJetCandidateTrackSelections.doDCAcuts.value},
     };
     auto hSelectionJetTracks = histos.add<TH1>("GeneralQA/hSelectionJetTracks", "Charged pseudojet candidate selection flow", kTH1D,
                                                {{static_cast<int>(jetTrackSelectionLabels.size()), -0.5, static_cast<double>(jetTrackSelectionLabels.size()) - 0.5}});
     for (size_t i = 0; i < jetTrackSelectionLabels.size(); ++i) {
       auto lbl = jetTrackSelectionLabels[i].label;
       if (!jetTrackSelectionLabels[i].enabled)
-        lbl = "#color[16]{(off) " + lbl + "}";
+        lbl.insert(0, "#color[16]{(off) ").append("}");
       hSelectionJetTracks->GetXaxis()->SetBinLabel(i + 1, lbl.c_str());
     }
     ////////////////////////////////////////////////
@@ -1029,12 +1031,12 @@ struct lambdajetpolarizationions {
         fill();
     }
   };
-  V0SelectionFlowCounter v0SelCounter{-1, &histos};               // Could initialize with any index (resetForNewV0 is always called for a new V0 anyways)
-                                                                  // Calculating some bins, for convenience:
-  const int nGenericCuts = 31;                                    // x=0 to x=30 (bins 1 and 31, as the lower-edge is inclusive)
-  const int nHypoCuts = 11;                                       // per hypothesis (x=31..41 for Lambda)
-  const int lambdaHypoEnd = nGenericCuts + nHypoCuts - 1;         // x=41 (bin 42)
-  const int antiLambdaHypoEnd = nGenericCuts + 2 * nHypoCuts - 1; // x = 52 (bin 53)
+  V0SelectionFlowCounter v0SelCounter{.binValue = -1, .histos = &histos}; // Could initialize with any index (resetForNewV0 is always called for a new V0 anyways)
+                                                                          // Calculating some bins, for convenience:
+  const int nGenericCuts = 31;                                            // x=0 to x=30 (bins 1 and 31, as the lower-edge is inclusive)
+  const int nHypoCuts = 11;                                               // per hypothesis (x=31..41 for Lambda)
+  const int lambdaHypoEnd = nGenericCuts + nHypoCuts - 1;                 // x=41 (bin 42)
+  const int antiLambdaHypoEnd = nGenericCuts + 2 * nHypoCuts - 1;         // x = 52 (bin 53)
 
   // Minimal helper to fill hSelectionJetTracks, mirroring V0SelectionFlowCounter.
   // Reset once per track candidate, fill once per passed cut stage.
@@ -1044,7 +1046,7 @@ struct lambdajetpolarizationions {
     void resetForNewTrack() { binValue = -1; }
     void fill() { histos->fill(HIST("GeneralQA/hSelectionJetTracks"), ++binValue); }
   };
-  JetTrackSelectionFlowCounter jetTrackSelCounter{-1, &histos};
+  JetTrackSelectionFlowCounter jetTrackSelCounter{.binValue = -1, .histos = &histos};
 
   // Short inlined helper to simplify QA
   inline void fillEventSelectionQA(int bin, float centrality)
@@ -1339,6 +1341,14 @@ struct lambdajetpolarizationions {
 
     // rapidity cuts (this is actually a physics cut, moreso than being an acceptance cut):
     if (std::fabs(v0.yLambda()) > v0Selections.rapidityCut)
+      return false;
+    v0SelCounter.fill();
+
+    // Actual acceptance cut on daughters:
+    if (std::fabs(posTrackExtra.eta()) > v0Selections.daughterEtaCut)
+      return false;
+    v0SelCounter.fill();
+    if (std::fabs(negTrackExtra.eta()) > v0Selections.daughterEtaCut)
       return false;
     v0SelCounter.fill();
 

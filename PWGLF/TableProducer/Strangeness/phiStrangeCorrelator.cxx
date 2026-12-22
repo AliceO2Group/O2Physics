@@ -49,6 +49,7 @@
 #include <TMCProcess.h>
 #include <TPDGCode.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>

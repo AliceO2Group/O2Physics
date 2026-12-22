@@ -63,7 +63,7 @@ using namespace constants::math;
 // define the filtered collisions and tracks
 #define O2_DEFINE_CONFIGURABLE(NAME, TYPE, DEFAULT, HELP) Configurable<TYPE> NAME{#NAME, DEFAULT, HELP};
 struct FlowDecorrelation {
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   struct : ConfigurableGroup {
     O2_DEFINE_CONFIGURABLE(cfgCutVtxZ, float, 10.0f, "Accepted z-vertex range")
     O2_DEFINE_CONFIGURABLE(cfgCutPtMin, float, 0.2f, "minimum accepted track pT")
@@ -205,7 +205,7 @@ struct FlowDecorrelation {
   static constexpr uint64_t Ft0IndexA = 96;
   std::vector<o2::detectors::AlignParam>* offsetFT0{};
   std::vector<o2::detectors::AlignParam>* offsetFV0{};
-  std::vector<float> cstFT0RelGain{};
+  std::vector<float> cstFT0RelGain;
 
   // Corrections
   TH3D* mEfficiency = nullptr;
@@ -544,7 +544,7 @@ struct FlowDecorrelation {
     o2::fv0::Point3Dsimple chPos{};
     chPos = fv0Det->getReadoutCenter(chno);
 
-    float offsetX, offsetY, offsetZ;
+    float offsetX = NAN, offsetY = NAN, offsetZ = NAN;
 
     if (isChnoInLeft) {
       offsetX = (*offsetFV0)[0].getX();
@@ -599,7 +599,7 @@ struct FlowDecorrelation {
   template <typename TCollision>
   float getCentrality(TCollision const& collision)
   {
-    float cent;
+    float cent = NAN;
     switch (cfgCentEstimator) {
       case kCentFT0C:
         cent = collision.centFT0C();

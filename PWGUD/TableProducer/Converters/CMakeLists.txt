@@ -44,3 +44,9 @@ o2physics_add_dpl_workflow(collisionselextras-converter-v003
   REUSE_FROM UDTablesPCH
   PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
   COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(collisionselextras-converter-v004
+  SOURCES UDCollisionSelExtrasV004Converter.cxx
+  REUSE_FROM UDTablesPCH
+  PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore
+  COMPONENT_NAME Analysis)

@@ -52,6 +52,7 @@
 #include <MCHTracking/TrackExtrap.h>
 #include <MCHTracking/TrackParam.h>
 #include <MFTTracking/Constants.h>
+#include <MathUtils/Utils.h>
 #include <ReconstructionDataFormats/GlobalFwdTrack.h>
 #include <ReconstructionDataFormats/TrackFwd.h>
 #include <ReconstructionDataFormats/Vertex.h>
@@ -243,6 +244,8 @@ static void setMatchTypeAxisLabels(TAxis* axis)
   axis->SetBinLabel(9, "unknown");
 }
 
+// The sampling engine is seeded in init() before use, after task construction.
+// NOLINTNEXTLINE(bugprone-random-generator-seed)
 struct QaMatching {
 
   template <class T, int nr, int nc>
@@ -271,6 +274,9 @@ struct QaMatching {
   static constexpr std::array<int, 7> sPdgCodes{kOmega, o2::constants::physics::kPhi, o2::constants::physics::kJPsi, kPsi2S, kUpsilon1S, kUpsilon2S, kUpsilon3S};
 
   static constexpr int GlobalTrackTypeMax = 2;
+  static constexpr int UpcMchInclusive = 0;
+  static constexpr int UpcMchSingle = 1;
+  static constexpr int UpcMchOppositeSignPair = 2;
   static constexpr int MchMidTrackType = 3;
   static constexpr int MftTrackTypeStandard = 0;
   static constexpr int MftTrackTypeCA = 1;
@@ -311,6 +317,7 @@ struct QaMatching {
     Configurable<bool> cfgEnableSingleMuonPlots{"cfgEnableSingleMuonPlots", true, ""};
     Configurable<bool> cfgEnableDiMuonPlots{"cfgEnableDiMuonPlots", true, ""};
     Configurable<bool> cfgEnableDecayLengthPlots{"cfgEnableDecayLengthPlots", true, ""};
+    Configurable<bool> cfgEnableMatchingFeaturesPlots{"cfgEnableMatchingFeaturesPlots", false, ""};
     Configurable<float> cfgSamplingFraction{"cfgSamplingFraction", 1.f, "Fraction of randomly selected events to be processed"};
   } configAnalysis;
 
@@ -383,7 +390,17 @@ struct QaMatching {
   Configurable<int> cfgMftTrackMultiplicityMax{"cfgMftTrackMultiplicityMax", 1000, "Maximum number of MFT tracks per collision"};
 
   Configurable<int> cfgQaMatchingAodDebug{"cfgQaMatchingAodDebug", 0, "If >0, print AO2D filling debug (0=off, N=max collisions)"};
-  Configurable<int> cfgUPCMode{"cfgUPCMode", -1, "UPC mode for AO2D output (-1=all, 0=non-UPC, 1=UPC)"};
+  Configurable<int> cfgUPCMode{"cfgUPCMode", -1, "UPC event selection (-1=all, 0=non-UPC, 1=UPC with cfgUPCMchSelection)"};
+
+  // MCH selection applied only when cfgUPCMode=1. Change cfgUPCMchSelection in
+  // the task configuration (or its default below) to choose:
+  //   0 = inclusive: at least one MCH track, with no charge requirement;
+  //   1 = single muon: exactly one MCH track, with either charge;
+  //   2 = opposite-sign pair (default): exactly two MCH tracks, one of each sign.
+  // Count collision-associated standalone MCH/MCH-MID rows before quality cuts,
+  // not global matching candidates. Every mode also requires at least one MFT
+  // track. For cfgUPCMode=0 or -1, this additional MCH selection is not applied.
+  Configurable<int> cfgUPCMchSelection{"cfgUPCMchSelection", int{UpcMchOppositeSignPair}, "MCH selection for cfgUPCMode=1, before quality cuts (0=at least one MCH, 1=exactly one MCH, 2=exactly two opposite-sign MCH; default=2)"};
 
   double mBzAtMftCenter{0};
 
@@ -487,6 +504,14 @@ struct QaMatching {
     std::array<Configurable<float>*, MlModelsNum> matchingPlaneZs{
       &cfgMlModelMatchingPlaneZ1, &cfgMlModelMatchingPlaneZ2, &cfgMlModelMatchingPlaneZ3, &cfgMlModelMatchingPlaneZ4, &cfgMlModelMatchingPlaneZ5};
 
+    Configurable<float> cfgMlModelMatchingPlane2Z1{"cfgMlModelMatchingPlane2Z1", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
+    Configurable<float> cfgMlModelMatchingPlane2Z2{"cfgMlModelMatchingPlane2Z2", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
+    Configurable<float> cfgMlModelMatchingPlane2Z3{"cfgMlModelMatchingPlane2Z3", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
+    Configurable<float> cfgMlModelMatchingPlane2Z4{"cfgMlModelMatchingPlane2Z4", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
+    Configurable<float> cfgMlModelMatchingPlane2Z5{"cfgMlModelMatchingPlane2Z5", 0.f, "Z position of the second matching plane, default value of 0.f  runs single plane matching"};
+    std::array<Configurable<float>*, MlModelsNum> matchingPlanes2Z{
+      &cfgMlModelMatchingPlane2Z1, &cfgMlModelMatchingPlane2Z2, &cfgMlModelMatchingPlane2Z3, &cfgMlModelMatchingPlane2Z4, &cfgMlModelMatchingPlane2Z5};
+
     Configurable<int> cfgMlMatchingExtrapMethod1{"cfgMlMatchingExtrapMethod1", 0, "Method for MCH track extrapolation to maching plane"};
     Configurable<int> cfgMlMatchingExtrapMethod2{"cfgMlMatchingExtrapMethod2", 0, "Method for MCH track extrapolation to maching plane"};
     Configurable<int> cfgMlMatchingExtrapMethod3{"cfgMlMatchingExtrapMethod3", 0, "Method for MCH track extrapolation to maching plane"};
@@ -502,6 +527,7 @@ struct QaMatching {
   std::map<std::string, o2::analysis::MlResponseMFTMuonMatch<float>> matchingMlResponses;
   std::map<std::string, std::string> matchingChi2Functions;
   std::map<std::string, double> matchingPlanesZ;
+  std::map<std::string, double> matchingPlanes2Z;
   std::map<std::string, double> matchingScoreCuts;
   std::map<std::string, int> matchingExtrapMethod;
 
@@ -515,7 +541,8 @@ struct QaMatching {
   o2::aod::rctsel::RCTFlagsChecker rctChecker{"CBT_muon_glo", false, false, true};
 
   std::uniform_real_distribution<double> mDistribution{0.0, 1.0};
-  std::mt19937 mGenerator;
+  // The default state is unused: init() seeds the engine before sampling.
+  std::mt19937 mGenerator; // NOLINT(bugprone-random-generator-seed)
 
   // vector of all MFT-MCH(-MID) matching candidates associated to the same MCH(-MID) track,
   // to be sorted in descending order with respect to the matching score
@@ -609,7 +636,7 @@ struct QaMatching {
     {
       AxisSpec pAxis = {100, 0, 100, "p (GeV/c)"};
       AxisSpec rejAccAxis{2, 0, 2., ""};
-      AxisSpec multAxis{15, 0, std::log10f(2.0) * 15., "log_{10}(multiplicity)"};
+      AxisSpec multAxis{20, 0, 5, "log_{10}(match attempts)"};
       AxisSpec pTAxis = {100, 0, 10, "p_{T} (GeV/c)"};
       AxisSpec etaAxis = {100, -4, -2, "#eta"};
       AxisSpec phiAxis = {90, -180, 180, "#phi (degrees)"};
@@ -682,11 +709,10 @@ struct QaMatching {
     o2::framework::HistPtr hDeltaPt;
     o2::framework::HistPtr hDeltaX;
     o2::framework::HistPtr hDeltaY;
-    o2::framework::HistPtr hDeltaR;
     o2::framework::HistPtr hDeltaPhi;
     o2::framework::HistPtr hDeltaTanl;
-    o2::framework::HistPtr hDeltaTheta;
     o2::framework::HistPtr hDeltaEta;
+    o2::framework::HistPtr hDeltaREtaPhi;
     o2::framework::HistPtr hRabs;
     o2::framework::HistPtr hPullPt;
     o2::framework::HistPtr hPullX;
@@ -694,7 +720,6 @@ struct QaMatching {
     o2::framework::HistPtr hPullR;
     o2::framework::HistPtr hPullPhi;
     o2::framework::HistPtr hPullTanl;
-    o2::framework::HistPtr hPullTheta;
     o2::framework::HistPtr hPullTot;
 
     MatchFeaturesHistos(const std::string& path, HistogramRegistry* registry, int numCandidates, double scoreMax)
@@ -703,19 +728,19 @@ struct QaMatching {
       int matchTypeMax = static_cast<int>(kMatchTypeUndefined) + 1;
       AxisSpec matchTypeAxis = {matchTypeMax, 0, static_cast<double>(matchTypeMax), "match type"};
       AxisSpec taggedAxis = {2, 0, 2.0, "is tagged"};
-      AxisSpec scoreAxis = {100, 0, scoreMax, "match penalty"};
-      AxisSpec scoreGapAxis = {100, 0, scoreMax, "match penalty gap"};
+      AxisSpec scoreAxis = {static_cast<int>(scoreMax * 4 / 10), 0, scoreMax, "match penalty"};
+      AxisSpec scoreGapAxis = {static_cast<int>(scoreMax * 4 / 10), 0, scoreMax, "match penalty gap"};
       AxisSpec logpAxis = {16, -1, 3, "log_{10}(p)"};
       AxisSpec resonanceTypeAxis = {8, 0, 8, "resonance"};
       AxisSpec dxAxis = {100, -20, 20, "#Deltax (cm)"};
       AxisSpec dyAxis = {100, -20, 20, "#Deltay (cm)"};
-      AxisSpec dRAxis = {100, 0, 20, "#DeltaR (cm)"};
+      AxisSpec dRAxis = {250, 0, 50, "#DeltaR (cm)"};
       AxisSpec dpAxis = {100, -50, 50, "#Deltap (GeV/c)"};
       AxisSpec dptAxis = {100, -5, 5, "#Deltap_{T} (GeV/c)"};
-      AxisSpec dphiAxis = {100, -2, 2, "#Delta#phi (rad)"};
+      AxisSpec dphiAxis = {100, -5, 5, "#Delta#phi (rad)"};
       AxisSpec dtanlAxis = {100, -20, 20, "#Deltatanl"};
-      AxisSpec dthetaAxis = {100, 0, 20, "#Deltatheta"};
       AxisSpec detaAxis = {100, -2, 2, "#Delta#eta"};
+      AxisSpec detaPhiAxis = {100, 0, 5, "#Delta#eta#phi"};
       AxisSpec rabsAxis = {100, 0, 100, "R_{abs}"};
       AxisSpec uxAxis = {100, -10, 10, "pull(x)"};
       AxisSpec uyAxis = {100, -10, 10, "pull(y)"};
@@ -723,18 +748,17 @@ struct QaMatching {
       AxisSpec uptAxis = {100, -10, 10, "pull(p_{T})"};
       AxisSpec uphiAxis = {100, -10, 10, "pull(#phi)"};
       AxisSpec utanlAxis = {100, -10, 10, "pull(tanl)"};
-      AxisSpec uthetaAxis = {500, 0, 50, "pull(theta)"};
-      AxisSpec utotAxis = {500, 0, 50, "pull(tot)"};
+      AxisSpec utotAxis = {100, 0, 20, "pull(tot)"};
 
-      auto setResonanceAxisLabels = [](const std::shared_ptr<THnSparse>& hn) {
-        hn->GetAxis(7)->SetBinLabel(1, "");
-        hn->GetAxis(7)->SetBinLabel(2, "#omega");
-        hn->GetAxis(7)->SetBinLabel(3, "#phi");
-        hn->GetAxis(7)->SetBinLabel(4, "J/#psi");
-        hn->GetAxis(7)->SetBinLabel(5, "#psi(2S)");
-        hn->GetAxis(7)->SetBinLabel(6, "#Upsilon(1S)");
-        hn->GetAxis(7)->SetBinLabel(7, "#Upsilon(2S)");
-        hn->GetAxis(7)->SetBinLabel(8, "#Upsilon(3S)");
+      auto setResonanceAxisLabels = [](const std::shared_ptr<THnSparse>& hn, int bin = 7) {
+        hn->GetAxis(bin)->SetBinLabel(1, "");
+        hn->GetAxis(bin)->SetBinLabel(2, "#omega");
+        hn->GetAxis(bin)->SetBinLabel(3, "#phi");
+        hn->GetAxis(bin)->SetBinLabel(4, "J/#psi");
+        hn->GetAxis(bin)->SetBinLabel(5, "#psi(2S)");
+        hn->GetAxis(bin)->SetBinLabel(6, "#Upsilon(1S)");
+        hn->GetAxis(bin)->SetBinLabel(7, "#Upsilon(2S)");
+        hn->GetAxis(bin)->SetBinLabel(8, "#Upsilon(3S)");
       };
 
       hDeltaP = registry->add((path + "/deltaP").c_str(), "MFT-MCH #Deltap", {HistType::kTHnSparseF, {dpAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
@@ -745,16 +769,14 @@ struct QaMatching {
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaX));
       hDeltaY = registry->add((path + "/deltaY").c_str(), "MFT-MCH #Deltay", {HistType::kTHnSparseF, {dyAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaY));
-      hDeltaR = registry->add((path + "/deltaR").c_str(), "MFT-MCH #DeltaR", {HistType::kTHnSparseF, {dRAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
-      setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaR));
       hDeltaPhi = registry->add((path + "/deltaPhi").c_str(), "MFT-MCH #Delta#phi", {HistType::kTHnSparseF, {dphiAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaPhi));
       hDeltaTanl = registry->add((path + "/deltaTanl").c_str(), "MFT-MCH #DeltaTanl", {HistType::kTHnSparseF, {dtanlAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaTanl));
-      hDeltaTheta = registry->add((path + "/deltaTheta").c_str(), "MFT-MCH #DeltaTheta", {HistType::kTHnSparseF, {dthetaAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
-      setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaTheta));
       hDeltaEta = registry->add((path + "/deltaEta").c_str(), "MFT-MCH #Delta#eta", {HistType::kTHnSparseF, {detaAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaEta));
+      hDeltaREtaPhi = registry->add((path + "/deltaREtaPhi").c_str(), "MFT-MCH #DeltaR#eta#phi", {HistType::kTHnSparseF, {dRAxis, detaPhiAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
+      setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hDeltaREtaPhi), 8);
       hRabs = registry->add((path + "/Rabs").c_str(), "MFT-MCH R_{abs}", {HistType::kTHnSparseF, {rabsAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hRabs));
 
@@ -770,8 +792,6 @@ struct QaMatching {
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hPullPhi));
       hPullTanl = registry->add((path + "/pullTanl").c_str(), "MFT-MCH Pull Tanl", {HistType::kTHnSparseF, {utanlAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hPullTanl));
-      hPullTheta = registry->add((path + "/pullTheta").c_str(), "MFT-MCH Pull Theta", {HistType::kTHnSparseF, {uthetaAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
-      setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hPullTheta));
       hPullTot = registry->add((path + "/pullTot").c_str(), "MFT-MCH Pull Tot", {HistType::kTHnSparseF, {utotAxis, logpAxis, scoreAxis, scoreGapAxis, indexAxis, matchTypeAxis, taggedAxis, resonanceTypeAxis}});
       setResonanceAxisLabels(std::get<std::shared_ptr<THnSparse>>(hPullTot));
     }
@@ -796,7 +816,7 @@ struct QaMatching {
       AxisSpec dzAxis = {100, -1, 4, "#Deltaz (cm)"};
       AxisSpec trackMultAxis = {mftMultMax / 10, 0, static_cast<double>(mftMultMax), "MFT track mult."};
       AxisSpec matchAttemptsAxis = {mftMultMax / 10, 0, static_cast<double>(mftMultMax), "match attempts"};
-      AxisSpec matchAttemptsLogAxis{15, 0, std::log10f(2.0) * 15., "log_{10}(match attempts)"};
+      AxisSpec matchAttemptsLogAxis{20, 0, 5, "log_{10}(match attempts)"};
       AxisSpec trackTypeAxis = {2, 0, 2, "MFT track type"};
       int matchTypeMax = static_cast<int>(kMatchTypeUndefined);
       AxisSpec matchTypeAxis = {matchTypeMax, 0, static_cast<double>(matchTypeMax), "match type"};
@@ -1246,6 +1266,9 @@ struct QaMatching {
       // Update Parameters
       rKKminus1 = mK - hK * globalMuonTrackParameters; // Residuals of prediction
 
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
+
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
       // return chi2 and NDF
@@ -1278,6 +1301,9 @@ struct QaMatching {
 
       // Residuals of prediction
       rKKminus1 = mK - hK * globalMuonTrackParameters;
+
+      // Restrict the phi residual to the [-pi, pi] range
+      o2::math_utils::bringToPMPiGend(rKKminus1[2]);
 
       auto matchChi2Track = ROOT::Math::Similarity(rKKminus1, invResCov);
 
@@ -1315,7 +1341,11 @@ struct QaMatching {
   void init(o2::framework::InitContext&)
   {
     if (cfgUPCMode < -1 || cfgUPCMode > 1) {
-      LOGF(warning, "Invalid cfgUPCMode=%d. Treating it as -1 and writing AO2D output for all UPC modes.", static_cast<int>(cfgUPCMode));
+      LOGF(warning, "Invalid cfgUPCMode=%d. Treating it as -1 and selecting all UPC modes.", static_cast<int>(cfgUPCMode));
+    }
+
+    if (cfgUPCMchSelection < UpcMchInclusive || cfgUPCMchSelection > UpcMchOppositeSignPair) {
+      LOGF(fatal, "Invalid cfgUPCMchSelection=%d: use 0 (inclusive), 1 (exactly one MCH), or 2 (exactly two opposite-sign MCH).", static_cast<int>(cfgUPCMchSelection));
     }
 
     // Load geometry
@@ -1374,6 +1404,7 @@ struct QaMatching {
       auto modelName = configMlOptions.modelNames[modelId]->value;
       auto scoreMin = configMlOptions.matchingScoreCuts[modelId]->value;
       auto matchingPlaneZ = configMlOptions.matchingPlaneZs[modelId]->value;
+      auto matchingPlane2Z = configMlOptions.matchingPlanes2Z[modelId]->value;
       auto extrapMethod = configMlOptions.matchingExtrapMethods[modelId]->value;
 
       if (label == "" || modelPath == "" || inputFeatures.empty() || modelName == "")
@@ -1386,6 +1417,7 @@ struct QaMatching {
 
       matchingScoreCuts[label] = scoreMin;
       matchingPlanesZ[label] = matchingPlaneZ;
+      matchingPlanes2Z[label] = matchingPlane2Z;
       matchingExtrapMethod[label] = extrapMethod;
 
       matchMethodLabels.push_back(label);
@@ -2319,6 +2351,25 @@ struct QaMatching {
         timeInfo.timeRes = mftTrack.trackTimeRes();
       }
 
+      // Keep the original time-compatibility pool, including rejected collisions.
+      // Reject events before propagation, MC pairing and candidate construction.
+      auto collisionInfoIt = collisionInfos.find(collisionIndex);
+      if (collisionInfoIt == collisionInfos.end() || !acceptsUPCMode(collision)) {
+        collisionInfos.erase(collisionIndex);
+        continue;
+      }
+      auto& selectedCollisionInfo = collisionInfoIt->second;
+      for (const auto& muonTrack : muonTracks) {
+        if (muonTrack.has_collision() && muonTrack.collisionId() == collisionIndex &&
+            static_cast<int>(muonTrack.trackType()) > GlobalTrackTypeMax) {
+          selectedCollisionInfo.mchTracks.push_back(muonTrack.globalIndex());
+        }
+      }
+      if (!shouldProcessCollision(selectedCollisionInfo, collision, muonTracks)) {
+        collisionInfos.erase(collisionInfoIt);
+        continue;
+      }
+
       // fill collision information for global muon tracks (MFT-MCH-MID matches)
       for (const auto& muonTrack : muonTracks) {
         if (!muonTrack.has_collision()) {
@@ -2344,8 +2395,6 @@ struct QaMatching {
           mchTrackInfo.time = muonTrack.trackTime();
           mchTrackInfo.timeRes = muonTrack.trackTimeRes();
           getMftMchMatchAttempts(mchTrackInfo, mMftTimeInfos);
-
-          collisionInfo.mchTracks.push_back(mchTrackIndex);
 
           if constexpr (isMC) {
             fillMatchablePairsForMuon(collisionInfo, muonTrack, mftTracks);
@@ -2381,36 +2430,36 @@ struct QaMatching {
           auto matchingCandidateIterator = collisionInfo.matchingCandidates.find(mchTrackIndex);
           if (matchingCandidateIterator != collisionInfo.matchingCandidates.end()) {
             matchingCandidateIterator->second.emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           } else {
             collisionInfo.matchingCandidates[mchTrackIndex].emplace_back(MatchingCandidate{
-              collisionIndex,
-              muonTrackIndex,
-              mchTrackIndex,
-              mftTrackIndex,
-              static_cast<int>(muonTrack.trackType()),
-              static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
-              static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
-              matchScore,
-              matchChi2,
-              -1,
-              matchScore,
-              matchChi2,
-              -1,
-              kMatchTypeUndefined});
+              .collisionId = collisionIndex,
+              .globalTrackId = muonTrackIndex,
+              .muonTrackId = mchTrackIndex,
+              .mftTrackId = mftTrackIndex,
+              .trackType = static_cast<int>(muonTrack.trackType()),
+              .mftTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mftTrackProp),
+              .mchTrackProp = static_cast<const o2::track::TrackParCovFwd&>(mchTrackProp),
+              .matchScore = matchScore,
+              .matchChi2 = matchChi2,
+              .matchRanking = -1,
+              .matchScoreProd = matchScore,
+              .matchChi2Prod = matchChi2,
+              .matchRankingProd = -1,
+              .matchType = kMatchTypeUndefined});
           }
         }
       }
@@ -2456,79 +2505,79 @@ struct QaMatching {
     }
 
     // ====================================
-    // Matching properties
-    for (const auto& [mchIndex, globalTracksVector] : matchingCandidates) {
-      if (globalTracksVector.size() < 1)
-        continue;
+    // Matching features
+    if (configAnalysis.cfgEnableMatchingFeaturesPlots) {
+      for (const auto& [mchIndex, globalTracksVector] : matchingCandidates) {
+        if (globalTracksVector.size() < 1)
+          continue;
 
-      // get the standalone MCH track
-      auto const& mchTrack = muonTracks.rawIteratorAt(mchIndex);
+        // get the standalone MCH track
+        auto const& mchTrack = muonTracks.rawIteratorAt(mchIndex);
 
-      // skip global muon tracks that do not pass the MCH and MFT quality cuts
-      if (!isGoodGlobalMuon(mchTrack, collision))
-        continue;
+        // skip global muon tracks that do not pass the MCH and MFT quality cuts
+        if (!isGoodGlobalMuon(mchTrack, collision))
+          continue;
 
-      double logp = std::log10(mchTrack.p());
+        double logp = std::log10(mchTrack.p());
 
-      int isTagged = 0;
-      if (std::find(taggedMuons.begin(), taggedMuons.end(), mchIndex) != taggedMuons.end()) {
-        isTagged = 1;
-      }
+        int isTagged = 0;
+        if (std::find(taggedMuons.begin(), taggedMuons.end(), mchIndex) != taggedMuons.end()) {
+          isTagged = 1;
+        }
 
-      float chi2Gap = 0;
-      if (globalTracksVector.size() > 1) {
-        // we have at least two candidates, so we can check the score difference
-        // between the leading and the sub-leading
-        auto leadingChi2 = globalTracksVector[0].matchChi2;
-        auto subleadingChi2 = globalTracksVector[1].matchChi2;
-        chi2Gap = subleadingChi2 - leadingChi2;
-      }
+        float chi2Gap = 0;
+        if (globalTracksVector.size() > 1) {
+          // we have at least two candidates, so we can check the score difference
+          // between the leading and the sub-leading
+          auto leadingChi2 = globalTracksVector[0].matchChi2;
+          auto subleadingChi2 = globalTracksVector[1].matchChi2;
+          chi2Gap = subleadingChi2 - leadingChi2;
+        }
 
-      for (const auto& candidate : globalTracksVector) {
-        int resonanceId = 0;
-        double dp = candidate.mchTrackProp.getP() - candidate.mftTrackProp.getP();
-        double dpt = candidate.mchTrackProp.getPt() - candidate.mftTrackProp.getPt();
-        double dx = candidate.mchTrackProp.getX() - candidate.mftTrackProp.getX();
-        double dy = candidate.mchTrackProp.getY() - candidate.mftTrackProp.getY();
-        double dR = std::hypot(dx, dy);
-        double dphi = candidate.mchTrackProp.getPhi() - candidate.mftTrackProp.getPhi();
-        double dtanl = candidate.mchTrackProp.getTanl() - candidate.mftTrackProp.getTanl();
-        double dtheta = std::hypot(dphi, dtanl);
-        double deta = candidate.mchTrackProp.getEta() - candidate.mftTrackProp.getEta();
-        int matchType = static_cast<int>(candidate.matchType);
-        int ranking = candidate.matchRanking - 1;
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaP)->Fill(dp, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaPt)->Fill(dpt, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaX)->Fill(dx, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaY)->Fill(dy, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaR)->Fill(dR, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaPhi)->Fill(dphi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaTanl)->Fill(dtanl, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaTheta)->Fill(dtheta, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaEta)->Fill(deta, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hRabs)->Fill(mchTrack.rAtAbsorberEnd(), logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+        for (const auto& candidate : globalTracksVector) {
+          int resonanceId = 0;
+          double dp = candidate.mchTrackProp.getP() - candidate.mftTrackProp.getP();
+          double dpt = candidate.mchTrackProp.getPt() - candidate.mftTrackProp.getPt();
+          double dx = candidate.mchTrackProp.getX() - candidate.mftTrackProp.getX();
+          double dy = candidate.mchTrackProp.getY() - candidate.mftTrackProp.getY();
+          double dR = std::hypot(dx, dy);
+          double dphi = candidate.mchTrackProp.getPhi() - candidate.mftTrackProp.getPhi();
+          double dtanl = candidate.mchTrackProp.getTanl() - candidate.mftTrackProp.getTanl();
+          double deta = candidate.mchTrackProp.getEta() - candidate.mftTrackProp.getEta();
+          double detaPhi = std::hypot(deta, dphi);
+          int matchType = static_cast<int>(candidate.matchType);
+          int ranking = candidate.matchRanking - 1;
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaP)->Fill(dp, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaPt)->Fill(dpt, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaX)->Fill(dx, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaY)->Fill(dy, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaPhi)->Fill(dphi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaTanl)->Fill(dtanl, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaEta)->Fill(deta, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaREtaPhi)->Fill(dR, detaPhi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hRabs)->Fill(mchTrack.rAtAbsorberEnd(), logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
 
-        double ptError = std::sqrt((1. / candidate.mchTrackProp.getSigma2InvQPt()) + (1. / candidate.mftTrackProp.getSigma2InvQPt()));
-        double pullPt = (ptError > 0) ? dpt / ptError : 1.e6;
-        double xError = std::sqrt(candidate.mchTrackProp.getSigma2X() + candidate.mftTrackProp.getSigma2X());
-        double pullX = (xError > 0) ? dx / xError : 1.e6;
-        double yError = std::sqrt(candidate.mchTrackProp.getSigma2Y() + candidate.mftTrackProp.getSigma2Y());
-        double pullY = (yError > 0) ? dy / yError : 1.e6;
-        double pullR = std::hypot(pullX, pullY);
-        double phiError = std::sqrt(candidate.mchTrackProp.getSigma2Phi() + candidate.mftTrackProp.getSigma2Phi());
-        double pullPhi = (phiError > 0) ? dphi / phiError : 1.e6;
-        double tanlError = std::sqrt(candidate.mchTrackProp.getSigma2Tanl() + candidate.mftTrackProp.getSigma2Tanl());
-        double pullTanl = (tanlError > 0) ? dtanl / tanlError : 1.e6;
-        double pullTheta = std::hypot(pullPhi, pullTanl);
-        double pullTot = std::hypot(pullR, pullTheta);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullPt)->Fill(pullPt, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullX)->Fill(pullX, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullY)->Fill(pullY, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullR)->Fill(pullR, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullPhi)->Fill(pullPhi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTanl)->Fill(pullTanl, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTheta)->Fill(pullTheta, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-        std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTot)->Fill(pullTot, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          double ptError = std::sqrt((1. / candidate.mchTrackProp.getSigma2InvQPt()) + (1. / candidate.mftTrackProp.getSigma2InvQPt()));
+          double pullPt = (ptError > 0) ? dpt / ptError : 1.e6;
+          double xError = std::sqrt(candidate.mchTrackProp.getSigma2X() + candidate.mftTrackProp.getSigma2X());
+          double pullX = (xError > 0) ? dx / xError : 1.e6;
+          double yError = std::sqrt(candidate.mchTrackProp.getSigma2Y() + candidate.mftTrackProp.getSigma2Y());
+          double pullY = (yError > 0) ? dy / yError : 1.e6;
+          double pullR = std::hypot(pullX, pullY);
+          double phiError = std::sqrt(candidate.mchTrackProp.getSigma2Phi() + candidate.mftTrackProp.getSigma2Phi());
+          double pullPhi = (phiError > 0) ? dphi / phiError : 1.e6;
+          double tanlError = std::sqrt(candidate.mchTrackProp.getSigma2Tanl() + candidate.mftTrackProp.getSigma2Tanl());
+          double pullTanl = (tanlError > 0) ? dtanl / tanlError : 1.e6;
+          double pullTheta = std::hypot(pullPhi, pullTanl);
+          double pullTot = std::hypot(pullR, pullTheta);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullPt)->Fill(pullPt, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullX)->Fill(pullX, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullY)->Fill(pullY, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullR)->Fill(pullR, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullPhi)->Fill(pullPhi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTanl)->Fill(pullTanl, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTot)->Fill(pullTot, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+        }
       }
     }
 
@@ -2690,7 +2739,7 @@ struct QaMatching {
           std::get<std::shared_ptr<TH2>>(plotter->fMatchRankingPairedGoodMCH->histVsDeltaChi2)->Fill(dchi2, trueMatchIndex);
       }
 
-      if (isGoodMCH) {
+      if (isGoodMCH && configAnalysis.cfgEnableMatchingFeaturesPlots) {
         int isTagged = 0;
         if (std::find(taggedMuons.begin(), taggedMuons.end(), mchIndex) != taggedMuons.end()) {
           isTagged = 1;
@@ -2713,19 +2762,18 @@ struct QaMatching {
           double dR = std::hypot(dx, dy);
           double dphi = candidate.mchTrackProp.getPhi() - candidate.mftTrackProp.getPhi();
           double dtanl = candidate.mchTrackProp.getTanl() - candidate.mftTrackProp.getTanl();
-          double dtheta = std::hypot(dphi, dtanl);
           double deta = candidate.mchTrackProp.getEta() - candidate.mftTrackProp.getEta();
+          double detaPhi = std::hypot(deta, dphi);
           int matchType = static_cast<int>(candidate.matchType);
           int ranking = candidate.matchRanking - 1;
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaP)->Fill(dp, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaPt)->Fill(dpt, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaX)->Fill(dx, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaY)->Fill(dy, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaR)->Fill(dR, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaPhi)->Fill(dphi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaTanl)->Fill(dtanl, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaTheta)->Fill(dtheta, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaEta)->Fill(deta, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
+          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hDeltaREtaPhi)->Fill(dR, detaPhi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hRabs)->Fill(mchTrack.rAtAbsorberEnd(), logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
 
           double ptError = std::sqrt((1. / candidate.mchTrackProp.getSigma2InvQPt()) + (1. / candidate.mftTrackProp.getSigma2InvQPt()));
@@ -2747,7 +2795,6 @@ struct QaMatching {
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullR)->Fill(pullR, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullPhi)->Fill(pullPhi, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTanl)->Fill(pullTanl, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
-          std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTheta)->Fill(pullTheta, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
           std::get<std::shared_ptr<THnSparse>>(plotter->fMatchFeaturesGoodMCH->hPullTot)->Fill(pullTot, logp, candidate.matchChi2, chi2Gap, ranking, matchType, isTagged, resonanceId);
         }
       }
@@ -3405,17 +3452,27 @@ struct QaMatching {
         // get tracks parameters in O2 format
         auto mftTrackProp = fwdToTrackPar(mftTrack, mftTrackCov);
         auto mchTrackProp = fwdToTrackPar(mchTrack, mchTrack);
-
-        // extrapolate to the matching plane
+        auto mftTrackProp2 = mftTrackProp;
+        auto mchTrackProp2 = mchTrackProp;
         auto matchingPlaneZ = matchingPlanesZ[label];
+        auto matchingPlane2Z = matchingPlanes2Z[label];
+
         if (matchingPlaneZ < 0.) {
           mftTrackProp = propagateToZMft(mftTrackProp, matchingPlaneZ);
           mchTrackProp = propagateToZMch(mchTrackProp, matchingPlaneZ);
         }
 
-        // run the ML model
+        std::vector<float> inputML;
+        // if a second matching plane is defined, propagate the tracks to that plane and call the 2-plane ML response function
+        if (matchingPlane2Z < 0.f) {
+          mftTrackProp2 = propagateToZMft(mftTrackProp, matchingPlane2Z);
+          mchTrackProp2 = propagateToZMch(mchTrackProp, matchingPlane2Z);
+          inputML = mlResponse.getInputFeatures(muonTrack, mftTrack, mchTrack, mftTrackProp, mchTrackProp, mftTrackProp2, mchTrackProp2, collision);
+        } else {
+          inputML = mlResponse.getInputFeatures(muonTrack, mftTrack, mchTrack, mftTrackProp, mchTrackProp, collision);
+        }
+
         std::vector<float> output;
-        std::vector<float> inputML = mlResponse.getInputFeatures(muonTrack, mftTrack, mchTrack, mftTrackProp, mchTrackProp, collision);
         mlResponse.isSelectedMl(inputML, 0, output);
         float matchScore = output[0];
         float matchScoreInv = (matchScore > 0) ? 1.0 / matchScore : std::numeric_limits<float>::max();
@@ -3495,11 +3552,14 @@ struct QaMatching {
     std::vector<int64_t> taggedMuons;
     getTaggedMuons(collisionInfo, collisions, muonTracks, taggedMuons);
 
-    const bool writeQaMatchingAod = shouldWriteQaMatchingAod(collisionInfo, collision);
+    const bool writeQaMatchingAod = shouldProcessCollision(collisionInfo, collision, muonTracks);
+    int64_t savedEventId{-1};
+    std::map<int64_t, int64_t> savedMchTrackIds;
     int debugCounter{0};
     if (writeQaMatchingAod) {
-      fillQaMatchingAodEventForCollision(collisionInfo, collision, collisionInfo.reducedEventId, debugCounter);
-      fillQaMatchingMchTracksForCollision(collision, muonTracks, taggedMuons, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds);
+      fillQaMatchingAodEventForCollision(collisionInfo, collision, debugCounter);
+      savedEventId = qaMatchingEvents.lastIndex();
+      savedMchTrackIds = fillQaMatchingMchTracksForCollision(collision, muonTracks, taggedMuons, savedEventId, collisionInfo.reducedMchTrackIds);
     }
 
     registry.get<TH1>(HIST("tracksMultiplicityMFT"))->Fill(collisionInfo.mftTracks.size());
@@ -3569,7 +3629,7 @@ struct QaMatching {
     //-------------------------------
     // Chi2-based matching from production
     if (writeQaMatchingAod) {
-      fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, collisionInfo.matchingCandidates, matchingMethodCounter, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds, mftCovs);
+      fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, collisionInfo.matchingCandidates, matchingMethodCounter, savedEventId, savedMchTrackIds, mftCovs);
     }
     if constexpr (isMC) {
       fillMatchingPlotsMc(collision, collisionInfo, muonTracks, mftTracks, taggedMuons, collisionInfo.matchingCandidates, collisionInfo.matchingCandidates, collisionInfo.matchablePairs, cfgMatchingChi2ScoreMftMchLow, fChi2MatchingPlotter.get(), false);
@@ -3602,7 +3662,7 @@ struct QaMatching {
 
       matchingMethodCounter += 1;
       if (writeQaMatchingAod) {
-        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds, mftCovs);
+        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, savedEventId, savedMchTrackIds, mftCovs);
       }
       if constexpr (isMC) {
         fillMatchingPlotsMc(collision, collisionInfo, muonTracks, mftTracks, taggedMuons, matchingCandidates, collisionInfo.matchingCandidates, collisionInfo.matchablePairs, matchingScoreCut, plotter, false);
@@ -3622,7 +3682,7 @@ struct QaMatching {
 
       matchingMethodCounter += 1;
       if (writeQaMatchingAod) {
-        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, collisionInfo.reducedEventId, collisionInfo.reducedMchTrackIds, mftCovs);
+        fillQaMatchingAodTablesForCollision(collision, muonTracks, mftTracks, matchingCandidates, matchingMethodCounter, savedEventId, savedMchTrackIds, mftCovs);
       }
       if constexpr (isMC) {
         fillMatchingPlotsMc(collision, collisionInfo, muonTracks, mftTracks, taggedMuons, matchingCandidates, collisionInfo.matchingCandidates, collisionInfo.matchablePairs, matchingScoreCut, plotter);
@@ -3641,19 +3701,38 @@ struct QaMatching {
   }
 
   template <class TCOLLISION>
-  bool shouldWriteQaMatchingAod(const CollisionInfo& collisionInfo, TCOLLISION const& collision) const
+  bool acceptsUPCMode(TCOLLISION const& collision) const
   {
-    if (collisionInfo.mchTracks.empty() || collisionInfo.mftTracks.empty()) {
-      return false;
-    }
-
     const int upcModeFilter = cfgUPCMode.value;
     if (upcModeFilter != 0 && upcModeFilter != 1) {
       return true;
     }
-
     const bool upcMode = (collision.flags() & o2::dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) != 0;
     return static_cast<int>(upcMode) == upcModeFilter;
+  }
+
+  template <class TCOLLISION, class TMUON>
+  bool shouldProcessCollision(const CollisionInfo& collisionInfo, TCOLLISION const& collision, TMUON const& muonTracks) const
+  {
+    if (collisionInfo.mchTracks.empty() || collisionInfo.mftTracks.empty() || !acceptsUPCMode(collision)) {
+      return false;
+    }
+    if (cfgUPCMode.value == 1) {
+      // The collection includes all associated MCH/MCH-MID rows before quality cuts.
+      if (cfgUPCMchSelection.value == UpcMchInclusive) {
+        return true; // Nonempty MCH and MFT collections were required above.
+      }
+      if (cfgUPCMchSelection.value == UpcMchSingle) {
+        return collisionInfo.mchTracks.size() == 1;
+      }
+      if (cfgUPCMchSelection.value != UpcMchOppositeSignPair || collisionInfo.mchTracks.size() != 2) {
+        return false;
+      }
+      const auto& first = muonTracks.rawIteratorAt(collisionInfo.mchTracks[0]);
+      const auto& second = muonTracks.rawIteratorAt(collisionInfo.mchTracks[1]);
+      return first.sign() * second.sign() < 0;
+    }
+    return true;
   }
 
   template <class TCOLLISION, class TMUON, class TMFT, class CMFT>
@@ -3722,7 +3801,6 @@ struct QaMatching {
   template <class TCOLLISION>
   void fillQaMatchingAodEventForCollision(const CollisionInfo& collisionInfo,
                                           TCOLLISION const& collision,
-                                          int32_t reducedEventId,
                                           int& debugCounter)
   {
     const bool upcMode = (collision.flags() & o2::dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) != 0;
@@ -3735,18 +3813,19 @@ struct QaMatching {
       static_cast<float>(collision.posZ()));
 
     if (cfgQaMatchingAodDebug > 0 && debugCounter < cfgQaMatchingAodDebug) {
-      LOGF(info, "[AO2D] reducedEvent=%", reducedEventId);
+      LOGF(info, "[AO2D] reducedEvent=%", qaMatchingEvents.lastIndex());
       debugCounter += 1;
     }
   }
 
   template <class TCOLLISION, class TMUON>
-  void fillQaMatchingMchTracksForCollision(TCOLLISION const& collision,
-                                           TMUON const& muonTracks,
-                                           const std::vector<int64_t>& taggedMuons,
-                                           int32_t reducedEventId,
-                                           const std::map<int64_t, int64_t>& reducedMchTrackIds)
+  std::map<int64_t, int64_t> fillQaMatchingMchTracksForCollision(TCOLLISION const& collision,
+                                                                 TMUON const& muonTracks,
+                                                                 const std::vector<int64_t>& taggedMuons,
+                                                                 int32_t reducedEventId,
+                                                                 const std::map<int64_t, int64_t>& reducedMchTrackIds)
   {
+    std::map<int64_t, int64_t> savedMchTrackIds;
     std::vector<std::pair<int64_t, int64_t>> orderedMchIds;
     orderedMchIds.reserve(reducedMchTrackIds.size());
     for (const auto& [mchIndex, reducedMchTrackId] : reducedMchTrackIds) {
@@ -3787,7 +3866,9 @@ struct QaMatching {
         static_cast<float>(mchTrackAtVertex.getPx()),
         static_cast<float>(mchTrackAtVertex.getPy()),
         static_cast<float>(mchTrackAtVertex.getPz()));
+      savedMchTrackIds[mchIndex] = qaMatchingMCHTrack.lastIndex();
     }
+    return savedMchTrackIds;
   }
 
   void processQAMC(MyEventsMC const& collisions,

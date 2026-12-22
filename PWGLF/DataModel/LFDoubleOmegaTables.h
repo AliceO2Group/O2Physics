@@ -35,9 +35,11 @@ DECLARE_SOA_COLUMN(CosPADirectLambda, cosPADirectLambda, float);
 DECLARE_SOA_COLUMN(CosPADoubleOmega, cosPADoubleOmega, float);
 DECLARE_SOA_COLUMN(CosPAOmegaToPV, cosPAOmegaToPV, float);
 DECLARE_SOA_COLUMN(CosPADirectLambdaToPV, cosPADirectLambdaToPV, float);
+DECLARE_SOA_COLUMN(CosPALambdaKaonToPV, cosPALambdaKaonToPV, float);
 DECLARE_SOA_COLUMN(DCAxyOmegaToPV, dcaXYOmegaToPV, float);
 DECLARE_SOA_COLUMN(DCAxyDirectLambdaToPV, dcaXYDirectLambdaToPV, float);
 DECLARE_SOA_COLUMN(DCAxyDirectKaonToPV, dcaXYDirectKaonToPV, float);
+DECLARE_SOA_COLUMN(DCAxyLambdaKaonToPV, dcaXYLambdaKaonToPV, float);
 // Transverse DCA to the primary vertex of the final-state tracks, ordered as
 // the detector map: Omega kaon, Omega proton, Omega pion, direct proton, direct pion.
 DECLARE_SOA_COLUMN(DCAxyOmegaKaonToPV, dcaXYOmegaKaonToPV, float);
@@ -54,14 +56,23 @@ DECLARE_SOA_COLUMN(DaughterDetectorMap, daughterDetectorMap, uint32_t);
 DECLARE_SOA_COLUMN(MassDoubleOmega, massDoubleOmega, float);
 DECLARE_SOA_COLUMN(MassOmega, massOmega, float);
 DECLARE_SOA_COLUMN(MassXi, massXi, float);
+DECLARE_SOA_COLUMN(MassDirectLambdaKaon, massDirectLambdaKaon, float);
 
 DECLARE_SOA_COLUMN(GenPt, genPt, float); // Signed transverse momentum of the generated double-Omega candidate, signed by the charge of the direct kaon.
 DECLARE_SOA_COLUMN(GenEta, genEta, float);
 DECLARE_SOA_COLUMN(GenPhi, genPhi, float);
 DECLARE_SOA_COLUMN(GenDecayLength, genDecayLength, float);
-DECLARE_SOA_COLUMN(PdgDoubleOmega, pdgDoubleOmega, int);
-DECLARE_SOA_COLUMN(GenMotherId, genMotherId, int64_t); // MC particle index within the input dataframe.
+DECLARE_SOA_COLUMN(PdgDoubleOmega, pdgDoubleOmega, int); // +-1060020020: true double Omega, +-33343334: two primary Omegas, 0: other background.
+DECLARE_SOA_COLUMN(GenMotherId, genMotherId, int64_t);   // MC particle index within the input dataframe.
 DECLARE_SOA_COLUMN(IsReco, isReco, bool);
+// Truth of the daughter tracks of the reconstructed candidates (processMC, processMCFromSkim; 0 for the other rows):
+// four bits per daughter, in the order of the detector map (Omega kaon, Omega proton, Omega pion, direct proton,
+// direct pion, direct kaon; also for c.c.). DaughterOrigin: 0 no MC particle, 1 from a double Omega in the decay
+// chain of its slot, 2 from a double Omega in another chain, 3 physical primary, 4 weak-decay secondary, 5 other
+// secondary (material) not from a double Omega. DaughterDoubleOmega: the double Omega the daughter comes from,
+// numbered 1, 2, ... in the order of the daughters within the candidate (0: not from a double Omega).
+DECLARE_SOA_COLUMN(DaughterOrigin, daughterOrigin, uint32_t);
+DECLARE_SOA_COLUMN(DaughterDoubleOmega, daughterDoubleOmega, uint32_t);
 
 DECLARE_SOA_COLUMN(MixingType, mixingType, uint8_t); // 1: Omega, 2: Lambda, 3: kaon from another collision; 4: Omega, Lambda and kaon from three different collisions.
 } // namespace DoubleOmegaTables
@@ -81,9 +92,11 @@ DECLARE_SOA_COLUMN(MixingType, mixingType, uint8_t); // 1: Omega, 2: Lambda, 3: 
     DoubleOmegaTables::CosPADoubleOmega,      \
     DoubleOmegaTables::CosPAOmegaToPV,        \
     DoubleOmegaTables::CosPADirectLambdaToPV, \
+    DoubleOmegaTables::CosPALambdaKaonToPV,   \
     DoubleOmegaTables::DCAxyOmegaToPV,        \
     DoubleOmegaTables::DCAxyDirectLambdaToPV, \
     DoubleOmegaTables::DCAxyDirectKaonToPV,   \
+    DoubleOmegaTables::DCAxyLambdaKaonToPV,   \
     DoubleOmegaTables::DCAxyOmegaKaonToPV,    \
     DoubleOmegaTables::DCAxyOmegaProtonToPV,  \
     DoubleOmegaTables::DCAxyOmegaPionToPV,    \
@@ -94,7 +107,8 @@ DECLARE_SOA_COLUMN(MixingType, mixingType, uint8_t); // 1: Omega, 2: Lambda, 3: 
     DoubleOmegaTables::DaughterDetectorMap,   \
     DoubleOmegaTables::MassDoubleOmega,       \
     DoubleOmegaTables::MassOmega,             \
-    DoubleOmegaTables::MassXi
+    DoubleOmegaTables::MassXi,                \
+    DoubleOmegaTables::MassDirectLambdaKaon
 
 DECLARE_SOA_TABLE(DoubleOmegaTable, "AOD", "DOUBLEOMEGATABLE",
                   DOUBLE_OMEGA_RECO_COLUMNS);
@@ -107,7 +121,9 @@ DECLARE_SOA_TABLE(DoubleOmegaTableMC, "AOD", "DBLOMEGAMCTABLE",
                   DoubleOmegaTables::GenDecayLength,
                   DoubleOmegaTables::PdgDoubleOmega,
                   DoubleOmegaTables::GenMotherId,
-                  DoubleOmegaTables::IsReco);
+                  DoubleOmegaTables::IsReco,
+                  DoubleOmegaTables::DaughterOrigin,
+                  DoubleOmegaTables::DaughterDoubleOmega);
 
 DECLARE_SOA_TABLE(DoubleOmegaMixedTable, "AOD", "DBLOMEGAMIXTABLE",
                   DOUBLE_OMEGA_RECO_COLUMNS,

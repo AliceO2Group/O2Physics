@@ -50,7 +50,7 @@ int32_t nBCsPerOrbit = o2::constants::lhc::LHCMaxBunches;
 o2::common::core::MetadataHelper metadataInfo; // Metadata helper
 
 struct MatchingQaTask {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   Preslice<FullTracksIU> perCollision = aod::track::collisionId;
   Configurable<int> customOrbitOffset{"customOrbitOffset", 0, "customOrbitOffset for MC"};

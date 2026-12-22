@@ -42,7 +42,7 @@ struct QaSignChargeMC {
   Configurable<int> trdSel{"trdSel", 0, "TRD selection: -1 = no TRD, 0 = all, 1 = TRD only"};
   Configurable<int> tofSel{"tofSel", 0, "TOF selection: -1 = no TOF, 0 = all, 1 = TOF only"};
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   void init(InitContext&)
   {

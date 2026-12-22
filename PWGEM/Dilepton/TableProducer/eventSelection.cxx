@@ -14,13 +14,15 @@
 // This code produces event selection table for PWG-EM.
 //    Please write to: daiki.sekihata@cern.ch
 
+#include "Common/DataModel/EventSelection.h"
+
 #include "PWGEM/Dilepton/DataModel/dileptonTables.h"
-//
+#include "PWGLF/DataModel/ZDC2StageCalibrationTables.h" // for ZDC information
+
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/CCDB/TriggerAliases.h"
 #include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 
 #include <Framework/AnalysisDataModel.h>
@@ -40,6 +42,7 @@ using namespace o2::soa;
 
 using MyCollisions = soa::Join<aod::Collisions, aod::EvSels>;
 using MyCollisions_Cent = soa::Join<MyCollisions, aod::Mults, aod::CentFT0Ms, aod::CentFT0As, aod::CentFT0Cs>;
+using MyCollisions_Cent_ZDC = soa::Join<MyCollisions_Cent, aod::ZDC2StageCalibs>;
 
 using MyCollisionsMC = soa::Join<MyCollisions, aod::McCollisionLabels>;
 using MyCollisionsMC_Cent = soa::Join<MyCollisionsMC, aod::Mults, aod::CentFT0Ms, aod::CentFT0As, aod::CentFT0Cs>;
@@ -136,6 +139,12 @@ struct EMEventSelection {
       }
     }
 
+    if constexpr (std::is_same_v<std::decay_t<TCollision>, MyCollisions_Cent_ZDC::iterator>) {
+      if (!collision.triggerSP()) {
+        return false;
+      }
+    }
+
     if (cfgRequireGoodRCT && !rctChecker.checkTable(collision)) {
       // LOGF(info, "rejected by RCT flag");
       return false;
@@ -154,6 +163,7 @@ struct EMEventSelection {
 
   PROCESS_SWITCH_FULL(EMEventSelection, processEventSelection<MyCollisions>, processEventSelection, "event selection", true);
   PROCESS_SWITCH_FULL(EMEventSelection, processEventSelection<MyCollisions_Cent>, processEventSelection_Cent, "event selection with cent", false);
+  PROCESS_SWITCH_FULL(EMEventSelection, processEventSelection<MyCollisions_Cent_ZDC>, processEventSelection_Cent_ZDC, "event selection with cent", false);
   PROCESS_SWITCH_FULL(EMEventSelection, processEventSelection<MyCollisionsMC>, processEventSelectionMC, "event selection MC", false);
   PROCESS_SWITCH_FULL(EMEventSelection, processEventSelection<MyCollisionsMC_Cent>, processEventSelectionMC_Cent, "event selection MC with cent", false);
 };

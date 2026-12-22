@@ -198,7 +198,7 @@ struct prefilterDimuon {
   //   mRunNumber = collision.runNumber();
   // }
 
-  ~prefilterDimuon() {}
+  ~prefilterDimuon() = default;
 
   void addhistograms()
   {

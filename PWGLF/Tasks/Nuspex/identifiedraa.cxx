@@ -44,6 +44,7 @@
 #include <Framework/Variant.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <string_view>
 #include <utility>
@@ -143,7 +144,7 @@ struct identifiedraaTask {
       if (std::abs(mcParticle.eta()) > 0.8) {
         continue;
       }
-      float mass;
+      float mass = NAN;
       if ((i == 0) || (i == 1)) {
         mass = 0.13957; // pion mass
       }

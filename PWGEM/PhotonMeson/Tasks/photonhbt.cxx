@@ -261,6 +261,9 @@ struct Photonhbt {
     Configurable<bool> cfgDo3D{"cfgDo3D", false, "book Pair/{same,mix}/CF_2D (with cfgDo2D) in place of Pair/{same,mix}/CF_1D"};
     Configurable<bool> cfgDo2D{"cfgDo2D", false, "enable 2D (qout,qinv) projection (requires cfgDo3D)"};
     Configurable<bool> cfgUseLCMS{"cfgUseLCMS", false, "measure 1D relative momentum in LCMS"};
+    Configurable<bool> cfgFillRadiusMaps{"cfgFillRadiusMaps", false, "book/fill Pair/{same,mix}/CF_2D_Radius: the axes of CF_2D (|q_out|, q_inv, N_tracks, FT0M, k_T) and the conversion-radius group of the pair (0: both photons convert below cfgRadiusSplit, 1: at least one at or above it); the same pairs as CF_2D / CF_1D, also in the standard mixed event; independent of cfgDo3D and cfgDo2D"};
+    Configurable<float> cfgRadiusSplit{"cfgRadiusSplit", 58.f, "conversion radius R_xy (cm) that separates the two radius groups of CF_2D_Radius and hLegQuality"};
+    Configurable<bool> cfgFillLegQuality{"cfgFillLegQuality", false, "book/fill Pair/{same,mix}/hLegQuality: the pairs of the correlation functions versus the TPC quality of their four legs (largest shared-cluster fraction, number of legs with shared clusters, smallest crossed rows / findable, largest chi2 / N_cls, smallest number of clusters), the smallest same-sign leg distance D_pair, |Delta phi|, k_T and the radius group; same event and co-reconstructed mixed event only (the pooled photons of the standard mixed event carry no leg quality)"};
     ConfigurableAxis confMultNTracksBins{"confMultNTracksBins", {VARIABLE_WIDTH, 0., 100., 200., 300., 400., 500., 600, 700, 800, 900, 1000., 1100., 1200., 1300., 1400., 1500., 1600., 1700., 1800., 1900., 2000., 2100., 2200., 2300., 2400., 2500., 2600., 2700., 2800., 2900., 3000., 4000., 5000.}, "N_{tracks}^{PV} |#eta|<1 bins for CF sparses"};
     ConfigurableAxis confMultFT0MBins{"confMultFT0MBins", {VARIABLE_WIDTH, 0., 25., 50., 100., 200., 400., 800., 2000., 2500., 3000., 3500., 4000., 5000., 6000., 7000., 8000., 9000., 10000., 15000., 40000., 100000., 250000.}, "FT0M amplitude bins for CF sparses"};
   } hbtanalysis;
@@ -417,7 +420,7 @@ struct Photonhbt {
     mQa.pairQa = qaflags.doPairQa.value && qaLevel >= 1;                 // o2-linter: disable=magic-number (QA set-up)
     mQa.singlePhotonQa = qaflags.doSinglePhotonQa.value && qaLevel >= 1; // o2-linter: disable=magic-number (QA set-up)
     mQa.pairSepQa = pairsep.cfgDoPairSepQA.value && qaLevel >= 2;        // o2-linter: disable=magic-number (QA set-up)
-    mQa.legPropagation = mQa.pairSepQa || pairsep.cfgDoPairMergeCut.value;
+    mQa.legPropagation = mQa.pairSepQa || pairsep.cfgDoPairMergeCut.value || hbtanalysis.cfgFillLegQuality.value;
     LOGF(info, "photonhbt QA level %d -> pairQA %d, singlePhotonQA %d, pairSep %d",
          qaLevel, mQa.pairQa, mQa.singlePhotonQa, mQa.pairSepQa);
     LOGF(info, "photonhbt: processPairs blocks -> correlation %d, pair-class QA %d", mDoCorrelation, mDoPairClassQA);
@@ -559,6 +562,8 @@ struct Photonhbt {
     fV0PhotonCut.SetRequireTPConly(pcmcuts.cfgRequireV0WithTPCOnly);
   }
 
+  static constexpr float MaxQinvLegQuality = 0.3f; // upper edge of the q_inv axis of Pair/{same,mix}/hLegQuality
+
   void addhistograms()
   {
     addPairCFHistograms();
@@ -587,6 +592,25 @@ struct Photonhbt {
     fRegistryCF.add("Pair/same/FullRange/hQinvVsOccupancy", "q_{inv} vs occupancy;occupancy;q_{inv} (GeV/c)", kTH2D, {axisOccupancy, axisQinv}, true);
 
     fRegistryCF.add("Pair/same/CF_QLcms_Qinv", "diphoton CF |q|_{LCMS} vs. q_{inv}", kTHnSparseD, {axisQabsLcms, axisQinv, axisKt}, true);
+
+    const AxisSpec axisRadiusGroup{2, -0.5f, 1.5f, "conversion radius: 0 both photons below cfgRadiusSplit, 1 at least one at or above"};
+    if (hbtanalysis.cfgFillRadiusMaps.value) {
+      fRegistryCF.add("Pair/same/CF_2D_Radius", "diphoton correlation 2D (qout,qinv) by conversion-radius group", kTHnSparseD, {axisQout, axisQinv, axisMultNTracks, axisMultFT0M, axisKt, axisRadiusGroup}, true);
+    }
+    if (hbtanalysis.cfgFillLegQuality.value) {
+      fRegistryCF.add("Pair/same/hLegQuality", "diphoton pairs vs the TPC quality of their four legs", kTHnSparseD,
+                      {{std::vector<double>{0., 0.01, 0.02, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3}, "#it{q}_{inv} (GeV/#it{c})"},
+                       axisRadiusGroup,
+                       {std::vector<double>{0., 0.05, 0.15, o2::constants::math::PI}, "|#Delta#varphi| of the two photons (rad)"},
+                       {std::vector<double>{0., 0.2, 0.35, 0.5, 3.}, "#it{k}_{T} (GeV/#it{c})"},
+                       {std::vector<double>{0., 0.001, 0.05, 0.1, 0.2, 0.3, 0.5, 1.01}, "largest TPC shared-cluster fraction of the four legs"},
+                       {5, -0.5f, 4.5f, "legs with at least one shared TPC cluster (of 4)"},
+                       {std::vector<double>{0., 0.9, 0.95, 1., 1.05, 2.}, "smallest TPC crossed rows / findable clusters of the four legs"},
+                       {std::vector<double>{0., 1., 1.5, 2., 2.5, 3., 4., 10.}, "largest TPC #chi^{2}/#it{N}_{cls} of the four legs"},
+                       {std::vector<double>{0., 70., 90., 110., 130., 160.}, "smallest number of TPC clusters of the four legs"},
+                       {std::vector<double>{-1., 0., 1., 1.5, 2., 3., 5., 10., 1000.}, "min #it{D}_{pair} of the same-sign legs (#minus0.5: no common radius)"}},
+                      true);
+    }
 
     fRegistryCF.addClone("Pair/same/", "Pair/mix/");
   }
@@ -671,6 +695,8 @@ struct Photonhbt {
     fRegistryPairMC.add("PairClass/Pairs/hPairOpening", "photon pairs with q_{inv} < 50 MeV: orientation of the opening by MC class", kTHnSparseF, {axSample, axClass, {10, 0.f, 0.05f, "#it{q}_{inv} (GeV/#it{c})"}, {30, 0.f, 0.15f, "|#it{q}_{side}| (LCMS) (GeV/#it{c})"}, {30, 0.f, 0.15f, "|#it{q}_{long}| (LCMS) (GeV/#it{c})"}, {18, 0.f, 1.5708f, "#psi = atan(|#Delta#eta| / |#Delta#varphi|) (rad)"}});
     fRegistryPairMC.add("PairClass/Pairs/hSoftHard", "photon pairs with q_{inv} < 100 MeV: soft vs hard photon (reconstructed) by MC class", kTHnSparseF, {axSample, axClass, {20, 0.f, 0.1f, "#it{q}_{inv} (GeV/#it{c})"}, {20, 0.f, 1.f, "#it{E}_{soft} / #it{E}_{hard}"}, {60, -60.f, 60.f, "#it{R}_{xy}(soft) #minus #it{R}_{xy}(hard) (cm)"}, {18, 0.f, 90.f, "#it{R}_{xy}(hard) (cm)"}, {18, 0.f, 1.5708f, "#psi (rad)"}});
     fRegistryPairMC.add("PairClass/Pairs/hPairRes", "pairs of two true photons, q_{inv} < 100 MeV: resolution by MC class", kTHnSparseF, {axSample, axClass, {20, 0.f, 0.1f, "#it{q}_{inv} (GeV/#it{c})"}, {40, -0.02f, 0.02f, "#it{q}_{inv}^{rec} #minus #it{q}_{inv}^{true} (GeV/#it{c})"}, {40, -0.1f, 0.1f, "#Delta#it{E}^{rec} #minus #Delta#it{E}^{true} (GeV)"}, {std::vector<double>{0., 10., 20., 40., 80., 100.}, "centrality FT0C (%)"}});
+    fRegistryPairMC.add("PairClass/Pairs/hPairResCut", "pairs of two true photons, q_{inv} < 100 MeV, both photons pass the photon cut and the same-sign legs pass cfgDPairCut: q_{inv} response by MC class (folding of the bremsstrahlung template; related swaps: q_{inv} of the two true photons of the brems pair)", kTHnSparseF, {axSample, axClass, {20, 0.f, 0.1f, "#it{q}_{inv} (GeV/#it{c})"}, {150, 0.f, 0.15f, "#it{q}_{inv} of the two MC photons (GeV/#it{c})"}, {std::vector<double>{0., 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1., 10.}, "#it{k}_{T} (GeV/#it{c})"}, {std::vector<double>{0., 10., 20., 30., 40., 50., 60., 70., 80., 100.}, "centrality FT0C (%)"}});
+    fRegistryPairMC.add("PairClass/Pairs/hPairResCutQout", "as hPairResCut, with the reconstructed |q_{out}| (LCMS): q_{inv} response per |q_{out}| band (2D folding of the bremsstrahlung template)", kTHnSparseF, {axSample, axClass, {20, 0.f, 0.1f, "#it{q}_{inv} (GeV/#it{c})"}, {150, 0.f, 0.15f, "#it{q}_{inv} of the two MC photons (GeV/#it{c})"}, {std::vector<double>{0., 0.04, 0.1, 0.2, 0.3, 10.}, "|#it{q}_{out}| (LCMS) (GeV/#it{c})"}, {std::vector<double>{0., 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1., 10.}, "#it{k}_{T} (GeV/#it{c})"}, {std::vector<double>{0., 10., 20., 30., 40., 50., 60., 70., 80., 100.}, "centrality FT0C (%)"}});
     fRegistryPairMC.add("PairClass/Pairs/hPairDens", "photon pairs by MC class vs the number of legs in the artificial event", kTHnSparseF, {axSample, axClass, {20, 0.f, 0.1f, "#it{q}_{inv} (GeV/#it{c})"}, {std::vector<double>{0., 25., 50., 75., 100., 125., 150., 200., 250., 300., 400., 500., 600., 800., 1000., 1500.}, "legs in the artificial event"}, {std::vector<double>{0., 10., 20., 30., 40., 50., 60., 80., 100.}, "centrality FT0C (%)"}});
     fRegistryPairMC.add("PairClass/Pairs/hPairDist", "photon pairs: conversion-point distances by MC class", kTHnSparseF, {axSample, axClass, {50, 0.f, 0.5f, "#it{q}_{inv} (GeV/#it{c})"}, {100, 0.f, 50.f, "reconstructed: distance of the two conversion points (cm)"}, {104, -2.f, 50.f, "true: largest distance of the legs' production vertices (cm)"}});
     fRegistryPairMC.add("PairClass/Pairs/hPairQ", "photon pairs: fitted q, four-leg invariant mass, true q by MC class", kTHnSparseF, {axSample, axClass, {100, 0.f, 0.2f, "#it{q}_{inv} of the fitted photons (GeV/#it{c})"}, {100, 0.f, 0.2f, "#it{M} of the four legs (GeV/#it{c}^{2})"}, {100, 0.f, 0.2f, "#it{q}_{inv} of the two true photons (GeV/#it{c})"}, {6, 0.f, 1.5f, "#it{k}_{T} (GeV/#it{c})"}});
@@ -906,7 +932,7 @@ struct Photonhbt {
   /// computePairSep is needed for this pair: its only readers are the PairSep QA and the pair-merging cut
   [[nodiscard]] bool needsPairSep(float qinv) const
   {
-    return fillsPairSep(qinv) || pairsep.cfgDoPairMergeCut.value;
+    return fillsPairSep(qinv) || pairsep.cfgDoPairMergeCut.value || (hbtanalysis.cfgFillLegQuality.value && qinv < MaxQinvLegQuality);
   }
 
   [[nodiscard]] PairSepConfig pairSepConfig() const
@@ -1077,7 +1103,7 @@ struct Photonhbt {
   void fillPairHistogram(TCollision const& collision,
                          ROOT::Math::PtEtaPhiMVector const& v1,
                          ROOT::Math::PtEtaPhiMVector const& v2,
-                         float weight = 1.f)
+                         float weight = 1.f, int radiusGroup = -1)
   {
     const float multNTracks = collision.multNTracksPVeta1();
     const float multFT0M = collision.multFT0M();
@@ -1111,6 +1137,53 @@ struct Photonhbt {
       fRegistryCF.fill(HIST("Pair/same/CF_QLcms_Qinv"), qabs_lcms, std::fabs(qinv), kt, weight);
     } else {
       fRegistryCF.fill(HIST("Pair/mix/CF_QLcms_Qinv"), qabs_lcms, std::fabs(qinv), kt, weight);
+    }
+    if (hbtanalysis.cfgFillRadiusMaps.value && radiusGroup >= 0) {
+      // |q_out| as for CF_2D
+      const ROOT::Math::XYZVector uvOut(k12.Px() / k12.Pt(), k12.Py() / k12.Pt(), 0);
+      const float qoutAbs = std::fabs(q3_lcms.Dot(uvOut));
+      if constexpr (ev_id == 0) {
+        fRegistryCF.fill(HIST("Pair/same/CF_2D_Radius"), qoutAbs, std::fabs(qinv), multNTracks, multFT0M, kt, static_cast<float>(radiusGroup), weight);
+      } else {
+        fRegistryCF.fill(HIST("Pair/mix/CF_2D_Radius"), qoutAbs, std::fabs(qinv), multNTracks, multFT0M, kt, static_cast<float>(radiusGroup), weight);
+      }
+    }
+  }
+
+  /// conversion-radius group of a pair: 0 both photons convert below cfgRadiusSplit, 1 at least one at or above it
+  [[nodiscard]] int radiusGroupOf(PairQAObservables const& obs) const
+  {
+    const float split = hbtanalysis.cfgRadiusSplit.value;
+    return (obs.r1 < split && obs.r2 < split) ? 0 : 1;
+  }
+
+  /// Pair/{same,mix}/hLegQuality: TPC quality of the four legs of a pair of the correlation functions
+  template <int ev_id, typename TPhoton>
+  void fillLegQuality(TPhoton const& g1, TPhoton const& g2, PairQAObservables const& obs, PairSep const& sep, const int radiusGroup)
+  {
+    if (!(obs.qinv < MaxQinvLegQuality)) {
+      return;
+    }
+    float sharedMax = 0.f, crossedOverFindableMin = 999.f, chi2Max = 0.f, nClsMin = 999.f;
+    int nLegsShared = 0;
+    auto addLeg = [&](auto const& leg) {
+      sharedMax = std::max(sharedMax, static_cast<float>(leg.tpcFractionSharedCls()));
+      nLegsShared += leg.tpcNClsShared() > 0 ? 1 : 0;
+      crossedOverFindableMin = std::min(crossedOverFindableMin, static_cast<float>(leg.tpcCrossedRowsOverFindableCls()));
+      chi2Max = std::max(chi2Max, static_cast<float>(leg.tpcChi2NCl()));
+      nClsMin = std::min(nClsMin, static_cast<float>(leg.tpcNClsFound()));
+    };
+    addLeg(g1.template posTrack_as<aod::V0LegsMix>());
+    addLeg(g1.template negTrack_as<aod::V0LegsMix>());
+    addLeg(g2.template posTrack_as<aod::V0LegsMix>());
+    addLeg(g2.template negTrack_as<aod::V0LegsMix>());
+    const float dPair = sep.nCommon > 0 ? std::min(sep.dPairMin, 999.f) : -0.5f; // -0.5: no common radius
+    if constexpr (ev_id == 0) {
+      fRegistryCF.fill(HIST("Pair/same/hLegQuality"), obs.qinv, static_cast<float>(radiusGroup), std::fabs(obs.dphi), std::min(obs.kt, 2.99f), std::min(sharedMax, 1.f),
+                       static_cast<float>(nLegsShared), std::min(crossedOverFindableMin, 1.99f), std::min(chi2Max, 9.99f), std::min(nClsMin, 159.f), dPair);
+    } else {
+      fRegistryCF.fill(HIST("Pair/mix/hLegQuality"), obs.qinv, static_cast<float>(radiusGroup), std::fabs(obs.dphi), std::min(obs.kt, 2.99f), std::min(sharedMax, 1.f),
+                       static_cast<float>(nLegsShared), std::min(crossedOverFindableMin, 1.99f), std::min(chi2Max, 9.99f), std::min(nClsMin, 159.f), dPair);
     }
   }
 
@@ -1317,7 +1390,11 @@ struct Photonhbt {
         if (doFR) {
           fillFullRangeQA<ev_id>(obs, occupancy);
         }
-        fillPairHistogram<ev_id>(collision, obs.v1, obs.v2, 1.f);
+        const int radiusGroup = radiusGroupOf(obs);
+        fillPairHistogram<ev_id>(collision, obs.v1, obs.v2, 1.f, radiusGroup);
+        if (hbtanalysis.cfgFillLegQuality.value) {
+          fillLegQuality<ev_id>(g1, g2, obs, sep, radiusGroup);
+        }
         // |q_out| (LCMS) and MC class of the pair, computed once for the MC maps and the pipeline histograms
         const bool pipePair = hbtanalysis.cfgFillPipe.value && obs.qinv < mPipeQinvMax; // pipeline maps: Q_inv inside the Q axis
         const auto q3 = (isMC || pipePair) ? lcmsQ(obs.v1, obs.v2) : std::array<float, 3>{};
@@ -1394,7 +1471,7 @@ struct Photonhbt {
           if (doFR) {
             fillFullRangeQA<1>(obs, occupancy);
           }
-          fillPairHistogram<1>(collision, obs.v1, obs.v2, 1.f);
+          fillPairHistogram<1>(collision, obs.v1, obs.v2, 1.f, radiusGroupOf(obs));
           if (hbtanalysis.cfgFillPipe.value) {
             fillPipePair(1.f, nullptr, nullptr, obs, 0.f, 0, 0.f, occupancy, nullptr); // pooled photons: no leg records, kinematic maps only
           }
@@ -1504,6 +1581,8 @@ struct Photonhbt {
     const auto cls = static_cast<float>(clsId);
     fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairClass"), sample, cls, q, static_cast<float>(pcPairOrigin(a, b)), clean);
     const auto nPass = static_cast<float>(static_cast<int>(a.pass) + static_cast<int>(b.pass));
+    // same-sign legs separated by more than cfgDPairCut (set below for q < 0.1)
+    float sepPassPair = 0.f;
     if (q < 0.1f) { // o2-linter: disable=magic-number (diagnostic range)
       fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairDens"), sample, cls, q, mPcNLegs, mPcCent);
     }
@@ -1514,7 +1593,8 @@ struct Photonhbt {
       constexpr float kRTpcEntranceCm = 70.f; // conversions in front of the TPC (inner vessel / field cage): swaps the overlay misses
       const auto rRegion = static_cast<float>((std::hypot(a.vx, a.vy) >= kRTpcEntranceCm ? 1 : 0) + (std::hypot(b.vx, b.vy) >= kRTpcEntranceCm ? 1 : 0));
       fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairSep"), sample, cls, q, std::min(sep.dMin, 9.99f), std::min(sep.dRPhiMin, 4.99f), std::min(std::fabs(eAs - eBs), 0.499f), rRegion, clean, nPass);
-      fillPcNote(sample, cls, q, a, b, nPass, sep.dMin > pairsep.cfgDPairCut.value ? 1.f : 0.f);
+      sepPassPair = sep.dMin > pairsep.cfgDPairCut.value ? 1.f : 0.f;
+      fillPcNote(sample, cls, q, a, b, nPass, sepPassPair);
       if (sample != 1.f) { // not the standard ME: its pool photons can come from earlier DFs (leg rows of another PCMMixLegs table)
         const float dPoint = pcBremsPointingDMin(a, b, &mixLegs, mBzT);
         const float dCat = pcPointingCategory(dPoint);
@@ -1634,6 +1714,15 @@ struct Photonhbt {
           const float dERec = eA >= eB ? eA - eB : eB - eA;
           const float dETrue = eA >= eB ? tA - tB : tB - tA; // same photon order as the reconstructed one
           fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairRes"), sample, cls, q, std::clamp(q - qT, -0.0199f, 0.0199f), std::clamp(dERec - dETrue, -0.0999f, 0.0999f), mPcCent);
+          if (nPass > 1.5f && sepPassPair > 0.5f) { // both photons pass, legs separated: the pairs of the analysis maps
+            fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairResCut"), sample, cls, q, qT, std::min(kt, 9.99f), mPcCent);
+            fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairResCutQout"), sample, cls, q, qT, std::min(qout, 9.99f), std::min(kt, 9.99f), mPcCent);
+          }
+        } else if (clsId == kClsRelatedSwap && nPass > 1.5f && sepPassPair > 0.5f && a.pos.mpdg == kPcGamma && b.pos.mpdg == kPcGamma && !pcSameMother(a.pos, b.pos)) {
+          // related swap (A+, B-) + (B+, A-): the mothers of the two positron legs are the two true photons A and B of the brems pair
+          const float qT = o2::pwgem::photonmeson::qInv(a.pos.mpx, a.pos.mpy, a.pos.mpz, b.pos.mpx, b.pos.mpy, b.pos.mpz);
+          fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairResCut"), sample, cls, q, qT, std::min(kt, 9.99f), mPcCent);
+          fRegistryPairMC.fill(HIST("PairClass/Pairs/hPairResCutQout"), sample, cls, q, qT, std::min(qout, 9.99f), std::min(kt, 9.99f), mPcCent);
         }
       }
     }

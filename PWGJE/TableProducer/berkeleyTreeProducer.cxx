@@ -87,7 +87,7 @@ DECLARE_SOA_TABLE(BerkeleyTree, "AOD", "BERKELEYTREE",
 } // namespace o2::aod
 
 struct BerkeleyTreeProducer {
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> vertexZCut{"vertexZCut", 10.0f, "maximum Z vertex"};
   Configurable<float> etaMaxDet{"etaMaxDet", 0.9f, "maximum eta for det-level tracks"};

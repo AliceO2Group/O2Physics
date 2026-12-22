@@ -221,9 +221,9 @@ struct femtoUniverseProducerTaskV0Only {
     {},
     OutputObjHandlingPolicy::QAObject};
 
-  int mRunNumber;
-  float mMagField;
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
+  int mRunNumber{};
+  float mMagField{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
 
   void init(InitContext&)
   {
