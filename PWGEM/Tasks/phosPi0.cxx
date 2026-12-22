@@ -14,31 +14,35 @@
 /// \author Dmitri Peresunko <Dmitri.Peresunko@cern.ch>
 ///
 
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/TriggerAliases.h"
 #include "Common/Core/Zorro.h"
 #include "Common/Core/ZorroSummary.h"
 #include "Common/DataModel/CaloClusters.h"
-#include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/Multiplicity.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonDataFormat/InteractionRecord.h"
-#include "DataFormatsParameters/GRPLHCIFData.h"
-#include "Framework/ASoA.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/ConfigParamSpec.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/runDataProcessing.h"
-#include "PHOSBase/Geometry.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+#include <TH2.h>
+#include <TH3.h>
 #include <TPDGCode.h>
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstdlib>
-#include <map>
+#include <deque>
 #include <memory>
 #include <string>
 #include <utility>
@@ -76,7 +80,7 @@ struct PhosPi0 {
   using McClusters = soa::Join<aod::CaloClusters, aod::PHOSCluLabels>;
   using McAmbClusters = soa::Join<aod::CaloAmbiguousClusters, aod::PHOSAmbCluLabels>;
 
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
@@ -119,12 +123,12 @@ struct PhosPi0 {
 
   int mPrevMCColId = -1; // mark MC collissions already scanned
   // fast access to histos
-  TH1* hColl;
-  TH3 *hReMod, *hMiMod, *hReAsym, *hMiAsym;
-  TH2 *hReAll, *hReDisp, *hReCPV, *hReBoth, *hSignalAll, *hPi0SignalAll, *hPi0SignalCPV, *hPi0SignalDisp,
-    *hPi0SignalBoth, *hMiAll, *hMiDisp, *hMiCPV, *hMiBoth;
-  TH2 *hReOneAll, *hReOneDisp, *hReOneCPV, *hReOneBoth, *hMiOneAll, *hMiOneDisp, *hMiOneCPV, *hMiOneBoth;
-  TH2 *hReTime12, *hReTime30, *hReTime50, *hReTime100;
+  TH1* hColl{};
+  TH3 *hReMod{}, *hMiMod{}, *hReAsym{}, *hMiAsym{};
+  TH2 *hReAll{}, *hReDisp{}, *hReCPV{}, *hReBoth{}, *hSignalAll{}, *hPi0SignalAll{}, *hPi0SignalCPV{}, *hPi0SignalDisp{},
+    *hPi0SignalBoth{}, *hMiAll{}, *hMiDisp{}, *hMiCPV{}, *hMiBoth{};
+  TH2 *hReOneAll{}, *hReOneDisp{}, *hReOneCPV{}, *hReOneBoth{}, *hMiOneAll{}, *hMiOneDisp{}, *hMiOneCPV{}, *hMiOneBoth{};
+  TH2 *hReTime12{}, *hReTime30{}, *hReTime50{}, *hReTime100{};
 
   std::vector<double> pt = {0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.1,
                             1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.2, 4.4, 4.5, 4.6, 4.8, 5.0,

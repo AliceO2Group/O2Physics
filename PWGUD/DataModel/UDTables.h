@@ -21,15 +21,18 @@
 #ifndef PWGUD_DATAMODEL_UDTABLES_H_
 #define PWGUD_DATAMODEL_UDTABLES_H_
 
-#include "Common/DataModel/PIDResponse.h"
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/DataModel/PIDResponseTOF.h"
+#include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "Framework/ASoA.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/DataTypes.h"
-#include "MathUtils/Utils.h"
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+
+#include <Rtypes.h>
 
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace o2::aod
@@ -123,8 +126,15 @@ DECLARE_SOA_COLUMN(Sbp, sbp, int);
 DECLARE_SOA_COLUMN(ZvtxFT0vPV, zVtxFT0vPV, int);
 DECLARE_SOA_COLUMN(VtxITSTPC, vtxITSTPC, int);
 // information about mask names -> Common/CCDB/RCTSelectionFlags.h
-// DECLARE_SOA_COLUMN(Rct, rct, uint32_t); //! run condition table mask
-DECLARE_SOA_BITMAP_COLUMN(Rct, rct, 32); //! run condition table mask
+DECLARE_SOA_BITMAP_COLUMN(Rct, rct, 32);             //! run condition table mask
+DECLARE_SOA_BITMAP_COLUMN(RecoFlags, recoFlags, 64); //! all selection flags
+
+DECLARE_SOA_DYNAMIC_COLUMN(IsNoCollRofStrict, isNoCollRofStrict,
+                           [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, o2::aod::evsel::kNoCollInRofStrict); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsGoodITSLayersAll, isGoodITSLayersAll,
+                           [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, o2::aod::evsel::kIsGoodITSLayersAll); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsVertexTOFmatched, isVertexTOFmatched,
+                           [](uint64_t recoFlags) -> bool { return TESTBIT(recoFlags, o2::aod::evsel::kIsVertexTOFmatched); });
 
 // Gap Side Information
 DECLARE_SOA_COLUMN(GapSide, gapSide, uint8_t); // 0 for side A, 1 for side C, 2 for both sides (or use an enum for better readability)
@@ -282,6 +292,25 @@ DECLARE_SOA_TABLE_VERSIONED(UDCollisionSelExtras_003, "AOD", "UDCOLSELEXTRA", 3,
                             udcollision::VtxITSTPC,       //! kIsVertexITSTPC
                             udcollision::Rct);            //! RCT mask
 
+DECLARE_SOA_TABLE_VERSIONED(UDCollisionSelExtras_004, "AOD", "UDCOLSELEXTRA", 4,
+                            udcollision::ChFT0A,          //! number of active channels in FT0A
+                            udcollision::ChFT0C,          //! number of active channels in FT0C
+                            udcollision::ChFDDA,          //! number of active channels in FDDA
+                            udcollision::ChFDDC,          //! number of active channels in FDDC
+                            udcollision::ChFV0A,          //! number of active channels in FV0A
+                            udcollision::OccupancyInTime, //! Occupancy
+                            udcollision::HadronicRate,    //! Interaction Rate
+                            udcollision::Trs,             //! kNoCollInTimeRangeStandard
+                            udcollision::Trofs,           //! kNoCollInRofStandard
+                            udcollision::Hmpr,            //! kNoHighMultCollInPrevRof
+                            udcollision::TFb,             //! kNoTimeFrameBorder
+                            udcollision::ITSROFb,         //! kNoITSROFrameBorder
+                            udcollision::Sbp,             //! kNoSameBunchPileup
+                            udcollision::ZvtxFT0vPV,      //! kIsGoodZvtxFT0vsPV
+                            udcollision::VtxITSTPC,       //! kIsVertexITSTPC
+                            udcollision::Rct,             //! RCT mask
+                            udcollision::RecoFlags);      //! additional reco flags
+
 // central barrel-specific selections
 DECLARE_SOA_TABLE(UDCollisionsSelsCent, "AOD", "UDCOLSELCNT",
                   udcollision::DBcTOR,
@@ -305,7 +334,7 @@ DECLARE_SOA_TABLE(UDMcCollsLabels, "AOD", "UDMCCOLLSLABEL",
                   udcollision::UDMcCollisionId);
 
 using UDCollisions = UDCollisions_001;
-using UDCollisionSelExtras = UDCollisionSelExtras_003;
+using UDCollisionSelExtras = UDCollisionSelExtras_004;
 
 using UDCollision = UDCollisions::iterator;
 using SGCollision = SGCollisions::iterator;
@@ -405,6 +434,46 @@ DECLARE_SOA_TABLE(UDTracksFlags, "AOD", "UDTRACKFLAG",
 
 DECLARE_SOA_TABLE(UDTracksLabels, "AOD", "UDTRACKLABEL",
                   udtrack::TrackId);
+
+namespace udcollfitbits
+{
+DECLARE_SOA_INDEX_COLUMN(UDCollision, udCollision); /// Link to the UDCOLLISION table
+
+DECLARE_SOA_COLUMN(Thr1W0, thr1W0, uint64_t); /// 1 MIP thresholds for FT0A ch 0 - ch 63
+DECLARE_SOA_COLUMN(Thr1W1, thr1W1, uint64_t); /// 1 MIP thresholds for FT0A ch 64 - ch 95 & FT0C ch 0 - ch 31
+DECLARE_SOA_COLUMN(Thr1W2, thr1W2, uint64_t); /// 1 MIP thresholds for FT0C ch 32 - ch 95
+DECLARE_SOA_COLUMN(Thr1W3, thr1W3, uint64_t); /// 1 MIP thresholds for FT0C ch 96 - 111 & FV0 0 - 47
+
+DECLARE_SOA_COLUMN(Thr2W0, thr2W0, uint64_t); /// 2 MIP thresholds for FT0A ch 0 - ch 63
+DECLARE_SOA_COLUMN(Thr2W1, thr2W1, uint64_t); /// 2 MIP thresholds for FT0A ch 64 - ch 95 & FT0C ch 0 - ch 31
+DECLARE_SOA_COLUMN(Thr2W2, thr2W2, uint64_t); /// 2 MIP thresholds for FT0C ch 32 - ch 95
+DECLARE_SOA_COLUMN(Thr2W3, thr2W3, uint64_t); /// 2 MIP thresholds for FT0C ch 96 - 111 & FV0 0 - 47
+} // namespace udcollfitbits
+
+DECLARE_SOA_TABLE(UDCollisionFITBits_000, "AOD", "UDCOLLFITBITS",
+                  o2::soa::Index<>,
+                  udcollfitbits::Thr1W0,
+                  udcollfitbits::Thr1W1,
+                  udcollfitbits::Thr1W2,
+                  udcollfitbits::Thr1W3,
+                  udcollfitbits::Thr2W0,
+                  udcollfitbits::Thr2W1,
+                  udcollfitbits::Thr2W2,
+                  udcollfitbits::Thr2W3);
+
+DECLARE_SOA_TABLE_VERSIONED(UDCollisionFITBits_001, "AOD", "UDCOLLFITBITS", 1,
+                            o2::soa::Index<>,
+                            udcollfitbits::UDCollisionId,
+                            udcollfitbits::Thr1W0,
+                            udcollfitbits::Thr1W1,
+                            udcollfitbits::Thr1W2,
+                            udcollfitbits::Thr1W3,
+                            udcollfitbits::Thr2W0,
+                            udcollfitbits::Thr2W1,
+                            udcollfitbits::Thr2W2,
+                            udcollfitbits::Thr2W3);
+
+using UDCollisionFITBits = UDCollisionFITBits_001;
 
 using UDTrack = UDTracks::iterator;
 using UDTrackCov = UDTracksCov::iterator;

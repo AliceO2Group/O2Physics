@@ -15,10 +15,16 @@
 /// \author Andi Mathis, TU München, andreas.mathis@ph.tum.de
 
 #include "PWGCF/DataModel/FemtoDerived.h"
+
 #include "Common/Core/EventMixing.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "Framework/ASoAHelpers.h"
+
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
+
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -36,8 +42,8 @@ struct femtoDreamPairHashTask {
   void init(InitContext&)
   {
     /// here the Configurables are passed to std::vectors
-    CastCfgVtxBins = (std::vector<float>)CfgVtxBins;
-    CastCfgMultBins = (std::vector<float>)CfgMultBins;
+    CastCfgVtxBins = std::vector<float>(CfgVtxBins);
+    CastCfgMultBins = std::vector<float>(CfgMultBins);
   }
 
   void process(o2::aod::FDCollision const& col)

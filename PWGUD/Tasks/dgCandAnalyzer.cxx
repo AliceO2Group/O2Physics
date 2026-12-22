@@ -18,12 +18,31 @@
 #include "PWGUD/Core/UDHelpers.h"
 #include "PWGUD/DataModel/UDTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/LHCConstants.h"
-#include "DataFormatsParameters/GRPLHCIFData.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/LHCConstants.h>
+#include <CommonUtils/NameConf.h>
+#include <DataFormatsParameters/GRPLHCIFData.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
 
+#include <TDatabasePDG.h>
+#include <TH1.h>
+#include <TH2.h>
+#include <TLorentzVector.h>
+#include <TString.h>
+
+#include <Rtypes.h>
+
+#include <algorithm>
+#include <bitset>
+#include <cstdint>
 #include <set>
 #include <string>
 
@@ -39,13 +58,13 @@ struct DGCandAnalyzer {
   Configurable<std::string> goodRunsFile{"goodRunsFile", {}, "json with list of good runs"};
 
   // ccdb
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // a pdg object
   TDatabasePDG* pdg = nullptr;
 
   // analysis cuts
-  DGAnaparHolder anaPars = DGAnaparHolder();
+  DGAnaparHolder anaPars;
   Configurable<DGAnaparHolder> DGPars{"anaPars", {}, "Analysis parameters"};
 
   ConfigurableAxis IVMAxis{"IVMAxis", {350, 0.0, 3.5}, ""};
@@ -53,8 +72,8 @@ struct DGCandAnalyzer {
   ConfigurableAxis nsTOFAxis{"nsTOFAxis", {100, -100.0, 100.0}, ""};
 
   // PID and goodRun selector
-  DGPIDSelector pidsel = DGPIDSelector();
-  UDGoodRunSelector grsel = UDGoodRunSelector();
+  DGPIDSelector pidsel;
+  UDGoodRunSelector grsel;
 
   // filling scheme
   int lastRun = -1;                                          // last run number (needed to access ccdb only if run!=lastRun)
@@ -125,7 +144,7 @@ struct DGCandAnalyzer {
     // PDG
     pdg = TDatabasePDG::Instance();
 
-    anaPars = (DGAnaparHolder)DGPars;
+    anaPars = DGAnaparHolder(DGPars);
     pidsel.init(anaPars);
     grsel.init(goodRunsFile);
 

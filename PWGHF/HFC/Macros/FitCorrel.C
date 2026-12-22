@@ -27,7 +27,6 @@
 #include <TString.h>
 #include <TStyle.h>
 #include <TSystem.h>
-#include <TText.h>
 
 #include <rapidjson/document.h>
 #include <rapidjson/filereadstream.h>
@@ -35,6 +34,8 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -43,7 +44,7 @@
 using namespace std;
 using namespace rapidjson;
 
-bool removeNSPeakLowPt = false;
+const bool removeNSPeakLowPt = false;
 
 template <typename ValueType>
 void readArray(const Value& jsonArray, vector<ValueType>& output)
@@ -54,18 +55,18 @@ void readArray(const Value& jsonArray, vector<ValueType>& output)
   }
 }
 
-void setTH1HistoStyle(TH1D*& histo, TString hTitle, TString hXaxisTitle, TString hYaxisTitle,
+void setTH1HistoStyle(TH1D*& histo, const TString& hTitle, const TString& hXaxisTitle, const TString& hYaxisTitle,
                       Style_t markerStyle, Color_t markerColor, Double_t markerSize,
                       Color_t lineColor, Int_t lineWidth, Float_t hTitleXaxisOffset = 1.3, Float_t hTitleYaxisOffset = 1.3,
                       Float_t hTitleXaxisSize = 0.045, Float_t hTitleYaxisSize = 0.045, Float_t hLabelXaxisSize = 0.045, Float_t hLabelYaxisSize = 0.045,
                       Bool_t centerXaxisTitle = false, Bool_t centerYaxisTitle = false);
-void setTH1HistoStyle(TH1F*& histo, TString hTitle, TString hXaxisTitle, TString hYaxisTitle,
+void setTH1HistoStyle(TH1F*& histo, const TString& hTitle, const TString& hXaxisTitle, const TString& hYaxisTitle,
                       Style_t markerStyle, Color_t markerColor, Double_t markerSize,
                       Color_t lineColor, Int_t lineWidth, Float_t hTitleXaxisOffset = 1.3, Float_t hTitleYaxisOffset = 1.3,
                       Float_t hTitleXaxisSize = 0.045, Float_t hTitleYaxisSize = 0.045, Float_t hLabelXaxisSize = 0.045, Float_t hLabelYaxisSize = 0.045,
                       Bool_t centerXaxisTitle = false, Bool_t centerYaxisTitle = false);
 
-void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
+void fitCorrelDs(const TString& cfgFileName = "config_CorrAnalysis.json")
 {
   gStyle->SetOptStat(0);
   gStyle->SetPadLeftMargin(0.2);
@@ -79,8 +80,8 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
   // Load config
   FILE* configFile = fopen(cfgFileName.Data(), "r");
   Document config;
-  char readBuffer[65536];
-  FileReadStream is(configFile, readBuffer, sizeof(readBuffer));
+  std::array<char, 65536> readBuffer{};
+  FileReadStream is(configFile, readBuffer.data(), readBuffer.size());
   config.ParseStream(is);
   fclose(configFile);
 
@@ -110,10 +111,7 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
   const int nBinsPtCand = binsPtCandIntervalsVec.size() - 1;
   const int nBinsPtHad = binsPtHadIntervals.size() - 1;
 
-  double binsPtCandIntervals[nBinsPtCand + 1];
-  for (int i = 0; i < nBinsPtCand + 1; i++) {
-    binsPtCandIntervals[i] = binsPtCandIntervalsVec[i];
-  }
+  std::vector<double> binsPtCandIntervals{binsPtCandIntervalsVec};
 
   const Value& fitFuncValue = config["FitFunction"];
   readArray(fitFuncValue, fitFunc);
@@ -121,18 +119,15 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
   int const fixBase = config["FixBaseline"].GetInt();
   int const fixMean = config["FixMean"].GetInt();
 
-  int const nBaselinePoints = config["nBaselinePoints"].GetInt();
-  vector<int> pointsForBaselineVec;
+  std::size_t const nBaselinePoints = config["nBaselinePoints"].GetInt();
+  std::vector<int> pointsForBaselineVec;
   const Value& pointsForBaselineValue = config["binsForBaseline"];
   readArray(pointsForBaselineValue, pointsForBaselineVec);
   if (pointsForBaselineVec.size() != nBaselinePoints) {
     cout << "ERROR: size of the vector pointsForBaseline is different from the number of nBaselinePoints" << endl;
     return;
   }
-  int pointsForBaseline[nBaselinePoints];
-  for (int i = 0; i < nBaselinePoints; i++) {
-    pointsForBaseline[i] = pointsForBaselineVec[i];
-  }
+  std::vector<int> pointsForBaseline{pointsForBaselineVec};
 
   std::cout << "=========================== " << std::endl;
   std::cout << "Input variables from config" << std::endl;
@@ -153,12 +148,12 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
   auto* inFileFitSystematicErrors = new TFile("OutputSystematicUncertainties/SystematicUncertaintesFitPhysObsMerged.root");
 
   // Canvas
-  TCanvas* canvasCorrPhi[nBinsPtHad];
+  std::vector<TCanvas*> canvasCorrPhi(nBinsPtHad, nullptr);
 
   // Histograms
-  TH1D* hCorrPhi[nBinsPtCand][nBinsPtHad];
-  TH1F* hSystematicErrors[nBinsPtCand][nBinsPtHad];
-  TH1D* hSystematicErrorsPlot[nBinsPtCand][nBinsPtHad];
+  std::vector<std::vector<TH1D*>> hCorrPhi(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
+  std::vector<std::vector<TH1F*>> hSystematicErrors(nBinsPtCand, std::vector<TH1F*>(nBinsPtHad, nullptr));
+  std::vector<std::vector<TH1D*>> hSystematicErrorsPlot(nBinsPtCand, std::vector<TH1D*>(nBinsPtHad, nullptr));
 
   const int nBinsPtD = 5;
   if (nBinsPtD != nBinsPtCand) {
@@ -169,46 +164,46 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
 
   // DhCorrelationFitter
   const double fMin{-0.5 * TMath::Pi()}, fMax{1.5 * TMath::Pi()}; // limits for the fitting function
-  DhCorrelationFitter* corrFitter[nBinsPtHad][nBinsPtCand];
+  std::vector<std::vector<DhCorrelationFitter*>> corrFitter(nBinsPtHad, std::vector<DhCorrelationFitter*>(nBinsPtCand, nullptr));
 
   // Input parameters for fitting
-  const int npars{10}; // PED     NSY  NSM    NSW    ASY   ASM     ASW   BETA    v2D     v2h
-  const Double_t vals[npars] = {3., 2., 0., 0.5, 2., 3.14, 0.3, 2., 0.1, 0.1};
-  const Double_t lowBounds[npars] = {0., 0., -1., 0., 0., 2., 0., 0.5, 0., 0.};
-  const Double_t uppBounds[npars] = {9999., 999., 1., 3.14 / 3., 999., 4., 3.14 / 2., 3.5, 0.5, 0.5};
-  const Double_t v2AssocPart[nBinsPtD] = {0.15, 0.15, 0.15, 0.15};
-  const Double_t v2Dmeson[nBinsPtD] = {0.175, 0.09, 0.04, 0.04};
+  constexpr int npars{10}; // PED     NSY  NSM    NSW    ASY   ASM     ASW   BETA    v2D     v2h
+  constexpr std::array<Double_t, npars> vals{3., 2., 0., 0.5, 2., 3.14, 0.3, 2., 0.1, 0.1};
+  constexpr std::array<Double_t, npars> lowBounds{0., 0., -1., 0., 0., 2., 0., 0.5, 0., 0.};
+  constexpr std::array<Double_t, npars> uppBounds{9999., 999., 1., 3.14 / 3., 999., 4., 3.14 / 2., 3.5, 0.5, 0.5};
+  constexpr std::array<Double_t, nBinsPtD> v2AssocPart{0.15, 0.15, 0.15, 0.15};
+  constexpr std::array<Double_t, nBinsPtD> v2Dmeson{0.175, 0.09, 0.04, 0.04};
 
   // Output histograms
-  TH1D* hBaselin[nBinsPtHad];
-  TH1D* hNSYield[nBinsPtHad];
-  TH1D* hNSSigma[nBinsPtHad];
-  TH1D* hASYield[nBinsPtHad];
-  TH1D* hASSigma[nBinsPtHad];
-  TH1D* hBeta[nBinsPtHad];
-  TH1D* hNSYieldBinCount[nBinsPtHad];
-  TH1D* hASYieldBinCount[nBinsPtHad];
+  std::vector<TH1D*> hBaselin(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hNSYield(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hNSSigma(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hASYield(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hASSigma(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hBeta(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hNSYieldBinCount(nBinsPtHad, nullptr);
+  std::vector<TH1D*> hASYieldBinCount(nBinsPtHad, nullptr);
 
   // extract TH1D and prepare fit
   for (int iBinPtCand = 0; iBinPtCand < nBinsPtCand; iBinPtCand++) {
     for (int iBinPtHad = 0; iBinPtHad < nBinsPtHad; iBinPtHad++) {
       if (isReflected) {
-        hCorrPhi[iBinPtCand][iBinPtHad] = reinterpret_cast<TH1D*>(inFile->Get(Form("hCorrectedCorrReflected_PtCand%.0fto%.0f_PtAssoc%.0fto%.0f", binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad], binsPtHadIntervals[iBinPtHad + 1])));
+        hCorrPhi[iBinPtCand][iBinPtHad] = dynamic_cast<TH1D*>(inFile->Get(Form("hCorrectedCorrReflected_PtCand%.0fto%.0f_PtAssoc%.0fto%.0f", binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad], binsPtHadIntervals[iBinPtHad + 1])));
       } else {
-        hCorrPhi[iBinPtCand][iBinPtHad] = reinterpret_cast<TH1D*>(inFile->Get(Form("hCorrectedCorr_PtCand%.0fto%.0f_PtAssoc%.0fto%.0f", binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad], binsPtHadIntervals[iBinPtHad + 1])));
+        hCorrPhi[iBinPtCand][iBinPtHad] = dynamic_cast<TH1D*>(inFile->Get(Form("hCorrectedCorr_PtCand%.0fto%.0f_PtAssoc%.0fto%.0f", binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad], binsPtHadIntervals[iBinPtHad + 1])));
       }
 
-      corrFitter[iBinPtHad][iBinPtCand] = new DhCorrelationFitter(reinterpret_cast<TH1F*>(hCorrPhi[iBinPtCand][iBinPtHad]), fMin, fMax);
+      corrFitter[iBinPtHad][iBinPtCand] = new DhCorrelationFitter(dynamic_cast<TH1F*>(hCorrPhi[iBinPtCand][iBinPtHad]), fMin, fMax); // FIXME: invalid cast
       corrFitter[iBinPtHad][iBinPtCand]->setHistoIsReflected(refl);
       corrFitter[iBinPtHad][iBinPtCand]->setFixBaseline(fixBase);
       corrFitter[iBinPtHad][iBinPtCand]->setBaselineUpOrDown(shiftBaseUp, shiftBaseDown);
-      corrFitter[iBinPtHad][iBinPtCand]->setPointsForBaseline(nBaselinePoints, pointsForBaseline);
+      corrFitter[iBinPtHad][iBinPtCand]->setPointsForBaseline(nBaselinePoints, pointsForBaseline.data());
       corrFitter[iBinPtHad][iBinPtCand]->setv2(v2AssocPart[iBinPtCand], v2Dmeson[iBinPtCand]);
       corrFitter[iBinPtHad][iBinPtCand]->setReflectedCorrHisto(isReflected);
 
       corrFitter[iBinPtHad][iBinPtCand]->setFixMean(fixMean);
       corrFitter[iBinPtHad][iBinPtCand]->setPtRanges(binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad], binsPtHadIntervals[iBinPtHad + 1]);
-      corrFitter[iBinPtHad][iBinPtCand]->setExternalValsAndBounds(npars, vals, lowBounds, uppBounds); // these are starting points and limits...
+      corrFitter[iBinPtHad][iBinPtCand]->setExternalValsAndBounds(npars, vals.data(), lowBounds.data(), uppBounds.data()); // these are starting points and limits...
     }
   }
 
@@ -222,14 +217,14 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
       canvasCorrPhi[iBinPtHad]->Divide(3, 2);
     }
     // histograms with fir parameters
-    hBaselin[iBinPtHad] = new TH1D(Form("hBaselin_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
-    hNSYield[iBinPtHad] = new TH1D(Form("hNSYield_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
-    hNSSigma[iBinPtHad] = new TH1D(Form("hNSSigma_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
-    hASYield[iBinPtHad] = new TH1D(Form("hASYield_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
-    hASSigma[iBinPtHad] = new TH1D(Form("hASSigma_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
-    hBeta[iBinPtHad] = new TH1D(Form("hBeta_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
-    hNSYieldBinCount[iBinPtHad] = new TH1D(Form("hNSYieldBinCount_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
-    hASYieldBinCount[iBinPtHad] = new TH1D(Form("hASYieldBinCount_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals);
+    hBaselin[iBinPtHad] = new TH1D(Form("hBaselin_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
+    hNSYield[iBinPtHad] = new TH1D(Form("hNSYield_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
+    hNSSigma[iBinPtHad] = new TH1D(Form("hNSSigma_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
+    hASYield[iBinPtHad] = new TH1D(Form("hASYield_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
+    hASSigma[iBinPtHad] = new TH1D(Form("hASSigma_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
+    hBeta[iBinPtHad] = new TH1D(Form("hBeta_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
+    hNSYieldBinCount[iBinPtHad] = new TH1D(Form("hNSYieldBinCount_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
+    hASYieldBinCount[iBinPtHad] = new TH1D(Form("hASYieldBinCount_PtBinAssoc%d", iBinPtHad + 1), "", nBinsPtCand, binsPtCandIntervals.data());
 
     for (int iBinPtCand = 0; iBinPtCand < nBinsPtCand; iBinPtCand++) {
       setTH1HistoStyle(hCorrPhi[iBinPtCand][iBinPtHad], "", "#Delta#phi [rad]", "#frac{1}{N_{D_{s}}}#frac{dN^{assoc}}{d#Delta#phi} [rad^{-1}]", kFullCircle, kRed + 1, 1.4, kRed + 1, 3);
@@ -244,8 +239,8 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
       // draw systematic errors
       int const nBinsPhi = hCorrPhi[iBinPtCand][iBinPtHad]->GetNbinsX();
       if (drawSystematicErrors) {
-        hSystematicErrors[iBinPtCand][iBinPtHad] = reinterpret_cast<TH1F*>(inFileSystematicErrors->Get(Form("hSystematicErrorsMerged_PtBin%d_PtBinAssoc%d", iBinPtCand + 1, iBinPtHad + 1)));
-        hSystematicErrorsPlot[iBinPtCand][iBinPtHad] = reinterpret_cast<TH1D*>(hCorrPhi[iBinPtCand][iBinPtHad]->Clone(Form("hSystematicErrorsPlot_PtBin%d_PtBinAssoc%d", iBinPtCand + 1, iBinPtHad + 1)));
+        hSystematicErrors[iBinPtCand][iBinPtHad] = dynamic_cast<TH1F*>(inFileSystematicErrors->Get(Form("hSystematicErrorsMerged_PtBin%d_PtBinAssoc%d", iBinPtCand + 1, iBinPtHad + 1)));
+        hSystematicErrorsPlot[iBinPtCand][iBinPtHad] = dynamic_cast<TH1D*>(hCorrPhi[iBinPtCand][iBinPtHad]->Clone(Form("hSystematicErrorsPlot_PtBin%d_PtBinAssoc%d", iBinPtCand + 1, iBinPtHad + 1)));
         for (int iPhi = 0; iPhi < nBinsPhi; iPhi++) {
           if (sameSystematics) {
             hSystematicErrorsPlot[iBinPtCand][iBinPtHad]->SetBinError(iPhi + 1, hSystematicErrors[iBinPtCand][iBinPtHad]->GetBinContent(1) * hCorrPhi[iBinPtCand][iBinPtHad]->GetBinContent(iPhi + 1));
@@ -265,13 +260,13 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
       corrFitter[iBinPtHad][iBinPtCand]->setFuncType(static_cast<DhCorrelationFitter::FunctionType>(fitFunc[iBinPtCand]));
       corrFitter[iBinPtHad][iBinPtCand]->fitting(kTRUE, kTRUE); // the first term is for drawing the fit functions, the second argument is useExternalParams
 
-      TF1* fFit = corrFitter[iBinPtHad][iBinPtCand]->getFitFunction();
+      // TF1* fFit = corrFitter[iBinPtHad][iBinPtCand]->getFitFunction(); // FIXME: unused
 
       // Title of the histogram
       auto* pttext = new TPaveText(0.15, 0.9, 0.85, 0.95, "NDC");
       pttext->SetFillStyle(0);
       pttext->SetBorderSize(0);
-      TText* tpT = pttext->AddText(0., 0.8, Form("%.0f < p_{T}^{D_{s}} < %.0f GeV/c, p_{T}^{assoc} > %.1f GeV/c", binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad]));
+      pttext->AddText(0., 0.8, Form("%.0f < p_{T}^{D_{s}} < %.0f GeV/c, p_{T}^{assoc} > %.1f GeV/c", binsPtCandIntervals[iBinPtCand], binsPtCandIntervals[iBinPtCand + 1], binsPtHadIntervals[iBinPtHad]));
       // pttext -> Draw("same");
 
       // Fill the histograms with the fit parameters
@@ -397,11 +392,11 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
     hBaselin[iBinPtHad]->Draw();
 
     if (drawSystematicErrors) {
-      TH1F* hBaselinSyst = reinterpret_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsBaselinMerged_PtBinAssoc%d", iBinPtHad + 1)));
-      TH1F* hNSYieldSyst = reinterpret_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsNSYieldMerged_PtBinAssoc%d", iBinPtHad + 1)));
-      TH1F* hNSSigmaSyst = reinterpret_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsNSSigmaMerged_PtBinAssoc%d", iBinPtHad + 1)));
-      TH1F* hASYieldSyst = reinterpret_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsASYieldMerged_PtBinAssoc%d", iBinPtHad + 1)));
-      TH1F* hASSigmaSyst = reinterpret_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsASSigmaMerged_PtBinAssoc%d", iBinPtHad + 1)));
+      TH1F* hBaselinSyst = dynamic_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsBaselinMerged_PtBinAssoc%d", iBinPtHad + 1)));
+      TH1F* hNSYieldSyst = dynamic_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsNSYieldMerged_PtBinAssoc%d", iBinPtHad + 1)));
+      TH1F* hNSSigmaSyst = dynamic_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsNSSigmaMerged_PtBinAssoc%d", iBinPtHad + 1)));
+      TH1F* hASYieldSyst = dynamic_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsASYieldMerged_PtBinAssoc%d", iBinPtHad + 1)));
+      TH1F* hASSigmaSyst = dynamic_cast<TH1F*>(inFileFitSystematicErrors->Get(Form("hSystematicErrorsASSigmaMerged_PtBinAssoc%d", iBinPtHad + 1)));
 
       for (int iBinPtCand = 0; iBinPtCand < nBinsPtCand; iBinPtCand++) {
         hBaselinSyst->SetBinError(iBinPtCand + 1, hBaselinSyst->GetBinContent(iBinPtCand + 1) * hBaselin[iBinPtHad]->GetBinContent(iBinPtCand + 1));
@@ -456,7 +451,7 @@ void fitCorrelDs(const TString cfgFileName = "config_CorrAnalysis.json")
   }
 }
 
-void setTH1HistoStyle(TH1D*& histo, TString hTitle, TString hXaxisTitle, TString hYaxisTitle,
+void setTH1HistoStyle(TH1D*& histo, const TString& hTitle, const TString& hXaxisTitle, const TString& hYaxisTitle,
                       Style_t markerStyle, Color_t markerColor, Double_t markerSize,
                       Color_t lineColor, Int_t lineWidth, Float_t hTitleXaxisOffset, Float_t hTitleYaxisOffset,
                       Float_t hTitleXaxisSize, Float_t hTitleYaxisSize, Float_t hLabelXaxisSize, Float_t hLabelYaxisSize,
@@ -481,7 +476,7 @@ void setTH1HistoStyle(TH1D*& histo, TString hTitle, TString hXaxisTitle, TString
   histo->GetYaxis()->CenterTitle(centerYaxisTitle);
 }
 
-void setTH1HistoStyle(TH1F*& histo, TString hTitle, TString hXaxisTitle, TString hYaxisTitle,
+void setTH1HistoStyle(TH1F*& histo, const TString& hTitle, const TString& hXaxisTitle, const TString& hYaxisTitle,
                       Style_t markerStyle, Color_t markerColor, Double_t markerSize,
                       Color_t lineColor, Int_t lineWidth, Float_t hTitleXaxisOffset, Float_t hTitleYaxisOffset,
                       Float_t hTitleXaxisSize, Float_t hTitleYaxisSize, Float_t hLabelXaxisSize, Float_t hLabelYaxisSize,

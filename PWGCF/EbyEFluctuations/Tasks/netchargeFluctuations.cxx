@@ -16,34 +16,33 @@
 ///
 /// \author Nida Malik <nida.malik@cern.ch>
 #include "PWGCF/Core/CorrelationContainer.h"
-#include "PWGCF/Core/PairCuts.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/TriggerAliases.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/FT0Corrected.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/MathConstants.h"
-#include "CommonConstants/PhysicsConstants.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/RunningWorkflowInfo.h"
-#include "Framework/runDataProcessing.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
-#include "TF1.h"
-#include "TProfile.h"
-#include "TProfile2D.h"
-#include "TRandom3.h"
+#include <TF1.h>
+#include <TPDGCode.h>
+#include <TProfile.h>
+#include <TRandom3.h>
 
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -61,13 +60,9 @@ enum RunType {
 // Structure to handle net charge fluctuation analysis
 struct NetchargeFluctuations {
 
-  // Macro to define configurable parameters with default values and help text
-
-#define O2_DEFINE_CONFIGURABLE(NAME, TYPE, DEFAULT, HELP) Configurable<TYPE> NAME{#NAME, DEFAULT, HELP};
-
   // Services for PDG and CCDB (Calibration and Condition Database)
-  Service<o2::framework::O2DatabasePDG> pdgService; // Particle data group service
-  Service<o2::ccdb::BasicCCDBManager> ccdb;         // CCDB manager service
+  Service<o2::framework::O2DatabasePDG> pdgService{}; // Particle data group service
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};         // CCDB manager service
 
   // Random number generator for statistical fluctuations, initialized with seed 0
   TRandom3* fRndm = new TRandom3(0);
@@ -81,36 +76,53 @@ struct NetchargeFluctuations {
   // CCDB related configurations
   Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> cfgUrlCCDB{"cfgUrlCCDB", "http://alice-ccdb.cern.ch", "url of ccdb"};
-  Configurable<std::string> cfgPathCCDB{"cfgPathCCDB", "Users/n/nimalik/netcharge/p/Run3/LHC24f3d", "Path for ccdb-object"};
+  Configurable<std::string> cfgPathCCDB{"cfgPathCCDB", "Users/n/nimalik/PosNeg_cent/PbPb/LHC24g3_medium", "Path for ccdb-object"};
   Configurable<bool> cfgLoadEff{"cfgLoadEff", true, "Load efficiency"};
+  Configurable<bool> cfgEffNue{"cfgEffNue", false, "efficiency correction to nu_dyn"};
+
+  Configurable<int> cfgCentEstimator{"cfgCentEstimator", 0, "0=FT0C, 1=FT0A, 2=FT0M"};
+  Configurable<int> cut05{"cut05", 155, "0-5% boundary"};
+  Configurable<int> cut10{"cut10", 130, "5-10% boundary"};
+  Configurable<int> cut20{"cut20", 97, "10-20% boundary"};
+  Configurable<int> cut30{"cut30", 71, "20-30% boundary"};
+  Configurable<int> cut40{"cut40", 52, "30-40% boundary"};
+  Configurable<int> cut50{"cut50", 36, "40-50% boundary"};
+  Configurable<int> cut60{"cut60", 26, "50-60% boundary"};
+  Configurable<int> cut70{"cut70", 19, "60-70% boundary"};
+  Configurable<int> cut80{"cut80", 11, "70-80% boundary"};
+  Configurable<int> cut90{"cut90", 5, "80-90% boundary"};
 
   // Track and event selection cuts
   Configurable<float> vertexZcut{"vertexZcut", 10.f, "Vertex Z"};
   Configurable<float> etaCut{"etaCut", 0.8f, "Eta cut"};
-  Configurable<float> ptMinCut{"ptMinCut", 0.2, "Pt min cut"};
-  Configurable<float> ptMaxCut{"ptMaxCut", 5.0, "Pt max cut"};
-  Configurable<float> dcaXYCut{"dcaXYCut", 0.2, "DCA XY cut"};
+  Configurable<float> ptMinCut{"ptMinCut", 0.5, "Pt min cut"};
+  Configurable<float> ptMaxCut{"ptMaxCut", 3.0, "Pt max cut"};
+  Configurable<float> dcaXYCut{"dcaXYCut", 0.5, "DCA XY cut"};
   Configurable<float> dcaZCut{"dcaZCut", 2.0, "DCA Z cut"};
   Configurable<float> tpcCrossCut{"tpcCrossCut", 70., "TPC crossrows cut"};
   Configurable<float> itsChiCut{"itsChiCut", 36., "ITS chi2 cluster cut"};
   Configurable<float> tpcChiCut{"tpcChiCut", 4., "TPC chi2 cluster cut"};
   Configurable<float> centMin{"centMin", 0.0f, "cenrality min for delta eta"};
-  Configurable<float> centMax{"centMax", 10.0f, "cenrality max for delta eta"};
+  Configurable<float> centMax{"centMax", 100.0f, "cenrality max for delta eta"};
   Configurable<int> cfgNSubsample{"cfgNSubsample", 30, "Number of subsamples for Error"};
   Configurable<int> deltaEta{"deltaEta", 8, "Delta eta bin count"};
   Configurable<double> threshold{"threshold", 1e-6, "Delta eta bin count"};
+  Configurable<float> ft0Cmin{"ft0Cmin", -3.3, "FT0C min"};
+  Configurable<float> ft0Cmax{"ft0Cmax", -2.1, "FT0C max"};
+  Configurable<float> ft0Amin{"ft0Amin", 3.5, "FT0A min"};
+  Configurable<float> ft0Amax{"ft0Amax", 4.9, "FT0A max"};
 
   // Event selections
   Configurable<bool> cSel8Trig{"cSel8Trig", true, "Sel8 (T0A + T0C) Selection Run3"}; // sel8
   Configurable<bool> cInt7Trig{"cInt7Trig", true, "kINT7 MB Trigger"};                // kINT7
   Configurable<bool> cSel7Trig{"cSel7Trig", true, "Sel7 (V0A + V0C) Selection Run2"}; // sel7
-  Configurable<bool> cDcaXy{"cDcaXy", true, "Dca XY cut"};
-  Configurable<bool> cDcaZ{"cDcaZ", true, "Dca Z cut"};
-  Configurable<bool> cTpcCr{"cTpcCr", true, "tpc crossrows"};
-  Configurable<bool> cItsChi{"cItsChi", true, "ITS chi"};
-  Configurable<bool> cTpcChi{"cTpcChi", true, "TPC chi"};
-  Configurable<bool> cFT0C{"cFT0C", true, "cent FT0C"};
-  Configurable<bool> cFT0M{"cFT0M", false, "cent FT0M"};
+  Configurable<bool> cDcaXy{"cDcaXy", false, "Dca XY cut"};
+  Configurable<bool> cDcaZ{"cDcaZ", false, "Dca Z cut"};
+  Configurable<bool> cTpcCr{"cTpcCr", false, "tpc crossrows"};
+  Configurable<bool> cItsChi{"cItsChi", false, "ITS chi"};
+  Configurable<bool> cTpcChi{"cTpcChi", false, "TPC chi"};
+  Configurable<bool> cFT0C{"cFT0C", false, "cent FT0C"};
+  Configurable<bool> cFT0M{"cFT0M", true, "cent FT0M"};
 
   // Centrality binning configuration
   ConfigurableAxis centBining{"centBining", {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Centrality/Multiplicity percentile bining"};
@@ -123,29 +135,31 @@ struct NetchargeFluctuations {
   Configurable<bool> cPVcont{"cPVcont", false, "primary vertex contributor"};
 
   // Configurable to enable multiplicity correlation cuts
-  O2_DEFINE_CONFIGURABLE(cfgEvSelMultCorrelation, bool, true, "Multiplicity correlation cut")
+  Configurable<bool> cfgEvSelMultCorrelation{"cfgEvSelMultCorrelation", false, "Multiplicity correlation cut"};
 
   // Struct grouping multiplicity vs centrality/vertex cuts and related parameters
   struct : ConfigurableGroup {
 
     // Flags to enable specific multiplicity correlation cuts
-    O2_DEFINE_CONFIGURABLE(cfgMultPVT0CCutEnabled, bool, true, "Enable PV multiplicity vs T0C centrality cut")
-    O2_DEFINE_CONFIGURABLE(cfgMultGlobalFT0CCutEnabled, bool, true, "Enable globalTracks vs FT0C multiplicity cut")
-    O2_DEFINE_CONFIGURABLE(cfgMultGlobalPVCutEnabled, bool, true, "Enable globalTracks vs PV multiplicity cut")
+    Configurable<bool> cfgMultPVT0CCutEnabled{"cfgMultPVT0CCutEnabled", true, "Enable PV multiplicity vs T0C centrality cut"};
+
+    Configurable<bool> cfgMultGlobalFT0CCutEnabled{"cfgMultGlobalFT0CCutEnabled", true, "Enable globalTracks vs FT0C multiplicity cut"};
+
+    Configurable<bool> cfgMultGlobalPVCutEnabled{"cfgMultGlobalPVCutEnabled", true, "Enable globalTracks vs PV multiplicity cut"};
 
     // Parameter values for PV multiplicity vs FT0C centrality cut (polynomial coefficients, etc.)
     Configurable<std::vector<double>> cfgMultPVT0CCutPars{"cfgMultPVT0CCutPars",
-                                                          std::vector<double>{30.434, -0.917137, 0.0185032, -0.000198425, 7.94381e-07, 13.7406, -0.282656, 0.00556147, -6.32766e-05, 2.51648e-07},
+                                                          std::vector<double>{33.0701, -0.693961, 0.00849006, -7.34182e-05, 2.94586e-07, 12.612, -0.187536, 0.00312137, -4.095e-05, 1.86588e-07},
                                                           "PV multiplicity vs T0C centrality cut parameter values"};
 
     // Parameter values for globalTracks vs FT0C multiplicity cut
     Configurable<std::vector<double>> cfgMultGlobalFT0CCutPars{"cfgMultGlobalFT0CCutPars",
-                                                               std::vector<double>{18.9628, -0.576466, 0.0117324, -0.000126086, 5.05365e-07, 8.99921, -0.188022, 0.0037089, -4.20275e-05, 1.68234e-07},
+                                                               std::vector<double>{22.3547, -0.473276, 0.00577918, -4.9075e-05, 1.94191e-07, 9.01568, -0.129639, 0.00200946, -2.61436e-05, 1.21314e-07},
                                                                "globalTracks vs FT0C cut parameter values"};
 
     // Parameter values for globalTracks vs PV multiplicity cut
     Configurable<std::vector<double>> cfgMultGlobalPVCutPars{"cfgMultGlobalPVCutPars",
-                                                             std::vector<double>{0.148031, 0.616699, 0.603083, 0.112751, -0.0013846, 8.38211e-06},
+                                                             std::vector<double>{0.00843995, 0.675629, 0.71639, 0.0977879, -0.00124996, 8.00627e-06},
                                                              "globalTracks vs PV cut parameter values"};
 
     // Local vectors to store the above parameters
@@ -164,7 +178,10 @@ struct NetchargeFluctuations {
   } cfgFunCoeff;
 
   // Histogram pointer for CCDB efficiency
-  TH1D* efficiency = nullptr;
+  // TH1D* efficiency = nullptr;
+
+  TH2F* efficiencyPos = nullptr;
+  TH2F* efficiencyNeg = nullptr;
 
   // Filters for selecting collisions and tracks
   Filter collisionFilter = nabs(aod::collision::posZ) <= vertexZcut;
@@ -199,7 +216,8 @@ struct NetchargeFluctuations {
     const AxisSpec phiAxis = {70, 0, 7, "#phi "};
     const AxisSpec ptAxis = {70, 0.0, 7.0, "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec etaAxis = {20, -1., 1., "#eta"};
-    const AxisSpec deltaEtaAxis = {9, 0, 1.8, "#eta"};
+    const AxisSpec deltaEtaAxis = {9, 0, 1.8, "#delta#eta"};
+    const AxisSpec deltaEta1Axis = {8, 0, 1.6, "#delta#eta"};
     const AxisSpec centAxis = {100, 0., 100., "centrality"};
     const AxisSpec multAxis = {100000, 0., 100000., "FT0M Amplitude"};
     const AxisSpec tpcChiAxis = {700, 0., 7., "Chi2"};
@@ -210,7 +228,7 @@ struct NetchargeFluctuations {
     const AxisSpec nchAxis = {5000, 0, 5000, "Nch"};
     const AxisSpec nch1Axis = {1500, 0, 1500, "Nch"};
     const AxisSpec nchpAxis = {50000, 0, 50000, "Nch"};
-    const AxisSpec cent1Axis{centBining, "Multiplicity percentile from FT0M (%)"};
+    const AxisSpec cent1Axis{{0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Multiplicity percentile from FT0M (%)"};
 
     // Subsample axis (used for error estimation from subsamples)
     auto noSubsample = static_cast<int>(cfgNSubsample);
@@ -218,6 +236,12 @@ struct NetchargeFluctuations {
     AxisSpec subsampleAxis = {noSubsample, 0.0, maxSubsample, "subsample no."};
 
     // Add QA histograms
+    //
+    histogramRegistry.add("MCResponse/hNrecVsNgen",
+                          "Reconstructed vs generated multiplicity;"
+                          "N_{ch}^{gen};N_{ch}^{rec}",
+                          kTH2F, {AxisSpec{1000, 0, 1000}, AxisSpec{1000, 0, 1000}});
+    histogramRegistry.add("event/hNITSTPCvsNITS", "ITS-TPC tracks vs ITS tracks;N_{ITS};N_{ITS+TPC}", kTH2F, {{4000, 0, 4000}, {4000, 0, 4000}});
     histogramRegistry.add("QA/hVtxZ_before", "", kTH1F, {vtxzAxis});
     histogramRegistry.add("QA/hDcaXY_before", "", kTH1F, {dcaAxis});
     histogramRegistry.add("QA/hphi", "", kTH1F, {phiAxis});
@@ -243,6 +267,10 @@ struct NetchargeFluctuations {
     histogramRegistry.add("QA/hCentrality", "", kTH1F, {centAxis});
     histogramRegistry.add("QA/hMultiplicity", "", kTH1F, {multAxis});
 
+    histogramRegistry.add("cent/multFT0C", "", kTH1F, {nchAxis});
+    histogramRegistry.add("cent/multFT0A", "", kTH1F, {nchAxis});
+    histogramRegistry.add("cent/multFT0M", "", kTH1F, {nchAxis});
+
     histogramRegistry.add("gen/hVtxZ_before", "", kTH1F, {vtxzAxis});
     histogramRegistry.add("gen/hVtxZ_after", "", kTH1F, {vtxzAxis});
     histogramRegistry.add("gen/hPt", "", kTH1F, {ptAxis});
@@ -259,7 +287,9 @@ struct NetchargeFluctuations {
     histogramRegistry.add("gen/cent_neg_sq", "cent vs sqfneg", kTProfile, {cent1Axis});
     histogramRegistry.add("gen/cent_posneg", "cent vs fpos*fneg", kTProfile, {cent1Axis});
     histogramRegistry.add("gen/cent_nch", "cent vs nch", kTProfile, {cent1Axis});
+    histogramRegistry.add("gen/cent_nchTotal", "cent vs nch", kTH2F, {cent1Axis, nchAxis});
     histogramRegistry.add("gen/nch", "", kTH1F, {nchAxis});
+    histogramRegistry.add("gen/nchTotal", "", kTH1F, {nchAxis});
     histogramRegistry.add("gen/delta_eta_eta", "delta_eta ", kTH1F, {etaAxis});
     histogramRegistry.add("gen/delta_eta_pos", "delta_eta vs fpos ", kTProfile, {deltaEtaAxis});
     histogramRegistry.add("gen/delta_eta_neg", "delta_eta vs fneg ", kTProfile, {deltaEtaAxis});
@@ -287,17 +317,16 @@ struct NetchargeFluctuations {
     histogramRegistry.add("data/cent_posneg", "cent vs fpos*fneg", kTProfile, {cent1Axis});
     histogramRegistry.add("data/hPt_cor", "", kTH1F, {ptAxis});
     histogramRegistry.add("data/hEta_cor", "", kTH1F, {etaAxis});
-    histogramRegistry.add("data/cent_nchTotal", "cent vs nchTotal", kTProfile, {cent1Axis});
-    histogramRegistry.add("data/cent_nchTotalCor", "cent vs nchTotalCor", kTProfile, {cent1Axis});
     histogramRegistry.add("data/nch_nchCor", "", kTProfile, {nchAxis});
     histogramRegistry.add("data/nchCor", "", kTH1F, {nchAxis});
     histogramRegistry.add("data/cent_nchCor", "", kTProfile, {cent1Axis});
     histogramRegistry.add("data/cent_pos_cor", "", kTProfile, {cent1Axis});
     histogramRegistry.add("data/cent_neg_cor", "", kTProfile, {cent1Axis});
-    histogramRegistry.add("data/delta_eta_cent", "Centrality", kTH1F, {cent1Axis});
+    histogramRegistry.add("data/delta_eta_cent", "Centrality", kTH1F, {centAxis});
     histogramRegistry.add("data/delta_eta_eta", "eta", kTH1F, {etaAxis});
     histogramRegistry.add("data/delta_eta_nchTotal", "delta_eta vs nchTotal", kTProfile, {deltaEtaAxis});
     histogramRegistry.add("data/delta_eta_nch", "delta_eta vs nch", kTProfile, {deltaEtaAxis});
+    histogramRegistry.add("data/delta_eta_nch1", "delta_eta vs nch", kTH2F, {deltaEta1Axis, nchAxis});
     histogramRegistry.add("data/delta_eta_nchCor", "delta_eta vs nchCor", kTProfile, {deltaEtaAxis});
     histogramRegistry.add("data/delta_eta_pos", "delta_eta vs fpos", kTProfile, {deltaEtaAxis});
     histogramRegistry.add("data/delta_eta_neg", "delta_eta vs fneg", kTProfile, {deltaEtaAxis});
@@ -345,6 +374,23 @@ struct NetchargeFluctuations {
     histogramRegistry.add("QA/hNchGlobal", "", kTH1F, {nchAxis});
     histogramRegistry.add("QA/hNchPV", "", kTH1F, {nchAxis});
 
+    histogramRegistry.add("eff/hPt_np_gen", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/hPt_hEta_np_gen", "", kTH2F, {ptAxis, etaAxis});
+    histogramRegistry.add("eff/hPt_nm_gen", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/hPt_hEta_nm_gen", "", kTH2F, {ptAxis, etaAxis});
+    histogramRegistry.add("eff/cent/hPt_np_gen", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/cent/hPt_hEta_np_gen", "", kTH2F, {ptAxis, etaAxis});
+    histogramRegistry.add("eff/cent/hPt_nm_gen", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/cent/hPt_hEta_nm_gen", "", kTH2F, {ptAxis, etaAxis});
+    histogramRegistry.add("eff/hPt_np", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/hPt_hEta_np", "", kTH2F, {ptAxis, etaAxis});
+    histogramRegistry.add("eff/hPt_nm", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/hPt_hEta_nm", "", kTH2F, {ptAxis, etaAxis});
+    histogramRegistry.add("eff/cent/hPt_np", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/cent/hPt_hEta_np", "", kTH2F, {ptAxis, etaAxis});
+    histogramRegistry.add("eff/cent/hPt_nm", "", kTH1F, {ptAxis});
+    histogramRegistry.add("eff/cent/hPt_hEta_nm", "", kTH2F, {ptAxis, etaAxis});
+
     // QA histograms for multiplicity correlations
     histogramRegistry.add("MultCorrelationPlots/globalTracks_PV_bef", "", {HistType::kTH2D, {nchAxis, nchAxis}});
     histogramRegistry.add("MultCorrelationPlots/globalTracks_FT0C_bef", "", {HistType::kTH2D, {centAxis, nchAxis}});
@@ -363,16 +409,15 @@ struct NetchargeFluctuations {
 
     cfgFunCoeff.fMultPVT0CCutLow =
       new TF1("fMultPVT0CCutLow",
-              "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x - 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)",
-              0, 100);
-    cfgFunCoeff.fMultPVT0CCutLow->SetParameters(&(cfgFunCoeff.multPVT0CCutPars[0]));
+              "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x - 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)", 0, 100);
+    cfgFunCoeff.fMultPVT0CCutLow->SetParameters(cfgFunCoeff.multPVT0CCutPars.data());
 
     // Upper cut function: 4th-order polynomial plus 3.5 sigma deviation
     cfgFunCoeff.fMultPVT0CCutHigh =
       new TF1("fMultPVT0CCutHigh",
               "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x + 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)",
               0, 100);
-    cfgFunCoeff.fMultPVT0CCutHigh->SetParameters(&(cfgFunCoeff.multPVT0CCutPars[0]));
+    cfgFunCoeff.fMultPVT0CCutHigh->SetParameters(cfgFunCoeff.multPVT0CCutPars.data());
 
     // --- Initialize globalTracks vs FT0C multiplicity cut functions ---
     // Lower cut function
@@ -380,14 +425,14 @@ struct NetchargeFluctuations {
       new TF1("fMultGlobalFT0CCutLow",
               "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x - 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)",
               0, 100);
-    cfgFunCoeff.fMultGlobalFT0CCutLow->SetParameters(&(cfgFunCoeff.multGlobalFT0CPars[0]));
+    cfgFunCoeff.fMultGlobalFT0CCutLow->SetParameters(cfgFunCoeff.multGlobalFT0CPars.data());
 
     // Upper cut function
     cfgFunCoeff.fMultGlobalFT0CCutHigh =
       new TF1("fMultGlobalFT0CCutHigh",
               "[0]+[1]*x+[2]*x*x+[3]*x*x*x+[4]*x*x*x*x + 3.5*([5]+[6]*x+[7]*x*x+[8]*x*x*x+[9]*x*x*x*x)",
               0, 100);
-    cfgFunCoeff.fMultGlobalFT0CCutHigh->SetParameters(&(cfgFunCoeff.multGlobalFT0CPars[0]));
+    cfgFunCoeff.fMultGlobalFT0CCutHigh->SetParameters(cfgFunCoeff.multGlobalFT0CPars.data());
 
     // --- Initialize globalTracks vs PV multiplicity cut functions ---
     // Lower cut: linear + cubic term minus 3.5 sigma
@@ -396,14 +441,14 @@ struct NetchargeFluctuations {
       new TF1("fMultGlobalPVCutLow",
               "[0]+[1]*x - 3.5*([2]+[3]*x+[4]*x*x+[5]*x*x*x)",
               0, 100);
-    cfgFunCoeff.fMultGlobalPVCutLow->SetParameters(&(cfgFunCoeff.multGlobalPVCutPars[0]));
+    cfgFunCoeff.fMultGlobalPVCutLow->SetParameters(cfgFunCoeff.multGlobalPVCutPars.data());
 
     // Upper cut: linear + cubic term plus 3.5 sigma
     cfgFunCoeff.fMultGlobalPVCutHigh =
       new TF1("fMultGlobalPVCutHigh",
               "[0]+[1]*x + 3.5*([2]+[3]*x+[4]*x*x+[5]*x*x*x)",
               0, 100);
-    cfgFunCoeff.fMultGlobalPVCutHigh->SetParameters(&(cfgFunCoeff.multGlobalPVCutPars[0]));
+    cfgFunCoeff.fMultGlobalPVCutHigh->SetParameters(cfgFunCoeff.multGlobalPVCutPars.data());
 
     // --- Load efficiency histogram from CCDB
     if (cfgLoadEff) {
@@ -411,10 +456,12 @@ struct NetchargeFluctuations {
       ccdb->setCaching(true);
       ccdb->setLocalObjectValidityChecking();
 
-      TList* list = ccdb->getForTimeStamp<TList>(cfgPathCCDB.value, -1);
-      efficiency = reinterpret_cast<TH1D*>(list->FindObject("efficiency_Run3"));
+      auto* list = ccdb->getForTimeStamp<TList>(cfgPathCCDB.value, 1);
+      efficiencyPos = dynamic_cast<TH2F*>(list->FindObject("efficiency_Pos"));
+      efficiencyNeg = dynamic_cast<TH2F*>(list->FindObject("efficiency_Neg"));
+
       // Log fatal error if efficiency histogram is not found
-      if (!efficiency) {
+      if (!efficiencyPos || !efficiencyNeg) {
         LOGF(info, "FATAL!! Could not find required histograms in CCDB");
       }
     }
@@ -424,26 +471,31 @@ struct NetchargeFluctuations {
   {
     if (cfgFunCoeff.cfgMultPVT0CCutEnabled) {
 
-      if (pvTrack < cfgFunCoeff.fMultPVT0CCutLow->Eval(centrality))
+      if (pvTrack < cfgFunCoeff.fMultPVT0CCutLow->Eval(centrality)) {
         return false;
-      if (pvTrack > cfgFunCoeff.fMultPVT0CCutHigh->Eval(centrality))
+      }
+      if (pvTrack > cfgFunCoeff.fMultPVT0CCutHigh->Eval(centrality)) {
         return false;
+      }
     }
-
     if (cfgFunCoeff.cfgMultGlobalFT0CCutEnabled) {
 
-      if (globalNch < cfgFunCoeff.fMultGlobalFT0CCutLow->Eval(centrality))
+      if (globalNch < cfgFunCoeff.fMultGlobalFT0CCutLow->Eval(centrality)) {
         return false;
-      if (globalNch > cfgFunCoeff.fMultGlobalFT0CCutHigh->Eval(centrality))
+      }
+      if (globalNch > cfgFunCoeff.fMultGlobalFT0CCutHigh->Eval(centrality)) {
         return false;
+      }
     }
 
     if (cfgFunCoeff.cfgMultGlobalPVCutEnabled) {
 
-      if (globalNch < cfgFunCoeff.fMultGlobalPVCutLow->Eval(pvTrack))
+      if (globalNch < cfgFunCoeff.fMultGlobalPVCutLow->Eval(pvTrack)) {
         return false;
-      if (globalNch > cfgFunCoeff.fMultGlobalPVCutHigh->Eval(pvTrack))
+      }
+      if (globalNch > cfgFunCoeff.fMultGlobalPVCutHigh->Eval(pvTrack)) {
         return false;
+      }
     }
 
     return true;
@@ -453,8 +505,9 @@ struct NetchargeFluctuations {
   bool selCollision(C const& coll, float& cent, float& mult)
   {
 
-    if (std::abs(coll.posZ()) >= vertexZcut)
+    if (std::abs(coll.posZ()) >= vertexZcut) {
       return false;
+    }
     if constexpr (run == kRun3) {
       if (cSel8Trig && !coll.sel8()) {
         return false;
@@ -478,18 +531,24 @@ struct NetchargeFluctuations {
       mult = coll.multFV0M();    // multiplicity for run2
     }
 
-    if (cNoItsROBorder && !coll.selection_bit(aod::evsel::kNoITSROFrameBorder))
+    if (cNoItsROBorder && !coll.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
       return false;
-    if (cTFBorder && !coll.selection_bit(aod::evsel::kNoTimeFrameBorder))
+    }
+    if (cTFBorder && !coll.selection_bit(aod::evsel::kNoTimeFrameBorder)) {
       return false;
-    if (cPileupReject && !coll.selection_bit(aod::evsel::kNoSameBunchPileup))
+    }
+    if (cPileupReject && !coll.selection_bit(aod::evsel::kNoSameBunchPileup)) {
       return false;
-    if (cZVtxTimeDiff && !coll.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV))
+    }
+    if (cZVtxTimeDiff && !coll.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)) {
       return false;
-    if (cItsTpcVtx && !coll.selection_bit(aod::evsel::kIsVertexITSTPC))
+    }
+    if (cItsTpcVtx && !coll.selection_bit(aod::evsel::kIsVertexITSTPC)) {
       return false;
-    if (cfgUseGoodItsLayerAllCut && !(coll.selection_bit(aod::evsel::kIsGoodITSLayersAll)))
+    }
+    if (cfgUseGoodItsLayerAllCut && !(coll.selection_bit(aod::evsel::kIsGoodITSLayersAll))) {
       return false;
+    }
 
     return true;
   }
@@ -525,40 +584,62 @@ struct NetchargeFluctuations {
   template <typename T>
   bool selTrack(T const& track)
   {
-    if (!track.isGlobalTrack())
+    if (!track.isGlobalTrack()) {
       return false;
-    if (cPVcont && !track.isPVContributor())
+    }
+    if (cPVcont && !track.isPVContributor()) {
       return false;
-    if (std::fabs(track.eta()) >= etaCut)
+    }
+    if (std::fabs(track.eta()) >= etaCut) {
       return false;
-    if (track.pt() <= ptMinCut || track.pt() >= ptMaxCut)
+    }
+    if (track.pt() <= ptMinCut || track.pt() >= ptMaxCut) {
       return false;
-    if (track.sign() == 0)
+    }
+    if (track.sign() == 0) {
       return false;
-    if (cDcaXy && std::fabs(track.dcaXY()) >= dcaXYCut)
+    }
+    if (cDcaXy && std::fabs(track.dcaXY()) >= dcaXYCut) {
       return false;
-    if (cDcaZ && std::fabs(track.dcaZ()) >= dcaZCut)
+    }
+    if (cDcaZ && std::fabs(track.dcaZ()) >= dcaZCut) {
       return false;
-    if (cTpcCr && track.tpcNClsCrossedRows() <= tpcCrossCut)
+    }
+    if (cTpcCr && track.tpcNClsCrossedRows() <= tpcCrossCut) {
       return false;
-    if (cItsChi && track.itsChi2NCl() >= itsChiCut)
+    }
+    if (cItsChi && track.itsChi2NCl() >= itsChiCut) {
       return false;
-    if (cTpcChi && track.tpcChi2NCl() >= tpcChiCut)
+    }
+    if (cTpcChi && track.tpcChi2NCl() >= tpcChiCut) {
       return false;
+    }
 
     return true;
   }
 
-  double getEfficiency(float pt, TH1D* hEff)
+  double getEfficiency(float pt, float eta, int sign)
   {
+    TH2F* hEff = nullptr;
+
+    if (sign > 0) {
+      hEff = efficiencyPos;
+    } else if (sign < 0) {
+      hEff = efficiencyNeg;
+    }
+
     if (!hEff) {
       return 1e-6;
     }
-    int bin = hEff->GetXaxis()->FindBin(pt);
-    if (bin < 1 || bin > hEff->GetNbinsX()) {
-      return 1e-6;
+    int binx = hEff->GetXaxis()->FindBin(pt);
+    int biny = hEff->GetYaxis()->FindBin(eta);
+
+    if (binx < 1 || binx > hEff->GetNbinsX() ||
+        biny < 1 || biny > hEff->GetNbinsY()) {
+      return -1;
     }
-    double eff = hEff->GetBinContent(bin);
+
+    double eff = hEff->GetBinContent(binx, biny);
     return eff;
   }
 
@@ -602,7 +683,7 @@ struct NetchargeFluctuations {
       return;
     }
 
-    float globalNch = tracks.size();
+    auto globalNch = tracks.size();
     float pvTrack = coll.multNTracksPV();
 
     histogramRegistry.fill(HIST("QA/hCentFT0C"), cent);
@@ -624,20 +705,34 @@ struct NetchargeFluctuations {
     histogramRegistry.fill(HIST("QA/hMultiplicity"), mult);
 
     int fpos = 0, fneg = 0, posneg = 0, termn = 0, termp = 0;
-    int nch = 0, nchTotal = 0;
-    double posWeight = 0, negWeight = 0, nchCor = 0, nchTotalCor = 0;
+    double fposW = 0, fnegW = 0, fposW2 = 0.0, fnegW2 = 0.0;
+    double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
+    int nch = 0;
+    double nchCor = 0;
+    int nITS = 0;
+    int nITSTPC = 0;
     for (const auto& track : tracks) {
 
-      double eff = getEfficiency(track.pt(), efficiency);
-      if (eff < threshold)
+      fillBeforeQA(track);
+      if (!selTrack(track)) {
         continue;
+      }
+
+      if (track.hasITS()) {
+        nITS++;
+      }
+      if (track.hasITS() && track.hasTPC()) {
+        nITSTPC++;
+      }
+
+      histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
+
+      double eff = getEfficiency(track.pt(), track.eta(), track.sign());
+      if (eff < threshold) {
+        continue;
+      }
       double weight = 1.0 / eff;
 
-      fillBeforeQA(track);
-      nchTotal += 1;
-      nchTotalCor += weight;
-      if (!selTrack(track))
-        continue;
       nch += 1;
       fillAfterQA(track);
       histogramRegistry.fill(HIST("QA/cent_hEta"), cent, track.eta());
@@ -645,28 +740,43 @@ struct NetchargeFluctuations {
       histogramRegistry.fill(HIST("data/hPt_cor"), track.pt(), weight);
       histogramRegistry.fill(HIST("data/hEta_cor"), track.eta(), weight);
 
+      if (track.sign() == 1) {
+        histogramRegistry.fill(HIST("eff/hPt_np"), track.pt());
+      } else if (track.sign() == -1) {
+        histogramRegistry.fill(HIST("eff/hPt_nm"), track.pt());
+      }
+
       nchCor += weight;
       if (track.sign() == 1) {
         fpos += 1;
-        posWeight += weight;
+        fposW += weight;
+        fposW2 += weight * weight;
       } else if (track.sign() == -1) {
         fneg += 1;
-        negWeight += weight;
+        fnegW += weight;
+        fnegW2 += weight * weight;
       }
-
     } // track
     termp = fpos * (fpos - 1);
     termn = fneg * (fneg - 1);
     posneg = fpos * fneg;
 
-    histogramRegistry.fill(HIST("data/cent_nchTotal"), cent, nchTotal);
-    histogramRegistry.fill(HIST("data/cent_nchTotalCor"), cent, nchTotalCor);
+    termpW = fposW * fposW - fposW2;
+    termnW = fnegW * fnegW - fnegW2;
+    posnegW = fposW * fnegW;
+
     histogramRegistry.fill(HIST("data/nch_nchCor"), nch, nchCor);
     histogramRegistry.fill(HIST("data/nchCor"), nchCor);
     histogramRegistry.fill(HIST("data/cent_nchCor"), cent, nchCor);
-    histogramRegistry.fill(HIST("data/cent_pos_cor"), cent, posWeight);
-    histogramRegistry.fill(HIST("data/cent_neg_cor"), cent, negWeight);
-    fillHistograms(nch, cent, fpos, fneg, posneg, termp, termn);
+    histogramRegistry.fill(HIST("data/cent_nch"), cent, nch);
+    histogramRegistry.fill(HIST("data/cent_pos_cor"), cent, fposW);
+    histogramRegistry.fill(HIST("data/cent_neg_cor"), cent, fnegW);
+
+    if (cfgEffNue) {
+      fillHistograms(nchCor, cent, fposW, fnegW, posnegW, termpW, termnW);
+    } else {
+      fillHistograms(nch, cent, fpos, fneg, posneg, termp, termn);
+    }
   }
 
   template <RunType run, typename C, typename T, typename M, typename P>
@@ -683,8 +793,8 @@ struct NetchargeFluctuations {
       return;
     }
 
-    int globalNch = inputTracks.size();
-    int pvTrack = coll.multNTracksPV();
+    auto globalNch = inputTracks.size();
+    float pvTrack = coll.multNTracksPV();
 
     histogramRegistry.fill(HIST("QA/hCentFT0C"), cent);
     histogramRegistry.fill(HIST("QA/hNchGlobal"), globalNch);
@@ -706,75 +816,143 @@ struct NetchargeFluctuations {
     histogramRegistry.fill(HIST("QA/hMultiplicity"), mult);
 
     int fpos = 0, fneg = 0, posneg = 0, termn = 0, termp = 0;
-    int nch = 0, nchCor = 0;
-    double posRecWeight = 0, negRecWeight = 0;
+    double fposW = 0.0, fnegW = 0.0, fposW2 = 0.0, fnegW2 = 0.0;
+    double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
+    int nch = 0;
+    double nchCor = 0.0;
+    int nITS = 0;
+    int nITSTPC = 0;
 
     for (const auto& track : inputTracks) {
       fillBeforeQA(track);
-      if (!selTrack(track))
+      if (!selTrack(track)) {
         continue;
+      }
+
+      if (track.hasITS()) {
+        nITS++;
+      }
+      if (track.hasITS() && track.hasTPC()) {
+        nITSTPC++;
+      }
+
+      histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
+
       nch += 1;
       fillAfterQA(track);
+
+      if (track.sign() == 1) {
+        histogramRegistry.fill(HIST("eff/hPt_np"), track.pt());
+        histogramRegistry.fill(HIST("eff/hPt_hEta_np"), track.pt(), track.eta());
+        if (cent >= centMin && cent < centMax) {
+          histogramRegistry.fill(HIST("eff/cent/hPt_np"), track.pt());
+          histogramRegistry.fill(HIST("eff/cent/hPt_hEta_np"), track.pt(), track.eta());
+        }
+      } else if (track.sign() == -1) {
+        histogramRegistry.fill(HIST("eff/hPt_nm"), track.pt());
+        histogramRegistry.fill(HIST("eff/hPt_hEta_nm"), track.pt(), track.eta());
+        if (cent >= centMin && cent < centMax) {
+          histogramRegistry.fill(HIST("eff/cent/hPt_nm"), track.pt());
+          histogramRegistry.fill(HIST("eff/cent/hPt_hEta_nm"), track.pt(), track.eta());
+        }
+      }
+
       histogramRegistry.fill(HIST("QA/cent_hEta"), cent, track.eta());
       histogramRegistry.fill(HIST("QA/cent_hPt"), cent, track.pt());
 
-      double eff = getEfficiency(track.pt(), efficiency);
-      if (eff < threshold)
+      double eff = getEfficiency(track.pt(), track.eta(), track.sign());
+      if (eff < threshold) {
         continue;
+      }
       double weight = 1.0 / eff;
       histogramRegistry.fill(HIST("data/hPt_cor"), track.pt(), weight);
       histogramRegistry.fill(HIST("data/hEta_cor"), track.eta(), weight);
 
       if (track.sign() == 1) {
         fpos += 1;
-        posRecWeight += weight;
+        fposW += weight;
+        fposW2 += weight * weight;
       } else if (track.sign() == -1) {
         fneg += 1;
-        negRecWeight += weight;
+        fnegW += weight;
+        fnegW2 += weight * weight;
       }
-      nchCor = posRecWeight + negRecWeight;
+      nchCor += weight;
     } // track
     termp = fpos * (fpos - 1);
     termn = fneg * (fneg - 1);
     posneg = fpos * fneg;
+
+    termpW = fposW * fposW - fposW2;
+    termnW = fnegW * fnegW - fnegW2;
+    posnegW = fposW * fnegW;
+
     histogramRegistry.fill(HIST("data/nch_nchCor"), nch, nchCor);
     histogramRegistry.fill(HIST("data/nchCor"), nchCor);
     histogramRegistry.fill(HIST("data/cent_nchCor"), cent, nchCor);
-    histogramRegistry.fill(HIST("data/cent_pos_cor"), cent, posRecWeight);
-    histogramRegistry.fill(HIST("data/cent_neg_cor"), cent, negRecWeight);
+    histogramRegistry.fill(HIST("data/cent_nch"), cent, nch);
+    histogramRegistry.fill(HIST("data/cent_pos_cor"), cent, fposW);
+    histogramRegistry.fill(HIST("data/cent_neg_cor"), cent, fnegW);
 
-    fillHistograms(nch, cent, fpos, fneg, posneg, termp, termn);
+    if (cfgEffNue) {
+      fillHistograms(nchCor, cent, fposW, fnegW, posnegW, termpW, termnW);
+    } else {
+      fillHistograms(nch, cent, fpos, fneg, posneg, termp, termn);
+    }
 
     int posGen = 0, negGen = 0, posNegGen = 0, termNGen = 0, termPGen = 0, nchGen = 0;
 
     const auto& mccolgen = coll.template mcCollision_as<aod::McCollisions>();
-    if (std::abs(mccolgen.posZ()) >= vertexZcut)
+    if (std::abs(mccolgen.posZ()) >= vertexZcut) {
       return;
+    }
     const auto& mcpartgen = mcParticles.sliceByCached(aod::mcparticle::mcCollisionId, mccolgen.globalIndex(), cache);
     histogramRegistry.fill(HIST("gen/hVtxZ_after"), mccolgen.posZ());
     for (const auto& mcpart : mcpartgen) {
-      if (std::fabs(mcpart.eta()) >= etaCut)
+      if (std::fabs(mcpart.eta()) >= etaCut) {
         continue;
-      if (!mcpart.isPhysicalPrimary())
+      }
+      if (!mcpart.isPhysicalPrimary()) {
         continue;
+      }
       int pid = mcpart.pdgCode();
-      auto sign = 0;
+      int sign = 0;
       auto* pd = pdgService->GetParticle(pid);
       if (pd != nullptr) {
-        sign = pd->Charge() / 3.;
+        sign = static_cast<int>(pd->Charge() / 3.0);
       }
-      if (sign == 0)
+      if (sign == 0) {
         continue;
+      }
       if (std::abs(pid) != kElectron &&
           std::abs(pid) != kMuonMinus &&
           std::abs(pid) != kPiPlus &&
           std::abs(pid) != kKPlus &&
-          std::abs(pid) != kProton)
+          std::abs(pid) != kProton) {
         continue;
-      if (std::fabs(mcpart.eta()) >= etaCut)
+      }
+      if (std::fabs(mcpart.eta()) >= etaCut) {
         continue;
-      if ((mcpart.pt() <= ptMinCut) || (mcpart.pt() >= ptMaxCut))
+      }
+      if ((mcpart.pt() <= ptMinCut) || (mcpart.pt() >= ptMaxCut)) {
         continue;
+      }
+      if (sign == 1) {
+        histogramRegistry.fill(HIST("eff/hPt_np_gen"), mcpart.pt());
+        histogramRegistry.fill(HIST("eff/hPt_hEta_np_gen"), mcpart.pt(), mcpart.eta());
+        if (cent >= centMin && cent < centMax) {
+          histogramRegistry.fill(HIST("eff/cent/hPt_np_gen"), mcpart.pt());
+          histogramRegistry.fill(HIST("eff/cent/hPt_hEta_np_gen"), mcpart.pt(), mcpart.eta());
+        }
+
+      } else if (sign == -1) {
+        histogramRegistry.fill(HIST("eff/hPt_nm_gen"), mcpart.pt());
+        histogramRegistry.fill(HIST("eff/hPt_hEta_nm_gen"), mcpart.pt(), mcpart.eta());
+        if (cent >= centMin && cent < centMax) {
+          histogramRegistry.fill(HIST("eff/cent/hPt_nm_gen"), mcpart.pt());
+          histogramRegistry.fill(HIST("eff/cent/hPt_hEta_nm_gen"), mcpart.pt(), mcpart.eta());
+        }
+      }
       histogramRegistry.fill(HIST("gen/hPt"), mcpart.pt());
       histogramRegistry.fill(HIST("gen/cent_hPt"), cent, mcpart.pt());
       histogramRegistry.fill(HIST("gen/hEta"), mcpart.eta());
@@ -792,6 +970,8 @@ struct NetchargeFluctuations {
     termPGen = posGen * (posGen - 1);
     termNGen = negGen * (negGen - 1);
     posNegGen = posGen * negGen;
+
+    histogramRegistry.fill(HIST("MCResponse/hNrecVsNgen"), nchGen, nch);
     histogramRegistry.fill(HIST("gen/cent_pos"), cent, posGen);
     histogramRegistry.fill(HIST("gen/cent_neg"), cent, negGen);
     histogramRegistry.fill(HIST("gen/cent_termp"), cent, termPGen);
@@ -819,73 +999,121 @@ struct NetchargeFluctuations {
   void calculationDeltaEta(C const& coll, T const& tracks, float deta1, float deta2)
   {
     float cent = -1, mult = -1;
-    if (!selCollision<run>(coll, cent, mult))
+    if (!selCollision<run>(coll, cent, mult)) {
       return;
+    }
 
-    int globalNch = tracks.size();
-    int pvTrack = coll.multNTracksPV();
-    if (cfgEvSelMultCorrelation && !eventSelected(globalNch, pvTrack, cent))
-      return;
+    auto globalNch = tracks.size();
+    float pvTrack = coll.multNTracksPV();
 
-    if (!(cent >= centMin && cent < centMax))
+    if (cfgEvSelMultCorrelation && !eventSelected(globalNch, pvTrack, cent)) {
       return;
+    }
+
+    if (cent < centMin || cent >= centMax) {
+      return;
+    }
+
     histogramRegistry.fill(HIST("data/delta_eta_cent"), cent);
 
-    int fpos = 0, fneg = 0, posneg = 0, termn = 0, termp = 0, nch = 0, nchTotal = 0;
-    double nchCor = 0, posWeight = 0, negWeight = 0;
-    for (const auto& track : tracks) {
-      nchTotal += 1;
-      if (!selTrack(track))
-        continue;
-      nch += 1;
-      double eff = getEfficiency(track.pt(), efficiency);
-      if (eff < threshold)
-        continue;
-      double weight = 1.0 / eff;
-      nchCor += weight;
-      double eta = track.eta();
-      if (eta < deta1 || eta > deta2)
-        continue;
+    int fpos = 0, fneg = 0, termp = 0, termn = 0, posneg = 0;
+    double fposW = 0.0, fnegW = 0.0;
+    double fposW2 = 0.0, fnegW2 = 0.0;
+    double termpW = 0.0, termnW = 0.0, posnegW = 0.0;
 
-      histogramRegistry.fill(HIST("data/delta_eta_eta"), eta);
+    int nch = 0;
+    double nchCor = 0.0;
+
+    for (const auto& track : tracks) {
+
+      if (!selTrack(track)) {
+        continue;
+      }
+
+      double eta = track.eta();
+      if (eta < deta1 || eta > deta2) {
+        continue;
+      }
+
+      double eff = getEfficiency(track.pt(), track.eta(), track.sign());
+      if (eff < threshold) {
+        continue;
+      }
+
+      double weight = 1.0 / eff;
+
+      nch += 1;
+
+      nchCor += weight;
+
+      if (!(nch > 4))
+        continue; // nch condition
 
       if (track.sign() == 1) {
-        fpos++;
-        posWeight += weight;
+        fpos += 1;
+        fposW += weight;
+        fposW2 += weight * weight;
       } else if (track.sign() == -1) {
-        fneg++;
-        negWeight += weight;
+        fneg += 1;
+        fnegW += weight;
+        fnegW2 += weight * weight;
       }
     }
+
     termp = fpos * (fpos - 1);
     termn = fneg * (fneg - 1);
     posneg = fpos * fneg;
 
-    float deltaEtaWidth = deta2 - deta1 + 1e-5f;
+    termpW = fposW * fposW - fposW2;
+    termnW = fnegW * fnegW - fnegW2;
+    posnegW = fposW * fnegW;
 
-    histogramRegistry.fill(HIST("data/delta_eta_nchTotal"), deltaEtaWidth, nchTotal);
+    float deltaEtaWidth = deta2 - deta1 - 0.1f;
+
     histogramRegistry.fill(HIST("data/delta_eta_nch"), deltaEtaWidth, nch);
+    histogramRegistry.fill(HIST("data/delta_eta_nch1"), deltaEtaWidth, nch);
     histogramRegistry.fill(HIST("data/delta_eta_nchCor"), deltaEtaWidth, nchCor);
-    histogramRegistry.fill(HIST("data/delta_eta_pos"), deltaEtaWidth, fpos);
-    histogramRegistry.fill(HIST("data/delta_eta_pos_cor"), deltaEtaWidth, posWeight);
-    histogramRegistry.fill(HIST("data/delta_eta_neg"), deltaEtaWidth, fneg);
-    histogramRegistry.fill(HIST("data/delta_eta_neg_cor"), deltaEtaWidth, negWeight);
-    histogramRegistry.fill(HIST("data/delta_eta_termp"), deltaEtaWidth, termp);
-    histogramRegistry.fill(HIST("data/delta_eta_termn"), deltaEtaWidth, termn);
-    histogramRegistry.fill(HIST("data/delta_eta_pos_sq"), deltaEtaWidth, fpos * fpos);
-    histogramRegistry.fill(HIST("data/delta_eta_neg_sq"), deltaEtaWidth, fneg * fneg);
-    histogramRegistry.fill(HIST("data/delta_eta_posneg"), deltaEtaWidth, posneg);
+    histogramRegistry.fill(HIST("data/delta_eta_pos_cor"), deltaEtaWidth, fposW);
+    histogramRegistry.fill(HIST("data/delta_eta_neg_cor"), deltaEtaWidth, fnegW);
 
+    if (cfgEffNue) {
+      histogramRegistry.fill(HIST("data/delta_eta_pos"), deltaEtaWidth, fposW);
+      histogramRegistry.fill(HIST("data/delta_eta_neg"), deltaEtaWidth, fnegW);
+      histogramRegistry.fill(HIST("data/delta_eta_termp"), deltaEtaWidth, termpW);
+      histogramRegistry.fill(HIST("data/delta_eta_termn"), deltaEtaWidth, termnW);
+      histogramRegistry.fill(HIST("data/delta_eta_pos_sq"), deltaEtaWidth, fposW * fposW);
+      histogramRegistry.fill(HIST("data/delta_eta_neg_sq"), deltaEtaWidth, fnegW * fnegW);
+      histogramRegistry.fill(HIST("data/delta_eta_posneg"), deltaEtaWidth, posnegW);
+    } else {
+
+      histogramRegistry.fill(HIST("data/delta_eta_pos"), deltaEtaWidth, fpos);
+      histogramRegistry.fill(HIST("data/delta_eta_neg"), deltaEtaWidth, fneg);
+      histogramRegistry.fill(HIST("data/delta_eta_termp"), deltaEtaWidth, termp);
+      histogramRegistry.fill(HIST("data/delta_eta_termn"), deltaEtaWidth, termn);
+      histogramRegistry.fill(HIST("data/delta_eta_pos_sq"), deltaEtaWidth, fpos * fpos);
+      histogramRegistry.fill(HIST("data/delta_eta_neg_sq"), deltaEtaWidth, fneg * fneg);
+      histogramRegistry.fill(HIST("data/delta_eta_posneg"), deltaEtaWidth, posneg);
+    }
     float lRandom = fRndm->Rndm();
     int sampleIndex = static_cast<int>(cfgNSubsample * lRandom);
 
-    histogramRegistry.fill(HIST("subsample/delta_eta/pos"), deltaEtaWidth, sampleIndex, fpos);
-    histogramRegistry.fill(HIST("subsample/delta_eta/neg"), deltaEtaWidth, sampleIndex, fneg);
-    histogramRegistry.fill(HIST("subsample/delta_eta/termp"), deltaEtaWidth, sampleIndex, termp);
-    histogramRegistry.fill(HIST("subsample/delta_eta/termn"), deltaEtaWidth, sampleIndex, termn);
-    histogramRegistry.fill(HIST("subsample/delta_eta/pos_sq"), deltaEtaWidth, sampleIndex, fpos * fpos);
-    histogramRegistry.fill(HIST("subsample/delta_eta/neg_sq"), deltaEtaWidth, sampleIndex, fneg * fneg);
-    histogramRegistry.fill(HIST("subsample/delta_eta/posneg"), deltaEtaWidth, sampleIndex, posneg);
+    if (cfgEffNue) {
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos"), deltaEtaWidth, sampleIndex, fposW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg"), deltaEtaWidth, sampleIndex, fnegW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termp"), deltaEtaWidth, sampleIndex, termpW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termn"), deltaEtaWidth, sampleIndex, termnW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos_sq"), deltaEtaWidth, sampleIndex, fposW * fposW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg_sq"), deltaEtaWidth, sampleIndex, fnegW * fnegW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/posneg"), deltaEtaWidth, sampleIndex, posnegW);
+    } else {
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos"), deltaEtaWidth, sampleIndex, fpos);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg"), deltaEtaWidth, sampleIndex, fneg);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termp"), deltaEtaWidth, sampleIndex, termp);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termn"), deltaEtaWidth, sampleIndex, termn);
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos_sq"), deltaEtaWidth, sampleIndex, fpos * fpos);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg_sq"), deltaEtaWidth, sampleIndex, fneg * fneg);
+      histogramRegistry.fill(HIST("subsample/delta_eta/posneg"), deltaEtaWidth, sampleIndex, posneg);
+    }
   }
 
   template <RunType run, typename C, typename T, typename M, typename P>
@@ -893,49 +1121,61 @@ struct NetchargeFluctuations {
   {
     (void)mcCollisions;
 
-    if (!coll.has_mcCollision())
+    if (!coll.has_mcCollision()) {
       return;
+    }
 
     float cent = -1, mult = -1;
-    if (!selCollision<run>(coll, cent, mult))
+    if (!selCollision<run>(coll, cent, mult)) {
       return;
+    }
 
-    int globalNch = inputTracks.size();
-    int pvTrack = coll.multNTracksPV();
-    if (cfgEvSelMultCorrelation && !eventSelected(globalNch, pvTrack, cent))
+    auto globalNch = inputTracks.size();
+    float pvTrack = coll.multNTracksPV();
+    if (cfgEvSelMultCorrelation && !eventSelected(globalNch, pvTrack, cent)) {
       return;
+    }
 
-    if (!(cent >= centMin && cent < centMax))
+    if (cent < centMin || cent >= centMax) {
       return;
+    }
+
     histogramRegistry.fill(HIST("data/delta_eta_cent"), cent);
 
-    float deltaEtaWidth = deta2 - deta1 + 1e-5f;
+    float deltaEtaWidth = deta2 - deta1 - 0.1f;
 
     int fpos = 0, fneg = 0, posneg = 0, termn = 0, termp = 0;
-    int nch = 0, nchTotal = 0;
-    double nchCor = 0, posRecWeight = 0, negRecWeight = 0;
+    int nch = 0;
+    double fposW = 0.0, fnegW = 0.0;
+    double fposW2 = 0.0, fnegW2 = 0.0;
+    double nchCor = 0.0, termpW = 0.0, termnW = 0.0, posnegW = 0.0;
 
     for (const auto& track : inputTracks) {
-      nchTotal += 1;
-      if (!selTrack(track))
+      if (!selTrack(track)) {
         continue;
+      }
       double eta = track.eta();
-      if (eta < deta1 || eta > deta2)
+      if (eta < deta1 || eta > deta2) {
         continue;
+      }
 
       histogramRegistry.fill(HIST("data/delta_eta_eta"), eta);
-      double eff = getEfficiency(track.pt(), efficiency);
-      if (eff < threshold)
+      double eff = getEfficiency(track.pt(), track.eta(), track.sign());
+
+      if (eff < threshold) {
         continue;
+      }
       double weight = 1.0 / eff;
       nch += 1;
       nchCor += weight;
       if (track.sign() == 1) {
         fpos += 1;
-        posRecWeight += weight;
+        fposW += weight;
+        fposW2 += weight * weight;
       } else if (track.sign() == -1) {
         fneg += 1;
-        negRecWeight += weight;
+        fnegW += weight;
+        fnegW2 += weight * weight;
       }
     } // tracks
 
@@ -943,54 +1183,318 @@ struct NetchargeFluctuations {
     termn = fneg * (fneg - 1);
     posneg = fpos * fneg;
 
-    histogramRegistry.fill(HIST("data/delta_eta_nchTotal"), deltaEtaWidth, nchTotal);
+    termpW = fposW * fposW - fposW2;
+    termnW = fnegW * fnegW - fnegW2;
+    posnegW = fposW * fnegW;
+
     histogramRegistry.fill(HIST("data/delta_eta_nch"), deltaEtaWidth, nch);
     histogramRegistry.fill(HIST("data/delta_eta_nchCor"), deltaEtaWidth, nchCor);
-    histogramRegistry.fill(HIST("data/delta_eta_pos"), deltaEtaWidth, fpos);
-    histogramRegistry.fill(HIST("data/delta_eta_pos_cor"), deltaEtaWidth, posRecWeight);
-    histogramRegistry.fill(HIST("data/delta_eta_neg"), deltaEtaWidth, fneg);
-    histogramRegistry.fill(HIST("data/delta_eta_neg_cor"), deltaEtaWidth, negRecWeight);
-    histogramRegistry.fill(HIST("data/delta_eta_termp"), deltaEtaWidth, termp);
-    histogramRegistry.fill(HIST("data/delta_eta_termn"), deltaEtaWidth, termn);
-    histogramRegistry.fill(HIST("data/delta_eta_pos_sq"), deltaEtaWidth, fpos * fpos);
-    histogramRegistry.fill(HIST("data/delta_eta_neg_sq"), deltaEtaWidth, fneg * fneg);
-    histogramRegistry.fill(HIST("data/delta_eta_posneg"), deltaEtaWidth, posneg);
+    histogramRegistry.fill(HIST("data/delta_eta_pos_cor"), deltaEtaWidth, fposW);
+    histogramRegistry.fill(HIST("data/delta_eta_neg_cor"), deltaEtaWidth, fnegW);
+
+    if (cfgEffNue) {
+      histogramRegistry.fill(HIST("data/delta_eta_pos"), deltaEtaWidth, fposW);
+      histogramRegistry.fill(HIST("data/delta_eta_neg"), deltaEtaWidth, fnegW);
+      histogramRegistry.fill(HIST("data/delta_eta_termp"), deltaEtaWidth, termpW);
+      histogramRegistry.fill(HIST("data/delta_eta_termn"), deltaEtaWidth, termnW);
+      histogramRegistry.fill(HIST("data/delta_eta_pos_sq"), deltaEtaWidth, fposW * fposW);
+      histogramRegistry.fill(HIST("data/delta_eta_neg_sq"), deltaEtaWidth, fnegW * fnegW);
+      histogramRegistry.fill(HIST("data/delta_eta_posneg"), deltaEtaWidth, posnegW);
+    } else {
+
+      histogramRegistry.fill(HIST("data/delta_eta_pos"), deltaEtaWidth, fpos);
+      histogramRegistry.fill(HIST("data/delta_eta_neg"), deltaEtaWidth, fneg);
+      histogramRegistry.fill(HIST("data/delta_eta_termp"), deltaEtaWidth, termp);
+      histogramRegistry.fill(HIST("data/delta_eta_termn"), deltaEtaWidth, termn);
+      histogramRegistry.fill(HIST("data/delta_eta_pos_sq"), deltaEtaWidth, fpos * fpos);
+      histogramRegistry.fill(HIST("data/delta_eta_neg_sq"), deltaEtaWidth, fneg * fneg);
+      histogramRegistry.fill(HIST("data/delta_eta_posneg"), deltaEtaWidth, posneg);
+    }
+
+    float lRandom = fRndm->Rndm();
+    int sampleIndex = static_cast<int>(cfgNSubsample * lRandom);
+
+    if (cfgEffNue) {
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos"), deltaEtaWidth, sampleIndex, fposW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg"), deltaEtaWidth, sampleIndex, fnegW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termp"), deltaEtaWidth, sampleIndex, termpW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termn"), deltaEtaWidth, sampleIndex, termnW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos_sq"), deltaEtaWidth, sampleIndex, fposW * fposW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg_sq"), deltaEtaWidth, sampleIndex, fnegW * fnegW);
+      histogramRegistry.fill(HIST("subsample/delta_eta/posneg"), deltaEtaWidth, sampleIndex, posnegW);
+    } else {
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos"), deltaEtaWidth, sampleIndex, fpos);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg"), deltaEtaWidth, sampleIndex, fneg);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termp"), deltaEtaWidth, sampleIndex, termp);
+      histogramRegistry.fill(HIST("subsample/delta_eta/termn"), deltaEtaWidth, sampleIndex, termn);
+      histogramRegistry.fill(HIST("subsample/delta_eta/pos_sq"), deltaEtaWidth, sampleIndex, fpos * fpos);
+      histogramRegistry.fill(HIST("subsample/delta_eta/neg_sq"), deltaEtaWidth, sampleIndex, fneg * fneg);
+      histogramRegistry.fill(HIST("subsample/delta_eta/posneg"), deltaEtaWidth, sampleIndex, posneg);
+    }
 
     const auto& mccolgen = coll.template mcCollision_as<aod::McCollisions>();
 
-    if (std::abs(mccolgen.posZ()) >= vertexZcut)
+    if (std::abs(mccolgen.posZ()) >= vertexZcut) {
       return;
+    }
 
     const auto& mcpartgen = mcParticles.sliceByCached(aod::mcparticle::mcCollisionId, mccolgen.globalIndex(), cache);
 
     int posGen = 0, negGen = 0, posNegGen = 0, termNGen = 0, termPGen = 0, nchGen = 0;
     for (const auto& mcpart : mcpartgen) {
-      if (!mcpart.isPhysicalPrimary())
+      if (!mcpart.isPhysicalPrimary()) {
         continue;
+      }
 
       int pid = mcpart.pdgCode();
       auto sign = 0;
       auto* pd = pdgService->GetParticle(pid);
       if (pd != nullptr) {
-        sign = pd->Charge() / 3.;
+        sign = static_cast<int>(pd->Charge() / 3.0);
       }
-      if (sign == 0)
+      if (sign == 0) {
         continue;
+      }
       if (std::abs(pid) != kElectron &&
           std::abs(pid) != kMuonMinus &&
           std::abs(pid) != kPiPlus &&
           std::abs(pid) != kKPlus &&
-          std::abs(pid) != kProton)
+          std::abs(pid) != kProton) {
         continue;
+      }
 
-      if (std::fabs(mcpart.eta()) >= etaCut)
+      if (std::fabs(mcpart.eta()) >= etaCut) {
         continue;
-      if ((mcpart.pt() <= ptMinCut) || (mcpart.pt() >= ptMaxCut))
+      }
+      if ((mcpart.pt() <= ptMinCut) || (mcpart.pt() >= ptMaxCut)) {
         continue;
+      }
 
       double mcEta = mcpart.eta();
-      if (mcEta < deta1 || mcEta > deta2)
+      if (mcEta < deta1 || mcEta > deta2) {
         continue;
+      }
+
+      histogramRegistry.fill(HIST("gen/delta_eta_eta"), mcpart.eta());
+
+      nchGen += 1;
+      if (sign == 1) {
+        posGen += 1;
+      }
+      if (sign == -1) {
+        negGen += 1;
+      }
+    }
+
+    termPGen = posGen * (posGen - 1);
+    termNGen = negGen * (negGen - 1);
+    posNegGen = posGen * negGen;
+
+    histogramRegistry.fill(HIST("gen/delta_eta_pos"), deltaEtaWidth, posGen);
+    histogramRegistry.fill(HIST("gen/delta_eta_neg"), deltaEtaWidth, negGen);
+    histogramRegistry.fill(HIST("gen/delta_eta_termp"), deltaEtaWidth, termPGen);
+    histogramRegistry.fill(HIST("gen/delta_eta_termn"), deltaEtaWidth, termNGen);
+    histogramRegistry.fill(HIST("gen/delta_eta_pos_sq"), deltaEtaWidth, posGen * posGen);
+    histogramRegistry.fill(HIST("gen/delta_eta_neg_sq"), deltaEtaWidth, negGen * negGen);
+    histogramRegistry.fill(HIST("gen/delta_eta_posneg"), deltaEtaWidth, posNegGen);
+    histogramRegistry.fill(HIST("gen/delta_eta_nch"), deltaEtaWidth, nchGen);
+
+    histogramRegistry.fill(HIST("subsample/delta_eta/gen/pos"), deltaEtaWidth, sampleIndex, posGen);
+    histogramRegistry.fill(HIST("subsample/delta_eta/gen/neg"), deltaEtaWidth, sampleIndex, negGen);
+    histogramRegistry.fill(HIST("subsample/delta_eta/gen/termp"), deltaEtaWidth, sampleIndex, termPGen);
+    histogramRegistry.fill(HIST("subsample/delta_eta/gen/termn"), deltaEtaWidth, sampleIndex, termNGen);
+    histogramRegistry.fill(HIST("subsample/delta_eta/gen/pos_sq"), deltaEtaWidth, sampleIndex, posGen * posGen);
+    histogramRegistry.fill(HIST("subsample/delta_eta/gen/neg_sq"), deltaEtaWidth, sampleIndex, negGen * negGen);
+    histogramRegistry.fill(HIST("subsample/delta_eta/gen/posneg"), deltaEtaWidth, sampleIndex, posNegGen);
+
+  } // void
+
+  float getCentrality(aod::McParticles const& particles)
+  {
+    int multFT0A = 0;
+    int multFT0C = 0;
+
+    for (auto const& part : particles) {
+
+      if (!part.isPhysicalPrimary()) {
+        continue;
+      }
+
+      // FT0C
+      if (part.eta() > ft0Cmin && part.eta() < ft0Cmax) {
+        multFT0C++;
+      }
+
+      // FT0A
+      if (part.eta() > ft0Amin && part.eta() < ft0Amax) {
+        multFT0A++;
+      }
+    }
+
+    int multFT0M = multFT0A + multFT0C;
+    // LOGF(info, "multFT0C = %d", multFT0C);
+    histogramRegistry.fill(HIST("cent/multFT0C"), multFT0C);
+    histogramRegistry.fill(HIST("cent/multFT0A"), multFT0A);
+    histogramRegistry.fill(HIST("cent/multFT0M"), multFT0M);
+
+    int multEstimator = 0;
+
+    if (cfgCentEstimator == 0) {
+      multEstimator = multFT0C;
+    } else if (cfgCentEstimator == 1) {
+      multEstimator = multFT0A;
+    } else {
+      multEstimator = multFT0M;
+    }
+
+    // centrality cuts
+    if (multEstimator >= cut05)
+      return 2.5;
+    if (multEstimator >= cut10)
+      return 7.5;
+    if (multEstimator >= cut20)
+      return 15;
+    if (multEstimator >= cut30)
+      return 25;
+    if (multEstimator >= cut40)
+      return 35;
+    if (multEstimator >= cut50)
+      return 45;
+    if (multEstimator >= cut60)
+      return 55;
+    if (multEstimator >= cut70)
+      return 65;
+    if (multEstimator >= cut80)
+      return 75;
+    if (multEstimator >= cut90)
+      return 85;
+
+    return -1;
+  }
+
+  void mcPredictionsCent(aod::McCollision const& collision, aod::McParticles const& particles)
+  {
+    (void)collision;
+    int posGen = 0, negGen = 0, posNegGen = 0, termNGen = 0, termPGen = 0, nchGen = 0, nchTotal = 0;
+    auto cent = getCentrality(particles);
+
+    if (cent < 0) {
+      return;
+    }
+
+    for (auto const& mcpart : particles) {
+
+      if (!mcpart.isPhysicalPrimary()) {
+        continue;
+      }
+      int pid = mcpart.pdgCode();
+      auto sign = 0;
+      auto* pd = pdgService->GetParticle(pid);
+      if (pd != nullptr) {
+        sign = static_cast<int>(pd->Charge() / 3.0);
+      }
+      if (sign == 0) {
+        continue;
+      }
+      if (std::abs(pid) != kElectron &&
+          std::abs(pid) != kMuonMinus &&
+          std::abs(pid) != kPiPlus &&
+          std::abs(pid) != kKPlus &&
+          std::abs(pid) != kProton) {
+        continue;
+      }
+      nchTotal++;
+
+      if (std::fabs(mcpart.eta()) >= etaCut) {
+        continue;
+      }
+
+      if (mcpart.pt() <= ptMinCut || mcpart.pt() >= ptMaxCut) {
+        continue;
+      }
+
+      histogramRegistry.fill(HIST("gen/hPt"), mcpart.pt());
+      histogramRegistry.fill(HIST("gen/cent_hPt"), cent, mcpart.pt());
+      histogramRegistry.fill(HIST("gen/hEta"), mcpart.eta());
+      histogramRegistry.fill(HIST("gen/cent_hEta"), cent, mcpart.eta());
+      histogramRegistry.fill(HIST("gen/hSign"), sign);
+      histogramRegistry.fill(HIST("gen/hPt_eta"), mcpart.pt(), mcpart.eta());
+
+      nchGen += 1;
+      if (sign == 1) {
+        posGen += 1;
+      }
+      if (sign == -1) {
+        negGen += 1;
+      }
+    }
+    // LOGF(info, "cent = %d  nch = %d", cent, nchGen);
+    termPGen = posGen * (posGen - 1);
+    termNGen = negGen * (negGen - 1);
+    posNegGen = posGen * negGen;
+    histogramRegistry.fill(HIST("gen/cent_pos"), cent, posGen);
+    histogramRegistry.fill(HIST("gen/cent_neg"), cent, negGen);
+    histogramRegistry.fill(HIST("gen/cent_termp"), cent, termPGen);
+    histogramRegistry.fill(HIST("gen/cent_termn"), cent, termNGen);
+    histogramRegistry.fill(HIST("gen/cent_pos_sq"), cent, posGen * posGen);
+    histogramRegistry.fill(HIST("gen/cent_neg_sq"), cent, negGen * negGen);
+    histogramRegistry.fill(HIST("gen/cent_posneg"), cent, posNegGen);
+    histogramRegistry.fill(HIST("gen/cent_nch"), cent, nchGen);
+    histogramRegistry.fill(HIST("gen/nch"), nchGen);
+    histogramRegistry.fill(HIST("gen/nchTotal"), nchTotal);
+    histogramRegistry.fill(HIST("gen/cent_nchTotal"), cent, nchTotal);
+
+    float lRandom = fRndm->Rndm();
+    int sampleIndex = static_cast<int>(cfgNSubsample * lRandom);
+
+    histogramRegistry.fill(HIST("subsample/gen/pos"), cent, sampleIndex, posGen);
+    histogramRegistry.fill(HIST("subsample/gen/neg"), cent, sampleIndex, negGen);
+    histogramRegistry.fill(HIST("subsample/gen/termp"), cent, sampleIndex, termPGen);
+    histogramRegistry.fill(HIST("subsample/gen/termn"), cent, sampleIndex, termNGen);
+    histogramRegistry.fill(HIST("subsample/gen/pos_sq"), cent, sampleIndex, posGen * posGen);
+    histogramRegistry.fill(HIST("subsample/gen/neg_sq"), cent, sampleIndex, negGen * negGen);
+    histogramRegistry.fill(HIST("subsample/gen/posneg"), cent, sampleIndex, posNegGen);
+  } // void
+
+  void mcPredictionsDeltaEta(aod::McCollision const& collision, aod::McParticles const& particles, float deta1, float deta2)
+  {
+    (void)collision;
+
+    float deltaEtaWidth = deta2 - deta1 - 0.1f;
+
+    int posGen = 0, negGen = 0, posNegGen = 0, termNGen = 0, termPGen = 0, nchGen = 0;
+    for (const auto& mcpart : particles) {
+      if (!mcpart.isPhysicalPrimary()) {
+        continue;
+      }
+      int pid = mcpart.pdgCode();
+      auto sign = 0;
+      auto* pd = pdgService->GetParticle(pid);
+      if (pd != nullptr) {
+        sign = static_cast<int>(pd->Charge() / 3.0);
+      }
+      if (sign == 0) {
+        continue;
+      }
+      if (std::abs(pid) != kElectron &&
+          std::abs(pid) != kMuonMinus &&
+          std::abs(pid) != kPiPlus &&
+          std::abs(pid) != kKPlus &&
+          std::abs(pid) != kProton) {
+        continue;
+      }
+
+      if (std::fabs(mcpart.eta()) >= etaCut) {
+        continue;
+      }
+      if ((mcpart.pt() <= ptMinCut) || (mcpart.pt() >= ptMaxCut)) {
+        continue;
+      }
+
+      double mcEta = mcpart.eta();
+      if (mcEta < deta1 || mcEta > deta2) {
+        continue;
+      }
 
       histogramRegistry.fill(HIST("gen/delta_eta_eta"), mcpart.eta());
 
@@ -1044,7 +1548,7 @@ struct NetchargeFluctuations {
     }
   }
 
-  PROCESS_SWITCH(NetchargeFluctuations, processDataRun3, "Process for Run3 DATA", false);
+  PROCESS_SWITCH(NetchargeFluctuations, processDataRun3, "Process for Run3 DATA", true);
 
   // process function for Data Run2
   void processDataRun2(MyCollisionRun2 const& coll, MyTracks const& tracks)
@@ -1058,7 +1562,7 @@ struct NetchargeFluctuations {
     }
   }
 
-  PROCESS_SWITCH(NetchargeFluctuations, processDataRun2, "Process for Run2 DATA", true);
+  PROCESS_SWITCH(NetchargeFluctuations, processDataRun2, "Process for Run2 DATA", false);
 
   // process function for MC Run3
 
@@ -1088,6 +1592,18 @@ struct NetchargeFluctuations {
   }
 
   PROCESS_SWITCH(NetchargeFluctuations, processMcRun2, "Process reconstructed", false);
+
+  void processMcPrediction(aod::McCollision const& collision, aod::McParticles const& particles)
+  {
+    mcPredictionsCent(collision, particles);
+    for (int ii = 0; ii < deltaEta; ii++) {
+      float etaMin = -0.1f * (ii + 1);
+      float etaMax = 0.1f * (ii + 1);
+      mcPredictionsDeltaEta(collision, particles, etaMin, etaMax);
+    }
+  }
+
+  PROCESS_SWITCH(NetchargeFluctuations, processMcPrediction, "Process Prediction", false);
 };
 
 // struct

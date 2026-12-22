@@ -16,18 +16,38 @@
 /// \author Sara Haidlova, sara.haidlova@cern.ch
 /// \since  28.09.2025
 
+#include "PWGUD/Core/DGCutparHolder.h"
 #include "PWGUD/Core/UDHelpers.h"
 
 #include "Common/Core/RecoDecay.h"
+#include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/FT0Corrected.h"
+#include "Common/DataModel/PIDResponseTOF.h"
+#include "Common/DataModel/PIDResponseTPC.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CommonConstants/PhysicsConstants.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/StaticFor.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/BCRange.h"
+#include <CommonConstants/LHCConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/StaticFor.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/BCRange.h>
 
+#include <TH1.h>
+#include <TH2.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <string_view>
 #include <vector>
 
 using namespace o2;
@@ -45,7 +65,7 @@ struct UdQcMuon {
   static constexpr std::string_view KhcRelBCs[5] = {"CleanFIT2/BCFV0A", "CleanFIT2/BCFT0A", "CleanFIT2/BCFT0C", "CleanFIT2/BCFDDA", "CleanFIT2/BCFDDC"};
 
   // get a DGCutparHolder
-  DGCutparHolder diffCuts = DGCutparHolder();
+  DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> dgCuts{"dgCuts", {}, "DG event cuts"};
   Configurable<bool> withAmbTrackAnalysis{"withAmbTrackAnalysis", false, "with ambiguous tracks analysis"};
   Configurable<bool> withAmbFwdTrackAnalysis{"withAmbFwdTrackAnalysis", false, "with ambiguous forward tracks analysis"};
@@ -79,7 +99,7 @@ struct UdQcMuon {
 
   void init(InitContext& context)
   {
-    diffCuts = (DGCutparHolder)dgCuts;
+    diffCuts = DGCutparHolder(dgCuts);
 
     // add histograms for the different process functions
     if (context.mOptions.get<bool>("processMain")) {
@@ -569,7 +589,7 @@ struct UdQcMuon {
     // LOGF(debug, "<CleanFit. Collision %d", collision.globalIndex());
 
     // test influence of BCrange width using a series of NDtcoll
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto fitLims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     int maxNDtcoll = 20;
@@ -630,7 +650,7 @@ struct UdQcMuon {
       bcnum = collbc.globalBC() % o2::constants::lhc::LHCMaxBunches;
     }
     // test influence of BCrange width using a series of nMinBC
-    float ampFV0A, ampFT0A, ampFT0C, ampFDDA, ampFDDC;
+    float ampFV0A = NAN, ampFT0A = NAN, ampFT0C = NAN, ampFDDA = NAN, ampFDDC = NAN;
     auto fitLims = std::vector<float>(5, 1000000.);
     bool isDGcandidate = true;
     int nMaxBC = 20;

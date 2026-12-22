@@ -16,15 +16,16 @@
 #ifndef PWGCF_GENERICFRAMEWORK_CORE_PROFILESUBSET_H_
 #define PWGCF_GENERICFRAMEWORK_CORE_PROFILESUBSET_H_
 
-#include "TProfile.h"
-#include "TProfile2D.h"
-#include "TError.h"
+#include <TProfile.h>
+#include <TProfile2D.h>
+
+#include <Rtypes.h>
 
 class ProfileSubset : public TProfile2D
 {
  public:
   explicit ProfileSubset(TProfile2D& inpf) : TProfile2D(inpf) {}
-  ~ProfileSubset() {}
+  ~ProfileSubset() = default;
   TProfile* GetSubset(bool onx, const char* name, int fb, int lb, int l_nbins = 0, double* l_binarray = 0);
   void OverrideBinContent(double x, double y, double x2, double y2, double val);
   void OverrideBinContent(double x, double y, double x2, double y2, TProfile2D* sourceProf);

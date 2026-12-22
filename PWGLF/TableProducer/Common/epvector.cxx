@@ -20,8 +20,8 @@
 
 #include "PWGLF/DataModel/EPCalibrationTables.h"
 
-#include "Common/Core/TrackSelection.h"
-#include "Common/Core/trackUtilities.h"
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/TriggerAliases.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/FT0Corrected.h"
@@ -30,24 +30,27 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CCDB/CcdbApi.h>
-#include <CommonConstants/PhysicsConstants.h>
 #include <DetectorsCommonDataFormats/AlignParam.h>
 #include <FT0Base/Geometry.h>
-#include <FV0Base/Geometry.h>
-#include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
-#include <Framework/StepTHn.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
-#include <ReconstructionDataFormats/Track.h>
 
-#include <TComplex.h>
 #include <TF1.h>
-#include <TH1F.h>
+#include <TH2.h>
 #include <TMath.h>
+#include <TMathBase.h>
+#include <TProfile.h>
+#include <TProfile3D.h>
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -55,7 +58,6 @@
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
-using std::array;
 
 struct epvector {
   Produces<aod::EPCalibrationTables> epcalibrationtable;
@@ -66,10 +68,10 @@ struct epvector {
   } cfgCcdbParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  std::vector<o2::detectors::AlignParam>* offsetFT0;
-  std::vector<o2::detectors::AlignParam>* offsetFV0;
+  std::vector<o2::detectors::AlignParam>* offsetFT0{};
+  std::vector<o2::detectors::AlignParam>* offsetFV0{};
   std::vector<int> TrkBPosLabel;
   std::vector<int> TrkBNegLabel;
   std::vector<float> qvecRe;
@@ -208,7 +210,7 @@ struct epvector {
   }
 
   template <typename TCollision>
-  bool eventSelected(TCollision collision, const float& centrality)
+  bool eventSelected(const TCollision& collision, const float& centrality)
   {
     if (collision.alias_bit(kTVXinTRD)) {
       // TRD triggered                                                                                                                                                                                                                                                                                                               // return 0;
@@ -265,13 +267,13 @@ struct epvector {
   }
   int currentRunNumber = -999;
   int lastRunNumber = -999;
-  TProfile* gainprofile;
-  TH2D* hrecentere;
-  TProfile3D* shiftprofile;
-  TProfile3D* shiftprofile2;
-  TProfile3D* shiftprofile3;
-  TProfile3D* shiftprofile4;
-  TProfile3D* shiftprofile5;
+  TProfile* gainprofile{};
+  TH2D* hrecentere{};
+  TProfile3D* shiftprofile{};
+  TProfile3D* shiftprofile2{};
+  TProfile3D* shiftprofile3{};
+  TProfile3D* shiftprofile4{};
+  TProfile3D* shiftprofile5{};
 
   Filter acceptanceFilter = (nabs(aod::track::eta) < cfgCutEta && nabs(aod::track::pt) > cfgCutPT);
   Filter DCAcutFilter = (nabs(aod::track::dcaXY) < cfgCutDCAxy) && (nabs(aod::track::dcaZ) < cfgCutDCAz);

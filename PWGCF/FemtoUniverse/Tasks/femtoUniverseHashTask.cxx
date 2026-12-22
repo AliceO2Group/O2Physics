@@ -15,10 +15,16 @@
 /// \author Zuzanna Chochulska, WUT Warsaw & CTU Prague, zchochul@cern.ch
 
 #include "PWGCF/FemtoUniverse/DataModel/FemtoDerived.h"
+
 #include "Common/Core/EventMixing.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "Framework/ASoAHelpers.h"
+
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
+
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -36,8 +42,8 @@ struct FemtoUniverseHashTask {
   void init(InitContext&)
   {
     /// here the Configurables are passed to std::vectors
-    castCfgVtxBins = (std::vector<float>)cfgVtxBins;
-    castCfgMultBins = (std::vector<float>)cfgMultBins;
+    castCfgVtxBins = std::vector<float>(cfgVtxBins);
+    castCfgMultBins = std::vector<float>(cfgMultBins);
   }
 
   void process(o2::aod::FdCollision const& col)

@@ -16,7 +16,6 @@
 
 #include "PWGHF/Core/CentralityEstimation.h"
 #include "PWGHF/Core/DecayChannelsLegacy.h"
-#include "PWGHF/Core/HfHelper.h"
 #include "PWGHF/DataModel/CandidateReconstructionTables.h"
 #include "PWGHF/DataModel/CandidateSelectionTables.h"
 #include "PWGLF/DataModel/mcCentrality.h"
@@ -48,7 +47,6 @@
 #include <vector>
 
 using namespace o2;
-using namespace o2::analysis;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
 
@@ -85,8 +83,8 @@ struct HfTaskXic0ToXiPi {
   using McCollisionsCentFT0Ms = soa::Join<aod::McCollisions, aod::McCentFT0Ms>;
 
   Filter filterSelectXic0Candidates = aod::hf_sel_toxipi::resultSelections == true;
-  Filter filterXicMatchedRec = nabs(aod::hf_cand_xic0_omegac0::flagMcMatchRec) == static_cast<int8_t>(BIT(aod::hf_cand_xic0_omegac0::DecayType::XiczeroToXiPi));
-  Filter filterXicMatchedGen = nabs(aod::hf_cand_xic0_omegac0::flagMcMatchGen) == static_cast<int8_t>(BIT(aod::hf_cand_xic0_omegac0::DecayType::XiczeroToXiPi));
+  Filter filterXicMatchedRec = nabs(aod::hf_cand_mc_flag::flagMcMatchRec) == static_cast<int8_t>(BIT(aod::hf_cand_xic0_omegac0::DecayType::XiczeroToXiPi));
+  Filter filterXicMatchedGen = nabs(aod::hf_cand_mc_flag::flagMcMatchGen) == static_cast<int8_t>(BIT(aod::hf_cand_xic0_omegac0::DecayType::XiczeroToXiPi));
   Preslice<Xic0Cands> candXicPerCollision = aod::hf_cand_xic0_omegac0::collisionId;
   Preslice<Xic0CandsKF> candXicKFPerCollision = aod::hf_cand_xic0_omegac0::collisionId;
   Preslice<Xic0CandsMl> candXicMlPerCollision = aod::hf_cand_xic0_omegac0::collisionId;
@@ -111,13 +109,21 @@ struct HfTaskXic0ToXiPi {
 
   void init(InitContext&)
   {
-    std::array<bool, 16> doprocess{doprocessDataWithDCAFitter, doprocessDataWithDCAFitterMl, doprocessDataWithDCAFitterFT0C, doprocessDataWithDCAFitterFT0M, doprocessDataWithDCAFitterMlFT0C, doprocessDataWithDCAFitterMlFT0M,
+    std::array<bool, 18> doprocess{doprocessDataWithDCAFitter, doprocessDataWithDCAFitterMl, doprocessDataWithDCAFitterFT0C, doprocessDataWithDCAFitterFT0M, doprocessDataWithDCAFitterMlFT0C, doprocessDataWithDCAFitterMlFT0M,
                                    doprocessDataWithKFParticle, doprocessDataWithKFParticleMl, doprocessDataWithKFParticleFT0C, doprocessDataWithKFParticleFT0M, doprocessDataWithKFParticleMlFT0C, doprocessDataWithKFParticleMlFT0M,
-                                   doprocessMcWithKFParticle, doprocessMcWithKFParticleMl, doprocessMcWithDCAFitter, doprocessMcWithDCAFitterMl};
+                                   doprocessMcWithKFParticle, doprocessMcWithKFParticleMl, doprocessMcWithDCAFitter, doprocessMcWithDCAFitterMl, doprocessMcWithKFParticleNoCent, doprocessMcWithKFParticleMlNoCent};
     if ((std::accumulate(doprocess.begin(), doprocess.end(), 0)) != 1) {
       LOGP(fatal, "One and only one process function should be enabled at a time.");
     }
 
+    bool const isMlProcess = doprocessDataWithDCAFitterMl || doprocessDataWithDCAFitterMlFT0C || doprocessDataWithDCAFitterMlFT0M ||
+                             doprocessDataWithKFParticleMl || doprocessDataWithKFParticleMlFT0C || doprocessDataWithKFParticleMlFT0M ||
+                             doprocessMcWithDCAFitterMl || doprocessMcWithKFParticleMl || doprocessMcWithKFParticleMlNoCent;
+    if (applyMl.value != isMlProcess) {
+      LOGP(fatal, "applyMl must match the selected process function (Ml or non-Ml).");
+    }
+
+    bool const isMcNoCent = doprocessMcWithKFParticleNoCent || doprocessMcWithKFParticleMlNoCent;
     const AxisSpec thnAxisMass{thnConfigAxisMass, "inv. mass (#Xi#pi) (GeV/#it{c}^{2})"};
     const AxisSpec thnAxisPt{thnConfigAxisPt, "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec thnAxisPtB{thnConfigAxisPtB, "#it{p}_{T}^{B} (GeV/#it{c})"};
@@ -129,8 +135,12 @@ struct HfTaskXic0ToXiPi {
     const AxisSpec thnAxisNumPvContr{thnConfigAxisNumPvContr, "Number of PV contributors"};
     const AxisSpec thnAxisCent{thnConfigAxisCent, "Centrality percentile"};
 
-    if (doprocessMcWithKFParticle || doprocessMcWithKFParticleMl || doprocessMcWithDCAFitter || doprocessMcWithDCAFitterMl) {
-      std::vector<AxisSpec> const axesAcc = {thnAxisGenPtD, thnAxisGenPtB, thnAxisY, thnAxisOrigin, thnAxisCent, thnAxisNumPvContr};
+    if (doprocessMcWithKFParticle || doprocessMcWithKFParticleMl || doprocessMcWithDCAFitter || doprocessMcWithDCAFitterMl || isMcNoCent) {
+      std::vector<AxisSpec> axesAcc = {thnAxisGenPtD, thnAxisGenPtB, thnAxisY, thnAxisOrigin};
+      if (!isMcNoCent) {
+        axesAcc.push_back(thnAxisCent);
+      }
+      axesAcc.push_back(thnAxisNumPvContr);
       registry.add("hSparseAcc", "Thn for generated Xic0 from charm and beauty", HistType::kTHnSparseD, axesAcc);
       registry.get<THnSparse>(HIST("hSparseAcc"))->Sumw2();
 
@@ -141,11 +151,13 @@ struct HfTaskXic0ToXiPi {
     }
 
     std::vector<AxisSpec> axes = {thnAxisMass, thnAxisPt, thnAxisY};
-    if (doprocessMcWithKFParticle || doprocessMcWithKFParticleMl || doprocessMcWithDCAFitter || doprocessMcWithDCAFitterMl) {
+    if (doprocessMcWithKFParticle || doprocessMcWithKFParticleMl || doprocessMcWithDCAFitter || doprocessMcWithDCAFitterMl || isMcNoCent) {
       axes.push_back(thnAxisPtB);
       axes.push_back(thnAxisOrigin);
       axes.push_back(thnAxisMatchFlag);
-      axes.push_back(thnAxisCent);
+      if (!isMcNoCent) {
+        axes.push_back(thnAxisCent);
+      }
       axes.push_back(thnAxisNumPvContr);
     }
     if (applyMl) {
@@ -159,7 +171,6 @@ struct HfTaskXic0ToXiPi {
     }
     if (fillCent) {
       const AxisSpec thnAxisPromptScore{thnConfigAxisPromptScore, "BDT score prompt."};
-      const AxisSpec thnAxisCent{thnConfigAxisCent, "Centrality."};
       const AxisSpec thnAxisPtPion{thnConfigAxisPtPion, "Pt of Pion from Xic0."};
       std::vector<AxisSpec> const axesWithBdtCent = {thnAxisPromptScore, thnAxisMass, thnAxisPt, thnAxisY, thnAxisCent, thnAxisPtPion, thnConfigAxisNumPvContr};
       std::vector<AxisSpec> const axesWithCent = {thnAxisMass, thnAxisPt, thnAxisY, thnAxisCent, thnAxisPtPion, thnConfigAxisNumPvContr};
@@ -167,6 +178,19 @@ struct HfTaskXic0ToXiPi {
       registry.add("hMassVsPtVsYVsCentVsPtPion", "Thn for Xic0 candidates with Cent&pTpi", HistType::kTHnSparseD, axesWithCent);
       registry.get<THnSparse>(HIST("hBdtScoreVsMassVsPtVsYVsCentVsPtPion"))->Sumw2();
       registry.get<THnSparse>(HIST("hMassVsPtVsYVsCentVsPtPion"))->Sumw2();
+    } else {
+      const AxisSpec thnAxisPromptScore{thnConfigAxisPromptScore, "BDT score prompt."};
+      const AxisSpec thnAxisPtPion{thnConfigAxisPtPion, "Pt of Pion from Xic0."};
+      std::vector<AxisSpec> const axesWithBdtWithoutCent = {thnAxisPromptScore, thnAxisMass, thnAxisPt, thnAxisY, thnAxisPtPion, thnConfigAxisNumPvContr};
+      std::vector<AxisSpec> const axesWithoutCent = {thnAxisMass, thnAxisPt, thnAxisY, thnAxisPtPion, thnConfigAxisNumPvContr};
+      registry.add("hBdtScoreVsMassVsPtVsYVsPtPion", "Thn for Xic0 candidates with BDT&Cent&pTpi", HistType::kTHnSparseD, axesWithBdtWithoutCent);
+      registry.add("hMassVsPtVsYVsPtPion", "Thn for Xic0 candidates with Cent&pTpi", HistType::kTHnSparseD, axesWithoutCent);
+      registry.get<THnSparse>(HIST("hBdtScoreVsMassVsPtVsYVsPtPion"))->Sumw2();
+      registry.get<THnSparse>(HIST("hMassVsPtVsYVsPtPion"))->Sumw2();
+    }
+
+    if (yCandRecMax >= 0) {
+      registry.add("hNumRejCandidate_RapidityCut", "# of rejected candidate using rap cut;Rej;entries", {HistType::kTH1F, {thnAxisY}});
     }
   }
 
@@ -176,13 +200,14 @@ struct HfTaskXic0ToXiPi {
     if (candidate.resultSelections() != true) {
       return;
     }
-    double yCharmBaryon;
+    double yCharmBaryon{0.};
     if constexpr (UseKfParticle) {
       yCharmBaryon = candidate.kfRapXic();
     } else {
       yCharmBaryon = candidate.y(o2::constants::physics::MassXiC0);
     }
     if (yCandRecMax >= 0. && std::abs(yCharmBaryon) > yCandRecMax) {
+      registry.fill(HIST("hNumRejCandidate_RapidityCut"), yCharmBaryon);
       return;
     }
 
@@ -194,26 +219,45 @@ struct HfTaskXic0ToXiPi {
     double const ptXic = RecoDecay::pt(candidate.pxCharmBaryon(), candidate.pyCharmBaryon());
     double const ptPiFromXic = RecoDecay::pt(candidate.pxBachFromCharmBaryon(), candidate.pyBachFromCharmBaryon());
     if constexpr (ApplyMl) {
-      registry.fill(HIST("hBdtScoreVsMassVsPtVsYVsCentVsPtPion"),
-                    candidate.mlProbToXiPi()[0],
-                    candidate.invMassCharmBaryon(),
-                    ptXic,
-                    yCharmBaryon,
-                    centrality,
-                    ptPiFromXic,
-                    numPvContributors);
+      if constexpr (UseCentrality) {
+        registry.fill(HIST("hBdtScoreVsMassVsPtVsYVsCentVsPtPion"),
+                      candidate.mlProbToXiPi()[0],
+                      candidate.invMassCharmBaryon(),
+                      ptXic,
+                      yCharmBaryon,
+                      centrality,
+                      ptPiFromXic,
+                      numPvContributors);
+      } else {
+        registry.fill(HIST("hBdtScoreVsMassVsPtVsYVsPtPion"),
+                      candidate.mlProbToXiPi()[0],
+                      candidate.invMassCharmBaryon(),
+                      ptXic,
+                      yCharmBaryon,
+                      ptPiFromXic,
+                      numPvContributors);
+      }
     } else {
-      registry.fill(HIST("hMassVsPtVsYVsCentVsPtPion"),
-                    candidate.invMassCharmBaryon(),
-                    ptXic,
-                    yCharmBaryon,
-                    centrality,
-                    ptPiFromXic,
-                    numPvContributors);
+      if constexpr (UseCentrality) {
+        registry.fill(HIST("hMassVsPtVsYVsCentVsPtPion"),
+                      candidate.invMassCharmBaryon(),
+                      ptXic,
+                      yCharmBaryon,
+                      centrality,
+                      ptPiFromXic,
+                      numPvContributors);
+      } else {
+        registry.fill(HIST("hMassVsPtVsYVsPtPion"),
+                      candidate.invMassCharmBaryon(),
+                      ptXic,
+                      yCharmBaryon,
+                      ptPiFromXic,
+                      numPvContributors);
+      }
     }
   }
 
-  template <bool UseKfParticle, bool ApplyMl, typename CandType, typename CollType, typename McCollisionWithCents>
+  template <bool UseKfParticle, bool ApplyMl, bool UseCentrality = true, typename CandType, typename CollType, typename McCollisionWithCents>
   void processMc(const CandType& candidates,
                  Xic0Gen const& mcParticles,
                  TracksMc const&,
@@ -225,7 +269,7 @@ struct HfTaskXic0ToXiPi {
       if (candidate.resultSelections() != true) {
         continue;
       }
-      double yCharmBaryon;
+      double yCharmBaryon{0.};
       if constexpr (UseKfParticle) {
         yCharmBaryon = candidate.kfRapXic();
       } else {
@@ -235,31 +279,58 @@ struct HfTaskXic0ToXiPi {
         continue;
       }
 
-      auto collision = candidate.template collision_as<CollisionsWithMcLabels>();
-      float const mcCent = o2::hf_centrality::getCentralityColl(collision.template mcCollision_as<McCollisionWithCents>());
-      auto numPvContributors = candidate.template collision_as<CollType>().numContrib();
+      auto collision = candidate.template collision_as<CollType>();
+      auto numPvContributors = collision.numContrib();
+      float mcCent = -1.f;
+      if constexpr (UseCentrality) {
+        mcCent = o2::hf_centrality::getCentralityColl(collision.template mcCollision_as<McCollisionWithCents>());
+      }
+
       double const ptXic = RecoDecay::pt(candidate.pxCharmBaryon(), candidate.pyCharmBaryon());
       if constexpr (ApplyMl) {
-        registry.fill(HIST("hBdtScoreVsMassVsPtVsPtBVsYVsOriginVsXic0Type"),
-                      candidate.mlProbToXiPi()[0],
-                      candidate.invMassCharmBaryon(),
-                      ptXic,
-                      yCharmBaryon,
-                      candidate.ptBhadMotherPart(),
-                      candidate.originMcRec(),
-                      candidate.flagMcMatchRec(),
-                      mcCent,
-                      numPvContributors);
+        if constexpr (UseCentrality) {
+          registry.fill(HIST("hBdtScoreVsMassVsPtVsPtBVsYVsOriginVsXic0Type"),
+                        candidate.mlProbToXiPi()[0],
+                        candidate.invMassCharmBaryon(),
+                        ptXic,
+                        yCharmBaryon,
+                        candidate.ptBhadMotherPart(),
+                        candidate.originMcRec(),
+                        candidate.flagMcMatchRec(),
+                        mcCent,
+                        numPvContributors);
+        } else {
+          registry.fill(HIST("hBdtScoreVsMassVsPtVsPtBVsYVsOriginVsXic0Type"),
+                        candidate.mlProbToXiPi()[0],
+                        candidate.invMassCharmBaryon(),
+                        ptXic,
+                        yCharmBaryon,
+                        candidate.ptBhadMotherPart(),
+                        candidate.originMcRec(),
+                        candidate.flagMcMatchRec(),
+                        numPvContributors);
+        }
       } else {
-        registry.fill(HIST("hMassVsPtVsPtBVsYVsOriginVsXic0Type"),
-                      candidate.invMassCharmBaryon(),
-                      ptXic,
-                      yCharmBaryon,
-                      candidate.ptBhadMotherPart(),
-                      candidate.originMcRec(),
-                      candidate.flagMcMatchRec(),
-                      mcCent,
-                      numPvContributors);
+        if constexpr (UseCentrality) {
+          registry.fill(HIST("hMassVsPtVsPtBVsYVsOriginVsXic0Type"),
+                        candidate.invMassCharmBaryon(),
+                        ptXic,
+                        yCharmBaryon,
+                        candidate.ptBhadMotherPart(),
+                        candidate.originMcRec(),
+                        candidate.flagMcMatchRec(),
+                        mcCent,
+                        numPvContributors);
+        } else {
+          registry.fill(HIST("hMassVsPtVsPtBVsYVsOriginVsXic0Type"),
+                        candidate.invMassCharmBaryon(),
+                        ptXic,
+                        yCharmBaryon,
+                        candidate.ptBhadMotherPart(),
+                        candidate.originMcRec(),
+                        candidate.flagMcMatchRec(),
+                        numPvContributors);
+        }
       }
     }
 
@@ -272,38 +343,20 @@ struct HfTaskXic0ToXiPi {
       auto ptGen = particle.pt();
       auto yGen = particle.rapidityCharmBaryonGen();
 
-      float const mcCent = o2::hf_centrality::getCentralityColl(particle.template mcCollision_as<McCollisionWithCents>());
+      auto mcCollision = particle.template mcCollision_as<McCollisionWithCents>();
       unsigned maxNumContrib = 0;
-      const auto& recoCollsPerMcColl = collisions.sliceBy(colPerMcCollision, particle.mcCollision().globalIndex());
+      const auto& recoCollsPerMcColl = collisions.sliceBy(colPerMcCollision, mcCollision.globalIndex());
       for (const auto& recCol : recoCollsPerMcColl) {
         maxNumContrib = recCol.numContrib() > maxNumContrib ? recCol.numContrib() : maxNumContrib;
       }
-
-      if (particle.originMcGen() == RecoDecay::OriginType::Prompt) {
-        registry.fill(HIST("hSparseAcc"),
-                      ptGen,
-                      -1.,
-                      yGen,
-                      RecoDecay::OriginType::Prompt,
-                      mcCent,
-                      maxNumContrib);
-      } else {
-        float const ptGenB = mcParticles.rawIteratorAt(particle.idxBhadMotherPart()).pt();
-        registry.fill(HIST("hSparseAcc"),
-                      ptGen,
-                      ptGenB,
-                      yGen,
-                      RecoDecay::OriginType::NonPrompt,
-                      mcCent,
-                      maxNumContrib);
+      float mcCent = -1.f;
+      if constexpr (UseCentrality) {
+        mcCent = o2::hf_centrality::getCentralityColl(mcCollision);
       }
 
-      registry.fill(HIST("hNumRecoCollPerMcColl"), recoCollsPerMcColl.size());
-
-      // fill sparse only for gen particles associated to a reconstructed collision
-      if (recoCollsPerMcColl.size() >= 1) {
-        if (particle.originMcGen() == RecoDecay::OriginType::Prompt) {
-          registry.fill(HIST("hSparseAccWithRecoColl"),
+      if (particle.originMcGen() == RecoDecay::OriginType::Prompt) {
+        if constexpr (UseCentrality) {
+          registry.fill(HIST("hSparseAcc"),
                         ptGen,
                         -1.,
                         yGen,
@@ -311,14 +364,72 @@ struct HfTaskXic0ToXiPi {
                         mcCent,
                         maxNumContrib);
         } else {
-          float const ptGenB = mcParticles.rawIteratorAt(particle.idxBhadMotherPart()).pt();
-          registry.fill(HIST("hSparseAccWithRecoColl"),
+          registry.fill(HIST("hSparseAcc"),
+                        ptGen,
+                        -1.,
+                        yGen,
+                        RecoDecay::OriginType::Prompt,
+                        maxNumContrib);
+        }
+      } else {
+        float const ptGenB = mcParticles.rawIteratorAt(particle.idxBhadMotherPart()).pt();
+        if constexpr (UseCentrality) {
+          registry.fill(HIST("hSparseAcc"),
                         ptGen,
                         ptGenB,
                         yGen,
                         RecoDecay::OriginType::NonPrompt,
                         mcCent,
                         maxNumContrib);
+        } else {
+          registry.fill(HIST("hSparseAcc"),
+                        ptGen,
+                        ptGenB,
+                        yGen,
+                        RecoDecay::OriginType::NonPrompt,
+                        maxNumContrib);
+        }
+      }
+
+      registry.fill(HIST("hNumRecoCollPerMcColl"), recoCollsPerMcColl.size());
+
+      // fill sparse only for gen particles associated to a reconstructed collision
+      if (recoCollsPerMcColl.size() >= 1) {
+        if (particle.originMcGen() == RecoDecay::OriginType::Prompt) {
+          if constexpr (UseCentrality) {
+            registry.fill(HIST("hSparseAccWithRecoColl"),
+                          ptGen,
+                          -1.,
+                          yGen,
+                          RecoDecay::OriginType::Prompt,
+                          mcCent,
+                          maxNumContrib);
+          } else {
+            registry.fill(HIST("hSparseAccWithRecoColl"),
+                          ptGen,
+                          -1.,
+                          yGen,
+                          RecoDecay::OriginType::Prompt,
+                          maxNumContrib);
+          }
+        } else {
+          float const ptGenB = mcParticles.rawIteratorAt(particle.idxBhadMotherPart()).pt();
+          if constexpr (UseCentrality) {
+            registry.fill(HIST("hSparseAccWithRecoColl"),
+                          ptGen,
+                          ptGenB,
+                          yGen,
+                          RecoDecay::OriginType::NonPrompt,
+                          mcCent,
+                          maxNumContrib);
+          } else {
+            registry.fill(HIST("hSparseAccWithRecoColl"),
+                          ptGen,
+                          ptGenB,
+                          yGen,
+                          RecoDecay::OriginType::NonPrompt,
+                          maxNumContrib);
+          }
         }
       }
     }
@@ -348,7 +459,7 @@ struct HfTaskXic0ToXiPi {
       }
     }
   }
-  PROCESS_SWITCH(HfTaskXic0ToXiPi, processDataWithKFParticle, "process HfTaskXic0ToXiPi with KFParticle", true);
+  PROCESS_SWITCH(HfTaskXic0ToXiPi, processDataWithKFParticle, "process HfTaskXic0ToXiPi with KFParticle", false);
 
   void processDataWithDCAFitterMl(Xic0CandsMl const& candidates,
                                   CollisionsWithEvSels const& collisions)
@@ -519,6 +630,26 @@ struct HfTaskXic0ToXiPi {
     processMc<true, true>(xic0CandidatesMlMcKf, mcParticles, tracks, collisions, mcCollisions);
   }
   PROCESS_SWITCH(HfTaskXic0ToXiPi, processMcWithKFParticleMl, "Process MC with KFParticle and ML selections", false);
+
+  void processMcWithKFParticleNoCent(Xic0CandsMcKF const& xic0CandidatesMcKf,
+                                     Xic0Gen const& mcParticles,
+                                     TracksMc const& tracks,
+                                     CollisionsWithMcLabels const& collisions,
+                                     aod::McCollisions const& mcCollisions)
+  {
+    processMc<true, false, false>(xic0CandidatesMcKf, mcParticles, tracks, collisions, mcCollisions);
+  }
+  PROCESS_SWITCH(HfTaskXic0ToXiPi, processMcWithKFParticleNoCent, "Process MC without centrality with KFParticle", false);
+
+  void processMcWithKFParticleMlNoCent(Xic0CandsMlMcKF const& xic0CandidatesMlMcKf,
+                                       Xic0Gen const& mcParticles,
+                                       TracksMc const& tracks,
+                                       CollisionsWithMcLabels const& collisions,
+                                       aod::McCollisions const& mcCollisions)
+  {
+    processMc<true, true, false>(xic0CandidatesMlMcKf, mcParticles, tracks, collisions, mcCollisions);
+  }
+  PROCESS_SWITCH(HfTaskXic0ToXiPi, processMcWithKFParticleMlNoCent, "Process MC without centrality with KFParticle and ML scores", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)

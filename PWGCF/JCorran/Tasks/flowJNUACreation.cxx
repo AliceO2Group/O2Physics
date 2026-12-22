@@ -12,31 +12,30 @@
 // \brief   Task for the NUA correction with filtered data.
 // \author  Maxim Virta (maxim.virta@cern.ch)
 
-// Standard headers.
-#include <chrono>
-#include <string>
-#include <vector>
-#include <TRandom3.h>
+#include "PWGCF/JCorran/Core/FlowJHistManager.h"
 
-// O2 headers. //
-// The first two are mandatory.
-#include "Framework/runDataProcessing.h"
-#include "Framework/AnalysisTask.h"
-
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/ASoAHelpers.h"
-#include "CCDB/BasicCCDBManager.h"
-#include "Framework/HistogramRegistry.h"
-
-// O2 Physics headers. //
+#include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/FT0Corrected.h"
 #include "Common/DataModel/Multiplicity.h"
-#include "Common/DataModel/Centrality.h"
-#include "Common/Core/TrackSelection.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "PWGCF/JCorran/Core/FlowJHistManager.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <RtypesCore.h>
+
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <vector>
 
 // Namespaces and definitions.
 using namespace o2;
@@ -82,7 +81,7 @@ struct flowJNUACreation {
                                   std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
                                   "Latest acceptable timestamp of creation for the object."};
   } cfgCCDB;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // // Filters to be applied to the received data.
   // // The analysis assumes the data has been subjected to a QA of its selection,

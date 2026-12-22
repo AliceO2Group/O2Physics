@@ -17,13 +17,15 @@
 #include "PWGCF/FemtoDream/Core/femtoDreamCascadeSelection.h"
 #include "PWGCF/FemtoDream/Core/femtoDreamCollisionSelection.h"
 #include "PWGCF/FemtoDream/Core/femtoDreamResoSelection.h"
+#include "PWGCF/FemtoDream/Core/femtoDreamSelection.h"
 #include "PWGCF/FemtoDream/Core/femtoDreamTrackSelection.h"
 #include "PWGCF/FemtoDream/Core/femtoDreamUtils.h"
 #include "PWGCF/FemtoDream/Core/femtoDreamV0SelectionK0Short.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
+#include "Common/CCDB/RCTSelectionFlags.h"
+#include "Common/CCDB/TriggerAliases.h"
 #include "Common/Core/Zorro.h"
-#include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -32,23 +34,31 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisHelpers.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/Expressions.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
 #include <CCDB/BasicCCDBManager.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Array2D.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/Logger.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/PID.h>
 
-#include "Math/Vector4D.h"
-#include "TMath.h"
+#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
+#include <Math/Vector4Dfwd.h>
 
-#include <fairlogger/Logger.h>
-
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -394,10 +404,10 @@ struct FemtoDreamProducerTaskReso {
   HistogramRegistry cascadeRegistry{"Cascade", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry resoRegistry{"Reso", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  int mRunNumber;
-  float mMagField;
-  std::string zorroTriggerNames = "";
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
+  int mRunNumber{};
+  float mMagField{};
+  std::string zorroTriggerNames;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
   RCTFlagsChecker rctChecker;
 
   void init(InitContext&)
@@ -723,7 +733,7 @@ struct FemtoDreamProducerTaskReso {
   }
 
   /// Function to retrieve the nominal magnetic field in kG (0.1T) and convert it directly to T
-  void initCcdbMagTrig(aod::BCsWithTimestamps::iterator bc)
+  void initCcdbMagTrig(const aod::BCsWithTimestamps::iterator& bc)
   {
     // TODO done only once (and not per run). Will be replaced by CCDBConfigurable
     // get magnetic field for run
@@ -771,9 +781,9 @@ struct FemtoDreamProducerTaskReso {
     if constexpr (isTrackOrV0) {
       if constexpr (hasItsPid) {
         outputDebugParts(particle.sign(),
-                         (uint8_t)particle.tpcNClsFound(),
+                         static_cast<uint8_t>(particle.tpcNClsFound()),
                          particle.tpcNClsFindable(),
-                         (uint8_t)particle.tpcNClsCrossedRows(),
+                         static_cast<uint8_t>(particle.tpcNClsCrossedRows()),
                          particle.tpcNClsShared(),
                          particle.tpcInnerParam(),
                          particle.itsNCls(),
@@ -807,9 +817,9 @@ struct FemtoDreamProducerTaskReso {
                          -999., -999., -999., -999., -999., -999., -999.);
       } else {
         outputDebugParts(particle.sign(),
-                         (uint8_t)particle.tpcNClsFound(),
+                         static_cast<uint8_t>(particle.tpcNClsFound()),
                          particle.tpcNClsFindable(),
-                         (uint8_t)particle.tpcNClsCrossedRows(),
+                         static_cast<uint8_t>(particle.tpcNClsCrossedRows()),
                          particle.tpcNClsShared(),
                          particle.tpcInnerParam(),
                          particle.itsNCls(),
@@ -915,10 +925,10 @@ struct FemtoDreamProducerTaskReso {
           // list of mothers is not empty
         } else if (particleMC.getProcess() == ProcessDirectMother && particleMC.getGenStatusCode() == GenStatusTransport && !motherparticlesMC.empty()) {
           // get direct mother
-          auto motherparticleMC = motherparticlesMC.front();
+          const auto& motherparticleMC = motherparticlesMC.front();
           pdgCodeMother = motherparticleMC.pdgCode();
           trackRegistry.fill(HIST("AnalysisQA/Mother"), pdgCodeMother);
-          particleOrigin = checkDaughterType(fdparttype, motherparticleMC.pdgCode());
+          particleOrigin = checkDaughterType(fdparttype, motherparticleMC.pdgCode(), pdgCode);
           // check if particle is material
           // particle is from inelastic hadronic interaction -> getProcess() == 23
           // particle is generated during transport -> getGenStatusCode() == -1
@@ -1090,7 +1100,7 @@ struct FemtoDreamProducerTaskReso {
 
       trackCuts.fillQA<aod::femtodreamparticle::ParticleType::kTrack, aod::femtodreamparticle::TrackType::kNoChild, 1>(track);
       // the bit-wise container of the systematic variations is obtained
-      std::array<o2::aod::femtodreamparticle::cutContainerType, 2> cutContainer;
+      std::array<o2::aod::femtodreamparticle::cutContainerType, 2> cutContainer{};
       cutContainer = trackCuts.getCutContainer<hasItsPid, aod::femtodreamparticle::cutContainerType>(track, track.pt(), track.eta(), sqrtf(powf(track.dcaXY(), 2.f) + powf(track.dcaZ(), 2.f)));
 
       // now the table is filled
@@ -1301,12 +1311,10 @@ struct FemtoDreamProducerTaskReso {
         const auto& bachTrackCasc = casc.template bachelor_as<TrackType>();
 
         if (confIsActivateXi.value) {
-          // xiCuts.fillQA<0, aod::femtodreamparticle::ParticleType::kCascade, aod::femtodreamparticle::ParticleType::kCascadeV0Child, aod::femtodreamparticle::ParticleType::kCascadeBachelor>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
+          xiCuts.fillQA<0, aod::femtodreamparticle::ParticleType::kCascade, aod::femtodreamparticle::ParticleType::kCascadeV0Child, aod::femtodreamparticle::ParticleType::kCascadeBachelor>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
 
           if (xiCuts.isSelectedMinimal(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc)) {
-
-            // xiCuts.fillQA<1, aod::femtodreamparticle::ParticleType::kCascade, aod::femtodreamparticle::ParticleType::kCascadeV0Child, aod::femtodreamparticle::ParticleType::kCascadeBachelor>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
-            //  auto cutContainerCasc = xiCuts.getCutContainer<aod::femtodreamparticle::cutContainerType>(col, casc, v0daugh, posTrackCasc, negTrackCasc, bachTrackCasc);
+            xiCuts.fillQA<1, aod::femtodreamparticle::ParticleType::kCascade, aod::femtodreamparticle::ParticleType::kCascadeV0Child, aod::femtodreamparticle::ParticleType::kCascadeBachelor>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
             auto cutContainerCasc = xiCuts.getCutContainer<aod::femtodreamparticle::cutContainerType>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
 
             // Fill positive child
@@ -1401,14 +1409,12 @@ struct FemtoDreamProducerTaskReso {
             // continue;
           } // if xiCuts.isSelectedMinimal
         } // if confIsActivateXi
-        /*
-        if (confIsActivateOmega.value){
+        if (confIsActivateOmega.value) {
           omegaCuts.fillQA<0, aod::femtodreamparticle::ParticleType::kOmega, aod::femtodreamparticle::ParticleType::kOmegaV0Child, aod::femtodreamparticle::ParticleType::kOmegaBachelor>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
 
           if (omegaCuts.isSelectedMinimal(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc)) {
 
             omegaCuts.fillQA<1, aod::femtodreamparticle::ParticleType::kOmega, aod::femtodreamparticle::ParticleType::kOmegaV0Child, aod::femtodreamparticle::ParticleType::kOmegaBachelor>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
-            // auto cutContainerCasc = xiCuts.getCutContainer<aod::femtodreamparticle::cutContainerType>(col, casc, v0daugh, posTrackCasc, negTrackCasc, bachTrackCasc);
             auto cutContainerCasc = omegaCuts.getCutContainer<aod::femtodreamparticle::cutContainerType>(col, casc, posTrackCasc, negTrackCasc, bachTrackCasc);
 
             // Fill positive child
@@ -1500,11 +1506,9 @@ struct FemtoDreamProducerTaskReso {
               fillDebugCascade(casc, col);                   // QA for Cascade
             }
 
-
-            //continue;
-          } //if omegaCuts.isSelectedMinimal
-        } //if confIsActivateOmega
-        */
+            // continue;
+          } // if omegaCuts.isSelectedMinimal
+        } // if confIsActivateOmega
       } // loop over cascades
     } // at least one cascade active
 

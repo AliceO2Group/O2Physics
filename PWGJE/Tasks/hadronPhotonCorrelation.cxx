@@ -26,24 +26,22 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CommonConstants/MathConstants.h"
-#include "Framework/ASoA.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisHelpers.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/Configurable.h"
-#include "Framework/Expressions.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/HistogramSpec.h"
-#include "Framework/InitContext.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/runDataProcessing.h"
+#include <CommonConstants/MathConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/runDataProcessing.h>
 
-#include <TClonesArray.h>
-#include <TLorentzVector.h> // o2-linter: disable= root/lorentz-vector (TLorentzVector is needed for TPythia8Decayer)
+#include <TH1.h>
+#include <THnSparse.h>
 #include <TPDGCode.h>
-#include <TParticle.h>
-#include <TPythia8Decayer.h>
 
 #include <cmath>
 #include <map>
@@ -107,14 +105,14 @@ struct HadronPhotonCorrelation {
   AxisSpec axisAlpha = {100, 0., 1., "alpha"};                                        // Axis for decay photon pt assymetry
   ConfigurableAxis axisDeltaRDecay = {"axisDeltaRDecay", {400, 0., 3.2}, "#Delta R"}; // Axis for Delta R = sqrt(Delta eta^2 + Delta phi^2) between neutral hadrons and decay photons
 
-  float ptMinTrig;
-  float ptMaxTrig;
-  float ptMinAssoc;
-  float ptMaxAssoc;
+  float ptMinTrig{};
+  float ptMaxTrig{};
+  float ptMinAssoc{};
+  float ptMaxAssoc{};
 
-  TPythia8Decayer* decayer = new TPythia8Decayer;
-  TLorentzVector* motherLV = new TLorentzVector(); // o2-linter: disable= root/lorentz-vector (TLorentzVector is needed for TPythia8Decayer)
-  TClonesArray* decayParticles = new TClonesArray("TParticle", 10);
+  // TPythia8Decayer* decayer = new TPythia8Decayer;
+  // TLorentzVector* motherLV = new TLorentzVector(); // o2-linter: disable= root/lorentz-vector (TLorentzVector is needed for TPythia8Decayer)
+  // TClonesArray* decayParticles = new TClonesArray("TParticle", 10);
 
   HistogramRegistry registry{"histogram registry"};
 
@@ -136,7 +134,7 @@ struct HadronPhotonCorrelation {
     {5, 223},   // omega
     {6, 3212}}; // Sigma
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   std::vector<int> eventSelectionBits;
   int trackSelection = -1;
@@ -154,8 +152,8 @@ struct HadronPhotonCorrelation {
     AxisSpec axisEtaAssoc = {etaBinsAssoc, -etaMaxAssoc, etaMaxAssoc, "#eta"};                                                  // Axis for eta distribution
     AxisSpec axisDeltaEta = {etaBinsTrig + etaBinsAssoc, -(etaMaxTrig + etaMaxAssoc), etaMaxTrig + etaMaxAssoc, "#Delta #eta"}; // Axis for Delta eta in correlations
 
-    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(static_cast<std::string>(eventSelections));
-    trackSelection = jetderiveddatautilities::initialiseTrackSelection(static_cast<std::string>(trackSelections));
+    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
+    trackSelection = jetderiveddatautilities::initialiseTrackSelection(trackSelections);
 
     // Generated histograms
     registry.add("generated/events/hEventStats", "Event statistics", kTH1F, {axisEventStats});
@@ -300,10 +298,10 @@ struct HadronPhotonCorrelation {
   bool isHardQCDgg2gg(const P& particles)
   {
     for (const auto& particle : particles) {
-      if (std::abs(particle.getGenStatusCode()) == pythiaCodeIncomingHard && (PDG_t)std::abs(particle.pdgCode()) != kGluon) {
+      if (std::abs(particle.getGenStatusCode()) == pythiaCodeIncomingHard && std::abs(particle.pdgCode()) != kGluon) {
         return false;
       }
-      if (std::abs(particle.getGenStatusCode()) == pythiaCodeOutgoingHard && (PDG_t)std::abs(particle.pdgCode()) != kGluon) {
+      if (std::abs(particle.getGenStatusCode()) == pythiaCodeOutgoingHard && std::abs(particle.pdgCode()) != kGluon) {
         return false;
       }
     }
@@ -314,7 +312,7 @@ struct HadronPhotonCorrelation {
   template <typename C, typename P>
   bool initCollisionMC(const C& collision, const P& particles)
   {
-    if (collision.subGeneratorId() != subGeneratorIdSelections) {
+    if (collision.getSubGeneratorId() != subGeneratorIdSelections) {
       return false;
     }
 
@@ -391,14 +389,14 @@ struct HadronPhotonCorrelation {
   }
 
   // Initialize Pythia8 decay particle
-  bool initDecayParticle(const TParticle* particle)
+  /*bool initDecayParticle(const TParticle* particle)
   {
 
     if (particle->GetMother(0) != 0) {
       return false;
     }
 
-    if ((PDG_t)std::abs(particle->GetPdgCode()) != kGamma) {
+    if (std::abs(particle->GetPdgCode()) != kGamma) {
       return false;
     }
 
@@ -411,7 +409,7 @@ struct HadronPhotonCorrelation {
     }
 
     return true;
-  }
+  }*/
 
   // Initialize trigger tracks
   template <typename T>
@@ -500,7 +498,7 @@ struct HadronPhotonCorrelation {
   void processEventsMCGen(JetMcCollision const& collision,
                           JetParticles const& particles)
   {
-    if (collision.subGeneratorId() == subGeneratorIdSelections) {
+    if (collision.getSubGeneratorId() == subGeneratorIdSelections) {
       registry.fill(HIST("generated/events/hEventStats"), 0);
       registry.fill(HIST("generated/events/hEventStats"), 2, collision.weight());
       registry.fill(HIST("generated/events/hEventStats"), 4, collision.xsectGen());
@@ -522,7 +520,7 @@ struct HadronPhotonCorrelation {
                            JetMcCollisions const&,
                            JetParticles const&)
   {
-    if (collision.subGeneratorId() != subGeneratorIdSelections) {
+    if (collision.getSubGeneratorId() != subGeneratorIdSelections) {
       return;
     }
     registry.fill(HIST("reconstructed/events/hEventStats"), 0);
@@ -579,7 +577,7 @@ struct HadronPhotonCorrelation {
     if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, false)) {
       return;
     }
-    if (collision.subGeneratorId() != subGeneratorIdSelections) {
+    if (collision.getSubGeneratorId() != subGeneratorIdSelections) {
       return;
     }
 
@@ -672,7 +670,7 @@ struct HadronPhotonCorrelation {
     if (!jetderiveddatautilities::selectCollision(collision_reco, eventSelectionBits, false)) {
       return;
     }
-    if (collision_reco.mcCollision().subGeneratorId() != subGeneratorIdSelections) {
+    if (collision_reco.mcCollision().getSubGeneratorId() != subGeneratorIdSelections) {
       return;
     }
 
@@ -714,7 +712,7 @@ struct HadronPhotonCorrelation {
       if (!initParticle(track_assoc, false)) {
         continue;
       }
-      if ((PDG_t)std::abs(track_assoc.pdgCode()) != kGamma) {
+      if (std::abs(track_assoc.pdgCode()) != kGamma) {
         continue;
       }
       if (!track_assoc.isPhysicalPrimary() && track_assoc.getGenStatusCode() < 0) {
@@ -724,7 +722,7 @@ struct HadronPhotonCorrelation {
       // Iterate through mother particles until original mother is reached
       auto origPhoton = track_assoc;
       auto mother = track_assoc.mothers_as<JetParticles>().at(0);
-      while ((PDG_t)mother.pdgCode() == kGamma) {
+      while (mother.pdgCode() == kGamma) {
         origPhoton = mother;
         mother = mother.mothers_as<JetParticles>().at(0);
       }
@@ -733,7 +731,7 @@ struct HadronPhotonCorrelation {
       if (!pdgMother) {
         continue;
       }
-      int photonGeneration;
+      int photonGeneration = 0;
       switch (std::abs(origPhoton.getGenStatusCode())) {
         case 23: // prompt direct photons
         case 33:
@@ -861,7 +859,7 @@ struct HadronPhotonCorrelation {
     if (!jetderiveddatautilities::selectCollision(collision_reco, eventSelectionBits, false)) {
       return;
     }
-    if (collision_reco.mcCollision().subGeneratorId() != subGeneratorIdSelections) {
+    if (collision_reco.mcCollision().getSubGeneratorId() != subGeneratorIdSelections) {
       return;
     }
 
@@ -970,7 +968,7 @@ struct HadronPhotonCorrelation {
       if (!initParticle(track_assoc)) {
         continue;
       }
-      if ((PDG_t)std::abs(track_assoc.pdgCode()) != kPiPlus) {
+      if (std::abs(track_assoc.pdgCode()) != kPiPlus) {
         continue;
       }
 
@@ -991,7 +989,7 @@ struct HadronPhotonCorrelation {
       }
 
       // Use PYTHIA to simulate decay
-      decayer->Init();
+      /*decayer->Init();
       for (int pid = 1; pid <= nHadrons; pid++) {
         TParticlePDG* pdgParticle = nullptr;
 
@@ -1025,7 +1023,7 @@ struct HadronPhotonCorrelation {
             registry.fill(HIST("generated/charged/hCocktailPhotonCorrelGen"), track_trig.pt(), track_assoc.pt(), daughter->Pt(), daughter->Eta() - track_trig.eta(), dphi, pidCodes[pdgParticle->GetName()], collision.weight());
           }
         }
-      }
+      }*/
     }
     registry.fill(HIST("generated/charged/hPionMultGen"), nPions, collision.weight());
   }
@@ -1039,7 +1037,7 @@ struct HadronPhotonCorrelation {
     if (!jetderiveddatautilities::selectCollision(collision_reco, eventSelectionBits, false)) {
       return;
     }
-    if (collision_reco.mcCollision().subGeneratorId() != subGeneratorIdSelections) {
+    if (collision_reco.mcCollision().getSubGeneratorId() != subGeneratorIdSelections) {
       return;
     }
 
@@ -1052,7 +1050,7 @@ struct HadronPhotonCorrelation {
       if (!initTrack(track_assoc)) {
         continue;
       }
-      if ((PDG_t)std::abs(track_assoc.mcParticle().pdgCode()) != kPiPlus) {
+      if (std::abs(track_assoc.mcParticle().pdgCode()) != kPiPlus) {
         continue;
       }
 
@@ -1103,7 +1101,7 @@ struct HadronPhotonCorrelation {
       if (pdgParticle->Charge() != 0.) {
         continue;
       } // remove charged particles
-      if (std::abs(track_assoc.pdgCode()) < pidCodeHadronCut || (PDG_t)track_assoc.pdgCode() == kNeutron) {
+      if (std::abs(track_assoc.pdgCode()) < pidCodeHadronCut || track_assoc.pdgCode() == kNeutron) {
         continue;
       } // remove non-hadrons and neutrons
 
@@ -1123,7 +1121,7 @@ struct HadronPhotonCorrelation {
       }
 
       for (const auto& daughter : daughters) {
-        if ((PDG_t)std::abs(daughter.pdgCode()) != kGamma) {
+        if (std::abs(daughter.pdgCode()) != kGamma) {
           continue;
         }
         if (!daughter.isPhysicalPrimary() && daughter.getGenStatusCode() == -1) {
@@ -1147,7 +1145,7 @@ struct HadronPhotonCorrelation {
       }
 
       // Use PYTHIA to simulate decay
-      decayer->Init();
+      /*decayer->Init();
       motherLV->SetPtEtaPhiM(track_assoc.pt(), track_assoc.eta(), track_assoc.phi(), pdgParticle->Mass());
       decayer->Decay(track_assoc.pdgCode(), motherLV);
       decayer->ImportParticles(decayParticles);
@@ -1167,7 +1165,7 @@ struct HadronPhotonCorrelation {
           float dphi = RecoDecay::constrainAngle(daughter->Phi() - track_trig.phi(), -PIHalf);
           registry.fill(HIST("generated/neutral/hCocktailPhotonCorrelGen"), track_trig.pt(), track_assoc.pt(), daughter->Pt(), daughter->Eta() - track_trig.eta(), dphi, pidCodes[pdgParticle->GetName()], collision.weight());
         }
-      }
+      }*/
     }
     registry.fill(HIST("generated/neutral/hNeutralMultGen"), nNeutrals, collision.weight());
   }

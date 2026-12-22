@@ -14,31 +14,32 @@
 /// \author Dmitri Peresunko <Dmitri.Peresunko@cern.ch>
 ///
 
+#include "Common/CCDB/TriggerAliases.h"
 #include "Common/Core/Zorro.h"
 #include "Common/Core/ZorroSummary.h"
 #include "Common/DataModel/CaloClusters.h"
-#include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/Multiplicity.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonDataFormat/InteractionRecord.h"
-#include "DataFormatsParameters/GRPLHCIFData.h"
-#include "Framework/ASoA.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/ConfigParamSpec.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/runDataProcessing.h"
-#include "PHOSBase/Geometry.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
 
+#include <TH2.h>
 #include <TLorentzVector.h>
+#include <TString.h>
 
 #include <array>
 #include <climits>
+#include <cmath>
 #include <cstdlib>
-#include <map>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -87,7 +88,7 @@ struct PhosNonlin {
 
   using SelCollisions = soa::Join<aod::Collisions, aod::EvSels>;
   using BCsWithBcSels = soa::Join<aod::BCs, aod::BcSels>;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   HistogramRegistry mHistManager1{"phosNonlinHistograms"};
 
@@ -103,7 +104,7 @@ struct PhosNonlin {
     Photon(double px, double py, double pz, double e, int m) : TLorentzVector(px, py, pz, e), mod(m) {}
 
    public:
-    int mod;
+    int mod{};
   };
 
   int mRunNumber = -1;   // Current run number
@@ -114,8 +115,8 @@ struct PhosNonlin {
 
   // fast access to histos
   static constexpr int kNp = 10;
-  std::array<TH2*, kNp * kNp> hReIJ, hReKL, hReMIJ, hReMKL;
-  TH2* hMi;
+  std::array<TH2*, kNp * kNp> hReIJ{}, hReKL{}, hReMIJ{}, hReMKL{};
+  TH2* hMi{};
   std::vector<double> pt = {0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.8, 0.85, 0.9, 0.95, 1.0, 1.1, 1.2,
                             1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.5, 5.0,
                             6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 10., 11., 12., 13., 14., 15., 16., 18., 20., 22., 24., 26., 28.,
@@ -180,7 +181,7 @@ struct PhosNonlin {
     mixedEventBin = findMixedEventBin(col.posZ());
 
     mCurEvent.clear();
-    int i, j, k, l;
+    int i = 0, j = 0, k = 0, l = 0;
     for (auto const& clu : clusters) {
       if (clu.e() < minCluE ||
           clu.ncell() < minCluNcell ||

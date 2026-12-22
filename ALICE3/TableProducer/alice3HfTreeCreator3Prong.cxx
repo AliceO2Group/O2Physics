@@ -16,14 +16,9 @@
 /// \author Marcello Di Costanzo <marcello.di.costanzo@cern.ch>, Turin Polytechnic University and INFN Turin
 
 #include "ALICE3/DataModel/A3DecayFinderTables.h"
-#include "ALICE3/DataModel/OTFPIDTrk.h"
-#include "ALICE3/DataModel/OTFRICH.h"
-#include "ALICE3/DataModel/OTFTOF.h"
-#include "ALICE3/DataModel/RICH.h"
 #include "ALICE3/Utils/utilsHfAlice3.h"
 #include "Common/Core/RecoDecay.h"
 
-#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -32,8 +27,9 @@
 #include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
 
+#include <cstddef>
 #include <cstdint>
-#include <vector>
+#include <numeric>
 
 using namespace o2;
 using namespace o2::analysis;
@@ -270,12 +266,11 @@ struct Alice3HfTreeCreator3Prong {
     Configurable<bool> fillPid{"fillPid", false, "fill PID info"};
   } fillTables;
   // parameters for production of training samples
+  Configurable<bool> fillSwapMassHypo{"fillSwapMassHypo", false, "Flag to fill derived tables with swapped mass hypothesis"};
   Configurable<bool> fillOnlySignal{"fillOnlySignal", true, "Flag to fill derived tables with signal"};
   Configurable<bool> fillOnlyBackground{"fillOnlyBackground", false, "Flag to fill derived tables with background"};
   Configurable<float> downSampleFactor{"downSampleFactor", 1., "Fraction of cands to keep"};
   Configurable<float> ptMaxForDownSample{"ptMaxForDownSample", 10., "Maximum pt for the application of the downsampling factor"};
-
-  HfHelperAlice3 hfHelper;
 
   using CandsLcRec = soa::Filtered<soa::Join<aod::Alice3Cand3Ps, aod::Alice3Sel3Ps, aod::Alice3PidLcs, aod::Alice3McRecFlags>>;
   using CandsLcRecWMl = soa::Filtered<soa::Join<aod::Alice3Cand3Ps, aod::Alice3Sel3Ps, aod::Alice3PidLcs, aod::Alice3Ml3Ps, aod::Alice3McRecFlags>>;
@@ -402,7 +397,7 @@ struct Alice3HfTreeCreator3Prong {
       rowCandKine3Ps(
         cand.ptProng0(), cand.ptProng1(), cand.ptProng2(),
         cand.pt(), RecoDecay::p(cand.px(), cand.py(), cand.pz()), cand.eta(), cand.phi(),
-        hfHelper.getCandMass<CharmHad, IsSwapMassHypo>(cand), hfHelper.getCandY<CharmHad>(cand), hfHelper.getCandEnergy<CharmHad>(cand));
+        HfHelperAlice3::getCandMass<CharmHad, IsSwapMassHypo>(cand), HfHelperAlice3::getCandY<CharmHad>(cand), HfHelperAlice3::getCandEnergy<CharmHad>(cand));
     }
     if (fillTables.fillDaugKineInfo) {
       rowDaugMoms(
@@ -445,7 +440,7 @@ struct Alice3HfTreeCreator3Prong {
   {
     for (const auto& part : parts) {
       if (fillTables.fillCandGenKineInfo) {
-        rowCand3PGen(part.pt(), part.eta(), part.phi(), hfHelper.getCandY<CharmHad>(part));
+        rowCand3PGen(part.pt(), part.eta(), part.phi(), HfHelperAlice3::getCandY<CharmHad>(part));
       }
       if (fillTables.fillMcMatchGenInfo) {
         rowCand3PMcMatchGen(part.flagMcGen(), part.originMcGen());
@@ -475,8 +470,10 @@ struct Alice3HfTreeCreator3Prong {
       if (cand.isSelMassHypo0()) {
         fillRecoTables<CharmHad, false>(cand);
       }
-      if (cand.isSelMassHypo1()) {
-        fillRecoTables<CharmHad, true>(cand);
+      if (fillSwapMassHypo) {
+        if (cand.isSelMassHypo1()) {
+          fillRecoTables<CharmHad, true>(cand);
+        }
       }
     }
     fillGenTables<CharmHad>(candsGen);

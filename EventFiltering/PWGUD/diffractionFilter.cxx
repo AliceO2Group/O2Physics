@@ -8,20 +8,39 @@
 // In applying this license CERN does not waive the privileges and immunities
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
-// O2 includes
 //
 // \brief A filter task for diffractive events
 // \author P. Buehler, paul.buehler@oeaw.ac.at
 // \since June 1, 2021
 
-#include "Framework/runDataProcessing.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/StaticFor.h"
-#include "Common/DataModel/EventSelection.h"
+#include "../filterTables.h"
+
 #include "PWGUD/Core/DGCutparHolder.h"
 #include "PWGUD/Core/DGSelector.h"
 #include "PWGUD/Core/UDHelpers.h"
-#include "../filterTables.h"
+
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/DataModel/EventSelection.h"
+#include "Common/DataModel/TrackSelectionTables.h"
+
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/StaticFor.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
+#include <TH2.h>
+
+#include <cstdint>
+#include <string_view>
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -34,10 +53,10 @@ struct DGFilterRun3 {
   Produces<aod::DiffractionFilters> filterTable;
 
   // Configurables
-  int64_t collCounter;
-  int64_t verbose;
+  int64_t collCounter{};
+  int64_t verbose{};
   Configurable<int64_t> Verbose{"Verbose", {0}, "With extra log output"};
-  DGCutparHolder diffCuts = DGCutparHolder();
+  DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> diffCutsHolder{"DiffCuts", {}, "Diffractive events cuts"};
 
   // DG selector
@@ -70,13 +89,13 @@ struct DGFilterRun3 {
   {
     // reset collision counter
     collCounter = 0;
-    verbose = (int64_t)Verbose;
+    verbose = static_cast<int64_t>(Verbose);
     if (verbose <= 0) {
       verbose = 1000000000000;
     }
 
     // cut holder
-    diffCuts = (DGCutparHolder)diffCutsHolder;
+    diffCuts = DGCutparHolder(diffCutsHolder);
 
     // create histograms
     // stat
@@ -265,7 +284,7 @@ struct DGFilterRun3 {
 
     // forward tracks
     int nforwardTracks[5] = {0};
-    for (auto track : fwdtracks) {
+    for (const auto& track : fwdtracks) {
       nforwardTracks[track.trackType()]++;
       registry.fill(HIST("forwardTracks/timeResolution"), track.trackType(), track.trackTimeRes());
     }

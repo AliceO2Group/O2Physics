@@ -13,46 +13,43 @@
 //
 #include "PWGCF/GenericFramework/Core/FlowContainer.h"
 #include "PWGCF/GenericFramework/Core/GFW.h"
-#include "PWGCF/GenericFramework/Core/GFWCumulant.h"
-#include "PWGCF/GenericFramework/Core/GFWPowerArray.h"
 #include "PWGCF/GenericFramework/Core/GFWWeights.h"
-#include "PWGDQ/Core/AnalysisCompositeCut.h"
 #include "PWGDQ/Core/AnalysisCut.h"
-#include "PWGDQ/Core/CutsLibrary.h"
-#include "PWGDQ/Core/HistogramManager.h"
-#include "PWGDQ/Core/HistogramsLibrary.h"
-#include "PWGDQ/Core/MixingHandler.h"
-#include "PWGDQ/Core/MixingLibrary.h"
 #include "PWGDQ/Core/VarManager.h"
 #include "PWGDQ/DataModel/ReducedInfoTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DetectorsBase/Propagator.h"
-#include "Field/MagneticField.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/BinningPolicy.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/StringHelpers.h>
+#include <Framework/runDataProcessing.h>
 
-#include "TGeoGlobalMagField.h"
-#include "TProfile.h"
-#include <TH1F.h>
-#include <TH3F.h>
+#include <TAxis.h>
+#include <TH1.h>
 #include <THashList.h>
-#include <TList.h>
+#include <TMathBase.h>
+#include <TNamed.h>
 #include <TRandom3.h>
 #include <TString.h>
 
-#include <algorithm>
+#include <sys/types.h>
+
+#include <RtypesCore.h>
+
+#include <chrono>
 #include <cmath>
-#include <iostream>
+#include <cstdint>
+#include <memory>
+#include <string>
 #include <vector>
 
-using std::cout;
-using std::endl;
 using std::string;
 
 using namespace o2;
@@ -138,7 +135,7 @@ struct DqCumulantFlow {
   Configurable<float> fConfigDileptonHighMass{"cfgDileptonHighMass", 4., "High mass cut for the dileptons used in analysis"};
 
   // Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<int64_t> nolaterthan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> url{"ccdb-url", "http://ccdb-test.cern.ch:8080", "url of the ccdb repository"};
 
@@ -158,10 +155,10 @@ struct DqCumulantFlow {
   constexpr static uint32_t fgDimuonsFillMap = VarManager::ObjTypes::ReducedMuon | VarManager::ObjTypes::Pair;   // fill map
 
   // use two values array to avoid mixing up the quantities
-  float* fValuesDilepton;
-  float* fValuesHadron;
+  float* fValuesDilepton{};
+  float* fValuesHadron{};
 
-  int fNHadronCutBit;
+  int fNHadronCutBit{};
 
   NoBinningPolicy<aod::dqanalysisflags::MixingHash> hashBin;
 
@@ -180,7 +177,7 @@ struct DqCumulantFlow {
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrconfigs;
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fPtAxis;
+  TAxis* fPtAxis{};
 
   void init(o2::framework::InitContext&)
   {
@@ -258,10 +255,11 @@ struct DqCumulantFlow {
     fGFW->CreateRegions();
   }
 
-  template <char... chars>
-  void FillProfile(const GFW::CorrConfig& corrconf, const ConstStr<chars...>& tarName, const double& axis)
+  template <typename TName>
+    requires is_const_str<TName>::value
+  void FillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& axis)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -289,7 +287,7 @@ struct DqCumulantFlow {
     float weff = 1.0, wacc = 1.0;
 
     if (dileptons.size() > 0) {
-      for (auto track : tracks) {
+      for (const auto& track : tracks) {
         trackGlobalIndexes.push_back(track.globalIndex());
       }
 
@@ -319,7 +317,7 @@ struct DqCumulantFlow {
         }
       }
 
-      for (auto dilepton : dileptons) {
+      for (const auto& dilepton : dileptons) {
         registry.fill(HIST("dimuon_mass"), dilepton.mass());
 
         VarManager::FillTrack<fgDimuonsFillMap>(dilepton, fValuesDilepton);
@@ -392,7 +390,7 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 void FillFC(GFW* fGFW, OutputObj<FlowContainer> fFC, const GFW::CorrConfig& corrconf, const double& cent, const double& rndm, bool /*fillflag*/)
 {
   // Calculate the correlations from the GFW
-  double dnx, dny, valx;
+  double dnx = NAN, dny = NAN, valx = NAN;
   dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
   dny = fGFW->Calculate(corrconf, 0, kTRUE).imag();
   if (dnx == 0) {

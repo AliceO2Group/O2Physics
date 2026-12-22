@@ -14,16 +14,25 @@
 #include "JFFlucAnalysisO2Hist.h"
 
 #include "PWGCF/DataModel/CorrelationsDerived.h"
+#include "PWGCF/JCorran/Core/JFFlucAnalysis.h"
 
-#include "CommonConstants/MathConstants.h"
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
 
+#include <TH1.h>
+#include <THnSparse.h>
+#include <TString.h>
+
+#include <RtypesCore.h>
+
+#include <cstdint>
 #include <memory>
 #include <vector>
 
 using namespace o2;
 using namespace o2::framework;
 
-JFFlucAnalysisO2Hist::JFFlucAnalysisO2Hist(HistogramRegistry& registry, AxisSpec& axisMultiplicity, AxisSpec& phiAxis, AxisSpec& etaAxis, AxisSpec& zvtAxis, AxisSpec& ptAxis, AxisSpec& massAxis, AxisSpec& vnAxis, AxisSpec& fourAxisSC, AxisSpec& mixedAxis, AxisSpec& twoAxisSC, uint16_t multCorrMask, const TString& folder) : JFFlucAnalysis()
+JFFlucAnalysisO2Hist::JFFlucAnalysisO2Hist(HistogramRegistry& registry, AxisSpec& axisMultiplicity, AxisSpec& phiAxis, AxisSpec& etaAxis, AxisSpec& zvtAxis, AxisSpec& ptAxis, AxisSpec& massAxis, AxisSpec& vnAxis, AxisSpec& fourAxisSC, AxisSpec& mixedAxis, AxisSpec& twoAxisSC, uint16_t multCorrMask, const TString& folder)
 {
 
   ph1[HIST_TH1_CENTRALITY] = std::get<std::shared_ptr<TH1>>(registry.add(Form("%s/h_cent", folder.Data()), "multiplicity/centrality", {HistType::kTH1F, {axisMultiplicity}})).get();
@@ -64,9 +73,4 @@ JFFlucAnalysisO2Hist::JFFlucAnalysisO2Hist(HistogramRegistry& registry, AxisSpec
   for (UInt_t i = 0; i < HIST_THN_SPARSE_COUNT; ++i)
     if (phs[i])
       phs[i]->Sumw2();
-}
-
-JFFlucAnalysisO2Hist::~JFFlucAnalysisO2Hist()
-{
-  //
 }

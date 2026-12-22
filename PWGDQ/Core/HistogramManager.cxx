@@ -11,41 +11,47 @@
 
 #include "PWGDQ/Core/HistogramManager.h"
 
-#include <iostream>
-#include <memory>
-#include <fstream>
-#include <list>
-#include <vector>
-#include <algorithm>
-#include "Framework/Logger.h"
-using namespace std;
+#include <Framework/Logger.h>
 
-#include <TObject.h>
-#include <TObjArray.h>
+#include <TArrayD.h>
+#include <TClass.h>
+#include <TCollection.h>
+#include <TH1.h>
+#include <TH2.h>
+#include <TH3.h>
 #include <THashList.h>
-#include <TH1F.h>
-#include <TH2F.h>
-#include <TH3F.h>
+#include <THn.h>
+#include <THnBase.h>
+#include <THnSparse.h>
+#include <TIterator.h>
+#include <TNamed.h>
+#include <TObjArray.h>
+#include <TObject.h>
 #include <TProfile.h>
 #include <TProfile2D.h>
 #include <TProfile3D.h>
-#include <THn.h>
-#include <THnSparse.h>
-#include <TIterator.h>
-#include <TClass.h>
+#include <TString.h>
 
-ClassImp(HistogramManager);
+#include <Rtypes.h>
+#include <RtypesCore.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <list>
+#include <memory>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 //_______________________________________________________________________________
 HistogramManager::HistogramManager() : TNamed("", ""),
                                        fMainList(nullptr),
                                        fNVars(0),
                                        fUsedVars(nullptr),
-                                       fVariablesMap(),
                                        fUseDefaultVariableNames(false),
-                                       fBinsAllocated(0),
-                                       fVariableNames(nullptr),
-                                       fVariableUnits(nullptr)
+                                       fBinsAllocated(0)
 {
   //
   // Constructor
@@ -54,27 +60,25 @@ HistogramManager::HistogramManager() : TNamed("", ""),
 
 //_______________________________________________________________________________
 HistogramManager::HistogramManager(const char* name, const char* title, const int maxNVars) : TNamed(name, title),
-                                                                                              fMainList(),
+                                                                                              fMainList(new THashList),
                                                                                               fNVars(maxNVars),
-                                                                                              fUsedVars(),
-                                                                                              fVariablesMap(),
+                                                                                              fUsedVars(new bool[maxNVars]),
+
                                                                                               fUseDefaultVariableNames(kFALSE),
-                                                                                              fBinsAllocated(0),
-                                                                                              fVariableNames(),
-                                                                                              fVariableUnits()
+                                                                                              fBinsAllocated(0)
 {
   //
   // Constructor
   //
-  fMainList = new THashList;
+
   fMainList->SetOwner(kTRUE);
   fMainList->SetName(name);
-  fUsedVars = new bool[maxNVars];
+
   for (int i = 0; i < maxNVars; ++i) {
     fUsedVars[i] = false;
   }
-  fVariableNames = new TString[maxNVars];
-  fVariableUnits = new TString[maxNVars];
+  fVariableNames.resize(maxNVars);
+  fVariableUnits.resize(maxNVars);
 }
 
 //_______________________________________________________________________________
@@ -93,9 +97,11 @@ void HistogramManager::SetDefaultVarNames(TString* vars, TString* units)
   //
   // Set default variable names
   //
+  std::span<TString> varNames{vars, static_cast<std::size_t>(fNVars)};
+  std::span<TString> varUnits{units, static_cast<std::size_t>(fNVars)};
   for (int i = 0; i < fNVars; ++i) {
-    fVariableNames[i] = vars[i];
-    fVariableUnits[i] = units[i];
+    fVariableNames[i] = varNames[i];
+    fVariableUnits[i] = varUnits[i];
   }
 };
 
@@ -132,7 +138,7 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   // TODO: replace the cout warning messages with LOG (same for all the other functions)
 
   // get the list to which the histogram should be added
-  auto* hList = reinterpret_cast<TList*>(fMainList->FindObject(histClass));
+  auto* hList = dynamic_cast<TList*>(fMainList->FindObject(histClass));
   if (!hList) {
     LOG(warn) << "HistogramManager::AddHistogram(): Histogram list " << histClass << " not found!";
     LOG(warn) << "         Histogram not created";
@@ -187,6 +193,7 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   std::list varList = fVariablesMap[histClass];
   varList.push_back(varVector);
   fVariablesMap[histClass] = varList;
+  fHistsToFill.clear();
 
   // create and configure histograms according to required options
   TH1* h = nullptr;
@@ -200,9 +207,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       fBinsAllocated += nXbins + 2;
       // TODO: possibly make the call of Sumw2() optional for all histograms
       h->Sumw2();
-      if (fVariableNames[varX][0]) {
+      if (fVariableNames[varX][0] != 0) {
         h->GetXaxis()->SetTitle(Form("%s %s", fVariableNames[varX].Data(),
-                                     (fVariableUnits[varX][0] ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
+                                     ((fVariableUnits[varX][0] != 0) ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
       }
       if (arr->At(1)) {
         h->GetXaxis()->SetTitle(arr->At(1)->GetName());
@@ -222,7 +229,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
         // if requested, build the profile using the profile widths instead of stat errors
         // TODO: make this option more transparent to the user ?
         if (titleStr.Contains("--s--")) {
-          (reinterpret_cast<TProfile*>(h))->BuildOptions(0., 0., "s");
+          if (auto* profile = dynamic_cast<TProfile*>(h)) {
+            profile->BuildOptions(0., 0., "s");
+          }
         }
       } else {
         if (!isdouble) {
@@ -233,9 +242,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
         fBinsAllocated += (nXbins + 2) * (nYbins + 2);
         h->Sumw2();
       }
-      if (fVariableNames[varX][0]) {
+      if (fVariableNames[varX][0] != 0) {
         h->GetXaxis()->SetTitle(Form("%s %s", fVariableNames[varX].Data(),
-                                     (fVariableUnits[varX][0] ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
+                                     ((fVariableUnits[varX][0] != 0) ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
       }
       if (arr->At(1)) {
         h->GetXaxis()->SetTitle(arr->At(1)->GetName());
@@ -244,13 +253,13 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
         MakeAxisLabels(h->GetXaxis(), xLabels);
       }
 
-      if (fVariableNames[varY][0]) {
+      if (fVariableNames[varY][0] != 0) {
         h->GetYaxis()->SetTitle(Form("%s %s", fVariableNames[varY].Data(),
-                                     (fVariableUnits[varY][0] ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
+                                     ((fVariableUnits[varY][0] != 0) ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
       }
-      if (fVariableNames[varY][0] && isProfile) {
+      if ((fVariableNames[varY][0] != 0) && isProfile) {
         h->GetYaxis()->SetTitle(Form("<%s> %s", fVariableNames[varY].Data(),
-                                     (fVariableUnits[varY][0] ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
+                                     ((fVariableUnits[varY][0] != 0) ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
       }
       if (arr->At(2)) {
         h->GetYaxis()->SetTitle(arr->At(2)->GetName());
@@ -269,14 +278,18 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
           fBinsAllocated += (nXbins + 2) * (nYbins + 2) * (nZbins + 2);
           h->Sumw2();
           if (titleStr.Contains("--s--")) {
-            (reinterpret_cast<TProfile3D*>(h))->BuildOptions(0., 0., "s");
+            if (auto* profile = dynamic_cast<TProfile3D*>(h)) {
+              profile->BuildOptions(0., 0., "s");
+            }
           }
         } else { // TProfile2D
           h = new TProfile2D(hname, (arr->At(0) ? arr->At(0)->GetName() : ""), nXbins, xmin, xmax, nYbins, ymin, ymax);
           fBinsAllocated += (nXbins + 2) * (nYbins + 2);
           h->Sumw2();
           if (titleStr.Contains("--s--")) {
-            (reinterpret_cast<TProfile2D*>(h))->BuildOptions(0., 0., "s");
+            if (auto* profile = dynamic_cast<TProfile2D*>(h)) {
+              profile->BuildOptions(0., 0., "s");
+            }
           }
         }
       } else { // TH3F
@@ -288,9 +301,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
         fBinsAllocated += (nXbins + 2) * (nYbins + 2) * (nZbins + 2);
         h->Sumw2();
       }
-      if (fVariableNames[varX][0]) {
+      if (fVariableNames[varX][0] != 0) {
         h->GetXaxis()->SetTitle(Form("%s %s", fVariableNames[varX].Data(),
-                                     (fVariableUnits[varX][0] ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
+                                     ((fVariableUnits[varX][0] != 0) ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
       }
       if (arr->At(1)) {
         h->GetXaxis()->SetTitle(arr->At(1)->GetName());
@@ -298,9 +311,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       if (xLabels[0] != '\0') {
         MakeAxisLabels(h->GetXaxis(), xLabels);
       }
-      if (fVariableNames[varY][0]) {
+      if (fVariableNames[varY][0] != 0) {
         h->GetYaxis()->SetTitle(Form("%s %s", fVariableNames[varY].Data(),
-                                     (fVariableUnits[varY][0] ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
+                                     ((fVariableUnits[varY][0] != 0) ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
       }
       if (arr->At(2)) {
         h->GetYaxis()->SetTitle(arr->At(2)->GetName());
@@ -308,13 +321,13 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       if (yLabels[0] != '\0') {
         MakeAxisLabels(h->GetYaxis(), yLabels);
       }
-      if (fVariableNames[varZ][0]) {
+      if (fVariableNames[varZ][0] != 0) {
         h->GetZaxis()->SetTitle(Form("%s %s", fVariableNames[varZ].Data(),
-                                     (fVariableUnits[varZ][0] ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
+                                     ((fVariableUnits[varZ][0] != 0) ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
       }
-      if (fVariableNames[varZ][0] && isProfile && varT < 0) { // for TProfile2D
+      if ((fVariableNames[varZ][0] != 0) && isProfile && varT < 0) { // for TProfile2D
         h->GetZaxis()->SetTitle(Form("<%s> %s", fVariableNames[varZ].Data(),
-                                     (fVariableUnits[varZ][0] ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
+                                     ((fVariableUnits[varZ][0] != 0) ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
       }
       if (arr->At(3)) {
         h->GetZaxis()->SetTitle(arr->At(3)->GetName());
@@ -325,6 +338,11 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       h->SetDirectory(nullptr);
       hList->Add(h);
       break;
+
+    default:
+      LOG(warn) << "HistogramManager::AddHistogram(): Unsupported dimension " << dimension
+                << " for histogram " << hname;
+      return;
   } // end switch
 }
 
@@ -341,7 +359,7 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   //
 
   // get the list to which the histogram should be added
-  auto* hList = reinterpret_cast<TList*>(fMainList->FindObject(histClass));
+  auto* hList = dynamic_cast<TList*>(fMainList->FindObject(histClass));
   if (!hList) {
     LOG(warn) << "HistogramManager::AddHistogram(): Histogram list " << histClass << " not found!";
     LOG(warn) << "         Histogram not created";
@@ -397,6 +415,7 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   std::list varList = fVariablesMap[histClass];
   varList.push_back(varVector);
   fVariablesMap[histClass] = varList;
+  fHistsToFill.clear();
 
   TH1* h = nullptr;
   switch (dimension) {
@@ -408,9 +427,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       }
       fBinsAllocated += nXbins + 2;
       h->Sumw2();
-      if (fVariableNames[varX][0]) {
+      if (fVariableNames[varX][0] != 0) {
         h->GetXaxis()->SetTitle(Form("%s %s", fVariableNames[varX].Data(),
-                                     (fVariableUnits[varX][0] ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
+                                     ((fVariableUnits[varX][0] != 0) ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
       }
       if (arr->At(1)) {
         h->GetXaxis()->SetTitle(arr->At(1)->GetName());
@@ -428,7 +447,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
         fBinsAllocated += nXbins + 2;
         h->Sumw2();
         if (titleStr.Contains("--s--")) {
-          (reinterpret_cast<TProfile*>(h))->BuildOptions(0., 0., "s");
+          if (auto* profile = dynamic_cast<TProfile*>(h)) {
+            profile->BuildOptions(0., 0., "s");
+          }
         }
       } else {
         if (!isdouble) {
@@ -439,9 +460,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
         fBinsAllocated += (nXbins + 2) * (nYbins + 2);
         h->Sumw2();
       }
-      if (fVariableNames[varX][0]) {
+      if (fVariableNames[varX][0] != 0) {
         h->GetXaxis()->SetTitle(Form("%s %s", fVariableNames[varX].Data(),
-                                     (fVariableUnits[varX][0] ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
+                                     ((fVariableUnits[varX][0] != 0) ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
       }
       if (arr->At(1)) {
         h->GetXaxis()->SetTitle(arr->At(1)->GetName());
@@ -449,13 +470,13 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       if (xLabels[0] != '\0') {
         MakeAxisLabels(h->GetXaxis(), xLabels);
       }
-      if (fVariableNames[varY][0]) {
+      if (fVariableNames[varY][0] != 0) {
         h->GetYaxis()->SetTitle(Form("%s %s", fVariableNames[varY].Data(),
-                                     (fVariableUnits[varY][0] ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
+                                     ((fVariableUnits[varY][0] != 0) ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
       }
-      if (fVariableNames[varY][0] && isProfile) {
+      if ((fVariableNames[varY][0] != 0) && isProfile) {
         h->GetYaxis()->SetTitle(Form("<%s> %s", fVariableNames[varY].Data(),
-                                     (fVariableUnits[varY][0] ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
+                                     ((fVariableUnits[varY][0] != 0) ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
       }
 
       if (arr->At(2)) {
@@ -475,14 +496,18 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
           fBinsAllocated += (nXbins + 2) * (nYbins + 2) * (nZbins + 2);
           h->Sumw2();
           if (titleStr.Contains("--s--")) {
-            (reinterpret_cast<TProfile3D*>(h))->BuildOptions(0., 0., "s");
+            if (auto* profile = dynamic_cast<TProfile3D*>(h)) {
+              profile->BuildOptions(0., 0., "s");
+            }
           }
         } else {
           h = new TProfile2D(hname, (arr->At(0) ? arr->At(0)->GetName() : ""), nXbins, xbins, nYbins, ybins);
           fBinsAllocated += (nXbins + 2) * (nYbins + 2);
           h->Sumw2();
           if (titleStr.Contains("--s--")) {
-            (reinterpret_cast<TProfile2D*>(h))->BuildOptions(0., 0., "s");
+            if (auto* profile = dynamic_cast<TProfile2D*>(h)) {
+              profile->BuildOptions(0., 0., "s");
+            }
           }
         }
       } else {
@@ -494,9 +519,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
         fBinsAllocated += (nXbins + 2) * (nYbins + 2) * (nZbins + 2);
         h->Sumw2();
       }
-      if (fVariableNames[varX][0]) {
+      if (fVariableNames[varX][0] != 0) {
         h->GetXaxis()->SetTitle(Form("%s %s", fVariableNames[varX].Data(),
-                                     (fVariableUnits[varX][0] ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
+                                     ((fVariableUnits[varX][0] != 0) ? Form("(%s)", fVariableUnits[varX].Data()) : "")));
       }
       if (arr->At(1)) {
         h->GetXaxis()->SetTitle(arr->At(1)->GetName());
@@ -504,9 +529,9 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       if (xLabels[0] != '\0') {
         MakeAxisLabels(h->GetXaxis(), xLabels);
       }
-      if (fVariableNames[varY][0]) {
+      if (fVariableNames[varY][0] != 0) {
         h->GetYaxis()->SetTitle(Form("%s %s", fVariableNames[varY].Data(),
-                                     (fVariableUnits[varY][0] ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
+                                     ((fVariableUnits[varY][0] != 0) ? Form("(%s)", fVariableUnits[varY].Data()) : "")));
       }
       if (arr->At(2)) {
         h->GetYaxis()->SetTitle(arr->At(2)->GetName());
@@ -514,13 +539,13 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       if (yLabels[0] != '\0') {
         MakeAxisLabels(h->GetYaxis(), yLabels);
       }
-      if (fVariableNames[varZ][0]) {
+      if (fVariableNames[varZ][0] != 0) {
         h->GetZaxis()->SetTitle(Form("%s %s", fVariableNames[varZ].Data(),
-                                     (fVariableUnits[varZ][0] ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
+                                     ((fVariableUnits[varZ][0] != 0) ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
       }
-      if (fVariableNames[varZ][0] && isProfile && varT < 0) { // TProfile2D
+      if ((fVariableNames[varZ][0] != 0) && isProfile && varT < 0) { // TProfile2D
         h->GetZaxis()->SetTitle(Form("<%s> %s", fVariableNames[varZ].Data(),
-                                     (fVariableUnits[varZ][0] ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
+                                     ((fVariableUnits[varZ][0] != 0) ? Form("(%s)", fVariableUnits[varZ].Data()) : "")));
       }
 
       if (arr->At(3)) {
@@ -531,6 +556,11 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
       }
       hList->Add(h);
       break;
+
+    default:
+      LOG(warn) << "HistogramManager::AddHistogram(): Unsupported dimension " << dimension
+                << " for histogram " << hname;
+      return;
   } // end switch(dimension)
 }
 
@@ -544,7 +574,7 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   //
 
   // get the list to which the histogram should be added
-  auto* hList = reinterpret_cast<TList*>(fMainList->FindObject(histClass));
+  auto* hList = dynamic_cast<TList*>(fMainList->FindObject(histClass));
   if (!hList) {
     LOG(warn) << "HistogramManager::AddHistogram(): Histogram list " << histClass << " not found!";
     LOG(warn) << "         Histogram not created";
@@ -582,6 +612,7 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   std::list varList = fVariablesMap[histClass];
   varList.push_back(varVector);
   fVariablesMap[histClass] = varList;
+  fHistsToFill.clear();
 
   uint32_t nbins = 1;
   THnBase* h = nullptr;
@@ -600,34 +631,43 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   }
   h->Sumw2();
 
+  std::span<TString> axisLabels{};
+  if (axLabels) {
+    axisLabels = std::span<TString>{axLabels, static_cast<std::size_t>(nDimensions)};
+  }
+
   // configure the THn histogram and count the allocated bins
   for (int idim = 0; idim < nDimensions; ++idim) {
     nbins *= (nBins[idim] + 2);
     TAxis* axis = h->GetAxis(idim);
-    if (fVariableNames[vars[idim]][0]) {
+    if (fVariableNames[vars[idim]][0] != 0) {
       axis->SetTitle(Form("%s %s", fVariableNames[vars[idim]].Data(),
-                          (fVariableUnits[vars[idim]][0] ? Form("(%s)", fVariableUnits[vars[idim]].Data()) : "")));
+                          ((fVariableUnits[vars[idim]][0] != 0) ? Form("(%s)", fVariableUnits[vars[idim]].Data()) : "")));
     }
     if (arr->At(1 + idim)) {
       axis->SetTitle(arr->At(1 + idim)->GetName());
     }
-    if (axLabels && !axLabels[idim].IsNull()) {
-      MakeAxisLabels(axis, axLabels[idim].Data());
+    if (!axisLabels.empty() && !axisLabels[idim].IsNull()) {
+      MakeAxisLabels(axis, axisLabels[idim].Data());
     }
 
     fUsedVars[vars[idim]] = kTRUE;
   }
   if (!isdouble) {
     if (useSparse) {
-      hList->Add(reinterpret_cast<THnSparseF*>(h));
-    } else {
-      hList->Add(reinterpret_cast<THnF*>(h));
+      if (auto* hn = dynamic_cast<THnSparseF*>(h)) {
+        hList->Add(hn);
+      }
+    } else if (auto* hn = dynamic_cast<THnF*>(h)) {
+      hList->Add(hn);
     }
   } else {
     if (useSparse) {
-      hList->Add(reinterpret_cast<THnSparseD*>(h));
-    } else {
-      hList->Add(reinterpret_cast<THnD*>(h));
+      if (auto* hn = dynamic_cast<THnSparseD*>(h)) {
+        hList->Add(hn);
+      }
+    } else if (auto* hn = dynamic_cast<THnD*>(h)) {
+      hList->Add(hn);
     }
   }
 
@@ -644,7 +684,7 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   //
 
   // get the list to which the histogram should be added
-  auto* hList = reinterpret_cast<TList*>(fMainList->FindObject(histClass));
+  auto* hList = dynamic_cast<TList*>(fMainList->FindObject(histClass));
   if (!hList) {
     LOG(warn) << "HistogramManager::AddHistogram(): Histogram list " << histClass << " not found!";
     LOG(warn) << "         Histogram not created";
@@ -675,15 +715,19 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   std::list varList = fVariablesMap[histClass];
   varList.push_back(varVector);
   fVariablesMap[histClass] = varList;
+  fHistsToFill.clear();
 
   // get the min and max for each axis
   auto* xmin = new double[nDimensions];
   auto* xmax = new double[nDimensions];
   int* nBins = new int[nDimensions];
+  std::span<const TArrayD> limits{binLimits, static_cast<std::size_t>(nDimensions)};
   for (int idim = 0; idim < nDimensions; ++idim) {
-    nBins[idim] = binLimits[idim].GetSize() - 1;
-    xmin[idim] = binLimits[idim][0];
-    xmax[idim] = binLimits[idim][nBins[idim]];
+    const TArrayD& dimLimits = limits[idim];
+    const double* dimBins = dimLimits.GetArray();
+    nBins[idim] = dimLimits.GetSize() - 1;
+    xmin[idim] = dimBins[0];
+    xmax[idim] = dimBins[nBins[idim]];
   }
 
   // initialize the THn with equal spaced bins
@@ -704,86 +748,130 @@ void HistogramManager::AddHistogram(const char* histClass, const char* hname, co
   // rebin the axes according to the user requested binning
   for (int idim = 0; idim < nDimensions; ++idim) {
     TAxis* axis = h->GetAxis(idim);
-    axis->Set(nBins[idim], binLimits[idim].GetArray());
+    axis->Set(nBins[idim], limits[idim].GetArray());
   }
   h->Sumw2();
+
+  std::span<TString> axisLabels{};
+  if (axLabels) {
+    axisLabels = std::span<TString>{axLabels, static_cast<std::size_t>(nDimensions)};
+  }
 
   uint32_t bins = 1;
   for (int idim = 0; idim < nDimensions; ++idim) {
     bins *= (nBins[idim] + 2);
     TAxis* axis = h->GetAxis(idim);
-    if (fVariableNames[vars[idim]][0]) {
+    if (fVariableNames[vars[idim]][0] != 0) {
       axis->SetTitle(Form("%s %s", fVariableNames[vars[idim]].Data(),
-                          (fVariableUnits[vars[idim]][0] ? Form("(%s)", fVariableUnits[vars[idim]].Data()) : "")));
+                          ((fVariableUnits[vars[idim]][0] != 0) ? Form("(%s)", fVariableUnits[vars[idim]].Data()) : "")));
     }
     if (arr->At(1 + idim)) {
       axis->SetTitle(arr->At(1 + idim)->GetName());
     }
-    if (axLabels && !axLabels[idim].IsNull()) {
-      MakeAxisLabels(axis, axLabels[idim].Data());
+    if (!axisLabels.empty() && !axisLabels[idim].IsNull()) {
+      MakeAxisLabels(axis, axisLabels[idim].Data());
     }
     fUsedVars[vars[idim]] = kTRUE;
   }
   if (!isdouble) {
     if (useSparse) {
-      hList->Add(reinterpret_cast<THnSparseF*>(h));
-    } else {
-      hList->Add(reinterpret_cast<THnF*>(h));
+      if (auto* hn = dynamic_cast<THnSparseF*>(h)) {
+        hList->Add(hn);
+      }
+    } else if (auto* hn = dynamic_cast<THnF*>(h)) {
+      hList->Add(hn);
     }
   } else {
     if (useSparse) {
-      hList->Add(reinterpret_cast<THnSparseD*>(h));
-    } else {
-      hList->Add(reinterpret_cast<THnD*>(h));
+      if (auto* hn = dynamic_cast<THnSparseD*>(h)) {
+        hList->Add(hn);
+      }
+    } else if (auto* hn = dynamic_cast<THnD*>(h)) {
+      hList->Add(hn);
     }
   }
   fBinsAllocated += bins;
 }
 
 //__________________________________________________________________
-void HistogramManager::FillHistClass(const char* className, Float_t* values)
+std::vector<HistogramManager::HistToFill> const* HistogramManager::GetHistsToFill(const char* className)
+{
+  //
+  // the histograms of a class, cast and paired with their variables on the first fill of the class
+  //
+  if (auto it = fHistsToFill.find(std::string_view(className)); it != fHistsToFill.end()) {
+    return &it->second;
+  }
+  auto* hList = dynamic_cast<TList*>(fMainList->FindObject(className));
+  if (!hList) {
+    return nullptr;
+  }
+  std::vector<HistToFill> hists;
+  // the histograms and the std::list of their variables are in the same order
+  TIter next(hList);
+  for (auto const& vars : fVariablesMap[className]) {
+    TObject* h = next();
+    if (!h) {
+      LOG(warn) << "HistogramManager::GetHistsToFill(): class " << className << " has fewer histograms than variable sets, the others are not filled";
+      break;
+    }
+    bool isProfile = (vars[0] == 1);
+    if (vars[1] > 0) {
+      if (dynamic_cast<THnSparse*>(h) || dynamic_cast<THn*>(h)) {
+        hists.push_back({h, &vars, vars[1]});
+      } else {
+        LOG(warn) << "HistogramManager::GetHistsToFill(): " << className << "/" << h->GetName() << " is a " << h->ClassName() << ", not a THn or THnSparse: not filled";
+      }
+      continue;
+    }
+    auto* h1 = dynamic_cast<TH1*>(h);
+    if (!h1) {
+      LOG(warn) << "HistogramManager::GetHistsToFill(): " << className << "/" << h->GetName() << " is a " << h->ClassName() << ", not a TH1: not filled";
+      continue;
+    }
+    // the classes FillHistClass casts to
+    int dimension = h1->GetDimension();
+    if ((dimension == 1 && (!isProfile || dynamic_cast<TProfile*>(h))) ||
+        (dimension == 2 && (isProfile ? dynamic_cast<TProfile2D*>(h) != nullptr : dynamic_cast<TH2*>(h) != nullptr)) ||
+        (dimension == 3 && (isProfile ? dynamic_cast<TProfile3D*>(h) != nullptr : dynamic_cast<TH3*>(h) != nullptr))) {
+      hists.push_back({h, &vars, dimension});
+    } else {
+      LOG(warn) << "HistogramManager::GetHistsToFill(): " << className << "/" << h->GetName() << " is a " << h->ClassName() << " of dimension " << dimension
+                << (isProfile ? ", booked as a profile" : ", booked as a histogram") << ": not filled";
+    }
+  }
+  return &fHistsToFill.emplace(className, std::move(hists)).first->second;
+}
+
+//__________________________________________________________________
+void HistogramManager::FillHistClass(const char* className, float* values)
 {
   //
   //  fill a class of histograms
   //
 
-  // get the needed histogram list
-  auto* hList = reinterpret_cast<TList*>(fMainList->FindObject(className));
-  if (!hList) {
+  // get the needed histograms, with the identifiers of the variables to fill them with
+  auto const* hists = GetHistsToFill(className);
+  if (!hists) {
     // TODO: add some meaningfull error message
     /*LOG(warn) << "HistogramManager::FillHistClass(): Histogram list " << className << " not found!";
     LOG(warn) << "         Histogram list not filled" << endl; */
     return;
   }
 
-  // get the corresponding std::list containng identifiers to the needed variables to be filled
-  auto const& varList = fVariablesMap[className];
-
-  TIter next(hList);
-
-  TObject* h = nullptr;
-  bool isProfile;
-  bool isTHn;
-  int dimension = 0;
-  bool isSparse = kFALSE;
+  bool isProfile = false;
+  bool isTHn = false;
   bool isFillLabelx = kFALSE;
   // TODO: At the moment, maximum 20 dimensions are foreseen for the THn histograms. We should make this more dynamic
   //       But maybe its better to have it like to avoid dynamically allocating this array in the histogram loop
-  double fillValues[20] = {0.0};
+  std::array<double, 20> fillValues{};
   int varX = -1, varY = -1, varZ = -1, varT = -1, varW = -1;
 
-  // loop over the histogram and std::list
-  // NOTE: these two should contain the same number of elements and be synchronized, otherwise its a mess
-  for (auto varIter = varList.begin(); varIter != varList.end(); varIter++) {
-    h = next(); // get the histogram
+  // loop over the histograms
+  for (auto const& [h, varIter, dimension] : *hists) {
     // decode information from the vector of indices
-    isProfile = ((*varIter)[0] == 1 ? true : false);
-    isTHn = ((*varIter)[1] > 0 ? true : false);
-    if (isTHn) {
-      dimension = (*varIter)[1];
-    } else {
-      dimension = (reinterpret_cast<TH1*>(h))->GetDimension();
-    }
+    isProfile = ((*varIter)[0] == 1);
+    isTHn = ((*varIter)[1] > 0);
 
     // get the various variable indices
     varW = (*varIter)[2];
@@ -796,77 +884,83 @@ void HistogramManager::FillHistClass(const char* className, Float_t* values)
       varY = (*varIter)[4];
       varZ = (*varIter)[5];
       varT = (*varIter)[6];
-      isFillLabelx = ((*varIter)[7] == 1 ? true : false);
+      isFillLabelx = ((*varIter)[7] == 1);
     }
 
     if (!isTHn) {
       switch (dimension) {
         case 1:
           if (isProfile) {
+            auto* profile = static_cast<TProfile*>(h); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): GetHistsToFill only keeps a histogram of this class
             if (varW > kNothing) {
               if (isFillLabelx) {
-                (reinterpret_cast<TProfile*>(h))->Fill(Form("%d", static_cast<int>(values[varX])), values[varY], values[varW]);
+                profile->Fill(Form("%d", static_cast<int>(values[varX])), values[varY], values[varW]);
               } else {
-                (reinterpret_cast<TProfile*>(h))->Fill(values[varX], values[varY], values[varW]);
+                profile->Fill(values[varX], values[varY], values[varW]);
               }
             } else {
               if (isFillLabelx) {
-                (reinterpret_cast<TProfile*>(h))->Fill(Form("%d", static_cast<int>(values[varX])), values[varY]);
+                profile->Fill(Form("%d", static_cast<int>(values[varX])), values[varY]);
               } else {
-                (reinterpret_cast<TProfile*>(h))->Fill(values[varX], values[varY]);
+                profile->Fill(values[varX], values[varY]);
               }
             }
           } else {
+            auto* h1 = static_cast<TH1*>(h); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): GetHistsToFill only keeps a histogram of this class
             if (varW > kNothing) {
               if (isFillLabelx) {
-                (reinterpret_cast<TH1*>(h))->Fill(Form("%d", static_cast<int>(values[varX])), values[varW]);
+                h1->Fill(Form("%d", static_cast<int>(values[varX])), values[varW]);
               } else {
-                (reinterpret_cast<TH1*>(h))->Fill(values[varX], values[varW]);
+                h1->Fill(values[varX], values[varW]);
               }
             } else {
               if (isFillLabelx) {
-                (reinterpret_cast<TH1*>(h))->Fill(Form("%d", static_cast<int>(values[varX])), 1.);
+                h1->Fill(Form("%d", static_cast<int>(values[varX])), 1.);
               } else {
-                (reinterpret_cast<TH1*>(h))->Fill(values[varX]);
+                h1->Fill(values[varX]);
               }
             }
           }
           break;
         case 2:
           if (isProfile) {
+            auto* profile = static_cast<TProfile2D*>(h); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): GetHistsToFill only keeps a histogram of this class
             if (varW > kNothing) {
-              (reinterpret_cast<TProfile2D*>(h))->Fill(values[varX], values[varY], values[varZ], values[varW]);
+              profile->Fill(values[varX], values[varY], values[varZ], values[varW]);
             } else {
-              (reinterpret_cast<TProfile2D*>(h))->Fill(values[varX], values[varY], values[varZ]);
+              profile->Fill(values[varX], values[varY], values[varZ]);
             }
           } else {
+            auto* h2 = static_cast<TH2*>(h); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): GetHistsToFill only keeps a histogram of this class
             if (varW > kNothing) {
               if (isFillLabelx) {
-                (reinterpret_cast<TH2*>(h))->Fill(Form("%d", static_cast<int>(values[varX])), values[varY], values[varW]);
+                h2->Fill(Form("%d", static_cast<int>(values[varX])), values[varY], values[varW]);
               } else {
-                (reinterpret_cast<TH2*>(h))->Fill(values[varX], values[varY], values[varW]);
+                h2->Fill(values[varX], values[varY], values[varW]);
               }
             } else {
               if (isFillLabelx) {
-                (reinterpret_cast<TH2*>(h))->Fill(Form("%d", static_cast<int>(values[varX])), values[varY], 1.);
+                h2->Fill(Form("%d", static_cast<int>(values[varX])), values[varY], 1.);
               } else {
-                (reinterpret_cast<TH2*>(h))->Fill(values[varX], values[varY]);
+                h2->Fill(values[varX], values[varY]);
               }
             }
           }
           break;
         case 3:
           if (isProfile) {
+            auto* profile = static_cast<TProfile3D*>(h); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): GetHistsToFill only keeps a histogram of this class
             if (varW > kNothing) {
-              (reinterpret_cast<TProfile3D*>(h))->Fill(values[varX], values[varY], values[varZ], values[varT], values[varW]);
+              profile->Fill(values[varX], values[varY], values[varZ], values[varT], values[varW]);
             } else {
-              (reinterpret_cast<TProfile3D*>(h))->Fill(values[varX], values[varY], values[varZ], values[varT]);
+              profile->Fill(values[varX], values[varY], values[varZ], values[varT]);
             }
           } else {
+            auto* h3 = static_cast<TH3*>(h); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): GetHistsToFill only keeps a histogram of this class
             if (varW > kNothing) {
-              (reinterpret_cast<TH3*>(h))->Fill(values[varX], values[varY], values[varZ], values[varW]);
+              h3->Fill(values[varX], values[varY], values[varZ], values[varW]);
             } else {
-              (reinterpret_cast<TH3*>(h))->Fill(values[varX], values[varY], values[varZ]);
+              h3->Fill(values[varX], values[varY], values[varZ]);
             }
           }
           break;
@@ -876,18 +970,11 @@ void HistogramManager::FillHistClass(const char* className, Float_t* values)
       } // end switch
       // end if(!isTHn)
     } else {
+      auto* hn = static_cast<THnBase*>(h); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): GetHistsToFill only keeps a THn or a THnSparse
       if (varW > kNothing) {
-        if (isSparse) {
-          (reinterpret_cast<THnSparse*>(h))->Fill(fillValues, values[varW]);
-        } else {
-          (reinterpret_cast<THn*>(h))->Fill(fillValues, values[varW]);
-        }
+        hn->Fill(fillValues.data(), values[varW]);
       } else {
-        if (isSparse) {
-          (reinterpret_cast<THnSparse*>(h))->Fill(fillValues);
-        } else {
-          (reinterpret_cast<THn*>(h))->Fill(fillValues);
-        }
+        hn->Fill(fillValues.data());
       }
     } // end else
   } // end loop over histograms
@@ -915,14 +1002,17 @@ void HistogramManager::Print(Option_t*) const
   //
   // Print the defined histograms
   //
-  cout << "###################################################################" << endl;
-  cout << "HistogramManager:: " << fMainList->GetName() << endl;
+  LOG(info) << "###################################################################";
+  LOG(info) << "HistogramManager:: " << fMainList->GetName();
   for (int i = 0; i < fMainList->GetEntries(); ++i) {
-    auto* list = reinterpret_cast<TList*>(fMainList->At(i));
-    cout << "************** List " << list->GetName() << endl;
-    for (int j = 0; j < list->GetEntries(); ++j) {
-      TObject* obj = list->At(j);
-      cout << obj->GetName() << ": " << obj->IsA()->GetName() << endl;
+    auto* histList = dynamic_cast<TList*>(fMainList->At(i));
+    if (!histList) {
+      continue;
+    }
+    LOG(info) << "************** List " << histList->GetName();
+    for (int j = 0; j < histList->GetEntries(); ++j) {
+      TObject* obj = histList->At(j);
+      LOG(info) << obj->GetName() << ": " << obj->IsA()->GetName();
     }
   }
 }

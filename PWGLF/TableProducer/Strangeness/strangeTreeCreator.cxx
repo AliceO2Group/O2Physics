@@ -14,32 +14,46 @@
 /// \author Mario Ciacco <mario.ciacco@cern.ch>
 
 #include "PWGLF/DataModel/LFSlimStrangeTables.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
 
-#include "Common/Core/PID/TPCPIDResponse.h"
+#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DCAFitter/DCAFitterN.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <DCAFitter/DCAFitterN.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DetectorsBase/MatLayerCylSet.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/Track.h>
 
+#include <TH1.h>
+#include <TH2.h>
+#include <TH3.h>
+#include <TPDGCode.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <random>
-#include <utility>
 #include <vector>
+
+#include <stdlib.h>
 
 using namespace o2;
 using namespace o2::framework;
@@ -136,10 +150,10 @@ struct CandidateV0 {
   float qtAP = -999.f;
   uint8_t isFD = 0u;
   o2::track::TrackParCov trackv0;
-  std::array<float, 3> mompos;
-  std::array<float, 3> momneg;
-  std::array<float, 3> momposMC;
-  std::array<float, 3> momnegMC;
+  std::array<float, 3> mompos{};
+  std::array<float, 3> momneg{};
+  std::array<float, 3> momposMC{};
+  std::array<float, 3> momnegMC{};
   float dcav0daugh = -999.f;
   float dcanegpv = -999.f;
   float dcapospv = -999.f;
@@ -171,11 +185,11 @@ struct StrangeTreeCreator {
   Produces<o2::aod::McV0TableAP> mcV0TableAP;
   std::mt19937 gen32;
   std::vector<CandidateV0> candidateV0s;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::vertexing::DCAFitterN<2> fitter;
 
-  int mRunNumber;
-  float mBz;
+  int mRunNumber{};
+  float mBz{};
   o2::base::MatLayerCylSet* lut = nullptr;
   Configurable<int> cfgMaterialCorrection{"cfgMaterialCorrection", static_cast<int>(o2::base::Propagator::MatCorrType::USEMatCorrLUT), "Type of material correction"};
 
@@ -319,7 +333,7 @@ struct StrangeTreeCreator {
   {
     candidateV0s.clear();
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     for (const auto& v0 : V0s) {
       auto posTrack = v0.posTrack_as<T>();
@@ -429,7 +443,7 @@ struct StrangeTreeCreator {
       auto ptotal = RecoDecay::sqrtSumOfSquares(momV0[0], momV0[1], momV0[2]);
       auto lengthTraveled = RecoDecay::sqrtSumOfSquares(vtx[0] - primVtx[0], vtx[1] - primVtx[1], vtx[2] - primVtx[2]);
       // change calculation of ML2P for k0 and lambda
-      float particlemass;
+      float particlemass = NAN;
       if (k0short) {
         particlemass = o2::constants::physics::MassK0;
       } else {
@@ -520,9 +534,9 @@ struct StrangeTreeCreator {
       auto v0Track = fitter.getTrack(0);
       bachelorTrack = fitter.getTrack(1);
 
-      std::array<float, 3> momV0;
-      std::array<float, 3> momBach;
-      std::array<float, 3> momCasc;
+      std::array<float, 3> momV0{};
+      std::array<float, 3> momBach{};
+      std::array<float, 3> momCasc{};
       v0Track.getPxPyPzGlo(momV0);
       bachelorTrack.getPxPyPzGlo(momBach);
       momTotXYZ(momCasc, momV0, momBach);
@@ -598,8 +612,8 @@ struct StrangeTreeCreator {
                 pdgCodeMotherDauPos = posMother.pdgCode();
                 pdgCodeMotherDauNeg = negMother.pdgCode();
                 // build  conditions for mother/daughter for k0short or lambda
-                bool mother;
-                bool daughter;
+                bool mother = false;
+                bool daughter = false;
                 if (k0short) {
                   // mother is k0short and daughters are pions
                   mother = posMother.pdgCode() == PDG_t::kK0Short;
@@ -688,7 +702,7 @@ struct StrangeTreeCreator {
       }
 
       auto pdgCode = mcPart.pdgCode();
-      std::array<float, 3> secVtx;
+      std::array<float, 3> secVtx{};
       std::array<float, 3> momPosMC = std::array{static_cast<float>(-999.), static_cast<float>(-999.), static_cast<float>(-999.)};
       std::array<float, 3> momNegMC = std::array{static_cast<float>(-999.), static_cast<float>(-999.), static_cast<float>(-999.)};
 
@@ -701,7 +715,7 @@ struct StrangeTreeCreator {
         if (!mcPart.isPhysicalPrimary() && !mcPart.has_mothers())
           continue;
         // check if its the right decay containing proton for lambda and charged pion for k0short
-        int pdg_particle;
+        int pdg_particle = 0;
         if (k0short) {
           pdg_particle = PDG_t::kPiPlus;
         } else {

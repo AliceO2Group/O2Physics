@@ -21,36 +21,34 @@
 #include "PWGLF/DataModel/LFParticleIdentification.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
-#include "Common/Core/RecoDecay.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/Core/trackUtilities.h"
-#include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/Track.h>
 
-#include <Math/Vector4D.h>
-#include <TDatabasePDG.h>
-#include <TFile.h>
-#include <TH2F.h>
-#include <TLorentzVector.h>
-#include <TPDGCode.h>
-#include <TProfile.h>
+#include <TH1.h>
+#include <TMath.h>
+#include <TMathBase.h>
+
+#include <RtypesCore.h>
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <string>
 
 using namespace o2;
 using namespace o2::framework;
@@ -63,7 +61,7 @@ using TracksCompleteIUMC = soa::Join<aod::TracksIU, aod::TracksExtra, aod::Track
 using V0MC = soa::Join<aod::V0Datas, aod::McV0Labels>;
 
 struct hypertritonAnalysis {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   HistogramRegistry registry{
     "registry",
@@ -176,8 +174,8 @@ struct hypertritonAnalysis {
     mRunNumber = bc.runNumber();
   }
 
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   enum anastep { kHypAll = 0,
                  kHypRadius,
@@ -195,8 +193,8 @@ struct hypertritonAnalysis {
                    kEvSelAllSteps };
 
   // Helper to do bookkeeping and late filling of QA histos
-  std::array<long, kHypAllSteps> stats;
-  std::array<long, kEvSelAllSteps> evselstats;
+  std::array<int64_t, kHypAllSteps> stats{};
+  std::array<int64_t, kEvSelAllSteps> evselstats{};
 
   void resetHistos()
   {
@@ -220,7 +218,7 @@ struct hypertritonAnalysis {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     evselstats[kEvSelAll]++;
     if (event_sel8_selection && !collision.sel8()) {
@@ -326,7 +324,7 @@ struct hypertritonAnalysis {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     evselstats[kEvSelAll]++;
     if (event_sel8_selection && !collision.sel8()) {

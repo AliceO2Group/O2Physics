@@ -9,33 +9,37 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
-#include "Common/Core/TrackSelection.h"
-#include "Common/Core/TrackSelectionDefaults.h"
+#include "Common/CCDB/TriggerAliases.h"
 #include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/CaloClusters.h"
-#include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonDataFormat/InteractionRecord.h"
-#include "DataFormatsParameters/GRPLHCIFData.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/ASoA.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/ConfigParamSpec.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/runDataProcessing.h"
-#include "PHOSBase/Geometry.h"
-#include "ReconstructionDataFormats/TrackParametrization.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonUtils/NameConf.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
+#include <PHOSBase/Geometry.h>
+#include <ReconstructionDataFormats/TrackParametrization.h>
 
+#include <TMath.h>
+#include <TMathBase.h>
+
+#include <algorithm>
 #include <climits>
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
-#include <map>
 #include <memory>
 #include <vector>
 
@@ -68,7 +72,7 @@ struct phosAlign {
   Configurable<float> mMaxCluTime{"mMaxCluTime", 25.e-9, "Max. cluster time"};
   Configurable<int> mEvSelTrig{"mEvSelTrig", kTVXinPHOS, "Select events with this trigger"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   std::unique_ptr<o2::phos::Geometry> geomPHOS;
   double bz{0.}; // magnetic field
@@ -190,7 +194,7 @@ struct phosAlign {
         continue;
       }
 
-      int16_t module;
+      int16_t module = 0;
       float trackX = 999., trackZ = 999.;
 
       auto trackPar = getTrackPar(track);
@@ -314,9 +318,8 @@ struct phosAlign {
           mHistManager.fill(HIST("hEpAllDisp"), clu.e(), trackMom / clu.e(), module);
           if (electron) {
             mHistManager.fill(HIST("hEpEl"), clu.e(), trackMom / clu.e(), module);
-            if (isDispOK) {
-              mHistManager.fill(HIST("hEpElDisp"), clu.e(), trackMom / clu.e(), module);
-            }
+
+            mHistManager.fill(HIST("hEpElDisp"), clu.e(), trackMom / clu.e(), module);
           }
         }
         mHistManager.fill(HIST("hdZvsZ"), dz, posZ, module);

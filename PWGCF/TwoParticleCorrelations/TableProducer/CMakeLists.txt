@@ -9,6 +9,11 @@
 # granted to it by virtue of its status as an Intergovernmental Organization
 # or submit itself to any jurisdiction.
 
+o2physics_add_dpl_workflow(forward-correlations-producer
+                           SOURCES forwardCorrelationsProducer.cxx
+                           PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+                           COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(two-particle-correlations-register-skimming
                            SOURCES twoParticleCorrelationsRegisterSkimming.cxx
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::TwoPartCorrCore
@@ -32,4 +37,9 @@ o2physics_add_dpl_workflow(two-particle-correlations-filtering
 o2physics_add_dpl_workflow(longrange-maker
                            SOURCES longrangeMaker.cxx
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::TwoPartCorrCore O2Physics::SGCutParHolder
+                           COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(lambda-spin-polarization-loose-producer
+                           SOURCES lambdaSpinPolarizationLooseProducer.cxx
+                           PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
                            COMPONENT_NAME Analysis)

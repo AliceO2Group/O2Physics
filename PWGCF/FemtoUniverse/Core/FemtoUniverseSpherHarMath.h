@@ -16,14 +16,11 @@
 #ifndef PWGCF_FEMTOUNIVERSE_CORE_FEMTOUNIVERSESPHERHARMATH_H_
 #define PWGCF_FEMTOUNIVERSE_CORE_FEMTOUNIVERSESPHERHARMATH_H_
 
-#include "Math/Boost.h"
-#include "Math/Vector4D.h"
-#include "TLorentzVector.h"
-#include "TMath.h"
+#include <CommonConstants/MathConstants.h>
 
-#include <algorithm>
+#include <array>
+#include <cmath>
 #include <complex>
-#include <vector>
 
 namespace o2::analysis::femto_universe
 {
@@ -167,7 +164,7 @@ class FemtoUniverseSpherHarMath
   /// Function to calculate a set of Ylms up to a given l with cartesian input
   void doYlmUpToL(int lmax, double x, double y, double z, std::complex<double>* ylms)
   {
-    double ctheta, phi;
+    double ctheta = NAN, phi = NAN;
 
     double r = std::sqrt(x * x + y * y + z * z);
     if (r < 1e-10 || std::fabs(z) < 1e-10)
@@ -182,7 +179,7 @@ class FemtoUniverseSpherHarMath
   void doYlmUpToL(int lmax, double ctheta, double phi, std::complex<double>* ylms)
   {
     int lcur = 0;
-    double lpol;
+    double lpol = NAN;
 
     double coss[6];
     double sins[6];

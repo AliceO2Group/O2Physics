@@ -54,7 +54,7 @@ struct TrackDcaCovFillerRun2 {
 
   // Produces<aod::TrackTunerTable> tunertable;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   bool fillTracksDCA = false;
   bool fillTracksDCACov = false;
@@ -75,8 +75,8 @@ struct TrackDcaCovFillerRun2 {
   void init(o2::framework::InitContext& initContext)
   {
     // Checking if the tables are requested in the workflow and enabling them
-    fillTracksDCA = isTableRequiredInWorkflow(initContext, "TracksDCA");
-    fillTracksDCACov = isTableRequiredInWorkflow(initContext, "TracksDCACov");
+    fillTracksDCA = o2::common::core::isTableRequiredInWorkflow(initContext, "TracksDCA");
+    fillTracksDCACov = o2::common::core::isTableRequiredInWorkflow(initContext, "TracksDCACov");
 
     ccdb->setURL(ccdburl);
     ccdb->setCaching(true);
@@ -102,7 +102,7 @@ struct TrackDcaCovFillerRun2 {
   }
 
   // Running variables
-  std::array<float, 2> mDcaInfo;
+  std::array<float, 2> mDcaInfo{};
   o2::dataformats::DCA mDcaInfoCov;
   o2::dataformats::VertexBase mVtx;
   o2::track::TrackParametrization<float> mTrackPar;

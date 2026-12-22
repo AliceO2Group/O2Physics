@@ -9,26 +9,42 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
-#include "Common/Core/PID/TPCPIDResponse.h"
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DCAFitter/DCAFitterN.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <DCAFitter/DCAFitterN.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Array2D.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
+#include <TH2.h>
+#include <TH3.h>
+#include <THnBase.h>
+#include <THnSparse.h>
 
 #include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <memory>
 #include <random>
+#include <string>
 #include <vector>
 
 using namespace o2;
@@ -95,7 +111,7 @@ struct ProbeTrack {
 
 struct efficiencyQA {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::vertexing::DCAFitterN<2> fitter;
   std::mt19937 gen32;
 
@@ -171,8 +187,8 @@ struct efficiencyQA {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   Preslice<aod::V0s> perCollisionV0s = o2::aod::v0::collisionId;
   Preslice<TracksFull> perCollisionTracks = o2::aod::track::collisionId;
@@ -306,7 +322,7 @@ struct efficiencyQA {
   }
 
   template <class T, class Hist>
-  void fillHistTrack(T const& track, std::shared_ptr<Hist> hist, float const& y, float const& z = 1)
+  void fillHistTrack(T const& track, const std::shared_ptr<Hist>& hist, float const& y, float const& z = 1)
   {
     bool itsAccept = !(track.itsChi2NCl() > 36. || track.itsNCls() < 4);
     bool tpcAccept = !(track.tpcCrossedRowsOverFindableCls() < 0.8 || track.tpcNClsCrossedRows() < 70 || track.tpcChi2NCl() > 4. || track.tpcNClsFound() < 90);
@@ -331,7 +347,7 @@ struct efficiencyQA {
   }
 
   template <class T>
-  void fillHistTrack(T const& track, std::shared_ptr<THnBase> hist, float const& y, float const& z = 1, float const& t = 1)
+  void fillHistTrack(T const& track, const std::shared_ptr<THnBase>& hist, float const& y, float const& z = 1, float const& t = 1)
   {
     bool itsAccept = !(track.itsChi2NCl() > 36. || track.itsNCls() < 4);
     bool tpcAccept = !(track.tpcCrossedRowsOverFindableCls() < 0.8 || track.tpcNClsCrossedRows() < 70 || track.tpcChi2NCl() > 4. || track.tpcNClsFound() < 90);
@@ -413,15 +429,15 @@ struct efficiencyQA {
         continue;
       }
 
-      std::array<float, 3> momTag;
-      std::array<float, 3> momProbe;
+      std::array<float, 3> momTag{};
+      std::array<float, 3> momProbe{};
 
       auto propTrackTag = fitter.getTrack(0);
       auto propTrackProbe = fitter.getTrack(1);
       propTrackTag.getPxPyPzGlo(momTag);
       propTrackProbe.getPxPyPzGlo(momProbe);
 
-      std::array<float, 3> v0Mom;
+      std::array<float, 3> v0Mom{};
       float massV0 = invMass2Body(v0Mom, momTag, momProbe, piMass, piMass);
       bool isMassV0 = false;
       if (std::abs(massV0 - o2::constants::physics::MassKaonNeutral) < massWidth)
@@ -449,7 +465,7 @@ struct efficiencyQA {
       histos.fill(HIST("tagCuts"), 5., tagTrack.sign() * tagTrack.pt());
 
       // if survived all selections, propagate decay daughters to PV
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
 
       o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, tagTrackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);
       float tagDcaXYZ = dcaInfo[0];
@@ -475,7 +491,7 @@ struct efficiencyQA {
       auto trackP = probeTrack.sign() * std::hypot(trackPt, momProbe[2]);
       auto trackEta = probeTrackCov.getEta();
 
-      ProbeTrack probe;
+      ProbeTrack probe{};
       probe.globalIndex = probeTrack.globalIndex();
       probe.globalIndexTpc = 0;
       probe.globalIndexTag = tagTrack.globalIndex();
@@ -491,7 +507,7 @@ struct efficiencyQA {
       probe.collIndex = probeTrack.collisionId();
       if (probeTrack.has_collision()) {
         auto collisionIts = probeTrack.template collision_as<SelCollisions>();
-        probe.bcIndex = int64_t(collisionIts.bcId());
+        probe.bcIndex = static_cast<int64_t>(collisionIts.bcId());
       } else {
         continue; // TODO: check ambiguous tracks (?)
       }
@@ -503,7 +519,7 @@ struct efficiencyQA {
         }
         probe.detectorMap = probeTrack.detectorMap();
 
-        std::array<float, 3> momTpc;
+        std::array<float, 3> momTpc{};
         for (auto& tpcTrack : tpcTracks) {
           if (std::abs(tpcTrack.collisionId() - probeTrack.collisionId()) > collIdWindow) {
             continue;
@@ -513,7 +529,7 @@ struct efficiencyQA {
               continue;
             }
             auto collisionTpc = tpcTrack.template collision_as<SelCollisions>();
-            auto bcTpc = int64_t(collisionTpc.bcId());
+            auto bcTpc = static_cast<int64_t>(collisionTpc.bcId());
             float tdiff = (bcTpc - probe.bcIndex) * LHCBunchSpacingNS + tpcTrack.trackTime() - probe.time;
             float nsigmaT = tdiff / std::sqrt(std::pow(tpcTrack.trackTimeRes(), 2) + std::pow(probe.timeRes, 2));
             if (nsigmaT > trackTimingCut) {
@@ -534,7 +550,7 @@ struct efficiencyQA {
             continue;
           }
 
-          std::array<float, 2> dcaInfo;
+          std::array<float, 2> dcaInfo{};
           auto tpcTrackCov = getTrackParCov(tpcTrack);
           if (propToTPCinnerWall) {
             o2::base::Propagator::Instance()->PropagateToXBxByBz(probeTrackCov, 70.f, 1.f, 2.f, fitter.getMatCorrType());
@@ -550,9 +566,9 @@ struct efficiencyQA {
           probe.etaProp = probeTrackCov.getEta();
           probe.phiProp = probeTrackCov.getPhi();
 
-          bool acceptTrackPt;
-          bool acceptTrackEta;
-          bool acceptTrackPhi;
+          bool acceptTrackPt = false;
+          bool acceptTrackEta = false;
+          bool acceptTrackPhi = false;
           if (setMomFlatWindows) {
             acceptTrackPt = std::abs(tpcTrackCov.getPt() - probeTrackCov.getPt()) < ptWindow;
             acceptTrackEta = std::abs(tpcTrackCov.getEta() - probeTrackCov.getEta()) < etaWindow;
@@ -598,7 +614,7 @@ struct efficiencyQA {
                   continue;
                 }
 
-                std::array<float, 3> momTpcRefit, momTagRefit, v0MomRefit;
+                std::array<float, 3> momTpcRefit{}, momTagRefit{}, v0MomRefit{};
                 auto& propTrackTagRefit = fitter.getTrack(0);
                 auto& propTrackTpcRefit = fitter.getTrack(1);
                 propTrackTagRefit.getPxPyPzGlo(momTagRefit);
@@ -660,9 +676,9 @@ struct efficiencyQA {
       if (hasITS && !hasTPC) {
         auto tagTrack = tracks.rawIteratorAt(probeTrack.globalIndexTag);
         auto tagTrackCov = getTrackParCov(tagTrack);
-        std::array<float, 2> dcaInfo;
+        std::array<float, 2> dcaInfo{};
         o2::base::Propagator::Instance()->propagateToDCABxByBz({probeTrack.vtx0, probeTrack.vtx1, probeTrack.vtx2}, tagTrackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);
-        std::array<float, 3> momTag;
+        std::array<float, 3> momTag{};
         tagTrackCov.getPxPyPzGlo(momTag);
 
         for (const auto& tpcTrack : tracks_thisEvent) {
@@ -691,13 +707,13 @@ struct efficiencyQA {
             histos.fill(HIST("collTpcV0"), tpcTrack.collisionId() - collision.globalIndex());
 
             auto collisionTpc = tpcTrack.template collision_as<SelCollisions>();
-            float tdiff = (int64_t(collisionTpc.bcId()) - probeTrack.bcIndex) * LHCBunchSpacingNS + tpcTrack.trackTime() - probeTrack.time;
+            float tdiff = (static_cast<int64_t>(collisionTpc.bcId()) - probeTrack.bcIndex) * LHCBunchSpacingNS + tpcTrack.trackTime() - probeTrack.time;
             float nsigmaT = tdiff / std::sqrt(std::pow(tpcTrack.trackTimeRes(), 2) + std::pow(probeTrack.timeRes, 2));
             histos.fill(HIST("timeTpcIts"), nsigmaT);
             histos.fill(HIST("timeTpcItsNoNorm"), tdiff);
 
             auto trackCov = getTrackParCov(tpcTrack);
-            std::array<float, 2> dcaInfo;
+            std::array<float, 2> dcaInfo{};
             if (propToTPCinnerWall) {
               o2::base::Propagator::Instance()->PropagateToXBxByBz(trackCov, 70.f, 1.f, 2.f, fitter.getMatCorrType());
             } else {
@@ -713,7 +729,7 @@ struct efficiencyQA {
             if (propToTPCinnerWall) {
               o2::base::Propagator::Instance()->propagateToDCABxByBz({probeTrack.vtx0, probeTrack.vtx1, probeTrack.vtx2}, trackCov, 2.f, fitter.getMatCorrType(), &dcaInfo);
             }
-            std::array<float, 3> v0Mom, momTpc;
+            std::array<float, 3> v0Mom{}, momTpc{};
             trackCov.getPxPyPzGlo(momTpc);
             auto massTpcLeg = invMass2Body(v0Mom, momTag, momTpc, piMass, piMass);
 
@@ -848,7 +864,7 @@ struct efficiencyQA {
           const o2::math_utils::Point3D<float> collVtx{collision.posX(), collision.posY(), collision.posZ()};
 
           auto trackParCov = getTrackParCov(track);
-          std::array<float, 2> dcaInfo;
+          std::array<float, 2> dcaInfo{};
           o2::base::Propagator::Instance()->propagateToDCA(collVtx, trackParCov, d_bz, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfo);
 
           auto trackPt = track.sign() * trackParCov.getPt();

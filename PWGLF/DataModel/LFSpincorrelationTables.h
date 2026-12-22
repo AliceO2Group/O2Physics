@@ -15,16 +15,11 @@
 #ifndef PWGLF_DATAMODEL_LFSPINCORRELATIONTABLES_H_
 #define PWGLF_DATAMODEL_LFSPINCORRELATIONTABLES_H_
 
-#include "Common/Core/RecoDecay.h"
-#include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/Multiplicity.h"
-#include "Common/DataModel/PIDResponse.h"
-#include "Common/DataModel/TrackSelectionTables.h"
-
-#include "Framework/ASoA.h"
-#include "Framework/AnalysisDataModel.h"
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
 
 #include <cmath>
+#include <cstdint>
 
 namespace o2::aod
 {
@@ -58,6 +53,14 @@ DECLARE_SOA_COLUMN(ProtonEta, protonEta, float);                   //! Proton Et
 DECLARE_SOA_COLUMN(ProtonPhi, protonPhi, float);                   //! Proton Phi
 DECLARE_SOA_COLUMN(ProtonIndex, protonIndex, int);                 //! Proton index
 DECLARE_SOA_COLUMN(PionIndex, pionIndex, int);                     //! Pion index
+DECLARE_SOA_COLUMN(DcaV0ToPV, dcaV0ToPV, float);                   //! DCA of V0 to primary vertex
+DECLARE_SOA_COLUMN(K0sCompetingMass, k0sCompetingMass, float);     //! Invariant mass under the pi+pi- hypothesis
+DECLARE_SOA_COLUMN(ProtonTPCNSigma, protonTPCNSigma, float);
+DECLARE_SOA_COLUMN(PionTPCNSigma, pionTPCNSigma, float);
+DECLARE_SOA_COLUMN(TpcPosNClsCrossedRows, tpcPosNClsCrossedRows, int);
+DECLARE_SOA_COLUMN(TpcNegNClsCrossedRows, tpcNegNClsCrossedRows, int);
+DECLARE_SOA_COLUMN(Ctau, ctau, float);
+
 } // namespace lambdapair
 DECLARE_SOA_TABLE(LambdaPairs, "AOD", "LAMBDAPAIR",
                   o2::soa::Index<>,
@@ -77,9 +80,51 @@ DECLARE_SOA_TABLE(LambdaPairs, "AOD", "LAMBDAPAIR",
                   lambdapair::ProtonEta,
                   lambdapair::ProtonPhi,
                   lambdapair::ProtonIndex,
-                  lambdapair::PionIndex);
+                  lambdapair::PionIndex,
+                  lambdapair::DcaV0ToPV,
+                  lambdapair::K0sCompetingMass,
+                  lambdapair::ProtonTPCNSigma,
+                  lambdapair::PionTPCNSigma,
+                  lambdapair::TpcPosNClsCrossedRows,
+                  lambdapair::TpcNegNClsCrossedRows,
+                  lambdapair::Ctau);
 
 using LambdaPair = LambdaPairs::iterator;
+
+// V0 jets (PWGJE jet-finder-v0-data-charged) containing selected Lambda/AntiLambda candidates.
+// One row per jet; the jet is linked to its event (LambdaEvents) and, through an array index
+// column, to the rows of LambdaPairs that are constituents of the jet. All jet radii found by the
+// jet finder are stored, so the jet selection (R, pT, eta) is done in the analysis task.
+namespace lambdajet
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaEvent, lambdaEvent);                                      //! Event to which the jet belongs
+DECLARE_SOA_COLUMN(JetPt, jetPt, float);                                                 //! Jet pT
+DECLARE_SOA_COLUMN(JetEta, jetEta, float);                                               //! Jet eta
+DECLARE_SOA_COLUMN(JetPhi, jetPhi, float);                                               //! Jet phi
+DECLARE_SOA_COLUMN(JetR, jetR, int);                                                     //! Jet resolution parameter x 100 (PWGJE convention)
+DECLARE_SOA_COLUMN(JetArea, jetArea, float);                                             //! Jet area
+DECLARE_SOA_COLUMN(JetRho, jetRho, float);                                               //! Underlying-event pT density rho of the event (PWGJE BkgChargedRhos)
+DECLARE_SOA_COLUMN(JetNTracks, jetNTracks, int);                                         //! Number of charged-track constituents
+DECLARE_SOA_COLUMN(JetNV0s, jetNV0s, int);                                               //! Number of V0 constituents (all V0 candidates clustered in the jet)
+DECLARE_SOA_ARRAY_INDEX_COLUMN_FULL(LambdaPairs, lambdaPairs, int32_t, LambdaPairs, ""); //! Rows of LambdaPairs (selected Lambda/AntiLambda) that are constituents of the jet
+DECLARE_SOA_DYNAMIC_COLUMN(JetPtSub, jetPtSub,                                           //! Background-subtracted jet pT = pT - rho * area
+                           [](float pt, float rho, float area) -> float { return pt - rho * area; });
+} // namespace lambdajet
+DECLARE_SOA_TABLE(LambdaJets, "AOD", "LAMBDAJET",
+                  o2::soa::Index<>,
+                  lambdajet::LambdaEventId,
+                  lambdajet::JetPt,
+                  lambdajet::JetEta,
+                  lambdajet::JetPhi,
+                  lambdajet::JetR,
+                  lambdajet::JetArea,
+                  lambdajet::JetRho,
+                  lambdajet::JetNTracks,
+                  lambdajet::JetNV0s,
+                  lambdajet::LambdaPairsIds,
+                  lambdajet::JetPtSub<lambdajet::JetPt, lambdajet::JetRho, lambdajet::JetArea>);
+
+using LambdaJet = LambdaJets::iterator;
 
 namespace lambdaeventmc
 {
@@ -111,6 +156,7 @@ DECLARE_SOA_COLUMN(ProtonEtamc, protonEtamc, float);                   //! Proto
 DECLARE_SOA_COLUMN(ProtonPhimc, protonPhimc, float);                   //! Proton Phi in montecarlo
 DECLARE_SOA_COLUMN(ProtonIndexmc, protonIndexmc, int);                 //! Proton index in montecarlo
 DECLARE_SOA_COLUMN(PionIndexmc, pionIndexmc, int);                     //! Pion index in montecarlo
+DECLARE_SOA_COLUMN(DcaV0ToPVmc, dcaV0ToPVmc, float);                   //! DCA of V0 to primary vertex
 } // namespace lambdapairmc
 DECLARE_SOA_TABLE(LambdaPairmcs, "AOD", "LAMBDAPAIRMC",
                   o2::soa::Index<>,
@@ -130,9 +176,36 @@ DECLARE_SOA_TABLE(LambdaPairmcs, "AOD", "LAMBDAPAIRMC",
                   lambdapairmc::ProtonEtamc,
                   lambdapairmc::ProtonPhimc,
                   lambdapairmc::ProtonIndexmc,
-                  lambdapairmc::PionIndexmc);
+                  lambdapairmc::PionIndexmc,
+                  lambdapairmc::DcaV0ToPVmc);
 
 using LambdaPairmc = LambdaPairmcs::iterator;
 
+// Pair-efficiency auxiliaries. Existing data/MC tables are unchanged.
+namespace lambdageneff
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaEventmc, lambdaeventmc);
+DECLARE_SOA_COLUMN(TruthMotherId, truthMotherId, int64_t);
+DECLARE_SOA_COLUMN(TruthStatus, truthStatus, int);
+DECLARE_SOA_COLUMN(TruthPt, truthPt, float);
+DECLARE_SOA_COLUMN(TruthEta, truthEta, float);
+DECLARE_SOA_COLUMN(TruthPhi, truthPhi, float);
+DECLARE_SOA_COLUMN(TruthMass, truthMass, float);
+} // namespace lambdageneff
+DECLARE_SOA_TABLE(LambdaGenEffs, "AOD", "LAMGENEFF",
+                  o2::soa::Index<>, lambdageneff::LambdaEventmcId,
+                  lambdageneff::TruthMotherId, lambdageneff::TruthStatus,
+                  lambdageneff::TruthPt, lambdageneff::TruthEta,
+                  lambdageneff::TruthPhi, lambdageneff::TruthMass);
+namespace lambdamatcheff
+{
+DECLARE_SOA_INDEX_COLUMN(LambdaPairmc, lambdapairmc);
+DECLARE_SOA_COLUMN(MatchedMotherId, matchedMotherId, int64_t);
+} // namespace lambdamatcheff
+DECLARE_SOA_TABLE(LambdaMatchEffs, "AOD", "LAMMATCHEFF",
+                  o2::soa::Index<>, lambdamatcheff::LambdaPairmcId,
+                  lambdamatcheff::MatchedMotherId);
+
 } // namespace o2::aod
+
 #endif // PWGLF_DATAMODEL_LFSPINCORRELATIONTABLES_H_

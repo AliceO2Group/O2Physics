@@ -10,7 +10,7 @@
 # or submit itself to any jurisdiction.
 
 o2physics_add_dpl_workflow(meanpt-fluctuations
-                    SOURCES MeanptFluctuations.cxx
+                    SOURCES meanptFluctuations.cxx
                     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
                     COMPONENT_NAME Analysis)
 
@@ -41,11 +41,6 @@ o2physics_add_dpl_workflow(event-mean-pt-id
 
 o2physics_add_dpl_workflow(robust-fluctuation-observables
                     SOURCES RobustFluctuationObservables.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
-                    COMPONENT_NAME Analysis)
-
-o2physics_add_dpl_workflow(v0pt-pp-task
-                    SOURCES Diff_pT_fluct_PID.cxx
                     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
                     COMPONENT_NAME Analysis)
 
@@ -83,3 +78,33 @@ o2physics_add_dpl_workflow(radial-flow-decorr
                     SOURCES radialFlowDecorr.cxx
                     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
                     COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(radial-flow-species-cov
+                    SOURCES radialFlowSpeciesCov.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2::CCDB O2Physics::AnalysisCore O2Physics::PWGCFCore
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(net-prot-cumulants
+                    SOURCES netprotcumulants.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(strongly-intensive-corr
+  		    SOURCES stronglyIntensiveCorr.cxx
+  		    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(strongly-intensive-corr-run3
+                    SOURCES stronglyIntensiveCorrRun3.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(mult-and-pt-fluctuations
+                    SOURCES multAndPtFluctuations.cxx
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
+                    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(net-charge-cumulants
+		    SOURCES netChargeCumulants.cxx
+		    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
+		    COMPONENT_NAME Analysis)

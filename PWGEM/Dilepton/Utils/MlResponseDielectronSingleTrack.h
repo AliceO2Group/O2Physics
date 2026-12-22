@@ -19,7 +19,9 @@
 
 #include "Tools/ML/MlResponse.h"
 
-#include <map>
+#include <Framework/Logger.h>
+
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -481,7 +483,7 @@ class MlResponseDielectronSingleTrack : public MlResponse<TypeOutputScore>
       FILL_MAP_DIELECTRON_SINGLE_TRACK(centFT0C)};
   }
 
-  uint8_t mCachedIndexBinning; // index correspondance between configurable and available input features
+  uint8_t mCachedIndexBinning{}; // index correspondance between configurable and available input features
 };
 
 } // namespace o2::analysis

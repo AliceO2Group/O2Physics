@@ -13,21 +13,19 @@
 /// \brief source of class for emcal photon selection.
 /// \author M. Hemmer, marvin.hemmer@cern.ch; N. Strangmann, nicolas.strangmann@cern.ch
 
-#include "PWGEM/PhotonMeson/Core/EMCPhotonCut.h"
-//
+#include "EMCPhotonCut.h"
+
 #include "PWGJE/DataModel/EMCALClusters.h"
 
 #include <Framework/Logger.h>
 
-#include <Rtypes.h>
-
+#include <array>
+#include <cstddef>
 #include <string>
 
-ClassImp(EMCPhotonCut);
+const std::array<std::string, static_cast<std::size_t>(EMCPhotonCut::EMCPhotonCuts::kNCuts)> EMCPhotonCut::mCutNames = {"Definition", "Energy", "NCell", "M02", "Timing", "TrackMatching", "SecTrackMatching", "Exotic"};
 
-const char* EMCPhotonCut::mCutNames[static_cast<int>(EMCPhotonCut::EMCPhotonCuts::kNCuts)] = {"Definition", "Energy", "NCell", "M02", "Timing", "TrackMatching", "SecTrackMatching", "Exotic"};
-
-void EMCPhotonCut::SetClusterizer(std::string clusterDefinitionString)
+void EMCPhotonCut::SetClusterizer(const std::string& clusterDefinitionString)
 {
   mDefinition = static_cast<int>(o2::aod::emcalcluster::getClusterDefinitionFromString(clusterDefinitionString));
   LOG(info) << "EMCal Photon Cut, set cluster definition to: " << mDefinition << " (" << clusterDefinitionString << ")";
@@ -80,6 +78,12 @@ void EMCPhotonCut::SetUseSecondaryTM(bool flag)
 {
   mUseSecondaryTM = flag;
   LOG(info) << "EM Photon Cluster Cut, using secondary TM cut is set to : " << mUseTM;
+}
+
+void EMCPhotonCut::SetDoQA(bool flag)
+{
+  mDoQA = flag;
+  LOG(info) << "EM Photon Cluster Cut, QA is set to: " << mUseTM;
 }
 
 void EMCPhotonCut::print() const

@@ -12,24 +12,22 @@
 // **Hadronic Correction in the EMCAL framework: to avoid the double counting of the charged particles' contribution in jets**
 /// \author Archita Rani Dash <archita.rani.dash@cern.ch>
 
-#include "PWGJE/DataModel/EMCALClusterDefinition.h"
-#include "PWGJE/DataModel/EMCALClusters.h"
 #include "PWGJE/DataModel/Jet.h"
 #include "PWGJE/DataModel/JetReducedData.h"
 
-#include "Framework/ASoA.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
+#include <Framework/ASoA.h>
 #include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
 
-#include "TVector2.h"
 #include <TF1.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -42,15 +40,9 @@ struct EmcalClusterHadronicCorrectionTask {
 
   HistogramRegistry registry;
   // Configurables for Histogram Binning
-  PresliceUnsorted<aod::JEMCTracks> perTrackMatchedTrack = aod::jemctrack::trackId;
+  Preslice<aod::JEMCTracks> perClusterMatchedTrack = aod::jemctrack::clusterId;
 
   // define configurables here
-  Configurable<std::string> clusterDefinitionS{"clusterDefinition", "kV3Default", "cluster definition to be selected, e.g. V3Default"};
-
-  Configurable<float> minTime{"minTime", -25., "Minimum cluster time for time cut"};
-  Configurable<float> maxTime{"maxTime", 20., "Maximum cluster time for time cut"};
-  Configurable<float> minM02{"minM02", 0.1, "Minimum M02 for M02 cut"};
-  Configurable<float> maxM02{"maxM02", 0.9, "Maximum M02 for M02 cut"};
   Configurable<float> minTrackPt{"minTrackPt", 0.15, "Minimum pT for tracks"};
   Configurable<double> hadCorr1{"hadCorr1", 1., "hadronic correction fraction for complete cluster energy subtraction for one matched track"};                // 100% - default
   Configurable<double> hadCorr2{"hadCorr2", 0.7, "hadronic correction fraction for systematic studies for one matched track"};                                // 70%
@@ -99,13 +91,10 @@ struct EmcalClusterHadronicCorrectionTask {
     registry.add("h_matchedtracks", "Total matched tracks; track status;entries", {HistType::kTH1F, {{1, 0.5, 1.5}}});
   }
 
-  aod::EMCALClusterDefinition clusterDefinition = aod::emcalcluster::getClusterDefinitionFromString(clusterDefinitionS.value);
-  Filter clusterDefinitionSelection = (aod::jcluster::definition == static_cast<int>(clusterDefinition));
-
   // The matching of clusters and tracks is already centralised in the EMCAL framework.
   // One only needs to apply a filter on matched clusters
   // Here looping over all collisions matched to EMCAL clusters
-  void processMatchedCollisions(aod::JetCollision const&, soa::Filtered<soa::Join<aod::JClusters, aod::JClusterTracks>> const& clusters, aod::JEMCTracks const& emcTracks, aod::JetTracks const&)
+  void processMatchedCollisions(aod::JetCollision const&, aod::JClusters const& clusters, aod::JEMCTracks const& emcTracks, aod::JetTracks const&)
   {
     registry.fill(HIST("h_allcollisions"), 1);
 
@@ -116,12 +105,13 @@ struct EmcalClusterHadronicCorrectionTask {
 
     // Looping over all clusters matched to the collision
     for (const auto& cluster : clusters) {
+
       registry.fill(HIST("h_matchedclusters"), 1);
 
-      double clusterE1;
-      double clusterE2;
-      double clusterEAll1;
-      double clusterEAll2;
+      double clusterE1 = NAN;
+      double clusterE2 = NAN;
+      double clusterEAll1 = NAN;
+      double clusterEAll2 = NAN;
       clusterE1 = clusterE2 = clusterEAll1 = clusterEAll2 = cluster.energy();
 
       registry.fill(HIST("h_ClsE"), cluster.energy());
@@ -137,10 +127,12 @@ struct EmcalClusterHadronicCorrectionTask {
       TF1 funcPtDepEta("func", "[1] + 1 / pow(x + pow(1 / ([0] - [1]), 1 / [2]), [2])");
       funcPtDepEta.SetParameters(eta0, eta1, eta2);
       TF1 funcPtDepPhi("func", "[1] + 1 / pow(x + pow(1 / ([0] - [1]), 1 / [2]), [2])");
-      funcPtDepEta.SetParameters(phi0, phi1, phi2);
+      funcPtDepPhi.SetParameters(phi0, phi1, phi2);
+
+      auto clusterMatches = emcTracks.sliceBy(perClusterMatchedTrack, cluster.globalIndex());
 
       // No matched tracks (trackless case)
-      if (cluster.matchedTracks().size() == 0) {
+      if (clusterMatches.size() == 0) {
         // Use original cluster energy values, no subtraction needed.
         registry.fill(HIST("h2_ClsEvsNmatches"), cluster.energy(), 0);
         registry.fill(HIST("h_Ecluster1"), clusterE1);
@@ -157,7 +149,8 @@ struct EmcalClusterHadronicCorrectionTask {
 
       // Looping over all matched tracks for the cluster
       // Total number of matched tracks = 20 (hard-coded)
-      for (const auto& matchedTrack : cluster.matchedTracks_as<aod::JetTracks>()) {
+      for (const auto& emcTrack : clusterMatches) {
+        const auto matchedTrack = emcTrack.track_as<aod::JetTracks>();
         if (matchedTrack.pt() < minTrackPt) {
           continue;
         }
@@ -176,7 +169,6 @@ struct EmcalClusterHadronicCorrectionTask {
         //  c) If you want to do systematic studies -> perform the above two checks a) and b), and then subtract 70% energy instead of 100%
 
         // Perform dEta/dPhi matching
-        auto emcTrack = (emcTracks.sliceBy(perTrackMatchedTrack, matchedTrack.globalIndex())).iteratorAt(0);
         double dEta = emcTrack.etaDiff();
         double dPhi = emcTrack.phiDiff();
 
@@ -245,7 +237,6 @@ struct EmcalClusterHadronicCorrectionTask {
 
       // Fill the table with all four corrected energies
       clusterEnergyCorrectedTable(clusterE1, clusterE2, clusterEAll1, clusterEAll2);
-
     } // End of cluster loop
   } // process function ends
   PROCESS_SWITCH(EmcalClusterHadronicCorrectionTask, processMatchedCollisions, "hadronic correction", true);

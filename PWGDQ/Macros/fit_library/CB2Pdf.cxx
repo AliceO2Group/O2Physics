@@ -11,31 +11,33 @@
 
 /// \author Luca Micheletti <luca.micheletti@cern.ch>, CERN
 
-#include "Riostream.h"
-
 #include "CB2Pdf.h"
-#include "RooAbsReal.h"
-#include "RooAbsCategory.h"
-#include <math.h>
-#include "TMath.h"
+
+#include <RooAbsPdf.h>
+#include <RooAbsReal.h>
+#include <TMath.h>
+#include <TMathBase.h>
+
+#include <Rtypes.h>
+#include <RtypesCore.h>
 
 ClassImp(CB2Pdf);
 
 CB2Pdf::CB2Pdf(const char* name, const char* title,
                RooAbsReal& _x,
-               RooAbsReal& _A,
-               RooAbsReal& _B,
-               RooAbsReal& _C,
-               RooAbsReal& _D,
-               RooAbsReal& _E,
-               RooAbsReal& _F) : RooAbsPdf(name, title),
-                                 x("x", "x", this, _x),
-                                 A("A", "A", this, _A),
-                                 B("B", "B", this, _B),
-                                 C("C", "C", this, _C),
-                                 D("D", "D", this, _D),
-                                 E("E", "E", this, _E),
-                                 F("F", "F", this, _F)
+               RooAbsReal& A,
+               RooAbsReal& B,
+               RooAbsReal& C,
+               RooAbsReal& D,
+               RooAbsReal& E,
+               RooAbsReal& F) : RooAbsPdf(name, title),
+                                x("x", "x", this, _x),
+                                A("A", "A", this, A),
+                                B("B", "B", this, B),
+                                C("C", "C", this, C),
+                                D("D", "D", this, D),
+                                E("E", "E", this, E),
+                                F("F", "F", this, F)
 {
 }
 

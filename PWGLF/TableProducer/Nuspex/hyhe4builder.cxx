@@ -19,32 +19,35 @@
 // --- kumar.lokesh@cern.ch
 // --- david.dobrigkeit.chinellato@cern.ch
 
-#include <cmath>
-#include <array>
-#include <cstdlib>
-#include <map>
-#include <iterator>
-#include <utility>
-
-#include "Framework/runDataProcessing.h"
-#include "Framework/RunningWorkflowInfo.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/ASoAHelpers.h"
-#include "DCAFitter/DCAFitterN.h"
-#include "ReconstructionDataFormats/Track.h"
-#include "Common/Core/RecoDecay.h"
-#include "Common/Core/trackUtilities.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
-#include "PWGLF/DataModel/LFParticleIdentification.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/DataModel/TrackSelectionTables.h"
-#include "DetectorsBase/Propagator.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "CCDB/BasicCCDBManager.h"
 #include "PWGLF/DataModel/LFHyperhelium4Tables.h"
+
+#include "Common/Core/trackUtilities.h"
+#include "Common/DataModel/PIDResponseTPC.h"
+
+#include <CCDB/BasicCCDBManager.h>
+#include <DCAFitter/DCAFitterN.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <DetectorsBase/GeometryManager.h>
+#include <DetectorsBase/MatLayerCylSet.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TMath.h>
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
 
 using namespace std;
 using namespace o2;
@@ -72,7 +75,7 @@ using LabeledTracksExtra = soa::Join<aod::TracksExtra, aod::McTrackLabels>;
 struct hyhefourbuilder {
   Produces<aod::StoredHyHe4Datas> hyhe4data;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb; // <-- for CCDB access
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; // <-- for CCDB access
 
   Configurable<int> tpcrefit{"tpcrefit", 0, "demand TPC refit"};
   Preslice<aod::Decay3Bodys> perCollision = o2::aod::decay3body::collisionId; // used for grouping, here we use the collisionID
@@ -97,10 +100,10 @@ struct hyhefourbuilder {
   Filter taggedFilter = aod::hyhe4tag::isInteresting == true;
 
   // bookkeeping propagation / run number / magnetic field
-  int mRunNumber;
-  float d_bz;
-  float maxSnp;                            // max sine phi for propagation
-  float maxStep;                           // max step size (cm) for propagation
+  int mRunNumber{};
+  float d_bz{};
+  float maxSnp{};                          // max sine phi for propagation
+  float maxStep{};                         // max step size (cm) for propagation
   o2::base::MatLayerCylSet* lut = nullptr; // lut pointer
 
   // storing output
@@ -178,7 +181,7 @@ struct hyhefourbuilder {
     float decayRadius;
     float massHyHe4;
     float massAntiHyHe4;
-  } hyHe4Candidate;
+  } hyHe4Candidate{};
 
   // ccdb to fetch the magnetic fieldd
   void initCCDB(aod::BCsWithTimestamps::iterator const& bc)
@@ -249,7 +252,7 @@ struct hyhefourbuilder {
 
     //---/---/---/---/---/---/---/---/---/---/---/---/---/
     // Calculate DCA with respect to the collision associated to the V0, not individual tracks
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, lHelium3TrackForDCA, 2.f, fitter.getMatCorrType(), &dcaInfo);
     hyHe4Candidate.dcaXY3He = dcaInfo[0];
     o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, lProtonTrackForDCA, 2.f, fitter.getMatCorrType(), &dcaInfo);

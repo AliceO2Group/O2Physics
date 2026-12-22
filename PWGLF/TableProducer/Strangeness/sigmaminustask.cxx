@@ -20,15 +20,38 @@
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/PID.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DetectorsBase/MatLayerCylSet.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+#include <GPU/GPUROOTCartesianFwd.h>
+#include <ReconstructionDataFormats/Track.h>
+
+#include <TH1.h>
+#include <TH2.h>
+#include <TPDGCode.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <numeric>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -81,7 +104,7 @@ struct sigmaminustask {
   std::vector<int> cast_mothPdgCodes, cast_daugPdgCodes;
 
   // Services CCDB
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> ccdbPath{"ccdbPath", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
   Configurable<std::string> lutPath{"lutPath", "GLO/Param/MatLUT", "Path of the Lut parametrization"};
@@ -196,8 +219,8 @@ struct sigmaminustask {
     }
 
     // Cast configurables to std::vector
-    cast_mothPdgCodes = (std::vector<int>)mothPdgCodes;
-    cast_daugPdgCodes = (std::vector<int>)daugPdgCodes;
+    cast_mothPdgCodes = std::vector<int>(mothPdgCodes);
+    cast_daugPdgCodes = std::vector<int>(daugPdgCodes);
   }
 
   void initCCDB(aod::BCs::iterator const& bc)
@@ -442,8 +465,8 @@ struct sigmaminustask {
 
       bool hasValidDaughter = false;
       int daugPdg = 0;
-      std::array<float, 3> secVtx;
-      std::array<float, 3> momDaug;
+      std::array<float, 3> secVtx{};
+      std::array<float, 3> momDaug{};
       for (const auto& daughter : mcPart.daughters_as<aod::McParticles>()) {
         for (const int pdgCode : cast_daugPdgCodes) {
           if (std::abs(daughter.pdgCode()) == pdgCode) {
@@ -692,9 +715,9 @@ struct sigmaminustask {
       o2::track::TrackParCov trackParCovDaug = getTrackParCov(daughterTrack);
 
       // get DCA to PV for mother and daughter tracks
-      std::array<float, 2> dcaInfoMoth;
+      std::array<float, 2> dcaInfoMoth{};
       o2::base::Propagator::Instance()->propagateToDCA(collVtx, trackParCovMoth, mBz, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfoMoth);
-      std::array<float, 2> dcaInfoDaug;
+      std::array<float, 2> dcaInfoDaug{};
       o2::base::Propagator::Instance()->propagateToDCA(collVtx, trackParCovDaug, mBz, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfoDaug);
       float dcaXYMother = std::abs(dcaInfoMoth[0]);
       float dcaXYDaughter = std::abs(dcaInfoDaug[0]);

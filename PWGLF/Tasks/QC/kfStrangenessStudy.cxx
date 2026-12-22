@@ -15,26 +15,35 @@
 
 /// \brief cascadebuilder.cxx and lambdakzerobuilder.cxx tasks need to be added to the workflow. Flag createCascCovMats needs to be enabled!
 
-#include <cmath>
-#include <iostream>
-
-#include "Framework/runDataProcessing.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/ASoAHelpers.h"
-#include "ReconstructionDataFormats/Track.h"
-#include "Common/Core/RecoDecay.h"
-#include "Common/Core/trackUtilities.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
 #include "PWGLF/DataModel/kfStrangenessStudy.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/DataModel/TrackSelectionTables.h"
+
+#include "PWGLF/DataModel/LFStrangenessTables.h"
+
+#include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/EventSelection.h"
-#include "DetectorsBase/Propagator.h"
-#include "DetectorsBase/GeometryManager.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "CCDB/BasicCCDBManager.h"
+
+#include <CCDB/BasicCCDBManager.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DetectorsBase/MatLayerCylSet.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/DCA.h>
+#include <ReconstructionDataFormats/Track.h>
+
+#include <TH1.h>
+#include <TMath.h>
+
+#include <array>
+#include <cmath>
+#include <string>
 
 using namespace o2;
 using namespace o2::framework;
@@ -58,8 +67,8 @@ struct kfStrangenessStudy {
   Filter collisionFilter = (aod::evsel::sel8 == true);
 
   // CCDB
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  o2::base::MatLayerCylSet* lut;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  o2::base::MatLayerCylSet* lut{};
   int mRunNumber{0};
   double bz = 0.;
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
@@ -77,10 +86,10 @@ struct kfStrangenessStudy {
   float massXi = -1.0f, massXiKF = -1.0f;
   float massLambda = -1.0f, massLambdaKF = -1.0f;
   float cascRad = -1.0f, cascRadKF = -1.0f;
-  std::array<float, 3> vtxRec, vtxRecKF;
-  std::array<float, 3> vtxRecErr, vtxRecErrKF;
-  std::array<float, 3> vtxRecV0, vtxRecKFV0;
-  std::array<float, 3> vtxRecErrV0, vtxRecErrKFV0;
+  std::array<float, 3> vtxRec{}, vtxRecKF{};
+  std::array<float, 3> vtxRecErr{}, vtxRecErrKF{};
+  std::array<float, 3> vtxRecV0{}, vtxRecKFV0{};
+  std::array<float, 3> vtxRecErrV0{}, vtxRecErrKFV0{};
   float dcaXYCascToPV = -1.0f, dcaXYCascToPVKF = -1.0f;
   float dcaZCascToPV = -1.0f, dcaZCascToPVKF = -1.0f;
   float dcaCascDaughters = -1.0f, dcaCascDaughtersKF = -1.0f;
@@ -94,32 +103,32 @@ struct kfStrangenessStudy {
   int charge = 0;
   float etaProton = -1.0, etaPion = -1.0;
   int tpcNClsProton = 0, tpcNClsPion = 0;
-  std::array<float, 3> momProtonRecIU;
-  std::array<float, 3> momPionRecIU;
-  std::array<float, 3> momProtonRecIUErr;
-  std::array<float, 3> momPionRecIUErr;
-  std::array<float, 3> momProtonRec;
-  std::array<float, 3> momPionRec;
-  std::array<float, 3> momProtonRecErr;
-  std::array<float, 3> momPionRecErr;
-  std::array<float, 3> posProtonRec;
-  std::array<float, 3> posPionRec;
-  std::array<float, 3> posProtonRecErr;
-  std::array<float, 3> posPionRecErr;
-  std::array<float, 3> posProtonRecIU;
-  std::array<float, 3> posPionRecIU;
-  std::array<float, 3> posBachRecIU;
+  std::array<float, 3> momProtonRecIU{};
+  std::array<float, 3> momPionRecIU{};
+  std::array<float, 3> momProtonRecIUErr{};
+  std::array<float, 3> momPionRecIUErr{};
+  std::array<float, 3> momProtonRec{};
+  std::array<float, 3> momPionRec{};
+  std::array<float, 3> momProtonRecErr{};
+  std::array<float, 3> momPionRecErr{};
+  std::array<float, 3> posProtonRec{};
+  std::array<float, 3> posPionRec{};
+  std::array<float, 3> posProtonRecErr{};
+  std::array<float, 3> posPionRecErr{};
+  std::array<float, 3> posProtonRecIU{};
+  std::array<float, 3> posPionRecIU{};
+  std::array<float, 3> posBachRecIU{};
 
   /// Additional cascade MC data
   int isTrueCasc = 0;
   float ptGen = -1.0f;
   float ptGenV0 = -1.0f;
-  std::array<float, 3> vtxGen;
-  std::array<float, 3> vtxGenV0;
-  std::array<float, 3> prodVtxGen;
+  std::array<float, 3> vtxGen{};
+  std::array<float, 3> vtxGenV0{};
+  std::array<float, 3> prodVtxGen{};
   int source = 0;
-  std::array<float, 3> momProtonGen;
-  std::array<float, 3> momPionGen;
+  std::array<float, 3> momProtonGen{};
+  std::array<float, 3> momPionGen{};
 
   // counter and checks
   int recocase = 0;
@@ -413,8 +422,8 @@ struct kfStrangenessStudy {
             o2::base::Propagator::Instance()->propagateToDCABxByBz(mV0vtx, negTrackParCov, 2.f, matCorr);
 
             // get new parameters and covariance matrix
-            std::array<float, 21> covpos, covneg;
-            std::array<float, 3> xyzpos, xyzneg;
+            std::array<float, 21> covpos{}, covneg{};
+            std::array<float, 3> xyzpos{}, xyzneg{};
             posTrackParCov.getCovXYZPxPyPzGlo(covpos);
             negTrackParCov.getCovXYZPxPyPzGlo(covneg);
             posTrackParCov.getXYZGlo(xyzpos);
@@ -462,9 +471,9 @@ struct kfStrangenessStudy {
           } else {
             LOG(debug) << "Daughter is no Lambda and/or has no daughters. V0 PDG code: " << MCv0.pdgCode();
           } // end v0 has daughters and is Lambda
-        }   // end loop cascade daughters
-      }     // end cascade has daughters
-    }       // end cascade has MC particle
+        } // end loop cascade daughters
+      } // end cascade has daughters
+    } // end cascade has MC particle
   }
 
   template <typename TCollision>
@@ -666,7 +675,7 @@ struct kfStrangenessStudy {
       auto negTrack = v0.negTrack_as<FullTracksIU>();
       o2::track::TrackParCov posTrackParCov = getTrackParCov(posTrack);
       o2::track::TrackParCov negTrackParCov = getTrackParCov(negTrack);
-      std::array<float, 21> cvproton, cvpion;
+      std::array<float, 21> cvproton{}, cvpion{};
       if (charge == -1) {
         posTrackParCov.getPxPyPzGlo(momProtonRecIU);
         negTrackParCov.getPxPyPzGlo(momPionRecIU);
@@ -699,7 +708,7 @@ struct kfStrangenessStudy {
         fillCascDataTable(collision);
       }
     } // end cascade loop
-  }   // end process
+  } // end process
   PROCESS_SWITCH(kfStrangenessStudy, processData, "process data", false);
 
   void processMC(soa::Filtered<soa::Join<aod::Collisions, aod::EvSels>>::iterator const& collision,
@@ -744,7 +753,7 @@ struct kfStrangenessStudy {
       o2::track::TrackParCov posTrackParCov = getTrackParCov(posTrack);
       o2::track::TrackParCov negTrackParCov = getTrackParCov(negTrack);
       o2::track::TrackParCov bachTrackParCov = getTrackParCov(bachTrack);
-      std::array<float, 21> cvproton, cvpion;
+      std::array<float, 21> cvproton{}, cvpion{};
       if (charge == -1) {
         posTrackParCov.getXYZGlo(posProtonRecIU);
         negTrackParCov.getXYZGlo(posPionRecIU);
@@ -801,7 +810,7 @@ struct kfStrangenessStudy {
       }
 
     } // end cascade loop
-  }   // end process
+  } // end process
   PROCESS_SWITCH(kfStrangenessStudy, processMC, "process MC", true);
 };
 

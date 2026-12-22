@@ -15,17 +15,21 @@
 /// \author Zuzanna Chochulska, WUT Warsaw, zchochul@cern.ch
 
 #include "PWGCF/FemtoWorld/Core/FemtoWorldCollisionSelection.h"
-#include "PWGCF/FemtoWorld/Core/FemtoWorldPairCleaner.h"
 #include "PWGCF/FemtoWorld/Core/FemtoWorldPhiSelection.h"
+#include "PWGCF/FemtoWorld/Core/FemtoWorldSelection.h"
 #include "PWGCF/FemtoWorld/Core/FemtoWorldTrackSelection.h"
 #include "PWGCF/FemtoWorld/Core/FemtoWorldV0Selection.h"
 #include "PWGCF/FemtoWorld/DataModel/FemtoWorldDerived.h"
 #include "PWGHF/Core/HfHelper.h"
 #include "PWGHF/DataModel/CandidateReconstructionTables.h"
 #include "PWGHF/DataModel/CandidateSelectionTables.h"
+#include "PWGHF/DataModel/TrackIndexSkimmingTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
-#include "Common/Core/trackUtilities.h"
+#include "Common/CCDB/TriggerAliases.h"
+#include "Common/Core/RecoDecay.h"
+#include "Common/Core/TrackSelection.h"
+#include "Common/Core/TrackSelectionDefaults.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -33,20 +37,33 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <Framework/ASoAHelpers.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/PID.h>
 
-#include "Math/Vector4D.h"
-#include "TLorentzVector.h"
-#include "TMath.h"
 #include <TDatabasePDG.h> // FIXME
+#include <TLorentzVector.h>
+#include <TMath.h>
+#include <TMathBase.h>
+
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <vector>
 
 using namespace o2;
 using namespace o2::analysis::femtoWorld;
@@ -105,7 +122,7 @@ struct femtoWorldProducerTask {
   FemtoWorldCollisionSelection colCuts;
   FemtoWorldTrackSelection trackCuts;
   FemtoWorldV0Selection v0Cuts;
-  TrackSelection* o2PhysicsTrackSelection;
+  TrackSelection* o2PhysicsTrackSelection{};
 
   struct : ConfigurableGroup {
     // Configurables for D0/D0bar mesons
@@ -220,10 +237,9 @@ struct femtoWorldProducerTask {
 
   HistogramRegistry qaRegistry{"QAHistos", {}, OutputObjHandlingPolicy::QAObject};
 
-  int mRunNumber;
-  float mMagField;
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
-  HfHelper hfHelper;
+  int mRunNumber{};
+  float mMagField{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
 
   void init(InitContext&)
   {
@@ -331,7 +347,7 @@ struct femtoWorldProducerTask {
   }
 
   /// Function to retrieve the nominal mgnetic field in kG (0.1T) and convert it directly to T
-  void getMagneticFieldTesla(aod::BCsWithTimestamps::iterator bc)
+  void getMagneticFieldTesla(const aod::BCsWithTimestamps::iterator& bc)
   {
     // TODO done only once (and not per run). Will be replaced by CCDBConfigurable
     // get magnetic field for run
@@ -428,9 +444,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -517,9 +533,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -597,9 +613,9 @@ struct femtoWorldProducerTask {
                     postrack.tpcChi2NCl(),
                     postrack.tpcNSigmaKa(),
                     postrack.tofNSigmaKa(),
-                    (uint8_t)postrack.tpcNClsFound(),
+                    static_cast<uint8_t>(postrack.tpcNClsFound()),
                     postrack.tpcNClsFindable(),
-                    (uint8_t)postrack.tpcNClsCrossedRows(),
+                    static_cast<uint8_t>(postrack.tpcNClsCrossedRows()),
                     postrack.tpcNClsShared(),
                     postrack.tpcInnerParam(),
                     postrack.itsNCls(),
@@ -653,9 +669,9 @@ struct femtoWorldProducerTask {
                     negtrack.tpcChi2NCl(),
                     negtrack.tpcNSigmaKa(),
                     negtrack.tofNSigmaKa(),
-                    (uint8_t)negtrack.tpcNClsFound(),
+                    static_cast<uint8_t>(negtrack.tpcNClsFound()),
                     negtrack.tpcNClsFindable(),
-                    (uint8_t)negtrack.tpcNClsCrossedRows(),
+                    static_cast<uint8_t>(negtrack.tpcNClsCrossedRows()),
                     negtrack.tpcNClsShared(),
                     negtrack.tpcInnerParam(),
                     negtrack.itsNCls(),
@@ -705,9 +721,9 @@ struct femtoWorldProducerTask {
                     postrack.tpcChi2NCl(),
                     postrack.tpcNSigmaKa(),
                     postrack.tofNSigmaKa(),
-                    (uint8_t)postrack.tpcNClsFound(),
+                    static_cast<uint8_t>(postrack.tpcNClsFound()),
                     postrack.tpcNClsFindable(),
-                    (uint8_t)postrack.tpcNClsCrossedRows(),
+                    static_cast<uint8_t>(postrack.tpcNClsCrossedRows()),
                     postrack.tpcNClsShared(),
                     postrack.tpcInnerParam(),
                     postrack.itsNCls(),
@@ -794,9 +810,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -898,9 +914,9 @@ struct femtoWorldProducerTask {
                     p1.tpcChi2NCl(),
                     p1.tpcNSigmaKa(),
                     p1.tofNSigmaKa(),
-                    (uint8_t)p1.tpcNClsFound(),
+                    static_cast<uint8_t>(p1.tpcNClsFound()),
                     p1.tpcNClsFindable(),
-                    (uint8_t)p1.tpcNClsCrossedRows(),
+                    static_cast<uint8_t>(p1.tpcNClsCrossedRows()),
                     p1.tpcNClsShared(),
                     p1.tpcInnerParam(),
                     p1.itsNCls(),
@@ -954,9 +970,9 @@ struct femtoWorldProducerTask {
                     p2.tpcChi2NCl(),
                     p2.tpcNSigmaKa(),
                     p2.tofNSigmaKa(),
-                    (uint8_t)p2.tpcNClsFound(),
+                    static_cast<uint8_t>(p2.tpcNClsFound()),
                     p2.tpcNClsFindable(),
-                    (uint8_t)p2.tpcNClsCrossedRows(),
+                    static_cast<uint8_t>(p2.tpcNClsCrossedRows()),
                     p2.tpcNClsShared(),
                     p2.tpcInnerParam(),
                     p2.itsNCls(),
@@ -1013,7 +1029,7 @@ struct femtoWorldProducerTask {
                     p1.tpcChi2NCl(),
                     p1.tpcNSigmaKa(),
                     p1.tofNSigmaKa(),
-                    (uint8_t)p1.tpcNClsFound(),
+                    static_cast<uint8_t>(p1.tpcNClsFound()),
                     0, // p1.tpcNClsFindable(),
                     0, //(uint8_t)p1.tpcNClsCrossedRows(),
                     p1.tpcNClsShared(),
@@ -1115,9 +1131,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -1151,7 +1167,7 @@ struct femtoWorldProducerTask {
       if (!(candidate.hfflag() & 1 << aod::hf_cand_2prong::DecayType::D0ToPiK)) {
         continue;
       }
-      if (config.yCandMax >= 0. && std::abs(hfHelper.yD0(candidate)) > config.yCandMax) {
+      if (config.yCandMax >= 0. && std::abs(HfHelper::yD0(candidate)) > config.yCandMax) {
         continue;
       }
 
@@ -1280,11 +1296,11 @@ struct femtoWorldProducerTask {
                     candidate.eta(),
                     candidate.phi(),
                     candidate.p(),
-                    0.,                                    // general mass
-                    hfHelper.invMassD0ToPiK(candidate),    // D0mass
-                    hfHelper.invMassD0barToKPi(candidate), // D0bar mass
-                    candidate.isSelD0(),                   // D0 flag
-                    candidate.isSelD0bar(),                // D0bar flag
+                    0.,                                     // general mass
+                    HfHelper::invMassD0ToPiK(candidate),    // D0mass
+                    HfHelper::invMassD0barToKPi(candidate), // D0bar mass
+                    candidate.isSelD0(),                    // D0 flag
+                    candidate.isSelD0bar(),                 // D0bar flag
                     aod::femtoworldparticle::ParticleType::kD0D0bar,
                     0., // cutContainerV0.at(femtoWorldV0Selection::V0ContainerPosition::kV0),
                     0,
@@ -1386,9 +1402,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -1475,9 +1491,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -1556,9 +1572,9 @@ struct femtoWorldProducerTask {
                       postrack.tpcChi2NCl(),
                       postrack.tpcNSigmaKa(),
                       postrack.tofNSigmaKa(),
-                      (uint8_t)postrack.tpcNClsFound(),
+                      static_cast<uint8_t>(postrack.tpcNClsFound()),
                       postrack.tpcNClsFindable(),
-                      (uint8_t)postrack.tpcNClsCrossedRows(),
+                      static_cast<uint8_t>(postrack.tpcNClsCrossedRows()),
                       postrack.tpcNClsShared(),
                       postrack.tpcInnerParam(),
                       postrack.itsNCls(),
@@ -1612,9 +1628,9 @@ struct femtoWorldProducerTask {
                       negtrack.tpcChi2NCl(),
                       negtrack.tpcNSigmaKa(),
                       negtrack.tofNSigmaKa(),
-                      (uint8_t)negtrack.tpcNClsFound(),
+                      static_cast<uint8_t>(negtrack.tpcNClsFound()),
                       negtrack.tpcNClsFindable(),
-                      (uint8_t)negtrack.tpcNClsCrossedRows(),
+                      static_cast<uint8_t>(negtrack.tpcNClsCrossedRows()),
                       negtrack.tpcNClsShared(),
                       negtrack.tpcInnerParam(),
                       negtrack.itsNCls(),
@@ -1664,9 +1680,9 @@ struct femtoWorldProducerTask {
                       postrack.tpcChi2NCl(),
                       postrack.tpcNSigmaKa(),
                       postrack.tofNSigmaKa(),
-                      (uint8_t)postrack.tpcNClsFound(),
+                      static_cast<uint8_t>(postrack.tpcNClsFound()),
                       postrack.tpcNClsFindable(),
-                      (uint8_t)postrack.tpcNClsCrossedRows(),
+                      static_cast<uint8_t>(postrack.tpcNClsCrossedRows()),
                       postrack.tpcNClsShared(),
                       postrack.tpcInnerParam(),
                       postrack.itsNCls(),
@@ -1754,9 +1770,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -1858,9 +1874,9 @@ struct femtoWorldProducerTask {
                     p1.tpcChi2NCl(),
                     p1.tpcNSigmaKa(),
                     p1.tofNSigmaKa(),
-                    (uint8_t)p1.tpcNClsFound(),
+                    static_cast<uint8_t>(p1.tpcNClsFound()),
                     p1.tpcNClsFindable(),
-                    (uint8_t)p1.tpcNClsCrossedRows(),
+                    static_cast<uint8_t>(p1.tpcNClsCrossedRows()),
                     p1.tpcNClsShared(),
                     p1.tpcInnerParam(),
                     p1.itsNCls(),
@@ -1914,9 +1930,9 @@ struct femtoWorldProducerTask {
                     p2.tpcChi2NCl(),
                     p2.tpcNSigmaKa(),
                     p2.tofNSigmaKa(),
-                    (uint8_t)p2.tpcNClsFound(),
+                    static_cast<uint8_t>(p2.tpcNClsFound()),
                     p2.tpcNClsFindable(),
-                    (uint8_t)p2.tpcNClsCrossedRows(),
+                    static_cast<uint8_t>(p2.tpcNClsCrossedRows()),
                     p2.tpcNClsShared(),
                     p2.tpcInnerParam(),
                     p2.itsNCls(),
@@ -1973,7 +1989,7 @@ struct femtoWorldProducerTask {
                     p1.tpcChi2NCl(),
                     p1.tpcNSigmaKa(),
                     p1.tofNSigmaKa(),
-                    (uint8_t)p1.tpcNClsFound(),
+                    static_cast<uint8_t>(p1.tpcNClsFound()),
                     0, // p1.tpcNClsFindable(),
                     0, //(uint8_t)p1.tpcNClsCrossedRows(),
                     p1.tpcNClsShared(),
@@ -2063,9 +2079,9 @@ struct femtoWorldProducerTask {
                   track.tpcChi2NCl(),
                   track.tpcNSigmaKa(),
                   track.tofNSigmaKa(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   track.tpcNClsFindable(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
                   track.tpcNClsShared(),
                   track.tpcInnerParam(),
                   track.itsNCls(),
@@ -2098,7 +2114,7 @@ struct femtoWorldProducerTask {
       if (!(candidate.hfflag() & 1 << aod::hf_cand_2prong::DecayType::D0ToPiK)) {
         continue;
       }
-      if (config.yCandMax >= 0. && std::abs(hfHelper.yD0(candidate)) > config.yCandMax) {
+      if (config.yCandMax >= 0. && std::abs(HfHelper::yD0(candidate)) > config.yCandMax) {
         continue;
       }
 
@@ -2229,11 +2245,11 @@ struct femtoWorldProducerTask {
                     candidate.eta(),
                     candidate.phi(),
                     candidate.p(),
-                    0.,                                    // general mass
-                    hfHelper.invMassD0ToPiK(candidate),    // D0mass
-                    hfHelper.invMassD0barToKPi(candidate), // D0bar mass
-                    candidate.isSelD0(),                   // D0 flag
-                    candidate.isSelD0bar(),                // D0bar flag
+                    0.,                                     // general mass
+                    HfHelper::invMassD0ToPiK(candidate),    // D0mass
+                    HfHelper::invMassD0barToKPi(candidate), // D0bar mass
+                    candidate.isSelD0(),                    // D0 flag
+                    candidate.isSelD0bar(),                 // D0bar flag
                     aod::femtoworldparticle::ParticleType::kD0D0bar,
                     0., // cutContainerV0.at(femtoWorldV0Selection::V0ContainerPosition::kV0),
                     0,

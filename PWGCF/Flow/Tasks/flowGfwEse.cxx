@@ -13,16 +13,14 @@
 /// \brief Dedicated GFW task to analyse angular correlations using ESE primarily in light ions
 /// \author Emil Gorm Nielsen, NBI, emil.gorm.nielsen@cern.ch, Joachim C. K. B. Hansen, Lund University, joachim.hansen@cern.ch
 
-#include "FlowContainer.h"
-#include "FlowPtContainer.h"
-#include "GFW.h"
-#include "GFWConfig.h"
-#include "GFWCumulant.h"
-#include "GFWPowerArray.h"
-#include "GFWWeights.h"
-#include "GFWWeightsList.h"
+#include "PWGCF/GenericFramework/Core/FlowContainer.h"
+#include "PWGCF/GenericFramework/Core/FlowPtContainer.h"
+#include "PWGCF/GenericFramework/Core/GFW.h"
+#include "PWGCF/GenericFramework/Core/GFWConfig.h"
+#include "PWGCF/GenericFramework/Core/GFWWeights.h"
 
-#include "Common/Core/TrackSelection.h"
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/TriggerAliases.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EseTable.h"
 #include "Common/DataModel/EventSelection.h"
@@ -30,31 +28,52 @@
 #include "Common/DataModel/Qvectors.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/RunningWorkflowInfo.h"
-#include "Framework/runDataProcessing.h"
 #include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
 #include <DataFormatsParameters/GRPMagField.h>
-#include <DataFormatsParameters/GRPObject.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
 
 #include <TF1.h>
+#include <TH1.h>
+#include <TH3.h>
+#include <TNamed.h>
+#include <TObjArray.h>
 #include <TPDGCode.h>
 #include <TProfile.h>
 #include <TRandom3.h>
+#include <TString.h>
+
+#include <sys/types.h>
+
+#include <RtypesCore.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <complex>
+#include <cstdint>
+#include <cstdlib>
 #include <ctime>
+#include <iterator>
 #include <map>
-#include <numeric>
+#include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 using namespace o2;
 using namespace o2::framework;
+using namespace o2::analysis::genericframework;
 
 #define O2_DEFINE_CONFIGURABLE(NAME, TYPE, DEFAULT, HELP) Configurable<TYPE> NAME{#NAME, DEFAULT, HELP};
 
@@ -153,11 +172,11 @@ struct FlowGfwEse {
   // Configurable<int> cfgESEbinning{"cfgESEbinning", 100, "Number of ESE bins"};
 
   //  Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH1D* mEfficiency = nullptr;
-    GFWWeights* mAcceptance;
+    GFWWeights* mAcceptance{};
     bool correctionsLoaded = false;
   } cfg;
 
@@ -219,31 +238,31 @@ struct FlowGfwEse {
   std::vector<GFW::CorrConfig> corrconfigs;
 
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fSecondAxis;
+  TAxis* fSecondAxis{};
   int lastRun = -1;
   std::vector<int>::iterator firstRunOfCurrentFill;
   std::vector<int> runNumbers;
 
   // Density dependent eff correction
   std::vector<TF1*> funcEff;
-  TH1D* hFindPtBin;
-  TF1* funcV2;
-  TF1* funcV3;
-  TF1* funcV4;
+  TH1D* hFindPtBin{};
+  TF1* funcV2{};
+  TF1* funcV3{};
+  TF1* funcV4{};
   struct DensityCorr {
-    double psi2Est;
-    double psi3Est;
-    double psi4Est;
-    double v2;
-    double v3;
-    double v4;
-    int density;
-    DensityCorr() : psi2Est(0.), psi3Est(0.), psi4Est(0.), v2(0.), v3(0.), v4(0.), density(0) {}
+    double psi2Est{0.};
+    double psi3Est{0.};
+    double psi4Est{0.};
+    double v2{0.};
+    double v3{0.};
+    double v4{0.};
+    int density{0};
   };
 
   O2_DEFINE_CONFIGURABLE(cfgAnalysisType, bool, true, "true for ese, false for mean-pT");
   const std::string shapesel = cfgAnalysisType ? "ese" : "mpt";
   static constexpr int EseBins = 100;
+  static constexpr float MeanPtThr = -998.0;
 
   // region indices for consistency flag
   int posRegionIndex = -1;
@@ -598,7 +617,7 @@ struct FlowGfwEse {
   }
 
   template <typename TTrack>
-  double getAcceptance(TTrack track, const double& vtxz)
+  double getAcceptance(const TTrack& track, const double& vtxz)
   {
     double wacc = 1;
     if (cfg.mAcceptance)
@@ -607,7 +626,7 @@ struct FlowGfwEse {
   }
 
   template <typename TTrack>
-  double getEfficiency(TTrack track)
+  double getEfficiency(const TTrack& track)
   {
     double eff = 1.;
     if (cfg.mEfficiency)
@@ -619,7 +638,7 @@ struct FlowGfwEse {
   }
 
   template <typename TCollision>
-  bool eventSelected(TCollision collision, const int& multTrk, const float& centrality, const int& run)
+  bool eventSelected(const TCollision& collision, const int& multTrk, const float& centrality, const int& run)
   {
     if (cfgTVXinTRD) {
       if (collision.alias_bit(kTVXinTRD)) {
@@ -628,7 +647,7 @@ struct FlowGfwEse {
         return 0;
       }
       registry.fill(HIST("eventQA/eventSel"), kTVXTRD);
-      if (cfgRunByRun)
+      if (cfgRunByRun && run != -1)
         th1sList[run][hEventSel]->Fill(kTVXTRD);
     }
     if (cfgNoSameBunchPileupCut) {
@@ -638,7 +657,7 @@ struct FlowGfwEse {
         return 0;
       }
       registry.fill(HIST("eventQA/eventSel"), kNoSamebunchPU);
-      if (cfgRunByRun)
+      if (cfgRunByRun && run != -1)
         th1sList[run][hEventSel]->Fill(kNoSamebunchPU);
     }
     if (cfgIsGoodZvtxFT0vsPV) {
@@ -648,7 +667,7 @@ struct FlowGfwEse {
         return 0;
       }
       registry.fill(HIST("eventQA/eventSel"), kZVtxFT0PV);
-      if (cfgRunByRun)
+      if (cfgRunByRun && run != -1)
         th1sList[run][hEventSel]->Fill(kZVtxFT0PV);
     }
     if (cfgNoCollInTimeRangeStandard) {
@@ -657,7 +676,7 @@ struct FlowGfwEse {
         return 0;
       }
       registry.fill(HIST("eventQA/eventSel"), kNoCollTRStd);
-      if (cfgRunByRun)
+      if (cfgRunByRun && run != -1)
         th1sList[run][hEventSel]->Fill(kNoCollTRStd);
     }
 
@@ -667,7 +686,7 @@ struct FlowGfwEse {
         return 0;
       }
       registry.fill(HIST("eventQA/eventSel"), kVtxITSTPC);
-      if (cfgRunByRun)
+      if (cfgRunByRun && run != -1)
         th1sList[run][hEventSel]->Fill(kVtxITSTPC);
     }
 
@@ -676,7 +695,7 @@ struct FlowGfwEse {
         return 0;
       }
       registry.fill(HIST("eventQA/eventSel"), kGoodITSLayers);
-      if (cfgRunByRun)
+      if (cfgRunByRun && run != -1)
         th1sList[run][hEventSel]->Fill(kGoodITSLayers);
     }
 
@@ -715,14 +734,14 @@ struct FlowGfwEse {
       if (!(cfgGlobalAsideCorrCuts.cfgMultGlobalASideCorrCutFunction->empty()) && static_cast<double>(collision.multFT0A()) > fMultGlobalT0ACutHigh->Eval(multTrk))
         return 0;
       registry.fill(HIST("eventQA/eventSel"), kMultCuts);
-      if (cfgRunByRun)
+      if (cfgRunByRun && run != -1)
         th1sList[run][hEventSel]->Fill(kMultCuts);
     }
     return 1;
   }
 
   template <typename TTrack>
-  bool trackSelected(TTrack track)
+  bool trackSelected(const TTrack& track)
   {
     if (cfgDCAxyNSigma && (std::fabs(track.dcaXY()) > fPtDepDCAxy->Eval(track.pt())))
       return false;
@@ -735,7 +754,7 @@ struct FlowGfwEse {
   };
 
   template <typename TTrack>
-  void fillWeights(const TTrack track, const double vtxz, const int& run)
+  void fillWeights(const TTrack& track, const double vtxz, const int& run)
   {
     if (cfgRunByRun)
       th3sList[run][hNUAref]->Fill(track.phi(), track.eta(), vtxz);
@@ -830,7 +849,7 @@ struct FlowGfwEse {
   };
 
   template <DataType dt, typename TCollision, typename TTracks>
-  void processCollision(TCollision collision, TTracks tracks, const XAxis& xaxis, const int& run)
+  void processCollision(const TCollision& collision, const TTracks& tracks, const XAxis& xaxis, const int& run)
   {
     if (tracks.size() < 1)
       return;
@@ -891,7 +910,7 @@ struct FlowGfwEse {
       densitycorrections.v4 = v4;
       densitycorrections.density = tracks.size();
     }
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, run, densitycorrections, acceptedTracks);
       if (cfgConsistentEventFlag & 1)
@@ -930,7 +949,7 @@ struct FlowGfwEse {
   }
 
   template <typename TTrack>
-  void fillAcceptedTracks(TTrack track, AcceptedTracks& acceptedTracks)
+  void fillAcceptedTracks(const TTrack& track, AcceptedTracks& acceptedTracks)
   {
     if (posRegionIndex >= 0 && track.eta() > o2::analysis::gfwflowese::regions.GetEtaMin()[posRegionIndex] && track.eta() < o2::analysis::gfwflowese::regions.GetEtaMax()[posRegionIndex])
       ++acceptedTracks.nPos;
@@ -1018,7 +1037,7 @@ struct FlowGfwEse {
   }
 
   template <DataType dt, typename TTrack>
-  inline void fillGFW(TTrack track, const double& vtxz, DensityCorr densitycorrections)
+  inline void fillGFW(const TTrack& track, const double& vtxz, DensityCorr densitycorrections)
   {
     bool withinPtRef = (track.pt() > o2::analysis::gfwflowese::ptreflow && track.pt() < o2::analysis::gfwflowese::ptrefup);
     bool withinPtPOI = (track.pt() > o2::analysis::gfwflowese::ptpoilow && track.pt() < o2::analysis::gfwflowese::ptpoiup);
@@ -1050,7 +1069,7 @@ struct FlowGfwEse {
   }
 
   template <DataType dt, typename TTrack>
-  inline void fillPtSums(TTrack track)
+  inline void fillPtSums(const TTrack& track)
   {
     double weff = (dt == kGen) ? 1. : getEfficiency(track);
     if (weff < 0)
@@ -1061,7 +1080,7 @@ struct FlowGfwEse {
   }
 
   template <DataType dt, QAFillTime ft, typename TTrack>
-  inline void fillTrackQA(TTrack track, const float vtxz)
+  inline void fillTrackQA(const TTrack& track, const float vtxz)
   {
     if constexpr (dt == kGen) {
       registry.fill(HIST("MCGen/trackQA/phi_eta_vtxZ"), track.phi(), track.eta(), vtxz);
@@ -1086,7 +1105,7 @@ struct FlowGfwEse {
   }
 
   template <typename TCollision>
-  float getCentrality(TCollision collision)
+  float getCentrality(const TCollision& collision)
   {
     switch (cfgCentEstimator) {
       case kCentFT0C:
@@ -1109,7 +1128,7 @@ struct FlowGfwEse {
   }
 
   template <QAFillTime ft, typename TCollision>
-  inline void fillEventQA(TCollision collision, XAxis xaxis)
+  inline void fillEventQA(const TCollision& collision, XAxis xaxis)
   {
     if constexpr (framework::has_type_v<aod::cent::CentFT0C, typename TCollision::all_columns>) {
       registry.fill(HIST("eventQA/") + HIST(FillTimeName[ft]) + HIST("globalTracks_centT0C"), collision.centFT0C(), xaxis.multiplicity);
@@ -1184,7 +1203,7 @@ struct FlowGfwEse {
     if (cfgRunByRun)
       th1sList[run][hEventSel]->Fill(kOccupancy);
 
-    const XAxis xaxis{getCentrality(collision), tracks.size(), (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = (cfgTimeDependent) ? getTimeSinceStartOfFill(bc.timestamp(), *firstRunOfCurrentFill) : -1.0};
     if (cfgTimeDependent && run == *firstRunOfCurrentFill && firstRunOfCurrentFill != o2::analysis::gfwflowese::firstRunsOfFill.end() - 1)
       ++firstRunOfCurrentFill;
 
@@ -1200,18 +1219,34 @@ struct FlowGfwEse {
   }
   PROCESS_SWITCH(FlowGfwEse, processData, "Process analysis for non-derived data", true);
 
-  // void processMptq2(soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs, aod::CentNGlobals, aod::CentMFTs, aod::Qvectors, aod::QPercentileFT0Cs/*, aod::MeanPtShape*/>::iterator const& collision, aod::BCsWithTimestamps const&, GFWTracks const& tracks)
-
-  void processMptq2(soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs, aod::CentNGlobals, aod::CentMFTs, aod::Qvectors, aod::QPercentileFT0Cs, aod::MeanPtShapes, aod::MeanPts>>::iterator const& collision, aod::BCsWithTimestamps const& /*, GFWTracks const& tracks*/)
+  void processMptq2(soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs, aod::CentNGlobals, aod::CentMFTs, aod::Qvectors, aod::QPercentileFT0Cs, aod::MeanPtShapes, aod::MeanPts>>::iterator const& collision, aod::BCsWithTimestamps const&, GFWTracks const& tracks)
   {
     float count{0.5};
     registry.fill(HIST("mptcorr/eventcounter"), count++);
+    if (!collision.sel8()) {
+      return;
+    }
+    registry.fill(HIST("mptcorr/eventcounter"), count++);
+    if (cfgDoOccupancySel) {
+      int occupancy = collision.trackOccupancyInTimeRange();
+      if (occupancy < 0 || occupancy > cfgOccupancySelection) {
+        return;
+      }
+    }
+    registry.fill(HIST("mptcorr/eventcounter"), count++);
+
     const auto centr = collision.centFT0C();
     const auto qPerc = collision.qPERCFT0C();
     const auto mPt = collision.fMEANPTSHAPE();
     const auto mPtv = collision.fMEANPT();
     if (qPerc[0] < 0 || mPt[0] < 0)
       return;
+    if (mPtv[0] < MeanPtThr)
+      return;
+    const XAxis xaxis{.centrality = getCentrality(collision), .multiplicity = tracks.size(), .time = -1.0};
+    if (cfgUseAdditionalEventCut && !eventSelected(collision, xaxis.multiplicity, xaxis.centrality, -1))
+      return;
+
     registry.fill(HIST("mptcorr/eventcounter"), count++);
     registry.fill(HIST("mptcorr/h3_cent_q2_meanptperc"), centr, qPerc[0], mPt[0]);
     registry.fill(HIST("mptcorr/h3_cent_q2_mptvalue"), centr, qPerc[0], mPtv[0]);

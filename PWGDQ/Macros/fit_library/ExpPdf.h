@@ -11,26 +11,28 @@
 
 /// \author Luca Micheletti <luca.micheletti@cern.ch>, CERN
 
-#ifndef EXPPDF
-#define EXPPDF
+#ifndef PWGDQ_MACROS_FIT_LIBRARY_EXPPDF_H_
+#define PWGDQ_MACROS_FIT_LIBRARY_EXPPDF_H_
 
-#include "RooAbsPdf.h"
-#include "RooRealProxy.h"
-#include "RooCategoryProxy.h"
-#include "RooAbsReal.h"
-#include "RooAbsCategory.h"
+#include <RooAbsPdf.h>
+#include <RooAbsReal.h>
+#include <RooRealProxy.h>
+#include <TObject.h>
+
+#include <Rtypes.h>
+#include <RtypesCore.h>
 
 class ExpPdf : public RooAbsPdf
 {
  public:
-  ExpPdf(){};
+  ExpPdf() = default;
   ExpPdf(const char* name, const char* title,
          RooAbsReal& _x,
-         RooAbsReal& _A,
-         RooAbsReal& _B);
+         RooAbsReal& A,
+         RooAbsReal& B);
   ExpPdf(const ExpPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new ExpPdf(*this, newname); }
-  inline virtual ~ExpPdf() {}
+  inline virtual ~ExpPdf() = default;
 
  protected:
   RooRealProxy x;
@@ -43,4 +45,4 @@ class ExpPdf : public RooAbsPdf
   ClassDef(ExpPdf, 1) // Your description goes here...
 };
 
-#endif
+#endif // PWGDQ_MACROS_FIT_LIBRARY_EXPPDF_H_

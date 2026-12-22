@@ -27,30 +27,20 @@
 ///         Nasir Mehdi Malik <nasir.mehdi.malik@cern.ch>
 ///         Min-jae Kim <minjae.kim@cern.ch>
 #include "PWGLF/DataModel/LFResonanceTables.h"
-#include "PWGLF/DataModel/LFStrangenessTables.h"
-#include "PWGLF/Utils/collisionCuts.h"
 
-#include "Common/Core/EventPlaneHelper.h"
-#include "Common/Core/RecoDecay.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/Core/trackUtilities.h"
-#include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/Multiplicity.h"
-#include "Common/DataModel/Qvectors.h"
-#include "Common/DataModel/TrackSelectionTables.h"
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "DetectorsBase/Propagator.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/Track.h"
-
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 using namespace o2;
@@ -63,6 +53,7 @@ using namespace o2::soa;
 struct ResonanceMergeDF {
   //  SliceCache cache;
   Configurable<int> nDF{"nDF", 1, "no of combination of collision"};
+  Configurable<bool> isLoggingEnabled{"isLoggingEnabled", 0, "print log"};
   Configurable<bool> cpidCut{"cpidCut", 0, "pid cut"};
   Configurable<bool> crejtpc{"crejtpc", 0, "reject electron pion"};
   Configurable<bool> crejtof{"crejtof", 0, "reject electron pion tof"};
@@ -97,7 +88,7 @@ struct ResonanceMergeDF {
   Produces<aod::ResoCascadeDFs> reso2cascadesdf;
   int df = 0;
 
-  std::vector<std::tuple<float, float, float, float, float, float, int>> vecOfTuples;
+  std::vector<std::tuple<float, float, float, float, float, float, bool, int>> vecOfTuples;
   std::vector<std::vector<std::tuple<float, float, float, float,
                                      unsigned char, unsigned char,
                                      int16_t, int16_t, int8_t, int8_t, int8_t,
@@ -105,7 +96,7 @@ struct ResonanceMergeDF {
                                      uint8_t>>>
     vecOfVecOfTuples;
   std::vector<std::vector<std::tuple<float, float, float, float,
-                                     int*,
+                                     const int*,
                                      int8_t, int8_t, int8_t, // TPC Pos Trk
                                      int8_t, int8_t, int8_t, // TPC Neg Trk
                                      int8_t, int8_t, int8_t, // TPC Bach Trk
@@ -122,7 +113,7 @@ struct ResonanceMergeDF {
   {
 
     int nCollisions = nDF;
-    vecOfTuples.push_back(std::make_tuple(collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, 0));
+    vecOfTuples.push_back(std::make_tuple(collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, collision.isRecINELgt0(), 0));
     std::vector<std::tuple<float, float, float, float,
                            unsigned char, unsigned char,
                            int16_t, int16_t, int8_t, int8_t, int8_t,
@@ -158,24 +149,25 @@ struct ResonanceMergeDF {
         track.px(),
         track.py(),
         track.pz(),
-        (uint8_t)track.tpcNClsCrossedRows(),
-        (uint8_t)track.tpcNClsFound(),
+        static_cast<uint8_t>(track.tpcNClsCrossedRows()),
+        static_cast<uint8_t>(track.tpcNClsFound()),
         static_cast<int16_t>(track.dcaXY() * 10000),
         static_cast<int16_t>(track.dcaZ() * 10000),
-        (int8_t)(track.tpcNSigmaPi() * 10),
-        (int8_t)(track.tpcNSigmaKa() * 10),
-        (int8_t)(track.tpcNSigmaPr() * 10),
-        (int8_t)(track.tofNSigmaPi() * 10),
-        (int8_t)(track.tofNSigmaKa() * 10),
-        (int8_t)(track.tofNSigmaPr() * 10),
-        (int8_t)(track.tpcSignal() * 10),
+        static_cast<int8_t>(track.tpcNSigmaPi() * 10),
+        static_cast<int8_t>(track.tpcNSigmaKa() * 10),
+        static_cast<int8_t>(track.tpcNSigmaPr() * 10),
+        static_cast<int8_t>(track.tofNSigmaPi() * 10),
+        static_cast<int8_t>(track.tofNSigmaKa() * 10),
+        static_cast<int8_t>(track.tofNSigmaPr() * 10),
+        static_cast<int16_t>(track.tpcSignal() * 100),
         track.trackFlags()));
     }
 
     vecOfVecOfTuples.push_back(innerVector);
     innerVector.clear();
     df++;
-    LOGF(info, "collisions: df = %i", df);
+    if (isLoggingEnabled)
+      LOGF(info, "collisions: df = %i", df);
     if (df < nCollisions)
       return;
     df = 0;
@@ -185,7 +177,7 @@ struct ResonanceMergeDF {
       const auto& innerVector = vecOfVecOfTuples[i];
 
       histos.fill(HIST("Event/h1d_ft0_mult_percentile"), std::get<3>(tuple));
-      resoCollisionsdf(0, std::get<0>(tuple), std::get<1>(tuple), std::get<2>(tuple), std::get<3>(tuple), std::get<4>(tuple), std::get<5>(tuple), 0., 0., 0., 0., 0, std::get<6>(tuple));
+      resoCollisionsdf(0, std::get<0>(tuple), std::get<1>(tuple), std::get<2>(tuple), std::get<3>(tuple), std::get<4>(tuple), std::get<5>(tuple), 0., 0., 0., 0., std::get<6>(tuple), 0, std::get<7>(tuple));
       //  LOGF(info, "collisions: Index = %d ) %f - %f - %f %f %d -- %d", std::get<0>(tuple).globalIndex(),std::get<1>(tuple),std::get<2>(tuple), std::get<3>(tuple), std::get<4>(tuple), std::get<5>(tuple).size(),resoCollisionsdf.lastIndex());
 
       for (const auto& tuple : innerVector) {
@@ -219,7 +211,7 @@ struct ResonanceMergeDF {
   {
 
     int nCollisions = nDF;
-    vecOfTuples.push_back(std::make_tuple(collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, 0));
+    vecOfTuples.push_back(std::make_tuple(collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, collision.isRecINELgt0(), 0));
     std::vector<std::tuple<float, float, float, float,
                            unsigned char, unsigned char,
                            int16_t, int16_t, int8_t, int8_t, int8_t,
@@ -227,7 +219,7 @@ struct ResonanceMergeDF {
                            uint8_t>>
       innerVector;
     std::vector<std::tuple<float, float, float, float,
-                           int*,
+                           const int*,
                            int8_t, int8_t, int8_t, // TPC Pos Trk
                            int8_t, int8_t, int8_t, // TPC Neg Trk
                            int8_t, int8_t, int8_t, // TPC Bach Trk
@@ -269,17 +261,17 @@ struct ResonanceMergeDF {
         track.px(),
         track.py(),
         track.pz(),
-        (uint8_t)track.tpcNClsCrossedRows(),
-        (uint8_t)track.tpcNClsFound(),
+        static_cast<uint8_t>(track.tpcNClsCrossedRows()),
+        static_cast<uint8_t>(track.tpcNClsFound()),
         static_cast<int16_t>(track.dcaXY() * 10000),
         static_cast<int16_t>(track.dcaZ() * 10000),
-        (int8_t)(track.tpcNSigmaPi() * 10),
-        (int8_t)(track.tpcNSigmaKa() * 10),
-        (int8_t)(track.tpcNSigmaPr() * 10),
-        (int8_t)(track.tofNSigmaPi() * 10),
-        (int8_t)(track.tofNSigmaKa() * 10),
-        (int8_t)(track.tofNSigmaPr() * 10),
-        (int8_t)(track.tpcSignal() * 10),
+        static_cast<int8_t>(track.tpcNSigmaPi() * 10),
+        static_cast<int8_t>(track.tpcNSigmaKa() * 10),
+        static_cast<int8_t>(track.tpcNSigmaPr() * 10),
+        static_cast<int8_t>(track.tofNSigmaPi() * 10),
+        static_cast<int8_t>(track.tofNSigmaKa() * 10),
+        static_cast<int8_t>(track.tofNSigmaPr() * 10),
+        static_cast<int16_t>(track.tpcSignal() * 100),
         track.trackFlags()));
     }
 
@@ -289,25 +281,25 @@ struct ResonanceMergeDF {
         trackCasc.px(),
         trackCasc.py(),
         trackCasc.pz(),
-        const_cast<int*>(trackCasc.cascadeIndices()),
-        (int8_t)(trackCasc.daughterTPCNSigmaPosPi() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaPosKa() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaPosPr() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaNegPi() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaNegKa() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaNegPr() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaBachPi() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaBachKa() * 10),
-        (int8_t)(trackCasc.daughterTPCNSigmaBachPr() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaPosPi() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaPosKa() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaPosPr() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaNegPi() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaNegKa() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaNegPr() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaBachPi() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaBachKa() * 10),
-        (int8_t)(trackCasc.daughterTOFNSigmaBachPr() * 10),
+        trackCasc.cascadeIndices(),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaPosPi() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaPosKa() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaPosPr() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaNegPi() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaNegKa() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaNegPr() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaBachPi() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaBachKa() * 10),
+        static_cast<int8_t>(trackCasc.daughterTPCNSigmaBachPr() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaPosPi() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaPosKa() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaPosPr() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaNegPi() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaNegKa() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaNegPr() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaBachPi() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaBachKa() * 10),
+        static_cast<int8_t>(trackCasc.daughterTOFNSigmaBachPr() * 10),
         trackCasc.v0CosPA(),
         trackCasc.cascCosPA(),
         trackCasc.daughDCA(),
@@ -341,7 +333,7 @@ struct ResonanceMergeDF {
       const auto& innerVectorCasc = vecOfVecOfTuplesCasc[i];
 
       histos.fill(HIST("Event/h1d_ft0_mult_percentile"), std::get<3>(tuple));
-      resoCollisionsdf(0, std::get<0>(tuple), std::get<1>(tuple), std::get<2>(tuple), std::get<3>(tuple), std::get<4>(tuple), std::get<5>(tuple), 0., 0., 0., 0., 0, std::get<6>(tuple));
+      resoCollisionsdf(0, std::get<0>(tuple), std::get<1>(tuple), std::get<2>(tuple), std::get<3>(tuple), std::get<4>(tuple), std::get<5>(tuple), 0., 0., 0., 0., std::get<6>(tuple), 0, std::get<7>(tuple));
       //  LOGF(info, "collisions: Index = %d ) %f - %f - %f %f %d -- %d", std::get<0>(tuple).globalIndex(),std::get<1>(tuple),std::get<2>(tuple), std::get<3>(tuple), std::get<4>(tuple), std::get<5>(tuple).size(),resoCollisionsdf.lastIndex());
 
       for (const auto& tuple : innerVector) {
@@ -425,7 +417,7 @@ struct ResonanceMergeDF {
 
     histos.fill(HIST("Event/h1d_ft0_mult_percentile"), collision.cent());
 
-    resoCollisionsdf(0, collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, 0., 0., 0., 0., 0, 0);
+    resoCollisionsdf(0, collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, 0., 0., 0., 0., collision.isRecINELgt0(), 0, 0);
 
     for (const auto& track : tracks) {
       if (isPrimary && !track.isPrimaryTrack())
@@ -456,17 +448,17 @@ struct ResonanceMergeDF {
                   track.px(),
                   track.py(),
                   track.pz(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   static_cast<int16_t>(track.dcaXY() * 10000),
                   static_cast<int16_t>(track.dcaZ() * 10000),
-                  (int8_t)(track.tpcNSigmaPi() * 10),
-                  (int8_t)(track.tpcNSigmaKa() * 10),
-                  (int8_t)(track.tpcNSigmaPr() * 10),
-                  (int8_t)(track.tofNSigmaPi() * 10),
-                  (int8_t)(track.tofNSigmaKa() * 10),
-                  (int8_t)(track.tofNSigmaPr() * 10),
-                  (int8_t)(track.tpcSignal() * 10),
+                  static_cast<int8_t>(track.tpcNSigmaPi() * 10),
+                  static_cast<int8_t>(track.tpcNSigmaKa() * 10),
+                  static_cast<int8_t>(track.tpcNSigmaPr() * 10),
+                  static_cast<int8_t>(track.tofNSigmaPi() * 10),
+                  static_cast<int8_t>(track.tofNSigmaKa() * 10),
+                  static_cast<int8_t>(track.tofNSigmaPr() * 10),
+                  static_cast<int16_t>(track.tpcSignal() * 100),
                   track.trackFlags());
     }
   }
@@ -482,7 +474,7 @@ struct ResonanceMergeDF {
     if (collision.cent() < minCent || collision.cent() > maxCent)
       return;
 
-    resoCollisionsdf(0, collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, 0., 0., 0., 0., 0, 0);
+    resoCollisionsdf(0, collision.posX(), collision.posY(), collision.posZ(), collision.cent(), 0, 0, 0., 0., 0., 0., collision.isRecINELgt0(), 0, 0);
     histos.fill(HIST("Event/h1d_ft0_mult_percentile"), collision.cent());
 
     for (const auto& track : tracks) {
@@ -519,17 +511,17 @@ struct ResonanceMergeDF {
                   track.px(),
                   track.py(),
                   track.pz(),
-                  (uint8_t)track.tpcNClsCrossedRows(),
-                  (uint8_t)track.tpcNClsFound(),
+                  static_cast<uint8_t>(track.tpcNClsCrossedRows()),
+                  static_cast<uint8_t>(track.tpcNClsFound()),
                   static_cast<int16_t>(track.dcaXY() * 10000),
                   static_cast<int16_t>(track.dcaZ() * 10000),
-                  (int8_t)(track.tpcNSigmaPi() * 10),
-                  (int8_t)(track.tpcNSigmaKa() * 10),
-                  (int8_t)(track.tpcNSigmaPr() * 10),
-                  (int8_t)(track.tofNSigmaPi() * 10),
-                  (int8_t)(track.tofNSigmaKa() * 10),
-                  (int8_t)(track.tofNSigmaPr() * 10),
-                  (int8_t)(track.tpcSignal() * 10),
+                  static_cast<int8_t>(track.tpcNSigmaPi() * 10),
+                  static_cast<int8_t>(track.tpcNSigmaKa() * 10),
+                  static_cast<int8_t>(track.tpcNSigmaPr() * 10),
+                  static_cast<int8_t>(track.tofNSigmaPi() * 10),
+                  static_cast<int8_t>(track.tofNSigmaKa() * 10),
+                  static_cast<int8_t>(track.tofNSigmaPr() * 10),
+                  static_cast<int16_t>(track.tpcSignal() * 100),
                   track.trackFlags());
     }
     // Cascade candidate
@@ -541,25 +533,25 @@ struct ResonanceMergeDF {
                       track.px(),
                       track.py(),
                       track.pz(),
-                      const_cast<int*>(track.cascadeIndices()),
-                      (int8_t)(track.daughterTPCNSigmaPosPi() * 10),
-                      (int8_t)(track.daughterTPCNSigmaPosKa() * 10),
-                      (int8_t)(track.daughterTPCNSigmaPosPr() * 10),
-                      (int8_t)(track.daughterTPCNSigmaNegPi() * 10),
-                      (int8_t)(track.daughterTPCNSigmaNegKa() * 10),
-                      (int8_t)(track.daughterTPCNSigmaNegPr() * 10),
-                      (int8_t)(track.daughterTPCNSigmaBachPi() * 10),
-                      (int8_t)(track.daughterTPCNSigmaBachKa() * 10),
-                      (int8_t)(track.daughterTPCNSigmaBachPr() * 10),
-                      (int8_t)(track.daughterTOFNSigmaPosPi() * 10),
-                      (int8_t)(track.daughterTOFNSigmaPosKa() * 10),
-                      (int8_t)(track.daughterTOFNSigmaPosPr() * 10),
-                      (int8_t)(track.daughterTOFNSigmaNegPi() * 10),
-                      (int8_t)(track.daughterTOFNSigmaNegKa() * 10),
-                      (int8_t)(track.daughterTOFNSigmaNegPr() * 10),
-                      (int8_t)(track.daughterTOFNSigmaBachPi() * 10),
-                      (int8_t)(track.daughterTOFNSigmaBachKa() * 10),
-                      (int8_t)(track.daughterTOFNSigmaBachPr() * 10),
+                      track.cascadeIndices(),
+                      static_cast<int8_t>(track.daughterTPCNSigmaPosPi() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaPosKa() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaPosPr() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaNegPi() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaNegKa() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaNegPr() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaBachPi() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaBachKa() * 10),
+                      static_cast<int8_t>(track.daughterTPCNSigmaBachPr() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaPosPi() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaPosKa() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaPosPr() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaNegPi() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaNegKa() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaNegPr() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaBachPi() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaBachKa() * 10),
+                      static_cast<int8_t>(track.daughterTOFNSigmaBachPr() * 10),
                       track.v0CosPA(),
                       track.cascCosPA(),
                       track.daughDCA(),

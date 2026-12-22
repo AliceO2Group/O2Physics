@@ -16,38 +16,40 @@
 /// \since January 29, 2025
 
 #include "Common/CCDB/EventSelectionParams.h"
-#include "Common/CCDB/TriggerAliases.h"
-#include "Common/Core/TrackSelection.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CommonConstants/MathConstants.h"
-#include "CommonConstants/ZDCConstants.h"
-#include "Framework/ASoAHelpers.h" // required for Filter op.
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/GlobalTrackID.h"
-#include "ReconstructionDataFormats/Track.h"
 #include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/MathConstants.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
-#include "TPDGCode.h"
+#include <TH1.h>
+#include <TH2.h>
+#include <TPDGCode.h>
+#include <TProfile.h>
+#include <TProfile2D.h>
 #include <TRandom3.h>
 #include <TString.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <numeric>
+#include <memory>
 #include <string>
-#include <string_view>
-#include <typeinfo>
 #include <vector>
 
 using namespace std;
@@ -207,7 +209,7 @@ struct UccZdc {
 
   // Histograms: Data
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   struct Config {
     TH2F* hEfficiency = nullptr;
@@ -221,7 +223,7 @@ struct UccZdc {
     bool calibrationsLoaded = false;
   } cfgNch;
 
-  int currentRunNumber;
+  int currentRunNumber{};
 
   void init(InitContext const&)
   {
@@ -946,7 +948,7 @@ struct UccZdc {
       }
     }
 
-    double p1, p2, p3, p4, w1, w2, w3, w4;
+    double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
     p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
     getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -996,7 +998,7 @@ struct UccZdc {
   PROCESS_SWITCH(UccZdc, processZdcCollAss, "Process ZDC W/Coll Ass.", true);
 
   Preslice<TheFilteredSimTracks> perCollision = aod::track::collisionId;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   void processMCclosure(aod::McCollisions::iterator const& mccollision, soa::SmallGroups<o2::aod::SimCollisions> const& collisions, o2::aod::BCsRun3 const& /*bcs*/, aod::FT0s const& /*ft0s*/, aod::FV0As const& /*fv0as*/, aod::McParticles const& mcParticles, TheFilteredSimTracks const& simTracks)
   {
     for (const auto& collision : collisions) {
@@ -1137,7 +1139,7 @@ struct UccZdc {
           }
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -1227,7 +1229,7 @@ struct UccZdc {
           vecFDEqualOne.emplace_back(1.);
         }
 
-        double p1MC, p2MC, p3MC, p4MC, w1MC, w2MC, w3MC, w4MC;
+        double p1MC = NAN, p2MC = NAN, p3MC = NAN, p4MC = NAN, w1MC = NAN, w2MC = NAN, w3MC = NAN, w4MC = NAN;
         p1MC = p2MC = p3MC = p4MC = w1MC = w2MC = w3MC = w4MC = 0.0;
         getPTpowers(pTsMC, vecFullEff, vecFDEqualOne, p1MC, w1MC, p2MC, w2MC, p3MC, w3MC, p4MC, w4MC);
 
@@ -1475,7 +1477,7 @@ struct UccZdc {
           vecFD.emplace_back(1.);
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -1618,7 +1620,7 @@ struct UccZdc {
           }
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 
@@ -1761,7 +1763,7 @@ struct UccZdc {
           }
         }
 
-        double p1, p2, p3, p4, w1, w2, w3, w4;
+        double p1 = NAN, p2 = NAN, p3 = NAN, p4 = NAN, w1 = NAN, w2 = NAN, w3 = NAN, w4 = NAN;
         p1 = p2 = p3 = p4 = w1 = w2 = w3 = w4 = 0.0;
         getPTpowers(pTs, vecEff, vecFD, p1, w1, p2, w2, p3, w3, p4, w4);
 

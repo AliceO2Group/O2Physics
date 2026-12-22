@@ -24,13 +24,15 @@
 #include "PWGCF/FemtoUniverse/Core/FemtoUniverseObjectSelection.h"
 #include "PWGCF/FemtoUniverse/Core/FemtoUniverseSelection.h"
 #include "PWGCF/FemtoUniverse/Core/FemtoUniverseTrackSelection.h"
+#include "PWGCF/FemtoUniverse/DataModel/FemtoDerived.h"
 
-#include "Common/Core/RecoDecay.h"
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/Logger.h>
 
-#include "Framework/HistogramRegistry.h"
-#include "ReconstructionDataFormats/PID.h"
-
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace o2::analysis::femto_universe
@@ -83,14 +85,11 @@ class FemtoUniverseCascadeSelection
   // do cutculatora
 
  public:
-  FemtoUniverseCascadeSelection()
-    : nPtCascadeMinSel(0), nPtCascadeMaxSel(0), nEtaCascadeMaxSel(0), nDCAV0DaughMax(0), nCPAV0Min(0), nTranRadV0Min(0), nTranRadV0Max(0), nV0DecVtxMax(0), nDCACascadeDaughMax(0), nCPACascadeMin(0), nTranRadCascadeMin(0), nTranRadCascadeMax(0), nDecVtxMax(0), nDCAPosToPV(0), nDCANegToPV(0), nDCABachToPV(0), nDCAV0ToPV(0), pTCascadeMin(9999999.), pTCascadeMax(-9999999.), etaCascadeMax(-9999999.), fDCAV0DaughMax(-9999999.), fCPAV0Min(9999999.), fTranRadV0Min(9999999.), fTranRadV0Max(-9999999.), fV0DecVtxMax(-9999999.), fDCACascadeDaughMax(-9999999.), fCPACascadeMin(9999999.), fTranRadCascadeMin(9999999.), fTranRadCascadeMax(-9999999.), fDecVtxMax(-9999999.), fDCAPosToPV(9999999.), fDCANegToPV(9999999.), fDCABachToPV(9999999.), fDCAV0ToPV(9999999.), fV0InvMassLowLimit(1.05), fV0InvMassUpLimit(1.3), fInvMassLowLimitXi(1.25), fInvMassUpLimitXi(1.4), fInvMassLowLimitOmega(1.6), fInvMassUpLimitOmega(1.8) /*, fRejectCompetingMass(false), fInvMassCompetingLowLimit(1.5), fInvMassCompetingUpLimit(2.0), nSigmaPIDOffsetTPC(0.)*/
-  {
-  }
+  FemtoUniverseCascadeSelection() = default;
 
   /// Initializes histograms for the task
   template <o2::aod::femtouniverseparticle::ParticleType part, o2::aod::femtouniverseparticle::ParticleType daugh, o2::aod::femtouniverseparticle::ParticleType bach, typename CutContainerType>
-  void init(HistogramRegistry* registry /*, bool isSelectCascOmega = false*/);
+  void init(o2::framework::HistogramRegistry* registry /*, bool isSelectCascOmega = false*/);
 
   template <typename Col, typename Casc, typename Track>
   bool isSelectedMinimal(Col const& col, Casc const& cascade, Track const& posTrack, Track const& negTrack, Track const& bachTrack);
@@ -174,56 +173,65 @@ class FemtoUniverseCascadeSelection
     fInvMassCompetingUpLimit = upLimit;
   }*/
 
+  /// Set whether to reject competing mass for Omega
+  /// \param reject Boolean flag
+  void setRejectCompetingMassOmega(bool reject)
+  {
+    fRejectCompetingMass = reject;
+  }
+
  private:
-  int nPtCascadeMinSel;
-  int nPtCascadeMaxSel;
-  int nEtaCascadeMaxSel;
-  int nDCAV0DaughMax;
-  int nCPAV0Min;
-  int nTranRadV0Min;
-  int nTranRadV0Max;
-  int nV0DecVtxMax;
-  int nDCACascadeDaughMax;
-  int nCPACascadeMin;
-  int nTranRadCascadeMin;
-  int nTranRadCascadeMax;
-  int nDecVtxMax;
-  int nDCAPosToPV;
-  int nDCANegToPV;
-  int nDCABachToPV;
-  int nDCAV0ToPV;
-  float pTCascadeMin;
-  float pTCascadeMax;
-  float etaCascadeMax;
-  float fDCAV0DaughMax;
-  float fCPAV0Min;
-  float fTranRadV0Min;
-  float fTranRadV0Max;
-  float fV0DecVtxMax;
-  float fDCACascadeDaughMax;
-  float fCPACascadeMin;
-  float fTranRadCascadeMin;
-  float fTranRadCascadeMax;
-  float fDecVtxMax;
-  float fDCAPosToPV;
-  float fDCANegToPV;
-  float fDCABachToPV;
-  float fDCAV0ToPV;
+  int nPtCascadeMinSel{0};
+  int nPtCascadeMaxSel{0};
+  int nEtaCascadeMaxSel{0};
+  int nDCAV0DaughMax{0};
+  int nCPAV0Min{0};
+  int nTranRadV0Min{0};
+  int nTranRadV0Max{0};
+  int nV0DecVtxMax{0};
+  int nDCACascadeDaughMax{0};
+  int nCPACascadeMin{0};
+  int nTranRadCascadeMin{0};
+  int nTranRadCascadeMax{0};
+  int nDecVtxMax{0};
+  int nDCAPosToPV{0};
+  int nDCANegToPV{0};
+  int nDCABachToPV{0};
+  int nDCAV0ToPV{0};
+  float pTCascadeMin{9999999.};
+  float pTCascadeMax{-9999999.};
+  float etaCascadeMax{-9999999.};
+  float fDCAV0DaughMax{-9999999.};
+  float fCPAV0Min{9999999.};
+  float fTranRadV0Min{9999999.};
+  float fTranRadV0Max{-9999999.};
+  float fV0DecVtxMax{-9999999.};
+  float fDCACascadeDaughMax{-9999999.};
+  float fCPACascadeMin{9999999.};
+  float fTranRadCascadeMin{9999999.};
+  float fTranRadCascadeMax{-9999999.};
+  float fDecVtxMax{-9999999.};
+  float fDCAPosToPV{9999999.};
+  float fDCANegToPV{9999999.};
+  float fDCABachToPV{9999999.};
+  float fDCAV0ToPV{9999999.};
 
-  float fV0InvMassLowLimit;
-  float fV0InvMassUpLimit;
+  float fV0InvMassLowLimit{1.05};
+  float fV0InvMassUpLimit{1.3};
 
-  float fInvMassLowLimitXi;
-  float fInvMassUpLimitXi;
+  float fInvMassLowLimitXi{1.25};
+  float fInvMassUpLimitXi{1.4};
 
-  float fInvMassLowLimitOmega;
-  float fInvMassUpLimitOmega;
+  float fInvMassLowLimitOmega{1.6};
+  float fInvMassUpLimitOmega{1.8};
 
   /*float fRejectCompetingMass;
   float fInvMassCompetingLowLimit;
   float fInvMassCompetingUpLimit;*/
 
   // float nSigmaPIDOffsetTPC;
+
+  bool fRejectCompetingMass{false};
 
   FemtoUniverseTrackSelection posDaughTrack;
   FemtoUniverseTrackSelection negDaughTrack;
@@ -290,7 +298,7 @@ class FemtoUniverseCascadeSelection
 }; // namespace femto_universe
 
 template <o2::aod::femtouniverseparticle::ParticleType part, o2::aod::femtouniverseparticle::ParticleType daugh, o2::aod::femtouniverseparticle::ParticleType bach, typename CutContainerType>
-void FemtoUniverseCascadeSelection::init(HistogramRegistry* registry)
+void FemtoUniverseCascadeSelection::init(o2::framework::HistogramRegistry* registry)
 {
 
   if (registry) {
@@ -299,15 +307,15 @@ void FemtoUniverseCascadeSelection::init(HistogramRegistry* registry)
     fillSelectionHistogram<daugh>(); // pos, neg
     fillSelectionHistogram<bach>();  // bach
 
-    AxisSpec massAxisCascade = {2200, 1.25f, 1.8f, "m_{Cascade} (GeV/#it{c}^{2})"};
-    AxisSpec massAxisV0 = {600, 0.0f, 3.0f, "m_{V0} (GeV/#it{c}^{2})"};
-    AxisSpec aDCADaughAxis = {1000, 0.0f, 2.0f, "DCA (cm)"};
-    AxisSpec aDCAToPVAxis = {1000, -10.0f, 10.0f, "DCA to PV (cm)"};
-    AxisSpec ptAxis = {100, 0.0f, 10.0f, "#it{p}_{T} (GeV/#it{c})"};
-    AxisSpec etaAxis = {100, -2.0f, 2.0f, "#it{#eta}"};
-    AxisSpec phiAxis = {100, 0.0f, 6.0f, "#it{#phi}"};
-    AxisSpec aCPAAxis = {1000, 0.95f, 1.0f, "#it{cos #theta_{p}}"};
-    AxisSpec tranRadAxis = {1000, 0.0f, 100.0f, "#it{r}_{xy} (cm)"};
+    o2::framework::AxisSpec massAxisCascade = {2200, 1.25f, 1.8f, "m_{Cascade} (GeV/#it{c}^{2})"};
+    o2::framework::AxisSpec massAxisV0 = {600, 0.0f, 3.0f, "m_{V0} (GeV/#it{c}^{2})"};
+    o2::framework::AxisSpec aDCADaughAxis = {1000, 0.0f, 2.0f, "DCA (cm)"};
+    o2::framework::AxisSpec aDCAToPVAxis = {1000, -10.0f, 10.0f, "DCA to PV (cm)"};
+    o2::framework::AxisSpec ptAxis = {100, 0.0f, 10.0f, "#it{p}_{T} (GeV/#it{c})"};
+    o2::framework::AxisSpec etaAxis = {100, -2.0f, 2.0f, "#it{#eta}"};
+    o2::framework::AxisSpec phiAxis = {100, 0.0f, 6.0f, "#it{#phi}"};
+    o2::framework::AxisSpec aCPAAxis = {1000, 0.95f, 1.0f, "#it{cos #theta_{p}}"};
+    o2::framework::AxisSpec tranRadAxis = {1000, 0.0f, 100.0f, "#it{r}_{xy} (cm)"};
 
     /// \todo this should be an automatic check in the parent class, and the
     /// return type should be templated
@@ -331,27 +339,27 @@ void FemtoUniverseCascadeSelection::init(HistogramRegistry* registry)
       mHistogramRegistry);
 
     // V0 (Lambda)
-    // mHistogramRegistry->add("CascadeQA/hInvMassV0NoCuts", "No cuts", kTH1F, {massAxisV0});
-    mHistogramRegistry->add("CascadeQA/hInvMassV0Cut", "Invariant mass cut", kTH1F, {massAxisV0});
-    mHistogramRegistry->add("CascadeQA/hDCAV0Daugh", "V0-daughters DCA", kTH1F, {aDCADaughAxis});
-    mHistogramRegistry->add("CascadeQA/hV0CPA", "V0 cos PA", kTH1F, {aCPAAxis});
-    mHistogramRegistry->add("CascadeQA/hV0TranRad", "V0 transverse radius", kTH1F, {tranRadAxis});
-    // mHistogramRegistry->add("CascadeQA/hV0DecVtxMax", "V0 maximum distance on decay vertex", kTH1F, {massAxisV0});
+    // mHistogramRegistry->add("CascadeQA/hInvMassV0NoCuts", "No cuts", o2::framework::HistType::kTH1F, {massAxisV0});
+    mHistogramRegistry->add("CascadeQA/hInvMassV0Cut", "Invariant mass cut", o2::framework::HistType::kTH1F, {massAxisV0});
+    mHistogramRegistry->add("CascadeQA/hDCAV0Daugh", "V0-daughters DCA", o2::framework::HistType::kTH1F, {aDCADaughAxis});
+    mHistogramRegistry->add("CascadeQA/hV0CPA", "V0 cos PA", o2::framework::HistType::kTH1F, {aCPAAxis});
+    mHistogramRegistry->add("CascadeQA/hV0TranRad", "V0 transverse radius", o2::framework::HistType::kTH1F, {tranRadAxis});
+    // mHistogramRegistry->add("CascadeQA/hV0DecVtxMax", "V0 maximum distance on decay vertex", o2::framework::HistType::kTH1F, {massAxisV0});
 
     // Cascade (Xi, Omega)
-    // mHistogramRegistry->add("CascadeQA/hInvMassCascadeNoCuts", "No cuts", kTH1F, {massAxisCascade});
-    mHistogramRegistry->add("CascadeQA/hInvMassXiCut", "Invariant mass with cut", kTH1F, {massAxisCascade});
-    mHistogramRegistry->add("CascadeQA/hInvMassOmegaCut", "Invariant mass with cut", kTH1F, {massAxisCascade});
-    mHistogramRegistry->add("CascadeQA/hCascadePt", "pT distribution", kTH1F, {ptAxis});
-    mHistogramRegistry->add("CascadeQA/hCascadeEta", "Eta distribution", kTH1F, {etaAxis});
-    mHistogramRegistry->add("CascadeQA/hCascadePhi", "Phi distribution", kTH1F, {phiAxis});
-    mHistogramRegistry->add("CascadeQA/hDCACascadeDaugh", "Cascade-daughters DCA", kTH1F, {aDCADaughAxis});
-    mHistogramRegistry->add("CascadeQA/hCascadeCPA", "Cos PA", kTH1F, {aCPAAxis});
-    mHistogramRegistry->add("CascadeQA/hCascadeTranRad", "Transverse radius", kTH1F, {tranRadAxis});
-    mHistogramRegistry->add("CascadeQA/hDCAPosToPV", "Pos V0 daughter DCA to primary vertex", kTH1F, {aDCAToPVAxis});
-    mHistogramRegistry->add("CascadeQA/hDCANegToPV", "Neg V0 daughter DCA to primary vertex", kTH1F, {aDCAToPVAxis});
-    mHistogramRegistry->add("CascadeQA/hDCABachToPV", "Bachelor DCA to primary vertex", kTH1F, {aDCAToPVAxis});
-    mHistogramRegistry->add("CascadeQA/hDCAV0ToPV", "V0 DCA to primary vertex", kTH1F, {aDCAToPVAxis});
+    // mHistogramRegistry->add("CascadeQA/hInvMassCascadeNoCuts", "No cuts", o2::framework::HistType::kTH1F, {massAxisCascade});
+    mHistogramRegistry->add("CascadeQA/hInvMassXiCut", "Invariant mass with cut", o2::framework::HistType::kTH1F, {massAxisCascade});
+    mHistogramRegistry->add("CascadeQA/hInvMassOmegaCut", "Invariant mass with cut", o2::framework::HistType::kTH1F, {massAxisCascade});
+    mHistogramRegistry->add("CascadeQA/hCascadePt", "pT distribution", o2::framework::HistType::kTH1F, {ptAxis});
+    mHistogramRegistry->add("CascadeQA/hCascadeEta", "Eta distribution", o2::framework::HistType::kTH1F, {etaAxis});
+    mHistogramRegistry->add("CascadeQA/hCascadePhi", "Phi distribution", o2::framework::HistType::kTH1F, {phiAxis});
+    mHistogramRegistry->add("CascadeQA/hDCACascadeDaugh", "Cascade-daughters DCA", o2::framework::HistType::kTH1F, {aDCADaughAxis});
+    mHistogramRegistry->add("CascadeQA/hCascadeCPA", "Cos PA", o2::framework::HistType::kTH1F, {aCPAAxis});
+    mHistogramRegistry->add("CascadeQA/hCascadeTranRad", "Transverse radius", o2::framework::HistType::kTH1F, {tranRadAxis});
+    mHistogramRegistry->add("CascadeQA/hDCAPosToPV", "Pos V0 daughter DCA to primary vertex", o2::framework::HistType::kTH1F, {aDCAToPVAxis});
+    mHistogramRegistry->add("CascadeQA/hDCANegToPV", "Neg V0 daughter DCA to primary vertex", o2::framework::HistType::kTH1F, {aDCAToPVAxis});
+    mHistogramRegistry->add("CascadeQA/hDCABachToPV", "Bachelor DCA to primary vertex", o2::framework::HistType::kTH1F, {aDCAToPVAxis});
+    mHistogramRegistry->add("CascadeQA/hDCAV0ToPV", "V0 DCA to primary vertex", o2::framework::HistType::kTH1F, {aDCAToPVAxis});
   }
 
   /// check whether the most open cuts are fulfilled - most of this should have
@@ -435,11 +443,15 @@ bool FemtoUniverseCascadeSelection::isSelectedMinimal(Col const& col, Casc const
   const float invMassXi = cascade.mXi();
   const float invMassOmega = cascade.mOmega();
 
+  // Check individual mass window hypotheses
+  const bool isXi = (invMassXi >= fInvMassLowLimitXi && invMassXi <= fInvMassUpLimitXi);
+  const bool isOmega = (invMassOmega >= fInvMassLowLimitOmega && invMassOmega <= fInvMassUpLimitOmega);
+  const bool passOmega = isOmega && (!fRejectCompetingMass || !isXi);
+
   if (invMassLambda < fV0InvMassLowLimit || invMassLambda > fV0InvMassUpLimit) {
     return false;
   }
-  // Accepts the cascade candidates as either Xi or Omega but not both
-  if ((invMassXi < fInvMassLowLimitXi || invMassXi > fInvMassUpLimitXi) == (invMassOmega < fInvMassLowLimitOmega || invMassOmega > fInvMassUpLimitOmega)) {
+  if (!isXi && !passOmega) {
     return false;
   }
   /*if (fRejectCompetingMass) {

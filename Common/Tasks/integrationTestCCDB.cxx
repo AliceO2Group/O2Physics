@@ -48,7 +48,7 @@ using namespace o2::framework::expressions;
 
 struct integrationTestCCDB {
   // this is anyway what this is all about
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   Configurable<bool> loadMatLut{"loadMatLut", true, "load material look-up table"};
 
@@ -60,9 +60,9 @@ struct integrationTestCCDB {
   Configurable<std::string> geoPath{"geoPath", "GLO/Config/GeometryAligned", "Path of the geometry file"};
 
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
-  o2::base::MatLayerCylSet* lut;
+  o2::base::MatLayerCylSet* lut{};
 
-  int mRunNumber;
+  int mRunNumber{};
 
   void initMagneticFieldCCDB(aod::BCsWithTimestamps::iterator const& bc)
   {
@@ -103,12 +103,12 @@ struct integrationTestCCDB {
     lut = 0x0;
     const AxisSpec axis{1, 0.0f, 1.0f, ""};
     histos.add<TH1>("hDFs", "hDFs", HistType::kTH1F, {axis});
+
+    mRunNumber = 0;
   }
 
   void process(aod::BCsWithTimestamps const& bcs)
   {
-    mRunNumber = 0;
-
     auto bc = bcs.begin(); // first element
     histos.fill(HIST("hDFs"), 0.5f);
 

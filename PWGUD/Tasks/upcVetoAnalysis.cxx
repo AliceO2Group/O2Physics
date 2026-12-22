@@ -8,21 +8,40 @@
 // In applying this license CERN does not waive the privileges and immunities
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
+
+#include <CCDB/BasicCCDBManager.h>
+#include <CCDB/CcdbApi.h>
+#include <CommonConstants/LHCConstants.h>
+#include <DataFormatsFIT/Triggers.h>
+#include <DataFormatsParameters/GRPECSObject.h>
+#include <DataFormatsParameters/GRPLHCIFData.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
+#include <TH2.h>
+
+#include <Rtypes.h>
+#include <RtypesCore.h>
+
+#include <algorithm>
+#include <bitset>
+#include <cstdint>
+#include <cstdlib>
+#include <iterator>
 #include <map>
+#include <memory>
+#include <numeric>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <unordered_map>
-#include <memory>
-#include "Framework/runDataProcessing.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/AnalysisDataModel.h"
-
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/LHCConstants.h"
-#include "DataFormatsFIT/Triggers.h"
-#include "DataFormatsParameters/GRPLHCIFData.h"
-#include "DataFormatsParameters/GRPECSObject.h"
 
 using namespace o2::framework;
 using namespace o2::framework::expressions;
@@ -64,25 +83,25 @@ struct UpcVetoAnalysis {
   OutputObj<TH2D> hSelBCAmpT0A_Xn0n{TH2D("hSelBCAmpT0A_Xn0n", "", fNbAmp, fMinAmp, fMaxAmp, fNbBcs, fMinBcs, fMaxBcs)};
   OutputObj<TH2D> hSelBCAmpT0A_XnXn{TH2D("hSelBCAmpT0A_XnXn", "", fNbAmp, fMinAmp, fMaxAmp, fNbBcs, fMinBcs, fMaxBcs)};
 
-  TH1* hOrbitTotal;
-  TH1* hOrbit0n0n;
-  TH1* hOrbit0nXn;
-  TH1* hOrbitXn0n;
-  TH1* hOrbitXnXn;
-  TH1* hOrbitZNA;
-  TH1* hOrbitZNC;
-  TH1* hOrbitTCE;
+  TH1* hOrbitTotal{};
+  TH1* hOrbit0n0n{};
+  TH1* hOrbit0nXn{};
+  TH1* hOrbitXn0n{};
+  TH1* hOrbitXnXn{};
+  TH1* hOrbitZNA{};
+  TH1* hOrbitZNC{};
+  TH1* hOrbitTCE{};
 
-  TH1* hOrbitV0A_Total;
-  TH1* hOrbitV0A_0n0n;
-  TH1* hOrbitV0A_0nXn;
-  TH1* hOrbitV0A_Xn0n;
-  TH1* hOrbitV0A_XnXn;
-  TH1* hOrbitT0A_Total;
-  TH1* hOrbitT0A_0n0n;
-  TH1* hOrbitT0A_0nXn;
-  TH1* hOrbitT0A_Xn0n;
-  TH1* hOrbitT0A_XnXn;
+  TH1* hOrbitV0A_Total{};
+  TH1* hOrbitV0A_0n0n{};
+  TH1* hOrbitV0A_0nXn{};
+  TH1* hOrbitV0A_Xn0n{};
+  TH1* hOrbitV0A_XnXn{};
+  TH1* hOrbitT0A_Total{};
+  TH1* hOrbitT0A_0n0n{};
+  TH1* hOrbitT0A_0nXn{};
+  TH1* hOrbitT0A_Xn0n{};
+  TH1* hOrbitT0A_XnXn{};
 
   int32_t fRun{0};
 
@@ -95,9 +114,9 @@ struct UpcVetoAnalysis {
   int64_t fNOrbitsPerTF{0};
   int64_t fNBcsPerTF{0};
 
-  std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternB{};
+  std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternB;
   int32_t fNBcsB{0};
-  std::vector<int64_t> bbcs{}; // b-mask bcs inside orbit
+  std::vector<int64_t> bbcs; // b-mask bcs inside orbit
 
   void init(InitContext&)
   {

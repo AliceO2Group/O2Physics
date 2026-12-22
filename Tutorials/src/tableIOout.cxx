@@ -14,8 +14,11 @@
 /// \author
 /// \since
 
-#include "Framework/runDataProcessing.h"
-#include "Framework/AnalysisTask.h"
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/runDataProcessing.h>
 
 namespace o2::aod
 {
@@ -40,8 +43,8 @@ using namespace o2::framework;
 
 struct ProduceMinMaxPt {
   Produces<aod::MinMaxPt> minmaxpt;
-  float minpt;
-  float maxpt;
+  float minpt{};
+  float maxpt{};
 
   void process(aod::Collision const& collision, aod::Tracks const& tracks)
   {
@@ -68,8 +71,8 @@ struct ProduceMinMaxPt {
 
 struct ProduceMinMaxEta {
   Produces<aod::MinMaxEta> minmaxeta;
-  float mineta;
-  float maxeta;
+  float mineta{};
+  float maxeta{};
 
   void process(aod::Collision const& collision, aod::Tracks const& tracks)
   {

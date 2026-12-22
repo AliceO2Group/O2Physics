@@ -9,14 +9,34 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
-#include <random>
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-
-#include "Selections.h"
 #include "ReducedTables.h"
+#include "Selections.h"
 
-#include "Framework/runDataProcessing.h"
+#include "Common/CCDB/EventSelectionParams.h"
+#include "Common/DataModel/EventSelection.h"
+#include "Common/DataModel/Multiplicity.h"
+#include "Common/DataModel/TrackSelectionTables.h"
+
+#include <CommonConstants/MathConstants.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Array2D.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TMath.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <iterator>
+#include <random>
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -79,13 +99,15 @@ struct Reducer {
     // p[6] - normalization
     // alpha = p[1]^2 / ( 1 + p[1]^2), relative weight, 0 < alpha < 1
 
-    return params->get((int)0, 6) *
-           (params->get((int)0, 1) * params->get((int)0, 1) / (1. + params->get((int)0, 1) * params->get((int)0, 1)) * // alpha
-                                                                                                                       // v1 +
-              1. / (x * TMath::Beta(x, (1. + params->get((int)0, 3) * params->get((int)0, 3)))) * TMath::Power((params->get((int)0, 2) * params->get((int)0, 2)) / ((1. + params->get((int)0, 3) * params->get((int)0, 3)) + (params->get((int)0, 2) * params->get((int)0, 2))), x) * TMath::Power((1. + params->get((int)0, 3) * params->get((int)0, 3)) / ((1. + params->get((int)0, 3) * params->get((int)0, 3)) + (params->get((int)0, 2) * params->get((int)0, 2))), (1. + params->get((int)0, 3) * params->get((int)0, 3))) +
-            1. / (1 + params->get((int)0, 1) * params->get((int)0, 1)) * // 1 - alpha
-                                                                         // v2 );
-              1. / (x * TMath::Beta(x, (1. + params->get((int)0, 5) * params->get((int)0, 5)))) * TMath::Power((params->get((int)0, 4) * params->get((int)0, 4)) / ((1. + params->get((int)0, 5) * params->get((int)0, 5)) + (params->get((int)0, 4) * params->get((int)0, 4))), x) * TMath::Power((1. + params->get((int)0, 5) * params->get((int)0, 5)) / ((1. + params->get((int)0, 5) * params->get((int)0, 5)) + (params->get((int)0, 4) * params->get((int)0, 4))), (1. + params->get((int)0, 5) * params->get((int)0, 5))));
+    // NOLINTBEGIN(readability-redundant-casting)
+    return params->get(static_cast<int>(0), 6) *
+           (params->get(static_cast<int>(0), 1) * params->get(static_cast<int>(0), 1) / (1. + params->get(static_cast<int>(0), 1) * params->get(static_cast<int>(0), 1)) * // alpha
+                                                                                                                                                                           // v1 +
+              1. / (x * TMath::Beta(x, (1. + params->get(static_cast<int>(0), 3) * params->get(static_cast<int>(0), 3)))) * TMath::Power((params->get(static_cast<int>(0), 2) * params->get(static_cast<int>(0), 2)) / ((1. + params->get(static_cast<int>(0), 3) * params->get(static_cast<int>(0), 3)) + (params->get(static_cast<int>(0), 2) * params->get(static_cast<int>(0), 2))), x) * TMath::Power((1. + params->get(static_cast<int>(0), 3) * params->get(static_cast<int>(0), 3)) / ((1. + params->get(static_cast<int>(0), 3) * params->get(static_cast<int>(0), 3)) + (params->get(static_cast<int>(0), 2) * params->get(static_cast<int>(0), 2))), (1. + params->get(static_cast<int>(0), 3) * params->get(static_cast<int>(0), 3))) +
+            1. / (1 + params->get(static_cast<int>(0), 1) * params->get(static_cast<int>(0), 1)) * // 1 - alpha
+                                                                                                   // v2 );
+              1. / (x * TMath::Beta(x, (1. + params->get(static_cast<int>(0), 5) * params->get(static_cast<int>(0), 5)))) * TMath::Power((params->get(static_cast<int>(0), 4) * params->get(static_cast<int>(0), 4)) / ((1. + params->get(static_cast<int>(0), 5) * params->get(static_cast<int>(0), 5)) + (params->get(static_cast<int>(0), 4) * params->get(static_cast<int>(0), 4))), x) * TMath::Power((1. + params->get(static_cast<int>(0), 5) * params->get(static_cast<int>(0), 5)) / ((1. + params->get(static_cast<int>(0), 5) * params->get(static_cast<int>(0), 5)) + (params->get(static_cast<int>(0), 4) * params->get(static_cast<int>(0), 4))), (1. + params->get(static_cast<int>(0), 5) * params->get(static_cast<int>(0), 5))));
+    // NOLINTEND(readability-redundant-casting)
   }
 
   template <typename C>
@@ -101,8 +123,8 @@ struct Reducer {
   void init(InitContext const&)
   {
     randomgen.seed(rd());
-    LOGP(debug, ">>> Starting with params: {}, {}, {}, {}, {}, {}, {}", params->get((int)0, int(0)), params->get((int)0, 1), params->get((int)0, 2),
-         params->get((int)0, 3), params->get((int)0, 4), params->get((int)0, 5), params->get((int)0, 6));
+    LOGP(debug, ">>> Starting with params: {}, {}, {}, {}, {}, {}, {}", params->get(static_cast<int>(0), static_cast<int>(0)), params->get(static_cast<int>(0), 1), params->get(static_cast<int>(0), 2),
+         params->get(static_cast<int>(0), 3), params->get(static_cast<int>(0), 4), params->get(static_cast<int>(0), 5), params->get(static_cast<int>(0), 6));
     etabins = static_cast<std::vector<double>>(etaBins);
     phibins = static_cast<std::vector<double>>(phiBins);
     binned.resize((etabins.size() - 1) * (phibins.size() - 1));
@@ -127,11 +149,11 @@ struct Reducer {
   {
     weights.clear();
     weights.resize(mccollisions.size());
-    std::fill(weights.begin(), weights.end(), (float)-1.);
+    std::fill(weights.begin(), weights.end(), static_cast<float>(-1.));
     auto i = 0;
     LOGP(debug, ">>> {} MC collisions for BC", mccollisions.size());
     for (auto& mcc : mccollisions) {
-      auto value = (mcc.multMCNParticlesEta10() == 0) ? params->get((int)0, (int)0) : NormalizedDoubleNBD((double)mcc.multMCNParticlesEta10());
+      auto value = (mcc.multMCNParticlesEta10() == 0) ? params->get(static_cast<int>(0), static_cast<int>(0)) : NormalizedDoubleNBD(static_cast<double>(mcc.multMCNParticlesEta10())); // NOLINT(readability-redundant-casting)
       LOGP(debug, ">>> {} value for reduction (threshold {})", value, (float)reductionFactor);
       if (value < reductionFactor) {
         // if the fraction of events at this multiplicity is less than reduction factor, keep the event as is

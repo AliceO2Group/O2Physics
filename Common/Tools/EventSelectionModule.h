@@ -10,7 +10,7 @@
 // or submit itself to any jurisdiction.
 
 /// \file EventSelectionModule.h
-/// \brief
+/// \brief Event selection module
 /// \author ALICE
 
 #ifndef COMMON_TOOLS_EVENTSELECTIONMODULE_H_
@@ -24,9 +24,11 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/LHCConstants.h>
+#include <CommonDataFormat/TimeStamp.h>
 #include <DataFormatsCTP/Configuration.h>
 #include <DataFormatsCTP/Scalers.h>
 #include <DataFormatsFT0/Digit.h>
+#include <DataFormatsITSMFT/DPLAlpideParam.h>
 #include <DataFormatsITSMFT/TimeDeadMap.h>
 #include <DataFormatsParameters/AggregatedRunInfo.h>
 #include <DataFormatsParameters/GRPLHCIFData.h>
@@ -35,8 +37,8 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/Logger.h>
-#include <ITSMFTBase/DPLAlpideParam.h>
 #include <ITSMFTReconstruction/ChipMappingITS.h>
+#include <ReconstructionDataFormats/Vertex.h>
 
 #include <TH1.h>
 #include <TH2.h>
@@ -58,8 +60,8 @@
 #include <utility>
 #include <vector>
 
-#define bitcheck(var, nbit) ((var) & (static_cast<uint32_t>(1) << (nbit)))
-#define bitcheck64(var, nbit) ((var) & (static_cast<uint64_t>(1) << (nbit)))
+#define BITCHECK(var, nbit) ((var) & (static_cast<uint32_t>(1) << (nbit)))
+#define BITCHECK64(var, nbit) ((var) & (static_cast<uint64_t>(1) << (nbit)))
 
 //__________________________________________
 // MultModule
@@ -76,7 +78,7 @@ static const int32_t nBCsPerOrbit = o2::constants::lhc::LHCMaxBunches;
 // for providing temporary buffer
 // FIXME ideally cursors could be readable
 // to avoid duplicate memory allocation but ok
-struct bcselEntry {
+struct BcselEntry {
   uint32_t alias{0};
   uint64_t selection{0};
   uint32_t rct{0};
@@ -87,23 +89,22 @@ struct bcselEntry {
 };
 
 // bc selection configurables
-struct bcselConfigurables : o2::framework::ConfigurableGroup {
+struct BcselConfigurables : o2::framework::ConfigurableGroup {
   std::string prefix = "bcselOpts";
-  o2::framework::Configurable<int> amIneeded{"amIneeded", -1, "run BC selection or not. -1: automatic; 0: no; 1: yes"};                                                           // o2-linter: disable=name/configurable (temporary fix)
-  o2::framework::Configurable<int> confTriggerBcShift{"triggerBcShift", 0, "set either custom shift or 999 for apass2/apass3 in LHC22o-t"};                                       // o2-linter: disable=name/configurable (temporary fix)
-  o2::framework::Configurable<int> confITSROFrameStartBorderMargin{"ITSROFrameStartBorderMargin", -1, "Number of bcs at the start of ITS RO Frame border. Take from CCDB if -1"}; // o2-linter: disable=name/configurable (temporary fix)
-  o2::framework::Configurable<int> confITSROFrameEndBorderMargin{"ITSROFrameEndBorderMargin", -1, "Number of bcs at the end of ITS RO Frame border. Take from CCDB if -1"};       // o2-linter: disable=name/configurable (temporary fix)
-  o2::framework::Configurable<int> confTimeFrameStartBorderMargin{"TimeFrameStartBorderMargin", -1, "Number of bcs to cut at the start of the Time Frame. Take from CCDB if -1"}; // o2-linter: disable=name/configurable (temporary fix)
-  o2::framework::Configurable<int> confTimeFrameEndBorderMargin{"TimeFrameEndBorderMargin", -1, "Number of bcs to cut at the end of the Time Frame. Take from CCDB if -1"};       // o2-linter: disable=name/configurable (temporary fix)
-  o2::framework::Configurable<bool> confCheckRunDurationLimits{"checkRunDurationLimits", false, "Check if the BCs are within the run duration limits"};                           // o2-linter: disable=name/configurable (temporary fix)
-  o2::framework::Configurable<std::vector<int>> maxInactiveChipsPerLayer{"maxInactiveChipsPerLayer", {8, 8, 8, 111, 111, 195, 195}, "Maximum allowed number of inactive ITS chips per layer"};
-  o2::framework::Configurable<int> confNumberOfOrbitsPerTF{"NumberOfOrbitsPerTF", -1, "Number of orbits per Time Frame. Take from CCDB if -1"}; // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> amIneeded{"amIneeded", -1, "run BC selection or not. -1: automatic; 0: no; 1: yes"};                                                                            // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> confITSROFrameStartBorderMargin{"ITSROFrameStartBorderMargin", -1, "Number of bcs at the start of ITS RO Frame border. Take from CCDB if -1"};                  // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> confITSROFrameEndBorderMargin{"ITSROFrameEndBorderMargin", -1, "Number of bcs at the end of ITS RO Frame border. Take from CCDB if -1"};                        // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> confTimeFrameStartBorderMargin{"TimeFrameStartBorderMargin", -1, "Number of bcs to cut at the start of the Time Frame. Take from CCDB if -1"};                  // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> confTimeFrameEndBorderMargin{"TimeFrameEndBorderMargin", -1, "Number of bcs to cut at the end of the Time Frame. Take from CCDB if -1"};                        // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<bool> confCheckRunDurationLimits{"checkRunDurationLimits", false, "Check if the BCs are within the run duration limits"};                                            // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<std::vector<int>> confMaxInactiveChipsPerLayer{"maxInactiveChipsPerLayer", {8, 8, 8, 111, 111, 195, 195}, "Maximum allowed number of inactive ITS chips per layer"}; // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> confNumberOfOrbitsPerTF{"NumberOfOrbitsPerTF", -1, "Number of orbits per Time Frame. Take from CCDB if -1"};                                                    // o2-linter: disable=name/configurable (temporary fix)
 };
 
 // event selection configurables
-struct evselConfigurables : o2::framework::ConfigurableGroup {
+struct EvselConfigurables : o2::framework::ConfigurableGroup {
   std::string prefix = "evselOpts";
-  bool isMC_metadata = false;
+  bool isMC_metadata = false;                                                                                              // o2-linter: disable=name/function-variable (temporary fix)
   o2::framework::Configurable<int> amIneeded{"amIneeded", -1, "run event selection or not. -1: automatic; 0: no; 1: yes"}; // o2-linter: disable=name/configurable (temporary fix)
   o2::framework::Configurable<int> muonSelection{"muonSelection", 0, "0 - barrel, 1 - muon selection with pileup cuts, 2 - muon selection without pileup cuts"};
   o2::framework::Configurable<float> maxDiffZvtxFT0vsPV{"maxDiffZvtxFT0vsPV", 1., "maximum difference (in cm) between z-vertex from FT0 and PV"};
@@ -121,13 +122,29 @@ struct evselConfigurables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<bool> confUseWeightsForOccupancyVariable{"UseWeightsForOccupancyEstimator", 1, "Use or not the delta-time weights for the occupancy estimator"};                                   // o2-linter: disable=name/configurable (temporary fix)
   o2::framework::Configurable<int> confNumberOfOrbitsPerTF{"NumberOfOrbitsPerTF", -1, "Number of orbits per Time Frame. Take from CCDB if -1"};                                                                  // o2-linter: disable=name/configurable (temporary fix)
 
+  // o2::framework::Configurable<std::vector<float>> confTimeIntervalsForGranularOccupancy{"timeIntervalsForGranularOccupancy", {-100, -60, -30, -10, 0, 10, 30, 60, 100}, "Delta-time intervals (wrt given collision) for which we store occupancy"};
+
   // configurables for light-ion event selection
   o2::framework::Configurable<float> confLightIonsNsigmaOnVzDiff{"VzDiffNsigma", 3.0, "+/- nSigma on vZ difference by FT0 and by tracks"};                  // o2-linter: disable=name/configurable (temporary fix)
   o2::framework::Configurable<float> confLightIonsMarginVzDiff{"VzDiffMargin", 0.2, "margin for +/- nSigma cut on vZ difference by FT0 and by tracks, cm"}; // o2-linter: disable=name/configurable (temporary fix)
 };
 
+// BC occupancy configurables
+struct BcOccConfigurables : o2::framework::ConfigurableGroup {
+  std::string prefix = "bcoccOpts";
+  o2::framework::Configurable<int> amIneeded{"amIneeded", -1, "produce BC occupancy table aod::BcOccs or not. -1: automatic; 0: no; 1: yes"}; // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> bcsForOccupancy{"bcsForOccupancy", 0, "BCs for which the occupancy is calculated: 0 - all BCs, 1 - BCs with FT0, 2 - BCs with TVX, 3 - colliding BCs (others: -1)"};
+};
+
+// dense BC occupancy configurables (all BCs of the TFs)
+struct BcOccAllConfigurables : o2::framework::ConfigurableGroup {
+  std::string prefix = "bcoccAllOpts";
+  o2::framework::Configurable<int> amIneeded{"amIneeded", -1, "produce dense BC occupancy table aod::BcOccsAll or not. -1: automatic; 0: no; 1: yes"}; // o2-linter: disable=name/configurable (temporary fix)
+  o2::framework::Configurable<int> bcsForOccupancy{"bcsForOccupancy", 0, "BCs for which the occupancy is calculated: 0 - all BCs, 1 - colliding BCs (others: -1)"};
+};
+
 // luminosity configurables
-struct lumiConfigurables : o2::framework::ConfigurableGroup {
+struct LumiConfigurables : o2::framework::ConfigurableGroup {
   std::string prefix = "lumiOpts";
   o2::framework::Configurable<int> amIneeded{"amIneeded", -1, "run BC selection or not. -1: automatic; 0: no; 1: yes"}; // o2-linter: disable=name/configurable (temporary fix)
 };
@@ -135,13 +152,10 @@ struct lumiConfigurables : o2::framework::ConfigurableGroup {
 class BcSelectionModule
 {
  public:
-  BcSelectionModule()
-  {
-    // constructor
-  }
+  BcSelectionModule() = default;
   // declaration of structs here
   // (N.B.: will be invisible to the outside, create your own copies)
-  o2::common::eventselection::bcselConfigurables bcselOpts;
+  o2::common::eventselection::BcselConfigurables bcselOpts;
 
   int lastRun = -1;
   int64_t lastTF = -1;
@@ -156,7 +170,9 @@ class BcSelectionModule
   int mITSROFrameEndBorderMargin = 20;   // default value
   int mTimeFrameStartBorderMargin = 300; // default value
   int mTimeFrameEndBorderMargin = 4000;  // default value
-  std::string strLPMProductionTag = "";  // MC production tag to be retrieved from AO2D metadata
+  std::string strLPMProductionTag;       // MC production tag to be retrieved from AO2D metadata
+  std::string strPassName;               // RecoPassName (for data) or AnchorPassName (for MC) from metadata
+  bool isMC = false;
 
   TriggerAliases* aliases = nullptr;
   EventSelectionParams* par = nullptr;
@@ -175,10 +191,12 @@ class BcSelectionModule
     bcselOpts = external_bcselopts;
 
     if (bcselOpts.amIneeded.value < 0) {
-      int bcSelNeeded = -1, evSelNeeded = -1;
+      int bcSelNeeded = -1, evSelNeeded = -1, bcOccNeeded = -1, bcOccAllNeeded = -1;
       bcselOpts.amIneeded.value = 0;
-      enableFlagIfTableRequired(context, "BcSels", bcSelNeeded);
-      enableFlagIfTableRequired(context, "EvSels", evSelNeeded);
+      o2::common::core::enableFlagIfTableRequired(context, "BcSels", bcSelNeeded);
+      o2::common::core::enableFlagIfTableRequired(context, "EvSels", evSelNeeded);
+      o2::common::core::enableFlagIfTableRequired(context, "BcOccs", bcOccNeeded);
+      o2::common::core::enableFlagIfTableRequired(context, "BcOccsAll", bcOccAllNeeded);
       if (bcSelNeeded == 1) {
         bcselOpts.amIneeded.value = 1;
         LOGF(info, "BC Selection / Autodetection for aod::BcSels: subscription present, will generate.");
@@ -187,15 +205,21 @@ class BcSelectionModule
         bcselOpts.amIneeded.value = 1;
         LOGF(info, "BC Selection / Autodetection for aod::BcSels: not there, but EvSel needed. Will generate.");
       }
-      if (bcSelNeeded == 0 && evSelNeeded == 0) {
+      if ((bcOccNeeded == 1 || bcOccAllNeeded == 1) && bcSelNeeded == 0 && evSelNeeded == 0) {
+        bcselOpts.amIneeded.value = 1;
+        LOGF(info, "BC Selection / Autodetection for aod::BcSels: not there, but BcOccs or BcOccsAll needed. Will generate.");
+      }
+      if (bcSelNeeded == 0 && evSelNeeded == 0 && bcOccNeeded == 0 && bcOccAllNeeded == 0) {
         LOGF(info, "BC Selection / Autodetection for aod::BcSels: not required. Skipping generation.");
         return;
       }
     }
+    isMC = metadataInfo.isMC();
     strLPMProductionTag = metadataInfo.get("LPMProductionTag"); // to extract info from ccdb by the tag
+    strPassName = metadataInfo.get(isMC ? "AnchorPassName" : "RecoPassName");
 
     // add counter
-    histos.add("bcselection/hCounterInvalidBCTimestamp", "", o2::framework::kTH1D, {{1, 0., 1.}});
+    histos.add("bcselection/hCounterInvalidBCTimestamp", "", o2::framework::HistType::kTH1D, {{1, 0., 1.}});
   }
 
   //__________________________________________________
@@ -219,9 +243,12 @@ class BcSelectionModule
         // first bc of the first orbit
         bcSOR = static_cast<int64_t>((sorTimestamp * 1000 - orbitResetMUS) / o2::constants::lhc::LHCOrbitMUS) * nBCsPerOrbit;
         // duration of TF in bcs
-        nBCsPerTF = 32; // hard-coded for Run3 MC (no info from ccdb at the moment)
+        nBCsPerTF = 32 * nBCsPerOrbit; // hard-coded 32 orbits per TF for Run3 MC (no info from ccdb at the moment)
       } else {
-        auto runInfo = o2::parameters::AggregatedRunInfo::buildAggregatedRunInfo(o2::ccdb::BasicCCDBManager::instance(), run, strLPMProductionTag);
+        auto runInfo = (!isMC) ? o2::parameters::AggregatedRunInfo::buildAggregatedRunInfo(o2::ccdb::BasicCCDBManager::instance(), run)
+                               : o2::parameters::AggregatedRunInfo::buildAggregatedRunInfo(o2::ccdb::BasicCCDBManager::instance(), run, strLPMProductionTag);
+        LOGP(info, "BcSelectionModule: isMC = {}, NumberOfOrbitsPerTF extracted from AggregatedRunInfo = {}", isMC, runInfo.orbitsPerTF);
+
         // SOR and EOR timestamps
         sorTimestamp = runInfo.sor;
         eorTimestamp = runInfo.eor;
@@ -272,8 +299,15 @@ class BcSelectionModule
       // QC info
       std::map<std::string, std::string> metadata;
       metadata["run"] = Form("%d", run);
+      metadata["passName"] = strPassName;
+      LOGP(info, "accessing pass-specific rct object for run={} and passName={} from ccdb", run, strPassName);
       ccdb->setFatalWhenNull(0);
       mapRCT = ccdb->template getSpecific<std::map<uint64_t, uint32_t>>("RCT/Flags/RunFlags", ts, metadata);
+      if (mapRCT == nullptr) {
+        LOGP(info, "pass-specific rct object missing... trying the latest");
+        metadata.erase("passName");
+        mapRCT = ccdb->template getSpecific<std::map<uint64_t, uint32_t>>("RCT/Flags/RunFlags", ts, metadata);
+      }
       ccdb->setFatalWhenNull(1);
       if (mapRCT == nullptr) {
         LOGP(info, "rct object missing... inserting dummy rct flags");
@@ -294,6 +328,7 @@ class BcSelectionModule
       return;
     }
     bcselbuffer.clear();
+    bcselbuffer.reserve(bcs.size());
     for (const auto& bc : bcs) {
       uint64_t timestamp = timestamps[bc.globalIndex()];
       par = ccdb->template getForTimeStamp<EventSelectionParams>("EventSelection/EventSelectionParams", timestamp);
@@ -408,7 +443,7 @@ class BcSelectionModule
       uint32_t rct = 0;
 
       // initialize properties
-      o2::common::eventselection::bcselEntry entry;
+      o2::common::eventselection::BcselEntry entry;
       entry.alias = alias;
       entry.selection = selection;
       entry.rct = rct;
@@ -436,17 +471,8 @@ class BcSelectionModule
       return; // don't do anything in case configuration reported not ok
 
     int run = bcs.iteratorAt(0).runNumber();
-    // map from GlobalBC to BcId needed to find triggerBc
-    std::map<uint64_t, int32_t> mapGlobalBCtoBcId;
-    for (const auto& bc : bcs) {
-      mapGlobalBCtoBcId[bc.globalBC()] = bc.globalIndex();
-    }
 
-    int triggerBcShift = bcselOpts.confTriggerBcShift;
-    if (bcselOpts.confTriggerBcShift == 999) {                                                                                                                               // o2-linter: disable=magic-number (special shift for early 2022 data)
-      triggerBcShift = (run <= 526766 || (run >= 526886 && run <= 527237) || (run >= 527259 && run <= 527518) || run == 527523 || run == 527734 || run >= 534091) ? 0 : 294; // o2-linter: disable=magic-number (magic list of runs)
-    }
-
+    bcselbuffer.reserve(bcs.size());
     // bc loop
     for (auto bc : bcs) { // o2-linter: disable=const-ref-in-for-loop (use bc as nonconst iterator)
       uint64_t timestamp = timestamps[bc.globalIndex()];
@@ -464,11 +490,8 @@ class BcSelectionModule
       }
 
       uint32_t alias{0};
-      // workaround for pp2022 (trigger info is shifted by -294 bcs)
-      int32_t triggerBcId = mapGlobalBCtoBcId[bc.globalBC() + triggerBcShift];
-      if (triggerBcId && aliases) {
-        auto triggerBc = bcs.iteratorAt(triggerBcId);
-        uint64_t triggerMask = triggerBc.triggerMask();
+      if (aliases) {
+        uint64_t triggerMask = bc.triggerMask();
         for (const auto& al : aliases->GetAliasToTriggerMaskMap()) {
           if (triggerMask & al.second) {
             alias |= BIT(al.first);
@@ -561,14 +584,14 @@ class BcSelectionModule
         LOGP(debug, "orbit: {}, previous orbit: {}, next orbit: {} ", orbit, prevOrbitForInactiveChips, nextOrbitForInactiveChips);
         LOGP(debug, "next inactive chips: {} {} {} {} {} {} {}", vNextInactiveChips[0], vNextInactiveChips[1], vNextInactiveChips[2], vNextInactiveChips[3], vNextInactiveChips[4], vNextInactiveChips[5], vNextInactiveChips[6]);
         LOGP(debug, "prev inactive chips: {} {} {} {} {} {} {}", vPrevInactiveChips[0], vPrevInactiveChips[1], vPrevInactiveChips[2], vPrevInactiveChips[3], vPrevInactiveChips[4], vPrevInactiveChips[5], vPrevInactiveChips[6]);
-        isGoodITSLayer3 = vPrevInactiveChips[3] <= bcselOpts.maxInactiveChipsPerLayer->at(3) && vNextInactiveChips[3] <= bcselOpts.maxInactiveChipsPerLayer->at(3);
+        isGoodITSLayer3 = vPrevInactiveChips[3] <= bcselOpts.confMaxInactiveChipsPerLayer->at(3) && vNextInactiveChips[3] <= bcselOpts.confMaxInactiveChipsPerLayer->at(3);
         isGoodITSLayer0123 = true;
         for (int i = 0; i < 4; i++) { // o2-linter: disable=magic-number (counting first 4 ITS layers)
-          isGoodITSLayer0123 &= vPrevInactiveChips[i] <= bcselOpts.maxInactiveChipsPerLayer->at(i) && vNextInactiveChips[i] <= bcselOpts.maxInactiveChipsPerLayer->at(i);
+          isGoodITSLayer0123 &= vPrevInactiveChips[i] <= bcselOpts.confMaxInactiveChipsPerLayer->at(i) && vNextInactiveChips[i] <= bcselOpts.confMaxInactiveChipsPerLayer->at(i);
         }
         isGoodITSLayersAll = true;
         for (int i = 0; i < o2::itsmft::ChipMappingITS::NLayers; i++) {
-          isGoodITSLayersAll &= vPrevInactiveChips[i] <= bcselOpts.maxInactiveChipsPerLayer->at(i) && vNextInactiveChips[i] <= bcselOpts.maxInactiveChipsPerLayer->at(i);
+          isGoodITSLayersAll &= vPrevInactiveChips[i] <= bcselOpts.confMaxInactiveChipsPerLayer->at(i) && vNextInactiveChips[i] <= bcselOpts.confMaxInactiveChipsPerLayer->at(i);
         }
       }
 
@@ -594,7 +617,7 @@ class BcSelectionModule
       }
 
       // initialize properties
-      o2::common::eventselection::bcselEntry entry;
+      o2::common::eventselection::BcselEntry entry;
       entry.alias = alias;
       entry.selection = selection;
       entry.rct = rct;
@@ -610,24 +633,401 @@ class BcSelectionModule
   } // end processRun3
 }; // end BcSelectionModule
 
+// Occupancy calculation (used by EventSelectionModule)
+// The occupancy wrt a reference point is calculated from other collisions nearby in time:
+// in the same ITS ROF, in the previous ITS ROF and in a time window around the reference.
+
+class OccupancyCalculator
+{
+ public:
+  // per-collision input for the occupancy calculation
+  struct Collision {
+    int64_t globalBC = 0;                 // global BC of the collision (after the collision-BC matching)
+    int nTracksITS567 = 0;                // number of PV contributors with >= 5 ITS clusters
+    int proxyNtracks = 0;                 // nTracksITS567, or FT0C/10 if the collision is close to an ITS ROF border
+    float ampFT0C = 0;                    // FT0C amplitude in the found BC
+    float vZ = 0;                         // z of the primary vertex
+    bool isRejectedByTFborderCut = false; // the found BC is close to a TF border (kNoTimeFrameBorder is not set)
+    bool isUpcMode = false;               // the vertex was reconstructed in the UPC mode of ITS (Vertex::Flags::UPCMode)
+  };
+
+  // occupancy estimators and flags wrt a given reference
+  struct Result {
+    int nTracksITS567inTimeWin = 0;         // (weighted) number of ITS tracks from other collisions in the time window, -1 if undefined (too close to TF borders)
+    float sumAmpFT0CinTimeWin = 0;          // (weighted) sum of FT0C amplitudes from other collisions in the time window, -1 if undefined
+    float medianTime = 0;                   // delta time (us) at which the occupancy in the time window crosses 1/2 of its full value
+    bool noCollInTimeRangeNarrow = false;   // no collisions within +/- TimeRangeVetoOnCollNarrow
+    bool noCollInTimeRangeStrict = false;   // no collisions within +/- TimeRangeVetoOnCollStrict
+    bool noCollInTimeRangeStandard = false; // no high-mult collisions within [-4, 2] us and no collisions within the narrow range
+    bool noCollInRofStrict = false;         // no other collisions in the same ITS ROF
+    bool noCollInRofStandard = false;       // no collisions in the same ITS ROF with FT0C above FT0CamplPerCollCutVetoOnCollInROF
+    bool noCollInRofWithCloseVz = false;    // no collisions in the same ITS ROF with close vZ
+    bool noHighMultCollInPrevRof = false;   // total FT0C amplitude in the previous ITS ROF below FT0CamplPerCollCutVetoOnCollInROF
+  };
+
+  // prepare n collisions (same order as in the collision table) with all fields reset,
+  // and clear the list of TVX BCs (all per-DF inputs)
+  void resetCollisions(size_t n)
+  {
+    mCollisions.assign(n, Collision{});
+    mTVXBCsForTFBorderEstimate.clear();
+    mIsReadyForBCQueries = false;
+    mLastRofId = -1;
+  }
+  // collision i (for filling)
+  Collision& collision(int32_t i) { return mCollisions[i]; }
+
+  // set run-dependent constants and configurables
+  template <typename TEvSelOpts>
+  void configure(int64_t bcSOR, int64_t nBCsPerTF, int rofOffset, int rofLength, TEvSelOpts const& opts)
+  {
+    mBcSOR = bcSOR;
+    mNBCsPerTF = nBCsPerTF;
+    mRofOffset = rofOffset;
+    mRofLength = rofLength;
+    mTimeWinMinNS = opts.confTimeIntervalForOccupancyCalculationMin.value * 1e3; // ns
+    mTimeWinMaxNS = opts.confTimeIntervalForOccupancyCalculationMax.value * 1e3; // ns
+    mTimeRangeVetoOnCollNarrow = opts.confTimeRangeVetoOnCollNarrow.value;
+    mTimeRangeVetoOnCollStrict = opts.confTimeRangeVetoOnCollStrict.value;
+    mFT0CamplCutVetoOnCollInTimeRange = opts.confFT0CamplCutVetoOnCollInTimeRange.value;
+    mFT0CamplCutVetoOnCollInROF = opts.confFT0CamplCutVetoOnCollInROF.value;
+    mEpsilonVzDiffVetoInROF = opts.confEpsilonVzDiffVetoInROF.value;
+    mUseWeightsForOccupancy = opts.confUseWeightsForOccupancyVariable.value;
+  }
+
+  static float calcWeightForOccupancy(float dt)
+  {
+    float wOccup = 0;
+    if (dt >= -40 && dt < -5)                     // o2-linter: disable=magic-number (collisions in the past)
+      wOccup = 1. / 1225 * (dt + 40) * (dt + 40); // o2-linter: disable=magic-number (parabolic weight for past collisions)
+    else if (dt >= -5 && dt < 15)                 // o2-linter: disable=magic-number (collisions near a given one)
+      wOccup = 1;
+    else if (dt >= 15 && dt < 40)              // o2-linter: disable=magic-number (collisions from the future)
+      wOccup = -0.4 / 25 * dt + 1.24;          // o2-linter: disable=magic-number (linear weight for future collisions)
+    else if (dt >= 40 && dt < 100)             // o2-linter: disable=magic-number (collisions from the distant future)
+      wOccup = -0.4 / 60 * dt + 0.6 + 0.8 / 3; // o2-linter: disable=magic-number (linear weight for distant future collisions)
+    return wOccup;
+  }
+
+  // colliding BCs with TVX and their FT0C amplitude, for the FT0C-based occupancy estimate near TF borders
+  // to be filled once per DF (after resetCollisions), in increasing order of global BC
+  void addTVXBC(int64_t globalBC, float ampFT0C) { mTVXBCsForTFBorderEstimate.push_back({globalBC, ampFT0C}); } // ampFT0C = -1 if there is no FT0 in this BC
+
+  // occupancy wrt mCollisions[iRef] (the collision itself is excluded)
+  Result calculateForCollision(int32_t iRef)
+  {
+    return calculate(mCollisions, mCollisions[iRef].globalBC, mCollisions[iRef].vZ, iRef - 1, iRef + 1);
+  }
+
+  // prepare queries wrt BCs (numCollisionsInBC, calculateForBC): copy of the collisions sorted by global BC
+  // to be called after the collisions are filled (done only once per DF)
+  void prepareBCQueries()
+  {
+    if (mIsReadyForBCQueries) {
+      return;
+    }
+    mCollisionsSortedByBC = mCollisions;
+    std::stable_sort(mCollisionsSortedByBC.begin(), mCollisionsSortedByBC.end(), [](const Collision& a, const Collision& b) { return a.globalBC < b.globalBC; });
+    mIsReadyForBCQueries = true;
+  }
+
+  // number of collisions with a given global BC (requires prepareBCQueries)
+  int numCollisionsInBC(int64_t globalBC) const
+  {
+    auto [iFirst, iEnd] = getSortedCollisionRangeInBC(globalBC);
+    return iEnd - iFirst;
+  }
+
+  // number of collisions in the ITS ROF of a given global BC, within its TF, including the collisions in this BC (requires prepareBCQueries)
+  // -1 if the ROF or TF parameters are not available (e.g. unanchored MC)
+  int numCollisionsInRof(int64_t globalBC)
+  {
+    if (!updateRofInfo(globalBC)) {
+      return -1;
+    }
+    return mLastRofNumCollisions;
+  }
+
+  // the ITS ROF of a given global BC is in UPC mode: no collisions in the ROF, or collisions reconstructed in the UPC mode (requires prepareBCQueries)
+  // false if the ROF or TF parameters are not available (e.g. unanchored MC)
+  bool isRofInUpcMode(int64_t globalBC)
+  {
+    if (!updateRofInfo(globalBC)) {
+      return false;
+    }
+    return mLastRofNumCollisions == 0 || mLastRofNumUpcCollisions > 0;
+  }
+
+  // occupancy wrt a BC (requires prepareBCQueries):
+  // collisions in this BC are excluded, the in-ROF veto on collisions with close vZ is not applied (no vZ)
+  Result calculateForBC(int64_t globalBC)
+  {
+    auto [iFirst, iEnd] = getSortedCollisionRangeInBC(globalBC);
+    return calculate(mCollisionsSortedByBC, globalBC, std::numeric_limits<float>::quiet_NaN(), iFirst - 1, iEnd);
+  }
+
+ private:
+  // occupancy wrt refGlobalBC (refVz is used for the in-ROF veto on collisions with close vZ, NaN = veto not applied)
+  // colls are scanned backward starting from index iBefore and forward starting from index iAfter
+  Result calculate(const std::vector<Collision>& colls, int64_t refGlobalBC, float refVz, int32_t iBefore, int32_t iAfter)
+  {
+    Result res;
+    const int32_t nColls = colls.size();
+    const int64_t tfId = getTFid(refGlobalBC);
+    const int64_t rofId = getRofId(refGlobalBC);
+    const int bcInTF = (refGlobalBC - mBcSOR) % mNBCsPerTF;
+    // info for occupancy in +/- windows is available (i.e. the reference is not too close to the TF borders), 10 BCs is margin
+    const bool isFullInfoForOccupancy = ((bcInTF - 10) * bcNS > -mTimeWinMinNS) && ((mNBCsPerTF - 10 - bcInTF) * bcNS > mTimeWinMaxNS); // o2-linter: disable=magic-number (margin in BCs)
+    // collisions within the time window can be close to the TF end => switch to FT0C-based estimate for them
+    const bool canHaveAssocCollsWithinLastDriftTime = (mNBCsPerTF - bcInTF < 4000 * 2); // o2-linter: disable=magic-number (BCs within last drift time window)
+
+    // ### in-ROF occupancy
+    int nITS567tracksForSameRofVetoStrict = 0;    // to veto events with other collisions in the same ITS ROF
+    int nCollsInRofWithFT0CAboveVetoStandard = 0; // to veto events with other collisions in the same ITS ROF, with per-collision multiplicity above threshold
+    int nITS567tracksForRofVetoOnCloseVz = 0;     // to veto events with nearby collisions with close vZ
+    auto addCollInSameRof = [&](const Collision& coll) {
+      nITS567tracksForSameRofVetoStrict += coll.nTracksITS567;
+      if (coll.ampFT0C > mFT0CamplCutVetoOnCollInROF)
+        nCollsInRofWithFT0CAboveVetoStandard++;
+      if (std::fabs(coll.vZ - refVz) < mEpsilonVzDiffVetoInROF)
+        nITS567tracksForRofVetoOnCloseVz += coll.nTracksITS567;
+    };
+    // collisions in the same TF and ROF before and after the reference
+    for (int32_t i = iBefore; i >= 0; i--) {
+      int64_t thisBC = colls[i].globalBC;
+      if (getTFid(thisBC) != tfId || getRofId(thisBC) != rofId)
+        break;
+      addCollInSameRof(colls[i]);
+    }
+    for (int32_t i = iAfter; i < nColls; i++) {
+      int64_t thisBC = colls[i].globalBC;
+      if (getTFid(thisBC) != tfId || getRofId(thisBC) != rofId)
+        break;
+      addCollInSameRof(colls[i]);
+    }
+    res.noCollInRofStrict = (nITS567tracksForSameRofVetoStrict == 0);
+    res.noCollInRofStandard = (nCollsInRofWithFT0CAboveVetoStandard == 0);
+    res.noCollInRofWithCloseVz = (nITS567tracksForRofVetoOnCloseVz == 0);
+
+    // ### occupancy in the previous ROF
+    float totalFT0amplInPrevROF = 0;
+    for (int32_t i = iBefore; i >= 0; i--) {
+      int64_t thisBC = colls[i].globalBC;
+      if (getTFid(thisBC) != tfId)
+        break;
+      int64_t thisRofId = getRofId(thisBC);
+      if (thisRofId == rofId - 1)
+        totalFT0amplInPrevROF += colls[i].ampFT0C;
+      else if (thisRofId < rofId - 1)
+        break;
+    }
+    // veto events if FT0C amplitude in previous ITS ROF is above threshold
+    res.noHighMultCollInPrevRof = (totalFT0amplInPrevROF < mFT0CamplCutVetoOnCollInROF);
+
+    // ### occupancy in the time window
+    int nITS567tracksInFullTimeWindow = 0;
+    float sumAmpFT0CInFullTimeWindow = 0;
+    int nITS567tracksForVetoNarrow = 0;      // to veto events with nearby collisions (narrow range)
+    int nITS567tracksForVetoStrict = 0;      // to veto events with nearby collisions
+    int nCollsWithFT0CAboveVetoStandard = 0; // to veto events with nearby collisions that have per-collision multiplicity above threshold
+    int iFirstRejectedByTFborderCut = -1;
+    int proxyTotalMultInTimeWin = 0;
+    mDeltaTimeMult.clear(); // (delta time in ns, proxy for N tracks) of collisions in the time window, for the median time
+    auto addCollInTimeWin = [&](int32_t i, float dtNS) {
+      const Collision& coll = colls[i];
+      mDeltaTimeMult.emplace_back(dtNS, coll.proxyNtracks);
+      proxyTotalMultInTimeWin = proxyTotalMultInTimeWin + static_cast<float>(coll.proxyNtracks); // int + float, as in the original std::accumulate over floats
+
+      float dt = dtNS / 1e3; // ns -> us
+      // counting tracks from other collisions in fixed time windows
+      if (std::fabs(dt) < mTimeRangeVetoOnCollNarrow)
+        nITS567tracksForVetoNarrow += coll.proxyNtracks;
+      if (std::fabs(dt) < mTimeRangeVetoOnCollStrict)
+        nITS567tracksForVetoStrict += coll.proxyNtracks;
+
+      // veto on high-mult collisions nearby, where artificial structures in the dt-occupancy plots are observed
+      if (dt > -4.0 && dt < 2.0 && coll.ampFT0C > mFT0CamplCutVetoOnCollInTimeRange) { // o2-linter: disable=magic-number (dt in us, time window for high-mult veto)
+        nCollsWithFT0CAboveVetoStandard++;
+      }
+
+      // check if we are close to TF borders => N ITS tracks is not reliable, and FT0C ampl will be used for occupancy estimation (see below)
+      if (coll.isRejectedByTFborderCut) {
+        if (iFirstRejectedByTFborderCut == -1)
+          iFirstRejectedByTFborderCut = i;
+        return;
+      }
+
+      // weighted occupancy calc:
+      if (isFullInfoForOccupancy) {
+        float wOccup = 1.;
+        if (mUseWeightsForOccupancy) {
+          wOccup = calcWeightForOccupancy(dt);
+        }
+        nITS567tracksInFullTimeWindow += wOccup * coll.proxyNtracks;
+        sumAmpFT0CInFullTimeWindow += wOccup * coll.ampFT0C;
+      }
+    };
+    // collisions in the time window before and after the reference
+    for (int32_t i = iBefore; i >= 0; i--) {
+      int64_t thisBC = colls[i].globalBC;
+      if (getTFid(thisBC) != tfId)
+        break;
+      float dt = (thisBC - refGlobalBC) * bcNS; // ns
+      if (dt < mTimeWinMinNS)
+        break;
+      addCollInTimeWin(i, dt);
+    }
+    for (int32_t i = iAfter; i < nColls; i++) {
+      int64_t thisBC = colls[i].globalBC;
+      if (getTFid(thisBC) != tfId)
+        break;
+      float dt = (thisBC - refGlobalBC) * bcNS; // ns
+      if (dt > mTimeWinMaxNS)
+        break;
+      addCollInTimeWin(i, dt);
+    }
+
+    // median time for the occupancy in the time window
+    std::sort(mDeltaTimeMult.begin(), mDeltaTimeMult.end()); // sorts by delta time
+    float sumMult = 0.0;
+    for (const auto& [dtNS, mult] : mDeltaTimeMult) {
+      sumMult += mult;
+      if (sumMult > proxyTotalMultInTimeWin / 2.0) {
+        res.medianTime = dtNS / 1e3; // ns -> us
+        break;
+      }
+    }
+    for (const auto& dtMult : mDeltaTimeMult) {
+      LOGP(debug, "dt={} mult={}", dtMult.first, dtMult.second);
+    }
+    LOGP(debug, "   --> median time = {}", res.medianTime);
+
+    // if some collisions in the time window are close to the TF border - take FT0C amplitude instead of nTracks, using TVX BCs
+    // starting from the BC of the first such collision (only if it is a TVX BC itself)
+    if (isFullInfoForOccupancy && canHaveAssocCollsWithinLastDriftTime && iFirstRejectedByTFborderCut >= 0) {
+      const int64_t firstGlobalBC = colls[iFirstRejectedByTFborderCut].globalBC;
+      auto it = std::lower_bound(mTVXBCsForTFBorderEstimate.begin(), mTVXBCsForTFBorderEstimate.end(), firstGlobalBC, [](const TVXBC& tvx, int64_t bc) { return tvx.globalBC < bc; });
+      if (it != mTVXBCsForTFBorderEstimate.end() && it->globalBC != firstGlobalBC) {
+        it = mTVXBCsForTFBorderEstimate.end(); // exact match required
+      }
+      for (; it != mTVXBCsForTFBorderEstimate.end(); ++it) {
+        int64_t thisFoundGlobalBC = it->globalBC;
+        if (getTFid(thisFoundGlobalBC) != tfId)
+          break;
+        float dt = (thisFoundGlobalBC - refGlobalBC) * bcNS; // ns
+        if (dt > mTimeWinMaxNS)
+          break;
+        float multT0C = it->ampFT0C;
+        if (multT0C > 50.) // o2-linter: disable=magic-number (multiplicity threshold for occupancy calc)
+        {
+          float wOccup = 1.;
+          if (mUseWeightsForOccupancy) {
+            wOccup = calcWeightForOccupancy(dt / 1e3); // ns -> us
+          }
+          nITS567tracksInFullTimeWindow += wOccup * multT0C / 10.;
+          sumAmpFT0CInFullTimeWindow += wOccup * multT0C;
+        }
+      }
+    }
+
+    // protection against TF borders
+    if (!isFullInfoForOccupancy) { // occupancy in undefined (too close to TF borders)
+      nITS567tracksInFullTimeWindow = -1;
+      sumAmpFT0CInFullTimeWindow = -1;
+    }
+    res.nTracksITS567inTimeWin = nITS567tracksInFullTimeWindow; // occupancy by a sum of number of ITS tracks (without the reference collision)
+    res.sumAmpFT0CinTimeWin = sumAmpFT0CInFullTimeWindow;       // occupancy by a sum of FT0C amplitudes (without the reference collision)
+
+    // occupancy flags based on nearby collisions
+    res.noCollInTimeRangeNarrow = (nITS567tracksForVetoNarrow == 0);
+    res.noCollInTimeRangeStrict = (nITS567tracksForVetoStrict == 0);
+    res.noCollInTimeRangeStandard = (nCollsWithFT0CAboveVetoStandard == 0 && nITS567tracksForVetoNarrow == 0);
+    return res;
+  }
+
+  // collisions in the ITS ROF of a given global BC (same ROF convention as the in-ROF vetoes, cut at the TF borders):
+  // the result for the last ROF is kept, since consecutive queries are often in the same ROF; false if the ROF or TF parameters are not available
+  bool updateRofInfo(int64_t globalBC)
+  {
+    if (mRofLength <= 0 || mNBCsPerTF <= 0) {
+      return false;
+    }
+    const int64_t rofId = getRofId(globalBC);
+    const int64_t tfId = getTFid(globalBC);
+    if (rofId != mLastRofId || tfId != mLastRofTfId) {
+      // BC range [rofStart, rofEnd) of the ROF, cut at the TF borders
+      const int64_t tfStart = mBcSOR + tfId * mNBCsPerTF;
+      const int64_t rofStart = std::max(rofId * mRofLength + mRofOffset - nBCsPerOrbit, tfStart);
+      const int64_t rofEnd = std::min(rofId * mRofLength + mRofOffset - nBCsPerOrbit + mRofLength, tfStart + mNBCsPerTF);
+      auto isBefore = [](const Collision& coll, int64_t bc) { return coll.globalBC < bc; };
+      auto itFirst = std::lower_bound(mCollisionsSortedByBC.begin(), mCollisionsSortedByBC.end(), rofStart, isBefore);
+      auto itEnd = rofEnd > rofStart ? std::lower_bound(itFirst, mCollisionsSortedByBC.end(), rofEnd, isBefore) : itFirst;
+      mLastRofId = rofId;
+      mLastRofTfId = tfId;
+      mLastRofNumCollisions = static_cast<int>(itEnd - itFirst);
+      mLastRofNumUpcCollisions = static_cast<int>(std::count_if(itFirst, itEnd, [](const Collision& coll) { return coll.isUpcMode; }));
+    }
+    return true;
+  }
+
+  // index range [first, end) of the collisions with a given global BC in mCollisionsSortedByBC
+  std::pair<int32_t, int32_t> getSortedCollisionRangeInBC(int64_t globalBC) const
+  {
+    auto itFirst = std::lower_bound(mCollisionsSortedByBC.begin(), mCollisionsSortedByBC.end(), globalBC, [](const Collision& coll, int64_t bc) { return coll.globalBC < bc; });
+    auto itEnd = std::upper_bound(itFirst, mCollisionsSortedByBC.end(), globalBC, [](int64_t bc, const Collision& coll) { return bc < coll.globalBC; });
+    return {static_cast<int32_t>(itFirst - mCollisionsSortedByBC.begin()), static_cast<int32_t>(itEnd - mCollisionsSortedByBC.begin())};
+  }
+
+  std::vector<Collision> mCollisions;           // one entry per collision, same order as in the collision table
+  std::vector<Collision> mCollisionsSortedByBC; // copy of mCollisions sorted by global BC, for queries wrt BCs
+  bool mIsReadyForBCQueries = false;            // mCollisionsSortedByBC is prepared for the current collisions
+  int64_t mLastRofId = -1;                      // last ROF queried in updateRofInfo (-1: none)
+  int64_t mLastRofTfId = -1;                    // TF of the last ROF queried
+  int mLastRofNumUpcCollisions = 0;             // number of collisions reconstructed in the UPC mode in the last ROF queried
+  int mLastRofNumCollisions = 0;                // number of collisions in the last ROF queried
+
+  struct TVXBC {
+    int64_t globalBC = 0; // global BC of a colliding BC with TVX
+    float ampFT0C = -1;   // FT0C amplitude in this BC, -1 if there is no FT0
+  };
+  // colliding BCs with TVX, also without a reconstructed collision, in increasing order of global BC:
+  // used near TF ends, where collisions are not reliably reconstructed and the occupancy is estimated from FT0C
+  std::vector<TVXBC> mTVXBCsForTFBorderEstimate;
+
+  int64_t mBcSOR = -1;                       // global bc of the start of the first orbit
+  int64_t mNBCsPerTF = -1;                   // duration of TF in bcs
+  int mRofOffset = -1;                       // ITS ROF offset, in bc
+  int mRofLength = -1;                       // ITS ROF length, in bc
+  float mTimeWinMinNS = 0;                   // time window for the occupancy calculation, ns
+  float mTimeWinMaxNS = 0;                   // time window for the occupancy calculation, ns
+  float mTimeRangeVetoOnCollNarrow = 0;      // us
+  float mTimeRangeVetoOnCollStrict = 0;      // us
+  int mFT0CamplCutVetoOnCollInTimeRange = 0; // max FT0C amplitude for each nearby collision in the time range
+  float mFT0CamplCutVetoOnCollInROF = 0;     // max FT0C amplitude for each nearby collision in the ITS ROF
+  float mEpsilonVzDiffVetoInROF = 0;         // min distance in z to nearby collisions inside the ITS ROF, cm
+  bool mUseWeightsForOccupancy = true;       // use delta-time weights for the occupancy estimators
+
+  std::vector<std::pair<float, float>> mDeltaTimeMult; // buffer for the median time calculation (reused to avoid allocations)
+
+  int64_t getTFid(int64_t globalBC) const { return (globalBC - mBcSOR) / mNBCsPerTF; }
+  int64_t getRofId(int64_t globalBC) const { return (globalBC + nBCsPerOrbit - mRofOffset) / mRofLength; }
+}; // end OccupancyCalculator
+
+// EventSelectionModule
 class EventSelectionModule
 {
  public:
-  EventSelectionModule()
-  {
-    // constructor
-  }
+  EventSelectionModule() = default;
 
   int run3min = 500000;
   int lastRun = -1;                     // last run number (needed to access ccdb only if run!=lastRun)
   std::bitset<nBCsPerOrbit> bcPatternB; // bc pattern of colliding bunches
-  std::vector<int> bcsPattern;          // pattern of colliding BCs
 
-  int64_t bcSOR = -1;                   // global bc of the start of the first orbit
-  int64_t nBCsPerTF = -1;               // duration of TF in bcs, should be 128*3564 or 32*3564
-  int rofOffset = -1;                   // ITS ROF offset, in bc
-  int rofLength = -1;                   // ITS ROF length, in bc
-  std::string strLPMProductionTag = ""; // MC production tag to be retrieved from AO2D metadata
+  int64_t bcSOR = -1;              // global bc of the start of the first orbit
+  int64_t nBCsPerTF = -1;          // duration of TF in bcs, should be 128*3564 or 32*3564
+  int rofOffset = -1;              // ITS ROF offset, in bc
+  int rofLength = -1;              // ITS ROF length, in bc
+  std::string strLPMProductionTag; // MC production tag to be retrieved from AO2D metadata
 
   // temporary (?) parameterizations for light ion runs
   int runLightIons = -1;
@@ -635,18 +1035,17 @@ class EventSelectionModule
   std::vector<float> diffVzParMean;  // parameterization for mean of diff vZ by FT0 vs by tracks
   std::vector<float> diffVzParSigma; // parameterization for stddev of diff vZ by FT0 vs by tracks
 
-  int32_t findClosest(const int64_t globalBC, const std::map<int64_t, int32_t>& bcs)
+  // first colliding BC (in ascending order) within +/- maxDiff of localBC, or -1 if none
+  int32_t findBCinPattern(int32_t localBC, int32_t maxDiff = 20) const // o2-linter: disable=magic-number (max BC difference to match pattern)
   {
-    auto it = bcs.lower_bound(globalBC);
-    int64_t bc1 = it->first;
-    int32_t index1 = it->second;
-    if (it != bcs.begin())
-      --it;
-    int64_t bc2 = it->first;
-    int32_t index2 = it->second;
-    int64_t dbc1 = std::abs(bc1 - globalBC);
-    int64_t dbc2 = std::abs(bc2 - globalBC);
-    return (dbc1 <= dbc2) ? index1 : index2;
+    int32_t first = std::max(0, localBC - maxDiff);
+    int32_t last = std::min(nBCsPerOrbit - 1, localBC + maxDiff);
+    for (int32_t b = first; b <= last; b++) {
+      if (bcPatternB[b]) {
+        return b;
+      }
+    }
+    return -1;
   }
 
   // helper function to find median time in the vector of TOF or TRD-track times
@@ -687,23 +1086,15 @@ class EventSelectionModule
     return bestGlobalBC;
   }
 
-  float calcWeightForOccupancy(float dt)
-  {
-    float wOccup = 0;
-    if (dt >= -40 && dt < -5)                     // collisions in the past                    // o2-linter: disable=magic-number
-      wOccup = 1. / 1225 * (dt + 40) * (dt + 40); // o2-linter: disable=magic-number
-    else if (dt >= -5 && dt < 15)                 // collisions near a given one           // o2-linter: disable=magic-number
-      wOccup = 1;
-    else if (dt >= 15 && dt < 40)              // collisions from the future            // o2-linter: disable=magic-number
-      wOccup = -0.4 / 25 * dt + 1.24;          // o2-linter: disable=magic-number
-    else if (dt >= 40 && dt < 100)             // collisions from the distant future   // o2-linter: disable=magic-number
-      wOccup = -0.4 / 60 * dt + 0.6 + 0.8 / 3; // o2-linter: disable=magic-number
-    return wOccup;
-  }
-
   // declaration of structs here
   // (N.B.: will be invisible to the outside, create your own copies)
-  o2::common::eventselection::evselConfigurables evselOpts;
+  o2::common::eventselection::EvselConfigurables evselOpts;
+
+  OccupancyCalculator occupancyCalc; // occupancy estimators and flags (keeps its buffers between DFs)
+
+  o2::common::eventselection::BcOccConfigurables bcoccOpts;
+  o2::common::eventselection::BcOccAllConfigurables bcoccAllOpts;
+  bool isOccupancyInputReady = false; // occupancy inputs are filled for the current DF (by processRun3)
 
   template <typename TContext, typename TEvSelOpts, typename THistoRegistry, typename TMetadataInfo>
   void init(TContext& context, TEvSelOpts const& external_evselopts, THistoRegistry& histos, TMetadataInfo const& metadataInfo)
@@ -712,8 +1103,14 @@ class EventSelectionModule
     evselOpts = external_evselopts;
 
     if (evselOpts.amIneeded.value < 0) {
-      enableFlagIfTableRequired(context, "EvSels", evselOpts.amIneeded.value);
-      if (evselOpts.amIneeded.value == 0) {
+      o2::common::core::enableFlagIfTableRequired(context, "EvSels", evselOpts.amIneeded.value);
+      int bcOccNeeded = -1, bcOccAllNeeded = -1;
+      o2::common::core::enableFlagIfTableRequired(context, "BcOccs", bcOccNeeded);
+      o2::common::core::enableFlagIfTableRequired(context, "BcOccsAll", bcOccAllNeeded);
+      if (evselOpts.amIneeded.value == 0 && (bcOccNeeded == 1 || bcOccAllNeeded == 1)) {
+        evselOpts.amIneeded.value = 1;
+        LOGF(info, "Event Selection / Autodetecting for aod::EvSels: not required, but BcOccs or BcOccsAll needed. Will generate.");
+      } else if (evselOpts.amIneeded.value == 0) {
         LOGF(info, "Event Selection / Autodetecting for aod::EvSels: not required, won't generate.");
         return;
       } else {
@@ -738,6 +1135,36 @@ class EventSelectionModule
     histos.add("eventselection/hColCounterAcc", "", framework::kTH1D, {{1, 0., 1.}});
   }
 
+  template <typename TContext, typename TBcOccOpts>
+  void initBcOccupancy(TContext& context, TBcOccOpts const& external_bcoccopts)
+  {
+    // read in configurations from the task where it's used
+    bcoccOpts = external_bcoccopts;
+    if (bcoccOpts.amIneeded.value < 0) {
+      o2::common::core::enableFlagIfTableRequired(context, "BcOccs", bcoccOpts.amIneeded.value);
+      if (bcoccOpts.amIneeded.value == 0) {
+        LOGF(info, "BC occupancy / Autodetecting for aod::BcOccs: not required, won't generate.");
+      } else {
+        LOGF(info, "BC occupancy / Autodetecting for aod::BcOccs: subscription present, will generate.");
+      }
+    }
+  }
+
+  template <typename TContext, typename TBcOccAllOpts>
+  void initBcOccupancyAll(TContext& context, TBcOccAllOpts const& external_bcoccallopts)
+  {
+    // read in configurations from the task where it's used
+    bcoccAllOpts = external_bcoccallopts;
+    if (bcoccAllOpts.amIneeded.value < 0) {
+      o2::common::core::enableFlagIfTableRequired(context, "BcOccsAll", bcoccAllOpts.amIneeded.value);
+      if (bcoccAllOpts.amIneeded.value == 0) {
+        LOGF(info, "BC occupancy (all BCs) / Autodetecting for aod::BcOccsAll: not required, won't generate.");
+      } else {
+        LOGF(info, "BC occupancy (all BCs) / Autodetecting for aod::BcOccsAll: subscription present, will generate.");
+      }
+    }
+  }
+
   //__________________________________________________
   template <typename TCCDB, typename TTimestamps, typename TBCs>
   bool configure(TCCDB& ccdb, TTimestamps const& timestamps, TBCs const& bcs)
@@ -749,7 +1176,10 @@ class EventSelectionModule
     // extract bc pattern from CCDB for data or anchored MC only
     if (run != lastRun && run >= run3min) {
       lastRun = run;
-      auto runInfo = o2::parameters::AggregatedRunInfo::buildAggregatedRunInfo(o2::ccdb::BasicCCDBManager::instance(), run, strLPMProductionTag);
+      auto runInfo = (!evselOpts.isMC) ? o2::parameters::AggregatedRunInfo::buildAggregatedRunInfo(o2::ccdb::BasicCCDBManager::instance(), run)
+                                       : o2::parameters::AggregatedRunInfo::buildAggregatedRunInfo(o2::ccdb::BasicCCDBManager::instance(), run, strLPMProductionTag);
+      LOGP(info, "EventSelectionModule: isMC = {}, NumberOfOrbitsPerTF extracted from AggregatedRunInfo = {}", (bool)evselOpts.isMC, runInfo.orbitsPerTF);
+
       // first bc of the first orbit
       bcSOR = runInfo.orbitSOR * nBCsPerOrbit;
       // duration of TF in bcs
@@ -757,14 +1187,24 @@ class EventSelectionModule
       // colliding bc pattern
       int64_t ts = timestamps[0];
 
-      // getForTimeStamp replaced with getSpecific to set metadata to zero
-      // avoids crash related to specific run number
-      auto grplhcif = ccdb->template getSpecific<o2::parameters::GRPLHCIFData>("GLO/Config/GRPLHCIF", ts);
-      bcPatternB = grplhcif->getBunchFilling().getBCPattern();
-      bcsPattern = grplhcif->getBunchFilling().getFilledBCs();
+      // GRPLHCIF is taken from AggregatedRunInfo (fetched at mid-run, without metadata)
+      bcPatternB = runInfo.grpLHC->getBunchFilling().getBCPattern();
       if (runLightIons >= 0) {
-        for (uint32_t i = 0; i < bcsPattern.size(); i++)
-          LOGP(debug, "bcsPattern: i={} bc={}", i, bcsPattern.at(i));
+        for (int32_t b = 0; b < nBCsPerOrbit; b++) {
+          if (bcPatternB[b]) {
+            LOGP(debug, "bcPatternB: colliding bc={}", b);
+          }
+        }
+      }
+
+      // TEMPORARY cross-check: compare with GRPLHCIF fetched at the timestamp of the first BC (previous approach).
+      // Must stay after the copy above: this fetch may replace the cached object runInfo.grpLHC points to.
+      // getSpecific (instead of getForTimeStamp) sets metadata to zero, avoids crash related to specific run number
+      auto grplhcifTs = ccdb->template getSpecific<o2::parameters::GRPLHCIFData>("GLO/Config/GRPLHCIF", ts);
+      if (grplhcifTs->getBunchFilling().getBCPattern() != bcPatternB) {
+        LOGP(error, "EventSelectionModule: bcPatternB mismatch for run {}: runInfo.grpLHC (mid-run) vs GRPLHCIF at ts={}", run, ts);
+      } else {
+        LOGP(info, "EventSelectionModule: bcPatternB cross-check OK for run {} (ts={})", run, ts);
       }
 
       // extract ITS ROF parameters
@@ -774,7 +1214,7 @@ class EventSelectionModule
       LOGP(debug, "ITS ROF Offset={} ITS ROF Length={}", rofOffset, rofLength);
 
       // special treatment of light ion runs
-      if (lastRun >= 564356 && lastRun <= 564472) {
+      if (lastRun >= 564356 && lastRun <= 564472) { // o2-linter: disable=magic-number (light ion run range)
         for (uint32_t i = 0; i < sizeof(runListLightIons) / sizeof(*runListLightIons); i++) {
           if (runListLightIons[i] == lastRun) {
             runLightIons = lastRun;
@@ -784,10 +1224,10 @@ class EventSelectionModule
             diffVzParMean = *parMeans;
             diffVzParSigma = *parSigmas;
             LOGP(info, ">>> special treatment for diffVz for light ion run {}", runLightIons);
-            for (int i = 0; i < 5; i++)
-              LOGP(info, " mean par {} = {}", i, diffVzParMean[i]);
-            for (int i = 0; i < 5; i++)
-              LOGP(info, " sigma par {} = {}", i, diffVzParSigma[i]);
+            for (size_t j = 0; j < diffVzParMean.size(); j++)
+              LOGP(info, " mean par {} = {}", j, diffVzParMean[j]);
+            for (size_t j = 0; j < diffVzParSigma.size(); j++)
+              LOGP(info, " sigma par {} = {}", j, diffVzParSigma[j]);
             break;
           }
         }
@@ -857,25 +1297,25 @@ class EventSelectionModule
       }
 
       // TODO introduce array of sel[0]... sel[8] or similar?
-      bool sel8 = bitcheck64(selection, aod::evsel::kIsBBT0A) && bitcheck64(selection, aod::evsel::kIsBBT0C); // TODO apply other cuts for sel8
-      bool sel1 = bitcheck64(selection, aod::evsel::kIsINT1);
-      sel1 = sel1 && bitcheck64(selection, aod::evsel::kNoBGV0A);
-      sel1 = sel1 && bitcheck64(selection, aod::evsel::kNoBGV0C);
-      sel1 = sel1 && bitcheck64(selection, aod::evsel::kNoTPCLaserWarmUp);
-      sel1 = sel1 && bitcheck64(selection, aod::evsel::kNoTPCHVdip);
+      bool sel8 = BITCHECK64(selection, aod::evsel::kIsBBT0A) && BITCHECK64(selection, aod::evsel::kIsBBT0C); // TODO apply other cuts for sel8
+      bool sel1 = BITCHECK64(selection, aod::evsel::kIsINT1);
+      sel1 = sel1 && BITCHECK64(selection, aod::evsel::kNoBGV0A);
+      sel1 = sel1 && BITCHECK64(selection, aod::evsel::kNoBGV0C);
+      sel1 = sel1 && BITCHECK64(selection, aod::evsel::kNoTPCLaserWarmUp);
+      sel1 = sel1 && BITCHECK64(selection, aod::evsel::kNoTPCHVdip);
 
       // INT1 (SPDFO>0 | V0A | V0C) minimum bias trigger logic used in pp2010 and pp2011
       bool isINT1period = bc.runNumber() <= 136377 || (bc.runNumber() >= 144871 && bc.runNumber() <= 159582); // o2-linter: disable=magic-number (magic run numbers)
 
       // fill counters
-      if (evselOpts.isMC == 1 || (!isINT1period && bitcheck(alias, kINT7)) || (isINT1period && bitcheck(alias, kINT1))) {
+      if (evselOpts.isMC == 1 || (!isINT1period && BITCHECK(alias, kINT7)) || (isINT1period && BITCHECK(alias, kINT1))) {
         histos.template get<TH1>(HIST("eventselection/hColCounterAll"))->Fill(Form("%d", bc.runNumber()), 1);
         if ((!isINT1period && sel7) || (isINT1period && sel1)) {
           histos.template get<TH1>(HIST("eventselection/hColCounterAcc"))->Fill(Form("%d", bc.runNumber()), 1);
         }
       }
 
-      evsel(alias, selection, rct, sel7, sel8, foundBC, foundFT0, foundFV0, foundFDD, foundZDC, 0, 0);
+      evsel(alias, selection, rct, sel7, sel8, foundBC, foundFT0, foundFV0, foundFDD, foundZDC, 0, 0, 0);
     }
   } // end processRun2
 
@@ -883,6 +1323,7 @@ class EventSelectionModule
   template <typename TCCDB, typename THistoRegistry, typename TBCs, typename TCollisions, typename TPVTracks, typename TFT0s, typename TSlicecache, typename TTimestamps, typename TBcSelBuffer, typename TEvselCursor>
   void processRun3(TCCDB const& ccdb, THistoRegistry& histos, TBCs const& bcs, TCollisions const& cols, TPVTracks const& pvTracks, TFT0s const& ft0s, TSlicecache& cache, TTimestamps const& timestamps, TBcSelBuffer const& bcselbuffer, TEvselCursor& evsel)
   {
+    isOccupancyInputReady = false;
     if (evselOpts.amIneeded.value == 0) {
       return; // dummy process
     }
@@ -907,7 +1348,7 @@ class EventSelectionModule
       }
 
       auto selection = bcselbuffer[bc.globalIndex()].selection;
-      if (bitcheck64(selection, aod::evsel::kIsTriggerTVX)) {
+      if (BITCHECK64(selection, aod::evsel::kIsTriggerTVX)) {
         mapGlobalBcWithTVX[globalBC] = bc.globalIndex();
         mapGlobalBcVtxZ[globalBC] = bc.has_ft0() ? bc.ft0().posZ() : 0;
       }
@@ -924,13 +1365,10 @@ class EventSelectionModule
         int32_t foundFDD = bcselbuffer[bc.globalIndex()].foundFDDId;
         int32_t foundZDC = bcselbuffer[bc.globalIndex()].foundZDCId;
         uint32_t rct = 0;
-        evsel(bcselbuffer[bc.globalIndex()].alias, bcselbuffer[bc.globalIndex()].selection, rct, kFALSE, kFALSE, foundBC, foundFT0, foundFV0, foundFDD, foundZDC, -1, -1);
+        evsel(bcselbuffer[bc.globalIndex()].alias, bcselbuffer[bc.globalIndex()].selection, rct, kFALSE, kFALSE, foundBC, foundFT0, foundFV0, foundFDD, foundZDC, -1, -1, -1);
       }
       return;
     }
-    std::vector<int> vTracksITS567perColl(cols.size(), 0); // counter of tracks per collision for occupancy studies
-    std::vector<float> vAmpFT0CperColl(cols.size(), 0);    // amplitude FT0C per collision
-    std::vector<float> vCollVz(cols.size(), 0);            // vector with vZ positions for each collision
     std::vector<bool> vIsVertexITSTPC(cols.size(), 0);     // at least one of vertex contributors is ITS-TPC track
     std::vector<bool> vIsVertexTOFmatched(cols.size(), 0); // at least one of vertex contributors is matched to TOF
     std::vector<bool> vIsVertexTRDmatched(cols.size(), 0); // at least one of vertex contributors is matched to TRD
@@ -946,6 +1384,7 @@ class EventSelectionModule
     std::vector<bool> vIsVertexTPC(cols.size(), 0);
     std::vector<bool> vIsVertexHighPtTPC(cols.size(), 0);
     std::vector<int> vNcontributors(cols.size(), 0);
+    std::vector<int> vNumTracksITS567(cols.size(), 0);
     std::vector<float> vWeightedTimesTPCnoTOFnoTRD(cols.size(), 0);
     std::vector<float> vWeightedSigmaTPCnoTOFnoTRD(cols.size(), 0);
 
@@ -956,8 +1395,6 @@ class EventSelectionModule
     // first loop to match collisions to TVX, also extract other per-collision information for further use
     for (const auto& col : cols) {
       int32_t colIndex = col.globalIndex();
-      vCollVz[colIndex] = col.posZ();
-
       vTrackTimesTOF.clear();
       vTrackTimesTRDnoTOF.clear();
       int nPvTracksTPCnoTOFnoTRD = 0;
@@ -966,8 +1403,8 @@ class EventSelectionModule
       float sumTime = 0, sumW = 0, sumHighPtTime = 0, sumHighPtW = 0;
       for (const auto& track : colPvTracks) {
         float trackTime = track.trackTime();
-        if (track.itsNCls() >= 5) // o2-linter: disable=magic-number (indeed counting layers 5 6 7)
-          vTracksITS567perColl[colIndex]++;
+        if (track.itsNCls() >= 5) // o2-linter: disable=magic-number (number of ITS clusters >=5)
+          vNumTracksITS567[colIndex]++;
         if (track.hasTRD())
           vIsVertexTRDmatched[colIndex] = 1;
         if (track.hasTPC())
@@ -1011,15 +1448,10 @@ class EventSelectionModule
       // alternative collision-BC matching (currently: test mode, the aim is to improve pileup rejection)
       if (runLightIons >= 0) {
         foundGlobalBC = globalBC;
-        // find closest nominal bc in pattern
-        for (uint32_t i = 0; i < bcsPattern.size(); i++) {
-          int32_t localBC = globalBC % nBCsPerOrbit;
-          int32_t bcFromPattern = bcsPattern.at(i);
-          int64_t bcDiff = bcFromPattern - localBC;
-          if (std::abs(bcDiff) <= 20) {
-            foundGlobalBC = (globalBC / nBCsPerOrbit) * nBCsPerOrbit + bcFromPattern;
-            break; // the bc in pattern is found
-          }
+        // find nominal bc in pattern
+        int32_t bcFromPattern = findBCinPattern(globalBC % nBCsPerOrbit);
+        if (bcFromPattern >= 0) { // the bc in pattern is found
+          foundGlobalBC = (globalBC / nBCsPerOrbit) * nBCsPerOrbit + bcFromPattern;
         }
 
         // matched with TOF --> precise time, match to TVX, but keep the nominal foundGlobalBC from pattern
@@ -1042,27 +1474,24 @@ class EventSelectionModule
               }
             }
           }
-        } // end of if TOF-matched vertex
-        else { // for non-TOF and low-mult vertices, consider nearby nominal bcs
-          int64_t meanBC = globalBC + TMath::Nint(sumHighPtTime / sumHighPtW / bcNS);
+          // end of if TOF-matched vertex
+        } else {
+          // for non-TOF and low-mult vertices, consider nearby nominal bcs
+          int64_t meanBC = globalBC + (sumHighPtW > 0 ? TMath::Nint(sumHighPtTime / sumHighPtW / bcNS) : 0);
           int64_t bestGlobalBC = findBestGlobalBC(meanBC, evselOpts.confSigmaBCforHighPtTracks, vNcontributors[colIndex], col.posZ(), mapGlobalBcVtxZ);
           if (bestGlobalBC > 0) {
             foundGlobalBC = bestGlobalBC;
-            // find closest nominal bc in pattern
-            for (uint32_t j = 0; j < bcsPattern.size(); j++) {
-              int32_t bcFromPatternBest = bcsPattern.at(j);
-              int64_t bcDiff = bcFromPatternBest - (bestGlobalBC % nBCsPerOrbit);
-              if (std::abs(bcDiff) <= 20) {
-                foundGlobalBC = (bestGlobalBC / nBCsPerOrbit) * nBCsPerOrbit + bcFromPatternBest;
-                break; // the bc in pattern is found
-              }
+            // find nominal bc in pattern
+            int32_t bcFromPatternBest = findBCinPattern(bestGlobalBC % nBCsPerOrbit);
+            if (bcFromPatternBest >= 0) { // the bc in pattern is found
+              foundGlobalBC = (bestGlobalBC / nBCsPerOrbit) * nBCsPerOrbit + bcFromPatternBest;
             }
             foundBCindex = mapGlobalBcWithTVX[bestGlobalBC];
           } else {                           // failed to find a proper TVX with small vZ difference
             foundBCindex = bc.globalIndex(); // keep original BC index
           }
         } // end of non-TOF matched vertices
-        //  sanitity check: if BC was not found
+        //  sanity check: if BC was not found
         if (foundBCindex == -1) {
           foundBCindex = bc.globalIndex();
         }
@@ -1089,7 +1518,7 @@ class EventSelectionModule
       } else if (nPvTracksHighPtTPCnoTOFnoTRD > 0) {
         // for collisions with high-pt ITSTPC-nonTOF-nonTRD tracks
         // search in 3*confSigmaBCforHighPtTracks range (3*4 bcs by default)
-        int64_t meanBC = globalBC + TMath::Nint(sumHighPtTime / sumHighPtW / bcNS);
+        int64_t meanBC = globalBC + (sumHighPtW > 0 ? TMath::Nint(sumHighPtTime / sumHighPtW / bcNS) : 0);
         int64_t bestGlobalBC = findBestGlobalBC(meanBC, evselOpts.confSigmaBCforHighPtTracks, vNcontributors[colIndex], col.posZ(), mapGlobalBcVtxZ);
         if (bestGlobalBC > 0) {
           foundGlobalBC = bestGlobalBC;
@@ -1136,281 +1565,33 @@ class EventSelectionModule
       }
     }
 
-    // pre-loop for occupancy calculation
-    std::vector<bool> vIsFullInfoForOccupancy(cols.size(), 0);               // info for occupancy in +/- windows is available (i.e. a given coll is not too close to the TF borders)
-    std::vector<bool> vIsCollAtROFborder(cols.size(), 0);                    // collision is close to ITS ROF border
-    std::vector<bool> vIsCollRejectedByTFborderCut(cols.size(), 0);          // helper vector with
-    std::vector<bool> vCanHaveAssocCollsWithinLastDriftTime(cols.size(), 0); // to see if for some collisions in the occupancy calc (that are close to TF border) we will switch to FT0C based occupancy estimation
-
-    const float timeWinOccupancyCalcMinNS = evselOpts.confTimeIntervalForOccupancyCalculationMin * 1e3; // ns
-    const float timeWinOccupancyCalcMaxNS = evselOpts.confTimeIntervalForOccupancyCalculationMax * 1e3; // ns
-
+    // fill per-collision inputs for the occupancy calculation
+    occupancyCalc.resetCollisions(cols.size()); // per-collision inputs for the occupancy calculation
     for (const auto& col : cols) {
       int32_t colIndex = col.globalIndex();
-      int64_t foundGlobalBC = vFoundGlobalBC[colIndex];
-      int bcInTF = (foundGlobalBC - bcSOR) % nBCsPerTF;
-      vIsFullInfoForOccupancy[colIndex] = ((bcInTF - 10) * bcNS > -timeWinOccupancyCalcMinNS) && ((nBCsPerTF - 10 - bcInTF) * bcNS > timeWinOccupancyCalcMaxNS) ? true : false; // 10 BCs is margin
-
-      int32_t foundBC = vFoundBCindex[colIndex];
-      auto bcselEntry = bcselbuffer[foundBC];
-      // check if we are close to ROF or TF borders => N tracks are not reliable, but FT0 can be used for occupancy estimation
-      if (!bitcheck64(bcselEntry.selection, aod::evsel::kNoITSROFrameBorder)) {
-        vIsCollAtROFborder[colIndex] = true;
-      }
-
-      if (!bitcheck64(bcselEntry.selection, aod::evsel::kNoTimeFrameBorder)) {
-        vIsCollRejectedByTFborderCut[colIndex] = true;
-      }
-      if (nBCsPerTF - bcInTF < 4000 * 2) {
-        vCanHaveAssocCollsWithinLastDriftTime[colIndex] = true;
-      }
-    }
-
-    // save indices of collisions for occupancy calculation (both in ROF and in time range)
-    std::vector<std::vector<int>> vCollsInSameITSROF;
-    std::vector<std::vector<int>> vCollsInPrevITSROF;
-    std::vector<std::vector<int>> vCollsInTimeWin;
-    std::vector<std::vector<float>> vTimeDeltaForColls; // delta time wrt a given collision
-    for (const auto& col : cols) {
-      int32_t colIndex = col.globalIndex();
-      int64_t foundGlobalBC = vFoundGlobalBC[colIndex];
-      auto bcselEntr = bcselbuffer[vFoundBCindex[colIndex]];
-      if (bcselEntr.foundFT0Id > -1) {
+      OccupancyCalculator::Collision& occupColl = occupancyCalc.collision(colIndex);
+      occupColl.vZ = col.posZ();
+      occupColl.nTracksITS567 = vNumTracksITS567[colIndex];
+      occupColl.globalBC = vFoundGlobalBC[colIndex];
+      const auto& bcselEntry = bcselbuffer[vFoundBCindex[colIndex]];
+      if (bcselEntry.foundFT0Id > -1) {
         // required: explicit ft0s table
-        auto foundFT0 = ft0s.rawIteratorAt(bcselEntr.foundFT0Id);
-        vAmpFT0CperColl[colIndex] = foundFT0.sumAmpC();
+        auto foundFT0 = ft0s.rawIteratorAt(bcselEntry.foundFT0Id);
+        occupColl.ampFT0C = foundFT0.sumAmpC();
       }
-
-      int64_t tfId = (foundGlobalBC - bcSOR) / nBCsPerTF;
-      int64_t rofId = (foundGlobalBC + nBCsPerOrbit - rofOffset) / rofLength;
-
-      // ### for in-ROF occupancy
-      std::vector<int> vAssocCollInSameROF;
-      // find all collisions in the same ROF before a given collision
-      int32_t minColIndex = colIndex - 1;
-      while (minColIndex >= 0) {
-        int64_t thisBC = vFoundGlobalBC[minColIndex];
-        // check if this is still the same TF
-        int64_t thisTFid = (thisBC - bcSOR) / nBCsPerTF;
-        if (thisTFid != tfId)
-          break;
-        // int thisRofIdInTF = (thisBC - rofOffset) / rofLength;
-        int64_t thisRofId = (thisBC + nBCsPerOrbit - rofOffset) / rofLength;
-
-        // check if we are within the same ROF
-        if (thisRofId != rofId)
-          break;
-        vAssocCollInSameROF.push_back(minColIndex);
-        minColIndex--;
-      }
-      // find all collisions in the same ROF after the current one
-      int32_t maxColIndex = colIndex + 1;
-      while (maxColIndex < cols.size()) {
-        int64_t thisBC = vFoundGlobalBC[maxColIndex];
-        int64_t thisTFid = (thisBC - bcSOR) / nBCsPerTF;
-        if (thisTFid != tfId)
-          break;
-        int64_t thisRofId = (thisBC + nBCsPerOrbit - rofOffset) / rofLength;
-        if (thisRofId != rofId)
-          break;
-        vAssocCollInSameROF.push_back(maxColIndex);
-        maxColIndex++;
-      }
-      vCollsInSameITSROF.push_back(vAssocCollInSameROF);
-
-      // ### bookkeep collisions in previous ROF
-      std::vector<int> vAssocCollInPrevROF;
-      minColIndex = colIndex - 1;
-      while (minColIndex >= 0) {
-        int64_t thisBC = vFoundGlobalBC[minColIndex];
-        // check if this is still the same TF
-        int64_t thisTFid = (thisBC - bcSOR) / nBCsPerTF;
-        if (thisTFid != tfId)
-          break;
-        int64_t thisRofId = (thisBC + nBCsPerOrbit - rofOffset) / rofLength;
-        if (thisRofId == rofId - 1)
-          vAssocCollInPrevROF.push_back(minColIndex);
-        else if (thisRofId < rofId - 1)
-          break;
-        minColIndex--;
-      }
-      vCollsInPrevITSROF.push_back(vAssocCollInPrevROF);
-
-      // ### for occupancy in time windows
-      std::vector<int> vAssocToThisCol;
-      std::vector<float> vCollsTimeDeltaWrtGivenColl;
-      // find all collisions in time window before the current one
-      minColIndex = colIndex - 1;
-      while (minColIndex >= 0) {
-        int64_t thisBC = vFoundGlobalBC[minColIndex];
-        // check if this is still the same TF
-        int64_t thisTFid = (thisBC - bcSOR) / nBCsPerTF;
-        if (thisTFid != tfId)
-          break;
-        float dt = (thisBC - foundGlobalBC) * bcNS; // ns
-        // check if we are within the chosen time range
-        if (dt < timeWinOccupancyCalcMinNS)
-          break;
-        vAssocToThisCol.push_back(minColIndex);
-        vCollsTimeDeltaWrtGivenColl.push_back(dt);
-        minColIndex--;
-      }
-      // find all collisions in time window after the current one
-      maxColIndex = colIndex + 1;
-      while (maxColIndex < cols.size()) {
-        int64_t thisBC = vFoundGlobalBC[maxColIndex];
-        int64_t thisTFid = (thisBC - bcSOR) / nBCsPerTF;
-        if (thisTFid != tfId)
-          break;
-        float dt = (thisBC - foundGlobalBC) * bcNS; // ns
-        if (dt > timeWinOccupancyCalcMaxNS)
-          break;
-        vAssocToThisCol.push_back(maxColIndex);
-        vCollsTimeDeltaWrtGivenColl.push_back(dt);
-        maxColIndex++;
-      }
-      vCollsInTimeWin.push_back(vAssocToThisCol);
-      vTimeDeltaForColls.push_back(vCollsTimeDeltaWrtGivenColl);
+      // check if we are close to ITS ROF borders => N ITS tracks is not reliable, and FT0C ampl can be used for occupancy estimation
+      // denominator for ampFT0C is the approximate conversion factor b/n FT0C ampl and number of PV tracks after cuts
+      occupColl.proxyNtracks = BITCHECK64(bcselEntry.selection, aod::evsel::kNoITSROFrameBorder) ? occupColl.nTracksITS567 : occupColl.ampFT0C / 10.;
+      occupColl.isRejectedByTFborderCut = !BITCHECK64(bcselEntry.selection, aod::evsel::kNoTimeFrameBorder);
+      occupColl.isUpcMode = (col.flags() & o2::dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) != 0;
     }
-
-    // perform the occupancy calculation per ITS ROF and also in the pre-defined time window
-    std::vector<int> vNumTracksITS567inFullTimeWin(cols.size(), 0); // counter of tracks in full time window for occupancy studies (excluding given event)
-    std::vector<float> vSumAmpFT0CinFullTimeWin(cols.size(), 0);    // sum of FT0C of tracks in full time window for occupancy studies (excluding given event)
-
-    std::vector<bool> vNoCollInTimeRangeStrict(cols.size(), 0);   // no collisions in a specified time range
-    std::vector<bool> vNoCollInTimeRangeNarrow(cols.size(), 0);   // no collisions in a specified time range (narrow)
-    std::vector<bool> vNoHighMultCollInTimeRange(cols.size(), 0); // no high-mult collisions in a specified time range
-
-    std::vector<bool> vNoCollInSameRofStrict(cols.size(), 0);      // to veto events with other collisions in the same ITS ROF
-    std::vector<bool> vNoCollInSameRofStandard(cols.size(), 0);    // to veto events with other collisions in the same ITS ROF, with per-collision multiplicity above threshold
-    std::vector<bool> vNoCollInSameRofWithCloseVz(cols.size(), 0); // to veto events with nearby collisions with close vZ
-    std::vector<bool> vNoHighMultCollInPrevRof(cols.size(), 0);    // veto events if FT0C amplitude in previous ITS ROF is above threshold
-
-    for (const auto& col : cols) {
-      int32_t colIndex = col.globalIndex();
-      float vZ = col.posZ();
-
-      // ### in-ROF occupancy
-      std::vector<int> vAssocCollInSameROF = vCollsInSameITSROF[colIndex];
-      int nITS567tracksForSameRofVetoStrict = 0;    // to veto events with other collisions in the same ITS ROF
-      int nCollsInRofWithFT0CAboveVetoStandard = 0; // to veto events with other collisions in the same ITS ROF, with per-collision multiplicity above threshold
-      int nITS567tracksForRofVetoOnCloseVz = 0;     // to veto events with nearby collisions with close vZ
-      for (uint32_t iCol = 0; iCol < vAssocCollInSameROF.size(); iCol++) {
-        int thisColIndex = vAssocCollInSameROF[iCol];
-        nITS567tracksForSameRofVetoStrict += vTracksITS567perColl[thisColIndex];
-        if (vAmpFT0CperColl[thisColIndex] > evselOpts.confFT0CamplCutVetoOnCollInROF)
-          nCollsInRofWithFT0CAboveVetoStandard++;
-        if (std::fabs(vCollVz[thisColIndex] - vZ) < evselOpts.confEpsilonVzDiffVetoInROF)
-          nITS567tracksForRofVetoOnCloseVz += vTracksITS567perColl[thisColIndex];
-      }
-      // in-ROF occupancy flags
-      vNoCollInSameRofStrict[colIndex] = (nITS567tracksForSameRofVetoStrict == 0);
-      vNoCollInSameRofStandard[colIndex] = (nCollsInRofWithFT0CAboveVetoStandard == 0);
-      vNoCollInSameRofWithCloseVz[colIndex] = (nITS567tracksForRofVetoOnCloseVz == 0);
-
-      // ### occupancy in previous ROF
-      std::vector<int> vAssocCollInPrevROF = vCollsInPrevITSROF[colIndex];
-      float totalFT0amplInPrevROF = 0;
-      for (uint32_t iCol = 0; iCol < vAssocCollInPrevROF.size(); iCol++) {
-        int thisColIndex = vAssocCollInPrevROF[iCol];
-        totalFT0amplInPrevROF += vAmpFT0CperColl[thisColIndex];
-      }
-      // veto events if FT0C amplitude in previous ITS ROF is above threshold
-      vNoHighMultCollInPrevRof[colIndex] = (totalFT0amplInPrevROF < evselOpts.confFT0CamplCutVetoOnCollInROF);
-
-      // ### occupancy in time windows
-      std::vector<int> vAssocToThisCol = vCollsInTimeWin[colIndex];
-      std::vector<float> vCollsTimeDeltaWrtGivenColl = vTimeDeltaForColls[colIndex];
-      int nITS567tracksInFullTimeWindow = 0;
-      float sumAmpFT0CInFullTimeWindow = 0;
-      int nITS567tracksForVetoNarrow = 0;      // to veto events with nearby collisions (narrow range) with per-collision multiplicity above threshold
-      int nITS567tracksForVetoStrict = 0;      // to veto events with nearby collisions
-      int nCollsWithFT0CAboveVetoStandard = 0; // to veto events with nearby collisions that have per-collision multiplicity above threshold
-      int colIndexFirstRejectedByTFborderCut = -1;
-      for (uint32_t iCol = 0; iCol < vAssocToThisCol.size(); iCol++) {
-        int thisColIndex = vAssocToThisCol[iCol];
-        float dt = vCollsTimeDeltaWrtGivenColl[iCol] / 1e3; // ns -> us
-
-        // check if we are close to ITS ROF borders => N ITS tracks is not reliable, and FT0C ampl can be used for occupancy estimation
-        // denominator for vAmpFT0CperColl is the approximate conversion factor b/n FT0C ampl and number of PV tracks after cuts
-        int nItsTracksAssocColl = !vIsCollAtROFborder[thisColIndex] ? vTracksITS567perColl[thisColIndex] : vAmpFT0CperColl[thisColIndex] / 10.;
-        // counting tracks from other collisions in fixed time windows
-        if (std::fabs(dt) < evselOpts.confTimeRangeVetoOnCollNarrow)
-          nITS567tracksForVetoNarrow += nItsTracksAssocColl;
-        if (std::fabs(dt) < evselOpts.confTimeRangeVetoOnCollStrict)
-          nITS567tracksForVetoStrict += nItsTracksAssocColl;
-
-        // veto on high-mult collisions nearby, where artificial structures in the dt-occupancy plots are observed
-        if (dt > -4.0 && dt < 2.0 && vAmpFT0CperColl[thisColIndex] > evselOpts.confFT0CamplCutVetoOnCollInTimeRange) { // dt in us // o2-linter: disable=magic-number
-          nCollsWithFT0CAboveVetoStandard++;
-        }
-
-        // check if we are close to TF borders => N ITS tracks is not reliable, and FT0C ampl will be used for occupancy estimation (a loop below)
-        if (vIsCollRejectedByTFborderCut[thisColIndex]) {
-          if (colIndexFirstRejectedByTFborderCut == -1)
-            colIndexFirstRejectedByTFborderCut = thisColIndex;
-          continue;
-        }
-
-        // weighted occupancy calc:
-        if (vIsFullInfoForOccupancy[colIndex]) {
-          float wOccup = 1.;
-          if (evselOpts.confUseWeightsForOccupancyVariable) {
-            // weighted occupancy
-            wOccup = calcWeightForOccupancy(dt);
-          }
-          nITS567tracksInFullTimeWindow += wOccup * nItsTracksAssocColl;
-          sumAmpFT0CInFullTimeWindow += wOccup * vAmpFT0CperColl[thisColIndex];
-        }
-      }
-
-      // if some associated collisions are close to TF border - take FT0C amplitude instead of nTracks, using BC table
-      if (vIsFullInfoForOccupancy[colIndex] && vCanHaveAssocCollsWithinLastDriftTime[colIndex] && colIndexFirstRejectedByTFborderCut >= 0) {
-        int64_t foundGlobalBC = vFoundGlobalBC[colIndex];
-        int64_t tfId = (foundGlobalBC - bcSOR) / nBCsPerTF;
-        std::map<int64_t, int32_t>::iterator it = mapGlobalBcWithTVX.find(vFoundGlobalBC[colIndexFirstRejectedByTFborderCut]);
-        while (it != mapGlobalBcWithTVX.end()) {
-          int64_t thisFoundGlobalBC = it->first;
-          int32_t thisFoundBCindex = it->second;
-          auto bc = bcs.iteratorAt(thisFoundBCindex);
-          int64_t thisTFid = (bc.globalBC() - bcSOR) / nBCsPerTF;
-          if (thisTFid != tfId)
-            break;
-
-          float dt = (thisFoundGlobalBC - foundGlobalBC) * bcNS; // ns
-          if (dt > timeWinOccupancyCalcMaxNS)
-            break;
-
-          float multT0C = -1;
-          if (bc.has_ft0()) {
-            multT0C = bc.ft0().sumAmpC();
-            float wOccup = 1.;
-            if (evselOpts.confUseWeightsForOccupancyVariable) {
-              wOccup = calcWeightForOccupancy(dt / 1e3); // ns -> us
-            }
-            if (multT0C > 50.) // multiplicity in TVX is non-negligible, take it into occupancy calc
-            {
-              nITS567tracksInFullTimeWindow += wOccup * multT0C / 10.;
-              sumAmpFT0CInFullTimeWindow += wOccup * multT0C;
-            }
-          }
-          it++;
-        }
-      }
-
-      // protection against TF borders
-      if (!vIsFullInfoForOccupancy[colIndex]) { // occupancy in undefined (too close to TF borders)
-        nITS567tracksInFullTimeWindow = -1;
-        sumAmpFT0CInFullTimeWindow = -1;
-      }
-
-      vNumTracksITS567inFullTimeWin[colIndex] = nITS567tracksInFullTimeWindow; // occupancy by a sum of number of ITS tracks (without a current collision)
-      vSumAmpFT0CinFullTimeWin[colIndex] = sumAmpFT0CInFullTimeWindow;         // occupancy by a sum of FT0C amplitudes (without a current collision)
-      // occupancy flags based on nearby collisions
-      vNoCollInTimeRangeNarrow[colIndex] = (nITS567tracksForVetoNarrow == 0);
-      vNoCollInTimeRangeStrict[colIndex] = (nITS567tracksForVetoStrict == 0);
-      vNoHighMultCollInTimeRange[colIndex] = (nCollsWithFT0CAboveVetoStandard == 0 && nITS567tracksForVetoNarrow == 0);
+    // colliding TVX BCs with their FT0C amplitude, for the occupancy estimation near TF borders
+    for (const auto& [globalBC, bcIndex] : mapGlobalBcWithTVX) {
+      auto bc = bcs.iteratorAt(bcIndex);
+      occupancyCalc.addTVXBC(globalBC, bc.has_ft0() ? bc.ft0().sumAmpC() : -1.f);
     }
+    occupancyCalc.configure(bcSOR, nBCsPerTF, rofOffset, rofLength, evselOpts);
+    isOccupancyInputReady = true;
 
     for (const auto& col : cols) {
       int32_t colIndex = col.globalIndex();
@@ -1422,6 +1603,9 @@ class EventSelectionModule
       int32_t foundFDD = bcselEntry.foundFDDId;
       int32_t foundZDC = bcselEntry.foundZDCId;
 
+      // occupancy estimators and flags wrt this collision
+      const OccupancyCalculator::Result occ = occupancyCalc.calculateForCollision(colIndex);
+
       // compare zVtx from FT0 and from PV
       bool isGoodZvtxFT0vsPV = 0;
       if (bcselEntry.foundFT0Id > -1) {
@@ -1432,13 +1616,13 @@ class EventSelectionModule
         } else { // special treatment of light ion runs
           float multT0A = bc.ft0().sumAmpA();
           float multT0C = bc.ft0().sumAmpC();
-          float T0M = multT0A + multT0C;
+          float multT0M = multT0A + multT0C;
           // calc mean at this T0 ampl.
-          float x = (T0M < 50 ? 50 : T0M);
-          double diffMean = diffVzParMean[0] + diffVzParMean[1] * pow(x, diffVzParMean[2]) + diffVzParMean[3] * pow(x, diffVzParMean[4]);
+          float x = (multT0M < 50 ? 50 : multT0M); // o2-linter: disable=magic-number (min T0M for mean parametrization)
+          double diffMean = diffVzParMean[0] + diffVzParMean[1] * std::pow(x, diffVzParMean[2]) + diffVzParMean[3] * std::pow(x, diffVzParMean[4]);
           // calc sigma at this T0 ampl.
-          x = (T0M < 20 ? 20 : (T0M > 1.2e4 ? 1.2e4 : T0M));
-          double diffSigma = diffVzParSigma[0] + diffVzParSigma[1] * pow(x, diffVzParSigma[2]) + diffVzParSigma[3] * pow(x, diffVzParSigma[4]);
+          x = (multT0M < 20 ? 20 : (multT0M > 1.2e4 ? 1.2e4 : multT0M)); // o2-linter: disable=magic-number (min/max T0M for sigma parametrization)
+          double diffSigma = diffVzParSigma[0] + diffVzParSigma[1] * std::pow(x, diffVzParSigma[2]) + diffVzParSigma[3] * std::pow(x, diffVzParSigma[4]);
           float nSigma = evselOpts.confLightIonsNsigmaOnVzDiff;
           float margin = evselOpts.confLightIonsMarginVzDiff;
           isGoodZvtxFT0vsPV = (diffVz > diffMean - nSigma * diffSigma - margin && diffVz < diffMean + nSigma * diffSigma + margin);
@@ -1460,14 +1644,14 @@ class EventSelectionModule
       selection |= isGoodZvtxFT0vsPV ? BIT(aod::evsel::kIsGoodZvtxFT0vsPV) : 0;
 
       // selection bits based on occupancy time pattern
-      selection |= vNoCollInTimeRangeNarrow[colIndex] ? BIT(aod::evsel::kNoCollInTimeRangeNarrow) : 0;
-      selection |= vNoCollInTimeRangeStrict[colIndex] ? BIT(aod::evsel::kNoCollInTimeRangeStrict) : 0;
-      selection |= vNoHighMultCollInTimeRange[colIndex] ? BIT(aod::evsel::kNoCollInTimeRangeStandard) : 0;
+      selection |= occ.noCollInTimeRangeNarrow ? BIT(aod::evsel::kNoCollInTimeRangeNarrow) : 0;
+      selection |= occ.noCollInTimeRangeStrict ? BIT(aod::evsel::kNoCollInTimeRangeStrict) : 0;
+      selection |= occ.noCollInTimeRangeStandard ? BIT(aod::evsel::kNoCollInTimeRangeStandard) : 0;
 
       // selection bits based on ITS in-ROF occupancy
-      selection |= vNoCollInSameRofStrict[colIndex] ? BIT(aod::evsel::kNoCollInRofStrict) : 0;
-      selection |= (vNoCollInSameRofStandard[colIndex] && vNoCollInSameRofWithCloseVz[colIndex]) ? BIT(aod::evsel::kNoCollInRofStandard) : 0;
-      selection |= vNoHighMultCollInPrevRof[colIndex] ? BIT(aod::evsel::kNoHighMultCollInPrevRof) : 0;
+      selection |= occ.noCollInRofStrict ? BIT(aod::evsel::kNoCollInRofStrict) : 0;
+      selection |= (occ.noCollInRofStandard && occ.noCollInRofWithCloseVz) ? BIT(aod::evsel::kNoCollInRofStandard) : 0;
+      selection |= occ.noHighMultCollInPrevRof ? BIT(aod::evsel::kNoHighMultCollInPrevRof) : 0;
 
       // copy rct flags from bcsel table
       uint32_t rct = bcselEntry.rct;
@@ -1475,14 +1659,18 @@ class EventSelectionModule
       // apply int7-like selections
       bool sel7 = 0;
 
-      // TODO apply other cuts for sel8
-      // TODO introduce sel1 etc?
+      // Combination of bits for Run 3 event selection decisions
+      // TODO apply other cuts for sel8?
       // TODO introduce array of sel[0]... sel[8] or similar?
-      bool sel8 = bitcheck64(bcselEntry.selection, aod::evsel::kIsTriggerTVX) && bitcheck64(bcselEntry.selection, aod::evsel::kNoTimeFrameBorder) && bitcheck64(bcselEntry.selection, aod::evsel::kNoITSROFrameBorder);
+      bool sel8 = false;
+      if (lastRun < 568873 || lastRun >= 572103) // o2-linter: disable=magic-number (pre-2026 and Pb-Pb 2026 (data & MC): require all three bits: TVX, TF and ROF border cuts)
+        sel8 = BITCHECK64(bcselEntry.selection, aod::evsel::kIsTriggerTVX) && BITCHECK64(bcselEntry.selection, aod::evsel::kNoTimeFrameBorder) && BITCHECK64(bcselEntry.selection, aod::evsel::kNoITSROFrameBorder);
+      else // for pp 2026: sel8 without kNoITSROFrameBorder bit, because the cross-ROF reconstruction for ITS will be On (the switch by a runNumber is a temporary solution)
+        sel8 = BITCHECK64(bcselEntry.selection, aod::evsel::kIsTriggerTVX) && BITCHECK64(bcselEntry.selection, aod::evsel::kNoTimeFrameBorder);
 
       // fill counters
       histos.template get<TH1>(HIST("eventselection/hColCounterAll"))->Fill(Form("%d", bc.runNumber()), 1);
-      if (bitcheck64(bcselEntry.selection, aod::evsel::kIsTriggerTVX)) {
+      if (BITCHECK64(bcselEntry.selection, aod::evsel::kIsTriggerTVX)) {
         histos.template get<TH1>(HIST("eventselection/hColCounterTVX"))->Fill(Form("%d", bc.runNumber()), 1);
       }
       if (sel8) {
@@ -1490,18 +1678,125 @@ class EventSelectionModule
       }
 
       evsel(alias, selection, rct, sel7, sel8, foundBC, foundFT0, foundFV0, foundFDD, foundZDC,
-            vNumTracksITS567inFullTimeWin[colIndex], vSumAmpFT0CinFullTimeWin[colIndex]);
+            occ.nTracksITS567inTimeWin, occ.sumAmpFT0CinTimeWin, occ.medianTime);
     }
   } // end processRun3
+
+  //__________________________________________________
+  // occupancy wrt BCs (aod::BcOccs), to be called after processRun3 for the same DF (uses the occupancy inputs filled there)
+  // one entry per BC; for BCs without calculated occupancy: occupancies -1, median time 0, flags 0
+  template <typename TBCs, typename TBcSelBuffer, typename TBcOccCursor>
+  void processRun3BcOccupancy(TBCs const& bcs, TBcSelBuffer const& bcselbuffer, TBcOccCursor& bcocc)
+  {
+    if (bcoccOpts.amIneeded.value == 0) {
+      return;
+    }
+    if (isOccupancyInputReady) {
+      occupancyCalc.prepareBCQueries();
+    } else {
+      LOGP(warning, "BC occupancy: occupancy inputs not available for this DF, filling aod::BcOccs with default values");
+    }
+
+    const int bcsForOccupancy = bcoccOpts.bcsForOccupancy.value;
+    for (const auto& bc : bcs) {
+      if (!isOccupancyInputReady) {
+        bcocc(-1, -1.f, 0.f, 0, 0, 0);
+        continue;
+      }
+      int64_t globalBC = bc.globalBC();
+      const auto nCollsInBC = static_cast<int16_t>(std::min(occupancyCalc.numCollisionsInBC(globalBC), static_cast<int>(std::numeric_limits<int16_t>::max())));
+      const auto nCollsInRof = static_cast<int16_t>(std::min(occupancyCalc.numCollisionsInRof(globalBC), static_cast<int>(std::numeric_limits<int16_t>::max())));
+      const auto upcModeFlag = static_cast<uint8_t>(occupancyCalc.isRofInUpcMode(globalBC) ? BIT(aod::bcocc::kUpcMode) : 0); // set for all BCs
+
+      // BCs for which the occupancy is calculated
+      bool isSelected = true;
+      const auto& bcselEntry = bcselbuffer[bc.globalIndex()];
+      if (bcsForOccupancy == 1) { // o2-linter: disable=magic-number (BCs with FT0)
+        isSelected = bcselEntry.foundFT0Id > -1;
+      } else if (bcsForOccupancy == 2) { // o2-linter: disable=magic-number (BCs with TVX)
+        isSelected = BITCHECK64(bcselEntry.selection, aod::evsel::kIsTriggerTVX);
+      } else if (bcsForOccupancy == 3) { // o2-linter: disable=magic-number (colliding BCs)
+        isSelected = bcPatternB[globalBC % nBCsPerOrbit];
+      }
+      if (!isSelected) {
+        bcocc(-1, -1.f, 0.f, upcModeFlag, nCollsInBC, nCollsInRof);
+        continue;
+      }
+
+      const OccupancyCalculator::Result occ = occupancyCalc.calculateForBC(globalBC);
+      bcocc(occ.nTracksITS567inTimeWin, occ.sumAmpFT0CinTimeWin, occ.medianTime, static_cast<uint8_t>(getBcOccupancyFlags(occ) | upcModeFlag), nCollsInBC, nCollsInRof);
+    }
+  } // end processRun3BcOccupancy
+
+  //__________________________________________________
+  // occupancy wrt every BC of the TFs present in the DF (aod::BcOccsAll, not joinable), to be called after processRun3 for the same DF
+  // rows: for each TF (in increasing order) all its BCs, in increasing order of global BC
+  // for BCs without calculated occupancy: occupancies -1, median time 0, flags 0; no rows if the occupancy inputs are not available
+  template <typename TBCs, typename TBcOccAllCursor>
+  void processRun3BcOccupancyAll(TBCs const& bcs, TBcOccAllCursor& bcoccall)
+  {
+    if (bcoccAllOpts.amIneeded.value == 0) {
+      return;
+    }
+    if (!isOccupancyInputReady || nBCsPerTF <= 0) {
+      LOGP(warning, "BC occupancy (all BCs): occupancy inputs not available for this DF, no entries in aod::BcOccsAll");
+      return;
+    }
+    occupancyCalc.prepareBCQueries();
+
+    // TFs present in this DF (from the BC table): needed to write all BCs of each TF, since the BC table
+    // does not cover the TF borders, and the TFs in a DF are not necessarily consecutive (no rows for missing TFs)
+    std::vector<int64_t> tfIds;
+    for (const auto& bc : bcs) {
+      int64_t globalBC = bc.globalBC();
+      if (globalBC < bcSOR) {
+        continue;
+      }
+      int64_t tfId = (globalBC - bcSOR) / nBCsPerTF;
+      if (tfIds.empty() || tfIds.back() != tfId) {
+        tfIds.push_back(tfId);
+      }
+    }
+    std::sort(tfIds.begin(), tfIds.end());
+    tfIds.erase(std::unique(tfIds.begin(), tfIds.end()), tfIds.end());
+
+    bcoccall.reserve(static_cast<int64_t>(tfIds.size()) * nBCsPerTF);
+    const bool collidingBCsOnly = (bcoccAllOpts.bcsForOccupancy.value == 1);
+    for (const auto& tfId : tfIds) {
+      const int64_t tfStartBC = bcSOR + tfId * nBCsPerTF;
+      for (int64_t globalBC = tfStartBC; globalBC < tfStartBC + nBCsPerTF; globalBC++) {
+        const auto nCollsInBC = static_cast<int16_t>(std::min(occupancyCalc.numCollisionsInBC(globalBC), static_cast<int>(std::numeric_limits<int16_t>::max())));
+        const auto nCollsInRof = static_cast<int16_t>(std::min(occupancyCalc.numCollisionsInRof(globalBC), static_cast<int>(std::numeric_limits<int16_t>::max())));
+        const auto upcModeFlag = static_cast<uint8_t>(occupancyCalc.isRofInUpcMode(globalBC) ? BIT(aod::bcocc::kUpcMode) : 0); // set for all BCs
+        if (collidingBCsOnly && !bcPatternB[globalBC % nBCsPerOrbit]) {
+          bcoccall(static_cast<uint64_t>(globalBC), -1, -1.f, 0.f, upcModeFlag, nCollsInBC, nCollsInRof);
+          continue;
+        }
+        const OccupancyCalculator::Result occ = occupancyCalc.calculateForBC(globalBC);
+        bcoccall(static_cast<uint64_t>(globalBC), occ.nTracksITS567inTimeWin, occ.sumAmpFT0CinTimeWin, occ.medianTime, static_cast<uint8_t>(getBcOccupancyFlags(occ) | upcModeFlag), nCollsInBC, nCollsInRof);
+      }
+    }
+  } // end processRun3BcOccupancyAll
+
+  // occupancy flags of aod::BcOccs and aod::BcOccsAll (see aod::bcocc::BcOccupancyFlags; kUpcMode is set separately)
+  static uint8_t getBcOccupancyFlags(const OccupancyCalculator::Result& occ)
+  {
+    // note: BcOccupancyFlags must fit in the 8-bit bitmap
+    uint8_t flags = 0;
+    flags |= occ.noCollInTimeRangeNarrow ? BIT(aod::bcocc::kNoCollInTimeRangeNarrow) : 0;
+    flags |= occ.noCollInTimeRangeStrict ? BIT(aod::bcocc::kNoCollInTimeRangeStrict) : 0;
+    flags |= occ.noCollInTimeRangeStandard ? BIT(aod::bcocc::kNoCollInTimeRangeStandard) : 0;
+    flags |= occ.noCollInRofStrict ? BIT(aod::bcocc::kNoCollInRofStrict) : 0;
+    flags |= occ.noCollInRofStandard && occ.noCollInRofWithCloseVz ? BIT(aod::bcocc::kNoCollInRofStandard) : 0; // close-vZ part is not applied for BCs
+    flags |= occ.noHighMultCollInPrevRof ? BIT(aod::bcocc::kNoHighMultCollInPrevRof) : 0;
+    return flags;
+  }
 }; // end EventSelectionModule
 
 class LumiModule
 {
  public:
-  LumiModule()
-  {
-    // constructor
-  }
+  LumiModule() = default;
 
   int lastRun = -1; // last run number (needed to access ccdb only if run!=lastRun)
   float csTVX = -1; // dummy -1 for the visible TVX cross section (in ub) used in lumi accounting
@@ -1523,7 +1818,7 @@ class LumiModule
 
   // declaration of structs here
   // (N.B.: will be invisible to the outside, create your own copies)
-  o2::common::eventselection::lumiConfigurables lumiOpts;
+  o2::common::eventselection::LumiConfigurables lumiOpts;
 
   template <typename TContext, typename TLumiOpts, typename THistoRegistry>
   void init(TContext& context, TLumiOpts const& external_lumiopts, THistoRegistry& histos)
@@ -1533,8 +1828,8 @@ class LumiModule
     if (lumiOpts.amIneeded.value < 0) {
       int bcSelNeeded = -1, evSelNeeded = -1;
       lumiOpts.amIneeded.value = 0;
-      enableFlagIfTableRequired(context, "BcSels", bcSelNeeded);
-      enableFlagIfTableRequired(context, "EvSels", evSelNeeded);
+      o2::common::core::enableFlagIfTableRequired(context, "BcSels", bcSelNeeded);
+      o2::common::core::enableFlagIfTableRequired(context, "EvSels", evSelNeeded);
       if (bcSelNeeded == 1) {
         lumiOpts.amIneeded.value = 1;
         LOGF(info, "Luminosity / Autodetection for aod::BcSels: subscription present, will generate.");
@@ -1628,12 +1923,12 @@ class LumiModule
       csZEM = -1;
       csZNC = -1;
       // Temporary workaround to get visible cross section. TODO: store run-by-run visible cross sections in CCDB
-      if (beamZ1 == 8 && beamZ2 == 1) {
-        csTVX = 0.3874e6; // eff(TVX) = 0.807 (based on LHC25e6f); sigma(INEL)=0.48b; arxiv:2507.05853
-      } else if (beamZ1 == 8 && beamZ2 == 8) {
-        csTVX = 1.2050e6; // eff(TVX) = 0.886 (based on LHC25e6b); sigma(INEL)=1.36b; arxiv:2507.05853
-      } else if (beamZ1 == 10 && beamZ2 == 10) {
-        csTVX = 1.5411e6; // eff(TVX) = 0.896 (based on LHC25e6g); sigma(INEL)=1.72b; arxiv:2507.05853
+      if (beamZ1 == 8 && beamZ2 == 1) {          // o2-linter: disable=magic-number (O beam on p, Z=8 and Z=1)
+        csTVX = 0.3874e6;                        // eff(TVX) = 0.807 (based on LHC25e6f); sigma(INEL)=0.48b; arxiv:2507.05853
+      } else if (beamZ1 == 8 && beamZ2 == 8) {   // o2-linter: disable=magic-number (O-O collisions, Z=8)
+        csTVX = 1.2050e6;                        // eff(TVX) = 0.886 (based on LHC25e6b); sigma(INEL)=1.36b; arxiv:2507.05853
+      } else if (beamZ1 == 10 && beamZ2 == 10) { // o2-linter: disable=magic-number (Ne-Ne collisions, Z=10)
+        csTVX = 1.5411e6;                        // eff(TVX) = 0.896 (based on LHC25e6g); sigma(INEL)=1.72b; arxiv:2507.05853
       } else if (beamZ1 == 1 && beamZ2 == 1) {
         if (std::fabs(sqrts - 900.) < 100.) {          // o2-linter: disable=magic-number (TODO store and extract cross sections from ccdb)
           csTVX = 0.0357e6;                            // ub
@@ -1727,15 +2022,17 @@ class LumiModule
         double perBcRateTCE = static_cast<double>(mCounterTCE[i + 1] - mCounterTCE[i]) / nOrbits / nCollidingBCs;
         double perBcRateZNC = static_cast<double>(mCounterZNC[i + 1] - mCounterZNC[i]) / nOrbits / nCollidingBCs;
         double perBcRateZEM = static_cast<double>(mCounterZEM[i + 1] - mCounterZEM[i]) / nOrbits / nCollidingBCs;
-        double muTVX = (perBcRateTVX < 1 && perBcRateTVX > 1e-10) ? -std::log(1 - perBcRateTVX) : 0;
-        double muTCE = (perBcRateTCE < 1 && perBcRateTCE > 1e-10) ? -std::log(1 - perBcRateTCE) : 0;
-        double muZNC = (perBcRateZNC < 1 && perBcRateZNC > 1e-10) ? -std::log(1 - perBcRateZNC) : 0;
-        double muZEM = (perBcRateZEM < 1 && perBcRateZEM > 1e-10) ? -std::log(1 - perBcRateZEM) : 0;
+        const float rateMin = 1.e-10;
+        double muTVX = (perBcRateTVX < 1 && perBcRateTVX > rateMin) ? -std::log(1 - perBcRateTVX) : 0;
+        double muTCE = (perBcRateTCE < 1 && perBcRateTCE > rateMin) ? -std::log(1 - perBcRateTCE) : 0;
+        double muZNC = (perBcRateZNC < 1 && perBcRateZNC > rateMin) ? -std::log(1 - perBcRateZNC) : 0;
+        double muZEM = (perBcRateZEM < 1 && perBcRateZEM > rateMin) ? -std::log(1 - perBcRateZEM) : 0;
         LOGP(debug, "orbit={} muTVX={} muTCE={} muZNC={} muZEM={}", mOrbits[i], muTVX, muTCE, muZNC, muZEM);
-        mPileupCorrectionTVX.push_back(muTVX > 1e-10 ? muTVX / (1 - std::exp(-muTVX)) : 1);
-        mPileupCorrectionTCE.push_back(muTCE > 1e-10 ? muTCE / (1 - std::exp(-muTCE)) : 1);
-        mPileupCorrectionZNC.push_back(muZNC > 1e-10 ? muZNC / (1 - std::exp(-muZNC)) : 1);
-        mPileupCorrectionZEM.push_back(muZEM > 1e-10 ? muZEM / (1 - std::exp(-muZEM)) : 1);
+        const float muMin = 1.e-10;
+        mPileupCorrectionTVX.push_back(muTVX > muMin ? muTVX / (1 - std::exp(-muTVX)) : 1);
+        mPileupCorrectionTCE.push_back(muTCE > muMin ? muTCE / (1 - std::exp(-muTCE)) : 1);
+        mPileupCorrectionZNC.push_back(muZNC > muMin ? muZNC / (1 - std::exp(-muZNC)) : 1);
+        mPileupCorrectionZEM.push_back(muZEM > muMin ? muZEM / (1 - std::exp(-muZEM)) : 1);
       }
       // filling last orbit range using previous orbit range
       mPileupCorrectionTVX.push_back(mPileupCorrectionTVX.back());

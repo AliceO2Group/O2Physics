@@ -15,6 +15,7 @@
 /// \brief  Task to produce TOF beta and TOF mass tables
 ///
 
+#include "Common/Core/PID/PIDTOF.h"
 #include "Common/Core/TableHelper.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 
@@ -27,7 +28,6 @@
 #include <Framework/Configurable.h>
 #include <Framework/InitContext.h>
 #include <Framework/Variant.h>
-#include <PID/PIDTOF.h>
 #include <ReconstructionDataFormats/PID.h>
 
 #include <chrono>
@@ -56,7 +56,7 @@ struct tofPidBeta {
   Configurable<float> expreso{"tof-expreso", 80, "Expected resolution for the computation of the expected beta"};
   // Detector response and input parameters
   o2::pid::tof::TOFResoParamsV2 mRespParamsV2;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> paramFileName{"paramFileName", "", "Path to the parametrization object. If empty the parametrization is not taken from file"};
   Configurable<std::string> url{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> parametrizationPath{"parametrizationPath", "TOF/Calib/Params", "Path of the TOF parametrization on the CCDB or in the file, if the paramFileName is not empty"};
@@ -69,10 +69,10 @@ struct tofPidBeta {
   bool enableTableMass = false;
   void init(o2::framework::InitContext& initContext)
   {
-    if (isTableRequiredInWorkflow(initContext, "pidTOFbeta")) {
+    if (o2::common::core::isTableRequiredInWorkflow(initContext, "pidTOFbeta")) {
       enableTableBeta = true;
     }
-    if (isTableRequiredInWorkflow(initContext, "pidTOFmass")) {
+    if (o2::common::core::isTableRequiredInWorkflow(initContext, "pidTOFmass")) {
       enableTableMass = true;
     }
     responseBeta.mExpectedResolution = expreso.value;

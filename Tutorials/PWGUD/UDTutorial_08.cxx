@@ -13,11 +13,19 @@
 // \author Sigurd Nese
 // \since  November 2025
 
+#include "PWGUD/Core/SGCutParHolder.h"
 #include "PWGUD/Core/SGSelector.h"
+#include "PWGUD/Core/UDHelpers.h"
+
+#include "Common/DataModel/EventSelection.h"
 
 #include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
+#include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
+
+#include <TH1.h>
 
 using namespace o2::framework;
 
@@ -38,7 +46,7 @@ struct UDTutorial08 {
   // Create instance of the selector class which runs the gap selection algorithm
   SGSelector sgSelector;
   // Create instance of cut holder class to contain the user defined cuts
-  SGCutParHolder sgCuts = SGCutParHolder();
+  SGCutParHolder sgCuts;
 
   void init(o2::framework::InitContext&)
   {

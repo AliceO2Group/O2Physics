@@ -11,12 +11,15 @@
 
 #include "PWGCF/Core/AnalysisConfigurableCuts.h"
 
+#include <TNamed.h>
+
+#include <Rtypes.h>
+
 using namespace o2::analysis;
 
 ClassImp(SimpleInclusiveCut);
 
-SimpleInclusiveCut::SimpleInclusiveCut() : TNamed(),
-                                           mX(0),
+SimpleInclusiveCut::SimpleInclusiveCut() : mX(0),
                                            mY(0.0)
 {
   //

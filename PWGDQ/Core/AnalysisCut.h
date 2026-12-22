@@ -9,15 +9,22 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 //
-// Contact: iarsene@cern.ch, i.c.arsene@fys.uio.no
-//
-// Class for analysis cuts applied on the variables defined in the VarManager
+/// \author Contact: iarsene@cern.ch, i.c.arsene@fys.uio.no
+/// \file AnalysisCut.h
+/// \brief Class for analysis cuts applied on the variables defined in the VarManager
 //
 
-#ifndef AnalysisCut_H
-#define AnalysisCut_H
+#ifndef PWGDQ_CORE_ANALYSISCUT_H_
+#define PWGDQ_CORE_ANALYSISCUT_H_
 
 #include <TF1.h>
+#include <TNamed.h>
+
+#include <Rtypes.h>
+
+#include <cmath>
+#include <cstdint>
+#include <memory>
 #include <vector>
 
 //_________________________________________________________________________
@@ -34,45 +41,43 @@ class AnalysisCut : public TNamed
   // NOTE: If a dependent variable is specified, then the selection is applied only if the dependent variable is in the range [depCutLow,depCutHigh]
   // NOTE:       or outside if "depCutExclude" is true
   template <typename T1, typename T2>
-  void AddCut(int var, T1 cutLow, T2 cutHigh, bool exclude = false,
+  void addCut(int var, T1 cutLow, T2 cutHigh, bool exclude = false,
               int dependentVar = -1, float depCutLow = 0., float depCutHigh = 0., bool depCutExclude = false,
               int dependentVar2 = -1, float depCut2Low = 0., float depCut2High = 0., bool depCut2Exclude = false);
 
-  virtual bool IsSelected(float* values);
+  virtual bool isSelected(float* values);
 
   static std::vector<int> fgUsedVars; //! vector of used variables
 
-  void PrintCuts();
+  void printCuts();
 
   struct CutContainer {
-    short fVar;    // variable to be cut upon
-    float fLow;    // lower limit for the var
-    float fHigh;   // upper limit for the var
-    bool fExclude; // if true, use the selection range for exclusion
+    int16_t fVar = -1;     // variable to be cut upon
+    float fLow = 0.0f;     // lower limit for the var
+    float fHigh = 0.0f;    // upper limit for the var
+    bool fExclude = false; // if true, use the selection range for exclusion
 
-    short fDepVar;    // first (optional) variable on which the cut depends
-    float fDepLow;    // lower limit for the first dependent var
-    float fDepHigh;   // upper limit for the first dependent var
-    bool fDepExclude; // if true, then use the dependent variable range as exclusion
+    int16_t fDepVar = -1;     // first (optional) variable on which the cut depends
+    float fDepLow = 0.0f;     // lower limit for the first dependent var
+    float fDepHigh = 0.0f;    // upper limit for the first dependent var
+    bool fDepExclude = false; // if true, then use the dependent variable range as exclusion
 
-    short fDepVar2;    // second (optional) variable on which the cut depends
-    float fDep2Low;    // lower limit for the second dependent var
-    float fDep2High;   // upper limit for the second dependent var
-    bool fDep2Exclude; // if true, then use the dependent variable range as exclusion
+    int16_t fDepVar2 = -1;     // second (optional) variable on which the cut depends
+    float fDep2Low = 0.0f;     // lower limit for the second dependent var
+    float fDep2High = 0.0f;    // upper limit for the second dependent var
+    bool fDep2Exclude = false; // if true, then use the dependent variable range as exclusion
 
-    TF1* fFuncLow;  // function for the lower limit cut
-    TF1* fFuncHigh; // function for the upper limit cut
+    std::shared_ptr<TF1> fFuncLow;  // function for the lower limit cut
+    std::shared_ptr<TF1> fFuncHigh; // function for the upper limit cut
   };
 
  protected:
   std::vector<CutContainer> fCuts;
-
-  ClassDef(AnalysisCut, 1);
 };
 
 //____________________________________________________________________________
 template <typename T1, typename T2>
-void AnalysisCut::AddCut(int var, T1 cutLow, T2 cutHigh, bool exclude,
+void AnalysisCut::addCut(int var, T1 cutLow, T2 cutHigh, bool exclude,
                          int dependentVar, float depCutLow, float depCutHigh, bool depCutExclude,
                          int dependentVar2, float depCut2Low, float depCut2High, bool depCut2Exclude)
 {
@@ -81,7 +86,7 @@ void AnalysisCut::AddCut(int var, T1 cutLow, T2 cutHigh, bool exclude,
   //
   CutContainer cut = {};
 
-  if constexpr (std::is_same_v<T1, TF1*>) {
+  if constexpr (std::is_same_v<T1, std::shared_ptr<TF1>>) {
     if (dependentVar < 0) {
       return;
     }
@@ -91,7 +96,7 @@ void AnalysisCut::AddCut(int var, T1 cutLow, T2 cutHigh, bool exclude,
     cut.fFuncLow = nullptr;
     cut.fLow = cutLow;
   }
-  if constexpr (std::is_same_v<T2, TF1*>) {
+  if constexpr (std::is_same_v<T2, std::shared_ptr<TF1>>) {
     if (dependentVar < 0) {
       return;
     }
@@ -125,7 +130,7 @@ void AnalysisCut::AddCut(int var, T1 cutLow, T2 cutHigh, bool exclude,
 }
 
 //____________________________________________________________________________
-inline bool AnalysisCut::IsSelected(float* values)
+inline bool AnalysisCut::isSelected(float* values)
 {
   //
   // apply the configured cuts
@@ -152,7 +157,7 @@ inline bool AnalysisCut::IsSelected(float* values)
       }
     }
     // obtain the low and high cut values (either directly as a value or from a function)
-    float cutLow, cutHigh;
+    float cutLow = NAN, cutHigh = NAN;
     if ((*it).fFuncLow) {
       cutLow = ((*it).fFuncLow)->Eval(values[(*it).fDepVar]);
     } else {
@@ -176,4 +181,4 @@ inline bool AnalysisCut::IsSelected(float* values)
   return true;
 }
 
-#endif
+#endif // PWGDQ_CORE_ANALYSISCUT_H_

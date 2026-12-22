@@ -11,26 +11,28 @@
 
 /// \author Luca Micheletti <luca.micheletti@cern.ch>, CERN
 
-#ifndef GAUSPDF
-#define GAUSPDF
+#ifndef PWGDQ_MACROS_FIT_LIBRARY_GAUSPDF_H_
+#define PWGDQ_MACROS_FIT_LIBRARY_GAUSPDF_H_
 
-#include "RooAbsPdf.h"
-#include "RooRealProxy.h"
-#include "RooCategoryProxy.h"
-#include "RooAbsReal.h"
-#include "RooAbsCategory.h"
+#include <RooAbsPdf.h>
+#include <RooAbsReal.h>
+#include <RooRealProxy.h>
+#include <TObject.h>
+
+#include <Rtypes.h>
+#include <RtypesCore.h>
 
 class GausPdf : public RooAbsPdf
 {
  public:
-  GausPdf(){};
+  GausPdf() = default;
   GausPdf(const char* name, const char* title,
           RooAbsReal& _x,
-          RooAbsReal& _A,
-          RooAbsReal& _B);
+          RooAbsReal& A,
+          RooAbsReal& B);
   GausPdf(const GausPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new GausPdf(*this, newname); }
-  inline virtual ~GausPdf() {}
+  inline virtual ~GausPdf() = default;
 
  protected:
   RooRealProxy x;
@@ -43,4 +45,4 @@ class GausPdf : public RooAbsPdf
   ClassDef(GausPdf, 1) // Your description goes here...
 };
 
-#endif
+#endif // PWGDQ_MACROS_FIT_LIBRARY_GAUSPDF_H_

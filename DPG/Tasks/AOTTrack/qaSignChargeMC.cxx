@@ -16,11 +16,19 @@
 /// \since  08/05/2024
 ///
 
-// O2 includes
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/O2DatabasePDGPlugin.h"
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <cstdlib>
 
 using namespace o2::framework;
 
@@ -34,7 +42,7 @@ struct QaSignChargeMC {
   Configurable<int> trdSel{"trdSel", 0, "TRD selection: -1 = no TRD, 0 = all, 1 = TRD only"};
   Configurable<int> tofSel{"tofSel", 0, "TOF selection: -1 = no TOF, 0 = all, 1 = TOF only"};
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   void init(InitContext&)
   {

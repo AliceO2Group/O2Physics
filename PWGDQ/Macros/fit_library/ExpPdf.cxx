@@ -11,23 +11,24 @@
 
 /// \author Luca Micheletti <luca.micheletti@cern.ch>, CERN
 
-#include "Riostream.h"
-
 #include "ExpPdf.h"
-#include "RooAbsReal.h"
-#include "RooAbsCategory.h"
-#include <math.h>
-#include "TMath.h"
+
+#include <RooAbsPdf.h>
+#include <RooAbsReal.h>
+#include <TMath.h>
+
+#include <Rtypes.h>
+#include <RtypesCore.h>
 
 ClassImp(ExpPdf);
 
 ExpPdf::ExpPdf(const char* name, const char* title,
                RooAbsReal& _x,
-               RooAbsReal& _A,
-               RooAbsReal& _B) : RooAbsPdf(name, title),
-                                 x("x", "x", this, _x),
-                                 A("A", "A", this, _A),
-                                 B("B", "B", this, _B)
+               RooAbsReal& A,
+               RooAbsReal& B) : RooAbsPdf(name, title),
+                                x("x", "x", this, _x),
+                                A("A", "A", this, A),
+                                B("B", "B", this, B)
 {
 }
 

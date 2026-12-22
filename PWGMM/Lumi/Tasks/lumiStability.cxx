@@ -16,22 +16,32 @@
 
 #include "Common/CCDB/EventSelectionParams.h"
 #include "Common/CCDB/ctpRateFetcher.h"
-#include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonDataFormat/BunchFilling.h"
-#include "DataFormatsFDD/Digit.h"
-#include "DataFormatsFT0/Digit.h"
-#include "DataFormatsFV0/Digit.h"
-#include "DataFormatsParameters/GRPECSObject.h"
-#include "DataFormatsParameters/GRPLHCIFData.h"
-#include "Framework/ASoA.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/runDataProcessing.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CommonConstants/LHCConstants.h>
+#include <CommonDataFormat/BunchFilling.h>
+#include <DataFormatsFDD/Digit.h>
+#include <DataFormatsFT0/Digit.h>
+#include <DataFormatsFV0/Digit.h>
+#include <DataFormatsParameters/GRPECSObject.h>
+#include <DataFormatsParameters/GRPLHCIFData.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
+#include <TString.h>
+
+#include <algorithm>
+#include <bitset>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <utility>
@@ -55,9 +65,10 @@ struct LumiStabilityTask {
   Configurable<int> nOrbitsPerTF{"nOrbitsPerTF", 128, "number of orbits per time frame"};
   Configurable<double> minOrbitConf{"minOrbitConf", 0, "minimum orbit"};
   Configurable<bool> is2022Data{"is2022Data", true, "To 2022 data"};
-  Configurable<int> minEmpty{"minEmpty", 5, "number of BCs empty for leading BC"};
+  Configurable<int> minEmpty{"minEmpty", 13, "number of BCs empty for leading BC"};
+  Configurable<int> nBCsOffSet{"nBCsOffSet", 7, "number of BCs offset for FDD"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   parameters::GRPLHCIFData* grplhcif = nullptr;
   int nBCsPerOrbit = 3564;
   int lastRunNumber = -1;
@@ -66,14 +77,15 @@ struct LumiStabilityTask {
   double minOrbit = minOrbitConf;
   int minTimeFDD = 30;
   int64_t bcSOR = 0; // global bc of the start of the first orbit, setting 0 by default for unanchored MC
-  int64_t tsSOR;
-  int64_t tsEOR;
+  int64_t tsSOR{};
+  int64_t tsEOR{};
   int64_t nBCsPerTF = nOrbitsPerTF * nBCsPerOrbit; // duration of TF in bcs, should be 128*3564 or 32*3564, setting 128 orbits by default sfor unanchored MC
   std::bitset<o2::constants::lhc::LHCMaxBunches> beamPatternA;
   std::bitset<o2::constants::lhc::LHCMaxBunches> beamPatternC;
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternA;
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternC;
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternB;
+  std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternL;
   std::bitset<o2::constants::lhc::LHCMaxBunches> bcPatternE;
 
   void init(InitContext const&)
@@ -92,7 +104,7 @@ struct LumiStabilityTask {
     const AxisSpec axisTime{1000, -10, 40};
     const AxisSpec axisTimeFDD{1000, -20, 100};
     const AxisSpec axisCountsTime{2, -0.5, 1.5};
-    const AxisSpec axisOrbits{static_cast<int>(nOrbits / nOrbitsPerTF), 0., static_cast<double>(nOrbits), ""};
+    const AxisSpec axisOrbits{(nOrbits / nOrbitsPerTF), 0., static_cast<double>(nOrbits), ""};
     const AxisSpec axisTimeRate{static_cast<int>(static_cast<double>(43200) / (nOrbitsPerTF * 89e-6)), 0., 43200, ""}; // t in seconds. Histo for 12 hrs. Each bin contain one time frame (128/32 orbits for 2022/2023).
     const AxisSpec timeAxis{1200, 0., 1200., "#bf{t-t_{SOF} (min)}"};
 
@@ -264,11 +276,11 @@ struct LumiStabilityTask {
     int executionCounter = 0;
     int nbin = o2::constants::lhc::LHCMaxBunches;
     uint32_t nOrbitsPerTF = 0; // 128 in 2022, 32 in 2023
-    if (is2022Data) {
-      nOrbitsPerTF = 128; // 128 in 2022, 32 in 2023
-    } else {
-      nOrbitsPerTF = 32; // 128 in 2022, 32 in 2023
-    }
+    // if (is2022Data) {
+    //   nOrbitsPerTF = 128; // 128 in 2022, 32 in 2023 // FIXME: unused
+    // } else {
+    //   nOrbitsPerTF = 32; // 128 in 2022, 32 in 2023 // FIXME: unused
+    // }
     int runNumber = bcs.iteratorAt(0).runNumber();
     if (runNumber != lastRunNumber && executionCounter < 1) {
       tsSOR = 0;
@@ -287,6 +299,7 @@ struct LumiStabilityTask {
       bcPatternC = ~beamPatternA & beamPatternC;
       bcPatternB = beamPatternA & beamPatternC;
       bcPatternE = ~beamPatternA & ~beamPatternC;
+      bcPatternL = beamPatternA & beamPatternC;
 
       for (int i = 0; i < nBCsPerOrbit; i++) {
         if (bcPatternA[i]) {
@@ -297,18 +310,23 @@ struct LumiStabilityTask {
         }
         if (bcPatternB[i]) {
           histos.fill(HIST("hBcB"), i);
+        }
+        if (bcPatternL[i]) {
           bool isLeadBC = true;
           for (int jbit = i - minEmpty; jbit < i; jbit++) {
             int kbit = jbit;
             if (kbit < 0)
               kbit += nbin;
-            if (bcPatternB[kbit]) {
+            if (!bcPatternE[kbit]) {
+              bcPatternL[i] = false;
               isLeadBC = false;
               break;
             }
           }
-          if (isLeadBC)
+          if (isLeadBC) {
+            // bcPatternL[i] = true;
             histos.fill(HIST("hBcBL"), i);
+          }
         }
         if (bcPatternE[i]) {
           histos.fill(HIST("hBcE"), i);
@@ -379,8 +397,8 @@ struct LumiStabilityTask {
       }
 
       if (trgFDD) {
-        histos.fill(HIST("FDD/bcVertexTriggerCTP"), localBC + 7);
-        if (bcPatternB[localBC]) {
+        histos.fill(HIST("FDD/bcVertexTriggerCTP"), localBC + nBCsOffSet);
+        if (bcPatternB[localBC + nBCsOffSet]) {
           histos.fill(HIST("FDD/nBCsVsTime"), timeSinceSOF);
           histos.fill(HIST("FDD/hTimeForRateCTP"), (bc.timestamp() - tsSOR) * 1.e-3); // Converting ms into seconds
         }
@@ -398,21 +416,13 @@ struct LumiStabilityTask {
           histos.fill(HIST("FV0/hTimeForRateCTP"), (bc.timestamp() - tsSOR) * 1.e-3); // Converting ms into seconds
         }
       }
-      bool isLeadBC = true;
-      for (int jbit = localBC - minEmpty; jbit < localBC; jbit++) {
-        int kbit = jbit;
-        if (kbit < 0)
-          kbit += nbin;
-        if (bcPatternB[kbit]) {
-          isLeadBC = false;
-          break;
-        }
-      }
-      if (isLeadBC) {
+      if (bcPatternL[localBC + nBCsOffSet]) {
         if (trgFDD) {
           histos.fill(HIST("FDD/nBCsVsTimeLeadingBC"), timeSinceSOF);
           histos.fill(HIST("FDD/hTimeForRateLeadingBCCTP"), (bc.timestamp() - tsSOR) * 1.e-3);
         }
+      }
+      if (bcPatternL[localBC]) {
         if (trgFT0) {
           histos.fill(HIST("FT0/nBCsVsTimeLeadingBC"), timeSinceSOF);
           histos.fill(HIST("FT0/hTimeForRateLeadingBCCTP"), (bc.timestamp() - tsSOR) * 1.e-3);
@@ -420,8 +430,7 @@ struct LumiStabilityTask {
         if (trgFV0) {
           histos.fill(HIST("FV0/hTimeForRateLeadingBCCTP"), (bc.timestamp() - tsSOR) * 1.e-3);
         }
-      }
-      // }
+      } // if over leading pattern
     } // loop over bcs
 
     for (auto const& fdd : fdds) {
@@ -465,18 +474,9 @@ struct LumiStabilityTask {
 
         if (bcPatternB[localBC]) {
           histos.fill(HIST("FDD/hTimeForRate"), (bc.timestamp() - tsSOR) * 1.e-3); // Converting ms into seconds
-          bool isLeadBC = true;
-          for (int jbit = localBC - minEmpty; jbit < localBC; jbit++) {
-            int kbit = jbit;
-            if (kbit < 0)
-              kbit += nbin;
-            if (bcPatternB[kbit]) {
-              isLeadBC = false;
-              break;
-            }
-          }
-          if (isLeadBC)
-            histos.fill(HIST("FDD/hTimeForRateLeadingBC"), (bc.timestamp() - tsSOR) * 1.e-3);
+        }
+        if (bcPatternL[localBC]) {
+          histos.fill(HIST("FDD/hTimeForRateLeadingBC"), (bc.timestamp() - tsSOR) * 1.e-3);
         }
 
         int deltaIndex = 0; // backward move counts
@@ -497,8 +497,8 @@ struct LumiStabilityTask {
             pastActivityFDDVertex |= (vertexPast);
           }
         }
-        deltaIndex = 0;
-        deltaBC = 0;
+        // deltaIndex = 0; // FIXME: unused
+        // deltaBC = 0; // FIXME: unused
 
         if (pastActivityFDDVertex == false) {
           histos.fill(HIST("FDD/hCounts"), 2);
@@ -514,18 +514,6 @@ struct LumiStabilityTask {
           if (bcPatternB[localBC]) {
             histos.fill(HIST("FDD/timeACbcBVertex"), fdd.timeA(), fdd.timeC());
             histos.fill(HIST("FDD/hBcBVertex"), localBC);
-            bool isLeadBC = true;
-            for (int jbit = localBC - minEmpty; jbit < localBC; jbit++) {
-              int kbit = jbit;
-              if (kbit < 0)
-                kbit += nbin;
-              if (bcPatternB[kbit]) {
-                isLeadBC = false;
-                break;
-              }
-            }
-            if (isLeadBC)
-              histos.fill(HIST("FDD/hBcBVertexL"), localBC);
             histos.fill(HIST("FDD/hTimeAVertex"), fdd.timeA());
             histos.fill(HIST("FDD/hTimeCVertex"), fdd.timeC());
             if (is2022Data) {
@@ -555,6 +543,9 @@ struct LumiStabilityTask {
               }
             }
           }
+          if (bcPatternL[localBC]) {
+            histos.fill(HIST("FDD/hBcBVertexL"), localBC);
+          }
           if (bcPatternE[localBC]) {
             histos.fill(HIST("FDD/timeACbcEVertex"), fdd.timeA(), fdd.timeC());
             histos.fill(HIST("FDD/hBcEVertex"), localBC);
@@ -577,18 +568,6 @@ struct LumiStabilityTask {
           if (bcPatternB[localBC]) {
             histos.fill(HIST("FDD/timeACbcB"), fdd.timeA(), fdd.timeC());
             histos.fill(HIST("FDD/hBcB"), localBC);
-            bool isLeadBC = true;
-            for (int jbit = localBC - minEmpty; jbit < localBC; jbit++) {
-              int kbit = jbit;
-              if (kbit < 0)
-                kbit += nbin;
-              if (bcPatternB[kbit]) {
-                isLeadBC = false;
-                break;
-              }
-            }
-            if (isLeadBC)
-              histos.fill(HIST("FDD/hBcBL"), localBC);
             histos.fill(HIST("FDD/hTimeACoinc"), fdd.timeA());
             histos.fill(HIST("FDD/hTimeCCoinc"), fdd.timeC());
             if (!is2022Data) {
@@ -617,6 +596,9 @@ struct LumiStabilityTask {
                 histos.fill(HIST("FDD/hValidTimevsBC"), localBC);
               }
             }
+          }
+          if (bcPatternL[localBC]) {
+            histos.fill(HIST("FDD/hBcBL"), localBC);
           }
           if (bcPatternE[localBC]) {
             histos.fill(HIST("FDD/timeACbcE"), fdd.timeA(), fdd.timeC());
@@ -663,8 +645,8 @@ struct LumiStabilityTask {
               pastActivityFDDTriggerCCoincidenceC |= (triggerCPast & isCoinCPast);
             }
           }
-          deltaIndex = 0;
-          deltaBC = 0;
+          // deltaIndex = 0; // FIXME: unused
+          // deltaBC = 0; // FIXME: unused
 
           if (pastActivityFDDVertexCoincidences == false) {
             histos.fill(HIST("FDD/hCounts"), 4);
@@ -738,20 +720,6 @@ struct LumiStabilityTask {
           histos.fill(HIST("FT0/timeACbcB"), ft0.timeA(), ft0.timeC());
           histos.fill(HIST("FT0/hBcB"), localBC);
           histos.fill(HIST("FT0/hTimeForRate"), (bc.timestamp() - tsSOR) * 1.e-3); // Converting ms into seconds
-          bool isLeadBC = true;
-          for (int jbit = localBC - minEmpty; jbit < localBC; jbit++) {
-            int kbit = jbit;
-            if (kbit < 0)
-              kbit += nbin;
-            if (bcPatternB[kbit]) {
-              isLeadBC = false;
-              break;
-            }
-          }
-          if (isLeadBC) {
-            histos.fill(HIST("FT0/hTimeForRateLeadingBC"), (bc.timestamp() - tsSOR) * 1.e-3); // Converting ms into seconds
-            histos.fill(HIST("FT0/hBcBL"), localBC);
-          }
           histos.fill(HIST("FT0/hTimeA"), ft0.timeA());
           histos.fill(HIST("FT0/hTimeC"), ft0.timeC());
 
@@ -779,6 +747,10 @@ struct LumiStabilityTask {
             histos.fill(HIST("FT0/hCountsTime"), 1);
             histos.fill(HIST("FT0/hValidTimevsBC"), localBC);
           }
+        }
+        if (bcPatternL[localBC]) {
+          histos.fill(HIST("FT0/hTimeForRateLeadingBC"), (bc.timestamp() - tsSOR) * 1.e-3); // Converting ms into seconds
+          histos.fill(HIST("FT0/hBcBL"), localBC);
         }
         if (bcPatternE[localBC]) {
           histos.fill(HIST("FT0/timeACbcE"), ft0.timeA(), ft0.timeC());
@@ -810,8 +782,8 @@ struct LumiStabilityTask {
             pastActivityFT0TriggerC |= triggerCPast;
           }
         }
-        deltaIndex = 0;
-        deltaBC = 0;
+        // deltaIndex = 0; // FIXME: unused
+        // deltaBC = 0; // FIXME: unused
 
         histos.fill(HIST("FT0/hCounts"), 1);
         if (pastActivityFT0Vertex == false) {

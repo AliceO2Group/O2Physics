@@ -14,16 +14,22 @@
 /// \author Bong-Hwi Lim <bong-hwi.lim@cern.ch>
 /// \since 13/12/2024
 
-#include <TLorentzVector.h>
-#include <TPDGCode.h>
-
-#include "CommonConstants/PhysicsConstants.h"
-#include "Common/DataModel/Qvectors.h"
-#include "Common/Core/EventPlaneHelper.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/runDataProcessing.h"
 #include "PWGLF/DataModel/LFResonanceTables.h"
+
+#include "Common/Core/EventPlaneHelper.h"
+#include "Common/DataModel/Qvectors.h"
+
+#include <CommonConstants/PhysicsConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
+
+#include <TLorentzVector.h>
 
 using namespace o2;
 using namespace o2::framework;
@@ -60,8 +66,8 @@ struct ResonanceCombine {
   double massKa = o2::constants::physics::MassKPlus;
 
   EventPlaneHelper helperEP;
-  int evtPlRefAId = static_cast<int>(cfgEvtPl / 10000);
-  int evtPlRefBId = static_cast<int>((cfgEvtPl - evtPlRefAId * 10000) / 100);
+  int evtPlRefAId = (cfgEvtPl / 10000);
+  int evtPlRefBId = ((cfgEvtPl - evtPlRefAId * 10000) / 100);
   int evtPlDetId = cfgEvtPl - evtPlRefAId * 10000 - evtPlRefBId * 100;
 
   void init(o2::framework::InitContext&)
@@ -87,7 +93,7 @@ struct ResonanceCombine {
   }
 
   template <typename TrackType>
-  bool trackCut(const TrackType track)
+  bool trackCut(const TrackType& track)
   {
     if (std::abs(track.pt()) < cMinPtcut)
       return false;
@@ -115,7 +121,7 @@ struct ResonanceCombine {
     return false;
   }
 
-  double rapidity, mass, pT, paircharge;
+  double rapidity{}, mass{}, pT{}, paircharge{};
   TLorentzVector daughter1, daughter2, mother;
   template <bool IsMC, bool IsMix, typename CollisionType, typename TracksType>
   void fillHistograms(const CollisionType& collision, const TracksType& dTracks1, const TracksType& dTracks2)

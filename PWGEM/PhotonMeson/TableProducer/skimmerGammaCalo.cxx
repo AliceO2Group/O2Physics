@@ -14,6 +14,8 @@
 /// \author marvin.hemmer@cern.ch
 /// dependencies: emcal-correction-task
 
+#include "PWGEM/PhotonMeson/DataModel/EventTables.h"
+#include "PWGEM/PhotonMeson/DataModel/GammaTablesRedux.h"
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h"
 #include "PWGEM/PhotonMeson/Utils/emcalHistoDefinitions.h"
 #include "PWGJE/DataModel/EMCALClusters.h"
@@ -21,6 +23,7 @@
 #include "Common/CCDB/TriggerAliases.h"
 #include "Common/DataModel/EventSelection.h"
 
+#include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -37,11 +40,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <type_traits>
 #include <vector>
 
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
+using namespace o2::aod::emcdownscaling;
 
 struct SkimmerGammaCalo {
 
@@ -50,8 +56,16 @@ struct SkimmerGammaCalo {
   Preslice<o2::aod::EMCMatchSecs> psMSperCluster = o2::aod::emcalclustercell::emcalclusterId;
 
   Produces<aod::SkimEMCClusters_001> tableGammaEMCReco;
-  Produces<aod::EMCClusterMCLabels> tableEMCClusterMCLabels;
+  Produces<aod::EMCClusterMCLabels_001> tableEMCClusterMCLabels;
   Produces<aod::SkimEMCCells> tableCellEMCReco;
+
+  Produces<aod::EmEmcClusters_000> tableEmEmcClusters;
+  Produces<aod::EmEmcMTracks> tableEmEmcMTracks;
+  Produces<aod::EmEmcMSTracks> tableEmEmcMSTracks;
+
+  Produces<aod::MinClusters> tableMinClusters;
+  Produces<aod::MinMTracks> tableMinMTracks;
+  Produces<aod::MinMSTracks> tableMinMSTracks;
 
   // Configurable for filter/cuts
   Configurable<float> minTime{"minTime", -200., "Minimum cluster time for time cut"};
@@ -59,8 +73,9 @@ struct SkimmerGammaCalo {
   Configurable<float> minM02{"minM02", 0.0, "Minimum M02 for M02 cut"};
   Configurable<float> maxM02{"maxM02", 1.0, "Maximum M02 for M02 cut"};
   Configurable<float> minE{"minE", 0.5, "Minimum energy for energy cut"};
+  Configurable<float> maxE{"maxE", std::numeric_limits<uint16_t>::max(), "Maximum energy for energy cut"};
   Configurable<bool> removeExotic{"removeExotic", false, "Flag to enable the removal of exotic clusters."};
-  Configurable<std::vector<int>> clusterDefinitions{"clusterDefinitions", {0, 1, 2, 10, 11, 12, 13, 20, 21, 22, 30, 40, 41, 42, 43, 44, 45}, "Cluster definitions to be accepted (e.g. 13 for kV3MostSplitLowSeed)"};
+  Configurable<std::vector<int>> clusterDefinitions{"clusterDefinitions", {0, 1, 2, 10, 11, 12, 13, 20, 21, 22, 30, 40, 41, 42, 43, 44, 45}, "Cluster definitions storageID to be accepted (see O2Physics/PWGJE/DataModel/EMCALClusters.h for the storageID)"};
   Configurable<float> maxdEta{"maxdEta", 0.1, "Set a maximum difference in eta for tracks and cluster to still count as matched"};
   Configurable<float> maxdPhi{"maxdPhi", 0.1, "Set a maximum difference in phi for tracks and cluster to still count as matched"};
   Configurable<float> maxEoverP{"maxEoverP", 1.5, "Set a maximum for cluster E / track p for track matching."};
@@ -72,8 +87,14 @@ struct SkimmerGammaCalo {
 
   void init(o2::framework::InitContext&)
   {
-    historeg.add("DefinitionIn", "Cluster definitions before cuts;#bf{Cluster definition};#bf{#it{N}_{clusters}}", HistType::kTH1F, {{51, -0.5, 50.5}});
-    historeg.add("DefinitionOut", "Cluster definitions after cuts;#bf{Cluster definition};#bf{#it{N}_{clusters}}", HistType::kTH1F, {{51, -0.5, 50.5}});
+    if ((doprocessRec || doprocessRecWithSecondaries) &&
+        (doprocessRecMC || doprocessRecMCWithSecondaries)) {
+      LOG(fatal) << "processRec(WithSecondaries) and processRecMC(WithSecondaries) fill the same "
+                 << "cluster table and must not be enabled together — this doubles MinClusters rows "
+                 << "relative to EMCClusterMCLabels_001.";
+    }
+    historeg.add("DefinitionIn", "Cluster definitions before cuts;#bf{Cluster definition};#bf{#it{N}_{clusters}}", HistType::kTH1F, {{53, -0.5, 52.5}});
+    historeg.add("DefinitionOut", "Cluster definitions after cuts;#bf{Cluster definition};#bf{#it{N}_{clusters}}", HistType::kTH1F, {{53, -0.5, 52.5}});
     historeg.add("EIn", "Energy of clusters before cuts", gHistoSpecClusterE);
     historeg.add("EOut", "Energy of clusters after cuts", gHistoSpecClusterE);
     historeg.add("MTEtaPhiBeforeTM", "Eta phi of matched tracks before TM cuts", gHistoSpecClusterTMdEtadPhi);
@@ -119,6 +140,9 @@ struct SkimmerGammaCalo {
   template <typename TSecondaries>
   static constexpr bool HasSecondaries = !std::is_same_v<TSecondaries, std::nullptr_t>;
 
+  template <typename TCluster>
+  static constexpr bool HasMcLabels = requires(TCluster c) { c.mcParticleIds(); };
+
   template <typename TCollision, typename TClusters, typename TClusterCells, typename TTracks, typename TMatchedTracks, typename TMatchedSecondaries = std::nullptr_t>
   void runAnalysis(TCollision const& collision, TClusters const& emcclusters, TClusterCells const& emcclustercells, TMatchedTracks const& emcmatchedtracks, TTracks const& /*tracks*/, TMatchedSecondaries const& secondaries = nullptr)
   {
@@ -163,7 +187,7 @@ struct SkimmerGammaCalo {
         continue;
       }
       // Energy cut
-      if (emccluster.energy() < minE) {
+      if (emccluster.energy() < minE || emccluster.energy() > maxE) {
         historeg.fill(HIST("hCaloClusterFilter"), 2);
         continue;
       }
@@ -234,6 +258,49 @@ struct SkimmerGammaCalo {
 
       tableGammaEMCReco(emccluster.collisionId(), emccluster.definition(), emccluster.energy(), emccluster.eta(), emccluster.phi(), emccluster.m02(),
                         emccluster.nCells(), emccluster.time(), emccluster.isExotic(), vPhi, vEta, vP, vPt, vPhiSecondaries, vEtaSecondaries, vPSecondaries, vPtSecondaries);
+
+      tableEmEmcClusters(emccluster.collisionId(), emccluster.definition(), emccluster.energy(), emccluster.eta(), emccluster.phi(), emccluster.m02(),
+                         emccluster.nCells(), emccluster.time(), emccluster.isExotic());
+
+      tableMinClusters(emccluster.collisionId(), convertForStorage<int8_t>(emccluster.definition(), Observable::kDefinition),
+                       convertForStorage<uint16_t>(emccluster.energy(), Observable::kEnergy),
+                       convertForStorage<int16_t>(emccluster.eta(), Observable::kEta),
+                       convertForStorage<uint16_t>(emccluster.phi(), Observable::kPhi),
+                       convertForStorage<uint8_t>((emccluster.nCells() & 0x7F) | (emccluster.isExotic() << 7), Observable::kNCellsExo),
+                       convertForStorage<int16_t>(emccluster.m02(), Observable::kM02),
+                       convertForStorage<int16_t>(emccluster.time(), Observable::kTime));
+
+      if constexpr (HasMcLabels<std::decay_t<decltype(emccluster)>>) {
+        if (emccluster.mcParticleIds().size() != emccluster.amplitudeA().size()) {
+          LOG(warning) << "Mismatched MC label/amplitude array sizes for cluster " << emccluster.globalIndex()
+                       << ": " << emccluster.mcParticleIds().size() << " vs " << emccluster.amplitudeA().size();
+        }
+        std::vector<int32_t> mcLabels(emccluster.mcParticleIds().begin(), emccluster.mcParticleIds().end());
+        std::vector<float> amplitudes(emccluster.amplitudeA().begin(), emccluster.amplitudeA().end());
+        tableEMCClusterMCLabels(mcLabels, amplitudes);
+      }
+
+      if (!vEta.empty()) {
+        for (size_t iPart = 0; iPart < vEta.size(); ++iPart) {
+          tableEmEmcMTracks(tableEmEmcClusters.lastIndex(), vEta[iPart], vPhi[iPart], vP[iPart], vPt[iPart]);
+          tableMinMTracks(tableMinClusters.lastIndex(),
+                          convertForStorage<int16_t>(vPhi[iPart], Observable::kDeltaPhi),
+                          convertForStorage<int16_t>(vEta[iPart], Observable::kDeltaEta),
+                          convertForStorage<uint16_t>(vP[iPart], Observable::kEnergy),
+                          convertForStorage<uint16_t>(vPt[iPart], Observable::kEnergy));
+        }
+      }
+      if (!vEtaSecondaries.empty()) {
+        for (size_t iPart = 0; iPart < vEtaSecondaries.size(); ++iPart) {
+          tableEmEmcMSTracks(tableEmEmcClusters.lastIndex(), vEtaSecondaries[iPart], vPhiSecondaries[iPart], vPSecondaries[iPart], vPtSecondaries[iPart]);
+          tableMinMSTracks(tableMinClusters.lastIndex(),
+                           convertForStorage<int16_t>(vPhiSecondaries[iPart], Observable::kDeltaPhi),
+                           convertForStorage<int16_t>(vEtaSecondaries[iPart], Observable::kDeltaEta),
+                           convertForStorage<uint16_t>(vPSecondaries[iPart], Observable::kEnergy),
+                           convertForStorage<uint16_t>(vPtSecondaries[iPart], Observable::kEnergy));
+        }
+      }
+
       vEta.clear();
       vPhi.clear();
       vP.clear();
@@ -245,59 +312,35 @@ struct SkimmerGammaCalo {
     }
   }
 
-  void processRec(soa::Join<aod::Collisions, aod::EvSels, aod::EMEvSels>::iterator const& collision, aod::EMCALClusters const& emcclusters, aod::EMCALClusterCells const& emcclustercells, aod::EMCALMatchedTracks const& emcmatchedtracks, aod::FullTracks const& tracks)
+  void processRec(soa::Join<aod::Collisions, aod::EvSels, aod::PMEvSels>::iterator const& collision, aod::EMCALClusters const& emcclusters, aod::EMCALClusterCells const& emcclustercells, aod::EMCALMatchedTracks const& emcmatchedtracks, aod::FullTracks const& tracks)
   {
     runAnalysis(collision, emcclusters, emcclustercells, emcmatchedtracks, tracks);
   }
   PROCESS_SWITCH(SkimmerGammaCalo, processRec, "process only reconstructed info", true);
 
-  void processRecWithSecondaries(soa::Join<aod::Collisions, aod::EvSels, aod::EMEvSels>::iterator const& collision, aod::EMCALClusters const& emcclusters, aod::EMCALClusterCells const& emcclustercells, aod::EMCALMatchedTracks const& emcmatchedtracks, aod::FullTracks const& tracks, aod::EMCMatchSecs const& emcmatchedsecondaries)
+  void processRecWithSecondaries(soa::Join<aod::Collisions, aod::EvSels, aod::PMEvSels>::iterator const& collision, aod::EMCALClusters const& emcclusters, aod::EMCALClusterCells const& emcclustercells, aod::EMCALMatchedTracks const& emcmatchedtracks, aod::FullTracks const& tracks, aod::EMCMatchSecs const& emcmatchedsecondaries)
   {
     runAnalysis(collision, emcclusters, emcclustercells, emcmatchedtracks, tracks, emcmatchedsecondaries);
   }
   PROCESS_SWITCH(SkimmerGammaCalo, processRecWithSecondaries, "process reconstructed info with secondary track matching.", false);
 
-  void processMC(soa::Join<aod::Collisions, aod::EvSels, aod::EMEvSels>::iterator const& collision, soa::Join<aod::EMCALClusters, aod::EMCALMCClusters> const& emcclusters, aod::McParticles const&)
+  void processRecMC(soa::Join<aod::Collisions, aod::EvSels, aod::PMEvSels>::iterator const& collision,
+                    soa::Join<aod::EMCALClusters, aod::EMCALMCClusters> const& emcclusters,
+                    aod::EMCALClusterCells const& emcclustercells, aod::EMCALMatchedTracks const& emcmatchedtracks,
+                    aod::FullTracks const& tracks)
   {
-    if (!collision.isSelected()) {
-      return;
-    }
-
-    if (needEMCTrigger.value && !collision.alias_bit(kTVXinEMC)) {
-      return;
-    }
-
-    for (const auto& emccluster : emcclusters) {
-
-      // Definition cut
-      if (!(std::find(clusterDefinitions.value.begin(), clusterDefinitions.value.end(), emccluster.definition()) != clusterDefinitions.value.end())) {
-        continue;
-      }
-      // Energy cut
-      if (emccluster.energy() < minE) {
-        continue;
-      }
-      // timing cut
-      if (emccluster.time() > maxTime || emccluster.time() < minTime) {
-        continue;
-      }
-      // M02 cut
-      if (emccluster.nCells() > 1 && (emccluster.m02() > maxM02 || emccluster.m02() < minM02)) {
-        continue;
-      }
-      std::vector<int32_t> mcLabels;
-      for (size_t iCont = 0; iCont < emccluster.amplitudeA().size(); iCont++) {
-        mcLabels.push_back(emccluster.mcParticleIds()[iCont]);
-      }
-      // LOGF(info, "---- New Cluster ---");
-      // for (unsigned long int iCont = 0; iCont < mcLabels.size(); iCont++) {
-      //   LOGF(info, "iCont = %d, mcParticle = %d, amplitudeA = %.5f", iCont, mcLabels.at(iCont), emccluster.amplitudeA()[iCont]);
-      // }
-      tableEMCClusterMCLabels(mcLabels);
-      mcLabels.clear();
-    }
+    runAnalysis(collision, emcclusters, emcclustercells, emcmatchedtracks, tracks);
   }
-  PROCESS_SWITCH(SkimmerGammaCalo, processMC, "process MC info", false); // Run this in addition to processRec for MCs to copy the cluster mc labels from the EMCALMCClusters to the skimmed EMCClusterMCLabels table
+  PROCESS_SWITCH(SkimmerGammaCalo, processRecMC, "process reconstructed info + MC labels at once", false);
+
+  void processRecMCWithSecondaries(soa::Join<aod::Collisions, aod::EvSels, aod::PMEvSels>::iterator const& collision,
+                                   soa::Join<aod::EMCALClusters, aod::EMCALMCClusters> const& emcclusters,
+                                   aod::EMCALClusterCells const& emcclustercells, aod::EMCALMatchedTracks const& emcmatchedtracks,
+                                   aod::FullTracks const& tracks, aod::EMCMatchSecs const& emcmatchedsecondaries)
+  {
+    runAnalysis(collision, emcclusters, emcclustercells, emcmatchedtracks, tracks, emcmatchedsecondaries);
+  }
+  PROCESS_SWITCH(SkimmerGammaCalo, processRecMCWithSecondaries, "process reconstructed info + MC labels at once with secondary track matching", false);
 
   void processDummy(aod::Collision const&)
   {
@@ -306,8 +349,8 @@ struct SkimmerGammaCalo {
   PROCESS_SWITCH(SkimmerGammaCalo, processDummy, "Dummy function", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
+WorkflowSpec defineDataProcessing(ConfigContext const& context)
 {
-  WorkflowSpec workflow{adaptAnalysisTask<SkimmerGammaCalo>(cfgc)};
+  WorkflowSpec workflow{adaptAnalysisTask<SkimmerGammaCalo>(context)};
   return workflow;
 }

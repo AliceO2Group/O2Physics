@@ -15,23 +15,35 @@
 /// \since March 2024
 
 #include "PWGCF/DataModel/CorrelationsDerived.h"
+//
 #include "PWGLF/Utils/collisionCuts.h"
 
-#include "Common/Core/TrackSelection.h"
+#include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CommonConstants/PhysicsConstants.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/runDataProcessing.h"
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/Expressions.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TPDGCode.h>
+#include <TString.h>
 
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -43,7 +55,7 @@ using namespace o2::aod::rctsel;
 using namespace o2::constants::physics;
 
 struct JFlucEfficiencyTask {
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   // Add the pT binning array as a static member
   static constexpr std::array<double, 94> PttJacek = {
     0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45,
@@ -787,7 +799,7 @@ struct JFlucEfficiencyTask {
 
   void processData(CollisionCandidates::iterator const& collision, soa::Filtered<TrackCandidates> const& tracks)
   {
-    float centrality;
+    float centrality = NAN;
     if (!selectEvent(collision, centrality)) {
       return;
     }
@@ -804,7 +816,7 @@ struct JFlucEfficiencyTask {
 
   void processDataPID(CollisionCandidates::iterator const& collision, soa::Filtered<TrackCandidatesPID> const& tracks)
   {
-    float centrality;
+    float centrality = NAN;
     if (!selectEvent(collision, centrality)) {
       return;
     }
@@ -824,7 +836,7 @@ struct JFlucEfficiencyTask {
 
   void processDataRun2(CollisionRun2Candidates::iterator const& collision, soa::Filtered<TrackCandidates> const& tracks, BCsWithRun2Info const&)
   {
-    float centrality;
+    float centrality = NAN;
     if (!selectEventRun2(collision, centrality)) {
       return;
     }

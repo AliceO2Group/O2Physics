@@ -9,15 +9,24 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
-#include "Framework/Logger.h"
-#include "CommonConstants/LHCConstants.h"
-#include "CommonDataFormat/BunchFilling.h"
 #include "UDFSParser.h"
 
+#include <CommonConstants/LHCConstants.h>
+#include <CommonDataFormat/BunchFilling.h>
+#include <Framework/Logger.h>
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include <string.h>
+
 // -----------------------------------------------------------------------------
-UDFSParser::UDFSParser(const char* filename)
+UDFSParser::UDFSParser(const char* filename) : fisActive(readFS(filename))
 {
-  fisActive = readFS(filename);
+
   if (!fisActive) {
     LOGF(error, "<UDFSParser> Error while reading %s", filename);
   }
@@ -36,7 +45,7 @@ bool UDFSParser::readFS(const char* filename)
   }
 
   // read file line by line
-  int bucket;
+  int bucket = 0;
   bool inb1 = false;
   bool inb2 = false;
   std::string line;
@@ -129,8 +138,8 @@ bool UDFSParser::isNumber(std::string s)
 }
 
 // -----------------------------------------------------------------------------
-std::string UDFSParser::trim(std::string str,
-                             std::string whitespace = " \t")
+std::string UDFSParser::trim(const std::string& str,
+                             const std::string& whitespace = " \t")
 {
   const auto strBegin = str.find_first_not_of(whitespace);
   if (strBegin == std::string::npos)
@@ -147,7 +156,7 @@ std::vector<std::string> UDFSParser::tokenize(std::string& str,
                                               std::string separator)
 {
   // vector with tokens
-  char* token;
+  char* token = nullptr;
   std::vector<std::string> tokens;
 
   // tokenize

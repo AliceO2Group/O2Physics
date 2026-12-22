@@ -23,23 +23,24 @@
 #include "ALICE3/DataModel/OTFPIDTrk.h"
 #include "ALICE3/DataModel/OTFRICH.h"
 #include "ALICE3/DataModel/OTFTOF.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CommonUtils/NameConf.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/RunningWorkflowInfo.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/DCA.h"
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/runDataProcessing.h>
 
-#include "TH1F.h"
-#include "TH2F.h"
-#include "TProfile.h"
-#include "TVector3.h"
+#include <TH1.h>
+#include <TH2.h>
+#include <TProfile.h>
+#include <TString.h>
 
 #include <array>
+#include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -155,7 +156,7 @@ struct Alice3PidEvaluation {
     };
 
     auto computeCombinedNSigma = [&](const std::vector<std::array<float, PidHypothesis::kCount>>& detectorNSigmas, float p) -> std::array<float, PidHypothesis::kCount> {
-      std::array<float, PidHypothesis::kCount> combinedNSigma;
+      std::array<float, PidHypothesis::kCount> combinedNSigma{};
       int totalValidDetectors = 0;
       for (const auto& detNSigma : detectorNSigmas) {
         bool detectorHasValidMeasurement = false;
@@ -275,7 +276,7 @@ struct Alice3PidEvaluation {
         continue;
       }
 
-      std::array<float, PidHypothesis::kCount> trackerNSigma;
+      std::array<float, PidHypothesis::kCount> trackerNSigma{};
       trackerNSigma[kElectron] = track.nSigmaTrkEl();
       trackerNSigma[kMuon] = track.nSigmaTrkMu();
       trackerNSigma[kPion] = track.nSigmaTrkPi();
@@ -288,7 +289,7 @@ struct Alice3PidEvaluation {
 
       analyzeDetector(trackerHists, trackerNSigma, trueParticleIndex, p);
 
-      std::array<float, PidHypothesis::kCount> tofInnerNSigma;
+      std::array<float, PidHypothesis::kCount> tofInnerNSigma{};
       tofInnerNSigma[kElectron] = track.nSigmaElectronInnerTOF();
       tofInnerNSigma[kMuon] = track.nSigmaMuonInnerTOF();
       tofInnerNSigma[kPion] = track.nSigmaPionInnerTOF();
@@ -301,7 +302,7 @@ struct Alice3PidEvaluation {
 
       analyzeDetector(tofInnerHists, tofInnerNSigma, trueParticleIndex, p);
 
-      std::array<float, PidHypothesis::kCount> tofOuterNSigma;
+      std::array<float, PidHypothesis::kCount> tofOuterNSigma{};
       tofOuterNSigma[kElectron] = track.nSigmaElectronOuterTOF();
       tofOuterNSigma[kMuon] = track.nSigmaMuonOuterTOF();
       tofOuterNSigma[kPion] = track.nSigmaPionOuterTOF();
@@ -314,7 +315,7 @@ struct Alice3PidEvaluation {
 
       analyzeDetector(tofOuterHists, tofOuterNSigma, trueParticleIndex, p);
 
-      std::array<float, PidHypothesis::kCount> richNSigma;
+      std::array<float, PidHypothesis::kCount> richNSigma{};
       richNSigma[kElectron] = track.nSigmaElectronRich();
       richNSigma[kMuon] = track.nSigmaMuonRich();
       richNSigma[kPion] = track.nSigmaPionRich();

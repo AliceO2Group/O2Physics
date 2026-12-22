@@ -10,47 +10,41 @@
 // or submit itself to any jurisdiction.
 
 #include "Index.h"
-#include "bestCollisionTable.h"
 
-#include "PWGHF/Core/SelectorCuts.h"
-#include "PWGHF/DataModel/CandidateReconstructionTables.h"
-#include "PWGHF/DataModel/CandidateSelectionTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
-#include "Common/Core/RecoDecay.h"
-#include "Common/Core/TrackSelection.h"
-#include "Common/Core/trackUtilities.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
+#include "Common/DataModel/PIDResponseTOF.h"
+#include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "CommonConstants/MathConstants.h"
-#include "Framework/ASoAHelpers.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/Configurable.h"
-#include "Framework/HistogramRegistry.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/RuntimeError.h"
-#include "Framework/runDataProcessing.h"
-#include "ReconstructionDataFormats/GlobalTrackID.h"
-#include "ReconstructionDataFormats/Track.h"
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/runDataProcessing.h>
 
-#include <Math/Vector4D.h>
-#include <TDatabasePDG.h>
-#include <TFile.h>
-#include <TH2F.h>
-#include <TPDGCode.h>
-#include <TProfile.h>
+#include <TH1.h>
+#include <TMath.h>
 
-#include <array>
-#include <chrono>
+#include <RtypesCore.h>
+
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
-#include <iostream>
+#include <type_traits>
+#include <vector>
+
+#include <math.h>
 
 using namespace o2;
 using namespace o2::framework;
@@ -58,7 +52,6 @@ using namespace o2::framework::expressions;
 using namespace o2::aod::track;
 
 using namespace o2::aod;
-using namespace o2::analysis;
 
 using BCsRun3 = soa::Join<aod::BCs, aod::Timestamps, aod::BcSels, aod::Run3MatchedToBCSparse>;
 using MyCollisions = soa::Join<aod::Collisions, aod::EvSels>;
@@ -79,33 +72,33 @@ typedef std::vector<Bool_t> Bool_1d;
 
 enum {
   kECbegin = 0,
-  kDATA = 1,
+  kDATA,
   kINEL,
   kINELg0,
   kECend
 };
 enum {
   kTrigbegin = 0,
-  kSel8 = 1,
+  kSel8,
   kSel8g0,
   kTrigend
 };
 enum {
   kSpeciesbegin = 0,
-  kK0short = 1,
+  kK0short,
   kLambda,
   kAntilambda,
   kSpeciesend
 };
 enum {
   kSignbegin = 0,
-  kPositive = 1,
+  kPositive,
   kNegative,
   kSignend
 };
 enum {
   kStepbegin = 0,
-  kAll = 1,
+  kAll,
   kBasiccut,
   kMasscut,
   kStepend
@@ -113,7 +106,7 @@ enum {
 
 enum {
   kParTypebegin = 0,
-  kParDATA = 1,
+  kParDATA,
   kMotherStrange,
   kBkg,
   kNotPrimary,
@@ -125,7 +118,7 @@ enum {
 };
 enum {
   kPtVarbegin = 0,
-  kNoPtVar = 1,
+  kNoPtVar,
   kPtUp,
   kPtDw,
   kPtVarend
@@ -184,7 +177,7 @@ struct MultiplicityCounter {
   SliceCache cache;
   Preslice<aod::McParticles> perMCCol = aod::mcparticle::mcCollisionId;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> estimatorEta{"estimatorEta", 2.0, "eta range for INEL>0 sample definition"};
   Configurable<bool> useEvSel{"useEvSel", true, "use event selection"};
@@ -374,7 +367,7 @@ struct MultiplicityCounter {
       }
       for (auto itrigc = 1u; itrigc < kTrigend; itrigc++) {
         if (btrigc[itrigc])
-          registry.fill(HIST("hreczvtx"), Double_t(kDATA), Double_t(itrigc), z, cent);
+          registry.fill(HIST("hreczvtx"), static_cast<Double_t>(kDATA), static_cast<Double_t>(itrigc), z, cent);
       }
 
       for (auto& track : pertracks) {
@@ -385,8 +378,8 @@ struct MultiplicityCounter {
 
         for (auto itrigc = 1u; itrigc < kTrigend; itrigc++) {
           if (btrigc[itrigc]) {
-            registry.fill(HIST("hphieta"), Double_t(kDATA), Double_t(itrigc), track.phi(), track.eta(), cent);
-            registry.fill(HIST("hrecdndeta"), Double_t(kDATA), Double_t(itrigc), z, track.eta(), cent, Double_t(kParDATA), track.phi());
+            registry.fill(HIST("hphieta"), static_cast<Double_t>(kDATA), static_cast<Double_t>(itrigc), track.phi(), track.eta(), cent);
+            registry.fill(HIST("hrecdndeta"), static_cast<Double_t>(kDATA), static_cast<Double_t>(itrigc), z, track.eta(), cent, static_cast<Double_t>(kParDATA), track.phi());
           }
         }
       }
@@ -479,7 +472,7 @@ struct MultiplicityCounter {
       }
       for (auto ievtc = 1u; ievtc < kECend; ievtc++) {
         if (bevtc[ievtc])
-          registry.fill(HIST("hgenzvtx"), Double_t(ievtc), genz, cent);
+          registry.fill(HIST("hgenzvtx"), static_cast<Double_t>(ievtc), genz, cent);
       }
       Int_t pid = 0;
       std::vector<Double_t> particleetas;
@@ -509,14 +502,14 @@ struct MultiplicityCounter {
           if (std::abs(p->Charge()) >= 3) {
             for (auto ievtc = 1u; ievtc < kECend; ievtc++) {
               if (bevtc[ievtc]) {
-                registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), cent, Double_t(pid), kNoPtVar, particle.phi());
+                registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), cent, static_cast<Double_t>(pid), kNoPtVar, particle.phi());
                 if (particle.pt() < 0.1) {
-                  registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), cent, Double_t(pid), kPtUp, particle.phi(), -10.0 * particle.pt() + 2);
-                  registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), cent, Double_t(pid), kPtDw, particle.phi(), 5.0 * particle.pt() + 0.5);
+                  registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), cent, static_cast<Double_t>(pid), kPtUp, particle.phi(), -10.0 * particle.pt() + 2);
+                  registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), cent, static_cast<Double_t>(pid), kPtDw, particle.phi(), 5.0 * particle.pt() + 0.5);
 
                 } else {
-                  registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), cent, Double_t(pid), kPtUp, particle.phi());
-                  registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), cent, Double_t(pid), kPtDw, particle.phi());
+                  registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), cent, static_cast<Double_t>(pid), kPtUp, particle.phi());
+                  registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), cent, static_cast<Double_t>(pid), kPtDw, particle.phi());
                 }
               }
             }
@@ -603,7 +596,7 @@ struct MultiplicityCounter {
         for (auto ievtc = 1u; ievtc < kECend; ievtc++) {
           for (auto itrigc = 1u; itrigc < kTrigend; itrigc++) {
             if (bevtc[ievtc] && btrigc[itrigc]) {
-              registry.fill(HIST("hreczvtx"), Double_t(ievtc), Double_t(itrigc), z, cent);
+              registry.fill(HIST("hreczvtx"), static_cast<Double_t>(ievtc), static_cast<Double_t>(itrigc), z, cent);
             }
           }
         }
@@ -648,8 +641,8 @@ struct MultiplicityCounter {
             for (auto ievtc = 1u; ievtc < kECend; ievtc++) {
               for (auto itrigc = 1u; itrigc < kTrigend; itrigc++) {
                 if (bevtc[ievtc] && btrigc[itrigc]) {
-                  registry.fill(HIST("hrecdndeta"), Double_t(ievtc), Double_t(itrigc), z, particle.eta(), cent, Double_t(pid), particle.phi());
-                  registry.fill(HIST("hphieta"), Double_t(ievtc), Double_t(itrigc), track.phi(), track.eta(), cent);
+                  registry.fill(HIST("hrecdndeta"), static_cast<Double_t>(ievtc), static_cast<Double_t>(itrigc), z, particle.eta(), cent, static_cast<Double_t>(pid), particle.phi());
+                  registry.fill(HIST("hphieta"), static_cast<Double_t>(ievtc), static_cast<Double_t>(itrigc), track.phi(), track.eta(), cent);
                 }
               }
             }
@@ -658,7 +651,7 @@ struct MultiplicityCounter {
             for (auto ievtc = 1u; ievtc < kECend; ievtc++) {
               for (auto itrigc = 1u; itrigc < kTrigend; itrigc++) {
                 if (bevtc[ievtc] && btrigc[itrigc]) {
-                  registry.fill(HIST("hrecdndeta"), Double_t(ievtc), Double_t(itrigc), z, track.eta(), cent, Double_t(kBkg), track.phi());
+                  registry.fill(HIST("hrecdndeta"), static_cast<Double_t>(ievtc), static_cast<Double_t>(itrigc), z, track.eta(), cent, static_cast<Double_t>(kBkg), track.phi());
                 }
               }
             }
@@ -717,7 +710,7 @@ struct MultiplicityCounter {
     }
     for (auto ievtc = 1u; ievtc < kECend; ievtc++) {
       if (bevtc[ievtc])
-        registry.fill(HIST("hgenzvtx"), Double_t(ievtc), genz, -1.0);
+        registry.fill(HIST("hgenzvtx"), static_cast<Double_t>(ievtc), genz, -1.0);
     }
     Int_t pid = 0;
     for (auto& particle : mcParticles) {
@@ -746,14 +739,14 @@ struct MultiplicityCounter {
         if (std::abs(p->Charge()) >= 3) {
           for (auto ievtc = 1u; ievtc < kECend; ievtc++) {
             if (bevtc[ievtc]) {
-              registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), -1.0, Double_t(pid), kNoPtVar, particle.phi());
+              registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), -1.0, static_cast<Double_t>(pid), kNoPtVar, particle.phi());
               if (particle.pt() < 0.1) {
-                registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), -1.0, Double_t(pid), kPtUp, particle.phi(), 2.0);
-                registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), -1.0, Double_t(pid), kPtDw, particle.phi(), 0.5);
+                registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), -1.0, static_cast<Double_t>(pid), kPtUp, particle.phi(), 2.0);
+                registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), -1.0, static_cast<Double_t>(pid), kPtDw, particle.phi(), 0.5);
 
               } else {
-                registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), -1.0, Double_t(pid), kPtUp, particle.phi());
-                registry.fill(HIST("hgendndeta"), Double_t(ievtc), genz, particle.eta(), -1.0, Double_t(pid), kPtDw, particle.phi());
+                registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), -1.0, static_cast<Double_t>(pid), kPtUp, particle.phi());
+                registry.fill(HIST("hgendndeta"), static_cast<Double_t>(ievtc), genz, particle.eta(), -1.0, static_cast<Double_t>(pid), kPtDw, particle.phi());
               }
             }
           }
@@ -804,9 +797,9 @@ struct MultiplicityCounter {
 
           if (fabs(v0.eta()) < 0.5)
             registry.fill(HIST("hv0k0s"), v0.mK0Short());
-          registry.fill(HIST("hv0mass"), cent, Double_t(kK0short), v0.eta(), Double_t(v0.mK0Short()));
-          registry.fill(HIST("hv0mass"), cent, Double_t(kLambda), v0.eta(), Double_t(v0.mLambda()));
-          registry.fill(HIST("hv0mass"), cent, Double_t(kAntilambda), v0.eta(), Double_t(v0.mAntiLambda()));
+          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kK0short), v0.eta(), static_cast<Double_t>(v0.mK0Short()));
+          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kLambda), v0.eta(), static_cast<Double_t>(v0.mLambda()));
+          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kAntilambda), v0.eta(), static_cast<Double_t>(v0.mAntiLambda()));
         }
       }
     }
@@ -842,14 +835,14 @@ struct MultiplicityCounter {
         auto pTrack = v0.template posTrack_as<DaughterTracks>();
         auto nTrack = v0.template negTrack_as<DaughterTracks>();
 
-        if (0 && v0.v0radius() > v0radius &&
+        if (0 && v0.v0radius() > v0radius && // FIXME: always false
             v0.v0cosPA() > v0cospa &&
             abs(pTrack.eta()) < etadau &&
             abs(nTrack.eta()) < etadau) {
 
-          registry.fill(HIST("hv0mass"), cent, Double_t(kK0short), v0.eta(), Double_t(v0.mK0Short()));
-          registry.fill(HIST("hv0mass"), cent, Double_t(kLambda), v0.eta(), Double_t(v0.mLambda()));
-          registry.fill(HIST("hv0mass"), cent, Double_t(kAntilambda), v0.eta(), Double_t(v0.mAntiLambda()));
+          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kK0short), v0.eta(), static_cast<Double_t>(v0.mK0Short()));
+          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kLambda), v0.eta(), static_cast<Double_t>(v0.mLambda()));
+          registry.fill(HIST("hv0mass"), cent, static_cast<Double_t>(kAntilambda), v0.eta(), static_cast<Double_t>(v0.mAntiLambda()));
         }
       }
     }

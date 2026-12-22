@@ -16,18 +16,10 @@
 #ifndef PWGUD_CORE_SGTRACKSELECTOR_H_
 #define PWGUD_CORE_SGTRACKSELECTOR_H_
 
-#include "PWGUD/Core/SGSelector.h"
-#include "PWGUD/DataModel/UDTables.h"
+#include <TVector3.h>
 
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/O2DatabasePDGPlugin.h"
-#include "Framework/runDataProcessing.h"
-
-#include "TVector3.h"
-#include <TString.h>
-
-#include <iostream>
+#include <cmath>
+#include <stdexcept>
 #include <vector>
 
 template <typename T>
@@ -67,8 +59,8 @@ template <typename T>
 int trackpid(const T& track, bool use_tof)
 {
   int pid = 0;
-  float pi, ka, pr;
-  float tpi, tka, tpr;
+  float pi = NAN, ka = NAN, pr = NAN;
+  float tpi = NAN, tka = NAN, tpr = NAN;
   pi = std::abs(track.tpcNSigmaPi());
   ka = std::abs(track.tpcNSigmaKa());
   pr = std::abs(track.tpcNSigmaPr());

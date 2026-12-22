@@ -17,11 +17,10 @@
 #ifndef PWGJE_DATAMODEL_JETREDUCEDDATAHF_H_
 #define PWGJE_DATAMODEL_JETREDUCEDDATAHF_H_
 
-#include "PWGJE/DataModel/EMCALClusters.h" // IWYU pragma: keep
 #include "PWGJE/DataModel/JetReducedData.h"
 
 #include <Framework/ASoA.h>
-#include <Framework/AnalysisDataModel.h> // IWYU pragma: keep
+#include <Framework/AnalysisDataModel.h>
 
 #include <sys/types.h>
 
@@ -39,6 +38,7 @@ constexpr uint JMarkerDstar = 6;
 constexpr uint JMarkerB0 = 7;
 constexpr uint JMarkerDs = 8;
 constexpr uint JMarkerXicToXiPiPi = 9;
+constexpr uint JMarkerDimuon = 10;
 
 namespace jcandidateindices
 {

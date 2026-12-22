@@ -32,26 +32,55 @@
 //  -- v0builderopts ......: V0-specific building options (topological, deduplication, etc)
 //  -- cascadebuilderopts .: cascade-specific building options (topological, etc)
 
-#include "TableHelper.h"
-
-#include "PWGLF/DataModel/LFStrangenessPIDTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 #include "PWGLF/Utils/strangenessBuilderHelper.h"
 
+#include "Common/Core/RecoDecay.h"
 #include "Common/Core/TPCVDriftManager.h"
+#include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "Tools/ML/MlResponse.h"
 #include "Tools/ML/model.h"
 
-#include "CCDB/BasicCCDBManager.h"
-#include "DataFormatsParameters/GRPMagField.h"
-#include "DataFormatsParameters/GRPObject.h"
-#include "Framework/AnalysisDataModel.h"
-#include "Framework/AnalysisTask.h"
-#include "Framework/DataSpecUtils.h"
-#include "Framework/runDataProcessing.h"
+#include <CCDB/BasicCCDBManager.h>
+#include <CCDB/CcdbApi.h>
+#include <CommonConstants/PhysicsConstants.h>
+#include <DataFormatsParameters/GRPMagField.h>
+#include <DataFormatsParameters/GRPObject.h>
+#include <DetectorsBase/MatLayerCylSet.h>
+#include <DetectorsBase/Propagator.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
+#include <Framework/AnalysisTask.h>
+#include <Framework/Array2D.h>
+#include <Framework/Concepts.h>
+#include <Framework/Configurable.h>
+#include <Framework/DataSpecUtils.h>
+#include <Framework/DeviceSpec.h>
+#include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
+#include <Framework/RunningWorkflowInfo.h>
+#include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/PID.h>
+#include <ReconstructionDataFormats/Track.h>
 
+#include <TH1.h>
+#include <TMath.h>
+#include <TObject.h>
+#include <TString.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <limits>
+#include <map>
+#include <numeric>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -454,9 +483,9 @@ struct StrangenessBuilder {
   }
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
-  int mRunNumber;
+  int mRunNumber{};
   o2::base::MatLayerCylSet* lut = nullptr;
 
   // for handling TPC-only tracks (photons)
@@ -515,37 +544,37 @@ struct StrangenessBuilder {
     bool isPhysicalPrimary = false;
     int processPositive = -1;
     int processNegative = -1;
-    std::array<float, 3> xyz;
-    std::array<float, 3> posP;
-    std::array<float, 3> negP;
-    std::array<float, 3> momentum;
+    std::array<float, 3> xyz{};
+    std::array<float, 3> posP{};
+    std::array<float, 3> negP{};
+    std::array<float, 3> momentum{};
   };
   mcV0info thisInfo;
   //*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*
   // Helper struct to contain CascMCCore information prior to filling
   struct mcCascinfo {
-    int label;
-    int motherLabel;
-    int mcCollision;
-    int pdgCode;
-    int pdgCodeMother;
-    int pdgCodeV0;
-    int pdgCodePositive;
-    int pdgCodeNegative;
-    int pdgCodeBachelor;
-    bool isPhysicalPrimary;
+    int label{};
+    int motherLabel{};
+    int mcCollision{};
+    int pdgCode{};
+    int pdgCodeMother{};
+    int pdgCodeV0{};
+    int pdgCodePositive{};
+    int pdgCodeNegative{};
+    int pdgCodeBachelor{};
+    bool isPhysicalPrimary{};
     int processPositive = -1;
     int processNegative = -1;
     int processBachelor = -1;
-    std::array<float, 3> xyz;
-    std::array<float, 3> lxyz;
-    std::array<float, 3> posP;
-    std::array<float, 3> negP;
-    std::array<float, 3> bachP;
-    std::array<float, 3> momentum;
-    int mcParticlePositive;
-    int mcParticleNegative;
-    int mcParticleBachelor;
+    std::array<float, 3> xyz{};
+    std::array<float, 3> lxyz{};
+    std::array<float, 3> posP{};
+    std::array<float, 3> negP{};
+    std::array<float, 3> bachP{};
+    std::array<float, 3> momentum{};
+    int mcParticlePositive{};
+    int mcParticleNegative{};
+    int mcParticleBachelor{};
   };
   mcCascinfo thisCascInfo;
   //*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*+-+*
@@ -658,7 +687,7 @@ struct StrangenessBuilder {
     LOGF(info, "Configuring tables to generate");
     auto& workflows = context.services().get<RunningWorkflowInfo const>();
 
-    TString listOfRequestors[nTables];
+    std::array<TString, nTables> listOfRequestors{};
     for (int i = 0; i < nTables; i++) {
       // adjust bookkeeping histogram
       h->GetXaxis()->SetBinLabel(i + 1, tableNames[i].c_str());
@@ -881,7 +910,7 @@ struct StrangenessBuilder {
     for (size_t ic = 0; ic < V0Grouped[iV0].collisionIds.size(); ic++) {
 
       // Helper structure to save duplicates info - initializing with dummy values
-      V0DuplicateExtra v0DuplicateInfo;
+      V0DuplicateExtra v0DuplicateInfo{};
       v0DuplicateInfo.isBestPA = false;
       v0DuplicateInfo.isBestDCADau = false;
       v0DuplicateInfo.isBestMLScore = false;
@@ -977,7 +1006,7 @@ struct StrangenessBuilder {
                                          AvgPA,                             // 6. Avg Pointing Angle
                                          static_cast<float>(v0zRanks[ic])}; // 7. V0 Vtx z Rank
 
-        float* BDTProbability = deduplication_bdt.evalModel(inputFeatures);
+        const std::vector<float> BDTProbability = deduplication_bdt.evalModel(inputFeatures);
 
         if (BDTProbability[1] > bestMLScore) {
           bestMLScore = BDTProbability[1];
@@ -1771,8 +1800,8 @@ struct StrangenessBuilder {
         }
         if (mEnabledTables[kV0TraPosAtIUs]) {
           // for tracking studies
-          std::array<float, 3> positivePositionIU;
-          std::array<float, 3> negativePositionIU;
+          std::array<float, 3> positivePositionIU{};
+          std::array<float, 3> negativePositionIU{};
           o2::track::TrackPar positiveTrackParam = getTrackPar(posTrack);
           o2::track::TrackPar negativeTrackParam = getTrackPar(negTrack);
           positiveTrackParam.getXYZGlo(positivePositionIU);
@@ -2507,7 +2536,7 @@ struct StrangenessBuilder {
                     thisCascInfo.xyz[2] = dau.vz();
                     thisCascInfo.mcParticleBachelor = dau.globalIndex();
                   }
-                  if (std::abs(dau.pdgCode()) == 2212) {
+                  if (std::abs(dau.pdgCode()) == 3122) {
                     thisCascInfo.pdgCodeV0 = dau.pdgCode();
 
                     for (const auto& v0Dau : dau.template daughters_as<aod::McParticles>()) {
@@ -2706,7 +2735,7 @@ struct StrangenessBuilder {
 
       // recalculate DCAxy, DCAz with strange track
       auto strangeTrackParCov = getTrackParCov(strangeTrack);
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
       strangeTrackParCov.setPID(o2::track::PID::XiMinus); // FIXME: not OK for omegas
       o2::base::Propagator::Instance()->propagateToDCABxByBz({pvX, pvY, pvZ}, strangeTrackParCov, 2.f, straHelper.fitter.getMatCorrType(), &dcaInfo);
       straHelper.cascade.cascadeDCAxy = dcaInfo[0];
